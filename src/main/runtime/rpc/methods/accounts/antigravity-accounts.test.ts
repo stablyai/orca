@@ -505,6 +505,70 @@ it('drift-recovery select evicts stale chats/servers, passes from: null and outg
   }
 })
 
+it('re-selecting the already-selected account retires off-account chats and processes without touching matching ones', async () => {
+  const host = await accounts()
+  agy.set('host', host.service)
+  if ('stream' in select) {
+    throw new Error('select streams')
+  }
+  await select.handler({ target: { runtime: 'host' }, accountId: host.b }, context)
+  AGY_HOST_SELECTION.note({
+    selectedAccountId: host.b,
+    accounts: [
+      { id: host.a, email: 'a@example.invalid' },
+      { id: host.b, email: 'b@example.invalid' }
+    ]
+  })
+  const releaseUnknown = AGY_HOST_SELECTION.track('?')
+
+  const order: string[] = []
+  const retired: AgySharedServerRetireScope[] = []
+  const stopChanged = AGY_HOST_SELECTION.onChanged(() => order.push('changed'))
+  const stopRetire = onAgySharedServersRetire((scope) => {
+    order.push('retire')
+    retired.push(scope)
+  })
+  const switchedCalls: unknown[] = []
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests select's runtime hooks for same-account reconciliation.
+  const runtime = {
+    requireStore: () => ({ getSettings: () => ({}) }),
+    getUsageRateLimits: () => ({
+      refreshForAntigravityAccountChange: vi.fn(async () => ({})),
+      syncAntigravityAccountsSnapshot: vi.fn(async () => {})
+    }),
+    onAntigravityAccountSwitched: async (change: unknown) => {
+      switchedCalls.push(change)
+      return {}
+    }
+  } as unknown as RpcContext['runtime']
+
+  try {
+    await select.handler(
+      { target: { runtime: 'host' }, accountId: host.b },
+      { ...context, runtime }
+    )
+    expect(order).toEqual(['retire', 'changed'])
+    expect(retired).toEqual([{ exceptAccountKey: host.b }])
+    expect(switchedCalls).toEqual([])
+
+    // Once the off-account process is gone, re-selecting the same account is a clean no-op.
+    releaseUnknown()
+    order.length = 0
+    retired.length = 0
+    await select.handler(
+      { target: { runtime: 'host' }, accountId: host.b },
+      { ...context, runtime }
+    )
+    expect(order).toEqual([])
+    expect(retired).toEqual([])
+  } finally {
+    releaseUnknown()
+    stopChanged()
+    stopRetire()
+    AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
+  }
+})
+
 it('removing an inactive host account retires only its shared servers and idle chats without disturbing the selected account', async () => {
   const host = await accounts()
   agy.set('host', host.service)

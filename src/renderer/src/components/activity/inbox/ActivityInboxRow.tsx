@@ -37,11 +37,13 @@ export function ActivityInboxRow({
   ref,
   rowKey,
   avatar,
+  eyebrow,
   title,
   timestamp,
   line,
   contextIcon,
   context,
+  contextEnd,
   badge,
   readState,
   readLabel,
@@ -57,15 +59,19 @@ export function ActivityInboxRow({
   /** The entry key; keyboard navigation finds rows by it. */
   rowKey: string
   avatar: React.ReactNode
+  /** The project's name, on its own line above the title. */
+  eyebrow?: string
   title: string
   timestamp?: number
   line: string | null
   contextIcon: React.ReactNode
   context: React.ReactNode
+  /** Sits at the right edge of the context line and never truncates. */
+  contextEnd?: React.ReactNode
   /** A short tag by the time, for a row that stays until you act on it, unlike the read-or-clear rest. */
   badge?: string
-  /** News draws unread (semibold title) or read (medium title), at full colour either way, as the agent list
-   *  does; to-dos pass nothing and always draw unread. */
+  /** Unread draws a bold title and full-colour text; read draws title, line and time in one grey, even when
+   *  selected. To-dos pass nothing and always draw unread. */
   readState?: 'unread' | 'read'
   /** Read by screen readers with the row; news rows only. */
   readLabel?: string
@@ -227,11 +233,16 @@ export function ActivityInboxRow({
             {avatar}
           </span>
           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+            {eyebrow ? (
+              <span className="block truncate text-[11px] leading-5 text-muted-foreground">
+                {eyebrow}
+              </span>
+            ) : null}
             <span className="flex min-w-0 items-start gap-2">
               <span
                 className={cn(
                   'block min-w-0 flex-1 truncate text-[13px] leading-5',
-                  read ? 'font-medium text-foreground' : 'font-semibold text-foreground'
+                  read ? 'font-normal text-foreground/70' : 'font-bold text-foreground'
                 )}
               >
                 {title}
@@ -245,18 +256,28 @@ export function ActivityInboxRow({
               {timestamp === undefined ? null : (
                 <RowTime
                   timestamp={timestamp}
-                  coveredOnHover={actions !== undefined && insetActions}
+                  read={read}
+                  // With an eyebrow, the inset pill sits over that line and leaves the time clear.
+                  coveredOnHover={actions !== undefined && insetActions && !eyebrow}
                 />
               )}
             </span>
             {line ? (
-              <span className="line-clamp-2 min-w-0 break-words text-[13px] leading-5 text-foreground/80">
+              <span
+                className={cn(
+                  'line-clamp-2 min-w-0 break-words text-[13px] leading-5',
+                  read ? 'text-foreground/70' : 'text-foreground'
+                )}
+              >
                 {line}
               </span>
             ) : null}
             <span className="flex min-w-0 items-center gap-1.5 pt-0.5 text-[11px] text-muted-foreground">
               <span className="inline-flex shrink-0 items-center">{contextIcon}</span>
-              <span className="truncate">{context}</span>
+              <span className="min-w-0 flex-1 truncate">{context}</span>
+              {contextEnd ? (
+                <span className="inline-flex shrink-0 items-center">{contextEnd}</span>
+              ) : null}
             </span>
           </span>
         </span>
@@ -311,9 +332,11 @@ export function RowTimeLeft({
 // Plain text, not EventTime's button: the whole row is the button, and buttons can't nest.
 function RowTime({
   timestamp,
+  read,
   coveredOnHover
 }: {
   timestamp: number
+  read: boolean
   coveredOnHover: boolean
 }): React.JSX.Element {
   const intlLocale = useIntlLocale()
@@ -324,7 +347,8 @@ function RowTime({
       dateTime={new Date(timestamp).toISOString()}
       title={formatAbsoluteDate(timestamp, intlLocale)}
       className={cn(
-        'shrink-0 whitespace-nowrap py-0.5 text-xs font-medium tabular-nums text-foreground/60',
+        'shrink-0 whitespace-nowrap py-0.5 text-xs font-medium tabular-nums',
+        read ? 'text-foreground/70' : 'text-foreground',
         coveredOnHover &&
           'group-focus-within/inbox-row:invisible group-hover/inbox-row:invisible group-data-[picking=true]/inbox:!visible'
       )}

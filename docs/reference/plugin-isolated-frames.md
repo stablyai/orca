@@ -16,7 +16,8 @@ Every plugin frame on desktop is an Electron `<webview>`:
 - **Partition**: `persist:orca-plugin-<key>`, `<key>` = first 16 hex chars of `sha256(publisher.id)`. One
   session, one renderer process and one storage area per plugin.
 - **Origin**: `orca-plugin-frame://<key>/<path>`, a privileged scheme (`standard`, `secure`,
-  `supportFetchAPI`, `stream`) handled on that partition's session. Paths resolve inside the plugin root with
+  `supportFetchAPI`, `stream`) handled on that partition's session. An all-digit `<key>` is written `n<key>`
+  in the host, which a standard scheme would otherwise parse as an invalid IPv4 address. Paths resolve inside the plugin root with
   the same containment and content-integrity checks as `readPanelEntry`; anything else is 404.
   `orca-plugin-frame://<key>/__orca/*` is reserved for files Orca ships.
 - **CSP** (response header on every HTML document):

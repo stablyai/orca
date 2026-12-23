@@ -16,6 +16,7 @@ import { isLarkSendPermissionError, type LarkSendOutcome } from './lark-send-per
 import { prepareLarkDispatchInput } from './lark-quoted-message'
 import { larkConversationExternalId, parseLarkConversationExternalId } from './lark-message-text'
 import { sendLarkFiles } from './lark-outbound-files'
+import { asLarkAsker, noteLarkTurn } from './lark-own-answers'
 import { answerLarkPrompt, handleLarkPromptSeamEvent } from './lark-prompt-delivery'
 import { LarkReplyDrainer } from './lark-reply-drainer'
 import type { LarkRestClient } from './lark-rest-client'
@@ -23,6 +24,7 @@ import type { LarkPendingPrompt, LarkRoutedMessage, LarkRouter } from './lark-ro
 import type { LarkStateStore } from './lark-state-store'
 import { patchLiveStatusCard } from './lark-status-card-patch'
 import { cancelLarkConversation, settleLarkTurnEnd } from './lark-status-card-updater'
+import type { LarkInboundMessageEvent } from './lark-ws-events'
 import {
   bindStatusCardDrainerCallbacks,
   createLarkTurnUi,
@@ -49,6 +51,7 @@ export type LarkBridgeDeps = {
   resolveLocalBotName?: (appId: string) => string | undefined
   resolveActorName?: (appId: string, openId: string) => string
   getRouter: () => LarkRouter
+  getInstallationId?: (appId: string) => string | undefined
   replyJournal?: () => ConnectorReplyJournal | null
   onSendOutcome?: (appId: string, outcome: LarkSendOutcome) => void
   now?: () => number
@@ -62,7 +65,7 @@ export class LarkBridge {
   private readonly now: () => number
   private readonly patchThrottleMs: number
   private readonly turnUi: LarkTurnUi
-  private readonly replyInThreadDisabled = new Set<string>()
+  readonly replyInThreadDisabled = new Set<string>()
   private readonly ackReactions: ConnectorAckReactions<string>
   private readonly drainer: LarkReplyDrainer
   private unwatch: (() => void) | null = null
@@ -141,6 +144,9 @@ export class LarkBridge {
       replyId,
       files
     })
+
+  asAsker = (event: LarkInboundMessageEvent): Promise<LarkInboundMessageEvent> =>
+    asLarkAsker(event, this.deps.getClient(event.appId))
 
   /** The message is already marked seen, so a redelivery is ignored: a failure is said, not silent. */
   dispatchInbound(routed: LarkRoutedMessage): Promise<void> {
@@ -262,6 +268,7 @@ export class LarkBridge {
     }
     if (event.kind === 'turn-started') {
       this.turnUi.bindTurnId(externalId, event.at, event.deliveryId)
+      noteLarkTurn(externalId, event, this.turnUi.turns.get(externalId))
     }
     const client = this.deps.getClient(parsed.appId)
     if (

@@ -19,6 +19,8 @@ export type AgentSessionLaunchAccountProof =
   | {
       kind: 'kept'
       accountAcquisitionGeneration?: string
+      /** Proven saved-account key from a kept process's launch note (e.g. agy). */
+      keptAccountKey?: string
     }
   | {
       kind: 'fresh'

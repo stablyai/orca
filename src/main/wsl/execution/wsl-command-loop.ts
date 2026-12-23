@@ -45,6 +45,8 @@ export type WslCommandLoop = {
   readonly ready: Promise<void>
   readonly busy: boolean
   readonly alive: boolean
+  /** Past its self-test and its wsl.exe not yet exited: its unasked exit notes a stop from here. */
+  readonly witnessesRunning: boolean
   run(command: string): RemoteCommandChannel
   /** Ends the loop at its next read; a running command finishes first. */
   end(): void
@@ -227,6 +229,9 @@ export function startWslCommandLoop(
     },
     get alive() {
       return alive
+    },
+    get witnessesRunning() {
+      return isReady && alive && !exitNoted
     },
     run(command) {
       if (pending || !alive || !isReady) {

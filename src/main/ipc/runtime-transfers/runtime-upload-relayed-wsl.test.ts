@@ -145,7 +145,7 @@ describe('an upload to a WSL host relayed through a paired machine', () => {
           relativePath: '.orca/drops/.photo.png.upload',
           append: false
         }),
-        envelope: { executionHost: 'runtime:wsl%3AUbuntu' },
+        envelope: { executionHost: 'runtime:wsl%3AUbuntu', personAsked: true },
         // A person's upload to a host not listed idle: not passive, so the machine may wake it.
         send: expect.objectContaining({ idlePassive: false })
       }

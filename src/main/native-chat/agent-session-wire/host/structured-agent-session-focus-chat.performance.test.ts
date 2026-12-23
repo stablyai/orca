@@ -163,8 +163,14 @@ async function seedWarmIdleClaudeChat(size: number, io: ReturnType<typeof countI
     }
   })
   await snapshotSeen.promise
-  await host.serialize(SESSION, async () => {})
-  await host.drainStatusWrites()
+  // Setup's commits start status and send-settlement reads the host exposes no promise for.
+  await io.settled(async () => {
+    await host.serialize(SESSION, async () => {})
+    await host.drainStatusWrites()
+  })
+  const { subscribers } = host.collaboratorsForTests()
+  expect(subscribers.retention(new Set())).toHaveLength(0)
+  expect(subscribers.subscriberCount(SESSION)).toBe(1)
   expect(host.hasSession(SESSION)).toBe(true)
 
   return {
