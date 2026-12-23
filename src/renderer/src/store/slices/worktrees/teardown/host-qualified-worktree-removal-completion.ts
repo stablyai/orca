@@ -1,8 +1,11 @@
 import {
+  captureRuntimeEnvironmentMachine,
   getRuntimeEnvironmentRegistration,
   getRuntimeEnvironmentRevision,
   resolveContinuedRuntimeEnvironmentRevision
 } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import { runtimeEnvironmentPairingChangedError } from '@/runtime/rpc/environment-revisions/runtime-environment-pairing-refresh'
+import { runtimeEnvironmentPairingId } from '@/runtime/hosts/teammate-views/teammate-view-environment'
 import { captureRuntimeTargetPairing } from '@/runtime/rpc/environment-revisions/runtime-target-pairing'
 import { runtimeEnvironmentCapabilityProof } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { WORKTREE_REMOVE_HOST_QUALIFIED_RUNTIME_CAPABILITY } from '../../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
@@ -24,7 +27,11 @@ import {
 import { purgeOrphanedRuntimeSshProjects } from './orphaned-runtime-ssh-project-purge'
 import { completePreservedBranchCleanup } from './complete-preserved-branch-cleanup'
 import { preservedBranchCleanupKey } from '../../../../../../shared/git/branches/preserved-branch-cleanup'
-import { preservedBranchRuntimeTargetByCleanupKey } from './preserved-branch-cleanup-target'
+import {
+  preservedBranchRuntimeTargetByCleanupKey,
+  type PreservedBranchRequest,
+  type PreservedBranchTarget
+} from './preserved-branch-cleanup-target'
 import { worktreeHostMatchOptions, worktreeMatchesHost } from '../listing/worktree-host-ownership'
 import { PairedServerUpdateRequiredRemovalError } from '../../../../../../shared/worktree/removal/removal'
 
@@ -62,13 +69,14 @@ export async function capturePairedRemoval(
   worktreeId: string,
   get?: WorktreeSliceGet
 ) {
-  if (!hostId) {
+  const id = runtimeEnvironmentPairingId(target.environmentId)
+  if (!hostId || !id) {
     throw remoteHostCollisionError()
   }
-  const id = target.environmentId
   const registration = getRuntimeEnvironmentRegistration(id)
+  const machine = captureRuntimeEnvironmentMachine(id)
   const proof = await runtimeEnvironmentCapabilityProof(
-    id,
+    target.environmentId,
     WORKTREE_REMOVE_HOST_QUALIFIED_RUNTIME_CAPABILITY,
     undefined,
     { wake: true }
@@ -82,14 +90,22 @@ export async function capturePairedRemoval(
     throw remoteHostCollisionError()
   }
   if (!proof.supported) {
-    const serverName = get?.().runtimeEnvironments.find((entry) => entry.id === id)?.name
+    const serverName = get?.().runtimeEnvironments.find(
+      (entry) => entry.id === target.environmentId
+    )?.name
     throw pairedServerUpdateRequiredForHostCollisionError(serverName)
   }
   const revision = () =>
     resolveContinuedRuntimeEnvironmentRevision(id, pairingRevision) ?? pairingRevision
   const samePairing = () =>
+    machine.isCurrent() &&
     getRuntimeEnvironmentRevision(id) === revision() &&
     (revision() !== pairingRevision || getRuntimeEnvironmentRegistration(id) === registration)
+  const assertBranchOwner = () => {
+    if (registration ? !machine.isProven() : !samePairing()) {
+      throw runtimeEnvironmentPairingChangedError()
+    }
+  }
   const owners = await captureWorkspaceVmOwners(worktreeId)
   return {
     proof: { runtimeId: proof.runtimeId, revision, samePairing },
@@ -100,7 +116,15 @@ export async function capturePairedRemoval(
       workspaceId: worktreeId,
       pairingRevision: () => (samePairing() ? revision() : null)
     },
-    branchTarget: (): RuntimeClientTarget => captureRuntimeTargetPairing(target, revision()).target
+    // Confirming a branch later starts a separate RPC under the same machine’s current credentials.
+    branchTarget: (): PreservedBranchRequest => {
+      assertBranchOwner()
+      return {
+        target: captureRuntimeTargetPairing(target, undefined, assertBranchOwner).target,
+        // A relay pairing can survive replacement of the WSL runtime behind it.
+        expectedEnvironmentRuntimeId: id === target.environmentId ? undefined : proof.runtimeId
+      }
+    }
   }
 }
 
@@ -133,7 +157,7 @@ export async function completeSameIdHostScopedRemoval(args: {
   requiredExecutionHostId: ExecutionHostId
   removalResult: RemoveWorktreeResult | undefined
   removalRoute: WorktreeOperationRoute | null
-  target: RuntimeClientTarget
+  target: PreservedBranchTarget
   worktreeBeforeRemoval: PreservedBranchWorktree
   suppressPreservedBranchToast: boolean
   paired?: PairedWorkspaceVmCleanup

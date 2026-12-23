@@ -72,8 +72,12 @@ export function createForceDeletePreservedBranch(
       }
       const cleanupHostId = options?.hostId ?? retainedTarget?.cleanup.hostId
       // Why: the removed row no longer records its nested HUB owner, so retain the deletion-time route.
-      const target =
-        retainedTarget?.target ?? runtimeTargetForWorkspaceOwner(get(), { workspaceId: worktreeId })
+      const retained = retainedTarget?.target
+      const { target: saved, expectedEnvironmentRuntimeId } =
+        typeof retained === 'function'
+          ? retained()
+          : { target: retained, expectedEnvironmentRuntimeId: undefined }
+      const target = saved ?? runtimeTargetForWorkspaceOwner(get(), { workspaceId: worktreeId })
       if (!target) {
         throw new Error(ambiguousWorkspaceOwnerMessage(get(), worktreeId))
       }
@@ -104,7 +108,7 @@ export function createForceDeletePreservedBranch(
             expectedHead,
             ...(effectiveHostId ? { hostId: effectiveHostId } : {})
           },
-          { timeoutMs: 15_000 }
+          { timeoutMs: 15_000, expectedEnvironmentRuntimeId }
         )
       }
       preservedBranchRuntimeTargetByCleanupKey.delete(

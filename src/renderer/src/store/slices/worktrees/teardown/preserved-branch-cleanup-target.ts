@@ -5,9 +5,15 @@ import { preservedBranchCleanupKey } from '../../../../../../shared/git/branches
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { PreservedBranchCleanup } from '../../../../../../shared/git/branches/preserved-branch-cleanup'
 
+export type PreservedBranchRequest = {
+  target: RuntimeClientTarget
+  expectedEnvironmentRuntimeId?: string
+}
+export type PreservedBranchTarget = RuntimeClientTarget | (() => PreservedBranchRequest)
+
 export const preservedBranchRuntimeTargetByCleanupKey = new Map<
   string,
-  { cleanup: PreservedBranchCleanup; target: RuntimeClientTarget }
+  { cleanup: PreservedBranchCleanup; target: PreservedBranchTarget }
 >()
 
 export function rememberPreservedBranchCleanup(
@@ -15,7 +21,7 @@ export function rememberPreservedBranchCleanup(
   preservedBranch: RemoveWorktreeResult['preservedBranch'],
   hostId: ExecutionHostId | undefined,
   removalRoute: WorktreeOperationRoute | null,
-  target: RuntimeClientTarget
+  target: PreservedBranchTarget
 ): PreservedBranchCleanup | null {
   const cleanup = preservedBranch
     ? {

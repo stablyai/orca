@@ -192,7 +192,7 @@ export function createCompleteWorktreeRemoval(
 
     const pairedVmCleanup = original?.vmCleanup
     const canPruneScan = original?.canPruneScan
-    const branchTarget = original?.branchTarget() ?? target
+    const branchTarget = original?.branchTarget ?? target
     // A new pairing can own the same IDs by now. Finish the old deletion without touching its successor.
     if (requiredExecutionHostId) {
       const detached = !samePairing()
