@@ -156,18 +156,24 @@ export function runtimeTidyUpRunner(runtime: OrcaRuntimeService): BotTidyUpRunne
     watchTurns: async () => watchBotTurnEnds(await requireStructuredHost(runtime)),
     noteTidied: (bot, note) =>
       writeInChat(bot.chatSessionId ?? undefined, tidyUpNoteBody(note), 'tidy-up'),
-    turnOff: async (bot, lastError) => {
-      await runtime.bots.update(bot.id, { tidyUp: { on: false } })
-      writeInChat(
-        bot.chatSessionId ?? undefined,
-        tidyUpOffNoteBody({
-          botId: bot.id,
-          count: LOOK_FAILURES_TO_TURN_OFF,
-          error: lastError,
-          failure: botRunFailure(lastError)
-        }),
-        'tidy-up'
-      )
+    turnOff: async (bot, lastError, stillNeeded) => {
+      let turnedOff = false
+      const off = await runtime.bots.update(bot.id, (current) => {
+        turnedOff = stillNeeded(current)
+        return turnedOff ? { tidyUp: { on: false } } : null
+      })
+      if (turnedOff) {
+        writeInChat(
+          off.chatSessionId ?? undefined,
+          tidyUpOffNoteBody({
+            botId: off.id,
+            count: LOOK_FAILURES_TO_TURN_OFF,
+            error: lastError,
+            failure: botRunFailure(lastError)
+          }),
+          'tidy-up'
+        )
+      }
     },
     power: systemBackgroundRunPower(),
     changed: (botId) => runtime.notifyBotsChanged({ botIds: [botId], kinds: ['lookAround'] }),

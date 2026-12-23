@@ -4,7 +4,7 @@ import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
 import { browserCookieImportFailureText } from '@/lib/browser/cookies/browser-cookie-import-error-copy'
 import { emitBrowserCookieImportToast } from '@/lib/browser/cookies/browser-cookie-import-toast'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { BrowserSignInImportOffer } from '../../../../../../shared/browser/cookies/browser-sign-in-import-offer'
 import type { BrowserCookieImportSummary } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
 import { useBrowserAgentDrivesAnyPage } from '../../agent-cursor/browser-agent-activity-state'
@@ -44,7 +44,10 @@ type BannerProps = {
 
 export function BrowserPageSignInImportBanner(props: BannerProps): React.JSX.Element | null {
   const offer = useBrowserSignInImportOffer(props.browserPageId)
-  const enabled = useAppStore((s) => s.settings?.browserSuggestSignInImport !== false)
+  const enabled = useAppStoreKey(
+    'settings',
+    (settings) => settings?.browserSuggestSignInImport !== false
+  )
   const hostMountedRef = useMountedRef()
   // Keyed so a new offer starts from its own phase.
   return offer && enabled ? (

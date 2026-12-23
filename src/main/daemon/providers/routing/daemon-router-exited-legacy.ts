@@ -22,6 +22,10 @@ export function retireExitedLegacyAdapter(args: {
   ) {
     return 'not-exited'
   }
+  // Dropping subscriptions before the host-loss check ends these sessions would lose their exits.
+  if (process.platform === 'win32' && adapter.getActiveSessionIds().length > 0) {
+    return 'not-exited'
+  }
   const index = args.legacy.indexOf(adapter)
   if (index === -1) {
     return 'already-retired'

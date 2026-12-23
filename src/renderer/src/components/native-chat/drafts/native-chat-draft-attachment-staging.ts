@@ -276,12 +276,12 @@ export function captureNativeChatStagedInput(scope: string, input?: NativeChatSt
       if (!session.runtimeEnvironmentId) {
         return input
       }
-      const targetScope = files ? currentFiles(files).scope : scope
+      const resolveScope = files ? currentFiles(files).scope : scope
       const combined = new Set(
         files ? queue.stagedInputPaths(currentFiles(files).paths, input) : []
       )
       const existing = await queue.resolveRestoredRemoteClientFiles(
-        targetScope,
+        resolveScope,
         input,
         files ? currentFiles(files).paths : new Set<string>(),
         session.worktreeId
@@ -290,12 +290,13 @@ export function captureNativeChatStagedInput(scope: string, input?: NativeChatSt
         throw new Error('Upload cancelled.')
       }
       if (existing.length) {
+        const currentScope = files ? currentFiles(files).scope : scope
         for (const p of existing) {
-          stageNativeChatDraftFile(targetScope, p, false)
+          stageNativeChatDraftFile(currentScope, p, false)
           lease.add(p)
           combined.add(p)
         }
-        files = files ? currentFiles(files) : staged.get(targetScope)
+        files = files ? currentFiles(files) : staged.get(currentScope)
         files?.leases.add(lease)
       }
       if (!files || !combined.size) {

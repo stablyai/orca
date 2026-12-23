@@ -15,7 +15,7 @@ export function useTerminalPaneLifecycleStage(controller: TerminalPaneCloseContr
     dispatchNotification,
     effectiveMacOptionAsAlt,
     detachPaneToNewTab,
-    handleExternalPaneDrop,
+    beginExternalPaneDrag,
     initialLayoutRef,
     isActive,
     isActiveRef,
@@ -44,7 +44,6 @@ export function useTerminalPaneLifecycleStage(controller: TerminalPaneCloseContr
     requestOpenLinksInAppPreference,
     requestTerminalLinkAction,
     settleTabStartupCommand,
-    resolveExternalPaneDropTarget,
     setCacheTimerStartedAt,
     setExpandedPane,
     setPaneCount,
@@ -141,8 +140,7 @@ export function useTerminalPaneLifecycleStage(controller: TerminalPaneCloseContr
     setRenamingPaneId,
     setPaneCount,
     setPaneLayoutRevision,
-    resolveExternalPaneDropTarget,
-    onExternalPaneDrop: handleExternalPaneDrop,
+    beginExternalPaneDrag,
     detachPaneToNewTab
   })
   return { terminalMountPhase: mount.phase, terminalManager: mount.manager }

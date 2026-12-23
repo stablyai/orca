@@ -7,7 +7,8 @@ import {
   type RecentlyClosedTabPosition
 } from '../../tabs/recently-closed-tab-position'
 import { pushRecentlyClosedTabKind } from '../../tabs/recently-closed-tabs'
-import { MAX_RECENT_CLOSED_EDITOR_TABS } from '../types/open-file'
+import { MAX_RECENT_CLOSED_EDITOR_TABS, type OpenFile } from '../types/open-file'
+import { shouldDeleteUntouchedUntitledFile } from './untitled-file-cleanup'
 import { isEditorTabContentType } from './editor-tab-content-type'
 import { notifyHostOfMirroredEditorClose } from '@/runtime/web-session-tabs-sync/closing/close-mirrored-editor-tab'
 import {
@@ -16,12 +17,19 @@ import {
   openFileIndex
 } from './workspace-editor-files'
 
+export function shouldRememberEditorTab(file: OpenFile, drafts: AppState['editorDrafts']): boolean {
+  return (
+    file.mode !== 'markdown-preview' && !shouldDeleteUntouchedUntitledFile(file, file.id in drafts)
+  )
+}
+
 /** Capture placements before their groups disappear; a bulk close publishes history once. */
 export function editorTabsRetirement(
   set: EditorSet,
   get: EditorGet,
   before: AppState,
-  tabs: readonly Tab[]
+  tabs: readonly Tab[],
+  options?: { readonly discardUnsavedDraft?: boolean }
 ) {
   const files = openFileIndex(before.openFiles)
   const positions = new Map<string, ReturnType<typeof createRecentlyClosedTabPositionIndex>>()
@@ -54,10 +62,7 @@ export function editorTabsRetirement(
         (a, b) => positionKey(b.position) - positionKey(a.position)
       )
       for (const { tab, file, position } of rightToLeft) {
-        if (
-          file.mode === 'markdown-preview' ||
-          (file.isUntitled && !file.isDirty && !before.editorDrafts[file.id])
-        ) {
+        if (!shouldRememberEditorTab(file, before.editorDrafts)) {
           continue
         }
         const { id, isDirty: _dirty, mirroredFromRuntimeSession: _mirrored, ...snapshot } = file
@@ -91,8 +96,15 @@ export function editorTabsRetirement(
     // The tabs already left the strip, so closeFile can no longer name the host's tabs. The last view
     // of a file dirty when the close began (Save with only the host's draft) keeps its host tab.
     for (const { file, tab } of closed) {
-      if (!file.isDirty || placements.workspacesByEntityId.get(tab.entityId)?.has(tab.worktreeId)) {
-        notifyHostOfMirroredEditorClose(before, tab.worktreeId, file.id, tab.id)
+      const discarding = options?.discardUnsavedDraft === true
+      if (
+        discarding ||
+        !file.isDirty ||
+        placements.workspacesByEntityId.get(tab.entityId)?.has(tab.worktreeId)
+      ) {
+        notifyHostOfMirroredEditorClose(before, tab.worktreeId, file.id, tab.id, {
+          force: discarding
+        })
       }
     }
     const released = new Map(closed.map(({ file, tab }) => [file.id, tab.worktreeId]))
@@ -106,8 +118,14 @@ function positionKey(position: RecentlyClosedTabPosition | undefined): number {
   return position?.groupIndex ?? position?.tabBarIndex ?? -1
 }
 
-export function editorTabRetirement(set: EditorSet, get: EditorGet, before: AppState, tab: Tab) {
-  return editorTabsRetirement(set, get, before, [tab])
+export function editorTabRetirement(
+  set: EditorSet,
+  get: EditorGet,
+  before: AppState,
+  tab: Tab,
+  options?: { readonly discardUnsavedDraft?: boolean }
+) {
+  return editorTabsRetirement(set, get, before, [tab], options)
 }
 
 export function releaseUnreferencedEditorContent(
