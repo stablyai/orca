@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { findUniqueWorktreeTerminalTab } from './graph-state'
+import {
+  findUniqueWorktreeTerminalTab,
+  graphState,
+  resetRuntimeGraphSyncForBackendRestart
+} from './graph-state'
 import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
 
 function tab(id: string): TerminalTab {
@@ -26,5 +30,38 @@ describe('findUniqueWorktreeTerminalTab', () => {
     expect(findUniqueWorktreeTerminalTab(tabsByWorktree, 'wt-missing', 't-1')).toBeUndefined()
     expect(findUniqueWorktreeTerminalTab(tabsByWorktree, 'wt-dup', 't-dup')).toBeUndefined()
     expect(findUniqueWorktreeTerminalTab(tabsByWorktree, 'wt-dup', 't-ok')?.id).toBe('t-ok')
+  })
+})
+
+describe('resetRuntimeGraphSyncForBackendRestart', () => {
+  it('clears cached incremental window views, mobile catalog, and session snapshots for full re-send', () => {
+    const epochBefore = graphState.backendResetEpoch
+    graphState.publishedWindowViews.set('wt-1', '{"activeGroupId":"g-1"}')
+    graphState.windowViewSources = ['cached']
+    graphState.publishedProjectSectionCatalog = {
+      repos: [],
+      projects: [],
+      setups: [],
+      projectOrderBy: 'recent'
+    }
+    graphState.publishedTerminalGroupGridSizesKey = '{"g-1":{"cols":80,"rows":24}}'
+    graphState.publishedMobileSessionSnapshotByWorktree.set('wt-1', {
+      worktree: 'wt-1',
+      snapshotVersion: 1,
+      publicationEpoch: 'gen-1',
+      activeGroupId: null,
+      activeTabId: null,
+      activeTabType: null,
+      tabs: []
+    })
+
+    resetRuntimeGraphSyncForBackendRestart()
+
+    expect(graphState.backendResetEpoch).toBe(epochBefore + 1)
+    expect(graphState.publishedWindowViews.size).toBe(0)
+    expect(graphState.windowViewSources).toBeNull()
+    expect(graphState.publishedProjectSectionCatalog).toBeNull()
+    expect(graphState.publishedTerminalGroupGridSizesKey).toBe('')
+    expect(graphState.publishedMobileSessionSnapshotByWorktree.size).toBe(0)
   })
 })

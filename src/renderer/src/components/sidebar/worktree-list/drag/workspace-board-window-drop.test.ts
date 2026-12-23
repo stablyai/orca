@@ -54,6 +54,7 @@ function makeDrag(): WorktreePointerDrag {
     sourceRow,
     startX: 120,
     startY: 120,
+    start: { y: 120, scrollTop: 0, scrolled: 0 },
     currentX: 400,
     currentY: 200,
     worktreeId: 'wt-1',
@@ -171,6 +172,7 @@ describe('workspace board restoration after outside window drop', () => {
           onWorkspaceBoardDragPreviewStart: boardPanel.result.current.previewWorkspaceBoardFromDrag,
           shouldShowWorkspaceBoardDropIndicator: () => true,
           setWorktreeDragState: () => {},
+          setWorktreeLift: () => {},
           setDragOverStatus: () => {},
           setPinDragOver: () => {}
         })
@@ -190,6 +192,7 @@ describe('workspace board restoration after outside window drop', () => {
           onWorkspaceBoardDragPreviewStart: boardPanel.result.current.previewWorkspaceBoardFromDrag,
           shouldShowWorkspaceBoardDropIndicator: () => true,
           setWorktreeDragState: () => {},
+          setWorktreeLift: () => {},
           setDragOverStatus: () => {},
           setPinDragOver: () => {}
         })
@@ -237,6 +240,7 @@ describe('workspace board restoration after outside window drop', () => {
         onWorkspaceBoardDragPreviewStart: boardPanel.result.current.previewWorkspaceBoardFromDrag,
         shouldShowWorkspaceBoardDropIndicator: () => true,
         setWorktreeDragState: () => {},
+        setWorktreeLift: () => {},
         setDragOverStatus: () => {},
         setPinDragOver: () => {}
       })
@@ -273,6 +277,7 @@ describe('workspace board restoration after outside window drop', () => {
         onWorkspaceBoardDragPreviewStart: boardPanel.result.current.previewWorkspaceBoardFromDrag,
         shouldShowWorkspaceBoardDropIndicator: () => true,
         setWorktreeDragState: () => {},
+        setWorktreeLift: () => {},
         setDragOverStatus: () => {},
         setPinDragOver: () => {}
       })
@@ -289,6 +294,7 @@ describe('workspace board restoration after outside window drop', () => {
         onWorkspaceBoardDragPreviewStart: boardPanel.result.current.previewWorkspaceBoardFromDrag,
         shouldShowWorkspaceBoardDropIndicator: () => true,
         setWorktreeDragState: () => {},
+        setWorktreeLift: () => {},
         setDragOverStatus: () => {},
         setPinDragOver: () => {}
       })
@@ -307,5 +313,46 @@ describe('workspace board restoration after outside window drop', () => {
     expect(boardPanel.result.current.workspaceBoardDragPreviewOpen).toBe(false)
     expect(writes.onDropWorktreesOnWorkspaceBoard).toHaveBeenCalledTimes(1)
     boardPanel.unmount()
+  })
+
+  it('lets a card that changed group mid-drag leave the window, but ends the drag of one that is gone', () => {
+    for (const { listed, asked } of [
+      { listed: ['local|wt-1'], asked: [[1056, 200]] },
+      { listed: [], asked: [] }
+    ]) {
+      const dropTarget = vi.fn(async (_x: number, _y: number) => 'main')
+      const { boardPanel, ctx, writes } = setupHarness({ initialBoardOpen: false, dropTarget })
+      let current: WorktreePointerDrag | null = makeDrag()
+      ctx.refreshWorktreeDragSession = () => false
+      ctx.getWorktreeDragGroups = () => [{ key: 'in-review', worktreeIds: listed }]
+      ctx.clearWorktreeDrag = () => {
+        current = null
+      }
+      act(() =>
+        flushWorktreePointerDragFrame({
+          drag: current!,
+          ctx,
+          workspaceBoardOpen: false,
+          onWorkspaceBoardDragPreviewStart: () => {},
+          shouldShowWorkspaceBoardDropIndicator: () => true,
+          setWorktreeDragState: () => {},
+          setWorktreeLift: () => {},
+          setDragOverStatus: () => {},
+          setPinDragOver: () => {}
+        })
+      )
+      if (current) {
+        commitWorktreePointerDrop({
+          event: makePointerEvent(1056, 200),
+          drag: current,
+          ctx,
+          onWorkspaceBoardDragPreviewCommit: () => {},
+          onDropWorktreesOnWorkspaceBoard: writes.onDropWorktreesOnWorkspaceBoard
+        })
+      }
+      expect(dropTarget.mock.calls).toEqual(asked)
+      expect(writes.onDropWorktreesOnWorkspaceBoard).not.toHaveBeenCalled()
+      boardPanel.unmount()
+    }
   })
 })

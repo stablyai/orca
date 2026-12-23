@@ -228,7 +228,8 @@ describe('staging and discard preserve index authority', () => {
     const removed = await applyEmptyIndexRemovals(repo, [
       { repoRelativePath: 'ita-a.txt', mode: '100644', filePaths: ['ita-a.txt'] },
       { repoRelativePath: 'staged.txt', mode: '100644', filePaths: ['staged.txt'] },
-      { repoRelativePath: 'ita-b.txt', mode: '100644', filePaths: ['ita-b.txt'] },
+      // A stale recorded mode must not keep a still-empty entry in the index.
+      { repoRelativePath: 'ita-b.txt', mode: '100755', filePaths: ['ita-b.txt'] },
       { repoRelativePath: specialPath, mode: '100644', filePaths: [specialPath] }
     ])
 

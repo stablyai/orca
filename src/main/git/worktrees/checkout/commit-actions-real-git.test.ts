@@ -10,7 +10,8 @@ import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-ch
 import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
 import { configureSshSigning } from '../../ssh-signing-real-git.test-fixture'
 
-import { applyCommit } from './commit-actions'
+import { readOperationInProgress } from '../../source-control/mutations/git-conflict-operation'
+import { applyCommit, recoverSequencer } from './commit-actions'
 
 const execFileAsync = promisify(execFile)
 
@@ -96,9 +97,32 @@ describe('applyCommit empty revert against the real Git binary', () => {
 
     expect(result).toEqual({
       outcome: 'refused',
-      message: 'Git did not create a commit. Check the checkout and try again.'
+      message: 'Finish or abort the revert in progress before trying again.'
     })
     expect(await git(['rev-parse', 'HEAD'])).toBe(head)
     expect(await readFile(join(repoPath, '.git', 'sequencer', 'todo'), 'utf8')).toContain('two')
+  })
+})
+
+describe('paused cherry-pick sequence against the real Git binary', () => {
+  it('refuses a Continue that would drop the step Git refused over local changes', async () => {
+    await commitFile('a.txt', 'base\n', 'base a')
+    await commitFile('b.txt', 'base\n', 'base b')
+    await git(['checkout', '-q', '-b', 'side'])
+    await commitFile('a.txt', 'side\n', 'side a')
+    await commitFile('b.txt', 'side\n', 'side b')
+    await git(['checkout', '-q', '-'])
+    await writeFile(join(repoPath, 'b.txt'), 'local\n')
+    await expect(git(['cherry-pick', 'HEAD..side'])).rejects.toThrow()
+    const head = await git(['rev-parse', 'HEAD'])
+
+    expect(await readOperationInProgress(repoPath)).toBe('cherry-pick')
+    await expect(recoverSequencer(repoPath, 'cherry-pick', 'continue')).rejects.toThrow(
+      /would skip it/
+    )
+    expect(await git(['rev-parse', 'HEAD'])).toBe(head)
+    expect(await readFile(join(repoPath, '.git', 'sequencer', 'todo'), 'utf8')).toMatch(
+      /^pick \S+ side b\n/
+    )
   })
 })

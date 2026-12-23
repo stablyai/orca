@@ -67,6 +67,7 @@ vi.mock('../main-process-state', () => ({
       uninstallHookStatusRepublish: () => (fixture.hookUpdates = false),
       runtime: {
         getConnectorCloud: () => fixture.connector,
+        onBotShareHostKeyReady: () => () => {},
         flushPaneGrids: () => null,
         saveReattachedPaintLedger: () => null,
         stopRestoredMailRedrive: () => {},
@@ -108,7 +109,7 @@ vi.mock('../../bots/bot-subsystems', async () => {
           return wire.fetch(input, init)
         }
       })
-      return { refreshLinearLogins: () => {} }
+      return { refreshLinearLogins: () => {}, startPhoneAccess: () => {} }
     }
   }
 })
