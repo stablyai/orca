@@ -26,6 +26,8 @@ import { botGroupRoomTakesOver } from './bot-group-follow-up-delivery'
 
 const owners = new WeakMap<BotGroupRuntime, () => boolean>()
 const drains = new WeakMap<BotGroupRuntime, { retry: boolean; wakes: boolean }>()
+/** Orders of the replies whose own call still waits for `placed`; recovery leaves them to it. */
+const unplaced = new WeakMap<BotGroupRuntime, Set<number>>()
 
 function current(groups: BotGroupRuntime): boolean {
   return !isHostShuttingDown() && (owners.get(groups)?.() ?? true)
@@ -49,7 +51,12 @@ export async function noteBotGroupMemberReply(
   if (!intent) {
     return
   }
-  await placed
+  if (placed) {
+    const waiting = unplaced.get(groups) ?? new Set()
+    unplaced.set(groups, waiting.add(intent.reply))
+    await placed
+    waiting.delete(intent.reply)
+  }
   const settle = async (retry: boolean): Promise<void> => {
     const allowed = botWorkAllowed(runtime, () => settle(true))
     const isCurrent = botWorkAttempt(() => current(groups) && groups.ownsDatabase(), allowed)
@@ -131,6 +138,7 @@ async function drainReplies(groups: BotGroupRuntime, fromWakes: boolean): Promis
       }
       afterOrder = candidate.reply
       if (
+        unplaced.get(groups)?.has(candidate.reply) ||
         groups.pendingHomes.has(candidate.groupId) ||
         groups.db.readBotGroupRecord(candidate.groupId) === 'unreadable'
       ) {

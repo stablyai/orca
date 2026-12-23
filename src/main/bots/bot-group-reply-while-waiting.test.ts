@@ -7,7 +7,7 @@ import { HOST_TEST_THREAD } from '../native-chat/agent-session-wire/host/testing
 import { eventually } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { createQueuedMessageTestRig } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { subscribeTurnContextFeeds } from '../runtime/agent-session/installation/structured-agent-session-turn-context-feeds'
-import { noteBotGroupMemberReply } from './bot-group-latest'
+import { noteBotGroupMemberReply, resumeBotGroupReplies } from './bot-group-latest'
 import { room, setup } from './bot-group-recovery.test-fixture'
 
 const holder: { host?: () => StructuredAgentSessionHost } = vi.hoisted(() => ({}))
@@ -106,11 +106,11 @@ async function answering() {
     }
   )
   await flush()
-  return { rig, store, asked, post, turn, flush, settled }
+  return { rig, groups, store, asked, post, turn, flush, settled }
 }
 
 it('saves an answer that ended while a follow-up waited, in its own place, and wakes who it names', async () => {
-  const { rig, store, asked, post, turn, flush, settled } = await answering()
+  const { rig, groups, store, asked, post, turn, flush, settled } = await answering()
   const latest = () => store.listing()[0]!.latest?.text
   const followUp = await post('@Scout And the tests?')
   await eventually(() => expect(rig.dispatch).toHaveBeenCalledTimes(2))
@@ -118,6 +118,8 @@ it('saves an answer that ended while a follow-up waited, in its own place, and w
   await flush()
   await eventually(() => expect(settled).toHaveLength(1))
   await post('@Scout And the docs?')
+  // Another reply's failed save starts recovery meanwhile.
+  await resumeBotGroupReplies(groups, () => true)
   // The follow-up may still join this turn, which would make the answer its own.
   expect(asked.read()).not.toHaveProperty('handedOff')
 
