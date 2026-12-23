@@ -219,7 +219,7 @@ describe('rich markdown soft breaks', () => {
     }
   })
 
-  it('undoes a composition and its restored break in one step after a pause', () => {
+  it('undoes and redoes a composition with its restored break in one step after a pause', () => {
     vi.useFakeTimers()
     try {
       withEditor('alpha one\nbeta two\n', (editor) => {
@@ -243,6 +243,8 @@ describe('rich markdown soft breaks', () => {
         expect(editor.state.doc.firstChild?.textContent).toBe('alpha one\n\u304bbeta two')
         editor.commands.undo()
         expect(editor.state.doc.firstChild?.textContent).toBe('alpha one\nbeta two')
+        editor.commands.redo()
+        expect(editor.state.doc.firstChild?.textContent).toBe('alpha one\n\u304bbeta two')
       })
     } finally {
       vi.useRealTimers()
