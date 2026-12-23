@@ -133,8 +133,12 @@ describe('structured worker journal tailing and cursor continuation', () => {
     })
   }
 
-  it('reports replaced history across cursors without matching ordinary status text', async () => {
-    const marker = oversizedHistoryItem(journalMessage(1))
+  const clippedItems: AgentJournalRenderItem[] = [
+    oversizedHistoryItem(journalMessage(1)),
+    { ...journalMessage(1), shortened: true }
+  ]
+
+  it.each(clippedItems)('reports history loss across cursors for $body.kind', async (item) => {
     const status: AgentJournalRenderItem = {
       ...journalMessage(0),
       body: { kind: 'status', text: 'This part of the chat was too large to show.' }
@@ -143,7 +147,7 @@ describe('structured worker journal tailing and cursor continuation', () => {
     installJournalHost(state)
     const start = await readLive()
     expect(start.contentComplete).toBe(true)
-    state.items.push(marker)
+    state.items.push(item)
     const next = await readLive(start.cursor)
     const idle = await readLive(next.cursor)
     expect(next.transcript.returnedMessageCount).toBe(1)
@@ -158,11 +162,8 @@ describe('structured worker journal tailing and cursor continuation', () => {
     expect((await readLive(idle.cursor)).clipping).toEqual(['transcript_payload'])
   })
 
-  it('reports a saved history placeholder outside the selected archive page', () => {
-    const saved = boundStructuredJournalTail([
-      oversizedHistoryItem(journalMessage(0)),
-      journalMessage(1)
-    ])
+  it.each(clippedItems)('reports saved $body.kind loss outside the archive page', (item) => {
+    const saved = boundStructuredJournalTail([item, journalMessage(2)])
     expect(saved.warnings).toEqual([])
     const tail = readSaved(saved)
     expect(tail.clipping).toEqual(['message_limit', 'transcript_payload'])

@@ -35,12 +35,15 @@ function journalUnavailable(warning: string): boolean {
   )
 }
 
-/** History replaces oversized rows before projection. Their markers survive in v1 copies too. */
+/** History can shorten messages or replace entire rows. Both markers survive in v1 copies. */
 export function journalSourceClipping(
   messages: readonly NativeChatMessage[],
   warnings: readonly string[]
 ): string[] {
-  const replaced = messages.some((message) => {
+  const clipped = messages.some((message) => {
+    if (message.shortened === true) {
+      return true
+    }
     const block = message.blocks[0]
     return (
       message.role === 'system' &&
@@ -50,7 +53,7 @@ export function journalSourceClipping(
   })
   return [
     ...(warnings.some(journalUnavailable) ? ['journal_unavailable'] : []),
-    ...(replaced || warnings.some((warning) => PAYLOAD_WARNINGS.has(warning))
+    ...(clipped || warnings.some((warning) => PAYLOAD_WARNINGS.has(warning))
       ? ['transcript_payload']
       : [])
   ]
