@@ -57,7 +57,7 @@ function findSetupExe(dir) {
 
 // Poll installed exe/version because installer exit can precede copy completion.
 // Optional isolated /D=<path> must be the final unquoted argv and spaces-free, validated upstream.
-// updated: run as electron-updater's NsisUpdater does (--updated /S), minus --force-run, which would
+// updated: simulate a new native handoff (--updated --orca-update-handoff /S), minus --force-run, which would
 // launch the app with the runner's real profile; the harness relaunches it itself.
 export function silentInstall(
   setupExe,
@@ -69,7 +69,7 @@ export function silentInstall(
   }
   // /S is the NSIS silent switch; the electron-builder oneClick installer needs
   // no other flags for a per-user install. /D, when present, MUST be last.
-  const args = updated ? ['--updated', '/S'] : ['/S']
+  const args = updated ? ['--updated', '--orca-update-handoff', '/S'] : ['/S']
   if (installDir) {
     args.push(`/D=${String(installDir)}`)
   }
@@ -80,6 +80,10 @@ export function silentInstall(
   console.log(
     `[win-update-e2e] installer ${path.basename(setupExe)} ${args.join(' ')} exit=${proc.status}`
   )
+
+  if (proc.status !== 0) {
+    throw new Error(`Installer ${path.basename(setupExe)} exited with code ${proc.status}`)
+  }
 
   // Wait for matching new version on update; the old exe’s presence does not prove copy completion.
   const targetVersion = getExeVersion(setupExe)

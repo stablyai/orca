@@ -41,15 +41,16 @@ Or directly: `node tests/tools/win-update-e2e/run.mjs --from ... --to ... --expe
 
 ### Flags
 
-| Flag                                          | Meaning                                                     |
-| --------------------------------------------- | ----------------------------------------------------------- |
-| `--from <path>` / `--to <path>`               | Local `orca-windows-setup.exe` for base (N) / update (N+1)  |
-| `--from-release <tag>` / `--to-release <tag>` | Download the setup asset from a GitHub release tag via `gh` |
-| `--expect cold-restore \| survival`           | Assertion profile (required)                                |
-| `--install-dir <path>`                        | Isolated-install mode (see below) — install into `<path>`   |
-| `--asset-pattern <glob>`                      | gh asset glob (default `*windows-setup.exe`)                |
-| `--soak-seconds <n>`                          | Post-relaunch window-watch soak (default `180`)             |
-| `--keep-install`                              | Skip teardown/uninstall for debugging (ignored in isolated) |
+| Flag                                          | Meaning                                                              |
+| --------------------------------------------- | -------------------------------------------------------------------- |
+| `--from <path>` / `--to <path>`               | Local `orca-windows-setup.exe` for base (N) / update (N+1)           |
+| `--from-release <tag>` / `--to-release <tag>` | Download the setup asset from a GitHub release tag via `gh`          |
+| `--expect cold-restore \| survival`           | Assertion profile (required)                                         |
+| `--install-dir <path>`                        | Isolated-install mode (see below) — install into `<path>`            |
+| `--asset-pattern <glob>`                      | gh asset glob (default `*windows-setup.exe`)                         |
+| `--updated`                                   | Simulate a new native handoff (`--updated --orca-update-handoff /S`) |
+| `--soak-seconds <n>`                          | Post-relaunch window-watch soak (default `180`)                      |
+| `--keep-install`                              | Skip teardown/uninstall for debugging (ignored in isolated)          |
 
 ### Profiles
 
@@ -228,11 +229,26 @@ powershell -File tests/tools/win-update-e2e/window-enum.ps1
 No workflow runs this matrix any more (the branch-build workflow that did was retired). To run it,
 build this branch's installers (N, N+1, N+2, one with main's process check, one with the check
 trace), then run `scenarios.mjs` plus two `run.mjs` passes on a disposable runner. Every update
-runs the real setup.exe as electron-updater does (`--updated /S`; `--force-run` is left out because
-it would start the app with the runner's real profile, so each step launches the installed app
-itself). It covers: a transitional update from a release, one leftover install-folder process
+runs the real setup.exe. New-to-new native handoffs, including `run.mjs --updated`, send
+`--updated --orca-update-handoff /S`. Transitional old-client steps keep `--updated /S`, as does
+the separate external-busy scenario, which requires exactly 1618 and an unchanged installation
+with the app still alive. `--force-run` is omitted because it would start the app with the runner's
+real profile, so each step launches the installed app itself. It covers: a transitional update
+from a release, one leftover install-folder process
 (main's check vs this branch's), a fallback daemon in the install folder (`--daemon-fallback`), the
 relocated daemon surviving (`--updated`), a process the installer cannot end, two updates in a
 row, and a manual install with Orca running (the prompt is answered through
 `installer-dialog.ps1`). `scenarios.mjs` writes `scenarios.md`/`scenarios.json` to `--out`
 (default `artifacts/scenarios`).
+
+### Legacy compatibility remains a release gate
+
+An already-running unpatched client can invoke install-on-quit with the same unmarked
+`--updated /S` arguments as an external updater. If any process remains under the installation,
+the guarded installer returns 1618 without publishing `install.lock` or terminating it, even
+when the main app has exited. The transitional scenario deliberately retains its successful
+upgrade/replacement/helper-exit assertions; the lingering-helper step currently fails them.
+Adding the new marker there would conceal that unresolved compatibility issue. A green native
+new-to-new or external-busy test does not resolve it. A staged handoff-capable bridge alone also
+does not cover clients that skip the bridge; maintainers must decide how those clients transition.
+No release routing or admission exception is implemented by this harness change.

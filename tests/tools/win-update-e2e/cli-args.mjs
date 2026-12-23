@@ -49,8 +49,9 @@ Options:
   --keep-install           Skip teardown/uninstall (leaves the app installed)
   --asset-pattern <glob>   gh release asset glob (default: *windows-setup.exe)
   --soak-seconds <n>       Post-relaunch window watch duration (default: 180)
-  --updated                Run the update installer as electron-updater does
-                           (--updated /S) instead of as a manual /S install
+  --updated                Simulate a new native updater handoff
+                           (--updated --orca-update-handoff /S), not a legacy
+                           or external unmarked update or a manual /S install
   --daemon-fallback        Launch the app with a LOCALAPPDATA too deep for the
                            relocated daemon host, so the terminal daemon runs
                            from the install folder's Orca.exe

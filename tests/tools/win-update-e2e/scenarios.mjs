@@ -1,6 +1,7 @@
 // Windows update scenario matrix on real installers (disposable CI runner only). Each scenario starts
-// from an empty per-user install, runs the real setup.exe the way NsisUpdater does (--updated /S;
-// --force-run is left out because it would launch the app with the runner's real profile), and
+// from an empty per-user install and runs the real setup.exe. New native handoffs include
+// --orca-update-handoff; legacy and external probes remain unmarked. --force-run is omitted
+// because it would launch the app with the runner's real profile. Each step
 // records exit code, install-folder versions/hashes and processes before and after, and whether the
 // installed app then opens a window. Results: <out>/scenarios.json and <out>/scenarios.md.
 
@@ -353,6 +354,7 @@ const checks = {
       ? []
       : ['install folder changed'],
   failed: ({ result }) => (result.exit !== 0 ? [] : ['exit 0']),
+  busy: ({ result }) => (result.exit === 1618 ? [] : [`exit ${result.exit}, want 1618`]),
   leftoverEnded: ({ leftoverAlive }) => (leftoverAlive === false ? [] : ['leftover still alive']),
   leftoverAlive: ({ leftoverAlive }) => (leftoverAlive === true ? [] : ['leftover ended']),
   launches: ({ launched }) => (launched ? [] : ['app does not launch']),
@@ -366,16 +368,29 @@ const checks = {
       : ["main's check did not reproduce the failure (exit 0, app.asar replaced)"]
 }
 
+function upgraded(version) {
+  return all(
+    checks.ok,
+    checks.version(version),
+    checks.replaced,
+    checks.leftoverEnded,
+    checks.launches
+  )
+}
+
 function all(...fns) {
   return (ctx) => fns.flatMap((fn) => fn(ctx))
 }
 
-const UPDATE = ['--updated', '/S']
+const UNMARKED = ['--updated', '/S']
+const NATIVE = ['--updated', '--orca-update-handoff', '/S']
 
 const scenarios = {
+  // Deliberately unmarked: an old client cannot send a marker added by this PR.
+  // Retain the successful-upgrade expectation to expose, not normalize, the compatibility gap.
   async '1-transitional'() {
     freshInstall(installers.release)
-    await step('1 transitional (released → PR)', 'update', installers.prN, UPDATE, {
+    await step('1 transitional (released → PR)', 'update', installers.prN, UNMARKED, {
       expect: all(checks.ok, checks.version('1.4.900'), checks.replaced, checks.launches)
     })
     freshInstall(installers.release)
@@ -384,7 +399,7 @@ const scenarios = {
       '1 transitional (released → PR)',
       'update with one leftover',
       installers.prN,
-      UPDATE,
+      UNMARKED,
       {
         leftover,
         expect: all(
@@ -401,39 +416,41 @@ const scenarios = {
     freshInstall(installers.mainN)
     let leftover = startLeftover()
     // Observational: main's PowerShell check; the row records what it does with one leftover.
-    await step('2 one leftover', "main's check", installers.mainN1, UPDATE, { leftover })
+    await step('2 one leftover', "main's check", installers.mainN1, UNMARKED, { leftover })
     freshInstall(installers.prN)
     leftover = startLeftover()
-    await step('2 one leftover', "this PR's check", installers.prN1, UPDATE, {
+    await step('2 one leftover', "this PR's check", installers.prN1, NATIVE, {
       leftover,
-      expect: all(
-        checks.ok,
-        checks.version('1.4.901'),
-        checks.replaced,
-        checks.leftoverEnded,
-        checks.launches
-      )
+      expect: upgraded('1.4.901')
     })
   },
   async '3-asar-holder'() {
     freshInstall(installers.mainN)
     let leftover = startAppLeftover()
-    await step('3 one leftover holding app.asar', "main's check", installers.mainN1, UPDATE, {
+    await step('3 one leftover holding app.asar', "main's check", installers.mainN1, UNMARKED, {
       leftover,
       expect: checks.reproduced
     })
     freshInstall(installers.prN)
     leftover = startAppLeftover()
-    await step('3 one leftover holding app.asar', "this PR's check", installers.prN1, UPDATE, {
+    await step('3 one leftover holding app.asar', "this PR's check", installers.prN1, NATIVE, {
       leftover,
-      expect: all(
-        checks.ok,
-        checks.version('1.4.901'),
-        checks.replaced,
-        checks.leftoverEnded,
-        checks.launches
-      )
+      expect: upgraded('1.4.901')
     })
+  },
+  async '4-external-busy'() {
+    freshInstall(installers.prN)
+    const leftover = startAppLeftover()
+    await step(
+      '4 external update, app still running',
+      'unmarked silent probe',
+      installers.prN1,
+      UNMARKED,
+      {
+        leftover,
+        expect: all(checks.busy, checks.unchanged, checks.leftoverAlive, checks.launches)
+      }
+    )
   },
   async '5-cannot-end'() {
     freshInstall(installers.prN)
@@ -442,7 +459,7 @@ const scenarios = {
       '5 process the installer cannot end',
       'leftover that denies termination',
       installers.prN1,
-      UPDATE,
+      NATIVE,
       {
         leftover: protectedLeftover,
         run: runDeelevated,
@@ -455,7 +472,7 @@ const scenarios = {
       '5 process the installer cannot end',
       'outside process holding app.asar',
       installers.prN1,
-      UPDATE,
+      NATIVE,
       {
         leftover: outside,
         expect: all(checks.failed, checks.unchanged, checks.launches)
@@ -464,19 +481,13 @@ const scenarios = {
   },
   async '6-two-updates'() {
     freshInstall(installers.prN)
-    await step('6 two updates in a row', 'N → N+1', installers.prN1, UPDATE, {
+    await step('6 two updates in a row', 'N → N+1', installers.prN1, NATIVE, {
       expect: all(checks.ok, checks.version('1.4.901'), checks.replaced, checks.launches)
     })
     const leftover = startLeftover()
-    await step('6 two updates in a row', 'N+1 → N+2 with one leftover', installers.prN2, UPDATE, {
+    await step('6 two updates in a row', 'N+1 → N+2 with one leftover', installers.prN2, NATIVE, {
       leftover,
-      expect: all(
-        checks.ok,
-        checks.version('1.4.902'),
-        checks.replaced,
-        checks.leftoverEnded,
-        checks.launches
-      )
+      expect: upgraded('1.4.902')
     })
   },
   async '7-manual'() {
