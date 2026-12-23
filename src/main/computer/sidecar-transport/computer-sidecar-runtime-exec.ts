@@ -2,7 +2,10 @@ import { access } from 'node:fs/promises'
 import { join } from 'node:path'
 import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { isBunAotExecutable } from '../../../shared/runtime/bun-compiled-executable'
-import { resolveDesktopBunAotRuntimePath } from '../../../shared/runtime/desktop-bun-aot-runtime'
+import {
+  resolveDesktopBunAotRuntimePath,
+  resolveStagedHelperBunAotRuntimePath
+} from '../../../shared/runtime/desktop-bun-aot-runtime'
 import { macOSComputerUseAppCandidates } from '../macos-native/macos-native-provider-paths'
 
 export type ComputerSidecarRuntime = { execPath: string; env: Record<string, string> }
@@ -12,7 +15,10 @@ export async function resolveComputerSidecarRuntime(): Promise<ComputerSidecarRu
   if (isBunAotExecutable()) {
     return { execPath: process.execPath, env: {} }
   }
-  const execPath = resolveDesktopBunAotRuntimePath()
+  const execPath =
+    process.platform === 'darwin'
+      ? resolveStagedHelperBunAotRuntimePath('macos-computer-sidecar')
+      : resolveDesktopBunAotRuntimePath()
   if (process.platform !== 'darwin' || !execPath) {
     return execPath ? { execPath, env: {} } : null
   }
