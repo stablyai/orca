@@ -33,6 +33,8 @@ const FG_REREAD_MS = 1_000
 type StoppedAgent = {
   agent: TuiAgent
   process: AgentProcessIdentity | null
+  /** The conversation the pane's live row named when it stopped, if any. */
+  sessionId: string | null
   commandSince: boolean
   stoppedAt: StopMoment
 }
@@ -259,15 +261,19 @@ export abstract class OrcaRuntimeWithAgentSuspension extends OrcaRuntimeWithWind
       return null
     }
     const process = paneKey ? (this.readHookAgentProcess?.(paneKey) ?? null) : null
-    return { agent, process, commandSince: false }
+    return { agent, process, sessionId: row?.providerSession?.id ?? null, commandSince: false }
   }
 }
 
 /** Its own process tells a job apart. An earlier record without one is the same agent stopped again, which may
- *  now name its process, only if that process already ran when it stopped: a later one is another job. */
+ *  now name its process, only if that process already ran when it stopped: a later one is another job. Two named
+ *  conversations that differ are two jobs, even when the later process started first (`claude &`). */
 function isSameJob(earlier: StoppedAgent, later: StoppedAgent): boolean {
   if (earlier.process && later.process) {
     return isSameAgentProcess(earlier.process, later.process)
+  }
+  if (earlier.sessionId && later.sessionId && earlier.sessionId !== later.sessionId) {
+    return false
   }
   return (
     !earlier.process &&

@@ -435,3 +435,38 @@ it.skipIf(process.platform !== 'linux')(
     expect((await host.getTerminalAgentStatus(handle)).suspended).toBe(true)
   }
 )
+
+// A second agent of the type, started in the background before the first stops, then brought in front: its own
+// conversation keeps its stop apart from the first one's, which predates its process.
+it.skipIf(process.platform !== 'linux')(
+  'keeps the earlier stop when an agent started before it names another conversation, stops and exits',
+  async () => {
+    let reported: AgentProcessIdentity | null = null
+    const liveAgentRow: AgentStatusIpcPayload = {
+      paneKey: makePaneKey('tab-1', LEAF),
+      tabId: 'tab-1',
+      worktreeId: 'repo::/wt',
+      connectionId: null,
+      state: 'working',
+      prompt: '',
+      agentType: 'claude',
+      receivedAt: 1,
+      stateStartedAt: 1,
+      providerSession: { key: 'session_id', id: 'first-conversation' }
+    }
+    const { host, handle } = await terminalViewPane([liveAgentRow], () => reported)
+    const earlier = await stoppedAgentProcess()
+    await vi.waitFor(() =>
+      expect(agentProcessStartedBefore(earlier.identity, stopMomentNow())).toBe(true)
+    )
+    await stopAgent(host, handle)
+    liveAgentRow.providerSession = { key: 'session_id', id: 'second-conversation' }
+    reported = earlier.identity
+    host.onPtyData(PTY, '\x1b]133;C\x07', 3)
+    host.onPtyData(PTY, '\x1b]133;D;148\x07', 4)
+    earlier.child.kill('SIGKILL')
+    await once(earlier.child, 'exit')
+    host.observeWorkerAgentExit(makePaneKey('tab-1', LEAF), earlier.identity)
+    expect((await host.getTerminalAgentStatus(handle)).suspended).toBe(true)
+  }
+)
