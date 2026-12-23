@@ -199,6 +199,7 @@ export type RuntimePtyController = {
   clearBuffer?(ptyId: string): Promise<void>
   resetInputModes?(ptyId: string): Promise<void>
   reportFocusLost?(ptyId: string): Promise<void>
+  prepareInput?(ptyId: string): Promise<void> | void
   resize?(ptyId: string, cols: number, rows: number): boolean
   /** Asks the foreground program to redraw itself, sending it no input; resolves false when a later ask could still reach its host. */
   requestRepaint?(ptyId: string): Promise<boolean>

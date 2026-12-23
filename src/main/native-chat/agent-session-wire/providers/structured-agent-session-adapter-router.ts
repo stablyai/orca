@@ -19,8 +19,6 @@ import {
   type SessionRoute
 } from './structured-agent-session-acquisition-route'
 
-const noSteering = { kind: 'codex-unavailable' } as const
-
 export class StructuredAgentSessionAdapterRouter implements Adapter {
   private readonly routes = new Map<string, SessionRoute>()
   private allAdaptersClosed = false
@@ -200,8 +198,9 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   dismissPrompt: NonNullable<Adapter['dismissPrompt']> = async (input) =>
     this.owner(input.sessionId).dismissPrompt?.(input)
 
-  readCommands: NonNullable<Adapter['readCommands']> = (sessionId) =>
-    this.liveOwnerOrNull(sessionId)?.readCommands?.(sessionId)
+  readCommands = (id: string) => this.liveOwnerOrNull(id)?.readCommands?.(id)
+  commandsPending = (id: string, includeRecovery?: boolean) =>
+    this.liveOwnerOrNull(id)?.commandsPending?.(id, includeRecovery)
   refreshCommands = async (id: string) => this.liveOwnerOrNull(id)?.refreshCommands?.(id)
 
   atRestCommands: StructuredAgentSessionAtRestCommands = {
@@ -231,8 +230,8 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
     this.liveOwnerOrNull(input.sessionId)?.canSetOptionWhileIdle?.(input) === true
   noteModelPick: Adapter['noteModelPick'] = (input) =>
     this.liveOwnerOrNull(input.sessionId)?.noteModelPick?.(input)
-  captureMessageSteeringInputs: Adapter['captureMessageSteeringInputs'] = (input) =>
-    this.liveOwnerOrNull(input.sessionId)?.captureMessageSteeringInputs?.(input) ?? noSteering
+  captureMessageSteeringInputs: Adapter['captureMessageSteeringInputs'] = (i) =>
+    this.live(i.sessionId)?.captureMessageSteeringInputs?.(i) ?? { kind: 'codex-unavailable' }
 
   updateTurnServiceTier: Adapter['updateTurnServiceTier'] = async (input) =>
     this.liveOwnerOrNull(input.sessionId)?.updateTurnServiceTier?.(input) ?? false

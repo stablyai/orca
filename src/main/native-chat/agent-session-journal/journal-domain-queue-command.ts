@@ -1,7 +1,7 @@
 import type Database from '../../sqlite/sync-database'
 import { recordSystemMailWithdrawal } from './writing/mail-withdrawal-receipts'
 import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalMessageItem as JournalMessage } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { readAgentSessionExecutionOptions } from '../../../shared/agent-session/options/protocol/agent-session-execution-options'
 import type {
   AgentSessionQueuedMessageMoveResult,
@@ -30,6 +30,7 @@ import {
 } from './queued-messages/queued-message-table'
 import { queuedMessageUpdateDecision } from './queued-messages/queued-message-update'
 import { invalidateJournalDomainQueue } from './journal-domain-queue-revision'
+import { extendDraftMailHold } from './journal-domain-queue-pauses'
 import { STOP_WITHDRAWAL } from './journal-domain-control-command'
 import {
   recordJournalConnectorReplies,
@@ -95,11 +96,7 @@ export function applyJournalDomainQueueCommand(
   }
   const cursor = { epoch: target.epoch, sequence: Number(head.last_sequence) }
   const current = (messageId: string) => journalDomainQueueRow(db, target, messageId)
-  const claim = (
-    body: AgentJournalMessageItem,
-    required: boolean,
-    previous?: AgentJournalMessageItem
-  ) => [
+  const claim = (body: JournalMessage, required: boolean, previous?: JournalMessage) => [
     ...claimAgentSessionAttachmentsInTransaction(db, {
       stateDirectory,
       sessionId: target.sessionId,
@@ -148,6 +145,7 @@ export function applyJournalDomainQueueCommand(
         ...(input.deliveryMode !== undefined ? { deliveryMode: input.deliveryMode } : {}),
         ...(input.unattended !== undefined ? { unattended: input.unattended } : {})
       }
+      extendDraftMailHold(db, target, card, cursor.sequence + 1)
       changes = [{ prior: null, card }]
       result = { kind: 'queue-insert', card }
       recordJournalConnectorReplies(db, target, input.messageId, true, input.body)

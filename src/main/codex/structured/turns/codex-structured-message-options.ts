@@ -1,4 +1,4 @@
-import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
+import * as timeout from '../../../../shared/concurrency/promise-timeout-fallback'
 import {
   isCodexAppServerRequestError,
   isCodexAppServerUnsupportedError
@@ -9,7 +9,10 @@ import type { AgentJournalMessageItem } from '../../../../shared/agent-session/j
 import type { NativeChatBlock } from '../../../../shared/native-chat/native-chat-types'
 import type { CodexTurnHost } from './codex-structured-turn-contract'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
-import { StructuredAgentSessionInputNotAdmitted } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
+import {
+  StructuredAgentSessionInputNotAdmitted,
+  type StructuredAgentSessionAdmitFreshInput
+} from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import { isBoundProviderChildExitedError } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-acquire-aborts'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { codexDispatchRejection } from './codex-structured-turn-end-settlement'
@@ -68,11 +71,8 @@ export async function updateCodexTurnServiceTier(
 
   const apply = async (tier: string) => {
     try {
-      const reply = await connection.request('turn/settings/update', {
-        threadId,
-        turnId,
-        serviceTier: tier
-      })
+      const params = { threadId, turnId, serviceTier: tier }
+      const reply = await connection.request('turn/settings/update', params)
       const { status } = readRecord(reply)
       return status === 'applied' || status === 'targetUnavailable' ? status : 'unknown'
     } catch (error) {
@@ -95,10 +95,7 @@ export async function updateCodexTurnServiceTier(
     }
   }
   const restore = async () => {
-    if (!stillPending()) {
-      return
-    }
-    if ((await apply(previousTier)) === 'applied' && stillPending()) {
+    if (stillPending() && (await apply(previousTier)) === 'applied' && stillPending()) {
       confirmedPrevious()
     }
   }
@@ -109,7 +106,7 @@ export async function updateCodexTurnServiceTier(
     }
     return status === 'applied'
   })
-  const result = await withTimeoutResult(request, TIER_ADMISSION_MS)
+  const result = await timeout.withTimeoutResult(request, TIER_ADMISSION_MS)
   if (!result.ok) {
     background = true
     void request.then((changed) => (changed ? restore() : undefined))
@@ -124,7 +121,7 @@ export async function updateCodexTurnServiceTier(
       if (session.runningTier === applied && current()) {
         session.runningTier = pending
         background = true
-        await withTimeoutResult(restore(), TIER_ADMISSION_MS)
+        await timeout.withTimeoutResult(restore(), TIER_ADMISSION_MS)
       }
     }
   }
@@ -202,6 +199,58 @@ export function readCodexMessageSteeringInputs(
   }
 }
 
+/** Revalidate outside host ordering and re-enter for the final synchronous start or steer. */
+function withPickedSkillRefresh(
+  session: CodexSession,
+  input: Parameters<StructuredAgentSessionAdapter['dispatch']>[0]
+): StructuredAgentSessionAdmitFreshInput | undefined {
+  const { skillReport } = session
+  if (!skillReport) {
+    return input.admitFreshInput
+  }
+  let budget = 3_000
+  let attempted: number | undefined
+  return async (enqueue, signal, kind) => {
+    for (;;) {
+      let refresh = false
+      const write: Parameters<StructuredAgentSessionAdmitFreshInput>[0] = (mode, inherit, body) => {
+        const picks = (body ?? input.body).skills
+        const generation = skillReport.pendingGeneration(picks)
+        if (
+          budget > 0 &&
+          generation !== undefined &&
+          generation > 0 &&
+          generation !== attempted &&
+          picks?.length
+        ) {
+          refresh = true
+          attempted = generation
+          return { kind: 'prepare' }
+        }
+        return enqueue(mode, inherit, body)
+      }
+      const admission = input.admitFreshInput
+        ? await input.admitFreshInput(write, signal, kind)
+        : write(
+            (kind === 'steer' ? session.permissions?.appliedMode : undefined) ??
+              session.permissions?.acquiredMode ??
+              'ask',
+            false
+          )
+      if (!refresh || admission.kind !== 'prepare') {
+        return admission
+      }
+      input.signal?.throwIfAborted()
+      const start = performance.now()
+      await waitForPromiseWithSignal(
+        timeout.withTimeout(skillReport.refresh(), budget, undefined),
+        input.signal
+      )
+      budget -= performance.now() - start
+    }
+  }
+}
+
 /** Check the live binding after options settle and again whenever the provider is about to write. */
 export async function prepareCodexMessageDispatch(
   session: CodexSession,
@@ -233,6 +282,7 @@ export async function prepareCodexMessageDispatch(
   return {
     ...input,
     turnOptions,
+    admitFreshInput: withPickedSkillRefresh(session, input),
     isCurrent: () =>
       registered() &&
       !session.ended &&

@@ -15,14 +15,15 @@ import { readWindowsClipboardImageFileAsPng } from './clipboard-windows-image-fi
 export async function readClipboardImagePng(): Promise<Buffer | null> {
   const reader = clipboardFormatSnapshot()
   const source = await readClipboardImageSource(reader)
-  if (!source) {
+  // With a file URL, Electron can hide image/png but still expose the decoder’s raw Apple PNG type.
+  if (!source && process.platform !== 'darwin') {
     return null
   }
   const image = await readClipboardNativeImage(reader)
   if (!image.isEmpty()) {
     return encodeClipboardNativeImagePng(image)
   }
-  if (source.windowsFileFormats) {
+  if (source?.windowsFileFormats) {
     return readWindowsClipboardImageFileAsPng(source.windowsFileFormats, {
       createImageFromBuffer: (buffer) => nativeImage.createFromBuffer(buffer),
       openFile: (filePath) => open(filePath, 'r')
