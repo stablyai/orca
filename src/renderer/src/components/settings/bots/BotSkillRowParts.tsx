@@ -1,17 +1,21 @@
 // The pieces Settings › Skills rows share: a skill count, a row with nothing to open, a skill list
 // and a folder line with Open folder.
 import React, { useId, useState } from 'react'
-import { Search } from 'lucide-react'
+import { Folder, LoaderCircle, Search, Trash2 } from 'lucide-react'
+import { handlePaletteButtonKeyDown } from '@/components/cmd-j/palette-button-keydown'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
+import { botTarget, type BotOnHost } from '@/lib/bot-hosts'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { visibleWithOverflow } from '../../../../../shared/list-overflow'
+import { useHostProjectsCatalog } from '../mcp-servers/use-mcp-host-workspaces'
 
 const SHOWN_SKILLS = 5
 
@@ -157,6 +161,65 @@ export function FolderLine(props: {
         </Button>
       ) : null}
       {props.children}
+    </div>
+  )
+}
+
+export function RemoveButton({ onRemove }: { onRemove: () => void }): React.JSX.Element {
+  const t = useTranslate()
+  const label = t('settings.bots.skills.remove', 'Remove')
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button variant="ghost" size="icon-xs" aria-label={label} onClick={onRemove}>
+          <Trash2 />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent side="left">{label}</TooltipContent>
+    </Tooltip>
+  )
+}
+
+/** Skills not read yet. A linked project can be removed meanwhile, since a failed read leaves this row up. */
+export function ReadingRow(props: { name: string; onRemove?: () => void }): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <PlainRow
+      icon={<Folder className="size-4 text-muted-foreground" />}
+      name={props.name}
+      description={t('settings.bots.skills.reading', 'Reading its skills…')}
+      trailing={
+        <>
+          <LoaderCircle className="size-4 animate-spin text-muted-foreground" />
+          {props.onRemove ? <RemoveButton onRemove={props.onRemove} /> : null}
+        </>
+      }
+    />
+  )
+}
+
+/** Why Link a project lists nothing: the bot's host has no projects, or its list isn't here yet. */
+export function NoHostProjects({ bot }: { bot: BotOnHost }): React.JSX.Element {
+  const t = useTranslate()
+  const { loading, canRetry, retrying, retry } = useHostProjectsCatalog(botTarget(bot))
+  if (!loading) {
+    return <>{t('settings.bots.skills.noProjects', 'No projects on this bot’s host yet.')}</>
+  }
+  if (!canRetry) {
+    return <>{t('settings.bots.skills.loadingProjects', 'Loading projects…')}</>
+  }
+  return (
+    <div className="flex flex-col items-center gap-2">
+      {t('settings.bots.skills.projectsFailed', 'Couldn’t load this host’s projects.')}
+      <Button
+        variant="outline"
+        size="xs"
+        disabled={retrying}
+        onClick={retry}
+        onKeyDown={handlePaletteButtonKeyDown}
+      >
+        {t('settings.bots.retry', 'Retry')}
+      </Button>
     </div>
   )
 }

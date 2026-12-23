@@ -158,6 +158,31 @@ export function buildConfiguredProxyEnv(
   return env
 }
 
+/** Write both spellings so a daemon or shell cannot restore a shadowed alias. */
+export function buildLaunchProxyEnv(
+  settings: NetworkProxySettings | null | undefined,
+  explicit: Readonly<Record<string, string>> | undefined,
+  platform: NodeJS.Platform = process.platform
+): Record<string, string> {
+  const proxy = buildConfiguredProxyEnv(settings)
+  if (!explicit) {
+    return proxy
+  }
+  for (const [name, value] of Object.entries(explicit)) {
+    const upper = name.toUpperCase()
+    if (!PROXY_ENVIRONMENT_KEYS.includes(upper)) {
+      continue
+    }
+    const lower = upper.toLowerCase()
+    if (platform !== 'win32' && name !== upper && name !== lower) {
+      continue
+    }
+    proxy[upper] = explicit[upper] ?? value
+    proxy[lower] = explicit[lower] ?? value
+  }
+  return proxy
+}
+
 export function redactProxyUrl(value: string): string {
   const parsed = normalizeProxyUrl(value)
   if (!parsed.ok || !parsed.value) {

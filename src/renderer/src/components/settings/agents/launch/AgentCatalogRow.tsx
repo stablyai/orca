@@ -29,6 +29,7 @@ import {
   AgentDefaultArgsInput,
   AgentDefaultEnvInput
 } from '../../../agent/launch-settings/AgentLaunchDefaultsEditor'
+import { useShownPermissionChoice } from '../../../agent/launch-settings/AgentPermissionChoiceItems'
 import { agentPermissionChoiceLabel } from '../../../agent/launch-settings/agent-permission-choice-label'
 import { AgentPermissionMenu } from '../../../agent/launch-settings/AgentPermissionMenu'
 import type { AgentPermissionChoiceRow } from '../../../agent/launch-settings/agent-permission-choice-row'
@@ -113,6 +114,7 @@ export function AgentCatalogRow({
   onExpandedChange: setCmdOpen
 }: AgentCatalogRowViewProps): React.JSX.Element {
   const t = useTranslate()
+  const shownPermission = useShownPermissionChoice()
   const envSummary = (environmentNames ?? Object.keys(envOverride)).join(' ')
   const { rowRef, panelRef, permissionRef, openPermission, toggleOpen } =
     useAgentCatalogRowExpansion(cmdOpen, setCmdOpen)
@@ -183,7 +185,7 @@ export function AgentCatalogRow({
               >
                 <SettingsBadge tone="accent" className="max-w-full">
                   <span className="truncate">
-                    {agentPermissionChoiceLabel(permissionChoice.choice, label, t)}
+                    {agentPermissionChoiceLabel(shownPermission(permissionChoice.choice), label, t)}
                   </span>
                 </SettingsBadge>
               </button>

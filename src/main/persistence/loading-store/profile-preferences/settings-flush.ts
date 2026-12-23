@@ -1,5 +1,6 @@
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { ProfilePreferences, ProfilePreferencesContext } from './profile-preferences'
+import { notifySettingsApplied } from './settings-applied-listeners'
 import {
   createSettingsFlushRollback,
   shouldRollbackSettingsOnIndeterminate
@@ -65,7 +66,10 @@ export async function flushProfileSettings(
       writtenHostIds: [],
       rollback: () => {
         context.committedHooks = undefined
+        const tentative = runtime.state.settings
         rollback()
+        // After the failed save has unwound: a listener may write settings itself.
+        queueMicrotask(() => notifySettingsApplied(runtime, tentative))
         // A later matching edit looked unchanged against the tentative settings.
         if (enablingRail) {
           try {

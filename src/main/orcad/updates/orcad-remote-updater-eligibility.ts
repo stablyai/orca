@@ -73,7 +73,7 @@ export async function probeOrcadRemoteStoreWritable(
   }
 }
 
-/** Node base tarballs, a desktop package's unpacked server (`package-template`) and `activated-slot` are eligible for supervised updates; `standalone-bun` and `none` are not. */
+/** Every kind but `none` is eligible for supervised updates. */
 export type StandaloneOrcadInstallKind =
   | 'node-tarball'
   | 'package-template'
@@ -203,10 +203,7 @@ export async function configureOrcadRemoteUpdaterForLaunch(
   }
   try {
     const kind = await classifyStandaloneOrcadInstall(options.installRoot, options.userDataPath)
-    if (
-      (kind !== 'node-tarball' && kind !== 'package-template' && kind !== 'activated-slot') ||
-      !(await probeOrcadRemoteStoreWritable(options.userDataPath))
-    ) {
+    if (kind === 'none' || !(await probeOrcadRemoteStoreWritable(options.userDataPath))) {
       markManualStandalone()
       return false
     }
