@@ -57,7 +57,9 @@ export function WorkspaceChatSplitMenuItem({
           <Columns2 className="size-3.5" />
           {entries
             ? t('workspaceChatSplit.add', 'Add chat to split view')
-            : t('workspaceChatSplit.open', 'View chats side by side')}
+            : split
+              ? t('workspaceChatSplit.replaceHidden', 'Replace hidden split view')
+              : t('workspaceChatSplit.open', 'View chats side by side')}
         </Item>
       )}
       {canClose && (

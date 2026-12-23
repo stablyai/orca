@@ -40,6 +40,7 @@
     "visible": "In split",
     "visibleLabel": "Chat visible in split view",
     "open": "View chats side by side",
+    "replaceHidden": "Replace hidden split view",
     "add": "Add chat to split view",
     "remove": "Remove chat from split view",
     "grid": "Arrange chats in a grid",
