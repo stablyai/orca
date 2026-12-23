@@ -1,5 +1,5 @@
 import { isColdRestoreStartup, paneResumeRecord } from '../startup/pane-resume-record'
-import type { SleepingAgentSessionRecord } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { RetainedWake } from '@/lib/agent-session/resume/sleeping-agent-wake-requests'
 import { releaseDeferredCwdFence, runRequestedPaneWake } from './deferred-spawn-release'
 import { skipPaneResumeOwnedElsewhere } from '../startup/pane-resume-owned-elsewhere'
 import { isMainResumedSleepPaneCurrent, mainResumedSleepPane } from './main-resumed-sleep-pane'
@@ -25,7 +25,7 @@ import type { FreshSpawnOptions, PendingStartupCommand } from '../startup/fresh-
 
 type DeferredSpawn = {
   reason: SpawnDeferralReason
-  requestedRecord?: SleepingAgentSessionRecord
+  request?: RetainedWake
   startupOverride: PendingStartupCommand | null | undefined
   options: FreshSpawnOptions
   /** Preserves dead-session reattach identity and WSL restore args across deferral retries. */
@@ -84,13 +84,12 @@ export function installSpawnDeferredSleep(session: ConnectPanePtySession): void 
   ): void => {
     releaseDeferredCwdFence(session)
     session.keepUnrunResumeHandle(startupOverride)
+    session.deferredSpawn?.request?.release()
     session.deferredSpawn = {
       reason,
       startupOverride,
       options,
-      ...(session.requestedPaneWake?.record
-        ? { requestedRecord: session.requestedPaneWake.record }
-        : {}),
+      request: session.requestedPaneWake,
       ...(retry ? { retry } : {})
     }
     const deferral = { reason, resume: () => void session.resumeDeferredSpawn() }
@@ -117,6 +116,7 @@ export function installSpawnDeferredSleep(session: ConnectPanePtySession): void 
     if (!deferred || session.disposed || session.transport.getPtyId()) {
       return Promise.resolve(null)
     }
+    session.deferredSpawn?.request?.release()
     session.deferredSpawn = null
     cancelDeferredRestoreRetry(session.cacheKey)
     if (skipPaneResumeOwnedElsewhere(session, deferred.startupOverride)) {
@@ -182,7 +182,7 @@ export function installSpawnDeferredSleep(session: ConnectPanePtySession): void 
   }
 
   session.resumeDeferredSpawn = (): Promise<string | null> => {
-    const requested = session.deferredSpawn?.requestedRecord
+    const requested = session.deferredSpawn?.request?.current()
     return requested &&
       requested === session.getSleepingRecordForPane(useAppStore.getState())?.record
       ? runRequestedPaneWake(session, resumeDeferred)
@@ -196,6 +196,7 @@ export function installSpawnDeferredSleep(session: ConnectPanePtySession): void 
   }
 
   session.disposeSpawnDeferral = (): void => {
+    session.deferredSpawn?.request?.release()
     session.deferredSpawn = null
     cancelDeferredRestoreRetry(session.cacheKey)
     clearPaneSpawnDeferral(session.cacheKey)

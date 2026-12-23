@@ -40,14 +40,14 @@ async function joinOrRunTerminalSwitch(
   const { inFlightMap, adapter, account, limit, resetAt, onward, deps, isCurrent, deadline } = args
   const { provider } = adapter
   const shared = provider !== 'antigravity' ? inFlightMap : undefined
-  const needsSwitch = () =>
+  const needsSwitch = (now: number) =>
     limit.cause === 'prediction-denied' ||
     onward !== undefined ||
-    resetAt > deps.now() ||
-    isTerminalAccountSpent(adapter, account, deps.readCooldowns(provider), deps.now(), limit.group)
+    resetAt > now ||
+    isTerminalAccountSpent(adapter, account, deps.readCooldowns(provider, now), now, limit.group)
   for (
     let attempt = 0;
-    attempt < 2 && adapter.terminal!.hostAccount() === account && needsSwitch();
+    attempt < 2 && adapter.terminal!.hostAccount() === account && needsSwitch(deps.now());
     attempt++
   ) {
     const inFlight = shared?.get(provider)

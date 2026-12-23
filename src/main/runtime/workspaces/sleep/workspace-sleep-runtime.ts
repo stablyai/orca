@@ -108,6 +108,9 @@ export class WorkspaceSleepCoordinator {
     return sleepWorkspaces(this.deps(request.workerRelease), this.queue(), request, admit)
   }
 
+  /** A project move's, outside the queue: a removed workspace may have nothing to look its queue up by. */
+  readonly stopOwnChats = (id: string) => this.deps().stopOwnChats(id, false, undefined, true)
+
   /** A phone is answered on acceptance: it ignores the result and chat stops can outlast its request timeout. */
   async sleepOwnWorktree(
     worktreeId: string,
@@ -273,9 +276,6 @@ export class WorkspaceSleepCoordinator {
 
   /** A slept pane was opened: main resumes it, queued like any wake, and the opener attaches. */
   resumePane(pane: RestoredPane, automatic = false): Promise<boolean> {
-    if (!automatic) {
-      this.noteReopened(pane.worktreeId)
-    }
     return queueTerminalWorkspaceCommand(this.runtime, `id:${pane.worktreeId}`, {
       kind: 'wake',
       run: async () => (await this.runtime.ensureRestoredPaneStarted(pane, { automatic })) !== null
@@ -289,13 +289,13 @@ export class WorkspaceSleepCoordinator {
       notify: (notice) => runtime.notifyWorkspaceSleep(notice),
       sleepOwnTerminals: (id) => runtime.sleepTerminalsForWorktree(`id:${id}`, { workerRelease }),
       callEnvironment: (environmentId) => environmentCall(platform, environmentId),
-      stopOwnChats: async (worktreeId, markAsleep, admit) => {
+      stopOwnChats: async (worktreeId, markAsleep, admit, projectMove) => {
         await runtime.ensureStructuredAgentSessionHost()
         const host = getStructuredAgentSessionHost()
         if (!host) {
           throw new Error('structured_agent_session_host_unavailable')
         }
-        return host.sleepWorkspace(worktreeId, markAsleep, admit, workerRelease?.count)
+        return host.sleepWorkspace(worktreeId, markAsleep, admit, workerRelease?.count, projectMove)
       },
       suspendVm: platform
         ? (worktreeId, wanted) => this.queueVmSuspend(platform, worktreeId, wanted)

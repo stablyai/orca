@@ -170,7 +170,7 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
       this.mainHoldsSleptPane(worktreeId, paneKey)
     )
     const started = await Promise.allSettled(
-      panes.map((pane) => this.ensureRestoredPaneStarted(pane))
+      panes.map((pane) => this.ensureRestoredPaneStarted({ ...pane, passive: true }))
     )
     for (const result of started) {
       if (result.status === 'rejected') {

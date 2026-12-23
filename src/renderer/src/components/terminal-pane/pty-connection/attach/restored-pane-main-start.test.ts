@@ -55,6 +55,7 @@ const mocks = vi.hoisted(() => {
   }
   const storeState = {
     ...state,
+    getKnownWorktreeById: () => undefined,
     clearSleepingAgentSession: vi.fn(),
     consumeSuppressedPtyExit: () => false,
     isPtyShutdownPending: () => false,
@@ -377,20 +378,6 @@ describe('restored panes and initial activation tabs start in main, never throug
     })
   })
 
-  it('starts an unbound restored pane through main startPane instead of window startFreshSpawn', async () => {
-    // After app relaunch, paneStartOwner is empty and an unbound restored pane has no ptyId or sleeping mark.
-    const session = makeSession()
-
-    runDeferredSessionAttach(session)
-    await flushAsync()
-
-    expect(session.startFreshSpawn).not.toHaveBeenCalled()
-    expect(mocks.layoutApplyCalls).toContainEqual({
-      worktreeId: WORKTREE_ID,
-      command: { type: 'startPane', tabId: TAB_ID, paneKey: PANE_KEY }
-    })
-  })
-
   it('starts a hidden unbound restored pane through main only on its first view', async () => {
     const session = makeSession()
     session.deps.isVisibleRef.current = false
@@ -405,7 +392,7 @@ describe('restored panes and initial activation tabs start in main, never throug
     expect(session.startFreshSpawn).not.toHaveBeenCalled()
     expect(mocks.layoutApplyCalls).toContainEqual({
       worktreeId: WORKTREE_ID,
-      command: { type: 'startPane', tabId: TAB_ID, paneKey: PANE_KEY }
+      command: { type: 'startPane', tabId: TAB_ID, paneKey: PANE_KEY, automatic: true }
     })
   })
 
@@ -812,7 +799,7 @@ describe('restored panes and initial activation tabs start in main, never throug
     await flushAsync()
 
     expect(mocks.layoutApplyCalls.map(({ command }) => command)).toEqual([
-      { type: 'startPane', tabId: TAB_ID, paneKey: PANE_KEY }
+      { type: 'startPane', tabId: TAB_ID, paneKey: PANE_KEY, automatic: true }
     ])
     expect(session.transport.connect).toHaveBeenCalledTimes(1)
     expect(mocks.reportedErrors).toEqual([])

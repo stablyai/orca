@@ -51,7 +51,9 @@ export function isMainResumedSleepPaneCurrent(
   return (
     !session.disposed &&
     !hasWorktreeTeardownStarted(
-      useAppStore.getState().deleteStateByWorktreeId?.[session.deps.worktreeId]
+      useAppStore.getState().deleteStateByWorktreeId,
+      session.deps.worktreeId,
+      session.executionHostId
     ) &&
     !startup.resumeSource?.cancelled &&
     (startup.isCurrent?.() ?? true) &&

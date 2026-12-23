@@ -52,11 +52,7 @@ export function onPaneAttachMiss(
       break
     case 'exited':
       // Main's start ran and its terminal is gone; surface the Restart/Close overlay unless store state already shows it.
-      if (
-        useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status !== 'exited'
-      ) {
-        showPaneTerminalEnded(session)
-      }
+      showPaneTerminalEnded(session)
       break
     case 'unstarted':
     case 'unknown': {
@@ -103,7 +99,7 @@ function startOnFirstView(session: ConnectPanePtySession, reattach: Reattach): v
           }
           settlePaneStartOwner(session.cacheKey, 'window')
           if (requested) {
-            requested()
+            requested.resume()
           } else {
             void session.startFreshSpawn()
           }
@@ -115,7 +111,15 @@ function startOnFirstView(session: ConnectPanePtySession, reattach: Reattach): v
     session.mainPaneStartOnReveal = null
     requested ??= takeRequestedPaneWake(session)
     const sent = startPaneThroughMain(session, {
-      requested: !!requested,
+      requested,
+      restoring: !createdHere,
+      refused: () => {
+        if (!requested) {
+          return
+        }
+        requested = undefined
+        session.mainPaneStartOnReveal = start
+      },
       attach: () => {
         attachMissStartPaneSettled.add(session)
         if (createdHere) {
@@ -126,11 +130,7 @@ function startOnFirstView(session: ConnectPanePtySession, reattach: Reattach): v
       },
       exited: () => {
         attachMissStartPaneSettled.add(session)
-        if (
-          useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status !== 'exited'
-        ) {
-          showPaneTerminalEnded(session)
-        }
+        showPaneTerminalEnded(session)
       },
       ...(today ? { today } : {})
     })

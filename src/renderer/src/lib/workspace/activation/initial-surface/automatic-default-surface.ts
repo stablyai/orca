@@ -1,4 +1,7 @@
 import { useAppStore } from '@/store'
+import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { resolveWorktreeExecutionHostPlatform } from '@/runtime/hosts/platform/execution-host-facts'
+import { localWorktreeIdentityKey } from '../../../../../../shared/worktree/id'
 import { shouldAutoCreateInitialTerminal } from '@/lib/workspace/activation/initial-surface/initial-terminal'
 import { catalogHasFailedRemoval } from '@/store/slices/worktrees/listing/worktree-catalog-absence'
 import { hasSplitLandingGroup } from '@/store/slices/tabs/split-landing-groups'
@@ -13,9 +16,24 @@ export function awaitsWorktreeDeleteRetry(
   const state = useAppStore.getState()
   const host = executionHostId ?? onScreenHostId(state, worktreeId) ?? undefined
   const row = state.getKnownWorktreeById(worktreeId, host)
-  return row
-    ? Boolean(row.removalError)
-    : Boolean(host && catalogHasFailedRemoval(state, worktreeId, host))
+  if (row || !host) {
+    return Boolean(row?.removalError)
+  }
+  return catalogHasFailedRemoval(state, worktreeId, host, (candidate) => {
+    // The catalog index folds Unicode spellings even on disks where they can be siblings.
+    const fact = resolveWorktreeExecutionHostPlatform(
+      state,
+      readRuntimeStatuses(),
+      candidate,
+      null,
+      host
+    )
+    return (
+      fact.kind !== 'known' ||
+      localWorktreeIdentityKey(worktreeId, fact.platform) ===
+        localWorktreeIdentityKey(candidate, fact.platform)
+    )
+  })
 }
 
 /** Automatic default-surface creation; a waiting split chooser is the surface the user left. Recovery inventory keeps the plain count. */

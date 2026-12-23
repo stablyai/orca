@@ -159,7 +159,7 @@ export function createOutOfProcessLauncher(
             resolveDaemonFdClosingExec(),
             policy.entryFileName === 'daemon-relay-entry.js'
               ? undefined
-              : childSpawn.resolveAotDaemonRustPtyHostBin(relocatedHost?.execPath)
+              : childSpawn.resolveAotDaemonRustPtyHostBin(entryPath, relocatedHost?.execPath)
           ])
           signal?.throwIfAborted()
           const launched = await launchedChild.launchDaemonChild(

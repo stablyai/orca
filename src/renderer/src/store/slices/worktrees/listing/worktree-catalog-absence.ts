@@ -91,7 +91,8 @@ function catalogEntries(
 export function catalogHasFailedRemoval(
   state: Pick<AppState, 'repos' | 'worktreesByRepo' | 'detectedWorktreesByRepo'>,
   worktreeId: string,
-  hostId: ExecutionHostId
+  hostId: ExecutionHostId,
+  matchesCheckout: (id: string) => boolean
 ): boolean {
   const repoId = splitWorktreeId(worktreeId)?.repoId
   if (!repoId) {
@@ -105,7 +106,8 @@ export function catalogHasFailedRemoval(
     (rows) =>
       rows &&
       catalogEntries(rows, identity)?.some(
-        (row) => row.removalError && worktreeMatchesHost(row, hostId, options)
+        (row) =>
+          row.removalError && worktreeMatchesHost(row, hostId, options) && matchesCheckout(row.id)
       )
   )
 }

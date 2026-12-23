@@ -18,7 +18,6 @@ import {
   hostGuardsAutomaticRestores,
   isAutomaticPaneRestore,
   releaseDeferredCwdFence,
-  retainPaneWake,
   takeRequestedPaneWake
 } from './deferred-spawn-release'
 import { mainStartsPane } from './main-starts-pane'
@@ -26,7 +25,8 @@ import { settlePaneStartOwner } from '@/store/terminals/tabs/creation/pane-start
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
 type MainPaneStartHandlers = {
-  requested?: boolean
+  restoring?: boolean
+  requested?: ReturnType<typeof takeRequestedPaneWake>
   /** Runs once main's start for the pane ends: the pane is bound to its terminal. */
   attach: () => void
   /** Main handed a twin's start back: start it as today. */
@@ -42,24 +42,40 @@ export function startPaneThroughMain(
   session: ConnectPanePtySession,
   handlers: MainPaneStartHandlers
 ): boolean {
-  const tabId = parsePaneKey(session.cacheKey)?.tabId
-  if (!tabId) {
-    return false
-  }
+  const { requested, exited } = handlers
   // Reopen explicitly starts a held pane and has no automatic exit handler.
-  const automatic = handlers.exited && !handlers.requested && isAutomaticPaneRestore(session)
-  const held = automatic && holdsDeletedWorkspaceRestore(session)
-  if (handlers.exited && held && !hostGuardsAutomaticRestores(session)) {
+  const automatic = !!exited && !requested && isAutomaticPaneRestore(session, handlers.restoring)
+  const held = holdsDeletedWorkspaceRestore(session, automatic)
+  const fallback = (): boolean => {
+    requested?.retry()
+    if (!held || !exited) {
+      return false
+    }
     releaseDeferredCwdFence(session)
-    handlers.exited()
+    exited()
     return true
   }
+  const tabId = parsePaneKey(session.cacheKey)?.tabId
+  if (!tabId || (held && !hostGuardsAutomaticRestores(session))) {
+    return fallback()
+  }
   recordPtyConnectDiagnostic(`pane=${session.pane.id} -> START THROUGH MAIN`)
-  const refused = (code: string): void => {
-    showPaneStartFailure(session, code)
+  const retry = (): void => {
+    if (held) {
+      releaseDeferredCwdFence(session)
+    }
+    requested?.retry()
     handlers.refused?.()
   }
-  return sendLayoutApply(
+  const attach = (): void => {
+    requested?.release()
+    handlers.attach()
+  }
+  const refused = (code: string): void => {
+    showPaneStartFailure(session, code)
+    retry()
+  }
+  const sent = sendLayoutApply(
     useAppStore.getState(),
     session.deps.worktreeId,
     {
@@ -71,23 +87,37 @@ export function startPaneThroughMain(
     {
       // Main's reply lands after the frame that shows the pane starting, or bound when it was live.
       apply: (result) => {
-        if (session.disposed || waitsForMainPaneStart(session, handlers.attach, handlers.refused)) {
+        if (session.disposed) {
+          requested?.release()
+          return
+        }
+        if (waitsForMainPaneStart(session, attach, retry)) {
           return
         }
         if (result?.exited && handlers.exited) {
-          if (automatic) {
+          if (held) {
             releaseDeferredCwdFence(session)
           }
+          requested?.release()
           handlers.exited()
           return
         }
         adoptMainBinding(session, useAppStore.getState())
-        handlers.attach()
+        attach()
       },
-      asToday: handlers.today ?? (() => refused('host_not_owned')),
+      asToday: () => {
+        if (!fallback()) {
+          if (handlers.today) {
+            handlers.today()
+          } else {
+            refused('host_not_owned')
+          }
+        }
+      },
       refused
     }
   )
+  return sent || fallback()
 }
 
 /** Bounded wait for a paired server startPane to deliver a handle before surfacing failure (S3). */
@@ -194,11 +224,7 @@ export function startPaneThroughMainThenAttach(
           startToday()
           return
         }
-        if (
-          useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status !== 'exited'
-        ) {
-          showPaneTerminalEnded(session)
-        }
+        showPaneTerminalEnded(session)
         teardown()
       }
     })
@@ -254,23 +280,18 @@ export function defersToMainPaneStart(
     session.waitTeardowns.push(unsubscribe)
     return true
   }
-  if (paneStatus !== 'sleeping') {
+  if (paneStatus !== 'sleeping' || sleepingStartPaneSettled.has(session)) {
     return false
   }
-  if (sleepingStartPaneSettled.has(session)) {
-    return false
-  }
-  const startOnView = (requested?: () => void): void => {
+  const startOnView = (requested?: ReturnType<typeof takeRequestedPaneWake>): void => {
     session.mainPaneStartOnReveal = null
     const today = (): void => {
       settlePaneStartOwner(session.cacheKey, 'window')
-      const resume = requested ?? connect
+      const resume = requested?.resume ?? connect
       resume()
     }
-    const retry = requested && retainPaneWake(session, requested)
     const refused = (): void => {
-      session.mainPaneStartOnReveal = () =>
-        startOnView(takeRequestedPaneWake(session, connect) ?? retry?.())
+      session.mainPaneStartOnReveal = () => startOnView(takeRequestedPaneWake(session, connect))
     }
     const attach = (): void => {
       if (
@@ -287,14 +308,10 @@ export function defersToMainPaneStart(
     }
     const exited = (): void => {
       sleepingStartPaneSettled.add(session)
-      if (
-        useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status !== 'exited'
-      ) {
-        showPaneTerminalEnded(session)
-      }
+      showPaneTerminalEnded(session)
     }
     if (
-      !startPaneThroughMain(session, { attach, today, refused, exited, requested: !!requested })
+      !startPaneThroughMain(session, { attach, today, refused, exited, requested, restoring: true })
     ) {
       today()
     }

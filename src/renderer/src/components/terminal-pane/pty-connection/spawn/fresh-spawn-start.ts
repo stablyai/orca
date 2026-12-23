@@ -33,6 +33,7 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
   ): Promise<string | null> => {
     const effectiveStartup = startupOverride === undefined ? session.paneStartup : startupOverride
     if (mainRunsPaneStart(session.cacheKey)) {
+      session.userRestart = false
       // Unreachable: a pane main starts only attaches. A start here would run its startup twice.
       console.error('[terminal] refused a window start of a pane main starts', session.cacheKey)
       return Promise.resolve(null)

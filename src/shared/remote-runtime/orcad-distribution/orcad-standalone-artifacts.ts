@@ -90,7 +90,7 @@ export function orcadStandaloneTargetNativeArtifacts(target: string): string[] {
   } else {
     files.push('bin/orca-provider-exec')
     if (target.startsWith('darwin-')) {
-      files.push('bin/orca-process-query')
+      files.push('bin/orca-process-query', 'orcad.libsqlite3.dylib')
     }
   }
   return files

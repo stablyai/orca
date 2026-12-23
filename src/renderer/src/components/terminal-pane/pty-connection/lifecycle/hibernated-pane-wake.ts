@@ -126,7 +126,8 @@ export function installHibernatedPaneWake(session: ConnectPanePtySession): void 
     }
     // Claim synchronously before spawn because one wake visits multiple aliases of the same provider session.
     claimedProviderSessions?.add(claimKey)
-    const explicit = requested || session.pendingHibernatedWakeTarget?.record === target.record
+    const pending = session.pendingHibernatedWakeTarget
+    const explicit = requested || (pending?.record === target.record && pending.requested)
     session.hibernatedWakeTarget = null
     session.pendingHibernatedWakeTarget = null
     session.hibernatedWakeInFlightClaimKey = claimKey
@@ -249,7 +250,6 @@ export function wakeHibernatedPaneIfArmed(
     }
   }
   if (
-    !skipDeferredRetry &&
     recordEntry &&
     noteArmsHibernatedPaneWake(recordEntry.record) &&
     currentPtyId !== null &&
@@ -264,7 +264,17 @@ export function wakeHibernatedPaneIfArmed(
       return null
     }
     claimedProviderSessions?.add(claimKey)
-    session.pendingHibernatedWakeTarget = { ptyId: currentPtyId, record: recordEntry.record }
+    const pending = session.pendingHibernatedWakeTarget
+    // A workspace sweep racing a targeted wake must retain the stronger request for this PTY.
+    session.pendingHibernatedWakeTarget = {
+      ptyId: currentPtyId,
+      record: recordEntry.record,
+      requested:
+        !skipDeferredRetry ||
+        (pending?.ptyId === currentPtyId &&
+          pending.record === recordEntry.record &&
+          pending.requested)
+    }
     return claimKey
   }
   return null

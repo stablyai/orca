@@ -9,10 +9,10 @@ import { awaitsWorktreeDeleteRetry } from '@/lib/workspace/activation/initial-su
 import { isLaunchSessionPane } from '@/lib/workspace/persistence/launch-session-panes'
 import { useAppStore } from '@/store/index'
 import {
-  requestSleepingAgentWakeOnMount,
+  claimSleepingAgentWake,
+  retainSleepingAgentWake,
   takeSleepingAgentWakeRequest
 } from '@/lib/agent-session/resume/sleeping-agent-wake-requests'
-import { getWorktreeDeleteStateKey } from '@/store/slices/worktrees/teardown/worktree-delete-state'
 import { hasWorktreeTeardownStarted } from '@/store/slices/worktrees/teardown/worktree-delete-state-types'
 import { showPaneTerminalEnded } from './main-pane-start-wait'
 import type { PendingStartupCommand } from '../startup/fresh-spawn-types'
@@ -34,87 +34,92 @@ export async function runRequestedPaneWake(
   session: ConnectPanePtySession,
   wake: () => Promise<string | null>
 ): Promise<string | null> {
-  const request = { record: session.getSleepingRecordForPane(useAppStore.getState())?.record }
+  const entry = session.getSleepingRecordForPane(useAppStore.getState())
+  const clear = (): void => {
+    if (session.requestedPaneWake === request) {
+      session.requestedPaneWake = null
+    }
+  }
+  const request =
+    entry && retainSleepingAgentWake(entry.record, entry.paneKey, session.executionHostId, clear)
+  if (!request) {
+    return null
+  }
   session.requestedPaneWake = request
   try {
     return await wake()
   } finally {
-    if (session.requestedPaneWake === request) {
-      session.requestedPaneWake = null
+    if (session.deferredSpawn?.request === request) {
+      clear()
+    } else {
+      request.release()
     }
   }
 }
 
 // Before connect, main may hand a requested sleeping start back to the window.
-export function takeRequestedPaneWake(
-  session: ConnectPanePtySession,
-  connect?: () => void
-): (() => void) | undefined {
+export function takeRequestedPaneWake(session: ConnectPanePtySession, connect?: () => void) {
   const entry = session.getSleepingRecordForPane?.(useAppStore.getState())
-  if (!entry || !takeSleepingAgentWakeRequest(entry.record, true)) {
+  const request = entry && claimSleepingAgentWake(entry.record, session.executionHostId)
+  if (!request) {
     return
   }
-  return () => {
-    if (session.disposed) {
-      return
-    }
-    const current =
-      session.getSleepingRecordForPane(useAppStore.getState())?.record === entry.record
-    if (connect) {
-      if (current) {
-        requestSleepingAgentWakeOnMount(
-          session.deps.worktreeId,
-          [session.deps.tabId],
-          entry.paneKey
-        )
-      }
-      connect()
-    } else if (current) {
-      void runRequestedPaneWake(session, session.wakeHibernatedAgentPane)
-    } else {
-      void session.startFreshSpawn()
+  const stopWaiting = (): void => {
+    const index = session.waitTeardowns.indexOf(retry)
+    if (index !== -1) {
+      session.waitTeardowns.splice(index, 1)
     }
   }
-}
-
-// A refusal may retry only the same sleeping agent, before a subsequent deletion attempt.
-export function retainPaneWake(session: ConnectPanePtySession, requested: () => void) {
-  const state = useAppStore.getState()
-  const record = session.getSleepingRecordForPane(state)?.record
-  const { worktreeId } = session.deps
-  const host = session.executionHostId
-  const key = getWorktreeDeleteStateKey(state, worktreeId, host)
-  const deletion = state.deleteStateByWorktreeId[key]
-  const held = holdsDeletedWorkspaceRestore(session)
-  return () => {
-    const current = useAppStore.getState()
-    return record &&
-      session.getSleepingRecordForPane(current)?.record === record &&
-      !deletion?.isDeleting &&
-      current.deleteStateByWorktreeId[key] === deletion &&
-      !current.getKnownWorktreeById(worktreeId, host)?.removing &&
-      (held || !holdsDeletedWorkspaceRestore(session))
-      ? requested
-      : undefined
+  const retry = (): void => {
+    stopWaiting()
+    request.retry()
+  }
+  session.waitTeardowns.push(retry)
+  return {
+    retry,
+    release() {
+      stopWaiting()
+      request.release()
+    },
+    resume() {
+      if (session.disposed) {
+        return
+      }
+      if (connect) {
+        connect()
+      } else if (takeSleepingAgentWakeRequest(entry.record, true, session.executionHostId)) {
+        void runRequestedPaneWake(session, session.wakeHibernatedAgentPane)
+      } else {
+        void session.startFreshSpawn()
+      }
+    }
   }
 }
 
 /** A new tab, split or deliberate restart still opens a shell in the leftover. */
-export function isAutomaticPaneRestore(session: ConnectPanePtySession): boolean {
+export function isAutomaticPaneRestore(
+  session: ConnectPanePtySession,
+  restoring?: boolean
+): boolean {
   return (
     !session.deps.restartsPane &&
     !session.deps.freshSplit &&
     !session.userRestart &&
     !session.requestedPaneWake &&
-    (isLaunchSessionPane(session.cacheKey) || isWebTerminalSurfaceTabId(session.deps.tabId))
+    (restoring ??
+      (isLaunchSessionPane(session.cacheKey) ||
+        isWebTerminalSurfaceTabId(session.deps.tabId) ||
+        !!session.deps.restoredPtyIdByLeafId?.[session.pane.leafId] ||
+        session.getSleepingRecordForPane?.(useAppStore.getState())?.record.worktreeId ===
+          session.deps.worktreeId))
   )
 }
 
-export function holdsDeletedWorkspaceRestore(session: ConnectPanePtySession): boolean {
-  return (
-    isAutomaticPaneRestore(session) &&
-    awaitsWorktreeDeleteRetry(session.deps.worktreeId, session.executionHostId)
-  )
+export function holdsDeletedWorkspaceRestore(
+  session: ConnectPanePtySession,
+  automatic = isAutomaticPaneRestore(session)
+): boolean {
+  return automatic && awaitsWorktreeDeleteRetry(session.deps.worktreeId, session.executionHostId)
 }
 
 // A server holds only checkouts on its own disk, not those on an SSH target.
@@ -134,10 +139,17 @@ export function cancelObsoletePaneStart(
   session: ConnectPanePtySession,
   startup: PendingStartupCommand | null | undefined
 ): boolean {
-  const deleting = useAppStore.getState().deleteStateByWorktreeId?.[session.deps.worktreeId]
-  if (!startup?.resumeSource?.cancelled && !hasWorktreeTeardownStarted(deleting)) {
+  if (
+    !startup?.resumeSource?.cancelled &&
+    !hasWorktreeTeardownStarted(
+      useAppStore.getState().deleteStateByWorktreeId,
+      session.deps.worktreeId,
+      session.executionHostId
+    )
+  ) {
     return false
   }
+  session.userRestart = false
   releaseDeferredCwdFence(session)
   return true
 }

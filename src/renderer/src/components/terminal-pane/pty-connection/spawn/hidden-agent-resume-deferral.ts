@@ -20,7 +20,7 @@ export function deferHiddenAgentResume(
   if (!recordEntry || session.disposed || session.hiddenAgentResumeReleased) {
     return false
   }
-  const requested = takeSleepingAgentWakeRequest(recordEntry.record)
+  const requested = takeSleepingAgentWakeRequest(recordEntry.record, false, session.executionHostId)
   if (requested) {
     // Why: later fallbacks in this same connect must not hold what the background wake released.
     session.hiddenAgentResumeReleased = true

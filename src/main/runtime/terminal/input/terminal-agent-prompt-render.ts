@@ -264,7 +264,7 @@ export abstract class OrcaRuntimeWithCreateAgentPromptRenderGate extends OrcaRun
       return slept
     }
     // A saved pane main holds with no terminal yet starts first (once, shared).
-    const starting = this.startRestoredHandlePane(handle, options ?? {})
+    const starting = this.startRestoredHandlePane(handle, { ...options, passive: true })
     if (starting) {
       const startedAt = Date.now()
       return starting.then(async (target) => {

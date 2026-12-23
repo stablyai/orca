@@ -1,6 +1,7 @@
 // Topic-turn context, log-once failure tracking, per-topic serialization, and container helpers.
 import { isThreadPost } from '../../shared/connector-asker-prompt'
 import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
+import { deliveryNote } from '../connector-cloud/connector-delivery-notes'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import type { Delivery } from '../external-conversations/external-conversation-types'
@@ -190,9 +191,13 @@ export async function resolveLarkTopicTurnContext(params: {
     context = [...base, ...params.extraContext]
   }
   let note: string | undefined = params.extraNote
-  if (routed.isGroup && routed.mentionedBot && !text) {
-    text = `@${routed.bot.name}`
-    note = [params.extraNote, bareMentionNote(context)].filter(Boolean).join('\n')
+  if (routed.isGroup && routed.mentionedBot) {
+    // As on Slack and Discord, a mention with no words gets its own note instead.
+    const mention = text
+      ? deliveryNote({ mentioned: true, asker: buildConnectorAsker(routed) }, [], null).note
+      : bareMentionNote(context)
+    text ||= `@${routed.bot.name}`
+    note = [params.extraNote, mention].filter(Boolean).join('\n') || undefined
   }
   const markAccepted = () => {
     if (!routed.isGroup) {

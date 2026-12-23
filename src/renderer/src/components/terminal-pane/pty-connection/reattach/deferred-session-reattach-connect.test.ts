@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SleepingAgentSessionRecord } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 
 const storeState: {
+  getKnownWorktreeById: () => undefined
   deleteStateByWorktreeId: Record<string, unknown>
   sleepingAgentSessionsByPaneKey: Record<string, SleepingAgentSessionRecord>
   terminalLayoutsByTabId: Record<string, { ptyIdsByLeafId?: Record<string, string> }>
@@ -14,6 +15,7 @@ const storeState: {
   repos: unknown[]
   rememberSleepingAgentSession: ReturnType<typeof vi.fn>
 } = vi.hoisted(() => ({
+  getKnownWorktreeById: () => undefined,
   deleteStateByWorktreeId: {},
   sleepingAgentSessionsByPaneKey: {},
   terminalLayoutsByTabId: {},
@@ -27,8 +29,12 @@ const storeState: {
   rememberSleepingAgentSession: vi.fn()
 }))
 
-vi.mock('@/store/index', () => ({ useAppStore: { getState: () => storeState } }))
-vi.mock('@/store', () => ({ useAppStore: { getState: () => storeState } }))
+const useAppStore = vi.hoisted(() => ({
+  getState: () => storeState,
+  subscribeKeys: () => () => {}
+}))
+vi.mock('@/store/index', () => ({ useAppStore }))
+vi.mock('@/store', () => ({ useAppStore }))
 vi.mock('@/hooks/ipc-events/agent-status/agent-status-startup-snapshot', () => ({
   isAgentStatusStartupSnapshotReady: () => true,
   awaitAgentStatusStartupSnapshot: async () => {}
