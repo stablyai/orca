@@ -1,3 +1,4 @@
+import { sidebarRepos } from '../../../../../../shared/project/groups/project-group-membership-overrides'
 import {
   selectDetectedWorktreesByRepo,
   selectWorktreesByRepo,
@@ -105,15 +106,16 @@ export function computeRenderedSidebarRows(
     state.worktreeCardProperties
   )
 
-  const repoMap = getIndexedRepoMap(state.repos)
+  const repos = sidebarRepos(state)
+  const repoMap = getIndexedRepoMap(repos)
   const worktreesByRepo = selectWorktreesByRepo(state)
   const hiddenProjects =
     projectWindowScope?.kind === 'tab'
       ? NO_HIDDEN_PROJECTS
-      : indexHiddenProjects(state.repos, defaultHostId)
+      : indexHiddenProjects(repos, defaultHostId)
   const effectiveRepos = projectWindowScope
-    ? filterReposForProjectWindow(state.repos, projectWindowScope)
-    : state.repos
+    ? filterReposForProjectWindow(repos, projectWindowScope)
+    : repos
   const effectiveFilterRepoIds = projectWindowScope ? [] : state.filterRepoIds
   const effectiveCollapsedGroups = projectWindowScope
     ? filterCollapsedGroupsForProjectWindow(collapsedGroups)
@@ -188,10 +190,10 @@ export function computeRenderedSidebarRows(
     sortBy: state.sortBy,
     worktrees: [...visibleWorktrees],
     repoMap,
-    repos: state.repos,
-    repoOfWorktree: createHostScopedRepoOf(state.repos, repoMap),
+    repos,
+    repoOfWorktree: createHostScopedRepoOf(repos, repoMap),
     prGroupOf: createSidebarPRGroupReader(repoMap, prCache),
-    repoOrder: getLogicalRepoOrderRankById(state.repos.map((repo) => repo.id)),
+    repoOrder: getLogicalRepoOrderRankById(repos.map((repo) => repo.id)),
     workspaceStatuses: selectWorkspaceBoardStatuses(state),
     projectOrderBy: state.projectOrderBy,
     lineageById: state.worktreeLineageById,
@@ -200,7 +202,7 @@ export function computeRenderedSidebarRows(
     nestLineage: true,
     projectGroups: projectWindowScope
       ? scopedProjectGroups
-      : filterProjectGroupsForVisibleHosts(projectGroups, visibleHostIdSet, defaultHostId),
+      : filterProjectGroupsForVisibleHosts(projectGroups, visibleHostIdSet, defaultHostId, repos),
     placeholderRepoIds,
     importedWorktreesByRepo,
     newExternalWorktreesInboxByRepo: buildNewExternalWorktreesInboxCandidates(noticeInputs),
@@ -230,7 +232,7 @@ export function computeRenderedSidebarRows(
           hostScoped,
           orderedHostOptions: orderHostSectionOptions(
             buildSidebarHostOptions({
-              repos: state.repos,
+              repos,
               sshTargetLabels: state.sshTargetLabels,
               sshConnectionStates: state.sshConnectionStates,
               settings: state.settings,

@@ -3486,8 +3486,6 @@
           "wslMappedDriveBoundaryDescription": "{{drive}} pointe vers {{distro}} via un partage réseau. Git pour ce projet s’exécute dans {{gitDistro}} via /mnt/{{letter}}, ce qui est lent et échoue si ce lecteur n’y est pas monté.",
           "wslMappedDriveBoundaryNoHost": "Ajoutez-le plutôt depuis \\\\wsl.localhost\\{{distro}} pour exécuter Git sur son propre chemin.",
           "moveProjectFailed": "Impossible de déplacer le projet",
-          "moveToGroupOtherHost": "Impossible de déplacer le projet dans le groupe",
-          "moveToGroupOtherHostDesc": "L’ordinateur sur lequel ce projet s’exécute n’a pas ce groupe. Un projet ne peut rejoindre que les groupes enregistrés sur son propre ordinateur.",
           "pendingRemovalRefused": "Le serveur a conservé un projet que vous avez supprimé pendant qu'il était hors ligne",
           "removeProjectHostUnreachable": "Son serveur est injoignable. Supprimez-le maintenant de ce bureau, et Orca le supprimera du serveur à la reconnexion.",
           "removeProjectLocallyNow": "Supprimer de ce bureau maintenant",

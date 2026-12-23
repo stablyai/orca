@@ -111,7 +111,7 @@ export function planSidebarFeedRows(
   rankedIdentities: readonly string[],
   extras: SidebarFeedWindowExtras = {}
 ): SidebarFeedPlan {
-  const { repos, projectGroups } = catalog
+  const { repos } = catalog
   const { defaultHostId, groupBy } = view
   const { workspaces, worktrees: allWorktrees, folderWorkspaces, repoMap } = index
   const byIdentity = new Map(workspaces.map((entry) => [entry.identity, entry]))
@@ -228,7 +228,7 @@ export function planSidebarFeedRows(
   const folderScope = resolveFeedFolderScope({
     projectWindowScope,
     folderWorkspaces,
-    projectGroups,
+    ...catalog,
     botListedWorktreeIdentities: extras.botListedWorktreeIdentities,
     visibleHostIdSet,
     defaultHostId,

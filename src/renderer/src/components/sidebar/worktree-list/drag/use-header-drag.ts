@@ -1,3 +1,4 @@
+import { sidebarRepos } from '../../../../../../shared/project/groups/project-group-membership-overrides'
 import { enqueueRootProjectOrderForSidebarDrop } from './root-project-order-commit'
 import { ProjectOrderPreview } from './sidebar-project-order'
 import { useCallback, useContext, useEffect, useMemo } from 'react'
@@ -32,7 +33,7 @@ import {
 } from './root-project-header-drop'
 
 const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
-const readLiveRepos = (): readonly Repo[] => getAppStoreState().repos
+const readLiveRepos = (): readonly Repo[] => sidebarRepos(getAppStoreState())
 
 const EMPTY_BUCKET_MAP = new Map<string, string[]>()
 const EMPTY_INDEX_MAP = new Map<string, number>()
@@ -197,7 +198,7 @@ export function useWorktreeSidebarHeaderDrag(args: {
   )
   const commitProjectGroupOrder = useCallback(
     (project: Repo, projectGroupId: string | null, order: number) => {
-      preview({ kind: 'repo', project, order }, () =>
+      preview({ kind: 'repo', project, groupId: projectGroupId, order }, () =>
         appStoreActions.moveProjectToGroup(project, projectGroupId, order)
       )
     },

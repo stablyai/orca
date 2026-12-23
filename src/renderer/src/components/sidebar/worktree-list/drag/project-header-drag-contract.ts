@@ -3,6 +3,7 @@ import type { RootProjectHeaderDrag } from './root-project-header-drop'
 import type { PointerEvent } from 'react'
 
 import type { ProjectHeaderDragBucketKey, ProjectHeaderDragRect } from './project-header-drop'
+import type { ProjectGroupHeaderDragRect } from './project-group-header-drop'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 
 export type RepoDragState = {
@@ -38,9 +39,13 @@ export type ProjectHeaderDragSession = DragPointerSession & {
   repo: Repo
   bucketKey: ProjectHeaderDragBucketKey
   sidebarRepoHeaderIds: readonly string[]
+  sidebarRepoHeaderIdsByBucket: ReadonlyMap<string, readonly string[]>
+  usesProjectGrouping: boolean
   rootProjectHeaderKeys?: readonly string[]
   rootProjectHeaderHostId?: string
   headerRects: ProjectHeaderDragRect[]
+  allProjectHeaderRects: ProjectHeaderDragRect[]
+  groupHeaderRects: ProjectGroupHeaderDragRect[]
   handleEl: HTMLElement
   startX: number
   startY: number

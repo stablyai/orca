@@ -1,7 +1,8 @@
+import { sidebarRepos } from '../../../../../../shared/project/groups/project-group-membership-overrides'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { useRepoById } from '@/store/repos/use-repository-catalog'
+import { resolveReviewRepository } from '@/lib/source-control/review/review-owner'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { useContextWorkspaceStatuses } from '../../workspace-status/presentation/use-workspace-board-statuses'
 import { useWorktreeMenuData } from './use-worktree-menu-data'
@@ -62,7 +63,15 @@ export function useWorktreeContextMenuModel({
   const projectGroups = useAppStoreKey('projectGroups')
   const createProjectGroup = appStoreActions.createProjectGroup
   const moveProjectToGroup = appStoreActions.moveProjectToGroup
-  const repo = useRepoById(worktree.repoId)
+  const nativeRepo = useAppStoreKey('repos', (repos) => resolveReviewRepository(repos, worktree))
+  const projectGroupMembershipOverrides = useAppStoreKey('projectGroupMembershipOverrides')
+  const repo = useMemo(
+    () =>
+      nativeRepo && projectGroupMembershipOverrides?.length
+        ? sidebarRepos({ repos: [nativeRepo], projectGroups, projectGroupMembershipOverrides })[0]
+        : nativeRepo,
+    [nativeRepo, projectGroups, projectGroupMembershipOverrides]
+  )
   const deleteState = useAppStoreKey('deleteStateByWorktreeId', (states) =>
     getDeleteStateForWorktreeHost(worktree, states)
   )

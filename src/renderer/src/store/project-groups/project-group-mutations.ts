@@ -1,3 +1,12 @@
+import {
+  matchesMembership,
+  sidebarRepos
+} from '../../../../shared/project/groups/project-group-membership-overrides'
+import {
+  createMembershipWriter,
+  localMembershipEdit,
+  withoutDeletedGroups
+} from './sidebar-membership'
 import { initializeNewRootProjectGroupOrder } from './project-group-update-persistence'
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../types'
@@ -5,7 +14,6 @@ import type { ProjectGroup } from '../../../../shared/project/groups/project-gro
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { selectProjectGroupRemovalTargets } from './project-group-removal-targets'
 import {
-  isProjectGroupJoinableFromCatalog,
   projectGroupMatchesOwnerHost,
   resolveProjectGroupOwnerHostId,
   runtimeTargetForProjectGroupOwner
@@ -26,18 +34,6 @@ import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 
-function notifyProjectGroupOnOtherHost(): void {
-  toast.error(
-    translate('auto.store.slices.repos.moveToGroupOtherHost', 'Could not move project to group'),
-    {
-      description: translate(
-        'auto.store.slices.repos.moveToGroupOtherHostDesc',
-        'The computer this project runs on does not have this group. A project can only join groups saved on its own computer.'
-      )
-    }
-  )
-}
-
 function notifyProjectMoveFailed(error?: unknown): void {
   toast.error(translate('auto.store.slices.repos.moveProjectFailed', 'Could not move project'), {
     description: readIpcErrorMessage(error)
@@ -55,6 +51,7 @@ export function createProjectGroupMutationActions(
   | 'deleteProjectGroupWithContainedProjects'
   | 'moveProjectToGroup'
 > {
+  const writeMemberships = createMembershipWriter(set, get)
   return {
     createProjectGroup: async (name, hostId) => {
       try {
@@ -128,7 +125,13 @@ export function createProjectGroupMutationActions(
         if (!deleted) {
           return false
         }
-        set((s) => applyProjectGroupDeleteCascade(s, groupId, ownerHostId))
+        const before = get()
+        const cascade = applyProjectGroupDeleteCascade(before, groupId, ownerHostId)
+        const kept = new Set(cascade.projectGroups)
+        set(cascade)
+        await writeMemberships(
+          withoutDeletedGroups(before.projectGroups.filter((group) => !kept.has(group)))
+        ).catch(console.error)
         return true
       } catch (err) {
         console.error('Failed to delete project group:', err)
@@ -140,7 +143,7 @@ export function createProjectGroupMutationActions(
       const ownerHostId = resolveProjectGroupOwnerHostId(get(), groupId, options.hostId)
       const targets = selectProjectGroupRemovalTargets(
         get().projectGroups,
-        get().repos,
+        sidebarRepos(get()),
         groupId,
         ownerHostId
       )
@@ -245,8 +248,14 @@ export function createProjectGroupMutationActions(
         if (!repo || !repoHostId || !target) {
           return fail(notifyProjectMoveFailed)
         }
-        if (groupId && !isProjectGroupJoinableFromCatalog(get().projectGroups, groupId, target)) {
-          return fail(notifyProjectGroupOnOtherHost)
+        const groups = get().projectGroups.filter((group) => group.id === groupId)
+        if (groupId !== null && groups.length !== 1) {
+          return fail(notifyProjectMoveFailed)
+        }
+        const localEdit = localMembershipEdit(get(), repo, target, groups[0], order)
+        if (localEdit) {
+          await writeMemberships(localEdit)
+          return true
         }
         const moved =
           target.kind === 'local'
@@ -265,9 +274,14 @@ export function createProjectGroupMutationActions(
                   { timeoutMs: 15_000 }
                 )
               ).repo
-        if (!moved) {
+        if (!moved || (moved.projectGroupId ?? null) !== groupId) {
           return fail(notifyProjectMoveFailed)
         }
+        await writeMemberships((entries) =>
+          entries.some((entry) => matchesMembership(entry, repo))
+            ? entries.filter((entry) => !matchesMembership(entry, repo))
+            : entries
+        )
         const ownedMoved = adoptFromEndpoint(target, { kind: 'repo', row: moved })
         const movedHostId = getRepoExecutionHostId(ownedMoved)
         set((s) => {
@@ -284,10 +298,6 @@ export function createProjectGroupMutationActions(
             folderWorkspacePathStatuses: {}
           }
         })
-        // Why: hosts store an unknown group id as "no group" and still return the row (#13699).
-        if (groupId && (moved.projectGroupId ?? null) !== groupId) {
-          return fail(notifyProjectGroupOnOtherHost)
-        }
         return true
       } catch (err) {
         console.error('Failed to move repo to group:', err)

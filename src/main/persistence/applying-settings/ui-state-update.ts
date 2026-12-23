@@ -26,6 +26,7 @@ import {
 } from '../../../shared/execution-host/execution-host'
 import { workspaceHostScopeForVisibleHosts } from '../../../shared/workspace-view/workspace-host-visibility'
 import { normalizeManualRepoOrder } from '../../../shared/repository/manual-repo-order'
+import { normalizeProjectGroupMembershipOverrides } from '../../../shared/project/groups/project-group-membership-overrides'
 import { normalizeBrowserPageZoomLevel } from '../../../shared/browser/site-settings/browser-page-zoom'
 import { mergeWorkspaceCleanupUIState } from '../../../shared/workspace-cleanup/workspace-cleanup-ui-state'
 import { persistedUIValuesEqual } from '../../../shared/collections/persisted-ui-equality'
@@ -230,6 +231,10 @@ export function updatePersistedUI(
       sanitizedUpdates.manualRepoOrder !== undefined
         ? normalizeManualRepoOrder(sanitizedUpdates.manualRepoOrder)
         : previousUI.manualRepoOrder,
+    projectGroupMembershipOverrides:
+      sanitizedUpdates.projectGroupMembershipOverrides !== undefined
+        ? normalizeProjectGroupMembershipOverrides(sanitizedUpdates.projectGroupMembershipOverrides)
+        : previousUI.projectGroupMembershipOverrides,
     browserDefaultZoomLevel: normalizeBrowserPageZoomLevel(
       sanitizedUpdates.browserDefaultZoomLevel ?? operations.state.ui?.browserDefaultZoomLevel
     ),

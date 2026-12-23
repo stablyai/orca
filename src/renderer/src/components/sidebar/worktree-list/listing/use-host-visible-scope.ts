@@ -98,8 +98,8 @@ export function useSidebarHostVisibleScope(args: {
     visibleHostIdSet
   ])
   const visibleProjectGroupsForRows = useMemo(
-    () => filterProjectGroupsForVisibleHosts(projectGroups, visibleHostIdSet, defaultHostId),
-    [defaultHostId, projectGroups, visibleHostIdSet]
+    () => filterProjectGroupsForVisibleHosts(projectGroups, visibleHostIdSet, defaultHostId, repos),
+    [defaultHostId, projectGroups, repos, visibleHostIdSet]
   )
   const visibleFolderWorkspacesForRows = useMemo(() => {
     return withoutRelayedWslCopies(

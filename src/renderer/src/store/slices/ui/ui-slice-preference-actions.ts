@@ -96,6 +96,7 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
       set({ automationHostFilter: filter })
     },
     manualRepoOrder: [],
+    projectGroupMembershipOverrides: [],
 
     hideDefaultBranchWorkspace: false,
     setHideDefaultBranchWorkspace: (v) => set({ hideDefaultBranchWorkspace: v }),

@@ -22,6 +22,7 @@ import {
   normalizeExecutionHostOrder
 } from '../../../shared/execution-host/execution-host'
 import { normalizeManualRepoOrder } from '../../../shared/repository/manual-repo-order'
+import { normalizeProjectGroupMembershipOverrides } from '../../../shared/project/groups/project-group-membership-overrides'
 import { normalizeBrowserPageZoomLevel } from '../../../shared/browser/site-settings/browser-page-zoom'
 import { normalizeFeatureTipIds } from '../../../shared/feature-education/feature-tips'
 import { normalizeContextualTourIds } from '../../../shared/feature-education/contextual-tours/contextual-tours'
@@ -79,6 +80,9 @@ export function getPersistedUI(
     botsVisibleHostIds: normalizeVisibleExecutionHostIds(state.ui?.botsVisibleHostIds),
     workspaceHostOrder: normalizeExecutionHostOrder(state.ui?.workspaceHostOrder),
     manualRepoOrder: normalizeManualRepoOrder(state.ui?.manualRepoOrder),
+    projectGroupMembershipOverrides: normalizeProjectGroupMembershipOverrides(
+      state.ui?.projectGroupMembershipOverrides
+    ),
     browserDefaultZoomLevel: normalizeBrowserPageZoomLevel(state.ui?.browserDefaultZoomLevel),
     explorerDisplayRootByWorktree: normalizeExplorerDisplayRootByWorktree(
       state.ui?.explorerDisplayRootByWorktree

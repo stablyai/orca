@@ -22,6 +22,7 @@ import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/st
 import { normalizeStatusBarUsageFormat } from '../../../../../shared/status-bar/status-bar-usage-format'
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { mergeWorkspaceCleanupUIState } from '../../../../../shared/workspace-cleanup/workspace-cleanup-ui-state'
+import { normalizeProjectGroupMembershipOverrides } from '../../../../../shared/project/groups/project-group-membership-overrides'
 import { getDefaultUIState } from '../../../../../shared/orca-profiles/constants'
 import { pinnedBotUiState } from './paired-bot-ui-state'
 import { getStoredSettings } from './web-preferences-store'
@@ -39,6 +40,9 @@ export function mergeWebUIState(
   return {
     ...base,
     ...safeUpdates,
+    projectGroupMembershipOverrides: normalizeProjectGroupMembershipOverrides(
+      safeUpdates.projectGroupMembershipOverrides ?? base.projectGroupMembershipOverrides
+    ),
     workspaceCleanup: mergeWorkspaceCleanupUIState(
       base.workspaceCleanup,
       safeUpdates.workspaceCleanup
@@ -73,6 +77,7 @@ export function mergeHostWebUIState(
     hideWorkspacesFromOtherDevices: local.hideWorkspacesFromOtherDevices === true,
     hidePoppedOutWorkspaces: local.hidePoppedOutWorkspaces === true,
     manualRepoOrder: local.manualRepoOrder,
+    projectGroupMembershipOverrides: local.projectGroupMembershipOverrides,
     workspaceHostOrder: local.workspaceHostOrder,
     sidebarOpen: local.sidebarOpen,
     uiZoomLevel: local.uiZoomLevel,

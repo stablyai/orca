@@ -1,3 +1,4 @@
+import { sidebarRepos } from '../../../../../../shared/project/groups/project-group-membership-overrides'
 import { createContext, startTransition, useCallback, useMemo, useOptimistic } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
@@ -15,7 +16,7 @@ import { planRootProjectDrop, type RootProjectDrop } from './root-project-order-
 
 type Catalog = Pick<RepoSlice, 'repos' | 'projectGroups'>
 type Drop =
-  | { kind: 'repo'; project: Repo; order: number }
+  | { kind: 'repo'; project: Repo; groupId: string | null; order: number }
   | {
       kind: 'group'
       ranks: ReadonlyMap<string, { tabOrder: number; ownerHostId?: ExecutionHostId | null }>
@@ -32,7 +33,7 @@ function previewOrder(catalog: Catalog, move: Drop): Catalog {
       projectGroups,
       repos: repos.map((repo) =>
         isSameRepoRow(repo, move.project) && repo.projectGroupId === move.project.projectGroupId
-          ? { ...repo, projectGroupOrder: move.order }
+          ? { ...repo, projectGroupId: move.groupId, projectGroupOrder: move.order }
           : repo
       )
     }
@@ -69,8 +70,13 @@ function previewOrder(catalog: Catalog, move: Drop): Catalog {
 }
 
 export function useSidebarProjectOrder() {
-  const repos = useAppStoreKey('repos')
+  const nativeRepos = useAppStoreKey('repos')
+  const projectGroupMembershipOverrides = useAppStoreKey('projectGroupMembershipOverrides')
   const projectGroups = useAppStoreKey('projectGroups') ?? EMPTY_PROJECT_GROUPS
+  const repos = useMemo(
+    () => sidebarRepos({ repos: nativeRepos, projectGroups, projectGroupMembershipOverrides }),
+    [nativeRepos, projectGroups, projectGroupMembershipOverrides]
+  )
   const catalog = useMemo(() => ({ repos, projectGroups }), [repos, projectGroups])
   // Keep the save queue's rollback snapshots free of unconfirmed ranks.
   const [shown, show] = useOptimistic(catalog, previewOrder)

@@ -113,6 +113,7 @@ export function renderWorktreeSectionHeaderRow(
     projectIdForHeader &&
     repoHeaderBucketKey &&
     (window.api?.ownership?.dropTarget ||
+      headerDrag.canReorderProjectGroupHeaders ||
       (rootProjectHeaderCount !== undefined
         ? rootProjectHeaderCount > 1
         : (headerDrag.sidebarRepoHeaderIdsByBucket.get(repoHeaderBucketKey)?.length ?? 0) > 1))

@@ -1,3 +1,8 @@
+import type { AppState } from '@/store/types'
+import {
+  sidebarRepos,
+  matchesMembership
+} from '../../../../../../shared/project/groups/project-group-membership-overrides'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { PROJECT_ROOT_ORDER_RUNTIME_CAPABILITY } from '../../../../../../shared/project/groups/project-group-order-capability'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
@@ -48,12 +53,23 @@ export function planRootProjectDrop(
 
 export async function saveRootProjectOrderForSidebarDrop(
   args: RootProjectDrop & {
-    state: Pick<RepoSlice, 'repos' | 'projectGroups' | 'updateRepo' | 'updateProjectGroups'>
+    state: Pick<
+      AppState,
+      | 'repos'
+      | 'projectGroups'
+      | 'updateRepo'
+      | 'updateProjectGroups'
+      | 'projectGroupMembershipOverrides'
+      | 'moveProjectToGroup'
+    >
     onCommit: () => void
   }
 ): Promise<boolean> {
   const { state } = args
-  const { groupUpdates, repoUpdates } = planRootProjectDrop(state, args)
+  const { groupUpdates, repoUpdates } = planRootProjectDrop(
+    { repos: sidebarRepos(state), projectGroups: state.projectGroups },
+    args
+  )
   if (!groupUpdates.length && !repoUpdates.length) {
     return true
   }
@@ -117,6 +133,17 @@ export async function saveRootProjectOrderForSidebarDrop(
     })
   }
   for (const { repo, order } of repoUpdates) {
+    if (
+      state.projectGroupMembershipOverrides?.some(
+        (entry) => entry.groupId === null && matchesMembership(entry, repo)
+      )
+    ) {
+      mutations.push({
+        save: () => state.moveProjectToGroup(repo, null, order),
+        restore: () => state.moveProjectToGroup(repo, null, repo.projectGroupOrder)
+      })
+      continue
+    }
     const hostId = getRepoExecutionHostId(repo)
     mutations.push({
       save: () => state.updateRepo(repo.id, { projectGroupOrder: order }, { hostId }),
