@@ -709,7 +709,9 @@
       "waitingFor": "Wird gesendet, wenn {{host}} wieder erreichbar ist",
       "waiting": "Wird gesendet, wenn der Desktop wieder erreichbar ist",
       "behind": "Wartet – eine Nachricht davor braucht Aufmerksamkeit",
-      "closed": "Nicht gesendet, bevor Orca geschlossen wurde"
+      "closed": "Nicht gesendet, bevor Orca geschlossen wurde",
+      "member": "Sende diese Nachricht im Gruppenchat.",
+      "unsent": "Nicht gesendet"
     },
     "receipt": {
       "cancelled": "Abgebrochen",
@@ -2827,6 +2829,7 @@
     "fileExplorerPanel": {
       "backToSession": "Zurück zur Sitzung",
       "closeFiles": "Dateien schließen",
+      "contentSearchIncomplete": "Einige Treffer in Dateiinhalten fehlen möglicherweise.",
       "emptyState": "Keine Dateien gefunden",
       "loading": "Dateien werden geladen…",
       "searching": "Suche läuft…",
@@ -4844,7 +4847,8 @@
     },
     "nativeChatView": {
       "loading": "Unterhaltung wird geladen…",
-      "linkedMessageMissing": "Diese Nachricht wurde nicht gefunden."
+      "linkedMessageMissing": "Diese Nachricht wurde nicht gefunden.",
+      "sendInRoom": "Sende Nachrichten im Gruppenchat."
     },
     "contentState": {
       "connectingTo": "Verbindung zu {{host}} wird hergestellt…",
@@ -4948,7 +4952,8 @@
       "tryAgain": "Versuche es erneut.",
       "unavailable": "{{agent}}-Chats sind auf diesem Computer nicht verfügbar.",
       "uncheckable": "Orca konnte nicht prüfen, was in diesem Terminal läuft. Versuche es erneut.",
-      "unconfirmed": "Orca konnte nicht bestätigen, dass der Chat geöffnet wurde. Prüfe deine Tabs, bevor du es erneut versuchst."
+      "unconfirmed": "Orca konnte nicht bestätigen, dass der Chat geöffnet wurde. Prüfe deine Tabs, bevor du es erneut versuchst.",
+      "workerTaskOpen": "In diesem Terminal ist noch eine Worker-Aufgabe offen. Versuche es nach Abschluss der Aufgabe erneut."
     },
     "textSizeSheet": {
       "chatTitle": "Chat-Text",
@@ -6630,6 +6635,10 @@
     }
   },
   "worktree": {
+    "serverHostHealth": {
+      "startOnComputer": "Auf dem Computer starten",
+      "openOnComputer": "Auf dem Computer öffnen"
+    },
     "desktopWslHostNotice": {
       "yourComputer": "deinem Computer",
       "distroHost": "der WSL-Distribution {{distro}}",
@@ -7109,6 +7118,12 @@
             "deepseek": {
               "expired": {
                 "apiKey": "DeepSeek-API-Schlüssel wurde abgelehnt. Ersetze ihn in den Einstellungen."
+              }
+            },
+            "mistralVibe": {
+              "refresh": {
+                "label": "Vibe zum Aktualisieren starten",
+                "message": "Starte vibe in einem Terminal auf dem Computer, auf dem Orca läuft. Warte, bis vibe gestartet ist, und rufe die Nutzung erneut ab."
               }
             }
           },
@@ -10397,6 +10412,7 @@
     "uiErrorNotesPlaceholder": "Optional: Welche Aktionen wurden vor diesem Fehler in der Benutzeroberfläche ausgeführt?",
     "closedNotesQuestion": "Was hast du gerade gemacht? (optional)",
     "notSent": "Absturzbericht nicht gesendet. Prüfe deine Verbindung und versuche es erneut.",
+    "details": "Details",
     "sendReport": "Bericht senden",
     "test": {
       "title": "Absturztest",

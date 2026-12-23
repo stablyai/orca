@@ -1,14 +1,16 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
-import { hostScopeKey } from '../../query/host-query-key'
 import type { RepoSummary } from '../mobile-tasks-provider-detail-types'
 import {
   diffServerRepoListChange,
-  hasDroppedHostedRepo,
-  isWideningFromRecordedSelection,
-  taskStreamSourceSignature
+  parseTaskRepoKey,
+  type HostedSourceRepoChange
 } from '../repositories/hosted-repo-selection'
-import { taskStreamStorage } from '../screen-state/task-query-storage'
+import {
+  diffCachedHostedQueries,
+  staleCachedHostedQueries,
+  type TargetedHostedSync
+} from './hosted-stream-cache-diff'
 import {
   readStreamSnapshotSource,
   type InvalidateTaskStreamsOptions
@@ -17,86 +19,21 @@ import type { StreamFailureScope } from './task-stream-failures'
 import type { ProviderLoadActionsModel } from './use-mobile-tasks-provider-load-actions'
 
 const NO_REPOS: readonly RepoSummary[] = []
+const EMPTY_REPO_SELECTION: ReadonlySet<string> = new Set()
 
-function staleCachedHostedScopes(
-  queryClient: QueryClient,
-  hostId: string,
-  repos: readonly RepoSummary[],
-  selectedRepoIds: ReadonlySet<string>,
-  selectedGitLabTodoRepoId: string | null
-): { resetGitHub: boolean; resetGitLabProject: boolean; resetGitLabTodos: boolean } {
-  const result = { resetGitHub: false, resetGitLabProject: false, resetGitLabTodos: false }
-  if (repos.length === 0) {
-    return result
-  }
-  const repoScopeSignature = taskStreamSourceSignature(
-    repos,
-    selectedRepoIds,
-    selectedGitLabTodoRepoId,
-    false
-  )
-  const todoScopeSignature = taskStreamSourceSignature(
-    repos,
-    selectedRepoIds,
-    selectedGitLabTodoRepoId,
-    true
-  )
-  const streamPrefix = [...hostScopeKey(hostId), taskStreamStorage.family]
-  for (const query of queryClient.getQueryCache().findAll({ queryKey: streamPrefix })) {
-    const recorded = readStreamSnapshotSource(queryClient, query.queryHash)
-    if (recorded === undefined) {
-      continue
-    }
-    const params = query.queryKey[4]
-    if (typeof params !== 'object' || params === null || !('provider' in params)) {
-      continue
-    }
-    if (
-      params.provider === 'github' &&
-      !isWideningFromRecordedSelection(recorded, repos, selectedRepoIds) &&
-      hasDroppedHostedRepo(recorded, repoScopeSignature)
-    ) {
-      result.resetGitHub = true
-    } else if (params.provider === 'gitlab') {
-      const view = 'view' in params ? params.view : undefined
-      if (view === 'todos' && hasDroppedHostedRepo(recorded, todoScopeSignature)) {
-        result.resetGitLabTodos = true
-      } else if (
-        view !== 'todos' &&
-        !isWideningFromRecordedSelection(recorded, repos, selectedRepoIds) &&
-        hasDroppedHostedRepo(recorded, repoScopeSignature)
-      ) {
-        result.resetGitLabProject = true
-      }
-    }
-  }
-  return result
-}
-
-function applyHostedScopeSync(
+function applyTargetedHostedSync(
   invalidate: (options?: InvalidateTaskStreamsOptions) => void,
-  clearFailures: (matches: (scope: StreamFailureScope) => boolean) => void,
-  scopes: { github?: boolean; gitlabProject?: boolean; gitlabTodos?: boolean }
+  sync: TargetedHostedSync
 ): void {
-  if (scopes.github !== undefined) {
-    invalidate({ provider: 'github', resetData: scopes.github })
+  if (sync.resetStreamHashes.size > 0 || sync.resetGitHubListRepoKeys.size > 0) {
+    invalidate({
+      queryHashes: sync.resetStreamHashes,
+      listRepoKeys: sync.resetGitHubListRepoKeys,
+      resetData: true
+    })
   }
-  if (scopes.gitlabProject !== undefined) {
-    invalidate({ provider: 'gitlab', gitlabView: 'project', resetData: scopes.gitlabProject })
-  }
-  if (scopes.gitlabTodos !== undefined) {
-    invalidate({ provider: 'gitlab', gitlabView: 'todos', resetData: scopes.gitlabTodos })
-  }
-  const clearGitHub = scopes.github === true
-  const clearGitLabProject = scopes.gitlabProject === true
-  const clearGitLabTodos = scopes.gitlabTodos !== undefined
-  if (clearGitHub || clearGitLabProject || clearGitLabTodos) {
-    clearFailures(
-      (scope) =>
-        (clearGitHub && scope.provider === 'github') ||
-        (clearGitLabProject && scope.provider === 'gitlab' && scope.gitlabView !== 'todos') ||
-        (clearGitLabTodos && scope.provider === 'gitlab' && scope.gitlabView === 'todos')
-    )
+  if (sync.invalidateStreamHashes.size > 0) {
+    invalidate({ queryHashes: sync.invalidateStreamHashes, resetData: false })
   }
 }
 
@@ -106,7 +43,7 @@ export function useTaskStreamServerReposSync(
   queryClient: QueryClient,
   readStreams: (options: { join?: boolean }) => Promise<void>,
   invalidateTaskStreams: (options?: InvalidateTaskStreamsOptions) => void,
-  clearMatchingFailures: (matches: (scope: StreamFailureScope) => boolean) => void
+  clearMatchingFailures: (matches: (scope: StreamFailureScope, key: string) => boolean) => void
 ): string {
   const {
     client,
@@ -135,41 +72,83 @@ export function useTaskStreamServerReposSync(
     if (!live) {
       return
     }
-    // On reconnect/remount within 60s, drop any previously widened cached snapshots that no longer match the current server repos.
+    // On reconnect/remount within 60s, drop only cached snapshots whose own selection dropped a hosted repo.
     if (!prev.live || prev.client !== client || prev.hostId !== hostId) {
-      const stale = staleCachedHostedScopes(
+      const stale = staleCachedHostedQueries({
         queryClient,
         hostId,
         repos,
-        selectedRepoIds,
-        selectedGitLabTodoRepoId
-      )
-      applyHostedScopeSync(invalidateTaskStreams, clearMatchingFailures, {
-        ...(stale.resetGitHub ? { github: true } : {}),
-        ...(stale.resetGitLabProject ? { gitlabProject: true } : {}),
-        ...(stale.resetGitLabTodos ? { gitlabTodos: true } : {})
+        readSnapshotSource: readStreamSnapshotSource
       })
+      applyTargetedHostedSync(invalidateTaskStreams, stale)
+      if (stale.resetStreamHashes.size > 0) {
+        clearMatchingFailures((_scope, key) => stale.resetStreamHashes.has(key))
+      }
       return
     }
     if (prev.serverRepoList === serverRepoList) {
       return
     }
-    const diff = diffServerRepoListChange({
-      repos,
-      previousServerRepos: prev.serverRepoList,
-      nextServerRepos: serverRepoList,
-      selectedRepoIds,
-      selectedGitLabTodoRepoId
-    })
-    const applyRepoChange = diff.reposChanged && !diff.widenedFromSelection
-    if (!applyRepoChange && !diff.gitlabTodoSourceChanged) {
-      return
+    const repoDiffs = new Map<string, HostedSourceRepoChange>()
+    const todoDiffs = new Map<string, HostedSourceRepoChange>()
+    const diffForRepoKey = (repoKey: string) => {
+      let diff = repoDiffs.get(repoKey)
+      if (!diff) {
+        diff = diffServerRepoListChange({
+          repos,
+          previousServerRepos: prev.serverRepoList,
+          nextServerRepos: serverRepoList,
+          selectedRepoIds: parseTaskRepoKey(repoKey)
+        })
+        repoDiffs.set(repoKey, diff)
+      }
+      return diff
     }
-    applyHostedScopeSync(invalidateTaskStreams, clearMatchingFailures, {
-      ...(applyRepoChange ? { github: diff.droppedRepos, gitlabProject: diff.droppedRepos } : {}),
-      ...(diff.gitlabTodoSourceChanged ? { gitlabTodos: diff.droppedGitlabTodoSource } : {})
+    const diffForInbox = (inboxSource: string) => {
+      let diff = todoDiffs.get(inboxSource)
+      if (!diff) {
+        diff = diffServerRepoListChange({
+          repos,
+          previousServerRepos: prev.serverRepoList,
+          nextServerRepos: serverRepoList,
+          selectedRepoIds: EMPTY_REPO_SELECTION,
+          selectedGitLabTodoRepoId: inboxSource || null
+        })
+        todoDiffs.set(inboxSource, diff)
+      }
+      return diff
+    }
+    const sync = diffCachedHostedQueries({
+      queryClient,
+      hostId,
+      diffForRepoKey,
+      diffForInbox
     })
-    if (prev.readStreams === readStreams) {
+    applyTargetedHostedSync(invalidateTaskStreams, sync)
+    clearMatchingFailures((scope, key) => {
+      if (sync.resetStreamHashes.has(key)) {
+        return true
+      }
+      if (scope.provider === 'gitlab' && scope.gitlabView === 'todos') {
+        return (
+          scope.inboxSource !== undefined && diffForInbox(scope.inboxSource).gitlabTodoSourceChanged
+        )
+      }
+      if (scope.provider === 'github' || scope.provider === 'gitlab') {
+        if (scope.repoKey === undefined) {
+          return false
+        }
+        const diff = diffForRepoKey(scope.repoKey)
+        return diff.reposChanged && !diff.widenedFromSelection && diff.droppedRepos
+      }
+      return false
+    })
+    const currentRepoDiff = diffForRepoKey([...selectedRepoIds].sort().join('\n'))
+    const currentTodoDiff = diffForInbox(selectedGitLabTodoRepoId ?? '')
+    const currentChanged =
+      (currentRepoDiff.reposChanged && !currentRepoDiff.widenedFromSelection) ||
+      currentTodoDiff.gitlabTodoSourceChanged
+    if (currentChanged && prev.readStreams === readStreams) {
       void readStreams({ join: true })
     }
   }, [

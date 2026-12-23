@@ -709,7 +709,9 @@
       "waitingFor": "{{host}} に再接続すると送信されます",
       "waiting": "デスクトップに再接続すると送信されます",
       "behind": "待機中 — 前のメッセージに対応が必要です",
-      "closed": "Orca が閉じる前に送信されませんでした"
+      "closed": "Orca が閉じる前に送信されませんでした",
+      "member": "このメッセージはグループチャットで送信してください。",
+      "unsent": "未送信"
     },
     "receipt": {
       "cancelled": "キャンセル",
@@ -2823,6 +2825,7 @@
     "fileExplorerPanel": {
       "backToSession": "セッションに戻る",
       "closeFiles": "ファイル一覧を閉じる",
+      "contentSearchIncomplete": "ファイル内の検索結果が一部表示されていない可能性があります。",
       "emptyState": "ファイルが見つかりません。",
       "loading": "ファイルを読み込み中…",
       "searching": "検索中…",
@@ -4840,7 +4843,8 @@
     },
     "nativeChatView": {
       "loading": "会話を読み込んでいます…",
-      "linkedMessageMissing": "そのメッセージが見つかりませんでした。"
+      "linkedMessageMissing": "そのメッセージが見つかりませんでした。",
+      "sendInRoom": "メッセージはグループチャットで送信してください。"
     },
     "contentState": {
       "connectingTo": "{{host}} に接続中…",
@@ -4944,7 +4948,8 @@
       "tryAgain": "再試行してください。",
       "unavailable": "このコンピューターでは {{agent}} のチャットを利用できません。",
       "uncheckable": "このターミナルで何が実行中か Orca が確認できませんでした。再試行してください。",
-      "unconfirmed": "チャットが開いたことを Orca が確認できませんでした。再試行する前にタブを確認してください。"
+      "unconfirmed": "チャットが開いたことを Orca が確認できませんでした。再試行する前にタブを確認してください。",
+      "workerTaskOpen": "このターミナルには実行中のワーカータスクが残っています。タスクが終了してからもう一度お試しください。"
     },
     "textSizeSheet": {
       "chatTitle": "チャットの文字",
@@ -6626,6 +6631,10 @@
     }
   },
   "worktree": {
+    "serverHostHealth": {
+      "startOnComputer": "コンピューターで開始",
+      "openOnComputer": "コンピューターで開く"
+    },
     "desktopWslHostNotice": {
       "yourComputer": "お使いのコンピューター",
       "distroHost": "WSL ディストリビューション {{distro}}",
@@ -7105,6 +7114,12 @@
             "deepseek": {
               "expired": {
                 "apiKey": "DeepSeek API キーが拒否されました。設定で置き換えてください。"
+              }
+            },
+            "mistralVibe": {
+              "refresh": {
+                "label": "Vibe を実行して更新",
+                "message": "Orca が動作しているコンピューターのターミナルで vibe を実行してください。起動してから、使用状況を再度取得してください。"
               }
             }
           },

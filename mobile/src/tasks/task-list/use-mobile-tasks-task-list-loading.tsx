@@ -206,7 +206,7 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
               if (!isCurrent()) {
                 return
               }
-              shown(provider, params)
+              shown(provider, params, hosted ? repos : undefined)
               const { github, items: read } = snapshot
               setItems((current) =>
                 github && keepPages

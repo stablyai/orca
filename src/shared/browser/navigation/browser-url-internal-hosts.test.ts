@@ -56,10 +56,24 @@ describe('internal addresses with paths or query params', () => {
     ['localhost', 'http://localhost/'],
     ['localhost:443/login', 'https://localhost/login'],
     ['192.168.1.20/Team Docs', 'http://192.168.1.20/Team%20Docs'],
-    ['http://2.5', 'http://2.0.0.5/']
+    ['http://2.5', 'http://2.0.0.5/'],
+    ['private!.dev?token=sample', 'https://private!.dev/?token=sample'],
+    ['my_app.corp/x', 'https://my_app.corp/x'],
+    ['münchen.de', 'https://xn--mnchen-3ya.de/'],
+    ['ex%61mple.com', 'https://example.com/']
   ])('resolves %s from the address bar', (input, url) => {
     expect(normalizeBrowserNavigationUrl(input, 'google')).toBe(url)
   })
+
+  it.each(['.gitignore', '*.ts', 'user.save()', 'a.b=c'])(
+    'searches %s, which cannot be a host name, only when search is on',
+    (input) => {
+      expect(normalizeBrowserNavigationUrl(input)).toBe(`https://${input}/`)
+      expect(normalizeBrowserNavigationUrl(input, 'google')).toBe(
+        `https://www.google.com/search?q=${encodeURIComponent(input)}`
+      )
+    }
+  )
 
   it('leaves dotted numbers to the URL parser when search is off', () => {
     expect(normalizeBrowserNavigationUrl('2.5')).toBe('https://2.0.0.5/')

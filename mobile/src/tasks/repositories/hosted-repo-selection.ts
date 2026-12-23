@@ -54,10 +54,14 @@ export function reconcileRepoSelection(
   return new Set(persisted.filter((id) => availableIds.has(id)))
 }
 
+export function parseTaskRepoKey(repoKey: string): Set<string> {
+  return new Set(repoKey ? repoKey.split('\n') : [])
+}
+
 export type HostedSourceRepoChange = {
   reposChanged: boolean
   droppedRepos: boolean
-  /** True when every explicitly selected repo vanished (e.g. transient server disconnect) and would widen to unrelated local repos. */
+  /** True when an explicit selection currently matches no available repos (e.g. selected server offline or disconnected) and would widen to unrelated repos. */
   widenedFromSelection: boolean
   gitlabTodoSourceChanged: boolean
   droppedGitlabTodoSource: boolean
@@ -127,8 +131,7 @@ export function diffServerRepoListChange(args: {
   const persisted = [...args.selectedRepoIds]
   const prevMatched = reconcileRepoSelection(previousRepos, persisted)
   const nextMatched = reconcileRepoSelection(args.repos, persisted)
-  const widenedFromSelection =
-    persisted.length > 0 && prevMatched.size > 0 && nextMatched.size === 0
+  const widenedFromSelection = persisted.length > 0 && nextMatched.size === 0
   const prevSources = listTaskSourceRepos(previousRepos, prevMatched).map(hostedRepoIdentity)
   const nextSources = listTaskSourceRepos(args.repos, nextMatched).map(hostedRepoIdentity)
   const prevSourceSet = new Set(prevSources)

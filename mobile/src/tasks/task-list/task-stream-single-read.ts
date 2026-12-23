@@ -53,18 +53,25 @@ export async function readSingleTaskStream(args: {
   stream: TaskStream
   repoListEnsureLoaded: () => Promise<RepoSummary[]>
   getInputs: () => SingleStreamReadInputs
-  getInvalidationEpoch: (provider: TaskProvider, gitlabView?: GitLabView) => number
+  getInvalidationEpoch: (
+    provider: TaskProvider,
+    gitlabView?: GitLabView,
+    queryHash?: string
+  ) => number
   wakeWslDistro?: TasksWslWake
 }): Promise<string> {
   const { client, hostId, queryClient, stream } = args
   const { provider, query, section } = stream
-  const startedEpoch = args.getInvalidationEpoch(provider, stream.gitlabView)
+  const queryKey = taskStreamKey(hostId, stream.params)
+  const queryHash = hashKey(queryKey)
+  const startedEpoch = args.getInvalidationEpoch(provider, stream.gitlabView, queryHash)
   const hosted = provider === 'github' || provider === 'gitlab'
   let resolvedSignature = ''
   try {
     const read = async (signal: AbortSignal): Promise<TaskListSnapshot> => {
       const stale = () =>
-        signal.aborted || args.getInvalidationEpoch(provider, stream.gitlabView) !== startedEpoch
+        signal.aborted ||
+        args.getInvalidationEpoch(provider, stream.gitlabView, queryHash) !== startedEpoch
       if (stale()) {
         throw new Error('Aborted')
       }
@@ -123,20 +130,18 @@ export async function readSingleTaskStream(args: {
       read,
       taskStreamQuery
     )
-    if (hosted && args.getInvalidationEpoch(provider, stream.gitlabView) === startedEpoch) {
-      recordStreamSnapshotSource(
-        queryClient,
-        hashKey(taskStreamKey(hostId, stream.params)),
-        resolvedSignature
-      )
+    if (
+      hosted &&
+      args.getInvalidationEpoch(provider, stream.gitlabView, queryHash) === startedEpoch
+    ) {
+      recordStreamSnapshotSource(queryClient, queryHash, resolvedSignature)
     }
     return taskListSnapshotFailure(snapshot)
   } catch (err) {
     if (err instanceof UnavailableGitLabInboxError) {
-      if (args.getInvalidationEpoch(provider, stream.gitlabView) === startedEpoch) {
-        const queryKey = taskStreamKey(hostId, stream.params)
+      if (args.getInvalidationEpoch(provider, stream.gitlabView, queryHash) === startedEpoch) {
         if (queryClient.getQueryState(queryKey)?.fetchStatus !== 'fetching') {
-          clearStreamSnapshotSource(queryClient, hashKey(queryKey))
+          clearStreamSnapshotSource(queryClient, queryHash)
           if (taskStreamStorage.persist) {
             hostQueryPersistenceOf(queryClient, hostId)?.evict(queryKey, taskStreamStorage.persist)
           }
