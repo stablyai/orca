@@ -384,3 +384,13 @@ function notionCard(ok: boolean, labels: readonly string[] = []): ComponentFixtu
 export const notion = notionCard(true)
 export const notionExpanded = notionCard(true, ['Expand'])
 export const notionUnread = notionCard(false, ['Expand'])
+export const doneWithoutWorkflow = pipelineTicket('Show the delivery date', [], {
+  snapshot: {
+    ...SEEDED,
+    tickets: SEEDED.tickets.map((ticket) =>
+      ticket.id === DONE.id
+        ? { ...ticket, workflowName: null, facts: SEEDED.tickets[0].facts, pullRequest: null }
+        : ticket
+    )
+  }
+})

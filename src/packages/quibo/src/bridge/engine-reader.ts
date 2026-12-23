@@ -10,6 +10,7 @@ type EngineTicket = {
   updatedAt: string
   /** Newer engines say which step it is at. */
   place?: TicketPlace | null
+  facts?: { prState: string | null } | null
 }
 
 type TicketPlace = {
@@ -61,7 +62,15 @@ function stepPhase({ index, steps }: TicketPlace): string | null {
 }
 
 /** The step decides, because a status such as needs-approval can come at any of them. */
-function phaseOf({ status, place }: Pick<EngineTicket, 'status' | 'place'>): string {
+function phaseOf({
+  status,
+  place,
+  facts
+}: Pick<EngineTicket, 'status' | 'place' | 'facts'>): string {
+  // The run is over, but its result is not in until someone merges or closes the pull request.
+  if (status === 'done' && (facts?.prState === 'open' || facts?.prState === 'draft')) {
+    return 'review'
+  }
   const parked = status === 'waiting' && place?.steps[place.index]?.kind === 'check'
   const fromStep = place && (parked || AT_ITS_STEP.has(status)) ? stepPhase(place) : null
   return fromStep ?? PHASES[status] ?? status

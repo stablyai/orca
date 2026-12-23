@@ -36,6 +36,7 @@ import {
   QuiboTicketKindField,
   useQuiboInternalTicketFields
 } from './QuiboInternalTicketFields'
+import { QuiboWorkflowField, useQuiboWorkflowField } from './QuiboWorkflowField'
 
 /** Why no ticket can be added right now; null when one can. */
 export function newTicketBlocker(snapshot: QuiboOrgSnapshot | null, t: Translate): string | null {
@@ -112,12 +113,16 @@ export function QuiboNewTicketDialog({
   const titleField = useRequiredField(title)
   const projectField = useRequiredField(projectId)
   const kind = useQuiboInternalTicketFields(internalTicketChoice(snapshot, standingAgents, t))
+  const workflow = useQuiboWorkflowField(target, org.name)
 
   const submit = async (event: React.FormEvent): Promise<void> => {
     event.preventDefault()
-    const complete = [titleField.validate(), projectField.validate(), kind.validate()].every(
-      Boolean
-    )
+    const complete = [
+      titleField.validate(),
+      projectField.validate(),
+      kind.validate(),
+      kind.internal || workflow.validate()
+    ].every(Boolean)
     if (!complete || saving) {
       return
     }
@@ -128,7 +133,11 @@ export function QuiboNewTicketDialog({
       projectId,
       title: title.trim(),
       body: body.trim(),
-      ...(kind.internal && kind.role ? { internalFor: kind.role } : {})
+      ...(kind.internal
+        ? kind.role
+          ? { internalFor: kind.role }
+          : {}
+        : { workflowName: workflow.workflowName })
     })
     if (result.ok) {
       await onRefresh()
@@ -216,6 +225,7 @@ export function QuiboNewTicketDialog({
             </Select>
             {projectField.hint}
           </div>
+          {kind.internal ? null : <QuiboWorkflowField field={workflow} disabled={saving} />}
           <div className="space-y-1.5">
             <Label htmlFor={`${id}-body`}>
               {t('quibo.shell.tasks.newBody', 'Description (optional)')}
@@ -239,7 +249,7 @@ export function QuiboNewTicketDialog({
           <Button type="button" variant="ghost" disabled={saving} onClick={onClose}>
             {t('quibo.shell.tasks.newCancel', 'Cancel')}
           </Button>
-          <Button type="submit" form={id} disabled={saving}>
+          <Button type="submit" form={id} disabled={saving || (!kind.internal && workflow.loading)}>
             {saving ? <LoadingSpinner className="size-3.5" /> : null}
             {t('quibo.shell.tasks.newSubmit', 'Add ticket')}
           </Button>

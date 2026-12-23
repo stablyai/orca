@@ -7,7 +7,7 @@ import { cn } from '@/lib/class-names'
 import type { QuiboCloudSession } from '../../../../shared/quibo/cloud-session'
 import { QuiboAgentPlaceBadge } from './QuiboAgentPlaceBadge'
 import { QuiboAgentWaitingBadge } from './QuiboAgentWaitingBadge'
-import { COLUMNS } from './quibo-pipeline-plugin'
+import { COLUMNS, pipelinePhases } from './quibo-pipeline-plugin'
 import type { QuiboPipelineRow } from './quibo-pipeline-rows'
 import { TimeAgo } from './QuiboHealthTables'
 import { QuiboPipelineActivity } from './QuiboPipelineActivity'
@@ -151,12 +151,15 @@ export function phaseStepLabel(phase: string, distance: number, t: Translate): s
 }
 
 export function Phases({
-  phase,
-  cancelled,
-  held,
-  waiting
-}: Pick<QuiboPipelineRow, 'phase' | 'cancelled' | 'held' | 'waiting'>): React.JSX.Element {
+  row
+}: {
+  row: Pick<
+    QuiboPipelineRow,
+    'phase' | 'workflowName' | 'prState' | 'cancelled' | 'held' | 'waiting'
+  >
+}): React.JSX.Element {
   const t = useTranslate()
+  const { phase, cancelled, held, waiting } = row
   if (cancelled) {
     return (
       <span className="text-muted-foreground">
@@ -170,7 +173,7 @@ export function Phases({
   return (
     <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
       <ol className="inline-flex items-center gap-1">
-        {COLUMNS.map(({ id }, index) => (
+        {pipelinePhases(row).map(({ id, index }) => (
           <li
             key={id}
             aria-current={index === phase ? 'step' : undefined}
@@ -324,7 +327,7 @@ export function QuiboPipelineRowView({
         <WorkflowType name={row.workflowName} />
       </td>
       <td className="px-2 py-2">
-        <Phases phase={row.phase} cancelled={row.cancelled} held={row.held} waiting={row.waiting} />
+        <Phases row={row} />
       </td>
       <td className="px-2 py-2">
         <span className="inline-flex flex-wrap gap-1">

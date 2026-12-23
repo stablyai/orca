@@ -10,7 +10,7 @@ const CreatedTicketSchema = lazyZodSchema(() => z.object({ id: z.string() }))
 
 /** Adds an open ticket to the organisation's engine, which itself decides whether it waits for Launch. */
 export async function createQuiboTicket(
-  { orgName, projectId, title, body, internalFor }: QuiboCreateTicketArgs,
+  { orgName, projectId, title, body, internalFor, workflowName }: QuiboCreateTicketArgs,
   userDataPath?: string
 ): Promise<QuiboCreateTicketResult> {
   const org = await resolveOrg(orgName, userDataPath)
@@ -32,7 +32,13 @@ export async function createQuiboTicket(
         internalFor
           ? { projectId, title, body, assignedTo: internalFor }
           : // The first engines with Auto-start hold only tickets that say `fromTasks`; others ignore it.
-            { projectId, title, body, fromTasks: true }
+            {
+              projectId,
+              title,
+              body,
+              fromTasks: true,
+              ...(workflowName ? { workflowName } : {})
+            }
       ],
       10_000
     )

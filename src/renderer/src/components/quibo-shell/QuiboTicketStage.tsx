@@ -11,7 +11,7 @@ import { Phases, phaseStepLabel, pipelinePhaseLabel, StatusText } from './QuiboP
 import { QuiboHeldTicketMark } from './QuiboHeldTicketMark'
 import { QuiboTicketNote, QuiboTicketPill, QuiboTicketSection } from './QuiboTicketSection'
 import { formatComputerName } from './QuiboTopBar'
-import { COLUMNS } from './quibo-pipeline-plugin'
+import { COLUMNS, pipelinePhases } from './quibo-pipeline-plugin'
 import type { PipelineGroup } from './quibo-pipeline-status'
 import type { QuiboDrawerTicket } from './use-quibo-drawer-ticket'
 
@@ -170,6 +170,7 @@ function TicketStage({
   const ready = steps?.status === 'ready' ? steps : null
   // A ticket that never ran, or is over, needs no current step.
   const neverRan = status === 'open' && !ticket.lastRun
+  const phases = row ? pipelinePhases(row) : []
   const showsSteps = ready && (ready.place !== null || over || neverRan)
   return (
     <>
@@ -183,11 +184,11 @@ function TicketStage({
       ) : !steps && ticket.workflowName && ticket.source ? (
         <DelayedLoadingStatus label={t('quibo.shell.drawer.loading', 'Loading…')} />
       ) : row?.cancelled ? (
-        <Phases phase={row.phase} cancelled held={row.held} waiting={row.waiting} />
+        <Phases row={row} />
       ) : row ? (
         <StageSteps
-          names={COLUMNS.map(({ id }) => pipelinePhaseLabel(id, t))}
-          place={row.phase}
+          names={phases.map(({ id }) => pipelinePhaseLabel(id, t))}
+          place={phases.findIndex(({ index }) => index === row.phase)}
           over={false}
           tone={tone}
         />

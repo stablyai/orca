@@ -49789,7 +49789,14 @@ function stepPhase({ index, steps }) {
   }
   return isWork(step) ? "in-progress" : "review";
 }
-function phaseOf({ status, place }) {
+function phaseOf({
+  status,
+  place,
+  facts
+}) {
+  if (status === "done" && (facts?.prState === "open" || facts?.prState === "draft")) {
+    return "review";
+  }
   const parked = status === "waiting" && place?.steps[place.index]?.kind === "check";
   const fromStep = place && (parked || AT_ITS_STEP.has(status)) ? stepPhase(place) : null;
   return fromStep ?? PHASES[status] ?? status;

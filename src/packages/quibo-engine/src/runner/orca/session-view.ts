@@ -64,8 +64,13 @@ const SHELL_RULE =
   'Use plain POSIX shell syntax in commands. Create and edit files with your file tools, not with ' +
   'heredocs or shell redirection.'
 
+const COMMIT_RULE =
+  'Commit your work on the current branch. Do not push: Quibo pushes it and opens the pull request ' +
+  'after you finish. Your last message becomes its description, so describe the change there and ' +
+  'leave out pushing and the pull request.'
+
 export function promptFor({ ticket, project, step, sections = [] }: RunRequest): string {
-  const commit = project.repo ? '\n\nCommit your work on the current branch. Do not push.' : ''
+  const commit = project.repo ? `\n\n${COMMIT_RULE}` : ''
   const role = step.role ? `Role: ${step.role}\n\n` : ''
   const instructions = step.instructions ? `${step.instructions.trim()}\n\nTicket:\n\n` : ''
   const text = `Step: ${step.name}\n\n${role}${instructions}${ticket.title}\n\n${ticket.body}${commit}\n\n${SHELL_RULE}`

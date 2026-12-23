@@ -188,7 +188,8 @@ function buildRow(
       ci: pullRequest.ci ?? same?.ci ?? null,
       // GitHub keeps asking for a review after the merge; nobody waits for it.
       review: decided === 'pending' && !branchLives ? null : decided
-    }
+    },
+    prState
   )
   if (!entry) {
     return null

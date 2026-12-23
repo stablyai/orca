@@ -21,6 +21,10 @@ import { QuiboShell } from './QuiboShell'
 
 const VIEW = '[data-testid="quibo-tasks-view"]'
 const ROW = `${VIEW} [data-activity-inbox-row-button]`
+const WORKFLOW = {
+  name: 'feature',
+  steps: ['spec', 'dev', 'test', 'review', 'merge'].map((name) => ({ name }))
+}
 const ORGANISATION = { ...ORG, stableId: 'org-a1' }
 
 const ticket = (
@@ -149,6 +153,7 @@ function tasks({
   notionFails,
   board,
   autoStart,
+  workflows = [WORKFLOW],
   store = { settings: getDefaultSettings('/home/fixture') },
   interact,
   width = 1100
@@ -159,6 +164,7 @@ function tasks({
   notionFails?: boolean
   board?: boolean
   autoStart?: QuiboAutoStart
+  workflows?: object[]
   store?: ComponentFixture['store']
   interact?: () => Promise<void>
   width?: number
@@ -193,6 +199,7 @@ function tasks({
               ? undefined
               : { ...notion, workspace: { botId: 'bot', workspaceName: 'Acme' }, scope: 'own' },
           'quibo.getAutoStart': autoStart,
+          'quibo.getOrgDirectory': { status: 'ready', identity: null, members: null, workflows },
           'notion.listTasks': notionFails
             ? { ok: false, error: 'Notion did not accept the saved token.' }
             : {
@@ -255,6 +262,11 @@ export const waitingForLaunchViewer = tasks({
 })
 export const newTicket = tasks({
   autoStart: { status: 'ready', enabled: false },
+  interact: openNewTicket
+})
+export const newTicketNoWorkflow = tasks({
+  autoStart: { status: 'ready', enabled: false },
+  workflows: [],
   interact: openNewTicket
 })
 export const newTicketAutoStart = tasks({

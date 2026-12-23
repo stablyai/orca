@@ -6,6 +6,7 @@ import {
 } from '../../../../../resources/plugins/launch/quibo.quibo-factory/worker/ticket-card.mjs'
 import { engineTicketRow } from '../../../../packages/quibo/src/bridge/engine-reader'
 import type { QuiboEngineTicket } from '../../../../shared/quibo/control-room-types'
+import type { QuiboPipelineRow } from './quibo-pipeline-rows'
 
 export type PipelineStatus = 'all' | 'running' | 'waiting' | 'done'
 export type PipelineFilter = { status: PipelineStatus; search: string }
@@ -55,6 +56,20 @@ const [columnsModule] = Object.values(
 export const { PIPELINE_STATUSES, NO_PIPELINE_FILTER, filterPipeline } = filterModule
 export const { COLUMNS } = columnsModule
 
+/** The phases a ticket can pass: without a workflow it has no spec, and a review only of its pull request. */
+export function pipelinePhases({
+  phase,
+  workflowName,
+  prState
+}: Pick<QuiboPipelineRow, 'phase' | 'workflowName' | 'prState'>): { id: string; index: number }[] {
+  return COLUMNS.map(({ id }, index) => ({ id, index })).filter(
+    ({ id, index }) =>
+      workflowName !== null ||
+      index === phase ||
+      (id !== 'spec' && (id !== 'review' || prState !== null))
+  )
+}
+
 const phaseColumn: (phase: string) => string | null = createPhaseMapper()
 const statusRules: unknown = createStatusRules({ waiters: 'human', canaryPattern: '' })
 const toCard: (row: unknown, rules: unknown) => PipelineCard = toTicketCard
@@ -62,9 +77,10 @@ const toCard: (row: unknown, rules: unknown) => PipelineCard = toTicketCard
 /** Null when the plugin has no column for the ticket's status, such as one a newer engine adds. */
 export function pipelineEntry(
   ticket: QuiboEngineTicket,
-  pullRequest: PipelinePullRequestFacts | null
+  pullRequest: PipelinePullRequestFacts | null,
+  prState = ticket.facts?.prState ?? null
 ): PipelineEntry | null {
-  const row = engineTicketRow(ticket)
+  const row = engineTicketRow({ ...ticket, facts: { prState } })
   const column = phaseColumn(row.phase)
   const phase = COLUMNS.findIndex(({ id }) => id === column)
   return phase === -1

@@ -201,7 +201,8 @@ Check that the notes hold no token or password before you share them.
 
 To stop the mini from taking tickets, run `quibo-engine run-agents off MINI-NAME` from the MacBook.
 The mini's own token is refused while it runs agents. Once no run is
-active, the engine writes a **new** token to `engine.env`, so repeat the first line of step 1.4.
+active, the engine writes a **new** token to `engine.env` and to the copy of step 1.4. A copy with
+another name is not updated: repeat the first line of step 1.4 for it.
 
 For other problems, see [Common errors](ENGINE-SETUP.md#common-errors).
 

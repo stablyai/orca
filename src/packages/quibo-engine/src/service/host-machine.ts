@@ -2,6 +2,7 @@ import os from 'node:os'
 import type { Actor, EngineContext, Id, Machine } from '../contracts'
 import { ENV_KEYS, readEnvFile, writeEnvFile } from './env-file'
 import { readServiceState, writeServiceState } from './service-state'
+import { refreshTokenCopies } from './token-copies'
 
 const engineActor = (memberId: Id | null): Actor => ({
   kind: 'engine',
@@ -59,6 +60,7 @@ async function ensureHostToken(
   if (holder?.machineId !== machineId) {
     const issued = await context.machines.issueToken(actor, machineId)
     writeEnvFile(envFile, { ...env, [ENV_KEYS.token]: issued.token })
+    refreshTokenCopies(token, issued.token)
   }
 }
 

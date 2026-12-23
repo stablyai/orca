@@ -33,7 +33,9 @@ export const QuiboCreateTicketParams = lazyZodSchema(() =>
     title: z.string().trim().min(1).max(300),
     body: z.string().max(20_000),
     /** Makes it an internal ticket for this standing agent. */
-    internalFor: z.enum(STANDING_ROLES).optional()
+    internalFor: z.enum(STANDING_ROLES).optional(),
+    /** Without one, a single agent run does the whole ticket. */
+    workflowName: z.string().min(1).max(200).optional()
   })
 )
 

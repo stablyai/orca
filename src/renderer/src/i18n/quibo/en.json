@@ -4789,7 +4789,14 @@
         "newAssignTo": "Assign to",
         "newAssignPlaceholder": "Choose an agent",
         "newAssignNote": "Shows who the ticket is for. The agent is not told and does not start on it by itself.",
-        "newInternalDescription": "Adds an internal ticket to the Quibo Engine of {{organisation}}. It is never sent to Notion."
+        "newInternalDescription": "Adds an internal ticket to the Quibo Engine of {{organisation}}. It is never sent to Notion.",
+        "newNoWorkflowNote": "One agent does the whole ticket in a single run, with no test, review or approval step.",
+        "newWorkflowsReading": "Reading the workflows of this organisation…",
+        "newWorkflowsUnread": "Could not read the workflows of this organisation, so the ticket gets none.",
+        "newNoWorkflows": "This organisation has no workflow.",
+        "newWorkflow": "Workflow",
+        "newWorkflowPlaceholder": "Choose a workflow",
+        "newNoWorkflow": "No workflow"
       },
       "topBar": {
         "brand": "Quibo",
