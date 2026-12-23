@@ -1,6 +1,8 @@
 import { access, chmod, constants as fsConstants, mkdir, rename, rm, stat } from 'node:fs/promises'
+import { release } from 'node:os'
 import { dirname, isAbsolute, join } from 'node:path'
 import process from 'node:process'
+import { hasReachedAppVersion } from '../../shared/app-lifecycle/identity/app-version'
 import {
   getReleaseRepoForChannel,
   getVersionChannel,
@@ -44,14 +46,21 @@ export function sanitizeBunAotTelemetryErrorCode(error: unknown): string {
 export type SupportedBunAotPlatform = 'darwin' | 'linux' | 'win32'
 export type SupportedBunAotArch = 'arm64' | 'x64'
 
+// Bun loads macOS's own SQLite, and chats need 3.43 (octet_length). Darwin 23.6 is macOS 14.6.
+const MIN_DARWIN_RELEASE = '23.6.0'
+
 export function resolveBunAotTarget(
   platform: NodeJS.Platform = process.platform,
-  arch: string = process.arch
+  arch: string = process.arch,
+  osRelease: string = release()
 ): { platform: SupportedBunAotPlatform; arch: SupportedBunAotArch } | null {
   if (platform !== 'darwin' && platform !== 'linux' && platform !== 'win32') {
     return null
   }
   if (arch !== 'arm64' && arch !== 'x64') {
+    return null
+  }
+  if (platform === 'darwin' && !hasReachedAppVersion(osRelease, MIN_DARWIN_RELEASE)) {
     return null
   }
   return { platform, arch }

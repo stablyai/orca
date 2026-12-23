@@ -9,6 +9,10 @@ import {
   isTabClosedTransportError,
   pageUnavailableMessageForSession
 } from './agent-browser-command-errors'
+import {
+  agentBrowserOfflineChange,
+  unconfirmedOfflineWrite
+} from '../protocol/agent-browser-offline'
 import { translateResult } from '../protocol/agent-browser-bridge-result'
 import {
   AGENT_BROWSER_BATCH_ARGS,
@@ -113,15 +117,25 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
     if (pointAtTarget) {
       session.proxy.pointAtNextNode(true)
     }
-    let stdout: string
+    let translated: ReturnType<typeof translateResult>
     try {
-      stdout = await this.runAgentBrowserCommand(sessionName, session, commandArgs, execOptions)
+      const stdout = await this.runAgentBrowserCommand(
+        sessionName,
+        session,
+        commandArgs,
+        execOptions
+      )
+      translated = translateResult(stdout, execOptions)
+    } catch (error) {
+      if (await unconfirmedOfflineWrite(commandArgs, error)) {
+        session.offline = 'unknown'
+      }
+      throw error
     } finally {
       if (pointAtTarget) {
         session.proxy.pointAtNextNode(false)
       }
     }
-    const translated = translateResult(stdout, execOptions)
 
     if (!translated.ok) {
       throw this.createCommandError(
@@ -132,6 +146,8 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
       )
     }
 
+    session.offline =
+      (await agentBrowserOfflineChange(commandArgs, translated.result)) ?? session.offline
     if (agentBrowserResultMintsRefs(translated.result)) {
       const browserPageId = this.resolveTabIdSafe(session.webContentsId)
       if (browserPageId) {
