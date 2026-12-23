@@ -120,7 +120,7 @@ export async function prepareEphemeralVmWorkspaceTarget(
     await cleanupProvisionedRuntime(provisioned.runtime.id)
     return {
       ok: false,
-      error: readIpcErrorDetail(error) ?? String(error),
+      error: error instanceof Error ? error.message : String(error),
       stderr: provisioned.stderr
     }
   }
