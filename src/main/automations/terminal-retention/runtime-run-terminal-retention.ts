@@ -57,6 +57,8 @@ export function createRuntimeRunTerminalRetention(
   const findAutomation = (automationId: string): Automation | undefined =>
     store.listAutomations().find((automation) => automation.id === automationId)
   const chats = chatsOf(findAutomation)
+  const storedStatus = (run: AutomationRun): AutomationRun['status'] | undefined =>
+    store.listAutomationRuns(run.automationId).find(({ id }) => id === run.id)?.status
   // Shared workspaces must close run panes rather than accumulate sleeping tabs.
   const runOwnsWorkspace = (run: AutomationRun): boolean => {
     const provenance = run.workspaceId
@@ -131,11 +133,12 @@ export function createRuntimeRunTerminalRetention(
             )
             return null
           })
-      // A person may have opened or typed in it while the snapshot was read or the sleep waited, or
-      // a reused run may have sent it a new prompt.
+      // A person may have opened or typed in it while the snapshot was read or the sleep waited, a
+      // reused run may have sent it a new prompt, or its observer may have recorded the result.
       const unchanged = (): boolean => {
         const current = observeRunSession(runtime, run)
         return (
+          storedStatus(run) === run.status &&
           runOwnHandle(runtime, run) === handle &&
           !current.typedByUser &&
           current.phase === observed.phase &&

@@ -245,8 +245,8 @@ export type AutomationDispatchResult = Pick<
   setupSkippedReason?: AutomationRunSetupSkippedReason
   setupSkippedContent?: SetupTrustMismatch
   session?: AutomationRunSessionState
-  /** A terminal or session write over an outcome read earlier: a final outcome recorded since
-   *  stands, and the write's other fields still apply. */
+  /** A terminal or session write over an outcome read earlier: a final outcome or output recorded
+   *  since stands, and the write's other fields still apply. */
   yieldsToFinal?: true
 }
 

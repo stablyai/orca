@@ -192,9 +192,12 @@ export function recordRepeatedAutomationSkip(
 }
 
 function yieldToFinalOutcome(
-  result: AutomationDispatchResult,
+  written: AutomationDispatchResult,
   stored: AutomationRun
 ): AutomationDispatchResult {
+  // The write's screen is a fallback read earlier; output saved since stands.
+  const { outputSnapshot: _o, ...withoutOutput } = written
+  const result = stored.outputSnapshot ? withoutOutput : written
   if (!isFinalAutomationRunStatus(stored.status)) {
     return result
   }

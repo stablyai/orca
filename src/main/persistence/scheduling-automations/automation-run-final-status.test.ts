@@ -122,3 +122,29 @@ it('keeps a completed run completed when terminal retention forgets it from a di
   })
   expect(run()).toMatchObject({ status: 'completed', error: null, ...forgotten })
 })
+
+it("keeps the observer's saved output over retention's earlier screen, and fills an empty one", () => {
+  const operations = operationsHolding(terminalRunMidTurn())
+  const screen = (content: string) => ({
+    format: 'plain_text' as const,
+    content,
+    capturedAt: 2_000,
+    truncated: false
+  })
+  const retentionScreen = {
+    runId: 'run-1',
+    status: 'dispatched' as const,
+    yieldsToFinal: true as const
+  }
+  updateAutomationRun(operations, {
+    runId: 'run-1',
+    status: 'completed',
+    outputSnapshot: screen('answer')
+  })
+  updateAutomationRun(operations, { ...retentionScreen, outputSnapshot: screen('earlier') })
+  expect(operations.state.automationRuns[0].outputSnapshot?.content).toBe('answer')
+
+  const empty = operationsHolding(terminalRunMidTurn())
+  updateAutomationRun(empty, { ...retentionScreen, outputSnapshot: screen('screen') })
+  expect(empty.state.automationRuns[0].outputSnapshot?.content).toBe('screen')
+})
