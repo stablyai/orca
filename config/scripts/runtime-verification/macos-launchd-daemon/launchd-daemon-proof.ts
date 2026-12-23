@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { getMacDaemonBundleRoot } from '../../../../src/main/daemon/executable-host/macos/macos-daemon-bundle'
+import { START_TIME_TOLERANCE_MS } from '../../../../src/main/daemon/endpoint/identity/daemon-process-start-time'
 import { spawnProvider } from './launchd-daemon-session'
 import {
   check,
@@ -11,6 +12,7 @@ import {
   memoryMb,
   run,
   runtimeOf,
+  startTimeSkewMs,
   type Runtime
 } from './macos-process-inspection'
 import {
@@ -173,6 +175,14 @@ async function measureColdLaunches(): Promise<void> {
       fallbacks.length = 0
       const { session, readyMs } = await launch()
       const served = runtimeOf(session.pid)
+      const skewMs = startTimeSkewMs(
+        session.pid,
+        session.client.getDaemonIdentity()?.startedAtMs ?? 0
+      )
+      check(
+        skewMs < START_TIME_TOLERANCE_MS,
+        `a cold ${served} daemon can be identified by its start time (${Math.round(skewMs)} ms off)`
+      )
       cold[runtime].push({ readyMs, served })
       await stop(session)
       if (served !== runtime) {

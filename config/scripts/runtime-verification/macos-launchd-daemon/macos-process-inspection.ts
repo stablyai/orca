@@ -24,6 +24,10 @@ export function isAlive(pid: number): boolean {
 
 export const commandLine = (pid: number): string =>
   run('/bin/ps', ['-ww', '-o', 'command=', '-p', String(pid)])
+/** How far the start time a daemon recorded lies from the kernel's, which must match to own it. */
+export const startTimeSkewMs = (pid: number, recordedMs: number): number =>
+  Math.abs(recordedMs - Date.parse(run('/bin/ps', ['-o', 'lstart=', '-p', String(pid)])))
+
 export const runtimeOf = (pid: number): Runtime =>
   commandLine(pid).includes('--orca-internal-child') ? 'bun-aot' : 'node'
 

@@ -128,6 +128,17 @@ async function readCodesignField(
   return line.slice(prefix.length)
 }
 
+/** macOS scans new code on its first run; inside the daemon that delay skews its recorded start time. */
+async function absorbFirstRunScan(execPath: string, signal: AbortSignal): Promise<void> {
+  await runProcess({
+    program: execPath,
+    args: ['--version'],
+    timeoutMs: 5_000,
+    maxOutputBytes: 8192,
+    signal
+  }).catch(() => {})
+}
+
 export async function materializeMacDaemonBundle(
   root: string,
   signal: AbortSignal,
@@ -221,6 +232,7 @@ export async function materializeMacDaemonBundle(
         await rename(staging, copy.directory)
       })
     })
+    await absorbFirstRunScan(copy.execPath, signal)
     return copy
   } finally {
     await rm(staging, { recursive: true, force: true }).catch(() => {})

@@ -69,6 +69,9 @@ on it instead of Node. Everything else on this page applies to both.
 - Copying and verifying the 110 MB helper can outlast Bun's share of the budget on a slow Mac. The
   launch then uses Node without blaming Bun, and the copy finishes for the next launch. Node's own copy
   starts alongside after 2.5 s, so that fallback does not begin cold.
+- A new copy of either helper is run once with `--version` before launchd starts it. macOS scans new code
+  on first run, for over a second; inside the daemon that would push its recorded start time past the
+  identity tolerance, and a later update could not replace it.
 - A downloaded runtime is not signed as Orca, so it never runs under launchd.
 - `ORCA_APP_RESOURCES_PATH` and `ORCA_TERMINAL_HOST_BIN` name the userData copy, never the installed
   app, which an update replaces.
