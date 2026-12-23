@@ -35,7 +35,7 @@ type NamedWorkerTerminal = { terminal: string; origin?: string }
 function closedWorkerChatMessage(
   db: OrchestrationDb,
   { terminal, origin }: NamedWorkerTerminal,
-  record: AgentSessionConversationView | undefined
+  record: AgentSessionConversationView | null | undefined
 ): string {
   const latest = isStructuredWorkerHandle(terminal)
     ? db.getLatestDispatchForTerminal(terminal)
