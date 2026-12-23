@@ -19,6 +19,10 @@ import { encodeWellFormedURIComponent } from '../../text/well-formed-uri-compone
 const LOCAL_ADDRESS_PATTERN =
   /^(?:localhost|(?:\d{1,3}\.){3}\d{1,3}|\[[0-9a-f:.]+\])(?::\d+)?(?:[/?#].*)?$/i
 
+// URL accepts punctuation in hosts like console.log(). Internal names can include underscores.
+const INVALID_BARE_HOST = /^\.|\.\.|[^a-z0-9._-]/
+const URL_COMPONENT = /[/:?#@\\]/
+
 // Treat dotted domain-like inputs as navigation; bare prose such as react hooks remains search.
 const LOOKS_LIKE_URL_PATTERN = /^[^\s]+\.[a-z]{2,}(\/.*)?$/i
 // Single-label internal hosts with an explicit path, query, or fragment (e.g. intranet/docs?token=x, go/design) must navigate rather than leak to search; a bare `?` or `#` (why?, c#) stays a search.
@@ -29,9 +33,6 @@ const SINGLE_LABEL_HOST_URL_PATTERN =
 const SHORT_DOTTED_NUMBER_PATTERN = /^(?!127\.)\d+\.\d+(?:\.\d+)?$/
 const NUMERIC_FRACTION_PATTERN =
   /^(?!127\.)[+-]?(?:\d+(?:\.\d*)?|\.\d+)\/[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/
-
-// The URL parser accepts hosts no server can have, such as foo.bar(), *.ts or .gitignore. Real internal names may contain `_`.
-const POSSIBLE_HOST_PATTERN = /^(?:\[.+\]|[a-z0-9_-]+(?:\.[a-z0-9_-]+)*\.?)$/
 
 export { isAbsoluteFilesystemPathInput }
 
@@ -280,9 +281,11 @@ export function resolveBrowserNavigationTarget(
   } catch {
     try {
       const withScheme = new URL(`https://${trimmed}`)
+      // Keep URL components out of the bare-host search fallback.
       if (
         !searchEnabled ||
-        (POSSIBLE_HOST_PATTERN.test(withScheme.hostname) && !looksLikeSearchQuery(trimmed))
+        (!looksLikeSearchQuery(trimmed) &&
+          (URL_COMPONENT.test(trimmed) || !INVALID_BARE_HOST.test(withScheme.hostname)))
       ) {
         const hostname = normalizeCertificateHostname(withScheme.hostname)
         const url =
