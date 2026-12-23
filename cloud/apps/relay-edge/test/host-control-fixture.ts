@@ -97,12 +97,13 @@ export function setup() {
     await prove(ws)
     return ws
   }
-  // A code update or runtime restart: the sockets go without a close event, storage stays. The
-  // helpers above then act on the new object; `relay` below is the first one.
+  // A hibernated object woken again: new memory, same sockets and storage. The helpers above then
+  // act on the new object; `relay` below is the first one.
+  const wake = (): HostRelay => (relay = new HostRelay(ctx as never, env as never))
+  // A code update or runtime restart: as a wake, but the sockets are gone without a close event.
   const reset = (): HostRelay => {
     sockets.length = 0
-    relay = new HostRelay(ctx as never, env as never)
-    return relay
+    return wake()
   }
-  return { relay, state, env, key, claims, open, hello, prove, activate, reset }
+  return { relay, state, env, key, claims, open, hello, prove, activate, wake, reset }
 }

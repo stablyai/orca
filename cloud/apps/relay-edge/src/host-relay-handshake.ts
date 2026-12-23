@@ -201,7 +201,7 @@ export abstract class HostRelayHandshake extends HostRelayBase {
       await this.ctx.storage.delete(LAST_CONTROL_CLOSE_KEY)
       metric(this.env, 'reconnect_gap', Math.round((now - last.goneAt) / 1000), String(last.code), [Math.round((last.closedAt - last.goneAt) / 1000)], a.clientKeepalive ? 'keepalive' : 'legacy', a.place)
     } else if (heldBefore && !replaced) {
-      metric(this.env, 'control_lost', Math.round((now - this.bootAt) / 1000), rebind ? 'rebind' : 'new', [], a.clientKeepalive ? 'keepalive' : 'legacy', a.place)
+      metric(this.env, 'control_lost', 1, rebind ? 'rebind' : 'new', [], a.clientKeepalive ? 'keepalive' : 'legacy', a.place)
     }
     await this.reschedule()
   }

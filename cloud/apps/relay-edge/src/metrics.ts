@@ -70,9 +70,9 @@ export type MetricEvent =
   | 'reconnect_gap'
   // A host's control came back although its last one never closed here: the object was reset (code
   // update, runtime restart), which drops sockets without close events. Written instead of
-  // reconnect_gap; value = seconds since this object started. That is a lower bound of the gap, as
-  // a reset object starts only when something wakes it. label 'new' | 'rebind', reason
-  // 'keepalive' | 'legacy'.
+  // reconnect_gap. A count only: the object cannot know when it was reset, and it usually starts
+  // again only when the desktop returns. For the same reason label 'rebind' (else 'new') does not
+  // mean a quick return. reason 'keepalive' | 'legacy'.
   | 'control_lost'
   // Pre-auth socket refused by the per-source limiter: label 'phone' | 'data' | 'health' | 'resolve'. Unpushed-host phones: 'not_on_edge'.
   | 'preauth_limited'
