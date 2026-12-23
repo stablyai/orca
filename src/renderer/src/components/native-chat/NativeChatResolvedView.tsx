@@ -198,8 +198,15 @@ export function NativeChatResolvedView({
   })
   const { card: shownPromptCard, collapsedCard } = promptCardPresentation
   const mountedPromptCard = shownPromptCard ?? collapsedCard
-  // The card unmounts while its agent is gone; its picks and typed text come back with it.
+  // The card unmounts while its agent is gone; its picks and typed text come back with it. A card that ends
+  // while the agent runs (answered, cancelled, moved on) leaves nothing, so the same question asked again starts clear.
   const [promptCardMemory] = useState(() => new Map<string, unknown>())
+  const promptCardShown = mountedPromptCard !== null
+  useEffect(() => {
+    if (!promptCardShown && !agentPresence.exited) {
+      promptCardMemory.clear()
+    }
+  }, [promptCardShown, agentPresence.exited, promptCardMemory])
   const composerReady = shownPromptCard === null && targetPtyId !== null && canSend
   const pendingMessages = useMemo(
     () => pendingSendsAsMessages(pending, sessionAfterCommandBoundaries.messages, sendWorkingEpoch),
