@@ -1,10 +1,22 @@
 import { diffArrays } from 'diff'
+import type { GitBlameResult } from '../../../../../shared/git/blame/git-blame-types'
 import { withoutByteOrderMark } from '../../../../../shared/text/byte-order-mark'
 
 /** Pathological diffs give up rather than stall typing; blame then hides until the next edit. */
 const DIFF_TIMEOUT_MS = 50
 
 export const UNCOMMITTED_LINE = -1
+
+export type ReadyBlame = Extract<GitBlameResult, { kind: 'ready' }>
+
+/** Baseline of a file HEAD doesn't have: every line is uncommitted. */
+export const NEW_FILE_BLAME: ReadyBlame = {
+  kind: 'ready',
+  headOid: '',
+  commits: [],
+  ranges: [],
+  headText: ''
+}
 
 export function commitIndexForHeadLine(ranges: number[], headLine: number): number {
   const line = headLine + 1
