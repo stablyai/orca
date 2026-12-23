@@ -1,4 +1,4 @@
-import { Fragment, memo, useContext, useState } from 'react'
+import { memo, useContext, useState } from 'react'
 import { ChevronRight, ListTodo } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -7,10 +7,7 @@ import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-clie
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { botItemMailOwner, isBotItemMailSource } from '../../../../../../shared/bots/bot-item-owner'
-import type {
-  AgentMessageSender,
-  AgentMessageSource
-} from '../../../../../../shared/agent-session/journal/agent-session-message-source'
+import type { AgentMessageSource } from '../../../../../../shared/agent-session/journal/agent-session-message-source'
 import {
   foldedMailSenderLabel,
   type FoldedMailCardModel,
@@ -41,6 +38,7 @@ import { NativeChatWaitingAgentMailActions } from '../../queue/NativeChatWaiting
 import { NativeChatAgentMessageRow } from './NativeChatAgentMessageRow'
 import { nativeChatTimelineChevronStateClass } from '../events/native-chat-timeline-row'
 import { FoldedMailIconStack, FoldedMailSenderGlyph } from './NativeChatFoldedMailIcons'
+import { FoldedMailSenderNames } from './NativeChatFoldedMailSenderNames'
 import { agentMessageRowFallback, agentMessageRowLead } from './agent-message-row-lead'
 
 const BOT_ROW_TILE = 'size-4 rounded-full border-0 text-3xs'
@@ -115,11 +113,14 @@ const FoldedMailCardContent = memo(function FoldedMailCardContent({
           }
         )
       : ''
-  const spokenNames = folded.shownSenders
-    .map((sender) => foldedMailSenderLabel(sender, sender.name, fallback))
-    .join(', ')
-    .concat(folded.overflowSenderCount > 0 ? ` +${folded.overflowSenderCount}` : '')
-
+  const senderNames = (
+    <FoldedMailSenderNames
+      senders={folded.shownSenders}
+      worktreeId={worktreeId}
+      target={target}
+      fallback={fallback}
+    />
+  )
   return (
     <NativeChatAgentMessageRow
       className={waiting ? 'w-full opacity-70' : 'w-full'}
@@ -155,7 +156,16 @@ const FoldedMailCardContent = memo(function FoldedMailCardContent({
             : itemUpdateLabel
           : lead
       }
-      spokenNames={isItemMail ? '' : spokenNames}
+      spokenNames={
+        isItemMail ? (
+          ''
+        ) : (
+          <>
+            {senderNames}
+            {folded.overflowSenderCount > 0 ? ` +${folded.overflowSenderCount}` : null}
+          </>
+        )
+      }
       wideNames={!folded.singleSender}
       names={(spoken) =>
         isItemMail ? (
@@ -184,17 +194,7 @@ const FoldedMailCardContent = memo(function FoldedMailCardContent({
             className="min-w-0 truncate"
             data-testid="folded-mail-names"
           >
-            {folded.shownSenders.map((shown, index) => (
-              <Fragment key={shown.party.address}>
-                {index > 0 ? ', ' : null}
-                <FoldedMailSenderText
-                  sender={shown}
-                  worktreeId={worktreeId}
-                  target={target}
-                  fallback={fallback}
-                />
-              </Fragment>
-            ))}
+            {senderNames}
             {folded.overflowSenderCount > 0 ? (
               <span className="font-normal text-chat-foreground-faint">
                 {` +${folded.overflowSenderCount}`}
@@ -253,21 +253,6 @@ const FoldedMailCardContent = memo(function FoldedMailCardContent({
     />
   )
 })
-
-function FoldedMailSenderText({
-  sender,
-  worktreeId,
-  target,
-  fallback
-}: {
-  sender: AgentMessageSender
-  worktreeId: string | null
-  target?: RuntimeClientTarget
-  fallback: string
-}): React.JSX.Element {
-  const resolved = useAgentMessageSenderName(sender, worktreeId, target)
-  return <>{foldedMailSenderLabel(sender, resolved, fallback)}</>
-}
 
 function FoldedMailMessageRow({
   from,
