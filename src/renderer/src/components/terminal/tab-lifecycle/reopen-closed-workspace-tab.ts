@@ -2,12 +2,12 @@ import { isViewEntry } from '@/store/slices/ui/workspace-navigation-history'
 import { useAppStore } from '@/store'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { runtimeEnvironmentIdForWorkspaceOwner } from '@/lib/workspace/ownership/resolve-owner'
-import { afterPendingWorkspaceCloses } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
+import { afterPendingWorkspaceAsks } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
 import type { ClosedChatTabSnapshot } from '@/store/slices/tabs/recently-closed-chat-tabs'
 
 /** A close or host that never answers must not leave the shortcut dead. */
-const PENDING_CLOSE_WAIT_MS = 5_000
+const PENDING_ASK_WAIT_MS = 5_000
 const REOPEN_TURN_LIMIT_MS = 30_000
 
 /** Set while a press waits on a host. A newer chat open cancels an older one, so presses take turns. */
@@ -32,7 +32,8 @@ export function reopenClosedWorkspaceTab(activeWorktreeId: string | null): void 
     }
   }
   const reopen = (): Promise<void> | void => {
-    const closing = pendingCloses(worktreeId)
+    // A tab joins the closed list once main answers its close.
+    const closing = pendingAsks(worktreeId, 'close')
     return closing
       ? closing.then(() => reopenNewest(worktreeId, reveal))
       : reopenNewest(worktreeId, reveal)
@@ -53,16 +54,16 @@ export function reopenClosedWorkspaceTab(activeWorktreeId: string | null): void 
   reopening = settled
 }
 
-/** A tab joins the closed list once main answers its close, so a press right after a close waits for it. */
-function pendingCloses(worktreeId: string): Promise<void> | undefined {
+/** Undefined when main has nothing left to answer, so the press can act at once. */
+function pendingAsks(worktreeId: string, kind: 'open' | 'close'): Promise<void> | undefined {
   let answered = false
-  const closes = new Promise<void>((resolve) =>
-    afterPendingWorkspaceCloses(worktreeId, () => {
+  const asks = new Promise<void>((resolve) =>
+    afterPendingWorkspaceAsks(worktreeId, kind, () => {
       answered = true
       resolve()
     })
   )
-  return answered ? undefined : withTimeout(closes, PENDING_CLOSE_WAIT_MS, undefined)
+  return answered ? undefined : withTimeout(asks, PENDING_ASK_WAIT_MS, undefined)
 }
 
 function reopenNewest(worktreeId: string, reveal: () => void): Promise<void> | void {
@@ -97,6 +98,8 @@ async function reopenChat(
   chat: ClosedChatTabSnapshot,
   reveal: () => void
 ): Promise<void> {
+  // A tab the previous press reopened takes focus as it lands, which would cancel this chat's open.
+  await pendingAsks(worktreeId, 'open')
   const { reopenClosedChatTab } = await import('./reopen-closed-chat-tab')
   const outcome = await reopenClosedChatTab(worktreeId, chat)
   if (outcome === 'gone') {
