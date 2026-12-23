@@ -80,7 +80,7 @@ export class AndroidDeviceInput {
     const displays = await this.deps.runner(sdk.adb, windowDisplaysArgs(serial), {
       timeoutMs: 5_000
     })
-    const size = parseCurrentDisplaySize(displays.stdout)
+    const size = displays.code === 0 ? parseCurrentDisplaySize(displays.stdout) : null
     if (!size) {
       throw new EmulatorError('emulator_error', `Could not read screen size for ${serial}.`)
     }
