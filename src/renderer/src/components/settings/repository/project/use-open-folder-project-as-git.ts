@@ -27,11 +27,15 @@ export function useOpenFolderProjectAsGit(repo: Repo): {
     let live = true
     void window.api.projects.probeMemberPath({ path: repo.path }).then(
       (probed) => {
-        if (live && probed.kind === 'git') {
-          setLocalGitRootPath(repo.path)
+        if (live) {
+          setLocalGitRootPath(probed.kind === 'git' ? repo.path : null)
         }
       },
-      () => {}
+      () => {
+        if (live) {
+          setLocalGitRootPath(null)
+        }
+      }
     )
     return () => {
       live = false

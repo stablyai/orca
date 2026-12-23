@@ -45,7 +45,14 @@ function defaultMemberForRepo(repo: Repo): ProjectMember {
 }
 
 function membersOf(project: Project | null | undefined, repo: Repo): ProjectMember[] {
-  return project?.members?.length ? project.members : [defaultMemberForRepo(repo)]
+  // Why: a conversion updates the repo row before the project row, and a save in between must not write Folder back.
+  return project?.members?.length
+    ? project.members.map((member) =>
+        member.repoId === repo.id && member.kind === 'folder' && !isFolderRepo(repo)
+          ? { ...member, kind: 'git' }
+          : member
+      )
+    : [defaultMemberForRepo(repo)]
 }
 
 function memberPathsOnHost(member: ProjectMember, hostRepos: Repo[], hostId: string): string[] {
@@ -155,7 +162,10 @@ export function ProjectMembersSection({
     const endOperation = beginOperation()
     return runKeyedSerializedOperation(pendingWrites, project.id, async () => {
       const latest = useAppStore.getState().projects.find((entry) => entry.id === project.id)
-      const current = membersOf(latest, repo)
+      const latestRepo = useAppStore
+        .getState()
+        .repos.find((entry) => entry.id === repo.id && getRepoExecutionHostId(entry) === repoHostId)
+      const current = membersOf(latest, latestRepo ?? repo)
       const next = change(current)
       return next === current ? undefined : updateProject(project.id, { members: next })
     })
@@ -196,6 +206,7 @@ export function ProjectMembersSection({
 
   const handleBrowseFromDisk = (): void => {
     setSaveError(null)
+    const endOperation = beginOperation()
     void window.api.repos
       .pickFolder()
       .then(async (pickedPath) => {
@@ -228,6 +239,7 @@ export function ProjectMembersSection({
       .catch((error: unknown) => {
         setSaveError({ text: errorMessage(error) })
       })
+      .finally(endOperation)
   }
 
   const handleRefreshFolderRepositories = (): void => {
