@@ -28,11 +28,21 @@ describe('claude update plan', () => {
     ['/opt/homebrew/Cellar/mise/2026.11.0/bin/mise', SELF_UPDATE],
     [
       'C:\\Users\\a\\AppData\\Local\\Microsoft\\WinGet\\Packages\\Anthropic.ClaudeCode_Microsoft.Winget.Source_8wekyb3d8bbwe\\claude.exe',
-      { runnable: false, command: 'winget upgrade Anthropic.ClaudeCode' }
+      { runnable: false, command: 'winget upgrade --id Anthropic.ClaudeCode -e' }
     ]
   ])('%s', (realPath, plan) => {
     expect(claude.plan('2.1.323', realPath)).toEqual(plan)
   })
+})
+
+// `codex update` can't detect a WinGet install and exits 1.
+it("codex on a WinGet install names WinGet's upgrade", () => {
+  expect(
+    agentCliUpdateDefinition('codex').plan(
+      '0.177.4',
+      'C:\\Program Files\\WinGet\\Packages\\OpenAI.Codex_Microsoft.Winget.Source_8wekyb3d8bbwe\\codex-x86_64-pc-windows-msvc.exe'
+    )
+  ).toEqual({ runnable: false, command: 'winget upgrade --id OpenAI.Codex -e' })
 })
 
 describe('claude release source', () => {
@@ -69,6 +79,23 @@ describe('codex release source', () => {
     ['/opt/homebrew/Cellar/mise/2026.11.0/bin/mise', CODEX_GITHUB]
   ])('%s', (realPath, source) => {
     expect(agentCliUpdateDefinition('codex').latest('0.177.4', realPath)).toEqual(source)
+  })
+})
+
+describe('dsh release source', () => {
+  const DSH_NPM = { kind: 'npm', package: '@deepseek-ai/dsh' }
+  it.each([
+    [
+      '/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh',
+      { kind: 'bundled', installed: '0.2.2', release: DSH_NPM }
+    ],
+    [
+      'C:\\Users\\a\\AppData\\Local\\Programs\\DeepSeek Harness\\resources\\runtime\\cli\\bin\\dsh.cmd',
+      { kind: 'bundled', installed: '0.2.2', release: DSH_NPM }
+    ],
+    ['/usr/local/lib/node_modules/@deepseek-ai/dsh/bin/dsh', DSH_NPM]
+  ])('%s', (realPath, source) => {
+    expect(agentCliUpdateDefinition('dsh').latest('0.2.2', realPath)).toEqual(source)
   })
 })
 
@@ -112,7 +139,15 @@ describe('Homebrew-owned installs', () => {
       npm('opencode-ai'),
       UPGRADE
     ],
-    ['kimi', 'linux', '2.10.0', `${BREW}/${KIMI}`, formula('kimi-code'), brew('kimi-code')]
+    ['kimi', 'linux', '2.10.0', `${BREW}/${KIMI}`, formula('kimi-code'), brew('kimi-code')],
+    [
+      'devin',
+      'darwin',
+      '3000.1.27',
+      '/opt/homebrew/Caskroom/devin-cli/3000.1.27/bin/devin',
+      cask('devin-cli'),
+      brew('--cask devin-cli')
+    ]
   ] as const)('%s on %s, %s at %s', (agent, os, installed, realPath, source, plan) => {
     Object.defineProperty(process, 'platform', { configurable: true, value: os })
     const definition = agentCliUpdateDefinition(agent)

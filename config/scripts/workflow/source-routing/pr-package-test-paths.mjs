@@ -48,6 +48,8 @@ const SHARED_PACKAGE_PREFIXES = [
   'config/scripts/desktop-build/',
   'config/scripts/native-build/build-journal-file-lock.mjs',
   'native/journal-file-lock/',
+  'config/scripts/native-build/build-worktree-cow-clone.mjs',
+  'native/worktree-cow-clone/',
   'config/scripts/build-',
   'config/scripts/cli-build/',
   'config/scripts/development/web-client/',
@@ -197,6 +199,7 @@ export function isCloudTestRunnerInput(file) {
 
 // The package tests (windows) job's "Test Windows-specific boundaries" step runs exactly these files.
 export const WINDOWS_BOUNDARY_TESTS = [
+  'src/main/windows/crashpad-pipe-state.win32.test.ts',
   'src/main/git/command-runner/git-inherited-output.win32.test.ts',
   'src/main/git/command-runner/git-worker-loss-fences.win32.test.ts',
   'src/main/git/command-runner/process-capture/process-spec-worker-launch.test.ts',

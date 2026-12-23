@@ -35,7 +35,6 @@ export type HostedReviewActionInfo = Pick<
       | 'autoMergeAllowed'
       | 'mergeQueueRequired'
       | 'mergeStateStatus'
-      | 'mergeableUnreported'
       | 'gitlabProject'
     >
   >

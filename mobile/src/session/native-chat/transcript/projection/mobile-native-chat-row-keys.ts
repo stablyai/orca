@@ -81,6 +81,14 @@ export function prepareMobileNativeChatRowSources(messages: readonly NativeChatM
   }
 }
 
+// Keep this saved callback out of the memo's closure, which also captures the previous assignment.
+function deferRowSources(
+  rows: readonly NativeChatMessage[],
+  sourceOf: (row: NativeChatMessage) => Sources
+): () => Sources[] {
+  return () => rows.map(sourceOf)
+}
+
 function sourcesByRow(
   rows: readonly NativeChatMessage[],
   messages: readonly NativeChatMessage[],
@@ -220,7 +228,7 @@ export function useMobileNativeChatRowKeys(
   const assigned = useMemo(() => {
     const previous = committed.current.get(scope) ?? null
     const sourceOf = prepareMobileNativeChatRowSources(messages)
-    const prepareSources = () => rows.map(sourceOf)
+    const prepareSources = deferRowSources(rows, sourceOf)
     const physical = assignMobileNativeChatRowKeys(
       previous,
       rows,

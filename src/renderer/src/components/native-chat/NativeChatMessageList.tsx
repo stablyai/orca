@@ -227,7 +227,8 @@ export function NativeChatMessageList({
   const transcriptScroll = useNativeChatTranscriptScroll({
     scrollRef,
     contentRef,
-    itemCount: slots.length,
+    // While streaming, the resize observer follows measured growth before paint. Pinning each estimate can block on the compositor.
+    itemCount: working && typeof ResizeObserver !== 'undefined' ? undefined : slots.length,
     isWorking: working,
     showsTailRow: tailRow !== null,
     isVisible,
@@ -287,7 +288,6 @@ export function NativeChatMessageList({
     readerAtEnd,
     scrollToBottom
   })
-  const railRef = useRef<HTMLDivElement | null>(null)
   const onReaderScroll = useCallback(() => {
     navigation.beginNavigation()
     transcriptScroll.recordReaderScroll()
@@ -346,10 +346,7 @@ export function NativeChatMessageList({
                 <NativeChatMessageRail
                   key={session.transcriptIdentity ?? session.sessionId}
                   rail={rail}
-                  railRef={railRef}
-                  scrollRef={scrollRef}
                   onSelect={navigation.selectRailItem}
-                  onReaderScroll={readerInput.railWheel}
                   pendingId={navigation.pendingRailId}
                   listEnabled={isVisible}
                 />
