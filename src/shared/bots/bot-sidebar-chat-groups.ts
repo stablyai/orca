@@ -53,7 +53,7 @@ export function botLineLive(
 export type BotSidebarWorkspaceLike = {
   id: string
   hostId?: string
-  /** Missing means a person attached it by hand, so callers must pass it for every stamped workspace. */
+  /** `how: 'created'` keeps an idle line of an unlisted chat out of Home Chat, so callers must pass it. */
   botOwner?: { how?: string; released?: true; originChatSessionId?: string }
 }
 
@@ -175,8 +175,8 @@ export function createWorkspaceOriginChatResolver(
 }
 
 /** The sidebar's chats (`botSidebarListedChats`) in the panel's order, each with the bot workspaces its
- *  workers have, live ones first. One no listed chat has goes under Home Chat, except a worker's
- *  (`botOwner`) whose open chat has no tab here: it is left out unless the viewer's own work in it is live. */
+ *  workers have, live ones first. One whose chat is not listed goes under Home Chat, except one the bot
+ *  created: it is left out unless the viewer's own work in it is live. */
 export function groupBotWorkspacesByChat<T extends BotSidebarWorkspaceLike>(
   chats: readonly BotChatTreeChat[],
   workspaces: readonly T[],
@@ -203,15 +203,13 @@ export function groupBotWorkspacesByChat<T extends BotSidebarWorkspaceLike>(
   const ranked = rankBotWorkspacesByLive(chats, workspaces, lineLive)
   const homeId = chats.find((chat) => chat.origin === 'home' && !chat.closed)?.chatId
   const home = homeId === undefined ? undefined : byChatId.get(homeId)
-  // A closed chat never lists again, so its workspaces fall back to Home like a deleted chat's.
-  const closed = new Set(chats.filter((chat) => chat.closed).map((chat) => chat.chatId))
   for (const workspace of ranked) {
     const chatId = resolveOriginChat(workspace) ?? homeId
     if (chatId === undefined) {
       continue
     }
-    // Only the viewer's own live workers move: a teammate's running one stays with its chat.
-    const staysInChatsTab = workspace.botOwner && !closed.has(chatId) && !lineLive.has(workspace.id)
+    // Of the bot's own, only the viewer's live ones move: a teammate's running one stays with its chat.
+    const staysInChatsTab = workspace.botOwner?.how === 'created' && !lineLive.has(workspace.id)
     const group = byChatId.get(chatId) ?? (staysInChatsTab ? undefined : home)
     group?.workspaces.push(workspace)
   }

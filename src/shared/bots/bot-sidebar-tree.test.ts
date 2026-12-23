@@ -165,11 +165,15 @@ describe('buildBotSidebarTree with the viewer’s live lines', () => {
     expect(open.stray.map((l) => l.id)).toEqual(['kept'])
   })
 
-  it('lists an idle line whose chat was closed under Home Chat, noted as from a closed chat (#71795)', () => {
-    const tree = view({ chats: [home(), { ...source(), closed: true }], homeOpen: true })
+  it('lists an idle attached line whose chat was closed under Home Chat, noted as from a closed chat (#71795)', () => {
+    const closed = {
+      chats: [home(), { ...source(), closed: true }],
+      workspaces: [{ id: 'kept' }]
+    }
+    const tree = view({ ...closed, homeOpen: true })
     expect(linesOf(tree)).toEqual([['home', ['kept']]])
     expect(tree.notes.get('kept')).toBe('from-closed-chat')
-    const folded = view({ chats: [home(), { ...source(), closed: true }] })
+    const folded = view(closed)
     expect(folded.chats[0]?.trailing).toEqual({ kind: 'time', at: 1 })
   })
 
@@ -524,16 +528,18 @@ describe('buildBotSidebarTree against the rows Projects hides', () => {
     ...(owner ? { botOwner: owner } : {})
   })
 
-  it('lists every one under a chat, but an idle worker whose open chat has no tab (#71795)', () => {
+  it('lists every one under a chat, but an idle worker the bot created whose chat is not listed (#71795)', () => {
     const attached = ['tabbed', 'untabbed', 'closed', 'deleted'].map((id) => row(`attached-${id}`))
     const workers = ['tabbed', 'untabbed', 'closed', 'deleted'].map((id) =>
       row(`worker-${id}`, botOwner)
     )
-    const rows = [...attached, row('attached-unused'), ...workers]
+    const handedOver = row('handed-untabbed', { ...botOwner, how: 'handed-over' })
+    const stamped = [...workers, handedOver]
+    const rows = [...attached, row('attached-unused'), ...stamped]
     const children = new Map([[getFolderWorkspaceHostIdentity(botHome), rows]])
     const owner = { botId: 'bot', hostId: 'local' as const, installationId: 'inst' }
     const hidden = getBotHiddenWorktreeIdentities([botHome], children, {
-      rows: workers,
+      rows: stamped,
       owners: [owner]
     })
     expect(hidden).toEqual(new Set(rows.map(getWorktreeHostIdentity)))
@@ -548,7 +554,7 @@ describe('buildBotSidebarTree against the rows Projects hides', () => {
       chats,
       placed: placeBotChatDispatches(
         chats,
-        [...attached, ...workers].map(({ id }) => ({
+        [...attached, ...stamped].map(({ id }) => ({
           id: `dispatch-${id}`,
           chatId: id.split('-')[1] ?? null,
           settled: true,
@@ -562,7 +568,7 @@ describe('buildBotSidebarTree against the rows Projects hides', () => {
     })
     const view = buildBotSidebarTree({
       ...read,
-      workspaces: getBotWorkerWorktrees(botHome, children, { rows: workers, owner }).childWorktrees,
+      workspaces: getBotWorkerWorktrees(botHome, children, { rows: stamped, owner }).childWorktrees,
       foldOf: () => 'open',
       stepsOf: () => 1,
       activeLineId: null
@@ -575,7 +581,7 @@ describe('buildBotSidebarTree against the rows Projects hides', () => {
           'attached-deleted',
           'attached-untabbed',
           'attached-unused',
-          'worker-closed',
+          'handed-untabbed',
           'worker-deleted'
         ]
       ],
