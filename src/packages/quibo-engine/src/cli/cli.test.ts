@@ -68,6 +68,10 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('ticket CLI', () => {
     // Rows stored before control characters were refused must still print safely.
     await engine.db.query('update tickets set title = $1', ['Ship \u001b[2Jit'])
     expect((await run('list')).text).toBe('#1  open, waiting for Launch  p0  Ship [2Jit')
+    await run('create', 'Drop it')
+    expect((await run('move', '2', 'cancelled')).text).toBe('#2  cancelled  p0  Drop it')
+    await run('create', 'Done by hand')
+    expect((await run('move', '3', 'done')).text).toBe('#3  done  p0  Done by hand')
     engine.dispatcher.start()
 
     expect((await run('launch', '1', '--follow')).text).toContain('#1  needs-approval')

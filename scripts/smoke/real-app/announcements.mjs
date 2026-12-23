@@ -80,6 +80,9 @@ const findLostMarkers = () =>
 
 /** Runs in the page. An observer also catches a card that closes again between two checks. */
 function startWatching({ cards, tipTitles }) {
+  if (window.quiboSmokeAnnouncements) {
+    return window.quiboSmokeAnnouncements.seen()
+  }
   const text = (node) => node?.textContent.replace(/\s+/g, ' ').trim()
   const isTip = (heading) => {
     const title = text(heading)
@@ -109,26 +112,28 @@ function startWatching({ cards, tipTitles }) {
   observer.observe(document.body, { childList: true, subtree: true })
   scan()
   window.quiboSmokeAnnouncements = {
+    seen: () => [...seen],
     stop: () => {
       observer.disconnect()
       delete window.quiboSmokeAnnouncements
       return [...seen]
     }
   }
+  return [...seen]
 }
 
-export async function watchAnnouncements(page) {
-  await page.evaluate(startWatching, {
+/** Starts the watch once in each page; resolves to what it saw so far. */
+export const watchAnnouncements = (page) =>
+  page.evaluate(startWatching, {
     cards: CARDS.map(({ name, selector }) => ({ name, selector })),
     tipTitles: TIP_TITLES
   })
-}
 
 export const stopWatchingAnnouncements = (page) =>
   page.evaluate(() => window.quiboSmokeAnnouncements?.stop() ?? null)
 
 /** Runs last, so it covers every screen the other checks opened. */
-export async function checkAnnouncements({ page }) {
+export async function checkAnnouncements({ page, announced }) {
   const lost = findLostMarkers()
   if (lost.length > 0) {
     return fail(
@@ -139,5 +144,6 @@ export async function checkAnnouncements({ page }) {
   if (seen === null) {
     return fail('the page reloaded, so it was not watched')
   }
-  return seen.length > 0 ? fail(`Orca showed: ${seen.join(', ')}`) : pass('none shown')
+  const all = [...new Set([...announced, ...seen])]
+  return all.length > 0 ? fail(`Orca showed: ${all.join(', ')}`) : pass('none shown')
 }

@@ -265,8 +265,10 @@ or change in Settings goes to a computer that has the organisation, this one fir
 ### Health card
 
 The card shows CPU, memory, disk, swap, uptime, the busiest processes and Claude limits. A bar turns
-amber at 85%. **Workers: 2 / 5** counts the agents of every organisation, and the 5 is the machine's
-worker-slot cap. The line above it counts the agents of the selected organisation on that computer.
+amber at 85%. **Worker slots: 2 / 5 in use** counts the agents that the engines of every organisation
+run, and the 5 is the machine's cap. The line above it counts the agents of the selected organisation on
+that computer. **Agents running** at the foot of the sidebar is the live count of the selected
+organisation. It includes sessions that take no slot, such as the Lead.
 
 The Claude limits are of the account in use on that computer. A limit that has reset since the last
 reading shows as unknown, with the time of that reading.

@@ -4412,8 +4412,8 @@
         "claudeFiveHour": "Claude 5h limit",
         "claudeWeekly": "Claude weekly limit",
         "unavailable": "Unavailable",
-        "workersPending": "Workers: <pending></pending>",
-        "workerSlotsAll": "Workers: {{active}} / {{max}} slots, all organisations"
+        "workerSlotsPending": "Worker slots: <pending></pending>",
+        "workerSlotsAll": "Worker slots: {{active}} / {{max}} in use, all organisations"
       },
       "engine": {
         "online": "Engine online",
@@ -4624,7 +4624,8 @@
         "selectComputer": "Select a computer or add an org",
         "noRepositories": "No repositories linked yet",
         "liveSessions": "{{count}} live",
-        "workers": "Workers: {{active}} / {{max}}",
+        "agentsRunning": "Agents running: {{active}}",
+        "agentsRunningPending": "Agents running: <pending></pending>",
         "notion": "Notion",
         "apps_one": "{{count}} app",
         "apps_other": "{{count}} apps",
@@ -4664,6 +4665,7 @@
           "ghMissing": "The GitHub command line tool (gh) is not installed on {{computer}}, so its pull requests cannot be read.",
           "signedOut": "GitHub is signed out on {{computer}}. Run gh auth login there, then try again.",
           "notGitHub": "No GitHub remote was found for this repository, so it has no pull requests to show.",
+          "needsUpdate": "{{computer}} cannot list the pull requests of a fork yet. Update Quibo there.",
           "unread": "Could not read the pull requests through {{computer}}. GitHub may be out of reach or limiting requests.",
           "filters": "Which pull requests to show",
           "refresh": "Refresh pull requests",

@@ -18,6 +18,7 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import type { QuiboGithubRepositories } from '../../../../shared/quibo/github-repositories'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { useQuiboOriginRepositories } from './use-quibo-origin-repositories'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { listQuiboGithubRepositoriesRpc } from './quibo-runtime-client'
 
@@ -177,12 +178,10 @@ export function QuiboOnboardingCodeStep({
     }
   }, [target, readable, revision])
 
+  const { originOf } = useQuiboOriginRepositories(repos)
   const addedKeys = useMemo(
-    () =>
-      new Set(
-        repos.flatMap(({ gitRemoteIdentity: id }) => (id ? [id.canonicalKey.toLowerCase()] : []))
-      ),
-    [repos]
+    () => new Set(repos.flatMap((repo) => originOf(repo)?.toLowerCase() ?? [])),
+    [repos, originOf]
   )
   const hostId = local ? LOCAL_EXECUTION_HOST_ID : toRuntimeExecutionHostId(target.environmentId)
   const openAdd = (cloneUrl?: string): void => {

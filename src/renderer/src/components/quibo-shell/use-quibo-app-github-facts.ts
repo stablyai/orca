@@ -3,6 +3,7 @@ import type { QuiboGithubRepositoryFacts } from '../../../../shared/quibo/github
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { appGithubRepository, getAppGithubFacts } from './quibo-github-facts-client'
 import type { QuiboApp } from './quibo-org-apps'
+import { useQuiboOriginRepositories } from './use-quibo-origin-repositories'
 
 /** `not-github` and `loading` are of the app; the rest is GitHub's answer. */
 export type QuiboAppGithubFacts =
@@ -21,12 +22,20 @@ export function useQuiboAppGithubFacts(
     Readonly<Record<string, QuiboGithubRepositoryFacts | undefined>>
   >({})
   const [pending, setPending] = useState<ReadonlySet<string>>(new Set())
-  const wanted = [...new Set(apps.flatMap((app) => appGithubRepository(app) ?? []))].join(' ')
+  const { originOf, refresh: refreshOrigins } = useQuiboOriginRepositories(
+    apps.flatMap(({ repo }) => repo ?? [])
+  )
+  /** Undefined while the app's checkout is asked. */
+  const repositoryOf = (app: QuiboApp): string | null | undefined => {
+    const origin = app.repo ? originOf(app.repo) : null
+    return origin === undefined ? undefined : appGithubRepository(app, origin)
+  }
+  const wanted = [...new Set(apps.flatMap((app) => repositoryOf(app) ?? []))].join(' ')
 
   const read = useEffectEvent((repositories: readonly string[]) => {
     setPending((last) => new Set([...last, ...repositories]))
     for (const repository of repositories) {
-      const app = apps.find((entry) => appGithubRepository(entry) === repository)
+      const app = apps.find((entry) => repositoryOf(entry) === repository)
       if (app) {
         void getAppGithubFacts(app, repository, target).then((facts) => {
           setByRepository((last) => ({ ...last, [repository]: facts }))
@@ -44,12 +53,15 @@ export function useQuiboAppGithubFacts(
 
   return {
     factsOf: (app) => {
-      const repository = appGithubRepository(app)
-      return repository
-        ? (byRepository[repository] ?? { status: 'loading' })
-        : { status: 'not-github' }
+      const repository = repositoryOf(app)
+      return repository === null
+        ? { status: 'not-github' }
+        : (repository && byRepository[repository]) || { status: 'loading' }
     },
     loading: pending.size > 0,
-    refresh: useCallback(() => setRefreshes((count) => count + 1), [])
+    refresh: useCallback(() => {
+      refreshOrigins()
+      setRefreshes((count) => count + 1)
+    }, [refreshOrigins])
   }
 }

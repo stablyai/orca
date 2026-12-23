@@ -216,11 +216,11 @@ export function MachineHealthCard({
           {health ? (
             t(
               'quibo.shell.health.workerSlotsAll',
-              'Workers: {{active}} / {{max}} slots, all organisations',
+              'Worker slots: {{active}} / {{max}} in use, all organisations',
               { active: activeWorkers, max: health.workerSlotsMax }
             )
           ) : (
-            <WorkersPlaceholder checking={healthChecking} />
+            <WorkersPlaceholder checking={healthChecking} of="slots" />
           )}
           {health && waitingWorkers > 0 ? (
             <span className="block text-status-warning-text">

@@ -1,4 +1,3 @@
-import { remoteKey } from '../../../../packages/quibo/src/workers/worker-org'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   QuiboGithubRepositoryFactsSchema,
@@ -12,10 +11,13 @@ import type { QuiboApp } from './quibo-org-apps'
 
 const READ_TIMEOUT = { timeoutMs: 12_000, background: true }
 
-/** `owner/name` of the repository whose pull requests the app shows; null when it is not on github.com. */
-export function appGithubRepository({ repo, location }: QuiboApp): string | null {
-  // Why the checkout first: a fork is known there by its upstream, whose pull requests are listed.
-  const key = remoteKey(repo?.gitRemoteIdentity?.remoteUrl ?? '') ?? location
+/** `owner/name` of the app's own repository; null when it is not on github.com. */
+export function appGithubRepository(
+  { location }: Pick<QuiboApp, 'location'>,
+  /** The checkout's `origin`, when it has one. */
+  origin: string | null
+): string | null {
+  const key = origin ?? location
   return /^github\.com\/([\w.-]+\/[\w.-]+)$/i.exec(key ?? '')?.[1] ?? null
 }
 

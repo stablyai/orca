@@ -76,6 +76,12 @@ function problemLabel(problem: QuiboPullRequestProblem, computer: string, t: Tra
         'quibo.shell.apps.pr.notGitHub',
         'No GitHub remote was found for this repository, so it has no pull requests to show.'
       )
+    case 'needs-update':
+      return t(
+        'quibo.shell.apps.pr.needsUpdate',
+        '{{computer}} cannot list the pull requests of a fork yet. Update Quibo there.',
+        { computer }
+      )
     case 'unread':
       return t(
         'quibo.shell.apps.pr.unread',

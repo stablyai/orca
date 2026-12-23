@@ -18,12 +18,22 @@ export function HealthPlaceholder({ checking }: { checking: boolean }): React.JS
   )
 }
 
-export function WorkersPlaceholder({ checking }: { checking: boolean }): React.JSX.Element {
+export function WorkersPlaceholder({
+  checking,
+  of
+}: {
+  checking: boolean
+  of: 'slots' | 'agents'
+}): React.JSX.Element {
   const t = useTranslate()
   return (
     <Trans
       i18n={i18n}
-      defaults={t('quibo.shell.health.workersPending', 'Workers: <pending></pending>')}
+      defaults={
+        of === 'slots'
+          ? t('quibo.shell.health.workerSlotsPending', 'Worker slots: <pending></pending>')
+          : t('quibo.shell.sidebar.agentsRunningPending', 'Agents running: <pending></pending>')
+      }
       components={{ pending: <HealthPlaceholder checking={checking} /> }}
     />
   )

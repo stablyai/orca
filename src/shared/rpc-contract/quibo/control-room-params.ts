@@ -47,6 +47,21 @@ export const QuiboInviteMemberParams = lazyZodSchema(() =>
   })
 )
 
+export const QuiboListOwnPullRequestsParams = lazyZodSchema(() =>
+  z.object({
+    /** `host/owner/name`. */
+    repository: z
+      .string()
+      .max(300)
+      .regex(/^[a-z\d][a-z\d.-]*\/[\w.-]+\/[\w.-]+$/i),
+    query: z.enum(['is:pr', 'is:pr is:open', 'is:pr is:merged']),
+    limit: z.number().int().min(1).max(100),
+    noCache: z.boolean().optional(),
+    /** The GitHub CLI login that the repository is set to use. */
+    ghAccount: z.object({ host: z.string().min(1), user: z.string().min(1) }).optional()
+  })
+)
+
 export const QuiboGetGithubRepositoryFactsParams = lazyZodSchema(() =>
   z.object({
     /** `owner/name` on github.com. */
@@ -150,6 +165,7 @@ export type QuiboDecideApprovalArgs = z.infer<typeof QuiboDecideApprovalParams>
 export type QuiboCreateTicketArgs = z.infer<typeof QuiboCreateTicketParams>
 export type QuiboInviteMemberArgs = z.infer<typeof QuiboInviteMemberParams>
 export type QuiboGetGithubRepositoryFactsArgs = z.infer<typeof QuiboGetGithubRepositoryFactsParams>
+export type QuiboListOwnPullRequestsArgs = z.infer<typeof QuiboListOwnPullRequestsParams>
 export type QuiboLaunchTicketArgs = z.infer<typeof QuiboLaunchTicketParams>
 export type QuiboStartEvaluationArgs = z.infer<typeof QuiboStartEvaluationParams>
 export type QuiboGetTicketStepsArgs = z.infer<typeof QuiboGetTicketStepsParams>

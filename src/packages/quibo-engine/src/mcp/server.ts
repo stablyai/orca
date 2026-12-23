@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { EngineError, type EngineClient, type Ticket } from '../contracts'
 import { launchNewTicket } from '../client/launch-new-ticket'
 import { scrubText } from '../redaction'
+import { waitsForLaunch } from '../tickets/waits-for-launch'
 
 export type McpAuditEntry = {
   time: string
@@ -52,7 +53,7 @@ const summary = (ticket: Ticket) => ({
   version: ticket.version,
   workflowName: ticket.workflowName,
   reason: ticket.reason,
-  awaitingLaunch: ticket.awaitingLaunch ?? false,
+  awaitingLaunch: waitsForLaunch(ticket),
   internal: ticket.internal ?? false,
   assignedTo: ticket.assignedTo ?? null,
   updatedAt: ticket.updatedAt

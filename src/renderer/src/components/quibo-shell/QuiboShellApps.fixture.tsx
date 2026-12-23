@@ -1,6 +1,7 @@
 import type { ComponentFixture } from '../../component-fixtures/component-fixture'
 import type { GitHubWorkItem } from '../../../../shared/github/work-items/work-item-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
+import type { QuiboGithubRepositoryFacts } from '../../../../shared/quibo/github-repository-facts'
 import type { QuiboSecretsReady } from '../../../../shared/quibo/organisation-secrets'
 import { getProjectHostSetupProjectionFromState } from '@/store/projects/project-host-setup-selector'
 import { workItemDetailsCache } from '../github-item-dialog/load-item-details/work-item-details-cache'
@@ -81,7 +82,37 @@ type Answers = {
   onGitHub?: boolean
   gh?: { installed: boolean; authenticated: boolean }
   repo?: Partial<Repo>
+  /** The checkout is a fork: Orca knows it by `upstream`, a busy repository of someone else. */
+  fork?: boolean
 }
+
+const UPSTREAM: Repo['gitRemoteIdentity'] = {
+  canonicalKey: 'github.com/upstream-sample/shop-kit',
+  remoteName: 'upstream',
+  remoteUrl: 'https://github.com/upstream-sample/shop-kit.git'
+}
+const forkFacts = ({ repository }: { repository: string }): QuiboGithubRepositoryFacts =>
+  repository === 'acme/shop'
+    ? {
+        status: 'ready',
+        description: 'The shop of Acme',
+        openPullRequests: 2,
+        reviewRequested: 1
+      }
+    : repository === 'upstream-sample/shop-kit'
+      ? {
+          status: 'ready',
+          description: 'A shop kit for everyone',
+          openPullRequests: 4321,
+          reviewRequested: null
+        }
+      : { status: 'ready', description: null, openPullRequests: 0, reviewRequested: 0 }
+const UPSTREAM_PULL_REQUESTS = [
+  pullRequest(4321, {
+    title: 'A pull request of the upstream repository',
+    url: 'https://github.com/upstream-sample/shop-kit/pull/4321'
+  })
+]
 
 function stubApp({
   items = PULL_REQUESTS,
@@ -89,6 +120,7 @@ function stubApp({
   onGitHub = true,
   gh,
   sharing = 'given',
+  fork,
   guarded = false
 }: Answers): () => void {
   const project = (name: string) => ({
@@ -109,7 +141,16 @@ function stubApp({
         ...SECRETS,
         guarded,
         app: { ...SECRETS.app, sharing, heldBack: guarded ? ['PAYMENTS_API_KEY'] : [] }
-      }
+      },
+      ...(fork
+        ? {
+            'quibo.getGithubRepositoryFacts': forkFacts,
+            'quibo.listOwnPullRequests': ({ repository }: { repository: string }) => ({
+              status: 'ready',
+              items: repository === 'github.com/acme/shop' ? items.slice(0, 2) : []
+            })
+          }
+        : {})
     })()
     workItemDetailsCache.clear()
     const { gh: ghApi, preflight, hooks, projects } = window.api
@@ -117,11 +158,12 @@ function stubApp({
     Object.assign(window.api, {
       gh: {
         ...ghApi,
+        repoSlug: async () => source,
         listWorkItems: async ({ query = '' }: { query?: string }) => {
           if (fails) {
             throw new Error('Not in this fixture')
           }
-          const shown = items.filter(({ state }) =>
+          const shown = (fork ? UPSTREAM_PULL_REQUESTS : items).filter(({ state }) =>
             query.includes('is:merged')
               ? state === 'merged'
               : !query.includes('is:open') || state === 'open' || state === 'draft'
@@ -173,7 +215,13 @@ function appShell(
 ): ComponentFixture {
   const repos = [
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the shell reads only these fields
-    { id: 'shop', path: '/work/shop', displayName: 'shop', ...answers.repo } as Repo
+    {
+      id: 'shop',
+      path: '/work/shop',
+      displayName: 'shop',
+      ...(answers.fork ? { gitRemoteIdentity: UPSTREAM } : {}),
+      ...answers.repo
+    } as Repo
   ]
   const { projects, setups } = getProjectHostSetupProjectionFromState({ repos })
   const secretDeclarations = DECLARED.map((name) => ({ name, required: true }))
@@ -209,6 +257,9 @@ const openTab = async (): Promise<void> => {
 }
 
 export const pullRequests = appShell({}, expand)
+/** A fork shows its own pull requests and facts, never the upstream repository's. */
+export const pullRequestsFork = appShell({ fork: true }, expand)
+export const appsFork = appShell({ fork: true }, () => click('[data-quibo-app-back]'))
 export const pullRequestsAll = appShell({}, filter(1))
 export const pullRequestsReview = appShell({}, filter(3))
 export const pullRequestsNarrow = appShell({}, expand, 'shop', 640)

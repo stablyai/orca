@@ -26,8 +26,8 @@ const PAGE = `
   const shows = (text) => document.body.innerText.includes(text)
   // Either the second computer's own seeded reading, or no reading at all.
   const isOwnReading = (text) =>
-    !/%|GB|slots/.test(text) ||
-    ['CPU 37%', '12 / 32 GB', 'Workers: 1 / 3 slots'].every((part) => text.includes(part))
+    !/%|GB|slots: \\d/.test(text) ||
+    ['CPU 37%', '12 / 32 GB', 'Worker slots: 1 / 3 in use'].every((part) => text.includes(part))
   const borrowed = () => {
     const mini = card('smoke-mini')
     if (mini && (!mini.startsWith('Machine health · smoke mini') || !isOwnReading(mini))) {
@@ -135,7 +135,7 @@ async function slowSecondMachine({ evaluate, waitUntilReady, reload, timeoutMs }
         `
         const mini = card('smoke-mini')
         const local = card('local')
-        if (!mini.endsWith('Checking…') || /%|GB|slots/.test(mini)) seen.wrong ??= 'second card: ' + mini
+        if (!mini.endsWith('Checking…') || /%|GB|slots: \\d/.test(mini)) seen.wrong ??= 'second card: ' + mini
         if (!local.startsWith('Machine health · smoke mac') || !local.endsWith('Engine online')) {
           seen.wrong ??= 'first card: ' + local
         }
@@ -217,7 +217,7 @@ async function dropSecondMachine({ evaluate, waitUntilReady, reload, timeoutMs }
         inPage(`
           const mini = card('smoke-mini')
           if (!mini || mini.endsWith('Engine online')) return 'second card: ' + (mini || 'not on screen')
-          if (/%|GB|slots/.test(mini)) return 'second card keeps readings: ' + mini
+          if (/%|GB|slots: \\d/.test(mini)) return 'second card keeps readings: ' + mini
           if (shows(${JSON.stringify(REMOTE_ITEM)})) return 'its approval is still on Home'
           if (shows('All clear')) return 'Home says all clear for an organisation it cannot read'
           return shows('Could not reach smoke mini') ? null : 'Home does not say it cannot reach it'

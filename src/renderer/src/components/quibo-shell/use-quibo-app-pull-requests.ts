@@ -13,9 +13,19 @@ import type { GitHubWorkItem } from '../../../../shared/github/work-items/work-i
 import { isGitHubWorkItemsSshRemoteRequiredError } from '../../../../shared/github/work-items/work-item-ssh-error'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { getTaskSourceCacheScope } from '../../../../shared/work-items/task-source-context'
+import {
+  listOwnPullRequests,
+  needsOwnPullRequests,
+  type QuiboOwnPullRequestList
+} from './quibo-own-pull-requests-client'
 
 export type QuiboPullRequestFilter = 'all' | 'open' | 'review' | 'merged'
-export type QuiboPullRequestProblem = 'gh-missing' | 'signed-out' | 'not-github' | 'unread'
+export type QuiboPullRequestProblem =
+  | 'gh-missing'
+  | 'signed-out'
+  | 'not-github'
+  | 'needs-update'
+  | 'unread'
 
 // Why: not Orca's Tasks limit, whose cached lists may miss a failed pull request read.
 export const PULL_REQUEST_LIMIT = 50
@@ -26,6 +36,15 @@ const QUERIES: Record<QuiboPullRequestFilter, string> = {
   // The same read as Open: a review request is a fact of each row.
   review: 'is:pr is:open',
   merged: 'is:pr is:merged'
+}
+
+const OWN_PROBLEMS: Record<QuiboOwnPullRequestList['status'], QuiboPullRequestProblem | null> = {
+  ready: null,
+  'not-installed': 'gh-missing',
+  'signed-out': 'signed-out',
+  'not-github': 'not-github',
+  'needs-update': 'needs-update',
+  unavailable: 'unread'
 }
 
 const PREFLIGHT_TIMEOUT_MS = 15_000
@@ -71,7 +90,7 @@ export type QuiboAppPullRequests = {
   refresh: () => void
 }
 
-/** One list of pull requests through Orca's own cached read; asked again only by the person. */
+/** One list of the app's own pull requests, kept until the person asks again. */
 export function useQuiboAppPullRequests(
   repo: Repo,
   filter: QuiboPullRequestFilter
@@ -89,6 +108,10 @@ export function useQuiboAppPullRequests(
     'workItemsCache',
     useCallback((cache) => cache[key], [key])
   )
+  const own = needsOwnPullRequests(repo)
+  const [ownItems, setOwnItems] = useState<
+    Readonly<Record<string, readonly GitHubWorkItem[] | undefined>>
+  >({})
   const [reads, setReads] = useState<
     Readonly<Record<string, { loading: boolean; problem: QuiboPullRequestProblem | null }>>
   >({})
@@ -98,6 +121,18 @@ export function useQuiboAppPullRequests(
       const settle = (loading: boolean, problem: QuiboPullRequestProblem | null): void =>
         setReads((last) => ({ ...last, [key]: { loading, problem } }))
       settle(true, null)
+      if (own) {
+        const answer = await listOwnPullRequests(repo, {
+          query,
+          limit: PULL_REQUEST_LIMIT,
+          noCache: force
+        })
+        if (answer.status === 'ready') {
+          setOwnItems((last) => ({ ...last, [key]: answer.items }))
+        }
+        settle(false, OWN_PROBLEMS[answer.status])
+        return
+      }
       try {
         const items = await appStoreActions.fetchWorkItems(
           repo.id,
@@ -111,7 +146,7 @@ export function useQuiboAppPullRequests(
         settle(false, await findProblem(repo, error))
       }
     },
-    [key, query, repo, sourceContext]
+    [key, own, query, repo, sourceContext]
   )
 
   const started = reads[key] !== undefined
@@ -123,7 +158,7 @@ export function useQuiboAppPullRequests(
 
   const state = reads[key]
   const loading = state?.loading ?? true
-  const rows = entry?.data ?? null
+  const rows = (own ? ownItems[key] : entry?.data) ?? null
   return {
     items:
       rows && filter === 'review'
@@ -132,7 +167,7 @@ export function useQuiboAppPullRequests(
     loading,
     problem:
       state?.problem ??
-      (rows && entry.sources && !entry.sources.prs
+      (!own && rows && entry?.sources && !entry.sources.prs
         ? 'not-github'
         : !rows && !loading
           ? 'unread'

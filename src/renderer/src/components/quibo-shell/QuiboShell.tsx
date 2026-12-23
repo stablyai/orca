@@ -164,7 +164,12 @@ export function QuiboShell({
   const openApp = useQuiboOpenApp(state, drawer.list.close)
   const runningSessionsCount = ownTabs.filter((tab) => tab.live && !tab.waiting).length
 
-  const runningSessionsForHome = useQuiboHomeSessions(state, ownTabs, handleSelectSession)
+  const runningSessionsForHome = useQuiboHomeSessions(
+    state,
+    ownTabs,
+    handleSelectSession,
+    standingAgents
+  )
 
   // Why: readiness marker for the CDP smoke; busy until the active org's snapshot has loaded.
   const orgDataBusy =

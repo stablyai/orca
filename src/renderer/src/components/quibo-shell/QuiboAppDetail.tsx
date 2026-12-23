@@ -23,6 +23,7 @@ import { pullRequestElement } from './QuiboAppPullRequestRow'
 import { QuiboAppPullRequests } from './QuiboAppPullRequests'
 import { QuiboAppSecrets } from './QuiboAppSecrets'
 import type { QuiboApp } from './quibo-org-apps'
+import { needsOwnPullRequests } from './quibo-own-pull-requests-client'
 import { formatComputerName } from './QuiboTopBar'
 import type { QuiboComputerOption } from './quibo-shell-types'
 import type { QuiboSourcedTicket } from './quibo-work-items'
@@ -52,7 +53,21 @@ function useRepoComputerName(repo: Repo | null): string {
     : t('quibo.shell.apps.thisComputer', 'this computer')
 }
 
-function startWorkspaceFrom(item: GitHubWorkItem, source: TaskSourceContext | null): void {
+function startWorkspaceFrom(
+  item: GitHubWorkItem,
+  source: TaskSourceContext | null,
+  repo: Repo
+): void {
+  if (needsOwnPullRequests(repo)) {
+    // Orca would look this number up in the upstream repository, where it is another pull request.
+    appStoreActions.openModal('new-workspace-composer', {
+      prefilledName: getGitHubWorkItemWorkspaceSeed(item),
+      initialRepoId: item.repoId,
+      ...(item.branchName ? { initialBaseBranch: `origin/${item.branchName}` } : {}),
+      telemetrySource: 'sidebar'
+    })
+    return
+  }
   appStoreActions.openModal('new-workspace-composer', {
     linkedWorkItem: {
       provider: 'github',
@@ -114,7 +129,7 @@ export function QuiboAppDetail({
               sourceContext={source}
               initialTab="files"
               backLabel={app.name}
-              onUse={(item) => startWorkspaceFrom(item, source)}
+              onUse={(item) => startWorkspaceFrom(item, source, repo)}
               onClose={closeReview}
             />
           </Suspense>

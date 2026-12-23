@@ -1,5 +1,6 @@
 import { EngineError, type Ticket, type TicketStatus } from '../contracts'
 import { launchNewTicket } from '../client/launch-new-ticket'
+import { waitsForLaunch } from '../tickets/waits-for-launch'
 import { text, type Command } from './command'
 import { connectFromEnvironment } from './engine-connection'
 import { describeEvent, followTicket } from './follow'
@@ -28,14 +29,14 @@ function toStatus(value: string): TicketStatus {
 const line = (ticket: Ticket): void =>
   print(
     `#${ticket.number}`,
-    ticket.awaitingLaunch ? `${ticket.status}, waiting for Launch` : ticket.status,
+    waitsForLaunch(ticket) ? `${ticket.status}, waiting for Launch` : ticket.status,
     `p${ticket.priority}`,
     ...(ticket.internal ? [`internal, for ${ticket.assignedTo ?? 'nobody'}`] : []),
     ticket.title
   )
 
 const howToLaunch = (ticket: Ticket): void => {
-  if (ticket.awaitingLaunch) {
+  if (waitsForLaunch(ticket)) {
     print(`It waits for Launch. To start it: quibo-engine launch ${ticket.number}`)
   }
 }

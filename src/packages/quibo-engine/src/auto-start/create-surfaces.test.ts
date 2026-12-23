@@ -21,7 +21,7 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('creating a ticket never starts it',
   let engine: Engine
   let client: EngineClient
   let mcp: Client
-  let output: string[]
+  let output: string[] = []
 
   beforeEach(async () => {
     temp = await createTemporaryDatabase()

@@ -10,11 +10,13 @@ open -g ~/Applications/Quibo.app --args --remote-debugging-port=9229 --remote-de
 pnpm smoke:real-app --app ~/Applications/Quibo.app
 ```
 
+It can run right after the launch. The checks start once the shell is loaded and has stayed so, without a reload, for 5 seconds. If that takes longer than `--timeout-ms` (30 seconds) plus those 5, the run fails with what was missing. A reload after that point fails “No Orca tips”.
+
 `--app` fails the run if the port belongs to another Quibo, such as an older one in `/Applications`.
 
 | Check        | Passes when                                                                                                                                                                     |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Home         | Home renders, with no console error then or in the page's first 30 s                                                                                                            |
+| Home         | Home renders, with no console error then, while the shell was loading, or in the page's first 30 s                                                                              |
 | Workers      | Home, sidebar, Agents badge and status bar all show the live count: running engine agents or open sessions, whichever is higher. An agent that waits for a person is in neither |
 | Agents       | every terminal pane has a dark background                                                                                                                                       |
 | Top bar      | it is `-webkit-app-region: drag`, at least 40 px of it is free to drag, and the window moves 12 px and back                                                                     |

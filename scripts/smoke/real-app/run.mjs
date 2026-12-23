@@ -9,9 +9,10 @@ import { chromium } from 'playwright-core'
 import { describeCdpError } from '../../../config/scripts/quibo-cdp-smoke.mjs'
 import { waitUntilReady } from '../../../config/scripts/quibo-cdp-smoke-ready.mjs'
 import { waitForPageTarget } from '../../../config/scripts/quibo-cdp-smoke-targets.mjs'
-import { stopWatchingAnnouncements, watchAnnouncements } from './announcements.mjs'
+import { stopWatchingAnnouncements } from './announcements.mjs'
 import { CHECKS } from './checks.mjs'
 import { describeOpenDialog, findOpenDialog } from './dialogs.mjs'
+import { waitForStableShell } from './shell-ready.mjs'
 import { openSidebar } from './shell-state.mjs'
 
 const USAGE = `Usage: pnpm smoke:real-app [--port 9229] [--app <path to Quibo.app>] [--out-dir <dir>]
@@ -131,11 +132,12 @@ async function runNamingDialog(check, context) {
 async function runCheck(check, context) {
   const startedAt = Date.now()
   let result = await runNamingDialog(check, context)
-  const { errors, pageStartedAt } = context
+  const { errors, pageStartedAt, attachedAt } = context
   const own = errors.filter(
     ({ at }) =>
       at >= startedAt ||
-      (check.id === 'home' && at >= pageStartedAt && at < pageStartedAt + STARTUP_MS)
+      (check.id === 'home' &&
+        (at >= attachedAt || (at >= pageStartedAt && at < pageStartedAt + STARTUP_MS)))
   )
   if (own.length > 0) {
     const detail = [
@@ -153,21 +155,39 @@ async function runCheck(check, context) {
 }
 
 async function runChecks(browser, options) {
-  const { outDir, timeoutMs, settleMs } = options
+  const { timeoutMs } = options
   const page = await findShellPage(browser, timeoutMs)
+  const attachedAt = Date.now()
+  const { session, errors } = await watchErrors(page)
+  try {
+    const announced = await waitForStableShell(page, timeoutMs)
+    return await checkShell(page, { ...options, session, errors, attachedAt, announced })
+  } finally {
+    await stopWatchingAnnouncements(page)
+  }
+}
+
+async function checkShell(page, options) {
+  const { outDir, timeoutMs, settleMs, session, errors, attachedAt, announced } = options
   const app = await describeApp(page)
   console.log(`Quibo ${app.version} (${app.path})`)
   if (options.app && options.app !== app.path) {
     throw new Error(`port ${options.port} belongs to ${app.path}, not ${options.app}`)
   }
-  const { session, errors } = await watchErrors(page)
   const pageStartedAt = await page.evaluate(() => performance.timeOrigin)
-  await watchAnnouncements(page)
   const restore = await openSidebar(page, timeoutMs)
   const checks = []
   try {
     for (const check of CHECKS) {
-      const result = await runCheck(check, { page, errors, pageStartedAt, timeoutMs, settleMs })
+      const result = await runCheck(check, {
+        page,
+        errors,
+        pageStartedAt,
+        attachedAt,
+        announced,
+        timeoutMs,
+        settleMs
+      })
       if (result.status === 'fail') {
         result.screenshot = await saveScreenshot(session, outDir, check.id)
       }
@@ -178,7 +198,6 @@ async function runChecks(browser, options) {
       }
     }
   } finally {
-    await stopWatchingAnnouncements(page)
     await restore()
   }
   return { app, checks }

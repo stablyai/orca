@@ -1281,6 +1281,7 @@
     "quibo.listCloudSessions",
     "quibo.listGithubRepositories",
     "quibo.listOrgs",
+    "quibo.listOwnPullRequests",
     "quibo.listSecrets",
     "quibo.makeTicketDiagrams",
     "quibo.postTicketDiagrams",
