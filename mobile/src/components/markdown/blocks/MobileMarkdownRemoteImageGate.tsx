@@ -17,10 +17,12 @@ import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 export function MobileMarkdownRemoteImageGate({
   remote,
   alt,
+  approvalScope = 'chat',
   renderLoaded
 }: {
   remote: RemoteChatImageUrl
   alt?: string
+  approvalScope?: 'chat' | 'instance'
   renderLoaded: () => ReactNode
 }): React.JSX.Element {
   const colors = useMobileColors()
@@ -29,9 +31,7 @@ export function MobileMarkdownRemoteImageGate({
   const t = useMobileTranslation()
   const onOpenLink = useContext(MarkdownLinkHandlerContext)
   const clipboard = useClipboardWriter()
-  const [loadedUrl, setLoadedUrl] = useState<string | null>(() =>
-    remote.kind === 'https' && isApprovedRemoteChatImageUrl(remote.url) ? remote.url : null
-  )
+  const [loadedUrl, setLoadedUrl] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -45,7 +45,8 @@ export function MobileMarkdownRemoteImageGate({
 
   if (
     remote.kind === 'https' &&
-    (loadedUrl === remote.url || isApprovedRemoteChatImageUrl(remote.url))
+    (loadedUrl === remote.url ||
+      (approvalScope === 'chat' && isApprovedRemoteChatImageUrl(remote.url)))
   ) {
     return <>{renderLoaded()}</>
   }
@@ -90,7 +91,9 @@ export function MobileMarkdownRemoteImageGate({
         ]}
         onPress={() => {
           if (remote.kind === 'https') {
-            approveRemoteChatImageUrl(remote.url)
+            if (approvalScope === 'chat') {
+              approveRemoteChatImageUrl(remote.url)
+            }
             setLoadedUrl(remote.url)
           } else {
             onOpenLink(remote.url)
