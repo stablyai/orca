@@ -58,7 +58,8 @@ export function indentRichMarkdownListItem(editor: Editor): boolean {
     .chain()
     .command(({ tr }) => {
       if (range.endIndex < range.parent.childCount) {
-        tr.split(range.end)
+        const { type, attrs } = range.parent
+        tr.split(range.end, 1, [{ type, attrs: withShiftedStart(attrs, range.endIndex) }])
       }
       tr.join($from.before(depth))
       return true
