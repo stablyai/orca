@@ -12,6 +12,11 @@ import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { writeDurableSecureJsonFile } from '../../../../shared/secure-storage/secure-file'
 import { wslMoveJournalKey } from '../../../../shared/wsl-move/wsl-move-cutover'
 import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import {
+  parkReason,
+  wslMoveOrchestratorNoticeSchema,
+  wslMoveOrchestratorToldSkippedSchema
+} from './wsl-move-orchestrator-notice-schema'
 import type { WslMoveOrchestratorLoad } from './wsl-move-orchestrator-ports'
 
 const FILE_NAME = 'wsl-move-orchestrator.json'
@@ -38,21 +43,6 @@ function namesDistro(value: unknown): boolean {
     typeof value === 'object' && value !== null && 'distro' in value ? value.distro : null
   return typeof distro === 'string' && distro.length > 0
 }
-
-/** Built inside the lazy schemas that use it. */
-const parkReason = () =>
-  z.enum([
-    'export-incomplete',
-    'manifest-too-large',
-    'host-update-required',
-    'attempts-exhausted',
-    'not-now',
-    'declined',
-    'removal-pending',
-    'stuck',
-    'finish-pending',
-    'path-conflict'
-  ])
 
 const stateSchema = lazyZodSchema(() =>
   z.discriminatedUnion('kind', [
@@ -131,21 +121,9 @@ const recordSchema = lazyZodSchema(() =>
       .optional()
       .catch(undefined),
     retakeAutomations: z.array(z.string()).max(1_000).optional().catch(undefined),
-    notice: z
-      .discriminatedUnion('kind', [
-        z.object({
-          kind: z.literal('moved'),
-          migrationId: z.string(),
-          pending: z.literal(true).optional()
-        }),
-        z.object({
-          kind: z.literal('needs-attention'),
-          reason: parkReason()
-        })
-      ])
-      .optional()
-      .catch(undefined),
+    notice: wslMoveOrchestratorNoticeSchema(),
     toldOf: parkReason().optional().catch(undefined),
+    toldSkipped: wslMoveOrchestratorToldSkippedSchema(),
     newDistroProjects: z
       .object({
         projects: z
@@ -295,18 +273,30 @@ export function createWslMoveOrchestratorStore(
   return { load, save }
 }
 
-/** The saved records, read without blocking, for a reader that may run before the orchestrator. */
+/**
+ * The saved records, read without blocking, for a reader that may run before the orchestrator;
+ * [] when there is no file, null when it can't be read, is corrupt, or is a newer build's.
+ * `everyRecord`: null too when any record doesn't parse, since it may be a newer build's state.
+ */
 export async function readWslMoveOrchestratorRecords(
-  userDataPath: string
-): Promise<WslMoveOrchestratorRecord[]> {
-  const text = await readFile(wslMoveOrchestratorStorePath(userDataPath), 'utf8').catch(() => null)
-  const read = text === null ? null : parseSidecar(text)
-  return read?.kind === 'readable'
-    ? Object.values(read.distros).flatMap((value) => {
-        const record = recordSchema.safeParse(value)
-        return record.success ? [record.data] : []
-      })
-    : []
+  userDataPath: string,
+  { everyRecord = false }: { everyRecord?: boolean } = {}
+): Promise<WslMoveOrchestratorRecord[] | null> {
+  let text: string
+  try {
+    text = await readFile(wslMoveOrchestratorStorePath(userDataPath), 'utf8')
+  } catch (error) {
+    return errnoCodeOrUnknown(error) === 'ENOENT' ? [] : null
+  }
+  const read = parseSidecar(text)
+  if (read.kind !== 'readable') {
+    return null
+  }
+  const parsed = Object.values(read.distros).map((value) => recordSchema.safeParse(value))
+  if (everyRecord && parsed.some((record) => !record.success)) {
+    return null
+  }
+  return parsed.flatMap((record) => (record.success ? [record.data] : []))
 }
 
 function parseSidecar(text: string): SidecarRead {

@@ -1,5 +1,12 @@
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import {
+  closeSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  readlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -118,5 +125,61 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')(
       expect(outsider.exitCode).toBeNull()
       expect(alive(outsider.pid!)).toBe(true)
     })
+
+    it.skipIf(process.platform !== 'linux')(
+      'closes inherited descriptors above fd 7 in subreaper, watcher, and CLI leader on Linux',
+      async () => {
+        dir = await mkdtemp(join(tmpdir(), 'provider-exec-fds-'))
+        const binary = join(dir, 'orca-provider-exec')
+        execFileSync('cc', ['-std=c11', '-O2', SOURCE, '-o', binary])
+        const leakedPath = join(dir, 'profile-lock.db')
+        writeFileSync(leakedPath, 'lock')
+        const leakedFd = openSync(leakedPath, 'r')
+        const targetsOf = (pid: number): string[] =>
+          readdirSync(`/proc/${pid}/fd`).flatMap((entry) => {
+            try {
+              return [readlinkSync(`/proc/${pid}/fd/${entry}`)]
+            } catch {
+              return []
+            }
+          })
+        try {
+          const inspectLeader =
+            "const fs=require('node:fs');console.log(JSON.stringify(fs.readdirSync('/proc/self/fd').flatMap(f=>{try{return[fs.readlinkSync('/proc/self/fd/'+f)]}catch{return[]}})))"
+          exec = spawn(
+            binary,
+            [
+              '--cli-input-fd7',
+              '100',
+              '1000',
+              'one-shot',
+              'stdin-end',
+              '--',
+              process.execPath,
+              '-e',
+              inspectLeader
+            ],
+            {
+              env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+              // Pass leakedFd at fd 8 (above INPUT_FD=7) so libuv dup2s it without FD_CLOEXEC.
+              stdio: ['ignore', 'pipe', 'ignore', 'pipe', 'pipe', 'pipe', 'pipe', 'pipe', leakedFd]
+            }
+          )
+          const [owner, gate, status] = exec.stdio.slice(3, 6).map(socket)
+          const stdoutLine = readLine(exec.stdout!)
+          const { watcherPid }: { leaderPid: number; watcherPid: number } = JSON.parse(
+            await readLine(status)
+          )
+          expect(targetsOf(exec.pid!)).not.toContain(leakedPath)
+          expect(targetsOf(watcherPid)).not.toContain(leakedPath)
+          gate.write('g\n')
+          const leaderTargets: string[] = JSON.parse(await stdoutLine)
+          expect(leaderTargets).not.toContain(leakedPath)
+          owner.destroy()
+        } finally {
+          closeSync(leakedFd)
+        }
+      }
+    )
   }
 )

@@ -1,3 +1,4 @@
+import type { StoreApi } from 'zustand'
 import type { GitHubSourceCollections } from './sources/source-collections'
 import type { GitHubTaskRecordCache } from './task-records/task-record-cache'
 import type { ClassifiedError } from '../../../../shared/errors/classified-error'
@@ -66,8 +67,11 @@ export type GitHubSlice = {
   prRefreshSequences: Record<string, number>
   prRefreshStates: Record<string, PRRefreshState>
   prVisibleRefreshGeneration: number
-  visibleReviewWorktreeIds: readonly string[]
-  visibleReviewCardWorktreeIds: readonly string[]
+  /** Scrolling changes these lists every few frames. Only the review schedulers need to know. */
+  reviewVisibility: StoreApi<{
+    cards: readonly string[]
+    reported: readonly string[]
+  }>
   setVisibleReviewCardWorktreeIds: (ids: readonly string[]) => void
   /** Workspaces whose PRs an open item page shows; refreshed as visible sidebar rows are. */
   visibleItemPageReviewWorktreeIds: readonly string[]
@@ -121,12 +125,18 @@ export type GitHubSlice = {
       url?: string | null
       prRepo?: GitHubOwnerRepo | null
     },
-    options?: RepoScopedFetchOptions
+    /** `wakeWslDistro`: a check action, a user act that may start a stopped WSL distro. */
+    options?: RepoScopedFetchOptions & { wakeWslDistro?: boolean }
   ) => Promise<PRCheckRunDetails | null>
   fetchPRComments: (
     repoPath: string,
     prNumber: number,
-    options?: RepoScopedFetchOptions & { prRepo?: GitHubOwnerRepo | null; userRefresh?: boolean }
+    /** `wakeWslDistro`: a user act that may start the repo's stopped WSL distro. */
+    options?: RepoScopedFetchOptions & {
+      prRepo?: GitHubOwnerRepo | null
+      userRefresh?: boolean
+      wakeWslDistro?: boolean
+    }
   ) => Promise<PRComment[]>
   /** Null when the provider is unavailable and there is no cached result. */
   readPRComments: (
