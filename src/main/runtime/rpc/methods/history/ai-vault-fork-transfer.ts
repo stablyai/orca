@@ -102,7 +102,16 @@ export const AI_VAULT_FORK_TRANSFER_METHODS = [
       chatForkTransferStore().commitImport(
         chatForkTransferOwner(context),
         params.importId,
-        (staged) => placeChatForkImport(staged)
+        async (staged) => {
+          // Placed only while the workspace begin chose is still this host's, at the same path.
+          const workspace = await context.runtime.resolveTerminalWorkspaceLaunchScope(
+            `id:${staged.worktreeId}`
+          )
+          if (workspace.path !== staged.workspacePath) {
+            throw new ChatForkTransferError('chat_fork_import_target_unsupported')
+          }
+          return placeChatForkImport(staged)
+        }
       )
   }),
   defineMethod({

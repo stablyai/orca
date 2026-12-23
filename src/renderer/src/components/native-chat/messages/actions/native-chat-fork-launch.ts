@@ -109,6 +109,8 @@ export async function launchNativeChatFork(
     () => null,
     (error: unknown) => ({ error })
   )
+  // Read at the failure: a reconnect during the question's wait can clear it for a copy that exists.
+  const unconfirmed = failure !== null && launch.isVisibilityUnknown()
   // A question sent after create can still be refused once the chat exists.
   const delivery = launch.promptDeliveryResult
     ? await sideQuestionDelivery(launch.promptDeliveryResult)
@@ -122,7 +124,6 @@ export async function launchNativeChatFork(
     return { started: true, chat, question: delivery }
   }
   if (failure && !(failure.error instanceof StructuredAgentSessionCreateAbandonedError)) {
-    const unconfirmed = launch.isVisibilityUnknown()
     reportNativeChatForkFailure(request.agent, failure.error, unconfirmed)
     return {
       ...(unconfirmed ? { started: true, chat } : {}),

@@ -2,11 +2,10 @@ import { toast } from 'sonner'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { ensureDetectedAgentsForWorktree } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
-import type { LaunchAgentInNewTabResult } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab-host-agents'
-import { nameForkedStructuredChat } from '@/runtime/native-chat/naming/structured-chat-fork-name'
 
 import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { useAppStore } from '@/store/index'
+import { nameAgentSessionContinuation } from './agent-session-continuation-name'
 import {
   acquireAgentLaunchChoices,
   AgentLaunchChoiceCancelled
@@ -248,7 +247,7 @@ export async function launchAgentSessionContinuation({
       })
   }
   if (name) {
-    nameContinuation(result, name, executionHostId)
+    nameAgentSessionContinuation(result, name, worktreeId, executionHostId)
   }
 
   if (result.promptDeliveryResult) {
@@ -264,27 +263,6 @@ export async function launchAgentSessionContinuation({
       })
   }
   return true
-}
-
-/** A terminal tab this window or its host opened takes the name; a chat saves it as its own name once created. */
-function nameContinuation(
-  result: NonNullable<LaunchAgentInNewTabResult>,
-  name: string,
-  executionHostId: string | undefined
-): void {
-  const nameTab = (tabId: string | undefined) =>
-    tabId && useAppStore.getState().setTabCustomTitle(tabId, name, { recordInteraction: false })
-  if (result.surface.kind === 'local-terminal') {
-    nameTab(result.surface.tabId)
-    return
-  }
-  // A host-run terminal is named once its tab exists, through the host; a failed launch reported itself.
-  void result.terminalCompletion?.then((completion) => nameTab(completion.tabId)).catch(() => {})
-  void result.structuredSettlement?.then((settled) => {
-    if (settled.kind === 'structured' && executionHostId) {
-      void nameForkedStructuredChat(executionHostId, settled.sessionId, name)
-    }
-  })
 }
 
 function notifyDeliveryFailed(agentLabel: string, prompt: string): void {

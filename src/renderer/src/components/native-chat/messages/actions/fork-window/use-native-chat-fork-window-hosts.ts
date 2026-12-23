@@ -21,6 +21,9 @@ import {
 import type { Worktree } from '../../../../../../../shared/worktree/types'
 import type { FolderWorkspace } from '../../../../../../../shared/folder-workspaces/folder-workspace-types'
 import { getFolderWorkspaceWorktree } from '../../../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import type { ProjectGroup } from '../../../../../../../shared/project/groups/project-group-types'
+import type { Repo } from '../../../../../../../shared/repository/repo-types'
+import { resolveQualifiedIndexedFolderWorkspace } from '@/store/folder-workspaces/folder-workspace-record-index'
 import type { NativeChatForkHostInput } from './native-chat-fork-window-choices'
 
 /** This computer and every paired host, with what each advertises while it is connected. */
@@ -72,22 +75,33 @@ export function useNativeChatForkHosts(): NativeChatForkHostInput[] {
 
 /** The worktrees and folder workspaces whose owner is `hostId`, by name, leaving out the chat's own. */
 function worktreesOnHost(
-  worktreesByRepo: Readonly<Record<string, readonly Worktree[]>>,
-  folderWorkspaces: readonly FolderWorkspace[],
-  repos: readonly { id: string }[],
+  catalog: {
+    worktreesByRepo: Readonly<Record<string, readonly Worktree[]>>
+    folderWorkspaces: readonly FolderWorkspace[]
+    projectGroups: readonly ProjectGroup[]
+    repos: readonly Repo[]
+  },
   hostId: ExecutionHostId,
   source: { hostId: ExecutionHostId; worktreeId: string }
 ): Worktree[] {
+  const { worktreesByRepo, folderWorkspaces, repos } = catalog
   const state = useAppStore.getState()
   // The row's own host first: ids repeat across hosts, and focus must not move a row between them.
   const ownerOf = (worktree: Worktree): ExecutionHostId =>
     parseExecutionHostId(worktree.hostId)?.id ??
     getResourceExecutionHostIdForWorktree(state, worktree.id)
+  // Resolved as the launch resolves them: a folder's host can come from its project group, and ids repeat.
+  const folders = [...new Set(folderWorkspaces.map((workspace) => workspace.id))].flatMap((id) => {
+    const result = resolveQualifiedIndexedFolderWorkspace(catalog, id, hostId)
+    return result.kind === 'selected'
+      ? [getFolderWorkspaceWorktree(result.value.workspace, result.value)]
+      : []
+  })
   const listed = [
     ...Object.values(worktreesByRepo)
       .flat()
       .filter((worktree) => repos.some((repo) => repo.id === worktree.repoId)),
-    ...folderWorkspaces.map((workspace) => getFolderWorkspaceWorktree(workspace))
+    ...folders
   ]
   return listed
     .filter((worktree) => {
@@ -105,13 +119,22 @@ export function useNativeChatForkHostWorktrees(
 ): Worktree[] {
   const worktreesByRepo = useAppStoreKey('worktreesByRepo')
   const folderWorkspaces = useAppStoreKey('folderWorkspaces')
+  const projectGroups = useAppStoreKey('projectGroups')
   const repos = useAppStoreKey('repos')
   return useMemo(
     () =>
-      worktreesOnHost(worktreesByRepo, folderWorkspaces, repos, hostId, {
+      worktreesOnHost({ worktreesByRepo, folderWorkspaces, projectGroups, repos }, hostId, {
         hostId: sourceHostId,
         worktreeId: sourceWorktreeId
       }),
-    [folderWorkspaces, hostId, repos, sourceHostId, sourceWorktreeId, worktreesByRepo]
+    [
+      folderWorkspaces,
+      hostId,
+      projectGroups,
+      repos,
+      sourceHostId,
+      sourceWorktreeId,
+      worktreesByRepo
+    ]
   )
 }
