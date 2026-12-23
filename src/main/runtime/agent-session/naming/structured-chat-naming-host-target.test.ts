@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { CommitMessageGenerationTarget } from '../../../text-generation/source-control-text-generation-types'
 import type { CommitMessageAgentRuntimeTarget } from '../../../text-generation/execution/commit-message-agent-environment'
+import { trackWslDistroSeenRunning } from '../../../wsl/discovery/wsl-distro-seen-running'
 import { structuredChatNamingDeps } from './structured-chat-naming-runtime'
 
 const h = vi.hoisted(() => {
@@ -32,7 +33,11 @@ vi.mock('../../../text-generation/commit-message-text-generation', () => ({
 }))
 
 describe('host chat naming', () => {
-  it('names a host session on the host with the host account', async () => {
+  it('names a host session on the host with the host account', async ({ onTestFinished }) => {
+    // The fixture's WSL share is live regardless of which distros the test machine runs.
+    const ubuntu = trackWslDistroSeenRunning('Ubuntu')
+    onTestFinished(ubuntu.release)
+    ubuntu.note()
     const deps = structuredChatNamingDeps(
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these settings fall back to defaults
       () => ({ getSettings: () => ({}) }) as never,
