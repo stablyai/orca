@@ -127,7 +127,12 @@ export function useThreadHistory(
       list.push(
         record.at === thread.latestTimestamp && record.title === thread.paneTitle
           ? thread
-          : { ...thread, latestTimestamp: record.at, paneTitle: record.title }
+          : {
+              ...thread,
+              latestTimestamp: record.at,
+              paneTitle: record.title,
+              ...(record.title !== thread.paneTitle && { untitledChat: false })
+            }
       )
     }
     return {

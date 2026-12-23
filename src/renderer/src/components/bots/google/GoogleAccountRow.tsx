@@ -175,7 +175,8 @@ export function GoogleAccountRow({
         ) : null}
       </div>
       {/* One group, so the actions move under the email together instead of splitting across lines. */}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      {/* A label wider than the row wraps inside its button instead of passing the list's edge. */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 *:h-auto *:min-h-8 *:max-w-full *:py-1 *:whitespace-normal">
         {!connected ? (
           signIn ? (
             <Button size="sm" onClick={() => signIn(googleSignInChoices(account), account.email)}>
