@@ -92,6 +92,8 @@ export function botOwnerOf(
     ownInstallationId?: string
     readExtraHomeFolderIds?: () => readonly string[]
     botIndex?: ReturnType<typeof indexWorkspaceBots>
+    /** Workspace rows inherit a local bot name, but only their own foreign stamp. */
+    localAncestorsOnly?: true
     rowsByHostIdentity?: ReadonlyMap<string, BotOwnerRow>
   } = {}
 ): ResolvedWorkspaceBotOwner | null {
@@ -267,7 +269,7 @@ export function botOwnerOf(
     current = parentOf(current)
   ) {
     if (current === REMOTE_BOT_HOME) {
-      return { kind: 'remote-bot' }
+      return options.localAncestorsOnly ? null : { kind: 'remote-bot' }
     }
     const homeOwner = homeOwnerOf(current)
     if (homeOwner) {
@@ -275,7 +277,8 @@ export function botOwnerOf(
     }
     const curStamp = stampOf(current)
     if (isLiveStamp(curStamp)) {
-      return { kind: 'bot', ...curStamp }
+      const foreign = ownInstallationId && curStamp.installationId !== ownInstallationId
+      return options.localAncestorsOnly && foreign ? null : { kind: 'bot', ...curStamp }
     }
     seen.add(current)
   }

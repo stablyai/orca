@@ -85,7 +85,10 @@ export function confirmedChatRows(shown: readonly Worktree[], fresh: readonly Wo
       continue
     }
     let current: Worktree | undefined = fresh[i]
-    if (!current || !isSameWorktreeRow(row, current)) {
+    if (row === current) {
+      continue
+    }
+    if (!current || row.hostId !== current.hostId || row.worktreeId !== current.worktreeId) {
       if (!byId) {
         byId = new Map()
         for (const item of fresh) {

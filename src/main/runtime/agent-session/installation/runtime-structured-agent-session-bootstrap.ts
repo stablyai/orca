@@ -217,7 +217,8 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       botWorkspaceCheck: () => {
         const store = context.requireStore()
         const botIndex = indexWorkspaceBots(store)
-        return (workspaceId) => botOwnerOf(store, { workspaceId }, { botIndex }) !== null
+        return (workspaceId) =>
+          botOwnerOf(store, { workspaceId }, { botIndex, localAncestorsOnly: true }) !== null
       },
       onSessionTabHidden: (sessionId) => context.onStructuredSessionTabHidden(sessionId),
       queuedAgentMessageOwed: (sessionId, from) => context.structuredChatMailOwed(sessionId, from),

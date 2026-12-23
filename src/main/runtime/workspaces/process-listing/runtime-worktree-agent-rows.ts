@@ -215,17 +215,18 @@ export function attachRuntimeWorktreeAgentRows(args: {
   // A visible tab can precede its first turn. Keep it out of unread, completion and agent counts.
   const { chatHost } = args
   if (chatHost && listedChats) {
-    const emptyByWorkspace = new Map<RuntimeWorktreePsSummary, Set<string>>()
+    const multipleAgents = new Map<RuntimeWorktreePsSummary, Set<string>>()
     for (const sessionId of chatHost.deps.store.listVisibleSessionIds()) {
       const chat = chatHost.readStatusSummary(sessionId)
       if (
         chat?.status !== null ||
         agentSessionStatusSleptAt(chat) !== null ||
-        listedChats.has(structuredAgentSessionTabId(sessionId))
+        (listedChats.size > 0 && listedChats.has(structuredAgentSessionTabId(sessionId)))
       ) {
         continue
       }
-      const summary = args.getSummary(chat.workspaceId, connectionEvidenceHostId(null))
+      // Tabs store workspace IDs. A hidden workspace must not index every path.
+      const summary = args.getSummary(chat.workspaceId, connectionEvidenceHostId(null), 'exact')
       if (
         !summary ||
         summary.botHome ||
@@ -234,14 +235,19 @@ export function attachRuntimeWorktreeAgentRows(args: {
       ) {
         continue
       }
-      const kinds = emptyByWorkspace.get(summary)
-      if (kinds) {
+      const shown = summary.emptyChatAgentTypes
+      if (!shown) {
+        summary.emptyChatAgentTypes = [chat.agent]
+      } else if (shown[0] !== chat.agent) {
+        let kinds = multipleAgents.get(summary)
+        if (!kinds) {
+          kinds = new Set(shown)
+          multipleAgents.set(summary, kinds)
+        }
         kinds.add(chat.agent)
-      } else {
-        emptyByWorkspace.set(summary, new Set([chat.agent]))
       }
     }
-    for (const [summary, kinds] of emptyByWorkspace) {
+    for (const [summary, kinds] of multipleAgents) {
       summary.emptyChatAgentTypes = [...kinds].sort()
     }
   }
