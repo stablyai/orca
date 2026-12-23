@@ -723,7 +723,7 @@ it('preserves an inputStamp observed before hydration finishes and marks mismatc
   expect(second.store.get(second.fingerprint)?.inputStamp).toBe('stamp-2')
 })
 
-it.each(['opencode', 'opencode2', 'codex', 'pi', 'claude'])(
+it.each(['opencode', 'opencode2', 'codex', 'pi', 'claude', 'kimi'])(
   'renews an expired %s listing across restart even when its models and config match',
   async (agent) => {
     const dir = await createTempStateDir()

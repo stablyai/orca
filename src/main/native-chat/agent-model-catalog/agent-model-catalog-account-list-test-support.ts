@@ -30,7 +30,10 @@ export const listing = (ids: string[], model?: string): AgentModelCatalogSuccess
   configured: model ? { model } : {}
 })
 
-export function record(sessionId: string, agent: 'claude' | 'codex' = 'codex'): AgentSessionRecord {
+export function record(
+  sessionId: string,
+  agent: 'claude' | 'codex' | 'kimi' = 'codex'
+): AgentSessionRecord {
   return agentSessionRecordFixture({
     sessionId,
     provider: agent,
@@ -45,7 +48,7 @@ export function record(sessionId: string, agent: 'claude' | 'codex' = 'codex'): 
 }
 
 export function harness(
-  agent: 'claude' | 'codex' = 'codex',
+  agent: 'claude' | 'codex' | 'kimi' = 'codex',
   overrides: Partial<AgentModelCatalogServiceDeps> = {}
 ) {
   const full = ['gpt-a', 'gpt-b', 'gpt-c']

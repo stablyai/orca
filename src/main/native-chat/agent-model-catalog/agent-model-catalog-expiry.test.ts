@@ -7,23 +7,23 @@ import {
   AgentModelCatalogStore
 } from './agent-model-catalog-store'
 
-async function expiredClaudeCatalog() {
+async function expiredCatalog(agent: 'claude' | 'kimi' = 'claude') {
   const clock = { now: 1_000_000 }
   const run = vi.fn(async () => listing(['model-a', 'model-b'], 'model-a'))
   const resolve = vi.fn(async (_home: unknown, cwd?: string) => ({
-    identity: { command: 'claude', cwd },
+    identity: { command: agent, cwd },
     inputStamp: 'unchanged',
     run
   }))
-  const { service } = harness('claude', {
+  const { service } = harness(agent, {
     store: new AgentModelCatalogStore({ now: () => clock.now }),
-    probes: { claude: Object.assign(run, { resolve }) }
+    probes: { [agent]: Object.assign(run, { resolve }) }
   })
-  await service.read({ agent: 'claude', waitForListing: true })
+  await service.read({ agent, waitForListing: true })
   clock.now += EXPIRING_AGENT_MODEL_LISTING_TTL_MS
   run.mockClear()
   const read = async (waitForListing: boolean) => {
-    const result = await service.demandAndRead({ agent: 'claude', waitForListing })
+    const result = await service.demandAndRead({ agent, waitForListing })
     return result.origin === 'unknown'
       ? []
       : result.models.map((model) => `${model.id}${model.isDefault ? '*' : ''}`)
@@ -32,7 +32,7 @@ async function expiredClaudeCatalog() {
 }
 
 it('keeps an expired listing and its default while one shared re-list runs', async () => {
-  const { run, read } = await expiredClaudeCatalog()
+  const { run, read } = await expiredCatalog()
   const relist = Promise.withResolvers<ReturnType<typeof listing>>()
   run.mockImplementation(() => relist.promise)
 
@@ -45,11 +45,25 @@ it('keeps an expired listing and its default while one shared re-list runs', asy
   expect(run).toHaveBeenCalledTimes(1)
 })
 
+it('re-lists an expired kimi catalog once for concurrent readers with unchanged inputs', async () => {
+  const { run, read } = await expiredCatalog('kimi')
+  const relist = Promise.withResolvers<ReturnType<typeof listing>>()
+  run.mockImplementation(() => relist.promise)
+
+  expect(await read(false)).toEqual(['model-a*', 'model-b'])
+  const waiting = [read(true), read(true)]
+  relist.resolve(listing(['model-a', 'model-b', 'model-c']))
+  for (const answer of await Promise.all(waiting)) {
+    expect(answer).toEqual(['model-a*', 'model-b', 'model-c'])
+  }
+  expect(run).toHaveBeenCalledTimes(1)
+})
+
 it.each([
   ['deferred', new AgentModelCatalogListingDeferredError('Claude login renewal is due')],
   ['failed', new Error('offline')]
 ])('keeps the default through a %s re-list and holds the next one', async (_outcome, error) => {
-  const { clock, run, read } = await expiredClaudeCatalog()
+  const { clock, run, read } = await expiredCatalog()
   run.mockRejectedValue(error)
   for (const waitForListing of [true, false, true, false]) {
     expect(await read(waitForListing)).toEqual(['model-a*', 'model-b'])
