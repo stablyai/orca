@@ -1,3 +1,4 @@
+import type { PendingQueuedChatMessage } from './worktree-creation-queued-chat-messages'
 import type { ChatAttachmentSpan } from '../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import type { LaunchAgentStartupPromptPlan } from '@/lib/agent-session/launch/prompt/launch-agent-startup-prompt-plan'
 import type { agentPickerLaunchInputs } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
@@ -159,13 +160,7 @@ export type PendingVmEnvironmentCheck = {
   checks?: readonly EnvironmentDoctorCheck[]
 }
 
-export type PendingQueuedChatMessage = {
-  id: string
-  text: string
-  attachments?: readonly NativeChatComposerDraftImage[]
-  pickedAudio?: readonly ChatAttachmentSpan[]
-  skills?: readonly AgentJournalSkillRef[]
-}
+export type { PendingQueuedChatMessage }
 
 export type PendingCreationChatLaunchPick = {
   agent: TuiAgent
