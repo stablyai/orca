@@ -32,12 +32,36 @@ describe('bare filename links in `ls -F` output', () => {
     expect(readLinks(" 실행*\t'$tool'*   deploy@")).toEqual(['실행:-:- 1-3', 'deploy:-:- 16-22'])
     expect(readLinks("'my run* script'*  deploy@")).toEqual(['deploy:-:- 19-25'])
     expect(readLinks('-rwxr-xr-x@ 1 user staff 10 Dec 21 10:00 run*')).toEqual(['run:-:- 41-44'])
+    expect(readLinks('-rwxr-xr-x 1 user staff 10 Dec 21 10:00  run*')).toEqual(['run:-:- 41-44'])
+    expect(readLinks('-rwxr-xr-x 1 user staff 10 2026-12-22 09:07 run*')).toEqual(['run:-:- 44-47'])
+    expect(readLinks('-rwxr-xr-x 1 user staff 10 2024-01-01  oldrun*')).toEqual([
+      'oldrun:-:- 39-45'
+    ])
+    expect(
+      readLinks('-rwxr-xr-x 1 user staff 10 2026-12-22 09:07:04.572278765 -0800 run*')
+    ).toEqual(['run:-:- 63-66'])
+    expect(readLinks('-rwxr-xr-x 1 user staff 10 Dec 21 10:00:05 2026 run*')).toEqual([
+      'run:-:- 48-51'
+    ])
+    expect(readLinks('-rwxr-xr-x 1 user staff 10 21. Dez 10:00 run*')).toEqual(['run:-:- 41-44'])
+    expect(readLinks('-rwxr-xr-x 1 user staff 10 2024년 12월 21일 run*')).toEqual(['run:-:- 41-44'])
+    expect(readLinks('-rwxr-xr-x 1 user staff 10 2024. 12. 21. run*')).toEqual(['run:-:- 41-44'])
     expect(readLinks('lrwxr-xr-x@  1 user staff  9 Dec 21 10:00 deploy@ -> run')).toEqual([
       'deploy:-:- 42-48'
     ])
     expect(readLinks('lrwxrwxrwx 1 user user  3 Dec 21 10:00 deploy -> run*')).toEqual([
       'run:-:- 49-52'
     ])
+    expect(readLinks('lrwxrwxrwx 1 user user  9 Dec 21 10:00 my deploy -> run*')).toEqual([
+      'run:-:- 52-55'
+    ])
+    expect(readLinks('lrwxrwxrwx - user 22 Dec 09:12 -M 󰁄 deploy@ -> run')).toEqual([
+      'deploy:-:- 37-43'
+    ])
+    expect(readLinks('.rwxr-xr-x 10 user 22 Dec 09:12 -M 󰁄 run*')).toContain('run:-:- 38-41')
+    expect(readLinks('.rwxr-xr-x 10 user 22 Dec 09:12 22 Dec 09:13 run*')).toContain(
+      'run:-:- 45-48'
+    )
     expect(readLinks('12345 4 -rwxr-xr-x. 1 user user 10 Dec 21 10:00 run*')).toEqual([
       'run:-:- 48-51'
     ])
@@ -99,6 +123,69 @@ describe('bare filename links in `ls -F` output', () => {
       guesses: [],
       repoRootGuesses: []
     })
+  })
+
+  it('does not split unquoted spaced filenames in recognized long ls -F listings or strip misplaced marks', () => {
+    for (const lineText of [
+      '-rwxr-xr-x 1 user staff 10 Dec 21 10:00 my run*',
+      '-rwxr-xr-x 1 user staff 10 Dec 21 10:00 my run.sh*',
+      '-rwxr-xr-x 1 user staff 10 Dec 21 10:00 my Makefile*',
+      '-rwxr-xr-x 1 user staff 10 Dec 21 10:00 2026 run*',
+      '-rwxr-xr-x 1 user staff 10 Dec 21 10:00 Dec 21 10:00 run*',
+      '-rwxr-xr-x 1 user staff 10 1734800000 run*',
+      '-rwxr-xr-x 1 user.name@ staff 10 Dec 21 10:00 app',
+      '-rwxr-xr-x 1 user.name@ staff 10 1734800000 app',
+      '-rwxr-xr-x 1 user.name* staff 10 1734800000 app',
+      '-rw-r--r-- 1 user staff 10 Dec 21 10:00 run.sh*',
+      '-rw-r--r-- 1 user staff 10 1734800000 run.sh*',
+      'lrwxr-xr-x 1 user staff 9 Dec 21 10:00 my deploy@ -> target',
+      'lrwxr-xr-x 1 user staff 9 Dec 21 10:00 my deploy@',
+      'lrwxrwxrwx 1 user user  6 Dec 22 09:13 foo* -> target',
+      'lrwxrwxrwx 1 user user  6 1734800000 foo.sh* -> target',
+      'lrwxrwxrwx 1 user user  9 Dec 21 10:00 deploy -> my run.sh*',
+      'lrwxrwxrwx 1 user user  9 1734800000 deploy -> my run.sh*',
+      'lrwxrwxrwx - user 1734800000 deploy@ -> 22 Dec 09:12 target@'
+    ]) {
+      expect(extractTerminalFileLinkReadings(lineText), lineText).toEqual({
+        links: [],
+        guesses: [],
+        repoRootGuesses: []
+      })
+    }
+
+    expect(
+      extractTerminalFileLinkReadings(
+        '4.0Ki -rwxr-xr-x 1 user staff 10 Dec 21 10:00 my run.sh*'
+      ).links.map((link) => link.pathText)
+    ).not.toContain('run.sh')
+
+    expect(
+      extractTerminalFileLinkReadings('.rwxr-xr-x 10 user 22 Dec 09:12 -M my run.sh*').links.map(
+        (link) => link.pathText
+      )
+    ).not.toContain('run.sh')
+    expect(
+      extractTerminalFileLinkReadings(
+        '-rwxr-xr-x 1 user staff 10 Dec 21 10:00 my Makefile*',
+        false,
+        {
+          trimmedLineStart: true
+        }
+      )
+    ).toEqual({ links: [], guesses: [], repoRootGuesses: [] })
+  })
+
+  it('keeps linking marked dotted and known names when a long listing uses an unrecognized time format', () => {
+    expect(readLinks('-rwxr-xr-x 1 user group 123 1700000000 run.sh*')).toEqual([
+      'run.sh:-:- 39-45'
+    ])
+    expect(readLinks('-rwxr-xr-x 1 user group 123 1700000000 Makefile*')).toEqual([
+      'Makefile:-:- 39-47'
+    ])
+    expect(readLinks('lrwxr-xr-x 1 user group 9 1700000000 link.txt@ -> target')).toEqual([
+      'link.txt:-:- 37-45'
+    ])
+    expect(readLinks('.rwxr-xr-x 10 user run.sh*')).toContain('run.sh:-:- 19-25')
   })
 
   it('does not link extensionless * or @ next to inline comments, paths, markdown links, or macOS dir modes', () => {

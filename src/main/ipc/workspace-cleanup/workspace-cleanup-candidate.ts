@@ -38,6 +38,7 @@ import type { LocalProjectWorktreeGitOptions } from '../../workspaces/execution-
 export async function buildWorkspaceCleanupCandidate(args: {
   repo: Repo
   worktree: Worktree
+  lockedByGit: boolean
   scannedAt: number
   route: WorkspaceCleanupGitRoute
   prCache: PRCacheView<PRInfo>
@@ -72,6 +73,9 @@ export async function buildWorkspaceCleanupCandidate(args: {
   }
   if (repoIsFolder) {
     blockers.push('folder-repo')
+  }
+  if (args.lockedByGit) {
+    blockers.push('locked-by-git')
   }
   if (worktree.isPinned) {
     blockers.push('pinned')
@@ -162,7 +166,8 @@ export async function buildWorkspaceCleanupCandidate(args: {
 export function buildWorkspaceCleanupCandidateFromError(
   repo: Repo,
   worktree: Worktree,
-  scannedAt: number
+  scannedAt: number,
+  lockedByGit: boolean
 ): WorkspaceCleanupCandidate {
   return {
     worktreeId: worktree.id,
@@ -174,7 +179,7 @@ export function buildWorkspaceCleanupCandidateFromError(
     branch: shortWorkspaceCleanupBranchName(worktree.branch),
     path: worktree.path,
     reasons: getWorkspaceCleanupInactivityReasonsForWorkspace(worktree, scannedAt),
-    blockers: ['git-status-error'],
+    blockers: lockedByGit ? ['locked-by-git', 'git-status-error'] : ['git-status-error'],
     lastActivityAt: worktree.lastActivityAt,
     ...(worktree.createdAt !== undefined ? { createdAt: worktree.createdAt } : {}),
     localContext: buildWorkspaceCleanupLocalContext(worktree),

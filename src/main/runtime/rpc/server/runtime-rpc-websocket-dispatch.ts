@@ -1,15 +1,10 @@
 import type { WebSocket } from 'ws'
-import {
-  botShareCallerScopeOf,
-  botSharePrincipalOf,
-  callerScopeOf,
-  devicePrincipalOf
-} from './pairing/device-principal'
+import { callerScopeOf, devicePrincipalOf } from './pairing/device-principal'
 import type { AuthenticatedMobileSocket } from '../mobile/mobile-socket-wiring'
 import type { RpcContext, RpcRequest } from '../core'
 import type { DeviceEntry } from './pairing/device-entry'
 import type { WebSocketTransport } from '../transports/websocket/ws-transport'
-import { RuntimeRpcDeviceDispatch } from './runtime-rpc-device-dispatch'
+import { RuntimeRpcShareDispatch } from './runtime-rpc-share-dispatch'
 import type { RpcBinarySender } from '../transports/rpc-binary-sender'
 import { readTerminalStreamFrameId } from '../../../../shared/terminal/stream/terminal-stream-protocol'
 import { MOBILE_RPC_METHOD_ALLOWLIST } from './runtime-rpc-mobile-method-allowlist'
@@ -21,12 +16,9 @@ import {
   runtimeClientRelayCapabilities
 } from './runtime-client-relay-dispatch'
 import { WorktreeRemove } from '../../../../shared/rpc-contract/workspaces/worktree-params'
-import {
-  routeOwnerDeviceViewRequest,
-  routePeerViewRequest
-} from '../../../bots/team-share/teammate-peer-view-request'
+import { routeOwnerDeviceViewRequest } from '../../../bots/team-share/teammate-peer-view-request'
 
-export class RuntimeRpcWebSocketDispatch extends RuntimeRpcDeviceDispatch {
+export class RuntimeRpcWebSocketDispatch extends RuntimeRpcShareDispatch {
   // Relay only to configured execution hosts; unreachable targets fail, never run locally. Return null after relay/reply.
   private relayMobileRequest(
     request: RpcRequest,
@@ -139,52 +131,15 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcDeviceDispatch {
     }
     const share = authenticatedSocket?.device.botShare
     if (authenticatedSocket && share) {
-      // A share socket is checked against its own store only, and gets none of a pairing's powers.
-      const shareDevice = this.botShareDevices?.resolveAuthenticatedPrincipal(
-        authenticatedSocket.device.deviceId,
+      await this.dispatchForShare(
+        request,
+        rawMessage,
+        reply,
+        sendBinary,
+        ws,
+        authenticatedSocket,
         share
       )
-      if (!shareDevice) {
-        reply(JSON.stringify(this.buildError(request.id, 'unauthorized', 'Invalid device')))
-        return
-      }
-      const callerScope = botShareCallerScopeOf(shareDevice, authenticatedSocket.clientCapabilities)
-      const route = routePeerViewRequest(
-        request,
-        {
-          scope: callerScope,
-          deviceId: shareDevice.deviceId,
-          view: authenticatedSocket.device.teammateView
-        },
-        this.runtime.bots.list()
-      )
-      if (route.kind === 'refused') {
-        reply(JSON.stringify(this.buildError(request.id, 'forbidden', 'unknown_tab_list_person')))
-        return
-      }
-      if (route.kind === 'quiet') {
-        return
-      }
-      const viewed = route.kind === 'view' ? route : null
-      const deviceId = viewed?.deviceId ?? shareDevice.deviceId
-      const admitted = this.stagedReplies.admit(
-        viewed?.request ?? request,
-        rawMessage,
-        deviceId,
-        reply
-      )
-      if (!admitted) {
-        return
-      }
-      await this.dispatchForDevice(admitted.request, reply, sendBinary, ws, authenticatedSocket, {
-        deviceId,
-        parentDeviceId: shareDevice.parentDeviceId,
-        scope: shareDevice.scope,
-        principal: botSharePrincipalOf(shareDevice),
-        callerScope: viewed?.callerScope ?? callerScope,
-        stager: admitted.stager,
-        ...(viewed ? { view: viewed.view } : {})
-      })
       return
     }
     // E2EE already proves channel identity; request fields cannot substitute credentials.
