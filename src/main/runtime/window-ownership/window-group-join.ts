@@ -108,10 +108,20 @@ export async function joinGroup(
   const rest = joinable(layout, groupId, outside)
   const folds = outside.filter((id) => !rest.includes(id))
   if (rest.length > 0) {
+    const pinned = new Set(layout.tabs.filter((tab) => tab.isPinned).map((tab) => tab.id))
+    const order = layout.groups.find((group) => group.id === groupId)?.tabOrder ?? []
+    // Pinned tabs join the target's pinned run; the rest go to the end.
+    const moves = [
+      ...moveSteps(
+        rest.filter((id) => pinned.has(id)),
+        order.findLast((id) => pinned.has(id)) ?? null
+      ),
+      ...moveSteps(rest.filter((id) => !pinned.has(id)))
+    ]
     const moved = await runCommit(
       ctx,
       ws,
-      { type: 'moveTabs', workspace: workspaceKey, toGroupId: groupId, moves: moveSteps(rest) },
+      { type: 'moveTabs', workspace: workspaceKey, toGroupId: groupId, moves },
       noClaimChange,
       held,
       'claim',
