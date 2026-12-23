@@ -2264,6 +2264,8 @@
       },
       "slashCommandDescriptions": {
         "newChat": "Yeni bir sohbet başlat",
+        "newSession": "Yeni bir oturum başlat",
+        "clearSessionContext": "Oturumu koruyarak bağlamı temizle",
         "compactContext": "Sohbet bağlamını sıkıştır",
         "mcpManage": "MCP sunucularını yönet",
         "model": "Modeli seç",

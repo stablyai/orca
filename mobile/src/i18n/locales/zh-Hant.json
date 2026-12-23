@@ -2437,6 +2437,8 @@
         "mcpManage": "管理 MCP 伺服器",
         "model": "選擇模型",
         "newChat": "開始新聊天",
+        "newSession": "開始新工作階段",
+        "clearSessionContext": "清除上下文並保留目前的工作階段",
         "planSwitch": "切換至計畫模式",
         "buildSwitch": "切換至建置模式",
         "antigravityBoost": "呼叫 Boost 多代理程式編排器處理複雜任務",

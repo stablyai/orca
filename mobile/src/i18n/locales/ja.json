@@ -2284,6 +2284,8 @@
       },
       "slashCommandDescriptions": {
         "newChat": "新しいチャットを開始",
+        "newSession": "新しいセッションを開始",
+        "clearSessionContext": "セッションを維持してコンテキストをクリア",
         "compactContext": "会話のコンテキストを圧縮",
         "mcpManage": "MCP サーバーを管理",
         "model": "モデルを選択",

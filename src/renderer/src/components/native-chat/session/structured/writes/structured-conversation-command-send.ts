@@ -102,7 +102,7 @@ export async function sendStructuredConversationCommand(input: {
     })
     accepted = reply.accepted
     return reply.accepted
-      ? { accepted: true, error: null }
+      ? { accepted: true, error: reply.error && hostCopyMessageText(reply.error) }
       : refused(reply.error && hostCopyMessageText(reply.error), reply.cause)
   } finally {
     input.pending.current = false

@@ -2323,6 +2323,8 @@
       },
       "slashCommandDescriptions": {
         "newChat": "Iniciar um novo chat",
+        "newSession": "Iniciar uma nova sessão",
+        "clearSessionContext": "Limpar o contexto e manter a sessão",
         "compactContext": "Compactar o contexto da conversa",
         "mcpManage": "Gerenciar servidores MCP",
         "model": "Escolher o modelo",

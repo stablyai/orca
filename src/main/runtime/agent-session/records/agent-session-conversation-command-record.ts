@@ -9,8 +9,9 @@ import type { AgentSessionConversationCommandRecord } from '../../../../shared/a
 export type AgentSessionConversationClear = {
   sessionId: string
   fence: number
+  retainProviderHandle: boolean
   command: AgentSessionConversationCommandRecord & {
-    command: 'clear' | 'new'
+    command: 'clear'
     phase: 'committed'
     state: 'completed'
   }
@@ -52,10 +53,7 @@ export function commitConversationClearRecord(
     ...(kept.conversationNameSource === 'user'
       ? kept
       : setAgentSessionRecordConversationName(kept, null, clear.now)),
-    providerHandleChain:
-      source.provider === 'omp' && clear.command.command === 'clear'
-        ? source.providerHandleChain
-        : [],
+    providerHandleChain: clear.retainProviderHandle ? source.providerHandleChain : [],
     lease: { ...source.lease, provenHandleLinkId: null },
     conversationCommand: clear.command,
     providerContextBoundary: providerContextBoundaryForClear(clear),

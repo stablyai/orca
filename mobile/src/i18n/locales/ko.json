@@ -2279,6 +2279,8 @@
       },
       "slashCommandDescriptions": {
         "newChat": "새 채팅 시작",
+        "newSession": "새 세션 시작",
+        "clearSessionContext": "세션을 유지하고 컨텍스트 지우기",
         "compactContext": "대화 컨텍스트 압축",
         "mcpManage": "MCP 서버 관리",
         "model": "모델 선택",

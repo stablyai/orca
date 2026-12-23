@@ -2382,6 +2382,8 @@
       },
       "slashCommandDescriptions": {
         "newChat": "Начать новый чат",
+        "newSession": "Начать новый сеанс",
+        "clearSessionContext": "Очистить контекст и сохранить сеанс",
         "compactContext": "Сжать контекст переписки",
         "mcpManage": "Управлять серверами MCP",
         "model": "Выбрать модель",

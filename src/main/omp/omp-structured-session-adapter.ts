@@ -1,17 +1,28 @@
 import { spawn } from 'node:child_process'
-import { once } from 'node:events'
 import { createInterface } from 'node:readline'
 import type { AcpStructuredLaunch } from '../acp/launch/acp-launch-invocation'
 import { AcpStructuredSessionAdapter } from '../acp/session/acp-structured-session-adapter'
 import type { AcpStructuredSessionAdapterDeps } from '../acp/session/acp-structured-session-adapter-deps'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
+import { sealSharedToolProcessChild } from '../runtime/agent-session/environment/structured-session-child-env'
+import { resolveProviderChildEnv } from '../provider-process/provider-process-launch'
+import { ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import {
+  createStructuredAgentSessionLogger,
+  neverThrowingStructuredAgentSessionLogger,
+  type StructuredAgentSessionLogger
+} from '../native-chat/agent-session-wire/host/structured-agent-session-logger'
 
 export class OmpStructuredSessionAdapter extends AcpStructuredSessionAdapter {
   private readonly readLaunch: AcpStructuredSessionAdapterDeps['readLaunch']
+  private readonly resetLogger: StructuredAgentSessionLogger
 
   constructor(deps: AcpStructuredSessionAdapterDeps) {
     super(deps)
     this.readLaunch = deps.readLaunch
+    this.resetLogger = neverThrowingStructuredAgentSessionLogger(
+      deps.logger ?? createStructuredAgentSessionLogger()
+    )
   }
 
   async resetSessionContext(record: AgentSessionRecord): Promise<void> {
@@ -24,7 +35,7 @@ export class OmpStructuredSessionAdapter extends AcpStructuredSessionAdapter {
       providerHandle: handle
     })
     try {
-      await clearOmpSessionContext(launch, handle.nativeId)
+      await clearOmpSessionContext(launch, handle.nativeId, this.resetLogger)
     } finally {
       await launch.release?.()
     }
@@ -33,9 +44,14 @@ export class OmpStructuredSessionAdapter extends AcpStructuredSessionAdapter {
 
 /** OMP 19.8 exposes resetSessionContext through RPC, not ACP session/prompt. */
 async function clearOmpSessionContext(
-  launch: Pick<AcpStructuredLaunch, 'command' | 'prefixArgs' | 'cwd' | 'env'>,
-  sessionId: string
+  launch: Pick<AcpStructuredLaunch, 'command' | 'prefixArgs' | 'cwd' | 'env' | 'envToDelete'>,
+  sessionId: string,
+  logger: StructuredAgentSessionLogger
 ): Promise<void> {
+  const sealed = sealSharedToolProcessChild(launch.env, [
+    ...launch.envToDelete,
+    ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV
+  ])
   const child = spawn(
     launch.command,
     [
@@ -50,7 +66,7 @@ async function clearOmpSessionContext(
     ],
     {
       cwd: launch.cwd,
-      env: launch.env,
+      env: resolveProviderChildEnv(sealed, {}),
       stdio: ['pipe', 'pipe', 'ignore'],
       windowsHide: true,
       timeout: 30_000,
@@ -58,7 +74,12 @@ async function clearOmpSessionContext(
     }
   )
   const lines = createInterface({ input: child.stdout })
-  const closed = once(child, 'close')
+  let processError: Error | undefined
+  child.on('error', (error) => {
+    processError = error
+  })
+  const { promise: closed, resolve } = Promise.withResolvers<void>()
+  child.once('close', () => resolve())
   child.stdin.on('error', () => child.kill('SIGKILL'))
   const exchange = async () => {
     child.stdin.write('{"id":"state","type":"get_state"}\n')
@@ -90,17 +111,24 @@ async function clearOmpSessionContext(
         throw new Error('OMP could not reset the selected session.')
       }
     }
-    throw new Error('OMP stopped before confirming the context reset.')
+    throw processError ?? new Error('OMP stopped before confirming the context reset.')
   }
   try {
-    const [[code]] = await Promise.all([closed, exchange()])
-    if (code !== 0) {
-      throw new Error('OMP did not exit cleanly after clearing context.')
+    await exchange()
+    await closed
+    if (child.exitCode !== 0 || processError) {
+      logger.warn('OMP exited abnormally after acknowledging the context reset', {
+        scope: 'omp-context-reset',
+        exitCode: child.exitCode,
+        signal: child.signalCode,
+        error: processError
+      })
     }
   } finally {
     lines.close()
     if (child.exitCode === null && child.signalCode === null) {
       child.kill('SIGKILL')
     }
+    await closed
   }
 }

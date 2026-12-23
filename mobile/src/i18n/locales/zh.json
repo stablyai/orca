@@ -2284,6 +2284,8 @@
       },
       "slashCommandDescriptions": {
         "newChat": "开始新聊天",
+        "newSession": "开始新会话",
+        "clearSessionContext": "清空上下文并保留当前会话",
         "compactContext": "压缩对话上下文",
         "mcpManage": "管理 MCP 服务器",
         "model": "选择模型",

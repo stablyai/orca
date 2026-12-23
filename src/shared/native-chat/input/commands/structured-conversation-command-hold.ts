@@ -116,8 +116,8 @@ export function conversationCommandReply(
     input.agentName,
     input.say ?? sayAgentSessionFailureEnglish
   )
-  if (value.state === 'completed' && !error) {
-    return { accepted: true, error: null }
+  if (value.state === 'completed' && (!error || value.command === 'new')) {
+    return { accepted: true, error }
   }
   const cause = structuredAgentSessionCommandHostRefusalCause(value)
   return { accepted: false, error, ...(cause ? { cause } : {}) }

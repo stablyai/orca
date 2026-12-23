@@ -2288,6 +2288,8 @@
       },
       "slashCommandDescriptions": {
         "newChat": "Neuen Chat starten",
+        "newSession": "Neue Sitzung starten",
+        "clearSessionContext": "Kontext zurücksetzen und Sitzung beibehalten",
         "compactContext": "Gesprächskontext komprimieren",
         "mcpManage": "MCP-Server verwalten",
         "model": "Modell auswählen",

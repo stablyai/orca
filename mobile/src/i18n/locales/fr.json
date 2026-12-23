@@ -2349,6 +2349,8 @@
       },
       "slashCommandDescriptions": {
         "newChat": "Démarrer un nouveau chat",
+        "newSession": "Démarrer une nouvelle session",
+        "clearSessionContext": "Effacer le contexte et conserver la session",
         "compactContext": "Compacter le contexte de la conversation",
         "mcpManage": "Gérer les serveurs MCP",
         "model": "Choisir le modèle",

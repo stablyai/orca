@@ -12,10 +12,17 @@ type DescriptionCopy = Record<string, Record<string, (t: Translate) => string>>
 // Why: the shared structured menu ships English; keys match desktop's slash-description tables.
 const STRUCTURED_SLASH_COMMAND_DESCRIPTIONS: DescriptionCopy = {
   new: {
+    'Start a new session': (t) =>
+      t('components.native-chat.slashCommandDescriptions.newSession', 'Start a new session'),
     'Start a new chat': (t) =>
       t('components.native-chat.slashCommandDescriptions.newChat', 'Start a new chat')
   },
   clear: {
+    'Clear context while keeping the session': (t) =>
+      t(
+        'components.native-chat.slashCommandDescriptions.clearSessionContext',
+        'Clear context while keeping the session'
+      ),
     'Clear conversation context': (t) =>
       t('components.native-chat.composer.clearDescription', 'Clear conversation context')
   },
