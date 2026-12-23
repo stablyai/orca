@@ -38,17 +38,6 @@ vi.mock('./plugin-view-renderer-relay', () => ({
   }
 }))
 
-vi.mock('./plugin-view-target', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./plugin-view-target')>()),
-  resolvePluginViewPanel: async (_source: unknown, pluginKey: string) => ({
-    pluginKey,
-    panelId: 'main',
-    title: 'Main',
-    ui: 'components',
-    guestRevision: 'rev'
-  })
-}))
-
 afterEach(() => {
   sent.length = 0
   vi.useRealTimers()
@@ -63,6 +52,14 @@ const drawn = {
   toPNG: () => Buffer.from('png')
 } as unknown as NativeImage
 
+const plugin = {
+  rootDir: '/plugins/p',
+  manifest: {
+    name: 'P',
+    contributes: { panels: [{ id: 'main', title: 'Main', ui: 'components' }] }
+  }
+}
+
 function panelShots(capturePage: () => Promise<NativeImage>, windowShown: () => boolean) {
   const contents = {
     isDestroyed: () => false,
@@ -70,10 +67,14 @@ function panelShots(capturePage: () => Promise<NativeImage>, windowShown: () => 
     getZoomFactor: () => 1,
     capturePage
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a components panel shot reads only the window's renderer, whether it is shown, its guests and its logs.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a components panel shot reads only the window's renderer, whether it is shown, the plugin list, its guests and its logs.
   return createPluginViewDesktop({
     rendererContents: () => contents,
     windowShown,
+    source: {
+      list: async () => [{ pluginKey: 'p', status: 'running' }],
+      findValidPlugin: () => plugin
+    },
     guestsOf: () => [],
     logsSince: () => ({ lines: [], cursor: 'c' })
   } as unknown as PluginViewDesktopDeps)
