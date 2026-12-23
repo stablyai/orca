@@ -165,7 +165,7 @@ describe.skipIf(process.platform === 'win32')('checkout marker identity', () => 
     }
     await git(['worktree', 'add', '-q', join(worktreePath, 'inner'), '-b', 'inner'], repoPath)
 
-    await expect(prepared.guard.verify()).rejects.toThrow(CheckoutIdentityRefusal)
-    await expect(prepared.guard.verify()).rejects.toThrow(NESTED_WORKTREE_REMOVAL_PREFIX)
+    await expect(prepared.verifyBeforeDelete()).rejects.toThrow(CheckoutIdentityRefusal)
+    await expect(prepared.verifyBeforeDelete()).rejects.toThrow(NESTED_WORKTREE_REMOVAL_PREFIX)
   })
 })

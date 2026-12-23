@@ -22,7 +22,6 @@ import {
   type AcceptedCheckoutGuard
 } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import { isAlreadyRemovedWorktreePath } from './worktree-removal-filesystem'
-import { verifyNestedWorktreeOnAcceptedCheckout } from '../../../workspaces/removal/worktree-removal-safety'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
 
 /** A present `.git` marker proves the folder is there and pins which checkout the removal accepted. */
@@ -80,14 +79,6 @@ export async function readRegisteredWorktreeForRemoval(args: {
     worktreePath,
     { ...localOptions, recognizeAnnexLink: true },
     args.accepted
-  ).then((guard) =>
-    verifyNestedWorktreeOnAcceptedCheckout(
-      guard,
-      repoPath,
-      worktreePath,
-      localOptions,
-      hasLocalOptions
-    )
   )
   const checkForced = () =>
     assertWorktreeCleanForRemoval(worktreePath, true, {
