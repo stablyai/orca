@@ -2,6 +2,7 @@ import { collapsedPrefix, sliceAtCodeUnitLimit } from '../../../text/surrogate-s
 
 export const PICKER_DESCRIPTION_MAX_CHARS = 240
 export const PICKER_ARGUMENT_HINT_MAX_CHARS = 80
+export const PICKER_DISPLAY_NAME_MAX_CHARS = 120
 
 /** Bound picker prose to one normalized line of at most `maxChars` code units so skills.discover and agentSession.commands match identically. */
 export function boundPickerText(
