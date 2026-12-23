@@ -45,12 +45,14 @@ export function foldBotSearchText(text: string): FoldedBotSearchText {
     let end = index + (codePoint > 0xffff ? 2 : 1)
     while (end < text.length) {
       const next = text.codePointAt(end)!
-      if (!COMBINING_MARK.test(String.fromCodePoint(next))) {
+      if (next < 128 || !COMBINING_MARK.test(String.fromCodePoint(next))) {
         break
       }
       end += next > 0xffff ? 2 : 1
     }
-    const chunk = foldCluster(text.slice(index, end))
+    const cluster = text.slice(index, end)
+    const chunk =
+      codePoint < 128 && end === index + 1 ? cluster.toLowerCase() : foldCluster(cluster)
     for (let unit = 0; unit < chunk.length; unit += 1) {
       starts.push(index)
       ends.push(end)
