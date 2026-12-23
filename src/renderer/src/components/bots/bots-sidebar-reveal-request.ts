@@ -1,4 +1,4 @@
-import { createContext, useEffect, useRef, type RefObject } from 'react'
+import { createContext, useContext, useEffect } from 'react'
 import { useAppStore } from '@/store'
 import { subscribeAppStoreKeys, useAppStoreFields } from '@/store/use-app-store-keys'
 import {
@@ -11,7 +11,6 @@ import {
   type ScrollToCurrentWorkspaceRevealRequestDetail
 } from '@/lib/workspace/navigation/scroll-to-current-workspace-status'
 import { appStoreActions } from '@/store/actions'
-import type { PendingSidebarWorktreeReveal } from '@/store/slices/ui/ui-slice-contract-core'
 import { readSidebarRevealTarget } from '@/components/sidebar/sidebar-reveal-target-state'
 import {
   handPendingRevealToBots,
@@ -78,7 +77,6 @@ export function requestBotWorkerRename(target: SidebarBotsRevealTarget): void {
 
 export type BotsRevealIntent = {
   sourceKey: string
-  pending: PendingSidebarWorktreeReveal | null
   beginRename: boolean
   keyboardBot: string | undefined
   glow: boolean
@@ -99,30 +97,9 @@ export type LiveBotsRevealRequest = {
   timer?: number
 }
 
-export function disposeBotsRevealRequest(entry: LiveBotsRevealRequest, keepPending: boolean): void {
-  entry.frames.forEach((frame) => window.cancelAnimationFrame(frame))
-  window.clearTimeout(entry.timer)
-  if (keepPending) {
-    entry.intent.beginRename = entry.request.beginRename
-  } else {
-    clearBotsRevealPending(entry.intent)
-  }
-}
-
-export function clearBotsRevealPending(intent: BotsRevealIntent): void {
-  if (intent.pending) {
-    appStoreActions.clearPendingRevealWorktreeId(intent.pending)
-  }
-}
-
 export function readRetainedBotsTarget(intent: BotsRevealIntent): SidebarBotsRevealTarget | null {
   const { pendingRevealWorktree, pendingRevealSidebarRow } = useAppStore.getState()
-  if (
-    performance.now() >= intent.expiresAt ||
-    pendingRevealSidebarRow ||
-    pendingRevealWorktree !== intent.pending ||
-    (intent.pending && !isPendingBotsReveal(intent.pending))
-  ) {
+  if (performance.now() >= intent.expiresAt || pendingRevealWorktree || pendingRevealSidebarRow) {
     return null
   }
   const target = readSidebarRevealTarget()
@@ -131,28 +108,16 @@ export function readRetainedBotsTarget(intent: BotsRevealIntent): SidebarBotsRev
     : null
 }
 
-export function useBotsRevealHandoff({
-  live,
-  retained,
-  entries,
-  homeWorkers,
-  start,
-  stop
-}: {
-  live: RefObject<LiveBotsRevealRequest | null>
-  retained: { current: BotsRevealIntent | null } | null
-  entries: readonly BotsRevealEntry[]
+export function useBotsRevealHandoff(
+  start: (target: SidebarBotsRevealTarget, intent: BotsRevealIntent) => void,
+  entries: readonly BotsRevealEntry[],
   homeWorkers: readonly BotHomeWorkersEntry[]
-  start: (target: SidebarBotsRevealTarget, intent: BotsRevealIntent) => void
-  stop: (entry: LiveBotsRevealRequest | null) => void
-}): void {
-  const handingOff = useRef<PendingSidebarWorktreeReveal | null>(null)
+): void {
+  const retained = useContext(RetainedBotsReveal)
   useEffect(() => {
     const onRequest = (event: Event): void => {
-      const detail =
-        event instanceof CustomEvent
-          ? (event.detail as ScrollToCurrentWorkspaceRevealRequestDetail | undefined)
-          : undefined
+      const detail: ScrollToCurrentWorkspaceRevealRequestDetail | undefined =
+        event instanceof CustomEvent ? event.detail : undefined
       if (detail?.target?.type === 'sidebar-row') {
         return
       }
@@ -161,14 +126,8 @@ export function useBotsRevealHandoff({
       if (target.section !== 'bots' || (keyboardBot && keyboardBot !== target.entryKey)) {
         return
       }
-      const previous = retained?.current
-      stop(live.current)
-      if (previous?.pending && previous.pending !== handingOff.current) {
-        clearBotsRevealPending(previous)
-      }
       start(target, {
         sourceKey: sidebarRevealTargetKey(target),
-        pending: handingOff.current,
         beginRename: Boolean(detail && 'beginRename' in detail && detail.beginRename),
         keyboardBot,
         glow: detail?.highlight !== false,
@@ -178,58 +137,43 @@ export function useBotsRevealHandoff({
     botsRevealListeners++
     window.addEventListener(SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT, onRequest)
     const held = heldWorkerRename
-    const frame =
-      held &&
-      window.requestAnimationFrame(() => {
-        if (heldWorkerRename === held) {
-          held.replay()
+    const suspended = retained?.current
+    const stopWatching = suspended?.beginRename
+      ? watchPendingSidebarRename(
+          () => null,
+          () => {
+            suspended.beginRename = false
+          }
+        )
+      : undefined
+    const frame = window.requestAnimationFrame(() => {
+      stopWatching?.()
+      if (held && heldWorkerRename === held) {
+        held.replay()
+      } else if (suspended && retained?.current === suspended) {
+        retained.current = null
+        const target = readRetainedBotsTarget(suspended)
+        if (target) {
+          start(target, suspended)
         }
-      })
+      }
+    })
     return () => {
       botsRevealListeners--
-      if (frame !== undefined) {
-        window.cancelAnimationFrame(frame)
-      }
+      stopWatching?.()
+      window.cancelAnimationFrame(frame)
       window.removeEventListener(SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT, onRequest)
     }
-  }, [live, retained, start, stop])
+  }, [retained, start])
 
   const pending = useAppStoreFields(['activeView', 'pendingRevealWorktree'], (state) =>
     state.activeView === 'terminal' ? state.pendingRevealWorktree : null
   )
   useEffect(() => {
-    const suspended = retained?.current
-    if (!suspended && (!pending || pending.rowKey)) {
+    if (!pending || pending.rowKey) {
       return
     }
-    const stopWatching =
-      !live.current && suspended?.beginRename
-        ? watchPendingSidebarRename(
-            () => null,
-            () => {
-              suspended.beginRename = false
-            }
-          )
-        : undefined
-    const frame = window.requestAnimationFrame(() => {
-      stopWatching?.()
-      if (suspended && retained?.current === suspended && !live.current) {
-        const target = readRetainedBotsTarget(suspended)
-        if (target) {
-          start(target, suspended)
-          return
-        }
-        retained.current = null
-        clearBotsRevealPending(suspended)
-      }
-      if (!pending || live.current?.intent.pending === pending) {
-        return
-      }
-      handPendingRevealToBots(pending, handingOff)
-    })
-    return () => {
-      stopWatching?.()
-      window.cancelAnimationFrame(frame)
-    }
-  }, [pending, entries, homeWorkers, live, retained, start])
+    const frame = window.requestAnimationFrame(() => handPendingRevealToBots(pending))
+    return () => window.cancelAnimationFrame(frame)
+  }, [pending, entries, homeWorkers])
 }

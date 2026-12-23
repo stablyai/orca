@@ -70,17 +70,9 @@ export function isPendingBotsReveal(request: PendingSidebarWorktreeReveal): bool
   )
 }
 
-export function handPendingRevealToBots(
-  request: PendingSidebarWorktreeReveal,
-  handingOff: { current: PendingSidebarWorktreeReveal | null }
-): void {
-  if (useAppStore.getState().pendingRevealWorktree !== request || !isPendingBotsReveal(request)) {
-    return
-  }
-  handingOff.current = request
-  try {
+export function handPendingRevealToBots(request: PendingSidebarWorktreeReveal): void {
+  if (useAppStore.getState().pendingRevealWorktree === request && isPendingBotsReveal(request)) {
     requestScrollToCurrentWorkspaceReveal({ highlight: request.highlight === true })
-  } finally {
-    handingOff.current = null
+    appStoreActions.clearPendingRevealWorktreeId(request)
   }
 }

@@ -28,7 +28,6 @@ import {
 } from './bots-sidebar-reveal-dom'
 import { startBotsRevealGlow, type BotsRevealGlow } from './bots-sidebar-reveal-glow'
 import {
-  disposeBotsRevealRequest,
   useBotsRevealHandoff,
   RetainedBotsReveal,
   type BotsRevealIntent,
@@ -62,17 +61,19 @@ export function useBotsSidebarReveal(
   })
 
   const stop = useCallback(
-    (entry: LiveBotsRevealRequest | null, keepPending = false) => {
+    (entry: LiveBotsRevealRequest | null, retain = false) => {
+      if (retained && !retain) {
+        retained.current = null
+      }
       if (!entry) {
         return
       }
-      if (live.current === entry) {
-        live.current = null
+      live.current = null
+      entry.frames.forEach((frame) => window.cancelAnimationFrame(frame))
+      window.clearTimeout(entry.timer)
+      if (retain) {
+        entry.intent.beginRename = entry.request.beginRename
       }
-      if (!keepPending && retained?.current === entry.intent) {
-        retained.current = null
-      }
-      disposeBotsRevealRequest(entry, keepPending)
     },
     [retained]
   )
@@ -203,6 +204,7 @@ export function useBotsSidebarReveal(
 
   const start = useCallback(
     (target: SidebarBotsRevealTarget, intent: BotsRevealIntent): void => {
+      stop(live.current)
       beforeRevealRef.current()
       const { collapsedGroups } = useAppStore.getState()
       const preserveFolds = intent.keyboardBot ? collapsedGroups : undefined
@@ -240,10 +242,10 @@ export function useBotsSidebarReveal(
       )
       setRequest(next)
     },
-    [attempt, finish, listRef, retained]
+    [attempt, finish, listRef, retained, stop]
   )
 
-  useBotsRevealHandoff({ live, retained, entries, homeWorkers, start, stop })
+  useBotsRevealHandoff(start, entries, homeWorkers)
 
   // Rows mount as folds open and reads land: look again on each change to the list.
   useEffect(() => {
@@ -272,23 +274,29 @@ export function useBotsSidebarReveal(
     }
   }, [request, listShown, attempt, listRef])
 
-  // What is in front moved (another workspace, tab or view): the request is stale; drop it.
-  useEffect(() => {
-    if (!request) {
-      return
+  // A new request or a different front tab also supersedes a reveal awaiting remount.
+  useLayoutEffect(() => {
+    if (!request && !retained?.current) {
+      return undefined
     }
-    return useAppStore.subscribe((state) => {
+    return useAppStore.subscribe((state, previous) => {
       const entry = live.current
+      const intent = entry?.intent ?? retained?.current
+      if (!intent) {
+        return
+      }
       if (
-        entry?.request.nonce === request.nonce &&
-        ((entry.intent.pending && state.pendingRevealWorktree !== entry.intent.pending) ||
-          sidebarRevealTargetKey(readSidebarRevealTarget()) !== entry.intent.sourceKey)
+        (state.pendingRevealWorktree &&
+          state.pendingRevealWorktree !== previous.pendingRevealWorktree) ||
+        (state.pendingRevealSidebarRow &&
+          state.pendingRevealSidebarRow !== previous.pendingRevealSidebarRow) ||
+        sidebarRevealTargetKey(readSidebarRevealTarget()) !== intent.sourceKey
       ) {
         stop(entry)
-        setRequest((current) => (current?.nonce === request.nonce ? null : current))
+        setRequest(null)
       }
     })
-  }, [request, stop])
+  }, [request, retained, stop])
 
   useEffect(
     () => () => {

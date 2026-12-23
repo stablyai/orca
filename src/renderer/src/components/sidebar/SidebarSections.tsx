@@ -17,7 +17,6 @@ import { SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT } from '@/lib/workspac
 import { useAppStore } from '@/store'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import {
-  clearBotsRevealPending,
   readRetainedBotsTarget,
   RetainedBotsReveal,
   type BotsRevealIntent
@@ -78,16 +77,6 @@ export function SidebarSections({
     () => (retainBots ? { current: null } : null),
     [retainBots]
   )
-  useEffect(
-    () => () => {
-      const intent = retainedReveal?.current
-      if (intent) {
-        retainedReveal.current = null
-        clearBotsRevealPending(intent)
-      }
-    },
-    [retainedReveal]
-  )
   const bots = botsShown && (sidebarOpen || MainSidebarBotsSection.isLoaded() || tabbed) && (
     <SidebarLoadingBoundary section="bots">
       <MainSidebarBotsSection.WithFallback
@@ -132,10 +121,9 @@ export function SidebarSections({
   )
 }
 
-type SectionTab = SidebarSection
 const TAB_STORAGE_KEY = 'orca.sidebar.sectionTab.v1'
 
-function readSavedTab(): SectionTab {
+function readSavedTab(): SidebarSection {
   try {
     const saved = localStorage.getItem(TAB_STORAGE_KEY)
     return saved === 'bots' || saved === 'threads' ? saved : 'projects'
@@ -144,7 +132,7 @@ function readSavedTab(): SectionTab {
   }
 }
 
-function saveTab(tab: SectionTab): void {
+function saveTab(tab: SidebarSection): void {
   try {
     localStorage.setItem(TAB_STORAGE_KEY, tab)
   } catch {
@@ -152,7 +140,7 @@ function saveTab(tab: SectionTab): void {
   }
 }
 
-function readPendingTab(): SectionTab | undefined {
+function readPendingTab(): SidebarSection | undefined {
   const { pendingRevealWorktree, pendingRevealSidebarRow, agentSendPopoverTargetMode } =
     useAppStore.getState()
   if (pendingRevealSidebarRow) {
@@ -178,8 +166,8 @@ function SidebarSectionTabs({
   sections,
   visible
 }: {
-  panels: Record<SectionTab, ReactNode>
-  sections: readonly SectionTab[]
+  panels: Record<SidebarSection, ReactNode>
+  sections: readonly SidebarSection[]
   visible: boolean
 }): React.JSX.Element {
   const t = useTranslate()
@@ -199,7 +187,7 @@ function SidebarSectionTabs({
   useEffect(() => saveTab(selectedTab), [selectedTab])
 
   useLayoutEffect(() => {
-    const selectRevealTab = (section: SectionTab | 'none' | undefined): void => {
+    const selectRevealTab = (section: SidebarSection | 'none' | undefined): void => {
       if ((section === 'projects' && projectsAvailable) || (section === 'bots' && botsAvailable)) {
         setTab(section)
       }

@@ -160,15 +160,11 @@ export async function reopenThread(
       session: prepared,
       commandOverride: current.settings?.agentCmdOverrides?.[session.agent]
     })
+    const activation = { executionHostId: host, revealInSidebar: false, clearSidebarFilters: false }
     // Terminal creation dispatches by ID. Select the saved copy only when the default route differs.
     if (resumeHost(worktreeId) !== host) {
       const activated = intent.navigate(() =>
-        activateAndRevealWorkspace(worktreeId, {
-          executionHostId: host,
-          providesInitialSurface: true,
-          revealInSidebar: false,
-          clearSidebarFilters: false
-        })
+        activateAndRevealWorkspace(worktreeId, { ...activation, providesInitialSurface: true })
       )
       if (activated === false || cancelled() || resumeHost(worktreeId) !== host) {
         throw new Error(translate('threads.moved', 'Workspace host changed. Try again.'))
@@ -177,19 +173,11 @@ export async function reopenThread(
     await launchAiVaultSessionAndReveal(
       { agent: session.agent, worktreeId, ...startup, deferWorkspaceSelection: true },
       undefined,
-      (workspaceId) => {
-        if (
-          !cancelled() &&
-          !intent.moved() &&
-          selectFrontTab(useAppStore.getState())?.id === selectFrontTab(initial)?.id
-        ) {
-          activateAndRevealWorkspace(workspaceId, {
-            executionHostId: host,
-            revealInSidebar: false,
-            clearSidebarFilters: false
-          })
-        }
-      }
+      () =>
+        !cancelled() &&
+        !intent.moved() &&
+        selectFrontTab(useAppStore.getState())?.id === selectFrontTab(initial)?.id,
+      activation
     )
   } catch (error) {
     if (delegated || !superseded()) {
