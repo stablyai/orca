@@ -63,6 +63,7 @@ export function useQuiboFleet(
   const requestCountRef = useRef(0)
   const shownRequestRef = useRef(new Map<string, number>())
   const lastOtherOrgsRef = useRef(new Map<string, readonly QuiboOrgSnapshot[]>())
+  const runningReadsRef = useRef(new Map<string, Map<string, Promise<QuiboOrgSnapshot | null>>>())
 
   const readComputer = useCallback(
     async ({ id, target, connection }: QuiboComputerOption, rereadAll: boolean): Promise<void> => {
@@ -70,6 +71,7 @@ export function useQuiboFleet(
         setReadings((prev) => ({ ...prev, [id]: { ...(prev[id] ?? NO_READINGS), ...patch } }))
       // Why: forget a dropped computer's items, so a reconnect does not show them before fresh ones arrive.
       if (connection !== 'connected') {
+        runningReadsRef.current.delete(id)
         setReadings((prev) => (prev[id] ? { ...prev, [id]: dropReadingItems(prev[id]) } : prev))
       }
       const request = ++requestCountRef.current
@@ -99,10 +101,24 @@ export function useQuiboFleet(
           getQuiboOrgSnapshotRpc(target, name).catch(() => null)
         // Why: other orgs' snapshots feed their badges; only ones whose waiting items changed are read.
         const last = rereadAll ? [] : (lastOtherOrgsRef.current.get(id) ?? [])
+        const running =
+          runningReadsRef.current.get(id) ?? new Map<string, Promise<QuiboOrgSnapshot | null>>()
+        runningReadsRef.current.set(id, running)
+        // Why: a reconnect starts several readings at once, and each would read the same change.
+        const loadOther = (name: string): Promise<QuiboOrgSnapshot | null> => {
+          const marker = orgs.find((org) => org.name === name)?.needsYouMarker
+          if (rereadAll || !marker) {
+            return loadSnapshot(name)
+          }
+          const key = JSON.stringify([name, marker])
+          const read = running.get(key) ?? loadSnapshot(name).finally(() => running.delete(key))
+          running.set(key, read)
+          return read
+        }
         const [snapshot, ...others] = await Promise.all([
           orgName ? loadSnapshot(orgName) : null,
           ...planOtherOrgReads(orgs, orgName, last).map(
-            (read) => read.kept ?? loadSnapshot(read.orgName)
+            (read) => read.kept ?? loadOther(read.orgName)
           )
         ])
         if (preferredOrgRef.current === preferredOrgName && isNewest()) {
