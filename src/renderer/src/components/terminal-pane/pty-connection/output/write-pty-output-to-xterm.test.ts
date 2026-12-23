@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { deliverTerminalDataWithDeferredCredit } from '@/lib/pane-manager/terminal-output/terminal-delivery-credit'
 import { getTerminalOutputMaxQueueChars } from '@/lib/pane-manager/terminal-output/pane-terminal-output-queue-registry'
 import { createDiscardedPixelSizeQueryResponder } from '../../emulation/terminal-capability-replies'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
@@ -163,6 +164,115 @@ describe('native Windows synchronized-output frames', () => {
     write('\x1b[?25l\x1b[13;4H\x1b[?25h')
     vi.advanceTimersByTime(0)
     expect(writes.join('')).toContain('\x1b[13;4H\x1b[?25h')
+  })
+
+  it('keeps a pre-frame restore with the held frame instead of exposing its transient cursor show', () => {
+    const { write, writes } = createNativeWindowsPane()
+    const frameA = `${BSU}\x1b[?25l\x1b[10;8Hframe A\x1b[?25h${ESU}`
+    const restore = '\x1b[?25l\x1b[13;4H\x1b[?25h'
+    const frameB = `${BSU}\x1b[?25l\x1b[1;1Hframe B\x1b[?25h${ESU}`
+    write(frameA)
+    vi.advanceTimersByTime(80)
+    expect(writes).toEqual([])
+
+    // Main can merge the late restore with the next frame in one delivery.
+    write(`${restore}${frameB}`)
+    vi.advanceTimersByTime(30)
+
+    expect(writes).toEqual([`${BSU}\x1b[?25l\x1b[10;8Hframe A${ESU}${restore}`])
+    expect(writes.join('')).not.toContain('frame B')
+  })
+
+  it('keeps a split pre-frame restore with the held frame', () => {
+    const { write, writes } = createNativeWindowsPane()
+    const frameA = `${BSU}\x1b[?25l\x1b[10;8Hframe A\x1b[?25h${ESU}`
+    const restore = '\x1b[?25l\x1b[13;4H\x1b[?25h'
+    const frameB = `${BSU}\x1b[?25l\x1b[1;1Hframe B\x1b[?25h${ESU}`
+    write(frameA)
+    vi.advanceTimersByTime(80)
+    write('\x1b[?25l\x1b[13;')
+    vi.advanceTimersByTime(30)
+    expect(writes).toEqual([])
+
+    write(`4H\x1b[?25h${frameB}`)
+    vi.advanceTimersByTime(30)
+
+    expect(writes).toEqual([`${BSU}\x1b[?25l\x1b[10;8Hframe A${ESU}${restore}`])
+    expect(writes.join('')).not.toContain('frame B')
+  })
+
+  it('bounds the superseding flush at the foreground size guard and preserves byte order and delivery credits', () => {
+    const frameA = (marker: string) => `${BSU}\x1b[?25l\x1b[10;8H${marker}\x1b[?25h${ESU}`
+    const frameB = `${BSU}\x1b[?25l\x1b[1;1Hframe B\x1b[?25h${ESU}`
+    const sendDeliveries = (
+      write: (data: string) => void,
+      chunks: string[],
+      completed: number[]
+    ): void => {
+      chunks.forEach((chunk, index) => {
+        deliverTerminalDataWithDeferredCredit(
+          () => completed.push(index + 1),
+          () => write(chunk)
+        )
+      })
+      deliverTerminalDataWithDeferredCredit(
+        () => completed.push(chunks.length + 1),
+        () => write(frameB)
+      )
+    }
+
+    // Above the 256 KiB guard: a held frame plus 18 sixteen-KiB chunks stays off the synchronous path.
+    {
+      const { write, writes } = createNativeWindowsPane()
+      const completed: number[] = []
+      deliverTerminalDataWithDeferredCredit(
+        () => completed.push(0),
+        () => write(frameA('frame A'))
+      )
+      const chunks = Array.from({ length: 18 }, (_, index) => {
+        const marker = `chunk ${index}:`
+        return `${marker}${'x'.repeat(16 * 1024 - marker.length)}`
+      })
+      sendDeliveries(write, chunks, completed)
+
+      expect(writes).toEqual([])
+      expect(completed).toEqual([])
+      vi.advanceTimersByTime(1000)
+      vi.advanceTimersByTime(500)
+
+      expect(completed).toEqual(Array.from({ length: 20 }, (_, index) => index))
+      const output = writes.join('')
+      const markers = ['frame A', ...chunks.map((_, index) => `chunk ${index}:`), 'frame B']
+      let previousIndex = -1
+      for (const marker of markers) {
+        const markerIndex = output.indexOf(marker, previousIndex + 1)
+        expect(markerIndex).toBeGreaterThan(previousIndex)
+        previousIndex = markerIndex
+      }
+    }
+
+    // At the guard: the same held-frame shape flushes synchronously and credits only what it painted.
+    {
+      const { write, writes } = createNativeWindowsPane()
+      const completed: number[] = []
+      deliverTerminalDataWithDeferredCredit(
+        () => completed.push(0),
+        () => write(frameA('frame A'))
+      )
+      const chunks = Array.from({ length: 15 }, (_, index) => {
+        const marker = `chunk ${index}:`
+        return `${marker}${'x'.repeat(16 * 1024 - marker.length)}`
+      })
+      sendDeliveries(write, chunks, completed)
+
+      expect(writes.length).toBeGreaterThan(0)
+      expect(writes.join('')).not.toContain('frame B')
+      expect(completed).toEqual(Array.from({ length: chunks.length + 1 }, (_, index) => index))
+      vi.advanceTimersByTime(1000)
+      vi.advanceTimersByTime(500)
+      expect(completed).toEqual(Array.from({ length: chunks.length + 2 }, (_, index) => index))
+      expect(writes.join('')).toContain('frame B')
+    }
   })
 
   it('waits for restoration when an unmatched end precedes a complete frame', () => {

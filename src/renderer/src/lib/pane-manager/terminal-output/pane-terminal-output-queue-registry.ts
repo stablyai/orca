@@ -43,6 +43,8 @@ export type WriteTerminalOutputOptions = {
   holdForeground?: boolean
   /** A new DEC 2026 synchronized frame started in this delivery; a prior finished frame's late cursor restore is superseded. */
   supersedesPendingCursorRestore?: boolean
+  /** Leading chars in `data` before that new frame's start marker; they still belong with the prior finished frame (e.g. its cursor restore). */
+  newSynchronizedFramePrefixChars?: number
 }
 
 type QueueChunk = {

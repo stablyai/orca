@@ -7,7 +7,10 @@ import { forceFullViewportPresent } from '@/lib/pane-manager/terminal-rendering/
 import { CLIENT_PLATFORM } from '@/lib/workspace/creation/new-workspace'
 
 import { FOREGROUND_SYNCHRONIZED_FRAME_INTERACTIVE_WINDOW_MS } from './foreground-output-budgets'
-import { scanSynchronizedOutput } from '../../../../../../shared/terminal/protocol/escape/terminal-synchronized-output-scan'
+import {
+  SYNCHRONIZED_OUTPUT_START_SEQUENCE,
+  scanSynchronizedOutput
+} from '../../../../../../shared/terminal/protocol/escape/terminal-synchronized-output-scan'
 import { shouldWritePtyOutputForeground } from './foreground-output-visibility'
 import { containsCursorRestore } from '../../../../../../shared/terminal/protocol/escape/terminal-cursor-restore'
 import { containsHiddenStartupRendererQuery } from './hidden-startup-renderer-query'
@@ -45,16 +48,26 @@ export function bindWritePtyOutputToXterm(session: ConnectPanePtySession): void 
       session.canUseHiddenOutputSnapshot(ptyId) &&
       session.shouldSnapshotHiddenCodexOutput &&
       (opts?.hiddenStartupRendererQuery === true || containsHiddenStartupRendererQuery(data))
+    const synchronizedForegroundMarkerTail = session.synchronizedForegroundMarkerTail
     const synchronizedForegroundScan =
       session.shouldProtectNativeWindowsSynchronizedOutput && foreground
         ? scanSynchronizedOutput(
             data,
-            session.synchronizedForegroundMarkerTail,
+            synchronizedForegroundMarkerTail,
             session.synchronizedForegroundOutputActive,
             session.synchronizedForegroundFrameTogglesCursor === true
           )
         : null
     const synchronizedOutputStarted = synchronizedForegroundScan?.started === true
+    const newSynchronizedFramePrefixChars = synchronizedOutputStarted
+      ? (() => {
+          const scanText = `${synchronizedForegroundMarkerTail}${data}`
+          const startIndex = scanText.indexOf(SYNCHRONIZED_OUTPUT_START_SEQUENCE)
+          return startIndex < synchronizedForegroundMarkerTail.length
+            ? 0
+            : startIndex - synchronizedForegroundMarkerTail.length
+        })()
+      : undefined
     const synchronizedOutputEnded = synchronizedForegroundScan?.ended === true
     const synchronizedForegroundOutput =
       synchronizedForegroundScan !== null &&
@@ -174,7 +187,8 @@ export function bindWritePtyOutputToXterm(session: ConnectPanePtySession): void 
           synchronizedForegroundScan.unmatchedEnd ||
           synchronizedForegroundScan.endedFrameTogglesCursor),
       holdForeground,
-      supersedesPendingCursorRestore: synchronizedOutputStarted
+      supersedesPendingCursorRestore: synchronizedOutputStarted,
+      ...(newSynchronizedFramePrefixChars !== undefined ? { newSynchronizedFramePrefixChars } : {})
     })
   }
 

@@ -65,8 +65,27 @@ export function writeTerminalOutputImpl(
   if (options.foreground && options.supersedesPendingCursorRestore === true) {
     const pending = queuedByTerminal.get(terminal)
     if (pending?.foregroundCoalesce === true && pending.foregroundHold !== true) {
-      clearForegroundRelease(pending)
-      flushTerminalOutputImpl(terminal)
+      const prefixChars = options.newSynchronizedFramePrefixChars ?? 0
+      const prefix = prefixChars > 0 ? data.slice(0, prefixChars) : ''
+      if (pending.queuedChars + prefix.length <= SYNC_FOREGROUND_FLUSH_CHARS) {
+        if (prefix) {
+          // Why: a restore before the new frame's start marker belongs with the prior frame; flushing without it would expose that frame's transient cursor show.
+          enqueueChunk(pending, prefix, {
+            foreground: true,
+            forceForegroundRefresh: options.forceForegroundRefresh,
+            followupForegroundRefresh: options.followupForegroundRefresh,
+            shouldRefreshForegroundSynchronously: options.shouldRefreshForegroundSynchronously,
+            stripTransientCursorShows: options.stripTransientCursorShows,
+            beforeWrite: options.beforeWrite
+          })
+        }
+        clearForegroundRelease(pending)
+        flushTerminalOutputImpl(terminal)
+        if (prefix) {
+          data = data.slice(prefix.length)
+        }
+      }
+      options = { ...options, supersedesPendingCursorRestore: false }
     }
   }
 
