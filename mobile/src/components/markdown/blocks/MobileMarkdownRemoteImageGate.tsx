@@ -104,7 +104,7 @@ export function MobileMarkdownRemoteImageGate({
               {trimmedAlt}
             </Text>
           ) : null}
-          <Text style={styles.host} numberOfLines={1}>
+          <Text style={styles.host} numberOfLines={inTable ? undefined : 1}>
             {remote.displayHost}
           </Text>
         </View>
