@@ -2304,7 +2304,10 @@
       },
       "worktreeCardStyle": {
         "prFocused": "Foco em PR",
-        "minimal": "Minimalista"
+        "minimal": "Minimalista",
+        "preview": "Prévia",
+        "sampleTitle": "Corrigir o total da compra",
+        "sampleAgentMessage": "Os totais agora incluem impostos"
       },
       "warpThemes": {
         "couldNotReadFile": "Não foi possível ler o arquivo.",
@@ -8525,7 +8528,7 @@
             },
             "worktreeCardStyle": {
               "title": "Estilo dos cartões",
-              "description": "Escolha a aparência dos cartões de espaço de trabalho na barra lateral."
+              "description": "Aparência dos cartões de espaço de trabalho."
             },
             "appRail": {
               "title": "Barra de apps",

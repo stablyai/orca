@@ -1424,7 +1424,10 @@
       },
       "worktreeCardStyle": {
         "prFocused": "PR 優先",
-        "minimal": "極簡"
+        "minimal": "極簡",
+        "preview": "預覽",
+        "sampleTitle": "修正結帳總額",
+        "sampleAgentMessage": "總額現已含稅"
       },
       "warpThemes": {
         "couldNotReadFile": "無法讀取檔案。",
@@ -13305,7 +13308,7 @@
             },
             "worktreeCardStyle": {
               "title": "卡片樣式",
-              "description": "選擇側邊欄中工作區卡片的外觀。"
+              "description": "工作區卡片的外觀。"
             },
             "appRail": {
               "title": "應用程式導覽列",

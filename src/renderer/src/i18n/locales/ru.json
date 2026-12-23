@@ -1513,7 +1513,10 @@
       },
       "worktreeCardStyle": {
         "minimal": "Минимальный",
-        "prFocused": "С упором на PR"
+        "prFocused": "С упором на PR",
+        "preview": "Предпросмотр",
+        "sampleTitle": "Исправить итог заказа",
+        "sampleAgentMessage": "Итоги теперь включают налог"
       },
       "warpThemes": {
         "couldNotReadFile": "Не удалось прочитать файл.",
@@ -13804,7 +13807,7 @@
             },
             "worktreeCardStyle": {
               "title": "Стиль карточек",
-              "description": "Выберите, как карточки рабочих пространств выглядят на боковой панели."
+              "description": "Как выглядят карточки рабочих пространств."
             },
             "appRail": {
               "title": "Панель приложения",
