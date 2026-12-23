@@ -29,13 +29,7 @@ const TREE_VERDICT_TRUST: Record<DescendantTreeVerdict, number> = {
   exited: 2
 }
 
-type ReapableChild = Pick<ProviderChild, 'pid' | 'kill' | 'leaderExited' | 'groupVerdict'> &
-  Partial<
-    Pick<
-      ProviderChild,
-      'connected' | 'refreshProtected' | 'requestNativeClose' | 'remainingRefreshMs'
-    >
-  >
+type ReapableChild = Pick<ProviderChild, 'pid' | 'kill' | 'leaderExited'>
 
 // A missing or exited root may have reparented descendants; its walk cannot prove an empty tree.
 function admissibleTree(
@@ -250,20 +244,6 @@ export function createClaudeChildTreeReaper(
     if (!snapshots) {
       return windowsJudge.judge(rootPid)
     }
-    if (child.refreshProtected) {
-      void (child.requestNativeClose ? child.requestNativeClose('reap') : child.kill('SIGKILL'))
-      await captureOnce()
-      if (!snapshot || snapshot.descendants.length === 0) {
-        return child.groupVerdict === 'exited' || (snapshot && exited()) ? 'exited' : 'unverifiable'
-      }
-      const fb = child.connected === false || child.groupVerdict === 'exited'
-      const waitMs = fb && !exited() ? (child.remainingRefreshMs?.() ?? 0) : 0
-      await (waitMs > 0 ? new Promise((r) => setTimeout(r, waitMs)) : undefined)
-      const opts = { requireIdentityBeforeSignal: true, ...(fb ? {} : { sendSignal: () => {} }) }
-      return fb && deps.terminateDescendants
-        ? deps.terminateDescendants(snapshot)
-        : terminateDescendantSnapshotWithVerdict(snapshot, opts)
-    }
     await captureOnce()
     if (!snapshot) {
       killRoot()
@@ -317,11 +297,7 @@ export function createClaudeChildTreeReaper(
     },
     get treeUnobservable() {
       // Also before a post-exit capture records it: no capture of an exited root is ever admitted.
-      const nativeAbsent = child.refreshProtected === true && child.groupVerdict === 'exited'
-      return (
-        (snapshots ? !observed && !nativeAbsent : windowsJudge.isUnobservable(child.pid)) &&
-        exited()
-      )
+      return (snapshots ? !observed : windowsJudge.isUnobservable(child.pid)) && exited()
     }
   }
 }

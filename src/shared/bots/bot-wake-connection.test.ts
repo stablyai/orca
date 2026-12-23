@@ -33,6 +33,7 @@ const BOT_FIELD_WAKE_CLASSIFICATION: Record<keyof Bot, 'wake' | 'other'> = {
   shares: 'other',
   slack: 'wake',
   slackApps: 'wake',
+  slackPending: 'other',
   linear: 'wake',
   linearWorkspaces: 'wake',
   github: 'wake',
