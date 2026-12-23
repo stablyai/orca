@@ -12,6 +12,7 @@ import {
   type WorkerPresenceRow
 } from '../../db/worker-presence/worker-presence-store'
 import {
+  clearPersistentWorkerIdle,
   isDeclaredIdleRest,
   recordPersistentWorkerPause
 } from '../../db/worker-presence/persistent-worker-store'
@@ -252,8 +253,13 @@ function reconcileWorkerReport(
     runLifecycleWriteTransaction(db.db, 'accept_worker_pause', () => {
       writeWorkerPresence(db, dispatchId, decided(undefined))
       recordPersistentWorkerPause(db, dispatchId, row.generation)
+      clearPersistentWorkerIdle(db, dispatchId)
     })
     return false
+  }
+  // Any other decided rest uses up the declaration, so no later turn can inherit it.
+  if (rest.reason !== 'background-wait') {
+    clearPersistentWorkerIdle(db, dispatchId)
   }
   const finishedMail =
     rest.reason === 'finished'

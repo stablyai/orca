@@ -31,7 +31,7 @@ export function declarePersistentWorkerIdle(
   )
 }
 
-/** A new turn ends the pause. */
+/** A declaration is good for one rest: a new turn or a decided rest uses it up. */
 export function clearPersistentWorkerIdle(db: OrchestrationDb, dispatchId: string): void {
   db.db
     .prepare(
@@ -53,10 +53,15 @@ export function isDeclaredIdleRest(
       'SELECT idle_declared_at_ms, idle_after_mail FROM persistent_workers WHERE dispatch_id = ?'
     )
     .get(dispatchId)
+  // A rest seen without its mail (background work ending) is judged by what has been taken by now.
+  const mailTaken =
+    rest.latestCoordinatorSequence ??
+    readCoordinatorMailSnapshot(db, dispatchId).latestCoordinatorSequence ??
+    0
   return (
     typeof row?.idle_declared_at_ms === 'number' &&
     (rest.turnStartedAt === undefined || row.idle_declared_at_ms >= rest.turnStartedAt) &&
-    (rest.latestCoordinatorSequence ?? 0) <= Number(row.idle_after_mail ?? 0)
+    mailTaken <= Number(row.idle_after_mail ?? 0)
   )
 }
 

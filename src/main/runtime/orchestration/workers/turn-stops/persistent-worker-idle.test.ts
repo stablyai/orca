@@ -43,13 +43,19 @@ function runTurn(
     mailAfter?: boolean
     replayWorking?: boolean
     quiet?: boolean
+    /** Neither the turn's start edge nor its start time was seen. */
+    unseenStart?: boolean
+    /** The rest carries no coordinator mail watermark, as when background work ends. */
+    noMailWatermark?: boolean
   } = {}
 ): boolean {
   const deps = { getDb: () => db, isWaitingForMail: () => false, notify: () => {} }
   const target = { kind: 'local' as const, dispatch: db.getDispatchContextById(dispatchId)! }
   turn += 1
   const turnStartedAt = turn * 1_000
-  observeWorker(db, target, { presence: 'working', newTurn: true }, deps)
+  if (!options.unseenStart) {
+    observeWorker(db, target, { presence: 'working', newTurn: true }, deps)
+  }
   if (options.declare) {
     declarePersistentWorkerIdle(db, dispatchId, turnStartedAt + 1)
   }
@@ -79,8 +85,8 @@ function runTurn(
         from: 'term_worker',
         reason: options.reason ?? 'finished',
         lastOutput: undefined,
-        turnStartedAt,
-        latestCoordinatorSequence
+        turnStartedAt: options.unseenStart ? undefined : turnStartedAt,
+        latestCoordinatorSequence: options.noMailWatermark ? undefined : latestCoordinatorSequence
       }
     },
     deps
@@ -94,7 +100,14 @@ it('stays quiet only for the turn a persistent worker declared as a pause', () =
   expect(runTurn()).toBe(true)
   expect(runTurn({ declare: true, reason: 'errored' })).toBe(true)
   expect(runTurn({ declare: true, mailAfter: true })).toBe(true)
+  expect(runTurn({ declare: true, mailAfter: true, noMailWatermark: true })).toBe(true)
   expect(db.getDispatchContextById(dispatchId)?.id).toBe(dispatchId)
+})
+
+it('does not let a later turn inherit a declaration when its start was never seen', () => {
+  markPersistentWorker(db, dispatchId)
+  expect(runTurn({ declare: true })).toBe(false)
+  expect(runTurn({ unseenStart: true })).toBe(true)
 })
 
 it('keeps one-shot workers reporting, since they cannot declare a pause', () => {
