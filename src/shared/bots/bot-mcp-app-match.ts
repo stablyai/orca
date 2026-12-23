@@ -2,23 +2,36 @@
 import { botToolUrlOrigin } from '../bot-tools'
 import { BOT_MCP_APPS, botMcpAppUrl, parseWebUrl, type BotMcpApp } from './bot-mcp-apps'
 
-/**
- * Whether a saved URL is the app's own server: one of its sites, whatever the path, so an older or
- * scoped address still counts. An app at a host the user types is known by its path.
- */
-function isBotMcpAppUrl(app: BotMcpApp, saved: string): boolean {
-  const { variable } = app
+/** One of the app's own sites, whatever the path, so an older or scoped address still counts. */
+function isAtAppSite({ url, variable }: BotMcpApp, saved: string): boolean {
   if (variable && !('choices' in variable)) {
-    const path = new URL(saved).pathname.replace(/\/$/, '')
-    return path.endsWith(new URL(botMcpAppUrl(app)).pathname)
+    return false
   }
   const sites = variable ? variable.choices.map((choice) => choice.value) : [undefined]
   // React Native's URL.origin keeps capitals and the default port.
   const origin = botToolUrlOrigin(saved)
-  return sites.some((site) => botToolUrlOrigin(botMcpAppUrl(app, site)) === origin)
+  return sites.some((site) => botToolUrlOrigin(botMcpAppUrl({ url, variable }, site)) === origin)
+}
+
+/** An app at a host the user types is known by its path. */
+function isAtTypedHost(app: BotMcpApp, saved: URL): boolean {
+  return (
+    app.variable !== undefined &&
+    !('choices' in app.variable) &&
+    saved.pathname.replace(/\/$/, '').endsWith(new URL(botMcpAppUrl(app)).pathname)
+  )
 }
 
 /** The listed app a tool's saved address belongs to; its name on the bot proves nothing. */
 export function botMcpAppAt(url: string): BotMcpApp | null {
-  return (parseWebUrl(url) && BOT_MCP_APPS.find((app) => isBotMcpAppUrl(app, url))) ?? null
+  const saved = parseWebUrl(url)
+  if (!saved) {
+    return null
+  }
+  // A vendor's own host settles it before a path any host could have.
+  return (
+    BOT_MCP_APPS.find((app) => isAtAppSite(app, url)) ??
+    BOT_MCP_APPS.find((app) => isAtTypedHost(app, saved)) ??
+    null
+  )
 }
