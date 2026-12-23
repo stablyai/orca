@@ -103,10 +103,10 @@ export function structuredAgentSessionTurnFailureDetail(
       }
       const text =
         agentSessionFailureDetailText(fact) ?? providerFrameReadableText(body.providerFrame)
-      return text ? detailLine(text) : undefined
+      return text ? providerDetailLine(text) : undefined
     }
     const text = rawProviderErrorText(body)
-    const line = text ? detailLine(text) : undefined
+    const line = text ? providerDetailLine(text) : undefined
     if (line) {
       return line
     }
@@ -121,10 +121,11 @@ export function structuredAgentSessionFailureDetail(failure: unknown): string | 
     fact?.kind === 'providerRetrying' || fact?.kind === 'notSignedIn'
       ? undefined
       : agentSessionFailureDetailText(fact)
-  return text ? detailLine(text) : undefined
+  return text ? providerDetailLine(text) : undefined
 }
 
-function detailLine(text: string): string | undefined {
+/** A provider's own words for a run's Details, redacted and on one line. */
+export function providerDetailLine(text: string): string | undefined {
   return failureLine(text.replace(/\s+/g, ' ')) || undefined
 }
 

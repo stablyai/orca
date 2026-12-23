@@ -6,6 +6,7 @@ import {
   runAgentTurn,
   type AutomationRunAgentEvidence
 } from './automation-run-agent-evidence'
+import { createRuntimeAutomationRunTerminalObserver } from './runtime-terminal-run-observer'
 
 const SENT_AT = 1_000_000
 const HELD_MS = 30_000
@@ -101,4 +102,93 @@ it('keeps the newest finished turn when its row clears before an older login fai
     reply: { text: 'Finished', truncated: true }
   })
   watch.stop()
+})
+
+it("settles a terminal run by how its agent's last turn ended", async () => {
+  type Rows = Parameters<typeof makeEvidence>[0]
+  const ended = (at: number, mainAgent: Partial<NonNullable<Rows[number]['mainAgent']>>): Rows => [
+    {
+      agentType: 'claude',
+      state: 'done',
+      stateStartedAt: at,
+      mainAgent: { state: 'done', stateStartedAt: at, ...mainAgent }
+    }
+  ]
+  const settle = (evidence: AutomationRunAgentEvidence) =>
+    createRuntimeAutomationRunTerminalObserver(
+      {
+        getTerminalHandleForPaneKey: () => 'term-1',
+        waitForTerminal: async () => ({ satisfied: true }),
+        readTerminal: async () => ({ tail: ['screen'] }),
+        canOpenRunTerminals: () => true
+      },
+      evidence
+    ).observeCompletion('term-1', { signal: new AbortController().signal, run: makeRun() })
+  const limited = ended(SENT_AT + 1, {
+    outcome: 'failure',
+    failure: { error: 'rate_limit', message: "You've hit your limit \u00b7 resets 3pm" }
+  })
+  const succeeded = ended(SENT_AT + 2, { outcome: 'success' })
+
+  expect(await settle(makeEvidence(limited))).toMatchObject({
+    status: 'dispatch_failed',
+    error: 'Claude stopped on an error before it finished this run.',
+    providerDetail: "You've hit your limit \u00b7 resets 3pm"
+  })
+  expect(await settle(makeEvidence(succeeded))).toMatchObject({ status: 'completed', error: null })
+  expect(await settle(makeEvidence(ended(SENT_AT + 1, { outcome: 'cancellation' })))).toMatchObject(
+    { status: 'dispatch_failed', errorCode: 'agentInterrupted' }
+  )
+
+  // Automatic account switching goes on with the limited turn's work.
+  let rows = limited
+  const switched: AutomationRunAgentEvidence = {
+    ...makeEvidence([]),
+    getAgentStatusRowsForPane: () => rows,
+    awaitLimitSwitch: async () => {
+      rows = succeeded
+      return { outcome: 'moved', continued: true }
+    }
+  }
+  expect(await settle(switched)).toMatchObject({ status: 'completed', error: null })
+})
+
+it('does not complete a switched run before its restarted agent reports', async () => {
+  const stop = new AbortController()
+  let rows: Parameters<typeof makeEvidence>[0] = [
+    {
+      agentType: 'claude',
+      state: 'done',
+      stateStartedAt: SENT_AT + 1,
+      mainAgent: {
+        state: 'done',
+        stateStartedAt: SENT_AT + 1,
+        outcome: 'failure',
+        failure: { error: 'rate_limit' }
+      }
+    }
+  ]
+  const observer = createRuntimeAutomationRunTerminalObserver(
+    {
+      getTerminalHandleForPaneKey: () => 'term-2',
+      waitForTerminal: async () => ({ satisfied: true }),
+      readTerminal: async () => ({ tail: ['screen'] }),
+      canOpenRunTerminals: () => true
+    },
+    {
+      ...makeEvidence([]),
+      getAgentStatusRowsForPane: () => rows,
+      awaitLimitSwitch: async () => {
+        rows = []
+        return { outcome: 'moved', continued: true }
+      },
+      agentCommandsForRun: () => {
+        stop.abort()
+        return ['claude']
+      }
+    }
+  )
+  await expect(
+    observer.observeCompletion('term-1', { signal: stop.signal, run: makeRun() })
+  ).rejects.toThrow('request_aborted')
 })

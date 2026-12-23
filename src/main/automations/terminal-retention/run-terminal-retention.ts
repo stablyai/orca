@@ -1,4 +1,5 @@
 import {
+  automationRunTurnEnded,
   isFinalAutomationRunStatus,
   type AutomationRun,
   type AutomationRunStatus
@@ -59,7 +60,7 @@ export function createRunTerminalRetention(deps: RunTerminalRetentionDeps): RunT
       return false
     }
     return (
-      (run.status === 'completed' && !deps.runPaneHoldsLiveWork(run)) ||
+      (automationRunTurnEnded(run) && !deps.runPaneHoldsLiveWork(run)) ||
       (await deps.shellAloneAtPrompt(run))
     )
   }
@@ -106,8 +107,8 @@ export function createRunTerminalRetention(deps: RunTerminalRetentionDeps): RunT
         if (!(await mayClose(run, policy.graceMs))) {
           continue
         }
-        // Closing a completed run's own workspace would lose its resumable session.
-        if (run.status === 'completed' && deps.runOwnsWorkspace(run)) {
+        // Closing a finished run's own workspace would lose its resumable session.
+        if (automationRunTurnEnded(run) && deps.runOwnsWorkspace(run)) {
           if (await deps.sleepRunWorkspace(run)) {
             firstSeenAt.delete(run.id)
             releasedCount += 1
