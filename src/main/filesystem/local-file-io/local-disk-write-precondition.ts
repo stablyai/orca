@@ -11,10 +11,11 @@ import {
   type FileWriteDiskPrecondition,
   type FileWriteResult
 } from '../../../shared/file-write/file-write-disk-precondition'
-import { mkdir, open, readlink, realpath, stat, writeFile, type FileHandle } from 'node:fs/promises'
+import { open, readlink, realpath, stat, writeFile, type FileHandle } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, normalize, resolve } from 'node:path'
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
 import { serializedParentDirectoryKey } from '../destination-serialized-local-rename'
+import { ensureDirectory } from '../ensure-directory'
 import { windowsFsPath } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
 import {
   assertLocalWriteTargetIsRegularFile,
@@ -196,8 +197,8 @@ export async function writeLocalTextFileWithDiskPrecondition(
     await assertLocalWriteTargetIsRegularFile(filePath)
     await beforeWrite?.(requestedPath)
     if (precondition.allowMissing === true) {
-      // An explicit save may recreate a file whose folder was deleted too; autosave never sets this.
-      await mkdir(dirname(filePath), { recursive: true })
+      // The file's folder may have been deleted with it.
+      await ensureDirectory(dirname(filePath))
     }
     const { createMode } = precondition
     // The IPC path has no schema, so anything but plain permission bits takes the default mode.
