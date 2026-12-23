@@ -150,7 +150,7 @@ export function useMobileTasksGitlabGithubStatusActions<
           )
         }
 
-        refreshList()
+        refreshList(undefined, 'github')
         if (!isCurrent()) {
           return
         }

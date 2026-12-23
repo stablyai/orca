@@ -22,6 +22,7 @@ export function useMobileTasksProjectMetadataActions(model: ProjectThreadReplyAc
     activeGitHubProjectHost,
     client,
     githubProjectTable,
+    invalidateTaskStreams,
     isProjectRowOpen,
     patchOpenProjectRowDetail,
     projectMutating,
@@ -75,6 +76,7 @@ export function useMobileTasksProjectMetadataActions(model: ProjectThreadReplyAc
               translate('tasks.projectBoard.updateGitHubItemFailed', 'Failed to update GitHub item')
           )
         }
+        invalidateTaskStreams?.({ provider: 'github' })
         const applyContentUpdate = (candidate: GitHubProjectRow): GitHubProjectRow => {
           const labels = new Map(candidate.content.labels.map((label) => [label.name, label]))
           for (const label of updates.addLabels ?? []) {
@@ -147,7 +149,7 @@ export function useMobileTasksProjectMetadataActions(model: ProjectThreadReplyAc
         setProjectMutating(false)
       }
     },
-    [activeGitHubProjectHost, client, projectMutating]
+    [activeGitHubProjectHost, client, invalidateTaskStreams, projectMutating]
   )
 
   const mutateProjectRowField = useCallback(

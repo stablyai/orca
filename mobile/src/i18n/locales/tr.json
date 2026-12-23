@@ -6432,6 +6432,7 @@
       "createLinearIssueFailed": "Linear sorunu oluşturulamadı",
       "createProviderIssueFailed": "{{provider}} sorunu oluşturulamadı",
       "createTaskFailed": "Görev oluşturulamadı",
+      "gitlabInboxSourceUnavailable": "Seçili gelen kutusu kaynağı kullanılamıyor.",
       "loadGitLabTasksFailed": "GitLab görevleri yüklenemedi",
       "loadGitHubTasksFailed": "GitHub görevleri yüklenemedi",
       "loadLinearContextFailed": "Linear bağlamı yüklenemedi",
@@ -7374,7 +7375,16 @@
       "controlBriefIfAdded": "Eklediğiniz herkes burada sizin adınıza işlem yapabilir.",
       "controlBriefOnHost": "{{computer}} üzerinde sizin adınıza işlem yapabilirler.",
       "controlBriefIfAddedOnHost": "Eklediğiniz herkes {{computer}} üzerinde sizin adınıza işlem yapabilir.",
-      "yourComputer": "bilgisayarınız"
+      "yourComputer": "bilgisayarınız",
+      "reachDiscord": "Discord'da {{name}} olarak paylaşım yap",
+      "reachTelegram": "Telegram'da {{name}} olarak paylaşım yap",
+      "reachLark": "Feishu / Lark üzerinde {{name}} olarak paylaşım yap",
+      "titleManyGroups": "{{count}} gruba {{name}} botuna erişim izni verilsin mi?",
+      "titleManyRoles": "{{count}} role {{name}} botuna erişim izni verilsin mi?",
+      "titleMixed": "{{name}} botuna erişim izni verilsin mi?",
+      "confirmRoleScope": "{{server}} sunucusunda şu rollerden birine sahip herkes {{name}} botuna istekte bulunabilir: {{roles}}. Buna sonradan eklenen kişiler de dâhildir.",
+      "confirmGroupScopeOne": "{{groups}} grubundaki herkes grupta @ ile {{name}} botundan bahsederek istekte bulunabilir. Özel mesajla istekte bulunamaz.",
+      "confirmGroupScopeMany": "{{groups}} gruplarındaki herkes bu gruplarda @ ile {{name}} botundan bahsederek istekte bulunabilir. Özel mesajla istekte bulunamaz."
     },
     "accessDecide": {
       "expired": "Bu istek zaten yanıtlanmış veya süresi dolmuş.",
@@ -7441,7 +7451,8 @@
         "unknownBot": "Bu bot henüz Orca Cloud’da görünmüyor. Bir dakika sonra yeniden deneyin.",
         "wrongWorkspace": "Bu botun Slack uygulaması başka bir çalışma alanında. Önce uygulamayı Slack’ten kaldırın.",
         "notInstalled": "Önce bu botu Slack’e ekleyin.",
-        "unreachable": "Orca Cloud’a ulaşılamadı. Bağlantınızı kontrol edip yeniden deneyin."
+        "unreachable": "Orca Cloud’a ulaşılamadı. Bağlantınızı kontrol edip yeniden deneyin.",
+        "orcaLimit": "Orca şu anda bu Slack çalışma alanına daha fazla bot ekleyemiyor. Yine de yalnızca bu botu bağlayabilirsiniz."
       },
       "setup": {
         "checking": "Slack denetleniyor…",
@@ -7523,6 +7534,14 @@
         "whyNeeded": "Orca’nın bu çalışma alanı için çalışan bir Slack belirteci yok.",
         "continue": "Devam et",
         "stopped": "Slack, {{host}} sunucusunun kullandığı belirteci artık kabul etmiyor."
+      },
+      "orca": {
+        "only": "Yalnızca {{name}} botunu bağla",
+        "already": "{{workspace}} için Slack’te Orca zaten var. {{name}} botunu eklemek için orada İzin Ver’e basın.",
+        "waitingDetail": "Kurulumu Slack’te tamamlayın. Orca’yı bir yöneticinin onaylaması gerekiyorsa onaydan sonra buraya dönün.",
+        "continue": "Slack’te devam et",
+        "adding": "{{name}} Slack’e ekleniyor…",
+        "ownApproval": "Slack, {{name}} için ayrı onay istiyor."
       }
     },
     "cloudSignIn": {
@@ -7537,7 +7556,8 @@
       "backShort": "Geri",
       "addGitHubAccess": "Repository veya kuruluş ekle",
       "addBack": "Geri ekle",
-      "addBackNamed": "{{name}} öğesini geri ekle"
+      "addBackNamed": "{{name}} öğesini geri ekle",
+      "manageOn": "{{host}} üzerinde yönet"
     },
     "connector": {
       "titleSeparator": " · ",
@@ -7659,7 +7679,9 @@
       "needsSlack": "Çalışma alanınızdan kişi seçebilmek için önce {{name}} botunu Slack’e ekleyin.",
       "noMatchDetail": "{{workspace}} adlı Slack çalışma alanındaki üyeleri, konukları ve diğer kuruluşlardan katılan kişileri ekleyebilirsiniz. Bunların dışındaki kişilere, size başvurmalarını isteyen özel bir mesaj gönderilir.",
       "add": "Ekle",
-      "allAdded": "Zaten sorabiliyorlar"
+      "allAdded": "Zaten sorabiliyorlar",
+      "noneYet": "Henüz eklenecek başka kimse yok",
+      "needsUpdate": "{{services}} üzerinden kişi eklemek için"
     },
     "linear": {
       "whoCanAsk": {
@@ -9871,6 +9893,32 @@
       "ownerOffline": "{{ownerName}} kullanıcısının bilgisayarı çevrimdışı",
       "unshared": "Bu ajan artık paylaşılmıyor.",
       "notSent": "Gönderilemedi; yeniden deneyin."
+    },
+    "discord": {
+      "whoCanAsk": {
+        "search": "Rol veya kişi ara",
+        "emptyHint": "Önce {{server}} içinde @Orca’dan bahsetmelerini isteyin.",
+        "rolesHeading": "Discord rolleri",
+        "peopleIn": "{{server}} sunucusunda görülenler",
+        "noMatch": "“{{query}}” ile eşleşen rol veya kişi yok"
+      }
+    },
+    "telegram": {
+      "whoCanAsk": {
+        "emptyHint": "Önce {{handle}} hesabına mesaj göndermelerini isteyin.",
+        "search": "Telegram'da kişi ara",
+        "heading": "Telegram'daki kişiler",
+        "noMatch": "“{{query}}” ile eşleşen kişi yok"
+      }
+    },
+    "lark": {
+      "whoCanAsk": {
+        "emptyHint": "{{name}} botunu bir {{service}} grubuna ekleyin veya önce ona mesaj göndermelerini isteyin.",
+        "searchInWithGroups": "{{org}} içinde grup veya kişi ara",
+        "groupsHeading": "{{service}} grupları",
+        "peopleIn": "{{org}} içindeki kişiler",
+        "noMatchWithGroups": "“{{query}}” ile eşleşen grup veya kişi bulunamadı"
+      }
     }
   },
   "sidebar": {

@@ -6434,6 +6434,7 @@
       "createLinearIssueFailed": "Linear 이슈를 만들지 못했습니다",
       "createProviderIssueFailed": "{{provider}} 이슈를 만들지 못했습니다",
       "createTaskFailed": "작업을 만들지 못했습니다",
+      "gitlabInboxSourceUnavailable": "선택한 수신함 소스를 사용할 수 없습니다.",
       "loadGitLabTasksFailed": "GitLab 작업을 불러오지 못했습니다",
       "loadGitHubTasksFailed": "GitHub 작업을 불러오지 못했습니다",
       "loadLinearContextFailed": "Linear 컨텍스트를 불러오지 못했습니다",
@@ -7503,7 +7504,8 @@
         "unknownBot": "Orca Cloud에 아직 이 봇이 등록되지 않았습니다. 1분 뒤에 다시 시도하세요.",
         "wrongWorkspace": "이 봇의 Slack 앱은 다른 워크스페이스에 있습니다. 먼저 Slack에서 제거하세요.",
         "notInstalled": "먼저 이 봇을 Slack에 추가하세요.",
-        "unreachable": "Orca Cloud에 연결할 수 없습니다. 인터넷 연결을 확인하고 다시 시도하세요."
+        "unreachable": "Orca Cloud에 연결할 수 없습니다. 인터넷 연결을 확인하고 다시 시도하세요.",
+        "orcaLimit": "지금은 Orca가 이 Slack 워크스페이스에 봇을 더 추가할 수 없습니다. 이 봇만 연결할 수는 있습니다."
       },
       "setup": {
         "checking": "Slack 확인 중…",
@@ -7585,6 +7587,14 @@
         "whyNeeded": "Orca에 이 워크스페이스에서 사용할 수 있는 Slack 토큰이 없습니다.",
         "continue": "계속",
         "stopped": "Slack이 {{host}}에서 사용하는 토큰을 더 이상 받지 않습니다."
+      },
+      "orca": {
+        "only": "{{name}}만 연결",
+        "already": "{{workspace}}의 Slack에는 이미 Orca가 있습니다. Slack에서 허용을 눌러 {{name}}을(를) 추가하세요.",
+        "waitingDetail": "Slack에서 마무리하세요. 관리자가 Orca를 승인해야 한다면 승인된 후 여기로 돌아오세요.",
+        "continue": "Slack에서 계속",
+        "adding": "{{name}}을(를) Slack에 추가하는 중…",
+        "ownApproval": "Slack에서 {{name}}을(를) 따로 승인해야 합니다."
       }
     },
     "connectors": {
@@ -7595,7 +7605,8 @@
       "backShort": "뒤로",
       "addGitHubAccess": "저장소 또는 조직 추가",
       "addBack": "다시 추가",
-      "addBackNamed": "{{name}} 다시 추가"
+      "addBackNamed": "{{name}} 다시 추가",
+      "manageOn": "{{host}}에서 관리"
     },
     "connector": {
       "titleSeparator": " · ",
@@ -8925,7 +8936,16 @@
       "controlBriefIfAdded": "추가하는 사람은 누구나 여기서 나를 대신해 작업할 수 있습니다.",
       "controlBriefOnHost": "이들은 {{computer}}에서 나를 대신해 작업할 수 있습니다.",
       "controlBriefIfAddedOnHost": "추가하는 사람은 누구나 {{computer}}에서 나를 대신해 작업할 수 있습니다.",
-      "yourComputer": "내 컴퓨터"
+      "yourComputer": "내 컴퓨터",
+      "reachDiscord": "{{name}} 이름으로 Discord에 게시",
+      "reachTelegram": "{{name}} 이름으로 Telegram에 게시",
+      "reachLark": "{{name}} 이름으로 Feishu / Lark에 게시",
+      "titleManyGroups": "그룹 {{count}}개에 {{name}}에 대한 접근 권한을 줄까요?",
+      "titleManyRoles": "역할 {{count}}개에 {{name}}에 대한 접근 권한을 줄까요?",
+      "titleMixed": "{{name}}에 대한 접근 권한을 줄까요?",
+      "confirmRoleScope": "{{server}}에서 {{roles}} 역할이 있는 사람은 나중에 추가되는 사람을 포함해 누구나 {{name}}에게 요청할 수 있습니다.",
+      "confirmGroupScopeOne": "{{groups}} 그룹의 모든 사람이 다이렉트 메시지가 아닌 해당 그룹에서 @{{name}} 멘션으로 요청할 수 있습니다.",
+      "confirmGroupScopeMany": "{{groups}} 그룹의 모든 사람이 다이렉트 메시지가 아닌 해당 그룹들에서 @{{name}} 멘션으로 요청할 수 있습니다."
     },
     "accessDecide": {
       "expired": "이 요청은 이미 응답되었거나 만료되었습니다.",
@@ -9899,7 +9919,9 @@
       "needsSlack": "워크스페이스에서 사람을 선택하려면 먼저 {{name}}을(를) Slack에 추가하세요.",
       "noMatchDetail": "{{workspace}} Slack의 멤버, 게스트, 다른 조직의 사람을 추가할 수 있습니다. 그 밖의 사람에게는 나에게 요청하라는 비공개 안내가 표시됩니다.",
       "add": "추가",
-      "allAdded": "이미 모두 요청할 수 있습니다"
+      "allAdded": "이미 모두 요청할 수 있습니다",
+      "noneYet": "아직 추가할 사람이 없습니다",
+      "needsUpdate": "{{services}} 사용자를 추가하려면 필요합니다"
     },
     "usageLimit": {
       "continuesAt": "{{time}}에 계속",
@@ -9957,6 +9979,32 @@
       "ownerOffline": "{{ownerName}}님의 컴퓨터가 오프라인입니다",
       "unshared": "이 에이전트는 더 이상 공유되지 않습니다.",
       "notSent": "전송되지 않았습니다. 다시 시도하세요."
+    },
+    "discord": {
+      "whoCanAsk": {
+        "search": "역할 또는 사람 검색",
+        "emptyHint": "먼저 {{server}}에서 @Orca를 멘션해 달라고 요청하세요.",
+        "rolesHeading": "Discord 역할",
+        "peopleIn": "{{server}}에서 확인된 사용자",
+        "noMatch": "“{{query}}”와(과) 일치하는 역할이나 사람이 없습니다"
+      }
+    },
+    "telegram": {
+      "whoCanAsk": {
+        "emptyHint": "먼저 {{handle}}에 메시지를 보내 달라고 요청하세요.",
+        "search": "Telegram에서 사람 검색",
+        "heading": "Telegram의 사람",
+        "noMatch": "“{{query}}”와(과) 일치하는 사람이 없습니다"
+      }
+    },
+    "lark": {
+      "whoCanAsk": {
+        "emptyHint": "{{name}}을(를) {{service}} 그룹에 추가하거나 먼저 메시지를 보내 달라고 요청하세요.",
+        "searchInWithGroups": "{{org}}에서 그룹 또는 사람 검색",
+        "groupsHeading": "{{service}} 그룹",
+        "peopleIn": "{{org}}의 사람",
+        "noMatchWithGroups": "“{{query}}”에 일치하는 그룹이나 사람이 없습니다"
+      }
     }
   },
   "sidebar": {
