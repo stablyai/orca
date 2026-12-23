@@ -115,13 +115,23 @@ async function modify(
 
 export const GOOGLE_WRITE_HANDLERS: Record<string, CommandHandler> = {
   'gmail draft': async ({ flags, client, json, cwd }) => {
+    if (flags.get('body-file') === '-' && flags.get('html-file') === '-') {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'Use stdin (-) for either --body-file or --html-file, not both'
+      )
+    }
     const body = await readTextOrFileFlag(flags, cwd, 'body', false)
+    const html = await readTextOrFileFlag(flags, cwd, 'html', false)
     // An empty ref (an unset shell variable) must fail, not fall through to a brand-new draft.
     const draft = getPresentStringFlag(flags, 'draft')
     const forward = getPresentStringFlag(flags, 'forward')
     const replyTo = getPresentStringFlag(flags, 'reply-to')
-    if (body === undefined && draft === undefined) {
-      throw new RuntimeClientError('invalid_argument', 'Missing --body or --body-file')
+    if (body === undefined && html === undefined && draft === undefined) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'Missing --body, --body-file, --html, or --html-file'
+      )
     }
     const attachments: { name: string; data: string }[] = []
     // The files travel as base64 in one request, which a paired server caps; they share the cap.
@@ -145,6 +155,7 @@ export const GOOGLE_WRITE_HANDLERS: Record<string, CommandHandler> = {
       ...(replyTo === undefined ? {} : { replyTo }),
       ...(on(flags, 'reply-all') ? { replyAll: true } : {}),
       ...(body === undefined ? {} : { body }),
+      ...(html === undefined ? {} : { html }),
       attachments
     }
     // A long body beside files near the cap can still overflow the request.

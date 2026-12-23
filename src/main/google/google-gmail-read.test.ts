@@ -87,6 +87,58 @@ describe('readGmail', () => {
     expect(bodies.get('gmail:msg:start') ?? '').toBe(prefix)
     expect(bodies.get('gmail:msg:end') ?? '').toBe(suffix)
   })
+
+  it('reports non-attachment bodyParts in stable order and omits them when absent', async () => {
+    const b64 = (text: string) => Buffer.from(text).toString('base64url')
+    const api = threadApi([
+      textMessage('plain', 'Plain only'),
+      {
+        id: 'html',
+        threadId,
+        payload: { mimeType: 'text/html', body: { data: b64('<p>HTML only</p>') } }
+      },
+      {
+        id: 'alt',
+        threadId,
+        payload: {
+          mimeType: 'multipart/mixed',
+          parts: [
+            {
+              mimeType: 'multipart/alternative',
+              parts: [
+                { mimeType: 'text/html', body: { data: b64('<p>HTML</p>') } },
+                { mimeType: 'text/plain', body: { data: b64('Plain') } }
+              ]
+            },
+            {
+              partId: '2',
+              filename: 'notes.html',
+              mimeType: 'text/html',
+              body: { data: b64('<p>Attached</p>'), size: 15 }
+            }
+          ]
+        }
+      },
+      {
+        id: 'att-only',
+        threadId,
+        payload: {
+          partId: '0',
+          filename: 'readme.txt',
+          mimeType: 'text/plain',
+          body: { data: b64('Attached plain'), size: 14 }
+        }
+      }
+    ])
+
+    const view = await readGmail(api, { ref: 'gmail:thread:abc123' })
+    expect(view.messages.map((message) => [message.ref, message.bodyParts])).toEqual([
+      ['gmail:msg:plain', ['text/plain']],
+      ['gmail:msg:html', ['text/html']],
+      ['gmail:msg:alt', ['text/plain', 'text/html']],
+      ['gmail:msg:att-only', undefined]
+    ])
+  })
 })
 
 describe('downloadGmailAttachment', () => {

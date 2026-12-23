@@ -95,6 +95,38 @@ describe('Google read output', () => {
     expect(attachmentLine(2048)).toContain('deck.pdf, 2 KB;')
   })
 
+  it('prints body parts outside the untrusted message fence when present', () => {
+    const output = formatGmailRead(
+      {
+        account: 'ada@acme.dev',
+        ref: 'gmail:thread:t1',
+        subject: 'Draft',
+        messages: [
+          {
+            ref: 'gmail:msg:m1',
+            from: 'ada@acme.dev',
+            to: 'sam@acme.dev',
+            at: NOW,
+            body: 'Hello',
+            bodyParts: ['text/plain', 'text/html'],
+            attachments: []
+          },
+          {
+            ref: 'gmail:msg:m2',
+            from: 'ada@acme.dev',
+            to: 'sam@acme.dev',
+            at: NOW,
+            body: 'Plain',
+            attachments: []
+          }
+        ]
+      },
+      'gmail:thread:t1'
+    )
+    expect(output).toContain('Hello\n>>>\n[Orca: body parts: text/plain, text/html]')
+    expect(output.match(/\[Orca: body parts:/g)).toHaveLength(1)
+  })
+
   it('shows events with times, replies and Meet, and an event’s description fenced', () => {
     const event = {
       ref: 'calendar:primary:event:e1',

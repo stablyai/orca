@@ -28,6 +28,7 @@ function gmail(
 ) {
   const requested: string[] = []
   const saved: string[] = []
+  const uploadedRaw: string[] = []
   const checked = <T>(value: T | null): T => {
     if (value === null) {
       throw new Error('Unexpected response shape')
@@ -59,8 +60,10 @@ function gmail(
     },
     find: async (_service, _url, read) => checked(read({ id: 'draft1', message })),
     send: async (_service, write, read) => {
+      const rawBody = String(write.raw?.body)
+      uploadedRaw.push(rawBody)
       const encoded = /Content-Transfer-Encoding: base64\r\n\r\n([A-Za-z0-9+/=\r\n]+)/.exec(
-        String(write.raw?.body)
+        rawBody
       )?.[1]
       if (!encoded) {
         throw new Error('Expected the uploaded RFC 822 body')
@@ -72,7 +75,7 @@ function gmail(
       throw new Error('Unexpected byte download')
     }
   }
-  return { api, requested, saved }
+  return { api, requested, saved, uploadedRaw }
 }
 
 const attachmentRequests = (requested: string[]): string[] =>
@@ -145,37 +148,79 @@ describe('readGmail with separately stored bodies', () => {
 
 describe('the preferred plain body alongside an HTML alternative', () => {
   const body = 'The preferred plain body'
-  it.each([
-    ['inline plain, unavailable external HTML', false],
-    ['external plain, inline HTML', true]
-  ])('reads and revises with %s', async (_case, externalPlain) => {
+  const html = '<p>Different HTML body</p>'
+  const defaults: GmailDraftArgs = { to: [], cc: [], bcc: [], attachments: [] }
+
+  it('readGmail skips external HTML when inline plain exists, while metadata revision preserves both parts or fails closed', async () => {
     const alternative = original({
       mimeType: 'multipart/alternative',
       parts: [
-        {
-          mimeType: 'text/plain',
-          body: externalPlain ? { attachmentId: 'body' } : { data: encoded(body) }
-        },
-        {
-          mimeType: 'text/html',
-          body: externalPlain
-            ? { data: encoded('<p>Different HTML body</p>') }
-            : { attachmentId: 'body' }
-        }
+        { mimeType: 'text/plain', body: { data: encoded(body) } },
+        { mimeType: 'text/html', body: { attachmentId: 'body' } }
       ]
     })
-    const chosen = gmail(alternative, body, { failBody: !externalPlain })
-    expect((await readGmail(chosen.api, { ref: `gmail:msg:${id}` })).messages[0]?.body).toBe(body)
-    await saveGmailDraft(chosen.api, {
-      to: [],
-      cc: [],
-      bcc: [],
-      attachments: [],
+    const unavailable = gmail(alternative, html, { failBody: true })
+    expect((await readGmail(unavailable.api, { ref: `gmail:msg:${id}` })).messages[0]?.body).toBe(
+      body
+    )
+    expect(attachmentRequests(unavailable.requested)).toHaveLength(0)
+
+    await expect(
+      saveGmailDraft(unavailable.api, { ...defaults, draft: 'draft1', subject: 'Changed title' })
+    ).rejects.toThrow('Body unavailable')
+    expect(unavailable.saved).toEqual([])
+
+    const available = gmail(alternative, html)
+    const view = await saveGmailDraft(available.api, {
+      ...defaults,
       draft: 'draft1',
       subject: 'Changed title'
     })
-    expect(chosen.saved).toEqual([body])
-    expect(attachmentRequests(chosen.requested)).toHaveLength(externalPlain ? 2 : 0)
+    expect(view.bodyParts).toEqual(['text/plain', 'text/html'])
+    expect(attachmentRequests(available.requested)).toHaveLength(1)
+    expect(available.uploadedRaw[0]).toContain('Content-Type: multipart/alternative;')
+    expect(available.uploadedRaw[0]).toContain(Buffer.from(body).toString('base64'))
+    expect(available.uploadedRaw[0]).toContain(Buffer.from(html).toString('base64'))
+
+    const replacedHtml = gmail(alternative, html, { failBody: true })
+    await saveGmailDraft(replacedHtml.api, {
+      ...defaults,
+      draft: 'draft1',
+      html: '<p>Replacement HTML</p>'
+    })
+    expect(attachmentRequests(replacedHtml.requested)).toHaveLength(0)
+    expect(replacedHtml.saved).toEqual(['<p>Replacement HTML</p>'])
+
+    const replacedPlain = gmail(alternative, html, { failBody: true })
+    await saveGmailDraft(replacedPlain.api, {
+      ...defaults,
+      draft: 'draft1',
+      body: 'Replacement plain'
+    })
+    expect(attachmentRequests(replacedPlain.requested)).toHaveLength(0)
+    expect(replacedPlain.saved).toEqual(['Replacement plain'])
+  })
+
+  it('reads external plain and preserves both parts on revision when HTML is inline', async () => {
+    const alternative = original({
+      mimeType: 'multipart/alternative',
+      parts: [
+        { mimeType: 'text/plain', body: { attachmentId: 'body' } },
+        { mimeType: 'text/html', body: { data: encoded(html) } }
+      ]
+    })
+    const chosen = gmail(alternative, body)
+    expect((await readGmail(chosen.api, { ref: `gmail:msg:${id}` })).messages[0]?.body).toBe(body)
+    const view = await saveGmailDraft(chosen.api, {
+      ...defaults,
+      draft: 'draft1',
+      subject: 'Changed title'
+    })
+    expect(view.bodyParts).toEqual(['text/plain', 'text/html'])
+    expect(chosen.uploadedRaw[0]).toContain('Content-Type: multipart/alternative;')
+    expect(chosen.uploadedRaw[0]).toContain(Buffer.from(body).toString('base64'))
+    expect(chosen.uploadedRaw[0]).toContain(Buffer.from(html).toString('base64'))
+    expect(attachmentRequests(chosen.requested)).toHaveLength(2)
   })
 })
 

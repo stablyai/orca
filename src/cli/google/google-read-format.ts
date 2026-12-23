@@ -169,9 +169,13 @@ export function formatGmailRead(view: GmailReadView, ref: string, serverFlag?: s
           `[Orca: characters ${message.part.from}–${message.part.to} of ${message.part.of} in this message]`
         ]
       : []
+    const bodyParts = message.bodyParts?.length
+      ? [`[Orca: body parts: ${message.bodyParts.join(', ')}]`]
+      : []
     return [
       untrustedContent(message.ref, [...headers, '', message.body || '(no text)'].join('\n')),
       ...part,
+      ...bodyParts,
       ...message.attachments.map(
         (file) =>
           `[Orca: attachment ${file.ref}: ${inlineUntrusted(file.name, 120)}${file.type ? `, ${file.type}` : ''}${file.size === undefined ? '' : `, ${formatFileSize(file.size)}`}; --download ${file.ref} saves it]`

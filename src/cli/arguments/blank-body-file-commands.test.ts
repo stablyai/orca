@@ -27,6 +27,7 @@ describe('a blank --<flag>-file is refused before any write', () => {
     ['bot item comment', 'text', { id: 'item_1' }],
     ['bot item cancel', 'reason', { id: 'item_1' }],
     ['gmail draft', 'body', {}],
+    ['gmail draft', 'html', {}],
     ['calendar update', 'body', { ref: 'event_1' }],
     ['docs create', 'body', { title: 'Fixture' }],
     ['linear comment add', 'body', { id: 'ENG-1' }],
