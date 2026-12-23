@@ -80,7 +80,7 @@ export async function queryGitHubSource(
   const githubQueries = buildGitHubSearchQueries(options.state, options.query)
   const settled = await Promise.allSettled(
     gitRepos.map(async (repo) => {
-      const responses = await Promise.all(
+      const responses = await Promise.allSettled(
         githubQueries.map((githubQuery) =>
           deps.listGitHubRepoWorkItems(repo.id, perRepoLimit, githubQuery)
         )
@@ -88,7 +88,14 @@ export async function queryGitHubSource(
       const partialErrors: string[] = []
       const seenIds = new Set<string>()
       const mergedItems: UnifiedTaskItem[] = []
-      for (const response of responses) {
+      let fulfilledCount = 0
+      for (const result of responses) {
+        if (result.status === 'rejected') {
+          partialErrors.push(errorMessage(result.reason))
+          continue
+        }
+        fulfilledCount += 1
+        const response = result.value
         for (const err of [response.errors?.issues, response.errors?.prs]) {
           const text = providerErrorText(err)
           if (text) {
@@ -105,6 +112,9 @@ export async function queryGitHubSource(
             mergedItems.push(normalized)
           }
         }
+      }
+      if (fulfilledCount === 0 && partialErrors.length > 0) {
+        throw new Error(partialErrors.join('; '))
       }
       return { items: mergedItems, partialErrors }
     })

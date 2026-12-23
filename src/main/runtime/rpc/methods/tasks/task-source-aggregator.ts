@@ -227,7 +227,7 @@ export async function listUnifiedTasks(
   const initialPairs = selectedHandlers.map((handler) => ({
     handler,
     targetRepos:
-      request.source && handler.kind === 'builtin'
+      request.source && (handler.kind === 'builtin' || request.repo)
         ? repos
         : routingRegistry.selectReposForSource(handler.id, repos).consumedRepos
   }))

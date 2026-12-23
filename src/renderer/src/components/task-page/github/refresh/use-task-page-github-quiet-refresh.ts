@@ -8,33 +8,33 @@ export type TaskPageGitHubQuietRefreshPreludeModel = ReturnType<
   typeof useTaskPageGitHubQuietRefreshPrelude
 >
 export function useTaskPageGitHubQuietRefreshPrelude(model: TaskPageGitHubLandingRefreshModel) {
-  const { githubWorkItemMutationQueryKey } = model
+  const { githubWorkItemMutationQueryKey, sourceConsumedReposKey } = model
+  // Include routed repository scope so an in-flight quiet run cannot write under a stale resume key after routing changes.
+  const quietRevalidateScopeKey = `${githubWorkItemMutationQueryKey}\0${sourceConsumedReposKey ?? ''}`
   // Nonce rerenders must preserve shared in-flight/trailing bookkeeping; track true unmount only.
   const quietRevalidateMountedRef = useMountedRef()
   const quietRevalidateOwnerRef = useRef<QuietRevalidateRunOwner>({})
   const quietRevalidateScopeRef = useRef({
-    queryKey: githubWorkItemMutationQueryKey,
+    queryKey: quietRevalidateScopeKey,
     generation: 0
   })
   // Revalidation may run before a passive effect observes a new key.
   // react-doctor-disable-next-line react-doctor/no-ref-current-in-render
   quietRevalidateScopeRef.current = advanceTaskPageQuietRevalidateScope(
     quietRevalidateScopeRef.current,
-    githubWorkItemMutationQueryKey
+    quietRevalidateScopeKey
   )
 
   // Why: dedicated quiet revalidate path (K23) — never tasksFiltering / skeleton,
   // never blanks pages, never bumps taskRefreshNonce. Single-flight with backoff
   // trailing; never clear confirmed authority (K21).
-  const nextModel = model as typeof model & {
-    quietRevalidateMountedRef: typeof quietRevalidateMountedRef
-    quietRevalidateOwnerRef: typeof quietRevalidateOwnerRef
-    quietRevalidateScopeRef: typeof quietRevalidateScopeRef
+  return {
+    ...model,
+    quietRevalidateMountedRef,
+    quietRevalidateOwnerRef,
+    quietRevalidateScopeRef,
+    quietRevalidateScopeKey
   }
-  nextModel.quietRevalidateMountedRef = quietRevalidateMountedRef
-  nextModel.quietRevalidateOwnerRef = quietRevalidateOwnerRef
-  nextModel.quietRevalidateScopeRef = quietRevalidateScopeRef
-  return nextModel
 }
 export function useTaskPageGitHubQuietRefresh(model: TaskPageGitHubLandingRefreshModel) {
   const preludeModel = useTaskPageGitHubQuietRefreshPrelude(model)

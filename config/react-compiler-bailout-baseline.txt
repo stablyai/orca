@@ -450,7 +450,7 @@
 2 src/renderer/src/components/task-page/github/pull-requests/MergeCell.tsx
 1 src/renderer/src/components/task-page/github/refresh/use-task-page-github-landing-refresh.ts
 1 src/renderer/src/components/task-page/github/refresh/use-task-page-github-quiet-refresh-effect.ts
-5 src/renderer/src/components/task-page/github/refresh/use-task-page-github-quiet-refresh.ts
+2 src/renderer/src/components/task-page/github/refresh/use-task-page-github-quiet-refresh.ts
 2 src/renderer/src/components/task-page/github/use-task-page-github-detail.ts
 1 src/renderer/src/components/task-page/gitlab/use-task-page-gitlab-loading.ts
 2 src/renderer/src/components/task-page/jira/boards/task-page-jira-board-view.tsx

@@ -376,5 +376,68 @@ describe('unified task source aggregator', () => {
     )
     expect(noGrantRequests).toHaveLength(1)
     expect(noGrantRequests[0].projects).toEqual([])
+
+    // Explicit --source <plugin> --repo <id> forwards the requested repo; without --repo, plugin isolation stays enforced.
+    const targetedRequests: PluginTaskListRequest[] = []
+    await listUnifiedTasks(
+      createDeps({
+        listRepos: () => [ghRepo, gongfengRepo],
+        listPluginTaskSources: async () => [gongfengPlugin],
+        queryPluginTaskSource: async (_plugin, request) => {
+          targetedRequests.push(request)
+          return { status: 'ok', data: { items: [] } }
+        }
+      }),
+      { source: 'gongfeng', repo: 'repo-gh' }
+    )
+    expect(targetedRequests[0]?.projects.map((project) => project.id)).toEqual(['repo-gh'])
+
+    const sourceOnlyRequests: PluginTaskListRequest[] = []
+    await listUnifiedTasks(
+      createDeps({
+        listRepos: () => [ghRepo, gongfengRepo],
+        listPluginTaskSources: async () => [gongfengPlugin],
+        queryPluginTaskSource: async (_plugin, request) => {
+          sourceOnlyRequests.push(request)
+          return { status: 'ok', data: { items: [] } }
+        }
+      }),
+      { source: 'gongfeng' }
+    )
+    expect(sourceOnlyRequests[0]?.projects.map((project) => project.id)).toEqual(['repo-gf'])
+
+    // GitHub closed queries must preserve succeeded closed items if the parallel merged query fails.
+    const partialClosed = await listUnifiedTasks(
+      createDeps({
+        listRepos: () => [ghRepo],
+        listGitHubRepoWorkItems: async (_repoId, _limit, query) => {
+          if (query?.includes('state:merged')) {
+            throw new Error('merged search failed')
+          }
+          return {
+            items: [
+              {
+                type: 'issue',
+                id: 'gh-closed-1',
+                number: 77,
+                title: 'Already closed issue',
+                state: 'closed',
+                url: 'https://github.com/stablyai/orca/issues/77',
+                author: 'octocat',
+                labels: [],
+                updatedAt: '2026-12-23T09:00:00Z'
+              }
+            ]
+          }
+        }
+      }),
+      { source: 'github', state: 'closed' }
+    )
+    expect(partialClosed.items.map((item) => item.key)).toEqual(['#77'])
+    expect(partialClosed.sources[0]).toMatchObject({
+      sourceId: 'github',
+      status: 'ok',
+      message: expect.stringContaining('merged search failed')
+    })
   })
 })

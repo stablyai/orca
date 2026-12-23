@@ -51,7 +51,8 @@ export function runTaskPageGitHubQuietRefresh(model: TaskPageGitHubQuietRefreshP
     githubWorkItemMutationQueryKey,
     quietRevalidateMountedRef,
     quietRevalidateOwnerRef,
-    quietRevalidateScopeRef
+    quietRevalidateScopeRef,
+    quietRevalidateScopeKey
   } = model
   if (quietRefreshNonce === 0) {
     return
@@ -88,13 +89,13 @@ export function runTaskPageGitHubQuietRefresh(model: TaskPageGitHubQuietRefreshP
   const isCurrentQueryScope = (): boolean =>
     isTaskPageQuietRevalidateScopeCurrent(
       quietRevalidateScopeRef.current,
-      githubWorkItemMutationQueryKey,
+      quietRevalidateScopeKey,
       scopeGeneration
     )
   const isCurrentScope = (): boolean =>
     isTaskPageQuietRevalidateRunCurrent(
       quietRevalidateScopeRef.current,
-      githubWorkItemMutationQueryKey,
+      quietRevalidateScopeKey,
       scopeGeneration,
       hardRefreshEpoch,
       hardRefreshEpochRef.current

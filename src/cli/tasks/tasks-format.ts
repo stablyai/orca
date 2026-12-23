@@ -55,8 +55,10 @@ export function formatUnifiedTaskList(result: UnifiedTaskListResult): string {
       lines.push(formatTaskLine(item))
     }
   }
-  const nonOkReports = result.sources.filter((report) => report.status !== 'ok')
-  if (nonOkReports.length > 0) {
+  const reportsWithDiagnostics = result.sources.filter(
+    (report) => report.status !== 'ok' || Boolean(report.message)
+  )
+  if (reportsWithDiagnostics.length > 0) {
     lines.push('', 'Sources:')
     for (const report of result.sources) {
       lines.push(`  ${formatSourceSummaryLine(report)}`)
