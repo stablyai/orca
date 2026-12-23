@@ -21,6 +21,7 @@ function removeFromT1({
   const context = {
     runtime: {
       bots: { assertEnabled: () => {}, list: () => [saved], update },
+      notifyConnectorStatusChanged: () => {},
       getConnectorCloud: () => ({ call, knownAccount, cloudFeatures: () => null })
     }
   }
@@ -90,4 +91,151 @@ it('clears the legacy workspace when a concurrent save fills in its owner', asyn
   })
   expect(result).toEqual({ ok: true, value: undefined })
   expect(updates).toEqual({ slackApps: [{ appId: 'A2', teamId: 'T2' }] })
+})
+
+it('forgetGrant clears uninstalled Slack apps (including legacy slack-only records) and keeps installed bots', async () => {
+  const legacyUninstalled = { id: 'bot-legacy', slack: app }
+  const multiUninstalled = { id: 'bot-multi', slack: app, slackApps: [app, otherApp] }
+  const installedBot = { id: 'bot-live', slack: app, slackApps: [app] }
+  const bots = [legacyUninstalled, multiUninstalled, installedBot]
+  const call = vi.fn(
+    async (path: string, _body: unknown, _schema: unknown, opts?: { method?: string }) => {
+      if (path === '/v1/connector/slack/grants/T1' && opts?.method === 'DELETE') {
+        return { ok: true, value: undefined }
+      }
+      if (path === '/v1/connector/bots/bot-legacy/slack?team=T1') {
+        return { ok: true, value: { state: 'created', ...app } }
+      }
+      if (path === '/v1/connector/bots/bot-multi/slack?team=T1') {
+        return { ok: true, value: { state: 'not_created' } }
+      }
+      if (path === '/v1/connector/bots/bot-live/slack?team=T1') {
+        return {
+          ok: true,
+          value: {
+            state: 'installed',
+            ...app,
+            botUserId: 'U-BOT',
+            installerUserId: 'U-OWNER'
+          }
+        }
+      }
+      throw new Error(`Unexpected cloud call: ${opts?.method ?? 'POST'} ${path}`)
+    }
+  )
+  const recorded = new Map<string, BotHostUpdates | null>()
+  const method = BOT_SLACK_METHODS.find((entry) => entry.name === 'bots.slack.forgetGrant')!
+  const context = {
+    runtime: {
+      bots: {
+        assertEnabled: () => {},
+        list: () => bots,
+        update: (botId: string, edit: Edit) => {
+          const target = bots.find((entry) => entry.id === botId)!
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: forgetGrant only reads Slack links.
+          recorded.set(botId, edit(target as Bot))
+        }
+      },
+      notifyConnectorStatusChanged: () => {},
+      getConnectorCloud: () => ({ call, knownAccount: () => 'account-1' })
+    }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: forgetGrant accepts teamId.
+  const result = await method.handler({ teamId: 'T1' } as never, context as unknown as RpcContext)
+  expect(result).toEqual({ ok: true, value: undefined })
+  expect(recorded.get('bot-legacy')).toEqual({ slackApps: [] })
+  expect(recorded.get('bot-multi')).toEqual({ slackApps: [otherApp] })
+  expect(recorded.has('bot-live')).toBe(false)
+})
+
+it('forgetGrant returns failure when local cleanup of an uninstalled Slack app fails', async () => {
+  const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+  try {
+    const staleBot = { id: 'bot-stale', slack: app, slackApps: [app] }
+    const call = vi.fn(
+      async (path: string, _body: unknown, _schema: unknown, opts?: { method?: string }) => {
+        if (path === '/v1/connector/slack/grants/T1' && opts?.method === 'DELETE') {
+          return { ok: true, value: undefined }
+        }
+        if (path === '/v1/connector/bots/bot-stale/slack?team=T1') {
+          return { ok: true, value: { state: 'created', ...app } }
+        }
+        throw new Error(`Unexpected cloud call: ${opts?.method ?? 'POST'} ${path}`)
+      }
+    )
+    const method = BOT_SLACK_METHODS.find((entry) => entry.name === 'bots.slack.forgetGrant')!
+    const context = {
+      runtime: {
+        bots: {
+          assertEnabled: () => {},
+          list: () => [staleBot],
+          update: async () => {
+            throw new Error('disk_full')
+          }
+        },
+        notifyConnectorStatusChanged: () => {},
+        getConnectorCloud: () => ({ call, knownAccount: () => 'account-1' })
+      }
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: forgetGrant accepts teamId.
+    const result = await method.handler({ teamId: 'T1' } as never, context as unknown as RpcContext)
+    expect(result).toEqual({ ok: false, error: 'cloud_error' })
+  } finally {
+    consoleError.mockRestore()
+  }
+})
+
+it('forgetGrant returns failure when slackState fails while still cleaning up other uninstalled bots', async () => {
+  const failedReadBot = { id: 'bot-unread', slack: app, slackApps: [app] }
+  const staleBot = { id: 'bot-stale', slack: app, slackApps: [app] }
+  const installedBot = { id: 'bot-live', slack: app, slackApps: [app] }
+  const bots = [failedReadBot, staleBot, installedBot]
+  const call = vi.fn(
+    async (path: string, _body: unknown, _schema: unknown, opts?: { method?: string }) => {
+      if (path === '/v1/connector/slack/grants/T1' && opts?.method === 'DELETE') {
+        return { ok: true, value: undefined }
+      }
+      if (path === '/v1/connector/bots/bot-unread/slack?team=T1') {
+        return { ok: false, status: 503, error: 'slack_unavailable', retryAfterMs: null }
+      }
+      if (path === '/v1/connector/bots/bot-stale/slack?team=T1') {
+        return { ok: true, value: { state: 'created', ...app } }
+      }
+      if (path === '/v1/connector/bots/bot-live/slack?team=T1') {
+        return {
+          ok: true,
+          value: {
+            state: 'installed',
+            ...app,
+            botUserId: 'U-BOT',
+            installerUserId: 'U-OWNER'
+          }
+        }
+      }
+      throw new Error(`Unexpected cloud call: ${opts?.method ?? 'POST'} ${path}`)
+    }
+  )
+  const recorded = new Map<string, BotHostUpdates | null>()
+  const method = BOT_SLACK_METHODS.find((entry) => entry.name === 'bots.slack.forgetGrant')!
+  const context = {
+    runtime: {
+      bots: {
+        assertEnabled: () => {},
+        list: () => bots,
+        update: (botId: string, edit: Edit) => {
+          const target = bots.find((entry) => entry.id === botId)!
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: forgetGrant only reads Slack links.
+          recorded.set(botId, edit(target as Bot))
+        }
+      },
+      notifyConnectorStatusChanged: () => {},
+      getConnectorCloud: () => ({ call, knownAccount: () => 'account-1' })
+    }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: forgetGrant accepts teamId.
+  const result = await method.handler({ teamId: 'T1' } as never, context as unknown as RpcContext)
+  expect(result).toEqual({ ok: false, error: 'slack_unavailable' })
+  expect(recorded.has('bot-unread')).toBe(false)
+  expect(recorded.get('bot-stale')).toEqual({ slackApps: [] })
+  expect(recorded.has('bot-live')).toBe(false)
 })

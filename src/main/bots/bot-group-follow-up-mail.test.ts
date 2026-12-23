@@ -444,7 +444,8 @@ describe("a room worker's follow-up reports", () => {
       if (query.replyRange) {
         batches.push(response)
       } else {
-        expect(bytes(response)).toBeGreaterThan(3 * 1024 * 1024)
+        expect(bytes(response.messages)).toBeLessThanOrEqual(1024 * 1024)
+        expect(response.hasEarlier).toBe(true)
       }
       const envelope = JSON.stringify({
         id: 'rpc-1',

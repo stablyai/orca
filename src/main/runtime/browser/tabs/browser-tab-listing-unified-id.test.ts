@@ -330,9 +330,13 @@ describe('browser tab listing unifiedTabId and alias resolution', () => {
       switched: 0,
       browserPageId: 'page-client-1'
     })
-    await expect(
-      queries.browserTabShow({ page: 'tab-client-1', worktree: 'id:repo::/other' })
-    ).rejects.toThrow('Browser page tab-client-1 was not found')
+    for (const page of ['page-client-1', 'tab-client-1', 'bws-client-1']) {
+      await expect(
+        queries.browserTabShow({ page, worktree: 'id:repo::/other' })
+      ).rejects.toMatchObject({
+        code: 'browser_unavailable'
+      })
+    }
   })
 
   it('refuses a teammate addressing another person’s client page by copied unifiedTabId', async () => {

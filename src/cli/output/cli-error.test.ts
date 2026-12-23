@@ -51,3 +51,67 @@ describe('ended terminal refusals', () => {
     })
   })
 })
+
+const repoNotFound = () =>
+  new RuntimeRpcFailureError({
+    id: 'req',
+    ok: false,
+    error: { code: 'repo_not_found', message: 'repo_not_found' },
+    _meta: { runtimeId: 'rt' }
+  })
+
+describe('unknown --repo refusal', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('names the --repo selector and points at repo list', () => {
+    expect(formatCliError(repoNotFound(), { repoSelector: 'nope' })).toBe(
+      'No project matches --repo "nope".\nNext step: Run `orca repo list` to see each project id and name.'
+    )
+  })
+
+  it('lists projects on the same paired server the command targeted', () => {
+    expect(
+      formatCliError(repoNotFound(), {
+        repoSelector: 'nope',
+        remoteServerSelected: true,
+        remoteServer: { label: '--environment m4air', flag: '--environment m4air' }
+      })
+    ).toBe(
+      'No project matches --repo "nope".\nNext step: Run `orca repo list --environment m4air` to see each project id and name on that server.'
+    )
+  })
+
+  it('names an inherited paired server that has no flag to repeat', () => {
+    expect(
+      formatCliError(repoNotFound(), {
+        repoSelector: 'nope',
+        remoteServerSelected: true,
+        remoteServer: { label: 'ORCA_ENVIRONMENT=m4air' }
+      })
+    ).toBe(
+      'No project matches --repo "nope".\nNext step: Run `orca repo list` to see each project id and name on the paired server selected by ORCA_ENVIRONMENT=m4air.'
+    )
+  })
+
+  it('keeps the wire code when no --repo was passed', () => {
+    expect(formatCliError(repoNotFound())).toBe('repo_not_found')
+  })
+
+  it('keeps a host message that already explains the refusal', () => {
+    const error = new RuntimeClientError('repo_not_found', 'Project abc was removed.')
+    expect(formatCliError(error, { repoSelector: 'abc' })).toBe('Project abc was removed.')
+  })
+
+  it('leaves --json output as the host sent it', () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    reportCliError(repoNotFound(), true, { repoSelector: 'nope' })
+    expect(JSON.parse(String(log.mock.calls[0]?.[0]))).toEqual({
+      id: 'req',
+      ok: false,
+      error: { code: 'repo_not_found', message: 'repo_not_found' },
+      _meta: { runtimeId: 'rt' }
+    })
+  })
+})

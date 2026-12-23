@@ -15,14 +15,10 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import {
   AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
-  isAgentChatPermissionChoice,
   isAgentChatPermissionMode,
   type AgentChatPermissionMode
 } from '../../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import {
-  agentChatPermissionModes,
-  savedChatPermissionMode
-} from '../../../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
+import { agentChatPermissionModes } from '../../../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import { agentPermissionSettingsSourceName } from '../../../../../../../shared/agent-launch/permissions/agent-permission-settings-source'
 import { nativeChatPermissionSettingsHint } from './native-chat-permission-settings-hint'
 import type {
@@ -59,7 +55,7 @@ export function NativeChatPermissionModeName(props: {
     </>
   )
   return props.mode === 'full-access' ? (
-    <span className="flex min-w-0 items-center gap-1.5 text-status-warning">{body}</span>
+    <span className="flex min-w-0 items-center gap-1.5 text-status-warning-text">{body}</span>
   ) : (
     <span className="flex min-w-0 items-center gap-1.5">{body}</span>
   )
@@ -319,16 +315,14 @@ export function NativeChatComposerPermissionPicker({
   }
   return (
     <NativeChatPermissionModePicker
-      current={
-        switchSupport && isAgentChatPermissionChoice(current)
-          ? savedChatPermissionMode(switchSupport, current)
-          : current
-      }
-      reported={switchSupport ? undefined : descriptor.kind.reportedValue}
+      current={switchAgent ? undefined : current}
+      reported={switchAgent ? undefined : descriptor.kind.reportedValue}
       appearance="icon"
       modes={modes}
-      activeValue={descriptor.valueSource === 'dispatched' ? descriptor.activeValue : undefined}
-      agent={agent ?? descriptor.kind.settingsAgent ?? null}
+      activeValue={
+        !switchAgent && descriptor.valueSource === 'dispatched' ? descriptor.activeValue : undefined
+      }
+      agent={switchSupport ? switchAgent : (agent ?? descriptor.kind.settingsAgent ?? null)}
       disabled={!descriptor.settable}
       onSelect={(mode) => {
         // The report can match a new explicit pick while the chat still follows agent settings.

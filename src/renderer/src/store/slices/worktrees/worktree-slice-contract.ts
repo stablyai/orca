@@ -73,9 +73,17 @@ import type {
   WorktreeDeleteStateTarget
 } from './teardown/worktree-delete-state-types'
 
-import type { RendererRemoveWorktreeResult } from './teardown/renderer-remove-worktree-result'
+import type { WorktreeRemovalOutcome } from './teardown/renderer-remove-worktree-result'
+
+import type { PendingSidebarParents } from './metadata/pending-sidebar-parents'
 
 export type WorktreeSlice = {
+  pendingSidebarParents: PendingSidebarParents
+  withPendingSidebarParent: (
+    children: readonly Worktree[],
+    parent: Worktree | null,
+    save: () => Promise<void>
+  ) => Promise<void>
   worktreesByRepo: Record<string, Worktree[]>
   detectedWorktreesByRepo: Record<string, DetectedWorktreeListResult>
   /** Newest catalog version applied per repo and host; an older publication is never applied. */
@@ -120,6 +128,8 @@ export type WorktreeSlice = {
   hasHydratedWorktreePurge: boolean
   /** Startup owns the initial all-host refresh; sidebar repo-change refreshes stay gated until it finishes. */
   startupWorktreeRefreshCompleted: boolean
+  /** Session-only. False until startup applies the saved session; before then a null active workspace means not restored yet, not nothing to open. */
+  startupSessionHydrated: boolean
   fetchDetectedWorktrees: (repoId: string) => Promise<DetectedWorktreeListResult | null>
   fetchWorktrees: {
     (
@@ -203,6 +213,7 @@ export type WorktreeSlice = {
       loaderVisible?: boolean
       request?: PendingWorktreeCreation['request']
       chatSessionOptions?: Readonly<Record<string, string>>
+      chatLaunchPick?: PendingWorktreeCreation['chatLaunchPick']
       provisioningLog?: string
       environmentCheck?: PendingWorktreeCreation['environmentCheck']
       checkoutProgress?: PendingWorktreeCreation['checkoutProgress']
@@ -226,7 +237,7 @@ export type WorktreeSlice = {
     target: WorktreeRemovalTarget,
     force?: boolean,
     options?: RemoveWorktreeOptions
-  ) => Promise<({ ok: true } & RendererRemoveWorktreeResult) | { ok: false; error: string }>
+  ) => Promise<WorktreeRemovalOutcome>
   markWorktreesDeleting: (worktrees: readonly (string | WorktreeDeleteStateTarget)[]) => void
   markWorktreesQueuedForDeletion: (
     worktrees: readonly (string | WorktreeDeleteStateTarget)[]
@@ -280,6 +291,8 @@ export type WorktreeSlice = {
       stateTransition?: ActiveWorktreeStateTransition
       /** Tabs the caller just created there: their first spawn is new work, not a wake. */
       createdTabIds?: readonly string[]
+      /** Set when main already resolved and delivered this activation to the owning window (F7). */
+      fromOwnerRouting?: boolean
       /** Restoring the previous workspace on exit from a teammate view must not respawn tabs. */
       skipActivationSpawn?: boolean
     }
@@ -296,7 +309,11 @@ export type WorktreeSlice = {
     generation: number,
     outcome: Exclude<TerminalPaneRecoveryOutcome, 'pending'>
   ) => void
-  setActiveFolderWorkspace: (folderWorkspaceId: string, executionHostId?: ExecutionHostId) => void
+  setActiveFolderWorkspace: (
+    folderWorkspaceId: string,
+    executionHostId?: ExecutionHostId,
+    options?: { fromOwnerRouting?: boolean }
+  ) => boolean
   setRenamingWorktreeId: (request: string | WorktreeRenameRequest | null) => void
   allWorktrees: () => Worktree[]
   getKnownWorktreeById: (

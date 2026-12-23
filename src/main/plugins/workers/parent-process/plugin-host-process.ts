@@ -24,7 +24,7 @@ import {
   type PendingCall,
   type PluginWorkerRequestChannel
 } from './plugin-worker-requests'
-import { pluginWorkerEnv, resolvePluginHostAotLaunch } from './plugin-worker-env'
+import * as workerEnv from './plugin-worker-env'
 import { pipePluginWorkerOutput } from './plugin-worker-output-buffer'
 import { PluginWorkerHostCalls } from './plugin-worker-host-calls'
 import { createPluginWorkerEventWindow } from './plugin-worker-event-window'
@@ -34,11 +34,8 @@ const PLUGIN_WORKER_EVENT_TIMEOUT_MS = 5 * 60_000
 /** Fork the unpacked entry because Node cannot execute inside app.asar. */
 export function resolvePluginHostEntryPath(appPath: string, isPackaged: boolean): string {
   const basePath = isPackaged ? appPath.replace('app.asar', 'app.asar.unpacked') : appPath
-  const directEntryPath = join(basePath, 'plugin-host-entry.js')
-  if (existsSync(directEntryPath)) {
-    return directEntryPath
-  }
-  return join(basePath, 'out', 'main', 'plugin-host-entry.js')
+  const direct = join(basePath, 'plugin-host-entry.js')
+  return existsSync(direct) ? direct : join(basePath, 'out', 'main', 'plugin-host-entry.js')
 }
 
 export async function startPluginWorker(
@@ -50,24 +47,24 @@ export async function startPluginWorker(
   const eventTimeoutMs = options.eventTimeoutMs ?? PLUGIN_WORKER_EVENT_TIMEOUT_MS
   const tag = `[plugin:${pluginId}]`
 
-  const stdio: ['ignore', 'pipe', 'pipe', 'ipc'] = ['ignore', 'pipe', 'pipe', 'ipc']
-  const baseOpts = { cwd: dirname(process.execPath), stdio }
-  const aotLaunch = resolvePluginHostAotLaunch()
+  const aotLaunch = workerEnv.resolvePluginHostAotLaunch()
   const child: ChildProcess = aotLaunch
     ? spawn(aotLaunch.program, aotLaunch.args, {
-        ...baseOpts,
+        cwd: dirname(process.execPath),
+        stdio: workerEnv.pluginWorkerStdio,
         env: aotLaunch.env,
         serialization: aotLaunch.serialization,
         ...(process.platform === 'win32' ? { windowsHide: true } : {})
       })
     : fork(entryPath, [], {
-        ...baseOpts,
-        env: pluginWorkerEnv(),
+        cwd: dirname(process.execPath),
+        ...workerEnv.pluginWorkerForkOptions(workerEnv.pluginWorkerEnv()),
         serialization: 'advanced',
         execArgv: ['--max-semi-space-size=4']
       })
   pipePluginWorkerOutput(child.stdout, 'info', log)
   pipePluginWorkerOutput(child.stderr, 'error', log)
+  workerEnv.attachPluginWorkerWatchdogPipe(child)
 
   const pendingCommands = new Map<number, PendingCall>()
   const exitCallbacks: ((code: number | null) => void)[] = []
@@ -78,9 +75,10 @@ export async function startPluginWorker(
   let disposed = false
   let lastActivityAt = Date.now()
 
-  function sendToChild(message: PluginEnvelope): void {
+  const useStructuredJson = aotLaunch?.serialization === 'json'
+  const sendToChild = (message: PluginEnvelope): void => {
     if (child.connected) {
-      child.send(message)
+      child.send(workerEnv.encodePluginIpcMessage(message, useStructuredJson))
     }
   }
 
@@ -150,7 +148,7 @@ export async function startPluginWorker(
     const inFlightHostCalls = new PluginWorkerHostCalls()
     child.once('exit', () => inFlightHostCalls.cancelAll())
     child.on('message', (raw) => {
-      const message = readPluginEnvelope(raw)
+      const message = readPluginEnvelope(workerEnv.decodePluginIpcMessage(raw, useStructuredJson))
       if (!message) {
         log('warn', 'ignoring malformed worker message')
         return

@@ -1,3 +1,4 @@
+// @orca-isolated-worker -- startUsageBackend installs a process-wide Electron callback with no reset.
 import { expect, it, vi } from 'vitest'
 
 // Main starts the usage backend only when it owns the core itself (serve mode included); with

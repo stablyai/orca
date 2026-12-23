@@ -1,3 +1,4 @@
+import { NATIVE_CHAT_COMPACTING_ACTIVITY } from '../../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
 import { createSubscriberFramePublication } from './agent-session-subscriber-frame-publication'
 import { subscriberDeliveryPort } from './agent-session-subscriber-delivery-port'
 import type { QueuePublication } from '../../delivery/structured-agent-session-queued-publication'
@@ -164,15 +165,27 @@ export class AgentSessionSubscribers {
     }
   }
 
+  compacting = (sessionId: string): boolean =>
+    this.activityBySession.get(sessionId)?.text === NATIVE_CHAT_COMPACTING_ACTIVITY
+
   publish(
     sessionId: string,
     journal: AgentSessionJournal,
-    activity?: AgentSessionTurnActivity | null
+    activity?: AgentSessionTurnActivity | null,
+    renewActivity: boolean | 'queue-only' = true
   ): void {
+    if (renewActivity === 'queue-only') {
+      this.hooks.onQueueWake?.(sessionId)
+      return
+    }
+    const wasCompacting = this.compacting(sessionId)
     rememberLatestPerSession(this.activityBySession, sessionId, activity)
     this.deliverFrames(sessionId, journal, activity)
     if (activity === undefined) {
-      this.hooks.onJournalPublished?.(sessionId, journal)
+      this.hooks.onJournalPublished?.(sessionId, journal, renewActivity)
+    } else if (this.compacting(sessionId) !== wasCompacting) {
+      // The shared status says it too.
+      this.hooks.onJournalPublished?.(sessionId, journal, false)
     }
   }
 

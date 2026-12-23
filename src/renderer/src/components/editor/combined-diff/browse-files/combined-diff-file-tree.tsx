@@ -82,6 +82,10 @@ function CombinedDiffFileTreePanel({
   setTreeState: React.Dispatch<React.SetStateAction<CombinedDiffFileTreeState>>
 }): React.JSX.Element {
   const t = useTranslate()
+  const filterFilesLabel = t(
+    'auto.components.editor.CombinedDiffFileTree.4cc7b83ffe',
+    'Filter files...'
+  )
   const { collapsedDirectoryKeys, query, excludedExtensions, includeViewed } = treeState
   // Use state so virtualized lists receive the scroller on their first mount.
   const [listScrollElement, setListScrollElement] = React.useState<HTMLDivElement | null>(null)
@@ -208,10 +212,8 @@ function CombinedDiffFileTreePanel({
             <Input
               value={query}
               onChange={(event) => setTreeState((prev) => ({ ...prev, query: event.target.value }))}
-              placeholder={t(
-                'auto.components.editor.CombinedDiffFileTree.4cc7b83ffe',
-                'Filter files...'
-              )}
+              aria-label={filterFilesLabel}
+              placeholder={filterFilesLabel}
               className="h-8 pl-7 text-xs"
             />
           </div>

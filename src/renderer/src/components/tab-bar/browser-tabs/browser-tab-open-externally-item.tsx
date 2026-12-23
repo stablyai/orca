@@ -29,6 +29,9 @@ export function BrowserTabOpenExternallyItem({
   const t = useTranslate()
   // A server-hosted page browses through that server, whose loopback this desktop cannot reach.
   const serverHosted = useAppStore((s) => {
+    if (tab.clientHost?.desktopOnly) {
+      return false
+    }
     const pages = getBrowserPagesForWorkspace(s.browserPagesByWorkspace, tab.id)
     const page = pages.find((candidate) => candidate.id === tab.activePageId) ?? pages[0]
     return Boolean(
@@ -62,7 +65,7 @@ export function BrowserTabOpenExternallyItem({
       disabled={!externalUrl}
     >
       <ExternalLink className="size-3.5" />
-      {t('auto.components.tab.bar.BrowserTab.6e0bc8f3a8', 'Open In Browser')}
+      {t('auto.components.tab.bar.BrowserTab.6e0bc8f3a8', 'Open in browser')}
     </ContextMenuItem>
   )
 }

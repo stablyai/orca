@@ -1,10 +1,10 @@
 import { translate } from '@/i18n/i18n'
 import { unwrapIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { stripAnsiEscapeSequences } from '../../../../../shared/terminal/protocol/escape/ansi-escape-sequences'
-import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
+import { extractPublishFailureDetail, truncateDetail } from './source-control-remote-error-detail'
 import {
   GIT_AUTHENTICATION_FAILED_MESSAGE,
-  REMOTE_READ_FAILURE_CAUSE_PATTERN,
+  PUSH_TRACKING_FAILURE_PREFIX,
   formatSubmodulePushFailureDetail,
   stripCredentialsFromMessage
 } from '../../../../../shared/git/remotes/git-remote-error'
@@ -25,85 +25,10 @@ import {
   untrackedFilesBlockedMessage
 } from './source-control-remote-error-copy'
 
-const REMOTE_OPERATION_DETAIL_MAX_LENGTH = 200
-// Why: Git's closing push summary; it names the remote, not the cause.
-const PUSH_SUMMARY_ERROR_LINE_PREFIX = 'error: failed to push some refs'
 const SYNC_PUSH_STAGE_ERROR = Symbol('source-control-sync-push-stage-error')
 type SyncPushStageMarkedError = Error & { [SYNC_PUSH_STAGE_ERROR]?: true }
 
-// Cap toast details from unbounded git stderr; callers retain the rethrown full error for logs.
-function truncateDetail(detail: string): string {
-  if (detail.length <= REMOTE_OPERATION_DETAIL_MAX_LENGTH) {
-    return detail
-  }
-  return `${sliceAtCodeUnitLimit(detail, REMOTE_OPERATION_DETAIL_MAX_LENGTH).trimEnd()}...`
-}
-
-// Why: main's normalized message can be Git's `error:` cause line; it ranks below fatal: and remote: lines in raw stderr.
-// Callers pass a message already stripped of ANSI sequences and credentials.
-function extractPublishFailureDetail(message: string): string | null {
-  let remoteDetail: string | null = null
-  let errorDetail: string | null = null
-  // Why: local IPC errors arrive as "Error invoking remote method ...: Error: <line>", so no line starts with a prefix.
-  const unwrapped = unwrapIpcErrorMessage(message) ?? ''
-
-  for (const rawLine of iterateRemoteErrorLines(unwrapped)) {
-    const line = rawLine.trim()
-    if (!line) {
-      continue
-    }
-    if (line.startsWith('fatal:')) {
-      return truncateDetail(line.slice('fatal:'.length).trim())
-    }
-    if (line.startsWith('remote:')) {
-      remoteDetail ??= truncateDetail(line.slice('remote:'.length).trim())
-      continue
-    }
-    if (line.startsWith('error:')) {
-      if (!line.startsWith(PUSH_SUMMARY_ERROR_LINE_PREFIX)) {
-        errorDetail ??= truncateDetail(line.slice('error:'.length).trim())
-      }
-      continue
-    }
-    // Why: ssh causes (publickey, host key) carry no prefix and precede Git's read-failure line.
-    if (REMOTE_READ_FAILURE_CAUSE_PATTERN.test(line)) {
-      return truncateDetail(line)
-    }
-  }
-
-  return remoteDetail ?? errorDetail
-}
-
-function* iterateRemoteErrorLines(message: string): Generator<string> {
-  let lineStart = 0
-
-  for (let index = 0; index < message.length; index++) {
-    const code = message.charCodeAt(index)
-    if (code !== 10 && code !== 13) {
-      continue
-    }
-
-    yield message.slice(lineStart, index)
-    if (code === 13 && message.charCodeAt(index + 1) === 10) {
-      index++
-    }
-    lineStart = index + 1
-  }
-
-  if (lineStart <= message.length) {
-    yield message.slice(lineStart)
-  }
-}
-
-function resolveSubmodulePushFailureMessage(
-  message: string,
-  operation: PushLikeOperation
-): string | null {
-  const detail = translateSubmodulePushFailureDetail(message)
-  return detail ? operationFailedWithDetail(operation, truncateDetail(detail)) : null
-}
-
-function isNonFastForwardRemoteError(error: unknown): boolean {
+export function isNonFastForwardRemoteError(error: unknown): boolean {
   if (!(error instanceof Error)) {
     return false
   }
@@ -123,6 +48,19 @@ export type RemoteOperationErrorOptions = {
   isFetch?: boolean
   isFastForward?: boolean
   isRebase?: boolean
+}
+
+export class SyncRequiresReviewError extends Error {
+  // Whitespace-twin stops pass the next step; exact-copy stops keep the generic copy.
+  constructor(message?: string) {
+    super(
+      message ??
+        translate(
+          'sourceControl.remoteError.syncRequiresReview',
+          'Sync stopped. Review the diverged branches before pushing.'
+        )
+    )
+  }
 }
 
 export function markSyncPushStageError<T>(error: T): T {
@@ -168,11 +106,23 @@ export function resolveRemoteOperationErrorMessage(
   error: unknown,
   options?: RemoteOperationErrorOptions
 ): string {
+  if (error instanceof SyncRequiresReviewError) {
+    return error.message
+  }
   if (!(error instanceof Error)) {
     return translate('sourceControl.remoteError.operationFailed', 'Remote operation failed')
   }
 
-  const message = stripCredentialsFromMessage(stripAnsiEscapeSequences(error.message))
+  const message = stripCredentialsFromMessage(
+    stripAnsiEscapeSequences(unwrapIpcErrorMessage(error.message) ?? error.message)
+  )
+
+  if (message.startsWith(PUSH_TRACKING_FAILURE_PREFIX)) {
+    return translate(
+      'sourceControl.remoteError.trackingIncomplete',
+      'Push succeeded. Check this branch’s upstream settings before pushing again.'
+    )
+  }
 
   const pullLikeOperation: PullLikeOperation = options?.isRebase
     ? 'rebase'
@@ -190,31 +140,34 @@ export function resolveRemoteOperationErrorMessage(
     return mergeConflictsMessage(pullLikeOperation)
   }
 
-  if (options?.publish) {
-    const submoduleMessage = resolveSubmodulePushFailureMessage(message, 'publish')
-    if (submoduleMessage) {
-      return submoduleMessage
-    }
-  }
-
-  if (options?.isSync) {
-    const submoduleMessage = resolveSubmodulePushFailureMessage(message, 'sync')
-    if (submoduleMessage) {
-      return submoduleMessage
+  const submoduleOperation = options?.publish
+    ? 'publish'
+    : options?.isSync
+      ? 'sync'
+      : options?.isForcePush
+        ? 'forcePush'
+        : options?.isPush
+          ? 'push'
+          : null
+  if (submoduleOperation) {
+    const detail = translateSubmodulePushFailureDetail(message)
+    if (detail) {
+      return operationFailedWithDetail(submoduleOperation, truncateDetail(detail))
     }
   }
 
   if (options?.isForcePush) {
-    const submoduleMessage = resolveSubmodulePushFailureMessage(message, 'forcePush')
-    if (submoduleMessage) {
-      return submoduleMessage
-    }
-  }
-
-  if (options?.isPush) {
-    const submoduleMessage = resolveSubmodulePushFailureMessage(message, 'push')
-    if (submoduleMessage) {
-      return submoduleMessage
+    switch (message) {
+      case 'Could not verify the push destination. Set the branch upstream or choose an explicit destination, then refresh and review.':
+        return translate(
+          'sourceControl.remoteError.forcePushDestinationUnverified',
+          'Set an upstream branch or choose an explicit push destination, then refresh and review the remote branch.'
+        )
+      case 'The push destination changed. Refresh and review the remote branch.':
+        return translate(
+          'sourceControl.remoteError.forcePushDestinationChanged',
+          'The push destination changed. Refresh and review the remote branch.'
+        )
     }
   }
 
@@ -335,5 +288,3 @@ export function resolveRemoteOperationErrorMessage(
 
   return message
 }
-
-export { isNonFastForwardRemoteError }
