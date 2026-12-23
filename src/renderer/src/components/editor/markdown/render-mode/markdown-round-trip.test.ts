@@ -632,3 +632,22 @@ describe('rich markdown linked images', () => {
     expect(roundTripMarkdown(expected)).toBe(expected)
   })
 })
+
+describe('rich markdown entity references', () => {
+  it.each([
+    ['a&nbsp;b &mdash; &copy; &#123; &#x41;', 'a\u00a0b — © { A'],
+    ['&#60;b&#62; &#38;copy; &copycat; a&#10;b', '&lt;b&gt; &amp;copy; &amp;copycat; a&amp;#10;b'],
+    ['&#36;x&#36; a&#64;b.co www&#46;b.co', '&amp;#36;x&amp;#36; a&amp;#64;b.co www&amp;#46;b.co'],
+    ['C&#43;&#43; and C&#43;&#43;', 'C&amp;#43;&amp;#43; and C&amp;#43;&amp;#43;'],
+    ['&nbsp;&nbsp;', '&#160;&#160;'],
+    ['x\n\n&nbsp;&nbsp;', 'x\n\n&#160;&#160;'],
+    ['&emsp;x **a**&nbsp;b', '\u2003x **a**\u00a0b'],
+    ['# &nbsp;x&nbsp;', '# &#160;x&#160;'],
+    ['1. &nbsp;x\n2. y&nbsp;', '1. &#160;x\n2. y&#160;'],
+    ['a **&nbsp;b&nbsp;** c', 'a **&#160;b&#160;** c'],
+    ['`&copy;` [&nbsp;](https://a.b)', '`&copy;` [&#160;](https://a.b)']
+  ])('reads the references in %j as their characters', (source, expected) => {
+    expect(roundTripMarkdown(source)).toBe(expected)
+    expect(roundTripMarkdown(expected)).toBe(expected)
+  })
+})
