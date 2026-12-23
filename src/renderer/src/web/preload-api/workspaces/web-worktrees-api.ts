@@ -65,6 +65,7 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
         ...(args.nameWasGenerated ? { nameWasGenerated: true } : {}),
         ...(args.displayNameKind ? { displayNameKind: args.displayNameKind } : {}),
         baseBranch: args.baseBranch,
+        ...(args.selectedGitMemberIds ? { selectedGitMemberIds: args.selectedGitMemberIds } : {}),
         ...(args.memberBaseBranches ? { memberBaseBranches: args.memberBaseBranches } : {}),
         compareBaseRef: args.compareBaseRef,
         branchNameOverride: args.branchNameOverride,
@@ -275,6 +276,7 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
     onGitStatusMetadataChanged: () => noopUnsubscribe,
     onHeadIdentitiesChanged: () => noopUnsubscribe,
     onMetadataSet: () => noopUnsubscribe,
+    onUnreadChanged: () => noopUnsubscribe,
     onBaseStatus: () => noopUnsubscribe,
     onRemoteBranchConflict: () => noopUnsubscribe
   }

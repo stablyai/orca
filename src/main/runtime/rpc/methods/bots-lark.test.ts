@@ -9,8 +9,9 @@ import { setSecretStore } from '../../../../shared/secure-storage/secret-store'
 import { FakeLarkServer } from '../../../lark/__tests__/fake-lark-server'
 import { LarkCredentialStore } from '../../../lark/lark-credential-store'
 import { LarkHostService } from '../../../lark/lark-host-service'
-import { LarkRestClient } from '../../../lark/lark-rest-client'
+import { LarkApiError, LarkRestClient } from '../../../lark/lark-rest-client'
 import { LarkStateStore } from '../../../lark/lark-state-store'
+import { setActiveSink } from '../../../observability/tracer'
 import type { RpcContext } from '../core'
 import { ORCA_CLOUD_LARK_CONNECTOR_FLAG } from '../../../../shared/orca-profiles/orca-cloud-capabilities'
 import { createDefaultLocalOrcaProfile } from '../../../../shared/orca-profiles/orca-profiles'
@@ -222,10 +223,11 @@ describe('BOT_LARK_METHODS', () => {
         'bots.lark.completePairing': { appId: APP_ID },
         'bots.lark.checkApproval': { appId: APP_ID },
         'bots.lark.people': { appId: APP_ID, query: '' },
+        'bots.lark.hearsApps': { appId: APP_ID },
         'bots.lark.disconnect': { botId: 'bot-scout', appId: APP_ID },
         'bots.lark.exportDiagnostics': { appId: APP_ID }
       }
-      expect(BOT_LARK_METHODS).toHaveLength(10)
+      expect(BOT_LARK_METHODS).toHaveLength(11)
       for (const method of BOT_LARK_METHODS) {
         const res = await callMethod(method.name, sampleParams[method.name], ctx)
         expect(res, method.name).toEqual({ ok: false, error: BOT_LARK_OFF })
@@ -531,7 +533,7 @@ describe('BOT_LARK_METHODS', () => {
     const peopleRes = await callMethod('bots.lark.people', { appId: APP_ID, query: 'dan' }, ctx)
     expect(peopleRes).toEqual({
       ok: true,
-      value: { people: [{ openId: 'ou_daniel', name: 'Daniel Cho' }] }
+      value: { people: [{ openId: 'ou_daniel', name: 'Daniel Cho' }], groups: [], complete: true }
     })
 
     // checkApproval does not overwrite groupMsgStatus on auth_error.
@@ -542,15 +544,37 @@ describe('BOT_LARK_METHODS', () => {
     await callMethod('bots.lark.checkApproval', { appId: APP_ID }, ctx)
     expect((await store.getApp(APP_ID))?.groupMsgStatus).toBe('pending_admin')
 
+    // checkApproval persists appEnabled: false with downgrade-safe groupMsgStatus: 'pending_admin'.
     vi.spyOn(LarkRestClient.prototype, 'probeAccess').mockResolvedValueOnce({
-      status: 'connected',
-      groupMsgStatus: 'active',
+      status: 'pending_enable',
+      groupMsgStatus: 'pending_admin',
+      appEnabled: false,
       botOpenId: 'ou_bot_scout',
       botName: 'Scout'
     })
     expect(await callMethod('bots.lark.checkApproval', { appId: APP_ID }, ctx)).toEqual({
       ok: true,
-      value: { status: 'connected', groupMsgStatus: 'active' }
+      value: { status: 'pending_enable', groupMsgStatus: 'pending_admin', appEnabled: false }
+    })
+    expect(await store.getApp(APP_ID)).toMatchObject({
+      groupMsgStatus: 'pending_admin',
+      appEnabled: false
+    })
+
+    vi.spyOn(LarkRestClient.prototype, 'probeAccess').mockResolvedValueOnce({
+      status: 'connected',
+      groupMsgStatus: 'active',
+      appEnabled: true,
+      botOpenId: 'ou_bot_scout',
+      botName: 'Scout'
+    })
+    expect(await callMethod('bots.lark.checkApproval', { appId: APP_ID }, ctx)).toEqual({
+      ok: true,
+      value: { status: 'connected', groupMsgStatus: 'active', appEnabled: true }
+    })
+    expect(await store.getApp(APP_ID)).toMatchObject({
+      groupMsgStatus: 'active',
+      appEnabled: true
     })
 
     const diagRes = await callMethod<{ ok: boolean; value?: { json: string } }>(
@@ -721,5 +745,126 @@ describe('BOT_LARK_METHODS', () => {
       await stateStore.flush()
       await server.close()
     }
+  })
+
+  it('classifies manual connect failures, strips secrets from logs and details, and keeps auth errors unchanged', async () => {
+    await host.start()
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const probeSpy = vi.spyOn(LarkRestClient.prototype, 'probeAccess')
+    const connect = () =>
+      callMethod<{ ok: boolean; error?: string; detail?: string; value?: unknown }>(
+        'bots.lark.connectManual',
+        { botId: 'bot-scout', region: 'feishu', appId: APP_ID, appSecret: APP_SECRET },
+        ctx
+      )
+
+    // Platform policy (21001)
+    probeSpy.mockRejectedValueOnce(
+      new LarkApiError({
+        httpStatus: 200,
+        code: 21001,
+        apiMessage: 'Access denied due to platform policy.',
+        path: '/open-apis/auth/v3/tenant_access_token/internal'
+      })
+    )
+    expect(await connect()).toEqual({ ok: false, error: 'platform_policy' })
+    expect(warnSpy).toHaveBeenLastCalledWith('[lark] connectManual failed', {
+      region: 'feishu',
+      step: '/open-apis/auth/v3/tenant_access_token/internal',
+      code: 21001,
+      error: 'platform_policy',
+      message: 'Access denied due to platform policy.'
+    })
+
+    // App without bot feature (11205 & 230006)
+    for (const [code, msg] of [
+      [11205, 'app do not have bot'],
+      [230006, 'Bot ability is not activated.']
+    ] as const) {
+      probeSpy.mockRejectedValueOnce(
+        new LarkApiError({ httpStatus: 200, code, apiMessage: msg, path: '/open-apis/bot/v3/info' })
+      )
+      expect(await connect()).toEqual({ ok: false, error: 'bot_feature_disabled' })
+      expect(warnSpy).toHaveBeenLastCalledWith(
+        '[lark] connectManual failed',
+        expect.objectContaining({ step: '/open-apis/bot/v3/info', code, message: msg })
+      )
+    }
+
+    // Network, proxy, certificate, and non-JSON proxy/gateway HTTP failures (407, 502)
+    for (const err of [
+      new Error('net::ERR_PROXY_CONNECTION_FAILED'),
+      new Error('net::ERR_CERT_AUTHORITY_INVALID'),
+      Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } }),
+      new LarkApiError({
+        httpStatus: 407,
+        code: null,
+        apiMessage: 'HTTP 407',
+        path: '/open-apis/auth/v3/tenant_access_token/internal'
+      }),
+      new LarkApiError({
+        httpStatus: 502,
+        code: null,
+        apiMessage: 'HTTP 502',
+        path: '/open-apis/auth/v3/tenant_access_token/internal'
+      })
+    ]) {
+      probeSpy.mockRejectedValueOnce(err)
+      expect(await connect()).toEqual({ ok: false, error: 'network_error' })
+    }
+
+    // Unclassified Feishu API error surfaces reason + code, strips appSecret/Bearer, keeps ordinary prose intact
+    const spans: unknown[] = []
+    setActiveSink({
+      push: (rec) => spans.push(rec),
+      flush: () => undefined,
+      close: () => undefined
+    })
+    try {
+      probeSpy.mockRejectedValueOnce(
+        new LarkApiError({
+          httpStatus: 200,
+          code: 10019,
+          apiMessage: `tenant access token: invalid for a-very-long-app-name (${APP_SECRET}, Bearer t-secretToken12345)`,
+          path: '/open-apis/auth/v3/tenant_access_token/internal'
+        })
+      )
+      const refused = await connect()
+      expect(refused).toEqual({
+        ok: false,
+        error: 'api_refused',
+        detail:
+          'tenant access token: invalid for a-very-long-app-name ([redacted], Bearer [redacted]) (10019)'
+      })
+      const logged = JSON.stringify(warnSpy.mock.calls.at(-1))
+      expect(logged).toContain('/open-apis/auth/v3/tenant_access_token/internal')
+      expect(logged).toContain('10019')
+      expect(logged).not.toContain(APP_SECRET)
+      expect(logged).not.toContain('t-secretToken12345')
+      expect(spans).toHaveLength(1)
+      const traced = JSON.stringify(spans[0])
+      expect(traced).toContain('lark.connect-manual')
+      expect(traced).toContain('10019')
+      expect(traced).not.toContain(APP_SECRET)
+      expect(traced).not.toContain('t-secretToken12345')
+    } finally {
+      setActiveSink(null)
+    }
+
+    // Local non-network error (e.g. keychain) logs sanitized message without leaking raw detail
+    probeSpy.mockRejectedValueOnce(new Error(`safeStorage failed for ${APP_SECRET}`))
+    expect(await connect()).toEqual({ ok: false, error: 'connect_failed' })
+    expect(JSON.stringify(warnSpy.mock.calls.at(-1))).not.toContain(APP_SECRET)
+
+    // Wrong credentials keeps existing invalid_credentials response
+    probeSpy.mockResolvedValueOnce({
+      status: 'auth_error',
+      groupMsgStatus: 'unknown',
+      errorCode: 10014
+    })
+    expect(await connect()).toEqual({
+      ok: true,
+      value: { status: 'auth_error', error: 'invalid_credentials' }
+    })
   })
 })

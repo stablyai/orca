@@ -22,7 +22,6 @@ import {
   projectFieldVisibilityKey,
   projectSummaryFields
 } from './mobile-tasks-project-fields'
-import { isTaskProvider } from '../../../../src/shared/work-items/task-providers'
 import { pickerRepos } from '../../../../src/shared/project/catalog/hidden-projects'
 
 export function useMobileTasksProjectProjection(model: WorkspaceAndProjectStateModel) {
@@ -41,7 +40,6 @@ export function useMobileTasksProjectProjection(model: WorkspaceAndProjectStateM
     repoList,
     repos,
     effectiveRepoIds,
-    taskSource,
     taskStateHydrated,
     tasksSupportState
   } = model
@@ -50,10 +48,6 @@ export function useMobileTasksProjectProjection(model: WorkspaceAndProjectStateM
     () =>
       groupDetailComments(projectRowDetail?.provider === 'github' ? projectRowDetail.comments : []),
     [projectRowDetail]
-  )
-  const requestedTaskSource = useMemo(
-    () => (isTaskProvider(taskSource) ? taskSource : undefined),
-    [taskSource]
   )
   const linearMetadataItem = actionItem?.provider === 'linear' ? actionItem : linearStatusPickerItem
   const tasksSupported =
@@ -173,7 +167,6 @@ export function useMobileTasksProjectProjection(model: WorkspaceAndProjectStateM
   return {
     ...model,
     projectDetailCommentGroups,
-    requestedTaskSource,
     linearMetadataItem,
     tasksSupported,
     tasksUnsupported,

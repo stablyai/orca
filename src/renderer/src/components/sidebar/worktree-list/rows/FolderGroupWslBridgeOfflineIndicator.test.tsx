@@ -51,30 +51,39 @@ afterEach(() => {
   useWslBridgeDistroRegistry.setState({ registry: null })
 })
 
-function renderHeader(offline: boolean): { onDelete: ReturnType<typeof vi.fn> } {
+function renderHeader(
+  offline: boolean,
+  options: { settingOn?: boolean; wsl1?: boolean; acceptsNewWork?: boolean; root?: string } = {}
+): { onDelete: ReturnType<typeof vi.fn> } {
+  const root = options.root ?? ROOT
   vi.stubGlobal('api', {
     ...window.api,
     runtimeEnvironments: { wslHosts: {} },
-    wslMove: { distroRegistrations: vi.fn(async () => [{ name: 'Ubuntu', version: 2 }]) }
+    wslMove: {
+      distroRegistrations: vi.fn(async () => [{ name: 'Ubuntu', version: options.wsl1 ? 1 : 2 }])
+    }
   })
   useAppStore.setState({
-    settings: { ...getDefaultSettings('/home/test'), experimentalWslHosts: true },
-    wslHostsAcceptNewWork: true,
+    settings: {
+      ...getDefaultSettings('/home/test'),
+      experimentalWslHosts: options.settingOn ?? true
+    },
+    wslHostsAcceptNewWork: options.acceptsNewWork ?? true,
     wslBridgeOffline: offline,
     folderWorkspaces: [
-      folder('a', `${ROOT}\\a`),
-      folder('b', `${ROOT}\\b`),
+      folder('a', `${root}\\a`),
+      folder('b', `${root}\\b`),
       folder('c', 'C:\\src\\c'),
-      folder('other', `${ROOT}\\x`, 'group-2')
+      folder('other', `${root}\\x`, 'group-2')
     ]
   })
   useWslBridgeDistroRegistry.setState({
-    registry: { registered: new Set(['ubuntu']), wsl1: new Set() }
+    registry: { registered: new Set(['ubuntu']), wsl1: new Set(options.wsl1 ? ['ubuntu'] : []) }
   })
   const onDelete = vi.fn()
   render(
     <FolderGroupWslBridgeOfflineIndicator
-      group={group}
+      group={{ ...group, parentPath: root }}
       label="notes"
       hostId="local"
       onDelete={onDelete}
@@ -108,10 +117,58 @@ describe("a leftover bridge folder group's header", () => {
     ])
   })
 
+  it('on WSL 1, says to convert, matching the command the menu offers', async () => {
+    renderHeader(true, { wsl1: true })
+    await openMenu()
+    expect(
+      await screen.findByRole('menuitem', { name: 'Copy wsl --set-version Ubuntu 2' })
+    ).toBeTruthy()
+    expect(screen.getByText(/Convert it with wsl --set-version Ubuntu 2/)).toBeTruthy()
+    // In the group's own words: its folder workspaces, not "this project".
+    expect(screen.getByText(/then move these folder workspaces to its host/)).toBeTruthy()
+    expect(screen.queryByText(/this project/)).toBeNull()
+    expect(screen.queryByText(/Move these folder workspaces to the Ubuntu host/)).toBeNull()
+  })
+
+  it('with moves paused, says so and offers only Remove', async () => {
+    renderHeader(true, { acceptsNewWork: false })
+    await openMenu()
+    expect(await screen.findByRole('menuitem', { name: 'Remove from Orca…' })).toBeTruthy()
+    expect(screen.queryByRole('menuitem', { name: 'Move to Ubuntu host…' })).toBeNull()
+    expect(
+      screen.getByText(
+        /moves to WSL hosts are paused for now\. You can remove these folder workspaces/
+      )
+    ).toBeTruthy()
+    expect(screen.queryByText(/Move these folder workspaces to the Ubuntu host/)).toBeNull()
+  })
+
   it("offers Remove, which opens the group's own remove dialog", async () => {
     const { onDelete } = renderHeader(true)
     await openMenu()
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Remove from Orca…' }))
     expect(onDelete).toHaveBeenCalledWith('group-1', 'notes', 'local')
+  })
+})
+
+describe('a folder group on a Windows drive seen through WSL', () => {
+  const DRIVE_ROOT = '\\\\wsl.localhost\\Ubuntu\\mnt\\c\\notes'
+
+  it('shows offline and offers its drive path, which only opens the confirm dialog', async () => {
+    renderHeader(true, { root: DRIVE_ROOT })
+    const trigger = await screen.findByRole('button', { name: 'Offline: opened through Ubuntu' })
+    await act(async () => {
+      fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: 'mouse' })
+    })
+    expect(screen.queryByRole('menuitem', { name: 'Move to Ubuntu host…' })).toBeNull()
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Open at C:\\notes…' }))
+    expect(useAppStore.getState().activeModal).toBe('wsl-drive-unc-convert')
+    expect(useAppStore.getState().modalData).toMatchObject({
+      distro: 'Ubuntu',
+      drivePath: 'C:\\notes',
+      repoIds: [],
+      folderWorkspaceIds: ['a', 'b']
+    })
+    expect(moveWslBridgeDistro).not.toHaveBeenCalled()
   })
 })

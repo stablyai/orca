@@ -31,8 +31,17 @@ export function createTabsDropActions(
     dropUnifiedTab: (tabId, target) => {
       let moved = false
       set((state) => {
-        const foundTab = findTabAndWorktree(state.unifiedTabsByWorktree, tabId)
-        const foundTarget = findGroupAndWorktree(state.groupsByWorktree, target.groupId)
+        const scope = target.worktreeId
+        const tabs = state.unifiedTabsByWorktree
+        const groups = state.groupsByWorktree
+        const foundTab = findTabAndWorktree(
+          scope === undefined ? tabs : { [scope]: tabs[scope] ?? [] },
+          tabId
+        )
+        const foundTarget = findGroupAndWorktree(
+          scope === undefined ? groups : { [scope]: groups[scope] ?? [] },
+          target.groupId
+        )
         if (!foundTab || !foundTarget || foundTab.worktreeId !== foundTarget.worktreeId) {
           return state
         }

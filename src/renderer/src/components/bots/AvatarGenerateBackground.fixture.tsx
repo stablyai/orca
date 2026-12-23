@@ -1,5 +1,5 @@
 // Avatar generation going on with the picker closed: the spinner veil and badge, a run that outlives
-// its settings view, the picture applied on its own, and the failure said after leaving.
+// its settings view, the picture waiting until it is used, and the failure said after leaving.
 import { useState } from 'react'
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { Toaster } from '@/components/ui/sonner'
@@ -15,7 +15,8 @@ import {
   settle,
   shownField,
   pressGenerate,
-  stubGeneration
+  stubGeneration,
+  pressUse
 } from '../../component-fixtures/fixture-bot-picture'
 
 // Settings that can be left mid-run: the bot's row stays, as the sidebar's does.
@@ -132,7 +133,7 @@ export const newGenerateRunningClosed = defineFixture({
   }
 })
 
-export const newGenerateApplied = defineFixture({
+export const newGenerateUsed = defineFixture({
   width: 560,
   setup: stubGeneration(READY, 'late-image'),
   render: () => <NewBot />,
@@ -142,17 +143,14 @@ export const newGenerateApplied = defineFixture({
     const trigger = document.querySelector<HTMLElement>(
       '[role="dialog"] button[aria-label="Change picture"]'
     )
-    const before = trigger?.querySelector('img')?.src
     await toggleNewPicture()
     // The picture lands about a second later and is cropped first: wait until the badge's spinner has
-    // gone and the picture shown is a new one, rather than a fixed time.
-    for (let tries = 0; tries < 50; tries += 1) {
-      const shown = trigger?.querySelector('img')?.src
-      if (!trigger?.querySelector('.loading-spinner') && shown && shown !== before) {
-        break
-      }
+    // gone, rather than a fixed time.
+    for (let tries = 0; tries < 50 && trigger?.querySelector('.loading-spinner'); tries += 1) {
       await settle(100)
     }
-    await settle(300)
+    await toggleNewPicture()
+    await pressUse()
+    await toggleNewPicture()
   }
 })

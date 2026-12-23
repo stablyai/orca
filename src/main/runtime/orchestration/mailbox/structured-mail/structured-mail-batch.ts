@@ -39,6 +39,7 @@ type StructuredMailBatchContext = {
   cliCommand: OrchestrationCliCommand
   senderSnapshot: SenderSnapshotResolver
   sessionId?: string
+  itemOwner?: BotItemOwner | null
   conversationPlace?: (from: AgentMessageSource) => ChatMailPlace | null
   provenanceCache?: StructuredMailProvenanceCache
   /** `size`: the members fit no one card; `place`: their answers land in different places. */
@@ -67,6 +68,13 @@ function sameConversationPlace(
   })
 }
 
+function sharedItemOwner(
+  members: readonly Pick<StructuredMailBatchMember, 'itemOwner'>[]
+): BotItemOwner | null {
+  const first = members[0]?.itemOwner ?? null
+  return first && members.every((member) => member.itemOwner?.botId === first.botId) ? first : null
+}
+
 /** Several orchestration messages as one chat message, so they take one turn: each whole, oldest
  *  first. Null when they are better sent one by one: images, a conversation note, or too large. */
 export function structuredMailBatchMessage(
@@ -80,6 +88,7 @@ export function structuredMailBatchMessage(
   }
   const batchSource = structuredMailBatchSource({
     ...input,
+    itemOwner: input.itemOwner ?? sharedItemOwner(members),
     batch: members.map(({ message }) => message)
   })
   if (!sameConversationPlace(input.conversationPlace, batchSource)) {
@@ -106,7 +115,7 @@ export function structuredMailBatchMessage(
       ...(payload ? { payload: shift(payload) } : {})
     }
   })
-  // The fullest note that fits; item mail never folds, so the first member's sender stands for all.
+  // The fullest note that fits; item mail only folds with item mail, so the first member's sender stands for all.
   const blocks = withConversationNotes(text, from, input, members[0]!.message.from_handle).find(
     (noted) => !structuredAgentSessionBlocksTooLarge(noted)
   )
@@ -208,7 +217,11 @@ export function structuredMailCardBody(
   if (members.every((member) => member.offered)) {
     const messages = members.map((member) => member.message)
     return {
-      body: structuredMailPointerBatchMessage({ ...withSplit, members: messages }),
+      body: structuredMailPointerBatchMessage({
+        ...withSplit,
+        itemOwner: sharedItemOwner(members),
+        members: messages
+      }),
       whole: false,
       ...split
     }

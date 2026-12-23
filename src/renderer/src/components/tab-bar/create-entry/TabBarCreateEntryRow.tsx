@@ -389,7 +389,9 @@ function getActionPresentation(
   return {
     detail: classification.relativePath,
     icon: <FilePlus className="size-3.5 shrink-0" aria-hidden="true" />,
-    label: t('auto.components.tab.bar.TabBarCreateEntry.d62d63b807', 'Create file'),
+    label: classification.outsideGit
+      ? t('tabBar.createEntry.outsideGit', 'Create outside Git')
+      : t('auto.components.tab.bar.TabBarCreateEntry.d62d63b807', 'Create file'),
     showDetail: true
   }
 }
