@@ -45,8 +45,12 @@ export function getMinPanZoom(fitScale: number): number {
   return Math.min(MIN_PAN_ZOOM, 1 / fitScale)
 }
 
-export function clampPanZoom(zoom: number, fitScale: number): number {
-  return Math.min(getMaxPanZoom(fitScale), Math.max(getMinPanZoom(fitScale), zoom))
+export function clampPanZoom(
+  zoom: number,
+  fitScale: number,
+  maxZoom = getMaxPanZoom(fitScale)
+): number {
+  return Math.min(maxZoom, Math.max(getMinPanZoom(fitScale), zoom))
 }
 
 const NO_INSETS: PanZoomInsets = { top: 0, right: 0, bottom: 0, left: 0 }
@@ -129,7 +133,8 @@ export function zoomViewAt({
   fitScale,
   content,
   contain = false,
-  insets
+  insets,
+  maxZoom
 }: {
   view: PanZoomView
   nextZoom: number
@@ -141,8 +146,9 @@ export function zoomViewAt({
   content: PanZoomSize
   contain?: boolean
   insets?: PanZoomInsets
+  maxZoom?: number
 }): PanZoomView {
-  const zoom = clampPanZoom(nextZoom, fitScale)
+  const zoom = clampPanZoom(nextZoom, fitScale, maxZoom)
   const from = { x: anchor.x - viewport.width / 2, y: anchor.y - viewport.height / 2 }
   const to = { x: target.x - viewport.width / 2, y: target.y - viewport.height / 2 }
   const scale = fitScale * view.zoom
