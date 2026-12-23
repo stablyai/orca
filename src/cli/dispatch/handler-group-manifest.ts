@@ -118,7 +118,8 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
       'terminal create',
       'terminal switch',
       'terminal close',
-      'terminal split'
+      'terminal split',
+      'terminal wake'
     ],
     load: async () => (await import('../terminals/terminal.js')).TERMINAL_HANDLERS
   },

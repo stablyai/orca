@@ -8,8 +8,9 @@ import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeou
 
 import { DEFAULT_TERMINAL_LIST_LIMIT } from '../query/terminal-list-limit'
 import { PTY_CONTROLLER_LIST_TIMEOUT_MS } from '../lifecycle/pty-controller-inventory-budget'
+import type { SavedPaneReads } from '../query/runtime-terminal-list'
+import type { RuntimeTerminalListing } from '../../../../shared/terminal/runtime/runtime-terminal-wake-contracts'
 import type {
-  RuntimeTerminalListResult,
   RuntimeTerminalOrphanAdoptionRequest,
   RuntimeTerminalOrphanAdoptionResult
 } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
@@ -64,8 +65,10 @@ export abstract class OrcaRuntimeWithSubscribeToTerminalResize extends OrcaRunti
       includeVisualLayouts?: boolean
       takes?: (filedIn: string) => boolean
       alternateScreenGridPreviews?: boolean
+      /** Also list saved panes with no process; only callers that show or wake them pass it. */
+      savedPanes?: SavedPaneReads
     } = {}
-  ): Promise<RuntimeTerminalListResult> {
+  ): Promise<RuntimeTerminalListing> {
     return this.terminalList.list(worktreeSelector, limit, opts)
   }
 
