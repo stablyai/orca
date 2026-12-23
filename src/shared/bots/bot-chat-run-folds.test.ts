@@ -2,12 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import type { BotChatTreeChat } from './bot-chat-tree'
 import { BotChatTreeReadSchema } from './bot-chat-tree-schema'
-import {
-  botChatListView,
-  botChatRunKeys,
-  botChatRunsOpen,
-  withBotChatRunsToggled
-} from './bot-chat-tree-view'
+import { botChatListView, botChatRunKeys } from './bot-chat-tree-view'
 
 const chat = (chatId: string, extra: Partial<BotChatTreeChat> = {}): BotChatTreeChat => ({
   chatId,
@@ -74,19 +69,11 @@ describe('folded automation runs', () => {
     ).toEqual([['o3', 'o2', 'o1'], ['c2'], ['c1']])
   })
 
-  it('keeps a group open as its newest joins and its oldest leaves', () => {
-    const group = (chats: BotChatTreeChat[]) => {
-      const { chat: newest, olderRuns } = list(chats).found[0]!
-      return { newest, runs: olderRuns! }
-    }
-    const first = group([run('a3', 'a', { unread: true }), run('a2'), run('a1')])
-    expect(first.runs.unread).toBe(false)
-    const open = withBotChatRunsToggled(new Set(), first.newest, first.runs)
-    const later = group([run('a4'), run('a3', 'a', { unread: true }), run('a2')])
-    expect(later.runs.unread).toBe(true)
-    expect(botChatRunsOpen(open, later.runs)).toBe(true)
-    const shut = withBotChatRunsToggled(open, later.newest, later.runs)
-    expect(botChatRunsOpen(shut, later.runs)).toBe(false)
+  it('says whether a run behind the newest is unread', () => {
+    const unread = { unread: true }
+    const of = (chats: BotChatTreeChat[]) => list(chats).found[0]?.olderRuns?.unread
+    expect(of([run('a3', 'a', unread), run('a2'), run('a1')])).toBe(false)
+    expect(of([run('a4'), run('a3', 'a', unread), run('a2')])).toBe(true)
   })
 
   it('keys a group the same while any of its runs is left, and never two groups alike', () => {
@@ -103,6 +90,9 @@ describe('folded automation runs', () => {
     expect(keys('7', '6', '4', 'x', '3', '2', '1')).toEqual([upper, lower])
     expect(keys('9', '7', '6', 'x', '8', '3', '2')).toEqual([upper, lower])
     // The upper group is too small now; the lower one stays itself.
+    expect(keys('9', '7', 'x', '8', '3', '2')).toEqual([lower])
+    // A search shows no groups; they come back as they were.
+    expect(keys()).toEqual([])
     expect(keys('9', '7', 'x', '8', '3', '2')).toEqual([lower])
     const split = keys('8', '3', '2', 'x', '0', '00', '000')
     expect(split[0]).toBe(lower)

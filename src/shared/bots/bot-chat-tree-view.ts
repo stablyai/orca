@@ -24,24 +24,8 @@ export type BotChatOlderRuns = {
   unread: boolean
 }
 
-/** Whether a group is open. `open` names every chat of each group left open, so the group stays open
- *  whichever run joins or leaves it. */
-export function botChatRunsOpen(open: ReadonlySet<string>, runs: BotChatOlderRuns): boolean {
-  return runs.chats.some((chat) => open.has(chat.chatId))
-}
-
-export function withBotChatRunsToggled(
-  open: ReadonlySet<string>,
-  newest: BotChatTreeChat,
-  runs: BotChatOlderRuns
-): ReadonlySet<string> {
-  const ids = [newest, ...runs.chats].map((chat) => chat.chatId)
-  return botChatRunsOpen(open, runs)
-    ? new Set([...open].filter((id) => !ids.includes(id)))
-    : new Set([...open, ...ids])
-}
-
-/** Keys each list's groups, by their chats: a group keeps its key while any of its runs is left. */
+/** Keys each list's groups, by their chats: a group keeps its key as runs join and leave, and while a
+ *  search or a shorter list hides it. */
 export function botChatRunKeys(): (hits: readonly BotChatSearchHit[]) => Map<string, string> {
   let keys = new Map<string, string>()
   let made = 0
@@ -54,7 +38,8 @@ export function botChatRunKeys(): (hits: readonly BotChatSearchHit[]) => Map<str
       const key = kept ?? `runs:${(made += 1)}`
       ids.forEach((id) => next.set(id, key))
     }
-    return (keys = next)
+    keys = new Map([...keys, ...next])
+    return next
   }
 }
 

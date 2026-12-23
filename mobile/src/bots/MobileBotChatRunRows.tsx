@@ -11,8 +11,6 @@ import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import {
   botChatOlderRunsLabel,
   botChatRunKeys,
-  botChatRunsOpen,
-  withBotChatRunsToggled,
   type BotChatSearchHit
 } from '../../../src/shared/bots/bot-chat-tree-view'
 
@@ -34,11 +32,12 @@ export function MobileBotChatRunRows({
     if (!olderRuns) {
       return <Fragment key={chat.chatId}>{renderHit(hit, false)}</Fragment>
     }
-    const open = botChatRunsOpen(openRuns, olderRuns)
+    const key = keys.get(chat.chatId) ?? chat.chatId
+    const open = openRuns.has(key)
     const label = botChatOlderRunsLabel(t, olderRuns.chats.length)
     const unread = !open && olderRuns.unread
     return (
-      <Fragment key={keys.get(chat.chatId)}>
+      <Fragment key={key}>
         {renderHit(hit, false)}
         <Pressable
           style={({ pressed }) => [styles.line, pressed && pressedStyle]}
@@ -46,7 +45,11 @@ export function MobileBotChatRunRows({
           accessibilityRole="button"
           aria-expanded={open}
           accessibilityLabel={unread ? `${label}, ${t('bots.chats.unread', 'Unread')}` : label}
-          onPress={() => setOpenRuns(withBotChatRunsToggled(openRuns, chat, olderRuns))}
+          onPress={() =>
+            setOpenRuns(
+              new Set(open ? [...openRuns].filter((id) => id !== key) : [...openRuns, key])
+            )
+          }
         >
           <Text style={[styles.label, unread && styles.labelUnread]}>{label}</Text>
           <DisclosureChevron expanded={open} collapsedDeg={-90} expandedDeg={0}>

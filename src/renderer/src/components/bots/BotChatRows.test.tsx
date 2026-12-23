@@ -80,6 +80,21 @@ it('keeps the focus on its own line when a run of either group is deleted', () =
   expect(upper!.isConnected).toBe(false)
 })
 
+it('stays open or closed as runs join one after the other and a search comes and goes', () => {
+  const { show, rendered } = list(['a3', 'a2', 'a1'])
+  fireEvent.click(line())
+  for (const newest of [4, 5, 6, 7]) {
+    show([newest, newest - 1, newest - 2].map((nth) => `a${nth}`))
+  }
+  expect(rendered()).toEqual(['a7', 'a6', 'a5'])
+  show(['a7'])
+  show(['a8', 'a7', 'a6'])
+  expect(rendered()).toEqual(['a8', 'a7', 'a6'])
+  fireEvent.click(line())
+  show(['a9', 'a8', 'a7'])
+  expect(rendered()).toEqual(['a9'])
+})
+
 it('builds no rows for a closed group', () => {
   const { rendered } = list(['a3', 'a2', 'a1'])
   expect(rendered()).toEqual(['a3'])
