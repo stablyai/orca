@@ -143,7 +143,9 @@ export function editFilesFromBeginPatch(envelope: string): NativeChatEditFile[] 
       const stripped = section.body
         .map((line) => (line.startsWith(sign) ? line.slice(1) : line))
         .join('\n')
-      const whole = editLinesFromWholeFile(stripped, section.kind === 'Add' ? 'add' : 'del')
+      // Why: a final signed empty row is a blank line; joined bare it would read as the file's last newline.
+      const content = section.body.at(-1) === sign ? `${stripped}\n` : stripped
+      const whole = editLinesFromWholeFile(content, section.kind === 'Add' ? 'add' : 'del')
       return [
         finalizeEditFile({
           path: section.path,
