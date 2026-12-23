@@ -1190,8 +1190,7 @@
 2 src/main/skills/providers/skill-provider-runtime-roots.ts
 1 src/main/skills/providers/skill-wsl-provider-detection.ts
 1 src/main/speech/dictation-cleanup-service.ts
-2 src/main/speech/model-cache-path.ts
-5 src/main/speech/model-manager.ts
+4 src/main/speech/model-manager.ts
 2 src/main/speech/speech-vad-model.ts
 4 src/main/speech/stt-gpu-failure-marker.ts
 2 src/main/speech/stt-service.ts

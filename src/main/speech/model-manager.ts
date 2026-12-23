@@ -29,7 +29,7 @@ type ProgressCallback = (modelId: string, progress: number) => void
 export class ModelManager extends SpeechModelDownloadTransport {
   private modelsDir: string
   private migrationSourceDir: string | null
-  private migrationReady: Promise<void>
+  private readonly migrateModel: ReturnType<typeof migrateSpeechModelCacheIfNeeded>
   private activeDownloads = new Map<string, DownloadHandle>()
   private deletions = new Map<string, Promise<void>>()
   private modelStates = new Map<string, SpeechModelState>()
@@ -47,7 +47,7 @@ export class ModelManager extends SpeechModelDownloadTransport {
     this.modelsDir = modelsDir
     this.migrationSourceDir = migrationSourceDir
     // Gate reads on asynchronous migration so large copies do not block the UI.
-    this.migrationReady = migrateSpeechModelCacheIfNeeded(migrationSourceDir, modelsDir)
+    this.migrateModel = migrateSpeechModelCacheIfNeeded(migrationSourceDir, modelsDir)
   }
 
   setProgressCallback(cb: ProgressCallback): () => void {
@@ -89,7 +89,7 @@ export class ModelManager extends SpeechModelDownloadTransport {
   }
 
   async getModelState(modelId: string): Promise<SpeechModelState> {
-    await this.migrationReady
+    await this.migrateModel?.(modelId)
     const cached = this.modelStates.get(modelId)
     if (cached && (cached.status === 'downloading' || cached.status === 'extracting')) {
       return cached
@@ -160,9 +160,9 @@ export class ModelManager extends SpeechModelDownloadTransport {
     }
 
     const modelDir = this.getModelDir(modelId)
-    if (existsSync(modelDir) && hasSpeechModelFiles(manifest.downloadFiles, modelDir)) {
-      this.updateState(modelId, 'ready')
-      return
+    const ready = () => hasSpeechModelFiles(manifest.downloadFiles, modelDir)
+    if (ready()) {
+      return this.updateState(modelId, 'ready')
     }
 
     const stagingDir = `${modelDir}.partial`
@@ -171,7 +171,7 @@ export class ModelManager extends SpeechModelDownloadTransport {
     const abortController = new AbortController()
     const { signal } = abortController
     const settled = Promise.withResolvers<void>()
-    const cancelMigrationWait = this.migrationSourceDir ? Promise.withResolvers<void>() : null
+    const cancelMigrationWait = this.migrateModel ? Promise.withResolvers<void>() : null
 
     // Reserve before the first await so immediate cancellation and deletion see the download.
     const download = {
@@ -188,9 +188,12 @@ export class ModelManager extends SpeechModelDownloadTransport {
     try {
       this.updateState(modelId, 'downloading', 0)
       // Migration can copy stale partials. Never resume them.
-      if (cancelMigrationWait) {
-        await Promise.race([this.migrationReady, cancelMigrationWait.promise])
+      if (cancelMigrationWait && this.migrateModel) {
+        await Promise.race([this.migrateModel(modelId), cancelMigrationWait.promise])
         signal.throwIfAborted()
+        if (ready()) {
+          return this.updateState(modelId, 'ready')
+        }
       }
       await clearStaging()
       signal.throwIfAborted()
@@ -212,7 +215,9 @@ export class ModelManager extends SpeechModelDownloadTransport {
       // Only coalesce with a transfer that can still succeed.
       download.closing = true
       if (ownsStaging) {
-        await clearStaging().catch(() => {})
+        await clearStaging().catch((error: unknown) => {
+          console.warn('[speech] Failed to remove partial model download:', modelId, error)
+        })
       }
       if (signal.aborted) {
         this.updateState(modelId, 'not-downloaded')
@@ -245,7 +250,7 @@ export class ModelManager extends SpeechModelDownloadTransport {
   }
 
   private async removeFiles(modelId: string): Promise<void> {
-    await this.migrationReady
+    await this.migrateModel?.(modelId)
     const manifest = getCatalogModel(modelId)
     if (!manifest) {
       throw new Error(`Unknown model: ${modelId}`)

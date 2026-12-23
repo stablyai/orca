@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto'
-import { existsSync } from 'node:fs'
-import { mkdir, readdir, rename, stat } from 'node:fs/promises'
+import { access, mkdir, readdir, rename, stat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { copyPath } from '../../shared/copy-path'
 
@@ -74,8 +73,13 @@ async function copyMissingCacheEntry(sourcePath: string, targetPath: string): Pr
     return
   }
 
-  if (existsSync(targetPath)) {
+  try {
+    await access(targetPath)
     return
+  } catch (error) {
+    if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
+      throw error
+    }
   }
 
   // Atomic promotion prevents interrupted copies from passing existence-only validation.
@@ -84,19 +88,48 @@ async function copyMissingCacheEntry(sourcePath: string, targetPath: string): Pr
   await rename(tempPath, targetPath)
 }
 
-export async function migrateSpeechModelCacheIfNeeded(
+/** Keep the background copy serial, but let a requested model move ahead of unrelated files. */
+export function migrateSpeechModelCacheIfNeeded(
   sourceDir: string | null,
   targetDir: string
-): Promise<void> {
-  if (!sourceDir || resolve(sourceDir) === resolve(targetDir) || !existsSync(sourceDir)) {
+): ((modelId: string) => Promise<void>) | undefined {
+  if (!sourceDir || resolve(sourceDir) === resolve(targetDir)) {
     return
   }
 
-  try {
-    for (const entry of await readdir(sourceDir, { withFileTypes: true })) {
-      await copyMissingCacheEntry(join(sourceDir, entry.name), join(targetDir, entry.name))
-    }
-  } catch (error) {
+  const entries = new Map<string, () => Promise<void>>()
+  const warn = (error: unknown): void =>
     console.warn('[speech] Failed to migrate speech model cache to ASCII path:', error)
+  const indexed = readdir(sourceDir).then(
+    (names) => {
+      for (const name of names) {
+        let copy: Promise<void> | undefined
+        entries.set(
+          name.toLowerCase(),
+          () =>
+            (copy ??= copyMissingCacheEntry(join(sourceDir, name), join(targetDir, name)).catch(
+              warn
+            ))
+        )
+      }
+    },
+    (error: NodeJS.ErrnoException) => {
+      if (error.code !== 'ENOENT') {
+        warn(error)
+      }
+    }
+  )
+  void indexed.then(async () => {
+    for (const copy of entries.values()) {
+      await copy()
+    }
+    entries.clear()
+  })
+  return async (modelId) => {
+    await indexed
+    const id = modelId.toLowerCase()
+    for (const entry of [id, `${id}.partial`, `${id}.previous`, `${id}.tar.bz2`]) {
+      await entries.get(entry)?.()
+    }
   }
 }
