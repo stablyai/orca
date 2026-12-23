@@ -1,6 +1,6 @@
 import { constants, type Stats } from 'node:fs'
 import { open, realpath, stat, type FileHandle } from 'node:fs/promises'
-import { extname } from 'node:path'
+import { extname, sep } from 'node:path'
 import { isBinaryBuffer } from '../file-preview/binary-buffer'
 import { isPathInsideOrEqual } from '../file-access/cross-platform-path'
 import { IMAGE_FILE_MIME_TYPES } from '../file-preview/image-mime-types'
@@ -27,6 +27,7 @@ export type DocPreviewFileTarget = {
 export type DocPreviewFileAccessRequest = DocPreviewFileTarget & {
   maxTextBytes: number
   maxBinaryBytes: number
+  strictCanonicalBoundary?: true
 }
 
 export type DocPreviewFileChunkRequest = DocPreviewFileTarget & {
@@ -49,6 +50,7 @@ export type DocPreviewFileAccessResult = {
   content: string
   isBinary: boolean
   mimeType?: string
+  canonicalBoundaryVerified?: true
 }
 
 const DOC_PREVIEW_BINARY_MIME_TYPES: Record<string, string> = {
@@ -88,7 +90,7 @@ export function isDocPreviewHtmlPath(filePath: string): boolean {
 }
 
 export async function openAuthorizedDocPreviewTarget(
-  request: DocPreviewFileTarget
+  request: DocPreviewFileTarget & { strictCanonicalBoundary?: true }
 ): Promise<{ handle: FileHandle; canonicalTarget: string; stats: Stats }> {
   const [canonicalBoundary, canonicalEntry, canonicalTarget, canonicalImplicitRoot] =
     await Promise.all([
@@ -101,8 +103,13 @@ export async function openAuthorizedDocPreviewTarget(
     request.authorizedRootPaths.map((root) => realpath(root))
   )
 
-  const entryAuthorized =
-    isPathInsideOrEqual(canonicalBoundary, canonicalEntry) && canonicalTarget === canonicalEntry
+  const exactBoundary = canonicalBoundary.endsWith(sep)
+    ? canonicalBoundary
+    : `${canonicalBoundary}${sep}`
+  const entryAuthorized = request.strictCanonicalBoundary
+    ? (canonicalTarget === canonicalBoundary || canonicalTarget.startsWith(exactBoundary)) &&
+      canonicalTarget === canonicalEntry
+    : isPathInsideOrEqual(canonicalBoundary, canonicalEntry) && canonicalTarget === canonicalEntry
   const implicitRootAuthorized =
     canonicalImplicitRoot !== null &&
     canonicalImplicitRoot !== canonicalBoundary &&
@@ -113,8 +120,10 @@ export async function openAuthorizedDocPreviewTarget(
       isPathInsideOrEqual(canonicalBoundary, root) && isPathInsideOrEqual(root, canonicalTarget)
   )
   if (
-    !isPathInsideOrEqual(canonicalBoundary, canonicalTarget) ||
-    (!entryAuthorized && !implicitRootAuthorized && !explicitRootAuthorized)
+    request.strictCanonicalBoundary
+      ? !entryAuthorized
+      : !isPathInsideOrEqual(canonicalBoundary, canonicalTarget) ||
+        (!entryAuthorized && !implicitRootAuthorized && !explicitRootAuthorized)
   ) {
     throw authorizationError()
   }
@@ -146,6 +155,9 @@ export async function readAuthorizedDocPreviewFile(
 ): Promise<DocPreviewFileAccessResult> {
   const { handle, canonicalTarget } = await openAuthorizedDocPreviewTarget(request)
   try {
+    if (request.strictCanonicalBoundary && !/\.(md|mdx|markdown)$/i.test(canonicalTarget)) {
+      throw authorizationError()
+    }
     const mimeType = docPreviewBinaryMimeType(canonicalTarget)
     const { buffer } = await readNodeFileHandleWithinLimit(
       handle,
@@ -158,7 +170,11 @@ export async function readAuthorizedDocPreviewFile(
     }
     return isBinaryBuffer(buffer)
       ? { content: '', isBinary: true }
-      : { content: buffer.toString('utf8'), isBinary: false }
+      : {
+          content: buffer.toString('utf8'),
+          isBinary: false,
+          ...(request.strictCanonicalBoundary ? { canonicalBoundaryVerified: true as const } : {})
+        }
   } catch (error) {
     if (error instanceof NodeFileReadTooLargeError) {
       throw new Error('file_too_large')

@@ -36,6 +36,7 @@ export function TerminalPaneHeaderDropSurface({
           manager,
           paneTransports: destination.paneTransportsRef.current,
           dataTransfer: event.dataTransfer,
+          altKey: event.altKey,
           paneLeafId: destination.pane.leafId
         })
       }}

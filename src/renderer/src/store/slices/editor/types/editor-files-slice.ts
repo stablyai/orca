@@ -139,6 +139,8 @@ export type EditorFilesSlice = {
     options?: {
       anchor?: string | null
       targetGroupId?: string
+      /** Receives the actual tab id after placement, or null when refused. */
+      onPlaced?: (tabId: string | null) => void
       sourceFileId?: string
       placementWorkspaceId?: string
       /** A link's captured intent: placed beside its source like an editor link open; refused opens nothing. */

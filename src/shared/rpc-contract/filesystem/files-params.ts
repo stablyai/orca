@@ -101,7 +101,8 @@ export const DocPreviewFileRead = lazyZodSchema(() =>
   FileOpen.extend({
     entryRelativePath: z.string().min(1),
     implicitRootRelativePath: z.string().nullable(),
-    authorizedRootRelativePaths: z.array(z.string())
+    authorizedRootRelativePaths: z.array(z.string()),
+    strictCanonicalBoundary: z.literal(true).optional()
   })
 )
 

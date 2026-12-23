@@ -66,13 +66,25 @@ export function useTerminalPaneFileDropOwner(
         paneIsCurrent(managerRef.current, pane) &&
         paneTransportsRef.current.get(pane.id)?.isConnected()
       ),
-    captureDestination: () => {
+    captureDestination: (event) => {
       const manager = managerRef.current
       const paneTransports = paneTransportsRef.current
       if (!manager) {
         return undefined
       }
-      const deliver = captureNativeTerminalFileDrop({ ...args, manager, paneTransports })
+      const files = event.dataTransfer?.files
+      let originalPath: string | undefined
+      if (event.altKey && files?.length === 1) {
+        try {
+          originalPath = window.api.fs.getPathForFile?.(files[0]) || undefined
+        } catch {
+          // A virtual file may not have a local path.
+        }
+      }
+      const deliver = captureNativeTerminalFileDrop(
+        { ...args, manager, paneTransports },
+        { altKey: event.altKey, originalPath }
+      )
       return async (paths: string[]) => {
         if (
           managerRef.current !== manager ||
