@@ -1,17 +1,27 @@
 import {
   forgetDrawnBrowserUrl,
   rememberDrawnBrowserUrl,
-  rememberedDrawnBrowserUrl
+  rememberedDrawnBrowserPage
 } from '../browser/drawn-browser-url-memory'
-import type { BridgeBrowserViewEnding } from '../mobile-web-shell/bridge/native-capabilities/bridge-browser-verbs'
+import type { MobileBrowserViewMode } from '../browser/screencast/browser-screencast-request-parameters'
+import type {
+  BridgeBrowserViewEnding,
+  BridgeBrowserViewResult
+} from '../mobile-web-shell/bridge/native-capabilities/bridge-browser-verbs'
+import type { MobileBrowserDrawing, MobileLocalBrowserNetwork } from '../storage/preferences'
 
 // The page learns the address only when the tab goes on in the host's browser. A view that was hidden or replaced may
 // be on another site, whose address the page has no use for.
-export const CONTINUES_ON_HOST: ReadonlySet<BridgeBrowserViewEnding> = new Set([
+const CONTINUES_ON_HOST: ReadonlySet<BridgeBrowserViewEnding> = new Set([
   'streamed',
   'streamedFullScreen',
   'failed'
 ])
+
+/** The network a drawn tab uses when the user picked none on the page. */
+export function settingNetwork(drawing: MobileBrowserDrawing): MobileLocalBrowserNetwork {
+  return drawing === 'phone' ? 'phone' : 'host'
+}
 
 export type PlacedTab = {
   worktreeId: string
@@ -21,10 +31,21 @@ export type PlacedTab = {
   hostUrl: string
 }
 
-/** Where a placed tab opens: the page the user left it on, or the host's address. */
-export function placedTabUrl(hostId: string, { worktreeId, tabId, hostUrl }: PlacedTab): string {
-  const kept = tabId && rememberedDrawnBrowserUrl(hostId, worktreeId, tabId, hostUrl)
-  return kept || hostUrl
+/**
+ * Where a placed tab opens: the page the user left it on, or the host's address. A page from the phone's own network
+ * reopens there, and never through the host when the user picked that.
+ */
+export function placedTabStart(
+  hostId: string,
+  { worktreeId, tabId, hostUrl }: PlacedTab,
+  picked: MobileLocalBrowserNetwork | undefined,
+  setting: MobileLocalBrowserNetwork
+): { url: string; network: MobileLocalBrowserNetwork } {
+  const kept = tabId ? rememberedDrawnBrowserPage(hostId, worktreeId, tabId, hostUrl) : null
+  if (!kept || (kept.network === 'phone' && picked === 'host')) {
+    return { url: hostUrl, network: picked ?? setting }
+  }
+  return { url: kept.url, network: picked ?? (kept.network === 'phone' ? 'phone' : setting) }
 }
 
 /** Keeps the page of a placed tab whose view ended, unless the tab goes on in the host's browser. */
@@ -32,7 +53,7 @@ export function keepPlacedTabUrl(
   hostId: string,
   { worktreeId, tabId, hostUrl }: PlacedTab,
   ending: BridgeBrowserViewEnding,
-  url: string
+  left: { url: string; network: MobileLocalBrowserNetwork }
 ): void {
   if (!tabId) {
     return
@@ -40,6 +61,22 @@ export function keepPlacedTabUrl(
   if (CONTINUES_ON_HOST.has(ending)) {
     forgetDrawnBrowserUrl(hostId, worktreeId, tabId)
   } else {
-    rememberDrawnBrowserUrl(hostId, worktreeId, tabId, { url, hostUrl })
+    rememberDrawnBrowserUrl(hostId, worktreeId, tabId, {
+      url: left.url,
+      network: left.network,
+      hostUrl
+    })
+  }
+}
+
+/** What the served page is told when a placed tab's view ends. */
+export function placedTabResult(
+  ended: BridgeBrowserViewEnding,
+  left: { viewMode: MobileBrowserViewMode; url: string } | undefined
+): BridgeBrowserViewResult {
+  return {
+    ended,
+    ...(left ? { viewMode: left.viewMode } : {}),
+    ...(left && CONTINUES_ON_HOST.has(ended) ? { url: left.url } : {})
   }
 }

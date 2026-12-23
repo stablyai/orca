@@ -2,6 +2,11 @@ import { createElement } from 'react'
 import { act, create } from 'react-test-renderer'
 import { expect, it, vi } from 'vitest'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import {
+  forgetDrawnBrowserUrl,
+  rememberDrawnBrowserUrl,
+  rememberedDrawnBrowserPage
+} from './drawn-browser-url-memory'
 import { useDrawnTabPage, useRelayHandoff, useRememberDrawnTabPage } from './use-drawn-tab-page'
 import {
   useDrawnPageHandoff,
@@ -174,7 +179,7 @@ it('reopens a drawn tab on its page until the host moves the tab, even while it 
     }
     const { page } = useDrawnTabPage(args)
     opened = page.url
-    useRememberDrawnTabPage(true, args, visit ?? page.url)
+    useRememberDrawnTabPage('host', args, visit ?? page.url)
     return null
   }
   const mount = (hostUrl: string) => {
@@ -197,4 +202,20 @@ it('reopens a drawn tab on its page until the host moves the tab, even while it 
   second.unmount()
   mount('https://b.test/')
   expect(opened).toBe('https://b.test/')
+})
+
+it('forgets a handed-over page only while the tab still remembers that one', () => {
+  const remember = (url: string) =>
+    rememberDrawnBrowserUrl('host', 'worktree', 'late', {
+      url,
+      hostUrl: 'https://a.test/',
+      network: 'host'
+    })
+  const remembered = () =>
+    rememberedDrawnBrowserPage('host', 'worktree', 'late', 'https://a.test/')?.url
+  remember('https://newer.test/')
+  forgetDrawnBrowserUrl('host', 'worktree', 'late', 'https://older.test/')
+  expect(remembered()).toBe('https://newer.test/')
+  forgetDrawnBrowserUrl('host', 'worktree', 'late', 'https://newer.test/')
+  expect(remembered()).toBeUndefined()
 })

@@ -22,17 +22,14 @@ import {
 } from '../mobile-web-shell/bridge/native-capabilities/bridge-browser-verbs'
 import type { BridgeNativeVerb } from '../mobile-web-shell/bridge/native-capabilities/bridge-native-verbs'
 import { BridgeNativeVerbRefusedError } from '../mobile-web-shell/host-bridge/bridge-host-errors'
-import {
-  loadBrowserDrawing,
-  type MobileBrowserDrawing,
-  type MobileLocalBrowserNetwork
-} from '../storage/preferences'
+import { loadBrowserDrawing, type MobileLocalBrowserNetwork } from '../storage/preferences'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useHostClient } from '../transport/connection/host-client-hooks'
 import {
-  CONTINUES_ON_HOST,
   keepPlacedTabUrl,
-  placedTabUrl,
+  placedTabResult,
+  placedTabStart,
+  settingNetwork,
   type PlacedTab
 } from './placed-tab-page'
 
@@ -54,10 +51,6 @@ type Placed = Tab &
 
 // The id is new for each opening, so a request that replaces an open full screen gets a view of its own.
 type FullScreen = Tab & { id: number; fromPlaced: boolean }
-
-function settingNetwork(drawing: MobileBrowserDrawing): MobileLocalBrowserNetwork {
-  return drawing === 'phone' ? 'phone' : 'host'
-}
 
 /**
  * Serves native.browser.local (the tab full screen) and native.browser.view (a native web view placed over the
@@ -115,7 +108,7 @@ export function useNativeLocalBrowser(
     (ending: BridgeBrowserViewEnding) => {
       const current = placedRef.current
       if (current && live.current) {
-        keepPlacedTabUrl(hostId, current, ending, live.current.url)
+        keepPlacedTabUrl(hostId, current, ending, live.current)
       }
       current?.end(ending, live.current ?? undefined)
       live.current = null
@@ -240,9 +233,13 @@ export function useNativeLocalBrowser(
         const { worktreeId, tabId } = parsed
         const tab = {
           worktreeId,
-          url: placedTabUrl(hostId, { worktreeId, tabId, hostUrl }),
           viewMode: parsed.viewMode,
-          network: parsed.network ?? settingNetwork(drawing)
+          ...placedTabStart(
+            hostId,
+            { worktreeId, tabId, hostUrl },
+            parsed.network,
+            settingNetwork(drawing)
+          )
         }
         live.current = tab
         place({
@@ -252,12 +249,7 @@ export function useNativeLocalBrowser(
           hostUrl,
           frame: startingFrame.current ?? parsed.frame,
           generation: 0,
-          end: (ended, left) =>
-            resolve({
-              ended,
-              ...(left ? { viewMode: left.viewMode } : {}),
-              ...(left && CONTINUES_ON_HOST.has(ended) ? { url: left.url } : {})
-            })
+          end: (ended, left) => resolve(placedTabResult(ended, left))
         })
         if (request === lastFullScreenId.current && screenFocused.current) {
           openFullScreen({ ...tab, fromPlaced: true })
@@ -394,9 +386,12 @@ export function useNativeLocalBrowser(
               updateLive({ viewMode })
             }
           }}
-          onNetworkChange={(network) =>
+          onNetworkChange={(network) => {
+            if (fullScreen.fromPlaced) {
+              updateLive({ network })
+            }
             setFullScreen((current) => current && { ...current, network })
-          }
+          }}
           onUrlChange={(url) => {
             if (fullScreen.fromPlaced) {
               updateLive({ url })

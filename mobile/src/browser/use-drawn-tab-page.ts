@@ -4,7 +4,7 @@ import { isBlankBrowserUrl } from './pane-view/browser-url'
 import {
   forgetDrawnBrowserUrl,
   rememberDrawnBrowserUrl,
-  rememberedDrawnBrowserUrl
+  rememberedDrawnBrowserPage
 } from './drawn-browser-url-memory'
 
 // How long after the tab opens the host's first address still counts as the page it opened with.
@@ -28,16 +28,16 @@ type Args = {
 export function useDrawnTabPage(args: Args): {
   page: DrawnTabPage
   setPage: Dispatch<SetStateAction<DrawnTabPage>>
-  forget: () => void
+  forget: (url?: string) => void
+  // The tab reopened a page from the phone's own network, so it must not go through the host unless the user picks that.
+  keptOnPhone: boolean
 } {
   const { hostId, worktreeId, tabId, hostUrl, localPossible, placesViews } = args
   // A tab switch remounts the surface; the drawn tab reopens on the page it had reached, not the host's address.
-  const [page, setPage] = useState<DrawnTabPage>(() => ({
-    url: rememberedDrawnBrowserUrl(hostId, worktreeId, tabId, hostUrl) ?? hostUrl,
-    generation: 0
-  }))
+  const [kept] = useState(() => rememberedDrawnBrowserPage(hostId, worktreeId, tabId, hostUrl))
+  const [page, setPage] = useState<DrawnTabPage>({ url: kept?.url ?? hostUrl, generation: 0 })
   const forget = useCallback(
-    () => forgetDrawnBrowserUrl(hostId, worktreeId, tabId),
+    (url?: string) => forgetDrawnBrowserUrl(hostId, worktreeId, tabId, url),
     [hostId, tabId, worktreeId]
   )
 
@@ -74,12 +74,12 @@ export function useDrawnTabPage(args: Args): {
     setPage((current) => ({ url: hostUrl, generation: current.generation + 1 }))
   }, [forget, hostUrl, localPossible, placesViews])
 
-  return { page, setPage, forget }
+  return { page, setPage, forget, keptOnPhone: kept?.network === 'phone' }
 }
 
 /** Remembers the page while the phone draws the tab itself. */
 export function useRememberDrawnTabPage(
-  drawn: boolean,
+  drawnOn: MobileLocalBrowserNetwork | null,
   { hostId, worktreeId, tabId, hostUrl }: Args,
   url: string
 ): void {
@@ -90,10 +90,10 @@ export function useRememberDrawnTabPage(
     if (reached.current.url !== url) {
       reached.current = { url, hostUrl }
     }
-    if (drawn) {
-      rememberDrawnBrowserUrl(hostId, worktreeId, tabId, reached.current)
+    if (drawnOn) {
+      rememberDrawnBrowserUrl(hostId, worktreeId, tabId, { ...reached.current, network: drawnOn })
     }
-  }, [drawn, hostId, hostUrl, tabId, url, worktreeId])
+  }, [drawnOn, hostId, hostUrl, tabId, url, worktreeId])
 }
 
 /**

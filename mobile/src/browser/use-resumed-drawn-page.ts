@@ -31,7 +31,7 @@ export type DrawnPageHandoff = {
 }
 
 /** The surface's current handoff. An answer ends only the handoff it belongs to, never a newer one. */
-export function useDrawnPageHandoff(onEnded: () => void): {
+export function useDrawnPageHandoff(onEnded: (url: string) => void): {
   handoff: DrawnPageHandoff | null
   handOver: (url: string | null) => void
   endHandoff: (ended: DrawnPageHandoff) => void
@@ -52,7 +52,7 @@ export function useDrawnPageHandoff(onEnded: () => void): {
       if (current.current === ended) {
         current.current = null
         setHandoff(null)
-        onEnded()
+        onEnded(ended.url)
       }
     },
     [onEnded]

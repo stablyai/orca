@@ -19,6 +19,7 @@ import { MobileBrowserPane } from './MobileBrowserPane'
 import { MobileBrowserPlacedLocal } from './MobileBrowserPlacedLocal'
 import { MobileLocalBrowser } from './MobileLocalBrowser'
 import { useDrawnTabPage, useRelayHandoff, useRememberDrawnTabPage } from './use-drawn-tab-page'
+import { rememberDrawnBrowserUrl } from './drawn-browser-url-memory'
 import { useDrawnPageHandoff } from './use-resumed-drawn-page'
 import {
   useCanRenderBrowserLocally,
@@ -54,7 +55,12 @@ export function MobileBrowserSurface({ hostId, ...paneProps }: Props): React.JSX
     localPossible,
     placesViews: shell.placed !== null
   }
-  const { page: resume, setPage: setResume, forget: forgetDrawnPage } = useDrawnTabPage(drawnTab)
+  const {
+    page: resume,
+    setPage: setResume,
+    forget: forgetDrawnPage,
+    keptOnPhone
+  } = useDrawnTabPage(drawnTab)
   // The drawn tab's page when the tab switched to streaming; the streamed pane sends the host page there.
   // Until the host is there, the tab keeps its drawn page, so a tab switch in between does not lose it.
   const { handoff, handOver, endHandoff } = useDrawnPageHandoff(forgetDrawnPage)
@@ -67,9 +73,10 @@ export function MobileBrowserSurface({ hostId, ...paneProps }: Props): React.JSX
       setFullScreen(false)
     }
   }, [drawable])
-  const mode = drawable ? (picked ?? (localPossible ? drawing : null)) : 'stream'
+  const preferred = keptOnPhone && drawing === 'host' ? 'phone' : drawing
+  const mode = drawable ? (picked ?? (localPossible ? preferred : null)) : 'stream'
   const drawnOn = localPossible && mode !== 'stream' ? mode : null
-  useRememberDrawnTabPage(drawnOn !== null, drawnTab, resume.url)
+  useRememberDrawnTabPage(drawnOn, drawnTab, resume.url)
   useRelayHandoff(drawnOn, drawnTab, resume.url, handOver)
   // The host serves one tunnel per connection, so it outlives the drawn tab moving in and out of full screen.
   const tunnel = useMobileBrowserLocalTunnel(client, hostId, worktreeId, mode === 'host')
@@ -187,6 +194,12 @@ export function MobileBrowserSurface({ hostId, ...paneProps }: Props): React.JSX
         if (leftOn && ending !== 'hidden' && ending !== 'replaced') {
           setResume((current) => ({ ...current, url: leftOn }))
           handOver(leftOn)
+          // Kept until the host has it, like a page this surface draws itself.
+          rememberDrawnBrowserUrl(hostId, worktreeId, tab.id, {
+            url: leftOn,
+            hostUrl: tab.url,
+            network: 'host'
+          })
         }
         setShellFullScreen(false)
         if (ending !== 'hidden') {
