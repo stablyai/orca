@@ -3,6 +3,11 @@ import { access } from 'node:fs/promises'
 import { isBunAotExecutable } from '../../../shared/runtime/bun-compiled-executable'
 import { RuntimeClientError } from '../runtime-client-error'
 import { isComputerSidecarDiagnostic, logComputerDiagnostic } from './computer-sidecar-diagnostics'
+import {
+  isUnauthorizedPeerError,
+  trackComputerSidecarStartup,
+  type ComputerSidecarHealth
+} from './computer-sidecar-health'
 import { startComputerSidecarChild } from './computer-sidecar-launch'
 import { resolveComputerSidecarRuntime } from './computer-sidecar-runtime-exec'
 
@@ -41,15 +46,6 @@ type PendingRequest = {
 const REQUEST_TIMEOUT_MS = 60_000
 const IDLE_SHUTDOWN_MS = 2 * 60_000
 
-// Must match the refusal in native/computer-use-macos, including helpers that predate the Bun sidecar.
-function isUnauthorizedPeerError(error: unknown): boolean {
-  return (
-    error instanceof RuntimeClientError &&
-    error.code === 'permission_denied' &&
-    error.message === 'computer-use agent peer is not authorized'
-  )
-}
-
 // Suppress stale child errors without retaining the owner or crashing the process.
 function ignoreStaleChildError(): void {}
 
@@ -68,6 +64,7 @@ export class ComputerSidecarProcess {
   /** True while a desktop Bun child has not answered yet, so Electron can still take over from it. */
   private unprovenBunChild = false
   private avoidDesktopBunRuntime = false
+  private health: ComputerSidecarHealth | null = null
 
   constructor(private readonly entryPath: string) {}
 
@@ -112,14 +109,15 @@ export class ComputerSidecarProcess {
       const refused = this.child
       this.cleanupActiveChildListeners()
       this.child = null
-      this.retireUnprovenBunRuntime()
+      this.retireUnprovenBunRuntime('peer_refused')
       refused?.kill('SIGTERM')
       return await this.send(method, params)
     }
   }
 
-  private retireUnprovenBunRuntime(): void {
+  private retireUnprovenBunRuntime(reason: string, exitCode?: number | null): void {
     if (this.unprovenBunChild) {
+      this.health?.recordFallback(reason, exitCode)
       this.unprovenBunChild = false
       this.avoidDesktopBunRuntime = true
     }
@@ -141,7 +139,7 @@ export class ComputerSidecarProcess {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id)
-        this.retireUnprovenBunRuntime()
+        this.retireUnprovenBunRuntime('startup_timeout')
         this.shutdown()
         reject(new RuntimeClientError('action_timeout', `computer sidecar ${method} timed out`))
       }, REQUEST_TIMEOUT_MS)
@@ -218,6 +216,7 @@ export class ComputerSidecarProcess {
       child.on('error', ignoreStaleChildError)
     }
     this.child = child
+    this.health = trackComputerSidecarStartup(runtime !== null, child.pid)
     this.unprovenBunChild = runtime !== null && !isBunAotExecutable()
     return child
   }
@@ -238,10 +237,16 @@ export class ComputerSidecarProcess {
     this.pending.delete(message.id)
     if (message.ok) {
       this.unprovenBunChild = false
+      this.health?.markAnswered()
       pending.resolve(message.result)
       return
     }
-    pending.reject(new RuntimeClientError(message.error.code, message.error.message))
+    const error = new RuntimeClientError(message.error.code, message.error.message)
+    // A sidecar that cannot reach its provider has not started usefully.
+    if (error.code !== 'unsupported_capability' && !isUnauthorizedPeerError(error)) {
+      this.health?.markAnswered()
+    }
+    pending.reject(error)
   }
 
   private handleExit(
@@ -255,7 +260,7 @@ export class ComputerSidecarProcess {
     }
     this.cleanupActiveChildListeners()
     this.child = null
-    this.retireUnprovenBunRuntime()
+    this.retireUnprovenBunRuntime('exit_before_ready', code)
     this.queueGeneration++
     const detail = signal ? `signal ${signal}` : `code ${code ?? 'unknown'}`
     const error = new RuntimeClientError(
@@ -282,7 +287,7 @@ export class ComputerSidecarProcess {
   private failActiveChild(child: ChildProcess, error: RuntimeClientError): void {
     this.cleanupActiveChildListeners()
     this.child = null
-    this.retireUnprovenBunRuntime()
+    this.retireUnprovenBunRuntime(child.pid === undefined ? 'spawn_error' : 'ipc_error')
     this.queueGeneration++
     child.kill('SIGTERM')
     for (const [id, pending] of this.pending) {
