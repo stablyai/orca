@@ -5,8 +5,11 @@ import { botRefKey } from '@/lib/bot-hosts'
 import type { BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useBotFolders } from './bot-folder-storage'
-import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
-import { folderLayoutHere } from './bot-folder-partial-view'
+import {
+  canHidePoppedOut,
+  isSecondaryAppWindow
+} from '@/lib/workspace/ownership/window-ownership-client'
+import { folderLayoutHere, withoutFoldersElsewhere } from './bot-folder-partial-view'
 import { arrangeFolders } from './bot-sidebar-folders'
 import { botSidebarEntryKey, poppedOutBotEntryKeys } from './bot-sidebar-entry-keys'
 import {
@@ -33,7 +36,10 @@ export function useBotSidebarList(
 ) {
   // Compute home & worker statuses once and share across sorting and folded preview.
   const ownershipIndex = useWindowOwnershipIndex()
-  const poppedOutEntryKeys = poppedOutBotEntryKeys(savedEntries, ownershipIndex)
+  const poppedOutEntryKeys = useMemo(
+    () => poppedOutBotEntryKeys(savedEntries, ownershipIndex),
+    [savedEntries, ownershipIndex]
+  )
   let botCount = 0
   const savedHomeBots: BotHomeWorkerInput[] = []
   for (const entry of savedEntries) {
@@ -56,6 +62,13 @@ export function useBotSidebarList(
   const layout = useMemo(
     () => (ownFolds ? folderLayoutHere(sharedLayout, savedEntries, ownFolds) : sharedLayout),
     [ownFolds, sharedLayout, savedEntries]
+  )
+  const hidesPoppedOut =
+    useAppStoreKey('botSidebarView', (s) => s.hidePoppedOutBots) && canHidePoppedOut()
+  const shownLayout = useMemo(
+    () =>
+      hidesPoppedOut ? withoutFoldersElsewhere(layout, savedEntries, poppedOutEntryKeys) : layout,
+    [hidesPoppedOut, layout, savedEntries, poppedOutEntryKeys]
   )
   const sortBy = useAppStoreKey('botSidebarView', (s) => s.sortBy)
   const manual = sortBy === 'manual'
@@ -115,9 +128,9 @@ export function useBotSidebarList(
   const grouped = useMemo(
     () =>
       layout.folders.length || layout.loose.length
-        ? arrangeFolders(arranged, layout, manual)
+        ? arrangeFolders(arranged, shownLayout, manual)
         : null,
-    [arranged, layout, manual]
+    [arranged, layout, shownLayout, manual]
   )
   const all = grouped?.all ?? arranged
   const entries = grouped?.visible ?? arranged
@@ -131,7 +144,7 @@ export function useBotSidebarList(
     homeWorkers,
     arranged: all,
     showOrder,
-    layout,
+    layout: shownLayout,
     sharedLayout,
     entries,
     rows,
