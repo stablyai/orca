@@ -189,8 +189,10 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
       }
       // Adding an account replaces agy's login, so the one it has is saved first, without an email
       // when Google won't name it; a failed save refuses the sign-in rather than lose that login.
+      // A running flow already saved that login, and agy's may now be the one that flow signs in to,
+      // so Start only rejoins or refuses that flow.
       const host = agySignInHost(ctx.runtime, intent)
-      if (intent !== 'changeAccount') {
+      if (intent !== 'changeAccount' || chatSignIn.antigravitySignInHoldsNativeLogin()) {
         return chatSignIn.startAntigravityChatSignIn(host, owner, intent)
       }
       const accounts = await getAntigravityAccountService({ runtime: 'host' })
