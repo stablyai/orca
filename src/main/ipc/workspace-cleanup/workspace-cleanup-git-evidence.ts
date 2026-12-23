@@ -198,28 +198,27 @@ async function readLocalGitEvidence(
       missingCheckout: true
     }
   }
-  const sharedLinkPaths = await getWorktreeSharedLinkPathsAsync(repo)
-  let status: GitStatusResult
-  try {
-    status = await withWorkspaceCleanupTimeout(
-      (signal) =>
-        getStatus(worktree.path, {
-          admissionTier: 'background',
-          includeLineStats: false,
-          signal,
-          ...(sharedLinkPaths.length > 0 ? { sharedLinkPaths } : {})
-        }),
-      WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,
-      'Timed out reading git status.',
-      signal
-    )
-  } catch (error) {
+  const status = await withWorkspaceCleanupTimeout(
+    async (signal) => {
+      const sharedLinkPaths = await getWorktreeSharedLinkPathsAsync(repo)
+      signal.throwIfAborted()
+      return getStatus(worktree.path, {
+        admissionTier: 'background',
+        includeLineStats: false,
+        signal,
+        ...(sharedLinkPaths.length > 0 ? { sharedLinkPaths } : {})
+      })
+    },
+    WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,
+    'Timed out reading git status.',
+    signal
+  ).catch((error: unknown) => {
     if (error instanceof WorkspaceCleanupScanCancelledError) {
       throw error
     }
     return null
-  }
-  if (status.upstreamStatus === undefined) {
+  })
+  if (!status?.upstreamStatus) {
     return null
   }
   const { hasUpstream, ahead, behind } = status.upstreamStatus

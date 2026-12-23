@@ -153,7 +153,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
     getRepoExecutionHostId(repo),
     args.allowUnverifiedPtyStop
   )
-  const linkedPaths = await getWorktreeSharedLinkPathsAsync(repo, 'mutation')
+  const linkedPaths = await getWorktreeSharedLinkPathsAsync(repo, 'remove')
   const reuse =
     !args.isArchive &&
     !(hooks?.scripts.archive && args.runHooks) &&

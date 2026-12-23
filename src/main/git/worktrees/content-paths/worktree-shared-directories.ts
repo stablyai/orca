@@ -13,50 +13,64 @@ const SHARED_DIRECTORY_STAT_CONCURRENCY = 8
 type SharedDirectoryRead = {
   directories: Promise<readonly string[]>
   expiresAt: number
-  pending: boolean
+  loaded?: readonly string[] | null
 }
+
 const configuredByRepo = new Map<string, SharedDirectoryRead>()
 
-function configuredDirectories(repoPath: string, purpose: 'read' | 'mutation') {
+async function configuredDirectories(repoPath: string, purpose: 'read' | 'stage' | 'remove') {
   const now = Date.now()
-  const cached = configuredByRepo.get(repoPath)
+  const entry = configuredByRepo.get(repoPath)
+  const cached = entry && entry.expiresAt > now ? entry : undefined
+  if (purpose !== 'read') {
+    // Mutations must neither wait for nor replace an unfinished Status read.
+    const current = (await loadHooksAsync(repoPath))?.worktree?.sharedDirectories ?? []
+    if (cached?.loaded === undefined) {
+      return current
+    }
+    // Stage excludes either list. Only names in both can authorize unlinking.
+    const previous = cached.loaded ?? []
+    if (purpose === 'stage') {
+      return [...previous, ...current]
+    }
+    const configured = new Set(current)
+    return previous.filter((name) => configured.has(name))
+  }
+
   configuredByRepo.delete(repoPath)
-  // Stage All and removal must not wait for an unfinished status read.
-  if (cached && cached.expiresAt > now && (!cached.pending || purpose === 'read')) {
+  if (cached) {
     configuredByRepo.set(repoPath, cached)
     return cached.directories
   }
-
-  const entry: SharedDirectoryRead = {
-    pending: true,
+  const read: SharedDirectoryRead = {
     expiresAt: now + CONFIGURED_SHARED_DIRECTORIES_CACHE_TTL_MS,
     directories: loadHooksAsync(repoPath).then(
       (hooks) => {
-        entry.pending = false
-        return hooks?.worktree?.sharedDirectories ?? []
+        read.loaded = hooks ? (hooks.worktree?.sharedDirectories ?? []) : null
+        return read.loaded ?? []
       },
       (error: unknown) => {
-        if (configuredByRepo.get(repoPath) === entry) {
+        if (configuredByRepo.get(repoPath) === read) {
           configuredByRepo.delete(repoPath)
         }
         throw error
       }
     )
   }
-  configuredByRepo.set(repoPath, entry)
+  configuredByRepo.set(repoPath, read)
   if (configuredByRepo.size > MAX_CONFIGURED_SHARED_DIRECTORIES_CACHE_ENTRIES) {
     const oldest = configuredByRepo.keys().next()
     if (!oldest.done) {
       configuredByRepo.delete(oldest.value)
     }
   }
-  return entry.directories
+  return read.directories
 }
 
 /** Configured link candidates; pair with findExistingWorktreeSymlinkPaths to preserve user-owned regular files. */
 export async function getWorktreeSharedLinkPathsAsync(
   repo: Pick<Repo, 'path' | 'symlinkPaths'>,
-  purpose: 'read' | 'mutation' = 'read'
+  purpose: 'read' | 'stage' | 'remove' = 'read'
 ): Promise<string[]> {
   const configured = await configuredDirectories(repo.path, purpose)
   return [...new Set([...(repo.symlinkPaths ?? []), ...configured])]

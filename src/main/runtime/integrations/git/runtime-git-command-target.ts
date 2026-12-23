@@ -2,12 +2,14 @@ import type { FolderDiffCatalog } from '../../../source-control/original-folder-
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { SourceControlAiSettingsInput } from '../../../../shared/source-control/ai/source-control-ai-operation-resolution'
 import {
+  getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { GitPushTarget, GitWorktreeInfo, Worktree } from '../../../../shared/worktree/types'
 import type { GitRuntimeOptions } from '../../../git/command-runner/git-runtime-options'
+import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
 import { getWorktreeSharedLinkPathsAsync } from '../../../git/worktrees/content-paths/worktree-shared-directories'
 import {
   ExecutionHostNotDispatchableError,
@@ -94,11 +96,24 @@ export function requireRuntimeGitProvider(
   target: RuntimeGitTarget,
   options?: Pick<LocalGitProviderOptions, 'diffContent'>
 ): LocalGitProvider {
+  const { repo } = target
+  const local = localGitOptionsForTarget(target)
   return requireLocalRuntimeGitRoute(target).createProvider({
-    ...localGitOptionsForTarget(target),
+    ...local,
     ...options,
-    getSharedLinkPaths: (purpose) =>
-      target.repo ? getWorktreeSharedLinkPathsAsync(target.repo, purpose) : []
+    getSharedLinkPaths: async (purpose) => {
+      if (!repo) {
+        return []
+      }
+      if (getRepoExecutionHostId(repo) === target.executionHostId) {
+        return getWorktreeSharedLinkPathsAsync(repo, purpose)
+      }
+      const path = resolveWorktreeHostPath(target.worktree.path, local)
+      const symlinkPaths = repo.symlinkPaths
+      return path
+        ? getWorktreeSharedLinkPathsAsync({ path, symlinkPaths }, purpose)
+        : (symlinkPaths ?? [])
+    }
   })
 }
 
