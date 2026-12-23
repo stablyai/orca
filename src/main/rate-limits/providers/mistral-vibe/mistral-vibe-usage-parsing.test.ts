@@ -3,7 +3,10 @@ import {
   parseMistralApiKeyFromDotenv,
   parseMistralVibeOidcTokens
 } from './mistral-vibe-credentials'
-import { mapMistralVibeBudgetResponse } from './mistral-vibe-usage-fetcher'
+import {
+  mapMistralVibeAccountView,
+  mapMistralVibeBudgetResponse
+} from './mistral-vibe-usage-fetcher'
 
 describe('Mistral Vibe usage parsing', () => {
   it('maps the Vibe Code budget to a clamped monthly window', () => {
@@ -29,6 +32,36 @@ describe('Mistral Vibe usage parsing', () => {
       mapMistralVibeBudgetResponse({ vibe_budget: { usage_percentage: '5', initial_budget: 1 } })
         .status
     ).toBe('error')
+  })
+
+  it('maps the vibe-app-server account view without mistaking a missed billing read for no budget', () => {
+    const ready = mapMistralVibeAccountView({
+      status: 'ready',
+      plan: { kind: 'chat', name: 'EDU' },
+      budget: { usagePercentage: 64.7, resetAt: '2027-01-01T00:00:00Z', paygEnabled: false }
+    })
+    expect(ready.status).toBe('ok')
+    expect(ready.monthly?.usedPercent).toBe(64.7)
+    expect(ready.monthly?.resetsAt).toBe(Date.UTC(2027, 0, 1))
+
+    const missedBilling = mapMistralVibeAccountView({ status: 'ready', plan: { kind: 'chat' } })
+    expect(missedBilling.status).toBe('error')
+    expect(missedBilling.usageMetadata?.failureKind).toBe('server')
+    expect(
+      mapMistralVibeAccountView({ status: 'ready', plan: { kind: 'api' }, budget: null }).status
+    ).toBe('unavailable')
+
+    expect(mapMistralVibeAccountView({ status: 'missing_key' }).usageMetadata?.failureKind).toBe(
+      'missing-credentials'
+    )
+    expect(mapMistralVibeAccountView({ status: 'unauthorized' }).usageMetadata?.failureKind).toBe(
+      'delegated-refresh-required'
+    )
+    expect(
+      mapMistralVibeAccountView({ status: 'ready', budget: { usagePercentage: '5' } }).usageMetadata
+        ?.failureKind
+    ).toBe('parse')
+    expect(mapMistralVibeAccountView(null).usageMetadata?.failureKind).toBe('parse')
   })
 
   it('reads MISTRAL_API_KEY from a dotenv file like python-dotenv', () => {

@@ -10,7 +10,12 @@ import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import { classifyThrownUsageRequestError } from '../usage-request-failure-kind'
 import { parseUsageRetryAfterMs } from '../usage-retry-after'
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
-import { readMistralVibeCredential, type MistralVibeCredential } from './mistral-vibe-credentials'
+import { readMistralVibeAccountViaAppServer } from './mistral-vibe-app-server-usage'
+import {
+  getMistralVibeHome,
+  readMistralVibeCredential,
+  type MistralVibeCredential
+} from './mistral-vibe-credentials'
 
 // Vibe's footer gauge reads this public billing endpoint (vibe/app_server/_billing.py).
 const BUDGET_URL = 'https://api.mistral.ai/v1/billing/budget'
@@ -18,6 +23,9 @@ const API_TIMEOUT_MS = 10_000
 const MONTHLY_WINDOW_MINUTES = 43_200
 // Vibe treats an ID token as stale 30s before expiry; it refreshes, Orca only reads.
 const ID_TOKEN_SKEW_SECONDS = 30
+const RUN_VIBE = 'Mistral Vibe session expired — run vibe, then retry usage.'
+const MACOS_OIDC_UNREADABLE =
+  'Signed in to Mistral Vibe with a browser login, which Orca cannot read on macOS without a Keychain prompt. Update Vibe, set MISTRAL_API_KEY, or sign in to Vibe with an API key.'
 
 function result(
   status: ProviderRateLimits['status'],
@@ -63,6 +71,10 @@ export function mapMistralVibeBudgetResponse(data: unknown): ProviderRateLimits 
   if (initial <= 0) {
     return result('unavailable', 'No Mistral Vibe budget on this account')
   }
+  return monthlyBudget(usage, resetAt)
+}
+
+function monthlyBudget(usage: number, resetAt: unknown): ProviderRateLimits {
   const parsedReset = typeof resetAt === 'string' ? Date.parse(resetAt) : Number.NaN
   const resetsAt = Number.isFinite(parsedReset) ? parsedReset : null
   const monthly: RateLimitWindow = {
@@ -74,6 +86,41 @@ export function mapMistralVibeBudgetResponse(data: unknown): ProviderRateLimits 
   return { ...result('ok', null, { source: 'web' }), monthly }
 }
 
+/** Map vibe-app-server's `account/read` view (camelCase `AccountView` from Vibe's app server). */
+export function mapMistralVibeAccountView(account: unknown): ProviderRateLimits {
+  if (!isPlainRecord(account) || typeof account.status !== 'string') {
+    return result('error', 'Mistral Vibe usage response was invalid', { failureKind: 'parse' })
+  }
+  if (account.status === 'missing_key') {
+    return result('unavailable', 'Not signed in to Mistral Vibe', {
+      failureKind: 'missing-credentials'
+    })
+  }
+  if (account.status === 'unauthorized') {
+    return result('error', RUN_VIBE, { failureKind: 'delegated-refresh-required' })
+  }
+  if (account.status !== 'ready') {
+    return result('error', 'Mistral Vibe could not read its account', { failureKind: 'network' })
+  }
+  const budget = account.budget
+  if (budget == null) {
+    // Pay-as-you-go API plans have no allowance; otherwise null is a billing read that missed Vibe's grace.
+    return isPlainRecord(account.plan) && account.plan.kind === 'api'
+      ? result('unavailable', 'No Mistral Vibe budget on this account')
+      : result('error', 'Mistral Vibe did not report its budget; retrying', {
+          failureKind: 'server'
+        })
+  }
+  if (
+    !isPlainRecord(budget) ||
+    typeof budget.usagePercentage !== 'number' ||
+    !Number.isFinite(budget.usagePercentage)
+  ) {
+    return result('error', 'Mistral Vibe usage response was invalid', { failureKind: 'parse' })
+  }
+  return monthlyBudget(budget.usagePercentage, budget.resetAt)
+}
+
 /** Always defined, so a switch to a sign-in Orca can't read still drops another account's reading. */
 function provenance(credential: MistralVibeCredential): string {
   // A sign-in with no readable identity gets a fixed marker: it never matches a real account's hash.
@@ -83,16 +130,16 @@ function provenance(credential: MistralVibeCredential): string {
       : credential.kind === 'oidc'
         ? `${credential.session.organizationId}|${credential.session.workspaceId}`
         : `unidentified:${credential.kind}`
+  return accountProvenance(material)
+}
+
+function accountProvenance(material: string): string {
   return createHash('sha256').update(material).digest('hex').slice(0, 16)
 }
 
 function isIdTokenFresh(expiresAt: number | null): boolean {
   return expiresAt === null || expiresAt - Date.now() / 1000 > ID_TOKEN_SKEW_SECONDS
 }
-
-const RUN_VIBE = 'Mistral Vibe session expired — run vibe, then retry usage.'
-const MACOS_OIDC_UNREADABLE =
-  'Signed in to Mistral Vibe with a browser login, which Orca cannot read on macOS without a Keychain prompt. Set MISTRAL_API_KEY or sign in to Vibe with an API key.'
 
 /** Read the Vibe Code monthly budget with the credential the Vibe CLI uses.
  * Vibe owns OIDC refresh-token rotation: never refresh or write its keyring slot. */
@@ -124,7 +171,35 @@ export async function fetchMistralVibeRateLimits(options?: {
     ...extra
   })
   if (credential.kind === 'oidc-unreadable') {
-    return result('error', MACOS_OIDC_UNREADABLE, metadata({ failureKind: 'keychain-unavailable' }))
+    // Vibe's own app server holds the Keychain grant for its browser sign-in, so it reads the account without a prompt.
+    const viaVibe = await readMistralVibeAccountViaAppServer({
+      vibeHome: getMistralVibeHome(),
+      signal: options?.signal
+    })
+    if (viaVibe.status === 'unsupported') {
+      return result(
+        'error',
+        MACOS_OIDC_UNREADABLE,
+        metadata({ failureKind: 'keychain-unavailable' })
+      )
+    }
+    if (viaVibe.status === 'failed') {
+      return result(
+        'error',
+        'Mistral Vibe usage request failed',
+        metadata({ failureKind: 'cli-unavailable' })
+      )
+    }
+    const mapped = mapMistralVibeAccountView(viaVibe.account)
+    const account = isPlainRecord(viaVibe.account) ? viaVibe.account : {}
+    const identified =
+      typeof account.organizationId === 'string' && typeof account.workspaceId === 'string'
+        ? accountProvenance(`${account.organizationId}|${account.workspaceId}`)
+        : authProvenance
+    return {
+      ...mapped,
+      usageMetadata: { ...mapped.usageMetadata, credentialSource, authProvenance: identified }
+    }
   }
   if (
     credential.kind === 'oidc-without-tenant' ||
