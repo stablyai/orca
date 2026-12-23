@@ -105,6 +105,7 @@ export type PtyIpcSpawnState = {
   selectedCodexHomePath: string | null
   spawnEnv: Record<string, string> | undefined
   spawnOptions: PtySpawnOptions
+  applyTeamRules?: (spawnOptions: PtySpawnOptions) => void
   combinedEnvToDelete: string[] | undefined
   skipCodexHomeEnv: boolean
   stripInheritedOrcaCodexHome: boolean

@@ -82,6 +82,8 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
   launchCommand: string | undefined
   /** What the host's MCP server list gave the pane; null when it was left as main leaves it. */
   terminalMcp: TerminalMcpPaneLaunch | null
+  /** Run again right before the provider starts it: a team rule can arrive while it waits. */
+  applyTeamRules: (spawnOptions: PtySpawnOptions) => void
 }> {
   const { args } = input
   const connectionId = args.connectionId ?? undefined
@@ -258,6 +260,12 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
       }
     }
   }
-  applyFullAccessRuleToSpawn(input, spawnOptions, env, shell)
-  return { spawnOptions, env, launchCommand, terminalMcp: mcp.pane }
+  const applyTeamRules = (options: PtySpawnOptions): void =>
+    applyFullAccessRuleToSpawn(input, options, shell)
+  applyTeamRules(spawnOptions)
+  if (spawnOptions.env !== env) {
+    // Project variables gave the options their own copy; the launch keeps this one.
+    applyTeamRules({ ...spawnOptions, env })
+  }
+  return { spawnOptions, env, launchCommand, terminalMcp: mcp.pane, applyTeamRules }
 }

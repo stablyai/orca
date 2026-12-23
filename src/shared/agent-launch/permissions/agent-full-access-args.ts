@@ -144,12 +144,14 @@ function fullAccessRanges(
   const { roles } = analyzeAgentChoiceWords(agent, tokens)
   const ranges: TokenRange[] = []
   for (let index = 0; index < tokens.length; index += 1) {
+    // A `--` that is another option's value ends nothing.
+    if (roles[index]?.startsWith('value:')) {
+      continue
+    }
     if (endsAtTerminator && tokens[index] === '--') {
       break
     }
-    const length = roles[index]?.startsWith('value:')
-      ? 0
-      : fullAccessLength(agent, forms, tokens, index)
+    const length = fullAccessLength(agent, forms, tokens, index)
     if (length) {
       ranges.push([first + index, first + index + length])
       index += length - 1
@@ -217,9 +219,24 @@ function withCodexResumePermission(command: string, shell: AgentStartupShell): s
     return command
   }
   const executable = agentExecutableIndex('codex', parsed.tokens, shell)
-  const args = parsed.tokens.slice(executable + 1)
-  const subcommand = args.findIndex((arg) => arg === 'resume' || arg === 'fork')
-  if (subcommand === -1 || args.some((arg) => CODEX_NAMES_SANDBOX.test(arg))) {
+  const all = parsed.tokens.slice(executable + 1)
+  const { roles } = analyzeAgentChoiceWords('codex', all)
+  // Another option's value names no permission; a `-c` one may.
+  const isWord = (index: number): boolean =>
+    !roles[index]?.startsWith('value:') || /^value:(?:-c|--config)$/.test(roles[index]!)
+  const ends = (from: number): number => {
+    const at = all.findIndex((arg, index) => index >= from && arg === '--' && isWord(index))
+    return at === -1 ? all.length : at
+  }
+  const subcommand = all.findIndex(
+    (arg, index) => (arg === 'resume' || arg === 'fork') && isWord(index)
+  )
+  // After `--` is prompt text. One ahead of the subcommand may be a wrapper's own.
+  if (subcommand === -1 || (executable !== -1 && ends(0) < subcommand)) {
+    return command
+  }
+  const args = all.filter((_, index) => index < ends(subcommand) && isWord(index))
+  if (args.some((arg) => CODEX_NAMES_SANDBOX.test(arg))) {
     return command
   }
   // Codex refuses a repeated `-a`, so a launch that names only that gets just the sandbox.
@@ -251,6 +268,19 @@ export function withoutFullAccessEnv<T extends Readonly<Record<string, string>>>
         )
       )
     : env
+}
+
+/** The variables a terminal must not inherit from Orca's own environment under the rule. One set to
+ *  something else there is the user's own choice and stays. */
+export function blockedInheritedFullAccessEnv(
+  agent: TuiAgent,
+  inherited: Readonly<Record<string, string | undefined>>
+): string[] {
+  return isAgentFullAccessBlocked()
+    ? Object.entries(YOLO_TUI_AGENT_ENV[agent] ?? {}).flatMap(([name, value]) =>
+        inherited[name] === undefined || inherited[name] === value ? [name] : []
+      )
+    : []
 }
 
 type FullAccessCarriers = {

@@ -13,6 +13,7 @@ import {
 import {
   AgentPermissionChoiceItems,
   AgentPermissionChoiceName,
+  useFullAccessOrOwnMenu,
   useShownPermissionChoice
 } from '../../../agent/launch-settings/AgentPermissionChoiceItems'
 
@@ -33,6 +34,7 @@ export function AllAgentsPermissionSetting({
   const t = useTranslate()
   const fullAccessBlocked = useOrcaTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.agentFullAccess)
   const shownChoice = useShownPermissionChoice()
+  const withoutAutoMenu = useFullAccessOrOwnMenu(withoutAutoChoice)
   const title = t('settings.agents.permissionsTitle', 'Permissions')
   const ownLabel = t('settings.agents.permissionEachOwn', "Each agent's own settings")
   const withoutAutoTitle = t(
@@ -118,12 +120,12 @@ export function AllAgentsPermissionSetting({
               collisionPadding={8}
               className="w-72 max-w-(--radix-dropdown-menu-content-available-width)"
             >
-              <DropdownMenuRadioGroup aria-label={withoutAutoTitle} value={withoutAutoChoice ?? ''}>
+              <DropdownMenuRadioGroup aria-label={withoutAutoTitle} value={withoutAutoMenu.value}>
                 <AgentPermissionChoiceItems
-                  choices={['full-access', 'own']}
+                  choices={withoutAutoMenu.choices}
                   ownLabel={ownLabel}
                   chatOwnSupported={chatOwnSupported}
-                  onSelect={onChangeWithoutAuto}
+                  onSelect={(next) => (next === 'ask' ? undefined : onChangeWithoutAuto(next))}
                 />
               </DropdownMenuRadioGroup>
             </DropdownMenuContent>

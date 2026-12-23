@@ -99,6 +99,7 @@ export type RuntimePtySpawnState = {
   stripInheritedOrcaCodexHome: boolean
   validateCodexResumeDispatch?: () => void
   spawnOptions: PtySpawnOptions
+  applyTeamRules?: (spawnOptions: PtySpawnOptions) => void
   provisionalPtySize: PtySpawnSizeSeed | undefined
   materializedPaneKey: string | null
   metadataLeafId: string | null

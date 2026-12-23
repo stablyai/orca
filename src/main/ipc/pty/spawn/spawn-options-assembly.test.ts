@@ -72,6 +72,43 @@ describe('a team that blocks full access', () => {
     expect(spawnOptions.env).toBe(env)
   })
 
+  it('covers a launch that waits for the setup script', async () => {
+    setAgentFullAccessPolicy(() => true)
+    const { spawnOptions } = await assemble({
+      launchCommand: 'bash -c gate',
+      env: { ORCA_SEQUENCED_STARTUP_COMMAND: "claude --dangerously-skip-permissions 'fix it'" }
+    })
+    expect(spawnOptions.env?.ORCA_SEQUENCED_STARTUP_COMMAND).toBe("claude 'fix it'")
+  })
+
+  it('applies a rule that arrives after the launch was put together', async () => {
+    const { spawnOptions, applyTeamRules } = await assemble({
+      args: { cols: 80, rows: 24, launchAgent: 'goose' },
+      launchCommand: 'GOOSE_MODE=auto goose',
+      env: { KEEP: '1' }
+    })
+    // Project variables arrive as a new environment object.
+    spawnOptions.env = { ...spawnOptions.env, GOOSE_MODE: 'auto' }
+    setAgentFullAccessPolicy(() => true)
+    applyTeamRules(spawnOptions)
+    expect(spawnOptions.command).toBe('goose')
+    expect(spawnOptions.env).toMatchObject({ KEEP: '1' })
+    expect(spawnOptions.env).not.toHaveProperty('GOOSE_MODE')
+  })
+
+  it.each([
+    ['auto', true],
+    ['approve', false]
+  ])('drops an inherited GOOSE_MODE=%s: %s', async (mode, dropped) => {
+    vi.stubEnv('GOOSE_MODE', mode)
+    setAgentFullAccessPolicy(() => true)
+    const { spawnOptions } = await assemble({
+      args: { cols: 80, rows: 24, launchAgent: 'goose' },
+      launchCommand: 'goose'
+    })
+    expect(spawnOptions.envToDelete?.includes('GOOSE_MODE')).toBe(dropped)
+  })
+
   it('reads the command the way the terminal shell will', async () => {
     stubPlatform('win32')
     setAgentFullAccessPolicy(() => true)

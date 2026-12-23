@@ -207,6 +207,27 @@ describe('withoutFullAccessCommand', () => {
       'npx @openai/codex --yolo resume abc',
       'npx @openai/codex -a on-request -s read-only -c approvals_reviewer=user resume abc'
     ],
+    [
+      'claude',
+      "claude --append-system-prompt '--' --dangerously-skip-permissions",
+      "claude --append-system-prompt '--'"
+    ],
+    [
+      'codex',
+      'codex resume abc -- --sandbox',
+      'codex -a on-request -s read-only -c approvals_reviewer=user resume abc -- --sandbox'
+    ],
+    [
+      'codex',
+      'codex resume abc -s workspace-write -- go',
+      'codex resume abc -s workspace-write -- go'
+    ],
+    [
+      'codex',
+      "codex -c 'sandbox_mode=read-only' resume abc",
+      "codex -c 'sandbox_mode=read-only' resume abc"
+    ],
+    ['codex', 'codex -- resume', 'codex -- resume'],
     ['kiro', 'kiro-cli chat -a', 'kiro-cli chat'],
     ['devin', 'devin --permission-mode dangerous', 'devin'],
     ['copilot', 'copilot --allow-all-paths --allow-all-urls --model x', 'copilot --model x'],

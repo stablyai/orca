@@ -82,6 +82,7 @@ export async function buildRuntimePtySpawnOptions(
     claudeAuth: ctx.claudeAuth
   })
   ctx.spawnOptions = launch.spawnOptions
+  ctx.applyTeamRules = launch.applyTeamRules
   ctx.env = launch.env
   if (launch.env) {
     ctx.deps.runtime?.shareClaudeAgentTeamsLeadMcpEnv(launch.env)

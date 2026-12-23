@@ -52,6 +52,28 @@ describe('SkillCloudService public writes', () => {
     expect(sent).not.toHaveBeenCalled()
   })
 
+  it('reports the refusal rather than a version that is already published', async () => {
+    setMainHttpClient({
+      fetch: async () => {
+        team.blocked = true
+        return Response.json(
+          { package: { versions: [{ archiveSha256: 'a', compressedBytes: 1 }] } },
+          { status: 500 }
+        )
+      },
+      proxySession: () => null
+    })
+    await expect(
+      new SkillCloudService('/unused').publishVersion({
+        archivePath: '/unused.zip',
+        archiveSha256: 'a',
+        compressedBytes: 1,
+        packageId: 'pkg',
+        releaseNotes: ''
+      })
+    ).rejects.toThrow('Skill sharing is turned off by your team.')
+  })
+
   it('rechecks sharing after the sign-in refresh, before any request', async () => {
     const fetch = vi.fn(async () => Response.json({}))
     setMainHttpClient({ fetch, proxySession: () => null })

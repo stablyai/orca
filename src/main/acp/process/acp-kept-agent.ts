@@ -147,6 +147,8 @@ export async function launchRelayedAcpAgent(
     chatKey: input.acquire.identity.sessionId,
     markers: { ...markers, ackFloor, continuation },
     keep: { ...acpRelayKeep(spec.dialect), note },
+    // The team's rule can arrive while the relay prepares.
+    assertBeforeSpawn: () => assertAcpFullAccessAllowed(launch),
     passWhileHeld: (line) => isJsonRpcAnswerAbove(line, floor),
     // Without its program only the kept agent can run.
     ...(appBound || launch.kept === 'only' ? { only: 'reattach' as const } : {})

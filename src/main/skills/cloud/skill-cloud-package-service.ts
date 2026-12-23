@@ -84,6 +84,8 @@ export class SkillCloudService {
           signal: request.signal
         })
       } catch (error) {
+        // The team's refusal is the answer, even for a version that is already there.
+        assertTeamAllowsSkillSharing()
         const existing = await skillCloudRequest<{ package: SkillCloudPackageDetails }>({
           apiUrl,
           authToken: token,

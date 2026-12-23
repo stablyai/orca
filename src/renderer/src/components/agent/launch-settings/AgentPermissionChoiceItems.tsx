@@ -36,6 +36,21 @@ export function useShownPermissionChoice(): <T extends AgentPermissionChoice | n
   return (choice) => (blocked && choice === 'full-access' ? 'ask' : choice)
 }
 
+/** For a menu that offers only Full access or the agent's own settings. While the team blocks Full
+ *  access, a choice saved in it shows as a selected Ask; picking that leaves the saved choice alone. */
+export function useFullAccessOrOwnMenu(saved: AgentPermissionChoice | '' | null): {
+  value: AgentPermissionChoice | ''
+  choices: readonly AgentPermissionChoice[]
+} {
+  const blocked = useOrcaTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.agentFullAccess)
+  if (!blocked) {
+    return { value: saved ?? '', choices: ['full-access', 'own'] }
+  }
+  return saved === 'full-access'
+    ? { value: 'ask', choices: ['ask', 'own'] }
+    : { value: saved ?? '', choices: ['own'] }
+}
+
 /** A choice's name as the chat picker shows it; own gets a terminal icon. */
 export function AgentPermissionChoiceName({
   choice,
