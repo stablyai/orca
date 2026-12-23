@@ -15,14 +15,16 @@ import { prepareLocalWorktreeRootForRepo } from '../../workspaces/creation/workt
 import { describeWslUncAccessDenied } from '../../wsl/filesystem/wsl-unc-access-denied'
 import { createLocalProjectRecord } from '../../workspaces/catalog/local-project-record'
 import { reopenProjectAsFolder } from '../../workspaces/catalog/reopen-project-as-folder'
+import { withoutWin32Namespace } from '../../runtime/repositories/win32-namespaced-project-path'
 
 export async function addLocalRepoFromPath(
   store: Store,
-  path: string,
+  requestedPath: string,
   kind: 'git' | 'folder' = 'git',
   displayName?: string,
   options?: { preserveExistingKind?: boolean }
 ): Promise<{ repo: Repo; alreadyExisted: boolean } | { error: string }> {
+  const path = withoutWin32Namespace(requestedPath)
   const repoKind = kind === 'folder' ? 'folder' : 'git'
   if (repoKind === 'git') {
     await awaitWindowsHostGitEnvironmentReady({ cwd: path })

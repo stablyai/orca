@@ -34,6 +34,7 @@ const hosts = new Map<ExecutionHostId, BotHostEntry>([
 let hostIds: readonly ExecutionHostId[] = [...hosts.keys()]
 let liveHostIds: readonly ExecutionHostId[] = hostIds
 let flattened: readonly Bot[] = []
+let roster = flattened
 let hasSyncedBot: boolean | undefined
 // Paired servers whose Orca is too old to list bots, for the sidebar's update line.
 let updateNeeded: readonly ExecutionHostId[] = []
@@ -52,6 +53,14 @@ function reflatten(): void {
     hostIds.length === 1
       ? (entryOf(hostIds[0])?.bots ?? [])
       : hostIds.flatMap((id) => entryOf(id)?.bots ?? [])
+  // Keep readBots changing for consumers that also read host activity.
+  if (
+    hostIds.length <= 1 ||
+    roster.length !== flattened.length ||
+    roster.some((bot, i) => bot !== flattened[i])
+  ) {
+    roster = flattened
+  }
 }
 
 /** A bot a host answered with, stamped with that host, as its listing would. */
@@ -226,6 +235,10 @@ export function readBotHostListed(hostId: ExecutionHostId): boolean {
   return entryOf(hostId)?.listed === 'read'
 }
 
+/** Whether some bot of `hostId` passes `expects`; true until its bots are listed. */
+export const botsExpect = (hostId: ExecutionHostId, expects: (bot: Bot) => boolean): boolean =>
+  !readBotHostListed(hostId) || readHostBots(hostId).some(expects)
+
 /** The hosts whose bots are listed, in sidebar order, offline ones included. */
 export function readBotHostIds(): readonly ExecutionHostId[] {
   return hostIds
@@ -314,6 +327,11 @@ export function subscribeToBotChanges(listener: () => void): () => void {
 /** Every listed host's bots, for code outside React; the sidebar keeps them loaded. */
 export function readBots(): readonly Bot[] {
   return flattened
+}
+
+/** The same bots in the same order keep their list across host metadata changes. */
+export function readBotRoster(): readonly Bot[] {
+  return roster
 }
 
 export function readHasSyncedBot(): boolean {

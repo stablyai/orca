@@ -1,4 +1,4 @@
-import { useCallback } from 'react'
+import { useCallback, useState } from 'react'
 import { Play } from 'lucide-react'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { useTranslate } from '@/i18n/use-translate'
@@ -16,9 +16,15 @@ import {
 } from '../../../../../shared/bots/bot-item-activity'
 import { showsBotItemSenderHeader } from '../../../../../shared/bots/bot-item-actor-name'
 import { BotItemCommentCard } from './BotItemCommentCard'
+import { useBotItemOffline } from './bot-item-offline-context'
 import { WorkerStateIcon } from '../BotChatTreeWorkerRow'
 import { botItemWorkerState } from '../../../../../shared/bots/bot-item-link-rows'
 import { BotItemWaitCard } from './BotItemWaitCard'
+import { BotItemCommentWaitCard } from './BotItemCommentWaitCard'
+import {
+  botItemAnswerTo,
+  botItemUnansweredComment
+} from '../../../../../shared/bots/bot-item-comment-wait'
 import { revealBotItemComment } from './bot-item-comment-reveal'
 import {
   BOT_ITEM_ACTIVITY_SLOT_ATTRIBUTE,
@@ -154,7 +160,8 @@ export function BotItemActivityList({
   item,
   events,
   pending,
-  quickReplies
+  quickReplies,
+  onWindowDrawn
 }: {
   bot: Bot
   item: BotItem
@@ -163,8 +170,11 @@ export function BotItemActivityList({
   pending?: BotItemPendingComments
   /** What the waiting question's quick replies do; absent where the item takes no comment (deleted). */
   quickReplies?: BotItemQuickReplyActions
+  /** Called after windowed slots commit so a following scroller can recover from transient child shrink-clamps. */
+  onWindowDrawn?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const offline = useBotItemOffline()
   const entries = botItemActivity(item, events)
   const waitKey = botItemWaitEntryKey(item, entries)
   const waitEntry = waitKey === null ? undefined : entries.find((entry) => entry.key === waitKey)
@@ -193,12 +203,22 @@ export function BotItemActivityList({
         entry.event.id === liveAskId ||
         entry.event.id === quickReplies?.steps?.askId)
   }))
-  const { listRef: list, isDrawn, gapHeight, keepTouched } = useBotItemActivityWindow(rows)
+  const {
+    listRef: list,
+    isDrawn,
+    gapHeight,
+    keepTouched
+  } = useBotItemActivityWindow(rows, onWindowDrawn)
   // A reply's quote leads to its question, focused so Tab goes on from there.
   const jump = useCallback(
     (eventId: string) => revealBotItemComment(list.current, eventId, 'focus'),
     [list]
   )
+  const unanswered = pending?.shown.at(-1)?.event ?? botItemUnansweredComment(events)
+  const [openedOn] = useState(unanswered?.id)
+  // The comment a waiting card last stood under: its answer opens out of that card.
+  const [waitedOn, setWaitedOn] = useState<string | null>(null)
+  const grownId = waitedOn === null ? undefined : botItemAnswerTo(events, waitedOn)?.id
   const activityRow = (entry: BotItemActivityEntry): React.JSX.Element => {
     if (entry.kind === 'comment') {
       return (
@@ -215,6 +235,7 @@ export function BotItemActivityList({
           liveAskId={liveAskId}
           quickReplies={quickReplies}
           latest={entry.key === latestBotCommentKey}
+          grows={entry.event.id === grownId}
         />
       )
     }
@@ -291,11 +312,22 @@ export function BotItemActivityList({
               item={item}
               entry={row.entry}
               notice={row.notice}
+              offline={offline}
               onRetry={() => pending.retry(comment.event.id)}
               onDiscard={() => pending.discard(comment.event.id)}
             />
           )
         })}
+        {unanswered ? (
+          <BotItemCommentWaitCard
+            key={unanswered.id}
+            bot={bot}
+            item={item}
+            comment={unanswered}
+            held={unanswered.id !== openedOn}
+            onShown={setWaitedOn}
+          />
+        ) : null}
       </div>
       {/* Only an empty timeline says so: event and worker rows already show what is going on. */}
       {shown.length > 0 || wait || pending?.shown.length ? null : (

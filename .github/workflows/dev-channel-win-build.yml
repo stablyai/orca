@@ -120,7 +120,19 @@ jobs:
           # the commit graph; reftable avoids case-only refs failing the entire fetch on case-insensitive disks.
           scratch="$RUNNER_TEMP/vet-requested-ref"
           git init -q --bare --ref-format=reftable "$scratch"
-          git -C "$scratch" fetch -q --filter=tree:0 "$REPO_URL" '+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*'
+          refs=('+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*')
+          # Hourly builds pin recent main commits. Ad hoc builds usually pin a branch or tag tip.
+          if [[ "$CHANNEL" == hourly ]]; then
+            initial=(--depth=64 --no-tags "$REPO_URL" '+refs/heads/main:refs/heads/main')
+          else
+            initial=(--depth=1 "$REPO_URL" "${refs[@]}")
+          fi
+          if ! git -C "$scratch" fetch -q --filter=tree:0 "${initial[@]}" ||
+             [[ -z "$(git --no-lazy-fetch -C "$scratch" for-each-ref --count=1 --format='%(refname)' --contains "$REQUESTED_SHA" refs/heads refs/tags 2>/dev/null)" ]]; then
+            scratch="$RUNNER_TEMP/vet-requested-history"
+            git init -q --bare --ref-format=reftable "$scratch"
+            git -C "$scratch" fetch -q --filter=tree:0 "$REPO_URL" "${refs[@]}"
+          fi
           if ! git -C "$scratch" rev-parse --verify --quiet "$REQUESTED_SHA^{commit}" >/dev/null; then
             echo "::error::Commit $REQUESTED_SHA is not in stablyai/orca."
             exit 1
@@ -163,6 +175,9 @@ jobs:
           upper="$(printf '%s' "$CHANNEL" | tr '[:lower:]' '[:upper:]')"
           echo "ORCA_WIN_${upper}=1" >>"$GITHUB_ENV"
           echo "ORCA_${upper}_BUILD_VERSION=${VERSION}" >>"$GITHUB_ENV"
+          if [[ "$GITHUB_REF" == refs/heads/main && -f .github/actions/prepare-dev-windows-rust/action.yml ]]; then
+            echo 'cached_rust=true' >> "$GITHUB_OUTPUT"
+          fi
           if [[ -f .github/actions/prepare-native-runtime/action.yml ]]; then
             echo 'prepare_native=true' >> "$GITHUB_OUTPUT"
           fi
@@ -184,9 +199,17 @@ jobs:
           node-version-file: package.json
           package-manager-cache: false
 
-      # These wrappers only need Node and Cargo. Native build and packaging recheck their outputs.
+      - name: Prepare Windows package and sidecar helpers during dependency installation
+        id: cached-rust
+        if: steps.packaging.outputs.cached_rust == 'true'
+        background: true
+        continue-on-error: true
+        uses: ./.github/actions/prepare-dev-windows-rust
+
+      # Older refs prebuild from source. The packaging hooks still validate each helper.
       - name: Prebuild desktop Rust helpers during dependency installation
         id: desktop-rust
+        if: steps.packaging.outputs.cached_rust != 'true'
         background: true
         continue-on-error: true
         shell: bash
@@ -215,7 +238,7 @@ jobs:
             ~\AppData\Local\electron-builder\Cache
           key: electron-builder-win-${{ steps.eb-versions.outputs.versions }}
           restore-keys: |
-            electron-builder-win-
+            electron-builder-win-electron
 
       # Restore-keys bring back every older Electron zip; drop them so the next save keeps only this version.
       - name: Prune stale Electron downloads
@@ -270,7 +293,7 @@ jobs:
           name: release-javascript
           path: .build/release-javascript
 
-      - wait: desktop-rust
+      - wait: [cached-rust, desktop-rust]
 
       - name: Build app
         shell: bash

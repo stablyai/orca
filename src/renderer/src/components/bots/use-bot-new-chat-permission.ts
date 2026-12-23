@@ -1,5 +1,6 @@
 import { useShallow } from '@/store/shallow'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useHostAgentPermissionSettings } from '@/runtime/agent-launch-settings/use-host-agent-permission-settings'
@@ -10,6 +11,7 @@ import {
   type NewChatPermissionSettings
 } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { chatAsksNoApprovals } from '../../../../shared/agent-launch/permissions/agent-chat-permission-support'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../shared/orca-profiles/orca-cloud-team-policy'
 import type { Bot } from '../../../../shared/bot-types'
 import {
   parseExecutionHostId,
@@ -82,6 +84,8 @@ export function useBotDefaultPermission(
   bot: Pick<Bot, 'agent' | 'hostId' | 'permissionMode'>,
   options?: { readWhenPinned?: boolean }
 ): BotDefaultPermission {
+  // Resolving reads the team's rule; subscribe so an open view follows it.
+  useOrcaTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.agentFullAccess)
   const shouldRead =
     (options?.readWhenPinned || !bot.permissionMode) && !chatAsksNoApprovals(bot.agent)
   const hostPermission = useBotHostPermissionSettings(bot.hostId, shouldRead)

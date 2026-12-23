@@ -160,6 +160,7 @@ export function useBotWhoCanAsk(bot: Bot, service: BotWhoCanAskService) {
         people: picked.map((member) => ({
           id: member.id,
           name: member.name || member.id,
+          ...(member.kind === 'app' ? { app: true as const } : {}),
           ...(member.kind === 'role' ? { role: true as const } : {}),
           ...(member.kind === 'group' ? { group: true as const } : {}),
           ...(request ? { identity: accessRequestIdentity(request) } : {})

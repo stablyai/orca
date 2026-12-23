@@ -116,7 +116,8 @@ describe('argv prompt separator (#48072)', () => {
     ['openclaude', "openclaude '--' '- [ ] fix the failing tests'"],
     ['command-code', "command-code --trust '--' '- [ ] fix the failing tests'"],
     ['cursor', "cursor-agent '--' '- [ ] fix the failing tests'"],
-    ['omp', "omp --config \"$ORCA_OMP_FRESH_CONFIG\" '--' '- [ ] fix the failing tests'"]
+    ['omp', "omp --config \"$ORCA_OMP_FRESH_CONFIG\" '--' '- [ ] fix the failing tests'"],
+    ['pi', "pi '--' '- [ ] fix the failing tests'"]
   ])('separates a dash-leading %s prompt', (agent, launchTail) => {
     const launch = buildAgentStartupPlan({
       agent,
@@ -126,6 +127,31 @@ describe('argv prompt separator (#48072)', () => {
       shell: 'posix'
     })?.launchCommand
     expect(launch?.slice(-launchTail.length)).toBe(launchTail)
+  })
+
+  it.each(['fix the failing tests', 'Reply OK'])(
+    'keeps a plain Pi prompt without `--`, which Pi 0.84.2 and older read as a flag (%s)',
+    (prompt) => {
+      const launch = buildAgentStartupPlan({
+        agent: 'pi',
+        prompt,
+        cmdOverrides: {},
+        platform: 'darwin',
+        shell: 'posix'
+      })?.launchCommand
+      expect(launch?.endsWith(`pi '${prompt}'`)).toBe(true)
+    }
+  )
+
+  it('still separates a `--word` Pi prompt', () => {
+    const launch = buildAgentStartupPlan({
+      agent: 'pi',
+      prompt: '--help me fix this',
+      cmdOverrides: {},
+      platform: 'darwin',
+      shell: 'posix'
+    })?.launchCommand
+    expect(launch?.endsWith("pi '--' '--help me fix this'")).toBe(true)
   })
 
   it('adds no separator when a Claude override wrapper is not claude itself', () => {
@@ -358,4 +384,59 @@ describe('quoted executable override head (#62791)', () => {
       ).toContain('{ & "C:\\Program Files\\omp\\omp.exe" --config "$env:ORCA_OMP_FRESH_CONFIG" }')
     }
   )
+})
+
+describe('antigravity Agent View on Start suppression', () => {
+  const build = (opts: {
+    shell: AgentStartupShell
+    agentArgs?: string
+    cmdOverride?: string
+    prompt?: string
+    pastesPromptAfterStart?: boolean
+  }) =>
+    buildAgentStartupPlan({
+      agent: 'antigravity',
+      prompt: opts.prompt ?? '',
+      allowEmptyPromptLaunch: true,
+      cmdOverrides: opts.cmdOverride ? { antigravity: opts.cmdOverride } : {},
+      platform: opts.shell === 'posix' ? 'darwin' : 'win32',
+      shell: opts.shell,
+      agentArgs: opts.agentArgs,
+      antigravityAgentViewOnStart: true,
+      pastesPromptAfterStart: opts.pastesPromptAfterStart ?? true
+    })!
+
+  it('adds launch-only --settings before -- only when Orca pastes after start', () => {
+    const posix = build({ shell: 'posix', agentArgs: '--mode auto -- --extra' })
+    expect(posix.launchCommand).toBe(
+      `agy '--mode' 'auto' '--settings' '{"agentViewOnStart":false}' '--' '--extra'`
+    )
+    expect(posix.launchConfig.agentCommand).toBe("agy '--mode' 'auto' '--' '--extra'")
+    expect(posix.launchConfig.agentArgs).toBe('--mode auto -- --extra')
+
+    expect(
+      build({ shell: 'posix', prompt: 'fix it', pastesPromptAfterStart: false }).launchCommand
+    ).toBe(`agy --prompt-interactive 'fix it'`)
+  })
+
+  it('leaves cmd and PowerShell argv untouched', () => {
+    expect(build({ shell: 'powershell' }).launchCommand).toBe('agy')
+    expect(build({ shell: 'cmd' }).launchCommand).toBe('agy')
+  })
+
+  it('leaves a user --settings alone and adds no flag when the override ends with agy -- or passes --settings', () => {
+    expect(
+      build({ shell: 'posix', agentArgs: `--settings '{"notifications":false}'` }).launchCommand
+    ).toBe(`agy '--settings' '{"notifications":false}'`)
+    expect(build({ shell: 'posix', agentArgs: '--settings /tmp/custom.json' }).launchCommand).toBe(
+      `agy '--settings' '/tmp/custom.json'`
+    )
+    expect(
+      build({ shell: 'posix', cmdOverride: 'agy --settings /tmp/override.json' }).launchCommand
+    ).toBe('agy --settings /tmp/override.json')
+    expect(build({ shell: 'posix', cmdOverride: 'agy --' }).launchCommand).toBe('agy --')
+    expect(build({ shell: 'posix', cmdOverride: 'mise exec -- agy --' }).launchCommand).toBe(
+      'mise exec -- agy --'
+    )
+  })
 })
