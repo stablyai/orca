@@ -40,6 +40,7 @@ export {
   ORCAD_HELD_FENCE_TOKENS_FILE_NAME
 } from './activation/orcad-held-fence-tokens'
 export { orcadSnapshotPath, recoverOrcadIncumbent } from './activation/orcad-incumbent-recovery'
+export { ORCAD_EXIT_CONFIGURATION } from '../orcad/serve-startup/orcad-configuration-exit'
 export { ORCAD_SHUTDOWN_DEADLINE_MS } from '../orcad/host-lifecycle/managed-stop/orcad-stop-deadlines'
 export { resolveOrcadSlotIdentity } from './activation/orcad-recovery-slot'
 export { rollBackUnchangedOrcadActivation } from './activation/orcad-unchanged-state-rollback'
