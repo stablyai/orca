@@ -271,11 +271,10 @@ export function MobileNativeChatView({
     actionablePromptIds
   })
 
-  const { list } = useMobileBotUpdateList(turns, renderItem, disclosures, {
+  const { list } = useMobileBotUpdateList(turns, renderItem, {
     workerReceipts,
     workerDock,
     fontScale,
-    releaseFollow: tail.releaseFollow,
     keyOf: rowKeys.keyOf,
     itemNavigation
   })
