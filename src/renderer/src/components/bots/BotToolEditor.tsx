@@ -364,12 +364,12 @@ export function BotToolEditor({
               {host
                 ? t(
                     'settings.bots.tools.details.commandWarningOnHost',
-                    'The command runs in this bot’s home folder on {{host}}. Adding or saving can start it during the native check. Only add software you trust.',
+                    'When you add or save the tool, Orca may test it by running this command in the bot’s home folder on {{host}}. Only add software you trust.',
                     { host }
                   )
                 : t(
                     'settings.bots.tools.details.commandWarning',
-                    'The command runs in this bot’s home folder on this computer. Adding or saving can start it during the native check. Only add software you trust.'
+                    'When you add or save the tool, Orca may test it by running this command in the bot’s home folder on this computer. Only add software you trust.'
                   )}
             </p>
           ) : null}
