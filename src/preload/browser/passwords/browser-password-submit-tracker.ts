@@ -46,6 +46,8 @@ type SubmitTrackerContext = {
   flushTyped: () => void
   /** Discovers any newly attached shadow roots before a synchronous settle scan. */
   prepareScan?: () => void
+  /** Same, without waiting out the full-walk throttle; only for the user's own sign-in gestures. */
+  completeDiscovery: () => void
 }
 
 const SUBMIT_CONTROL_SELECTOR =
@@ -207,6 +209,7 @@ export function createBrowserPasswordSubmitTracker(
   }
 
   const reportRoot = (root: BrowserPasswordFormRoot, source: BrowserPasswordSubmitSource): void => {
+    context.completeDiscovery()
     const form = context.scanner.scan().find((candidate) => candidate.root === root)
     if (form) {
       report(form, source)

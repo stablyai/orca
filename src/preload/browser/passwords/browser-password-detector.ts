@@ -107,7 +107,9 @@ function startDetector(port: BrowserPasswordGuestPort, reportsPageForms: boolean
     scanner,
     captureOf,
     flushTyped,
-    prepareScan: () => discoverAddedShadowRoots()
+    prepareScan: () => discoverAddedShadowRoots(),
+    completeDiscovery: () =>
+      addedNodesOverflowed ? walkWholeDocument() : discoverAddedShadowRoots()
   })
   const focus = createBrowserPasswordFocusTracker({
     port,
@@ -168,6 +170,7 @@ function startDetector(port: BrowserPasswordGuestPort, reportsPageForms: boolean
     addedNodesOverflowed = false
     lastFullDocumentWalkAt = Date.now()
     observeShadowRoots(document)
+    scanner.pruneShadowRoots()
   }
   const discoverAddedShadowRoots = (): void => {
     if (addedNodesOverflowed) {
@@ -185,6 +188,7 @@ function startDetector(port: BrowserPasswordGuestPort, reportsPageForms: boolean
         observeShadowRoots(node)
       }
     }
+    scanner.pruneShadowRoots()
   }
   function runDomCheck(): void {
     domCheckTimer = null

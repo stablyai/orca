@@ -34,6 +34,8 @@ export type BrowserPasswordFormScanner = {
   noteTypeChange: (input: HTMLInputElement, oldType: string | null) => void
   /** Finds open shadow roots under `node`; returns the ones not seen before. */
   discoverShadowRoots: (node: Node) => ShadowRoot[]
+  /** Drops detached roots; one that is re-attached later is discovered again. */
+  pruneShadowRoots: () => void
   hasAnyInput: () => boolean
   /** Connected open shadow roots currently tracked by the scanner (prunes detached hosts). */
   activeShadowRoots: () => ShadowRoot[]
@@ -183,12 +185,16 @@ export function createBrowserPasswordFormScanner(
     return found
   }
 
-  const collectInputs = (): HTMLInputElement[] => {
+  const pruneShadowRoots = (): void => {
     for (const root of shadowRoots) {
       if (!root.host.isConnected) {
         shadowRoots.delete(root)
       }
     }
+  }
+
+  const collectInputs = (): HTMLInputElement[] => {
+    pruneShadowRoots()
     if (shadowRoots.size === 0) {
       return Array.from(document.querySelectorAll('input'))
     }
@@ -276,13 +282,10 @@ export function createBrowserPasswordFormScanner(
       }
     },
     discoverShadowRoots,
+    pruneShadowRoots,
     hasAnyInput: () => shadowRoots.size > 0 || document.querySelector('input') !== null,
     activeShadowRoots() {
-      for (const root of shadowRoots) {
-        if (!root.host.isConnected) {
-          shadowRoots.delete(root)
-        }
-      }
+      pruneShadowRoots()
       return Array.from(shadowRoots)
     },
     hasVisibleToggledPassword: () => toggledPasswords.hasMatching(isRenderedElement),
