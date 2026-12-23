@@ -38,6 +38,12 @@ it('invalidates the catalog stamp when the runnable CLI behind a same-named dire
     expect(
       await agentModelCatalogInputStamp({
         ...scoped,
+        env: { ...scoped.env, CODEBUDDY_MODEL: 'another-model' }
+      })
+    ).not.toBe(stamp)
+    expect(
+      await agentModelCatalogInputStamp({
+        ...scoped,
         env: { ...scoped.env, OPENAI_API_KEY: 'changed-fixture' }
       })
     ).not.toBe(stamp)

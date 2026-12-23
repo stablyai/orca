@@ -3,7 +3,11 @@ import type { AgentSessionOptionChoice } from '../../../shared/agent-session/age
 import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
 import type { AgentModelCatalogProgress } from '../../native-chat/agent-model-catalog/agent-model-catalog-discovery'
 import type { InitializeResponse } from '../generated/acp-protocol.generated'
-import { compareAppVersions } from '../../../shared/app-lifecycle/identity/app-version'
+import { AgentModelCatalogLegacyRelease } from '../../native-chat/agent-model-catalog/agent-model-catalog-failures'
+import {
+  compareAppVersions,
+  isValidAppVersion
+} from '../../../shared/app-lifecycle/identity/app-version'
 
 export type AcpModelConfigInput = {
   env: Readonly<Record<string, string>>
@@ -142,6 +146,8 @@ export type AcpSessionModelDiscovery = {
   ephemeralSession?: {
     args: readonly string[]
     minimumVersion: string
+    /** Stable releases supported for chat but older than the listing capability. */
+    legacyModels?(version: string): AgentSessionModelOption[] | undefined
     env?: Readonly<Record<string, string>>
     configuredModel?(
       env: Readonly<Record<string, string>>,
@@ -210,7 +216,11 @@ export function acpModelListingForRelease(
   }
   if (discovery.kind === 'session' && discovery.ephemeralSession) {
     const { minimumVersion } = discovery.ephemeralSession
-    return version !== null && compareAppVersions(version, minimumVersion) >= 0 ? discovery : null
+    return version !== null &&
+      isValidAppVersion(version) &&
+      compareAppVersions(version, minimumVersion) >= 0
+      ? discovery
+      : null
   }
   if (discovery.kind !== 'command' || !discovery.supportsVersion) {
     return discovery
@@ -234,6 +244,12 @@ export function requireAcpModelListingForRelease(
   }
   const listing = acpModelListingForRelease(discovery, release.version)
   if (listing === null) {
+    if (release.status === 'ready' && release.version && discovery.kind === 'session') {
+      const models = discovery.ephemeralSession?.legacyModels?.(release.version)
+      if (models) {
+        throw new AgentModelCatalogLegacyRelease(models)
+      }
+    }
     throw new Error(`${agent} at ${command} lists its models only through its chats`)
   }
   return listing

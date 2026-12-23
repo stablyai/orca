@@ -2,6 +2,7 @@ import type {
   AgentSessionAccountKind,
   AgentSessionUnavailable
 } from '../../../shared/agent-session/failures/agent-session-availability'
+import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
 import { AgentModelCatalogUnavailableError } from './agent-model-catalog-unavailable'
 import { isAgentSessionPreSpawnError } from '../agent-session-wire/providers/structured-agent-session-adapter-errors'
 
@@ -29,7 +30,15 @@ export function agentModelCatalogProbeUnavailability(
 /** Cancelled or folderless probes establish nothing about account health and are not cached. */
 export class AgentModelCatalogListingStoppedError extends Error {}
 
+// Keep release-specific aliases with the short-lived probe verdict, never in a saved account listing.
+export class AgentModelCatalogLegacyRelease extends Error {
+  constructor(readonly models: AgentSessionModelOption[]) {
+    super('This CLI release lists models only inside chats')
+  }
+}
+
 export type AgentModelCatalogFailure = {
+  legacyModels?: AgentSessionModelOption[]
   /** Hash keys omit the agent name; retain it for agent-wide expiration. */
   agent?: string
   detail: string
@@ -190,6 +199,7 @@ export class AgentModelCatalogFailures {
       agent,
       detail: error instanceof Error ? error.message : String(error),
       failedAt: this.now(),
+      ...(error instanceof AgentModelCatalogLegacyRelease ? { legacyModels: error.models } : {}),
       ...(holdMs !== AGENT_MODEL_CATALOG_FAILURE_TTL_MS ? { holdMs } : {}),
       ...(unavailable ? { unavailable } : {})
     })

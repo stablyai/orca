@@ -224,12 +224,24 @@ export function projectAgentModelCatalogSnapshot(
         !independent || verified
       )
     : null
-  const heldUnavailable = deps.store.failure(bound.fingerprint)?.unavailable
+  const failure = deps.store.failure(bound.fingerprint)
+  const heldUnavailable = failure?.unavailable
   // A running agent reports sign-in via its own start refusal and turn rows, not a folder probe.
   const unavailable =
     heldUnavailable && !(params.records?.live && heldUnavailable.reason === 'notSignedIn')
       ? heldUnavailable
       : undefined
+  // Version-only choices expire with this exact CLI probe and must never replace a live listing.
+  if (
+    !result &&
+    failure?.legacyModels &&
+    !params.savedOnly &&
+    !resolving &&
+    !deps.store.isListing(bound.fingerprint) &&
+    deps.store.hasActiveFailure(bound.fingerprint)
+  ) {
+    return { origin: 'probe', models: failure.legacyModels, fetchedAt: failure.failedAt }
+  }
   return {
     ...(result ?? { origin: 'unknown' }),
     ...(result?.listingNamesConfiguredModel &&

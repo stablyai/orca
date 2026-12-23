@@ -72,6 +72,15 @@ export async function completeAcpHandshakeLink(
   const backend = spec.conversationBackend
   const kept = Boolean(connection.kept)
   if (started.kind === 'new' && launch.launchModel) {
+    if (spec.launchesWithModel === 'verify' && !options.runningModelId(launch.launchModel)) {
+      throw new AgentSessionStartFailure(
+        new Error(`${spec.agent} did not confirm the selected model`),
+        'never',
+        agentSessionFailureFact('modelUnavailable', {
+          detail: providerDiagnostic(launch.launchModel, 'log')
+        })
+      )
+    }
     options.adoptLaunchModel(launch.launchModel)
   }
   assertAcpOpenModelList(spec, kept, options)

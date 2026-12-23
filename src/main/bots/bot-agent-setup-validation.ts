@@ -141,7 +141,7 @@ async function loadCatalogContext(
     }
   }
   const noDiscovery = isModelDiscoveryUnavailable(catalogAgent)
-  if (noDiscovery || !opts.cliHints) {
+  if (noDiscovery || (!opts.cliHints && catalogAgent !== 'codebuddy')) {
     return staticCatalog?.models.length
       ? {
           kind: 'static',
