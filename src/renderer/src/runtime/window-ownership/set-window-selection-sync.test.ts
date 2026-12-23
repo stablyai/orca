@@ -447,7 +447,7 @@ describe('window selection preservation across local workspace migration', () =>
       expect(releaseCalls).toHaveLength(1)
       expect(releaseCalls[0]?.[0]).toEqual({
         method: 'window.release',
-        params: { windowKey: winKey, item: missingBotClaim }
+        params: { windowKey: winKey, item: missingBotClaim, select: false }
       })
       // Active selection falls back to the surviving workspace claim.
       expect(useAppStore.getState().activeWorktreeId).toBe(SIBLING_WORKTREE_KEY)

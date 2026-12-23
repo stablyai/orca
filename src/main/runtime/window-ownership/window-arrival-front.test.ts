@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   MAIN_WINDOW_KEY,
+  workspaceIdentityOf,
   type ProjectWindowClaim,
   type WindowClaim
 } from '../../../shared/window-ownership/window-claims'
@@ -83,6 +84,71 @@ it('shows what was in front of a whole project that comes home, unless told to s
     await h.service.release(windowKey, PROJECT_A, { targetWindowKey: MAIN_WINDOW_KEY, select })
     expect(h.selected.map(({ ref }) => ref.workspaceKey)).toEqual(shown)
   }
+})
+
+describe('work sent home without naming a window', () => {
+  const view = (workspaceKey: string) => ({ activeWorkspace: { hostId: HOST, workspaceKey } })
+  const shownIn = (h: ReturnType<typeof harness>) =>
+    h.selected.map(({ windowKey, ref }) => [windowKey, ref.workspaceKey])
+
+  it.each<{ kind: string; items: WindowClaim[]; front: string; item?: WindowClaim }>([
+    { kind: 'a bot', items: [botClaim('bot-1', BOT_1_HOME)], front: BOT_1_HOME },
+    { kind: 'a project', items: [PROJECT_A], front: WS_2 },
+    { kind: 'several workspaces', items: [wsClaim(WS_1), wsClaim(WS_2)], front: WS_2 }
+  ])('main shows what was in front of $kind and takes the keyboard', async ({ items, front }) => {
+    const h = harness()
+    const windowKey = await opened(h, items)
+    h.setMainFront(WS_3)
+    h.service.updateWindowView(windowKey, view(front))
+    h.selected.length = h.focused.length = 0
+    await h.service.release(windowKey)
+    expect(shownIn(h)).toEqual([[MAIN_WINDOW_KEY, front]])
+    expect(h.focused).toEqual([{ windowKey: MAIN_WINDOW_KEY, mode: 'focus' }])
+  })
+
+  it.each(['close', 'agent', 'automatic'])('main stays as it is: %s', async (how) => {
+    const h = harness()
+    const windowKey = await opened(h, [wsClaim(WS_1)])
+    h.selected.length = h.focused.length = 0
+    await (how === 'close'
+      ? h.service.handleWindowClosing(windowKey, null)
+      : h.service.release(
+          windowKey,
+          undefined,
+          how === 'agent' ? { cause: 'agent' } : { select: false }
+        ))
+    expect(h.service.ownerOf(workspaceIdentityOf(HOST, WS_1))).toBe(MAIN_WINDOW_KEY)
+    expect([h.selected, h.focused]).toEqual([[], []])
+  })
+
+  it('shows each in the window it goes back to, and the keyboard follows what was in front', async () => {
+    const h = harness()
+    const project = await opened(h, [PROJECT_A])
+    const pair = await opened(h, [wsClaim(WS_3), wsClaim(WS_1)])
+    h.service.updateWindowView(pair, view(WS_1))
+    h.selected.length = h.focused.length = 0
+    await h.service.release(pair)
+    expect(shownIn(h).sort()).toEqual(
+      [
+        [MAIN_WINDOW_KEY, WS_3],
+        [project, WS_1]
+      ].sort()
+    )
+    expect(h.focused).toEqual([{ windowKey: project, mode: 'focus' }])
+  })
+
+  it.each([
+    { main: WS_3, shown: [] },
+    { main: 'repo-b::/work/gone', shown: [[MAIN_WINDOW_KEY, WS_1]] }
+  ])('several windows at once leave main on $main if it still exists', async ({ main, shown }) => {
+    const h = harness()
+    await opened(h, [wsClaim(WS_1)])
+    await opened(h, [wsClaim(WS_2)])
+    h.setMainFront(main)
+    h.selected.length = 0
+    await h.service.releaseItems([wsClaim(WS_1), wsClaim(WS_2)])
+    expect(shownIn(h)).toEqual(shown)
+  })
 })
 
 describe('a move an agent asks for', () => {

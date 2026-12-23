@@ -1,6 +1,6 @@
 // Tabs going back to the window that draws their workspace (§6.2): Move back, release, or closing a tab window.
 
-import { showsArrival, type MoveRequest } from './window-arrival-front'
+import { presentArrival, showsArrival, type MoveRequest } from './window-arrival-front'
 import { releaseWindowClaims } from '../../../shared/window-ownership/window-claim-mutations'
 import {
   workspaceIdentityOf,
@@ -273,6 +273,7 @@ export async function executeGroupRelease(
     }
     if (committed.ok && params.reason === 'release' && showsArrival(params.move ?? {})) {
       showInFront(ctx, first, ownerOfWorkspace(state, ws), front)
+      presentArrival(state, ports, ownerOfWorkspace(state, ws), params.move ?? {})
     }
     return committed.ok
   } finally {

@@ -117,7 +117,8 @@ export function installSetWindowSelectionSync(unsubs: (() => void)[]): void {
           ) {
             if (!releasedMissingBotKeys.has(claimIdentity)) {
               releasedMissingBotKeys.add(claimIdentity)
-              void releaseWindowItem(currentWindowKey(), claim).then(
+              // Nobody asked for this move.
+              void releaseWindowItem(currentWindowKey(), claim, { select: false }).then(
                 (ok) => {
                   if (!ok) {
                     releasedMissingBotKeys.delete(claimIdentity)

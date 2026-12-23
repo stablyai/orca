@@ -11,11 +11,12 @@ import type { WindowOwnershipPorts } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'
 import { executeClaimMutationReconcile } from './window-ownership-reconcile-commit'
 import {
-  movedFrontWorkspace,
   presentArrival,
+  releasedArrivals,
   selectArrival,
   showsArrival,
-  type MoveRequest
+  type MoveRequest,
+  type WindowArrival
 } from './window-arrival-front'
 import { initialViewForClaim } from './window-ownership-validation'
 import type { WindowGroupOwnership } from './window-group-service'
@@ -87,15 +88,13 @@ async function commitValidatedRelease(params: {
     return { ok: false, code: 'commit_failed' }
   }
   const primaryItem = items[0]
-  const front =
-    targetWindowKey === undefined || !isShown
-      ? null
-      : movedFrontWorkspace(
-          state,
-          ports,
-          state.planMutation(ports, mutate(state.currentWindowClaims()).windows).diff,
-          targetWindowKey
-        )
+  // Read now: a window picks another workspace once its own leaves.
+  const { diff } = state.planMutation(ports, mutate(state.currentWindowClaims()).windows)
+  const released = items.length > 0 ? items : [...releasedByWindow.values()].flat()
+  const arrivals: readonly WindowArrival[] = !isShown
+    ? []
+    : releasedArrivals(state, ports, diff, released, targetWindowKey)
+  const inFront = arrivals.find(({ front }) => front) ?? arrivals[0]
   const result = await executeClaimMutationReconcile({
     state,
     ports,
@@ -119,7 +118,7 @@ async function commitValidatedRelease(params: {
             ? {
                 resolveTargetView: (diff) => ({
                   windowKey: targetWindowKey,
-                  view: initialViewForClaim(primaryItem, diff, targetWindowKey, front)
+                  view: initialViewForClaim(primaryItem, diff, targetWindowKey, inFront?.front)
                 })
               }
             : {})
@@ -136,14 +135,14 @@ async function commitValidatedRelease(params: {
   if (!result.ok) {
     return result
   }
-  if (targetWindowKey !== undefined) {
-    if (isShown) {
-      selectArrival(ports, targetWindowKey, items, front)
-    }
-    presentArrival(state, ports, targetWindowKey, options)
-    return { ok: true, windowKey: targetWindowKey }
+  for (const { windowKey, claims, front } of arrivals) {
+    selectArrival(ports, windowKey, claims, front)
   }
-  return { ok: true, windowKey: MAIN_WINDOW_KEY }
+  const presented = targetWindowKey ?? inFront?.windowKey
+  if (presented !== undefined) {
+    presentArrival(state, ports, presented, options)
+  }
+  return { ok: true, windowKey: targetWindowKey ?? MAIN_WINDOW_KEY }
 }
 
 export async function runReleaseWindowClaims(params: {

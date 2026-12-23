@@ -148,10 +148,9 @@ export function toggleBotFolder({ id, folded }: BotFolder): void {
     folders: layout.folders.map((f) => (f.id === id ? { ...f, folded: !folded } : f))
   })
   // Saving waits for a lock; a move started right after this click must already find the fold.
-  if (!isWebClientLocation()) {
-    void mirrorFolders(edit(read().layout))
-  }
-  void saveFolders(edit)
+  const mirror = (layout: FolderLayout) => !isWebClientLocation() && void mirrorFolders(layout)
+  mirror(edit(read().layout))
+  void saveFolders(edit).then((saved) => saved || mirror(read().layout))
 }
 
 export function unfoldBotFolder(entryId: string, current: () => boolean): boolean {
