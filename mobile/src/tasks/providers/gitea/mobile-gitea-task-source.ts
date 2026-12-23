@@ -35,6 +35,7 @@ export function createGiteaTask(
     state: row.state,
     draft: row.draft === true,
     url: row.url,
+    createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     author: row.author?.login ?? null,
     repoId: repo.id,
@@ -55,7 +56,7 @@ export function createGiteaTask(
 export async function readGiteaRepoTasks(
   client: RpcClient,
   repo: RepoSummary,
-  args: { view: GiteaView; filter: GiteaWorkItemFilter }
+  args: { view: GiteaView; filter: GiteaWorkItemFilter; query: string }
 ): Promise<TaskItem[]> {
   const reply = await giteaWorkItemListRead.request(client, {
     repo: `id:${repo.id}`,
@@ -63,6 +64,7 @@ export async function readGiteaRepoTasks(
     ...(args.filter === 'all' ? {} : { filter: args.filter }),
     ...(args.view === 'issues' ? { kind: 'issues' as const } : {}),
     ...(args.view === 'prs' ? { kind: 'pulls' as const } : {}),
+    ...(args.query ? { query: args.query } : {}),
     limit: GITEA_TASK_LIMIT
   })
   return giteaWorkItemListRead.interpret(reply).map((row) => createGiteaTask(repo, row))

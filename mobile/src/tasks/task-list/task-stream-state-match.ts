@@ -45,6 +45,9 @@ export function taskItemStateBucket(item: TaskItem): TaskItemStateBucket | null 
     }
     return 'open'
   }
+  if (item.provider === 'gitea') {
+    return item.source.state
+  }
   if (item.provider === 'gitlabTodo') {
     return 'open'
   }
@@ -95,6 +98,10 @@ function queryStateBucket(queryKey: readonly unknown[]): HostedTaskStateBucket |
       return filter
     }
     return null
+  }
+  if (provider === 'gitea') {
+    // Every other Gitea filter lists open items.
+    return 'filter' in params && params.filter === 'closed' ? 'closed' : 'open'
   }
   return null
 }

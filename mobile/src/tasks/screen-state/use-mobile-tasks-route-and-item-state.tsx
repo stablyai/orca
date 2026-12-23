@@ -99,8 +99,6 @@ export function useMobileTasksRouteAndItemState() {
     setTodoSourceHostId(hostId)
     setSelectedGitLabTodoRepoId(null)
   }
-  const [giteaView, setGiteaView] = useState<GiteaView>('all')
-  const [giteaFilter, setGiteaFilter] = useState<GiteaWorkItemFilter>('all')
   const [linearFilter, setLinearFilter] = useState<LinearFilter>('all')
   const [linearGroupBy, setLinearGroupBy] = useState<LinearGroupBy>('status')
   const [linearOrderBy, setLinearOrderBy] = useState<LinearOrderBy>('priority')
@@ -301,10 +299,6 @@ export function useMobileTasksRouteAndItemState() {
     setGithubKind,
     selectedGitLabTodoRepoId,
     setSelectedGitLabTodoRepoId,
-    giteaView,
-    setGiteaView,
-    giteaFilter,
-    setGiteaFilter,
     linearFilter,
     setLinearFilter,
     linearGroupBy,

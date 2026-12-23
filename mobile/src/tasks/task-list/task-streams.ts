@@ -101,7 +101,8 @@ function forYouStreams(input: StreamInput): TaskStream[] {
             params: { provider: 'gitlab', view: 'todos', inboxSource: input.gitlabInbox ?? '' }
           }
         ]
-      : [])
+      : []),
+    ...(sources.includes('gitea') ? giteaForYouStreams(input.repoKey) : [])
   ]
 }
 
@@ -175,7 +176,8 @@ export function taskStreams(input: StreamInput): TaskStream[] {
             }
           } satisfies TaskStream
         ]
-      : [])
+      : []),
+    ...(sources.includes('gitea') ? [giteaTabStream(tab, input.state, query, input.repoKey)] : [])
   ]
 }
 

@@ -27,6 +27,11 @@ type ReviewStatus = { text: string; color: string }
 
 /** The one word an open review leads with: what blocks it or what's next, in its tone. */
 function reviewStatus(item: TaskItem, t: Translate, colors: MobilePalette): ReviewStatus | null {
+  if (item.provider === 'gitea') {
+    return item.source.draft && item.source.state === 'open'
+      ? { text: t('tasks.row.draft', 'Draft'), color: colors.textMuted }
+      : null
+  }
   const review =
     item.provider === 'github' && item.source.type === 'pr'
       ? { source: item.source, chip: getGitHubMergeChip(t, item.source) }

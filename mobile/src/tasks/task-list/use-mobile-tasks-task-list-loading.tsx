@@ -39,8 +39,6 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
     connState,
     countGitHubItemPages,
     fetchGitHubItemsPage,
-    giteaFilter,
-    giteaView,
     githubKind,
     githubMode,
     linearConnected,

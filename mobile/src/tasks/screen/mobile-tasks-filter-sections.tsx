@@ -69,7 +69,7 @@ type DrillRow = {
   onOpen?: () => void
 }
 
-export function DrillGroup({
+function DrillGroup({
   rows,
   pager
 }: {
@@ -160,7 +160,10 @@ export function TabSections({
   const t = useMobileTranslation()
   const { shownSources, tasksView } = model
   const lists = tasksView !== 'for-you'
-  const hosted = shownSources.includes('github') || shownSources.includes('gitlab')
+  const hosted =
+    shownSources.includes('github') ||
+    shownSources.includes('gitlab') ||
+    shownSources.includes('gitea')
   const boards = taskBoards(model)
   const states: PickerOption<TaskState>[] = [
     { value: 'open', label: t('tasks.options.openState', 'Open') },
