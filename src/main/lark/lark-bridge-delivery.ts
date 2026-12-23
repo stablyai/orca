@@ -11,7 +11,6 @@ import {
   type LarkCard2
 } from './lark-cards'
 import type { LarkTurnActivityState } from './lark-turn-progress'
-import { LARK_EMPTY_RESPONSE } from './lark-http-response'
 import { isLarkTransientError, LarkApiError } from './lark-http-transport'
 import { larkMentionNote } from './lark-mentions'
 import {
@@ -102,8 +101,7 @@ const CONTENT_PATH = /^\/open-apis\/im\/v1\/(?:messages\/[^/]+\/reply|files)$/
 export const isLarkTextRefusal = (error: unknown): boolean =>
   error instanceof LarkApiError &&
   error.httpStatus === 403 &&
-  error.code === null &&
-  error.apiMessage === LARK_EMPTY_RESPONSE &&
+  error.apiMessage === '' &&
   CONTENT_PATH.test(error.path)
 
 const isReplyInThreadRejection = (error: unknown): boolean =>
@@ -144,18 +142,20 @@ export async function replyPreferringThread<T>(
   }
 }
 
+type LarkSendOptions = {
+  replyInThreadDisabled?: Set<string>
+  uuid?: string
+  /** The caller sends refused words another way, so no plain reply is tried with them. */
+  handlesTextRefusal?: boolean
+}
+
 /** Delivers a card/file, falling back from reply_in_thread when rejected, and throwing on transient errors. */
 export async function deliverLarkMessage(
   client: LarkRestClient,
   target: LarkDeliveryTarget,
   msgType: 'interactive' | 'file' | 'image' | 'text',
   content: Record<string, unknown>,
-  options: {
-    replyInThreadDisabled?: Set<string>
-    uuid?: string
-    /** The caller sends refused words another way, so no plain reply is tried with them. */
-    handlesTextRefusal?: boolean
-  } = {}
+  options: LarkSendOptions = {}
 ): Promise<{ messageId: string }> {
   const replyToMessageId = target.replyToMessageId
   if (!target.isGroup || !replyToMessageId) {
@@ -225,10 +225,7 @@ export async function deliverLarkCard(
   client: LarkRestClient,
   target: LarkDeliveryTarget,
   card: LarkCard2,
-  options: {
-    replyInThreadDisabled?: Set<string>
-    uuid?: string
-    handlesTextRefusal?: boolean
+  options: LarkSendOptions & {
     updateStatusCard?: (card: LarkCard2) => Promise<boolean>
     statusCardMessageId?: string
   } = {}
@@ -236,11 +233,7 @@ export async function deliverLarkCard(
   if (options.updateStatusCard && (await options.updateStatusCard(card))) {
     return options.statusCardMessageId
   }
-  const sent = await deliverLarkMessage(client, target, 'interactive', card, {
-    replyInThreadDisabled: options.replyInThreadDisabled,
-    uuid: options.uuid,
-    handlesTextRefusal: options.handlesTextRefusal
-  })
+  const sent = await deliverLarkMessage(client, target, 'interactive', card, options)
   return sent.messageId || undefined
 }
 

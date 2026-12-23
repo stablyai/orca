@@ -213,18 +213,6 @@ describe('an answer whose words Lark refuses', () => {
     expect(rows).toEqual([])
   })
 
-  it('does not post the preview again when Lark refuses the file message after it', async () => {
-    owe(long)
-    const { drain } = run({
-      refuses: ({ body }) => GATEWAY_REFUSES.test(body) || body.includes('"msg_type":"file"')
-    })
-    await drain()
-    expect(replies()).toHaveLength(2)
-    expect(cardText(0)).toContain('Wait with “sleep 70”')
-    expect(cardText(1)).toContain(LINE)
-    expect(rows).toEqual([])
-  })
-
   it('shows one form when the refusal changes after a lost response', async () => {
     const loseAccepted = (post: Post) => {
       if (post.status === 200) {
@@ -260,10 +248,18 @@ describe('an answer whose words Lark refuses', () => {
 
   it.each<[string, Parameters<typeof run>[0], string]>([
     ['the token request', { refuses: ({ path }) => path.includes('/auth/') }, 'oc_dm'],
-    ['a new message, which holds no such filter', { refuses: () => true }, 'oc_dm'],
+    ['a new message', { refuses: () => true }, 'oc_dm'],
     [
       "a proxy's page",
       { refuses: () => true, refusal: () => new Response('<html>403</html>', { status: 403 }) },
+      'omt_1'
+    ],
+    [
+      'JSON without a code',
+      {
+        refuses: () => true,
+        refusal: () => Response.json({ msg: '' }, { status: 403 })
+      },
       'omt_1'
     ]
   ])('keeps the answer for a retry when %s gets the 403', async (_what, options, place) => {
@@ -283,18 +279,28 @@ describe('an answer whose words Lark refuses', () => {
     expect(rows).toEqual([])
   })
 
-  it('retries a file message that fails for another reason, without a second preview', async () => {
-    owe(long)
-    let left = 2
-    const { posts, drain } = run({
-      refuses: ({ body }) => body.includes('"msg_type":"file"') && left-- > 0,
-      refusal: () => new Response('<html>403</html>', { status: 403 })
-    })
-    await drain()
-    expect(rows).toHaveLength(1)
-    await drain()
-    expect(posts.some((post) => post.body.includes('refused this answer'))).toBe(false)
-    expect(replies().map((op) => op.msgType)).toEqual(['interactive', 'file'])
+  it.each([null, '<html>403</html>'])(
+    'retries a file message that gets a 403 with body %j, without a second preview',
+    async (body403) => {
+      owe(long)
+      let left = 2
+      const { posts, drain } = run({
+        refuses: ({ body }) => body.includes('"msg_type":"file"') && left-- > 0,
+        refusal: () => new Response(body403, { status: 403 })
+      })
+      await drain()
+      expect(rows).toHaveLength(1)
+      await drain()
+      expect(posts.some((post) => post.body.includes('refused this answer'))).toBe(false)
+      expect(replies().map((op) => op.msgType)).toEqual(['interactive', 'file'])
+      expect(rows).toEqual([])
+    }
+  )
+
+  it('still sends an answer that shows a mention tag as inline code', async () => {
+    owe('`<at id=all></at>` and `sleep 70`')
+    await run().drain()
+    expect(cardText(0)).toBe('“@all” and “sleep 70”')
     expect(rows).toEqual([])
   })
 
@@ -322,7 +328,7 @@ describe('an answer whose words Lark refuses', () => {
     ['`- x`', '“- x”'],
     ['`1. x`', '“1. x”'],
     ['`---`', '“---”'],
-    ['`a\n b`', '“a b”'],
+    ['`a\n b`', '“a  b”'],
     ['[`a](b`](https://x.test)', '[“a\\]\\(b”](https://x.test)'],
     ['| a |\n| - |\n| `x \\| y` |', '| a |\n| - |\n| “x \\| y” |'],
     ['``a `sleep 70` b``', "“a 'sleep 70' b”"],

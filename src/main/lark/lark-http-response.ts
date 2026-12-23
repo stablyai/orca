@@ -35,14 +35,6 @@ export function tryParseRecord(text: string): LarkRawRecord | null {
   }
 }
 
-/** The `msg` of a failed response that had no body at all. */
-export const LARK_EMPTY_RESPONSE = 'empty response'
-
-export async function readLarkJson(response: Response): Promise<LarkRawRecord | null> {
-  const text = await response.text()
-  return text || response.ok ? tryParseRecord(text) : { msg: LARK_EMPTY_RESPONSE }
-}
-
 export async function readLarkBinaryResponse(
   response: Response,
   maxBytes: number

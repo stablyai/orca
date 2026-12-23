@@ -61,44 +61,38 @@ export async function larkCardMarkdown(markdown: string, message = ''): Promise<
   return parts.join('') + markdown.slice(cursor)
 }
 
-const mentionTags = (text: string): string => (text.match(/<at\b[^<>]*/gi) ?? []).join('\n')
-
-async function quoteInlineCode(text: string, escape: (code: string) => string): Promise<string> {
+async function quoteInlineCode(text: string, escape = (code: string) => code): Promise<string> {
   const parts: string[] = []
   let cursor = 0
   const visit = (node: Nodes, inTable: boolean): void => {
     if (node.type === 'inlineCode') {
       // A mark stands for every backtick, so what was apart can't join into a tag, heading or list.
-      const code = escape(node.value.replaceAll('`', "'").replace(/\s*\n\s*/g, ' '))
-      parts.push(text.slice(cursor, node.position?.start.offset))
-      parts.push(`\u201c${inTable ? code.replaceAll('|', '\\|') : code}\u201d`)
+      const code = escape(node.value.replaceAll('`', "'").replace(/[\r\n]+/g, ' '))
+      const shown = inTable ? code.replaceAll('|', '\\|') : code
+      parts.push(text.slice(cursor, node.position?.start.offset), `\u201c${shown}\u201d`)
       cursor = node.position?.end.offset ?? cursor
     } else if ('children' in node) {
       node.children.forEach((child) => visit(child, inTable || node.type === 'table'))
     }
   }
   visit((await loadMarkdownParser()).parse(text), false)
-  const quoted = parts.join('') + text.slice(cursor)
-  if (mentionTags(quoted) !== mentionTags(text)) {
-    throw new Error('would tag someone the reply did not')
-  }
-  return quoted
+  return parts.join('') + text.slice(cursor)
 }
 
-/** `answer` with its inline code in quotation marks, all else as written; null when it has none. */
+const mentionTags = (text: string): string => String(text.match(/<at\b[^<>]*/gi))
+
+/** `answer` with inline code in quotation marks; null when it has none, or would mention others. */
 export async function withoutInlineCode(answer: LarkMentionText): Promise<LarkMentionText | null> {
-  if (!answer.markdown.includes('`')) {
-    return null
-  }
   try {
-    const [markdown, message, file] = await Promise.all([
-      quoteInlineCode(answer.markdown, escapeCardMarkdown),
-      quoteInlineCode(answer.message, (code) => code),
-      quoteInlineCode(answer.file, escapeCardMarkdown)
-    ])
-    return markdown === answer.markdown ? null : { markdown, message, plain: answer.plain, file }
-  } catch (error) {
-    console.warn('[lark-bridge] could not take the inline code out of the reply', error)
+    const markdown = await quoteInlineCode(answer.markdown, escapeCardMarkdown)
+    const message = await quoteInlineCode(answer.message)
+    const file = await quoteInlineCode(answer.file, escapeCardMarkdown)
+    const sameMentions =
+      mentionTags(markdown + message) === mentionTags(answer.markdown + answer.message)
+    return markdown !== answer.markdown && sameMentions
+      ? { ...answer, markdown, message, file }
+      : null
+  } catch {
     return null
   }
 }
