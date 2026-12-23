@@ -99,7 +99,7 @@ async function linkedItems(runtime: OrcaRuntimeService, bot: Bot, dispatchIds: r
 }
 
 /** Moves the Items' owning chat first, so a failed worker move can put them back. */
-async function moveWithItems(
+export async function moveWithItems(
   runtime: OrcaRuntimeService,
   bot: Bot,
   to: OrcaSessionId,
@@ -109,7 +109,11 @@ async function moveWithItems(
   const { store } = linked
   const chatId = runtime.botItems.chatRootOf(to)
   const moved: BotItemRecord[] = []
-  const reassign = async (item: BotItemRecord, into: string): Promise<void> => {
+  const reassign = async (
+    item: BotItemRecord,
+    into: string,
+    source = runtime.botItems.chatSource(bot, into, runtime.botItems.chatRootOf, null)
+  ): Promise<void> => {
     await store?.reassign(
       item.uid,
       {
@@ -117,7 +121,7 @@ async function moveWithItems(
         botId: bot.id,
         name: bot.name,
         chatId: into,
-        source: runtime.botItems.chatSource(bot, into, runtime.botItems.chatRootOf, null)
+        source
       },
       { kind: 'bot', botId: bot.id, chatId: into },
       { fromBotName: bot.name }
@@ -134,7 +138,7 @@ async function moveWithItems(
     return { ...move(), itemNumbers: linked.items.map((item) => item.number) }
   } catch (error) {
     for (const item of moved.splice(0)) {
-      await reassign(item, item.chatId)
+      await reassign(item, item.chatId, item.source)
     }
     throw error
   } finally {

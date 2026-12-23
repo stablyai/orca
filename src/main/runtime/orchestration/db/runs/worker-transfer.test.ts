@@ -84,6 +84,30 @@ describe('transferring one worker to another chat', () => {
     )
   })
 
+  it('takes the helpers the worker started along with it', () => {
+    db = new OrchestrationDb(':memory:')
+    const source = runOf(SOURCE)
+    runOf(DESTINATION)
+    const moving = workerIn(source.id, 'term_moving')
+    const helperTask = db.createTask({ runId: source.id, spec: 'help' })
+    const helper = db.createDispatchContext({
+      taskId: helperTask.id,
+      assigneeHandle: 'term_helper',
+      creator: { kind: 'terminal', handle: 'term_moving' },
+      maxDepth: Number.MAX_SAFE_INTEGER
+    })
+
+    const result = transferWorker(db, { dispatchId: moving.dispatch.id, to: DESTINATION })
+
+    expect(result.dispatchIds).toEqual([moving.dispatch.id, helper.id])
+    // The helper still answers to its worker, not to the new chat.
+    expect(db.getDispatchContextById(helper.id)).toMatchObject({
+      run_id: result.runId,
+      creator_dispatch_id: moving.dispatch.id,
+      creator_handle: 'term_moving'
+    })
+  })
+
   it('changes nothing when an unfinished dependency would be split between chats', () => {
     db = new OrchestrationDb(':memory:')
     const source = runOf(SOURCE)
