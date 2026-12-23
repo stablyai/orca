@@ -75,7 +75,7 @@ export function WorktreeCardStyleSetting({
       />
       <Collapse id={previewId} open={previewOpen}>
         <div className="mb-3 rounded-lg border border-border bg-worktree-sidebar p-3">
-          <div className="mx-auto w-70 max-w-full">
+          <div role="img" aria-label={labels[savedCardStyle]} className="mx-auto w-70 max-w-full">
             <WorktreeCardStyleSample style={savedCardStyle} settings={settings} />
           </div>
         </div>

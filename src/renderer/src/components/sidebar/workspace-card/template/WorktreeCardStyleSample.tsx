@@ -81,8 +81,13 @@ const SAMPLE_PARTS: Readonly<Record<string, CardInlineElement<SampleCard>['rende
   Branch: () => branch,
   IdentityLabel: () => branch,
   Indicators: () => <ReviewIcon review={REVIEW} className="size-3.5" />,
-  TitlePrSlot: () => (
-    <span className="-mr-1.5 flex size-6 shrink-0 items-center justify-center">
+  TitlePrSlot: ({ flushEnd }) => (
+    <span
+      className={cn(
+        'flex size-6 shrink-0 items-center justify-center',
+        flushEnd === true && '-mr-1.5'
+      )}
+    >
       <ReviewIcon review={REVIEW} className="size-3.5" />
     </span>
   ),
