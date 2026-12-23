@@ -18,7 +18,7 @@ pnpm smoke:real-app --app ~/Applications/Quibo.app
 | Workers      | Home, sidebar, Agents badge and status bar all show the live count: running engine agents or open sessions, whichever is higher. An agent that waits for a person is in neither |
 | Agents       | every terminal pane has a dark background                                                                                                                                       |
 | Top bar      | it is `-webkit-app-region: drag`, at least 40 px of it is free to drag, and the window moves 12 px and back                                                                     |
-| Factory      | for the selected organisation, Pipeline, Costs, Self-evals and Health each get selected, stop loading and show data or a known empty or “needs a newer version” state           |
+| Factory      | for the selected organisation, Board, Runs, Costs, Self-evals and Health each get selected, stop loading and show data or a known empty or “needs a newer version” state        |
 | Tasks        | every task on the first page Notion returns is listed, with no error                                                                                                            |
 | No Orca tips | from start to end, none of Orca's own tips, tours, intro cards or star prompt appears, even for a moment                                                                        |
 

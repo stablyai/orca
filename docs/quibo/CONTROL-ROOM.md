@@ -88,11 +88,19 @@ connect you to an agent on another computer; for that, see [Remote runners](REMO
 
 ### Factory
 
-One screen for the selected organisation and computer. **Pipeline** lists each ticket with its phase, PR,
-CI, review and merged state. **Local** or **Cloud** shows where its agent runs; no badge means the agent
-is not known. **Waiting** means the agent still holds the ticket and waits for you. PR and CI come from the
-open workspace, else from the engine, else from a recorded cloud session (PR only). Review needs an open
-workspace. A dash means there is no data; an engine from before these facts shows more of them.
+One screen for the selected organisation and computer, called **Pipeline** in the sidebar. It has two lists:
+
+- **Board**: all tickets, by phase. **Age** counts from when the ticket was created.
+- **Runs**: only tickets that an agent of the engine holds now, with who took them and where. **Run age**
+  counts from then. A cloud session that the engine did not start is not a run.
+
+Both show phase, PR, CI and review. **Local** or **Cloud** shows where the agent runs. **Waiting** means the
+agent still holds the ticket and waits for you. PR and CI come from the open workspace, else from the engine,
+else from a recorded cloud session (PR only). Review needs an open workspace. **Not known** means there is no
+data; an engine from before these facts shows more of them.
+
+With the keyboard, `↑` and `↓` move between tickets, also from the search field. `Enter` or `Space` opens one
+and `Esc` closes it.
 
 The row links to what is known, and shows nothing for the rest. Only `https` links open, in your browser:
 
@@ -109,7 +117,7 @@ A spec file such as `docs/specs/cart.md` opens on GitHub, on the PR's branch whi
 default branch after. It needs a known repository, from the PR or cloud session. The file is not checked
 to exist.
 
-Click a ticket's title to open it. **Changes** shows what its branch or PR does, in three diagrams:
+Click a ticket to open it beside the list. **Changes** shows what its branch or PR does, in three diagrams:
 
 - **Files by area** comes from the diff, without an agent. An open workspace is compared first, else the PR.
 - **Changed flow** and **Before and after** are written by the agent chosen for pull request text in
@@ -122,7 +130,7 @@ Click a ticket's title to open it. **Changes** shows what its branch or PR does,
 In **Tasks**, the **Changes** button of a ticket opens the same page.
 
 **Costs** shows the tokens and cost of agent sessions, for this week, the last 4 weeks or all time, by
-ticket, agent, model or week. Click a ticket to find it in **Pipeline**.
+ticket, agent, model or week. Click a ticket to find it in **Board**.
 
 - Costs are US dollars at API list prices, not what a subscription charges.
 - **Unknown** counts sessions whose usage or price is missing. The numbers leave that part out.

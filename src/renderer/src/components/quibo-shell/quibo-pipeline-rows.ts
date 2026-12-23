@@ -49,6 +49,16 @@ export type QuiboPipelineRow = PipelineEntry & {
   previewUrl: string | null
   workspaceId: string | null
   cloudSession: QuiboCloudSession | null
+  createdAt: string | null
+  /** The agent that holds the ticket now. */
+  run: QuiboPipelineRun | null
+}
+
+export type QuiboPipelineRun = {
+  role: string | null
+  machineName: string
+  place: 'local' | 'cloud' | null
+  startedAt: string | null
 }
 
 const GITHUB_PR = /^(https:\/\/github\.com\/[\w.-]+\/[\w.-]+)\/pull\/\d+$/
@@ -261,7 +271,17 @@ function buildRow(
         ? checkedHttpsUrl(facts?.previewUrl)
         : null,
     workspaceId: workspace?.id ?? null,
-    cloudSession
+    cloudSession,
+    createdAt: ticket.createdAt ?? null,
+    run: claim
+      ? {
+          role: claim.role,
+          machineName: claim.machineName,
+          place: claimed,
+          // The app fills in its own sync time when the engine sends none.
+          startedAt: claim.claimedAt === snapshot?.syncedAt ? null : claim.claimedAt
+        }
+      : null
   }
 }
 

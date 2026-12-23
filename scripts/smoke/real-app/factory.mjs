@@ -26,6 +26,8 @@ const NEEDS_UPDATE = ['costs.engineNeedsUpdate', 'costs.computerNeedsUpdate']
 const ERRORS = [
   'couldNotReach',
   'factory.engineOffline',
+  'factory.runsUnread',
+  'drawer.unread',
   'costs.unavailable',
   'evals.unavailable',
   'factoryHealth.failuresUnread',
@@ -38,9 +40,15 @@ const ERRORS = [
 const TABS = [
   {
     id: 'pipeline',
-    name: 'Pipeline',
+    name: 'Board',
     data: '[data-testid="quibo-pipeline-row"]',
     known: ['factory.empty']
+  },
+  {
+    id: 'runs',
+    name: 'Runs',
+    data: '[data-testid="quibo-pipeline-row"]',
+    known: ['factory.runsEmpty', 'costs.computerNeedsUpdate']
   },
   {
     id: 'costs',

@@ -1,6 +1,7 @@
 import type React from 'react'
 import { Cloud, ExternalLink, FileText, GitBranch, Globe, SquareTerminal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { QuiboCloudSession } from '../../../../shared/quibo/cloud-session'
@@ -8,7 +9,10 @@ import { QuiboAgentPlaceBadge } from './QuiboAgentPlaceBadge'
 import { QuiboAgentWaitingBadge } from './QuiboAgentWaitingBadge'
 import { COLUMNS } from './quibo-pipeline-plugin'
 import type { QuiboPipelineRow } from './quibo-pipeline-rows'
+import { TimeAgo } from './QuiboHealthTables'
+import type { QuiboPipelineListKind } from './QuiboPipelineNotices'
 import { formatComputerName } from './QuiboTopBar'
+import { NotKnown } from './QuiboUsageTable'
 
 export type QuiboPipelineRowActions = {
   onOpenUrl: (url: string) => void
@@ -99,31 +103,32 @@ function LinkButton({
   )
 }
 
-function LinkAction({
-  url,
-  onOpenUrl,
+function RowAction({
+  label,
+  onClick,
   children
 }: {
-  url: string | null
-  onOpenUrl: (url: string) => void
+  label: string
+  onClick: () => void
   children: React.ReactNode
-}): React.JSX.Element | null {
-  return url ? (
-    <Button variant="ghost-inset" size="xs-compact" title={url} onClick={() => onOpenUrl(url)}>
-      {children}
-    </Button>
-  ) : null
+}): React.JSX.Element {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button variant="ghost-inset" size="icon-xs" aria-label={label} onClick={onClick}>
+          {children}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent side="top" sideOffset={4}>
+        {label}
+      </TooltipContent>
+    </Tooltip>
+  )
 }
 
 export function StatusText({ cell }: { cell: Cell | null }): React.JSX.Element {
-  const t = useTranslate()
   if (!cell) {
-    return (
-      <span className="text-muted-foreground">
-        <span aria-hidden>–</span>
-        <span className="sr-only">{t('quibo.shell.factory.notKnown', 'Not known')}</span>
-      </span>
-    )
+    return <NotKnown />
   }
   return (
     <span className={cn('inline-flex items-center gap-1.5', cell.className)}>
@@ -131,6 +136,15 @@ export function StatusText({ cell }: { cell: Cell | null }): React.JSX.Element {
       {cell.label}
     </span>
   )
+}
+
+function phaseStepLabel(phase: string, distance: number, t: Translate): string {
+  if (distance === 0) {
+    return t('quibo.shell.factory.phaseNow', '{{phase}}: now', { phase })
+  }
+  return distance < 0
+    ? t('quibo.shell.factory.phasePassed', '{{phase}}: passed', { phase })
+    : t('quibo.shell.factory.phaseAhead', '{{phase}}: not reached', { phase })
 }
 
 export function Phases({
@@ -147,20 +161,26 @@ export function Phases({
     )
   }
   return (
-    <span className="inline-flex items-center gap-1 whitespace-nowrap">
-      {COLUMNS.map(({ id }, index) => (
-        <span
-          key={id}
-          aria-hidden
-          className={cn(
-            'size-1.5 rounded-full',
-            index < phase && 'bg-muted-foreground',
-            index === phase && (waiting ? 'bg-status-warning-text' : 'bg-status-success'),
-            index > phase && 'border border-muted-foreground/60'
-          )}
-        />
-      ))}
-      <span className="ml-1">{pipelinePhaseLabel(COLUMNS[phase].id, t)}</span>
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+      <ol className="inline-flex items-center gap-1">
+        {COLUMNS.map(({ id }, index) => (
+          <li
+            key={id}
+            aria-current={index === phase ? 'step' : undefined}
+            className={cn(
+              'size-1.5 rounded-full',
+              index < phase && 'bg-muted-foreground',
+              index === phase && (waiting ? 'bg-status-warning-text' : 'bg-status-success'),
+              index > phase && 'border border-muted-foreground/60'
+            )}
+          >
+            <span className="sr-only">
+              {phaseStepLabel(pipelinePhaseLabel(id, t), index - phase, t)}
+            </span>
+          </li>
+        ))}
+      </ol>
+      <span aria-hidden>{pipelinePhaseLabel(COLUMNS[phase].id, t)}</span>
     </span>
   )
 }
@@ -196,6 +216,7 @@ export const pipelineTicketElement = (key: string): HTMLElement | null =>
   document.querySelector(`[data-pipeline-ticket="${CSS.escape(key)}"]`)
 
 export function QuiboPipelineRowView({
+  kind,
   row,
   showComputer,
   selected,
@@ -204,6 +225,7 @@ export function QuiboPipelineRowView({
   onOpenCloudSession,
   onOpenTicket
 }: QuiboPipelineRowActions & {
+  kind: QuiboPipelineListKind
   row: QuiboPipelineRow
   onOpenTicket: (row: QuiboPipelineRow) => void
   showComputer: boolean
@@ -212,12 +234,28 @@ export function QuiboPipelineRowView({
 }): React.JSX.Element {
   const t = useTranslate()
   const { card, workspaceId, cloudSession } = row
+  const run = kind === 'runs' ? row.run : null
+  const places = run ? (run.place ? [run.place] : []) : row.places
+  const links = [
+    {
+      label: t('quibo.shell.factory.openCard', 'Card'),
+      url: row.sourceUrl,
+      icon: <ExternalLink />
+    },
+    { label: t('quibo.shell.factory.openSpec', 'Spec'), url: row.specUrl, icon: <FileText /> },
+    {
+      label: t('quibo.shell.factory.openPreview', 'Preview'),
+      url: row.previewUrl,
+      icon: <Globe />
+    }
+  ]
   const ci = <StatusText cell={ciCell(card.ci, t)} />
   return (
     <tr
       data-testid="quibo-pipeline-row"
+      data-activity-inbox-key={row.key}
       aria-current={selected || undefined}
-      className="cursor-pointer border-b border-border last:border-0 hover:bg-muted/40 aria-[current=true]:bg-accent"
+      className="cursor-pointer border-b border-border last:border-0 hover:bg-muted/40 has-[[data-pipeline-ticket]:focus-visible]:bg-accent/60 aria-[current=true]:bg-accent"
       onClick={(event) => {
         // The title's button is the keyboard's way in; the other buttons keep their own action.
         if (event.target instanceof Element && !event.target.closest('button')) {
@@ -225,7 +263,7 @@ export function QuiboPipelineRowView({
         }
       }}
     >
-      <td className="max-w-0 px-3 py-2">
+      <td className="max-w-0 py-2 pr-2 pl-3">
         <div className="flex min-w-0 items-center gap-2">
           <span className="shrink-0 font-mono text-muted-foreground">{card.id}</span>
           <span className="flex min-w-0 text-[13px]">
@@ -235,6 +273,7 @@ export function QuiboPipelineRowView({
               className="min-w-0 shrink"
               title={card.title}
               data-pipeline-ticket={row.key}
+              data-activity-inbox-row-button=""
               onClick={() => onOpenTicket(row)}
             >
               <span className="truncate">{card.title}</span>
@@ -246,6 +285,14 @@ export function QuiboPipelineRowView({
             </span>
           ) : null}
         </div>
+        {run ? (
+          <div className="mt-0.5 truncate text-2xs text-muted-foreground">
+            {t('quibo.shell.drawer.claimed', 'Taken by {{agent}} on {{computer}}', {
+              agent: run.role || t('quibo.shell.session.agent', 'Agent'),
+              computer: formatComputerName(run.machineName)
+            })}
+          </div>
+        ) : null}
         {row.branch ? (
           <div className="mt-0.5 flex min-w-0">
             <Branch name={row.branch} url={row.branchUrl} onOpenUrl={onOpenUrl} />
@@ -257,29 +304,41 @@ export function QuiboPipelineRowView({
           </div>
         ) : null}
       </td>
-      <td className="px-3 py-2">
+      <td className="px-2 py-2">
+        <Phases phase={row.phase} cancelled={row.cancelled} waiting={row.waiting} />
+      </td>
+      <td className="px-2 py-2">
         <span className="inline-flex flex-wrap gap-1">
-          {row.places.map((place) => (
+          {places.map((place) => (
             <QuiboAgentPlaceBadge key={place} place={place} />
           ))}
+          {places.length === 0 ? <NotKnown /> : null}
           {row.waiting ? <QuiboAgentWaitingBadge /> : null}
         </span>
       </td>
-      <td className="px-3 py-2">
-        <Phases phase={row.phase} cancelled={row.cancelled} waiting={row.waiting} />
-      </td>
-      <td className="px-3 py-2">
-        {!card.pr ? (
-          <StatusText cell={null} />
-        ) : row.prUrl ? (
-          <LinkButton url={row.prUrl} onOpenUrl={onOpenUrl}>
-            {card.pr.label}
-          </LinkButton>
+      <td className="px-2 py-2">
+        {card.pr ? (
+          <span className="flex flex-col items-start gap-0.5">
+            {row.prUrl ? (
+              <LinkButton url={row.prUrl} onOpenUrl={onOpenUrl}>
+                {card.pr.label}
+              </LinkButton>
+            ) : (
+              card.pr.label
+            )}
+            {row.prState ? (
+              <StatusText cell={mergedCell(row.prState, t)} />
+            ) : (
+              <span className="text-muted-foreground">
+                {t('quibo.shell.factory.prStateUnknown', 'State not known')}
+              </span>
+            )}
+          </span>
         ) : (
-          card.pr.label
+          <NotKnown />
         )}
       </td>
-      <td className="px-3 py-2">
+      <td className="px-2 py-2">
         {row.checksUrl ? (
           <LinkButton url={row.checksUrl} onOpenUrl={onOpenUrl}>
             {ci}
@@ -288,45 +347,36 @@ export function QuiboPipelineRowView({
           ci
         )}
       </td>
-      <td className="px-3 py-2">
+      <td className="px-2 py-2">
         <StatusText cell={reviewCell(card.review, t)} />
       </td>
-      <td className="px-3 py-2">
-        <StatusText cell={mergedCell(row.prState, t)} />
+      <td className="px-2 py-2 whitespace-nowrap">
+        <TimeAgo at={run ? run.startedAt : row.createdAt} />
       </td>
-      <td className="px-3 py-2">
-        <div className="flex flex-wrap items-center justify-end gap-1">
-          <LinkAction url={row.sourceUrl} onOpenUrl={onOpenUrl}>
-            <ExternalLink />
-            {t('quibo.shell.factory.openCard', 'Card')}
-          </LinkAction>
-          <LinkAction url={row.specUrl} onOpenUrl={onOpenUrl}>
-            <FileText />
-            {t('quibo.shell.factory.openSpec', 'Spec')}
-          </LinkAction>
-          <LinkAction url={row.previewUrl} onOpenUrl={onOpenUrl}>
-            <Globe />
-            {t('quibo.shell.factory.openPreview', 'Preview')}
-          </LinkAction>
+      <td className="px-2 py-2">
+        <div className="flex flex-wrap items-center justify-end">
+          {links.map(({ label, url, icon }) =>
+            url ? (
+              <RowAction key={label} label={label} onClick={() => onOpenUrl(url)}>
+                {icon}
+              </RowAction>
+            ) : null
+          )}
           {workspaceId ? (
-            <Button
-              variant="ghost-inset"
-              size="xs-compact"
+            <RowAction
+              label={t('quibo.shell.factory.openTerminal', 'Terminal')}
               onClick={() => onOpenWorkspace(workspaceId)}
             >
               <SquareTerminal />
-              {t('quibo.shell.factory.openTerminal', 'Terminal')}
-            </Button>
+            </RowAction>
           ) : null}
           {cloudSession ? (
-            <Button
-              variant="ghost-inset"
-              size="xs-compact"
+            <RowAction
+              label={t('quibo.shell.factory.openCloudSession', 'Cloud session')}
               onClick={() => onOpenCloudSession(cloudSession)}
             >
               <Cloud />
-              {t('quibo.shell.factory.openCloudSession', 'Cloud session')}
-            </Button>
+            </RowAction>
           ) : null}
         </div>
       </td>

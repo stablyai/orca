@@ -13,7 +13,7 @@ import {
   type QuiboCostsTabProps
 } from './QuiboCostsTab'
 import { QuiboEvalGroupTable, QuiboEvalTicketTable, useEvalMeasures } from './QuiboEvalsTable'
-import { QuiboFactoryOfflineNotice } from './QuiboPipelineTab'
+import { QuiboFactoryOfflineNotice } from './QuiboPipelineNotices'
 import { formatComputerName } from './QuiboTopBar'
 import { usageGroupingLabel } from './QuiboUsageTable'
 import { groupEvals, summariseEvals, type QuiboEvalGrouping } from './quibo-eval-totals'

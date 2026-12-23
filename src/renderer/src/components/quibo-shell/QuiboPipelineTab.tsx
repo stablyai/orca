@@ -1,11 +1,16 @@
 import type React from 'react'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { DelayedLoadingStatus } from '@/components/ui/DelayedLoadingStatus'
 import { Input } from '@/components/ui/input'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import type { QuiboPipelineComputer } from './quibo-pipeline-computers'
+import {
+  getAutomationListArrowNavigationTarget,
+  getAutomationListEnterNavigationTarget,
+  isAutomationListArrowKey,
+  shouldHandleAutomationListSearchArrowKey,
+  shouldHandleAutomationListSearchEnterKey
+} from '../automations/listing/automation-list-keyboard-navigation'
 import {
   filterPipeline,
   NO_PIPELINE_FILTER,
@@ -14,16 +19,19 @@ import {
 } from './quibo-pipeline-plugin'
 import type { QuiboPipelineRow } from './quibo-pipeline-rows'
 import {
-  pipelineTicketElement,
-  QuiboPipelineRowView,
-  type QuiboPipelineRowActions
-} from './QuiboPipelineRow'
-import { formatComputerName } from './QuiboTopBar'
+  QuiboPipelineEmpty,
+  QuiboPipelineNotices,
+  type QuiboPipelineListKind
+} from './QuiboPipelineNotices'
+import { pipelineTicketElement, type QuiboPipelineRowActions } from './QuiboPipelineRow'
+import { QuiboPipelineTable } from './QuiboPipelineTable'
 import { usePipelineRows, type QuiboPipelineData } from './use-quibo-pipeline-rows'
 import type { QuiboShellState } from './use-quibo-shell-state'
 import type { QuiboTicketDrawer } from './use-quibo-ticket-drawer'
 
 const PAGE_SIZE = 100
+/** A finished ticket has no run. */
+const RUN_STATUSES = PIPELINE_STATUSES.filter((status) => status !== 'done')
 
 export type QuiboPipelineTabProps = QuiboPipelineRowActions &
   QuiboPipelineData & {
@@ -44,113 +52,80 @@ function statusLabel(status: PipelineStatus, t: Translate): string {
   }
 }
 
-export function QuiboFactoryOfflineNotice({
-  entry,
-  hint
-}: {
-  entry: QuiboPipelineComputer
-  hint: string
-}): React.JSX.Element {
-  const t = useTranslate()
-  const computer = formatComputerName(entry.name)
-  return (
-    <div
-      role="status"
-      className="rounded-md border border-status-warning-border bg-status-warning-background px-3 py-2 text-xs"
-    >
-      <div className="font-medium">
-        {entry.computer.connection === 'connected'
-          ? t('quibo.shell.factory.engineOffline', 'Engine offline on {{computer}}', { computer })
-          : t('quibo.shell.couldNotReach', 'Could not reach {{computer}}', { computer })}
-      </div>
-      <div className="mt-0.5 text-muted-foreground">
-        {entry.error ? `${entry.error} ` : null}
-        {hint}
-      </div>
-    </div>
-  )
-}
-
-function PipelineTable({
-  rows,
-  showComputer,
-  selectedKey,
-  ...actions
-}: QuiboPipelineRowActions & {
-  rows: readonly QuiboPipelineRow[]
-  selectedKey: string | null
-  showComputer: boolean
-  onOpenTicket: (row: QuiboPipelineRow) => void
-}): React.JSX.Element {
-  const t = useTranslate()
-  const head = 'px-3 py-2 text-left font-medium'
-  return (
-    <div className="shrink-0 overflow-x-auto rounded-md border border-border bg-card scrollbar-sleek">
-      <table className="w-full min-w-[920px] table-fixed text-xs">
-        <thead>
-          <tr className="border-b border-border text-2xs text-muted-foreground">
-            <th className={head}>{t('quibo.shell.factory.columnTicket', 'Ticket')}</th>
-            <th className={`w-[76px] ${head}`}>{t('quibo.shell.factory.columnAgent', 'Agent')}</th>
-            <th className={`w-[144px] ${head}`}>{t('quibo.shell.factory.columnPhase', 'Phase')}</th>
-            <th className={`w-[84px] ${head}`}>{t('quibo.shell.factory.columnPr', 'PR')}</th>
-            <th className={`w-[88px] ${head}`}>{t('quibo.shell.factory.columnCi', 'CI')}</th>
-            <th className={`w-[100px] ${head}`}>
-              {t('quibo.shell.factory.columnReview', 'Review')}
-            </th>
-            <th className={`w-[88px] ${head}`}>
-              {t('quibo.shell.factory.columnMerged', 'Merged')}
-            </th>
-            <th className="w-[180px]">
-              <span className="sr-only">{t('quibo.shell.factory.columnLinks', 'Links')}</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <QuiboPipelineRowView
-              key={row.key}
-              row={row}
-              showComputer={showComputer}
-              selected={row.key === selectedKey}
-              {...actions}
-            />
-          ))}
-        </tbody>
-      </table>
-    </div>
-  )
+type PipelineListProps = QuiboPipelineTabProps & {
+  kind: QuiboPipelineListKind
+  initialSearch?: string
 }
 
 /** One row per ticket of the selected organisation, from every selected computer. */
 export function QuiboPipelineTab({
+  kind,
   onOpenUrl,
   onOpenWorkspace,
   onOpenCloudSession,
   drawer,
   initialSearch = '',
   ...data
-}: QuiboPipelineTabProps & { initialSearch?: string }): React.JSX.Element {
+}: PipelineListProps): React.JSX.Element {
   const t = useTranslate()
+  const scrollRef = useRef<HTMLDivElement>(null)
   const [filter, setFilter] = useState({ ...NO_PIPELINE_FILTER, search: initialSearch })
   const [limit, setLimit] = useState(PAGE_SIZE)
-  const { computers, rows, unknown } = usePipelineRows(data)
+  const { computers, rows: tickets, unknown } = usePipelineRows(data)
+  const runs = useMemo(() => tickets.filter(({ run }) => run !== null), [tickets])
+  const rows = kind === 'runs' ? runs : tickets
+  const matching = useMemo(() => filterPipeline(rows, filter), [rows, filter])
+
   const selectedKey = drawer.current?.kind === 'engine' ? drawer.current.key : null
-  // The bell may open a ticket far down the list.
+  const selectedIndex = matching.findIndex(({ key }) => key === selectedKey)
+  // The bell may open a ticket far down the list, whose row takes the focus back later.
+  if (selectedIndex >= limit) {
+    setLimit(selectedIndex + 1)
+  }
+  const shown = useMemo(() => matching.slice(0, limit), [matching, limit])
+  const hiddenCount = matching.length - shown.length
+  const clickedKey = useRef<string | null>(null)
+  const selectedListed = selectedIndex !== -1
   useEffect(() => {
-    if (selectedKey) {
+    // A row the user pressed is in view already, and must not move.
+    if (selectedKey && selectedListed && clickedKey.current !== selectedKey) {
       pipelineTicketElement(selectedKey)?.scrollIntoView({ block: 'nearest' })
     }
-  }, [selectedKey])
-  const shown = filterPipeline(rows, filter)
-  const offline = computers.filter((entry) => entry.state === 'offline')
-  const loading = computers.some((entry) => entry.state === 'loading')
-  const hiddenCount = Math.max(0, shown.length - limit)
+  }, [selectedKey, selectedListed])
+
+  const openTicket = ({ key, ticketId }: QuiboPipelineRow): void =>
+    drawer.open({ kind: 'engine', key, id: ticketId }, () => pipelineTicketElement(key))
+
+  const onSearchKeyDown = (event: React.KeyboardEvent<HTMLInputElement>): void => {
+    const list = {
+      items: shown.map(({ key }) => ({ id: key, kind: 'local' as const })),
+      selectedId: selectedKey,
+      selectedExternalKey: null
+    }
+    if (isAutomationListArrowKey(event.key) && shouldHandleAutomationListSearchArrowKey(event)) {
+      const target = getAutomationListArrowNavigationTarget({ ...list, key: event.key })
+      if (target) {
+        event.preventDefault()
+        pipelineTicketElement(target.id)?.focus()
+      }
+    } else if (shouldHandleAutomationListSearchEnterKey(event)) {
+      const target = getAutomationListEnterNavigationTarget(list)
+      const row = shown.find(({ key }) => key === target?.id)
+      if (row) {
+        event.preventDefault()
+        clickedKey.current = null
+        openTicket(row)
+      }
+    }
+  }
 
   return (
     <div
+      ref={scrollRef}
+      tabIndex={-1}
       data-testid="quibo-pipeline"
-      aria-busy={loading || undefined}
-      className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 pt-3 pb-5 scrollbar-sleek"
+      aria-busy={computers.some(({ state }) => state === 'loading') || undefined}
+      className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 pt-3 pb-5 outline-none scrollbar-sleek"
     >
       <div className="flex flex-wrap items-center gap-2">
         {rows.length > 0 ? (
@@ -160,7 +135,7 @@ export function QuiboPipelineTab({
               aria-label={t('quibo.shell.factory.filterLabel', 'Filter by status')}
               className="flex gap-1"
             >
-              {PIPELINE_STATUSES.map((status) => (
+              {(kind === 'runs' ? RUN_STATUSES : PIPELINE_STATUSES).map((status) => (
                 <Button
                   key={status}
                   size="toolbar"
@@ -180,10 +155,11 @@ export function QuiboPipelineTab({
               placeholder={t('quibo.shell.factory.search', 'Search tickets')}
               value={filter.search}
               onChange={(event) => setFilter({ ...filter, search: event.target.value })}
+              onKeyDown={onSearchKeyDown}
             />
             <span className="text-xs text-muted-foreground">
               {t('quibo.shell.factory.count', '{{shown}} of {{total}}', {
-                shown: shown.length,
+                shown: matching.length,
                 total: rows.length
               })}
             </span>
@@ -200,63 +176,45 @@ export function QuiboPipelineTab({
         </Button>
       </div>
 
-      {offline.map((entry) => (
-        <QuiboFactoryOfflineNotice
-          key={entry.computer.id}
-          entry={entry}
-          hint={t('quibo.shell.factory.engineOfflineHint', 'Its tickets are not shown.')}
-        />
-      ))}
-      {unknown > 0 ? (
-        <p className="text-xs text-muted-foreground">
-          {t(
-            'quibo.shell.factory.unknownStatus',
-            '{{count}} tickets have a status this version does not know, so they are not shown.',
-            {
-              count: unknown,
-              defaultValue_one:
-                '{{count}} ticket has a status this version does not know, so it is not shown.'
-            }
-          )}
-        </p>
-      ) : null}
+      <p className="text-xs text-muted-foreground">
+        {kind === 'runs'
+          ? t(
+              'quibo.shell.factory.runsHint',
+              'Tickets an agent holds now. Run age counts from when the agent took the ticket.'
+            )
+          : t(
+              'quibo.shell.factory.boardHint',
+              'All tickets, by phase. Age counts from when the ticket was created.'
+            )}
+      </p>
+      <QuiboPipelineNotices kind={kind} computers={computers} unknown={unknown} />
 
       {shown.length > 0 ? (
-        <PipelineTable
-          rows={shown.slice(0, limit)}
+        <QuiboPipelineTable
+          kind={kind}
+          rows={shown}
           showComputer={computers.length > 1}
+          selectedKey={selectedKey}
+          fallbackFocusRef={scrollRef}
           onOpenUrl={onOpenUrl}
           onOpenWorkspace={onOpenWorkspace}
           onOpenCloudSession={onOpenCloudSession}
-          selectedKey={selectedKey}
-          onOpenTicket={({ key, ticketId }) =>
-            drawer.open({ kind: 'engine', key, id: ticketId }, () => pipelineTicketElement(key))
-          }
+          onOpenTicket={(row) => {
+            clickedKey.current = row.key
+            openTicket(row)
+          }}
         />
-      ) : rows.length > 0 ? (
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          {t('quibo.shell.factory.noMatches', 'No tickets match these filters')}
-          <Button variant="ghost" size="xs" onClick={() => setFilter(NO_PIPELINE_FILTER)}>
-            {t('quibo.shell.factory.clearFilters', 'Clear filters')}
-          </Button>
-        </div>
-      ) : loading ? (
-        <DelayedLoadingStatus label={t('quibo.shell.factory.loading', 'Loading tickets…')} />
-      ) : offline.length < computers.length && unknown === 0 ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-1 text-center">
-          <div className="text-sm font-medium">
-            {t('quibo.shell.factory.empty', 'No tickets in {{organisation}}', {
-              organisation: data.activeOrg.name
-            })}
-          </div>
-          <div className="max-w-md text-xs text-muted-foreground">
-            {t(
-              'quibo.shell.factory.emptyHint',
-              'Tickets appear here once this organisation’s engine has them.'
-            )}
-          </div>
-        </div>
-      ) : null}
+      ) : (
+        <QuiboPipelineEmpty
+          kind={kind}
+          computers={computers}
+          rows={rows}
+          runs={runs}
+          unknown={unknown}
+          organisation={data.activeOrg.name}
+          onClearFilters={() => setFilter(NO_PIPELINE_FILTER)}
+        />
+      )}
       {hiddenCount > 0 ? (
         <Button
           variant="ghost"

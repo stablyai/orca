@@ -23,16 +23,21 @@ type FactoryTab = {
   render: (props: FactoryTabProps) => React.ReactNode
 }
 
-const PIPELINE = 'pipeline'
+const BOARD = 'pipeline'
 
 /** Add a tab here once it has something to show; an entry is all it needs. */
 const FACTORY_TABS: readonly FactoryTab[] = [
   {
-    id: PIPELINE,
-    label: (t) => t('quibo.shell.factory.tabPipeline', 'Pipeline'),
+    id: BOARD,
+    label: (t) => t('quibo.shell.factory.tabBoard', 'Board'),
     render: ({ scope, pipelineSearch, ...props }) => (
-      <QuiboPipelineTab key={scope} initialSearch={pipelineSearch} {...props} />
+      <QuiboPipelineTab key={scope} kind="board" initialSearch={pipelineSearch} {...props} />
     )
+  },
+  {
+    id: 'runs',
+    label: (t) => t('quibo.shell.factory.tabRuns', 'Runs'),
+    render: ({ scope, ...props }) => <QuiboPipelineTab key={scope} kind="runs" {...props} />
   },
   {
     id: 'costs',
@@ -82,7 +87,7 @@ export type QuiboFactoryViewProps = Omit<QuiboPipelineTabProps, 'activeOrg' | 's
 /** The selected organisation's factory, on the selected computer. */
 export function QuiboFactoryView({
   activeOrg,
-  initialTab = PIPELINE,
+  initialTab = BOARD,
   initialSearch = '',
   ...props
 }: QuiboFactoryViewProps): React.JSX.Element {
@@ -133,7 +138,7 @@ export function QuiboFactoryView({
                 pipelineSearch: found?.scope === scope ? found.search : '',
                 onFindInPipeline: (search) => {
                   setFound({ scope, search })
-                  setTab(PIPELINE)
+                  setTab(BOARD)
                 }
               })}
             </TabsContent>

@@ -85,6 +85,32 @@ test('Layout B: control room, launch and resume in the ticket drawer, approve in
       await expect(taskGroup('In progress')).toContainText('T-104 · Rotate staging API keys')
     })
 
+    await test.step('Pipeline opens a ticket from the keyboard and returns to its row', async () => {
+      await page.getByTestId('quibo-nav-factory').click()
+      const list = page.getByTestId('quibo-pipeline')
+      const rows = list.getByTestId('quibo-pipeline-row')
+      const ticket = (name: string) => list.getByRole('button', { name, exact: true })
+      await expect(rows).toHaveCount(6)
+      const width = (await rows.first().boundingBox())?.width
+      await list.getByRole('searchbox', { name: 'Search tickets' }).press('ArrowDown')
+      await expect(ticket('Ship billing export as CSV')).toBeFocused()
+      await page.keyboard.press('ArrowDown')
+      await expect(ticket('Add retry budget to the sync worker')).toBeFocused()
+      await page.keyboard.press('Enter')
+      await expect(drawer).toContainText('T-101')
+      expect((await rows.first().boundingBox())?.width).toBe(width)
+      await page.keyboard.press('Escape')
+      await expect(drawer).toBeHidden()
+      await expect(ticket('Add retry budget to the sync worker')).toBeFocused()
+    })
+
+    await test.step('Runs lists only the tickets an agent holds', async () => {
+      await page.getByRole('tab', { name: 'Runs', exact: true }).click()
+      const rows = page.getByTestId('quibo-pipeline-row')
+      await expect(rows).toHaveCount(2)
+      await expect(rows.first()).toContainText('Taken by Builder on build box 1')
+    })
+
     await test.step('Approving the pending approval empties Needs you', async () => {
       await page.getByTestId('quibo-bell').click()
       await page.getByTestId('quibo-bell-see-all').click()
