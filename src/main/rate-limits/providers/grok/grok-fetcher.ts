@@ -298,10 +298,19 @@ export async function fetchGrokRateLimits(
     // so #15740 usage hidden in one view stays unknown.
     const { onDemandCap, used } = fallback.config
     const effectiveTier = creditsTier ?? (fallback.config.subscriptionTier?.trim() || undefined)
-    const skipZeroWeekly = fallback.window !== null || reportsPositiveSpend(fallback.config)
+    // Monthly `used` survives a weekly reset; only a credits-view `used` makes it conflicting evidence (#79194).
+    const fallbackUsed = config.used === undefined ? undefined : used
+    const skipZeroWeekly =
+      fallback.window !== null ||
+      reportsPositiveSpend({ onDemandUsed: fallback.config.onDemandUsed, used: fallbackUsed })
     const zeroWeekly = skipZeroWeekly
       ? null
-      : mapWeeklyCredits({ onDemandCap, used, ...config, subscriptionTier: effectiveTier })
+      : mapWeeklyCredits({
+          onDemandCap,
+          used: fallbackUsed,
+          ...config,
+          subscriptionTier: effectiveTier
+        })
     if (fallback.window || zeroWeekly) {
       return billingUsageResult(
         { monthly: fallback.window, weekly: zeroWeekly },
