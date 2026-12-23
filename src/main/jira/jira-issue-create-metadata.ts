@@ -196,9 +196,9 @@ async function searchAssignableUsers(
     // Server/DC filters assignable users by `username`; `query` is Cloud-only.
     params.set(isServer ? 'username' : 'query', query.trim())
   }
+  const users: JiraUser[] = []
   await acquire()
   try {
-    const users: JiraUser[] = []
     async function appendRange(): Promise<void> {
       const response = await jiraRequest<JiraRecord[]>(
         entry,
@@ -232,7 +232,7 @@ async function searchAssignableUsers(
     if (strict) {
       throw error
     }
-    return []
+    return users
   } finally {
     release()
   }
