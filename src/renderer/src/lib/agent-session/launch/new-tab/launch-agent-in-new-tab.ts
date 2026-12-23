@@ -1,9 +1,10 @@
+import { applyAgentWorktreePolicyToPrompt } from '../../../../../../shared/agent-launch/policy/agent-worktree-policy'
 import { refuseAgentTabLaunch, refuseUnavailableAgentTabLaunch } from './launch-agent-tab-refusal'
+import * as hostRoute from '@/lib/agent-session/launch/new-tab/launch-agent-new-tab-host-route'
 import {
-  launchNewTabPromptThroughHost,
-  newTabPromptLaunchesThroughHost
-} from '@/lib/agent-session/launch/new-tab/launch-agent-new-tab-host-route'
-import type { LaunchAgentInNewTabArgs } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab-args'
+  snapshotAgentTabLaunchArgs,
+  type LaunchAgentInNewTabArgs
+} from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab-args'
 import { useAppStore } from '@/store/index'
 import { toast } from 'sonner'
 import { invalidTerminalArgsMessage } from '../../../workspace/creation/work-item/launch-work-item-direct-messages'
@@ -18,21 +19,20 @@ import { tuiAgentToAgentKind } from '../../../../../../shared/agent-status/ident
 import { seedNativeChatLaunchDraftForAgentTab } from '@/lib/agent-session/launch/prompt/agent-launch-prompt-delivery'
 import { pasteAgentLaunchPromptOnceReady } from '@/lib/agent-session/launch/prompt/launch-agent-tab-prompt-paste'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
-import { snapshotAgentTabLaunchArgs } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab-args'
 import { isWebRuntimeSessionActive } from '@/runtime/web-session-tabs-sync/identity/web-runtime-session-environment'
 import { launchAgentInWebHostTab } from '@/lib/agent-session/launch/new-tab/launch-agent-web-host-tab'
 import { resolveAgentStartupPlanInputs } from '../../../../../../shared/agent-launch/startup/agent-startup-plan-inputs'
 import { readAgentLaunchPreferencesForWorktree } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
 import { TUI_AGENT_CONFIG } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
-import {
-  agentTabLaunchStore,
-  resolveAgentLaunchExecutionContext
-} from '@/lib/agent-session/launch/new-tab/launch-agent-execution-context'
+import * as execCtx from '@/lib/agent-session/launch/new-tab/launch-agent-execution-context'
 import { launchStructuredAgentFromNewTab } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab-structured-route'
 import '@/lib/agent-session/launch/routing/agent-launch-route-input'
 import { workspaceKindForWorktreeId } from '../../../../../../shared/agent-launch/contracts/workspace-launch-kind'
-import { launchOnceHostAnswered, routeNewTabLaunch } from './launch-agent-in-new-tab-host-agents'
-import type { AgentTabLaunchOutcome } from './launch-agent-in-new-tab-host-agents'
+import {
+  launchOnceHostAnswered,
+  routeNewTabLaunch,
+  type AgentTabLaunchOutcome
+} from './launch-agent-in-new-tab-host-agents'
 
 /**
  * Create a new terminal tab and queue the agent's launch command, optionally
@@ -81,8 +81,12 @@ function openAgentInNewTab(
     beforeSurfaceOpen,
     activate
   } = args
-  const store = agentTabLaunchStore(useAppStore.getState(), args)
-  const trimmedPrompt = prompt?.trim() ?? ''
+  const store = execCtx.agentTabLaunchStore(useAppStore.getState(), args)
+  const trimmedPrompt = applyAgentWorktreePolicyToPrompt(
+    prompt,
+    workspaceKindForWorktreeId(worktreeId),
+    store.getKnownWorktreeById?.(worktreeId, args.workspaceExecutionHostId) as { baseRef?: string }
+  )
   const hasPrompt = trimmedPrompt.length > 0
   const isFollowupPath = TUI_AGENT_CONFIG[agent].promptInjectionMode === 'stdin-after-start'
   // Why: a followup-path agent gets its prompt pasted unsubmitted after start, so route it as a draft.
@@ -145,7 +149,7 @@ function openAgentInNewTab(
     return structured
   }
 
-  const executionContext = resolveAgentLaunchExecutionContext(store, {
+  const executionContext = execCtx.resolveAgentLaunchExecutionContext(store, {
     worktreeId,
     launchPlatform,
     workspaceExecutionHostId: args.workspaceExecutionHostId
@@ -222,9 +226,9 @@ function openAgentInNewTab(
   }
   if (
     pasteDraftAfterLaunch !== null &&
-    newTabPromptLaunchesThroughHost({ promptDelivery, pastesPrompt: true, isRemote })
+    hostRoute.newTabPromptLaunchesThroughHost({ promptDelivery, pastesPrompt: true, isRemote })
   ) {
-    const launched = launchNewTabPromptThroughHost({
+    const launched = hostRoute.launchNewTabPromptThroughHost({
       agent,
       worktreeId,
       ...(groupId ? { groupId } : {}),

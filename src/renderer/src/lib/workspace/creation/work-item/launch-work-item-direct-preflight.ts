@@ -1,3 +1,4 @@
+import { getDirectWorkItemIdentity } from './launch-work-item-direct-draft'
 import { invalidTerminalArgsMessage } from './launch-work-item-direct-messages'
 import {
   planAgentCliArgsSuffix,
@@ -197,7 +198,11 @@ export function directWorkItemAgentArgsError(
 
 export function prepareDirectLaunchContext(
   store: AppState,
-  args: Pick<LaunchWorkItemDirectArgs, 'repoId' | 'launchPlatform' | 'openModalFallback'>
+  args: Pick<
+    LaunchWorkItemDirectArgs,
+    'repoId' | 'launchPlatform' | 'openModalFallback' | 'baseBranch'
+  > &
+    Partial<Pick<LaunchWorkItemDirectArgs, 'item'>>
 ) {
   const owner = resolveDirectLaunchOwnerRow(store.repos, args.repoId)
   if (!owner) {
@@ -205,6 +210,15 @@ export function prepareDirectLaunchContext(
     return null
   }
   const { repo, target: repoOwnerTarget } = owner
+  if (
+    repo.kind !== 'folder' &&
+    !args.baseBranch?.trim() &&
+    args.item &&
+    getDirectWorkItemIdentity(args.item).itemType !== 'pr'
+  ) {
+    args.openModalFallback()
+    return null
+  }
 
   const repoConnectionId = repo.connectionId?.trim() || null
   const { projectRuntime: repoProjectRuntime, launch: repoLaunch } = resolveRepoExecutionHostLaunch(

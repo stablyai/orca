@@ -1,8 +1,6 @@
+import { withAgentWorktreePolicy } from '../../../../../../shared/agent-launch/policy/agent-worktree-policy'
 import { toast } from 'sonner'
-import {
-  buildFolderWorkspaceStartupPayload,
-  buildFolderWorkspaceHostStartupPayload
-} from './folder-workspace-startup-payload'
+import * as payload from './folder-workspace-startup-payload'
 import { reviewSetupTrustMismatch } from '@/store/slices/worktrees/create/created-worktree-setup-trust'
 import { projectGroupHookTrustKey } from '../../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import { folderWorkspaceToWorktree } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
@@ -104,6 +102,7 @@ export async function submitFolderWorkspaceCreate({
           : (preferences?.agentLaunchChoices ?? settings.agentLaunchChoices)
       }
     : settings
+  const taskPrompt = withAgentWorktreePolicy(note, { workspaceKind: 'folder' })
   const startupPlan =
     quickAgent && launchPlatform && linkedWorkItem
       ? buildFolderWorkspaceLinkedStartupPlan({
@@ -131,7 +130,7 @@ export async function submitFolderWorkspaceCreate({
               isRemote: launchIsRemote
             }),
             ...(agentEnv ? { agentEnv } : {}),
-            prompt: note,
+            prompt: taskPrompt,
             allowEmptyPromptLaunch: true
           })
         : null
@@ -149,7 +148,7 @@ export async function submitFolderWorkspaceCreate({
           runtimeEnvironmentId,
           executionHostId: getRepoExecutionHostId(projectGroup)
         },
-        prompt: launchDraftPrompt ?? note,
+        prompt: launchDraftPrompt ?? taskPrompt,
         promptDelivery: launchDraftPrompt ? ('draft' as const) : ('auto-submit' as const)
       }
     : null
@@ -194,9 +193,9 @@ export async function submitFolderWorkspaceCreate({
     ...(setupSupported && structuredLaunch ? { agentLaunchMode: 'structured' as const } : {}),
     ...(hostStartsTerminal
       ? {
-          ...buildFolderWorkspaceHostStartupPayload({
+          ...payload.buildFolderWorkspaceHostStartupPayload({
             quickAgent,
-            note,
+            note: taskPrompt,
             launchDraftPrompt,
             agentArgs,
             sessionOptions,
@@ -234,14 +233,14 @@ export async function submitFolderWorkspaceCreate({
   )
   const launchFailed = isCancelled()
 
-  const startup = buildFolderWorkspaceStartupPayload({
+  const startup = payload.buildFolderWorkspaceStartupPayload({
     quickAgent,
     startupPlan,
     launchInputs,
     requestedAgentArgs,
     sessionOptions,
     launchDraftPrompt,
-    note,
+    note: taskPrompt,
     launchSource
   })
   if (result.warning) {

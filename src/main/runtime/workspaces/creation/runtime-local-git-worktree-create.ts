@@ -100,14 +100,15 @@ export function startRuntimeLocalBaseRefRefresh(args: {
     return {
       finish: async (checkoutExistingBranch, options) => {
         const result = await awaitRefresh()
-        if (options?.skipRequiredBaseSettlement) {
+        if (options?.skipRequiredBaseSettlement || checkoutExistingBranch) {
           return staleRemoteTrackingBaseWarning(result, remoteTrackingBase, checkoutExistingBranch)
         }
-        const fellBack = await (settledFallback ??= settleRequiredBase(result))
-        if (fellBack) {
-          return undefined
+        if (!(await (settledFallback ??= settleRequiredBase(result))) && !result.ok) {
+          throw new Error(
+            `Could not refresh base ref "${args.base.baseBranch}" from "${remoteTrackingBase.remote}". Check your network and try again.`
+          )
         }
-        return staleRemoteTrackingBaseWarning(result, remoteTrackingBase, checkoutExistingBranch)
+        return undefined
       }
     }
   }
