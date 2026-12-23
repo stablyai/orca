@@ -12,6 +12,7 @@ import type {
 } from '../../../../shared/quibo/control-room-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../shared/worktree/types'
+import type { QuiboComputerSession } from './quibo-computer-sessions'
 import { sessionTicketSlug } from './quibo-session-ticket'
 import type { QuiboComputerOption } from './quibo-shell-types'
 
@@ -20,6 +21,7 @@ export type QuiboApp = {
   name: string
   /** Where the code is, when the engine says so: a remote (`host/path`) or a folder. */
   location: string | null
+  /** Workspaces with a running terminal, as the sidebar counts them. */
   liveSessions: number
   waitingSessions: number
   /** Null when no repository on the selected computer is this app. */
@@ -41,6 +43,7 @@ export type QuiboAppSessions = {
   repos: readonly Repo[]
   worktreesByRepo: Readonly<Record<string, readonly Worktree[]>>
   waitingSlugs: ReadonlySet<string>
+  sessions: readonly Pick<QuiboComputerSession, 'id' | 'hostId' | 'live'>[]
 }
 
 /** One computer's reading of the active organisation. */
@@ -86,25 +89,32 @@ function projectRepos(project: QuiboProjectSummary, repos: readonly Repo[]): Rep
 function buildApp(
   { id, name, repo: location }: Pick<QuiboProjectSummary, 'id' | 'name' | 'repo'>,
   repos: readonly Repo[],
-  { worktreesByRepo, waitingSlugs }: QuiboAppSessions
+  { worktreesByRepo, waitingSlugs, sessions }: QuiboAppSessions
 ): QuiboApp {
-  const open = repos.flatMap((repo) =>
-    (worktreesByRepo[repo.id] ?? []).filter(
-      (worktree) =>
-        !worktree.isArchived &&
-        // Two computers may list one repository id.
-        getWorktreeExecutionHostId(worktree, repo) === getRepoExecutionHostId(repo)
-    )
-  )
-  const waitingSessions = open.filter((worktree) =>
+  const isWaiting = (worktree: Worktree): boolean =>
     waitingSlugs.has(sessionTicketSlug(worktree) ?? '')
-  ).length
+  const perRepo = repos.map((repo) => {
+    const hostId = getRepoExecutionHostId(repo)
+    const running = new Set(
+      sessions.filter((session) => session.live && session.hostId === hostId).map(({ id }) => id)
+    )
+    // Two computers may list one repository id.
+    const own = (worktreesByRepo[repo.id] ?? []).filter(
+      (worktree) => getWorktreeExecutionHostId(worktree, repo) === hostId
+    )
+    return {
+      open: own.filter(({ isArchived }) => !isArchived),
+      // An archived workspace can still have a running terminal.
+      live: own.filter((worktree) => running.has(worktree.id) && !isWaiting(worktree)).length
+    }
+  })
+  const open = perRepo.flatMap((entry) => entry.open)
   return {
     id,
     name,
     location: location?.remote ?? location?.path ?? null,
-    liveSessions: open.length - waitingSessions,
-    waitingSessions,
+    liveSessions: perRepo.reduce((sum, { live }) => sum + live, 0),
+    waitingSessions: open.filter(isWaiting).length,
     repoId: repos[0]?.id ?? null,
     repo: repos[0] ?? null,
     worktreeId: open[0]?.id ?? null

@@ -23,13 +23,16 @@ export function useQuiboOrgApps(
   repos: readonly Repo[],
   hostRepos: readonly Repo[],
   worktreesByRepo: QuiboAppSessions['worktreesByRepo'],
-  waitingSlugs: QuiboAppSessions['waitingSlugs']
+  waitingSlugs: QuiboAppSessions['waitingSlugs'],
+  sessions: QuiboAppSessions['sessions']
 ): QuiboOrgApps {
   return useMemo(() => {
     if (!activeOrg) {
       return {
         // Why: until the organisations load, these repositories may belong to any of them.
-        apps: orgsLoading ? [] : buildRepoApps({ repos: hostRepos, worktreesByRepo, waitingSlugs }),
+        apps: orgsLoading
+          ? []
+          : buildRepoApps({ repos: hostRepos, worktreesByRepo, waitingSlugs, sessions }),
         loading: orgsLoading,
         unread: []
       }
@@ -37,7 +40,7 @@ export function useQuiboOrgApps(
     const readings = pipelineComputers({ activeComputer, activeOrg, snapshot, fleet })
     return buildOrgApps(
       readings.map((reading) => ({ ...reading, name: formatComputerName(reading.name) })),
-      { repos: reposOnComputer(repos, activeComputer), worktreesByRepo, waitingSlugs }
+      { repos: reposOnComputer(repos, activeComputer), worktreesByRepo, waitingSlugs, sessions }
     )
   }, [
     activeComputer,
@@ -48,6 +51,7 @@ export function useQuiboOrgApps(
     repos,
     hostRepos,
     worktreesByRepo,
-    waitingSlugs
+    waitingSlugs,
+    sessions
   ])
 }

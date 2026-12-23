@@ -96,7 +96,8 @@ export function QuiboShell({
     repos ?? NO_REPOS,
     hostRepos,
     worktreesByRepo ?? NO_WORKTREES,
-    waitingSlugs
+    waitingSlugs,
+    sessions
   )
 
   const agentsVisible = !state.orgsError && state.section === 'agents'

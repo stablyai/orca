@@ -33,7 +33,7 @@ const reading = (
   unread: string[] | undefined = []
 ): QuiboOrgAppsReading => ({ name, state: 'ready', snapshot: { ...SNAPSHOT, projects, unread } })
 
-function build(readings: QuiboOrgAppsReading[], repos: Repo[]) {
+function build(readings: QuiboOrgAppsReading[], repos: Repo[], live = true) {
   const worktreesByRepo = Object.fromEntries(
     repos.map(({ id }) => [
       id,
@@ -41,7 +41,8 @@ function build(readings: QuiboOrgAppsReading[], repos: Repo[]) {
       [{ id: `${id}::main`, repoId: id, path: `/work/${id}`, branch: 'main' } as Worktree]
     ])
   )
-  return buildOrgApps(readings, { repos, worktreesByRepo, waitingSlugs: new Set() })
+  const sessions = repos.map(({ id }) => ({ id: `${id}::main`, hostId: 'local' as const, live }))
+  return buildOrgApps(readings, { repos, worktreesByRepo, waitingSlugs: new Set(), sessions })
 }
 
 const opened = (readings: QuiboOrgAppsReading[], repos: Repo[]) =>
@@ -109,6 +110,11 @@ it('lists a project of several computers once, but keeps same-name projects apar
     ['web', 'github.com/acme-labs/web']
   ])
   expect(new Set(apps.map(({ id }) => id)).size).toBe(3)
+})
+
+it('does not count an open workspace without a running terminal as live', () => {
+  const [app] = build([reading('Studio', [project('web')])], [repo('web', 'web')], false).apps
+  expect([app?.liveSessions, app?.worktreeId]).toEqual([0, 'web::main'])
 })
 
 it('names the computers whose projects could not be read', () => {
