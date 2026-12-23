@@ -31,19 +31,23 @@ function workspace(root: string, name: string): string {
   return path
 }
 
-const readLists = (path: string): unknown => parse(readFileSync(path, 'utf8'))
+const readLists = (path: string) => parse(readFileSync(path, 'utf8'))
 
 describe('markMistralVibeWorkspaceTrusted', () => {
   it('keeps every decision when workers launch at once, and never overrides a decline', async () => {
     const { home, root, trustPath } = setup('trusted = [ "/repo" ]\nuntrusted = [ "/declined" ]\n')
     const a = workspace(root, 'a')
     const b = workspace(root, 'b')
-    await Promise.all([
-      markMistralVibeWorkspaceTrusted(a, home),
-      markMistralVibeWorkspaceTrusted(b, home),
-      markMistralVibeWorkspaceTrusted(a, home)
-    ])
-    expect(readLists(trustPath)).toEqual({ trusted: ['/repo', a, b], untrusted: ['/declined'] })
+    const c = workspace(root, 'c')
+    // Three distinct paths: two can survive an unqueued race through the retry.
+    await Promise.all([a, b, c, a].map((path) => markMistralVibeWorkspaceTrusted(path, home)))
+    // Launch order is not write order: realpath resolves before the queue.
+    const lists = readLists(trustPath)
+    expect(lists).toEqual({
+      trusted: expect.arrayContaining(['/repo', a, b, c]),
+      untrusted: ['/declined']
+    })
+    expect(lists.trusted).toHaveLength(4)
 
     const declinedParent = workspace(root, 'declined/sub')
     const declinedText = `trusted = []\nuntrusted = [ ${JSON.stringify(join(root, 'declined'))} ]\n`
@@ -51,10 +55,15 @@ describe('markMistralVibeWorkspaceTrusted', () => {
     await markMistralVibeWorkspaceTrusted(declinedParent, home)
     expect(readFileSync(trustPath, 'utf8')).toBe(declinedText)
 
-    for (const unreadable of ['trusted = [ "/repo"\n', 'trusted = "/repo"\n']) {
+    for (const unreadable of [
+      Buffer.from('trusted = [ "/repo"\n'),
+      Buffer.from('trusted = "/repo"\n'),
+      Buffer.concat([Buffer.from('trusted = [ "/bad'), Buffer.from([0xff]), Buffer.from('" ]\n')]),
+      Buffer.from('\uFEFFtrusted = []\n')
+    ]) {
       writeFileSync(trustPath, unreadable)
       await markMistralVibeWorkspaceTrusted(a, home)
-      expect(readFileSync(trustPath, 'utf8')).toBe(unreadable)
+      expect(readFileSync(trustPath).toString('hex')).toBe(unreadable.toString('hex'))
     }
   })
 
