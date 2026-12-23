@@ -106,6 +106,9 @@ const requestDesktopHandoff = createDesktopHandoff({
 function publishDeepLink(link: DeepLink): void {
   if (link.kind === 'skill-share') {
     sendToMainWindow('ui:openSkillShare', link.shareId)
+  } else if (link.kind === 'remote-pair') {
+    // Only a doorbell: the renderer pulls the payload, so it is delivered exactly once.
+    sendToMainWindow('ui:remotePairPending')
   } else {
     // Only a doorbell: the renderer pulls the link, so it is delivered exactly once.
     sendToMainWindow('ui:botLinkPending')

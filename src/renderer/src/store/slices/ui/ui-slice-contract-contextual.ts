@@ -16,6 +16,7 @@ import type { WorktreeNavHistorySlice } from './workspace-navigation-history'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { UISliceCore } from './ui-slice-contract-core'
 import type { UISlicePreferences } from './ui-slice-contract-preferences'
+import type { RemotePairPrefill } from '../../../../../shared/remote-runtime/pairing/pairing-deep-link'
 
 export type AppRailPreferences = Partial<
   Pick<
@@ -66,6 +67,10 @@ export type UISliceContextual = {
   /** Section Settings reopens on when nothing targets one. Renderer-only; never persisted. */
   lastSettingsSectionId: string
   setLastSettingsSectionId: (sectionId: string) => void
+  /** Transient prefill from an `orca://pair` deep link; never persisted. */
+  remotePairPrefill: RemotePairPrefill | null
+  setRemotePairPrefill: (prefill: RemotePairPrefill) => void
+  clearRemotePairPrefill: () => void
   /** Entry keys retain last-pick order so regrouping resolves aliases. Renderer-only; never persisted. */
   settingsProjectHostSelection: Record<string, ExecutionHostId>
   settingsProjectSetupSelection: Record<string, string>

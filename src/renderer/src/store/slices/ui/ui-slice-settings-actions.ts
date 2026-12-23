@@ -50,6 +50,9 @@ export function createUiSettingsActions(set: UISliceSet, get: UISliceGet): Parti
     clearSettingsTarget: () => set({ settingsNavigationTarget: null }),
     lastSettingsSectionId: 'general',
     setLastSettingsSectionId: (sectionId) => set({ lastSettingsSectionId: sectionId }),
+    remotePairPrefill: null,
+    setRemotePairPrefill: (prefill) => set({ remotePairPrefill: prefill }),
+    clearRemotePairPrefill: () => set({ remotePairPrefill: null }),
     settingsProjectHostSelection: {},
     settingsProjectSetupSelection: {},
     // Keep project host selection renderer-only; neither direct nor debounced persistence includes it.
