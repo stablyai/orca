@@ -93,8 +93,7 @@ export async function tryRemoveRuntimeStaleWorktreeRegistration(args: {
         args.repo,
         args.registeredWorktree.path,
         args.localWorktreeGitOptions,
-        args.force,
-        true
+        { force: args.force, canSkip: true, discardSubmoduleWork: args.allowUnverifiedPtyStop }
       )
       await args.stopPtys(undefined, undefined, archiveSkipped)
     }

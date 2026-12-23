@@ -176,12 +176,10 @@ export async function executeWorktreeRemoval(
       })
     try {
       if (!args.requireMissingCheckout) {
-        await verifyStaleRemoval(
-          repo,
-          canonicalWorktreePath,
-          localWorktreeGitOptions,
-          args.force ?? false
-        )
+        await verifyStaleRemoval(repo, canonicalWorktreePath, localWorktreeGitOptions, {
+          force: args.force ?? false,
+          discardSubmoduleWork: args.allowUnverifiedPtyStop
+        })
         await stopSessions()
       }
       removalResult = await removeStaleLocalWorktreeRegistration({

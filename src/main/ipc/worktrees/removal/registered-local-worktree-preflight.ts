@@ -15,6 +15,7 @@ import {
   differentCheckoutAtPathError,
   unconfirmedCheckoutAtPathError,
   PreflightWorktreeLockError,
+  SUBMODULE_REMOVAL_REFUSAL,
   CheckoutIdentityRefusal
 } from '../../../../shared/worktree/removal/removal'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
@@ -31,6 +32,7 @@ import {
   isAcceptedMarkerStillPresent,
   type AcceptedCheckoutGuard
 } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
+import { hasLinkedWorktreeSubmoduleStore } from '../../../git/worktrees/removal/prunable-worktree-registration-removal'
 import { assertGitCanRemoveMarker } from '../../../workspaces/removal/symlinked-git-marker'
 import { removeWorktreeLinkedPaths } from '../linked-paths/worktree-symlinks'
 import { CLIENT_REMOVAL_HOME } from '../../../workspaces/removal/worktree-removal-home-guard'
@@ -55,12 +57,21 @@ export async function verifyStaleRemoval(
   repo: Repo,
   path: string,
   options: LocalProjectWorktreeGitOptions,
-  force: boolean,
-  canSkip = false
+  {
+    force,
+    canSkip,
+    discardSubmoduleWork
+  }: { force: boolean; canSkip?: boolean; discardSubmoduleWork?: boolean }
 ): Promise<void> {
   assertPreflightUnlocked(await refreshRemovalRegistration(repo, path, options), force, canSkip)
   if (!(await isAlreadyRemovedWorktreePath(path, options))) {
     throw new Error(staleExistingWorktreeGuidance(path))
+  }
+  if (
+    !(force && discardSubmoduleWork) &&
+    (await hasLinkedWorktreeSubmoduleStore(repo.path, path, options))
+  ) {
+    throw new Error(SUBMODULE_REMOVAL_REFUSAL)
   }
 }
 
