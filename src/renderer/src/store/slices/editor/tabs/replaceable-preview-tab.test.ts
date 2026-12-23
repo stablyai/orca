@@ -91,3 +91,39 @@ it.each([
   })
   expect(store.getState().unifiedTabsByWorktree[WT]!.map((tab) => tab.id)).toContain('tab-a')
 })
+
+it('replaces the next clean preview past one holding a draft, as main does', async () => {
+  const store = storeWithPreview({ isDirty: true })
+  const s = store.getState()
+  const tabA = s.unifiedTabsByWorktree[WT]![0]!
+  store.setState({
+    openFiles: [
+      ...s.openFiles,
+      {
+        ...s.openFiles[0]!,
+        id: '/repo/c.ts',
+        filePath: '/repo/c.ts',
+        relativePath: 'c.ts',
+        isDirty: false
+      }
+    ],
+    groupsByWorktree: {
+      [WT]: [{ id: GROUP, worktreeId: WT, activeTabId: 'tab-c', tabOrder: ['tab-a', 'tab-c'] }]
+    },
+    unifiedTabsByWorktree: {
+      [WT]: [tabA, { ...tabA, id: 'tab-c', entityId: '/repo/c.ts', label: 'c.ts', sortOrder: 1 }]
+    }
+  })
+  await store.getState().openFile(
+    {
+      filePath: '/repo/b.ts',
+      relativePath: 'b.ts',
+      worktreeId: WT,
+      language: 'typescript',
+      mode: 'edit'
+    },
+    { preview: true, targetGroupId: GROUP }
+  )
+  expect(store.getState().openFiles.map((file) => file.id)).toEqual(['/repo/a.ts', '/repo/b.ts'])
+  expect(store.getState().editorDrafts['/repo/a.ts']).toBe('unsaved')
+})

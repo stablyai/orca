@@ -1,3 +1,4 @@
+import { isListedThreadChat } from './listed-thread-chats'
 import { editorContentIsReferenced } from '@/store/slices/editor/tabs/workspace-editor-files'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
@@ -9,7 +10,10 @@ import { closeTerminalTab } from '../../../../components/terminal/tab-lifecycle/
 import { closeWorkspaceBrowserTab } from '@/lib/browser/workspace/workspace-browser-tab-close'
 import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
 import { admitStructuredAgentSession } from '@/lib/agent-session/structured-agent-session-busy'
-import { structuredAgentSessionTargetForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import {
+  structuredAgentSessionTargetForTab,
+  structuredAgentSessionOwnerForTab
+} from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { resolveStructuredChatTabName } from '@/runtime/native-chat/naming/structured-chat-tab-name'
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import { useRunningTerminalCloseConfirmStore } from '@/store/slices/tabs/closing/running-terminal-close-confirm'
@@ -62,7 +66,7 @@ export function createWorkspaceTabCloseCommands({
         if (isBotChatTab(live ?? item, state)) {
           return
         }
-        if (state.closeUnifiedTab(item.id)) {
+        if (state.closeUnifiedTab(item.id, { recordClose: 'user' })) {
           whenEmptied?.()
         }
       }
@@ -97,11 +101,23 @@ export function createWorkspaceTabCloseCommands({
                 return confirmed()
               }
               const chat = live ?? item
+              const current = useAppStore.getState()
+              if (
+                current.settings?.showThreadsSection === true &&
+                isListedThreadChat(
+                  current.activeOrcaProfileId,
+                  chat,
+                  structuredAgentSessionOwnerForTab(current, chat)
+                )
+              ) {
+                return confirmed()
+              }
               const { owner, savedName } = resolveStructuredChatTabName(chat, state)
               useRunningTerminalCloseConfirmStore.getState().requestRunningTerminalCloseConfirm({
                 // Consent belongs to this attempt; a reused tab ID must not inherit its dialog.
                 terminalTabId: createBrowserUuid(),
                 copyKind: 'chat-agent',
+                agent: chat.agentSessionAgent,
                 worktreeId,
                 chat: { label: savedName ?? chat.label, owner },
                 onConfirm: confirmed,

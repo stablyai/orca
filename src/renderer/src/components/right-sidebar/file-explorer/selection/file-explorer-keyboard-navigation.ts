@@ -128,6 +128,23 @@ export function applyFileExplorerNavigation(ctx: NavigationContext, e: KeyboardE
   if (!isNavigationKey(e.key)) {
     return false
   }
+  const focusedButton = document.activeElement
+  if (focusedButton instanceof HTMLElement && focusedButton.dataset.compactPath && !e.shiftKey) {
+    const next =
+      e.key === 'ArrowLeft'
+        ? focusedButton.previousElementSibling
+        : e.key === 'ArrowRight'
+          ? focusedButton.nextElementSibling
+          : null
+    if (next instanceof HTMLButtonElement && next.dataset.compactPath) {
+      e.preventDefault()
+      e.stopPropagation()
+      ctx.handlers.moveSelection(next.dataset.compactPath, 'replace')
+      next.focus({ preventScroll: true })
+      return true
+    }
+  }
+
   const total = ctx.rowProjection.getVisibleCount()
   const focusedIndex = ctx.findFocusedIndex()
   const activePath = ctx.selectedNode?.path ?? null
@@ -189,7 +206,9 @@ export function createFileExplorerRowFocusController(
 
   const focusMountedRow = (index: number): boolean => {
     const wrapper = getContainer()?.querySelector<HTMLElement>(`[data-index="${index}"]`)
-    const button = wrapper?.querySelector<HTMLButtonElement>('button')
+    const button =
+      wrapper?.querySelector<HTMLButtonElement>('[data-compact-tail]') ??
+      wrapper?.querySelector<HTMLButtonElement>('button')
     if (!button) {
       return false
     }

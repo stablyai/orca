@@ -2,11 +2,12 @@ import {
   isRemoteExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '../../../../../../shared/execution-host/execution-host'
-import { WorktreeSelector } from '../../../../../../shared/rpc-contract/source-control/git-core-params'
 import {
   GitTaskFolderCommitMember,
   GitTaskFolderMember,
-  GitTaskFolderMemberDiff
+  GitTaskFolderMemberDiff,
+  GitTaskFolderPushMember,
+  GitTaskFolderStatus
 } from '../../../../../../shared/rpc-contract/source-control/git-task-folder-params'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { collectAuthorizedMultiRepoStatus } from '../../../../workspaces/source-control/task-folder-workspace-status'
@@ -35,14 +36,16 @@ export const GIT_TASK_FOLDER_METHODS = [
     name: 'git.taskFolderStatus',
     permission: 'workspace',
     share: 'not-shared',
-    params: WorktreeSelector,
+    params: GitTaskFolderStatus,
     handler: async (params, { runtime }) => {
       const worktreeId = await resolveLocalTaskFolderWorktreeId(runtime, params.worktree)
       // Members come from this host's own metadata, so a client cannot widen what is read.
       return collectAuthorizedMultiRepoStatus(runtime.requireStore(), {
         worktreeId,
+        memberRootPath: params.memberRootPath,
         workspaceRoot: '',
-        discoverNested: false
+        discoverNested: false,
+        wakeWslDistro: params.wakeWslDistro
       })
     }
   }),
@@ -78,6 +81,22 @@ export const GIT_TASK_FOLDER_METHODS = [
       })
   }),
   defineMethod({
+    name: 'git.taskFolderPushReviewedMember',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: GitTaskFolderPushMember,
+    handler: async (params, { runtime }) =>
+      pushCompanionMember({
+        store: runtime.requireStore(),
+        worktreeId: await resolveLocalTaskFolderWorktreeId(runtime, params.worktree),
+        memberRootPath: params.memberRootPath,
+        expectedStatus: params.expectedStatus,
+        pushTarget: params.pushTarget,
+        forceWithLease: params.forceWithLease,
+        setUpstream: params.setUpstream
+      })
+  }),
+  defineMethod({
     name: 'git.taskFolderMemberDiff',
     permission: 'workspace',
     share: 'not-shared',
@@ -89,7 +108,8 @@ export const GIT_TASK_FOLDER_METHODS = [
         memberRootPath: params.memberRootPath,
         filePath: params.filePath,
         oldPath: params.oldPath,
-        ...(params.untracked === undefined ? {} : { untracked: params.untracked })
+        ...(params.untracked === undefined ? {} : { untracked: params.untracked }),
+        wakeWslDistro: params.wakeWslDistro
       })
   })
 ]

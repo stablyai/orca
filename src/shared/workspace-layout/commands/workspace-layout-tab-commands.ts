@@ -259,7 +259,7 @@ export function promotePreviewTab(
   return updateTab(model, command.workspace, promoted)
 }
 
-/** Place the new tab before closing its compatible preview so the group survives. Refuse the preview close normally for unsaved drafts, retaining both tabs. */
+/** Place the new tab before closing its compatible preview so the group survives. A preview holding an unsaved draft (dirtyTabIds) is skipped for the next one, so a refused promotion does not pile previews up. */
 export function placeContentTab(
   model: WorkspaceLayoutModel,
   key: string,
@@ -279,7 +279,8 @@ export function placeContentTab(
           !entry.isPinned &&
           (!context.visibility || context.visibility.tab(entry)) &&
           group?.tabOrder.includes(entry.id) &&
-          canReplacePreviewContentType(tab.kind, entry.kind)
+          canReplacePreviewContentType(tab.kind, entry.kind) &&
+          !closeTabRefusal(workspace, entry, { dirtyTabIds: placement.dirtyTabIds })
       )
     : undefined
   const placed = withWorkspace(
@@ -295,9 +296,7 @@ export function placeContentTab(
         index: placement.index
       },
       context,
-      preview && !closeTabRefusal(workspace, preview, { dirtyTabIds: placement.dirtyTabIds })
-        ? preview.id
-        : undefined
+      preview?.id
     )
   )
   if (!preview) {
