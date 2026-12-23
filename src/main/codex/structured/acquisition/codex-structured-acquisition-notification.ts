@@ -28,7 +28,8 @@ export function codexAcquisitionNotificationHandler(input: {
   observeRealtime?: CodexRealtimeVoice['observe']
 }): NonNullable<CodexAppServerConnectionHandlers['onNotification']> {
   return (method, params) => {
-    if (method.startsWith('thread/realtime/')) {
+    // A completed item tells a live call which replies answer typed messages.
+    if (method.startsWith('thread/realtime/') || method === 'item/completed') {
       input.observeRealtime?.(input.sessionId, input.acquisition.connection, method, params)
     }
     const relay = input.acquisition.connection?.relay

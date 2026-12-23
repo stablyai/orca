@@ -269,3 +269,25 @@ it('seeds the next call with what this one heard when Codex cannot list voice hi
     { role: 'assistant', text: 'Shipped.' }
   ])
 })
+
+it('speaks the reply to a typed message once, and leaves spoken hand-offs to Codex', async () => {
+  const voice = new CodexRealtimeVoice()
+  const { connection, requests } = fakeConnection()
+  const notify = (method: string, params: Record<string, unknown>) =>
+    voice.observe('session-1', connection, method, { threadId: 'thread-1', ...params })
+  const turn = (turnId: string, request: string, reply: string) => {
+    const content = [{ type: 'text', text: request }]
+    notify('item/completed', { turnId, item: { type: 'userMessage', content } })
+    notify('item/completed', { turnId, item: { type: 'agentMessage', text: reply } })
+  }
+
+  attempt(voice, connection)
+  await settle()
+  notify('thread/realtime/sdp', { sdp: 'v=0 answer' })
+  turn('turn-1', '<realtime_delegation><input>Ship it?</input></realtime_delegation>', 'Shipped.')
+  turn('turn-2', 'Which cache?', 'Use LRU.')
+
+  const appended = requests.filter((request) => request.method === 'thread/realtime/appendText')
+  expect(appended).toHaveLength(1)
+  expect(appended[0].params?.text).toContain('"Use LRU."')
+})

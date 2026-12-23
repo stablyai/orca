@@ -11,7 +11,7 @@ export function codexRealtimeStartParams(input: {
     outputModality: 'audio',
     transport: { type: 'webrtc', sdp: input.offerSdp },
     version: 'v3',
-    // Codex forwards the thread's own replies; Orca never appends text or speech itself.
+    // Codex forwards its replies to speech; Orca appends only those to typed messages.
     clientManagedHandoffs: false,
     // The default startup context reads other threads and the workspace tree.
     includeStartupContext: false,

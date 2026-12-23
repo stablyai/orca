@@ -10,7 +10,6 @@ import type { AgentSessionLaunchAccountProof } from '../../../runtime/agent-sess
 import type { StructuredAgentSessionDispatchInput } from './structured-agent-session-dispatch-input'
 import type { AiVaultConversationCopy } from '../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
 import type { StructuredAgentSessionAdapterControls as AdapterControls } from './structured-agent-session-adapter-account'
-import type { StructuredAgentSessionVoiceAdapter } from './structured-agent-session-voice-adapter'
 import type {
   AgentSessionRewindFork,
   AgentSessionRewindSupport
@@ -174,8 +173,7 @@ export type StructuredAgentSessionMcpApps = {
   readResource(sessionId: string, read: { server: string; uri: string }): Promise<unknown>
 }
 
-export type StructuredAgentSessionAdapter = AdapterControls &
-  StructuredAgentSessionVoiceAdapter & {
+export type StructuredAgentSessionAdapter = AdapterControls & {
   readAccountUsage?(record: AgentSessionRecord, signal: AbortSignal): Promise<CodexAccountUsageRead>
   /** The `/mcp` panel's read or action on the chat's MCP servers; never enters the mutation queue. */
   manageMcp?(

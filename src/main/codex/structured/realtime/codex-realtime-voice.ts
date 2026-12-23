@@ -13,6 +13,7 @@ import {
   observeTranscriptCaption,
   type VoiceCaption
 } from './codex-realtime-voice-captions'
+import { speakTypedReply, type TypedReplySlot } from './codex-realtime-voice-typed-replies'
 import type {
   AgentSessionVoiceEndReason,
   AgentSessionVoiceEvent
@@ -23,9 +24,7 @@ const REQUEST_TIMEOUT_MS = 15_000
 
 export type CodexRealtimeVoiceHandle = { stop: () => void }
 
-type Slot = {
-  threadId: string
-  connection: CodexAppServerConnection
+type Slot = TypedReplySlot & {
   phase: 'starting' | 'active' | 'stopping'
   /** Cleared once the client is told the attempt ended; nothing reaches it afterwards. */
   emit: ((event: AgentSessionVoiceEvent) => void) | null
@@ -180,6 +179,12 @@ export class CodexRealtimeVoice {
       slot.connection !== connection ||
       readString(record, 'threadId') !== slot.threadId
     ) {
+      return
+    }
+    if (method === 'item/completed') {
+      if (slot.phase === 'active') {
+        speakTypedReply(slot, record)
+      }
       return
     }
     if (method === 'thread/realtime/closed') {
