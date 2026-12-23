@@ -4942,7 +4942,7 @@
       "busy": "另一个聊天或终端正在打开。请稍候再试",
       "continueInChat": "在聊天中继续",
       "failed": "无法在聊天中继续。{{detail}}",
-      "failedAfterClose": "无法在聊天中继续。{{detail}} 对话在智能体历史记录中",
+      "failedAfterClose": "无法在聊天中继续。{{detail}}对话在智能体历史记录中",
       "otherJob": "此终端中正在运行 {{process}}。请先退出它，然后在聊天中继续",
       "terminalChanged": "Orca 检查时此终端已更改。请重试",
       "tryAgain": "请重试",
@@ -4992,7 +4992,7 @@
       "reservationTaken": "无法启动智能体，请重试",
       "startFailed": "无法启动智能体",
       "tabClosed": "智能体标签页已关闭，因此已停止该智能体",
-      "unconfirmed": "无法确认智能体是否已启动。请先检查工作区再重试"
+      "unconfirmed": "无法确认智能体是否已启动。请先检查工作区再重试。"
     },
     "chatForkFeedback": {
       "anchorChanged": "请选择一个标签页后重试",
@@ -9031,7 +9031,7 @@
         "waitingDetail": "请在 Slack 中完成操作。如果需要管理员批准 Orca，请在批准后返回此处",
         "continue": "在 Slack 中继续",
         "adding": "正在将 {{name}} 添加到 Slack…",
-        "ownApproval": "Slack 要求单独批准 {{name}}"
+        "ownApproval": "Slack 要求单独批准 {{name}}。"
       }
     },
     "cloudSignIn": {
