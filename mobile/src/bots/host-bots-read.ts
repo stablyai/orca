@@ -199,12 +199,17 @@ export async function readHostBots(
     if (bindPeer && options?.signal && typeof peer === 'string') {
       options = { ...options, envelope: { ...options?.envelope, expectedPeerFingerprint: peer } }
     }
-    const reply = botsListRead.interpret(
-      await (options && Object.keys(options).some((field) => field !== 'beforeSend')
-        ? botsListRead.request(client, undefined, options)
-        : joinBotsList(client, owner, epoch))
-    )
-    if (!reply.accepted || epoch !== generation()) {
+    const response = await (options && Object.keys(options).some((field) => field !== 'beforeSend')
+      ? botsListRead.request(client, undefined, options)
+      : joinBotsList(client, owner, epoch))
+    const reply = botsListRead.interpret(response)
+    const statusRuntime = statusReply._meta?.runtimeId
+    const listRuntime = response._meta?.runtimeId
+    if (
+      !reply.accepted ||
+      epoch !== generation() ||
+      (options?.signal && statusRuntime && listRuntime && statusRuntime !== listRuntime)
+    ) {
       return { kind: 'unreadable' }
     }
     const read: HostBotsRead = {

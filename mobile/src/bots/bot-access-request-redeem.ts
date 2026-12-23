@@ -31,6 +31,18 @@ type Routes = Pick<BotLinkHostAnswers, 'computers' | 'clientFor'> & {
 // Reopening the last unresolved link may read the answering process again, never spend it again.
 let pending: { digest: string; runtime: string; botId: string; expires: number } | undefined
 
+export function confirmBotAccessOnOpen(token: string) {
+  const receipt = pending
+  if (receipt?.digest !== bytesToHex(sha256(token))) {
+    return
+  }
+  return () => {
+    if (pending === receipt) {
+      pending = undefined
+    }
+  }
+}
+
 const REFUSED_BEFORE_REDEMPTION = new Set([
   'forbidden',
   'method_not_found',
@@ -139,17 +151,21 @@ export async function redeemBotAccessRequest(
     return { entry, paired, client, send, read, valid, epoch, revalidate, bound, runtime, listed }
   }
   type Route = NonNullable<ReturnType<typeof bind>>
+  const verify = (route: Route) =>
+    route.entry.installationEpoch && !route.entry.peer && !route.listed()
   let original = bind(computer)
   if (!original || (!original.valid() && !(await original.revalidate()))) {
     return { kind: 'failed' }
   }
   if (pending && pending.expires > Date.now() && pending.digest === bytesToHex(sha256(token))) {
     const { botId, runtime } = pending
+    if (verify(original) && !(await original.revalidate())) {
+      return { kind: 'not-here' }
+    }
     const resolution = resolveBotLink(botId, [{ hostId: computer.key, answer: computer.answer }])
     if (original.runtime() !== runtime || resolution.kind !== 'open') {
       return { kind: 'not-here' }
     }
-    pending = undefined
     return { kind: 'redeemed', botId, resolution }
   }
   async function spend(route: Route) {
@@ -158,8 +174,7 @@ export async function redeemBotAccessRequest(
     if (cached) {
       return cached
     }
-    const verify = route.entry.installationEpoch && !route.entry.peer && !route.listed()
-    if (verify && !(await route.revalidate())) {
+    if (verify(route) && !(await route.revalidate())) {
       return null
     }
     const runtime = route.runtime()
@@ -277,7 +292,7 @@ export async function redeemBotAccessRequest(
     answer = { kind: 'unreachable' }
   }
   const resolution = resolveBotLink(botId, [{ hostId: route.entry.key, answer }])
-  if (runtime && resolution.kind !== 'open') {
+  if (runtime) {
     pending = { digest: bytesToHex(sha256(token)), runtime, botId, expires: Date.now() + 300_000 }
   }
   return { kind: 'redeemed', botId, resolution }

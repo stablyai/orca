@@ -17,7 +17,7 @@ import { getUiIntlLocale } from '../i18n/ui-intl-locale'
 import { NewWorkspaceLoadingDrawer } from '../new-workspace/NewWorkspaceLoadingDrawer'
 import type { RpcResponse } from '../transport/rpc/rpc-wire-types'
 import type { HostProfile } from '../host-catalog/host-profile'
-import { redeemBotAccessRequest } from './bot-access-request-redeem'
+import { confirmBotAccessOnOpen, redeemBotAccessRequest } from './bot-access-request-redeem'
 import {
   accessRequestRefusalLine,
   botItemLinkNotOwnerLine,
@@ -69,11 +69,10 @@ export function BotLinkRouter() {
     ({ computer, bot, botItem, hostBots }: BotLinkOpen) => {
       const generation = ++opens.current
       const current = (): boolean => opens.current === generation
-      openBotHome(
-        computer,
-        bot,
-        botItem === undefined ? { current } : { item: botItem, hostBots, current }
-      )
+      const target = readPendingBotLink()?.target
+      const onChatOpen =
+        target?.kind === 'access-request' ? confirmBotAccessOnOpen(target.token) : undefined
+      openBotHome(computer, bot, { current, item: botItem, hostBots, onChatOpen })
     },
     [openBotHome]
   )
@@ -290,8 +289,7 @@ function BotLinkResolver({
     settledRef.current = true
     switch (resolution.kind) {
       case 'open': {
-        const match =
-          target.kind === 'bot' ? liveBotMatch(resolution.match, gate) : resolution.match
+        const match = liveBotMatch(resolution.match, gate, target.kind === 'access-request')
         if (thread) {
           onOpenThread(match.hostId)
           return

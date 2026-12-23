@@ -268,12 +268,24 @@ export function liveAlternate(
   return fallback
 }
 
-export function liveBotMatch(match: BotLinkMatch, routes: BotLinkHostAnswers): BotLinkMatch {
+export function liveBotMatch(
+  match: BotLinkMatch,
+  routes: BotLinkHostAnswers,
+  redeemed = false
+): BotLinkMatch {
   const computer = routes.computers.get(match.hostId)
   if (!computer || routes.clientFor(computer.pairedHostId)?.getState() === 'connected') {
     return match
   }
   const other = liveAlternate(computer, routes, match.bot.id)
+  if (
+    redeemed &&
+    (!other?.runtimeId ||
+      other.runtimeId !== computer.runtimeId ||
+      (!other.peer && other.executionHost !== LOCAL_EXECUTION_HOST_ID))
+  ) {
+    return match
+  }
   const bot = other?.answer.kind === 'bots' && other.answer.bots.find((b) => b.id === match.bot.id)
   return other && bot ? { hostId: other.key, bot } : match
 }

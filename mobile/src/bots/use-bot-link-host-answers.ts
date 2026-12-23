@@ -94,14 +94,15 @@ export function useBotLinkHostAnswers(botId?: string): BotLinkHostAnswers {
       discoveries.current.set(hostId, null)
       setAnswered((previous) => new Map(previous).set(hostId, [unreachable(hostId)]))
     }
-    for (const [hostId, pending] of discoveries.current) {
-      if (!pending || clientFor(hostId)) {
+    for (const hostId of hostIds) {
+      const pending = discoveries.current.get(hostId)
+      if (pending === null || clientFor(hostId)) {
         continue
       }
       // A replacement can be between retries with no registered client or open promise.
       const state = context.getKnownState(hostId)
       if (state === 'disconnected' || (state === null && !context.hasPendingAcquisition(hostId))) {
-        pending.controller?.abort()
+        pending?.controller?.abort()
         unreachableHost(hostId)
       }
     }
@@ -172,7 +173,7 @@ export function useBotLinkHostAnswers(botId?: string): BotLinkHostAnswers {
     ) {
       setWaitOver(true)
     }
-  }, [clients, clientFor, context, ready, answered, hosts])
+  }, [clients, clientFor, context, ready, answered, hosts, hostIds])
 
   const computers = useMemo(
     () =>

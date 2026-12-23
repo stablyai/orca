@@ -59,7 +59,8 @@ export async function locateBotSessionLink(
       const previous = matches.get(botLinkRoute(entry) ?? entry)
       return (
         clientFor(entry.pairedHostId)?.getState() === 'connected' &&
-        (!previous || previous.kind === 'failed' || previous.kind === 'home')
+        previous?.kind !== 'open' &&
+        (previous?.kind !== 'update-needed' || previous.servingHost)
       )
     })
     if (!candidates.length || timeoutMs <= 0) {
