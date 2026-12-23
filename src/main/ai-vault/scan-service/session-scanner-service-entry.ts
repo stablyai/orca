@@ -11,7 +11,6 @@ import {
 } from '../parse-cache/session-parse-cache-persistence'
 import { invalidateSessionParseCacheEntry } from '../parse-cache/session-parse-cache-store'
 import { SessionScannerServiceSearch } from './session-scanner-service-search'
-import { lowerOwnPriorityAfterWindowsStart } from './session-scanner-service-priority'
 import {
   sendAiVaultServiceResult,
   SessionScannerIdleMemoryTrim
@@ -88,6 +87,10 @@ function send(message: AiVaultServiceChildMessage): void {
   process.send?.(message)
 }
 
+function titleKey(request: { agent: string; sessionId: string }): string {
+  return `${request.agent}\0${request.sessionId}`
+}
+
 // Pages go out inside the request, so a cancel still aborts them and invalidations wait until they finish.
 async function executeRequest(request: AiVaultServiceRequest): Promise<void> {
   const controller = new AbortController()
@@ -153,7 +156,7 @@ async function computeRequest(
       value: await readAiVaultSessionTitlesFromFiles(requests, {
         signal,
         cache: {
-          get: (entry) => titleIndex.get(`${entry.agent}\0${entry.sessionId}`) ?? null,
+          get: (entry) => titleIndex.get(titleKey(entry)) ?? null,
           set: (title) => cacheServiceTitle(titleIndex, title)
         }
       })
@@ -261,7 +264,6 @@ process.on('message', (raw: AiVaultServiceParentMessage) => {
       sessionSearch.apply(raw.sessionSearch)
     }
     send({ type: 'ready', protocol: AI_VAULT_SERVICE_PROTOCOL_VERSION, pid: process.pid })
-    lowerOwnPriorityAfterWindowsStart()
     return
   }
   if (!initialized || shuttingDown) {

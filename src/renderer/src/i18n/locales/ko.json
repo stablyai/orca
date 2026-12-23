@@ -27553,6 +27553,7 @@
       "savedBranchRecipeGlobal": "브랜치 이름 레시피를 전역 기본값으로 저장했습니다."
     },
     "remoteError": {
+      "trackingIncomplete": "푸시했습니다. 다시 푸시하기 전에 이 브랜치의 업스트림 설정을 확인하세요.",
       "submodule": {
         "namedRemoteChanged": "'{{name}}' 하위 모듈에 원격 변경 사항이 있습니다. 하위 모듈 내에서 풀한 후 다시 시도하세요.",
         "remoteChanged": "하위 모듈에 원격 변경 사항이 있습니다. 하위 모듈 내에서 풀한 후 다시 시도하세요.",
