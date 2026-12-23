@@ -6418,7 +6418,8 @@
       "updateLinearIssueFailed": "Échec de la mise à jour de l'issue Linear",
       "updateReviewThreadFailed": "Échec de la mise à jour du fil de revue",
       "updateViewedStateFailed": "Échec de la mise à jour de l'état consulté",
-      "openWorkspace": "Ouvrir l’espace de travail"
+      "openWorkspace": "Ouvrir l’espace de travail",
+      "updateGiteaItemFailed": "Échec de la mise à jour de l'élément Gitea"
     },
     "itemDetailContent": {
       "checks": "Vérifications",
@@ -6515,12 +6516,7 @@
       "team": "Équipe",
       "updated": "Mis à jour",
       "newest": "Plus récents",
-      "pullRequests": "Pull requests",
-      "giteaOpenDescription": "Issues et pull requests ouvertes",
-      "giteaAssignedDescription": "Issues et pull requests ouvertes qui vous sont assignées",
-      "giteaCreatedDescription": "Issues et pull requests ouvertes créées par vous",
-      "giteaClosedDescription": "Issues et pull requests fermées",
-      "giteaDescription": "Issues et pull requests"
+      "pullRequests": "Pull requests"
     },
     "pickerProjection": {
       "allRepos": "Tous les dépôts",
@@ -6680,8 +6676,7 @@
       "noMergedPullRequests": "Aucune pull request fusionnée",
       "noOpenIssues": "Aucune issue ouverte",
       "noOpenPullRequests": "Aucune pull request ouverte",
-      "nothingForYou": "Rien ne vous est assigné",
-      "noGiteaTasks": "Aucune tâche Gitea"
+      "nothingForYou": "Rien ne vous est assigné"
     },
     "tasksCreateDrawers": {
       "tasksComputerKeyHint": "Votre clé est stockée sur l’ordinateur qu’Orca utilise pour les tâches.",

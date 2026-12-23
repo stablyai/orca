@@ -45,6 +45,8 @@ export type TaskListReadInput = Pick<
   | 'selectedLinearWorkspaceId'
 > & {
   client: RpcClient
+  giteaFilter?: GiteaWorkItemFilter
+  giteaView?: GiteaView
   gitlabFilter?: GitLabFilter
   gitlabView?: GitLabView
   jiraFilter?: JiraIssueFilter
@@ -174,12 +176,16 @@ export async function readTaskListRows(
     }
   }
   if (provider === 'gitea') {
-    const view = { view: input.giteaView, filter: input.giteaFilter }
+    const list = {
+      view: input.giteaView ?? 'all',
+      filter: input.giteaFilter ?? 'all',
+      query: appliedQuery.trim()
+    }
     return readEachRepo(
       repos,
       live,
       translate('tasks.taskListRead.giteaLoadFailed', 'Failed to load Gitea tasks'),
-      async (repo) => ({ items: await readGiteaRepoTasks(client, repo, view) })
+      async (repo) => ({ items: await readGiteaRepoTasks(client, repo, list) })
     )
   }
   if (input.gitlabView === 'todos') {

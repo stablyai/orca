@@ -92,9 +92,11 @@ function TaskRows({
     githubTotalPages,
     handleGitHubPageChange,
     insets,
+    giteaItemDetailSupported,
     listsGitHub,
     loadMoreTaskStreams,
     loading,
+    openWorkspaceCreate,
     refreshTasks,
     refreshing,
     retryGitHubPage,
@@ -140,12 +142,16 @@ function TaskRows({
     (item: TaskItem) => {
       if (item.provider === 'gitlabTodo') {
         void openExternalLink(item.source.targetUrl)
-      } else if (taskUiReady) {
+      } else if (!taskUiReady) {
         // The last list, kept before Tasks is ready, is read-only.
+      } else if (item.provider === 'gitea' && !giteaItemDetailSupported) {
+        // Older hosts have no Gitea detail read for phones.
+        openWorkspaceCreate(item)
+      } else {
         setActionItem(item)
       }
     },
-    [setActionItem, taskUiReady]
+    [giteaItemDetailSupported, openWorkspaceCreate, setActionItem, taskUiReady]
   )
   const extraData = useMemo(
     () => [colorScheme, workspaceFor, openItem],

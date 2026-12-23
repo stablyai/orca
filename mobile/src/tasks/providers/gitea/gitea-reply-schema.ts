@@ -10,6 +10,7 @@ const giteaWorkItemRow = z.looseObject({
   state: z.enum(['open', 'closed', 'merged']),
   url: z.string(),
   updatedAt: z.string(),
+  createdAt: salvagedOptional('createdAt', z.string()),
   draft: salvagedOptional('draft', z.boolean()),
   author: salvagedOptional('author', z.looseObject({ login: z.string() }))
 })

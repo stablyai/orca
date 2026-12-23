@@ -6156,7 +6156,8 @@
       "updateLinearIssueFailed": "Linear Issue の更新に失敗しました",
       "updateReviewThreadFailed": "レビュースレッドの更新に失敗しました",
       "updateViewedStateFailed": "既読状態の更新に失敗しました",
-      "openWorkspace": "ワークスペースを開く"
+      "openWorkspace": "ワークスペースを開く",
+      "updateGiteaItemFailed": "Gitea 項目の更新に失敗しました"
     },
     "itemDetailContent": {
       "checks": "チェック",
