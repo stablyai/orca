@@ -10,12 +10,10 @@ import {
 } from '../../../src/shared/bots/bot-notification-pane-keys'
 import type { BotPanelOpen } from '../bots/MobileBotPanel'
 import {
-  BOT_ITEMS_OPEN_PANE_KEY,
   BOT_ITEMS_RESTORED_PARAM,
   botItemsPageKey,
   botItemsPageOpenParam,
   isBotItemsPageInFront,
-  readBotSettingsPaneKey,
   useCoverUntilBotItemsPage,
   useBotItemsPagePublished
 } from '../bots/bot-items-page-host'
@@ -53,6 +51,7 @@ import type { MobileNewTabBotActions } from './tabs/MobileNewTabSheet'
 import { BOT_ITEMS_LIST_REQUEST, type MobileSessionItemLink } from './mobile-session-item-target'
 import { SESSION_PANE_INTENT_PARAM } from './session-pane-intent'
 import { useSessionRouteRequest } from './use-session-route-request'
+import { useBotPaneRequestOpen } from './use-bot-pane-request-open'
 import { useOpenMobileSession } from './use-open-mobile-session'
 import { ITEM_ONLY_PARAM } from '../navigation/host-stack-navigation'
 
@@ -246,27 +245,14 @@ export function useMobileSessionBot(
       openBotPanel(list ? ITEMS_LIST : { access: accessId, ...(only ? { only: true } : {}) })
     }
   }, [accessId, access, openBotPanel])
-  // An item question's push or cold/handed-off Items route opens once the bot is read.
-  const openedPaneRequest = useRef<typeof paneRequest>(null)
-  useEffect(() => {
-    if (!itemsOnPhone || openedPaneRequest.current === paneRequest) {
-      return
-    }
-    const itemUid = botItemUidOfPaneKey(paneRequest?.value)
-    if (itemUid) {
-      openedPaneRequest.current = paneRequest
-      openBotPanel(
-        initial?.paneRequest === paneRequest ? { item: itemUid, only: true } : { item: itemUid }
-      )
-    } else if (paneRequest?.value === BOT_ITEMS_OPEN_PANE_KEY) {
-      openedPaneRequest.current = paneRequest
-      openBotPanelWithOptions(ITEMS_LIST, { restored: true })
-    } else if (readBotSettingsPaneKey(paneRequest?.value)) {
-      openedPaneRequest.current = paneRequest
-      // A row's menu opens settings over the chat beneath, so their Back returns to it in one step.
-      openBotPanel({ settings: undefined, fromChat: true })
-    }
-  }, [paneRequest, itemsOnPhone, initial, openBotPanel, openBotPanelWithOptions])
+  useBotPaneRequestOpen({
+    paneRequest,
+    itemsOnPhone,
+    initial,
+    itemsList: ITEMS_LIST,
+    openBotPanel,
+    openBotPanelWithOptions
+  })
   const coverBot = useCoverUntilBotItemsPage(
     pageKey,
     Boolean(initial?.accessId || botItemUidOfPaneKey(initial?.paneRequest?.value))

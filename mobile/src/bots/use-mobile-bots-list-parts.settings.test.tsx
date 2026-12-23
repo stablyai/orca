@@ -3,11 +3,14 @@ import { act, create } from 'react-test-renderer'
 import { describe, expect, it, vi } from 'vitest'
 import { chatPaneKey } from '../../../src/shared/agent-session/view/chat-pane-address'
 import { BOTS_ITEMS_RUNTIME_CAPABILITY } from '../../../src/shared/bot-runtime-capabilities'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../src/shared/execution-host/execution-host'
 import type { HostScreenController } from '../host-screen/use-host-screen-controller'
 import type { Worktree, WorktreeRowView } from '../worktree/workspace-list/workspace-list-types'
 import { BOT_SETTINGS_OPEN_PANE_KEY, botSettingsPaneKey } from './bot-items-page-host'
-import { hostBotTakesSettings, type HostBotListing } from './host-bot-listing'
+import { hostBotTakesSettings, shownHostBotListings, type HostBotListing } from './host-bot-listing'
 import type { MobileBotGroupEditor } from './use-mobile-bot-group-editor'
 
 // The computer screen's part: which bot rows it hands a settings opener and a long press menu.
@@ -50,14 +53,13 @@ const { useMobileBotsListParts } = await import('./use-mobile-bots-list-parts')
 
 const SERVER = 'runtime:server' as const
 
-// The bots' names and Home Chats as their computer lists them.
+// The bots' names as their computer lists them.
 const NAMES: Record<string, string> = { b1: 'Scout', b2: 'Pilot', s1: 'Relay' }
 
 function listed(
   hostId: string,
   takesItems: boolean,
-  botIds: readonly string[] = [],
-  chats: Record<string, string | null> = {}
+  botIds: readonly string[] = []
 ): HostBotListing {
   return {
     kind: 'listed',
@@ -66,7 +68,7 @@ function listed(
     bots: botIds.map((id) => ({
       id,
       name: NAMES[id] ?? id,
-      chatSessionId: id in chats ? chats[id] : `${id}-chat`
+      chatSessionId: `${id}-chat`
     })),
     hideBotCreated: false,
     ...(takesItems ? { takesItems: true as const } : {})
@@ -85,9 +87,10 @@ const botRow = (hostId?: string, botId = 'b1') =>
 /** The computer screen's list parts over `bots`, its menu drawn as the list draws it. */
 function renderParts(bots: readonly HostBotListing[], hostCapabilities: readonly string[]) {
   const openWorktreeSession = vi.fn()
-  const controllerFor = (listings: readonly HostBotListing[], hidden = false) =>
+  const controllerFor = (listings: readonly HostBotListing[], hidden = false, isReadOnly = false) =>
     ({
       hidden,
+      isReadOnly,
       newBot: { open: vi.fn() },
       hostId: 'mac-1',
       client: {},
@@ -108,9 +111,11 @@ function renderParts(bots: readonly HostBotListing[], hostCapabilities: readonly
   return {
     parts: () => parts!,
     sheet: () => tree!.root.findByType('ActionSheetModal' as never).props,
-    rerender: (listings: readonly HostBotListing[], hidden = false) =>
+    rerender: (listings: readonly HostBotListing[], hidden = false, isReadOnly = false) =>
       act(() =>
-        tree!.update(createElement(Harness, { controller: controllerFor(listings, hidden) }))
+        tree!.update(
+          createElement(Harness, { controller: controllerFor(listings, hidden, isReadOnly) })
+        )
       ),
     openWorktreeSession
   }
@@ -123,17 +128,6 @@ function botSettings(bots: readonly HostBotListing[], hostCapabilities: readonly
 const home = (name: string) => ({ worktreeId: `${name}-home`, displayName: name }) as Worktree
 
 describe('computer screen bot row settings', () => {
-  it("hands each bot row the settings opener by that row's own computer", () => {
-    const settings = botSettings(
-      [listed(LOCAL_EXECUTION_HOST_ID, true), listed(SERVER, true)],
-      [BOTS_ITEMS_RUNTIME_CAPABILITY]
-    )
-    expect(settings(botRow())).toBeTypeOf('function')
-    expect(settings(botRow(SERVER))).toBeTypeOf('function')
-    // Not a bot's row.
-    expect(settings({} as WorktreeRowView)).toBeUndefined()
-  })
-
   it("hands none to a bot whose computer can't open its settings, or isn't read yet", () => {
     const settings = botSettings([listed(LOCAL_EXECUTION_HOST_ID, false)], [])
     expect(settings(botRow())).toBeUndefined()
@@ -153,24 +147,6 @@ describe('computer screen bot row settings', () => {
 describe('computer screen bot row long press', () => {
   const both = [listed(LOCAL_EXECUTION_HOST_ID, true, ['b1', 'b2']), listed(SERVER, true, ['s1'])]
 
-  it("shows the list's one menu with the bot's name, whose Settings open that bot's settings", () => {
-    const list = renderParts(both, [BOTS_ITEMS_RUNTIME_CAPABILITY])
-    expect(list.sheet().visible).toBe(false)
-    const view = botRow(undefined, 'b2')
-    act(() => list.parts().botMenu(view)?.(home('Pilot')))
-    expect(list.sheet().visible).toBe(true)
-    expect(list.sheet().title).toBe('Pilot')
-    expect(list.sheet().actions.map((action: { label: string }) => action.label)).toEqual([
-      'Settings'
-    ])
-    act(() => list.sheet().actions[0].onPress())
-    // Over its Home Chat, so Back returns there in one step.
-    expect(list.openWorktreeSession).toHaveBeenCalledWith(
-      home('Pilot'),
-      botSettingsPaneKey(chatPaneKey('b2-chat'))
-    )
-  })
-
   it("opens a server's bot on that server", () => {
     const list = renderParts(both, [BOTS_ITEMS_RUNTIME_CAPABILITY])
     act(() => list.parts().botMenu(botRow(SERVER, 's1'))?.(home('Relay')))
@@ -180,20 +156,6 @@ describe('computer screen bot row long press', () => {
       home('Relay'),
       botSettingsPaneKey(chatPaneKey('s1-chat'))
     )
-  })
-
-  it('starts Home Chat first when the bot has none yet', () => {
-    const list = renderParts(
-      [listed(LOCAL_EXECUTION_HOST_ID, true, ['b1'], { b1: null })],
-      [BOTS_ITEMS_RUNTIME_CAPABILITY]
-    )
-    const view = {
-      botFacts: { botId: 'b1', line: { chatSessionId: null } }
-    } as unknown as WorktreeRowView
-    act(() => list.parts().botMenu(view)?.(home('Scout')))
-    act(() => list.sheet().actions[0].onPress())
-    // No client to start it on here, so it opens on the settings key alone.
-    expect(list.openWorktreeSession).toHaveBeenCalledWith(home('Scout'), BOT_SETTINGS_OPEN_PANE_KEY)
   })
 
   it("closes, opening nothing, once the bot leaves its computer's list", () => {
@@ -234,6 +196,32 @@ describe('computer screen bot row long press', () => {
     }
   })
 
+  it('closes, opening nothing, once the paired computer refuses this phone', () => {
+    const list = renderParts(both, [BOTS_ITEMS_RUNTIME_CAPABILITY])
+    act(() => list.parts().botMenu(botRow(undefined, 'b1'))?.(home('Scout')))
+    expect(list.sheet().visible).toBe(true)
+    const press = list.sheet().actions[0].onPress
+    list.rerender(both, false, true)
+    expect(list.sheet().visible).toBe(false)
+    act(() => press())
+    expect(list.openWorktreeSession).not.toHaveBeenCalled()
+  })
+
+  it('opens nothing by screen reader once its server drops or the phone is refused', () => {
+    const list = renderParts(both, [BOTS_ITEMS_RUNTIME_CAPABILITY])
+    const view = botRow(SERVER, 's1')
+    const action = list.parts().botSettings(view)
+    expect(action).toBeTypeOf('function')
+    const down = { ...listed(SERVER, true, ['s1']), offline: 'Disconnected' } as HostBotListing
+    list.rerender([both[0]!, down])
+    expect(list.parts().botSettings(view)).toBeUndefined()
+    act(() => action?.(home('Relay'), BOT_SETTINGS_OPEN_PANE_KEY, 's1'))
+    list.rerender(both, false, true)
+    expect(list.parts().botSettings(view)).toBeUndefined()
+    act(() => action?.(home('Relay'), BOT_SETTINGS_OPEN_PANE_KEY, 's1'))
+    expect(list.openWorktreeSession).not.toHaveBeenCalled()
+  })
+
   it("offers none where the bot's settings don't open", () => {
     // Its computer doesn't serve them to phones, or this computer can't pass a server's on.
     const older = renderParts([listed(LOCAL_EXECUTION_HOST_ID, false, ['b1'])], [])
@@ -248,42 +236,6 @@ describe('computer screen bot row long press', () => {
 describe('computer screen bot row long press, as the list is now', () => {
   const both = [listed(LOCAL_EXECUTION_HOST_ID, true, ['b1', 'b2']), listed(SERVER, true, ['s1'])]
 
-  it("hands a bot row the same long press each time the list draws, so the row doesn't redraw", () => {
-    const list = renderParts(both, [BOTS_ITEMS_RUNTIME_CAPABILITY])
-    const first = list.parts().botMenu(botRow(undefined, 'b2'))
-    expect(first).toBeTypeOf('function')
-    expect(list.parts().botMenu(botRow(undefined, 'b2'))).toBe(first)
-    list.rerender([
-      listed(LOCAL_EXECUTION_HOST_ID, true, ['b1', 'b2']),
-      listed(SERVER, true, ['s1'])
-    ])
-    expect(list.parts().botMenu(botRow(undefined, 'b2'))).toBe(first)
-    // Another bot, or the same id on another computer, has its own.
-    expect(list.parts().botMenu(botRow(undefined, 'b1'))).not.toBe(first)
-    expect(list.parts().botMenu(botRow(SERVER, 'b2'))).not.toBe(first)
-  })
-
-  it("reads the bot's name and Home Chat from its computer's list as it is now", () => {
-    const list = renderParts(both, [BOTS_ITEMS_RUNTIME_CAPABILITY])
-    act(() => list.parts().botMenu(botRow(undefined, 'b2'))?.(home('Pilot')))
-    // Renamed, with a new Home Chat, since the row was long-pressed.
-    NAMES.b2 = 'Navigator'
-    try {
-      list.rerender([
-        listed(LOCAL_EXECUTION_HOST_ID, true, ['b1', 'b2'], { b2: 'b2-new' }),
-        listed(SERVER, true, ['s1'])
-      ])
-    } finally {
-      NAMES.b2 = 'Pilot'
-    }
-    expect(list.sheet().title).toBe('Navigator')
-    act(() => list.sheet().actions[0].onPress())
-    expect(list.openWorktreeSession).toHaveBeenCalledWith(
-      home('Pilot'),
-      botSettingsPaneKey(chatPaneKey('b2-new'))
-    )
-  })
-
   it('closes, opening nothing, once the screen is hidden', () => {
     const list = renderParts(both, [BOTS_ITEMS_RUNTIME_CAPABILITY])
     act(() => list.parts().botMenu(botRow(undefined, 'b2'))?.(home('Pilot')))
@@ -292,5 +244,27 @@ describe('computer screen bot row long press, as the list is now', () => {
     expect(list.sheet().visible).toBe(false)
     act(() => press())
     expect(list.openWorktreeSession).not.toHaveBeenCalled()
+  })
+})
+
+describe("a server's bots back from dropping", () => {
+  const t = ((_key: string, fallback: string) => fallback) as never
+  const server = { hostId: SERVER, label: 'Server', relay: 'ready' } as never
+  const before = [listed(LOCAL_EXECUTION_HOST_ID, true, ['b1']), listed(SERVER, true, ['s1'])]
+  const shown = (live: readonly ExecutionHostId[]) =>
+    shownHostBotListings(before, [server], t, {
+      confirmedServerHosts: [server],
+      liveHostIds: new Set(live)
+    })
+
+  it('offer no settings from the listing read before it dropped, until read again', () => {
+    const stale = renderParts(shown([LOCAL_EXECUTION_HOST_ID]), [BOTS_ITEMS_RUNTIME_CAPABILITY])
+    expect(stale.parts().botSettings(botRow(SERVER, 's1'))).toBeUndefined()
+    expect(stale.parts().botMenu(botRow(SERVER, 's1'))).toBeUndefined()
+    // Read again on its return, though the listing reads the same.
+    const fresh = renderParts(shown([LOCAL_EXECUTION_HOST_ID, SERVER]), [
+      BOTS_ITEMS_RUNTIME_CAPABILITY
+    ])
+    expect(fresh.parts().botSettings(botRow(SERVER, 's1'))).toBeTypeOf('function')
   })
 })

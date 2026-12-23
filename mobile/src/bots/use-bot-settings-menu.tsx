@@ -23,6 +23,11 @@ export function useBotSettingsMenu<T>(resolve: (pressed: T) => BotSettingsMenuTa
   if (pressed && !target) {
     setPressed(null)
   }
+  // The name stays on the sheet as it slides away, until the next bot's replaces it.
+  const [title, setTitle] = useState<string>()
+  if (target && target.title !== title) {
+    setTitle(target.title)
+  }
   // The sheet is a native modal: it would stay over the screen that covers this one.
   useFocusEffect(useCallback(() => () => setPressed(null), []))
   // Stable, so memoized rows that hold it don't redraw with the list.
@@ -34,7 +39,7 @@ export function useBotSettingsMenu<T>(resolve: (pressed: T) => BotSettingsMenuTa
   const sheet = (
     <ActionSheetModal
       visible={target !== undefined}
-      title={target?.title}
+      title={target?.title ?? title}
       onClose={() => setPressed(null)}
       actions={[
         {

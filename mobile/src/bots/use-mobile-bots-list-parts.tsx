@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useRef, type ReactElement, type RefObject } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  type ReactElement,
+  type RefObject
+} from 'react'
 import type { HostInstance } from 'react-native'
 import { chatPaneKey } from '../../../src/shared/agent-session/view/chat-pane-address'
 import {
@@ -90,29 +97,56 @@ export function useMobileBotsListParts(
     },
     [openWorktreeSession, navigationSeqRef, client, hostCapabilities]
   )
-  /** A bot row's settings, where its computer opens them for phones; none until known. */
-  const botSettings = (view: WorktreeRowView) =>
-    view.botFacts &&
-    hostBotTakesSettings(bots, hostCapabilities, view.botFacts.host?.id ?? LOCAL_EXECUTION_HOST_ID)
-      ? openBotChat
+  // Offline, or refused by the paired computer: no bot row opens its settings.
+  const offline = isConnectionOutage(controller.connectionVerdict) || controller.isReadOnly
+  /** The listed bot whose settings open from its row now, by the one rule its long press and its
+   *  screen reader action share: its computer's list is up and serves them, and the paired computer
+   *  is reached, accepts this phone, and passes a server's on. */
+  const settingsBot = (botHostId: ExecutionHostId, botId: string) => {
+    const listing = bots.find((entry) => entry.hostId === botHostId)
+    return listing?.kind === 'listed' &&
+      listing.offline === undefined &&
+      !offline &&
+      hostBotTakesSettings(bots, hostCapabilities, botHostId)
+      ? listing.bots.find((each) => each.id === botId)
       : undefined
-  const offline = isConnectionOutage(controller.connectionVerdict)
+  }
+  // Read again as a row's action runs: a memoized row holds the action from an earlier render.
+  const latest = useRef({ settingsBot, openBotChat })
+  useLayoutEffect(() => {
+    latest.current = { settingsBot, openBotChat }
+  })
+  // One settings action per bot, kept, as its long press is.
+  const settingsActions = useRef(
+    new Map<string, (item: Worktree, paneKey: string, botId: string) => void>()
+  )
+  /** A bot row's settings (its screen reader action), where they open now; none until known. */
+  const botSettings = (view: WorktreeRowView) => {
+    const facts = view.botFacts
+    const botHostId = facts?.host?.id ?? LOCAL_EXECUTION_HOST_ID
+    if (!facts || !settingsBot(botHostId, facts.botId)) {
+      return undefined
+    }
+    const key = `${botHostId}\0${facts.botId}`
+    let action = settingsActions.current.get(key)
+    if (!action) {
+      action = (item: Worktree, paneKey: string, botId: string) => {
+        const now = latest.current
+        if (now.settingsBot(botHostId, botId)) {
+          now.openBotChat(item, paneKey, botId)
+        }
+      }
+      settingsActions.current.set(key, action)
+    }
+    return action
+  }
   // The list's one menu for a long-pressed bot, found again in its computer's listing as it is now:
   // its name and Home Chat are the listing's now, not the row's when it was pressed.
   const settingsMenu = useBotSettingsMenu(
     (pressed: { item: Worktree; hostId: ExecutionHostId; botId: string }) => {
-      const listing = bots.find((entry) => entry.hostId === pressed.hostId)
-      const bot =
-        listing?.kind === 'listed' && listing.offline === undefined
-          ? listing.bots.find((each) => each.id === pressed.botId)
-          : undefined
-      // Gone from its computer's list, or that computer down or older: no menu, never another's.
-      if (
-        !bot ||
-        offline ||
-        controller.hidden ||
-        !hostBotTakesSettings(bots, hostCapabilities, pressed.hostId)
-      ) {
+      const bot = settingsBot(pressed.hostId, pressed.botId)
+      // Gone, a computer down, refusing or older, or the screen hidden: no menu, never another's.
+      if (!bot || controller.hidden) {
         return undefined
       }
       const chatPane = bot.chatSessionId ? chatPaneKey(bot.chatSessionId) : undefined
@@ -124,10 +158,10 @@ export function useMobileBotsListParts(
   )
   // One long press per bot, kept, so a memoized row that holds it doesn't redraw with the list.
   const menus = useRef(new Map<string, (item: Worktree) => void>())
-  /** A bot row's long press: the menu with its settings, where they open; none while offline. */
+  /** A bot row's long press: the menu with its settings, where they open now. */
   const botMenu = (view: WorktreeRowView) => {
     const facts = view.botFacts
-    if (!facts || !botSettings(view) || offline) {
+    if (!facts || !botSettings(view)) {
       return undefined
     }
     const botHostId = facts.host?.id ?? LOCAL_EXECUTION_HOST_ID

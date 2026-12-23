@@ -126,7 +126,8 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
   if (seeded) {
     setFolds(seeded)
   }
-  if (rows.length === 0) {
+  // A search that finds none keeps its menu where it is, never dropping it to come back by itself.
+  if (rows.length === 0 && !narrowed) {
     return null
   }
   const botRow = (row: HomeBotRow, nested?: 'middle' | 'last') => (

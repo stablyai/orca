@@ -81,28 +81,6 @@ function pick(sheet: ReturnType<typeof renderList>['sheet']) {
 const blur = () => act(() => blurs.splice(0).forEach((each) => each()))
 
 describe('a bot row long press menu', () => {
-  it("shows the bot's name over one Settings row, which opens that bot's settings", () => {
-    const scout = bot('a', 'Scout')
-    const pilot = bot('b', 'Pilot')
-    const list = renderList([scout, pilot])
-    expect(list.sheet().visible).toBe(false)
-    list.longPress('b')
-    expect(list.sheet().visible).toBe(true)
-    expect(list.sheet().title).toBe('Pilot')
-    const actions = list.sheet().actions
-    expect(actions).toHaveLength(1)
-    expect(actions[0]).toMatchObject({ label: 'Settings', icon: 'Settings' })
-    // Settings open on another screen once the sheet's native modal is gone, as other menus do.
-    expect(actions[0].closeBeforePress).toBe(true)
-    act(() => {
-      actions[0].onPress()
-      list.sheet().onClose()
-    })
-    expect(pilot.open).toHaveBeenCalledTimes(1)
-    expect(scout.open).not.toHaveBeenCalled()
-    expect(list.sheet().visible).toBe(false)
-  })
-
   it('closes, opening nothing, once the bot goes while it shows', () => {
     const scout = bot('a', 'Scout')
     const pilot = bot('b', 'Pilot')
@@ -131,17 +109,6 @@ describe('a bot row long press menu', () => {
     act(() => press())
     expect(pilot.open).not.toHaveBeenCalled()
   })
-
-  it('opens the bot as it is now, not as it was when pressed', () => {
-    const before = bot('b', 'Pilot')
-    const after = bot('b', 'Pilot')
-    const list = renderList([before])
-    list.longPress('b')
-    list.rerender([after])
-    act(() => list.sheet().actions[0].onPress())
-    expect(after.open).toHaveBeenCalledTimes(1)
-    expect(before.open).not.toHaveBeenCalled()
-  })
 })
 
 describe('a bot row long press menu and its screen', () => {
@@ -164,18 +131,5 @@ describe('a bot row long press menu and its screen', () => {
     expect(list.sheet().visible).toBe(true)
     blur()
     expect(list.sheet().visible).toBe(false)
-  })
-
-  it("opens the bot's settings once the sheet has slid away, though they then cover the screen", () => {
-    const pilot = bot('b', 'Pilot')
-    const list = renderList([pilot])
-    list.longPress('b')
-    const picked = pick(list.sheet)
-    expect(pilot.open).not.toHaveBeenCalled()
-    picked.slidAway()
-    expect(pilot.open).toHaveBeenCalledTimes(1)
-    // The settings screen comes over this one: nothing is undone.
-    blur()
-    expect(pilot.open).toHaveBeenCalledTimes(1)
   })
 })

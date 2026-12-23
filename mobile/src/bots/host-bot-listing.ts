@@ -183,6 +183,9 @@ export type ShownHostBotListingsOptions = {
   confirmedServerHosts?: readonly MobileRelayHost[] | null
   hydratedServerIds?: ReadonlySet<ExecutionHostId>
   failedHostIds?: ReadonlySet<ExecutionHostId>
+  /** Servers read on this connection since they last came back; any other's listing is from before
+   *  it dropped, so it offers no settings until read again. */
+  liveHostIds?: ReadonlySet<ExecutionHostId>
   relaysCreate?: boolean
   localHostLabel?: string
 }
@@ -206,6 +209,23 @@ function serverUnreachableReason(host: MobileRelayHost): HostBotUnreachableReaso
     : 'disconnected'
 }
 
+/** A server's listing without the settings offer it was read with, when it was read before the
+ *  server last dropped: the offer waits for a read on this return. */
+function liveSettingsOffer(
+  listing: HostBotListing | undefined,
+  liveHostIds: ReadonlySet<ExecutionHostId> | undefined
+): HostBotListing | undefined {
+  if (
+    listing?.kind !== 'listed' ||
+    !listing.takesItems ||
+    liveHostIds?.has(listing.hostId) !== false
+  ) {
+    return listing
+  }
+  const { takesItems: _takesItems, ...before } = listing
+  return before
+}
+
 /** What the list shows of each host's last read: this computer first, then each server in the
  *  desktop's order. A down server keeps its last read, dimmed, while the desktop still lists the
  *  same install; confirmed un-listed servers carry their reason; unconfirmed stored hosts never
@@ -216,7 +236,8 @@ export function shownHostBotListings(
   t: Translate,
   options: ShownHostBotListingsOptions = {}
 ): HostBotListing[] {
-  const { confirmedServerHosts, hydratedServerIds, failedHostIds, localHostLabel } = options
+  const { confirmedServerHosts, hydratedServerIds, failedHostIds, liveHostIds, localHostLabel } =
+    options
   const byHost = new Map(stored.map((l) => [l.hostId, l]))
   const storedLocal = byHost.get(LOCAL_EXECUTION_HOST_ID)
   const local: HostBotListing | undefined =
@@ -230,7 +251,7 @@ export function shownHostBotListings(
   const listedServers = confirmedServerHosts ?? serverHosts
   const servers = listedServers.flatMap((host): HostBotListing[] => {
     const named = { hostId: host.hostId, hostLabel: host.label }
-    const last = byHost.get(host.hostId)
+    const last = liveSettingsOffer(byHost.get(host.hostId), liveHostIds)
     const kept =
       (last?.kind === 'listed' || last?.kind === 'update-needed') &&
       last.installationId !== host.installationId
