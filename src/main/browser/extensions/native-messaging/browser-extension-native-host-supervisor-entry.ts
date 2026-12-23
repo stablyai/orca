@@ -1,20 +1,21 @@
 import { dirname } from 'node:path'
 import { spawnProcess } from '@orca/process-host'
 import { assignHostProcessToStrictKillOnCloseJob } from '../../../windows/windows-pty-job'
+import { restoreNativeHostEnv } from './browser-extension-native-host-supervisor-launch'
 
 // The supervisor joins its job before the native host can create descendants.
 process.once('disconnect', () => process.exit(0))
 
-function failStartup(error: unknown): void {
+function failStartup(error: unknown, hostFailed = false): void {
   console.error('[browser-extensions] Native host supervisor:', error)
   if (process.connected && process.send) {
-    process.send({ type: 'error' }, () => process.exit(1))
+    process.send({ type: 'error', hostFailed }, () => process.exit(1))
   } else {
     process.exit(1)
   }
 }
 
-const [runAsNode, program, ...args] = process.argv.slice(2)
+const [encodedHostEnv, program, ...args] = process.argv.slice(2)
 if (
   process.platform !== 'win32' ||
   !process.connected ||
@@ -23,17 +24,12 @@ if (
 ) {
   failStartup('Strict process ownership is unavailable.')
 } else {
-  const env = { ...process.env }
-  if (runAsNode) {
-    env.ELECTRON_RUN_AS_NODE = runAsNode
-  } else {
-    delete env.ELECTRON_RUN_AS_NODE
-  }
   try {
+    const env = restoreNativeHostEnv(process.env, encodedHostEnv)
     const host = spawnProcess({ program, args, cwd: dirname(program), env, stdio: 'inherit' })
     let announced = false
     let exitCode: number | undefined
-    host.once('error', failStartup)
+    host.once('error', (error) => failStartup(error, true))
     host.once('spawn', () => {
       if (!process.connected || !process.send) {
         process.exit(1)
@@ -55,6 +51,6 @@ if (
       }
     })
   } catch (error) {
-    failStartup(error)
+    failStartup(error, true)
   }
 }

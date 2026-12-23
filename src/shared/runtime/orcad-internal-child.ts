@@ -12,6 +12,7 @@ export const ORCA_INTERNAL_CHILD_NAMES = [
   'utility-worker-host-entry',
   'plugin-host-entry',
   'wsl-transcript-fs-process-entry',
+  'browser-extension-native-host-supervisor-entry',
   'run-script',
   'stdio-bridge',
   'read-readiness-pid',

@@ -199,6 +199,8 @@ export function isCloudTestRunnerInput(file) {
 
 // The package tests (windows) job's "Test Windows-specific boundaries" step runs exactly these files.
 export const WINDOWS_BOUNDARY_TESTS = [
+  'src/main/browser/extensions/native-messaging/browser-extension-native-host-supervisor.win32.test.ts',
+  'src/main/browser/extensions/native-messaging/native-host-supervisor-measure.win32.test.ts',
   'src/main/git/command-runner/git-inherited-output.win32.test.ts',
   'src/main/git/command-runner/git-worker-loss-fences.win32.test.ts',
   'src/main/git/command-runner/process-capture/process-spec-worker-launch.test.ts',
@@ -264,6 +266,7 @@ const WINDOWS_BOUNDARY_PREFIXES = [
   ...NATIVE_RUNTIME_PREFIXES,
   'src/packages/process-host/',
   'src/cli/orchestration/recovery/orchestration-mutation-recovery',
+  'src/main/browser/extensions/native-messaging/',
   'src/main/browser/network/tunnels/remote-browser-socks-client-owner',
   'src/main/cli/command-paths/cli-install-path-format',
   'src/main/cli/launchers/cli-dev-launcher',

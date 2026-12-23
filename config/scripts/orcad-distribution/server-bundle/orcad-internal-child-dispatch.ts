@@ -34,6 +34,9 @@ export async function dispatchOrcadInternalMainChild(
     case 'wsl-transcript-fs-process-entry':
       await import('../../../../src/main/native-chat/transcript-filesystem/process/wsl-transcript-fs-process-entry')
       break
+    case 'browser-extension-native-host-supervisor-entry':
+      await import('../../../../src/main/browser/extensions/native-messaging/browser-extension-native-host-supervisor-entry')
+      break
     case 'run-script': {
       const scriptPath = remainingArgs[0]
       if (!scriptPath) {

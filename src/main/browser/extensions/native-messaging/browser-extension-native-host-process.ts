@@ -8,11 +8,17 @@ import {
   signalProcessTree
 } from '@orca/process-host/process-tree-termination'
 import { getForkedChildEntryPath } from '../../../worker-threads/forked-child-entry-path'
+import { resolveDesktopBunAotRuntimePath } from '../../../../shared/runtime/desktop-bun-aot-runtime'
 import { NATIVE_HOST_ERRORS } from './browser-extension-native-host-errors'
 import {
   createNativeHostMessageReader,
   encodeNativeHostMessage
 } from './browser-extension-native-host-framing'
+import {
+  bunAotSupervisorLaunch,
+  electronSupervisorLaunch,
+  type NativeHostSupervisorLaunch
+} from './browser-extension-native-host-supervisor-launch'
 import { createNativeHostWriteAdmission } from './browser-extension-native-host-write-admission'
 
 /** Chrome's EnsureProcessTerminated: a host gets this long after its stdin closes, then is killed. */
@@ -71,28 +77,59 @@ function forwardStderr(name: string, child: ChildProcessWithoutNullStreams): voi
   child.stderr.on('error', () => {})
 }
 
+class SupervisorStartError extends Error {}
+
+let bunAotSupervisorFailed = false
+
 /** Resolves once the host process is running; rejects with Chrome's start error otherwise. */
-export function startNativeHost(
+export async function startNativeHost(
   launch: NativeHostLaunch,
   handlers: NativeHostHandlers,
   spawn: NativeHostSpawner = spawnProcess
 ): Promise<NativeHostConnection> {
+  if (process.platform !== 'win32') {
+    return startHostProcess(launch, handlers, spawn, null)
+  }
+  const runtimePath = bunAotSupervisorFailed ? null : resolveDesktopBunAotRuntimePath()
+  if (runtimePath) {
+    try {
+      return await startHostProcess(
+        launch,
+        handlers,
+        spawn,
+        bunAotSupervisorLaunch(runtimePath, launch)
+      )
+    } catch (error) {
+      if (!(error instanceof SupervisorStartError)) {
+        throw error
+      }
+      bunAotSupervisorFailed = true
+      console.warn('[browser-extensions] Bun native host supervisor failed; using Electron')
+    }
+  }
+  const entryPath = getForkedChildEntryPath('browser-extension-native-host-supervisor-entry.js')
+  return startHostProcess(launch, handlers, spawn, electronSupervisorLaunch(entryPath, launch))
+}
+
+function startHostProcess(
+  launch: NativeHostLaunch,
+  handlers: NativeHostHandlers,
+  spawn: NativeHostSpawner,
+  supervisor: NativeHostSupervisorLaunch | null
+): Promise<NativeHostConnection> {
   return new Promise((resolve, reject) => {
     let child: ChildProcessWithoutNullStreams
-    const supervised = process.platform === 'win32'
+    const supervised = supervisor !== null
+    const startError = (hostFailed: boolean): Error =>
+      supervised && !hostFailed
+        ? new SupervisorStartError(NATIVE_HOST_ERRORS.failedToStart)
+        : new Error(NATIVE_HOST_ERRORS.failedToStart)
     try {
       child = spawn(
-        supervised
+        supervisor
           ? {
-              program: process.execPath,
-              args: [
-                getForkedChildEntryPath('browser-extension-native-host-supervisor-entry.js'),
-                process.env.ELECTRON_RUN_AS_NODE ?? '',
-                launch.program,
-                ...launch.args
-              ],
+              ...supervisor,
               cwd: dirname(launch.program),
-              env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
               stdio: ['pipe', 'pipe', 'pipe', 'ipc']
             }
           : {
@@ -105,7 +142,7 @@ export function startNativeHost(
       )
     } catch (error) {
       console.warn(`[browser-extensions] Could not start native host ${launch.name}:`, error)
-      reject(new Error(NATIVE_HOST_ERRORS.failedToStart))
+      reject(startError(false))
       return
     }
     let spawned = false
@@ -163,7 +200,7 @@ export function startNativeHost(
       release()
       handlers.onClose(error)
     }
-    const failStartup = (): void => {
+    const failStartup = (hostFailed = false): void => {
       if (ready || closed) {
         return
       }
@@ -171,7 +208,7 @@ export function startNativeHost(
       clearTimeout(startTimer)
       release()
       terminate()
-      reject(new Error(NATIVE_HOST_ERRORS.failedToStart))
+      reject(startError(hostFailed))
     }
     const announceReady = (): void => {
       if (ready || closed) {
@@ -237,7 +274,7 @@ export function startNativeHost(
     })
     child.once('exit', terminate)
     if (supervised) {
-      startTimer = setTimeout(failStartup, START_TIMEOUT_MS)
+      startTimer = setTimeout(() => failStartup(), START_TIMEOUT_MS)
       startTimer.unref()
       child.on('message', (message: unknown) => {
         if (typeof message !== 'object' || message === null || !('type' in message)) {
@@ -246,10 +283,10 @@ export function startNativeHost(
         if (message.type === 'ready') {
           announceReady()
         } else if (message.type === 'error') {
-          failStartup()
+          failStartup('hostFailed' in message && message.hostFailed === true)
         }
       })
-      child.once('close', failStartup)
+      child.once('close', () => failStartup())
     }
     child.stdout.on('data', (chunk: Buffer) => {
       if (!closed) {
