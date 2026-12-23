@@ -24,6 +24,10 @@ export const PARAKEET_V3_LANGUAGES: readonly string[] =
 export const NEMOTRON_DICTATION_LANGUAGES: readonly string[] =
   'ar bg cs da de en es et fi fr hi hr hu it ja ko nl pl pt ro ru sk sv tr uk vi zh'.split(' ')
 
+// Cohere Transcribe 2's 14 languages (2B and Nano). A selected one is sent: Cohere's auto-detect errs more under 4 s.
+export const COHERE_TRANSCRIBE_2_LANGUAGES: readonly string[] =
+  'ar de el en es fr it ja ko nl pl pt vi zh'.split(' ')
+
 /** The code to send the engine, or undefined to let it detect the language itself. */
 export function engineDictationLanguage(
   model: Pick<SpeechModelManifest, 'dictationLanguages'>,

@@ -54,6 +54,18 @@ export function speechModelDescription(
         '{{languages}} languages, including Arabic, Hindi and Japanese.',
         { languages }
       )
+    case 'cohere-transcribe-2.0':
+      return t(
+        'components.settings.voice.models.about.cohereTranscribe2',
+        '{{languages}} languages. Best measured accuracy for French and Portuguese.',
+        { languages }
+      )
+    case 'cohere-transcribe-2.0-nano':
+      return t(
+        'components.settings.voice.models.about.cohereTranscribe2Nano',
+        'Fast. {{languages}} languages, including Arabic and Vietnamese.',
+        { languages }
+      )
     default:
       return undefined
   }
