@@ -419,3 +419,51 @@ it('still classifies untyped rate limits with meter, refusal, or limit-line evid
     usageLimit: {}
   })
 })
+
+it.each([
+  "You've hit your 5-hour limit · resets 1:30pm (UTC)",
+  "API Error: Request rejected (429) · You've hit your 5-hour limit · resets 1:30pm (UTC)",
+  "API Error: Request rejected (429) · Example Gateway: Claude Code: You've hit your 5-hour limit · resets 1:30pm (UTC) (HTTP 429, rate_limit_error)"
+])('reads the five-hour quota behind the Claude Code 429 rejection wrapper (%j)', (result) => {
+  const row = new ClaudeUsageLimits().result({ ...pooledResult, result }, NOW, true, null)
+  expect(readAgentSessionFailureFact(row?.failure)).toMatchObject({
+    kind: 'usageLimitReached',
+    usageLimit: { resetsAt: Date.parse('2026-10-15T13:30:00.000Z') }
+  })
+})
+
+it('reads a wrapped limit line on an untyped rate-limited assistant frame', () => {
+  const row = new ClaudeUsageLimits().assistant(
+    limitAssistant(
+      "API Error: Request rejected (429) · You've hit your session limit · resets 2am (UTC)"
+    ),
+    NOW
+  )
+  expect(readAgentSessionFailureFact(row?.failure)).toMatchObject({
+    kind: 'usageLimitReached',
+    usageLimit: { window: 'session', resetsAt: Date.parse('2026-10-15T02:00:00.000Z') }
+  })
+})
+
+it('still leaves a wrapped ordinary throttle and a typed non-quota error alone', () => {
+  const limits = new ClaudeUsageLimits()
+  expect(
+    limits.result(
+      { ...pooledResult, result: 'API Error: Request rejected (429) · overloaded' },
+      NOW,
+      true,
+      null
+    )
+  ).toBeNull()
+  expect(
+    limits.assistant(
+      {
+        ...limitAssistant(
+          "API Error: Request rejected (429) · You've hit your session limit · resets 2am (UTC)"
+        ),
+        api_error: 'authentication_failed'
+      },
+      NOW
+    )
+  ).toBeNull()
+})

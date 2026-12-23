@@ -31,10 +31,34 @@ const RESET =
   /\bresets (?:([A-Z][a-z]{2}) (\d{1,2})(?:, (\d{4}))?(?:,| at) )?(\d{1,2})(?::(\d{2}))? ?(am|pm)\b(?: \(([^)]+)\))?/i
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
 const DAY_MS = 24 * 60 * 60 * 1000
+const REJECTION_PREFIX = /^API Error:?\s*[^·:\u2013\u2014\n]{0,200}?(?:\u00b7|\u2013|\u2014|-)\s*/i
+const PROVIDER_LABELS =
+  /^[A-Za-z][A-Za-z0-9 ._'-]{0,80}: [A-Za-z][A-Za-z0-9 ._'-]{0,80}: (?=[A-Za-z'\u2019])/
+const TYPED_TRAILER = /\s*\((?:HTTP [45]\d\d[^)]*|rate_limit_error[^)]*|error[^)]*)\)\s*$/i
+
+// Claude Code wraps the CLI's own limit line when it rejects the request with 429:
+// "API Error: Request rejected (429) · <limit line>", sometimes behind provider labels
+// ("Example Gateway: Claude Code: ") and a typed trailer. Strip only those wrappers, and
+// only when a quota statement follows, so ordinary throttles and prose stay unmatched.
+function unwrapRejection(text: string): string {
+  let out = text
+  for (let i = 0; i < 3; i++) {
+    const prefix = REJECTION_PREFIX.exec(out)
+    if (!prefix) {
+      break
+    }
+    out = out.slice(prefix[0].length)
+    const labels = PROVIDER_LABELS.exec(out)
+    if (labels) {
+      out = out.slice(labels[0].length)
+    }
+  }
+  return out.replace(TYPED_TRAILER, '').trim()
+}
 
 /** Only for text the CLI sent as a rate-limit error or failed result, never for prose. */
 export function claudeLimitLine(text: string, now: number): AgentSessionUsageLimit | null {
-  const trimmed = text.trim()
+  const trimmed = unwrapRejection(text.trim())
   const legacy = LEGACY_LIMIT.exec(trimmed)?.[1]
   if (legacy) {
     const resetsAt = usageLimitResetsAt(Number(legacy) * 1000, now)
@@ -54,7 +78,7 @@ export function claudeLimitLine(text: string, now: number): AgentSessionUsageLim
 
 /** The rate-limit meter a limit line names, so later rate_limit_events for it clear its refusal. */
 export function claudeLimitLineMeter(text: string): string | undefined {
-  return hitLimitMeter(text.trim()) ?? undefined
+  return hitLimitMeter(unwrapRejection(text.trim())) ?? undefined
 }
 
 /** The meter a "You've hit your … limit" line names; null when the text is no such line. */
