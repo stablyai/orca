@@ -1,5 +1,6 @@
-import { mergeAttributes, type PasteRuleFinder, type PasteRuleMatch } from '@tiptap/core'
+import { getMarkRange, mergeAttributes, type PasteRuleFinder, type PasteRuleMatch } from '@tiptap/core'
 import Link from '@tiptap/extension-link'
+import type { Mark, Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { find as findLinks } from 'linkifyjs'
 import {
@@ -47,6 +48,31 @@ function findBetweenProseTerminators(find: PasteRuleFinder): PasteRuleFinder {
   }
 }
 
+function autolinkHrefForText(text: string, defaultProtocol: string): string | undefined {
+  if (!isGfmAutolinkText(text) || !shouldLinkUrl(text)) return undefined
+  return findLinks(text, { defaultProtocol }).find((item) => item.isLink && item.value === text)?.href
+}
+
+function previousTextWasAutolink(
+  doc: ProseMirrorNode,
+  href: unknown,
+  type: Parameters<typeof getMarkRange>[1],
+  defaultProtocol: string
+): boolean {
+  let matched = false
+  doc.descendants((node, pos) => {
+    if (matched || !node.isText) return
+    const mark = node.marks.find((candidate) => candidate.type === type)
+    if (!mark || mark.attrs.href !== href) return
+    const range = getMarkRange(doc.resolve(pos), type)
+    if (!range || range.from !== pos) return
+    if (autolinkHrefForText(doc.textBetween(range.from, range.to), defaultProtocol) === href) {
+      matched = true
+    }
+  })
+  return matched
+}
+
 export const RichMarkdownLink = Link.extend({
   renderMarkdown: (node, helpers, context) =>
     Link.config.renderMarkdown?.(
@@ -57,6 +83,16 @@ export const RichMarkdownLink = Link.extend({
       helpers,
       context
     ) ?? '',
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      autolink: {
+        default: false,
+        parseHTML: () => false,
+        renderHTML: () => ({})
+      }
+    }
+  },
   addOptions() {
     return {
       ...this.parent!(),
@@ -69,6 +105,42 @@ export const RichMarkdownLink = Link.extend({
     const { editor, type } = this
     const { defaultProtocol } = this.options
     return [
+      new Plugin({
+        key: new PluginKey('richMarkdownLinkAutolinkDestination'),
+        appendTransaction: (transactions, oldState, newState) => {
+          if (!transactions.some((transaction) => transaction.docChanged)) return null
+          const links = new Map<string, { from: number; to: number; mark: Mark }>()
+          newState.doc.descendants((node, pos) => {
+            if (!node.isText) return
+            const mark = node.marks.find((candidate) => candidate.type === type)
+            if (!mark) return
+            const range = getMarkRange(newState.doc.resolve(pos), type)
+            if (!range || range.from !== pos) return
+            links.set(`${range.from}:${range.to}`, { ...range, mark })
+          })
+          let transaction = newState.tr
+          let changed = false
+          for (const { from, to, mark } of links.values()) {
+            const text = newState.doc.textBetween(from, to)
+            const href = mark.attrs.href
+            const tracked = mark.attrs.autolink === true || previousTextWasAutolink(oldState.doc, href, type, defaultProtocol)
+            const nextHref = autolinkHrefForText(text, defaultProtocol)
+            if (tracked) {
+              if (!nextHref) {
+                transaction.removeMark(from, to, type)
+                changed = true
+              } else if (href !== nextHref || mark.attrs.autolink !== true) {
+                transaction.addMark(from, to, type.create({ ...mark.attrs, href: nextHref, autolink: true }))
+                changed = true
+              }
+            } else if (nextHref === href && mark.attrs.autolink !== true) {
+              transaction.addMark(from, to, type.create({ ...mark.attrs, autolink: true }))
+              changed = true
+            }
+          }
+          return changed ? transaction : null
+        }
+      }),
       ...(this.parent?.() ?? []),
       new Plugin({
         key: new PluginKey('richMarkdownLinkSelectionOnPaste'),
