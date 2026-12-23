@@ -30055,6 +30055,7 @@
       "terminalEqualizePaneSizes": "Égaliser la taille des volets",
       "terminalExpandPane": "Agrandir / réduire le volet",
       "chatFind": "Rechercher dans le chat",
+      "chatSideChat": "Ouvrir un chat parallèle",
       "terminalToggleNativeChat": "Basculer entre l'interface de chat et le terminal",
       "terminalClosePane": "Fermer le volet actif",
       "terminalCopySessionId": "Copier l'ID de session",

@@ -30667,6 +30667,7 @@
   "keybindings": {
     "title": {
       "chatFind": "Найти в чате",
+      "chatSideChat": "Открыть побочный чат",
       "editorFind": "Найти в редакторе",
       "editorReplace": "Заменить в редакторе",
       "editorToggleChangesView": "Включить или выключить просмотр изменений",

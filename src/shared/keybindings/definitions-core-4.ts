@@ -57,6 +57,19 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     defaultBindings: platformBindings(['Mod+F'])
   },
   {
+    id: 'chat.sideChat',
+    title: 'Open side chat',
+    group: 'Chat',
+    scope: 'chat',
+    searchKeywords: ['shortcut', 'chat', 'side chat', 'side', 'btw', 'fork'],
+    // Why: macOS만 — Windows/Linux에서 Ctrl+Alt+문자는 AltGr 텍스트 입력이다.
+    defaultBindings: {
+      darwin: ['Mod+Alt+S'],
+      linux: [],
+      win32: []
+    }
+  },
+  {
     id: 'terminal.toggleNativeChat',
     title: 'Switch between Chat UI and terminal',
     group: 'Chat',

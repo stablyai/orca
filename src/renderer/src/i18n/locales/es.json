@@ -30055,6 +30055,7 @@
       "terminalEqualizePaneSizes": "Igualar el tamaño de los paneles",
       "terminalExpandPane": "Expandir / contraer panel",
       "chatFind": "Buscar en el chat",
+      "chatSideChat": "Abrir chat lateral",
       "terminalToggleNativeChat": "Cambiar entre la interfaz de chat y el terminal",
       "terminalClosePane": "Cerrar panel activo",
       "terminalCopySessionId": "Copiar ID de sesión",
