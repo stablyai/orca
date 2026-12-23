@@ -197,6 +197,8 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
       // One Start at a time: the next asks whether a flow holds agy's login only once the one
       // saving that login has started its flow or failed, so a Start that's refused saves nothing.
       const start = signInStarts.then(async () => {
+        // A client that left while this Start waited its turn gets no save of agy's login.
+        ctx.signal?.throwIfAborted()
         // Adding an account replaces agy's login, so the one it has is saved first, without an
         // email when Google won't name it; a failed save refuses the sign-in rather than lose that
         // login. A running flow already saved that login, and agy's may now be the one that flow
