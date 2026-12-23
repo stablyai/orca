@@ -1,4 +1,7 @@
-import { shownTerminalHandle } from '../../session-lifecycle/projection/mobile-terminal-ready-pty'
+import {
+  isShownReadyTerminalTab,
+  shownTerminalHandle
+} from '../../session-lifecycle/projection/mobile-terminal-ready-pty'
 import { inSearchScope, terminalSearchScopes } from '../wait/active-worktree-context-fallback'
 import type { RuntimeMobileSessionProjectionHost } from '../../session-lifecycle/projection/runtime-mobile-session-projection-contract'
 import type { TerminalIdentityReadContext } from '../query/terminal-identity-read-context'
@@ -10,10 +13,6 @@ import type {
 } from '../records/runtime-terminal-state-records'
 import { OrcaRuntimeWithSubscribeToTerminalResize } from '../layout/terminal-resize-listeners'
 import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type {
-  RuntimeMobileSessionClientTab,
-  RuntimeMobileSessionTerminalClientTab
-} from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type {
   RuntimeTerminalOrphanAdoptionRequest,
   RuntimeTerminalOrphanAdoptionResult
@@ -213,7 +212,13 @@ export abstract class OrcaRuntimeWithAdoptTerminalOrphansFromInventory extends O
     const inScope = (worktreeId: string) =>
       inSearchScope(worktreeId, targetWorktreeId) || (requireUnambiguous && !targetWorktreeId)
     // Why: every terminal tab has an activeLeafId, so the tab loop alone picks the leftmost tab.
-    if (!requireUnambiguous) {
+    if (!requireUnambiguous && targetWorktreeId) {
+      const snapshot = this.mobileSessionTabsByWorktree.get(targetWorktreeId)
+      const shown = snapshot && shownTerminalHandle(snapshot, this.getMobileSessionProjectionHost())
+      if (shown) {
+        return shown
+      }
+    } else if (!requireUnambiguous) {
       for (const [worktreeId, snapshot] of this.mobileSessionTabsByWorktree) {
         const shown =
           inScope(worktreeId) &&
@@ -325,10 +330,4 @@ export abstract class OrcaRuntimeWithAdoptTerminalOrphansFromInventory extends O
       this.forgetHookAgentExitFn?.(this.collectAgentStatusPaneKeysForPty(ptyId))
     }
   }
-}
-
-function isShownReadyTerminalTab(
-  tab: RuntimeMobileSessionClientTab
-): tab is Extract<RuntimeMobileSessionTerminalClientTab, { status: 'ready' }> {
-  return tab.type === 'terminal' && tab.isActive && tab.status === 'ready'
 }

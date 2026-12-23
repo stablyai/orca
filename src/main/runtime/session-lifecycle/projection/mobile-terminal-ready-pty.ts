@@ -1,5 +1,9 @@
 import { resolveMobileSessionActiveTab } from '../../session-tabs/layout/mobile-session-tab-selection'
-import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type {
+  RuntimeMobileSessionClientTab,
+  RuntimeMobileSessionTerminalClientTab,
+  RuntimeMobileSessionTerminalTab
+} from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type { RuntimeMobileSessionProjectionHost } from './runtime-mobile-session-projection-contract'
@@ -86,4 +90,10 @@ export function shownTerminalHandle(
       ? readyTerminalPty(host, snapshot.worktree, tab, mobileTerminalTabPaneKey(tab), binding, null)
       : binding
   return pty ? host.issuePtyHandle(pty) : null
+}
+
+export function isShownReadyTerminalTab(
+  tab: RuntimeMobileSessionClientTab
+): tab is Extract<RuntimeMobileSessionTerminalClientTab, { status: 'ready' }> {
+  return tab.type === 'terminal' && tab.isActive && tab.status === 'ready'
 }
