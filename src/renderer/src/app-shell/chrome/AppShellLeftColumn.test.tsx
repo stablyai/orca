@@ -119,3 +119,21 @@ it('keeps the list instance across rail flag flips while the header is mounted',
     useAppStore.setState(initial, true)
   }
 })
+
+it('lifts the rail header with z-10 only when floating, never when docked', () => {
+  const dockedContainer = start({ ...ACTIVE_WORKSPACE, sidebarOpen: true }, true)
+  const dockedHeader = dockedContainer.querySelector('.titlebar-left')
+  expect(dockedHeader).not.toBeNull()
+  expect(dockedHeader?.classList.contains('titlebar-left-floating')).toBe(false)
+  expect(dockedHeader?.classList.contains('right-0')).toBe(true)
+  expect(dockedHeader?.classList.contains('z-10')).toBe(false)
+
+  cleanup()
+  useAppStore.setState(initial, true)
+
+  const floatingContainer = start({ ...ACTIVE_WORKSPACE, sidebarOpen: false }, true)
+  const floatingHeader = floatingContainer.querySelector('.titlebar-left')
+  expect(floatingHeader).not.toBeNull()
+  expect(floatingHeader?.classList.contains('titlebar-left-floating')).toBe(true)
+  expect(floatingHeader?.classList.contains('z-10')).toBe(true)
+})
