@@ -25,6 +25,8 @@ export type CustomAcpAgentDraft = {
   /** Empty leaves the agent's own default. */
   defaultModel: string
   newChatPermission: CustomAcpNewChatPermission
+  /** The saved row this draft was opened from, so a save changes only the fields edited since. */
+  base?: CustomAcpAgent
 }
 
 let nextRowKey = 0
@@ -57,7 +59,8 @@ export function customAcpAgentDraftFrom(agent: CustomAcpAgent): CustomAcpAgentDr
     env: Object.entries(agent.env).map(([name, value]) => ({ key: draftRowKey(), name, value })),
     ...(agent.disabled ? { disabled: agent.disabled } : {}),
     defaultModel: agent.defaultModel ?? '',
-    newChatPermission: agent.newChatPermission ?? 'full-access'
+    newChatPermission: agent.newChatPermission ?? 'full-access',
+    base: agent
   }
 }
 
@@ -101,16 +104,9 @@ export function customAcpDraftRowsFit(draft: CustomAcpAgentDraft): { args: boole
   }
 }
 
-/** The saved list with `draft` added or replacing its earlier version; unnamed environment rows
- *  are dropped. */
-export function saveCustomAcpAgentDraft(
-  saved: readonly CustomAcpAgent[],
-  draft: CustomAcpAgentDraft,
-  randomSuffix: () => string
-): CustomAcpAgent[] {
-  const registry = saved.find(({ id }) => id === draft.id)?.registry
-  const agent: CustomAcpAgent = {
-    id: draft.id ?? createCustomAcpAgentId(randomSuffix),
+function agentFromDraft(draft: CustomAcpAgentDraft, id: CustomAcpAgentId): CustomAcpAgent {
+  return {
+    id,
     name: draft.name.trim(),
     command: draft.command.trim(),
     // Arguments pass as written, an empty one included; a row the user doesn't want is removed.
@@ -122,13 +118,45 @@ export function saveCustomAcpAgentDraft(
     ),
     ...(draft.disabled ? { disabled: draft.disabled } : {}),
     ...(draft.defaultModel.trim() ? { defaultModel: draft.defaultModel.trim() } : {}),
-    newChatPermission: draft.newChatPermission,
-    // An edit keeps the registry link, so Update still finds the agent it installed.
-    ...(registry ? { registry } : {})
+    newChatPermission: draft.newChatPermission
   }
-  return draft.id && saved.some(({ id }) => id === draft.id)
-    ? saved.map((existing) => (existing.id === draft.id ? agent : existing))
-    : [...saved, agent]
+}
+
+/** The saved list with `draft` added, or its edits applied to the row as saved now; unnamed
+ *  environment rows are dropped. Null when its row was removed while it was open. */
+export function saveCustomAcpAgentDraft(
+  saved: readonly CustomAcpAgent[],
+  draft: CustomAcpAgentDraft,
+  randomSuffix: () => string
+): CustomAcpAgent[] | null {
+  if (!draft.id || !draft.base) {
+    return [...saved, agentFromDraft(draft, draft.id ?? createCustomAcpAgentId(randomSuffix))]
+  }
+  const id = draft.id
+  const current = saved.find((agent) => agent.id === id)
+  if (!current) {
+    return null
+  }
+  // A Registry update or a switch written while the draft was open keeps every field not edited,
+  // and the row keeps its registry link so Update still finds the agent it installed.
+  const before = agentFromDraft(customAcpAgentDraftFrom(draft.base), id)
+  const edited = agentFromDraft(draft, id)
+  const pick = <K extends keyof CustomAcpAgent>(field: K): CustomAcpAgent[K] =>
+    JSON.stringify(edited[field]) === JSON.stringify(before[field]) ? current[field] : edited[field]
+  const { disabled: _disabled, defaultModel: _defaultModel, ...kept } = current
+  const disabled = pick('disabled')
+  const defaultModel = pick('defaultModel')
+  const agent: CustomAcpAgent = {
+    ...kept,
+    name: pick('name'),
+    command: pick('command'),
+    args: pick('args'),
+    env: pick('env'),
+    ...(disabled ? { disabled } : {}),
+    ...(defaultModel ? { defaultModel } : {}),
+    newChatPermission: pick('newChatPermission')
+  }
+  return saved.map((existing) => (existing.id === id ? agent : existing))
 }
 
 /** The command line as a person would read it; arguments with spaces are quoted for display only. */

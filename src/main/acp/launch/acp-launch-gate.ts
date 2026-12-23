@@ -81,7 +81,9 @@ export class AcpLaunchGate {
   constructor(
     private readonly label: string,
     /** Sees every process started here, as it starts. */
-    private readonly onRetain?: (connection: ProviderAcquisitionConnection) => void
+    private readonly onRetain?: (connection: ProviderAcquisitionConnection) => void,
+    /** False for an agent whose sign-in Orca doesn't manage, so its starts never queue. */
+    private readonly serializesSpawns = true
   ) {
     this.refusal = `${label}'s setup is changing on this host. Try again after it finishes.`
   }
@@ -113,6 +115,9 @@ export class AcpLaunchGate {
   enterSpawnWindow(key: string, signal?: AbortSignal): Promise<() => void> {
     if (signal?.aborted) {
       return Promise.reject(signal.reason ?? new Error('aborted'))
+    }
+    if (!this.serializesSpawns) {
+      return Promise.resolve(() => {})
     }
     const waiters = this.spawnWindows.get(key)
     if (!waiters) {

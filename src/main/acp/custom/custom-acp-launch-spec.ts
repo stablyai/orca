@@ -24,11 +24,12 @@ const CUSTOM_ACP_SESSION_HISTORY: StructuredAgentSessionHistory = {
 
 const launchGates = new Map<string, AcpLaunchGate>()
 
-/** One per custom agent id, so removing its install fences that agent's chat starts. */
+/** One per custom agent id, so removing its install fences that agent's chat starts and checks.
+ *  Its starts don't queue: Orca serializes cold starts only for sign-ins it manages. */
 export function customAcpLaunchGate(id: string, label: string): AcpLaunchGate {
   let gate = launchGates.get(id)
   if (!gate) {
-    gate = new AcpLaunchGate(label)
+    gate = new AcpLaunchGate(label, undefined, false)
     launchGates.set(id, gate)
   }
   return gate

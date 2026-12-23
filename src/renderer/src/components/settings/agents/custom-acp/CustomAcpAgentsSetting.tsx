@@ -48,7 +48,10 @@ export function CustomAcpAgentsSetting({ settings }: Props): React.JSX.Element {
   // close the editor on a draft that was never saved.
   const updateSettings = appStoreActions.updateSettingsOrThrow
   const saved = normalizeCustomAcpAgents(settings.customAcpAgents)
-  const [draft, setDraft] = useState<CustomAcpAgentDraft | null>(null)
+  const [openedDraft, setDraft] = useState<CustomAcpAgentDraft | null>(null)
+  // An agent removed while its editor was open (a Registry removal) takes the editor with it.
+  const draft =
+    openedDraft?.id && !saved.some(({ id }) => id === openedDraft.id) ? null : openedDraft
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'failed'>('idle')
   // Each write starts from the rendered list, which updates only once the previous write lands.
   const [writing, setWriting] = useState(false)
@@ -103,7 +106,8 @@ export function CustomAcpAgentsSetting({ settings }: Props): React.JSX.Element {
         }
         setSaveState('saving')
         // The draft stays open until the settings hold it, so a failed save can be retried.
-        void save(saveCustomAcpAgentDraft(saved, current, randomSuffix)).then((ok) =>
+        const next = saveCustomAcpAgentDraft(saved, current, randomSuffix)
+        void (next ? save(next) : Promise.resolve(true)).then((ok) =>
           ok ? openDraft(null) : setSaveState('failed')
         )
       }}

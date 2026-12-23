@@ -167,18 +167,20 @@ export function useAcpRegistryCatalog(target: RuntimeClientTarget, open: boolean
   }, [open, running, refresh])
 
   // An operation this browser didn't follow to its end (a failed status read, a successor) still
-  // changes Chat's agents, so their read reloads once this host's listing shows none running.
-  const runningOnRef = useRef<string | null>(null)
+  // changes Chat's agents, so each host seen running reloads them once its listing shows none,
+  // even after the view went to another host and came back.
+  const owedReloadsRef = useRef(new Set<string>())
+  const listed = current.catalog !== null
   useEffect(() => {
-    if (running) {
-      runningOnRef.current = targetKey
+    if (!listed) {
       return
     }
-    if (runningOnRef.current === targetKey) {
+    if (running) {
+      owedReloadsRef.current.add(targetKey)
+    } else if (owedReloadsRef.current.delete(targetKey)) {
       void reloadHostStructuredAgents(targetRef.current)
     }
-    runningOnRef.current = null
-  }, [running, targetKey])
+  }, [listed, running, targetKey])
 
   const act = useCallback(
     async (method: AcpRegistryAction, id: string): Promise<void> => {
