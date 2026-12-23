@@ -1,7 +1,5 @@
-import { freezeDuringInteractiveKeyboardDrag } from '../../../../mobile-web-shell/bridge/page-geometry/bridge-chat-dismiss-zone'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import type { MobileNativeChatTurnRow } from '../projection/use-mobile-native-chat-row-props'
-import type { MobileNativeChatScrollRoots } from './mobile-native-chat-scroll-roots'
 import {
   clearSavedMobileNativeChatHeights,
   savedMobileNativeChatDrawn,
@@ -127,34 +125,6 @@ export function resolvedRowState(
     measured.resolvedIndex = index
   }
   return state
-}
-
-export function observeMobileNativeChatResize(
-  viewportNode: unknown,
-  contentNode: unknown,
-  roots: Pick<MobileNativeChatScrollRoots, 'observeWith' | 'restoreAll'> | undefined,
-  onWidth: (width: number) => void,
-  onResize: () => void
-): (() => void) | undefined {
-  const vp = typeof Element !== 'undefined' && viewportNode instanceof Element ? viewportNode : null
-  const ct = typeof Element !== 'undefined' && contentNode instanceof Element ? contentNode : null
-  if (!vp || !ct || typeof ResizeObserver === 'undefined') {
-    return undefined
-  }
-  onWidth(vp.clientWidth)
-  const gated = freezeDuringInteractiveKeyboardDrag(() => {
-    onWidth(vp.clientWidth)
-    roots?.restoreAll()
-    onResize()
-  }, true)
-  const observer = new ResizeObserver(gated.run)
-  ;[vp, ct].forEach((node) => observer.observe(node))
-  roots?.observeWith(observer)
-  return () => {
-    gated.dispose()
-    roots?.observeWith(null)
-    observer.disconnect()
-  }
 }
 
 export function createRowHeightsState(

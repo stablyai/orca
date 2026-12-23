@@ -411,10 +411,9 @@ export function MobileWebShellScreen({
         generationDirectory={state.generationDirectory}
         sessionId={state.sessionId}
         bridgeEnabled={bridge.bridgeEnabled}
-        onBridgeMessage={bridge.onBridgeMessage}
+        {...bridge.viewProps}
         backEdgeSwipe={backClaimed}
         onBackEdgeSwipe={bridge.sendBack}
-        {...bridge.chatDismissProps}
         onExternalNavigation={(event) => {
           // Drop schemes outside the three allowed ones; shell-document URLs are already refused before this callback.
           const target = cancelledShellNavigationTarget(event.nativeEvent.url)

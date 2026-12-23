@@ -1,5 +1,4 @@
 import * as z from 'zod'
-import { BRIDGE_CHAT_DISMISS_ZONE_GRANT } from '../protocol/bridge-frame-fields'
 import { BRIDGE_MAX_SAFE_AREA_INSET } from './bridge-safe-area-insets'
 
 export const BRIDGE_CHAT_DISMISS_ZONE_NOTIFY = 'chatDismissZone'
@@ -124,10 +123,8 @@ export function finishInteractiveKeyboardDrag(target: number | null, unchanged =
     return stopSettleFrame()
   }
   if (target === null || insetMatches(committedInset, target, unchanged)) {
-    if (pendingSettle !== null || isInteractiveKeyboardDragActive()) {
-      finalizeDrag()
-    }
-    return
+    // Unconditional: native wrote the live inset just before this call, even when the page already settled.
+    return finalizeDrag()
   }
   pendingSettle = [target, unchanged]
   stopSettleDeadline()
@@ -178,13 +175,9 @@ export function freezeDuringInteractiveKeyboardDrag(run: () => void, onlyIfDefer
 }
 
 export function createPageChatDismissZoneClaims(
-  publish: (zone: BridgeChatDismissZone | null) => void,
-  hasGrant: (name: string) => boolean
+  publish: (zone: BridgeChatDismissZone | null) => void
 ) {
   let held: BridgeChatDismissZone | null = null
-  let pendingReady = false
-  let lastSessionId: string | null = null
-  let lastGranted = false
   return {
     set: (zone: BridgeChatDismissZone | null) => {
       if (!sameChatDismissZone(held, zone)) {
@@ -192,21 +185,9 @@ export function createPageChatDismissZoneClaims(
         publish(zone)
       }
     },
-    noteReady: () => void (pendingReady = true),
-    acceptInit: (sessionId: string) => {
-      const granted = hasGrant(BRIDGE_CHAT_DISMISS_ZONE_GRANT)
-      const reassert = pendingReady || lastSessionId !== sessionId || (!lastGranted && granted)
-      pendingReady = false
-      lastSessionId = sessionId
-      lastGranted = granted
-      if (reassert && held !== null) {
-        publish(held)
-      }
-    },
-    clear: () => {
-      held = lastSessionId = null
-      pendingReady = lastGranted = false
-    }
+    // On every init, clears included: a notify is one-way, and a lost clear would leave the shell on old bounds.
+    reassert: () => publish(held),
+    clear: () => void (held = null)
   }
 }
 

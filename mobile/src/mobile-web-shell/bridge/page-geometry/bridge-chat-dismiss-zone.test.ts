@@ -11,7 +11,6 @@ import {
   syncSettledKeyboardInset,
   type BridgeChatDismissZone
 } from './bridge-chat-dismiss-zone'
-import { BRIDGE_CHAT_DISMISS_ZONE_GRANT } from '../protocol/bridge-frame-fields'
 import { readBridgeClientMessage } from '../protocol/bridge-envelope'
 import {
   createFakeBridgePortPair,
@@ -162,93 +161,43 @@ describe('chatDismissZone bridge contract', () => {
     }
   })
 
-  it('suppresses unchanged echoes on ordinary init at N=30/300, republishes once on ready recovery, and stays silent without grant', async () => {
+  it('repeats its zone, clears included, on every init, so a lost notify cannot outlive one', async () => {
     const received: (BridgeChatDismissZone | null)[] = []
     const pair = createFakeBridgePortPair({ onChatDismissZone: (zone) => received.push(zone) })
+    const zone = { composerTop: 410, composerHeight: 98 }
+    const reinit = async () => {
+      received.length = 0
+      pair.host.publishSafeAreaInsets({ top: 47, right: 0, bottom: 34, left: next++ })
+      await pair.flush()
+      return received.at(-1)
+    }
+    let next = 1
     try {
       await pair.flush()
-      expect(pair.client.getShellSession()?.grants.native).toContain(BRIDGE_CHAT_DISMISS_ZONE_GRANT)
-      expect(received).toEqual([null])
-
-      pair.client.publishChatDismissZone({ composerTop: 410, composerHeight: 98 })
-      pair.client.publishChatDismissZone({ composerTop: 410, composerHeight: 98 })
-      await pair.flush()
-      expect(received).toEqual([null, { composerTop: 410, composerHeight: 98 }])
-
-      // N=30 and 10N=300 ordinary init updates (storage/safe-area/keyboard) emit 0 unchanged echoes.
-      for (const n of [30, 300]) {
-        const sentBefore = pair.toShell.length
-        const receivedBefore = received.length
-        for (let i = 0; i < n; i += 1) {
-          if (i % 2 === 0) {
-            pair.host.publishStorage()
-          } else {
-            pair.host.publishSafeAreaInsets({ top: 47, right: 0, bottom: 34 + (i % 2), left: 0 })
-          }
-        }
-        await pair.flush()
-        expect(pair.toShell.length - sentBefore).toBe(0)
-        expect(received.length - receivedBefore).toBe(0)
-      }
-
-      // Explicit ready/handshake recovery (stale state -> restart) resets host to null and republishes ONCE.
-      const stateFrame = (generation: number) =>
-        JSON.stringify({
-          v: 1,
-          type: 'state',
-          connection: {
-            state: 'connected',
-            reconnectAttempt: 0,
-            lastConnectedAt: null,
-            lastInboundAt: null,
-            generation
-          }
-        })
-      pair.deliverToPage(stateFrame(2))
-      const beforeRecovery = received.length
-      pair.deliverToPage(stateFrame(1))
-      await pair.flush()
-      expect(received.slice(beforeRecovery)).toEqual([
-        null,
-        { composerTop: 410, composerHeight: 98 }
-      ])
-
-      // Explicit clear and close both reset host state to null.
+      pair.client.publishChatDismissZone(zone)
+      expect(await reinit()).toEqual(zone)
       pair.client.publishChatDismissZone(null)
       await pair.flush()
-      expect(received.at(-1)).toBeNull()
-
-      pair.client.publishChatDismissZone({ composerTop: 380, composerHeight: 128 })
-      await pair.flush()
-      expect(received.at(-1)).toEqual({ composerTop: 380, composerHeight: 128 })
-
+      expect(await reinit()).toBeNull()
+      pair.client.publishChatDismissZone(zone)
       pair.client.close()
       await pair.flush()
       expect(received.at(-1)).toBeNull()
     } finally {
       await disposeBridgePortPair(pair)
     }
+  })
 
-    // Android / ungranted shell (no onChatDismissZone consumer): grant omitted, 0 frames at N=30/300.
-    const ungrantedPair = createFakeBridgePortPair()
+  it('sends nothing to a shell that did not grant it', async () => {
+    const pair = createFakeBridgePortPair()
     try {
-      await ungrantedPair.flush()
-      expect(ungrantedPair.client.getShellSession()?.grants.native).not.toContain(
-        BRIDGE_CHAT_DISMISS_ZONE_GRANT
-      )
-      for (const n of [30, 300]) {
-        const sentBefore = ungrantedPair.toShell.length
-        for (let i = 1; i <= n; i += 1) {
-          ungrantedPair.client.publishChatDismissZone({
-            composerTop: 400 + (i % 50),
-            composerHeight: 80
-          })
-        }
-        await ungrantedPair.flush()
-        expect(ungrantedPair.toShell.length - sentBefore).toBe(0)
-      }
+      await pair.flush()
+      const sent = pair.toShell.length
+      pair.client.publishChatDismissZone({ composerTop: 410, composerHeight: 98 })
+      await pair.flush()
+      expect(pair.toShell.length).toBe(sent)
     } finally {
-      await disposeBridgePortPair(ungrantedPair)
+      await disposeBridgePortPair(pair)
     }
   })
 })

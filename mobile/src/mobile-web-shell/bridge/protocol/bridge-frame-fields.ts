@@ -72,5 +72,10 @@ export const BRIDGE_SHELL_GRANTS: readonly string[] = [
   BRIDGE_WORKSPACE_PEER_ROUTES_GRANT
 ]
 
-export const bridgeShellGrants = (chatDismissZone: boolean): readonly string[] =>
-  chatDismissZone ? [...BRIDGE_SHELL_GRANTS, BRIDGE_CHAT_DISMISS_ZONE_GRANT] : BRIDGE_SHELL_GRANTS
+// The dismiss zone is granted only by a shell that consumes it (iOS).
+export const bridgeShellGrants = (host: {
+  readonly onChatDismissZone?: unknown
+}): readonly string[] =>
+  host.onChatDismissZone
+    ? [...BRIDGE_SHELL_GRANTS, BRIDGE_CHAT_DISMISS_ZONE_GRANT]
+    : BRIDGE_SHELL_GRANTS

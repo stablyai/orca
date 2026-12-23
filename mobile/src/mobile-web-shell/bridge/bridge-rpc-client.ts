@@ -103,7 +103,6 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
   })
 
   const handshake = createBridgeInitHandshake(() => {
-    dismissZone.noteReady()
     sendFrame(createPageReadyFrame())
   })
 
@@ -157,7 +156,7 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
       back.reassert()
       terminalKeys.reassert()
       connectorReturnClaims.reassert()
-      dismissZone.acceptInit(message.sessionId)
+      dismissZone.reassert()
     },
     acceptState: (connection) => acceptState(cache.apply(connection)),
     acceptConnectionPath: (connection) => acceptState(cache.applyPath(connection)),
@@ -281,7 +280,7 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
   const connectorReturnClaims = createPageConnectorReturnClaims(
     notifications.notifyConnectorReturnClaim
   )
-  const dismissZone = createPageChatDismissZoneClaims(notifications.notifyChatDismissZone, hasGrant)
+  const dismissZone = createPageChatDismissZoneClaims(notifications.notifyChatDismissZone)
 
   const unsubscribeFromMessages = options.onMessage(receive)
   handshake.start()

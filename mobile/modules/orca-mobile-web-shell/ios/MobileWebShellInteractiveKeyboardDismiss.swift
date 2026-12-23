@@ -37,7 +37,7 @@ final class MobileWebShellInteractiveKeyboardDismiss: NSObject {
     displayLinkProxy.owner = self
     helperScrollView.backgroundColor = .clear; helperScrollView.isUserInteractionEnabled = false
     helperScrollView.showsVerticalScrollIndicator = false; helperScrollView.showsHorizontalScrollIndicator = false
-    helperScrollView.alwaysBounceVertical = true; helperScrollView.contentInsetAdjustmentBehavior = .never; helperScrollView.keyboardDismissMode = .interactive
+    helperScrollView.scrollsToTop = false; helperScrollView.alwaysBounceVertical = true; helperScrollView.contentInsetAdjustmentBehavior = .never; helperScrollView.keyboardDismissMode = .interactive
     helperScrollView.shouldBeginPan = { [weak self] in self?.shouldBeginHelperPan($0) ?? false }
     helperScrollView.shouldRecognizeSimultaneously = { [weak self] _, other in self?.shouldRecognizeSimultaneously(with: other) ?? false }
     helperScrollView.panGestureRecognizer.addTarget(self, action: #selector(handleHelperPan(_:)))
@@ -63,7 +63,9 @@ final class MobileWebShellInteractiveKeyboardDismiss: NSObject {
   func attach(webView: WKWebView) {
     if self.webView !== webView { setKeyboardDismissPadding(0); clearLiveInsetAndFlag() }
     self.webView = webView
-    if #available(iOS 17.0, *) { webView.keyboardLayoutGuide.usesBottomSafeArea = false }
+    // Reading the guide creates it; it has no frame until the next layout pass, too late for a first drag.
+    let guide = webView.keyboardLayoutGuide
+    if #available(iOS 17.0, *) { guide.usesBottomSafeArea = false }
     setKeyboardDismissPadding(dismissZone?.composerHeight ?? 0)
   }
   func hostLayoutDidChange(bounds: CGRect) {
@@ -101,7 +103,9 @@ final class MobileWebShellInteractiveKeyboardDismiss: NSObject {
     guard let hostView, let z = dismissZone, z.composerTop > 0, z.composerHeight > 0, currentKeyboardOverlap() > 0, pan.numberOfTouches == 1 else { return false }
     let loc = pan.location(in: hostView), tr = pan.translation(in: hostView), vel = pan.velocity(in: hostView)
     let start = CGPoint(x: loc.x - tr.x, y: loc.y - tr.y)
-    return start.x > Self.backEdgeExclusionPx && vel.y > abs(vel.x) && start.y >= 0 && start.y < z.composerTop
+    // UIKit often asks after a single move, when velocity is still zero; refusing then refuses the whole drag.
+    let heading = vel == .zero ? tr : vel
+    return start.x > Self.backEdgeExclusionPx && heading.y > abs(heading.x) && start.y >= 0 && start.y < z.composerTop
   }
   private func currentKeyboardOverlap() -> CGFloat {
     guard let webView, webView.window != nil else { return 0 }
@@ -116,33 +120,39 @@ final class MobileWebShellInteractiveKeyboardDismiss: NSObject {
     return (isKeyboardVisible == false || overlap <= webView.safeAreaInsets.bottom + 1) ? 0 : overlap
   }
   @objc private func handleHelperPan(_ pan: UIPanGestureRecognizer) {
-    if pan.state == .began || (pan.state == .changed && !isInteractivePanActive) { beginInteractiveDrag() }
+    if pan.state == .began || (pan.state == .changed && displayLink == nil) { watchForKeyboardMove() }
     else if pan.state == .ended || pan.state == .cancelled || pan.state == .failed { endInteractiveDrag() }
   }
-  private func beginInteractiveDrag() {
-    settleWorkItem?.cancel(); settleWorkItem = nil
-    isInteractivePanActive = true; isSettlingAfterPan = false; hasPendingWebSettle = false; lastWillChangeKey = nil; didHideHandled = false
-    setDragActive(true)
-    let overlapPx = Self.roundHalf(currentKeyboardOverlap())
-    dragStartOverlapPx = overlapPx; lastPushedInsetPx = overlapPx; hasPushedLiveInset = true
-    eval("(function(){var r=document.documentElement.style;globalThis.__orcaInteractiveKeyboardDrag=true;"
-      + "if(typeof globalThis.__orcaInteractiveKeyboardDragEnd==='function'){globalThis.__orcaInteractiveKeyboardDragEnd(-1,false);}"
-      + "r.removeProperty('--orca-live-kb-transition-duration');r.setProperty('--orca-live-kb-inset','\(Self.formatPx(overlapPx))px');})()")
+  /// Most downward pans only scroll the transcript; layout freezes once the keyboard follows the finger, not before.
+  private func watchForKeyboardMove() {
+    dragStartOverlapPx = Self.roundHalf(currentKeyboardOverlap())
     if displayLink == nil {
       let link = CADisplayLink(target: displayLinkProxy, selector: #selector(DisplayLinkProxy.tick))
       link.add(to: .main, forMode: .common); displayLink = link
     }
   }
+  private func beginInteractiveDrag(overlapPx: Double) {
+    settleWorkItem?.cancel(); settleWorkItem = nil
+    isInteractivePanActive = true; isSettlingAfterPan = false; hasPendingWebSettle = false; lastWillChangeKey = nil; didHideHandled = false
+    setDragActive(true)
+    lastPushedInsetPx = overlapPx; hasPushedLiveInset = true
+    eval("(function(){var r=document.documentElement.style;globalThis.__orcaInteractiveKeyboardDrag=true;"
+      + "if(typeof globalThis.__orcaInteractiveKeyboardDragEnd==='function'){globalThis.__orcaInteractiveKeyboardDragEnd(-1,false);}"
+      + "r.removeProperty('--orca-live-kb-transition-duration');r.setProperty('--orca-live-kb-inset','\(Self.formatPx(overlapPx))px');})()")
+  }
   private func endInteractiveDrag() {
     stopDisplayLink()
     if isSettlingAfterPan { isInteractivePanActive = false; return }
-    guard isInteractivePanActive || hasPushedLiveInset else { return }
+    guard isInteractivePanActive || hasPushedLiveInset else { recenterHelperOffset(); return }
     isInteractivePanActive = false; isSettlingAfterPan = true; scheduleSettleCleanup(after: 0.08)
   }
   private func stopDisplayLink() { displayLink?.invalidate(); displayLink = nil }
   fileprivate func displayLinkTick() {
-    guard isInteractivePanActive else { stopDisplayLink(); return }
     let overlapPx = Self.roundHalf(currentKeyboardOverlap())
+    guard isInteractivePanActive else {
+      if let start = dragStartOverlapPx, overlapPx < start { beginInteractiveDrag(overlapPx: overlapPx) }
+      return
+    }
     guard overlapPx != lastPushedInsetPx else { return }
     lastPushedInsetPx = overlapPx; hasPushedLiveInset = true
     eval("document.documentElement.style.setProperty('--orca-live-kb-inset','\(Self.formatPx(overlapPx))px')")
@@ -175,7 +185,7 @@ final class MobileWebShellInteractiveKeyboardDismiss: NSObject {
   }
   private func clearLiveInsetAndFlag(targetPx: Double? = nil) {
     stopDisplayLink(); settleWorkItem?.cancel(); settleWorkItem = nil
-    let needsCleanup = isInteractivePanActive || isSettlingAfterPan || hasPushedLiveInset || (targetPx == nil && hasPendingWebSettle)
+    let needsCleanup = isInteractivePanActive || isSettlingAfterPan || hasPushedLiveInset || hasPendingWebSettle
     let unchanged = targetPx != nil && targetPx == dragStartOverlapPx
     isInteractivePanActive = false; isSettlingAfterPan = false; hasPushedLiveInset = false
     hasPendingWebSettle = targetPx != nil && needsCleanup
