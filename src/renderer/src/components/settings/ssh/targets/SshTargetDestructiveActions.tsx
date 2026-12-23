@@ -196,7 +196,7 @@ export function SshTargetDestructiveActions({
         }
         description={t(
           'auto.components.settings.SshTargetDestructiveActions.bulkDescription',
-          'Removed hosts disappear from host pickers in workspaces, automations and the sidebar. Your ~/.ssh/config is not changed, and later syncs won’t bring them back.'
+          'Hide these hosts from pickers across Orca. Sync won’t restore them. Your ~/.ssh/config stays unchanged.'
         )}
         targetLabels={pendingBulk?.targets.map((target) => target.label)}
         notice={

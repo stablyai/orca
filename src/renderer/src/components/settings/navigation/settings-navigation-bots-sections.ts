@@ -1,4 +1,4 @@
-import { Bot as BotIcon } from 'lucide-react'
+import { BotFaceIcon } from '@/components/icons/BotFaceIcon'
 import { translate } from '@/i18n/i18n'
 import type { SettingsNavSection } from '@/components/settings/navigation/settings-navigation-types'
 import { botAgentLabel } from '@/components/bots/bot-presentation'
@@ -8,7 +8,10 @@ import {
   botSettingsSectionId
 } from '@/components/settings/bots/bot-settings-section-ids'
 import type { SettingsNavigationBuildOptions } from './settings-navigation-build-options'
-import { getWorkspaceCleanupSettingsSearchParts } from '../workspace-cleanup/workspace-cleanup-settings-search'
+import {
+  botsSearchKeywords,
+  getWorkspaceCleanupSettingsSearchParts
+} from '../workspace-cleanup/workspace-cleanup-settings-search'
 
 // Bots live on this computer; a web client has none of its own.
 
@@ -28,7 +31,8 @@ export function buildBotsPageSettingsSections({
         'settings.bots.description',
         'Your AI teammate with a name, memory and automations.'
       ),
-      icon: BotIcon,
+      icon: BotFaceIcon,
+      searchKeywords: botsSearchKeywords(),
       searchEntries: [
         {
           title: translate('settings.bots.title', 'Bots'),
@@ -38,8 +42,9 @@ export function buildBotsPageSettingsSections({
           title: translate('settings.bots.queueFollowUps', 'Queue follow-ups while a bot works'),
           description: translate(
             'settings.bots.queueFollowUpsDescription',
-            'On, a message you send while a bot is working waits until it finishes. Off, the bot picks it up at its next step. Slack messages aren’t affected.'
-          )
+            'Wait until the bot finishes. When off, it reads follow-ups at its next step. Slack is unaffected.'
+          ),
+          keywords: botsSearchKeywords()
         },
         getWorkspaceCleanupSettingsSearchParts().botWorkspaces
       ],
@@ -61,7 +66,7 @@ export function buildBotSettingsSections({
     id: botSettingsSectionId(bot.id),
     title: bot.name,
     description: botAgentLabel(bot.agent),
-    icon: BotIcon,
+    icon: BotFaceIcon,
     searchEntries: [
       {
         title: bot.name,
@@ -83,7 +88,6 @@ export function buildBotSettingsSections({
         ]
       }
     ],
-    group: 'bots',
-    bot
+    group: 'bots'
   }))
 }

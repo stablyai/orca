@@ -11,7 +11,7 @@ import {
   agentPermissionHasTerminalChoice,
   type AgentPermissionChoice
 } from '../../../agent-launch/permissions/tui-agent-permission-choice'
-import { agentChatPermissionModes } from '../../../agent-launch/permissions/agent-chat-permission-support'
+import { savableChatPermissionModes } from '../../../agent-launch/permissions/agent-chat-permission-support'
 
 /** Agents whose model an action can pick: the ones whose session catalog lists models. */
 export function sourceControlActionAgentPicksModel(
@@ -32,7 +32,7 @@ export function sourceControlActionPermissionModeRoute(
   if (!agentPermissionHasTerminalChoice(agent, mode)) {
     return 'chats'
   }
-  const chatModes = agentChatPermissionModes(agent)?.modes
+  const chatModes = savableChatPermissionModes(agent)?.modes
   return mode !== 'own' && chatModes && !chatModes.some((offered) => offered === mode)
     ? 'terminals'
     : null
