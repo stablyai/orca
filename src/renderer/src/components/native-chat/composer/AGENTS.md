@@ -7,7 +7,7 @@ below it, must consider every component around it:
 - Jump to latest
 - worker island: folded pill and open list
 - question card (replaces the composer; the goal banner and MCP tray hide while it shows)
-- composer tray stack (`tray/NativeChatComposerTrayStack.tsx`): the Codex voice strip (`../voice/NativeChatCodexVoiceStrip.tsx`, first row, stays under a prompt card), Tasks (portaled from the transcript), goal banner, MCP tray, and queued messages, tucked behind the composer when joined or standalone when detached
+- composer tray stack (`tray/NativeChatComposerTrayStack.tsx`): the Codex voice strip (`../voice/NativeChatCodexVoiceStrip.tsx`, first row under Tasks, stays while a prompt card shows), Tasks (portaled from the transcript), goal banner, MCP tray, and queued messages, tucked behind the composer when joined or standalone when detached
 - the composer itself (`editor/NativeChatComposerField.tsx`)
 - the usage-limit card (`../usage/NativeChatUsageLimitCard.tsx`), joined to the top of the composer or of the
   question card standing in for it (`../pane/dock/native-chat-dock-joined-card.tsx`)
