@@ -21,7 +21,7 @@ export type CodaSessionStartClearHost = {
   emitPaneStatusCleared(clear: { paneKey: string }): void
 }
 
-/** Reads the coda event name from the envelope or the nested stdin payload JSON. */
+/** Reads the coda event name from the envelope or the nested stdin payload (string or object). */
 function readCodaEventName(body: Record<string, unknown>): string | undefined {
   const direct =
     readFirstString(body, ['hook_event_name', 'hookEventName', 'hook_type', 'hookType']) ??
@@ -30,6 +30,17 @@ function readCodaEventName(body: Record<string, unknown>): string | undefined {
     return direct
   }
   const rawPayload = body.payload
+  // Form transport wraps the stdin JSON as a string; raw-json-v1 inlines it as an object.
+  if (typeof rawPayload === 'object' && rawPayload !== null) {
+    return (
+      readFirstString(rawPayload as Record<string, unknown>, [
+        'hook_event_name',
+        'hookEventName',
+        'hook_type',
+        'hookType'
+      ]) ?? undefined
+    )
+  }
   if (typeof rawPayload !== 'string' || rawPayload.trim() === '') {
     return undefined
   }
@@ -69,7 +80,9 @@ export function readPaneStatusRowForCodaClear(
 
 /**
  * Notifies removal for a coda SessionStart, whose normalization clears the pane's cached
- * status row without producing a payload. `priorRow` must be captured before normalization.
+ * status row without producing a payload. `priorRow` must be captured before normalization;
+ * the clear is only published when normalization actually removed the cached row, so a
+ * rejected event (mismatched tabId, unknown event) never fakes an idle state.
  */
 export function notifyCodaSessionStartClear(
   host: CodaSessionStartClearHost,
@@ -90,6 +103,10 @@ export function notifyCodaSessionStartClear(
   const paneKey = host.resolvePaneKeyAlias(rawPaneKey)
   const row = priorRow ?? host.state.lastStatusByPaneKey.get(paneKey)
   if (!row) {
+    return
+  }
+  // Normalization rejected the event without clearing the cache: the row must stay.
+  if (host.state.lastStatusByPaneKey.get(paneKey) === row) {
     return
   }
   host.commitStatusRowMutation(row, undefined)

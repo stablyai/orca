@@ -28,9 +28,11 @@ export function subscribeCodaNativeChatTranscript(
   let closed = false
   let pollTimer: ReturnType<typeof setTimeout> | null = null
   let lastFingerprint: string | null = null
-  let lastCount = 0
   // id -> content hash of every published row, so same-count rewrites are detected per row.
   const publishedFingerprints = new Map<string, string>()
+  // Insertion order of published ids, so a window slide (oldest dropped) is distinguishable
+  // from a mid-window deletion.
+  const publishedIdOrder: string[] = []
   let windowLimit = initialLimit
   let gateErrorEmitted = false
   let settled = false
@@ -117,7 +119,6 @@ export function subscribeCodaNativeChatTranscript(
       if (firstSnapshot) {
         rememberPublished(tail.messages)
         lastFingerprint = fingerprint
-        lastCount = tail.messages.length
         settled = true
         stopSettleTimer()
         emitSafely(
@@ -128,8 +129,10 @@ export function subscribeCodaNativeChatTranscript(
         return
       }
       const presentIds = new Set(tail.messages.map((message) => message.id))
-      const removed = [...publishedFingerprints.keys()].some((id) => !presentIds.has(id))
-      const appended = tail.messages.slice(lastCount)
+      const missing = publishedIdOrder.filter((id) => !presentIds.has(id))
+      // Appends are id-based: a fixed-size window keeps its count while sliding, so a
+      // count comparison would miss rows that pushed older ones out of the window.
+      const appended = tail.messages.filter((message) => !publishedFingerprints.has(message.id))
       const appendedIds = new Set(appended.map((message) => message.id))
       // Only already-published rows whose content changed are in-place updates; new rows
       // are appends even though they are also absent from the fingerprint map.
@@ -138,14 +141,22 @@ export function subscribeCodaNativeChatTranscript(
           !appendedIds.has(message.id) &&
           publishedFingerprints.get(message.id) !== rowFingerprint(message)
       )
-      if (tail.messages.length < lastCount || removed) {
-        // Shrink, deletion, or rewrite: republish the whole window.
+      const missingSet = new Set(missing)
+      const droppedAreOldest =
+        missing.length > 0 &&
+        publishedIdOrder.slice(0, missing.length).every((id) => missingSet.has(id))
+      const firstFreshIndex = tail.messages.findIndex((message) => appendedIds.has(message.id))
+      const freshAreSuffix =
+        firstFreshIndex === -1 ||
+        tail.messages.slice(firstFreshIndex).every((message) => appendedIds.has(message.id))
+      if (missing.length > 0 && !(droppedAreOldest && freshAreSuffix)) {
+        // Mid-window deletion or reshuffle: republish the whole window.
         emitSafely(
           () => args.onReplace?.(tail.messages, tail.hasMore, tail.beforeOffset),
           'replace'
         )
-      } else if (tail.messages.length > lastCount) {
-        // New rows: in-place rewrites inside the window ride along as updates.
+      } else if (appended.length > 0) {
+        // New rows (including a slid window): in-place rewrites ride along as updates.
         if (rewritten.length > 0) {
           emitSafely(() => args.onUpdate?.(rewritten), 'update')
         }
@@ -160,7 +171,6 @@ export function subscribeCodaNativeChatTranscript(
       }
       rememberPublished(tail.messages)
       lastFingerprint = fingerprint
-      lastCount = tail.messages.length
       scheduleTick()
     } catch (err) {
       if (!closed && lastFingerprint === null && !gateErrorEmitted && args.onInitialSnapshot) {
@@ -183,11 +193,14 @@ export function subscribeCodaNativeChatTranscript(
 
   function rememberPublished(messages: readonly NativeChatMessage[]): void {
     for (const message of messages) {
+      if (!publishedFingerprints.has(message.id)) {
+        publishedIdOrder.push(message.id)
+      }
       publishedFingerprints.set(message.id, rowFingerprint(message))
     }
     // Keep the map bounded to the newest window.
     while (publishedFingerprints.size > DESKTOP_READ_WINDOW * 2) {
-      const oldest = publishedFingerprints.keys().next().value
+      const oldest = publishedIdOrder.shift()
       if (oldest === undefined) {
         break
       }

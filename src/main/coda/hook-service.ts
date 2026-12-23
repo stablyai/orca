@@ -230,22 +230,32 @@ async function fileExists(path: string): Promise<boolean> {
 }
 
 async function readCodaHooksTable(configPath: string): Promise<CodaHooksTable | null> {
-  if (!(await fileExists(configPath))) {
-    return {}
-  }
   try {
     return parseCodaHooksTable(await readFile(configPath, 'utf-8'))
-  } catch {
+  } catch (error) {
+    if (isEnoent(error)) {
+      return {}
+    }
     return null
   }
 }
 
-/** Returns null for an absent file; a present file (even empty) yields its bytes. */
+/** Returns null only for an absent file; a present file (even empty) yields its bytes. */
 async function readConfigContent(configPath: string): Promise<string | null> {
-  if (!(await fileExists(configPath))) {
-    return null
+  try {
+    return await readFile(configPath, 'utf-8')
+  } catch (error) {
+    if (isEnoent(error)) {
+      return null
+    }
+    throw error
   }
-  return readFile(configPath, 'utf-8')
+}
+
+function isEnoent(error: unknown): boolean {
+  return (
+    typeof error === 'object' && error !== null && (error as { code?: string }).code === 'ENOENT'
+  )
 }
 
 async function writeConfigContent(

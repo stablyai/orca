@@ -92,3 +92,63 @@ it('reports same-count content rewrites through onUpdate, not onAppend', async (
     subscription.unsubscribe()
   }
 })
+
+it('treats a slid fixed-size window as an append, not a replace', async () => {
+  vi.useFakeTimers()
+  readTailMock.mockResolvedValueOnce(tailResult([message('m1', 'a'), message('m2', 'b')]))
+  readTailMock.mockResolvedValueOnce(tailResult([message('m2', 'b'), message('m3', 'c')]))
+  const snapshots: NativeChatMessage[][] = []
+  const appends: NativeChatMessage[][] = []
+  const updates: NativeChatMessage[][] = []
+  const replaces: NativeChatMessage[][] = []
+  const subscription = subscribeCodaNativeChatTranscript({
+    agent: 'coda',
+    sessionId: 'ses',
+    initialLimit: 2,
+    onAppend: (appended) => appends.push(appended),
+    onInitialSnapshot: (messages) => snapshots.push(messages),
+    onUpdate: (updated) => updates.push(updated),
+    onReplace: (replaced) => replaces.push(replaced)
+  })
+  try {
+    await vi.advanceTimersByTimeAsync(0)
+    await vi.advanceTimersByTimeAsync(1_100)
+    expect(snapshots).toHaveLength(1)
+    expect(appends).toHaveLength(1)
+    expect(appends[0]!.map((row) => row.id)).toEqual(['m3'])
+    expect(updates).toHaveLength(0)
+    expect(replaces).toHaveLength(0)
+  } finally {
+    subscription.unsubscribe()
+  }
+})
+
+it('republishes the window when a mid-window row disappears', async () => {
+  vi.useFakeTimers()
+  readTailMock.mockResolvedValueOnce(
+    tailResult([message('m1', 'a'), message('m2', 'b'), message('m3', 'c')])
+  )
+  readTailMock.mockResolvedValueOnce(tailResult([message('m1', 'a'), message('m3', 'c')]))
+  const snapshots: NativeChatMessage[][] = []
+  const appends: NativeChatMessage[][] = []
+  const updates: NativeChatMessage[][] = []
+  const replaces: NativeChatMessage[][] = []
+  const subscription = subscribeCodaNativeChatTranscript({
+    agent: 'coda',
+    sessionId: 'ses',
+    onAppend: (appended) => appends.push(appended),
+    onInitialSnapshot: (messages) => snapshots.push(messages),
+    onUpdate: (updated) => updates.push(updated),
+    onReplace: (replaced) => replaces.push(replaced)
+  })
+  try {
+    await vi.advanceTimersByTimeAsync(0)
+    await vi.advanceTimersByTimeAsync(1_100)
+    expect(snapshots).toHaveLength(1)
+    expect(replaces).toHaveLength(1)
+    expect(appends).toHaveLength(0)
+    expect(updates).toHaveLength(0)
+  } finally {
+    subscription.unsubscribe()
+  }
+})

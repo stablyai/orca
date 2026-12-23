@@ -1,6 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as NodeOs from 'node:os'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { applyCodaManagedHooks, parseCodaHooksTable, removeCodaManagedHooks } from './hook-config'
@@ -196,6 +204,21 @@ describe('codaHookService.install (local)', () => {
     expect(status.state).toBe('error')
     expect(readFileSync(configPath, 'utf-8')).toBe('')
   })
+
+  it(
+    'propagates a non-ENOENT read failure instead of treating it as an absent file',
+    { skip: process.platform === 'win32' },
+    async () => {
+      const configPath = join(home, '.coda', 'settings.json')
+      writeFileSync(configPath, '{}', { mode: 0o600 })
+      chmodSync(configPath, 0o000)
+      try {
+        await expect(codaHookService.install()).rejects.toThrow()
+      } finally {
+        chmodSync(configPath, 0o600)
+      }
+    }
+  )
 })
 
 function handlerCommand(handler: unknown): string {
