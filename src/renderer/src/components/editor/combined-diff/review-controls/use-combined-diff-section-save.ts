@@ -3,7 +3,10 @@ import { afterEmptyDiffSave } from '../../diff/sections/diff-section-bom-history
 import { useCallback, useContext, useLayoutEffect, useRef } from 'react'
 import type React from 'react'
 import type { editor as monacoEditor } from 'monaco-editor'
+import { toast } from 'sonner'
 import { useAppStore } from '@/store'
+import { translate } from '@/i18n/i18n'
+import { getOwnerChangedMessage } from '@/lib/editor/file-operations/editor-file-operation-provenance'
 import { joinGitFilePath } from '@/lib/path'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { diffFileText } from '../../diff/monaco-view/diff-model-file-text'
@@ -192,6 +195,15 @@ export function useCombinedDiffSectionSave({
         )
       } catch (err) {
         console.error('Save failed:', err)
+        // Why: a section keeps the host it loaded from, so after a reconnect "try again" can't work.
+        toast.error(
+          err instanceof Error && err.message === getOwnerChangedMessage()
+            ? err.message
+            : translate(
+                'auto.components.editor.editor.save.failure.notice.8c59ce5075',
+                'Failed to save the file. Please try again.'
+              )
+        )
       }
       return undefined
     },
