@@ -1,14 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { isOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
-import { agentSessionConversationView } from '../../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import type { OrchestrationSessionCaller } from '../../addressing/orchestration-caller-identity'
-import type { RunningStructuredSession } from '../../addressing/session-lineage/structured-session-lineage'
 import { crewRecipientOwnerQueries } from '../../crew/crew-recipient-owner-queries'
 import { batchReadDispatchWorkerRows } from '../../db/dispatch-context/batch-worker-lineage'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import { createRootDispatch } from '../../db/root-dispatch-test-fixture'
-import { structuredWorkerOwned } from '../../terminal-authority/structured-sessions/structured-worker-custody'
 import { structuredWorkerProcessIncarnation } from '../../terminal-authority/structured-sessions/structured-worker-incarnation'
 import { createOrchestrationRpcHarness } from '../../../rpc/methods/orchestration/rpc-test-harness'
 
@@ -127,60 +123,6 @@ describe('structured worker identity recovery', () => {
     // Restart recovery bumps the released row's updated_at past the active row's.
     db.recordWorkerTerminalRecoveryAttempt('wtr_1', 'ctx_1')
     expect(currentRowOwners(db, dispatchId)).toEqual(everyReader(dispatchId))
-  })
-
-  it('keeps a released structured worker owned while its chat stays open in the background', () => {
-    const record = agentSessionConversationView({
-      schemaVersion: 2,
-      sessionId: SESSION_ID,
-      provider: 'antigravity',
-      accountHome: { variable: 'HOME', path: '/Users/test' },
-      location: {
-        executionHostId: LOCAL_EXECUTION_HOST_ID,
-        wslDistro: null,
-        workspaceId: 'repo::/repo',
-        workspaceKind: 'git-worktree'
-      },
-      createdAt: 1_700_000_000_000,
-      updatedAt: 1_700_000_000_000,
-      providerHandleChain: [],
-      lease: {
-        sessionId: SESSION_ID,
-        runtimeKind: 'native',
-        claimKeyId: 'claim-key-1',
-        claimStatus: 'released',
-        runtimeFence: 2,
-        ownerProcess: null,
-        reservedSpawnToken: null,
-        provenHandleLinkId: null,
-        handoffStage: null,
-        handoffOperationId: null,
-        leaseDeadlineAt: 0,
-        lastRenewedAt: 0,
-        deathEvidence: null,
-        unreconciled: false
-      }
-    })
-    const running: RunningStructuredSession = {
-      sessionId: SESSION_ID,
-      record,
-      lineage: [SESSION_ID]
-    }
-    const readWithBackground = (inBackground: boolean) => ({
-      getPersistedVisibleSessionTabIndex: () => ({ present: true, sessionIds: [] }),
-      getSessionTabId: () => null,
-      isSessionTabVisible: () => false,
-      deps: {
-        store: {
-          isSessionInBackground: () => inBackground
-        }
-      }
-    })
-
-    // @ts-expect-error -- minimal host reader stub exercising only custody checks
-    expect(structuredWorkerOwned(running, readWithBackground(true))).toBe(true)
-    // @ts-expect-error -- minimal host reader stub exercising only custody checks
-    expect(structuredWorkerOwned(running, readWithBackground(false))).toBe(false)
   })
 })
 

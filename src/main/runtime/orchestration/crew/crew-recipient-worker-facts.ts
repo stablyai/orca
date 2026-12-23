@@ -19,7 +19,7 @@ export function heldCrewDispatchWorker(
   handle: string,
   resource: DispatchInput['nested_resource'],
   running: ReturnType<typeof createLineageRunningSessionResolver>,
-  isListed: (sessionId: string) => boolean
+  listed: ReadonlySet<string>
 ): StructuredWorkerIdentity | null {
   const identity =
     structuredWorkerIdentities.get(handle) ??
@@ -28,7 +28,7 @@ export function heldCrewDispatchWorker(
   return live?.kind === 'here' &&
     structuredWorkerRecordIsCurrent(
       live.record,
-      live.record.ownerObservation.claimStatus === 'released' && isListed(live.sessionId)
+      live.record.ownerObservation.claimStatus === 'released' && listed.has(live.sessionId)
     ) &&
     resource?.release_state !== 'released'
     ? identity
@@ -40,7 +40,7 @@ export function createCrewRecipientWorkerFacts(
   query: ReturnType<typeof crewRecipientOwnerQueries>,
   running: ReturnType<typeof createLineageRunningSessionResolver>,
   canonical: (id: OrcaSessionId) => OrcaSessionId,
-  isListed: (sessionId: string) => boolean
+  visibility: () => ReadonlySet<string>
 ) {
   const identities = new Map<
     string,
@@ -57,6 +57,7 @@ export function createCrewRecipientWorkerFacts(
     if (!missing.length) {
       return
     }
+    const listed = visibility()
     const known = new Map(
       missing.map((id) => [id, structuredClone(structuredWorkerIdentities.getBySessionId(id))])
     )
@@ -86,7 +87,7 @@ export function createCrewRecipientWorkerFacts(
           live?.kind === 'here' &&
           structuredWorkerRecordIsCurrent(
             live.record,
-            live.record.ownerObservation.claimStatus === 'released' && isListed(live.sessionId)
+            live.record.ownerObservation.claimStatus === 'released' && listed.has(live.sessionId)
           ) &&
           custody !== 'released'
       })

@@ -14,7 +14,7 @@ export function prepareCrewDispatchRecipients(
   selected: Iterable<DispatchInput>,
   terminal: CrewRecipientTerminal,
   running: ReturnType<typeof createLineageRunningSessionResolver>,
-  isListed: (sessionId: string) => boolean,
+  listed: () => ReadonlySet<string>,
   currentRuns: (keys: CrewRecipientKey[]) => void
 ) {
   const nested = new Map<string, CrewRecipientKey>()
@@ -27,7 +27,7 @@ export function prepareCrewDispatchRecipients(
         if (!isStructuredWorkerHandle(handle)) {
           return terminal.livePane(handle)
         }
-        held = heldCrewDispatchWorker(handle, row.nested_resource, running, isListed)
+        held = heldCrewDispatchWorker(handle, row.nested_resource, running, listed())
         return held?.paneKey ?? null
       },
       (handle) =>
