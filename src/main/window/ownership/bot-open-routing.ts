@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import { app, type BrowserWindow, type IpcMainInvokeEvent, type WebContents } from 'electron'
 import { structuredAgentSessionTabId } from '../../../shared/agent-session/view/structured-agent-session-projection'
 import {
@@ -68,7 +69,8 @@ function isCrashedWithoutReload(entry: AppWindowEntry): boolean {
 }
 
 async function resolveOwnerWindow(
-  ownerKey: string
+  ownerKey: string,
+  background: boolean
 ): Promise<{ readonly window: BrowserWindow; readonly created: boolean } | null> {
   const live = appWindowByKey(ownerKey)
   if (live) {
@@ -77,7 +79,7 @@ async function resolveOwnerWindow(
   if (ownerKey !== MAIN_WINDOW_KEY) {
     return null
   }
-  if (!(await openMainWindowIfAvailable())) {
+  if (!(await openMainWindowIfAvailable(background ? { revealInBackground: true } : undefined))) {
     return null
   }
   const reopened = appWindowByKey(MAIN_WINDOW_KEY)
@@ -95,11 +97,23 @@ async function deliverBotOpenToOwner(
     readonly beforeOpen?: (window: BrowserWindow) => void
   }
 ): Promise<boolean> {
-  const resolved = await resolveOwnerWindow(ownerKey)
+  const resolved = await resolveOwnerWindow(
+    ownerKey,
+    request.target.kind === 'web' && request.target.background
+  )
   if (!resolved) {
     return false
   }
   const { window, created } = resolved
+  if (window.isDestroyed() || window.webContents.isDestroyed()) {
+    return false
+  }
+  const webContentsId = window.webContents.id
+  const pending = pendingByWebContentsId.get(webContentsId)
+  const hasPending = pending && Date.now() <= pending.until
+  if (hasPending && !isDeepStrictEqual(pending.request, request)) {
+    return false
+  }
   if (options.focus) {
     if (process.platform === 'darwin' && !isBackgroundLaunch()) {
       try {
@@ -113,8 +127,10 @@ async function deliverBotOpenToOwner(
   if (window.isDestroyed() || window.webContents.isDestroyed()) {
     return false
   }
+  if (hasPending) {
+    return true
+  }
 
-  const webContentsId = window.webContents.id
   if (
     created ||
     window.webContents.isLoadingMainFrame() ||
