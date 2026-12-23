@@ -33623,6 +33623,7 @@
       "pick": "Bu bağlantıya ait bot birden fazla bilgisayarda bulundu: {{hosts}}. Botu kenar çubuğundan açın.",
       "updateNeeded": "Botu burada açabilmek için {{hosts}} üzerinde Orca’yı güncelleyin.",
       "itemMissing": "Bu öğe bu bilgisayarda yok.",
+      "chatMissing": "Bu sohbet kapalı veya bu bilgisayarda yok.",
       "itemNotOwner": "Bu iş, sahibinin Orca'sında takip ediliyor. Yalnızca ajanın sahibi açabilir."
     },
     "chatOpen": {

@@ -32871,6 +32871,7 @@
       "pick": "Mehr als ein Computer hat einen Bot für diesen Link: {{hosts}}. Öffne ihn über die Seitenleiste.",
       "updateNeeded": "Aktualisiere Orca auf {{hosts}}, um diesen Bot hier zu öffnen.",
       "itemMissing": "Dieses Element ist nicht auf diesem Computer.",
+      "chatMissing": "Dieser Chat ist geschlossen oder nicht auf diesem Computer.",
       "itemNotOwner": "Diese Arbeit wird im Orca des Eigentümers verfolgt. Nur der Eigentümer des Agenten kann sie öffnen."
     },
     "chatOpen": {

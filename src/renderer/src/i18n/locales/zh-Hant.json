@@ -31031,6 +31031,7 @@
       "pick": "有多台電腦都有此連結對應的 bot：{{hosts}}。請從側邊欄開啟。",
       "updateNeeded": "請更新 {{hosts}} 上的 Orca，才能在此開啟這個 bot。",
       "itemMissing": "該項目不在這台電腦上。",
+      "chatMissing": "該聊天已關閉或不在這台電腦上。",
       "itemNotOwner": "此工作由其擁有者的 Orca 追蹤。只有代理程式的擁有者可以開啟它。"
     },
     "chatOpen": {

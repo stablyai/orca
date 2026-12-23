@@ -31654,6 +31654,7 @@
       "pick": "Más de un equipo tiene un bot para este enlace: {{hosts}}. Abre el bot desde la barra lateral.",
       "updateNeeded": "Actualiza Orca en {{hosts}} para abrir este bot aquí.",
       "itemMissing": "Ese elemento no está en este equipo.",
+      "chatMissing": "Ese chat está cerrado o no está en este equipo.",
       "itemNotOwner": "El seguimiento de este trabajo se hace en el Orca de su propietario. Solo el propietario del agente puede abrirlo."
     },
     "chatOpen": {

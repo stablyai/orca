@@ -31654,6 +31654,7 @@
       "pick": "Plusieurs ordinateurs ont un bot pour ce lien : {{hosts}}. Ouvrez-le depuis la barre latérale.",
       "updateNeeded": "Mettez à jour Orca sur {{hosts}} pour ouvrir ce bot ici.",
       "itemMissing": "Cet élément ne se trouve pas sur cet ordinateur.",
+      "chatMissing": "Ce chat est fermé ou ne se trouve pas sur cet ordinateur.",
       "itemNotOwner": "Ce travail est suivi dans l’Orca de son propriétaire. Seul le propriétaire de l’agent peut l’ouvrir."
     },
     "chatOpen": {

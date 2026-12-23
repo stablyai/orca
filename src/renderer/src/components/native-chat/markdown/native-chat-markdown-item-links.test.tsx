@@ -22,6 +22,17 @@ it('shows an item link outside any agent chat as its words, without reading the 
   expect(errors.mock.calls.map((call) => String(call[0]))).toEqual([])
 })
 
+it('shows a chat link outside any agent chat as its words', () => {
+  const { container } = render(
+    <NativeChatMarkdown
+      content="Asked in [the PR chat](chat:7c9e6679-7425-40de-944b-e07fc1f90ae7)."
+      variant="document"
+    />
+  )
+  expect(container.textContent).toBe('Asked in the PR chat.')
+  expect(container.querySelector('a')).toBeNull()
+})
+
 it("keeps react-markdown's node off the spans it draws", () => {
   const { container } = render(<NativeChatMarkdown content="Area $x^2$ here" variant="document" />)
   expect(container.querySelector('[data-math-source]')).not.toBeNull()

@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render } from '@testing-library/react'
+import { toast } from 'sonner'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
 import { hasPendingBotItemOpenRequest } from '@/components/bots/items/bot-item-open'
@@ -9,6 +10,7 @@ import type * as BotCatalogSnapshot from '@/lib/bot-catalog-snapshot'
 import { callBotRpc } from '@/lib/bot-hosts'
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import type * as BotHosts from '@/lib/bot-hosts'
+import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { useAppStore } from '@/store'
 import { makeTestBot } from '../../../../../shared/bots/bot.test-fixture'
 import {
@@ -71,16 +73,23 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-function clickItemLink(): void {
+function clickLink(content: string, name: string): void {
   const { getByRole } = render(
     <NativeChatVisualOwnerContext.Provider value={remoteChat}>
-      <CommentMarkdown
-        content="Done: [Release checklist](item:207)."
-        extension={createNativeChatItemLinkExtension()}
-      />
+      <CommentMarkdown content={content} extension={createNativeChatItemLinkExtension()} />
     </NativeChatVisualOwnerContext.Provider>
   )
-  fireEvent.click(getByRole('link', { name: 'Release checklist' }))
+  fireEvent.click(getByRole('link', { name }))
+}
+
+function clickItemLink(): void {
+  clickLink('Done: [Release checklist](item:207).', 'Release checklist')
+}
+
+const CHAT_ID = '7c9e6679-7425-40de-944b-e07fc1f90ae7'
+
+function clickChatLink(): void {
+  clickLink(`Asked in [the PR chat](chat:${CHAT_ID}).`, 'the PR chat')
 }
 
 /** Lets the item read's answer run through the open. */
@@ -112,4 +121,30 @@ it("opens an item another bot owns through that bot's page, which doesn't cancel
   expect(useAppStore.getState().activeWorktreeId).toBe('folder:remote-owner-home')
   expect(hasPendingBotItemOpenRequest(remoteBots[1])).toBe(true)
   expect(useAppStore.getState().rightSidebarOpen).toBe(true)
+})
+
+it('opens a chat link through bots.chats.open on the paired bot that owns the chat', () => {
+  clickChatLink()
+
+  expect(vi.mocked(callBotRpc).mock.calls).toEqual([
+    [remoteBots[0], 'bots.chats.open', { botId: 'remote-bot', chatId: CHAT_ID }]
+  ])
+})
+
+it('says so when the bot has no such open chat', async () => {
+  const info = vi.spyOn(toast, 'info').mockImplementation(() => 0)
+  vi.mocked(callBotRpc).mockRejectedValueOnce(
+    new RuntimeRpcCallError({
+      id: 'req-1',
+      ok: false,
+      error: { code: 'invalid_argument', message: `remote-bot has no chat ${CHAT_ID}.` }
+    })
+  )
+  clickChatLink()
+  await settle()
+
+  expect(info.mock.calls.map((call) => call[0])).toEqual([
+    "That chat is closed or isn't on this computer."
+  ])
+  expect(vi.mocked(callBotRpc)).toHaveBeenCalledTimes(1)
 })

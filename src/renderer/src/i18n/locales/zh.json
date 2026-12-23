@@ -30981,6 +30981,7 @@
       "pick": "多台电脑上都有与此链接对应的 bot：{{hosts}}。请从侧边栏打开",
       "updateNeeded": "请更新 {{hosts}} 上的 Orca，以便在这里打开此 bot",
       "itemMissing": "该事项不在此电脑上。",
+      "chatMissing": "该聊天已关闭或不在此电脑上。",
       "itemNotOwner": "此工作记录在其所有者的 Orca 中。只有该智能体的所有者才能打开。"
     },
     "chatOpen": {
