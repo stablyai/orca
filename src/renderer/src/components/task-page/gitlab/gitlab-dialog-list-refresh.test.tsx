@@ -34,7 +34,7 @@ const noop = (): void => {}
 function GitLabTasks(): React.JSX.Element {
   const [gitlabItems, setGitlabItems] = useState<GitLabWorkItem[]>([])
   const [gitlabListQueryKey, setGitlabListQueryKey] = useState<string | null>(null)
-  const [gitlabItemsChangedNonce, setGitlabItemsChangedNonce] = useState(0)
+  const [gitlabReloads, setGitlabReloads] = useState({ user: 0, itemsChanged: 0 })
   const [dialogOpen, setDialogOpen] = useState(true)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hook and dialog read only these fields.
   const model = useTaskPageGitLabLoading({
@@ -50,9 +50,8 @@ function GitLabTasks(): React.JSX.Element {
     setGitlabItems,
     gitlabListQueryKey,
     setGitlabListQueryKey,
-    gitlabRefreshNonce: 0,
-    gitlabItemsChangedNonce,
-    setGitlabItemsChangedNonce,
+    gitlabReloads,
+    setGitlabReloads,
     setGitlabLoading: noop,
     setGitlabError: noop,
     unreachableTaskSourceHostIds: noHosts,

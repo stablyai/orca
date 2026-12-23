@@ -41,8 +41,7 @@ it('wakes on entering todos and not when the repo row is rewritten', async () =>
       useTaskPageGitLabTodosLoading({
         taskSource: 'gitlab',
         gitlabView: 'todos',
-        gitlabRefreshNonce: 0,
-        gitlabItemsChangedNonce: 0,
+        gitlabReloads: { user: 0, itemsChanged: 0 },
         primaryRepo,
         ...setters
       }),
@@ -65,8 +64,7 @@ it('reads todos restored at launch passively, and wakes for the todos tab the us
       useTaskPageGitLabTodosLoading({
         taskSource: 'gitlab',
         gitlabView,
-        gitlabRefreshNonce: 0,
-        gitlabItemsChangedNonce: 0,
+        gitlabReloads: { user: 0, itemsChanged: 0 },
         primaryRepo: repoRow(),
         ...setters
       }),
@@ -89,8 +87,7 @@ const renderTodos = (initialProps: Props) =>
     (props: Props) =>
       useTaskPageGitLabTodosLoading({
         ...props,
-        gitlabRefreshNonce: 0,
-        gitlabItemsChangedNonce: 0,
+        gitlabReloads: { user: 0, itemsChanged: 0 },
         ...setters
       }),
     { initialProps }

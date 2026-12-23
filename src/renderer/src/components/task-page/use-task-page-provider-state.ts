@@ -74,9 +74,8 @@ export function useTaskPageProviderState(model: TaskPageSourceAvailabilityModel)
   const [gitlabListQueryKey, setGitlabListQueryKey] = useState<string | null>(null)
   const [gitlabLoading, setGitlabLoading] = useState(false)
   const [gitlabError, setGitlabError] = useState<string | null>(null)
-  const [gitlabRefreshNonce, setGitlabRefreshNonce] = useState(0)
-  // Apart from the user's Refresh, which may start stopped WSL distros.
-  const [gitlabItemsChangedNonce, setGitlabItemsChangedNonce] = useState(0)
+  // `user` counts the user's Refresh, which may start stopped WSL distros; `itemsChanged` never does.
+  const [gitlabReloads, setGitlabReloads] = useState({ user: 0, itemsChanged: 0 })
   const gitlabDialogItem = pageData.openGitLabWorkItem ?? null
 
   const [gitlabView, setGitlabView] = useState<'issues' | 'mrs' | 'todos'>('mrs')
@@ -138,10 +137,8 @@ export function useTaskPageProviderState(model: TaskPageSourceAvailabilityModel)
     setGitlabLoading: typeof setGitlabLoading
     gitlabError: typeof gitlabError
     setGitlabError: typeof setGitlabError
-    gitlabRefreshNonce: typeof gitlabRefreshNonce
-    setGitlabRefreshNonce: typeof setGitlabRefreshNonce
-    gitlabItemsChangedNonce: typeof gitlabItemsChangedNonce
-    setGitlabItemsChangedNonce: typeof setGitlabItemsChangedNonce
+    gitlabReloads: typeof gitlabReloads
+    setGitlabReloads: typeof setGitlabReloads
     gitlabDialogItem: typeof gitlabDialogItem
     gitlabView: typeof gitlabView
     setGitlabView: typeof setGitlabView
@@ -178,10 +175,8 @@ export function useTaskPageProviderState(model: TaskPageSourceAvailabilityModel)
   nextModel.setGitlabLoading = setGitlabLoading
   nextModel.gitlabError = gitlabError
   nextModel.setGitlabError = setGitlabError
-  nextModel.gitlabRefreshNonce = gitlabRefreshNonce
-  nextModel.setGitlabRefreshNonce = setGitlabRefreshNonce
-  nextModel.gitlabItemsChangedNonce = gitlabItemsChangedNonce
-  nextModel.setGitlabItemsChangedNonce = setGitlabItemsChangedNonce
+  nextModel.gitlabReloads = gitlabReloads
+  nextModel.setGitlabReloads = setGitlabReloads
   nextModel.gitlabDialogItem = gitlabDialogItem
   nextModel.gitlabView = gitlabView
   nextModel.setGitlabView = setGitlabView

@@ -41,8 +41,7 @@ type GitLabLoadingInput = Pick<
   | 'setGitlabItems'
   | 'setGitlabLoading'
   | 'setGitlabError'
-  | 'gitlabRefreshNonce'
-  | 'gitlabItemsChangedNonce'
+  | 'gitlabReloads'
   | 'gitlabView'
   | 'setGitlabTodos'
   | 'setGitlabTodosLoading'
@@ -69,8 +68,7 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
     setGitlabItems,
     setGitlabLoading,
     setGitlabError,
-    gitlabRefreshNonce,
-    gitlabItemsChangedNonce,
+    gitlabReloads: { user: gitlabRefreshNonce, itemsChanged: gitlabItemsChangedNonce },
     gitlabView,
     activeGitlabFilter,
     gitlabMRInvolvement,

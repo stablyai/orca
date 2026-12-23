@@ -12,11 +12,11 @@ export function TaskPageGitLabDialog({
     gitlabDialogRepo,
     gitlabDialogSourceContext,
     handleUseGitLabItem,
-    setGitlabItemsChangedNonce
+    setGitlabReloads
   } = model
   const refreshList = useCallback(
-    () => setGitlabItemsChangedNonce((nonce) => nonce + 1),
-    [setGitlabItemsChangedNonce]
+    () => setGitlabReloads((n) => ({ ...n, itemsChanged: n.itemsChanged + 1 })),
+    [setGitlabReloads]
   )
   return (
     <GitLabItemDialog
