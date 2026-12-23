@@ -214,7 +214,8 @@ export function NativeChatComposerToolbar({
           <PopoverContent
             side="top"
             align="start"
-            className="w-72"
+            tone="menu"
+            className="w-max max-w-72"
             onInteractOutside={focusReturn.onInteractOutside}
             onCloseAutoFocus={focusReturn.onCloseAutoFocus}
           >
@@ -236,7 +237,11 @@ export function NativeChatComposerToolbar({
       </div>
       <div className="ml-auto flex shrink-0 items-center gap-1.5 group-data-[terminal=true]/toolbar:contents">
         {right.map(renderControl)}
-        <div ref={primaryRef} className="inline-flex shrink-0">
+        {/* Why: the filled circle is its visible edge, so pad it to match the glyph gaps beside the mic. */}
+        <div
+          ref={primaryRef}
+          className="inline-flex shrink-0 group-data-[terminal=false]/toolbar:pl-1.5"
+        >
           {primary}
         </div>
       </div>

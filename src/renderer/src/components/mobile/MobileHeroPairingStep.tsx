@@ -1,6 +1,8 @@
+import { toast } from 'sonner'
 import { useEffect, useRef, useState } from 'react'
 import { Trans } from 'react-i18next'
-import { ChevronDown, CircleAlert, Copy, RefreshCw } from 'lucide-react'
+import { ChevronDown, CircleAlert, Check, Copy, RefreshCw } from 'lucide-react'
+import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
 import { cn } from '../../lib/class-names'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../ui/collapsible'
 import type { PairingNetworkInterface } from '../../../../shared/remote-runtime/pairing/pairing-address-auto-selection'
@@ -79,7 +81,6 @@ export function MobileHeroPairingStep({
   onConnectionModeChange,
   onRegeneratePairing,
   canGeneratePairing,
-  onCopyPairingCode,
   networkInterfaces,
   customAddresses,
   selectedAddress,
@@ -100,13 +101,12 @@ export function MobileHeroPairingStep({
   relayMintFailure: MobileRelayMintFailure | null
   onUseLan: () => void
   onRetryRelay: () => void
-  onCopyRelayDiagnostics: () => void
+  onCopyRelayDiagnostics: () => Promise<boolean>
   pairLoading: boolean
   connectionMode: MobilePairingConnectionMode
   onConnectionModeChange: (mode: MobilePairingConnectionMode) => void
   onRegeneratePairing: () => void
   canGeneratePairing: boolean
-  onCopyPairingCode: () => void
   networkInterfaces: readonly PairingNetworkInterface[]
   customAddresses: readonly string[]
   selectedAddress: string | undefined
@@ -119,6 +119,14 @@ export function MobileHeroPairingStep({
   refreshingNetworkInterfaces: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const { copyText, status: copyStatus } = useClipboardTextCopyFeedback(pairingUrl ?? '', {
+    onCopyError: (error) => {
+      console.error('writeClipboardText failed', error)
+      toast.error(t('auto.components.mobile.MobilePage.6a66e38943', 'Failed to copy pairing code'))
+    }
+  })
+  const CopyIcon = copyStatus === 'copied' ? Check : Copy
+
   const pairingLayoutStyle =
     pairQrSize == null
       ? undefined
@@ -316,7 +324,7 @@ export function MobileHeroPairingStep({
                     <p className="mp-disclosure-hint">
                       {t(
                         'auto.components.mobile.MobileHero.directAddressHint',
-                        'Optional. Pick the Wi‑Fi or Tailscale address your phone should use when nearby — usually faster than Relay. Relay still works when you’re away.'
+                        'Choose a faster nearby connection over Wi-Fi or Tailscale. Relay still works when you’re away.'
                       )}
                     </p>
                     {networkRow}
@@ -342,12 +350,16 @@ export function MobileHeroPairingStep({
             ref={copyPairingCodeRef}
             type="button"
             className="mp-text-link"
-            onClick={onCopyPairingCode}
+            onClick={() => void copyText()}
             disabled={!pairingUrl || pairLoading}
           >
-            <Copy className="size-3.5" />
+            <CopyIcon className="size-3.5" />
             {t('auto.components.mobile.MobileHero.010dddcf27', 'Copy pairing code')}
           </button>
+          <span role="status" className="sr-only">
+            {copyStatus === 'copied' &&
+              t('auto.components.mobile.MobilePage.3c1f7168bb', 'Pairing code copied')}
+          </span>
         </div>
         <WindowsFirewallNotice
           pairingReady={pairQrDataUrl != null && pairingEndpoint != null}
