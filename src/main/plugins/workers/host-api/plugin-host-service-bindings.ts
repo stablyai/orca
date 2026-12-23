@@ -52,7 +52,7 @@ export type PluginRuntimeDelegate = {
   listTerminals(
     worktreeSelector?: string,
     limit?: number,
-    opts?: { includeVisualLayouts?: boolean }
+    opts?: { includeVisualLayouts?: boolean; executionHostId?: string }
   ): Promise<{ terminals: PluginHostListedTerminal[] }>
   sendTerminal(
     handle: string,
@@ -121,7 +121,7 @@ export function bindPluginHostServices(input: {
       const result = await delegate.listTerminals(
         `id:${worktreeId}`,
         PLUGIN_WORKSPACE_TERMINAL_LIMIT,
-        { includeVisualLayouts: false }
+        { includeVisualLayouts: false, ...(hostId ? { executionHostId: hostId } : {}) }
       )
       return result.terminals
         .filter((row) => terminalMatchesHost(row, hostId))

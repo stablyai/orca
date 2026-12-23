@@ -29,7 +29,8 @@ export async function readPluginWorkspaceChange(
     context && !context.terminalsUnavailable
       ? await delegate
           .listTerminals(`id:${context.worktreeId}`, PLUGIN_WORKSPACE_TERMINAL_LIMIT, {
-            includeVisualLayouts: false
+            includeVisualLayouts: false,
+            ...(context.hostId ? { executionHostId: context.hostId } : {})
           })
           .then(({ terminals: rows }) =>
             rows

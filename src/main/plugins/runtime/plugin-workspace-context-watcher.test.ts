@@ -8,6 +8,7 @@ import {
   type ActiveWorkspaceContext,
   type WorkspaceContextTarget
 } from '../../runtime/terminal/wait/active-worktree-context-fallback'
+import { setupLayoutOwnerRuntime } from '../../runtime/terminal/layout/orca-runtime-layout-owner-start-fixture'
 import { WindowOwnershipState } from '../../runtime/window-ownership/window-ownership-state'
 import { createNoopWindowOwnershipPorts } from '../../runtime/window-ownership/window-ownership-validation'
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
@@ -125,12 +126,22 @@ describe('per-window workspace.readContext and workspace.changed', () => {
       activeWorkspace: { hostId: 'ssh:box-1', workspaceKey: 'folder:shared' },
       activeRepoId: null
     })
-    const listTerminals = vi.fn(async () => ({
-      terminals: [
-        { handle: 'term-local', title: 'local-zsh', executionHostId: 'local' },
-        { handle: 'term-ssh', title: 'ssh-zsh', executionHostId: 'ssh:box-1' }
-      ]
-    }))
+    const listTerminals = vi.fn(
+      async (
+        _selector?: string,
+        limit = 50,
+        opts?: { includeVisualLayouts?: boolean; executionHostId?: string }
+      ) => {
+        const all = [
+          { handle: 'term-local', title: 'local-zsh', executionHostId: 'local' },
+          { handle: 'term-ssh', title: 'ssh-zsh', executionHostId: 'ssh:box-1' }
+        ]
+        const filtered = opts?.executionHostId
+          ? all.filter((row) => row.executionHostId === opts.executionHostId)
+          : all
+        return { terminals: filtered.slice(0, limit) }
+      }
+    )
 
     const delegate = pluginRuntimeDelegate(
       {
@@ -217,6 +228,28 @@ describe('per-window workspace.readContext and workspace.changed', () => {
       terminals: [{ id: 'term-ssh', title: 'ssh-zsh' }]
     })
     expect(listTerminals).toHaveBeenCalledTimes(2)
+    expect(listTerminals).toHaveBeenNthCalledWith(1, 'id:folder:shared', 50, {
+      includeVisualLayouts: false,
+      executionHostId: 'local'
+    })
+    expect(listTerminals).toHaveBeenNthCalledWith(2, 'id:folder:shared', 50, {
+      includeVisualLayouts: false,
+      executionHostId: 'ssh:box-1'
+    })
+
+    // RuntimeTerminalList filters by executionHostId before applying `limit`, so colliding
+    // local PTYs cannot crowd out an SSH workspace's terminal under a bounded listing.
+    const { runtime } = setupLayoutOwnerRuntime()
+    runtime.registerPty('pty-local-1', 'folder:shared', null)
+    runtime.registerPty('pty-local-2', 'folder:shared', null)
+    runtime.registerPty('ssh:box-1@@pty-1', 'folder:shared', 'box-1')
+    const sshListed = await runtime.listTerminals('id:folder:shared', 1, {
+      includeVisualLayouts: false,
+      executionHostId: 'ssh:box-1'
+    })
+    expect(sshListed.terminals.map((t) => t.ptyId)).toEqual(['ssh:box-1@@pty-1'])
+    expect(sshListed.totalCount).toBe(1)
+    expect(sshListed.truncated).toBe(false)
   })
 
   it('isolates workspace.changed per window via WindowOwnershipState, avoids spurious worker wakes, and stops on dispose', async () => {
