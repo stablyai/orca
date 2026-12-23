@@ -28757,9 +28757,6 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
-    "empty": {
-      "repoSelection": "GitHub 返回的事项中，没有与 Orca 中所选仓库匹配的事项"
-    },
     "layout": {
       "board": "看板",
       "roadmap": "路线图",

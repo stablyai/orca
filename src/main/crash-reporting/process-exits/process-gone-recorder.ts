@@ -298,7 +298,7 @@ export function recordProcessGoneCrash(
         crashedAtMs,
         expectedProcessType,
         capture,
-        event.exitCode
+        event
       ).catch((error) => {
         console.error('[crash-reporting] Failed to attach minidump signature:', error)
         recordDurableCrashBreadcrumb(
