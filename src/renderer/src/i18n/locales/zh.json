@@ -427,6 +427,7 @@
         "repoProfileLabel": "仓库：{{name}}"
       },
       "extensions": {
+        "teamDisabled": "你的团队已关闭浏览器扩展程序",
         "sourceUnpacked": "已解压",
         "sourceWebStore": "Chrome 应用商店",
         "options": "选项",
@@ -581,6 +582,7 @@
       }
     },
     "agents": {
+      "fullAccessTeamDisabled": "你的团队已关闭“完全访问”。设为该模式的智能体会改为请求批准",
       "permissionsTitle": "权限",
       "permissionsChoiceExplanation": "设置智能体无需询问即可执行的操作。可在下方为单个智能体单独设置。",
       "permissionEachOwn": "各智能体自己的设置",
@@ -1286,6 +1288,7 @@
       }
     },
     "bots": {
+      "permissionDefaultTooltipTeamDisabled": "你的团队已关闭“{{configured}}”，因此 bot 会以“{{mode}}”模式启动",
       "tidyUp": {
         "readChats_other": "读取了 {{count}} 个聊天",
         "took": "用时 {{value}} 分钟",
@@ -2011,6 +2014,7 @@
       "keywordLock": "锁定"
     },
     "shareSkills": {
+      "teamDisabled": "你的团队已关闭技能分享功能",
       "hostReadFailed": "无法从 {{host}} 加载技能发布设置。",
       "hostUnsupported": "{{host}} 需要更新版本的 Orca 才能分享技能。请更新 {{host}} 上的 Orca。"
     },
@@ -24949,6 +24953,7 @@
           "excellent": "优秀"
         },
         "models": {
+          "teamLocalOnly": "你的团队已关闭云端语音识别模型和 AI 整理功能",
           "retired": "已不再提供，删除即可释放空间",
           "sendsToOpenAi": "会把你的音频发送给 OpenAI",
           "openAiCompatibleLabel": "OpenAI 兼容",
