@@ -977,7 +977,6 @@
       "metaResets": "{{time}} にリセット",
       "metaLimitedAccount": "{{account}} · {{time}}",
       "autoContinue": "自動再開",
-      "autoContinueAt": "{{time}} に自動再開",
       "autoContinueFailed": "自動再開の設定を変更できませんでした。もう一度お試しください。",
       "providerAccounts": "{{agent}} アカウント",
       "providerAccountsNote": "このコンピュータ上のすべての {{agent}} チャットで使用するアカウントが変わります。",
