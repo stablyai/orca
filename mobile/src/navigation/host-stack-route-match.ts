@@ -76,3 +76,9 @@ export function sessionUpdateParams(
   const params = target.params.paneKey ? { botItem: '', ...target.params } : target.params
   return replaceBotRequest(routeParam(focused.params, 'expectedBotRuntimeId'), params)
 }
+
+// Params merge in place, so a main room's empty threadId leaves the thread on show.
+export function inPlaceParams(target: HostStackRouteTarget): Readonly<Record<string, string>> {
+  return target.name === HOST_GROUP_ROUTE ? { threadId: '', ...target.params } : target.params
+}
+}

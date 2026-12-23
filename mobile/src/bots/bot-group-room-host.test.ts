@@ -7,12 +7,17 @@ import { botGroupRoomPaneKey } from '../../../src/shared/bots/bot-notification-p
 import { MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY } from '../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import { BridgePageReaders } from '../mobile-web-shell/host-bridge/bridge-page-readers'
 import { isSameScreen } from '../navigation/host-stack-route-match'
+import {
+  navigateToHostStackRoute,
+  type HostStackNavigationState
+} from '../navigation/host-stack-navigation'
 import { getNotificationNavigationTarget } from '../notifications/navigation/notification-routing'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import {
   botGroupRoomClient,
   botGroupRoomKey,
   botGroupRouteHref,
+  botGroupRouteTarget,
   parseGroupRouteExecutionHost
 } from './bot-group-room-host'
 
@@ -200,5 +205,50 @@ describe('botGroupRoomKey and botGroupRouteHref', () => {
         { name: '[hostId]/session/[worktreeId]', params: session }
       )
     ).toBe(false)
+  })
+
+  it('leaves a thread for its main room in place, and reopens the same thread in place', () => {
+    const dispatch = vi.fn()
+    const push = vi.fn()
+    const state: HostStackNavigationState = {
+      routes: [
+        {
+          name: 'h',
+          state: {
+            key: 'host-stack',
+            routes: [
+              {
+                key: 'room',
+                name: '[hostId]/group/[groupId]',
+                params: { hostId: 'desktop', groupId: 'g1', threadId: 't1' }
+              }
+            ]
+          }
+        }
+      ]
+    }
+    const open = (threadId?: string) =>
+      navigateToHostStackRoute(
+        { addListener: () => () => {}, dispatch, getState: () => state },
+        { push, replace: push },
+        'desktop',
+        botGroupRouteTarget('desktop', 'g1', undefined, threadId),
+        true
+      )
+    open()
+    expect(dispatch).toHaveBeenLastCalledWith({
+      type: 'SET_PARAMS',
+      target: 'host-stack',
+      source: 'room',
+      payload: { params: { threadId: '', hostId: 'desktop', groupId: 'g1' } }
+    })
+    open('t1')
+    expect(dispatch).toHaveBeenLastCalledWith({
+      type: 'SET_PARAMS',
+      target: 'host-stack',
+      source: 'room',
+      payload: { params: { hostId: 'desktop', groupId: 'g1', threadId: 't1' } }
+    })
+    expect(push).not.toHaveBeenCalled()
   })
 })
