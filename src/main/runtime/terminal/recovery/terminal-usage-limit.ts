@@ -250,7 +250,8 @@ export class TerminalUsageLimit {
         (limitedPty.ptyId === pane.pty.ptyId &&
           limitedPty.incarnationId === pane.pty.incarnationId))
     const spent = samePane ? { account, turnEndedAt: entry.turnEndedAt, now } : undefined
-    const stays = terminalPaneStaysOutcome(adapter, row, pane, limit, isRestored, spent)
+    const spentLimit = pending && !pending.cause ? null : limit
+    const stays = terminalPaneStaysOutcome(adapter, row, pane, spentLimit, isRestored, spent)
     if (stays) {
       return stays
     }

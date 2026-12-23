@@ -238,7 +238,7 @@ export function automaticAccountSwitchReasonText(
     case 'workspace-pinned':
       return translate(
         'accounts.automaticSwitchReason.workspacePinned',
-        "{{agent}} is out of usage on the account this workspace is set to use, so Orca didn't switch it. To continue, choose another account in the workspace's details, which wins over its project's, then start a new session.",
+        "{{agent}} is out of usage on this chat's account. This workspace is set to use its own account, so Orca didn't switch the chat. New sessions use the workspace's account. To change it, open the workspace's details; its account wins over the project's.",
         { agent }
       )
   }

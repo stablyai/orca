@@ -131,6 +131,8 @@ export async function continueLimitedTerminal(
     isCurrent() &&
     noteFreshOffHostLimit(adapter, account, limit, turnEndedAt, resetAt, deps.now())
   const recorded = recordOffHost()
+  // A sign-out arrives with a synthetic empty limit, so a pinned pane records no cooldown for it.
+  const pinnedLimit = onward && !onward.cause ? null : limit
   const originalCut = onward?.originalCut ?? terminalCut(turnEndedAt, limit)
   const switched = await joinOrRunTerminalSwitch({
     inFlightMap: args.inFlightMap,
@@ -153,7 +155,7 @@ export async function continueLimitedTerminal(
   }
   // A workspace pinned while the switch ran keeps its pane, so it reports why like one pinned before.
   if (workspaceRunsOwnAccount(adapter.provider, pane.pty)) {
-    return pinnedPaneOutcome(adapter, limit, { account, turnEndedAt, now: deps.now() })
+    return pinnedPaneOutcome(adapter, pinnedLimit, { account, turnEndedAt, now: deps.now() })
   }
   const denied = prediction || onward?.cause === 'quota'
   const reason = terminalSwitchReasonOutcome(switched.value, adapter.label, denied)
@@ -186,7 +188,7 @@ export async function continueLimitedTerminal(
   })
   // A pin set while the move waited stops it too, so its pane says why like one pinned before.
   if (outcome.outcome === 'unmoved' && workspaceRunsOwnAccount(adapter.provider, pane.pty)) {
-    return pinnedPaneOutcome(adapter, limit, { account, turnEndedAt, now: deps.now() })
+    return pinnedPaneOutcome(adapter, pinnedLimit, { account, turnEndedAt, now: deps.now() })
   }
   maybeRememberTerminalOnward(
     args.pendingOnwardByPane,
