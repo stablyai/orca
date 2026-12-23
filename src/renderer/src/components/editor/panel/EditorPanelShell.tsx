@@ -6,6 +6,7 @@ import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { EditableMonacoProvider } from '../monaco/editable-monaco-context'
 import { EditorContent } from '../EditorContent'
 import { EditorPanelHeader } from './header/EditorPanelHeader'
+import { getEditorFileDownloadAction } from './editor-panel-file-actions'
 import { UntitledFileRenameDialog } from './untitled-rename/UntitledFileRenameDialog'
 import type { getEditorPanelRenderModel } from './editor-panel-render-model'
 import type { DiffContent, FileContent } from '../loading/editor-panel-content-types'
@@ -128,6 +129,10 @@ export function EditorPanelShell({
           markdownFrontmatterVisible={markdownFrontmatterVisible}
           sideBySide={sideBySide}
           openFileState={model.openFileState}
+          onDownload={getEditorFileDownloadAction(
+            activeFile,
+            fileContents[activeFile.id]?.terminalArtifactGrantId
+          )}
           onCopyPath={onCopyPath}
           onOpenDiffTargetFile={onOpenDiffTargetFile}
           onOpenPreview={onOpenPreview}
