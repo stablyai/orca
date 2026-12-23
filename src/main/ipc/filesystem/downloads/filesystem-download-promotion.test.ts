@@ -7,14 +7,9 @@ vi.mock('node:fs/promises', async (original) => {
   const fs = await original<typeof FsPromises>()
   return { ...fs, link: vi.fn(fs.link), lstat: vi.fn(fs.lstat), open: vi.fn(fs.open) }
 })
-vi.mock('@orca/process-host', () => ({ runProcess: vi.fn(async () => ({ code: 0 })) }))
 
 import { link, lstat, open } from 'node:fs/promises'
-import { runProcess } from '@orca/process-host'
-import {
-  clearDarwinHiddenFlag,
-  promoteDownloadedFileWithoutOverwrite
-} from './filesystem-download-promotion'
+import { promoteDownloadedFileWithoutOverwrite } from './filesystem-download-promotion'
 
 const fs = await vi.importActual<typeof FsPromises>('node:fs/promises')
 const dirs: string[] = []
@@ -132,13 +127,6 @@ async function copyWithTrouble(
   )
   return { dir, destinationPath, outcome, targetClosed: seen.targetClosed }
 }
-
-describe('clearing the macOS hidden flag a staged download carries into its saved name', () => {
-  it('keeps the saved file when the flag cannot be cleared', async () => {
-    vi.mocked(runProcess).mockRejectedValueOnce(new Error('spawn failed'))
-    await expect(clearDarwinHiddenFlag('/Users/me/report.pdf', 'darwin')).resolves.toBeUndefined()
-  })
-})
 
 const stoppedPartway = (destinationPath: string, reason: string): string =>
   `Saving to ${destinationPath} stopped partway (${reason}). An incomplete file may be left there.`
