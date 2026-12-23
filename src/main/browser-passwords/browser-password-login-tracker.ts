@@ -1,6 +1,7 @@
 import type {
   BrowserPasswordFormSummary,
-  BrowserPasswordGuestCapture
+  BrowserPasswordGuestCapture,
+  BrowserPasswordGuestSubmitted
 } from '../../shared/browser/passwords/browser-passwords-types'
 import {
   BROWSER_PASSWORD_SAME_DOCUMENT_FAILURE_MS,
@@ -97,9 +98,12 @@ export class BrowserPasswordLoginTracker {
     }
   }
 
-  submitted(origin: string, capture: BrowserPasswordGuestCapture, loading = true): void {
+  submitted(origin: string, capture: BrowserPasswordGuestSubmitted, loading = true): void {
     if (!hasSecret(capture)) {
-      if (capture.username) {
+      // A native-only step has no submit gesture. Keep the previous account until it commits.
+      if (capture.source === 'navigate') {
+        this.pendingCapture = { origin, capture }
+      } else if (capture.username) {
         this.rememberUsername(origin, capture.username)
       }
       return
@@ -108,7 +112,9 @@ export class BrowserPasswordLoginTracker {
     // The first request can still commit if the page ignores or cancels the second submission.
     // A 204 starts navigation but never commits or emits did-fail-load.
     if (loading && this.attempt?.stage === 'navigating' && this.attempt.origin === origin) {
-      this.attempt.retry = capture
+      // An ignored Enter followed by a link to the same endpoint cannot confirm a new account.
+      const retry = capture.source === 'navigate' || sameLogin(this.attempt.capture, capture)
+      this.attempt.retry = retry ? capture : undefined
       return
     }
     this.startAttempt(origin, capture, 'submitted')
@@ -120,6 +126,11 @@ export class BrowserPasswordLoginTracker {
   }
 
   navigationStarted(rendererInitiated: boolean, url?: string): void {
+    // A fresh native username step can supersede an unfinished POST or a 204.
+    if (rendererInitiated && this.pendingCapture && !hasSecret(this.pendingCapture.capture)) {
+      const { origin, capture } = this.pendingCapture
+      return this.startAttempt(origin, capture, 'navigating')
+    }
     // Electron can start an unrelated load without emitting did-fail-load for a superseded POST.
     const retry = this.attempt?.retry
     if (this.attempt?.stage === 'navigating' && !retry) {
@@ -157,7 +168,6 @@ export class BrowserPasswordLoginTracker {
       this.startAttempt(this.pendingCapture.origin, this.pendingCapture.capture, 'navigating')
       return
     }
-    this.pendingCapture = null
     this.dropAttempt()
   }
 
@@ -166,6 +176,10 @@ export class BrowserPasswordLoginTracker {
     this.lastSameDocSuccess = null
     // A committed request cannot confirm a different submission that never started navigating.
     if (this.attempt?.stage !== 'navigating' || httpStatus >= 400) {
+      return this.dropAttempt()
+    }
+    if (!hasSecret(this.attempt.capture)) {
+      this.rememberUsername(this.attempt.origin, this.attempt.capture.username)
       return this.dropAttempt()
     }
     this.attempt.retry = undefined
@@ -230,7 +244,6 @@ export class BrowserPasswordLoginTracker {
     this.dropAttempt()
     this.submittedInDocument = false
     this.lastSameDocSuccess = null
-    this.pendingCapture = null
     this.usernameCandidates = []
   }
 
@@ -247,7 +260,7 @@ export class BrowserPasswordLoginTracker {
     if (!capture.username && previous === null) {
       return this.dropAttempt()
     }
-    if (capture.username) {
+    if (capture.username && hasSecret(capture)) {
       // Clear any earlier site candidate so a later formReturned remembers this attempt's username.
       this.clearUsername(origin)
     }

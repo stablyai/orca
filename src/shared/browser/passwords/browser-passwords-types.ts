@@ -75,7 +75,7 @@ export type BrowserPasswordGuestCapture = BrowserPasswordFormSummary & {
   newPassword: string | null
 }
 
-export type BrowserPasswordSubmitSource = 'submit' | 'enter' | 'button'
+export type BrowserPasswordSubmitSource = 'submit' | 'enter' | 'button' | 'navigate'
 
 export type BrowserPasswordGuestSubmitted = BrowserPasswordGuestCapture & {
   source: BrowserPasswordSubmitSource

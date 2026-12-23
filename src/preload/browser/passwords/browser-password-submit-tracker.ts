@@ -7,7 +7,7 @@ import type {
   BrowserPasswordGuestFormGone,
   BrowserPasswordGuestFormReturned,
   BrowserPasswordGuestSubmitted,
-  BrowserPasswordSubmitSource
+  BrowserPasswordSubmitSource as SubmitSource
 } from '../../../shared/browser/passwords/browser-passwords-types'
 import { BROWSER_PASSWORD_SAME_DOCUMENT_FAILURE_MS } from '../../../shared/browser/passwords/browser-password-same-form'
 import { PRELOAD_BROWSER_PASSWORDS_GUEST_CHANNELS } from './browser-password-guest-channels'
@@ -92,8 +92,6 @@ function findSubmitControl(event: Event): Element | null {
   }
   return null
 }
-
-type SubmitSource = BrowserPasswordSubmitSource | 'navigate'
 
 function hasSecretValue(capture: BrowserPasswordGuestCapture): boolean {
   return capture.password !== null || capture.newPassword !== null
@@ -200,10 +198,7 @@ export function createBrowserPasswordSubmitTracker(
       reportFormReturned(watched)
     }
     lastGesture = { signature: form.signature, values, at: now }
-    const payload: BrowserPasswordGuestSubmitted = {
-      ...capture,
-      source: source === 'navigate' ? 'submit' : source
-    }
+    const payload: BrowserPasswordGuestSubmitted = { ...capture, source }
     context.port.send(PRELOAD_BROWSER_PASSWORDS_GUEST_CHANNELS.submitted, payload)
     if (!hasSecretValue(capture) || source === 'navigate') {
       return
@@ -252,11 +247,15 @@ export function createBrowserPasswordSubmitTracker(
         // The page can redirect before the latest edit reaches the login tracker.
         context.flushTyped()
       }
-      if (event.sourceElement instanceof HTMLFormElement) {
-        // Only a real departure counts. A page can cancel or handle this navigation in place.
-        const root = formRootOf(event.sourceElement)
+      const source = event.sourceElement
+      const submitter = source instanceof HTMLButtonElement || source instanceof HTMLInputElement
+      // A different account on a retry needs evidence the second form really left the page.
+      const retry = pendingLeave && watched && submitter ? source.form : null
+      pendingLeave = new AbortController()
+      const form = source instanceof HTMLFormElement ? source : retry
+      if (form) {
+        const root = formRootOf(form)
         const entry = window.navigation?.currentEntry
-        pendingLeave = new AbortController()
         const signal = AbortSignal.any([event.signal, pendingLeave.signal])
         window.addEventListener(
           'beforeunload',

@@ -102,7 +102,9 @@ export function isWatchedFieldEdit(
       return false
     }
   }
-  const form = scanner.scanFormOf(input, { replacement: true })
+  const form = scanner.scanFormOf(input, {
+    replacementUsername: snapshot.hasUsernameField ? snapshot.usernameAttrName : null
+  })
   return (
     form !== null &&
     hasVisibleCredentialField(form) &&
