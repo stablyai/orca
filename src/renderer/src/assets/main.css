@@ -2044,11 +2044,12 @@ body[data-modal-overlay-open]
   background-color: transparent;
 }
 
-/* Plugin themes validate tab labels over --tab-bar/--card, so keep their strip fill instead of the frame. */
+/* Plugin themes validate tab labels over --tab-bar/--card; fill only the tab row so the strip and native controls stay on the frame. */
 :root[data-plugin-app-theme]
   [data-shell-card]
   [data-workspace-shell-content][data-shell-card-below-header]
-  :is([data-tab-group-strip-id][data-shell-top-strip], [data-creation-tab-strip]) {
+  [data-tab-group-strip-id][data-shell-top-strip]
+  [data-tab-strip-row] {
   background-color: var(--tab-active-base);
 }
 

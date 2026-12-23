@@ -109,7 +109,10 @@ export function TabGroupHeaderStrip({
         data-terminal-focus-release-surface="true"
       >
         {/* Why: the tab-strip container excludes reserved spacers, so width rules see only shared room. */}
-        <div className="@container/tab-strip group/tab-strip-row flex h-pill min-w-0 flex-1 items-stretch self-center overflow-hidden">
+        <div
+          className="@container/tab-strip group/tab-strip-row flex h-pill min-w-0 flex-1 items-stretch self-center overflow-hidden"
+          data-tab-strip-row=""
+        >
           <div className="min-w-0 flex-1 h-full overflow-hidden">
             <TabBar
               tabs={terminalTabs}
