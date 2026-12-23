@@ -5,6 +5,7 @@ import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { NATIVE_CHAT_RESUME_SETTING_SECTION_ID } from './native-chat-resume-setting-target'
 import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_SETTING_SECTION_ID } from './native-chat-usage-limit-continue-setting-target'
+import { getNativeChatSendShortcutLabel } from '@/lib/keyboard/native-chat-send-shortcut-label'
 import { getChatBehaviorCompactionEntries } from './chat-behavior-compaction-search'
 
 export const getChatBehaviorTitle = (t: Translate = translate): string =>
@@ -15,11 +16,11 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
     targetSectionId: NATIVE_CHAT_RESUME_SETTING_SECTION_ID,
     title: translate(
       'auto.components.settings.ExperimentalPane.nativeChat.resumeTitle',
-      'Resume running chats on restart'
+      'Resume running agents on restart'
     ),
     description: translate(
       'auto.components.settings.ExperimentalPane.nativeChat.resumeCopy',
-      'Resume chats that were working when Orca quit or updated.'
+      'Continue interrupted chats when Orca restarts. After this computer reboots, also reopen supported terminal agents and ask those that were working to continue.'
     ),
     keywords: [
       ...translateSearchKeyword('components.settings.nativeChat.resumeSearchUpdate', 'update'),
@@ -86,6 +87,26 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
       )
     ]
   },
+  sendShortcut: {
+    targetSectionId: 'chat-send-shortcut',
+    title: translate('components.settings.nativeChat.sendShortcutTitle', 'Send messages with'),
+    description: translate(
+      'components.settings.nativeChat.sendShortcutCopy',
+      'Choose {{shortcut}} to add new lines with Enter.',
+      { shortcut: getNativeChatSendShortcutLabel('mod-enter') }
+    ),
+    keywords: [
+      ...translateSearchKeyword(
+        'components.settings.nativeChat.sendShortcutSearchNewLine',
+        'new line',
+        { aliases: ['newline', 'enter', 'return', 'cmd+enter', 'ctrl+enter', 'shift+enter'] }
+      ),
+      ...translateSearchKeyword(
+        'components.settings.nativeChat.sendShortcutSearchShortcut',
+        'keyboard shortcut'
+      )
+    ]
+  },
   queueFollowUps: {
     targetSectionId: 'chat-queue-follow-ups',
     title: translate('components.settings.nativeChat.followUpBehaviorTitle', 'Queue follow-ups'),
@@ -134,7 +155,7 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
     title: translate('components.settings.nativeChat.linkPreviewsTitle', 'Link previews'),
     description: translate(
       'components.settings.nativeChat.linkPreviewsCopy',
-      'Hover to preview a link. The site can see Orca’s request.'
+      'Hover over web links in chat or the terminal to preview them. The site can see Orca’s request.'
     ),
     keywords: [
       ...translateSearchKeyword(

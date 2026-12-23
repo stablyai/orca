@@ -61,7 +61,7 @@ describe('Telegram files for the turn', () => {
       prepareInboundTelegramText(
         client,
         message,
-        { chatId: 5001, kind: 'dm' },
+        { telegramBotId: '800303', chatId: 5001, kind: 'dm' },
         [message.caption],
         async () => true,
         { agent: 'claude' }

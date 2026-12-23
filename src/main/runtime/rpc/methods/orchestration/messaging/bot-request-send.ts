@@ -11,7 +11,7 @@ import {
 } from '../../../../../bots/bot-held-chat-request'
 import { admitInNewChat, sessionAddress } from './bot-request-conversation'
 import { ownerChatCard } from './bot-request-owner-card'
-import type { BotRequestRecord } from '../../../../../bots/bot-request-view'
+import { botRequestPayload, type BotRequestRecord } from '../../../../../bots/bot-request-view'
 import { requestAskersOf } from '../../../../../bots/bot-request-askers-of'
 import type { BotRequestAdmission } from '../../../../orchestration/db/bot-requests/bot-request-store'
 import {
@@ -37,12 +37,7 @@ import { botChatMailReachNow } from '../../bots-chats'
 import { resolveItem } from '../../bots-items-write-support'
 import { recordReceiptForPostCommitNudge } from './mutation-replay-nudge'
 import { botRequestChain, botRequestSendKey } from './bot-request-chain'
-import {
-  answersRequest,
-  askedInConversation,
-  botRequestSender,
-  buildBotRequestMailPayload
-} from './bot-request-record'
+import { answersRequest, askedInConversation, botRequestSender } from './bot-request-record'
 import { resolveBareOrchestrationRecipient } from './recipient-routing'
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { handoffMailbox } from '../../../../orchestration/dock/worker-dock-delegations'
@@ -221,7 +216,13 @@ async function admitBotRequestMail(
     return blockedReceipt(blocked).receipt
   }
   // The whole payload is Orca's, so the receiving bot never reads the sender's own fields as these.
-  const { payload, questionLinked } = buildBotRequestMailPayload(db, record, messageId, args)
+  const questionLinked =
+    record.fromBotId !== null &&
+    record.fromBotId === record.toBotId &&
+    record.purpose === 'handoff' &&
+    record.answersRequest !== undefined &&
+    db.getBotRequest(record.answersRequest)?.purpose === 'question'
+  const payload = botRequestPayload(record, messageId, args.from, args.images, questionLinked)
   const request = {
     ...key,
     fromBotId: record.fromBotId,

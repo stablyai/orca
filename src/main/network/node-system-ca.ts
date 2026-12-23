@@ -3,6 +3,8 @@ import process from 'node:process'
 import * as tls from 'node:tls'
 import type { Agent as UndiciAgent } from 'undici'
 
+declare const __ORCA_BUN_AOT__: boolean | undefined
+
 // Keep in sync with src/shared/network/os-ca-policy.ts (zero relative imports so Node 24 can import directly).
 const ORCA_OS_CA_POLICY_SET_ENV = 'ORCA_OS_CA_POLICY_SET'
 const CA_POLICY_FLAG_RE =
@@ -130,22 +132,25 @@ function isHttpsUrl(input: string | URL): boolean {
 }
 
 function getNodeOsTrustDispatcher(ca: readonly string[]): Promise<UndiciAgent> {
-  if (!dispatcherP || dispatcherCa !== ca) {
-    const previous = dispatcherP
-    dispatcherCa = ca
-    // Import Agent directly so bundlers skip undici's optional node:sqlite cache store.
-    dispatcherP = import('undici/lib/dispatcher/agent.js')
-      .then((mod) => new mod.default({ connect: { ca: [...ca] } }))
-      .catch((error) => {
-        dispatcherP = null
-        dispatcherCa = null
-        throw error
-      })
-    if (previous) {
-      void previous.then((agent) => agent.close()).catch(() => undefined)
+  if (typeof __ORCA_BUN_AOT__ !== 'boolean' || !__ORCA_BUN_AOT__) {
+    if (!dispatcherP || dispatcherCa !== ca) {
+      const previous = dispatcherP
+      dispatcherCa = ca
+      // Import Agent directly so bundlers skip undici's optional node:sqlite cache store.
+      dispatcherP = import('undici/lib/dispatcher/agent.js')
+        .then((mod) => new mod.default({ connect: { ca: [...ca] } }))
+        .catch((error) => {
+          dispatcherP = null
+          dispatcherCa = null
+          throw error
+        })
+      if (previous) {
+        void previous.then((agent) => agent.close()).catch(() => undefined)
+      }
     }
+    return dispatcherP
   }
-  return dispatcherP
+  return Promise.reject(new Error('Node undici dispatcher is unavailable in Bun AOT builds.'))
 }
 
 /** Direct fetch that attaches per-request OS CA trust on HTTPS calls when enabled for orcad. */

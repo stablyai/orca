@@ -73,6 +73,15 @@ describe('Stop with messages waiting to be read', () => {
     }
   )
 
+  it('keeps the Stop marker only on confirmed unread steers when the connection drops', async () => {
+    const h = await stopWithWaiting(['m2', 'm3'])
+    h.agent.reply(h.prompts[2]!, { stopReason: 'cancelled' })
+    await tick()
+    h.turns.end('connection lost')
+
+    expect(h.settled()).toEqual({ m1: 'sent', m2: 'unknown', m3: STOPPED })
+  })
+
   it('a reply whose end_turn was held ends with the Stop once the newest answers', async () => {
     const h = await createAgyHarness()
     h.send('m1', 'first question')

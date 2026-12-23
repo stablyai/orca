@@ -1,3 +1,4 @@
+import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import type { RestoredMailRedrive } from './orchestration/mailbox/notifications/restored-mail-redrive'
 import { restoredMailNeedsRunningAgent } from './orchestration/mailbox/structured-pointer/restored-mail-admission'
 import { botGroupSessionMembershipCurrent } from '../bots/bot-group-session-access'
@@ -11,13 +12,16 @@ import { botLinkedSkillsFolder } from '../bots/bot-skill-projects'
 import { mergeBotEffectiveSkillRepoIds } from '../bots/bot-project-runtime-env'
 import type { botStructuredSessionWiring, WiredBot } from '../bots/bot-structured-session-wiring'
 import { botChatJournal } from '../bots/bot-chat-reads'
-import { noteBotHomePermissionPicked } from '../bots/bot-home-permission-sync'
+import { noteBotPermissionPicked } from '../bots/bot-home-permission-sync'
 import type { RuntimeStore } from './construction/runtime-store-contract'
 import type { AdmittedMessage } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import { isStructuredAttentionMuted } from './agent-session/lifecycle/structured-agent-session-mobile-attention'
 import { isOwnerWorkSession } from '../bots/team-share/work-person'
 import { readHostBotWorkspacePlace } from '../bots/bot-workspace-place'
-import { loadedBotGroupHomeFolderIds } from '../bots/bot-group-runtime-registry'
+import {
+  loadedBotGroupHomeFolderIds,
+  loadedBotGroupMemberBotId
+} from '../bots/bot-group-runtime-registry'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -31,6 +35,7 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
   protected abstract scrubBotToolSecrets(bot: WiredBot, agent?: BotAgent): Promise<void>
 
   protected abstract readonly restoredMailRedrive: RestoredMailRedrive
+  protected abstract orchestrationDbPath(): string
 
   redriveVerifiedGroupMail(sessionId: string, handles: ReadonlySet<string>): void {
     const restored: string[] = []
@@ -77,32 +82,55 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
     store: () => RuntimeStore,
     wire: typeof botStructuredSessionWiring
   ) {
+    const botDeps = wire({
+      store,
+      botsAtInstall: this.store?.getBots?.() ?? [],
+      bots: this.bots,
+      rootOfSession: (sessionId) => createChatOrcaSessionIdResolver()(sessionId),
+      chats: botChatJournal(),
+      work: this.botWork,
+      lookAround: this.lookAround,
+      requestTurnEnded: (sessionId, turnId, ended) =>
+        this.botSessions.turnEnded(sessionId, turnId, ended),
+      turnReplied: (sessionId, turnId) => this.botSessions.turnReplied(sessionId, turnId),
+      recentChats: (botId, sessionId) => this.botSessions.recentChats(botId, sessionId),
+      unansweredQuestionNote: (...args) => this.botSessions.unansweredQuestionNote(...args),
+      botChats: (bot, sessionId) => this.botSessions.chatsOf(bot, sessionId),
+      pairedBotRosters: this.pairedBotRosters.read,
+      clientName: (installationId) => listeningClients(this, installationId)[0]?.name ?? null,
+      scrubToolSecrets: (bot, agent) => this.scrubBotToolSecrets(bot, agent),
+      imessageBotId: () => this.imessageHost?.connectedBotId() ?? null
+    })
     return {
       owedItemAttachmentUploads: (stateDirectory: string, root: string) =>
         this.botItems.owedCommentAttachmentUploads(stateDirectory, root),
-      ...wire({
-        store,
-        botsAtInstall: this.store?.getBots?.() ?? [],
-        bots: this.bots,
-        rootOfSession: (sessionId) => createChatOrcaSessionIdResolver()(sessionId),
-        chats: botChatJournal(),
-        work: this.botWork,
-        lookAround: this.lookAround,
-        requestTurnEnded: (sessionId, turnId, ended) =>
-          this.botSessions.turnEnded(sessionId, turnId, ended),
-        turnReplied: (sessionId, turnId) => this.botSessions.turnReplied(sessionId, turnId),
-        recentChats: (botId, sessionId) => this.botSessions.recentChats(botId, sessionId),
-        unansweredQuestionNote: (...args) => this.botSessions.unansweredQuestionNote(...args),
-        botChats: (bot, sessionId) => this.botSessions.chatsOf(bot, sessionId),
-        pairedBotRosters: this.pairedBotRosters.read,
-        clientName: (installationId) => listeningClients(this, installationId)[0]?.name ?? null,
-        scrubToolSecrets: (bot, agent) => this.scrubBotToolSecrets(bot, agent)
-      }),
+      ...botDeps,
+      resolveSessionEnv: async (record: AgentSessionRecord) => {
+        if (
+          botDeps.isBotHome(record.location.workspaceId) ||
+          botDeps.readOnlySession(record.sessionId)
+        ) {
+          return botDeps.resolveSessionEnv(record)
+        }
+        const { resolveChatProjectEnv } =
+          await import('./agent-session/environment/chat-project-env')
+        return resolveChatProjectEnv(record, store(), this.botGroupHomeIds, {
+          read: () => this.getExistingOrchestrationDbForReceipts(),
+          path: () => this.orchestrationDbPath()
+        })
+      },
       assertQueuedMessageAllowed: (sessionId: string, messageId: string) =>
         this.assertStructuredQueuedMessageAllowed(sessionId, messageId),
+      restartContinued: () => this.structuredAgentSessionLaunchContinuation.done,
       onMessageAdmitted: (message: AdmittedMessage) => this.onChatMessageAdmitted(message),
       onPermissionPicked: (sessionId: string, callerKey: string) =>
-        noteBotHomePermissionPicked(this.bots, sessionId, callerKey),
+        noteBotPermissionPicked(this.bots, sessionId, callerKey, (id) =>
+          loadedBotGroupMemberBotId(
+            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this abstract base is only ever instantiated as OrcaRuntimeService, its sole concrete subclass.
+            this as unknown as OrcaRuntimeService,
+            id
+          )
+        ),
       teammateListsChat: (sessionId: string, workspaceId: string) =>
         this.teammateListsChat(sessionId, workspaceId),
       // The read gate's group membership, so published command availability follows it.
@@ -115,18 +143,21 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
     }
   }
 
+  abstract readonly structuredAgentSessionLaunchContinuation: { done: Promise<unknown> }
+
   abstract onChatMessageAdmitted(message: AdmittedMessage): void
 
   abstract isWorkspaceNotificationMuted(workspaceId: string): boolean
+
+  private readonly botGroupHomeIds = () =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this abstract base is only ever instantiated as OrcaRuntimeService.
+    loadedBotGroupHomeFolderIds(this as unknown as OrcaRuntimeService)
 
   readBotWorkspacePlace(
     workspaceId: string,
     executionHostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID
   ): BotWorkspacePlace {
-    return readHostBotWorkspacePlace(this.store, workspaceId, executionHostId, () =>
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this abstract base is only ever instantiated as OrcaRuntimeService.
-      loadedBotGroupHomeFolderIds(this as unknown as OrcaRuntimeService)
-    )
+    return readHostBotWorkspacePlace(this.store, workspaceId, executionHostId, this.botGroupHomeIds)
   }
 
   /** A chat's phone attention: muted by its workspace's filters or its bot's switches, with its group room. */
@@ -146,7 +177,9 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
       isBotHome: (workspaceId: string) =>
         this.wiredBotLookup.byHome(physicalWorkspaceOf(workspaceId)) !== null,
       isOwnerSession: (sessionId: string) => isOwnerWorkSession(this, sessionId),
-      repliesInSlack: (id: string) => !!this.store && sessionRepliesInSlack(this.store, id)
+      repliesInSlack: (id: string) => !!this.store && sessionRepliesInSlack(this.store, id),
+      reconcileQuestion: (scope: Muted[1], sessionId: string, questionId: string | null) =>
+        this.mobileNotifications.reconcileStructuredQuestionAttention(scope, sessionId, questionId)
     }
   }
 }

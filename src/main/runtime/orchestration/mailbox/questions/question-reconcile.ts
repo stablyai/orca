@@ -3,8 +3,6 @@
 // that can't be read counts toward telling; at worst the asker hears once and the answer still lands
 // later.
 import type { OrchestrationDb } from '../../db/orchestration-db'
-import { ORCHESTRATION_DELIVERY_BATCH_LIMIT } from '../../db/messages/mailbox-routing-page'
-import { selectUndeliveredUnreadMessageIds } from '../../db/messages/undelivered-inbox-query'
 import {
   selectOrchestrationPointerMessageIds,
   selectOrchestrationPointerSequence
@@ -51,35 +49,6 @@ const NEVER_RUNS = /^(shell|reply|orca|dropped:.*)$/
 
 const RESERVED_WAKE_TYPES = new Set(['heartbeat'])
 
-/** Deliverable unread message IDs that would wake a chat mailbox (passive mail parks without waking). */
-function selectWakingMessageIds(
-  db: OrchestrationDb,
-  mailboxHandle: string,
-  excludeIds?: readonly string[]
-): string[] {
-  if (mailboxHandle.startsWith('dispatch:')) {
-    return selectOrchestrationPointerMessageIds({
-      db,
-      mailboxHandle,
-      waiters: undefined,
-      reservedTypes: RESERVED_WAKE_TYPES,
-      excludeIds
-    })
-  }
-  const held = db.getOutstandingMailboxDelivery?.(mailboxHandle)?.messageIds
-  const excluded = held?.length
-    ? excludeIds?.length
-      ? [...held, ...excludeIds]
-      : held
-    : excludeIds
-  return selectUndeliveredUnreadMessageIds(db, mailboxHandle, {
-    excludeTypes: [...RESERVED_WAKE_TYPES],
-    excludeIds: excluded,
-    excludePassive: true,
-    limit: ORCHESTRATION_DELIVERY_BATCH_LIMIT
-  })
-}
-
 /** True when any mailbox holds deliverable follow-up mail (and none holds a queued incoming bot
  *  request that would start a new request turn instead of re-settling the prior acting turn). */
 export function hasDeliverableFollowUpMail(
@@ -89,7 +58,13 @@ export function hasDeliverableFollowUpMail(
 ): boolean {
   let hasFollowUp = false
   for (const mailboxHandle of mailboxes) {
-    const ids = selectWakingMessageIds(db, mailboxHandle, ignoreIds)
+    const ids = selectOrchestrationPointerMessageIds({
+      db,
+      mailboxHandle,
+      waiters: undefined,
+      reservedTypes: RESERVED_WAKE_TYPES,
+      excludeIds: ignoreIds
+    })
     if (ids.length === 0) {
       continue
     }
@@ -108,23 +83,27 @@ export function hasPendingFollowUpMail(
   ignoreIds: readonly string[]
 ): boolean {
   return mailboxes.some(
-    (mailboxHandle) => selectWakingMessageIds(db, mailboxHandle, ignoreIds).length > 0
+    (mailboxHandle) =>
+      selectOrchestrationPointerMessageIds({
+        db,
+        mailboxHandle,
+        waiters: undefined,
+        reservedTypes: RESERVED_WAKE_TYPES,
+        excludeIds: ignoreIds
+      }).length > 0
   )
 }
 
 function wakePending(db: OrchestrationDb, facts: QuestionPartyFacts, party: string): boolean {
-  const terminal = party.startsWith('terminal:')
   return facts.mailboxes(party).some(
     (mailboxHandle) =>
       facts.handingOver(party, mailboxHandle) ||
-      (terminal
-        ? selectOrchestrationPointerSequence({
-            db,
-            mailboxHandle,
-            waiters: undefined,
-            reservedTypes: RESERVED_WAKE_TYPES
-          }) !== undefined
-        : selectWakingMessageIds(db, mailboxHandle).length > 0)
+      selectOrchestrationPointerSequence({
+        db,
+        mailboxHandle,
+        waiters: undefined,
+        reservedTypes: RESERVED_WAKE_TYPES
+      }) !== undefined
   )
 }
 

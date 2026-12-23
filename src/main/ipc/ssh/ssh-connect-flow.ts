@@ -12,7 +12,10 @@ import {
   runAttributedToSshOwner
 } from '../../ssh/connection/ssh-connection-attribution'
 import { getSshTargetRegistryStore } from '../../ssh/targets/ssh-target-registry'
-import { getManagedOrcadFenceEnvironmentId } from '../../../shared/remote-runtime/ssh/managed-orcad-ssh-owner'
+import {
+  allowsDirectSshRelay,
+  getManagedOrcadFenceEnvironmentId
+} from '../../../shared/remote-runtime/ssh/managed-orcad-ssh-owner'
 import { noteRuntimeEnvironmentConnectRequested } from '../runtime-environments/pairing/runtime-environment-pairing-refusal-registry'
 import {
   decideHostServer,
@@ -34,7 +37,13 @@ import {
 import { connectionManager } from './ssh-ipc-context'
 import { abandonDecisionTransport } from './ssh-session-teardown'
 import { awaitTargetLifecycle } from './ssh-target-lifecycle-queue'
-import { startLegacyRelayBridge } from '../../ssh/legacy-relay/bridge/legacy-relay-bridge-loaded'
+import {
+  hasLegacyRelayBridgedLeases,
+  isLegacyRelayBridgeRunning,
+  startLegacyRelayBridge
+} from '../../ssh/legacy-relay/bridge/legacy-relay-bridge-loaded'
+import { hasPendingInitialOrcadMigrationForTarget } from '../../persistence/migrating-orcad-catalog/cutover-journals/orcad-migration-cutover-journal'
+import { appUserDataPath } from '../../persistence/migrating-orcad-catalog/source/catalog/orcad-source-visibility'
 import {
   getSshHostServerStatus,
   isSshHostKeptForBridgedTerminals
@@ -50,6 +59,15 @@ import {
   liftSshHostUserDisconnect,
   resumeRuntimeEnvironmentStatus
 } from './ssh-host-user-disconnect'
+
+/** Expose legacy-relay bridge hooks through this existing legacy-relay importer without widening the fence ratchet. */
+export function legacyRelayBridgeRecoveryHooks() {
+  return {
+    hasLegacyRelayBridgedLeases,
+    isLegacyRelayBridgeRunning,
+    startLegacyRelayBridge
+  }
+}
 
 /**
  * `automatic`: no user asked for this connect, so a cancelled sign-in or a Disconnect stays.
@@ -185,6 +203,16 @@ async function doConnect(
   }
   // Read after the lifecycle wait: a Stop or Forget this connect queued behind wrote the hold.
   if (automatic && (await isManagedServerRemovalHeld(target))) {
+    throw createSshUserDisconnectedError(target.label)
+  }
+  // Managed-orcad and provisioning hosts own connectivity through their runtime tunnel; only bridged leases or interrupted migrations may auto-dial SSH (#71865).
+  if (
+    automatic &&
+    !quiet &&
+    !allowsDirectSshRelay(target) &&
+    !hasLegacyRelayBridgedLeases(targetId) &&
+    !hasPendingInitialOrcadMigrationForTarget(appUserDataPath(), targetId)
+  ) {
     throw createSshUserDisconnectedError(target.label)
   }
 

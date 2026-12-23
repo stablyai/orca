@@ -148,14 +148,17 @@ export function settleMailboxPointerEnter(
   ids: string[],
   target: MailboxPointerReservationTarget,
   expectedPhases: readonly number[],
-  /** The terminal the pointer was submitted to, which takes its questions; null when unknown. */
-  taker: MailTaker | null = null
+  /** The terminal shown the pointer, which takes its questions; null when unknown. `inTurn` when
+   *  its Enter submitted the pointer, so the take is in its own turn. */
+  take: { taker: MailTaker; inTurn: boolean } | null = null
 ): void {
   if (expectedPhases.length === 0) {
     return
   }
-  if (taker) {
-    stampQuestionTakes(this, pointersHeldBy(this, ids, target, expectedPhases), taker)
+  if (take) {
+    stampQuestionTakes(this, pointersHeldBy(this, ids, target, expectedPhases), take.taker, {
+      inTurn: take.inTurn
+    })
   }
   mutatePointerMessages(this, ids, (placeholders) => ({
     sql: `UPDATE messages

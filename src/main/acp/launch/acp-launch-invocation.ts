@@ -1,4 +1,5 @@
 // What a chat's or probe's launch runs, and what resolving it reads.
+import { isAgentFullAccessBlocked } from '../../../shared/agent-launch/permissions/agent-full-access-policy'
 import type {
   StructuredAgentCommand,
   StructuredAgentCommandSettings,
@@ -82,7 +83,7 @@ export type AcpStructuredLaunch = StructuredAgentCommand &
       sessionId: string
       key: string
       cursor?: string
-      /** True when the head provider handle was adopted from external history (`origin === 'adopted'`). */
+      /** Adopted handle, including later resumes when the dialect needs its original policy. */
       adopted?: true
       /** True when the chat journal durably recorded this provider session as poisoned. */
       poisoned?: boolean
@@ -209,10 +210,18 @@ export async function resolveAcpLaunchUserOverrides(
   }
   const fullAccess =
     allowUserOverrides &&
+    !isAgentFullAccessBlocked() &&
     (basis.permissionMode === 'full-access' ||
       (basis.permissionMode === 'own' &&
         (await spec.ownPermissionGrantsFullAccess?.(env)) === true))
   return { userArgs, kept, fullAccess, allowUserOverrides }
+}
+
+/** The team's rule can arrive while a launch waits, after its arguments already grant full access. */
+export function assertAcpFullAccessAllowed(launch: { fullAccess: boolean }): void {
+  if (launch.fullAccess && isAgentFullAccessBlocked()) {
+    throw new Error('Your team turned off Full access. Send your message again to continue.')
+  }
 }
 
 /** The environment a launch's process gets; see `AcpLaunchSpec.sharedToolProcess`. */

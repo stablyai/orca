@@ -62,6 +62,7 @@ import {
 import { cn } from '@/lib/class-names'
 import { useBotItemCommentStacked } from './use-bot-item-comment-stacked'
 import { BotItemCommentRoom, useBotItemCommentPickers } from './bot-item-comment-pickers'
+import { useBotItemHostOffline } from './bot-item-offline-context'
 import type { useBotItemQuestionSteps } from './use-bot-item-question-steps'
 import {
   useBotItemCommentAttachments,
@@ -232,7 +233,7 @@ function BotItemCommentField({
   const leads = !reply.quote && images.length + mentions.notices.length === 0
   const layout = useBotItemCommentStacked(draft, field, reply.crowded, leads)
   const empty = !draft.trim() && images.length === 0
-  const holdEscape = !empty || mentions.autocomplete.mode !== 'none'
+  const holdEscape = reply.selected || !empty || mentions.autocomplete.mode !== 'none'
   const caretToEnd = useBotItemCommentBoxHandle(ref, {
     scopeKey,
     box,
@@ -247,7 +248,8 @@ function BotItemCommentField({
   // The thumbnails' order numbers their pills, as in chat.
   const imageRow = useMemo(() => images.map(({ id }) => id), [images])
   const pending = nativeChatImageSendBlock(images).holdsSend || attachments.pastedTextSaving
-  const sendDisabled = empty || pending || mentions.sendHeld
+  const offline = useBotItemHostOffline(bot.hostId)
+  const sendDisabled = offline || empty || pending || mentions.sendHeld
   const sendComment = (): void => {
     if (sendDisabled || !admitNativeChatPastedText(scopeKey, draft, setNotice)) {
       return
@@ -270,15 +272,14 @@ function BotItemCommentField({
       setNotice(botItemHeldAnswersLimitNotice(t, result))
       return
     }
-    const cleared = clearNativeChatComposerDraftIfUnchanged(scopeKey, submitted)
-    if (cleared) {
+    if (clearNativeChatComposerDraftIfUnchanged(scopeKey, submitted)) {
       attachments.clearImageAttachments()
-    }
-    if (result) {
-      if (cleared) {
+      if (result) {
         // The next question must not undo the clear and inherit this answer.
         input.current?.clearValueAndResetUndoHistory?.()
       }
+    }
+    if (result) {
       onHeld?.(result.heldAskId)
     }
     setNotice(null)
@@ -294,7 +295,7 @@ function BotItemCommentField({
   // Chat's keys: the `@` and `/` lists' arrows and picks, Enter sends, Shift+Enter adds a line.
   const keyDown = useNativeChatComposerKeyDown({
     autocomplete: mentions.autocomplete,
-    mentionFiles: mentions.mentionFiles,
+    mentionFiles: mentions.listed,
     completeMention: mentions.chooseMention,
     mentionKey: mentions.handleKey,
     activeSuggestion,
@@ -305,18 +306,19 @@ function BotItemCommentField({
     dispatchPickerCommand: picker.completeItem,
     dismissPicker: picker.dismiss,
     interrupt: undefined,
-    send: () => send(),
+    send: offline ? () => {} : () => send(),
     setActiveSuggestion: picker.navigateSuggestion,
     setDraft,
     setCaret
   })
   const editorKeyDown = useLatestHandler((event: React.KeyboardEvent<HTMLDivElement>) => {
-    // An empty box leaves Escape to the item pane, which goes back; with text or a list open it stays.
-    if (event.key === 'Escape' && empty && mentions.autocomplete.mode === 'none') {
+    // An empty box leaves Escape to the item pane, which goes back; with text, a list open or the mark
+    // selected it stays.
+    if (event.key === 'Escape' && !holdEscape) {
       return
     }
     // An IME's composing Enter commits its text, never the comment.
-    if (!ime.ownsKeyDown(event)) {
+    if (!reply.keyDown(event, input.current, ime.isComposing()) && !ime.ownsKeyDown(event)) {
       keyDown(event)
     }
   })
@@ -425,7 +427,7 @@ function BotItemCommentField({
           <NativeChatComposerPrimaryButton
             aria-label={t('bots.items.comment.submit', 'Comment')}
             disabled={sendDisabled}
-            onClick={() => send()}
+            onClick={offline ? undefined : send}
           >
             <ArrowUp className="size-4" />
           </NativeChatComposerPrimaryButton>

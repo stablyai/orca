@@ -8,6 +8,7 @@ import type { SessionOptionValue } from '../../shared/native-chat/input/native-c
 import type { RuntimeLinearCommandSurface } from './integrations/linear/runtime-linear-command-surface'
 import { installRuntimeLinearCommandSurface } from './integrations/linear/runtime-linear-command-surface'
 import { publishNativeChatPreferenceChanges } from './agent-session/launch/runtime-native-chat-preference-events'
+import { watchManualAccountSwitches } from './agent-session/installation/manual-switch-limited-agents'
 import { publishSettingsChanges } from './client/settings/runtime-settings-change-events'
 import { publishWorkspaceViewChanges } from './client/settings/runtime-workspace-view-change-events'
 import { syncPRAutoRefreshCadence } from '../github/pull-requests/refresh/pr-auto-refresh-cadence-sync'
@@ -25,7 +26,6 @@ import type {
 } from '../../shared/agent-launch/contracts/agent-launch-pane-verdict'
 import { registerWorktreeChangeInvalidator } from '../ipc/worktrees/listing/worktree-change-invalidators'
 import { onWorktreeCatalogHeadsPatched } from '../workspaces/catalog/repo-worktree-catalog-owner'
-import type { AgentSessionRecordStore } from './agent-session/records/agent-session-record-store'
 import { peekOpenedAgentSessionRecordStore } from './agent-session/records/agent-session-record-store-slot'
 import { createAgentLaunchRecordWarmupGate } from './construction/agent-launch-record-warmup-gate'
 import * as WorkspaceLayouts from './terminal/surface/workspace-layout-stream'
@@ -60,7 +60,6 @@ import type { Bot, BotAgent } from '../../shared/bot-types'
 import type { PeerServerAnswerStatus } from './orchestration/federation/peer-mail/peer-mail-relay'
 import { LazyPeerMailRelay } from './orchestration/federation/peer-mail/lazy-peer-mail-relay'
 import { watchPairedServerAskListening } from './orchestration/federation/paired-server-asks/paired-server-ask-listening'
-import { publishEveryonesActivityMarkChanges } from './client/activity-marks/teammate-activity-marks'
 import { createBotHomeTabGuard } from './window-ownership/window-bot-home-tab-lock'
 
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging -- SAFETY: The existing Linear installer supplies the canonical prototype surface.
@@ -208,18 +207,18 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
     withBotHosts((bots) => bots.publishBotViewChanges(this.store, this))
     publishNativeChatPreferenceChanges(this.store, (event) => this.emitClientEvent(event))
     publishSettingsChanges(this.store, (event) => this.emitClientEvent(event))
-    publishEveryonesActivityMarkChanges(this.store, (event) => this.emitClientEvent(event))
+    watchManualAccountSwitches(this, this.store)
+    this.wireActivityMarkChanges()
     announceAgentCliUpdatesFinished((event) => this.emitClientEvent(event))
+    this.automation.promptsWithdrawn = BotHosts.settlesWithdrawnGroupTurns(this)
     withBotHosts((bots) => {
       this.botSessions = bots.botSessionHooks(this)
       this.botChatTreeIndex = bots.runtimeBotChatTreeIndex(this)
       this.automation.botChat = bots.withGroupRoomChats(this, this.automation.botChat)
+      bots.followBotPermissionDefault(this, this.store?.onSettingsChanged?.bind(this.store))
     })
     watchPairedServerAskListening(this, this.store?.onSettingsChanged?.bind(this.store))
     syncPRAutoRefreshCadence(this.store)
-    withBotHosts((bots) =>
-      bots.followBotPermissionDefault(this, this.store?.onSettingsChanged?.bind(this.store))
-    )
     this.wireWindowOwnership(() => BotHosts.localBotGroupsForOwnership(this))
     this.windowOwnership.setBotHomeTabGuard(createBotHomeTabGuard(() => this.bots))
 
@@ -232,14 +231,13 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
   protected override getOwnershipWorkspaceRows = () => this.workspaceRows
   protected override getOwnershipPairedServerRows = () => this.pairedServerRows
 
-  private readonly structuredAgentAvailability = new LazyStructuredAgentAvailability(
-    () => this.store,
-    this
-  )
+  readonly openedOrchestrationDb = () => this._orchestrationDb
+  readonly watchPtyChanges = this.terminalIdentity.watchPtyChanges
+  private readonly chatAvailability = new LazyStructuredAgentAvailability(() => this.store, this)
 
   /** Subscribe from first use; returns the release function. */
   subscribeStructuredAgentAvailability = (read: AvailabilityReader): (() => void) =>
-    this.structuredAgentAvailability.subscribe(read)
+    this.chatAvailability.subscribe(read)
 
   /** Whether a layout-owning window can show a tab before process creation. */
   canPublishAgentLaunchTab = (): boolean =>
@@ -293,7 +291,8 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
     homeHostId: (key) => this.tryGetWorkspaceSessionHostIdForWorktree(key),
     liveTitle: (ptyId) => this.getTrackedDisplayTitleForPty(ptyId) || null,
     routeListingToken: () => this.getTwinRepoRouteListingToken(),
-    isExcludedPartition: (hostId) => this.isPureClientPartitionExcluded(hostId),
+    isExcludedPartition: (hostId) => this.isLayoutPartitionExcluded(hostId),
+    refreshRetainedSourceExclusions: (inv) => this.refreshRetainedSourcePartitionExclusions(inv),
     remoteTerminalHandle: (ptyId) => this.resolveRemotePaneTerminalHandle(ptyId),
     isQuitting: () => this.isFrozenForQuit(),
     ...this.paneFactSources()
@@ -331,10 +330,10 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
         { ...this.layoutFollowUps, onPaneMoved: (move) => rekeyMovedPaneOwners(this, move) },
         { ...this.layoutCommandRun(command), ...run }
       )
-    // Order sleep/wake after previously accepted hook statuses.
+    // Order sleep/wake/restartPane after previously accepted hook statuses.
     return this.answerLayoutWrite(
       () =>
-        ['sleep', 'wake'].includes(command.type)
+        ['sleep', 'wake', 'restartPane'].includes(command.type)
           ? this.inResumeRecordOrder(apply)
           : this.recordingLayoutClose(command, () => placing?.then(apply) ?? apply()),
       'workspace' in command ? this.ownerWindowKeyForWorkspaceKey(command.workspace) : undefined
@@ -348,8 +347,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
     this.store?.getRemoteLayoutSnapshots?.(environmentIds) ?? {}
 
   /** Return the already-open record store without waiting. */
-  openedAgentSessionRecordStore = (): AgentSessionRecordStore | null =>
-    peekOpenedAgentSessionRecordStore()
+  openedAgentSessionRecordStore = peekOpenedAgentSessionRecordStore
 }
 // Linear installs these methods on the final runtime prototype below.
 // oxlint-disable-next-line typescript/consistent-type-definitions, typescript/no-unsafe-declaration-merging -- SAFETY: This merge models the installed Linear API.
