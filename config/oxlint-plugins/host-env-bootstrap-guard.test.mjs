@@ -87,7 +87,7 @@ check(
     },
     {
       filename: 'src/shared/runtime/host-malloc-tunables.ts',
-      code: "import { withLiveHostProcessToken } from '../ipc/pty/host-env/host-process-token'"
+      code: "import { withLiveHostProcessToken } from '../../main/ipc/pty/host-env/host-process-token'"
     }
   ]
 )
