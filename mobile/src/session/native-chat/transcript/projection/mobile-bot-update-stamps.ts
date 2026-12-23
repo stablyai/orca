@@ -16,6 +16,7 @@ export function mobileBotUpdateStamps(
   const stamps = new Map<string, MobileNativeChatStamp>()
   let run: { id: string; from: number; to: number; parted: boolean } | null = null
   let before: number | null = null
+  let anyDrawn = false
   const end = (): void => {
     if (run && (run.parted || (before !== null && run.to - before >= QUIET_MS))) {
       const { id, from, to, parted } = run
@@ -28,11 +29,13 @@ export function mobileBotUpdateStamps(
     if (drawsNoBotRow(row) || nativeChatBotChatRowKind(row) === 'hidden') {
       return
     }
+    const leads = !anyDrawn
+    anyDrawn = true
     if (!isMobileBotUpdate(row)) {
       end()
       before = at ?? before
     } else if (at !== null) {
-      run ??= { id: row.id, from: at, to: at, parted: index === 0 || opens(index, row) }
+      run ??= { id: row.id, from: at, to: at, parted: leads || opens(index, row) }
       // The journal's order isn't always the clock's.
       run = { ...run, from: Math.min(run.from, at), to: Math.max(run.to, at) }
     }
