@@ -3123,7 +3123,7 @@
         "keywords": {
           "dotfiles": "arquivos de configuração ocultos",
           "sync": "sincronizar",
-          "backup": "cópia de segurança",
+          "backup": "backup",
           "claude": "Claude",
           "auto_save": "salvamento automático",
           "source": "origem",

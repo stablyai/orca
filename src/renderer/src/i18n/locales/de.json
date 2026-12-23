@@ -1839,7 +1839,7 @@
         "pending": "Hier vorgenommene Änderungen bleiben auf diesem Computer gespeichert.",
         "invalid": "Wegen ungültiger Werte nicht übernommen: {{keys}}",
         "ignored": "Über diese Datei nicht einstellbar: {{keys}}",
-        "openFailed": "settings.json konnte nicht geöffnet werden.",
+        "openFailed": "settings.json konnte nicht geöffnet werden",
         "title": "Einstellungsdatei",
         "description": "Du kannst die Datei mit deinen Einstellungen synchronisieren oder bei deinen Dotfiles ablegen. Konten, Ordner und Befehle sind nicht enthalten.",
         "repeated": "{{key}} ist in Zeile {{line}} erneut aufgeführt.",

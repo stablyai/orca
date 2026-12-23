@@ -2858,7 +2858,7 @@
         "invalid": "下列設定的值無效，因此未套用：{{keys}}",
         "ignored": "無法透過此檔案指定下列設定：{{keys}}",
         "openFailed": "無法開啟 settings.json",
-        "title": "設定檔",
+        "title": "設定檔案",
         "description": "此檔案包含你的偏好設定。你可以同步這個檔案，也可以把它和其他隱藏設定檔（dotfiles）放在一起。檔案中不包含帳戶、資料夾或命令。",
         "repeated": "第 {{line}} 行重複列出了 {{key}}。",
         "mistake": "請檢查第 {{line}} 行附近的 JSON。"
