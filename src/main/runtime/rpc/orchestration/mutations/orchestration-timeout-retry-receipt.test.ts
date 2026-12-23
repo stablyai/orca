@@ -120,7 +120,9 @@ describe('worker_done retry after a possibly delivered timeout', () => {
     }
     const dispatcher = new RpcDispatcher({ runtime, methods: ORCHESTRATION_METHODS })
     const workerMessages = () =>
-      readInboxReply(db, { limit: 100 }).filter((message) => message.from_handle === 'term_worker')
+      readInboxReply(db, { limit: 100 }).messages.filter(
+        (message) => message.from_handle === 'term_worker'
+      )
     return {
       db,
       runtime,

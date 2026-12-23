@@ -13,19 +13,21 @@ import {
   handleOrchestrationRead
 } from '../reader-worker/orchestration-reader-entry'
 import type { OrchestrationReaderRequest } from '../reader-worker/orchestration-reader-protocol'
-import type { InboxReplyMessage } from './inbox-reply-read'
+import type { InboxReplyMessage, InboxReplyPage } from './inbox-reply-read'
 
 const harness = createOrchestrationRpcHarness()
 let dir: string
 let db: OrchestrationDb
 let ctx: RpcContext
 let mainMessageSql: string[]
+let pages: InboxReplyPage[]
 
 beforeEach(() => {
   dir = mkdtempSync(path.join(tmpdir(), 'orca-inbox-reply-'))
   const filename = path.join(dir, 'orchestration.db')
   ;({ db, ctx } = harness.setup(true, null, filename))
   mainMessageSql = []
+  pages = []
   const prepare = db.db.prepare.bind(db.db)
   vi.spyOn(db.db, 'prepare').mockImplementation((sql) => {
     if (/\bFROM messages\b/.test(sql)) {
@@ -41,6 +43,10 @@ beforeEach(() => {
     if (!response.ok) {
       throw new Error(response.error)
     }
+    if (request.read === 'inboxReply') {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the reader answers `inboxReply` with a page.
+      pages.push(response.value as InboxReplyPage)
+    }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the reader answers `read` with its own value type.
     return response.value as never
   })
@@ -53,27 +59,48 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true })
 })
 
-function mail(count: number, body: string): void {
+/** Oldest first; `subject` is the message's index. */
+function mail(bodies: string[]): void {
   db.db.exec('BEGIN')
-  for (let index = 0; index < count; index += 1) {
-    db.insertMessage({ from: 'term_a', to: 'term_b', subject: `mail ${index}`, body })
+  for (const [index, body] of bodies.entries()) {
+    db.insertMessage({ from: 'term_a', to: 'term_b', subject: `${index}`, body })
   }
   db.db.exec('COMMIT')
   mainMessageSql = []
 }
 
-it('returns every message --limit asks for and never queries mail on main', async () => {
-  mail(1_200, 'x'.repeat(2_000))
-  for (const scope of [{}, { terminal: 'term_b' }]) {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: orchestration.inbox answers this shape.
-    const reply = (await harness.call(
-      'orchestration.inbox',
-      { ...scope, limit: 1_000_000 },
-      ctx
-    )) as { messages: InboxReplyMessage[]; count: number }
-    expect(reply.count).toBe(1_200)
-    expect(reply.messages[0].subject).toBe('mail 1199')
-    expect(reply.messages[1_199].subject).toBe('mail 0')
+async function inboxSubjects(params: { terminal?: string; limit?: number }): Promise<number[]> {
+  pages = []
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: orchestration.inbox answers this shape.
+  const reply = (await harness.call('orchestration.inbox', params, ctx)) as {
+    messages: InboxReplyMessage[]
+    count: number
   }
+  expect(reply.count).toBe(reply.messages.length)
+  return reply.messages.map((message) => Number(message.subject))
+}
+
+const newestFirst = (newest: number, count: number): number[] =>
+  Array.from({ length: count }, (_, index) => newest - index)
+
+it('reads every message --limit asks for in bounded pages, never querying mail on main', async () => {
+  // Newest first: one body over a whole page, 400 cut by size, then 799 cut by row count.
+  mail([
+    ...Array<string>(799).fill('short'),
+    ...Array<string>(400).fill('x'.repeat(4_000)),
+    'x'.repeat(2_000_000)
+  ])
+  for (const scope of [{}, { terminal: 'term_b' }]) {
+    for (const limit of [1_000_000, -1]) {
+      expect(await inboxSubjects({ ...scope, limit })).toEqual(newestFirst(1_199, 1_200))
+      expect(pages[0].messages).toHaveLength(1)
+      expect(pages[1].messages.length).toBeLessThan(300)
+      expect(Math.max(...pages.map((page) => page.messages.length))).toBe(500)
+    }
+    expect(await inboxSubjects({ ...scope, limit: 700 })).toEqual(newestFirst(1_199, 700))
+    expect(await inboxSubjects({ ...scope, limit: 0 })).toEqual([])
+  }
+  expect(await inboxSubjects({})).toEqual(newestFirst(1_199, 20))
+  expect(await inboxSubjects({ terminal: 'term_b' })).toEqual(newestFirst(1_199, 100))
   expect(mainMessageSql).toEqual([])
 })

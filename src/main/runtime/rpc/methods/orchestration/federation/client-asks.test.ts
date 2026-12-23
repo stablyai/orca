@@ -487,7 +487,7 @@ describe('agents here messaging agents on a paired computer', () => {
     const sent = await ask({ onClient: '' })
 
     expect(sent).toMatchObject({ ok: false, error: { code: 'invalid_argument' } })
-    expect(readInboxReply(db, { limit: 10 })).toEqual([])
+    expect(readInboxReply(db, { limit: 10 }).messages).toEqual([])
   })
 
   it("withdraws a deleted chat's asks: drops the one not taken yet, withdraws the one taken", async () => {

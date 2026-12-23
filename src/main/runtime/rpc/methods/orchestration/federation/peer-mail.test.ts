@@ -630,7 +630,7 @@ describe('agent mail between paired Orca servers', () => {
       ok: false,
       error: { code: 'server_mail_unsupported', data: { effectsApplied: false } }
     })
-    expect(readInboxReply(b.db, { limit: 10 })).toEqual([])
+    expect(readInboxReply(b.db, { limit: 10 }).messages).toEqual([])
   })
 
   it('takes mail between servers only from a paired computer, not a phone', async () => {
@@ -647,7 +647,7 @@ describe('agent mail between paired Orca servers', () => {
       ok: false,
       error: { code: 'mail_requires_server_pairing' }
     })
-    expect(readInboxReply(b.db, { limit: 10 })).toEqual([])
+    expect(readInboxReply(b.db, { limit: 10 }).messages).toEqual([])
   })
 
   it.each(['dispatch', 'merge_ready'])('carries ordinary %s mail unchanged', async (type) => {
@@ -733,7 +733,7 @@ describe('agent mail between paired Orca servers', () => {
     expect(sent).toMatchObject({
       error: { code: 'server_mail_unsupported', data: { effectsApplied: false } }
     })
-    expect(readInboxReply(b.db, { limit: 10 })).toEqual([])
+    expect(readInboxReply(b.db, { limit: 10 }).messages).toEqual([])
     expect(
       await mutation(a, 'orchestration.send', {
         from: 'term_a',
@@ -762,7 +762,7 @@ describe('agent mail between paired Orca servers', () => {
     expect(first).toMatchObject({ ok: true })
     expect(retried).toMatchObject({ ok: true, result: { message: { id: 'msg_aaaaaaaaaaaa' } } })
     expect(
-      readInboxReply(b.db, { limit: 10 }).filter((message) => message.subject === 'Once')
+      readInboxReply(b.db, { limit: 10 }).messages.filter((message) => message.subject === 'Once')
     ).toHaveLength(1)
   })
 
@@ -780,7 +780,7 @@ describe('agent mail between paired Orca servers', () => {
     })
 
     expect(sent).toMatchObject({ ok: false, error: { code: 'capability_unsupported' } })
-    expect(readInboxReply(b.db, { limit: 10 })).toEqual([])
+    expect(readInboxReply(b.db, { limit: 10 }).messages).toEqual([])
   })
 
   it('keeps conversing with a server after it is re-paired', async () => {

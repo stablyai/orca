@@ -8,6 +8,10 @@ import { orchestrationCallerIdentity } from '../runs/run-scope'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { resolveOrchestrationParty } from '../../../../orchestration/addressing/orchestration-party'
 import { orchestrationReader } from '../../../../orchestration/db/reader-worker/orchestration-reader-client'
+import type {
+  InboxReplyMessage,
+  InboxReplyPage
+} from '../../../../orchestration/db/messages/inbox-reply-read'
 import {
   InboxParams,
   TaskCreateParams,
@@ -23,7 +27,7 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
     share: 'not-shared',
     params: InboxParams,
     access: { kind: 'reads', targets: { terminal: 'party', run: 'run' }, collection: true },
-    handler: async (params, { runtime }) => {
+    handler: async (params, { runtime, signal }) => {
       const db = runtime.getOrchestrationDb()
       // Why: an empty list for a mistyped Run (or a `run:` mailbox address) reads as "no mail".
       if (params.run && !db.getRun(params.run)) {
@@ -33,11 +37,20 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
         throw new OrchestrationError('run_not_found', `Run ${params.run} was not found.${hint}`)
       }
       // Return empty for stale/unknown handles because historical mail outlives handle deletion (design doc §3.3).
-      const messages = await orchestrationReader().read(db, 'inboxReply', {
-        mailbox: params.terminal && resolveOrchestrationParty(params.terminal, db).address,
-        runId: params.run,
-        limit: params.limit
-      })
+      const mailbox = params.terminal && resolveOrchestrationParty(params.terminal, db).address
+      const messages: InboxReplyMessage[] = []
+      let limit = params.limit ?? (mailbox === undefined ? 20 : 100)
+      let page: InboxReplyPage
+      do {
+        page = await orchestrationReader().read(
+          db,
+          'inboxReply',
+          { mailbox, runId: params.run, limit, beforeSequence: messages.at(-1)?.sequence },
+          signal
+        )
+        messages.push(...page.messages)
+        limit -= page.messages.length
+      } while (page.more)
       return { messages, count: messages.length }
     }
   }),
