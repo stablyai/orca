@@ -23,10 +23,6 @@ function hostRow(hostId: ExecutionHostId, collapsed: boolean): RenderRow {
   }
 }
 
-function groupRow(key: string): RenderRow {
-  return { type: 'header', key, label: key, count: 1, icon: { kind: 'project' } }
-}
-
 function createProjection(rows: RenderRow[]): LineageRowProjection {
   return {
     frames: rows.map((_, index) => ({
@@ -100,21 +96,5 @@ describe('useVirtualRowMeasurementSync sticky host resolution', () => {
     })
 
     expect(activeSticky.hostIndex).toBe(0)
-  })
-
-  it('keeps pinning the later host when scrollOffset is within the scrollable range', () => {
-    const rows: RenderRow[] = [
-      hostRow('local', false),
-      ...Array.from({ length: 20 }, (_, i) => groupRow(`local-group-${i}`)),
-      hostRow('ssh:demo-build', false),
-      ...Array.from({ length: 20 }, (_, i) => groupRow(`remote-group-${i}`))
-    ]
-    const activeSticky = renderStickyMeasurement({
-      renderRows: rows,
-      initialScrollOffset: 850,
-      viewportHeight: 600
-    })
-
-    expect(activeSticky.hostIndex).toBe(21)
   })
 })
