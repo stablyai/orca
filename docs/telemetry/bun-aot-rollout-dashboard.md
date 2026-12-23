@@ -33,3 +33,159 @@ _(Optional: set `POSTHOG_HOST=https://eu.posthog.com` if your project is in EU C
 | **3** | **Helper Startup Latency (p50 / p95)**             | `quantile(0.50/0.95)(toFloat(properties.ready_ms))` on `bun_aot_runtime_health`, grouped by `runtime_mode`, `child_role`                | `bun_aot` p50 & p95 strictly faster than `electron_node`                   |
 | **4** | **Resident Memory Savings (p50 / p95 RSS)**        | `quantile(0.50/0.95)(toFloat(properties.rss_mb))` on `bun_aot_runtime_health`, grouped by `runtime_mode`, `child_role`                  | `bun_aot` p50 & p95 strictly lower than `electron_node`                    |
 | **5** | **Stability & Crash Parity**                       | `daemon_start_failed` + `bun_aot_runtime_lifecycle (action='boot_fallback')` per 1,000 `app_opened`, split by `bun_aot_runtime_enabled` | `bun_aot` crash/fallback rate ≤ `electron_node` baseline across all 3 OSes |
+
+---
+
+## Ramping macOS
+
+Apps after 1.4.319 read `config/bun-aot-policy/v2/{next,stable}.json`. macOS has two platforms there:
+
+| Platform key      | Macs                                                               |
+| ----------------- | ------------------------------------------------------------------ |
+| `darwin-pre-14.6` | Below macOS 14.6, where chats failed on the system SQLite (#78037) |
+| `darwin`          | macOS 14.6 and later                                               |
+
+To ramp, raise the percentage and `revision` in a PR. Running apps pick it up from `main`, and helpers switch on the next restart. Setting it back to 0 pauses it the same way.
+
+Keep `darwin` at 0 in the unversioned files. Apps up to 1.4.319 read those and have no SQLite of their own; CI rejects any other value.
+
+Hold each step for a day. Continue only if `darwin-pre-14.6` has no more `auto_disabled` or `boot_fallback` than `darwin`:
+
+```sql
+SELECT
+  if(toInt(splitByChar('.', properties.os_release)[1]) * 100
+    + toInt(splitByChar('.', properties.os_release)[2]) < 2306, 'darwin-pre-14.6', 'darwin') AS macs,
+  properties.app_version AS version,
+  uniqIf(distinct_id, properties.action = 'boot_active') AS active,
+  uniqIf(distinct_id, properties.action = 'boot_fallback') AS fallback,
+  uniqIf(distinct_id, properties.action = 'auto_disabled') AS auto_disabled
+FROM events
+WHERE event = 'bun_aot_runtime_lifecycle'
+  AND properties.platform = 'darwin'
+  AND timestamp >= now() - INTERVAL 1 DAY
+GROUP BY macs, version
+ORDER BY version DESC, macs
+```
+
+These events cover helpers that fail to start, including a missing or wrong SQLite. They do not cover a query that fails later, so also check new reports of chats not loading.
+
+---
+
+## Ramping the terminal daemon and computer-use sidecar
+
+These have their own switches, in apps after 1.4.321: `config/bun-aot-policy/staged-helpers/{next,stable}.json` (`next` is release candidates). Do not add these keys to `v2`: apps up to 1.4.321 reject a file with a key they do not know, and then ignore every later change to it, including the kill switch.
+
+| Helper key               | Runs                                                                  |
+| ------------------------ | --------------------------------------------------------------------- |
+| `macos-daemon`           | The macOS terminal daemon and provider relay. Stays killed, see below |
+| `terminal-daemon`        | The Linux and Windows terminal daemon. Stays killed, see below        |
+| `macos-computer-sidecar` | The computer-use sidecar                                              |
+
+For the sidecar, and for a future daemon under a new name:
+
+| To           | Change that helper's entry to                                                              | People who opted in |
+| ------------ | ------------------------------------------------------------------------------------------ | ------------------- |
+| Ramp         | `{ "rolloutPercent": 5 }`                                                                  | On Bun              |
+| Pause        | `{ "rolloutPercent": 0 }`                                                                  | Stay on Bun         |
+| Kill         | `{ "killSwitch": true, "rolloutPercent": 0 }`                                              | Move to Node        |
+| Stop all Bun | `"killSwitch": true` at the top of `v2` (and the unversioned files for apps up to 1.4.319) | Move to Node        |
+
+Raise `revision` in every file you change. CI rejects a change without it, and a misspelled key.
+
+- **The shared `darwin` percentage is a ceiling.** They use the same install buckets, so at `darwin` 25 a value of 50 still reaches 25%. `darwin-pre-14.6` caps older Macs the same way.
+- **Missing means 0, or Node for the daemons.** With no file, no key or an unreadable cached file, only people who opted in get the Bun sidecar, and nobody gets a Bun daemon. A failed or invalid download keeps the last good policy, so it cannot undo a kill.
+- **A running daemon is never touched.** Apps check for a new policy at start and every 4 hours. It applies the next time a daemon starts, usually after an app update, a Mac restart or "Restart terminals". A Mac that stays on one version can keep its Bun daemon for days after a kill.
+- **Failures are separate on macOS.** Each of these helpers has its own circuit breaker there. It turns that helper off for the current app version after two failed starts within 10 minutes in one app session. The other helpers share one breaker, which no longer counts these two on macOS. A daemon rarely starts twice in a session, so watch the fallback rate, not `auto_disabled`. The sidecar moves to Electron for the rest of the session after its first failure, so its breaker never sees a second one; watch its fallback rate too.
+
+### Terminal daemon
+
+`macos-daemon` and `terminal-daemon` keep the daemon on Node, because the ahead-of-time compiled Bun daemon is slow with bulk terminal output. Both are killed, and a missing file, key or readable cache also means Node, even for people who opted in. On Linux the provider relay stays on the shared percentage; on macOS it follows `macos-daemon`.
+
+Never turn these two on (CI rejects it): every app that reads them has the slow daemon. A build with a fast one must read a new name, such as `macos-daemon-v2` or `linux-daemon-v2`. Apps skip names they do not know, so raising that one reaches only builds with the fix. The daemon steps, limits and queries below are for that build.
+
+### Steps
+
+Suggested: 0 (opted in only) → 5 → 10 → 25, `next` before `stable`. Hold each step for 3 days **and** until 200 Macs have started a Bun daemon, because daemons start rarely. Raise `darwin` first to go past it.
+
+The limits below are starting points, not measured baselines. Set them again from the opted-in step.
+
+| Check, on arm64 Macs                                         | Go        | Pause            | Kill           |
+| ------------------------------------------------------------ | --------- | ---------------- | -------------- |
+| Macs that fell back to Node, of Macs that tried Bun          | < 1%      | ≥ 1%             | ≥ 5%           |
+| p95 `ready_ms`, Bun against Node                             | No slower | > 1 s slower     | n/a            |
+| Macs whose daemon died (`died_respawn`), Bun against Node    | No higher | > 1.25x          | > 2x           |
+| Reports of lost terminals or repeated privacy prompts on Bun | None      | One, unexplained | One, confirmed |
+
+`child_role` and the common `platform` and `arch` properties identify the daemon, and `enrollment` splits opted-in from rollout. Node starts carry no `enrollment`. For the sidecar, use `child_role = 'sidecar'` in the query below. Its `ready_ms` runs from start to the first answer, so it includes the first request. It starts only when someone uses computer use, so expect far fewer Macs than for the daemon.
+
+| Sidecar `fallback_reason`  | Meaning                                                                  |
+| -------------------------- | ------------------------------------------------------------------------ |
+| `peer_refused`             | The macOS helper did not accept the Bun sidecar; the request was retried |
+| `exit_before_ready`        | It exited before its first successful answer                             |
+| `startup_timeout`          | A request took over 60 s before its first successful answer              |
+| `spawn_error`, `ipc_error` | It could not be started, or its connection failed                        |
+
+**Starts and fallbacks**
+
+```sql
+SELECT
+  properties.app_version AS version,
+  properties.runtime_mode AS runtime,
+  properties.enrollment AS enrollment,
+  uniqIf(distinct_id, properties.ready_ms IS NOT NULL) AS macs_started,
+  uniqIf(distinct_id, properties.fallback_reason IS NOT NULL) AS macs_fell_back,
+  topK(3)(properties.fallback_reason) AS reasons,
+  quantileIf(0.95)(toFloat(properties.ready_ms), properties.ready_ms IS NOT NULL) AS p95_ready_ms
+FROM events
+WHERE event = 'bun_aot_runtime_health'
+  AND properties.child_role = 'daemon'
+  AND properties.platform = 'darwin'
+  AND properties.arch = 'arm64'
+  AND timestamp >= now() - INTERVAL 3 DAY
+GROUP BY version, runtime, enrollment
+ORDER BY version DESC, runtime, enrollment
+```
+
+A fallback is recorded on the `electron_node` row, with its `enrollment`. The rate is `macs_fell_back / (macs_fell_back + macs_started on bun_aot)` for the same version and enrollment.
+
+**Breaker trips.** The ramp query above counts these in `auto_disabled` too, though the other helpers stay on.
+
+```sql
+SELECT properties.enrollment AS enrollment, properties.error_code AS reason, uniq(distinct_id) AS macs
+FROM events
+WHERE event = 'bun_aot_runtime_lifecycle'
+  AND properties.action = 'auto_disabled'
+  AND properties.platform = 'darwin'
+  AND properties.error_code LIKE 'daemon_%'
+  AND timestamp >= now() - INTERVAL 3 DAY
+GROUP BY enrollment, reason
+ORDER BY macs DESC
+```
+
+**Daemons that died while running.** That event does not name the runtime, so this uses the one the Mac last started.
+
+```sql
+SELECT
+  started.runtime AS runtime,
+  uniq(started.mac) AS macs,
+  uniqIf(started.mac, died.mac != '') AS macs_with_a_death
+FROM (
+  SELECT distinct_id AS mac, argMax(properties.runtime_mode, timestamp) AS runtime
+  FROM events
+  WHERE event = 'bun_aot_runtime_health'
+    AND properties.child_role = 'daemon'
+    AND properties.ready_ms IS NOT NULL
+    AND properties.platform = 'darwin'
+    AND properties.arch = 'arm64'
+    AND timestamp >= now() - INTERVAL 7 DAY
+  GROUP BY mac
+) AS started
+LEFT JOIN (
+  SELECT DISTINCT distinct_id AS mac
+  FROM events
+  WHERE event = 'daemon_lifecycle'
+    AND properties.reason = 'died_respawn'
+    AND timestamp >= now() - INTERVAL 7 DAY
+) AS died ON died.mac = started.mac
+GROUP BY runtime
+```

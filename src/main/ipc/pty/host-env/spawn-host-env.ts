@@ -1,12 +1,9 @@
 import { ptyHookSettings } from '../../../agent-hooks/installation/agent-hook-host-settings'
 import { readPersistedWindowsPathSegmentsAsync } from '../../../pty/environment/windows-environment-path'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
-import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { stampRuntimeSourceEnv } from '../../../../shared/remote-runtime/host-catalog/runtime-source-env'
 import { SETUP_AGENT_SEQUENCE_SETUP_SCRIPT_ENV } from '../../../../shared/agent-launch/startup/setup-agent-sequencing'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { readEnvironmentVariable } from '../../../../shared/shell/launch/environment-overlay'
 import { isClaudeSideloadingRefused } from '../../../claude/configuration/claude-sideload-policy'
@@ -15,13 +12,9 @@ import {
   awaitWslAgentPluginGuestReadiness,
   loadWslHookRelayManager
 } from '../../../agent-hooks/wsl-relay/lazy-wsl-hook-relay'
-import type { CodexSessionResumePreparation } from '../../../codex/history/resume/codex-session-resume-home'
-import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import { isSafePtySessionId } from '../../../daemon/sessions/pty-session-id'
-import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { stampWslOrchestrationCompatibilityHost } from '../../../pty/shell-startup/wsl-orca-env'
 import { getRuntimeSourceStamp } from '../../../runtime/hosts/platform-probe/host-descriptor'
-import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import { buildPtyHostEnv } from './assembly'
 import { detectBareShellPluginAgentsOnPath } from '../../../agent-hooks/installation/bare-shell-plugin-agent-presence'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
@@ -33,85 +26,11 @@ import {
   shouldSkipCodexHomeEnvForWindowsShell,
   shouldStripInheritedOrcaCodexHome
 } from './codex-home'
-import {
-  bindCodexResumeDispatchValidator,
-  shouldSkipCodexResumePrep,
-  type CodexResumeLaunch,
-  type PrepareCodexResumeHomeArgs,
-  type PreparedCodexResumeHome
-} from './codex-resume'
+import { bindCodexResumeDispatchValidator, shouldSkipCodexResumePrep } from './codex-resume'
 import { inheritOmpLaunchEnvironment } from './omp-launch-environment'
 import { createPtyHostBaseEnv, promoteAgentTeamsShimPath } from './path'
-import type { GetSelectedCodexHomePath } from './types'
+import type { PtySpawnHostEnv, PtySpawnHostEnvArgs } from './spawn-host-env-types'
 import { clearProviderPtyState } from '../provider/state-cleanup'
-
-export type PtySpawnCodexResumeDeps = {
-  prepareCodexResumeHome: (args: PrepareCodexResumeHomeArgs) => PreparedCodexResumeHome | null
-  resolveCodexResumeLaunch: (
-    command: string | undefined,
-    prepared: PreparedCodexResumeHome
-  ) => Promise<CodexResumeLaunch>
-  noCodexResumeLaunch: (command: string | undefined) => CodexResumeLaunch
-  reconcileSharedRuntimeResumeHome: (
-    resumeHome: Extract<CodexSessionResumePreparation, { outcome: 'resume' }>,
-    resolveCurrent: () => string | null | Promise<string | null>
-  ) => Promise<string>
-  stripSequencedStartupResumeArgv: <T extends Record<string, string> | undefined>(
-    env: T,
-    launch: CodexResumeLaunch
-  ) => T
-}
-
-export type PtySpawnHostEnv = {
-  codexResumeLaunch: CodexResumeLaunch
-  launchCommand: string | undefined
-  /** Environment before host injection; window commits report this snapshot. */
-  baseEnv: Record<string, string> | undefined
-  env: Record<string, string> | undefined
-  selectedCodexHomePath: string | null
-  codexResumeHomeSelected: boolean
-  skipCodexHomeEnv: boolean
-  stripInheritedOrcaCodexHome: boolean
-  validateCodexResumeDispatch?: () => void
-}
-
-type PtySpawnHostEnvArgs = {
-  launchAgent: TuiAgent | undefined
-  command: string | undefined
-  resumeProviderSession: AgentProviderSessionMetadata | undefined
-  /** The lane's spawn env before Orca's host env. */
-  env: Record<string, string> | undefined
-  cwd: string | undefined
-  shellOverride: string | undefined
-  expectedWslDistro: string | null
-  codexSelectionTarget: CodexAccountSelectionTarget
-  /** An adopted stable pane launches nothing, so it gets no launch prep. */
-  preAdopted: boolean
-  /** Attach-only views never launch a new process. */
-  attachOnlyView?: boolean
-  /** A named-session request that may reattach to a live daemon PTY if it is still running. */
-  reattachCandidate?: boolean
-  isDaemonHostSpawn: boolean
-  sessionId: string | undefined
-  /** Only a launch whose caller named no session waits on a managed Codex login. */
-  callerNamedSession: boolean
-  /** A failed env build sweeps per-PTY state only for an id this request minted. */
-  mintedSessionId: boolean
-  /** An account-switch restart resumes onto the selected account; only the window has one. */
-  resumeOnSelectedAccount: boolean
-  /** Host accepts empty IDs without host env; window rejects them. */
-  emptySessionIdSkipsHostEnv: boolean
-  /** A restore no user act asked for (#35813): its prep must not start a stopped WSL distro. */
-  wslPassiveRestore?: boolean
-  requestedAgentTeamsPath: string | undefined
-  provider: IPtyProvider
-  deps: PtySpawnCodexResumeDeps & {
-    runtime?: OrcaRuntimeService
-    getSettings?: () => GlobalSettings | undefined
-    getSelectedCodexHomePath?: GetSelectedCodexHomePath
-  }
-  mark?: (phase: string) => void
-}
 
 /**
  * Every spawn but a passive restore is a launch someone asked for, so its prep may start the WSL
@@ -254,6 +173,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
       launchCommand
     })
     await getClaudeAgentViewService().readyForLaunch({
+      awaitingHookDecision: hooks.awaitingHookDecision,
       settings: ptySettings,
       isWsl,
       launchAgent: args.launchAgent,
@@ -263,7 +183,10 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
     const [agentsOnPath, wslHookRelay, claudeSideloadRefused, hasPairedRemoteClients] =
       await Promise.all([
         agentStatusHooksEnabled
-          ? detectBareShellPluginAgentsOnPath(ptySettings)
+          ? detectBareShellPluginAgentsOnPath(
+              ptySettings,
+              args.launchAgent || launchCommand?.trim() ? undefined : hooks.pluginFiles
+            )
           : Promise.resolve(undefined),
         isWsl && agentStatusHooksEnabled ? loadWslHookRelayManager() : Promise.resolve(null),
         agentStatusHooksEnabled && claudeEnabled
@@ -295,6 +218,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
       claudeSubagentNavigationEnabled: ptySettings?.claudeSubagentNavigationEnabled,
       claudeSideloadRefused,
       networkProxySettings: ptySettings,
+      explicitEnv: baseEnv,
       routeBrowserOpensToClient: deps.runtime?.shouldRelayTerminalBrowserOpens?.(),
       hasPairedRemoteClients,
       hostAllowsOsc52Clipboard: ptySettings?.terminalAllowOsc52Clipboard !== false,

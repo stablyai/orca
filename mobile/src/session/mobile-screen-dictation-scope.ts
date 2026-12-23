@@ -10,6 +10,7 @@ export type MobileScreenDictationScope = Pick<
   | 'connState'
   | 'activeHandle'
   | 'activeHandleRef'
+  | 'showDictationSetup'
   | 'setShowDictationSetup'
   | 'dictationRouteContextRef'
   | 'flushPendingLiveInputBeforeExternalSend'

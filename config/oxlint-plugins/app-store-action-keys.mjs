@@ -59,7 +59,7 @@ const ACTION_KEY_LIST = [
   'dismissStatusBarCompactChangeNotice dismissUnexpectedSignoutCard dismissUpdate',
   'dismissUsageEmptyState dismissUsagePercentageDisplayChangeNotice',
   'dismissWorkspaceCleanupCandidates dropAgentStatus dropAgentStatusByTabPrefix',
-  'dropAgentStatusByWorktree dropHibernatedAgentStatusPane dropUnifiedTab enableClaudeUsage',
+  'dropAgentStatusByWorktree dropHibernatedAgentStatusPane dropServerClosedTabKinds dropUnifiedTab enableClaudeUsage',
   'enableCodexUsage enableMuseUsage enableOpenCodeUsage enqueueGitHubPRRefresh',
   'enqueueSshCredentialRequest ensureAllDetectedAgents ensureDetectedAgents',
   'ensureHostedReviewPushTarget ensureKeybindingsFile ensureManagedBrowserSessionProfile',
@@ -129,7 +129,7 @@ const ACTION_KEY_LIST = [
   'readPRComments readRuntimeHostStatusSnapshots rebaseFromBase recheckAgentCliUpdates',
   'reconcileEditorBufferIdentities reconcileWorktreeTabModel',
   'reconnectPersistedTerminals recordAgentProviderSession recordAutomationsPageVisit',
-  'recordClientHostedBrowserCloseIntents recordFeatureInteraction',
+  'recordClientHostedBrowserCloseIntents recordClosedChatTab recordFeatureInteraction',
   'recordPairedTerminalTabCloseIntent recordSshRepoReadoptions recordTaskOpenAct recordTaskRepoPick recordTerminalInput',
   'recordViewVisit recordWorkspaceDocVisit recordWorktreeVisit redeemClaudeResetGrant',
   'refreshAllDetectedAgents refreshAllGitHub refreshClaudeRateLimitsForTarget',
@@ -204,7 +204,7 @@ const ACTION_KEY_LIST = [
   'setHideDefaultBranchWorkspace setHideDetachedHeadWorkspaces setHidePoppedOutWorkspaces',
   'setHideWorkspacesFromOtherDevices setHydrationSucceeded setIsFullScreen',
   'setIssueSourcePreference setKeybindingOverride setKeybindingSnapshot',
-  'setLastKnownDiskSignature setLiveText setMarkdownDefaultViewMode',
+  'setLastKnownDiskSignature setLastSettingsSectionId setLiveText setMarkdownDefaultViewMode',
   'setMarkdownFrontmatterVisible setMarkdownRichModeSizeOverride',
   'setMarkdownTableOfContentsVisible setMarkdownTocPanelWidth setMarkdownViewMode',
   'setMigrationUnsupportedPty setModelStates setMuseUsageEnabled setMuseUsageRange',
@@ -221,7 +221,7 @@ const ACTION_KEY_LIST = [
   'setRuntimePaneTitle setScrollToDiffCommentId setSelectedAutomationId',
   'setSettingsProjectHostSelection setSettingsSearchQuery setSetupGuideSidebarDismissed',
   'setShowActiveOnly setShowAgentModels setShowDotfilesForWorktree setShowSleepingWorkspaces',
-  'setSidebarBody setSidebarBotsHeight setSidebarOpen setSidebarThreadsHeight setSidebarWidth',
+  'setSidebarBody setSidebarOpen setSidebarSectionHeights setSidebarWidth',
   'setSortBy setSshConnectionState setSshTargetLabels setSshTargetsMetadata setStatsHost',
   'setStatusBarUsageFormat setStatusBarUsageMode setStatusBarVisible',
   'setSyncTaskStatusFromWorkspaceBoard setTabAgentLaunchPane setTabBarOrder setTabCanExpandPane',
@@ -245,6 +245,7 @@ const ACTION_KEY_LIST = [
   'shutdownWorktreeBrowsers shutdownWorktreeTerminals signOutCurrentOrcaProfile',
   'startRemoteServerUpdates subscribeAgentStatusChanges suppressContextualTour suppressPtyExit',
   'swapSidebarSections switchBrowserTabProfile switchOrcaProfile syncBranch syncPaneDetachPtyOwnership',
+  'takeClosedChatTab',
   'testJiraConnection testLinearConnection toggleCollapsedGroup toggleDir',
   'toggleFileSearchCollapsedFile toggleRightSidebar toggleShowDotfilesForWorktree toggleSidebar',
   'toggleStatusBarItem toggleTabViewMode toggleWorktreeNotificationsMuted trackConflictPath',
@@ -258,7 +259,7 @@ const ACTION_KEY_LIST = [
   'updateSettingsOrThrow updateTabPtyId updateTabTitle updateTabTitles',
   'updateWorktreeBaseStatus updateWorktreeGitIdentity',
   'updateWorktreeLineage updateWorktreeMeta updateWorktreeRemoteBranchConflict',
-  'updateWorktreesMeta upsertTerminalQuickCommand'
+  'updateWorktreesMeta upsertTerminalQuickCommand withPendingSidebarParent'
 ]
   .join(' ')
   .split(' ')

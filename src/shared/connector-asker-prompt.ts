@@ -16,6 +16,7 @@ import type { NativeChatBlock } from './native-chat/native-chat-types'
 import { fenceQuotedText, joinQuotedParts } from './quoted-text-fence'
 import { slackMarkupShownText } from './connectors/slack-message-markup'
 import { formatConnectorFileLine, shownConnectorName } from './connectors/connector-file-line'
+import { sliceAtCodeUnitLimit } from './text/surrogate-safe-text-slice'
 
 const PLACE_KINDS: Record<ConnectorAsker['place']['kind'], string> = {
   direct_message: 'direct message',
@@ -35,6 +36,7 @@ const MAX_NAME_LENGTH = 64
 const APP_ROLE = ', another app your owner lets ask you (not a person, not your owner)'
 // Source-assigned ids only: a value with anything else is left out rather than escaped.
 const SOURCE_ID = /^[A-Za-z0-9._/#-]+$/
+const DISCORD_USER_ID = /^\d{17,19}$/
 const LABEL = /^\[Orca: [^\n]*\]$/
 const OPENER = /^<{3,}$/
 
@@ -63,9 +65,8 @@ function shownPersonName(name: string | undefined): string | null {
     return shownName(name)
   }
   const label = `(${standing[1]})`
-  const base = shownName(name.slice(0, standing.index))
-    ?.slice(0, MAX_NAME_LENGTH - label.length - 1)
-    .trim()
+  const shown = shownName(name.slice(0, standing.index))
+  const base = shown && sliceAtCodeUnitLimit(shown, MAX_NAME_LENGTH - label.length - 1).trim()
   return base ? `${base} ${label}` : label
 }
 
@@ -74,12 +75,16 @@ function personText(
   person: { userId: string; name?: string | undefined }
 ): string {
   const name = shownPersonName(person.name)
-  if (source === 'slack') {
+  if (source === 'slack' || (source === 'lark' && person.userId.startsWith('ou_'))) {
     const id = sourceId(person.userId)
     if (id === null) {
       return name ?? 'someone'
     }
-    return name === null ? `<@${id}>` : `<@${id}|${name}>`
+    return name === null || (source === 'lark' && name === id) ? `<@${id}>` : `<@${id}|${name}>`
+  }
+  // Discord's tag takes no label.
+  if (source === 'discord' && DISCORD_USER_ID.test(person.userId)) {
+    return name === null ? `<@${person.userId}>` : `${name} (<@${person.userId}>)`
   }
   // A GitHub name is the login.
   return name === null ? 'someone' : source === 'github' ? `@${name}` : name
@@ -133,9 +138,12 @@ function contextPart(
       return `[Orca: ${item.kind === 'issue' ? 'the issue as written' : 'forwarded messages'} ${CONTEXT}]\n${fenceQuotedText(item.text)}`
     case 'unreadable':
       return '[Orca: the earlier messages in this thread couldn’t be read]'
-    case 'quoted':
+    case 'quoted': {
+      const author = shownName(item.name) ?? (item.noAccess ? 'someone' : null)
+      return `[Orca: the message being replied to${author ? `, from ${author}` : ''}${item.noAccess ? ', who does not have access' : ''} ${CONTEXT}]\n${fenceQuotedText(item.text)}`
+    }
     case 'bot':
-      return `[Orca: ${item.kind === 'quoted' ? `the message being replied to${shownName(item.name) ? `, from ${shownName(item.name)}` : ''}` : `posted in the thread by ${shownName(item.name) ? `the bot ${shownName(item.name)}` : 'a bot'}`} ${CONTEXT}]\n${fenceQuotedText(item.text)}`
+      return `[Orca: posted in the thread by ${shownName(item.name) ? `the bot ${shownName(item.name)}` : 'a bot'} ${CONTEXT}]\n${fenceQuotedText(item.text)}`
     case 'more': {
       const read = threadReadCommand(source, asker)
       return `[Orca: more was posted in this thread than fits here; read the rest${read ? ` with \`${read}\`` : ''}]`

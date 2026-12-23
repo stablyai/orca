@@ -26,6 +26,32 @@ it('redacts Slack xoxe- refresh tokens', () => {
   expect(redactSecretLike('refresh xoxe-1-made-up-example-token')).toBe('refresh [redacted-secret]')
 })
 
+it('redacts a whole private key that follows a secret key name', () => {
+  const key =
+    '-----BEGIN RSA PRIVATE KEY-----\nmade-up-body\nmade-up-end\n-----END RSA PRIVATE KEY-----'
+  const text = `private_key: ${key}\nDEPLOY_SECRET="${key}"\nnext line`
+  const redacted = 'private_key=[redacted]\nDEPLOY_SECRET=[redacted]\nnext line'
+  expect(redactSecretLike(text)).toBe(redacted)
+  expect(sanitizeCrashReportString(text)).toBe(redacted)
+})
+
+it('redacts a whole PGP private key block, alone or after a secret key name', () => {
+  const key =
+    '-----BEGIN PGP PRIVATE KEY BLOCK-----\n\nmade-up-body\n-----END PGP PRIVATE KEY BLOCK-----'
+  const text = `${key}\nprivate_key: ${key}\nnext line`
+  const redacted = '[redacted-secret]\nprivate_key=[redacted]\nnext line'
+  expect(containsSecretLike(key)).toBe(true)
+  expect(redactSecretLike(text)).toBe(redacted)
+  expect(sanitizeCrashReportString(text)).toBe(redacted)
+})
+
+it('redacts to the end after a private key left open inside a PGP block', () => {
+  const text =
+    '-----BEGIN PGP PRIVATE KEY BLOCK-----\n-----BEGIN RSA PRIVATE KEY-----\n-----END PGP PRIVATE KEY BLOCK-----\nmade-up-body'
+  expect(redactSecretLike(text)).toBe('[redacted-secret]')
+  expect(sanitizeCrashReportString(text)).toBe('[redacted-secret]')
+})
+
 it('redacts Bearer tokens across header, quoted, unquoted, assignment-overlap, and multiline forms', () => {
   const token = 'a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6'
   expect(containsSecretLike(`Authorization: Bearer ${token}`)).toBe(true)
