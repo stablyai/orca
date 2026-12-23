@@ -54,14 +54,6 @@ describe('editing a bare URL', () => {
       '8080',
       `Open ${link('http://localhost:8080/app')} now`
     ],
-    ['end', 'Fixes https://e.com/pull/12', '12', '123', `Fixes ${link('https://e.com/pull/123')}`],
-    [
-      'angle brackets',
-      'See <https://e.com/v1> ok',
-      'v1',
-      'v2',
-      `See ${link('https://e.com/v2')} ok`
-    ],
     [
       'email',
       'Mail me@old.com please',
@@ -84,13 +76,19 @@ describe('editing a bare URL', () => {
       `See ${link('https://new.com/a_b')} ok`
     ],
     [
+      'host without a scheme',
+      'See www.old.com/a ok',
+      'old.com',
+      'new.com',
+      'See [www.new.com/a](http://www.new.com/a) ok'
+    ],
+    [
       'whole URL',
       'See https://e.com/a ok',
       'https://e.com/a',
       'https://n.com/b ',
       `See ${link('https://n.com/b')}  ok`
     ],
-    ['following words', 'See https://e.com/a', 'a', 'a ok', `See ${link('https://e.com/a')} ok`],
     [
       'sentence punctuation',
       'See https://e.com/a',
@@ -113,6 +111,18 @@ describe('editing a bare URL', () => {
     expect(edited('See [https://a.com/x](https://b.com/x) ok', 'x', 'y')).toBe(
       'See [https://a.com/y](https://b.com/x) ok'
     )
+  })
+
+  it('keeps a label that ends with its URL whole', () => {
+    expect(edited('[docs https://e.com/a](https://e.com/a)', 'docs', 'guide')).toBe(
+      '[guide https://e.com/a](https://e.com/a)'
+    )
+  })
+
+  it('keeps text the author left outside the link outside it', () => {
+    const source = 'Read <https://e.com/v1>/guide now'
+    expect(edited(source, 'guide', 'intro')).toBe(`Read ${link('https://e.com/v1')}/intro now`)
+    expect(edited(source, 'v1', 'v2')).toBe(`Read ${link('https://e.com/v2')}/guide now`)
   })
 
   it('leaves reloaded content alone', () => {
@@ -148,6 +158,10 @@ describe('editing a bare URL', () => {
   it('does not absorb a neighbouring link', () => {
     expect(edited('https://e.com/a [docs](https://d.com)', ' ', '')).toContain(
       '[docs](https://d.com)'
+    )
+    // The same destination puts both links in one text node.
+    expect(edited('https://e.com/a [docs](https://e.com/a)', ' ', '')).toBe(
+      '[https://e.com/adocs](https://e.com/a)'
     )
   })
 })

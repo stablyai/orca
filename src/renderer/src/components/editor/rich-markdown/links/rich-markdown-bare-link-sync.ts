@@ -32,12 +32,17 @@ function linksInWord(
     return links
   }
   // Retyping a host passes through text such as `https://.com`; keep it linked, to itself.
-  const isEmail = /^[^\s@/]*@[^\s@/]*$/.test(word)
-  return isEmail || /^https?:/i.test(word)
-    ? [{ from: 0, to: word.length, href: isEmail ? `mailto:${word}` : word }]
-    : []
+  const whole = (href: string) => [{ from: 0, to: word.length, href }]
+  if (/^[^\s@/]*@[^\s@/]*$/.test(word)) {
+    return whole(`mailto:${word}`)
+  }
+  if (/^www\./i.test(word)) {
+    return whole(`${defaultProtocol}://${word}`)
+  }
+  return /^https?:/i.test(word) ? whole(word) : []
 }
 
+/** Link runs clipped to the range, as an equal neighbouring link may share the text node. */
 function linkRuns(doc: ProseMirrorNode, from: number, to: number, type: MarkType): LinkRun[] {
   const runs: LinkRun[] = []
   doc.nodesBetween(from, to, (node, pos) => {
@@ -45,14 +50,15 @@ function linkRuns(doc: ProseMirrorNode, from: number, to: number, type: MarkType
     if (!mark) {
       return
     }
-    const text = node.text ?? ''
+    const start = Math.max(pos, from)
+    const text = (node.text ?? '').slice(start - pos, to - pos)
     const previous = runs.at(-1)
     // Bold or code inside a link splits its text nodes.
-    if (previous?.to === pos && previous.mark.eq(mark)) {
+    if (previous?.to === start && previous.mark.eq(mark)) {
       previous.to += text.length
       previous.text += text
     } else {
-      runs.push({ from: pos, to: pos + text.length, text, mark })
+      runs.push({ from: start, to: start + text.length, text, mark })
     }
   })
   return runs
@@ -93,7 +99,12 @@ export function createBareLinkSyncPlugin(options: BareLinkOptions): Plugin {
   const { type } = options
   const isBare = ({ text, mark }: LinkRun): boolean => {
     const [link] = linksInWord(text, options)
-    return !mark.attrs.title && link?.to === text.length && link.href === mark.attrs.href
+    return (
+      !mark.attrs.title &&
+      link?.from === 0 &&
+      link.to === text.length &&
+      link.href === mark.attrs.href
+    )
   }
   return new Plugin({
     key: new PluginKey('richMarkdownBareLinkSync'),
@@ -131,10 +142,13 @@ export function createBareLinkSyncPlugin(options: BareLinkOptions): Plugin {
           if (replaced && (inserted || !withinText)) {
             continue
           }
+          // In `<https://e.com/v1>/guide` the author ended the link early; keep the rest out.
+          const oldWord = run.text + unlinkedWordTail(oldDoc, run.to, type)
+          const endsEarly = linksInWord(oldWord, options)[0]?.to !== run.text.length
           const from = transform.mapping.map(run.from, -1)
           const to = transform.mapping.map(run.to, 1)
           for (const live of linkRuns(doc, from, to, type)) {
-            const text = live.text + unlinkedWordTail(doc, live.to, type)
+            const text = live.text + (endsEarly ? '' : unlinkedWordTail(doc, live.to, type))
             // Formatting a URL leaves its text, and so its destination, unchanged.
             if (!live.mark.eq(run.mark) || text === run.text) {
               continue
