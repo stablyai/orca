@@ -1,3 +1,4 @@
+import { groupedBy } from '../../../collections/grouped-by'
 import { optionCatalogAgent } from '../option-catalog-agent'
 
 type ListedModel = {
@@ -109,10 +110,8 @@ function classifyClaudeModels(models: readonly ListedModel[]): (model: ListedMod
       return family && claudeVersionedFamily(resolved) === family ? 'hidden' : 'legacy'
     }
     const own = versions.get(model.id)
-    if (own) {
-      return compareVersions(newestInFamily.get(own.family) ?? [], own.version) > 0
-        ? 'legacy'
-        : null
+    if (own && compareVersions(newestInFamily.get(own.family) ?? [], own.version) > 0) {
+      return 'legacy'
     }
     return family && newestInFamily.has(family) ? 'legacy' : null
   }
@@ -239,6 +238,15 @@ export function modelPickerSections<T extends PickerModelInput>({
   }
   if (searching) {
     return { rows: [...currentRows, ...legacyRows], legacy: null }
+  }
+  if (legacyRows.length > 1) {
+    const family = (row: T) => claudeVersionedFamily(pickerModelId(row))
+    if (legacyRows.some(family)) {
+      const groups = groupedBy(legacyRows, family)
+      const order = new Set([...currentRows.map(family).filter(Boolean), ...groups.keys()])
+      const rows = [...order].flatMap((key) => groups.get(key) ?? [])
+      return { rows: currentRows, legacy: { rows, count: legacyCount } }
+    }
   }
   return {
     rows: currentRows,
