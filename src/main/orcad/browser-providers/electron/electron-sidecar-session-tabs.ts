@@ -2,6 +2,7 @@ import { redactBrowserMetadata } from '../../../../shared/browser/browser-metada
 import type { RuntimeMetadata } from '../../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
 import type { RuntimeMobileSessionBrowserTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import { BrowserError } from '../../../browser/browser-error'
+import { stripWithheldActionEffectsPage } from '../../../browser/agent-browser/agent-browser-withheld-page-text'
 import type { RuntimeBrowserCommandHost } from '../../../runtime/browser/commands/browser-command-contracts'
 import {
   publishCreatedBrowserSessionTab,
@@ -293,18 +294,25 @@ export async function invokeElectronSidecarScreencast(input: {
   }
 }
 
-export function syncSidecarTabMetadata(
+export async function syncSidecarTabMetadata(
   host: RuntimeBrowserCommandHost,
   tabs: ElectronSidecarTabRegistry,
   targetPage: ElectronSidecarPage | undefined,
   rewritten: unknown,
-  canStream: boolean
-): void {
-  if (!canStream || !targetPage?.worktreeId || !isRecord(rewritten)) {
-    return
+  canStream: boolean,
+  worktreeId?: string
+): Promise<unknown> {
+  if (!isRecord(rewritten)) {
+    return rewritten
   }
   const source = isRecord(rewritten.tab) ? rewritten.tab : rewritten
-  if (tabs.updateMetadata(targetPage.publicPageId, sidecarTabMetaPatch(source))) {
-    host.notifyHeadlessBrowserSessionTabsChanged?.(targetPage.worktreeId)
+  if (targetPage && tabs.updateMetadata(targetPage.publicPageId, sidecarTabMetaPatch(source))) {
+    if (canStream && targetPage.worktreeId) {
+      host.notifyHeadlessBrowserSessionTabsChanged?.(targetPage.worktreeId)
+    }
   }
+  return stripWithheldActionEffectsPage(rewritten, {
+    browserPageId: targetPage?.publicPageId,
+    workspaceId: targetPage?.worktreeId ?? worktreeId
+  })
 }

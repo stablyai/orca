@@ -19,6 +19,8 @@ import {
   type BrowserAgentViewportEvent
 } from '../../../shared/browser/automation/browser-agent-activity-contract'
 import {
+  BROWSER_HOST_PIXEL_RATIO_CHANNEL,
+  BROWSER_SCREENCAST_FIT_SCALE_CHANNEL,
   BROWSER_SCREENCAST_VIEWPORT_CHANNEL,
   BROWSER_SCREENCAST_VIEWPORT_READY_CHANNEL,
   type BrowserScreencastHostViewportEvent
@@ -106,6 +108,12 @@ export const browserPageInteractionAndSessionsApi = {
       data: BrowserScreencastHostViewportEvent
     ) => callback(data)
     return subscribeToIpc(BROWSER_SCREENCAST_VIEWPORT_CHANNEL, listener)
+  },
+  reportHostDevicePixelRatio: (ratio: number): void => {
+    ipcRenderer.send(BROWSER_HOST_PIXEL_RATIO_CHANNEL, ratio)
+  },
+  reportScreencastFitScale: (guestId: number, scale: number): void => {
+    ipcRenderer.send(BROWSER_SCREENCAST_FIT_SCALE_CHANNEL, { guestId, scale })
   },
   screencastViewportReady: (token: string): void => {
     ipcRenderer.send(BROWSER_SCREENCAST_VIEWPORT_READY_CHANNEL, { token })

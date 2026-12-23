@@ -1,4 +1,4 @@
-import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
+import { afterEach, beforeAll, expect, it, onTestFinished, vi } from 'vitest'
 import { makeTestBot } from '../../bots/bot.test-fixture'
 import type { BotGroup } from '../../../shared/bots/bot-group'
 import { botGroupRoomMailAddress } from '../../../shared/bots/bot-group-room-mail'
@@ -16,6 +16,12 @@ const room: BotGroup = {
   members: [],
   replyMode: { kind: 'all' }
 }
+
+// Warm transforms outside the first test, then discard imports so even a filtered run honors doMock.
+beforeAll(async () => {
+  await import('../orca-runtime')
+  vi.resetModules()
+})
 
 async function coldRuntime() {
   const { OrcaRuntimeService } = await import('../orca-runtime')
