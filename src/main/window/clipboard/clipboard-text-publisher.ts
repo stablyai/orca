@@ -133,7 +133,7 @@ export function isWslgSession(
   )
 }
 
-export function createWslgSessionDetector(host: {
+function createWslgSessionDetector(host: {
   env: NodeJS.ProcessEnv
   platform: NodeJS.Platform
   readKernelRelease: () => Promise<string>
