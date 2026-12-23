@@ -143,7 +143,7 @@ function Rail({
     () => ({ tasks, unlisted, workers, plan: taskList }),
     [tasks, unlisted, workers, taskList]
   )
-  const pills = liveRailPills(work)
+  const pills = useMemo(() => liveRailPills(work), [work])
   const ticks = open || pills.some((pill) => pill.startedAt !== null)
   const now = useNow(1_000, ticks)
   const hostNow = now - hostClockOffsetMs
@@ -217,8 +217,8 @@ function Rail({
         onStopTask={(taskId) => stops?.onStop(taskId)}
         offersStopAll={stops?.offersStopAll ?? false}
         supportsTaskStop={stops?.supportsStop ?? false}
-        onOpenWorker={(worker) => {
-          const opener = dispatchOpener(openSender, worker.dispatchId, worker.name)
+        onOpenWorker={(dispatchId, name) => {
+          const opener = dispatchOpener(openSender, dispatchId, name)
           if (opener) {
             afterClose.current = opener
             setOpen(false)
