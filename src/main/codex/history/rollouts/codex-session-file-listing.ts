@@ -4,7 +4,6 @@ import { openDirectory } from '../../../../shared/open-directory'
 
 export type CodexSessionBridgeIncrementalOptions = {
   /** Directory entries to process before yielding back to the event loop. */
-  includeSymlinks?: boolean
   batchSize?: number
   /** Delay after each processed batch; zero still yields on a timer turn. */
   yieldMs?: number
@@ -39,10 +38,7 @@ export async function* listCodexSessionRolloutFilesIncrementally(
         const childPath = join(currentDirectory, entry.name)
         if (entry.isDirectory()) {
           pendingDirectories.push(childPath)
-        } else if (
-          (entry.isFile() || (options.includeSymlinks && entry.isSymbolicLink())) &&
-          isCodexSessionRolloutFileName(entry.name)
-        ) {
+        } else if (entry.isFile() && isCodexSessionRolloutFileName(entry.name)) {
           yield childPath
         }
         entriesSinceYield += 1
