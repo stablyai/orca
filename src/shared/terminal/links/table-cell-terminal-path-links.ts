@@ -149,6 +149,11 @@ export function buildTableCellPathLogicalLineCandidates(
         }
       })
     })
+    // Why: a word that ends exactly at the cell's edge looks like a mid-word break. With every
+    // row kept apart nothing glues together, so one reading of the whole cell covers that wrap.
+    if (parts.some(({ filledCell }, index) => filledCell && index < parts.length - 1)) {
+      candidates.push(cellWindowLogicalLine(parts.map((part) => ({ ...part, filledCell: false }))))
+    }
   }
   return candidates
 }

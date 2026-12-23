@@ -115,7 +115,9 @@ function toWrappedLogicalRow(
 function getWrappedRowsFingerprint(rows: WrappedLogicalRow[]): string {
   return rows
     .map(
-      (row) => `${row.y}:${row.isWrapped ? 1 : 0}:${row.lineLength}:${row.sourceText}\0${row.text}`
+      // The column tells two table cells with the same text apart.
+      (row) =>
+        `${row.y}:${row.columns[0]}:${row.isWrapped ? 1 : 0}:${row.lineLength}:${row.sourceText}\0${row.text}`
     )
     .join('\n')
 }

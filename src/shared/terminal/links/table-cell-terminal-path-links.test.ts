@@ -86,4 +86,28 @@ describe('file links wrapped inside a table cell', () => {
     expect(pathsAt(['abcdefghi', 'docs/very', '-items.md'], 2)).toContain('docs/very-items.md')
     expect(pathsAt(['docs/very', '-items.md', 'abcdefghi'], 1)).toContain('docs/very-items.md')
   })
+
+  it('reads a cell whose neighbour holds the same wrapped path', () => {
+    const lines = ['│ docs/very │ docs/very │', '│ -items.md │ -items.md │'].map(makeBufferLine)
+    const buffer = { getLine: (y: number) => lines[y] }
+    for (const x of [4, 16]) {
+      const { links, guesses } = findTerminalFileLinksAtBufferPosition(buffer, { x, y: 1 }, 25)
+      expect([...links, ...guesses].map((link) => link.pathText)).toContain('docs/very-items.md')
+    }
+  })
+
+  it.each([
+    ['│docs/my│x│', '│file.md│x│'],
+    ['│ docs/my │ x │', '│ file.md │ x │']
+  ])('also keeps the space when a word ends at the cell edge: %s', (...cells) => {
+    const lines = cells.map(makeBufferLine)
+    const buffer = { getLine: (y: number) => lines[y] }
+    const pathsAt = (y: number): string[] => {
+      const { links, guesses } = findTerminalFileLinksAtBufferPosition(buffer, { x: 4, y }, 20)
+      return [...links, ...guesses].map((link) => link.pathText)
+    }
+    for (const y of [1, 2]) {
+      expect(pathsAt(y)).toEqual(expect.arrayContaining(['docs/my file.md', 'docs/myfile.md']))
+    }
+  })
 })
