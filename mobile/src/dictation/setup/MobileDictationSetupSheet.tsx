@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
 import { ActivityIndicator, Pressable, Text, View } from 'react-native'
 import { Check, Download } from 'lucide-react-native'
@@ -93,19 +93,54 @@ export function MobileDictationSetupSheet({ visible, client, onClose, onReady }:
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const [setup, setSetup] = useState<MobileSpeechSetup | null>(null)
-  const [error, setError] = useState<SetupError | null>(null)
+  const [loadError, setLoadError] = useState<SetupError | null>(null)
+  const [actionError, setActionError] = useState<SetupError | null>(null)
+  const error = actionError ?? loadError
   const [busy, setBusy] = useState<string | null>(null)
+  const requests = useRef({ revision: 0, pending: 0, reread: false })
+
+  const [last, setLast] = useState({ visible, client })
+  if (last.visible !== visible || last.client !== client) {
+    setLast({ visible, client })
+    if (client !== last.client) {
+      setSetup(null)
+    }
+    if (visible) {
+      setLoadError(null)
+      setActionError(null)
+      setBusy(null)
+    }
+  }
+
+  useLayoutEffect(
+    () => () => {
+      requests.current = { revision: 0, pending: 0, reread: false }
+    },
+    [visible, client]
+  )
+
   const refresh = useCallback(async (): Promise<boolean | undefined> => {
     if (!client) {
       return false
     }
+    const opening = requests.current
+    const { revision, pending } = opening
+    opening.reread ||= pending > 0
+    const outdated = () =>
+      opening !== requests.current || revision !== opening.revision || pending !== opening.pending
     try {
       const next = await fetchDictationSetup(client)
+      if (outdated()) {
+        return undefined
+      }
       setSetup(next)
-      setError(null)
+      setLoadError(null)
       return next.models.some(isModelInFlight)
     } catch (err) {
-      setError(
+      if (outdated()) {
+        return undefined
+      }
+      setLoadError(
         err instanceof DictationHostUpdateError
           ? { kind: 'host-update' }
           : err instanceof Error
@@ -124,72 +159,78 @@ export function MobileDictationSetupSheet({ visible, client, onClose, onReady }:
     intervalMs: POLL_INTERVAL_MS
   })
 
-  const [wasVisible, setWasVisible] = useState(visible)
-  if (wasVisible !== visible) {
-    setWasVisible(visible)
-    if (visible) {
-      setError(null)
+  async function handleDownload(model: MobileSpeechModel) {
+    if (!client) {
+      return
+    }
+    const opening = requests.current
+    // The download starts on the computer now; its end is shown, not buzzed.
+    triggerSelection()
+    setBusy(model.id)
+    setActionError(null)
+    try {
+      await downloadDictationModel(client, model.id)
+      if (opening === requests.current) {
+        await refreshSetup()
+      }
+    } catch (err) {
+      if (opening === requests.current) {
+        triggerError()
+        setActionError(err instanceof Error ? { message: err.message } : { kind: 'download' })
+      }
+    } finally {
+      if (opening === requests.current) {
+        setBusy((id) => (id === model.id ? null : id))
+      }
     }
   }
 
-  const handleDownload = useCallback(
-    async (model: MobileSpeechModel) => {
-      if (!client) {
-        return
-      }
-      // The download starts on the computer now; its end is shown, not buzzed.
+  async function changeConfig(enabled: boolean, modelId?: string) {
+    if (!client) {
+      return
+    }
+    const opening = requests.current
+    const revision = ++opening.revision
+    const current = () => opening === requests.current && opening.revision === revision
+    opening.pending++
+    if (modelId) {
       triggerSelection()
-      setBusy(model.id)
-      setError(null)
-      try {
-        await downloadDictationModel(client, model.id)
-        await refreshSetup()
-      } catch (err) {
-        triggerError()
-        setError(err instanceof Error ? { message: err.message } : { kind: 'download' })
-      } finally {
-        setBusy(null)
-      }
-    },
-    [client, refreshSetup]
-  )
-
-  const handleUseModel = useCallback(
-    async (model: MobileSpeechModel) => {
-      if (!client) {
-        return
-      }
-      triggerSelection()
-      setBusy(model.id)
-      setError(null)
-      try {
-        const next = await setDictationConfig(client, { enabled: true, modelId: model.id })
+      setBusy(modelId)
+    }
+    setActionError(null)
+    try {
+      const next = await setDictationConfig(client, modelId ? { enabled, modelId } : { enabled })
+      if (current()) {
         setSetup(next)
-        onReady?.()
-      } catch (err) {
-        triggerError()
-        setError(err instanceof Error ? { message: err.message } : { kind: 'select' })
-      } finally {
-        setBusy(null)
+        setLoadError(null)
+        if (modelId) {
+          onReady?.()
+        }
       }
-    },
-    [client, onReady]
-  )
-
-  const handleToggleEnabled = useCallback(
-    async (enabled: boolean) => {
-      if (!client) {
-        return
+    } catch (err) {
+      if (current()) {
+        opening.reread = true
+        if (modelId) {
+          triggerError()
+        }
+        const kind = modelId ? 'select' : 'update'
+        setActionError(err instanceof Error ? { message: err.message } : { kind })
       }
-      setError(null)
-      try {
-        setSetup(await setDictationConfig(client, { enabled }))
-      } catch (err) {
-        setError(err instanceof Error ? { message: err.message } : { kind: 'update' })
+    } finally {
+      opening.pending--
+      if (opening === requests.current) {
+        if (modelId) {
+          setBusy((id) => (id === modelId ? null : id))
+        }
+        // Replies can arrive out of order. Reconcile once after overlapping changes settle.
+        opening.reread ||= revision !== opening.revision
+        if (!opening.pending && opening.reread) {
+          opening.reread = false
+          void refreshSetup()
+        }
       }
-    },
-    [client]
-  )
+    }
+  }
 
   return (
     <BottomDrawer visible={visible} onClose={onClose}>
@@ -219,7 +260,7 @@ export function MobileDictationSetupSheet({ visible, client, onClose, onReady }:
                   'Dictation enabled'
                 )}
                 value={setup.enabled === true}
-                onValueChange={(v) => void handleToggleEnabled(v)}
+                onValueChange={(v) => void changeConfig(v)}
               />
             </View>
 
@@ -263,7 +304,7 @@ export function MobileDictationSetupSheet({ visible, client, onClose, onReady }:
                         { model: label }
                       )}
                       accessibilityState={{ disabled: rowBusy }}
-                      onPress={() => void handleUseModel(model)}
+                      onPress={() => void changeConfig(true, model.id)}
                     >
                       <Text style={styles.actionText}>
                         {t('components.dictationSetupSheet.use', 'Use')}
