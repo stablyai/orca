@@ -8,6 +8,7 @@ import {
   downloadDictationModel,
   fetchDictationSetup,
   isModelInFlight,
+  modelPolling,
   setDictationConfig,
   type MobileSpeechModel,
   type MobileSpeechSetup
@@ -50,8 +51,9 @@ function newSetupRequests(client: RpcClient | null = null) {
 export function useMobileDictationSetup(
   visible: boolean,
   client: RpcClient | null,
-  onReady?: () => void
+  onReady?: (selection: MobileSpeechSetup) => void
 ) {
+  const [received, setReceived] = useState(false)
   const [setup, setSetup] = useState<MobileSpeechSetup | null>(null)
   const [error, setError] = useState<DictationSetupError | null>(
     visible && !client ? { kind: 'load' } : null
@@ -64,6 +66,7 @@ export function useMobileDictationSetup(
   const [last, setLast] = useState({ visible, client })
   if (last.visible !== visible || last.client !== client) {
     setLast({ visible, client })
+    setReceived(false)
     if (client !== last.client) {
       setSetup(null)
       setBusy(new Set())
@@ -88,7 +91,7 @@ export function useMobileDictationSetup(
     requests.current = newSetupRequests(visible ? client : null)
   }, [visible, client])
 
-  const refresh = useCallback(async (): Promise<boolean | undefined> => {
+  const refresh = useCallback(async () => {
     if (!client) {
       return false
     }
@@ -103,8 +106,9 @@ export function useMobileDictationSetup(
         return undefined
       }
       setSetup(next)
+      setReceived(true)
       setError(currentError(opening.errors, next))
-      return next.models.some(isModelInFlight)
+      return modelPolling(next.models)
     } catch (err) {
       if (outdated()) {
         return undefined
@@ -200,9 +204,10 @@ export function useMobileDictationSetup(
       const next = await setDictationConfig(client, modelId ? { enabled, modelId } : { enabled })
       if (opening === requests.current && opening.revision === revision) {
         setSetup(next)
+        setReceived(true)
         setError(currentError(opening.errors, next))
         if (modelId) {
-          onReady?.()
+          onReady?.(next)
         }
       } else if (opening === closed.current && opening.revision === revision) {
         // Keep the confirmed value for a slow reopen without dismissing a newer sheet.
@@ -250,5 +255,5 @@ export function useMobileDictationSetup(
     }
   }
 
-  return { setup, error, busy, changeConfig, handleDownload }
+  return { setup, received, error, busy, changeConfig, handleDownload }
 }
