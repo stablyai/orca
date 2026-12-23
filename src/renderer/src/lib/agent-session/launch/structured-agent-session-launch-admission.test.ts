@@ -2,10 +2,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 
 type Inventory = { ids: readonly TuiAgent[] | null; state: 'pending' | 'successful' | 'failed' }
-const { inventory, admit } = vi.hoisted(() => ({
-  inventory: { current: { ids: null, state: 'pending' } as Inventory },
-  admit: vi.fn()
-}))
+const { inventory, admit } = vi.hoisted(() => {
+  const inventory: { current: Inventory } = { current: { ids: null, state: 'pending' } }
+  return { inventory, admit: vi.fn() }
+})
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }))
 vi.mock('@/store/index', () => ({
