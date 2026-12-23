@@ -34,29 +34,19 @@ export function getManagedEventHook(
     : hook
 }
 
-const previousPosixCommandsByBaseName = new Map<string, string[]>()
+const previousPosixCommandByBaseName = new Map<string, string>()
 
-function getPreviousPosixManagedCommands(
-  scriptBaseName: string,
-  includeOldDrain: boolean
-): string[] {
-  const key = `${scriptBaseName}:${includeOldDrain}`
-  const cached = previousPosixCommandsByBaseName.get(key)
+function getPreviousPosixManagedCommand(scriptBaseName: string): string {
+  const cached = previousPosixCommandByBaseName.get(scriptBaseName)
   if (cached !== undefined) {
     return cached
   }
-  const variants = [
-    { neutralJsonWhenMissing: true, includeWindowsPaneGuard: false },
-    ...(includeOldDrain
-      ? [
-          { neutralJsonWhenMissing: true, posixExecDrain: false },
-          { neutralJsonWhenMissing: true, posixExecDrain: false, includeWindowsPaneGuard: false }
-        ]
-      : [])
-  ]
-  const commands = variants.map((opts) => wrapRuntimeHomeHookCommand(scriptBaseName, opts))
-  previousPosixCommandsByBaseName.set(key, commands)
-  return commands
+  const command = wrapRuntimeHomeHookCommand(scriptBaseName, {
+    neutralJsonWhenMissing: true,
+    posixExecDrain: false
+  })
+  previousPosixCommandByBaseName.set(scriptBaseName, command)
+  return command
 }
 
 /** Forms an installed entry may take: the .cmd launcher, then the exe forms Orca has written. */
@@ -70,23 +60,26 @@ export function getInstalledManagedEventHookForms(
     getManagedEventHook(eventName, scriptPath, settings, path, options)
   if (process.platform !== 'win32' || !settings.usesWindowsCompatLauncher) {
     const current = form(null)
-    if (process.platform !== 'win32' && eventName === 'PostCompact') {
-      return [current]
-    }
-    const oldDrain = usesPosixExecHookDrain(settings.scriptBaseName)
-    if (process.platform === 'win32' && !oldDrain) {
+    if (
+      !usesPosixExecHookDrain(settings.scriptBaseName) ||
+      (process.platform !== 'win32' && eventName === 'PostCompact')
+    ) {
       return [current]
     }
     return [
       current,
-      ...getPreviousPosixManagedCommands(settings.scriptBaseName, oldDrain).map((command) => ({
-        ...current,
-        command
-      }))
+      { ...current, command: getPreviousPosixManagedCommand(settings.scriptBaseName) }
     ]
   }
   // An installed exec form proves its CLI accepted it, whatever the probe now reports.
-  return exePath ? [form(null), form(exePath, { execForm: true }), form(exePath)] : [form(null)]
+  return exePath
+    ? [
+        form(null),
+        form(exePath, { execForm: true }),
+        form(exePath, { execForm: true, unguarded: true }),
+        form(exePath)
+      ]
+    : [form(null)]
 }
 
 /** The POSIX managed entry, local or remote; PreToolUse outlasts the script's wait for Orca. */

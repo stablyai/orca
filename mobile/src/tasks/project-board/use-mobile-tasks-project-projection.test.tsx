@@ -31,7 +31,6 @@ function projectWorkspaceRepos(repos: RepoSummary[]): RepoSummary[] {
     repoList: { state: { status: 'loaded' } },
     repos,
     effectiveRepoIds: new Set<string>(),
-    taskSource: 'linear',
     taskStateHydrated: true,
     tasksSupportState: { kind: 'unknown' }
   } as unknown as ProjectionModel
