@@ -45,7 +45,7 @@ export function rustPtyHostCandidates(
   // Never probe relative to /tmp (e.g. AppImage /tmp/.mount_*/orca -> /tmp/Resources/...).
   const macHelperBundleCandidates =
     process.platform === 'darwin' && normalizedExecDir.endsWith('/Contents/MacOS')
-      ? [resolve(execDir, '../Resources/daemon/bin', binName)]
+      ? [join(execDir, binName)]
       : []
   const appImageGenCandidates =
     process.platform === 'linux' && normalizedExecDir.endsWith('/resources/node-runtime/bin')
