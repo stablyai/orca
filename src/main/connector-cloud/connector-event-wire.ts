@@ -62,8 +62,11 @@ export function toConnectorEvent(
         conversation,
         paneKey,
         prompt: wirePrompt(event.prompt),
-        ...(event.answered
-          ? { answered: true, ...(event.answeredWith ? { answeredWith: event.answeredWith } : {}) }
+        ...(event.answered || event.closed
+          ? {
+              answered: true,
+              ...(event.answered && event.answeredWith ? { answeredWith: event.answeredWith } : {})
+            }
           : {})
       })
     case 'turn-started':

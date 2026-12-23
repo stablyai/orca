@@ -302,6 +302,7 @@ export class ConnectorPollClient {
       this.warnedTrimmed = true
       console.warn('[connector] the hello left out bots or triggers to fit what the cloud takes')
     }
+    await (!this.hadHello ? this.seam.warmCloudPrompts?.(this.host) : null)
     if (this.stopped.signal.aborted) {
       return null
     }
