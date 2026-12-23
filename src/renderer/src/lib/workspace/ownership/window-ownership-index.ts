@@ -150,7 +150,7 @@ export async function claimFloatingTerminalForThisWindow(): Promise<boolean> {
     return true
   }
   if (thisWindowKey === MAIN_WINDOW_KEY) {
-    return await releaseWindowItem(currentOwner, FLOATING_TERMINAL_CLAIM)
+    return await releaseWindowItem(currentOwner, FLOATING_TERMINAL_CLAIM, { select: false })
   }
   const result = await claimWindowItem(
     FLOATING_TERMINAL_CLAIM,

@@ -28,6 +28,8 @@ export type LarkDeliveryTarget = {
   chatId: string
   receiveIdType?: 'chat_id' | 'open_id'
   replyToMessageId?: string
+  /** Answered instead when `replyToMessageId` was recalled. */
+  latestMessageId?: string
   isGroup: boolean
 }
 
@@ -62,7 +64,8 @@ export function resolveLarkDeliveryTarget(
         botName,
         chatId: thread.chatId,
         replyToMessageId: thread.rootMessageId,
-        isGroup: true
+        latestMessageId: thread.latestMessageId,
+        isGroup: !thread.direct
       }
     : { appId, botName, chatId: parsed.containerId, isGroup: false }
 }
@@ -94,6 +97,9 @@ const chatKey = (appId: string, chatId: string): string => `${appId}:${chatId}`
 // Lark's "Failed to create card content": the same card is refused on every retry.
 export const isLarkCardContentRefusal = (error: unknown): boolean =>
   error instanceof LarkApiError && error.code === 230099
+
+const isLarkMessageRecalled = (error: unknown): boolean =>
+  error instanceof LarkApiError && error.code === 230011
 
 const CONTENT_PATH = /^\/open-apis\/im\/v1\/(?:messages\/[^/]+\/reply|files)$/
 
@@ -157,8 +163,8 @@ export async function deliverLarkMessage(
   content: Record<string, unknown>,
   options: LarkSendOptions = {}
 ): Promise<{ messageId: string }> {
-  const replyToMessageId = target.replyToMessageId
-  if (!target.isGroup || !replyToMessageId) {
+  const { replyToMessageId, latestMessageId } = target
+  if (!replyToMessageId) {
     return client.sendMessage({
       receiveIdType: target.receiveIdType ?? 'chat_id',
       receiveId: target.chatId,
@@ -167,20 +173,23 @@ export async function deliverLarkMessage(
       uuid: options.uuid
     })
   }
-  return replyPreferringThread(
-    (replyInThread) =>
-      client.replyMessage({
-        messageId: replyToMessageId,
-        msgType,
-        content,
-        replyInThread,
-        uuid: options.uuid
-      }),
-    options.replyInThreadDisabled,
-    target.appId,
-    target.chatId,
-    options.handlesTextRefusal
-  )
+  const replyTo = (messageId: string) =>
+    replyPreferringThread(
+      (replyInThread) =>
+        client.replyMessage({ messageId, msgType, content, replyInThread, uuid: options.uuid }),
+      options.replyInThreadDisabled,
+      target.appId,
+      target.chatId,
+      options.handlesTextRefusal
+    )
+  try {
+    return await replyTo(replyToMessageId)
+  } catch (error) {
+    if (!isLarkMessageRecalled(error) || !latestMessageId || latestMessageId === replyToMessageId) {
+      throw error
+    }
+    return replyTo(latestMessageId)
+  }
 }
 
 export async function openLarkGroupThread(
