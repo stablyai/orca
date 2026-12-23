@@ -1,3 +1,4 @@
+import { folderProjectGroupTarget } from '@/lib/workspace/creation/folder-project-group-target'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { hasMultipleVisibleProjects } from '../../../../../../shared/project/catalog/hidden-projects'
 import { getProjectGroupingSettings } from '../../../../../../shared/project/grouping/project-grouping-settings'
@@ -88,7 +89,7 @@ const handleRemoveProject = (repo: Repo): void => {
 const handleCreateFolderWorkspace = (projectGroup: ProjectGroup): void => {
   if (projectGroup.parentPath) {
     getAppStoreState().openModal('new-workspace-composer', {
-      initialProjectGroupId: projectGroup.id,
+      initialProjectGroup: folderProjectGroupTarget(projectGroup),
       telemetrySource: 'sidebar'
     })
   }

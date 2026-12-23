@@ -8,7 +8,6 @@ type BranchStartPointActionsInput = Pick<
   | 'baseBranchNamesWorkspace'
   | 'branchAutoNameRef'
   | 'handleRepoChange'
-  | 'initialProjectGroupAppliedRef'
   | 'lastAutoNoteRef'
   | 'noteRef'
   | 'setBaseBranch'
@@ -19,7 +18,7 @@ type BranchStartPointActionsInput = Pick<
   | 'setForkPushWarning'
   | 'setNote'
   | 'setProjectError'
-  | 'setSelectedProjectGroupId'
+  | 'setSelectedGroupTarget'
   | 'setPushTarget'
   | 'setReuseEligibleBranch'
   | 'setReuseSelectedBranch'
@@ -45,7 +44,6 @@ export function useBranchStartPointActions(input: BranchStartPointActionsInput) 
     baseBranchNamesWorkspace,
     branchAutoNameRef,
     handleRepoChange,
-    initialProjectGroupAppliedRef,
     lastAutoNoteRef,
     noteRef,
     setBaseBranch,
@@ -56,7 +54,7 @@ export function useBranchStartPointActions(input: BranchStartPointActionsInput) 
     setForkPushWarning,
     setNote,
     setProjectError,
-    setSelectedProjectGroupId,
+    setSelectedGroupTarget,
     setPushTarget,
     setReuseEligibleBranch,
     setReuseSelectedBranch,
@@ -226,12 +224,11 @@ export function useBranchStartPointActions(input: BranchStartPointActionsInput) 
 
   const selectAddedProjectRepo = useCallback(
     (nextRepoId: string): void => {
-      initialProjectGroupAppliedRef.current = true
-      setSelectedProjectGroupId(null)
+      setSelectedGroupTarget(null)
       setProjectError(null)
       handleRepoChange(nextRepoId)
     },
-    [handleRepoChange, initialProjectGroupAppliedRef, setProjectError, setSelectedProjectGroupId]
+    [handleRepoChange, setProjectError, setSelectedGroupTarget]
   )
 
   return {

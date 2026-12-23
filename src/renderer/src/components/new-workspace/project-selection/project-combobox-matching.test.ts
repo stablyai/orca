@@ -5,6 +5,7 @@ import { rankProjectOptions } from './project-combobox-matching'
 function groupOption(name: string, detail = 'Folder'): NewWorkspaceProjectOption {
   return {
     kind: 'project-group',
+    hostId: 'local',
     id: `project-group:${name}`,
     projectGroupId: name,
     displayName: name,

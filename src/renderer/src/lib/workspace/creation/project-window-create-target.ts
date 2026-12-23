@@ -1,8 +1,11 @@
+import type { FolderProjectGroupTarget } from '@/lib/workspace/creation/folder-project-group-target'
 import {
   getRepoExecutionHostId,
   normalizeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import { getFolderWorkspaceHostId } from '../../../../../shared/folder-workspaces/folder-workspace-host-id'
+import type { ProjectGroup } from '../../../../../shared/project/groups/project-group-types'
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
 import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
 import type { Repo } from '../../../../../shared/repository/repo-types'
@@ -26,7 +29,7 @@ export type ProjectWindowClaimRef = NonNullable<ReturnType<typeof useCurrentWind
 
 export type ScopedWindowComposerModalData = {
   initialRepoId?: string
-  initialProjectGroupId?: string
+  initialProjectGroup?: FolderProjectGroupTarget
   initialWorkspaceTarget?: ReturnType<
     typeof getHeaderCreateWorkspaceTarget
   >['initialWorkspaceTarget']
@@ -89,6 +92,7 @@ export function buildWorkspaceWindowComposerModalData(
     readonly repos: readonly Repo[]
     readonly projectHostSetups: readonly ProjectHostSetup[]
     readonly folderWorkspaces?: readonly FolderWorkspace[]
+    readonly projectGroups?: readonly ProjectGroup[]
     readonly activeWorkspaceKey?: string | null
     readonly activeWorktreeId?: string | null
     readonly activeWorkspaceExecutionHostId?: ExecutionHostId | null
@@ -113,13 +117,21 @@ export function buildWorkspaceWindowComposerModalData(
   if (activeKey) {
     const parsed = parseWorkspaceKey(activeKey)
     if (parsed?.type === 'folder') {
-      const folder = selectFolderWorkspaces(state)?.find(
+      const groups = state.projectGroups ?? []
+      const matches = selectFolderWorkspaces(state)?.filter(
         (candidate) =>
           candidate.id === parsed.folderWorkspaceId &&
-          (!activeHostId || getRepoExecutionHostId(candidate) === activeHostId)
+          (!activeHostId || getFolderWorkspaceHostId(candidate, groups) === activeHostId)
       )
+      const folder = matches?.length === 1 ? matches[0] : null
       if (folder?.projectGroupId) {
-        return { initialProjectGroupId: folder.projectGroupId, telemetrySource }
+        return {
+          initialProjectGroup: {
+            projectGroupId: folder.projectGroupId,
+            hostId: getFolderWorkspaceHostId(folder, groups)
+          },
+          telemetrySource
+        }
       }
     }
     const repoId = getRepoIdFromWorktreeId(activeKey) ?? state.activeRepoId ?? null

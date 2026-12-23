@@ -8,7 +8,7 @@ type ComposerInitialTargetStateInput = Pick<
   | 'defaultWorktreeHostId'
   | 'eligibleRepos'
   | 'decisions'
-  | 'initialProjectGroupId'
+  | 'initialProjectGroup'
   | 'initialRepoId'
   | 'initialTaskSourceContext'
   | 'initialWorkspaceTarget'
@@ -24,10 +24,13 @@ type ComposerInitialTargetStateInput = Pick<
   | 'workspaceStatuses'
 >
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { isWorkspaceStatusId } from '../../../../../shared/workspace/status/workspace-statuses'
 import { resolveWorkspaceCreationTarget } from '@/lib/workspace/creation/project-host-workspace-target'
-import { findActionableFolderProjectGroup } from '@/lib/workspace/creation/new-workspace-project-options'
+import {
+  findActionableFolderProjectGroup,
+  folderProjectGroupTarget
+} from '@/lib/workspace/creation/folder-project-group-target'
 import type { ProjectGroup } from '../../../../../shared/project/groups/project-group-types'
 
 export function useComposerInitialTargetState(input: ComposerInitialTargetStateInput) {
@@ -37,7 +40,7 @@ export function useComposerInitialTargetState(input: ComposerInitialTargetStateI
     defaultWorktreeHostId,
     decisions,
     eligibleRepos,
-    initialProjectGroupId,
+    initialProjectGroup,
     initialRepoId,
     initialTaskSourceContext,
     initialWorkspaceTarget,
@@ -60,7 +63,8 @@ export function useComposerInitialTargetState(input: ComposerInitialTargetStateI
 
   const draftProjectGroupId = persistDraft ? (newWorkspaceDraft?.projectGroupId ?? null) : null
 
-  const draftHostId = persistDraft ? (newWorkspaceDraft?.hostId ?? null) : null
+  const savedHostId = persistDraft ? (newWorkspaceDraft?.hostId ?? null) : null
+  const draftHostId = draftProjectGroupId ? null : savedHostId
 
   const draftProjectHostSetupId = persistDraft
     ? (newWorkspaceDraft?.projectHostSetupId ?? null)
@@ -131,19 +135,13 @@ export function useComposerInitialTargetState(input: ComposerInitialTargetStateI
         : null
     )
 
-  const initialFolderProjectGroupId = initialProjectGroupId ?? draftProjectGroupId
-
-  const initialFolderProjectGroup = findActionableFolderProjectGroup({
-    projectGroups,
-    groupId: initialFolderProjectGroupId,
-    actionableHostIds
-  })
-
-  const [selectedProjectGroupId, setSelectedProjectGroupId] = useState<string | null>(
-    initialFolderProjectGroup?.id ?? null
+  const [selectedGroupTarget, setSelectedGroupTarget] = useState<
+    ComposerInitialTargetModel['selectedGroupTarget']
+  >(
+    () =>
+      initialProjectGroup ??
+      (draftProjectGroupId ? { projectGroupId: draftProjectGroupId, hostId: savedHostId } : null)
   )
-
-  const initialProjectGroupAppliedRef = useRef(Boolean(initialFolderProjectGroup))
 
   const userSelectedHostRef = useRef(
     Boolean(initialWorkspaceTarget?.hostId || initialWorkspaceTarget?.projectHostSetupId)
@@ -157,34 +155,17 @@ export function useComposerInitialTargetState(input: ComposerInitialTargetStateI
     () =>
       findActionableFolderProjectGroup({
         projectGroups,
-        groupId: selectedProjectGroupId,
+        groupId: selectedGroupTarget?.projectGroupId,
+        hostId: selectedGroupTarget?.hostId,
         actionableHostIds
       }),
-    [actionableHostIds, projectGroups, selectedProjectGroupId]
+    [actionableHostIds, projectGroups, selectedGroupTarget]
   )
 
-  if (selectedProjectGroupId && !selectedProjectGroup) {
-    setSelectedProjectGroupId(null)
+  // Once an older draft resolves to a unique group, keep that host across catalog refreshes.
+  if (selectedGroupTarget?.hostId === null && selectedProjectGroup) {
+    setSelectedGroupTarget(folderProjectGroupTarget(selectedProjectGroup))
   }
-
-  useEffect(() => {
-    if (
-      selectedProjectGroupId ||
-      !initialFolderProjectGroupId ||
-      initialProjectGroupAppliedRef.current
-    ) {
-      return
-    }
-    const nextGroup = findActionableFolderProjectGroup({
-      projectGroups,
-      groupId: initialFolderProjectGroupId,
-      actionableHostIds
-    })
-    if (nextGroup) {
-      initialProjectGroupAppliedRef.current = true
-      setSelectedProjectGroupId(nextGroup.id)
-    }
-  }, [actionableHostIds, initialFolderProjectGroupId, projectGroups, selectedProjectGroupId])
 
   return {
     draftRepoId,
@@ -204,11 +185,8 @@ export function useComposerInitialTargetState(input: ComposerInitialTargetStateI
     setSelectedProjectHostSetupOverrideId,
     selectedProjectHostSetupOverrideHostId,
     setSelectedProjectHostSetupOverrideHostId,
-    initialFolderProjectGroupId,
-    initialFolderProjectGroup,
-    selectedProjectGroupId,
-    setSelectedProjectGroupId,
-    initialProjectGroupAppliedRef,
+    selectedGroupTarget,
+    setSelectedGroupTarget,
     userSelectedHostRef,
     projectError,
     setProjectError,

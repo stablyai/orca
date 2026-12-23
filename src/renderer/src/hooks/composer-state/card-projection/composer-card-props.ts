@@ -147,7 +147,7 @@ export function buildComposerCardProps(state: ComposerModel) {
     repoId,
     projectOptions,
     selectedProjectId,
-    selectedRepoIsGit: isProjectGroupTarget ? true : selectedRepoIsGit,
+    selectedRepoIsGit: isProjectGroupTarget ? selectedProjectId !== null : selectedRepoIsGit,
     onRepoChange: isProjectGroupTarget ? handleFolderSourceRepoChange : handleRepoChange,
     onProjectChange: handleProjectChange,
     projectHostSetupOptions: isProjectGroupTarget ? [] : projectHostSetupOptions,

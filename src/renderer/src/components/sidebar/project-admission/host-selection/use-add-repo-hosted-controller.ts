@@ -15,7 +15,7 @@ export type AddRepoDialogHostedController = {
   defaultHostId?: ExecutionHostId | null
   /** Select the added Git project instead of navigating to its default checkout. */
   onProjectAdded: (repoId: string) => void | Promise<void>
-  onProjectGroupImported?: (groupId: string) => boolean | Promise<boolean>
+  onProjectGroupImported?: (groupId: string, hostId?: ExecutionHostId) => boolean | Promise<boolean>
   /** Let the host redirect focus because the opening combobox row may already be unmounted. */
   onCloseAutoFocus?: (event: Event) => void
 }
@@ -42,12 +42,15 @@ export function useAddRepoHostedController(hosted: AddRepoDialogHostedController
   const finishProjectAdd = useMemo<CompleteGitRepoAdd | undefined>(
     () =>
       hostedOnOpenChange && hostedOnProjectAdded
-        ? async (repoId, _source, _executionHostId, outcome): Promise<void> => {
+        ? async (repoId, _source, executionHostId, outcome): Promise<void> => {
             await markOnboardingProjectAdded('addedRepo')
             hostedOnOpenChange(false)
             if (
               outcome?.importedProjectGroupId &&
-              (await hostedOnProjectGroupImported?.(outcome.importedProjectGroupId))
+              (await hostedOnProjectGroupImported?.(
+                outcome.importedProjectGroupId,
+                executionHostId
+              ))
             ) {
               return
             }

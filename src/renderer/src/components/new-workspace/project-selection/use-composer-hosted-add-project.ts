@@ -13,7 +13,10 @@ export function useComposerHostedAddProject({
   nameInputRef?: RefObject<HTMLInputElement | null>
   defaultHostId?: ExecutionHostId | null
   selectAddedProjectRepo: (repoId: string) => void
-  selectAddedProjectGroup: (projectGroupId: string) => boolean | Promise<boolean>
+  selectAddedProjectGroup: (
+    projectGroupId: string,
+    hostId?: ExecutionHostId
+  ) => boolean | Promise<boolean>
 }): {
   addProjectOpen: boolean
   addProjectMounted: boolean

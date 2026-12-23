@@ -1,3 +1,4 @@
+import { getProjectGroupOptionId } from '@/lib/workspace/creation/new-workspace-project-options'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import {
   useComposerProjectHostSetupOptions,
@@ -51,7 +52,8 @@ export function useComposerRuntimeTargetSelection(input: ComposerRuntimeTargetSe
     worktreesByRepo
   } = input
 
-  const isProjectGroupTarget = selectedProjectGroup !== null
+  // Losing a group's owner must not switch Create to the default repository.
+  const isProjectGroupTarget = input.selectedGroupTarget !== null
 
   const folderSourceRepos = useMemo(
     () => getFolderSourceRepos(repos, projectGroups, selectedProjectGroup),
@@ -137,18 +139,17 @@ export function useComposerRuntimeTargetSelection(input: ComposerRuntimeTargetSe
     ]
   )
 
+  const repoTarget =
+    !isProjectGroupTarget && selectedWorkspaceTarget.status === 'ready'
+      ? selectedWorkspaceTarget.target
+      : null
   const resolvedRepoId =
-    !isProjectGroupTarget &&
-    pendingInitialWorkspaceTarget &&
-    selectedWorkspaceTarget.status === 'ready'
-      ? selectedWorkspaceTarget.target.repoId
-      : requestedRepoId
+    pendingInitialWorkspaceTarget && repoTarget ? repoTarget.repoId : requestedRepoId
 
   const selectedRepo = isProjectGroupTarget
-    ? eligibleRepos.find((repo) => repo.id === resolvedRepoId)
-    : selectedWorkspaceTarget.status === 'ready' &&
-        selectedWorkspaceTarget.target.repoId === resolvedRepoId
-      ? selectedWorkspaceTarget.target.repo
+    ? folderSourceRepos.find((repo) => repo.id === resolvedRepoId && eligibleRepos.includes(repo))
+    : repoTarget?.repoId === resolvedRepoId
+      ? repoTarget.repo
       : undefined
 
   const selectedRepoIsGit = selectedRepo ? isGitRepoKind(selectedRepo) : false
@@ -204,25 +205,17 @@ export function useComposerRuntimeTargetSelection(input: ComposerRuntimeTargetSe
     settings?.terminalWindowsShell
   )
 
-  const selectedRepoProjectId =
-    selectedWorkspaceTarget.status === 'ready' ? selectedWorkspaceTarget.target.projectId : null
-
+  const selectedRepoProjectId = repoTarget?.projectId ?? null
   const selectedProjectId = selectedProjectGroup
-    ? `project-group:${selectedProjectGroup.id}`
+    ? getProjectGroupOptionId(selectedProjectGroup)
     : selectedRepoProjectId
-
-  const selectedProjectHostSetupId =
-    !selectedProjectGroup && selectedWorkspaceTarget.status === 'ready'
-      ? selectedWorkspaceTarget.target.projectHostSetupId
-      : null
 
   const projectHostSetupOptions = useComposerProjectHostSetupOptions({
     projectId: selectedRepoProjectId,
     projectHostSetups,
     eligibleRepos,
     hosts: hostOptions,
-    selectedSetup:
-      selectedWorkspaceTarget.status === 'ready' ? selectedWorkspaceTarget.target : null,
+    selectedSetup: repoTarget,
     settings
   })
 
@@ -310,7 +303,10 @@ export function useComposerRuntimeTargetSelection(input: ComposerRuntimeTargetSe
     folderTargetRequiresConnection,
     folderTargetConnectInProgress,
     folderPathStatusBlocksCreate,
-    pathStatusProjectError,
+    pathStatusProjectError:
+      isProjectGroupTarget && !selectedProjectGroup
+        ? selectProjectFirstReason()
+        : pathStatusProjectError,
     folderDetectedIds,
     folderDetectedAgentIds,
     selectedWorkspaceTarget,
@@ -324,7 +320,7 @@ export function useComposerRuntimeTargetSelection(input: ComposerRuntimeTargetSe
     selectedRepoStartupShell,
     selectedRepoProjectId,
     selectedProjectId,
-    selectedProjectHostSetupId,
+    selectedProjectHostSetupId: repoTarget?.projectHostSetupId ?? null,
     projectHostSetupOptions,
     projectOptions,
     selectedRepoRuntimeEnvironmentId,

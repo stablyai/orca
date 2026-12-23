@@ -14,6 +14,7 @@ export type ComposerRuntimeTargetSelectionInput = Pick<
   | 'projects'
   | 'repoId'
   | 'repos'
+  | 'selectedGroupTarget'
   | 'selectedProjectGroup'
   | 'selectedProjectHostSetupOverrideId'
   | 'selectedProjectHostSetupOverrideHostId'
