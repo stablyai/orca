@@ -16,10 +16,20 @@ export function nativeChatMessageSenderFields(
   role: NativeChatMessage['role']
 ): Pick<
   NativeChatMessage,
-  'from' | 'asker' | 'typist' | 'itemOwner' | 'orcaNotice' | 'tookOver' | 'automationRun'
+  | 'from'
+  | 'asker'
+  | 'typist'
+  | 'itemOwner'
+  | 'orcaNotice'
+  | 'tookOver'
+  | 'automationRun'
+  | 'restartContinuation'
 > {
   if (body.kind !== 'message' || role !== 'user') {
     return {}
+  }
+  if (body.origin === 'restart-continuation') {
+    return { restartContinuation: true }
   }
   // A malformed run draws as the message it always was.
   const automationRun =

@@ -17,6 +17,7 @@ function ownedSession(
     provider,
     providerSessionId,
     wslDistro: null,
+    leaseNeverAcquired: false,
     ownerObservation: {
       claimStatus: 'released',
       handoffStage: null,
@@ -271,6 +272,38 @@ describe('parseResumeInvocations through isolation and limit wrappers', () => {
     expect(targets('systemd-run --scope echo claude --resume sess-1')).toEqual([])
     expect(targets('numactl -N 0 echo claude --resume sess-1')).toEqual([])
     expect(targets('strace -o /tmp/trace echo claude --resume sess-1')).toEqual([])
+  })
+})
+
+describe('parseResumeInvocations through sandbox wrappers', () => {
+  it.each([
+    ['bwrap --ro-bind / / --dev /dev --proc /proc claude --resume sess-1', 'claude', 'sess-1'],
+    [
+      'bwrap --bind /tmp /tmp --setenv FOO bar --chdir /repo claude --resume sess-1',
+      'claude',
+      'sess-1'
+    ],
+    ['bwrap --chmod 755 /tmp --symlink /x /y -- claude --resume sess-1', 'claude', 'sess-1'],
+    ['bwrap --unshare-all --die-with-parent claude --resume sess-1', 'claude', 'sess-1'],
+    ['bwrap --ro-bind / / --json-status-fd 3 codex resume sess-1', 'codex', 'sess-1'],
+    ['bwrap --overlay-src /a --overlay /rw /work /repo claude --resume sess-1', 'claude', 'sess-1'],
+    [
+      'bwrap --overlay-src /a --overlay-src /b --ro-overlay /repo --umask 022 claude --resume sess-1',
+      'claude',
+      'sess-1'
+    ],
+    ['bwrap --overlay-src /a --tmp-overlay /repo codex resume sess-1', 'codex', 'sess-1']
+  ] as const)('matches %s to provider %s', (command, provider, target) => {
+    expect(targets(command)).toEqual([{ provider, target }])
+  })
+
+  it('does not skip past the wrapped program', () => {
+    expect(targets('bwrap --ro-bind / / echo claude --resume sess-1')).toEqual([])
+    expect(targets('bwrap --bind /tmp /tmp echo claude --resume sess-1')).toEqual([])
+    expect(targets('bwrap --setenv FOO bar echo claude --resume sess-1')).toEqual([])
+    expect(
+      targets('bwrap --overlay-src /a --overlay /rw /work /repo echo claude --resume sess-1')
+    ).toEqual([])
   })
 })
 

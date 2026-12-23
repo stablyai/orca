@@ -1,9 +1,8 @@
-import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
+import { fetchReviewHead } from '../../../git/remotes/compare-base-ref-fetch'
 import {
   githubPullRequestHeadLocalRef,
   isSafeReviewHeadFetchRemote,
-  isValidReviewHeadNumber,
-  REVIEW_HEAD_FETCH_TIMEOUT_MS
+  isValidReviewHeadNumber
 } from '../../../../shared/worktree/hosted-review/review-head-tracking-ref'
 import { getReviewHeadRemoteComponent } from '../../../git/remotes/review-head-remote-identity'
 import {
@@ -22,27 +21,28 @@ export async function fetchPrHeadTrackingRef(
   repo: { path: string } & Pick<Repo, 'connectionId' | 'executionHostId'>,
   remote: string,
   branch: string,
+  targetBranch: string,
   options: { localGitExecOptions?: LocalGitExecOptions } = {}
-): Promise<void> {
+): Promise<string | undefined> {
   const sshTargetId = getRepoRoutingConnectionId(repo)
   if (sshTargetId) {
     throw new SshHostNotServedError(sshTargetId, SSH_GIT_RECONNECT_MESSAGE)
   }
-  await gitExecFileAsync(
-    ['fetch', remote, `+refs/heads/${branch}:refs/remotes/${remote}/${branch}`],
-    {
-      ...(options.localGitExecOptions ?? { cwd: repo.path }),
-      timeout: REVIEW_HEAD_FETCH_TIMEOUT_MS
-    }
-  )
+  return fetchReviewHead({
+    remote,
+    targetBranch,
+    headRefspec: `+refs/heads/${branch}:refs/remotes/${remote}/${branch}`,
+    gitOptions: options.localGitExecOptions ?? { cwd: repo.path }
+  })
 }
 
 export async function fetchGitHubPullRequestHeadRef(
   repo: { path: string } & Pick<Repo, 'connectionId' | 'executionHostId'>,
   remote: string,
   prNumber: number,
+  targetBranch: string,
   options: { localGitExecOptions?: LocalGitExecOptions } = {}
-): Promise<string> {
+): Promise<{ localRef: string; compareBaseRef?: string }> {
   if (!isValidReviewHeadNumber(prNumber)) {
     throw new Error(`Invalid pull request number: ${String(prNumber)}`)
   }
@@ -57,9 +57,12 @@ export async function fetchGitHubPullRequestHeadRef(
   const remoteComponent = await getReviewHeadRemoteComponent(remote, localGitExecOptions)
   // Return the written ref so callers do not recompute its remote identity.
   const localRef = githubPullRequestHeadLocalRef(remoteComponent, prNumber)
-  await gitExecFileAsync(
-    ['fetch', '--no-tags', remote, `+refs/pull/${prNumber}/head:${localRef}`],
-    { ...localGitExecOptions, timeout: REVIEW_HEAD_FETCH_TIMEOUT_MS }
-  )
-  return localRef
+  const compareBaseRef = await fetchReviewHead({
+    remote,
+    targetBranch,
+    headRefspec: `+refs/pull/${prNumber}/head:${localRef}`,
+    gitOptions: localGitExecOptions,
+    noTags: true
+  })
+  return { localRef, compareBaseRef }
 }

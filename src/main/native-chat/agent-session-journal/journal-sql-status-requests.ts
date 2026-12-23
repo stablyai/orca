@@ -22,6 +22,10 @@ import {
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { codexBrowserCompletionTitle } from '../../../shared/agent-session/journal/codex-browser-completion'
 import { antigravityUserDisplayText } from '../../../shared/agent-session/view/messages/antigravity-orca-context-prefix'
+import {
+  structuredAgentSessionBotRequest,
+  type StructuredAgentSessionBotRequest
+} from '../../../shared/agent-session/requests/structured-agent-session-bot-request'
 import type { JournalSqlStatusContext } from './journal-sql-status-context'
 import { compareJournalStatusPositions, type JournalStatusItem } from './journal-status-items'
 import { resolveQuietSqlAssistant } from './journal-sql-quiet-answer'
@@ -33,11 +37,13 @@ export type JournalRequestStatus = {
   lastAssistantMessage?: string
   /** The newest answer is a bot's quiet marker. */
   quietAnswer?: true
+  /** A bot's session: who sent its newest request, skipping Orca's own messages. */
+  botLatestRequest?: StructuredAgentSessionBotRequest | null
 }
 
-function* newestCandidates(
-  ...populations: Iterable<JournalStatusItem>[]
-): Iterable<JournalStatusItem> {
+type Candidate = JournalStatusItem | Pick<JournalStatusItem, 'position'>
+
+function* newestCandidates(...populations: Iterable<Candidate>[]): Iterable<JournalStatusItem> {
   const iterators = populations.map((items) => items[Symbol.iterator]())
   const next = iterators.map((iterator) => iterator.next())
   for (;;) {
@@ -55,7 +61,10 @@ function* newestCandidates(
     if (winner === -1) {
       return
     }
-    yield next[winner]!.value!
+    const row = next[winner]!.value!
+    if ('item' in row) {
+      yield row
+    }
     next[winner] = iterators[winner]!.next()
   }
 }
@@ -87,6 +96,19 @@ export function readJournalSqlRequestStatus(
     }
   }
   const floor = selects({ kind: 'clear' })[Symbol.iterator]().next().value?.item.sequence ?? 0
+  function* users(unknown?: true): Iterable<Candidate> {
+    if (!firstPrompt || (floor && firstPrompt.position.sequence <= floor)) {
+      return
+    }
+    if (unknown) {
+      // No unknown prompt can be newer. Run that filter only when the merge reaches this position.
+      yield { position: firstPrompt.position }
+      yield* selects({ kind: 'users', unknown: true, floor })
+    } else {
+      yield firstPrompt
+      yield* selects({ kind: 'users', before: firstPrompt.position, floor })
+    }
+  }
   const bodyOf = (id: string) => {
     const item = state.displayed(id)
     return item && (!floor || item.sequence > floor) ? item.body : null
@@ -96,16 +118,17 @@ export function readJournalSqlRequestStatus(
   let latestTurnOrdinal: { itemId: string; ordinal: number } | undefined
   for (const { item, position } of newestCandidates(
     selects({ kind: 'turns', root: true, floor }),
-    selects({ kind: 'users', unknown: true, floor }),
+    users(true),
     state.failedItems(floor)
   )) {
-    const submission = order.inputForItem(item.itemId)
-    const current =
-      submission && (!floor || (submission.acceptedSequence ?? 0) > floor) ? submission : undefined
     const displayed = state.displayed(item.itemId)
     if (!displayed) {
       continue
     }
+    // A turn supplies its own verdict, regardless of any rejected submission.
+    const submission = displayed.body.kind === 'turn' ? undefined : order.inputForItem(item.itemId)
+    const current =
+      submission && (!floor || (submission.acceptedSequence ?? 0) > floor) ? submission : undefined
     const candidate = structuredAgentSessionRequestFromItem(
       displayed,
       current,
@@ -130,10 +153,7 @@ export function readJournalSqlRequestStatus(
   let assistant = ''
   let assistantRow: JournalStatusItem | undefined
   let blockingUser: JournalStatusItem | undefined
-  for (const row of newestCandidates(
-    selects({ kind: 'assistant-prose', floor }),
-    selects({ kind: 'users', floor })
-  )) {
+  for (const row of newestCandidates(selects({ kind: 'assistant-prose', floor }), users())) {
     const { item } = row
     if (
       isStructuredAgentSessionCommandRow(item, commands) ||
@@ -166,6 +186,15 @@ export function readJournalSqlRequestStatus(
         latestTurnOrdinal
       })
     : { assistant, quietAnswer: false }
+  // The prompt row, then every user row before it: the same rows newest first as the array read.
+  function* newestUsers(newest: typeof firstPrompt) {
+    if (newest) {
+      yield newest.item
+      for (const row of selects({ kind: 'users', before: newest.position })) {
+        yield row.item
+      }
+    }
+  }
   const lastAssistantMessage = normalizeOptionalField(
     botSession ? stripQuietBotMarker(resolved.assistant) : resolved.assistant,
     AGENT_STATUS_MAX_FIELD_LENGTH
@@ -173,6 +202,9 @@ export function readJournalSqlRequestStatus(
   return {
     hasRequest: true,
     latestPrompt: normalizePromptField(prompt ? latestStructuredAgentSessionPrompt([prompt]) : ''),
+    ...(botSession
+      ? { botLatestRequest: structuredAgentSessionBotRequest(newestUsers(firstPrompt)) }
+      : {}),
     latestRequest,
     ...(lastAssistantMessage ? { lastAssistantMessage } : {}),
     ...(resolved.quietAnswer ? { quietAnswer: true as const } : {})

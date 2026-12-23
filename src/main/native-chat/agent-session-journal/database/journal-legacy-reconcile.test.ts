@@ -492,7 +492,7 @@ it('leaves a copy whose history failed to convert to an open, not to every idle 
     .map((row) => String(row.session_id))
   const idle = () => {
     const page = readJournalSqlDatabase(db, { kind: 'sessions', after: null })
-    return page.kind === 'sessions' ? page.sessionIds : []
+    return page.kind === 'sessions' ? page.sessions.map(({ sessionId }) => sessionId) : []
   }
   expect(idle()).toContain(copy)
 
