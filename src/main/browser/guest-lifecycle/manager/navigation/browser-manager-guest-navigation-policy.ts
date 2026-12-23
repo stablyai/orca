@@ -182,7 +182,9 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
         this.remoteTabFaviconUrlByGuestId.delete(guest.id)
       }
       // getURL() still names the committed document; UA writers need the in-flight target.
-      this.startPendingNavigation(guest.id, url, isStartedByOwnPage(guest, event.initiator))
+      const startedByOwnPage = isStartedByOwnPage(guest, event.initiator)
+      const started = { currentUrl: url, startedByOwnPage, sameDocument: isInPlace }
+      this.startPendingNavigation(guest.id, started)
       void this.presentTabIdentityAtNavigationStart(guest, url, isInPlace)
       this.certificateTrustController?.onMainFrameNavigationStarted(guest.id)
       // Replacement navigation must not replay a previous pre-registration failure.

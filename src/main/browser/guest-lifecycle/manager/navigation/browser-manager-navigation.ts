@@ -19,6 +19,7 @@ import type {
 import { BrowserManagerVisibility } from '../browser-manager-visibility'
 import { setBrowserGuestPageUserAgentDemand } from '../../../identity/requests/browser-session-ua-demand'
 import { teamsRequestUserAgent } from '../../../identity/browser-site-user-agent'
+import { supersedePendingNavigation, type StartedNavigation } from './browser-main-frame-navigation'
 import { isBlankBrowserPopupUrl } from '../../popups/browser-popup-new-tab-intent'
 import { urlWithoutHash } from '../../../../../shared/browser/navigation/browser-url-hash'
 
@@ -266,13 +267,9 @@ export abstract class BrowserManagerNavigation extends BrowserManagerVisibility 
     return succeeded
   }
 
-  protected startPendingNavigation(guestId: number, url: string, startedByOwnPage: boolean): void {
+  protected startPendingNavigation(guestId: number, started: StartedNavigation): void {
     const pending = this.pendingNavigationByGuestId.get(guestId)
-    this.pendingNavigationByGuestId.set(guestId, {
-      currentUrl: url,
-      supersededUrls: pending ? [...pending.supersededUrls, pending.currentUrl] : [],
-      startedByOwnPage
-    })
+    this.pendingNavigationByGuestId.set(guestId, supersedePendingNavigation(pending, started))
   }
 
   protected updatePendingNavigationForRedirect(
@@ -282,14 +279,15 @@ export abstract class BrowserManagerNavigation extends BrowserManagerVisibility 
   ): void {
     const pending = this.pendingNavigationByGuestId.get(guestId)
     if (!pending) {
-      this.pendingNavigationByGuestId.set(guestId, {
+      this.startPendingNavigation(guestId, {
         currentUrl: url,
-        supersededUrls: [],
-        startedByOwnPage
+        startedByOwnPage,
+        sameDocument: false
       })
       return
     }
     pending.currentUrl = url
+    pending.sameDocument = false
   }
 
   /** Whether a popup that has only held blank pages has a pending, not self-started load of url. */
