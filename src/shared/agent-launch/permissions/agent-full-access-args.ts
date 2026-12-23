@@ -243,7 +243,8 @@ function withCodexResumePermission(command: string, shell: AgentStartupShell): s
   if (subcommand === -1 || (executable !== -1 && ends(0) < subcommand)) {
     return command
   }
-  const args = all.filter((_, index) => index < ends(subcommand) && isWord(index))
+  const end = ends(subcommand)
+  const args = all.filter((_, index) => index < end && isWord(index))
   if (args.some((arg) => CODEX_NAMES_SANDBOX.test(arg))) {
     return command
   }
