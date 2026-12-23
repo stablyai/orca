@@ -74,5 +74,15 @@ export function extractClaudeToolFields(
       }
     }
   }
+  if (eventName === 'StopFailure') {
+    const errorText =
+      readString(hookPayload, 'last_assistant_message') ??
+      readString(hookPayload, 'error_details') ??
+      readString(hookPayload, 'error')
+    if (errorText) {
+      update.lastAssistantMessage = errorText
+      update.lastAssistantMessageIsToolOutput = true
+    }
+  }
   return update
 }

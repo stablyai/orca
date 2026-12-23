@@ -10,7 +10,17 @@ export const AGENT_SESSION_USAGE_LIMIT_WINDOWS = [
 ] as const
 export type AgentSessionUsageLimitWindow = (typeof AGENT_SESSION_USAGE_LIMIT_WINDOWS)[number]
 
+const CLAUDE_BLOCKER_SCOPES = ['5h', '7d', 'fableWeekly', 'ordinaryWeekly', 'credits'] as const
+type ClaudeBlockerScope = (typeof CLAUDE_BLOCKER_SCOPES)[number]
+
+export type AgentSessionUsageLimitBlocker = { resetsAt?: number } & (
+  | { provider: 'claude'; scope: ClaudeBlockerScope }
+  | { provider: 'codex'; scope: 'window'; minutes: number }
+  | { provider: 'codex'; scope: 'credits' }
+)
+
 export type AgentSessionUsageLimit = {
+  blockers?: AgentSessionUsageLimitBlocker[]
   window?: AgentSessionUsageLimitWindow
   /** Epoch ms. Absent when the provider gave none, or any limit it hit had none. */
   resetsAt?: number
@@ -38,20 +48,110 @@ export function usageLimitModelFamily(model: string | undefined): string | undef
   return family ? family[0].toUpperCase() + family.slice(1).toLowerCase() : undefined
 }
 
+function blockerReset(value: unknown): number | undefined {
+  return typeof value === 'number' && value > 0 && value <= 8.64e15 ? value : undefined
+}
+
+function readBlocker(value: unknown): AgentSessionUsageLimitBlocker | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return undefined
+  }
+  const { provider, scope, minutes, resetsAt } = value as Record<string, unknown>
+  const time = { resetsAt: blockerReset(resetsAt) }
+  if (provider === 'claude') {
+    const known = CLAUDE_BLOCKER_SCOPES.find((entry) => entry === scope)
+    return known ? { provider, scope: known, ...time } : undefined
+  }
+  if (provider === 'codex' && scope === 'credits') {
+    return { provider, scope, ...time }
+  }
+  if (provider === 'codex' && scope === 'window' && typeof minutes === 'number') {
+    return Number.isSafeInteger(minutes) && minutes > 0
+      ? { provider, scope, minutes, ...time }
+      : undefined
+  }
+  return undefined
+}
+
+const CLAUDE_LEGACY_WINDOWS: Record<ClaudeBlockerScope, AgentSessionUsageLimitWindow> = {
+  '5h': 'session',
+  '7d': 'weekly',
+  fableWeekly: 'weeklyModel',
+  ordinaryWeekly: 'weeklyModel',
+  credits: 'credits'
+}
+
+export function usageLimitFromBlockers(
+  value: readonly unknown[]
+): AgentSessionUsageLimit | undefined {
+  if (value.length === 0 || value.length > 8) {
+    return undefined
+  }
+  const byIdentity = new Map<string, AgentSessionUsageLimitBlocker>()
+  for (const raw of value) {
+    const blocker = readBlocker(raw)
+    if (!blocker) {
+      return undefined
+    }
+    const key = `${blocker.provider}:${blocker.scope}:${'minutes' in blocker ? blocker.minutes : ''}`
+    const previous = byIdentity.get(key)
+    if (previous) {
+      blocker.resetsAt =
+        Math.max(previous.resetsAt ?? Number.NaN, blocker.resetsAt ?? Number.NaN) || undefined
+    }
+    if (blocker.resetsAt === undefined) {
+      delete blocker.resetsAt
+    }
+    byIdentity.set(key, blocker)
+  }
+  const blockers = [...byIdentity.keys()].sort().map((key) => byIdentity.get(key)!)
+  const windows = blockers.map(legacyBlockerWindow)
+  const window = windows.every((entry) => entry === windows[0]) ? windows[0] : undefined
+  const resetsAt = Math.max(...blockers.map((blocker) => blocker.resetsAt ?? Number.NaN))
+  return {
+    blockers,
+    ...(window ? { window } : {}),
+    ...(resetsAt ? { resetsAt } : {})
+  }
+}
+
+// Codex weeks can drift by a minute. A 28-day billing cycle can lose an hour to DST.
+const MIN_WEEKLY_WINDOW_MINUTES = 7 * 24 * 60 - 1
+const MIN_MONTHLY_WINDOW_MINUTES = 28 * 24 * 60 - 60
+
+function legacyBlockerWindow(
+  blocker: AgentSessionUsageLimitBlocker
+): AgentSessionUsageLimitWindow | undefined {
+  if (blocker.provider === 'claude') {
+    return CLAUDE_LEGACY_WINDOWS[blocker.scope]
+  }
+  if ('minutes' in blocker) {
+    if (blocker.minutes >= MIN_MONTHLY_WINDOW_MINUTES) {
+      return undefined
+    }
+    return blocker.minutes >= MIN_WEEKLY_WINDOW_MINUTES ? 'weekly' : 'session'
+  }
+  return 'credits'
+}
+
 /** A limit as a reader meets it; undefined when it names nothing this build knows. */
 export function readAgentSessionUsageLimit(value: unknown): AgentSessionUsageLimit | undefined {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     return undefined
   }
-  const record: Record<string, unknown> = { ...value }
+  const record = value as Record<string, unknown>
+  if (Array.isArray(record.blockers)) {
+    const exact = usageLimitFromBlockers(record.blockers)
+    if (exact) {
+      return exact
+    }
+  }
   const window = AGENT_SESSION_USAGE_LIMIT_WINDOWS.find((known) => known === record.window)
-  const resetsAt =
-    typeof record.resetsAt === 'number' && Number.isFinite(record.resetsAt) && record.resetsAt > 0
-      ? record.resetsAt
-      : undefined
-  return window || resetsAt
-    ? { ...(window ? { window } : {}), ...(resetsAt ? { resetsAt } : {}) }
-    : undefined
+  const resetsAt = blockerReset(record.resetsAt)
+  if (window || resetsAt || Object.keys(record).length === 0) {
+    return { ...(window ? { window } : {}), ...(resetsAt ? { resetsAt } : {}) }
+  }
+  return undefined
 }
 
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000

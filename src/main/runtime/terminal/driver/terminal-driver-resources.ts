@@ -7,6 +7,7 @@ import type { WorkspaceSessionState } from '../../../../shared/workspace-session
 import type { RuntimeAccountController } from '../../agent-session/environment/runtime-account-controller'
 import type { BrowserNetworkExecutionHost } from '../../../../shared/browser/client-hosting/browser-network-execution-host'
 import type { BrowserSessionTabSelectionOptions } from '../../browser/tabs/browser-tab-create-publication'
+import type { BrowserOwnerWindowTarget } from '../../browser/commands/browser-command-contracts'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { PtyLivenessVerdict } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import type {
@@ -38,6 +39,7 @@ import { getBrowserHostRequestRegistry } from '../../browser-host/leases/browser
 
 import { RuntimeBrowserDriverController } from '../../browser/driver/runtime-browser-driver-controller'
 import { RemoteDesktopTerminalFloor } from '../layout/remote-desktop-terminal-floor'
+import { TerminalFreshLayoutGuards } from '../layout/terminal-fresh-layout-guards'
 import type { StatsCollector } from '../../../stats/collector'
 import { RuntimeRemoteFetchController } from '../../repositories/runtime-remote-fetch-controller'
 import { RuntimeWorktreeBaseReconciliation } from '../../workspaces/metadata/runtime-worktree-base-reconciliation'
@@ -45,6 +47,7 @@ import { RuntimeWorktreeRemovalInFlight } from '../../workspaces/removal/runtime
 import { ServeBrowserTabs } from '../../browser/headless/serve-browser-tabs'
 import { readBrowserTabBar } from '../../browser/tabs/browser-tab-listing'
 import { resolveRemoteCliBrowserScopeSelector } from '../../desktop-browser-bridge/remote-cli-browser-scope'
+import { peekDesktopBrowserBridgeRegistry } from '../../desktop-browser-bridge/desktop-browser-bridge-registry'
 import {
   ownsBrowserTabBarWorkspace,
   resolveBrowserHostWorkspaceSelector
@@ -96,10 +99,17 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
   ): void
   declare protected readonly accounts: RuntimeAccountController
   declare protected readonly getPairedDeviceNameFn: (pairedDeviceId: string) => string | null
-  abstract retireRuntimeOwnedBrowserSessionTab(worktreeId: string, browserPageId: string): boolean
+  abstract retireRuntimeOwnedBrowserSessionTab(
+    worktreeId: string,
+    browserPageId: string,
+    options?: { skipSavedClose?: boolean }
+  ): boolean
   protected abstract resolveEmulatorWorkspaceId(selector: string): Promise<string>
   protected abstract resolveEmulatorCleanupWorkspaceId(selector: string): Promise<string>
   ownerWindowKeyForWorkspaceKey(_workspaceKey: string): string | null {
+    return null
+  }
+  ownerWindowKeyForBrowserTarget(_target: BrowserOwnerWindowTarget): string | null {
     return null
   }
   abstract requireStore(): RuntimeStore
@@ -146,6 +156,9 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
     isCurrent?: () => boolean
   ): Promise<void>
   protected abstract resolveDesktopRestoreTarget(ptyId: string): { cols: number; rows: number }
+  protected abstract savedPhoneFitBaseline(
+    ptyId: string
+  ): { cols: number; rows: number } | undefined
   abstract getTerminalSize(ptyId: string): { cols: number; rows: number } | null
 
   // Mobile ownership locks desktop input/resize in both renderer and main; clientId selects the active phone viewport (docs/mobile-presence-lock.md).
@@ -212,10 +225,13 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
       isSharedBrowserWorkspace: (readWorkspace) => isSharedBotWorkspace(this.store, readWorkspace),
       getPairedDeviceName: (pairedDeviceId) => this.getPairedDeviceNameFn(pairedDeviceId),
       getRuntimeBrowserPageRegistry: () => getRuntimeBrowserPageRegistry(this),
+      getDesktopBrowserBridgeUnroutedReason: () =>
+        peekDesktopBrowserBridgeRegistry(this)?.unroutedReason() ?? null,
       resolveBrowserNetworkExecutionHost: (worktree) =>
         this.resolveBrowserNetworkExecutionHostForWorktree(worktree),
       getAuthoritativeWindowId: () => this.getAuthoritativeWindowId(),
       getAvailableAuthoritativeWindowId: () => this.getAvailableAuthoritativeWindowId(),
+      ownerWindowKeyForBrowserTarget: (target) => this.ownerWindowKeyForBrowserTarget(target),
       getOffscreenBrowserBackend: () => this.offscreenBrowserBackend,
       markHeadlessBrowserSessionTabActive: this.markHeadlessBrowserSessionTabActive.bind(this),
       notifyHeadlessBrowserSessionTabsChanged: (worktreeId) =>
@@ -267,17 +283,20 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
 
   protected readonly remoteDesktopFloor = new RemoteDesktopTerminalFloor({
     isMobileDriven: (ptyId) => this.getDriver(ptyId).kind === 'mobile',
-    isPhoneFitHeld: (ptyId) => this.terminalFitOverrides.has(ptyId),
+    // A preview can reconnect before the phone recreates its live override after host restart.
+    isPhoneFitHeld: (ptyId) =>
+      this.terminalFitOverrides.has(ptyId) || !!this.savedPhoneFitBaseline(ptyId),
     getTerminalSize: (ptyId) => this.getTerminalSize(ptyId) ?? null,
-    resolveHostTarget: (ptyId) => this.resolveDesktopRestoreTarget(ptyId),
+    resolveHostTarget: (ptyId) =>
+      this.savedPhoneFitBaseline(ptyId) ?? this.resolveDesktopRestoreTarget(ptyId),
     hostShowsTerminal: (ptyId) =>
       this.authoritativeWindowId !== HEADLESS_RUNTIME_WINDOW_ID && this.isOwnerPtyId(ptyId),
     applyLayout: async (ptyId, target) => {
-      this.freshSubscribeGuard.add(ptyId)
+      const releaseFreshLayout = this.freshSubscribeGuard.acquire(ptyId)
       try {
         return await this.enqueueLayout(ptyId, target)
       } finally {
-        this.freshSubscribeGuard.delete(ptyId)
+        releaseFreshLayout()
       }
     }
   })
@@ -307,7 +326,7 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
   protected layoutQueues = new Map<string, LayoutQueueEntry>()
 
   // The first subscribe creates the layout entry; bypass the missing-entry short circuit until that enqueue resolves.
-  protected freshSubscribeGuard = new Set<string>()
+  protected readonly freshSubscribeGuard = new TerminalFreshLayoutGuards()
 
   protected stats: StatsCollector | null = null
 

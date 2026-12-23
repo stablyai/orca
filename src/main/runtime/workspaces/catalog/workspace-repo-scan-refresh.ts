@@ -2,10 +2,8 @@ import { RuntimeWorkspaceCatalog } from './workspace-catalog'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { ProjectExecutionRuntimeResolution } from '../../../../shared/execution-host/project-execution-runtime'
 import {
-  adaptiveWorktreeScanTtlMs,
-  MAX_ADAPTIVE_RUNTIME_SCAN_TTL_MS,
   MAX_RUNTIME_SCAN_FAILURE_REUSE_MS,
-  resolveWorktreeScanCacheTtlMs,
+  runtimeWorktreeScanTtlMs,
   resolveWorktreeScanRuntime
 } from './runtime-worktree-scan-cache'
 import { getLocalProjectWorktreeGitOptionsForRuntime } from '../../../workspaces/execution-host/project-runtime-git-options'
@@ -15,13 +13,21 @@ import { scanLocalRepoWorktreesForResolution } from './repo-worktree-resolution-
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
 import { listStoredWorktreeRowsForRepo } from './repo-worktree-row-resolution'
 import type { ResolvedWorktree } from './runtime-worktree-path-identity'
-import { getRepoSshConnectionId } from '../../../../shared/execution-host/execution-host'
+import {
+  getRepoSshConnectionId,
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
+import type { ScopedWorktreeReads } from './scoped-worktree-row-resolution'
+import { WORKSPACE_SELECTOR_NOT_FOUND } from './workspace-selector-candidates'
+import { outdateRowsMissingCheckout } from './missed-checkout-refresh'
 import {
   blockedWslDistroForPath,
   wslDistroForPath
 } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import {
   invalidateWorktreeCatalogForRepo,
+  markWorktreeCatalogRefreshAnnounced,
   peekWorktreeCatalog,
   readWorktreeCatalog
 } from '../../../workspaces/catalog/repo-worktree-catalog-owner'
@@ -104,15 +110,11 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
       }
     }
     // Preserve last known observation metrics across invalidations so giant repos keep their adaptive TTL.
-    const ttlMs = adaptiveWorktreeScanTtlMs(
-      resolveWorktreeScanCacheTtlMs(repo),
-      known?.observation,
-      MAX_ADAPTIVE_RUNTIME_SCAN_TTL_MS
-    )
+    const ttlMs = runtimeWorktreeScanTtlMs(repo, known?.observation)
     // WSL execution cannot be described by local admin reads; a TTL at the ceiling could never reuse a probe.
     const adminVerifier = gitOptions.wslDistro
       ? undefined
-      : createLocalAdminFingerprintVerifier(repo)
+      : createLocalAdminFingerprintVerifier(repo, known?.current ? known.observation : undefined)
     const verifier = adminVerifier && ttlMs < adminVerifier.ceilingMs ? adminVerifier : undefined
     const store = this.store
     const { observation, superseded } = await readWorktreeCatalog(
@@ -270,7 +272,9 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
     this.clientSessionTabSelections.migrateWorktree(oldWorktreeId, newWorktreeId)
     this.invalidateResolvedWorktreeCache()
     this.invalidateWorktreeScanCacheForRepo(repoId)
-    this.notifier?.worktreesChanged(repoId, { oldWorktreeId, newWorktreeId })
+    const desktop = this.notifier ?? this.catalogDesktopSink
+    desktop?.worktreesChanged(repoId, { oldWorktreeId, newWorktreeId })
+    markWorktreeCatalogRefreshAnnounced(repoId)
     // Mirror notifyBranchRenamed so in-process onClientEvent listeners also see the rename.
     this.emitClientEvent({ type: 'worktreesChanged', repoId })
   }
@@ -278,5 +282,34 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
   notifyFolderWorkspaceChanged(): void {
     this.invalidateResolvedWorktreeCache()
     this.notifyReposChanged()
+  }
+
+  protected override async resolveGitWorktreeSelector(
+    selector: string,
+    requiredHostId?: ExecutionHostId,
+    reads?: ScopedWorktreeReads
+  ): Promise<ResolvedWorktree> {
+    try {
+      return await super.resolveGitWorktreeSelector(selector, requiredHostId, reads)
+    } catch (error) {
+      if (!(error instanceof Error && error.message === WORKSPACE_SELECTOR_NOT_FOUND)) {
+        throw error
+      }
+      const worktreeId = await outdateRowsMissingCheckout({
+        selector,
+        requiredHostId,
+        repos: this.store?.getRepos() ?? [],
+        peek: (repo) => this.peekRepoWorktreeObservation(repo),
+        onOutdated: () => this.invalidateResolvedWorktreeCache()
+      })
+      // Read only the owning repo, without `reads`, whose rows predate the refresh.
+      const found =
+        worktreeId &&
+        (await this.resolveExplicitWorktreeIdScoped(worktreeId, LOCAL_EXECUTION_HOST_ID))
+      if (!found) {
+        throw error
+      }
+      return found
+    }
   }
 }
