@@ -1,3 +1,4 @@
+import { sameSleepingRecordFact } from '../identity/pane-tab-conversation-resolution'
 import { useAppStore } from '@/store/index'
 import { getRemoteRuntimePtyEnvironmentId } from '@/runtime/hosted-terminals/identity/remote-runtime-pty-owner'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
@@ -62,7 +63,7 @@ export function requestSleepingAgentWakeOnMount(
     const record = useAppStore.getState().sleepingAgentSessionsByPaneKey[paneKey]
     const tabId = record ? getSleepingRecordTabId(record) : null
     if (record?.worktreeId === worktreeId && tabId !== null && wanted.has(tabId)) {
-      requestPaneWake(record, tabId, paneKey)
+      requestPaneWake(record, paneKey)
     }
     return
   }
@@ -114,22 +115,26 @@ export function mailWakeLaunchToken(
 }
 
 // A deletion can start, fail and be dismissed before a hidden pane ever consumes its request.
-function requestPaneWake(record: SleepingAgentSessionRecord, tabId: string, paneKey: string): void {
+export function requestPaneWake(
+  record: SleepingAgentSessionRecord,
+  paneKey: string,
+  owner?: ExecutionHostId
+): void {
   const previous = requestedRecords.get(record)
   if (previous && previous !== 'sweep') {
     previous.release()
   }
   const { worktreeId } = record
+  const tabId = getSleepingRecordTabId(record)
   const state = useAppStore.getState()
   const host =
+    owner ??
     state.unifiedTabsByWorktree[worktreeId]?.find(
       (tab) => tab.contentType === 'terminal' && tab.entityId === tabId
     )?.executionHostId ??
     onScreenHostId(state, worktreeId) ??
     state.getKnownWorktreeById(worktreeId)?.hostId
-  const request = retainSleepingAgentWake(record, paneKey, host, () =>
-    requestedRecords.delete(record)
-  )
+  const request = retainSleepingAgentWake(record, paneKey, host)
   if (request) {
     requestedRecords.set(record, request)
   }
@@ -140,7 +145,7 @@ export function retainSleepingAgentWake(
   record: SleepingAgentSessionRecord,
   paneKey: string,
   host: ExecutionHostId | undefined,
-  clear: () => void
+  clearRunning?: () => void
 ): RetainedWake | undefined {
   const removal = () => {
     const state = useAppStore.getState()
@@ -152,11 +157,17 @@ export function retainSleepingAgentWake(
   if (deletion?.isDeleting) {
     return
   }
+  const clear = clearRunning ?? (() => requestedRecords.delete(record))
   const unsubscribe = subscribeAppStoreKeys(
     ['deleteStateByWorktreeId', 'sleepingAgentSessionsByPaneKey'],
     () => {
-      const current = useAppStore.getState()
-      if (removal() !== deletion || current.sleepingAgentSessionsByPaneKey[paneKey] !== record) {
+      const next = useAppStore.getState().sleepingAgentSessionsByPaneKey[paneKey]
+      // Launch registration refreshes the same capture during a running wake.
+      const sameSleep = next && next.capturedAt === record.capturedAt
+      if (clearRunning && sameSleep && sameSleepingRecordFact(record, next)) {
+        record = next
+      }
+      if (removal() !== deletion || next !== record) {
         request.release()
       }
     }

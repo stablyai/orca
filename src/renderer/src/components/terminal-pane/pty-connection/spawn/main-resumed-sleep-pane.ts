@@ -1,9 +1,12 @@
 // A slept workspace's pane: main resumes its agent, and this window only attaches to that terminal.
 
 import { useAppStore } from '@/store/index'
-import { hasWorktreeTeardownStarted } from '@/store/slices/worktrees/teardown/worktree-delete-state-types'
 import { readTerminalSpawnDeferral } from '../../../../../../shared/terminal/pty/admission/spawn-admission-contract'
-import { isAutomaticPaneRestore, releaseDeferredCwdFence } from './deferred-spawn-release'
+import {
+  isAutomaticPaneRestore,
+  paneTeardownStarted,
+  releaseDeferredCwdFence
+} from './deferred-spawn-release'
 import { findTerminalTabForPane } from '../terminal-tab-id'
 import { isHostMirroredSleepingRecord } from '@/lib/agent-session/resume/host-mirrored-pane-liveness'
 import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
@@ -41,7 +44,8 @@ export function mainResumedSleepPane(
 export function isMainResumedSleepPaneCurrent(
   session: ConnectPanePtySession,
   startup: ColdRestoreAgentResumeStartup,
-  generation?: number
+  generation?: number,
+  settlingRemoval = false
 ): boolean {
   const tab = findTerminalTabForPane(
     useAppStore.getState(),
@@ -50,11 +54,7 @@ export function isMainResumedSleepPaneCurrent(
   )
   return (
     !session.disposed &&
-    !hasWorktreeTeardownStarted(
-      useAppStore.getState().deleteStateByWorktreeId,
-      session.deps.worktreeId,
-      session.executionHostId
-    ) &&
+    (settlingRemoval || !paneTeardownStarted(session)) &&
     !startup.resumeSource?.cancelled &&
     (startup.isCurrent?.() ?? true) &&
     (tab?.generation ?? 0) === session.tabGeneration &&
@@ -96,7 +96,7 @@ export async function attachToMainResumedSleepPane(
       throw error
     }
   }
-  if (!isCurrent() || generation !== session.transportStreamGeneration) {
+  if (!isMainResumedSleepPaneCurrent(session, startup, generation, resumed === 'removing')) {
     return null
   }
   if (resumed === 'removing' || (automatic && !resumed)) {

@@ -1,3 +1,4 @@
+import * as wakes from '@/lib/agent-session/resume/sleeping-agent-wake-requests'
 import { useAppStore } from '@/store'
 import { parseLegacyNumericPaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { isWorkspaceSleepRecord } from '../../../../../../shared/workspace/lifecycle/workspace-sleep'
@@ -126,14 +127,15 @@ export function installHibernatedPaneWake(session: ConnectPanePtySession): void 
     }
     // Claim synchronously before spawn because one wake visits multiple aliases of the same provider session.
     claimedProviderSessions?.add(claimKey)
-    const pending = session.pendingHibernatedWakeTarget
-    const explicit = requested || (pending?.record === target.record && pending.requested)
+    const explicit =
+      session.pendingHibernatedWakeTarget?.record === target.record &&
+      wakes.takeSleepingAgentWakeRequest(target.record, true, session.executionHostId)
     session.hibernatedWakeTarget = null
     session.pendingHibernatedWakeTarget = null
     session.hibernatedWakeInFlightClaimKey = claimKey
     // Reveal must resume the recorded session or fresh shell behind the otherwise frozen frame.
     const wake: () => Promise<string | null> = target.wake ?? session.wakeHibernatedAgentPane
-    void (explicit ? runRequestedPaneWake(session, wake) : wake())
+    void (explicit || requested ? runRequestedPaneWake(session, wake) : wake())
       .then((spawnedPtyId) => {
         if (!spawnedPtyId && !session.deferredSpawn) {
           // On transient spawn failure (not host deferral), re-arm the exact retained record so later wakes can retry.
@@ -264,17 +266,11 @@ export function wakeHibernatedPaneIfArmed(
       return null
     }
     claimedProviderSessions?.add(claimKey)
-    const pending = session.pendingHibernatedWakeTarget
-    // A workspace sweep racing a targeted wake must retain the stronger request for this PTY.
-    session.pendingHibernatedWakeTarget = {
-      ptyId: currentPtyId,
-      record: recordEntry.record,
-      requested:
-        !skipDeferredRetry ||
-        (pending?.ptyId === currentPtyId &&
-          pending.record === recordEntry.record &&
-          pending.requested)
+    // A delete can start and fail before the suppressed PTY exit arrives.
+    if (!skipDeferredRetry) {
+      wakes.requestPaneWake(recordEntry.record, recordEntry.paneKey, session.executionHostId)
     }
+    session.pendingHibernatedWakeTarget = { ptyId: currentPtyId, record: recordEntry.record }
     return claimKey
   }
   return null

@@ -1,18 +1,11 @@
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  parseExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+import * as hosts from '../../../../../../shared/execution-host/execution-host'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import { serverLayoutApplyRoute } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
 import { isWebTerminalSurfaceTabId } from '../../../../../../shared/workspace-layout/terminal-surface-id'
 import { awaitsWorktreeDeleteRetry } from '@/lib/workspace/activation/initial-surface/automatic-default-surface'
 import { isLaunchSessionPane } from '@/lib/workspace/persistence/launch-session-panes'
 import { useAppStore } from '@/store/index'
-import {
-  claimSleepingAgentWake,
-  retainSleepingAgentWake,
-  takeSleepingAgentWakeRequest
-} from '@/lib/agent-session/resume/sleeping-agent-wake-requests'
+import * as wakes from '@/lib/agent-session/resume/sleeping-agent-wake-requests'
 import { hasWorktreeTeardownStarted } from '@/store/slices/worktrees/teardown/worktree-delete-state-types'
 import { showPaneTerminalEnded } from './main-pane-start-wait'
 import type { PendingStartupCommand } from '../startup/fresh-spawn-types'
@@ -41,7 +34,8 @@ export async function runRequestedPaneWake(
     }
   }
   const request =
-    entry && retainSleepingAgentWake(entry.record, entry.paneKey, session.executionHostId, clear)
+    entry &&
+    wakes.retainSleepingAgentWake(entry.record, entry.paneKey, session.executionHostId, clear)
   if (!request) {
     return null
   }
@@ -60,7 +54,7 @@ export async function runRequestedPaneWake(
 // Before connect, main may hand a requested sleeping start back to the window.
 export function takeRequestedPaneWake(session: ConnectPanePtySession, connect?: () => void) {
   const entry = session.getSleepingRecordForPane?.(useAppStore.getState())
-  const request = entry && claimSleepingAgentWake(entry.record, session.executionHostId)
+  const request = entry && wakes.claimSleepingAgentWake(entry.record, session.executionHostId)
   if (!request) {
     return
   }
@@ -87,7 +81,7 @@ export function takeRequestedPaneWake(session: ConnectPanePtySession, connect?: 
       }
       if (connect) {
         connect()
-      } else if (takeSleepingAgentWakeRequest(entry.record, true, session.executionHostId)) {
+      } else if (wakes.takeSleepingAgentWakeRequest(entry.record, true, session.executionHostId)) {
         void runRequestedPaneWake(session, session.wakeHibernatedAgentPane)
       } else {
         void session.startFreshSpawn()
@@ -97,10 +91,7 @@ export function takeRequestedPaneWake(session: ConnectPanePtySession, connect?: 
 }
 
 /** A new tab, split or deliberate restart still opens a shell in the leftover. */
-export function isAutomaticPaneRestore(
-  session: ConnectPanePtySession,
-  restoring?: boolean
-): boolean {
+export function isAutomaticPaneRestore(session: ConnectPanePtySession, restoring?: boolean) {
   return (
     !session.deps.restartsPane &&
     !session.deps.freshSplit &&
@@ -124,7 +115,7 @@ export function holdsDeletedWorkspaceRestore(
 
 // A server holds only checkouts on its own disk, not those on an SSH target.
 export function hostGuardsAutomaticRestores(session: ConnectPanePtySession): boolean {
-  if (parseExecutionHostId(session.executionHostId)?.kind === 'ssh') {
+  if (hosts.parseExecutionHostId(session.executionHostId)?.kind === 'ssh') {
     return false
   }
   const environmentId =
@@ -132,21 +123,19 @@ export function hostGuardsAutomaticRestores(session: ConnectPanePtySession): boo
     runtimeEnvironmentIdUnlessTwin(useAppStore.getState(), session.deps.worktreeId)
   return environmentId
     ? !!serverLayoutApplyRoute(environmentId, session.deps.worktreeId)?.guardsAutomaticRestores
-    : session.executionHostId === LOCAL_EXECUTION_HOST_ID
+    : session.executionHostId === hosts.LOCAL_EXECUTION_HOST_ID
+}
+
+export function paneTeardownStarted(session: ConnectPanePtySession): boolean {
+  const deletions = useAppStore.getState().deleteStateByWorktreeId
+  return hasWorktreeTeardownStarted(deletions, session.deps.worktreeId, session.executionHostId)
 }
 
 export function cancelObsoletePaneStart(
   session: ConnectPanePtySession,
   startup: PendingStartupCommand | null | undefined
 ): boolean {
-  if (
-    !startup?.resumeSource?.cancelled &&
-    !hasWorktreeTeardownStarted(
-      useAppStore.getState().deleteStateByWorktreeId,
-      session.deps.worktreeId,
-      session.executionHostId
-    )
-  ) {
+  if (!startup?.resumeSource?.cancelled && !paneTeardownStarted(session)) {
     return false
   }
   session.userRestart = false
