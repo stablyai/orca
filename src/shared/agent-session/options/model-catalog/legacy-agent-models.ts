@@ -1,6 +1,11 @@
 import { optionCatalogAgent } from '../option-catalog-agent'
 
-type ListedModel = { id: string; resolvedModel?: string | null; isDefault?: boolean }
+type ListedModel = {
+  id: string
+  resolvedModel?: string | null
+  isDefault?: boolean
+  runningOnly?: true
+}
 
 const VERSIONED_MODEL_ID = /^([a-z]+)-(\d+(?:\.\d+)*)(?:-([a-z][a-z0-9-]*))?$/
 const CLAUDE_ALIAS_ID = /^([a-z]+)(\[1m\])?$/
@@ -98,7 +103,7 @@ function coveredClaudeAliases(models: readonly ListedModel[]): (model: ListedMod
   }
 }
 
-function claudeVersionedFamily(id: string): string | null {
+export function claudeVersionedFamily(id: string): string | null {
   const versioned = CLAUDE_VERSIONED_ID.exec(id)
   return versioned ? `${versioned[1]}${versioned[2] ?? ''}` : null
 }
@@ -126,10 +131,11 @@ export function classifyAgentModels(
   if (cached) {
     return cached
   }
+  const listed = models.filter((model) => !model.runningOnly)
   const classOf =
-    catalogAgent === 'claude' ? coveredClaudeAliases(models) : supersededCodexModels(models)
+    catalogAgent === 'claude' ? coveredClaudeAliases(listed) : supersededCodexModels(listed)
   const classes = { legacy: new Set<string>(), hidden: new Set<string>() }
-  for (const model of models) {
+  for (const model of listed) {
     const modelClass = model.isDefault ? null : classOf(model)
     if (modelClass) {
       classes[modelClass].add(model.id)

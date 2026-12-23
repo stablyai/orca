@@ -326,7 +326,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
               uid={walk.uid}
               listed={listed ? merged.shown.find((item) => item.uid === walk.uid) : undefined}
               walk={walk}
-              offline={merged.offline}
+              offline={merged.reads.some((read) => isSameBot(read.bot, openBot) && read.offline)}
               onBack={back}
               named
             />
@@ -345,6 +345,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
             members={members}
             needsYou={merged.needsYou}
             working={merged.working}
+            countedSessions={merged.countedSessions}
             next={merged.next}
             now={clock}
             filter={

@@ -1,6 +1,6 @@
 import { AppState } from 'react-native'
 import { OrcaShortcuts } from '../../modules/orca-shortcuts/src/index'
-import { readAllListedHostBots, readHostBotsKeys, subscribeHostBots } from '../bots/host-bot-store'
+import { allListedHostBots, readAllListedHostBots, subscribeHostBots } from '../bots/host-bot-store'
 import { loadStoredHostProfiles } from '../host-catalog/host-metadata-store'
 import { loadConnectedHostBots, type ConnectedHosts } from './load-connected-host-bots'
 import {
@@ -40,7 +40,7 @@ async function nextShortcutBots(): Promise<ShortcutBot[] | null> {
   })
   // With Bots off a computer lists none, so its saved ones go too.
   const readKeys = new Set(
-    readHostBotsKeys().map((key) => {
+    [...allListedHostBots().keys()].map((key) => {
       const place = shortcutBotsPlace(key)
       return `${place.pairedHostId}\n${place.executionHostId}`
     })

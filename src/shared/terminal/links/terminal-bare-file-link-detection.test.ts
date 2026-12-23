@@ -11,4 +11,10 @@ describe('bare filename links', () => {
     expect(pathTexts(' M .env.local')).toEqual(['.env.local'])
     expect(pathTexts('. ..')).toEqual([])
   })
+
+  it('links a psql file in the current folder without the program name', () => {
+    expect(extractTerminalFileLinks('psql:seed.sql:3: ERROR:  syntax error')).toMatchObject([
+      { pathText: 'seed.sql', line: 3 }
+    ])
+  })
 })

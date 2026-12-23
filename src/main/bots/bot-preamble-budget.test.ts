@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { BOT_AGENTS } from '../../shared/bot-types'
+import {
+  BOT_AGENTS,
+  BOT_WAKE_CONNECTION_FIELDS,
+  type Bot,
+  type BotWakeConnectionField
+} from '../../shared/bot-types'
 import { starterSoul } from '../../shared/bot-soul'
+import { makeTestBot } from './bot.test-fixture'
 import { BOT_MEMORY_SEED } from './bot-home'
 import {
   BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED,
@@ -9,10 +15,33 @@ import {
 import { botRulesBlock, buildBotPreamble } from './bot-preamble'
 import { withTeamSharingOn } from './team-share/team-sharing-switch.test-fixture'
 
-// Trim before raising: static core stays at or under 11,000 chars (~2.75k tokens) per agent.
+// Trim before raising: static core stays at or under 11,000 chars (~2.75k tokens) per agent,
+// and at or under 9,400 chars when the bot has no wake connection.
 const MAX_STATIC_CHARS = 11_000
+const MAX_UNCONNECTED_STATIC_CHARS = 9_400
 const WINDOWS_SANDBOX_HEADROOM = process.platform === 'win32' ? 400 : 0
 const SHARING_HEADROOM = 100
+
+const WAKE_ONLY_LINE_PREFIXES = [
+  '- Where you were woken (',
+  '- Slack is always you, the bot:',
+  '- Where woken: `orca bot reply',
+  '- Leave a Slack thread (`orca bot reply --leave-thread`)'
+] as const
+
+const CONNECTED_BOT_CASES: Record<BotWakeConnectionField, Partial<Bot>> = {
+  slack: { slack: { teamId: 'T1', appId: 'A1' } },
+  slackApps: { slack: null, slackApps: [{ teamId: 'T1', appId: 'A1' }] },
+  linear: { linear: { workspaceId: 'W1', workspaceName: 'Acme' } },
+  linearWorkspaces: {
+    linear: null,
+    linearWorkspaces: [{ workspaceId: 'W1', workspaceName: 'Acme' }]
+  },
+  github: { github: {} },
+  discordServers: { discordServers: [{ guildId: '123456789012345678', guildName: 'Acme' }] },
+  telegramBots: { telegramBots: [{ telegramBotId: '123456789', botUsername: 'acme_bot' }] },
+  larkApps: { larkApps: [{ appId: 'cli_a1b2c3', region: 'lark' }] }
+}
 
 describe('bot preamble size, placement and safety budget', () => {
   it('keeps static rules within budget and preserves top delegation, end persona, and safety guards', () => {
@@ -87,12 +116,64 @@ describe('bot preamble size, placement and safety budget', () => {
     }
   })
 
+  it('hides only the 4 wake-only lines for unconnected bots and keeps connected preambles byte-identical', () => {
+    const unconnectedBot = makeTestBot({ name: 'Example bot' })
+    for (const agent of BOT_AGENTS) {
+      const input = {
+        name: 'Example bot',
+        agent,
+        soul: starterSoul('Example bot'),
+        memory: BOT_MEMORY_SEED
+      }
+      const baseline = buildBotPreamble(input)
+
+      // Any single wake connection produces a full preamble byte-identical to the ungated baseline.
+      for (const field of BOT_WAKE_CONNECTION_FIELDS) {
+        const connected = makeTestBot({ name: 'Example bot', ...CONNECTED_BOT_CASES[field] })
+        const rendered = buildBotPreamble(input, botRulesBlock(agent, connected))
+        expect(
+          Buffer.from(rendered, 'utf8').equals(Buffer.from(baseline, 'utf8')),
+          `${agent} with ${field} must match baseline byte-for-byte`
+        ).toBe(true)
+      }
+
+      // Without any wake connection, the block fits the tighter budget and removes only the 4 lines.
+      const unconnectedBlock = botRulesBlock(agent, unconnectedBot)
+      expect(
+        unconnectedBlock.length,
+        `${agent} unconnected block (${unconnectedBlock.length} chars)`
+      ).toBeLessThanOrEqual(MAX_UNCONNECTED_STATIC_CHARS + WINDOWS_SANDBOX_HEADROOM)
+
+      const unconnectedFull = buildBotPreamble(input, unconnectedBlock)
+      const removed = baseline
+        .split('\n')
+        .filter((line) => WAKE_ONLY_LINE_PREFIXES.some((prefix) => line.startsWith(prefix)))
+      expect(removed).toHaveLength(4)
+      const expectedUnconnected = baseline
+        .split('\n')
+        .filter((line) => !WAKE_ONLY_LINE_PREFIXES.some((prefix) => line.startsWith(prefix)))
+        .join('\n')
+      expect(unconnectedFull).toBe(expectedUnconnected)
+
+      // Non-wake rules stay intact for unconnected bots.
+      expect(unconnectedFull).toContain('Delegate code work to workers')
+      expect(unconnectedFull).toContain(
+        "Everything else is work, done as your owner with the service's own tool"
+      )
+      expect(unconnectedFull).toContain('orca bot connectors --offer')
+      expect(unconnectedFull).toContain('Attribution & reviews:')
+      expect(unconnectedFull).toContain('`google-setup`')
+      expect(unconnectedFull).toContain('fix attempt <k> of 2')
+    }
+  })
+
   it('stays within budget and refreshes cached rules when Slack question cards are enabled', () => {
-    const offBlocks = new Map(BOT_AGENTS.map((agent) => [agent, botRulesBlock(agent)]))
+    const bot = { name: 'Example', slack: { teamId: 'T1', appId: 'A1' } }
+    const offBlocks = new Map(BOT_AGENTS.map((agent) => [agent, botRulesBlock(agent, bot)]))
     installBotItemSlackQuestionCardsReader(() => true)
     try {
       for (const agent of BOT_AGENTS) {
-        const block = botRulesBlock(agent)
+        const block = botRulesBlock(agent, bot)
         expect(
           block.length,
           `${agent} static block with Slack question cards on (${block.length} chars / ~${Math.round(block.length / 4)} tok)`
@@ -110,9 +191,13 @@ describe('bot preamble size, placement and safety budget', () => {
     withTeamSharingOn()
 
     it('stays within sharing headroom for every agent', () => {
+      const unconnectedBot = makeTestBot({ name: 'Example bot' })
       for (const agent of BOT_AGENTS) {
         expect(botRulesBlock(agent).length).toBeLessThanOrEqual(
           MAX_STATIC_CHARS + WINDOWS_SANDBOX_HEADROOM + SHARING_HEADROOM
+        )
+        expect(botRulesBlock(agent, unconnectedBot).length).toBeLessThanOrEqual(
+          MAX_UNCONNECTED_STATIC_CHARS + WINDOWS_SANDBOX_HEADROOM + SHARING_HEADROOM
         )
       }
     })

@@ -83,6 +83,7 @@ export type ConversationEventsDeps = {
   ) => boolean | Promise<boolean>
   /** The message that opened the chat's running turn; null when none runs. */
   turnOpener: (sessionId: string) => AgentJournalRenderItem | null
+  turnCommand?: ConstructorParameters<typeof ConversationTurnActivity>[0]['turnCommand']
   turnPlan?: ConstructorParameters<typeof ConversationTurnActivity>[0]['turnPlan']
   turnStartedAt?: (sessionId: string) => number | null
   resolvedPrompt?: (
@@ -91,6 +92,8 @@ export type ConversationEventsDeps = {
   ) => AgentJournalRenderItem | null | Promise<AgentJournalRenderItem | null>
   setTimer: (run: () => void, delayMs: number) => { cancel: () => void }
   now: () => number
+  /** A Slack chat's turn end finished settling. */
+  turnEndSettled?: (externalId: string) => void
 }
 
 /** Linked chats' events: turn starts from their status rows, prompts and ends from their host's feed. */
@@ -252,6 +255,11 @@ export class ConversationEvents {
         return entry
       })
     }
+  }
+
+  /** Whether a turn is running or settling its end on `paneKey`. */
+  turnBusy(paneKey: string): boolean {
+    return this.chats.turnBusy(paneKey)
   }
 
   /** Where this chat's agent replies: its conversation and the turn it is in, as turn events name it. */
