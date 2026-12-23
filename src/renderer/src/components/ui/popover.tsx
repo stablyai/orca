@@ -13,7 +13,7 @@ import { useSuppressInitialFocusRing } from './use-suppress-initial-focus-ring'
 import { handleImeOverlayEscape } from '@/lib/text-input/ime/ime-overlay-escape'
 import { PortalContainerContext, usePortalContainer } from './portal-container-context'
 import { MENU_SURFACE_CLASS } from './menu-surface'
-import { PopoverLayerContext } from './popover-layer-context'
+import { PopoverLayerContext, useInsideElevatedDialog } from './popover-layer-context'
 
 // React delegates wheel passively, so native defaultPrevented may not reflect synthetic cancellation.
 const consumerPreventedWheelEvents = new WeakSet<WheelEvent>()
@@ -157,6 +157,7 @@ function PopoverContent({
   tone?: PopoverTone
 }) {
   const container = usePortalContainer(portalContainer)
+  const insideElevatedDialog = useInsideElevatedDialog()
   const handleConsumerWheel = React.useCallback(
     (event: React.WheelEvent<HTMLDivElement>): void => {
       onWheel?.(event)
@@ -210,6 +211,8 @@ function PopoverContent({
               // Match dropdown surface/border/shadow tokens so popovers remain distinct from the dark canvas.
               className={cn(
                 'z-[60] outline-none data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in motion-reduce:data-[state=open]:animate-none motion-reduce:data-[state=closed]:animate-none data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95',
+                // Opened from an elevated dialog/sheet (z-[65]): stack above it, on the menu layer.
+                insideElevatedDialog && 'z-[70]',
                 popoverToneVariants({ tone }),
                 scrollable && 'popover-scroll-content',
                 wheelScroll && 'popover-wheel-scroll',

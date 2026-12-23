@@ -11,6 +11,8 @@ import {
   DialogTitle
 } from './dialog'
 import { DialogCancel } from './dialog-parts'
+import { Popover, PopoverContent } from './popover'
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from './sheet'
 
 afterEach(cleanup)
 
@@ -255,5 +257,100 @@ describe('DialogContent initial focus-ring suppression', () => {
     )
 
     expect(screen.getByRole('dialog').hasAttribute('data-suppress-initial-focus-ring')).toBe(true)
+  })
+})
+
+describe('PopoverContent stacking inside elevated Dialog and Sheet layers', () => {
+  it('elevates PopoverContent to z-[70] inside a Dialog opened from a Popover and respects caller z-index overrides', () => {
+    render(
+      <Popover open>
+        <PopoverContent data-testid="outer-popover">
+          <Dialog open>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Elevated dialog</DialogTitle>
+                <DialogDescription>Opened from a popover.</DialogDescription>
+              </DialogHeader>
+              <Popover open>
+                <PopoverContent data-testid="inner-popover">Inner popover</PopoverContent>
+              </Popover>
+              <Popover open>
+                <PopoverContent data-testid="override-popover" className="z-[80]">
+                  Override popover
+                </PopoverContent>
+              </Popover>
+            </DialogContent>
+          </Dialog>
+        </PopoverContent>
+      </Popover>
+    )
+
+    const outerClasses = screen.getByTestId('outer-popover').className.split(/\s+/)
+    const dialogClasses = screen
+      .getByRole('dialog', { name: 'Elevated dialog' })
+      .className.split(/\s+/)
+    const innerClasses = screen.getByTestId('inner-popover').className.split(/\s+/)
+    const overrideClasses = screen.getByTestId('override-popover').className.split(/\s+/)
+
+    expect(outerClasses).toContain('z-[60]')
+    expect(dialogClasses).toContain('z-[65]')
+    expect(innerClasses).toContain('z-[70]')
+    expect(innerClasses).not.toContain('z-[60]')
+    expect(overrideClasses).toContain('z-[80]')
+    expect(overrideClasses).not.toContain('z-[70]')
+    expect(overrideClasses).not.toContain('z-[60]')
+  })
+
+  it('elevates PopoverContent to z-[70] inside a Sheet opened from a Popover', () => {
+    render(
+      <Popover open>
+        <PopoverContent>
+          <Sheet open>
+            <SheetContent>
+              <SheetTitle>Elevated sheet</SheetTitle>
+              <SheetDescription>Opened from a popover.</SheetDescription>
+              <Popover open>
+                <PopoverContent data-testid="sheet-inner-popover">Sheet popover</PopoverContent>
+              </Popover>
+            </SheetContent>
+          </Sheet>
+        </PopoverContent>
+      </Popover>
+    )
+
+    const sheetClasses = screen
+      .getByRole('dialog', { name: 'Elevated sheet' })
+      .className.split(/\s+/)
+    const innerClasses = screen.getByTestId('sheet-inner-popover').className.split(/\s+/)
+
+    expect(sheetClasses).toContain('z-[65]')
+    expect(innerClasses).toContain('z-[70]')
+    expect(innerClasses).not.toContain('z-[60]')
+  })
+
+  it('keeps PopoverContent at z-[60] inside a regular top-level Dialog', () => {
+    render(
+      <Dialog open>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Top-level dialog</DialogTitle>
+            <DialogDescription>Not opened from a popover.</DialogDescription>
+          </DialogHeader>
+          <Popover open>
+            <PopoverContent data-testid="regular-dialog-popover">Dialog popover</PopoverContent>
+          </Popover>
+        </DialogContent>
+      </Dialog>
+    )
+
+    const dialogClasses = screen
+      .getByRole('dialog', { name: 'Top-level dialog' })
+      .className.split(/\s+/)
+    const popoverClasses = screen.getByTestId('regular-dialog-popover').className.split(/\s+/)
+
+    expect(dialogClasses).toContain('z-50')
+    expect(dialogClasses).not.toContain('z-[65]')
+    expect(popoverClasses).toContain('z-[60]')
+    expect(popoverClasses).not.toContain('z-[70]')
   })
 })

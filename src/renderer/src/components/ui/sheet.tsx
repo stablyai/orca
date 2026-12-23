@@ -7,7 +7,7 @@ import { useComposedRefs } from 'radix-ui/internal'
 import { cva, type VariantProps } from 'class-variance-authority'
 
 import { usePortalContainer } from './portal-container-context'
-import { useInsidePopover } from './popover-layer-context'
+import { ElevatedDialogLayerContext, useInsidePopover } from './popover-layer-context'
 import { cn } from '@/lib/class-names'
 import { handleOverlayCloseAutoFocus } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { OverlayFocusScope, useOverlayFocusScope } from './use-overlay-focus-scope'
@@ -108,16 +108,18 @@ function SheetContent({
           onCloseAutoFocus={(event) => handleOverlayCloseAutoFocus(event, props.onCloseAutoFocus)}
           onEscapeKeyDown={(event) => handleImeOverlayEscape(event, props.onEscapeKeyDown)}
         >
-          {children}
-          {showCloseButton && (
-            <SheetPrimitive.Close
-              data-slot="sheet-close"
-              className="absolute top-4 right-4 rounded-xs opacity-70 outline-none transition-opacity hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
-            >
-              <XIcon />
-              <span className="sr-only">{t('auto.components.ui.sheet.1189e9fe0a', 'Close')}</span>
-            </SheetPrimitive.Close>
-          )}
+          <ElevatedDialogLayerContext value={insidePopover}>
+            {children}
+            {showCloseButton && (
+              <SheetPrimitive.Close
+                data-slot="sheet-close"
+                className="absolute top-4 right-4 rounded-xs opacity-70 outline-none transition-opacity hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
+              >
+                <XIcon />
+                <span className="sr-only">{t('auto.components.ui.sheet.1189e9fe0a', 'Close')}</span>
+              </SheetPrimitive.Close>
+            )}
+          </ElevatedDialogLayerContext>
         </SheetPrimitive.Content>
       </OverlayFocusScope>
     </SheetPortal>

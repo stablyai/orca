@@ -8,7 +8,7 @@ import * as DialogPrimitive from 'radix-ui/dialog'
 import { useComposedRefs } from 'radix-ui/internal'
 
 import { usePortalContainer } from './portal-container-context'
-import { useInsidePopover } from './popover-layer-context'
+import { ElevatedDialogLayerContext, useInsidePopover } from './popover-layer-context'
 import { cn } from '@/lib/class-names'
 import { handleOverlayCloseAutoFocus } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { OverlayFocusScope, useOverlayFocusScope } from './use-overlay-focus-scope'
@@ -252,8 +252,10 @@ function DialogContent({
       >
         <OverlayFocusScope value={scope}>
           <DialogLayoutContext.Provider value={layout}>
-            {children}
-            {hasCloseButton && !busy && <DialogContentCloseButton variant={closeButtonVariant} />}
+            <ElevatedDialogLayerContext value={insidePopover}>
+              {children}
+              {hasCloseButton && !busy && <DialogContentCloseButton variant={closeButtonVariant} />}
+            </ElevatedDialogLayerContext>
           </DialogLayoutContext.Provider>
         </OverlayFocusScope>
       </DialogPrimitive.Content>
