@@ -21,19 +21,28 @@ it('moves only a chat with no conversation yet; one with history stays where it 
 
 it('keeps the saved account a launch ran on, in the home it ran in, as a record reads it back', () => {
   const started = record([{ handle: { nativeId: 's1' } }])
-  const launched = launchedAgentSessionAccount(started, { fence: 3, launchedAccountId: 'work' })
-  expect(launched).toEqual({ fence: 3, accountHome: agyHome, accountId: 'work' })
+  const launched = launchedAgentSessionAccount(started, {
+    fence: 3,
+    launchAccount: { kind: 'fresh', route: 'managed', accountId: 'work' }
+  })
+  expect(launched).toEqual({ fence: 3, accountHome: agyHome, route: 'managed', accountId: 'work' })
   const fresh = record([])
   expect(
     launchedAgentSessionAccount(fresh, {
       fence: 4,
-      launchedAccountId: 'work',
-      movedAccountHome: orcaHome
+      launchAccount: {
+        kind: 'fresh',
+        route: 'managed',
+        accountId: 'work',
+        movedAccountHome: orcaHome
+      }
     })
-  ).toEqual({ fence: 4, accountHome: orcaHome, accountId: 'work' })
+  ).toEqual({ fence: 4, accountHome: orcaHome, route: 'managed', accountId: 'work' })
   expect(isOptionalAgentSessionLaunchedAccount(JSON.parse(JSON.stringify(launched)))).toBe(true)
   // Neither a home nor a saved account: nothing is claimed about where this fence ran.
-  expect(launchedAgentSessionAccount(started, { fence: 5 })).toBeUndefined()
+  expect(
+    launchedAgentSessionAccount(started, { fence: 5, launchAccount: { kind: 'untracked' } })
+  ).toBeUndefined()
 })
 
 it('names the saved Claude account a managed launch ran on', () => {
@@ -42,17 +51,31 @@ it('names the saved Claude account a managed launch ran on', () => {
   expect(
     launchedAgentSessionAccount(started, {
       fence: 6,
-      launchedAccountHome: profile,
-      accountAcquisition: { recipe: { route: 'managed', accountId: 'work', home: profile.path } }
+      launchAccount: {
+        kind: 'fresh',
+        route: 'managed',
+        accountHome: profile,
+        accountAcquisition: {
+          generation: 'gen-6',
+          recipe: { route: 'managed', accountId: 'work', home: profile.path }
+        }
+      }
     })
-  ).toEqual({ fence: 6, accountHome: profile, accountId: 'work' })
+  ).toEqual({ fence: 6, accountHome: profile, route: 'managed', accountId: 'work' })
   expect(
     launchedAgentSessionAccount(started, {
       fence: 7,
-      launchedAccountHome: profile,
-      accountAcquisition: { recipe: { route: 'system', home: profile.path, configDir: null } }
+      launchAccount: {
+        kind: 'fresh',
+        route: 'system',
+        accountHome: profile,
+        accountAcquisition: {
+          generation: 'gen-7',
+          recipe: { route: 'system', home: profile.path, configDir: null }
+        }
+      }
     })
-  ).toEqual({ fence: 7, accountHome: profile })
+  ).toEqual({ fence: 7, accountHome: profile, route: 'system' })
 })
 
 it('keeps the account a reattached agent launched under, whatever the launch resolved now names', () => {
@@ -60,24 +83,30 @@ it('keeps the account a reattached agent launched under, whatever the launch res
   const selectedNow = { variable: 'CLAUDE_CONFIG_DIR', path: '/profiles/other/home' }
   const kept = {
     ...record([{ handle: { nativeId: 's1' } }]),
-    launchedAccount: { fence: 8, accountHome: lovecast, accountId: 'lovecast' }
+    launchedAccount: {
+      fence: 8,
+      accountHome: lovecast,
+      route: 'managed' as const,
+      accountId: 'lovecast'
+    }
   }
   expect(
     launchedAgentSessionAccount(kept, {
       fence: 10,
-      launchedAccountHome: selectedNow,
-      reattached: true
+      launchAccount: { kind: 'kept' }
     })
-  ).toEqual({ fence: 10, accountHome: lovecast, accountId: 'lovecast' })
+  ).toEqual({ fence: 10, accountHome: lovecast, route: 'managed', accountId: 'lovecast' })
   // No record of its own launch: nothing is claimed, so its limit is charged to no account.
   expect(
     launchedAgentSessionAccount(record([]), {
       fence: 10,
-      launchedAccountHome: selectedNow,
-      reattached: true
+      launchAccount: { kind: 'kept' }
     })
   ).toBeUndefined()
   expect(
-    launchedAgentSessionAccount(kept, { fence: 10, launchedAccountHome: selectedNow })
-  ).toEqual({ fence: 10, accountHome: selectedNow })
+    launchedAgentSessionAccount(kept, {
+      fence: 10,
+      launchAccount: { kind: 'fresh', route: 'unknown', accountHome: selectedNow }
+    })
+  ).toEqual({ fence: 10, accountHome: selectedNow, route: 'unknown' })
 })

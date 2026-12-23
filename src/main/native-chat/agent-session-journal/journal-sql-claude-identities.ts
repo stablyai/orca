@@ -86,17 +86,21 @@ export function readJournalDomainClaudeIdentities(
   }
   const parents = new Map<string, Map<string | undefined, AgentJournalProducerLinkage>>()
   for (const row of db
-    .prepare(`SELECT placement_json FROM journal_items
+    .prepare(`WITH links AS (SELECT MAX(ordinal) AS last_seen,
+      MIN(MIN(ordinal)) OVER (PARTITION BY producer_agent_id) AS first_agent
+    FROM journal_items
     INDEXED BY journal_items_producer_attempt
     WHERE session_id=? AND epoch=? AND hidden=0 AND producer_agent_id IS NOT NULL
-    ORDER BY ordinal`)
-    .all(...prefix)) {
+    GROUP BY producer_agent_id, json_extract(placement_json,'$.providerParentRef'))
+    SELECT item.placement_json FROM links CROSS JOIN journal_items item INDEXED BY journal_items_ordinal
+    ON item.session_id=? AND item.epoch=? AND item.ordinal=links.last_seen
+    ORDER BY first_agent,last_seen`)
+    .all(...prefix, ...prefix)) {
     const linkage: AgentJournalProducerLinkage = JSON.parse(String(row.placement_json))
     if (linkage.agentId === undefined || linkage.producerKind !== 'agent') {
       continue
     }
     const runs = parents.get(linkage.agentId) ?? new Map()
-    runs.delete(linkage.providerParentRef)
     runs.set(linkage.providerParentRef, linkage)
     parents.set(linkage.agentId, runs)
   }

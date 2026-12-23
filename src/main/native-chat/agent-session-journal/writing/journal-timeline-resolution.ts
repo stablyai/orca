@@ -117,6 +117,7 @@ export type JournalTimelineItemResult = (
   | { kind: 'resolved'; item: JournalResolvedItem }
   | { kind: 'dropped'; reason: 'turn-settled'; turnItemId: string }
   | { kind: 'dropped'; reason: 'item-settled' }
+  | { kind: 'dropped'; reason: 'request-pending' }
   | { kind: 'dropped' }
 ) & { stopped?: true }
 

@@ -19,6 +19,7 @@ import {
   type WorkspaceSnapshotPruneTarget,
   type WorkspaceSnapshotPruneTombstone
 } from './workspace-snapshot-prune-index'
+import { withRefusedRepoRowsKept } from './workspace-cleanup-refused-repo-rows'
 
 const SNAPSHOT_FILE_NAME = 'orca-workspace-cleanup-scan.json'
 const SNAPSHOT_VERSION = 3
@@ -43,10 +44,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function isPersistableCandidate(value: unknown): value is WorkspaceCleanupCandidate {
-  if (!isRecord(value)) {
-    return false
-  }
   return (
+    isRecord(value) &&
     typeof value.worktreeId === 'string' &&
     typeof value.repoId === 'string' &&
     typeof value.fingerprint === 'string' &&
@@ -60,20 +59,16 @@ function isPersistableCandidate(value: unknown): value is WorkspaceCleanupCandid
 }
 
 function parseSnapshot(parsed: unknown): WorkspaceCleanupScanResult | null {
-  if (!isRecord(parsed)) {
-    return null
-  }
-  if (parsed.version !== SNAPSHOT_VERSION) {
-    return null
-  }
-  if (parsed.argsFingerprint !== workspaceCleanupScanSnapshotFingerprint()) {
+  if (
+    !isRecord(parsed) ||
+    parsed.version !== SNAPSHOT_VERSION ||
+    parsed.argsFingerprint !== workspaceCleanupScanSnapshotFingerprint()
+  ) {
     return null
   }
   const result = parsed.result
-  if (!isRecord(result)) {
-    return null
-  }
   if (
+    !isRecord(result) ||
     typeof result.scannedAt !== 'number' ||
     !Array.isArray(result.candidates) ||
     !Array.isArray(result.errors) ||
@@ -85,19 +80,28 @@ function parseSnapshot(parsed: unknown): WorkspaceCleanupScanResult | null {
 }
 
 export async function readWorkspaceCleanupScanSnapshot(
-  snapshotDirectory: string
+  directory: string
 ): Promise<WorkspaceCleanupScanResult | null> {
-  try {
-    return parseSnapshot(
-      await readSidecarSnapshot(sidecarSnapshotFile(snapshotDirectory, SNAPSHOT_FILE_NAME))
-    )
-  } catch {
+  const file = sidecarSnapshotFile(directory, SNAPSHOT_FILE_NAME)
+  const saved = parseSnapshot(await readSidecarSnapshot(file))
+  const snapshot = saved && excludeRowsPrunedDuringScan(file, saved)
+  if (!snapshot) {
     return null
   }
+  // A focused refresh and stopped WSL carry-over can mix checked and legacy rows in v3.
+  const candidates = snapshot.candidates.filter(
+    (row) =>
+      ('gitLocksChecked' in row && row.gitLocksChecked === true) ||
+      row.blockers.includes('wsl-stopped')
+  )
+  if (candidates.length === snapshot.candidates.length) {
+    return snapshot
+  }
+  return candidates.length ? { ...snapshot, scannedAt: 0, candidates } : null
 }
 
-async function writeSnapshot(file: string, result: WorkspaceCleanupScanResult): Promise<void> {
-  await writeSidecarSnapshot(file, {
+function writeSnapshot(file: string, result: WorkspaceCleanupScanResult): Promise<void> {
+  return writeSidecarSnapshot(file, {
     version: SNAPSHOT_VERSION,
     argsFingerprint: workspaceCleanupScanSnapshotFingerprint(),
     result
@@ -205,26 +209,37 @@ export async function persistWorkspaceCleanupScanResult(
   snapshotDirectory: string,
   args: WorkspaceCleanupScanArgs,
   result: WorkspaceCleanupScanResult
-): Promise<void> {
+): Promise<WorkspaceCleanupScanResult> {
   const file = sidecarSnapshotFile(snapshotDirectory, SNAPSHOT_FILE_NAME)
+  // The scan's reply: it gains a refused repo's kept rows, so the dialog shows what the snapshot keeps.
+  let shown = result
   try {
     await withSidecarSnapshotQueue(file, async () => {
       const filteredResult = excludeRowsPrunedDuringScan(file, result)
+      const checked = filteredResult.candidates.map((row) => ({ ...row, gitLocksChecked: true }))
       // Even an empty worktreeIds array scopes the scan; it cannot replace the fleet snapshot.
       const broad =
         !args.worktreeId && !Array.isArray(args.worktreeIds) && args.includeAllWorkspaces === true
       if (broad) {
         let knownScannedAt = lastPersistedScannedAtByFile.get(file)
         if (knownScannedAt === undefined) {
-          const existing = await readWorkspaceCleanupScanSnapshot(snapshotDirectory)
-          knownScannedAt = existing?.scannedAt
+          knownScannedAt = parseSnapshot(await readSidecarSnapshot(file))?.scannedAt
         }
         if (knownScannedAt !== undefined && knownScannedAt > filteredResult.scannedAt) {
           lastPersistedScannedAtByFile.set(file, knownScannedAt)
           prunePersistedScanTimes()
           return
         }
-        await writeSnapshot(file, filteredResult)
+        // Kept rows pass the same prune tombstones, so a workspace removed mid-scan stays gone.
+        const withKeptRows = await withRefusedRepoRowsKept(
+          { ...filteredResult, candidates: checked },
+          () => readSidecarSnapshot(file).then(parseSnapshot)
+        )
+        const persisted = excludeRowsPrunedDuringScan(file, withKeptRows)
+        if (withKeptRows.candidates !== checked) {
+          shown = persisted
+        }
+        await writeSnapshot(file, persisted)
         lastPersistedScannedAtByFile.set(file, filteredResult.scannedAt)
         prunePersistedScanTimes()
         clearSupersededPrunes(file, result, true)
@@ -233,17 +248,18 @@ export async function persistWorkspaceCleanupScanResult(
       if (filteredResult.candidates.length === 0) {
         return
       }
-      const existing = await readWorkspaceCleanupScanSnapshot(snapshotDirectory)
+      const existing = parseSnapshot(await readSidecarSnapshot(file))
       // A focused scan cannot establish a fleet-wide baseline.
       if (!existing) {
         return
       }
-      await writeSnapshot(file, patchCandidates(existing, filteredResult.candidates))
+      await writeSnapshot(file, patchCandidates(existing, checked))
       clearSupersededPrunes(file, result, false)
     })
   } catch (error) {
     console.warn('[workspace-cleanup] failed to persist scan snapshot:', error)
   }
+  return shown
 }
 
 async function pruneWorkspaceCleanupScanSnapshotsWithRegisteredTombstones(
@@ -268,7 +284,7 @@ async function pruneWorkspaceCleanupScanSnapshotsWithRegisteredTombstones(
       if (coalescedTargetKeys.size === 0) {
         return
       }
-      const existing = await readWorkspaceCleanupScanSnapshot(snapshotDirectory)
+      const existing = parseSnapshot(await readSidecarSnapshot(file))
       if (!existing) {
         return
       }
