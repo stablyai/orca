@@ -1,8 +1,9 @@
+import { generateKeyPairSync } from 'node:crypto'
 import { once } from 'node:events'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { Server, utils, type KeyboardAuthContext } from 'ssh2'
+import { Server, type KeyboardAuthContext } from 'ssh2'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SshConnection } from '../connection/ssh-connection'
 
@@ -11,7 +12,12 @@ vi.mock(import('../config/ssh-g-config-resolution'), async (importOriginal) => (
   resolveWithSshG: async () => null
 }))
 
-const hostKey = utils.generateKeyPairSync('ed25519').private
+// ssh2's own ed25519 generator sometimes writes a key that ssh2 cannot parse.
+const { privateKey: hostKey } = generateKeyPairSync('rsa', {
+  modulusLength: 2048,
+  privateKeyEncoding: { type: 'pkcs1', format: 'pem' },
+  publicKeyEncoding: { type: 'spki', format: 'pem' }
+})
 
 describe('keyboard-interactive password handling', () => {
   let home: string

@@ -221,6 +221,27 @@ describe('opening Unicode-equivalent and case-variant local Mac filenames', () =
     expect(store.getState().openFiles.map((file) => file.id)).toEqual([id, newer])
   })
 
+  it.each([worktreeId, 'elsewhere'])(
+    'keeps a pending alias selection only when activation lands in its workspace (%s)',
+    async (destination) => {
+      const [original, alias] = await writeAliasPair(decomposedName, composedName)
+      const id = await open(original)
+      const anchor = await open(join(root, 'anchor.md'))
+      await drawn!.settle()
+      store.setState({ activeWorktreeId: 'source' })
+      const release = delayNextIdentity()
+      const opening = open(alias)
+      store.setState({ activeWorktreeId: destination })
+      release()
+
+      expect(await opening).toBe(id)
+      await drawn!.settle()
+      expect(store.getState().activeFileIdByWorktree[worktreeId]).toBe(
+        destination === worktreeId ? id : anchor
+      )
+    }
+  )
+
   it('reuses the editor view beside an active terminal group', async () => {
     const [decomposed, composed] = await writeAliasPair(decomposedName, composedName)
     const id = await open(decomposed)
