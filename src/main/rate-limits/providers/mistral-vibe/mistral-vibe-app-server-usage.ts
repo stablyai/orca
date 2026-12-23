@@ -2,7 +2,10 @@ import { terminateCodexProbeChild } from '../../../codex-cli/codex-probe-termina
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { BACKGROUND_PROBE_NO_INSTALL_ENV } from '../../../lib/background-probe-no-install-env'
-import { resolveHiddenProbeCwdAsync } from '../../../lib/hidden-probe-cwd'
+import {
+  resolveHiddenProbeCwdAsync,
+  withHiddenProbeCwdRecovery
+} from '../../../lib/hidden-probe-cwd'
 import { spawnProcessOnWorkerThread } from '../../../worker-thread-child-process/worker-thread-child-process'
 import {
   resolveCliCommandAsync,
@@ -37,7 +40,6 @@ export async function readMistralVibeAccountViaAppServer(options: {
   // One deadline from discovery to the last reply, so a slow PATH lookup can't double the wait.
   const startedAt = Date.now()
   const deadline = abortSignalWithTimeout(options.signal, TIMEOUT_MS)
-  let child: ReturnType<typeof spawnProcessOnWorkerThread>
   try {
     // The lookups can't cancel a stalled filesystem call, so stop waiting for them at the deadline.
     const command = await waitForPromiseWithSignal(
@@ -57,19 +59,40 @@ export async function readMistralVibeAccountViaAppServer(options: {
     if (deadline.aborted) {
       return { status: 'failed' }
     }
-    child = spawnProcessOnWorkerThread({
-      program: command,
-      args: ['--disable-external-monitoring'],
+    return await withHiddenProbeCwdRecovery(
       cwd,
-      env: {
-        ...runtimeEnv,
-        ...BACKGROUND_PROBE_NO_INSTALL_ENV,
-        VIBE_HOME: options.vibeHome
-      }
-    })
-  } catch {
-    return { status: 'failed' }
+      (probeCwd) =>
+        exchangeWithAppServer({
+          command,
+          cwd: probeCwd,
+          env: { ...runtimeEnv, ...BACKGROUND_PROBE_NO_INSTALL_ENV, VIBE_HOME: options.vibeHome },
+          deadline,
+          expiresAt: startedAt + TIMEOUT_MS
+        }),
+      { signal: deadline }
+    )
+  } catch (error) {
+    return {
+      status: error instanceof RpcError && error.code === 'ENOENT' ? 'unsupported' : 'failed'
+    }
   }
+}
+
+/** One spawn and account read; throws only a spawn ENOENT, which may mean a vanished cwd. */
+async function exchangeWithAppServer(args: {
+  command: string
+  cwd: string | undefined
+  env: NodeJS.ProcessEnv
+  deadline: AbortSignal
+  expiresAt: number
+}): Promise<MistralVibeAppServerRead> {
+  const { deadline } = args
+  const child = spawnProcessOnWorkerThread({
+    program: args.command,
+    args: ['--disable-external-monitoring'],
+    cwd: args.cwd,
+    env: args.env
+  })
   const pending = new Map<
     number,
     { resolve: (value: unknown) => void; reject: (e: Error) => void }
@@ -137,7 +160,7 @@ export async function readMistralVibeAccountViaAppServer(options: {
   // A ref'd timer keeps the process alive for the reply; AbortSignal.timeout alone does not.
   const timer = setTimeout(
     () => failAll(new RpcError('timeout')),
-    Math.max(0, startedAt + TIMEOUT_MS - Date.now())
+    Math.max(0, args.expiresAt - Date.now())
   )
   const onAbort = (): void => failAll(new RpcError('aborted'))
   deadline.addEventListener('abort', onAbort, { once: true })
@@ -162,7 +185,10 @@ export async function readMistralVibeAccountViaAppServer(options: {
     return isPlainRecord(read) ? { status: 'ok', account: read.account } : { status: 'failed' }
   } catch (error) {
     const code = error instanceof RpcError ? error.code : null
-    return code === 'ENOENT' || code === METHOD_NOT_FOUND || code === INVALID_PARAMS
+    if (code === 'ENOENT') {
+      throw error
+    }
+    return code === METHOD_NOT_FOUND || code === INVALID_PARAMS
       ? { status: 'unsupported' }
       : { status: 'failed' }
   } finally {
