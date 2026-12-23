@@ -109,7 +109,9 @@ export const QuiboProjectSummarySchema = lazyZodSchema(() =>
     id: z.string(),
     name: z.string(),
     branch: z.string().nullable(),
-    liveSessions: z.number()
+    liveSessions: z.number(),
+    // `remote` is `host/path`, never a URL that could hold a token. Older hosts do not send it.
+    repo: z.object({ remote: z.string().nullable(), path: z.string().nullable() }).optional()
   })
 )
 

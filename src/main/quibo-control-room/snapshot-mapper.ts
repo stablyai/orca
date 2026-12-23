@@ -1,3 +1,4 @@
+import { remoteKey } from '../../packages/quibo/src/workers/worker-org'
 import type {
   QuiboAgentClaim,
   QuiboApprovalItem,
@@ -53,7 +54,7 @@ export function mapOnlineSnapshot(input: {
   rawApprovals: RawEngineApproval[]
   rawClaims: RawEngineClaim[]
   rawMachines: RawEngineMachine[]
-  rawProjects: RawEngineProject[]
+  rawProjects: (RawEngineProject & { remoteUrl: string | null })[]
   unread: string[]
   syncedAt: string
 }): QuiboOrgSnapshot {
@@ -129,7 +130,14 @@ export function mapOnlineSnapshot(input: {
   const projects: QuiboProjectSummary[] = []
   for (const p of input.rawProjects) {
     if (p.name) {
-      projects.push({ id: p.id ?? p.name, name: p.name, branch: null, liveSessions: 0 })
+      const path = p.repo && !remoteKey(p.repo) ? p.repo : p.folder
+      projects.push({
+        id: p.id ?? p.name,
+        name: p.name,
+        branch: null,
+        liveSessions: 0,
+        repo: { remote: remoteKey(p.remoteUrl ?? ''), path: path || null }
+      })
     }
   }
 

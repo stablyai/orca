@@ -1,7 +1,9 @@
 import type { ComponentFixture } from '../../component-fixtures/component-fixture'
 import type {
   QuiboMachineHealth,
-  QuiboOrgSummary
+  QuiboOrgSnapshot,
+  QuiboOrgSummary,
+  QuiboProjectSummary
 } from '../../../../shared/quibo/control-room-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import {
@@ -180,13 +182,56 @@ export const moreOpen = navShell(NAV_ORGS, async () => {
   window.localStorage.removeItem('quibo.sidebarMoreOpen')
 })
 
-export const apps = navShell(NAV_ORGS, press('quibo-nav-apps'), {
+const project = (name: string, remote: string | null): QuiboProjectSummary => ({
+  id: name,
+  name,
+  branch: null,
+  liveSessions: 0,
+  repo: { remote, path: remote ? null : `/work/${name}` }
+})
+
+/** `docs-site` is another organisation's repository, so it must not be listed. */
+const APPS_STORE: ComponentFixture['store'] = {
   ...AGENT_STORE,
   repos: ['shop', 'warehouse', 'docs-site'].map(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the shell reads only these fields
     (id) => ({ id, path: `/work/${id}`, displayName: id }) as Repo
   )
-})
+}
+
+function appsShell(
+  answer: Partial<QuiboOrgSnapshot>,
+  openRow?: string,
+  store = APPS_STORE,
+  width = 1100
+): ComponentFixture {
+  const snapshot = { ...agentSnapshot(NAV_ORGS[0], AGENT_TICKETS), unread: [], ...answer }
+  const interact = async (): Promise<void> => {
+    await press('quibo-nav-apps')()
+    const rows = document.querySelectorAll<HTMLElement>('[data-testid="quibo-apps-view"] li button')
+    ;[...rows].find((row) => row.textContent?.includes(openRow ?? '\n'))?.click()
+  }
+  return {
+    ...shell(async () => NAV_ORGS, interact, width, store),
+    setup: stubShell(async () => NAV_ORGS, snapshot, HEALTH)
+  }
+}
+
+const APPS = [
+  project('shop', 'github.com/acme/shop'),
+  project('payments-api', 'github.com/acme/payments-api'),
+  project('warehouse', null)
+]
+
+export const apps = appsShell({ projects: APPS }, 'payments-api')
+
+export const appsNoWorkspace = appsShell({ projects: APPS }, 'warehouse')
+
+export const appsNarrow = appsShell({ projects: APPS }, 'payments-api', APPS_STORE, 640)
+
+export const appsEmpty = appsShell({ projects: [] })
+
+export const appsUnread = appsShell({ projects: [], unread: ['projects'] })
 
 export const longOrganisationName = navShell(
   [{ ...LONG_ORG, id: 'northwind', online: false }, ...NAV_ORGS],

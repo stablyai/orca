@@ -6,6 +6,7 @@ import type {
   QuiboOrgSummary
 } from '../../shared/quibo/control-room-types'
 import { countEngineAgents } from '../../shared/quibo/waiting-agents'
+import { createRemoteReader } from '../../packages/quibo/src/workers/worker-remotes'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { EngineClientError, engineConnect, engineRpc } from './engine-http-client'
 import {
@@ -13,7 +14,8 @@ import {
   EngineClaimsSchema,
   EngineMachinesSchema,
   EngineProjectsSchema,
-  EngineTicketsSchema
+  EngineTicketsSchema,
+  type RawEngineProject
 } from './engine-records'
 import { buildMachineHealth, readNotionConnected } from './machine-health'
 import { needsYouMarker } from './needs-you-marker'
@@ -24,6 +26,8 @@ import { readOrgWorkerCap, totalWorkerCap } from './worker-cap'
 
 const NEEDS_HUMAN_STATUSES = new Set(['needs-approval', 'needs-owner'])
 const DONE_STATUSES = new Set(['done', 'cancelled'])
+
+const remoteReader = createRemoteReader()
 
 export function friendlyEngineError(error: unknown): string {
   if (error instanceof EngineClientError) {
@@ -126,6 +130,15 @@ export async function resolveOrg(
   )
 }
 
+async function withRemotes(
+  projects: readonly RawEngineProject[]
+): Promise<(RawEngineProject & { remoteUrl: string | null })[]> {
+  const located = await remoteReader.projects(
+    projects.map(({ repo, folder }) => ({ repo: repo ?? null, folder: folder ?? null }))
+  )
+  return projects.map((project, index) => ({ ...project, remoteUrl: located[index].remoteUrl }))
+}
+
 export async function getQuiboOrgSnapshot(
   orgName: string,
   runtime: OrcaRuntimeService,
@@ -189,7 +202,9 @@ export async function getQuiboOrgSnapshot(
         engineRpc(org.engineUrl, token, 'machines.list', EngineMachinesSchema).catch(
           emptyIfUnread('machines')
         ),
-        engineRpc(org.engineUrl, token, 'members.projects', EngineProjectsSchema).catch(() => [])
+        engineRpc(org.engineUrl, token, 'members.projects', EngineProjectsSchema)
+          .then(withRemotes)
+          .catch(emptyIfUnread('projects'))
       ])
     return mapOnlineSnapshot({
       org,

@@ -76,7 +76,15 @@ export const EngineMachinesSchema = lazyZodSchema(() =>
 )
 
 export const EngineProjectsSchema = lazyZodSchema(() =>
-  z.array(z.object({ id: z.string().nullish(), name: z.string().nullish() }))
+  z.array(
+    z.object({
+      id: z.string().nullish(),
+      name: z.string().nullish(),
+      // A checkout path or a remote URL.
+      repo: z.string().nullish(),
+      folder: z.string().nullish()
+    })
+  )
 )
 
 export type EngineConnectInfo = z.infer<typeof EngineConnectInfoSchema>

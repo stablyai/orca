@@ -4572,6 +4572,18 @@
         "apps_one": "{{count}} app",
         "apps_other": "{{count}} apps"
       },
+      "apps": {
+        "unread": "Apps may be missing or out of date. Could not read the list from: {{computers}}.",
+        "loading": "Loading apps…",
+        "noWorkspace": "This app has no open workspace.",
+        "noWorkspaceShort": "No open workspace",
+        "notOnThisComputer": "This app is not added to Quibo on this computer.",
+        "notOnComputer": "This app is not added to Quibo on {{computer}}.",
+        "notOnAnyComputer": "This app is not added to Quibo on any computer.",
+        "notAdded": "Not added",
+        "newWorkspace": "New workspace",
+        "addRepository": "Add repository"
+      },
       "statusBar": {
         "openAccounts": "Open AI Provider Accounts",
         "claudeFiveHour": "<strong>{{fiveHour}}%</strong> 5h",

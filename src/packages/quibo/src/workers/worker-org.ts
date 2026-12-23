@@ -51,7 +51,7 @@ export function remoteKey(url: string): string | null {
 }
 
 /** Why: a dotless host is an SSH alias only ~/.ssh/config can expand, so it may be the same server. */
-function maybeSameRemote(left: string, right: string): boolean {
+export function maybeSameRemote(left: string, right: string): boolean {
   const [leftHost, leftPath] = split(left)
   const [rightHost, rightPath] = split(right)
   const alias = !leftHost.includes('.') || !rightHost.includes('.')
