@@ -11,7 +11,7 @@ import {
   declarePersistentWorkerIdle,
   markPersistentWorker
 } from '../../db/worker-presence/persistent-worker-store'
-import { observeWorker, type WorkerRest } from './worker-presence-report'
+import { observeWorker, reconsiderWorkerRest, type WorkerRest } from './worker-presence-report'
 
 let db: OrchestrationDb
 let dispatchId: string
@@ -50,9 +50,15 @@ function runTurn(
     unseenStart?: boolean
     /** The rest carries no coordinator mail watermark, as when background work ends. */
     noMailWatermark?: boolean
+    /** The finish is held back while the worker waits for mail. */
+    held?: boolean
   } = {}
 ): boolean {
-  const deps = { getDb: () => db, isWaitingForMail: () => false, notify: () => {} }
+  const deps = {
+    getDb: () => db,
+    isWaitingForMail: () => options.held === true,
+    notify: () => {}
+  }
   const target = { kind: 'local' as const, dispatch: db.getDispatchContextById(dispatchId)! }
   turn += 1
   const turnStartedAt = turn * 1_000
@@ -125,6 +131,14 @@ it('uses the declaration up on a quiet rest', () => {
   markPersistentWorker(db, dispatchId)
   expect(runTurn({ declare: true, reason: 'errored', quiet: true })).toBe(false)
   expect(runTurn({ unseenStart: true })).toBe(true)
+})
+
+it('does not spend a declaration on a finish held from an earlier turn', () => {
+  markPersistentWorker(db, dispatchId)
+  expect(runTurn({ held: true })).toBe(false)
+  declarePersistentWorkerIdle(db, dispatchId)
+  const deps = { getDb: () => db, isWaitingForMail: () => false, notify: () => {} }
+  expect(reconsiderWorkerRest(db, dispatchId, deps)).toBe(true)
 })
 
 it('keeps one-shot workers reporting, since they cannot declare a pause', () => {

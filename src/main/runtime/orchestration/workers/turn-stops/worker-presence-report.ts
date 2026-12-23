@@ -248,7 +248,8 @@ function reconcileWorkerReport(
     return keep()
   }
   // A declared pause is no news. Mail counts are left alone, so a later undeclared finish still is.
-  if (rest.reason === 'finished' && isDeclaredIdleRest(db, dispatchId, rest)) {
+  // Only a newly seen rest: one held from earlier predates any declaration made since.
+  if (row.changed && rest.reason === 'finished' && isDeclaredIdleRest(db, dispatchId, rest)) {
     // Decided without its pause record, this rest would never be tried again.
     runLifecycleWriteTransaction(db.db, 'accept_worker_pause', () => {
       writeWorkerPresence(db, dispatchId, decided(undefined))
@@ -258,7 +259,7 @@ function reconcileWorkerReport(
     return false
   }
   // Any other decided rest uses up the declaration, so no later turn can inherit it.
-  if (rest.reason !== 'background-wait') {
+  if (row.changed && rest.reason !== 'background-wait') {
     clearPersistentWorkerIdle(db, dispatchId)
   }
   const finishedMail =
