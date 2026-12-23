@@ -13,11 +13,13 @@ import {
 import {
   botLiveWorkspaceIds,
   botSidebarLineNotes,
+  createWorkspaceOriginChatResolver,
   groupBotWorkspacesByChat,
   chatLinesLimit,
   EMPTY_LINE_LIVE,
   type BotLineLive,
-  type BotSidebarLineNote
+  type BotSidebarLineNote,
+  type BotSidebarWorkspaceLike
 } from './bot-sidebar-chat-groups'
 
 /** What a chat row's right edge says: a folded chat's live counts, else its time; nothing while it replies. */
@@ -54,7 +56,7 @@ export type BotSidebarChatView<T> = {
 export type BotSidebarTree<T> = {
   chats: BotSidebarChatView<T>[]
   /** The open workspace when no listed chat has it, or when it moved under a folded Home Chat, so the
-   *  sidebar still shows where you are. A worker lists only under a listed chat; the rest stay in the Chats tab. */
+   *  sidebar still shows where you are. A worker left out here stays in the Chats tab. */
   stray: T[]
   /** Each workspace's note: handed over, or from a closed chat. */
   notes: ReadonlyMap<string, BotSidebarLineNote>
@@ -67,13 +69,16 @@ export function botListsUnderRow(row: { folded: boolean; hostDown: boolean }): b
 }
 
 /** A bot's sidebar chats from the host's read: the chats with an open tab, each with its workspaces. */
-export function buildBotSidebarTree<T extends { id: string }>(
+export function buildBotSidebarTree<T extends BotSidebarWorkspaceLike>(
   input: {
     /** In `orderBotChats` order. */
     chats: readonly BotChatTreeChat[]
     /** The bot's workspaces in the list's order, hidden ones already left out. */
     workspaces: readonly T[]
     workspaceChats: Readonly<Record<string, string>>
+    workspaceChatsByHost?: Readonly<Record<string, string>>
+    /** Execution host where this bot runs, so its own workspaces match its `local` Dispatch keys. */
+    botHostId?: string
     /** This client's fold per chat id; undefined stays folded, live or not. */
     foldOf: (chatId: string) => BotChatFold | undefined
     /** "Show more" steps taken per chat id. */
@@ -87,13 +92,22 @@ export function buildBotSidebarTree<T extends { id: string }>(
     input.chats,
     input.workspaces,
     input.workspaceChats,
-    lineLive
+    lineLive,
+    input.workspaceChatsByHost,
+    input.botHostId
   )
   const liveIds = botLiveWorkspaceIds(input.chats, lineLive)
-  // Lines under Home Chat whose own chat is not listed: the viewer's live work from a chat with no tab here.
+  // Lines under Home Chat whose own chat is not listed (closed, or no tab here).
   const listedChats = new Set(groups.map((group) => group.chat.chatId))
+  const resolveOriginChat = createWorkspaceOriginChatResolver(
+    input.chats,
+    input.workspaces,
+    input.workspaceChats,
+    input.workspaceChatsByHost,
+    input.botHostId
+  )
   const moved = (line: T): boolean => {
-    const chatId = input.workspaceChats[line.id]
+    const chatId = resolveOriginChat(line)
     return chatId !== undefined && !listedChats.has(chatId)
   }
   const isActiveLine =
@@ -140,8 +154,8 @@ export function buildBotSidebarTree<T extends { id: string }>(
   }
 }
 
-/** A chat's moved lines as its folded line counts them: waiting on the owner, else running; one a worker
- *  the chat already counts runs in is not counted twice. */
+/** A chat's moved lines as its folded line counts them: waiting on the owner, else running; an idle one
+ *  and one a worker the chat already counts runs in are not counted. */
 function movedCounts(
   chat: BotChatTreeChat,
   lines: readonly { id: string }[],
@@ -155,7 +169,7 @@ function movedCounts(
       .filter((worker) => worker.state === 'needs-you' || botChatTreeWorkerIsWorking(worker))
       .map((worker) => worker.worktreeId)
   )
-  const own = lines.filter((line) => !counted.has(line.id))
+  const own = lines.filter((line) => lineLive.has(line.id) && !counted.has(line.id))
   const waiting = own.filter((line) => lineLive.get(line.id) === 0).length
   return { waiting, running: own.length - waiting }
 }

@@ -3,6 +3,8 @@ import { githubHostFromIdentityKey } from '../repositories/repository-identity-k
 export type GitHubRepoReference = {
   owner: string
   repo: string
+  /** GitHub Enterprise host; absent means github.com. */
+  host?: string
 }
 
 type MarkdownNode = {
@@ -27,8 +29,13 @@ export function githubReferenceRepo(identityKey: string | null): GitHubRepoRefer
   return owner && name ? { owner, repo: name } : null
 }
 
-function createGitHubIssueUrl(owner: string, repo: string, number: string): string {
-  return `https://github.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues/${number}`
+function createGitHubIssueUrl(
+  owner: string,
+  repo: string,
+  number: string,
+  host = 'github.com'
+): string {
+  return `https://${host}/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues/${number}`
 }
 
 // Reject `#N` attached to adjacent tokens (ranges like `#316..#320`/`#316...#320`, fractions `#1/2`, decimals `#1.5`, `##12`, `&#39;`), while keeping sentence punctuation (`#42.`, `#42...`) and `#42/#43` or `#42-related`.
@@ -82,7 +89,8 @@ function splitGitHubReferenceText(
     }
     parts.push({
       type: 'link',
-      url: createGitHubIssueUrl(owner, repo, number),
+      // A qualified ref names a repo on the project's own host, as on GitHub's own pages.
+      url: createGitHubIssueUrl(owner, repo, number, defaultRepo?.host),
       title: null,
       children: [{ type: 'text', value: label }]
     })

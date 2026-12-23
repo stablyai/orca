@@ -12,9 +12,9 @@ import { beginLinkOpenRequest as reserveDetectedFilePathOpenTurn } from '@/lib/l
 import {
   fileLinkTargetExists,
   mayCheckFileLinkTargetUnprompted,
-  repoRootFileLinkHost,
   resolveFileLinkTarget
 } from './terminal-file-link-target'
+import { repoRootFileLinkHost } from './terminal-file-link-repo-root'
 import type { FileLinkHost, FileLinkTarget } from './terminal-file-link-target'
 import { createTerminalPathExistenceBatch } from './terminal-path-existence-batch'
 import { isWindowsFileLinkHost } from '../../../../../../shared/file-links/file-uri-path'
@@ -75,7 +75,9 @@ export function openFilePathLinkAtBufferPosition(
   ) {
     return false
   }
-  const repoRootHost = readings.repoRootGuesses.length > 0 ? repoRootFileLinkHost(host) : null
+  // Why the cache: hovering the row asked which folders hold `.git`; a click cannot wait for it.
+  const repoRootHost =
+    readings.repoRootGuesses.length > 0 ? repoRootFileLinkHost(host, deps.pathExistsCache) : null
   const links: ClickedFileLink[] = []
   for (const [parsed, guess, resolveHost] of [
     ...readings.links.map((link) => [link, false, host] as const),
@@ -110,8 +112,18 @@ export function openFilePathLinkAtBufferPosition(
     })
   }
 
-  // Why: only a written path or a confirmed guess takes the click; prose beside a path stays ordinary text.
-  if (!links.some((link) => !link.guess || link.cachedExists === true)) {
+  // Why: only a written path, a confirmed guess, or an unspaced `$` guess without an OSC 8 link takes the click; prose beside a path stays ordinary text.
+  if (
+    !links.some(
+      (link) =>
+        !link.guess ||
+        link.cachedExists === true ||
+        (link.cachedExists !== false &&
+          !link.hasOscLink &&
+          link.pathText.includes('$') &&
+          !/\s/.test(link.pathText))
+    )
+  ) {
     return false
   }
   // Why: a failure names the path the user sees, never a guess.

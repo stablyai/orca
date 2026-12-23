@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { CLIPBOARD_IMAGE_MAX_SOURCE_BYTES } from '../../../../src/shared/clipboard/clipboard-image'
 import {
   mediaNameResultSchema,
@@ -7,6 +7,9 @@ import {
 } from '../../mobile-web-shell/bridge/native-capabilities/bridge-media-verbs'
 import { BridgeNativeVerbRefusedError } from '../../mobile-web-shell/host-bridge/bridge-host-errors'
 import { MediaHandleRegistry } from '../../mobile-web-shell/native-capabilities/media-handle-registry'
+
+vi.mock('expo-file-system', () => ({ FileMode: { ReadOnly: 'r' } }))
+
 import { createNativeMediaVerbServer } from './native-media'
 
 function fakeFile(size: number) {
@@ -14,7 +17,7 @@ function fakeFile(size: number) {
     size,
     open: () => ({
       offset: 0,
-      readBytesSync: () => new Uint8Array(0),
+      readBytes: async () => new Uint8Array(0),
       close: () => {}
     })
   }
