@@ -59,6 +59,8 @@ async function measureCommitsAtScale(count: number, outputBytes: number) {
     runs[i]!.automationId = `auto-${Math.floor(i / 100)}`
     runs[i]!.runNumber = (i % 100) + 1
   }
+  // The post-idle commit fails this run, and a run that already ended would ignore it.
+  runs[count - 2]!.status = 'dispatched'
 
   // Seed SQLite with the full history, then close to simulate a fresh restart.
   const seeder = new ProfileStateSqliteAuthority(dbPath, profileId)

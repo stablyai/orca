@@ -229,7 +229,7 @@ function mountTerminalPane(
   preparation.syncCanExpandState()
   preparation.syncPaneCount()
   preparation.applyAppearance(manager)
-  queueResizeAll(deps.isActive)
+  queueResizeAll()
   deps.persistLayoutSnapshot()
   scheduleRuntimeGraphSync()
   const removeMountEvents = installTerminalPaneMountEvents({
@@ -237,7 +237,6 @@ function mountTerminalPane(
     deps: {
       tabId: deps.tabId,
       worktreeId: deps.worktreeId,
-      isActive: deps.isActive,
       managerRef: deps.managerRef,
       showPaneTitle: deps.showPaneTitle,
       persistLayoutSnapshot: deps.persistLayoutSnapshot,
