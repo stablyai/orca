@@ -3,6 +3,7 @@ import { sharedBotHostFor } from '../../hosts/shared-bot-hosts/shared-bot-host-c
 export type RuntimeEnvironmentRegistration = Readonly<{ revision: number }>
 
 const registrations = new Map<string, RuntimeEnvironmentRegistration>()
+const hostKeys = new WeakMap<RuntimeEnvironmentRegistration, string>()
 // Pairings proven to continue the same machine: old revision → the revision that replaced it.
 const continuedRevisionsByEnvironmentId = new Map<string, Map<number, number>>()
 // Re-pairs whose host identity is not decided yet: id → the pairing they may continue.
@@ -26,7 +27,12 @@ export type RuntimeEnvironmentContinuity = {
 }
 
 export function replaceRuntimeEnvironmentRevisions(
-  environments: readonly { id: string; createdAt: number; pairingRevision?: number }[],
+  environments: readonly {
+    id: string
+    createdAt: number
+    pairingRevision?: number
+    hostKeyFingerprint?: string
+  }[],
   continuity: RuntimeEnvironmentContinuity = { retired: [], sameHost: [] }
 ): void {
   const previous = new Map(registrations)
@@ -71,6 +77,9 @@ export function replaceRuntimeEnvironmentRevisions(
       previousRegistration?.revision === revision && !retired.has(id)
         ? previousRegistration
         : { revision }
+    if (environment.hostKeyFingerprint) {
+      hostKeys.set(registration, environment.hostKeyFingerprint)
+    }
     registrations.set(id, registration)
     const lifetime = lifetimes.get(id)
     if (lifetime) {
@@ -146,6 +155,15 @@ export function listedRuntimeEnvironmentRevision(
     : isSharedHost(environmentId)
       ? SHARED_BOT_HOST_REVISION
       : undefined
+}
+
+/** A matching key can mean shared file locks. It never extends a registration's authority. */
+export function sharesRuntimeHostKey(
+  previous: RuntimeEnvironmentRegistration,
+  current: RuntimeEnvironmentRegistration | undefined
+): boolean {
+  const key = hostKeys.get(previous)
+  return !!key && current !== undefined && hostKeys.get(current) === key
 }
 
 /** Identity survives equal-revision publications, but never removal or a pairing transition. */

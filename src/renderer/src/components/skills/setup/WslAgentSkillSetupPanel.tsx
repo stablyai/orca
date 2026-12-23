@@ -128,9 +128,9 @@ export function WslAgentSkillSetupPanel({
       if (bestEffortExitCode !== null) {
         setSetupCommandFailedCode(bestEffortExitCode === 0 ? null : bestEffortExitCode)
       }
-      recheckSurfacesAfterAgentSkillInstall(onRecheck, freshnessSkillName)
+      recheckSurfacesAfterAgentSkillInstall(onRecheck)
     },
-    [freshnessSkillName, onRecheck]
+    [onRecheck]
   )
 
   const handleTerminalExit = useCallback((): void => {
@@ -140,8 +140,8 @@ export function WslAgentSkillSetupPanel({
       setTerminalOpen(false)
       setSetupAttemptRunning(false)
     }
-    void (shouldRecheck && recheckSurfacesAfterAgentSkillInstall(onRecheck, freshnessSkillName))
-  }, [freshnessSkillName, mountedRef, onRecheck])
+    void (shouldRecheck && recheckSurfacesAfterAgentSkillInstall(onRecheck))
+  }, [mountedRef, onRecheck])
 
   useEffect(() => {
     if (!preInstallNotice) {
@@ -244,7 +244,7 @@ export function WslAgentSkillSetupPanel({
               return
             }
             void Promise.resolve(onRecheck()).then(() => {
-              syncSurfacesAfterAgentSkillRecheck(freshnessSkillName)
+              syncSurfacesAfterAgentSkillRecheck()
             })
           }}
           disabled={

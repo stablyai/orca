@@ -1,5 +1,5 @@
 import {
-  reportPreservedEdits,
+  reportRetiredSkillResult,
   reportUncertainOutcome
 } from '@/components/skills/freshness/skill-update-backup-warnings'
 import { bundledSkillSetupAttentionMessage } from '@/components/skills/setup/bundled-skill-setup-result-copy'
@@ -169,7 +169,7 @@ export function useBundledSkillInstall(
         if (submittedHome !== undefined && backupHost.kind === 'remote') {
           notifyInstalledAgentSkillsChanged()
           if (next.kind === 'done') {
-            reportPreservedEdits(next.result, backupHost.name)
+            reportRetiredSkillResult(next.result, backupHost.name)
           } else {
             reportUncertainOutcome(backupHost.name, submittedHome)
           }

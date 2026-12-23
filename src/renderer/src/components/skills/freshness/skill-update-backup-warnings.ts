@@ -4,10 +4,11 @@ import {
   bundledSkillOpBackupPaths,
   bundledSkillOpPublished
 } from '../../../../../shared/skills/bundled/bundled-skill-backup-refusal'
+import { bundledSkillOutcomeText } from '../../../../../shared/skills/bundled/bundled-skill-summary'
 import { skillBackupDirectory } from '../../../../../shared/skills/bundled/bundled-skill-locations'
 import { translate } from '@/i18n/i18n'
 
-function warnAboutEdits(title: string, description: string, host?: string): void {
+function warnAboutSkills(title: string, description: string, host?: string): void {
   toast.warning(host ? `${host} · ${title}` : title, {
     description,
     duration: Number.POSITIVE_INFINITY
@@ -26,7 +27,7 @@ export function reportPreservedEdits(
     for (const op of skill.ops) {
       const keptPath = op.backupRefusal?.path ?? op.strandedPath
       if (keptPath) {
-        warnAboutEdits(
+        warnAboutSkills(
           translate(
             'auto.components.skills.skillFreshnessAutoUpdate.strandedTitle',
             "Orca couldn't back up your edits to {{value0}}",
@@ -43,7 +44,7 @@ export function reportPreservedEdits(
       // Backups that finished still count beside a later refusal.
       const published = bundledSkillOpPublished(op)
       for (const backupPath of bundledSkillOpBackupPaths(op)) {
-        warnAboutEdits(
+        warnAboutSkills(
           translate(
             'auto.components.skills.skillFreshnessAutoUpdate.preservedTitle',
             'Your edits to {{value0}} were saved separately',
@@ -67,9 +68,33 @@ export function reportPreservedEdits(
   }
 }
 
+// Once the pairing changes, the original result has no card or dialog to show failures on.
+export function reportRetiredSkillResult(result: BundledSkillInstallResult, host: string): void {
+  reportPreservedEdits(result, host)
+  const issues = result.skills.flatMap((skill) => {
+    if (bundledSkillOutcomeText(skill) !== 'Needs attention') {
+      return []
+    }
+    const incomplete = skill.ops.filter((op) => op.status !== 'done')
+    const unreported = incomplete.filter((op) => !op.backupRefusal && !op.strandedPath)
+    if (incomplete.length && !unreported.length) {
+      return []
+    }
+    const paths = unreported.map((op) => (op.error ? `${op.path} (${op.error})` : op.path))
+    return [[skill.name, ...paths].join(' · ')]
+  })
+  if (issues.length) {
+    warnAboutSkills(
+      translate('auto.components.skills.skillPlanOpCopy.needsAttention', 'Needs attention'),
+      issues.join('\n'),
+      host
+    )
+  }
+}
+
 /** A lost or timed-out reply may follow a committed swap, so its backups must not go unmentioned. */
 export function reportUncertainOutcome(host: string, homeDirectory: string): void {
-  warnAboutEdits(
+  warnAboutSkills(
     translate(
       'auto.components.skills.skillFreshnessAutoUpdate.uncertainTitle',
       "Orca couldn't confirm the skill update on {{value0}}",

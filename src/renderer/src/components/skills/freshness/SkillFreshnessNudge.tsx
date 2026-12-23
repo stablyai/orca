@@ -1,7 +1,11 @@
 import { useEffect, useRef } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
-import { useSkillFreshness } from '@/hooks/skills/freshness/useSkillFreshness'
+import { bundledSkillRegistration } from '@/hooks/skills/runtime/use-bundled-skill-registration'
+import {
+  useSkillFreshness,
+  type SkillFreshnessState
+} from '@/hooks/skills/freshness/useSkillFreshness'
 import { useActiveProjectSkillRuntime } from '@/hooks/skills/runtime/useActiveProjectSkillRuntime'
 import { bundledSkillTargetKey } from '@/lib/skills/runtime/bundled-skill-target'
 import { translate } from '@/i18n/i18n'
@@ -21,6 +25,8 @@ const NO_DISMISSED_FRESHNESS_NUDGES: string[] = []
 type ActiveFreshnessNudge = {
   id: string | number
   fingerprint: string
+  targetKey: string
+  registration: SkillFreshnessState['registration']
   persistDismissal: boolean
 }
 
@@ -46,23 +52,24 @@ export function SkillFreshnessNudge(): null {
       shownFingerprints.current.delete(active.fingerprint)
       toast.dismiss(active.id)
     }
-    if (!target || !targetKey) {
-      const active = activeNudgeRef.current
-      if (active) {
-        retract(active)
-      }
-      return
+    const previous = activeNudgeRef.current
+    if (
+      previous &&
+      (previous.targetKey !== targetKey ||
+        previous.registration !== state.registration ||
+        state.error ||
+        state.unsupported)
+    ) {
+      retract(previous)
     }
     const plan = state.plan
-    if (!settingsLoaded) {
-      return
-    }
-    if (!plan) {
-      const active = activeNudgeRef.current
-      if (state.error && active) {
-        // Retract authority based on old bytes after a failed recheck without persisting a user dismissal.
-        retract(active)
-      }
+    if (
+      !target ||
+      !targetKey ||
+      !settingsLoaded ||
+      !plan ||
+      bundledSkillRegistration(target) !== state.registration
+    ) {
       return
     }
     // Unedited Orca copies update without consent; the nudge names only edited, unknown or broken ones.
@@ -107,6 +114,8 @@ export function SkillFreshnessNudge(): null {
       .join(', ')
     const nextActive: ActiveFreshnessNudge = {
       id: '',
+      targetKey,
+      registration: state.registration,
       fingerprint,
       persistDismissal: true
     }
@@ -153,16 +162,27 @@ export function SkillFreshnessNudge(): null {
           onClick: () => {
             // Sonner action closure skips onDismiss; clear ownership so later inventory cannot retain a closed toast.
             nextActive.persistDismissal = false
-            if (activeNudgeRef.current === nextActive) {
-              activeNudgeRef.current = null
+            if (activeNudgeRef.current !== nextActive) {
+              return
             }
+            activeNudgeRef.current = null
             requestSkillFreshnessUpdateDialog()
           }
         }
       }
     )
     activeNudgeRef.current = nextActive
-  }, [target, targetKey, dismissed, settingsLoaded, state.error, state.plan, updateSettings])
+  }, [
+    target,
+    targetKey,
+    dismissed,
+    settingsLoaded,
+    state.error,
+    state.plan,
+    state.registration,
+    state.unsupported,
+    updateSettings
+  ])
 
   return null
 }
