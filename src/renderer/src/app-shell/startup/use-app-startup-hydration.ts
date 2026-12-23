@@ -9,7 +9,7 @@ import { installCodexDetachedPaneRestartExecutor } from '@/components/terminal-p
 import { useAppStore } from '../../store/index'
 import { hydrateStartupSessionStores, loadWorkspaceLayoutStreams } from './startup-session-stores'
 import { useStartupActions } from './use-app-startup-actions'
-import * as drafts from '@/components/native-chat/drafts/native-chat-stranded-launch-draft-startup'
+import * as drafts from '@/components/native-chat/drafts/native-chat-launch-draft-recovery'
 import { waitForNativeChatDraftsAtStartup } from '../../components/native-chat/drafts/native-chat-draft-startup'
 import { createStartupWorktreeBatch } from '../../store/slices/worktrees/listing/worktree-refresh-pool'
 import { WORKTREE_REFRESH_CONCURRENCY } from '../../store/slices/worktrees/listing/worktree-slice-constants'
@@ -212,7 +212,7 @@ export function useAppStartupHydration(onOnboardingLoaded: (state: OnboardingSta
           hydrateStartupSessionStores(actions, sessionRead, layoutStreams)
           restoreStructuredLaunchSurfaces()
           recoverStrandedEditorDrafts()
-          drafts.recoverStrandedLaunchDraftsAtStartup()
+          void drafts.recoverLoadedLaunchDrafts()
           // Discovery must not wait for terminal or SSH restoration.
           const startupWorktreeRefresh = refreshStartupWorktrees(actions, () => cancelled)
           await timeRendererStartupStep('prepare-terminal-startup-restoration', () =>

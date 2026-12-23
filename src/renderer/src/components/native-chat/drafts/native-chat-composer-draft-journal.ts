@@ -77,11 +77,8 @@ function parseEntry(entry: unknown, pane: boolean): JournalEntry[] {
     return [{ scopeKey, draft: parsed, at, run, transfer }]
   }
   const parsed = parseStoredNativeChatComposerDraft({
+    ...addition,
     text: typeof addition.text === 'string' ? addition.text : '',
-    targetSelection: addition.targetSelection,
-    document: addition.document,
-    skillOrigin: addition.skillOrigin,
-    pastedTextFiles: addition.pastedTextFiles,
     images: Array.isArray(addition.images) ? addition.images : [],
     savedAt: at
   })
@@ -169,6 +166,10 @@ export function replayNativeChatComposerDraftJournal(
   }
   const additions = entries.filter(isAddition).sort((left, right) => left.at - right.at)
   for (const { scopeKey, at, addition } of additions) {
+    // Launch additions replay with their source and receipt in one transaction, once the chat exists.
+    if (addition.launchSource) {
+      continue
+    }
     const base = drafts.get(scopeKey) ?? null
     if ((base?.savedAt ?? removedAt.get(scopeKey) ?? 0) >= at) {
       pruneNativeChatComposerDraftJournal(scopeKey, at)

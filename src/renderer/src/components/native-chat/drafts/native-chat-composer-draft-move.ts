@@ -259,13 +259,15 @@ export function moveNativeChatComposerDraft(
   const launch = nonempty && pendingCreationId(sourceScope)
   if (launch) {
     owner ??= resolveNativeChatComposerDraftOwner(destinationScope) ?? source.owner
-    preparePendingLaunchDraftMove(sourceScope, destinationScope, owner)
   }
+  const checkpoint = launch && preparePendingLaunchDraftMove(sourceScope, destinationScope, owner)
   movePendingInput(sourceScope, destinationScope)
   if (nonempty) {
     appendToNativeChatComposerDraft(
       destinationScope,
-      launch ? { ...source, owner, launchSource: sourceScope } : source,
+      checkpoint
+        ? { ...source, owner, launchSource: sourceScope, transferId: checkpoint.transferId }
+        : source,
       owner,
       position
     )

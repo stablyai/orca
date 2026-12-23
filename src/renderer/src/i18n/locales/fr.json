@@ -23739,9 +23739,6 @@
         "otherDevice": "un autre appareil"
       },
       "notices": {
-        "restoreDraft": "Restaurer",
-        "discardDraft": "Abandonner",
-        "launchDraft": "Brouillon non envoyé lors de la création d’un worktree",
         "contextCleared": "Contexte effacé",
         "compaction": "Contexte compacté",
         "details": "Détails",

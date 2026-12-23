@@ -8,8 +8,7 @@ import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-w
 import { projectPendingStructuredWorktreeRequest } from '@/lib/workspace/creation/pending-worktree-structured-request'
 import { beginStructuredAgentSessionProvisionalLaunch } from '@/lib/agent-session/structured-agent-session-provisional-tab'
 import '@/components/native-chat/composer/focus/use-native-chat-composer-reveal-focus'
-import * as drafts from './worktree-creation-chat-draft-handoff'
-import * as recovery from '@/components/native-chat/drafts/native-chat-launch-draft-recovery'
+import { handOffWorktreeCreationChatDraft } from '@/lib/workspace/creation/worktree-creation-chat-draft-handoff'
 import {
   applyCrossWindowWorktreeChatHandoffInput,
   resolveStructuredSessionHandoffSource,
@@ -102,7 +101,6 @@ export async function launchStructuredWorktreeSession(
       hasNativeChatStagedFiles(sourceScope)
     )
   const retainInput = (): WorktreeCreationStructuredSessionResult => {
-    recovery.clearPendingLaunchDraftMove(sourceScope)
     if (handoff) {
       return { accepted: false, cancelled: false, activation, primaryTabId }
     }
@@ -169,7 +167,7 @@ export async function launchStructuredWorktreeSession(
   const handOffDraft = (tabId: string | null): Promise<void> =>
     handoff
       ? Promise.resolve()
-      : drafts.handOffWorktreeCreationChatDraft({
+      : handOffWorktreeCreationChatDraft({
           creationId: args.creationId,
           worktreeId: args.worktreeId,
           sourceScope,
@@ -217,16 +215,12 @@ export async function launchStructuredWorktreeSession(
       return { accepted: false, cancelled: false, activation, primaryTabId }
     }
     if (launch) {
-      if (!handoff && launch.sessionId) {
-        drafts.prepareWorktreeCreationLaunchDraft(sourceScope, args.worktreeId, launch)
-      }
       // Keep the pending chat until the layout owner's answering frame provides its replacement.
       primaryTabId = await tabOpen.promise
       if (primaryTabId !== null) {
         void launch.promptDeliveryResult?.then(() => prepareInput.release())
       }
       if (abandoned.signal.aborted || isCancelled()) {
-        recovery.clearPendingLaunchDraftMove(sourceScope)
         launch.cancel()
         queued.release()
         return { ...settled, cancelled: true, activation, primaryTabId }

@@ -14,18 +14,28 @@ import type {
   NativeChatComposerDraftOwner
 } from './native-chat-composer-draft-storage'
 
-import { parseDraftOwner, pendingCreationId } from './native-chat-draft-scope'
+import {
+  parseDraftOwner,
+  pendingCreationId,
+  type LaunchMoveTarget
+} from './native-chat-draft-scope'
 
 export function parseLaunchAddition(addition: Record<string, unknown>) {
   const { launchSource } = addition
   return typeof launchSource === 'string' && pendingCreationId(launchSource)
-    ? { launchSource, owner: parseDraftOwner(addition.owner) }
+    ? {
+        launchSource,
+        owner: parseDraftOwner(addition.owner),
+        transferId: typeof addition.transferId === 'string' ? addition.transferId : undefined
+      }
     : {}
 }
 
 export type NativeChatComposerDraftAddition = {
   readonly owner?: NativeChatComposerDraftOwner
+  readonly launchMoveTarget?: LaunchMoveTarget
   readonly launchSource?: string
+  readonly transferId?: string
   readonly targetSelection?: NativeChatComposerDraft['targetSelection']
   readonly text?: string
   readonly document?: JSONContent
@@ -38,6 +48,19 @@ export type NativeChatComposerDraftAddition = {
   readonly before?: string
   /** Placeholders the images with their ids fill; see `placeNativeChatComposerDraftAddition`. */
   readonly fills?: readonly string[]
+}
+
+export function additionMetadata(
+  base: NativeChatComposerDraft,
+  addition: NativeChatComposerDraftAddition
+) {
+  const targetSelection = addition.transferId
+    ? (base.targetSelection ?? addition.targetSelection)
+    : addition.targetSelection
+  return {
+    ...(addition.transferId ? { launchReceipt: addition.transferId } : {}),
+    ...(targetSelection ? { targetSelection } : {})
+  }
 }
 
 /** Assign matching placeholder ids once at attach time so replay preserves chip identity and fills each slot only once. */
@@ -70,6 +93,10 @@ export function withNativeChatComposerDraftAddition(
   NativeChatComposerDraft,
   'text' | 'images' | 'document' | 'skillOrigin' | 'pastedTextFiles'
 > {
+  // Launch moves are deduplicated by their receipt, including when joinPaneDrafts passes the source.
+  if (addition.transferId || addition.launchMoveTarget) {
+    return withIndependentNativeChatComposerDraft(draft, addition)
+  }
   const fills = new Set(addition.fills)
   // An existing unique image id proves the addition already landed, regardless of later typing.
   if (

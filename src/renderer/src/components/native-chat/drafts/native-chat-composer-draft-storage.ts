@@ -53,6 +53,7 @@ export type StoredNativeChatComposerDraft = NativeChatComposerDraft & {
   readonly savedAt: number
   readonly owner?: NativeChatComposerDraftOwner
   readonly launchMoveTarget?: LaunchMoveTarget
+  readonly launchReceipt?: string
   readonly paneTransferId?: string
   readonly paneTransferSpan?: readonly number[]
 }
@@ -288,6 +289,9 @@ export function parseStoredNativeChatComposerDraft(
     ...(typeof value.paneTransferId === 'string' ? { paneTransferId: value.paneTransferId } : {}),
     ...(owner ? { owner } : {}),
     ...(launchMoveTarget ? { launchMoveTarget } : {}),
+    ...(typeof value.launchReceipt === 'string' && value.launchReceipt.startsWith('launch-move-')
+      ? { launchReceipt: value.launchReceipt }
+      : {}),
     ...(targetSelection ? { targetSelection } : {})
   }
 }
@@ -313,6 +317,7 @@ export function removeLegacyLocalStorageNativeChatComposerDrafts(): void {
 }
 
 export type NativeChatComposerDraftChange = {
+  launchReceipt?: string
   text?: string
   pastedTextFiles?: Readonly<Record<string, string>>
   /** Present, even as undefined, to replace the document. */

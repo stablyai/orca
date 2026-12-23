@@ -23395,9 +23395,6 @@
         "otherDevice": "einem anderen Gerät"
       },
       "notices": {
-        "restoreDraft": "Wiederherstellen",
-        "discardDraft": "Verwerfen",
-        "launchDraft": "Ungesendeter Entwurf vom Erstellen eines Worktrees",
         "contextCleared": "Kontext geleert",
         "compaction": "Kontext komprimiert",
         "details": "Details",

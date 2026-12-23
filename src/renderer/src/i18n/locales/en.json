@@ -23484,9 +23484,6 @@
         "otherDevice": "another device"
       },
       "notices": {
-        "restoreDraft": "Restore",
-        "discardDraft": "Discard",
-        "launchDraft": "Unsent draft from worktree creation",
         "automaticSwitchMoved": "Moved to {{account}}",
         "automaticSwitchOnwardMoved": "{{from}} isn't signed in. Switched to {{to}}",
         "contextCleared": "Context cleared",

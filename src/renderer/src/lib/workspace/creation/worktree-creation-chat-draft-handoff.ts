@@ -12,16 +12,6 @@ import * as scopes from '@/components/native-chat/drafts/native-chat-draft-scope
 import * as recovery from '@/components/native-chat/drafts/native-chat-launch-draft-recovery'
 import * as writes from '@/components/native-chat/drafts/native-chat-composer-draft-persistence'
 import { hasLocalChange } from '@/components/native-chat/drafts/native-chat-composer-draft-memory'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-
-export function prepareWorktreeCreationLaunchDraft(
-  source: string,
-  workspaceId: string,
-  { sessionId, executionHostId }: { sessionId: string; executionHostId: ExecutionHostId }
-): void {
-  const destination = scopes.structuredAgentSessionDraftScopeKey(sessionId)
-  recovery.preparePendingLaunchDraftMove(source, destination, { workspaceId, executionHostId })
-}
 
 const HANDOFF_READY_TIMEOUT_MS = 5000
 
@@ -43,10 +33,14 @@ export async function handOffWorktreeCreationChatDraft(args: {
   if (!executionHostId || args.abandonedSignal.aborted) {
     return
   }
-  prepareWorktreeCreationLaunchDraft(args.sourceScope, args.worktreeId, {
-    sessionId: tab.entityId,
-    executionHostId
-  })
+  recovery.preparePendingLaunchDraftMove(
+    args.sourceScope,
+    scopes.structuredAgentSessionDraftScopeKey(tab.entityId),
+    {
+      workspaceId: args.worktreeId,
+      executionHostId
+    }
+  )
   const state = useAppStore.getState()
   if (
     args.shouldActivateOnCompletion &&

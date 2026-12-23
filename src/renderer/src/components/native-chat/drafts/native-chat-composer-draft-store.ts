@@ -49,12 +49,13 @@ import {
 } from './native-chat-composer-draft-load'
 
 import {
+  additionMetadata,
   type NativeChatComposerDraftAddition,
   placeNativeChatComposerDraftAddition,
   withIndependentNativeChatComposerDraft,
   withNativeChatComposerDraftAddition
 } from './native-chat-composer-draft-addition'
-import { localLaunchMoveTarget } from './native-chat-launch-draft-checkpoint'
+import { holdPendingCreationDraft, launchTargets } from './native-chat-launch-draft-checkpoint'
 import { ownerForDraftSave } from './native-chat-pane-draft-moves'
 import { rememberPaneEdit } from './native-chat-pane-draft-edits'
 import { journalNativeChatComposerDraftAddition } from './native-chat-composer-draft-journal'
@@ -153,6 +154,7 @@ export function updateNativeChatComposerDraft(
     'targetSelection' in change ? change.targetSelection : current.targetSelection
   if (
     !position &&
+    !change.launchReceipt &&
     targetSelection === current.targetSelection &&
     skillOrigin === current.skillOrigin &&
     text === current.text &&
@@ -178,9 +180,11 @@ export function updateNativeChatComposerDraft(
   // A setup's first non-empty input creates its session source; other scopes have none.
   retainLaunchDraftSource(reference)
   const owner = ownerForDraftSave(scopeKey, current.owner ?? change.owner)
-  const launchMoveTarget = localLaunchMoveTarget(scopeKey, current.launchMoveTarget)
+  holdPendingCreationDraft(scopeKey)
+  const launchMoveTarget = launchTargets.get(scopeKey)
   const record: DraftRecord = {
     ...(launchMoveTarget ? { launchMoveTarget } : {}),
+    ...(change.launchReceipt ? { launchReceipt: change.launchReceipt } : {}),
     text,
     ...(pastedTextFiles && Object.keys(pastedTextFiles).length ? { pastedTextFiles } : {}),
     ...(document ? { document } : {}),
@@ -224,18 +228,17 @@ export function appendToNativeChatComposerDraft(
   const add = independent
     ? withIndependentNativeChatComposerDraft
     : withNativeChatComposerDraftAddition
-  const selection = addition.targetSelection ? { targetSelection: addition.targetSelection } : {}
   const compose = (base: StoredNativeChatComposerDraft) => ({
     ...base,
     ...add(base, placed),
-    ...selection
+    ...additionMetadata(base, placed)
   })
   const result = add(current, placed)
   updateNativeChatComposerDraft(
     scopeKey,
     {
       ...result,
-      ...selection,
+      ...additionMetadata(current, placed),
       ...(owner ? { owner } : {})
     },
     'immediate',

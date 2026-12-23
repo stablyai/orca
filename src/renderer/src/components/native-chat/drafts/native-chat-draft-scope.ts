@@ -2,7 +2,7 @@ import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { NativeChatComposerDraftOwner } from './native-chat-composer-draft-storage'
 
-export const PENDING_CREATION_PREFIX = 'pending-worktree-creation:'
+const PENDING_CREATION_PREFIX = 'pending-worktree-creation:'
 export const STRUCTURED_AGENT_SESSION_DRAFT_SCOPE_PREFIX = 'agent-session:'
 export const BOT_ITEM_COMMENT_DRAFT_SCOPE_PREFIX = 'bot-item-comment:'
 export const BOT_GROUP_DRAFT_SCOPE_PREFIX = 'bot-group:'
@@ -42,9 +42,14 @@ export function parseDraftPane(scope: string) {
     : parsePaneKey(scope)
 }
 
+export function launchTransferId(source: string, to: string): string {
+  return `launch-move-${pendingCreationId(source)}:${to}`
+}
+
 export type LaunchMoveTarget = {
   readonly destinationScope: string
-  readonly owner?: NativeChatComposerDraftOwner
+  readonly owner: NativeChatComposerDraftOwner
+  readonly transferId: string
 }
 
 export function parseDraftOwner(value: unknown): NativeChatComposerDraftOwner | undefined {
@@ -77,11 +82,13 @@ export function parseLaunchMoveTarget(value: unknown): LaunchMoveTarget | undefi
   if (
     typeof destinationScope !== 'string' ||
     !structuredAgentSessionIdOfDraftScope(destinationScope) ||
-    ('owner' in value && value.owner !== undefined && !owner)
+    !owner ||
+    !('transferId' in value) ||
+    typeof value.transferId !== 'string'
   ) {
     return
   }
-  return { destinationScope, ...(owner ? { owner } : {}) }
+  return { destinationScope, owner, transferId: value.transferId }
 }
 
 /** A pane key is `<tabId>:<leaf>`; the leaf is a UUID, while a tab id may hold ':' itself. */

@@ -23398,9 +23398,6 @@
         "otherDevice": "başka bir cihaz"
       },
       "notices": {
-        "restoreDraft": "Geri yükle",
-        "discardDraft": "At",
-        "launchDraft": "Çalışma ağacı oluşturulurken gönderilmemiş taslak",
         "contextCleared": "Bağlam temizlendi",
         "compaction": "Bağlam sıkıştırıldı",
         "details": "Ayrıntılar",

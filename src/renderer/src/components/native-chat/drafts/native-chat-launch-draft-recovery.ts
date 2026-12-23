@@ -1,19 +1,23 @@
+import * as launches from '@/lib/agent-session/launch/structured-agent-session-launch-persistence'
+import { savedForm } from './native-chat-composer-draft-saved-form'
 import {
   dirtyScopes,
-  installNativeChatDraftRecord,
   hasLocalChange,
+  installNativeChatDraftRecord,
+  load,
   nextSavedAt,
   notifyDraftAppend,
   notifyScope,
   reconcileRestoredImageChecks,
   records,
-  resolveNativeChatComposerDraftOwner
+  resolveNativeChatComposerDraftOwner,
+  unconfirmed
 } from './native-chat-composer-draft-memory'
 import {
   broadcastDraft,
+  flushNativeChatComposerDrafts,
   nativeChatComposerDraftWriteSettled,
-  persistNativeChatComposerDraft,
-  trackDraftWrite
+  persistNativeChatComposerDraft
 } from './native-chat-composer-draft-persistence'
 import {
   nativeChatComposerDraftStorage,
@@ -22,287 +26,211 @@ import {
   type StoredNativeChatComposerDraft as Draft
 } from './native-chat-composer-draft-storage'
 import {
-  pruneNativeChatComposerDraftJournal,
+  pruneNativeChatComposerDraftJournal as prune,
+  snapshotNativeChatComposerDraftJournal,
   type NativeChatComposerDraftJournalSnapshot
 } from './native-chat-composer-draft-journal'
+import { noteRestoredNativeChatDraft } from './native-chat-draft-attachment-staging'
 import {
-  moveNativeChatStagedFiles,
-  noteRestoredNativeChatDraft
-} from './native-chat-draft-attachment-staging'
-import {
+  launchTransferId,
   pendingCreationId,
-  structuredAgentSessionIdOfDraftScope as sessionId
+  structuredAgentSessionIdOfDraftScope as sessionId,
+  type LaunchMoveTarget
 } from './native-chat-draft-scope'
-import { sameNativeChatComposerDraftDocument } from './native-chat-composer-draft-comparison'
 import { joinPaneDrafts } from './native-chat-pane-draft-rebase'
-import * as launches from './native-chat-launch-draft-checkpoint'
-import type { StrandedLaunchDraftOffer as Offer } from './native-chat-launch-draft-checkpoint'
+import {
+  holdPendingCreationDraft,
+  launchTargets,
+  recoveringChats,
+  withIdleLaunchDraft
+} from './native-chat-launch-draft-checkpoint'
 
-type RecoveryContext = {
-  hasLiveCreation: (creationId: string) => boolean
-  hasLiveDestinationSession: (id: string, owner?: Owner) => boolean
-  isDestinationSessionCancelled: (id: string) => boolean
+function sameOwner(a: Owner | undefined, b: Owner): boolean {
+  return a?.executionHostId === b.executionHostId && a.workspaceId === b.workspaceId
 }
 
-let context: RecoveryContext | undefined
-const moving = new Set<string>()
-
-export function configureLaunchDraftRecovery(next: RecoveryContext): void {
-  context = next
-}
-
-/** Save the address on the source before waiting for the destination composer to mount. */
 export function preparePendingLaunchDraftMove(
-  scope: string,
-  destinationScope: string,
-  owner?: Owner
-): boolean {
-  if (!pendingCreationId(scope) || !sessionId(destinationScope)) {
-    return false
-  }
-  const draft = records.get(scope)
-  const previous = draft?.launchMoveTarget
-  if (
-    previous?.destinationScope !== destinationScope ||
-    previous.owner?.workspaceId !== owner?.workspaceId ||
-    previous.owner?.executionHostId !== owner?.executionHostId
-  ) {
-    const launchMoveTarget = { destinationScope, ...(owner ? { owner } : {}) }
-    const hasInput = !!(draft?.text || draft?.images.length || draft?.targetSelection)
-    if (draft && hasInput) {
-      installNativeChatDraftRecord(scope, {
-        ...draft,
-        launchMoveTarget,
-        savedAt: nextSavedAt(draft.savedAt)
-      })
-      persistNativeChatComposerDraft(scope, 'immediate')
-    }
-    launches.setLaunchMoveTarget(scope, launchMoveTarget, hasInput)
-  } else if (dirtyScopes.has(scope)) {
-    persistNativeChatComposerDraft(scope, 'immediate')
-  }
-  return hasLocalChange(scope)
-}
-
-export function clearPendingLaunchDraftMove(scope: string): void {
-  launches.setLaunchMoveTarget(scope)
-  const draft = records.get(scope)
-  if (draft?.launchMoveTarget) {
-    const { launchMoveTarget: _, ...rest } = draft
-    installNativeChatDraftRecord(scope, { ...rest, savedAt: nextSavedAt(draft.savedAt) })
-    persistNativeChatComposerDraft(scope, 'immediate')
-  }
-}
-
-function merge(destination: Draft | null, input: Draft, owner?: Owner): Draft {
-  const { launchMoveTarget: _, ...source } = input
-  const text = source.text.trim()
-  const present =
-    destination &&
-    (source.images.length
-      ? source.images.every(({ id }) => destination.images.some((image) => image.id === id)) &&
-        destination.text.includes(text)
-      : text &&
-        destination.text.trimEnd().endsWith(text) &&
-        (!source.document ||
-          !destination.document ||
-          sameNativeChatComposerDraftDocument(source.document, destination.document)))
-  const draft = present ? destination : joinPaneDrafts(destination, source)
-  return { ...draft, owner: destination?.owner ?? owner ?? source.owner }
-}
-
-function forgetSource(scope: string, draft: Draft): void {
-  launches.forgetLaunchDraftOffer(scope)
-  launches.releasePendingCreationDraft(scope)
-  installNativeChatDraftRecord(scope)
-  noteRestoredNativeChatDraft(scope)
-  reconcileRestoredImageChecks(scope, [])
-  pruneNativeChatComposerDraftJournal(scope, draft.savedAt)
-  notifyScope(scope)
-  broadcastDraft(scope)
-}
-
-function current(offer: Offer): boolean {
-  return (
-    records.get(offer.sourceScope) === offer.draft && !context?.hasLiveCreation(offer.creationId)
-  )
-}
-
-async function commit(offer: Offer, to: string, owner?: Owner): Promise<boolean> {
-  const { sourceScope: from, draft } = offer
-  const before = records.get(to)
-  const editing = hasLocalChange(to)
-  const receipt = `launch-move-${offer.creationId}:${to}`
-  let result: Draft | null | undefined
-  let stale = false
-  let applied = false
-  await nativeChatComposerDraftStorage().update(
-    to,
-    (stored, sources, committed) => {
-      const source = parseDraft(sources.get(from))
-      if (!source || source.savedAt !== draft.savedAt || !current(offer)) {
-        stale = !source
-        return
-      }
-      const destination = parseDraft(stored)
-      if (
-        destination?.owner &&
-        (!launches.canRestoreLaunchDraft(offer, destination.owner) ||
-          (owner && destination.owner.executionHostId !== owner.executionHostId))
-      ) {
-        return
-      }
-      if (committed.has(receipt)) {
-        applied = true
-        result = destination
-      } else {
-        const merged = merge(destination, source, owner)
-        result = { ...merged, savedAt: nextSavedAt(merged.savedAt) }
-      }
-      return result
-    },
-    [from],
-    [receipt]
-  )
-  if (!current(offer)) {
-    return false
-  }
-  if (result === undefined) {
-    if (stale) {
-      forgetSource(from, draft)
-    }
-    return false
-  }
-  const live = records.get(to)
-  if (result && !applied) {
-    const changed = editing || live !== before
-    const installed = changed
-      ? { ...merge(live ?? null, draft, owner), savedAt: nextSavedAt(result.savedAt) }
-      : result
-    moveNativeChatStagedFiles(from, to)
-    noteRestoredNativeChatDraft(to, installed)
-    reconcileRestoredImageChecks(to, installed.images, live?.images ?? [])
-    installNativeChatDraftRecord(to, installed)
-    if (changed) {
-      persistNativeChatComposerDraft(to, 'immediate')
-    }
-    if (live && installed.text !== live.text) {
-      notifyDraftAppend(to, draft, live)
-    }
-  }
-  forgetSource(from, draft)
-  notifyScope(to)
-  broadcastDraft(to)
-  return true
-}
-
-function restore(offer: Offer, to: string, owner?: Owner): Promise<boolean> {
-  const from = offer.sourceScope
-  if (!sessionId(to) || !launches.canRestoreLaunchDraft(offer, owner) || moving.has(from)) {
-    return Promise.resolve(false)
-  }
-  const pending = Promise.all([from, to].map(nativeChatComposerDraftWriteSettled))
-    .then(
-      (saved) =>
-        saved.every(Boolean) &&
-        launches.withIdleLaunchDraft(from, async () => {
-          if (!current(offer) || hasLocalChange(from)) {
-            return false
-          }
-          return commit(offer, to, owner)
-        })
-    )
-    .catch(() => false)
-    .finally(() => moving.delete(from))
-  moving.add(from)
-  trackDraftWrite(to, pending)
-  return pending
-}
-
-export function restoreStrandedLaunchDraft(
   from: string,
   to: string,
   owner?: Owner
-): Promise<boolean> {
-  const offer = launches.launchDraftOffer(from)
-  return offer ? restore(offer, to, owner) : Promise.resolve(false)
-}
-
-export async function dismissStrandedLaunchDraft(scope: string): Promise<void> {
-  const offer = launches.launchDraftOffer(scope)
-  if (!offer || moving.has(scope)) {
+): LaunchMoveTarget | undefined {
+  if (!pendingCreationId(from) || !sessionId(to) || !owner) {
     return
   }
-  await launches
-    .withIdleLaunchDraft(scope, async () => {
-      if (!current(offer)) {
-        return false
-      }
-      await nativeChatComposerDraftStorage().remove([scope])
-      forgetSource(scope, offer.draft)
-      return true
-    })
-    .catch(() => false)
-}
-
-async function tryTarget(offer: Offer): Promise<boolean> {
-  const { target, owner } = offer
-  const id = target && sessionId(target.destinationScope)
-  if (!target || !id || context?.isDestinationSessionCancelled(id)) {
-    return false
-  }
-  const to = target.destinationScope
-  if (context && !context.hasLiveDestinationSession(id, owner)) {
-    return false
-  }
-  return restore(offer, to, resolveNativeChatComposerDraftOwner(to) ?? owner)
-}
-
-export async function recoverStrandedLaunchDrafts(next: RecoveryContext): Promise<void> {
-  configureLaunchDraftRecovery(next)
-  for (const offer of launches.strandedLaunchDrafts()) {
-    if (next.hasLiveCreation(offer.creationId)) {
-      launches.forgetLaunchDraftOffer(offer.sourceScope)
-    } else {
-      await tryTarget(offer)
-    }
-  }
-}
-
-export async function recoverLoadedLaunchDrafts(
-  journal: NativeChatComposerDraftJournalSnapshot
-): Promise<void> {
-  for (const [sourceScope, draft] of records) {
-    const offer = launches.savedLaunchDraft(sourceScope, draft, journal)
-    if (!offer || !current(offer)) {
-      continue
-    }
-    const empty = !draft.text && !draft.images.length && !draft.targetSelection
-    if (!empty && (await tryTarget(offer))) {
-      continue
-    }
-    await launches
-      .withIdleLaunchDraft(sourceScope, async () => {
-        if (!current(offer)) {
-          return false
-        }
-        if (empty) {
-          await nativeChatComposerDraftStorage().remove([sourceScope])
-          forgetSource(sourceScope, draft)
-          return true
-        }
-        launches.offerLaunchDraft(offer)
-        return true
+  holdPendingCreationDraft(from)
+  const draft = records.get(from)
+  const target = { destinationScope: to, owner, transferId: launchTransferId(from, to) }
+  launchTargets.set(from, target)
+  if (draft) {
+    const prior = draft.launchMoveTarget
+    if (prior?.transferId !== target.transferId || !sameOwner(prior.owner, owner)) {
+      installNativeChatDraftRecord(from, {
+        ...draft,
+        launchMoveTarget: target,
+        savedAt: nextSavedAt(draft.savedAt)
       })
-      .catch(() => false)
+      dirtyScopes.add(from)
+    }
+    if (dirtyScopes.has(from)) {
+      persistNativeChatComposerDraft(from, 'immediate')
+    }
   }
-  await launches.pruneOrphanLaunchHints(
-    (scope, id) => records.has(scope) || !!context?.hasLiveCreation(id)
+  return target
+}
+
+function merge(destination: Draft | null, source: Draft, target: LaunchMoveTarget): Draft {
+  const { launchMoveTarget: _, ...merged } = joinPaneDrafts(destination, {
+    ...source,
+    launchMoveTarget: target
+  })
+  return {
+    ...merged,
+    savedAt: nextSavedAt(merged.savedAt),
+    targetSelection: destination?.targetSelection ?? source.targetSelection,
+    owner: destination?.owner ?? target.owner ?? source.owner
+  }
+}
+
+function live(target: LaunchMoveTarget): boolean {
+  const id = sessionId(target.destinationScope)
+  return (
+    !!id &&
+    !launches.hasStructuredAgentLaunchCancellationTombstonePersisted(id) &&
+    sameOwner(resolveNativeChatComposerDraftOwner(target.destinationScope), target.owner)
   )
 }
 
-export function resetLaunchDraftRecoveryForTests(): void {
-  context = undefined
-  moving.clear()
-  launches.resetLaunchDraftCheckpointsForTests()
+async function commit(from: string, target: LaunchMoveTarget, journal?: Draft): Promise<void> {
+  const { destinationScope: to, owner, transferId } = target
+  const source = records.get(from)
+  if (!live(target) || recoveringChats.has(to) || unconfirmed.has(to) || hasLocalChange(from)) {
+    return
+  }
+  // Hold subsequent writes until the transaction has incorporated the latest local edit.
+  recoveringChats.add(to)
+  try {
+    let result: Draft | null | undefined
+    let base: Draft | undefined
+    let contribution: Draft | undefined
+    await nativeChatComposerDraftStorage().update(
+      to,
+      (stored, sources, committed) => {
+        const saved = parseDraft(sources.get(from))
+        const destination = parseDraft(stored)
+        if (
+          !live(target) ||
+          records.get(from) !== source ||
+          saved?.savedAt !== source?.savedAt ||
+          (destination?.owner && !sameOwner(destination.owner, owner))
+        ) {
+          return
+        }
+        base = records.get(to)
+        const latest = hasLocalChange(to) ? (base ?? null) : destination
+        if (committed.has(transferId) || destination?.launchReceipt === transferId) {
+          result = latest
+        } else {
+          contribution = journal ?? saved ?? undefined
+          if (!contribution) {
+            return
+          }
+          result = merge(latest, contribution, target)
+        }
+        return result ? savedForm(result) : null
+      },
+      [from],
+      [transferId]
+    )
+    if (result === undefined) {
+      return
+    }
+    const current = records.get(to)
+    if (current === base) {
+      dirtyScopes.delete(to)
+    } else {
+      result = contribution ? merge(current ?? null, contribution, target) : (current ?? null)
+    }
+    if (records.get(from) === source) {
+      installNativeChatDraftRecord(from)
+      noteRestoredNativeChatDraft(from)
+      reconcileRestoredImageChecks(from, [])
+      if (source) {
+        prune(from, source.savedAt)
+      }
+      notifyScope(from)
+      broadcastDraft(from)
+    }
+    if (journal) {
+      prune(to, journal.savedAt)
+    }
+    noteRestoredNativeChatDraft(to, result ?? undefined)
+    reconcileRestoredImageChecks(to, result?.images ?? [], current?.images ?? [])
+    installNativeChatDraftRecord(to, result ?? undefined)
+    if (current && contribution && result?.text !== current.text) {
+      notifyDraftAppend(to, { ...contribution, transferId }, current)
+    }
+    notifyScope(to)
+    broadcastDraft(to)
+  } finally {
+    recoveringChats.delete(to)
+    if (dirtyScopes.has(to)) {
+      flushNativeChatComposerDrafts()
+    }
+  }
+}
+
+// Drafts and restored chat tabs can arrive in either order.
+export async function recoverLoadedLaunchDrafts(
+  entries: NativeChatComposerDraftJournalSnapshot = snapshotNativeChatComposerDraftJournal(),
+  expiring?: Map<string, number>
+): Promise<void> {
+  if (!load.hydrated) {
+    return
+  }
+  const moves = new Map<string, { target: LaunchMoveTarget; journal?: Draft }>()
+  for (const [from, { launchMoveTarget: target }] of records) {
+    if (
+      target &&
+      pendingCreationId(from) &&
+      target.transferId === launchTransferId(from, target.destinationScope)
+    ) {
+      moves.set(from, { target })
+    }
+  }
+  for (const entry of entries) {
+    if (!('addition' in entry)) {
+      continue
+    }
+    const { launchSource: from, transferId, owner } = entry.addition
+    const to = entry.scopeKey
+    if (!from || !owner || transferId !== launchTransferId(from, to) || !sessionId(to)) {
+      continue
+    }
+    const saved = records.get(from)
+    if (
+      saved &&
+      (saved.savedAt > entry.at ||
+        (saved.launchMoveTarget &&
+          (saved.launchMoveTarget.transferId !== transferId ||
+            !sameOwner(saved.launchMoveTarget.owner, owner))))
+    ) {
+      continue
+    }
+    const journal = parseDraft({ ...entry.addition, savedAt: entry.at })
+    if (journal) {
+      moves.set(from, { target: { destinationScope: to, owner, transferId }, journal })
+    }
+  }
+  for (const [from, { target, journal }] of moves) {
+    const to = target.destinationScope
+    // An unresolved source may outlive the normal receipt retention window.
+    expiring?.delete(target.transferId)
+    if (!live(target)) {
+      continue
+    }
+    const saved = await Promise.all([from, to].map(nativeChatComposerDraftWriteSettled))
+    if (saved.every(Boolean)) {
+      await withIdleLaunchDraft(from, () => commit(from, target, journal)).catch(() => {})
+    }
+  }
 }

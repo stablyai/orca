@@ -296,7 +296,7 @@ export function hydrateNativeChatComposerDrafts(): Promise<void> {
     const storage = nativeChatComposerDraftStorage()
     const receipts = new Map<string, number>()
     applyLoaded(await storage.loadAll(receipts), readAtSequence, journal, receipts)
-    await recoverLoadedLaunchDrafts(journal)
+    await recoverLoadedLaunchDrafts(journal, receipts)
     if (receipts.size) {
       const stale = expiredPaneDraftReceipts(receipts, journal)
       if (stale.length) {

@@ -23312,9 +23312,6 @@
         "showDiff": "Mostrar diff: {{path}}"
       },
       "notices": {
-        "restoreDraft": "Restaurar",
-        "discardDraft": "Descartar",
-        "launchDraft": "Borrador sin enviar de la creación de un worktree",
         "contextCleared": "Contexto borrado",
         "compaction": "Contexto compactado",
         "details": "Detalles",

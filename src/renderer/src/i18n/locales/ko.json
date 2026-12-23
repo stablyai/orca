@@ -22805,9 +22805,6 @@
         "otherDevice": "다른 기기"
       },
       "notices": {
-        "restoreDraft": "복원",
-        "discardDraft": "버리기",
-        "launchDraft": "워크트리 생성 중 보내지 않은 초안",
         "contextCleared": "컨텍스트 지워짐",
         "compaction": "컨텍스트가 압축됨",
         "details": "세부 정보",

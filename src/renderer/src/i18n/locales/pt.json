@@ -24383,9 +24383,6 @@
         "otherDevice": "outro dispositivo"
       },
       "notices": {
-        "restoreDraft": "Restaurar",
-        "discardDraft": "Descartar",
-        "launchDraft": "Rascunho não enviado ao criar um worktree",
         "compaction": "Contexto compactado",
         "details": "Detalhes",
         "plan": "Plano",

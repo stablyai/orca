@@ -23425,9 +23425,6 @@
         "otherDevice": "其他裝置"
       },
       "notices": {
-        "restoreDraft": "還原",
-        "discardDraft": "捨棄",
-        "launchDraft": "建立工作樹時未傳送的草稿",
         "contextCleared": "上下文已清除",
         "compaction": "已壓縮上下文",
         "details": "詳情",

@@ -108,11 +108,14 @@ function persist(scopeKey: string): void {
   }
   unconfirmed.set(scopeKey, change)
   const storage = nativeChatComposerDraftStorage()
+  const receipt =
+    draft?.launchReceipt ??
+    (draft && !change.retire && !replay ? paneEdits.firstPaneDraftWrite(record) : undefined)
   const write =
     change.retire || replay
       ? writeMovedPaneDraft(scopeKey, change, replay)
       : draft
-        ? storage.write(scopeKey, draft, paneEdits.firstPaneDraftWrite(record))
+        ? storage.write(scopeKey, draft, receipt)
         : storage.remove([scopeKey])
   const written = write.then(
     () => {
@@ -125,10 +128,10 @@ function persist(scopeKey: string): void {
     }
   )
   paneEdits.paneWrites.set(change, written)
-  trackDraftWrite(scopeKey, written)
+  track(scopeKey, written)
 }
 
-export function trackDraftWrite(scopeKey: string, written: Promise<boolean>): void {
+function track(scopeKey: string, written: Promise<boolean>): void {
   inFlight.add(written)
   const pending = scopeWrites.get(scopeKey) ?? new Set()
   scopeWrites.set(scopeKey, pending)
@@ -148,7 +151,7 @@ export function flushNativeChatComposerDrafts(): void {
     flushTimer = null
   }
   for (const scopeKey of dirtyScopes) {
-    if (deferredRemovals.has(scopeKey)) {
+    if (deferredRemovals.has(scopeKey) || launches.recoveringChats.has(scopeKey)) {
       continue
     }
     dirtyScopes.delete(scopeKey)
@@ -188,17 +191,17 @@ function appendBeforeLoad(scopeKey: string, append: DraftAppend): void {
   load.appendSequence += 1
   const entry: AppendBeforeLoad = { sequence: load.appendSequence, append, committed: false }
   load.appendsBeforeLoad.set(scopeKey, [...(load.appendsBeforeLoad.get(scopeKey) ?? []), entry])
-  const owner = records.get(scopeKey)?.owner
-  const appendedAt = records.get(scopeKey)?.savedAt ?? 0
+  const { owner, savedAt: appendedAt = 0, launchReceipt } = records.get(scopeKey) ?? {}
   const empty: StoredNativeChatComposerDraft = { text: '', images: [], savedAt: 0 }
-  const written = nativeChatComposerDraftStorage()
-    .update(scopeKey, (stored) => {
-      const base = parseStoredNativeChatComposerDraft(stored) ?? empty
-      return savedForm({
-        ...append({ ...base, ...(base.owner || !owner ? {} : { owner }) }),
-        savedAt: nextSavedAt()
-      })
+  const merge = (stored: unknown) => {
+    const base = parseStoredNativeChatComposerDraft(stored) ?? empty
+    return savedForm({
+      ...append({ ...base, ...(base.owner || !owner ? {} : { owner }) }),
+      savedAt: nextSavedAt()
     })
+  }
+  const written = nativeChatComposerDraftStorage()
+    .update(scopeKey, merge, [], launchReceipt ? [launchReceipt] : [])
     .then(
       () => {
         entry.committed = true
@@ -214,7 +217,7 @@ function appendBeforeLoad(scopeKey: string, append: DraftAppend): void {
         return false
       }
     )
-  trackDraftWrite(scopeKey, written)
+  track(scopeKey, written)
 }
 
 /** Coalesce deferred typing; persist immediate edits now, with pre-hydration edits replacing and appends replaying over loaded drafts. */
@@ -267,13 +270,9 @@ function adoptForeignChange(message: unknown): void {
         return
       }
       const draft = parseStoredNativeChatComposerDraft(value)
-      reconcileRestoredImageChecks(
-        scopeKey,
-        draft?.images ?? [],
-        records.get(scopeKey)?.images ?? []
-      )
+      const before = records.get(scopeKey)
+      reconcileRestoredImageChecks(scopeKey, draft?.images ?? [], before?.images ?? [])
       installNativeChatDraftRecord(scopeKey, draft ?? undefined)
-      launches.forgetLaunchDraftOffer(scopeKey)
       notifyScope(scopeKey)
     })
     .catch(() => {})
@@ -325,6 +324,7 @@ export function resetNativeChatComposerDraftPersistenceForTests(): void {
     window.removeEventListener('beforeunload', journalUnconfirmed)
     document.removeEventListener('visibilitychange', journalWhenHidden)
   }
+  launches.resetLaunchDraftRecoveryForTests()
   inFlight.clear()
   scopeWrites.clear()
 }
