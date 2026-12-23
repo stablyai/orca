@@ -272,13 +272,8 @@ export default function IpynbViewer({
                       }
                       cell={cell}
                       source={source}
-                      canEdit={cell.editable}
-                      active={cell.editable && editingCellKey === cellKey}
-                      onActivate={() => {
-                        if (cell.editable) {
-                          setEditingCellKey(cellKey)
-                        }
-                      }}
+                      active={editingCellKey === cellKey}
+                      onActivate={() => setEditingCellKey(cellKey)}
                       onDeactivate={() =>
                         setEditingCellKey((current) => (current === cellKey ? null : current))
                       }

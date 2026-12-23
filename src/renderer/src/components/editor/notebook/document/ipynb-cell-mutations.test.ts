@@ -108,103 +108,34 @@ it('preserves every byte outside the edited cell source, including exact numbers
   expect(edited).toBe(content.replace('["old"]', '["changed"]'))
 })
 
-describe('protected cells (editable/deletable metadata)', () => {
-  const protectedNotebook = JSON.stringify({
-    nbformat: 4,
-    nbformat_minor: 5,
-    metadata: {},
-    cells: [
-      {
-        id: 'instructions',
-        cell_type: 'markdown',
-        metadata: { editable: false, deletable: false },
-        source: ['Write your answer in the next cell.']
-      },
-      {
-        id: 'answer',
-        cell_type: 'markdown',
-        metadata: {},
-        source: ['My answer']
-      }
-    ]
-  })
-
-  it('parses the editable and deletable flags onto cells', () => {
-    const cells = parseIpynb(protectedNotebook).cells
-    expect(cells[0].editable).toBe(false)
-    expect(cells[0].deletable).toBe(false)
-    expect(cells[1].editable).toBe(true)
-    expect(cells[1].deletable).toBe(true)
-  })
-
-  it('keeps a protected cell source and type through an edit', () => {
-    const next = updateIpynbCellSource(protectedNotebook, 0, 'Overwritten')
-    expect(parseIpynb(next).cells[0].source).toBe('Write your answer in the next cell.')
-    expect(parseIpynb(next).cells[0].kind).toBe('markdown')
-  })
-
-  it('still edits an unprotected cell in the same notebook', () => {
-    const next = updateIpynbCellSource(protectedNotebook, 1, 'Updated answer')
-    expect(parseIpynb(next).cells[1].source).toBe('Updated answer')
-    expect(parseIpynb(next).cells[0].source).toBe('Write your answer in the next cell.')
-  })
-
-  it('keeps a protected cell through a delete', () => {
-    const next = deleteIpynbCell(protectedNotebook, 0)
-    const cells = parseIpynb(next).cells
-    expect(cells.some((cell) => cell.id === 'instructions')).toBe(true)
-    expect(cells.map((cell) => cell.id)).toEqual(['instructions', 'answer'])
-  })
-
-  it('still deletes an unprotected cell in the same notebook', () => {
-    const next = deleteIpynbCell(protectedNotebook, 1)
-    expect(parseIpynb(next).cells.map((cell) => cell.id)).toEqual(['instructions'])
-  })
-
-  it('deletes a non-editable cell whose deletable flag is unset', () => {
-    const content = JSON.stringify({
+describe('cells protected by editable/deletable metadata', () => {
+  const notebookWith = (...metadata: Record<string, boolean>[]): string =>
+    JSON.stringify({
       nbformat: 4,
       nbformat_minor: 5,
       metadata: {},
-      cells: [
-        {
-          id: 'locked-text',
-          cell_type: 'markdown',
-          metadata: { editable: false },
-          source: ['Read me']
-        },
-        { id: 'free', cell_type: 'markdown', metadata: {}, source: ['Type here'] }
-      ]
+      cells: metadata.map((entry, index) => ({
+        id: `cell-${index}`,
+        cell_type: 'markdown',
+        metadata: entry,
+        source: ['Read me']
+      }))
     })
-    expect(parseIpynb(deleteIpynbCell(content, 0)).cells.map((cell) => cell.id)).toEqual(['free'])
+
+  it('leaves the file untouched by an edit, a type change or a delete', () => {
+    const content = notebookWith({ editable: false, deletable: false }, {})
+    expect(updateIpynbCellSource(content, 0, 'Overwritten')).toBe(content)
+    expect(updateIpynbCellKind(content, 0, 'code')).toBe(content)
+    expect(deleteIpynbCell(content, 0)).toBe(content)
   })
 
-  it('keeps a single remaining protected notebook cell from being replaced', () => {
-    const content = JSON.stringify({
-      nbformat: 4,
-      nbformat_minor: 5,
-      metadata: {},
-      cells: [
-        {
-          id: 'only',
-          cell_type: 'code',
-          metadata: { deletable: false },
-          source: ['keep = True']
-        }
-      ]
-    })
-    const next = deleteIpynbCell(content, 0)
-    const cells = parseIpynb(next).cells
-    expect(cells).toHaveLength(1)
-    expect(cells[0].id).toBe('only')
-    expect(cells[0].source).toBe('keep = True')
-    expect(cells[0].kind).toBe('code')
+  it('does not replace a sole protected cell with an empty one', () => {
+    const content = notebookWith({ deletable: false })
+    expect(deleteIpynbCell(content, 0)).toBe(content)
   })
 
-  it('keeps a protected cell type through a kind change but allows an editable one', () => {
-    expect(parseIpynb(updateIpynbCellKind(protectedNotebook, 0, 'code')).cells[0].kind).toBe(
-      'markdown'
-    )
-    expect(parseIpynb(updateIpynbCellKind(protectedNotebook, 1, 'code')).cells[1].kind).toBe('code')
+  it('still deletes a cell that is only protected from edits', () => {
+    const content = notebookWith({ editable: false }, {})
+    expect(parseIpynb(deleteIpynbCell(content, 0)).cells.map((cell) => cell.id)).toEqual(['cell-1'])
   })
 })

@@ -55,7 +55,6 @@ type IpynbCellSourceProps = {
   modelKey: string | null
   cell: IpynbCell
   source: string
-  canEdit?: boolean
   active: boolean
   onActivate: () => void
   onDeactivate: () => void
@@ -66,7 +65,6 @@ type CellPress = { x: number; y: number; previewScrollsX: boolean; replayMousePr
 
 export function IpynbCellSource(props: IpynbCellSourceProps): React.JSX.Element {
   const { cell, source, active, onActivate } = props
-  const canEdit = props.canEdit ?? cell.editable
   const [press, setPress] = useState<CellPress | null>(null)
   const pressedByTouchRef = useRef(false)
   const activate = (nextPress: CellPress | null): void => {
@@ -80,15 +78,18 @@ export function IpynbCellSource(props: IpynbCellSourceProps): React.JSX.Element 
     }
   }
 
-  if ((!active || !canEdit) && cell.kind === 'markdown') {
+  if (cell.kind === 'markdown' && (!active || !cell.editable)) {
     return (
       <div
-        role={canEdit ? 'button' : undefined}
-        // Why a tabIndex even when protected: Shift+Enter walks focus to the next [tabindex="0"].
+        role={cell.editable ? 'button' : undefined}
+        // Protected cells stay focusable: Shift+Enter walks to the next [tabindex="0"].
         tabIndex={0}
-        className="min-h-8 cursor-text rounded-md px-3 py-1 outline-none focus-visible:ring-1 focus-visible:ring-ring"
-        onDoubleClick={canEdit ? () => activate(null) : undefined}
-        onKeyDown={canEdit ? activateOnKeyDown : undefined}
+        className={cn(
+          'min-h-8 rounded-md px-3 py-1 outline-none focus-visible:ring-1 focus-visible:ring-ring',
+          cell.editable && 'cursor-text'
+        )}
+        onDoubleClick={cell.editable ? () => activate(null) : undefined}
+        onKeyDown={cell.editable ? activateOnKeyDown : undefined}
       >
         <IpynbCellAttachments attachments={cell.attachments}>
           <IpynbMarkdownCell source={source} components={IPYNB_MARKDOWN_CELL_COMPONENTS} />
@@ -99,43 +100,32 @@ export function IpynbCellSource(props: IpynbCellSourceProps): React.JSX.Element 
 
   return (
     <div className="ipynb-code-surface code-editor-colors overflow-hidden rounded-md border border-border bg-muted/60 focus-within:border-ring">
-      {active && canEdit ? (
+      {active ? (
         <IpynbSourceEditor {...props} press={press} />
       ) : (
         <div
-          role={canEdit ? 'button' : undefined}
-          // Why a tabIndex even when protected: Shift+Enter walks focus to the next [tabindex="0"].
+          role="button"
           tabIndex={0}
-          className="outline-none"
+          className="cursor-text outline-none"
           // Activate on press before the previous cell collapses and moves the click target.
-          onMouseDown={
-            canEdit
-              ? (event) => {
-                  if (event.button === 0) {
-                    event.preventDefault()
-                    const preview = event.currentTarget.firstElementChild
-                    activate({
-                      x: event.clientX,
-                      y: event.clientY,
-                      // Raw cells wrap in Monaco, so only code cells gain a horizontal scrollbar.
-                      previewScrollsX:
-                        cell.kind === 'code' &&
-                        !!preview &&
-                        preview.scrollWidth > preview.clientWidth,
-                      replayMousePress: shouldReplayMousePress(event, pressedByTouchRef.current)
-                    })
-                  }
-                }
-              : undefined
-          }
-          onPointerDown={
-            canEdit
-              ? (event) => {
-                  pressedByTouchRef.current = event.pointerType === 'touch'
-                }
-              : undefined
-          }
-          onKeyDown={canEdit ? activateOnKeyDown : undefined}
+          onMouseDown={(event) => {
+            if (event.button === 0) {
+              event.preventDefault()
+              const preview = event.currentTarget.firstElementChild
+              activate({
+                x: event.clientX,
+                y: event.clientY,
+                // Raw cells wrap in Monaco, so only code cells gain a horizontal scrollbar.
+                previewScrollsX:
+                  cell.kind === 'code' && !!preview && preview.scrollWidth > preview.clientWidth,
+                replayMousePress: shouldReplayMousePress(event, pressedByTouchRef.current)
+              })
+            }
+          }}
+          onPointerDown={(event) => {
+            pressedByTouchRef.current = event.pointerType === 'touch'
+          }}
+          onKeyDown={activateOnKeyDown}
         >
           <IpynbCodePreview source={source} language={cell.language} />
         </div>
@@ -251,6 +241,7 @@ function IpynbSourceEditor({
     const editorInstance = monaco.editor.create(container, {
       dropIntoEditor: { enabled: false },
       model,
+      readOnly: !cell.editable,
       automaticLayout: true,
       // Match preview geometry; the decorations lane supplies the inset without a gutter.
       ...typographyOptions,
@@ -372,6 +363,7 @@ function IpynbSourceEditor({
     lineHeightRef.current = typographyOptions.lineHeight
     editorInstance.updateOptions({
       ...typographyOptions,
+      readOnly: !cell.editable,
       wordWrap: cell.kind === 'code' ? 'off' : 'on'
     })
     syncingSourceRef.current = true
@@ -381,7 +373,7 @@ function IpynbSourceEditor({
       syncingSourceRef.current = false
     }
     fitHeightRef.current?.()
-  }, [source, cell.language, cell.kind, typographyOptions])
+  }, [source, cell.language, cell.kind, cell.editable, typographyOptions])
 
   return <div ref={containerRef} />
 }
