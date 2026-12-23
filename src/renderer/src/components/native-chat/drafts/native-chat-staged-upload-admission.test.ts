@@ -1,0 +1,310 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  releaseNativeChatStagedFiles,
+  stageNativeChatDraftFile,
+  startNativeChatStagedUploads
+} from './native-chat-draft-attachment-staging'
+import {
+  getNativeChatStagedUploadState,
+  retryNativeChatStagedUpload
+} from './native-chat-staged-uploads'
+import { replaceRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import { toRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+// Evaluate the host-wait module (and the store it reads) at collection time, before the
+// per-test window stub is installed; its lazy load inside uploads would hang on store init.
+import './native-chat-staged-upload-host-wait'
+
+const PAIRED_ID = 'q10'
+const RELAYED_ID = toRelayedWslHostEnvironmentId({
+  pairedEnvironmentId: PAIRED_ID,
+  hostEnvironmentId: 'wsl:orca-qa'
+})
+
+const uploadMocks = vi.hoisted(() => ({
+  prepare: vi.fn(),
+  upload: vi.fn(),
+  abort: vi.fn()
+}))
+
+vi.mock('../attachments/uploads/native-chat-session-attachment-upload', () => ({
+  prepareNativeChatSessionAttachmentUpload: uploadMocks.prepare,
+  uploadNativeChatSessionAttachmentPaths: uploadMocks.upload,
+  abortNativeChatSessionAttachmentUpload: uploadMocks.abort
+}))
+
+const ownerState = vi.hoisted(() => ({ pairingRevision: 5 }))
+
+const ownerMocks = vi.hoisted(() => ({
+  resolve: vi.fn(),
+  resolveScope: vi.fn(() => undefined as unknown)
+}))
+
+vi.mock('../attachments/uploads/native-chat-attachment-owner', () => ({
+  resolveNativeChatRuntimeSessionAttachmentOwner: ownerMocks.resolve,
+  resolveNativeChatStructuredDraftAttachmentOwner: ownerMocks.resolveScope
+}))
+
+const host = vi.hoisted((): { state: string } => ({ state: 'connected' }))
+
+vi.mock('@/runtime/hosts/connections/runtime-host-connection-state', () => ({
+  runtimeHostConnectionStateForEntry: () => host.state
+}))
+
+type UploadResult = {
+  uploaded: { sourcePath: string; path: string }[]
+  skipped: never[]
+  failed: never[]
+}
+
+const deferredResult = () => Promise.withResolvers<UploadResult>()
+
+const uploaded = (sourcePath: string, path: string): UploadResult => ({
+  uploaded: [{ sourcePath, path }],
+  skipped: [],
+  failed: []
+})
+
+type TestOwner = {
+  environmentId: string
+  sessionId: string
+  pairingRevision: number
+}
+
+const targetFor = (owner: TestOwner) => ({
+  environmentId: owner.environmentId,
+  sessionId: owner.sessionId,
+  expectedEnvironmentPairingRevision: owner.pairingRevision,
+  expectedEnvironmentRuntimeId: `rt-${owner.pairingRevision}`
+})
+
+describe('native-chat staged upload admission', () => {
+  const scope = 'structured:session-1'
+  const path = '/tmp/admission.png'
+  const pendingTransfers = new Set<ReturnType<typeof deferredResult>>()
+  const owner = {
+    kind: 'runtime-session' as const,
+    sessionId: 'session-1',
+    environmentId: RELAYED_ID,
+    pairingRevision: 4
+  }
+
+  beforeEach(() => {
+    ownerState.pairingRevision = 5
+    ownerMocks.resolve.mockImplementation(
+      (session: { sessionId: string; runtimeEnvironmentId: string }) =>
+        ({
+          kind: 'runtime-session',
+          sessionId: session.sessionId,
+          environmentId: session.runtimeEnvironmentId,
+          pairingRevision: ownerState.pairingRevision
+        }) as never
+    )
+    ownerMocks.resolveScope.mockReturnValue(undefined)
+    uploadMocks.prepare.mockReset().mockImplementation(async (o: TestOwner) => ({
+      ok: true as const,
+      target: targetFor(o)
+    }))
+    uploadMocks.upload.mockReset()
+    uploadMocks.abort.mockReset()
+    host.state = 'reconnecting'
+    replaceRuntimeEnvironmentRevisions([{ id: PAIRED_ID, createdAt: 1, pairingRevision: 5 }], {
+      retired: [],
+      sameHost: [{ id: PAIRED_ID, fromRevision: 4, toRevision: 5 }]
+    })
+    vi.stubGlobal('window', {
+      api: {
+        fs: {
+          stat: vi.fn().mockResolvedValue({ isDirectory: false }),
+          onAgentSessionAttachmentUploadProgress: () => () => {}
+        }
+      }
+    })
+  })
+
+  afterEach(() => {
+    releaseNativeChatStagedFiles(scope)
+    // A failed assertion must not leave transfers pending and exhaust the upload queue.
+    pendingTransfers.forEach((transfer) => transfer.resolve(uploaded('', '')))
+    pendingTransfers.clear()
+    replaceRuntimeEnvironmentRevisions([])
+    vi.unstubAllGlobals()
+  })
+
+  const failStagedUpload = async (): Promise<void> => {
+    uploadMocks.upload.mockRejectedValueOnce(new Error('Link dropped'))
+    stageNativeChatDraftFile(scope, path)
+    await startNativeChatStagedUploads(scope, owner, [path])
+    await vi.waitFor(() =>
+      expect(getNativeChatStagedUploadState(path)).toMatchObject({ status: 'failed' })
+    )
+    uploadMocks.upload.mockReset()
+  }
+
+  it('serializes admission across send and retry transfers for one path', async () => {
+    await failStagedUpload()
+    const transfers = new Map<number, ReturnType<typeof deferredResult>>()
+    uploadMocks.upload.mockImplementation(
+      (_paths: string[], target: { expectedEnvironmentPairingRevision: number }) => {
+        const transfer = deferredResult()
+        pendingTransfers.add(transfer)
+        transfers.set(target.expectedEnvironmentPairingRevision, transfer)
+        return transfer.promise
+      }
+    )
+    const retryPrepare = Promise.withResolvers<unknown>()
+    uploadMocks.prepare.mockImplementation(async (o: TestOwner) =>
+      o.pairingRevision === 5 ? retryPrepare.promise : { ok: true as const, target: targetFor(o) }
+    )
+
+    retryNativeChatStagedUpload(path)
+    // The send flow starts its transfer while the retry is still preparing.
+    await startNativeChatStagedUploads(scope, { ...owner, pairingRevision: 6 }, [path])
+    expect(uploadMocks.upload).toHaveBeenCalledTimes(1)
+
+    retryPrepare.resolve({ ok: true, target: targetFor({ ...owner, pairingRevision: 5 }) })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    // Admission: the retry must not create a second transfer beside the send's.
+    expect(uploadMocks.upload).toHaveBeenCalledTimes(1)
+
+    transfers.get(6)?.resolve(uploaded(path, '/host/agent-session-attachments/u20/admission-6.png'))
+    await vi.waitFor(() => expect(uploadMocks.upload).toHaveBeenCalledTimes(2))
+    expect(uploadMocks.upload.mock.calls[1]?.[1]).toMatchObject({
+      environmentId: RELAYED_ID,
+      sessionId: 'session-1',
+      expectedEnvironmentPairingRevision: 5
+    })
+    transfers.get(5)?.resolve(uploaded(path, '/host/agent-session-attachments/u20/admission-5.png'))
+    await vi.waitFor(() => expect(getNativeChatStagedUploadState(path)).toBeUndefined())
+  })
+
+  it('lets only one of two waiting flows claim the path per transfer', async () => {
+    stageNativeChatDraftFile(scope, path)
+    const transfers = new Map<number, ReturnType<typeof deferredResult>>()
+    let active = 0
+    let maxActive = 0
+    uploadMocks.upload.mockImplementation(
+      (_paths: string[], target: { expectedEnvironmentPairingRevision: number }) => {
+        const transfer = deferredResult()
+        pendingTransfers.add(transfer)
+        transfers.set(target.expectedEnvironmentPairingRevision, transfer)
+        active += 1
+        maxActive = Math.max(maxActive, active)
+        void transfer.promise.then(
+          () => (active -= 1),
+          () => (active -= 1)
+        )
+        return transfer.promise
+      }
+    )
+    const flush = async (): Promise<void> => {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    }
+    await startNativeChatStagedUploads(scope, { ...owner, pairingRevision: 5 }, [path])
+    expect(uploadMocks.upload).toHaveBeenCalledTimes(1)
+    // Two different-target flows reach admission and wait on A's transfer.
+    void startNativeChatStagedUploads(scope, { ...owner, pairingRevision: 6 }, [path])
+    void startNativeChatStagedUploads(scope, { ...owner, pairingRevision: 7 }, [path])
+    await flush()
+    expect(uploadMocks.upload).toHaveBeenCalledTimes(1)
+
+    transfers.get(5)?.reject(new Error('Link dropped'))
+    await flush()
+    // Exactly one waiter claims the path; the other must wait again.
+    expect(uploadMocks.upload).toHaveBeenCalledTimes(2)
+    expect(maxActive).toBe(1)
+    const secondRevision: number =
+      uploadMocks.upload.mock.calls[1]?.[1].expectedEnvironmentPairingRevision
+    expect([6, 7]).toContain(secondRevision)
+    expect(uploadMocks.upload.mock.calls[1]?.[1]).toMatchObject({
+      environmentId: RELAYED_ID,
+      sessionId: 'session-1'
+    })
+
+    transfers.get(secondRevision)?.reject(new Error('Link dropped'))
+    await vi.waitFor(() => expect(uploadMocks.upload).toHaveBeenCalledTimes(3))
+    const thirdRevision: number =
+      uploadMocks.upload.mock.calls[2]?.[1].expectedEnvironmentPairingRevision
+    expect(thirdRevision).toBe(secondRevision === 6 ? 7 : 6)
+    expect(maxActive).toBe(1)
+    transfers
+      .get(thirdRevision)
+      ?.resolve(uploaded(path, '/host/agent-session-attachments/u23/final.png'))
+    await vi.waitFor(() => expect(getNativeChatStagedUploadState(path)).toBeUndefined())
+    await flush()
+    expect(uploadMocks.upload).toHaveBeenCalledTimes(3)
+    expect(maxActive).toBe(1)
+  })
+
+  it('does not start a waiting transfer after its attachment is released', async () => {
+    stageNativeChatDraftFile(scope, path)
+    const first = deferredResult()
+    pendingTransfers.add(first)
+    uploadMocks.upload.mockReturnValueOnce(first.promise)
+    await startNativeChatStagedUploads(scope, { ...owner, pairingRevision: 5 }, [path])
+    expect(uploadMocks.upload).toHaveBeenCalledTimes(1)
+    // A second flow waits on admission for the same path.
+    void startNativeChatStagedUploads(scope, { ...owner, pairingRevision: 6 }, [path])
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(uploadMocks.upload).toHaveBeenCalledTimes(1)
+
+    // The staged attachment is released while the second flow is waiting.
+    releaseNativeChatStagedFiles(scope)
+    first.resolve(uploaded(path, '/host/agent-session-attachments/u24/released.png'))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(uploadMocks.upload).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not upload again for the same target after the first transfer completes', async () => {
+    stageNativeChatDraftFile(scope, path)
+    const first = deferredResult()
+    pendingTransfers.add(first)
+    uploadMocks.upload.mockReturnValueOnce(first.promise)
+    await startNativeChatStagedUploads(scope, { ...owner, pairingRevision: 5 }, [path])
+    const secondPrepare = Promise.withResolvers<unknown>()
+    uploadMocks.prepare.mockImplementationOnce(async () => secondPrepare.promise)
+    void startNativeChatStagedUploads(scope, { ...owner, pairingRevision: 5 }, [path])
+    first.resolve(uploaded(path, '/host/agent-session-attachments/u25/same-target.png'))
+    await vi.waitFor(() => expect(getNativeChatStagedUploadState(path)).toBeUndefined())
+    secondPrepare.resolve({
+      ok: true,
+      target: {
+        environmentId: RELAYED_ID,
+        sessionId: 'session-1',
+        expectedEnvironmentPairingRevision: 5,
+        expectedEnvironmentRuntimeId: 'rt-5'
+      }
+    })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(uploadMocks.upload).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps same-target deduplication while a transfer is active', async () => {
+    stageNativeChatDraftFile(scope, path)
+    const transfer = deferredResult()
+    pendingTransfers.add(transfer)
+    uploadMocks.upload.mockReturnValueOnce(transfer.promise)
+    const first = startNativeChatStagedUploads(scope, owner, [path])
+    const second = startNativeChatStagedUploads(scope, owner, [path])
+    await first
+    transfer.resolve(uploaded(path, '/host/agent-session-attachments/u21/same.png'))
+    await second
+    expect(uploadMocks.upload).toHaveBeenCalledTimes(1)
+  })
+
+  it('admits different paths independently', async () => {
+    stageNativeChatDraftFile(scope, '/tmp/admission-a.png')
+    stageNativeChatDraftFile(scope, '/tmp/admission-b.png')
+    const transferB = deferredResult()
+    pendingTransfers.add(transferB)
+    uploadMocks.upload
+      .mockReturnValueOnce(deferredResult().promise)
+      .mockReturnValueOnce(transferB.promise)
+    await startNativeChatStagedUploads(scope, owner, ['/tmp/admission-a.png'])
+    await startNativeChatStagedUploads(scope, owner, ['/tmp/admission-b.png'])
+    // B starts while A is still pending: admission is per path.
+    expect(uploadMocks.upload).toHaveBeenCalledTimes(2)
+    transferB.resolve(uploaded('/tmp/admission-b.png', '/host/agent-session-attachments/u22/b.png'))
+  })
+})

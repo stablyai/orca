@@ -7,6 +7,12 @@ const registrations = new Map<string, RuntimeEnvironmentRegistration>()
 const continuedRevisionsByEnvironmentId = new Map<string, Map<number, number>>()
 // Re-pairs whose host identity is not decided yet: id → the pairing they may continue.
 const pendingContinuationByEnvironmentId = new Map<string, number>()
+// Revisions retired for an id: a captured pairing must never continue one just by number reuse.
+// Scoped to the registration that retirement created, so a later registration is a new question.
+const retiredRevisionsByEnvironmentId = new Map<
+  string,
+  Map<number, RuntimeEnvironmentRegistration>
+>()
 type EnvironmentLifetime = {
   signal: AbortSignal
   firstRegistration?: RuntimeEnvironmentRegistration
@@ -75,6 +81,18 @@ export function replaceRuntimeEnvironmentRevisions(
     const lifetime = lifetimes.get(id)
     if (lifetime) {
       lifetime.firstRegistration ??= registration
+    }
+  }
+  // A retired id keeps its number but names another machine; remember the registration it
+  // became, so a pairing captured at that number cannot pass as continuity to it.
+  for (const id of retired) {
+    const retiredRevision = previous.get(id)?.revision
+    const registration = registrations.get(id)
+    if (retiredRevision !== undefined && registration) {
+      const byRevision =
+        retiredRevisionsByEnvironmentId.get(id) ?? new Map<number, RuntimeEnvironmentRegistration>()
+      byRevision.set(retiredRevision, registration)
+      retiredRevisionsByEnvironmentId.set(id, byRevision)
     }
   }
   const changed = [...previous].flatMap(([id, { revision }]) =>
@@ -206,6 +224,18 @@ export function isRuntimeEnvironmentContinuationPending(
 ): boolean {
   return (
     revision !== undefined && pendingContinuationByEnvironmentId.get(environmentId) === revision
+  )
+}
+
+/** Whether `revision` named this id before a retirement as another machine; a later proof can still continue it. */
+export function isRuntimeEnvironmentRevisionRetired(
+  environmentId: string,
+  revision: number | undefined
+): boolean {
+  return (
+    revision !== undefined &&
+    retiredRevisionsByEnvironmentId.get(environmentId)?.get(revision) ===
+      registrations.get(environmentId)
   )
 }
 

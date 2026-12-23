@@ -4,6 +4,10 @@ import type { AgentSessionAttachmentUploadProgressEvent } from '../../../../../s
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import type { NativeChatRuntimeSessionAttachmentOwner } from '../attachments/uploads/native-chat-attachment-owner'
 import { abortStagedUploadRequests, runWithUploadSlot } from './native-chat-staged-upload-queue'
+import {
+  awaitUploadAdmission,
+  trackStagedUploadTransfer
+} from './native-chat-staged-upload-transfers'
 import * as failure from './native-chat-staged-upload-failure'
 
 type Owner = NativeChatRuntimeSessionAttachmentOwner
@@ -28,9 +32,7 @@ export const setNativeChatStagedUploadRetryHandler = (h: NonNullable<typeof retr
 export const getNativeChatStagedUploadState = (p: string) => uploadStates.get(p)
 export const retryNativeChatStagedUpload = (p: string): void => {
   const st = uploadStates.get(p)
-  if (st?.status === 'failed' && st.retryable !== false) {
-    retryHandler?.(st.scope, st.owner, p)
-  }
+  void (st?.status === 'failed' && st.retryable !== false && retryHandler?.(st.scope, st.owner, p))
 }
 export function setNativeChatStagedUploadState(p: string, next?: NativeChatStagedUploadState) {
   const prev = uploadStates.get(p)
@@ -72,14 +74,12 @@ export function subscribeStagedUploadPaths(
 ): () => void {
   for (const path of paths) {
     const set = listenersByPath.get(path) ?? new Set<(path: string) => void>()
-    listenersByPath.set(path, set)
-    set.add(listener)
+    void (listenersByPath.set(path, set), set.add(listener))
   }
   return () => {
     for (const path of paths) {
       const set = listenersByPath.get(path)
-      set?.delete(listener)
-      void (!set?.size && listenersByPath.delete(path))
+      void (set?.delete(listener), !set?.size && listenersByPath.delete(path))
     }
   }
 }
@@ -120,6 +120,16 @@ async function startUploadsForOwner(
   const uploads = ownerFiles.uploads.get(key) ?? new Map<string, Promise<string>>()
   ownerFiles.uploads.set(key, uploads)
   for (const source of paths.filter((p) => ownerFiles.paths.has(p) && !uploads.has(p))) {
+    // Re-check after every wait, in the claim's own turn: another waiter may have claimed first.
+    const eligible = () => ownerFiles.paths.has(source) && !uploads.has(source)
+    let claimed = false
+    while (!claimed && eligible()) {
+      await awaitUploadAdmission(source, uploadStates)
+      claimed = eligible() && uploadStates.get(source)?.status !== 'uploading'
+    }
+    if (!claimed) {
+      continue
+    }
     const requestId = createUuidV4()
     const requests = ownerFiles.activeRequests.get(source) ?? new Set<string>()
     requests.add(requestId)
@@ -132,8 +142,7 @@ async function startUploadsForOwner(
     })
     const clearReq = (): void => {
       const a = current().activeRequests.get(source)
-      a?.delete(requestId)
-      void (!a?.size && current().activeRequests.delete(source))
+      void (a?.delete(requestId), !a?.size && current().activeRequests.delete(source))
     }
     const saved = runWithUploadSlot(target.environmentId, requestId, () =>
       uploader.uploadNativeChatSessionAttachmentPaths([source], target, requestId)
@@ -168,6 +177,9 @@ async function startUploadsForOwner(
         store.paths.has(source) ? failure.failedState(msg, store.scope, owner, err) : undefined
       )
     })
+    // Registered after the failure handler: reactions run in order, so awaiting it waits for
+    // that handler's state update.
+    trackStagedUploadTransfer(source, saved)
   }
   return { ok: true as const, key, uploads }
 }
