@@ -139,6 +139,18 @@ describe('shared main composer scope swaps', () => {
     expect(reopened.state.selection.from).toBe(TextSelection.atEnd(reopened.state.doc).from)
   })
 
+  it('counts a click or key as placing the caret, each chat for itself', () => {
+    const { editor, inputRef, switchTo } = setup()
+    expect(inputRef.current?.hasUserCaret?.()).toBe(false)
+    act(() => void editor.view.dom.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })))
+    expect(inputRef.current?.hasUserCaret?.()).toBe(true)
+
+    switchTo('scope-b', 'other draft')
+    expect(inputRef.current?.hasUserCaret?.()).toBe(false)
+    act(() => void editor.view.dom.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home' })))
+    expect(inputRef.current?.hasUserCaret?.()).toBe(true)
+  })
+
   it('puts the caret at the end of a draft it has no caret for', () => {
     const { editor, switchTo } = setup()
 
