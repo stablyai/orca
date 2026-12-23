@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from 'react'
 import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
-import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { getWorkspaceAttachmentKey } from '../../../../../../shared/workspace-attachments/workspace-attachment-normalization'
@@ -10,12 +10,11 @@ import {
   hasWorkspaceAttachments
 } from '../../../../../../shared/workspace-attachments/workspace-attachments'
 import type { WorktreeCardPrDisplay } from './worktree-card-pr-display'
-import { canReadWorkspaceReferenceReview } from './workspace-reference-review-source'
+import { findReviewReferenceRequest } from './worktree-card-current-review'
 import { useWslHostOffForRepo } from './use-wsl-host-off-review'
 import {
   getWorkspaceReferenceRequest,
   getWorkspaceReferenceRuntimeVersion,
-  matchWorkspaceReferenceReview,
   type WorkspaceReferenceDetailsMap
 } from './workspace-reference-details'
 import {
@@ -35,7 +34,6 @@ const EMPTY_CACHE_READS: readonly (RawEntryReader | undefined)[] = []
 const EMPTY_CACHE_VALUES: readonly unknown[] = []
 const EMPTY_REFERENCE_DETAILS: WorkspaceReferenceDetailsMap = {}
 const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
-const NO_CACHE_KEYS = [] as const
 
 export function useWorkspaceReferenceDetails(
   workspace: Worktree,
@@ -65,11 +63,11 @@ export function useWorkspaceReferenceDetails(
     const state = getAppStoreState()
     return requests.map((request) => getWorkspaceReferenceLookup(request, state)?.getRawEntry)
   }, [requests])
-  const cacheValues = useAppStoreFields(
-    cacheReads.length === 0 ? NO_CACHE_KEYS : WORKSPACE_REFERENCE_CACHES,
-    useShallow((state) =>
-      cacheReads.length === 0 ? EMPTY_CACHE_VALUES : cacheReads.map((read) => read?.(state))
-    )
+  const cacheValues = useAppStoreFieldsWhen(
+    cacheReads.length > 0,
+    WORKSPACE_REFERENCE_CACHES,
+    useShallow((state) => cacheReads.map((read) => read?.(state))),
+    EMPTY_CACHE_VALUES
   )
   useEffect(() => {
     if (!hoverOpen || hostOff || requests.length === 0) {
@@ -84,36 +82,22 @@ export function useWorkspaceReferenceDetails(
   if (requests.length === 0) {
     return EMPTY_REFERENCE_DETAILS
   }
-  let singleMatch: ReferenceRequest | undefined
-  if (review?.url && review.state) {
-    let matchCount = 0
-    for (const request of requests) {
-      if (
-        matchWorkspaceReferenceReview(request.item, review) &&
-        canReadWorkspaceReferenceReview(request, review.provider)
-      ) {
-        matchCount += 1
-        singleMatch = matchCount === 1 ? request : undefined
-        if (matchCount > 1) {
-          break
-        }
-      }
-    }
-  }
+  const reviewRequest = findReviewReferenceRequest(requests, review)
   const result: Record<string, WorkspaceReferenceDetailsMap[string]> = {}
   for (const [index, request] of requests.entries()) {
     const entry = cacheValues[index]
       ? getWorkspaceReferenceLookup(request, getAppStoreState())?.getEntry()
       : undefined
-    const primary =
-      singleMatch === request && review?.url && review.state
-        ? { title: review.title, url: review.url, review, stale: true }
+    // `review` is already the most current read of its PR, so its link shows the same one.
+    const current =
+      reviewRequest === request && review?.url
+        ? { title: review.title, url: review.url, review }
         : undefined
     result[getWorkspaceAttachmentKey(request.item)] = entry
       ? entry.data
-        ? { ...entry.data, stale: entry.stale || hostOff }
+        ? { ...(current ?? entry.data), stale: entry.stale || hostOff }
         : undefined
-      : primary
+      : current && { ...current, stale: true }
   }
   return result
 }

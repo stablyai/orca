@@ -96,7 +96,12 @@ export type GoogleWrite = {
 export type GoogleApi = {
   /** The account's address, for output that says whose mail or calendar it is. */
   email: string
-  get: <T>(service: GoogleService, url: string, read: (body: unknown) => T | null) => Promise<T>
+  get: <T>(
+    service: GoogleService,
+    url: string,
+    read: (body: unknown) => T | null,
+    headers?: Record<string, string>
+  ) => Promise<T>
   /** Like get, but null when Google says the thing doesn't exist (404). */
   find: <T>(
     service: GoogleService,
@@ -129,7 +134,8 @@ type Request = {
 
 export async function googleApi(
   wantedAccount: string | undefined,
-  deps: GoogleTokenDeps = defaultGoogleTokenDeps
+  deps: GoogleTokenDeps = defaultGoogleTokenDeps,
+  beforeRequestSignal?: AbortSignal
 ): Promise<GoogleApi> {
   const email = await resolveGoogleAccount(wantedAccount)
   const projectId = (await readGoogleAccount(email))?.projectId
@@ -149,7 +155,10 @@ export async function googleApi(
   }
 
   async function call(request: Request, retried = false): Promise<Response> {
+    // Folder lookup can outlive the caller. Never interrupt a write already submitted to Google.
+    beforeRequestSignal?.throwIfAborted()
     const bearer = await token(retried)
+    beforeRequestSignal?.throwIfAborted()
     let response: Response
     try {
       response = await deps.http(request.url, {
@@ -167,7 +176,11 @@ export async function googleApi(
     }
     // A token can be refused before its saved expiry (revoked session, clock skew): renew once.
     // Retrying a write is safe too: Google acted on nothing it refused.
-    return response.status === 401 && !retried ? call(request, true) : response
+    if (response.status === 401 && !retried) {
+      void response.body?.cancel().catch(() => undefined)
+      return call(request, true)
+    }
+    return response
   }
 
   async function fail(service: GoogleService, response: Response): Promise<never> {
@@ -186,6 +199,7 @@ export async function googleApi(
   ): Promise<T | null> {
     const response = await call(request)
     if (absentIsNull && response.status === 404) {
+      void response.body?.cancel().catch(() => undefined)
       return null
     }
     if (!response.ok) {
@@ -202,8 +216,8 @@ export async function googleApi(
 
   return {
     email,
-    get: async (service, url, read) => {
-      const value = await json(service, { method: 'GET', url }, read, false)
+    get: async (service, url, read, headers) => {
+      const value = await json(service, { method: 'GET', url, headers }, read, false)
       if (value === null) {
         throw new GoogleToolError('Google found nothing there.')
       }

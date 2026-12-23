@@ -51,6 +51,7 @@ export type RuntimeServiceCommandSurface = {
     reader: RpcCallerScope | undefined
   ): void
   reconcileStructuredPromptAttention: RuntimeMobileNotificationController['reconcileStructuredPromptAttention']
+  reconcileStructuredQuestionAttention: RuntimeMobileNotificationController['reconcileStructuredQuestionAttention']
   /** Hears each prompt settlement: the local host's pending prompts, or a remote session's settle. */
   onStructuredPromptsSettled(listener: (state: StructuredAttentionState) => void): () => void
   dispatchPluginNotification: RuntimeMobileNotificationController['dispatchPlugin']
@@ -175,6 +176,8 @@ export function installRuntimeServiceCommandSurface(
       notifications.acknowledgeAttention(acknowledgement)
       events.emit({ type: 'notificationAttentionAcknowledged', acknowledgement })
     },
+    reconcileStructuredQuestionAttention:
+      notifications.reconcileStructuredQuestionAttention.bind(notifications),
     reconcileStructuredPromptAttention: (state: StructuredAttentionState) => {
       notifications.reconcileStructuredPromptAttention(state)
       notifyRuntimeListeners(

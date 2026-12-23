@@ -10,6 +10,7 @@ import type { MentionOption, MentionQuery } from '../page-types'
 import { findMentionQuery } from './query'
 
 export function MentionTextarea({
+  fieldProps,
   value: body,
   onValueChange: setBody,
   onKeyDown,
@@ -22,6 +23,7 @@ export function MentionTextarea({
   textareaRef,
   imageUpload
 }: {
+  fieldProps?: Pick<React.AriaAttributes, 'aria-invalid' | 'aria-describedby'>
   imageUpload?: GitHubImageIntake
   value: string
   onValueChange: (value: string) => void
@@ -130,6 +132,7 @@ export function MentionTextarea({
         </div>
       )}
       <ImeTextarea
+        {...fieldProps}
         ref={images.attachDrop}
         onPaste={images.onPaste}
         onBeforeInput={images.onBeforeInput}
@@ -178,7 +181,10 @@ export function MentionTextarea({
         }}
         placeholder={placeholder}
         rows={rows}
-        className={className}
+        className={cn(
+          'aria-invalid:border-destructive aria-invalid:ring-1 aria-invalid:ring-destructive',
+          className
+        )}
       />
     </div>
   )

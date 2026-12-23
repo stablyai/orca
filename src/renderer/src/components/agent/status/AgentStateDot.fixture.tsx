@@ -43,7 +43,7 @@ export const withProgress = defineFixture({
   render: () => <StateGrid size="md" progress={42} />
 })
 
-// Unread only changes the label; every glyph, including the done check, stays as-is.
+// Unread highlights `done` with the emerald CircleCheck; other states stay unchanged.
 export const unread = defineFixture({
   width: 420,
   render: () => (

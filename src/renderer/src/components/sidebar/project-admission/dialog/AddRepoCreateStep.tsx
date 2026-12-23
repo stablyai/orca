@@ -1,9 +1,11 @@
+import { useSubmitAttempt, useFieldError } from '@/components/ui/field-error'
 import React, { useMemo, useState, type ReactNode } from 'react'
-import { ChevronDown, GitBranch, Loader2 } from 'lucide-react'
+import { ChevronDown, Folder, GitBranch, Loader2 } from 'lucide-react'
 import { DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
 import { Collapse } from '@/components/ui/collapse'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { cn } from '@/lib/class-names'
 import {
   CreateProjectLocationField,
@@ -21,6 +23,7 @@ const CREATE_PROJECT_NAME_PLACEHOLDER = 'project-name'
 type CreateStepProps = {
   createName: string
   createParent: string
+  createKind: 'git' | 'folder'
   createError: string | null
   isCreating: boolean
   defaultParent?: string
@@ -35,6 +38,7 @@ type CreateStepProps = {
   notice?: ReactNode
   onNameChange: (value: string) => void
   onParentChange: (value: string) => void
+  onKindChange: (kind: 'git' | 'folder') => void
   onPickParent: () => void
   onCreate: () => void
 }
@@ -42,6 +46,7 @@ type CreateStepProps = {
 export function CreateStep({
   createName,
   createParent,
+  createKind,
   createError,
   isCreating,
   defaultParent = '',
@@ -54,6 +59,7 @@ export function CreateStep({
   notice,
   onNameChange,
   onParentChange,
+  onKindChange,
   onPickParent,
   onCreate
 }: CreateStepProps): React.JSX.Element {
@@ -61,13 +67,13 @@ export function CreateStep({
   const [browsingParent, setBrowsingParent] = useState(false)
   // Remote hosts need typed paths; expose Location so creation does not appear blocked.
   const [advancedOpen, setAdvancedOpen] = useState(manualParentEntry)
+  const [attempted, setAttempted] = useSubmitAttempt()
+  const nameError = useFieldError(attempted && !createName.trim())
+  const isFolderKind = createKind === 'folder'
 
-  // Unknown probe results must not block creation; require a confirmed Git miss.
+  // Unknown probe results must not block creation; folder projects never require Git.
   const canSubmit =
-    createName.trim().length > 0 &&
-    createParent.trim().length > 0 &&
-    gitAvailability !== 'checking' &&
-    gitAvailability !== 'unavailable' &&
+    (isFolderKind || (gitAvailability !== 'checking' && gitAvailability !== 'unavailable')) &&
     !parentDefaultPending &&
     !isCreating &&
     !submitDisabled
@@ -104,12 +110,22 @@ export function CreateStep({
     const name = createName.trim() || CREATE_PROJECT_NAME_PLACEHOLDER
     return createParent.trim() ? joinCreateProjectPath(createParent, name) : ''
   }, [createName, createParent])
-  const kindLabel = t('auto.components.sidebar.AddRepoCreateStep.11fd2a7db8', 'Git repository')
-  const showGitFallback = gitAvailability === 'unavailable'
-  const showGitChecking = gitAvailability === 'checking'
+  const gitKindLabel = t('auto.components.sidebar.AddRepoCreateStep.11fd2a7db8', 'Git repository')
+  const folderKindLabel = t('auto.components.sidebar.AddRepoCreateStep.folder', 'Folder')
+  const kindLabel = isFolderKind ? folderKindLabel : gitKindLabel
+  const showGitFallback = !isFolderKind && gitAvailability === 'unavailable'
+  const showGitChecking = !isFolderKind && gitAvailability === 'checking'
   const showRuntimeMissingParent =
     runtimeEnvironmentId && !createParent.trim() && runtimeParentStatus !== 'checking'
 
+  const submit = (): void => {
+    setAttempted(true)
+    if (!createParent.trim()) {
+      setAdvancedOpen(true)
+    } else if (createName.trim() && canSubmit) {
+      onCreate()
+    }
+  }
   if (browsingParent && runtimeEnvironmentId) {
     return (
       <CreateProjectParentBrowser
@@ -146,6 +162,7 @@ export function CreateStep({
           </label>
           <Input
             id="create-project-name"
+            {...nameError.props}
             value={createName}
             onChange={(e) => onNameChange(e.target.value)}
             placeholder={t('auto.components.sidebar.AddRepoCreateStep.0ae45b8238', 'my-project')}
@@ -155,7 +172,30 @@ export function CreateStep({
             autoComplete="off"
             spellCheck={false}
           />
+          {nameError.hint}
         </div>
+        <ToggleGroup
+          type="single"
+          variant="segmented-card"
+          size="xs"
+          value={createKind}
+          disabled={isCreating}
+          aria-label={t('auto.components.sidebar.AddRepoCreateStep.projectType', 'Project type')}
+          onValueChange={(value) => {
+            if (value === 'git' || value === 'folder') {
+              onKindChange(value)
+            }
+          }}
+        >
+          <ToggleGroupItem value="git">
+            <GitBranch className="size-3.5" />
+            {gitKindLabel}
+          </ToggleGroupItem>
+          <ToggleGroupItem value="folder">
+            <Folder className="size-3.5" />
+            {folderKindLabel}
+          </ToggleGroupItem>
+        </ToggleGroup>
         <div className="min-w-0 rounded-md border border-border bg-muted/30">
           <button
             type="button"
@@ -164,7 +204,7 @@ export function CreateStep({
             className="flex w-full min-w-0 items-start gap-2.5 rounded-md px-3 py-2.5 text-left transition-colors cursor-pointer hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
           >
             <span className="mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-md border border-border bg-background/60 text-muted-foreground">
-              <GitBranch className="size-3.5" />
+              {isFolderKind ? <Folder className="size-3.5" /> : <GitBranch className="size-3.5" />}
             </span>
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-medium">
@@ -188,8 +228,8 @@ export function CreateStep({
               ) : showGitFallback ? (
                 <p className="mt-0.5 text-[11px] text-destructive">
                   {t(
-                    'auto.components.sidebar.AddRepoCreateStep.fe1e616c5b',
-                    'Git is required to create a project.'
+                    'auto.components.sidebar.AddRepoCreateStep.gitRequiredForGitRepo',
+                    'Git is required for a Git repository. Choose Folder to create one without Git.'
                   )}
                 </p>
               ) : showRuntimeMissingParent ? (
@@ -220,6 +260,7 @@ export function CreateStep({
             <div className="space-y-3 border-t border-border px-3 py-3">
               {/* The local picker returns client paths; runtime servers browse host paths via RPC. */}
               <CreateProjectLocationField
+                attempted={attempted}
                 createParent={createParent}
                 isCreating={isCreating}
                 manualParentEntry={manualParentEntry}
@@ -245,7 +286,7 @@ export function CreateStep({
           </p>
         )}
 
-        <Button onClick={onCreate} disabled={!canSubmit} size="lg" className="w-full">
+        <Button onClick={submit} disabled={!canSubmit} size="lg" className="w-full">
           {isCreating
             ? t('auto.components.sidebar.AddRepoCreateStep.85085d74d2', 'Creating…')
             : t('auto.components.sidebar.AddRepoCreateStep.45b7c26034', 'Create project')}
