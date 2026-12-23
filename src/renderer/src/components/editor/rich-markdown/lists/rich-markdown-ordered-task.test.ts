@@ -163,6 +163,18 @@ describe('numbered checklists', () => {
     ).toBe('- a\n- \\[x\\] b\n- \\[ \\] c\n  3. [x] d')
   })
 
+  it('moves every selected task out when the selection ends at the start of the last one', () => {
+    const markdown = runAt('- a\n  1. [x] b\n  2. [ ] c\n', 'b', (editor) => {
+      let start = 0
+      editor.state.doc.descendants((node, pos) => {
+        start = node.text === 'c' ? pos : start
+      })
+      editor.commands.setTextSelection({ from: editor.state.selection.from, to: start })
+      return outdentRichMarkdownListItem(editor)
+    })
+    expect(markdown).toBe('- a\n- \\[x\\] b\n- \\[ \\] c')
+  })
+
   it('reads a task whose text starts on the line after the marker', () => {
     expect(outline('1. [x]\n   Migrate\n2. [ ]\n   Restart\n')).toBe(
       'taskList(1.) task[x] "Migrate" task[ ] "Restart"'
