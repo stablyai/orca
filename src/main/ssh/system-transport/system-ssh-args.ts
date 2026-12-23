@@ -18,6 +18,8 @@ export type SystemSshBuildArgsOptions = {
   keepAlive?: boolean
   /** Override the resolved system ssh binary for this connection (e.g. an `-sk`-capable OpenSSH). */
   sshPath?: string
+  /** Global known_hosts files holding the key Orca stored for this host; the host must then match a known key. */
+  hostKeyPinFiles?: readonly string[]
   /** Environment overrides merged onto process.env for interactive system SSH spawns (e.g. SSH_ASKPASS). */
   env?: NodeJS.ProcessEnv
 }
@@ -44,6 +46,15 @@ export function buildSshArgs(target: SshTarget, options?: SystemSshBuildArgsOpti
     args.push('-o', 'GSSAPIAuthentication=yes')
     args.push('-o', 'PreferredAuthentications=gssapi-with-mic')
   }
+  if (options?.hostKeyPinFiles) {
+    // First contact is over for a pinned host, so a lax StrictHostKeyChecking must not accept a new key.
+    args.push('-o', 'StrictHostKeyChecking=yes')
+    // OpenSSH may write to the user list, so the pin goes in the global one.
+    args.push(
+      '-o',
+      `GlobalKnownHostsFile=${options.hostKeyPinFiles.map(quoteSshConfigPath).join(' ')}`
+    )
+  }
   args.push('-T')
 
   // Reuse one SSH connection across execs to avoid a fresh handshake per command.
@@ -68,6 +79,11 @@ export function buildSshArgs(target: SshTarget, options?: SystemSshBuildArgsOpti
 
   appendSshTargetDestinationArgs(args, target, options)
   return args
+}
+
+function quoteSshConfigPath(path: string): string {
+  const portable = process.platform === 'win32' ? path.replaceAll('\\', '/') : path
+  return `"${portable.replace(/["\\]/g, '\\$&')}"`
 }
 
 /** Saved-target routing and login args, separate from Orca transport options. */
@@ -154,7 +170,12 @@ export function getOrcaControlSocketPath(
   if (shouldDisableOrcaControlMaster(target, options)) {
     return null
   }
-  return getControlSocketPath(target, options?.resolvedConfig, options?.gssapiOnly === true)
+  return getControlSocketPath(
+    target,
+    options?.resolvedConfig,
+    options?.gssapiOnly === true,
+    options?.hostKeyPinFiles
+  )
 }
 
 export function getSystemSshBuildArgsFromOperationOptions(
@@ -187,6 +208,9 @@ export function getSystemSshBuildArgsFromOperationOptions(
   }
   if (options?.sshPath !== undefined) {
     buildArgsOptions.sshPath = options.sshPath
+  }
+  if (options?.hostKeyPinFiles !== undefined) {
+    buildArgsOptions.hostKeyPinFiles = options.hostKeyPinFiles
   }
   if (options?.env !== undefined) {
     buildArgsOptions.env = options.env

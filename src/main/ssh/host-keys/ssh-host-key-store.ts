@@ -213,16 +213,22 @@ export function matchTrustedHostKeys(
   return sawOtherType ? 'unknown-type-known-host' : 'unknown'
 }
 
+export function trustedHostKeysForEndpoint(
+  records: readonly TrustedHostKeyRecord[],
+  host: string,
+  port: number
+): TrustedHostKeyRecord[] {
+  const normalized = normalizeHost(host)
+  return records.filter((record) => record.host === normalized && record.port === port)
+}
+
 /** Known endpoint types guide proposal ordering to prevent type-switch downgrade. */
 export function storedKeyTypesForEndpoint(
   records: readonly TrustedHostKeyRecord[],
   host: string,
   port: number
 ): string[] {
-  const normalized = normalizeHost(host)
-  return records
-    .filter((record) => record.host === normalized && record.port === port)
-    .map((record) => record.keyType)
+  return trustedHostKeysForEndpoint(records, host, port).map((record) => record.keyType)
 }
 
 export async function isTrusted(

@@ -30,7 +30,8 @@ const CONTROL_SOCKET_PATH_MAX_LENGTH = UNIX_SOCKET_PATH_LIMIT - OPENSSH_CONTROL_
 export function getControlSocketPath(
   target: SshTarget,
   resolvedConfig?: SystemSshResolvedConfig | null,
-  gssapiOnly = false
+  gssapiOnly = false,
+  hostKeyPinFiles?: readonly string[]
 ): string | null {
   if (process.platform === 'win32') {
     return null
@@ -62,7 +63,9 @@ export function getControlSocketPath(
     },
     resolved: normalizeResolvedConfig(resolvedConfig),
     // Kerberos-only auth must not reuse a key-authenticated master.
-    gssapiOnly
+    gssapiOnly,
+    // A master opened without the pin never checked it.
+    hostKeyPinFiles
   })
   const hash = createHash('sha256').update(key).digest('hex').slice(0, 16)
   const socketPath = pathJoin(dir, hash)

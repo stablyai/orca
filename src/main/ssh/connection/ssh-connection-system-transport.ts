@@ -107,7 +107,8 @@ export abstract class SshConnectionSystemTransport extends SshConnectionTeardown
     connectGeneration: number,
     resolved: SshResolvedConfig | null,
     gssapiOnly = false,
-    sshPath: string | null = null
+    sshPath: string | null = null,
+    hostKeyPinFiles: readonly string[] | null = null
   ): Promise<void> {
     if (!this.isCurrentConnectAttempt(connectGeneration)) {
       throw createCancelledConnectAttemptError()
@@ -118,6 +119,7 @@ export abstract class SshConnectionSystemTransport extends SshConnectionTeardown
     this.systemSshControlMasterDisabledForSession = false
     this.systemSshGssapiOnlyForSession = gssapiOnly
     this.systemSshPath = sshPath
+    this.systemSshHostKeyPinFiles = hostKeyPinFiles
 
     const askpassBridge =
       !gssapiOnly && this.callbacks.onCredentialRequest
@@ -138,7 +140,8 @@ export abstract class SshConnectionSystemTransport extends SshConnectionTeardown
 
     const controlPath = getOrcaControlSocketPath(this.target, {
       resolvedConfig: this.systemSshResolvedConfig,
-      gssapiOnly: this.systemSshGssapiOnlyForSession
+      gssapiOnly: this.systemSshGssapiOnlyForSession,
+      hostKeyPinFiles: hostKeyPinFiles ?? undefined
     })
     const clearFailedAskpass = (): void => {
       if (this.systemSshAskpassBridge === askpassBridge) {

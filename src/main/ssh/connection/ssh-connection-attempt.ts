@@ -1,6 +1,6 @@
 import type { ConnectConfig, Prompt } from 'ssh2'
 import { isOpenSshConfigBackedTarget } from '../system-transport/system-ssh-args'
-import { buildConnectConfig } from './ssh-connect-config'
+import { buildConnectConfig, resolveEffectiveSshEndpoint } from './ssh-connect-config'
 import {
   withSkippedIdentityFileDetail,
   type SkippedIdentityFiles
@@ -23,6 +23,7 @@ import {
   readHostKeyTrustSources,
   type HostKeyTrustSources
 } from '../host-keys/ssh2-host-key-verification'
+import { pinSystemSshHostKey } from '../host-keys/system-ssh-host-key-pin'
 import { runSsh2Handshake } from '../authentication/ssh2-handshake'
 import {
   recoverFailedSsh2Attempt,
@@ -114,7 +115,7 @@ export abstract class SshConnectionAttempt extends SshConnectionSystemTransport 
       ? null
       : await findPostQuantumIdentityKeyType(this.target, resolved, signal)
     const postQuantumSshPath = postQuantumKeyType
-      ? await findSystemSshForKeyType(postQuantumKeyType)
+      ? await findSystemSshForKeyType(postQuantumKeyType, signal)
       : null
     if (!this.isCurrentConnectAttempt(connectGeneration)) {
       throw createCancelledConnectAttemptError()
@@ -123,6 +124,11 @@ export abstract class SshConnectionAttempt extends SshConnectionSystemTransport 
       const identitySshPath = requiresSecurityKeyTransport
         ? await findSystemSshForSecurityKey({ host: this.target.configHost || this.target.host })
         : postQuantumSshPath
+      // Without the key type this host would dial ssh2, which enforces Orca's stored host key.
+      const hostKeyPinFiles =
+        postQuantumSshPath && !usesConfiguredSystemTransport
+          ? await pinSystemSshHostKey(resolveEffectiveSshEndpoint(this.target, resolved), resolved)
+          : null
       if (!this.isCurrentConnectAttempt(connectGeneration)) {
         throw createCancelledConnectAttemptError()
       }
@@ -130,7 +136,8 @@ export abstract class SshConnectionAttempt extends SshConnectionSystemTransport 
         connectGeneration,
         resolved,
         false,
-        identitySshPath
+        identitySshPath,
+        hostKeyPinFiles
       )
       return
     }

@@ -2,6 +2,7 @@ import { accessSync, constants, existsSync, statSync } from 'node:fs'
 import { access, stat } from 'node:fs/promises'
 import { posix, win32 } from 'node:path'
 import { runProcess } from '@orca/process-host'
+import { createCancelledConnectAttemptError } from '../connection/reconnect/ssh-connect-attempt-cancellation'
 
 const BINARY_PROBE_TIMEOUT_MS = 3_000
 const SECURITY_KEY_PROVIDER_CACHE_MAX = 64
@@ -185,12 +186,17 @@ export async function findSystemSshForSecurityKey(options?: {
   )
 }
 
-async function binarySupportsKeyType(sshPath: string, keyType: string): Promise<boolean> {
+async function binarySupportsKeyType(
+  sshPath: string,
+  keyType: string,
+  signal?: AbortSignal
+): Promise<boolean> {
   try {
     const result = await runProcess({
       program: sshPath,
       args: ['-Q', 'key'],
-      timeoutMs: BINARY_PROBE_TIMEOUT_MS
+      timeoutMs: BINARY_PROBE_TIMEOUT_MS,
+      signal
     })
     return result.code === 0 && result.stdout.split(/\r?\n/).includes(keyType)
   } catch {
@@ -199,22 +205,32 @@ async function binarySupportsKeyType(sshPath: string, keyType: string): Promise<
 }
 
 /** Prefer an OpenSSH binary that can load this key type (Apple's /usr/bin/ssh lacks ML-DSA keys that Homebrew's supports). */
-export async function findSystemSshForKeyType(keyType: string): Promise<string | null> {
+export async function findSystemSshForKeyType(
+  keyType: string,
+  signal?: AbortSignal
+): Promise<string | null> {
   if (process.env.ORCA_SYSTEM_SSH_PATH) {
     return process.env.ORCA_SYSTEM_SSH_PATH
   }
-  return preferCapableBinary(await listSystemSshCandidatesAsync(process.platform), (candidate) =>
-    binarySupportsKeyType(candidate, keyType)
+  return preferCapableBinary(
+    await listSystemSshCandidatesAsync(process.platform),
+    (candidate) => binarySupportsKeyType(candidate, keyType, signal),
+    signal
   )
 }
 
 /** Falls back to the first candidate, which can still log in with the host's other identities. */
 async function preferCapableBinary(
   candidates: readonly string[],
-  probe: (sshPath: string) => Promise<boolean>
+  probe: (sshPath: string) => Promise<boolean>,
+  signal?: AbortSignal
 ): Promise<string | null> {
   for (const candidate of candidates) {
-    if (await probe(candidate)) {
+    const capable = await probe(candidate)
+    if (signal?.aborted) {
+      throw createCancelledConnectAttemptError()
+    }
+    if (capable) {
       return candidate
     }
   }

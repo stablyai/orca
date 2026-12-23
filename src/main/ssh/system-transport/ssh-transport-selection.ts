@@ -100,11 +100,14 @@ function listCandidateIdentityPaths(
     : resolvedPaths
 }
 
-async function readIdentityInSlot(path: string, signal?: AbortSignal): Promise<Buffer | null> {
+async function readIdentityInSlot(
+  path: string,
+  signal?: AbortSignal
+): ReturnType<typeof readSshIdentityFile> {
   const release = await identitySlots.acquire(0, signal)
   try {
     signal?.throwIfAborted()
-    return (await readSshIdentityFile(path)).contents
+    return await readSshIdentityFile(path)
   } finally {
     release()
   }
@@ -121,13 +124,16 @@ export async function findPostQuantumIdentityKeyType(
     for (const keyPath of listCandidateIdentityPaths(target, resolved)) {
       const path = resolveSshConfigHomePath(keyPath)
       const identity = await readIdentityInSlot(path, signal)
-      if (identity) {
-        keyType = findOpenSshPostQuantumKeyType(identity)
+      if (identity.contents) {
+        keyType = findOpenSshPostQuantumKeyType(identity.contents)
         break
       }
-      // A lone `.pub` names a key held by the agent.
-      const publicIdentity = keyType ? null : await readIdentityInSlot(`${path}.pub`, signal)
-      keyType ??= publicIdentity && findOpenSshPostQuantumKeyType(publicIdentity)
+      // ssh2 skips an unreadable key too; only a `.pub` with no private file names a key held by the agent.
+      if (keyType || identity.problem) {
+        continue
+      }
+      const publicIdentity = (await readIdentityInSlot(`${path}.pub`, signal)).contents
+      keyType = publicIdentity && findOpenSshPostQuantumKeyType(publicIdentity)
     }
     signal?.throwIfAborted()
   } catch (error) {

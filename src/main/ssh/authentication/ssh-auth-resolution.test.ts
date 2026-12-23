@@ -102,6 +102,9 @@ describe('post-quantum identities', () => {
     )
     writeFileSync(classic, createOpenSshPrivateKeyFixture(['ssh-ed25519']))
     writeFileSync(`${agentHeld}.pub`, createOpenSshPublicKeyFixture('ssh-mldsa87-p384'))
+    const unreadable = join(dir, 'unreadable')
+    mkdirSync(unreadable)
+    writeFileSync(`${unreadable}.pub`, createOpenSshPublicKeyFixture('ssh-mldsa87-p384'))
     const keyTypeFor = (...identityFile: string[]): Promise<string | null> =>
       findPostQuantumIdentityKeyType(makeTarget(), { identityFile })
 
@@ -109,5 +112,7 @@ describe('post-quantum identities', () => {
     expect(await keyTypeFor(classic, encryptedPq)).toBeNull()
     expect(await keyTypeFor(agentHeld)).toBe('ssh-mldsa87-p384')
     expect(await keyTypeFor(agentHeld, classic)).toBeNull()
+    expect(await keyTypeFor(unreadable)).toBeNull()
+    expect(await keyTypeFor(unreadable, encryptedPq)).toBe('ssh-mldsa44-ed25519')
   })
 })
