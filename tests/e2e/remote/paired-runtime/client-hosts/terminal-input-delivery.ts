@@ -1,6 +1,7 @@
 import type { ElectronApplication, Page } from '@stablyai/playwright-test'
 import {
   TerminalStreamOpcode,
+  decodeTerminalInputAck,
   decodeTerminalStreamFrame,
   decodeTerminalStreamJson,
   decodeTerminalStreamText
@@ -54,7 +55,7 @@ export async function describeInputDelivery(
   })
   const terminals = new Map<string, string>()
   const sent: { terminal: string; seq: number; text: string }[] = []
-  const ackedSeq = new Map<string, number>()
+  const acks: { terminal: string; seq: number; kind: string }[] = []
   for (const { subscriptionId, base64 } of recorded) {
     const frame = decodeTerminalStreamFrame(Buffer.from(base64, 'base64'))
     if (!frame) {
@@ -71,15 +72,20 @@ export async function describeInputDelivery(
     } else if (frame.opcode === TerminalStreamOpcode.Input) {
       sent.push({ terminal, seq: frame.seq, text: decodeTerminalStreamText(frame.payload) })
     } else {
-      ackedSeq.set(terminal, Math.max(ackedSeq.get(terminal) ?? 0, frame.seq))
+      acks.push({ terminal, seq: frame.seq, kind: decodeTerminalInputAck(frame.payload) })
     }
   }
   const sentText = sent.find((frame) => frame.text.includes(text))
   const verdict = (): string => {
     if (sentText) {
-      return (ackedSeq.get(sentText.terminal) ?? 0) >= sentText.seq
-        ? `the server received it for ${sentText.terminal}`
-        : `sent to ${sentText.terminal}, but the server never acknowledged it`
+      const { terminal, seq } = sentText
+      const ack = acks.find((candidate) => candidate.terminal === terminal && candidate.seq >= seq)
+      if (!ack) {
+        return `sent to ${terminal}, but the server never acknowledged it`
+      }
+      return ack.kind === 'delivery-unknown'
+        ? `the server got it, but cannot tell whether ${terminal} did`
+        : `the server received it for ${terminal}`
     }
     if (!pane?.paneInput.includes(text)) {
       return 'the pane never got it'
@@ -91,6 +97,6 @@ export async function describeInputDelivery(
       ? 'the pane got it and has not sent it'
       : 'the pane got it and dropped it'
   }
-  const facts = { pane, sent, ackedSeq: Object.fromEntries(ackedSeq) }
+  const facts = { pane, sent, acks }
   return `Where the text went: ${verdict()}\n${JSON.stringify(facts, null, 2)}`
 }
