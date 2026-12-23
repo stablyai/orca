@@ -121,9 +121,9 @@ export class PhoneSharedAgents {
       for (const entry of this.store.list()) {
         if (entry.pairedHostId === pairedHostId && !listed.has(entry.shareId)) {
           this.forget(entry.shareId)
-          this.kept.forget(entry.shareId)
         }
       }
+      this.store.settleDropped(pairedHostId, listed, (shareId) => this.kept.forget(shareId))
     }
     if (read.kind === 'refused') {
       this.awaitingKey.set(pairedHostId, [])
