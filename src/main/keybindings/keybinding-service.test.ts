@@ -1,85 +1,91 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { getEffectiveKeybindingsForAction } from '../../shared/keybindings'
-import { getUserKeybindingsPath, writeKeybindingOverride } from './keybinding-file'
+import { afterEach, describe, expect, it } from 'vitest'
+import { getUnavailableKeybindingActionIds } from '../../shared/keybindings/keybinding-feature-gates'
+import { resolveWindowShortcutAction } from '../../shared/keybindings/window-shortcut-policy'
 import { KeybindingService } from './keybinding-service'
 
-// Verify effective bindings and keystroke matching for fresh/existing cohorts across all platforms.
+const homes: string[] = []
 
-function makeCohort(pending: boolean): {
-  controller: { isPending: () => boolean; markSeeded: () => void }
-  seeded: () => boolean
-} {
-  let stillPending = pending
-  let didSeed = false
-  return {
-    controller: {
-      isPending: () => stillPending,
-      markSeeded: () => {
-        didSeed = true
-        stillPending = false
-      }
-    },
-    seeded: () => didSeed
-  }
-}
-
-// Physical bracket codes are layout-independent; Mod maps to the platform modifier.
-
-describe('KeybindingService tab-switch cohort seeding', () => {
-  let home: string
-
-  beforeEach(() => {
-    home = mkdtempSync(join(tmpdir(), 'orca-kb-service-'))
-  })
-
-  afterEach(() => {
+afterEach(() => {
+  for (const home of homes.splice(0)) {
     rmSync(home, { recursive: true, force: true })
-  })
+  }
+})
 
-  it('existing install keeps a rebound action AND pins the pre-swap default on the rest', () => {
-    const platform: NodeJS.Platform = 'darwin'
-    writeKeybindingOverride(getUserKeybindingsPath(home), platform, 'tab.nextSameType', ['Mod+K'])
-
-    const cohort = makeCohort(true)
+describe('KeybindingService dispatch overrides', () => {
+  it('keeps a switched-off dashboard chord stored but stops it claiming the key', () => {
+    const homePath = mkdtempSync(join(tmpdir(), 'orca-keybindings-'))
+    homes.push(homePath)
+    let dashboardEnabled = true
     const service = new KeybindingService({
-      homePath: home,
-      platform,
-      legacyTabSwitchSeed: cohort.controller
+      homePath,
+      platform: 'darwin',
+      getUnavailableActionIds: () =>
+        getUnavailableKeybindingActionIds({ experimentalAgentDashboardPopout: dashboardEnabled })
     })
-    const overrides = service.getOverrides()
+    service.setActionBindings('dashboard.toggle', ['Mod+Alt+Shift+J'])
+    const chord = { type: 'keyDown', key: 'j', code: 'KeyJ', meta: true, alt: true, shift: true }
 
-    expect(getEffectiveKeybindingsForAction('tab.nextSameType', platform, overrides)).toEqual([
-      'Mod+K'
-    ])
-    expect(getEffectiveKeybindingsForAction('tab.previousSameType', platform, overrides)).toEqual([
-      'Mod+Shift+BracketLeft'
-    ])
-    expect(getEffectiveKeybindingsForAction('tab.nextAllTypes', platform, overrides)).toEqual([
-      'Mod+Alt+BracketRight'
-    ])
-    expect(getEffectiveKeybindingsForAction('tab.previousAllTypes', platform, overrides)).toEqual([
-      'Mod+Alt+BracketLeft'
-    ])
+    expect(resolveWindowShortcutAction(chord, 'darwin', service.getOverrides())).toEqual({
+      type: 'toggleAgentDashboard'
+    })
+
+    dashboardEnabled = false
+    expect(resolveWindowShortcutAction(chord, 'darwin', service.getOverrides())).toBeNull()
+    expect(service.getSnapshot().overrides['dashboard.toggle']).toEqual(['Mod+Alt+Shift+J'])
+
+    dashboardEnabled = true
+    expect(resolveWindowShortcutAction(chord, 'darwin', service.getOverrides())).toEqual({
+      type: 'toggleAgentDashboard'
+    })
   })
 
-  it('leaves the cohort pending when the seed write fails (retries next launch)', () => {
-    // A file at homePath forces mkdir failure; the cohort must remain pending.
-    const fileHome = join(home, 'not-a-dir')
-    writeFileSync(fileHome, 'x', 'utf8')
-    const cohort = makeCohort(true)
-
-    expect(
-      () =>
-        new KeybindingService({
-          homePath: fileHome,
-          platform: 'darwin',
-          legacyTabSwitchSeed: cohort.controller
+  it('keeps a new profile’s saved board chord stored but lets the key fall through', () => {
+    const homePath = mkdtempSync(join(tmpdir(), 'orca-keybindings-'))
+    homes.push(homePath)
+    let workspaceBoardAvailable: boolean | undefined = false
+    const service = new KeybindingService({
+      homePath,
+      platform: 'darwin',
+      getUnavailableActionIds: () =>
+        getUnavailableKeybindingActionIds({
+          experimentalAgentDashboardPopout: true,
+          workspaceBoardAvailable
         })
-    ).not.toThrow()
-    expect(cohort.seeded()).toBe(false)
-    expect(cohort.controller.isPending()).toBe(true)
+    })
+    // A chord synced or restored from a profile that had the board.
+    service.setActionBindings('workspace.openBoard', ['Mod+Alt+Shift+B'])
+    const chord = { type: 'keyDown', key: 'b', code: 'KeyB', meta: true, alt: true, shift: true }
+
+    expect(resolveWindowShortcutAction(chord, 'darwin', service.getOverrides())).toBeNull()
+    expect(service.getSnapshot().overrides['workspace.openBoard']).toEqual(['Mod+Alt+Shift+B'])
+
+    // Existing profiles, and records without the stamp, keep the chord.
+    for (const available of [true, undefined]) {
+      workspaceBoardAvailable = available
+      expect(resolveWindowShortcutAction(chord, 'darwin', service.getOverrides())).toEqual({
+        type: 'openWorkspaceBoard'
+      })
+    }
+  })
+
+  it('masks the dashboard and the board independently', () => {
+    expect(
+      getUnavailableKeybindingActionIds({
+        experimentalAgentDashboardPopout: false,
+        workspaceBoardAvailable: false
+      })
+    ).toEqual(['dashboard.toggle', 'workspace.openBoard'])
+    expect(
+      getUnavailableKeybindingActionIds({
+        experimentalAgentDashboardPopout: true,
+        workspaceBoardAvailable: false
+      })
+    ).toEqual(['workspace.openBoard'])
+    expect(getUnavailableKeybindingActionIds({ experimentalAgentDashboardPopout: true })).toEqual(
+      []
+    )
   })
 })

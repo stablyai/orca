@@ -1,12 +1,12 @@
 import { useCallback, useLayoutEffect } from 'react'
-import { useAppStore, type AppState } from '@/store/index'
-import {
-  recordPullRequestGenerationEdits,
-  type PullRequestFieldRevisions,
-  type PullRequestGenerationFields
-} from '@/store/slices/pull-request-generation'
-import type { PullRequestGenerationOptions } from '@/store/slices/pull-request-generation-auto-submit'
-import type { Repo } from '../../../../../../shared/repo-types'
+import { useAppStore } from '@/store/index'
+import { recordPullRequestGenerationEdits } from '@/store/slices/hosted-review/generation/pull-request-generation'
+import type {
+  PullRequestFieldRevisions,
+  PullRequestGenerationFields
+} from '@/store/slices/hosted-review/generation/pull-request-generation-state'
+import type { PullRequestGenerationOptions } from '@/store/slices/hosted-review/generation/pull-request-generation-auto-submit'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { PullRequestGenerationOutcome } from './create-pull-request-dialog-field-model'
 import { hasConfiguredSourceControlTextGenerationDefaults } from '../../source-control/ai/text-generation-defaults'
 
@@ -16,6 +16,7 @@ type CreatePullRequest = (stacked?: boolean, fields?: PullRequestGenerationField
 export function useGenerateBeforeCreatePullRequest({
   aiGenerationEnabled,
   canCreate,
+  clearCreateError,
   createPullRequest,
   fields,
   fieldRevisions,
@@ -23,11 +24,11 @@ export function useGenerateBeforeCreatePullRequest({
   fieldsAreSeedPlaceholders,
   generatePullRequestFields,
   generationKey,
-  repo,
-  settings
+  repo
 }: {
   aiGenerationEnabled: boolean
   canCreate: boolean
+  clearCreateError: () => void
   createPullRequest: CreatePullRequest
   fields: PullRequestGenerationFields
   fieldRevisions: PullRequestFieldRevisions
@@ -39,7 +40,6 @@ export function useGenerateBeforeCreatePullRequest({
   ) => Promise<PullRequestGenerationOutcome | void>
   generationKey: string | null
   repo: Pick<Repo, 'sourceControlAi'> | null
-  settings: AppState['settings']
 }) {
   useLayoutEffect(() => {
     if (generationKey && fieldsInitialized) {
@@ -60,6 +60,15 @@ export function useGenerateBeforeCreatePullRequest({
       if (status === 'running') {
         return
       }
+      // A new attempt replaces the last failure; only this attempt's failure may show.
+      clearCreateError()
+      if (generationKey && status === 'failed') {
+        useAppStore
+          .getState()
+          .updatePullRequestGenerationRecord(generationKey, (record) =>
+            record?.error ? { ...record, error: null } : null
+          )
+      }
       if (
         !generationKey ||
         !canCreate ||
@@ -70,7 +79,7 @@ export function useGenerateBeforeCreatePullRequest({
         status === 'canceled' ||
         !hasConfiguredSourceControlTextGenerationDefaults({
           actionId: 'pullRequest',
-          settings,
+          settings: useAppStore.getState().settings,
           repo
         })
       ) {
@@ -90,12 +99,12 @@ export function useGenerateBeforeCreatePullRequest({
     [
       aiGenerationEnabled,
       canCreate,
+      clearCreateError,
       createPullRequest,
       fieldsAreSeedPlaceholders,
       generatePullRequestFields,
       generationKey,
-      repo,
-      settings
+      repo
     ]
   )
 

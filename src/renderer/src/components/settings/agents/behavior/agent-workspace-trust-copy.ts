@@ -1,18 +1,19 @@
 // @protected-copy: folder trust setting copy.
 import { translate } from '@/i18n/i18n'
+import type { Translate } from '@/i18n/use-translate'
 import { searchKeywords } from '../../search/settings-search-keywords'
 
-export function getAgentWorkspaceTrustTitle(): string {
-  return translate(
+export function getAgentWorkspaceTrustTitle(t: Translate = translate): string {
+  return t(
     'auto.components.settings.agent-workspace-trust-copy.title',
-    'Trust the folder when Orca starts an agent'
+    'Automatically trust folders for agents'
   )
 }
 
-export function getAgentWorkspaceTrustDescription(): string {
-  return translate(
+export function getAgentWorkspaceTrustDescription(t: Translate = translate): string {
+  return t(
     'auto.components.settings.agent-workspace-trust-copy.description',
-    'Agents Orca starts skip their "Do you trust this folder?" prompt, so the project\'s agent hooks and settings run right away. Without this, each agent asks the first time it runs in a folder. Agents running without you watching, such as orchestration workers, automations and agents started from your phone, will wait at that question until you answer it in their terminal. Folders already trusted stay trusted.'
+    'Agents launched by Orca skip the trust prompt and load project hooks and settings immediately. Turn off here or per repository to allow prompts. Unattended runs may pause until you answer. Existing trust stays in place.'
   )
 }
 

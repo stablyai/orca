@@ -1,229 +1,91 @@
 import { describe, expect, it } from 'vitest'
 import {
-  codexApprovalItem,
-  codexApprovalOptions,
-  codexQuestionItems
-} from './codex-structured-prompt-items'
+  agentSessionPromptQuestions,
+  isValidAgentSessionQuestionAnswers
+} from '../../../../shared/agent-session/requests/prompts/agent-session-question-answer'
+import { structuredQuestionCard } from '../../../../shared/native-chat/input/questions/structured-agent-question-card'
+import { CODEX_USER_INPUT_METHOD, CodexPromptRegistry } from './codex-prompt-registry'
+import { codexQuestionItems } from './codex-structured-prompt-items'
+import { applyCodexPromptAnswer, prepareCodexPromptAnswer } from './codex-structured-prompt-replies'
 
-import { encodeCodexQuestionOptionId } from './codex-structured-prompt-replies'
-import {
-  CODEX_COMMAND_APPROVAL_METHOD,
-  CODEX_FILE_CHANGE_APPROVAL_METHOD,
-  CODEX_MCP_ELICITATION_METHOD
-} from './codex-prompt-registry'
-import { MAX_JOURNAL_LIFECYCLE_BATCH_BYTES } from '../../../native-chat/agent-session-journal/journal-row-schema'
-
-const THREAD_ID = 'thread-abc'
-const CODEX_ITEM_ID = 'item-4'
-
-describe('codex approval items', () => {
-  it('offers only the decisions this request named', () => {
-    expect(codexApprovalOptions({ availableDecisions: ['accept', 'decline'] })).toEqual([
-      { id: 'accept', label: 'Allow' },
-      { id: 'decline', label: 'Deny' }
-    ])
-  })
-
-  it('offers the full set when the request names none, so the turn stays answerable', () => {
-    expect(codexApprovalOptions({}).map((option) => option.id)).toEqual([
-      'accept',
-      'acceptForSession',
-      'decline',
-      'cancel'
-    ])
-  })
-
-  it('drops a decision this build cannot send rather than offering a dead button', () => {
-    expect(
-      codexApprovalOptions({ availableDecisions: ['accept', 'teleport'] }).map((o) => o.id)
-    ).toEqual(['accept'])
-  })
-
-  it("prefers codex's own reason over the command the item announced", () => {
-    const item = codexApprovalItem({
-      method: CODEX_COMMAND_APPROVAL_METHOD,
-      params: { reason: 'writes outside the workspace' },
-      detail: 'rm -rf build'
-    })
-
-    expect(item.detail).toBe('writes outside the workspace')
-  })
-
-  it('prefers the approval request command and describes file-change grants', () => {
-    expect(
-      codexApprovalItem({
-        method: CODEX_COMMAND_APPROVAL_METHOD,
-        params: { command: ['git', 'status'] },
-        detail: 'parent command'
-      }).detail
-    ).toBe('git status')
-    expect(
-      codexApprovalItem({
-        method: CODEX_COMMAND_APPROVAL_METHOD,
-        params: { command: ['pnpm', 'test'], reason: 'same parent reason' },
-        detail: 'parent command'
-      }).detail
-    ).toBe('pnpm test')
-    expect(
-      codexApprovalItem({
-        method: CODEX_FILE_CHANGE_APPROVAL_METHOD,
-        params: { grantRoot: '/outside' },
-        detail: null
-      }).detail
-    ).toBe('"/outside"')
-  })
-
-  it('bounds large approval details before they can enter lifecycle settlement', () => {
-    const item = codexApprovalItem({
-      method: CODEX_COMMAND_APPROVAL_METHOD,
-      params: { command: 'x'.repeat(2_000_000) },
-      detail: null
-    })
-
-    expect(item.detail).toContain('output truncated')
-    expect(Buffer.byteLength(JSON.stringify(item), 'utf8')).toBeLessThan(160 * 1024)
-  })
-
-  it('renders an MCP tool-call approval with the tool arguments and the TUI decision set', () => {
-    const item = codexApprovalItem({
-      method: CODEX_MCP_ELICITATION_METHOD,
-      params: {
-        message: 'Allow Notion to run tool "notion.notion-update-page"?',
-        requestedSchema: { type: 'object', properties: {} },
-        _meta: {
-          codex_approval_kind: 'mcp_tool_call',
-          persist: ['session', 'always'],
-          tool_params: { page_id: 'page-1' }
+describe('a Codex request_user_input question', () => {
+  it('takes a typed "Other" answer alongside its options and replies with it', () => {
+    // Shape of ToolRequestUserInputParams from codex-rs app-server-protocol v2.
+    const params = {
+      threadId: 'thread-1',
+      turnId: 'turn-1',
+      itemId: 'item-1',
+      isBlocking: true,
+      questions: [
+        {
+          id: 'database',
+          header: 'Database',
+          question: 'Which database?',
+          isOther: true,
+          isSecret: false,
+          options: [
+            { label: 'SQLite', description: 'Embedded' },
+            { label: 'Postgres', description: 'Server' }
+          ]
         }
-      },
-      detail: null
-    })
-
-    expect(item).toMatchObject({
-      title: 'Allow Notion to run tool "notion.notion-update-page"?',
-      detail: '{"page_id":"page-1"}',
-      resolution: { state: 'pending' }
-    })
-    expect(item.options).toEqual([
-      { id: 'accept', label: 'Allow' },
-      { id: 'acceptForSession', label: 'Allow for this session' },
-      // Not "Cancel": the card's close button already means stop the turn.
-      { id: 'cancel', label: 'Deny' }
-    ])
-  })
-
-  it('offers no session reuse for an MCP tool call that does not allow it', () => {
-    const item = codexApprovalItem({
-      method: CODEX_MCP_ELICITATION_METHOD,
-      params: { _meta: { codex_approval_kind: 'mcp_tool_call' } },
-      detail: null
-    })
-
-    expect(item.title).toBe('Allow this tool call?')
-    expect(item.detail).toBeNull()
-    expect(item.options.map((option) => option.id)).toEqual(['accept', 'cancel'])
-  })
-})
-
-describe('codex question items', () => {
-  const params = {
-    questions: [
-      {
-        id: 'q1',
-        question: 'Which branch?',
-        options: [{ label: 'main' }, { label: 'release/1.0' }]
-      },
-      { id: 'q2', header: 'Proceed?', options: [{ label: 'yes' }] }
-    ]
-  }
-
-  it('makes one journal item per question, each with its own resolution', () => {
-    const items = codexQuestionItems({ threadId: THREAD_ID, promptKey: CODEX_ITEM_ID, params })
-
-    expect(items.map((item) => item.questionId)).toEqual(['q1', 'q2'])
-    expect(items.map((item) => item.body.question)).toEqual(['Which branch?', 'Proceed?'])
-    expect(items[0]?.body.resolution.state).toBe('pending')
-  })
-
-  it('keys each question separately so two answers cannot collide on one row', () => {
-    const items = codexQuestionItems({ threadId: THREAD_ID, promptKey: CODEX_ITEM_ID, params })
-
-    expect(items.map((item) => item.identity)).toEqual([
-      { provider: 'orca', clientMessageId: 'codex-prompt:thread-abc:item-4:q1' },
-      { provider: 'orca', clientMessageId: 'codex-prompt:thread-abc:item-4:q2' }
-    ])
-  })
-
-  it('names the question inside every option id, because codex replies by question', () => {
-    const items = codexQuestionItems({ threadId: THREAD_ID, promptKey: CODEX_ITEM_ID, params })
-
-    expect(items[0]?.body.options).toEqual([
-      { id: encodeCodexQuestionOptionId('q1', 'main'), label: 'main' },
-      { id: encodeCodexQuestionOptionId('q1', 'release/1.0'), label: 'release/1.0' }
-    ])
-    expect(items[0]?.body.options[1]?.id).toBe('q1:release%2F1.0')
-  })
-
-  it('skips a question with no id or no prompt rather than minting an unanswerable row', () => {
-    const items = codexQuestionItems({
-      threadId: THREAD_ID,
-      promptKey: CODEX_ITEM_ID,
-      params: { questions: [{ question: 'no id' }, { id: 'q3' }, { id: 'q4', question: 'ok' }] }
-    })
-
-    expect(items.map((item) => item.questionId)).toEqual(['q4'])
-  })
-
-  it('preserves a free-text path for null options and Other', () => {
-    const [withoutOptions, withOther] = codexQuestionItems({
-      threadId: THREAD_ID,
-      promptKey: CODEX_ITEM_ID,
-      params: {
-        questions: [
-          { id: 'q1', question: 'Describe it', options: null },
-          {
-            id: 'q2',
-            question: 'Pick or type',
-            options: [{ label: 'Known' }, { label: 'Other', isOther: true }]
-          }
-        ]
-      }
-    })
-
-    expect(withoutOptions?.body).toMatchObject({ options: [], freeTextQuestionId: 'q1' })
-    expect(withOther?.body).toMatchObject({
-      options: [{ id: 'q2:Known', label: 'Known' }],
-      freeTextQuestionId: 'q2'
-    })
-  })
-
-  it('bounds question text, options, labels, and prompt identity components', () => {
-    const longQuestionId = 'question-id-'.repeat(500)
-    const longLabel = 'option '.repeat(5_000)
-    const items = codexQuestionItems({
-      threadId: 'thread-'.repeat(500),
-      promptKey: 'prompt-'.repeat(500),
-      params: {
-        questions: [
-          {
-            id: longQuestionId,
-            question: 'question '.repeat(500_000),
-            options: Array.from({ length: 80 }, () => ({ label: longLabel }))
-          }
-        ]
-      }
-    })
-    const item = items[0]
-
-    if (!item) {
-      throw new Error('expected a bounded question item')
+      ]
     }
-    expect(item.body.question).toContain('output truncated')
-    expect(item.body.options).toHaveLength(64)
-    expect(item.body.options[0]?.label).toContain('output truncated')
-    expect(Buffer.byteLength(item.body.options[0]?.id ?? '', 'utf8')).toBeLessThan(1024)
-    expect(
-      Buffer.byteLength(JSON.stringify({ identity: item.identity, body: item.body }), 'utf8')
-    ).toBeLessThan(MAX_JOURNAL_LIFECYCLE_BATCH_BYTES)
+    const [item] = codexQuestionItems({ threadId: 'thread-1', promptKey: 'item-1', params })
+    const [question] = agentSessionPromptQuestions(item!.body)
+    expect(question!.options.map((option) => option.label)).toEqual(['SQLite', 'Postgres'])
+    const answers = [{ questionId: question!.id, optionIds: [], other: 'DuckDB' }]
+    expect(isValidAgentSessionQuestionAnswers([question!], answers)).toBe(true)
+
+    const prompt = new CodexPromptRegistry().register({
+      id: 7,
+      method: CODEX_USER_INPUT_METHOD,
+      params
+    })
+    const prepared = prepareCodexPromptAnswer(prompt!, { kind: 'answers', answers })
+    expect(applyCodexPromptAnswer(prompt!, prepared)).toEqual({
+      answers: { database: { answers: ['DuckDB'] } }
+    })
+  })
+
+  it('shows only its options when isOther is false', () => {
+    const params = {
+      questions: [
+        {
+          id: 'database',
+          question: 'Which database?',
+          isOther: false,
+          options: [{ label: 'SQLite' }, { label: 'Postgres' }]
+        }
+      ]
+    }
+    const [item] = codexQuestionItems({ threadId: 'thread-1', promptKey: 'item-1', params })
+    expect(item!.body.options.map((option) => option.label)).toEqual(['SQLite', 'Postgres'])
+    expect(item!.body.freeTextQuestionId).toBeUndefined()
+  })
+
+  it('shows each option description on the ask card, bounded like its label', () => {
+    const long = 'x'.repeat(5000)
+    const params = {
+      questions: [
+        {
+          id: 'database',
+          question: 'Which database?',
+          options: [
+            { label: 'SQLite', description: 'Embedded, one file' },
+            { label: 'Postgres', description: long },
+            { label: 'DuckDB', description: '' },
+            { label: 'MySQL' }
+          ]
+        }
+      ]
+    }
+    const [item] = codexQuestionItems({ threadId: 'thread-1', promptKey: 'item-1', params })
+    const card = structuredQuestionCard(agentSessionPromptQuestions(item!.body))
+    const [sqlite, postgres, duckdb, mysql] = card.prompt.questions[0]!.options
+    expect(sqlite).toEqual({ label: 'SQLite', description: 'Embedded, one file' })
+    expect(postgres!.description!.startsWith('x'.repeat(1024))).toBe(true)
+    expect(Buffer.byteLength(postgres!.description!)).toBeLessThan(2048)
+    expect(duckdb).toEqual({ label: 'DuckDB' })
+    expect(mysql).toEqual({ label: 'MySQL' })
   })
 })

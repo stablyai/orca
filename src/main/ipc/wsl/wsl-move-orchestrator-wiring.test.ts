@@ -1,562 +1,244 @@
-import type * as WslMoveDriverPreviewModule from '../../persistence/moving-wsl-projects/wsl-move-driver-preview'
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { WSL_HOSTS_INTERNAL_GATE_ENV } from '../../../shared/wsl-host-internal-gate'
-import { WSL_MOVE_ORCHESTRATOR_SLEPT_PANES_REQUEST_CHANNEL } from '../../../shared/wsl-move/wsl-move-orchestrator-types'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as GateModule from '../../wsl/host-lifecycle/wsl-host-gate'
+import { WSL_HOSTS_INTERNAL_GATE_ENV } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-internal-gate'
+import type * as OrchestratorModule from '../../persistence/moving-wsl-projects/wsl-move-orchestrator'
+import type { WslMoveOrchestratorPorts } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-ports'
 
-type Handler = (event: unknown, request?: unknown) => unknown
+const state = vi.hoisted(() => {
+  const triggers: [string, string][] = []
+  const sent: [string, unknown][] = []
+  const wired: { ports: WslMoveOrchestratorPorts | null } = { ports: null }
+  const real: { load: (() => Promise<typeof OrchestratorModule>) | null } = { load: null }
+  // Set by the test that drives the real orchestrator: the real helper, not a stand-in.
+  const autoStarts: { real: ((settings: never) => boolean) | null } = { real: null }
+  return {
+    wired,
+    real,
+    autoStarts,
+    handlers: new Map<string, (...args: unknown[]) => unknown>(),
+    constructed: 0,
+    triggers,
+    sent,
+    gateOpen: true,
+    choicesLoaded: true
+  }
+})
 
-const handlers = vi.hoisted(() => new Map<string, Handler>())
-const sent = vi.hoisted((): { channel: string; payload: unknown }[] => [])
+const SIDECAR_RECORDS = [{ distro: 'Ubuntu', state: 'failed' }]
+const MAIN_WINDOW = { id: 7 }
+
 vi.mock('electron', () => ({
-  app: { getPath: () => '/user-data', getVersion: () => '1.0.0' },
+  app: { getPath: () => '/tmp/orca-test-user-data', getVersion: () => '0.0.0' },
   ipcMain: {
-    removeHandler: (channel: string) => handlers.delete(channel),
-    handle: (channel: string, handler: Handler) => handlers.set(channel, handler)
+    handle: (channel: string, listener: (...args: unknown[]) => unknown) =>
+      state.handlers.set(channel, listener),
+    removeHandler: (channel: string) => state.handlers.delete(channel)
   }
-}))
-const MAIN_WINDOW_ID = 7
-vi.mock('../ui', () => {
-  const webContents = {
-    id: MAIN_WINDOW_ID,
-    isDestroyed: () => false,
-    send: (channel: string, payload: unknown) => sent.push({ channel, payload })
-  }
-  return {
-    getTrustedUIRendererWebContents: () => webContents,
-    getTrustedUIRendererWindow: () => ({ isDestroyed: () => false, webContents })
-  }
-})
-type Status = { distro: string; state: string; environmentId: string; detail: null }
-type RunningRead = { status: 'confirmed'; distros: string[] } | { status: 'unavailable' }
-const host = vi.hoisted(() => {
-  const initial = (): RunningRead => ({ status: 'confirmed', distros: ['Ubuntu'] })
-  return {
-    statuses: new Array<Status>(),
-    listeners: new Set<() => void>(),
-    running: initial(),
-    added: new Array<string>()
-  }
-})
-// Runs inside the running-distro read, so a test can land a change mid-step.
-const runningRead = vi.hoisted((): { hook: (() => void) | null } => ({ hook: null }))
-const deployments = vi.hoisted(() => new Map<string, Record<string, unknown>>())
-vi.mock('../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-store', () => ({
-  findWslHostDeployment: (_userData: string, environmentId: string) =>
-    deployments.get(environmentId) ?? null
-}))
-const hostFile = vi.hoisted(() => ({ unreadable: false }))
-vi.mock('../../../shared/remote-runtime/host-store/wsl-host-deployment-store', () => ({
-  readWslHostDeployments: () => {
-    if (hostFile.unreadable) {
-      throw new Error('orca-wsl-host-deployments.json is not valid')
-    }
-    return { deployments: [], unreadableEnvironmentIds: new Set() }
-  }
-}))
-vi.mock('../../wsl/discovery/wsl-distro-registry-id', () => ({
-  readWslDistroRegistrations: async () => null
-}))
-vi.mock('../../wsl/orcad/wsl-orcad-deploy', () => ({
-  defaultWslOrcadEnvironmentId: (distro: string) => `wsl:${distro}`
-}))
-vi.mock('../../wsl/discovery/wsl-background-distro-gate', () => ({
-  readConfirmedRunningWslDistros: async () => {
-    runningRead.hook?.()
-    return host.running
-  },
-  // The user-act gate notes a woken distro when the act settles.
-  noteWslDistroWoken: vi.fn(),
-  noteWslDistroMayHaveStopped: vi.fn(),
-  noteWslDistrosRunning: vi.fn(),
-  readWslDistroRunningState: vi.fn(async () => 'running')
-}))
-vi.mock('../../wsl/host-lifecycle/wsl-host-service-instance', () => ({
-  getWslHostService: () => ({
-    getStatuses: () => host.statuses,
-    onStatusesChanged: (listener: () => void) => {
-      host.listeners.add(listener)
-      return () => host.listeners.delete(listener)
-    },
-    recordForEnvironment: () => null,
-    connect: async () => {},
-    // A bridge user's host: adding it makes it ready.
-    add: async ({ distro }: { distro: string }) => {
-      host.added.push(distro)
-      host.statuses.push({ distro, state: 'ready', environmentId: `wsl:${distro}`, detail: null })
-      return { ok: true, environmentId: `wsl:${distro}` }
-    }
-  })
-}))
-const driver = vi.hoisted(() => ({
-  previewWslMove: vi.fn(async (_deps: unknown, request: { distro: string }) => ({
-    outcome: 'ready',
-    distro: request.distro,
-    repoIds: ['r1'],
-    folderWorkspaceIds: [],
-    changed: [],
-    heldByHost: [],
-    refused: [],
-    blockers: []
-  })),
-  moveProjectsToWslHost: vi.fn(async () => ({
-    outcome: 'moved',
-    migrationId: 'm1',
-    phase: 'retained',
-    reloadRequired: true
-  }))
-}))
-vi.mock('../../persistence/moving-wsl-projects/wsl-move-driver', () => driver)
-
-vi.mock(
-  '../../persistence/moving-wsl-projects/wsl-move-driver-preview',
-  async (importOriginal) => ({
-    ...(await importOriginal<typeof WslMoveDriverPreviewModule>()),
-    previewWslMove: driver.previewWslMove
-  })
-)
-const journal = vi.hoisted(() => ({ unreadable: false }))
-vi.mock('../../persistence/moving-wsl-projects/wsl-move-cutover-journal', () => ({
-  listWslMoveCutoverChain: () => {
-    if (journal.unreadable) {
-      throw new Error('wsl_move_journal_unreadable')
-    }
-    return []
-  }
-}))
-const store = vi.hoisted(() => ({ reads: 0, records: new Map<string, unknown>() }))
-vi.mock('../../persistence/moving-wsl-projects/wsl-move-orchestrator-store', () => ({
-  readWslMoveOrchestratorRecords: () => {
-    store.reads++
-    return store.records
-  },
-  writeWslMoveOrchestratorRecords: () => {}
-}))
-const hostActions = vi.hoisted(() => ({
-  listeners: new Array<(action: { kind: 'added' | 'removed'; distro: string }) => void>()
-}))
-vi.mock('../../wsl/host-lifecycle/wsl-host-user-actions', () => ({
-  onWslHostUserAction: (
-    listener: (action: { kind: 'added' | 'removed'; distro: string }) => void
-  ) => {
-    hostActions.listeners.push(listener)
-    return () => {}
-  }
-}))
-const releases = vi.hoisted(() => ({ listeners: new Array<(distro: string) => void>() }))
-vi.mock('./wsl-move-release-here', () => ({
-  releaseWslMoveChainHere: vi.fn(),
-  onWslMoveReleasedByUser: (listener: (distro: string) => void) => {
-    releases.listeners.push(listener)
-    return () => {}
-  }
-}))
-vi.mock('./wsl-move-undo-wiring', () => ({ createWslMoveUndoPorts: vi.fn() }))
-vi.mock('../../telemetry/client', () => ({ track: vi.fn() }))
-// Most cases drive the orchestrator's own moves, which are Stage 2 behaviour.
-const stage = vi.hoisted(() => ({ autoMoves: true }))
-vi.mock('../../../shared/wsl-move/wsl-move-rollout-stage', () => ({
-  wslMoveAutoMovesBridgeProjects: () => stage.autoMoves
 }))
 
-const sleptPanes = [{ paneKey: 'tab:leaf', sessionId: 'wt@@a' }]
-
-function requestIdOf(payload: unknown): string {
-  return typeof payload === 'object' &&
-    payload !== null &&
-    'requestId' in payload &&
-    typeof payload.requestId === 'string'
-    ? payload.requestId
-    : ''
-}
-
-/** The profile's projects: one bridge project on Ubuntu keeps its record from being pruned. */
-const profile = vi.hoisted(() => ({
-  repos: [{ id: 'r1', path: '\\\\wsl.localhost\\Ubuntu\\home\\dev\\app', connectionId: null }]
+vi.mock('../../window/app-window-registry', () => ({
+  mainWindowWebContents: () => MAIN_WINDOW
 }))
 
-// The user's WSL hosts setting: moves are new work, so they need it on.
-const setting = { on: true }
-
-async function register(): Promise<void> {
-  const { registerWslMoveOrchestrator } = await import('./wsl-move-orchestrator-wiring')
-  const store = {
-    getRepos: () => profile.repos,
-    getFolderWorkspaces: () => [],
-    getSettings: () => ({ experimentalWslHosts: setting.on })
+vi.mock('../../window/app-window-routing', () => ({
+  sendToMainWindow: (channel: string, payload: unknown) => {
+    state.sent.push([channel, payload])
+    return true
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The wiring reads only the projects and the WSL hosts setting of the store, and the driver is mocked.
-  registerWslMoveOrchestrator(store as never, () => ({ now: () => new Date(0) }) as never)
-}
+}))
 
-/** Answers every slept-pane request the window has been sent. */
-async function answerWindow(): Promise<void> {
-  for (let turn = 0; turn < 20; turn++) {
-    for (const message of sent.splice(0)) {
-      if (message.channel === WSL_MOVE_ORCHESTRATOR_SLEPT_PANES_REQUEST_CHANNEL) {
-        const requestId = requestIdOf(message.payload)
-        await handlers.get('wslMoveOrchestrator:answerSleptPanes')?.(
-          { sender: { id: MAIN_WINDOW_ID } },
-          { requestId, sleptPanes }
-        )
-      }
-    }
-    await new Promise((resolve) => setImmediate(resolve))
+vi.mock('../../wsl/host-lifecycle/wsl-host-gate', () => ({
+  wslHostsGateOpen: () => state.gateOpen,
+  wslHostsOptedIn: () => state.gateOpen,
+  wslMoveAutoStartsEnabled: (settings: never) =>
+    state.autoStarts.real ? state.autoStarts.real(settings) : state.gateOpen,
+  wslHostsAcceptNewWork: () => state.gateOpen
+}))
+
+// The move's own machinery (driver, preview, journal, new-host release, telemetry) is never run
+// here; stubbed so the wiring module loads without its import graph (most of a cold run's time).
+vi.mock('./wsl-move-new-host-wiring', () => ({
+  movedWslDistros: () => [],
+  releaseWslMovesForNewHostNow: vi.fn(),
+  turnOnWslMoveRetakeAutomations: vi.fn()
+}))
+vi.mock('../../persistence/moving-wsl-projects/wsl-move-driver', () => ({
+  moveProjectsToWslHost: vi.fn()
+}))
+vi.mock('../../persistence/moving-wsl-projects/execution/wsl-move-driver-preview', () => ({
+  previewWslMove: vi.fn()
+}))
+vi.mock('../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-cutover-journal', () => ({
+  listWslMoveCutoverChain: () => []
+}))
+vi.mock('../../telemetry/wsl-move-telemetry', () => ({ runTrackedWslMove: vi.fn() }))
+vi.mock('../../telemetry/wsl-move-host-health-telemetry', () => ({
+  followWslMovedHostHealth: vi.fn()
+}))
+vi.mock('../../telemetry/wsl-move-orchestrator-telemetry', () => ({
+  trackWslMoveOrchestrator: vi.fn(),
+  wslMoveOrchestratorEventProps: vi.fn()
+}))
+
+// Stands in for the real class: its constructor adopts the sidecar, which these records represent.
+class MockOrchestrator {
+  choicesLoaded = state.choicesLoaded
+  constructor(ports: WslMoveOrchestratorPorts) {
+    state.constructed += 1
+    state.wired.ports = ports
+  }
+  list() {
+    return SIDECAR_RECORDS
+  }
+  trigger(distro: string, trigger: string) {
+    state.triggers.push([distro, trigger])
+    return Promise.resolve()
   }
 }
 
-// Why: the first import transforms the wiring's module graph, which alone can pass the 30 s test
-// timeout on a loaded machine; later imports after resetModules reuse the transform.
-beforeAll(async () => {
-  await import('./wsl-move-orchestrator-wiring')
-}, 120_000)
-
-beforeEach(() => {
-  vi.resetModules()
-  handlers.clear()
-  sent.length = 0
-  host.statuses = []
-  host.listeners.clear()
-  host.running = { status: 'confirmed', distros: ['Ubuntu'] }
-  host.added = []
-  runningRead.hook = null
-  releases.listeners.length = 0
-  hostFile.unreadable = false
-  hostActions.listeners.length = 0
-  deployments.clear()
-  store.reads = 0
-  store.records = new Map()
-  journal.unreadable = false
-  driver.previewWslMove.mockClear()
-  driver.moveProjectsToWslHost.mockClear()
+// The real class stays reachable, loaded only by the test that drives it.
+vi.mock('../../persistence/moving-wsl-projects/wsl-move-orchestrator', (importOriginal) => {
+  state.real.load = () => importOriginal<typeof OrchestratorModule>()
+  return { WslMoveOrchestrator: MockOrchestrator }
 })
-afterEach(() => vi.unstubAllEnvs())
 
-describe('WSL move orchestrator wiring', () => {
-  it('stays dark with the gate closed: nothing read, nothing listed', async () => {
-    host.statuses = [
-      { distro: 'Ubuntu', state: 'ready', environmentId: 'wsl:Ubuntu', detail: null }
-    ]
-    await register()
-    expect(store.reads).toBe(0)
-    expect(await handlers.get('wslMoveOrchestrator:list')?.({})).toEqual([])
-    expect(sent).toEqual([])
-  })
+// Each test re-imports the wiring after resetModules, for fresh module state. Loading it once here,
+// at collection, compiles its import graph before any test runs; the per-test re-imports then
+// only re-evaluate it (tens of ms) instead of the first test compiling it under its timeout.
+await import('./wsl-move-orchestrator-wiring')
+// The real helper behind autoMoveEnabled, loaded at collection; it reads the env on each call.
+const realGate = await vi.importActual<typeof GateModule>('../../wsl/host-lifecycle/wsl-host-gate')
 
-  // A block published while Orca runs stops every new move at once: automatic, opened or Retry.
-  it('starts nothing after a live policy block, from readiness, a project open or Retry', async () => {
-    vi.stubEnv(WSL_HOSTS_INTERNAL_GATE_ENV, '1')
-    host.statuses = [
-      { distro: 'Ubuntu', state: 'connecting', environmentId: 'wsl:Ubuntu', detail: null }
-    ]
-    await register()
-    const { noteWslHostsLivePolicyBlock } = await import('../../wsl/host-lifecycle/wsl-host-gate')
-    noteWslHostsLivePolicyBlock()
-    host.statuses = [
-      { distro: 'Ubuntu', state: 'ready', environmentId: 'wsl:Ubuntu', detail: null }
-    ]
-    for (const listener of host.listeners) {
-      listener()
-    }
-    await handlers.get('wslMoveOrchestrator:projectOpened')?.(
-      { sender: { id: MAIN_WINDOW_ID } },
-      'Ubuntu'
-    )
-    expect(
-      await handlers.get('wslMoveOrchestrator:userAction')?.(
-        { sender: { id: MAIN_WINDOW_ID } },
-        { distro: 'Ubuntu', action: 'retry' }
-      )
-    ).toBeNull()
-    await answerWindow()
-    expect(driver.previewWslMove).not.toHaveBeenCalled()
-    expect(driver.moveProjectsToWslHost).not.toHaveBeenCalled()
-    expect(host.added).toEqual([])
-  })
-
-  // A step already past its start gate must not add a host once a block lands mid-step.
-  it('adds no host when a live policy block lands while the step reads the running distros', async () => {
-    vi.stubEnv(WSL_HOSTS_INTERNAL_GATE_ENV, '1')
-    await register()
-    const { noteWslHostsLivePolicyBlock } = await import('../../wsl/host-lifecycle/wsl-host-gate')
-    runningRead.hook = noteWslHostsLivePolicyBlock
-    await handlers.get('wslMoveOrchestrator:projectOpened')?.(
-      { sender: { id: MAIN_WINDOW_ID } },
-      'Ubuntu'
-    )
-    await answerWindow()
-    expect(host.added).toEqual([])
-    expect(driver.moveProjectsToWslHost).not.toHaveBeenCalled()
-  })
-
-  // Setting off is like serve-only: moved projects keep serving, but nothing moves or is added.
-  it('moves nothing and adds no host with the WSL hosts setting off', async () => {
-    setting.on = false
-    try {
-      vi.stubEnv(WSL_HOSTS_INTERNAL_GATE_ENV, '1')
-      await register()
-      await handlers.get('wslMoveOrchestrator:projectOpened')?.(
-        { sender: { id: MAIN_WINDOW_ID } },
-        'Ubuntu'
-      )
-      const retry = await handlers.get('wslMoveOrchestrator:userAction')?.(
-        { sender: { id: MAIN_WINDOW_ID } },
-        { distro: 'Ubuntu', action: 'retry' }
-      )
-      await answerWindow()
-      expect(retry).toBeNull()
-      expect(host.added).toEqual([])
-      expect(driver.moveProjectsToWslHost).not.toHaveBeenCalled()
-    } finally {
-      setting.on = true
-    }
-  })
-
-  // Like a live block: a move already under way stays listed and can still be settled.
-  it('keeps listing a recorded move and accepts Not now with the setting off', async () => {
-    vi.stubEnv(WSL_HOSTS_INTERNAL_GATE_ENV, '1')
-    await register()
-    for (const listener of releases.listeners) {
-      listener('Ubuntu')
-    }
-    setting.on = false
-    try {
-      expect(await handlers.get('wslMoveOrchestrator:list')?.({})).toEqual([
-        expect.objectContaining({ distro: 'Ubuntu' })
-      ])
-      const notNow = await handlers.get('wslMoveOrchestrator:userAction')?.(
-        { sender: { id: MAIN_WINDOW_ID } },
-        { distro: 'Ubuntu', action: 'not-now' }
-      )
-      expect(notNow).toEqual({ record: expect.objectContaining({ distro: 'Ubuntu' }) })
-      await answerWindow()
-      expect(host.added).toEqual([])
-      expect(driver.moveProjectsToWslHost).not.toHaveBeenCalled()
-    } finally {
-      setting.on = true
-    }
-  })
-
-  // Review #2: "Use on this computer again" parks the distro, so opening it again moves nothing.
-  it('parks a distro the user brought back', async () => {
-    vi.stubEnv(WSL_HOSTS_INTERNAL_GATE_ENV, '1')
-    await register()
-    for (const listener of releases.listeners) {
-      listener('Ubuntu')
-    }
-    const records = await handlers.get('wslMoveOrchestrator:list')?.({})
-    expect(records).toEqual([
-      expect.objectContaining({
-        distro: 'Ubuntu',
-        state: { kind: 'parked', reason: 'declined', cause: 'released-here' }
-      })
-    ])
-  })
-
-  // E11 (#33843): `pendingStop` is optional until that PR lands, so the guard reads it loosely.
-  it('never adds, connects or moves a host whose Remove is pending', async () => {
-    vi.stubEnv(WSL_HOSTS_INTERNAL_GATE_ENV, '1')
-    deployments.set('wsl:Ubuntu', {
-      environmentId: 'wsl:Ubuntu',
-      distro: 'Ubuntu',
-      pendingStop: { reason: 'server-still-running' }
+async function load() {
+  const instance = await import('../../wsl/host-lifecycle/wsl-host-service-instance')
+  const wiring = await import('./wsl-move-orchestrator-wiring')
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: construction reads only getSettings.
+  const store = { getSettings: () => ({ experimentalWslHosts: true }) } as never
+  const register = () =>
+    wiring.registerWslMoveOrchestrator(store, () => {
+      throw new Error('driver not used')
     })
-    host.statuses = [
-      { distro: 'Ubuntu', state: 'ready', environmentId: 'wsl:Ubuntu', detail: null }
-    ]
-    await register()
-    await handlers.get('wslMoveOrchestrator:projectOpened')?.(
-      { sender: { id: MAIN_WINDOW_ID } },
-      'Ubuntu'
-    )
-    await answerWindow()
-    expect(host.added).toEqual([])
-    expect(driver.previewWslMove).not.toHaveBeenCalled()
-    expect(await handlers.get('wslMoveOrchestrator:list')?.({})).toEqual([
-      expect.objectContaining({ state: { kind: 'parked', reason: 'removal-pending' } })
-    ])
+  const installService = () =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the start reads only these two members.
+    instance.setWslHostService({
+      getStatuses: () => [],
+      onStatusesChanged: () => () => {}
+    } as never)
+  const list = () => state.handlers.get('wslMoveOrchestrator:list')?.()
+  return { register, installService, list }
+}
+
+describe('registerWslMoveOrchestrator', () => {
+  beforeEach(() => {
+    vi.resetModules()
+    state.handlers.clear()
+    state.constructed = 0
+    state.triggers.length = 0
+    state.sent.length = 0
+    state.gateOpen = true
+    state.choicesLoaded = true
+    state.autoStarts.real = null
+  })
+  afterEach(() => {
+    vi.unstubAllEnvs()
   })
 
-  // Re-review 1: registerCoreHandlers calls this before many other handlers; it must not throw.
-  it('registers everything and keeps an offered Restore when the journal is unreadable', async () => {
-    vi.stubEnv(WSL_HOSTS_INTERNAL_GATE_ENV, '1')
-    journal.unreadable = true
-    store.records = new Map([
-      [
-        'local-wsl:ubuntu',
-        {
-          distro: 'Ubuntu',
-          state: { kind: 'restore-offered' },
-          attempts: 0,
-          appVersion: '1.0.0',
-          updatedAt: 0
-        }
-      ]
-    ])
-    await expect(register()).resolves.toBeUndefined()
-    for (const channel of [
-      'wslMoveOrchestrator:list',
-      'wslMoveOrchestrator:projectOpened',
-      'wslMoveOrchestrator:userAction',
-      'wslMoveOrchestrator:answerSleptPanes'
-    ]) {
-      expect(handlers.has(channel)).toBe(true)
-    }
-    expect(await handlers.get('wslMoveOrchestrator:list')?.({})).toEqual([
-      expect.objectContaining({ state: { kind: 'restore-offered' } })
-    ])
+  // Startup registers this before the host service is installed.
+  it('builds the orchestrator once when the host service is set after registration', async () => {
+    const { register, installService, list } = await load()
+    register()
+    expect(list()).toBeNull()
+    expect(state.constructed).toBe(0)
+
+    installService()
+    installService()
+
+    expect(state.constructed).toBe(1)
+    expect(list()).toEqual(SIDECAR_RECORDS)
   })
 
-  // A user Remove declines the host: T2 must not add it back; the user's own Add resumes.
-  it('never re-adds a host the user removed, until the user adds it', async () => {
-    vi.stubEnv(WSL_HOSTS_INTERNAL_GATE_ENV, '1')
-    await register()
-    for (const listener of hostActions.listeners) {
-      listener({ kind: 'removed', distro: 'Ubuntu' })
-    }
-    await handlers.get('wslMoveOrchestrator:projectOpened')?.(
-      { sender: { id: MAIN_WINDOW_ID } },
-      'Ubuntu'
-    )
-    await answerWindow()
-    expect(host.added).toEqual([])
-    expect(driver.previewWslMove).not.toHaveBeenCalled()
-    for (const listener of hostActions.listeners) {
-      listener({ kind: 'added', distro: 'Ubuntu' })
-    }
-    expect(await handlers.get('wslMoveOrchestrator:list')?.({})).toEqual([
-      expect.objectContaining({ distro: 'Ubuntu', state: { kind: 'pending' } })
-    ])
+  it('builds at once when the host service is already set', async () => {
+    const { register, installService, list } = await load()
+    installService()
+    register()
+    expect(state.constructed).toBe(1)
+    expect(list()).toEqual(SIDECAR_RECORDS)
   })
 
-  // Review 3 #3: a release while the start waits for the window's panes must not be moved.
-  it('does not start a move the user released while the window answered', async () => {
-    vi.stubEnv(WSL_HOSTS_INTERNAL_GATE_ENV, '1')
-    host.statuses = [
-      { distro: 'Ubuntu', state: 'ready', environmentId: 'wsl:Ubuntu', detail: null }
-    ]
-    await register()
-    // Answer the preview's request only, then release before answering the start's.
-    const answerOne = async (): Promise<boolean> => {
-      for (let turn = 0; turn < 50; turn++) {
-        const index = sent.findIndex(
-          (message) => message.channel === WSL_MOVE_ORCHESTRATOR_SLEPT_PANES_REQUEST_CHANNEL
-        )
-        if (index !== -1) {
-          const [message] = sent.splice(index, 1)
-          await handlers.get('wslMoveOrchestrator:answerSleptPanes')?.(
-            { sender: { id: MAIN_WINDOW_ID } },
-            { requestId: requestIdOf(message?.payload), sleptPanes }
-          )
-          return true
-        }
-        await new Promise((resolve) => setImmediate(resolve))
+  it('replays a project-opened that arrived before the host service', async () => {
+    const { register, installService } = await load()
+    register()
+    const opened = state.handlers.get('wslMoveOrchestrator:projectOpened')
+    opened?.({ sender: MAIN_WINDOW }, 'Ubuntu')
+    opened?.({ sender: { id: 99 } }, 'Debian')
+    expect(state.triggers).toEqual([])
+
+    installService()
+
+    expect(state.triggers).toEqual([['Ubuntu', 'project-opened']])
+  })
+
+  it('publishes the adopted sidecar records on construction', async () => {
+    const { register, installService } = await load()
+    register()
+    installService()
+    expect(state.sent).toEqual([['wslMoveOrchestrator:status', SIDECAR_RECORDS]])
+  })
+
+  it('lists nothing while the saved choices are unread, so the window waits for a publish', async () => {
+    state.choicesLoaded = false
+    const { register, installService, list } = await load()
+    register()
+    installService()
+    expect(list()).toBeNull()
+  })
+
+  it('builds nothing while the gate is closed', async () => {
+    state.gateOpen = false
+    const { register, installService, list } = await load()
+    register()
+    installService()
+    expect(state.constructed).toBe(0)
+    expect(list()).toEqual([])
+  })
+
+  // The real orchestrator, driven by the policy ports the wiring built; only I/O ports are faked.
+  // autoMoveEnabled goes through the real helper here, so ORCA_WSL_MOVE_AUTO=0 must stop it.
+  it.each([
+    [true, undefined, 1],
+    [false, undefined, 0],
+    [true, '0', 0]
+  ])(
+    'auto-starts a move on a connect wake only with the policy on (%s, auto env %s)',
+    async (on, autoEnv, starts) => {
+      vi.stubEnv(WSL_HOSTS_INTERNAL_GATE_ENV, '1')
+      if (autoEnv !== undefined) {
+        vi.stubEnv('ORCA_WSL_MOVE_AUTO', autoEnv)
       }
-      return false
-    }
-    expect(await answerOne()).toBe(true)
-    await vi.waitFor(() =>
-      expect(
-        sent.some(
-          (message) => message.channel === WSL_MOVE_ORCHESTRATOR_SLEPT_PANES_REQUEST_CHANNEL
-        )
-      ).toBe(true)
-    )
-    for (const listener of releases.listeners) {
-      listener('Ubuntu')
-    }
-    expect(await answerOne()).toBe(true)
-    await answerWindow()
-    expect(driver.previewWslMove).toHaveBeenCalledTimes(1)
-    expect(driver.moveProjectsToWslHost).not.toHaveBeenCalled()
-  })
-
-  // Pre-review #3: a host file that cannot be read must never make a distro look gone.
-  it('prunes nothing when the WSL host file cannot be read', async () => {
-    vi.stubEnv(WSL_HOSTS_INTERNAL_GATE_ENV, '1')
-    hostFile.unreadable = true
-    const savedRepos = profile.repos
-    profile.repos = []
-    store.records = new Map([
-      [
-        'local-wsl:ubuntu',
-        {
-          distro: 'Ubuntu',
-          state: { kind: 'idle' },
-          attempts: 0,
-          appVersion: '1.0.0',
-          updatedAt: 0
-        }
-      ]
-    ])
-    try {
-      await register()
-      expect(await handlers.get('wslMoveOrchestrator:list')?.({})).toEqual([
-        expect.objectContaining({ distro: 'Ubuntu' })
-      ])
-    } finally {
-      profile.repos = savedRepos
-    }
-  })
-
-  it('prunes a distro with no host and no bridge projects once the file reads', async () => {
-    vi.stubEnv(WSL_HOSTS_INTERNAL_GATE_ENV, '1')
-    const savedRepos = profile.repos
-    profile.repos = []
-    store.records = new Map([
-      [
-        'local-wsl:ubuntu',
-        {
-          distro: 'Ubuntu',
-          state: { kind: 'idle' },
-          attempts: 0,
-          appVersion: '1.0.0',
-          updatedAt: 0
-        }
-      ]
-    ])
-    try {
-      await register()
-      expect(await handlers.get('wslMoveOrchestrator:list')?.({})).toEqual([])
-    } finally {
-      profile.repos = savedRepos
-    }
-  })
-
-  // #34632's stopped-distro gates: Check again runs the driver as the user's act on its distro,
-  // so its reads of a just-connected distro pass; a wake's reads stay background work.
-  it('runs the driver for Check again as the user act, and for a wake as background work', async () => {
-    vi.stubEnv(WSL_HOSTS_INTERNAL_GATE_ENV, '1')
-    const { isWslUserActFor } = await import('../../wsl/discovery/wsl-user-act-scope')
-    const seen: boolean[] = []
-    const original = driver.previewWslMove.getMockImplementation()
-    driver.previewWslMove.mockImplementation(
-      async (_deps: unknown, request: { distro: string }) => {
-        seen.push(isWslUserActFor(request.distro))
-        return {
-          outcome: 'ready',
-          distro: request.distro,
-          repoIds: ['r1'],
-          folderWorkspaceIds: [],
-          changed: [],
-          heldByHost: [],
-          refused: [],
-          blockers: []
-        }
+      state.autoStarts.real = realGate.wslMoveAutoStartsEnabled
+      const policy = await import('../../wsl/host-lifecycle/wsl-move-auto-move-policy')
+      policy.noteWslMoveAutoMoveAtLaunch(on)
+      policy.noteWslMoveAutoMoveLive(on)
+      const { register, installService } = await load()
+      register()
+      installService()
+      await import('../../persistence/moving-wsl-projects/wsl-move-orchestrator')
+      const wired = state.wired.ports
+      if (!wired || !state.real.load) {
+        throw new Error('the wiring built no orchestrator')
       }
-    )
-    host.statuses = [
-      { distro: 'Ubuntu', state: 'ready', environmentId: 'wsl:Ubuntu', detail: null }
-    ]
-    await register()
-    await answerWindow()
-    await handlers.get('wslMoveOrchestrator:userAction')?.(
-      { sender: { id: MAIN_WINDOW_ID } },
-      { distro: 'Ubuntu', action: 'retry' }
-    )
-    await answerWindow()
-    if (original) {
-      driver.previewWslMove.mockImplementation(original)
+      const { WslMoveOrchestrator } = await state.real.load()
+      const { fakePorts } =
+        await import('../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator.test-support')
+      const ports = fakePorts({
+        autoMoveEnabled: wired.autoMoveEnabled,
+        autoMovesBridgeProjects: wired.autoMovesBridgeProjects
+      })
+      const orchestrator = new WslMoveOrchestrator(ports)
+      await orchestrator.trigger('Ubuntu', 'connect')
+      await orchestrator.whenIdle()
+      orchestrator.dispose()
+      expect(ports.start).toHaveBeenCalledTimes(starts)
     }
-    expect(seen).toEqual([false, true])
-  })
+  )
 })

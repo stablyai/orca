@@ -1,15 +1,15 @@
 import { resolve } from 'node:path'
-import { getRepoExecutionHostId } from '../../../shared/execution-host'
+import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type {
   GitHubPRRefreshCandidate,
   GitHubPRRefreshEnqueueResult
-} from '../../../shared/github/pull-request-refresh-types'
-import type { Repo } from '../../../shared/repo-types'
-import type { TaskSourceContext } from '../../../shared/task-source-context'
+} from '../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
+import type { Repo } from '../../../shared/repository/repo-types'
+import type { TaskSourceContext } from '../../../shared/work-items/task-source-context'
 import {
   notePRRefreshValidationDenial,
   type PRRefreshValidationDenialReason
-} from '../../github/pr-refresh-validation-backoff'
+} from '../../github/pull-requests/refresh/pr-refresh-validation-backoff'
 import type { Store } from '../../persistence/loading-store/store'
 import {
   getLocalProjectGhExecOptions,
@@ -170,13 +170,27 @@ export async function readGitHubRepoUnlessWslStopped<T>(
   store: Store,
   repo: Repo,
   read: () => Promise<T>,
-  options: { wake?: boolean; retryStartsIt?: boolean } = {}
+  options: GitHubRepoWslReadOptions = {}
+): Promise<T> {
+  return readGitHubRepoPathUnlessWslStopped(
+    repo.path,
+    getLocalProjectGhExecOptions(store, repo).wslDistro,
+    read,
+    options
+  )
+}
+
+export type GitHubRepoWslReadOptions = { wake?: boolean; retryStartsIt?: boolean }
+
+/** readGitHubRepoUnlessWslStopped for a caller already holding the repo's gh distro, e.g. the runtime. */
+export async function readGitHubRepoPathUnlessWslStopped<T>(
+  repoPath: string,
+  wslDistro: string | undefined,
+  read: () => Promise<T>,
+  options: GitHubRepoWslReadOptions = {}
 ): Promise<T> {
   try {
-    return await guardWslUncPathAccess(repo.path, read, {
-      wake: options.wake,
-      wslDistro: getLocalProjectGhExecOptions(store, repo).wslDistro
-    })
+    return await guardWslUncPathAccess(repoPath, read, { wake: options.wake, wslDistro })
   } catch (error) {
     if (options.retryStartsIt === false && error instanceof WslDistroStoppedError) {
       throw new WslDistroStoppedError(error.distro, { retryStartsIt: false })

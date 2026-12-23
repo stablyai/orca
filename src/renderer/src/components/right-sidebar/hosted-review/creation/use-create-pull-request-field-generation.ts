@@ -1,20 +1,23 @@
-import { textGenerationErrorText } from '@/lib/text-generation-error-copy'
+import { hostedReviewBaseForGeneration } from '../../../../../../shared/source-control/hosted-review/hosted-review-refs'
+import { textGenerationErrorText } from '@/lib/text-generation/text-generation-error-copy'
 import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { useCallback, useEffect, type Dispatch, type RefObject, type SetStateAction } from 'react'
-import type { RuntimeClientTarget } from '../../../../../../shared/runtime-client-target'
-import { getConnectionId } from '@/lib/connection-context'
-import { useAppStore, type AppState } from '@/store/index'
+import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
+import { useAppStore } from '@/store/index'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import {
   cancelRuntimeGeneratePullRequestFields,
   generateRuntimePullRequestFields
-} from '@/runtime/runtime-git-generation-client'
-import type { RuntimeGeneratePullRequestFieldsOverrides } from '@/runtime/runtime-git-client-context'
+} from '@/runtime/source-control/git/runtime-git-generation-client'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { RuntimeGeneratePullRequestFieldsOverrides } from '@/runtime/source-control/git/runtime-git-client-context'
 import type { HostedReviewCreationEligibility } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import type { ResolveSourceControlAiResult } from '../../../../../../shared/source-control/ai/source-control-ai-operation-resolution'
 import type { SourceControlAiPrCreationDefaults } from '../../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
-import type { PullRequestFieldRevisions } from '@/store/slices/pull-request-generation'
-import type { PullRequestGenerationOptions } from '@/store/slices/pull-request-generation-auto-submit'
-import { normalizeHostedReviewBaseRef as stripBaseRef } from '../../../../../../shared/source-control/hosted-review/hosted-review-refs'
+import type { PullRequestFieldRevisions } from '@/store/slices/hosted-review/generation/pull-request-generation-state'
+import type { PullRequestGenerationOptions } from '@/store/slices/hosted-review/generation/pull-request-generation-auto-submit'
 import type {
   GenerationSeed,
   PullRequestGenerationOutcome,
@@ -23,7 +26,7 @@ import type {
 } from './create-pull-request-dialog-field-model'
 
 type CreatePullRequestFieldGenerationOptions = {
-  open: boolean
+  initializedFromEligibility: boolean
   submitting: boolean
   resolvedPullRequestAi: ResolveSourceControlAiResult | null
   base: string
@@ -32,7 +35,7 @@ type CreatePullRequestFieldGenerationOptions = {
   draft: boolean
   worktreeId: string | null
   worktreePath: string
-  settings: AppState['settings']
+  repo?: Pick<Repo, 'sourceControlAi'> | null
   target: RuntimeClientTarget | null
   eligibility: HostedReviewCreationEligibility | null
   resolvedPrDefaults: Required<SourceControlAiPrCreationDefaults>
@@ -67,7 +70,7 @@ type CreatePullRequestFieldGenerationResult = {
 }
 
 export function useCreatePullRequestFieldGeneration({
-  open,
+  initializedFromEligibility,
   submitting,
   resolvedPullRequestAi,
   base,
@@ -76,7 +79,7 @@ export function useCreatePullRequestFieldGeneration({
   draft,
   worktreeId,
   worktreePath,
-  settings,
+  repo,
   target,
   eligibility,
   resolvedPrDefaults,
@@ -94,24 +97,25 @@ export function useCreatePullRequestFieldGeneration({
   generationSeedRef,
   fieldRevisionsRef
 }: CreatePullRequestFieldGenerationOptions): CreatePullRequestFieldGenerationResult {
+  const t = useTranslate()
   const effectiveGenerating = generation?.generating ?? generating
   const effectiveGenerateError = generation?.generateError ?? generateError
 
   let generateDisabledReason: string | undefined
   if (submitting) {
-    generateDisabledReason = translate(
+    generateDisabledReason = t(
       'auto.components.right.sidebar.CreatePullRequest.createInProgress',
       'Create PR in progress...'
     )
   } else if (!resolvedPullRequestAi?.ok) {
     generateDisabledReason = resolvedPullRequestAi
       ? textGenerationErrorText(resolvedPullRequestAi)
-      : translate(
+      : t(
           'sourceControl.textGeneration.enableSourceControlAi',
           'Enable Source Control AI in Settings -> Git.'
         )
   } else if (!base.trim()) {
-    generateDisabledReason = translate(
+    generateDisabledReason = t(
       'sourceControl.textGeneration.chooseBaseBranch',
       'Choose a base branch before generating.'
     )
@@ -149,7 +153,8 @@ export function useCreatePullRequestFieldGeneration({
       const requestContext = {
         // Pin generation to the worktree owner so focused-host navigation cannot retarget it.
         target,
-        prefs: settings,
+        prefs: useAppStore.getState().settings,
+        repo,
         worktreeId,
         worktreePath,
         connectionId
@@ -167,7 +172,7 @@ export function useCreatePullRequestFieldGeneration({
         const result = await generateRuntimePullRequestFields(
           requestContext,
           {
-            base: stripBaseRef(base.trim()),
+            base: hostedReviewBaseForGeneration(base),
             title,
             body,
             draft,
@@ -204,9 +209,7 @@ export function useCreatePullRequestFieldGeneration({
         if (generationRequestIdRef.current !== requestId) {
           return { result: null }
         }
-        setGenerateError(
-          error instanceof Error ? error.message : 'Failed to generate pull request details'
-        )
+        setGenerateError(readIpcErrorDetail(error) ?? 'Failed to generate pull request details')
         return { result: null }
       } finally {
         if (generationRequestIdRef.current === requestId) {
@@ -230,10 +233,10 @@ export function useCreatePullRequestFieldGeneration({
       generationRequestIdRef,
       generationSeedRef,
       onBranchChangedByGeneration,
+      repo,
       resolvedPrDefaults.useTemplate,
       setGenerateError,
       setGenerating,
-      settings,
       target,
       title,
       worktreeId,
@@ -267,7 +270,7 @@ export function useCreatePullRequestFieldGeneration({
 
   useEffect(() => {
     if (
-      !open ||
+      !initializedFromEligibility ||
       !resolvedPrDefaults.generateDetailsOnOpen ||
       !initializedFromEligibilityRef.current ||
       autoGeneratedForKeyRef.current === initializedFromEligibilityRef.current ||
@@ -285,8 +288,8 @@ export function useCreatePullRequestFieldGeneration({
     effectiveGenerating,
     generateDisabled,
     handleGenerate,
+    initializedFromEligibility,
     initializedFromEligibilityRef,
-    open,
     resolvedPrDefaults.generateDetailsOnOpen
   ])
 

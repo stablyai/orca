@@ -1,12 +1,20 @@
-import type { MessageType } from '../../../orchestration/db'
-import type { DispatchContextRow, RunRow } from '../../../orchestration/types'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
-import type { OrchestrationCallerIdentity } from '../../../orchestration/orchestration-caller-identity'
-import { MESSAGE_TYPES } from '../../../orchestration/types'
+import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '../../../../../shared/orchestration/mailbox/orchestration-party-identity'
+import {
+  type MessageType,
+  type DispatchContextRow,
+  type RunRow,
+  MESSAGE_TYPES
+} from '../../../orchestration/db/orchestration-records'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
-import { LEGACY_CONTRACT_VERSION } from '../../../orchestration/db'
-import { isDispatchMutationMessageType, parseMessageTaskId } from './schemas'
-import { federatedMessageNamesOnlyHome } from '../../../orchestration/dispatch-report-mailbox'
+import '../../../orchestration/db/orchestration-db'
+import { LEGACY_CONTRACT_VERSION } from '../../../orchestration/db/contract-constants'
+import '../../../orchestration/db/messages/mailbox-routing-page'
+import '../../../orchestration/db/dispatch-row-writer'
+import '../../../orchestration/db/attempt-outcome-projection'
+import { isDispatchMutationMessageType } from '../../../../../shared/rpc-contract/orchestration/orchestration-params'
+import { parseMessageTaskId } from './messaging/message-payload'
+import { federatedMessageNamesOnlyHome } from '../../../orchestration/workers/reports/dispatch-report-mailbox'
 
 export function parseMessageTypes(rawTypes: string | undefined): MessageType[] | undefined {
   const types = rawTypes
@@ -68,7 +76,17 @@ export function resolveMessageRun(
       `Dispatch ${dispatchId ?? ''} was not found.`
     )
   }
-  const targetRunId = params.to?.startsWith('run:') ? params.to.slice('run:'.length) : undefined
+  // Why: `run:` / blank ids are truthy as addresses but falsy as ids, so they skipped run_not_found
+  // and stored undeliverable unread mail under the sender's Run (#71488).
+  const to = params.to
+  const namedRunMailbox = to?.startsWith('run:') === true
+  const targetRunId = namedRunMailbox && to !== undefined ? to.slice('run:'.length) : undefined
+  if (namedRunMailbox && !(targetRunId ?? '').trim()) {
+    throw new OrchestrationError(
+      'run_not_found',
+      'Run address run: needs a Run ID. Nothing was sent.'
+    )
+  }
   for (const namedRunId of new Set([params.runId, targetRunId])) {
     if (namedRunId) {
       rejectRemotelyHomedRun(db, namedRunId)
@@ -77,7 +95,8 @@ export function resolveMessageRun(
   const resolvedRunId = params.runId ?? targetRunId ?? dispatch?.run_id
   let run = resolvedRunId ? db.getRun(resolvedRunId) : undefined
 
-  if (!run) {
+  // Why: an explicit --run that does not exist must fail, not reroute into the sender's own Run.
+  if (!run && !params.runId) {
     run = db.getCurrentRunForCoordinator(params.sender)
   }
   if (resolvedRunId && (!run || run.legacy === 1)) {

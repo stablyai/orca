@@ -64,8 +64,23 @@ export class TerminalShellRecoveryBarrier {
     this.scanAndRelease(emission)
   }
 
+  /** The barrier scans every byte before any consumer, so this is the host's view of ?1004. */
+  get focusReportingArming(): number | null {
+    return this.scanner.focusReportingArming
+  }
+
   getOwner(): TerminalOwner | undefined {
     return this.scanner.owner
+  }
+
+  get commandActivity(): TerminalShellLifecycleScanner['commandActivity'] {
+    return this.pending ? 'unknown' : this.scanner.commandActivity
+  }
+
+  forgetIdlePromptOnInput(): void {
+    if (this.scanner.isIdleAtPrompt) {
+      this.scanner.forgetIdlePrompt()
+    }
   }
 
   /** Return a local ground without broadcasting; relay credit and snapshot dedup drop zero-raw resets. */

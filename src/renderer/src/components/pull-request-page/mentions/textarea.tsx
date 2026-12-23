@@ -1,14 +1,18 @@
-import { ImeTextarea } from '@/lib/ime-text-field'
+import { useGitHubTextareaImages } from '@/components/github/use-github-textarea-images'
+import type { GitHubImageIntake } from '@/components/github/use-github-image-uploads'
+import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
+import { useTranslate } from '@/i18n/use-translate'
 import React, { useCallback, useId, useMemo, useState } from 'react'
-import { cn } from '@/lib/utils'
+import { cn } from '@/lib/class-names'
 import { filterGitHubMentionOptions } from '@/components/github/github-mention-option-filter'
 import { GitHubUserAvatar } from '@/components/github/github-user-avatar'
 import type { MentionOption, MentionQuery } from '../page-types'
 import { findMentionQuery } from './query'
 
 export function MentionTextarea({
-  value,
-  onValueChange,
+  fieldProps,
+  value: body,
+  onValueChange: setBody,
   onKeyDown,
   placeholder,
   rows,
@@ -16,8 +20,11 @@ export function MentionTextarea({
   wrapperClassName,
   mentionOptions,
   mentionError,
-  textareaRef
+  textareaRef,
+  imageUpload
 }: {
+  fieldProps?: Pick<React.AriaAttributes, 'aria-invalid' | 'aria-describedby'>
+  imageUpload?: GitHubImageIntake
   value: string
   onValueChange: (value: string) => void
   onKeyDown?: (event: React.KeyboardEvent<HTMLTextAreaElement>) => void
@@ -29,6 +36,13 @@ export function MentionTextarea({
   mentionOptions: MentionOption[]
   textareaRef: React.RefObject<HTMLTextAreaElement | null>
 }): React.JSX.Element {
+  const t = useTranslate()
+  const images = useGitHubTextareaImages(textareaRef, body, setBody, {
+    ...imageUpload,
+    enabled: imageUpload?.enabled !== false
+  })
+  const value = images.value
+  const onValueChange = images.change
   const listboxId = useId()
   const [mentionQuery, setMentionQuery] = useState<MentionQuery | null>(null)
   const [activeIndex, setActiveIndex] = useState(0)
@@ -72,10 +86,13 @@ export function MentionTextarea({
         <div
           id={listboxId}
           role="listbox"
+          aria-label={t('auto.components.ui.command.suggestions', 'Suggestions')}
           className="absolute right-0 bottom-[calc(100%+6px)] left-0 z-50 max-h-64 overflow-y-auto rounded-md border border-border/70 bg-popover p-1 text-popover-foreground shadow-lg scrollbar-sleek"
         >
           {mentionError && (
-            <div className="px-2 py-1.5 text-[12px] text-destructive">{mentionError}</div>
+            <div className="px-2 py-1.5 text-[12px] text-destructive wrap-anywhere">
+              {mentionError}
+            </div>
           )}
           {suggestions.map((option, index) => (
             <button
@@ -115,7 +132,10 @@ export function MentionTextarea({
         </div>
       )}
       <ImeTextarea
-        ref={textareaRef}
+        {...fieldProps}
+        ref={images.attachDrop}
+        onPaste={images.onPaste}
+        onBeforeInput={images.onBeforeInput}
         role="combobox"
         aria-expanded={showSuggestions}
         aria-controls={showSuggestions ? listboxId : undefined}
@@ -161,7 +181,10 @@ export function MentionTextarea({
         }}
         placeholder={placeholder}
         rows={rows}
-        className={className}
+        className={cn(
+          'aria-invalid:border-destructive aria-invalid:ring-1 aria-invalid:ring-destructive',
+          className
+        )}
       />
     </div>
   )

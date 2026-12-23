@@ -1,15 +1,19 @@
-import { getTextDrivenNativeChatCommands } from '../../native-chat/native-chat-agent-profiles'
+import { agentSessionInteractionCommand } from '../options/permissions/agent-session-interaction-mode'
+import type { StructuredAgentSessionOptionWriteOptions } from '../options/reconciliation/structured-agent-session-options-write-owner'
+import { withoutClaudeVendor } from '../options/model-catalog/model-id-label'
 import type { AgentType } from '../../agent-status/contracts/agent-status-types'
 import type {
   SessionOptionDescriptor,
   SessionOptionValue
 } from '../../native-chat/input/native-chat-session-options'
+import type { SlashCommandSuggestion } from '../../native-chat/input/commands/native-chat-slash-commands'
 import {
-  sessionSlashCommandSuggestions,
-  type SlashCommandSuggestion
-} from '../../native-chat/input/native-chat-slash-commands'
-import type { AgentSessionConversationCommand } from '../agent-session-conversation-command'
-import type { AgentSessionThreadGoalChange } from '../agent-session-thread-goal-wire'
+  CONVERSATION_COMMANDS,
+  NEW_COMMAND_AGENTS,
+  STRUCTURED_AGENT_SESSION_SLASH_COMMANDS
+} from './structured-agent-session-slash-menu'
+import type { AgentSessionConversationCommand } from '../conversation-context/agent-session-conversation-command'
+import type { AgentSessionThreadGoalChange } from '../thread-goals/agent-session-thread-goal-wire'
 import type { AgentSessionSlashCommand } from '../agent-session-wire'
 import {
   structuredComposerFailure,
@@ -17,34 +21,15 @@ import {
   type StructuredComposerFailureParams
 } from '../failures/structured-agent-session-composer-failure'
 
-const MODEL_COMMAND: SlashCommandSuggestion = {
-  name: 'model',
-  description: 'Choose the model'
-}
-
-const EFFORT_COMMAND: SlashCommandSuggestion = {
-  name: 'effort',
-  description: 'Choose reasoning effort'
-}
-
-const COMPACT_INSTRUCTIONS_HINT = '[instructions]'
-
-const CONVERSATION_COMMANDS: readonly SlashCommandSuggestion[] = [
-  { name: 'clear', description: 'Clear conversation context' },
-  { name: 'compact', description: 'Compact conversation context' }
-]
-
-/** Session options remain available on hosts predating conversation commands. */
-export const STRUCTURED_AGENT_SESSION_SLASH_COMMANDS: readonly SlashCommandSuggestion[] = [
-  MODEL_COMMAND,
-  EFFORT_COMMAND
-]
-
 export type StructuredAgentSessionComposerOptions = {
   agent?: AgentType
   snapshot: readonly SessionOptionDescriptor[]
   invokeAction: (id: string) => Promise<boolean>
-  setOption: (id: string, value: SessionOptionValue) => Promise<boolean>
+  setOption: (
+    id: string,
+    value: SessionOptionValue,
+    options?: StructuredAgentSessionOptionWriteOptions
+  ) => Promise<boolean>
   /** What the running session reported for its `/` menu; undefined until read or on an older host. */
   sessionCommands?: readonly AgentSessionSlashCommand[]
   conversationCommands?: readonly AgentSessionConversationCommand[]
@@ -52,10 +37,13 @@ export type StructuredAgentSessionComposerOptions = {
   compactInstructions?: boolean
   runConversationCommand?: (
     command: AgentSessionConversationCommand,
-    instructions?: string
+    instructions?: string,
+    onSent?: () => void
   ) => Promise<Omit<StructuredAgentSessionCommandOutcome, 'handled'>>
   /** Without host goal support, /goal remains agent-handled text. */
   changeThreadGoal?: (change: AgentSessionThreadGoalChange) => Promise<boolean>
+  /** Without it, /mcp remains agent-handled text. */
+  openMcpPanel?: () => void
 }
 
 /** Visible condition holding a refusal: agent/prompt/background work, an in-flight send or a Retry card. */
@@ -77,7 +65,7 @@ export type StructuredAgentSessionCommandOutcome = {
   refusedWhile?: StructuredAgentSessionCommandRefusalCause
 }
 
-function commandParts(text: string): { name: string; argument: string } | null {
+function commandParts(text: string, agent?: AgentType) {
   if (!text.startsWith('/')) {
     return null
   }
@@ -85,56 +73,32 @@ function commandParts(text: string): { name: string; argument: string } | null {
   if (!match) {
     return null
   }
-  const name = match[1]!.toLowerCase()
+  const typed = match[1]!.toLowerCase()
+  // Agents in NEW_COMMAND_AGENTS do not parse /new, so resolve it to the host clear command.
+  const name = agent && NEW_COMMAND_AGENTS.has(agent) && typed === 'new' ? 'clear' : typed
   const argument = match[2]?.trim() ?? ''
   // Other commands take one line; a longer message that starts with their name is for the agent.
   return /[\n\r\u2028\u2029]/.test(argument) &&
     !CONVERSATION_COMMANDS.some((entry) => entry.name === name)
     ? null
-    : { name, argument }
+    : { name, typed, argument }
 }
 
-/** Fallback menu combines host-owned and agent text-driven commands when no catalog is reported. */
-export function structuredSlashCommands(
-  commands: readonly AgentSessionConversationCommand[] = [],
-  agent?: AgentType | null,
-  compactInstructions = false
-): readonly SlashCommandSuggestion[] {
-  const hostOwned = [
-    ...STRUCTURED_AGENT_SESSION_SLASH_COMMANDS,
-    ...CONVERSATION_COMMANDS.filter((entry) =>
-      commands.includes(entry.name as AgentSessionConversationCommand)
-    ).map((entry) =>
-      entry.name === 'compact' && compactInstructions
-        ? { ...entry, argumentHint: COMPACT_INSTRUCTIONS_HINT }
-        : entry
-    )
-  ]
-  // No reported catalog must not hide agent-handled commands such as Codex /goal.
-  return [
-    ...hostOwned,
-    ...getTextDrivenNativeChatCommands(agent).filter(
-      (entry) => !hostOwned.some((offered) => offered.name === entry.name)
-    )
-  ]
-}
-
-/** Host commands remain first; reported catalogs add other names. */
-export function structuredSessionSlashCommands(
-  agent: AgentType,
-  conversationCommands: readonly AgentSessionConversationCommand[] | undefined,
-  reported: readonly AgentSessionSlashCommand[] | undefined,
-  compactInstructions?: boolean
-): readonly SlashCommandSuggestion[] {
-  const hostOwned = structuredSlashCommands(conversationCommands, agent, compactInstructions)
-  if (reported === undefined) {
-    return hostOwned
+/** A typed `/compact` the agent advertised and the reporting host does not run: prompt text, not a host action. */
+function isAgentOwnedCompact(
+  typed: string,
+  ownership:
+    | Pick<StructuredAgentSessionComposerOptions, 'conversationCommands' | 'sessionCommands'>
+    | undefined
+): boolean {
+  // Until the host reports its conversation commands, ownership is unknown and nothing passes through.
+  if (typed !== 'compact' || !ownership?.conversationCommands) {
+    return false
   }
-  const offered = new Set(hostOwned.map(({ name }) => name))
-  return [
-    ...hostOwned,
-    ...sessionSlashCommandSuggestions(agent, reported).filter(({ name }) => !offered.has(name))
-  ]
+  return (
+    !ownership.conversationCommands.includes(typed) &&
+    ownership.sessionCommands?.some((entry) => entry.name.toLowerCase() === typed) === true
+  )
 }
 
 function structuredRecognizedCommands(): readonly SlashCommandSuggestion[] {
@@ -146,41 +110,57 @@ function structuredRecognizedCommands(): readonly SlashCommandSuggestion[] {
  *  would be silently dropped, whereas a pass-through command is a real send. */
 export function isStructuredAgentSessionComposerCommand(
   text: string,
-  _agent: AgentType = 'codex',
-  _reported?: readonly AgentSessionSlashCommand[]
+  agent: AgentType | undefined,
+  snapshot: readonly SessionOptionDescriptor[]
 ): boolean {
-  const command = commandParts(text)
+  const command = commandParts(text, agent)
   return Boolean(
-    command && structuredRecognizedCommands().some((entry) => entry.name === command.name)
+    (command && structuredRecognizedCommands().some((entry) => entry.name === command.name)) ||
+    (agentSessionInteractionCommand(agent ?? '', text) !== null &&
+      snapshot.some((entry) => entry.id === 'interactionMode'))
   )
 }
 
-/** Host actions send no message; /goal is an action only on hosts that set goals. */
-export function isStructuredAgentSessionHostCommand(text: string, hostSetsGoals: boolean): boolean {
+/** Host actions send no message; /goal and /mcp are actions only where the host offers them. */
+export function isStructuredAgentSessionHostCommand(
+  text: string,
+  hostSetsGoals: boolean,
+  agent: AgentType | undefined,
+  snapshot: readonly SessionOptionDescriptor[],
+  opensMcpPanel = false,
+  ownership?: Pick<
+    StructuredAgentSessionComposerOptions,
+    'conversationCommands' | 'sessionCommands'
+  >
+): boolean {
+  const command = commandParts(text, agent)
+  if (command && isAgentOwnedCompact(command.typed, ownership)) {
+    return false
+  }
   return (
-    isStructuredAgentSessionComposerCommand(text) ||
-    (hostSetsGoals && isStructuredAgentSessionGoalCommand(text))
+    isStructuredAgentSessionComposerCommand(text, agent, snapshot) ||
+    (hostSetsGoals && isStructuredAgentSessionGoalCommand(text)) ||
+    (opensMcpPanel && commandParts(text)?.name === 'mcp')
   )
 }
 
 export function prepareStructuredAgentSessionComposerCommand(
-  _agent: AgentType,
+  agent: AgentType,
   _reported?: readonly AgentSessionSlashCommand[]
 ): (text: string) => boolean {
   const names = new Set(structuredRecognizedCommands().map((entry) => entry.name))
   return (text) => {
-    const command = commandParts(text)
+    const command = commandParts(text, agent)
     return command !== null && names.has(command.name)
   }
 }
 
-/** `/clear` or `/compact` alone: a conversation command with nothing after it. */
+/** `/clear`, `/compact` or `/new` alone: a conversation command with nothing after it, for any agent. */
 export function isLoneStructuredAgentSessionConversationCommand(text: string): boolean {
   const command = commandParts(text.trim())
-  return Boolean(
-    command &&
-    command.argument === '' &&
-    CONVERSATION_COMMANDS.some((entry) => entry.name === command.name)
+  return (
+    command?.argument === '' &&
+    (command.name === 'new' || CONVERSATION_COMMANDS.some((entry) => entry.name === command.name))
   )
 }
 
@@ -201,8 +181,11 @@ export function structuredAgentSessionGoalChange(argument: string): AgentSession
 }
 
 /** `/clear`, `/compact` and goal changes that start work change the conversation; pausing or clearing a goal does not. */
-export function structuredAgentSessionCommandChangesConversation(text: string): boolean {
-  const command = commandParts(text)
+export function structuredAgentSessionCommandChangesConversation(
+  text: string,
+  agent: AgentType | undefined
+): boolean {
+  const command = commandParts(text, agent)
   if (command?.name === 'goal') {
     const change = command.argument ? structuredAgentSessionGoalChange(command.argument) : null
     return change?.kind === 'set' || (change?.kind === 'status' && change.status === 'active')
@@ -216,10 +199,16 @@ export function isBareStructuredAgentSessionGoalCommand(text: string): boolean {
   return command?.name === 'goal' && command.argument === ''
 }
 
-/** Goal mode strips an optional /goal prefix instead of treating it as objective text. */
-export function structuredAgentSessionGoalObjective(text: string): string {
-  const goal = /^\/goal(?:\s+([\s\S]*))?$/i.exec(text.trimEnd())
-  return goal ? (goal[1]?.trim() ?? '') : text.trim()
+/** `/compact` with nothing after it, the composer's own compaction rather than agent text. */
+export function isBareStructuredAgentSessionCompactCommand(text: string): boolean {
+  const command = commandParts(text)
+  return command?.name === 'compact' && command.argument === ''
+}
+
+/** `/clear` (or `/new` where it aliases host `clear`) with nothing after it. */
+export function isBareStructuredAgentSessionClearCommand(text: string, agent?: AgentType): boolean {
+  const command = commandParts(text, agent)
+  return command?.name === 'clear' && command.argument === ''
 }
 
 function unavailable(name: string): StructuredAgentSessionCommandOutcome {
@@ -232,9 +221,26 @@ function unavailable(name: string): StructuredAgentSessionCommandOutcome {
 
 export async function dispatchStructuredAgentSessionComposerCommand(
   text: string,
-  controller: StructuredAgentSessionComposerOptions
+  controller: StructuredAgentSessionComposerOptions,
+  /** A conversation command left for the host, so the composer can release its draft. */
+  onSent?: () => void,
+  options?: StructuredAgentSessionOptionWriteOptions
 ): Promise<StructuredAgentSessionCommandOutcome> {
-  const command = commandParts(text)
+  const interaction = agentSessionInteractionCommand(controller.agent ?? '', text)
+  if (interaction !== null && controller.snapshot.some((entry) => entry.id === 'interactionMode')) {
+    return {
+      handled: true,
+      accepted: await (options
+        ? controller.setOption('interactionMode', interaction, options)
+        : controller.setOption('interactionMode', interaction)),
+      error: null
+    }
+  }
+  const command = commandParts(text, controller.agent)
+  if (command?.name === 'mcp' && controller.openMcpPanel) {
+    controller.openMcpPanel()
+    return { handled: true, accepted: true, error: null }
+  }
   if (command?.name === 'goal' && controller.changeThreadGoal) {
     if (!command.argument) {
       return {
@@ -254,16 +260,19 @@ export async function dispatchStructuredAgentSessionComposerCommand(
   }
   if (
     !command ||
-    !isStructuredAgentSessionComposerCommand(text, controller.agent, controller.sessionCommands)
+    !isStructuredAgentSessionComposerCommand(text, controller.agent, controller.snapshot)
   ) {
     return { handled: false, accepted: false, error: null }
   }
   if (command.name === 'clear' || command.name === 'compact') {
+    if (isAgentOwnedCompact(command.typed, controller)) {
+      return { handled: false, accepted: false, error: null }
+    }
     if (command.argument && !(command.name === 'compact' && controller.compactInstructions)) {
       return {
         handled: true,
         accepted: false,
-        ...structuredComposerFailure('commandTakesNoArguments', { name: command.name })
+        ...structuredComposerFailure('commandTakesNoArguments', { name: command.typed })
       }
     }
     if (
@@ -273,14 +282,14 @@ export async function dispatchStructuredAgentSessionComposerCommand(
       return {
         handled: true,
         accepted: false,
-        ...structuredComposerFailure('commandUnsupportedByHost', { name: command.name })
+        ...structuredComposerFailure('commandUnsupportedByHost', { name: command.typed })
       }
     }
     return {
       handled: true,
       ...(await (command.argument
-        ? controller.runConversationCommand(command.name, command.argument)
-        : controller.runConversationCommand(command.name)))
+        ? controller.runConversationCommand(command.name, command.argument, onSent)
+        : controller.runConversationCommand(command.name, undefined, onSent)))
     }
   }
   if (command.name !== 'model' && command.name !== 'effort') {
@@ -300,11 +309,14 @@ export async function dispatchStructuredAgentSessionComposerCommand(
     }
   }
   const normalized = command.argument.toLowerCase()
+  // Claude rows read `Opus 5.5`; still accept the official `Claude Opus 5.5`.
+  const unvendored = controller.agent === 'claude' ? withoutClaudeVendor(normalized) : normalized
   const choice =
     descriptor?.kind.type === 'select'
       ? descriptor.kind.choices.find(
           (entry) =>
-            entry.value.toLowerCase() === normalized || entry.label.toLowerCase() === normalized
+            entry.value.toLowerCase() === normalized ||
+            [normalized, unvendored].includes(entry.label.toLowerCase())
         )
       : undefined
   const value = choice?.value ?? command.argument

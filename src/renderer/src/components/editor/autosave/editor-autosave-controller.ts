@@ -26,9 +26,20 @@ import { hasEditorBytesDraft } from '../save/bytes/editor-bytes-documents'
 import {
   ORCA_EDITOR_PREPARE_HOT_EXIT_EVENT,
   ORCA_EDITOR_SAVE_DIRTY_FILES_EVENT
-} from '../../../../../shared/editor-save-events'
+} from '../../../../../shared/editor/saving/editor-save-events'
+import { ORCA_RENDERER_SHUTDOWN_CHECKPOINT_ABORTED_EVENT } from '../../../../../shared/app-lifecycle/shutdown/renderer-shutdown-events'
+import {
+  ORCA_APP_RESTART_ABORTED_EVENT,
+  ORCA_UPDATER_QUIT_AND_INSTALL_ABORTED_EVENT
+} from '../../../../../shared/updater/updater-renderer-events'
 
 const NOT_SAVED_MESSAGE = "The file wasn't saved. Try saving again."
+// Hot-exit prep clears scheduled autosaves; re-arm them when the restart or reload is abandoned.
+const HOT_EXIT_ABORT_EVENTS = [
+  ORCA_APP_RESTART_ABORTED_EVENT,
+  ORCA_UPDATER_QUIT_AND_INSTALL_ABORTED_EVENT,
+  ORCA_RENDERER_SHUTDOWN_CHECKPOINT_ABORTED_EVENT
+]
 
 export function attachEditorAutosaveController(store: AppStoreApi): () => void {
   const saveQueue = createEditorSaveQueue(store)
@@ -46,7 +57,7 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
     if (!(event instanceof CustomEvent)) {
       return
     }
-    const { fileId, onNotClosed }: EditorSaveAndCloseDetail = event.detail
+    const { fileId, tabId, onNotClosed }: EditorSaveAndCloseDetail = event.detail
     const file = store.getState().openFiles.find((openFile) => openFile.id === fileId)
     if (!file) {
       return
@@ -68,7 +79,11 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
         return
       }
     }
-    store.getState().closeFile(fileId)
+    if (tabId) {
+      store.getState().closeUnifiedTab(tabId)
+    } else {
+      store.getState().closeFile(fileId)
+    }
   }
 
   const handleSaveFile = async (event: Event): Promise<void> => {
@@ -167,6 +182,9 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
 
   window.addEventListener(ORCA_EDITOR_SAVE_DIRTY_FILES_EVENT, handleSaveDirtyFiles as EventListener)
   window.addEventListener(ORCA_EDITOR_PREPARE_HOT_EXIT_EVENT, handlePrepareHotExit as EventListener)
+  for (const event of HOT_EXIT_ABORT_EVENTS) {
+    window.addEventListener(event, syncAutoSave)
+  }
   window.addEventListener(ORCA_EDITOR_SAVE_AND_CLOSE_EVENT, handleSaveAndClose as EventListener)
   window.addEventListener(ORCA_EDITOR_SAVE_FILE_EVENT, handleSaveFile as EventListener)
   window.addEventListener(ORCA_EDITOR_QUIESCE_FILE_SAVES_EVENT, handleQuiesce as EventListener)
@@ -185,6 +203,9 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
       ORCA_EDITOR_PREPARE_HOT_EXIT_EVENT,
       handlePrepareHotExit as EventListener
     )
+    for (const event of HOT_EXIT_ABORT_EVENTS) {
+      window.removeEventListener(event, syncAutoSave)
+    }
     window.removeEventListener(
       ORCA_EDITOR_SAVE_AND_CLOSE_EVENT,
       handleSaveAndClose as EventListener

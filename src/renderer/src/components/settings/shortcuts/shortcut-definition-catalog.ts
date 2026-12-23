@@ -10,12 +10,16 @@ import type {
 import {
   findMacSystemHotkeyConflicts,
   type MacCapturedDigitChord
-} from '../../../../../shared/macos-symbolic-hotkeys'
+} from '../../../../../shared/keybindings/macos-symbolic-hotkeys'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import type { ActivePluginCommand } from '@/store/plugin-panels'
-import { buildPluginCommandKeybindingDefinitions } from '@/lib/plugin-command-keybindings'
+import type { ActivePluginCommand } from '@/store/plugins/catalog/plugin-contribution-catalog'
+import { buildPluginCommandKeybindingDefinitions } from '@/lib/plugins/commands/plugin-command-keybindings'
+import { isPluginCommandInactiveFloatingWorkspaceAlias } from '@/lib/plugins/commands/plugin-command-floating-workspace'
+import { isPluginCommandUnavailableBoardAlias } from '@/lib/plugins/commands/plugin-command-board-alias'
 import { translate } from '@/i18n/i18n'
+import type { Translate } from '@/i18n/use-translate'
 import { disabledAgentTabActionIds, groupDefinitions, type ShortcutGroup } from './shortcut-groups'
+import { inactiveFloatingWorkspaceActionIds } from '../../../../../shared/settings/floating-workspace-cohort'
 
 export type ShortcutDefinitionCatalog = {
   groups: ShortcutGroup[]
@@ -25,19 +29,44 @@ export type ShortcutDefinitionCatalog = {
   conflictByAction: Map<KeybindingActionId, string[]>
 }
 
-export function buildShortcutDefinitionCatalog(options: {
-  disabledTuiAgents: readonly TuiAgent[]
-  pluginCommands: readonly ActivePluginCommand[]
-  keybindings: KeybindingOverrides
-  platform: NodeJS.Platform
-  macCapturedDigitChords?: readonly MacCapturedDigitChord[]
-  missionControlConflictMessage: string
-}): ShortcutDefinitionCatalog {
-  const pluginDefinitions = buildPluginCommandKeybindingDefinitions(options.pluginCommands)
-  const groups = groupDefinitions(options.disabledTuiAgents, pluginDefinitions)
+export function buildShortcutDefinitionCatalog(
+  options: {
+    disabledTuiAgents: readonly TuiAgent[]
+    pluginCommands: readonly ActivePluginCommand[]
+    keybindings: KeybindingOverrides
+    platform: NodeJS.Platform
+    macCapturedDigitChords?: readonly MacCapturedDigitChord[]
+    missionControlConflictMessage: string
+    floatingWorkspaceShortcutsActive: boolean
+    /** Fail-open like the setting: only a profile stamped as new drops the board row. */
+    workspaceBoardAvailable?: boolean
+  },
+  t: Translate = translate
+): ShortcutDefinitionCatalog {
+  // An inert floating alias never fires, so it gets no row and cannot block a chord here.
+  const pluginDefinitions = buildPluginCommandKeybindingDefinitions(
+    options.pluginCommands.filter(
+      (command) =>
+        !isPluginCommandInactiveFloatingWorkspaceAlias(
+          command,
+          options.floatingWorkspaceShortcutsActive
+        ) &&
+        // Likewise a board alias in a profile without the board.
+        !isPluginCommandUnavailableBoardAlias(command, options.workspaceBoardAvailable !== false)
+    )
+  )
+  const inactiveActionIds: readonly KeybindingActionId[] = [
+    ...inactiveFloatingWorkspaceActionIds(options.floatingWorkspaceShortcutsActive),
+    ...(options.workspaceBoardAvailable === false ? (['workspace.openBoard'] as const) : [])
+  ]
+  // Rows, conflicts and the live map agree: an inactive action is neither listed nor checked.
+  const groups = groupDefinitions(options.disabledTuiAgents, pluginDefinitions, inactiveActionIds)
   const definitions = groups.flatMap((group) => group.items)
   const definitionsByAction = new Map(definitions.map((definition) => [definition.id, definition]))
-  const ignoredConflictActionIds = disabledAgentTabActionIds(options.disabledTuiAgents)
+  const ignoredConflictActionIds = [
+    ...disabledAgentTabActionIds(options.disabledTuiAgents),
+    ...inactiveActionIds
+  ]
   const conflictByAction = new Map<KeybindingActionId, string[]>()
   const conflicts = findKeybindingConflictsForDefinitions(
     definitions,
@@ -58,7 +87,7 @@ export function buildShortcutDefinitionCatalog(options: {
     for (const actionId of conflict.actionIds) {
       conflictByAction.set(actionId, [
         ...(conflictByAction.get(actionId) ?? []),
-        translate(
+        t(
           'auto.components.settings.shortcutDefinitionCatalog.bindingConflict',
           '{{binding}} conflicts with {{actions}}.',
           {

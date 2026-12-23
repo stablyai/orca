@@ -51,6 +51,8 @@ export type TerminalTab = {
   generatedTitle?: string | null
   /** Stable AI Vault conversation name, bound to its provider session identity. */
   aiVaultTitle?: AiVaultSessionTitle | null
+  /** Mirror-only, never saved: the paired host publishes this tab's session name, so this client doesn't resolve its own. */
+  sessionTitleFromHost?: true
   /** Stable label from the tab-bar Quick Command that created this terminal. */
   quickCommandLabel?: string | null
   customTitle: string | null
@@ -116,4 +118,9 @@ export type TerminalLayoutSnapshot = {
   lastGridsByLeafId?: Record<string, TerminalGrid>
 }
 
-export type TerminalGrid = { cols: number; rows: number }
+export type TerminalGrid = {
+  cols: number
+  rows: number
+  /** An indefinitely phone-sized pane needs its desktop dimensions for Restore after restart. */
+  desktopBeforePhone?: { cols: number; rows: number }
+}

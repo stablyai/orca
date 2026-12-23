@@ -35,6 +35,7 @@ import {
   RELAY_REGIONS,
   type RelayRegion
 } from '@orca-cloud/relay-contract/relay-regions'
+import { EDGE_CELL_ID } from '../edge-relay.js'
 import { RELAY_PROTOCOL_LIMITS } from '@orca-cloud/relay-contract/protocol-limits'
 import type {
   RegionCorrectionRequest,
@@ -247,8 +248,6 @@ export type RegionalRehomeAttempt = AssignmentIdentity & {
   drainGraceMs: number
   sendAttempts: number
 }
-
-export type RegionalHostDrainOutcome = 'accepted' | 'already-accepted' | 'host-not-connected'
 
 export type RegionalRehomeFleetSafety = RegionalRehomeSafetySnapshot & {
   requiredCells: number
@@ -477,11 +476,6 @@ const ROLL_ISOLATION_STAMP_MAX_AGE_MS = 2 * 60 * 60_000
 const REGION_PREFERENCE_RETENTION_MS = 30 * 24 * 60 * 60_000
 const REGIONAL_REHOME_UNREGISTERED_REFRESH_MS = 5 * 60_000
 const REGIONAL_REHOME_MAX_REFRESH_MS = 24 * 60 * 60_000
-// Drain grace is enforced by session-scoped cell state that any control
-// reconnect sheds, so receipted attempts can stall dual-homed past grace;
-// redrains re-dispatch them with the elapsed (zero) grace until they detach.
-export const REGIONAL_REHOME_REDRAIN_INTERVAL_MS = 60_000
-export const REGIONAL_REHOME_REDRAIN_SEND_LIMIT = 20
 export const REGIONAL_REHOME_QUARANTINE_FAILURES = 3
 export const REGIONAL_REHOME_QUARANTINE_MS = 15 * 60_000
 const REGIONAL_REHOME_QUARANTINE_EXCLUSION_LIMIT = 50
@@ -4168,9 +4162,13 @@ export class RelayAssignmentStore {
     // Neither side of an idle rehome may be a reserve-mode cell: the commit moves rows here.
     const reserveCells = await this.reserveModeCells()
     if (reserveCells === null) return []
+    // Nor the relay edge: its hosts' data lives there and comes back only through the assign path.
     return selection.candidates.filter(
       (candidate) =>
-        !reserveCells.has(candidate.sourceCellId) && !reserveCells.has(candidate.targetCellId)
+        !reserveCells.has(candidate.sourceCellId) &&
+        !reserveCells.has(candidate.targetCellId) &&
+        candidate.sourceCellId !== EDGE_CELL_ID &&
+        candidate.targetCellId !== EDGE_CELL_ID
     )
   }
 
@@ -8182,7 +8180,10 @@ export class RelayAssignmentStore {
        LEFT JOIN relay_cell_regions region ON region.cell_id = cell.cell_id
        LEFT JOIN relay_cell_admission admission ON admission.cell_id = cell.cell_id
        LEFT JOIN relay_cell_runtime runtime ON runtime.cell_id = cell.cell_id
-       ORDER BY cell.cell_id ASC`
+       WHERE cell.cell_id <> ?
+       ORDER BY cell.cell_id ASC`,
+      // The relay edge placeholder serves no seat feed.
+      [EDGE_CELL_ID]
     )
     return rows.map((row) => {
       const lastHeartbeatAt = optionalInteger(row, 'last_heartbeat_at')

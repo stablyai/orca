@@ -13,28 +13,31 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { useAppStore } from '../../store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { BUNDLED_PET, BUNDLED_PETS, findBundledPet, isBundledPetId } from '../pet/pet-models'
-import { PET_SIZE_MAX, PET_SIZE_MIN } from '../../../../shared/pet-types'
-import { translate } from '@/i18n/i18n'
+import { PET_SIZE_MAX, PET_SIZE_MIN } from '../../../../shared/pets/pet-types'
+import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-import { isPetImportFailure } from '../../../../shared/pet-import-failure-copy'
+import { isPetImportFailure } from '../../../../shared/pets/pet-import-failure-copy'
 import { customPetLabel, petImportFailureText } from '../pet/pet-import-failure-text'
+import { appStoreActions } from '@/store/actions'
 
 // Keep visibility separate from experimental enablement so users can dismiss the pet without revisiting Settings.
 function PetStatusSegmentInner(): React.JSX.Element {
+  const t = useTranslate()
   useUiLanguageRevision()
-  const petVisible = useAppStore((s) => s.petVisible)
-  const setPetVisible = useAppStore((s) => s.setPetVisible)
-  const petId = useAppStore((s) => s.petId)
-  const setPetId = useAppStore((s) => s.setPetId)
-  const customPets = useAppStore((s) => s.customPets)
-  const addCustomPet = useAppStore((s) => s.addCustomPet)
-  const removeCustomPet = useAppStore((s) => s.removeCustomPet)
-  const petSize = useAppStore((s) => s.petSize)
-  const setPetSize = useAppStore((s) => s.setPetSize)
-  const openSettingsPage = useAppStore((s) => s.openSettingsPage)
-  const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
+  const petVisible = useAppStoreKey('petVisible')
+  const setPetVisible = appStoreActions.setPetVisible
+  const petId = useAppStoreKey('petId')
+  const setPetId = appStoreActions.setPetId
+  const customPets = useAppStoreKey('customPets')
+  const addCustomPet = appStoreActions.addCustomPet
+  const removeCustomPet = appStoreActions.removeCustomPet
+  const petSize = useAppStoreKey('petSize')
+  const setPetSize = appStoreActions.setPetSize
+  const openSettingsPage = appStoreActions.openSettingsPage
+  const openSettingsTarget = appStoreActions.openSettingsTarget
 
   const bundled = isBundledPetId(petId)
   const activeBundled = bundled ? (findBundledPet(petId) ?? BUNDLED_PET) : null
@@ -42,11 +45,11 @@ function PetStatusSegmentInner(): React.JSX.Element {
   const activeLabel = activeBundled
     ? activeBundled.label
     : activeCustom
-      ? customPetLabel(activeCustom)
-      : translate('auto.components.status.bar.PetStatusSegment.petFallbackLabel', 'Pet')
+      ? customPetLabel(activeCustom, t)
+      : t('auto.components.status.bar.PetStatusSegment.petFallbackLabel', 'Pet')
   const label = petVisible
     ? activeLabel
-    : translate('auto.components.status.bar.PetStatusSegment.petHiddenLabel', '{{pet}} hidden', {
+    : t('auto.components.status.bar.PetStatusSegment.petHiddenLabel', '{{pet}} hidden', {
         pet: activeLabel
       })
 
@@ -55,7 +58,7 @@ function PetStatusSegmentInner(): React.JSX.Element {
     if (!window.api?.pet?.import) {
       console.warn('[pet-overlay] upload: window.api.pet.import missing — restart Orca')
       toast.error(
-        translate(
+        t(
           'auto.components.status.bar.PetStatusSegment.e6234bcc17',
           'Custom pet upload needs a full app restart (not just reload).'
         )
@@ -80,12 +83,8 @@ function PetStatusSegmentInner(): React.JSX.Element {
     } catch (error) {
       console.error('[pet-overlay] upload: error', error)
       toast.error(
-        error instanceof Error
-          ? error.message
-          : translate(
-              'auto.components.status.bar.PetStatusSegment.f395c9a685',
-              'Failed to import file'
-            )
+        readIpcErrorDetail(error) ??
+          t('auto.components.status.bar.PetStatusSegment.f395c9a685', 'Failed to import file')
       )
     }
   }
@@ -93,7 +92,7 @@ function PetStatusSegmentInner(): React.JSX.Element {
   const handleImportPetBundle = async (): Promise<void> => {
     if (!window.api?.pet?.importPetBundle) {
       toast.error(
-        translate(
+        t(
           'auto.components.status.bar.PetStatusSegment.2021d4f6db',
           'Pet bundle import needs a full app restart (not just reload).'
         )
@@ -117,12 +116,8 @@ function PetStatusSegmentInner(): React.JSX.Element {
     } catch (error) {
       console.error('[pet-overlay] pet bundle: error', error)
       toast.error(
-        error instanceof Error
-          ? error.message
-          : translate(
-              'auto.components.status.bar.PetStatusSegment.cef0ab4636',
-              'Failed to import pet bundle'
-            )
+        readIpcErrorDetail(error) ??
+          t('auto.components.status.bar.PetStatusSegment.cef0ab4636', 'Failed to import pet bundle')
       )
     }
   }
@@ -133,10 +128,7 @@ function PetStatusSegmentInner(): React.JSX.Element {
         <button
           type="button"
           className="group inline-flex items-center cursor-pointer pl-1 py-0.5"
-          aria-label={translate(
-            'auto.components.status.bar.PetStatusSegment.aec479308a',
-            'Pet menu'
-          )}
+          aria-label={t('auto.components.status.bar.PetStatusSegment.aec479308a', 'Pet menu')}
         >
           <span
             className={`rounded px-1 py-0.5 text-[11px] font-medium text-muted-foreground group-hover:bg-accent/70 group-hover:text-foreground ${petVisible ? '' : 'opacity-50'}`}
@@ -147,7 +139,7 @@ function PetStatusSegmentInner(): React.JSX.Element {
       </DropdownMenuTrigger>
       <DropdownMenuContent side="top" align="end" sideOffset={8} className="min-w-[220px]">
         <DropdownMenuLabel>
-          {translate('auto.components.status.bar.PetStatusSegment.34c25dfe9c', 'Pet')}
+          {t('auto.components.status.bar.PetStatusSegment.34c25dfe9c', 'Pet')}
         </DropdownMenuLabel>
         <DropdownMenuItem
           onSelect={(event) => {
@@ -156,8 +148,8 @@ function PetStatusSegmentInner(): React.JSX.Element {
           }}
         >
           {petVisible
-            ? translate('auto.components.status.bar.PetStatusSegment.1fbc51cc77', 'Hide pet')
-            : translate('auto.components.status.bar.PetStatusSegment.6d0a8cd179', 'Show pet')}
+            ? t('auto.components.status.bar.PetStatusSegment.1fbc51cc77', 'Hide pet')
+            : t('auto.components.status.bar.PetStatusSegment.6d0a8cd179', 'Show pet')}
         </DropdownMenuItem>
         {/* Resize in place for oversized imports; stop pointer propagation so Radix keeps the menu open during dragging. */}
         <div
@@ -167,12 +159,10 @@ function PetStatusSegmentInner(): React.JSX.Element {
           onKeyDown={(e) => e.stopPropagation()}
         >
           <div className="mb-1 flex items-center justify-between text-[11px] text-muted-foreground">
-            <span>
-              {translate('auto.components.status.bar.PetStatusSegment.2f7bbaa457', 'Size')}
-            </span>
+            <span>{t('auto.components.status.bar.PetStatusSegment.2f7bbaa457', 'Size')}</span>
             <span className="tabular-nums">
               {petSize}
-              {translate('auto.components.status.bar.PetStatusSegment.c6aa805b1b', 'px')}
+              {t('auto.components.status.bar.PetStatusSegment.c6aa805b1b', 'px')}
             </span>
           </div>
           <input
@@ -183,15 +173,12 @@ function PetStatusSegmentInner(): React.JSX.Element {
             value={petSize}
             onChange={(e) => setPetSize(Number(e.target.value))}
             className="w-full"
-            aria-label={translate(
-              'auto.components.status.bar.PetStatusSegment.b75484a01a',
-              'Pet size'
-            )}
+            aria-label={t('auto.components.status.bar.PetStatusSegment.b75484a01a', 'Pet size')}
           />
         </div>
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>
-            {translate('auto.components.status.bar.PetStatusSegment.0608ad02a2', 'Choose pet')}
+            {t('auto.components.status.bar.PetStatusSegment.0608ad02a2', 'Choose pet')}
           </DropdownMenuSubTrigger>
           {/* Portal the submenu out of the parent content’s scroll clipping. */}
           <DropdownMenuPortal>
@@ -232,14 +219,14 @@ function PetStatusSegmentInner(): React.JSX.Element {
                     <span className="flex w-4 items-center justify-center">
                       {selected ? <Check className="size-3.5" aria-hidden /> : null}
                     </span>
-                    <span className="flex-1 truncate">{customPetLabel(model)}</span>
+                    <span className="flex-1 truncate">{customPetLabel(model, t)}</span>
                     <button
                       type="button"
                       className="ml-2 flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-destructive/15 hover:text-destructive"
-                      aria-label={translate(
+                      aria-label={t(
                         'auto.components.status.bar.PetStatusSegment.3668339495',
                         'Remove {{value0}}',
-                        { value0: customPetLabel(model) }
+                        { value0: customPetLabel(model, t) }
                       )}
                       onClick={(event) => {
                         event.stopPropagation()
@@ -260,10 +247,7 @@ function PetStatusSegmentInner(): React.JSX.Element {
                 }}
               >
                 <Upload className="size-3.5" aria-hidden />
-                {translate(
-                  'auto.components.status.bar.PetStatusSegment.59b5955621',
-                  'Upload your own…'
-                )}
+                {t('auto.components.status.bar.PetStatusSegment.59b5955621', 'Upload your own…')}
               </DropdownMenuItem>
               <DropdownMenuItem
                 onSelect={() => {
@@ -271,7 +255,7 @@ function PetStatusSegmentInner(): React.JSX.Element {
                 }}
               >
                 <PackageOpen className="size-3.5" aria-hidden />
-                {translate(
+                {t(
                   'auto.components.status.bar.PetStatusSegment.ed176ad68f',
                   'Import .codex-pet bundle…'
                 )}
@@ -290,7 +274,7 @@ function PetStatusSegmentInner(): React.JSX.Element {
             openSettingsPage()
           }}
         >
-          {translate('auto.components.status.bar.PetStatusSegment.cd8c6c654c', 'Pet settings…')}
+          {t('auto.components.status.bar.PetStatusSegment.cd8c6c654c', 'Pet settings…')}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

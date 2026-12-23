@@ -1,3 +1,4 @@
+import { githubCommentImageUploadAddress } from '@/components/github/github-comment-image-upload-address'
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import type { editor as monacoEditor } from 'monaco-editor'
@@ -7,13 +8,14 @@ import { getDiffSectionRowEstimatedHeight } from '@/components/editor/diff/secti
 import type { DiffSection } from '@/components/editor/diff/sections/diff-section-types'
 import { getCombinedDiffBranchEntriesInTreeOrder } from '../../editor/combined-diff/browse-files/combined-diff-file-tree-filter'
 import type { CombinedDiffFileTreeEntry } from '../../editor/combined-diff/resolve-changes/combined-diff-section-identity'
-import { useDocumentDarkTheme } from '@/hooks/use-document-dark-theme'
+import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
 import type { GitBranchChangeEntry } from '../../../../../shared/git/diff/git-diff-compare-types'
 import { isPRFileViewed } from '@/components/github/pr-file-content-size'
 import {
   PR_DIFF_OVERSCAN,
   getPRFileSectionKey,
   gitHubPRFileToBranchEntry,
+  indexPRFiles,
   type PRFilesCombinedDiffViewerProps
 } from '@/components/github/pr-file-diff-mapping'
 import { buildInlineReviewComments } from '@/components/pull-request-page/files/inline-comments'
@@ -27,7 +29,7 @@ import {
   setAllPRFilesCombinedDiffSectionsCollapsed,
   togglePRFilesCombinedDiffSection
 } from './pr-files-combined-diff-load'
-import { openAppHttpLink } from '@/lib/app-http-link-open'
+import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
 type PRFilesCombinedDiffSectionsProps = PRFilesCombinedDiffViewerProps & {
   signature: string
@@ -113,7 +115,7 @@ function PRFilesCombinedDiffSections({
       largeDiffRenderLimit: null
     }))
   )
-  const fileByPath = useMemo(() => new Map(files.map((file) => [file.path, file])), [files])
+  const { fileByPath, viewedSectionKeys } = useMemo(() => indexPRFiles(files), [files])
   // Why: an inline arrow here re-keys every mounted row's comment decorator on every render.
   const getCommentableLineNumbers = useCallback(
     (section: DiffSection): readonly number[] | undefined =>
@@ -129,6 +131,7 @@ function PRFilesCombinedDiffSections({
   const scrollContainerRef = useRef<HTMLDivElement>(null)
   const loadedIndicesRef = useRef<Set<number>>(new Set())
   const loadingIndicesRef = useRef<Set<number>>(new Set())
+  const wakeIndicesRef = useRef<Set<number>>(new Set())
   const sectionsRef = useRef<DiffSection[]>(sections)
   const modifiedEditorsRef = useRef<Map<number, monacoEditor.IStandaloneCodeEditor>>(new Map())
   const handleSectionSaveRef = useRef<(index: number) => Promise<void>>(async () => {})
@@ -145,6 +148,7 @@ function PRFilesCombinedDiffSections({
         sectionsRef,
         loadedIndicesRef,
         loadingIndicesRef,
+        wakeIndicesRef,
         fileByPath,
         repoPath,
         repoId,
@@ -161,6 +165,7 @@ function PRFilesCombinedDiffSections({
 
   const retrySection = useCallback(
     (index: number) => {
+      wakeIndicesRef.current.add(index)
       retryPRFilesCombinedDiffSection({
         index,
         loadedIndicesRef,
@@ -175,6 +180,16 @@ function PRFilesCombinedDiffSections({
 
   const toggleSection = useCallback(
     (index: number) => {
+      // A loaded or loading section starts no load, so a mark would wait for a later passive one.
+      if (
+        sectionsRef.current[index]?.collapsed &&
+        !loadedIndicesRef.current.has(index) &&
+        !loadingIndicesRef.current.has(index)
+      ) {
+        wakeIndicesRef.current.add(index)
+      } else {
+        wakeIndicesRef.current.delete(index)
+      }
       togglePRFilesCombinedDiffSection({
         index,
         sectionsRef,
@@ -187,6 +202,18 @@ function PRFilesCombinedDiffSections({
 
   const setAllSectionsCollapsed = useCallback(
     (collapsed: boolean) => {
+      // Only sections this click loads; one already loaded keeps no mark for a later passive load.
+      wakeIndicesRef.current = new Set(
+        collapsed
+          ? []
+          : sectionsRef.current.flatMap((section, index) =>
+              section.collapsed &&
+              !loadedIndicesRef.current.has(index) &&
+              !loadingIndicesRef.current.has(index)
+                ? [index]
+                : []
+            )
+      )
       setAllPRFilesCombinedDiffSectionsCollapsed({
         collapsed,
         setSections,
@@ -199,9 +226,13 @@ function PRFilesCombinedDiffSections({
 
   const allSectionsCollapsed = sections.length > 0 && sections.every((section) => section.collapsed)
   const sectionIndexByKey = useCombinedDiffSectionIndexMap({ entrySignature: signature, sections })
-  const viewedSectionKeys = useMemo(
-    () => new Set(files.filter(isPRFileViewed).map((file) => getPRFileSectionKey(file.path))),
-    [files]
+
+  const getItemKey = useCallback(
+    (index: number) => {
+      const section = sections[index]
+      return section ? `${section.key}:${section.collapsed ? 'collapsed' : 'expanded'}` : `${index}`
+    },
+    [sections]
   )
 
   const virtualizer = useVirtualizer({
@@ -215,10 +246,7 @@ function PRFilesCombinedDiffSections({
       return getDiffSectionRowEstimatedHeight(section, sectionHeights[index])
     },
     overscan: PR_DIFF_OVERSCAN,
-    getItemKey: (index) => {
-      const section = sections[index]
-      return section ? `${section.key}:${section.collapsed ? 'collapsed' : 'expanded'}` : `${index}`
-    }
+    getItemKey
   })
 
   useLayoutEffect(() => {
@@ -299,8 +327,14 @@ function PRFilesCombinedDiffSections({
     [fileByPath, onViewedChange, pendingViewedPaths]
   )
 
+  const imageUploadAddress = useCallback(
+    () => githubCommentImageUploadAddress({ repoPath, repoId, sourceContext, type: 'pr', prRepo }),
+    [prRepo, repoId, repoPath, sourceContext]
+  )
+
   return (
     <PRFilesCombinedDiffBody
+      imageUploadAddress={imageUploadAddress}
       files={files}
       repoPath={repoPath}
       repoId={repoId}

@@ -1,13 +1,15 @@
-import { getRemoteSshEditorKind } from '../../shared/remote-ssh-editor-launcher'
+import {
+  getRemoteSshEditorKind,
+  isCursorLauncherExecutable
+} from '../../shared/editor/launch/remote-ssh-editor-launcher'
 import type { ShellOpenExternalEditorResult } from '../../shared/shell/opening/shell-open-types'
-import type { SshTarget } from '../../shared/ssh-types'
-import { getLauncherBaseName } from './editor-launcher-name'
+import type { SshTarget } from '../../shared/remote-runtime/ssh/ssh-types'
 import {
   resolveExternalEditorExecutable,
   type ExternalEditorLaunchSpec
 } from './external-editor-launch'
-import { resolveVsCodeSshAuthority } from '../ssh/config/vscode-ssh-authority'
-import { resolveZedSshUrl } from '../ssh/config/zed-ssh-url'
+import { resolveVsCodeSshAuthority } from '../ssh/external-editors/vscode-ssh-authority'
+import { resolveZedSshUrl } from '../ssh/external-editors/zed-ssh-url'
 
 export function resolveRemoteSshEditorLaunchSpec(
   command: string | undefined,
@@ -36,7 +38,7 @@ export function resolveRemoteSshEditorLaunchSpec(
     }
     spawnArgs = ['--remote', `ssh-remote+${authority.authority}`, pathValue]
     // Cursor may reuse the last workbench; a new window preserves this workspace target.
-    if (getLauncherBaseName(editorCommand) === 'cursor') {
+    if (isCursorLauncherExecutable(editorCommand)) {
       spawnArgs.unshift('--new-window')
     }
   }

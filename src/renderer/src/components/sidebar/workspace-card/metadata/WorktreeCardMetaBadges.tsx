@@ -1,18 +1,20 @@
 import React from 'react'
 import { CalendarClock, CircleDot, Link2, SquareTerminal, StickyNote } from 'lucide-react'
-import { cn } from '@/lib/utils'
+import { cn } from '@/lib/class-names'
 import { LinearIcon } from '@/components/icons/LinearIcon'
 import { JiraIcon } from '@/components/icons/JiraIcon'
 import { MetaIconBadge } from './WorktreeCardMetadataControls'
-import { getReviewLabel, ReviewIcon } from '../review/worktree-review-presentation'
+import { ReviewIcon } from '@/components/github/review-status-icon'
+import { getReviewLabel } from '../review/worktree-review-presentation'
 import type {
   WorktreeCardMetaBadgesProps,
   WorktreeCardMetaBadgesRootProps
 } from './worktree-card-meta-types'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { WorktreeReferenceStack } from '../review/WorktreeReferenceStack'
+import { BotAvatar } from '@/components/bots/BotAvatar'
 
-function hasComment(comment: string | null): boolean {
+export function hasComment(comment: string | null): boolean {
   return (comment ?? '').trim().length > 0
 }
 
@@ -24,7 +26,8 @@ export function hasWorktreeCardDetails({
   review,
   comment,
   automationProvenance,
-  cliProvenance
+  cliProvenance,
+  bot
 }: WorktreeCardMetaBadgesProps): boolean {
   return Boolean(
     linkedItemCount > 0 ||
@@ -34,7 +37,8 @@ export function hasWorktreeCardDetails({
     review ||
     hasComment(comment) ||
     automationProvenance ||
-    cliProvenance
+    cliProvenance ||
+    bot
   )
 }
 
@@ -53,11 +57,15 @@ export const WorktreeCardMetaBadges = React.forwardRef<
     comment,
     automationProvenance,
     cliProvenance,
+    bot,
+    wrapLinear,
+    wrapTaskStack,
     className,
     ...props
   },
   ref
 ): React.JSX.Element | null {
+  const t = useTranslate()
   if (
     !hasWorktreeCardDetails({
       linkedItemCount,
@@ -67,7 +75,8 @@ export const WorktreeCardMetaBadges = React.forwardRef<
       review,
       comment,
       automationProvenance,
-      cliProvenance
+      cliProvenance,
+      bot
     })
   ) {
     return null
@@ -81,16 +90,46 @@ export const WorktreeCardMetaBadges = React.forwardRef<
       (item) => item.type === 'issue' && item.provider !== 'linear' && item.provider !== 'jira'
     ) ?? []
 
+  // Why: the lone Linear icon opens its details hover, so keyboard focus must reach it too.
+  const linearTrigger = (identifier: string | undefined, badge: React.ReactNode) => (
+    <span
+      role="img"
+      tabIndex={0}
+      aria-label={t(
+        'auto.components.sidebar.WorktreeCardMeta.b105fd3057',
+        'Linked Linear {{value0}}',
+        { value0: identifier }
+      )}
+      className="inline-flex rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      {badge}
+    </span>
+  )
+  const taskStackTrigger = (badge: React.ReactNode) => (
+    <span
+      tabIndex={0}
+      className="inline-flex rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      {badge}
+    </span>
+  )
+  const linearBadge = linearIssue ? (
+    <MetaIconBadge
+      label={t('auto.components.sidebar.WorktreeCardMeta.b105fd3057', 'Linked Linear {{value0}}', {
+        value0: linearIssue.identifier
+      })}
+    >
+      <LinearIcon className="text-muted-foreground" />
+    </MetaIconBadge>
+  ) : null
+
   return (
     // Radix asChild needs trigger props/ref forwarded to the DOM node for attachment-only hover.
     <div
       ref={ref}
       {...props}
       className={cn('ml-auto flex shrink-0 items-center gap-1 pr-1.5', className)}
-      aria-label={translate(
-        'auto.components.sidebar.WorktreeCardMeta.3e65e11cc6',
-        'Workspace metadata'
-      )}
+      aria-label={t('auto.components.sidebar.WorktreeCardMeta.3e65e11cc6', 'Workspace metadata')}
     >
       {linkedItemCount > 0 &&
       !referenceItems?.length &&
@@ -99,28 +138,24 @@ export const WorktreeCardMetaBadges = React.forwardRef<
       !jiraIssue &&
       !review ? (
         <MetaIconBadge
-          label={translate(
-            'workspace.links.showLinked',
-            'Show {{count}} linked reviews and tasks',
-            { count: linkedItemCount, defaultValue_one: 'Show {{count}} linked review or task' }
-          )}
+          label={t('workspace.links.showLinked', 'Show {{count}} linked reviews and tasks', {
+            count: linkedItemCount,
+            defaultValue_one: 'Show {{count}} linked review or task'
+          })}
         >
           <Link2 />
         </MetaIconBadge>
       ) : null}
       {hasComment(comment) && (
         <MetaIconBadge
-          label={translate(
-            'auto.components.sidebar.WorktreeCardMeta.fe075cb851',
-            'Workspace notes'
-          )}
+          label={t('auto.components.sidebar.WorktreeCardMeta.fe075cb851', 'Workspace notes')}
         >
           <StickyNote className="text-muted-foreground" />
         </MetaIconBadge>
       )}
       {automationProvenance && (
         <MetaIconBadge
-          label={translate(
+          label={t(
             'auto.components.sidebar.WorktreeCardMeta.automationCreated',
             'Created by automation'
           )}
@@ -128,22 +163,33 @@ export const WorktreeCardMetaBadges = React.forwardRef<
           <CalendarClock className="text-muted-foreground" />
         </MetaIconBadge>
       )}
-      {cliProvenance && (
+      {bot && (
+        <MetaIconBadge label={t('bots.workspaces.madeBy', 'Made by {{name}}', { name: bot.name })}>
+          <BotAvatar bot={bot} className="size-3.5 rounded-sm border-0 text-[9px]" />
+        </MetaIconBadge>
+      )}
+      {/* A bot's worker makes its workspaces through the CLI, so the bot is the origin worth showing. */}
+      {cliProvenance && !bot && (
         <MetaIconBadge
-          label={translate(
-            'auto.components.sidebar.WorktreeCardMeta.cliCreated',
-            'Created by Orca CLI'
-          )}
+          label={t('auto.components.sidebar.WorktreeCardMeta.cliCreated', 'Created by Orca CLI')}
         >
           <SquareTerminal className="text-muted-foreground" />
         </MetaIconBadge>
       )}
       {issueItems.length ? (
-        <WorktreeReferenceStack items={issueItems} details={referenceDetails} />
+        wrapTaskStack ? (
+          wrapTaskStack(
+            taskStackTrigger(
+              <WorktreeReferenceStack items={issueItems} details={referenceDetails} />
+            )
+          )
+        ) : (
+          <WorktreeReferenceStack items={issueItems} details={referenceDetails} />
+        )
       ) : (
         issue && (
           <MetaIconBadge
-            label={translate(
+            label={t(
               'auto.components.sidebar.WorktreeCardMeta.3f2649eeb8',
               'Linked issue #{{value0}}',
               { value0: issue.number }
@@ -154,11 +200,19 @@ export const WorktreeCardMetaBadges = React.forwardRef<
         )
       )}
       {jiraItems.length ? (
-        <WorktreeReferenceStack items={jiraItems} details={referenceDetails} />
+        wrapTaskStack ? (
+          wrapTaskStack(
+            taskStackTrigger(
+              <WorktreeReferenceStack items={jiraItems} details={referenceDetails} />
+            )
+          )
+        ) : (
+          <WorktreeReferenceStack items={jiraItems} details={referenceDetails} />
+        )
       ) : (
         jiraIssue && (
           <MetaIconBadge
-            label={translate(
+            label={t(
               'auto.components.sidebar.WorktreeCardMeta.linkedJira',
               'Linked Jira {{value0}}',
               { value0: jiraIssue.identifier }
@@ -173,25 +227,33 @@ export const WorktreeCardMetaBadges = React.forwardRef<
           className="inline-flex shrink-0 items-center gap-1.5"
           data-workspace-reference-groups=""
         >
-          <WorktreeReferenceStack items={linearItems} details={referenceDetails} />
+          {linearItems.length === 1 && wrapLinear ? (
+            wrapLinear(
+              linearTrigger(
+                linearItems[0].identifier ?? linearItems[0].linearIdentifier,
+                <WorktreeReferenceStack items={linearItems} details={referenceDetails} />
+              ),
+              linearItems[0]
+            )
+          ) : linearItems.length > 1 && wrapTaskStack ? (
+            wrapTaskStack(
+              taskStackTrigger(
+                <WorktreeReferenceStack items={linearItems} details={referenceDetails} />
+              )
+            )
+          ) : (
+            <WorktreeReferenceStack items={linearItems} details={referenceDetails} />
+          )}
           <WorktreeReferenceStack items={reviewItems} details={referenceDetails} />
         </span>
+      ) : linearBadge && wrapLinear ? (
+        wrapLinear(linearTrigger(linearIssue?.identifier, linearBadge), null)
       ) : (
-        linearIssue && (
-          <MetaIconBadge
-            label={translate(
-              'auto.components.sidebar.WorktreeCardMeta.b105fd3057',
-              'Linked Linear {{value0}}',
-              { value0: linearIssue.identifier }
-            )}
-          >
-            <LinearIcon className="text-muted-foreground" />
-          </MetaIconBadge>
-        )
+        linearBadge
       )}
       {!reviewItems.length && review && (
         <MetaIconBadge
-          label={translate(
+          label={t(
             'auto.components.sidebar.WorktreeCardMeta.3ea2702e62',
             'Linked {{value0}} #{{value1}}',
             { value0: getReviewLabel(review), value1: review.number }

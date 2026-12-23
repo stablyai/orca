@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
-import type { GlobalSettings } from '../../../../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import {
   MAX_TERMINAL_CUSTOM_THEMES,
   normalizeTerminalCustomThemes,
@@ -9,7 +9,9 @@ import {
   type WarpThemeImportSource
 } from '../../../../../../shared/terminal-themes/terminal-custom-themes'
 import { useMountedRef } from '../../../../hooks/useMountedRef'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import { appStoreActions } from '@/store/actions'
 
 export type ThemeImportMode = 'warp' | 'yaml'
 
@@ -32,10 +34,8 @@ export type UseWarpThemeImportReturn = {
   handleOpenChange: (open: boolean) => void
 }
 
-export function useWarpThemeImport(
-  updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>,
-  settings: GlobalSettings | null
-): UseWarpThemeImportReturn {
+export function useWarpThemeImport(settings: GlobalSettings | null): UseWarpThemeImportReturn {
+  const t = useTranslate()
   const [open, setOpen] = useState(false)
   const [mode, setMode] = useState<ThemeImportMode>('warp')
   const [preview, setPreview] = useState<WarpThemeImportPreview | null>(null)
@@ -58,9 +58,8 @@ export function useWarpThemeImport(
       return result
     } catch (err) {
       const message =
-        err instanceof Error
-          ? err.message
-          : translate('auto.components.settings.useWarpThemeImport.unknown_error', 'Unknown error')
+        readIpcErrorDetail(err) ??
+        t('auto.components.settings.useWarpThemeImport.unknown_error', 'Unknown error')
       const failure: WarpThemeImportPreview = {
         found: false,
         themes: [],
@@ -128,7 +127,7 @@ export function useWarpThemeImport(
     const overflowCount = byId.size + newThemeCount - MAX_TERMINAL_CUSTOM_THEMES
     if (overflowCount > 0) {
       setApplyError(
-        translate(
+        t(
           'auto.components.settings.useWarpThemeImport.over_limit',
           'Importing these themes would exceed the {{value0}} custom terminal theme limit. Deselect {{value1}} new themes and try again.',
           {
@@ -149,28 +148,24 @@ export function useWarpThemeImport(
 
     setApplyError(null)
     try {
-      await updateSettings({
+      await appStoreActions.updateSettingsOrThrow({
         terminalCustomThemes: normalizeTerminalCustomThemes([...byId.values()])
       })
       const count = selectedThemes.length
       toast.success(
-        translate(
-          'auto.components.settings.useWarpThemeImport.imported',
-          'Imported {{value0}} themes',
-          { value0: count, count, defaultValue_one: 'Imported {{value0}} theme' }
-        )
+        t('auto.components.settings.useWarpThemeImport.imported', 'Imported {{value0}} themes', {
+          value0: count,
+          count,
+          defaultValue_one: 'Imported {{value0}} theme'
+        })
       )
       // Reveal new themes that otherwise remain below the built-in list.
       setImportSignal((value) => value + 1)
       handleOpenChange(false)
     } catch (err) {
       const message =
-        err instanceof Error
-          ? err.message
-          : translate(
-              'auto.components.settings.useWarpThemeImport.import_failed',
-              'Failed to import themes'
-            )
+        readIpcErrorDetail(err) ??
+        t('auto.components.settings.useWarpThemeImport.import_failed', 'Failed to import themes')
       if (mountedRef.current) {
         setApplyError(message)
       }

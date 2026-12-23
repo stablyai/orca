@@ -1,6 +1,9 @@
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
-import { readTrackedSources, runCountRatchet } from '../../ratchet-baseline/ratchet-baseline.mjs'
+import {
+  readTrackedSourcesMatching,
+  runCountRatchet
+} from '../../ratchet-baseline/ratchet-baseline.mjs'
 
 // Web links from Orca's UI go through openAppHttpLink so they honour the link setting (#28692).
 
@@ -9,7 +12,7 @@ const SCAN_ROOTS = ['src/renderer/src']
 const HEADER = [
   '# Direct system-browser opens (shell.openUrl / window.open) per renderer file.',
   '# This is a RATCHET: counts may only go DOWN. Open web links with openAppHttpLink',
-  '# (src/renderer/src/lib/app-http-link-open.ts). Only sign-in, API-token and star-Orca',
+  '# (src/renderer/src/lib/browser/navigation/app-http-link-open.ts). Only sign-in, API-token and star-Orca',
   '# pages, explicit "open in default browser" actions, Orca installer recovery, port',
   '# opens that route themselves, chat links whose owner is unresolved and windows',
   '# without a workspace browser stay here.',
@@ -33,7 +36,12 @@ function isScannedPath(rel) {
 
 function collectDirectLinkOpenCounts(root = process.cwd()) {
   const counts = new Map()
-  for (const [rel, source] of readTrackedSources(root, SCAN_ROOTS, isScannedPath)) {
+  for (const [rel, source] of readTrackedSourcesMatching(
+    root,
+    SCAN_ROOTS,
+    ['shell.openUrl(', 'window.open('],
+    isScannedPath
+  )) {
     const count = source.replace(COMMENT, ' ').match(DIRECT_OPEN)?.length ?? 0
     if (count > 0) {
       counts.set(rel, count)
@@ -50,7 +58,9 @@ export function main(root = process.cwd(), arg = undefined) {
       header: HEADER,
       collect: collectDirectLinkOpenCounts,
       unit: 'direct system-browser open(s)',
-      fix: ['Open web links with openAppHttpLink (src/renderer/src/lib/app-http-link-open.ts).']
+      fix: [
+        'Open web links with openAppHttpLink (src/renderer/src/lib/browser/navigation/app-http-link-open.ts).'
+      ]
     },
     root,
     arg

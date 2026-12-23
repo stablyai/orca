@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { useAppStore } from '@/store/index'
-import { useActiveWorktree } from '@/store/selectors'
-import type { GitLabProjectRef } from '../../../../../../shared/gitlab-types'
-import type { PRCheckDetail, PRCheckRunDetails } from '../../../../../../shared/github/check-types'
-import type { GitHubRepositoryIdentity } from '../../../../../../shared/github/pull-request-types'
+import { useActiveWorktree } from '@/store/workspaces/selection/use-selected-worktree'
+import type { GitLabProjectRef } from '../../../../../../shared/gitlab/gitlab-types'
+import type {
+  PRCheckDetail,
+  PRCheckRunDetails
+} from '../../../../../../shared/github/checks/check-types'
+import type { GitHubRepositoryIdentity } from '../../../../../../shared/github/repositories/repository-identity'
 import { sortChecksBySeverity } from '../../../../../../shared/source-control/checks/pr-check-severity-order'
 import { summarizeProviderChecks } from '../../../../../../shared/source-control/checks/provider-check-summary'
 import { createCheckRunDetailsRequestId } from '@/components/editor/check-details/actions/check-run-details-tab'
@@ -15,6 +17,7 @@ import {
   getCheckDetailsKey,
   isFailedCheck
 } from '../presentation/check-details-model'
+import { appStoreActions } from '@/store/actions'
 
 export type ChecksListProps = {
   checks: PRCheckDetail[]
@@ -24,12 +27,20 @@ export type ChecksListProps = {
   checksError?: string | null
   checksLoading: boolean
   checkDetailsContextKey: string
-  onLoadCheckDetails?: (check: PRCheckDetail) => Promise<PRCheckRunDetails | null>
+  onLoadCheckDetails?: (
+    check: PRCheckDetail,
+    options?: CheckDetailsReadOptions
+  ) => Promise<PRCheckRunDetails | null>
   worktreeId?: string
   detailsStickySurface?: CheckDetailsStickySurface
   getGitLabProjectRef?: () => GitLabProjectRef | null
   githubRepository?: GitHubRepositoryIdentity | null
 }
+
+/** `wakeWslDistro`: the user's own click or Retry, which may start a stopped WSL distro. */
+export type CheckDetailsReadOptions = { wakeWslDistro?: boolean }
+
+const USER_CHECK_DETAILS_READ: CheckDetailsReadOptions = { wakeWslDistro: true }
 
 export function useChecksListState({
   checks,
@@ -41,14 +52,13 @@ export function useChecksListState({
 }: ChecksListProps) {
   const activeWorktree = useActiveWorktree()
   const resolvedWorktreeId = worktreeIdOverride ?? activeWorktree?.id ?? null
-  const patchOpenCheckRunDetails = useAppStore((s) => s.patchOpenCheckRunDetails)
+  const patchOpenCheckRunDetails = appStoreActions.patchOpenCheckRunDetails
   const [checksExpanded, setChecksExpanded] = useState(true)
   const [expandedCheckKeys, setExpandedCheckKeys] = useState<Set<string>>(new Set())
   const [detailsByCheckKey, setDetailsByCheckKey] = useState<Record<string, CheckDetailsLoadState>>(
     {}
   )
   const detailsContextRef = useRef(checkDetailsContextKey)
-  const autoExpandedContextRef = useRef<string | null>(null)
   // Expanded details use the sidebar scroller; constraining the list too would create nested scrollbars.
   const shouldConstrainCheckList = checksExpanded && expandedCheckKeys.size === 0
   const { detailsHeight, handleResizeStart } = useCheckDetailsResize(
@@ -74,62 +84,29 @@ export function useChecksListState({
   } = summarizeProviderChecks(checks)
   const failingCount = inclusiveFailingCount - cancelledCount
 
-  useEffect(() => {
-    const validKeys = new Set(rows.map((row) => row.key))
-    setDetailsByCheckKey((current) => {
-      const next: Record<string, CheckDetailsLoadState> = {}
-      for (const [key, state] of Object.entries(current)) {
-        if (validKeys.has(key)) {
-          next[key] = state
-        }
-      }
-      return next
-    })
-    // Close the one-shot latch outside the updater; React may run an updater twice.
-    let autoExpandKey: string | undefined
-    if (autoExpandedContextRef.current !== checkDetailsContextKey) {
-      autoExpandKey = rows.find((row) => isFailedCheck(row.check))?.key
-      autoExpandedContextRef.current = checkDetailsContextKey
+  // Reconcile during render so each checks poll commits once instead of twice.
+  const [reconciledFor, setReconciledFor] = useState<{
+    rows: typeof rows
+    contextKey: string
+  } | null>(null)
+  if (reconciledFor?.rows !== rows) {
+    setReconciledFor({ rows, contextKey: checkDetailsContextKey })
+    const nextDetails = reconcileCheckDetailsWithRows(detailsByCheckKey, rows)
+    if (nextDetails !== detailsByCheckKey) {
+      setDetailsByCheckKey(nextDetails)
     }
-    setExpandedCheckKeys((current) => {
-      const next = new Set([...current].filter((key) => validKeys.has(key)))
-      if (autoExpandKey !== undefined) {
-        next.add(autoExpandKey)
-      }
-      return next
-    })
-  }, [checkDetailsContextKey, rows])
-
-  useEffect(() => {
-    setDetailsByCheckKey((current) => {
-      let changed = false
-      const next: Record<string, CheckDetailsLoadState> = { ...current }
-      for (const row of rows) {
-        const cached = next[row.key]
-        if (!cached || cached.loading) {
-          continue
-        }
-        // Why: a failed load (GitLab auth blip, 404, offline) otherwise pins its error
-        // forever — there is no retry affordance — so re-arm it once the job moves on.
-        const stale = cached.details
-          ? cached.details.status !== row.check.status ||
-            cached.details.conclusion !== row.check.conclusion
-          : Boolean(
-              cached.errorAt &&
-              (cached.errorAt.status !== row.check.status ||
-                cached.errorAt.conclusion !== row.check.conclusion)
-            )
-        if (stale) {
-          delete next[row.key]
-          changed = true
-        }
-      }
-      return changed ? next : current
-    })
-  }, [rows])
+    const autoExpandKey =
+      reconciledFor?.contextKey !== checkDetailsContextKey
+        ? rows.find((row) => isFailedCheck(row.check))?.key
+        : undefined
+    const nextExpanded = reconcileExpandedCheckKeys(expandedCheckKeys, rows, autoExpandKey)
+    if (nextExpanded !== expandedCheckKeys) {
+      setExpandedCheckKeys(nextExpanded)
+    }
+  }
 
   const requestCheckDetails = useCallback(
-    (row: { check: PRCheckDetail; key: string }) => {
+    (row: { check: PRCheckDetail; key: string }, options?: CheckDetailsReadOptions) => {
       if (detailsByCheckKey[row.key]?.loading || detailsByCheckKey[row.key]?.details) {
         return
       }
@@ -183,7 +160,7 @@ export function useChecksListState({
           gitlabProjectRef: getGitLabProjectRef?.() ?? null
         })
       }
-      const request = Promise.resolve().then(() => onLoadCheckDetails(row.check))
+      const request = Promise.resolve().then(() => onLoadCheckDetails(row.check, options))
       void request
         .then((details) => {
           if (resolvedWorktreeId) {
@@ -329,12 +306,19 @@ export function useChecksListState({
         return next
       })
       if (willExpand) {
-        requestCheckDetails(row)
+        requestCheckDetails(row, USER_CHECK_DETAILS_READ)
       }
     },
     [expandedCheckKeys, requestCheckDetails]
   )
+  // Retry is the user's own act; auto-expand on render is not.
+  const retryCheckDetails = useCallback(
+    (row: { check: PRCheckDetail; key: string }) =>
+      requestCheckDetails(row, USER_CHECK_DETAILS_READ),
+    [requestCheckDetails]
+  )
   return {
+    retryCheckDetails,
     resolvedWorktreeId,
     checksExpanded,
     setChecksExpanded,
@@ -352,4 +336,53 @@ export function useChecksListState({
     toggleCheckExpanded,
     requestCheckDetails
   }
+}
+
+type CheckRow = { check: PRCheckDetail; key: string }
+
+function reconcileCheckDetailsWithRows(
+  current: Record<string, CheckDetailsLoadState>,
+  rows: readonly CheckRow[]
+): Record<string, CheckDetailsLoadState> {
+  const rowByKey = new Map(rows.map((row) => [row.key, row]))
+  let changed = false
+  const next: Record<string, CheckDetailsLoadState> = {}
+  for (const [key, cached] of Object.entries(current)) {
+    const row = rowByKey.get(key)
+    if (!row) {
+      changed = true
+      continue
+    }
+    // Why: a failed load (GitLab auth blip, 404, offline) otherwise pins its error
+    // forever — there is no retry affordance — so re-arm it once the job moves on.
+    const stale =
+      !cached.loading &&
+      (cached.details
+        ? cached.details.status !== row.check.status ||
+          cached.details.conclusion !== row.check.conclusion
+        : Boolean(
+            cached.errorAt &&
+            (cached.errorAt.status !== row.check.status ||
+              cached.errorAt.conclusion !== row.check.conclusion)
+          ))
+    if (stale) {
+      changed = true
+      continue
+    }
+    next[key] = cached
+  }
+  return changed ? next : current
+}
+
+function reconcileExpandedCheckKeys(
+  current: Set<string>,
+  rows: readonly CheckRow[],
+  autoExpandKey: string | undefined
+): Set<string> {
+  const validKeys = new Set(rows.map((row) => row.key))
+  const next = new Set([...current].filter((key) => validKeys.has(key)))
+  if (autoExpandKey !== undefined) {
+    next.add(autoExpandKey)
+  }
+  return next.size === current.size && [...next].every((key) => current.has(key)) ? current : next
 }

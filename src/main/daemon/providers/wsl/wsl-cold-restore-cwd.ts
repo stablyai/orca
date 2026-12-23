@@ -1,5 +1,5 @@
 import { hostname as getHostname } from 'node:os'
-import { parseWslUncPath, toWindowsWslPath } from '../../../../shared/wsl-paths'
+import { parseWslUncPath, toWindowsWslPath } from '../../../../shared/file-access/wsl-paths'
 
 export function normalizeWslColdRestoreCwd(args: {
   recoveredCwd: string
@@ -8,8 +8,12 @@ export function normalizeWslColdRestoreCwd(args: {
   platform?: NodeJS.Platform
   hostname?: string
 }): string | undefined {
-  if ((args.platform ?? process.platform) !== 'win32' || !args.wslDistro) {
+  if ((args.platform ?? process.platform) !== 'win32') {
     return args.recoveredCwd
+  }
+  if (!args.wslDistro) {
+    // Why: a WSL UNC cwd makes the spawn pick wsl.exe, reopening a host-shell pane in WSL.
+    return parseWslUncPath(args.recoveredCwd) ? args.requestedCwd : args.recoveredCwd
   }
 
   if (/^[A-Za-z]:[\\/]/.test(args.recoveredCwd)) {

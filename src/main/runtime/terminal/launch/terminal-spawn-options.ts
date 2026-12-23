@@ -1,5 +1,5 @@
-import type { TerminalCreateOptions } from '../../runtime-terminal-contracts'
-import type { SpawnIntent } from '../../../../shared/host-spawn-admission'
+import type { TerminalCreateOptions } from './terminal-create-options'
+import type { SpawnIntent } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
 import type { PaneSpawnOperation } from '../../../ipc/pty/pane/pane-spawn-operation'
 import type { TerminalOscColorQueryReplyColors } from '../../../../shared/terminal/protocol/queries/terminal-osc-color-reply'
 import type { PairedLauncherSpawnArgs } from '../view/terminal-view-attribute-store'
@@ -82,11 +82,16 @@ export function terminalSpawnOptions({
       : {}),
     ...callerSpawnScope(launchOpts),
     ...(launchOpts.onPtySpawnCommitted ? { onPtySpawnCommitted: commit } : {}),
+    ...(launchOpts.assertManualResume && { assertManualResume: launchOpts.assertManualResume }),
+    ...(launchOpts.onBeforeProviderSpawn
+      ? { onBeforeProviderSpawn: launchOpts.onBeforeProviderSpawn }
+      : {}),
     paneSpawnOperation: operation,
     ...newTabIn(launchOpts),
     ...(launchOpts.afterTabId ? { afterTabId: launchOpts.afterTabId } : {}),
     ...(launchOpts.sessionId ? { sessionId: launchOpts.sessionId } : {}),
     ...(launchOpts.isNewSession ? { isNewSession: true } : {}),
+    ...(launchOpts.historySeed ? { historySeed: launchOpts.historySeed } : {}),
     ...BACKGROUND_TERMINAL_SPAWN_FLAGS
   }
 }

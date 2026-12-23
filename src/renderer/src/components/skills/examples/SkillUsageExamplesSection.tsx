@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import type { SkillUsageExample } from '@/lib/skill-usage-example'
+import type { SkillUsageExample } from '@/lib/skills/examples/skill-usage-example'
 import { SkillUsageExampleDialog } from './SkillUsageExampleDialog'
+import { SettingsGroupHeader } from '../../settings/section-layout/SettingsGroup'
 
 // Share example-card dialogs so orchestration and Linear stay consistent.
 export function SkillUsageExamplesSection({
@@ -21,21 +22,18 @@ export function SkillUsageExamplesSection({
   const [selectedExampleId, setSelectedExampleId] = useState<string | null>(null)
 
   return (
-    <div className="space-y-4 border-t border-border/60 pt-6">
-      <div className="space-y-3">
-        <h3 className="text-sm font-medium text-foreground">{heading}</h3>
-        <p className="text-xs text-muted-foreground">{description}</p>
-      </div>
-
-      <div className="grid gap-2 sm:grid-cols-2">
+    // Why: the example rows are already bordered cards, so they sit on the heading's rail with no group card around them.
+    <section data-settings-group="" className="@container/examples space-y-3">
+      <SettingsGroupHeader title={heading} description={description} />
+      <div className="grid gap-2 @min-[520px]/examples:grid-cols-2">
         {examples.map((example) => {
           const Icon = resolveIcon(example)
           return (
             <Button
               key={example.id}
               type="button"
-              variant="ghost"
-              className="h-auto w-full justify-start whitespace-normal rounded-md border border-border/60 bg-muted/20 px-4 py-3 text-left hover:bg-muted/35 hover:text-foreground"
+              variant="outline"
+              className="h-auto w-full items-start justify-start @min-[520px]/examples:last:odd:col-span-2 whitespace-normal text-left"
               onClick={() => setSelectedExampleId(example.id)}
             >
               <div className="flex items-start gap-3">
@@ -57,11 +55,11 @@ export function SkillUsageExamplesSection({
           key={`${example.id}-dialog`}
           example={example}
           icon={resolveIcon(example)}
-          slashCommand={slashCommand}
+          slashCommand={example.slashCommand ?? slashCommand}
           open={selectedExampleId === example.id}
           onOpenChange={(open) => setSelectedExampleId(open ? example.id : null)}
         />
       ))}
-    </div>
+    </section>
   )
 }

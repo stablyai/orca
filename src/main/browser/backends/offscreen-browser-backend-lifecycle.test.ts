@@ -1,11 +1,21 @@
 import { EventEmitter } from 'node:events'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as ExtensionPageStart from '../extensions/profile-sessions/browser-extension-page-start'
+import { BrowserSessionLazyInitializer } from '../sessions/profiles/browser-session-lazy-init'
+import { BrowserSessionProfileMap } from '../sessions/profiles/browser-session-profile-map'
+import { OffscreenPageIdleClock, probeOffscreenPageIdleFree } from './offscreen-page-idle-freeing'
+import { installBrowserGuestUnloadPolicy } from '../guest-lifecycle/navigation/browser-guest-unload-policy'
 
-const mocks = vi.hoisted(() => ({
-  windows: [] as MockBrowserWindow[],
-  BrowserWindow: vi.fn(),
-  finishLoads: true
-}))
+const mocks = vi.hoisted(() => {
+  const state: { extensionsReady: Promise<void> | null } = { extensionsReady: null }
+  return Object.assign(state, {
+    windows: new Array<MockBrowserWindow>(),
+    BrowserWindow: vi.fn(),
+    finishLoads: true,
+    failLoads: false,
+    loadedUrls: new Array<string>()
+  })
+})
 
 class MockDebugger extends EventEmitter {
   attached = false
@@ -25,6 +35,7 @@ class MockWebContents extends EventEmitter {
   readonly debugger = new MockDebugger()
   url = ''
   title = ''
+  destroyed = false
 
   constructor(id: number) {
     super()
@@ -39,8 +50,17 @@ class MockWebContents extends EventEmitter {
     return this.title
   }
 
-  loadURL(): Promise<void> {
-    if (mocks.finishLoads) {
+  stopPainting(): void {}
+  setFrameRate(): void {}
+  isDestroyed(): boolean {
+    return this.destroyed
+  }
+
+  loadURL(url: string): Promise<void> {
+    mocks.loadedUrls.push(url)
+    if (mocks.failLoads) {
+      queueMicrotask(() => this.emit('did-fail-load', {}, -105, 'ERR_NAME_NOT_RESOLVED', url, true))
+    } else if (mocks.finishLoads) {
       queueMicrotask(() => this.emit('did-finish-load'))
     }
     return Promise.resolve()
@@ -62,57 +82,63 @@ class MockBrowserWindow {
 
   destroy(): void {
     this.destroyed = true
+    this.webContents.destroyed = true
     this.webContents.emit('destroyed')
   }
 }
 
 vi.mock('electron', () => ({ BrowserWindow: mocks.BrowserWindow }))
-vi.mock('../sessions/browser-session-registry', () => ({
+vi.mock('../guest-lifecycle/manager/registration/browser-guest-discard-protection', () => ({
+  readBrowserGuestDiscardAdmission: () => ({ protection: 'discardable' }),
+  refreshBrowserGuestDiscardProtection: async () => true,
+  noteBrowserGuestFormData: () => {}
+}))
+vi.mock('../sessions/partition-policies/browser-session-partition-policies', () => ({}))
+vi.mock('../sessions/profiles/browser-session-registry', () => ({
   browserSessionRegistry: {
-    getDefaultProfile: vi.fn(() => ({ id: 'default', partition: 'persist:orca-browser' }))
+    getDefaultProfile: vi.fn(() => ({ id: 'default', partition: 'persist:orca-browser' })),
+    getDefaultNewTabProfile: vi.fn(() => ({ id: 'default', partition: 'persist:orca-browser' })),
+    getProfile: vi.fn((id: string) => ({
+      id,
+      partition: id === 'default' ? 'persist:orca-browser' : `persist:orca-browser-${id}`
+    })),
+    attachExtensions: vi.fn(),
+    beginCookieClear: vi.fn(),
+    pendingCookieClear: vi.fn(),
+    needsSessionInitialization: vi.fn(),
+    ensureSessionInitialized: vi.fn()
   }
+}))
+vi.mock('../extensions/profile-sessions/browser-extension-page-start', async (importActual) => ({
+  ...(await importActual<typeof ExtensionPageStart>()),
+  whenBrowserExtensionsStartFor: () => mocks.extensionsReady
 }))
 
 import { OffscreenBrowserBackend } from './offscreen-browser-backend'
-import {
-  installDocPreviewGuestPolicy,
-  isWorkspaceDocPageId
-} from '../document-preview/doc-preview-guest-policy'
-import { mintDocPreviewGrant } from '../document-preview/doc-preview-grant-registry'
-import { buildDocPreviewUrl } from '../../../shared/doc-preview-scheme'
-
-function registerOffscreenGuestLikeBrowserManager({
-  browserPageId
-}: {
-  browserPageId: string
-}): boolean {
-  return !isWorkspaceDocPageId(browserPageId)
-}
-
-// Register a real document page: membership, not the id string, triggers refusal.
-function registerWorkspaceDocPage(browserPageId: string): void {
-  const grant = mintDocPreviewGrant({
-    owner: { kind: 'ssh', connectionId: 'ssh-1' },
-    root: '/home/alice/docs',
-    entryRelativePath: 'index.html',
-    browserPageId
-  })
-  const guest = {
-    isFocused: () => false,
-    isDestroyed: () => false,
-    getURL: () => buildDocPreviewUrl(grant.id, grant.entryRelativePath),
-    on: vi.fn(),
-    once: vi.fn(),
-    setWindowOpenHandler: vi.fn(),
-    setWebRTCIPHandlingPolicy: vi.fn()
-  }
-  installDocPreviewGuestPolicy(guest as never, { id: 1, send: vi.fn() })
-}
+import { browserSessionRegistry } from '../sessions/profiles/browser-session-registry'
 
 describe('OffscreenBrowserBackend lifecycle', () => {
   beforeEach(() => {
+    const sessions = new BrowserSessionLazyInitializer(new BrowserSessionProfileMap())
+    sessions.markCreated('persist:orca-browser')
+    sessions.markCreated('persist:orca-browser-work')
+    vi.mocked(browserSessionRegistry.beginCookieClear).mockImplementation(
+      sessions.beginCookieClear.bind(sessions)
+    )
+    vi.mocked(browserSessionRegistry.pendingCookieClear).mockImplementation(
+      sessions.pendingCookieClear.bind(sessions)
+    )
+    vi.mocked(browserSessionRegistry.needsSessionInitialization).mockImplementation(
+      sessions.needsInitialization.bind(sessions)
+    )
+    vi.mocked(browserSessionRegistry.ensureSessionInitialized).mockImplementation(
+      sessions.ensureInitialized.bind(sessions)
+    )
     mocks.windows.length = 0
     mocks.finishLoads = true
+    mocks.failLoads = false
+    mocks.loadedUrls.length = 0
+    mocks.extensionsReady = null
     mocks.BrowserWindow.mockImplementation(function BrowserWindowMock(this: {
       webContents: MockWebContents
       isDestroyed: () => boolean
@@ -125,303 +151,206 @@ describe('OffscreenBrowserBackend lifecycle', () => {
     })
   })
 
-  it('settles a pending load and removes its waiters when the page is destroyed', async () => {
+  it('keeps a stalled unload idle after a late refusal until navigation', async () => {
     vi.useFakeTimers()
-    mocks.finishLoads = false
-    const browserManager = {
-      registerOffscreenGuest: vi.fn(registerOffscreenGuestLikeBrowserManager),
-      unregisterGuest: vi.fn()
-    }
-    const backend = new OffscreenBrowserBackend(browserManager as never)
-
-    await backend.createTab({
-      browserPageId: 'page-1',
-      url: 'https://example.com',
-      worktreeId: 'wt'
+    const win = new MockBrowserWindow()
+    const events = win.webContents
+    const closing = Promise.withResolvers<void>()
+    Object.assign(events, {
+      close: () => closing.resolve(),
+      navigationHistory: {
+        getAllEntries: () => [{ url: 'https://example.com/', title: '' }],
+        getEntryAtIndex: () => ({ pageState: 'BAAAACgAAAA=' }),
+        getActiveIndex: () => 0
+      }
     })
-    const webContents = mocks.windows[0].webContents
-    expect(webContents.listenerCount('did-finish-load')).toBe(1)
-    expect(webContents.listenerCount('did-fail-load')).toBe(1)
-
-    await backend.closeTab('page-1')
-    expect(webContents.listenerCount('did-finish-load')).toBe(0)
-    expect(webContents.listenerCount('did-fail-load')).toBe(0)
-    expect(vi.getTimerCount()).toBe(0)
-    vi.useRealTimers()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal offscreen window with a pending native close.
+    const browserWindow = win as unknown as Electron.BrowserWindow
+    const uninstall = installBrowserGuestUnloadPolicy(browserWindow.webContents)
+    const clock = new OffscreenPageIdleClock(() => 100)
+    const browserPageId = 'offscreen-page'
+    const onIdle = (): void =>
+      probeOffscreenPageIdleFree({
+        browserPageId,
+        worktreeId: 'wt',
+        win: browserWindow,
+        onIdle,
+        isCurrent: () => true,
+        isEnabled: () => true,
+        isSaved: () => true,
+        browserManager: { isAgentUsingPage: () => false, getPopupPages: () => [] },
+        bridge: null,
+        freedPages: new Map(),
+        unloadProbes: new Map(),
+        idleClock: clock,
+        releasePage: () => {}
+      })
+    try {
+      clock.track(browserPageId, browserWindow.webContents, onIdle)
+      vi.advanceTimersByTime(100)
+      await closing.promise
+      events.emit('unresponsive')
+      await vi.advanceTimersByTimeAsync(0)
+      expect(clock.isWaiting(browserPageId)).toBe(false)
+      const reply = new Event('-before-unload-fired', { cancelable: true })
+      events.emit(reply.type, reply, false)
+      events.emit('responsive')
+      expect(reply.defaultPrevented).toBe(true)
+      expect(clock.isWaiting(browserPageId)).toBe(false)
+      events.emit('did-navigate')
+      expect(clock.isWaiting(browserPageId)).toBe(true)
+    } finally {
+      clock.untrack(browserPageId)
+      uninstall()
+      vi.useRealTimers()
+    }
   })
 
-  it('reports each committed navigation, so a saved tab can follow its page', async () => {
+  it('publishes safe page metadata while the offscreen guest retains its native URL', async () => {
     const onPageNavigated = vi.fn()
     const browserManager = {
-      registerOffscreenGuest: vi.fn(registerOffscreenGuestLikeBrowserManager),
-      unregisterGuest: vi.fn()
+      registerOffscreenGuest: () => true,
+      unregisterGuest: () => {}
     }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: createTab reads only these two BrowserManager members.
-    const backend = new OffscreenBrowserBackend(browserManager as never, { onPageNavigated })
-
-    await backend.createTab({
-      browserPageId: 'page-1',
-      url: 'https://example.com/a',
-      worktreeId: 'wt'
+    const backend = new OffscreenBrowserBackend(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this fixture supplies the two manager methods used by create/close.
+      browserManager as never,
+      { onPageNavigated }
+    )
+    await backend.createTab({ browserPageId: 'private-page', url: 'about:blank', worktreeId: 'wt' })
+    const guest = mocks.windows[0].webContents
+    guest.url = 'https://kagi.com/search?token=offscreen-secret&q=one'
+    guest.title = guest.url
+    guest.emit('did-stop-loading')
+    expect(onPageNavigated).toHaveBeenLastCalledWith({
+      worktreeId: 'wt',
+      pageId: 'private-page',
+      url: 'https://kagi.com/search?q=one',
+      title: 'https://kagi.com/search?q=one'
     })
-    const webContents = mocks.windows[0].webContents
-    webContents.url = 'https://example.com/b'
-    webContents.title = 'B'
-    webContents.emit('did-stop-loading')
-
-    expect(onPageNavigated.mock.calls).toEqual([
-      [{ worktreeId: 'wt', pageId: 'page-1', url: 'https://example.com/b', title: 'B' }]
-    ])
+    expect(guest.getURL()).toBe('https://kagi.com/search?token=offscreen-secret&q=one')
+    await backend.destroyAll()
   })
 
-  it('destroys a window whose registration was refused without unregistering the id', async () => {
+  it('leaves the page id reusable after failed setup and keeps the original guest on a failed switch', async () => {
     const browserManager = {
-      registerOffscreenGuest: vi.fn(registerOffscreenGuestLikeBrowserManager),
-      unregisterGuest: vi.fn()
+      registerOffscreenGuest: () => true,
+      unregisterGuest: () => {},
+      getWorktreeIdForTab: () => 'wt'
     }
-    const backend = new OffscreenBrowserBackend(browserManager as never)
-    registerWorkspaceDocPage('doc-page-1')
+    const backend = new OffscreenBrowserBackend(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the guest lifecycle methods are used here.
+      browserManager as never
+    )
+    const tab = { browserPageId: 'setup', url: 'https://example.com/' }
+    const setup = Promise.withResolvers<boolean>()
+    vi.mocked(browserSessionRegistry.attachExtensions).mockReturnValueOnce(setup.promise)
+    const create = backend.createTab(tab)
+    const joined = backend.createTab(tab)
+    expect(backend.ownsTab('setup')).toBe(false)
+    setup.reject(new Error('extension setup failed'))
+    await expect(Promise.all([create, joined])).rejects.toThrow('extension setup failed')
+    expect(mocks.windows).toHaveLength(0)
 
-    await expect(
-      backend.createTab({
-        browserPageId: 'doc-page-1',
-        url: 'https://example.com',
-        worktreeId: 'wt'
-      })
-    ).rejects.toThrow('was refused')
+    await backend.createTab(tab)
+    const original = backend.getWebContentsId('setup')
+    mocks.extensionsReady = Promise.reject(new Error('extension startup failed'))
+    await expect(backend.setTabProfile('setup', 'work')).rejects.toThrow('extension startup failed')
+    expect(backend.getWebContentsId('setup')).toBe(original)
+    await backend.destroyAll()
+  })
 
+  it('holds creation and profile handoff across cookie clears and releases a cancelled create', async () => {
+    const browserManager = {
+      registerOffscreenGuest: () => true,
+      unregisterGuest: () => {},
+      getWorktreeIdForTab: () => 'wt'
+    }
+    const backend = new OffscreenBrowserBackend(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the guest lifecycle methods are used here.
+      browserManager as never
+    )
+    const tab = { browserPageId: 'held', url: 'https://example.com/' }
+    const release = browserSessionRegistry.beginCookieClear('persist:orca-browser')
+    const create = backend.createTab(tab)
+    const cancelled = backend.createTab({ ...tab, browserPageId: 'cancelled' })
+    const closed = expect(cancelled).rejects.toThrow('was closed')
+    await backend.closeTab('cancelled')
+    await closed
+    expect(mocks.windows).toHaveLength(0)
+    release?.()
+    await create
+    expect(backend.getWebContentsId('held')).toBe(1)
+
+    const startup = Promise.withResolvers<void>()
+    mocks.extensionsReady = startup.promise
+    const switching = backend.setTabProfile('held', 'work')
+    const releaseSwitch = browserSessionRegistry.beginCookieClear('persist:orca-browser-work')
+    startup.resolve()
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(backend.getWebContentsId('held')).toBe(1)
+    const restarted = Promise.withResolvers<void>()
+    vi.mocked(browserSessionRegistry.attachExtensions).mockImplementationOnce(async () => {
+      mocks.extensionsReady = restarted.promise
+      return true
+    })
+    releaseSwitch?.()
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(backend.getWebContentsId('held')).toBe(1)
+    restarted.resolve()
+    await switching
+    expect(backend.getWebContentsId('held')).toBe(2)
+    await backend.destroyAll()
+  })
+
+  it('destroys a guest closed after registration but before create settles', async () => {
+    const registered = Promise.withResolvers<void>()
+    const browserManager = {
+      registerOffscreenGuest: () => {
+        registered.resolve()
+        return true
+      },
+      unregisterGuest: () => {}
+    }
+    const backend = new OffscreenBrowserBackend(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only guest registration and removal are used.
+      browserManager as never
+    )
+    const create = backend.createTab({ browserPageId: 'closing', url: 'about:blank' })
+    await registered.promise
+    await backend.closeTab('closing')
+    await create
+    expect(backend.ownsTab('closing')).toBe(false)
     expect(mocks.windows[0].isDestroyed()).toBe(true)
-    expect(browserManager.unregisterGuest).not.toHaveBeenCalled()
-
-    // Shutdown must not discover and unregister the refused id later.
-    await backend.destroyAll()
-    expect(browserManager.unregisterGuest).not.toHaveBeenCalled()
   })
 
-  it('unregisters a closing page before awaiting owner retirement', async () => {
+  it('keeps the submitted address only until the first load settles', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    mocks.finishLoads = false
     const browserManager = {
-      registerOffscreenGuest: vi.fn(registerOffscreenGuestLikeBrowserManager),
-      unregisterGuest: vi.fn()
+      registerOffscreenGuest: () => true,
+      unregisterGuest: () => {},
+      getWorktreeIdForTab: () => 'wt'
     }
-    let releaseOwnerRetirement!: () => void
-    const ownerRetirementBlocked = new Promise<void>((resolve) => {
-      releaseOwnerRetirement = resolve
-    })
-    const onPageClosed = vi.fn(() => ownerRetirementBlocked)
-    const backend = new OffscreenBrowserBackend(browserManager as never, {
-      getAgentBrowserBridge: () => ({ onPageClosed })
-    })
-
-    await backend.createTab({ browserPageId: 'page-1', url: 'about:blank', worktreeId: 'wt' })
-    await backend.createTab({ browserPageId: 'page-2', url: 'about:blank', worktreeId: 'wt' })
-    const close = backend.closeTab('page-1')
-    await vi.waitFor(() => expect(onPageClosed).toHaveBeenCalledWith('page-1'))
-    const pageWasUnregisteredBeforeRetirement = browserManager.unregisterGuest.mock.calls.some(
-      ([pageId]) => pageId === 'page-1'
+    const backend = new OffscreenBrowserBackend(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this fixture supplies the manager methods used by create, switch and close.
+      browserManager as never
     )
-    releaseOwnerRetirement()
-    await close
+    const privateUrl = 'https://kagi.com/search?token=offscreen-secret&q=one'
+    await backend.createTab({ browserPageId: 'private-page', url: privateUrl, worktreeId: 'wt' })
 
-    expect(onPageClosed).toHaveBeenCalledOnce()
-    expect(onPageClosed).not.toHaveBeenCalledWith('page-2')
-    expect(backend.getWebContentsId('page-2')).toBe(2)
-    expect(pageWasUnregisteredBeforeRetirement).toBe(true)
-  })
+    // Switched before the first load committed: the new page opens the same address.
+    mocks.loadedUrls.length = 0
+    mocks.failLoads = true
+    await backend.setTabProfile('private-page', 'work')
+    expect(mocks.loadedUrls).toEqual([privateUrl])
 
-  it('preserves a replacement page when the old window finishes closing', async () => {
-    const browserManager = {
-      registerOffscreenGuest: vi.fn(registerOffscreenGuestLikeBrowserManager),
-      unregisterGuest: vi.fn()
-    }
-    let releaseOwnerRetirement!: () => void
-    const ownerRetirementBlocked = new Promise<void>((resolve) => {
-      releaseOwnerRetirement = resolve
-    })
-    const onPageClosed = vi.fn(() => ownerRetirementBlocked)
-    const backend = new OffscreenBrowserBackend(browserManager as never, {
-      getAgentBrowserBridge: () => ({ onPageClosed })
-    })
-
-    await backend.createTab({ browserPageId: 'page-1', url: 'about:blank', worktreeId: 'wt' })
-    const close = backend.closeTab('page-1')
-    await vi.waitFor(() => expect(onPageClosed).toHaveBeenCalledWith('page-1'))
-    await backend.createTab({ browserPageId: 'page-1', url: 'about:blank', worktreeId: 'wt' })
-
-    releaseOwnerRetirement()
-    await close
-
-    expect(backend.getWebContentsId('page-1')).toBe(2)
-    expect(browserManager.unregisterGuest).toHaveBeenCalledTimes(1)
-  })
-
-  it('retires the helper when an offscreen renderer is destroyed unexpectedly', async () => {
-    const browserManager = {
-      registerOffscreenGuest: vi.fn(registerOffscreenGuestLikeBrowserManager),
-      unregisterGuest: vi.fn()
-    }
-    const onPageClosed = vi.fn(async () => {})
-    const backend = new OffscreenBrowserBackend(browserManager as never, {
-      getAgentBrowserBridge: () => ({ onPageClosed })
-    })
-
-    await backend.createTab({ browserPageId: 'page-1', url: 'about:blank', worktreeId: 'wt' })
-    mocks.windows[0].webContents.emit('destroyed')
-    await vi.waitFor(() => expect(onPageClosed).toHaveBeenCalledWith('page-1'))
-  })
-
-  it('cleans every helper owner during backend shutdown', async () => {
-    const browserManager = {
-      registerOffscreenGuest: vi.fn(registerOffscreenGuestLikeBrowserManager),
-      unregisterGuest: vi.fn()
-    }
-    const onPageClosed = vi.fn(async () => {})
-    const backend = new OffscreenBrowserBackend(browserManager as never, {
-      getAgentBrowserBridge: () => ({ onPageClosed })
-    })
-
-    await backend.createTab({ browserPageId: 'page-1', url: 'about:blank', worktreeId: 'wt' })
-    await backend.createTab({ browserPageId: 'page-2', url: 'about:blank', worktreeId: 'wt' })
+    // That load failed with no committed URL; once it settles, a later switch must not resend the bearer.
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    mocks.loadedUrls.length = 0
+    await backend.setTabProfile('private-page', 'default')
+    await vi.waitFor(() => expect(mocks.loadedUrls).toEqual(['https://kagi.com/search?q=one']))
     await backend.destroyAll()
-
-    expect(onPageClosed).toHaveBeenCalledTimes(2)
-    expect(browserManager.unregisterGuest).toHaveBeenCalledWith('page-1')
-    expect(browserManager.unregisterGuest).toHaveBeenCalledWith('page-2')
-  })
-
-  it('rejects a concurrent create while shutdown is draining owned pages', async () => {
-    const browserManager = {
-      registerOffscreenGuest: vi.fn(registerOffscreenGuestLikeBrowserManager),
-      unregisterGuest: vi.fn()
-    }
-    let releaseOwnerRetirement!: () => void
-    const ownerRetirementBlocked = new Promise<void>((resolve) => {
-      releaseOwnerRetirement = resolve
-    })
-    const onPageClosed = vi.fn(() => ownerRetirementBlocked)
-    const backend = new OffscreenBrowserBackend(browserManager as never, {
-      getAgentBrowserBridge: () => ({ onPageClosed })
-    })
-
-    await backend.createTab({ browserPageId: 'page-1', url: 'about:blank', worktreeId: 'wt' })
-    const shutdown = backend.destroyAll()
-    await vi.waitFor(() => expect(onPageClosed).toHaveBeenCalledWith('page-1'))
-
-    await expect(
-      backend.createTab({ browserPageId: 'page-2', url: 'about:blank', worktreeId: 'wt' })
-    ).rejects.toThrow('Offscreen browser backend is shutting down')
-
-    releaseOwnerRetirement()
-    await shutdown
-    expect(mocks.windows).toHaveLength(1)
-    expect(browserManager.unregisterGuest).toHaveBeenCalledWith('page-1')
-    expect(browserManager.unregisterGuest).not.toHaveBeenCalledWith('page-2')
-  })
-
-  it('joins owner retirement started by an unexpected renderer destroy', async () => {
-    const browserManager = {
-      registerOffscreenGuest: vi.fn(registerOffscreenGuestLikeBrowserManager),
-      unregisterGuest: vi.fn()
-    }
-    let releaseOwnerRetirement!: () => void
-    const ownerRetirementBlocked = new Promise<void>((resolve) => {
-      releaseOwnerRetirement = resolve
-    })
-    const onPageClosed = vi.fn(() => ownerRetirementBlocked)
-    const backend = new OffscreenBrowserBackend(browserManager as never, {
-      getAgentBrowserBridge: () => ({ onPageClosed })
-    })
-
-    await backend.createTab({ browserPageId: 'page-1', url: 'about:blank', worktreeId: 'wt' })
-    mocks.windows[0].webContents.emit('destroyed')
-    await vi.waitFor(() => expect(onPageClosed).toHaveBeenCalledWith('page-1'))
-
-    const shutdown = backend.destroyAll()
-    const outcome = await Promise.race([
-      shutdown.then(() => 'settled'),
-      new Promise<string>((resolve) => setImmediate(() => resolve('pending')))
-    ])
-    expect(outcome).toBe('pending')
-
-    releaseOwnerRetirement()
-    await shutdown
-  })
-
-  it('bounds concurrent helper retirements during shutdown', async () => {
-    const browserManager = {
-      registerOffscreenGuest: vi.fn(registerOffscreenGuestLikeBrowserManager),
-      unregisterGuest: vi.fn()
-    }
-    let activeRetirements = 0
-    let peakRetirements = 0
-    const releases: (() => void)[] = []
-    const onPageClosed = vi.fn(
-      () =>
-        new Promise<void>((resolve) => {
-          activeRetirements++
-          peakRetirements = Math.max(peakRetirements, activeRetirements)
-          releases.push(() => {
-            activeRetirements--
-            resolve()
-          })
-        })
-    )
-    const backend = new OffscreenBrowserBackend(browserManager as never, {
-      getAgentBrowserBridge: () => ({ onPageClosed })
-    })
-
-    for (let index = 0; index < 6; index++) {
-      await backend.createTab({
-        browserPageId: `page-${index}`,
-        url: 'about:blank',
-        worktreeId: 'wt'
-      })
-    }
-
-    const shutdown = backend.destroyAll()
-    await vi.waitFor(() => expect(onPageClosed).toHaveBeenCalledTimes(4))
-    releases.splice(0).forEach((release) => release())
-    await vi.waitFor(() => expect(onPageClosed).toHaveBeenCalledTimes(6))
-    releases.splice(0).forEach((release) => release())
-    await shutdown
-
-    expect(peakRetirements).toBe(4)
-  })
-
-  it('ends a live debugger session before destroying the page', async () => {
-    const browserManager = {
-      registerOffscreenGuest: vi.fn(registerOffscreenGuestLikeBrowserManager),
-      unregisterGuest: vi.fn()
-    }
-    const backend = new OffscreenBrowserBackend(browserManager as never)
-    await backend.createTab({ browserPageId: 'page-1', url: 'about:blank', worktreeId: 'wt' })
-    const window = mocks.windows[0]
-    window.webContents.debugger.attached = true
-    const destroyedWhenDetached: boolean[] = []
-    window.webContents.debugger.on('detach', () => {
-      destroyedWhenDetached.push(window.isDestroyed())
-    })
-
-    await backend.closeTab('page-1')
-
-    expect(destroyedWhenDetached).toEqual([false])
-    expect(window.isDestroyed()).toBe(true)
-  })
-
-  it('closes the page even when daemon retirement throws', async () => {
-    const browserManager = {
-      registerOffscreenGuest: vi.fn(registerOffscreenGuestLikeBrowserManager),
-      unregisterGuest: vi.fn()
-    }
-    const backend = new OffscreenBrowserBackend(browserManager as never, {
-      getAgentBrowserBridge: () => ({
-        onPageClosed: vi.fn(async () => {
-          throw new Error('daemon gone')
-        })
-      })
-    })
-
-    await backend.createTab({ browserPageId: 'page-1', url: 'about:blank', worktreeId: 'wt' })
-    await expect(backend.closeTab('page-1')).resolves.toBeUndefined()
-    expect(browserManager.unregisterGuest).toHaveBeenCalledWith('page-1')
+    warn.mockRestore()
   })
 })

@@ -1,3 +1,4 @@
+import { useId, useState } from 'react'
 import { SourceControlTextActionAgentPicker } from './text-actions/SourceControlTextActionAgentPicker'
 import type { SourceControlAiModelEdits } from '../../../../../shared/source-control/ai/settings/source-control-ai-action-model-edits'
 import type {
@@ -12,15 +13,13 @@ import {
 import { canonicalSourceControlActionSelection } from '../../../../../shared/source-control/ai/recipes/source-control-action-selection'
 import type { ActionArgumentChoices } from '../../../../../shared/source-control/ai/recipes/source-control-action-argument-document'
 import { SourceControlActionAgentPicker } from './SourceControlActionAgentPicker'
-import type { GlobalSettings } from '../../../../../shared/global-settings-types'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { CustomAgentId } from '../../../../../shared/source-control/ai/generation/commit-message-agent-spec'
 import { isCustomAgentId } from '../../../../../shared/source-control/ai/generation/commit-message-agent-spec'
-import {
-  SOURCE_CONTROL_ACTION_LABELS,
-  type SourceControlActionRecipe,
-  type AiActionId,
-  type SourceControlActionLaunchPreferences
+import type {
+  SourceControlActionRecipe,
+  AiActionId,
+  SourceControlActionLaunchPreferences
 } from '../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
 import { SourceControlActionVariableChips } from '../../source-control/SourceControlActionVariableChips'
 import { Button } from '../../ui/button'
@@ -32,16 +31,24 @@ import {
   AI_TEXT_ACTION_ID_SET,
   getSourceControlActionAgentSupportText,
   getSourceControlActionAgentWarningText,
-  getSourceControlAgentArgsPlaceholder
+  getSourceControlActionLabel,
+  SOURCE_CONTROL_AGENT_ARGS_PLACEHOLDER
 } from './source-control-action-recipe-options'
 import { translate } from '@/i18n/i18n'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { SourceControlActionOptionField } from '../../agent/launch-settings/AgentChoiceOptionField'
 
 const DEFAULT_AGENT_VALUE = '__default_agent__'
 
 type SourceControlActionRecipeRowProps<ActionId extends AiActionId> = {
   actionId: ActionId
+  /** Anchor a settings deep link can scroll to and highlight. */
+  sectionId?: string
   source?: SourceControlAiSettings
+  /** Paired remote host environment ID when editing that host's text action (#72122). */
+  remoteEnvironmentId?: string
+  hostDefaultTuiAgent?: TuiAgent | 'blank' | null
+  hostDisabledTuiAgents?: TuiAgent[]
   /** Lets the text picker save model lists the CLI reports. */
   writeSourceControlAiSettings?: (patch: SourceControlAiSettingsPatch) => Promise<void>
   onTextModelChoiceChange?: (
@@ -54,7 +61,6 @@ type SourceControlActionRecipeRowProps<ActionId extends AiActionId> = {
   selectedAgent: TuiAgent | CustomAgentId | null
   draftValue: ActionRecipeDraftValue
   baseValue: ActionRecipeDraftValue
-  defaultTuiAgent: GlobalSettings['defaultTuiAgent']
   isSavingTemplate: boolean
   hasUnsavedChanges?: boolean
   defaultAgentLabel?: string
@@ -82,32 +88,29 @@ type SourceControlActionRecipeRowProps<ActionId extends AiActionId> = {
   onSave: (actionId: ActionId) => void
 }
 
-function resolveAgentArgsPlaceholderAgent(
-  selectedAgent: TuiAgent | CustomAgentId | null | undefined,
-  defaultTuiAgent: GlobalSettings['defaultTuiAgent']
-): TuiAgent | null {
-  if (selectedAgent && !isCustomAgentId(selectedAgent)) {
-    return selectedAgent
+function getActionLabel(actionId: AiActionId, t: Translate = translate): string {
+  if (actionId === 'conversationName') {
+    return t('settings.chat.names.recipe', 'Chat name')
   }
-  return defaultTuiAgent && defaultTuiAgent !== 'blank' ? defaultTuiAgent : null
-}
-
-function getActionLabel(actionId: AiActionId): string {
-  return actionId === 'conversationName'
-    ? translate('settings.chat.names.recipe', 'Chat name')
-    : SOURCE_CONTROL_ACTION_LABELS[actionId]
+  if (actionId === 'dictationCleanup') {
+    return ''
+  }
+  return getSourceControlActionLabel(actionId, t)
 }
 
 export function SourceControlActionRecipeRow<ActionId extends AiActionId>({
   actionId,
+  sectionId,
   source,
+  remoteEnvironmentId,
+  hostDefaultTuiAgent,
+  hostDisabledTuiAgents,
   onTextModelChoiceChange,
   writeSourceControlAiSettings,
   setupDiscardSignal,
   selectedAgent,
   draftValue,
   baseValue,
-  defaultTuiAgent,
   isSavingTemplate,
   hasUnsavedChanges,
   defaultAgentLabel,
@@ -124,39 +127,46 @@ export function SourceControlActionRecipeRow<ActionId extends AiActionId>({
   onDiscard,
   onSave
 }: SourceControlActionRecipeRowProps<ActionId>): React.JSX.Element {
+  const t = useTranslate()
+  const fieldIdPrefix = useId()
   const draftScope = useAgentPickerDraftScope(setupDiscardSignal)
   const isLaunchAction = !AI_TEXT_ACTION_ID_SET.has(actionId)
+  // The picker's Permissions and Arguments need the card's full width, under its header row.
+  const [launchFields, setLaunchFields] = useState<HTMLDivElement | null>(null)
   const templateDirty =
     hasUnsavedChanges ?? JSON.stringify(draftValue) !== JSON.stringify(baseValue)
   const agentArgsPlaceholder =
-    (!selectedAgent && defaultAgentArgsPlaceholder) ||
-    getSourceControlAgentArgsPlaceholder(
-      resolveAgentArgsPlaceholderAgent(selectedAgent, defaultTuiAgent)
-    )
-  const agentWarningText = getSourceControlActionAgentWarningText(actionId, selectedAgent)
+    (!selectedAgent && defaultAgentArgsPlaceholder) || SOURCE_CONTROL_AGENT_ARGS_PLACEHOLDER
+  const agentWarningText = getSourceControlActionAgentWarningText(actionId, selectedAgent, t)
   const agentSupportText =
-    (!selectedAgent && defaultAgentSupportText) || getSourceControlActionAgentSupportText(actionId)
+    (!selectedAgent && defaultAgentSupportText) ||
+    getSourceControlActionAgentSupportText(actionId, t)
 
   return (
-    <div className="rounded-md border border-border px-3 py-3">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+    <div
+      id={sectionId}
+      data-settings-section={sectionId}
+      className="@container/recipe scroll-mt-8 rounded-md border border-border px-3 py-3"
+    >
+      <div className="flex flex-col gap-3 @min-[480px]/recipe:flex-row @min-[480px]/recipe:items-start @min-[480px]/recipe:justify-between">
         <div className="min-w-0 space-y-0.5">
-          <p className="text-xs font-medium text-foreground">{getActionLabel(actionId)}</p>
+          <p className="text-xs font-medium text-foreground">{getActionLabel(actionId, t)}</p>
           <p className="text-[11px] text-muted-foreground">{getActionDescriptions()[actionId]}</p>
           {actionId === 'commitMessage' ? (
             // The global Commit message model is also the other text actions' fallback.
             <p className="text-[11px] text-muted-foreground">
-              {translate(
+              {t(
                 'auto.components.settings.source.control.action.recipe.options.commitMessageSharedModel',
-                'Pull request details, Branch name and Chat name can also use this model when they don’t pick their own; their “Same as default” option shows which model they use.'
+                'Pull request details, Branch name and Chat name inherit this model when set to “Same as default”.'
               )}
             </p>
           ) : null}
         </div>
-        <div className="w-full shrink-0 space-y-1 sm:w-[220px]">
+        <div className="w-full shrink-0 space-y-1 @min-[480px]/recipe:w-[220px]">
           {isLaunchAction ? (
             <SourceControlActionAgentPicker
               draftScope={draftScope}
+              launchDefaultsContainer={launchFields}
               agent={selectedAgent && !isCustomAgentId(selectedAgent) ? selectedAgent : null}
               surface={surface}
               disabled={isSavingTemplate}
@@ -187,6 +197,9 @@ export function SourceControlActionRecipeRow<ActionId extends AiActionId>({
               actionId={actionId}
               agent={selectedAgent}
               source={source}
+              remoteEnvironmentId={remoteEnvironmentId}
+              hostDefaultTuiAgent={hostDefaultTuiAgent}
+              hostDisabledTuiAgents={hostDisabledTuiAgents}
               draft={draftValue}
               draftScope={draftScope}
               disabled={isSavingTemplate}
@@ -206,11 +219,14 @@ export function SourceControlActionRecipeRow<ActionId extends AiActionId>({
         </div>
       </div>
       <div className="mt-3 grid min-w-0 grid-cols-1 items-start gap-3">
+        {isLaunchAction ? <div ref={setLaunchFields} className="min-w-0 empty:hidden" /> : null}
         {!isLaunchAction ? (
           <SourceControlActionOptionField
-            label={translate('auto.components.settings.AgentsPane.cfb3f35775', 'Arguments')}
+            label={t('auto.components.settings.AgentsPane.cfb3f35775', 'Arguments')}
+            controlId={`${fieldIdPrefix}-arguments`}
           >
             <Input
+              id={`${fieldIdPrefix}-arguments`}
               value={draftValue.agentArgs ?? ''}
               spellCheck={false}
               placeholder={agentArgsPlaceholder}
@@ -221,13 +237,14 @@ export function SourceControlActionRecipeRow<ActionId extends AiActionId>({
           </SourceControlActionOptionField>
         ) : null}
         <div className="min-w-0 space-y-2">
-          <Label variant="settings">
-            {translate(
+          <Label variant="settings" htmlFor={`${fieldIdPrefix}-command-template`}>
+            {t(
               'auto.components.settings.SourceControlAiActionRecipeDefaults.fb09da4345',
               'Command template'
             )}
           </Label>
           <textarea
+            id={`${fieldIdPrefix}-command-template`}
             value={draftValue.commandInputTemplate}
             rows={3}
             spellCheck={false}
@@ -245,11 +262,11 @@ export function SourceControlActionRecipeRow<ActionId extends AiActionId>({
         <div className="flex items-center justify-between gap-3">
           <p className="text-[11px] text-muted-foreground">
             {templateDirty
-              ? translate(
+              ? t(
                   'auto.components.settings.SourceControlAiActionRecipeDefaults.817128d94e',
                   'Unsaved changes'
                 )
-              : translate(
+              : t(
                   'auto.components.settings.SourceControlAiActionRecipeDefaults.9d3cc627f8',
                   'Saved'
                 )}
@@ -266,7 +283,7 @@ export function SourceControlActionRecipeRow<ActionId extends AiActionId>({
                 }}
                 disabled={isSavingTemplate}
               >
-                {translate(
+                {t(
                   'auto.components.settings.SourceControlAiActionRecipeDefaults.b3914ecbbc',
                   'Discard'
                 )}
@@ -280,11 +297,11 @@ export function SourceControlActionRecipeRow<ActionId extends AiActionId>({
               disabled={!templateDirty || isSavingTemplate}
             >
               {isSavingTemplate
-                ? translate(
+                ? t(
                     'auto.components.settings.SourceControlAiActionRecipeDefaults.4f549a5fa8',
                     'Saving...'
                   )
-                : translate(
+                : t(
                     'auto.components.settings.SourceControlAiActionRecipeDefaults.d18d665e12',
                     'Save'
                   )}

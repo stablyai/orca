@@ -2,31 +2,36 @@ import type { IPty } from 'node-pty'
 import {
   getCommandTokenPathBasename,
   getFirstCommandToken
-} from '../../../shared/command-token-scanner'
+} from '../../../shared/shell/command-resolution/command-token-scanner'
 import {
   collectDescendantsFromIndex,
   getProcessTableIndex
-} from '../../../shared/process-table-index'
-import { hasControllingTty } from '../../../shared/posix-controlling-terminal'
-import type { ProcessTableRow } from '../../../shared/process-table-snapshot'
+} from '../../../shared/process-observation/tables/process-table-index'
+import { hasControllingTty } from '../../../shared/terminal/pty/native-process/posix-controlling-terminal'
+import type { ProcessTableRow } from '../../../shared/process-observation/tables/process-table-snapshot'
 import type { PtyChildProcessVerdict } from '../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
-import { readWindowsPtyJobProcessIds } from '../../providers/windows-pty-job-membership'
-import { readWindowsConsoleAttachedProcessIds } from '../../providers/windows-console-attached-processes'
-import { isWindowsShellAloneInJob } from '../../providers/windows-shell-alone-in-job'
+import { getPaneOccupancy } from '../../providers/foreground/agent-process-batch'
+import { readWindowsPtyJobProcessIdsAsync } from '../../providers/foreground/windows/pty-job-membership'
+import { readWindowsConsoleAttachedProcessIds } from '../../providers/foreground/windows/console-attached-processes'
+import { isWindowsShellAloneInJob } from '../../providers/foreground/windows/shell-alone-in-job'
 import { ptyShellProcessId } from '../../windows/windows-pty-job'
 import {
   readWindowsProcessIdentityTable,
   readWindowsProcessIdentityTableFresh
 } from '../../windows/windows-process-table'
 
-function executableName(command: string): string {
+export function executableName(command: string): string {
   return getCommandTokenPathBasename(getFirstCommandToken(command)).replace(/^-/, '')
 }
 
 export function inspectSpawnFileChildProcessesFromRows(
   rows: readonly ProcessTableRow[],
   rootPid: number,
-  shellName: string | null
+  shellName: string | null,
+  teardown?: {
+    shellIsRootChild: boolean
+    onIdleShellChain?: (pids: ReadonlySet<number>) => void
+  }
 ): PtyChildProcessVerdict {
   const index = getProcessTableIndex(rows)
   const root = index.byPid.get(rootPid)
@@ -47,9 +52,37 @@ export function inspectSpawnFileChildProcessesFromRows(
     launchChain.add(ancestor.pid)
     ancestor = index.byPid.get(ancestor.ppid)
   }
-  return tree.some((row) => !launchChain.has(row.pid) && !row.stat.includes('Z'))
-    ? 'children'
-    : 'no-children'
+  if (tree.some((row) => !launchChain.has(row.pid) && !row.stat.includes('Z'))) {
+    return 'children'
+  }
+  if (!teardown) {
+    return 'no-children'
+  }
+  // Only the shell and its optional login root are known launch plumbing.
+  if (launchChain.size > (teardown.shellIsRootChild ? 2 : 1)) {
+    return 'unverifiable'
+  }
+
+  // Teardown reaches every group on this terminal, including reparented and group-only members.
+  const occupancy = getPaneOccupancy(rows)
+  const terminalGroups = occupancy.processGroupsByTty.get(shell.tpgid ?? 0)
+  if (!terminalGroups || occupancy.processGroupsIncomplete) {
+    return 'unverifiable'
+  }
+  const launchGroupSizes = new Map<number, number>()
+  for (const pid of launchChain) {
+    const pgid = index.byPid.get(pid)?.pgid
+    if (pgid !== undefined) {
+      launchGroupSizes.set(pgid, (launchGroupSizes.get(pgid) ?? 0) + 1)
+    }
+  }
+  for (const pgid of terminalGroups) {
+    if ((occupancy.rowsByProcessGroup.get(pgid) ?? 0) > (launchGroupSizes.get(pgid) ?? 0)) {
+      return 'children'
+    }
+  }
+  teardown.onIdleShellChain?.(launchChain)
+  return 'no-children'
 }
 
 export async function inspectSpawnFileWindowsChildProcesses(
@@ -57,10 +90,13 @@ export async function inspectSpawnFileWindowsChildProcesses(
   shellPath: string,
   fresh = true,
   /** Adoption only: may fork the console-list helper to set aside detached daemons. */
-  ignoreDetached = false
+  ignoreDetached = false,
+  jobMembershipOnly = false,
+  afterMs?: number,
+  signal?: AbortSignal
 ): Promise<PtyChildProcessVerdict> {
   try {
-    const members = readWindowsPtyJobProcessIds(proc)
+    const members = await readWindowsPtyJobProcessIdsAsync(proc)
     const shellPid = ptyShellProcessId(proc)
     if (!shellPid || !members?.has(shellPid)) {
       return 'unverifiable'
@@ -70,18 +106,36 @@ export async function inspectSpawnFileWindowsChildProcesses(
       shellPath,
       members,
       async () => {
-        const rows = await (fresh
-          ? readWindowsProcessIdentityTableFresh()
+        const rows = await (fresh || afterMs !== undefined
+          ? readWindowsProcessIdentityTableFresh(afterMs, signal)
           : readWindowsProcessIdentityTable())
-        if ([...members].some((pid) => !rows.some((row) => row.pid === pid && row.name))) {
+        // Panes polling one shared snapshot share its index instead of each rescanning the table.
+        const byPid = getProcessTableIndex(rows).byPid
+        if ([...members].some((pid) => !byPid.get(pid)?.name)) {
           throw new Error('Incomplete shell job identity')
         }
         return rows
       },
-      ignoreDetached ? () => readWindowsConsoleAttachedProcessIds(shellPid) : undefined
+      ignoreDetached ? () => readWindowsConsoleAttachedProcessIds(shellPid) : undefined,
+      jobMembershipOnly
     )
-    return alone ? 'no-children' : 'children'
+    if (!alone) {
+      return 'children'
+    }
+    if (afterMs !== undefined) {
+      // A child can join the job while the identity table is being captured.
+      const current = await readWindowsPtyJobProcessIdsAsync(proc)
+      if (
+        !current ||
+        current.size !== members.size ||
+        [...members].some((pid) => !current.has(pid))
+      ) {
+        return 'unverifiable'
+      }
+    }
+    return 'no-children'
   } catch {
+    signal?.throwIfAborted()
     return 'unverifiable'
   }
 }

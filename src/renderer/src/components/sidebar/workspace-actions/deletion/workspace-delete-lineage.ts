@@ -1,10 +1,27 @@
 import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
-import { getProjectedWorktreeLineageChildrenByParentId } from '../../../../../../shared/sidebar-list/worktree-lineage-projection'
+import { getProjectedWorktreeLineageChildrenByParentId } from '../../../../../../shared/sidebar-list/lineage/worktree-lineage-projection'
+import { lineageStoreKeyOfRow } from '../../../../../../shared/worktree/lineage/cross-store-lineage-resolution'
+import {
+  getWorktreeHostIdentity,
+  type HostScopedWorktreeKey
+} from '../../../../../../shared/worktree/host-qualified-identity'
 
 type WorkspaceDeleteLineage = {
+  directChildren: Worktree[]
   descendants: Worktree[]
   deleteAllTargets: Worktree[]
+  /** Each delete-all child's nearest lineage ancestor among the delete-all targets, by host identity. */
+  lineageParentIdentityByIdentity: Map<HostScopedWorktreeKey, HostScopedWorktreeKey>
+}
+
+export function getWorkspaceDeleteLineageRecord(
+  worktree: Worktree,
+  lineageById: Record<string, WorktreeLineage>
+): WorktreeLineage | null | undefined {
+  const projected = lineageById[worktree.id]
+  const inline = (worktree as Worktree & { lineage?: WorktreeLineage | null }).lineage
+  return projected?.worktreeInstanceId === worktree.instanceId ? projected : inline
 }
 
 export function getWorkspaceDeleteLineage(
@@ -13,8 +30,14 @@ export function getWorkspaceDeleteLineage(
   lineageById: Record<string, WorktreeLineage>
 ): WorkspaceDeleteLineage {
   // Lineage IDs omit hosts; prefer the parent’s host so descendant deletion cannot reach another machine.
+  // A row known to live in another store is never a delete target, even when it nests; unknown owners keep the host rule.
+  const parentStoreKey = lineageStoreKeyOfRow(parent)
   const worktreeById = new Map<string, Worktree>()
   for (const worktree of worktrees) {
+    const storeKey = lineageStoreKeyOfRow(worktree)
+    if (parentStoreKey !== undefined && storeKey !== undefined && storeKey !== parentStoreKey) {
+      continue
+    }
     const claimed = worktreeById.get(worktree.id)
     if (claimed && claimed.hostId === parent.hostId && worktree.hostId !== parent.hostId) {
       continue
@@ -23,9 +46,7 @@ export function getWorkspaceDeleteLineage(
   }
   const lineageForSelectedRows: Record<string, WorktreeLineage> = {}
   for (const worktree of worktreeById.values()) {
-    const projected = lineageById[worktree.id]
-    const inline = (worktree as Worktree & { lineage?: WorktreeLineage | null }).lineage
-    const lineage = projected?.worktreeInstanceId === worktree.instanceId ? projected : inline
+    const lineage = getWorkspaceDeleteLineageRecord(worktree, lineageById)
     if (lineage) {
       lineageForSelectedRows[worktree.id] = lineage
     }
@@ -37,10 +58,11 @@ export function getWorkspaceDeleteLineage(
 
   const descendants: Worktree[] = []
   const childFirstTargets: Worktree[] = []
+  const lineageParentIdentityByIdentity = new Map<HostScopedWorktreeKey, HostScopedWorktreeKey>()
   const visiting = new Set<string>()
   const emitted = new Set<string>([parent.id])
 
-  const visit = (worktreeId: string): void => {
+  const visit = (worktreeId: string, deleteParentIdentity: HostScopedWorktreeKey): void => {
     if (visiting.has(worktreeId)) {
       return
     }
@@ -52,19 +74,25 @@ export function getWorkspaceDeleteLineage(
       }
       emitted.add(child.id)
       descendants.push(child)
-      visit(child.id)
-      if (!child.isMainWorktree) {
-        childFirstTargets.push(child)
+      if (child.isMainWorktree) {
+        visit(child.id, deleteParentIdentity)
+        continue
       }
+      const childIdentity = getWorktreeHostIdentity(child)
+      lineageParentIdentityByIdentity.set(childIdentity, deleteParentIdentity)
+      visit(child.id, childIdentity)
+      childFirstTargets.push(child)
     }
     visiting.delete(worktreeId)
   }
 
-  visit(parent.id)
+  visit(parent.id, getWorktreeHostIdentity(parent))
 
   return {
+    directChildren: childrenByParentId.get(parent.id) ?? [],
     descendants,
     // Delete nested children first so Git cannot remove them as untracked content under the parent.
-    deleteAllTargets: [...childFirstTargets, parent]
+    deleteAllTargets: [...childFirstTargets, parent],
+    lineageParentIdentityByIdentity
   }
 }

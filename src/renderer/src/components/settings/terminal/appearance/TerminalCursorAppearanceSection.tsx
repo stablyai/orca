@@ -1,14 +1,15 @@
-import type { GlobalSettings } from '../../../../../../shared/global-settings-types'
 import {
   NumberField,
   SettingsRow,
   SettingsSegmentedControl,
-  SettingsSubsectionHeader,
   SettingsSwitchRow
 } from '../../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
-import { clampNumber } from '@/lib/terminal-theme'
-import { translate } from '@/i18n/i18n'
+import { searchKeywords } from '../../search/settings-search-keywords'
+import { SettingsGroupSubsection } from '../../section-layout/SettingsGroup'
+import { clampNumber } from '@/lib/terminal/appearance/terminal-theme'
+import { useTranslate } from '@/i18n/use-translate'
+import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 
 type TerminalCursorAppearanceSectionProps = {
   settings: GlobalSettings
@@ -19,120 +20,126 @@ export function TerminalCursorAppearanceSection({
   settings,
   updateSettings
 }: TerminalCursorAppearanceSectionProps): React.JSX.Element {
+  const t = useTranslate()
   return (
-    <section className="space-y-3">
-      <SettingsSubsectionHeader
-        title={translate(
-          'auto.components.settings.TerminalAppearanceSection.abcb4dd019',
-          'Terminal Cursor'
+    <SettingsGroupSubsection
+      title={t('auto.components.settings.TerminalAppearanceSection.abcb4dd019', 'Terminal cursor')}
+    >
+      <SearchableSetting
+        title={t('auto.components.settings.TerminalAppearanceSection.4adb9364f4', 'Cursor shape')}
+        description={t(
+          'auto.components.settings.TerminalAppearanceSection.d455f2ef4f',
+          'Default cursor appearance for Orca terminal panes.'
         )}
-      />
+        keywords={searchKeywords(
+          [
+            { key: 'auto.components.settings.terminal.search.f66a7cf715', fallback: 'terminal' },
+            { key: 'auto.components.settings.terminal.search.6eaf7ee0e4', fallback: 'cursor' },
+            { key: 'auto.components.settings.terminal.search.a6e9dcc829', fallback: 'bar' },
+            { key: 'auto.components.settings.terminal.search.015c82349f', fallback: 'block' },
+            { key: 'auto.components.settings.terminal.search.eefd1d8332', fallback: 'underline' }
+          ],
+          t
+        )}
+      >
+        <SettingsRow
+          label={t('auto.components.settings.TerminalAppearanceSection.4adb9364f4', 'Cursor shape')}
+          control={
+            <SettingsSegmentedControl
+              ariaLabel={t(
+                'auto.components.settings.TerminalAppearanceSection.4adb9364f4',
+                'Cursor shape'
+              )}
+              value={settings.terminalCursorStyle}
+              onChange={(option) => updateSettings({ terminalCursorStyle: option })}
+              options={[
+                {
+                  value: 'bar',
+                  label: t('auto.components.settings.TerminalAppearanceSection.e070e8aeba', 'Bar')
+                },
+                {
+                  value: 'block',
+                  label: t('auto.components.settings.TerminalAppearanceSection.52854a5608', 'Block')
+                },
+                {
+                  value: 'underline',
+                  label: t(
+                    'auto.components.settings.TerminalAppearanceSection.2e5aec3cf6',
+                    'Underline'
+                  )
+                }
+              ]}
+            />
+          }
+        />
+      </SearchableSetting>
 
-      <div className="ml-4 divide-y divide-border/40">
-        <SearchableSetting
-          title={translate(
-            'auto.components.settings.TerminalAppearanceSection.db270cc9a9',
-            'Cursor Shape'
-          )}
-          description={translate(
-            'auto.components.settings.TerminalAppearanceSection.d455f2ef4f',
-            'Default cursor appearance for Orca terminal panes.'
-          )}
-          keywords={['terminal', 'cursor', 'bar', 'block', 'underline']}
-        >
-          <SettingsRow
-            label={translate(
-              'auto.components.settings.TerminalAppearanceSection.db270cc9a9',
-              'Cursor Shape'
-            )}
-            control={
-              <SettingsSegmentedControl
-                ariaLabel={translate(
-                  'auto.components.settings.TerminalAppearanceSection.db270cc9a9',
-                  'Cursor Shape'
-                )}
-                value={settings.terminalCursorStyle}
-                onChange={(option) => updateSettings({ terminalCursorStyle: option })}
-                options={[
-                  {
-                    value: 'bar',
-                    label: translate(
-                      'auto.components.settings.TerminalAppearanceSection.e070e8aeba',
-                      'Bar'
-                    )
-                  },
-                  {
-                    value: 'block',
-                    label: translate(
-                      'auto.components.settings.TerminalAppearanceSection.52854a5608',
-                      'Block'
-                    )
-                  },
-                  {
-                    value: 'underline',
-                    label: translate(
-                      'auto.components.settings.TerminalAppearanceSection.2e5aec3cf6',
-                      'Underline'
-                    )
-                  }
-                ]}
-              />
-            }
-          />
-        </SearchableSetting>
-
-        <SearchableSetting
-          title={translate(
+      <SearchableSetting
+        title={t(
+          'auto.components.settings.TerminalAppearanceSection.74736cc9b1',
+          'Blinking cursor'
+        )}
+        description={t(
+          'auto.components.settings.TerminalAppearanceSection.2de6b5a699',
+          'Make the selected cursor shape blink.'
+        )}
+        keywords={searchKeywords(
+          [
+            { key: 'auto.components.settings.terminal.search.f66a7cf715', fallback: 'terminal' },
+            { key: 'auto.components.settings.terminal.search.6eaf7ee0e4', fallback: 'cursor' },
+            { key: 'auto.components.settings.terminal.search.25f606d9e5', fallback: 'blink' }
+          ],
+          t
+        )}
+      >
+        <SettingsSwitchRow
+          label={t(
             'auto.components.settings.TerminalAppearanceSection.74736cc9b1',
-            'Blinking Cursor'
+            'Blinking cursor'
           )}
-          description={translate(
-            'auto.components.settings.TerminalAppearanceSection.2de6b5a699',
-            'Uses the blinking variant of the selected cursor shape.'
-          )}
-          keywords={['terminal', 'cursor', 'blink']}
-        >
-          <SettingsSwitchRow
-            label={translate(
-              'auto.components.settings.TerminalAppearanceSection.74736cc9b1',
-              'Blinking Cursor'
-            )}
-            checked={settings.terminalCursorBlink}
-            onChange={() => updateSettings({ terminalCursorBlink: !settings.terminalCursorBlink })}
-          />
-        </SearchableSetting>
+          checked={settings.terminalCursorBlink}
+          onChange={() => updateSettings({ terminalCursorBlink: !settings.terminalCursorBlink })}
+        />
+      </SearchableSetting>
 
-        <SearchableSetting
-          title={translate(
-            'auto.components.settings.TerminalAppearanceSection.b9f1804422',
-            'Cursor Opacity'
-          )}
-          description={translate(
-            'auto.components.settings.TerminalAppearanceSection.04cdf85dec',
-            'Opacity of the terminal cursor.'
-          )}
-          keywords={['terminal', 'cursor', 'opacity', 'transparency']}
-        >
-          <NumberField
-            label={translate(
-              'auto.components.settings.TerminalAppearanceSection.b9f1804422',
-              'Cursor Opacity'
-            )}
-            description=""
-            value={settings.terminalCursorOpacity ?? 1}
-            defaultValue={1}
-            min={0}
-            max={1}
-            step={0.05}
-            suffix="0-1"
-            onChange={(value) =>
-              updateSettings({
-                terminalCursorOpacity: clampNumber(value, 0, 1)
-              })
+      <SearchableSetting
+        title={t('auto.components.settings.TerminalAppearanceSection.55c3f22e7c', 'Cursor opacity')}
+        description={t(
+          'auto.components.settings.TerminalAppearanceSection.04cdf85dec',
+          'Opacity of the terminal cursor.'
+        )}
+        keywords={searchKeywords(
+          [
+            { key: 'auto.components.settings.terminal.search.f66a7cf715', fallback: 'terminal' },
+            { key: 'auto.components.settings.terminal.search.6eaf7ee0e4', fallback: 'cursor' },
+            { key: 'auto.components.settings.terminal.search.46d99ef4bb', fallback: 'opacity' },
+            {
+              key: 'auto.components.settings.terminal.search.4f7f8f28ca',
+              fallback: 'transparency'
             }
-          />
-        </SearchableSetting>
-      </div>
-    </section>
+          ],
+          t
+        )}
+      >
+        <NumberField
+          label={t(
+            'auto.components.settings.TerminalAppearanceSection.55c3f22e7c',
+            'Cursor opacity'
+          )}
+          description=""
+          value={settings.terminalCursorOpacity ?? 1}
+          defaultValue={1}
+          min={0}
+          max={1}
+          step={0.05}
+          suffix="0-1"
+          onChange={(value) =>
+            updateSettings({
+              terminalCursorOpacity: clampNumber(value, 0, 1)
+            })
+          }
+        />
+      </SearchableSetting>
+    </SettingsGroupSubsection>
   )
 }

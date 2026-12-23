@@ -1,17 +1,43 @@
 import { translate } from '@/i18n/i18n'
+import type { Translate } from '@/i18n/use-translate'
 import { searchKeywords } from '../../search/settings-search-keywords'
 
-export function getClaudeSubagentNavigationTitle(): string {
-  return translate(
+export function getClaudeSubagentNavigationTitle(t: Translate = translate): string {
+  return t(
     'auto.components.settings.claudeSubagentNavigation.title',
-    'Claude subagent navigation'
+    'Claude CLI subagent shortcuts'
   )
 }
 
-export function getClaudeSubagentNavigationDescription(): string {
-  return translate(
+export function getClaudeSubagentNavigationDescription(t: Translate = translate): string {
+  return t(
     'auto.components.settings.claudeSubagentNavigation.description',
-    'Open Claude subagents from the sidebar. Adds a shortcut to Claude’s keybindings.json and loads an Orca mod in new Orca panes. Requires Claude 2.1.300+ and status hooks. Turning off removes Orca’s shortcut; shortcuts you delete stay deleted.'
+    'Open subagents from the sidebar with Orca’s Claude CLI plugin.'
+  )
+}
+
+export function getClaudeSubagentNavigationHelpLabel(t: Translate = translate): string {
+  return t('auto.components.settings.claudeSubagentNavigation.helpLabel', 'About the Claude plugin')
+}
+
+export function getClaudeSubagentNavigationHelpTooltip(t: Translate = translate): string {
+  return t(
+    'auto.components.settings.claudeSubagentNavigation.helpTooltip',
+    'Orca loads a local plugin in new Claude CLI terminals and adds a shortcut. Requires Claude 2.1.300+ and Agent status hooks. Deleted shortcuts stay deleted.'
+  )
+}
+
+export function getClaudeSubagentNavigationPolicyTitle(t: Translate = translate): string {
+  return t(
+    'auto.components.settings.claudeSubagentNavigation.policyTitle',
+    'Skipped automatically.'
+  )
+}
+
+export function getClaudeSubagentNavigationPolicyBody(t: Translate = translate): string {
+  return t(
+    'auto.components.settings.claudeSubagentNavigation.policyBody',
+    'Your organization’s Claude policy blocks plugins, so Claude CLI starts normally without it.'
   )
 }
 

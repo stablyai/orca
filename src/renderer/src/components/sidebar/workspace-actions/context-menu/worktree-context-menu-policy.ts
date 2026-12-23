@@ -1,43 +1,39 @@
+import { createContext } from 'react'
+import {
+  requestVirtualizedScrollAnchorRecord,
+  supersedeVirtualizedScrollAnchorRestore
+} from '@/lib/list-interaction/virtualized-scrolling/requestVirtualizedScrollAnchorRecord'
 import type { AppState } from '@/store/types'
-import type { Repo } from '../../../../../../shared/repo-types'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
+import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
+import { getNewWorkspaceDialogEligibleRepos } from '../../../../../../shared/new-workspace/new-workspace-dialog-repo'
 import type {
   WorkspaceStatus,
   WorkspaceStatusDefinition,
   Worktree
 } from '../../../../../../shared/worktree/types'
-import { getProjectedWorktreeLineage } from '../../../../../../shared/sidebar-list/worktree-lineage-projection'
-import '../../workspace-status/presentation/workspace-status'
-import { getWorkspaceStatus } from '../../../../../../shared/workspace-statuses'
+import { getProjectedWorktreeLineage } from '../../../../../../shared/worktree/lineage/workspace-lineage-graph'
+import { getWorkspaceStatus } from '../../../../../../shared/workspace/status/workspace-statuses'
 import { translate } from '@/i18n/i18n'
-import { worktreeWorkspaceKey } from '../../../../../../shared/workspace-scope'
+import {
+  workspaceKeyOfRow,
+  worktreeWorkspaceKey
+} from '../../../../../../shared/workspace/identity/workspace-scope'
+import type { Translate } from '@/i18n/use-translate'
+import { lineageStoreKeyOfRow } from '../../../../../../shared/worktree/lineage/cross-store-lineage-resolution'
+import { isTopLevelBotWorkspace } from '../../../../../../shared/bots/bot-homes'
 
 export const WORKTREE_CONTEXT_MENU_SCOPE_ATTR = 'data-worktree-context-menu-scope'
 export const WORKTREE_NATIVE_CONTEXT_MENU_ATTR = 'data-worktree-native-context-menu'
+export const WORKTREE_CONTEXT_MENU_PORTAL_SCOPE_ATTR = 'data-worktree-context-menu-portal-scope'
+export const WorktreeContextMenuPortalScope = createContext<string | null>(null)
 const CONTEXT_MENU_CLICK_SUPPRESSION_MS = 500
 const DELETE_POSITION_RESTORE_MAX_FRAMES = 180
 const DELETE_POSITION_RESTORE_STABLE_FRAMES = 6
 // Keep the closing picker mounted through its PopoverContent exit animation.
 export const PARENT_PICKER_EXIT_ANIMATION_MS = 200
 
-// Closed menus reuse empty identities so teardown map churn cannot wake their subscriptions.
-export const EMPTY_TABS_BY_WORKTREE: AppState['tabsByWorktree'] = {}
-export const EMPTY_PTY_IDS_BY_TAB_ID: AppState['ptyIdsByTabId'] = {}
-export const EMPTY_BROWSER_TABS_BY_WORKTREE: AppState['browserTabsByWorktree'] = {}
-export const EMPTY_UNIFIED_TABS_BY_WORKTREE: AppState['unifiedTabsByWorktree'] = {}
-export const EMPTY_AGENT_STATUS_BY_PANE_KEY: AppState['agentStatusByPaneKey'] = {}
-export const EMPTY_STRUCTURED_CHAT_SLEPT_AT: AppState['structuredChatSleptAtByPaneKey'] = {}
-export const EMPTY_DELETE_STATE_BY_WORKTREE_ID: AppState['deleteStateByWorktreeId'] = {}
-export const EMPTY_WORKTREE_LINEAGE_BY_ID: AppState['worktreeLineageById'] = {}
-export const EMPTY_WORKSPACE_LINEAGE_BY_CHILD_KEY: AppState['workspaceLineageByChildKey'] = {}
 export const EMPTY_CYCLIC_LINEAGE_IDS: ReadonlySet<string> = new Set()
-export const EMPTY_WORKTREES: readonly Worktree[] = []
-export const EMPTY_WORKTREE_MAP: ReadonlyMap<string, Worktree> = new Map()
-export const EMPTY_REPO_MAP: ReadonlyMap<string, Repo> = new Map()
-
-// Return the shared empty reference while closed; open menus read current maps.
-export function selectMenuScopedMap<T>(menuOpen: boolean, live: T, empty: T): T {
-  return menuOpen ? live : empty
-}
 
 // Reveal Developer on Option/Alt at right-click; altKey works across macOS, Windows and Linux.
 export function shouldRevealWorktreeDeveloperMenu(args: {
@@ -50,38 +46,59 @@ export function shouldRevealWorktreeDeveloperMenu(args: {
 export function hasWorktreeParentLink(
   worktree: Worktree,
   lineageById: AppState['worktreeLineageById'],
-  workspaceLineageByChildKey: AppState['workspaceLineageByChildKey']
+  workspaceLineageByChildKey: AppState['workspaceLineageByChildKey'],
+  crossStoreLineageByStoreKey?: AppState['crossStoreLineageByStoreKey'],
+  matchBotOwner?: (row: Pick<Worktree, 'botOwner' | 'hostId'>) => unknown
 ): boolean {
+  const storeKey = lineageStoreKeyOfRow(worktree)
   return Boolean(
     getProjectedWorktreeLineage(worktree, lineageById) ||
-    workspaceLineageByChildKey[worktreeWorkspaceKey(worktree.id)]
+    workspaceLineageByChildKey[workspaceKeyOfRow(worktree.id)] ||
+    // A saved parent on another machine is removable even while it can't be found.
+    (storeKey !== undefined &&
+      crossStoreLineageByStoreKey?.[storeKey]?.[worktreeWorkspaceKey(worktree.id)]) ||
+    // A workspace listed under an agent by durable botOwner alone still offers Move to Project.
+    (!isTopLevelBotWorkspace(worktree) && matchBotOwner?.(worktree))
   )
 }
 
-export function shouldUseNativeContextMenu(target: EventTarget | null): boolean {
+function closestContextMenuElement(target: EventTarget | null, selector: string): Element | null {
   const maybeElement = target as {
     closest?: (selector: string) => Element | null
     parentElement?: { closest?: (selector: string) => Element | null }
   } | null
-  const nativeContextMenuSelector = `[${WORKTREE_NATIVE_CONTEXT_MENU_ATTR}]`
   return (
-    (maybeElement?.closest?.(nativeContextMenuSelector) ??
-      maybeElement?.parentElement?.closest?.(nativeContextMenuSelector)) != null
+    maybeElement?.closest?.(selector) ?? maybeElement?.parentElement?.closest?.(selector) ?? null
   )
+}
+
+export function shouldUseNativeContextMenu(target: EventTarget | null): boolean {
+  return closestContextMenuElement(target, `[${WORKTREE_NATIVE_CONTEXT_MENU_ATTR}]`) !== null
+}
+
+export function isFromWorkspaceAgentRow(scope: Element, target: EventTarget | null): boolean {
+  const row = closestContextMenuElement(target, '[data-workspace-agent-row]')
+  return row?.closest(`[${WORKTREE_CONTEXT_MENU_SCOPE_ATTR}]`) === scope
+}
+
+/** A right-click on an agent row that this menu's owner rendered into a portal, such as its details hover. */
+export function isOwnedWorktreeContextMenuPortal(
+  target: EventTarget | null,
+  scopeId: string
+): boolean {
+  const scope = closestContextMenuElement(target, `[${WORKTREE_CONTEXT_MENU_PORTAL_SCOPE_ATTR}]`)
+  if (scope?.getAttribute(WORKTREE_CONTEXT_MENU_PORTAL_SCOPE_ATTR) !== scopeId) {
+    return false
+  }
+  const row = closestContextMenuElement(target, '[data-workspace-agent-row]')
+  return row !== null && scope.contains(row)
 }
 
 export function shouldIgnoreNestedWorktreeContextMenuScope(
   currentTarget: EventTarget,
   target: EventTarget | null
 ): boolean {
-  const maybeScopedTarget = target as {
-    closest?: (selector: string) => Element | null
-    parentElement?: { closest?: (selector: string) => Element | null }
-  } | null
-  const scopeSelector = `[${WORKTREE_CONTEXT_MENU_SCOPE_ATTR}]`
-  const closestScope =
-    maybeScopedTarget?.closest?.(scopeSelector) ??
-    maybeScopedTarget?.parentElement?.closest?.(scopeSelector)
+  const closestScope = closestContextMenuElement(target, `[${WORKTREE_CONTEXT_MENU_SCOPE_ATTR}]`)
   // Nested lineage previews own context menus even though they sit inside the parent DOM.
   return closestScope != null && closestScope !== currentTarget
 }
@@ -95,16 +112,16 @@ export function shouldSuppressContextMenuFollowUpClick(
   )
 }
 
-export function getWorktreeParentPickerLabel(validParentWorktreeId: string | null): string {
+export function getWorktreeParentPickerLabel(
+  validParentWorktreeId: string | null,
+  t: Translate = translate
+): string {
   return validParentWorktreeId
-    ? translate(
+    ? t(
         'auto.components.sidebar.WorktreeContextMenu.changeParentWorkspace',
         'Change Parent Worktree...'
       )
-    : translate(
-        'auto.components.sidebar.WorktreeContextMenu.setParentWorkspace',
-        'Set Parent Worktree...'
-      )
+    : t('auto.components.sidebar.WorktreeContextMenu.setParentWorkspace', 'Set Parent Worktree...')
 }
 
 export function isWorktreeParentPickerDisabled(args: {
@@ -112,6 +129,20 @@ export function isWorktreeParentPickerDisabled(args: {
   eligibleParentCount: number
 }): boolean {
   return args.isDeleting || args.eligibleParentCount === 0
+}
+
+export function canCreateChildWorktree(args: {
+  repo: Repo | null | undefined
+  folderWorkspaceId: string | null
+  worktree: Pick<Worktree, 'isArchived'>
+}): boolean {
+  return (
+    args.repo != null &&
+    isGitRepoKind(args.repo) &&
+    getNewWorkspaceDialogEligibleRepos([args.repo]).length > 0 &&
+    !args.folderWorkspaceId &&
+    !args.worktree.isArchived
+  )
 }
 
 export function getWorktreeParentPickerAnchor(
@@ -178,6 +209,7 @@ export function preserveDeleteSiblingPosition(scope: HTMLElement | null): () => 
   const previousScrollTop = sidebar.scrollTop
   const previousScrollHeight = sidebar.scrollHeight
   const desiredTop = row.getBoundingClientRect().top
+  supersedeVirtualizedScrollAnchorRestore(sidebar)
 
   return () => {
     let attempts = 0
@@ -191,6 +223,10 @@ export function preserveDeleteSiblingPosition(scope: HTMLElement | null): () => 
       const currentAnchor = currentTarget ?? findSidebarVirtualRowByKey(currentSidebar, anchorKey)
       if (currentAnchor) {
         const delta = currentAnchor.getBoundingClientRect().top - desiredTop
+        supersedeVirtualizedScrollAnchorRestore(
+          currentSidebar,
+          Math.abs(delta) > 1 ? currentSidebar.scrollTop + delta : undefined
+        )
         if (Math.abs(delta) > 1) {
           currentSidebar.scrollTop += delta
           stableFrames = 0
@@ -198,10 +234,12 @@ export function preserveDeleteSiblingPosition(scope: HTMLElement | null): () => 
           stableFrames += 1
         }
       } else {
-        currentSidebar.scrollTop = Math.max(
+        const target = Math.max(
           0,
           previousScrollTop + currentSidebar.scrollHeight - previousScrollHeight
         )
+        supersedeVirtualizedScrollAnchorRestore(currentSidebar, target)
+        currentSidebar.scrollTop = target
         stableFrames = 0
       }
       attempts += 1
@@ -212,6 +250,8 @@ export function preserveDeleteSiblingPosition(scope: HTMLElement | null): () => 
         })
       ) {
         window.requestAnimationFrame(restore)
+      } else {
+        requestVirtualizedScrollAnchorRecord(currentSidebar)
       }
     }
     restore()

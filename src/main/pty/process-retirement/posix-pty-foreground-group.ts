@@ -1,5 +1,8 @@
 import { runProcess } from '@orca/process-host'
-import { inProcessSliceMs, runPsInProcess } from '../../../shared/libproc-process-table'
+import {
+  inProcessSliceMs,
+  runPsInProcess
+} from '../../../shared/process-observation/darwin/libproc-process-table'
 
 const PROCESS_TABLE_LOOKUP_TIMEOUT_MS = 250
 const PROCESS_TABLE_QUERY_TIMEOUT_MS = PROCESS_TABLE_LOOKUP_TIMEOUT_MS / 2
@@ -37,6 +40,9 @@ async function runPs(pid: number): Promise<string> {
     maxOutputBytes: PROCESS_TABLE_MAX_BYTES,
     callerRunsPs: true
   })
+  if (inProcess?.stalled) {
+    throw new Error('PTY foreground group is unavailable')
+  }
   const result =
     inProcess && !inProcess.timedOut
       ? inProcess

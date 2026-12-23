@@ -1,13 +1,18 @@
 import type React from 'react'
+import { useId } from 'react'
 import { Timer } from 'lucide-react'
-import type { GlobalSettings } from '../../../../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import { useAppStore } from '../../../../store/index'
 import { Label } from '../../../ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select'
-import { getAgentCacheTimerSearchEntries } from './agent-cache-timer-search'
+import {
+  getAgentCacheTimerDurationSearchEntry,
+  getAgentCacheTimerSearchEntries
+} from './agent-cache-timer-search'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
-import { SettingsSubsectionHeader, SettingsSwitch } from '../../form-controls/SettingsFormControls'
-import { translate } from '@/i18n/i18n'
+import { Switch } from '@/components/ui/switch'
+import { useTranslate } from '@/i18n/use-translate'
+import { SettingsGroup } from '../../section-layout/SettingsGroup'
 
 type AgentCacheTimerSectionProps = {
   settings: GlobalSettings
@@ -18,25 +23,19 @@ export function AgentCacheTimerSection({
   settings,
   updateSettings
 }: AgentCacheTimerSectionProps): React.JSX.Element {
+  const t = useTranslate()
+  const durationId = useId()
   return (
-    <section className="space-y-4">
-      <SettingsSubsectionHeader
-        title={translate(
-          'auto.components.settings.AgentCacheTimerSection.a137f8854d',
-          'Prompt Cache Timer'
-        )}
-        description={translate(
-          'auto.components.settings.AgentCacheTimerSection.fe590653c1',
-          'Claude caches your conversation to reduce costs. When idle too long the cache expires and the next message resends full context at higher cost. This shows a countdown so you know when to resume.'
-        )}
-      />
-
+    <SettingsGroup
+      title={t('auto.components.settings.AgentCacheTimerSection.915265188a', 'Prompt cache timer')}
+      description={t(
+        'auto.components.settings.AgentCacheTimerSection.fe590653c1',
+        'After Claude’s cache expires, your next message resends the full conversation and may cost more.'
+      )}
+    >
       <SearchableSetting
-        title={translate(
-          'auto.components.settings.AgentCacheTimerSection.b4e7302944',
-          'Cache Timer'
-        )}
-        description={translate(
+        title={t('auto.components.settings.AgentCacheTimerSection.988e060497', 'Cache timer')}
+        description={t(
           'auto.components.settings.AgentCacheTimerSection.9c20253679',
           'Show a countdown after a Claude agent becomes idle.'
         )}
@@ -45,32 +44,29 @@ export function AgentCacheTimerSection({
           entry.description ?? '',
           ...(entry.keywords ?? [])
         ])}
-        className="flex items-center justify-between gap-4 py-2"
+        className="flex items-center justify-between gap-4 py-3"
       >
         <div className="min-w-0 flex-1 space-y-0.5">
           <div className="flex items-center gap-2">
             <Timer className="size-4 text-muted-foreground" />
             <Label>
-              {translate(
-                'auto.components.settings.AgentCacheTimerSection.b4e7302944',
-                'Cache Timer'
-              )}
+              {t('auto.components.settings.AgentCacheTimerSection.988e060497', 'Cache timer')}
             </Label>
           </div>
           <p className="text-xs text-muted-foreground">
-            {translate(
+            {t(
               'auto.components.settings.AgentCacheTimerSection.487b176240',
-              'Show a countdown in the sidebar after a Claude agent becomes idle.'
+              'Show a sidebar countdown when Claude goes idle.'
             )}
           </p>
         </div>
-        <SettingsSwitch
-          ariaLabel={translate(
-            'auto.components.settings.AgentCacheTimerSection.b4e7302944',
-            'Cache Timer'
+        <Switch
+          aria-label={t(
+            'auto.components.settings.AgentCacheTimerSection.988e060497',
+            'Cache timer'
           )}
           checked={settings.promptCacheTimerEnabled}
-          onChange={() => {
+          onCheckedChange={() => {
             const enabling = !settings.promptCacheTimerEnabled
             updateSettings({ promptCacheTimerEnabled: enabling })
             if (enabling) {
@@ -82,28 +78,22 @@ export function AgentCacheTimerSection({
 
       {settings.promptCacheTimerEnabled && (
         <SearchableSetting
-          title={translate(
-            'auto.components.settings.AgentCacheTimerSection.a2a8962138',
-            'Timer Duration'
-          )}
-          description={translate(
+          title={t('auto.components.settings.AgentCacheTimerSection.eec81ddfee', 'Timer duration')}
+          description={t(
             'auto.components.settings.AgentCacheTimerSection.80c454e8a6',
             "Match this to your provider's cache TTL."
           )}
-          keywords={['cache', 'timer', 'duration', 'ttl']}
-          className="flex items-center justify-between gap-4 py-2 pl-7"
+          keywords={getAgentCacheTimerDurationSearchEntry().keywords}
+          className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3 sm:pl-7"
         >
-          <div className="min-w-0 flex-1 space-y-0.5">
-            <Label>
-              {translate(
-                'auto.components.settings.AgentCacheTimerSection.a2a8962138',
-                'Timer Duration'
-              )}
+          <div className="min-w-0 grow basis-44 space-y-0.5">
+            <Label htmlFor={durationId}>
+              {t('auto.components.settings.AgentCacheTimerSection.eec81ddfee', 'Timer duration')}
             </Label>
             <p className="text-xs text-muted-foreground">
-              {translate(
+              {t(
                 'auto.components.settings.AgentCacheTimerSection.8b9e202e0a',
-                "Match this to your provider's cache TTL. The default is 5 minutes."
+                'Match your provider’s cache duration. Defaults to 5 minutes.'
               )}
             </p>
           </div>
@@ -111,23 +101,20 @@ export function AgentCacheTimerSection({
             value={String(settings.promptCacheTtlMs)}
             onValueChange={(v) => updateSettings({ promptCacheTtlMs: Number(v) })}
           >
-            <SelectTrigger size="sm" className="h-7 text-xs w-[120px]">
+            <SelectTrigger id={durationId} size="sm" className="max-w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="300000">
-                {translate(
-                  'auto.components.settings.AgentCacheTimerSection.54395ecd7c',
-                  '5 minutes'
-                )}
+                {t('auto.components.settings.AgentCacheTimerSection.54395ecd7c', '5 minutes')}
               </SelectItem>
               <SelectItem value="3600000">
-                {translate('auto.components.settings.AgentCacheTimerSection.05de84a104', '1 hour')}
+                {t('auto.components.settings.AgentCacheTimerSection.05de84a104', '1 hour')}
               </SelectItem>
             </SelectContent>
           </Select>
         </SearchableSetting>
       )}
-    </section>
+    </SettingsGroup>
   )
 }

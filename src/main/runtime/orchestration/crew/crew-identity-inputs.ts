@@ -1,10 +1,11 @@
-import type { CrewReadDependencies } from './crew-read-model'
+import type { CrewReadDependencies } from './crew-read-dependencies'
 
 /** Capture each runtime identity fact once in the host input generation, including absent facts. */
 export function captureCrewIdentityInputs(deps: CrewReadDependencies): CrewReadDependencies {
   const { statuses, ...sources } = deps
   if (deps.openIdentityRead) {
-    return { ...sources, statuses: structuredClone(statuses) }
+    // Runtime status snapshots mint fresh evidence objects per call; shallow-copy only the array.
+    return { ...sources, statuses: [...statuses] }
   }
   const capture = <T>(read: (key: string) => T) => {
     const facts = new Map<string, T>()

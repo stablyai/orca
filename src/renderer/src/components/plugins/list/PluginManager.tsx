@@ -1,14 +1,12 @@
-import { useCallback, useMemo, useState } from 'react'
-import type { PluginHostListEntry } from '../../../../../preload/api-types'
+import { useCallback, useState } from 'react'
+import type { PluginHostListEntry } from '../../../../../shared/plugins/plugin-list-entry'
 import { translate } from '@/i18n/i18n'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { Button } from '../../ui/button'
 import { PluginCatalogLayout, type PluginCatalogFilter } from './PluginCatalogLayout'
 import { PluginListGroup } from './PluginListGroup'
-import {
-  buildPluginListEntries,
-  matchesPluginSearch,
-  type PluginListEntry
-} from './plugin-list-entries'
+import { isCatalogInstall, matchesPluginSearch, type PluginListEntry } from './plugin-list-entries'
+import { usePluginManagerEntries } from './use-plugin-manager-entries'
 import type { InstalledRowHandlers } from './PluginManagerRows'
 import { PluginMarketplaceSourceDialog } from '../dialogs/PluginMarketplaceSourceDialog'
 import { PluginCatalogLinkDialog } from '../dialogs/PluginCatalogLinkDialog'
@@ -18,13 +16,16 @@ import { usePluginCatalog } from '../state/use-plugin-catalog'
 import { usePluginHoverPrefetch } from '../state/use-plugin-hover-prefetch'
 import { usePluginInstallAction } from '../state/use-plugin-install-action'
 import { usePluginUpdateDialog } from '../state/use-plugin-update-dialog'
+import { PluginCatalogHighlights } from '../catalog/PluginCatalogHighlights'
 import {
   CatalogCard,
   CatalogNotice,
   PluginCardSkeletons,
-  PluginCatalogGroups,
+  PluginCatalogSourceNotices,
   type CatalogCardHandlers
 } from '../catalog/PluginCatalogGroups'
+import { PluginBrowseAll } from '../catalog/PluginBrowseAll'
+import { usePluginBrowseList } from '../catalog/use-plugin-browse-list'
 import { PluginListToolbar } from './PluginListToolbar'
 import { PluginCategoryChips } from './PluginCategoryChips'
 import {
@@ -33,8 +34,6 @@ import {
   PluginNoneInstalled,
   PluginPageMissing
 } from './PluginListEmptyStates'
-import { sortByAttention } from '../presentation/plugin-status-presentation'
-import { usePluginAutoUpdatesStore } from '@/store/plugin-auto-updates'
 import { PluginUpdateAllDialog } from '../dialogs/PluginUpdateAllDialog'
 import {
   matchesPluginFilter,
@@ -46,20 +45,12 @@ import { PluginDetailPage } from '../page/PluginDetailPage'
 import { useOrcaVersion, type PluginPageNavigation } from '../state/use-plugin-page-navigation'
 import type { PluginLogsState } from '../state/use-plugin-logs'
 
-function resultCountLabel(count: number): string {
+function resultCountLabel(count: number, t: Translate = translate): string {
   return count === 1
-    ? translate('auto.components.settings.PluginManager.resultCountOne', '1 plugin matches')
-    : translate('auto.components.settings.PluginManager.resultCount', '{{value0}} plugins match', {
+    ? t('auto.components.settings.PluginManager.resultCountOne', '1 plugin matches')
+    : t('auto.components.settings.PluginManager.resultCount', '{{value0}} plugins match', {
         value0: count
       })
-}
-
-/** Rows a group shows before "Show all"; search and filters show everything. 12 fills whole rows at 1–4 columns. */
-export const PLUGIN_GROUP_ROW_CAP = 12
-
-/** A capped group's rows: the first ones, plus every installed one so its switch stays in view. */
-export function cappedPluginRows(rows: readonly PluginListEntry[]): PluginListEntry[] {
-  return rows.filter((entry, index) => index < PLUGIN_GROUP_ROW_CAP || entry.installed)
 }
 
 type PluginManagerProps = {
@@ -74,7 +65,6 @@ type PluginManagerProps = {
   logsByPlugin: Readonly<Record<string, PluginLogsState>>
   onShowLogs: (pluginKey: string) => void
   onOpenShortcuts: () => void
-  /** Which plugin's page is open; owned by the pane, which hides its header and cards for it. */
   page: PluginPageNavigation
   sourcesOpen: boolean
   setSourcesOpen: (open: boolean) => void
@@ -101,10 +91,10 @@ export function PluginManager({
   setSourcesOpen,
   onConsent
 }: PluginManagerProps): React.JSX.Element {
+  const t = useTranslate()
   const [search, setSearch] = useState('')
   const [chosenTab, setTab] = useState<PluginCatalogFilter>('all')
   const [listFilter, setListFilter] = useState<PluginListFilter>(NO_PLUGIN_LIST_FILTER)
-  const [expandedGroups, setExpandedGroups] = useState<ReadonlySet<string>>(() => new Set())
   const { openKey, open, back } = page
   usePluginBrowseRequest({ page, setTab, setSearch, setListFilter })
   const catalog = usePluginCatalog({ onRefreshInstalled, onOpenRequested: open })
@@ -136,47 +126,34 @@ export function PluginManager({
   })
   const prefetch = usePluginHoverPrefetch(catalog.fetchPreview)
   const orcaVersion = useOrcaVersion()
-  const autoUpdated = usePluginAutoUpdatesStore((state) => state.updated)
-  const autoNeedsReview = usePluginAutoUpdatesStore((state) => state.needsReview)
-
-  const entries = useMemo(() => {
-    const built = buildPluginListEntries(plugins, catalog.listings, {
-      sources: catalog.sources,
-      orcaVersion,
-      autoUpdates: { updated: autoUpdated, needsReview: autoNeedsReview }
-    })
-    return {
-      ...built,
-      installed: sortByAttention(built.installed, (entry) => Boolean(entry.updateVersion))
-    }
-  }, [plugins, catalog.listings, catalog.sources, orcaVersion, autoUpdated, autoNeedsReview])
+  const entries = usePluginManagerEntries(
+    plugins,
+    catalog.listings,
+    catalog.sources,
+    orcaVersion,
+    t
+  )
+  const allEntries = [...entries.installed, ...entries.available]
   const query = search.trim()
   const filterSize = pluginFilterSize(listFilter)
   const narrowed = Boolean(query) || filterSize > 0
   const matches = (entry: PluginListEntry): boolean =>
-    matchesPluginSearch(entry, query) && matchesPluginFilter(entry, listFilter)
+    matchesPluginSearch(entry, query, t) && matchesPluginFilter(entry, listFilter)
   const installed = entries.installed.filter(matches)
   const updates = entries.installed.filter((entry) => entry.updateVersion)
   // Why: once the last update lands the Updates filter is gone, so the list falls back to Installed.
   const filter: PluginCatalogFilter =
     chosenTab === 'updates' && updates.length === 0 ? 'installed' : chosenTab
   const visibleInstalled = filter === 'updates' ? updates.filter(matches) : installed
-  const capped = (groupId: string, rows: PluginListEntry[]): PluginListEntry[] =>
-    narrowed || expandedGroups.has(groupId) ? rows : cappedPluginRows(rows)
-  const showAll = (groupId: string) => () =>
-    setExpandedGroups((current) => new Set(current).add(groupId))
   const listedInCatalog = (entry: PluginListEntry): boolean =>
     catalog.sources.some((source) => source.id === entry.listing?.marketplaceSourceId)
-  // Why: dev folders, local installs and bundled plugins have no catalog card to carry their switch.
-  const uncataloged = catalog.loading ? [] : installed.filter((entry) => !listedInCatalog(entry))
-  const catalogInstalled = filter === 'available' ? [] : entries.installed
-  const updateDialog = usePluginUpdateDialog({
-    ready: !pluginsLoading && !catalog.loading,
-    updates,
-    page,
-    showUpdates: () => setTab('updates'),
-    reloadCatalogs: catalog.loadMarketplaceData
-  })
+  // Why: dev folders and local installs have no catalog card to carry their switch; catalog and
+  // bundled installs wait for the catalog to load, so none moves from here into a card later.
+  const uncataloged = installed.filter((entry) =>
+    catalog.loading ? !isCatalogInstall(entry) : !listedInCatalog(entry)
+  )
+  const browsing = !openKey && (filter === 'all' || filter === 'available')
+  const updateDialog = usePluginUpdateDialog()
   const rowHandlers: InstalledRowHandlers = {
     ...handlers,
     onOpen: openEntry,
@@ -192,25 +169,39 @@ export function PluginManager({
     installedHandlers: rowHandlers,
     busyPluginKeys
   }
-  const visibleCatalogCount = [
-    ...entries.available,
-    ...catalogInstalled.filter((entry) => entry.listing)
-  ].filter((entry) => listedInCatalog(entry) && matches(entry)).length
+  const browse = usePluginBrowseList({
+    // Why installed too: a plugin keeps its place in the list when it's installed, as in a store.
+    candidates: browsing
+      ? (filter === 'all' ? allEntries : entries.available).filter(
+          (entry) => listedInCatalog(entry) && matches(entry)
+        )
+      : [],
+    listings: browsing ? catalog.listings : [],
+    query,
+    listFilter,
+    setListFilter,
+    filter,
+    t
+  })
   const resultCount =
     filter === 'installed' || filter === 'updates'
       ? visibleInstalled.length
-      : visibleCatalogCount + (filter === 'all' ? uncataloged.length : 0)
-  const nothingMatches = narrowed && resultCount === 0
+      : browse.rows.length + (filter === 'all' ? uncataloged.length : 0)
+  const installedReady = !pluginsLoading && !pluginsError
+  const catalogReady = !catalog.loading && (!catalog.error || catalog.sources.length > 0)
+  const resultsReady = installedReady && (!browsing || catalogReady)
+  const nothingMatches = narrowed && resultsReady && resultCount === 0
   const everythingInstalled =
     filter === 'available' &&
     !narrowed &&
-    !catalog.loading &&
+    !browse.highlight &&
+    resultsReady &&
     !catalog.error &&
     catalog.sources.length > 0 &&
     catalog.sources.every((source) => !source.error) &&
-    visibleCatalogCount === 0
+    browse.rows.length === 0
 
-  const installedTitle = translate('auto.components.settings.PluginManager.installed', 'Installed')
+  const installedTitle = t('auto.components.settings.PluginManager.installed', 'Installed')
   const installedGroup = pluginsLoading ? (
     <PluginListGroup layout="grid" title={installedTitle} showHeading={false}>
       <PluginCardSkeletons />
@@ -222,14 +213,14 @@ export function PluginManager({
       notice={
         <CatalogNotice
           tone="error"
-          title={translate(
+          title={t(
             'auto.components.settings.PluginManager.installedFailedTitle',
             'Couldn’t read your installed plugins.'
           )}
           body={pluginsError}
           actions={
             <Button variant="ghost" size="xs" onClick={() => void onRefreshInstalled()}>
-              {translate('auto.components.settings.PluginManager.retry', 'Retry')}
+              {t('auto.components.settings.PluginManager.retry', 'Retry')}
             </Button>
           }
         />
@@ -243,10 +234,7 @@ export function PluginManager({
         detail={
           // Why: with no catalog loaded every installed plugin lands here, listed or not.
           catalog.sources.length > 0
-            ? translate(
-                'auto.components.settings.PluginManager.notFromCatalog',
-                'not from a catalog'
-              )
+            ? t('auto.components.settings.PluginManager.notFromCatalog', 'not from a catalog')
             : undefined
         }
       >
@@ -260,7 +248,7 @@ export function PluginManager({
       layout="grid"
       title={
         filter === 'updates'
-          ? translate('auto.components.settings.PluginManager.updatesTitle', 'Updates')
+          ? t('auto.components.settings.PluginManager.updatesTitle', 'Updates')
           : installedTitle
       }
       showHeading={false}
@@ -272,8 +260,7 @@ export function PluginManager({
   )
 
   const openedEntry = openKey
-    ? ([...entries.installed, ...entries.available].find((entry) => entry.pluginKey === openKey) ??
-      null)
+    ? [...entries.installed, ...entries.available].find((entry) => entry.pluginKey === openKey)
     : null
   const dialogs = (
     <>
@@ -319,9 +306,13 @@ export function PluginManager({
           fetchPreview={catalog.fetchPreview}
           install={install}
           refreshing={catalog.refreshBusy}
+          reloadCatalog={catalog.rereadCachedCatalog}
           onConsent={onConsent}
           onBack={back}
+          hasPreviousPage={page.previousKey !== null}
           onOpenShortcuts={onOpenShortcuts}
+          entries={entries}
+          onOpenPlugin={openEntry}
         />
         {dialogs}
       </>
@@ -332,17 +323,20 @@ export function PluginManager({
     <>
       <PluginCatalogLayout
         filter={filter}
+        listFilter={listFilter}
         onFilterChange={setTab}
+        onAllReselect={browse.showEverything}
         search={search}
         onSearchChange={setSearch}
         installedCount={plugins.length}
+        totalCount={
+          catalog.loading || pluginsLoading
+            ? null
+            : entries.installed.length + entries.available.filter(listedInCatalog).length
+        }
         updateCount={updates.length}
         filters={
-          <PluginCategoryChips
-            entries={[...entries.installed, ...entries.available]}
-            filter={listFilter}
-            onChange={setListFilter}
-          />
+          <PluginCategoryChips entries={allEntries} filter={listFilter} onChange={setListFilter} />
         }
         toolbar={
           <PluginListToolbar
@@ -363,10 +357,13 @@ export function PluginManager({
             body=""
             actions={
               <Button variant="ghost" size="xs" onClick={() => void catalog.refresh()}>
-                {translate('auto.components.settings.PluginManager.retry', 'Retry')}
+                {t('auto.components.settings.PluginManager.retry', 'Retry')}
               </Button>
             }
           />
+        ) : null}
+        {nothingMatches && browsing ? (
+          <PluginCatalogSourceNotices catalog={catalog} openSources={() => setSourcesOpen(true)} />
         ) : null}
         {nothingMatches ? (
           <PluginNoMatches
@@ -377,27 +374,28 @@ export function PluginManager({
               setListFilter(NO_PLUGIN_LIST_FILTER)
             }}
           />
-        ) : (filter === 'installed' || filter === 'updates') &&
-          !pluginsLoading &&
-          !pluginsError &&
-          visibleInstalled.length === 0 ? (
+        ) : !browsing && installedReady && visibleInstalled.length === 0 ? (
           <PluginNoneInstalled onBrowse={() => setTab('all')} />
         ) : everythingInstalled ? (
           <PluginAllInstalled onShowInstalled={() => setTab('installed')} />
-        ) : filter === 'all' || filter === 'available' ? (
+        ) : browsing ? (
           <div className="@container/plugin-catalog space-y-8">
-            {/* Why the error and loading too: until installed plugins are read, Not installed can't tell what you have. */}
-            {filter === 'all' || pluginsError || pluginsLoading ? installedGroup : null}
-            {filter === 'available' && (pluginsLoading || pluginsError) ? null : (
-              <PluginCatalogGroups
-                catalog={catalog}
-                available={entries.available}
-                installed={catalogInstalled}
+            {!narrowed && !browse.highlight && !catalog.loading && installedReady ? (
+              <PluginCatalogHighlights
+                entries={allEntries}
+                orcaVersion={orcaVersion}
                 cardHandlers={cardHandlers}
-                matches={matches}
-                narrowed={narrowed}
-                capped={capped}
-                showAll={showAll}
+                onSeeAll={browse.seeAll}
+                onSeeThemes={browse.seeThemes}
+              />
+            ) : null}
+            {/* Why the error and loading too: until installed plugins are read, Not installed can't tell what you have. */}
+            {(filter === 'all' && !browse.highlight) || !installedReady ? installedGroup : null}
+            {filter === 'available' && !installedReady ? null : (
+              <PluginBrowseAll
+                browse={browse}
+                catalog={catalog}
+                cardHandlers={cardHandlers}
                 openSources={() => setSourcesOpen(true)}
               />
             )}
@@ -406,7 +404,7 @@ export function PluginManager({
           <div className="@container/plugin-catalog">{installedGroup}</div>
         )}
         <p className="sr-only" aria-live="polite">
-          {narrowed ? resultCountLabel(resultCount) : ''}
+          {narrowed && resultsReady ? resultCountLabel(resultCount, t) : ''}
         </p>
       </PluginCatalogLayout>
       {dialogs}

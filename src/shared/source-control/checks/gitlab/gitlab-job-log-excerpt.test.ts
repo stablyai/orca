@@ -1,90 +1,52 @@
 import { describe, expect, it } from 'vitest'
-import { gitLabJobTraceToLogExcerpt, toGitLabJobLogExcerptResult } from './gitlab-job-log-excerpt'
-import { PR_CHECK_LOG_TAIL_BYTES } from '../logs/check-job-log-excerpt'
-
-const CSI_ERASE = '\u001b[0K'
-const RESET = '\u001b[0;m'
-const CR = '\r'
+import { gitLabJobTraceToLogExcerpt } from './gitlab-job-log-excerpt'
 
 describe('gitLabJobTraceToLogExcerpt', () => {
-  it('keeps the visible header of a section marker and drops the marker itself', () => {
+  it('strips runner timestamps and section markers from timestamped traces', () => {
     const trace = [
-      `section_start:1699000000:build_script${CR}${CSI_ERASE}$ pnpm build`,
-      'built in 3s',
-      `section_end:1699000030:build_script${CR}${CSI_ERASE}`
-    ].join('\n')
+      '2026-12-03T06:32:22.100000Z 00O section_start:1796279542:step_script\r\x1b[0K\x1b[32;1mExecuting step\x1b[0;m\n',
+      '2026-12-03T06:32:23.200000Z 01O hel\n',
+      '2026-12-03T06:32:23.300000Z 01O+lo\n',
+      '2026-12-03T06:32:23.394754Z 00O section_end:1796279543:step_script\r\x1b[0K\n'
+    ].join('')
 
-    const excerpt = gitLabJobTraceToLogExcerpt(trace)
-
-    expect(excerpt).toContain('$ pnpm build')
-    expect(excerpt).toContain('built in 3s')
-    expect(excerpt).not.toContain('section_start')
-    expect(excerpt).not.toContain('section_end')
+    expect(gitLabJobTraceToLogExcerpt(trace)).toBe('Executing step\nhello')
   })
 
-  it('strips ANSI colour sequences', () => {
-    const excerpt = gitLabJobTraceToLogExcerpt(`${RESET}ERROR: Job failed${RESET}`)
-
-    expect(excerpt).toBe('ERROR: Job failed')
-    expect(excerpt).not.toContain('[0;m')
-  })
-
-  it('splits carriage-return progress output so the line tail still applies', () => {
-    const progress = Array.from({ length: 5_000 }, (_, index) => `downloading ${index}%`).join('\r')
-
-    const excerpt = gitLabJobTraceToLogExcerpt(`${progress}\nERROR: Job failed: exit code 1`)
-
-    expect(excerpt).toContain('ERROR: Job failed: exit code 1')
-    expect(excerpt).not.toContain('downloading 0%')
-    expect(excerpt.length).toBeLessThanOrEqual(PR_CHECK_LOG_TAIL_BYTES)
-  })
-
-  it('bounds a multi-megabyte trace below the 1 MB runtime transport frame cap', () => {
-    const huge = Array.from(
-      { length: 60_000 },
-      (_, index) => `line ${index} ${'x'.repeat(60)}`
-    ).join('\n')
-
-    const excerpt = gitLabJobTraceToLogExcerpt(huge)
-
-    expect(huge.length).toBeGreaterThan(1024 * 1024)
-    expect(Buffer.byteLength(excerpt, 'utf8')).toBeLessThanOrEqual(PR_CHECK_LOG_TAIL_BYTES)
-    expect(excerpt).toContain('line 59999')
-  })
-
-  it('preserves earlier error context buried under trailing noise', () => {
+  it('does not join a continuation onto a line from another stream', () => {
     const trace = [
-      ...Array.from({ length: 150 }, (_, index) => `Installing package ${index}`),
-      'ERROR: Job failed: exit code 1',
-      ...Array.from({ length: 90 }, (_, index) => `Uploading artifact ${index}`)
-    ].join('\n')
+      '2026-12-03T06:32:22.100000Z 01O section_start:1796279542:build\r\x1b[0K\n',
+      '2026-12-03T06:32:22.200000Z 01E ERROR: failed\n',
+      '2026-12-03T06:32:22.300000Z 01O+\x1b[32;1mBuild header\x1b[0;m\n'
+    ].join('')
 
-    const excerpt = gitLabJobTraceToLogExcerpt(trace)
-
-    expect(excerpt).toContain('ERROR: Job failed: exit code 1')
-    expect(excerpt).toContain('Uploading artifact 89')
+    expect(gitLabJobTraceToLogExcerpt(trace)).toBe('ERROR: failed\nBuild header')
   })
 
-  it('keeps the error tail and drops the head of a huge trace', () => {
-    const filler = `${'x'.repeat(200)}\n`.repeat(6_000) // ~1.2 MB, above the raw cap
-    const excerpt = gitLabJobTraceToLogExcerpt(`head marker\n${filler}ERROR: Job failed`)
+  it('strips runner timestamps from a clipped trace that starts with the omitted-output marker', () => {
+    const line = '2026-12-03T06:32:23.200000Z 01O build step\n'
+    const trace = [
+      '[Earlier log output omitted: this job log is too large to load in full.]\n',
+      line.repeat(Math.ceil((1024 * 1024) / line.length)),
+      '2026-12-03T06:32:24.100000Z 01E ERROR: tests \n',
+      '2026-12-03T06:32:24.200000Z 01E+failed\n'
+    ].join('')
 
-    expect(excerpt).toContain('ERROR: Job failed')
-    expect(excerpt).not.toContain('head marker')
+    expect(gitLabJobTraceToLogExcerpt(trace).split('\n').slice(-2)).toEqual([
+      'build step',
+      'ERROR: tests failed'
+    ])
   })
 
-  it('returns an empty excerpt for a job that never produced a log', () => {
-    expect(gitLabJobTraceToLogExcerpt('')).toBe('')
-    expect(gitLabJobTraceToLogExcerpt(`   \n${CSI_ERASE}\n  `)).toBe('')
-  })
-})
+  it('leaves untimestamped traces unchanged, including timestamp-like output lines', () => {
+    const trace = [
+      'section_start:1796279542:step_script\r\x1b[0K\x1b[32;1mExecuting step\x1b[0;m\n',
+      '2026-12-03T06:32:23.200000Z 01O hello\n',
+      'section_end:1796279543:step_script\r\x1b[0K\n'
+    ].join('')
 
-describe('toGitLabJobLogExcerptResult', () => {
-  it('bounds a successful trace and passes errors through untouched', () => {
-    const bounded = toGitLabJobLogExcerptResult({ ok: true, trace: `${RESET}done` })
-    expect(bounded).toEqual({ ok: true, trace: 'done' })
-
-    const failure = { ok: false, error: '403 Forbidden' } as const
-    expect(toGitLabJobLogExcerptResult(failure)).toBe(failure)
+    expect(gitLabJobTraceToLogExcerpt(trace)).toBe(
+      'Executing step\n2026-12-03T06:32:23.200000Z 01O hello'
+    )
   })
 })

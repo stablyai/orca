@@ -1,6 +1,7 @@
-import { wslGatedReadFile } from '../../../native-chat/wsl-transcript-fs-access'
+import { waitForAiVaultScan } from '../../scan-lifecycle/ai-vault-scan-cancellation'
+import { wslGatedReadFile } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
-import type { ExecutionHostId } from '../../../../shared/execution-host'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { FileWithMtime } from '../../session-scanner-types'
 import type { TranscriptMessageSink } from '../../transcripts/session-transcript-consumers'
 import {
@@ -8,12 +9,15 @@ import {
   finalizeSession,
   sessionIdFromFileName,
   updateTimeline
-} from '../../session-scanner-accumulator'
-import { addSessionContent } from '../../session-scanner-messages'
-import { arrayValue, extractString } from '../../session-scanner-values'
-import { asRecord } from '../../session-scanner-record-value'
-import { extractContentText, normalizeTitleText } from '../../session-scanner-text-normalization'
-import { numberValue } from '../../session-scanner-token-values'
+} from '../../parsing/session-scanner-accumulator'
+import { addSessionContent } from '../../parsing/session-scanner-messages'
+import { arrayValue, asRecord } from '../../parsing/session-record-fields'
+import { extractString } from '../../../../shared/text/trimmed-string'
+import {
+  extractContentText,
+  normalizeTitleText
+} from '../../parsing/session-scanner-text-normalization'
+import { numberValue } from '../../parsing/session-scanner-token-values'
 
 type ParserSessionOptions = {
   executionHostId?: ExecutionHostId
@@ -27,6 +31,12 @@ const PREVIEW_ROLE_BY_MESSAGE_ROLE: Record<string, 'user' | 'assistant' | 'tool'
   tool: 'tool'
 }
 
+/** Mirrors jcode's `is_internal_system_reminder`: first raw text block, before normalization strips the reminder. */
+function firstTextBlock(content: unknown): string {
+  const block = asRecord(arrayValue(content).find((item) => asRecord(item)?.type === 'text'))
+  return typeof block?.text === 'string' ? block.text.trimStart() : ''
+}
+
 /** Internal display roles and scheduled runs must not seed conversation counts, titles or previews. */
 function isInjectedContextMessage(message: Record<string, unknown>): boolean {
   if (message.display_role === 'system' || message.display_role === 'background_task') {
@@ -36,7 +46,10 @@ function isInjectedContextMessage(message: Record<string, unknown>): boolean {
     return true
   }
   const text = extractContentText(message.content) ?? ''
-  return text.startsWith('[Scheduled task]') || text.startsWith('<system-reminder>')
+  return (
+    text.startsWith('[Scheduled task]') ||
+    firstTextBlock(message.content).startsWith('<system-reminder>')
+  )
 }
 
 function jcodeMessageTokens(message: Record<string, unknown>): number {
@@ -47,14 +60,21 @@ function jcodeMessageTokens(message: Record<string, unknown>): number {
 export async function parseJcodeSessionFile(
   file: FileWithMtime,
   platform: NodeJS.Platform = process.platform,
-  messages?: TranscriptMessageSink
+  messages?: TranscriptMessageSink,
+  signal?: AbortSignal
 ): Promise<AiVaultSession | null> {
-  return parseJcodeSessionContent(
+  const fold = foldJcodeSessionContent(
     file,
-    await wslGatedReadFile(file.path, 'utf-8', 'scan'),
+    await waitForAiVaultScan(wslGatedReadFile(file.path, 'utf-8', 'scan', signal), signal),
     platform,
-    messages ? { messages } : undefined
+    { messages }
   )
+  let step = fold.next()
+  while (!step.done) {
+    await waitForAiVaultScan(messages?.drain?.() ?? Promise.resolve(), signal)
+    step = fold.next()
+  }
+  return step.value
 }
 
 export function parseJcodeSessionContent(
@@ -63,6 +83,20 @@ export function parseJcodeSessionContent(
   platform: NodeJS.Platform = process.platform,
   options: ParserSessionOptions = {}
 ): AiVaultSession | null {
+  const fold = foldJcodeSessionContent(file, content, platform, options)
+  let step = fold.next()
+  while (!step.done) {
+    step = fold.next()
+  }
+  return step.value
+}
+
+function* foldJcodeSessionContent(
+  file: FileWithMtime,
+  content: string,
+  platform: NodeJS.Platform,
+  options: ParserSessionOptions
+): Generator<void, AiVaultSession | null> {
   let parsed: unknown
   try {
     parsed = JSON.parse(content)
@@ -94,6 +128,7 @@ export function parseJcodeSessionContent(
   // Ignore the live journal: its appends do not change the document signature used by the parse cache.
   for (const message of arrayValue(record.messages)) {
     consumeJcodeMessage(accumulator, message)
+    yield
   }
 
   return finalizeSession(accumulator, platform, options)

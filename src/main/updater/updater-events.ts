@@ -5,7 +5,9 @@ import {
   resetMacInstallState
 } from './mac-install/updater-mac-install'
 import { compareVersions } from './releases/updater-fallback'
+import { updateInfoDaemonProtocolError } from './releases/updater-daemon-protocol-hold'
 import { fetchChangelog } from './releases/updater-changelog'
+import { getUnsupportedSystemUpdate } from './releases/updater-system-requirement'
 import type { UpdaterHandlerContext } from './updater-handler-context'
 import { recordUpdaterLifecycle } from './updater-lifecycle-diagnostics'
 import {
@@ -15,7 +17,8 @@ import {
 } from './linux-package/linux-package-downloaded-status'
 import { isExternallyManagedLinuxInstall } from './linux-package/linux-update-package-type'
 import * as linuxPackageRecovery from './linux-package/linux-package-update-recovery'
-import { preExtractDownloadedAppImageUpdate } from '../cli/appimage-copy-pre-extraction'
+import { preExtractDownloadedAppImageUpdate } from '../cli/appimage/appimage-copy-pre-extraction'
+import { prestageBunAotRuntimeForUpdate } from '../runtime/bun-aot-runtime-lifecycle'
 
 const AUTO_UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000
 const AUTO_UPDATE_RETRY_INTERVAL_MS = 60 * 60 * 1000
@@ -45,15 +48,19 @@ export function registerAutoUpdaterHandlers({
   markMissingManifestPrereleaseFallbackChecking,
   performQuitAndInstall,
   commitStagedMacInstall,
+  finishMacStaging,
   failMacStaging,
   isAwaitingMacStaging,
   isMacStagingDeferredToInstall,
+  shouldAcceptDownloadedUpdate,
+  watchMacStaging,
   shouldDeferMacQuitForInstall,
   recordCompletedUpdateCheck,
   restoreReleaseUpdateSource,
   sendCheckFailureStatus,
   sendErrorStatus,
   sendStatus,
+  publishUpdateOffer,
   scheduleAutomaticUpdateCheck,
   shouldSuppressMissingManifestPrereleaseFallbackEvent,
   suppressMissingManifestPrereleaseFallbackPromiseFailure,
@@ -68,7 +75,9 @@ export function registerAutoUpdaterHandlers({
     getKnownReleaseUrl,
     performQuitAndInstall,
     commitStagedMacInstall,
+    finishMacStaging,
     failMacStaging,
+    isAwaitingMacStaging,
     shouldDeferMacQuitForInstall,
     sendStatus
   })
@@ -97,11 +106,20 @@ export function registerAutoUpdaterHandlers({
     const wasUserInitiated = missingManifestFallback?.userInitiated ?? getUserInitiatedCheck()
     setUserInitiatedCheck(false)
 
-    // Explicit local or pinned builds may downgrade; release checks remain newer-only.
+    // Local builds check live daemon protocols before their feed starts.
+    const daemonProtocolError = isLocalBuildCheck() ? null : updateInfoDaemonProtocolError(info)
+    if (daemonProtocolError && isPinnedBuildCheck()) {
+      clearAvailableUpdateContext()
+      sendErrorStatus(daemonProtocolError, true)
+      restoreReleaseUpdateSource()
+      return
+    }
+
+    // Explicit local or pinned builds may downgrade; release checks remain newer-only and never lower the daemon protocol.
     if (
       !isLocalBuildCheck() &&
       !isPinnedBuildCheck() &&
-      compareVersions(info.version, app.getVersion()) <= 0
+      (compareVersions(info.version, app.getVersion()) <= 0 || daemonProtocolError)
     ) {
       clearAvailableUpdateContext()
       if (missingManifestFallback || publishingWindowLastGoodCheck) {
@@ -143,6 +161,7 @@ export function registerAutoUpdaterHandlers({
         // A concurrent error during the fetch must not leave stale available state.
         setAvailableVersion(info.version)
         setAvailableReleaseUrl(null)
+        void prestageBunAotRuntimeForUpdate(info.version)
         // Dev jumps must not suppress real background checks by persisting lastUpdateCheckAt.
         if (!isLocalBuildCheck() && !isPinnedBuildCheck()) {
           if (missingManifestFallback || publishingWindowLastGoodCheck) {
@@ -156,13 +175,21 @@ export function registerAutoUpdaterHandlers({
           }
         }
 
-        sendStatus(
+        publishUpdateOffer(
           getRetainedLinuxPackageManualInstallStatus() ?? {
             state: 'available',
             version: info.version,
             changelog,
             // Tell clients this host cannot self-update before offering a download.
             ...(isExternallyManagedLinuxInstall() ? { externallyManaged: true } : {})
+          },
+          {
+            eligible:
+              !isLocalBuildCheck() &&
+              !isPinnedBuildCheck() &&
+              !missingManifestFallback &&
+              !publishingWindowLastGoodCheck,
+            backgroundCheck: !wasUserInitiated && !getUserInitiatedCheck()
           }
         )
       } finally {
@@ -171,7 +198,7 @@ export function registerAutoUpdaterHandlers({
     })()
   })
 
-  autoUpdater.on('update-not-available', () => {
+  autoUpdater.on('update-not-available', (info) => {
     if (getActiveUpdateCheckEventAttemptId() === null) {
       return
     }
@@ -197,9 +224,14 @@ export function registerAutoUpdaterHandlers({
         }
       }
     }
+    const unsupportedSystemUpdate = getUnsupportedSystemUpdate(info, app.getVersion())
     // Preserve manual-install recovery when a recheck finds no newer release.
     sendStatus(
-      retainedStatus ?? { state: 'not-available', userInitiated: wasUserInitiated || undefined }
+      retainedStatus ?? {
+        state: 'not-available',
+        userInitiated: wasUserInitiated || undefined,
+        ...(unsupportedSystemUpdate ? { unsupportedSystemUpdate } : {})
+      }
     )
     if (localBuildCheck || pinnedBuildCheck) {
       restoreReleaseUpdateSource()
@@ -219,13 +251,12 @@ export function registerAutoUpdaterHandlers({
 
   autoUpdater.on('update-downloaded', (info) => {
     // An older download can finish after a new target replaces it.
-    if (
-      shouldIgnoreDownloadedUpdateEvent(
-        getCurrentStatus(),
-        info.version,
-        getPendingInstallVersion()
-      )
-    ) {
+    const obsolete = shouldIgnoreDownloadedUpdateEvent(
+      getCurrentStatus(),
+      info.version,
+      getPendingInstallVersion()
+    )
+    if (!shouldAcceptDownloadedUpdate(info.version, obsolete)) {
       return
     }
     clearBackgroundCheckLaunchPending()
@@ -245,6 +276,7 @@ export function registerAutoUpdaterHandlers({
     void preExtractDownloadedAppImageUpdate(info.downloadedFile, (filePath) =>
       linuxPackageRecovery.isInUpdaterPendingCache(filePath)
     )
+    void prestageBunAotRuntimeForUpdate(info.version)
     const linuxPackageStatus = resolveLinuxPackageDownloadedStatus(info)
     if (linuxPackageStatus) {
       sendStatus(linuxPackageStatus)
@@ -253,6 +285,7 @@ export function registerAutoUpdaterHandlers({
     // Squirrel must finish staging before macOS can install.
     if (process.platform === 'darwin' && !macInstallerReady && !isMacStagingDeferredToInstall()) {
       recordUpdaterLifecycle('macos_waiting_for_squirrel', { version: info.version })
+      watchMacStaging(info.version)
       sendStatus({ state: 'downloading', percent: 100, version: info.version })
       return
     }

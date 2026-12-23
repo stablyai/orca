@@ -1,21 +1,27 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { ArrowRight, ChevronDown, CircleDashed, CircleDot, LoaderCircle } from 'lucide-react'
+import { GitHubLabelColorDot } from '@/components/github/github-label-chip'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { cn } from '@/lib/utils'
-import { useAppStore } from '@/store'
-import { useImmediateMutation } from '@/hooks/useIssueMetadata'
-import { useRepoAssignees, useRepoLabels } from '@/hooks/useGitHubRepoMetadata'
-import { useRepoAssigneesBySlug, useRepoLabelsBySlug } from '@/hooks/useGitHubSlugMetadata'
-import type { TaskSourceContext } from '../../../../../shared/task-source-context'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-item-types'
-import { getGitHubRepoRoutingTarget } from '@/lib/github-source-runtime-context'
+import { cn } from '@/lib/class-names'
+import { useAppStore } from '@/store/index'
+import { useImmediateMutation } from '@/hooks/useImmediateMutation'
+import { useRepoAssignees, useRepoLabels } from '@/lib/work-items/github/useGitHubRepoMetadata'
+import {
+  useRepoAssigneesBySlug,
+  useRepoLabelsBySlug
+} from '@/lib/work-items/github/useGitHubSlugMetadata'
+import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+import { resolveGitHubLabelColor } from '../../../../../shared/github/work-items/label-colors'
+import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
+import { getGitHubRepoRoutingTarget } from '@/lib/work-items/github/github-source-runtime-context'
 import { getStateLabel } from '@/components/github/work-item-state-presentation'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import type { PullRequestPageProjectOrigin } from '../page-types'
 import { getStateTone } from '../presentation/state-badge'
 import { changeIssueState, toggleIssueAssignee, toggleIssueLabel } from './issue-updates'
+import { appStoreActions } from '@/store/actions'
 
 export function GHEditSection({
   item,
@@ -45,13 +51,14 @@ export function GHEditSection({
   assignees: string[]
   onUse: (item: GitHubWorkItem) => void
 }): React.JSX.Element | null {
+  const t = useTranslate()
   const [labelPopoverOpen, setLabelPopoverOpen] = useState(false)
   const [assigneePopoverOpen, setAssigneePopoverOpen] = useState(false)
   const [localAssignees, setLocalAssignees] = useState<string[]>(assignees)
   const editedAssigneesItemKeyRef = useRef<string | null>(null)
   const assigneesItemKey = `${item.repoId}\0${item.id}`
-  const patchWorkItem = useAppStore((s) => s.patchWorkItem)
-  const patchProjectRowContent = useAppStore((s) => s.patchProjectRowContent)
+  const patchWorkItem = appStoreActions.patchWorkItem
+  const patchProjectRowContent = appStoreActions.patchProjectRowContent
   const ownerTarget = useAppStore(
     useShallow((s) => getGitHubRepoRoutingTarget(s, item.repoId ?? repoId ?? null, sourceContext))
   )
@@ -131,7 +138,7 @@ export function GHEditSection({
               getStateTone({ ...item, state: localState })
             )}
           >
-            {getStateLabel({ ...item, state: localState })}
+            {getStateLabel({ ...item, state: localState }, t)}
             <ChevronDown className="size-2.5 opacity-50" />
           </button>
         </PopoverTrigger>
@@ -159,7 +166,7 @@ export function GHEditSection({
             )}
           >
             <CircleDot className="size-3 text-emerald-500" />
-            {translate('auto.components.PullRequestPage.7b8f6bf6d8', 'Open')}
+            {t('auto.components.PullRequestPage.7b8f6bf6d8', 'Open')}
           </button>
           <button
             type="button"
@@ -184,7 +191,7 @@ export function GHEditSection({
             )}
           >
             <CircleDashed className="size-3 text-rose-500" />
-            {translate('auto.components.PullRequestPage.b936cc51a4', 'Closed')}
+            {t('auto.components.PullRequestPage.b936cc51a4', 'Closed')}
           </button>
         </PopoverContent>
       </Popover>
@@ -198,11 +205,17 @@ export function GHEditSection({
           >
             {localLabels.length === 0 ? (
               <span className="text-muted-foreground">
-                {translate('auto.components.PullRequestPage.bc215fea4d', '+ Label')}
+                {t('auto.components.PullRequestPage.bc215fea4d', '+ Label')}
               </span>
             ) : (
               localLabels.map((name) => (
-                <span key={name} className="text-[10px] text-muted-foreground">
+                <span
+                  key={name}
+                  className="inline-flex items-center gap-1 text-3xs text-foreground"
+                >
+                  <GitHubLabelColorDot
+                    color={resolveGitHubLabelColor(name, repoLabels.labelColors, item.labelColors)}
+                  />
                   {name}
                 </span>
               ))
@@ -216,7 +229,7 @@ export function GHEditSection({
         </PopoverTrigger>
         <PopoverContent className="popover-scroll-content scrollbar-sleek w-52 p-1" align="start">
           {repoLabels.error ? (
-            <div className="px-2 py-3 text-center text-[12px] text-destructive">
+            <div className="px-2 py-3 text-center text-[12px] text-destructive wrap-anywhere">
               {repoLabels.error}
             </div>
           ) : (
@@ -228,6 +241,11 @@ export function GHEditSection({
                   onClick={() =>
                     toggleIssueLabel({
                       label,
+                      labelColor: resolveGitHubLabelColor(
+                        label,
+                        repoLabels.labelColors,
+                        item.labelColors
+                      ),
                       localLabels,
                       item,
                       repoPath,
@@ -244,7 +262,7 @@ export function GHEditSection({
                 >
                   <span
                     className={cn(
-                      'flex size-3.5 items-center justify-center rounded-sm border',
+                      'flex size-3.5 shrink-0 items-center justify-center rounded-sm border',
                       localLabels.includes(label)
                         ? 'border-primary bg-primary text-primary-foreground'
                         : 'border-input'
@@ -252,7 +270,10 @@ export function GHEditSection({
                   >
                     {localLabels.includes(label) && checkIcon}
                   </span>
-                  {label}
+                  <GitHubLabelColorDot
+                    color={resolveGitHubLabelColor(label, repoLabels.labelColors, item.labelColors)}
+                  />
+                  <span className="min-w-0 truncate">{label}</span>
                 </button>
               ))}
             </div>
@@ -269,7 +290,7 @@ export function GHEditSection({
           >
             {localAssignees.length === 0 ? (
               <span className="text-muted-foreground">
-                {translate('auto.components.PullRequestPage.14c9fc70ed', '+ Assignee')}
+                {t('auto.components.PullRequestPage.14c9fc70ed', '+ Assignee')}
               </span>
             ) : (
               localAssignees.map((login) => (
@@ -287,7 +308,7 @@ export function GHEditSection({
         </PopoverTrigger>
         <PopoverContent className="popover-scroll-content scrollbar-sleek w-52 p-1" align="start">
           {repoAssignees.error ? (
-            <div className="px-2 py-3 text-center text-[12px] text-destructive">
+            <div className="px-2 py-3 text-center text-[12px] text-destructive wrap-anywhere">
               {repoAssignees.error}
             </div>
           ) : (
@@ -343,12 +364,9 @@ export function GHEditSection({
         size="sm"
         onClick={() => onUse(item)}
         className="ml-auto gap-2"
-        aria-label={translate(
-          'auto.components.PullRequestPage.61452f2143',
-          'Start workspace from issue'
-        )}
+        aria-label={t('auto.components.PullRequestPage.61452f2143', 'Start workspace')}
       >
-        {translate('auto.components.PullRequestPage.61452f2143', 'Start workspace from issue')}
+        {t('auto.components.PullRequestPage.61452f2143', 'Start workspace')}
         <ArrowRight className="size-4" />
       </Button>
     </div>

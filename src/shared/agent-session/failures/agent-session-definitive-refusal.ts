@@ -15,7 +15,27 @@ export function isAgentSessionCreateAdmissionRefusal(
       refusal.details?.reason === 'conversationHeldElsewhere') ||
     (refusal.code === 'agent_session_identity_required' &&
       (refusal.details?.reason === 'transcriptNotFound' ||
-        refusal.details?.reason === 'transcriptUnreadable'))
+        refusal.details?.reason === 'transcriptUnreadable')) ||
+    (refusal.code === 'agent_session_operation_invalid' &&
+      refusal.details?.reason === 'workerTaskOpen')
+  )
+}
+
+/** Source admission can prove these refusals only before the native fork begins. */
+export function isAgentSessionForkSourceAdmissionRefusal(
+  refusal: Pick<AgentSessionWireRefusal, 'code' | 'details'>
+): boolean {
+  return (
+    (refusal.code === 'agent_session_identity_required' &&
+      refusal.details?.reason === 'recordMissing') ||
+    (refusal.code === 'agent_session_operation_invalid' &&
+      [
+        'savedConversationMissing',
+        'conversationCleared',
+        'rewindUnconfirmed',
+        'turnActive',
+        'launchFolderMissing'
+      ].includes(refusal.details?.reason ?? ''))
   )
 }
 

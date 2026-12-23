@@ -1,17 +1,17 @@
-import type { PRComment } from '../../../../../shared/github/comment-types'
-import type { PRCheckDetail } from '../../../../../shared/github/check-types'
+import type { PRComment } from '../../../../../shared/github/comments/comment-types'
+import type { PRCheckDetail } from '../../../../../shared/github/checks/check-types'
 import type {
   GitHubAssignableUser,
-  GitHubOwnerRepo,
   GitHubPRFileViewedState
-} from '../../../../../shared/github/pull-request-types'
-import { githubRepoIdentityKey } from '../../../../../shared/github/repository-identity-key'
+} from '../../../../../shared/github/pull-requests/pull-request-types'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../shared/github/repositories/repository-identity'
+import { githubRepoIdentityKey } from '../../../../../shared/github/repositories/repository-identity-key'
 import type {
   GitHubWorkItem,
   GitHubWorkItemDetails
-} from '../../../../../shared/github/work-item-types'
-import type { TaskSourceContext } from '../../../../../shared/task-source-context'
-import { onGitHubWorkItemDetailsCacheMutation } from '@/lib/github-work-item-details-cache-events'
+} from '../../../../../shared/github/work-items/work-item-types'
+import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+import { onGitHubWorkItemDetailsCacheMutation } from '@/lib/work-items/github/github-work-item-details-cache-events'
 
 // Bound cached details for instant reopen; refresh stale entries on open. See docs/gh-work-item-drawer-cache.md.
 export const WORK_ITEM_DETAILS_CACHE_MAX = 50
@@ -22,6 +22,7 @@ export type WorkItemDetailsCacheEntry = {
   fetchedAt: number
   pending?: Promise<GitHubWorkItemDetails | null> & { isCurrent?: () => boolean }
   error?: string
+  errorCode?: 'unavailable'
   // Why: invalidation keeps the shown details but owes one fresh read; the read's start clears it.
   rereadOwed?: true
   viewed?: { requests: Map<string, object>; paths: ReadonlySet<string> }
@@ -173,7 +174,8 @@ export function patchCachedPRFileViewedState(
   touchWorkItemDetailsCache(cacheKey, {
     ...prev,
     details: { ...prev.details, files: nextFiles },
-    error: undefined
+    error: undefined,
+    errorCode: undefined
   })
   return previousState
 }
@@ -187,7 +189,8 @@ export function patchCachedPRChecks(cacheKey: string, checks: PRCheckDetail[]): 
     ...prev,
     details: { ...prev.details, checks },
     fetchedAt: Date.now(),
-    error: undefined
+    error: undefined,
+    errorCode: undefined
   })
 }
 
@@ -206,7 +209,8 @@ export function patchCachedPRReviewRequests(
       item: { ...prev.details.item, reviewRequests }
     },
     fetchedAt: Date.now(),
-    error: undefined
+    error: undefined,
+    errorCode: undefined
   })
 }
 
@@ -220,7 +224,11 @@ export function markUserActionWorkItemDetailsRead(
 
 // An issue's saved body drops `pending` so a read started before it settles superseded.
 // A retired ordinary read owes one replacement; a retired Refresh read is retried by its own loop.
-export function patchCachedWorkItemBody(cacheKey: string, body: string): void {
+export function patchCachedWorkItemBody(
+  cacheKey: string,
+  body: string,
+  representation?: { bodyImageUrls?: Record<string, string> }
+): void {
   const prev = workItemDetailsCache.get(cacheKey)
   if (!prev?.details) {
     return
@@ -230,11 +238,12 @@ export function patchCachedWorkItemBody(cacheKey: string, body: string): void {
     supersedesRead && prev.pending !== undefined && !userActionDetailsReads.has(prev.pending)
   touchWorkItemDetailsCache(cacheKey, {
     ...prev,
-    details: { ...prev.details, body },
+    details: { ...prev.details, body, ...representation },
     fetchedAt: Date.now(),
     pending: supersedesRead ? undefined : prev.pending,
     rereadOwed: retiresOrdinaryRead ? true : prev.rereadOwed,
-    error: undefined
+    error: undefined,
+    errorCode: undefined
   })
 }
 
@@ -275,6 +284,7 @@ export function settleWorkItemComment(key: string, comment: PRComment): void {
     ...previous,
     fetchedAt: 0,
     error: undefined,
+    errorCode: undefined,
     details: details
       ? {
           ...details,

@@ -1,84 +1,105 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { Button } from '../../ui/button'
 import { Input } from '../../ui/input'
 import { Textarea } from '../../ui/textarea'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import {
   parseAgentDefaultEnvDraft,
   stringifyAgentDefaultEnvDraft,
   type AgentDefaultEnvDraftInvalidReason
 } from './agent-default-env-draft'
 import { useAgentLaunchFieldWrite } from './use-agent-launch-field-write'
-import { AgentArgsChoiceChips, type AgentArgsChoice } from './AgentPermissionChoiceControls'
+import { AgentArgsChoiceChips } from './AgentArgsChoiceChips'
+import type { AgentArgsChoice } from './agent-args-choice'
 
 export function AgentCommandOverrideInput({
   defaultCmd,
   cmdOverride,
-  onSaveOverride
+  onSaveOverride,
+  disabled = false,
+  note
 }: {
   defaultCmd: string
   cmdOverride: string | undefined
   onSaveOverride: (value: string) => void | Promise<void>
+  disabled?: boolean
+  note?: string
 }): React.JSX.Element {
+  const t = useTranslate()
   const draftSeed = cmdOverride ?? defaultCmd
   const [cmdDraft, setCmdDraft] = useState(draftSeed)
   const { pending, write } = useAgentLaunchFieldWrite()
+  const noteId = useId()
+  const resetCmd = (): void =>
+    write(
+      '',
+      () => onSaveOverride(''),
+      () => setCmdDraft(defaultCmd)
+    )
   const commitCmd = (): void => {
+    if (disabled || pending) {
+      return
+    }
     const trimmed = cmdDraft.trim()
     if (!trimmed || trimmed === defaultCmd) {
-      write(
-        '',
-        () => onSaveOverride(''),
-        () => setCmdDraft(defaultCmd)
-      )
+      resetCmd()
     } else {
       write(trimmed, () => onSaveOverride(trimmed))
     }
   }
 
+  const commandLabel = t('auto.components.settings.AgentsPane.2e45ca29b6', 'Command')
+
   return (
     <div className="flex flex-col gap-1">
-      <span className="text-xs text-muted-foreground">
-        {translate('auto.components.settings.AgentsPane.2e45ca29b6', 'Command')}
-      </span>
+      <span className="text-xs text-muted-foreground">{commandLabel}</span>
       <div className="flex items-center gap-2">
         <Input
+          aria-label={commandLabel}
           value={cmdDraft}
+          disabled={disabled}
           readOnly={pending}
           onChange={(event) => setCmdDraft(event.target.value)}
           onBlur={commitCmd}
           onKeyDown={(event) => {
+            if (disabled || pending) {
+              return
+            }
             if (event.key === 'Enter') {
               commitCmd()
               event.currentTarget.blur()
             }
             if (event.key === 'Escape') {
-              setCmdDraft(draftSeed)
+              event.preventDefault()
+              // Why: blur() runs onBlur at once; without the flush it saves the edit.
+              flushSync(() => setCmdDraft(draftSeed))
               event.currentTarget.blur()
             }
           }}
           placeholder={defaultCmd}
           spellCheck={false}
-          className="h-7 flex-1 font-mono text-xs"
+          aria-describedby={note ? noteId : undefined}
+          variant="code"
+          className="h-7 flex-1"
         />
-        {cmdOverride && (
+        {cmdOverride && !disabled && (
           <Button
             type="button"
             variant="ghost"
             size="xs"
-            onClick={() => {
-              write(
-                '',
-                () => onSaveOverride(''),
-                () => setCmdDraft(defaultCmd)
-              )
-            }}
+            onClick={resetCmd}
             className="h-7 shrink-0 text-xs text-muted-foreground hover:text-foreground"
           >
-            {translate('auto.components.settings.AgentsPane.5200dac9da', 'Reset')}
+            {t('auto.components.settings.AgentsPane.5200dac9da', 'Reset')}
           </Button>
         )}
       </div>
+      {note ? (
+        <p id={noteId} className="text-2xs text-muted-foreground">
+          {note}
+        </p>
+      ) : null}
     </div>
   )
 }
@@ -111,6 +132,7 @@ export function AgentDefaultArgsInput({
   /** The caller already labels the field, e.g. with a disclosure row. */
   hideLabel?: boolean
 }): React.JSX.Element {
+  const t = useTranslate()
   const [draft, setDraft] = useState<string | null>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const chipRef = useRef<HTMLSpanElement>(null)
@@ -156,13 +178,13 @@ export function AgentDefaultArgsInput({
   return (
     <div className="flex min-w-0 flex-col gap-1">
       {hideLabel ? null : (
-        <span className="text-xs font-medium leading-none text-muted-foreground">
-          {translate('auto.components.settings.AgentsPane.cfb3f35775', 'Arguments')}
+        <span className="text-xs text-muted-foreground">
+          {t('auto.components.settings.AgentsPane.cfb3f35775', 'Arguments')}
         </span>
       )}
       <div className="flex min-w-0 items-center gap-2">
         <div
-          className="scrollbar-sleek relative max-h-[calc(var(--spacing)*41+2px)] min-h-7 min-w-0 flex-1 overflow-x-hidden overflow-y-auto rounded-md border border-input px-3 py-0.5 shadow-xs transition-[color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 dark:bg-input/30"
+          className="scrollbar-sleek relative max-h-42 min-h-7 min-w-0 flex-1 overflow-x-hidden overflow-y-auto rounded-md border border-input px-3 py-0.75 shadow-xs transition-[color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 dark:bg-input/30"
           onBlur={(event) => {
             if (
               !(containsFocus
@@ -198,12 +220,13 @@ export function AgentDefaultArgsInput({
           ) : null}
           <Textarea
             variant="composite"
+            dir="ltr"
             ref={inputRef}
             rows={1}
             value={argsDraft}
             disabled={disabled}
             readOnly={pending}
-            aria-label={translate('auto.components.settings.AgentsPane.cfb3f35775', 'Arguments')}
+            aria-label={t('auto.components.settings.AgentsPane.cfb3f35775', 'Arguments')}
             onChange={(event) =>
               (onDraftChange ?? setDraft)(event.target.value.replace(/[\r\n]/g, ''))
             }
@@ -239,10 +262,7 @@ export function AgentDefaultArgsInput({
                 ? undefined
                 : placeholder ||
                   defaultArgs ||
-                  translate(
-                    'auto.components.settings.AgentsPane.6f99bf5dd0',
-                    'No default arguments'
-                  )
+                  t('auto.components.settings.AgentsPane.6f99bf5dd0', 'No default arguments')
             }
             spellCheck={false}
             className="block min-h-5 max-w-full [field-sizing:content] [overflow-wrap:anywhere]"
@@ -268,7 +288,7 @@ export function AgentDefaultArgsInput({
             }}
             className="h-7 shrink-0 text-xs text-muted-foreground hover:text-foreground"
           >
-            {translate('auto.components.settings.AgentsPane.5200dac9da', 'Reset')}
+            {t('auto.components.settings.AgentsPane.5200dac9da', 'Reset')}
           </Button>
         )}
       </div>
@@ -286,6 +306,7 @@ export function AgentDefaultEnvInput({
   envOverride: Record<string, string>
   onSaveEnv: (value: Record<string, string>) => void | Promise<void>
 }): React.JSX.Element {
+  const t = useTranslate()
   const defaultEnvText = stringifyAgentDefaultEnvDraft(defaultEnv)
   const draftSeed = stringifyAgentDefaultEnvDraft(envOverride)
   const [draft, setDraft] = useState<string | null>(null)
@@ -313,13 +334,14 @@ export function AgentDefaultEnvInput({
     }
   }
 
+  const environmentLabel = t('auto.components.settings.AgentsPane.8fbe1f37c1', 'Environment')
+
   return (
     <div className="flex flex-col gap-1">
-      <span className="text-xs text-muted-foreground">
-        {translate('auto.components.settings.AgentsPane.8fbe1f37c1', 'Environment')}
-      </span>
+      <span className="text-xs text-muted-foreground">{environmentLabel}</span>
       <div className="flex items-center gap-2">
         <Input
+          aria-label={environmentLabel}
           value={envDraft}
           readOnly={pending}
           onChange={(event) => {
@@ -341,12 +363,13 @@ export function AgentDefaultEnvInput({
           }}
           placeholder={
             defaultEnvText ||
-            translate('auto.components.settings.AgentsPane.2d133152fa', 'No default environment')
+            t('auto.components.settings.AgentsPane.2d133152fa', 'No default environment')
           }
           spellCheck={false}
           aria-invalid={envDraftError ? true : undefined}
           aria-describedby={envDraftError ? envDraftErrorId : undefined}
-          className="h-7 flex-1 font-mono text-xs"
+          variant="code"
+          className="h-7 flex-1"
         />
         {(draftSeed !== defaultEnvText || envDraft !== defaultEnvText) && (
           <Button
@@ -366,18 +389,18 @@ export function AgentDefaultEnvInput({
             }}
             className="h-7 shrink-0 text-xs text-muted-foreground hover:text-foreground"
           >
-            {translate('auto.components.settings.AgentsPane.5200dac9da', 'Reset')}
+            {t('auto.components.settings.AgentsPane.5200dac9da', 'Reset')}
           </Button>
         )}
       </div>
       {envDraftError && (
         <p id={envDraftErrorId} className="mt-1 text-[11px] text-destructive">
           {envDraftError === 'too-large'
-            ? translate(
+            ? t(
                 'auto.components.settings.AgentsPane.3f1bdf3cb4',
                 'Environment text is too large to parse safely.'
               )
-            : translate(
+            : t(
                 'settings.agents.environmentUnclosedQuote',
                 'Close the quote to save the environment.'
               )}

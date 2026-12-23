@@ -1,11 +1,12 @@
 import type {
   AgentJournalApprovalItem,
+  AgentJournalPromptIntent,
   AgentJournalPromptOption,
   AgentJournalQuestionItem
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import { boundInlineText } from '../../../native-chat/agent-session-journal/journal-payload-bounds'
-import { boundJournalPromptText } from '../../../native-chat/agent-session-journal/journal-prompt-body-bounds'
+import { boundInlineText } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
+import { boundJournalPromptText } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-prompt-body-bounds'
 import {
   CODEX_APPROVAL_DECISIONS,
   type CodexApprovalDecision
@@ -13,19 +14,44 @@ import {
 import {
   CODEX_COMMAND_APPROVAL_METHOD,
   CODEX_FILE_CHANGE_APPROVAL_METHOD,
-  CODEX_MCP_ELICITATION_METHOD
+  CODEX_MCP_ELICITATION_METHOD,
+  CODEX_USER_INPUT_METHOD,
+  type CodexPendingPrompt
 } from './codex-prompt-registry'
+import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   codexJournalPromptIdPart,
   encodeCodexJournalQuestionOptionId
 } from './codex-prompt-registry-bounds'
 import { codexMcpToolApprovalDecisions } from './codex-mcp-tool-approval'
+import { codexFileChangeApprovalDetail } from './codex-file-change-approval-detail'
 
 const APPROVAL_DECISION_LABELS: Record<CodexApprovalDecision, string> = {
   accept: 'Allow',
   acceptForSession: 'Allow for this session',
   decline: 'Deny',
   cancel: 'Stop'
+}
+
+// Cancel stops the turn, so it neither grants nor refuses just this call.
+const APPROVAL_DECISION_INTENTS: Partial<Record<CodexApprovalDecision, AgentJournalPromptIntent>> =
+  {
+    accept: 'allow_once',
+    acceptForSession: 'allow_always',
+    decline: 'reject_once'
+  }
+
+function codexApprovalOption(
+  decision: CodexApprovalDecision,
+  explicitlyOffered: boolean
+): AgentJournalPromptOption {
+  const intent = APPROVAL_DECISION_INTENTS[decision]
+  return {
+    id: decision,
+    label: APPROVAL_DECISION_LABELS[decision],
+    ...(intent ? { intent } : {}),
+    ...(explicitlyOffered && decision === 'acceptForSession' ? { sessionOnly: true as const } : {})
+  }
 }
 
 const PENDING = {
@@ -52,12 +78,15 @@ function boundNullablePromptText(value: string | null): string | null {
   return value === null ? null : boundJournalPromptText(value)
 }
 
-function boundPromptOptionLabel(value: string): string {
+function boundPromptOptionText(value: string): string {
   return boundInlineText(value, PROMPT_OPTION_LIMITS).text
 }
 
 /** Older providers omit availableDecisions; fall back to all supported decisions. */
-export function codexApprovalOptions(params: unknown): AgentJournalPromptOption[] {
+export function codexApprovalOptions(
+  params: unknown,
+  allowSessionRelay = true
+): AgentJournalPromptOption[] {
   const available = readParams(params).availableDecisions
   const offered = Array.isArray(available)
     ? available.filter((decision): decision is CodexApprovalDecision =>
@@ -65,7 +94,9 @@ export function codexApprovalOptions(params: unknown): AgentJournalPromptOption[
       )
     : []
   const decisions = offered.length > 0 ? offered : CODEX_APPROVAL_DECISIONS
-  return decisions.map((decision) => ({ id: decision, label: APPROVAL_DECISION_LABELS[decision] }))
+  return decisions.map((decision) =>
+    codexApprovalOption(decision, allowSessionRelay && offered.length > 0)
+  )
 }
 
 export function codexApprovalItem(input: {
@@ -78,14 +109,26 @@ export function codexApprovalItem(input: {
   if (input.method === CODEX_MCP_ELICITATION_METHOD) {
     return codexMcpToolApprovalItem(params)
   }
+  if (input.method === CODEX_FILE_CHANGE_APPROVAL_METHOD) {
+    const reason = readString(params, 'reason')
+    const grantRoot = readString(params, 'grantRoot')
+    return {
+      kind: 'approval',
+      title: 'Apply file changes?',
+      ...(reason ? { decisionReason: boundJournalPromptText(reason) } : {}),
+      ...(grantRoot ? { description: boundJournalPromptText(`Write access: ${grantRoot}`) } : {}),
+      detail: boundNullablePromptText(
+        codexFileChangeApprovalDetail(params.changes) ?? input.detail
+      ),
+      // Relayed worker approval cards do not carry description, so do not relay session-wide grantRoot writes.
+      options: codexApprovalOptions(input.params, !grantRoot),
+      resolution: { ...PENDING }
+    }
+  }
   return {
     kind: 'approval',
     title:
-      input.method === CODEX_FILE_CHANGE_APPROVAL_METHOD
-        ? 'Apply file changes?'
-        : input.method === CODEX_COMMAND_APPROVAL_METHOD
-          ? 'Run a command?'
-          : 'Approve this action?',
+      input.method === CODEX_COMMAND_APPROVAL_METHOD ? 'Run a command?' : 'Approve this action?',
     detail: boundNullablePromptText(approvalDetail(params) ?? input.detail),
     options: codexApprovalOptions(input.params),
     resolution: { ...PENDING }
@@ -101,7 +144,10 @@ function codexMcpToolApprovalItem(params: Record<string, unknown>): AgentJournal
     options: codexMcpToolApprovalDecisions(params).map((decision) => ({
       id: decision,
       // MCP cancel skips only this call and the turn continues, so it reads as Deny, not Stop.
-      label: APPROVAL_DECISION_LABELS[decision === 'cancel' ? 'decline' : decision]
+      label: APPROVAL_DECISION_LABELS[decision === 'cancel' ? 'decline' : decision],
+      // MCP cancel refuses this one call; the turn continues.
+      intent: decision === 'cancel' ? 'reject_once' : APPROVAL_DECISION_INTENTS[decision],
+      ...(decision === 'acceptForSession' ? { sessionOnly: true as const } : {})
     })),
     resolution: { ...PENDING }
   }
@@ -164,13 +210,10 @@ export function codexQuestionItems(input: {
   return items
 }
 
+/** Codex flags "Other" on the question; its options carry only a label and description. */
 function questionAllowsFreeText(question: Record<string, unknown>): boolean {
   const options = question.options
-  return (
-    !Array.isArray(options) ||
-    options.length === 0 ||
-    options.some((option) => readParams(option).isOther === true)
-  )
+  return question.isOther === true || !Array.isArray(options) || options.length === 0
 }
 
 function questionOptions(
@@ -188,15 +231,38 @@ function questionOptions(
     }
     const option = readParams(entry)
     const label = readString(option, 'label')
-    if (label !== null && option.isOther !== true) {
+    if (label !== null) {
+      const description = readString(option, 'description')
       // Clients return option IDs; encode the question needed by Codex's answer map.
       mapped.push({
         id: encodeCodexJournalQuestionOptionId(questionId, label),
-        label: boundPromptOptionLabel(label)
+        label: boundPromptOptionText(label),
+        ...(description ? { description: boundPromptOptionText(description) } : {})
       })
     }
   }
   return mapped
+}
+
+/** The journal items one reply answers: each question of a request, else the answered row. */
+export function codexRepliedItemIds(
+  prompt: Pick<
+    CodexPendingPrompt,
+    'method' | 'formReply' | 'questionIds' | 'threadId' | 'promptKey'
+  >,
+  itemId: string
+): string[] {
+  return prompt.method === CODEX_USER_INPUT_METHOD && !prompt.formReply
+    ? prompt.questionIds.map((questionId) =>
+        agentJournalItemKey(
+          codexPromptIdentity({
+            threadId: prompt.threadId,
+            promptKey: prompt.promptKey,
+            questionId
+          })
+        )
+      )
+    : [itemId]
 }
 
 /** Use Orca keys for nonpersisted prompts; one tool item can issue several distinct asks. */

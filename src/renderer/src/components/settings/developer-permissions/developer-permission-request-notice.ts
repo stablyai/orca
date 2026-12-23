@@ -1,14 +1,15 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import type { DeveloperPermissionRequestResult } from '../../../../../shared/developer-permissions-types'
+import type { DeveloperPermissionRequestResult } from '../../../../../shared/app-lifecycle/permissions/developer-permissions-types'
 
 /** Reports only permission outcomes supported by the corresponding macOS API. */
 export function showDeveloperPermissionRequestNotice(
   result: DeveloperPermissionRequestResult,
-  openLocalNetworkSettings: () => void
+  openLocalNetworkSettings: () => void,
+  confirmGrant: (message: string) => void = toast.success
 ): void {
   if (result.status === 'granted') {
-    toast.success(
+    confirmGrant(
       translate(
         'auto.components.settings.DeveloperPermissionsPane.48d87edcd2',
         'Permission granted'

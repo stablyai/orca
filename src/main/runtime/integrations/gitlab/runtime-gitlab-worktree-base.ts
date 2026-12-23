@@ -1,13 +1,12 @@
 import type { GitPushTarget } from '../../../../shared/worktree/types'
-import type { Repo } from '../../../../shared/repo-types'
-import { isFolderRepo } from '../../../../shared/repo-kind'
+import type { Repo } from '../../../../shared/repository/repo-types'
+import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { requireRepoLocalGitRoute } from '../../../workspaces/execution-host/repo-execution-host'
-import { fetchCompareBaseRefWithLocalFallback } from '../../../git/compare-base-ref-fetch'
+import { fetchReviewHead } from '../../../git/remotes/compare-base-ref-fetch'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
-import { REVIEW_HEAD_FETCH_TIMEOUT_MS } from '../../../../shared/review-head-tracking-ref'
-import { getProjectRefForRemote } from '../../../gitlab/gitlab-project-ref-resolution'
-import { getWorkItemByProjectRef } from '../../../gitlab/work-item-queries'
-import { getGlabKnownHosts } from '../../../gitlab/gitlab-known-host-probe'
+import { getProjectRefForRemote } from '../../../gitlab/projects/gitlab-project-ref-resolution'
+import { getWorkItemByProjectRef } from '../../../gitlab/work-items/work-item-queries'
+import { getGlabKnownHosts } from '../../../gitlab/projects/gitlab-known-host-probe'
 import {
   getLocalProjectGitExecOptions,
   getLocalProjectWorktreeGitOptions
@@ -15,8 +14,8 @@ import {
 import type { ProjectRuntimeResolutionStore } from '../../../workspaces/execution-host/local-project-runtime-resolution'
 import { resolveRuntimeGitLabForkMrBase } from './runtime-gitlab-fork-mr-base'
 import { resolveRuntimeGitLabIssueSourceRemote } from './runtime-gitlab-issue-source-remote'
-import { reviewStartPointFailure } from '../../../../shared/review-start-point-failure-copy'
-import { resolvePrStartPointUnlessWslStopped } from '../../../github/pr-start-point-wsl-gate'
+import { reviewStartPointFailure } from '../../../../shared/worktree/hosted-review/review-start-point-failure-copy'
+import { resolvePrStartPointUnlessWslStopped } from '../../../github/pull-requests/start-points/pr-start-point-wsl-gate'
 
 export type RuntimeGitLabWorktreeBaseArgs = {
   repoSelector: string
@@ -125,21 +124,6 @@ async function resolveGitLabMrBaseInRepo(
   } catch (error) {
     return { error: error instanceof Error ? error.message : 'Could not resolve git remote.' }
   }
-  const compareBaseRef = targetBranch ? `refs/remotes/${remote}/${targetBranch}` : undefined
-  const fetchRemoteTrackingRef = async (branch: string, ref: string): Promise<void> => {
-    await gitExecFileAsync(['fetch', remote, `+refs/heads/${branch}:${ref}`], {
-      ...localGitExecOptions,
-      timeout: REVIEW_HEAD_FETCH_TIMEOUT_MS
-    })
-  }
-  const fetchCompareBaseRef = (): Promise<boolean> =>
-    fetchCompareBaseRefWithLocalFallback({
-      compareBaseRef,
-      fetchCompareBaseRef: (ref) => fetchRemoteTrackingRef(targetBranch, ref),
-      gitExec,
-      logLabel: '[runtime:resolveManagedMrBase]',
-      logContext: { remote, targetBranch, mrIid: args.mrIid }
-    })
   if (isCrossRepository) {
     return resolveRuntimeGitLabForkMrBase({
       repo,
@@ -147,12 +131,17 @@ async function resolveGitLabMrBaseInRepo(
       mrIid: args.mrIid,
       localGitExecOptions,
       gitExec,
-      fetchCompareBaseRef,
-      compareBaseRef
+      targetBranch
     })
   }
+  let compareBaseRef: string | undefined
   try {
-    await fetchRemoteTrackingRef(sourceBranch, `refs/remotes/${remote}/${sourceBranch}`)
+    compareBaseRef = await fetchReviewHead({
+      remote,
+      targetBranch,
+      headRefspec: `+refs/heads/${sourceBranch}:refs/remotes/${remote}/${sourceBranch}`,
+      gitOptions: localGitExecOptions
+    })
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     return reviewStartPointFailure('fetchFailed', {
@@ -166,10 +155,9 @@ async function resolveGitLabMrBaseInRepo(
   } catch {
     return reviewStartPointFailure('remoteRefMissing', { ref: remoteRef })
   }
-  const compareBaseFetched = await fetchCompareBaseRef()
   return {
     baseBranch: remoteRef,
-    ...(compareBaseFetched ? { compareBaseRef } : {}),
+    ...(compareBaseRef ? { compareBaseRef } : {}),
     pushTarget: { remoteName: remote, branchName: sourceBranch }
   }
 }

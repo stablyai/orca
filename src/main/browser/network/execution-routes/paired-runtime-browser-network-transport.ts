@@ -1,30 +1,53 @@
-import {
-  BrowserNetworkTunnelEvent,
-  type BrowserHostLeaseAuthority
-} from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
-import type { BrowserNetworkExecutionHost } from '../../../../shared/browser/client-hosting/browser-network-execution-host'
+import { BrowserNetworkTunnelEvent } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
 import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
-import {
-  subscribeRemoteRuntimeRequest,
-  type RemoteRuntimeSubscription
-} from '../../../../shared/remote-runtime/remote-runtime-client'
-import type { RemoteRuntimeSubscriptionOptions } from '../../../../shared/remote-runtime/requests/remote-runtime-subscription-contract'
+import '../../../../shared/remote-runtime/requests/remote-runtime-request-socket'
+import { subscribePreparedRemoteRuntimeTransport } from '../../../ipc/runtime-environments/shared-host-folder-scope'
+import type {
+  RemoteRuntimeTransportSubscription,
+  RemoteRuntimeTransportSubscriptionCallbacks,
+  RemoteRuntimeSubscriptionOptions
+} from '../../../../shared/remote-runtime/requests/remote-runtime-subscription-contract'
 import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
-import {
-  BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY,
-  BROWSER_NETWORK_EXECUTION_HOSTS_RUNTIME_CAPABILITY,
-  BROWSER_NETWORK_TUNNEL_RUNTIME_CAPABILITY
-} from '../../../../shared/browser-runtime-capabilities'
+import { BROWSER_NETWORK_TUNNEL_WINDOW_V2_CAPABILITY } from '../../../../shared/browser/runtime/browser-runtime-capabilities'
 import { BrowserNetworkTunnelClient } from '../tunnels/browser-network-tunnel-client'
+import { browserHostIdleStopRefusal } from '../../client-hosts/leases/browser-host-lease-idle-stop'
 import type { BrowserNetworkTunnelOutboundMemoryLease } from '../tunnels/browser-network-tunnel-outbound-memory-budget'
+import {
+  BROWSER_NETWORK_TUNNEL_LEGACY_FLOW_CONTROL,
+  BROWSER_NETWORK_TUNNEL_SHARED_SOCKET_FLOW_CONTROL,
+  BROWSER_NETWORK_TUNNEL_WINDOW_V2_FLOW_CONTROL
+} from '../tunnels/browser-network-tunnel-stream-state'
 
 const BROWSER_TUNNEL_WS_SOFT_CAP_BYTES = 1024 * 1024
 const BROWSER_TUNNEL_WS_MAX_QUEUED_BYTES = 7 * 1024 * 1024
 
+/** The streaming method that carries tunnel frames, and what the host must see to admit it. */
+export type PairedRuntimeTunnelAttach = {
+  method: string
+  params: unknown
+  clientCapabilities: readonly string[]
+  /** Replies from any other runtime are refused; omitted when the caller pins no runtime. */
+  expectedRuntimeId?: string
+}
+
+/** Opens the attach stream; by default on a socket of its own to `connection`. */
+export type PairedRuntimeTunnelSubscribe = (
+  method: string,
+  params: unknown,
+  timeoutMs: number,
+  callbacks: RemoteRuntimeTransportSubscriptionCallbacks,
+  options: RemoteRuntimeSubscriptionOptions
+) => Promise<RemoteRuntimeTransportSubscription>
+
 type PairedRuntimeBrowserNetworkTransportOptions = {
+  environmentId?: string
   connection: PairedRuntimeConnection
-  lease: BrowserHostLeaseAuthority
-  executionHost: BrowserNetworkExecutionHost
+  subscribe?: PairedRuntimeTunnelSubscribe
+  /** Set when the stream shares a socket: a host without connection windows would let this side
+   *  queue unbounded bytes ahead of that socket's other traffic, so its tunnel fails with this. Its
+   *  tunnel also grants the host smaller stream windows, for the same reason. */
+  connectionWindowRefusal?: string
+  attach: PairedRuntimeTunnelAttach
   timeoutMs: number
   subscription?: RemoteRuntimeSubscriptionOptions
   outboundMemory: BrowserNetworkTunnelOutboundMemoryLease
@@ -41,7 +64,7 @@ type PairedRuntimeBrowserNetworkTransportOptions = {
 export class PairedRuntimeBrowserNetworkTransport {
   private readonly options: PairedRuntimeBrowserNetworkTransportOptions
   private tunnelValue: BrowserNetworkTunnelClient | null = null
-  private subscription: RemoteRuntimeSubscription | null = null
+  private subscription: RemoteRuntimeTransportSubscription | null = null
   private startPromise: Promise<BrowserNetworkTunnelClient> | null = null
   private rejectReady: ((error: Error) => void) | null = null
   private closed = false
@@ -83,6 +106,11 @@ export class PairedRuntimeBrowserNetworkTransport {
   }
 
   private async startTransport(): Promise<BrowserNetworkTunnelClient> {
+    // Never dialled while its WSL host is held down idle, first open or reconnect (E9).
+    const heldDown = browserHostIdleStopRefusal(this.options.environmentId)
+    if (heldDown) {
+      throw heldDown
+    }
     let resolveReady = (): void => {}
     let rejectReady = (_error: Error): void => {}
     const ready = new Promise<void>((resolve, reject) => {
@@ -93,16 +121,17 @@ export class PairedRuntimeBrowserNetworkTransport {
     this.rejectReady = rejectReady
     let readyTimeout: ReturnType<typeof setTimeout> | null = null
     try {
-      const subscription = await subscribeRemoteRuntimeRequest(
-        this.options.connection,
-        'network.browserTunnel',
-        {
-          authorityRuntimeId: this.options.lease.authorityRuntimeId,
-          authorityEpoch: this.options.lease.authorityEpoch,
-          browserHostClientId: this.options.lease.browserHostClientId,
-          browserHostGeneration: this.options.lease.browserHostGeneration,
-          executionHost: this.options.executionHost
-        },
+      const subscribe: PairedRuntimeTunnelSubscribe =
+        this.options.subscribe ??
+        ((...args) =>
+          subscribePreparedRemoteRuntimeTransport(
+            this.options.environmentId ?? '',
+            this.options.connection,
+            ...args
+          ))
+      const subscription = await subscribe(
+        this.options.attach.method,
+        this.options.attach.params,
         this.options.timeoutMs,
         {
           onResponse: (response) => {
@@ -117,16 +146,22 @@ export class PairedRuntimeBrowserNetworkTransport {
               return
             }
             const parsed = BrowserNetworkTunnelEvent.safeParse(response.result)
+            const { expectedRuntimeId } = this.options.attach
             if (
               !parsed.success ||
-              response._meta.runtimeId !== this.options.lease.authorityRuntimeId
+              (expectedRuntimeId !== undefined && response._meta.runtimeId !== expectedRuntimeId)
             ) {
               this.fail(new Error('Invalid browser network route response'), rejectReady)
               return
             }
             const result = parsed.data
             if (result.type === 'ready') {
-              this.acceptReady(result.tunnelGeneration, resolveReady, rejectReady)
+              this.acceptReady(
+                result.tunnelGeneration,
+                result.capabilities?.includes(BROWSER_NETWORK_TUNNEL_WINDOW_V2_CAPABILITY) === true,
+                resolveReady,
+                rejectReady
+              )
               return
             }
             if (this.tunnelValue?.generation === result.tunnelGeneration) {
@@ -166,11 +201,8 @@ export class PairedRuntimeBrowserNetworkTransport {
           outboundMemoryBudget: this.options.outboundMemory,
           clientCapabilities: [
             ...(this.options.subscription?.clientCapabilities ?? []),
-            BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY,
-            BROWSER_NETWORK_TUNNEL_RUNTIME_CAPABILITY,
-            ...(this.options.executionHost.kind === 'native'
-              ? []
-              : [BROWSER_NETWORK_EXECUTION_HOSTS_RUNTIME_CAPABILITY])
+            ...this.options.attach.clientCapabilities,
+            BROWSER_NETWORK_TUNNEL_WINDOW_V2_CAPABILITY
           ]
         }
       )
@@ -208,6 +240,7 @@ export class PairedRuntimeBrowserNetworkTransport {
 
   private acceptReady(
     tunnelGeneration: number,
+    windowV2: boolean,
     resolveReady: () => void,
     rejectReady: (error: Error) => void
   ): void {
@@ -215,6 +248,11 @@ export class PairedRuntimeBrowserNetworkTransport {
       if (this.tunnelValue.generation !== tunnelGeneration) {
         this.fail(new Error('Browser network route generation changed in place'), rejectReady)
       }
+      return
+    }
+    const { connectionWindowRefusal } = this.options
+    if (!windowV2 && connectionWindowRefusal) {
+      this.fail(new Error(connectionWindowRefusal), rejectReady)
       return
     }
     if (tunnelGeneration <= this.options.minimumTunnelGeneration) {
@@ -227,6 +265,12 @@ export class PairedRuntimeBrowserNetworkTransport {
         sendBinary: (bytes) => this.subscription?.sendBinary(bytes) ?? false,
         outboundMemory: this.options.outboundMemory,
         maxStreamIds: this.options.maxStreamIds,
+        // On a shared socket, every byte the host has in flight can sit ahead of other traffic.
+        flowControl: !windowV2
+          ? BROWSER_NETWORK_TUNNEL_LEGACY_FLOW_CONTROL
+          : connectionWindowRefusal
+            ? BROWSER_NETWORK_TUNNEL_SHARED_SOCKET_FLOW_CONTROL
+            : BROWSER_NETWORK_TUNNEL_WINDOW_V2_FLOW_CONTROL,
         onClosed: (error) => this.fail(error, rejectReady)
       })
       this.options.onReady(this, tunnelGeneration)

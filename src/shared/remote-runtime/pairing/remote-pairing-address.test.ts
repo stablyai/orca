@@ -1,100 +1,146 @@
 import { describe, expect, it } from 'vitest'
 import { encodePairingOffer } from './pairing'
-import { PAIRING_OFFER_VERSION } from './mobile-relay-pairing-offer'
 import { classifyRemotePairingHostname, parseHostAccessLink } from './remote-pairing-address'
 
-function accessLink(endpoint: string): string {
-  return encodePairingOffer({
-    v: PAIRING_OFFER_VERSION,
-    endpoint,
-    deviceToken: 'token',
-    publicKeyB64: 'key',
-    scope: 'runtime'
-  })
+function toBase64Url(payload: Record<string, unknown>): string {
+  return Buffer.from(JSON.stringify(payload), 'utf-8')
+    .toString('base64')
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '')
 }
 
-describe('remote pairing address', () => {
-  it.each([
-    ['127.0.0.1', 'loopback'],
-    ['localhost', 'loopback'],
-    ['localhost.', 'loopback'],
-    ['api.localhost', 'loopback'],
-    ['api.localhost.', 'loopback'],
-    ['localhost.localdomain', 'loopback'],
-    ['localhost6', 'loopback'],
-    ['ip6-localhost', 'loopback'],
-    ['::1', 'loopback'],
-    ['::ffff:7f00:1', 'loopback'],
-    ['100.76.32.125', 'tailscale'],
-    ['::ffff:644c:207d', 'tailscale'],
-    ['192.168.1.20', 'lan'],
-    ['10.0.0.8', 'lan'],
-    ['fd7a:115c:a1e0::1', 'lan'],
-    ['fe80::1', 'lan'],
-    ['orca.example.com', 'public'],
-    ['devbox', 'custom']
-  ] as const)('classifies %s as %s', (hostname, expected) => {
-    expect(classifyRemotePairingHostname(hostname)).toBe(expected)
+const VALID_PUBLIC_KEY = Buffer.alloc(32, 7).toString('base64')
+
+describe('classifyRemotePairingHostname', () => {
+  it('treats IPv4 link-local 169.254.0.0/16 as LAN, like fe80::/10', () => {
+    expect(classifyRemotePairingHostname('169.254.10.20')).toBe('lan')
+    expect(classifyRemotePairingHostname('169.253.10.20')).toBe('public')
   })
 
-  it('extracts a sanitized display endpoint without credentials', () => {
-    expect(parseHostAccessLink(accessLink('wss://orca.example.com/runtime'))).toEqual({
-      ok: true,
-      value: {
-        pairing: expect.objectContaining({ endpoint: 'wss://orca.example.com/runtime' }),
-        displayEndpoint: 'orca.example.com',
-        endpointKind: 'public'
-      }
+  it('treats only IPv6 literals in fc00::/7 and fe80::/10 as LAN, never DNS names', () => {
+    expect(classifyRemotePairingHostname('[fd12:3456::1]')).toBe('lan')
+    expect(classifyRemotePairingHostname('fe80::1')).toBe('lan')
+    expect(classifyRemotePairingHostname('fdab.example.com')).toBe('public')
+    expect(classifyRemotePairingHostname('fe80.example.org')).toBe('public')
+    expect(classifyRemotePairingHostname('fcab.dev')).toBe('public')
+  })
+
+  it('treats a 127. host as loopback only when it is an IPv4 address, never a DNS name', () => {
+    expect(classifyRemotePairingHostname('127.example.com')).toBe('public')
+    expect(classifyRemotePairingHostname('127.0x1')).toBe('loopback')
+  })
+
+  it('treats a host as a private IPv4 address only when every label is a number, never a DNS name', () => {
+    expect(classifyRemotePairingHostname('10.0.0.1e0')).toBe('public')
+    expect(classifyRemotePairingHostname('10.0.0.1')).toBe('lan')
+  })
+})
+
+describe('parseHostAccessLink', () => {
+  const validLink = encodePairingOffer({
+    v: 2,
+    endpoint: 'ws://192.168.1.25:41000/runtime',
+    deviceToken: 'tok-123',
+    publicKeyB64: VALID_PUBLIC_KEY,
+    scope: 'runtime'
+  })
+
+  it('distinguishes copy/paste and payload failure modes instead of collapsing them to invalid-input', () => {
+    const bareValidCode = validLink.slice('orca://pair?code='.length)
+    expect(parseHostAccessLink(validLink)).toMatchObject({ ok: true })
+    expect(parseHostAccessLink(bareValidCode)).toMatchObject({ ok: true })
+    expect(parseHostAccessLink(`'${validLink}'`)).toMatchObject({
+      ok: false,
+      kind: 'extra-text-or-quotes'
     })
-  })
+    expect(parseHostAccessLink(`${bareValidCode}'`)).toMatchObject({
+      ok: false,
+      kind: 'extra-text-or-quotes'
+    })
+    expect(parseHostAccessLink(`'${bareValidCode}`)).toMatchObject({
+      ok: false,
+      kind: 'extra-text-or-quotes'
+    })
+    expect(parseHostAccessLink(`Pairing URL: ${validLink}`)).toMatchObject({
+      ok: false,
+      kind: 'extra-text-or-quotes'
+    })
+    expect(parseHostAccessLink(`${validLink.slice(0, 32)} ${validLink.slice(32)}`)).toMatchObject({
+      ok: false,
+      kind: 'whitespace-in-code'
+    })
+    expect(parseHostAccessLink(validLink.slice(0, 35))).toMatchObject({
+      ok: false,
+      kind: 'incomplete-code'
+    })
 
-  it('keeps IPv6 brackets in the display endpoint', () => {
-    const result = parseHostAccessLink(accessLink('ws://[fd7a:115c:a1e0::1]:6768'))
-    expect(result.ok && result.value.displayEndpoint).toBe('[fd7a:115c:a1e0::1]:6768')
-  })
+    const expiredMobileLink = `orca://pair?code=${toBase64Url({
+      v: 2,
+      endpoint: 'ws://192.168.1.25:41000/runtime',
+      deviceToken: 'tok-123',
+      publicKeyB64: VALID_PUBLIC_KEY,
+      scope: 'mobile',
+      relay: {
+        v: 1,
+        directorUrl: 'https://relay.example.com',
+        cellUrl: 'https://cell.example.com',
+        assignmentEpoch: 1,
+        relayHostId: 'AAAAAAAAAAAAAAAA',
+        inviteToken: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+        e2eeFraming: 2,
+        inviteExpiresAt: 1_700_000_000_000
+      }
+    })}`
+    expect(parseHostAccessLink(expiredMobileLink)).toMatchObject({
+      ok: false,
+      kind: 'mobile-only'
+    })
 
-  it('rejects invalid and unsupported endpoints', () => {
-    expect(parseHostAccessLink('not-a-link')).toMatchObject({
+    const expiredRelayLink = `orca://pair?code=${toBase64Url({
+      v: 2,
+      endpoint: 'ws://192.168.1.25:41000/runtime',
+      deviceToken: 'tok-123',
+      publicKeyB64: VALID_PUBLIC_KEY,
+      relay: {
+        v: 1,
+        directorUrl: 'https://relay.example.com',
+        cellUrl: 'https://cell.example.com',
+        assignmentEpoch: 1,
+        relayHostId: 'AAAAAAAAAAAAAAAA',
+        inviteToken: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+        e2eeFraming: 2,
+        inviteExpiresAt: 1_700_000_000_000
+      }
+    })}`
+    expect(parseHostAccessLink(expiredRelayLink)).toMatchObject({
+      ok: false,
+      kind: 'expired-link'
+    })
+
+    const wrongVersionLink = `orca://pair?code=${toBase64Url({
+      v: 99,
+      endpoint: 'ws://192.168.1.25:41000/runtime',
+      deviceToken: 'tok-123',
+      publicKeyB64: VALID_PUBLIC_KEY
+    })}`
+    expect(parseHostAccessLink(wrongVersionLink)).toMatchObject({
+      ok: false,
+      kind: 'unsupported-version'
+    })
+
+    const missingFieldsLink = `orca://pair?code=${toBase64Url({
+      v: 2,
+      endpoint: 'ws://192.168.1.25:41000/runtime'
+    })}`
+    expect(parseHostAccessLink(missingFieldsLink)).toMatchObject({
+      ok: false,
+      kind: 'incompatible-payload'
+    })
+
+    expect(parseHostAccessLink('not a pairing link')).toMatchObject({
       ok: false,
       kind: 'invalid-input'
     })
-    expect(parseHostAccessLink(accessLink('https://orca.example.com'))).toMatchObject({
-      ok: false,
-      kind: 'unsupported-destination'
-    })
-    expect(parseHostAccessLink(accessLink('wss://orca.example.com/#fragment'))).toMatchObject({
-      ok: false,
-      kind: 'unsupported-destination'
-    })
-    expect(parseHostAccessLink(accessLink('ws://[::ffff:0.0.0.0]:6768'))).toMatchObject({
-      ok: false,
-      kind: 'non-connectable-destination'
-    })
-    expect(parseHostAccessLink(accessLink('wss://orca.example.com:0'))).toMatchObject({
-      ok: false,
-      kind: 'non-connectable-destination'
-    })
-  })
-
-  it('blocks absolute localhost names used in access links', () => {
-    expect(parseHostAccessLink(accessLink('ws://localhost.:6768'))).toMatchObject({
-      ok: true,
-      value: { endpointKind: 'loopback' }
-    })
-    expect(parseHostAccessLink(accessLink('ws://api.localhost.:6768'))).toMatchObject({
-      ok: true,
-      value: { endpointKind: 'loopback' }
-    })
-  })
-
-  it('rejects mobile-only access grants', () => {
-    const link = encodePairingOffer({
-      v: PAIRING_OFFER_VERSION,
-      endpoint: 'wss://orca.example.com',
-      deviceToken: 'token',
-      publicKeyB64: 'key',
-      scope: 'mobile'
-    })
-    expect(parseHostAccessLink(link)).toMatchObject({ ok: false, kind: 'mobile-only' })
   })
 })

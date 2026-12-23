@@ -1,35 +1,66 @@
 /** Limit ps to the pane's terminal so launch paste avoids whole-machine scans that take seconds on loaded hosts. */
 
 import { runProcess } from '@orca/process-host'
-import { runPsInProcess } from '../../../shared/libproc-process-table'
+import type { ProcessSpec } from '@orca/process-host/process-spec'
+import { loadLibprocAddon } from '../../../shared/process-observation/darwin/libproc-addon'
+import { hasNativeReadSlot } from '../../../shared/process-observation/darwin/libproc-native-reads'
+import { monotonicNow } from '../../../shared/concurrency/deadline-settle-notifier'
+import {
+  inProcessSliceMs,
+  runPsInProcess
+} from '../../../shared/process-observation/darwin/libproc-process-table'
 import {
   parseShellForegroundRows,
   type ProcessTableRow
-} from '../../../shared/process-table-snapshot'
-import { psLocaleEnvironment } from '../../../shared/ps-locale-environment'
+} from '../../../shared/process-observation/tables/process-table-snapshot'
+import { psLocaleEnvironment } from '../../../shared/process-observation/tables/ps-locale-environment'
 
 const PS_TIMEOUT_MS = 3_000
 const PS_MAX_OUTPUT_BYTES = 256 * 1024
 export async function readTerminalPs(
   args: readonly string[],
-  timeoutMs = PS_TIMEOUT_MS
+  timeoutMs = PS_TIMEOUT_MS,
+  shutdown?: {
+    deadline: number
+    maxOutputBytes: number
+    prepareLaunch: (deadline: number) => Promise<ProcessSpec['launch'] | null>
+  }
 ): Promise<string | null> {
   try {
     const env = psLocaleEnvironment()
-    const result =
-      (await runPsInProcess(args, {
-        env,
-        freshArgv: true,
-        timeoutMs,
-        maxOutputBytes: PS_MAX_OUTPUT_BYTES
-      })) ??
-      (await runProcess({
+    const maxOutputBytes = shutdown?.maxOutputBytes ?? PS_MAX_OUTPUT_BYTES
+    if (shutdown && !hasNativeReadSlot() && loadLibprocAddon()?.isOutOfProcessHelper) {
+      return null
+    }
+    // A short shutdown deadline must not start a pool-wide cooldown during a burst.
+    let result =
+      shutdown && !hasNativeReadSlot()
+        ? null
+        : await runPsInProcess(args, {
+            env,
+            freshArgv: true,
+            timeoutMs: shutdown ? inProcessSliceMs(timeoutMs) : timeoutMs,
+            callerRunsPs: !!shutdown,
+            maxOutputBytes
+          })
+    if (result?.stalled) {
+      return null
+    }
+    if (!result || (shutdown && result.timedOut)) {
+      const launch = shutdown ? await shutdown.prepareLaunch(shutdown.deadline) : undefined
+      const remaining = shutdown ? Math.ceil(shutdown.deadline - monotonicNow()) : timeoutMs
+      if (launch === null || (shutdown && remaining <= 0)) {
+        return null
+      }
+      result = await runProcess({
         program: 'ps',
         args,
         env,
-        timeoutMs,
-        maxOutputBytes: PS_MAX_OUTPUT_BYTES
-      }))
+        timeoutMs: remaining,
+        launch,
+        maxOutputBytes
+      })
+    }
     return result.code === 0 && !result.timedOut && !result.outputTruncated && !result.signal
       ? result.stdout
       : null
@@ -83,20 +114,57 @@ export async function readTerminalTty(
   return output === null ? null : normalizePtyTty(output)
 }
 
+/** A container's private pts/N reuses the host's terminal number while its processes keep their own session, so
+ * ps -t lists them beside the terminal's own (#39488). Strip the sid column ps prefixes and keep only the anchor
+ * process's session; a missing anchor row keeps every row. */
+function parseTerminalSessionRows(stdout: string, anchorPid: number): ProcessTableRow[] {
+  const sidByPid = new Map<number, number>()
+  const body = stdout
+    .split(/\r?\n/)
+    .map((line) => {
+      const match = line.trim().match(/^(\d+)\s+(\d+)\s+(.*)$/)
+      if (!match) {
+        return line.trim()
+      }
+      sidByPid.set(Number(match[2]), Number(match[1]))
+      return `${match[2]} ${match[3]}`
+    })
+    .join('\n')
+  const rows = parseShellForegroundRows(body, { strict: true })
+  const anchorSid = sidByPid.get(anchorPid)
+  return anchorSid === undefined ? rows : rows.filter((row) => sidByPid.get(row.pid) === anchorSid)
+}
+
 export async function readPtyTerminalRows(
   tty: string,
+  anchorPid: number,
   timeoutMs = PS_TIMEOUT_MS
 ): Promise<ProcessTableRow[] | null> {
   const normalized = normalizePtyTty(tty)
   if (!normalized || timeoutMs <= 0) {
     return null
   }
+  // macOS ps has no sid keyword.
+  const withSid = process.platform === 'linux'
   const stdout = await readTerminalPs(
-    ['-ww', '-o', 'pid=,ppid=,pgid=,tpgid=,stat=,command=', '-t', normalized],
+    [
+      '-ww',
+      '-o',
+      withSid
+        ? 'sid=,pid=,ppid=,pgid=,tpgid=,stat=,command='
+        : 'pid=,ppid=,pgid=,tpgid=,stat=,command=',
+      '-t',
+      normalized
+    ],
     timeoutMs
   )
   try {
-    return stdout === null ? null : parseShellForegroundRows(stdout, { strict: true })
+    if (stdout === null) {
+      return null
+    }
+    return withSid
+      ? parseTerminalSessionRows(stdout, anchorPid)
+      : parseShellForegroundRows(stdout, { strict: true })
   } catch {
     return null
   }
@@ -106,7 +174,7 @@ export async function readPtyTerminalRows(
 export async function readTerminalProcessRows(rootPid: number): Promise<ProcessTableRow[] | null> {
   const deadline = Date.now() + PS_TIMEOUT_MS
   const tty = await readTerminalTty(rootPid, deadline - Date.now())
-  const rows = tty ? await readPtyTerminalRows(tty, deadline - Date.now()) : null
+  const rows = tty ? await readPtyTerminalRows(tty, rootPid, deadline - Date.now()) : null
   if (!rows?.some((row) => row.pid === rootPid) || Date.now() >= deadline) {
     return null
   }

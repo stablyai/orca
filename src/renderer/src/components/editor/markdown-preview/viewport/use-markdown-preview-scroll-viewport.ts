@@ -1,5 +1,9 @@
 import { useLayoutEffect } from 'react'
-import { scrollTopCache, setWithLRU } from '@/lib/scroll-cache'
+import { markdownDomScrollTarget } from './markdown-preview-dom-reading-position'
+import {
+  scrollTopCache,
+  setWithLRU
+} from '@/components/editor/model-lifetime/retention/editor-view-state-cache'
 import type { MarkdownPreviewFoundation } from '../surface/use-markdown-preview-foundation'
 
 export function useMarkdownPreviewScrollViewport({
@@ -11,7 +15,7 @@ export function useMarkdownPreviewScrollViewport({
   restorePixels?: boolean
   scrollCacheKey: string
 }): void {
-  const { rootRef, renderedContent } = foundation
+  const { rootRef, bodyRef, readingPositionRef, renderedContent } = foundation
 
   useLayoutEffect(() => {
     const container = rootRef.current
@@ -46,11 +50,18 @@ export function useMarkdownPreviewScrollViewport({
 
   useLayoutEffect(() => {
     const container = rootRef.current
-    if (!restorePixels) {
+    if (!restorePixels || !container) {
       return
     }
-    const targetScrollTop = scrollTopCache.get(scrollCacheKey)
-    if (!container || targetScrollTop === undefined) {
+    const targetScrollTop =
+      markdownDomScrollTarget(
+        container,
+        bodyRef.current,
+        renderedContent,
+        readingPositionRef.current
+      ) ?? scrollTopCache.get(scrollCacheKey)
+    readingPositionRef.current = null
+    if (targetScrollTop === undefined) {
       return
     }
 
@@ -74,5 +85,5 @@ export function useMarkdownPreviewScrollViewport({
 
     tryRestore()
     return () => window.cancelAnimationFrame(frameId)
-  }, [rootRef, scrollCacheKey, renderedContent, restorePixels])
+  }, [rootRef, bodyRef, readingPositionRef, scrollCacheKey, renderedContent, restorePixels])
 }

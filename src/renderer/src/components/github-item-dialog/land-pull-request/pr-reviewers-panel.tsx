@@ -1,27 +1,29 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useReviewerInput } from '@/components/github/use-reviewer-input'
+import { useShallow } from '@/store/shallow'
 import { LoaderCircle, Pencil } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useAppStore } from '@/store'
-import { useRepoAssignees } from '@/hooks/useGitHubRepoMetadata'
-import { useRepoAssigneesBySlug } from '@/hooks/useGitHubSlugMetadata'
-import { getGitHubPRReviewerRows } from '../../../../../shared/github/pr-reviewer-display'
+import { useRepoAssignees } from '@/lib/work-items/github/useGitHubRepoMetadata'
+import { useRepoAssigneesBySlug } from '@/lib/work-items/github/useGitHubSlugMetadata'
+import { getGitHubPRReviewerRows } from '../../../../../shared/github/pull-requests/pr-reviewer-display'
 import {
   filterGitHubPRReviewerCandidates,
   getGitHubPRReviewerQueryState
 } from '@/components/github/github-pr-reviewer-candidate-filter'
-import type { GitHubAssignableUser } from '../../../../../shared/github/pull-request-types'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-item-types'
-import type { TaskSourceContext } from '../../../../../shared/task-source-context'
-import { translate } from '@/i18n/i18n'
-import { getGitHubRepoRoutingTarget } from '@/lib/github-source-runtime-context'
+import type { GitHubAssignableUser } from '../../../../../shared/github/pull-requests/pull-request-types'
+import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
+import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+import { useTranslate } from '@/i18n/use-translate'
+import { getGitHubRepoRoutingTarget } from '@/lib/work-items/github/github-source-runtime-context'
 import { resolvePullRequestRepo } from '@/components/github/github-work-item-identity'
 import { mergeReviewerSuggestions } from '@/components/github/work-item-state-presentation'
 import type { GitHubItemDialogProjectOrigin } from '../load-item-details/github-item-dialog-types'
 import { PRReviewersPickerList } from './pr-reviewers-picker-row'
 import { PRReviewersRequestedList } from './pr-reviewers-requested-list'
 import { removePRReviewers, requestPRReviewers } from './pr-reviewers-request-actions'
+import { appStoreActions } from '@/store/actions'
 
 export function PRReviewersPanel({
   item,
@@ -40,8 +42,9 @@ export function PRReviewersPanel({
   onReviewersRequested: (reviewRequests: GitHubAssignableUser[]) => void
   onMutated: () => void
 }): React.JSX.Element {
+  const t = useTranslate()
   const [open, setOpen] = useState(false)
-  const [reviewerInput, setReviewerInput] = useState('')
+  const { reviewerInput, setReviewerInput, reviewerField, setReviewerError } = useReviewerInput()
   const [activeReviewerCursor, setActiveReviewerCursor] = useState({
     resetKey: '',
     index: 0
@@ -55,7 +58,7 @@ export function PRReviewersPanel({
     repoId: item.repoId,
     reviewRequests: item.reviewRequests
   }))
-  const patchWorkItem = useAppStore((s) => s.patchWorkItem)
+  const patchWorkItem = appStoreActions.patchWorkItem
   const ownerTarget = useAppStore(
     useShallow((s) => getGitHubRepoRoutingTarget(s, item.repoId ?? null, sourceContext))
   )
@@ -141,7 +144,8 @@ export function PRReviewersPanel({
   const reviewerMetadataByPath = useRepoAssignees(
     open && !reviewRepo ? repoPath : null,
     open && !reviewRepo ? item.repoId : null,
-    { target: ownerTarget, ownerRepo: reviewRepo }
+    // Read only while the popover the user opened is open: a user act (E9).
+    { target: ownerTarget, ownerRepo: reviewRepo, wakeWslDistro: true }
   )
   const reviewerMetadata = reviewRepo ? reviewerMetadataBySlug : reviewerMetadataByPath
   const displayItem = { ...item, reviewRequests: localReviewRequests }
@@ -253,7 +257,7 @@ export function PRReviewersPanel({
   }
 
   const handleRequestReview = async (requestedLogins?: string[]): Promise<void> => {
-    await requestPRReviewers({ ...actionArgs, requestedLogins, reviewerInput })
+    await requestPRReviewers({ ...actionArgs, requestedLogins, reviewerInput, setReviewerError })
   }
 
   const handleRemoveReviewers = async (reviewersToRemove: string[]): Promise<void> => {
@@ -279,13 +283,13 @@ export function PRReviewersPanel({
   return (
     <section>
       <div className="mb-2 flex items-center justify-between text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
-        <span>{translate('auto.components.GitHubItemDialog.dc8a092c57', 'Reviewers')}</span>
+        <span>{t('auto.components.GitHubItemDialog.dc8a092c57', 'Reviewers')}</span>
         <Popover open={open} onOpenChange={handleReviewerPickerOpenChange}>
           <PopoverTrigger asChild>
             <button
               type="button"
               disabled={submitting || !canRequestReview}
-              aria-label={translate('auto.components.GitHubItemDialog.934add88b6', 'Reviewer')}
+              aria-label={t('auto.components.GitHubItemDialog.934add88b6', 'Reviewer')}
               className="rounded p-0.5 text-muted-foreground transition hover:bg-accent hover:text-foreground disabled:opacity-50"
             >
               {submitting ? (
@@ -307,14 +311,15 @@ export function PRReviewersPanel({
             <div className="border-b border-border/70 p-2">
               <Input
                 ref={reviewerInputRef}
+                {...reviewerField.props}
                 value={reviewerInput}
                 onChange={(event) => setReviewerInput(event.target.value)}
                 disabled={submitting || !canRequestReview}
-                placeholder={translate(
+                placeholder={t(
                   'auto.components.GitHubItemDialog.bb42774171',
                   'Type or choose a user'
                 )}
-                aria-label={translate('auto.components.GitHubItemDialog.934add88b6', 'Reviewer')}
+                aria-label={t('auto.components.GitHubItemDialog.934add88b6', 'Reviewer')}
                 aria-expanded={open}
                 aria-haspopup="listbox"
                 className="h-8 min-w-0 cursor-text rounded-md border-border/50 bg-background text-xs"
@@ -351,6 +356,7 @@ export function PRReviewersPanel({
                   }
                 }}
               />
+              {reviewerField.hint}
             </div>
             <PRReviewersPickerList
               loading={reviewerMetadata.loading}

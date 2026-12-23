@@ -1,86 +1,94 @@
 import { describe, expect, it } from 'vitest'
 import {
+  pluginInstallTrustee,
   pluginListingRepositoryUrl,
   pluginReadmePageUrl,
-  pluginRepositoryPageUrl
+  pluginRepositoryHostName,
+  pluginRepositoryPageUrl,
+  pluginSourceHistoryUrl
 } from './plugin-repository-link'
 
-describe('pluginRepositoryPageUrl', () => {
-  it('builds the repository page from the https or ssh install URL', () => {
-    expect(pluginRepositoryPageUrl('https://github.com/Acme/Gleam.git')).toBe(
-      'https://github.com/acme/gleam'
-    )
-    expect(pluginRepositoryPageUrl('git@gitlab.com:acme/tools/notes.git')).toBe(
-      'https://gitlab.com/acme/tools/notes'
-    )
-  })
+const MIRROR_URL = 'https://github.com/stablyai/orca-community-mirror.git'
+const COMMIT = '87d2b2227e4aeb3816864d8d96b03ae276342da2'
 
-  it('drops credentials, ports, queries and fragments from the URL it was given', () => {
-    expect(pluginRepositoryPageUrl('https://user:token@github.com:443/acme/gleam?x=1#y')).toBe(
-      'https://github.com/acme/gleam'
-    )
-  })
-
-  it('refuses other hosts, schemes and odd path segments', () => {
-    for (const url of [
-      'https://evil.example/acme/gleam',
-      'https://github.com.evil.example/acme/gleam',
-      'javascript:alert(1)//github.com/acme/gleam',
-      'data:text/html,<a>',
-      'http://github.com/acme/gleam',
-      'https://github.com/acme/%2e%2e',
-      'https://github.com/acme'
-    ]) {
-      expect(pluginRepositoryPageUrl(url)).toBeNull()
-    }
-  })
-})
-
-describe('pluginReadmePageUrl', () => {
-  const commit = 'a'.repeat(40)
-
-  it('links the plugin folder at the pinned commit', () => {
-    expect(pluginReadmePageUrl({ gitUrl: 'https://github.com/Acme/Plugins.git', commit })).toBe(
-      `https://github.com/acme/plugins/tree/${commit}#readme`
-    )
+describe('pluginInstallTrustee', () => {
+  it('names the publisher of a community plugin mirrored in Orca’s organization (#50922)', () => {
     expect(
-      pluginReadmePageUrl({
-        gitUrl: 'https://github.com/acme/plugins',
-        commit,
-        path: 'themes/gleam'
+      pluginInstallTrustee({
+        url: MIRROR_URL,
+        publisher: 'harsh97',
+        catalogUrl: 'https://github.com/stablyai/orca-community-plugins.git'
       })
-    ).toBe(`https://github.com/acme/plugins/tree/${commit}/themes/gleam#readme`)
-    expect(pluginReadmePageUrl({ gitUrl: 'git@gitlab.com:acme/tools/notes.git', commit })).toBe(
-      `https://gitlab.com/acme/tools/notes/-/tree/${commit}#readme`
-    )
+    ).toBe('harsh97')
   })
 
-  it('refuses unpinned commits, odd paths and unlinkable hosts', () => {
-    const gitUrl = 'https://github.com/acme/plugins'
-    expect(pluginReadmePageUrl({ gitUrl, commit: 'main' })).toBeNull()
-    expect(pluginReadmePageUrl({ gitUrl, commit, path: 'a/../b' })).toBeNull()
-    expect(pluginReadmePageUrl({ gitUrl, commit, path: 'a/%2e%2e' })).toBeNull()
-    expect(pluginReadmePageUrl({ gitUrl: 'https://evil.example/acme/x', commit })).toBeNull()
+  it('names the repository owner for an Orca repository listed by any other catalog', () => {
+    expect(
+      pluginInstallTrustee({
+        url: MIRROR_URL,
+        publisher: 'harsh97',
+        catalogUrl: 'https://github.com/mallory/orca-catalog.git'
+      })
+    ).toBe('stablyai')
+  })
+
+  it('names the repository owner elsewhere, whatever publisher a catalog claims', () => {
+    expect(
+      pluginInstallTrustee({
+        url: 'git@github.com:mallory/plugin.git',
+        publisher: 'harsh97',
+        catalogUrl: 'https://github.com/stablyai/orca-community-plugins.git'
+      })
+    ).toBe('mallory')
   })
 })
 
-describe('pluginListingRepositoryUrl', () => {
-  const mirror = { url: 'https://github.com/stablyai/orca-community-mirror.git' }
+describe('pluginRepositoryPageUrl', () => {
+  it('links repository names that start with a dot or a hyphen', () => {
+    expect(pluginRepositoryPageUrl('https://github.com/acme/.github')).toBe(
+      'https://github.com/acme/.github'
+    )
+    expect(pluginRepositoryPageUrl('https://github.com/acme/-demo.git')).toBe(
+      'https://github.com/acme/-demo'
+    )
+  })
 
-  it("never links a recorded repository outside the publisher's namespace or linkable hosts", () => {
-    for (const repository of [
-      'https://github.com/someone-else/notes',
-      'https://evil.example/acme/notes',
-      'https://github.com/acme/%2e%2e'
-    ]) {
-      expect(
-        pluginListingRepositoryUrl({
-          pluginKey: 'acme.notes',
-          source: mirror,
-          release: { repository }
-        })
-      ).toBe(mirror.url)
-    }
-    expect(pluginListingRepositoryUrl({ pluginKey: 'acme.notes', source: mirror })).toBe(mirror.url)
+  it('refuses `.` and `..` path segments', () => {
+    expect(pluginReadmePageUrl({ gitUrl: MIRROR_URL, commit: COMMIT, path: 'acme/./x' })).toBe(null)
+    expect(pluginSourceHistoryUrl({ gitUrl: MIRROR_URL, commit: COMMIT, path: '../x' })).toBe(null)
+  })
+})
+
+describe('pluginSourceHistoryUrl', () => {
+  /** The update review's history link for a mirrored release that names this repository. */
+  function mirroredUpdateHistory(repository: string): string | null {
+    const source = { url: MIRROR_URL, path: 'plugins/demo' }
+    return pluginSourceHistoryUrl({
+      gitUrl: pluginListingRepositoryUrl({
+        pluginKey: 'acme.demo',
+        source,
+        release: { repository }
+      }),
+      commit: COMMIT,
+      path: source.path
+    })
+  }
+
+  it("opens a mirrored update's history in its author repository, since the mirror has no branches", () => {
+    expect(mirroredUpdateHistory('https://github.com/acme/demo')).toBe(
+      `https://github.com/acme/demo/commits/${COMMIT}/plugins/demo`
+    )
+  })
+
+  it('opens it on GitLab when the release names a GitLab repository', () => {
+    const history = mirroredUpdateHistory('https://gitlab.com/acme/demo')
+    expect(history).toBe(`https://gitlab.com/acme/demo/-/commits/${COMMIT}/plugins/demo`)
+    expect(history && pluginRepositoryHostName(history)).toBe('GitLab')
+  })
+
+  it('keeps the fetch source when the release names another owner', () => {
+    expect(mirroredUpdateHistory('https://github.com/mallory/demo')).toBe(
+      `https://github.com/stablyai/orca-community-mirror/commits/${COMMIT}/plugins/demo`
+    )
   })
 })

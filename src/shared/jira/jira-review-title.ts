@@ -1,5 +1,5 @@
 import { JIRA_ISSUE_KEY_PATTERN, parseJiraIssueUrl } from './jira-issue-url'
-import { escapeRegex } from '../string-utils'
+import { escapeRegex } from '../text/regex-escaping'
 import { getWorkspaceAttachments } from '../workspace-attachments/workspace-attachments'
 import type { WorkspaceAttachmentMetadata } from '../workspace-attachments/workspace-attachment-legacy'
 import type { WorkspaceAttachment } from '../worktree/types'
@@ -43,7 +43,10 @@ export function prefixJiraReviewTitle(
   if (!key || !JIRA_ISSUE_KEY_PATTERN.test(key)) {
     return title
   }
-  const prefix = new RegExp(`^\\[?${escapeRegex(key)}\\]?(?=$|[\\s:-])(?:[\\s:-]+)?`, 'i')
+  const prefix = new RegExp(
+    `^\\[?${escapeRegex(key)}\\]?(?=$|[\\s:\\uff1a-])(?:[\\s:\\uff1a-]+)?`,
+    'i'
+  )
   let subject = title.trim()
   // Generated text can repeat or decorate the key; retain one exact canonical prefix.
   while (prefix.test(subject)) {

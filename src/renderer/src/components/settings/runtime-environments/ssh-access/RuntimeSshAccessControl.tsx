@@ -1,15 +1,17 @@
+import { useSubmitAttempt, useFieldError } from '@/components/ui/field-error'
 import { Loader2 } from 'lucide-react'
 import { useId, useState } from 'react'
 import { toast } from 'sonner'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import type { SshTarget } from '../../../../../../shared/ssh-types'
-import type { ManagedOrcadPreloadApi } from '../../../../../../preload/api/managed-orcad-api'
-import { translate } from '@/i18n/i18n'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/non-secure-context-uuid'
+import type { SshTarget } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
+import type { ManagedOrcadPreloadApi } from '../../../../../../preload/api/runtime/managed-orcad-api'
+import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { Button } from '../../../ui/button'
 import { Input } from '../../../ui/input'
 import { Label } from '../../../ui/label'
-import { SshTargetSelect } from '../../../host-picker/SshTargetSelect'
+import { HostCombobox } from '../../../host-picker/HostCombobox'
 
 const DEFAULT_REMOTE_PORT = '6768'
 
@@ -30,9 +32,16 @@ export function RuntimeSshAccessControl({
   onChanged,
   footerStart
 }: RuntimeSshAccessControlProps): React.JSX.Element {
+  const t = useTranslate()
   const [targetId, setTargetId] = useState(targets.length === 1 ? (targets[0]?.id ?? '') : '')
   const [remotePort, setRemotePort] = useState(DEFAULT_REMOTE_PORT)
   const [busy, setBusy] = useState(false)
+  const port = Number(remotePort)
+  const validPort = Number.isInteger(port) && port >= 1 && port <= 65535
+  const [attempted, setAttempted] = useSubmitAttempt()
+  const portError = useFieldError(
+    attempted && !validPort && t('forms.port', 'Enter a port from 1 to 65535.')
+  )
   const targetFieldId = useId()
   const portFieldId = useId()
   const linked = environment.sshAccess
@@ -44,7 +53,9 @@ export function RuntimeSshAccessControl({
       await call()
       onChanged()
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error))
+      toast.error(
+        readIpcErrorDetail(error) ?? (error instanceof Error ? error.message : String(error))
+      )
     } finally {
       setBusy(false)
     }
@@ -66,11 +77,11 @@ export function RuntimeSshAccessControl({
       <div className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-muted/30 px-3 py-2">
         <p className="min-w-0 flex-1 text-xs text-muted-foreground">
           {pending.operation === 'link'
-            ? translate(
+            ? t(
                 'auto.components.settings.managedServers.access.pendingLink',
                 'Connecting through SSH didn’t finish.'
               )
-            : translate(
+            : t(
                 'auto.components.settings.managedServers.access.pendingUnlink',
                 'Stopping SSH access didn’t finish.'
               )}
@@ -86,7 +97,7 @@ export function RuntimeSshAccessControl({
                 void run(() => api.unlinkSshAccess({ selector: environment.id, requestId }))
               }
             >
-              {translate('auto.components.settings.managedServers.access.cancelLink', 'Cancel')}
+              {t('auto.components.settings.managedServers.access.cancelLink', 'Cancel')}
             </Button>
           ) : null}
           <Button
@@ -96,7 +107,7 @@ export function RuntimeSshAccessControl({
             disabled={busy}
             onClick={() => void run(retry)}
           >
-            {translate('auto.components.settings.managedServers.access.retry', 'Retry')}
+            {t('auto.components.settings.managedServers.access.retry', 'Retry')}
           </Button>
         </div>
       </div>
@@ -122,7 +133,7 @@ export function RuntimeSshAccessControl({
     return (
       <div className="flex flex-wrap items-center gap-3">
         <p className="min-w-0 flex-1 text-sm text-muted-foreground">
-          {translate(
+          {t(
             'auto.components.settings.managedServers.access.linkedRoute',
             'Reached through {{host}}, server port {{port}}.',
             {
@@ -139,18 +150,18 @@ export function RuntimeSshAccessControl({
           onClick={() => void submit()}
         >
           {busy ? <Loader2 className="animate-spin" /> : null}
-          {translate('auto.components.settings.managedServers.access.unlink', 'Stop using SSH')}
+          {t('auto.components.settings.managedServers.access.unlink', 'Stop using SSH')}
         </Button>
       </div>
     )
   }
-  const port = Number(remotePort)
-  const valid = targetId !== '' && Number.isInteger(port) && port >= 1 && port <= 65_535
+  const valid = targetId !== '' && validPort
   return (
     <form
       className="space-y-4"
       onSubmit={(event) => {
         event.preventDefault()
+        setAttempted(true)
         if (!busy && valid) {
           void submit()
         }
@@ -158,14 +169,14 @@ export function RuntimeSshAccessControl({
     >
       <div className="space-y-2">
         <Label htmlFor={targetFieldId}>
-          {translate('auto.components.settings.managedServers.deploy.host', 'SSH host')}
+          {t('auto.components.settings.managedServers.deploy.host', 'SSH host')}
         </Label>
-        <SshTargetSelect
+        <HostCombobox
           id={targetFieldId}
-          targets={targets}
+          options={targets}
           value={targetId}
           onChange={setTargetId}
-          placeholder={translate(
+          placeholder={t(
             'auto.components.settings.managedServers.access.chooseHost',
             'Choose a host'
           )}
@@ -173,22 +184,24 @@ export function RuntimeSshAccessControl({
       </div>
       <div className="w-32 space-y-2">
         <Label htmlFor={portFieldId}>
-          {translate('auto.components.settings.managedServers.access.port', 'Server port')}
+          {t('auto.components.settings.managedServers.access.port', 'Server port')}
         </Label>
         <Input
           id={portFieldId}
+          {...portError.props}
           value={remotePort}
           inputMode="numeric"
           onChange={(event) => setRemotePort(event.target.value)}
         />
+        {portError.hint}
       </div>
       <div className="flex justify-end gap-2">
         {footerStart}
-        <Button type="submit" size="sm" disabled={busy || !valid}>
+        <Button type="submit" size="sm" disabled={busy || !targetId}>
           {busy ? <Loader2 className="animate-spin" /> : null}
           {busy
-            ? translate('auto.components.settings.managedServers.access.linking', 'Connecting…')
-            : translate('auto.components.settings.managedServers.access.connect', 'Connect')}
+            ? t('auto.components.settings.managedServers.access.linking', 'Connecting…')
+            : t('auto.components.settings.managedServers.access.connect', 'Connect')}
         </Button>
       </div>
     </form>

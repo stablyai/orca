@@ -1,5 +1,6 @@
-import React, { useCallback, useMemo } from 'react'
+import React, { useCallback } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   DropdownMenuCheckboxItem,
   DropdownMenuLabel,
@@ -10,15 +11,14 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
-import type { WorktreeCardProperty } from '../../../../../../shared/ui-chrome-types'
+import type { WorktreeCardProperty } from '../../../../../../shared/ui-chrome/ui-chrome-types'
 import { getWorkspaceCardPropertiesValue } from '../../../../../../shared/workspace-view/workspace-view-options'
 import {
   AGENT_ACTIVITY_DISPLAY_OPTIONS,
   CARD_LAYOUT_OPTIONS,
-  PROPERTY_OPTIONS,
-  getWorktreeCardDisplayOptions
+  PROPERTY_OPTIONS
 } from '../../worktree-list/controls/sidebar-workspace-option-items'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 
 type CardMenuItemProps = {
   preserveWorkspaceBoardOpen: boolean
@@ -28,79 +28,46 @@ function boardAttr(preserveWorkspaceBoardOpen: boolean): '' | undefined {
   return preserveWorkspaceBoardOpen ? '' : undefined
 }
 
+const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
+
 function useToggleCardProperty(): (property: WorktreeCardProperty, checked: boolean) => void {
-  const worktreeCardProperties = useAppStore((s) => s.worktreeCardProperties)
-  const setWorktreeCardProperties = useAppStore((s) => s.setWorktreeCardProperties)
+  const worktreeCardProperties = useAppStoreKey('worktreeCardProperties')
   return useCallback(
     (property, checked) => {
       const next = checked
         ? [...worktreeCardProperties, property]
         : worktreeCardProperties.filter((candidate) => candidate !== property)
-      setWorktreeCardProperties(next)
+      getAppStoreState().setWorktreeCardProperties(next)
     },
-    [setWorktreeCardProperties, worktreeCardProperties]
+    [worktreeCardProperties]
   )
 }
 
-function AgentModelProperty(): React.JSX.Element {
-  const showAgentModels = useAppStore((s) => s.showAgentModels !== false)
-  const persistedUIReady = useAppStore((s) => s.persistedUIReady)
-  const setShowAgentModels = useAppStore((s) => s.setShowAgentModels)
+export function AgentModelProperty({
+  children
+}: {
+  children?: React.ReactNode
+}): React.JSX.Element {
+  const t = useTranslate()
+  const showAgentModels = useAppStoreKey('showAgentModels', (value) => value === true)
+  const persistedUIReady = useAppStoreKey('persistedUIReady')
   return (
     <DropdownMenuCheckboxItem
       checked={showAgentModels}
       disabled={!persistedUIReady}
-      onCheckedChange={(checked) => setShowAgentModels(checked === true)}
+      onCheckedChange={(checked) => getAppStoreState().setShowAgentModels(checked === true)}
       onSelect={(e) => e.preventDefault()}
     >
-      {translate('sidebar.cardProperties.agentModel', 'Agent model')}
+      {children ?? t('sidebar.cardProperties.agentModel', 'Agent model')}
     </DropdownMenuCheckboxItem>
-  )
-}
-
-/** "Card display": the experimental card style's property rows. */
-export function WorktreeCardDisplayMenuItem({
-  preserveWorkspaceBoardOpen
-}: CardMenuItemProps): React.JSX.Element {
-  const worktreeCardProperties = useAppStore((s) => s.worktreeCardProperties)
-  const hasProjectGroups = useAppStore((s) => s.projectGroups.length > 0)
-  const toggleProperty = useToggleCardProperty()
-  const options = useMemo(() => getWorktreeCardDisplayOptions(hasProjectGroups), [hasProjectGroups])
-  return (
-    <DropdownMenuSub>
-      <DropdownMenuSubTrigger>
-        <span className="flex flex-1 items-center justify-between gap-3">
-          {translate(
-            'auto.components.sidebar.SidebarWorkspaceOptionsMenu.newCardDisplay.title',
-            'Card display'
-          )}
-        </span>
-      </DropdownMenuSubTrigger>
-      <DropdownMenuSubContent
-        className="w-56"
-        data-workspace-board-preserve-open={boardAttr(preserveWorkspaceBoardOpen)}
-      >
-        {options.map((opt) => (
-          <DropdownMenuCheckboxItem
-            key={opt.id}
-            checked={worktreeCardProperties.includes(opt.id)}
-            onCheckedChange={(checked) => toggleProperty(opt.id, checked === true)}
-            onSelect={(e) => e.preventDefault()}
-          >
-            {opt.label}
-          </DropdownMenuCheckboxItem>
-        ))}
-        <AgentModelProperty />
-      </DropdownMenuSubContent>
-    </DropdownMenuSub>
   )
 }
 
 export function WorktreeCardLayoutMenuItem({
   preserveWorkspaceBoardOpen
 }: CardMenuItemProps): React.JSX.Element {
-  const compact = useAppStore((s) => s.settings?.compactWorktreeCards === true)
-  const setWorktreeCardMode = useAppStore((s) => s.setWorktreeCardMode)
+  const t = useTranslate()
+  const compact = useAppStoreKey('settings', (settings) => settings?.compactWorktreeCards === true)
   const cardLayout = compact ? 'compact' : 'detailed'
   const cardLayoutLabel =
     CARD_LAYOUT_OPTIONS.find((opt) => opt.id === cardLayout)?.label ?? 'Detailed'
@@ -109,10 +76,7 @@ export function WorktreeCardLayoutMenuItem({
       <DropdownMenuSubTrigger>
         <span className="flex flex-1 items-center justify-between">
           <span>
-            {translate(
-              'auto.components.sidebar.SidebarWorkspaceOptionsMenu.320b675c9a',
-              'Card layout'
-            )}
+            {t('auto.components.sidebar.SidebarWorkspaceOptionsMenu.320b675c9a', 'Card layout')}
           </span>
           <span className="text-[11px] font-medium text-muted-foreground">{cardLayoutLabel}</span>
         </span>
@@ -125,7 +89,7 @@ export function WorktreeCardLayoutMenuItem({
           value={cardLayout}
           onValueChange={(value) => {
             // Apply layout presets so menu selection stays aligned with card-property defaults.
-            setWorktreeCardMode(value === 'compact' ? 'Compact' : 'Default')
+            getAppStoreState().setWorktreeCardMode(value === 'compact' ? 'Compact' : 'Default')
           }}
         >
           {CARD_LAYOUT_OPTIONS.map((opt) => (
@@ -143,10 +107,11 @@ export function WorktreeCardLayoutMenuItem({
 export function WorktreeCardPropertiesMenuItem({
   preserveWorkspaceBoardOpen
 }: CardMenuItemProps): React.JSX.Element {
-  const worktreeCardProperties = useAppStore((s) => s.worktreeCardProperties)
-  const compact = useAppStore((s) => s.settings?.compactWorktreeCards === true)
-  const agentActivityDisplayMode = useAppStore((s) => s.agentActivityDisplayMode)
-  const setAgentActivityDisplayMode = useAppStore((s) => s.setAgentActivityDisplayMode)
+  const t = useTranslate()
+  const worktreeCardProperties = useAppStoreKey('worktreeCardProperties')
+  const compact = useAppStoreKey('settings', (settings) => settings?.compactWorktreeCards === true)
+  const agentActivityDisplayMode = useAppStoreKey('agentActivityDisplayMode')
+  const setAgentActivityDisplayMode = getAppStoreState().setAgentActivityDisplayMode
   const toggleProperty = useToggleCardProperty()
   const value = getWorkspaceCardPropertiesValue(worktreeCardProperties, compact)
   return (
@@ -154,18 +119,12 @@ export function WorktreeCardPropertiesMenuItem({
       <DropdownMenuSubTrigger>
         <span className="flex flex-1 items-center justify-between">
           <span>
-            {translate(
-              'auto.components.sidebar.SidebarWorkspaceOptionsMenu.ba87080fb7',
-              'Show properties'
-            )}
+            {t('auto.components.sidebar.SidebarWorkspaceOptionsMenu.ba87080fb7', 'Show properties')}
           </span>
           {value === null ? null : (
             <span className="text-[11px] font-medium text-muted-foreground">
               {value === 'hover'
-                ? translate(
-                    'auto.components.sidebar.SidebarWorkspaceOptionsMenu.3d4b9c4997',
-                    'Hover'
-                  )
+                ? t('auto.components.sidebar.SidebarWorkspaceOptionsMenu.3d4b9c4997', 'Hover')
                 : value}
             </span>
           )}
@@ -188,7 +147,7 @@ export function WorktreeCardPropertiesMenuItem({
         <AgentModelProperty />
         <DropdownMenuSeparator />
         <DropdownMenuLabel>
-          {translate(
+          {t(
             'auto.components.sidebar.SidebarWorkspaceOptionsMenu.95c9754653',
             'Agent activity layout'
           )}

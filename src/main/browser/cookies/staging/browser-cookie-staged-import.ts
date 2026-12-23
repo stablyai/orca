@@ -1,12 +1,12 @@
-import { DatabaseSync } from 'node:sqlite'
-import type { ImportedDomainScope } from '../browser-cookie-import-policy'
+import type { DatabaseSync } from 'node:sqlite'
+import { loadDatabaseSync } from '../../../sqlite/sync-database-runtime'
+import type { ImportedDomainScope } from '../policy/cookie-import-scope'
+import { domainIsInImportedScope, importedDomainScope } from '../policy/cookie-import-scope'
 import {
-  domainIsInImportedScope,
-  importedDomainScope,
-  isNonTransplantableCookieDomain,
-  normalizeCookieDomain,
-  normalizeCookieImportDomain
-} from '../browser-cookie-import-policy'
+  isGoogleCookieDomain,
+  isNonTransplantableCookieDomain
+} from '../policy/cookie-import-exclusions'
+import { normalizeCookieDomain, normalizeCookieImportDomain } from '../policy/cookie-domain'
 
 const IMPORT_SCOPE_TABLE = 'orca_cookie_import_scope'
 const IMPORT_SCOPE_FORMAT_VERSION = 1
@@ -48,7 +48,12 @@ function cookieTableSql(database: DatabaseSync, schema: 'main' | 'staged_import'
 }
 
 function isHostKeyInScope(hostKey: unknown, scope: ImportedDomainScope): hostKey is string {
-  if (typeof hostKey !== 'string' || isNonTransplantableCookieDomain(hostKey)) {
+  // Legacy host-level SQL replay cannot filter out Google integrity cookies per row.
+  if (
+    typeof hostKey !== 'string' ||
+    isGoogleCookieDomain(hostKey) ||
+    isNonTransplantableCookieDomain(hostKey)
+  ) {
     return false
   }
   const domain = normalizeCookieDomain(hostKey)
@@ -90,6 +95,7 @@ function readImportedScope(
 }
 
 export function isScopedStagedCookieImport(stagedCookiesPath: string): boolean {
+  const DatabaseSync = loadDatabaseSync()
   const database = new DatabaseSync(stagedCookiesPath, { readOnly: true })
   try {
     return readImportedScope(database, 'main') !== null
@@ -99,6 +105,7 @@ export function isScopedStagedCookieImport(stagedCookiesPath: string): boolean {
 }
 
 export function removeCookieImportScopeMarker(liveCookiesPath: string): void {
+  const DatabaseSync = loadDatabaseSync()
   const database = new DatabaseSync(liveCookiesPath, { timeout: 1_000 })
   try {
     database.exec(`DROP TABLE IF EXISTS ${quotedIdentifier(IMPORT_SCOPE_TABLE)}`)
@@ -112,6 +119,7 @@ export function applyScopedStagedCookieImport(
   liveCookiesPath: string,
   stagedCookiesPath: string
 ): boolean {
+  const DatabaseSync = loadDatabaseSync()
   const database = new DatabaseSync(liveCookiesPath, { timeout: 1_000 })
   let attached = false
   let transactionOpen = false

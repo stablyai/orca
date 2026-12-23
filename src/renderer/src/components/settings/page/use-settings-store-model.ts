@@ -1,33 +1,43 @@
-import { useCallback, useMemo, useState } from 'react'
-import type { OrcaHooks } from '../../../../../shared/orca-yaml-hook-types'
-import type { ProjectHostSetup } from '../../../../../shared/project-types'
-import { DEFAULT_APP_FONT_FAMILY } from '../../../../../shared/constants'
+import { useSupportedGroupHookSettings } from '@/components/settings/repository/hooks/use-supported-group-hook-settings'
+import { getProjectGroupingSettings } from '../../../../../shared/project/grouping/project-grouping-settings'
+import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
+import type { GeneralSubPage } from '../general/general-sub-pages'
+import type { McpServerSubPage } from '../mcp-servers/mcp-server-sub-page'
+import type { ProjectSettingsSubpage } from '../repository/project/ProjectSettingsHub'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import type { SettingsRepoHooksMap } from '../navigation/use-settings-repo-hooks-inspection'
+import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
+import { DEFAULT_APP_FONT_FAMILY } from '../../../../../shared/app-lifecycle/appearance/app-font-family'
 import { useAppStore } from '../../../store/index'
-import { useProjectHostSetupProjection } from '@/store/selectors'
-import { useSystemPrefersDark } from '@/components/terminal-pane/use-system-prefers-dark'
-import { isMacUserAgent, isWindowsUserAgent } from '@/components/terminal-pane/pane-helpers'
-import { useConfirmationDialog } from '@/components/confirmation-dialog-context'
-import { isWebClientLocation } from '@/lib/web-client-location'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useProjectHostSetupProjection } from '@/store/projects/use-project-host-setup-projection'
+import { usePluginFontFamilies } from '@/store/plugins/appearance/plugin-fonts'
+import { useSystemPrefersDark } from '@/hooks/theme/use-system-prefers-dark'
+import { isMacUserAgent, isWindowsUserAgent } from '@/app-shell/platform/user-agent-platform'
+import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import {
   COMPUTER_USE_SKILL_NAME,
   LINEAR_AGENT_SKILL_NAMES,
   ORCHESTRATION_SKILL_NAME
-} from '@/lib/agent-feature-skill-names'
+} from '@/lib/skills/installation/agent-feature-skill-names'
 import {
   GLOBAL_AGENT_SKILL_SOURCE_KINDS,
   useInstalledAgentSkill,
   useInstalledAgentSkillNames
-} from '@/hooks/useInstalledAgentSkills'
-import { useActiveProjectSkillRuntime } from '@/hooks/useActiveProjectSkillRuntime'
-import { useLinearProviderConnected } from '@/hooks/useLinearProviderConnected'
-import { useSkillFreshness } from '@/hooks/useSkillFreshness'
+} from '@/hooks/skills/discovery/useInstalledAgentSkills'
+import { useActiveProjectSkillRuntime } from '@/hooks/skills/runtime/useActiveProjectSkillRuntime'
+import { useLinearProviderConnected } from '@/lib/work-items/linear/useLinearProviderConnected'
+import { useSkillFreshness } from '@/hooks/skills/freshness/useSkillFreshness'
 import {
   getFallbackTerminalFonts,
-  mergeFontSuggestions
+  mergeFontSuggestions,
+  withPluginFontSuggestions
 } from '../appearance/fonts/font-suggestions'
 import { useTerminalConfigImport } from '../terminal/configuration/useTerminalConfigImport'
 import { useWarpThemeImport } from '../terminal/themes/useWarpThemeImport'
 import { getInitialMountedSectionIds } from './settings-load-performance'
+import { useOptInOnlyExperimentRows } from '../advanced/use-opt-in-only-experiment-rows'
 import {
   buildRepoIdToHostSelection,
   buildRepoIdToRepresentative,
@@ -36,50 +46,53 @@ import {
 } from '../navigation/settings-project-list'
 import { resolveSettingsHostScope } from '../host-scope/settings-host-scope'
 import { useSettingsHostNavigation } from '../host-scope/use-settings-host-navigation'
-import { defaultScopeHost } from '@/lib/default-creation-host'
+import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
 import {
   blockRemovalForUnsavedFiles,
   projectRemovalTargets
 } from '@/components/sidebar/workspace-actions/deletion/removal-unsaved-files'
+import { appStoreActions } from '@/store/actions'
 
 export function useSettingsStoreModel() {
-  const settings = useAppStore((s) => s.settings)
-  const keybindings = useAppStore((s) => s.keybindings)
-  const updateSettings = useAppStore((s) => s.updateSettings)
-  const updateSettingsOrThrow = useAppStore((s) => s.updateSettingsOrThrow)
-  const setActiveRuntimeEnvironmentPreference = useAppStore(
-    (s) => s.setActiveRuntimeEnvironmentPreference
-  )
-  const fetchSettings = useAppStore((s) => s.fetchSettings)
-  const fetchKeybindings = useAppStore((s) => s.fetchKeybindings)
-  const closeSettingsPage = useAppStore((s) => s.closeSettingsPage)
-  const repos = useAppStore((s) => s.repos)
-  const projects = useAppStore((s) => s.projects)
-  const projectHostSetups = useAppStore((s) => s.projectHostSetups)
-  const updateProject = useAppStore((s) => s.updateProject)
-  const updateRepo = useAppStore((s) => s.updateRepo)
-  const removeProject = useAppStore((s) => s.removeProject)
-  const settingsNavigationTarget = useAppStore((s) => s.settingsNavigationTarget)
-  const clearSettingsTarget = useAppStore((s) => s.clearSettingsTarget)
-  const settingsProjectHostSelection = useAppStore((s) => s.settingsProjectHostSelection)
-  const settingsProjectSetupSelection = useAppStore((s) => s.settingsProjectSetupSelection)
-  const setSettingsProjectHostSelection = useAppStore((s) => s.setSettingsProjectHostSelection)
-  const settingsSearchQuery = useAppStore((s) => s.settingsSearchQuery)
-  const setSettingsSearchQuery = useAppStore((s) => s.setSettingsSearchQuery)
-  const modelStates = useAppStore((s) => s.modelStates)
-  const refreshModelStates = useAppStore((s) => s.refreshModelStates)
-  const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
-  const runtimeEnvironmentCatalogHydrated = useAppStore((s) => s.runtimeEnvironmentCatalogHydrated)
+  const hookSettingsGroups = useSupportedGroupHookSettings()
+  const settings = useAppStoreKey('settings')
+  const keybindings = useAppStoreKey('keybindings')
+  const updateSettings = appStoreActions.updateSettings
+  const updateSettingsOrThrow = appStoreActions.updateSettingsOrThrow
+  const setActiveRuntimeEnvironmentPreference =
+    appStoreActions.setActiveRuntimeEnvironmentPreference
+  const fetchSettings = appStoreActions.fetchSettings
+  const fetchKeybindings = appStoreActions.fetchKeybindings
+  const closeSettingsPage = appStoreActions.closeSettingsPage
+  const repos = useUserManagedRepos()
+  const projects = useAppStoreKey('projects')
+  const projectHostSetups = useAppStoreKey('projectHostSetups')
+  const updateProject = appStoreActions.updateProject
+  const updateRepo = appStoreActions.updateRepo
+  const removeProject = appStoreActions.removeProject
+  const settingsNavigationTarget = useAppStoreKey('settingsNavigationTarget')
+  const clearSettingsTarget = appStoreActions.clearSettingsTarget
+  const settingsProjectHostSelection = useAppStoreKey('settingsProjectHostSelection')
+  const settingsProjectSetupSelection = useAppStoreKey('settingsProjectSetupSelection')
+  const setSettingsProjectHostSelection = appStoreActions.setSettingsProjectHostSelection
+  const settingsSearchQuery = useAppStoreKey('settingsSearchQuery')
+  const setSettingsSearchQuery = appStoreActions.setSettingsSearchQuery
+  const modelStates = useAppStoreKey('modelStates')
+  const refreshModelStates = appStoreActions.refreshModelStates
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
+  const runtimeEnvironmentCatalogHydrated = useAppStoreKey('runtimeEnvironmentCatalogHydrated')
 
   const projectHostSetupProjection = useProjectHostSetupProjection()
+  const groupingSettings = getProjectGroupingSettings(settings)
   // Use navigation’s grouping inputs so pane and navigation lists agree.
   const settingsProjectList = useMemo(
     () =>
       buildSettingsProjectList(repos, {
         projects: projectHostSetupProjection.projects,
-        projectHostSetups: projectHostSetupProjection.setups
+        projectHostSetups: projectHostSetupProjection.setups,
+        groupingSettings
       }),
-    [repos, projectHostSetupProjection]
+    [repos, projectHostSetupProjection, groupingSettings]
   )
   const repoIdToRepresentative = useMemo(
     () => buildRepoIdToRepresentative(settingsProjectList),
@@ -106,9 +119,7 @@ export function useSettingsStoreModel() {
     [removeProject]
   )
 
-  const [repoHooksMap, setRepoHooksMap] = useState<
-    Record<string, { hasHooks: boolean; hooks: OrcaHooks | null; mayNeedUpdate: boolean }>
-  >({})
+  const [repoHooksMap, setRepoHooksMap] = useState<SettingsRepoHooksMap>({})
   const systemPrefersDark = useSystemPrefersDark()
   const isWindows = isWindowsUserAgent()
   const isMac = isMacUserAgent()
@@ -137,21 +148,34 @@ export function useSettingsStoreModel() {
   const [scrollbackMode, setScrollbackMode] = useState<'preset' | 'custom'>('preset')
   const [prevScrollbackRows, setPrevScrollbackRows] = useState(settings?.terminalScrollbackRows)
   // Keep import state above sections so remounts cannot close the modal.
-  const terminalConfigImport = useTerminalConfigImport(updateSettings, settings)
-  const warpThemes = useWarpThemeImport(updateSettings, settings)
-  const [fontSuggestions, setFontSuggestions] = useState<string[]>(
+  const terminalConfigImport = useTerminalConfigImport(settings)
+  const warpThemes = useWarpThemeImport(settings)
+  const [installedFontSuggestions, setInstalledFontSuggestions] = useState<string[]>(
     mergeFontSuggestions([], getFallbackTerminalFonts())
+  )
+  const pluginFontFamilies = usePluginFontFamilies()
+  // Why after the default: plugin fonts are few and would otherwise sink into the installed list.
+  const fontSuggestions = useMemo(
+    () => withPluginFontSuggestions(installedFontSuggestions, pluginFontFamilies),
+    [installedFontSuggestions, pluginFontFamilies]
   )
   const terminalFontSuggestions = useMemo(
     () => fontSuggestions.filter((font) => font !== DEFAULT_APP_FONT_FAMILY),
     [fontSuggestions]
   )
-  const [activeSectionId, setActiveSectionId] = useState('general')
+  // A pending target must not start on its own section, or a toggle link would close Settings as it opens.
+  const [activeSectionId, setActiveSectionId] = useState(() =>
+    settingsNavigationTarget ? 'general' : useAppStore.getState().lastSettingsSectionId
+  )
+  useEffect(() => appStoreActions.setLastSettingsSectionId(activeSectionId), [activeSectionId])
+  const [generalSubPage, setGeneralSubPage] = useState<GeneralSubPage | null>(null)
+  const [mcpServerSubPage, setMcpServerSubPage] = useState<McpServerSubPage | null>(null)
+  const [projectSubPage, setProjectSubPage] = useState<ProjectSettingsSubpage | null>(null)
   const [mountedSectionIds, setMountedSectionIds] = useState<Set<string>>(
     getInitialMountedSectionIds
   )
   const [pendingNavRequestTick, setPendingNavRequestTick] = useState(0)
-  const [highlightedSettingsTargetId, setHighlightedSettingsTargetId] = useState<string | null>(
+  const [highlightedSettingsTarget, setHighlightedSettingsTarget] = useState<{ id: string } | null>(
     null
   )
   const [quickCommandAddIntentSignal, setQuickCommandAddIntentSignal] = useState(0)
@@ -164,6 +188,7 @@ export function useSettingsStoreModel() {
   const confirm = useConfirmationDialog()
   // Option-click unlocks hidden experiments for this session only.
   const [hiddenExperimentalUnlocked, setHiddenExperimentalUnlocked] = useState(false)
+  const optInOnlyExperimentRows = useOptInOnlyExperimentRows(settings, hiddenExperimentalUnlocked)
   const {
     settingsHostChoice,
     setSettingsHostChoice,
@@ -195,6 +220,13 @@ export function useSettingsStoreModel() {
   )
 
   return {
+    hookSettingsGroups,
+    generalSubPage,
+    setGeneralSubPage,
+    mcpServerSubPage,
+    setMcpServerSubPage,
+    projectSubPage,
+    setProjectSubPage,
     settings,
     keybindings,
     updateSettings,
@@ -243,7 +275,7 @@ export function useSettingsStoreModel() {
     terminalConfigImport,
     warpThemes,
     fontSuggestions,
-    setFontSuggestions,
+    setFontSuggestions: setInstalledFontSuggestions,
     terminalFontSuggestions,
     activeSectionId,
     setActiveSectionId,
@@ -251,8 +283,8 @@ export function useSettingsStoreModel() {
     setMountedSectionIds,
     pendingNavRequestTick,
     setPendingNavRequestTick,
-    highlightedSettingsTargetId,
-    setHighlightedSettingsTargetId,
+    highlightedSettingsTarget,
+    setHighlightedSettingsTarget,
     quickCommandAddIntentSignal,
     setQuickCommandAddIntentSignal,
     sshHostAddIntentSignal,
@@ -270,6 +302,7 @@ export function useSettingsStoreModel() {
     confirm,
     hiddenExperimentalUnlocked,
     setHiddenExperimentalUnlocked,
+    optInOnlyExperimentRows,
     runtimeEnvironments,
     settingsHostScope,
     nativeAccounts,

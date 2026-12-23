@@ -24,6 +24,7 @@ import {
   type PanelMessageBudget
 } from '../../../../../shared/plugins/frames/plugin-panel-message-budget'
 import { translate } from '@/i18n/i18n'
+import type { PluginLinkClick } from '../../../../../shared/plugins/view/plugin-view-protocol'
 import {
   createPluginFrameGestureGate,
   createPluginFrameLanes,
@@ -40,6 +41,7 @@ export type PanelActionCall = {
   sessionToken: string
   action: string
   params?: unknown
+  click?: PluginLinkClick
 }
 
 /** A custom editor's document channel, riding the same frame. */
@@ -71,6 +73,8 @@ export type PluginFrameHostOptions = {
   /** False once the frame document/session has been replaced. */
   isActive?: () => boolean
   onPong?: (pingId: number) => void
+  /** False while the frame is hidden: its messages then never carry user activation. */
+  allowsActivation?: () => boolean
   editor?: PluginFrameEditorChannel
   /** Injectable for tests; defaults to the shared per-plugin budget. */
   budget?: PanelMessageBudget
@@ -117,7 +121,8 @@ export function createPluginFrameMessageHandler(
     // Activation in a child frame also activates this window; good enough for save chords, but
     // typing anywhere in Orca sets it too, so user-gesture methods never trust it.
     handle(event.data, {
-      userActivation: navigator.userActivation?.isActive === true,
+      userActivation:
+        options.allowsActivation?.() !== false && navigator.userActivation?.isActive === true,
       transport: 'iframe'
     })
   }
@@ -231,9 +236,10 @@ export function createPluginFrameEnvelopeHandler(
           options.declarative.onGuestEvent?.(message.event, message.payload)
         } else {
           // A guest's shell-posted chords are page-forgeable; only the preload's count there.
-          // Why subscribed passes: it only tells `plugin shot` the editor is wired.
+          // Why subscribed and merges pass: not input; page script posts both via `orca.document`.
           if (
             message.event === FRAME_EVENTS.editorSubscribed ||
+            message.event === FRAME_EVENTS.editorMerges ||
             context.transport !== 'guest' ||
             context.trustedChord === true
           ) {

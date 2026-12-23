@@ -3,9 +3,9 @@ import { useMemo, useState, useRef, useEffect, useCallback } from 'react'
 import {
   getTaskEligibleRepos,
   normalizeTaskRepoSelection,
-  getDefaultTaskRepoSelection,
+  getInitialTaskRepoSelection,
   getTaskProjectPickerGroups
-} from '@/components/task-page/task-page-default-repo-selection'
+} from '../../../../shared/work-items/task-repo-selection'
 import { areStringSetsEqual } from '@/components/task-page/task-page-string-set-equality'
 import { buildSelectedReposKey } from '@/components/task-page/task-page-work-item-pagination'
 import {
@@ -13,7 +13,7 @@ import {
   restoreAvailableDefaultTaskProvider,
   resolveVisibleTaskProvider,
   type TaskProvider
-} from '../../../../shared/task-providers'
+} from '../../../../shared/work-items/task-providers'
 import {
   getSourceOptions,
   getGitHubModeButtons,
@@ -28,7 +28,7 @@ import {
 } from '@/components/task-page/task-page-localized-options'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import { getTaskPageRepoSourceContext } from '../../lib/task-repo-source-context'
+import { getTaskPageRepoSourceContext } from '../../lib/work-items/task-repo-source-context'
 export function useTaskPageRepoSelection(model: TaskPageStoreBindingsModel) {
   const {
     settings,
@@ -43,18 +43,15 @@ export function useTaskPageRepoSelection(model: TaskPageStoreBindingsModel) {
   } = model
   const eligibleRepos = useMemo(() => getTaskEligibleRepos(repos), [repos])
 
-  // Explicit repo preselection overrides saved defaults so repo-scoped entry points stay single-repo.
-  const resolvedInitialSelection = useMemo<ReadonlySet<string>>(() => {
-    const preferred = pageData.preselectedRepoId
-    if (preferred && eligibleRepos.some((repo) => repo.id === preferred)) {
-      return new Set([preferred])
-    }
-    const persisted = settings?.defaultRepoSelection
-    if (Array.isArray(persisted)) {
-      return normalizeTaskRepoSelection(eligibleRepos, new Set(persisted))
-    }
-    return getDefaultTaskRepoSelection(eligibleRepos)
-  }, [eligibleRepos, pageData.preselectedRepoId, settings?.defaultRepoSelection])
+  const resolvedInitialSelection = useMemo<ReadonlySet<string>>(
+    () =>
+      getInitialTaskRepoSelection(
+        eligibleRepos,
+        pageData.preselectedRepoId,
+        settings?.defaultRepoSelection
+      ),
+    [eligibleRepos, pageData.preselectedRepoId, settings?.defaultRepoSelection]
+  )
   const [repoSelection, setRepoSelection] = useState<ReadonlySet<string>>(resolvedInitialSelection)
   const taskPickerGroups = useMemo(
     () => getTaskProjectPickerGroups(eligibleRepos, repoSelection),

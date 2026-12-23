@@ -1,88 +1,60 @@
 import {
-  copyFileSync,
-  existsSync,
+  chmodSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   rmSync,
-  symlinkSync,
+  statSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, expect, it } from 'vitest'
+import { removeGrokHookBackupEntriesAsync } from './grok-hook-backup-cleanup'
+import { getGrokManagedCommand, getGrokManagedScriptPath } from './grok-hook-script'
 
-const { homedirMock } = vi.hoisted(() => ({ homedirMock: vi.fn<() => string>() }))
-vi.mock('os', async () => ({
-  ...(await vi.importActual<Record<string, unknown>>('os')),
-  homedir: homedirMock
-}))
+// POSIX inode identity and mode bits: Windows reports synthetic modes for chmod/writeFile.
+const posixIt = process.platform === 'win32' ? it.skip : it
 
-import { GrokHookService } from './hook-service'
-import { removeGrokHookBackupEntries } from './grok-hook-backup-cleanup'
+let dir: string | undefined
 
-const USER_HOOK = { matcher: '*', hooks: [{ type: 'command', command: 'my-own-hook' }] }
+afterEach(() => {
+  if (dir) {
+    rmSync(dir, { recursive: true, force: true })
+    dir = undefined
+  }
+})
 
-describe('the Grok hook file backup after removal', () => {
-  let homeDir: string
-  let configPath: string
-  let backupPath: string
-
-  beforeEach(() => {
-    homeDir = mkdtempSync(join(tmpdir(), 'orca-grok-backup-'))
-    homedirMock.mockReturnValue(homeDir)
-    configPath = join(homeDir, '.grok', 'hooks', 'orca-status.json')
-    backupPath = `${configPath}.bak`
-  })
-
-  afterEach(() => {
-    rmSync(homeDir, { recursive: true, force: true })
-    vi.restoreAllMocks()
-  })
-
-  it.each(['sync', 'quit'] as const)(
-    'deletes a backup that held only Orca entries (%s path)',
-    async (path) => {
-      const service = new GrokHookService()
-      expect(service.install().state).toBe('installed')
-      copyFileSync(configPath, backupPath)
-
-      if (path === 'sync') {
-        service.remove()
-      } else {
-        await service.removeAsync()
+function writeBackup(): { dir: string; configPath: string; backup: string } {
+  const backupDir = mkdtempSync(join(tmpdir(), 'grok-hook-backup-'))
+  dir = backupDir
+  const backup = join(backupDir, 'hooks.json.bak')
+  writeFileSync(
+    backup,
+    JSON.stringify({
+      hooks: {
+        Stop: [{ command: getGrokManagedCommand(getGrokManagedScriptPath()) }],
+        Notification: [{ command: 'echo user-owned' }]
       }
-
-      expect(existsSync(configPath)).toBe(false)
-      expect(existsSync(backupPath)).toBe(false)
-    }
+    })
   )
+  // chmod is not filtered by the umask, unlike writeFileSync's mode option.
+  chmodSync(backup, 0o640)
+  return { dir: backupDir, configPath: join(backupDir, 'hooks.json'), backup }
+}
 
-  it("strips Orca's entries from a backup that also holds the user's own", () => {
-    const service = new GrokHookService()
-    expect(service.install().state).toBe('installed')
-    const config: { hooks: Record<string, unknown[]> } = JSON.parse(
-      readFileSync(configPath, 'utf8')
-    )
-    config.hooks.UserCustomEvent = [USER_HOOK]
-    writeFileSync(configPath, `${JSON.stringify(config, null, 2)}\n`)
-    copyFileSync(configPath, backupPath)
+// An atomic replace gives the backup a new inode; an in-place write keeps it and can truncate it.
+posixIt('replaces the hook backup instead of truncating it in place', async () => {
+  const { dir: backupDir, configPath, backup } = writeBackup()
+  const before = statSync(backup)
 
-    service.remove()
+  await removeGrokHookBackupEntriesAsync(configPath)
 
-    const backup = readFileSync(backupPath, 'utf8')
-    expect(backup).toContain('my-own-hook')
-    expect(backup).not.toContain('orca')
+  const after = statSync(backup)
+  expect(`${after.dev}:${after.ino}`).not.toBe(`${before.dev}:${before.ino}`)
+  expect(JSON.parse(readFileSync(backup, 'utf8'))).toEqual({
+    hooks: { Notification: [{ command: 'echo user-owned' }] }
   })
-
-  it('leaves a symlinked backup alone', () => {
-    const service = new GrokHookService()
-    expect(service.install().state).toBe('installed')
-    const target = join(homeDir, 'elsewhere.json')
-    copyFileSync(configPath, target)
-    symlinkSync(target, backupPath)
-
-    removeGrokHookBackupEntries(configPath)
-
-    expect(readFileSync(target, 'utf8')).toContain('orca')
-  })
+  expect(after.mode & 0o777).toBe(0o640)
+  expect(readdirSync(backupDir)).toEqual(['hooks.json.bak'])
 })

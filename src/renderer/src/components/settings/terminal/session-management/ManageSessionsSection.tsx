@@ -1,26 +1,33 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { TriangleAlert } from 'lucide-react'
 import { toast } from 'sonner'
-import type { PtyManagementSession } from '../../../../../../preload/api/pty-management-api'
+import type { PtyManagementSession } from '../../../../../../preload/api/terminal/pty-management-api'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
-import { getManageSessionsSearchEntries } from '../terminal-window-setup-search'
-import { useAppStore } from '../../../../store/index'
-import { activateAndRevealWorktree } from '@/lib/worktree-activation'
-import { activateTabAndFocusPane } from '@/lib/activate-tab-and-focus-pane'
+import { SettingsGroup } from '../../section-layout/SettingsGroup'
+import { getManageSessionsSearchEntries } from './manage-sessions-search'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
+import { activateTabAndFocusPane } from '@/lib/workspace/tabs/activate-tab-and-focus-pane'
 import { useDaemonActions, DaemonActionDialog } from '../../../shared/useDaemonActions'
 import { ManageSessionKillDialog } from './ManageSessionKillDialog'
 import { ManageSessionsTable } from './ManageSessionsTable'
 import {
   notifyDaemonSessionInventoryInvalidated,
   subscribeDaemonSessionInventoryInvalidated
-} from '../../../status-bar/daemon-session-inventory-invalidation'
+} from '../../../status-bar/resources/inventory/daemon-session-inventory-invalidation'
 import { MANAGE_SESSIONS_SECTION_ID } from './open-terminal-manage-sessions'
 import { TerminalTccAttributionNotice } from '../../developer-permissions/TerminalTccAttributionNotice'
 import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 type ConfirmKind = 'killOne'
 
 export function ManageSessionsSection(): React.JSX.Element {
+  const t = useTranslate()
   const [sessions, setSessions] = useState<PtyManagementSession[]>([])
+  const [degraded, setDegraded] = useState(false)
   const [isRefreshing, setIsRefreshing] = useState(true)
   const [hasLoadedOnce, setHasLoadedOnce] = useState(false)
   const [pendingKillSession, setPendingKillSession] = useState<PtyManagementSession | null>(null)
@@ -31,10 +38,10 @@ export function ManageSessionsSection(): React.JSX.Element {
   const mutationInFlight = useRef(false)
   const notifyingOwnInvalidation = useRef(false)
 
-  const tabsByWorktree = useAppStore((s) => s.tabsByWorktree)
-  const ptyIdsByTabId = useAppStore((s) => s.ptyIdsByTabId)
-  const setActiveView = useAppStore((s) => s.setActiveView)
-  const closeSettingsPage = useAppStore((s) => s.closeSettingsPage)
+  const tabsByWorktree = useAppStoreKey('tabsByWorktree')
+  const ptyIdsByTabId = useAppStoreKey('ptyIdsByTabId')
+  const setActiveView = appStoreActions.setActiveView
+  const closeSettingsPage = appStoreActions.closeSettingsPage
 
   const ptyIdToTabId = useMemo(() => {
     const map = new Map<string, string>()
@@ -84,6 +91,7 @@ export function ManageSessionsSection(): React.JSX.Element {
         return result.sessions
       }
       setSessions(result.sessions)
+      setDegraded(result.degraded)
       return result.sessions
     } catch (err) {
       console.error('[manage-sessions] listSessions failed', err)
@@ -94,7 +102,7 @@ export function ManageSessionsSection(): React.JSX.Element {
             'Couldn’t load sessions.'
           ),
           {
-            description: err instanceof Error ? err.message : undefined
+            description: readIpcErrorDetail(err)
           }
         )
       }
@@ -190,7 +198,7 @@ export function ManageSessionsSection(): React.JSX.Element {
             'Couldn’t kill session.'
           ),
           {
-            description: err instanceof Error ? err.message : undefined
+            description: readIpcErrorDetail(err)
           }
         )
       } finally {
@@ -214,34 +222,38 @@ export function ManageSessionsSection(): React.JSX.Element {
   const isBusy = busyKind !== null || daemonActions.isBusy
 
   return (
-    <section className="space-y-4">
-      <div className="space-y-1">
-        <h3 className="text-sm font-semibold">
-          {translate(
-            'auto.components.settings.ManageSessionsSection.d1b80fd5cd',
-            'Manage Sessions'
-          )}
-        </h3>
-        <p className="text-xs text-muted-foreground">
-          {translate(
-            'auto.components.settings.ManageSessionsSection.7c4889a724',
-            'Recover from a frozen or misbehaving terminal by killing sessions or restarting the underlying daemon.'
-          )}
-        </p>
-      </div>
-
+    <SettingsGroup
+      title={t('auto.components.settings.ManageSessionsSection.0e07cc838b', 'Manage sessions')}
+      description={t(
+        'auto.components.settings.ManageSessionsSection.7c4889a724',
+        'Stop sessions or restart the daemon to recover frozen terminals.'
+      )}
+    >
       <SearchableSetting
         title={getManageSessionsSearchEntries()[0].title}
         description={getManageSessionsSearchEntries()[0].description}
         keywords={getManageSessionsSearchEntries()[0].keywords}
-        className="space-y-3"
+        className="space-y-3 py-3"
         id={MANAGE_SESSIONS_SECTION_ID}
       >
         <TerminalTccAttributionNotice
           showManageSessionsButton={false}
           refreshRevision={attributionRefreshRevision}
         />
+        {degraded ? (
+          <div
+            role="alert"
+            className="flex items-start gap-2 rounded-lg border border-status-warning-border bg-status-warning-background px-3 py-2 text-settings-detail text-status-warning-foreground"
+          >
+            <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+            {t(
+              'settings.terminal.manageSessions.degraded',
+              'New local shells will end when you quit Orca. Restart the daemon to restore persistent terminals.'
+            )}
+          </div>
+        ) : null}
         <ManageSessionsTable
+          degraded={degraded}
           sessions={sessions}
           hasLoadedOnce={hasLoadedOnce}
           sessionCount={sessionCount}
@@ -264,6 +276,6 @@ export function ManageSessionsSection(): React.JSX.Element {
         onConfirm={runConfirmed}
       />
       <DaemonActionDialog api={daemonActions} />
-    </section>
+    </SettingsGroup>
   )
 }

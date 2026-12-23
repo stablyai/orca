@@ -1,109 +1,109 @@
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
+import { SPAWN_WITH_JOB_LIST_EXPORT } from '../../native-build/windows/windows-process-tree-gyp-rebuild.mjs'
 import { stageOrcadWindowsProcessTree } from './orcad-windows-process-tree.mjs'
-import { windowsProcessTreeAddonPath } from '../../native-build/windows/windows-process-tree-gyp-rebuild.mjs'
-
-const windowsHost = { platform: 'win32', arch: 'x64' }
 
 const roots = []
-afterEach(() => roots.splice(0).forEach((root) => rmSync(root, { recursive: true, force: true })))
 
-function fixture(machine = 0x8664, suffix = '') {
-  const root = mkdtempSync(join(tmpdir(), 'orcad-process-reader-'))
+afterEach(() => {
+  for (const root of roots.splice(0)) {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+const WALK_COMPLETION = 'windows process walk stopped before the end of the list'
+const SNAPSHOT_CREATION_TIMES = 'NtQuerySystemInformation'
+const SNAPSHOT_GETTER = 'getSnapshotProcessCreationTime'
+
+/** An x64 PE image carrying the strings the patched addon's checks look for, minus `omit`. */
+function fakeAddon(path, omit) {
+  const header = Buffer.alloc(0x48)
+  header.write('MZ', 0, 'latin1')
+  header.writeUInt32LE(0x40, 0x3c)
+  header.write('PE\0\0', 0x40, 'latin1')
+  header.writeUInt16LE(0x8664, 0x44)
+  const strings = [
+    'spawnOutsideJob',
+    'createKillOnCloseJob',
+    'releaseJob',
+    'spawnSuspendedInJob',
+    SPAWN_WITH_JOB_LIST_EXPORT,
+    WALK_COMPLETION,
+    SNAPSHOT_CREATION_TIMES,
+    SNAPSHOT_GETTER
+  ].filter((text) => text !== omit)
+  mkdirSync(dirname(path), { recursive: true })
+  writeFileSync(path, Buffer.concat([header, Buffer.from(strings.join('\0'), 'latin1')]))
+}
+
+// Both sources staging can pick: the relay build output, or the package's own build on a matching host.
+const branches = [
+  {
+    name: 'relay build output',
+    host: { platform: 'linux', arch: 'x64' },
+    addon: (root) =>
+      join(root, '.build', 'windows-process-tree', 'x64', 'windows-process-tree.node')
+  },
+  {
+    name: 'host package build',
+    host: { platform: 'win32', arch: 'x64' },
+    addon: (root) =>
+      join(
+        root,
+        'node_modules',
+        '@vscode',
+        'windows-process-tree',
+        'build',
+        'Release',
+        'windows_process_tree.node'
+      )
+  }
+]
+
+function stageFrom(branch, omit) {
+  const root = mkdtempSync(join(tmpdir(), 'orcad-process-tree-'))
   roots.push(root)
-  const source = join(root, '.build/windows-process-tree/x64')
-  const output = join(root, 'output')
-  mkdirSync(source, { recursive: true })
-  mkdirSync(output)
-  const bytes = Buffer.alloc(0x90)
-  bytes.write('MZ')
-  bytes.writeUInt32LE(0x80, 0x3c)
-  bytes.write('PE\0\0', 0x80)
-  bytes.writeUInt16LE(machine, 0x84)
-  const file = join(source, 'windows-process-tree.node')
-  writeFileSync(file, Buffer.concat([bytes, Buffer.from(suffix)]))
-  return { root, output, file }
+  const out = join(root, 'out')
+  mkdirSync(out)
+  fakeAddon(branch.addon(root), omit)
+  return {
+    stage: () => stageOrcadWindowsProcessTree(root, out, 'win32-x64', branch.host),
+    staged: join(out, 'windows-process-tree.node'),
+    source: branch.addon(root)
+  }
 }
 
-function installedFixture(machine = 0x8664, suffix = '') {
-  const prepared = fixture(machine, suffix)
-  const packageDir = join(prepared.root, 'node_modules', '@vscode', 'windows-process-tree')
-  mkdirSync(join(packageDir, 'build', 'Release'), { recursive: true })
-  const installed = windowsProcessTreeAddonPath(packageDir)
-  writeFileSync(installed, readFileSync(prepared.file))
-  rmSync(prepared.file)
-  return { ...prepared, installed }
-}
-
-it('stages only a clean reader for the requested machine', () => {
-  const { root, output, file } = fixture()
-  stageOrcadWindowsProcessTree(root, output, 'win32-x64')
-  expect(readFileSync(join(output, 'windows-process-tree.node'))).toEqual(readFileSync(file))
+// PR #54295: an addon built before the walk-completion patch returns partial process lists as complete.
+it.each(branches)('refuses to stage a $name built before the walk-completion patch', (branch) => {
+  const { stage, staged } = stageFrom(branch, WALK_COMPLETION)
+  expect(stage).toThrow(/partial process list/)
+  expect(existsSync(staged)).toBe(false)
 })
 
-it('rejects an unpatched reader even when its architecture matches', () => {
-  const { root, output } = fixture(0x8664, 'ReadProcessMemory')
-  expect(() => stageOrcadWindowsProcessTree(root, output, 'win32-x64')).toThrow(
-    'patched process reader'
-  )
+// #57697: one that opens each process for its creation time leaves other accounts' processes without one.
+it.each(branches)('refuses to stage a $name built before snapshot creation times', (branch) => {
+  const { stage, staged } = stageFrom(branch, SNAPSHOT_CREATION_TIMES)
+  expect(stage).toThrow(/snapshot creation-time patch/)
+  expect(existsSync(staged)).toBe(false)
 })
 
-it('rejects wrong architecture and absent artifacts', () => {
-  const { root, output } = fixture(0xaa64)
-  expect(() => stageOrcadWindowsProcessTree(root, output, 'win32-x64')).toThrow('machine 0xaa64')
-  expect(() => stageOrcadWindowsProcessTree(root, output, 'win32-arm64')).toThrow(
-    'patched process reader'
-  )
+// #61561: orcad's profile-state admission reads it for owner PIDs another account holds.
+it.each(branches)('refuses to stage a $name built before the snapshot getter', (branch) => {
+  const { stage, staged } = stageFrom(branch, SNAPSHOT_GETTER)
+  expect(stage).toThrow(/snapshot getter patch/)
+  expect(existsSync(staged)).toBe(false)
 })
 
-it('keeps POSIX builds independent of Windows build tools', () => {
-  expect(() => stageOrcadWindowsProcessTree('absent', 'absent', 'linux-x64-glibc')).not.toThrow()
+it.each(branches)('refuses a $name without job assignment at creation', (branch) => {
+  const { stage, staged } = stageFrom(branch, SPAWN_WITH_JOB_LIST_EXPORT)
+  expect(stage).toThrow(SPAWN_WITH_JOB_LIST_EXPORT)
+  expect(existsSync(staged)).toBe(false)
 })
 
-it.each([
-  ['x64', 0x8664],
-  ['arm64', 0xaa64]
-])('reuses the checked native addon from a Windows %s host install', (arch, machine) => {
-  const { root, output, installed } = installedFixture(machine)
-  stageOrcadWindowsProcessTree(root, output, `win32-${arch}`, { platform: 'win32', arch })
-  expect(readFileSync(join(output, 'windows-process-tree.node'))).toEqual(readFileSync(installed))
-})
-
-it.each([
-  { platform: 'darwin', arch: 'x64' },
-  { platform: 'win32', arch: 'arm64' }
-])('does not reuse host installation for a different target: %j', (host) => {
-  const { root, output } = installedFixture()
-  expect(() => stageOrcadWindowsProcessTree(root, output, 'win32-x64', host)).toThrow(
-    'patched process reader'
-  )
-})
-
-it('requires the installed fallback to have the matching architecture and patch', () => {
-  const { root, output, installed } = installedFixture(0xaa64)
-  expect(() => stageOrcadWindowsProcessTree(root, output, 'win32-x64', windowsHost)).toThrow(
-    'machine 0xaa64'
-  )
-  writeFileSync(installed, 'ReadProcessMemory')
-  expect(() => stageOrcadWindowsProcessTree(root, output, 'win32-x64', windowsHost)).toThrow(
-    'patched process reader'
-  )
-  rmSync(installed)
-  expect(() => stageOrcadWindowsProcessTree(root, output, 'win32-x64', windowsHost)).toThrow(
-    'patched process reader'
-  )
-})
-
-it('prefers explicit architecture builds and refuses to mask a stale one', () => {
-  const { root, output, file, installed } = installedFixture()
-  const staged = Buffer.concat([readFileSync(installed), Buffer.from('staged')])
-  writeFileSync(file, staged)
-  stageOrcadWindowsProcessTree(root, output, 'win32-x64', windowsHost)
-  expect(readFileSync(join(output, 'windows-process-tree.node'))).toEqual(staged)
-  writeFileSync(file, 'ReadProcessMemory')
-  expect(() => stageOrcadWindowsProcessTree(root, output, 'win32-x64', windowsHost)).toThrow(
-    'patched process reader'
-  )
+it.each(branches)('stages a $name built with every reader patch', (branch) => {
+  const { stage, staged, source } = stageFrom(branch, null)
+  stage()
+  expect(readFileSync(staged)).toEqual(readFileSync(source))
 })

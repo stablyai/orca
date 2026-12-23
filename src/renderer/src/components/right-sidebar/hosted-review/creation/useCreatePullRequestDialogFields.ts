@@ -1,3 +1,5 @@
+import { hostedReviewBaseNeedsExactRefSupport } from '../../../../../../shared/source-control/hosted-review/hosted-review-refs'
+import { useGitHubImagePending } from '@/components/github/use-github-image-uploads'
 import {
   getWorkspaceJiraIssueKey,
   prefixJiraReviewTitle
@@ -8,9 +10,8 @@ import { resolveSourceControlAiForOperation } from '../../../../../../shared/sou
 import type {
   PullRequestFieldName,
   PullRequestFieldRevisions
-} from '@/store/slices/pull-request-generation'
+} from '@/store/slices/hosted-review/generation/pull-request-generation-state'
 import { resolveCreateReviewDefaultBaseRef } from './create-pull-request-base-ref-normalization'
-import { normalizeHostedReviewBaseRef as stripBaseRef } from '../../../../../../shared/source-control/hosted-review/hosted-review-refs'
 import { resolveCreateReviewSeedText } from '../../../../../../shared/source-control/hosted-review/hosted-review-create-seed'
 import {
   createInitialPullRequestFieldRevisions,
@@ -21,7 +22,7 @@ import {
 import { useCreatePullRequestFieldSeeding } from './use-create-pull-request-field-seeding'
 import { useCreatePullRequestBaseRefDiscovery } from './use-create-pull-request-base-ref-discovery'
 import { useCreatePullRequestFieldGeneration } from './use-create-pull-request-field-generation'
-import { runtimeTargetForOwnerEnvironment } from '@/runtime/runtime-client-target'
+import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 
 export function useCreatePullRequestDialogFields({
   open,
@@ -43,6 +44,7 @@ export function useCreatePullRequestDialogFields({
   generation
 }: UseCreatePullRequestDialogFieldsOptions) {
   // Key effects by host identity so fresh target objects cannot loop them.
+  const images = useGitHubImagePending()
   const hasTarget = targetInput !== null
   const targetEnvironmentId = targetInput?.kind === 'environment' ? targetInput.environmentId : null
   const target = useMemo(
@@ -85,6 +87,8 @@ export function useCreatePullRequestDialogFields({
   const hasExternalGeneration = Boolean(generation)
   const currentEligibilityKey =
     open && eligibility ? `${repoId}:${worktreeId ?? worktreePath}:${branch}` : null
+  const initializedFromEligibility =
+    currentEligibilityKey !== null && initializedEligibilityKey === currentEligibilityKey
   const jiraIssueKey =
     eligibility?.provider === 'github' || eligibility?.provider === 'gitlab'
       ? getWorkspaceJiraIssueKey(workspace)
@@ -140,8 +144,11 @@ export function useCreatePullRequestDialogFields({
       const currentRevisions = fieldRevisionsRef.current
       const nextFields = { base, title, body, draft }
       // Replace only fields unchanged since generation began.
-      if (currentRevisions.base === seedRevisions.base) {
-        nextFields.base = stripBaseRef(fields.base)
+      if (
+        currentRevisions.base === seedRevisions.base &&
+        !hostedReviewBaseNeedsExactRefSupport(base)
+      ) {
+        nextFields.base = fields.base.trim()
         setBase(nextFields.base)
         setBaseQuery('')
         setBaseResults([])
@@ -221,7 +228,7 @@ export function useCreatePullRequestDialogFields({
     handleGenerate,
     handleCancelGenerate
   } = useCreatePullRequestFieldGeneration({
-    open,
+    initializedFromEligibility,
     submitting,
     resolvedPullRequestAi,
     base,
@@ -230,7 +237,7 @@ export function useCreatePullRequestDialogFields({
     draft,
     worktreeId,
     worktreePath,
-    settings,
+    repo,
     target,
     eligibility,
     resolvedPrDefaults,
@@ -250,9 +257,11 @@ export function useCreatePullRequestDialogFields({
   })
 
   return {
+    imageUploadPending: images.pending,
+    imageUploadPendingRef: images.pendingRef,
+    onImageUploadPending: images.onPending,
     aiGenerationEnabled: sourceControlAiActionsVisible && resolvedPullRequestAi?.ok === true,
-    initializedFromEligibility:
-      currentEligibilityKey !== null && initializedEligibilityKey === currentEligibilityKey,
+    initializedFromEligibility,
     base,
     setBase: setUserBase,
     title,

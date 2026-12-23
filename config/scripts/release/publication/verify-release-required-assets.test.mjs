@@ -1,142 +1,307 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createHash } from 'node:crypto'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { gzipSync } from 'node:zlib'
+import { describe, expect, it } from 'vitest'
 import {
-  extractManifestAssetNames,
   getRequiredReleaseAssetNames,
   verifyRequiredReleaseAssets
 } from './verify-release-required-assets.mjs'
+import {
+  WINDOWS_ARM64_BLOCKMAP_ASSET,
+  WINDOWS_ARM64_BRIDGE_MANIFEST_ASSET,
+  WINDOWS_ARM64_INSTALLER_ASSET,
+  WINDOWS_ARM64_MANIFEST_ASSET,
+  WINDOWS_X64_BRIDGE_MANIFEST_ASSET,
+  WINDOWS_X64_MANIFEST_ASSET,
+  downloadCarryForwardWindowsArm64Assets
+} from './windows-arm64-carry-forward.mjs'
 
-function jsonResponse(body) {
+function makeBlockmap(installerSize, chunkCount = 2) {
+  const firstChunk = Math.floor(installerSize / chunkCount)
+  const sizes = Array.from({ length: chunkCount - 1 }, () => firstChunk)
+  sizes.push(installerSize - firstChunk * (chunkCount - 1))
+  const checksums = sizes.map((_, idx) => Buffer.from(`chunk-${idx}`).toString('base64'))
+  return gzipSync(
+    Buffer.from(
+      JSON.stringify({
+        version: '2',
+        files: [{ name: 'file', offset: 0, checksums, sizes }]
+      }),
+      'utf8'
+    )
+  )
+}
+
+function makeArm64Triple(version) {
+  const exeBytes = Buffer.from(`signed-arm64-installer-${version}`)
+  const sha512 = createHash('sha512').update(exeBytes).digest('base64')
+  const blockmapBytes = makeBlockmap(exeBytes.length)
+  const manifestLines = [
+    `version: ${version}`,
+    'files:',
+    `  - url: ${WINDOWS_ARM64_INSTALLER_ASSET}`,
+    `    sha512: ${sha512}`,
+    `    size: ${exeBytes.length}`,
+    `path: ${WINDOWS_ARM64_INSTALLER_ASSET}`,
+    `sha512: ${sha512}`,
+    "releaseDate: '2026-12-10T05:30:18.562Z'"
+  ]
+  const manifestBytes = Buffer.from(`${manifestLines.join('\n')}\n`, 'utf8')
+  return { sha512, exeBytes, blockmapBytes, manifestBytes }
+}
+
+function makeMockResponse(body, { status = 200, isJson = false } = {}) {
+  const buf = isJson ? Buffer.from(JSON.stringify(body), 'utf8') : Buffer.from(body)
   return {
-    ok: true,
-    status: 200,
-    statusText: 'OK',
-    json: vi.fn(async () => body),
-    text: vi.fn(async () => (typeof body === 'string' ? body : JSON.stringify(body)))
+    ok: status >= 200 && status < 300,
+    status,
+    statusText: status === 200 ? 'OK' : 'Error',
+    async json() {
+      return JSON.parse(buf.toString('utf8'))
+    },
+    async arrayBuffer() {
+      return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength)
+    }
   }
 }
 
-function releaseWithAssets(tag, assetNames) {
-  return {
-    tag_name: tag,
-    draft: true,
-    prerelease: false,
-    assets: assetNames.map((name, index) => ({
-      id: index + 1,
-      name,
-      state: 'uploaded',
-      size: 123
-    }))
-  }
-}
+describe('verify-release-required-assets', () => {
+  it('requires byte-identical stable*.yml bridge manifests and verifies carried-forward Windows ARM64 triples', async () => {
+    const tag = 'v1.4.306'
+    const triple = makeArm64Triple('1.4.304')
+    const requiredNames = getRequiredReleaseAssetNames(tag)
 
-afterEach(() => {
-  vi.unstubAllGlobals()
-})
+    expect(requiredNames).toContain(WINDOWS_X64_BRIDGE_MANIFEST_ASSET)
+    expect(requiredNames).toContain(WINDOWS_ARM64_BRIDGE_MANIFEST_ASSET)
 
-describe('getRequiredReleaseAssetNames', () => {
-  it('includes both mac updater ZIP names for the tag version', () => {
-    expect(getRequiredReleaseAssetNames('v1.4.27')).toEqual(
-      expect.arrayContaining([
-        'Orca-1.4.27-mac.zip',
-        'Orca-1.4.27-mac.zip.blockmap',
-        'Orca-1.4.27-arm64-mac.zip',
-        'Orca-1.4.27-arm64-mac.zip.blockmap'
-      ])
-    )
-  })
-
-  it('includes x64 and arm64 Linux assets', () => {
-    expect(getRequiredReleaseAssetNames('v1.4.27')).toEqual(
-      expect.arrayContaining([
-        'latest-linux-arm64.yml',
-        'orca-linux.AppImage',
-        'orca-linux-arm64.AppImage',
-        'orca-ide_1.4.27_amd64.deb',
-        'orca-ide_1.4.27_arm64.deb',
-        'orca-ide-1.4.27.x86_64.rpm',
-        'orca-ide-1.4.27.aarch64.rpm'
-      ])
-    )
-  })
-})
-
-describe('extractManifestAssetNames', () => {
-  it('extracts relative and absolute manifest asset names', () => {
-    expect(
-      extractManifestAssetNames(
-        [
-          'files:',
-          '  - url: Orca-1.4.27-arm64-mac.zip',
-          '  - url: https://example.com/downloads/orca-windows-setup.exe',
-          'path: orca-linux.AppImage'
-        ].join('\n')
-      )
-    ).toEqual(['Orca-1.4.27-arm64-mac.zip', 'orca-windows-setup.exe', 'orca-linux.AppImage'])
-  })
-})
-
-describe('verifyRequiredReleaseAssets', () => {
-  function releaseFetch(release, manifestAsset, manifestText) {
-    return vi.fn(async (url) => {
-      const releasesUrl = 'https://api.github.com/repos/stablyai/orca/releases'
-      if (url === `${releasesUrl}?per_page=100`) {
-        return jsonResponse([release])
+    const buildMockFetch = ({
+      overrideArm64Exe,
+      overrideArm64Blockmap,
+      overrideArm64Manifest,
+      overrideArm64BridgeManifest,
+      overrideX64BridgeManifest,
+      omitAssets = []
+    } = {}) => {
+      const assets = []
+      const bodies = new Map()
+      let nextId = 1
+      for (const name of requiredNames) {
+        if (omitAssets.includes(name)) {
+          continue
+        }
+        const id = nextId++
+        let body = Buffer.from(`dummy-${name}`)
+        if (name === 'latest-mac.yml') {
+          body = Buffer.from('version: 1.4.306\nminimumSystemVersion: 13.0.0\n')
+        } else if (
+          name === WINDOWS_X64_MANIFEST_ASSET ||
+          name === 'latest-linux.yml' ||
+          name === 'latest-linux-arm64.yml'
+        ) {
+          body = Buffer.from('version: 1.4.306\n')
+        } else if (name === WINDOWS_X64_BRIDGE_MANIFEST_ASSET) {
+          body = overrideX64BridgeManifest ?? Buffer.from('version: 1.4.306\n')
+        } else if (name === WINDOWS_ARM64_MANIFEST_ASSET) {
+          body = overrideArm64Manifest ?? triple.manifestBytes
+        } else if (name === WINDOWS_ARM64_BRIDGE_MANIFEST_ASSET) {
+          body = overrideArm64BridgeManifest ?? triple.manifestBytes
+        } else if (name === WINDOWS_ARM64_INSTALLER_ASSET) {
+          body = overrideArm64Exe ?? triple.exeBytes
+        } else if (name === WINDOWS_ARM64_BLOCKMAP_ASSET) {
+          body = overrideArm64Blockmap ?? triple.blockmapBytes
+        }
+        bodies.set(id, body)
+        assets.push({ id, name, size: body.length, state: 'uploaded' })
       }
-      if (url === `${releasesUrl}/assets/${manifestAsset.id}`) {
-        return jsonResponse(manifestText)
+      return async (url) => {
+        if (url.includes('/releases?')) {
+          return makeMockResponse([{ tag_name: tag, draft: true, prerelease: false, assets }], {
+            isJson: true
+          })
+        }
+        const match = /\/releases\/assets\/(\d+)$/.exec(url)
+        if (match && bodies.has(Number(match[1]))) {
+          return makeMockResponse(bodies.get(Number(match[1])))
+        }
+        return makeMockResponse('not found', { status: 404 })
       }
-      if (release.assets.some((asset) => url === `${releasesUrl}/assets/${asset.id}`)) {
-        return jsonResponse('version: 1.4.27\n')
-      }
-      throw new Error(`Unexpected release request: ${url}`)
+    }
+
+    const okResult = await verifyRequiredReleaseAssets({
+      repo: 'stablyai/orca',
+      tag,
+      token: 'test-token',
+      requireFreshWindowsArm64: false,
+      fetchImpl: buildMockFetch()
     })
-  }
-
-  it('fails when a manifest-referenced asset has not been uploaded', async () => {
-    const tag = 'v1.4.27'
-    const release = releaseWithAssets(tag, getRequiredReleaseAssetNames(tag))
-    const latestMacAsset = release.assets.find((asset) => asset.name === 'latest-mac.yml')
-    vi.stubGlobal(
-      'fetch',
-      releaseFetch(
-        release,
-        latestMacAsset,
-        [
-          'version: 1.4.27',
-          'files:',
-          '  - url: mac-updater-only.zip',
-          '    sha512: test',
-          'path: mac-updater-only.zip'
-        ].join('\n')
-      )
-    )
+    expect(okResult.windowsArm64).toEqual({
+      version: '1.4.304',
+      carriedForward: true,
+      sha512: triple.sha512,
+      size: triple.exeBytes.length
+    })
 
     await expect(
-      verifyRequiredReleaseAssets({ repo: 'stablyai/orca', tag, token: 'token' })
-    ).rejects.toThrow('Missing: mac-updater-only.zip')
+      verifyRequiredReleaseAssets({
+        repo: 'stablyai/orca',
+        tag,
+        token: 'test-token',
+        requireFreshWindowsArm64: true,
+        fetchImpl: buildMockFetch()
+      })
+    ).rejects.toThrow(/does not match v1\.4\.306/)
+
+    const wrongExe = Buffer.from(triple.exeBytes)
+    wrongExe[0] ^= 0xff
+    await expect(
+      verifyRequiredReleaseAssets({
+        repo: 'stablyai/orca',
+        tag,
+        token: 'test-token',
+        requireFreshWindowsArm64: false,
+        fetchImpl: buildMockFetch({ overrideArm64Exe: wrongExe })
+      })
+    ).rejects.toThrow(/sha512/)
+
+    await expect(
+      verifyRequiredReleaseAssets({
+        repo: 'stablyai/orca',
+        tag,
+        token: 'test-token',
+        requireFreshWindowsArm64: false,
+        fetchImpl: buildMockFetch({
+          overrideArm64Blockmap: makeBlockmap(triple.exeBytes.length + 7)
+        })
+      })
+    ).rejects.toThrow(/covers/)
+
+    await expect(
+      verifyRequiredReleaseAssets({
+        repo: 'stablyai/orca',
+        tag,
+        token: 'test-token',
+        fetchImpl: buildMockFetch({ omitAssets: [WINDOWS_X64_BRIDGE_MANIFEST_ASSET] })
+      })
+    ).rejects.toThrow(/Missing:.*stable\.yml/)
+
+    await expect(
+      verifyRequiredReleaseAssets({
+        repo: 'stablyai/orca',
+        tag,
+        token: 'test-token',
+        fetchImpl: buildMockFetch({ omitAssets: [WINDOWS_ARM64_BRIDGE_MANIFEST_ASSET] })
+      })
+    ).rejects.toThrow(/Missing:.*stable-arm64\.yml/)
+
+    await expect(
+      verifyRequiredReleaseAssets({
+        repo: 'stablyai/orca',
+        tag,
+        token: 'test-token',
+        fetchImpl: buildMockFetch({
+          overrideX64BridgeManifest: Buffer.from('version: 1.4.306\n\n')
+        })
+      })
+    ).rejects.toThrow(/stable\.yml is not byte-identical to latest\.yml/)
+
+    await expect(
+      verifyRequiredReleaseAssets({
+        repo: 'stablyai/orca',
+        tag,
+        token: 'test-token',
+        fetchImpl: buildMockFetch({
+          overrideArm64BridgeManifest: Buffer.concat([triple.manifestBytes, Buffer.from('\n')])
+        })
+      })
+    ).rejects.toThrow(/stable-arm64\.yml is not byte-identical to latest-arm64\.yml/)
   })
 
-  it('checks assets referenced by the Linux arm64 updater manifest', async () => {
-    const tag = 'v1.4.27'
-    const required = getRequiredReleaseAssetNames(tag)
-    const release = releaseWithAssets(tag, required)
-    const arm64Manifest = release.assets.find((asset) => asset.name === 'latest-linux-arm64.yml')
-    vi.stubGlobal(
-      'fetch',
-      releaseFetch(
-        release,
-        arm64Manifest,
-        [
-          'version: 1.4.27',
-          'files:',
-          '  - url: orca-linux-arm64.AppImage.blockmap',
-          'path: orca-linux-arm64.AppImage'
-        ].join('\n')
+  it('skips a bridge carry-forward candidate with mismatched stable-arm64.yml in favor of an earlier valid release', async () => {
+    const triple = makeArm64Triple('1.4.304')
+    const outDir = mkdtempSync(join(tmpdir(), 'orca-arm64-download-bridge-'))
+    try {
+      const mismatchedBytes = Buffer.concat([triple.manifestBytes, Buffer.from('\n')])
+      const baseAssets = [
+        {
+          id: 101,
+          name: WINDOWS_ARM64_INSTALLER_ASSET,
+          size: triple.exeBytes.length,
+          state: 'uploaded'
+        },
+        {
+          id: 102,
+          name: WINDOWS_ARM64_BLOCKMAP_ASSET,
+          size: triple.blockmapBytes.length,
+          state: 'uploaded'
+        },
+        {
+          id: 103,
+          name: WINDOWS_ARM64_MANIFEST_ASSET,
+          size: triple.manifestBytes.length,
+          state: 'uploaded'
+        }
+      ]
+      const releases = [
+        {
+          tag_name: 'v1.4.306',
+          draft: false,
+          prerelease: false,
+          assets: [
+            ...baseAssets,
+            {
+              id: 104,
+              name: WINDOWS_ARM64_BRIDGE_MANIFEST_ASSET,
+              size: mismatchedBytes.length,
+              state: 'uploaded'
+            }
+          ]
+        },
+        {
+          tag_name: 'v1.4.305',
+          draft: false,
+          prerelease: false,
+          assets: [
+            ...baseAssets,
+            {
+              id: 105,
+              name: WINDOWS_ARM64_BRIDGE_MANIFEST_ASSET,
+              size: triple.manifestBytes.length,
+              state: 'uploaded'
+            }
+          ]
+        }
+      ]
+      const assetBodies = new Map([
+        [101, triple.exeBytes],
+        [102, triple.blockmapBytes],
+        [103, triple.manifestBytes],
+        [104, mismatchedBytes],
+        [105, triple.manifestBytes]
+      ])
+      const result = await downloadCarryForwardWindowsArm64Assets({
+        repo: 'stablyai/orca',
+        targetTag: 'v1.4.307',
+        destDir: outDir,
+        token: 'test-token',
+        fetchImpl: async (url) => {
+          if (url.includes('/releases?')) {
+            return makeMockResponse(releases, { isJson: true })
+          }
+          const match = /\/releases\/assets\/(\d+)$/.exec(url)
+          if (match && assetBodies.has(Number(match[1]))) {
+            return makeMockResponse(assetBodies.get(Number(match[1])))
+          }
+          return makeMockResponse('not found', { status: 404 })
+        }
+      })
+      expect(result.sourceTag).toBe('v1.4.305')
+      expect(readFileSync(join(outDir, WINDOWS_ARM64_BRIDGE_MANIFEST_ASSET))).toEqual(
+        triple.manifestBytes
       )
-    )
-
-    await expect(
-      verifyRequiredReleaseAssets({ repo: 'stablyai/orca', tag, token: 'token' })
-    ).rejects.toThrow('Missing: orca-linux-arm64.AppImage.blockmap')
+    } finally {
+      rmSync(outDir, { recursive: true, force: true })
+    }
   })
 })

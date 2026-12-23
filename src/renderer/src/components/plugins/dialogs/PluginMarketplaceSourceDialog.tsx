@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { pluginCatalogGitCopy } from '../presentation/plugin-catalog-git-copy'
+import { useSubmitAttempt, useFieldError } from '@/components/ui/field-error'
+import { useRef, useState } from 'react'
 import { Loader2, RefreshCw, Trash2 } from 'lucide-react'
-import type { PluginMarketplaceHostSourceState } from '../../../../../preload/api-types'
-import { translate } from '@/i18n/i18n'
+import type { PluginMarketplaceHostSourceState } from '../../../../../preload/api/plugins/plugin-host-api'
+import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../ui/button'
 import { Badge } from '../../ui/badge'
 import {
@@ -14,6 +16,7 @@ import {
 } from '../../ui/dialog'
 import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
+import { managedCatalogLabel } from '../presentation/plugin-author'
 
 type PluginMarketplaceSourceDialogProps = {
   open: boolean
@@ -33,20 +36,27 @@ export function PluginMarketplaceSourceDialog({
   onOpenChange,
   onChanged
 }: PluginMarketplaceSourceDialogProps): React.JSX.Element {
+  const t = useTranslate()
+  const [attempted, setAttempted] = useSubmitAttempt(open)
   const urlRef = useRef<HTMLInputElement>(null)
   const [url, setUrl] = useState('')
   const [gitRef, setGitRef] = useState('main')
+  const refError = useFieldError(attempted && !gitRef.trim())
+  const urlError = useFieldError(attempted && !url.trim())
   const [busyAction, setBusyAction] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  useEffect(() => {
+  const [prevOpen, setPrevOpen] = useState(open)
+  if (prevOpen !== open) {
+    setPrevOpen(open)
     if (!open) {
       setBusyAction(null)
       setError(null)
     }
-  }, [open])
+  }
 
   const add = async (): Promise<void> => {
+    setAttempted(true)
     if (!url.trim() || !gitRef.trim() || busyAction) {
       return
     }
@@ -65,7 +75,7 @@ export function PluginMarketplaceSourceDialog({
       setError(
         sourceError(
           cause,
-          translate(
+          t(
             'auto.components.settings.PluginMarketplaceSourceDialog.addFailed',
             'Couldn’t add this catalog. Check the URL and ref.'
           )
@@ -84,13 +94,14 @@ export function PluginMarketplaceSourceDialog({
       await onChanged()
     } catch (cause) {
       setError(
-        sourceError(
-          cause,
-          translate(
-            'auto.components.settings.PluginMarketplaceSourceDialog.refreshFailed',
-            "Couldn't refresh this catalog. Try again."
+        pluginCatalogGitCopy(cause, t) ??
+          sourceError(
+            cause,
+            t(
+              'auto.components.settings.PluginMarketplaceSourceDialog.refreshFailed',
+              "Couldn't refresh this catalog. Try again."
+            )
           )
-        )
       )
     } finally {
       setBusyAction(null)
@@ -107,7 +118,7 @@ export function PluginMarketplaceSourceDialog({
       setError(
         sourceError(
           cause,
-          translate(
+          t(
             'auto.components.settings.PluginMarketplaceSourceDialog.removeFailed',
             'Could not remove this catalog.'
           )
@@ -131,28 +142,28 @@ export function PluginMarketplaceSourceDialog({
       >
         <DialogHeader>
           <DialogTitle>
-            {translate(
-              'auto.components.settings.PluginMarketplaceSourceDialog.title',
-              'Catalog sources'
-            )}
+            {t('auto.components.settings.PluginMarketplaceSourceDialog.title', 'Catalog sources')}
           </DialogTitle>
           <DialogDescription>
-            {translate(
+            {t(
               'auto.components.settings.PluginMarketplaceSourceDialog.description',
               'Git repositories that list plugins'
             )}
           </DialogDescription>
         </DialogHeader>
-        <div className="space-y-3 rounded-lg border border-border p-4">
+        <form
+          className="space-y-3 rounded-lg border border-border p-4"
+          onSubmit={(event) => {
+            event.preventDefault()
+            void add()
+          }}
+        >
           <div className="space-y-1">
             <Label htmlFor="plugin-marketplace-url">
-              {translate(
-                'auto.components.settings.PluginMarketplaceSourceDialog.urlLabel',
-                'Git URL'
-              )}
+              {t('auto.components.settings.PluginMarketplaceSourceDialog.urlLabel', 'Git URL')}
             </Label>
             <p className="text-xs text-muted-foreground">
-              {translate(
+              {t(
                 'auto.components.settings.PluginMarketplaceSourceDialog.urlDescription',
                 'HTTPS or SSH, with an orca-catalog.json'
               )}
@@ -161,23 +172,22 @@ export function PluginMarketplaceSourceDialog({
           <Input
             ref={urlRef}
             id="plugin-marketplace-url"
+            {...urlError.props}
             value={url}
             disabled={Boolean(busyAction)}
-            placeholder={translate(
+            placeholder={t(
               'auto.components.settings.PluginMarketplaceSourceDialog.urlPlaceholder',
               'https://git.example.com/team/plugins.git'
             )}
             onChange={(event) => setUrl(event.target.value)}
           />
+          {urlError.hint}
           <div className="space-y-1">
             <Label htmlFor="plugin-marketplace-ref">
-              {translate(
-                'auto.components.settings.PluginMarketplaceSourceDialog.refLabel',
-                'Git ref'
-              )}
+              {t('auto.components.settings.PluginMarketplaceSourceDialog.refLabel', 'Git ref')}
             </Label>
             <p className="text-xs text-muted-foreground">
-              {translate(
+              {t(
                 'auto.components.settings.PluginMarketplaceSourceDialog.refDescription',
                 'Branch, tag, or commit'
               )}
@@ -186,46 +196,27 @@ export function PluginMarketplaceSourceDialog({
           <div className="flex gap-2">
             <Input
               id="plugin-marketplace-ref"
+              {...refError.props}
               value={gitRef}
               disabled={Boolean(busyAction)}
               onChange={(event) => setGitRef(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') {
-                  void add()
-                }
-              }}
             />
-            <Button
-              className="w-28"
-              disabled={Boolean(busyAction) || !url.trim() || !gitRef.trim()}
-              onClick={() => void add()}
-            >
+            <Button type="submit" className="w-28" disabled={Boolean(busyAction)}>
               {busyAction === 'add' ? <Loader2 className="animate-spin" /> : null}
               {busyAction === 'add'
-                ? translate(
-                    'auto.components.settings.PluginMarketplaceSourceDialog.adding',
-                    'Adding…'
-                  )
-                : translate(
-                    'auto.components.settings.PluginMarketplaceSourceDialog.add',
-                    'Add source'
-                  )}
+                ? t('auto.components.settings.PluginMarketplaceSourceDialog.adding', 'Adding…')
+                : t('auto.components.settings.PluginMarketplaceSourceDialog.add', 'Add source')}
             </Button>
           </div>
-        </div>
+          {refError.hint}
+        </form>
         <div className="space-y-2">
           <p className="text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
-            {translate(
-              'auto.components.settings.PluginMarketplaceSourceDialog.configured',
-              'Sources'
-            )}
+            {t('auto.components.settings.PluginMarketplaceSourceDialog.configured', 'Sources')}
           </p>
           {sources.length === 0 ? (
             <p className="rounded-lg border border-dashed border-border px-4 py-5 text-center text-sm text-muted-foreground">
-              {translate(
-                'auto.components.settings.PluginMarketplaceSourceDialog.empty',
-                'No sources yet'
-              )}
+              {t('auto.components.settings.PluginMarketplaceSourceDialog.empty', 'No sources yet')}
             </p>
           ) : (
             <div className="overflow-hidden rounded-lg border border-border">
@@ -240,9 +231,13 @@ export function PluginMarketplaceSourceDialog({
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-medium">
                         {source.marketplace?.name ?? source.source.url}
-                        {source.official ? (
+                        {source.managed ? (
                           <Badge variant="outline" className="ml-2 align-middle">
-                            {translate(
+                            {managedCatalogLabel(source.managedByTeams ?? [], t)}
+                          </Badge>
+                        ) : source.official ? (
+                          <Badge variant="outline" className="ml-2 align-middle">
+                            {t(
                               'auto.components.settings.PluginMarketplaceSourceDialog.official',
                               'Official'
                             )}
@@ -251,7 +246,7 @@ export function PluginMarketplaceSourceDialog({
                       </p>
                       {source.marketplace ? (
                         <p className="text-xs text-muted-foreground">
-                          {translate(
+                          {t(
                             'auto.components.settings.PluginMarketplaceSourceDialog.owner',
                             'Owner: {{value0}}',
                             { value0: source.marketplace.owner }
@@ -266,7 +261,7 @@ export function PluginMarketplaceSourceDialog({
                           className="truncate font-mono text-[11px] text-muted-foreground"
                           title={source.marketplace.resolvedCommit}
                         >
-                          {translate(
+                          {t(
                             'auto.components.settings.PluginMarketplaceSourceDialog.pinnedCommit',
                             'Pinned at {{value0}}',
                             { value0: source.marketplace.resolvedCommit.slice(0, 10) }
@@ -275,10 +270,11 @@ export function PluginMarketplaceSourceDialog({
                       ) : null}
                       {source.stale ? (
                         <p className="mt-1 text-xs text-destructive">
-                          {translate(
-                            'auto.components.settings.PluginMarketplaceSourceDialog.stale',
-                            'Couldn’t refresh. May be out of date.'
-                          )}
+                          {pluginCatalogGitCopy(source.error, t) ??
+                            t(
+                              'auto.components.settings.PluginMarketplaceSourceDialog.stale',
+                              'Couldn’t refresh. May be out of date.'
+                            )}
                         </p>
                       ) : null}
                     </div>
@@ -286,7 +282,7 @@ export function PluginMarketplaceSourceDialog({
                       variant="ghost"
                       size="icon-xs"
                       disabled={Boolean(busyAction)}
-                      aria-label={translate(
+                      aria-label={t(
                         'auto.components.settings.PluginMarketplaceSourceDialog.refreshLabel',
                         'Refresh {{value0}}',
                         { value0: source.marketplace?.name ?? source.source.url }
@@ -295,12 +291,12 @@ export function PluginMarketplaceSourceDialog({
                     >
                       <RefreshCw className={refreshing ? 'animate-spin' : undefined} />
                     </Button>
-                    {!source.official ? (
+                    {!source.official && !source.managed ? (
                       <Button
                         variant="ghost"
                         size="icon-xs"
                         disabled={Boolean(busyAction)}
-                        aria-label={translate(
+                        aria-label={t(
                           'auto.components.settings.PluginMarketplaceSourceDialog.removeLabel',
                           'Remove {{value0}}',
                           { value0: source.marketplace?.name ?? source.source.url }
@@ -327,7 +323,7 @@ export function PluginMarketplaceSourceDialog({
             disabled={Boolean(busyAction)}
             onClick={() => onOpenChange(false)}
           >
-            {translate('auto.components.settings.PluginMarketplaceSourceDialog.done', 'Done')}
+            {t('auto.components.settings.PluginMarketplaceSourceDialog.done', 'Done')}
           </Button>
         </DialogFooter>
       </DialogContent>

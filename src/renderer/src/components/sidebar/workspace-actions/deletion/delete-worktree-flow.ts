@@ -1,17 +1,18 @@
-import { useAppStore } from '@/store'
-import { getAllWorktreesFromState, getWorktreeOnHostFromState } from '@/store/selectors'
-import { toWorktreeRemovalTarget } from '../../../../../../shared/worktree/removal'
-import { findRepoForHost } from '@/store/slices/repo-host-identity'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { useAppStore } from '@/store/index'
+import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
+import { getWorktreeOnHostFromState } from '@/store/workspaces/selection/worktree-on-host-selector'
+import { findRepoForHost } from '@/store/repos/repo-host-identity'
 import {
   showNoDeletableWorkspacesToast,
   showWorkspaceListChangedToast
 } from '../../worktree-list/listing/stale-workspace-list-toast'
 import { getWorkspaceDeleteLineage } from './workspace-delete-lineage'
 import { resolveSshWorkspaceForget } from './ssh-workspace-forget-resolution'
-import { resolveWorktreeOperationRouteForHost } from '@/lib/worktree-operation-route'
-import { isPairedWebClientWindow } from '@/lib/desktop-window-chrome'
-import { parseWorkspaceKey } from '../../../../../../shared/workspace-scope'
-import { getWorktreeExecutionHostId } from '../../../../../../shared/execution-host'
+import { resolveWorktreeOperationRouteForHost } from '@/lib/workspace/ownership/worktree-operation-route'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { getWorktreeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import {
   resolveWorktreeBatchDeleteTargets,
   toWorktreeDeleteIdentities,
@@ -20,7 +21,10 @@ import {
   type WorktreeDeleteOptions
 } from './worktree-delete-request'
 import { runWorktreeDeletesInParallel } from './worktree-delete-execution'
-import { runWorktreeDeleteWithToast } from './run-worktree-delete-with-toast'
+import {
+  openWslOfflineWorkspaceForget,
+  wslOfflineWorkspaceDistro
+} from './wsl-offline-workspace-forget'
 import { collectRemovalUnsavedFiles } from '@/components/editor/save/flush/removal-unsaved-editor-files'
 
 /** Standard Git-worktree deletion funnel; stale record/instance guards precede confirmation preferences. */
@@ -64,6 +68,12 @@ export function runWorktreeDelete(worktreeId: string, options: WorktreeDeleteOpt
     : matchingRepos.length === 1
       ? matchingRepos[0]
       : null
+  // An offline workspace's files can't be reached from Windows; Orca can only forget it.
+  const offlineDistro = isPairedWebClientWindow() ? null : wslOfflineWorkspaceDistro(state, target)
+  if (offlineDistro) {
+    openWslOfflineWorkspaceForget(state, target, offlineDistro)
+    return
+  }
   const sshResolution = isPairedWebClientWindow()
     ? { kind: 'not-ssh' as const }
     : resolveSshWorkspaceForget({
@@ -88,16 +98,17 @@ export function runWorktreeDelete(worktreeId: string, options: WorktreeDeleteOpt
 
   const deleteLineage = getWorkspaceDeleteLineage(
     target,
-    getAllWorktreesFromState(state),
+    getIndexedAllWorktrees(selectWorktreesByRepo(state)),
     state.worktreeLineageById
   )
   const hasLineageChildren = deleteLineage.descendants.length > 0
   // Skip-confirm preferences never authorize discarding unsaved editor text.
   const skipConfirm =
+    !target.taskFolderRoot &&
     (state.settings?.skipDeleteWorktreeConfirm ?? false) &&
     collectRemovalUnsavedFiles(useAppStore.getState, [target]).length === 0
   if (skipConfirm && !hasLineageChildren) {
-    void runWorktreeDeleteWithToast(toWorktreeRemovalTarget(target), target.displayName)
+    void runWorktreeDeletesInParallel([target])
     return
   }
   state.openModal('delete-worktree', {
@@ -105,7 +116,11 @@ export function runWorktreeDelete(worktreeId: string, options: WorktreeDeleteOpt
     worktreeDeleteIdentities: toWorktreeDeleteIdentities([target]),
     ...(hasLineageChildren
       ? {
-          lineageDeleteIdentities: toWorktreeDeleteIdentities(deleteLineage.deleteAllTargets)
+          lineageDeleteIdentities: toWorktreeDeleteIdentities(deleteLineage.deleteAllTargets),
+          lineagePreserveIdentities: toWorktreeDeleteIdentities([
+            target,
+            ...deleteLineage.descendants
+          ])
         }
       : {}),
     ...(hasLineageChildren ? { allowSkipConfirm: false } : {})
@@ -138,12 +153,20 @@ export function runWorktreeBatchDelete(
     }
   }
 
+  if (targets.length === 1 && !isPairedWebClientWindow()) {
+    const offlineDistro = wslOfflineWorkspaceDistro(state, targets[0])
+    if (offlineDistro) {
+      openWslOfflineWorkspaceForget(state, targets[0], offlineDistro)
+      return true
+    }
+  }
+
   // Bulk removal can destroy multiple directories; retain explicit confirmation.
   const singleTargetLineage =
     targets.length === 1
       ? getWorkspaceDeleteLineage(
           targets[0],
-          getAllWorktreesFromState(state),
+          getIndexedAllWorktrees(selectWorktreesByRepo(state)),
           state.worktreeLineageById
         )
       : null
@@ -151,6 +174,7 @@ export function runWorktreeBatchDelete(
   const skipConfirm =
     !options.forceConfirm &&
     targets.length === 1 &&
+    !targets[0].taskFolderRoot &&
     !singleTargetHasLineageChildren &&
     (state.settings?.skipDeleteWorktreeConfirm ?? false) &&
     collectRemovalUnsavedFiles(useAppStore.getState, targets).length === 0
@@ -173,7 +197,11 @@ export function runWorktreeBatchDelete(
         ? {
             lineageDeleteIdentities: toWorktreeDeleteIdentities(
               singleTargetLineage.deleteAllTargets
-            )
+            ),
+            lineagePreserveIdentities: toWorktreeDeleteIdentities([
+              targets[0],
+              ...singleTargetLineage.descendants
+            ])
           }
         : {}),
       ...(options.forceConfirm || singleTargetHasLineageChildren

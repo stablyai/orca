@@ -9,21 +9,27 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { useAppStore } from '@/store'
-import { translate } from '@/i18n/i18n'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-import { parseExecutionHostId, type ExecutionHostId } from '../../../../../../shared/execution-host'
+import {
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
 import { runSleepWorktrees } from './sleep-worktree-flow'
-import { selectExecutionHostDisplayLabel } from '@/lib/execution-host-display-label'
+import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
+import { appStoreActions } from '@/store/actions'
 
 function readStrings(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((entry) => typeof entry === 'string') : []
 }
 
 const SleepTwinWorkspaceDialog = React.memo(function SleepTwinWorkspaceDialog() {
+  const t = useTranslate()
   useUiLanguageRevision()
-  const activeModal = useAppStore((s) => s.activeModal)
-  const modalData = useAppStore((s) => s.modalData)
-  const closeModal = useAppStore((s) => s.closeModal)
+  const activeModal = useAppStoreKey('activeModal')
+  const modalData = useAppStoreKey('modalData')
+  const closeModal = appStoreActions.closeModal
   const isOpen = activeModal === 'confirm-sleep-twin'
   const worktreeIds = useMemo(() => readStrings(modalData.worktreeIds), [modalData.worktreeIds])
   const hostIds = useMemo(
@@ -56,10 +62,10 @@ const SleepTwinWorkspaceDialog = React.memo(function SleepTwinWorkspaceDialog() 
       <DialogContent className="max-w-sm sm:max-w-sm" showCloseButton={false}>
         <DialogHeader>
           <DialogTitle>
-            {translate('auto.components.sidebar.SleepTwinWorkspaceDialog.title', 'Sleep Workspace')}
+            {t('auto.components.sidebar.SleepTwinWorkspaceDialog.title', 'Sleep Workspace')}
           </DialogTitle>
           <DialogDescription>
-            {translate(
+            {t(
               'auto.components.sidebar.SleepTwinWorkspaceDialog.alsoSleeps',
               'Also sleeps the copy on {{hosts}}',
               { hosts: hostLabels }
@@ -68,10 +74,10 @@ const SleepTwinWorkspaceDialog = React.memo(function SleepTwinWorkspaceDialog() 
         </DialogHeader>
         <DialogFooter>
           <Button variant="outline" onClick={() => handleOpenChange(false)}>
-            {translate('auto.components.sidebar.SleepTwinWorkspaceDialog.cancel', 'Cancel')}
+            {t('auto.components.sidebar.SleepTwinWorkspaceDialog.cancel', 'Cancel')}
           </Button>
           <Button onClick={handleConfirm}>
-            {translate('auto.components.sidebar.SleepTwinWorkspaceDialog.confirm', 'Sleep')}
+            {t('auto.components.sidebar.SleepTwinWorkspaceDialog.confirm', 'Sleep')}
           </Button>
         </DialogFooter>
       </DialogContent>

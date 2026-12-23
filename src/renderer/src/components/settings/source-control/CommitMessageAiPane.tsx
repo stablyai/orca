@@ -1,7 +1,7 @@
-import { useRef } from 'react'
+import { useMemo, useRef } from 'react'
 import type React from 'react'
-import type { GlobalSettings } from '../../../../../shared/global-settings-types'
-import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type {
   SourceControlAiSettingsPatch,
@@ -21,17 +21,27 @@ import {
   type CommitMessageModelCapability
 } from '../../../../../shared/source-control/ai/generation/commit-message-agent-spec'
 import { getCommitMessageModelDiscoveryHostKeyForScope } from '../../../../../shared/source-control/ai/generation/commit-message-host-key'
-import { getRuntimeGitScope } from '../../../runtime/runtime-git-client-context'
+import { getRuntimeGitScope } from '../../../runtime/source-control/git/runtime-git-client-context'
 import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { CustomAgentCommandField } from './CustomAgentCommandField'
 import { Label } from '../../ui/label'
 import { Switch } from '../../ui/switch'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
+import { SettingsGroup } from '../section-layout/SettingsGroup'
+
+const RESOLVED_WRITE_QUEUE = Promise.resolve()
+import { SOURCE_CONTROL_AI_SETTINGS_SECTION_ID } from './source-control-ai-settings-targets'
 import { SourceControlAiActionRecipeDefaults } from './SourceControlAiActionRecipeDefaults'
-import { matchesSettingsSearch } from '../search/settings-search'
+import { matchesSettingsSearch, type SettingsSearchEntry } from '../search/settings-search'
+import { searchKeywordTranslator } from '../search/settings-search-keywords'
 import { getSettingOwnershipSummary } from '../page/setting-ownership'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { HostedReviewCreationDefaults } from './HostedReviewCreationDefaults'
+import {
+  getHostedReviewCreationDefaultsSearchEntry,
+  getShowSourceControlAiActionsSearchEntry
+} from './commit-message-ai-search'
 
 type CommitMessageAiPaneProps = {
   settings: GlobalSettings
@@ -90,12 +100,12 @@ export function CommitMessageAiPane({
   customPromptDiscardSignal,
   settingsSearchQuery
 }: CommitMessageAiPaneProps): React.JSX.Element {
-  const storeSearchQuery = useAppStore((s) => s.settingsSearchQuery)
+  const t = useTranslate()
+  const storeSearchQuery = useAppStoreKey('settingsSearchQuery')
   const searchQuery = settingsSearchQuery ?? storeSearchQuery
   const config = readSettings(settings)
-  const ownership = getSettingOwnershipSummary('sourceControlAiDefaults')
-  const settingsWriteQueueRef = useRef<Promise<void>>(undefined!)
-  settingsWriteQueueRef.current ??= Promise.resolve()
+  const ownership = getSettingOwnershipSummary('sourceControlAiDefaults', t)
+  const settingsWriteQueueRef = useRef<Promise<void>>(RESOLVED_WRITE_QUEUE)
 
   const localWriteConfig = (patch: SourceControlAiSettingsPatch): Promise<void> => {
     const next = settingsWriteQueueRef.current
@@ -150,56 +160,72 @@ export function CommitMessageAiPane({
       (actionId) => config.actions?.[actionId]?.agentId === CUSTOM_AGENT_ID
     )
 
-  if (
-    matchesSettingsSearch(searchQuery, {
-      title: translate(
-        'auto.components.settings.CommitMessageAiPane.d5b45a3628',
-        'Show Source Control AI actions'
-      ),
-      description: translate(
-        'auto.components.settings.CommitMessageAiPane.7bcad2b200',
-        'Adds action recipes for Source Control commit, pull request, branch-name, and fix actions.'
+  const showSourceControlAiActionsSearchEntry = getShowSourceControlAiActionsSearchEntry()
+  const customCommandSearchEntry = useMemo((): SettingsSearchEntry => {
+    const translateSearchKeyword = searchKeywordTranslator(t)
+    return {
+      title: t('auto.components.settings.CommitMessageAiPane.47e45cbd5a', 'Custom command'),
+      description: t(
+        'auto.components.settings.CommitMessageAiPane.1ef29f8c29',
+        'Command line Orca runs when a text recipe uses Custom command.'
       ),
       keywords: [
-        translate('auto.components.settings.CommitMessageAiPane.0b7eafe55f', 'ai'),
-        translate('auto.components.settings.CommitMessageAiPane.ca433708cb', 'commit'),
-        translate('auto.components.settings.CommitMessageAiPane.8cd2be0948', 'message'),
-        translate('auto.components.settings.CommitMessageAiPane.34d0348e34', 'generate'),
-        translate('auto.components.settings.CommitMessageAiPane.4ec89c319e', 'agent'),
-        translate('auto.components.settings.CommitMessageAiPane.d54c64163d', 'enabled')
+        ...translateSearchKeyword(
+          'auto.components.settings.CommitMessageAiPane.25350d670f',
+          'custom'
+        ),
+        ...translateSearchKeyword(
+          'auto.components.settings.CommitMessageAiPane.54038660e0',
+          'command'
+        ),
+        ...translateSearchKeyword('auto.components.settings.CommitMessageAiPane.407d28bde6', 'cli'),
+        ...translateSearchKeyword(
+          'auto.components.settings.CommitMessageAiPane.1df7d71313',
+          'binary'
+        ),
+        ...translateSearchKeyword(
+          'auto.components.settings.CommitMessageAiPane.a69e1fe91a',
+          'prompt'
+        ),
+        ...translateSearchKeyword(
+          'auto.components.settings.CommitMessageAiPane.fc1a525fa5',
+          'placeholder'
+        )
       ]
-    })
-  ) {
+    }
+  }, [t])
+
+  if (matchesSettingsSearch(searchQuery, showSourceControlAiActionsSearchEntry)) {
     sections.push(
       <SearchableSetting
         key="enabled"
-        title={translate(
+        title={t(
           'auto.components.settings.CommitMessageAiPane.d5b45a3628',
           'Show Source Control AI actions'
         )}
-        description={translate(
+        description={t(
           'auto.components.settings.CommitMessageAiPane.7bcad2b200',
           'Adds action recipes for Source Control commit, pull request, branch-name, and fix actions.'
         )}
-        keywords={['ai', 'commit', 'message', 'generate', 'agent', 'enabled']}
-        className="flex items-center justify-between gap-4 py-2"
+        keywords={showSourceControlAiActionsSearchEntry.keywords}
+        className="flex items-center justify-between gap-4 py-3"
       >
         <div className="space-y-1">
           <Label>
-            {translate(
+            {t(
               'auto.components.settings.CommitMessageAiPane.d5b45a3628',
               'Show Source Control AI actions'
             )}
           </Label>
           <p className="text-xs text-muted-foreground">
-            {translate(
+            {t(
               'auto.components.settings.CommitMessageAiPane.2339a89104',
-              'Adds AI buttons that run the selected agent with the command template for that action.'
+              'Show buttons that run the selected agent with each action’s template.'
             )}
           </p>
         </div>
         <Switch
-          aria-label={translate(
+          aria-label={t(
             'auto.components.settings.CommitMessageAiPane.d5b45a3628',
             'Show Source Control AI actions'
           )}
@@ -214,7 +240,6 @@ export function CommitMessageAiPane({
     <SourceControlAiActionRecipeDefaults
       key="action-recipes"
       config={config}
-      defaultTuiAgent={settings.defaultTuiAgent}
       customPromptDiscardSignal={customPromptDiscardSignal}
       onCustomPromptDirtyChange={onCustomPromptDirtyChange}
       searchQuery={searchQuery}
@@ -224,39 +249,18 @@ export function CommitMessageAiPane({
 
   if (
     config.enabled &&
-    (customCommandInUse ||
-      matchesSettingsSearch(searchQuery, {
-        title: translate(
-          'auto.components.settings.CommitMessageAiPane.47e45cbd5a',
-          'Custom command'
-        ),
-        description: translate(
-          'auto.components.settings.CommitMessageAiPane.1ef29f8c29',
-          'Command line Orca runs when a text recipe uses Custom command.'
-        ),
-        keywords: [
-          translate('auto.components.settings.CommitMessageAiPane.25350d670f', 'custom'),
-          translate('auto.components.settings.CommitMessageAiPane.54038660e0', 'command'),
-          translate('auto.components.settings.CommitMessageAiPane.407d28bde6', 'cli'),
-          translate('auto.components.settings.CommitMessageAiPane.1df7d71313', 'binary'),
-          translate('auto.components.settings.CommitMessageAiPane.a69e1fe91a', 'prompt'),
-          translate('auto.components.settings.CommitMessageAiPane.fc1a525fa5', 'placeholder')
-        ]
-      }))
+    (customCommandInUse || matchesSettingsSearch(searchQuery, customCommandSearchEntry))
   ) {
     sections.push(
       <SearchableSetting
         key="custom-command"
-        title={translate(
-          'auto.components.settings.CommitMessageAiPane.47e45cbd5a',
-          'Custom command'
-        )}
-        description={translate(
+        title={t('auto.components.settings.CommitMessageAiPane.47e45cbd5a', 'Custom command')}
+        description={t(
           'auto.components.settings.CommitMessageAiPane.1ef29f8c29',
           'Command line Orca runs when a text recipe uses Custom command.'
         )}
-        keywords={['custom', 'command', 'cli', 'binary', 'prompt', 'placeholder']}
-        className="space-y-2 py-2"
+        keywords={customCommandSearchEntry.keywords}
+        className="space-y-2 py-3"
       >
         <CustomAgentCommandField
           id="source-control-ai-custom-command"
@@ -269,26 +273,7 @@ export function CommitMessageAiPane({
 
   if (
     config.enabled &&
-    matchesSettingsSearch(searchQuery, {
-      title: translate(
-        'auto.components.settings.CommitMessageAiPane.2dafc7646e',
-        'Hosted-review creation defaults'
-      ),
-      description: translate(
-        'auto.components.settings.CommitMessageAiPane.e9d46a544d',
-        'Defaults used when the hosted-review composer opens.'
-      ),
-      keywords: [
-        translate('auto.components.settings.CommitMessageAiPane.19e10a12bb', 'hosted review'),
-        translate('auto.components.settings.CommitMessageAiPane.b388463881', 'pull request'),
-        translate('auto.components.settings.CommitMessageAiPane.fdee745b87', 'merge request'),
-        translate('auto.components.settings.CommitMessageAiPane.02bab6542c', 'pr'),
-        translate('auto.components.settings.CommitMessageAiPane.ebed4d2a29', 'draft'),
-        translate('auto.components.settings.CommitMessageAiPane.6c84ba6de3', 'template'),
-        translate('auto.components.settings.CommitMessageAiPane.34d0348e34', 'generate'),
-        translate('auto.components.settings.CommitMessageAiPane.2c5436c018', 'open')
-      ]
-    })
+    matchesSettingsSearch(searchQuery, getHostedReviewCreationDefaultsSearchEntry())
   ) {
     const prDefaults = config.prCreationDefaults ?? {}
     sections.push(
@@ -302,20 +287,18 @@ export function CommitMessageAiPane({
 
   return (
     <div
-      id="source-control-ai-settings"
-      data-settings-section="source-control-ai-settings"
-      className="space-y-4 border-t border-border/40 pt-4"
+      id={SOURCE_CONTROL_AI_SETTINGS_SECTION_ID}
+      data-settings-section={SOURCE_CONTROL_AI_SETTINGS_SECTION_ID}
     >
-      <div className="space-y-0.5">
-        <h3 className="text-sm font-semibold">
-          {translate(
-            'auto.components.settings.CommitMessageAiPane.ad66ff886d',
-            'Source Control AI defaults'
-          )}
-        </h3>
-        <p className="text-xs text-muted-foreground">{ownership.description}</p>
-      </div>
-      {sections}
+      <SettingsGroup
+        title={t(
+          'auto.components.settings.CommitMessageAiPane.ad66ff886d',
+          'Source Control AI defaults'
+        )}
+        description={ownership.description}
+      >
+        {sections}
+      </SettingsGroup>
     </div>
   )
 }

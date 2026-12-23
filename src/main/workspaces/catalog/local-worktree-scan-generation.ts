@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { WorktreeCatalogVersion } from '../../../shared/worktree/catalog-version'
+import type { WorktreeCatalogVersion } from '../../../shared/worktree/catalog/catalog-version'
 
 const generationByRepoId = new Map<string, number>()
 let generationSequence = 0
@@ -25,13 +25,49 @@ export function getLocalWorktreeScanGeneration(repoId: string): number {
   return generation
 }
 
+const routeInputListeners = new Set<() => void>()
+const forgottenRepoListeners = new Set<(repoId: string) => void>()
+let routeInputsRevision = 0
+let routeInputNotificationQueued = false
+
+/** Repo, project and runtime-setting writes change which route runs a repo's Git; listeners run after the write. */
+export function onWorktreeRouteInputsChanged(listener: () => void): void {
+  routeInputListeners.add(listener)
+}
+
+export function onLocalWorktreeScanGenerationForgotten(listener: (repoId: string) => void): void {
+  forgottenRepoListeners.add(listener)
+}
+
+/** Advances synchronously so readers never trust a route snapshot taken before the write. */
+export function getWorktreeRouteInputsRevision(): number {
+  return routeInputsRevision
+}
+
+export function markWorktreeRouteInputsChanged(): void {
+  routeInputsRevision += 1
+  if (routeInputListeners.size > 0 && !routeInputNotificationQueued) {
+    routeInputNotificationQueued = true
+    queueMicrotask(() => {
+      routeInputNotificationQueued = false
+      for (const listener of routeInputListeners) {
+        listener()
+      }
+    })
+  }
+}
+
 export function bumpLocalWorktreeScanGeneration(repoId: string): void {
   generationByRepoId.set(repoId, ++generationSequence)
   mutationRevision += 1
+  markWorktreeRouteInputsChanged()
 }
 
 export function forgetLocalWorktreeScanGeneration(repoId: string): void {
   generationByRepoId.delete(repoId)
+  for (const listener of forgottenRepoListeners) {
+    listener(repoId)
+  }
 }
 
 export function retireLocalWorktreeScanGeneration(repoId: string): void {
@@ -46,12 +82,6 @@ export function getWorktreeScanMutationRevision(): number {
 
 export function isLocalWorktreeScanGenerationCurrent(repoId: string, generation: number): boolean {
   return getLocalWorktreeScanGeneration(repoId) === generation
-}
-
-export function resetLocalWorktreeScanGenerationsForTests(): void {
-  generationSequence += 1
-  mutationRevision += 1
-  generationByRepoId.clear()
 }
 
 export function _getLocalWorktreeScanGenerationCacheSize(): number {

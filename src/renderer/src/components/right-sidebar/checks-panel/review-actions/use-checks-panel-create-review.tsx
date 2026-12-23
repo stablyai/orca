@@ -1,25 +1,27 @@
 import { useCallback } from 'react'
 import { toast } from 'sonner'
 import { formatCreateError } from '../../hosted-review/creation/create-pull-request-review-copy'
+import { localizedCreateException } from '../../hosted-review/provider-actions/hosted-review-create-failure-copy'
 import {
+  hostedReviewBaseMatchesHead,
   normalizeHostedReviewBaseRef as stripBaseRef,
   normalizeHostedReviewHeadRef
 } from '../../../../../../shared/source-control/hosted-review/hosted-review-refs'
 import { hostedReviewProviderSupportsDraft } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
-import type { ChecksPanelReviewState } from '../use-checks-panel-review-state'
-import type { ChecksPanelControllerState } from '../use-checks-panel-controller-state'
-import type { ChecksPanelComposerState } from '../use-checks-panel-composer-state'
+import type { ChecksPanelReviewState } from '../review-state/use-checks-panel-review-state'
+import type { ChecksPanelControllerState } from '../panel/use-checks-panel-controller-state'
+import type { ChecksPanelComposerState } from './use-checks-panel-composer-state'
 import type { ChecksPanelBranchActionsState } from './use-checks-panel-branch-actions'
-import { clearPullRequestGenerationRequiresPushBeforeCreate } from '@/store/slices/pull-request-generation'
+import { clearPullRequestGenerationRequiresPushBeforeCreate } from '@/store/slices/hosted-review/generation/pull-request-generation'
 import { translate } from '@/i18n/i18n'
-import type { PullRequestGenerationFields } from '@/store/slices/pull-request-generation'
+import type { PullRequestGenerationFields } from '@/store/slices/hosted-review/generation/pull-request-generation-state'
 import { useGenerateBeforeCreatePullRequest } from '../../hosted-review/creation/use-generate-before-create-pull-request'
 import { createdReviewIsForeground } from '../../hosted-review/creation/created-review-foreground'
 import {
   useChecksPanelCreatedReview,
   type ChecksPanelCreatedReviewInput
 } from './use-checks-panel-created-review'
-import { openAppHttpLink } from '@/lib/app-http-link-open'
+import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
 type ChecksPanelCreateReviewInput = ChecksPanelCreatedReviewInput &
   Pick<
@@ -39,7 +41,6 @@ type ChecksPanelCreateReviewInput = ChecksPanelCreatedReviewInput &
     | 'createPrInFlightRef'
     | 'createStackedHostedReview'
     | 'mountedRef'
-    | 'ownerSettings'
     | 'panelContextKey'
     | 'panelContextKeyRef'
     | 'setCreatePrError'
@@ -47,7 +48,10 @@ type ChecksPanelCreateReviewInput = ChecksPanelCreatedReviewInput &
     | 'setIsCreatingPr'
     | 'updatePullRequestGenerationRecord'
   > &
-  Pick<ChecksPanelComposerState, 'prBase' | 'prBody' | 'prDraft' | 'prGenerating' | 'prTitle'> &
+  Pick<
+    ChecksPanelComposerState,
+    'prImageUploadPendingRef' | 'prBase' | 'prBody' | 'prDraft' | 'prGenerating' | 'prTitle'
+  > &
   Pick<ChecksPanelComposerState, 'handleGeneratePullRequestFields' | 'prAiGenerationEnabled'> &
   Pick<
     ChecksPanelComposerState,
@@ -70,11 +74,11 @@ export function useChecksPanelCreateReview(model: ChecksPanelCreateReviewInput) 
     hostedReviewCreateCopy,
     hostedReviewCreateProvider,
     hostedReviewCreation,
-    ownerSettings,
     panelContextKey,
     panelContextKeyRef,
     prAiGenerationEnabled,
     prBase,
+    prImageUploadPendingRef,
     prBody,
     prCreationDefaults,
     prDraft,
@@ -114,8 +118,12 @@ export function useChecksPanelCreateReview(model: ChecksPanelCreateReviewInput) 
           setCreatePrError(message)
         }
       }
+      if (prImageUploadPendingRef.current) {
+        return
+      }
       const fields = generated ?? { base: prBase, title: prTitle, body: prBody, draft: prDraft }
-      const base = stripBaseRef(fields.base).trim()
+      const base = fields.base.trim()
+      const baseBranch = stripBaseRef(base)
       const title = fields.title.trim()
       const worktreePath = activeWorktreePath ?? repo.path
       const invalidFieldsError = !title
@@ -126,7 +134,7 @@ export function useChecksPanelCreateReview(model: ChecksPanelCreateReviewInput) 
               value0: hostedReviewCreateCopy.reviewLabel
             }
           )
-        : !base || stripBaseRef(base).toLowerCase() === stripBaseRef(branch).toLowerCase()
+        : !baseBranch || hostedReviewBaseMatchesHead(base, branch)
           ? translate(
               'auto.components.right.sidebar.SourceControl.ae743199cd',
               'Choose a different base branch before creating a {{value0}}.',
@@ -172,6 +180,9 @@ export function useChecksPanelCreateReview(model: ChecksPanelCreateReviewInput) 
           draft: fields.draft && hostedReviewProviderSupportsDraft(hostedReviewCreateProvider),
           worktreePath,
           useTemplate: prCreationDefaults.useTemplate
+        }
+        if (prImageUploadPendingRef.current) {
+          return
         }
         const result = stacked
           ? await createStackedHostedReview(repo.path, createInput)
@@ -247,15 +258,7 @@ export function useChecksPanelCreateReview(model: ChecksPanelCreateReviewInput) 
         }
         showCreateError(formatCreateError(result, pushed, hostedReviewCreateProvider))
       } catch (error) {
-        showCreateError(
-          error instanceof Error
-            ? error.message
-            : translate(
-                'auto.components.right.sidebar.SourceControl.e2b7a1c0d9f4',
-                'Failed to create {{value0}}',
-                { value0: hostedReviewCreateCopy.reviewLabel }
-              )
-        )
+        showCreateError(localizedCreateException(error, hostedReviewCreateCopy.reviewLabel))
       } finally {
         if (createPrInFlightRef.current === requestContextKey) {
           createPrInFlightRef.current = null
@@ -282,6 +285,7 @@ export function useChecksPanelCreateReview(model: ChecksPanelCreateReviewInput) 
       model.mountedRef,
       panelContextKey,
       prBase,
+      prImageUploadPendingRef,
       prBody,
       prCreationDefaults.openAfterCreate,
       prCreationDefaults.useTemplate,
@@ -298,9 +302,11 @@ export function useChecksPanelCreateReview(model: ChecksPanelCreateReviewInput) 
       setCreatePrError
     ]
   )
+  const clearCreatePrError = useCallback(() => setCreatePrError(null), [setCreatePrError])
   const { handleCreatePullRequest } = useGenerateBeforeCreatePullRequest({
     aiGenerationEnabled: prAiGenerationEnabled,
     canCreate: createComposerOpen,
+    clearCreateError: clearCreatePrError,
     createPullRequest,
     fields: { base: prBase, title: prTitle, body: prBody, draft: prDraft },
     fieldRevisions: prFieldRevisions,
@@ -308,8 +314,7 @@ export function useChecksPanelCreateReview(model: ChecksPanelCreateReviewInput) 
     fieldsAreSeedPlaceholders: prFieldsAreSeedPlaceholders,
     generatePullRequestFields: handleGeneratePullRequestFields,
     generationKey: activePullRequestGenerationKey,
-    repo,
-    settings: ownerSettings
+    repo
   })
   return { handlePullRequestCreated, handleCreatePullRequest }
 }

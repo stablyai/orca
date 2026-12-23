@@ -1,10 +1,11 @@
 import { Loader2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import type { OrcadDeltaMovePreview } from '../../../../../../shared/orcad-managed-runtime'
-import type { SshTarget } from '../../../../../../shared/ssh-types'
-import type { ManagedOrcadPreloadApi } from '../../../../../../preload/api/managed-orcad-api'
+import type { OrcadDeltaMovePreview } from '../../../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import type { SshTarget } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
+import type { ManagedOrcadPreloadApi } from '../../../../../../preload/api/runtime/managed-orcad-api'
 import { useMountedRef } from '@/hooks/useMountedRef'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { Button } from '../../../ui/button'
 import {
   Dialog,
@@ -34,6 +35,7 @@ export function SshHostDeltaMoveDialog({
   onClose,
   onFinished
 }: SshHostDeltaMoveDialogProps): React.JSX.Element {
+  const t = useTranslate()
   const mountedRef = useMountedRef()
   const [preview, setPreview] = useState<OrcadDeltaMovePreview | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -93,10 +95,10 @@ export function SshHostDeltaMoveDialog({
       <DialogContent showCloseButton={!running}>
         <DialogHeader>
           <DialogTitle>
-            {translate('auto.components.settings.deltaMove.title', 'Move the new projects')}
+            {t('auto.components.settings.deltaMove.title', 'Move the new projects')}
           </DialogTitle>
           <DialogDescription>
-            {translate(
+            {t(
               'auto.components.settings.deltaMove.description',
               'An older version of Orca changed this host after its projects moved to Orca on the host. This adds what it created to the server; it never merges over what the server already has.'
             )}
@@ -106,34 +108,31 @@ export function SshHostDeltaMoveDialog({
           <div className="space-y-3 text-sm">
             <section className="space-y-1">
               <p className="font-medium">
-                {translate('auto.components.settings.deltaMove.added', 'Added to the server')}
+                {t('auto.components.settings.deltaMove.added', 'Added to the server')}
               </p>
               {preview.added.length > 0 ? (
                 <ul className="list-disc pl-5 text-muted-foreground">
                   {preview.added.map((row) => (
-                    <li key={`${row.kind}:${row.id}`}>{deltaMoveRowLabel(row)}</li>
+                    <li key={`${row.kind}:${row.id}`}>{deltaMoveRowLabel(row, t)}</li>
                   ))}
                 </ul>
               ) : (
                 <p className="text-muted-foreground">
-                  {translate(
-                    'auto.components.settings.deltaMove.nothingNew',
-                    'Nothing new to add.'
-                  )}
+                  {t('auto.components.settings.deltaMove.nothingNew', 'Nothing new to add.')}
                 </p>
               )}
             </section>
             {unreflected.length > 0 ? (
               <section className="space-y-1">
                 <p className="font-medium">
-                  {translate(
+                  {t(
                     'auto.components.settings.deltaMove.notReflected',
                     'Changed or removed on the older version; the server keeps its own copy'
                   )}
                 </p>
                 <ul className="list-disc pl-5 text-muted-foreground">
                   {unreflected.map((row) => (
-                    <li key={`${row.kind}:${row.id}`}>{deltaMoveRowLabel(row)}</li>
+                    <li key={`${row.kind}:${row.id}`}>{deltaMoveRowLabel(row, t)}</li>
                   ))}
                 </ul>
               </section>
@@ -147,17 +146,17 @@ export function SshHostDeltaMoveDialog({
         ) : error ? null : (
           <Loader2 className="size-4 animate-spin text-muted-foreground" />
         )}
-        {error ? <p className="text-sm text-destructive">{error}</p> : null}
+        {error ? <p className="text-sm text-destructive wrap-anywhere">{error}</p> : null}
         <DialogFooter>
           <Button variant="ghost" onClick={onClose} disabled={running}>
-            {translate('auto.components.settings.deltaMove.cancel', 'Cancel')}
+            {t('auto.components.settings.deltaMove.cancel', 'Cancel')}
           </Button>
           <Button
             onClick={() => void move()}
             disabled={running || !preview || preview.added.length === 0 || blocked}
           >
             {running ? <Loader2 className="animate-spin" /> : null}
-            {translate('auto.components.settings.deltaMove.confirm', 'Move the new projects')}
+            {t('auto.components.settings.deltaMove.confirm', 'Move new projects')}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -166,5 +165,5 @@ export function SshHostDeltaMoveDialog({
 }
 
 function messageOf(cause: unknown): string {
-  return cause instanceof Error ? cause.message : String(cause)
+  return readIpcErrorDetail(cause) ?? String(cause)
 }

@@ -7,15 +7,13 @@ import {
   getWorkspaceAttachments,
   normalizeWorkspaceAttachmentUpdate
 } from '../../../../../../shared/workspace-attachments/workspace-attachments'
-import { normalizeGitHubPRSuppressionUpdate } from '../../../../../../shared/worktree/github-pr-suppression'
-
-import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
+import { normalizeGitHubPRSuppressionUpdate } from '../../../../../../shared/worktree/hosted-review/github-pr-suppression'
 import { translate } from '@/i18n/i18n'
 import { isPositiveHostedReviewNumber } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
-import { displayNameUpdatePinsLabel } from '../../../../../../shared/worktree/display-name-provenance'
-import { parseWorkspaceKey } from '../../../../../../shared/workspace-scope'
-import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../../shared/sidebar-inputs-switch'
-import { type WorktreeSlice, getRepoIdFromWorktreeId } from '../../worktree-helpers'
+import { displayNameUpdatePinsLabel } from '../../../../../../shared/worktree/metadata/display-name-provenance'
+import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
+import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
 import {
   findKnownWorktreeById,
   getFolderWorkspaceMetaUpdates
@@ -31,14 +29,16 @@ import {
 } from './hosted-review-push-target'
 import { persistWorktreeMeta } from './worktree-meta-persist'
 import { buildWorktreeMetaStateUpdate } from './worktree-meta-state-update'
-import { withPendingSidebarRowWrites } from '@/lib/sidebar-pending-layer'
+import { withPendingSidebarRowWrites } from '@/components/sidebar/sidebar-feed/sidebar-pending-layer'
 import { isRuntimeSelectorNotFoundError } from '../listing/runtime-worktree-rpc-errors'
 import { runtimeTargetForWorktreeOwner } from '../listing/worktree-owner-target'
-import { runtimeTargetForWorkspaceOwner } from '@/lib/resolve-owner'
+import { runtimeTargetForWorkspaceOwner } from '@/lib/workspace/ownership/resolve-owner'
+import { hasUniqueIndexedRepositoryHost } from '@/lib/workspace/ownership/repository-owner-index'
+import { resolveReviewRepository } from '@/lib/source-control/review/review-owner'
+import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
+import type { WorktreeSlice } from '../worktree-slice-contract'
 
-import { hasUniqueIndexedRepositoryHost } from '@/lib/repository-owner-index'
-import { resolveReviewRepository } from '@/lib/review-owner'
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host'
 export function createUpdateWorktreeMeta(
   set: WorktreeSliceSet,
   get: WorktreeSliceGet
@@ -107,6 +107,7 @@ export function createUpdateWorktreeMeta(
             ...(executionHostId ? { hostId: executionHostId } : {})
           })
         : null
+    const initiatingBranch = existingWorktree?.branch.replace(/^refs\/heads\//, '')
     const resolvedPushTarget =
       pushTargetOwner && existingWorktree && linkedPrForPushTarget !== null
         ? await resolveGitHubReviewPushTarget(
@@ -120,10 +121,15 @@ export function createUpdateWorktreeMeta(
       return { ok: true }
     }
     normalizedUpdates = normalizeGitHubPRSuppressionUpdate(
-      normalizeWorkspaceAttachmentUpdate(worktreeForUpdate, mutationUpdates)
+      normalizeWorkspaceAttachmentUpdate(worktreeForUpdate, mutationUpdates),
+      worktreeForUpdate?.linkedPR
     )
     const currentResolvedPushTarget =
-      normalizedUpdates.linkedPR === linkedPrForPushTarget ? resolvedPushTarget : undefined
+      normalizedUpdates.linkedPR === linkedPrForPushTarget &&
+      worktreeForUpdate !== undefined &&
+      worktreeForUpdate.branch.replace(/^refs\/heads\//, '') === initiatingBranch
+        ? resolvedPushTarget
+        : undefined
     const existingHostedReviewPushTargetLookup = worktreeForUpdate
       ? getHostedReviewPushTargetLookup(worktreeForUpdate)
       : null
@@ -151,11 +157,23 @@ export function createUpdateWorktreeMeta(
       'displayName' in normalizedUpdates
         ? { displayNameIsPinned: displayNameUpdatePinsLabel(normalizedUpdates.displayName) }
         : {}
-    const targetEnriched = currentResolvedPushTarget
-      ? { ...normalizedUpdates, ...displayNameProvenance, pushTarget: currentResolvedPushTarget }
+    const stampedPushTarget =
+      currentResolvedPushTarget && reviewBranch
+        ? { ...currentResolvedPushTarget, localBranchName: reviewBranch }
+        : currentResolvedPushTarget
+    const targetEnriched = stampedPushTarget
+      ? { ...normalizedUpdates, ...displayNameProvenance, pushTarget: stampedPushTarget }
       : shouldClearStaleHostedReviewPushTarget
         ? { ...normalizedUpdates, ...displayNameProvenance, pushTarget: undefined }
-        : { ...normalizedUpdates, ...displayNameProvenance }
+        : normalizedUpdates.pushTarget &&
+            !normalizedUpdates.pushTarget.localBranchName &&
+            reviewBranch
+          ? {
+              ...normalizedUpdates,
+              ...displayNameProvenance,
+              pushTarget: { ...normalizedUpdates.pushTarget, localBranchName: reviewBranch }
+            }
+          : { ...normalizedUpdates, ...displayNameProvenance }
     const renameCleared =
       'displayName' in targetEnriched
         ? {
@@ -228,6 +246,7 @@ export function createUpdateWorktreeMeta(
           repoId: reviewRepo.id,
           repoOwnerExecutionHostId: getRepoExecutionHostId(reviewRepo),
           ...getWorkspaceReviewRefreshHints(targetEnriched, worktreeForUpdate),
+          currentHeadOid: worktreeForUpdate?.head ?? null,
           force: true
         })
       }

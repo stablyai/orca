@@ -11,6 +11,7 @@ import {
   findNextTomlTableHeader,
   parseProjectTomlHeaderPath
 } from '../../configuration/toml/config-toml-syntax'
+import { isLoadableToml } from '../../../agent-hooks/installation/configuration/loadable-toml'
 import { findProjectTrustLevelEntries } from './config-toml-project-trust-level'
 import { repairOrcaDuplicateTrustTables } from './config-toml-project-duplicate-repair'
 
@@ -28,7 +29,10 @@ export function upsertProjectTrustContent(
   const eol = existing.includes('\r\n') ? '\r\n' : '\n'
   const trustLine = `trust_level = "${trustLevel}"`
   if (headerLineEnd === null) {
-    return appendProjectTrustBlock(existing, trustedProjectPath, trustLine, eol)
+    const appended = appendProjectTrustBlock(existing, trustedProjectPath, trustLine, eol)
+    // Why: pre-0.24 Codex wrote inline project entries; a table beside an inline or dotted entry
+    // breaks the file and Codex loads nothing. Codex reads that entry, or prompts, on its own.
+    return isLoadableToml(appended) || !isLoadableToml(existing) ? appended : existing
   }
   const nextHeaderOffset = findNextTomlTableHeader(existing.slice(headerLineEnd))
   const blockEnd = nextHeaderOffset === -1 ? existing.length : headerLineEnd + nextHeaderOffset
@@ -42,6 +46,46 @@ export function upsertProjectTrustContent(
     )
   }
   return `${existing.slice(0, headerLineEnd)}${eol}${trustLine}${existing.slice(headerLineEnd)}`
+}
+
+/** Whether any `[projects."<path>"]` table for the path already exists, in any spelling. */
+export function hasProjectTrustEntry(content: string, projectPath: string): boolean {
+  return findProjectHeaderLineEnd(content, projectPath) !== null
+}
+
+/**
+ * Removes every `[projects."<path>"]` table for the path, leaving all other
+ * bytes untouched: only whole tables go, never a sibling key or table.
+ */
+export function removeProjectTrustContent(content: string, projectPath: string): string {
+  return spliceProjectTrustTables(content, projectPath).updated
+}
+
+/**
+ * The exact bytes removeProjectTrustContent would delete for the path, or null
+ * when no table exists — the ownership check compares this to what Orca wrote.
+ */
+export function findProjectTrustRemovedBytes(content: string, projectPath: string): string | null {
+  return spliceProjectTrustTables(content, projectPath).removed
+}
+
+function spliceProjectTrustTables(
+  content: string,
+  projectPath: string
+): { updated: string; removed: string | null } {
+  let updated = content
+  let removed: string | null = null
+  for (;;) {
+    const headerLineEnd = findProjectHeaderLineEnd(updated, projectPath)
+    if (headerLineEnd === null) {
+      return { updated, removed }
+    }
+    const headerLineStart = updated.lastIndexOf('\n', Math.max(0, headerLineEnd - 1)) + 1
+    const nextHeaderOffset = findNextTomlTableHeader(updated.slice(headerLineEnd))
+    const blockEnd = nextHeaderOffset === -1 ? updated.length : headerLineEnd + nextHeaderOffset
+    removed = (removed ?? '') + updated.slice(headerLineStart, blockEnd)
+    updated = updated.slice(0, headerLineStart) + updated.slice(blockEnd)
+  }
 }
 
 function canonicalizeLocalProjectPath(projectPath: string): string {

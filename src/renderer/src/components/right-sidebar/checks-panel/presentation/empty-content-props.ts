@@ -1,7 +1,7 @@
-import type { ChecksPanelContextState } from '../use-checks-panel-context-state'
-import type { ChecksPanelControllerState } from '../use-checks-panel-controller-state'
-import type { ChecksPanelReviewState } from '../use-checks-panel-review-state'
-import type { ChecksPanelComposerState } from '../use-checks-panel-composer-state'
+import type { ChecksPanelContextState } from '../review-state/use-checks-panel-context-state'
+import type { ChecksPanelControllerState } from '../panel/use-checks-panel-controller-state'
+import type { ChecksPanelReviewState } from '../review-state/use-checks-panel-review-state'
+import type { ChecksPanelComposerState } from '../review-actions/use-checks-panel-composer-state'
 import type { ChecksPanelCreateReviewState } from '../review-actions/use-checks-panel-create-review'
 import type { ChecksPanelBranchActionsState } from '../review-actions/use-checks-panel-branch-actions'
 import type { ChecksPanelRefreshState } from '../refresh/use-checks-panel-manual-refresh'
@@ -20,6 +20,8 @@ export type ChecksPanelEmptyContentModel = Pick<
 > &
   Pick<
     ChecksPanelControllerState,
+    | 'repo'
+    | 'activeWorktreePath'
     | 'activeWorktree'
     | 'activeWorktreeId'
     | 'branch'
@@ -33,6 +35,7 @@ export type ChecksPanelEmptyContentModel = Pick<
     | 'isPublishingBranch'
     | 'isRemoteOperationActive'
     | 'isSyncingBranch'
+    | 'orcaRebase'
     | 'panelContextKey'
     | 'setEmptyRefreshing'
   > &
@@ -65,6 +68,8 @@ export type ChecksPanelEmptyContentModel = Pick<
     | 'prBaseResults'
     | 'prBaseSearchError'
     | 'prBaseSearchPending'
+    | 'prImageUploadPending'
+    | 'onPrImageUploadPending'
     | 'prBody'
     | 'prDraft'
     | 'prGenerateDisabled'
@@ -81,6 +86,14 @@ export type ChecksPanelEmptyContentModel = Pick<
     | 'stackParentReview'
   > &
   Pick<ChecksPanelCreateReviewState, 'handleCreatePullRequest'> &
-  Pick<ChecksPanelBranchActionsState, 'handlePublishBranch' | 'handleSyncBranch'> &
+  Pick<
+    ChecksPanelBranchActionsState,
+    | 'handlePublishBranch'
+    | 'handleSyncBranch'
+    | 'handlePullBranch'
+    | 'handleForcePushBranch'
+    | 'isPullingBranch'
+    | 'isForcePushingBranch'
+  > &
   Pick<ChecksPanelRefreshState, 'handleRefresh' | 'manualRefreshError'> &
   Pick<ChecksPanelCheckAndReviewActionsState, 'handleLinkSuppressedPullRequest'>

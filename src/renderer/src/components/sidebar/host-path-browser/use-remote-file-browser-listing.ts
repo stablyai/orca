@@ -1,8 +1,8 @@
 import { useCallback, useRef, type RefObject } from 'react'
-import { browseRuntimeServerDirectory } from '@/runtime/runtime-server-directory-browser'
-import { browseRuntimeSshDirectory } from '@/runtime/runtime-ssh-target-management'
+import { browseRuntimeServerDirectory } from '@/runtime/files/reads/runtime-server-directory-browser'
+import { browseRuntimeSshDirectory } from '@/runtime/hosts/ssh/runtime-ssh-target-management'
 import type { DirEntry } from './remote-file-browser-entry-actions'
-import type { FilesystemPathFlavor } from '../../../../../shared/filesystem-entry-types'
+import type { FilesystemPathFlavor } from '../../../../../shared/file-access/filesystem-path-flavor'
 
 export type BrowseResult = {
   resolvedPath: string
@@ -40,7 +40,10 @@ export function useRemoteFileBrowserListing(
             ? await window.api.ssh.browseDir({ targetId, dirPath })
             : await browseRuntimeServerDirectory(
                 requireRuntimeEnvironmentId(runtimeEnvironmentId),
-                dirPath
+                dirPath,
+                // Why: every listing here follows the user opening, navigating or typing in the
+                // picker, often for a host that owns no focused workspace (#63243). It never polls.
+                { wake: true }
               )
       listingCacheRef.current.set(result.resolvedPath, result)
       // Cache requested aliases too so repeated home/relative requests reuse the resolved listing.

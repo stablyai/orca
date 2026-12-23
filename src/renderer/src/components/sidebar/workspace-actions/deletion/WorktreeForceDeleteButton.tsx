@@ -1,7 +1,8 @@
+// @protected-copy scope=file
 import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { toast } from 'sonner'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../../ui/button'
 import { ButtonGroup } from '../../../ui/button-group'
 import {
@@ -10,7 +11,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger
 } from '../../../ui/dropdown-menu'
-import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
+import { runWithFinally } from '@/lib/run-with-finally'
 
 // Sonner hides toasts through collapsed stacking or its visible-toast limit.
 function isHiddenInToastStack(toastElement: Element): boolean {
@@ -29,11 +30,11 @@ export function WorktreeForceDeleteButton({
   size = 'sm',
   disabled = false,
   buttonRef,
-  fullWidth = false,
   menuSide,
+  menuAlign = 'end',
   moreActionsLabel,
   alwaysForceDeleteLabel,
-  alwaysForceDeleteTooltip,
+  alwaysForceDeleteDescription,
   children
 }: {
   toastId?: string
@@ -43,16 +44,19 @@ export function WorktreeForceDeleteButton({
   size?: 'sm' | 'default'
   disabled?: boolean
   buttonRef?: Ref<HTMLButtonElement>
-  fullWidth?: boolean
   menuSide?: 'top' | 'bottom'
+  menuAlign?: 'start' | 'end'
   moreActionsLabel?: string
   alwaysForceDeleteLabel?: string
-  alwaysForceDeleteTooltip?: string
+  alwaysForceDeleteDescription?: string
   children?: ReactNode
 }): React.JSX.Element {
+  const t = useTranslate()
   const [isSaving, setIsSaving] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [menuAlignOffset, setMenuAlignOffset] = useState(0)
   const groupRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
   const isToastHidden = (): boolean => {
     const toastElement = groupRef.current?.closest('[data-sonner-toast]')
     return toastElement ? isHiddenInToastStack(toastElement) : false
@@ -85,19 +89,27 @@ export function WorktreeForceDeleteButton({
     }
     setIsSaving(true)
     onSavingChange?.(true)
-    try {
-      await onAlwaysForceDelete()
-    } catch (error) {
-      toast.error(
-        translate('workspaceDeletion.preferenceSaveFailed', 'Could not save deletion preference'),
-        { description: error instanceof Error ? error.message : String(error) }
-      )
-      return
-    } finally {
-      setIsSaving(false)
-      onSavingChange?.(false)
+    const saved = await runWithFinally(
+      async () => {
+        try {
+          await onAlwaysForceDelete()
+          return true
+        } catch (error) {
+          toast.error(
+            t('workspaceDeletion.preferenceSaveFailed', 'Could not save deletion preference'),
+            { description: error instanceof Error ? error.message : String(error) }
+          )
+          return false
+        }
+      },
+      () => {
+        setIsSaving(false)
+        onSavingChange?.(false)
+      }
+    )
+    if (saved) {
+      forceDelete()
     }
-    forceDelete()
   }
 
   return (
@@ -107,13 +119,21 @@ export function WorktreeForceDeleteButton({
       onOpenChange={(open) => {
         // Hidden toast chevrons can still take keys; forbid opening detached-looking menus.
         if (!open || !isToastHidden()) {
+          if (open && menuAlign === 'start' && groupRef.current && triggerRef.current) {
+            setMenuAlignOffset(
+              Math.round(
+                groupRef.current.getBoundingClientRect().left -
+                  triggerRef.current.getBoundingClientRect().left
+              )
+            )
+          }
           setMenuOpen(open)
         }
       }}
     >
       <ButtonGroup
         ref={groupRef}
-        className={fullWidth ? 'w-full' : undefined}
+        className="max-w-full"
         onBlur={(event) => {
           if (
             event.relatedTarget instanceof HTMLElement &&
@@ -129,22 +149,21 @@ export function WorktreeForceDeleteButton({
           variant="destructive"
           size={size}
           disabled={disabled || isSaving}
-          className={fullWidth ? 'min-w-0 flex-1' : undefined}
+          className="min-w-0 shrink"
           onClick={forceDelete}
         >
-          {children ??
-            translate('auto.components.sidebar.delete.worktree.flow.2b20ce87b3', 'Force Delete')}
+          {children ?? t('auto.components.sidebar.delete.worktree.flow.2b20ce87b3', 'Force Delete')}
         </Button>
         {onAlwaysForceDelete ? (
           <DropdownMenuTrigger asChild>
             <Button
+              ref={triggerRef}
               type="button"
               variant="destructive"
               size={size === 'sm' ? 'icon-sm' : 'icon'}
               disabled={disabled || isSaving}
               aria-label={
-                moreActionsLabel ??
-                translate('workspaceDeletion.moreActions', 'More force delete options')
+                moreActionsLabel ?? t('workspaceDeletion.moreActions', 'More force delete options')
               }
             >
               <ChevronDown className="size-3.5" />
@@ -154,7 +173,8 @@ export function WorktreeForceDeleteButton({
       </ButtonGroup>
       {onAlwaysForceDelete ? (
         <DropdownMenuContent
-          align="end"
+          align={menuAlign}
+          alignOffset={menuAlign === 'start' ? menuAlignOffset : 0}
           side={menuSide}
           // Sonner restores toast focus on blur; the portaled menu owns its focus.
           onFocus={(event) => event.stopPropagation()}
@@ -166,26 +186,27 @@ export function WorktreeForceDeleteButton({
             }
           }}
         >
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <DropdownMenuItem
-                variant="destructive"
-                onSelect={() => {
-                  void alwaysForceDelete()
-                }}
-              >
+          <DropdownMenuItem
+            variant="destructive"
+            className="max-w-72 whitespace-normal"
+            onSelect={() => {
+              void alwaysForceDelete()
+            }}
+          >
+            <div className="flex min-w-0 flex-col gap-1">
+              <span>
                 {alwaysForceDeleteLabel ??
-                  translate('workspaceDeletion.alwaysForceDelete', 'Always force delete')}
-              </DropdownMenuItem>
-            </TooltipTrigger>
-            <TooltipContent side="left" sideOffset={8}>
-              {alwaysForceDeleteTooltip ??
-                translate(
-                  'workspaceDeletion.alwaysForceDeleteTooltip',
-                  'Applies to all future workspace deletions.'
-                )}
-            </TooltipContent>
-          </Tooltip>
+                  t('workspaceDeletion.alwaysForceDelete', 'Always force delete')}
+              </span>
+              <span className="text-xs text-muted-foreground">
+                {alwaysForceDeleteDescription ??
+                  t(
+                    'workspaceDeletion.alwaysForceDeleteDescription',
+                    'Applies to all future workspace deletions.'
+                  )}
+              </span>
+            </div>
+          </DropdownMenuItem>
         </DropdownMenuContent>
       ) : null}
     </DropdownMenu>

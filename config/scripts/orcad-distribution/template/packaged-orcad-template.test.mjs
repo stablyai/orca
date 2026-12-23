@@ -1,149 +1,261 @@
 import { createHash } from 'node:crypto'
-import { appendFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import {
+  linkSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync
+} from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { dirname, join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
 import {
+  ORCAD_TEMPLATE_TARGETS,
+  pinnedNodeRuntimeAsset
+} from '../../../../src/shared/node-runtime/node-runtime-pin.ts'
+import {
+  ORCAD_CLI_PACKAGE_FILENAME,
+  ORCAD_MOBILE_WEB_MANIFEST,
+  ORCAD_NODE_RUNTIME_MARKER_FILENAME,
+  ORCAD_SERVER_TARGET_FILENAME,
   ORCAD_TEMPLATE_MANIFEST_FILENAME,
-  ORCAD_TEMPLATE_TARGETS_DIR
-} from '../../../../src/shared/orcad-artifacts.ts'
-import { writeOrcadTemplateTestFixture } from './orcad-template-test-fixture.mjs'
+  ORCAD_TEMPLATE_TARGETS_DIR,
+  orcadTemplateCommonFilenames,
+  orcadTemplateTargetFilenames
+} from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
+import {
+  isOrcadNativeBinaryArtifact,
+  orcadStandaloneTemplateCommonFilenames,
+  orcadStandaloneTemplateTargetFilenames
+} from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-standalone-artifacts.ts'
 
 const require = createRequire(import.meta.url)
 const {
-  assertOrcadTemplateBuilt,
   finalizePackagedOrcadTemplate,
-  findOrcadTemplateMachOFiles,
-  resealOrcadTemplateManifest,
-  resealSignedWindowsApp
+  orcadTemplateMacEntitlements
 } = require('./packaged-orcad-template.cjs')
+const { verifyPackagedOrcadTemplate } = require('./verify-packaged-orcad-template.cjs')
 
-const PTY = 'node_modules/node-pty/build/Release/pty.node'
-const MACH_O_64 = Buffer.from([0xcf, 0xfa, 0xed, 0xfe, 1, 2, 3, 4])
-const roots = []
+const ENTITLEMENTS = '/repo/resources/build/entitlements.mac.plist'
+const TEMPLATE_DIR = join('/app/Contents/Resources', 'orcad-template')
+const PAGE_ASSETS = ['out/mobile-web/index.html']
+const BASE_PACKAGE = {
+  type: 'commonjs',
+  private: true,
+  version: '1.4.214',
+  commit: 'abcdef123456'
+}
+const tempDirs = []
 
-afterEach(async () => {
-  vi.restoreAllMocks()
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
+afterEach(() => {
+  for (const dir of tempDirs.splice(0)) {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })
 
-async function tempRoot() {
-  const root = await mkdtemp(join(tmpdir(), 'orca-packaged-orcad-'))
-  roots.push(root)
-  return root
+function sha256(bytes) {
+  return createHash('sha256').update(bytes).digest('hex')
 }
 
-/** The fixture template, with darwin-arm64's pty.node made a real Mach-O as the build leaves it. */
-async function createResources() {
-  const resourcesDir = await tempRoot()
-  const templateDir = await writeOrcadTemplateTestFixture(resourcesDir)
-  const ptyPath = join(templateDir, ORCAD_TEMPLATE_TARGETS_DIR, 'darwin-arm64', ...PTY.split('/'))
-  await writeFile(ptyPath, MACH_O_64)
-  const manifestPath = join(templateDir, ORCAD_TEMPLATE_MANIFEST_FILENAME)
-  const manifest = JSON.parse(await readFile(manifestPath, 'utf8'))
-  manifest.targets['darwin-arm64'].files[PTY] = createHash('sha256').update(MACH_O_64).digest('hex')
-  await writeFile(manifestPath, JSON.stringify(manifest))
-  return { resourcesDir, templateDir, ptyPath, manifestPath }
+function minimalNativeBinary(target) {
+  const [platform, arch] = target.split('-')
+  if (platform === 'darwin') {
+    const buf = Buffer.alloc(32)
+    buf.writeUInt32LE(0xfeedfacf, 0)
+    buf.writeUInt32LE(arch === 'arm64' ? 0x0100000c : 0x01000007, 4)
+    buf.writeUInt32LE(2, 12)
+    return buf
+  }
+  if (platform === 'linux') {
+    const buf = Buffer.alloc(64)
+    buf.set([0x7f, 0x45, 0x4c, 0x46, 2, 1], 0)
+    buf.writeUInt16LE(2, 16)
+    buf.writeUInt16LE(arch === 'arm64' ? 183 : 62, 18)
+    buf.writeBigUInt64LE(1n, 24)
+    return buf
+  }
+  const buf = Buffer.alloc(0x80)
+  buf[0] = 0x4d
+  buf[1] = 0x5a
+  buf.writeUInt32LE(0x40, 0x3c)
+  buf.write('PE\0\0', 0x40, 'latin1')
+  buf.writeUInt16LE(arch === 'arm64' ? 0xaa64 : 0x8664, 0x44)
+  buf.writeUInt16LE(0x0002, 0x56)
+  return buf
 }
 
-const quietly = () => vi.spyOn(console, 'log').mockImplementation(() => {})
+function writeAndHardLink(sourceRoot, packagedRoot, relPath, content) {
+  const segments = relPath.split('/')
+  const sourcePath = join(sourceRoot, ...segments)
+  const packagedPath = join(packagedRoot, ...segments)
+  mkdirSync(dirname(sourcePath), { recursive: true })
+  mkdirSync(dirname(packagedPath), { recursive: true })
+  writeFileSync(sourcePath, content)
+  linkSync(sourcePath, packagedPath)
+  return sha256(content)
+}
 
-describe('packaged orcad template', () => {
-  it('signs only darwin Mach-O payloads on macOS and reseals their new bytes', async () => {
-    quietly()
-    const { resourcesDir, templateDir, ptyPath } = await createResources()
-    const signed = []
-    const signMacBinary = async (path) => {
-      signed.push(path)
-      await appendFile(path, 'codesign-blob')
+function createHardLinkedTemplateFixture({ standalone = false } = {}) {
+  const root = mkdtempSync(join(tmpdir(), 'orca-packaged-template-'))
+  tempDirs.push(root)
+  const sourceTemplateDir = join(root, 'out', 'orcad-template')
+  const resourcesDir = join(root, 'resources')
+  const packagedTemplateDir = join(resourcesDir, 'orcad-template')
+
+  const commonFiles = standalone
+    ? orcadStandaloneTemplateCommonFilenames(PAGE_ASSETS)
+    : orcadTemplateCommonFilenames(PAGE_ASSETS)
+  const commonSha256 = {}
+  for (const filename of commonFiles) {
+    let content = Buffer.from(`common:${filename}`)
+    if (filename === ORCAD_CLI_PACKAGE_FILENAME) {
+      content = Buffer.from(`${JSON.stringify(BASE_PACKAGE)}\n`)
+    } else if (filename === ORCAD_MOBILE_WEB_MANIFEST) {
+      content = Buffer.from(JSON.stringify({ assets: [{ path: 'index.html' }] }))
     }
+    commonSha256[filename] = writeAndHardLink(
+      sourceTemplateDir,
+      packagedTemplateDir,
+      filename,
+      content
+    )
+  }
 
-    await finalizePackagedOrcadTemplate(resourcesDir, { platform: 'darwin', signMacBinary })
+  const targets = {}
+  for (const target of ORCAD_TEMPLATE_TARGETS) {
+    const targetFiles = standalone
+      ? orcadStandaloneTemplateTargetFilenames(target)
+      : orcadTemplateTargetFilenames(target)
+    const files = {}
+    const orcadExe = target.startsWith('win32-') ? 'orcad.exe' : 'orcad'
+    let orcadHash = ''
+    for (const filename of targetFiles) {
+      if (standalone && filename === '.build-hash') {
+        continue
+      }
+      let content
+      if (filename === ORCAD_SERVER_TARGET_FILENAME) {
+        content = Buffer.from(`${target}\n`)
+      } else if (filename === ORCAD_NODE_RUNTIME_MARKER_FILENAME) {
+        content = Buffer.from(`${pinnedNodeRuntimeAsset(target).executableSha256}\n`)
+      } else if (isOrcadNativeBinaryArtifact(filename)) {
+        content = minimalNativeBinary(target)
+      } else {
+        content = Buffer.from(`${target}:${filename}`)
+      }
+      const digest = writeAndHardLink(
+        sourceTemplateDir,
+        packagedTemplateDir,
+        `${ORCAD_TEMPLATE_TARGETS_DIR}/${target}/${filename}`,
+        content
+      )
+      files[filename] = digest
+      if (standalone && filename === orcadExe) {
+        orcadHash = digest
+      }
+    }
+    if (standalone) {
+      files['.build-hash'] = writeAndHardLink(
+        sourceTemplateDir,
+        packagedTemplateDir,
+        `${ORCAD_TEMPLATE_TARGETS_DIR}/${target}/.build-hash`,
+        Buffer.from(`${orcadHash.slice(0, 16)}\n`)
+      )
+    }
+    targets[target] = { files }
+  }
 
-    expect(signed).toEqual([ptyPath])
-    expect(findOrcadTemplateMachOFiles(templateDir)).toEqual([`targets/darwin-arm64/${PTY}`])
+  const manifest = standalone
+    ? { schemaVersion: 6, runtime: 'standalone-bun', commonSha256, targets }
+    : { schemaVersion: 3, commonSha256, targets }
+  writeAndHardLink(
+    sourceTemplateDir,
+    packagedTemplateDir,
+    ORCAD_TEMPLATE_MANIFEST_FILENAME,
+    Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`)
+  )
+
+  return { sourceTemplateDir, resourcesDir, packagedTemplateDir }
+}
+
+describe('orcadTemplateMacEntitlements', () => {
+  it('gives the orcad server binary the app entitlements', () => {
+    const orcad = join(TEMPLATE_DIR, 'targets', 'darwin-arm64', 'orcad')
+    expect(orcadTemplateMacEntitlements(orcad, ENTITLEMENTS)).toBe(ENTITLEMENTS)
   })
 
-  it('verifies without signing on Windows and Linux packages', async () => {
-    quietly()
-    const { resourcesDir } = await createResources()
-    const signMacBinary = vi.fn()
-
-    for (const platform of ['win32', 'linux']) {
-      await finalizePackagedOrcadTemplate(resourcesDir, { platform, signMacBinary })
+  it('signs other template binaries with default entitlements', () => {
+    for (const path of [
+      join('/app/Contents/Resources', 'ripgrep', 'darwin-arm64', 'rg'),
+      join(TEMPLATE_DIR, 'targets', 'darwin-x64', 'orcad-browser'),
+      join(TEMPLATE_DIR, 'targets', 'darwin-x64', 'orcad.node'),
+      join(TEMPLATE_DIR, 'orcad', 'addon.node')
+    ]) {
+      expect(orcadTemplateMacEntitlements(path, ENTITLEMENTS)).toBeUndefined()
     }
-    expect(signMacBinary).not.toHaveBeenCalled()
   })
+})
 
-  it('still rejects a changed file that no signer touched', async () => {
-    quietly()
-    const { resourcesDir, templateDir } = await createResources()
-    await writeFile(join(templateDir, 'orcad.js'), 'tampered')
+describe('finalizePackagedOrcadTemplate version stamping', () => {
+  const hourlyVersion = '1.4.312-hourly.202612151802'
 
-    await expect(
-      finalizePackagedOrcadTemplate(resourcesDir, {
-        platform: 'darwin',
-        signMacBinary: async () => {}
+  it.each([
+    { label: 'Node (schemaVersion 3)', standalone: false },
+    { label: 'standalone Bun (schemaVersion 6)', standalone: true }
+  ])(
+    'stamps dev-channel version, reseals manifest, and leaves hard-linked source untouched for $label',
+    async ({ standalone }) => {
+      const { sourceTemplateDir, resourcesDir, packagedTemplateDir } =
+        createHardLinkedTemplateFixture({ standalone })
+      const sourcePkgPath = join(sourceTemplateDir, ...ORCAD_CLI_PACKAGE_FILENAME.split('/'))
+      const sourceManifestPath = join(sourceTemplateDir, ORCAD_TEMPLATE_MANIFEST_FILENAME)
+      const packagedPkgPath = join(packagedTemplateDir, ...ORCAD_CLI_PACKAGE_FILENAME.split('/'))
+      const packagedManifestPath = join(packagedTemplateDir, ORCAD_TEMPLATE_MANIFEST_FILENAME)
+      const originalSourcePkgBytes = readFileSync(sourcePkgPath)
+      const originalSourceManifestBytes = readFileSync(sourceManifestPath)
+
+      await finalizePackagedOrcadTemplate(resourcesDir, {
+        platform: 'linux',
+        version: hourlyVersion
       })
-    ).rejects.toThrow('orcad.js checksum mismatch')
-  })
 
-  it('refuses to reseal a path the manifest never listed', async () => {
-    const { templateDir } = await createResources()
+      expect(JSON.parse(readFileSync(packagedPkgPath, 'utf8'))).toEqual({
+        type: 'commonjs',
+        private: true,
+        version: hourlyVersion,
+        commit: 'abcdef123456'
+      })
+      const manifest = JSON.parse(readFileSync(packagedManifestPath, 'utf8'))
+      expect(manifest.commonSha256[ORCAD_CLI_PACKAGE_FILENAME]).toBe(
+        sha256(readFileSync(packagedPkgPath))
+      )
+      expect(() => verifyPackagedOrcadTemplate(resourcesDir)).not.toThrow()
+      expect(readFileSync(sourcePkgPath)).toEqual(originalSourcePkgBytes)
+      expect(readFileSync(sourceManifestPath)).toEqual(originalSourceManifestBytes)
+    }
+  )
 
-    expect(() =>
-      resealOrcadTemplateManifest(templateDir, ['targets/darwin-arm64/unlisted.node'])
-    ).toThrow('is not a template manifest entry')
-    expect(() => resealOrcadTemplateManifest(templateDir, ['targets/win32-x64'])).toThrow(
-      'is not a template manifest entry'
-    )
-  })
+  it('is a byte-for-byte no-op (inode and bytes unchanged) when version already matches', async () => {
+    const { resourcesDir, packagedTemplateDir } = createHardLinkedTemplateFixture()
+    const packagedPkgPath = join(packagedTemplateDir, ...ORCAD_CLI_PACKAGE_FILENAME.split('/'))
+    const packagedManifestPath = join(packagedTemplateDir, ORCAD_TEMPLATE_MANIFEST_FILENAME)
+    const beforePkgBytes = readFileSync(packagedPkgPath)
+    const beforeManifestBytes = readFileSync(packagedManifestPath)
+    const beforePkgIno = statSync(packagedPkgPath).ino
+    const beforeManifestIno = statSync(packagedManifestPath).ino
 
-  it('fails a required build without the template and lets a dev build skip it', async () => {
-    quietly()
-    const resourcesDir = await tempRoot()
-    const env = { ORCA_REQUIRE_ORCAD_TEMPLATE: '1' }
+    await finalizePackagedOrcadTemplate(resourcesDir, {
+      platform: 'linux',
+      version: BASE_PACKAGE.version
+    })
 
-    await expect(
-      finalizePackagedOrcadTemplate(resourcesDir, { platform: 'linux', env })
-    ).rejects.toThrow('missing the orcad deployment template')
-    await expect(
-      finalizePackagedOrcadTemplate(resourcesDir, { platform: 'linux', env: {} })
-    ).resolves.toBeUndefined()
-    expect(() => assertOrcadTemplateBuilt(resourcesDir, env)).toThrow(
-      'ORCA_REQUIRE_ORCAD_TEMPLATE=1'
-    )
-    expect(() => assertOrcadTemplateBuilt(resourcesDir, {})).not.toThrow()
-  })
-
-  it('reseals the Windows files SignPath returned, by their app-relative list', async () => {
-    quietly()
-    const appDir = await tempRoot()
-    const templateDir = await writeOrcadTemplateTestFixture(join(appDir, 'resources'))
-    const conpty = 'node_modules/node-pty/build/Release/conpty.node'
-    await appendFile(
-      join(templateDir, ORCAD_TEMPLATE_TARGETS_DIR, 'win32-x64', ...conpty.split('/')),
-      'authenticode'
-    )
-    const list = join(appDir, 'inner-signing-list.txt')
-    await writeFile(
-      list,
-      [
-        'Orca.exe',
-        `resources\\orcad-template\\targets\\win32-x64\\${conpty.replaceAll('/', '\\')}`
-      ].join('\r\n')
-    )
-
-    expect(() => resealSignedWindowsApp(appDir, list)).not.toThrow()
-    const manifest = JSON.parse(
-      await readFile(join(templateDir, ORCAD_TEMPLATE_MANIFEST_FILENAME), 'utf8')
-    )
-    const signedBytes = await readFile(
-      join(templateDir, ORCAD_TEMPLATE_TARGETS_DIR, 'win32-x64', ...conpty.split('/'))
-    )
-    expect(manifest.targets['win32-x64'].files[conpty]).toBe(
-      createHash('sha256').update(signedBytes).digest('hex')
-    )
+    expect(readFileSync(packagedPkgPath)).toEqual(beforePkgBytes)
+    expect(readFileSync(packagedManifestPath)).toEqual(beforeManifestBytes)
+    expect(statSync(packagedPkgPath).ino).toBe(beforePkgIno)
+    expect(statSync(packagedManifestPath).ino).toBe(beforeManifestIno)
+    expect(() => verifyPackagedOrcadTemplate(resourcesDir)).not.toThrow()
   })
 })

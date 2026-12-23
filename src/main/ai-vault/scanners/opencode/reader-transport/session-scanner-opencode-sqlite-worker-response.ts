@@ -1,5 +1,5 @@
 import type { AiVaultSession } from '../../../../../shared/ai-vault/contracts/ai-vault-types'
-import { asRecord } from '../../../session-scanner-record-value'
+import { asRecord } from '../../../parsing/session-record-fields'
 import type { OpenCodeSqliteCaptureValue } from './session-scanner-opencode-sqlite-worker-protocol'
 import type { TranscriptMessage } from '../../../transcripts/session-transcript-consumers'
 
@@ -23,5 +23,5 @@ export function parseOpenCodeSqliteCaptureValue(value: unknown): OpenCodeSqliteC
   // Match parse-leg trust in session metadata so capture validation does not exclude otherwise listed sessions.
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the worker builds this with the repo's own reader; only the structured clone sits between.
   const session = (record.session ?? null) as AiVaultSession | null
-  return { session, messages }
+  return { session, messages, ...(record.incomplete === true ? { incomplete: true } : {}) }
 }

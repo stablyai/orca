@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import type { GlobalSettings } from '../../../../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import { Slider } from '../../../ui/slider'
 import {
   NumberField,
@@ -7,13 +7,14 @@ import {
   SettingsSegmentedControl
 } from '../../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import { searchKeywords } from '../../search/settings-search-keywords'
 import { LIGHT_BG_MIN_CONTRAST } from '../../../../../../shared/terminal-themes/terminal-contrast-correction'
 import {
   MIN_TERMINAL_CONTRAST_RATIO,
   MAX_TERMINAL_CONTRAST_RATIO,
   normalizeTerminalMinimumContrastRatio
 } from '../../../../../../shared/terminal-themes/terminal-minimum-contrast-settings'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 
 type ContrastMode = 'auto' | 'off' | 'custom'
 
@@ -23,6 +24,7 @@ type Props = {
 }
 
 export function TerminalContrastSetting({ settings, updateSettings }: Props): React.JSX.Element {
+  const t = useTranslate()
   const value = normalizeTerminalMinimumContrastRatio(settings.terminalMinimumContrastRatio)
   const mode: ContrastMode = value === undefined ? 'auto' : value === 1 ? 'off' : 'custom'
   const lastCustomValue = useRef(LIGHT_BG_MIN_CONTRAST)
@@ -32,12 +34,12 @@ export function TerminalContrastSetting({ settings, updateSettings }: Props): Re
     setPreviousValue(value)
     setDraft(value ?? LIGHT_BG_MIN_CONTRAST)
   }
-  const title = translate('auto.components.settings.contrast.title', 'Color Contrast')
-  const description = translate(
+  const title = t('auto.components.settings.contrast.aa914efccf', 'Color contrast')
+  const description = t(
     'auto.components.settings.contrast.description',
-    'Improve text readability or preserve the colors chosen by terminal programs.'
+    'Improve readability or keep the app’s original colors.'
   )
-  const ratioLabel = translate('auto.components.settings.contrast.ratio', 'Contrast target')
+  const ratioLabel = t('auto.components.settings.contrast.ratio', 'Contrast target')
   const selectMode = (next: ContrastMode): void => {
     if (mode === 'custom' && value !== undefined) {
       lastCustomValue.current = value
@@ -52,35 +54,62 @@ export function TerminalContrastSetting({ settings, updateSettings }: Props): Re
     <SearchableSetting
       title={title}
       description={description}
-      keywords={[
-        'terminal',
-        'contrast',
-        'minimum',
-        'ratio',
-        'readability',
-        'accessibility',
-        'wcag',
-        'powerline',
-        'statusline',
-        'dim',
-        'washed out',
-        'colors'
-      ]}
+      keywords={searchKeywords(
+        [
+          { key: 'auto.components.settings.terminal.search.f66a7cf715', fallback: 'terminal' },
+          {
+            key: 'auto.components.settings.terminal.search.minimumContrast.contrast',
+            fallback: 'contrast'
+          },
+          {
+            key: 'auto.components.settings.terminal.search.minimumContrast.minimum',
+            fallback: 'minimum'
+          },
+          {
+            key: 'auto.components.settings.terminal.search.minimumContrast.ratio',
+            fallback: 'ratio'
+          },
+          {
+            key: 'auto.components.settings.terminal.search.minimumContrast.readability',
+            fallback: 'readability'
+          },
+          { key: 'components.settings.terminal.search.accessibility', fallback: 'accessibility' },
+          {
+            key: 'auto.components.settings.terminal.search.minimumContrast.wcag',
+            fallback: 'wcag'
+          },
+          {
+            key: 'auto.components.settings.terminal.search.minimumContrast.powerline',
+            fallback: 'powerline'
+          },
+          {
+            key: 'auto.components.settings.terminal.search.minimumContrast.statusline',
+            fallback: 'statusline'
+          },
+          { key: 'auto.components.settings.terminal.search.minimumContrast.dim', fallback: 'dim' },
+          { key: 'components.settings.terminal.search.washedOut', fallback: 'washed out' },
+          {
+            key: 'auto.components.settings.terminal.search.minimumContrast.colors',
+            fallback: 'colors'
+          }
+        ],
+        t
+      )}
     >
       <SettingsRow
         label={title}
         description={
           mode === 'auto'
-            ? translate(
+            ? t(
                 'auto.components.settings.contrast.autoDescription',
                 'Balances readability with your terminal theme. Recommended.'
               )
             : mode === 'off'
-              ? translate(
+              ? t(
                   'auto.components.settings.contrast.offDescription',
                   'Keeps program colors unchanged, including dim text and Powerline separators.'
                 )
-              : translate(
+              : t(
                   'auto.components.settings.contrast.customDescription',
                   'Choose how much to increase contrast between text and its background.'
                 )
@@ -88,18 +117,19 @@ export function TerminalContrastSetting({ settings, updateSettings }: Props): Re
         className="flex-wrap [&>div:first-child]:min-w-48"
         control={
           <SettingsSegmentedControl<ContrastMode>
+            wrap
             ariaLabel={title}
             value={mode}
             onChange={selectMode}
             options={[
               {
                 value: 'auto',
-                label: translate('auto.components.settings.contrast.auto', 'Automatic')
+                label: t('auto.components.settings.contrast.auto', 'Automatic')
               },
-              { value: 'off', label: translate('auto.components.settings.contrast.off', 'Off') },
+              { value: 'off', label: t('auto.components.settings.contrast.off', 'Off') },
               {
                 value: 'custom',
-                label: translate('auto.components.settings.contrast.custom', 'Custom')
+                label: t('auto.components.settings.contrast.custom', 'Custom')
               }
             ]}
           />
@@ -109,7 +139,7 @@ export function TerminalContrastSetting({ settings, updateSettings }: Props): Re
         <div className="space-y-3 pb-4">
           <NumberField
             label={ratioLabel}
-            description={translate(
+            description={t(
               'auto.components.settings.contrast.targetDescription',
               'Higher values increase contrast where possible. Background colors stay unchanged.'
             )}
@@ -131,8 +161,8 @@ export function TerminalContrastSetting({ settings, updateSettings }: Props): Re
             onValueCommit={([ratio]) => updateSettings({ terminalMinimumContrastRatio: ratio })}
           />
           <div className="flex justify-between text-xs text-muted-foreground">
-            <span>{translate('auto.components.settings.contrast.subtle', 'Subtle')}</span>
-            <span>{translate('auto.components.settings.contrast.strong', 'Strong')}</span>
+            <span>{t('auto.components.settings.contrast.subtle', 'Subtle')}</span>
+            <span>{t('auto.components.settings.contrast.strong', 'Strong')}</span>
           </div>
         </div>
       )}

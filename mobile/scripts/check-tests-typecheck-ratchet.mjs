@@ -1,8 +1,8 @@
-import { runProcessSync } from '@orca/process-host'
 import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
+import { executeTypecheckSync } from '../../config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs'
 import { resolveMobileTypecheckCommand } from './mobile-typecheck-compiler.mjs'
 import { printNodeTestsFailure, runNodeTestsTypecheck } from './check-node-tests-typecheck.mjs'
 
@@ -16,28 +16,12 @@ const ERROR_LINE = /^(\S.*?)\(\d+,\d+\): error TS\d+:/
 // that strict program; the rest are legacy runtime-only allowances whose bodies nothing typechecks.
 export const TESTS_OUTSIDE_PROGRAM = new Map([
   [
-    'src/components/WorktreeAgentList.runtime-lineage.test.tsx',
-    'Legacy runtime-only: the test body is not typechecked anywhere; it imports the desktop SQLite assignment projection, which does not check against RN libs, and its implementation sources keep their normal checks'
-  ],
-  [
-    'src/components/pr-sidebar/reviewer-picker.target-contract.test.tsx',
+    'src/worktree/catalog/large-catalog-page.test.ts',
     'Checked transfer: strict Node program over emitted phone/host declarations (tsconfig.test.node.json)'
   ],
   [
-    'src/session/mobile-native-command-discovery.test.tsx',
-    'Legacy runtime-only: the test body is not typechecked anywhere; it imports desktop ACP command discovery, which does not check against RN libs, and its implementation sources keep their normal checks'
-  ],
-  [
-    'src/tasks/agent-launch-mobile-replay.test.ts',
-    'Legacy runtime-only: the test body is not typechecked anywhere; it imports the desktop main process, which does not check against RN libs, and its implementation sources keep their normal checks'
-  ],
-  [
-    'src/tasks/mobile-agent-launch-architecture.test.ts',
-    'Legacy runtime-only: the test body is not typechecked anywhere; it imports the desktop main process, which does not check against RN libs, and its implementation sources keep their normal checks'
-  ],
-  [
-    'src/transport/mobile-relay-browser-cancel-budget.test.ts',
-    'Legacy runtime-only: the test body is not typechecked anywhere; it imports @orca/process-host, which does not check against RN libs, and its implementation sources keep their normal checks'
+    'src/session/native-chat/input/session-options/mobile-session-option-picks-host.test.ts',
+    'Checked transfer: strict Node program over emitted phone/host declarations (tsconfig.test.node.json)'
   ]
 ])
 
@@ -130,8 +114,10 @@ export function checkTransfers(result, allowed = TESTS_OUTSIDE_PROGRAM, nocheck 
   if (!result.ok) {
     problems.push('the phone/host contract program did not pass')
   }
-  if (result.expected.length === 0) {
-    problems.push('tsconfig.test.node.json names no checked transfer')
+  for (const [file, reason] of allowed) {
+    if (reason.startsWith('Checked transfer:') && !result.expected.includes(file)) {
+      problems.push(`checked transfer is absent from tsconfig.test.node.json: ${file}`)
+    }
   }
   for (const file of result.expected) {
     if (!allowed.has(file)) {
@@ -168,7 +154,8 @@ export function diffBaseline(current, baseline) {
 // Type errors are expected; only compiler crash is fatal. One pass collects both program files and diagnostics.
 export function collectTypecheckPass(root = process.cwd()) {
   const command = resolveMobileTypecheckCommand(PROJECT, root)
-  const result = runProcessSync({
+  const result = executeTypecheckSync({
+    finishCache: command.finishCache,
     program: command.program,
     args: [...command.args, '--listFiles'],
     cwd: command.cwd,

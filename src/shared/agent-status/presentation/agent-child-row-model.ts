@@ -1,5 +1,6 @@
 /** Share child labels/details across sidebar and chat. Prefer host children views; retain subagents/task-roster builders until no supported publisher/paired host requires each legacy shape. Delete each legacy builder when its last publisher is gone. */
-import type { AgentSessionBackgroundTask } from '../../agent-session/agent-session-background-task-wire'
+import { groupedBy } from '../../collections/grouped-by'
+import type { AgentSessionBackgroundTask } from '../../agent-session/background-tasks/agent-session-background-task-wire'
 import type { AgentChildWorkKind } from '../child-work/agent-status-child-work'
 import { resolveAgentChildWorkFreshness } from '../child-work/agent-status-child-work-freshness'
 import {
@@ -15,6 +16,7 @@ import {
 } from '../contracts/agent-status-freshness'
 import type { AgentStatusEntry } from '../contracts/agent-status-types'
 import type { AgentSubagentSnapshot } from '../contracts/agent-status-subagent-snapshot'
+import { childName } from './agent-child-row-name'
 
 /** What a child row says beside its name. Surfaces format it; they never decide it. */
 export type AgentChildRowDetail =
@@ -42,6 +44,8 @@ export type AgentChildRowModel = {
   displayState: AgentChildDisplayState
   /** '' when the child reported no label; a surface then names the row by its state. */
   name: string
+  /** Set when the agent reported no label or one a sibling shares, so siblings stay distinct. */
+  idSuffix?: string
   agentType?: string
   model?: string
   detail: AgentChildRowDetail | null
@@ -85,15 +89,6 @@ export function agentChildRowContextForParent(
     parentObservedAt,
     hostClockOffsetMs: parentObservedAt - agentStatusAuthorityObservedAt(parent)
   }
-}
-
-/** Provider strings that carry no identity; the next label wins. */
-const PLACEHOLDER_LABELS = new Set(['unknown', 'untitled', 'task', 'subagent'])
-
-/** A provider label that names the child, or undefined for an empty or placeholder one. */
-export function usableAgentChildLabel(value: string | undefined): string | undefined {
-  const trimmed = value?.trim()
-  return trimmed && !PLACEHOLDER_LABELS.has(trimmed.toLowerCase()) ? trimmed : undefined
 }
 
 // A live claim beneath a parent Orca no longer hears from asserts nothing; settled history stands.
@@ -182,42 +177,39 @@ function agentChildRowDetail(
   }
 }
 
-function viewName(view: AgentChildWorkView): string {
-  return (
-    usableAgentChildLabel(view.description) ??
-    usableAgentChildLabel(view.name) ??
-    usableAgentChildLabel(view.agentType) ??
-    ''
-  )
-}
-
 function rowFromView(
   view: AgentChildWorkView,
-  views: readonly AgentChildWorkView[],
-  ownedByOwner: ReadonlyMap<string, AgentChildWorkView[]>,
+  ownedByOwner: ReadonlyMap<string | undefined, readonly AgentChildWorkView[]>,
   context: AgentChildRowContext,
   path: ReadonlySet<string>
 ): AgentChildRowModel {
   const displayState = withFreshness(
-    deriveAgentChildDisplayState(view, agentChildWorkOwnedLiveness(views, view.id)),
+    deriveAgentChildDisplayState(view, agentChildWorkOwnedLiveness(ownedByOwner, view.id)),
     context
   )
   const settled = view.membership === 'settled'
-  const name = viewName(view)
-  const nextPath = new Set(path).add(view.id)
+  const named = childName({ ...view, id: view.providerId ?? view.id })
+  const ownedChildren = ownedByOwner.get(view.id)
+  let owned: AgentChildRowModel[] = []
+  if (ownedChildren && ownedChildren.length > 0) {
+    const nextPath = new Set(path).add(view.id)
+    owned = ownedChildren
+      .filter((ownedChild) => !nextPath.has(ownedChild.id))
+      .map((ownedChild) => rowFromView(ownedChild, ownedByOwner, context, nextPath))
+  }
   return {
     id: view.id,
     ...(view.providerId !== undefined ? { providerId: view.providerId } : {}),
     kind: view.kind,
     displayState,
-    name,
+    ...named,
     ...(view.agentType !== undefined ? { agentType: view.agentType } : {}),
     ...(view.model !== undefined ? { model: view.model } : {}),
     detail: agentChildRowDetail(
       {
         evidence: 'child',
         kind: view.kind,
-        name,
+        name: named.name,
         agentType: view.agentType,
         operation: view.operation,
         lastMessage: view.lastMessage,
@@ -232,9 +224,7 @@ function rowFromView(
     ...(view.totalTokens !== undefined ? { totalTokens: view.totalTokens } : {}),
     canStop: agentChildWorkViewOffersStop(view),
     settled,
-    owned: (ownedByOwner.get(view.id) ?? [])
-      .filter((owned) => !nextPath.has(owned.id))
-      .map((owned) => rowFromView(owned, views, ownedByOwner, context, nextPath))
+    owned
   }
 }
 
@@ -243,18 +233,10 @@ export function buildAgentChildRowModels(
   views: readonly AgentChildWorkView[],
   context: AgentChildRowContext
 ): AgentChildRowModel[] {
-  const ownedByOwner = new Map<string, AgentChildWorkView[]>()
-  for (const view of views) {
-    if (view.parentChildWorkId !== undefined) {
-      ownedByOwner.set(view.parentChildWorkId, [
-        ...(ownedByOwner.get(view.parentChildWorkId) ?? []),
-        view
-      ])
-    }
-  }
-  return views
-    .filter((view) => view.parentChildWorkId === undefined)
-    .map((view) => rowFromView(view, views, ownedByOwner, context, new Set()))
+  const ownedByOwner = groupedBy(views, (view) => view.parentChildWorkId)
+  return (ownedByOwner.get(undefined) ?? []).map((view) =>
+    rowFromView(view, ownedByOwner, context, new Set())
+  )
 }
 
 /** Legacy subagents from older hosts/CLI panes have lifecycle/spawn times but no child evidence clock. */
@@ -262,19 +244,23 @@ export function buildLegacyAgentChildRowModels(
   subagents: readonly AgentSubagentSnapshot[],
   context: AgentChildRowContext
 ): AgentChildRowModel[] {
+  const byDescription = groupedBy(subagents, ({ description }) => description)
   return subagents.map((subagent) => {
     const displayState = withFreshness(
       deriveAgentChildDisplayState({ state: subagent.state, membership: 'live' }, null),
       context
     )
-    const name =
-      usableAgentChildLabel(subagent.description) ?? usableAgentChildLabel(subagent.agentType) ?? ''
+    const named = childName(
+      { ...subagent, kind: 'agent' },
+      (byDescription.get(subagent.description)?.length ?? 0) > 1
+    )
+    const name = named.name
     return {
       id: subagent.id,
       providerId: subagent.id,
       kind: 'agent',
       displayState,
-      name,
+      ...named,
       ...(subagent.agentType !== undefined ? { agentType: subagent.agentType } : {}),
       ...(subagent.model !== undefined ? { model: subagent.model } : {}),
       detail: agentChildRowDetail(
@@ -306,14 +292,17 @@ function legacyTaskDisplayState(
 // The host decided each row's state; the row keeps it.
 function legacyTaskRow(task: AgentSessionBackgroundTask, settled: boolean): AgentChildRowModel {
   const displayState = legacyTaskDisplayState(task, settled)
-  const name = usableAgentChildLabel(task.description) ?? usableAgentChildLabel(task.name) ?? ''
+  // A task-only roster can't tell a name from a role (Claude's subagent_type), so a named task with
+  // no description keeps its id tail; an unnamed one keeps the kind label it always showed.
+  const named = childName({ ...task, agentType: task.name })
+  const name = named.name
   const startedAt = task.startedAt ?? 0
   return {
     id: task.id,
     providerId: task.id,
     kind: task.kind,
     displayState,
-    name,
+    ...(name ? named : { name }),
     detail: agentChildRowDetail(
       { evidence: 'run-state', kind: task.kind, name, settled },
       displayState

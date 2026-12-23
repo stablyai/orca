@@ -59,6 +59,16 @@ export function assessProcessHostImports(
   ])
   for (const [file, contents] of sources) {
     const ownSource = file.startsWith(PACKAGE_SOURCE)
+    if (
+      !ownSource &&
+      !file.startsWith('src/packages/') &&
+      !contents.includes('process-host') &&
+      !contents.includes('child_process') &&
+      !/\\[ux]/.test(contents)
+    ) {
+      continue
+    }
+    let runtimeSpecifiers
     for (const sourceSpecifier of specifiersFor(file, contents)) {
       const specifier = normalized(sourceSpecifier)
       const local = packageRelativeImport(file, specifier)
@@ -103,7 +113,12 @@ export function assessProcessHostImports(
         !isTestOnlySourcePath(file) &&
         (specifier === 'child_process' || specifier === 'node:child_process')
       ) {
-        direct.add(file)
+        runtimeSpecifiers ??= new Set(
+          collectModuleSpecifiers(file, contents, { runtimeOnly: true })
+        )
+        if (runtimeSpecifiers.has(specifier)) {
+          direct.add(file)
+        }
       }
     }
   }

@@ -1,5 +1,8 @@
+// @protected-copy scope=file
+// Why: the install and review buttons on catalog cards.
 import { Loader2 } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { Button } from '../../ui/button'
 import { StatusWord } from '../list/PluginStatusWord'
 import { needsNewerOrca, type PluginListEntry } from '../list/plugin-list-entries'
@@ -9,12 +12,15 @@ import { usePluginInUse } from '../state/use-plugin-in-use'
 import { PluginInUseAction } from './PluginInUseAction'
 
 /** The Install button's words for a catalog plugin's install phase. */
-export function installButtonLabel(phase: PluginInstallPhase | null): string {
+export function installButtonLabel(
+  phase: PluginInstallPhase | null,
+  t: Translate = translate
+): string {
   return phase?.kind === 'installing'
-    ? translate('auto.components.settings.PluginCardAction.installing', 'Installing…')
+    ? t('auto.components.settings.PluginCardAction.installing', 'Installing…')
     : phase?.kind === 'error'
-      ? translate('auto.components.settings.PluginCardAction.retry', 'Try again')
-      : translate('auto.components.settings.PluginMarketplaceListingRow.install', 'Install')
+      ? t('auto.components.settings.PluginCardAction.retry', 'Try again')
+      : t('auto.components.settings.PluginMarketplaceListingRow.install', 'Install')
 }
 
 /** One click installs only what the catalog verifies as content only; anything else is reviewed. */
@@ -31,7 +37,8 @@ export function PluginCardAction({
   onOpen,
   installedHandlers,
   busy = false,
-  refreshing = false
+  refreshing = false,
+  fit = false
 }: {
   entry: PluginListEntry
   refreshing?: boolean
@@ -42,15 +49,24 @@ export function PluginCardAction({
   installedHandlers: InstalledRowHandlers
   /** A remove or switch for this plugin is in flight. */
   busy?: boolean
+  /** Buttons take their label's width, for dense rows; cards keep one fixed slot. */
+  fit?: boolean
 }): React.JSX.Element | null {
+  const t = useTranslate()
   const installed = entry.installed
+  const slotWidth = fit ? undefined : 'w-32'
   const inUse = usePluginInUse(installed ? entry.pluginKey : null)
   if (installed) {
-    const controls = installedPluginControls(installed, entry, {
-      busy,
-      canCheckUpdate: entry.updatable,
-      handlers: installedHandlers
-    })
+    const controls = installedPluginControls(
+      installed,
+      entry,
+      {
+        busy,
+        canCheckUpdate: entry.updatable,
+        handlers: installedHandlers
+      },
+      t
+    )
     const switchable =
       controls.kind !== 'review' && controls.kind !== 'invalid' && controls.kind !== 'blocked'
     const healthy = controls.kind === 'enabled' || controls.kind === 'running'
@@ -79,21 +95,17 @@ export function PluginCardAction({
   if (needsOrca) {
     return (
       <span className="text-xs whitespace-nowrap text-status-warning-text">
-        {translate(
-          'auto.components.settings.PluginManagerRows.needsOrca',
-          'Needs Orca {{value0}}',
-          {
-            value0: needsOrca
-          }
-        )}
+        {t('auto.components.settings.PluginManagerRows.needsOrca', 'Needs Orca {{value0}}', {
+          value0: needsOrca
+        })}
       </span>
     )
   }
   if (phase?.kind === 'installing') {
     return (
-      <Button variant="outline" size="xs" className="w-32" disabled>
+      <Button variant="outline" size="xs" className={slotWidth} disabled>
         <Loader2 className="animate-spin" />
-        {installButtonLabel(phase)}
+        {installButtonLabel(phase, t)}
       </Button>
     )
   }
@@ -102,15 +114,15 @@ export function PluginCardAction({
       <Button
         variant="outline"
         size="xs"
-        className="w-32"
-        aria-label={translate(
+        className={slotWidth}
+        aria-label={t(
           'auto.components.settings.PluginCardAction.reviewLabel',
           'Review and install {{value0}}',
           { value0: entry.name }
         )}
         onClick={onOpen}
       >
-        {translate('auto.components.settings.PluginCardAction.review', 'Review & install')}
+        {t('auto.components.settings.PluginCardAction.review', 'Review & install')}
       </Button>
     )
   }
@@ -118,16 +130,16 @@ export function PluginCardAction({
     <Button
       variant="outline"
       size="xs"
-      className="w-32"
+      className={slotWidth}
       disabled={refreshing}
-      aria-label={translate(
+      aria-label={t(
         'auto.components.settings.PluginManagerRows.installName',
         'Install {{value0}}',
         { value0: entry.name }
       )}
       onClick={onInstall}
     >
-      {installButtonLabel(phase)}
+      {installButtonLabel(phase, t)}
     </Button>
   )
 }

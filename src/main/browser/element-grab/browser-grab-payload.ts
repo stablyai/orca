@@ -1,14 +1,21 @@
-import type { BrowserGrabPayload, BrowserGrabRect } from '../../../shared/browser-grab-types'
+import type {
+  BrowserGrabPayload,
+  BrowserGrabRect
+} from '../../../shared/browser/element-grab/browser-grab-types'
 import {
   GRAB_BUDGET,
   GRAB_SAFE_ATTRIBUTE_NAMES,
   GRAB_SECRET_PATTERNS
-} from '../../../shared/browser-grab-types'
+} from '../../../shared/browser/element-grab/browser-grab-types'
+import { isSafeDisplayText } from '../../../shared/text/display-text-safety'
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+import { redactKagiSessionToken } from '../../../shared/browser/navigation/browser-url'
+import { resolveDocPreviewUrlFilePath } from '../document-preview/doc-preview-grant-registry'
 
 const SAFE_GRAB_URL_PROTOCOLS = new Set(['http:', 'https:', 'file:'])
 
 /** Revalidate untrusted guest payloads before forwarding them to renderer chrome. */
-export function clampGrabPayload(raw: unknown): BrowserGrabPayload | null {
+export function clampGrabPayload(raw: unknown, documentUrl = ''): BrowserGrabPayload | null {
   if (!raw || typeof raw !== 'object') {
     return null
   }
@@ -28,7 +35,7 @@ export function clampGrabPayload(raw: unknown): BrowserGrabPayload | null {
     if (str.length <= max) {
       return str
     }
-    return `${str.slice(0, max)} (truncated)`
+    return `${sliceAtCodeUnitLimit(str, max)} (truncated)`
   }
 
   const clampArray = (arr: unknown, maxEntries: number, maxEntryLength: number): string[] => {
@@ -128,19 +135,29 @@ export function clampGrabPayload(raw: unknown): BrowserGrabPayload | null {
     }
   }
 
+  // Preview URLs carry a grant and are blanked; name the previewed file if it is display-safe.
+  const previewFilePath = resolveDocPreviewUrlFilePath(documentUrl)
+  const pageUrl =
+    previewFilePath && isSafeDisplayText(previewFilePath)
+      ? previewFilePath
+      : sanitizeUrl(page.sanitizedUrl)
+
   const accessibility = target.accessibility as Record<string, unknown> | null | undefined
   const computedStyles = target.computedStyles as Record<string, unknown> | null | undefined
 
   return {
     page: {
-      sanitizedUrl: sanitizeUrl(page.sanitizedUrl),
-      title: safeStr(page.title, 500),
+      sanitizedUrl: pageUrl,
+      title: safeStr(typeof page.title === 'string' ? redactKagiSessionToken(page.title) : '', 500),
       viewportWidth: safeNum(page.viewportWidth),
       viewportHeight: safeNum(page.viewportHeight),
       scrollX: safeNum(page.scrollX),
       scrollY: safeNum(page.scrollY),
       devicePixelRatio: safeNum(page.devicePixelRatio, 1),
-      capturedAt: safeStr(page.capturedAt, 100)
+      capturedAt: safeStr(page.capturedAt, GRAB_BUDGET.capturedAtMaxLength),
+      ...(typeof page.selectionId === 'string'
+        ? { selectionId: safeStr(page.selectionId, 200) }
+        : {})
     },
     target: {
       tagName: safeStr(target.tagName, 50),

@@ -1,5 +1,5 @@
-import { truncateDiffForPrompt } from './commit-message-prompt'
-import { assertJsonTextStructureWithinLimits } from '../../../json-text-structure-limit'
+import { limitSection, truncateDiffForPrompt } from './commit-message-prompt'
+import { assertJsonTextStructureWithinLimits } from '../../../json-stream/json-text-structure-limit'
 import type { HostedReviewProvider } from '../../hosted-review/hosted-review-contracts'
 
 export const GENERATED_PULL_REQUEST_JSON_STRUCTURE_LIMITS = {
@@ -35,14 +35,6 @@ export type GeneratedPullRequestFields = {
   title: string
   body: string
   draft: boolean
-}
-
-function limitSection(value: string, maxChars: number): string {
-  if (value.length <= maxChars) {
-    return value
-  }
-  const omitted = value.length - maxChars
-  return `${value.slice(0, maxChars)}\n\n[truncated: ${omitted} characters omitted]`
 }
 
 const PROVIDER_LABELS: Record<HostedReviewProvider, string> = {

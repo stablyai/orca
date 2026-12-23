@@ -1,7 +1,7 @@
 import {
   boundPayload,
   digestPayload
-} from '../../../native-chat/agent-session-journal/journal-payload-bounds'
+} from '../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 
 /** Codex persists the initial user message first, giving restored submissions ordinal 0. */
 export const CODEX_USER_MESSAGE_ORDINAL = 0
@@ -128,6 +128,23 @@ export class CodexTurnOrdinals {
     turn.next += 1
     this.trimBytes(turnKey)
     return ordinal
+  }
+
+  release(threadId: string, turnId: string, codexItemId: string): void {
+    const turn = this.turns.get(this.turnKey(threadId, turnId))
+    if (!turn || !turn.active) {
+      return
+    }
+    const itemKey = this.keyPart(codexItemId)
+    const ordinal = turn.assigned.get(itemKey)
+    if (ordinal === undefined) {
+      return
+    }
+    turn.assigned.delete(itemKey)
+    this.retainedBytes = Math.max(0, this.retainedBytes - Buffer.byteLength(itemKey, 'utf8'))
+    if (ordinal === turn.next - 1) {
+      turn.next = ordinal
+    }
   }
 
   forgetTurn(threadId: string, turnId: string): void {

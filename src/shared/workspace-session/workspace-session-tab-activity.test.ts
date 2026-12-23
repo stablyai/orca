@@ -1,49 +1,43 @@
 import { describe, expect, it } from 'vitest'
-import type { BrowserWorkspace } from '../browser-workspace-types'
-import type { Tab } from '../tab-types'
+import type { AgentSessionSleepFields } from '../agent-session/view/agent-session-status-slept-at'
+import type { Tab } from '../workspace-layout/tab-groups/tab-types'
 import { getWorkspaceSessionTabActivityIds } from './workspace-session-tab-activity'
 
-function browser(worktreeId: string): BrowserWorkspace {
+function chatTab(worktreeId: string, sessionId: string): Tab {
   return {
-    id: `browser-${worktreeId}`,
+    id: `chat-${sessionId}`,
+    entityId: sessionId,
+    groupId: 'group',
     worktreeId,
-    url: 'about:blank',
-    title: '',
-    loading: false,
-    faviconUrl: null,
-    canGoBack: false,
-    canGoForward: false,
-    loadError: null,
+    contentType: 'agent-session',
+    agentSessionAgent: 'claude',
+    label: 'Chat',
+    customLabel: null,
+    color: null,
+    sortOrder: 0,
     createdAt: 0
   }
 }
 
-function tab(worktreeId: string, contentType: Tab['contentType'], agent?: string): Tab {
-  return {
-    id: `${contentType}-${worktreeId}`,
-    entityId: worktreeId,
-    groupId: 'group',
-    worktreeId,
-    contentType,
-    label: '',
-    customLabel: null,
-    color: null,
-    sortOrder: 0,
-    createdAt: 0,
-    ...(agent ? { agentSessionAgent: agent } : {})
-  }
-}
-
 describe('getWorkspaceSessionTabActivityIds', () => {
-  it('counts open browser and native-chat tabs under the workspace id their key names', () => {
-    expect(
-      getWorkspaceSessionTabActivityIds({
-        browserTabsByWorktree: { 'worktree:repo::/a': [browser('repo::/a')], empty: [] },
-        unifiedTabs: {
-          'folder:f1': [tab('folder:f1', 'agent-session', 'claude')],
-          terminalOnly: [tab('terminalOnly', 'terminal')]
-        }
-      })
-    ).toEqual(new Set(['repo::/a', 'folder:f1']))
+  it('drops a workspace whose only chats the host slept, like the desktop sidebar', () => {
+    const summaries = new Map<string, AgentSessionSleepFields>([
+      ['slept', { sleptAt: 100 }],
+      ['slept-then-resumed', { sleptAt: 100, hostExecutionOwned: true }],
+      ['awake', {}]
+    ])
+    const session = {
+      browserTabsByWorktree: {},
+      unifiedTabs: {
+        'wt-slept': [chatTab('wt-slept', 'slept')],
+        'wt-resumed': [chatTab('wt-resumed', 'slept-then-resumed')],
+        'wt-mixed': [chatTab('wt-mixed', 'slept'), chatTab('wt-mixed', 'awake')],
+        'wt-unknown': [chatTab('wt-unknown', 'unknown')]
+      }
+    }
+
+    expect(getWorkspaceSessionTabActivityIds(session, (id) => summaries.get(id))).toEqual(
+      new Set(['wt-resumed', 'wt-mixed', 'wt-unknown'])
+    )
   })
 })

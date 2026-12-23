@@ -1,9 +1,10 @@
-import { callRuntimeRpc, runtimeEnvironmentSupportsCapability } from '@/runtime/runtime-rpc-client'
-import { RuntimeRpcCallError } from '@/runtime/runtime-rpc-result'
-import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
-import { callHostRoute } from '@/runtime/host-route-call'
-import type { HostRoute } from '@/runtime/runtime-client-target'
-import { toRuntimeWorktreeSelector } from '@/runtime/runtime-worktree-selector'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
+import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
+import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { callHostRoute } from '@/runtime/rpc/calls/host-route-call'
+import type { HostRoute } from '@/runtime/rpc/targets/runtime-client-target'
+import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 import type {
   WorkspacePort,
   WorkspacePortHostScanResult,
@@ -11,12 +12,19 @@ import type {
   WorkspacePortPageProbeRequest,
   WorkspacePortPageProbeResult,
   WorkspacePortScanResult
-} from '../../../../shared/workspace-ports'
-import { normalizeExecutionHostId } from '../../../../shared/execution-host'
-import { WORKSPACE_PORTS_HOST_SCOPED_RUNTIME_CAPABILITY } from '../../../../shared/workspace-ports-runtime-capabilities'
+} from '../../../../shared/workspace/ports/workspace-ports'
+import { normalizeExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { WORKSPACE_PORTS_HOST_SCOPED_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/workspace-ports-runtime-capabilities'
+import { translate } from '@/i18n/i18n'
 
 export const WORKSPACE_PORTS_SERVER_SSH_UPDATE_REASON =
   'Update the server to see ports on its SSH hosts.'
+// Why: call-time so the reason follows the UI language instead of the module's first evaluation.
+const workspacePortsServerSshUpdateReason = (): string =>
+  translate(
+    'auto.lib.workspacePortScan.serverSshUpdateRequired',
+    'Update the server to see ports on its SSH hosts.'
+  )
 const WORKSPACE_PORT_RPC_TIMEOUT_MS = 15_000
 
 const WORKSPACE_PORT_PLATFORMS = new Set<NodeJS.Platform | 'unknown'>([
@@ -69,6 +77,7 @@ function isWorkspacePort(value: unknown): value is WorkspacePort {
     typeof value.port !== 'number' ||
     !Number.isFinite(value.port) ||
     !isOptionalFiniteNumber(value.pid) ||
+    !isOptionalString(value.socketId) ||
     !isOptionalString(value.processName) ||
     !WORKSPACE_PORT_PROTOCOLS.has(value.protocol as WorkspacePort['protocol'])
   ) {
@@ -88,6 +97,7 @@ function requireWorkspacePortScanResult(value: unknown): WorkspacePortScanResult
     !WORKSPACE_PORT_PLATFORMS.has(value.platform as NodeJS.Platform | 'unknown') ||
     typeof value.scannedAt !== 'number' ||
     !Number.isFinite(value.scannedAt) ||
+    (value.skipped !== undefined && typeof value.skipped !== 'boolean') ||
     ('unavailableReason' in value &&
       value.unavailableReason !== undefined &&
       typeof value.unavailableReason !== 'string')
@@ -97,20 +107,30 @@ function requireWorkspacePortScanResult(value: unknown): WorkspacePortScanResult
   return value as unknown as WorkspacePortScanResult
 }
 
+export type WorkspacePortScanMode = 'manual' | 'visible' | 'poll'
+
 export async function runWorkspacePortScanForTarget(
   target: RuntimeClientTarget,
-  repoId?: string
+  repoId?: string,
+  mode: WorkspacePortScanMode = 'manual',
+  fresh = false
 ): Promise<WorkspacePortScanResult> {
-  const params = repoId ? { repoId } : {}
+  const params = {
+    ...(repoId ? { repoId } : {}),
+    ...(mode === 'poll' ? { background: true } : {})
+  }
   if (target.kind === 'local') {
-    return requireWorkspacePortScanResult(await window.api.workspacePorts.scan(params))
+    return requireWorkspacePortScanResult(
+      await window.api.workspacePorts.scan(fresh ? { ...params, fresh } : params)
+    )
   }
   try {
     const result = await callRuntimeRpc<WorkspacePortScanResult>(
       target,
       'workspacePorts.scan',
       params,
-      { timeoutMs: WORKSPACE_PORT_RPC_TIMEOUT_MS }
+      // A visible panel needs listeners, but a periodic refresh must never wake an idle host.
+      { timeoutMs: WORKSPACE_PORT_RPC_TIMEOUT_MS, background: mode !== 'manual' }
     )
     return requireWorkspacePortScanResult(result)
   } catch (error) {
@@ -159,7 +179,7 @@ export async function scanWorkspacePortsOnExecutionHost(
       WORKSPACE_PORTS_HOST_SCOPED_RUNTIME_CAPABILITY
     ))
   ) {
-    return unavailableHostScan(host.executionHostId, WORKSPACE_PORTS_SERVER_SSH_UPDATE_REASON)
+    return unavailableHostScan(host.executionHostId, workspacePortsServerSshUpdateReason())
   }
   let response: unknown
   try {
@@ -171,7 +191,7 @@ export async function scanWorkspacePortsOnExecutionHost(
     )
   } catch (error) {
     if (isMethodNotFound(error)) {
-      return unavailableHostScan(host.executionHostId, WORKSPACE_PORTS_SERVER_SSH_UPDATE_REASON)
+      return unavailableHostScan(host.executionHostId, workspacePortsServerSshUpdateReason())
     }
     throw error
   }
@@ -182,7 +202,10 @@ export async function scanWorkspacePortsOnExecutionHost(
   if (typeof scannedHostId !== 'string' || normalizeExecutionHostId(scannedHostId) !== expected) {
     return unavailableHostScan(
       host.executionHostId,
-      'The server scanned a different host than this workspace runs on.'
+      translate(
+        'auto.lib.workspacePortScan.hostMismatch',
+        'The server scanned a different host than this workspace runs on.'
+      )
     )
   }
   return { ...scan, executionHostId: scannedHostId }
@@ -207,7 +230,7 @@ export async function killWorkspacePortOnExecutionHost(
     )
   } catch (error) {
     if (isMethodNotFound(error)) {
-      return { ok: false, reason: WORKSPACE_PORTS_SERVER_SSH_UPDATE_REASON }
+      return { ok: false, reason: workspacePortsServerSshUpdateReason() }
     }
     throw error
   }

@@ -11,7 +11,7 @@ import { TUI_AGENT_DISPLAY_NAMES } from '../../../../shared/agent-launch/catalog
 import {
   boundPayload,
   PROVIDER_FRAME_PAYLOAD_LIMITS
-} from '../../../native-chat/agent-session-journal/journal-payload-bounds'
+} from '../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import type { CodexStructuredSessionEvent } from '../session-lifecycle/codex-structured-session-state'
 import {
   readCodexErrorAdditionalDetails,
@@ -29,7 +29,10 @@ export function isCodexProviderRetryFrame(event: CodexStructuredSessionEvent): b
   )
 }
 
-export function codexProviderRetryRowBody(payload: unknown): AgentJournalStatusItem {
+export function codexProviderRetryRowBody(
+  payload: unknown,
+  options?: { liveRetryShown?: boolean }
+): AgentJournalStatusItem {
   const message = readCodexErrorMessage(payload)
   const detail = message ? providerDiagnostic(message, 'person') : undefined
   const additionalDetails = readCodexErrorAdditionalDetails(payload)
@@ -51,6 +54,7 @@ export function codexProviderRetryRowBody(payload: unknown): AgentJournalStatusI
     kind: 'status',
     tone: 'warning',
     ...words,
+    ...(options?.liveRetryShown ? { liveRetryShown: true as const } : {}),
     providerFrame: {
       provider: 'codex',
       kind: 'notification:error',

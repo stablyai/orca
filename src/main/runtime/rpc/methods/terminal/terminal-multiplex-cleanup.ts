@@ -1,5 +1,9 @@
 import type { TerminalMultiplexConnection } from './terminal-multiplex-connection'
 import { answerUndeliveredYieldedQueries } from './terminal-multiplex-yielded-queries'
+import {
+  releaseAckPendingHoldbackIfDrained,
+  releaseAckWindow
+} from './terminal-multiplex-ack-window'
 
 export function installMultiplexCleanup(state: TerminalMultiplexConnection): void {
   const { runtime, streams, pendingPtyWaitControllers, emit, signal } = state
@@ -10,11 +14,12 @@ export function installMultiplexCleanup(state: TerminalMultiplexConnection): voi
     }
     stream.outputBatcher.flush()
     stream.outputBatcher.dispose()
-    state.ackTotalInFlightBytes = Math.max(0, state.ackTotalInFlightBytes - stream.ackInFlightBytes)
-    stream.ackInFlightBytes = 0
+    releaseAckWindow(state, stream)
     stream.ackPendingOutput = []
     stream.ackPendingOutputBytes = 0
+    releaseAckPendingHoldbackIfDrained(state, stream)
     stream.ackPendingOutputOverflowed = false
+    stream.ackOutputWaited = false
     stream.ackRecoverySnapshotInFlight = false
     stream.ackRecoveryHistoryOwed = false
     stream.unsubscribeData()
@@ -27,7 +32,15 @@ export function installMultiplexCleanup(state: TerminalMultiplexConnection): voi
     state.flushAllAckPendingOutput()
     // Delete before abort so the released exit-waiter's catch cannot re-detach.
     stream.exitWaiterAbort.abort()
-    if (stream.isMobile && stream.client?.id) {
+    if (
+      stream.isMobile &&
+      stream.client?.id &&
+      runtime.canReleaseMobilePresence(
+        stream.ptyId,
+        stream.client.id,
+        stream.exitWaiterAbort.signal
+      )
+    ) {
       runtime.handleMobileUnsubscribe(stream.ptyId, stream.client.id)
     } else if (
       releaseRemoteDesktopDriver &&

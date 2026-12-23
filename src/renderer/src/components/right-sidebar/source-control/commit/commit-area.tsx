@@ -1,12 +1,20 @@
 import React, { useMemo } from 'react'
-import { ArrowDownUp, ArrowUp, Check, CloudUpload, GitPullRequestArrow, Plus } from 'lucide-react'
+import {
+  ArrowDownUp,
+  ArrowUp,
+  Check,
+  CloudUpload,
+  GitPullRequestArrow,
+  Plus,
+  TriangleAlert
+} from 'lucide-react'
 import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator
 } from '@/components/ui/dropdown-menu'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import {
   hasExpandedCommitFailureDetails,
   summarizeCommitFailure
@@ -50,6 +58,7 @@ export function CommitArea({
   commitFailureRecoveryPrompt,
   pushRecovery,
   remoteActionError,
+  divergedTwinsNotice,
   createPrIntentNotice,
   isCommitting,
   isFixingCommitFailureWithAI,
@@ -80,6 +89,7 @@ export function CommitArea({
   onPrimaryAction,
   onDropdownAction
 }: CommitAreaProps): React.JSX.Element {
+  const t = useTranslate()
   // Cap rows so long messages scroll internally instead of pushing Commit offscreen.
   const rows = getCommitMessageTextareaRows(commitMessage)
   // Spin the primary only for its matching operation; Fetch uses the chevron and commits use isCommitting.
@@ -130,6 +140,7 @@ export function CommitArea({
     commitError ? 'commit-area-error' : null,
     pushRecovery ? 'commit-area-push-error' : null,
     remoteActionError ? 'commit-area-remote-error' : null,
+    divergedTwinsNotice ? 'commit-area-diverged-twins' : null,
     createPrIntentNotice ? 'commit-area-create-pr-intent' : null,
     generateError ? 'commit-area-generate-error' : null
   ]
@@ -140,73 +151,76 @@ export function CommitArea({
   const showGenerate = showComposer && sourceControlAiActionsVisible && !isCreatePrIntentInFlight
   let generateTooltip: string | undefined
   if (isGenerating) {
-    generateTooltip = translate(
+    generateTooltip = t(
       'auto.components.right.sidebar.source.control.commit.area.cc5739bd1d',
       'Generating commit message…'
     )
   } else if (isCommitting) {
-    generateTooltip = translate(
+    generateTooltip = t(
       'auto.components.right.sidebar.source.control.commit.area.4cbd0cd9d2',
       'Commit in progress…'
     )
   } else if (stagedCount === 0) {
-    generateTooltip = translate(
+    generateTooltip = t(
       'auto.components.right.sidebar.source.control.commit.area.e7876a2bde',
       'Stage at least one file to generate a message.'
     )
   } else if (hasMessage) {
-    generateTooltip = translate(
+    generateTooltip = t(
       'auto.components.right.sidebar.source.control.commit.area.0904be2505',
       'Clear the message to regenerate.'
     )
   } else if (!aiAgentConfigured) {
-    generateTooltip = translate(
+    generateTooltip = t(
       'auto.components.right.sidebar.source.control.commit.area.1ea9ba37aa',
       'Pick an agent in Settings -> Git -> Source Control AI.'
     )
   }
   const isGenerateDisabled =
     isGenerating || isCommitting || stagedCount === 0 || hasMessage || hasUnresolvedConflicts
-  const moreCommitAndRemoteActionsLabel = translate(
+  const moreCommitAndRemoteActionsLabel = t(
     'auto.components.right.sidebar.SourceControl.cc199ccc5f',
     'More commit and remote actions'
   )
   const dropdownMenuContent = (
-    <DropdownMenuContent align="end" className="min-w-[14rem]">
+    <DropdownMenuContent align="end" className="w-58 max-w-[calc(100vw-1rem)]">
       {dropdownItems.map((entry) =>
         entry.kind === 'separator' ? (
           <DropdownMenuSeparator key={entry.id} />
         ) : (
-          <Tooltip key={entry.kind}>
-            <TooltipTrigger asChild>
-              <div className="block">
-                <DropdownMenuItem
-                  disabled={entry.disabled}
-                  variant={entry.variant}
-                  className="w-full"
-                  onSelect={(event) => {
-                    if (entry.disabled) {
-                      event.preventDefault()
-                      return
-                    }
-                    onDropdownAction(entry.kind)
-                  }}
-                >
-                  <span className="flex min-w-0 flex-col">
-                    <span>{entry.label}</span>
-                    {entry.hint ? (
-                      <span className="truncate text-[10px] text-muted-foreground">
-                        {entry.hint}
-                      </span>
-                    ) : null}
-                  </span>
-                </DropdownMenuItem>
-              </div>
-            </TooltipTrigger>
-            <TooltipContent side="left" sideOffset={8} className="max-w-72">
-              {entry.title}
-            </TooltipContent>
-          </Tooltip>
+          <DropdownMenuItem
+            key={entry.kind}
+            className="min-h-7"
+            aria-disabled={entry.disabled || undefined}
+            aria-description={entry.title}
+            variant={entry.variant}
+            textValue={entry.label}
+            onSelect={(event) => {
+              if (entry.disabled) {
+                event.preventDefault()
+                return
+              }
+              onDropdownAction(entry.kind)
+            }}
+          >
+            <span className={cn('min-w-0 truncate', entry.idle && 'text-muted-foreground')}>
+              {entry.label}
+            </span>
+            {entry.status && (
+              <span
+                className={cn(
+                  'ml-auto shrink-0 pl-3 text-2xs whitespace-nowrap tabular-nums',
+                  entry.statusTone === 'warning'
+                    ? 'text-status-warning-text'
+                    : entry.statusTone === 'active'
+                      ? 'text-foreground'
+                      : 'text-muted-foreground'
+                )}
+              >
+                {entry.status}
+              </span>
+            )}
+          </DropdownMenuItem>
         )
       )}
     </DropdownMenuContent>
@@ -239,6 +253,16 @@ export function CommitArea({
         dropdownMenuContent={dropdownMenuContent}
         onPrimaryAction={onPrimaryAction}
       />
+      {divergedTwinsNotice ? (
+        <p
+          id="commit-area-diverged-twins"
+          role="status"
+          className="mt-1 flex items-start gap-1 text-[11px] text-status-warning-text [overflow-wrap:anywhere]"
+        >
+          <TriangleAlert className="mt-px size-3 shrink-0" aria-hidden="true" />
+          <span className="min-w-0">{divergedTwinsNotice}</span>
+        </p>
+      ) : null}
       <CommitNotices
         worktreeId={worktreeId}
         groupId={groupId}

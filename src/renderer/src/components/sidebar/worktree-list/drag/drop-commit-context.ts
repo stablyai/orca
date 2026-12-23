@@ -1,3 +1,5 @@
+import type { WindowDrop } from '@/lib/workspace/ownership/window-drop-answer'
+import type { WorktreeReorderDropPoint } from './worktree-lineage-drag-drop'
 import type React from 'react'
 import type {
   WorkspaceStatus,
@@ -17,6 +19,7 @@ export type WorktreeStatusDropAtIndexArgs = {
   status: WorkspaceStatus
   dropIndex: number
   groups: readonly WorktreeDragGroup[]
+  sourceGroupKey?: string
   draggedCopies?: DraggedWorktreeCopies
 }
 
@@ -38,8 +41,8 @@ export type WorktreeReorderArgs = {
 export type WorktreeDropCommitContext = {
   scrollRef: React.RefObject<HTMLDivElement | null>
   workspaceStatuses: readonly WorkspaceStatusDefinition[]
-  worktreeDragGroups: readonly WorktreeDragGroup[]
-  worktreeDragUnitGroups: readonly WorktreeDragUnitGroup[]
+  getWorktreeDragGroups: () => readonly WorktreeDragGroup[]
+  getWorktreeDragUnitGroups: () => readonly WorktreeDragUnitGroup[]
   computeWorktreeDrop: (pointerY: number) => WorktreeSidebarDropPreview | null
   computeWorktreeStatusDrop: (
     request: WorktreeStatusDropRequest
@@ -47,14 +50,27 @@ export type WorktreeDropCommitContext = {
   refreshWorktreeDragSession: () => boolean
   getEligibleLineageDropTarget: (
     target: WorktreeSidebarLineageDropTarget,
-    draggedIds: readonly string[]
+    pickedCopies: DraggedWorktreeCopies
   ) => WorktreeSidebarLineageDropTarget
-  commitWorktreeLineageParentDrop: (draggedIds: readonly string[], parentId: string) => boolean
+  commitWorktreeLineageParentDrop: (
+    pickedCopies: DraggedWorktreeCopies,
+    parentIdentity: string
+  ) => boolean
+  captureParentRetention?: (
+    point: WorktreeReorderDropPoint | undefined,
+    pickedCopies: DraggedWorktreeCopies,
+    sourceGroupKey: string
+  ) => WorktreeReorderDropPoint | undefined
   clearReorderedWorktreeParents: (args: {
     draggedIds: readonly string[]
     sourceGroupKey: string
+    /** Host-qualified, so a folder workspace's child unnests on its own machine. */
+    pickedCopies?: DraggedWorktreeCopies
+    /** Where it dropped: a folder's child dropped inside its folder's card reorders, not unnests. */
+    dropPoint?: WorktreeReorderDropPoint
   }) => void
-  clearWorktreeDrag: () => void
+  /** With a window drop, the list stays as it was let go until that is answered. */
+  clearWorktreeDrag: (windowDrop?: WindowDrop) => void
   onMoveWorktreesToStatus: (
     worktreeIds: readonly string[],
     status: WorkspaceStatus,

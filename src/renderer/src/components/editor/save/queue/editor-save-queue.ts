@@ -14,7 +14,8 @@ import {
   flushEditorViewsForSave,
   hasPendingEditorBufferChange
 } from '../flush/editor-pending-flush'
-import { createAutoSaveHolds, editorPathHoldKey } from '../../autosave/editor-autosave-holds'
+import { createAutoSaveHolds } from '../../autosave/editor-autosave-holds'
+import { editorPhysicalFileKey } from '../../model-lifetime/identity/editor-physical-file-key'
 import {
   editorBufferIdOfView,
   editorBufferSiblingViewIds
@@ -24,14 +25,14 @@ import {
   recordSelfWrite,
   SELF_WRITE_REMOTE_TTL_MS
 } from '../../external-changes/editor-self-write-registry'
-import { getDiskBaselineSignature } from '../../../../../../shared/disk-baseline-signature'
+import { getDiskBaselineSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
 import {
   markEditorSaveRefusal,
   settleEditorRecordAfterWrite,
   setModelExternalMutation,
   waitForModelBaselineRestamps
 } from './editor-save-rebaseline'
-import type { FileWriteResult } from '../../../../../../shared/file-write-disk-precondition'
+import type { FileWriteResult } from '../../../../../../shared/file-write/file-write-disk-precondition'
 import {
   editorSavePrecondition,
   editorSaveGrant,
@@ -47,7 +48,7 @@ import {
   captureEditorSaveRequest
 } from './editor-save-writer-view'
 import { createEditorSaveSlots, type EditorSaveRequest } from './editor-save-slots'
-import { EditorSaveDiscardedError, editorDiscardEpoch } from '../flush/editor-discard-epoch'
+import { EditorSaveDiscardedError } from '../flush/editor-discard-epoch'
 import { hasEditorBytesDraft, saveEditorBytesDraft } from '../bytes/editor-bytes-documents'
 import { insertFinalNewlineBeforeSave } from '../transforms/editor-final-newline'
 
@@ -97,14 +98,14 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
     // Explicit saves bypass autosave suspension but remain guarded; only Overwrite grants conflict consent.
     if (
       trigger === 'autosave' &&
-      (isAutosaveSuspendedForFile(liveFile) || holds.isHeld(state, liveFile))
+      (isAutosaveSuspendedForFile(liveFile, state) || holds.isHeld(state, liveFile))
     ) {
       return 'failed'
     }
 
     const nothingToWrite = trigger === 'autosave' ? 'failed' : 'written'
-    // Check the queued record’s epoch before flushing discarded text; rejoined views may now have a different epoch.
-    const discarded = (): boolean => editorDiscardEpoch(request.recordId) !== request.discardEpoch
+    // Check the queued record’s generation before flushing discarded text; rejoined views may now have a different generation.
+    const discarded = (): boolean => request.discardGeneration.discarded
     if (discarded()) {
       return nothingToWrite
     }
@@ -271,8 +272,9 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
     }
     const viewIds = editorBufferSiblingViewIds(store.getState(), view.id)
     // Serialize edit, unstaged-diff and combined-diff writes to the same physical file.
-    return withEditorFileWriteLock(editorPathHoldKey(store.getState(), view, view.filePath), () =>
-      writeSave(view.id, viewIds, request)
+    return withEditorFileWriteLock(
+      editorPhysicalFileKey(store.getState(), view, view.filePath),
+      () => writeSave(view.id, viewIds, request)
     )
   })
 

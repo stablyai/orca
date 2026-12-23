@@ -1,14 +1,14 @@
-import { gitLabApiFor } from '@/runtime/gitlab-owner-api'
+import { gitLabApiFor } from '@/runtime/repository-gitlab/gitlab-owner-api'
 import { useCallback } from 'react'
 import { toast } from 'sonner'
-import { getCommentBodySubmitState } from '@/lib/comment-body-submit-state'
+import { getCommentBodySubmitState } from '@/lib/source-control/review/comments/comment-body-submit-state'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
-import type { GitLabWorkItem } from '../../../../shared/gitlab-types'
-import { showGitLabMutationError } from '../gitlab-item-dialog-parts'
+import type { GitLabWorkItem } from '../../../../shared/gitlab/gitlab-types'
+import { showGitLabMutationError } from './gitlab-item-dialog-parts'
 import type { GitLabDialogRepoSelector } from './gitlab-item-dialog-types'
 import type { GitLabItemDialogState } from './use-gitlab-item-dialog-state'
-import { codeHostErrorText } from '@/lib/code-host-error-copy'
+import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 
 export function useGitLabPrimaryActions(
   item: GitLabWorkItem | null,
@@ -107,9 +107,11 @@ export function useGitLabPrimaryActions(
         if (mountedRef.current) {
           useAppStore.getState().recordFeatureInteraction('gitlab-tasks')
           toast.success(
-            translate('auto.components.GitLabItemDialog.e089f62594', 'Merged MR !{{value0}}', {
-              value0: item.number
-            })
+            res.autoMerge
+              ? translate('auto.components.GitHubItemDialog.a35ea5a0f6', 'Auto-merge enabled')
+              : translate('auto.components.GitLabItemDialog.e089f62594', 'Merged MR !{{value0}}', {
+                  value0: item.number
+                })
           )
         }
       } else {
@@ -131,16 +133,7 @@ export function useGitLabPrimaryActions(
 
   const handleSubmitComment = useCallback(async (): Promise<void> => {
     const bodyState = getCommentBodySubmitState(commentDraft)
-    if (bodyState.status === 'empty' || !item || !repoSelector) {
-      return
-    }
-    if (bodyState.status === 'too-large-leading-whitespace') {
-      toast.error(
-        translate(
-          'auto.components.GitLabItemDialog.commentTooLarge',
-          'Comment is too large to submit safely.'
-        )
-      )
+    if (bodyState.status !== 'ready' || !item || !repoSelector) {
       return
     }
     setCommentSubmitting(true)

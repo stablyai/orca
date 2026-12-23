@@ -30,6 +30,13 @@ const SONNET_4_LONG_CONTEXT = {
 }
 
 // Mythos models are billed at their Fable counterparts' rates.
+const FABLE_5_2_PRICING: ClaudeModelPricing = {
+  input: 8,
+  output: 40,
+  cacheRead: 0.2,
+  cacheWrite: 10,
+  cacheWrite1h: 16
+}
 const FABLE_5_1_PRICING: ClaudeModelPricing = {
   input: 10,
   output: 50,
@@ -47,12 +54,16 @@ const FABLE_5_PRICING: ClaudeModelPricing = {
 
 // Unknown model versions stay unpriced until explicitly added.
 export const MODEL_PRICING: Record<string, ClaudeModelPricing> = {
+  'claude-fable-5-2': FABLE_5_2_PRICING,
+  'claude-mythos-5-2': FABLE_5_2_PRICING,
   'claude-fable-5-1': FABLE_5_1_PRICING,
   'claude-mythos-5-1': FABLE_5_1_PRICING,
   'claude-fable-5': FABLE_5_PRICING,
   'claude-mythos-5': FABLE_5_PRICING,
+  'claude-opus-5-6': { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5, cacheWrite1h: 8 },
   'claude-opus-5-5': { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5, cacheWrite1h: 8 },
   'claude-opus-5': { input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25, cacheWrite1h: 10 },
+  'claude-sonnet-5-6': { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5, cacheWrite1h: 4 },
   'claude-sonnet-5-5': { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5, cacheWrite1h: 4 },
   // Sonnet 5 has no long-context premium or scheduled increase from its $2/$10 rates.
   'claude-sonnet-5': { input: 2, output: 10, cacheRead: 0.2, cacheWrite: 2.5, cacheWrite1h: 4 },
@@ -136,7 +147,10 @@ function parseModelKey(normalized: string): string | null {
     return null
   }
   const { family, major, minor } = groups
-  return minor === undefined ? `claude-${family}-${major}` : `claude-${family}-${major}-${minor}`
+  // Aliases such as claude-sonnet-4-0 and claude-opus-4.0 name the major release.
+  return minor === undefined || minor === '0'
+    ? `claude-${family}-${major}`
+    : `claude-${family}-${major}-${minor}`
 }
 
 export function normalizeModelForPricing(model: string | null): string | null {

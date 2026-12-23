@@ -1,12 +1,15 @@
+import { editorViewPlacement } from '@/store/slices/editor/tabs/editor-view-placement'
 import { useEffect, type RefObject } from 'react'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
-import { getShortcutPlatform } from '@/lib/shortcut-platform'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { canOpenMarkdownPreview, isMarkdownPreviewShortcut } from './markdown-preview-controls'
-import { addAppKeyListener, removeAppKeyListener } from '@/lib/app-keyboard-router'
+import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 
 type UseMarkdownPreviewShortcutParams = {
+  activeViewStateId?: string | null
   activeFile: OpenFile | null
   panelRef: RefObject<HTMLDivElement | null>
   openMarkdownPreview: (
@@ -17,16 +20,17 @@ type UseMarkdownPreviewShortcutParams = {
       runtimeEnvironmentId?: string | null
       language: string
     },
-    options?: { sourceFileId?: string }
+    options?: { sourceFileId?: string; placementWorkspaceId?: string; targetGroupId?: string }
   ) => void
 }
 
 export function useMarkdownPreviewShortcut({
   activeFile,
+  activeViewStateId,
   panelRef,
   openMarkdownPreview
 }: UseMarkdownPreviewShortcutParams): void {
-  const keybindings = useAppStore((state) => state.keybindings)
+  const keybindings = useAppStoreKey('keybindings')
   const activeFilePath = activeFile?.filePath ?? null
   const activeFileRelativePath = activeFile?.relativePath ?? null
   const activeFileWorktreeId = activeFile?.worktreeId ?? null
@@ -73,12 +77,19 @@ export function useMarkdownPreviewShortcut({
           runtimeEnvironmentId: activeFileRuntimeEnvironmentId,
           language: shortcutLanguage
         },
-        { sourceFileId: activeFileId ?? undefined }
+        {
+          sourceFileId: activeFileId ?? undefined,
+          ...(activeFile
+            ? editorViewPlacement(useAppStore.getState(), activeFile, activeViewStateId)
+            : {})
+        }
       )
     }
     addAppKeyListener('keydown', handleKeyDown)
     return () => removeAppKeyListener('keydown', handleKeyDown)
   }, [
+    activeFile,
+    activeViewStateId,
     activeFileDiffSource,
     activeFileMode,
     activeFilePath,

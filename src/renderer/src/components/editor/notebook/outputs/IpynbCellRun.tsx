@@ -1,4 +1,5 @@
 import { memo, useMemo } from 'react'
+import { useTranslate } from '@/i18n/use-translate'
 import { formatToolDuration } from '../../../../../../shared/native-chat/tools/native-chat-tool-identity'
 import { IpynbCellOutputs } from './IpynbCellOutputs'
 import { IpynbRunPrompt } from '../cells/IpynbCellToolbar'
@@ -13,6 +14,7 @@ export function IpynbCellRunPrompt({
   executionCount,
   onRun
 }: CellRunProps & { executionCount: number | null; onRun: () => void }): React.JSX.Element {
+  const t = useTranslate()
   const { run, queued } = useCellRun(filePath, cellKey)
   return (
     <IpynbRunPrompt
@@ -21,7 +23,7 @@ export function IpynbCellRunPrompt({
       // Only a kernel execution has a duration worth showing, not an Orca notice.
       duration={
         run?.finishedAt && run.executionCount !== null
-          ? formatToolDuration(run.finishedAt - run.startedAt)
+          ? formatToolDuration(run.finishedAt - run.startedAt, t)
           : null
       }
       onRun={onRun}
@@ -34,8 +36,10 @@ export function IpynbCellRunPrompt({
 export const IpynbCellRunOutputs = memo(function IpynbCellRunOutputs({
   filePath,
   cellKey,
-  cell
-}: CellRunProps & { cell: IpynbCell }): React.JSX.Element | null {
+  cell,
+  outputsHidden
+}: CellRunProps & { cell: IpynbCell; outputsHidden: boolean }): React.JSX.Element | null {
+  const t = useTranslate()
   const { run } = useCellRun(filePath, cellKey)
   const live = useMemo(
     () =>
@@ -50,5 +54,15 @@ export const IpynbCellRunOutputs = memo(function IpynbCellRunOutputs({
         : null,
     [cell, run]
   )
+  if (!live && outputsHidden) {
+    return (
+      <div className="px-3 pt-2 text-xs text-muted-foreground">
+        {t(
+          'auto.components.editor.IpynbViewer.outputNotDrawn',
+          "Output not shown: this notebook has too much output to draw. It's kept in the file."
+        )}
+      </div>
+    )
+  }
   return <IpynbCellOutputs cell={live ?? cell} />
 })

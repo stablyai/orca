@@ -1,389 +1,284 @@
-import { agentSessionRecordFixture } from '../../../native-chat/agent-session-record-test-fixture'
-import {
-  createCodexStructuredLaunchResolver,
-  TEST_SPAWN_TOKEN
-} from '../../../runtime/structured-agent-launch-composition.test-support'
-import { mkdtempSync } from 'node:fs'
+import { setAgentFullAccessPolicy } from '../../../../shared/agent-launch/permissions/agent-full-access-policy'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
+import { codexStructuredPermissionPolicy } from '../../../../shared/agent-launch/permissions/codex-permission-policy'
+import type * as Os from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it, vi } from 'vitest'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/constants'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { AgentSessionProviderHandleLink } from '../../../../shared/agent-session/lifecycle/agent-session-provider-handle'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host'
-import { codexProviderHandle } from '../../../../shared/agent-session/lifecycle/agent-session-provider-handle-encoding'
-import {
-  LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
-  NATIVE_CHAT_SCRATCH_DIR_ENV
-} from '../../../native-chat/native-chat-visuals-delivery'
+import { afterEach, describe, expect, it, vi, onTestFinished } from 'vitest'
+import { agentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { codexProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { agentSessionRecordFixture } from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import { toCodexAppServerResponseError } from '../../app-server/codex-app-server-request-error'
+import { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
+import { NO_LINKED_SKILLS } from '../../../native-chat/native-chat-skill-roots'
+import { openCodexThread } from '../threads/codex-structured-thread-open'
+import { CODEX_STRUCTURED_AGENT } from './codex-structured-agent-definition'
+import { codexStructuredLaunchPart } from './codex-structured-launch-resolution'
 
-const { isWindowsProcessStartTimeAvailable } = vi.hoisted(() => ({
-  isWindowsProcessStartTimeAvailable: vi.fn(() => true)
-}))
+const state = vi.hoisted(() => {
+  const reserved: readonly string[] = []
+  return { homeDir: '', reserved }
+})
 
-vi.mock('../../../windows/windows-process-table', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  isWindowsProcessStartTimeAvailable
-}))
+vi.mock('node:os', async (importOriginal) => {
+  const os = await importOriginal<typeof Os>()
+  return { ...os, homedir: () => state.homeDir }
+})
 
-const SESSION_ID = 'session-1'
-const IDENTITY = { sessionId: SESSION_ID } as Parameters<
-  ReturnType<typeof createCodexStructuredLaunchResolver>
->[0]['identity']
-
-async function withPlatform<T>(platform: NodeJS.Platform, run: () => Promise<T>): Promise<T> {
-  const original = process.platform
-  Object.defineProperty(process, 'platform', { configurable: true, value: platform })
-  try {
-    return await run()
-  } finally {
-    Object.defineProperty(process, 'platform', { configurable: true, value: original })
+vi.mock('../../../mcp-servers/session-host-mcp-delivery', () => ({
+  deliverHostMcpServers: async (
+    _sessionId: string,
+    _agent: string,
+    tools: SessionMcpTools,
+    ownNames: () => Promise<readonly string[]>
+  ) => {
+    state.reserved = await ownNames()
+    return tools
   }
-}
+}))
 
-function record(overrides: Partial<AgentSessionRecord> = {}): AgentSessionRecord {
-  return agentSessionRecordFixture({
-    sessionId: SESSION_ID,
-    provider: 'codex',
-    location: {
-      executionHostId: LOCAL_EXECUTION_HOST_ID,
-      wslDistro: null,
-      workspaceId: 'workspace-1',
-      workspaceKind: 'git-worktree'
-    },
-    accountHome: { variable: 'CODEX_HOME', path: '/home/work/.codex' },
-    providerHandleChain: [],
-    ...overrides
-  })
-}
+const roots: string[] = []
 
-function resolverFor(
-  value: AgentSessionRecord | null,
-  resolveWorkspacePath: (workspaceId: string) => Promise<string> = async (id) => `/repos/${id}`,
-  resolveLaunchArgs?: () => string[]
-) {
-  return createCodexStructuredLaunchResolver({
-    store: { getRecord: () => value, pinLaunchDirectory: vi.fn() },
-    resolveWorkspacePath,
-    resolveCommand: () => ({ command: '/usr/local/bin/codex', prefixArgs: [] }),
-    resolveLaunchArgs: resolveLaunchArgs ?? (() => value?.launchArgs ?? [])
-  })
-}
+afterEach(() => {
+  for (const root of roots.splice(0)) {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
 
-describe('codex structured launch resolution', () => {
-  it.each(['start', 'resume'] as const)(
-    're-reads saved Arguments after a refusal on %s',
-    async (mode) => {
-      let args = ['--remote', 'wss://host']
-      const resolve = resolverFor(
-        record({
-          launchArgs: ['--enable', 'stale'],
-          providerHandleChain:
-            mode === 'resume'
-              ? [
-                  {
-                    linkId: 'link-current',
-                    handle: codexProviderHandle('thread-current'),
-                    origin: 'created',
-                    mintedAtFence: 1,
-                    observedAt: 1
-                  }
-                ]
-              : []
-        }),
-        undefined,
-        () => args
-      )
-      await expect(resolve({ identity: IDENTITY })).rejects.toThrow(/Arguments/)
-      args = ['--enable', 'unified_exec']
-      expect((await resolve({ identity: IDENTITY })).args).toEqual([
-        '--enable',
-        'unified_exec',
-        'app-server'
-      ])
-      args = []
-      expect((await resolve({ identity: IDENTITY })).args).toEqual(['app-server'])
-    }
+function writeServers(dir: string, ...names: string[]): void {
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(
+    join(dir, 'config.toml'),
+    names.map((name) => `[mcp_servers.${name}]\ncommand = "${name}"\n`).join('\n')
   )
+}
 
-  it('starts a new thread after clear without reusing the old handle', async () => {
-    const value = record({
-      providerContextBoundary: { operationId: 'clear', afterFence: 2, clearedAt: 100 },
-      providerHandleChain: []
-    })
-    const launch = await resolverFor(value)({
-      identity: { ...IDENTITY, providerHandle: codexProviderHandle('old-thread') }
-    })
-    expect(launch.resumeThreadId).toBeNull()
-  })
-
-  it('resumes a floating session in its pinned folder, not the current floating setting', async () => {
-    const pinned = mkdtempSync(join(tmpdir(), 'orca-codex-floating-'))
-    const resolveWorkspacePath = vi.fn(async () => '/floating/current-setting')
-    const floating = record({
-      location: { ...record().location, workspaceId: FLOATING_TERMINAL_WORKTREE_ID },
-      launchDirectory: pinned
-    })
-
-    const launch = await resolverFor(floating, resolveWorkspacePath)({ identity: IDENTITY })
-
-    expect(launch.cwd).toBe(pinned)
-    expect(resolveWorkspacePath).not.toHaveBeenCalled()
-  })
-
-  it('repairs the first launch directory of an unpinned legacy floating session', async () => {
-    const pinLaunchDirectory = vi.fn()
-    const resolveLaunch = createCodexStructuredLaunchResolver({
-      store: {
-        getRecord: () =>
-          record({
-            location: { ...record().location, workspaceId: FLOATING_TERMINAL_WORKTREE_ID }
-          }),
-        pinLaunchDirectory
-      },
-      resolveLaunchArgs: () => [],
-      resolveWorkspacePath: async () => '/floating/start-folder',
-      resolveCommand: () => ({ command: '/usr/local/bin/codex', prefixArgs: [] })
-    })
-
-    await expect(resolveLaunch({ identity: IDENTITY })).resolves.toMatchObject({
-      cwd: '/floating/start-folder'
-    })
-    expect(pinLaunchDirectory).toHaveBeenCalledExactlyOnceWith(SESSION_ID, '/floating/start-folder')
-  })
-
-  it('launches the app server in the workspace and account home the record pinned', async () => {
-    const launch = await resolverFor(record())({ identity: IDENTITY })
-
-    expect(launch).toEqual({
-      prefixArgs: [],
-      command: '/usr/local/bin/codex',
-      args: ['app-server'],
-      cwd: '/repos/workspace-1',
-      codexHome: '/home/work/.codex',
-      resumeThreadId: null,
-      permissionPolicy: {
-        approvalPolicy: 'on-request',
-        sandbox: 'read-only',
-        approvalsReviewer: 'user'
-      },
-      env: { CODEX_HOME: '/home/work/.codex' },
-      envToDelete: [NATIVE_CHAT_SCRATCH_DIR_ENV, LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV]
-    })
-  })
-
-  it('passes a Windows .cmd path containing cmd syntax directly to the safe spawn layer', async () => {
-    const command = String.raw`C:\Users\r&d\npm-prefix\codex.cmd`
-
-    await withPlatform('win32', async () => {
-      const resolveLaunch = createCodexStructuredLaunchResolver({
-        resolveLaunchArgs: () => [],
-        store: { getRecord: () => record(), pinLaunchDirectory: vi.fn() },
-        resolveWorkspacePath: async () => String.raw`C:\workspaces\orca`,
-        resolveCommand: () => ({ command: command, prefixArgs: [] })
-      })
-
-      await expect(resolveLaunch({ identity: IDENTITY })).resolves.toMatchObject({
-        command,
-        args: ['app-server']
-      })
-    })
-  })
-
-  it('resolves a Windows launch on a host that cannot read process creation times', async () => {
-    isWindowsProcessStartTimeAvailable.mockReturnValue(false)
-    await withPlatform('win32', async () => {
-      const resolveLaunch = createCodexStructuredLaunchResolver({
-        resolveLaunchArgs: () => [],
-        store: { getRecord: () => record(), pinLaunchDirectory: vi.fn() },
-        resolveWorkspacePath: async () => String.raw`C:\workspaces\orca`,
-        resolveCommand: () => ({ command: 'codex.exe', prefixArgs: [] })
-      })
-
-      await expect(resolveLaunch({ identity: IDENTITY })).resolves.toMatchObject({
-        command: 'codex.exe',
-        args: ['app-server']
-      })
-    })
-  })
-
-  it('resumes the last thread this session actually proved, not one a caller names', async () => {
-    const launch = await resolverFor(
-      record({
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the resolver reads only each link's handle, so the link's other fields stay unset.
-        providerHandleChain: [
-          { handle: codexProviderHandle('thread-old') },
-          { handle: codexProviderHandle('thread-current') }
-        ] as AgentSessionRecord['providerHandleChain']
-      })
-    )({ identity: IDENTITY })
-
-    expect(launch.resumeThreadId).toBe('thread-current')
-  })
-
-  it('lets only a thread this session created be superseded when Codex never saved it', async () => {
-    const link = (
-      origin: AgentSessionProviderHandleLink['origin'],
-      mintedAtFence: number
-    ): AgentSessionProviderHandleLink => ({
-      linkId: `link-${mintedAtFence}`,
-      handle: codexProviderHandle('t'),
-      origin,
-      mintedAtFence,
-      observedAt: 1
-    })
-    const chainFor = (origin: 'created' | 'resumed' | 'adopted') =>
-      origin === 'resumed' ? [link('created', 1), link('resumed', 2)] : [link(origin, 1)]
-
-    const created = await resolverFor(record({ providerHandleChain: chainFor('created') }))({
-      identity: IDENTITY
-    })
-    expect(created).toMatchObject({ resumeThreadId: 't', supersedeIfUnsaved: true })
-    for (const origin of ['resumed', 'adopted'] as const) {
-      const launch = await resolverFor(record({ providerHandleChain: chainFor(origin) }))({
-        identity: IDENTITY
-      })
-      expect(launch.resumeThreadId).toBe('t')
-      expect(launch).not.toHaveProperty('supersedeIfUnsaved')
+describe('codexStructuredLaunchPart host-list name reservation', () => {
+  it('reserves names from the launch account home, not a login-shell CODEX_HOME it overrides', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'codex-own-mcp-'))
+    roots.push(root)
+    state.homeDir = join(root, 'home')
+    const accountHome = join(root, 'account')
+    const shellHome = join(root, 'third')
+    const repo = join(root, 'repo')
+    writeServers(join(state.homeDir, '.codex'), 'docs')
+    // Launch preparation mirrors ~/.codex's servers into the managed account home.
+    writeServers(accountHome, 'docs', 'account-srv')
+    writeServers(shellHome, 'third-srv')
+    writeServers(join(repo, '.codex'), 'project-srv')
+    const environment = { CODEX_HOME: shellHome, ORCA_CODEX_HOME: accountHome }
+    const record = {
+      ...agentSessionRecordFixture(),
+      provider: 'codex',
+      providerHandleChain: [],
+      accountHome: agentSessionAccountHome(CODEX_STRUCTURED_AGENT, accountHome)
     }
-    const fresh = await resolverFor(record())({ identity: IDENTITY })
-    expect(fresh).not.toHaveProperty('supersedeIfUnsaved')
+    const identity = {
+      sessionId: record.sessionId,
+      workspaceId: record.location.workspaceId,
+      hostId: record.location.executionHostId,
+      agent: 'codex',
+      providerHandle: null
+    }
+
+    await codexStructuredLaunchPart({
+      resolveLaunchArgs: () => [],
+      savedSession: { hasProviderTurn: async () => false },
+      resolveCommand: () => ({ command: 'codex', prefixArgs: [] })
+    })(
+      {
+        record,
+        launchDirectory: async () => repo,
+        baseEnvironment: async () => environment,
+        launchEnv: () => ({}),
+        environment: async () => environment,
+        visuals: async () => null,
+        instructions: async () => null,
+        toolServers: async () => SessionMcpTools.none,
+        linkedSkills: async () => NO_LINKED_SKILLS,
+        ownSkills: async () => [],
+        linkedSkillsRefused: () => {},
+        commandSettings: () => ({}),
+        readOnly: null,
+        toolFree: false
+      },
+      identity
+    )
+
+    expect(state.reserved).toEqual(['docs', 'account-srv', 'project-srv'])
   })
 
-  it.each([
-    ['ask', { approvalPolicy: 'on-request', sandbox: 'read-only', approvalsReviewer: 'user' }],
-    [
-      'auto',
-      { approvalPolicy: 'on-request', sandbox: 'workspace-write', approvalsReviewer: 'auto_review' }
-    ],
-    [
-      'full-access',
-      { approvalPolicy: 'never', sandbox: 'danger-full-access', approvalsReviewer: 'user' }
-    ]
-  ] as const)('opens a %s chat with its thread policy', async (permissionMode, policy) => {
-    const launch = await resolverFor(record())({
-      identity: IDENTITY,
-      spawnToken: TEST_SPAWN_TOKEN,
-      permissionMode
+  it('drops a full access flag when the team rule arrives while the launch resolves', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'codex-own-mcp-'))
+    roots.push(root)
+    state.homeDir = join(root, 'home')
+    const accountHome = join(root, 'account')
+    const repo = join(root, 'repo')
+    const environment = { ORCA_CODEX_HOME: accountHome }
+    const record = {
+      ...agentSessionRecordFixture(),
+      provider: 'codex',
+      providerHandleChain: [],
+      accountHome: agentSessionAccountHome(CODEX_STRUCTURED_AGENT, accountHome)
+    }
+    const identity = {
+      sessionId: record.sessionId,
+      workspaceId: record.location.workspaceId,
+      hostId: record.location.executionHostId,
+      agent: 'codex',
+      providerHandle: null
+    }
+
+    onTestFinished(() => setAgentFullAccessPolicy(() => false))
+    const { launch } = await codexStructuredLaunchPart({
+      resolveLaunchArgs: () => [],
+      savedSession: { hasProviderTurn: async () => false },
+      resolveCommand: () => ({ command: 'codex', prefixArgs: ['--yolo', '--search'] })
+    })(
+      {
+        record,
+        launchDirectory: async () => repo,
+        baseEnvironment: async () => environment,
+        launchEnv: () => ({}),
+        environment: async () => environment,
+        visuals: async () => null,
+        instructions: async () => {
+          setAgentFullAccessPolicy(() => true)
+          return null
+        },
+        toolServers: async () => SessionMcpTools.none,
+        linkedSkills: async () => NO_LINKED_SKILLS,
+        ownSkills: async () => [],
+        linkedSkillsRefused: () => {},
+        commandSettings: () => ({}),
+        permissionMode: 'full-access',
+        readOnly: null,
+        toolFree: false
+      },
+      identity
+    )
+
+    expect(launch.permissionPolicy).toEqual(codexStructuredPermissionPolicy('ask'))
+    expect(launch.prefixArgs).toEqual(['--search'])
+    expect(launch.args).not.toContain('--yolo')
+  })
+
+  it('launches look-around runs ephemerally, supersedes unsaved retries, and still resumes legacy saved runs', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'codex-look-around-'))
+    roots.push(root)
+    state.homeDir = join(root, 'home')
+    const accountHome = join(root, 'account')
+    const repo = join(root, 'repo')
+    const resolve = async (
+      readOnly: 'look-around' | null,
+      existingThreadId: string | null = null
+    ) => {
+      const handle = existingThreadId ? codexProviderHandle(existingThreadId) : null
+      const record = {
+        ...agentSessionRecordFixture(),
+        provider: 'codex',
+        providerHandleChain: handle
+          ? [
+              {
+                linkId: 'link-1',
+                handle,
+                origin: 'created' as const,
+                mintedAtFence: 1,
+                observedAt: 1
+              }
+            ]
+          : [],
+        accountHome: agentSessionAccountHome(CODEX_STRUCTURED_AGENT, accountHome)
+      }
+      return codexStructuredLaunchPart({
+        resolveLaunchArgs: () => [],
+        savedSession: { hasProviderTurn: async () => true },
+        resolveCommand: () => ({ command: 'codex', prefixArgs: [] })
+      })(
+        {
+          record,
+          launchDirectory: async () => repo,
+          baseEnvironment: async () => ({}),
+          launchEnv: () => ({}),
+          environment: async () => ({}),
+          visuals: async () => null,
+          instructions: async () => null,
+          toolServers: async () => SessionMcpTools.none,
+          linkedSkills: async () => NO_LINKED_SKILLS,
+          ownSkills: async () => [],
+          linkedSkillsRefused: () => {},
+          commandSettings: () => ({}),
+          readOnly,
+          toolFree: false
+        },
+        {
+          sessionId: record.sessionId,
+          workspaceId: record.location.workspaceId,
+          hostId: record.location.executionHostId,
+          agent: 'codex',
+          providerHandle: handle
+        }
+      )
+    }
+
+    const freshLook = await resolve('look-around')
+    expect(freshLook.launch.ephemeral).toBe(true)
+    expect(freshLook.launch.readOnly).toBe('look-around')
+
+    const retryLook = await resolve('look-around', 'thr-ephemeral-1')
+    expect(retryLook.launch.ephemeral).toBe(true)
+    expect(retryLook.launch.supersedeIfUnsaved).toBe(true)
+
+    const normal = await resolve(null, 'thr-normal-1')
+    expect(normal.launch.ephemeral).toBeUndefined()
+    expect(normal.launch.supersedeIfUnsaved).toBeUndefined()
+
+    const starts: Record<string, unknown>[] = []
+    const stubConnection = (savedThreads: ReadonlySet<string>) => ({
+      request: async (method: string, params?: Record<string, unknown>) => {
+        if (method === 'thread/start') {
+          starts.push(params ?? {})
+          return {
+            thread: { id: 'thr-new', ...(params?.ephemeral === true ? { ephemeral: true } : {}) }
+          }
+        }
+        if (method === 'thread/resume') {
+          const id = String(params?.threadId ?? '')
+          if (!savedThreads.has(id)) {
+            throw toCodexAppServerResponseError('thread/resume', {
+              code: -32600,
+              message: `no rollout found for thread id ${id}`
+            })
+          }
+          return { thread: { id } }
+        }
+        return {}
+      }
     })
 
-    expect(launch.args).toEqual(['app-server'])
-    expect(launch.permissionPolicy).toEqual(policy)
-  })
+    const openedFresh = await openCodexThread(
+      stubConnection(new Set()),
+      { ...freshLook.launch, cwd: repo },
+      null
+    )
+    expect(openedFresh.ephemeral).toBe(true)
+    expect(starts[0]?.ephemeral).toBe(true)
 
-  it('adds no policy overrides for the agent’s own settings', async () => {
-    const launch = await resolverFor(record())({
-      identity: IDENTITY,
-      spawnToken: TEST_SPAWN_TOKEN,
-      permissionMode: 'own'
-    })
-    expect(launch).not.toHaveProperty('permissionPolicy')
-  })
+    const openedRetry = await openCodexThread(
+      stubConnection(new Set()),
+      { ...retryLook.launch, cwd: repo },
+      null
+    )
+    expect(openedRetry.supersededThreadId).toBe('thr-ephemeral-1')
+    expect(openedRetry.ephemeral).toBe(true)
 
-  it('ignores the bypass flag the agent Arguments carry', async () => {
-    const launch = await resolverFor(record(), undefined, () => [
-      '--dangerously-bypass-approvals-and-sandbox'
-    ])({ identity: IDENTITY, spawnToken: TEST_SPAWN_TOKEN, permissionMode: 'ask' })
-
-    expect(launch.permissionPolicy).toMatchObject({ approvalPolicy: 'on-request' })
-  })
-
-  it('opens the thread on the model the record saved', async () => {
-    const launch = await resolverFor(
-      record({ options: { model: 'gpt-chosen', effort: 'high', fastMode: 'false' } })
-    )({ identity: IDENTITY })
-
-    expect(launch.model).toBe('gpt-chosen')
-  })
-
-  it('uses saved arguments before app-server on a fresh launch', async () => {
-    const launch = await resolverFor(
-      record({
-        launchArgs: [
-          '--profile',
-          'review',
-          '-c',
-          'model_reasoning_effort=high',
-          '--model',
-          'gpt-5.6-sol'
-        ]
-      })
-    )({ identity: IDENTITY })
-
-    expect(launch.args).toEqual([
-      '-c',
-      'model_reasoning_effort=high',
-      '--model',
-      'gpt-5.6-sol',
-      'app-server'
-    ])
-  })
-
-  it('resumes the durable thread ID under its pinned account home', async () => {
-    const launch = await resolverFor(
-      record({
-        launchArgs: ['--enable', 'unified_exec', '-c', 'model_reasoning_effort=high'],
-        providerHandleChain: [
-          { handle: codexProviderHandle('thread-current') }
-        ] as AgentSessionRecord['providerHandleChain']
-      }),
-      async (id) => `/repos/${id}`
-    )({ identity: IDENTITY })
-
-    expect(launch.resumeThreadId).toBe('thread-current')
-    expect(launch.codexHome).toBe('/home/work/.codex')
-    expect(launch.env?.CODEX_HOME).toBe('/home/work/.codex')
-    expect(launch.args).toEqual([
-      '--enable',
-      'unified_exec',
-      '-c',
-      'model_reasoning_effort=high',
-      'app-server'
-    ])
-  })
-
-  it('refuses a session pinned to another host rather than starting a second writer here', async () => {
-    await expect(
-      resolverFor(
-        record({
-          location: { ...record().location, executionHostId: 'ssh:build-box' }
-        } as Partial<AgentSessionRecord>)
-      )({ identity: IDENTITY })
-    ).rejects.toThrow(/local host/)
-  })
-
-  it('refuses a WSL session, which is a separate filesystem and process namespace', async () => {
-    await expect(
-      resolverFor(record({ location: { ...record().location, wslDistro: 'Ubuntu' } }))({
-        identity: IDENTITY
-      })
-    ).rejects.toThrow(/local host/)
-  })
-
-  it('refuses a record this adapter does not speak for', async () => {
-    await expect(
-      resolverFor(record({ provider: 'claude' } as Partial<AgentSessionRecord>))({
-        identity: IDENTITY
-      })
-    ).rejects.toThrow(/is a claude session/)
-    await expect(
-      resolverFor(
-        record({ accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: '/home/.claude' } })
-      )({
-        identity: IDENTITY
-      })
-    ).rejects.toThrow(/CODEX_HOME/)
-  })
-
-  it('refuses to launch for a session the store has no record of', async () => {
-    await expect(resolverFor(null)({ identity: IDENTITY })).rejects.toThrow(/no durable/)
-  })
-
-  it('surfaces a workspace that no longer resolves instead of falling back to a default cwd', async () => {
-    await expect(
-      resolverFor(record(), async () => {
-        throw new Error('workspace-1 is gone')
-      })({ identity: IDENTITY })
-    ).rejects.toThrow('workspace-1 is gone')
+    const openedLegacy = await openCodexThread(
+      stubConnection(new Set(['thr-ephemeral-1'])),
+      { ...retryLook.launch, cwd: repo },
+      null
+    )
+    expect(openedLegacy.threadId).toBe('thr-ephemeral-1')
+    expect(openedLegacy.supersededThreadId).toBeUndefined()
+    expect(openedLegacy.ephemeral).toBeUndefined()
   })
 })

@@ -1,8 +1,10 @@
-import { MAX_FILE_RANGE_READ_BYTES } from '../../shared/file-range-read'
-import type { RemoteFilePreviewAddress } from '../../shared/remote-file-preview-address'
-import type { RuntimeFileReadChunkResult } from '../../shared/runtime-file-contracts'
-import { callRuntimeEnvironment } from '../ipc/runtime-environments/runtime-environment-transport-routing'
-import { getRuntimeEnvironmentRegistryRoot } from '../ipc/runtime-environments/runtime-environment-registry-root'
+import { MAX_FILE_RANGE_READ_BYTES } from '../../shared/file-content/file-range-read'
+import type { RemoteFilePreviewAddress } from '../../shared/file-preview/remote-file-preview-address'
+import { remoteFileRequest } from '../../shared/file-access/remote-file-locator'
+import { isRenewableTerminalFileGrantRefusal } from '../../shared/file-access/terminal-file-grant-refusal'
+import type { RuntimeFileReadChunkResult } from '../../shared/file-content/runtime-file-read'
+import { callRuntimeEnvironment } from '../ipc/runtime-environments/requests/runtime-environment-transport-routing'
+import { getRuntimeEnvironmentRegistryRoot } from '../ipc/runtime-environments/catalog/runtime-environment-registry-root'
 
 const STAT_TIMEOUT_MS = 15_000
 // Why: previews share a two-call lane; a stalled chunk must free it well before a download's minute.
@@ -14,7 +16,15 @@ export const REMOTE_PREVIEW_UPDATE_REQUIRED_MESSAGE =
 /** The pairing that minted a grant is gone; the grant can never answer again. */
 export class RemotePreviewPairingChangedError extends Error {}
 
+/** The host refused a granted file's grant as lapsed; a fresh grant for its path can still read it. */
+export class RemotePreviewGrantLapsedError extends Error {}
+
+export type GrantedRemoteFilePreviewAddress = Extract<RemoteFilePreviewAddress, { grantId: string }>
+
 export type RemotePreviewFileSnapshot = { size: number; mtime: number; ctime?: number }
+
+/** Whether a read may wake an idle host; untagged reads keep the routing's default. */
+export type RemotePreviewCallIntent = { wake?: true; background?: true }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
@@ -22,27 +32,32 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 async function callRemote(
   address: RemoteFilePreviewAddress,
-  method: 'files.stat' | 'files.readChunk',
-  params: Record<string, unknown>,
+  operation: 'stat' | 'readChunk',
+  range: { offset: number; length: number } | null,
   timeoutMs: number,
-  signal: AbortSignal
+  signal: AbortSignal,
+  intent?: RemotePreviewCallIntent
 ): Promise<unknown> {
+  const { method, params } = remoteFileRequest(address.worktree, address, operation)
   const response = await callRuntimeEnvironment(
     // The registry the pairing IPC writes; the canonical path can differ in casing.
     getRuntimeEnvironmentRegistryRoot(),
     address.environmentId,
     method,
-    params,
+    { ...params, ...range },
     timeoutMs,
     address.expectedEnvironmentPairingRevision,
     undefined,
-    { signal }
+    { ...intent, signal }
   )
   if (!response.ok) {
     if (response.error.code === 'runtime_environment_changed') {
       throw new RemotePreviewPairingChangedError(response.error.message)
     }
-    // Why: a host without files.stat/readChunk can only be updated, never retried.
+    if (isRenewableTerminalFileGrantRefusal(response.error.message)) {
+      throw new RemotePreviewGrantLapsedError(response.error.message)
+    }
+    // Why: a host without these stat/readChunk methods can only be updated, never retried.
     throw new Error(
       response.error.code === 'method_not_found'
         ? REMOTE_PREVIEW_UPDATE_REQUIRED_MESSAGE
@@ -54,15 +69,10 @@ async function callRemote(
 
 export async function statRemotePreviewFile(
   address: RemoteFilePreviewAddress,
-  signal: AbortSignal
+  signal: AbortSignal,
+  intent?: RemotePreviewCallIntent
 ): Promise<RemotePreviewFileSnapshot> {
-  const result = await callRemote(
-    address,
-    'files.stat',
-    { worktree: address.worktree, relativePath: address.relativePath },
-    STAT_TIMEOUT_MS,
-    signal
-  )
+  const result = await callRemote(address, 'stat', null, STAT_TIMEOUT_MS, signal, intent)
   if (
     !isRecord(result) ||
     typeof result.size !== 'number' ||
@@ -96,14 +106,16 @@ export async function readRemotePreviewChunk(
   address: RemoteFilePreviewAddress,
   offset: number,
   length: number,
-  signal: AbortSignal
+  signal: AbortSignal,
+  intent?: RemotePreviewCallIntent
 ): Promise<Uint8Array> {
   const result = await callRemote(
     address,
-    'files.readChunk',
-    { worktree: address.worktree, relativePath: address.relativePath, offset, length },
+    'readChunk',
+    { offset, length },
     READ_CHUNK_TIMEOUT_MS,
-    signal
+    signal,
+    intent
   )
   if (!isReadChunkResult(result)) {
     throw new Error('The paired machine returned an unreadable file chunk.')
@@ -124,14 +136,16 @@ const chunkReadVerdicts = new Set<string>()
  */
 export async function assertRemoteChunkReadsSupported(
   address: RemoteFilePreviewAddress,
-  signal: AbortSignal
+  signal: AbortSignal,
+  intent?: RemotePreviewCallIntent
 ): Promise<void> {
   const revision = address.expectedEnvironmentPairingRevision
-  const key = JSON.stringify([address.environmentId, revision])
+  // Why the kind: granted files page through their own method, which a host can lack.
+  const key = JSON.stringify([address.environmentId, revision, address.grantId !== undefined])
   if (revision !== undefined && chunkReadVerdicts.has(key)) {
     return
   }
-  await readRemotePreviewChunk(address, 0, 1, signal)
+  await readRemotePreviewChunk(address, 0, 1, signal, intent)
   // Why: an unpinned verdict would outlive a re-pair under the same environment id.
   if (revision === undefined) {
     return
@@ -151,23 +165,74 @@ export async function readRemotePreviewRange(
   offset: number,
   length: number,
   size: number,
-  signal: AbortSignal
+  signal: AbortSignal,
+  beforeChunk?: () => void,
+  intent?: RemotePreviewCallIntent
 ): Promise<Uint8Array> {
   const end = Math.min(offset + length, size)
-  const range = new Uint8Array(Math.max(0, end - offset))
+  let range =
+    Number.isSafeInteger(offset) &&
+    offset >= 0 &&
+    Number.isSafeInteger(length) &&
+    Number.isSafeInteger(size) &&
+    end > offset &&
+    end - offset <= MAX_FILE_RANGE_READ_BYTES
+      ? null
+      : new Uint8Array(Math.max(0, end - offset))
   let read = 0
   while (offset + read < end) {
-    const chunk = await readRemotePreviewChunk(
+    beforeChunk?.()
+    let chunk: Uint8Array | undefined = await readRemotePreviewChunk(
       address,
       offset + read,
       Math.min(MAX_FILE_RANGE_READ_BYTES, end - offset - read),
-      signal
+      signal,
+      intent
     )
+    if (!range && chunk.byteLength === end - offset) {
+      return chunk
+    }
+    range ??= new Uint8Array(end - offset)
     if (chunk.byteLength === 0) {
       break
     }
     range.set(chunk, read)
     read += chunk.byteLength
+    // Drop the previous reply before awaiting a potentially stalled read.
+    chunk = undefined
   }
-  return range.subarray(0, read)
+  return range?.subarray(0, read) ?? new Uint8Array()
+}
+
+/** A fresh grant for a previewed host file, as the editor renews one; refused when the host binds the path elsewhere. */
+export async function renewRemotePreviewGrant(
+  address: GrantedRemoteFilePreviewAddress,
+  signal: AbortSignal
+): Promise<GrantedRemoteFilePreviewAddress> {
+  const response = await callRuntimeEnvironment(
+    getRuntimeEnvironmentRegistryRoot(),
+    address.environmentId,
+    'files.resolveTerminalPath',
+    { worktree: address.worktree, pathText: address.absolutePath },
+    STAT_TIMEOUT_MS,
+    address.expectedEnvironmentPairingRevision,
+    undefined,
+    { signal }
+  )
+  if (!response.ok && response.error.code === 'runtime_environment_changed') {
+    throw new RemotePreviewPairingChangedError(response.error.message)
+  }
+  const openTarget =
+    response.ok && isRecord(response.result) && isRecord(response.result.openTarget)
+      ? response.result.openTarget
+      : null
+  if (
+    openTarget?.kind !== 'absolute-file' ||
+    openTarget.absolutePath !== address.absolutePath ||
+    typeof openTarget.grantId !== 'string' ||
+    !openTarget.grantId
+  ) {
+    throw new Error(`The host no longer grants ${address.absolutePath}`)
+  }
+  return { ...address, grantId: openTarget.grantId }
 }

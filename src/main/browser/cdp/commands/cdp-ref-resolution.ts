@@ -1,10 +1,21 @@
 import type { WebContents } from 'electron'
 import { BrowserError } from '../../browser-error'
-import type { CdpTabState } from './cdp-auxiliary-commands'
-import type { CdpCommandSender, RefEntry } from '../snapshots/snapshot-engine'
+
+import type { CdpCommandSender } from '../debugger/cdp-command-sender'
+import type { RefEntry } from '../snapshots/snapshot-engine'
+import {
+  UNLABELED_NAME,
+  walkAXNodes,
+  type AXNode,
+  type SnapshotEntry
+} from '../snapshots/snapshot-ax-tree-walk'
 import type { CdpBridgeState } from './cdp-bridge-state'
-import type { CdpDebuggerLifecycle } from './cdp-debugger-lifecycle'
+import type { CdpDebuggerLifecycle } from '../debugger/cdp-debugger-lifecycle'
 import type { CdpNavigationOperations } from './cdp-navigation-operations'
+
+// Roles formatInteractiveRole renames; they rebind only to a unique live match.
+// findOrdinalCandidates relies on this list being complete.
+const UNIQUE_ONLY_RECOVERY_ROLES = new Set(['text input', 'number input', 'menu item', 'tree item'])
 
 export class CdpRefResolution {
   constructor(
@@ -14,12 +25,14 @@ export class CdpRefResolution {
   ) {}
 
   senderForRef(guest: WebContents, ref: RefEntry): CdpCommandSender {
-    return ref.sessionId ? this.makeCdpSender(guest, ref.sessionId) : this.makeCdpSender(guest)
+    return ref.sessionId
+      ? this.debuggerLifecycle.makeCdpSender(guest, ref.sessionId)
+      : this.debuggerLifecycle.makeCdpSender(guest)
   }
 
   async resolveRef(guest: WebContents, sender: CdpCommandSender, ref: string): Promise<RefEntry> {
-    const tabId = this.resolveTabId(guest.id)
-    const state = this.getOrCreateTabState(tabId)
+    const tabId = this.bridgeState.resolveTabId(guest.id)
+    const state = this.bridgeState.getOrCreateTabState(tabId)
 
     if (!state.snapshotResult) {
       throw new BrowserError(
@@ -38,7 +51,7 @@ export class CdpRefResolution {
 
     // Child sessions have independent history; parent navigation IDs cannot validate their refs.
     if (!entry.sessionId) {
-      const currentNavId = await this.getNavigationId(sender)
+      const currentNavId = await this.navigation.getNavigationId(sender)
       if (state.navigationId && currentNavId !== state.navigationId) {
         state.snapshotResult = null
         state.navigationId = null
@@ -49,7 +62,9 @@ export class CdpRefResolution {
       }
     }
 
-    const refSender = entry.sessionId ? this.makeCdpSender(guest, entry.sessionId) : sender
+    const refSender = entry.sessionId
+      ? this.debuggerLifecycle.makeCdpSender(guest, entry.sessionId)
+      : sender
     try {
       await refSender('DOM.describeNode', { backendNodeId: entry.backendDOMNodeId })
       return entry
@@ -94,9 +109,9 @@ export class CdpRefResolution {
     guest: WebContents,
     sessionId: string
   ): Promise<{ offsetX: number; offsetY: number }> {
-    const tabId = this.resolveTabId(guest.id)
-    const state = this.getOrCreateTabState(tabId)
-    const parentSender = this.makeCdpSender(guest)
+    const tabId = this.bridgeState.resolveTabId(guest.id)
+    const state = this.bridgeState.getOrCreateTabState(tabId)
+    const parentSender = this.debuggerLifecycle.makeCdpSender(guest)
 
     for (const [targetId, sid] of state.iframeSessions) {
       if (sid === sessionId) {
@@ -168,32 +183,26 @@ export class CdpRefResolution {
     return { cx: localCx + offsetX, cy: localCy + offsetY }
   }
 
-  // Prefer the snapshot ordinal among duplicate role/name matches before other live nodes.
+  // Re-bind by role, name and the snapshot ordinal within the ref's frame.
   private async tryRecoverRef(sender: CdpCommandSender, entry: RefEntry): Promise<number | null> {
+    // A name match carries no identity for an unlabeled control.
+    if (entry.name === UNLABELED_NAME) {
+      return null
+    }
+    const uniqueOnly = UNIQUE_ONLY_RECOVERY_ROLES.has(entry.role)
+    if (uniqueOnly && entry.nth !== undefined) {
+      return null
+    }
     try {
-      const { nodes } = (await sender('Accessibility.getFullAXTree')) as {
-        nodes: { role?: { value: string }; name?: { value: string }; backendDOMNodeId?: number }[]
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: getFullAXTree returns { nodes: AXNode[] }, the shape buildSnapshot reads.
+      const { nodes } = (await sender('Accessibility.getFullAXTree')) as { nodes: AXNode[] }
+      if (uniqueOnly) {
+        const match = findUniqueSnapshotMatch(nodes, entry)
+        return match !== null && (await isLiveNode(sender, match)) ? match : null
       }
-      const matches: number[] = []
-      for (const node of nodes) {
-        if (
-          node.role?.value === entry.role &&
-          node.name?.value === entry.name &&
-          node.backendDOMNodeId
-        ) {
-          matches.push(node.backendDOMNodeId)
-        }
-      }
-
-      const targetIndex = (entry.nth ?? 1) - 1
-      const candidates = targetIndex < matches.length ? [matches[targetIndex], ...matches] : matches
-
-      for (const backendNodeId of candidates) {
-        try {
-          await sender('DOM.describeNode', { backendNodeId })
+      for (const backendNodeId of findOrdinalCandidates(nodes, entry)) {
+        if (await isLiveNode(sender, backendNodeId)) {
           return backendNodeId
-        } catch {
-          continue
         }
       }
     } catch {
@@ -201,20 +210,47 @@ export class CdpRefResolution {
     }
     return null
   }
+}
 
-  private resolveTabId(webContentsId: number): string {
-    return this.bridgeState.resolveTabId(webContentsId)
+async function isLiveNode(sender: CdpCommandSender, backendNodeId: number): Promise<boolean> {
+  try {
+    await sender('DOM.describeNode', { backendNodeId })
+    return true
+  } catch {
+    return false
   }
+}
 
-  private getOrCreateTabState(tabId: string): CdpTabState {
-    return this.bridgeState.getOrCreateTabState(tabId)
+// Counts with the snapshot's own walk so a same-named control it never ref'd (inside a heading or a
+// named control) cannot stand in for a removed one.
+function findUniqueSnapshotMatch(nodes: AXNode[], entry: RefEntry): number | null {
+  const walked: SnapshotEntry[] = []
+  walkAXNodes(nodes, 0, walked, () => 0)
+  let match: SnapshotEntry | undefined
+  for (const candidate of walked) {
+    if (candidate.ref && candidate.role === entry.role && candidate.name === entry.name) {
+      if (match) {
+        return null
+      }
+      match = candidate
+    }
   }
+  return match?.backendDOMNodeId || null
+}
 
-  private makeCdpSender(guest: WebContents, sessionId?: string): CdpCommandSender {
-    return this.debuggerLifecycle.makeCdpSender(guest, sessionId)
+// Ordinal roles keep their raw AX role and name in the snapshot.
+function findOrdinalCandidates(nodes: AXNode[], entry: RefEntry): number[] {
+  const matches: number[] = []
+  for (const node of nodes) {
+    if (
+      !node.ignored &&
+      node.backendDOMNodeId &&
+      node.role?.value === entry.role &&
+      node.name?.value === entry.name
+    ) {
+      matches.push(node.backendDOMNodeId)
+    }
   }
-
-  private getNavigationId(sender: CdpCommandSender): Promise<string> {
-    return this.navigation.getNavigationId(sender)
-  }
+  const target = matches[(entry.nth ?? 1) - 1]
+  return target === undefined ? matches : [target, ...matches]
 }

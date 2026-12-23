@@ -1,108 +1,137 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { WSL_HOSTS_INTERNAL_GATE_ENV } from '../../../shared/wsl-host-internal-gate'
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
-type Handler = (event: unknown, request?: unknown) => unknown
+const state = vi.hoisted(() => ({
+  handlers: new Map<string, (...args: unknown[]) => unknown>(),
+  optedIn: true,
+  noWsl: false,
+  classify: vi.fn(async (): Promise<unknown[]> => []),
+  repair: vi.fn(async () => ({ outcome: 'repaired', repaired: 1 }))
+}))
 
-const handlers = vi.hoisted(() => new Map<string, Handler>())
 vi.mock('electron', () => ({
   ipcMain: {
-    removeHandler: (channel: string) => handlers.delete(channel),
-    handle: (channel: string, handler: Handler) => handlers.set(channel, handler)
+    handle: (channel: string, listener: (...args: unknown[]) => unknown) =>
+      state.handlers.set(channel, listener),
+    removeHandler: (channel: string) => state.handlers.delete(channel)
   }
 }))
-const conversion = vi.hoisted(() => ({
-  previewWslDriveProjectWindowsGit: vi.fn(async () => ({ blockers: [] })),
-  convertWslDriveProjectToWindowsGit: vi.fn(async () => ({ ok: false, blockers: [] }))
+vi.mock('../../wsl/host-lifecycle/wsl-host-gate', () => ({
+  wslHostsOptedIn: () => state.optedIn
 }))
-vi.mock('../../wsl/filesystem/wsl-drive-project-windows-git', () => conversion)
 vi.mock('./wsl-drive-unc-conversion-handlers', () => ({
-  registerWslDriveUncConversionHandlers: vi.fn()
+  registerWslDriveUncConversionHandlers: () => undefined
+}))
+vi.mock('../../wsl/filesystem/wsl-drive-project-worktree-repair', () => ({
+  repairWslDriveProjectWorktrees: state.repair
+}))
+// This session's classifier named N: another machine's share, which the saved answers keep as null.
+vi.mock('../../wsl/filesystem/drive-letter-kinds', () => ({
+  classifyDriveLetters: state.classify,
+  settledDriveLetterKinds: () => [{ letter: 'N', share: '\\\\nas\\projects' }]
 }))
 
-import { registerWslDriveProjectHandlers, readWorktreeLinks } from './wsl-drive-project-handlers'
-import {
-  noteWslHostsLivePolicyBlock,
-  resetWslHostsGateForTests
-} from '../../wsl/host-lifecycle/wsl-host-gate'
+vi.mock('../../wsl/filesystem/wsl-mapped-drive-verification', () => ({
+  noWslForMappedDrives: () => state.noWsl
+}))
 
-const invoke = (channel: string, request?: unknown) => handlers.get(channel)?.({}, request)
-const originalPlatform = process.platform
+import { registerWslDriveProjectHandlers } from './wsl-drive-project-handlers'
+import { seedWslMappedDriveAnswers } from '../../wsl/filesystem/wsl-mapped-drive-last-known'
 
-const settings: { experimentalWslHosts?: boolean } = {}
-
-function setPlatform(platform: NodeJS.Platform): void {
-  Object.defineProperty(process, 'platform', { configurable: true, value: platform })
+const store = {
+  getSettings: () => ({}),
+  getProjects: () => [],
+  getRepos: () => []
 }
+const repair = (target?: string) =>
+  state.handlers.get('wslDriveProject:repairWorktrees')!(
+    {},
+    { projectId: 'p', repoId: 'r', ...(target ? { target } : {}) }
+  )
 
-beforeEach(() => {
-  vi.stubEnv(WSL_HOSTS_INTERNAL_GATE_ENV, '1')
-  setPlatform('win32')
-  conversion.previewWslDriveProjectWindowsGit.mockClear()
-  conversion.convertWslDriveProjectToWindowsGit.mockClear()
-  settings.experimentalWslHosts = true
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The conversion is mocked; the handler only builds deps and reads the setting.
-  registerWslDriveProjectHandlers({ getSettings: () => settings } as never, {} as never)
-})
-afterEach(() => {
-  resetWslHostsGateForTests()
-  vi.unstubAllEnvs()
-  setPlatform(originalPlatform)
-})
-
-describe('WSL drive project IPC', () => {
-  it('refuses with the gate closed or off Windows, before reading anything', async () => {
-    vi.stubEnv(WSL_HOSTS_INTERNAL_GATE_ENV, '')
-    await expect(invoke('wslDriveProject:preview', 'p1')).rejects.toThrow(
-      'wsl_drive_project_unavailable'
-    )
-    vi.stubEnv(WSL_HOSTS_INTERNAL_GATE_ENV, '1')
-    setPlatform('darwin')
-    await expect(
-      invoke('wslDriveProject:convert', { projectId: 'p1', alignLineEndings: true })
-    ).rejects.toThrow('wsl_drive_project_unavailable')
-    expect(conversion.previewWslDriveProjectWindowsGit).not.toHaveBeenCalled()
-    expect(conversion.convertWslDriveProjectToWindowsGit).not.toHaveBeenCalled()
-  })
-
-  // Opt-in: the setting off, or a block learned this run, stops a conversion before it starts.
-  it.each([
-    ['the WSL hosts setting is off', () => (settings.experimentalWslHosts = false)],
-    ['a live policy block landed', () => noteWslHostsLivePolicyBlock()]
-  ])('refuses a conversion when %s', async (_case, stop) => {
-    stop()
-    await expect(
-      invoke('wslDriveProject:convert', { projectId: 'p1', alignLineEndings: true })
-    ).rejects.toThrow('wsl_drive_project_unavailable')
-    expect(conversion.convertWslDriveProjectToWindowsGit).not.toHaveBeenCalled()
-  })
-
-  it('passes the project and an explicit line-ending opt-in only', async () => {
-    await invoke('wslDriveProject:convert', { projectId: 'p1', alignLineEndings: 'yes' })
-    expect(conversion.convertWslDriveProjectToWindowsGit).toHaveBeenCalledWith(
-      expect.anything(),
-      'p1',
-      { alignLineEndings: false }
-    )
-    await expect(invoke('wslDriveProject:preview', '')).rejects.toThrow(
-      'wsl_drive_project_invalid_args'
-    )
-  })
-})
-
-describe('readWorktreeLinks', () => {
-  let commonDir: string
+describe('the Windows-drive Repair IPC gate', () => {
+  const platform = process.platform
   beforeEach(() => {
-    commonDir = mkdtempSync(join(tmpdir(), 'orca-wsl-drive-links-'))
+    state.optedIn = true
+    state.repair.mockClear()
+    Object.defineProperty(process, 'platform', { value: 'win32' })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: registration reads only these store methods
+    registerWslDriveProjectHandlers(store as never, {} as never)
   })
-  afterEach(() => rmSync(commonDir, { recursive: true, force: true }))
+  afterAll(() => Object.defineProperty(process, 'platform', { value: platform }))
 
-  it('reads each linked worktree link and skips entries without one', async () => {
-    mkdirSync(join(commonDir, 'worktrees', 'fix'), { recursive: true })
-    writeFileSync(join(commonDir, 'worktrees', 'fix', 'gitdir'), '/home/me/trees/fix/.git\n')
-    mkdirSync(join(commonDir, 'worktrees', 'broken'), { recursive: true })
-    await expect(readWorktreeLinks(commonDir)).resolves.toEqual(['/home/me/trees/fix/.git'])
+  it('needs WSL hosts on for the default target', async () => {
+    state.optedIn = false
+    await expect(repair()).rejects.toThrow('wsl_drive_project_unavailable')
+    await expect(repair('windows-git')).rejects.toThrow('wsl_drive_project_unavailable')
+    expect(state.repair).not.toHaveBeenCalled()
+  })
+
+  it('lets the windows target repair with WSL hosts off, on Windows only', async () => {
+    state.optedIn = false
+    await expect(repair('windows')).resolves.toEqual({ outcome: 'repaired', repaired: 1 })
+    Object.defineProperty(process, 'platform', { value: 'darwin' })
+    await expect(repair('windows')).rejects.toThrow('wsl_drive_project_unavailable')
+  })
+})
+
+describe('the mapped-drives IPC', () => {
+  const platform = process.platform
+  afterAll(() => Object.defineProperty(process, 'platform', { value: platform }))
+
+  it("prefers the classifier's answer, so a NAS drive keeps its share for the runtime ask", async () => {
+    Object.defineProperty(process, 'platform', { value: 'win32' })
+    seedWslMappedDriveAnswers([{ letter: 'N', share: null, at: 1, lookup: 'read' }])
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: registration reads only these store methods
+    registerWslDriveProjectHandlers(store as never, {} as never)
+    const answers = await state.handlers.get('wslDriveProject:mappedDrives')!({}, ['N'])
+    expect(answers).toEqual([{ letter: 'N', share: '\\\\nas\\projects' }])
+  })
+
+  // STA-25539: a right-click on a D: workspace launched the PowerShell classifier without WSL.
+  it('runs no classifier for an unanswered letter on a machine without WSL', async () => {
+    Object.defineProperty(process, 'platform', { value: 'win32' })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: registration reads only these store methods
+    registerWslDriveProjectHandlers(store as never, {} as never)
+    const ask = () => state.handlers.get('wslDriveProject:mappedDrives')!({}, ['D'])
+    state.classify.mockClear()
+    state.noWsl = true
+    // Answered as a Windows drive, so a WSL-runtime project there gets its "Use Windows" card.
+    expect(await ask()).toContainEqual({ letter: 'D', share: null })
+    expect(state.classify).not.toHaveBeenCalled()
+    state.noWsl = false
+    await ask()
+    expect(state.classify).toHaveBeenCalledWith(['D'])
+  })
+
+  it('asked for known answers only, never starts a classification for an unanswered letter', async () => {
+    Object.defineProperty(process, 'platform', { value: 'win32' })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: registration reads only these store methods
+    registerWslDriveProjectHandlers(store as never, {} as never)
+    state.classify.mockClear()
+    const answers = await state.handlers.get('wslDriveProject:mappedDrives')!({}, ['W'], {
+      knownOnly: true
+    })
+    expect(answers).not.toContainEqual(expect.objectContaining({ letter: 'W' }))
+    expect(state.classify).not.toHaveBeenCalled()
+  })
+})
+
+describe('acknowledging "runs on Windows" notices', () => {
+  it('removes only the acknowledged ids from what main holds now', () => {
+    let saved: readonly string[] = ['shown', 'queued-meanwhile']
+    const noticeStore = {
+      getSettings: () => ({ wslRuntimeRetiredNoticeRepoIds: saved }),
+      updateSettings: vi.fn((updates: { wslRuntimeRetiredNoticeRepoIds: readonly string[] }) => {
+        saved = updates.wslRuntimeRetiredNoticeRepoIds
+      })
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the ack reads and writes only settings
+    registerWslDriveProjectHandlers(noticeStore as never, {} as never)
+    state.handlers.get('wslDriveProject:ackRetiredNotices')!({}, ['shown'])
+    expect(saved).toEqual(['queued-meanwhile'])
+    expect(noticeStore.updateSettings).toHaveBeenCalledWith(
+      { wslRuntimeRetiredNoticeRepoIds: ['queued-meanwhile'] },
+      { notifyListeners: true }
+    )
   })
 })

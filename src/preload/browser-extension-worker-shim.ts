@@ -5,33 +5,40 @@ import {
   decodeBrowserExtensionWireJson,
   encodeBrowserExtensionWireJson
 } from '../shared/browser/extensions/browser-extension-worker-api'
-import { BROWSER_EXTENSION_API_SURFACE } from './browser-extension-api-surface'
+import {
+  BROWSER_EXTENSION_API_SURFACE,
+  PRELOAD_BROWSER_EXTENSION_ACTIVE_TABS_EVENT,
+  PRELOAD_BROWSER_EXTENSION_ACTIVE_TABS_NAMESPACE
+} from './browser/extensions/api/browser-extension-api-surface'
 import {
   createContentScriptSyncForward,
   installContentScriptRelayFilter
-} from './browser-extension-content-script-relay'
+} from './browser/extensions/messaging/browser-extension-content-script-relay'
+import { installBrowserExtensionSenderTabActive } from './browser/extensions/messaging/browser-extension-runtime-messaging'
+import { createWorkerActiveTabsController } from './browser/extensions/messaging/browser-extension-worker-active-tabs'
 import {
   installBrowserExtensionDocumentTargets,
   PRELOAD_FIRST_DISCARDED_TAB_ID
-} from './browser-extension-document-targets'
-import { passesBrowserExtensionEventFilter } from './browser-extension-event-filters'
-import { installBrowserExtensionInertApis } from './browser-extension-inert-apis'
+} from './browser/extensions/documents/browser-extension-document-targets'
+import { installBrowserExtensionActiveTabScripting } from './browser/extensions/documents/browser-extension-active-tab-scripting'
+import { passesBrowserExtensionEventFilter } from './browser/extensions/api/browser-extension-event-filters'
+import { installBrowserExtensionInertApis } from './browser/extensions/api/browser-extension-inert-apis'
 import {
   installBrowserExtensionApis,
   type BrowserExtensionInvokeReply,
   type BrowserExtensionMainWorldBridge
-} from './browser-extension-main-world'
-import { installBrowserExtensionNativeMessaging } from './browser-extension-native-messaging'
-import { installBrowserExtensionStorageRelay } from './browser-extension-storage-relay'
+} from './browser/extensions/api/browser-extension-main-world'
+import { installBrowserExtensionNativeMessaging } from './browser/extensions/messaging/browser-extension-native-messaging'
+import { installBrowserExtensionStorageRelay } from './browser/extensions/storage/browser-extension-storage-relay'
 import {
   installBrowserExtensionStorageSync,
   PRELOAD_STORAGE_SYNC_CONSTANTS
-} from './browser-extension-storage-sync'
+} from './browser/extensions/storage/browser-extension-storage-sync'
 
 /**
- * Orca's API shim for extension service workers, bundled into one standalone script that Orca's
- * background wrapper loads before the extension's own worker (importScripts or a side-effect
- * import). It installs the same `chrome.*` additions as the page preload, over fetch instead of IPC.
+ * Orca's API shim for extension service workers, bundled into one standalone script that the
+ * extension's own worker loads first (Orca puts an importScripts or side-effect import at its top).
+ * It installs the same `chrome.*` additions as the page preload, over fetch instead of IPC.
  */
 
 const FAILED: BrowserExtensionInvokeReply = {
@@ -88,6 +95,7 @@ async function invoke(request: unknown): Promise<BrowserExtensionInvokeReply> {
 }
 
 const dispatchers: ((namespace: string, event: string, args: unknown[]) => void)[] = []
+const activeTabs = createWorkerActiveTabsController(tokenReady, post)
 
 function deliver(line: string): void {
   let payload: unknown
@@ -102,6 +110,16 @@ function deliver(line: string): void {
     typeof payload.event === 'string' &&
     Array.isArray(payload.args)
   ) {
+    if (
+      payload.namespace === PRELOAD_BROWSER_EXTENSION_ACTIVE_TABS_NAMESPACE &&
+      payload.event === PRELOAD_BROWSER_EXTENSION_ACTIVE_TABS_EVENT
+    ) {
+      const raw = payload.args[0]
+      if (Array.isArray(raw)) {
+        activeTabs.onSnapshotPush(raw.filter((id): id is number => typeof id === 'number'))
+      }
+      return
+    }
     for (const dispatch of dispatchers) {
       dispatch(payload.namespace, payload.event, payload.args)
     }
@@ -150,9 +168,13 @@ async function connectEvents(): Promise<void> {
   const token = await tokenReady
   let connectedBefore = false
   while (token) {
+    const subscribedOnOpen = activeTabs.isRequested()
     let response: Response | null = null
     try {
-      response = await post(BROWSER_EXTENSION_API_EVENTS_URL, { token })
+      response = await post(BROWSER_EXTENSION_API_EVENTS_URL, {
+        token,
+        ...(subscribedOnOpen ? { activeTabs: true } : {})
+      })
     } catch {
       response = null
     }
@@ -160,6 +182,7 @@ async function connectEvents(): Promise<void> {
       break
     }
     if (response?.body) {
+      activeTabs.onStreamOpened(subscribedOnOpen)
       if (!connectedBefore) {
         connectedBefore = true
         markConnected()
@@ -169,9 +192,13 @@ async function connectEvents(): Promise<void> {
         }
       }
       await readLines(response.body)
+      activeTabs.onStreamDropped()
+    } else {
+      activeTabs.onConnectAttemptFailed()
     }
     await new Promise((resolve) => setTimeout(resolve, RECONNECT_DELAY_MS))
   }
+  activeTabs.onEventsStopped()
   markConnected()
 }
 
@@ -192,16 +219,27 @@ const bridge: BrowserExtensionMainWorldBridge = {
   passesFilter: passesBrowserExtensionEventFilter
 }
 
-void connectEvents()
-installBrowserExtensionApis(bridge, BROWSER_EXTENSION_API_SURFACE)
-installBrowserExtensionStorageRelay(bridge, 'worker')
-installBrowserExtensionNativeMessaging(bridge, 'worker')
-installBrowserExtensionDocumentTargets(bridge, PRELOAD_FIRST_DISCARDED_TAB_ID)
-installBrowserExtensionInertApis('worker')
-installContentScriptRelayFilter(
-  installBrowserExtensionStorageSync(
-    bridge,
-    PRELOAD_STORAGE_SYNC_CONSTANTS,
-    createContentScriptSyncForward() ?? undefined
-  ) ?? undefined
-)
+const INSTALLED = Symbol.for('orca.browserExtensionWorkerApi')
+// Why only once, and only in the service worker: a second copy (the worker importing its own
+// script again, or a page's own Worker on that file) would take the event stream from the first.
+if (
+  globalThis.constructor.name === 'ServiceWorkerGlobalScope' &&
+  !Object.hasOwn(globalThis, INSTALLED)
+) {
+  Object.defineProperty(globalThis, INSTALLED, { value: true })
+  void connectEvents()
+  installBrowserExtensionApis(bridge, BROWSER_EXTENSION_API_SURFACE)
+  installBrowserExtensionStorageRelay(bridge, 'worker')
+  installBrowserExtensionNativeMessaging(bridge, 'worker')
+  installBrowserExtensionDocumentTargets(bridge, PRELOAD_FIRST_DISCARDED_TAB_ID)
+  installBrowserExtensionActiveTabScripting(bridge, PRELOAD_FIRST_DISCARDED_TAB_ID)
+  installBrowserExtensionInertApis('worker')
+  installContentScriptRelayFilter(
+    installBrowserExtensionStorageSync(
+      bridge,
+      PRELOAD_STORAGE_SYNC_CONSTANTS,
+      createContentScriptSyncForward() ?? undefined
+    ) ?? undefined
+  )
+  installBrowserExtensionSenderTabActive(activeTabs.sync)
+}

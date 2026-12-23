@@ -1,22 +1,20 @@
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
-import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
-import { getGitHubRuntimeRepoId } from '@/lib/github-source-runtime-context'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { getGitHubRuntimeRepoId } from '@/lib/work-items/github/github-source-runtime-context'
 import {
   normalizeGitHubReviewerLogins,
   parseGitHubReviewerInputLogins
-} from '../../../../../shared/github/pr-reviewer-display'
+} from '../../../../../shared/github/pull-requests/pr-reviewer-display'
 import { notifyWorkItemDetailsMutation } from '@/components/github/github-work-item-comment-mutations'
 import { buildRequestedReviewUsers } from '@/components/github/work-item-state-presentation'
-import type {
-  GitHubAssignableUser,
-  GitHubOwnerRepo
-} from '../../../../../shared/github/pull-request-types'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-item-types'
-import type { TaskSourceContext } from '../../../../../shared/task-source-context'
-import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
+import type { GitHubAssignableUser } from '../../../../../shared/github/pull-requests/pull-request-types'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../shared/github/repositories/repository-identity'
+import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
+import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { translate } from '@/i18n/i18n'
-import { codeHostErrorText } from '@/lib/code-host-error-copy'
+import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 
 type ReviewerRequestArgs = {
   submitting: boolean
@@ -45,6 +43,7 @@ type ReviewerRequestArgs = {
 export async function requestPRReviewers({
   submitting,
   requestedLogins,
+  setReviewerError,
   reviewerInput,
   selectedReviewerLogins,
   localReviewRequests,
@@ -63,6 +62,7 @@ export async function requestPRReviewers({
   onMutated
 }: ReviewerRequestArgs & {
   requestedLogins?: string[]
+  setReviewerError: (message: string | null) => void
   reviewerInput: string
 }): Promise<void> {
   if (submitting) {
@@ -73,15 +73,16 @@ export async function requestPRReviewers({
     selectedReviewerLogins
   )
   if (logins.length === 0) {
-    toast.error(translate('auto.components.GitHubItemDialog.94ab23a9f9', 'Enter a reviewer'))
+    setReviewerError(translate('auto.components.GitHubItemDialog.94ab23a9f9', 'Enter a reviewer'))
     return
   }
   if (localReviewRequests.length + logins.length > 15) {
-    toast.error(
+    setReviewerError(
       translate('auto.components.GitHubItemDialog.12e761610e', 'You can request up to 15 reviewers')
     )
     return
   }
+  setReviewerError(null)
   const target = ownerTarget
   if (target.kind !== 'environment' && !repoPath) {
     toast.error(

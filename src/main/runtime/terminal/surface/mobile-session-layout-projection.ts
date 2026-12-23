@@ -1,13 +1,15 @@
+import { isStructuredAgentSessionHostTabId } from '../../../../shared/agent-session/view/structured-agent-session-host-tab-id'
 import { createHash, randomUUID } from 'node:crypto'
 import { isTerminalLeafId } from '../../../../shared/workspace-layout/stable-pane-id'
 import type {
   RuntimeMobileSessionSnapshotTab,
   RuntimeMobileSessionTerminalTab
-} from '../../../../shared/runtime-mobile-session-tab-contracts'
-import type { RuntimeMobileSessionTabGroup } from '../../../../shared/runtime-session-contracts'
+} from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { RuntimeMobileSessionTabGroup } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { TerminalLayoutSnapshot } from '../../../../shared/workspace-layout/terminal-tab-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { buildHeadlessTerminalSplitLayout } from '../layout/headless-terminal-split-layout'
+import { ensureLayoutLeaf } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 
 export function collectPersistedTerminalLeafIds(
   layout: TerminalLayoutSnapshot | undefined
@@ -86,9 +88,10 @@ export function isPersistedTerminalLeafActive(
   worktreeId: string,
   tabId: string,
   leafId: string,
-  layout: TerminalLayoutSnapshot | undefined
+  layout: TerminalLayoutSnapshot | undefined,
+  fallbackActiveTabId: string | null = session.activeTabId
 ): boolean {
-  const activeTabId = session.activeTabIdByWorktree?.[worktreeId] ?? session.activeTabId
+  const activeTabId = session.activeTabIdByWorktree?.[worktreeId] ?? fallbackActiveTabId
   return activeTabId === tabId && (!layout?.activeLeafId || layout.activeLeafId === leafId)
 }
 
@@ -142,7 +145,12 @@ export function buildHeadlessMobileSessionTabGroups(
 ): RuntimeMobileSessionTabGroup[] {
   const arrivalOrder = collectHeadlessTopLevelTabOrder(tabs)
   // Retain stored tab positions; materializing idle surfaces can move their incoming array entries.
-  const liveTopLevelIds = new Set(arrivalOrder)
+  const liveTopLevelIds = new Set([
+    ...arrivalOrder,
+    ...(existingGroups ?? []).flatMap((group) =>
+      group.tabOrder.filter(isStructuredAgentSessionHostTabId)
+    )
+  ])
   const tabOrder: string[] = []
   const placed = new Set<string>()
   for (const group of existingGroups ?? []) {
@@ -161,15 +169,7 @@ export function buildHeadlessMobileSessionTabGroups(
   }
   const topLevelOf = (tab: RuntimeMobileSessionSnapshotTab): string =>
     tab.type === 'terminal' ? tab.parentTabId : tab.id
-  const activeTopLevelId =
-    (activeTab ? topLevelOf(activeTab) : null) ??
-    existingGroups?.[0]?.activeTabId ??
-    (() => {
-      const active = tabs.find((tab) => tab.isActive)
-      return active ? topLevelOf(active) : null
-    })() ??
-    tabOrder[0] ??
-    null
+  const activeTopLevelId = activeTab ? topLevelOf(activeTab) : null
 
   if (existingGroups && existingGroups.length > 1) {
     return distributeHeadlessTabsAcrossGroups(
@@ -187,7 +187,11 @@ export function buildHeadlessMobileSessionTabGroups(
       activeTabId:
         activeTopLevelId && tabOrder.includes(activeTopLevelId)
           ? activeTopLevelId
-          : (tabOrder[0] ?? null),
+          : existingGroups?.[0]
+            ? existingGroups[0].activeTabId && tabOrder.includes(existingGroups[0].activeTabId)
+              ? existingGroups[0].activeTabId
+              : null
+            : (tabOrder[0] ?? null),
       tabOrder
     }
   ]
@@ -230,7 +234,9 @@ export function distributeHeadlessTabsAcrossGroups(
             ? activeTopLevelId
             : group.activeTabId && nextOrder.includes(group.activeTabId)
               ? group.activeTabId
-              : (nextOrder[0] ?? null)
+              : group.activeTabId
+                ? (nextOrder[0] ?? null)
+                : null
       }
     })
     .filter((group) => group.tabOrder.length > 0)
@@ -252,6 +258,19 @@ export function pickRestoredActiveGroupId(
     groups[0]?.id ??
     null
   )
+}
+
+/** The layout a tab's published panes share, read from any of them. */
+export function findTerminalParentLayout(
+  tabs: readonly RuntimeMobileSessionSnapshotTab[] | undefined,
+  parentTabId: string
+): TerminalLayoutSnapshot | undefined {
+  for (const tab of tabs ?? []) {
+    if (tab.type === 'terminal' && tab.parentTabId === parentTabId && tab.parentLayout) {
+      return tab.parentLayout
+    }
+  }
+  return undefined
 }
 
 export function buildMaterializedHeadlessParentLayout(
@@ -277,8 +296,12 @@ export function buildMaterializedHeadlessParentLayout(
       direction: split.direction
     })
   }
+  const root = ensureLayoutLeaf(existingLayout.root, leafId)
   return {
     ...cloneTerminalLayoutSnapshot(existingLayout),
+    root,
+    // A pane just placed is the one being opened, as a split's is.
+    ...(root === existingLayout.root ? {} : { activeLeafId: leafId }),
     ptyIdsByLeafId: {
       ...existingLayout.ptyIdsByLeafId,
       [leafId]: ptyId

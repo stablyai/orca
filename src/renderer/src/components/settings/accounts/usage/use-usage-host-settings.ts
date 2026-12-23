@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
-import { translate } from '@/i18n/i18n'
-import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
-import type { GlobalSettings } from '../../../../../../shared/global-settings-types'
-import type { RuntimeClientTarget } from '../../../../../../shared/runtime-client-target'
+import { useTranslate } from '@/i18n/use-translate'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
 /** The usage settings the host's own poller reads beside its saved MiniMax/GLM keys. */
 export type UsageHostSettings = Partial<
@@ -31,9 +31,11 @@ function pickUsageHostSettings(settings: Partial<GlobalSettings>): UsageHostSett
 export function useUsageHostSettings(
   owner: RuntimeClientTarget,
   hostLabel: string | null,
+  hostNamed: boolean,
   localSettings: GlobalSettings,
   updateLocalSettings: (updates: Partial<GlobalSettings>) => Promise<void> | void
 ): UsageHostSettingsModel {
+  const t = useTranslate()
   const ownerEnvironmentId = owner.kind === 'environment' ? owner.environmentId : null
   const [remote, setRemote] = useState<{
     environmentId: string
@@ -90,11 +92,16 @@ export function useUsageHostSettings(
         })
       } catch (error) {
         toast.error(
-          translate(
-            'auto.components.settings.useUsageHostSettings.updateFailed',
-            'Could not update the setting on {{host}}.',
-            { host: hostLabel ?? '' }
-          ),
+          hostNamed
+            ? t(
+                'auto.components.settings.useUsageHostSettings.updateFailed',
+                'Could not update the setting on {{host}}.',
+                { host: hostLabel ?? '' }
+              )
+            : t(
+                'auto.components.settings.useUsageHostSettings.updateFailedNoName',
+                'Could not update the setting on the remote server.'
+              ),
           { description: error instanceof Error ? error.message : String(error) }
         )
       }

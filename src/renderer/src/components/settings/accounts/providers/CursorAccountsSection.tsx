@@ -1,40 +1,52 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ExternalLink, Loader2, RefreshCw, ShieldCheck } from 'lucide-react'
-import { AgentIcon } from '@/lib/agent-catalog'
+import { AgentIcon } from '@/components/agent/icons/AgentIcon'
+import { isLinuxUserAgent } from '@/app-shell/platform/user-agent-platform'
 import { translate } from '@/i18n/i18n'
-import { cn } from '@/lib/utils'
-import { useAppStore } from '../../../../store/index'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Badge } from '../../../ui/badge'
 import { Button } from '../../../ui/button'
-import type { CursorAccountStatus } from '../../../../../../shared/rate-limit-types'
+import type { CursorAccountStatus } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
-import { openAppHttpLinkFromAnchor } from '@/lib/app-http-link-open'
+import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
+import { AccountProvider } from '../account-provider'
+import { ACCOUNTS_SECTION_IDS } from '../accounts-search'
+import { appStoreActions } from '@/store/actions'
 
 const CURSOR_USAGE_DASHBOARD_URL = 'https://cursor.com/dashboard/spending'
 const SEARCH_KEYWORDS = ['cursor', 'usage', 'plan', 'spend', 'billing', 'rate limit']
 
-function credentialSourceLabel(source: CursorAccountStatus['credentialSource']): string | null {
+function credentialSourceLabel(
+  source: CursorAccountStatus['credentialSource'],
+  t: Translate = translate
+): string | null {
+  if (source === 'keychain' && isLinuxUserAgent()) {
+    return t(
+      'auto.components.settings.CursorAccountsSection.source.keyring',
+      'Linux keyring (cursor-agent)'
+    )
+  }
   if (source === 'keychain') {
-    return translate(
+    return t(
       'auto.components.settings.CursorAccountsSection.source.keychain',
       'macOS Keychain (cursor-agent)'
     )
   }
   if (source === 'cli') {
-    return translate(
-      'auto.components.settings.CursorAccountsSection.source.cli',
-      'Cursor CLI auth file'
-    )
+    return t('auto.components.settings.CursorAccountsSection.source.cli', 'Cursor CLI auth file')
   }
   if (source === 'desktop') {
-    return translate('auto.components.settings.CursorAccountsSection.source.desktop', 'Cursor IDE')
+    return t('auto.components.settings.CursorAccountsSection.source.desktop', 'Cursor IDE')
   }
   return null
 }
 
 export function CursorAccountsSection(): React.JSX.Element {
-  const refreshRateLimits = useAppStore((s) => s.refreshRateLimits)
-  const cursorUsage = useAppStore((s) => s.rateLimits.cursor)
+  const t = useTranslate()
+  const refreshCursorRateLimits = appStoreActions.refreshCursorRateLimits
+  const cursorUsage = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.cursor)
   const [status, setStatus] = useState<CursorAccountStatus | null>(null)
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
@@ -77,7 +89,7 @@ export function CursorAccountsSection(): React.JSX.Element {
   const handleRefreshUsage = async (): Promise<void> => {
     setRefreshing(true)
     try {
-      await refreshRateLimits()
+      await refreshCursorRateLimits()
     } finally {
       setRefreshing(false)
     }
@@ -85,7 +97,7 @@ export function CursorAccountsSection(): React.JSX.Element {
 
   const signedIn = status?.signedIn === true
   const tokenFresh = status?.tokenFresh === true
-  const sourceLabel = credentialSourceLabel(status?.credentialSource ?? null)
+  const sourceLabel = credentialSourceLabel(status?.credentialSource ?? null, t)
   const pools = cursorUsage?.buckets ?? []
   const monthly = cursorUsage?.monthly ?? null
   // Explain unknown/failed usage rather than hiding the signed-in account or implying healthy allowance.
@@ -102,20 +114,23 @@ export function CursorAccountsSection(): React.JSX.Element {
       : null
 
   return (
-    <section id="accounts-cursor" className="space-y-4 scroll-mt-6">
-      <div className="flex items-start justify-between gap-3">
-        <div className="space-y-1">
-          <h3 className="flex items-center gap-2 text-sm font-semibold">
-            <AgentIcon agent="cursor" size={16} />
-            {translate('auto.components.settings.CursorAccountsSection.title', 'Cursor')}
-          </h3>
-          <p className="text-xs text-muted-foreground">
-            {translate(
-              'auto.components.settings.CursorAccountsSection.subtitle',
-              'Shows your Cursor plan usage from the sign-in already on this computer. Orca only reads it — it never changes your Cursor login.'
-            )}
-          </p>
-        </div>
+    <AccountProvider
+      id={ACCOUNTS_SECTION_IDS.cursor}
+      usageOnly
+      name="Cursor"
+      limits={cursorUsage}
+      configured={signedIn}
+      title={
+        <span className="flex items-center gap-2">
+          <AgentIcon agent="cursor" size={16} />
+          {t('auto.components.settings.CursorAccountsSection.title', 'Cursor')}
+        </span>
+      }
+      description={t(
+        'auto.components.settings.CursorAccountsSection.subtitle',
+        'Orca reads plan usage from your local Cursor login without changing it.'
+      )}
+      action={
         <a
           href={CURSOR_USAGE_DASHBOARD_URL}
           target="_blank"
@@ -123,20 +138,12 @@ export function CursorAccountsSection(): React.JSX.Element {
           rel="noopener noreferrer"
           className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
         >
-          {translate(
-            'auto.components.settings.CursorAccountsSection.dashboardLink',
-            'Cursor dashboard'
-          )}
+          {t('auto.components.settings.CursorAccountsSection.dashboardLink', 'Cursor dashboard')}
           <ExternalLink className="size-3" />
         </a>
-      </div>
-
-      <div
-        className={cn(
-          'flex items-start gap-3 rounded-lg border bg-muted/20 p-3',
-          signedIn && tokenFresh ? 'border-border/60' : 'border-border/40'
-        )}
-      >
+      }
+    >
+      <div className="flex items-start gap-3 py-3">
         <ShieldCheck
           className={cn(
             'mt-0.5 size-4 shrink-0',
@@ -146,28 +153,28 @@ export function CursorAccountsSection(): React.JSX.Element {
         <div className="min-w-0 flex-1 space-y-1">
           {loading ? (
             <p className="text-xs text-muted-foreground">
-              {translate('auto.components.settings.CursorAccountsSection.loading', 'Loading…')}
+              {t('auto.components.settings.CursorAccountsSection.loading', 'Loading…')}
             </p>
           ) : signedIn ? (
             <>
               <p className="truncate text-xs font-medium">
                 {status?.email ??
                   status?.displayName ??
-                  translate('auto.components.settings.CursorAccountsSection.signedIn', 'Signed in')}
+                  t('auto.components.settings.CursorAccountsSection.signedIn', 'Signed in')}
               </p>
               <p className="text-xs text-muted-foreground">
                 {tokenFresh
                   ? sourceLabel
-                    ? translate(
+                    ? t(
                         'auto.components.settings.CursorAccountsSection.signedInFrom',
                         'Signed in. Orca reads the session stored in {{source}}.',
                         { source: sourceLabel }
                       )
-                    : translate(
+                    : t(
                         'auto.components.settings.CursorAccountsSection.signedInGeneric',
                         'Signed in. Orca reads the Cursor session stored on this computer.'
                       )
-                  : translate(
+                  : t(
                       'auto.components.settings.CursorAccountsSection.expired',
                       'Sign-in expired — run cursor-agent login on the computer running Orca, then click Refresh usage.'
                     )}
@@ -176,13 +183,13 @@ export function CursorAccountsSection(): React.JSX.Element {
           ) : (
             <>
               <p className="text-xs font-medium">
-                {translate(
+                {t(
                   'auto.components.settings.CursorAccountsSection.signedOut',
                   'No Cursor sign-in found on this computer'
                 )}
               </p>
               <p className="text-xs text-muted-foreground">
-                {translate(
+                {t(
                   'auto.components.settings.CursorAccountsSection.signedOutHelp',
                   'Sign in with Cursor IDE, or run cursor-agent login in a terminal, then click Refresh usage here.'
                 )}
@@ -203,24 +210,19 @@ export function CursorAccountsSection(): React.JSX.Element {
           ) : (
             <RefreshCw className="size-3" />
           )}
-          {translate(
-            'auto.components.settings.CursorAccountsSection.refreshUsage',
-            'Refresh usage'
-          )}
+          {t('auto.components.settings.CursorAccountsSection.refreshUsage', 'Refresh usage')}
         </Button>
       </div>
 
       {pools.length > 0 || monthly ? (
         <SearchableSetting
-          title={translate(
-            'auto.components.settings.CursorAccountsSection.usageTitle',
-            'Plan usage'
-          )}
-          description={translate(
+          title={t('auto.components.settings.CursorAccountsSection.usageTitle', 'Plan usage')}
+          description={t(
             'auto.components.settings.CursorAccountsSection.usageDescription',
             'Cursor bills two pools that reset with your billing cycle, plus on-demand spend once they run out.'
           )}
           keywords={SEARCH_KEYWORDS}
+          className="py-3"
         >
           <div className="space-y-1">
             {pools.map((pool) => (
@@ -237,22 +239,20 @@ export function CursorAccountsSection(): React.JSX.Element {
                   <span className="tabular-nums">{Math.round(monthly.usedPercent)}%</span>
                 </Badge>
                 <span className="text-muted-foreground">
-                  {translate('auto.components.settings.CursorAccountsSection.planTotal', 'Plan')}
+                  {t('auto.components.settings.CursorAccountsSection.planTotal', 'Plan')}
                 </span>
               </div>
             ) : null}
             {(monthly ?? pools[0])?.resetDescription ? (
               <p className="text-xs text-muted-foreground">
-                {translate(
-                  'auto.components.settings.CursorAccountsSection.resets',
-                  'Resets {{when}}',
-                  { when: (monthly ?? pools[0])?.resetDescription ?? '' }
-                )}
+                {t('auto.components.settings.CursorAccountsSection.resets', 'Resets {{when}}', {
+                  when: (monthly ?? pools[0])?.resetDescription ?? ''
+                })}
               </p>
             ) : null}
             {staleUsageError ? (
               <p className="text-xs text-destructive">
-                {translate(
+                {t(
                   'auto.components.settings.CursorAccountsSection.staleUsage',
                   'Last known usage — the latest refresh failed: {{reason}}',
                   { reason: staleUsageError }
@@ -263,16 +263,17 @@ export function CursorAccountsSection(): React.JSX.Element {
         </SearchableSetting>
       ) : unavailableReason ? (
         <SearchableSetting
-          title={translate('auto.components.settings.CursorAccountsSection.usageLabel', 'Usage')}
-          description={translate(
+          title={t('auto.components.settings.CursorAccountsSection.usageLabel', 'Usage')}
+          description={t(
             'auto.components.settings.CursorAccountsSection.noAllowance',
             'Cursor reported no usage allowance for this account.'
           )}
           keywords={SEARCH_KEYWORDS}
+          className="py-3"
         >
           <p className="text-xs text-muted-foreground">{unavailableReason}</p>
         </SearchableSetting>
       ) : null}
-    </section>
+    </AccountProvider>
   )
 }

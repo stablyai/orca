@@ -1,3 +1,4 @@
+import { stripAnsiEscapeSequences } from '../../terminal/protocol/escape/ansi-escape-sequences'
 import { stripCredentialsFromMessage } from './git-remote-error'
 
 // Noninteractive clones cannot prompt and use keys on the destination host; users may otherwise compare failures to successful client-local clones.
@@ -14,9 +15,11 @@ export function getGitCloneFailureMessage(
   stderr: string,
   options: { clonePath?: string | null } = {}
 ): string {
+  // Strip escapes before redacting: an escape inside a URL would otherwise hide its credentials from the scrubber.
+  const scrubbedStderr = stripCredentialsFromMessage(stripAnsiEscapeSequences(stderr))
   return appendCloneTransportGuidance(
-    getGitCloneFailureLine(stderr, options),
-    stripCredentialsFromMessage(stderr)
+    getGitCloneFailureLine(scrubbedStderr, options),
+    scrubbedStderr
   )
 }
 
@@ -39,16 +42,13 @@ function appendCloneTransportGuidance(message: string, scrubbedStderr: string): 
 }
 
 function getGitCloneFailureLine(
-  stderr: string,
-  options: { clonePath?: string | null } = {}
+  scrubbedStderr: string,
+  options: { clonePath?: string | null }
 ): string {
   let fallbackLine: string | null = null
 
-  // Clone errors commonly echo credential-bearing URLs; redact before every return path, matching normalizeGitErrorMessage.
-  const scrubbedStderr = stripCredentialsFromMessage(stderr)
-
   for (const rawLine of iterateLinesFromEnd(scrubbedStderr)) {
-    const line = stripAnsi(rawLine).trim()
+    const line = rawLine.trim()
     if (!line) {
       continue
     }
@@ -87,10 +87,6 @@ function* iterateLinesFromEnd(value: string): Generator<string> {
   yield value.slice(0, lineEnd)
 }
 
-function stripAnsi(value: string): string {
-  return value.replace(new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g'), '')
-}
-
 function formatGitCloneFailureLine(line: string, options: { clonePath?: string | null }): string {
   const destinationMatch = line.match(
     /^fatal:\s+destination path '([^']+)' already exists and is not an empty directory\.$/
@@ -98,7 +94,7 @@ function formatGitCloneFailureLine(line: string, options: { clonePath?: string |
   if (destinationMatch || /repository exists/i.test(line)) {
     const destination = options.clonePath?.trim() || destinationMatch?.[1] || null
     const target = destination ? `: ${destination}` : ''
-    return `Destination already exists and is not empty${target}. Choose a different parent folder, delete the existing folder, or add the existing repository instead.`
+    return `Destination already exists and is not empty${target}. Clone into a different folder name, delete the existing folder, or add the existing repository instead.`
   }
   return line
 }

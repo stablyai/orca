@@ -1,7 +1,10 @@
 import {
+  TERMINAL_STREAM_INPUT_FLAG_QUERY_REPLY,
   decodeTerminalStreamText,
   type TerminalStreamFrame
 } from '../../../../../shared/terminal/stream/terminal-stream-protocol'
+import type { OrcaRuntimeService } from '../../../orca-runtime'
+import { isTerminalQueryReply } from '../../../../../shared/terminal/protocol/queries/terminal-query-reply'
 import { isTerminalInputLockedForClient, sendTerminalStreamInput } from './terminal-input-delivery'
 import type {
   TerminalInputSequenceLedger,
@@ -9,6 +12,29 @@ import type {
 } from './terminal-input-sequence-ledger'
 import type { TerminalMultiplexConnection } from './terminal-multiplex-connection'
 import type { TerminalMultiplexStream } from './terminal-stream-types'
+
+function isInputLocked(runtime: OrcaRuntimeService, stream: TerminalMultiplexStream): boolean {
+  return isTerminalInputLockedForClient(runtime, stream.ptyId, stream.client)
+}
+
+// Both xterms parse the same output; the host's on-screen pane already answered, and a second
+// reply reaches the program as typed input (#9156). New viewers flag synthetic replies in header
+// byte 3 so modified F3 (byte-identical to CPR) stays user input; older viewers fall back to bytes.
+function isSecondQueryReply(
+  runtime: OrcaRuntimeService,
+  stream: TerminalMultiplexStream,
+  frame: TerminalStreamFrame,
+  text: string
+): boolean {
+  if (stream.isMobile) {
+    return false
+  }
+  const flaggedQueryReply = ((frame.flags ?? 0) & TERMINAL_STREAM_INPUT_FLAG_QUERY_REPLY) !== 0
+  const isQueryReply = stream.supportsQueryReplyInputFlag
+    ? flaggedQueryReply
+    : flaggedQueryReply || isTerminalQueryReply(text)
+  return isQueryReply && runtime.isHostPaneTerminalQueryOwner(stream.ptyId)
+}
 
 export function handleMultiplexInputFrame(
   state: TerminalMultiplexConnection,
@@ -22,13 +48,18 @@ export function handleMultiplexInputFrame(
   const inputClaimTail = stream.isMobile ? Promise.resolve(true) : stream.desktopClaimTail
   const inputSessionId = frame.seq > 0 ? stream.inputSessionId : null
   const sequenced = inputSessionId !== null
+  const arrivedAt = performance.now()
   // Mark policy-dropped locked/unclaimed input applied so replay cannot run it later; empty sequences fill abandoned slots.
   const deliver = async (): Promise<TerminalInputWriteOutcome> => {
-    if (!text || isTerminalInputLockedForClient(runtime, stream.ptyId, stream.client)) {
+    if (
+      !text ||
+      isInputLocked(runtime, stream) ||
+      isSecondQueryReply(runtime, stream, frame, text)
+    ) {
       return 'applied'
     }
     const claimed = await inputClaimTail
-    if (!claimed || isTerminalInputLockedForClient(runtime, stream.ptyId, stream.client)) {
+    if (!claimed || isInputLocked(runtime, stream)) {
       return 'applied'
     }
     const outcome = await sendTerminalStreamInput(runtime, {
@@ -36,6 +67,10 @@ export function handleMultiplexInputFrame(
       text,
       client: stream.client,
       isMobile: stream.isMobile,
+      getDesktopBridgeRequesterPeerKey: state.getDesktopBridgeRequesterPeerKey,
+      isQueryReply: ((frame.flags ?? 0) & TERMINAL_STREAM_INPUT_FLAG_QUERY_REPLY) !== 0,
+      supportsQueryReplyInputFlag: stream.supportsQueryReplyInputFlag,
+      arrivedAt,
       // Ack only after provider handoff because clients delete their replay copy.
       requireWriteSettlement: sequenced
     })
@@ -49,7 +84,14 @@ export function handleMultiplexInputFrame(
         : 'delivery-unknown'
   }
   if (inputSessionId === null) {
-    void deliver()
+    if (
+      !text ||
+      isInputLocked(runtime, stream) ||
+      isSecondQueryReply(runtime, stream, frame, text)
+    ) {
+      return
+    }
+    stream.unsequencedInputTail = stream.unsequencedInputTail.then(deliver).catch(() => undefined)
     return
   }
   // Ack duplicates too because prior ack may be lost; refusals request in-stream resend, never remount.

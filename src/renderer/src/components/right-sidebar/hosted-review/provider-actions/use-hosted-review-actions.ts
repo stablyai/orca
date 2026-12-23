@@ -1,15 +1,15 @@
-import { gitLabApiFor } from '@/runtime/gitlab-owner-api'
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host'
+import { gitLabApiFor } from '@/runtime/repository-gitlab/gitlab-owner-api'
+import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { useCallback, useState } from 'react'
 import { toast } from 'sonner'
-import { useConfirmationDialog } from '@/components/confirmation-dialog-context'
-import type { GitHubPRAutoMergeAction } from '@/components/github-pr-merge-state'
+import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import type { GitHubPRAutoMergeAction } from '@/components/github/github-pr-merge-state'
 import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import type {
   GitHubPRMergeMethod,
   PRInfo
-} from '../../../../../../shared/github/pull-request-types'
-import type { Repo } from '../../../../../../shared/repo-types'
+} from '../../../../../../shared/github/pull-requests/pull-request-types'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
 import {
   mergeGitHubHostedReview,
   setGitHubHostedReviewAutoMerge,
@@ -19,7 +19,8 @@ import { translate } from '@/i18n/i18n'
 import { getHostedReviewStateChangeCopy } from './hosted-review-state-change-copy'
 import { buildGitHubPRStackMergeConfirmation } from './github-pr-stack-confirmation'
 import { useReadyHostedReviewAction } from './use-ready-hosted-review-action'
-import { codeHostErrorText } from '@/lib/code-host-error-copy'
+import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 export type HostedReviewActionInfo = Pick<
   HostedReviewInfo,
@@ -34,6 +35,7 @@ export type HostedReviewActionInfo = Pick<
       | 'autoMergeAllowed'
       | 'mergeQueueRequired'
       | 'mergeStateStatus'
+      | 'gitlabProject'
     >
   >
 
@@ -74,6 +76,7 @@ export function useHostedReviewActions({
   const [actionError, setActionError] = useState<string | null>(null)
   const { readying, handleMarkReadyForReview } = useReadyHostedReviewAction({
     reviewNumber: review.number,
+    gitlabProject: review.gitlabProject,
     githubPR,
     repo,
     isGitLab,
@@ -111,19 +114,21 @@ export function useHostedReviewActions({
               repoPath: repo.path,
               repoId: repo.id,
               iid: review.number,
+              projectRef: review.gitlabProject,
               method
             })
           : await mergeGitHubHostedReview({
               repo,
               prNumber: review.number,
               method,
-              prRepo: githubPR?.prRepo ?? null
+              prRepo: githubPR?.prRepo ?? null,
+              expectedHeadSha: githubPR?.headSha ?? null
             })
         if (!result.ok) {
           setActionError(codeHostErrorText(result))
         }
       } catch (err) {
-        setActionError(err instanceof Error ? err.message : 'Merge failed')
+        setActionError(readIpcErrorDetail(err) ?? 'Merge failed')
       } finally {
         setMerging(false)
         await onRefreshReview().catch(() => {})
@@ -131,6 +136,7 @@ export function useHostedReviewActions({
     },
     [
       confirm,
+      githubPR?.headSha,
       githubPR?.prRepo,
       githubPR?.mergeQueueRequired,
       githubPR?.stack,
@@ -138,6 +144,7 @@ export function useHostedReviewActions({
       defaultMergeMethod,
       onRefreshReview,
       repo,
+      review.gitlabProject,
       review.mergeQueueRequired,
       review.number
     ]
@@ -162,7 +169,7 @@ export function useHostedReviewActions({
         setActionError(codeHostErrorText(result))
       }
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : 'Auto-merge update failed')
+      setActionError(readIpcErrorDetail(err) ?? 'Auto-merge update failed')
     } finally {
       setMerging(false)
       await onRefreshReview().catch(() => {})
@@ -205,7 +212,8 @@ export function useHostedReviewActions({
               }).closeMR({
                 repoPath: repo.path,
                 repoId: repo.id,
-                iid: review.number
+                iid: review.number,
+                projectRef: review.gitlabProject
               })
             : await gitLabApiFor({
                 repoPath: repo.path,
@@ -213,7 +221,8 @@ export function useHostedReviewActions({
               }).reopenMR({
                 repoPath: repo.path,
                 repoId: repo.id,
-                iid: review.number
+                iid: review.number,
+                projectRef: review.gitlabProject
               })
           : await updateGitHubHostedReviewState({
               repo,
@@ -241,7 +250,7 @@ export function useHostedReviewActions({
           )
         }
       } catch (err) {
-        const message = err instanceof Error ? err.message : copy.failure
+        const message = readIpcErrorDetail(err) ?? copy.failure
         setActionError(message)
         toast.error(message)
       } finally {
@@ -255,6 +264,7 @@ export function useHostedReviewActions({
       isGitLab,
       onRefreshReview,
       repo,
+      review.gitlabProject,
       review.number,
       reviewLabel,
       shortLabel,

@@ -1,9 +1,16 @@
 // .orca/issue-command is local; orca.yaml supplies the tracked project default.
-import { readFileSync, existsSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
-import { loadHooks } from './hooks'
-import type { GitRuntimeOptions } from '../git/git-runtime-options'
-import { checkIgnoredPaths } from '../git/source-control/check-ignored-paths'
+import { createHash } from 'node:crypto'
+import { readFileSync, existsSync, mkdirSync, rmSync } from 'node:fs'
+import { lstat, readFile, realpath, writeFile } from 'node:fs/promises'
+import { isAbsolute, join, relative, sep } from 'node:path'
+import { replaceLocalFileBytesIfUnchanged } from '../filesystem/local-file-io/local-disk-bytes-replace'
+import { loadHooks, loadHooksAsync } from './hooks'
+import { gitExecFileAsync } from '../git/command-runner/git-exec-file'
+import {
+  gitOptionsForWorktree,
+  type GitRuntimeOptions
+} from '../git/command-runner/git-runtime-options'
+import { checkIgnoredPaths } from '../git/source-control/ignores/check-ignored-paths'
 import {
   guardWslUncPathAccess,
   WslDistroStoppedError,
@@ -29,6 +36,43 @@ export type ResolvedIssueCommand = {
   effectiveContent: string | null
   localFilePath: string
   source: 'local' | 'shared' | 'none'
+  /** Set only once Git confirms the local file is not committed; a committed file came from the repo. */
+  localUntracked?: true
+}
+
+async function isContainedWithinRepo(repoPath: string, targetPath: string): Promise<boolean> {
+  try {
+    const [canonicalRepo, canonicalTarget] = await Promise.all([
+      realpath(repoPath),
+      realpath(targetPath)
+    ])
+    const rel = relative(canonicalRepo, canonicalTarget)
+    return rel !== '' && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel)
+  } catch {
+    return false
+  }
+}
+
+async function hasIssueCommandSymlink(repoPath: string): Promise<boolean> {
+  try {
+    const [dirStat, fileStat] = await Promise.all([
+      lstat(join(repoPath, ORCA_DIR)),
+      lstat(getIssueCommandFilePath(repoPath))
+    ])
+    return dirStat.isSymbolicLink() || fileStat.isSymbolicLink()
+  } catch {
+    return true
+  }
+}
+
+/** A submodule or nested repo at .orca commits the file in an index the outer ls-files never lists. */
+async function isOrcaDirNestedRepo(repoPath: string): Promise<boolean> {
+  try {
+    await lstat(join(repoPath, ORCA_DIR, '.git'))
+    return true
+  } catch (error) {
+    return !(error instanceof Error && 'code' in error && error.code === 'ENOENT')
+  }
 }
 
 export function readIssueCommand(repoPath: string): ResolvedIssueCommand {
@@ -56,6 +100,27 @@ export function readIssueCommand(repoPath: string): ResolvedIssueCommand {
   }
 }
 
+async function readIssueCommandAsync(repoPath: string): Promise<ResolvedIssueCommand> {
+  const filePath = getIssueCommandFilePath(repoPath)
+  const [localContent, sharedHooks] = await Promise.all([
+    readFile(filePath, 'utf-8').then(
+      (content) => content.trim() || null,
+      () => null
+    ),
+    loadHooksAsync(repoPath)
+  ])
+  const sharedContent = sharedHooks?.issueCommand?.trim() || null
+  const effectiveContent = localContent ?? sharedContent
+
+  return {
+    localContent,
+    sharedContent,
+    effectiveContent,
+    localFilePath: filePath,
+    source: localContent ? 'local' : sharedContent ? 'shared' : 'none'
+  }
+}
+
 /**
  * `readIssueCommand` that never starts a stopped WSL distro for a background read (E9): its
  * `\\wsl.localhost` touch is refused with the unreachable result. `wakeWslDistro` is a launch, a
@@ -63,12 +128,25 @@ export function readIssueCommand(repoPath: string): ResolvedIssueCommand {
  */
 export async function readIssueCommandUnlessWslStopped(
   repoPath: string,
-  options: { wakeWslDistro?: boolean } = {}
+  options: { wakeWslDistro?: boolean; gitOptions?: IssueCommandGitOptions } = {}
 ): Promise<ResolvedIssueCommand & { status?: 'error'; refusedWslDistro?: string }> {
   try {
-    return await guardWslUncPathAccess(repoPath, async () => readIssueCommand(repoPath), {
-      wake: options.wakeWslDistro === true
-    })
+    return await guardWslUncPathAccess(
+      repoPath,
+      async () => {
+        const result = await readIssueCommandAsync(repoPath)
+        // Only launches gate on trust, so Settings renders skip the Git spawn.
+        if (
+          result.source === 'local' &&
+          options.wakeWslDistro &&
+          (await isIssueCommandUntracked(repoPath, options.gitOptions))
+        ) {
+          return { ...result, localUntracked: true as const }
+        }
+        return result
+      },
+      { wake: options.wakeWslDistro === true }
+    )
   } catch (error) {
     if (error instanceof WslDistroStoppedError || error instanceof WslDistroUnverifiableError) {
       return {
@@ -133,12 +211,45 @@ export async function writeIssueCommand(
       mkdirSync(orcaDir, { recursive: true })
     }
     if (!(await isIssueCommandIgnoredByGit(repoPath, options))) {
-      ensureOrcaDirIgnored(repoPath)
+      await ensureOrcaDirIgnored(repoPath)
     }
-    writeFileSync(filePath, `${trimmed}\n`, 'utf-8')
+    // A partial in-place write would leave a truncated override; swap a complete temp file in instead.
+    const written = await replaceLocalFileBytesIfUnchanged(
+      filePath,
+      (tempPath, options) => writeFile(tempPath, `${trimmed}\n`, options),
+      {}
+    )
+    if (!written.ok) {
+      throw new Error('Could not replace the issue command file')
+    }
   } catch (err) {
     console.error('[hooks] Failed to write issue command:', err)
     throw err
+  }
+}
+
+async function isIssueCommandUntracked(
+  repoPath: string,
+  options: IssueCommandGitOptions = {}
+): Promise<boolean> {
+  // Never auto-trust a symlinked .orca dir or issue-command file: a tracked symlink fools git ls-files.
+  if (
+    (await hasIssueCommandSymlink(repoPath)) ||
+    (await isOrcaDirNestedRepo(repoPath)) ||
+    !(await isContainedWithinRepo(repoPath, getIssueCommandFilePath(repoPath)))
+  ) {
+    return false
+  }
+  try {
+    // icase: macOS/Windows check a committed `.Orca/issue-command` out as this very file.
+    const { stdout } = await gitExecFileAsync(
+      ['ls-files', '-z', '--', `:(icase,literal)${ORCA_DIR}/${ISSUE_COMMAND_FILENAME}`],
+      gitOptionsForWorktree(repoPath, typeof options === 'function' ? options() : options)
+    )
+    return stdout.split('\0').every((trackedPath) => !trackedPath)
+  } catch (error) {
+    // Folder workspaces have no Git, so nothing can be committed; any other failure still asks.
+    return error instanceof Error && /not a git repository/i.test(error.message)
   }
 }
 
@@ -162,18 +273,29 @@ async function isIssueCommandIgnoredByGit(
   }
 }
 
-function ensureOrcaDirIgnored(repoPath: string): void {
+async function ensureOrcaDirIgnored(repoPath: string): Promise<void> {
   const gitignorePath = join(repoPath, '.gitignore')
   try {
-    if (existsSync(gitignorePath)) {
-      const content = readFileSync(gitignorePath, 'utf-8')
-      if (/^\.orca\/?$/m.test(content)) {
-        return
+    const current = await readFile(gitignorePath).catch(() => null)
+    const content = current?.toString('utf8') ?? ''
+    if (current && /^\.orca\/?$/m.test(content)) {
+      return
+    }
+    const separator = current && !content.endsWith('\n') ? '\n' : ''
+    // A partial in-place write would truncate the repo's .gitignore; swap a complete temp file in instead.
+    const written = await replaceLocalFileBytesIfUnchanged(
+      gitignorePath,
+      (tempPath, createOptions) =>
+        writeFile(tempPath, `${content}${separator}.orca\n`, createOptions),
+      {
+        expectedSha256: createHash('sha256')
+          .update(current ?? '')
+          .digest('hex'),
+        allowMissing: true
       }
-      const separator = content.endsWith('\n') ? '' : '\n'
-      writeFileSync(gitignorePath, `${content}${separator}.orca\n`, 'utf-8')
-    } else {
-      writeFileSync(gitignorePath, '.orca\n', 'utf-8')
+    )
+    if (!written.ok) {
+      throw new Error('.gitignore changed while adding the .orca rule')
     }
   } catch {
     console.warn('[hooks] Could not update .gitignore to exclude .orca')

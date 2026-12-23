@@ -1,5 +1,6 @@
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { translate } from '@/i18n/i18n'
+import type { Translate } from '@/i18n/use-translate'
 import type { SettingsSearchEntry } from '../search/settings-search'
 
 export const getPluginsPaneSearchEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
@@ -7,7 +8,7 @@ export const getPluginsPaneSearchEntries = createLocalizedCatalog((): SettingsSe
     title: translate('auto.components.settings.plugins.search.title', 'Plugins'),
     description: translate(
       'auto.components.settings.plugins.search.description',
-      'Install and manage Orca plugins (Alpha).'
+      'Install and manage Orca plugins.'
     ),
     keywords: [
       translate('auto.components.settings.plugins.search.install', 'install plugin'),
@@ -20,11 +21,10 @@ export const getPluginsPaneSearchEntries = createLocalizedCatalog((): SettingsSe
   }
 ])
 
-export function getPluginsSectionPresentation() {
+export function getPluginsSectionPresentation(t: Translate = translate) {
   return {
-    title: translate('auto.components.settings.PluginsSettingsSection.title', 'Plugins'),
-    badge: translate('auto.components.settings.PluginsSettingsSection.alpha', 'Alpha'),
-    description: translate(
+    title: t('auto.components.settings.PluginsSettingsSection.title', 'Plugins'),
+    description: t(
       'auto.components.settings.PluginsSettingsSection.description',
       'Themes, languages, commands, and more.'
     ),

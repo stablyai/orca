@@ -1,13 +1,16 @@
-import type { PersistedState } from '../../../shared/persisted-state-types'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import {
-  LOCAL_EXECUTION_HOST_ID,
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../shared/execution-host'
-import '../../../shared/workspace-session/workspace-session-partition-owner'
-import { isWslMoveWorkspaceSessionFrozen } from '../moving-wsl-projects/wsl-move-scope-guard'
-import { cloneWorkspaceSessionState, deleteOwnerKeyedSessionFields } from './session-owner-fields'
+  personWorkspacePartition,
+  type WorkspaceSessionPartitionId
+} from '../../../shared/workspace-session/teammate-homes-session-partition'
+import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import { workspaceSessionPartitionIdsForHost } from '../../../shared/workspace-session/workspace-session-partition-owner'
+export { workspaceSessionPartitionIdsForHost }
+import { isWslMoveWorkspaceSessionFrozen } from '../moving-wsl-projects/quiescence/wsl-move-scope-guard'
+import type { WorkspaceSessionOwnerRemovalOptions } from './session-owner-fields'
+export type { WorkspaceSessionOwnerRemovalOptions }
+import { noteSlicedSessionPatch } from '../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
+import { removeWorkspaceSessionOwnersStructurally } from './session-owner-removal-structural'
 
 /** Frozen WSL sessions must survive pruning for downgrade. */
 export function withoutWslMoveFrozenOwners(ownerKeys: ReadonlySet<string>): ReadonlySet<string> {
@@ -15,62 +18,14 @@ export function withoutWslMoveFrozenOwners(ownerKeys: ReadonlySet<string>): Read
   return kept.length === ownerKeys.size ? ownerKeys : new Set(kept)
 }
 
-// Batch owners into one scan per collection; per-owner scans multiply work across hosts.
-export function deleteScannedSessionFieldsForOwners(
-  next: WorkspaceSessionState,
-  removedTabIds: ReadonlySet<string>,
-  isRemovedOwner: (worktreeId: string) => boolean
-): void {
-  if (next.terminalPtyIncarnationsByPaneKey) {
-    next.terminalPtyIncarnationsByPaneKey = Object.fromEntries(
-      Object.entries(next.terminalPtyIncarnationsByPaneKey).filter(([paneKey]) => {
-        const separator = paneKey.lastIndexOf(':')
-        return separator < 1 || !removedTabIds.has(paneKey.slice(0, separator))
-      })
-    )
-  }
-  if (next.terminalSurfaceTombstonesByPaneKey) {
-    next.terminalSurfaceTombstonesByPaneKey = Object.fromEntries(
-      Object.entries(next.terminalSurfaceTombstonesByPaneKey).filter(
-        ([, tombstone]) => !isRemovedOwner(tombstone.worktreeId)
-      )
-    )
-  }
-  if (next.sleepingAgentSessionsByPaneKey) {
-    for (const [paneKey, record] of Object.entries(next.sleepingAgentSessionsByPaneKey)) {
-      if (isRemovedOwner(record.worktreeId)) {
-        delete next.sleepingAgentSessionsByPaneKey[paneKey]
-      }
-    }
-  }
-  // Close evidence expires with the workspace it governs.
-  if (next.closedTerminalTabTombstonesByTabId) {
-    for (const [tabId, record] of Object.entries(next.closedTerminalTabTombstonesByTabId)) {
-      if (isRemovedOwner(record.worktreeId)) {
-        delete next.closedTerminalTabTombstonesByTabId[tabId]
-      }
-    }
-  }
-  if (next.closedTerminalPanesByPaneKey) {
-    for (const [paneKey, record] of Object.entries(next.closedTerminalPanesByPaneKey)) {
-      if (isRemovedOwner(record.worktreeId)) {
-        delete next.closedTerminalPanesByPaneKey[paneKey]
-      }
-    }
-  }
-  next.activeWorktreeIdsOnShutdown = next.activeWorktreeIdsOnShutdown?.filter(
-    (worktreeId) => !isRemovedOwner(worktreeId)
-  )
-}
-
-// Unresolved remote ownership can spill renderer rows into local as well as the host partition.
-export function workspaceSessionPartitionIdsForHost(
+/** The partitions a workspace's saved session may be in: a teammate's own workspace is in the
+ *  teammates' partition alone, whatever host a caller names; any other is in its host's. */
+export function workspaceSessionPartitionIdsFor(
+  worktreeId: string,
   hostId: string | null | undefined
-): ExecutionHostId[] {
-  const parsed = parseExecutionHostId(hostId)
-  return parsed && parsed.id !== LOCAL_EXECUTION_HOST_ID
-    ? [LOCAL_EXECUTION_HOST_ID, parsed.id]
-    : [LOCAL_EXECUTION_HOST_ID]
+): WorkspaceSessionPartitionId[] {
+  const person = personWorkspacePartition(worktreeId)
+  return person ? [person] : workspaceSessionPartitionIdsForHost(hostId)
 }
 
 /** Delete every partition copy or load may resurrect the workspace; folder host ownership can be inferred. */
@@ -87,13 +42,21 @@ export function removeWorkspaceSessionOwnerEverywhere(
   if (!partitions) {
     return
   }
-  const next: Record<string, WorkspaceSessionState> = {}
+  let next: Record<string, WorkspaceSessionState> | null = null
   for (const [hostId, partition] of Object.entries(partitions)) {
-    if (partition) {
-      next[hostId] = removeWorkspaceSessionOwner(partition, ownerKey, options)!
+    if (!partition) {
+      continue
+    }
+    const updated = removeWorkspaceSessionOwner(partition, ownerKey, options)!
+    if (next) {
+      next[hostId] = updated
+    } else if (updated !== partition) {
+      next = { ...partitions, [hostId]: updated }
     }
   }
-  state.workspaceSessionsByHostId = next
+  if (next) {
+    state.workspaceSessionsByHostId = next
+  }
 }
 
 export function removeWorkspaceSessionOwner(
@@ -104,30 +67,25 @@ export function removeWorkspaceSessionOwner(
   if (!session) {
     return session
   }
-  const next = cloneWorkspaceSessionState(session)
-  const removedTabIds = new Set<string>()
-  deleteOwnerKeyedSessionFields(next, ownerKey, removedTabIds, options)
-  deleteScannedSessionFieldsForOwners(next, removedTabIds, (worktreeId) => worktreeId === ownerKey)
+
+  const next = removeWorkspaceSessionOwnersStructurally(session, new Set([ownerKey]), options)
+  if (next !== session) {
+    noteSlicedSessionPatch(session, next, [ownerKey])
+  }
   return next
 }
 
 // Clone once and scan each collection once for all owners, avoiding per-owner work across host partitions.
 export function removeWorkspaceSessionOwners(
   session: WorkspaceSessionState | undefined,
-  ownerKeys: ReadonlySet<string>
+  ownerKeys: ReadonlySet<string>,
+  options: WorkspaceSessionOwnerRemovalOptions = {}
 ): WorkspaceSessionState | undefined {
   if (!session || ownerKeys.size === 0) {
     return session
   }
-  const next = cloneWorkspaceSessionState(session)
-  const removedTabIds = new Set<string>()
-  for (const ownerKey of ownerKeys) {
-    deleteOwnerKeyedSessionFields(next, ownerKey, removedTabIds)
-  }
-  deleteScannedSessionFieldsForOwners(next, removedTabIds, (worktreeId) =>
-    ownerKeys.has(worktreeId)
-  )
-  return next
+
+  return removeWorkspaceSessionOwnersStructurally(session, ownerKeys, options)
 }
 
 export function removeWorkspaceSessionOwnersEverywhere(
@@ -143,11 +101,29 @@ export function removeWorkspaceSessionOwnersEverywhere(
   if (!partitions) {
     return
   }
-  const next: Record<string, WorkspaceSessionState> = {}
+  let next: Record<string, WorkspaceSessionState> | null = null
   for (const [hostId, partition] of Object.entries(partitions)) {
-    if (partition) {
-      next[hostId] = removeWorkspaceSessionOwners(partition, ownerKeys)!
+    if (!partition) {
+      continue
+    }
+    const updated = removeWorkspaceSessionOwners(partition, ownerKeys)!
+    if (next) {
+      next[hostId] = updated
+    } else if (updated !== partition) {
+      next = { ...partitions, [hostId]: updated }
     }
   }
-  state.workspaceSessionsByHostId = next
+  if (next) {
+    state.workspaceSessionsByHostId = next
+  }
+}
+
+/** The workspace a session record row names, if it names one. */
+export function sessionRowWorktreeId(row: unknown): string | undefined {
+  return typeof row === 'object' &&
+    row !== null &&
+    'worktreeId' in row &&
+    typeof row.worktreeId === 'string'
+    ? row.worktreeId
+    : undefined
 }

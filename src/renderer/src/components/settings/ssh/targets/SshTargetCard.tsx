@@ -1,10 +1,10 @@
 import { useCallback, useRef, useState } from 'react'
-import { Loader2, MoreHorizontal, Pencil, PlugZap, Trash2 } from 'lucide-react'
+import { Check, Loader2, MoreHorizontal, Pencil, PlugZap, Trash2 } from 'lucide-react'
 import type {
   SshConnectionState,
   SshConnectionStatus,
   SshTarget
-} from '../../../../../../shared/ssh-types'
+} from '../../../../../../shared/remote-runtime/ssh/ssh-types'
 import { Badge } from '../../../ui/badge'
 import { Button } from '../../../ui/button'
 import { Checkbox } from '../../../ui/checkbox'
@@ -15,7 +15,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '../../../ui/dropdown-menu'
-import { isSshTargetConnecting, type SshTargetBusyAction } from './ssh-target-action-state'
+import { TruncatedSidebarLabel } from '../../../ui/truncated-sidebar-label'
+import { isConnectingSshStatus } from '../../../../ssh/ssh-connection-recoverability'
+import type { SshTargetBusyAction } from './ssh-target-action-state'
 import { sshIdentityFileName } from './ssh-target-list-model'
 import { isManagedServerSshHost } from './SshManagedHostRemoveDialog'
 import {
@@ -24,8 +26,10 @@ import {
   SshTargetServerStatusLine,
   type SshTargetServerDialog
 } from '../server-actions/SshTargetServerStatus'
+import { useStatusAnnouncement } from '@/hooks/use-status-announcement'
 import { translate } from '@/i18n/i18n'
-import { cn } from '@/lib/utils'
+import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 
 export const STATUS_LABELS: Record<SshConnectionStatus, string> = {
   get disconnected() {
@@ -80,7 +84,7 @@ type SshTargetCardProps = {
   onSelectClick?: (targetId: string, shiftKey: boolean) => void
   onConnect: (targetId: string) => void | Promise<void>
   onDisconnect: (targetId: string) => void | Promise<void>
-  onTest: (targetId: string) => void | Promise<void>
+  onTest: (targetId: string) => Promise<boolean>
   onEdit: (target: SshTarget) => void
   onRemove: (targetId: string) => void
   onServerChanged?: () => void
@@ -100,6 +104,8 @@ export function SshTargetCard({
   onRemove,
   onServerChanged
 }: SshTargetCardProps): React.JSX.Element {
+  const t = useTranslate()
+  const { announce, message, statusRegion, clear } = useStatusAnnouncement(3500)
   const status: SshConnectionStatus = state?.status ?? 'disconnected'
   const [actionInFlight, setActionInFlight] = useState<'connect' | 'disconnect' | null>(null)
   const [serverDialog, setServerDialog] = useState<SshTargetServerDialog | null>(null)
@@ -146,8 +152,8 @@ export function SshTargetCard({
         <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <Loader2 className="size-3 animate-spin" />
           {removeInFlight
-            ? translate('auto.components.settings.SshTargetCard.removing', 'Removing…')
-            : translate('auto.components.settings.SshTargetCard.testing', 'Testing…')}
+            ? t('auto.components.settings.SshTargetCard.removing', 'Removing…')
+            : t('auto.components.settings.SshTargetCard.testing', 'Testing…')}
         </span>
       )
     }
@@ -167,21 +173,21 @@ export function SshTargetCard({
     if (status === 'connected') {
       return (
         <Button variant="ghost" size="xs" onClick={handleDisconnect} disabled={hasActionInFlight}>
-          {translate('auto.components.settings.SshTargetCard.4c86f30877', 'Disconnect')}
+          {t('auto.components.settings.SshTargetCard.4c86f30877', 'Disconnect')}
         </Button>
       )
     }
-    if (isSshTargetConnecting(status)) {
+    if (isConnectingSshStatus(status)) {
       return (
         <Button variant="ghost" size="xs" disabled>
-          {translate('auto.components.settings.SshTargetCard.1810b51482', 'Connecting')}
+          {t('auto.components.settings.SshTargetCard.1810b51482', 'Connecting')}
         </Button>
       )
     }
     const button = (
       <Button variant="ghost" size="xs" onClick={handleConnect} disabled={hasActionInFlight}>
         {actionInFlight === 'connect' ? <Loader2 className="size-3 animate-spin" /> : null}
-        {translate('auto.components.settings.SshTargetCard.ec6543cee9', 'Connect')}
+        {t('auto.components.settings.SshTargetCard.ec6543cee9', 'Connect')}
       </Button>
     )
     if (status !== 'disconnected' || actionInFlight === 'connect') {
@@ -189,7 +195,7 @@ export function SshTargetCard({
     }
     // Reveal repetitive Connect labels on hover/focus while retaining width to avoid shifts.
     return (
-      <span className="opacity-0 transition-opacity group-hover/row:opacity-100 [[class~='group/row']:has(:focus-visible)_&]:opacity-100">
+      <span className="opacity-0 transition-opacity group-hover/row:opacity-100 @max-md/host:opacity-100 any-pointer-coarse:opacity-100 [[class~='group/row']:has(:focus-visible)_&]:opacity-100">
         {button}
       </span>
     )
@@ -201,19 +207,15 @@ export function SshTargetCard({
       data-ssh-target-card=""
       data-ssh-target-label={target.label}
       data-selected={selected ? 'true' : undefined}
-      className="group/row flex items-start gap-3 px-3 py-2 transition-colors hover:bg-accent/40 data-[selected=true]:bg-accent/60 has-[[data-slot=checkbox]:focus-visible]:ring-2 has-[[data-slot=checkbox]:focus-visible]:ring-ring/60 has-[[data-slot=checkbox]:focus-visible]:ring-inset"
+      className="group/row @container/host flex flex-wrap items-start gap-x-3 gap-y-1.5 px-3 py-2 transition-colors hover:bg-accent/40 data-[selected=true]:bg-accent/60 has-[[data-slot=checkbox]:focus-visible]:ring-2 has-[[data-slot=checkbox]:focus-visible]:ring-ring/60 has-[[data-slot=checkbox]:focus-visible]:ring-inset"
     >
       {onSelectClick ? (
         <Checkbox
           className="mt-0.5"
           checked={selected}
-          aria-label={translate(
-            'auto.components.settings.SshTargetCard.select',
-            'Select {{label}}',
-            {
-              label: target.label
-            }
-          )}
+          aria-label={t('auto.components.settings.SshTargetCard.select', 'Select {{label}}', {
+            label: target.label
+          })}
           onClick={(event) => {
             // Selection owns modifier-aware state; suppress Radix’s modifier-blind click toggle.
             event.preventDefault()
@@ -222,16 +224,18 @@ export function SshTargetCard({
         />
       ) : null}
 
-      <div className="min-w-0 flex-1">
-        <div className="flex min-w-0 items-baseline gap-2">
-          <span className="truncate text-sm font-medium">{target.label}</span>
+      <div className="min-w-0 grow basis-52">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <span className="min-w-0 max-w-full text-sm font-medium">
+            <TruncatedSidebarLabel text={target.label} tooltipSide="top" tooltipSideOffset={4} />
+          </span>
           {servedByOrcaServer ? (
             <Badge variant="hostContext" className="self-center">
-              {translate('auto.components.settings.SshTargetCard.orcaServer', 'Orca server')}
+              {t('auto.components.settings.SshTargetCard.orcaServer', 'Orca server')}
             </Badge>
           ) : null}
           {/* Keep the separator outside monospace spans so its width stays compact. */}
-          <span className="min-w-0 truncate text-xs text-muted-foreground">
+          <span className="min-w-0 text-xs text-muted-foreground wrap-anywhere">
             <span className="font-mono">{endpoint}</span>
             {keyName ? (
               <>
@@ -249,7 +253,17 @@ export function SshTargetCard({
         <SshTargetServerStatusLine target={target} state={state} onOpenDialog={setServerDialog} />
       </div>
 
-      <div className="flex shrink-0 items-center gap-2">
+      <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
+        {statusRegion}
+        {message && !testing && !hasActionInFlight ? (
+          <span
+            aria-hidden="true"
+            className="flex items-center gap-1.5 text-xs text-status-success"
+          >
+            <Check className="size-3.5" />
+            {message}
+          </span>
+        ) : null}
         {renderStatus()}
         {renderPrimaryAction()}
         <DropdownMenu modal={false}>
@@ -258,7 +272,7 @@ export function SshTargetCard({
               variant="ghost"
               size="icon-xs"
               disabled={removeInFlight}
-              aria-label={translate(
+              aria-label={t(
                 'auto.components.settings.SshTargetCard.moreActions',
                 'More actions for {{label}}',
                 { label: target.label }
@@ -273,19 +287,23 @@ export function SshTargetCard({
                 testing ||
                 hasActionInFlight ||
                 status === 'connected' ||
-                isSshTargetConnecting(status)
+                isConnectingSshStatus(status)
               }
-              onSelect={() => void onTest(target.id)}
+              onSelect={async () => {
+                clear()
+                if (await onTest(target.id)) {
+                  announce(
+                    t('auto.components.settings.SshPane.81d08bcddf', 'Connection successful')
+                  )
+                }
+              }}
             >
               <PlugZap />
-              {translate(
-                'auto.components.settings.SshTargetCard.testConnection',
-                'Test connection'
-              )}
+              {t('auto.components.settings.SshTargetCard.testConnection', 'Test connection')}
             </DropdownMenuItem>
             <DropdownMenuItem disabled={hasActionInFlight} onSelect={() => onEdit(target)}>
               <Pencil />
-              {translate('auto.components.settings.SshTargetCard.edit', 'Edit…')}
+              {t('auto.components.settings.SshTargetCard.edit', 'Edit…')}
             </DropdownMenuItem>
             <SshTargetServerMenuItems
               target={target}
@@ -299,7 +317,7 @@ export function SshTargetCard({
               onSelect={() => onRemove(target.id)}
             >
               <Trash2 />
-              {translate('auto.components.settings.SshTargetCard.remove', 'Remove…')}
+              {t('auto.components.settings.SshTargetCard.remove', 'Remove…')}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

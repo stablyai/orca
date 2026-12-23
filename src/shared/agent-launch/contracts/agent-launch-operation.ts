@@ -1,7 +1,7 @@
 /** Lost replies are retried, including mobile workspace creation: claim an operation ID durably before side effects, then replay its recorded answer. Unknown outcomes stay refused; this ledger neither adopts nor recovers orphaned surfaces. */
 
-import { canonicalAgentSessionDigest } from '../../agent-session/lifecycle/agent-session-mutation-envelope'
-import { parseAgentSessionOperationTimestamp } from '../../agent-session/agent-session-host-authority'
+import { canonicalAgentSessionDigest } from '../../agent-session/lifecycle/operations/agent-session-mutation-envelope'
+import { parseAgentSessionOperationTimestamp } from '../../agent-session/lifecycle/operations/agent-session-host-authority'
 
 /** Digest launch behavior, excluding its operation ID and mutable host settings; changed defaults must not conflict with an honest retry. */
 export type AgentLaunchFingerprintInput = {
@@ -31,7 +31,12 @@ export type AgentLaunchFingerprintInput = {
 export function computeAgentLaunchFingerprint(input: AgentLaunchFingerprintInput): string {
   let target = input.target
   if (target.kind === 'create-worktree') {
-    const { cwdParentAmbiguous: _observation, ...create } = target.create
+    const {
+      cwdParentAmbiguous: _observation,
+      approvedSetupHash: _h,
+      approvedSetupHashes: _hs,
+      ...create
+    } = target.create
     target = { ...target, create }
   }
   return canonicalAgentSessionDigest({

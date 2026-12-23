@@ -1,6 +1,9 @@
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
-import { readTrackedSources, runCountRatchet } from '../../ratchet-baseline/ratchet-baseline.mjs'
+import {
+  readTrackedSourcesMatching,
+  runCountRatchet
+} from '../../ratchet-baseline/ratchet-baseline.mjs'
 
 // Ratchet direct renderer workspace-record reads downward as sidebar records move to main’s feed (§2/§9); old-copy readers would silently go stale.
 // Lower bound misses destructuring/computed access; compiler guards removed fields. Writers remain until their migration.
@@ -14,7 +17,7 @@ const RAW_READ =
 /** Files allowed to read the fields directly, with the reason. Keep each reason true. */
 export const SELECTOR_FILES = new Map([
   [
-    'src/renderer/src/store/workspace-record-selectors.ts',
+    'src/renderer/src/store/workspaces/catalog/workspace-record-fields.ts',
     'the selector module is the one read path by definition'
   ]
 ])
@@ -60,7 +63,12 @@ export function countWorkspaceRecordReads(text) {
 
 export function collectWorkspaceRecordReads(root = process.cwd()) {
   const counts = new Map()
-  for (const [rel, text] of readTrackedSources(root, SCAN_ROOTS, isScannedFile)) {
+  for (const [rel, text] of readTrackedSourcesMatching(
+    root,
+    SCAN_ROOTS,
+    ['.worktreesByRepo', '.folderWorkspaces', '.detectedWorktreesByRepo'],
+    isScannedFile
+  )) {
     const count = countWorkspaceRecordReads(text)
     if (count > 0) {
       counts.set(rel, count)
@@ -77,7 +85,7 @@ export function main(root = process.cwd(), arg = undefined) {
       unit: 'direct workspace record field read(s)',
       header: [
         '# Renderer reads of `worktreesByRepo` / `folderWorkspaces` / `detectedWorktreesByRepo`',
-        '# outside src/renderer/src/store/workspace-record-selectors.ts, as `<count> <file> # <why>`.',
+        '# outside src/renderer/src/store/workspaces/catalog/workspace-record-fields.ts, as `<count> <file> # <why>`.',
         '# This is a RATCHET: counts may only go DOWN. Read through the selectors instead.',
         '# `P5b-2 must clear` rows read store state through a loosely typed or optional field: once the',
         '# fields leave the store they read undefined and silently fall back, so P5b-2 must move them.',
@@ -85,8 +93,8 @@ export function main(root = process.cwd(), arg = undefined) {
       ],
       collect: collectWorkspaceRecordReads,
       fix: [
-        'Read workspace records through src/renderer/src/store/workspace-record-selectors.ts:',
-        '  selectWorkspaceByHostTarget(state, target)  the owner of a HostWorktreeTarget',
+        'Read workspace records through src/renderer/src/store/workspaces/catalog/workspace-record-fields.ts:',
+        '  selectWorkspaceByHostTarget in store/workspaces/selection/workspace-host-target.ts',
         '  selectWorktreesByRepo / selectFolderWorkspaces / selectDetectedWorktreesByRepo',
         '                                              compatibility views of the old fields'
       ]
