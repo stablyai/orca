@@ -38,7 +38,11 @@ function parseQoderCnModelLine(rawLine: string): { id: string; label: string } |
   if (match) {
     const label = match[1].trim()
     const id = match[2]
-    return id.startsWith('-') || id.endsWith('…') ? null : { id, label }
+    if (id.startsWith('-') || label.endsWith('…')) {
+      return null
+    }
+    // The CLI truncates long ids with `…`; the display name still names the live chat key.
+    return id.endsWith('…') ? { id: label, label } : { id, label }
   }
   if (
     /\s/.test(line) ||
