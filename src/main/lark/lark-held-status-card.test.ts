@@ -168,6 +168,7 @@ describe('Lark messages without a mention (real service, messages in, cards and 
   it('shows the card when the turn asks something', async () => {
     const t = await followedTopic()
     await t.ask('om_1', 'pick a colour')
+    expect(t.ops()).toEqual([])
     t.emit({
       kind: 'prompt',
       prompt: {
