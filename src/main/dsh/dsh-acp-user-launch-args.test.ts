@@ -9,7 +9,7 @@ import {
 } from './dsh-acp-user-launch-args'
 
 describe('DSH ACP user launch arguments', () => {
-  it('forwards --profile and repeatable --patch across =/space forms while expanding paths and dropping non-ACP flags', () => {
+  it('forwards --profile and repeatable --patch on POSIX while expanding paths and dropping non-ACP flags', () => {
     expect(
       resolveDshUserLaunchArgs(
         [
@@ -40,7 +40,12 @@ describe('DSH ACP user launch arguments', () => {
       '--patch',
       '/Users/floatshell/work/repo/local-overlay.yml'
     ])
+  })
 
+  it('expands Windows USERPROFILE, ~\\, and relative patch paths', () => {
+    expect(dshUserHome({ USERPROFILE: 'C:\\Users\\alice', HOME: '/ignored' }, 'win32')).toBe(
+      'C:\\Users\\alice'
+    )
     expect(
       resolveDshUserLaunchArgs(
         ['--profile=web', '--patch', '~\\extra.yml', '--patch', '.\\overlay.yml'],
@@ -56,10 +61,9 @@ describe('DSH ACP user launch arguments', () => {
       '--patch',
       'C:\\repo\\overlay.yml'
     ])
+  })
 
-    expect(dshUserHome({ USERPROFILE: 'C:\\Users\\alice', HOME: '/ignored' }, 'win32')).toBe(
-      'C:\\Users\\alice'
-    )
+  it('reads explicit and default profile selections from canonical launch args', () => {
     expect(readDshLaunchArgsSelection(['--patch', '/a.yml'])).toEqual({
       profile: 'acp',
       hasExplicitProfile: false,
@@ -70,8 +74,9 @@ describe('DSH ACP user launch arguments', () => {
       hasExplicitProfile: true,
       patches: ['/a.yml']
     })
+  })
 
-    // Preserves quoted trailing/leading whitespace in patch filenames across resolution and parsing.
+  it('preserves quoted leading and trailing whitespace in patch filenames', () => {
     const spaced = resolveDshUserLaunchArgs(
       ['--patch', '/tmp/overlay.yml ', '--patch= lead.yml'],
       { HOME: '/Users/floatshell' },
@@ -117,17 +122,14 @@ describe('DSH ACP user launch arguments', () => {
     ]
 
     for (const testCase of cases) {
-      let caught: unknown
+      let problem: unknown
       try {
         parseDshUserLaunchArgs(testCase.tokens, { homePath: '/home/u', platform: 'linux' })
       } catch (error) {
-        caught = error
+        if (error instanceof StructuredAgentArgumentsError) {
+          problem = error.argumentProblem
+        }
       }
-      expect(caught).toBeInstanceOf(StructuredAgentArgumentsError)
-      if (!(caught instanceof StructuredAgentArgumentsError)) {
-        throw new Error('Expected StructuredAgentArgumentsError')
-      }
-      const problem = caught.argumentProblem
       expect(problem).toEqual({
         agent: 'DeepSeek Harness',
         option: testCase.option,

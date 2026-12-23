@@ -170,46 +170,10 @@ export function resolveDshUserLaunchArgs(
 export function readDshLaunchArgsSelection(
   args?: readonly string[]
 ): DshResolvedLaunchArgsSelection {
-  if (!args || args.length === 0) {
-    return { profile: DEFAULT_DSH_ACP_PROFILE, hasExplicitProfile: false, patches: [] }
-  }
-  let profile: string | undefined
-  const patches: string[] = []
-  for (let index = 0; index < args.length; index += 1) {
-    const token = args[index]
-    if (token === '--') {
-      break
-    }
-    if (token === '--profile') {
-      const value = args[index + 1]?.trim()
-      if (value) {
-        profile ??= value
-        index += 1
-      }
-      continue
-    }
-    if (token?.startsWith('--profile=')) {
-      const value = token.slice('--profile='.length).trim()
-      if (value) {
-        profile ??= value
-      }
-      continue
-    }
-    if (token === '--patch') {
-      const value = args[index + 1]
-      if (value && value.trim()) {
-        patches.push(value)
-        index += 1
-      }
-      continue
-    }
-    if (token?.startsWith('--patch=')) {
-      const value = token.slice('--patch='.length)
-      if (value.trim()) {
-        patches.push(value)
-      }
-    }
-  }
+  const { profile, patches } = parseDshUserLaunchArgs(args ?? [], {
+    homePath: undefined,
+    cwd: undefined
+  })
   return {
     profile: profile ?? DEFAULT_DSH_ACP_PROFILE,
     hasExplicitProfile: profile !== undefined,
