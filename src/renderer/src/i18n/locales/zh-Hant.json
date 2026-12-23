@@ -2550,17 +2550,6 @@
           "badge": "標記",
           "unread": "未讀"
         }
-      },
-      "longRunningCommand": {
-        "label": "長時間執行的指令已完成",
-        "description": "執行時間超過門檻的 Shell 指令結束時通知。代理程式與全螢幕程式除外。",
-        "threshold": "門檻",
-        "seconds": "秒",
-        "search": {
-          "command": "指令",
-          "duration": "時長",
-          "build": "建置"
-        }
       }
     },
     "automaticUpdates": {
@@ -27869,10 +27858,6 @@
     "agentFallback": "代理程式",
     "agentTaskComplete": {
       "fallbackBody": "{{agentLabel}} {{statusText}}。"
-    },
-    "longRunningCommand": {
-      "finishedWithExit": "指令已完成（結束代碼 {{exitCode}}），耗時 {{duration}}",
-      "finished": "指令已完成，耗時 {{duration}}"
     }
   },
   "sessionSearch": {

@@ -2931,17 +2931,6 @@
           "taskbar": "панель задач",
           "dock": "док"
         }
-      },
-      "longRunningCommand": {
-        "label": "Долгая команда завершена",
-        "description": "Команда оболочки завершилась, проработав дольше порога. Агенты и полноэкранные программы не учитываются.",
-        "threshold": "Порог",
-        "seconds": "секунд",
-        "search": {
-          "command": "команда",
-          "duration": "длительность",
-          "build": "сборка"
-        }
       }
     },
     "browserUse": {
@@ -28961,10 +28950,6 @@
     "agentFallback": "Агент",
     "agentTaskComplete": {
       "fallbackBody": "{{agentLabel}} {{statusText}}."
-    },
-    "longRunningCommand": {
-      "finishedWithExit": "Команда завершена (код {{exitCode}}) через {{duration}}",
-      "finished": "Команда завершена через {{duration}}"
     }
   },
   "sessionSearch": {

@@ -1753,17 +1753,6 @@
           "badge": "badge",
           "unread": "non lu"
         }
-      },
-      "longRunningCommand": {
-        "label": "Commande longue terminée",
-        "description": "Une commande shell se termine après avoir dépassé le seuil. Les agents et les programmes plein écran sont ignorés.",
-        "threshold": "Seuil",
-        "seconds": "secondes",
-        "search": {
-          "command": "commande",
-          "duration": "durée",
-          "build": "build"
-        }
       }
     },
     "bots": {
@@ -27444,10 +27433,6 @@
     "agentFallback": "Agent",
     "agentTaskComplete": {
       "fallbackBody": "{{agentLabel}} {{statusText}}."
-    },
-    "longRunningCommand": {
-      "finishedWithExit": "Commande terminée (code {{exitCode}}) après {{duration}}",
-      "finished": "Commande terminée après {{duration}}"
     }
   },
   "sidebar": {

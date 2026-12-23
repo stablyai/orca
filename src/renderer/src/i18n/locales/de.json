@@ -2349,17 +2349,6 @@
           "badge": "Kennzeichen",
           "unread": "ungelesen"
         }
-      },
-      "longRunningCommand": {
-        "label": "Lang laufender Befehl beendet",
-        "description": "Ein Shell-Befehl endet, nachdem er länger als der Schwellenwert lief. Agenten und Vollbildprogramme werden ausgelassen.",
-        "threshold": "Schwellenwert",
-        "seconds": "Sekunden",
-        "search": {
-          "command": "Befehl",
-          "duration": "Dauer",
-          "build": "Build"
-        }
       }
     },
     "bots": {
@@ -27797,10 +27786,6 @@
     "agentFallback": "Agent",
     "agentTaskComplete": {
       "fallbackBody": "{{agentLabel}} {{statusText}}."
-    },
-    "longRunningCommand": {
-      "finishedWithExit": "Befehl beendet (Exit {{exitCode}}) nach {{duration}}",
-      "finished": "Befehl beendet nach {{duration}}"
     }
   },
   "sessionSearch": {

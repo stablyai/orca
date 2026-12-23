@@ -1274,17 +1274,6 @@
           "badge": "バッジ",
           "unread": "未読"
         }
-      },
-      "longRunningCommand": {
-        "label": "長時間実行コマンドの完了",
-        "description": "しきい値より長く実行されたシェルコマンドが終了したとき。Agent と全画面プログラムは除外されます。",
-        "threshold": "しきい値",
-        "seconds": "秒",
-        "search": {
-          "command": "コマンド",
-          "duration": "実行時間",
-          "build": "ビルド"
-        }
       }
     },
     "bots": {
@@ -26754,10 +26743,6 @@
     "agentFallback": "Agent",
     "agentTaskComplete": {
       "fallbackBody": "{{agentLabel}} {{statusText}}。"
-    },
-    "longRunningCommand": {
-      "finishedWithExit": "コマンドが終了しました（終了コード {{exitCode}}、{{duration}}）",
-      "finished": "コマンドが終了しました（{{duration}}）"
     }
   },
   "sidebar": {
