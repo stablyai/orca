@@ -1,0 +1,42 @@
+{
+  "data": {
+    "repository": {
+      "issue": {
+        "id": "NODE_7",
+        "number": 7,
+        "title": "Title",
+        "url": "https://github.com/acme/app/issues/7",
+        "state": "OPEN",
+        "updatedAt": "2026-12-23T10:00:00Z",
+        "body": "Body",
+        "bodyHTML": "<p>Body</p>",
+        "author": { "login": "someone" },
+        "comments": {
+          "pageInfo": { "hasNextPage": false, "endCursor": null },
+          "nodes": [
+            {
+              "id": "IC_1",
+              "databaseId": 1,
+              "body": "off topic",
+              "bodyHTML": "<p>off topic</p>",
+              "createdAt": "2026-12-23T10:00:00Z",
+              "url": "https://github.com/acme/app/issues/7#issuecomment-1",
+              "isMinimized": true,
+              "author": { "login": "someone", "avatarUrl": "", "__typename": "User" }
+            },
+            {
+              "id": "IC_2",
+              "databaseId": 2,
+              "body": "on topic",
+              "bodyHTML": "<p>on topic</p>",
+              "createdAt": "2026-12-23T10:05:00Z",
+              "url": "https://github.com/acme/app/issues/7#issuecomment-2",
+              "isMinimized": false,
+              "author": { "login": "someone", "avatarUrl": "", "__typename": "User" }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

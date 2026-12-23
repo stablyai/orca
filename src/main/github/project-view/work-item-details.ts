@@ -27,6 +27,7 @@ type RawComment = {
   bodyHTML?: unknown
   createdAt?: string
   url?: string
+  isMinimized?: boolean
 }
 type RawWorkItemContent = {
   id?: string
@@ -143,7 +144,9 @@ async function mapWorkItemDetails(
       bodyImageUrls: await githubBodyImageUrls(comment.body, comment.bodyHTML),
       createdAt: typeof comment.createdAt === 'string' ? comment.createdAt : '',
       url: typeof comment.url === 'string' ? comment.url : '',
-      isBot: comment.author?.__typename === 'Bot'
+      isBot: comment.author?.__typename === 'Bot',
+      // GitHub collapses a comment hidden as spam, off-topic or resolved; the dialog folds it too.
+      ...(comment.isMinimized === true ? { isResolved: true } : {})
     })
   }
   const participants: GitHubAssignableUser[] = []

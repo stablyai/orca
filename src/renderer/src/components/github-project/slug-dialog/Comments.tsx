@@ -4,6 +4,12 @@ import React, { useState } from 'react'
 import { Send } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger
+} from '@/components/ui/accordion'
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
 import { gitHubEmojiMarkdown } from '@/components/github/github-emoji-shortcodes'
 import { gitHubSlugApiForTarget } from '@/runtime/repository-github/github-slug-owner-api'
@@ -102,7 +108,7 @@ function CommentRow({
   const [editing, setEditing] = useState(false)
   const [saving, setSaving] = useState(false)
   const [draft, setDraft] = useState(comment.body)
-  return (
+  const card = (
     <div className="rounded border border-border/50 bg-muted/20 p-3">
       <div className="mb-1 flex items-center justify-between text-[11px] text-muted-foreground">
         <span>{comment.author}</span>
@@ -161,6 +167,29 @@ function CommentRow({
         <CommentMarkdown content={comment.body} extension={gitHubEmojiMarkdown} />
       )}
     </div>
+  )
+  // GitHub collapses a comment hidden as spam, off-topic or resolved; the dialog folds it like a resolved comment.
+  if (!comment.isResolved) {
+    return card
+  }
+  return (
+    <Accordion type="single" collapsible>
+      <AccordionItem
+        value={`hidden-comment-${comment.id}`}
+        className="rounded border border-border/40 bg-card/40"
+      >
+        <AccordionTrigger className="px-3 py-2 text-[13px] text-muted-foreground hover:bg-accent/30">
+          <span className="min-w-0 truncate">
+            {t(
+              'auto.components.GitHubItemDialog.resolvedCommentBy',
+              'Resolved comment by {{author}}',
+              { author: comment.author }
+            )}
+          </span>
+        </AccordionTrigger>
+        <AccordionContent className="px-3 pb-3 pt-0">{card}</AccordionContent>
+      </AccordionItem>
+    </Accordion>
   )
 }
 

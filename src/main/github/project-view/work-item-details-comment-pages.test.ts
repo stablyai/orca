@@ -149,4 +149,37 @@ describe('project item dialog comments past the first page', () => {
     expect(result.ok).toBe(false)
     expect(runGraphqlMock).toHaveBeenCalledTimes(2)
   })
+
+  it.each(['issue', 'pr'] as const)('folds a %s comment hidden on GitHub', async (type) => {
+    const field = type === 'issue' ? 'issue' : 'pullRequest'
+    runGraphqlMock.mockResolvedValue({
+      ok: true,
+      data: {
+        repository: {
+          [field]: {
+            id: 'NODE_7',
+            number: 7,
+            title: 't',
+            url: 'https://github.com/acme/app/issues/7',
+            state: 'OPEN',
+            updatedAt: '2026-01-02T00:00:00Z',
+            body: 'body',
+            author: { login: 'octo' },
+            comments: {
+              pageInfo: { hasNextPage: false, endCursor: null },
+              nodes: [{ ...comment(0), isMinimized: true }, comment(1)]
+            }
+          }
+        }
+      }
+    })
+    const result = await read(type)
+    expect(String(runGraphqlMock.mock.calls[0]?.[0])).toContain('isMinimized')
+    expect(result.ok).toBe(true)
+    if (!result.ok) {
+      return
+    }
+    expect(result.details.comments[0]?.isResolved).toBe(true)
+    expect(result.details.comments[1]?.isResolved).toBeUndefined()
+  })
 })

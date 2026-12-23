@@ -117,6 +117,31 @@ function clickDelete(index: number): void {
   fireEvent.click(screen.getAllByRole('button', { name: 'Delete' })[index])
 }
 
+describe('CommentsList hidden comments', () => {
+  it('folds a comment hidden on GitHub and leaves the others open', () => {
+    const hidden: PRComment = {
+      ...commentWith(1),
+      body: 'hidden text',
+      isResolved: true
+    }
+    render(
+      <CommentsList
+        owner="o"
+        repo="r"
+        comments={[hidden, commentWith(2)]}
+        sourceTarget={{ kind: 'local' }}
+        onChange={vi.fn()}
+      />
+    )
+
+    expect(screen.getByText('comment 2')).toBeTruthy()
+    expect(screen.queryByText('hidden text')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: /octocat/ }))
+    expect(screen.getByText('hidden text')).toBeTruthy()
+  })
+})
+
 describe('CommentsList overlapping changes', () => {
   beforeEach(() => {
     api.deleteIssueCommentBySlug.mockReset()
