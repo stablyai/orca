@@ -327,3 +327,52 @@ it('remaps hidden worker origins and drops deleted origins from workspaceOriginC
     'wt-from-visible-chat': CHAT
   })
 })
+
+it("runs a settled worker's row only while its session is active and still its own", async () => {
+  dir = mkdtempSync(join(tmpdir(), 'orca-bot-chat-follow-up-'))
+  const orchestration = new OrchestrationDb(join(dir, 'orchestration.db'))
+  db = orchestration
+  const dispatchId = chatWorker(orchestration, KEPT, 'wt-kept')
+  let state: 'working' | 'waiting' | 'done' = 'working'
+  const host: BotChatTreeHost = {
+    bots: () => [makeTestBot()],
+    externalConversations: () => [parentChatLink],
+    chatTabs: async () => [],
+    statusRows: () => [
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the tree reads only these fields of a status row.
+      {
+        paneKey: chatPaneKey(KEPT),
+        state,
+        receivedAt: 2,
+        stateStartedAt: 1
+      } as ReturnType<BotChatTreeHost['statusRows']>[number]
+    ],
+    automations: () => [],
+    automationRuns: () => new Map(),
+    recordedWorkers: async () => [],
+    sessionRecords: async () => null,
+    db: () => orchestration,
+    dispatchWorkers: async () => [],
+    backgroundRuns: { botOfLook: () => null, botOfTidyUp: () => null }
+  }
+  const read = async () => {
+    const { chats } = await readBotChatTree(host, { botId: makeTestBot().id })
+    return {
+      running: chats.flatMap((chat) =>
+        chat.running.map((w) => [w.dispatchId, w.state, w.followUp])
+      ),
+      finished: chats.flatMap((chat) => chat.finished.map((w) => w.dispatchId))
+    }
+  }
+
+  expect(await read()).toEqual({ running: [[dispatchId, 'running', true]], finished: [] })
+  state = 'waiting'
+  expect(await read()).toEqual({ running: [[dispatchId, 'needs-you', true]], finished: [] })
+  state = 'done'
+  expect(await read()).toEqual({ running: [], finished: [dispatchId] })
+
+  // Someone else's later Dispatch owns the session now.
+  state = 'working'
+  chatWorker(orchestration, KEPT, 'wt-kept', { creator: testOrcaSessionId('other-chat') })
+  expect(await read()).toEqual({ running: [], finished: [dispatchId] })
+})

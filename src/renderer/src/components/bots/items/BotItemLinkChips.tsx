@@ -177,7 +177,7 @@ function WorkerChip({
           onLinkOpened()
         }
       : openWorker
-  const canStop = botChatTreeWorkerRunning(worker) && Boolean(worker.dispatchId)
+  const canStop = botChatTreeWorkerRunning(worker) && !worker.followUp && Boolean(worker.dispatchId)
   const { stopping, stop } = useWorkerStop(worker.dispatchId ?? '', botTarget(bot), worker.title)
   return (
     <HoverCard openDelay={400} closeDelay={100}>

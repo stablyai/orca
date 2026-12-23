@@ -69,6 +69,7 @@ const workerSchema = lazyZodSchema(() =>
     note: salvagedOptional('note', z.enum(WORKER_NOTES)),
     waitsOnBackground: salvagedOptional('waitsOnBackground', z.literal(true)),
     idle: salvagedOptional('idle', z.literal(true)),
+    followUp: salvagedOptional('followUp', z.literal(true)),
     dispatchId: salvagedOptional('dispatchId', z.string()),
     hostId: salvagedOptional('hostId', z.string()),
     agent: salvagedOptional('agent', z.string()),
