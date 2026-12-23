@@ -8,7 +8,7 @@
 // v69 adds detached Rust PTY host handover (`exportHandoverState`/`importHandoverState`/`rebindEndpoint`).
 // v68 adds byte-credit flow control and attachment IDs for kept provider relays.
 // v67 combines PTY idle-termination verification and color-query suppression at the PTY owner.
-// v66 adds color-query suppression at the PTY owner.
+// v66 adds color-query suppression at the PTY owner (local builds also fence idle Codex handover).
 // v65 adds the tool relay front, so a bot chat's tools outlive the app.
 // v64 guarantees the relay keep and batched-ack capabilities, which some v63 bundles lacked.
 // v63 adds the provider relay (`relaySpawn` and friends) so a chat agent can outlive the app.
@@ -36,6 +36,7 @@
 export const PROTOCOL_VERSION = 75
 export const RUST_PTY_HANDOVER_PROTOCOL_VERSION = 75
 export const IDLE_FENCED_TERMINATION_PROTOCOL_VERSION = 67
+export const CODEX_IDLE_HANDOVER_PROTOCOL_VERSION = 66
 export const REPAINT_REQUEST_PROTOCOL_VERSION = 60
 export const FOCUS_LOSS_REPORT_PROTOCOL_VERSION = 56
 export const PTY_FOREGROUND_OBSERVATION_PROTOCOL_VERSION = 55

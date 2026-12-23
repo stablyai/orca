@@ -20,7 +20,10 @@ import { findStructuredAgentSessionTab } from '@/lib/agent-session/structured-ag
 import { flashChatPaneRim } from '@/components/terminal-pane/input/focus/focused-pane-rim-flash'
 import { translate } from '@/i18n/i18n'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
-import { findOriginalAiVaultSessionPane } from './ai-vault-original-pane'
+import {
+  findOriginalAiVaultSessionPane,
+  type AiVaultOriginalPaneTarget
+} from './ai-vault-original-pane'
 import {
   createLazyAiVaultOriginalPaneIndex,
   findAiVaultSessionLiveStateInIndex,
@@ -132,16 +135,7 @@ export function useAiVaultOriginalPaneActions(): {
         return false
       }
 
-      if (!revealSessionWorkspace(target.worktreeId)) {
-        return false
-      }
-      const state = useAppStore.getState()
-      state.setActiveTabType('terminal', target.worktreeId)
-      activateTabAndFocusPane(target.tabId, target.leafId, {
-        flashFocusedPane: true,
-        scrollToBottomIfOutputSinceLastView: true
-      })
-      return true
+      return revealAiVaultSessionPane(target)
     },
     [isStructuredSessionOpen]
   )
@@ -158,6 +152,18 @@ export function useAiVaultOriginalPaneActions(): {
     jumpToOriginalPane,
     jumpToWorktree
   }
+}
+
+export function revealAiVaultSessionPane(target: AiVaultOriginalPaneTarget): boolean {
+  if (!revealSessionWorkspace(target.worktreeId)) {
+    return false
+  }
+  useAppStore.getState().setActiveTabType('terminal', target.worktreeId)
+  activateTabAndFocusPane(target.tabId, target.leafId, {
+    flashFocusedPane: true,
+    scrollToBottomIfOutputSinceLastView: true
+  })
+  return true
 }
 
 function revealSessionWorkspace(workspaceId: string): boolean {

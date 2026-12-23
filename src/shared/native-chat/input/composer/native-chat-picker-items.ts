@@ -27,6 +27,7 @@ export type NativeChatPickerItem =
       orcaOwned?: true
       /** The provider reported this as its built-in command. */
       builtin?: true
+      terminalOnly?: true
     }
   | {
       kind: 'skill'
@@ -133,7 +134,8 @@ export function buildNativeChatPickerItems(
         ...(command.aliases ? { aliases: command.aliases } : {}),
         skillCollision: sharedSigil && !command.orcaOwned && skillNames.has(command.name),
         ...(command.orcaOwned ? { orcaOwned: true as const } : {}),
-        ...(command.builtin ? { builtin: true as const } : {})
+        ...(command.builtin ? { builtin: true as const } : {}),
+        ...(command.terminalOnly ? { terminalOnly: true as const } : {})
       },
       stableOrder: index
     })),

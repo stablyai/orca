@@ -1,3 +1,4 @@
+import { isCodexSessionHandoverIdentity } from '../../daemon/protocol/daemon-codex-handover'
 import { isAgentSessionOwnerBinding } from '../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import { MAX_CLAIMED_AGENT_PTY_OWNER_ENTRIES } from '../../../shared/agent-session/lifecycle/leases/claimed-agent-pty-owner'
 import { cloneAgentSessionOwnerBinding } from '../../../shared/agent-session/lifecycle/leases/claimed-agent-pty-owner-snapshot'
@@ -156,6 +157,9 @@ export class PtyProcessListAdmission {
               value.foregroundProcessEvidence
             )
           }
+        : {}),
+      ...(isCodexSessionHandoverIdentity(value.codexSessionIdentity)
+        ? { codexSessionIdentity: { ...value.codexSessionIdentity } }
         : {}),
       ...(normalizedOwners !== undefined ? { agentSessionOwners: normalizedOwners } : {})
     }

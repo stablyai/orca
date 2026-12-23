@@ -4,6 +4,7 @@ import {
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import { translate } from '@/i18n/i18n'
 import { compactIpcErrorMessage } from '../../../../runtime/errors/ipc-error'
+import { describeCodexSessionResumeRefusal } from './codex-session-resume-refusal'
 
 export function isAiVaultOwnershipRefusal(message: string): boolean {
   const code = compactIpcErrorMessage(message)
@@ -11,6 +12,10 @@ export function isAiVaultOwnershipRefusal(message: string): boolean {
 }
 
 export function describeAiVaultResumeFailure(error: unknown, agent: AiVaultAgent): string {
+  const ownershipRefusal = describeCodexSessionResumeRefusal(error)
+  if (ownershipRefusal) {
+    return ownershipRefusal
+  }
   const message = error instanceof Error ? error.message : null
   const code = message ? compactIpcErrorMessage(message) : null
   if (code === 'agent_session_conflict') {

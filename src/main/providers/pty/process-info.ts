@@ -1,3 +1,4 @@
+import type { CodexSessionHandoverIdentity } from '../../daemon/protocol/daemon-codex-handover'
 import type { AgentSessionOwnerBinding } from '../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { PtyIncarnationId } from '../../../shared/terminal/pty/lifecycle/pty-incarnation'
 import type { ForegroundProcessEvidence } from '../../../shared/terminal/pty/foreground/foreground-process-evidence'
@@ -29,6 +30,7 @@ export type PtyProcessInfo = {
   /** Optional host-side process evidence attached to an inventory seed. */
   foregroundProcessEvidence?: ForegroundProcessEvidence
   agentSessionOwners?: AgentSessionOwnerBinding[]
+  codexSessionIdentity?: CodexSessionHandoverIdentity
   /** Owning-host clock age; absent is unmeasured, so age-dependent decisions must defer. */
   hostAgeMs?: number
   /** Host attests Orca pane (true) or bare shell (false); absent is unknown on older hosts. */

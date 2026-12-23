@@ -10,6 +10,8 @@ import { agentLaunchErrorText } from '../launch-outcome/agent-launch-pane-notice
 import { stripClientEnvironmentFooter } from '../../../../../shared/feedback/client-environment-info'
 import { localizeTerminalSpawnHints } from './terminal-spawn-error-display'
 import { localizeWslDistroHoldText } from '../../../runtime/hosts/wsl/wsl-distro-hold-copy'
+import { describeCodexSessionResumeRefusal } from '@/lib/agent-session/resume/history/codex-session-resume-refusal'
+import { codexSessionResumeOwnershipFromError } from '../../../../../shared/agent-session/lifecycle/codex-session-resume-ownership'
 import {
   localizeWslDistroMissingText,
   type WslDistroMissingContext
@@ -148,7 +150,9 @@ export function isPaneOwnerRecoveryError(error: string): boolean {
     lines.length > 0 &&
     lines.every(
       (line) =>
-        line.includes(PANE_OWNER_UNVERIFIED_MARKER) || line.includes(PANE_OWNER_CHANGED_MARKER)
+        line.includes(PANE_OWNER_UNVERIFIED_MARKER) ||
+        line.includes(PANE_OWNER_CHANGED_MARKER) ||
+        codexSessionResumeOwnershipFromError(line) !== null
     )
   )
 }
@@ -188,6 +192,9 @@ export function humanizeTerminalError(
     t,
     wslDistroMissing
   )
+    .split('\n')
+    .map((line) => describeCodexSessionResumeRefusal(line, t) ?? line)
+    .join('\n')
   let humanized = humanizeFolderWorkspacePathErrors(
     localizeTerminalSpawnHints(agentLaunchErrorText(unwrapped, agentId, t) ?? unwrapped, t)
   )

@@ -9,10 +9,7 @@ import type { ConnectedDaemonClient, DaemonClientConnections } from './daemon-cl
 import type { DaemonFileLog } from '../observability/daemon-file-log'
 import type { DaemonPtySpawnPreparations } from './daemon-pty-spawn-preparations'
 import type { DaemonServerLifecycle } from './daemon-server-lifecycle'
-import {
-  notifyOtherOwnerFocusInvalidated,
-  type DaemonSessionAttachments
-} from './daemon-session-attachments'
+import * as att from './daemon-session-attachments'
 import type { DaemonSessionBackgroundRouting } from './daemon-session-background-routing'
 import { recordDaemonStreamBacklogEvent } from '../transport/stream/daemon-stream-backlog-probe'
 import type { DaemonStreamDataBatcher } from '../transport/stream/daemon-stream-data-batcher'
@@ -32,7 +29,7 @@ export type DaemonRequestRouterOptions = {
   lifecycle: DaemonServerLifecycle
   admission: DaemonTerminalAdmission
   preparations: DaemonPtySpawnPreparations
-  attachments: DaemonSessionAttachments
+  attachments: att.DaemonSessionAttachments
   historySeedTransfers: TerminalHistorySeedTransferRegistry
   sessionBackgroundRouting: DaemonSessionBackgroundRouting
   streamDataBatcher: DaemonStreamDataBatcher
@@ -139,6 +136,13 @@ export class DaemonRequestRouter {
           request.payload.sessionId,
           request.payload.background === true
         )
+      case 'handoverIdleCodex':
+        return this.options.host.handoverIdleCodex(
+          request.payload,
+          () =>
+            !!client?.authenticatedPairEstablished &&
+            this.options.connections.get(clientId) === client
+        )
       case 'kill':
         if (
           request.payload.expectedIncarnationId !== undefined ||
@@ -194,7 +198,7 @@ export class DaemonRequestRouter {
       case 'requestRepaint':
         this.options.host[request.type](request.payload.sessionId)
         if (request.type === 'reportFocusLost') {
-          notifyOtherOwnerFocusInvalidated(this.options, clientId, request.payload.sessionId)
+          att.notifyOtherOwnerFocusInvalidated(this.options, clientId, request.payload.sessionId)
         }
         return {}
       case 'listSessions': {
@@ -243,7 +247,7 @@ export class DaemonRequestRouter {
       }
       await this.options.host.write(sessionId, data, claimFocus)
       if (data.includes('\x1b[O')) {
-        notifyOtherOwnerFocusInvalidated(this.options, client?.clientId, sessionId)
+        att.notifyOtherOwnerFocusInvalidated(this.options, client?.clientId, sessionId)
       }
     } catch (error) {
       if (data) {
@@ -294,15 +298,14 @@ export class DaemonRequestRouter {
 
   /** The client wrote to a session this host no longer has: nobody asked it to stop. */
   private sendSessionLostEvent(client: ConnectedDaemonClient | undefined, sessionId: string): void {
-    if (!client?.streamSocket) {
-      return
+    if (client?.streamSocket) {
+      this.options.streamDataBatcher.enqueueControlEvent(client.clientId, sessionId, {
+        type: 'event',
+        event: 'exit',
+        sessionId,
+        payload: { code: -1, cause: HOST_LOST_EXIT_CAUSE }
+      })
+      this.options.streamDataBatcher.flush(client.clientId)
     }
-    this.options.streamDataBatcher.enqueueControlEvent(client.clientId, sessionId, {
-      type: 'event',
-      event: 'exit',
-      sessionId,
-      payload: { code: -1, cause: HOST_LOST_EXIT_CAUSE }
-    })
-    this.options.streamDataBatcher.flush(client.clientId)
   }
 }

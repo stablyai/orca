@@ -13,7 +13,7 @@ import type { DaemonPtyRouterExitEvent } from '../../protocol/daemon-pty-router-
 import { logWslPaneDiagnostic } from '../wsl/daemon-wsl-diagnostic-log'
 import { classifyWslPaneExit, WSL_DISTRO_LOSS_EXIT_CODE } from '../wsl/daemon-wsl-pane-exit'
 import { isProvenProcessExit } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
-import { DaemonPtyPreservedHostLoss } from './daemon-pty-preserved-host-loss'
+import { DaemonPtyCodexHandover } from './daemon-pty-codex-handover'
 import type { DaemonPtyAdapterOptions } from './daemon-pty-adapter-options'
 
 import type { DaemonEvent } from '../../protocol/daemon-stream-events'
@@ -35,7 +35,7 @@ import type {
 import { observeDaemonAsyncIoHealth } from '../../observability/daemon-async-io-telemetry-event'
 import { sameEndpointIdentity } from '../../endpoint/identity/daemon-endpoint-incarnation'
 
-export class DaemonPtyAdapter extends DaemonPtyPreservedHostLoss implements IPtyProvider {
+export class DaemonPtyAdapter extends DaemonPtyCodexHandover implements IPtyProvider {
   constructor(opts: DaemonPtyAdapterOptions) {
     super(opts)
     // Registered after the base listener, which marks the sessions awaiting recovery first.

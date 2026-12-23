@@ -3,14 +3,8 @@
 import { findPaneSleepingRecord } from './pane-sleeping-record'
 import { refusesPaneResume } from '../../../agent-hooks/server/pane-agent-identity'
 import { hookRowPaneResumeRecord, isPaneLocalHookRow } from './hook-row-pane-resume-record'
-import {
-  paneResumeHintRecord,
-  type PaneResumeHint
-} from '../../../../shared/agent-session/lifecycle/resume/pane-resume-hint'
-import {
-  isEquivalentPaneKey,
-  makePaneKey
-} from '../../../../shared/workspace-layout/stable-pane-id'
+import * as paneHint from '../../../../shared/agent-session/lifecycle/resume/pane-resume-hint'
+import * as paneIds from '../../../../shared/workspace-layout/stable-pane-id'
 import { paneHoldsSession } from '../../terminal/surface/main-terminal-surfaces'
 import { OrcaRuntimeWithApplyMobileSessionTabNavigation } from './apply-mobile-session-tab-navigation'
 import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
@@ -31,12 +25,40 @@ import {
   type AgentSessionResumeHold,
   type ResumedAgentSession
 } from './agent-session-resume-claims'
+import type { CodexSessionResumeInspection } from '../../../codex/history/resume/codex-session-resume-coordinator'
+import * as codexResume from './runtime-codex-resume-coordinator'
 
 /** A pane's resume launch, holding the conversation until the pane's spawn binds or releases it. */
 export type PaneResumeStartup = MobileTerminalResumeCommand & {
   resumeClaim: AgentSessionResumeClaim
 }
 export abstract class OrcaRuntimeWithAgentSessionResumeOwnership extends OrcaRuntimeWithApplyMobileSessionTabNavigation {
+  private readonly codexResumeCoordinator = codexResume.createRuntimeCodexResumeCoordinator({
+    runtime: this,
+    getLocalProvider: () => this.getLocalProvider(),
+    getClaimSigner: () => this.agentSessionClaimSigner,
+    getResumeClaims: () => this.agentSessionResumeClaims,
+    getPtysById: () => this.ptysById,
+    getAgentRowsForProviderSession: (agent, session) =>
+      this.getAgentRowsForProviderSession(agent, session),
+    paneHoldsSession: (paneKey) => this.paneHoldsSession(paneKey),
+    checkHookAgentPresence: (paneKey, timeoutMs) =>
+      this.checkHookAgentPresenceFn?.(paneKey, timeoutMs) ?? Promise.resolve(null)
+  })
+  inspectCodexSessionResume = (args: CodexSessionResumeInspection) =>
+    this.codexResumeCoordinator.inspect(args)
+  createCodexSessionResumeClaim = (
+    home: string,
+    session: ResumedAgentSession['providerSession'],
+    worktreeId: string
+  ) =>
+    codexResume.createRuntimeCodexSessionResumeClaim(
+      this.agentSessionClaimSigner,
+      home,
+      session,
+      worktreeId
+    )
+
   protected abstract resolveMobileSessionResumeCommand(
     ...args: Parameters<MobileTerminalStartup['resolveMobileSessionResumeCommand']>
   ): ReturnType<MobileTerminalStartup['resolveMobileSessionResumeCommand']>
@@ -82,12 +104,12 @@ export abstract class OrcaRuntimeWithAgentSessionResumeOwnership extends OrcaRun
   protected async resolvePaneOwnedResumeStartup(
     worktreeId: string,
     tab: RuntimeMobileSessionTerminalTab,
-    clientHint?: PaneResumeHint,
+    clientHint?: paneHint.PaneResumeHint,
     reboot?: ResumedAgentSession,
     preKillResume?: PreKillPaneResume
   ): Promise<PaneResumeStartup | Record<string, never> | undefined> {
     const stored = this.getPaneSleepingAgentRecord(worktreeId, tab)
-    const stablePaneKey = makePaneKey(tab.parentTabId, tab.leafId)
+    const stablePaneKey = paneIds.makePaneKey(tab.parentTabId, tab.leafId)
     const identity = this.readPaneAgentIdentity(stablePaneKey, stored)
     if (refusesPaneResume(identity) || (preKillResume && 'refused' in preKillResume)) {
       return {}
@@ -116,7 +138,7 @@ export abstract class OrcaRuntimeWithAgentSessionResumeOwnership extends OrcaRun
     // resumes what the opening client saved, but any row it holds (relayed, ineligible) outranks it.
     const fromHint =
       !stored && !fromHookRows && clientHint && !rows.some((row) => row.providerSession)
-        ? paneResumeHintRecord(
+        ? paneHint.paneResumeHintRecord(
             clientHint,
             { paneKey: stablePaneKey, tabId: tab.parentTabId, worktreeId },
             Date.now()
@@ -213,7 +235,7 @@ export abstract class OrcaRuntimeWithAgentSessionResumeOwnership extends OrcaRun
     // Why since the claim: the pane's earlier agent may have named the same session.
     return this.getAgentRowsForProviderSession(hold.agent, hold.providerSession).some(
       (row) =>
-        isEquivalentPaneKey(row.paneKey, hold.paneKey) &&
+        paneIds.isEquivalentPaneKey(row.paneKey, hold.paneKey) &&
         agentProviderSessionsEqual(hold.agent, row.providerSession, hold.providerSession) &&
         (row.evidenceObservedAt ?? row.receivedAt) >= hold.claimedAt
     )
@@ -233,8 +255,8 @@ export abstract class OrcaRuntimeWithAgentSessionResumeOwnership extends OrcaRun
         .filter(
           (row) =>
             !row.paneSleep &&
-            (!ownPaneKey || !isEquivalentPaneKey(row.paneKey, ownPaneKey)) &&
-            (!legacyOwnPaneKey || !isEquivalentPaneKey(row.paneKey, legacyOwnPaneKey)) &&
+            (!ownPaneKey || !paneIds.isEquivalentPaneKey(row.paneKey, ownPaneKey)) &&
+            (!legacyOwnPaneKey || !paneIds.isEquivalentPaneKey(row.paneKey, legacyOwnPaneKey)) &&
             agentProviderSessionsEqual(session.agent, row.providerSession, session.providerSession)
         )
         .map((row) => row.paneKey)

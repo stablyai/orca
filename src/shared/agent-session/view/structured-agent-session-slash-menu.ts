@@ -1,6 +1,7 @@
 import { getTextDrivenNativeChatCommands } from '../../native-chat/input/commands/native-chat-agent-profiles'
 import type { AgentType } from '../../agent-status/contracts/agent-status-types'
 import {
+  getAgentSlashCommands,
   sessionSlashCommandSuggestions,
   type SlashCommandSuggestion
 } from '../../native-chat/input/commands/native-chat-slash-commands'
@@ -102,12 +103,25 @@ export function structuredSessionSlashCommands(
       ({ name }) => !orcaOwned.some((entry) => entry.name === name)
     )
   ]
-  if (reported === undefined) {
-    return hostOwned
-  }
   const offered = new Set(hostOwned.map(({ name }) => name))
-  return [
+  const commands = [
     ...hostOwned,
-    ...sessionSlashCommandSuggestions(menuAgent, reported).filter(({ name }) => !offered.has(name))
+    ...sessionSlashCommandSuggestions(menuAgent, reported ?? []).filter(
+      ({ name }) => !offered.has(name)
+    )
+  ]
+  if (menuAgent !== 'codex') {
+    return commands
+  }
+  const available = new Set(commands.map(({ name }) => name))
+  return [
+    ...commands,
+    ...getAgentSlashCommands(menuAgent)
+      .filter(({ name }) => !available.has(name))
+      .map((command) =>
+        command.name === 'new' && conversationCommands?.includes('clear')
+          ? command
+          : { ...command, terminalOnly: true as const }
+      )
   ]
 }

@@ -22342,7 +22342,8 @@
         "uploadNotSent": "未发送：无法连接到 {{host}}。",
         "uploadHostUnreachable": "无法连接到 {{host}}。",
         "uploadIncomplete": "{{name}} 未完成上传。{{reason}}",
-        "searchBotChats": "搜索聊天"
+        "searchBotChats": "搜索聊天",
+        "commandRequiresTerminal": "需在 Codex 终端运行"
       },
       "tool": {
         "result": "结果",
@@ -23357,7 +23358,8 @@
         "modelPickerFailed": "无法打开模型选择器",
         "effortPickerFailed": "无法打开推理强度选择器",
         "modelApplyFailed": "无法应用模型 {{value}}",
-        "effortApplyFailed": "无法应用推理强度 {{value}}"
+        "effortApplyFailed": "无法应用推理强度 {{value}}",
+        "commandRequiresTerminal": "/{{name}} 需在 Codex 终端运行。请在桌面端选择“在终端中继续”，然后在那里运行此命令。"
       },
       "usageLimitActions": {
         "switchAccount": "切换账号",

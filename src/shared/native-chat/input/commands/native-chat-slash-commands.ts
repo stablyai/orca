@@ -23,6 +23,8 @@ export type SlashCommandSuggestion = {
   orcaOwned?: true
   /** Sent bare, it opens a TUI screen the chat cannot show, so a terminal-backed chat switches to Terminal. */
   opensInTerminal?: true
+  /** Listed for discovery, but this structured chat cannot execute the CLI command. */
+  terminalOnly?: true
 }
 
 // Curated stable commands: CLIs provide no machine-readable catalog.

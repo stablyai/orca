@@ -3,10 +3,9 @@ import {
   unavailableSessionSearchStatus
 } from '../../../../../shared/ai-vault/search/ai-vault-search-client'
 import type { PreloadApi } from '../../../../../preload/api-types'
-import type {
-  AiVaultPrepareSessionResumeRequest,
-  AiVaultPrepareSessionResumeResult
-} from '../../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
+import type { AiVaultPrepareSessionResumeRequest } from '../../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
+import { readRuntimeAiVaultSessionResumeResult } from '../../../../../shared/ai-vault/resume/ai-vault-runtime-resume-result'
+import { codexSessionResumeErrorOnHost } from '../../../../../shared/agent-session/lifecycle/codex-session-resume-ownership'
 import type { AiVaultDeleteSessionArgs } from '../../../../../shared/ai-vault/contracts/ai-vault-session-deletion'
 import {
   AI_VAULT_SESSION_HANDOFF_TIMEOUT_MS,
@@ -108,8 +107,26 @@ export function createWebAiVaultApi(): NonNullable<Partial<PreloadApi>['aiVault'
     },
     // No RPC cancel verb; refreshId drops late results, but the unused scan runs until its timeout.
     cancelListSessions: () => Promise.resolve(),
-    prepareSessionResume: (args: AiVaultPrepareSessionResumeRequest) =>
-      callRuntimeResult<AiVaultPrepareSessionResumeResult>('aiVault.prepareSessionResume', args),
+    prepareSessionResume: async (args: AiVaultPrepareSessionResumeRequest) => {
+      const hostId = toRuntimeExecutionHostId(requireActiveEnvironment().id)
+      if (
+        args.executionHostId !== undefined &&
+        normalizeExecutionHostId(args.executionHostId) !== hostId
+      ) {
+        throw new Error('The session host is unavailable. Reconnect it and retry resume.')
+      }
+      try {
+        return readRuntimeAiVaultSessionResumeResult(
+          await callRuntimeResult<unknown>('aiVault.prepareSessionResume', args),
+          hostId
+        )
+      } catch (error) {
+        if (error instanceof Error) {
+          error.message = codexSessionResumeErrorOnHost(error.message, hostId)
+        }
+        throw error
+      }
+    },
     // A browser reaches only its own paired runtime; an older one leaves the preview hand-off.
     prepareSessionHandoff: async (args: AiVaultSessionHandoffArgs) => {
       if (!addressesOwnRuntime(args.executionHostId)) {

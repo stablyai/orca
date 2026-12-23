@@ -35,6 +35,7 @@ import { getLocalPtyProvider } from '../provider/registry'
 import { settledDaemonRestart } from '../../../daemon/providers/lifecycle/daemon-restart-state'
 import { isHostStoppingOrShuttingDown } from '../../../startup/quit/host-shutdown-state'
 import { noteLocalWslTerminalSpawn } from './spawn-wsl-distro-notes'
+import { prepareRecoveredCodexPtyResume } from './spawn-resume'
 
 export async function executePtySpawn(
   ctx: PtySpawnOperationState,
@@ -118,6 +119,7 @@ export async function executePtySpawn(
     if (args.agentSessionEnsure && !ctx.preAdoptedStablePane) {
       // Claims can outlive this controller; import authoritative owner listings before deciding absence.
       await reconcileAgentSessionOwnerListings()
+      await prepareRecoveredCodexPtyResume(ctx, facts)
       const recoveredOwner = agentSessionOwners.find(args.agentSessionEnsure.claim)
       if (recoveredOwner && ctx.pendingRegistrationPtyId !== recoveredOwner.ptyId) {
         if (ctx.pendingRegistrationPtyId) {

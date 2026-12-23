@@ -29,5 +29,5 @@ export function withNativeChatOrcaCommands(
     }
   }
   const at = rows.findIndex(({ name }) => name === NATIVE_CHAT_RESUME_COMMAND)
-  return at === -1 ? [...rows, resume] : [...rows.slice(0, at), resume, ...rows.slice(at)]
+  return at === -1 ? [...rows, resume] : [...rows.slice(0, at), resume, ...rows.slice(at + 1)]
 }

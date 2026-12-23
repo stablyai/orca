@@ -29,6 +29,7 @@ import {
   ensureJcodeRuntimeDir,
   JCODE_RUNTIME_DIR_ENV_KEY
 } from '../../../../shared/agent-launch/startup/jcode-runtime-dir'
+import { CodexSessionResumeOwnershipError } from '../../../../shared/agent-session/lifecycle/codex-session-resume-ownership'
 
 export async function prepareRuntimePtySpawn(
   ctx: RuntimePtySpawnState,
@@ -184,6 +185,21 @@ export async function prepareRuntimePtySpawn(
     markRuntimeWindowsFallbackSpawn(ctx)
   }
   ctx.agentResumeUnavailable = hostEnv.codexResumeLaunch.notifyResumeUnavailable
+  ctx.codexSessionIdentity = hostEnv.codexSessionIdentity
+  if (!ctx.preAdoptedStablePane && args.agentSessionEnsure && hostEnv.codexSessionIdentity) {
+    if (!ctx.deps.runtime || !args.resumeProviderSession) {
+      throw new CodexSessionResumeOwnershipError({ kind: 'blocked', reason: 'unknown' })
+    }
+    // Only the verified launch home can scope the writer claim to an account.
+    args.agentSessionEnsure = {
+      ...args.agentSessionEnsure,
+      claim: await ctx.deps.runtime.createCodexSessionResumeClaim(
+        hostEnv.codexSessionIdentity.codexHome,
+        args.resumeProviderSession,
+        args.agentSessionEnsure.surface.worktreeId
+      )
+    }
+  }
   if (hostEnv.codexResumeLaunch.droppedResumeArgv && args.launchConfig) {
     args.launchConfig = {
       ...args.launchConfig,

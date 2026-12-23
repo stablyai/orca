@@ -3,6 +3,8 @@ export const STRUCTURED_COMPOSER_FAILURE_COPY = {
   goalObjectiveMissing: 'Describe the goal after /goal.',
   commandUnavailable:
     '/{{name}} is not available in chat sessions. Use the slash menu to see available commands.',
+  commandRequiresTerminal:
+    '/{{name}} runs in the Codex terminal. Use Continue in terminal in the desktop app, then run the command there.',
   commandTakesNoArguments: 'Use /{{name}} without arguments.',
   commandUnsupportedByHost: '/{{name}} is not supported by this chat host.',
   modelPickerFailed: 'Could not open the model picker.',

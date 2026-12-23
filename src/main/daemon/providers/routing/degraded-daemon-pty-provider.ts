@@ -1,3 +1,5 @@
+import { handoverResolvedCodexSession } from './daemon-codex-handover-route'
+import type { CodexSessionHandoverRequest } from '../../protocol/daemon-codex-handover'
 import type { TerminalExitCause } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import { terminateResolvedDaemonSession } from '../../server/daemon-fenced-termination'
 import type { PtyFencedTerminationRequest } from '../../../../shared/terminal/pty/lifecycle/pty-fenced-termination'
@@ -116,6 +118,11 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
 
   supportsFencedTermination = (id: string, requireIdle?: true): boolean =>
     this.ownerRecovery.getVerifiedRoute(id)?.supportsFencedTermination?.(id, requireIdle) === true
+
+  handoverIdleCodex = (request: CodexSessionHandoverRequest) =>
+    handoverResolvedCodexSession(request, () =>
+      this.ownerRecovery.resolveFencedOwner(request.sessionId, request.expectedIncarnationId)
+    )
 
   killFenced = (request: PtyFencedTerminationRequest) =>
     terminateResolvedDaemonSession(request, () =>
@@ -343,28 +350,21 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
     await Promise.all(this.allDaemonAdapters().map((adapter) => adapter.disconnectOnly()))
   }
 
-  getCurrentAdapter(): DaemonPtyAdapter {
-    return this.current
-  }
+  getCurrentAdapter = (): DaemonPtyAdapter => this.current
 
   getLegacyAdapters = (): readonly DaemonPtyAdapter[] => this.legacy
 
-  getAllAdapters(): readonly DaemonPtyAdapter[] {
-    return this.allDaemonAdapters()
-  }
+  getAllAdapters = (): readonly DaemonPtyAdapter[] => this.allDaemonAdapters()
 
   private providerFor(sessionId: string): IPtyProvider {
     const routed = this.sessionProviders.get(sessionId)
     return routed ?? this.findProviderForExistingSession(sessionId) ?? this.fallback
   }
 
-  private findProviderForExistingSession(sessionId: string): IPtyProvider | null {
-    return adoptOwningProvider(this.sessionProviders, this.allProviders(), sessionId)
-  }
+  private findProviderForExistingSession = (sessionId: string): IPtyProvider | null =>
+    adoptOwningProvider(this.sessionProviders, this.allProviders(), sessionId)
 
-  private allProviders(): IPtyProvider[] {
-    return [this.fallback, ...this.allDaemonAdapters()]
-  }
+  private allProviders = (): IPtyProvider[] => [this.fallback, ...this.allDaemonAdapters()]
 
   private allDaemonAdapters = (): DaemonPtyAdapter[] => [this.current, ...this.legacy]
 }

@@ -1,3 +1,7 @@
+import type {
+  CodexSessionHandoverRequest,
+  CodexSessionHandoverResult
+} from '../../daemon/protocol/daemon-codex-handover'
 import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import type { DaemonLaunchNoteChange } from '../../daemon/protocol/daemon-launch-note-protocol'
 import type {
@@ -71,6 +75,7 @@ export type PtySpawnOptions = {
   envToDelete?: string[]
   /** Main-validated home provenance for an automatic Codex session resume. */
   codexHomePathOverride?: { value: string | null }
+  codexSessionIdentity?: { codexHome: string; providerSessionId: string; transcriptPath: string }
   /** In-process local spawn handoff: spawn assembly already ran Antigravity terminal preparation. */
   antigravityAccountPrepared?: true
   command?: string
@@ -155,6 +160,7 @@ export type IPtyProvider = {
   supportsAgentSessionClaims?: (options?: PtyProbeOptions) => boolean | Promise<boolean>
   /** Whether missing claim metadata in this PTY's process listing proves absence. */
   providesAgentSessionOwnerListings?: (ptyId: string) => boolean
+  handoverIdleCodex?: (request: CodexSessionHandoverRequest) => Promise<CodexSessionHandoverResult>
   supportsFencedTermination?: (id: string, requireIdle?: true) => boolean
   killFenced?: (request: PtyFencedTerminationRequest) => Promise<PtyFencedTerminationOutcome>
   /** Whether fresh structured creates can replay one spawn across a lost relay response. */

@@ -1,3 +1,4 @@
+import { assertSessionAcceptsInput, ownsSessionIdleHandover } from './session-idle-handover'
 import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
 import type {
   ChildProcessVerdictRead,
@@ -31,6 +32,7 @@ export abstract class SessionProcessInspection {
   /** Wall-clock time of the latest output or input, so a capture older than it cannot vouch for the pane. */
   protected _lastActivityAt = 0
 
+  abstract get isTerminating(): boolean
   abstract get isAlive(): boolean
   abstract getAppliedSize(): { cols: number; rows: number } | null
 
@@ -83,6 +85,18 @@ export abstract class SessionProcessInspection {
     )
   }
 
+  get pid(): number {
+    return this.subprocess.pid
+  }
+
+  writeIdleHandoverQuit(token: symbol, submit = false): void {
+    if (!ownsSessionIdleHandover(this, token) || !this.isAlive || this.isTerminating) {
+      throw new Error('agent_session_handover_unavailable')
+    }
+    this.noteInputWritten()
+    this.subprocess.write(submit ? '\r' : '/quit')
+  }
+
   get outputChunks(): number {
     return this._outputChunks
   }
@@ -132,6 +146,7 @@ export abstract class SessionProcessInspection {
   }
 
   protected writeInput(data: string): void {
+    assertSessionAcceptsInput(this)
     this.noteInputWritten()
     this.subprocess.write(data)
   }

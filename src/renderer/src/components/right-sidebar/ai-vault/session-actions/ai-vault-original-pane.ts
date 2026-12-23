@@ -61,7 +61,9 @@ function textMatchesSessionPrompt(sessionText: string, candidateText: string): b
   )
 }
 
-function sessionPromptCandidates(session: AiVaultSession): string[] {
+function sessionPromptCandidates(
+  session: Pick<AiVaultSession, 'title' | 'previewMessages'>
+): string[] {
   const candidates = new Set<string>()
   const title = normalizeMatchText(session.title)
   if (title) {
@@ -99,7 +101,7 @@ function entryPromptCandidates(entry: {
 }
 
 export function promptsMatchSession(
-  session: AiVaultSession,
+  session: Pick<AiVaultSession, 'title' | 'previewMessages'>,
   entry: Parameters<typeof entryPromptCandidates>[0]
 ): boolean {
   const sessionCandidates = sessionPromptCandidates(session)

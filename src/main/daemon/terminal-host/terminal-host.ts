@@ -1,3 +1,4 @@
+import { createTerminalHostCodexHandover } from './terminal-host-codex-handover'
 import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import type { DaemonLaunchNoteChange } from '../protocol/daemon-launch-note-protocol'
 import type { TerminalHostHandoverAccess } from './terminal-host-handover'
@@ -14,7 +15,7 @@ import {
   createRetryableTerminalHostDisposal,
   killLiveSessionGroupsSync
 } from './terminal-host-disposal'
-import { getAliveTerminalHostSession } from './terminal-host-session-access'
+import * as access from './terminal-host-session-access'
 import { writeSessionInput } from '../sessions/session-input-path'
 import { TerminalSessionTeardown, type TerminalKillOptions } from './terminal-session-teardown'
 import { ClaimedAgentPtyOwnerRegistry } from '../../../shared/agent-session/lifecycle/leases/claimed-agent-pty-owner'
@@ -26,12 +27,8 @@ import {
 import { TerminalHostAgentSessionGenerations } from './terminal-host-agent-session-generations'
 import { resolveTerminalHostSessionCwd } from './terminal-host-session-cwd'
 import { TerminalHostTombstones } from './terminal-host-tombstones'
-import {
-  listLiveTerminalHostSessions,
-  hasLiveTerminalHostSessions
-} from './terminal-host-session-listing'
+import * as listing from './terminal-host-session-listing'
 import { createOrAttachTerminalSession } from './terminal-host-session-create'
-import { TerminalAttachCanceledError } from '../protocol/daemon-errors'
 import { randomUUID } from 'node:crypto'
 import type {
   TerminalHostProcessInspection,
@@ -94,6 +91,14 @@ export class TerminalHost {
     string,
     { incarnationId: string; code: number; expiresAt: number }
   >()
+
+  readonly handoverIdleCodex = createTerminalHostCodexHandover({
+    sessions: this.sessions,
+    pendingCreations: this.pendingCreations,
+    owners: this.agentSessionOwners,
+    inspect: (id, incarnation) => this.inspectProcess(id, { expectedIncarnationId: incarnation }),
+    generations: this.agentSessionGenerations
+  })
 
   constructor(opts: TerminalHostOptions) {
     this.spawnOptions = opts
@@ -163,27 +168,26 @@ export class TerminalHost {
   }
 
   private assertCreateOrAttachAllowed(opts: InternalCreateOrAttachOptions): void {
-    if (this.creationFenced) {
-      throw new Error('Terminal host is shutting down')
-    }
-    if (opts.isCanceled?.()) {
-      throw new TerminalAttachCanceledError(opts.sessionId)
-    }
+    access.assertTerminalHostCreateAllowed(
+      opts,
+      this.creationFenced,
+      this.sessions.get(opts.sessionId)
+    )
   }
 
   write(sessionId: string, data: string, claimFocus?: boolean): void | Promise<void> {
     if (claimFocus && !data) {
-      return getAliveTerminalHostSession(this.sessions, sessionId).prepareInput()
+      return access.getAliveTerminalHostSession(this.sessions, sessionId).prepareInput()
     }
-    writeSessionInput(getAliveTerminalHostSession(this.sessions, sessionId), data)
+    writeSessionInput(access.getAliveTerminalHostSession(this.sessions, sessionId), data)
   }
 
   closeStartupQueryAuthority(sessionId: string): number {
-    return getAliveTerminalHostSession(this.sessions, sessionId).closeStartupQueryAuthority()
+    return access.getAliveTerminalHostSession(this.sessions, sessionId).closeStartupQueryAuthority()
   }
 
   resize(sessionId: string, cols: number, rows: number, cell?: PtyCellSize): void {
-    getAliveTerminalHostSession(this.sessions, sessionId).resize(cols, rows, cell)
+    access.getAliveTerminalHostSession(this.sessions, sessionId).resize(cols, rows, cell)
   }
 
   pauseProducer(sessionId: string, source?: 'stream', onStreamStall?: StreamStallHandler) {
@@ -215,7 +219,7 @@ export class TerminalHost {
   }
 
   signal(sessionId: string, sig: string): void {
-    getAliveTerminalHostSession(this.sessions, sessionId).signal(sig)
+    access.getAliveTerminalHostSession(this.sessions, sessionId).signal(sig)
   }
 
   detach(sessionId: string, token: symbol): void {
@@ -239,7 +243,7 @@ export class TerminalHost {
 
   async getCwd(sessionId: string): Promise<string | null> {
     return await resolveTerminalHostSessionCwd(
-      getAliveTerminalHostSession(this.sessions, sessionId)
+      access.getAliveTerminalHostSession(this.sessions, sessionId)
     )
   }
 
@@ -282,12 +286,11 @@ export class TerminalHost {
   }
 
   clearScrollback(sessionId: string): void {
-    getAliveTerminalHostSession(this.sessions, sessionId).clearScrollback()
+    access.getAliveTerminalHostSession(this.sessions, sessionId).clearScrollback()
   }
 
-  resetInputModes(sessionId: string): void {
-    getAliveTerminalHostSession(this.sessions, sessionId).resetInputModes()
-  }
+  resetInputModes = (sessionId: string): void =>
+    access.getAliveTerminalHostSession(this.sessions, sessionId).resetInputModes()
 
   // Checkpoint reads tolerate sessions that have just exited.
   getSnapshot(sessionId: string, opts: { scrollbackRows?: number } = {}): TerminalSnapshot | null {
@@ -313,13 +316,11 @@ export class TerminalHost {
 
   isKilled = (sessionId: string): boolean => this.killedTombstones.has(sessionId)
   listSessions = (sessionIds?: readonly string[]): SessionInfo[] =>
-    listLiveTerminalHostSessions(this.sessions, this.agentSessionOwners, sessionIds)
-  hasLiveSessions = (): boolean => hasLiveTerminalHostSessions(this.sessions)
+    listing.listLiveTerminalHostSessions(this.sessions, this.agentSessionOwners, sessionIds)
+  hasLiveSessions = (): boolean => listing.hasLiveTerminalHostSessions(this.sessions)
 
   /** Last resort when shutdown overruns its deadline: an async group sweep may not have signalled yet. */
-  killLiveSessionGroupsSync(): void {
-    killLiveSessionGroupsSync(this.sessions.values())
-  }
+  killLiveSessionGroupsSync = (): void => killLiveSessionGroupsSync(this.sessions.values())
 
   getHandoverAccess(): TerminalHostHandoverAccess {
     return {
