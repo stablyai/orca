@@ -176,34 +176,16 @@ describe('Codex app-server usage cancellation', () => {
 })
 
 describe('Codex reset credit redemption via app-server first', () => {
-  it('leaves a fresh reset unreserved when the host command is rejected', async () => {
-    let pending = false
-    await expect(
-      consumeCodexRateLimitResetCredit({
-        codexHomePath: homeWithAuth(chatgptAuth(NOW_SECONDS + 3600)),
-        idempotencyKey: 'refused',
-        resolveHostCommand: async () => {
-          throw new Error('invalid command')
-        },
-        beforeLaunch: async () => {
-          pending = true
-        }
-      })
-    ).rejects.toThrow('invalid command')
-    expect(pending).toBe(false)
-  })
-
   it.each(['reset', 'nothingToReset', 'noCredit', 'alreadyRedeemed'] as const)(
     'sends account/rateLimitResetCredit/consume via app-server first and maps %s',
     async (outcome) => {
-      let pending = false
       const seenParams: unknown[] = []
       spawn.mockImplementation(() =>
         createFakeAppServerChild((req, emitStdout) => {
           if (req.method === 'initialize') {
             emitStdout(JSON.stringify({ jsonrpc: '2.0', id: req.id, result: {} }))
           } else if (req.method === 'account/rateLimitResetCredit/consume') {
-            seenParams.push({ pending, params: req.params })
+            seenParams.push(req.params)
             emitStdout(JSON.stringify({ jsonrpc: '2.0', id: req.id, result: { outcome } }))
           }
         })
@@ -211,13 +193,10 @@ describe('Codex reset credit redemption via app-server first', () => {
       const home = homeWithAuth(chatgptAuth(NOW_SECONDS + 3600))
       const actual = await consumeCodexRateLimitResetCredit({
         codexHomePath: home,
-        beforeLaunch: async () => {
-          pending = true
-        },
         idempotencyKey: 'key-123'
       })
       expect(actual).toBe(outcome)
-      expect(seenParams).toEqual([{ pending: true, params: { idempotencyKey: 'key-123' } }])
+      expect(seenParams).toEqual([{ idempotencyKey: 'key-123' }])
       expect(httpFetch).not.toHaveBeenCalled()
     }
   )

@@ -15,12 +15,14 @@ import {
 } from '../../codex-cli/codex-home-process-lock'
 import { isCodexUsageSignInRequired } from '../../../shared/agent-accounts/codex/codex-auth-errors'
 import { configureCodexUsage } from '../../providers/accounts/configure-codex-usage'
-import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
+import { Store } from '../../persistence/loading-store/store'
+import { fixture as delayedStore } from '../../persistence/loading-store/profile-writing/profile-state-delayed-authority-fixture'
 import { fetchCodexRateLimits } from '../providers/codex/codex-fetcher'
 import {
   chatgptAuth,
   CODEX_PROXY_ENV_KEYS,
   createCodexTestHomeTracker,
+  createFakeAppServerChild,
   failingUsageRpcChild,
   usageRpcChild
 } from '../providers/codex/codex-app-server-usage.test-fixture'
@@ -105,22 +107,17 @@ it('launches a usage refresh with the configured executable and profile before t
   const home = newHome()
   const program = join(home, process.platform === 'win32' ? 'Custom Codex.exe' : 'Custom Codex')
   writeFileSync(program, '', { mode: 0o755 })
-  const committed = {
-    ...getDefaultSettings(home),
+  const settings = {
     agentCmdOverrides: { codex: `"${program}" --profile "Usage Fixture"` },
     agentDefaultEnv: {
       codex: { CODEX_HOME: join(home, 'other'), WRAPPER_MODE: 'usage', MISE_OFFLINE: '0' }
     }
   }
-  let settings = { ...committed, agentCmdOverrides: { codex: 'rejected-command' } }
-  const store = {
-    getSettings: () => settings,
-    async runDurableMutation<T>(read: () => { value: T }) {
-      // The earlier command edit fails and rolls back before the queued read.
-      settings = committed
-      return read().value
-    }
-  }
+  // A frozen profile still allows reads, but rejects all durable mutations.
+  const store = new Store({
+    dataFile: join(home, 'state.json'),
+    serializedState: JSON.stringify({ settings })
+  })
   const service = new RateLimitService()
   configureCodexUsage(service, store, {
     prepareForRateLimitFetch: async () => ({ kind: 'ready', codexHomePath: home })
@@ -142,6 +139,60 @@ it('launches a usage refresh with the configured executable and profile before t
     expect(launch.env.CODEX_HOME).toBe(home)
     expect(launch.env.WRAPPER_MODE).toBe('usage')
     expect(launch.env.MISE_OFFLINE).toBe('1')
+  } finally {
+    service.stop()
+  }
+})
+
+it('ignores a tentative host command when its save rolls back', async () => {
+  const { store, authority } = await delayedStore()
+  const service = new RateLimitService()
+  configureCodexUsage(service, store, { prepareForRateLimitFetch: async () => ({ kind: 'skip' }) })
+  const gate = authority.pause()
+  try {
+    const save = store.updateSettingsAndFlush({ agentCmdOverrides: { codex: 'rejected-command' } })
+    await gate.started.promise
+    expect(store.getSettings().agentCmdOverrides.codex).toBe('rejected-command')
+    const lookup = service['codexProbeOptions'](null).resolveHostCommand?.()
+    authority.failNextWrite()
+    gate.finish.resolve()
+    await expect(save).rejects.toThrow('profile_state_write_failed')
+    await expect(lookup).resolves.toBeNull()
+  } finally {
+    gate.finish.resolve()
+    service.stop()
+  }
+})
+
+it('redeems and reads back a reset on the selected home even if the usage command is invalid', async () => {
+  const home = newHome()
+  const service = new RateLimitService()
+  service.setCodexHomePathResolver(async () => ({ kind: 'ready', codexHomePath: home }))
+  service.setCodexHostCommandResolver(async () => {
+    throw new Error('invalid usage command')
+  })
+  let consumed: unknown
+  spawn
+    .mockImplementationOnce(() =>
+      createFakeAppServerChild((request, send) => {
+        if (request.method === 'initialize') {
+          send(JSON.stringify({ id: request.id, result: {} }))
+        } else if (request.method === 'account/rateLimitResetCredit/consume') {
+          consumed = request.params
+          send(JSON.stringify({ id: request.id, result: { outcome: 'alreadyRedeemed' } }))
+        }
+      })
+    )
+    .mockImplementation(() => usageRpcChild(17))
+  try {
+    const result = await service.consumeCodexRateLimitResetCredit({
+      target: { runtime: 'host', wslDistro: null },
+      codexHomePath: home,
+      idempotencyKey: 'existing-reset'
+    })
+    expect(consumed).toEqual({ idempotencyKey: 'existing-reset' })
+    expect(result.outcome).toBe('alreadyRedeemed')
+    expect(result.state.codex?.session?.usedPercent).toBe(17)
   } finally {
     service.stop()
   }

@@ -130,7 +130,6 @@ const RPC_INIT_TIMEOUT_MS = 30_000
 const WSL_RPC_INIT_TIMEOUT_MS = 40_000
 
 type CodexAppServerProbeOptions = CodexProbeOptions & {
-  beforeLaunch?: () => Promise<void>
   envOverride?: NodeJS.ProcessEnv
   signal?: AbortSignal
   rpcTimeoutMs: number
@@ -149,7 +148,7 @@ const PROBE_ENV_KEYS = new Set([
 async function hostCodexInvocation(
   options: CodexAppServerProbeOptions,
   args: string[],
-  signal: AbortSignal
+  signal?: AbortSignal
 ) {
   const override = await options.resolveHostCommand?.(signal)
   const command = override?.command ?? (await resolveCodexCommandAsync({ signal }))
@@ -189,8 +188,11 @@ export async function runCodexAppServerProbe<T>(
     ? ['-c', 'cli_auth_credentials_store=file', ...CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS]
     : [...CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS]
   const wslCodex = codexHomePath ? buildWslCodexCommand(codexHomePath, codexArgs, options) : null
-  const timeout = AbortSignal.timeout(options.rpcTimeoutMs)
-  const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout
+  let signal = options.signal
+  if (!wslCodex && options.resolveHostCommand) {
+    const timeout = AbortSignal.timeout(options.rpcTimeoutMs)
+    signal = signal ? AbortSignal.any([signal, timeout]) : timeout
+  }
   const invocation = wslCodex
     ? { ...wslCodex, env: options.envOverride ?? processEnvWithoutCodexHome() }
     : await waitForPromiseWithSignal(hostCodexInvocation(options, codexArgs, signal), signal)
@@ -221,7 +223,6 @@ export async function runCodexAppServerProbe<T>(
     }
   }
   const cwd = wslCodex ? resolveWslInteropSpawnCwd() : resolveHiddenProbeCwd()
-  await options.beforeLaunch?.()
   const first = await runOnce(cwd)
   const recoveredCwd =
     !wslCodex && !options.signal?.aborted && first.spawnError

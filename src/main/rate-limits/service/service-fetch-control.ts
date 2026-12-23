@@ -5,9 +5,23 @@ import type {
 import type { InactiveAntigravityQueueHost } from './service-inactive-antigravity'
 import { publishedInactiveAntigravityReads } from './inactive-antigravity-read-status'
 import { RateLimitServicePublication } from './service-publication'
+import type {
+  CodexHostCommandResolver,
+  CodexProbeOptions
+} from '../providers/codex/codex-rate-limit-fetch-options'
 
 export abstract class RateLimitServiceFetchControl extends RateLimitServicePublication {
   protected antigravityInFlightAborted = false
+  private resolveCodexHostCommand?: CodexHostCommandResolver
+
+  setCodexHostCommandResolver(resolver: CodexHostCommandResolver): void {
+    this.resolveCodexHostCommand = resolver
+  }
+
+  // Only ordinary usage reads use the configured command. Redemption and its readback stay paired.
+  protected codexProbeOptions(codexHomePath: string | null): CodexProbeOptions {
+    return { codexHomePath, resolveHostCommand: this.resolveCodexHostCommand }
+  }
 
   protected isAntigravityLaneBusy(): boolean {
     return (
