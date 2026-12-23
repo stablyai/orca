@@ -1,5 +1,6 @@
 import { CODEX_RELAY_CONTINUATION_RETIRED } from '../../app-server/codex-relay-item-continuation'
 import { retireCodexRelayContinuation } from './codex-relay-continuation-retire'
+import { journalCodexVoice } from './codex-structured-journal-voice-transcripts'
 import { CODEX_TOKEN_USAGE_METHOD } from '../background-work/codex-subagent-activity'
 import {
   CODEX_JOURNAL_ADMITTED,
@@ -242,6 +243,10 @@ function createCodexTranslation(
       const compaction = compactions.handle(event)
       if (compaction) {
         return publishActivity(event, compaction)
+      }
+      const voice = journalCodexVoice(deps.sink, attributionFor, event)
+      if (voice) {
+        return publishActivity(event, voice)
       }
       const goal = goals.handle(event)
       if (goal) {

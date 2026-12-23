@@ -18,9 +18,10 @@ import * as sessionState from '../session-lifecycle/codex-structured-session-sta
 import type { CodexStructuredSessionTeardown } from '../session-lifecycle/codex-structured-session-teardown'
 import type { CodexStructuredNotificationRetry } from '../session-lifecycle/codex-structured-notification-retry'
 import type { deliverCodexServerRequest } from '../session-lifecycle/codex-structured-provider-events'
-import { codexAcquisitionNotificationHandler } from './codex-structured-acquisition-notification'
+import { codexAcquisitionHandlers } from './codex-structured-acquisition-notification'
 import * as startupOutcome from '../../app-server/codex-startup-outcome'
 import { codexEchoedSend } from '../journal/codex-structured-journal-translation-turns'
+import type { CodexRealtimeVoice } from '../realtime/codex-realtime-voice'
 import * as authRetirement from '../launch/codex-auth-retirement'
 
 export async function acquireCodexStructuredSession(input: {
@@ -41,6 +42,7 @@ export async function acquireCodexStructuredSession(input: {
   ) => void
   handleUnhandledFrame: (sessionId: string, kind: string, payload: unknown) => void
   forceCloseUnexpected: CodexStructuredSessionTeardown['forceCloseUnexpected']
+  voice?: CodexRealtimeVoice
 }): Promise<Adapter.AgentSessionAcquisition & accounts.NamedCheck> {
   const { input: acquireInput, deps, sessions, acquisitions, notificationRetries } = input
   const sessionId = acquireInput.identity.sessionId
@@ -133,14 +135,16 @@ export async function acquireCodexStructuredSession(input: {
         ...(launch.envToDelete ? { envToDelete: launch.envToDelete } : {})
       },
       {
-        onNotification: codexAcquisitionNotificationHandler({
+        ...codexAcquisitionHandlers({
+          attempt,
           acquisition,
           sessionId,
           dispatchEchoes,
           primaryThreadId: () => primaryThreadId,
           notificationRetries,
           deliver: input.deliver,
-          now: deps.now ?? Date.now
+          now: deps.now ?? Date.now,
+          voice: input.voice
         }),
         onServerRequest: (request) =>
           input.deliver(
@@ -157,7 +161,6 @@ export async function acquireCodexStructuredSession(input: {
             Buffer.byteLength(JSON.stringify(payload ?? null), 'utf8')
           ),
         onSpawned: spawnIdentity.onSpawned,
-        onClose: (error) => attempt.historyCatchUp?.abort(error),
         onExit: (error, exit) => {
           attempt.historyCatchUp?.abort()
           acquisition.appliedSettings.end()

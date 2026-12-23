@@ -168,3 +168,17 @@ export function acknowledgeSessionRouteRelease(
     routes.delete(sessionId)
   }
 }
+
+/** Only a live child can carry a call; the caller starts a resting chat first. */
+export const routeStartVoice =
+  (
+    live: (sessionId: string) => StructuredAgentSessionAdapter | null
+  ): NonNullable<StructuredAgentSessionAdapter['startVoice']> =>
+  (input) => {
+    const adapter = live(input.sessionId)
+    if (adapter?.startVoice) {
+      return adapter.startVoice(input)
+    }
+    input.emit({ type: 'ended', reason: 'codex: chat is not running' })
+    return { stop: () => {} }
+  }

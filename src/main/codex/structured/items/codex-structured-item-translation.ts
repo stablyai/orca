@@ -25,6 +25,7 @@ import {
 import { codexItemRunState } from './codex-item-run-state'
 import { codexFileChangePatch } from './codex-file-change-patch'
 import { readRecord, readString, readTextContent } from '../../app-server/codex-item-field-readers'
+import { codexRealtimeDelegationInput } from './codex-realtime-delegation-text'
 import type { CodexThreadItem } from './codex-thread-item-identity'
 import { journalReasoningBody } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-reasoning-row'
 
@@ -47,7 +48,7 @@ export function codexMessageBlocks(item: CodexThreadItem): NativeChatBlock[] {
     }
     const partText = readString(part as Record<string, unknown>, 'text')
     if (partText !== null) {
-      blocks.push({ type: 'text', text: partText })
+      blocks.push({ type: 'text', text: codexRealtimeDelegationInput(partText) ?? partText })
       continue
     }
     const record = part as Record<string, unknown>

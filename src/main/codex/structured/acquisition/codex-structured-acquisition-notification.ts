@@ -2,9 +2,13 @@ import { readRecord } from '../../app-server/codex-item-field-readers'
 import type { CodexAppServerConnectionHandlers } from '../../app-server/codex-app-server-connection-types'
 import { isCodexRelayReplay } from '../../app-server/codex-app-server-relay'
 import type { CodexAcquisitionWindow } from './codex-structured-acquisition-window'
+import type { CodexRealtimeVoice } from '../realtime/codex-realtime-voice'
 import type { CodexDispatchEchoes } from '../turns/codex-structured-dispatch-echo'
 import type { CodexStructuredNotificationRetry } from '../session-lifecycle/codex-structured-notification-retry'
-import { CODEX_RECEIPT_TIMED_METHODS } from '../session-lifecycle/codex-structured-session-state'
+import {
+  CODEX_RECEIPT_TIMED_METHODS,
+  type CodexAcquisitionAttempt
+} from '../session-lifecycle/codex-structured-session-state'
 import {
   codexThreadIsActive,
   readCodexThreadId
@@ -24,8 +28,13 @@ export function codexAcquisitionNotificationHandler(input: {
     retainedBytes?: number
   ) => void
   now: () => number
+  voice?: CodexRealtimeVoice
 }): NonNullable<CodexAppServerConnectionHandlers['onNotification']> {
   return (method, params) => {
+    // On receipt: journal admission and retries must not delay or repeat call signaling.
+    if (method.startsWith('thread/realtime/') || method === 'item/completed') {
+      input.voice?.observe(input.sessionId, input.acquisition.connection, method, params)
+    }
     const relay = input.acquisition.connection?.relay
     const directRelayReplay = isCodexRelayReplay(relay)
     const replayedAtReceipt = directRelayReplay || relay?.replaying?.() === true
@@ -64,5 +73,19 @@ export function codexAcquisitionNotificationHandler(input: {
         ),
       Buffer.byteLength(JSON.stringify(params ?? null), 'utf8')
     )
+  }
+}
+
+export function codexAcquisitionHandlers(
+  input: Parameters<typeof codexAcquisitionNotificationHandler>[0] & {
+    attempt: Pick<CodexAcquisitionAttempt, 'historyCatchUp'>
+  }
+): Pick<CodexAppServerConnectionHandlers, 'onNotification' | 'onClose'> {
+  return {
+    onNotification: codexAcquisitionNotificationHandler(input),
+    onClose: (error) => {
+      input.attempt.historyCatchUp?.abort(error)
+      input.voice?.connectionClosed(input.sessionId, input.acquisition.connection)
+    }
   }
 }
