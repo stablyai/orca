@@ -63,7 +63,7 @@ export async function openOrReuseLarkContainer(params: {
       : null
   let containerId = routed.event.chatId
   let statusMessageId: string | undefined
-  let replyToMessageId: string | undefined = routed.event.messageId
+  let replyToMessageId = routed.isGroup ? routed.event.messageId : undefined
   if (routed.isGroup && routed.existingThreadId) {
     containerId = routed.existingThreadId
     replyToMessageId = routed.existingRootMessageId ?? routed.event.messageId
@@ -82,6 +82,18 @@ export async function openOrReuseLarkContainer(params: {
       botId: routed.bot.id,
       now
     })
+  } else if (routed.event.threadId) {
+    containerId = routed.event.threadId
+    replyToMessageId = routed.event.rootId ?? routed.event.messageId
+    stateStore.upsertThread({
+      appId: routed.app.appId,
+      threadId: containerId,
+      rootMessageId: replyToMessageId,
+      chatId: routed.event.chatId,
+      botId: routed.bot.id,
+      direct: true,
+      now
+    })
   }
   return { containerId, statusMessageId, replyToMessageId, existingThread }
 }
@@ -95,6 +107,22 @@ const bareMentionNote = (context?: readonly ConnectorContextItem[]): string =>
 
 type TopicTurnSeam = Pick<ExternalConversationSeam, 'linkedChat'> & {
   goneChats?: Pick<ExternalConversationSeam['goneChats'], 'linkedChatOf'>
+}
+
+/** Whether the topic still has its chat: not before its first message, nor once that chat was deleted. */
+export async function larkTopicHasChat(
+  seam: TopicTurnSeam,
+  host: ExternalConversationHost,
+  externalId: string,
+  routed: LarkRoutedMessage
+): Promise<boolean> {
+  const key = { source: 'lark' as const, externalId }
+  const linked = seam.linkedChat
+    ? Boolean(seam.linkedChat(key, routed.bot.id))
+    : Boolean(routed.existingThreadId)
+  return linked && seam.goneChats
+    ? (await seam.goneChats.linkedChatOf(host, key).catch(() => null)) !== 'gone'
+    : linked
 }
 
 export async function resolveLarkTopicTurnContext(params: {
@@ -131,17 +159,8 @@ export async function resolveLarkTopicTurnContext(params: {
   let usedWatermark = false
   let resettingChat = false
   if (routed.isGroup && routed.event.threadId) {
-    const key = { source: 'lark' as const, externalId }
-    let hasLinkedChat = false
-    if (!params.ignoreWatermark) {
-      const linked = seam.linkedChat
-        ? Boolean(seam.linkedChat(key, routed.bot.id))
-        : Boolean(routed.existingThreadId)
-      hasLinkedChat =
-        linked && seam.goneChats
-          ? (await seam.goneChats.linkedChatOf(host, key).catch(() => null)) !== 'gone'
-          : linked
-    }
+    const hasLinkedChat =
+      !params.ignoreWatermark && (await larkTopicHasChat(seam, host, externalId, routed))
     resettingChat = !hasLinkedChat
     const watermarkCreateTime = hasLinkedChat ? existingThread?.lastHandledCreateTime : undefined
     usedWatermark = watermarkCreateTime !== undefined

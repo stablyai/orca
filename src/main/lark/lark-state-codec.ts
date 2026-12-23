@@ -14,6 +14,8 @@ export type LarkThreadRecord = {
   createdAt: number
   updatedAt: number
   lastHandledCreateTime?: string
+  /** A topic in a direct message, not in a group. */
+  direct?: boolean
 }
 
 export type LarkSeenPerson = {
@@ -46,7 +48,8 @@ const LarkThreadRecordSchema = lazyZodSchema(() =>
     botId: z.string(),
     createdAt: z.number(),
     updatedAt: z.number(),
-    lastHandledCreateTime: z.string().optional()
+    lastHandledCreateTime: z.string().optional(),
+    direct: z.boolean().optional()
   })
 )
 

@@ -62,7 +62,7 @@ export function resolveLarkDeliveryTarget(
         botName,
         chatId: thread.chatId,
         replyToMessageId: thread.rootMessageId,
-        isGroup: true
+        isGroup: !thread.direct
       }
     : { appId, botName, chatId: parsed.containerId, isGroup: false }
 }
@@ -158,7 +158,7 @@ export async function deliverLarkMessage(
   options: LarkSendOptions = {}
 ): Promise<{ messageId: string }> {
   const replyToMessageId = target.replyToMessageId
-  if (!target.isGroup || !replyToMessageId) {
+  if (!replyToMessageId) {
     return client.sendMessage({
       receiveIdType: target.receiveIdType ?? 'chat_id',
       receiveId: target.chatId,

@@ -153,6 +153,7 @@ export class LarkStateStore {
     rootMessageId: string
     chatId: string
     botId: string
+    direct?: boolean
     now?: number
   }): void {
     const { now = Date.now(), ...fields } = input
