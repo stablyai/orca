@@ -5,7 +5,7 @@ import { loadLarkChatMembers, type LarkChatClient, type LarkChatNames } from './
 import type { LarkInboundMessageEvent } from './lark-ws-events'
 
 const NAMES_MAX_AGE_MS = 60_000
-const NAMES_WAIT_MS = 2_000
+export const NAMES_WAIT_MS = 2_000
 const MAX_NOTED_MENTIONS = 20
 const NOBODY: LarkChatNames = new Map()
 
@@ -35,13 +35,17 @@ export type LarkMentionPlace =
   | { openId: string }
 
 /** Who can be tagged there; nobody when Lark takes too long, so an answer never waits on it. */
-async function namesAt(client: LarkChatClient, place: LarkMentionPlace): Promise<LarkChatNames> {
+export async function larkNamesAt(
+  client: LarkChatClient,
+  place: LarkMentionPlace,
+  waitMs = NAMES_WAIT_MS
+): Promise<LarkChatNames> {
   if ('openId' in place || place.receiveIdType === 'open_id') {
     return new Map([['openId' in place ? place.openId : place.chatId, '']])
   }
   let timer: ReturnType<typeof setTimeout> | undefined
   const tooLong = new Promise<LarkChatNames>((resolve) => {
-    timer = setTimeout(resolve, NAMES_WAIT_MS, NOBODY)
+    timer = setTimeout(resolve, waitMs, NOBODY)
   })
   const names = loadLarkChatMembers(client, place.chatId, NAMES_MAX_AGE_MS)
   return Promise.race([names, tooLong]).finally(() => clearTimeout(timer))
@@ -60,7 +64,7 @@ export async function larkMentionText(
     return { markdown: text, message: text, plain: text }
   }
   const [names, outsideCode, outsideAll] = await Promise.all([
-    namesAt(client, place),
+    larkNamesAt(client, place),
     blankMarkdown(text, MARKDOWN_CODE),
     blankMarkdown(text, NOT_OWN_WORDS)
   ])

@@ -37,7 +37,7 @@ import { shouldMountUpdateCardForStatus } from './root-surfaces/update-notificat
 import { useLazyModalMounts } from './root-surfaces/use-lazy-modal-mounts'
 import { AppNotificationCards } from './root-surfaces/AppNotificationCards'
 import { WorktreeJumpPalette } from '@/components/worktree-jump/worktree-jump-palette-preload'
-import { NewWorkspaceComposerModal } from '@/components/new-workspace/composer/new-workspace-composer-modal-preload'
+import { NewWorkspaceComposerSurface } from './root-surfaces/NewWorkspaceComposerSurface'
 import { WorkspaceDialogLoading } from './root-surfaces/WorkspaceDialogLoading'
 import { useWorkspaceDialogPreloads } from './root-surfaces/use-workspace-dialog-preloads'
 import { AiVaultSessionHistoryDialog } from '../components/right-sidebar/ai-vault/session-list/agent-session-history-dialog-preload'
@@ -155,9 +155,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
       ) : null}
       {activeModal === 'new-workspace-composer' ? (
         <ModalBoundary boundaryId="modal.new-workspace-composer" resetKey>
-          <Suspense fallback={<WorkspaceDialogLoading modal="new-workspace-composer" />}>
-            <NewWorkspaceComposerModal />
-          </Suspense>
+          <NewWorkspaceComposerSurface />
         </ModalBoundary>
       ) : null}
       <Suspense fallback={null}>
