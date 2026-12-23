@@ -17,19 +17,16 @@ const SERVICE_SOURCE = [
 
 function createHost(
   listed: string[],
-  onRead: (filePath: string) => void = () => {}
+  siblings: Record<string, string> = { [SERVICE_PATH]: SERVICE_SOURCE }
 ): DefinitionSearchHost & { searchFiles: ReturnType<typeof vi.fn> } {
   const files: Record<string, string> = {
     [MAIN_PATH]: 'package user\nfunc boot() UserService { return UserService{} }\n',
-    [SERVICE_PATH]: SERVICE_SOURCE
+    ...siblings
   }
   const searchFiles = vi.fn(async () => ({ files: [], totalMatches: 0, truncated: false }))
   return {
     searchFiles,
-    readFile: async (filePath) => {
-      onRead(filePath)
-      return files[filePath] ? { content: files[filePath] } : null
-    },
+    readFile: async (filePath) => (files[filePath] ? { content: files[filePath] } : null),
     pathsExist: async (paths) => paths.map((filePath) => filePath in files),
     listDir: async () => listed.map((name) => ({ name, isDirectory: false }))
   }
@@ -90,5 +87,29 @@ describe('Go same-package sibling hover with snake_case filenames', () => {
     expect(hover?.locationLabel).toBe('pkg/user/user_service.go:3')
     expect(readPaths.length).toBeGreaterThan(0)
     expect(readPaths.every((filePath) => filePath === SERVICE_PATH)).toBe(true)
+  })
+
+  it('reads user_service.go before the partial match service.go', async () => {
+    const host = createHost(['main.go', 'service.go', 'user_service.go'], {
+      '/repo/pkg/user/service.go': 'package user\ntype Service struct{}\n',
+      [SERVICE_PATH]: SERVICE_SOURCE
+    })
+    const readFile = vi.spyOn(host, 'readFile')
+
+    const hover = await hoverUserService(host)
+
+    expect(hover?.locationLabel).toBe('pkg/user/user_service.go:3')
+    expect(readFile).not.toHaveBeenCalledWith('/repo/pkg/user/service.go')
+  })
+
+  it('falls back to user.go when user_service.go does not declare the type', async () => {
+    const host = createHost(['main.go', 'user.go', 'user_service.go'], {
+      '/repo/pkg/user/user.go': SERVICE_SOURCE,
+      [SERVICE_PATH]: 'package user\nfunc helper() {}\n'
+    })
+
+    const hover = await hoverUserService(host)
+
+    expect(hover?.locationLabel).toBe('pkg/user/user.go:3')
   })
 })
