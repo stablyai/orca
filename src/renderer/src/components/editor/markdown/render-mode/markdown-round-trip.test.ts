@@ -88,7 +88,9 @@ describe('rich markdown round trip', () => {
     ['./Setup Guide.md', './Setup%20Guide.md'],
     ['./Setup Guide).md', './Setup%20Guide\\).md'],
     ['./Setup (draft).md', './Setup%20(draft).md'],
-    ['./Setup\\\\(draft).md', './Setup\\\\(draft).md']
+    ['./Setup\\\\(draft).md', './Setup\\\\(draft).md'],
+    // Why: a Windows folder link's final backslash escaped the closing paren, so the saved link read back as text.
+    ['.\\docs\\\\', '.\\docs\\\\']
   ])('saves a link to %s as a destination that reads back', (href, saved) => {
     expect(roundTripMarkdown(`See [the guide](<${href}>).`)).toBe(`See [the guide](${saved}).`)
     expect(roundTripMarkdown(`See [the guide](${saved}).`)).toBe(`See [the guide](${saved}).`)
