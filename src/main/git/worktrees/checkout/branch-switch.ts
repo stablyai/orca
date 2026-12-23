@@ -48,8 +48,8 @@ function filesLeftBehindMessage(branch: string, skippedPaths: readonly string[])
 }
 
 function overwrittenFilesMessage(paths: readonly string[]): string {
-  const files = paths.length === 1 ? paths[0] : `${paths.length} files (${paths[0]} and others)`
-  return `Move or delete ${files} before switching branches. The branch you are switching to has its own copy and would replace it.`
+  const location = paths.length === 1 ? paths[0] : `${paths[0]} and other paths`
+  return `Switching branches would replace or delete files Git isn't tracking at ${location}. Move or delete those files, then switch.`
 }
 
 /** Git's own progress lines on stderr; never the reason a switch reported an error. */

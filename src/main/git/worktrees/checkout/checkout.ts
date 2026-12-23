@@ -30,7 +30,7 @@ export async function checkoutBranch(
   // Why --no-overwrite-ignore: the switch guard reads status, which never lists ignored files (a local `.env`).
   const args =
     creation?.kind === 'new'
-      ? ['checkout', '--no-overwrite-ignore', '--no-track', '-b', branch, '--']
+      ? ['checkout', '--no-track', '-b', branch, '--']
       : creation?.kind === 'remote'
         ? ['checkout', '--no-overwrite-ignore', '--track', '-b', branch, creation.startPoint, '--']
         : [

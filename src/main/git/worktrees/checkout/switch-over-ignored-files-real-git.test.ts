@@ -63,7 +63,7 @@ describe('switching to a branch that tracks a path ignored here', () => {
 
     await expect(switchToFeat()).rejects.toThrow(
       new BranchSwitchRefusedError(
-        `Move or delete ${named} before switching branches. The branch you are switching to has its own copy and would replace it.`
+        `Switching branches would replace or delete files Git isn't tracking at ${named}. Move or delete those files, then switch.`
       )
     )
     expect(git('branch', '--show-current')).toBe('main')
