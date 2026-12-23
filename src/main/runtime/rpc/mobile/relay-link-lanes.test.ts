@@ -64,6 +64,21 @@ describe('a client that misuses its lanes', () => {
     expect(back.signedIn).toBe(true)
   })
 
+  it('a lane whose owner fails on hearing it closed leaves an error in the log and nothing uncaught', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const host = startShareHostWiring(cleanups)
+    const link = await linkOf(host, await host.share('bot-1', 'ann'))
+    const failure = new Error('listener failed')
+    link.signIn(await host.share('bot-2', 'ann'), () => {
+      throw failure
+    })
+    await settle()
+    host.wiring.closeLanes()
+    await settle()
+    expect(logged).toHaveBeenCalledWith(expect.any(String), failure)
+    logged.mockRestore()
+  })
+
   it('a closed lane takes nothing more to send', async () => {
     const host = startShareHostWiring(cleanups)
     const link = await linkOf(host, await host.share('bot-1', 'ann'))

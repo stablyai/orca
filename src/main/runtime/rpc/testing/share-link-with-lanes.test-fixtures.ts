@@ -136,7 +136,7 @@ export function startShareHostWiring(cleanups: (() => void)[], takesLanes = () =
     channel.start()
 
     /** A lane signed in on as `signer`, noting what arrives in order: a text, or a binary's length. */
-    const signIn = (signer: ShareDevice) => {
+    const signIn = (signer: ShareDevice, onFailed: () => void = () => {}) => {
       const lane: { signedIn: boolean; failed: string | null; received: (string | number)[] } = {
         signedIn: false,
         failed: null,
@@ -162,7 +162,10 @@ export function startShareHostWiring(cleanups: (() => void)[], takesLanes = () =
           onText: (text) => void lane.received.push(text),
           onBinary: (bytes) => void lane.received.push(bytes.byteLength),
           onAnswer: () => {},
-          onFailed: (error) => void (lane.failed = error.message)
+          onFailed: (error) => {
+            lane.failed = error.message
+            onFailed()
+          }
         }
       )
       start()
