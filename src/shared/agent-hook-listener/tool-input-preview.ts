@@ -1,78 +1,93 @@
+import { isRecord } from '../agent-status/child-work/agent-status-child-work-value-guards'
+import { beginPatchFirstPath } from '../native-chat/tools/native-chat-begin-patch'
 import type { ToolSnapshot } from './listener-event'
 
-const TOOL_INPUT_KEYS_BY_TOOL: Record<string, readonly string[]> = {
-  Read: ['file_path', 'filePath', 'path'],
-  Write: ['file_path', 'filePath', 'path'],
-  Create: ['file_path', 'filePath', 'path'],
-  Edit: ['file_path', 'filePath', 'path'],
-  Execute: ['command'],
-  MultiEdit: ['file_path', 'filePath', 'path'],
-  NotebookEdit: ['file_path', 'filePath', 'path'],
-  Bash: ['command'],
-  Glob: ['pattern'],
-  Grep: ['pattern'],
-  WebFetch: ['url'],
-  WebSearch: ['query'],
-  FetchUrl: ['url'],
-  read_file: ['file_path', 'path'],
-  write_file: ['file_path', 'path'],
-  read_many_files: ['file_path', 'paths', 'path'],
-  edit_file: ['file_path', 'path'],
-  replace: ['file_path', 'path'],
-  run_shell_command: ['command'],
-  run_command: ['CommandLine', 'command', 'cmd'],
-  glob: ['pattern'],
-  search_file_content: ['pattern'],
-  web_fetch: ['url'],
-  google_web_search: ['query'],
-  exec_command: ['cmd', 'command'],
-  shell_command: ['cmd', 'command'],
-  run_terminal_cmd: ['command'],
-  // Grok maps Bash/Edit/Write to these snake_case tools; retain their input previews.
-  run_terminal_command: ['command'],
-  search_replace: ['file_path', 'path', 'filePath'],
-  write_to_file: ['TargetFile', 'path', 'file_path'],
-  execute_code: ['code', 'command', 'cmd'],
-  apply_patch: ['path', 'file_path'],
-  view_image: ['path', 'file_path'],
-  AskUser: ['question', 'prompt', 'message'],
-  ask_user: ['question', 'prompt', 'message'],
-  AskUserQuestion: ['questions', 'question', 'prompt', 'message'],
-  ask_user_question: ['questions', 'question', 'prompt', 'message'],
-  bash: ['command'],
-  powershell: ['command'],
-  create: ['path', 'file_path'],
-  read: ['path', 'file_path'],
-  write: ['path', 'file_path'],
-  edit: ['path', 'file_path'],
-  view: ['path', 'file_path'],
-  grep: ['pattern'],
-  web_search: ['query'],
-  fetch_content: ['url'],
-  terminal: ['command'],
-  patch: ['path', 'file_path'],
-  search_files: ['query', 'pattern', 'path'],
-  browser_navigate: ['url'],
-  browser_click: ['target', 'selector', 'text'],
-  browser_type: ['text', 'target', 'selector'],
-  session_search: ['query'],
-  skill_manage: ['action', 'name', 'file_path'],
-  delegate_task: ['task', 'prompt', 'description'],
-  view_file: ['AbsolutePath', 'path', 'file_path'],
-  replace_file_content: ['TargetFile', 'path', 'file_path'],
-  multi_replace_file_content: ['TargetFile', 'path', 'file_path'],
-  list_dir: ['DirectoryPath', 'path'],
-  find_by_name: ['SearchDirectory', 'Pattern', 'query'],
-  grep_search: ['SearchPath', 'Query', 'query', 'pattern'],
-  search_web: ['query'],
-  read_url_content: ['Url', 'url'],
-  manage_task: ['TaskId', 'Action'],
-  schedule: ['Prompt', 'DurationSeconds', 'CronExpression'],
-  ask_question: ['question', 'questions'],
-  ask_permission: ['Action', 'Target', 'Reason'],
-  spawn_subagent: ['prompt', 'description', 'subagent_type'],
-  open_page: ['url']
-}
+// Why a Map: tool names are untrusted, so 'toString' or '__proto__' must not resolve to Object.prototype members.
+const TOOL_INPUT_KEYS_BY_TOOL: ReadonlyMap<string, readonly string[]> = new Map(
+  Object.entries({
+    Read: ['file_path', 'filePath', 'path'],
+    Write: ['file_path', 'filePath', 'path'],
+    Create: ['file_path', 'filePath', 'path'],
+    Edit: ['file_path', 'filePath', 'path'],
+    Execute: ['command'],
+    MultiEdit: ['file_path', 'filePath', 'path'],
+    NotebookEdit: ['notebook_path', 'file_path', 'filePath', 'path'],
+    Bash: ['command'],
+    Glob: ['pattern'],
+    Grep: ['pattern'],
+    WebFetch: ['url'],
+    WebSearch: ['query'],
+    FetchUrl: ['url'],
+    // Kimi Code; lookups are case-sensitive, so FetchURL needs its own entry beside Droid's FetchUrl.
+    FetchURL: ['url'],
+    ReadMediaFile: ['path'],
+    read_file: ['file_path', 'path'],
+    write_file: ['file_path', 'path'],
+    read_many_files: ['file_path', 'paths', 'path'],
+    edit_file: ['file_path', 'path'],
+    replace: ['file_path', 'path'],
+    run_shell_command: ['command'],
+    run_command: ['CommandLine', 'command', 'cmd'],
+    glob: ['pattern'],
+    search_file_content: ['pattern'],
+    web_fetch: ['url'],
+    google_web_search: ['query'],
+    exec_command: ['cmd', 'command'],
+    shell_command: ['cmd', 'command'],
+    run_terminal_cmd: ['command'],
+    // Grok maps Bash/Edit/Write to these snake_case tools; retain their input previews.
+    run_terminal_command: ['command'],
+    search_replace: ['file_path', 'path', 'filePath'],
+    write_to_file: ['TargetFile', 'path', 'file_path'],
+    execute_code: ['code', 'command', 'cmd'],
+    apply_patch: ['path', 'file_path'],
+    view_image: ['path', 'file_path'],
+    AskUser: ['question', 'prompt', 'message'],
+    ask_user: ['question', 'prompt', 'message'],
+    AskUserQuestion: ['questions', 'question', 'prompt', 'message'],
+    ask_user_question: ['questions', 'question', 'prompt', 'message'],
+    request_user_input: ['questions'],
+    bash: ['command'],
+    powershell: ['command'],
+    create: ['path', 'file_path'],
+    read: ['path', 'file_path'],
+    write: ['path', 'file_path'],
+    edit: ['path', 'file_path'],
+    view: ['path', 'file_path'],
+    grep: ['pattern'],
+    rg: ['pattern'],
+    str_replace_editor: ['path', 'file_path'],
+    web_search: ['query'],
+    fetch_content: ['url'],
+    terminal: ['command'],
+    patch: ['path', 'file_path'],
+    search_files: ['query', 'pattern', 'path'],
+    browser_navigate: ['url'],
+    browser_click: ['target', 'selector', 'text'],
+    browser_type: ['text', 'target', 'selector'],
+    session_search: ['query'],
+    skill_manage: ['action', 'name', 'file_path'],
+    // Claude Code's Skill and Qwen Code's skill send `skill`; Gemini's activate_skill sends `name`.
+    Skill: ['skill'],
+    skill: ['skill'],
+    activate_skill: ['name'],
+    delegate_task: ['task', 'prompt', 'description'],
+    view_file: ['AbsolutePath', 'path', 'file_path'],
+    replace_file_content: ['TargetFile', 'path', 'file_path'],
+    multi_replace_file_content: ['TargetFile', 'path', 'file_path'],
+    list_dir: ['DirectoryPath', 'path'],
+    find_by_name: ['SearchDirectory', 'Pattern', 'query'],
+    grep_search: ['SearchPath', 'Query', 'query', 'pattern'],
+    search_web: ['query'],
+    read_url_content: ['Url', 'url'],
+    manage_task: ['TaskId', 'Action'],
+    schedule: ['Prompt', 'DurationSeconds', 'CronExpression'],
+    ask_question: ['question', 'questions'],
+    ask_permission: ['Action', 'Target', 'Reason'],
+    spawn_subagent: ['prompt', 'description', 'subagent_type'],
+    open_page: ['url']
+  })
+)
 
 const FALLBACK_TOOL_INPUT_KEYS = [
   'command',
@@ -100,6 +115,21 @@ const FALLBACK_TOOL_INPUT_KEYS = [
   'Prompt'
 ] as const
 
+/** Claude AskUserQuestion, Grok ask_user_question and Codex request_user_input send `questions: [{ question }]`, not a string. */
+function readQuestionsPreview(value: unknown): string | undefined {
+  if (!Array.isArray(value)) {
+    return undefined
+  }
+  const questions: string[] = []
+  for (const item of value) {
+    const question = isRecord(item) ? item.question : undefined
+    if (typeof question === 'string' && question.trim().length > 0) {
+      questions.push(question.trim())
+    }
+  }
+  return questions.length > 0 ? questions.join(', ') : undefined
+}
+
 export function deriveToolInputPreview(
   toolName: string | undefined,
   toolInput: unknown
@@ -113,7 +143,7 @@ export function deriveToolInputPreview(
   if (!toolName) {
     return undefined
   }
-  const keys = TOOL_INPUT_KEYS_BY_TOOL[toolName]
+  const keys = TOOL_INPUT_KEYS_BY_TOOL.get(toolName)
   if (!keys) {
     return undefined
   }
@@ -123,8 +153,15 @@ export function deriveToolInputPreview(
     if (typeof value === 'string' && value.trim().length > 0) {
       return value
     }
+    const questions = key === 'questions' ? readQuestionsPreview(value) : undefined
+    if (questions !== undefined) {
+      return questions
+    }
   }
-  return undefined
+  // Codex apply_patch hooks send the whole patch envelope as `command`.
+  return toolName === 'apply_patch' && typeof record.command === 'string'
+    ? (beginPatchFirstPath(record.command) ?? undefined)
+    : undefined
 }
 
 export function deriveFallbackToolInputPreview(toolInput: unknown): string | undefined {

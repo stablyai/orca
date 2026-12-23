@@ -1,17 +1,22 @@
-import type { PRCheckRunDetails } from '../../../../shared/github/check-types'
-import { ghExecFileAsync, acquire, release, type LocalGitExecOptions } from '../../gh-utils'
-import { resolveGitHubRepoExecution, type GitHubApiRepository } from '../../github-api-repository'
+import type { PRCheckRunDetails } from '../../../../shared/github/checks/check-types'
+import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
+import { acquire, release } from '../../execution/github-operation-slots'
+import type { LocalGitExecOptions } from '../../repositories/github-repository-identity'
+import { resolveGitHubRepoExecution } from '../../repositories/github-api-repository'
+import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
 import {
   GITHUB_CHECK_DETAILS_HOST_TIMEOUT_MS,
   GITHUB_CHECK_DETAILS_TIMEOUT_MESSAGE
-} from '../../../../shared/github/check-details-deadline'
+} from '../../../../shared/github/checks/check-details-deadline'
 import type { GhExecOptions } from './../github-exec-scope'
 import {
   nullableString,
   mapCheckAnnotations,
   mapWorkflowJobs,
-  getWorkflowRunIdFromCheckRun
+  getWorkflowRunIdFromCheckRun,
+  parseActionsJobId
 } from './check-detail-field-mapping'
+import { readWorkflowJobs } from './check-workflow-jobs'
 import {
   createCheckDetailsAbortError,
   rethrowCheckDetailsAbort,
@@ -23,6 +28,8 @@ import {
   runCheckDetailsCall
 } from './check-details-admission-lifetime'
 import { snapshotCheckJobLogExecution } from './check-job-log-execution'
+import { isCheckRunsPermissionDenied } from './rest-pr-check-pages'
+
 export async function getPRCheckDetails(
   repoPath: string,
   args: {
@@ -80,11 +87,20 @@ export async function getPRCheckDetails(
     let checkRun: Record<string, unknown> | null = null
     let output: Record<string, unknown> | null = null
     let annotations: PRCheckRunDetails['annotations'] = []
+    let checkRunReadRefused = false
     if (args.checkRunId) {
-      const { stdout } = await fetchMetadata([
-        'api',
-        `repos/${ownerRepo.owner}/${ownerRepo.repo}/check-runs/${args.checkRunId}`
-      ])
+      const checkRunPath = `repos/${ownerRepo.owner}/${ownerRepo.repo}/check-runs/${args.checkRunId}`
+      const { stdout } = await fetchMetadata(['api', checkRunPath]).catch((err: unknown) => {
+        if (!isCheckRunsPermissionDenied(err)) {
+          throw err
+        }
+        // Why: fine-grained tokens can't read check runs, but a job's id is its check run's id.
+        checkRunReadRefused = true
+        return fetchMetadata([
+          'api',
+          `repos/${ownerRepo.owner}/${ownerRepo.repo}/actions/jobs/${args.checkRunId}`
+        ])
+      })
       const parsed: unknown = JSON.parse(stdout)
       checkRun =
         parsed && typeof parsed === 'object' && !Array.isArray(parsed)
@@ -94,7 +110,10 @@ export async function getPRCheckDetails(
         checkRun?.output && typeof checkRun.output === 'object'
           ? Object.fromEntries(Object.entries(checkRun.output))
           : null
-      if (checkRun?.status !== 'completed' || output?.annotations_count !== 0) {
+      if (
+        !checkRunReadRefused &&
+        (checkRun?.status !== 'completed' || output?.annotations_count !== 0)
+      ) {
         try {
           const annotationsResult = await fetchMetadata([
             'api',
@@ -110,14 +129,23 @@ export async function getPRCheckDetails(
     }
 
     const workflowRunId = args.workflowRunId ?? getWorkflowRunIdFromCheckRun(checkRun)
+    const detailsUrl = nullableString(checkRun?.details_url) ?? args.url ?? null
     let jobs: PRCheckRunDetails['jobs'] = []
     if (workflowRunId) {
       try {
-        const { stdout } = await fetchMetadata([
-          'api',
-          `repos/${ownerRepo.owner}/${ownerRepo.repo}/actions/runs/${workflowRunId}/jobs?per_page=100`
-        ])
-        jobs = mapWorkflowJobs(JSON.parse(stdout), args.checkName)
+        // Why: a refused check-run read already fetched the opened job itself.
+        jobs = checkRunReadRefused
+          ? mapWorkflowJobs({ jobs: [checkRun] })
+          : await readWorkflowJobs(
+              async (path) => JSON.parse((await fetchMetadata(['api', path])).stdout),
+              `repos/${ownerRepo.owner}/${ownerRepo.repo}`,
+              workflowRunId,
+              {
+                checkRunId: args.checkRunId,
+                checkName: args.checkName,
+                linkedJobId: parseActionsJobId(detailsUrl, workflowRunId)
+              }
+            )
         await waitPrevious()
         await attachFailedJobLogTails(jobs, ownerRepo, ghOptions, {
           deadlineAt,
@@ -136,7 +164,7 @@ export async function getPRCheckDetails(
       status: nullableString(checkRun?.status),
       conclusion: nullableString(checkRun?.conclusion),
       url: nullableString(checkRun?.html_url) ?? args.url ?? null,
-      detailsUrl: nullableString(checkRun?.details_url) ?? args.url ?? null,
+      detailsUrl,
       startedAt: nullableString(checkRun?.started_at),
       completedAt: nullableString(checkRun?.completed_at),
       title: nullableString(output?.title),

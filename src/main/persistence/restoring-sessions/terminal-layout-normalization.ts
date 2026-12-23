@@ -2,23 +2,23 @@ import { randomUUID } from 'node:crypto'
 import type {
   TerminalLayoutSnapshot,
   TerminalPaneLayoutNode
-} from '../../../shared/terminal-tab-types'
-import { isTerminalLeafId } from '../../../shared/stable-pane-id'
+} from '../../../shared/workspace-layout/terminal-tab-types'
+import { isTerminalLeafId } from '../../../shared/workspace-layout/stable-pane-id'
 import {
   collectLayoutLeafIdsInOrder,
   firstLayoutLeafId
-} from '../../../shared/workspace-layout/terminal-pane-tree'
-
-export {
-  collectLayoutLeafIdsInOrder,
-  firstLayoutLeafId,
-  layoutContainsLeafId
-} from '../../../shared/workspace-layout/terminal-pane-tree'
+} from '../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 
 export type LayoutLeafNormalization = {
   snapshot: TerminalLayoutSnapshot
   changed: boolean
   leafIdByInputLeafId: Map<string, string>
+}
+
+const normalizedSnapshots = new WeakSet<TerminalLayoutSnapshot>()
+
+export function isNormalizedTerminalLayoutSnapshot(snapshot: TerminalLayoutSnapshot): boolean {
+  return normalizedSnapshots.has(snapshot)
 }
 
 export function collectLayoutLeafCounts(
@@ -118,6 +118,7 @@ export function normalizeTerminalLayoutSnapshotForPersistence(
 ): LayoutLeafNormalization {
   const inputRoot = snapshot.root
   if (!inputRoot) {
+    normalizedSnapshots.add(snapshot)
     return { snapshot, changed: false, leafIdByInputLeafId: new Map() }
   }
   let changed = false
@@ -205,6 +206,7 @@ export function normalizeTerminalLayoutSnapshotForPersistence(
     expandedLeafId !== snapshot.expandedLeafId ||
     chatLeafId !== (snapshot.chatLeafId ?? null)
   if (!changed && !recordsChanged && !metadataChanged) {
+    normalizedSnapshots.add(snapshot)
     return { snapshot, changed: false, leafIdByInputLeafId }
   }
   const {
@@ -215,18 +217,20 @@ export function normalizeTerminalLayoutSnapshotForPersistence(
     chatLeafId: _oldChatLeafId,
     ...snapshotWithoutLeafRecords
   } = snapshot
+  const normalizedSnapshot: TerminalLayoutSnapshot = {
+    ...snapshotWithoutLeafRecords,
+    root,
+    activeLeafId,
+    expandedLeafId,
+    ...(chatLeafId ? { chatLeafId } : {}),
+    ...(ptyIdsByLeafId ? { ptyIdsByLeafId } : {}),
+    ...(buffersByLeafId ? { buffersByLeafId } : {}),
+    ...(scrollbackRefsByLeafId ? { scrollbackRefsByLeafId } : {}),
+    ...(titlesByLeafId ? { titlesByLeafId } : {})
+  }
+  normalizedSnapshots.add(normalizedSnapshot)
   return {
-    snapshot: {
-      ...snapshotWithoutLeafRecords,
-      root,
-      activeLeafId,
-      expandedLeafId,
-      ...(chatLeafId ? { chatLeafId } : {}),
-      ...(ptyIdsByLeafId ? { ptyIdsByLeafId } : {}),
-      ...(buffersByLeafId ? { buffersByLeafId } : {}),
-      ...(scrollbackRefsByLeafId ? { scrollbackRefsByLeafId } : {}),
-      ...(titlesByLeafId ? { titlesByLeafId } : {})
-    },
+    snapshot: normalizedSnapshot,
     changed: true,
     leafIdByInputLeafId
   }

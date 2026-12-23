@@ -1,6 +1,6 @@
 import type { RefinementCtx } from 'zod'
 import { isPluginCommandAliasActionId } from '../contributions/plugin-command-actions'
-import { getKeybindingConflictIdentity } from '../../keybindings'
+import { getKeybindingConflictIdentity } from '../../keybindings/matching-key'
 import {
   PLUGIN_EVENT_CAPABILITY,
   type PluginEventName
@@ -15,19 +15,26 @@ type ContributionValidationManifest = {
   main?: string
   contributes: {
     panels: IdentifiedContribution[]
-    commands: (IdentifiedContribution & { action?: string; when?: 'global' | 'workspace' })[]
+    commands: (IdentifiedContribution & {
+      action?: string
+      replaces?: string
+      when?: 'global' | 'workspace'
+    })[]
     events: { on: PluginEventName }[]
+    hooks: { event: string }[]
     languagePacks: { locale: string }[]
     keybindings: { command: string; key: string; when?: 'global' | 'workspace' }[]
     vmRecipes: PathContribution[]
     themes: IdentifiedContribution[]
     terminalThemes: IdentifiedContribution[]
     iconThemes: IdentifiedContribution[]
+    fonts: { family: string }[]
     syntaxes: (IdentifiedContribution & PluginFileMatch & { scopeName: string })[]
     customEditors: (IdentifiedContribution & PluginFileMatch)[]
     newFiles: IdentifiedContribution[]
     settings: { key: string }[]
     statusBarItems: { id: string; command?: string }[]
+    mcpServers: { name: string }[]
   }
   capabilities: { kind: string }[]
 }
@@ -113,6 +120,13 @@ export function validatePluginManifestContributions(
     ctx
   )
   rejectDuplicateValues(
+    manifest.contributes.fonts.map((font) => font.family.toLowerCase()),
+    String,
+    'fonts',
+    'font family',
+    ctx
+  )
+  rejectDuplicateValues(
     manifest.contributes.settings.map((setting) => setting.key),
     String,
     'settings',
@@ -129,6 +143,13 @@ export function validatePluginManifestContributions(
       message: 'needs the "settings:own" capability, which is how the plugin reads them'
     })
   }
+  rejectDuplicateValues(
+    manifest.contributes.mcpServers.map((server) => server.name),
+    String,
+    'mcpServers',
+    'MCP server name',
+    ctx
+  )
   rejectDuplicateValues(
     manifest.contributes.vmRecipes,
     (entry) => (entry as PathContribution).path,
@@ -162,6 +183,7 @@ export function validatePluginManifestContributions(
       })
     }
   }
+  validateCommandReplacements(manifest.contributes.commands, ctx)
   for (const [index, keybinding] of manifest.contributes.keybindings.entries()) {
     const command = commands.get(keybinding.command)
     if (!command) {
@@ -192,6 +214,20 @@ export function validatePluginManifestContributions(
       message: 'required when contributes.commands contains a worker command'
     })
   }
+  rejectDuplicateValues(
+    manifest.contributes.hooks.map((hook) => hook.event),
+    String,
+    'hooks',
+    'hook',
+    ctx
+  )
+  if (!manifest.main && manifest.contributes.hooks.length > 0) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['main'],
+      message: 'required when contributes.hooks is non-empty'
+    })
+  }
   if (!manifest.main && manifest.contributes.events.length > 0) {
     ctx.addIssue({
       code: 'custom',
@@ -201,12 +237,49 @@ export function validatePluginManifestContributions(
   }
   for (const [index, subscription] of manifest.contributes.events.entries()) {
     const required = PLUGIN_EVENT_CAPABILITY[subscription.on]
-    if (!manifest.capabilities.some((capability) => capability.kind === required)) {
+    if (
+      required !== null &&
+      !manifest.capabilities.some((capability) => capability.kind === required)
+    ) {
       ctx.addIssue({
         code: 'custom',
         path: ['contributes', 'events', index, 'on'],
         message: `${subscription.on} requires the ${required} capability`
       })
     }
+  }
+}
+
+/** A replacement runs worker code in place of a built-in, so it cannot also be a built-in alias. */
+function validateCommandReplacements(
+  commands: readonly { replaces?: string; action?: string }[],
+  ctx: RefinementCtx
+): void {
+  const replaced = new Set<string>()
+  for (const [index, command] of commands.entries()) {
+    if (command.replaces === undefined) {
+      continue
+    }
+    const path = ['contributes', 'commands', index, 'replaces']
+    if (!isPluginCommandAliasActionId(command.replaces)) {
+      ctx.addIssue({
+        code: 'custom',
+        path,
+        message: `unknown built-in action: ${command.replaces}`
+      })
+    } else if (command.action !== undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path,
+        message: 'a replacing command runs the worker; drop action'
+      })
+    } else if (replaced.has(command.replaces)) {
+      ctx.addIssue({
+        code: 'custom',
+        path,
+        message: `another command already replaces ${command.replaces}`
+      })
+    }
+    replaced.add(command.replaces)
   }
 }

@@ -1,48 +1,87 @@
-import { startAndroidForegroundPushPresentation } from '../src/notifications/android-foreground-push'
-import { registerPushDismissalTask } from '../src/notifications/push-background-dismissal'
-import { readNativeNotificationData } from '../src/notifications/native-notification-data'
-import { setNotificationViewingWorkspace } from '../src/notifications/notification-viewing-policy'
-import { useCallback, useEffect } from 'react'
+import { startAndroidForegroundPushPresentation } from '../src/notifications/foreground-delivery/android-foreground-push'
+import { registerPushDismissalTask } from '../src/notifications/dismissal/push-background-dismissal'
+import { readNativeNotificationData } from '../src/notifications/payload-identity/native-notification-data'
+import {
+  notificationViewingOfRoute,
+  setNotificationViewingWorkspace
+} from '../src/notifications/delivery-policy/notification-viewing-policy'
+import { useCallback, useEffect, useRef } from 'react'
 import { View } from 'react-native'
-import { Stack, useGlobalSearchParams, usePathname } from 'expo-router'
+import {
+  Stack,
+  ThemeProvider,
+  useGlobalSearchParams,
+  usePathname,
+  type ErrorBoundaryProps
+} from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import * as SplashScreen from 'expo-splash-screen'
 import * as Notifications from 'expo-notifications'
-import { colors } from '../src/theme/mobile-theme'
-import { startMobileAppearance } from '../src/theme/mobile-appearance'
-import { themedStyleSheet } from '../src/theme/themed-styles'
-import { useMobileColorScheme } from '../src/theme/use-mobile-color-scheme'
-import { OrcaLogo } from '../src/components/OrcaLogo'
-import { RpcClientProvider } from '../src/transport/client-context'
-import { getNotificationNavigationTarget } from '../src/notifications/notification-routing'
-import { useOpenNotificationRoute } from '../src/notifications/use-open-notification-route'
+import { APPEARANCE_STORAGE_KEY, startMobileAppearance } from '../src/theme/mobile-appearance'
+import { themedStyleSheet, useThemedStyles } from '../src/theme/themed-styles'
+import { useMobileColorScheme, useMobileColors } from '../src/theme/use-mobile-color-scheme'
+import { navigationThemeForScheme } from '../src/theme/navigation-theme'
+import { OrcaLogo } from '../src/components/icons/OrcaLogo'
+import { RpcClientProvider } from '../src/transport/connection/client-context'
+import { OrcaQueryProvider } from '../src/query/orca-query-provider'
+import { getNotificationNavigationTarget } from '../src/notifications/navigation/notification-routing'
+import { useOpenNotificationRoute } from '../src/notifications/navigation/use-open-notification-route'
 import {
   isRemotePushTrigger,
   pushNotificationRouteData,
   foregroundNotificationBehavior
-} from '../src/notifications/push-receive'
+} from '../src/notifications/foreground-delivery/push-receive'
 import { startPushTokenSync } from '../src/notifications/push-registration'
-import { ensureDesktopNotificationChannel } from '../src/notifications/desktop-notification-channel'
-import { loadHostCatalog } from '../src/transport/host-store'
+import { ensureDesktopNotificationChannel } from '../src/notifications/foreground-delivery/desktop-notification-channel'
+import { loadHostCatalog } from '../src/host-catalog/host-store'
 import { usePairingLinks } from '../src/navigation/use-pairing-links'
 import { useIncomingShareIntake } from '../src/share/use-incoming-share-intake'
+import { readWorkspaceRouteExecutionHost } from '../src/navigation/route-param-reader'
 import { consumeInitialLaunchIntent } from '../src/navigation/initial-launch-intent'
-import { recoverMobileRelayPairing } from '../src/transport/mobile-relay-pairing-recovery'
-import { appUpdateChecker } from '../src/app-update/app-update-runtime'
+import { recoverMobileRelayPairing } from '../src/pairing/mobile-relay-pairing-recovery'
+import { appUpdateChecker, isRetiredGithubAndroidApp } from '../src/app-update/app-update-runtime'
+import { AppMoveScreen } from '../src/app-move/AppMoveScreen'
 import { SideSafeArea } from '../src/layout/side-safe-area'
+import { useBelowTopBarGestureResponseDistance } from '../src/navigation/below-top-bar-gesture-response-distance'
+import { BotLinkRouter } from '../src/bots/BotLinkRouter'
 import { SideRailProvider } from '../src/layout/side-rail'
 import { useFollowDeviceUiLocale } from '../src/i18n/use-follow-device-ui-locale'
-import { startMobileUiLanguage } from '../src/i18n/ui-language-preference'
+import { startMobileUiLanguage, UI_LANGUAGE_STORAGE_KEY } from '../src/i18n/ui-language-preference'
+import { multiGetAsyncStorage } from '../src/storage/async-storage-batch'
+import { FEED_PREVIEW_LAYOUT_KEY, seedFeedPreviewLayout } from '../src/home/feed-preview-layout'
+import { HOME_TAB_ORDER_KEY, seedHomeTabOrder } from '../src/home/tabs/home-tab-order'
 import { subscribeMobileUiLanguage } from '../src/i18n/mobile-i18n'
+import { startDeviceStore } from '../src/device-store/device-store'
+import { startJsStallWatch } from '../src/diagnostics/js-stall-watch'
+import { MobileCrashReportPrompt } from '../src/diagnostics/crash/MobileCrashReportPrompt'
+import {
+  NativeScreenErrorBoundary,
+  NativeScreenRecovery
+} from '../src/components/feedback/NativeScreenRecovery'
 
-export { NativeScreenRecovery as ErrorBoundary } from '../src/components/NativeScreenRecovery'
+export function ErrorBoundary(props: ErrorBoundaryProps) {
+  // Root layout is unmounted when this fallback renders, so retrying remounts the Stack at Home.
+  return <NativeScreenRecovery {...props} onHome={() => void props.retry()} />
+}
 
 // Keep splash visible until React content is ready to avoid a blank frame.
 SplashScreen.preventAutoHideAsync()
+// Batch splash-blocking appearance and UI language reads into one AsyncStorage.multiGet query.
+const bootPreferences = multiGetAsyncStorage([
+  APPEARANCE_STORAGE_KEY,
+  UI_LANGUAGE_STORAGE_KEY,
+  FEED_PREVIEW_LAYOUT_KEY,
+  HOME_TAB_ORDER_KEY
+]).catch((): readonly (string | null)[] => [null, null, null, null])
 // Apply the phone's scheme before the first render; the saved choice lands under the splash.
-const appearanceReady = startMobileAppearance()
+const appearanceReady = startMobileAppearance(
+  bootPreferences.then(([appearance = null]) => appearance)
+)
 // Likewise the UI language: the saved choice and its catalog load under the splash.
-const languageReady = startMobileUiLanguage()
+const languageReady = startMobileUiLanguage(bootPreferences.then(([, language = null]) => language))
+// Feed's last shape rides the same read, so its first frame keeps each section's room.
+seedFeedPreviewLayout(bootPreferences.then(([, , layout = null]) => layout))
+seedHomeTabOrder(bootPreferences.then(([, , , tabOrder = null]) => tabOrder))
 
 // Create orca-desktop channel at boot: background FCM can arrive before socket subscription, and Android drops unknown-channel pushes.
 void ensureDesktopNotificationChannel().catch(() => {})
@@ -60,26 +99,59 @@ Notifications.setNotificationHandler({
 // Survive root recovery, including shells without clearLastNotificationResponse.
 const handledNotificationIds = new Set<string>()
 
-export default function RootLayout() {
-  const colorScheme = useMobileColorScheme()
-  useFollowDeviceUiLocale()
+// Keep route-param tracking in a leaf so every navigation doesn't re-render RootLayout and the entire provider tree.
+function NotificationViewingTracker() {
   const pathname = usePathname()
-  const { hostId, worktreeId, executionHost } = useGlobalSearchParams<{
+  const {
+    hostId,
+    worktreeId,
+    executionHost: routeExecutionHost,
+    expectedPeerFingerprint,
+    environmentId,
+    sessionId
+  } = useGlobalSearchParams<{
     hostId?: string
     worktreeId?: string
     executionHost?: string
+    expectedPeerFingerprint?: string | string[]
+    environmentId?: string
+    sessionId?: string
   }>()
+  const executionHost = readWorkspaceRouteExecutionHost(routeExecutionHost)
   useEffect(() => {
     setNotificationViewingWorkspace(
-      pathname.includes('/session/') && typeof hostId === 'string' && typeof worktreeId === 'string'
-        ? { hostId, worktreeId, ...(typeof executionHost === 'string' ? { executionHost } : {}) }
-        : null
+      notificationViewingOfRoute(pathname, {
+        hostId,
+        worktreeId,
+        executionHost,
+        expectedPeerFingerprint,
+        environmentId,
+        sessionId
+      })
     )
     return () => setNotificationViewingWorkspace(null)
-  }, [pathname, hostId, worktreeId, executionHost])
+  }, [
+    pathname,
+    hostId,
+    worktreeId,
+    executionHost,
+    expectedPeerFingerprint,
+    environmentId,
+    sessionId
+  ])
+  return null
+}
+
+export default function RootLayout() {
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
+  const belowTopBar = useBelowTopBarGestureResponseDistance()
+  const colorScheme = useMobileColorScheme()
+  useFollowDeviceUiLocale()
   const openNotificationRoute = useOpenNotificationRoute()
   usePairingLinks()
   useIncomingShareIntake()
+  const splashHiddenRef = useRef(false)
 
   useEffect(() => {
     // Reconcile the crash-persistent pairing journal before another scan can replace it.
@@ -91,6 +163,7 @@ export default function RootLayout() {
   // Cold start, then foreground and timer checks on the desktop updater's cadence.
   useEffect(() => appUpdateChecker.start(), [])
   useEffect(() => startAndroidForegroundPushPresentation(), [])
+  useEffect(() => startJsStallWatch(), [])
 
   // Notification taps arrive through expo-notifications, not Linking; route both cold and warm responses to their host/worktree.
   useEffect(() => {
@@ -176,72 +249,106 @@ export default function RootLayout() {
 
   // Hide splash only after Stack layout; a placeholder render can precede real screen content and expose a grey gap.
   const onNavigatorLayout = useCallback(async () => {
+    if (splashHiddenRef.current) {
+      return
+    }
+    splashHiddenRef.current = true
     await Promise.all([appearanceReady, languageReady])
     // Let the language switch commit before revealing the first frame.
     await new Promise((resolve) => requestAnimationFrame(resolve))
-    await SplashScreen.hideAsync()
+    // Kick off native splash-hide immediately so a startDeviceStore() error can never leave the splash stuck.
+    const splashHide = SplashScreen.hideAsync().catch(() => {})
+    try {
+      startDeviceStore()
+    } catch (error) {
+      console.warn('[mobile] device store start failed', error)
+    }
+    await splashHide
   }, [])
 
   return (
     <RpcClientProvider>
-      <View style={styles.root} onLayout={onNavigatorLayout}>
-        <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />
-        <SideRailProvider>
-          <SideSafeArea>
-            <Stack
-              screenOptions={{
-                headerStyle: { backgroundColor: colors.bgPanel },
-                headerTintColor: colors.textPrimary,
-                headerTitleStyle: { fontSize: 16, fontWeight: '600' },
-                contentStyle: { backgroundColor: colors.bgBase },
-                headerShadowVisible: false
-                // Leave orientation unset: react-native-screens overrides rotation lock even for default; Android manifest fullUser honors the user’s setting.
-              }}
-            >
-              <Stack.Screen
-                name="index"
-                options={{
-                  headerShown: false,
-                  headerTitle: () => <OrcaLogo size={22} />
-                }}
-              />
-              <Stack.Screen name="pair-scan" options={{ headerShown: false }} />
-              <Stack.Screen name="pair" options={{ headerShown: false }} />
-              <Stack.Screen name="pair-confirm" options={{ headerShown: false }} />
-              <Stack.Screen
-                name="mobile-onboarding"
-                options={{ headerShown: false, presentation: 'modal', gestureEnabled: false }}
-              />
-              <Stack.Screen name="settings" options={{ headerShown: false }} />
-              <Stack.Screen name="appearance-settings" options={{ headerShown: false }} />
-              <Stack.Screen name="terminal-settings" options={{ headerShown: false }} />
-              <Stack.Screen name="native-chat-settings" options={{ headerShown: false }} />
-              <Stack.Screen name="browser-settings" options={{ headerShown: false }} />
-              <Stack.Screen name="voice-settings" options={{ headerShown: false }} />
-              <Stack.Screen name="notifications" options={{ headerShown: false }} />
-              <Stack.Screen name="troubleshoot" options={{ headerShown: false }} />
-              <Stack.Screen name="connection-log" options={{ headerShown: false }} />
-              <Stack.Screen name="about" options={{ headerShown: false }} />
-              <Stack.Screen name="h" options={{ headerShown: false }} />
-              <Stack.Screen
-                name="new-workspace"
-                options={{
-                  headerShown: false,
-                  // Draws nothing of its own: the drawer is the page's, over Home.
-                  presentation: 'transparentModal',
-                  animation: 'none',
-                  contentStyle: { backgroundColor: 'transparent' }
-                }}
-              />
-            </Stack>
-          </SideSafeArea>
-        </SideRailProvider>
-      </View>
+      <OrcaQueryProvider>
+        <NotificationViewingTracker />
+        <View style={styles.root} onLayout={onNavigatorLayout}>
+          <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />
+          <NativeScreenErrorBoundary>
+            <ThemeProvider value={navigationThemeForScheme(colorScheme)}>
+              <SideRailProvider>
+                <SideSafeArea>
+                  <Stack
+                    screenOptions={{
+                      headerStyle: { backgroundColor: colors.bgPanel },
+                      headerTintColor: colors.textPrimary,
+                      headerTitleStyle: { fontSize: 16, fontWeight: '600' },
+                      contentStyle: { backgroundColor: colors.bgBase },
+                      headerShadowVisible: false
+                      // Leave orientation unset: react-native-screens overrides rotation lock even for default; Android manifest fullUser honors the user’s setting.
+                    }}
+                  >
+                    <Stack.Screen
+                      name="index"
+                      options={{
+                        headerShown: false,
+                        headerTitle: () => <OrcaLogo size={22} />
+                      }}
+                    />
+                    <Stack.Screen name="pair-scan" options={{ headerShown: false }} />
+                    <Stack.Screen name="pair" options={{ headerShown: false }} />
+                    <Stack.Screen name="pair-confirm" options={{ headerShown: false }} />
+                    <Stack.Screen
+                      name="mobile-onboarding"
+                      options={{ headerShown: false, presentation: 'modal', gestureEnabled: false }}
+                    />
+                    <Stack.Screen name="settings" options={{ headerShown: false }} />
+                    <Stack.Screen name="host-settings" options={{ headerShown: false }} />
+                    <Stack.Screen name="appearance-settings" options={{ headerShown: false }} />
+                    <Stack.Screen name="terminal-settings" options={{ headerShown: false }} />
+                    <Stack.Screen name="terminal-font-settings" options={{ headerShown: false }} />
+                    <Stack.Screen name="terminal-keys" options={{ headerShown: false }} />
+                    <Stack.Screen name="native-chat-settings" options={{ headerShown: false }} />
+                    <Stack.Screen name="browser-settings" options={{ headerShown: false }} />
+                    <Stack.Screen name="voice-settings" options={{ headerShown: false }} />
+                    <Stack.Screen name="notifications" options={{ headerShown: false }} />
+                    <Stack.Screen name="troubleshoot" options={{ headerShown: false }} />
+                    <Stack.Screen name="troubleshoot-issue" options={{ headerShown: false }} />
+                    <Stack.Screen name="connection-log" options={{ headerShown: false }} />
+                    <Stack.Screen name="about" options={{ headerShown: false }} />
+                    <Stack.Screen name="sign-in" options={{ headerShown: false }} />
+                    <Stack.Screen name="sign-in-company" options={{ headerShown: false }} />
+                    <Stack.Screen name="account" options={{ headerShown: false }} />
+                    {/* A session with nothing under it in the host stack (a bot opened from Home) pops this screen instead. */}
+                    <Stack.Screen
+                      name="h"
+                      options={{ headerShown: false, gestureResponseDistance: belowTopBar }}
+                    />
+                    <Stack.Screen
+                      name="new-workspace"
+                      options={{
+                        headerShown: false,
+                        // Draws nothing of its own: the drawer is the page's, over Home.
+                        presentation: 'transparentModal',
+                        animation: 'none',
+                        contentStyle: { backgroundColor: 'transparent' }
+                      }}
+                    />
+                  </Stack>
+                </SideSafeArea>
+                {/* Last, so its waiting drawer sits above whatever screen the link landed on. */}
+                <BotLinkRouter />
+              </SideRailProvider>
+            </ThemeProvider>
+            {isRetiredGithubAndroidApp ? <AppMoveScreen /> : null}
+          </NativeScreenErrorBoundary>
+          {/* Outside the boundary: it asks over the recovery screen a failed render leaves. */}
+          <MobileCrashReportPrompt />
+        </View>
+      </OrcaQueryProvider>
     </RpcClientProvider>
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   root: {
     flex: 1,
     backgroundColor: colors.bgBase

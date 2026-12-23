@@ -1,7 +1,11 @@
 import { toast } from 'sonner'
 import { runIssueUpdate } from '@/components/github/github-work-item-edit-mutations'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-item-types'
-import type { TaskSourceContext } from '../../../../../shared/task-source-context'
+import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
+import {
+  mergeGitHubLabelColors,
+  setGitHubLabelColor
+} from '../../../../../shared/github/work-items/label-colors'
+import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import type { PullRequestPageProjectOrigin } from '../page-types'
 
 type IssueUpdateRun = (
@@ -74,6 +78,7 @@ export function changeIssueState(args: {
 
 export function toggleIssueLabel(args: {
   label: string
+  labelColor?: string
   localLabels: string[]
   item: GitHubWorkItem
   repoPath: string | null
@@ -87,7 +92,10 @@ export function toggleIssueLabel(args: {
     repoId?: string | null,
     options?: { sourceContext?: TaskSourceContext | null }
   ) => void
-  patchProjectRowIfNeeded: (patch: { labels: string[] }) => void
+  patchProjectRowIfNeeded: (patch: {
+    labels: string[]
+    labelColors?: Record<string, string>
+  }) => void
   onMutated: () => void
 }): void {
   const isAdding = !args.localLabels.includes(args.label)
@@ -95,13 +103,33 @@ export function toggleIssueLabel(args: {
   const newLabels = isAdding
     ? [...prevLabels, args.label]
     : prevLabels.filter((l) => l !== args.label)
+  let addedLabelColor: Record<string, string> | undefined
+  if (isAdding && args.labelColor) {
+    addedLabelColor = {}
+    setGitHubLabelColor(addedLabelColor, args.label, args.labelColor)
+  }
 
-  const applyLabels = (labels: string[]): void => {
+  const applyLabels = (labels: string[], includeAddedColor: boolean): void => {
+    const labelColorsPatch = includeAddedColor ? addedLabelColor : undefined
+    const mergedLabelColors = labelColorsPatch
+      ? mergeGitHubLabelColors(args.item.labelColors, labelColorsPatch)
+      : undefined
     args.onLabelsChange(labels)
-    args.patchWorkItem(args.item.id, { labels }, args.item.repoId, {
-      sourceContext: args.sourceContext
+    args.patchWorkItem(
+      args.item.id,
+      {
+        labels,
+        ...(mergedLabelColors ? { labelColors: mergedLabelColors } : {})
+      },
+      args.item.repoId,
+      {
+        sourceContext: args.sourceContext
+      }
+    )
+    args.patchProjectRowIfNeeded({
+      labels,
+      ...(labelColorsPatch ? { labelColors: labelColorsPatch } : {})
     })
-    args.patchProjectRowIfNeeded({ labels })
   }
 
   args.run('labels', {
@@ -114,8 +142,8 @@ export function toggleIssueLabel(args: {
         number: args.item.number,
         updates: isAdding ? { addLabels: [args.label] } : { removeLabels: [args.label] }
       }),
-    onOptimistic: () => applyLabels(newLabels),
-    onRevert: () => applyLabels(prevLabels),
+    onOptimistic: () => applyLabels(newLabels, true),
+    onRevert: () => applyLabels(prevLabels, false),
     onSuccess: () => {
       args.onMutated()
     },

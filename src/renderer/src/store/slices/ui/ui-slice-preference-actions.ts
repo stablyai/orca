@@ -1,53 +1,58 @@
+import {
+  DEFAULT_STATUS_BAR_USAGE_FORMAT,
+  normalizeStatusBarUsageFormat
+} from '../../../../../shared/status-bar/status-bar-usage-format'
 import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
+import { normalizeUsageMachine } from '../../../../../shared/agent-usage/display/usage-machine'
 import { workspaceHostScopeForVisibleHosts } from '../../../../../shared/workspace-view/workspace-host-visibility'
 import { createAgentsViewPreferenceActions } from './ui-slice-agents-view-preference-actions'
 import {
   DEFAULT_AGENT_ACTIVITY_DISPLAY_MODE,
-  DEFAULT_SHOW_SLEEPING_WORKSPACES,
-  DEFAULT_STATUS_BAR_ITEMS,
+  normalizeAgentActivityDisplayMode
+} from '../../../../../shared/agent-status/presentation/agent-activity-display-mode'
+import { DEFAULT_SHOW_SLEEPING_WORKSPACES } from '../../../../../shared/workspace-view/sleeping-workspace-visibility'
+import { DEFAULT_STATUS_BAR_ITEMS } from '../../../../../shared/status-bar/status-bar-defaults'
+import {
   DEFAULT_WORKTREE_CARD_PROPERTIES,
   getWorktreeCardModeUpdates,
-  normalizeAgentActivityDisplayMode,
   normalizeWorktreeCardProperties
-} from '../../../../../shared/constants'
+} from '../../../../../shared/worktree/row-display/card-properties'
 import {
   DEFAULT_USAGE_PERCENTAGE_DISPLAY,
   normalizeUsagePercentageDisplay
-} from '../../../../../shared/usage-percentage-display'
+} from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import {
   DEFAULT_STATUS_BAR_USAGE_MODE,
   normalizeStatusBarUsageMode
-} from '../../../../../shared/status-bar-usage-mode'
+} from '../../../../../shared/status-bar/status-bar-usage-mode'
 import {
   normalizeExecutionHostOrder,
   normalizeExecutionHostScope,
   normalizeVisibleExecutionHostIds
-} from '../../../../../shared/execution-host'
+} from '../../../../../shared/execution-host/execution-host'
 import {
   ALL_AUTOMATION_HOSTS_FILTER,
   toPersistedAutomationHostFilter
-} from '../../../../../shared/automation-host-filter'
+} from '../../../../../shared/automations/ownership/automation-host-filter'
 import {
   clampWorkspaceBoardColumnWidth,
   clampWorkspaceBoardOpacity,
   cloneDefaultWorkspaceStatuses,
   normalizeWorkspaceStatuses,
   WORKSPACE_BOARD_COLUMN_WIDTH_DEFAULT
-} from '../../../../../shared/workspace-statuses'
+} from '../../../../../shared/workspace/status/workspace-statuses'
 import { createHostWorkspaceStatusActions } from './ui-slice-host-workspace-statuses'
+import { createUiBotPreferenceActions } from './ui-slice-bot-preference-actions'
+import { createGroupPreferenceActions } from './collapsed-group-toggle'
 
 /** Builds preference defaults and setters for the UI slice, leaving durable writes to the persistence layer. */
 export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Partial<UISlice> {
   return {
+    gitGraphFiltersByWorktree: {},
     sidebarBody: 'workspaces',
     setSidebarBody: (body) => set({ sidebarBody: body }),
 
-    groupBy: 'repo',
-    // Why: group keys are mode-specific, so clear collapsed state on mode switch — stale keys are meaningless and accumulate.
-    setGroupBy: (g) => {
-      window.api.ui.set({ groupBy: g, collapsedGroups: [] }).catch(console.error)
-      set({ groupBy: g, collapsedGroups: new Set<string>() })
-    },
+    ...createGroupPreferenceActions(set, get),
 
     sortBy: 'recent',
     setSortBy: (s) => set({ sortBy: s }),
@@ -102,8 +107,11 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
     setHideDetachedHeadWorkspaces: (v) => set({ hideDetachedHeadWorkspaces: v }),
     hideWorkspacesFromOtherDevices: false,
     setHideWorkspacesFromOtherDevices: (v) => set({ hideWorkspacesFromOtherDevices: v }),
+    hidePoppedOutWorkspaces: false,
+    setHidePoppedOutWorkspaces: (v) => set({ hidePoppedOutWorkspaces: v }),
     alwaysShowDefaultBranchWorkspace: true,
     setAlwaysShowDefaultBranchWorkspace: (v) => set({ alwaysShowDefaultBranchWorkspace: v }),
+    ...createUiBotPreferenceActions(set, get),
 
     explorerDisplayRootByWorktree: {},
     /** Stores an explicit root choice while rejecting empty IDs and prototype-related record keys. */
@@ -152,23 +160,27 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
         return { showDotfilesByWorktree: next }
       }),
 
+    notificationsMutedByWorktree: {},
+    toggleWorktreeNotificationsMuted: (worktreeId) =>
+      set((s) => {
+        if (!worktreeId) {
+          return s
+        }
+        const nextMuted = s.notificationsMutedByWorktree[worktreeId] !== true
+        const next = { ...s.notificationsMutedByWorktree }
+        // Why: not muted is the default; only persist worktree-level opt-ins.
+        if (nextMuted) {
+          next[worktreeId] = true
+        } else {
+          delete next[worktreeId]
+        }
+        return { notificationsMutedByWorktree: next }
+      }),
+
     filterRepoIds: [],
     setFilterRepoIds: (ids) => set({ filterRepoIds: ids }),
 
     ...createAgentsViewPreferenceActions(set),
-
-    collapsedGroups: new Set<string>(),
-    toggleCollapsedGroup: (key) =>
-      set((s) => {
-        const next = new Set(s.collapsedGroups)
-        if (next.has(key)) {
-          next.delete(key)
-        } else {
-          next.add(key)
-        }
-        window.api.ui.set({ collapsedGroups: [...next] }).catch(console.error)
-        return { collapsedGroups: next }
-      }),
 
     worktreeCardProperties: [...DEFAULT_WORKTREE_CARD_PROPERTIES],
     _worktreeCardModeDefaulted: true,
@@ -195,7 +207,7 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
         .set({ worktreeCardProperties: normalized, _worktreeCardModeDefaulted: false })
         .catch(console.error)
     },
-    showAgentModels: true,
+    showAgentModels: false,
     setShowAgentModels: (show) => {
       set({ showAgentModels: show })
       window.api.ui.set({ showAgentModels: show }).catch(console.error)
@@ -236,15 +248,22 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
     },
 
     statusBarItems: [...DEFAULT_STATUS_BAR_ITEMS],
-    toggleStatusBarItem: (item) =>
-      set((s) => {
-        const current = s.statusBarItems || DEFAULT_STATUS_BAR_ITEMS
-        const updated = current.includes(item)
-          ? current.filter((i) => i !== item)
-          : [...current, item]
-        window.api.ui.set({ statusBarItems: updated }).catch(console.error)
-        return { statusBarItems: updated }
-      }),
+    toggleStatusBarItem: (item) => {
+      const current = get().statusBarItems || DEFAULT_STATUS_BAR_ITEMS
+      const enabled = !current.includes(item)
+      const updated = enabled ? [...current, item] : current.filter((i) => i !== item)
+      set({ statusBarItems: updated })
+      const persisted = window.api.ui.set({ statusBarItems: updated }).catch(console.error)
+      if (item === 'antigravity') {
+        // Target the hosts focused at click time; the remote sync code loads on first toggle.
+        const clicked = get()
+        void import('./remote-antigravity-usage-toggle-sync')
+          .then(({ scheduleRemoteAntigravityUsageToggleSync }) =>
+            scheduleRemoteAntigravityUsageToggleSync(get, persisted, enabled, clicked)
+          )
+          .catch(console.error)
+      }
+    },
 
     agentDashboardDrawerOpen: false,
     setAgentDashboardDrawerOpen: (open) => set({ agentDashboardDrawerOpen: open }),
@@ -267,6 +286,18 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
         usagePercentageDisplay: normalized,
         usagePercentageDisplayChangeNoticeDismissed: true
       })
+    },
+    statusBarUsageFormat: { ...DEFAULT_STATUS_BAR_USAGE_FORMAT },
+    setStatusBarUsageFormat: (format) => {
+      const normalized = normalizeStatusBarUsageFormat(format)
+      window.api.ui.set({ statusBarUsageFormat: normalized }).catch(console.error)
+      set({ statusBarUsageFormat: normalized })
+    },
+    usageMachine: null,
+    setUsageMachine: (machine) => {
+      const usageMachine = normalizeUsageMachine(machine)
+      window.api.ui.set({ usageMachine }).catch(console.error)
+      set({ usageMachine })
     },
     statusBarUsageMode: DEFAULT_STATUS_BAR_USAGE_MODE,
     setStatusBarUsageMode: (mode) => {

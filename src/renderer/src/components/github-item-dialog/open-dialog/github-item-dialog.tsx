@@ -1,29 +1,48 @@
+import { getTaskSourceCacheScope } from '../../../../../shared/work-items/task-source-context'
+import { GitHubWorkItemTargetContext } from '../load-item-details/github-work-item-target-context'
 import React, { useCallback, useEffect, useEffectEvent, useMemo, useState } from 'react'
 import { toast } from 'sonner'
-import { useAllWorktrees } from '@/store/selectors'
-import { useAppStore } from '@/store'
-import { findGithubIssueWorkspaceAttachment } from '@/lib/github-work-item-workspace-attachment'
-import { activateAndRevealWorktree } from '@/lib/worktree-activation'
-import { getWorktreeAttachmentLabel } from '@/lib/worktree-attachment-label'
+import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
+import { useAppStore } from '@/store/index'
+import { findGithubIssueWorkspaceAttachment } from '@/lib/work-items/github/github-work-item-workspace-attachment'
+import { activateAndRevealWorktreeWithOutcome } from '@/lib/workspace/activation/worktree-activation'
+import { workspaceNavigationRequested } from '@/lib/workspace/activation/worktree-activation-outcome'
+import { getWorktreeAttachmentLabel } from '@/lib/workspace/display/worktree-attachment-label'
 import { translate } from '@/i18n/i18n'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-item-types'
+import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { GitHubItemDialogProps } from '../load-item-details/github-item-dialog-types'
 import { GitHubItemDialogIssueBody } from './github-item-dialog-issue-body'
 import { GitHubItemDialogIssueHeader } from './github-item-dialog-issue-header'
 import { GitHubItemDialogPRHeader } from './github-item-dialog-pr-header'
 import { GitHubItemDialogPRTabs } from './github-item-dialog-pr-tabs'
 import { GHEditSection } from '../edit-item-fields/gh-edit-section'
-import { useGitHubItemDialogDetails } from '../load-item-details/use-github-item-dialog-details'
+import { useGitHubWorkItemDetails } from '../load-item-details/use-github-work-item-details'
+import { WorkItemDetailsErrorPane } from '../load-item-details/work-item-details-error-pane'
 import { useGitHubItemDialogLinkCopy } from './use-github-item-dialog-link-copy'
 
-export default function GitHubItemDialog({
+export default function GitHubItemDialog(props: GitHubItemDialogProps): React.JSX.Element {
+  const { workItem, sourceContext } = props
+  const key = [
+    props.repoId ?? workItem?.repoId,
+    props.repoPath,
+    workItem?.url,
+    workItem?.type,
+    workItem?.number,
+    sourceContext ? getTaskSourceCacheScope(sourceContext) : ''
+  ].join('\0')
+  return <GitHubItemDialogItem key={key} {...props} />
+}
+
+function GitHubItemDialogItem({
   workItem,
   repoPath,
   repoId,
   sourceContext,
   initialTab,
   backLabel = 'Back',
+  repoLabel = null,
   projectOrigin,
+  openAct,
   onUse,
   onReviewRequestsChange,
   onClose
@@ -64,10 +83,10 @@ export default function GitHubItemDialog({
         return
       }
 
-      const result = activateAndRevealWorktree(currentAttached.id, {
+      const result = activateAndRevealWorktreeWithOutcome(currentAttached.id, {
         navigationIntent: 'user-open'
       })
-      if (result === false) {
+      if (!workspaceNavigationRequested(result)) {
         toast.error(
           translate(
             'auto.components.GitHubItemDialog.2ef631437e',
@@ -80,6 +99,7 @@ export default function GitHubItemDialog({
   )
 
   const {
+    targetContext,
     refreshTask,
     refreshing,
     acceptedRefresh,
@@ -98,10 +118,11 @@ export default function GitHubItemDialog({
     addressedWorkItem,
     appendOptimisticComment,
     invalidateCurrentDetailsCache,
+    retryStartingWsl,
     handlePRFileViewedChange,
     pendingViewedPaths,
     isIssuePage
-  } = useGitHubItemDialogDetails({
+  } = useGitHubWorkItemDetails({
     workItem,
     repoPath,
     effectiveRepoId,
@@ -109,7 +130,9 @@ export default function GitHubItemDialog({
     initialTab,
     projectOrigin,
     onRefreshAccepted: (item: GitHubWorkItem) => setLocalLabels(item.labels),
-    onReviewRequestsChange
+    onReviewRequestsChange,
+    wakeOnOpen: true,
+    openAct
   })
   const { linkCopied, setLinkCopyButtonRef, handleCopyWorkItemLink } =
     useGitHubItemDialogLinkCopy(workItem)
@@ -185,6 +208,7 @@ export default function GitHubItemDialog({
       ) : (
         <GitHubItemDialogPRHeader
           workItem={workItem}
+          repoLabel={repoLabel}
           backLabel={backLabel}
           onClose={onClose}
           localState={localState}
@@ -198,7 +222,7 @@ export default function GitHubItemDialog({
         />
       )}
 
-      {!isIssuePage && (canUseDetailsRepoContext || projectOrigin) && (
+      {!error && !isIssuePage && (canUseDetailsRepoContext || projectOrigin) && (
         <GHEditSection
           item={workItem}
           repoPath={repoPath}
@@ -219,7 +243,7 @@ export default function GitHubItemDialog({
 
       <div className="min-h-0 flex-1">
         {error ? (
-          <div className="px-4 py-6 text-[12px] text-destructive">{error}</div>
+          <WorkItemDetailsErrorPane error={error} onRetryStartingWsl={retryStartingWsl} />
         ) : isIssuePage ? (
           <GitHubItemDialogIssueBody
             workItem={addressedWorkItem ?? workItem}
@@ -247,7 +271,7 @@ export default function GitHubItemDialog({
           />
         ) : (
           <GitHubItemDialogPRTabs
-            workItem={workItem}
+            workItem={displayWorkItem ?? workItem}
             displayWorkItem={displayWorkItem}
             repoPath={repoPath}
             effectiveRepoId={effectiveRepoId}
@@ -277,7 +301,9 @@ export default function GitHubItemDialog({
       data-testid="github-item-detail"
       className="flex h-full min-h-0 flex-col overflow-hidden rounded-md border border-border/50 bg-background shadow-sm"
     >
-      {content}
+      <GitHubWorkItemTargetContext.Provider value={targetContext}>
+        {content}
+      </GitHubWorkItemTargetContext.Provider>
     </div>
   )
 }

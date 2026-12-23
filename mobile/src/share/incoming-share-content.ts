@@ -2,13 +2,13 @@ import type {
   PickedMobileFile,
   PickedMobileImage,
   SharedMobileContent
-} from '../platform/media-picker-contract'
-import { isPickedImageMime } from '../platform/mobile-picked-file-name'
-import { readMobileFile } from '../session/mobile-file-source-picker'
+} from '../platform/media-picking/media-picker-contract'
+import { isPickedImageMime } from '../platform/media-picking/mobile-picked-file-name'
+import { readMobileFile } from '../files/attachments/mobile-file-source-picker'
 import {
   defaultMobileImageFileFactory,
   readUriAsBase64
-} from '../session/mobile-image-source-picker'
+} from '../files/attachments/mobile-image-source-picker'
 import { takeIncomingShare, type IncomingShareFile } from './incoming-share'
 
 async function* readSharedImages(

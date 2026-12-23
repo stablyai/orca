@@ -1,67 +1,28 @@
-import { describe, expect, it } from 'vitest'
-import type {
-  WorkspaceSpaceAnalysis,
-  WorkspaceSpaceWorktree
-} from '../../../../shared/workspace-space-types'
-import { selectSpaceWindowAnalysis } from './space-window-state'
+import { expect, it } from 'vitest'
+import { useAppStore } from '@/store'
+import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
+import { makeAgentStatusEntry } from '@/runtime/sync-runtime-graph/testing/sync-runtime-graph-test-harness'
+import {
+  fromSpaceWindowMessage,
+  isSpaceWindowMessage,
+  pickSpaceWindowState,
+  toSpaceWindowMessage
+} from './space-window-state'
 
-function worktree(topLevelItems: WorkspaceSpaceWorktree['topLevelItems']): WorkspaceSpaceWorktree {
-  return {
-    worktreeId: 'wt',
-    repoId: 'repo',
-    repoDisplayName: 'repo',
-    repoPath: '/repo',
-    displayName: 'workspace',
-    path: '/workspace',
-    branch: 'main',
-    isMainWorktree: false,
-    isRemote: false,
-    isSparse: false,
-    canDelete: true,
-    lastActivityAt: 0,
-    status: 'ok',
-    error: null,
-    scannedAt: 1,
-    sizeBytes: 1,
-    reclaimableBytes: 1,
-    skippedEntryCount: 0,
-    topLevelItems,
-    omittedTopLevelItemCount: 0,
-    omittedTopLevelSizeBytes: 0
-  }
-}
+// IPC rejects anything structuredClone rejects, and then Space opens without settings, repos or worktrees.
+it('sends a Space window state that survives IPC cloning while agent statuses have listeners', () => {
+  const row = makeAgentStatusEntry()
+  useAppStore.setState({ agentStatusByPaneKey: acceptedAgentStatuses([[row.paneKey, row]]) })
+  // Subscribe like a mounted row does; the store holds its own instance, not the one passed in.
+  const unsubscribe = useAppStore.getState().agentStatusByPaneKey.subscribe(row.paneKey, () => {})
 
-function analysis(rows: WorkspaceSpaceWorktree[], scannedAt = 1): WorkspaceSpaceAnalysis {
-  return {
-    scannedAt,
-    totalSizeBytes: rows.length,
-    reclaimableBytes: rows.length,
-    worktreeCount: rows.length,
-    scannedWorktreeCount: rows.length,
-    unavailableWorktreeCount: 0,
-    repos: [],
-    worktrees: rows
-  }
-}
+  const received = structuredClone(
+    toSpaceWindowMessage(pickSpaceWindowState(useAppStore.getState()))
+  )
 
-describe('selectSpaceWindowAnalysis', () => {
-  it('restores live folder details over the persisted summary for the same scan', () => {
-    const cached = analysis([worktree([])])
-    const live = analysis([
-      worktree([{ name: 'src', path: '/workspace/src', kind: 'directory', sizeBytes: 1 }])
-    ])
-
-    expect(selectSpaceWindowAnalysis(cached, live)).toBe(live)
-    expect(selectSpaceWindowAnalysis(live, cached)).toBe(live)
-  })
-
-  it('keeps a same-scan deletion and prefers a newer scan', () => {
-    const beforeDelete = analysis([worktree([])])
-    const afterDelete = analysis([])
-    const refreshed = analysis([worktree([])], 2)
-
-    expect(selectSpaceWindowAnalysis(afterDelete, beforeDelete)).toBe(afterDelete)
-    expect(selectSpaceWindowAnalysis(beforeDelete, afterDelete)).toBe(afterDelete)
-    expect(selectSpaceWindowAnalysis(afterDelete, refreshed)).toBe(refreshed)
-  })
+  expect(isSpaceWindowMessage(received)).toBe(true)
+  expect(Array.from(fromSpaceWindowMessage(received).agentStatusByPaneKey.entries())).toEqual([
+    [row.paneKey, row]
+  ])
+  unsubscribe()
 })

@@ -1,12 +1,12 @@
 import { useEffect, useRef } from 'react'
-import { formatNativeChatFileReference } from '../../../src/shared/agent-image-paste'
+import { formatNativeChatFileReference } from '../../../src/shared/native-chat/input/composer/agent-image-paste'
 import { translate } from '../i18n/mobile-i18n'
-import { useMediaPicker } from '../platform/media-picker'
+import { useMediaPicker } from '../platform/media-picking/media-picker'
 import type {
   PickedMobileFile,
   PickedMobileImage,
   SharedMobileContent
-} from '../platform/media-picker-contract'
+} from '../platform/media-picking/media-picker-contract'
 
 export type IncomingShareClaimTarget = {
   // A chat composer for the open tab is on screen.

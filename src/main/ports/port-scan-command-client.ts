@@ -1,13 +1,15 @@
 import { existsSync } from 'node:fs'
-import { Worker } from 'node:worker_threads'
-import type { WorkerThreadFactory } from '../lazy-worker-thread-host'
+import type { Worker } from 'node:worker_threads'
+import { spawnWorkerThread } from '../worker-threads/worker-thread-spawn'
+import type { WorkerThreadFactory } from '../worker-threads/worker-thread-transport'
 import {
   currentWorkerEntryLayout,
   resolveWorkerThreadEntryPath,
   type WorkerEntryLayout
-} from '../worker-thread-entry-path'
-import { WorkerThreadRequestQueue } from '../worker-thread-request-queue'
+} from '../worker-threads/worker-thread-entry-path'
+import { WorkerThreadRequestQueue } from '../worker-threads/worker-thread-request-queue'
 import {
+  DIRECT_LINUX_PORTS,
   PORT_SCAN_COMMAND_TIMEOUT_MS,
   PortScanCommandTimeoutError,
   type DarwinPortScanOperation,
@@ -20,8 +22,9 @@ import {
 // Backstop stalled workers within the 30s user-blocking scan budget; spawn stalls are measured in the worker.
 export const WORKER_STALL_GRACE_MS = 26_000
 export const CALL_DEADLINE_MS = PORT_SCAN_COMMAND_TIMEOUT_MS + WORKER_STALL_GRACE_MS
-// Outlast visible 30s polling; hidden windows stop polling and let this teardown expire.
-export const IDLE_TEARDOWN_MS = 5 * 60_000
+// Outlast visible polling: 30s focused, stretched 4x to 120s while visible-but-unfocused
+// (UNFOCUSED_POLL_SLOWDOWN); hidden windows stop polling and let this teardown expire.
+export const IDLE_TEARDOWN_MS = 150_000
 export const MAX_CONSECUTIVE_DEATHS = 3
 // One scan issues at most three commands; anything beyond this is pile-up.
 export const MAX_QUEUED_CALLS = 8
@@ -67,17 +70,29 @@ export class PortScanCommandClient {
   async run(
     command: string,
     args: string[],
-    darwinOperation?: DarwinPortScanOperation
+    darwinOperation?: DarwinPortScanOperation,
+    linuxSocketInodes?: number[],
+    deadline?: number
   ): Promise<PortScanCommandResult> {
+    if (deadline !== undefined && performance.now() >= deadline) {
+      throw new Error('Port ownership verification timed out.')
+    }
     const response = await this.requests.dispatch(
-      (id) => ({ id, command, args, ...(darwinOperation ? { darwinOperation } : {}) }),
+      (id) => ({
+        id,
+        command,
+        args,
+        deadline,
+        ...(darwinOperation ? { darwinOperation } : {}),
+        ...(linuxSocketInodes ? { linuxSocketInodes } : {})
+      }),
       CALL_DEADLINE_MS
     )
     if (response.ok) {
       return { stdout: response.stdout, spawnMs: response.spawnMs }
     }
     throw response.timedOut
-      ? new PortScanCommandTimeoutError(response.error)
+      ? new PortScanCommandTimeoutError(response.error, response.retryListing)
       : new Error(response.error)
   }
 }
@@ -100,7 +115,11 @@ function defaultWorkerFactory(): Worker {
   if (!existsSync(workerPath)) {
     throw new Error(`Port scan command worker entry not found: ${workerPath}`)
   }
-  return new Worker(workerPath)
+  return spawnWorkerThread(workerPath, {
+    name: 'orca-port-scan',
+    // The direct walk creates many short-lived descriptor names.
+    ...(DIRECT_LINUX_PORTS ? { resourceLimits: { maxYoungGenerationSizeMb: 1 } } : {})
+  })
 }
 
 let sharedClient: PortScanCommandClient | null = null
@@ -108,8 +127,10 @@ let sharedClient: PortScanCommandClient | null = null
 export function runPortScanCommand(
   command: string,
   args: string[],
-  darwinOperation?: DarwinPortScanOperation
+  darwinOperation?: DarwinPortScanOperation,
+  linuxSocketInodes?: number[],
+  deadline?: number
 ): Promise<PortScanCommandResult> {
   sharedClient ??= new PortScanCommandClient({ workerFactory: defaultWorkerFactory })
-  return sharedClient.run(command, args, darwinOperation)
+  return sharedClient.run(command, args, darwinOperation, linuxSocketInodes, deadline)
 }

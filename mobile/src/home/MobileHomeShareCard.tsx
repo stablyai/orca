@@ -1,15 +1,20 @@
 import { Share, X } from 'lucide-react-native'
 import { Text, View, Pressable } from 'react-native'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { takeIncomingShare, type IncomingShare } from '../share/incoming-share'
-import { colors, radii, spacing } from '../theme/mobile-theme'
-import { themedStyleSheet } from '../theme/themed-styles'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { takeIncomingShare, usePendingIncomingShare } from '../share/incoming-share'
+import { radii, spacing } from '../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
 
 // Home doubles as the share destination picker; this says why the user landed here.
-export function MobileHomeShareCard({ share }: { share: IncomingShare }) {
+export function MobileHomeShareCard() {
   const t = useMobileTranslation()
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
+  const share = usePendingIncomingShare()
+  if (!share) {
+    return null
+  }
   const preview = [share.text.split('\n', 1)[0], ...share.files.map((file) => file.name)]
     .filter(Boolean)
     .join(', ')
@@ -37,7 +42,7 @@ export function MobileHomeShareCard({ share }: { share: IncomingShare }) {
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   card: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -47,7 +52,7 @@ const styles = themedStyleSheet(() => ({
     paddingLeft: spacing.lg,
     paddingVertical: spacing.md,
     borderRadius: radii.surface,
-    backgroundColor: colors.bgPanel
+    backgroundColor: colors.sheetGroup
   },
   text: { flex: 1, minWidth: 0 },
   title: { color: colors.textPrimary, fontSize: 15, fontWeight: '600' },
@@ -60,5 +65,5 @@ const styles = themedStyleSheet(() => ({
     alignItems: 'center',
     justifyContent: 'center'
   },
-  dismissPressed: { backgroundColor: colors.bgRaised }
+  dismissPressed: { backgroundColor: colors.translucentFill }
 }))

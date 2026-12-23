@@ -148,9 +148,7 @@ describe('incoming share intake', () => {
 
 describe('redirectSystemPath', () => {
   it('keeps the share marker link off the router and passes other links through', () => {
-    expect(redirectSystemPath({ path: 'orca://expo-sharing', initial: true })).toBeNull()
-    expect(redirectSystemPath({ path: 'orca://pair?code=abc', initial: false })).toBe(
-      'orca://pair?code=abc'
-    )
+    expect(redirectSystemPath({ path: 'orca://expo-sharing' })).toBeNull()
+    expect(redirectSystemPath({ path: 'orca://pair?code=abc' })).toBe('orca://pair?code=abc')
   })
 })

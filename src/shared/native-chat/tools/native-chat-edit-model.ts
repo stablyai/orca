@@ -1,4 +1,5 @@
-import { getRuntimePathBasename } from '../../cross-platform-path'
+import { getRuntimePathBasename } from '../../file-access/cross-platform-path'
+import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 
 /** Per-side diff rows: del lacks new number, add lacks old. gap marks skipped regions so concatenated snippets do not imply continuity. */
 export type NativeChatEditLineKind = 'context' | 'add' | 'del' | 'gap'
@@ -39,7 +40,7 @@ export function splitEditContent(content: string): EditContentLines {
     return { lines: [], truncated: false }
   }
   const truncated = content.length > MAX_EDIT_CHARS
-  const body = truncated ? content.slice(0, MAX_EDIT_CHARS) : content
+  const body = truncated ? sliceAtCodeUnitLimit(content, MAX_EDIT_CHARS) : content
   const lines = body.split(/\r?\n/)
   // Check the clipped body; testing the original removed real partial lines after clipping.
   if (body.endsWith('\n')) {

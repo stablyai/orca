@@ -4,7 +4,7 @@ import {
   resolveTypecheckBunExecutable,
   resolveTypecheckCommand,
   selectTypecheckCompiler
-} from '../../config/scripts/run-typecheck-projects-in-parallel.mjs'
+} from '../../config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs'
 
 const root = fileURLToPath(new URL('../..', import.meta.url))
 
@@ -22,6 +22,7 @@ export function resolveMobileTypecheckCommand(project, cwd = process.cwd()) {
   const command = resolveTypecheckCommand(resolve(cwd, project), {
     ...selection,
     bunThreads: 2,
+    cwd,
     root
   })
   return { ...command, cwd, compiler: selection.compiler }

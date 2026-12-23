@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { flushSync } from 'react-dom'
 import { toast } from 'sonner'
-import { translate } from '@/i18n/i18n'
-import { executePluginCommand } from '@/lib/plugin-command-execution'
-import { useAppStore } from '@/store'
-import type { ActivePluginCommand } from '@/store/plugin-panels'
+import { useTranslate } from '@/i18n/use-translate'
+import { executePluginCommand } from '@/lib/plugins/commands/plugin-command-execution'
+import { useAppStore } from '@/store/index'
+import type { ActivePluginCommand } from '@/store/plugins/catalog/plugin-contribution-catalog'
+import { ellipsizeCodeUnits } from '../../../../../shared/text/surrogate-safe-text-slice'
 import { Button } from '../../ui/button'
 
 const RESULT_PREVIEW_LIMIT = 200
@@ -26,7 +27,7 @@ function resultPreview(result: unknown): string | null {
   if (text === '') {
     return null
   }
-  return text.length > RESULT_PREVIEW_LIMIT ? `${text.slice(0, RESULT_PREVIEW_LIMIT)}…` : text
+  return ellipsizeCodeUnits(text, RESULT_PREVIEW_LIMIT)
 }
 
 /** Runs one plugin command the same way the palette does, and says what happened. Built-in
@@ -39,6 +40,7 @@ export function PluginContributionActionCommand({
   /** Set when the command can't run right now; the button stays visible but off. */
   unavailableReason: string | null
 }): React.JSX.Element {
+  const t = useTranslate()
   const [running, setRunning] = useState(false)
   const run = async (): Promise<void> => {
     setRunning(true)
@@ -51,18 +53,14 @@ export function PluginContributionActionCommand({
       const result = await executePluginCommand(command, 'plugin-palette')
       const preview = resultPreview(result)
       toast.success(
-        translate(
-          'auto.components.settings.PluginContributionActionCommand.ran',
-          'Ran {{value0}}',
-          {
-            value0: command.title
-          }
-        ),
+        t('auto.components.settings.PluginContributionActionCommand.ran', 'Ran {{value0}}', {
+          value0: command.title
+        }),
         {
           description:
             preview ??
             (command.handler.type === 'worker'
-              ? translate(
+              ? t(
                   'auto.components.settings.PluginContributionActionCommand.seeLogs',
                   'See Logs below'
                 )
@@ -71,11 +69,9 @@ export function PluginContributionActionCommand({
       )
     } catch (cause: unknown) {
       toast.error(
-        translate(
-          'auto.components.settings.PluginContributionActionCommand.failed',
-          '{{value0}} failed',
-          { value0: command.title }
-        ),
+        t('auto.components.settings.PluginContributionActionCommand.failed', '{{value0}} failed', {
+          value0: command.title
+        }),
         { description: cause instanceof Error ? cause.message : String(cause) }
       )
     } finally {
@@ -88,14 +84,14 @@ export function PluginContributionActionCommand({
       size="xs"
       disabled={running || unavailableReason !== null}
       title={unavailableReason ?? undefined}
-      aria-label={translate(
+      aria-label={t(
         'auto.components.settings.PluginContributionActionCommand.runName',
         'Run {{value0}}',
         { value0: command.title }
       )}
       onClick={() => void run()}
     >
-      {translate('auto.components.settings.PluginContributionActionCommand.run', 'Run')}
+      {t('auto.components.settings.PluginContributionActionCommand.run', 'Run')}
     </Button>
   )
 }

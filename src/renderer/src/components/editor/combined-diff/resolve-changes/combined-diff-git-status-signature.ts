@@ -1,5 +1,5 @@
-import type { GitStatusEntry } from '../../../../../../shared/git-status-types'
-import type { DiffSection } from '../../diff-section-types'
+import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
+import type { DiffSection } from '../../diff/sections/diff-section-types'
 
 export function buildCombinedGitStatusSignature(
   sections: readonly { path: string }[],
@@ -45,6 +45,7 @@ function getCombinedGitStatusEntries(
       oldPath: entry.oldPath ?? null,
       area: entry.area,
       status: entry.status,
+      indexOid: entry.indexOid ?? null,
       added: entry.added ?? null,
       removed: entry.removed ?? null
     }))

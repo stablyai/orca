@@ -1,171 +1,177 @@
 import { z } from 'zod'
-import { ghExecFileAsync } from '../../gh-utils'
-import { extractExecError } from '../../../git/exec-error'
-import { githubHostExecOptions, type GitHubApiRepository } from '../../github-api-repository'
-import { noteRepositoryRateLimitSpend } from '../../rate-limit'
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
 import type { GhExecOptions } from '../github-exec-scope'
 import type { PullRequestLookupData } from './pull-request-lookup-data'
+import {
+  collectPRCheckRollup,
+  createPRCheckRollupPageReader,
+  prCheckRollupCommitsSchema,
+  prCheckRollupFields
+} from '../check/pr-check-rollup'
+import {
+  readGitHubGraphQLResponse,
+  readWithWorkflowRunFallback,
+  type GitHubGraphQLResponse
+} from '../check/pr-check-graphql-read'
 
-const CHECKS_FIELDS = `commits(last: 1) {
-  nodes {
-    commit {
-      oid
-      statusCheckRollup {
-        contexts(first: 100, after: $checksCursor) {
-          nodes {
-            __typename
-            ... on CheckRun { status conclusion }
-            ... on StatusContext { state }
-          }
-          pageInfo { hasNextPage endCursor }
-        }
-      }
-    }
-  }
-}`
-
-const SIDEBAR_QUERY = `query($owner: String!, $repo: String!, $number: Int!, $checksCursor: String) {
-  repository(owner: $owner, name: $repo) {
-    pullRequest(number: $number) {
+const sidebarFields = (withWorkflowRun: boolean): string => `{
       number title state url updatedAt isDraft mergeable reviewDecision mergeStateStatus
       autoMergeRequest { enabledAt }
       baseRefName headRefName baseRefOid headRefOid isCrossRepository
       headRepositoryOwner { login }
       headRepository { name }
-      ${CHECKS_FIELDS}
+      ${prCheckRollupFields(undefined, false, withWorkflowRun)}
       stack { number size baseRefName }
       stackEntry { position }
-    }
-  }
 }`
 
-const CHECKS_QUERY = `query($owner: String!, $repo: String!, $number: Int!, $checksCursor: String) {
+const sidebarQuery = (
+  withWorkflowRun: boolean
+): string => `query($owner: String!, $repo: String!, $number: Int!, $checksCursor: String, $suitesCursor: String) {
   repository(owner: $owner, name: $repo) {
-    pullRequest(number: $number) { number ${CHECKS_FIELDS} }
+    pullRequest(number: $number) ${sidebarFields(withWorkflowRun)}
   }
 }`
 
-const commitsSchema = z.object({
-  nodes: z
+const errorsSchema = lazyZodSchema(() =>
+  z
     .array(
       z.object({
-        commit: z.object({
-          oid: z.string(),
-          statusCheckRollup: z
-            .object({
-              contexts: z.object({
-                nodes: z.array(z.record(z.string(), z.unknown()).nullable()),
-                pageInfo: z.object({ hasNextPage: z.boolean(), endCursor: z.string().nullable() })
-              })
-            })
-            .nullable()
-        })
+        type: z.string().optional(),
+        path: z.array(z.union([z.string(), z.number()])).optional()
       })
     )
-    .max(1)
-})
-const errorsSchema = z
-  .array(
-    z.object({
-      type: z.string().optional(),
-      path: z.array(z.union([z.string(), z.number()])).optional()
-    })
-  )
-  .optional()
+    .optional()
+)
 
-const pullRequestSchema = z.object({
-  number: z.number().int().positive(),
-  title: z.string(),
-  state: z.enum(['OPEN', 'CLOSED', 'MERGED']),
-  url: z.string(),
-  updatedAt: z.string(),
-  isDraft: z.boolean(),
-  mergeable: z.enum(['UNKNOWN', 'MERGEABLE', 'CONFLICTING']),
-  reviewDecision: z.enum(['APPROVED', 'CHANGES_REQUESTED', 'REVIEW_REQUIRED']).nullable(),
-  mergeStateStatus: z.string().nullable(),
-  autoMergeRequest: z.object({ enabledAt: z.string() }).nullable(),
-  baseRefName: z.string(),
-  headRefName: z.string(),
-  baseRefOid: z.string().nullable(),
-  headRefOid: z.string().nullable(),
-  isCrossRepository: z.boolean().optional(),
-  headRepositoryOwner: z.object({ login: z.string() }).nullable(),
-  headRepository: z.object({ name: z.string() }).nullable(),
-  commits: commitsSchema,
-  stack: z.unknown().optional(),
-  stackEntry: z.unknown().optional()
-})
-const stackSchema = z.object({
-  number: z.number().int().positive(),
-  size: z.number().int().positive(),
-  baseRefName: z.string().trim().min(1)
-})
-const stackEntrySchema = z.object({ position: z.number().int().positive() })
-const envelopeSchema = z.object({
-  data: z.object({ repository: z.object({ pullRequest: pullRequestSchema }) }),
-  errors: errorsSchema
-})
-const missingEnvelopeSchema = z.object({
-  data: z.object({ repository: z.object({ pullRequest: z.null() }) }),
-  errors: errorsSchema
-})
-const checksEnvelopeSchema = z.object({
-  data: z.object({
-    repository: z.object({
-      pullRequest: z.object({ number: z.number(), commits: commitsSchema })
-    })
-  }),
-  errors: errorsSchema
-})
+const pullRequestSchema = lazyZodSchema(() =>
+  z.object({
+    number: z.number().int().positive(),
+    title: z.string(),
+    state: z.enum(['OPEN', 'CLOSED', 'MERGED']),
+    url: z.string(),
+    updatedAt: z.string(),
+    isDraft: z.boolean(),
+    mergeable: z.enum(['UNKNOWN', 'MERGEABLE', 'CONFLICTING']),
+    reviewDecision: z.enum(['APPROVED', 'CHANGES_REQUESTED', 'REVIEW_REQUIRED']).nullable(),
+    mergeStateStatus: z.string().nullable(),
+    autoMergeRequest: z.object({ enabledAt: z.string() }).nullable(),
+    baseRefName: z.string(),
+    headRefName: z.string(),
+    baseRefOid: z.string().nullable(),
+    headRefOid: z.string().nullable(),
+    isCrossRepository: z.boolean().optional(),
+    headRepositoryOwner: z.object({ login: z.string() }).nullable(),
+    headRepository: z.object({ name: z.string() }).nullable(),
+    commits: z.unknown(),
+    stack: z.unknown().optional(),
+    stackEntry: z.unknown().optional()
+  })
+)
+const stackSchema = lazyZodSchema(() =>
+  z.object({
+    number: z.number().int().positive(),
+    size: z.number().int().positive(),
+    baseRefName: z.string().trim().min(1)
+  })
+)
+const stackEntrySchema = lazyZodSchema(() => z.object({ position: z.number().int().positive() }))
+const envelopeSchema = lazyZodSchema(() =>
+  z.object({
+    data: z.object({ repository: z.object({ pullRequest: pullRequestSchema }) }),
+    errors: errorsSchema
+  })
+)
+const missingEnvelopeSchema = lazyZodSchema(() =>
+  z.object({
+    data: z.object({ repository: z.object({ pullRequest: z.null() }) }),
+    errors: errorsSchema
+  })
+)
+const batchEnvelopeSchema = lazyZodSchema(() =>
+  z.object({
+    data: z.object({ repository: z.record(z.string(), z.unknown()) }),
+    errors: errorsSchema
+  })
+)
 
-async function readQuery(
+export type PullRequestSidebarResponse = GitHubGraphQLResponse
+
+export async function readPullRequestSidebarFirstPages(
   repository: GitHubApiRepository,
-  number: number,
-  options: GhExecOptions,
-  query: string,
-  cursor?: string
-): Promise<{ payload: unknown; failure?: { error: unknown } }> {
-  noteRepositoryRateLimitSpend(repository, 'graphql', 1, options)
-  const args = [
-    'api',
-    'graphql',
-    '-f',
-    `query=${query}`,
-    '-f',
-    `owner=${repository.owner}`,
-    '-f',
-    `repo=${repository.repo}`,
-    '-F',
-    `number=${number}`
-  ]
-  if (cursor) {
-    args.push('-f', `checksCursor=${cursor}`)
+  numbers: readonly number[],
+  options: GhExecOptions
+): Promise<(PullRequestSidebarResponse | undefined)[]> {
+  const aliases = numbers.map((_, index) => `pr${index}`)
+  const variables = numbers.map((_, index) => `$number${index}: Int!`).join(', ')
+  const numberArgs = numbers.flatMap((number, index) => ['-F', `number${index}=${number}`])
+  const response = await readWithWorkflowRunFallback(repository, options, (withWorkflowRun) => {
+    const selections = aliases.map(
+      (alias, index) =>
+        `${alias}: pullRequest(number: $number${index}) ${sidebarFields(withWorkflowRun)}`
+    )
+    return readGitHubGraphQLResponse(
+      repository,
+      options,
+      `query($owner: String!, $repo: String!, ${variables}, $checksCursor: String, $suitesCursor: String) {
+      repository(owner: $owner, name: $repo) { ${selections.join('\n')} }
+    }`,
+      numberArgs
+    )
+  })
+  const parsed = batchEnvelopeSchema.safeParse(response.payload)
+  const errors = parsed.success ? (parsed.data.errors ?? []) : []
+  if (
+    !parsed.success ||
+    errors.some(
+      ({ path }) =>
+        path?.[0] !== 'repository' || typeof path[1] !== 'string' || !aliases.includes(path[1])
+    )
+  ) {
+    if (response.failure) {
+      throw response.failure.error
+    }
+    return []
   }
-  let stdout: string
-  let failure: { error: unknown } | undefined
-  try {
-    stdout = (await ghExecFileAsync(args, { ...options, ...githubHostExecOptions(repository) }))
-      .stdout
-  } catch (error) {
-    failure = { error }
-    stdout = extractExecError(error).stdout
-  }
-  try {
-    return { payload: JSON.parse(stdout), failure }
-  } catch {
-    return { payload: undefined, failure }
-  }
+  return aliases.map((alias) => ({
+    payload: {
+      data: { repository: { pullRequest: parsed.data.data.repository[alias] } },
+      errors: errors
+        .filter(({ path }) => path?.[1] === alias)
+        .map(({ type, path }) => ({
+          type,
+          path: ['repository', 'pullRequest', ...(path?.slice(2) ?? [])]
+        }))
+    }
+  }))
 }
 
 export async function readPullRequestSidebarQuery(
   repository: GitHubApiRepository,
   number: number,
-  options: GhExecOptions
+  options: GhExecOptions,
+  checkPageLimit?: number
 ): Promise<PullRequestLookupData | null | undefined> {
   if (repository.host?.toLowerCase() !== 'github.com') {
     return undefined
   }
-  const response = await readQuery(repository, number, options, SIDEBAR_QUERY)
+  const response = await readWithWorkflowRunFallback(repository, options, (withWorkflowRun) =>
+    readGitHubGraphQLResponse(repository, options, sidebarQuery(withWorkflowRun), [
+      '-F',
+      `number=${number}`
+    ])
+  )
+  return parsePullRequestSidebarResponse(repository, number, options, response, checkPageLimit)
+}
+
+export async function parsePullRequestSidebarResponse(
+  repository: GitHubApiRepository,
+  number: number,
+  options: GhExecOptions,
+  response: PullRequestSidebarResponse,
+  checkPageLimit?: number
+): Promise<PullRequestLookupData | null | undefined> {
   const missing = missingEnvelopeSchema.safeParse(response.payload)
   if (
     missing.success &&
@@ -188,13 +194,16 @@ export async function readPullRequestSidebarQuery(
     return undefined
   }
   const envelope = parsed.data
-  const stackErrors = envelope.errors ?? []
+  const errors = envelope.errors ?? []
+  const stackErrors = errors.filter(
+    ({ path }) => path?.[2] === 'stack' || path?.[2] === 'stackEntry'
+  )
   if (
-    stackErrors.some(
+    errors.some(
       ({ path }) =>
         path?.[0] !== 'repository' ||
         path[1] !== 'pullRequest' ||
-        (path[2] !== 'stack' && path[2] !== 'stackEntry')
+        (path[2] !== 'stack' && path[2] !== 'stackEntry' && path[2] !== 'commits')
     )
   ) {
     if (response.failure) {
@@ -206,37 +215,22 @@ export async function readPullRequestSidebarQuery(
   if (pr.number !== number) {
     return undefined
   }
-  let contexts = pr.commits.nodes[0]?.commit.statusCheckRollup?.contexts
-  const statusCheckRollup = contexts?.nodes.flatMap((node) => (node ? [node] : [])) ?? []
-  const cursors = new Set<string>()
-  while (contexts?.pageInfo.hasNextPage) {
-    const cursor = contexts.pageInfo.endCursor
-    if (!cursor || cursors.has(cursor)) {
-      return undefined
+  let statusCheckRollup: unknown[] | undefined
+  try {
+    if (!pr.headRefOid || errors.some(({ path }) => path?.[2] === 'commits')) {
+      throw new Error('Missing PR head')
     }
-    cursors.add(cursor)
-    const page = await readQuery(repository, number, options, CHECKS_QUERY, cursor)
-    if (page.failure) {
-      throw page.failure.error
-    }
-    const parsedPage = checksEnvelopeSchema.safeParse(page.payload)
-    if (!parsedPage.success) {
-      return undefined
-    }
-    const next = parsedPage.data
-    if (
-      next.errors?.length ||
-      next.data.repository.pullRequest.number !== number ||
-      next.data.repository.pullRequest.commits.nodes[0]?.commit.oid !==
-        pr.commits.nodes[0]?.commit.oid
-    ) {
-      return undefined
-    }
-    contexts = next.data.repository.pullRequest.commits.nodes[0]?.commit.statusCheckRollup?.contexts
-    if (!contexts) {
-      return undefined
-    }
-    statusCheckRollup.push(...contexts.nodes.flatMap((node) => (node ? [node] : [])))
+    statusCheckRollup = await collectPRCheckRollup(
+      {
+        number: pr.number,
+        headRefOid: pr.headRefOid,
+        commits: prCheckRollupCommitsSchema.parse(pr.commits)
+      },
+      createPRCheckRollupPageReader(repository, number, options),
+      checkPageLimit
+    )
+  } catch {
+    // Metadata remains usable when complete checks need REST recovery.
   }
   const stack = stackSchema.safeParse(pr.stack)
   const entry = stackEntrySchema.safeParse(pr.stackEntry)
@@ -248,7 +242,8 @@ export async function readPullRequestSidebarQuery(
     ...metadata,
     baseRefOid: pr.baseRefOid ?? undefined,
     headRefOid: pr.headRefOid ?? undefined,
-    statusCheckRollup,
+    statusCheckRollup: statusCheckRollup ?? [],
+    checksUnavailable: statusCheckRollup === undefined,
     stackMetadataChecked,
     stack:
       stackMetadataChecked && validStack

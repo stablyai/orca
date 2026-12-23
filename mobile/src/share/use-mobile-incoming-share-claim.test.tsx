@@ -1,13 +1,18 @@
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { PickedMobileFile, PickedMobileImage } from '../platform/media-picker-contract'
+import type {
+  PickedMobileFile,
+  PickedMobileImage
+} from '../platform/media-picking/media-picker-contract'
 
 // The share's cache copies, read through expo-file-system's File like any picked file.
 const cacheFiles = vi.hoisted(() => new Map<string, Uint8Array>())
+vi.mock('react-native', () => ({ Platform: { OS: 'android' } }))
 vi.mock('expo-image-picker', () => ({}))
 vi.mock('expo-document-picker', () => ({}))
 vi.mock('expo-file-system', () => ({
+  FileMode: { ReadOnly: 'r' },
   File: class {
     private readonly bytes: Uint8Array
     constructor(uri: string) {
@@ -20,7 +25,7 @@ vi.mock('expo-file-system', () => ({
       let read = false
       return {
         size: this.bytes.byteLength,
-        readBytes: () => {
+        readBytes: async () => {
           const chunk = read ? new Uint8Array() : this.bytes
           read = true
           return chunk
@@ -31,10 +36,6 @@ vi.mock('expo-file-system', () => ({
   }
 }))
 
-const { useMobileNativeChatDrafts } =
-  await import('../session/native-chat/composer/use-mobile-native-chat-drafts')
-const { resetMobileNativeChatDraftStoreForTests, useMobileNativeChatDraft } =
-  await import('../session/native-chat/composer/mobile-native-chat-draft-store')
 const { offerIncomingShare, takeIncomingShare } = await import('./incoming-share')
 const { useMobileIncomingShareClaim } = await import('./use-mobile-incoming-share-claim')
 
@@ -68,7 +69,6 @@ async function collect<T>(items: AsyncIterable<T>): Promise<T[]> {
 describe('useMobileIncomingShareClaim', () => {
   let renderer: ReactTestRenderer | null = null
   let draft = ''
-  let setDraft: ((text: string) => void) | null = null
   const attachedImages: Promise<PickedMobileImage[]>[] = []
   const savedFiles: PickedMobileFile[] = []
   const toasts: string[] = []
@@ -76,7 +76,7 @@ describe('useMobileIncomingShareClaim', () => {
   afterEach(() => {
     act(() => renderer?.unmount())
     renderer = null
-    resetMobileNativeChatDraftStoreForTests()
+    draft = ''
     takeIncomingShare()
     cacheFiles.clear()
     attachedImages.length = 0
@@ -89,21 +89,14 @@ describe('useMobileIncomingShareClaim', () => {
     canAttach = true,
     acceptsImages = true
   }: Session) {
-    const drafts = useMobileNativeChatDrafts({
-      hostId: 'mac',
-      worktreeId: 'myogen',
-      tabId: 'claude',
-      sessionId: 'session-1',
-      messages: [],
-      transcriptSettled: true
-    })
-    draft = useMobileNativeChatDraft(drafts.draftKey)
-    setDraft = drafts.setComposerText
     useMobileIncomingShareClaim({
       composerVisible,
       canAttach,
       acceptsImages,
-      appendText: drafts.appendComposerText,
+      appendText: (text) => {
+        draft = draft ? `${draft}\n${text}` : text
+        return true
+      },
       attachImages: async (picked) => {
         attachedImages.push(collect(picked))
       },
@@ -134,7 +127,7 @@ describe('useMobileIncomingShareClaim', () => {
 
   it('adds a shared URL below the existing draft exactly once across remounts', async () => {
     await render()
-    act(() => setDraft?.('Check this'))
+    draft = 'Check this'
     leave()
     offerIncomingShare({ text: 'https://example.com', files: [] })
     await render()

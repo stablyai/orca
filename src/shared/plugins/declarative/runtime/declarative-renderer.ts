@@ -1,4 +1,5 @@
 import { describePluginErrorForLog } from './declarative-error-location'
+import { sliceAtCodeUnitLimit } from '../../../text/surrogate-safe-text-slice'
 import { PLUGIN_DECLARATIVE_MESSAGES } from '../plugin-declarative-message-names'
 import { hostAtom, read, subscribeAtom, trackAtomReads, type OrcaAtom } from './declarative-atoms'
 import type { OrcaComponent } from './declarative-elements'
@@ -22,7 +23,7 @@ import {
 } from './declarative-renderer-support'
 import { readHostMessage } from './declarative-host-messages'
 import { createPanelContext } from './declarative-panel-context'
-import { createDeclarativePersistence } from './declarative-storage-sync'
+import { createHydratedPersistence } from './declarative-hydration-persistence'
 
 export type { OrcaWireNode } from './declarative-evaluate'
 export type {
@@ -89,7 +90,8 @@ export function createOrcaDeclarativeRuntime(options: OrcaRuntimeOptions): OrcaD
   function report(error: unknown): void {
     // Main routes guest console errors to `orca plugin logs`; this text is located like the banner.
     console.error(describePluginErrorForLog(error))
-    const stack = error instanceof Error && error.stack ? error.stack.slice(0, 8192) : undefined
+    const stack =
+      error instanceof Error && error.stack ? sliceAtCodeUnitLimit(error.stack, 8192) : undefined
     post(PLUGIN_DECLARATIVE_MESSAGES.error, {
       document,
       revision,
@@ -187,10 +189,11 @@ export function createOrcaDeclarativeRuntime(options: OrcaRuntimeOptions): OrcaD
     }
   }
 
-  const persistence = createDeclarativePersistence({
+  const { persistence, hydrate } = createHydratedPersistence({
     bridge,
     report,
-    post: (entries) => post(PLUGIN_DECLARATIVE_MESSAGES.persist, { document, entries })
+    post: (fields) => post(PLUGIN_DECLARATIVE_MESSAGES.persist, { document, ...fields }),
+    hydratePanel: panel.hydrate
   })
   const flushPersist = persistence.flush
 
@@ -198,7 +201,7 @@ export function createOrcaDeclarativeRuntime(options: OrcaRuntimeOptions): OrcaD
     ? [
         bridge.on(PLUGIN_DECLARATIVE_MESSAGES.event, dispatchEvent),
         bridge.on(PLUGIN_DECLARATIVE_MESSAGES.ack, acknowledge),
-        bridge.on(PLUGIN_DECLARATIVE_MESSAGES.hydrate, panel.hydrate),
+        bridge.on(PLUGIN_DECLARATIVE_MESSAGES.hydrate, hydrate),
         bridge.on(PLUGIN_DECLARATIVE_MESSAGES.visibility, panel.setVisibility),
         ...actSnapshotSubscriptions(bridge.on.bind(bridge), document),
         bridge.on('theme', (payload) => {
@@ -272,7 +275,7 @@ export function createOrcaDeclarativeRuntime(options: OrcaRuntimeOptions): OrcaD
     mounted: () => component !== null,
     dispatchEvent,
     acknowledge,
-    hydrate: panel.hydrate,
+    hydrate,
     rerender: () => render(),
     flush() {
       if (scheduled) {

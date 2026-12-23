@@ -1,8 +1,13 @@
-import type { WorkspaceKey } from '../../../shared/folder-workspace-types'
-import { LOCAL_EXECUTION_HOST_ID, type ExecutionHostId } from '../../../shared/execution-host'
-import { parseWorkspaceKey } from '../../../shared/workspace-scope'
-import type { PersistedState } from '../../../shared/persisted-state-types'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session-state-types'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../shared/execution-host/execution-host'
+import {
+  type WorkspaceKey,
+  parseWorkspaceKey
+} from '../../../shared/workspace/identity/workspace-scope'
+import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
+import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import {
   removeWorkspaceSessionOwners,
   withoutWslMoveFrozenOwners
@@ -12,7 +17,9 @@ import {
   getWorktreeIdFromHostIdentity,
   isWorktreeHostIdentity
 } from '../../../shared/worktree/host-qualified-identity'
-import { pruneUnreferencedWorktreeIdentityMeta } from '../loading-store/worktree-identity-metadata'
+import { mayBeWslMovedRepo } from '../moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
+import { isWslMoveProjectSessionFrozen } from '../moving-wsl-projects/quiescence/wsl-move-scope-guard'
+import { pruneUnreferencedWorktreeIdentityMeta } from '../loading-store/worktree-metadata/worktree-identity-metadata'
 
 export function pruneWorktreeStateForRepo(
   state: PersistedState,
@@ -20,6 +27,14 @@ export function pruneWorktreeStateForRepo(
   hostId: ExecutionHostId | null,
   pruneMobileClientTabSelections: (matchesWorktreeId: (worktreeId: string) => boolean) => void
 ): void {
+  // A moved repo's id names its host's live workspaces and its kept chats' metadata; this
+  // desktop's removal (or one the record can't prove unmoved) leaves all of them for the sweep.
+  if (
+    (hostId === null || hostId === LOCAL_EXECUTION_HOST_ID) &&
+    (mayBeWslMovedRepo(id) || isWslMoveProjectSessionFrozen({ repoId: id }))
+  ) {
+    return
+  }
   const prefix = `${id}::`
   // Capture host stamps before deletion or later checks could misclassify SSH rows as local.
   const hostMembership = new Map<string, boolean>()
@@ -106,14 +121,21 @@ export function pruneWorktreeStateForRepo(
     )!
   }
   if (state.workspaceSessionsByHostId) {
+    let nextByHost = state.workspaceSessionsByHostId
     for (const [partitionHostId, session] of Object.entries(state.workspaceSessionsByHostId)) {
       if (!pruneAllHostPartitions && partitionHostId !== hostId) {
         continue
       }
       const pruned = removeWorkspaceSessionOwners(session, ownerKeysToPrune)
-      if (pruned) {
-        state.workspaceSessionsByHostId[partitionHostId] = pruned
+      if (pruned && pruned !== session) {
+        if (nextByHost === state.workspaceSessionsByHostId) {
+          nextByHost = { ...state.workspaceSessionsByHostId }
+        }
+        nextByHost[partitionHostId] = pruned
       }
+    }
+    if (nextByHost !== state.workspaceSessionsByHostId) {
+      state.workspaceSessionsByHostId = nextByHost
     }
   }
   for (const [childId, lineage] of Object.entries(state.worktreeLineageById)) {
@@ -130,6 +152,13 @@ export function pruneWorktreeStateForRepo(
     }
     if (parentScope?.type === 'worktree' && belongsToHost(parentScope.worktreeId)) {
       delete state.workspaceLineageByChildKey[childKey as WorkspaceKey]
+    }
+  }
+  // Only the child decides: a parent in another store shares no repo ids with this one.
+  for (const childKey of Object.keys(state.crossStoreLineageByChildKey ?? {})) {
+    const childScope = parseWorkspaceKey(childKey)
+    if (childScope?.type === 'worktree' && belongsToHost(childScope.worktreeId)) {
+      delete state.crossStoreLineageByChildKey?.[childKey]
     }
   }
   pruneMobileClientTabSelections(belongsToHost)

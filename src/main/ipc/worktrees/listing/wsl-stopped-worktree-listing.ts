@@ -1,35 +1,35 @@
-import type { Repo } from '../../../../shared/repo-types'
-import type {
-  DetectedWorktree,
-  DetectedWorktreeListResult
-} from '../../../../shared/worktree/types'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
-import type { Store } from '../../../persistence/loading-store/store'
-import { areWorktreePathsEqual } from '../../../git/worktree-path-comparison'
+import type { DetectedWorktreeListResult } from '../../../../shared/worktree/types'
 import {
   deferUntilWslDistroRunning,
   onWslDistroGateNote
-} from '../../../wsl-background-distro-gate'
-import { WslDistroStoppedError, WslDistroUnverifiableError } from '../../../wsl/wsl-unc-access-gate'
+} from '../../../wsl/discovery/wsl-background-distro-gate'
+import {
+  WslDistroStoppedError,
+  WslDistroUnverifiableError
+} from '../../../wsl/filesystem/wsl-unc-access-gate'
 import {
   holdWslStoppedWorktreeRescan,
+  releaseAllWslStoppedWorktreeRescans,
   releaseWslStoppedWorktreeRescan
-} from '../../../wsl-stopped-worktree-rescan-registry'
-import { mergeWorktree } from '../../worktree-metadata-merge'
-import { buildDisconnectedDetectedWorktrees } from './folder-workspace-catalog'
-import {
-  createSshWorktreeMetaIndexForRepo,
-  listDisconnectedSshWorktrees
-} from './ssh-worktree-fallback'
+} from '../../../wsl/discovery/wsl-stopped-worktree-rescan-registry'
 
 export type WslDistroNotRunning = NonNullable<DetectedWorktreeListResult['wslDistroStopped']>
 
+let generation = 0
+export function captureWslRescanLifetime() {
+  const current = generation
+  return () => generation === current
+}
 let notifyRepoWorktreesChanged: ((repoId: string) => void) | null = null
 
 export function setWslStoppedWorktreeRescanNotifier(
   notify: ((repoId: string) => void) | null
 ): void {
   notifyRepoWorktreesChanged = notify
+  if (!notify) {
+    generation++
+    releaseAllWslStoppedWorktreeRescans()
+  }
 }
 
 export function wslDistroNotRunningForScanFailure(error: unknown): WslDistroNotRunning | null {
@@ -42,35 +42,17 @@ export function wslDistroNotRunningForScanFailure(error: unknown): WslDistroNotR
   return null
 }
 
-/** Stored rows for a repo whose distro the gate refused to start; the main checkout always exists. */
-export function listWslStoppedWorktrees(
-  store: Store,
-  repo: Repo,
-  allMeta: Record<string, WorktreeMeta> | undefined
-): DetectedWorktree[] {
-  const known = listDisconnectedSshWorktrees(
-    store,
-    repo,
-    createSshWorktreeMetaIndexForRepo(allMeta ?? {}, repo.id)
-  )
-  const worktrees = known.some((worktree) => areWorktreePathsEqual(worktree.path, repo.path))
-    ? known
-    : [
-        mergeWorktree(
-          repo.id,
-          { path: repo.path, head: '', branch: '', isBare: false, isMainWorktree: true },
-          undefined,
-          repo.displayName
-        ),
-        ...known
-      ]
-  return buildDisconnectedDetectedWorktrees(store, repo, worktrees)
-}
-
 /** Re-list on a wake or a settled running read; never probes, and holds one pending re-scan per repo. */
 export function rescanWorktreesWhenWslDistroRuns(repoId: string, distro: string): void {
+  if (!notifyRepoWorktreesChanged) {
+    return
+  }
   const wanted = distro.trim().toLowerCase()
+  let cancelled = false
   const rescan = (): void => {
+    if (cancelled) {
+      return
+    }
     releaseWslStoppedWorktreeRescan(repoId, cancel)
     notifyRepoWorktreesChanged?.(repoId)
   }
@@ -81,6 +63,7 @@ export function rescanWorktreesWhenWslDistroRuns(repoId: string, distro: string)
     }
   })
   const cancel = (): void => {
+    cancelled = true
     cancelDeferred()
     unsubscribeNotes()
   }

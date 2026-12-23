@@ -1,22 +1,29 @@
-import { createGitBashConsoleCapacityDetector } from '../../../shared/git-bash-console-capacity'
-import { withInitialOutputDiagnostic } from '../../../shared/terminal-start-failure'
-import type { TerminalExitCause } from '../../../shared/terminal-exit-cause'
+import { ptyForegroundGroupReader } from '../../pty/process-retirement/pty-master-foreground-observation'
+import { createGitBashConsoleCapacityDetector } from '../../../shared/terminal/pty/lifecycle/git-bash-console-capacity'
+import { withInitialOutputDiagnostic } from '../../../shared/terminal/pty/lifecycle/terminal-start-failure'
+
 import type * as pty from 'node-pty'
-import { isBracketedPasteSafeShell } from '../../../shared/startup-command-submission'
+import { isBracketedPasteSafeShell } from '../../../shared/shell/launch/startup-command-submission'
 import {
   discardStagedStartupCommand,
   stageStartupCommand,
   startupStagingFailureNotice,
   type StartupCommandStaging
-} from '../../../shared/startup-command-staging'
-import { PtyStartupIngress } from '../../../shared/pty-startup-ingress'
-import type { PtyIngressEmission } from '../../../shared/pty-startup-ingress-contract'
-import { resolvePtyOwnerBackend } from '../../../shared/pty-owner-backend'
-import { resolveProcessExitCause } from '../../../shared/terminal-exit-cause'
-import { POSIX_SHELL_STARTUP_COMMAND_ENV } from '../../pty/posix-shell-startup-command'
-import { getAgentForegroundContextPaths } from '../agent-foreground-context-paths'
+} from '../../../shared/shell/launch/startup-command-staging'
+import { PtyStartupIngress } from '../../../shared/terminal/pty/ingress/pty-startup-ingress'
+import { agentSuppressesOscColorQueryReplies } from '../../../shared/agent-launch/catalog/tui-agent-config'
+import type { PtyIngressEmission } from '../../../shared/terminal/pty/ingress/pty-startup-ingress-contract'
+import { resolvePtyOwnerBackend } from '../../../shared/terminal/pty/lifecycle/pty-owner-backend'
+import {
+  HOST_LOST_EXIT_CAUSE,
+  type TerminalExitCause,
+  resolveProcessExitCause
+} from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+import { POSIX_SHELL_STARTUP_COMMAND_ENV } from '../../pty/shell-startup/posix-shell-startup-command'
+import { getAgentForegroundContextPaths } from '../foreground/context-paths'
 import { getSpawnedShellName } from './local-pty-launch-context'
 import type { LocalPtyLaunchPlan } from './local-pty-launch-plan'
+import { windowsAttemptStartupCommand } from '../shell-launch/windows/shell-fallback-chain'
 import type { LocalPtyProviderOptions } from './local-pty-provider-types'
 import {
   clearPtyState,
@@ -32,19 +39,22 @@ import {
   ptyLoadGeneration,
   ptyPhysicalExits,
   ptyProcesses,
+  ptyReplacedByRestartIncarnations,
   ptyReportsChildExitStatus,
   ptyShellPath,
   ptyTerminalHandle,
   ptyTerminationMode,
   ptyWorktreeId,
   ptyWslDistroById,
+  ptyWslGuestRootById,
   startupIngressByPty
 } from './local-pty-provider-state'
+import { createWslGuestRootObserver } from '../../../shared/shell/wsl/wsl-guest-root-marker'
 import { createLocalPtyShellReadinessSession } from './local-pty-shell-readiness-session'
 import { destroyPtyProcess, createPtyPhysicalExit } from './local-pty-termination'
 import { writeStartupCommandWhenShellReady } from './local-pty-shell-ready-startup-command'
-import type { PtySpawnOptions } from '../pty-provider-contract'
-import type { PtySpawnResult } from '../pty-spawn-result'
+import type { PtySpawnOptions } from '../pty/provider-contract'
+import type { PtySpawnResult } from '../pty/spawn-result'
 
 export function activateLocalPtySession(args: {
   id: string
@@ -115,13 +125,24 @@ export function activateLocalPtySession(args: {
   })
   const initialOutput =
     ownerBackend === 'windows-conpty' ? createGitBashConsoleCapacityDetector(4096) : null
+  const fencedProc: pty.IPty & {
+    fencedWrite?: (expectedFgPgid: number, data: string) => void
+  } = proc
   const startupIngress = new PtyStartupIngress({
     ...(spawn.startupIngress ? { intent: spawn.startupIngress } : {}),
+    suppressColorQueryReplies: agentSuppressesOscColorQueryReplies(spawn.launchAgent),
     ownerBackend,
+    readForegroundGroup: ptyForegroundGroupReader(proc),
     write: (data) => proc.write(data),
+    ...(typeof fencedProc.fencedWrite === 'function'
+      ? { fencedWrite: (fgPgid: number, data: string) => fencedProc.fencedWrite?.(fgPgid, data) }
+      : {}),
     onEmission: emitIngressData
   })
   startupIngressByPty.set(id, startupIngress)
+  if (spawn.startupNotice && spawn.command) {
+    startupIngress.accept(spawn.startupNotice)
+  }
 
   const readiness = createLocalPtyShellReadinessSession({
     id,
@@ -132,8 +153,12 @@ export function activateLocalPtySession(args: {
     startupIngress
   })
   const disposables: { dispose: () => void }[] = []
+  const observeGuestRoot = spawnedWslDistro
+    ? createWslGuestRootObserver((root) => ptyWslGuestRootById.set(id, root))
+    : undefined
   const onDataDisposable = proc.onData((rawData) => {
     initialOutput?.observe(rawData)
+    observeGuestRoot?.(rawData)
     readiness.acceptData(rawData)
   })
   if (onDataDisposable) {
@@ -154,6 +179,10 @@ export function activateLocalPtySession(args: {
       hostReportsChildExitStatus: ptyReportsChildExitStatus.get(id)
     })
     const wasTerminationRequested = ptyTerminationMode.has(id)
+    const replacedByRestart = ptyReplacedByRestartIncarnations.get(id) === incarnationId
+    if (replacedByRestart) {
+      ptyReplacedByRestartIncarnations.delete(id)
+    }
     ptyPhysicalExits.get(id)?.markExited()
     // Why: neutralize proc.kill before destroy — node-pty SIGHUPs on socket 'close', which can race here and signal a reaped/recycled pid.
     if (process.platform !== 'win32') {
@@ -162,19 +191,31 @@ export function activateLocalPtySession(args: {
     readiness.prepareForExit()
     clearPtyState(id)
     startupIngress.drainAndClose()
-    cause = withInitialOutputDiagnostic(
-      wasTerminationRequested ? { kind: 'operator_close' } : cause,
-      initialOutput?.detected() === true
-    )
+    cause = replacedByRestart
+      ? HOST_LOST_EXIT_CAUSE
+      : withInitialOutputDiagnostic(
+          wasTerminationRequested ? { kind: 'operator_close' } : cause,
+          initialOutput?.detected() === true
+        )
     exitCause = cause
     startupIngressByPty.delete(id)
     // Release the natural-exit ptmx fd now instead of waiting for GC (docs/fix-pty-fd-leak.md).
     destroyPtyProcess(proc, { alreadyKilled: wasTerminationRequested })
     ptyReportsChildExitStatus.delete(id)
     const { onExit } = getOptions()
-    onExit?.(id, exitCode, incarnationId, cause)
+    // When replaced by restart, let bind-listeners mark intentionalPtyStops('replaced') before runtime.onPtyExit runs.
+    if (!replacedByRestart) {
+      onExit?.(id, exitCode, incarnationId, cause)
+    }
     for (const cb of exitListeners) {
-      cb({ id, code: exitCode, incarnationId, cause, runtimeFed: onExit ? true : undefined })
+      cb({
+        id,
+        code: exitCode,
+        incarnationId,
+        cause,
+        runtimeFed: !replacedByRestart && onExit ? true : undefined,
+        ...(replacedByRestart ? { replacedByRestart: true as const } : {})
+      })
     }
   })
   if (onExitDisposable) {
@@ -203,7 +244,8 @@ export function activateLocalPtySession(args: {
         waitsForShellReady: plan.shellReadyLaunch?.supportsReadyMarker === true
       })
     staging = stageStartupCommand({
-      command: spawn.command,
+      command:
+        windowsAttemptStartupCommand(plan.windowsFallbackAttempts, plan.shellPath) ?? spawn.command,
       shellPath: plan.shellPath,
       orcaBuiltLine: spawn.launchAgent !== undefined
     })

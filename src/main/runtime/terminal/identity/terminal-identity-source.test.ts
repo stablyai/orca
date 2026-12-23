@@ -1,92 +1,130 @@
-import { expect, it, vi } from 'vitest'
-import { identityFixture, LEAF, PANE } from '../query/terminal-identity.test-fixture'
-import {
-  makeRuntimeStoreWithWorkspaceSession,
-  makeWorkspaceSessionWithHeadlessTerminal,
-  TEST_WORKTREE_ID
-} from '../../orca-runtime-test-fixtures.spec'
-import { recordPtySurface, forgetPtySurface } from '../../pty-recorded-surface-topology'
-import type { TerminalLeafMoveResult } from '../../../../shared/terminal-leaf-move'
+import { describe, expect, it } from 'vitest'
+import type { RuntimeSyncedTab } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { EMPTY_TAIL_LINE_RING, EMPTY_TRANSCRIPT_LINE_RING } from '../output/tail/terminal-line-ring'
+import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
+import { TerminalIdentitySource } from './terminal-identity-source'
 
-it('retires before dependent callbacks, keeps connected output idle and preserves partial writes when a callback fails', () => {
-  const f = identityFixture()
-  const pty = f.owner.recordPtyWorktree('pty-owned', TEST_WORKTREE_ID)
-  const changes: (string | null | undefined)[] = []
-  const stop = f.owner.crewChanges.subscribe(() => changes.push(pty.paneKey))
-  recordPtySurface(f.owner.source, pty, 'tab-original', PANE, 3)
-  expect(changes).toEqual([PANE])
-  recordPtySurface(f.owner.source, pty, 'tab-original', PANE, 2)
-  expect(changes).toEqual([PANE])
-  f.owner.source.replaceLeaves(f.owner.leaves)
-  f.owner.source.bindPty('pty-owned', 'term_owned')
-  const before = changes.length
-  f.owner.source.bindPty('pty-owned', 'term_owned')
-  for (let i = 0; i < 30; i++) {
-    f.runtime.onPtyData('pty-owned', 'output', 500 + i)
+function makeTab(id: string, title: string | null, leafId = 'leaf-1'): RuntimeSyncedTab {
+  return {
+    tabId: id,
+    worktreeId: `repo::/${id}`,
+    title,
+    activeLeafId: leafId,
+    layout: {
+      type: 'split',
+      direction: 'horizontal',
+      ratio: 0.5,
+      first: { type: 'leaf', leafId },
+      second: { type: 'leaf', leafId: `${leafId}-b` }
+    }
   }
-  expect(changes).toHaveLength(before)
-  const fail = f.owner.crewChanges.subscribe(() => {
-    throw new Error('consumer_failure')
+}
+
+describe('TerminalIdentitySource', () => {
+  it('skips cloning and revision bumps in replaceTabs when tabs are unchanged and reuses unchanged entries on partial updates', () => {
+    let retireCalls = 0
+    const source = new TerminalIdentitySource(() => {
+      retireCalls++
+    })
+
+    const tabA = makeTab('tab-a', 'Shell A')
+    const tabB = makeTab('tab-b', 'Shell B')
+    source.replaceTabs([tabA, tabB])
+    const tabsAfterFirst = source.tabs
+    const revAfterFirst = source.revision
+    const storedA = source.tabs.get('tab-a')
+    const storedB = source.tabs.get('tab-b')
+    expect(retireCalls).toBe(1)
+
+    // Identical structural replacement keeps the Map reference, revision, and retire count unchanged.
+    source.replaceTabs([makeTab('tab-a', 'Shell A'), makeTab('tab-b', 'Shell B')])
+    expect(source.tabs).toBe(tabsAfterFirst)
+    expect(source.revision).toBe(revAfterFirst)
+    expect(retireCalls).toBe(1)
+
+    // Partial update clones only the changed tab and preserves the unchanged tab object.
+    const nextB = makeTab('tab-b', 'Shell B updated')
+    source.replaceTabs([makeTab('tab-a', 'Shell A'), nextB])
+    expect(source.tabs).not.toBe(tabsAfterFirst)
+    expect(source.revision).toBe(revAfterFirst + 1)
+    expect(source.tabs.get('tab-a')).toBe(storedA)
+    expect(source.tabs.get('tab-b')).not.toBe(storedB)
+    expect(source.tabs.get('tab-b')?.title).toBe('Shell B updated')
+
+    // Mutating caller input after replaceTabs does not mutate stored layout.
+    nextB.title = 'mutated-by-caller'
+    expect(source.tabs.get('tab-b')?.title).toBe('Shell B updated')
   })
-  expect(() => forgetPtySurface(f.owner.source, pty)).not.toThrow()
-  expect(pty.paneKey).toBeNull()
-  expect(changes.at(-1)).toBeNull()
-  fail()
-  expect(() => {
-    recordPtySurface(f.owner.source, pty, 'tab-original', PANE, 4)
-    throw new Error('later_operation_failure')
-  }).toThrow('later_operation_failure')
-  expect(changes.at(-1)).toBe(PANE)
-  stop()
-})
 
-it('wakes for preallocation before any leaf or incarnation and for a real pane move only after its awaited commit', async () => {
-  const harness = makeRuntimeStoreWithWorkspaceSession(makeWorkspaceSessionWithHeadlessTerminal())
-  const f = identityFixture(undefined, harness.runtimeStore)
-  const wake = vi.fn()
-  const stop = f.owner.crewChanges.subscribe(wake)
-  const old = f.runtime.createTerminalIdentityReadContext()
-  expect(f.owner.getLivePtyForHandle('absent', old)).toBeNull()
-  const handle = f.runtime.preAllocateHandleForPty('pty-owned')
-  expect(wake).toHaveBeenCalledTimes(1)
-  expect(f.owner.handleByPtyId.get('pty-owned')).toBe(handle)
-  expect(f.owner.leaves.size).toBe(0)
-  expect(f.owner.handleByPtyIncarnation.size).toBe(0)
-  f.runtime.onPtySpawned('pty-owned')
-  const pty = f.owner.recordPtyWorktree('pty-owned', TEST_WORKTREE_ID, { paneKey: PANE })
-  let finish: ((result: TerminalLeafMoveResult) => void) | undefined
-  const commit = vi.fn(
-    () =>
-      new Promise<TerminalLeafMoveResult>((resolve) => {
-        finish = resolve
-      })
-  )
-  const move = f.runtime.moveMobileSessionLeafToNewTab(
-    `id:${TEST_WORKTREE_ID}`,
-    {
-      sourceTabId: 'tab-original',
-      targetTabId: 'tab-moved',
-      leafId: LEAF
-    },
-    commit
-  )
-  expect(commit).toHaveBeenCalledOnce()
-  const before = wake.mock.calls.length
-  expect(pty.paneKey).toBe(PANE)
-  const warmed = f.runtime.createTerminalIdentityReadContext()
-  f.owner.getPtyRecordForPaneKey(`tab-moved:${LEAF}`, warmed)
-  if (!finish) {
-    throw new Error('Expected the production move to await commit')
-  }
-  finish({ status: 'moved', ptyId: 'pty-owned' })
-  await expect(move).resolves.toEqual({ status: 'moved', ptyId: 'pty-owned' })
-  expect(pty.paneKey).toBe(`tab-moved:${LEAF}`)
-  expect(wake.mock.calls.length).toBeGreaterThan(before)
-  expect(
-    f.owner.getPtyRecordForPaneKey(
-      `tab-moved:${LEAF}`,
-      f.runtime.createTerminalIdentityReadContext()
-    )
-  ).toBe(f.owner.getPtyRecordForPaneKey(`tab-moved:${LEAF}`))
-  stop()
+  it('bumps revision on setPtyLaunchIdentity only when launchToken or launchIncarnationId changes', () => {
+    const source = new TerminalIdentitySource(() => {})
+    const pty = source.createPty({
+      ptyId: 'pty-1',
+      incarnationId: 'inc-1',
+      worktreeId: 'repo::/wt-1',
+      connectionId: null,
+      runtimeSessionOwned: false,
+      isWsl: null,
+      wslDistro: null,
+      launchConfig: null,
+      launchToken: null,
+      launchIncarnationId: null,
+      launchAgent: null,
+      launchCommandAgent: null,
+      agentSessionOwners: [],
+      foregroundAgent: null,
+      connected: true,
+      disconnectedAt: null,
+      lastExitCode: null,
+      lastExitCause: null,
+      lastAgentStatus: null,
+      lastAgentStatusObservedLive: false,
+      lastAgentStatusStartedAtEpochMs: null,
+      lastAgentStatusRichInvalidatedAtEpochMs: null,
+      lastOscTitle: null,
+      lastOscTitleAt: null,
+      lastOscTitleEpochMs: null,
+      managementTitle: null,
+      managementTitleAt: null,
+      controllerTitle: null,
+      title: null,
+      titleUpdatedAt: null,
+      lastOutputAt: null,
+      tailBuffer: EMPTY_TAIL_LINE_RING,
+      tailTranscriptBuffer: EMPTY_TRANSCRIPT_LINE_RING,
+      tailTranscriptChars: 0,
+      tailPartialLine: '',
+      tailPendingAnsi: '',
+      tailRedrawCursor: null,
+      tailTruncated: false,
+      tailLinesTotal: 0,
+      tailPreview: null,
+      waitBlockedAt: null
+    } satisfies RuntimePtyWorktreeRecord)
+
+    const rev0 = source.revision
+    source.setPtyLaunchIdentity(pty, null, null)
+    expect(source.revision).toBe(rev0)
+
+    source.setPtyLaunchIdentity(pty, 'tok-1', 'inc-1')
+    expect(source.revision).toBe(rev0 + 1)
+    expect(pty.launchToken).toBe('tok-1')
+    expect(pty.launchIncarnationId).toBe('inc-1')
+
+    source.setPtyLaunchIdentity(pty, 'tok-1', 'inc-1')
+    expect(source.revision).toBe(rev0 + 1)
+
+    source.setPtyLaunchIdentity(pty, null, null)
+    expect(source.revision).toBe(rev0 + 2)
+    expect(pty.launchToken).toBeNull()
+    expect(pty.launchIncarnationId).toBeNull()
+
+    // Unowned PTY records still receive launchToken/launchIncarnationId writes without bumping revision.
+    const unowned: RuntimePtyWorktreeRecord = { ...pty, ptyId: 'pty-unowned' }
+    const revBeforeUnowned = source.revision
+    source.setPtyLaunchIdentity(unowned, 'tok-ext', 'inc-ext')
+    expect(unowned.launchToken).toBe('tok-ext')
+    expect(unowned.launchIncarnationId).toBe('inc-ext')
+    expect(source.revision).toBe(revBeforeUnowned)
+  })
 })

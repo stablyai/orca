@@ -1,13 +1,13 @@
 import { join, posix as pathPosix } from 'node:path'
-import { resolveKiroHomeDir } from '../../shared/kiro-home'
-import { isPlainObject } from '../agent-hooks/installer-utils'
+import { resolveKiroHomeDir } from '../../shared/agent-launch/environment/kiro-home'
+import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
 import {
   buildKiroListHook,
   getKiroManagedCommandMatcher,
   kiroListHookRunsManagedCommand
 } from './hook-settings'
 
-const KIRO_STANDALONE_HOOKS_FILE_NAME = 'orca-agent-status.json'
+export const KIRO_STANDALONE_HOOKS_FILE_NAME = 'orca-agent-status.json'
 
 /** V3 triggers (kiro-cli 2.27+); the docs' `PromptSubmit`/`AgentStop` spellings are dropped on load. */
 export const KIRO_STANDALONE_HOOK_TRIGGERS = [
