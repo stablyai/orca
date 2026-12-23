@@ -217,12 +217,19 @@ export abstract class OrcaRuntimeWithHasTerminalsForWorktree extends OrcaRuntime
     this.transitionGraphReloadToTerminalState(windowId)
   }
 
+  get hasHeadlessAuthority(): boolean {
+    return this.authoritativeWindowId === HEADLESS_RUNTIME_WINDOW_ID
+  }
+
+  releaseEndedHeadlessPromotion(): void {
+    if (this.hasHeadlessAuthority) {
+      this.pendingHeadlessPromotionWindowId = null
+    }
+  }
+
   markGraphUnavailable(windowId: number): void {
     const titleAuthority = this.captureSessionTitleAuthority()
-    if (
-      this.authoritativeWindowId === HEADLESS_RUNTIME_WINDOW_ID &&
-      windowId === this.pendingHeadlessPromotionWindowId
-    ) {
+    if (this.hasHeadlessAuthority && windowId === this.pendingHeadlessPromotionWindowId) {
       this.pendingHeadlessPromotionWindowId = null
       return
     }

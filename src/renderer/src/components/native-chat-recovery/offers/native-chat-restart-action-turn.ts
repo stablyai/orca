@@ -67,7 +67,7 @@ export type RestartContinueAdmission = 'accepted' | 'busy' | 'gone'
 export function startRestartContinue(
   occurrence: Readonly<{
     actionsBegun: () => number
-    continueNativeChatRestartOffer: (sessionIds: readonly string[]) => Promise<void>
+    continueNativeChatRestartOffer: (sessionIds: readonly string[]) => Promise<unknown>
   }>,
   sessionIds: readonly string[]
 ): RestartContinueAdmission {

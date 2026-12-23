@@ -276,11 +276,13 @@ function selectResourceTab(index: 1 | 2 | 3): void {
 }
 
 async function openResourcePopover(frame: HTMLElement, width: number): Promise<HTMLElement | null> {
-  frame.querySelector<HTMLButtonElement>('button[data-resource-manager-trigger]')?.click()
-  for (let i = 0; i < 20; i++) {
+  const trigger = frame.querySelector<HTMLButtonElement>('button[data-resource-manager-trigger]')
+  trigger?.dispatchEvent(new PointerEvent('pointerenter', { bubbles: true }))
+  trigger?.click()
+  for (let i = 0; i < 60; i++) {
     await new Promise(requestAnimationFrame)
     const popover = document.querySelector<HTMLElement>('[data-slot="popover-content"]')
-    if (popover) {
+    if (popover && popover.querySelector('[role="tab"]')) {
       popover.style.width = `${width}px`
       popover.style.maxHeight = '560px'
       return popover

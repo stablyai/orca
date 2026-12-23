@@ -218,7 +218,6 @@ describe('shared Codex server isolation and telemetry', () => {
     }
     for (const reason of [
       'custom_command',
-      'windows',
       'tool_front',
       'app_bound',
       'own_run_kept',
@@ -228,8 +227,11 @@ describe('shared Codex server isolation and telemetry', () => {
     }
     expect(codexServerLaunchedSchema.safeParse({ mode: 'shared' }).success).toBe(true)
     expect(
-      codexServerLaunchedSchema.safeParse({ mode: 'fallback', reason: 'windows', key: 'secret' })
-        .success
+      codexServerLaunchedSchema.safeParse({
+        mode: 'fallback',
+        reason: 'custom_command',
+        key: 'secret'
+      }).success
     ).toBe(false)
   })
 
@@ -410,6 +412,80 @@ describe('shared Codex server isolation and telemetry', () => {
       exit_signal: 'SIGTERM'
     })
     expect(idle).not.toHaveProperty('exit_code')
+
+    // Closed daemon stop classifies as relay_stopped / closed; ownerLost classifies as owner_lost.
+    const closedRelay = fakeProviderRelayChannel({ attach: async () => EMPTY_RELAY_ATTACH })
+    const closedChild = new RelayedProviderChild({
+      channel: closedRelay.channel,
+      relayId: 'r-closed',
+      pid: 43,
+      policy: () => ({ idleStopMs: null, markers: [] })
+    })
+    await closedChild.start(0)
+    const closedManaged = relayedManagedProcess(closedChild)
+    closedRelay.sink().exit({ code: 0, signal: null, closed: true })
+    await closedManaged.exitPromise
+    const closedProps = codexSharedServerProblemFacts(null, 'running', {
+      exit: codexAppServerExitFacts(closedManaged, false, undefined)
+    }).props
+    expect(closedProps).toMatchObject({
+      error_class: 'relay_stopped',
+      relay_stop_reason: 'closed',
+      exit_code: '0',
+      exit_signal: 'none'
+    })
+    expect(
+      codexSharedServerProblemSchema.safeParse({ reason: 'crashed', ...closedProps }).success
+    ).toBe(true)
+
+    const ownerLostRelay = fakeProviderRelayChannel({ attach: async () => EMPTY_RELAY_ATTACH })
+    const ownerLostChild = new RelayedProviderChild({
+      channel: ownerLostRelay.channel,
+      relayId: 'r-owner-lost',
+      pid: 44,
+      policy: () => ({ idleStopMs: null, markers: [] })
+    })
+    await ownerLostChild.start(0)
+    const ownerLostManaged = relayedManagedProcess(ownerLostChild)
+    ownerLostRelay.sink().exit({ code: null, signal: null, ownerLost: true })
+    await ownerLostManaged.exitPromise
+    const ownerLostProps = codexSharedServerProblemFacts(null, 'running', {
+      error: Object.assign(new Error('owner killed'), { providerOutcomeLost: true }),
+      exit: codexAppServerExitFacts(ownerLostManaged, false, undefined)
+    }).props
+    expect(ownerLostProps).toMatchObject({ error_class: 'owner_lost', exit_signal: 'none' })
+    expect(ownerLostProps).not.toHaveProperty('exit_code')
+    expect(
+      codexSharedServerProblemSchema.safeParse({ reason: 'crashed', ...ownerLostProps }).success
+    ).toBe(true)
+  })
+
+  it('skips crashed reports for idle-stopped and cap-stopped exits while keeping closed and output-lost stops', async () => {
+    const reported: (CodexSharedServerProblemFacts['props'] & {
+      reason: CodexSharedServerProblemReason
+    })[] = []
+    setCodexSharedServerProblemTelemetry((reason, facts) => {
+      reported.push({ reason, ...facts.props })
+    })
+
+    for (const relayStop of ['idle-stopped', 'cap-stopped', 'closed', 'line-too-large'] as const) {
+      const { servers, pool } = fakeCodex()
+      await pool.open(launch(), chat().handlers, { sessionId: `stop-${relayStop}`, skillRoots: [] })
+      servers[0]!.handlers.onExit?.(new Error(relayStop), {
+        expected: false,
+        code: 0,
+        signal: null,
+        relayStop
+      })
+    }
+
+    expect(reported).toMatchObject([
+      { reason: 'crashed', error_class: 'relay_stopped', relay_stop_reason: 'closed' },
+      { reason: 'crashed', error_class: 'relay_stopped', relay_stop_reason: 'line_too_large' }
+    ])
+    expect(
+      reported.every((payload) => codexSharedServerProblemSchema.safeParse(payload).success)
+    ).toBe(true)
   })
 
   it('buckets exit codes into closed enum values and omits exit_code when null', () => {

@@ -5,6 +5,10 @@ import { wslMappedDriveDistroForPath } from '../../../wsl/filesystem/wsl-mapped-
 import { reverifyWslMappedDrive } from '../../../wsl/filesystem/wsl-mapped-drive-verification'
 import { parsePtySessionId } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
+import {
+  resolveWslDefaultDistro,
+  UNRESOLVED_WSL_DEFAULT
+} from '../../../wsl/discovery/wsl-default-distro'
 
 /** A probe started this close before a hold still counts as that spawn's own read. */
 const WSL_HOLD_READ_ANCHOR_SLACK_MS = 1
@@ -31,6 +35,35 @@ export function wslMappedDriveRestorePath(
   return worktreePath && wslMappedDriveDistroForPath(worktreePath) ? worktreePath : null
 }
 
+type WslStartHoldFacts = Pick<
+  PtySpawnOptions,
+  'wslPassiveRestore' | 'wslBackgroundStart' | 'sessionId' | 'isNewSession' | 'attachOnly'
+>
+
+function isUnaskedWslStart(opts: WslStartHoldFacts): boolean {
+  const passiveRestore =
+    opts.wslPassiveRestore === true && Boolean(opts.sessionId) && opts.isNewSession !== true
+  // Background work holds fresh starts too: a new session's `wsl.exe` starts the distro as well.
+  return opts.attachOnly !== true && (passiveRestore || opts.wslBackgroundStart === true)
+}
+
+/**
+ * The distro an unasked start of a WSL shell naming none lands in: `wsl.exe`'s default. Fails
+ * closed when WSL can't say which that is, since the start would boot whichever it is (E9).
+ */
+export async function unnamedWslShellHoldDistro(
+  hold: WslStartHoldFacts | undefined
+): Promise<string | undefined> {
+  if (!hold || !isUnaskedWslStart(hold)) {
+    return undefined
+  }
+  const distro = await resolveWslDefaultDistro()
+  if (distro === UNRESOLVED_WSL_DEFAULT) {
+    throw new Error(wslDistroHoldMessage('default', 'unverifiable'))
+  }
+  return distro ?? undefined
+}
+
 /**
  * Launch restore, a reload, a remount or main's background start (orchestration, automations,
  * recovery) the user did not ask for would start a stopped distro's `wsl.exe` (E9). It starts
@@ -54,10 +87,7 @@ export async function holdPassiveRestoreOfStoppedWslDistro(
   const mappedPath = sessionDistro ? null : wslMappedDriveRestorePath(opts)
   const mappedDistro = mappedPath ? wslMappedDriveDistroForPath(mappedPath) : null
   const wslDistro = sessionDistro ?? mappedDistro ?? undefined
-  const passiveRestore =
-    opts.wslPassiveRestore === true && Boolean(opts.sessionId) && opts.isNewSession !== true
-  // Background work holds fresh starts too: a new session's `wsl.exe` starts the distro as well.
-  if (!wslDistro || opts.attachOnly === true || !(passiveRestore || opts.wslBackgroundStart)) {
+  if (!wslDistro || !isUnaskedWslStart(opts)) {
     return
   }
   // Without this spawn's anchor the read is fresh; a noted stop or wake still raises the floor.
