@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { AlertCircle, Loader2 } from 'lucide-react'
 import { ORCA_BROWSER_GUEST_WEB_PREFERENCES_ATTRIBUTE } from '../../../../shared/browser/guest-lifecycle/browser-guest-web-preferences'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { moveFocusToRendererBeforeWebviewDetach } from '@/components/browser-pane/host-guest/webview-registry'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -61,6 +62,39 @@ function attachArtifactWebview({
   }
 }
 
+/** Browser clients have no `<webview>`; a sandboxed iframe shows the same page in place. */
+function attachArtifactIframe({
+  container,
+  shareUrl,
+  onLoadStarted,
+  onLoadStopped
+}: {
+  container: HTMLDivElement
+  shareUrl: string
+  onLoadStarted: () => void
+  onLoadStopped: () => void
+}): () => void {
+  const frame = document.createElement('iframe')
+  frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-popups allow-forms')
+  frame.setAttribute(
+    'aria-label',
+    translate('auto.components.artifacts.preview', 'Artifact preview')
+  )
+  frame.style.display = 'block'
+  frame.style.width = '100%'
+  frame.style.height = '100%'
+  frame.style.border = 'none'
+  frame.addEventListener('load', onLoadStopped)
+  container.appendChild(frame)
+  onLoadStarted()
+  frame.setAttribute('src', artifactPreviewUrl(shareUrl))
+
+  return () => {
+    frame.removeEventListener('load', onLoadStopped)
+    frame.remove()
+  }
+}
+
 export function ArtifactPreview({ shareUrl }: { shareUrl: string }): React.JSX.Element {
   const t = useTranslate()
   const containerRef = useRef<HTMLDivElement>(null)
@@ -104,6 +138,21 @@ export function ArtifactPreview({ shareUrl }: { shareUrl: string }): React.JSX.E
 
     setState('loading')
     startLoadTimeout()
+    if (isWebClientLocation()) {
+      if (containerRef.current) {
+        detachPreview = attachArtifactIframe({
+          container: containerRef.current,
+          shareUrl,
+          onLoadStarted,
+          onLoadStopped
+        })
+      }
+      return () => {
+        disposed = true
+        clearLoadTimeout()
+        detachPreview?.()
+      }
+    }
     void window.api.browser
       .sessionResolvePartition({ profileId: null })
       .then((partition) => {

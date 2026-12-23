@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import * as VisuallyHidden from 'radix-ui/visually-hidden'
 import type { ArtifactListItem } from '../../../../shared/artifacts/artifacts'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
@@ -23,6 +24,8 @@ export function ArtifactDetailDrawer({
   onDelete: (item: ArtifactListItem) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  // Read the clock once per open: an already-expired link must not flash a 404 preview.
+  const [now] = useState(Date.now)
   return (
     <Sheet open={item !== null} onOpenChange={(open) => !open && onClose()}>
       <SheetContent
@@ -54,7 +57,21 @@ export function ArtifactDetailDrawer({
               onClose={onClose}
               onDelete={onDelete}
             />
-            <ArtifactPreview shareUrl={item.shareUrl} />
+            {Date.parse(item.artifact.expiresAt) <= now ? (
+              <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 px-6 text-center">
+                <p className="text-sm font-medium">
+                  {t('auto.components.artifacts.expired', 'Link expired')}
+                </p>
+                <p className="max-w-sm text-xs text-muted-foreground">
+                  {t(
+                    'auto.components.artifacts.expiredDescription',
+                    'Publish it again to get a new link.'
+                  )}
+                </p>
+              </div>
+            ) : (
+              <ArtifactPreview shareUrl={item.shareUrl} />
+            )}
           </div>
         ) : null}
       </SheetContent>

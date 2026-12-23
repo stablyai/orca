@@ -26,15 +26,22 @@ function appendArtifactPage(
   return [...current, ...incoming.filter(({ artifact }) => !knownSlugs.has(artifact.slug))]
 }
 
+/** Artifacts also come from a host's external index, which needs no Orca account at all. */
+const EXTERNAL_ARTIFACTS_IDENTITY = 'external'
+
+function currentArtifactIdentity(): string {
+  return (
+    artifactAccountIdentity(useAppStore.getState().orcaProfileAuthStatus) ??
+    EXTERNAL_ARTIFACTS_IDENTITY
+  )
+}
+
 function artifactRequestIsCurrent(
   sequence: number,
   currentSequence: number,
   identity: string
 ): boolean {
-  return (
-    sequence === currentSequence &&
-    artifactAccountIdentity(useAppStore.getState().orcaProfileAuthStatus) === identity
-  )
+  return sequence === currentSequence && currentArtifactIdentity() === identity
 }
 
 export function useArtifactPagination(
@@ -54,6 +61,7 @@ export function useArtifactPagination(
   setError: React.Dispatch<React.SetStateAction<string | null>>
 } {
   const accountIdentity = artifactAccountIdentity(authStatus)
+  const identity = accountIdentity ?? EXTERNAL_ARTIFACTS_IDENTITY
   const [artifactState, setArtifactState] = useState<{
     identity: string | null
     page: ArtifactListPage
@@ -63,19 +71,13 @@ export function useArtifactPagination(
   const [error, setError] = useState<string | null>(null)
   const loadSequence = useRef(0)
   const loadingCursor = useRef<string | null>(null)
-  const currentPage = artifactState.identity === accountIdentity ? artifactState.page : null
+  const currentPage = artifactState.identity === identity ? artifactState.page : null
   const artifacts = currentPage?.artifacts ?? EMPTY_ARTIFACTS
 
   const loadArtifacts = useCallback(async (): Promise<void> => {
     const sequence = ++loadSequence.current
     loadingCursor.current = null
     setLoadingMore(false)
-    if (!accountIdentity) {
-      setArtifactState({ identity: null, page: { artifacts: [] } })
-      setError(null)
-      setLoading(false)
-      return
-    }
     setLoading(true)
     setError(null)
     try {
@@ -84,14 +86,17 @@ export function useArtifactPagination(
         'artifacts.list',
         {}
       )
-      if (!artifactRequestIsCurrent(sequence, loadSequence.current, accountIdentity)) {
+      if (!artifactRequestIsCurrent(sequence, loadSequence.current, identity)) {
         return
       }
       if (result.status === 'ok') {
-        setArtifactState({ identity: accountIdentity, page: result.value })
+        setArtifactState({ identity, page: result.value })
+      } else if (!accountIdentity) {
+        // No cloud account: the page already shows its sign-in state, not a load error.
+        setArtifactState({ identity, page: { artifacts: [] } })
       } else {
         await refreshAuth()
-        if (!artifactRequestIsCurrent(sequence, loadSequence.current, accountIdentity)) {
+        if (!artifactRequestIsCurrent(sequence, loadSequence.current, identity)) {
           return
         }
         setError(
@@ -102,7 +107,10 @@ export function useArtifactPagination(
         )
       }
     } catch (loadError) {
-      if (!artifactRequestIsCurrent(sequence, loadSequence.current, accountIdentity)) {
+      if (!artifactRequestIsCurrent(sequence, loadSequence.current, identity)) {
+        return
+      }
+      if (!accountIdentity) {
         return
       }
       console.error('Failed to load artifacts:', loadError)
@@ -110,11 +118,11 @@ export function useArtifactPagination(
         translate('auto.components.artifacts.ArtifactsPage.loadFailed', 'Could not load artifacts.')
       )
     } finally {
-      if (artifactRequestIsCurrent(sequence, loadSequence.current, accountIdentity)) {
+      if (artifactRequestIsCurrent(sequence, loadSequence.current, identity)) {
         setLoading(false)
       }
     }
-  }, [accountIdentity, refreshAuth])
+  }, [accountIdentity, identity, refreshAuth])
 
   useEffect(() => {
     void loadArtifacts()
@@ -125,7 +133,7 @@ export function useArtifactPagination(
 
   const loadMoreArtifacts = useCallback(async (): Promise<void> => {
     const cursor = currentPage?.nextCursor
-    if (!accountIdentity || !cursor || loadingCursor.current) {
+    if (!cursor || loadingCursor.current) {
       return
     }
     const sequence = loadSequence.current
@@ -138,12 +146,12 @@ export function useArtifactPagination(
         'artifacts.list',
         { cursor }
       )
-      if (!artifactRequestIsCurrent(sequence, loadSequence.current, accountIdentity)) {
+      if (!artifactRequestIsCurrent(sequence, loadSequence.current, identity)) {
         return
       }
       if (result.status !== 'ok') {
         await refreshAuth()
-        if (!artifactRequestIsCurrent(sequence, loadSequence.current, accountIdentity)) {
+        if (!artifactRequestIsCurrent(sequence, loadSequence.current, identity)) {
           return
         }
         setError(
@@ -155,7 +163,7 @@ export function useArtifactPagination(
         return
       }
       setArtifactState((current) =>
-        current.identity === accountIdentity
+        current.identity === identity
           ? {
               identity: current.identity,
               page: {
@@ -168,7 +176,7 @@ export function useArtifactPagination(
           : current
       )
     } catch (loadError) {
-      if (!artifactRequestIsCurrent(sequence, loadSequence.current, accountIdentity)) {
+      if (!artifactRequestIsCurrent(sequence, loadSequence.current, identity)) {
         return
       }
       console.error('Failed to load more artifacts:', loadError)
@@ -184,7 +192,7 @@ export function useArtifactPagination(
         setLoadingMore(false)
       }
     }
-  }, [accountIdentity, currentPage?.nextCursor, refreshAuth])
+  }, [identity, currentPage?.nextCursor, refreshAuth])
 
   const removeArtifact = useCallback((identity: string, slug: string): void => {
     loadSequence.current += 1
@@ -207,7 +215,7 @@ export function useArtifactPagination(
   return {
     accountIdentity,
     artifacts,
-    hasLoadedCurrentPage: currentPage !== null && accountIdentity !== null,
+    hasLoadedCurrentPage: currentPage !== null,
     error,
     loading,
     loadingMore,
