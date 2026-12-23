@@ -93,7 +93,6 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
     })
     if (
       opts.attachOnly === true ||
-      (opts.sessionId !== undefined && opts.isNewSession !== true) ||
       !opts.worktreeId ||
       opts.historyIsolationEnabled !== true ||
       (process.platform === 'win32' && !wslContext)

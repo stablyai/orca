@@ -150,8 +150,10 @@ ${joinBlocks([
     /\n$/,
     ''
   ),
-  `  if [[ -n "\${_orca_histfile:-}" ]]; then
+  `  if [[ -n "\${_orca_histfile:-}" && "\${HISTFILE:-}" != "$_orca_histfile" ]]; then
     HISTFILE="$_orca_histfile"
+    # Before this hook, zsh loaded the file that the startup files named (macOS /etc/zshrc).
+    [[ ! -r "$HISTFILE" ]] || builtin fc -R
   fi`,
   lineInitRegistration,
   ZSH_WSL_SHELL_EXIT_MARKER_REGISTRATION

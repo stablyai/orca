@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { DaemonServer } from '../../server/daemon-server'
 import { getDaemonSocketPath } from '../../launch/daemon-spawner'
 import type { SubprocessHandle } from '../../sessions/session-subprocess-handle'
@@ -130,5 +131,41 @@ describe.skipIf(process.platform === 'win32')('historySeed in-memory transfer', 
       }
     })
     expect(emptyAlt.historySeeded).toBeUndefined()
+  })
+
+  it('opens the workspace shell history again when a slept session wakes under its old id', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'orca-wake-history-'))
+    const socketPath = getDaemonSocketPath(dir)
+    const tokenPath = join(dir, 'daemon.token')
+    const shells: (string | undefined)[] = []
+    server = new DaemonServer({
+      socketPath,
+      tokenPath,
+      spawnSubprocess: ({ env }) => {
+        shells.push(env?.HISTFILE)
+        return controllableSubprocess().handle
+      },
+      hostTerminalLedgerDir: join(dir, 'terminals')
+    })
+    await server.start()
+    adapter = new DaemonPtyAdapter({ socketPath, tokenPath, historyPath: join(dir, 'history') })
+    const pane = {
+      sessionId: 'pane',
+      worktreeId: 'repo::/work/feature',
+      historyIsolationEnabled: true,
+      env: { SHELL: '/bin/bash' },
+      cols: 80,
+      rows: 24
+    }
+    await adapter.spawn({ ...pane, isNewSession: true })
+    await adapter.shutdown('pane', { keepHistory: true, immediate: true })
+    expect((await adapter.spawn(pane)).isReattach).toBeUndefined()
+    expect((await adapter.spawn(pane)).isReattach).toBe(true)
+
+    const workspaceHistory = join(
+      getAppEnvironment().getPath('userData'),
+      'terminal-history/34f2da5b25eaae22/bash_history'
+    )
+    expect(shells).toEqual([workspaceHistory, workspaceHistory])
   })
 })
