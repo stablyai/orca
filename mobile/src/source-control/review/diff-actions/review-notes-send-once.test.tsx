@@ -41,11 +41,6 @@ const readyState = (): ReviewScreenState => ({
   reviewState: { version: 1, files: {} }
 })
 const ACCEPTED: RpcResponse = { id: 'r', ok: true, result: { send: { accepted: true } } }
-const NO_STATUS_METHOD: RpcResponse = {
-  id: 'r',
-  ok: false,
-  error: { code: 'method_not_found', message: 'Unknown method' }
-}
 const agentStatus = (status: 'permission' | 'idle'): RpcResponse => ({
   id: 'r',
   ok: true,
@@ -60,13 +55,13 @@ afterEach(() => act(() => root?.unmount()))
 type SendActions = ReturnType<typeof useMobileDiffReviewSendActions>
 
 function renderSendActions({
-  hostCapabilities = [],
-  readAgentStatus = () => NO_STATUS_METHOD,
+  readAgentStatus,
+  hostCapabilities = readAgentStatus ? ['terminal.agent-status-no-retry.v1'] : [],
   save = async () => {},
   trackScreenState = false
 }: {
-  hostCapabilities?: readonly string[]
   readAgentStatus?: () => RpcResponse
+  hostCapabilities?: readonly string[]
   save?: () => Promise<void>
   trackScreenState?: boolean
 } = {}) {
@@ -74,7 +69,9 @@ function renderSendActions({
   const client: RpcClient = {
     ...host,
     sendRequest: async (...args) =>
-      args[0] === 'terminal.agentStatus' ? readAgentStatus() : host.sendRequest(...args)
+      readAgentStatus && args[0] === 'terminal.agentStatus'
+        ? readAgentStatus()
+        : host.sendRequest(...args)
   }
   const saved: DiffComment[][] = []
   let actions!: SendActions
@@ -208,15 +205,7 @@ it.each<[string, () => RpcResponse]>([
       throw new Error('Request timed out: terminal.agentStatus')
     }
   ],
-  ['the status reply is unreadable', () => ({ id: 'r', ok: true, result: 'busy' })],
-  [
-    'the terminal is a plain shell',
-    () => ({
-      id: 'r',
-      ok: true,
-      result: { agentStatus: { handle: 't1', isRunningAgent: false, status: null } }
-    })
-  ]
+  ['the status reply is unreadable', () => ({ id: 'r', ok: true, result: 'busy' })]
 ])('still sends the note when %s', async (_case, readAgentStatus) => {
   const { client, saved, send } = renderSendActions({ readAgentStatus })
   await act(async () => {

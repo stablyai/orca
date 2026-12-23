@@ -42,7 +42,7 @@ export const TerminalHandle = lazyZodSchema(() =>
 
 export const TerminalAgentStatus = lazyZodSchema(() =>
   TerminalHandle.extend({
-    // For callers that only check for `permission`, which the retry never finds; older hosts strip it.
+    // For callers that only check for `permission`, which the retry never finds; gated on TERMINAL_AGENT_STATUS_NO_RETRY_RUNTIME_CAPABILITY.
     retryForegroundWrappers: z.literal(false).optional()
   })
 )
