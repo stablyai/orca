@@ -52,6 +52,10 @@ export function installMainWindowSwipeNavigation(
     const direction = swipe === 'left' ? 'back' : 'forward'
     host.executeJavaScript(HOVERED_PAGE_PROBE).then(
       (hovered: unknown) => {
+        // The setting can be turned off while the probe runs.
+        if (isTurnedOff()) {
+          return
+        }
         if (hovered === null) {
           sendHistoryNavigation(host, direction)
           return
