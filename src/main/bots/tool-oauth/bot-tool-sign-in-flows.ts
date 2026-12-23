@@ -288,9 +288,8 @@ export async function connectBotToolSignIn(
 }
 
 /**
- * Finishes the tool's waiting sign-in, whichever device began it, from the address its browser ended on, for a browser that
- * couldn't reach this host's listener; the listener then stops. Throws `BotToolSignInError` or
- * `BotFailureError`.
+ * Finishes the sign-in this host's listener waits for, from the address a browser that couldn't
+ * reach it ended on. Throws `BotToolSignInError` or `BotFailureError`.
  */
 export async function finishServedBotToolSignIn(
   key: BotToolOAuthKey,
