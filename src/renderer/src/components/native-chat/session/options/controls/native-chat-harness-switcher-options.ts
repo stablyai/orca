@@ -130,14 +130,14 @@ function mergeLiveActiveCatalog(
     label,
     ...(description ? { description } : {})
   })
-  const liveEffortOption = liveOptions?.find((row) => row.id === 'effort')
+  const effortOption = liveOptions?.find((row) => row.id === 'effort')
   const liveFastOption = liveOptions?.find((row) => row.id === 'fastMode')
   const liveServiceTierOption = liveOptions?.find((row) => row.id === 'serviceTier')
   const liveEfforts =
-    liveEffortOption?.kind.type === 'select' ? liveEffortOption.kind.choices.map(toChoice) : []
+    effortOption?.kind.type === 'select' ? effortOption.kind.choices.map(toChoice) : undefined
   const defaultEffort =
-    liveEffortOption?.kind.type === 'select' && liveEffortOption.valueSource !== 'unknown'
-      ? liveEffortOption.kind.currentValue
+    effortOption?.kind.type === 'select' && effortOption.valueSource !== 'unknown'
+      ? effortOption.kind.currentValue
       : undefined
   const supportsFastMode = liveFastOption?.kind.type === 'boolean' ? true : undefined
   const defaultFastMode =
@@ -159,8 +159,9 @@ function mergeLiveActiveCatalog(
     isDefault: !hasCatalog && choice.value === currentValue,
     ...(hasCatalog && choice.value === currentValue ? { runningOnly: true as const } : {}),
     ...(choice.value === currentValue && defaultEffort ? { defaultEffort } : {}),
-    efforts: choice.value === currentValue ? liveEfforts : [],
-    ...(choice.value !== currentValue && usesModelSpecificAcpEfforts(entry.agent)
+    efforts: choice.value === currentValue ? (liveEfforts ?? []) : [],
+    ...((choice.value !== currentValue && usesModelSpecificAcpEfforts(entry.agent)) ||
+    (choice.value === currentValue && !liveEfforts)
       ? { effortsKnown: false as const }
       : {}),
     ...(choice.value === currentValue && supportsFastMode ? { supportsFastMode } : {}),

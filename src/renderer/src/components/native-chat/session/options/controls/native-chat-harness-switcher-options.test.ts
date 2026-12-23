@@ -230,6 +230,61 @@ describe('buildHarnessSwitcherChatEntries', () => {
     expect(effort?.kind.type === 'select' ? effort.kind.choices : []).toHaveLength(5)
   })
 
+  it('keeps a switched Droid model unknown while its live effort menu is pending', () => {
+    const stops = ['low', 'medium', 'high', 'xhigh', 'max'].map((value) => ({
+      value,
+      label: value
+    }))
+    const droidEntry: AgentPickerEntry = {
+      agent: 'droid',
+      label: 'Droid',
+      rows: [],
+      surfaces: ['chat'],
+      defaultSurface: 'chat',
+      terminal: {},
+      structured: {},
+      catalog: {
+        origin: 'live-session',
+        fetchedAt: 100,
+        models: [
+          { id: 'claude-sonnet-5-6', label: 'Sonnet 5.6', isDefault: false, efforts: stops },
+          {
+            id: 'claude-opus-5-6',
+            label: 'Opus 5.6',
+            isDefault: false,
+            efforts: [],
+            effortsKnown: false as const
+          }
+        ]
+      },
+      catalogRead: 'settled'
+    }
+    const liveDroidModel: SessionOptionDescriptor = {
+      ...liveModel,
+      kind: {
+        type: 'select',
+        currentValue: 'claude-opus-5-6',
+        choices: [
+          { value: 'claude-sonnet-5-6', label: 'Sonnet 5.6' },
+          { value: 'claude-opus-5-6', label: 'Opus 5.6' }
+        ]
+      }
+    }
+
+    const [active] = buildHarnessSwitcherChatEntries(
+      [droidEntry],
+      'droid',
+      'droid',
+      undefined,
+      liveDroidModel,
+      []
+    )
+    const models = active ? agentPickerModels(active, 'chat') : []
+    const opus = models.find((model) => model.id === 'claude-opus-5-6')
+    expect(opus?.efforts).toEqual([])
+    expect(opus?.effortsKnown).toBe(false)
+  })
+
   it('keeps a Kiro non-current model chat effort menu when merging live models', () => {
     const stops = ['low', 'medium', 'high', 'xhigh', 'max'].map((value) => ({
       value,

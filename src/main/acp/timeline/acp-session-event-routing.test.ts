@@ -1,7 +1,8 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { DROID_ACP_DIALECT } from '../acp-dialects/droid-dialect'
 import type { SessionConfigOption } from '../generated/acp-protocol.generated'
 import { AcpStructuredOptions } from '../options/acp-structured-options'
+import { applyAcpSessionOption } from '../options/acp-session-option-write'
 import type { StructuredAgentSessionLifecycleEvent } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { reportAcpModelOptionSwitch } from './acp-session-event-routing'
 
@@ -27,21 +28,42 @@ const droidOptions = (current: string): SessionConfigOption[] => [
   }
 ]
 
-it('publishes Droid per-model effort menus after a live model switch', () => {
+it('publishes Droid per-model effort menus after a live model switch write resolves', async () => {
   const options = new AcpStructuredOptions(DROID_ACP_DIALECT)
-  options.adoptConfigOptions(droidOptions('claude-opus-5-6'))
+  options.adoptConfigOptions(droidOptions('claude-sonnet-5-6'))
   const events: StructuredAgentSessionLifecycleEvent[] = []
-  reportAcpModelOptionSwitch(
-    {
-      sessionId: 'droid-1',
-      fence: 1,
-      acquisitionGeneration: 'generation-1',
-      spec: { agent: 'droid' },
-      options,
-      permissionModes: undefined
-    },
-    (event) => events.push(event)
+  const response = Promise.withResolvers<{ configOptions: SessionConfigOption[] }>()
+  const setConfigOption = vi.fn(() => response.promise)
+  const session = {
+    sessionId: 'droid-1',
+    fence: 1,
+    acquisitionGeneration: 'generation-1',
+    spec: { agent: 'droid' },
+    options,
+    permissionModes: undefined,
+    connection: {
+      setConfigOption,
+      setModel: async () => ({})
+    }
+  }
+  const write = applyAcpSessionOption(
+    session,
+    { key: 'model', value: 'claude-opus-5-6' },
+    { agent: 'droid', timeoutMs: 1_000 },
+    () => reportAcpModelOptionSwitch(session, (event) => events.push(event))
   )
+  await vi.waitFor(() =>
+    expect(setConfigOption).toHaveBeenCalledWith(
+      'model',
+      'claude-opus-5-6',
+      undefined,
+      expect.any(Function),
+      1_000
+    )
+  )
+  expect(events).toHaveLength(0)
+  response.resolve({ configOptions: droidOptions('claude-opus-5-6') })
+  await write
 
   expect(events).toHaveLength(1)
   const reported = events[0]
