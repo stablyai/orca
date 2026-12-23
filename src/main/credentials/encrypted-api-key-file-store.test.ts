@@ -416,7 +416,7 @@ describe('createEncryptedApiKeyFileStore cross-process invalidation', () => {
     const clearing = store.clear().then(() => {
       cleared = true
     })
-    // Longer than an unlocked clear takes; the held lock is the other process mid-save.
+    // ast-grep-ignore: test-no-real-time-wait -- proving a held lock blocks needs real time to pass
     await new Promise((resolve) => setTimeout(resolve, 100))
     expect(cleared).toBe(false)
     expect(existsSync(path)).toBe(true)
