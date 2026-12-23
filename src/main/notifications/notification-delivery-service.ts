@@ -12,6 +12,7 @@ import {
 } from '../ipc/notifications/notification-options'
 import { translateMain } from '../i18n/main-i18n'
 import { agentPushTurnId } from '../runtime/push/mobile-push-delivery-policy'
+import { isAgentNeedsInputAlert } from '../../shared/notifications/mobile-push-alert'
 import { reserveNotificationCooldown } from '../../shared/notifications/notification-burst-cooldown'
 import { toHostSessionPaneKey } from '../../shared/workspace-layout/terminal-surface-id'
 import { isQuietBotResult } from '../../shared/bot-quiet-result'
@@ -72,14 +73,32 @@ export function createNotificationDeliveryService(
   const recentMobileNotifications = new Map<string, number>()
 
   // Keyed news is announced once by its producer, so only its own repeat may collapse it.
-  // Unkeyed news collapses per pane: one pane's bell and finish land together, but another
-  // pane's agent stopping in the same workspace is separate news.
   const dedupeKeyFor = (request: NotificationDispatchRequest): string =>
     JSON.stringify([
       request.executionHost,
-      request.attentionKey ?? request.worktreeId ?? request.worktreeLabel ?? 'global',
-      request.attentionKey ? null : (request.paneKey ?? null)
+      request.attentionKey ?? request.worktreeId ?? request.worktreeLabel ?? 'global'
     ])
+
+  // Unkeyed worktree events collapse across sources, but a pane waiting for input yields only to its own alerts.
+  const reserveDesktopCooldown = (request: NotificationDispatchRequest): boolean => {
+    const now = deps.now()
+    const workspaceKey = dedupeKeyFor(request)
+    if (request.attentionKey || !request.paneKey) {
+      return reserveNotificationCooldown(recentDesktopNotifications, workspaceKey, now)
+    }
+    const paneKey = JSON.stringify([workspaceKey, request.paneKey])
+    const needsInput = isAgentNeedsInputAlert(request.source, request.agentState)
+    const cooldownKey = needsInput ? paneKey : workspaceKey
+    if (!reserveNotificationCooldown(recentDesktopNotifications, cooldownKey, now)) {
+      return false
+    }
+    // Restart both windows so this pane's bell cannot repeat the alert.
+    for (const key of [workspaceKey, paneKey]) {
+      recentDesktopNotifications.delete(key)
+      recentDesktopNotifications.set(key, now)
+    }
+    return true
+  }
 
   const deliverNativeAndRecord = (
     request: NotificationDispatchRequest,
@@ -256,14 +275,7 @@ export function createNotificationDeliveryService(
 
       // Explicit Settings tests bypass burst deduplication.
       if (request.source !== 'test') {
-        // Collapse unkeyed pane events across sources; attention keys isolate their own repeats.
-        if (
-          !reserveNotificationCooldown(
-            recentDesktopNotifications,
-            dedupeKeyFor(request),
-            deps.now()
-          )
-        ) {
+        if (!reserveDesktopCooldown(request)) {
           return { delivered: false, reason: 'cooldown' }
         }
       }

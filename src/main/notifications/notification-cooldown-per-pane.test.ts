@@ -68,6 +68,28 @@ describe('desktop notification cooldown across split panes', () => {
     })
   })
 
+  it("still collapses a pane's blocked alert that follows its own bell", () => {
+    const desktop = unfocusedDesktop()
+    desktop.dispatch(paneRequest('leaf-b', { source: 'terminal-bell' }))
+    desktop.advance(200)
+
+    expect(desktop.dispatch(paneRequest('leaf-b', { agentState: 'blocked' }))).toEqual({
+      delivered: false,
+      reason: 'cooldown'
+    })
+  })
+
+  it('still shows one banner when two panes finish together', () => {
+    const desktop = unfocusedDesktop()
+    desktop.dispatch(paneRequest('leaf-a', { agentState: 'done' }))
+
+    expect(desktop.dispatch(paneRequest('leaf-b', { agentState: 'done' }))).toEqual({
+      delivered: false,
+      reason: 'cooldown'
+    })
+    expect(desktop.deliverNative).toHaveBeenCalledOnce()
+  })
+
   it("still collapses one pane's bell and finish that land together", () => {
     const desktop = unfocusedDesktop()
     desktop.dispatch(paneRequest('leaf-a', { source: 'terminal-bell' }))
