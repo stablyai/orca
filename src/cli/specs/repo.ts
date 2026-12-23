@@ -27,9 +27,10 @@ export const REPO_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['repo', 'set'],
-    summary: "Set a repo's GitHub project link, non-Orca worktree visibility, or browser profile",
+    summary:
+      "Clear a repo's GitHub project link, or set its non-Orca worktree visibility or browser profile",
     usage:
-      'orca repo set --repo <selector> [--upstream <owner/repo>|none] [--external-worktree-visibility show|hide|inherit] [--browser-profile <id>|inherit] [--json]',
+      'orca repo set --repo <selector> [--upstream none] [--external-worktree-visibility show|hide|inherit] [--browser-profile <id>|inherit] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'repo',
@@ -38,7 +39,7 @@ export const REPO_COMMAND_SPECS: CommandSpec[] = [
       'browser-profile'
     ],
     notes: [
-      '--upstream links the repo to a GitHub project as <owner>/<repo>; none clears the link so the repo keys by its own folder or remote, which unlinks a folder filed under the wrong GitHub project.',
+      '--upstream none clears the GitHub project link, so a folder filed under the wrong project goes back to its own remote or folder. Its workspaces stay.',
       'show and hide override the global non-Orca worktree visibility default for this repo; inherit clears the override.',
       'Per-worktree visibility rules still apply.',
       "--browser-profile picks the profile new browser tabs in this repo use, overriding the Browser setting's profile for new tabs; inherit clears it. Ids come from `orca browser tab profile list`; `default` is the Default profile."

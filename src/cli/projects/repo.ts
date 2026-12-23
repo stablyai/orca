@@ -36,19 +36,6 @@ async function resolveBrowserProfileFlag(
   return value
 }
 
-/** `none` clears the GitHub project link; anything else must be an owner/repo pair. */
-function resolveUpstreamFlag(value: string): { owner: string; repo: string } | null {
-  const trimmed = value.trim()
-  if (trimmed === 'none') {
-    return null
-  }
-  const [owner = '', repo = '', ...rest] = trimmed.split('/')
-  if (rest.length > 0 || !owner || !repo || /\s/.test(owner) || /\s/.test(repo)) {
-    throw new RuntimeClientError('invalid_argument', '--upstream must be <owner>/<repo> or none')
-  }
-  return { owner, repo }
-}
-
 async function setRepoHidden(
   { flags, client, json }: Pick<HandlerContext, 'flags' | 'client' | 'json'>,
   hidden: boolean
@@ -120,15 +107,17 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
         '--external-worktree-visibility must be show, hide, or inherit.'
       )
     }
+    if (upstream !== undefined && upstream.trim() !== 'none') {
+      throw new RuntimeClientError('invalid_argument', '--upstream must be none.')
+    }
     const browserProfileId =
       browserProfile === undefined
         ? undefined
         : await resolveBrowserProfileFlag(client, browserProfile)
-    const upstreamLink = upstream === undefined ? undefined : resolveUpstreamFlag(upstream)
     const result = await client.call<{ repo: Record<string, unknown> }>('repo.update', {
       repo,
       updates: {
-        ...(upstreamLink === undefined ? {} : { upstream: upstreamLink }),
+        ...(upstream === undefined ? {} : { upstream: null }),
         ...(visibility === undefined
           ? {}
           : { externalWorktreeVisibility: visibility === 'inherit' ? null : visibility }),
