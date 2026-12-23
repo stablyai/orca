@@ -3,6 +3,7 @@ import {
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../src/shared/execution-host/execution-host'
+import { HOST_GROUP_ROUTE, type HostStackRouteTarget } from '../navigation/host-stack-navigation'
 import { firstParam } from '../navigation/route-param-reader'
 import { workspaceRouteHref } from '../navigation/workspace-execution-host'
 import type { ConnectionState } from '../transport/connection/connection-state'
@@ -58,6 +59,24 @@ export function botGroupRouteHref(
   return executionHost && executionHost !== LOCAL_EXECUTION_HOST_ID
     ? workspaceRouteHref(base, executionHost)
     : base
+}
+
+/** The room as a host stack route, for opens that put the computer's screen under it as a chat's do. */
+export function botGroupRouteTarget(
+  pairedHostId: string,
+  groupId: string,
+  executionHost?: ExecutionHostId,
+  threadId?: string
+): HostStackRouteTarget {
+  return {
+    name: HOST_GROUP_ROUTE,
+    params: {
+      hostId: pairedHostId,
+      groupId,
+      ...(threadId ? { threadId } : {}),
+      ...(executionHost && executionHost !== LOCAL_EXECUTION_HOST_ID ? { executionHost } : {})
+    }
+  }
 }
 
 /** The client the room reads and writes through: the paired computer's, scoped to the server it

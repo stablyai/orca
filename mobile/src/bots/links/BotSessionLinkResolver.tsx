@@ -30,9 +30,10 @@ import {
   botLinkUpdateHostId,
   botLinkUpdatePress
 } from './bot-link-notice'
-import { botGroupRouteHref } from '../bot-group-room-host'
+import { botGroupRouteTarget } from '../bot-group-room-host'
 import { openBotSessionLink } from './bot-session-link-open'
 import { useOpenMobileSession } from '../../session/use-open-mobile-session'
+import { useOpenHostStackRoute } from '../../navigation/use-open-host-stack-route'
 import { waitForRpcClientReconnected } from '../../transport/rpc/rpc-client-reconnect-wait'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { resolveBotLink } from '../../../../src/shared/bots/bot-link-resolution'
@@ -55,6 +56,7 @@ export function BotSessionLinkResolver({
 }) {
   const { hosts, answers, computers, clientFor, failed } = gate
   const openSession = useOpenMobileSession()
+  const openHostRoute = useOpenHostStackRoute(true)
   const router = useRouter()
   const t = useMobileTranslation()
   const activeAttempt = useRef<AbortController | null>(null)
@@ -62,6 +64,7 @@ export function BotSessionLinkResolver({
   const done = useEffectEvent(onDone)
   const fallBack = useEffectEvent(onFallBack)
   const open = useEffectEvent(openSession)
+  const openRoom = useEffectEvent(openHostRoute)
   const pairedNameOf = useEffectEvent((pairedHostId: string) =>
     botLinkDisplayName(hosts.find((host) => host.id === pairedHostId)?.name)
   )
@@ -235,10 +238,14 @@ export function BotSessionLinkResolver({
               ...(itemId ? { botItem: JSON.stringify({ sessionId, itemId }) } : {})
             })
           } else if (opened.kind === 'room' && current()) {
+            // Over the computer's screen, as a chat opens, so Back leads there.
             const { pairedHostId: hostId, executionHost, peer } = computer
-            const href = botGroupRouteHref(hostId, opened.groupId, executionHost, opened.threadId)
-            router.push(
-              workspacePeerHref(href, { hostId, executionHost, expectedPeerFingerprint: peer })
+            const room = botGroupRouteTarget(hostId, opened.groupId, executionHost, opened.threadId)
+            openRoom(
+              hostId,
+              peer && room.params.executionHost
+                ? { ...room, params: { ...room.params, expectedPeerFingerprint: peer } }
+                : room
             )
           } else {
             unavailable(
