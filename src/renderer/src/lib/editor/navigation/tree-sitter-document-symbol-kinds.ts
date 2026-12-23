@@ -148,7 +148,10 @@ export function classifyDocumentSymbolKind(declNode: Node): DocumentSymbolKindNa
   if (/enum/.test(parentType)) {
     return 'enum'
   }
-  if (/method|constructor|destructor/.test(parentType)) {
+  if (
+    parentType === 'annotation_type_element_declaration' ||
+    /method|constructor|destructor/.test(parentType)
+  ) {
     return 'method'
   }
   if (/function|macro/.test(parentType)) {
