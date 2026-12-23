@@ -17,7 +17,13 @@ import {
 } from './rpc-child-work-roster'
 import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
 
-type Callback = { presentation: PiRpcDialogPresentation; claimed: boolean; bytes: number }
+type Callback = {
+  presentation: PiRpcDialogPresentation
+  claimed: boolean
+  bytes: number
+  deadlineMs?: number
+  timer?: ReturnType<typeof setTimeout>
+}
 const DECORATION = new Set([
   'notify',
   'setStatus',
@@ -92,7 +98,12 @@ export class PiRpcDialogCallbacks {
     }
     if (this.pending.size >= PI_RPC_MAX_PENDING_DIALOGS) {
       if (id !== null) {
-        this.refuseDialog(id)
+        this.refuseDialog(
+          id,
+          frame.type === 'tool_approval_request'
+            ? 'tool_approval_response'
+            : 'extension_ui_response'
+        )
       }
       return
     }
@@ -102,16 +113,24 @@ export class PiRpcDialogCallbacks {
       this.pendingBytes + frameBytes > PI_RPC_MAX_PENDING_DIALOG_BYTES
     ) {
       if (id !== null) {
-        this.refuseDialog(id)
+        this.refuseDialog(
+          id,
+          frame.type === 'tool_approval_request'
+            ? 'tool_approval_response'
+            : 'extension_ui_response'
+        )
       }
       return
     }
     const presentation = piRpcDialogPresentation(frame)
     if (!presentation) {
       if (id !== null) {
-        void this.send({ type: 'extension_ui_response', id, cancelled: true }).catch(
-          (error: unknown) =>
-            this.onFailed(error instanceof Error ? error : new Error(String(error)))
+        const responseType =
+          frame.type === 'tool_approval_request'
+            ? 'tool_approval_response'
+            : 'extension_ui_response'
+        void this.send({ type: responseType, id, cancelled: true }).catch((error: unknown) =>
+          this.onFailed(error instanceof Error ? error : new Error(String(error)))
         )
       }
       return
@@ -122,16 +141,42 @@ export class PiRpcDialogCallbacks {
       bytes > PI_RPC_MAX_DIALOG_BYTES ||
       this.pendingBytes + bytes > PI_RPC_MAX_PENDING_DIALOG_BYTES
     ) {
-      this.refuseDialog(presentation.id)
+      this.refuseDialog(presentation.id, presentation.responseType)
       return
     }
-    this.pending.set(key, { presentation, claimed: false, bytes })
+    const callback: Callback = { presentation, claimed: false, bytes }
+    const scheduleTimeout = (targetTimeMs: number) => {
+      const remainingMs = targetTimeMs - Date.now()
+      if (remainingMs <= 0) {
+        if (this.pending.get(key) !== callback || callback.claimed) {
+          return
+        }
+        this.pending.delete(key)
+        this.pendingBytes -= callback.bytes
+        this.lane.apply([{ type: 'request.withdrawn', request: key }])
+        return
+      }
+      const delay = Math.min(2_147_483_647, remainingMs)
+      callback.timer = setTimeout(() => {
+        scheduleTimeout(targetTimeMs)
+      }, delay)
+      callback.timer.unref()
+    }
+    this.pending.set(key, callback)
     this.pendingBytes += bytes
     this.lane.apply([{ type: 'request.open', request: key, body: presentation.body }])
+    if (presentation.timeoutMs !== undefined && Number.isFinite(presentation.timeoutMs)) {
+      const targetTimeMs = Date.now() + Math.max(1, presentation.timeoutMs)
+      callback.deadlineMs = targetTimeMs
+      scheduleTimeout(targetTimeMs)
+    }
   }
 
-  private refuseDialog(id: string | number): void {
-    void this.send({ type: 'extension_ui_response', id, cancelled: true }).catch((error: unknown) =>
+  private refuseDialog(
+    id: string | number,
+    responseType: 'extension_ui_response' | 'tool_approval_response' = 'extension_ui_response'
+  ): void {
+    void this.send({ type: responseType, id, cancelled: true }).catch((error: unknown) =>
       this.onFailed(error instanceof Error ? error : new Error(String(error)))
     )
     const scope = this.lane.openTurnId ?? 'session'
@@ -171,13 +216,18 @@ export class PiRpcDialogCallbacks {
       )
     }
     callback.claimed = true
+    clearTimeout(callback.timer)
     try {
       await commit()
       if (this.pending.get(key) !== callback) {
         throw new AgentSessionPromptUnavailableError(itemId)
       }
       if (answer) {
-        await this.send({ type: 'extension_ui_response', id: callback.presentation.id, ...reply })
+        await this.send({
+          type: callback.presentation.responseType ?? 'extension_ui_response',
+          id: callback.presentation.id,
+          ...reply
+        })
       }
       // cancelAll() during send already dropped this callback; key may now hold a new dialog.
       if (this.pending.get(key) === callback) {
@@ -186,6 +236,27 @@ export class PiRpcDialogCallbacks {
       }
     } catch (error) {
       callback.claimed = false
+      if (this.pending.get(key) === callback && callback.deadlineMs !== undefined) {
+        const targetTimeMs = callback.deadlineMs
+        const scheduleRetryTimeout = (targetMs: number) => {
+          const remainingMs = targetMs - Date.now()
+          if (remainingMs <= 0) {
+            if (this.pending.get(key) !== callback || callback.claimed) {
+              return
+            }
+            this.pending.delete(key)
+            this.pendingBytes -= callback.bytes
+            this.lane.apply([{ type: 'request.withdrawn', request: key }])
+            return
+          }
+          const delay = Math.min(2_147_483_647, remainingMs)
+          callback.timer = setTimeout(() => {
+            scheduleRetryTimeout(targetMs)
+          }, delay)
+          callback.timer.unref()
+        }
+        scheduleRetryTimeout(targetTimeMs)
+      }
       throw error
     }
   }
@@ -193,9 +264,10 @@ export class PiRpcDialogCallbacks {
   /** No `cause` when Orca cannot yet tell why the dialogs end: they record `aborted`. */
   cancelAll(cause?: ProviderTimelineWithdrawalCause): void {
     for (const [key, callback] of this.pending) {
+      clearTimeout(callback.timer)
       this.lane.apply([{ type: 'request.withdrawn', request: key, ...(cause ? { cause } : {}) }])
       void this.send({
-        type: 'extension_ui_response',
+        type: callback.presentation.responseType ?? 'extension_ui_response',
         id: callback.presentation.id,
         cancelled: true
       }).catch(() => {})
