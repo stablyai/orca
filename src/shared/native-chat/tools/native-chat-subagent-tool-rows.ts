@@ -2,7 +2,8 @@
 import { firstMarkdownPlainLine } from '../../markdown/markdown-plain-line'
 import { isRecord } from '../../agent-status/child-work/agent-status-child-work-value-guards'
 import { extractString } from '../../text/trimmed-string'
-import type { NativeChatTaskRow, NativeChatToolRowVerb } from './native-chat-tool-line-label'
+import type { NativeChatTaskRow } from './native-chat-task-row'
+import type { NativeChatToolRowVerb } from './native-chat-tool-line-label'
 import { normalizeToolInput, summarizeToolInput } from './native-chat-tool-summary'
 
 type Verbs = { running: NativeChatToolRowVerb; completed: NativeChatToolRowVerb }

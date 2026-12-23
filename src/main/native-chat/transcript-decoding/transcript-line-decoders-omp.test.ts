@@ -330,3 +330,114 @@ describe('decodeOmpChatTranscriptLine', () => {
     expect(decoded && isAgentSessionReplyBoundary(decoded)).toBe(false)
   })
 })
+
+describe('decodeOmpChatTranscriptLine Pi codemode results', () => {
+  it('strips the script header and merges nested call arguments from details and nestedCalls', () => {
+    const line = JSON.stringify({
+      type: 'message',
+      id: 'cm-result',
+      message: {
+        role: 'toolResult',
+        toolCallId: 'call_cm',
+        toolName: 'codemode',
+        content: [
+          { type: 'text', text: 'Script completed\nWall time 0.1 seconds\nOutput:\n' },
+          { type: 'text', text: '==> text 1/1 <==\nhello' }
+        ],
+        details: {
+          calls: [
+            {
+              id: 'call_cm/1',
+              name: 'read',
+              args: '{"path":"/tmp/a"}',
+              status: 'ok',
+              durationMs: 7.6
+            }
+          ]
+        },
+        nestedCalls: {
+          calls: [
+            {
+              id: 'call_cm/1',
+              name: 'read',
+              status: 'ok',
+              arguments: { path: '/tmp/a' },
+              durationMs: 8
+            }
+          ],
+          complete: true
+        },
+        durationMs: 147,
+        isError: false
+      }
+    })
+    expect(decodeOmpChatTranscriptLine(line, 'fallback')?.blocks).toEqual([
+      {
+        type: 'tool-result',
+        callId: 'call_cm',
+        output: '==> text 1/1 <==\nhello',
+        codemode: {
+          calls: [
+            {
+              id: 'call_cm/1',
+              name: 'read',
+              args: { path: '/tmp/a' },
+              status: 'ok',
+              durationMs: 7.6
+            }
+          ],
+          complete: true,
+          durationMs: 147
+        }
+      }
+    ])
+  })
+
+  it('keeps script error text and failure status while stripping the failed header', () => {
+    const line = JSON.stringify({
+      type: 'message',
+      id: 'cm-failed',
+      message: {
+        role: 'toolResult',
+        toolCallId: 'call_fail',
+        toolName: 'codemode',
+        content: [
+          { type: 'text', text: 'Script failed\nWall time 0.0 seconds\nOutput:\n' },
+          { type: 'text', text: 'Script error:\nError: boom' }
+        ],
+        details: {
+          calls: [{ id: 'call_fail/1', name: 'write', status: 'error', error: 'EACCES' }]
+        },
+        isError: true
+      }
+    })
+    const blocks = decodeOmpChatTranscriptLine(line, 'fallback')?.blocks ?? []
+    expect(blocks).toMatchObject([
+      {
+        type: 'tool-result',
+        callId: 'call_fail',
+        output: 'Script error:\nError: boom',
+        isError: true,
+        codemode: {
+          calls: [{ id: 'call_fail/1', name: 'write', status: 'error', error: 'EACCES' }]
+        }
+      }
+    ])
+  })
+
+  it('leaves non-codemode Pi tool results untouched', () => {
+    const line = JSON.stringify({
+      type: 'message',
+      id: 'other-result',
+      message: {
+        role: 'toolResult',
+        toolCallId: 'call_other',
+        toolName: 'bash',
+        content: [{ type: 'text', text: 'Script completed\n' }]
+      }
+    })
+    expect(decodeOmpChatTranscriptLine(line, 'fallback')?.blocks).toEqual([
+      { type: 'tool-result', callId: 'call_other', output: 'Script completed\n' }
+    ])
+  })
+})

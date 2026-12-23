@@ -17,6 +17,11 @@ import { agentSessionCompactionRow } from '../../../shared/agent-session/convers
 import { structuredAgentSessionStatusBlock } from '../../../shared/agent-session/view/structured-agent-session-status-block'
 import { agentSessionReplyBoundaryBody } from '../agent-session-journal/item-lifecycle/journal-payload-bounds'
 import { decodeKnownCustomMessageBlocks } from './omp-custom-message-blocks'
+import {
+  codemodeMetadataFromResult,
+  isNativeChatCodemodeToolName,
+  stripCodemodeResultHeader
+} from '../../../shared/native-chat/tools/native-chat-codemode'
 
 const OMP_TODO_REMINDER_PREFIX =
   /^<system-reminder>\nYou stopped with \d+ incomplete todo item\(s\):/
@@ -83,15 +88,32 @@ function decodeOmpRecord(
 
   if (role === 'toolResult') {
     const callId = extractString(message.toolCallId)
+    const codemode = isNativeChatCodemodeToolName(message.toolName)
+    const durationMs =
+      typeof message.durationMs === 'number' &&
+      Number.isFinite(message.durationMs) &&
+      message.durationMs >= 0
+        ? message.durationMs
+        : undefined
+    const rawOutput = toolResultOutput(message.content)
     return {
       id,
       role: 'tool',
       blocks: [
         {
           type: 'tool-result',
-          output: toolResultOutput(message.content),
+          output: codemode ? stripCodemodeResultHeader(rawOutput) : rawOutput,
           ...(callId ? { callId } : {}),
-          ...(message.isError === true ? { isError: true } : {})
+          ...(message.isError === true ? { isError: true } : {}),
+          ...(codemode
+            ? {
+                codemode: codemodeMetadataFromResult({
+                  details: message.details,
+                  nestedCalls: message.nestedCalls,
+                  durationMs
+                })
+              }
+            : {})
         }
       ],
       timestamp,

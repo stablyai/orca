@@ -1,17 +1,18 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import type {
-  AgentJournalDiffItem,
-  AgentJournalToolCallItem
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalToolCallItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   boundToolInput,
-  JOURNAL_RUNNING_PREVIEW_LIMITS,
-  journalPayload,
-  journalToolPayload
+  JOURNAL_RUNNING_PREVIEW_LIMITS
 } from '../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
+import {
+  codemodeContentText,
+  isNativeChatCodemodeToolName,
+  type NativeChatCodemodeMetadata
+} from '../../../shared/native-chat/tools/native-chat-codemode'
+import { PiRpcCodemode, piRpcOutputPayload } from './rpc-codemode'
+import { piRpcFileChange } from './rpc-file-change'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
-import { replacementPatch } from '../../native-chat/agent-session-timeline/provider-timeline-replacement-patch'
 import { displayedCustomMessageBlocks } from '../../native-chat/transcript-decoding/transcript-line-decoders-omp'
 import {
   piRpcMessageEventSchema,
@@ -26,48 +27,6 @@ const resultSchema = lazyZodSchema(() =>
     content: z.array(z.object({ type: z.string(), text: z.string().optional() }))
   })
 )
-const fileInputSchema = lazyZodSchema(() =>
-  z.object({ path: z.string().min(1), content: z.string().optional() })
-)
-const editResultSchema = lazyZodSchema(() =>
-  z.object({ details: z.object({ patch: z.string().min(1) }) })
-)
-
-/** Prefixing every line costs per line as well as per char, so a larger write keeps the tool row instead of stalling this process. */
-const MAX_WRITE_DIFF_CHARS = 64 * 1024
-const MAX_WRITE_DIFF_LINE_BREAKS = 16 * 1024
-
-function fitsWriteDiff(content: string): boolean {
-  if (content.length > MAX_WRITE_DIFF_CHARS) {
-    return false
-  }
-  let lineBreaks = 0
-  for (let at = content.indexOf('\n'); at !== -1; at = content.indexOf('\n', at + 1)) {
-    lineBreaks += 1
-    if (lineBreaks > MAX_WRITE_DIFF_LINE_BREAKS) {
-      return false
-    }
-  }
-  return true
-}
-
-/** Pi's edit result carries a unified patch and a write carries the whole file, so both close as diffs like Codex file changes. */
-function fileChange(tool: string, input: unknown, result: unknown): AgentJournalDiffItem | null {
-  if (tool !== 'edit' && tool !== 'write') {
-    return null
-  }
-  const file = fileInputSchema.safeParse(input).data
-  const patch =
-    tool === 'edit'
-      ? editResultSchema.safeParse(result).data?.details.patch
-      : file?.content !== undefined && fitsWriteDiff(file.content)
-        ? replacementPatch(file.path, '', file.content)
-        : undefined
-  return file && patch !== undefined
-    ? { kind: 'diff', path: file.path, patch: journalPayload(patch) }
-    : null
-}
-
 /** One row per turn: a second close of the same item is dropped. */
 export function piRpcSkippedEventNotice(turn: string): ProviderTimelineEvent {
   return {
@@ -103,6 +62,7 @@ export class PiRpcMessages {
   private readonly tools = new Map<string, AgentJournalToolCallItem>()
   // Closing events take these latest full fields; running journal rows retain only previews.
   private readonly whole = new Map<string, { input?: unknown; output?: string }>()
+  private readonly codemode = new PiRpcCodemode()
 
   constructor(
     private readonly generation: string,
@@ -118,6 +78,7 @@ export class PiRpcMessages {
     this.streamed = -1
     this.tools.clear()
     this.whole.clear()
+    this.codemode.clear()
   }
 
   /** A message_* frame, parsed once: Pi's message and the rows it maps to. */
@@ -220,21 +181,44 @@ export class PiRpcMessages {
       throw new Error('Invalid Pi tool event')
     }
     const event = parsed.data
+    if (this.codemode.nestedEvent(event)) {
+      return []
+    }
+    if (event.type === 'tool_execution_start') {
+      this.codemode.startTopLevel(event.toolCallId)
+    }
     const previous = this.tools.get(event.toolCallId)
     const held = this.whole.get(event.toolCallId)
     const result = event.result ?? event.partialResult
     const content = resultSchema.safeParse(result)
-    const output =
-      result === undefined
-        ? held?.output
-        : content.success
-          ? content.data.content
-              .flatMap((block) => (block.text === undefined ? [] : [block.text]))
-              .join('\n')
-          : JSON.stringify(result)
+    const codemode = isNativeChatCodemodeToolName(event.toolName)
+    const durationMs =
+      typeof event.durationMs === 'number' &&
+      event.durationMs >= 0 &&
+      Number.isFinite(event.durationMs)
+        ? event.durationMs
+        : undefined
     const state =
       event.type === 'tool_execution_end' ? (event.isError ? 'failed' : 'completed') : 'running'
     const input = event.args === undefined ? held?.input : event.args
+    const outcome = codemode
+      ? this.codemode.outcome(event, result, state, held?.output, previous?.codemode, durationMs)
+      : null
+    const outputText = outcome
+      ? outcome.outputText
+      : result === undefined
+        ? held?.output
+        : content.success
+          ? codemodeContentText(content.data.content).text
+          : JSON.stringify(result)
+    const outputPayload = piRpcOutputPayload({
+      outputText,
+      previous,
+      running: state === 'running',
+      resultUndefined: result === undefined,
+      codemode
+    })
+    const metadata: NativeChatCodemodeMetadata | undefined = outcome?.metadata
     const body: AgentJournalToolCallItem = {
       kind: 'tool-call',
       name: event.toolName,
@@ -248,20 +232,13 @@ export class PiRpcMessages {
               : boundToolInput(input, JOURNAL_RUNNING_PREVIEW_LIMITS)
             : input,
       state,
-      ...(output === undefined
-        ? previous?.output
-          ? { output: previous.output }
-          : {}
-        : {
-            output:
-              state === 'running' && result === undefined && previous?.output
-                ? previous.output
-                : journalToolPayload(output, state === 'running')
-          })
+      ...(durationMs === undefined ? {} : { durationMs }),
+      ...(metadata === undefined ? {} : { codemode: metadata }),
+      ...(outputPayload === undefined ? {} : { output: outputPayload })
     }
     if (state === 'running') {
       this.tools.set(event.toolCallId, body)
-      this.whole.set(event.toolCallId, { input, output })
+      this.whole.set(event.toolCallId, { input, output: outputText })
     } else {
       this.tools.delete(event.toolCallId)
       this.whole.delete(event.toolCallId)
@@ -270,7 +247,7 @@ export class PiRpcMessages {
       {
         type: state === 'running' ? (previous ? 'item.update' : 'item.open') : 'item.close',
         item: `tool:${event.toolCallId}`,
-        body: (state === 'completed' && fileChange(event.toolName, input, result)) || body
+        body: (state === 'completed' && piRpcFileChange(event.toolName, input, result)) || body
       }
     ]
   }

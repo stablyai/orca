@@ -3,6 +3,10 @@ import { PiRpcContextUsage } from './rpc-context-usage'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import { PiRpcMessages } from './rpc-messages'
 
+function toolBody(event: ProviderTimelineEvent | undefined) {
+  return event && 'body' in event && event.body.kind === 'tool-call' ? event.body : undefined
+}
+
 it('closes more than 128 concurrent text blocks without dropping early late text', () => {
   const messages = new PiRpcMessages('g', new PiRpcContextUsage())
   messages.message({ type: 'message_start' }, 1)
@@ -243,4 +247,206 @@ it('shows an extension message sent with display: true as its own system row', (
   // The reply a triggerTurn message starts in the same millisecond keeps the ID a replay without it gives.
   const reply = { role: 'assistant', content: [{ type: 'text', text: 'hi' }], timestamp: ts }
   expect(send(reply).at(-1)).toMatchObject({ item: { id: `message:ts:${ts}:0:assistant` } })
+})
+
+it('folds nested Pi codemode calls into the parent row and strips their result header', () => {
+  const messages = new PiRpcMessages('g', new PiRpcContextUsage())
+  const code = 'await tools.read({ path: "/tmp/a" })'
+
+  const opened = messages.tool({
+    type: 'tool_execution_start',
+    toolCallId: 'cm',
+    toolName: 'codemode',
+    args: { code }
+  })
+  expect(opened).toMatchObject([
+    {
+      type: 'item.open',
+      item: 'tool:cm',
+      body: {
+        kind: 'tool-call',
+        name: 'codemode',
+        state: 'running',
+        input: { code },
+        codemode: { calls: [] }
+      }
+    }
+  ])
+
+  // Nested calls are metadata on the codemode row, never rows or diffs of their own.
+  expect(
+    messages.tool({
+      type: 'tool_execution_start',
+      toolCallId: 'cm/1',
+      toolName: 'edit',
+      parentToolCallId: 'cm',
+      args: { path: 'src/a.ts', edits: [{ oldText: 'a', newText: 'b' }] }
+    })
+  ).toEqual([])
+  expect(
+    messages.tool({
+      type: 'tool_execution_end',
+      toolCallId: 'cm/1',
+      toolName: 'edit',
+      parentToolCallId: 'cm',
+      durationMs: 5,
+      result: { content: [{ type: 'text', text: 'Edited' }], details: { patch: '--- a\n+++ b\n' } }
+    })
+  ).toEqual([])
+
+  const running = messages.tool({
+    type: 'tool_execution_update',
+    toolCallId: 'cm',
+    toolName: 'codemode',
+    args: { code },
+    partialResult: {
+      content: [],
+      details: {
+        calls: [{ id: 'cm/1', name: 'edit', args: '{"path":"src/a.ts"}', status: 'running' }]
+      }
+    }
+  })
+  expect(running).toMatchObject([
+    {
+      type: 'item.update',
+      item: 'tool:cm',
+      body: {
+        state: 'running',
+        codemode: {
+          calls: [
+            {
+              id: 'cm/1',
+              name: 'edit',
+              args: { path: 'src/a.ts', edits: [{ oldText: 'a', newText: 'b' }] },
+              status: 'running'
+            }
+          ]
+        }
+      }
+    }
+  ])
+  expect(toolBody(running[0])?.output).toBeUndefined()
+
+  const noDetails = messages.tool({
+    type: 'tool_execution_update',
+    toolCallId: 'cm',
+    toolName: 'codemode',
+    partialResult: { content: [] }
+  })
+  expect(toolBody(noDetails[0])?.codemode?.calls).toMatchObject([
+    { id: 'cm/1', name: 'edit', status: 'running' }
+  ])
+
+  const partialOutput = messages.tool({
+    type: 'tool_execution_update',
+    toolCallId: 'cm',
+    toolName: 'codemode',
+    partialResult: {
+      content: [{ type: 'text', text: 'partial output' }],
+      details: { calls: [] }
+    }
+  })
+  expect(toolBody(partialOutput[0])?.output?.head).toBe('partial output')
+  const emptyUpdate = messages.tool({
+    type: 'tool_execution_update',
+    toolCallId: 'cm',
+    toolName: 'codemode',
+    partialResult: { content: [], details: { calls: [] } }
+  })
+  expect(toolBody(emptyUpdate[0])?.output?.head).toBe('partial output')
+
+  const closed = messages.tool({
+    type: 'tool_execution_end',
+    toolCallId: 'cm',
+    toolName: 'codemode',
+    durationMs: 129,
+    result: {
+      content: [
+        { type: 'text', text: 'Script completed\nWall time 0.1 seconds\nOutput:\n' },
+        { type: 'text', text: '==> text 1/2 <==\nhello\n==> text 2/2 <==\nworld' }
+      ],
+      details: {
+        calls: [
+          {
+            id: 'cm/1',
+            name: 'edit',
+            args: '{"path":"src/a.ts"}',
+            status: 'ok',
+            durationMs: 7.5
+          }
+        ],
+        fullOutputPath: '/tmp/full.txt'
+      }
+    }
+  })
+  expect(closed).toHaveLength(1)
+  expect(closed[0]).toMatchObject({
+    type: 'item.close',
+    item: 'tool:cm',
+    body: {
+      kind: 'tool-call',
+      name: 'codemode',
+      callId: 'cm',
+      input: { code },
+      state: 'completed',
+      durationMs: 129,
+      codemode: {
+        calls: [
+          {
+            id: 'cm/1',
+            name: 'edit',
+            args: { path: 'src/a.ts', edits: [{ oldText: 'a', newText: 'b' }] },
+            status: 'ok',
+            durationMs: 7.5
+          }
+        ],
+        fullOutputPath: '/tmp/full.txt',
+        durationMs: 129
+      },
+      output: {
+        head: '==> text 1/2 <==\nhello\n==> text 2/2 <==\nworld',
+        truncated: false
+      }
+    }
+  })
+  expect(toolBody(closed[0])?.output?.byteLength).toBe(
+    Buffer.byteLength('==> text 1/2 <==\nhello\n==> text 2/2 <==\nworld', 'utf8')
+  )
+})
+
+it('keeps codemode script errors and failed metadata after stripping the failed header', () => {
+  const messages = new PiRpcMessages('g', new PiRpcContextUsage())
+  messages.tool({
+    type: 'tool_execution_start',
+    toolCallId: 'cm-fail',
+    toolName: 'codemode',
+    args: { code: 'throw new Error("boom")' }
+  })
+  const closed = messages.tool({
+    type: 'tool_execution_end',
+    toolCallId: 'cm-fail',
+    toolName: 'codemode',
+    isError: true,
+    durationMs: 22,
+    result: {
+      content: [
+        { type: 'text', text: 'Script failed\nWall time 0.0 seconds\nOutput:\n' },
+        { type: 'text', text: 'Script error:\nError: boom' }
+      ],
+      details: {
+        calls: [{ id: 'cm-fail/1', name: 'write', status: 'error', error: 'EACCES', durationMs: 3 }]
+      }
+    }
+  })
+  expect(closed[0]).toMatchObject({
+    type: 'item.close',
+    body: {
+      state: 'failed',
+      durationMs: 22,
+      output: { head: 'Script error:\nError: boom', truncated: false },
+      codemode: {
+        calls: [{ id: 'cm-fail/1', name: 'write', status: 'error', error: 'EACCES', durationMs: 3 }]
+      }
+    }
+  })
 })

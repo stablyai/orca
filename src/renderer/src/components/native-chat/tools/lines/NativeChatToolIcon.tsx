@@ -1,6 +1,7 @@
 import {
   Bot,
   Brain,
+  Code,
   Eye,
   Folder,
   Globe,
@@ -32,7 +33,8 @@ const NATIVE_CHAT_TOOL_GLYPHS: Record<NativeChatToolIconName, LucideIcon> = {
   'list-checks': ListChecks,
   wrench: Wrench,
   'message-square-more': MessageSquareMore,
-  brain: Brain
+  brain: Brain,
+  code: Code
 }
 
 /** Use the same fixed glyph slot for known and unknown categories to align rows: the transcript's

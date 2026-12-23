@@ -1,5 +1,6 @@
 import type { CopyTranslate } from '../../i18n/english-translate'
 import type { NativeChatMcpAppRef } from '../mcp-apps/native-chat-mcp-app'
+import type { NativeChatCodemodeMetadata } from './native-chat-codemode'
 import { formatNativeChatDuration } from '../transcript/turns/native-chat-turn-status'
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 
@@ -9,6 +10,8 @@ export type NativeChatMcpIdentity = { server: string; tool: string }
 
 export type NativeChatToolMetadata = {
   mcpIdentity?: NativeChatMcpIdentity
+  /** Pi codemode scripts carry their nested tool calls and output path beside the call. */
+  codemode?: NativeChatCodemodeMetadata
   exitCode?: number
   durationMs?: number
   webSearchResults?: NativeChatWebSearchResult[]
