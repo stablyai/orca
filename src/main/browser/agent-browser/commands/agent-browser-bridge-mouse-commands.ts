@@ -12,8 +12,7 @@ import {
   assertExpectedPageUrlForStep,
   runWithoutExpectedPageUrl
 } from '../../cdp/input/browser-expected-page-url'
-import { readSettingsEpoch } from '../../cdp/debugger/guest-cdp-metrics'
-import { sendGuestCdpCommand, viewerOwnsViewport } from '../../cdp/debugger/guest-cdp-command'
+import { sendGuestCdpCommand } from '../../cdp/debugger/guest-cdp-command'
 import { touchEmulationParams as touchParams } from '../../cdp/input/guest-touch-emulation'
 import { assertRemoteCliBrowserAccess } from '../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import { forgetRemoteCliHeldMousePress } from '../../routing/input-ownership/remote-cli-page-admission'
@@ -262,11 +261,13 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
   async setDevice(name: string, worktreeId?: string, browserPageId?: string): Promise<unknown> {
     return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName, target) => {
       const run = () => this.execAgentBrowser(sessionName, ['set', 'device', name])
-      const { result, metrics } = viewerOwnsViewport(this.requireTargetWebContents(target))
-        ? await (await this.connectDeviceSession(sessionName)).proxy.withDevicePreset(run)
-        : { result: await run(), metrics: undefined }
+      const session = this.sessions.get(sessionName)
+      if (!session) {
+        throw this.createPageUnavailableError(sessionName)
+      }
+      await this.connectDeviceSession(sessionName, session)
+      const { result, metrics, identity } = await session.proxy.withDevicePreset(run)
       const wc = this.requireTargetWebContents(target)
-      const identity = metrics?.identity ?? readSettingsEpoch()
       const size = metrics ?? result
       const mobile = !!size && typeof size === 'object' && 'mobile' in size && size.mobile === true
       if (!metrics) {

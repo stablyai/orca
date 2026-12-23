@@ -15,8 +15,8 @@ import {
   syncDescribeProbeBudgetAfterLeaseRelease
 } from './cdp-describe-probe-budget'
 
-type DeviceMetrics = Record<string, unknown> & { identity?: number; touch?: boolean }
-export type DevicePresetResult<T> = { result: T; metrics?: DeviceMetrics }
+type DeviceMetrics = Record<string, unknown> & { touch?: boolean }
+export type DevicePresetResult<T> = { result: T; metrics?: DeviceMetrics; identity: number }
 
 export class CdpDebuggerChannel {
   private nativeDebugger: WebContents['debugger'] | null = null
@@ -24,8 +24,7 @@ export class CdpDebuggerChannel {
   private debuggerDetachHandler: ((...args: unknown[]) => void) | null = null
   private debuggerLease: ElectronDebuggerLease | null = null
   private attached = false
-  private deferredDeviceMetrics?: DeviceMetrics
-  private devicePresetClient: WebSocket | null = null
+  private preset?: { client: WebSocket | null; metrics?: DeviceMetrics; identity?: number }
   private screencastPaintRelease: (() => void) | null = null
   private readonly describeProbeOwner = Symbol('cdp-debugger-channel')
 
@@ -129,12 +128,13 @@ export class CdpDebuggerChannel {
   }
 
   async withDevicePreset<T>(run: () => Promise<T>): Promise<DevicePresetResult<T>> {
-    this.devicePresetClient = this.getClient()
+    const start = readSettingsEpoch()
+    this.preset = { client: this.getClient() }
     try {
-      return { result: await run(), metrics: this.deferredDeviceMetrics }
+      const result = await run()
+      return { result, metrics: this.preset.metrics, identity: this.preset.identity ?? start }
     } finally {
-      this.deferredDeviceMetrics = undefined
-      this.devicePresetClient = null
+      this.preset = undefined
     }
   }
 
@@ -143,13 +143,13 @@ export class CdpDebuggerChannel {
     params: Record<string, unknown>,
     sessionId?: string
   ): Promise<unknown> {
-    const client = this.devicePresetClient
-    const own = client && this.getClient() === client && sessionId === undefined
-    const captured = own && this.deferredDeviceMetrics
+    const active = sessionId === undefined ? this.preset : undefined
+    const own = active?.client && this.getClient() === active.client
+    const captured = own && active.metrics
     const preset = own && !captured && method === 'Emulation.setDeviceMetricsOverride'
     if (preset && viewerOwnsViewport(this.webContents)) {
       const { width, height, deviceScaleFactor, mobile } = params
-      this.deferredDeviceMetrics = { width, height, deviceScaleFactor, mobile }
+      active.metrics = { width, height, deviceScaleFactor, mobile }
       return Promise.resolve({})
     }
     if (captured && !captured.touch && method === 'Emulation.setTouchEmulationEnabled') {
@@ -158,8 +158,8 @@ export class CdpDebuggerChannel {
     }
     const options = { fromDebugger: true }
     const sent = sendGuestCdpCommand(this.webContents, method, params, sessionId, options)
-    if (captured && method === 'Emulation.setUserAgentOverride') {
-      captured.identity ??= readSettingsEpoch()
+    if (active && method === 'Emulation.setUserAgentOverride' && (!active.metrics || own)) {
+      active.identity ??= readSettingsEpoch()
     }
     return sent
   }
@@ -242,7 +242,6 @@ export class CdpDebuggerChannel {
   }
 
   clearClientState(): void {
-    this.devicePresetClient = null
     this.releaseScreencastPaint()
     this.cancelPendingDescribeProbes()
   }

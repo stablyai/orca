@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process'
 import type { WebContents } from 'electron'
 import { BrowserError } from '../../browser-error'
+import { viewerOwnsViewport } from '../../cdp/debugger/guest-cdp-command'
 import { assertTeamAllowsBrowserUse } from '../../browser-team-policy'
 import { getActiveRpcCaller } from '../../../runtime/rpc/callers/active-call'
 import { isAgentRpcCaller } from '../../../runtime/rpc/callers/rpc-caller-identity'
@@ -87,10 +88,10 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
   }
 
   // Bind the preset to the helper's current socket without counting the probe as a user command.
-  protected async connectDeviceSession(sessionName: string): Promise<SessionState> {
-    const session = this.sessions.get(sessionName)
-    if (!session) {
-      throw this.createPageUnavailableError(sessionName)
+  protected async connectDeviceSession(sessionName: string, session: SessionState): Promise<void> {
+    const guest = this.getWebContents(session.webContentsId)
+    if (!guest || !viewerOwnsViewport(guest)) {
+      return
     }
     const strikes = session.consecutiveTimeouts
     const timeoutError = new BrowserError('browser_timeout', 'Device connection timed out')
@@ -102,7 +103,6 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
       }
     }
     session.consecutiveTimeouts = strikes
-    return session
   }
 
   protected async execAgentBrowser(
