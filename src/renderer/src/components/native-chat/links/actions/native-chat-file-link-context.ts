@@ -29,7 +29,7 @@ export type NativeChatFileLinkContext = {
   pathBase?: string
   /** An item view's bot: opens in the window that shows the bot's workspace when another does. */
   openInOwnerWindow?: TerminalFileOpenDeps['openInOwnerWindow']
-  openWebInOwnerWindow?: (url: string) => boolean
+  openWebInOwnerWindow?: (url: string, background?: boolean) => boolean
   resolveWebLinkSource?: NativeChatWebLinkSourceResolver
 }
 

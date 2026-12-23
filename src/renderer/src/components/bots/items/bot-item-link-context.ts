@@ -83,11 +83,13 @@ export function useBotItemFileContext(bot: RoutableBotHome, sourceTabId = '') {
     }
     const ownerBot = { id, hostId, folderWorkspaceId }
     const openInOwnerWindow = createBotItemOwnerRoute(ownerBot, false)
-    const openWebInOwnerWindow = (url: string) => {
+    const openWebInOwnerWindow = (
+      url: string,
+      background = isHttpLinkBackgroundOpen(useAppStore.getState())
+    ) => {
       if (isCurrentTabWindowWorkspace(folderWorkspaceKey(folderWorkspaceId), hostId)) {
         return false
       }
-      const background = isHttpLinkBackgroundOpen(useAppStore.getState())
       return routeBotOpen(ownerBot, { kind: 'web', url, background }, (ok) => {
         if (!ok) {
           showBrowserOpenFailure(null)

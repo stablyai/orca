@@ -1,3 +1,4 @@
+import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { useCallback, useState, type RefObject } from 'react'
 import {
   closeLinkActionRequest,
@@ -9,8 +10,9 @@ import { useAppStore } from '../../../../store/index'
 import type { AppState } from '@/store/types'
 import type { NativeChatFileLinkContext } from './native-chat-file-link-context'
 import { resolveNativeChatHttpLinkRouting } from './native-chat-link-target-actions'
+import { resolveAppHttpLinkHost } from '@/lib/browser/navigation/app-http-link-open'
 import { handleNativeChatWebLink } from './native-chat-web-link-actions'
-import { nativeChatPlainLinkClickBehavior } from './native-chat-link-click-behavior'
+import { chatWebClickBehavior } from './native-chat-link-click-behavior'
 import {
   useNativeChatExplicitFileOpener,
   useNativeChatFileLinkClick,
@@ -85,11 +87,14 @@ export function useNativeChatLinkClick(
   resolveWebLinkSource?: NativeChatWebLinkSourceResolver
 ): CommentMarkdownLinkClickHandler | undefined {
   const openFileLink = useNativeChatFileLinkClick(context, request, rootRef)
+  const canRouteWithoutContext = useAppStoreKeyWhen(
+    !context && !!resolveWebLinkSource,
+    'settings',
+    (settings) => settings?.openLinksInApp === true,
+    false
+  )
   const onLinkClick = useCallback<CommentMarkdownLinkClickHandler>(
     (event, href) => {
-      if (!context) {
-        return
-      }
       const route = routeNativeChatHref(href)
       if (route.kind === 'file') {
         openFileLink?.(event, href)
@@ -100,14 +105,21 @@ export function useNativeChatLinkClick(
       }
       // Read at click time: settings and workspace ownership must not re-render the transcript.
       const state = useAppStore.getState()
-      const source = resolveWebLinkSource?.(state) ?? context
-      const plainClickBehavior = nativeChatPlainLinkClickBehavior(state.settings)
+      const source: NativeChatWebLinkSource | null =
+        resolveWebLinkSource?.(state) ??
+        context ??
+        (state.settings?.openLinksInApp ? resolveAppHttpLinkHost() : null)
+      if (!source) {
+        return
+      }
+      const plainClickBehavior = chatWebClickBehavior(state.settings)
       const anchor = event.currentTarget
       handleNativeChatWebLink(event, route.url, {
         worktreeId: source.worktreeId,
         sourceTabId: source.sourceTabId,
         openWebInOwnerWindow: source.openWebInOwnerWindow,
         ...resolveNativeChatHttpLinkRouting(state, source.worktreeId, route.url),
+        inApp: state.settings?.openLinksInApp,
         actionsEnabled: plainClickBehavior === 'actions',
         plainClickBehavior,
         restoreFocus: () =>
@@ -118,5 +130,5 @@ export function useNativeChatLinkClick(
     [context, openFileLink, request, rootRef, resolveWebLinkSource]
   )
 
-  return context ? onLinkClick : undefined
+  return context || canRouteWithoutContext ? onLinkClick : undefined
 }

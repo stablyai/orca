@@ -95,6 +95,7 @@ export function ClientHostedBrowserPageToolbar({
       data-contextual-tour-target="client-hosted-browser-controls"
     >
       <BrowserChromeToolbar
+        onOpenExternal={onOpenExternal}
         showTourAnchors
         controls={{
           canGoBack: browserTab.canGoBack,

@@ -1,5 +1,7 @@
 import { useRef } from 'react'
-import { ArrowLeft, ArrowRight, RefreshCw, X } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { ExternalLink, ArrowLeft, ArrowRight, RefreshCw, X } from 'lucide-react'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -45,6 +47,7 @@ export type BrowserChromeOverflowMenuProps = {
 export function BrowserChromeToolbar({
   controls,
   addressSlot,
+  onOpenExternal,
   reloadControl,
   reloadLabel,
   reloadShowsStop = false,
@@ -59,6 +62,7 @@ export function BrowserChromeToolbar({
 }: {
   controls: BrowserNavigationControls
   addressSlot: React.ReactNode
+  onOpenExternal?: (() => void) | null
   reloadControl?: React.ReactNode
   reloadLabel?: string
   reloadShowsStop?: boolean
@@ -82,6 +86,10 @@ export function BrowserChromeToolbar({
   showTourAnchors?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const externalLabel = t(
+    'auto.components.browser.pane.BrowserPane.0f41bf80c7',
+    'Open in default browser'
+  )
   const rowRef = useRef<HTMLDivElement>(null)
   const overflowTriggerRef = useRef<HTMLButtonElement>(null)
   const folded = useBrowserChromeToolFold(
@@ -146,6 +154,22 @@ export function BrowserChromeToolbar({
       hideReload={reloadFolded}
       showTourAnchors={showTourAnchors}
     >
+      {onOpenExternal !== undefined && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              size="icon-xs"
+              variant="muted-field-icon"
+              disabled={!onOpenExternal}
+              onClick={onOpenExternal ?? undefined}
+              aria-label={externalLabel}
+            >
+              <ExternalLink className="size-3.5" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>{externalLabel}</TooltipContent>
+        </Tooltip>
+      )}
       {shareControl}
       {!annotateFolded ? (
         elementTools ? (

@@ -10845,7 +10845,7 @@
           "7b649a578a": "建立中…",
           "4399c77caa": "預設",
           "bc44903d30": "工作階段和 Cookie",
-          "7a366a05e1": "連結路由",
+          "7a366a05e1": "連結的預設瀏覽器",
           "549f28cf10": "新增設定檔",
           "e25fd16b91": "預設搜尋引擎",
           "ddd634b250": "工作階段和 Cookie",
@@ -13125,7 +13125,7 @@
               "cleaned": "已清理",
               "restart": "重新啟動"
             },
-            "f0eb09ce09": "連結路由",
+            "f0eb09ce09": "連結的預設瀏覽器",
             "e2e32ba6da": "localhost 工作樹標籤",
             "5a70844e54": "預設搜尋引擎",
             "f1da035bcb": "工作階段和 Cookie",
@@ -35706,6 +35706,15 @@
     "clearSearch": "清除搜尋",
     "filterByStatusActive": "篩選：{{status}}",
     "rowCount_one": "{{count}} 項"
+  },
+  "webLink": {
+    "open": "在內建瀏覽器中開啟",
+    "background": "在背景分頁開啟",
+    "external": "在外部瀏覽器中開啟…",
+    "copy": "複製連結網址",
+    "modified": "關閉後，點擊連結即可直接開啟。按住 {{shortcut}} 點擊可在 Orca 的背景分頁開啟。",
+    "system": "系統瀏覽器",
+    "ask": "顯示聊天和項目中網頁連結的操作選單"
   },
   "queueBatch": {
     "changed": "佇列已變更。請查看最新訊息後再試一次。",

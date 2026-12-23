@@ -20,6 +20,7 @@ export type OpenHttpLinkOptions = {
   allowClientBrowserFallback?: boolean
   /** Unconditional: always use the system browser regardless of settings. */
   forceSystemBrowser?: boolean
+  background?: boolean
   /** Unconditional for local sources: open inside Orca regardless of settings. */
   forceInApp?: boolean
   /** The Shift escape-hatch modifier was held; resolveModifierRouting decides what it means. */
@@ -170,6 +171,7 @@ export type RoutedHttpLinkOptions = {
   openInSourceGroup?: boolean
   sourceOwner?: HttpLinkSourceOwner
   modifierHeld?: boolean
+  background?: boolean
   forceDestination?: HttpLinkDestination
   requestOpenLinksInAppPreference?: HttpLinkRoutingPreferenceRequester
 }
@@ -193,6 +195,7 @@ export function openRoutedHttpLink(url: string, deps: RoutedHttpLinkOptions): vo
       ...(linkContext ? { linkContext } : {}),
       allowRemoteInApp: true,
       worktreeId: deps.worktreeId,
+      ...(deps.background !== undefined ? { background: deps.background } : {}),
       forceInApp: deps.forceDestination === 'orca',
       forceSystemBrowser: deps.forceDestination === 'system',
       sourceOwner,

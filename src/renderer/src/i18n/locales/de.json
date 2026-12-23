@@ -10815,7 +10815,7 @@
           "7b649a578a": "Wird erstellt…",
           "4399c77caa": "Standard",
           "bc44903d30": "Sitzung & Cookies",
-          "7a366a05e1": "Link-Weiterleitung",
+          "7a366a05e1": "Standardbrowser für Links",
           "549f28cf10": "Profil hinzufügen",
           "e25fd16b91": "Standardsuchmaschine",
           "ddd634b250": "Sitzung & Cookies",
@@ -13093,7 +13093,7 @@
               "cleaned": "bereinigt",
               "restart": "Neustart"
             },
-            "f0eb09ce09": "Link-Weiterleitung",
+            "f0eb09ce09": "Standardbrowser für Links",
             "e2e32ba6da": "Localhost-Worktree-Beschriftungen",
             "5a70844e54": "Standardsuchmaschine",
             "f1da035bcb": "Sitzung und Cookies",
@@ -35637,6 +35637,15 @@
     "searchPlaceholder": "Aktivitäten filtern…",
     "clearSearch": "Suche leeren",
     "filterByStatusActive": "Filter: {{status}}"
+  },
+  "webLink": {
+    "open": "Im Orca-Browser öffnen",
+    "background": "Im Hintergrundtab öffnen",
+    "external": "In externem Browser öffnen…",
+    "copy": "Link-Adresse kopieren",
+    "modified": "Wenn deaktiviert, öffnen sich Links direkt. {{shortcut}}-Klick öffnet einen Hintergrundtab in Orca.",
+    "system": "Systembrowser",
+    "ask": "Aktionen für Weblinks in Chats und Einträgen anzeigen"
   },
   "queueBatch": {
     "changed": "Die Warteschlange hat sich geändert. Prüfe die aktuellen Nachrichten und versuche es erneut.",

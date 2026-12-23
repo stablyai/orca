@@ -16,3 +16,12 @@ export function nativeChatPlainLinkClickBehavior(
   }
   return terminalLinkClickBehaviorFor(settings)
 }
+
+export function chatWebClickBehavior(
+  settings: GlobalSettings | null | undefined
+): TerminalLinkClickBehavior {
+  if (settings?.openLinksInApp) {
+    return settings.showChatWebLinkActions ? 'actions' : 'open'
+  }
+  return nativeChatPlainLinkClickBehavior(settings)
+}

@@ -280,6 +280,7 @@ function WebChip({ row }: { row: Extract<BotItemLinkRow, { kind: 'web' }> }): Re
       label={linearTitle ?? row.title}
       suffix={linearTitle ? row.title : null}
       tip={row.tip}
+      data-item-web-url={row.url}
       onClick={(event) => openWeb(row.url, event)}
     />
   )

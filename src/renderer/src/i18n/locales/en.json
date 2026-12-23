@@ -1,4 +1,13 @@
 {
+  "webLink": {
+    "open": "Open in Orca Browser",
+    "background": "Open in Background Tab",
+    "external": "Open in External Browser…",
+    "copy": "Copy Link Address",
+    "modified": "When off, links open directly. {{shortcut}}-click opens a background tab in Orca.",
+    "system": "System browser",
+    "ask": "Show actions for web links in chats and items"
+  },
   "queueBatch": {
     "changed": "The queue changed. Check the latest messages and try again.",
     "stopping": "Wait for the agent to stop before sending the queue.",
@@ -10878,7 +10887,7 @@
           "7b649a578a": "Creating…",
           "4399c77caa": "Default",
           "bc44903d30": "Session & cookies",
-          "7a366a05e1": "Link routing",
+          "7a366a05e1": "Default browser for links",
           "549f28cf10": "Add profile",
           "e25fd16b91": "Default search engine",
           "ddd634b250": "Session & cookies",
@@ -13158,7 +13167,7 @@
               "cleaned": "cleaned",
               "restart": "restart"
             },
-            "f0eb09ce09": "Link routing",
+            "f0eb09ce09": "Default browser for links",
             "e2e32ba6da": "Localhost worktree labels",
             "5a70844e54": "Default search engine",
             "f1da035bcb": "Session & cookies",

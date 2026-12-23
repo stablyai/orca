@@ -97,7 +97,7 @@ export function getBrowserPaneSearchEntries(
       ]
     },
     {
-      title: t('auto.components.settings.browser.search.f0eb09ce09', 'Link routing'),
+      title: t('auto.components.settings.browser.search.f0eb09ce09', 'Default browser for links'),
       description: getBrowserLinkRoutingDescription(platform, undefined, t),
       keywords: [
         ...translateSearchKeyword('auto.components.settings.browser.search.2d2d995c58', 'browser'),

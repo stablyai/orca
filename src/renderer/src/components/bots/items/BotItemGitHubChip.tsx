@@ -63,6 +63,7 @@ export function BotItemGitHubChip({
       suffix={suffix}
       tip={tip}
       tooltip={!card}
+      data-item-web-url={row.url}
       onClick={(event) => openWeb(row.url, event)}
     />
   )

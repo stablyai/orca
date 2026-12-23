@@ -1,3 +1,4 @@
+import { WebLinkMenuItems } from '../../links/actions/WebLinkMenuItems'
 import {
   Copy,
   ExternalLink,
@@ -59,9 +60,18 @@ export function NativeChatContextMenuTargetItems({
   const { quoteText, link, codeText, messageText, rewindItemId, slackPostedItemId, replyTo } =
     target
   const slackMirror = useNativeChatSlackMirrorContext()
-  const linkRows = link ? [link.primary, link.alternate, ...(link.secondaryActions ?? [])] : []
+  const web = link?.kind === 'url' && link.openBrowser ? link : null
+  const linkRows =
+    link && !web ? [link.primary, link.alternate, ...(link.secondaryActions ?? [])] : []
   return (
     <>
+      {web && (
+        <WebLinkMenuItems
+          url={web.destination}
+          openBrowser={web.openBrowser}
+          openExternal={web.primary.external ? web.primary.run : web.alternate?.run}
+        />
+      )}
       {quoteText ? (
         <DropdownMenuItem onSelect={() => onQuote(quoteText)}>
           <Quote />
@@ -76,7 +86,7 @@ export function NativeChatContextMenuTargetItems({
           </DropdownMenuItem>
         ) : null
       )}
-      {link ? (
+      {link && !web ? (
         <DropdownMenuItem onSelect={() => copyText(link.destination)}>
           <Copy />
           {link.kind === 'url'
