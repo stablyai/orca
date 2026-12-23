@@ -1,3 +1,8 @@
+import { setAgentFullAccessPolicy } from '../../../shared/agent-launch/permissions/agent-full-access-policy'
+import {
+  isOrcaCloudTeamFeatureBlocked,
+  ORCA_CLOUD_TEAM_POLICY_FLAGS
+} from '../../../shared/orca-profiles/orca-cloud-team-policy'
 import { logActiveWorkspaceChanges } from './active-workspace-change-log'
 import { bindAppRuntimeStatusStore } from './slices/runtime-status/views/app-runtime-status-binding'
 import { bindAppKeyedStores } from './keyed-subscriptions/keyed-store-sync'
@@ -183,6 +188,12 @@ export const useAppStore = createChunkedStore<AppState>()(
 
 bindAppRuntimeStatusStore(useAppStore)
 bindAppKeyedStores(useAppStore)
+setAgentFullAccessPolicy(() =>
+  isOrcaCloudTeamFeatureBlocked(
+    useAppStore.getState().orcaProfileAuthStatus,
+    ORCA_CLOUD_TEAM_POLICY_FLAGS.agentFullAccess
+  )
+)
 
 registerTerminalNoticeShutdownReader(
   (ptyId) => (useAppStore.getState().pendingPtyShutdownIds[ptyId] ?? 0) > 0

@@ -35,13 +35,15 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object'
 
 describe('installBrowserExtensionSenderTabActive', () => {
-  const root: { chrome?: unknown; browser?: unknown } = globalThis
+  const root: { chrome?: unknown; browser?: unknown; clients?: unknown } = globalThis
   const origChrome = root.chrome
   const origBrowser = root.browser
+  const origClients = root.clients
 
   afterEach(() => {
     root.chrome = origChrome
     root.browser = origBrowser
+    root.clients = origClients
   })
 
   it('patches sender.tab across messaging events, preserves multi-listener returns, and subscribes once', () => {
@@ -113,11 +115,12 @@ describe('installBrowserExtensionSenderTabActive', () => {
     expect(subscribe).toHaveBeenCalledTimes(1)
   })
 
-  it('waits on cold wakeup without hijacking unanswered replies or clobbering when unsynced', async () => {
+  it('settles deferred cold-start replies for ignored, thrown, rejected, and async multi-listener messages', async () => {
     const nativeOnMessage = makeNativeEvent()
     const chromeRuntime = { onMessage: nativeOnMessage }
     root.chrome = { runtime: chromeRuntime }
     root.browser = undefined
+    root.clients = { matchAll: () => Promise.resolve([]) }
 
     let onChangeHandler: ((ids: number[] | null) => void) | undefined
     let resolveReady: () => void = () => {}
@@ -135,30 +138,182 @@ describe('installBrowserExtensionSenderTabActive', () => {
 
     const notifyChange = (ids: number[] | null) => onChangeHandler?.(ids)
     const received: boolean[] = []
+    let releaseAsyncRespond: () => void = () => {}
+    let readdedCalls = 0
     chromeRuntime.onMessage.addListener((msg: unknown, sender: unknown, respond: unknown) => {
       const tab = isRecord(sender) && isRecord(sender.tab) ? sender.tab : null
       received.push(tab?.active === true)
-      if (isRecord(msg) && msg.handle === true && typeof respond === 'function') {
-        respond({ logins: ['alice'] })
+      if (!isRecord(msg)) {
+        return false
       }
+      if (msg.kind === 'sync-respond' && typeof respond === 'function') {
+        respond({ logins: ['alice'] })
+        return false
+      }
+      if (msg.kind === 'sync-throw') {
+        throw new Error('sync-boom')
+      }
+      if (msg.kind === 'reject-promise') {
+        return Promise.reject(new Error('reject-boom'))
+      }
+      if (msg.kind === 'resolve-promise') {
+        return Promise.resolve({ logins: ['carol'] })
+      }
+      return false
     })
+    chromeRuntime.onMessage.addListener((msg: unknown, _sender: unknown, respond: unknown) => {
+      if (isRecord(msg) && msg.kind === 'sync-throw' && typeof respond === 'function') {
+        respond({ late: 'should-not-override-throw' })
+        return false
+      }
+      if (isRecord(msg) && msg.kind === 'second-async' && typeof respond === 'function') {
+        releaseAsyncRespond = () => respond({ from: 'second' })
+        return true
+      }
+      return undefined
+    })
+    const removable = () => {
+      readdedCalls += 1
+      return true
+    }
+    chromeRuntime.onMessage.addListener(removable)
 
-    const handledRespond = vi.fn()
-    const ignoredRespond = vi.fn()
     const sender = { tab: makeTab(5) }
-    expect(nativeOnMessage.emitAll({ handle: true }, sender, handledRespond)).toEqual([true])
-    expect(nativeOnMessage.emitAll({ handle: false }, sender, ignoredRespond)).toEqual([true])
+    const [syncReply, syncSecond] = nativeOnMessage.emitAll(
+      { kind: 'sync-respond' },
+      sender,
+      vi.fn()
+    )
+    const [ignoredReply, ignoredSecond] = nativeOnMessage.emitAll(
+      { kind: 'ignored' },
+      sender,
+      vi.fn()
+    )
+    const [throwReply] = nativeOnMessage.emitAll({ kind: 'sync-throw' }, sender, vi.fn())
+    const [rejectReply] = nativeOnMessage.emitAll({ kind: 'reject-promise' }, sender, vi.fn())
+    const [promiseReply] = nativeOnMessage.emitAll({ kind: 'resolve-promise' }, sender, vi.fn())
+    const [secondAsyncReply] = nativeOnMessage.emitAll({ kind: 'second-async' }, sender, vi.fn())
+
+    // Removing and re-adding before whenReady resolves must not deliver pre-removal messages to the new registration.
+    chromeRuntime.onMessage.removeListener(removable)
+    chromeRuntime.onMessage.addListener(removable)
+
+    expect(syncSecond).toBeUndefined()
+    expect(ignoredSecond).toBeUndefined()
     expect(received).toEqual([])
 
     notifyChange([5])
     resolveReady()
     await ready
-    await Promise.resolve()
 
-    expect(received).toEqual([true, true])
-    expect(handledRespond).toHaveBeenCalledWith({ logins: ['alice'] })
-    // Ignored message must NOT call sendResponse(undefined) (would hijack a popup's reply).
-    expect(ignoredRespond).not.toHaveBeenCalled()
+    await expect(syncReply).resolves.toEqual({ logins: ['alice'] })
+    await expect(ignoredReply).resolves.toBeUndefined()
+    await expect(throwReply).rejects.toThrow('sync-boom')
+    await expect(rejectReply).rejects.toThrow('reject-boom')
+    await expect(promiseReply).resolves.toEqual({ logins: ['carol'] })
+    expect(readdedCalls).toBe(0)
+
+    // First listener ignored `second-async`, but second returned true; reply must wait for second.
+    let secondSettled = false
+    void Promise.resolve(secondAsyncReply).then(() => {
+      secondSettled = true
+    })
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(secondSettled).toBe(false)
+    releaseAsyncRespond()
+    await expect(secondAsyncReply).resolves.toEqual({ from: 'second' })
+    expect(received).toEqual([true, true, true, true, true, true])
+  })
+
+  it('does not prematurely settle ignored cold-start replies when another extension context exists', async () => {
+    const flush = () => new Promise((resolve) => setImmediate(resolve))
+
+    // Case 1: Service worker with an open extension window client.
+    const workerOnMessage = makeNativeEvent()
+    const workerRuntime = { onMessage: workerOnMessage }
+    root.chrome = { runtime: workerRuntime }
+    root.browser = undefined
+    root.clients = {
+      matchAll: () => Promise.resolve([{ url: 'chrome-extension://ext/popup.html' }])
+    }
+
+    let resolveWorkerReady: () => void = () => {}
+    const workerReady = new Promise<void>((resolve) => {
+      resolveWorkerReady = resolve
+    })
+    installSerialized({
+      subscribe: () => null,
+      onChange: () => {},
+      whenReady: () => workerReady
+    })
+
+    let lateRespond: () => void = () => {}
+    workerRuntime.onMessage.addListener((_msg: unknown, _sender: unknown, respond: unknown) => {
+      if (typeof respond === 'function') {
+        lateRespond = () => respond({ late: true })
+      }
+      return false
+    })
+    const [workerReply] = workerOnMessage.emitAll(
+      { kind: 'for-popup' },
+      { tab: makeTab(5) },
+      vi.fn()
+    )
+    let workerSettled = false
+    void Promise.resolve(workerReply).then(
+      () => {
+        workerSettled = true
+      },
+      () => {
+        workerSettled = true
+      }
+    )
+    resolveWorkerReady()
+    await workerReady
+    await flush()
+    expect(workerSettled).toBe(false)
+    // Late sendResponse after returning false must remain a no-op.
+    lateRespond()
+    await flush()
+    expect(workerSettled).toBe(false)
+
+    // Case 2: Extension page without clients.matchAll (even page-only without manifest.background) fails closed.
+    const pageOnMessage = makeNativeEvent()
+    const pageRuntime = {
+      onMessage: pageOnMessage,
+      getManifest: () => ({})
+    }
+    root.chrome = {
+      extension: { getViews: () => [] },
+      runtime: pageRuntime
+    }
+    root.clients = undefined
+
+    let resolvePageReady: () => void = () => {}
+    const pageReady = new Promise<void>((resolve) => {
+      resolvePageReady = resolve
+    })
+    installSerialized({
+      subscribe: () => null,
+      onChange: () => {},
+      whenReady: () => pageReady
+    })
+
+    pageRuntime.onMessage.addListener(() => false)
+    const [pageReply] = pageOnMessage.emitAll({ kind: 'for-worker' }, { tab: makeTab(5) }, vi.fn())
+    let pageSettled = false
+    void Promise.resolve(pageReply).then(
+      () => {
+        pageSettled = true
+      },
+      () => {
+        pageSettled = true
+      }
+    )
+    resolvePageReady()
+    await pageReady
+    await flush()
+    expect(pageSettled).toBe(false)
   })
 
   it('leaves sender.tab untouched when no snapshot has arrived', () => {

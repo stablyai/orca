@@ -107,6 +107,15 @@ export type BotChatTreeRead = {
   workspaceChats: Record<string, string>
   /** Host-qualified Dispatch placement (`${hostId}\0${worktreeId}` -> chatId), unpaginated; absent from older hosts. */
   workspaceChatsByHost?: Record<string, string>
+  /** What each existing workspace's worker was asked to do, by the same host-qualified key; absent from older hosts. */
+  workspaceTasks?: Record<string, BotWorkspaceTask>
+}
+
+export type BotWorkspaceTask = {
+  /** The first task of the newest worker there: a follow-up ("one more round") rarely says what the work is. */
+  title: string
+  /** The newest task, when it is not the first. */
+  latest?: string
 }
 
 export const CHAT_TREE_CAPS = {
@@ -130,13 +139,14 @@ function orderRank(chat: BotChatTreeChat): number {
   if (waitsOnOwner(chat)) {
     return 1
   }
-  if (chat.live === 'replying') {
+  if (chatIsGoing(chat)) {
     return 2
   }
   return 3
 }
 
-/** Home pinned, then chats waiting on the owner, then replying, then newest; closed last. */
+/** Home pinned, then chats waiting on the owner, then ones replying or with a
+ *  worker running, then newest; closed last. */
 export function orderBotChats(chats: readonly BotChatTreeChat[]): BotChatTreeChat[] {
   return [...chats].sort((a, b) => orderRank(a) - orderRank(b) || b.lastActiveAt - a.lastActiveAt)
 }
