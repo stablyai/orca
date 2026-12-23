@@ -29,6 +29,7 @@ import { resolveResumeLaunchRecipe } from '../../../../../shared/agent-launch/ch
 import { resolveAgentLaunchCommand } from '../../../../../shared/agent-launch/startup/tui-agent-launch-command'
 import { resolveStartupShell } from '../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { withPowerShellCallOperator } from '../../../../../shared/agent-launch/startup/powershell-call-operator'
+import { recordedFreshAntigravityRestartStartup } from './antigravity-fresh-restart-startup'
 import type { AppState } from '@/store/types'
 import type { AccountRestartAgent } from '@/store/terminals/terminal-contracts'
 import type { ProjectExecutionRuntimeResolution } from '../../../../../shared/execution-host/project-execution-runtime'
@@ -197,8 +198,21 @@ export function buildPaneAccountRestartStartup(
     return resume
   }
   // Why: a fresh agy replaces whatever runs there, so the pane must still show agy, not another agent or its shell.
-  if (agent === 'antigravity' && !paneStillRunsAgent(agent, args)) {
-    return null
+  if (agent === 'antigravity') {
+    if (!paneStillRunsAgent(agent, args)) {
+      return null
+    }
+    const state = useAppStore.getState()
+    const recorded = recordedFreshAntigravityRestartStartup(state, args, () =>
+      resolveAccountRestartLaunchTarget(
+        state,
+        args,
+        readCachedLocalProjectRuntime(state, args.worktreeId, args.lookupCache)
+      )
+    )
+    if (recorded) {
+      return recorded
+    }
   }
   return buildFreshAccountRestartStartup(agent, args)
 }

@@ -10,6 +10,7 @@ import type { WorktreeCardPrDisplay } from '../review/worktree-card-pr-display'
 import type { WorktreeCardLinearIssueDisplay } from '../metadata/worktree-card-meta-types'
 import { getWorkspaceAttachmentKey } from '../../../../../../shared/workspace-attachments/workspace-attachment-normalization'
 import { WorktreeCardLineActivity } from './worktree-card-line-activity'
+import { lineIdentityNotes } from '../identity/worktree-card-title-display'
 import { useWorktreeCardDetailsHoverControl } from './worktree-card-details-hover-state'
 import { createIndicatorHoverHandlers } from '../identity/worktree-card-header-items'
 
@@ -29,10 +30,8 @@ export function renderWorktreeCardIndicators(
     newCardStyle,
     newCardStyleV2,
     reviewInStatusLane,
-    compactLine
+    hasPorts
   } = card
-  // A bot's worker line has no room for ports or branch/PR marks; its hover card lists them.
-  const hasPorts = card.hasPorts && !compactLine
   if (!hasDetails && !hasPorts) {
     return null
   }
@@ -46,7 +45,7 @@ export function renderWorktreeCardIndicators(
       }
     }
   }
-  const showReviewsInBadges = showPR && !compactLine && (!reviewInStatusLane || reviewCount > 1)
+  const showReviewsInBadges = showPR && (!reviewInStatusLane || reviewCount > 1)
   let referenceItems: WorkspaceAttachment[] | null = null
   for (let index = 0; index < attachments.length; index += 1) {
     const item = attachments[index]
@@ -80,7 +79,7 @@ export function renderWorktreeCardIndicators(
           issue={card.metaIssue}
           linearIssue={card.metaLinearIssue}
           jiraIssue={card.metaJiraIssue}
-          review={newCardStyle || compactLine ? null : card.metaReview}
+          review={newCardStyle ? null : card.metaReview}
           comment={card.metaComment}
           automationProvenance={card.metaAutomationProvenance}
           cliProvenance={card.metaCliProvenance}
@@ -350,6 +349,8 @@ export function WorktreeCardIdentityHover({
       autoNameFailure={card.autoNameFailure}
       branchName={branchName}
       workspaceTitle={workspaceTitle}
+      identityNotes={card.compactLine ? lineIdentityNotes(card) : undefined}
+      renameFrom={card.lineTask ? worktree.displayName : undefined}
       workspaceTitleRenameDisabled={card.isDeleting || affiliateListMode}
       detailsAfter={
         card.compactLine || workspacePorts.length > 0 ? (

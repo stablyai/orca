@@ -27,7 +27,7 @@ import {
   createAcpAgentConnection,
   type AcpAgentConnectionOptions
 } from '../process/acp-agent-connection'
-import { acpClientInfo } from '../launch/acp-client-info'
+import { acpConnectionProtocolOptions } from '../launch/acp-client-info'
 import * as discoveryPolicy from './acp-model-discovery-policy'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import { checkAcpLaunchVersion } from '../launch/acp-launch-version'
@@ -124,6 +124,7 @@ export function createAcpModelCatalogProbe(
           discovery,
           release
         )
+        const coverage = discoveryPolicy.acpListingCoverage(listing, release.version)
         const gate = await enterAcpListingGate(spec.launchGate, signal, accountHome)
         let models: AgentSessionModelOption[], attemptedModels: string[] | undefined
         let configured: { model?: string; effort?: string } | undefined
@@ -141,7 +142,7 @@ export function createAcpModelCatalogProbe(
               : { env, envToDelete })
           }
           // Chats send this identity, and some servers list models only to clients they allowlist.
-          const connectionOptions = { clientInfo: acpClientInfo(spec) }
+          const connectionOptions = acpConnectionProtocolOptions(spec)
           const run = { label: spec.agent, signal: gate.signal, timeoutMs: null }
           // OMP records every model switch as account usage; starting on the picked model records none.
           const launchedModel =
@@ -197,6 +198,7 @@ export function createAcpModelCatalogProbe(
                   resolved
                 })
                 current()
+                const { args: launchArgs, cwd: launchCwd } = session
                 const launchedAtMs = Date.now()
                 return await runAgentModelCatalogSession(
                   () =>
@@ -204,7 +206,7 @@ export function createAcpModelCatalogProbe(
                       (deps.connectSession ?? createAcpAgentConnection)(session, connectionOptions)
                     )),
                   (connection, ready) => {
-                    const hooks = discoveryPolicy.acpSessionPublishHooks(publish)
+                    const hooks = discoveryPolicy.acpSessionPublishHooks(publish, coverage)
                     const { effortChangesModel, probesModelEfforts } = spec.dialect
                     return readSessionModels(
                       spec,
@@ -218,12 +220,7 @@ export function createAcpModelCatalogProbe(
                       hooks.onProgress,
                       hooks.deferred,
                       gate.onSession(started),
-                      {
-                        ...resolved,
-                        launchArgs: session.args,
-                        launchCwd: session.cwd,
-                        launchedAtMs
-                      },
+                      { ...resolved, launchArgs, launchCwd, launchedAtMs },
                       configEfforts
                     )
                   },
@@ -288,7 +285,7 @@ export function createAcpModelCatalogProbe(
           throw new Error(`${spec.agent} listed no models`)
         }
         notifyAcpAuthObserved(spec, true, resolved, authSnapshot)
-        return discoveryPolicy.acpModelCatalogProbeResult(models, attemptedModels, configured)
+        return discoveryPolicy.acpCatalogProbeResult(models, attemptedModels, configured, coverage)
       }
     }
   }

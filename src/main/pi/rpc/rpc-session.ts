@@ -29,7 +29,7 @@ import {
 import type { PiBackgroundCompactionController } from './compaction/rpc-background-compaction'
 import { trackPiProbeFolder } from './background-work/rpc-background-work-bridge'
 import type { PiRelayedProcess } from './relay/pi-relay-launch'
-import { piSessionKeptForQuit } from './relay/pi-relay-reattach'
+import { isPiRelayReplay, piSessionKeptForQuit } from './relay/pi-relay-reattach'
 
 export type { PiRpcConnection, PiRpcSessionDeps } from './rpc-session-contracts'
 
@@ -114,6 +114,7 @@ export class PiRpcSession {
       generation,
       reattached: relayed?.reattached === true,
       endedReplay: relayed?.agentExited === true,
+      replaying: relayed?.reattached ? () => isPiRelayReplay(relayed) : undefined,
       send: (frame) => this.connection.send(frame),
       request: (command, params, options) => this.connection.request(command, params, options),
       prepareStateObservation: () =>
