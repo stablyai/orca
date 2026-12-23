@@ -270,7 +270,13 @@ const stylesSheet = themedStyleSheet((colors) => ({
     gap: spacing.md
   },
   steps: { marginTop: spacing.sm, marginBottom: spacing.xs, paddingHorizontal: CHAT_CARD_INSET },
-  details: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, alignSelf: 'flex-start' },
+  details: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    alignSelf: 'flex-start',
+    minHeight: 44
+  },
   detailsLabel: { fontSize: typography.metaSize, fontWeight: '600', color: colors.textSecondary },
   providerDetail: {
     fontFamily: typography.monoFamily,

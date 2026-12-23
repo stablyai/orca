@@ -2,6 +2,8 @@
 import { Text, View } from 'react-native'
 import { AlertCircle, Check, Circle } from 'lucide-react-native'
 import { LoadingSpinner } from '../../../../components/feedback/LoadingSpinner'
+import type { Translate } from '../../../../i18n/mobile-i18n'
+import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { radii, spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
@@ -20,6 +22,25 @@ export type MobileBotCardStep = {
   asks?: boolean
 }
 
+/** What the step's mark says. */
+function stepStateWord(step: MobileBotCardStep, t: Translate): string {
+  if (step.asks) {
+    return t('chat.botCards.step.asks', 'Waiting for you')
+  }
+  switch (step.state) {
+    case 'done':
+      return t('chat.botCards.step.done', 'Done')
+    case 'current':
+      return t('chat.botCards.step.current', 'In progress')
+    case 'stopped':
+      return t('chat.botCards.step.stopped', 'Paused')
+    case 'failed':
+      return t('chat.botCards.step.failed', 'Failed')
+    case 'todo':
+      return t('chat.botCards.step.todo', 'Not started')
+  }
+}
+
 /** Every step, and how each stands. */
 export function MobileBotCardSteps({
   steps,
@@ -30,10 +51,18 @@ export function MobileBotCardSteps({
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
+  const t = useMobileTranslation()
   return (
     <View>
       {steps.map((step) => (
-        <View key={step.key} style={styles.step}>
+        <View
+          key={step.key}
+          accessible
+          accessibilityLabel={[step.label, stepStateWord(step, t), step.note]
+            .filter(Boolean)
+            .join(', ')}
+          style={styles.step}
+        >
           <View style={[styles.mark, { height: chatRowType(fontScale).lineHeight }]}>
             {step.state === 'done' ? (
               <Check size={16} color={colors.textMuted} strokeWidth={2} />

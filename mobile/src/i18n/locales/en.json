@@ -5230,6 +5230,14 @@
         "cantReach": "Can’t reach {{tool}}",
         "unsupported": "{{tool}} isn’t supported yet",
         "updateNeeded": "{{tool}} needs a newer Orca"
+      },
+      "step": {
+        "asks": "Waiting for you",
+        "done": "Done",
+        "current": "In progress",
+        "stopped": "Paused",
+        "failed": "Failed",
+        "todo": "Not started"
       }
     },
     "eventRow": {
