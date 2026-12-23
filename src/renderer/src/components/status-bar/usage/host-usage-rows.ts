@@ -18,6 +18,8 @@ export type ProviderAccountRows<P extends AccountProvider = AccountProvider> = {
   inactiveAccounts: InactiveAccountUsage[]
   rosterKnown?: boolean
   usageTarget?: RateLimitRuntimeTarget
+  /** A stamped live read can name the desktop's default WSL distro. */
+  verifiedDistro?: string
   /** Where the live reading was fetched, when that can differ from usageTarget. */
   liveTarget?: RateLimitRuntimeTarget
 }

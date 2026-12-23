@@ -76,6 +76,8 @@ export function scopeAccountRows(
           : getCodexStatusActiveId(own.roster, target)
   const scopedIds = new Set(scopedAccounts.map((account) => account.id))
   const allIds = new Set(own.roster.accounts.map((account) => account.id))
+  // The default selection still uses its own key, but cached reads must match the named section.
+  const readingTarget = own.verifiedDistro ? { ...target, wslDistro: own.verifiedDistro } : target
   const inactiveAccounts = own.inactiveAccounts.filter((entry) => {
     if (
       entry.accountId === HOST_SYSTEM_DEFAULT_USAGE_IDS[own.provider] &&
@@ -91,13 +93,13 @@ export function scopeAccountRows(
         !(entry.rateLimits.status === 'error' || entry.rateLimits.error) ||
         !attempt?.wslDistro ||
         attempt.accountId !== entry.accountId ||
-        !matchesRuntime(own.provider, target, attempt)
+        !matchesRuntime(own.provider, readingTarget, attempt)
       ) {
         return false
       }
     }
     if (reading && own.usageTarget) {
-      if (!matchesRuntime(own.provider, target, reading)) {
+      if (!matchesRuntime(own.provider, readingTarget, reading)) {
         return false
       }
       if (
@@ -121,7 +123,7 @@ export function scopeAccountRows(
   return {
     ...own,
     inactiveAccounts,
-    target,
+    target: readingTarget,
     scopedIds,
     activeId
   }

@@ -1,5 +1,7 @@
 import { expect, it } from 'vitest'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { createEmptyRateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
+import { unpairedUsageDistros } from './host-usage-runtime-match'
 import { hostUsageRows } from './host-usage-rows'
 import { needsUsageRefresh } from './usage-row-actions'
 
@@ -731,4 +733,18 @@ it('marks the selected host account as read elsewhere while a WSL runtime is liv
     ['a', false, true],
     ['b', true, false]
   ])
+})
+
+it('groups selected local WSL targets once and yields to an existing paired distro', () => {
+  const local = createEmptyRateLimitState({
+    claudeTarget: { runtime: 'wsl', wslDistro: 'Ubuntu' },
+    codexTarget: { runtime: 'wsl', wslDistro: null },
+    codex: {
+      ...reading('codex'),
+      usageMetadata: { readingAccount: { runtime: 'wsl', wslDistro: 'ubuntu', accountId: null } }
+    }
+  })
+  expect(unpairedUsageDistros(local, ['Debian'])).toEqual(['Ubuntu'])
+  expect(unpairedUsageDistros(local, ['UBUNTU'])).toEqual([])
+  expect(unpairedUsageDistros({ ...local, codex: null }, ['Ubuntu'])).toEqual([])
 })

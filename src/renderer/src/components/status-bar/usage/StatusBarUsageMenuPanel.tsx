@@ -1,6 +1,7 @@
 import React from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import { AllHostsUsagePanel, type RenderHostUsageRow } from './AllHostsUsagePanel'
+import { AllHostsUsagePanel } from './AllHostsUsagePanel'
+import type { RenderHostUsageRow } from './HostUsageSection'
 import { UsagePopoverHeader, type UsageHostView } from './UsagePopoverHeader'
 import { UsagePopoverFooter } from './UsagePopoverFooter'
 import { StatusBarUsageEmptyCta } from './StatusBarUsageEmptyCta'
