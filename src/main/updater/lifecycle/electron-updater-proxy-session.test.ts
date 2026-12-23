@@ -41,6 +41,9 @@ vi.mock('../windows-bridge-onehop/finishing-window', () => ({
 }))
 vi.mock('../updater-lifecycle-diagnostics', () => ({ recordUpdaterLifecycle: () => {} }))
 
+// Warm the updater graph after mock setup so the first proxy race doesn't time its cold import.
+await import('./updater-setup')
+
 beforeEach(() => {
   vi.resetModules()
   vi.useFakeTimers()
