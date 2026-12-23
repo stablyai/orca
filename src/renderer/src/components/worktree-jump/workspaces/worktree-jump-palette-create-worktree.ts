@@ -18,11 +18,15 @@ import { useAppStore } from '@/store/index'
 import { isGitRepoKind } from '../../../../../shared/repository/repo-kind'
 import { buildTaskSourceContextFromRepo } from '../../../../../shared/work-items/task-source-context'
 import { buildLinearIssueComposerData } from '@/lib/work-items/linear/linear-linked-work-item'
-import { isWorktreePaletteCreateActivationAllowed } from '@/lib/workspace/search/worktrees/worktree-palette-create-action'
+import {
+  CREATE_WORKTREE_ITEM_ID,
+  isWorktreePaletteCreateActivationAllowed
+} from '@/lib/workspace/search/worktrees/worktree-palette-create-action'
 
 export function createWorktreeJumpPaletteWorktreeHandler({
   workspaces,
-  closeModal,
+  openSession,
+  dismissForSelection,
   createLookupGuard,
   createWorktreeName,
   currentGitHubWorkItemPreview,
@@ -36,21 +40,29 @@ export function createWorktreeJumpPaletteWorktreeHandler({
   preserveCreateLookupOnCloseRef,
   recordFeatureInteraction,
   repoMap,
-  selectionMovedByUserRef,
-  skipRestoreFocusRef,
+  explicitSelectionRef,
   taskSourceUrl,
   taskUrlCreatePreview
 }: WorktreeJumpPaletteCreateWorktreeInput): () => void {
   return () => {
     const trimmed = createWorktreeName.trim()
-    if (liveQueryRef.current.trim() !== trimmed) {
+    const isCurrent = (): boolean => {
+      const { activeModal, modalData } = useAppStore.getState()
+      return (
+        activeModal === 'worktree-palette' &&
+        modalData === openSession &&
+        liveQueryRef.current.trim() === trimmed
+      )
+    }
+    if (!isCurrent()) {
       return
     }
     if (
       !isWorktreePaletteCreateActivationAllowed({
         hasTaskUrlIntent: taskSourceUrl !== null,
-        hasCreateName: trimmed.length > 0,
-        selectionMovedByUser: selectionMovedByUserRef.current
+        selectionMovedByUser:
+          explicitSelectionRef.current?.query === liveQueryRef.current &&
+          explicitSelectionRef.current.itemId === CREATE_WORKTREE_ITEM_ID
       })
     ) {
       return
@@ -58,15 +70,16 @@ export function createWorktreeJumpPaletteWorktreeHandler({
     const ghLink = parseGitHubIssueOrPRLink(trimmed)
     const ghNumber = parseGitHubIssueOrPRNumber(trimmed)
     const openComposer = (data: Record<string, unknown>): void => {
-      skipRestoreFocusRef.current = true
       prefetchCreateWorkspaceBaseForComposer(
         typeof data.initialRepoId === 'string' ? data.initialRepoId : undefined
       )
-      closeModal()
+      dismissForSelection()
       recordFeatureInteraction('cmd-j-create-workspace')
-      queueMicrotask(() =>
-        openModal('new-workspace-composer', { ...data, telemetrySource: 'command_palette' })
-      )
+      queueMicrotask(() => {
+        if (useAppStore.getState().activeModal === 'none') {
+          openModal('new-workspace-composer', { ...data, telemetrySource: 'command_palette' })
+        }
+      })
     }
 
     if (linearIssueUrlIntent) {
@@ -87,12 +100,7 @@ export function createWorktreeJumpPaletteWorktreeHandler({
         }
         queueMicrotask(() => {
           lease.commit(view, false, (_, preview) => {
-            if (
-              !preview ||
-              linearLookupRef.current !== lookup ||
-              liveQueryRef.current.trim() !== trimmed ||
-              useAppStore.getState().activeModal !== 'worktree-palette'
-            ) {
+            if (!preview || linearLookupRef.current !== lookup || !isCurrent()) {
               return false
             }
             const data = preview.issue
@@ -104,11 +112,10 @@ export function createWorktreeJumpPaletteWorktreeHandler({
                 ? { prefilledName: trimmed, initialRepoId: preview.initialRepoId }
                 : { prefilledName: trimmed }
             unsubscribe()
-            skipRestoreFocusRef.current = true
             prefetchCreateWorkspaceBaseForComposer(
               typeof data.initialRepoId === 'string' ? data.initialRepoId : undefined
             )
-            closeModal()
+            dismissForSelection()
             recordFeatureInteraction('cmd-j-create-workspace')
             openModal('new-workspace-composer', { ...data, telemetrySource: 'command_palette' })
             return true
@@ -130,8 +137,7 @@ export function createWorktreeJumpPaletteWorktreeHandler({
           !preview ||
           lookup?.query !== trimmed ||
           githubLookupRef.current !== lookup ||
-          liveQueryRef.current.trim() !== trimmed ||
-          useAppStore.getState().activeModal !== 'worktree-palette'
+          !isCurrent()
         ) {
           return
         }
@@ -202,8 +208,7 @@ export function createWorktreeJumpPaletteWorktreeHandler({
         if (!activation) {
           return
         }
-        skipRestoreFocusRef.current = true
-        closeModal()
+        dismissForSelection()
         if (!queueWorkspaceActivationTerminalFocus(activeMatch.id, activation)) {
           focusFallbackSurface()
         }
@@ -225,23 +230,30 @@ export function createWorktreeJumpPaletteWorktreeHandler({
       })
       const token = createLookupGuard.start()
       preserveCreateLookupOnCloseRef.current = true
-      skipRestoreFocusRef.current = true
       recordFeatureInteraction('cmd-j-create-workspace')
-      closeModal()
+      dismissForSelection()
+      const closedModalData = useAppStore.getState().modalData
       void lookupGitHubWorkItemForSource({
         repoPath: repo.path,
         repoId: repo.id,
         sourceContext,
-        number: ghNumber
+        number: ghNumber,
+        wakeWslDistro: true
       })
+        .catch(() => null)
         .then((item) => {
-          if (!createLookupGuard.isCurrent(token)) {
-            return
-          }
-          const linkedWorkItem = item
-            ? { type: item.type, number: item.number, title: item.title, url: item.url }
-            : null
-          queueMicrotask(() =>
+          queueMicrotask(() => {
+            const { activeModal, modalData } = useAppStore.getState()
+            if (
+              activeModal !== 'none' ||
+              modalData !== closedModalData ||
+              !createLookupGuard.isCurrent(token)
+            ) {
+              return
+            }
+            const linkedWorkItem = item
+              ? { type: item.type, number: item.number, title: item.title, url: item.url }
+              : null
             openModal('new-workspace-composer', {
               initialRepoId: repo.id,
               ...(linkedWorkItem
@@ -252,18 +264,7 @@ export function createWorktreeJumpPaletteWorktreeHandler({
                 : { prefilledName: trimmed }),
               telemetrySource: 'command_palette'
             })
-          )
-        })
-        .catch(() => {
-          if (createLookupGuard.isCurrent(token)) {
-            queueMicrotask(() =>
-              openModal('new-workspace-composer', {
-                initialRepoId: repo.id,
-                prefilledName: trimmed,
-                telemetrySource: 'command_palette'
-              })
-            )
-          }
+          })
         })
       return
     }

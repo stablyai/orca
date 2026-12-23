@@ -1,6 +1,6 @@
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { OpenFilePathRekey } from '@/store/slices/editor/types/open-file-path-rekey'
-import { areSameFilePaths } from './definition-candidate-ranking'
+import { areSameFilePaths } from './same-file-paths'
 
 export type EditorNavigationLocation = {
   worktreeId: string

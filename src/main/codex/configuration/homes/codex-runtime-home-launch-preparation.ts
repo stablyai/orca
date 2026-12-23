@@ -1,3 +1,12 @@
+import type { TargetAccount } from '../../../runtime/agent-session/launch/structured-agent-account-route'
+import type { NamedLaunchOptions } from '../../../codex-accounts/runtime-home/routing/named-codex-launch-home'
+import { launchAccountFencedError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
+import { agentHookHostSettings } from '../../../agent-hooks/installation/agent-hook-host-settings'
+import {
+  isHookStartupQuitting,
+  pendingAgentHookBirthProof
+} from '../../../agent-hooks/installation/agent-hook-birth-proof'
+import { readAgentHookAdmissionPhase } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { CodexHomeLaunchContext } from '../../../ipc/pty/host-env/types'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { CodexRuntimeHomeService } from '../../../codex-accounts/runtime-home-service'
@@ -12,23 +21,31 @@ import type { CodexSettingsPromotionHomes } from '../settings/config-settings-pr
 import { syncSystemConfigIntoManagedCodexHome } from '../settings/codex-config-mirror'
 
 export function createCodexRuntimeHomeLaunchPreparation(deps: {
-  getRuntimeHome: () => Pick<CodexRuntimeHomeService, 'prepareForCodexLaunchAsync'> | null
+  getRuntimeHome: () =>
+    | (Pick<CodexRuntimeHomeService, 'prepareForCodexLaunchAsync'> &
+        Partial<Pick<CodexRuntimeHomeService, 'prepareNamedCodexLaunch'>>)
+    | null
   getSettings: () => GlobalSettings | undefined
 }) {
+  const deferredHomes = new Set<string>()
   return async (
     target?: CodexAccountSelectionTarget,
     launchEnv?: NodeJS.ProcessEnv,
-    launchContext?: CodexHomeLaunchContext
+    launchContext?: CodexHomeLaunchContext & Pick<NamedLaunchOptions, 'onVerified'>,
+    targetAccount?: TargetAccount
   ): Promise<string | null> => {
     const runtimeHome = deps.getRuntimeHome()
     if (!runtimeHome) {
       throw new Error('Codex runtime home service is not initialized')
     }
+    const verification: { check?: () => Promise<void> } = {}
     let mirrorHomes: CodexSettingsPromotionHomes | undefined
     let configComplete = false
     let configResult: { value: boolean } | { error: unknown } | undefined
     const configPreparation: CodexLaunchConfigPreparation = {
-      pendingMirror: () => (mirrorHomes && !configResult ? mirrorHomes : null),
+      pendingMirror: () => {
+        return mirrorHomes && !configResult ? mirrorHomes : null
+      },
       settle: (result) => {
         configResult ??= result
       },
@@ -37,6 +54,9 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
           return true
         }
         if (!configResult) {
+          if (targetAccount) {
+            throw launchAccountFencedError()
+          }
           try {
             configResult = { value: syncSystemConfigIntoManagedCodexHome(mirrorHomes) }
           } catch (error) {
@@ -55,17 +75,57 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
     }
     try {
       // Propagate home failures: null selects the system account, which could launch the wrong identity (STA-4422).
-      const runtimeHomePath = await runtimeHome.prepareForCodexLaunchAsync(target, launchEnv, {
+      const options: NamedLaunchOptions = {
         unavailableManagedHomePath: launchContext?.unavailableManagedHomePath,
-        deferConfigSync: (homes) => {
-          mirrorHomes = homes
+        assertHome: launchContext?.assertHome,
+        reusePreparedLaunch: launchContext?.reusePreparedLaunch,
+        deferConfigSync: launchContext?.reusePreparedLaunch
+          ? undefined
+          : (homes) => {
+              mirrorHomes = homes
+            }
+      }
+      let runtimeHomePath: string | null
+      if (targetAccount) {
+        if (target?.runtime === 'wsl' || !runtimeHome.prepareNamedCodexLaunch) {
+          throw launchAccountFencedError()
         }
-      })
+        options.onVerified = (check, guard) => {
+          configPreparation.guard = guard
+          verification.check = () => check(runtimeHomePath)
+          configPreparation.check = verification.check
+          launchContext?.onVerified?.(check)
+        }
+        runtimeHomePath = await runtimeHome.prepareNamedCodexLaunch(
+          targetAccount,
+          launchEnv,
+          options
+        )
+        if (!verification.check) {
+          throw launchAccountFencedError()
+        }
+        await verification.check()
+      } else {
+        runtimeHomePath = await runtimeHome.prepareForCodexLaunchAsync(target, launchEnv, options)
+      }
+      if (launchContext?.reusePreparedLaunch) {
+        configComplete = true
+        return runtimeHomePath
+      }
       const launchesCodex = launchContext?.launchesCodex === true
+      const birthProof = target?.runtime !== 'wsl' && pendingAgentHookBirthProof()
+      if (launchesCodex && birthProof) {
+        await birthProof
+        if (verification.check) {
+          await verification.check()
+        }
+      }
       if (runtimeHomePath === null && target?.runtime !== 'wsl') {
-        // Only terminal Codex launches wait for the scheduled hook reconciliation.
         if (launchesCodex) {
           await reconcileCodexHooksForLaunch()
+        }
+        if (verification.check) {
+          await verification.check()
         }
         return null
       }
@@ -76,9 +136,30 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
               wslDistro: target.wslDistro?.trim() || getDefaultWslDistro()
             }
           : target
-      const isHooksEnabled = (): boolean =>
-        isAgentStatusHooksEnabledForAgent(deps.getSettings(), 'codex')
-      const hooksEnabled = isHooksEnabled()
+      const getSettings = () =>
+        agentHookHostSettings(deps.getSettings(), hookTarget?.runtime === 'wsl')
+      const settings = getSettings()
+      const isHooksEnabled = () => isAgentStatusHooksEnabledForAgent(getSettings(), 'codex')
+      const hooksEnabled = isAgentStatusHooksEnabledForAgent(settings, 'codex')
+      if (birthProof && !launchesCodex && runtimeHomePath && !deferredHomes.has(runtimeHomePath)) {
+        // A saved decision owns managed repair. Only legacy homes missed their hook pass.
+        const home = runtimeHomePath
+        deferredHomes.add(home)
+        const eligible = () =>
+          !isHookStartupQuitting() &&
+          readAgentHookAdmissionPhase(getSettings()) === null &&
+          isHooksEnabled()
+        void birthProof
+          .then(async () => {
+            deferredHomes.delete(home)
+            if (eligible()) {
+              await codexHookService.prepareRuntimeHomeForLaunch(home, hookTarget, eligible, false)
+            }
+          })
+          .catch((error) =>
+            console.warn('[codex-hook-service] deferred runtime hooks failed', error)
+          )
+      }
       try {
         // Not a user act here: a passive restore or remount reaches this too (#35813), so a
         // stopped distro skips the install; the hook relay installs once the distro runs.
@@ -87,7 +168,8 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
           hookTarget,
           isHooksEnabled,
           launchesCodex,
-          mirrorHomes ? configPreparation : undefined
+          mirrorHomes ? configPreparation : undefined,
+          !hooksEnabled && (!!birthProof || readAgentHookAdmissionPhase(settings) !== null)
         )
         if (status.state === 'error') {
           console.warn(
@@ -96,6 +178,9 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
           )
         }
       } catch (error) {
+        if (verification.check) {
+          await verification.check()
+        }
         if (configResult && 'error' in configResult && error === configResult.error) {
           throw error
         }
@@ -105,17 +190,38 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
           error
         )
       }
+      if (verification.check) {
+        await verification.check()
+      }
       if (!configComplete) {
-        configPreparation.run()
+        if (targetAccount && runtimeHomePath && !configResult) {
+          await codexHookService.prepareRuntimeHomeForLaunch(
+            runtimeHomePath,
+            hookTarget,
+            isHooksEnabled,
+            launchesCodex,
+            configPreparation,
+            true
+          )
+        }
+        if (!configComplete) {
+          configPreparation.run()
+        }
+        if (verification.check) {
+          await verification.check()
+        }
       }
       if (runtimeHomePath !== null && target?.runtime !== 'wsl') {
         await grantCodexSandboxReadOnManagedHome(runtimeHomePath, {
           pollForMarker: launchContext?.pollWindowsSandboxMarker !== false
         })
       }
+      if (verification.check) {
+        await verification.check()
+      }
       return runtimeHomePath
     } finally {
-      if (!configComplete) {
+      if (!targetAccount && !configComplete) {
         configPreparation.run()
       }
     }

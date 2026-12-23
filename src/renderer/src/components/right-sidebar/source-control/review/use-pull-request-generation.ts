@@ -12,6 +12,7 @@ import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/
 import { getWorkspaceJiraIssueKey } from '../../../../../../shared/jira/jira-review-title'
 import { useCallback } from 'react'
 import { resolveWorktreeGitCopyNow } from '@/lib/workspace/ownership/worktree-git-copy'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import {
   cancelRuntimeGeneratePullRequestFields,
   generateRuntimePullRequestFields
@@ -202,8 +203,7 @@ export function useSourceControlPullRequestGeneration({
             resolvePullRequestGenerationFailure({
               record,
               requestId,
-              error:
-                error instanceof Error ? error.message : 'Failed to generate pull request details'
+              error: readIpcErrorDetail(error) ?? 'Failed to generate pull request details'
             })
           )
         }
@@ -256,7 +256,7 @@ export function useSourceControlPullRequestGeneration({
         return {
           ...current,
           status: 'failed',
-          error: error instanceof Error ? error.message : 'Failed to stop pull request generation',
+          error: readIpcErrorDetail(error) ?? 'Failed to stop pull request generation',
           hydrated: false
         }
       })

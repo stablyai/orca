@@ -21,7 +21,6 @@ import {
   glabRepoExecOptions
 } from '../projects/gitlab-project-ref-resolution'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
-import type { ProjectRef } from '../projects/project-ref-parser'
 import { encodedProject } from '../projects/project-path-encoding'
 import {
   hasHostedReviewLocalGitOptions,
@@ -40,16 +39,6 @@ function hostedReviewLocalGitOptionArgs(
   options: HostedReviewExecutionOptions = {}
 ): [] | [HostedReviewLocalGitOptions] {
   return hasHostedReviewLocalGitOptions(options) ? [getHostedReviewLocalGitOptions(options)] : []
-}
-
-export async function getProjectSlug(
-  repoPath: string,
-  connectionId?: string | null,
-  options: HostedReviewExecutionOptions = {}
-): Promise<ProjectRef | null> {
-  const localGitArgs = hostedReviewLocalGitOptionArgs(options)
-  const knownHosts = await getGlabKnownHosts(connectionId, localGitArgs[0])
-  return getProjectRef(repoPath, knownHosts, connectionId, ...localGitArgs)
 }
 
 /** Failures and confirmed absence return null. */
