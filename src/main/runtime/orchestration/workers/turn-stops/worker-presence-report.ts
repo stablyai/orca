@@ -248,8 +248,11 @@ function reconcileWorkerReport(
   }
   // A declared pause is no news. Mail counts are left alone, so a later undeclared finish still is.
   if (rest.reason === 'finished' && isDeclaredIdleRest(db, dispatchId, rest)) {
-    writeWorkerPresence(db, dispatchId, decided(undefined))
-    recordPersistentWorkerPause(db, dispatchId, row.generation)
+    // Decided without its pause record, this rest would never be tried again.
+    runLifecycleWriteTransaction(db.db, 'accept_worker_pause', () => {
+      writeWorkerPresence(db, dispatchId, decided(undefined))
+      recordPersistentWorkerPause(db, dispatchId, row.generation)
+    })
     return false
   }
   const finishedMail =

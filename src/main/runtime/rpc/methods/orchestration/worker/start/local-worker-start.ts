@@ -1,5 +1,4 @@
 import { createLocalWorkerStartDispatch } from './local-worker-start-dispatch'
-import { markPersistentWorker } from '../../../../../orchestration/db/worker-presence/persistent-worker-store'
 import { resolveLocalWorkerStartLaunch } from './launch/worker-opencode-model-preflight'
 import { resolveDispatchCallerWorktreeId } from '../../orchestration-caller-workspace'
 import {
@@ -113,9 +112,6 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
     agent,
     launchReceipt: launch.receipt
   })
-  if (params.persistent) {
-    markPersistentWorker(db, started.dispatch.id)
-  }
   releaseRetriedWorkerTerminal(runtime, db, params)
   const task = started.task
   let terminalHandle = params.terminal

@@ -23,6 +23,7 @@ import {
   type RetainedWorkerAuthority
 } from '../worker-terminal/worker-terminal-transfer'
 import { RETAINED_CHAT_BEFORE_BRIEF_STAGE } from './restart-cut-worker-start'
+import { insertStartingWorkerRow } from './starting-worker-row'
 
 export function createStartingWorkerDispatch(
   this: OrchestrationDb,
@@ -40,6 +41,8 @@ export function createStartingWorkerDispatch(
     taskDeps?: string[]
     taskParentId?: string
     startOptions: unknown
+    /** Its worker may declare intentional pauses. */
+    persistent?: boolean
     launchTokenHash?: string
     retryOf?: string
     runtimeEpoch?: string
@@ -218,13 +221,7 @@ export function createStartingWorkerDispatch(
     if (params.takesMailOf) {
       takeFollowUpMail(this, params.takesMailOf, id)
     }
-    this.db
-      .prepare(
-        `INSERT INTO worker_dispatches (
-           dispatch_id, runtime_epoch, state, stage, start_options
-         ) VALUES (?, ?, 'starting', 'accepted', ?)`
-      )
-      .run(id, params.runtimeEpoch ?? null, JSON.stringify(params.startOptions))
+    insertStartingWorkerRow(this, id, params)
     if (retained) {
       const { authority } = retained
       this.prepareStartingWorkerAuthority({
