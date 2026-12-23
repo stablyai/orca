@@ -16,6 +16,11 @@ import {
 import { createRequire } from 'node:module'
 import { basename, dirname, join, resolve } from 'node:path'
 import { build } from 'esbuild'
+import {
+  describePrivacyState,
+  printPrivacyDecisions,
+  timeHelperCopies
+} from './launchd-proof-diagnostics.mjs'
 
 const require = createRequire(import.meta.url)
 const root = resolve(import.meta.dirname, '../../../..')
@@ -289,6 +294,8 @@ await build({
   outfile: proof,
   logLevel: 'error'
 })
+timeHelperCopies(appPath, scratch)
+describePrivacyState(APP_ID)
 const failures = []
 for (const phase of ['lifecycle', 'ungranted', 'granted']) {
   console.log(`::group::${phase}`)
@@ -304,6 +311,9 @@ for (const phase of ['lifecycle', 'ungranted', 'granted']) {
     ])
   } catch (error) {
     failures.push(`${phase}: ${error.message}`)
+  }
+  if (phase !== 'lifecycle') {
+    printPrivacyDecisions(APP_ID)
   }
   console.log('::endgroup::')
 }

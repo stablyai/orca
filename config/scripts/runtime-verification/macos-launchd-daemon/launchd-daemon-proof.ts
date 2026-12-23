@@ -269,12 +269,14 @@ async function tcc(expected: string): Promise<void> {
     selectRuntime(runtime)
     const { session } = await launch()
     await proveIdentity(session, runtime)
-    const cwd = join(homedir(), 'Library', 'Application Support', 'com.apple.TCC')
-    const reply = await session.client.request<{ outcome?: string }>('probeProviderCwd', { cwd })
     await session.openShell('tcc')
-    const listed = await session.shell('tcc', `ls "${cwd}" >/dev/null 2>&1; echo $?`)
-    report[`tcc-${expected}-${runtime}`] = { daemon: reply?.outcome, shellExit: listed }
-    console.log(`[proof] tcc expected=${expected} ${runtime}: ${reply?.outcome}, ls exit ${listed}`)
+    for (const name of ['Application Support/com.apple.TCC', 'Safari', 'Mail', 'Messages']) {
+      const cwd = join(homedir(), 'Library', name)
+      const reply = await session.client.request<{ outcome?: string }>('probeProviderCwd', { cwd })
+      const listed = await session.shell('tcc', `ls "${cwd}" 2>&1 | tail -1 | cut -c1-120`)
+      report[`tcc-${expected}-${runtime}-${name}`] = { daemon: reply?.outcome, listed }
+      console.log(`[proof] tcc ${expected} ${runtime} ${name}: ${reply?.outcome}, ls: ${listed}`)
+    }
     await stop(session)
   }
 }
