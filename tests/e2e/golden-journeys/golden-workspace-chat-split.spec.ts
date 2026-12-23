@@ -91,11 +91,12 @@ test('adds workspace chats to a grid without replacing drafts, then removes a vi
   const visibleBadges = page.getByRole('img', { name: 'Chat visible in split view', exact: true })
   await expect(visibleBadges).toHaveCount(0)
   await row(0).click()
+  await editor(0).fill('First workspace draft')
   await row(1).click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'View chats side by side', exact: true }).click()
   await expect(chats).toHaveCount(2)
   await expect(visibleBadges).toHaveCount(2)
-  await editor(0).fill('First workspace draft')
+  await expect(editor(0)).toHaveText('First workspace draft')
   await editor(1).fill('Second workspace draft')
 
   await row(2).click({ button: 'right' })
@@ -118,6 +119,8 @@ test('adds workspace chats to a grid without replacing drafts, then removes a vi
       return [Math.round(x), Math.round(y)]
     })
   )
+  expect(boxes).toHaveLength(4)
+  expect(new Set(boxes.map(([x, y]) => `${x},${y}`)).size).toBe(4)
   expect(new Set(boxes.map(([x]) => x)).size).toBe(2)
   expect(new Set(boxes.map(([, y]) => y)).size).toBe(2)
   await page.screenshot({ path: testInfo.outputPath('workspace-chat-split-badges.png') })
@@ -204,11 +207,12 @@ test('adds bot chats from the bot row menu and preserves their drafts @golden', 
       .getByRole('textbox')
 
   await botRow('Jesus').click()
+  await editor(0).fill('Jesus draft')
   await botRow('Edith').click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'View chats side by side', exact: true }).click()
   await expect(chats).toHaveCount(2)
   await expect(visibleBadges).toHaveCount(2)
-  await editor(0).fill('Jesus draft')
+  await expect(editor(0)).toHaveText('Jesus draft')
   await editor(1).fill('Edith draft')
 
   // Clicking either bot in the split keeps both chats on screen.
