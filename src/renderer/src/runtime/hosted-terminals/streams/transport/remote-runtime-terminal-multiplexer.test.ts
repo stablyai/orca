@@ -95,6 +95,30 @@ it.each(['end', 'early end', 'transport close'])(
   }
 )
 
+it('lets a terminal reattach when a relay answers that it lost the host', async () => {
+  replaceRuntimeEnvironmentRevisions([{ id: 'server', createdAt: 1 }])
+  const transport = recordRuntimeSubscription()
+  stubRuntimeEnvironmentBridge({
+    subscribe: (...args: Parameters<typeof transport.subscribe>) => {
+      const handle = transport.subscribe(...args)
+      transport.respond({ ok: true, result: { type: 'ready' } })
+      return handle
+    }
+  })
+  const closes: unknown[] = []
+  await subscribeToRuntimeTerminalData(
+    toRemoteRuntimePtyId('term_123', 'server'),
+    'observer',
+    () => {},
+    { onTransportClose: (event) => closes.push(event) }
+  )
+  transport.respond({
+    ok: false,
+    error: { code: 'remote_runtime_unavailable', message: 'The server connection was reset.' }
+  })
+  expect(closes).toEqual([{ recoverable: true }])
+})
+
 it('aborts an observer before the registry import can subscribe', async () => {
   const controller = new AbortController()
   replaceRuntimeEnvironmentRevisions([{ id: 'server', createdAt: 1 }])

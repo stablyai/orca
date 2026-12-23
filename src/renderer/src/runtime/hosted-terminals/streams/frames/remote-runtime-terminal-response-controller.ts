@@ -64,7 +64,8 @@ export abstract class RemoteRuntimeTerminalResponseController extends RemoteRunt
     try {
       event = unwrapRuntimeRpcResult(response) as TerminalMultiplexEvent
     } catch (error) {
-      this.failConnection(error instanceof Error ? error : new Error(String(error)))
+      // A relay answers a lost host this way; its own socket stays open.
+      this.handleConnectionError(error instanceof Error ? error : new Error(String(error)))
       return
     }
 

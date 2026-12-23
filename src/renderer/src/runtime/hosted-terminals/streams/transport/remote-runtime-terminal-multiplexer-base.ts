@@ -1,6 +1,9 @@
 import type { RuntimeRpcResponse } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { pairingEnvironmentId } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
-import { isRecoverableRemoteRuntimeConnectionError } from '../../../../../../shared/remote-runtime/remote-runtime-client-error-classification'
+import {
+  isRecoverableRemoteRuntimeConnectionError,
+  toRemoteRuntimeClientErrorLike
+} from '../../../../../../shared/remote-runtime/remote-runtime-client-error-classification'
 import {
   encodeTerminalStreamFrame,
   type TerminalStreamOpcode
@@ -124,13 +127,10 @@ export abstract class RemoteRuntimeTerminalMultiplexerBase {
           {
             onResponse: (response) => this.handleResponse(response),
             onBinary: (bytes) => this.handleBinary(bytes),
-            onError: (error) => {
-              if (isRecoverableRemoteRuntimeConnectionError(error)) {
-                this.handleClose(error.message)
-              } else {
-                this.failConnection(Object.assign(new Error(error.message), { code: error.code }))
-              }
-            },
+            onError: (error) =>
+              this.handleConnectionError(
+                Object.assign(new Error(error.message), { code: error.code })
+              ),
             onClose: () => this.handleClose('Remote Orca runtime closed the connection.')
           }
         )
@@ -189,6 +189,16 @@ export abstract class RemoteRuntimeTerminalMultiplexerBase {
     this.readyResolver?.()
     this.readyResolver = null
     this.readyRejecter = null
+  }
+
+  protected handleConnectionError(error: Error): void {
+    if (!isRecoverableRemoteRuntimeConnectionError(toRemoteRuntimeClientErrorLike(error))) {
+      this.failConnection(error)
+      return
+    }
+    // Why first: a waiting subscriber needs the code, which the close below reduces to its message.
+    this.readyRejecter?.(error)
+    this.handleClose(error.message)
   }
 
   protected failConnection(error: Error): void {
