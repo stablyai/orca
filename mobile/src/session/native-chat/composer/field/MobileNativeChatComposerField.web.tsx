@@ -198,7 +198,6 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
     }
     const setComp = (text: string) => {
       composingText.current = text
-      awaitingLateCommit.current = false
       return false
     }
     const instance = new Editor({
@@ -220,11 +219,14 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
         handleDOMEvents: {
           paste: (view, event) => paste(view, event),
           beforeinput: (view, event) => beforeInput(view, event),
-          compositionstart: () => setComp(''),
+          compositionstart: () => {
+            awaitingLateCommit.current = false
+            return setComp('')
+          },
           compositionupdate: (view, event) => {
             // After a reset, iOS commits the old candidate over the new draft without a compositionstart.
             if (awaitingLateCommit.current) {
-              stateBeforeLateCommit.current = view.state
+              stateBeforeLateCommit.current ??= view.state
             }
             return setComp(event.data)
           },
