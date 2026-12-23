@@ -106,7 +106,10 @@ async function terminateWindowsSystemSsh(proc: ChildProcess, pid: number): Promi
   // `proc` holds its handle until 'exit', so a later owner's children are born after this.
   const killedAtMs = Date.now()
   const root = { pid, born }
-  const rows = await readWindowsProcessIdentityTableFresh().catch(() => null)
+  const rows = await readWindowsProcessIdentityTableFresh().catch((error: unknown) => {
+    console.warn(`[ssh] Could not check ended ssh (pid ${pid}) for a leftover proxy:`, error)
+    return null
+  })
   const members =
     rows && windowsProcessDescendants(rows, root, false, killedAtMs + WINDOWS_CLOCK_LAG_MS)
   if (members) {
