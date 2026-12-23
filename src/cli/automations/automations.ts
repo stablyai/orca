@@ -9,13 +9,12 @@ import {
   formatAutomationList,
   formatAutomationRemoved,
   formatAutomationRun,
-  formatAutomationRuns,
-  formatAutomationRunsPage,
   formatAutomationShow,
   printAutomationResult,
   type AutomationListPayload,
   type AutomationShowPayload
 } from './automation-format'
+import { formatAutomationRuns, formatAutomationRunsPage } from './automation-runs-format'
 import { printResult } from '../output/command-result-output'
 import {
   getOptionalPositiveIntegerFlag,
@@ -295,7 +294,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
     printResult(
       { ...page, result: { runs: page.result.runs, nextCursor: page.result.nextCursor ?? null } },
       json,
-      formatAutomationRunsPage
+      (value) => formatAutomationRunsPage(value, { automationId, limit })
     )
   }
 }

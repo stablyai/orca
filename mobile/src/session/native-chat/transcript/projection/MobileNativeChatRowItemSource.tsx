@@ -10,6 +10,7 @@ import {
   MobileNativeChatItemSourceContext,
   MobileNativeChatRootItemSourceContext
 } from './mobile-native-chat-item-read'
+import { MobileNativeChatTimeStamp } from '../messages/MobileNativeChatTimeStamp'
 import { MobileNativeChatMessage } from '../messages/MobileNativeChatMessage'
 import { mobileNativeChatRowIsBarOnly } from '../messages/mobile-native-chat-message-props'
 import { MobileNativeChatWorkerApprovalReceipts } from '../messages/MobileNativeChatWorkerApprovalReceipts'
@@ -117,6 +118,7 @@ export const MobileNativeChatRowContent = memo(function MobileNativeChatRowConte
         }
         testID={mobileNativeChatRowId(props.rowKey ?? props.message.id)}
       >
+        <MobileNativeChatTimeStamp fontScale={props.fontScale ?? 1} />
         <MobileNativeChatQuietTurnContext.Provider value={quietTurn}>
           <MobileNativeChatImageRowContext.Provider value={props.rowKey ?? props.message.id}>
             <MobileNativeChatMessage
