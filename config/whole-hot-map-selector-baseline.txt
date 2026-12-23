@@ -67,7 +67,6 @@
 1 src/renderer/src/components/bots/slack/SlackSetupMount.tsx:wildcard
 1 src/renderer/src/components/bots/use-bot-access-place.ts:wildcard
 1 src/renderer/src/components/bots/use-bot-chat-composer-room.tsx:wildcard
-1 src/renderer/src/components/bots/use-bot-chat-identity.ts:wildcard
 1 src/renderer/src/components/bots/use-bot-chat-tree.ts:wildcard
 1 src/renderer/src/components/bots/use-bot-group-room-read.ts:wildcard
 3 src/renderer/src/components/bots/use-bot-home-status.ts:wildcard
