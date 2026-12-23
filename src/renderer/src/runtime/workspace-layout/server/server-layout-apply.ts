@@ -1,6 +1,7 @@
 // Route supported layout intents to paired main under its IDs only when frames draw the workspace and layout.intents.v1 is supported (H5c). Close/start/name RPCs retain server terminal-side effects. Editor opens preserve window-proposed IDs (H5d).
 
 import { isWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
+import { toRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { translateDrawnGroupRatios } from '../commands/layout-apply-group-ratios'
 
 import type { LayoutApplyReply } from '../../../../../shared/workspace-layout/workspace-layout-command-types'
@@ -36,6 +37,7 @@ export const SERVER_ROUTED_LAYOUT_COMMANDS = [
   'setPaneRatios',
   'equalizePanes',
   'movePane',
+  'movePaneToTab',
   'setTabProps',
   'setChatPane',
   'renameTab',
@@ -179,6 +181,24 @@ export function serverLayoutApplyFor(
   const tabId = route.serverTabId(command.tabId)
   if (!tabId) {
     return null
+  }
+  if (command.type === 'movePaneToTab') {
+    const targetTabId = route.serverTabId(command.targetTabId)
+    const pane = route
+      .serverLayout?.()
+      ?.tabs.find((tab) => tab.id === tabId)
+      ?.terminal?.panes.find((p) => p.leafId === command.leafId)
+    if (
+      !route.movesPanesToTabs ||
+      !targetTabId ||
+      !pane?.ptyId ||
+      !pane.terminalHandle ||
+      pane.status ||
+      toRemoteRuntimePtyId(pane.terminalHandle, environmentId) !== command.expectedPtyId
+    ) {
+      return null
+    }
+    return { route, command: { ...command, tabId, targetTabId, expectedPtyId: pane.ptyId } }
   }
   if (command.type === 'moveTab') {
     const order = drawnGroupOrder(drawn, worktreeId, command.toGroupId)

@@ -1,6 +1,6 @@
 import { pushFoundCompanionMember } from './task-folder-member-push'
 import { collectMultiRepoWorkspaceStatus } from '../source-control/multi-repo-status-aggregator'
-import type { GitPushTarget } from '../../../../shared/worktree/types'
+import type { GitPushLease, GitPushTarget } from '../../../../shared/worktree/types'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { assertMemberIdentity, prepareReviewedCommit } from './reviewed-member-action'
@@ -99,7 +99,7 @@ export async function pushCompanionMember(args: {
   memberRootPath: string
   expectedStatus?: string
   pushTarget?: GitPushTarget
-  forceWithLease?: boolean
+  forceWithLease?: boolean | GitPushLease
   setUpstream?: boolean
 }): Promise<{ branch: string; remote: string; compareUrl: string | null }> {
   const member = findCompanionGitMember(args.store, args.worktreeId, args.memberRootPath)

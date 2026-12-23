@@ -1,4 +1,5 @@
 // Card JSON 2.0 templates for interactive prompts, notes, and final answers.
+import { larkCardMarkdown } from './lark-answer-markdown'
 import {
   LARK_CARD_MAX_BYTES,
   escapeCardHtml,
@@ -191,10 +192,11 @@ export function buildResolvedPromptCard(input: {
 }
 
 /** `plain`: the same words without card tags, for the chat list and an attached file. */
-type LarkAnswerInput = { markdown: string; plain?: string; footerText?: string }
+type LarkAnswerInput = { markdown: string; message?: string; plain?: string; footerText?: string }
 
-export function buildAnswerCard(input: LarkAnswerInput): LarkCard2 {
-  const elements: Record<string, unknown>[] = [{ tag: 'markdown', content: input.markdown }]
+export async function buildAnswerCard(input: LarkAnswerInput): Promise<LarkCard2> {
+  const content = await larkCardMarkdown(input.markdown, input.message)
+  const elements: Record<string, unknown>[] = [{ tag: 'markdown', content }]
   if (input.footerText) {
     elements.push(footerElement(input.footerText))
   }
@@ -203,8 +205,8 @@ export function buildAnswerCard(input: LarkAnswerInput): LarkCard2 {
 }
 
 /** Returns a single Card JSON 2.0 when <=24 KB, else a preview card plus a `reply.md` upload. */
-export function prepareAnswerDelivery(input: LarkAnswerInput): LarkAnswerDelivery {
-  const fullCard = buildAnswerCard(input)
+export async function prepareAnswerDelivery(input: LarkAnswerInput): Promise<LarkAnswerDelivery> {
+  const fullCard = await buildAnswerCard(input)
   if (serializedCardByteLength(fullCard) <= LARK_CARD_MAX_BYTES) {
     return { mode: 'card', card: fullCard }
   }
@@ -212,13 +214,13 @@ export function prepareAnswerDelivery(input: LarkAnswerInput): LarkAnswerDeliver
   const notice = '\n\n*(Full response attached as `reply.md`.)*'
   let budget = Math.max(1024, LARK_CARD_MAX_BYTES - 2048)
   const clipped = () => truncateUtf8(input.markdown, budget).replace(CUT_TAG, '…') + notice
-  let summaryCard = buildAnswerCard({ ...input, markdown: clipped() })
+  let summaryCard = await buildAnswerCard({ ...input, markdown: clipped() })
   while (serializedCardByteLength(summaryCard) > LARK_CARD_MAX_BYTES && budget > 256) {
     budget = Math.floor(budget * 0.75)
-    summaryCard = buildAnswerCard({ ...input, markdown: clipped() })
+    summaryCard = await buildAnswerCard({ ...input, markdown: clipped() })
   }
   if (serializedCardByteLength(summaryCard) > LARK_CARD_MAX_BYTES) {
-    summaryCard = buildAnswerCard({ markdown: clipped(), plain })
+    summaryCard = await buildAnswerCard({ markdown: clipped(), plain })
   }
   return {
     mode: 'file_upload',
