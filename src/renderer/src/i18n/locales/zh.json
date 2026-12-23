@@ -253,7 +253,7 @@
         "textSize": "文字大小",
         "textSizeDescription": "适用于消息、活动和输入框。在聊天中使用 {{increase}} 或 {{decrease}} 调整。",
         "codeTextSize": "代码文字大小",
-        "codeTextSizeDescription": "代码块、行内代码、命令和工具输出",
+        "codeTextSizeDescription": "代码块、命令和工具输出",
         "lineHeight": "行高",
         "lineHeightDescription": "消息段落和列表的行间距。",
         "lineHeightKeywordLineHeight": "行高",
@@ -1471,7 +1471,7 @@
           "urlPlaceholder": "https://example.com/mcp",
           "transport": "Streamable HTTP · localhost 指此 bot 所在的电脑",
           "headers": "请求头",
-          "authHint": "如果服务器需要在浏览器中登录，原生检查完成后会出现“登录”。",
+          "authHint": "如果需要在浏览器中登录，Orca 检查服务器后会显示“登录”按钮",
           "executable": "可执行文件",
           "commandPlaceholder": "npx",
           "args": "参数",
@@ -1491,7 +1491,7 @@
           "disclosure": "编辑详细信息",
           "nameTaken": "名为 {{name}} 的工具已存在。请换一个名称",
           "useName": "使用 {{name}}",
-          "commandWarning": "该命令会在此电脑上该 bot 的主文件夹中运行。添加或保存时，原生检查可能会启动它。请只添加你信任的软件",
+          "commandWarning": "该命令会在此电脑上该 bot 的主文件夹中运行。添加或保存工具时，Orca 也可能会运行它，检查工具能否正常工作。请只添加你信任的软件",
           "cancel": "取消",
           "saving": "正在保存…",
           "save": "保存更改",
@@ -1510,7 +1510,7 @@
           "unconfirmed": "未确认",
           "checkAgain": "重新检查",
           "executionContextOnHost": "{{agent}} · {{host}}",
-          "commandWarningOnHost": "该命令会在 {{host}} 上该 bot 的主文件夹中运行。添加或保存时，原生检查可能会启动它。请只添加你信任的软件",
+          "commandWarningOnHost": "该命令会在 {{host}} 上该 bot 的主文件夹中运行。添加或保存工具时，Orca 也可能会运行它，检查工具能否正常工作。请只添加你信任的软件",
           "hideValue": "隐藏值",
           "showValue": "显示值"
         },
@@ -27059,6 +27059,16 @@
     },
     "threadsSplit": {
       "resize": "调整对话区域的高度"
+    },
+    "hoverCard": {
+      "pullRequest": "PR {{reference}}",
+      "mergeRequest": "合并请求 {{reference}}",
+      "issue": "议题 {{reference}}",
+      "startedByAutomation": "由自动化启动",
+      "startedBy": "由 {{name}} 启动",
+      "madeWithCli": "使用 Orca CLI 创建",
+      "stopPort": "停止",
+      "stopNamedPort": "停止 {{name}}"
     }
   },
   "editor": {
@@ -30178,6 +30188,10 @@
       "done": "完成"
     },
     "blocker": {
+      "chatWorking": "有聊天正在工作或等待回答",
+      "chatWorkingNamed": "正在工作或等待回答的聊天：{{names}}",
+      "chatUnverifiable": "Orca 目前无法检查某个聊天",
+      "chatUnverifiableNamed": "Orca 目前无法检查这些聊天：{{names}}",
       "agentWorkingOne": "有一个智能体正在工作或等待回复",
       "agentWorkingMany": "有 {{n}} 个智能体正在工作或等待回复",
       "processRunningOne": "有一个终端正在运行程序",
@@ -30194,6 +30208,7 @@
       "scrollbackTooLargeMany": "有 {{n}} 个终端的输出历史记录过多，无法移动"
     },
     "blockerHint": {
+      "chatWorking": "等待其完成，或在聊天中将其停止，然后重新检查。",
       "agentWorking": "等待它完成，或在其终端中停止它，然后重新检查",
       "processRunning": "停止该程序（例如开发服务器或编辑器），然后重新检查",
       "agentNotResumable": "在其终端中退出该智能体，然后重新检查",
@@ -30217,6 +30232,8 @@
       "title": "重新加载以完成移动"
     },
     "orchestrator": {
+      "chatNotOpened": "Orca 无法打开该聊天。请重新检查以刷新。",
+      "showChat": "显示聊天",
       "showTerminal": "显示终端",
       "moveAgain": "再次移动",
       "move": "移动",
@@ -34085,7 +34102,6 @@
       "hideBotWorkspaces": "隐藏 bot 工作区",
       "hideBotWorkspacesAria": "bot 创建或接管的工作区只列在该 bot 下，不列在其所属项目中",
       "madeBy": "由 {{name}} 创建",
-      "botHeader": "Bot",
       "moveToProject": "移至项目",
       "heading": "工作区 · {{total}}"
     },
@@ -35144,6 +35160,7 @@
     "warning": "仅用于智能体和终端。源代码管理、工作树和分支保留在 Windows 条目中。在 Windows 中所做的编辑会在刷新时显示。在大型文件夹中，搜索和快速打开可能较慢或超时。智能体在那里自行运行的 Git 可能会报告错误的换行符更改，并且速度较慢。"
   },
   "wslDriveUnc": {
+    "chatsBusy": "此项目中的部分聊天正在工作。请等待其完成或将其停止，然后重试。",
     "label": "位置",
     "description": "Orca 目前通过 WSL 打开此项目，请改为在 {{drivePath}} 打开：Git 将在 Windows 上运行，在这里会快得多，终端和智能体仍留在 {{distro}} 中",
     "convert": "在 {{drivePath}} 打开",
