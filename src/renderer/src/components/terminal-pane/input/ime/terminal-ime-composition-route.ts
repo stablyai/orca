@@ -1,5 +1,12 @@
 import type { IDisposable, Terminal } from '@xterm/xterm'
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
+import {
+  captureTerminalImeCompositionOrigin,
+  readTerminalTextBeforeCursor,
+  textareaStalenessAfterKey,
+  resolveRecomposedCommitInput,
+  type TerminalImeCompositionOrigin
+} from './terminal-ime-recomposed-commit'
 
 export const XTERM_COMPOSITION_SESSION_START_EVENT = 'xterm-composition-session-start'
 export const XTERM_COMPOSITION_SESSION_END_EVENT = 'xterm-composition-session-end'
@@ -12,6 +19,7 @@ export type TerminalImeCompositionSessionDetail = {
 
 type CapturedCompositionSession = {
   ptyId: string | null
+  origin: TerminalImeCompositionOrigin | null
 }
 
 export type TerminalImeCompositionSessionSnapshot = ReadonlySet<number>
@@ -96,13 +104,15 @@ export function readTerminalImeCompositionSessionDetail(
 
 export function installTerminalImeCompositionRoute(args: {
   terminalElement: HTMLElement | null | undefined
-  terminal: Pick<Terminal, 'input'>
+  terminal: Pick<Terminal, 'input' | 'buffer'>
   capturedTransport: Pick<PtyTransport, 'getPtyId'>
   getCurrentTransport: () => Pick<PtyTransport, 'getPtyId'> | undefined
 }): IDisposable {
   const terminalElement = args.terminalElement
   const sessions = new Map<number, CapturedCompositionSession>()
   let disposed = false
+  // Only Android keyboards recompose committed words; other platforms' IME layers rewrite the textarea themselves.
+  const tracksRecomposition = /Android/.test(navigator.userAgent)
 
   if (
     !terminalElement ||
@@ -110,6 +120,14 @@ export function installTerminalImeCompositionRoute(args: {
     typeof terminalElement.removeEventListener !== 'function'
   ) {
     return { dispose: () => undefined }
+  }
+
+  let textareaStale = false
+  let latestSessionId = 0
+  const onKeyDown = (event: Event): void => {
+    if (event instanceof KeyboardEvent) {
+      textareaStale = textareaStalenessAfterKey(event) ?? textareaStale
+    }
   }
 
   const onSessionStart = (event: Event): void => {
@@ -120,8 +138,13 @@ export function installTerminalImeCompositionRoute(args: {
     if (!sessions.has(detail.id)) {
       addPendingCompositionSession(terminalElement, detail.id)
     }
+    latestSessionId = Math.max(latestSessionId, detail.id)
     sessions.set(detail.id, {
-      ptyId: args.capturedTransport.getPtyId()
+      ptyId: args.capturedTransport.getPtyId(),
+      origin:
+        tracksRecomposition && !textareaStale
+          ? captureTerminalImeCompositionOrigin(event.target)
+          : null
     })
   }
 
@@ -139,20 +162,40 @@ export function installTerminalImeCompositionRoute(args: {
     event.preventDefault()
     sessions.delete(detail.id)
     removePendingCompositionSession(terminalElement, detail.id)
+    // A newer composition already writes into the textarea, so it no longer shows this commit alone.
+    const committedValue =
+      event.target instanceof HTMLTextAreaElement && latestSessionId === detail.id
+        ? event.target.value
+        : null
+    const data =
+      // Escape mid-composition marks the textarea stale too, so a cancelled rewrite stays cancelled.
+      (captured.origin &&
+        !textareaStale &&
+        committedValue !== null &&
+        resolveRecomposedCommitInput(
+          captured.origin,
+          committedValue,
+          readTerminalTextBeforeCursor(args.terminal),
+          detail.data ?? ''
+        )) ||
+      detail.data
     if (
       disposed ||
       detail.dataPendingReconciliation ||
-      !detail.data ||
+      !data ||
       captured.ptyId === null ||
       args.getCurrentTransport() !== args.capturedTransport ||
       args.capturedTransport.getPtyId() !== captured.ptyId
     ) {
       return
     }
-    args.terminal.input(detail.data)
+    args.terminal.input(data)
   }
 
   terminalElement.addEventListener(XTERM_COMPOSITION_SESSION_START_EVENT, onSessionStart)
+  if (tracksRecomposition) {
+    terminalElement.addEventListener('keydown', onKeyDown, true)
+  }
   terminalElement.addEventListener(XTERM_COMPOSITION_SESSION_END_EVENT, onSessionEnd)
 
   return {
@@ -163,6 +206,7 @@ export function installTerminalImeCompositionRoute(args: {
       }
       sessions.clear()
       terminalElement.removeEventListener(XTERM_COMPOSITION_SESSION_START_EVENT, onSessionStart)
+      terminalElement.removeEventListener('keydown', onKeyDown, true)
       terminalElement.removeEventListener(XTERM_COMPOSITION_SESSION_END_EVENT, onSessionEnd)
     }
   }

@@ -1,7 +1,7 @@
 // @protected-copy scope=file
 // Why: the language switch and its switch-back escape hatch.
 import type { PluginLanguagePackRegistration } from '../../../../../shared/plugins/artifacts/plugin-language-pack-artifact'
-import { isUsablePluginLanguagePack } from '../../../../../shared/plugins/languages/plugin-language-pack-coverage'
+import { isUsablePluginLanguagePack } from '../../../../../shared/plugins/languages/plugin-language-pack-usability'
 import type { UiLanguage } from '../../../../../shared/i18n/ui-language'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'

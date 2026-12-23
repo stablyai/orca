@@ -1,0 +1,17 @@
+import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import type { RuntimePreservedBranchCleanup } from '../../repositories/runtime-preserved-branch-cleanup'
+import type { WorktreeRemovalRecord } from '../../../workspaces/removal/worktree-removal-records'
+
+export type InterruptedWorktreeRemovalHost = {
+  discardSubmoduleWork?: boolean
+  store: RuntimeStore
+  acquireWatcherRemoval: (path: string) => Promise<{ finish: (removed: boolean) => Promise<void> }>
+  closeWatchers: (path: string) => Promise<void>
+  preservedBranchCleanup: Pick<RuntimePreservedBranchCleanup, 'preserveHead' | 'remember'>
+  /** A retry's teardown: terminals opened in the folder before the user removed it. */
+  stopPtys?: () => Promise<void>
+  /** Drops the worktree's host state (metadata, history, caches), as every removal path does. */
+  purge: (record: WorktreeRemovalRecord) => void | Promise<void>
+  onRemoved: (record: WorktreeRemovalRecord) => void
+  publish: (repoId: string) => void
+}

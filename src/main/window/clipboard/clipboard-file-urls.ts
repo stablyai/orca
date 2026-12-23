@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url'
+import { uriListLinks } from '../../../shared/clipboard/clipboard-uri-list'
 
 export function clipboardFilePathsFromUrls(
   urls: readonly string[],
@@ -15,10 +16,5 @@ export function clipboardFilePathsFromUriList(buffer: Buffer, platform: NodeJS.P
   if (buffer.byteLength > 256 * 1024) {
     return []
   }
-  const urls = buffer
-    .toString('utf8')
-    .split(/\r\n|\r|\n/)
-    .map((line) => line.trim())
-    .filter((line) => line && !line.startsWith('#'))
-  return clipboardFilePathsFromUrls(urls, platform)
+  return clipboardFilePathsFromUrls(uriListLinks(buffer.toString('utf8')), platform)
 }
