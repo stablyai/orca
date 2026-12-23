@@ -224,8 +224,8 @@ export async function moveLimitedTerminalPane(args: {
   const { adapter, pane, account, limit, mover, deps, deadline, isCurrent } = args
   const terminal = adapter.terminal!
   const target = terminal.hostAccount()
-  const cooldowns = deps.readCooldowns(adapter.provider)
   const now = deps.now()
+  const cooldowns = deps.readCooldowns(adapter.provider, now)
   if (target === account || isTerminalAccountSpent(adapter, target, cooldowns, now, limit.group)) {
     return { outcome: 'unmoved' }
   }
