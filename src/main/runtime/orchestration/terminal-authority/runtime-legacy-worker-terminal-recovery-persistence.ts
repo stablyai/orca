@@ -176,7 +176,13 @@ export class RuntimeLegacyWorkerTerminalRecoveryPersistence {
 
   private getPlan(dispatchIds?: readonly string[]): LegacyWorkerTerminalRecoveryPlan | null {
     try {
-      const db = this.getDb()
+      let db: OrchestrationDb | null
+      try {
+        db = this.getDb()
+      } catch {
+        // Preserve the second promotion attempt previously made after a failed readiness check.
+        db = this.getDb()
+      }
       return planLegacyWorkerTerminalRecovery(
         !db
           ? []

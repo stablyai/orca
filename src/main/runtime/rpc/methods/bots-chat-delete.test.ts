@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { z } from 'zod'
+import type { Automation } from '../../../../shared/automations/automation-definition'
+import { OWNER_ACTS_FOR } from '../../../../shared/bots/bot-acts-for'
 import { getDefaultPersistedState } from '../../../../shared/orca-profiles/constants'
 import { BotUpdate } from '../../../../shared/rpc-contract/bots-params'
 import { PeerMailItem } from '../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
@@ -15,6 +17,7 @@ import {
   attachChat,
   botLoc,
   HOME,
+  makeAuto,
   makeBot,
   TASK_CHAT
 } from '../../../bots/bot-finished-chat-close.test-fixture'
@@ -43,6 +46,7 @@ import {
   settlePeerQuestionsOut
 } from '../../orchestration/federation/peer-mail/peer-questions-out'
 import type { RpcContext } from '../core'
+import { readBotChats } from './bots-chats'
 import { updateBot } from './bots-update'
 import { usePairedServerRig } from './orchestration/federation/paired-server-rig.test-fixture'
 
@@ -149,6 +153,7 @@ async function setupDeletion() {
   expect(await attachChat(host, HOME, 'thread-home')).toMatchObject({ ok: true })
   const { token } = await botToolRelay.grant(bot.id, { bot: testState.dir })
   const hooks: { duringRead?: () => Promise<unknown> } = {}
+  const automations: Automation[] = []
   const runtime = asRuntime({
     bots,
     ensureStructuredAgentSessionHost: async () => {},
@@ -157,7 +162,10 @@ async function setupDeletion() {
     requireStore: () => profile,
     getExternalConversationSeam: () => null,
     chatTabPeople: () => ['owner'],
-    listAutomations: () => [],
+    listAutomations: () => automations,
+    listAutomationRuns: () => [],
+    showAutomation: (id: string) => automations.find((entry) => entry.id === id),
+    reconcileStructuredQuestionAttention: () => {},
     lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
     botItems: {
       itemWrites: new BotItemWriteRevisions(),
@@ -172,7 +180,7 @@ async function setupDeletion() {
       { chatId, callerSessionId, botToken },
       asStub<RpcContext>({ runtime, caller: { kind: 'local-cli' } })
     )
-  return { rig, host, store, db, items, hooks, remove, token }
+  return { rig, host, store, db, items, hooks, remove, token, automations, runtime }
 }
 
 it.each(['chat', 'run'])(
@@ -375,6 +383,36 @@ it('only tombstones an idle side chat while its own bot still has permission', a
   expect(await remove(`chat:${TASK_CHAT}`, fresh.token)).toEqual({ chatId: TASK_CHAT })
   expect(store.deletedChats.hasSession(TASK_CHAT)).toBe(true)
   expect(store.deletedChats.hasSession(HOME)).toBe(false)
+})
+
+it('deletes a finished automation run chat by its listed ID once nothing is tied to it', async () => {
+  const { host, store, db, items, remove, automations, runtime } = await setupDeletion()
+  await setPermission(true)
+  db.recordBotConversationActsFor(TASK_CHAT, {
+    actsFor: [...OWNER_ACTS_FOR],
+    automationId: 'hourly'
+  })
+  await host.setSessionTabVisibility(TASK_CHAT, false, undefined, { background: true })
+  await host.releaseIdleSession(TASK_CHAT)
+  expect(host.isSessionTabVisible(TASK_CHAT)).toBe(false)
+  const listed = await readBotChats(runtime, bot, HOME, true)
+  const chatId = listed.find((chat) => !chat.home)?.id
+  expect(chatId).toBe(TASK_CHAT)
+
+  const open = addOpenItem(items, bot.id, TASK_CHAT)
+  await expect(remove(chatId)).rejects.toThrow(/inactive/)
+  items.close(open, 'done', 'Finished', { kind: 'bot', botId: bot.id, chatId: TASK_CHAT })
+
+  const returning = makeAuto('hourly', bot.id, TASK_CHAT, true)
+  automations.push(returning)
+  await expect(remove(chatId)).rejects.toThrow(/inactive/)
+  expect(store.deletedChats.hasSession(TASK_CHAT)).toBe(false)
+
+  // Its automation still runs, each time in a new chat.
+  automations[0] = { ...returning, bot: { botId: bot.id, runsIn: 'new', resultsTo: 'chat' } }
+  expect(await remove(chatId)).toEqual({ chatId: TASK_CHAT })
+  expect(store.deletedChats.hasSession(TASK_CHAT)).toBe(true)
+  expect((await readBotChats(runtime, bot, HOME, true)).map((chat) => chat.id)).toEqual([HOME])
 })
 
 it.each(['waiting', 'returned', 'unreadable'])(

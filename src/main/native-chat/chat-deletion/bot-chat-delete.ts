@@ -7,12 +7,10 @@ import { agentSessionLeaseMayBeHeld } from '../../../shared/agent-session/lifecy
 import { isAgentSessionThreadGoalOpen } from '../../../shared/agent-session/thread-goals/agent-session-thread-goal'
 import { agentChildWorkLiveness } from '../../../shared/agent-status/child-work/agent-status-child-work-liveness'
 import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
-import { botHomeOfSession } from '../../../shared/bots/bot-home-of'
 import { botOfHomeWorkspace } from '../../../shared/bots/bot-homes'
 import { isBotBackgroundRun } from '../../bots/bot-background-run-records'
 import type { ChatForgetGuard } from '../../runtime/agent-session/records/agent-session-record-forgets'
-import { findLinkForSession } from '../../external-conversations/external-conversation-links'
-import { sideChatOwesNothingSync } from '../../bots/bot-finished-chat-close'
+import { sideChatKeptBecause } from '../../bots/bot-chat-close-request'
 import { chatHandoffTarget } from '../../runtime/rpc/methods/orchestration/messaging/bot-request-outcome'
 import { botOfToken } from '../../bots/bot-of-caller'
 import {
@@ -103,8 +101,6 @@ export function botChatDeletionGuard(
       return false
     }
     const { bot } = caller
-    const links = runtime.getExternalConversationSeam()
-    const profile = runtime.requireStore()
     return (
       runtime.botItems.itemWrites.value === itemRevision &&
       records.every((record, i) => {
@@ -112,26 +108,22 @@ export function botChatDeletionGuard(
         return (
           store.recordStamp(sessionId) === stamps[i] &&
           botOfHomeWorkspace([bot], record.location.workspaceId) !== null &&
-          botHomeOfSession(bot, sessionId) === null &&
           !isBotBackgroundRun(runtime.lookAround, record) &&
-          !links?.linkForSession(sessionId) &&
-          !findLinkForSession(profile, sessionId) &&
           !host.hasSession(sessionId) &&
           !host.reads.agentStarting(sessionId) &&
           !host.reads.startWindingDown(sessionId) &&
-          host.reads.subscriberCount(sessionId) === 0 &&
           agentChildWorkLiveness(host.reads.readChildWork(sessionId)) === null &&
           !host.isSessionTabVisible(sessionId) &&
-          !runtime.chatTabPeople(sessionId).some((person) => person !== 'owner') &&
           !agentSessionLeaseMayBeHeld(record.lease) &&
           record.lastTurn?.state !== 'open' &&
           !host.deps.hasOpenDispatch?.(record) &&
           !codexPooledRunFromRecord(record) &&
           !providerRelayPlacedRun(record) &&
-          !keptProviderRelay(sessionId)
+          !keptProviderRelay(sessionId) &&
+          isOrcaSessionId(sessionId) &&
+          sideChatKeptBecause(runtime, host, store, bot, sessionId, ids, targets) === null
         )
       }) &&
-      sideChatOwesNothingSync(runtime, botId, ids, targets) &&
       !hasPendingMail()
     )
   }

@@ -9,6 +9,13 @@ export const ParagraphElementSchema = lazyZodSchema(() => {
   return z.object({
     startIndex: z.number().optional(),
     textRun: z.object({ content: z.string().optional(), ...suggestions }).optional(),
+    footnoteReference: z
+      .object({
+        footnoteId: z.string().optional(),
+        footnoteNumber: z.string().optional(),
+        ...suggestions
+      })
+      .optional(),
     person: z
       .object({
         personProperties: z.object({ name: z.string().optional(), email: z.string() }),

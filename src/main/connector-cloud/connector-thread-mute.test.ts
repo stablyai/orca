@@ -5,8 +5,9 @@ import { ConversationChain } from '../external-conversations/external-conversati
 import { dispatchBatch } from './connector-delivery-batches'
 import {
   handleThreadMute,
-  slackThreadBotUser,
+  isBotSlackChannelThread,
   threadMuteStep,
+  type RecordHandled,
   type ThreadMuteDeps
 } from './connector-thread-mute'
 
@@ -43,10 +44,19 @@ describe('a send to a bot thread', () => {
     expect(threadMuteStep(true, { mentioned: true })).toBe('silence')
     // Resume leaves the mute as it was.
     expect(threadMuteStep(true, { asker: {}, resume: { turnId: 1 } })).toBe('send')
-    // A DM has no thread to mute, even when its id carries a thread's timestamp.
-    expect(slackThreadBotUser('T1:C1:1800000000.000100:U0BOT')).toBe('U0BOT')
-    expect(slackThreadBotUser('T1:D1:1800000000.000100:U0BOT')).toBeNull()
-    expect(slackThreadBotUser('T1:D1:D1:U0BOT')).toBeNull()
+  })
+
+  it.each([
+    ['T1:C1:1800000000.000100:U0BOT', true, true],
+    ['T1:C1:1800000000.000100', true, false],
+    ['T1:D1:1800000000.000100:U0BOT', true, false],
+    ['trigger:abc123', true, true],
+    ['trigger:abc123', false, false]
+  ] as const)('checks bot thread ownership for %s (%s)', (externalId, botOwned, expected) => {
+    const slackPlace = { teamId: 'T1', channelId: 'C1', threadTs: '1800000000.000100' }
+    expect(isBotSlackChannelThread({ source: 'slack', externalId, slackPlace }, botOwned)).toBe(
+      expected
+    )
   })
 })
 
@@ -147,6 +157,56 @@ describe('a silenced reply leading a batch', () => {
     const { turns, batch, settled } = harness({ muted: true })
     await settled(batch(send('fyi'), send('draft a reply', { mentioned: true }), send('not yet')))
     expect(turns).toEqual([{ text: 'draft a reply', later: 1 }])
+  })
+})
+
+describe('Discord guild thread mute', () => {
+  const discordThread = { source: 'discord', externalId: '111:222:333:bot1' }
+  const discordDm = { source: 'discord', externalId: 'discord.com:222:333:bot1' }
+
+  it('silences unmentioned replies, unmutes on mention, ignores DMs, and respects mentionsKnown(discord)', async () => {
+    const state = { muted: true }
+    const deps: ThreadMuteDeps = {
+      waiting: new Map(),
+      read: () => ({ botId: 'bot1', muted: state.muted }),
+      write: async (_key, next) => {
+        state.muted = next
+      },
+      queued: async (_key, work) => {
+        await work?.()
+        return undefined
+      },
+      mentionsKnown: (source) => source === 'discord'
+    }
+    const record: RecordHandled = async (handled) => ({ ...(await handled()), muted: true })
+    const makeDelivery = (conversation: typeof discordThread, mentioned: boolean) =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal delivery for mute check.
+      ({
+        kind: 'send',
+        conversation,
+        text: 'hello',
+        mentioned,
+        asker: { role: 'member' }
+      }) as unknown as Parameters<typeof handleThreadMute>[1]
+
+    expect(handleThreadMute(deps, makeDelivery(discordDm, false), record)).toBeNull()
+    expect(
+      await handleThreadMute(deps, makeDelivery(discordThread, false), record)?.decided
+    ).toMatchObject({
+      muted: true
+    })
+    expect(state.muted).toBe(true)
+
+    expect(await handleThreadMute(deps, makeDelivery(discordThread, true), record)?.decided).toBe(
+      'send'
+    )
+    expect(state.muted).toBe(false)
+    await Promise.resolve()
+
+    // Without discord.leaveThread announced, muted Discord threads let replies through.
+    state.muted = true
+    deps.mentionsKnown = () => false
+    expect(handleThreadMute(deps, makeDelivery(discordThread, false), record)).toBeNull()
   })
 })
 

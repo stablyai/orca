@@ -1,4 +1,5 @@
 import type SyncDatabase from '../../../sqlite/sync-database'
+import { journalRowReplyText } from '../../../../shared/agent-session/view/messages/antigravity-invented-user-turn'
 import { asRecord } from '../../parsing/session-record-fields'
 import { timestampIso } from '../../parsing/session-scanner-accumulator'
 import type {
@@ -61,7 +62,9 @@ export function decodeStoredJournalMessage(
       texts[0] = `${texts[0]}${suffix}`
     }
   }
+  const { itemId } = record
   const blocks: DecodedSessionBlock[] = texts
+    .map((text) => journalRowReplyText(itemId, body.role, text))
     .filter((text) => text.length > 0)
     .map((text) => ({ kind: 'text', text }))
   return blocks.length > 0

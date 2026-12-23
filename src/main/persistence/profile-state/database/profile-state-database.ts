@@ -13,6 +13,7 @@ import { existsSync, mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import '../../../../shared/orca-profiles/profile-state-storage-paths'
 import { ProfileStateDatabaseOpenError } from './profile-state-database-errors'
+import { profileStateWalFailureText } from '../startup/profile-state-startup-failure'
 import {
   verifyEmptyProfileStateSchema,
   verifyProfileStateSchema
@@ -194,17 +195,23 @@ export function isSqliteWalShmUnsupportedError(error: unknown): boolean {
   )
 }
 
+export class ProfileStateWalSharedMemoryError extends ProfileStateDatabaseOpenError {
+  readonly directory: string
+
+  constructor(databaseFile: string, cause: unknown) {
+    const directory = dirname(databaseFile)
+    super('wal-shm-unsupported', profileStateWalFailureText(directory), cause)
+    this.directory = directory
+  }
+}
+
 function toProfileStateOpenError(
   dbPath: string,
   fallbackMessage: string,
   error: unknown
 ): ProfileStateDatabaseOpenError {
   if (isSqliteWalShmUnsupportedError(error)) {
-    return new ProfileStateDatabaseOpenError(
-      'wal-shm-unsupported',
-      `Profile state in ${dirname(dbPath)} cannot use SQLite WAL mmap (common on NFS/FUSE/SMB). Your DB is not corrupt; set ORCA_USER_DATA=<local-dir>.`,
-      error
-    )
+    return new ProfileStateWalSharedMemoryError(dbPath, error)
   }
   return new ProfileStateDatabaseOpenError('unreadable', fallbackMessage, error)
 }

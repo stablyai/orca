@@ -7,6 +7,7 @@ export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
       'bot list',
       'bot chats',
       'bot asks',
+      'bot chats close',
       'bot chats open',
       'bot chats delete',
       'bot new-chat',
@@ -68,6 +69,11 @@ export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
     name: 'bot-reply',
     keys: ['bot reply'],
     load: async () => (await import('./bot-reply.js')).BOT_REPLY_HANDLERS
+  },
+  {
+    name: 'bot-post',
+    keys: ['bot post'],
+    load: async () => (await import('./bot-post.js')).BOT_POST_HANDLERS
   },
   {
     name: 'bot-connectors',
@@ -171,5 +177,23 @@ export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
       'slack attach'
     ],
     load: async () => (await import('../slack/slack.js')).SLACK_HANDLERS
+  },
+  {
+    name: 'lark',
+    keys: [
+      'lark find',
+      'lark read',
+      'lark post',
+      'lark attach',
+      'lark react',
+      'lark edit',
+      'lark delete'
+    ],
+    load: async () => (await import('../lark/lark.js')).LARK_HANDLERS
+  },
+  {
+    name: 'telegram',
+    keys: ['telegram find', 'telegram read', 'telegram post'],
+    load: async () => (await import('../telegram/telegram.js')).TELEGRAM_HANDLERS
   }
 ]
