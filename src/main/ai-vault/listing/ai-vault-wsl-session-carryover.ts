@@ -3,21 +3,30 @@ import type {
   AiVaultSession
 } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { aiVaultScanIssueText } from '../../../shared/ai-vault/scanning/ai-vault-scan-issue-copy'
-import {
-  aiVaultSessionDepthCovers,
-  type AiVaultSessionDepth
-} from '../../../shared/ai-vault/scanning/ai-vault-session-depth'
+import type { AiVaultSessionDepth } from '../../../shared/ai-vault/scanning/ai-vault-session-depth'
 import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
 
 // The WSL rows of the last scan whose WSL roots a confirmed running list named, per scope key.
 // Map order is recency: the oldest scope is evicted past the cap, so retired scopes don't pile up.
 const lastConfirmedWslSessions = new Map<string, AiVaultSession[]>()
 
+type ConfirmedPage = {
+  ids: string[]
+  latestCount: number
+  homes: readonly string[]
+  rows: AiVaultSession[]
+  sealed: boolean
+}
+
+// Pending scans separate consecutive runs of confirmations in start order.
+type PendingScan = { following?: ConfirmedPage }
+
 type ActiveScope = {
   started: number
   confirmed: number
-  pending: number
-  coverage?: { depth: AiVaultSessionDepth; count: number; homes: readonly string[] }
+  latestCacheable: number
+  pending: PendingScan[]
+  prefix?: ConfirmedPage
   rows: AiVaultSession[]
 }
 
@@ -28,96 +37,126 @@ export function beginAiVaultWslSessionScan(scopeKey: string, depth: AiVaultSessi
   const scope: ActiveScope = activeScopes.get(scopeKey) ?? {
     started: 0,
     confirmed: 0,
-    pending: 0,
+    latestCacheable: 0,
+    pending: [],
     rows: lastConfirmedWslSessions.get(scopeKey) ?? []
   }
   activeScopes.set(scopeKey, scope)
   const order = ++scope.started
   const confirmedAtStart = scope.confirmed
   const hadFallback = lastConfirmedWslSessions.has(scopeKey)
-  scope.pending++
+  const scan: PendingScan = {}
+  scope.pending.push(scan)
+  let page: ConfirmedPage | undefined
+  let pinnedOnly = false
   return {
-    get superseded() {
-      return order < scope.confirmed
+    get canPublishList() {
+      return !pinnedOnly && order >= scope.latestCacheable
     },
-    apply(result: AiVaultListResult, wslHomes: readonly string[] | null, canPromote: boolean) {
+    apply(result: AiVaultListResult, wslHomes: readonly string[] | null, cacheable: boolean) {
       if (wslHomes !== null) {
-        recordConfirmation(scopeKey, scope, order, depth, result.sessions, wslHomes)
+        if (cacheable) {
+          scope.latestCacheable = Math.max(scope.latestCacheable, order)
+        }
+        const count = result.sessions.length
+        const scopedExtras = depth !== 'unlimited' && count > depth
+        const overlapping = scope.pending.length > 1 || scope.prefix || scan.following
+        page = {
+          ids: overlapping && wslHomes.length ? result.sessions.map((row) => row.id) : [],
+          latestCount: scopedExtras ? 0 : count,
+          homes: wslHomes,
+          rows: result.sessions.filter(isWslSession),
+          sealed: count !== depth || wslHomes.length === 0
+        }
         return result
       }
       const cached = lastConfirmedWslSessions.has(scopeKey)
       if (!cached && !hadFallback && confirmedAtStart === scope.confirmed) {
         return result
       }
-      if (cached && canPromote && order >= scope.confirmed) {
+      if (cached && cacheable && order >= scope.confirmed) {
         rememberConfirmedWslSessions(scopeKey, scope.rows)
       }
-      return carryOverUnconfirmedWslSessions(result, scope.rows)
+      const carried = carryOverUnconfirmedWslSessions(result, scope.rows)
+      pinnedOnly = !cached && carried !== result
+      return carried
     },
     finish() {
-      if (--scope.pending === 0 && activeScopes.get(scopeKey) === scope) {
+      settle(scope, scan, page)
+      if (page) {
+        publishConfirmedRows(scopeKey, scope, order)
+      }
+      if (scope.pending.length === 0 && activeScopes.get(scopeKey) === scope) {
         activeScopes.delete(scopeKey)
       }
     }
   }
 }
 
-function recordConfirmation(
-  scopeKey: string,
-  scope: ActiveScope,
-  order: number,
-  depth: AiVaultSessionDepth,
-  sessions: AiVaultSession[],
-  homes: readonly string[]
-): void {
-  // A page below its limit has no unseen tail. An older scan could restore a removed file.
-  const coverage =
-    depth !== 'unlimited' && sessions.length >= depth
-      ? { depth, count: sessions.length, homes }
-      : undefined
-  if (order >= scope.confirmed) {
-    scope.confirmed = order
-    scope.coverage = coverage
-    scope.rows = sessions.filter(isWslSession)
-    rememberConfirmedWslSessions(scopeKey, scope.rows)
-    return
+// Fold adjacent completed scans, retaining at most one page per gap between in-flight scans.
+function settle(scope: ActiveScope, scan: PendingScan, page?: ConfirmedPage): void {
+  const index = scope.pending.indexOf(scan)
+  const previous = scope.pending[index - 1]
+  const before = previous ? previous.following : scope.prefix
+  const merged = mergePages(mergePages(before, page), scan.following)
+  if (previous) {
+    previous.following = merged
+  } else {
+    scope.prefix = merged
   }
+  scope.pending.splice(index, 1)
+}
 
-  // Scoped scans have separate budgets. Extend by identity, never by a position in the list.
-  const current = scope.coverage
+function mergePages(
+  older: ConfirmedPage | undefined,
+  newer: ConfirmedPage | undefined
+): ConfirmedPage | undefined {
+  if (!older || !newer || newer.sealed) {
+    return newer ?? older
+  }
+  // Only a capped prefix in the same scan order can use the deeper tail.
   if (
-    !current ||
-    current.homes.length === 0 ||
-    current.count >= sessions.length ||
-    aiVaultSessionDepthCovers(current.depth, depth) ||
-    homes.some((home) => !current.homes.includes(home))
+    older.latestCount <= newer.ids.length ||
+    older.homes.length !== newer.homes.length ||
+    older.homes.some((home) => !newer.homes.includes(home)) ||
+    newer.ids.some((id, index) => id !== older.ids[index])
   ) {
-    return
+    return { ...newer, sealed: true }
   }
-  const extra = new Map(sessions.filter(isWslSession).map((row) => [row.id, row]))
-  for (const row of scope.rows) {
-    if (!extra.delete(row.id)) {
-      return
-    }
+  // Retain both boundaries so joining adjacent runs is independent of completion order.
+  return {
+    ...older,
+    latestCount: newer.latestCount,
+    rows: [...newer.rows, ...older.rows.slice(newer.rows.length)]
   }
-  if (extra.size === 0) {
-    return
+}
+
+function publishConfirmedRows(scopeKey: string, scope: ActiveScope, order: number): void {
+  let snapshot = scope.prefix
+  for (const scan of scope.pending) {
+    snapshot = mergePages(snapshot, scan.following)
   }
-  scope.coverage = coverage
-  const hadRows = scope.rows.length > 0
-  scope.rows = [...scope.rows, ...extra.values()]
-  if (lastConfirmedWslSessions.has(scopeKey)) {
-    lastConfirmedWslSessions.set(scopeKey, scope.rows)
-  } else if (!hadRows) {
-    rememberConfirmedWslSessions(scopeKey, scope.rows)
-  }
+  const promote = order > scope.confirmed || scope.rows.length === 0
+  scope.confirmed = Math.max(scope.confirmed, order)
+  scope.rows = snapshot?.rows ?? []
+  rememberConfirmedWslSessions(scopeKey, scope.rows, promote)
 }
 
 /** Scopes kept: the active one plus a few recently switched away from, for switching back. */
 export const AI_VAULT_WSL_CARRYOVER_SCOPE_LIMIT = 4
 
-function rememberConfirmedWslSessions(scopeKey: string, sessions: AiVaultSession[]): void {
-  lastConfirmedWslSessions.delete(scopeKey)
+function rememberConfirmedWslSessions(
+  scopeKey: string,
+  sessions: AiVaultSession[],
+  promote = true
+): void {
+  // An older completion can correct a retained snapshot without reviving or promoting it.
+  if (!promote && !lastConfirmedWslSessions.has(scopeKey)) {
+    return
+  }
+  if (promote || sessions.length === 0) {
+    lastConfirmedWslSessions.delete(scopeKey)
+  }
   // A confirmed scan with no WSL rows has nothing to carry; don't spend a slot on it.
   if (sessions.length === 0) {
     return

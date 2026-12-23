@@ -139,20 +139,21 @@ export async function listAiVaultSessions(
         )
         const live =
           !scanSignal.aborted && !scanned.cancelled && startGeneration === cacheGeneration
-        const canCacheList = live && startForcedRefresh === forcedRefreshEpoch
+        const canRefresh = live && startForcedRefresh === forcedRefreshEpoch
+        const preparingWslReader =
+          scanned.wslReaderPreparing === true ||
+          scanned.issues.some((issue) => issue.messageCode === 'openCodeWslReaderPreparing')
+        const canCacheList = canRefresh && !preparingWslReader
         const local = { ...attachAiVaultScopeCwdAliases(scanned, scope), scanId }
         const result = live
           ? wslScan.apply(local, wslConfirmed ? roots.wslHomeDirs : null, canCacheList)
           : local
         // A newer scan at another depth can supersede the rows but not the requested refresh.
-        if (canCacheList && args?.force === true) {
+        if (canRefresh && args?.force === true) {
           forgetAllCachedLists()
           forcedRefreshEpoch++
         }
-        const preparingWslReader =
-          result.wslReaderPreparing === true ||
-          result.issues.some((issue) => issue.messageCode === 'openCodeWslReaderPreparing')
-        if (canCacheList && !wslScan.superseded && !preparingWslReader) {
+        if (canCacheList && wslScan.canPublishList) {
           const current = cachedLists.get(key)
           if (
             !current ||

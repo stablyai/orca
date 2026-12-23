@@ -94,6 +94,22 @@ it('invalidates other cached lists even when a normal read at another depth conf
   expect((await listAiVaultSessions(other)).sessions).toEqual([])
 })
 
+it('allows a healthy result to populate the cache while a newer reader is preparing', async () => {
+  vi.mocked(resolveLocalAiVaultScanRoots)
+    .mockResolvedValueOnce(confirmed)
+    .mockResolvedValueOnce(confirmed)
+  const finish = await holdScan({ limit: 2 })
+  vi.mocked(scanAiVaultSessionsInBackground).mockResolvedValueOnce({
+    ...empty,
+    wslReaderPreparing: true
+  })
+  await listAiVaultSessions({ limit: 1 })
+  await finish({ ...empty, sessions: [kept] })
+
+  const next = await listAiVaultSessions({ limit: 2 })
+  expect(next.sessions.map((row) => row.id)).toEqual(['/home/ada/kept'])
+})
+
 it('keeps the newer first page and the deeper WSL tail when a shorter scan finishes first', async () => {
   const tail = { ...aiVaultSessionAt('/home/ada/tail'), filePath: `${home}\\tail.jsonl` }
   vi.mocked(resolveLocalAiVaultScanRoots)
@@ -106,7 +122,7 @@ it('keeps the newer first page and the deeper WSL tail when a shorter scan finis
     .mockResolvedValueOnce({ ...empty, sessions: [{ ...kept, title: 'latest' }] })
     .mockResolvedValueOnce(empty)
   await listAiVaultSessions({ ...scope, limit: 1 })
-  await finish({ ...empty, sessions: [tail, kept] })
+  await finish({ ...empty, sessions: [kept, tail] })
 
   const next = await listAiVaultSessions({ ...scope, limit: 2, force: true })
   expect(next.sessions).toMatchObject([
@@ -115,21 +131,43 @@ it('keeps the newer first page and the deeper WSL tail when a shorter scan finis
   ])
 })
 
-it('keeps a newer page below its limit complete when an older deeper scan returns extra rows', async () => {
+it.each([1, 50])('does not extend two confirmed scoped rows with a limit of %i', async (limit) => {
+  const scope = { scopePaths: ['/home/ada'] }
+  const visible = [kept, aiVaultSessionAt('/home/ada/local')]
   const removed = { ...aiVaultSessionAt('/home/ada/removed'), filePath: `${home}\\removed.jsonl` }
   vi.mocked(resolveLocalAiVaultScanRoots)
     .mockResolvedValueOnce(confirmed)
     .mockResolvedValueOnce(confirmed)
     .mockResolvedValueOnce(unknown)
-  const finish = await holdScan({ limit: 100 })
+  const finish = await holdScan({ ...scope, limit: 100 })
   vi.mocked(scanAiVaultSessionsInBackground)
-    .mockResolvedValueOnce({ ...empty, sessions: [kept] })
+    .mockResolvedValueOnce({ ...empty, sessions: visible })
     .mockResolvedValueOnce(empty)
-  await listAiVaultSessions({ limit: 50 })
-  await finish({ ...empty, sessions: [kept, removed] })
+  await listAiVaultSessions({ ...scope, limit })
+  await finish({ ...empty, sessions: [...visible, removed] })
+
+  const next = await listAiVaultSessions({ ...scope, force: true })
+  expect(next.sessions.map((row) => row.id)).toEqual(['/home/ada/kept'])
+})
+
+it('discards an older WSL tail when a complete page arrives after a newer limited scan', async () => {
+  const removed = { ...aiVaultSessionAt('/home/ada/removed'), filePath: `${home}\\removed.jsonl` }
+  vi.mocked(resolveLocalAiVaultScanRoots)
+    .mockResolvedValueOnce(confirmed)
+    .mockResolvedValueOnce(confirmed)
+    .mockResolvedValueOnce(confirmed)
+    .mockResolvedValueOnce(unknown)
+  const oldest = await holdScan({ limit: 3 })
+  const complete = await holdScan({ limit: 2 })
+  vi.mocked(scanAiVaultSessionsInBackground)
+    .mockResolvedValueOnce({ ...empty, sessions: [{ ...kept, title: 'latest' }] })
+    .mockResolvedValueOnce(empty)
+  await listAiVaultSessions({ limit: 1 })
+  await oldest({ ...empty, sessions: [kept, removed] })
+  await complete({ ...empty, sessions: [kept] })
 
   const next = await listAiVaultSessions({ force: true })
-  expect(next.sessions.map((row) => row.id)).toEqual(['/home/ada/kept'])
+  expect(next.sessions).toMatchObject([{ id: '/home/ada/kept', title: 'latest' }])
 })
 
 it('does not revive WSL rows after a newer scan at another depth confirms an empty scope', async () => {
@@ -148,11 +186,10 @@ it('does not revive WSL rows after a newer scan at another depth confirms an emp
 })
 
 it('lets a superseded scan read its scope without promoting it ahead of newer scopes', async () => {
-  const refresh = (scope: string) => listAiVaultSessions({ scopePaths: [scope], force: true })
-  const confirm = (scope: string) => {
+  const confirm = (scope: string, force = true) => {
     vi.mocked(resolveLocalAiVaultScanRoots).mockResolvedValueOnce(confirmed)
     vi.mocked(scanAiVaultSessionsInBackground).mockResolvedValueOnce({ ...empty, sessions: [kept] })
-    return refresh(scope)
+    return listAiVaultSessions({ scopePaths: [scope], force })
   }
   await confirm('/repo-a')
   vi.mocked(resolveLocalAiVaultScanRoots).mockResolvedValueOnce(unknown)
@@ -165,10 +202,10 @@ it('lets a superseded scan read its scope without promoting it ahead of newer sc
   expect(late.issues[0]?.messageCode).toBe('wslSessionsFromLastScan')
 
   vi.mocked(resolveLocalAiVaultScanRoots).mockResolvedValueOnce(unknown)
-  const pending = await holdScan({ scopePaths: ['/repo-a'], force: true })
-  await confirm('/next')
+  const pending = await holdScan({ scopePaths: ['/repo-a'] })
+  await confirm('/next', false)
   expect((await pending(empty)).sessions.map((row) => row.id)).toEqual(['/home/ada/kept'])
   vi.mocked(resolveLocalAiVaultScanRoots).mockResolvedValueOnce(unknown)
   vi.mocked(scanAiVaultSessionsInBackground).mockResolvedValueOnce(empty)
-  expect((await refresh('/repo-a')).sessions).toEqual([])
+  expect((await listAiVaultSessions({ scopePaths: ['/repo-a'] })).sessions).toEqual([])
 })
