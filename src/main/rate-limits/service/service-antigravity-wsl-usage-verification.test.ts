@@ -208,8 +208,9 @@ it.each(vaultStates)(
     const { rate, vaultReads, events } = await createDirectHost(fetch)('win32')
     rate.setNetworkProxySettingsResolver(() => ({ httpProxyUrl: 'http://proxy.example.test' }))
     onTestFinished(() => rate.stop())
+    using sync = vi.spyOn(rate, 'syncAntigravityAccountsSnapshot')
     rate.setAntigravityFetchTarget(ubuntu)
-    await rate.syncAntigravityAccountsSnapshot()
+    await sync.mock.results[0].value
     const before = vaultReads()
     events.length = 0
     for (let n = 0; n < 10; n++) {

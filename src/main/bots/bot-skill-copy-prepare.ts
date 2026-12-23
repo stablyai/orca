@@ -70,7 +70,7 @@ export async function inspectManagedSkillCopy(
 
   if (destState.state === 'missing') {
     if (!(await verifyParent())) {
-      return { status: 'skipped' }
+      return { status: 'unreadable' }
     }
     if (!createIfMissing) {
       return { status: 'missing' }
@@ -78,19 +78,19 @@ export async function inspectManagedSkillCopy(
     mode = 'missing'
   } else if (destState.stat.isSymbolicLink()) {
     if (!(await verifyParent())) {
-      return { status: 'skipped' }
+      return { status: 'unreadable' }
     }
     if (!createIfMissing) {
-      return { status: recorded ? 'user-owned' : 'skipped' }
+      return { status: 'user-owned' }
     }
     const resolved = await realpath(dest).catch(() => null)
     if (!sameSkillPath(resolved, source, platform)) {
-      return { status: recorded ? 'user-owned' : 'skipped' }
+      return { status: 'user-owned' }
     }
     mode = 'replace-link'
   } else if (destState.stat.isDirectory()) {
     if (!recorded) {
-      return (await verifyParent()) ? { status: 'user-owned' } : { status: 'skipped' }
+      return (await verifyParent()) ? { status: 'user-owned' } : { status: 'unreadable' }
     }
     const cleanRecord =
       recorded.previousDigest === undefined && recorded.pendingBackup === undefined
@@ -108,7 +108,7 @@ export async function inspectManagedSkillCopy(
       return { status: 'limit-exceeded' }
     }
     if (current.status !== 'ok' || !matchesManagedCopyDigest(recorded, current.digest)) {
-      return (await verifyParent()) ? { status: 'user-owned' } : { status: 'skipped' }
+      return (await verifyParent()) ? { status: 'user-owned' } : { status: 'unreadable' }
     }
     liveDigest = current.digest
     const canTrustSourceStat = cleanRecord && recorded.digest === liveDigest
@@ -127,7 +127,7 @@ export async function inspectManagedSkillCopy(
       const persistSource = shouldPersistStatUpdate(recorded.sourceStat, sourceResult.stat)
       if (!cleanRecord || recorded.digest !== liveDigest || persistDest || persistSource) {
         if (!(await verifyParent())) {
-          return { status: 'skipped' }
+          return { status: 'unreadable' }
         }
         if (!sameSkillPath(await realpath(dest).catch(() => null), dest, platform)) {
           return { status: 'user-owned' }
@@ -147,7 +147,7 @@ export async function inspectManagedSkillCopy(
       return { status: 'unchanged' }
     }
     if (!(await verifyParent())) {
-      return { status: 'skipped' }
+      return { status: 'unreadable' }
     }
     if (!sameSkillPath(await realpath(dest).catch(() => null), dest, platform)) {
       return { status: 'user-owned' }
@@ -155,9 +155,9 @@ export async function inspectManagedSkillCopy(
     mode = 'replace-copy'
   } else {
     if (!(await verifyParent())) {
-      return { status: 'skipped' }
+      return { status: 'unreadable' }
     }
-    return { status: recorded ? 'user-owned' : 'skipped' }
+    return { status: 'user-owned' }
   }
   return { status: 'needs-stage', mode, liveDigest }
 }
@@ -195,7 +195,7 @@ export async function stageManagedSkillCopy(
       platform
     })
     if (copied.status !== 'ok') {
-      return { status: copied.status === 'limit' ? 'limit-exceeded' : 'skipped' }
+      return { status: copied.status === 'limit' ? 'limit-exceeded' : 'unreadable' }
     }
     keepStaged = true
     return {

@@ -152,9 +152,13 @@ export const attemptIdentity = (cut: HostUsageLimitCut & SwitchReset) =>
 export async function repairRunningUsageLimitTurn(
   journal: AgentSessionJournal,
   fence: number,
-  root?: Awaited<ReturnType<AgentSessionJournal['reads']['runningTurn']>>
+  root?: Awaited<ReturnType<AgentSessionJournal['reads']['runningTurn']>>,
+  onObservedRoot?: (
+    running: Awaited<ReturnType<AgentSessionJournal['reads']['runningTurn']>>
+  ) => void
 ): Promise<boolean> {
   const running = root === undefined ? await journal.reads.runningTurn({ root: true }) : root
+  onObservedRoot?.(running)
   const turn = readAgentJournalTurn(running?.item.body)
   if (!running || turn?.state !== 'running') {
     return false

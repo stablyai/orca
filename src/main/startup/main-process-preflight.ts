@@ -54,7 +54,7 @@ import {
 import { SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE } from '../../shared/app-lifecycle/launch/single-instance-exit-code'
 import { setAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { ElectronAppEnvironment } from '../host/electron-app-environment'
-import { installMainProcessTreeKillGate } from '../pty/process-retirement/own-chromium-tree-kill-guard'
+import { installMainProcessTreeHooks } from '../pty/process-retirement/main-process-tree-hooks'
 import { setSecretStore } from '../../shared/secure-storage/secret-store'
 import { ElectronSecretStore } from '../host/electron-secret-store'
 import { selectLinuxKeyringBackend } from './linux-runtime/select-linux-keyring-backend'
@@ -66,7 +66,7 @@ import '../orca-profiles/profile-index-store'
 import { getProfileUserDataPath, initOrcaProfilePaths } from '../orca-profiles/profile-storage-paths'
 import { recoverPendingProfileProjectMoves } from '../orca-profiles/project-transfer/profile-project-move-intent'
 import { initStatsPath } from '../stats/collector'
-import { registerDocPreviewSchemePrivileges } from '../browser/document-preview/doc-preview-protocol'
+import { registerDocPreviewSchemePrivileges } from '../browser/document-preview/doc-preview-scheme-privileges'
 import { PRIVILEGED_CUSTOM_SCHEMES } from './chromium-policy/privileged-custom-schemes'
 import { startCrashpadCapture } from '../crash-reporting/capture/crashpad-capture'
 import { CrashReportStore } from '../crash-reporting/reports/crash-report-store'
@@ -190,7 +190,7 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
     )
   }
   // Register before spawning so CLI/relay-shared tree killing can reach main's gate and breadcrumbs.
-  installMainProcessTreeKillGate()
+  installMainProcessTreeHooks()
   configureDevUserDataPath(isDev)
   configureOrcaUserDataPathEnv()
   // #16761: install the lazy environment accessor immediately after userData selection or early resolves can throw/memoize the wrong profile.

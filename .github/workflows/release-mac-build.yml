@@ -18,6 +18,11 @@ on:
         required: false
         default: false
         type: boolean
+      prepare_attempt:
+        description: Parent release attempt to wait for when preparing before JavaScript is ready
+        required: false
+        default: ''
+        type: string
       javascript_source_sha:
         description: Commit of the shared JavaScript artifact; empty keeps the legacy build
         required: false
@@ -54,8 +59,8 @@ jobs:
         arch: [x64, arm64]
     # Match each slice to its native GitHub-hosted macOS runner so afterPack boots both terminal hosts natively.
     runs-on: ${{ matrix.arch == 'x64' && 'macos-15-intel' || 'macos-15' }}
-    # Two 45m pack/notarize attempts fit; stay under the parent's 110m dispatch deadline in run-release-mac-build-workflow.mjs.
-    timeout-minutes: 95
+    # Preserve the normal build budget after waiting for the producer.
+    timeout-minutes: ${{ inputs.prepare_attempt != '' && 120 || 95 }}
     # actions: read fetches the release-cut run's artifacts.
     permissions:
       actions: read
@@ -68,6 +73,7 @@ jobs:
         uses: actions/checkout@v6
         with:
           ref: ${{ inputs.qualification_only && github.sha || format('refs/tags/{0}', inputs.tag) }}
+          persist-credentials: ${{ inputs.prepare_attempt == '' }}
 
       # Why: a relay-era ref (before #27215) needs the Windows relay addon this build no longer compiles.
       - name: Refuse a ref that still ships the SSH relay
@@ -83,7 +89,10 @@ jobs:
           WORKFLOW_SHA: ${{ github.workflow_sha }}
         run: |
           set -euo pipefail
-          git fetch --no-tags --depth=1 origin "$WORKFLOW_SHA"
+          git fetch --no-tags --depth=1 --filter=blob:none origin "$WORKFLOW_SHA"
+          # Do not rely on an implicit fetch for scripts absent from the tag.
+          git ls-tree -r --format='%(objectname)' "$WORKFLOW_SHA" -- config/scripts/release/publication/assert-github-release-is-draft.mjs |
+            git fetch --no-tags --no-write-fetch-head --depth=1 --refetch --no-filter --stdin origin
           git checkout "$WORKFLOW_SHA" -- config/scripts/release/publication/assert-github-release-is-draft.mjs
 
       - name: Setup pnpm
@@ -97,16 +106,22 @@ jobs:
           node-version-file: package.json
           package-manager-cache: false
 
+      # These wrappers use only Node built-ins. beforePack revalidates both stamps and handles misses.
+      - name: Prebuild macOS Rust helpers during dependency installation
+        id: mac-rust
+        background: true
+        continue-on-error: true
+        shell: bash
+        run: |
+          for helper in orca-terminal-host orca-sidecar; do
+            script="config/scripts/native-build/build-$helper.mjs"
+            if [[ -f "$script" ]]; then node "$script"; fi
+          done
+
       # Cache bundled host Node by exact pin, without restore keys.
       - name: Locate the pinned Node runtime cache
         shell: bash
         run: echo "ORCA_NODE_RUNTIME_CACHE_DIR=$HOME/Library/Caches/orca-node-runtime" >>"$GITHUB_ENV"
-
-      - name: Cache the pinned Node runtime
-        uses: actions/cache@v5
-        with:
-          path: ~/Library/Caches/orca-node-runtime
-          key: orca-node-runtime-mac-${{ matrix.arch }}-${{ hashFiles('src/shared/node-runtime/node-runtime-pin.ts') }}
 
       - name: Resolve electron-builder download versions
         id: eb-versions
@@ -129,14 +144,101 @@ jobs:
         shell: bash
         run: if [ -f config/scripts/electron-installation/prune-electron-download-cache.mjs ]; then node config/scripts/electron-installation/prune-electron-download-cache.mjs; fi
 
-      # Retry transient Electron CDN 504s; install only host + target optional natives for this architecture leg.
+      # Save the key before Swift fills .build so cache cleanup can reuse it.
+      - name: Resolve macOS native helper cache key
+        id: macos-helper-key
+        env:
+          CACHE_KEY: macos-native-helpers-v3-${{ hashFiles('native/*-macos/**', 'native/worktree-cow-clone/**', 'config/scripts/native-build/macos/**', 'config/scripts/native-build/build-worktree-cow-clone.mjs', 'config/scripts/native-build/posix/build-provider-exec.mjs', 'resources/build/entitlements.computer-use.mac.plist', 'resources/build/icon.icns') }}
+        run: echo "key=$CACHE_KEY" >> "$GITHUB_OUTPUT"
+
+      - name: Cache macOS native helpers
+        id: macos-native-helpers
+        uses: actions/cache@v5
+        with:
+          path: |
+            native/computer-use-macos/.build/release
+            native/keyboard-layout-macos/.build/release
+            native/menu-bar-macos/.build/release
+            native/notification-status-macos/.build/release
+            native/process-footprint-macos/.build/release
+            native/socket-owner-macos/.build/release
+            native/worktree-cow-clone/.build
+          key: ${{ steps.macos-helper-key.outputs.key }}
+
+      # Hash the native sources before Swift writes debug output. verify:computer-native still runs swift test.
+      - name: Compile Swift provider tests during dependency installation
+        id: swift-tests
+        if: hashFiles('native/computer-use-macos/Package.swift') != ''
+        background: true
+        continue-on-error: true
+        run: |
+          # Match the checked-out verifier so older releases can reuse this build too.
+          args=(--build-tests --package-path native/computer-use-macos)
+          if grep -Fq -- '--disable-index-store' config/scripts/runtime-verification/desktop-transport/verify-computer-native.mjs 2>/dev/null; then
+            args+=(--disable-index-store)
+          fi
+          swift build "${args[@]}"
+
+      # Older refs keep their original install and target selection.
       - name: Install dependencies
+        id: mac-dependencies
+        background: true
         uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4
         with:
           timeout_minutes: 10
           max_attempts: 3
           retry_wait_seconds: 30
-          command: pnpm install --frozen-lockfile --cpu=current,${{ matrix.arch }}
+          command: |
+            if [ -f .github/scripts/install-desktop-dependencies.sh ]; then
+              bash .github/scripts/install-desktop-dependencies.sh
+            else
+              pnpm install --frozen-lockfile --cpu=current,${{ matrix.arch }}
+            fi
+
+      - name: Cache the pinned Node runtime
+        uses: actions/cache@v5
+        with:
+          path: ~/Library/Caches/orca-node-runtime
+          key: orca-node-runtime-mac-${{ matrix.arch }}-${{ hashFiles('src/shared/node-runtime/node-runtime-pin.ts') }}
+
+      - name: Wait for the parent JavaScript build
+        if: inputs.prepare_attempt != ''
+        uses: actions/github-script@v8
+        timeout-minutes: 24
+        env:
+          PARENT_RUN_ID: ${{ inputs.release_run_id }}
+          PARENT_ATTEMPT: ${{ inputs.prepare_attempt }}
+        with:
+          retries: 3
+          script: |
+            const query = {
+              ...context.repo, run_id: Number(process.env.PARENT_RUN_ID),
+              attempt_number: Number(process.env.PARENT_ATTEMPT), per_page: 100
+            }
+            const deadline = Date.now() + 22 * 60_000
+            while (Date.now() < deadline) {
+              const jobs = await github.paginate(
+                'GET /repos/{owner}/{repo}/actions/runs/{run_id}/attempts/{attempt_number}/jobs', query
+              )
+              const bundle = jobs.find(job => job.name === 'release-javascript / bundle')
+              if (bundle?.status === 'completed') {
+                if (bundle.conclusion === 'success') return
+                throw new Error(`Parent JavaScript build ended with ${bundle.conclusion}`)
+              }
+              await new Promise(resolve => setTimeout(resolve, 10_000))
+            }
+            throw new Error('Timed out waiting for the parent JavaScript build.')
+
+      - name: Download release JavaScript from the release run
+        if: inputs.javascript_source_sha != ''
+        uses: actions/download-artifact@v8
+        with:
+          name: release-javascript
+          path: .build/release-javascript
+          run-id: ${{ inputs.release_run_id }}
+          github-token: ${{ github.token }}
+
+      - wait: mac-dependencies
 
       # Build required out/mobile-web only when shared release JavaScript is not restored.
       - uses: ./.github/actions/install-mobile-dependencies
@@ -175,27 +277,7 @@ jobs:
           echo "identity=$identity" >>"$GITHUB_OUTPUT"
           echo "Classified $TAG as $identity"
 
-      - name: Download release JavaScript from the release run
-        if: inputs.javascript_source_sha != ''
-        uses: actions/download-artifact@v8
-        with:
-          name: release-javascript
-          path: .build/release-javascript
-          run-id: ${{ inputs.release_run_id }}
-          github-token: ${{ github.token }}
-
-      - name: Cache macOS native helpers
-        id: macos-native-helpers
-        uses: actions/cache@v5
-        with:
-          path: |
-            native/computer-use-macos/.build/release
-            native/keyboard-layout-macos/.build/release
-            native/menu-bar-macos/.build/release
-            native/notification-status-macos/.build/release
-            native/process-footprint-macos/.build/release
-            native/socket-owner-macos/.build/release
-          key: macos-native-helpers-v3-${{ hashFiles('native/*-macos/**', 'config/scripts/native-build/macos/**', 'config/scripts/native-build/posix/build-provider-exec.mjs', 'resources/build/entitlements.computer-use.mac.plist', 'resources/build/icon.icns') }}
+      - wait: swift-tests
 
       - name: Build app
         run: |
@@ -219,10 +301,24 @@ jobs:
           ORCA_DIAGNOSTICS_TOKEN_URL: https://orca.dev/diagnostics/token
           ORCA_POSTHOG_WRITE_KEY: ${{ secrets.ORCA_POSTHOG_WRITE_KEY }}
 
-      # Run Bun AOT build and file-watcher fault gate before waiting on parent release-cut so they overlap the ~5m wait.
+      # The first packaged Mac addon needs host Node headers. Its real build still handles a miss.
+      - name: Prepare macOS addon headers
+        id: mac-addon-headers
+        background: true
+        continue-on-error: true
+        timeout-minutes: 1
+        run: |
+          if [ -f node_modules/node-gyp/bin/node-gyp.js ]; then
+            node node_modules/node-gyp/bin/node-gyp.js install --ensure
+          fi
+
+      # Keep the standalone runtime outside the app tree for the separate upload.
       - name: Build Bun AOT runtime asset (macOS ${{ matrix.arch }})
-        if: ${{ !inputs.qualification_only }}
+        id: bun-aot
+        background: true
         uses: ./.github/actions/build-bun-aot-runtime-asset
+        with:
+          out-dir: ${{ runner.temp }}/bun-aot-runtime
 
       - name: Gate runtime file-watcher process isolation
         env:
@@ -232,7 +328,9 @@ jobs:
           set -euo pipefail
           # #8212: require Node and the exact Electron runtime to survive native SIGSEGV before packaging.
           # Run the workflow ref's harness: an older cut tag's copy may not match its own supervisor layout.
-          git cat-file -e "$WORKFLOW_SHA^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 origin "$WORKFLOW_SHA"
+          git cat-file -e "$WORKFLOW_SHA^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 --filter=blob:none origin "$WORKFLOW_SHA"
+          git ls-tree -r --format='%(objectname)' "$WORKFLOW_SHA" -- "$HARNESS" |
+            git fetch --no-tags --no-write-fetch-head --depth=1 --refetch --no-filter --stdin origin
           git checkout "$WORKFLOW_SHA" -- "$HARNESS"
           node "$HARNESS"
           ELECTRON_RUN_AS_NODE=1 pnpm exec electron "$HARNESS"
@@ -317,6 +415,22 @@ jobs:
           sparse-checkout-cone-mode: false
           persist-credentials: false
 
+      - wait: mac-rust
+
+      - wait: [bun-aot, mac-addon-headers]
+
+      - name: Verify bundled Bun AOT runtime asset ready
+        if: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' }}
+        shell: bash
+        env:
+          BUN_AOT_BIN: ${{ runner.temp }}/bun-aot-runtime/orca-runtime-darwin-${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          if [[ ! -f "$BUN_AOT_BIN" ]]; then
+            echo "::error::Bundled Bun AOT runtime binary missing at $BUN_AOT_BIN."
+            exit 1
+          fi
+
       - name: Package and notarize this Mac architecture
         uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4
         with:
@@ -327,6 +441,8 @@ jobs:
         env:
           ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
           ORCA_REQUIRE_ORCAD_TEMPLATE: '1'
+          ORCA_BUNDLED_BUN_AOT_RUNTIME: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' && format('{0}/bun-aot-runtime/orca-runtime-darwin-{1}', runner.temp, matrix.arch) || '' }}
+          ORCA_REQUIRE_BUNDLED_BUN_AOT_RUNTIME: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' && '1' || '' }}
           CSC_LINK: ${{ secrets.MAC_CERTS }}
           CSC_KEY_PASSWORD: ${{ secrets.MAC_CERTS_PASSWORD }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
@@ -398,7 +514,7 @@ jobs:
         run: |
           set -euo pipefail
           shopt -s nullglob
-          assets=(.build/bun-aot-runtime/orca-runtime-*)
+          assets=("$RUNNER_TEMP"/bun-aot-runtime/orca-runtime-*)
           if (( ${#assets[@]} > 0 )); then
             gh release upload "$TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber
           fi

@@ -150,14 +150,11 @@ import {
   ptyReplayHandlers,
   ptyShutdownLifecycleHandlers
 } from '../shutdown/pty-shutdown-data-suspension'
-import {
-  getRuntimeEnvironmentRevision,
-  resolveContinuedRuntimeEnvironmentRevision
-} from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import { captureRemotePanePairing } from './remote-runtime-pane-pairing'
 import {
   isRuntimeEnvironmentPairingChangedError,
-  refreshRuntimeEnvironmentsAfterPairingChange,
-  runtimeEnvironmentPairingChangedError
+  refreshRuntimeEnvironmentsAfterPairingChange
 } from '@/runtime/rpc/environment-revisions/runtime-environment-pairing-refresh'
 
 const REMOTE_TERMINAL_INPUT_FLUSH_MS = 8
@@ -297,15 +294,7 @@ export function createRemoteRuntimePtyTransport(
   let authoritativePtyIncarnationId: string | null = null
   // Why: never adopts a persisted existingPtyId's environment; the worktree owner chose this transport.
   const currentRuntimeEnvironmentId = runtimeEnvironmentId
-  // Follow re-pair only with proof of the original host; same environment ID cannot authorize a different/unverified machine.
-  let paneRevision = resolveContinuedRuntimeEnvironmentRevision(
-    runtimeEnvironmentId,
-    getRuntimeEnvironmentRevision(runtimeEnvironmentId)
-  )
-  function currentPaneRevision(): number | undefined {
-    paneRevision = resolveContinuedRuntimeEnvironmentRevision(runtimeEnvironmentId, paneRevision)
-    return paneRevision
-  }
+  const pairing = captureRemotePanePairing(runtimeEnvironmentId, () => transport.destroy?.())
   let multiplexedStream: RemoteRuntimeMultiplexedTerminal | null = null
   let multiplexedStreamHandle: string | null = null
   let desiredOutputPaused = false
@@ -513,7 +502,7 @@ export function createRemoteRuntimePtyTransport(
   let pendingViewportClaim = false
   // Why: recovery holds viewport sends, so the intent must survive to the stream that releases typing.
   let recoveryDeferredViewport: 'claim' | 'resize' | null = null
-  let pendingClaimInput: { text: string; queryReply: boolean }[] = []
+  let pendingClaimInput: RemoteRuntimeInputSegment[] = []
   let pendingClaimQueryReplyCount = 0
   let terminalCreateRetryWait: {
     timer: ReturnType<typeof setTimeout>
@@ -613,7 +602,11 @@ export function createRemoteRuntimePtyTransport(
     }
     viewportClaimReadyWaiters.clear()
   }
-  const queuePendingClaimInput = (text: string, queryReply: boolean): void => {
+  const queuePendingClaimInput = (
+    text: string,
+    queryReply: boolean,
+    flagQueryReply = queryReply
+  ): void => {
     if (queryReply && pendingClaimQueryReplyCount >= REMOTE_RUNTIME_MAX_PENDING_QUERY_REPLIES) {
       const oldestReply = pendingClaimInput.findIndex((segment) => segment.queryReply)
       if (oldestReply !== -1) {
@@ -632,7 +625,11 @@ export function createRemoteRuntimePtyTransport(
       tail.text += text
       return
     }
-    pendingClaimInput.push({ text, queryReply })
+    pendingClaimInput.push({
+      text,
+      queryReply,
+      ...(flagQueryReply !== queryReply ? { flagQueryReply } : {})
+    })
     if (queryReply) {
       pendingClaimQueryReplyCount += 1
     }
@@ -648,7 +645,7 @@ export function createRemoteRuntimePtyTransport(
       inputJournal.send(stream, heldInputEndpoint(boundHandle), queued)
     } else {
       for (const segment of queued) {
-        stream.sendInput(segment.text)
+        stream.sendInput(segment.text, undefined, segment.flagQueryReply ?? segment.queryReply)
       }
     }
     for (const resolve of viewportClaimReadyWaiters) {
@@ -1450,8 +1447,9 @@ export function createRemoteRuntimePtyTransport(
       method,
       params,
       timeoutMs,
-      expectedEnvironmentPairingRevision: currentPaneRevision()
+      expectedEnvironmentPairingRevision: pairing.requireCurrentRevision()
     })
+    pairing.requireCurrentRevision()
     try {
       return unwrapRuntimeRpcResult(response as RuntimeRpcResponse<TResult>)
     } catch (error) {
@@ -1881,6 +1879,7 @@ export function createRemoteRuntimePtyTransport(
           if (replacedPtyId !== remotePtyId) {
             replaceFitOverridePtyId(replacedPtyId, remotePtyId)
             replaceDriverPtyId(replacedPtyId, remotePtyId)
+            opts.onTerminalReplaced?.()
           }
           if (authoritativePtyIncarnationId) {
             onPtyRebind?.(remotePtyId, replacedPtyId, authoritativePtyIncarnationId)
@@ -1900,7 +1899,7 @@ export function createRemoteRuntimePtyTransport(
           launchResult &&
           ownsRecoveryLifecycle() &&
           recoverySubscriptionGeneration === subscriptionGeneration &&
-          currentPaneRevision() === getRuntimeEnvironmentRevision(currentRuntimeEnvironmentId)
+          pairing.isCurrent()
         ) {
           try {
             recoveryCallbacks.onLaunchResult?.(launchResult)
@@ -2334,7 +2333,11 @@ export function createRemoteRuntimePtyTransport(
   // One-shot sends bypass the ACK journal; report their pending/refused input so remount can disclose possible loss.
   let fallbackSendsInFlight = 0
   let fallbackInputRefused = false
-  const sendUnacknowledgedInput = (text: string, queryReply = false): boolean => {
+  const sendUnacknowledgedInput = (
+    text: string,
+    queryReply = false,
+    flagQueryReply = queryReply
+  ): boolean => {
     const targetHandle = handle
     const targetLifecycleEpoch = lifecycleEpoch
     if (!connected || !targetHandle || inputBlocked()) {
@@ -2349,15 +2352,17 @@ export function createRemoteRuntimePtyTransport(
     }
     if (stream?.acknowledgesInput()) {
       // Why true even if unsent: a failed write closes this stream, and the reattach replays the journal.
-      inputJournal.send(stream, heldInputEndpoint(targetHandle), [{ text, queryReply }])
+      inputJournal.send(stream, heldInputEndpoint(targetHandle), [
+        { text, queryReply, ...(flagQueryReply !== queryReply ? { flagQueryReply } : {}) }
+      ])
       return true
     }
-    if (stream?.sendInput(text)) {
+    if (stream?.sendInput(text, undefined, flagQueryReply)) {
       return true
     }
     if (pendingViewportClaim) {
       // Why: a claim during subscribe/reconnect has no stream record yet; hold its input so the stream emits claim+input in one order.
-      queuePendingClaimInput(text, queryReply)
+      queuePendingClaimInput(text, queryReply, flagQueryReply)
       return true
     }
     fallbackSendsInFlight += 1
@@ -2717,6 +2722,7 @@ export function createRemoteRuntimePtyTransport(
       recoveryInputHold.retarget(handle, { handle: nextHandle, incarnationId: nextIncarnationId })
     } else if (changed) {
       discardPendingInput()
+      opts.onTerminalReplaced?.()
     }
 
     clearUserWake()
@@ -3262,14 +3268,12 @@ export function createRemoteRuntimePtyTransport(
         recovery.isCurrent(recoveryEpoch) ||
         (subscriptionAttached && recovery.ownsEpoch(recoveryEpoch))) &&
       isCurrentRemoteTerminal(subscribedHandle, subscribedPtyId)
-    if (currentPaneRevision() !== getRuntimeEnvironmentRevision(currentRuntimeEnvironmentId)) {
-      // Why local: the shared stream would subscribe on a pairing not proven to be this pane's machine.
-      throw runtimeEnvironmentPairingChangedError()
-    }
+    pairing.requireCurrentRevision()
     const nextStream = await getRemoteRuntimeTerminalMultiplexer(
       currentRuntimeEnvironmentId
     ).subscribeTerminal({
       terminal: subscribedHandle,
+      beforeSubscribe: pairing.requireCurrentRevision,
       client: { id: clientId, type: 'desktop' },
       viewport: subscribedViewport ?? undefined,
       inputSessionId: inputJournal.sessionId,
@@ -3710,7 +3714,7 @@ export function createRemoteRuntimePtyTransport(
     return inputBatcher.push(data)
   }
 
-  function sendInputImmediateNow(data: string): boolean {
+  function sendInputImmediateNow(data: string, flagQueryReply = true): boolean {
     const targetHandle = handle
     const targetLifecycleEpoch = lifecycleEpoch
     if (!connected || !targetHandle || inputBlocked()) {
@@ -3734,7 +3738,7 @@ export function createRemoteRuntimePtyTransport(
         if (pending) {
           sendUnacknowledgedInput(pending)
         }
-        sendUnacknowledgedInput(data, true)
+        sendUnacknowledgedInput(data, true, flagQueryReply)
       })
       return true
     }
@@ -3742,7 +3746,7 @@ export function createRemoteRuntimePtyTransport(
     if (pending && !sendUnacknowledgedInput(pending)) {
       return false
     }
-    return sendUnacknowledgedInput(data, true)
+    return sendUnacknowledgedInput(data, true, flagQueryReply)
   }
 
   // Why: typing on a restored screen reaches its original terminal only, never a fresh create.
@@ -3824,6 +3828,7 @@ export function createRemoteRuntimePtyTransport(
 
     let releasePrewarmedStream: (() => void) | null = null
     try {
+      pairing.requireCurrentRevision()
       if (isWebTerminalSurfaceTabId(tabId ?? '')) {
         // Commit tab/layout reattach ownership before publishing replacement as a fresh spawn.
         return await attachHostSessionMirror(
@@ -3835,10 +3840,7 @@ export function createRemoteRuntimePtyTransport(
       }
 
       // Why: every path below subscribes after its host RPCs; opening the stream alongside saves a round trip.
-      releasePrewarmedStream =
-        currentPaneRevision() === getRuntimeEnvironmentRevision(createEnvironmentId)
-          ? getRemoteRuntimeTerminalMultiplexer(createEnvironmentId).prewarm()
-          : null
+      releasePrewarmedStream = getRemoteRuntimeTerminalMultiplexer(createEnvironmentId).prewarm()
 
       if (options.sessionId && !getRemoteRuntimeTerminalHandle(options.sessionId)) {
         // Why: a HUB session persists host-native PTY ids; resolve its pane handle without exposing that SSH identity as a client transport id.
@@ -4092,7 +4094,7 @@ export function createRemoteRuntimePtyTransport(
                 }
               })
           : await (replayLaunch = legacyCreate)()
-      if (!created) {
+      if (!created || !pairing.isCurrent()) {
         if (!destroyed && lifecycleEpoch === connectLifecycleEpoch) {
           connecting = false
           recovery.markDisconnected()
@@ -4111,7 +4113,7 @@ export function createRemoteRuntimePtyTransport(
         })
         // Snapshot parity must not delay attachment to a terminal the host already created.
         void refreshWebRuntimeSessionTabsSnapshot(createEnvironmentId, worktreeId, {
-          expectedEnvironmentPairingRevision: currentPaneRevision(),
+          expectedEnvironmentPairingRevision: getRuntimeEnvironmentRevision(createEnvironmentId),
           acceptCurrentSnapshot: true,
           confirmAgentSessionHandoff: {
             provisionalTabId: tabId,
@@ -4315,6 +4317,7 @@ export function createRemoteRuntimePtyTransport(
     },
 
     detach() {
+      pairing.dispose()
       // Drop the processor gauge before detach callbacks/batcher flush can throw; the successor already owns the PTY.
       outputProcessor.disposePendingSideEffectGauge()
       settleSignInConnectWait()
@@ -4364,7 +4367,8 @@ export function createRemoteRuntimePtyTransport(
     },
 
     // Why: query replies (CPR/DSR/DA/OSC) are read in raw mode with a short timeout; the 8ms coalescing window would miss it and echo the reply onto the prompt (#7329).
-    sendInputImmediate: (data: string): boolean => sendInputImmediateNow(data),
+    sendInputImmediate: (data, options): boolean =>
+      sendInputImmediateNow(data, options?.suppressWhenHostOwnsQueries ?? true),
 
     sendInputAccepted(data, inputKind, options) {
       if (inputKind === 'driving') {
@@ -4597,6 +4601,7 @@ export function createRemoteRuntimePtyTransport(
     },
 
     destroy() {
+      pairing.dispose()
       destroyed = true
       setAttachmentUnavailable()
       // Always release the gauge even when disconnect consumers throw during failed teardown.

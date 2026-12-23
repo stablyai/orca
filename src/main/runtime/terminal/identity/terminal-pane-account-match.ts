@@ -1,3 +1,4 @@
+import { isEquivalentPaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import {
   forgetTerminalPaneAccount,
   peekTerminalPaneAccount,
@@ -33,7 +34,7 @@ export function matchTerminalPaneAccount(
     Boolean(expected.sessionId) &&
     record.sessionId !== expected.sessionId
   if (
-    record.paneKey !== expected.paneKey ||
+    !isEquivalentPaneKey(record.paneKey, expected.paneKey) ||
     !expected.incarnationId ||
     record.incarnationId !== expected.incarnationId ||
     tokenMismatch ||
@@ -101,7 +102,7 @@ export function createPersistedPaneAccountOps<T extends { incarnationId?: string
       const launchTokenHash =
         hooks.getHydratedLaunchTokenHashForPaneKey(paneKey) ??
         (existing?.provider === provider &&
-        existing.paneKey === paneKey &&
+        isEquivalentPaneKey(existing.paneKey, paneKey) &&
         existing.incarnationId === pty.incarnationId
           ? existing.launchTokenHash
           : undefined)

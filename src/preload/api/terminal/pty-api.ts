@@ -55,6 +55,7 @@ export type PtyApi = PtyPaneAttachApi &
     spawn: (opts: {
       cols: number
       rows: number
+      cell?: PtyCellSize
       cwd?: string
       env?: Record<string, string>
       envToDelete?: string[]
@@ -99,6 +100,7 @@ export type PtyApi = PtyPaneAttachApi &
         id: string
         /** Which lifetime of `id` this reply named; absent when the execution host predates the field. */
         incarnationId?: string
+        appliedCell?: PtyCellSize
         snapshot?: string
         snapshotCols?: number
         snapshotRows?: number
@@ -193,6 +195,7 @@ export type PtyApi = PtyPaneAttachApi &
       options?: {
         expectedIncarnationId?: string
         scanChildProcesses?: boolean
+        includeForegroundCommandLines?: boolean
         runningWorkSinceMs?: number
         runningWorkCheckId?: string
         steadyState?: boolean

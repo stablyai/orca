@@ -1,5 +1,5 @@
 import React, { Suspense, useState } from 'react'
-import { Copy, RefreshCw } from 'lucide-react'
+import { Copy, ExternalLink, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
@@ -24,11 +24,13 @@ import { BotWhoCanAskInsetList } from '../BotWhoCanAskInsetList'
 import { useBotComputerLabel } from '../use-bot-host-label'
 import { CopyFieldRow } from './BotLarkSetupSteps'
 import { larkCardFace } from './bot-lark-card-face'
+import { LarkHearAppsNote } from './LarkHearAppsNote'
 import { useLarkWhoCanAsk } from './use-lark-who-can-ask'
 import {
   formatLarkPairingCommand,
   larkAdminApprovalUrl,
   larkAppDisplayName,
+  larkAppPermissionsUrl,
   larkAppSettingsUrl
 } from './lark-setup-step'
 
@@ -208,6 +210,11 @@ export function BotLarkCard(p: {
           { service, host: hostLabel }
         )}
       />
+    ) : face.kind === 'config-error' ? (
+      <LarkCardCallout
+        title={t('bots.lark.connection.disconnected', 'Disconnected')}
+        detail={face.live?.wsFailureDetail}
+      />
     ) : face.kind === 'auth-error' ? (
       <LarkCardCallout
         title={t('bots.lark.connection.disconnected', 'Disconnected')}
@@ -244,6 +251,40 @@ export function BotLarkCard(p: {
       >
         <CopyFieldRow text={larkAdminApprovalUrl(app.region, app.appId)} label={adminCopyLabel} />
       </LarkCardCallout>
+    ) : face.kind === 'missing-send-permission' ? (
+      <LarkCardCallout
+        title={t('bots.lark.connection.cantSendReplies', 'Can’t send replies')}
+        detail={
+          <>
+            {t(
+              'bots.lark.connection.cantSendRepliesDetail',
+              '{{name}} can’t reply in {{service}} until “Send messages as an app” is turned on and published.',
+              { name: appName, service }
+            )}{' '}
+            <Button
+              type="button"
+              variant="link"
+              size="inlineText"
+              onClick={() => openAppHttpLink(larkAppPermissionsUrl(app.region, app.appId))}
+            >
+              {t('bots.lark.connection.openPermissions', 'Open {{service}} permissions', {
+                service
+              })}
+              <ExternalLink className="size-3" />
+            </Button>
+          </>
+        }
+        action={
+          <Button
+            size="xs"
+            variant="outline"
+            disabled={checkingApproval}
+            onClick={() => void checkApproval()}
+          >
+            {checkAgainLabel}
+          </Button>
+        }
+      />
     ) : pairingCode ? (
       <LarkCardCallout
         title={t('bots.lark.connection.pairingNeeded', 'Pairing needed')}
@@ -328,6 +369,11 @@ export function BotLarkCard(p: {
             </div>
           </BotConnectorSection>
           <BotWhoCanAskInsetList bot={bot} service={people} />
+          <LarkHearAppsNote
+            bot={bot}
+            app={app}
+            className="mt-2 text-xs leading-5 text-muted-foreground"
+          />
         </>
       }
     >

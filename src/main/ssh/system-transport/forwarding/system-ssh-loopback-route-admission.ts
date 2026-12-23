@@ -28,7 +28,8 @@ export type LoopbackRouteAdmission =
 
 export async function admitSystemSshLoopbackRoute(
   target: SshTarget,
-  options: SystemSshBuildArgsOptions
+  options: SystemSshBuildArgsOptions,
+  signal?: AbortSignal
 ): Promise<LoopbackRouteAdmission> {
   const sshPath = options.sshPath ?? findSystemSsh()
   if (!sshPath) {
@@ -58,10 +59,10 @@ export async function admitSystemSshLoopbackRoute(
     return refuse(`route changes ${drifted.join(', ')}`)
   }
   // Why: every security-key login asks for a touch, so the forward and probe would add unprompted ones.
-  if (await mayAskForSecurityKey(sshPath, direct)) {
+  if (await mayAskForSecurityKey(sshPath, direct, signal)) {
     return refuse('may use a security key')
   }
-  const hopRefusal = await checkJumpHops(sshPath, direct, options)
+  const hopRefusal = await checkJumpHops(sshPath, direct, options, signal)
   return hopRefusal ? refuse(hopRefusal) : { admitted: true, ...endpoint }
 }
 
@@ -101,7 +102,8 @@ function isRewrittenToLoopback(routed: Map<string, string[]>): boolean {
 /** Identity files (with `%` tokens unresolvable here) or agent keys that could need a touch. */
 async function mayAskForSecurityKey(
   sshPath: string,
-  config: Map<string, string[]>
+  config: Map<string, string[]>,
+  signal?: AbortSignal
 ): Promise<boolean> {
   const identityValues = IDENTITY_SSH_G_KEYS.flatMap((key) => config.get(key) ?? [])
   if (identityValues.some(hasUnexpandedToken)) {
@@ -119,7 +121,7 @@ async function mayAskForSecurityKey(
     source: 'ssh-config'
   }
   return (
-    (await requiresSystemSshForSecurityKey(configBacked, resolved)) ||
+    (await requiresSystemSshForSecurityKey(configBacked, resolved, signal)) ||
     (await agentMayHoldSecurityKey(sshPath, config))
   )
 }
@@ -128,7 +130,8 @@ async function mayAskForSecurityKey(
 async function checkJumpHops(
   sshPath: string,
   direct: Map<string, string[]>,
-  options: SystemSshBuildArgsOptions
+  options: SystemSshBuildArgsOptions,
+  signal?: AbortSignal
 ): Promise<string | null> {
   const pending = listJumpHosts(direct)
   const seen = new Set<string>()
@@ -144,7 +147,7 @@ async function checkJumpHops(
     if (!hop) {
       return `ssh -G failed for jump host ${jump}`
     }
-    if (await mayAskForSecurityKey(sshPath, hop)) {
+    if (await mayAskForSecurityKey(sshPath, hop, signal)) {
       return `jump host ${jump} may use a security key`
     }
     pending.push(...listJumpHosts(hop))

@@ -1,6 +1,8 @@
 import { useCallback, useMemo, useRef } from 'react'
 import type { ToastContent } from '../components/feedback/toast-content'
 import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
+import { botGroupRouteHref } from '../bots/bot-group-room-host'
+import { useWorkspaceRouteHandoff } from '../navigation/workspace-route-handoff'
 import { recomputeOn } from '../hooks/recompute-on'
 import { useFocusEffect } from 'expo-router'
 import type { AgentMessageSource } from '../../../src/shared/agent-session/journal/agent-session-message-source'
@@ -21,6 +23,7 @@ export function useMobileAgentMessageNavigation(
   sourceKey: string,
   showToast: (toast: string | ToastContent, duration?: number) => void,
   {
+    hostId,
     worktreeId,
     activeSessionTabIdRef,
     selectedSessionTabIdRef,
@@ -28,6 +31,7 @@ export function useMobileAgentMessageNavigation(
     pendingSelectionRef
   }: Pick<
     MobileSessionKeyboardStateModel,
+    | 'hostId'
     | 'worktreeId'
     | 'activeSessionTabIdRef'
     | 'selectedSessionTabIdRef'
@@ -37,6 +41,7 @@ export function useMobileAgentMessageNavigation(
 ) {
   // A chat only a newer Orca on this computer reopens says so as the shared update line.
   const hostUpdate = useHostUpdateToast()
+  const router = useWorkspaceRouteHandoff()
   const scope = useRef<{ active: boolean; attempt?: { key: string } }>({ active: false })
   useFocusEffect(
     useMemo(
@@ -138,6 +143,8 @@ export function useMobileAgentMessageNavigation(
         }
         if (result.kind === 'opened') {
           navigate(result.target.worktreeId, chatPaneKey(result.target.sessionId))
+        } else if (result.kind === 'room') {
+          router.push(botGroupRouteHref(hostId, result.groupId, undefined, result.threadId))
         } else if (result.kind === 'terminal') {
           const destination = await openMobileAgentMessageTerminal(
             client,
@@ -163,8 +170,10 @@ export function useMobileAgentMessageNavigation(
     },
     [
       client,
+      hostId,
       hostUpdate,
       navigate,
+      router,
       showToast,
       worktreeId,
       activeSessionTabIdRef,
