@@ -318,10 +318,16 @@ describe('parseResumeInvocations through shell grouping, negation, and sudo flag
     ['echo \\\\$(claude --resume sess-1)', 'claude', 'sess-1'],
     ['claude --append-system-prompt \\(test\\) --resume sess-1', 'claude', 'sess-1'],
     ['claude --append-system-prompt $(pwd) --resume sess-1', 'claude', 'sess-1'],
+    ['claude --append-system-prompt (Get-Content p.md) --resume sess-1', 'claude', 'sess-1'],
+    ['claude -p :) --resume sess-1', 'claude', 'sess-1'],
+    ['claude -p :( --resume sess-1', 'claude', 'sess-1'],
+    ['claude -p #123 --resume sess-1', 'claude', 'sess-1'],
+    ['echo ok # (note)\n(claude --resume sess-1)', 'claude', 'sess-1'],
     ['FOO=$(pwd) claude --resume sess-1', 'claude', 'sess-1'],
     ['{ claude --resume sess-1; }', 'claude', 'sess-1'],
     ['! claude --resume sess-1', 'claude', 'sess-1'],
     ['time ! claude --resume sess-1', 'claude', 'sess-1'],
+    ['time -p ! claude --resume sess-1', 'claude', 'sess-1'],
     ['time { claude --resume sess-1; }', 'claude', 'sess-1'],
     ['sudo -D /repo claude --resume sess-1', 'claude', 'sess-1'],
     ['sudo --chdir /repo -h host -T 30 -R /srv -C 3 claude --resume sess-1', 'claude', 'sess-1'],
@@ -345,6 +351,15 @@ describe('parseResumeInvocations through shell grouping, negation, and sudo flag
     expect(targets('! echo claude --resume sess-1')).toEqual([])
     expect(targets('sudo -D /repo echo claude --resume sess-1')).toEqual([])
     expect(targets('sudo ! claude --resume sess-1')).toEqual([])
+    expect(targets('"!" claude --resume sess-1')).toEqual([])
+    expect(targets('echo ok # (claude --resume sess-1)')).toEqual([])
+    expect(targets('echo ok # $(claude --resume sess-1)')).toEqual([])
+  })
+
+  it('keeps the command index of an outer command that contains a nested one', () => {
+    expect(parseResumeInvocations('claude --append-system-prompt $(cat p.md) --continue')).toEqual([
+      expect.objectContaining({ commandIndex: 0 })
+    ])
   })
 })
 
