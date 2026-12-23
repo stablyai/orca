@@ -14,8 +14,21 @@ export class LazyPluginPanelBridge {
   private pending: Promise<PluginPanelBridge> | null = null
   private disposed = false
   private readonly pendingPanelCalls = new Set<{ panelId: string }>()
+  private workspaceReplayHandler: ((windowKey: string | null, panelId: string) => void) | null =
+    null
 
   constructor(private readonly deps: PluginPanelBridgeDependencies) {}
+
+  isDisposed(): boolean {
+    return this.disposed
+  }
+
+  setWorkspaceReplayHandler(
+    handler: ((windowKey: string | null, panelId: string) => void) | null
+  ): void {
+    this.workspaceReplayHandler = handler
+    this.bridge?.setWorkspaceReplayHandler(handler)
+  }
 
   private load(): Promise<PluginPanelBridge> {
     if (this.bridge) {
@@ -25,6 +38,7 @@ export class LazyPluginPanelBridge {
       const pending = import('./plugin-panel-bridge')
         .then(({ PluginPanelBridge }) => {
           const bridge = new PluginPanelBridge(this.deps)
+          bridge.setWorkspaceReplayHandler(this.workspaceReplayHandler)
           if (this.disposed) {
             bridge.dispose()
           }
@@ -84,6 +98,10 @@ export class LazyPluginPanelBridge {
     return this.bridge?.hasSubscribers(event) ?? false
   }
 
+  subscribedPanelsByWindow(event: PluginEventName): Map<string | null, Set<string>> {
+    return this.bridge?.subscribedPanelsByWindow(event) ?? new Map()
+  }
+
   async request(request: PluginPanelRequest): ReturnType<PluginPanelBridge['request']> {
     return (await this.load()).request(request)
   }
@@ -92,7 +110,11 @@ export class LazyPluginPanelBridge {
     this.bridge?.onWorkerPost(pluginKey, post)
   }
 
-  publishEvent(event: PluginEventName, raw: unknown, only?: { pluginKey: string }): number {
+  publishEvent(
+    event: PluginEventName,
+    raw: unknown,
+    only?: { pluginKey?: string; windowKey?: string | null; panelId?: string }
+  ): number {
     return this.bridge?.publishEvent(event, raw, only) ?? 0
   }
 
@@ -106,6 +128,7 @@ export class LazyPluginPanelBridge {
 
   dispose(): void {
     this.disposed = true
+    this.workspaceReplayHandler = null
     this.pendingPanelCalls.clear()
     this.bridge?.dispose()
   }

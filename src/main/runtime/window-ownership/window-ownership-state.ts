@@ -31,7 +31,7 @@ import {
 } from '../../../shared/window-ownership/window-owner-resolution'
 import type { ProjectRootLookup, WindowOwnershipPorts } from './window-ownership-ports'
 import { planWindowMembership } from './window-ownership-membership'
-import { normalizeMembershipInput } from './window-ownership-validation'
+import { applyWindowViewPatch, normalizeMembershipInput } from './window-ownership-validation'
 import { splitByWorkspaceOf, type WorkspaceLayoutReader } from './window-group-ownership'
 
 export const EMPTY_VIEW: WindowOwnershipView = {
@@ -314,25 +314,16 @@ export class WindowOwnershipState {
     if (windowKey === MAIN_WINDOW_KEY || !this.claimsByWindow.has(windowKey)) {
       return
     }
-    const current = this.viewsByWindow.get(windowKey) ?? EMPTY_VIEW
-    const split = patch.split ?? current.split
-    const next: WindowOwnershipView = {
-      activeWorkspace:
-        patch.activeWorkspace !== undefined ? patch.activeWorkspace : current.activeWorkspace,
-      activeRepoId: patch.activeRepoId !== undefined ? patch.activeRepoId : current.activeRepoId,
-      ...(split ? { split } : {})
-    }
-    if (
-      next.activeWorkspace?.hostId === current.activeWorkspace?.hostId &&
-      next.activeWorkspace?.workspaceKey === current.activeWorkspace?.workspaceKey &&
-      next.activeRepoId === current.activeRepoId &&
-      next.split?.activeGroupId === current.split?.activeGroupId
-    ) {
+    const applied = applyWindowViewPatch(this.viewsByWindow.get(windowKey) ?? EMPTY_VIEW, patch)
+    if (!applied) {
       return
     }
-    this.viewsByWindow.set(windowKey, next)
+    this.viewsByWindow.set(windowKey, applied.next)
     if (!this.frozenForQuit) {
       this.persistWindowPayload(ports, windowKey)
+    }
+    if (applied.workspaceChanged) {
+      this.notifyStateChanged()
     }
   }
 }

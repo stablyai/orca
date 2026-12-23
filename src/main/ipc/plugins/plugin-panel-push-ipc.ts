@@ -39,11 +39,16 @@ export function registerPluginPanelPushHandlers(
     const key = `${sender.id}\0${sessionToken}`
     const generation = (openGenerations.get(key) ?? 0) + 1
     openGenerations.set(key, generation)
-    const stop = await pluginService.panelBridge.open(session.caller, session.pluginKey, (push) => {
-      if (!sender.isDestroyed()) {
-        sender.send(PLUGIN_PANEL_PUSH_CHANNEL, { sessionToken, push })
-      }
-    })
+    const stop = await pluginService.panelBridge.open(
+      session.caller,
+      session.pluginKey,
+      (push) => {
+        if (!sender.isDestroyed()) {
+          sender.send(PLUGIN_PANEL_PUSH_CHANNEL, { sessionToken, push })
+        }
+      },
+      { webContentsId: sender.id }
+    )
     if (
       sender.isDestroyed() ||
       openGenerations.get(key) !== generation ||

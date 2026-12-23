@@ -48,6 +48,8 @@ export type PluginWorktreeContext = {
   worktreeId: string
   /** Host-qualified identity key, which `workspace.list` ids carry; absent without one. */
   identityKey?: string
+  /** True when terminals cannot be attributed via this runtime's local catalog lookup. */
+  terminalsUnavailable?: boolean
   branch: string
   displayName: string
 }
@@ -77,7 +79,8 @@ export type PluginHostServices = {
   appearance?: PluginAppearanceService | null
   /** This Orca's own editor settings; absent where no profile is loaded (relay conformance). */
   editorTypography?: PluginEditorTypographySource | null
-  resolveActiveWorktreeContext(): Promise<PluginWorktreeContext | null>
+  /** The main session's focused workspace; a frame's WebContents resolves its own window's. */
+  resolveActiveWorktreeContext(callerWebContentsId?: number): Promise<PluginWorktreeContext | null>
   listWorktreeTerminals(worktreeId: string): Promise<PluginWorkspaceTerminal[]>
   listAgentStatuses(): readonly PluginAgentStatusRow[]
   /** The title of the orchestration task each pane runs, by pane key (`tabId:leafId`); absent
@@ -162,12 +165,13 @@ const HANDLERS: Record<PluginHostMethodName, BoundPluginHostMethod> = {
   }),
   'workspace.readContext': bind(
     api['workspace.readContext'],
-    async (_params, { services, surface }) => {
-      const context = await services.resolveActiveWorktreeContext()
-      // A remote host may be unreachable; its workspace context still exists, so omit only its terminals.
-      const terminals = context
-        ? await services.listWorktreeTerminals(context.worktreeId).catch(() => [])
-        : []
+    async (_params, { services, surface, scope }) => {
+      const context = await services.resolveActiveWorktreeContext(scope.callerWebContentsId)
+      // A remote host may be unreachable or unattributable; its workspace context still exists, so omit only its terminals.
+      const terminals =
+        context && !context.terminalsUnavailable
+          ? await services.listWorktreeTerminals(context.worktreeId).catch(() => [])
+          : []
       const projected = projectPluginWorkspaceContext(context, terminals)
       return surface === 'worker' ? projected : pluginFrameWorkspaceContext(projected)
     }

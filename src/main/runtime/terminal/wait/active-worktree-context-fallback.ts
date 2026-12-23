@@ -16,6 +16,10 @@ export type ActiveWorkspaceContext = {
   worktreeId: string
   /** Host-qualified identity key; absent for folders and rows known only from storage. */
   identityKey?: string
+  /** Execution host owning the workspace when known; disambiguates twin raw IDs across hosts. */
+  hostId?: ExecutionHostId
+  /** True when terminals cannot be attributed via this runtime's local catalog lookup. */
+  terminalsUnavailable?: boolean
   path: string
   branch: string
   displayName: string
@@ -72,10 +76,11 @@ export async function resolveRemoteWorkspaceContext(
   if (paired && hostId && parseExecutionHostId(hostId)?.kind === 'runtime') {
     const context = await paired.workspaceContext(hostId, worktreeId).catch(() => null)
     if (context) {
-      return context
+      return { ...context, hostId: context.hostId ?? hostId, terminalsUnavailable: true }
     }
   }
-  return resolveStoredWorkspaceContext(store, worktreeId, hostId)
+  const stored = resolveStoredWorkspaceContext(store, worktreeId, hostId)
+  return stored ? { ...stored, terminalsUnavailable: true } : null
 }
 
 /** The stored facts needed to describe a workspace the local catalog cannot resolve. */
@@ -123,9 +128,11 @@ export function resolveStoredWorkspaceContext(
           candidate.id === scope.folderWorkspaceId &&
           (!hostId || (candidate.executionHostId ?? LOCAL_EXECUTION_HOST_ID) === hostId)
       )
-    return folder && (folder.executionHostId ?? LOCAL_EXECUTION_HOST_ID) !== LOCAL_EXECUTION_HOST_ID
+    const folderHostId = folder?.executionHostId ?? LOCAL_EXECUTION_HOST_ID
+    return folder && folderHostId !== LOCAL_EXECUTION_HOST_ID
       ? {
           worktreeId,
+          hostId: folderHostId,
           path: folder.folderPath,
           branch: '',
           displayName: nonEmpty(folder.name, folder.folderPath)
@@ -154,6 +161,7 @@ export function resolveStoredWorkspaceContext(
   return {
     worktreeId: id,
     ...(identityKey ? { identityKey } : {}),
+    hostId: rowHostId,
     path: parsed.worktreePath,
     branch: '',
     displayName: nonEmpty(meta?.displayName, repo?.displayName, parsed.worktreePath)
@@ -163,4 +171,58 @@ export function resolveStoredWorkspaceContext(
 /** First nonempty, trimmed label; an empty final value stays empty. */
 function nonEmpty(...values: readonly (string | undefined)[]): string {
   return values.find((value) => value && value.trim().length > 0)?.trim() ?? ''
+}
+
+export type WorkspaceContextTarget = { hostId?: ExecutionHostId; worktreeId: string }
+
+/** Resolves a session or explicit window workspace target through the local catalog, then remote fallback. */
+export async function resolveWorkspaceContextTarget(input: {
+  target?: WorkspaceContextTarget
+  session:
+    | {
+        activeWorkspaceKey?: string | null
+        activeWorktreeId?: string | null
+        activeWorkspaceExecutionHostId?: ExecutionHostId | null
+      }
+    | null
+    | undefined
+  resolveCatalog: (
+    selector: string,
+    scope: { requiredHostId: ExecutionHostId } | undefined
+  ) => Promise<{
+    id: string
+    identity?: { key: string }
+    hostId?: ExecutionHostId
+    displayName: string
+    git: { path: string; branch: string }
+  }>
+  store: StoredWorkspaceContextStore | null | undefined
+  paired: PairedWorkspaceContextSource | null
+}): Promise<ActiveWorkspaceContext | null> {
+  const hostId = input.target
+    ? input.target.hostId
+    : (input.session?.activeWorkspaceExecutionHostId ?? undefined)
+  const worktreeId = input.target
+    ? input.target.worktreeId
+    : activeSessionWorkspaceId(input.session)
+  if (!worktreeId) {
+    return null
+  }
+  for (const scope of activeWorkspaceSelectorScopes(hostId)) {
+    try {
+      const resolved = await input.resolveCatalog(`id:${worktreeId}`, scope)
+      const resolvedHostId = resolved.hostId ?? hostId
+      return {
+        worktreeId: resolved.id,
+        ...(resolved.identity ? { identityKey: resolved.identity.key } : {}),
+        ...(resolvedHostId ? { hostId: resolvedHostId } : {}),
+        path: resolved.git.path,
+        branch: resolved.git.branch,
+        displayName: resolved.displayName
+      }
+    } catch {
+      // A remote worktree is not in the local catalog; project what the stored row knows.
+    }
+  }
+  return resolveRemoteWorkspaceContext(input.store, input.paired, worktreeId, hostId)
 }

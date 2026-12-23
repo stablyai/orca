@@ -18,11 +18,10 @@ import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fall
 import { TERMINAL_INTERACTIVE_WAIT_PROBE_TIMEOUT_MS } from './terminal-interactive-probe-budget'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import {
-  activeSessionWorkspaceId,
-  activeWorkspaceSelectorScopes,
-  resolveRemoteWorkspaceContext,
+  resolveWorkspaceContextTarget,
   type ActiveWorkspaceContext,
-  type PairedWorkspaceContextSource
+  type PairedWorkspaceContextSource,
+  type WorkspaceContextTarget
 } from './active-worktree-context-fallback'
 import type { ExactWorkerProviderSession } from '../../../../shared/orchestration/workers/orchestration-worker-output'
 import { selectExactWorkerProviderSession } from '../../orchestration/workers/transcripts/worker-provider-session'
@@ -151,34 +150,17 @@ export abstract class OrcaRuntimeWithGetTerminalInteractiveWait extends OrcaRunt
     this.pairedWorkspaceContexts = source
   }
 
-  /** The workspace the stored session focuses; null on the start screen, never another tab's. */
-  async resolveActiveWorktreeContext(): Promise<ActiveWorkspaceContext | null> {
-    const session = this.store?.getWorkspaceSession?.()
-    const hostId = session?.activeWorkspaceExecutionHostId ?? undefined
-    const worktreeId = activeSessionWorkspaceId(session)
-    if (!worktreeId) {
-      return null
-    }
-    for (const scope of activeWorkspaceSelectorScopes(hostId)) {
-      try {
-        const resolved = await this.resolveWorkspaceSelector(`id:${worktreeId}`, scope)
-        return {
-          worktreeId: resolved.id,
-          ...(resolved.identity ? { identityKey: resolved.identity.key } : {}),
-          path: resolved.git.path,
-          branch: resolved.git.branch,
-          displayName: resolved.displayName
-        }
-      } catch {
-        // A remote worktree is not in the local catalog; project what the stored row knows.
-      }
-    }
-    return resolveRemoteWorkspaceContext(
-      this.store,
-      this.pairedWorkspaceContexts,
-      worktreeId,
-      hostId
-    )
+  /** The workspace the stored session (or an explicit window target) focuses; null when none. */
+  async resolveActiveWorktreeContext(
+    target?: WorkspaceContextTarget
+  ): Promise<ActiveWorkspaceContext | null> {
+    return resolveWorkspaceContextTarget({
+      target,
+      session: target ? null : this.store?.getWorkspaceSession?.(),
+      resolveCatalog: (selector, scope) => this.resolveWorkspaceSelector(selector, scope),
+      store: this.store,
+      paired: this.pairedWorkspaceContexts
+    })
   }
 
   getExactWorkerProviderSession(

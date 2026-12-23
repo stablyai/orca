@@ -21,13 +21,17 @@ import type { PluginAppearanceService } from '../../appearance/plugin-appearance
 import type { PluginEditorTypographySource } from '../../appearance/plugin-editor-typography'
 
 export type PluginRuntimeDelegate = {
-  resolveActiveWorktreeContext(): Promise<{
+  resolveActiveWorktreeContext(windowKey?: string): Promise<{
     worktreeId: string
     identityKey?: string
+    hostId?: string
+    terminalsUnavailable?: boolean
     path: string
     branch: string
     displayName: string
   } | null>
+  /** Desktop main only: maps a calling frame's WebContents to its non-main full window key. */
+  windowKeyForWebContents?(webContentsId: number | undefined): string | null
   listTerminals(
     worktreeSelector?: string,
     limit?: number,
@@ -79,8 +83,9 @@ export function bindPluginHostServices(input: {
       : null,
     runtimeRpc: delegate.callRuntime ?? null,
     renderer: input.renderer ?? null,
-    resolveActiveWorktreeContext: async () => {
-      const context = await delegate.resolveActiveWorktreeContext()
+    resolveActiveWorktreeContext: async (callerWebContentsId) => {
+      const windowKey = delegate.windowKeyForWebContents?.(callerWebContentsId) ?? undefined
+      const context = await delegate.resolveActiveWorktreeContext(windowKey)
       if (!context) {
         return null
       }
@@ -89,6 +94,7 @@ export function bindPluginHostServices(input: {
       return {
         worktreeId: context.worktreeId,
         ...(context.identityKey ? { identityKey: context.identityKey } : {}),
+        ...(context.terminalsUnavailable ? { terminalsUnavailable: true } : {}),
         branch: context.branch,
         displayName: context.displayName
       }

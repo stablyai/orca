@@ -263,3 +263,28 @@ export function validateWindowClaimRequest(
       : normalized
   return { ok: true, claim: claimWithInstance }
 }
+
+/** Merges a view patch; returns null when nothing changed. */
+export function applyWindowViewPatch(
+  current: WindowOwnershipView,
+  patch: Partial<WindowOwnershipView>
+): { next: WindowOwnershipView; workspaceChanged: boolean } | null {
+  const split = patch.split ?? current.split
+  const next: WindowOwnershipView = {
+    activeWorkspace:
+      patch.activeWorkspace !== undefined ? patch.activeWorkspace : current.activeWorkspace,
+    activeRepoId: patch.activeRepoId !== undefined ? patch.activeRepoId : current.activeRepoId,
+    ...(split ? { split } : {})
+  }
+  const workspaceChanged =
+    next.activeWorkspace?.hostId !== current.activeWorkspace?.hostId ||
+    next.activeWorkspace?.workspaceKey !== current.activeWorkspace?.workspaceKey
+  if (
+    !workspaceChanged &&
+    next.activeRepoId === current.activeRepoId &&
+    next.split?.activeGroupId === current.split?.activeGroupId
+  ) {
+    return null
+  }
+  return { next, workspaceChanged }
+}
