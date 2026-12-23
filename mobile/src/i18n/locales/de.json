@@ -2362,7 +2362,6 @@
         "via": "{{name}} über {{bot}}"
       },
       "slackMirror": {
-        "retry": "Erneut versuchen",
         "switch": "Diesen Chat in Slack posten",
         "delete": "Aus Slack löschen",
         "channel": "Wird auch im Thread in {{channel}} gepostet",

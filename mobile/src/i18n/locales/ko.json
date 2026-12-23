@@ -2337,7 +2337,6 @@
         "files": "파일"
       },
       "slackMirror": {
-        "retry": "다시 시도",
         "switch": "이 채팅을 Slack에 게시",
         "delete": "Slack에서 삭제",
         "channel": "{{channel}} 스레드에도 게시",
