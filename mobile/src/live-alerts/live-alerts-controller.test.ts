@@ -6,6 +6,7 @@ import type { LiveAlertPayload, LiveAlertShowResult } from './live-alert-types'
 import { LiveAlertsController, startLiveAlertsController } from './live-alerts-controller'
 
 // Only identity matters here: listClients() hands it to the poller, which never sends.
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the controller only passes this object back to the harness's own listClients; no member of RpcClient is read in this file.
 const CLIENT = { sendRequest: async () => ({}) } as unknown as RpcClient
 const START = 1_000_000_000
 
