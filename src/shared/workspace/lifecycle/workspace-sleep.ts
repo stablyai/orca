@@ -11,6 +11,9 @@ export type SleepingAgentWakeRequest = {
   launchToken?: string
 }
 
+// Past the host's two-minute chat stop, so a slow stop answers rather than timing out.
+export const WORKSPACE_SLEEP_REQUEST_TIMEOUT_MS = 150_000
+
 /** A host that runs part of a workspace: this desktop's main, or a paired server. */
 export type WorkspaceSleepHost = { kind: 'self' } | { kind: 'environment'; environmentId: string }
 

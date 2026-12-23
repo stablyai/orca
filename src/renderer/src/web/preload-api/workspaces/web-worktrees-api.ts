@@ -34,10 +34,10 @@ import { runApprovedSetupOnWebHost } from './web-approved-setup'
 import { emitWebWorkspaceSleep } from './web-workspace-sleep-notices'
 import { translate } from '@/i18n/i18n'
 import { webWorktreeAutoNameCalls } from './web-worktree-auto-name-calls'
-import type { WorkspaceSleepOutcome } from '../../../../../shared/workspace/lifecycle/workspace-sleep'
-
-// Past the host's two-minute chat stop, so a slow stop answers rather than timing out.
-const WEB_WORKSPACE_SLEEP_TIMEOUT_MS = 150_000
+import {
+  WORKSPACE_SLEEP_REQUEST_TIMEOUT_MS,
+  type WorkspaceSleepOutcome
+} from '../../../../../shared/workspace/lifecycle/workspace-sleep'
 
 export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees']> {
   return {
@@ -184,8 +184,7 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
                 worktree: toRuntimeWorktreeSelector(worktreeId),
                 markChatsAsleep: markChatsAsleep === true
               },
-              // Why: the host stops the workspace's chats too, which can take up to two minutes.
-              WEB_WORKSPACE_SLEEP_TIMEOUT_MS
+              WORKSPACE_SLEEP_REQUEST_TIMEOUT_MS
             )
             ended(true)
             return {

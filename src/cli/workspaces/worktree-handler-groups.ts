@@ -20,6 +20,11 @@ export const WORKTREE_HANDLER_GROUPS: readonly HandlerGroup[] = [
     load: async () => (await import('./worktree-activate.js')).WORKTREE_ACTIVATE_HANDLERS
   },
   {
+    name: 'worktree-sleep',
+    keys: ['worktree sleep'],
+    load: async () => (await import('./worktree-sleep.js')).WORKTREE_SLEEP_HANDLERS
+  },
+  {
     name: 'workspace-cleanup',
     keys: ['workspace cleanup preview', 'workspace cleanup run', 'workspace cleanup report'],
     load: async () => (await import('./workspace-cleanup.js')).WORKSPACE_CLEANUP_HANDLERS
