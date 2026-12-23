@@ -53,7 +53,9 @@ export async function loadMarkdownPreviewImage(
     }
     throw new Error(translate('files.markdownPreviewImage.loadFailed', 'Unable to load image'))
   }
-  const link = routeMarkdownHref(href)
+  // Ignore #L1 on images, but preserve internal file links that start with #.
+  const fragment = href.indexOf('#')
+  const link = routeMarkdownHref(fragment > 0 ? href.slice(0, fragment) : href)
   if (link.kind !== 'file') {
     throw new Error('Unsupported image location')
   }
