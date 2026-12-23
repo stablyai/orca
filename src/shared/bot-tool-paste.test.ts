@@ -201,6 +201,7 @@ describe('parseMcpServersPaste', () => {
     expect(() =>
       paste('codex mcp add gh --url https://x.dev/mcp --bearer-token-env-var T')
     ).toThrow(/SSE/)
+    expect(() => paste('codex mcp add docs https://x.dev/mcp')).toThrow(/mcp add command/)
     expect(() => paste('{"mcpServers": {"a": {"type": "sse", "url": "https://x.dev"}}}')).toThrow(
       /no server/
     )

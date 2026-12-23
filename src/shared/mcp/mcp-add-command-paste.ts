@@ -254,6 +254,9 @@ function parseCodexAdd(tokens: readonly string[]): AgentMcpConfigEntry {
       throw new McpAddCommandError('invalid')
     } else if (name === undefined) {
       name = token
+    } else if (URL_LIKE.test(token)) {
+      // A forgotten --url, not a command.
+      throw new McpAddCommandError('invalid')
     } else {
       return stdio(index)
     }
