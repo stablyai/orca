@@ -16,7 +16,11 @@ export function copyableNativeChatImageSrc(src: string | undefined): string | un
 
 export type NativeChatCopyImage = () => Promise<Blob>
 
-async function readImageBlob(src: string): Promise<Blob> {
+export function isHttpImageSrc(src: string): boolean {
+  return /^https?:/i.test(src)
+}
+
+export async function readImageBlob(src: string): Promise<Blob> {
   const response = await fetch(src)
   if (!response.ok) {
     throw new Error(`Image request failed (HTTP ${response.status})`)
@@ -39,7 +43,7 @@ export function readNativeChatCopyImage(
   if (!src) {
     return undefined
   }
-  if (/^https?:/i.test(src)) {
+  if (isHttpImageSrc(src)) {
     return () => readImageBlob(src)
   }
   const image = readImageBlob(src)

@@ -18,10 +18,10 @@ export abstract class AgentBrowserBridgeActionEffects extends AgentBrowserBridge
       this.resolveCommandTarget(worktreeId, browserPageId)
     const workspaceTabs = (): Map<string, number> =>
       this.getRegisteredTabs(this.browserManager.getWorktreeIdForTab(browserPageId))
-    const withholdsPageText = (): boolean => {
+    const withholdsPageText = async (): Promise<boolean> => {
       try {
         const url = this.getWebContents(currentTarget().webContentsId)?.getURL() ?? ''
-        return isPageTextWithheld({ browserPageId, url })
+        return await isPageTextWithheld({ browserPageId, url })
       } catch {
         return false
       }
@@ -51,6 +51,8 @@ export abstract class AgentBrowserBridgeActionEffects extends AgentBrowserBridge
         const error = this.browserManager.getBrowserPageLoadError(browserPageId)
         return error ? `${error.description} (${error.code})` : null
       },
+      httpStatus: () => this.browserManager.getBrowserPageHttpStatus(browserPageId),
+      authNoticeProfile: () => this.resolveAuthNoticeProfile(browserPageId),
       hasDeltaBaseline: () => {
         const session = this.sessions.get(sessionName)
         return session?.hasDeltaBaseline === true && !this.isDaemonIdledOut(session)
@@ -61,7 +63,7 @@ export abstract class AgentBrowserBridgeActionEffects extends AgentBrowserBridge
           // Helper-free fast paths start the session here; a process swap reattaches it.
           await this.ensureSession(sessionName, browserPageId, currentTarget().webContentsId)
           // The reply names no page, so one withheld as the read starts must not return its text.
-          const withheld = withholdsPageText()
+          const withheld = await withholdsPageText()
           const reply = await this.execAgentBrowser(sessionName, ['snapshot', '--delta'], {
             // A wedged page must not hold a finished action for agent-browser's 30 s.
             timeoutMs: EFFECTS_SNAPSHOT_TIMEOUT_MS,

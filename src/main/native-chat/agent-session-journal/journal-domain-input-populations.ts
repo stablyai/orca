@@ -26,11 +26,12 @@ export function* journalDomainSendingInputs(scope: JournalSqlScope) {
 export function* journalDomainUnsettledInputs(scope: JournalSqlScope, pendingOnly = false) {
   let after: [number, string] = [-1, '']
   for (;;) {
+    // Unary + keeps SQLite from replanning this ordered read on each status update.
     const rows = scope.db
       .prepare(`SELECT message_id,ordinal,payload_json FROM journal_submission_attempts
-      WHERE session_id=? AND epoch=? AND current=1 AND dispatch_state IN ('pending','unknown')
+      WHERE session_id=+? AND epoch=+? AND current=1 AND dispatch_state IN ('pending','unknown')
       ${pendingOnly ? "AND dispatch_state='pending'" : ''}
-      AND (ordinal,message_id)>(?,?) ORDER BY ordinal,message_id LIMIT ?`)
+      AND (ordinal,message_id)>(?,?) ORDER BY ordinal,message_id LIMIT +?`)
       .all(...scope.prefix, ...after, PAGE)
     for (const row of rows) {
       scope.examined(row)
@@ -127,7 +128,7 @@ export function* journalDomainLinkedInputs(scope: JournalSqlScope, messageId: st
 export function journalDomainNewestTurn(scope: JournalSqlScope) {
   const first = scope.db
     .prepare(`SELECT sequence FROM journal_items
-    WHERE session_id=? AND epoch=? AND turn_marker=1
+    WHERE session_id=+? AND epoch=+? AND turn_marker=1
     ORDER BY sequence DESC LIMIT 1`)
     .get(...scope.prefix)
   if (!first) {
@@ -139,8 +140,8 @@ export function journalDomainNewestTurn(scope: JournalSqlScope) {
   for (;;) {
     const rows = scope.db
       .prepare(`SELECT item_id,sequence_index,ordinal FROM journal_items
-      WHERE session_id=? AND epoch=? AND turn_marker=1
-      AND sequence=? AND ordinal>? ORDER BY ordinal LIMIT ?`)
+      WHERE session_id=+? AND epoch=+? AND turn_marker=1
+      AND sequence=+? AND ordinal>? ORDER BY ordinal LIMIT +?`)
       .all(...scope.prefix, Number(first.sequence), after, PAGE)
     for (const row of rows) {
       scope.examined(row)
