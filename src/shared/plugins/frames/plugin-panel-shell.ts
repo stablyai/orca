@@ -2,7 +2,10 @@ import { EDITOR_METHODS, FRAME_EVENTS, type PluginFrameTheme } from './plugin-fr
 import { PLUGIN_ERROR_CODES, PLUGIN_PROTOCOL_VERSION } from './plugin-protocol'
 import { PLUGIN_DECLARATIVE_POST_GLOBAL, PLUGIN_FRAME_TRANSPORT_GLOBAL } from './plugin-frame-guest'
 import { PLUGIN_HOST_API_MAJOR } from '../workers/plugin-host-api-major'
-import { PLUGIN_FRAME_FACADES_SCRIPT } from './plugin-panel-shell-facades'
+import {
+  PLUGIN_FRAME_FACADES_SCRIPT,
+  PLUGIN_FRAME_USER_CHAT_SCRIPT
+} from './plugin-panel-shell-facades'
 import { PLUGIN_FRAME_DOCUMENT_SCRIPT } from './plugin-panel-shell-document'
 import {
   PLUGIN_FRAME_USER_METHODS,
@@ -218,7 +221,7 @@ ${PLUGIN_FRAME_FACADES_SCRIPT}  if (C.user) {
         })
       }
     })
-  }
+${PLUGIN_FRAME_USER_CHAT_SCRIPT}  }
   Object.defineProperty(orca, 'api', { get: function () { return api }, enumerable: true })
   Object.defineProperty(orca, 'locale', {
     get: function () { return locale || navigator.language }, enumerable: true

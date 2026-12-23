@@ -42,6 +42,7 @@ import {
   pluginEditorOpened,
   runBuiltInAction
 } from './plugin-view-host-actions'
+import { insertPluginChatDraft } from './plugin-view-chat-draft-action'
 
 type Failure = Extract<PluginViewReply, { ok: false }>
 
@@ -244,6 +245,8 @@ export async function handlePluginViewRequest(
         return runBuiltInAction(request)
       case 'open-folder-workspace':
         return openFolderWorkspace(request)
+      case 'insert-chat-draft':
+        return await insertPluginChatDraft(request)
       case 'end-capture': {
         endPluginShotReplay()
         usePluginViewCaptureStore.getState().end(request.captureId)

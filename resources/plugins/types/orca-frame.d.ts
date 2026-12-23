@@ -44,6 +44,29 @@ declare module 'orca/frame' {
     mimeType?: string
     data: string | ArrayBuffer | ArrayBufferView
   }
+  export type ChatDraftQuote = {
+    label: string
+    quote?: string
+    note?: string
+    locator?: string
+  }
+  export type ChatDraftAttachment = {
+    name: string
+    mimeType: 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif'
+    bytes: ArrayBuffer | ArrayBufferView
+  }
+  export type ChatInsertDraftOptions = {
+    text?: string
+    quotes?: ChatDraftQuote[]
+    attachments?: ChatDraftAttachment[]
+    target?: 'active' | 'pick'
+    workspaceId?: string
+  }
+  export type ChatInsertDraftResult = {
+    delivered: boolean
+    mode: 'draft' | 'picker'
+    attachmentsAttached: number
+  }
   export type EditorDocumentApi = {
     /** The latest document, with your accepted edits' content at the same version. */
     get(): Promise<EditorDocument>
@@ -104,6 +127,10 @@ declare module 'orca/frame' {
     /** Desktop isolated frames only; `cancelled` when the person closes the dialog. */
     readonly files?: {
       saveAs(options: SaveAsOptions): Promise<{ status: 'saved' | 'cancelled' }>
+    }
+    /** Desktop isolated frames only; inserts unsent quotes/attachments into native Chat or picker. */
+    readonly chat?: {
+      insertDraft(options: ChatInsertDraftOptions): Promise<ChatInsertDraftResult>
     }
     /** Custom editors only. Orca keeps no undo history for them: Cmd/Ctrl+Z reaches the frame. */
     readonly document?: EditorDocumentApi

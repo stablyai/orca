@@ -235,6 +235,12 @@ export function installPluginDesktopFrameServices(
       await writeFile(result.filePath, data instanceof ArrayBuffer ? new Uint8Array(data) : data)
       await markPluginSavedFileAsDownloaded(result.filePath)
       return true
+    },
+    async insertChatDraft(pluginId, input, surface, scope) {
+      const { forwardPluginChatDraftToWindow } = await import('./plugin-chat-draft-insert')
+      const window = callingWindow(scope)
+      await admit(window, pluginId)
+      return forwardPluginChatDraftToWindow(window, input, surface, scope)
     }
   }
 }

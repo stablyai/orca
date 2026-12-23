@@ -15,6 +15,7 @@ import {
   pluginFrameMethodsFor,
   pluginHostApiMinorFor
 } from '../../../../../shared/plugins/workers/plugin-host-api'
+import { PLUGIN_CHAT_DRAFT_MAX_ATTACHMENT_BYTES } from '../../../../../shared/plugins/workers/plugin-host-api-chat-draft'
 import { PLUGIN_HOST_API_MAJOR } from '../../../../../shared/plugins/workers/plugin-host-api-major'
 import { getIntlLocale } from '@/i18n/i18n'
 import { currentPluginFrameTheme } from './plugin-panel-design-token-css'
@@ -111,17 +112,27 @@ export function createPluginFrameGestureGate(
 }
 
 const SAVE_AS_LIMITS = { maxBytes: PLUGIN_SAVE_AS_MAX_BYTES + 4096, maxMessages: 5, perMs: 10_000 }
+const CHAT_DRAFT_LIMITS = {
+  maxBytes: PLUGIN_CHAT_DRAFT_MAX_ATTACHMENT_BYTES + 1024 * 1024,
+  maxMessages: 5,
+  perMs: 10_000
+}
 const { maxBytes, maxMessages, perMs, maxDepth, maxObjects } = PLUGIN_DECLARATIVE_RENDER_LANE
 const RENDER_LIMITS = { maxBytes, maxMessages, perMs }
 export const PLUGIN_FRAME_RENDER_WALK_LIMITS = { maxDepth, maxObjects }
 
-export type PluginFrameLanes = { save: PanelMessageBudget; render: PanelMessageBudget }
+export type PluginFrameLanes = {
+  save: PanelMessageBudget
+  draft: PanelMessageBudget
+  render: PanelMessageBudget
+}
 
 export function createPluginFrameLanes(
   overrides: Partial<PluginFrameLanes> = {}
 ): PluginFrameLanes {
   return {
     save: overrides.save ?? createPanelMessageBudget(SAVE_AS_LIMITS),
+    draft: overrides.draft ?? createPanelMessageBudget(CHAT_DRAFT_LIMITS),
     render: overrides.render ?? createPanelMessageBudget(RENDER_LIMITS)
   }
 }
@@ -137,6 +148,9 @@ export function pluginFrameLaneFor(
   }
   if (data.kind === 'req' && data.method === PLUGIN_FRAME_USER_METHODS.saveAs) {
     return lanes.save
+  }
+  if (data.kind === 'req' && data.method === PLUGIN_FRAME_USER_METHODS.insertChatDraft) {
+    return lanes.draft
   }
   // Persisted and retained state rides with renders: values may exceed the 64 KiB general lane.
   if (

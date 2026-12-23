@@ -32,6 +32,14 @@ const drawnPanelSchema = lazyZodSchema(() =>
   })
 )
 
+const chatDraftOutcomeSchema = lazyZodSchema(() =>
+  z.object({
+    delivered: z.boolean(),
+    mode: z.enum(['draft', 'picker']),
+    attachmentsAttached: z.number().int().nonnegative()
+  })
+)
+
 /** The renderer's reply, checked before main captures a rect it names. */
 export const pluginViewReplySchema: z.ZodType<PluginViewReply> = lazyZodSchema(() =>
   z.union([
@@ -39,7 +47,8 @@ export const pluginViewReplySchema: z.ZodType<PluginViewReply> = lazyZodSchema((
       requestId: z.string().max(128),
       ok: z.literal(true),
       panel: drawnPanelSchema.optional(),
-      restored: z.boolean().optional()
+      restored: z.boolean().optional(),
+      draft: chatDraftOutcomeSchema.optional()
     }),
     z.object({
       requestId: z.string().max(128),

@@ -4,6 +4,19 @@ import * as stored from './plugin-host-api-storage-schemas'
 import { PLUGIN_PANEL_BRIDGE_API } from './plugin-host-api-panel-methods'
 import { PLUGIN_WORKER_ACTIONS_API } from './plugin-host-api-worker-actions'
 import { PLUGIN_EDITOR_TYPOGRAPHY_API } from './plugin-host-api-editor-typography'
+import { PLUGIN_CHAT_DRAFT_API } from './plugin-host-api-chat-draft'
+import {
+  filesSaveAsParams,
+  filesSaveAsResult,
+  shellOpenExternalParams,
+  shellOpenExternalResult
+} from './plugin-host-api-desktop-actions'
+export {
+  isPluginExternalUrl,
+  PLUGIN_EXTERNAL_URL_MAX_LENGTH,
+  PLUGIN_EXTERNAL_URL_PROTOCOLS,
+  PLUGIN_SAVE_AS_MAX_BYTES
+} from './plugin-host-api-desktop-actions'
 import {
   PLUGIN_TERMINAL_ID_MAX_LENGTH,
   pluginWorkspaceContextSchema
@@ -70,53 +83,9 @@ export {
 /** Frame methods that only run on a click or key press in the frame (`userActivation`). */
 export const PLUGIN_FRAME_USER_METHODS = {
   openExternal: 'shell.openExternal',
-  saveAs: 'files.saveAs'
+  saveAs: 'files.saveAs',
+  insertChatDraft: 'chat.insertDraft'
 } as const
-
-export const PLUGIN_EXTERNAL_URL_MAX_LENGTH = 8192
-export const PLUGIN_EXTERNAL_URL_PROTOCOLS: readonly string[] = ['http:', 'https:', 'mailto:']
-export const PLUGIN_SAVE_AS_MAX_BYTES = 64 * 1024 * 1024
-
-const shellOpenExternalParams = z.strictObject({
-  url: z
-    .string()
-    .min(1)
-    .max(PLUGIN_EXTERNAL_URL_MAX_LENGTH)
-    .refine(isPluginExternalUrl, 'url must be an http:, https: or mailto: URL')
-})
-/** `reason`, when not opened: the person said no, or nobody could be asked (Orca's window hidden). */
-const shellOpenExternalResult = z.object({
-  opened: z.boolean(),
-  reason: z.enum(['cancelled', 'consent-unavailable']).optional()
-})
-
-const saveAsDataSchema = z.union([
-  z.string().max(PLUGIN_SAVE_AS_MAX_BYTES),
-  // Why Uint8Array too: IPC between Orca's own processes may hand bytes over as a view.
-  z
-    .custom<ArrayBuffer | Uint8Array>(
-      (value) => value instanceof ArrayBuffer || value instanceof Uint8Array,
-      'data must be a string or ArrayBuffer'
-    )
-    .refine((value) => value.byteLength <= PLUGIN_SAVE_AS_MAX_BYTES, 'data exceeds 64 MiB')
-    // Names the type in the generated reference, which otherwise prints unrepresentable as JSON.
-    .meta({ type: 'ArrayBuffer' })
-])
-const filesSaveAsParams = z.strictObject({
-  suggestedName: z.string().min(1).max(255).optional(),
-  mimeType: z.string().min(1).max(255).optional(),
-  data: saveAsDataSchema
-})
-/** The chosen path never reaches the plugin; a cancelled dialog is a result, not an error. */
-const filesSaveAsResult = z.object({ status: z.enum(['saved', 'cancelled']) })
-
-export function isPluginExternalUrl(url: string): boolean {
-  try {
-    return PLUGIN_EXTERNAL_URL_PROTOCOLS.includes(new URL(url).protocol)
-  } catch {
-    return false
-  }
-}
 
 export const PLUGIN_HOST_API = {
   'workspace.readContext': spec({
@@ -288,7 +257,8 @@ export const PLUGIN_HOST_API = {
   }),
   ...PLUGIN_PANEL_BRIDGE_API,
   ...PLUGIN_WORKER_ACTIONS_API,
-  ...PLUGIN_EDITOR_TYPOGRAPHY_API
+  ...PLUGIN_EDITOR_TYPOGRAPHY_API,
+  ...PLUGIN_CHAT_DRAFT_API
 }
 
 export type PluginHostApi = typeof PLUGIN_HOST_API

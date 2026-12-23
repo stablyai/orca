@@ -86,4 +86,14 @@ describe('saveRequestedClipboardImage', () => {
       )
     }
   })
+
+  it('never reads the native clipboard when noClipboardFallback is true', async () => {
+    await expect(
+      saveRequestedClipboardImage(
+        { eventImageBytes: new Uint8Array([0, 1]), noClipboardFallback: true },
+        save
+      )
+    ).resolves.toBeNull()
+    expect(nativeClipboard.read).not.toHaveBeenCalled()
+  })
 })

@@ -35,9 +35,12 @@ export function useNativeChatGeneratedImageAttach(
             : nativeChatLocalAttachmentUnsupportedNotice()
         )
       }
+      const directEventImage = generated?.directEventImage === true
       // Read before the chip starts, so a failed read leaves no pending chip behind.
       // Bytes read ahead let a caller attaching several images start each one at once.
-      const png = generated?.png ?? new Uint8Array(await image.arrayBuffer())
+      const png = directEventImage
+        ? undefined
+        : (generated?.png ?? new Uint8Array(await image.arrayBuffer()))
       // The chip goes in at the caret like a paste, but never in place of selected words: a
       // selection left in the message box keeps them, and the chip goes after it.
       const editor = input()
@@ -57,9 +60,10 @@ export function useNativeChatGeneratedImageAttach(
           pendingId,
           false,
           undefined,
-          undefined,
+          directEventImage ? image : undefined,
           png,
-          generated?.fileName
+          generated?.fileName,
+          directEventImage
         ))
           ? pendingId
           : null

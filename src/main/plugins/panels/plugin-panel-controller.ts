@@ -175,7 +175,8 @@ export class PluginPanelController {
       {
         ...(origin.desktop ? { webContentsId: origin.callerWebContentsId } : {}),
         ...(origin.desktop && parsed.data.click ? { click: parsed.data.click } : {}),
-        panel: panelCaller(binding)
+        panel: panelCaller(binding),
+        sessionToken
       }
     )
   }

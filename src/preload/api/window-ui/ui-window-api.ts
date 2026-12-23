@@ -34,6 +34,8 @@ export type UiWindowApi = {
     fileName?: string
     /** Desktop only: the paste event's PNG as bytes (IPC cannot clone a Blob), saved before any native clipboard read. */
     eventImageBytes?: Uint8Array
+    /** Refuse instead of falling back to the OS clipboard when `eventImageBytes` cannot be decoded. */
+    noClipboardFallback?: boolean
   }) => Promise<string | null>
   /** Saves paste text on the execution host so the agent can read it. */
   savePastedTextAsFile: (args: {

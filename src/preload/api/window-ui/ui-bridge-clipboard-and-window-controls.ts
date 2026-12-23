@@ -118,6 +118,7 @@ export const uiClipboardAndWindowControlsApi = {
     /** The name `png` is saved under. */
     fileName?: string
     eventImageBytes?: Uint8Array
+    noClipboardFallback?: boolean
   }): Promise<string | null> => ipcRenderer.invoke('clipboard:saveImageAsTempFile', args),
   savePastedTextAsFile: (args: {
     text: string

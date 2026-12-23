@@ -291,7 +291,12 @@ export function NativeChatResolvedView({
 
   return (
     // Relative: a subagent sheet slides up over this pane.
-    <NativeChatSurface surface={surface} working={isWorking} className="relative">
+    <NativeChatSurface
+      surface={surface}
+      working={isWorking}
+      className="relative"
+      data-native-chat-worktree-id={fileLinkContext?.worktreeId}
+    >
       <NativeChatSubagentSheetLayer paneKey={paneKey} sessionKey={`${agent}:${sessionId ?? ''}`}>
         <NativeChatDockTranscript>
           <NativeChatSurfaceFindBar surface={surface} isVisible={isVisible} />

@@ -152,5 +152,10 @@ export type NativeChatComposerHandle = {
   ) => Promise<string | null>
 }
 
-/** An image Orca drew, read ahead: its PNG bytes, and the file name it is saved under. */
-export type NativeChatGeneratedImageBytes = { png?: Uint8Array; fileName?: string }
+/** An image Orca drew, or a direct image attachment (`directEventImage` bypasses the PNG-only
+ *  notes pipeline and never reads the OS clipboard). */
+export type NativeChatGeneratedImageBytes = {
+  png?: Uint8Array
+  fileName?: string
+  directEventImage?: boolean
+}

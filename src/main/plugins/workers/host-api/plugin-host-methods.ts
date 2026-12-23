@@ -200,6 +200,11 @@ function summarizeParams(method: string, params: unknown): string {
       const title = typeof record.title === 'string' ? record.title : ''
       return `titleChars=${title.length}`
     }
+    case 'chat.insertDraft': {
+      const quotes = Array.isArray(record.quotes) ? record.quotes.length : 0
+      const attachments = Array.isArray(record.attachments) ? record.attachments.length : 0
+      return `quotes=${quotes} attachments=${attachments} textChars=${textLength(record.text)} target=${String(record.target ?? 'active')}`
+    }
     case 'storage.set':
     case 'storage.delete':
     case 'secrets.set':

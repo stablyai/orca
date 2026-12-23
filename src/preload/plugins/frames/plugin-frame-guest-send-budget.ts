@@ -7,6 +7,7 @@
 export const PRELOAD_PLUGIN_FRAME_LANES = {
   /** Every ordinary message: the host's shared panel message cap. */
   shared: { maxBytes: 64 * 1024 + 1024 },
+  chatDraft: { method: 'chat.insertDraft', maxBytes: 10 * 1024 * 1024 + 1024 * 1024 },
   /** `files.saveAs` carries a whole file (64 MiB plus envelope). */
   saveAs: { method: 'files.saveAs', maxBytes: 64 * 1024 * 1024 + 4096 },
   /** `editor.applyEdit` carries a whole document (64 MiB plus envelope). */
@@ -70,7 +71,7 @@ function laneCap(message: unknown): { maxBytes: number; walk?: typeof DEFAULT_WA
     typeof message === 'object' && message !== null && 'method' in message ? message.method : null
   const event =
     typeof message === 'object' && message !== null && 'event' in message ? message.event : null
-  const { saveAs, edit, shared, render } = PRELOAD_PLUGIN_FRAME_LANES
+  const { saveAs, edit, chatDraft, shared, render } = PRELOAD_PLUGIN_FRAME_LANES
   if (typeof event === 'string' && render.events.includes(event)) {
     return { maxBytes: render.maxBytes, walk: render }
   }
@@ -80,7 +81,9 @@ function laneCap(message: unknown): { maxBytes: number; walk?: typeof DEFAULT_WA
         ? saveAs.maxBytes
         : method === edit.method
           ? edit.maxBytes
-          : shared.maxBytes
+          : method === chatDraft.method
+            ? chatDraft.maxBytes
+            : shared.maxBytes
   }
 }
 
