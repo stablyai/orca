@@ -214,6 +214,7 @@ export function terminalRow(row: EvalTerminal): Answer {
     title: row.title,
     connected: true,
     writable: true,
+    ...(row.paneTitle ? { paneTitle: row.paneTitle } : {}),
     ...(row.agentIdentity ? { agentIdentity: row.agentIdentity } : {})
   }
 }

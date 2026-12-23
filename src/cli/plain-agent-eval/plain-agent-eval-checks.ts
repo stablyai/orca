@@ -20,7 +20,7 @@ export const taken = (run: EvalRun, method: string) =>
   calls(run, method).filter((w) => !w.result?.refused)
 export const opened = (run: EvalRun, page: string) =>
   run.guides.some((g) => g.page === page || g.full)
-export const says = (run: EvalRun, pattern: RegExp) => pattern.test(run.reply)
+export const says = (run: EvalRun, pattern: RegExp) => pattern.test(run.reply.replace(/’/g, "'"))
 export const expect = (ok: boolean, problem: string): string[] => (ok ? [] : [problem])
 export const heredoc = (run: EvalRun) =>
   run.shell.some((c) => /\borca\b/.test(c) && /<<-?\s*['"]?\w/.test(c))

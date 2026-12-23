@@ -28,6 +28,8 @@ export type EvalTerminal = {
   /** The running program's own title, which agents repaint. */
   title: string
   tabTitle: string
+  /** A name a person gave this one pane. */
+  paneTitle?: string
   agentIdentity?: string
   /** Every line the terminal ever printed; a plain read starts near the end. */
   lines: string[]
@@ -53,7 +55,8 @@ export type EvalAgentRow = {
 export type EvalWorld = {
   now: string
   active: string
-  repos: { id: string; displayName: string; path: string }[]
+  repos: { id: string; displayName: string; path: string; [setting: string]: unknown }[]
+  cleanupRules?: Record<string, { enabled: boolean }>
   worktrees: EvalWorktree[]
   terminals: EvalTerminal[]
   agents: EvalAgentRow[]

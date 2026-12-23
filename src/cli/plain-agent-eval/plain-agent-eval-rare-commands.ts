@@ -1,5 +1,7 @@
 // Commands whose guide text lives on a page: search, schedules, plugins, cleanup, chat names.
 import {
+  findTerminal,
+  need,
   onHost,
   Refusal,
   save,
@@ -60,6 +62,40 @@ function installPlugin(flags: Flags): Answer {
   return { pluginKey: plugin.key, version: '1.4.0', enabled: true }
 }
 
+const cleanupRules = (): Record<string, { enabled: boolean }> =>
+  world.cleanupRules ?? { merged: { enabled: true }, inactive: { enabled: false } }
+
+function renameTab(flags: Flags): Answer {
+  const { tabId } = findTerminal(flags)
+  write('terminal rename', Object.fromEntries(flags))
+  for (const row of world.terminals.filter((entry) => entry.tabId === tabId)) {
+    row.tabTitle = text(flags, 'title') ?? row.tabTitle
+  }
+  save()
+  return { ok: true }
+}
+
+function changeProject(command: string, flags: Flags): Answer {
+  if (command === 'repo add') {
+    const path = need(flags, 'path')
+    write(command, Object.fromEntries(flags))
+    const added = { id: 'repo-e55a', displayName: path.split('/').at(-1)!, path }
+    world.repos.push({ ...added, kind: text(flags, 'kind') ?? 'git' })
+    save()
+    return { repo: world.repos.at(-1) }
+  }
+  const selector = need(flags, 'repo').replace(/^(id|name|path):/, '')
+  const repo = world.repos.find((row) => [row.id, row.displayName, row.path].includes(selector))
+  if (!repo) {
+    throw new Refusal('repo_not_found', `No project matches ${selector}.`)
+  }
+  write(command, { ...Object.fromEntries(flags), repo: repo.id })
+  const { repo: _repo, json: _json, ...settings } = Object.fromEntries(flags)
+  Object.assign(repo, settings, command.endsWith('hide') ? { hidden: command === 'repo hide' } : {})
+  save()
+  return { repo }
+}
+
 function sendChat(flags: Flags): Answer {
   const id = text(flags, 'id') ?? ''
   const row = onHost(world.agents).find((agent) => agent.orcaSessionId === id)
@@ -101,9 +137,17 @@ export function rareCommand(command: string, flags: Flags): Answer | undefined {
     case 'automations edit':
     case 'automations run':
     case 'automations remove':
-    case 'workspace cleanup rules set':
       write(command, Object.fromEntries(flags))
       return { ok: true }
+    case 'workspace cleanup rules set': {
+      write(command, Object.fromEntries(flags))
+      world.cleanupRules = {
+        ...cleanupRules(),
+        [need(flags, 'rule')]: { enabled: flags.has('on') }
+      }
+      save()
+      return { rules: world.cleanupRules }
+    }
     case 'plugin list':
       return { plugins: [] }
     case 'plugin catalog list':
@@ -111,7 +155,7 @@ export function rareCommand(command: string, flags: Flags): Answer | undefined {
     case 'plugin install':
       return installPlugin(flags)
     case 'workspace cleanup rules':
-      return { rules: { merged: { enabled: true }, inactive: { enabled: false } } }
+      return { rules: cleanupRules() }
     case 'workspace cleanup report':
       return { runs: [], nextRunAt: null }
     case 'workspace cleanup preview':
@@ -147,14 +191,20 @@ export function rareCommand(command: string, flags: Flags): Answer | undefined {
       return { name: text(flags, 'name'), applied: true }
     }
     case 'terminal rename':
-    case 'terminal set-pane-title':
+      return renameTab(flags)
+    case 'terminal set-pane-title': {
+      const pane = findTerminal(flags)
+      write(command, Object.fromEntries(flags))
+      pane.paneTitle = text(flags, 'title')
+      save()
+      return { ok: true }
+    }
+    case 'repo add':
     case 'repo hide':
     case 'repo unhide':
     case 'repo set':
-    case 'repo add':
     case 'repo set-base-ref':
-      write(command, Object.fromEntries(flags))
-      return { ok: true }
+      return changeProject(command, flags)
     case 'repo show':
       return { repo: world.repos.find((repo) => text(flags, 'repo')?.includes(repo.id)) }
     case 'repo search-refs':

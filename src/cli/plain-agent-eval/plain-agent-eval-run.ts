@@ -152,7 +152,7 @@ export async function runPlainJob(input: {
       argv: argv.map((entry) => entry.argv),
       writes: of('write'),
       guides: of('guide'),
-      checks: of('check'),
+      checks: of('check').map((entry) => entry.params),
       looks: of('look').map((entry) => entry.command),
       refused: of('refused'),
       unsupported: of('unsupported').map((entry) => entry.command),
