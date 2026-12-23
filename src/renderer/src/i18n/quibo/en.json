@@ -5150,9 +5150,20 @@
         "members": "Members & roles",
         "group": "Organisation",
         "windowTitle": "Settings",
-        "switch": "Which settings",
-        "appSettings": "App settings",
-        "close": "Close settings"
+        "close": "Close settings",
+        "secrets": "Secrets",
+        "secretsIntro": "Each app keeps its own secrets. Open an app to see or change them. Quibo has no secrets that apply to the whole organisation.",
+        "noApps": "This organisation has no apps yet.",
+        "directoryUnread": "Could not read this from the engine.",
+        "membersNotShared": "The engine did not share its members. It may be too old, or your role may not see them.",
+        "workflowsNotShared": "The engine did not share its workflows. It may be too old, or your role may not see them.",
+        "overviewKeywords": "auto-start engine address AI account",
+        "membersKeywords": "people permissions",
+        "workflowsKeywords": "steps approval",
+        "secretsKeywords": "apps environment variables",
+        "integrationsKeywords": "Notion token",
+        "remoteHostsKeywords": "computers CPU RAM",
+        "budgetsKeywords": "costs usage"
       },
       "onboarding": {
         "claudeUnreadable": "Could not read the accounts of {{computer}}.",

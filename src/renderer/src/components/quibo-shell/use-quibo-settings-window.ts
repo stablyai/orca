@@ -1,6 +1,9 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { leaveSettingsThen } from '@/components/settings/page/settings-leave-guard'
-import type { SettingsNavTarget } from '@/components/settings/navigation/settings-navigation-types'
+import type {
+  SettingsNavigationTarget,
+  SettingsNavTarget
+} from '@/components/settings/navigation/settings-navigation-types'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -9,19 +12,18 @@ import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host
 export type QuiboOpenSettings = (pane?: SettingsNavTarget) => void
 export type QuiboOrgPageId =
   | 'overview'
+  | 'members'
+  | 'workflows'
+  | 'secrets'
   | 'integrations'
   | 'remote-hosts'
   | 'budgets'
-  | 'workflows'
-  | 'members'
 
 export type QuiboSettingsWindowState = {
   /** Follows Orca's `activeView`, so its own shortcuts and links open and close the window too. */
   open: boolean
   /** Null shows the app settings. */
   orgPage: QuiboOrgPageId | null
-  /** Settings was shown since the window opened, so it stays mounted with any unsaved edits. */
-  appVisited: boolean
   openSettings: QuiboOpenSettings
   openOrgPage: (page: QuiboOrgPageId) => void
   /** Back to the app settings page that was last on screen. */
@@ -53,19 +55,18 @@ export function useQuiboSettingsWindow(
   hasOrganisation: boolean
 ): QuiboSettingsWindowState {
   const open = useAppStoreKey('activeView', (activeView) => activeView === 'settings')
-  const hasNavTarget = useAppStoreKey('settingsNavigationTarget', (pending) => pending !== null)
+  const navTarget = useAppStoreKey('settingsNavigationTarget')
   const [orgPage, setOrgPage] = useState<QuiboOrgPageId | null>(null)
-  const [appVisited, setAppVisited] = useState(false)
+  /** Only puts the app settings behind an organisation page on the selected computer. */
+  const [backgroundTarget, setBackgroundTarget] = useState<SettingsNavigationTarget | null>(null)
   const openerRef = useRef<HTMLElement | null>(null)
   /** Later computer changes must not move the page the person is on. */
   const hostChosenRef = useRef(false)
 
   // A link to a settings page wins over the organisation page on screen.
-  if (open && orgPage !== null && (hasNavTarget || !hasOrganisation)) {
+  const linked = navTarget !== null && navTarget !== backgroundTarget
+  if (open && orgPage !== null && (linked || !hasOrganisation)) {
     setOrgPage(null)
-  }
-  if (open && orgPage === null && !appVisited) {
-    setAppVisited(true)
   }
 
   useLayoutEffect(() => {
@@ -75,7 +76,7 @@ export function useQuiboSettingsWindow(
   }, [open])
   // Settings opened by Orca's shortcut names no page; keep it on the selected computer.
   useLayoutEffect(() => {
-    if (!open || !appVisited) {
+    if (!open) {
       hostChosenRef.current = false
       return
     }
@@ -83,7 +84,7 @@ export function useQuiboSettingsWindow(
       appStoreActions.openSettingsTarget({ pane: 'general', repoId: null, hostScope: target })
     }
     hostChosenRef.current = true
-  }, [open, appVisited, target])
+  }, [open, target])
 
   const openSettings = useCallback<QuiboOpenSettings>(
     (pane = 'general') => {
@@ -96,14 +97,23 @@ export function useQuiboSettingsWindow(
     },
     [target]
   )
-  const openOrgPage = useCallback((page: QuiboOrgPageId) => {
-    if (!isOpen()) {
-      openerRef.current = findOpener()
-      appStoreActions.clearSettingsTarget()
-      appStoreActions.openSettingsPage()
-    }
-    setOrgPage(page)
-  }, [])
+  const openOrgPage = useCallback(
+    (page: QuiboOrgPageId) => {
+      if (!isOpen()) {
+        openerRef.current = findOpener()
+        const behind: SettingsNavigationTarget = {
+          pane: 'general',
+          repoId: null,
+          hostScope: target
+        }
+        setBackgroundTarget(behind)
+        appStoreActions.openSettingsTarget(behind)
+        appStoreActions.openSettingsPage()
+      }
+      setOrgPage(page)
+    },
+    [target]
+  )
   const showAppSettings = useCallback(() => setOrgPage(null), [])
   const requestClose = useCallback((then?: () => void) => {
     if (!isOpen()) {
@@ -117,7 +127,6 @@ export function useQuiboSettingsWindow(
   const onClosed = useCallback((event: Event) => {
     event.preventDefault()
     setOrgPage(null)
-    setAppVisited(false)
     const opener = openerRef.current
     openerRef.current = null
     const fallback = document.querySelector<HTMLElement>('[data-testid="quibo-personal-menu"]')
@@ -129,7 +138,6 @@ export function useQuiboSettingsWindow(
   return {
     open,
     orgPage,
-    appVisited,
     openSettings,
     openOrgPage,
     showAppSettings,

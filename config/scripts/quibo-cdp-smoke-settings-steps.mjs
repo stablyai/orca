@@ -11,6 +11,9 @@ export const SETTINGS_STEPS = [
     text: 'Remote Quibo servers'
   },
   { name: 'Organisation Overview', kind: 'org-page', id: 'overview', text: 'Engine online' },
+  { name: 'Organisation Members', kind: 'org-page', id: 'members', text: 'Ada Sample' },
+  { name: 'Organisation Workflows', kind: 'org-page', id: 'workflows', text: 'implement' },
+  { name: 'Organisation Secrets', kind: 'org-page', id: 'secrets', text: 'acme-web' },
   { name: 'Organisation Integrations', kind: 'org-page', id: 'integrations', text: 'Notion for' },
   { name: 'Organisation Remote hosts', kind: 'org-page', id: 'remote-hosts', text: 'build box 1' },
   { name: 'Organisation Budgets', kind: 'org-page', id: 'budgets', text: 'Used this week' },
@@ -20,6 +23,7 @@ export const SETTINGS_STEPS = [
 
 const PERSONAL_MENU = '[data-testid="quibo-personal-menu"]'
 const WINDOW = '[data-testid="quibo-settings-window"]'
+const SIDEBAR = `${WINDOW} [data-settings-sidebar]`
 const SHELL_BEHIND = `document.querySelector('[data-quibo-shell] main')`
 
 const pause = `new Promise((resolve) => setTimeout(resolve, ${POLL_MS}))`
@@ -54,19 +58,18 @@ function appPage({ id, text }) {
 }
 
 function orgPage({ id, text }) {
-  const row = `document.querySelector('${WINDOW} [data-testid="quibo-org-page-${id}"]')`
+  const row = `document.querySelector('${SIDEBAR} [data-testid="quibo-org-page-${id}"]')`
   return {
-    targetPending: `document.querySelector('${WINDOW}') ? null : 'the window is not open'`,
-    click: `(async () => {
-      if (!${row}) {
-        document.querySelector('${WINDOW} [role="radio"][aria-checked="false"]')?.click()
-        await ${pause}
-      }
-      ${row}?.click()
-      return Boolean(${row})
+    targetPending: `${row} ? null : 'not in the settings sidebar'`,
+    click: `(() => {
+      ${row}.click()
+      return true
     })()`,
     screenPending: `(() => {
-      if (${row}?.getAttribute('aria-current') !== 'page') return 'did not become selected'
+      const current = [...document.querySelectorAll('${SIDEBAR} [aria-current="page"]')]
+      if (current.length !== 1 || current[0] !== ${row}) return 'is not the only selected page'
+      const back = document.querySelector('${SIDEBAR} > div:first-child')
+      if (back.checkVisibility()) return 'Back to app is visible'
       const page = document.querySelector('${WINDOW} [data-testid="quibo-org-page"]')
       return page?.innerText.includes(${JSON.stringify(text)}) ? null : 'page not rendered'
     })()`

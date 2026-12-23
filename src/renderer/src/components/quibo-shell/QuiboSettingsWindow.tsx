@@ -1,17 +1,20 @@
 import type React from 'react'
-import { useEffect, useMemo, useState } from 'react'
-import { GitBranch, Info, Plug, Server, Users, Wallet, X, type LucideIcon } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { ChevronRight, X } from 'lucide-react'
 import { DismissableLayer } from 'radix-ui/internal'
-import { SettingsSegmentedControl } from '@/components/settings/form-controls/SettingsSegmentedControl'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { QuiboOrgSummary } from '../../../../shared/quibo/control-room-types'
+import type { QuiboOrgApps } from './quibo-org-apps'
 import { pipelineComputers } from './quibo-pipeline-computers'
 import { QUIBO_SHELL_THEME_VARS } from './quibo-shell-types'
+import { QuiboOrgDirectoryPage } from './QuiboOrgDirectoryPage'
 import { QuiboOrgOverviewPage } from './QuiboOrgOverviewPage'
 import {
   QuiboOrgBudgetsPage,
@@ -20,6 +23,14 @@ import {
   QuiboOrgRemoteHostsPage,
   QuiboOrgWorkflowsPage
 } from './QuiboOrgPages'
+import { QuiboOrgSecretsPage } from './QuiboOrgSecretsPage'
+import { QuiboSettingsOrgNav, quiboOrgNavPages, searchOrgNavPages } from './QuiboSettingsOrgNav'
+import {
+  closeOrcaSettingsSheet,
+  isOrcaSettingsSearch,
+  opensOrcaSettingsPage,
+  useQuiboOrcaSettingsSidebar
+} from './use-quibo-orca-settings-sidebar'
 import { useQuiboOrgFacts } from './use-quibo-org-facts'
 import type { useQuiboOrgNotion } from './use-quibo-org-notion'
 import type { QuiboOrgPageId, QuiboSettingsWindowState } from './use-quibo-settings-window'
@@ -29,24 +40,27 @@ type WindowProps = {
   window: QuiboSettingsWindowState
   state: QuiboShellState
   notion: ReturnType<typeof useQuiboOrgNotion>
+  apps: QuiboOrgApps
   settingsSlot: React.ReactNode
   onOpenCosts: () => void
+  onOpenAppSecrets: (appId: string) => void
 }
 
-type OrgPage = { id: QuiboOrgPageId; icon: LucideIcon; label: string; content: React.ReactNode }
-
-function OrganisationPages({
-  org,
-  page,
-  window: { openOrgPage, openSettings, requestClose },
-  state,
-  notion,
-  onOpenCosts
-}: Omit<WindowProps, 'settingsSlot'> & {
+type OrgPageProps = Omit<WindowProps, 'settingsSlot'> & {
   org: QuiboOrgSummary
   page: QuiboOrgPageId
-}): React.JSX.Element {
-  const t = useTranslate()
+}
+
+function OrgPageContent({
+  org,
+  page,
+  window: { openSettings, requestClose },
+  state,
+  notion,
+  apps,
+  onOpenCosts,
+  onOpenAppSecrets
+}: OrgPageProps): React.JSX.Element {
   const { activeComputer, snapshot, fleet } = state
   const computers = useMemo(
     () => pipelineComputers({ activeComputer, activeOrg: org, snapshot, fleet }),
@@ -54,25 +68,32 @@ function OrganisationPages({
   )
   const entry = computers.find((computer) => computer.state === 'ready') ?? computers[0]
   const facts = useQuiboOrgFacts(entry, org.name, true)
-  const directory = facts.directory?.status === 'ready' ? facts.directory : null
-  const pages: OrgPage[] = [
-    {
-      id: 'overview',
-      icon: Info,
-      label: t('quibo.shell.orgPages.overview', 'Overview'),
-      content: <QuiboOrgOverviewPage org={org} entry={entry} facts={facts} />
-    },
-    {
-      id: 'integrations',
-      icon: Plug,
-      label: t('quibo.shell.orgMenu.integrations', 'Integrations'),
-      content: <QuiboOrgIntegrationsPage org={org} target={state.target} notion={notion} />
-    },
-    {
-      id: 'remote-hosts',
-      icon: Server,
-      label: t('quibo.shell.orgMenu.remoteHosts', 'Remote hosts'),
-      content: (
+  switch (page) {
+    case 'overview':
+      return <QuiboOrgOverviewPage org={org} entry={entry} facts={facts} />
+    case 'members':
+      return (
+        <QuiboOrgDirectoryPage entry={entry} directory={facts.directory} part="members">
+          {(members) => <QuiboOrgMembersPage members={members} />}
+        </QuiboOrgDirectoryPage>
+      )
+    case 'workflows':
+      return (
+        <QuiboOrgDirectoryPage entry={entry} directory={facts.directory} part="workflows">
+          {(workflows) => <QuiboOrgWorkflowsPage workflows={workflows} />}
+        </QuiboOrgDirectoryPage>
+      )
+    case 'secrets':
+      return (
+        <QuiboOrgSecretsPage
+          apps={apps}
+          onOpenApp={(appId) => requestClose(() => onOpenAppSecrets(appId))}
+        />
+      )
+    case 'integrations':
+      return <QuiboOrgIntegrationsPage org={org} target={state.target} notion={notion} />
+    case 'remote-hosts':
+      return (
         <QuiboOrgRemoteHostsPage
           org={org}
           state={state}
@@ -80,82 +101,110 @@ function OrganisationPages({
           onOpenRemoteHosts={() => openSettings('servers')}
         />
       )
-    },
-    {
-      id: 'budgets',
-      icon: Wallet,
-      label: t('quibo.shell.orgMenu.budgets', 'Budgets'),
-      content: (
+    case 'budgets':
+      return (
         <QuiboOrgBudgetsPage
           org={org}
           computers={computers}
           onOpenCosts={() => requestClose(onOpenCosts)}
         />
       )
-    }
-  ]
-  if (directory?.workflows) {
-    pages.push({
-      id: 'workflows',
-      icon: GitBranch,
-      label: t('quibo.shell.orgPages.workflows', 'Workflows'),
-      content: <QuiboOrgWorkflowsPage workflows={directory.workflows} />
-    })
   }
-  if (directory?.members) {
-    pages.push({
-      id: 'members',
-      icon: Users,
-      label: t('quibo.shell.orgPages.members', 'Members & roles'),
-      content: <QuiboOrgMembersPage members={directory.members} />
-    })
-  }
-  const shown = pages.find(({ id }) => id === page) ?? pages[0]
+}
+
+/** Covers Orca's page beside the sidebar, which stays mounted with its unsaved edits. */
+function OrgPage({ label, ...props }: OrgPageProps & { label: string }): React.JSX.Element {
   return (
-    <div className="flex min-h-0 flex-1 flex-col @3xl:flex-row">
-      <nav
-        aria-label={org.name}
-        className="flex shrink-0 gap-0.5 overflow-x-auto border-b border-worktree-sidebar-border bg-worktree-sidebar p-2 scrollbar-sleek @3xl:w-64 @3xl:flex-col @3xl:overflow-y-auto @3xl:border-r @3xl:border-b-0 @3xl:p-3"
-      >
-        <p className="hidden truncate px-3 pb-1 text-xs font-medium text-worktree-sidebar-foreground/65 @3xl:block">
-          {t('quibo.shell.orgPages.group', 'Organisation')}
-        </p>
-        {pages.map(({ id, icon: Icon, label }) => (
-          <button
-            key={id}
-            type="button"
-            data-testid={`quibo-org-page-${id}`}
-            aria-current={id === shown.id ? 'page' : undefined}
-            onClick={() => openOrgPage(id)}
-            className={cn(
-              'flex min-h-8 shrink-0 items-center gap-2 rounded-md px-3 py-1 text-left text-[13px] leading-5 whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring @3xl:w-full',
-              id === shown.id
-                ? 'bg-worktree-sidebar-accent font-medium text-worktree-sidebar-accent-foreground'
-                : 'text-worktree-sidebar-foreground/80 hover:bg-worktree-sidebar-accent/70 hover:text-worktree-sidebar-foreground'
-            )}
-          >
-            <Icon
-              className={cn(
-                'size-4 shrink-0',
-                id !== shown.id && 'text-worktree-sidebar-foreground/65'
-              )}
-            />
-            {label}
-          </button>
-        ))}
-      </nav>
-      <section
-        key={shown.id}
-        data-testid="quibo-org-page"
-        aria-label={shown.label}
-        className="min-h-0 min-w-0 flex-1 overflow-y-auto bg-background px-4 py-6 scrollbar-sleek @3xl:px-8"
+    <section
+      data-testid="quibo-org-page"
+      aria-label={label}
+      className="absolute inset-0 flex flex-col bg-background @min-[816px]:left-64"
+    >
+      <div className="flex h-12 shrink-0 items-center gap-2 pr-14 pl-14 text-[13px] @min-[816px]:pl-4">
+        <span className="min-w-0 truncate text-muted-foreground" title={props.org.name}>
+          {props.org.name}
+        </span>
+        <ChevronRight aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+        <span className="shrink-0 font-medium">{label}</span>
+      </div>
+      <div
+        key={props.page}
+        className="min-h-0 flex-1 overflow-y-auto px-4 pt-6 pb-24 scrollbar-sleek @min-[816px]:px-8"
       >
         <div className="mx-auto flex max-w-[720px] flex-col gap-6">
-          <h2 className="text-lg font-semibold">{shown.label}</h2>
-          {shown.content}
+          <h2 className="text-lg font-semibold">{label}</h2>
+          <OrgPageContent key={props.org.name} {...props} />
         </div>
-      </section>
-    </div>
+      </div>
+    </section>
+  )
+}
+
+/** One sidebar: the organisation's pages, then Orca's own. */
+function SettingsPages({ settingsSlot, ...props }: WindowProps): React.JSX.Element {
+  const t = useTranslate()
+  const { orgPage, openOrgPage, showAppSettings } = props.window
+  const org = props.state.activeOrg
+  const slotRef = useRef<HTMLDivElement>(null)
+  const query = useAppStoreKey('settingsSearchInputQuery')
+  const searching = query.trim() !== ''
+  const pages = useMemo(() => quiboOrgNavPages(t), [t])
+  const listed = !org ? [] : searching ? searchOrgNavPages(pages, query) : pages
+  const shown = org ? pages.find(({ id }) => id === orgPage) : undefined
+  const navHost = useQuiboOrcaSettingsSidebar(slotRef, {
+    orgPageShown: shown !== undefined,
+    orgPageFound: searching && listed.length > 0
+  })
+  const openPage = (page: QuiboOrgPageId): void => {
+    openOrgPage(page)
+    closeOrcaSettingsSheet()
+  }
+  return (
+    <>
+      <div
+        ref={slotRef}
+        onClickCapture={({ target }) => {
+          if (opensOrcaSettingsPage(target, searching)) {
+            showAppSettings()
+          }
+        }}
+        onKeyDown={(event) => {
+          if (
+            event.key !== 'Enter' ||
+            event.nativeEvent.isComposing ||
+            !isOrcaSettingsSearch(event.target)
+          ) {
+            return
+          }
+          // Orca takes the key only when it opens a result of its own.
+          if (event.defaultPrevented) {
+            showAppSettings()
+          } else if (searching && listed.length > 0) {
+            event.preventDefault()
+            openPage(listed[0].id)
+          }
+        }}
+        className={cn(
+          // The window's own close button covers Orca's.
+          '@container relative isolate flex min-h-0 flex-1 flex-col [&_[data-settings-card]>header>button:last-child]:invisible',
+          // Hidden, not inert: Orca's button for the sidebar in a narrow window stays usable.
+          shown &&
+            '[&_[data-settings-card]]:invisible [&_[data-settings-card]>header>button[aria-haspopup=dialog]]:visible [&_[data-settings-card]>header>button[aria-haspopup=dialog]]:z-10'
+        )}
+      >
+        {settingsSlot}
+        {org && shown ? <OrgPage {...props} org={org} page={shown.id} label={shown.label} /> : null}
+      </div>
+      {createPortal(
+        <QuiboSettingsOrgNav
+          pages={listed}
+          current={shown?.id ?? null}
+          searching={searching}
+          onOpen={openPage}
+        />,
+        navHost
+      )}
+    </>
   )
 }
 
@@ -187,19 +236,16 @@ function EscapeReachesContent({
 // These float above every window; using one is not a click outside.
 const FLOATING = '[data-sonner-toaster], [data-dictation-pill]'
 
-/** Orca's Settings and the organisation's own pages, over the screen that stays mounted behind. */
+/** Orca's Settings with the organisation's own pages, over the screen that stays mounted behind. */
 export function QuiboSettingsWindow(props: WindowProps): React.JSX.Element {
   const t = useTranslate()
-  const { window: settings, state, settingsSlot } = props
-  const { open, orgPage, appVisited, openOrgPage, showAppSettings, requestClose, onClosed } =
-    settings
-  const org = state.activeOrg
+  const { open, requestClose, onClosed } = props.window
   const onEscape = (event: KeyboardEvent): void => {
     if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) {
       return
     }
     event.preventDefault()
-    if (orgPage === null && useAppStore.getState().settingsSearchInputQuery) {
+    if (useAppStore.getState().settingsSearchInputQuery) {
       appStoreActions.setSettingsSearchQuery('')
       return
     }
@@ -212,7 +258,7 @@ export function QuiboSettingsWindow(props: WindowProps): React.JSX.Element {
         showCloseButton={false}
         aria-describedby={undefined}
         data-testid="quibo-settings-window"
-        className="@container dark flex h-[calc(100dvh-1rem)] max-w-[calc(100vw-1rem)] flex-col overflow-hidden sm:h-[calc(100dvh-4rem)] sm:max-h-[900px] sm:w-[calc(100vw-4rem)] sm:max-w-[1180px]"
+        className="dark flex h-[calc(100dvh-1rem)] max-w-[calc(100vw-1rem)] flex-col overflow-hidden sm:h-[calc(100dvh-4rem)] sm:max-h-[900px] sm:w-[calc(100vw-4rem)] sm:max-w-[1180px]"
         style={QUIBO_SHELL_THEME_VARS as React.CSSProperties}
         onKeyDown={(event) => onEscape(event.nativeEvent)}
         onInteractOutside={(event) => {
@@ -226,61 +272,18 @@ export function QuiboSettingsWindow(props: WindowProps): React.JSX.Element {
         <DialogTitle className="sr-only">
           {t('quibo.shell.orgPages.windowTitle', 'Settings')}
         </DialogTitle>
-        <div className="flex h-12 shrink-0 items-center gap-3 border-b border-border px-3">
-          {org ? (
-            <SettingsSegmentedControl
-              ariaLabel={t('quibo.shell.orgPages.switch', 'Which settings')}
-              size="sm"
-              value={orgPage === null ? 'app' : 'organisation'}
-              onChange={(next) => (next === 'app' ? showAppSettings() : openOrgPage('overview'))}
-              options={[
-                {
-                  value: 'organisation',
-                  label: (
-                    <span className="block max-w-40 truncate @3xl:max-w-80" title={org.name}>
-                      {org.name}
-                    </span>
-                  )
-                },
-                {
-                  value: 'app',
-                  label: (
-                    <span className="whitespace-nowrap">
-                      {t('quibo.shell.orgPages.appSettings', 'App settings')}
-                    </span>
-                  )
-                }
-              ]}
-            />
-          ) : null}
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            className="ml-auto"
-            data-testid="quibo-settings-close"
-            aria-label={t('quibo.shell.orgPages.close', 'Close settings')}
-            onClick={() => requestClose()}
-          >
-            <X />
-          </Button>
-        </div>
-        {org && orgPage !== null ? (
-          <OrganisationPages key={org.name} {...props} org={org} page={orgPage} />
-        ) : null}
-        {appVisited ? (
-          // Stays mounted behind the organisation pages, so unsaved edits and their guard survive.
-          <div
-            inert={orgPage !== null}
-            className={cn(
-              // The window has its own close button in the same corner.
-              'min-h-0 flex-1 flex-col [&_[data-settings-card]>header>button:last-child]:hidden',
-              orgPage === null ? 'flex' : 'hidden'
-            )}
-          >
-            {settingsSlot}
-          </div>
-        ) : null}
+        <SettingsPages {...props} />
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          className="absolute top-2 right-3 z-10"
+          data-testid="quibo-settings-close"
+          aria-label={t('quibo.shell.orgPages.close', 'Close settings')}
+          onClick={() => requestClose()}
+        >
+          <X />
+        </Button>
       </DialogContent>
     </Dialog>
   )

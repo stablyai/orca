@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import { defineFixture, type ComponentFixture } from '../../component-fixtures/component-fixture'
 import type {
   QuiboOrgDirectory,
@@ -7,6 +8,7 @@ import type {
 } from '../../../../shared/quibo/control-room-types'
 import type { QuiboAutoStart } from '../../../../shared/quibo/auto-start'
 import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
+import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
 import { appStoreActions } from '@/store/actions'
 import { QuiboShell } from './QuiboShell'
 import {
@@ -21,12 +23,24 @@ import {
 } from './quibo-shell.test-fixture'
 import type { QuiboOrgPageId } from './use-quibo-settings-window'
 
+const Settings = lazy(() => import('@/components/settings/Settings'))
+
 const ACME: QuiboOrgSummary = { ...ORG, stableId: 'org-a1' }
 
 const ACME_SNAPSHOT: QuiboOrgSnapshot = {
   ...SNAPSHOT,
   org: ACME,
   unread: [],
+  projects: [
+    {
+      id: 'shop',
+      name: 'shop',
+      branch: null,
+      liveSessions: 0,
+      repo: { remote: 'git.acme.example/acme/shop', path: null }
+    },
+    { id: 'warehouse', name: 'warehouse', branch: null, liveSessions: 0 }
+  ],
   machines: [
     {
       id: 'studio',
@@ -120,32 +134,40 @@ function settingsWindow(
   return defineFixture({
     width,
     store: { settings: getDefaultSettings('/home/fixture') },
-    setup: stubShell(
-      async () => orgs,
-      { ...ACME_SNAPSHOT, org: orgs[0], actorKind: 'person', actorRole },
-      HEALTH,
-      {
-        'quibo.getOrgDirectory': directory,
-        'quibo.getAutoStart': autoStart ?? new Promise(() => {}),
-        'quibo.getUsage': USAGE,
-        'accounts.list': ACCOUNTS,
-        'notion.status': { connected: false, workspace: null, scope: 'own' }
-      },
-      {
-        ...FACTORY_SETTINGS,
-        values: { ...FACTORY_SETTINGS.values, organisations: saved ? JSON.stringify(SAVED) : '' }
-      }
-    ),
+    setup: () => {
+      const { speech } = window.api
+      Object.assign(window.api, { speech: { ...speech, getModelStates: async () => [] } })
+      stubShell(
+        async () => orgs,
+        { ...ACME_SNAPSHOT, org: orgs[0], actorKind: 'person', actorRole },
+        HEALTH,
+        {
+          'quibo.getOrgDirectory': directory,
+          'quibo.getAutoStart': autoStart ?? new Promise(() => {}),
+          'quibo.getUsage': USAGE,
+          'accounts.list': ACCOUNTS,
+          'notion.status': { connected: false, workspace: null, scope: 'own' }
+        },
+        {
+          ...FACTORY_SETTINGS,
+          values: { ...FACTORY_SETTINGS.values, organisations: saved ? JSON.stringify(SAVED) : '' }
+        }
+      )()
+    },
     interact,
     render: () => (
       <div className="flex h-[800px]">
-        <QuiboShell
-          renderTerminalSlot={() => null}
-          automationsSlot={null}
-          settingsSlot={
-            <div className="p-6 text-sm text-muted-foreground">Orca&apos;s Settings</div>
-          }
-        />
+        <ConfirmationDialogProvider>
+          <QuiboShell
+            renderTerminalSlot={() => null}
+            automationsSlot={null}
+            settingsSlot={
+              <Suspense>
+                <Settings />
+              </Suspense>
+            }
+          />
+        </ConfirmationDialogProvider>
       </div>
     )
   })
@@ -177,7 +199,7 @@ const openPage =
 
 export const overHome = settingsWindow(async () => {
   await openMenuItem('Org settings')
-  await waitFor('[data-testid="quibo-org-page-members"]')
+  await waitFor('[data-settings-sidebar] [data-testid="quibo-org-page-members"]')
 })
 export const integrations = settingsWindow(
   openPage('integrations', '[data-testid="quibo-org-page"] input')
@@ -188,6 +210,25 @@ export const remoteHosts = settingsWindow(
 export const budgets = settingsWindow(openPage('budgets', '[data-testid="quibo-costs-totals"]'))
 export const workflows = settingsWindow(openPage('workflows'))
 export const members = settingsWindow(openPage('members'))
+export const secrets = settingsWindow(openPage('secrets'))
+
+const NOT_SHARED: QuiboOrgDirectory = { ...DIRECTORY, members: null, workflows: null }
+export const membersNotShared = settingsWindow(
+  openPage('members', '[data-testid="quibo-org-page"] [role="status"]'),
+  { directory: NOT_SHARED }
+)
+export const workflowsNeedUpdate = settingsWindow(
+  openPage('workflows', '[data-testid="quibo-org-page"] [role="status"]'),
+  { directory: { status: 'needs-update' } }
+)
+
+const search = (query: string) => async (): Promise<void> => {
+  await openPage('overview')()
+  appStoreActions.setSettingsSearchQuery(query)
+  await waitFor('[data-settings-sidebar] input:not([value=""])')
+}
+export const searchBoth = settingsWindow(search('integrations'))
+export const searchOnlyOrganisation = settingsWindow(search('people'))
 
 const showAutoStart = (autoStart: QuiboAutoStart | null, actorRole = 'owner'): ComponentFixture =>
   settingsWindow(openPage('overview', '[data-testid="quibo-auto-start"]'), { autoStart, actorRole })
@@ -214,5 +255,5 @@ export const engineOffline = settingsWindow(openPage('budgets', '[role="status"]
 export const appSettings = settingsWindow(async () => {
   await settled()
   appStoreActions.openSettingsPage()
-  await waitFor('[data-testid="quibo-settings-window"]')
+  await waitFor('[data-testid="settings-page-general"][aria-current="page"]')
 })

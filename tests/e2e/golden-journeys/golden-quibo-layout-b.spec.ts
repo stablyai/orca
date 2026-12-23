@@ -226,15 +226,33 @@ test('Layout B: control room, launch and resume in the ticket drawer, approve in
       await expect(autoStart).not.toBeChecked()
       await autoStart.click()
       await expect(autoStart).toBeChecked()
-      await settings.getByRole('radio', { name: 'App settings' }).click()
-      await expect(settings.getByTestId('settings-page-general')).toHaveAttribute(
-        'aria-current',
-        'page'
-      )
+      const sidebar = settings.locator('[data-settings-sidebar]')
+      await expect(sidebar.getByRole('button', { name: 'Back to app' })).toBeHidden()
+      await sidebar.getByTestId('quibo-org-page-secrets').click()
+      await expect(settings.getByTestId('quibo-org-page')).toContainText('Each app keeps its own')
+      await sidebar.getByTestId('settings-page-general').click()
+      await expect(settings.getByTestId('quibo-org-page')).toBeHidden()
+      await expect(settings.getByText('Workspace folder').first()).toBeVisible()
+      await expect(sidebar.locator('[aria-current="page"]')).toHaveText('General')
       await expect(needsYou).toBeVisible()
       await page.keyboard.press('Escape')
       await expect(settings).toBeHidden()
       await expect(needsYou.getByText('Nothing needs you right now')).toBeVisible()
+      await expect(orgMenu).toBeFocused()
+
+      await launched.app.evaluate(({ BrowserWindow }) => {
+        const modifiers: ('meta' | 'control')[] = [
+          process.platform === 'darwin' ? 'meta' : 'control'
+        ]
+        BrowserWindow.getAllWindows()[0].webContents.sendInputEvent({
+          type: 'keyDown',
+          keyCode: ',',
+          modifiers
+        })
+      })
+      await expect(sidebar.locator('[aria-current="page"]')).toHaveText('General')
+      await page.keyboard.press('Escape')
+      await expect(settings).toBeHidden()
       await expect(orgMenu).toBeFocused()
     })
   } finally {

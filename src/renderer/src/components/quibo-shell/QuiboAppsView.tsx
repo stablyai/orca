@@ -36,7 +36,13 @@ export function QuiboAppsView({
         data-testid="quibo-apps-view"
         className="flex min-h-0 min-w-0 flex-1 flex-col bg-background text-foreground"
       >
-        <QuiboAppDetail key={opened.id} app={opened} onBack={back} {...actions} />
+        <QuiboAppDetail
+          key={`${opened.id}:${openApp.secretsRequest}`}
+          app={opened}
+          initialTab={openApp.secretsRequest > 0 ? 'secrets' : 'pull-requests'}
+          onBack={back}
+          {...actions}
+        />
       </div>
     )
   }
