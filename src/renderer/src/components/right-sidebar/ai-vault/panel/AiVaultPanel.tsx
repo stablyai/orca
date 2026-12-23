@@ -110,9 +110,6 @@ export default function AiVaultPanel({
     setAllAgentsEnabled,
     resetViewOptions
   } = usePersistedAiVaultViewOptions(initialAgents)
-  const { executionHostScope, onExecutionHostScopeChange, hostScopeOptions } =
-    useAiVaultPanelHostScope(activeWorktreeId ?? null, resumeTargetState)
-  useAiVaultResumeCatalogs(executionHostScope)
   const activeWorktreePath = activeWorktree?.path ?? null
   // Why: AI Vault ownership is cwd-based, so we must consider live worktrees across all repos.
   const activeWorktreePaths = useMemo(
@@ -143,6 +140,9 @@ export default function AiVaultPanel({
     activeWorktreeId,
     activeProjectKey
   })
+  const { executionHostScope, onExecutionHostScopeChange, hostScopeOptions } =
+    useAiVaultPanelHostScope(activeWorktreeId ?? null, resumeTargetState, query.trim() !== '')
+  useAiVaultResumeCatalogs(executionHostScope)
   const projectLabelByKey = projectScopeContext.projectLabelByKey
   // Sent to the scanner so scoped views surface sessions older than the global cap.
   const scopePaths = useMemo(

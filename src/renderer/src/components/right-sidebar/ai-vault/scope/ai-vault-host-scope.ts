@@ -49,6 +49,8 @@ export function useAiVaultExecutionHostScope(args: {
   activeWorktreeId: string | null
   /** False when activeWorktreeId is only the last-visited workspace, kept for its host default. */
   workspaceOpen: boolean
+  /** True while the search box holds a query. */
+  queryTyped?: boolean
   resumeTargetState: AiVaultSessionResumeTargetState
   availableExecutionHostScopes?: readonly ExecutionHostScope[]
 }): {
@@ -71,6 +73,10 @@ export function useAiVaultExecutionHostScope(args: {
     defaultExecutionHostScope,
     availableExecutionHostScopes: args.availableExecutionHostScopes
   })
+  // A query typed on the fallback host stays there; the saved host listing later must not receive it unasked.
+  if (args.queryTyped && savedScope !== null && executionHostScope !== savedScope) {
+    setSavedScope(null)
+  }
 
   const handleExecutionHostScopeChange = (nextScope: ExecutionHostScope): void => {
     noteAiVaultHostScopeChosen(nextScope)
@@ -93,7 +99,8 @@ export function useAiVaultExecutionHostScope(args: {
 /** The panel's host menu: every known host, defaulting to the workspace's own. */
 export function useAiVaultPanelHostScope(
   workspaceId: string | null,
-  resumeTargetState: AiVaultSessionResumeTargetState
+  resumeTargetState: AiVaultSessionResumeTargetState,
+  queryTyped: boolean
 ): ReturnType<typeof useAiVaultExecutionHostScope> & {
   hostScopeOptions: AiVaultHostScopeOption[]
 } {
@@ -119,6 +126,7 @@ export function useAiVaultPanelHostScope(
   const hostScope = useAiVaultExecutionHostScope({
     activeWorktreeId: workspaceId ?? lastVisitedWorkspaceId,
     workspaceOpen: workspaceId !== null,
+    queryTyped,
     resumeTargetState,
     availableExecutionHostScopes
   })

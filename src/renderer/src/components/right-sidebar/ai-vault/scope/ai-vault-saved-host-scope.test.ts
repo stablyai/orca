@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest'
+// @vitest-environment happy-dom
+import { cleanup, renderHook } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { ExecutionHostScope } from '../../../../../../shared/execution-host/execution-host'
 import {
   AI_VAULT_HOST_SCOPE_STORAGE_KEY,
   nextAiVaultSavedHostScope,
@@ -6,6 +9,11 @@ import {
   resolveAiVaultHostScope,
   writeAiVaultSavedHostScope
 } from './ai-vault-saved-host-scope'
+
+vi.mock('@/store/index', async () => ({
+  useAppStore: (await import('zustand')).create(() => ({ runtimeEnvironments: [] }))
+}))
+const { useAiVaultExecutionHostScope } = await import('./ai-vault-host-scope')
 
 function memoryStorage(initial: Record<string, string> = {}) {
   const items = new Map(Object.entries(initial))
@@ -66,5 +74,49 @@ describe('saved Session History host', () => {
         workspaceOpen: true
       })
     ).toBe('runtime:server-1')
+  })
+})
+
+describe('saved Session History host listed after the panel opens', () => {
+  afterEach(() => {
+    cleanup()
+    window.localStorage.clear()
+  })
+
+  function renderHostScope(queryTyped: boolean) {
+    const noHosts: ExecutionHostScope[] = []
+    window.localStorage.setItem(AI_VAULT_HOST_SCOPE_STORAGE_KEY, 'runtime:server-1')
+    return renderHook(
+      (hosts: ExecutionHostScope[]) =>
+        useAiVaultExecutionHostScope({
+          activeWorktreeId: null,
+          workspaceOpen: false,
+          queryTyped,
+          resumeTargetState: {
+            folderWorkspaces: [],
+            projectGroups: [],
+            repos: [],
+            worktreesByRepo: {}
+          },
+          availableExecutionHostScopes: hosts
+        }),
+      { initialProps: noHosts }
+    )
+  }
+
+  it('restores the saved host once it is listed', () => {
+    const { result, rerender } = renderHostScope(false)
+    expect(result.current.executionHostScope).toBe('local')
+    rerender(['runtime:server-1'])
+    expect(result.current.executionHostScope).toBe('runtime:server-1')
+  })
+
+  it('keeps a search typed on the fallback host there when the saved host is listed', () => {
+    const { result, rerender } = renderHostScope(true)
+    expect(result.current.executionHostScope).toBe('local')
+    rerender(['runtime:server-1'])
+    expect(result.current.executionHostScope).toBe('local')
+    // The next panel still opens on the saved host.
+    expect(window.localStorage.getItem(AI_VAULT_HOST_SCOPE_STORAGE_KEY)).toBe('runtime:server-1')
   })
 })
