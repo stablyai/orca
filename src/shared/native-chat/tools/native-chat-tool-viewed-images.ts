@@ -29,7 +29,7 @@ export function nativeChatToolImageReadPath(
   return path !== null && isRuntimePathAbsolute(path) && isRasterImagePath(path) ? path : null
 }
 
-/** Images a run's tools showed the agent: the raster file a successful read names, else what a call returned. */
+/** Keep one slot per successful raster read path, preferring the first saved result for that file. */
 export function nativeChatToolRunViewedImages(
   blocks: readonly NativeChatBlock[]
 ): NativeChatImageRefBlock[] {
@@ -43,18 +43,30 @@ export function nativeChatToolRunViewedImages(
   ) {
     return NO_IMAGES
   }
-  const paths = new Set<string>()
+  const slots = new Map<string, string | undefined>()
+  let hasReplacement = false
   for (const { call, result } of pairToolBlocks(blocks)) {
     if (!call) {
       continue
     }
     const path = nativeChatToolImageReadPath(call)
     if (path === null) {
-      call.outputImagePaths?.forEach((stored) => paths.add(stored))
+      // A pathless output must keep its own slot even when a read names the same file.
+      call.outputImagePaths?.forEach((stored) => slots.set(stored, stored))
     } else if (nativeChatToolLineLabel(call, result).verb === 'read') {
-      // Only a read that finished without error showed the agent its image.
-      paths.add(path)
+      if (slots.get(path) === undefined) {
+        const saved = call.outputImagePaths?.find(Boolean)
+        slots.set(path, saved)
+        hasReplacement ||= saved !== undefined && saved !== path
+      }
     }
+  }
+  if (!hasReplacement) {
+    return Array.from(slots.keys(), (path) => ({ type: 'image-ref', path }))
+  }
+  const paths = new Set<string>()
+  for (const [source, saved] of slots) {
+    paths.add(saved ?? source)
   }
   return Array.from(paths, (path) => ({ type: 'image-ref', path }))
 }

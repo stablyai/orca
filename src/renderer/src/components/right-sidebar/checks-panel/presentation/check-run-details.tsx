@@ -3,7 +3,6 @@ import { LoaderCircle, PanelRight, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '@/store/index'
 import type { GitLabProjectRef } from '../../../../../../shared/gitlab/gitlab-types'
 import type { PRCheckDetail } from '../../../../../../shared/github/checks/check-types'
 import type { GitHubRepositoryIdentity } from '../../../../../../shared/github/repositories/repository-identity'
@@ -22,6 +21,7 @@ import {
   getCheckDetailsStickySurfaceClass
 } from './check-details-model'
 import { getCheckConclusion } from '../../../../../../shared/source-control/checks/pr-check-status-label'
+import { appStoreActions } from '@/store/actions'
 
 function ViewFullCheckDetailsButton({
   onClick,
@@ -60,7 +60,7 @@ export function CheckRunDetails({
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const openCheckRunDetails = useAppStore((s) => s.openCheckRunDetails)
+  const openCheckRunDetails = appStoreActions.openCheckRunDetails
   const details = state?.details
   const startedAt = formatCheckTimestamp(details?.startedAt, intlLocale)
   const completedAt = formatCheckTimestamp(details?.completedAt, intlLocale)

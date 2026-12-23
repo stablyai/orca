@@ -46,6 +46,15 @@ export function peekGitCommonDir(
   return cache.get(`${runtimeKey}::${repoPath}`)?.commonDir
 }
 
+/** Cached `${runtimeKey}::${gitCommonDir}` (or caller-path fallback) without launching Git on the caller's turn. */
+export function peekCanonicalRepoKey(
+  repoPath: string,
+  options: Pick<CanonicalRepoKeyOptions, 'wslDistro'> = {}
+): string | undefined {
+  const runtimeKey = options.wslDistro ? `wsl:${options.wslDistro}` : 'local'
+  return cache.get(`${runtimeKey}::${repoPath}`)?.key
+}
+
 /** `${runtimeKey}::${gitCommonDir}`, falling back to the caller's path. */
 export async function getCanonicalRepoKey(
   repoPath: string,

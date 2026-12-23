@@ -1,6 +1,6 @@
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { WorktreeCreateCollisionError } from '../../../../shared/new-workspace/worktree-create-collision'
-import type { getPRForBranch } from '../../../github/client/lookup/get-pr-for-branch'
+import { getLocalGitHubPrForBranch } from '../../../github/client/lookup/local-worktree-branch-pr'
 import {
   computeWorktreePath,
   ensurePathWithinWorkspace,
@@ -30,7 +30,6 @@ import {
   isMatchingSelectedGitHubPr
 } from '../../integrations/reviews/selected-review-branch'
 import {
-  getLocalGitHubPrForBranch,
   getSelectedHostedReviewForBranch,
   resolveCandidateBranchConflict,
   resolveCreateBranchName
@@ -195,14 +194,19 @@ export async function resolveRuntimeLocalWorktreeCreateCandidate(args: {
     let selectedReviewConflictMatched = false
     if (branchConflictKind) {
       if (allowedPushTargetRemoteConflict) {
-        let existingPR: Awaited<ReturnType<typeof getPRForBranch>> | null = null
+        let existingPR: Awaited<ReturnType<typeof getLocalGitHubPrForBranch>> | null = null
         const selectedReview = getSelectedReviewBranch(args.request)
         if (selectedReview?.provider === 'github') {
           try {
             existingPR = await getLocalGitHubPrForBranch(
               args.repo.path,
               branchName,
-              args.localWorktreeGitOptions
+              args.localWorktreeGitOptions,
+              {
+                number: selectedReview.number,
+                request: args.request,
+                preference: args.repo.issueSourcePreference
+              }
             )
           } catch {}
           if (isMatchingSelectedGitHubPr(existingPR, args.request, branchName)) {
@@ -227,7 +231,7 @@ export async function resolveRuntimeLocalWorktreeCreateCandidate(args: {
       }
     }
     if (!checkoutExistingBranch && !selectedReviewConflictMatched) {
-      let existingPR: Awaited<ReturnType<typeof getPRForBranch>> | null = null
+      let existingPR: Awaited<ReturnType<typeof getLocalGitHubPrForBranch>> | null = null
       try {
         existingPR = await getLocalGitHubPrForBranch(
           args.repo.path,

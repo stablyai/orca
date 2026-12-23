@@ -2,7 +2,6 @@ import {
   getRepoDialableSshTargetId,
   parseExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import type {
   ListKnownWorktreesForExecutionHostArgs,
@@ -12,33 +11,36 @@ import type {
 } from '../../../../shared/worktree/catalog/detected-worktree-provider-contract'
 import type { DetectedWorktree } from '../../../../shared/worktree/types'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
-import { projectWorktreeLineageWithHostPeers } from '../../../workspaces/catalog/worktree-lineage-host-peers'
-import {
-  FOLDER_WORKSPACE_INSTANCE_SEPARATOR,
-  getRepoIdFromWorktreeId
-} from '../../../../shared/worktree/id'
+import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { pruneWorkspaceCleanupScanSnapshots } from '../../../workspaces/cleanup/workspace-cleanup-scan-snapshot'
 import { pruneWorkspaceSpaceAnalysisSnapshots } from '../../../workspaces/space-analysis/workspace-space-analysis-snapshot'
-import { findExactRepoOwner, hasConflictingStoredWorktreeOwner } from './worktree-host-ownership'
+import { findExactRepoOwner } from './worktree-host-ownership'
 import {
   buildDisconnectedDetectedWorktrees,
-  buildFolderDetectedWorktrees
+  listFolderRepoWorktrees
 } from './folder-workspace-catalog'
-import { getFolderWorkspaceRootId } from '../folder-workspace-model'
+import { listKnownLocalWorktrees } from './known-local-worktree-listing'
 import {
   createSshWorktreeMetaIndexForRepo,
   listDisconnectedSshWorktrees
 } from './ssh-worktree-fallback'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
 import { readAllWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
-import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
+import {
+  hostWorktreeTarget,
+  type HostWorktreeTarget
+} from '../../../../shared/worktree/host-qualified-identity'
 
 export function registerHostCatalogHandlers(
-  context: WorktreeIpcContext,
-  ipc: IpcHandleRegistrar = ipcMain
+  context: Pick<WorktreeIpcContext, 'store'>,
+  ipc: IpcHandleRegistrar
 ): void {
   const { store } = context
+
+  ipc.handle('worktrees:listKnownLocal', (_event, args: { repoIds: string[] }) =>
+    listKnownLocalWorktrees(store, args.repoIds)
+  )
 
   ipc.handle(
     'worktrees:listKnownForExecutionHost',
@@ -73,27 +75,8 @@ export function registerHostCatalogHandlers(
       })
       // Folder instance suffixes require the folder builder rather than Git path synthesis.
       if (isFolderRepo(repo)) {
-        const rootId = getFolderWorkspaceRootId(repo)
-        const instancePrefix = `${rootId}${FOLDER_WORKSPACE_INSTANCE_SEPARATOR}`
-        const folderWorkspaceIds: string[] = []
-        const allWorktreeMeta = store.getAllWorktreeMeta()
-        for (const worktreeId in allWorktreeMeta) {
-          if (
-            (worktreeId === rootId || worktreeId.startsWith(instancePrefix)) &&
-            Object.hasOwn(allWorktreeMeta, worktreeId)
-          ) {
-            folderWorkspaceIds.push(worktreeId)
-          }
-        }
-        return hasConflictingStoredWorktreeOwner(store, repo, folderWorkspaceIds)
-          ? rejected()
-          : complete(
-              projectWorktreeLineageWithHostPeers(
-                store,
-                repo,
-                buildFolderDetectedWorktrees(store, repo)
-              )
-            )
+        const worktrees = listFolderRepoWorktrees(store, repo)
+        return worktrees ? complete(worktrees) : rejected()
       }
       const hostMeta = readAllWorktreeMetaForHost(store, requestedExecutionHostId, repo.id)
       const metaIndex = createSshWorktreeMetaIndexForRepo(hostMeta, repo.id)
@@ -138,6 +121,7 @@ export function registerHostCatalogHandlers(
       }
       const allMeta = readAllWorktreeMetaForHost(store, requestedExecutionHostId)
       const forgottenWorktreeIds: string[] = []
+      const targetsToRemove: HostWorktreeTarget[] = []
       for (const worktreeId of worktreeIds) {
         const meta = typeof worktreeId === 'string' ? allMeta[worktreeId] : undefined
         if (!meta || getRepoIdFromWorktreeId(worktreeId) !== repo.id) {
@@ -147,14 +131,17 @@ export function registerHostCatalogHandlers(
         if (meta.hostId && meta.hostId !== requestedExecutionHostId) {
           continue
         }
-        store.removeWorktreeMeta(
+        targetsToRemove.push(
           hostWorktreeTarget({ id: worktreeId, hostId: requestedExecutionHostId })
         )
-        // Off-host rows bypass local GC, so this removal must also retire persisted agent status.
-        agentHookServer.dropStatusEntriesForRemovedWorktree(worktreeId, parsedHost.id)
         forgottenWorktreeIds.push(worktreeId)
       }
-      if (forgottenWorktreeIds.length > 0) {
+      if (targetsToRemove.length > 0) {
+        store.removeWorktreeMetaBatch(targetsToRemove)
+        for (const worktreeId of forgottenWorktreeIds) {
+          // Off-host rows bypass local GC, so this removal must also retire persisted agent status.
+          agentHookServer.dropStatusEntriesForRemovedWorktree(worktreeId, parsedHost.id)
+        }
         const snapshotDirectory = store.getProfileStorageDirectory()
         const targets = forgottenWorktreeIds.map((worktreeId) => ({
           worktreeId,

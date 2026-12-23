@@ -5,6 +5,24 @@ import { PushGatewaySession } from './push-gateway-session'
 
 const ORIGIN = 'https://push.onorca.dev'
 
+it('retries sign-in after proxy authentication fails but caches a gateway refusal', async () => {
+  const fetchImpl = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(new Response(null, { status: 407 }))
+    .mockResolvedValueOnce(new Response(null, { status: 403 }))
+  const session = new PushGatewaySession({
+    origin: ORIGIN,
+    keypair: createPushHostKeypair(),
+    fetchImpl,
+    now: () => 1_770_000_000_000
+  })
+
+  expect(await session.ensure(null)).toEqual({ ok: false, reason: 'unreachable' })
+  expect(await session.ensure(null)).toEqual({ ok: false, reason: 'rejected' })
+  expect(await session.ensure(null)).toEqual({ ok: false, reason: 'rejected' })
+  expect(fetchImpl).toHaveBeenCalledTimes(2)
+})
+
 describe('PushGatewaySession clock refusals', () => {
   it('signs in again as soon as an ahead clock is set back, instead of waiting out the cache', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})

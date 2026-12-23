@@ -12,6 +12,7 @@ import {
 } from '../../../shared/ai-vault/search/ai-vault-search-client'
 import {
   AiVaultSearchRequestSchema,
+  AiVaultSearchResponseSchema,
   AiVaultSearchStatusSchema,
   AiVaultSetSearchEnabledParamsSchema
 } from '../../../shared/ai-vault/search/ai-vault-search-contract'
@@ -67,14 +68,15 @@ export function registerAiVaultSearchHandlers(
   ipc.handle('aiVault:searchSessions', async (_event, raw: unknown, rawScope?: unknown) => {
     const request = AiVaultSearchRequestSchema.parse(raw)
     // Only the desktop fans out: a runtime or CLI caller would make it two hops.
-    if (scopeSchema.parse(rawScope) === ALL_EXECUTION_HOSTS_SCOPE) {
-      return searchAllExecutionHosts(request, await allExecutionHostLegs())
-    }
-    return searchByExecutionHostScope(request, requestedSearchScope(rawScope))
+    const response =
+      scopeSchema.parse(rawScope) === ALL_EXECUTION_HOSTS_SCOPE
+        ? await searchAllExecutionHosts(request, await allExecutionHostLegs())
+        : await searchByExecutionHostScope(request, requestedSearchScope(rawScope))
+    return AiVaultSearchResponseSchema.parse(response)
   })
   ipc.handle('aiVault:searchStatus', async (_event, rawScope?: unknown) => {
     const scope = requestedSearchScope(rawScope)
-    return statusByExecutionHost(scope)
+    return AiVaultSearchStatusSchema.parse(await statusByExecutionHost(scope))
   })
   ipc.handle('aiVault:setSearchEnabled', async (_event, rawScope: unknown, rawEnabled: unknown) => {
     const { enabled } = AiVaultSetSearchEnabledParamsSchema.parse({ enabled: rawEnabled })
@@ -150,10 +152,14 @@ async function searchByExecutionHostScope(
 }
 
 async function searchLocalSessions(request: AiVaultSearchRequest): Promise<AiVaultSearchResponse> {
-  return searchWithStructuredOwners(searchSessionService(request, 'ipc'), {
-    ensureHost: handlerOptions.ensureStructuredSessionOwnership,
-    opensChat: OPENS_EVERY_STRUCTURED_CHAT
-  })
+  return searchWithStructuredOwners(
+    (chatNamed) => searchSessionService(request, 'ipc', undefined, { chatNamed }),
+    {
+      query: request.titles === false ? undefined : request.query,
+      ensureHost: handlerOptions.ensureStructuredSessionOwnership,
+      opensChat: OPENS_EVERY_STRUCTURED_CHAT
+    }
+  )
 }
 
 /** One leg per list-visible host; broken enumeration loses only its own host class. */

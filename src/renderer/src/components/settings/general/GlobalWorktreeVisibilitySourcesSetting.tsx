@@ -3,7 +3,6 @@ import type {
   CustomWorktreeVisibilitySource,
   WorktreeVisibilityDefaults
 } from '../../../../../shared/repository/repo-types'
-import { useAppStore } from '@/store'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import { SettingsHostScopeUnavailableNotice } from '../host-scope/SettingsHostScopePicker'
 import { useWorktreeVisibilityDefaults } from './use-worktree-visibility-defaults'
@@ -22,6 +21,7 @@ import type { WorktreeVisibilitySourceRow } from '../../sidebar/workspace-visibi
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { appStoreActions } from '@/store/actions'
 
 type Props = {
   hostScope: SettingsHostScope
@@ -32,7 +32,7 @@ const DEFAULT_WORKTREE_VISIBILITY_DEFAULTS: WorktreeVisibilityDefaults = { exter
 export function GlobalWorktreeVisibilitySourcesSetting({ hostScope }: Props): React.JSX.Element {
   const t = useTranslate()
   const visibility = useWorktreeVisibilityDefaults(hostScope)
-  const save = useAppStore((state) => state.saveWorktreeVisibilityDefaults)
+  const save = appStoreActions.saveWorktreeVisibilityDefaults
   const defaultsSupported = Boolean(visibility.defaults)
   const defaults = visibility.defaults ?? DEFAULT_WORKTREE_VISIBILITY_DEFAULTS
   const sourceDefaultsSupported = visibility.sourceDefaultsSupported
