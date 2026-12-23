@@ -106,11 +106,13 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
   // Another scope or Needs you only reads each member again: the last list stays up until they land.
   const {
     view: { merged, shownScope, shownFilter },
+    isHeld,
     hold
   } = useBotItemsHeldView(
     { merged: latest, shownScope: scope, shownFilter: filter },
     !latest.ready && !latest.failedRetry
   )
+  const offline = merged.offline || latest.offline
   const allGroups = useBotGroups(shownScope === 'all')
   const pictures = useBotGroupFacePictures()
   const facePictures = useMemo(() => shareGroupAvatarUploads(pictures), [pictures])
@@ -264,7 +266,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
     !shownFilter.botIds &&
     !shownFilter.needsYou &&
     !asking &&
-    !merged.offline &&
+    !offline &&
     merged.list.groups.needs_you.length + merged.list.groups.working.length === 0
   const note = (): React.ReactNode => {
     if (members.length === 0) {
@@ -358,7 +360,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
               ) : null
             }
           />
-          <fieldset disabled={merged.offline} className="contents">
+          <fieldset disabled={offline} className="contents">
             {/* A member's kept rows show while its refresh failed: say so above them, with Retry. */}
             {merged.ready && merged.failedRetry ? (
               <BotItemsReadFailed stale onRetry={merged.failedRetry} />
@@ -383,7 +385,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
               groups={merged.list.groups}
               seenEventId=""
               closedTotal={merged.list.closedTotal}
-              onMoreClosed={merged.list.loadMoreClosed}
+              onMoreClosed={isHeld ? null : merged.list.loadMoreClosed}
               staleDays={null}
               now={clock}
               focusUid={returnTo}
@@ -401,7 +403,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
                     ? t('bots.groups.items.sourceBotSettings', 'Bot settings')
                     : null
               }}
-              offline={merged.offline}
+              offline={offline}
               focusFallback={scroll}
               scroller={scroll}
             />

@@ -62,7 +62,9 @@ it('keeps the last person listed until the picked one lands, and shows a failed 
     const held = useBotItemsHeldView({ latest, whose }, state === 'loading')
     const { read, chatRead } = held.view.latest
     const rows = read?.items.map((item) => item.number).join() ?? 'none'
-    seen.push(`${held.view.whose} ${chatRead.failed ? 'failed' : rows}`)
+    seen.push(
+      `${held.view.whose} ${chatRead.failed ? 'failed' : rows}${held.isHeld ? ' held' : ''}`
+    )
     return (next: BotItemsWhose) => {
       held.hold()
       setWhose(next)
@@ -75,12 +77,12 @@ it('keeps the last person listed until the picked one lands, and shows a failed 
   }
 
   pick('person:robin')
-  expect(new Set(seen)).toEqual(new Set(['owner 1']))
+  expect(new Set(seen)).toEqual(new Set(['owner 1 held']))
   await act(async () => landRobin(answer(2)))
-  expect([...new Set(seen)]).toEqual(['owner 1', 'person:robin 2'])
+  expect([...new Set(seen)]).toEqual(['owner 1 held', 'person:robin 2'])
 
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   pick('person:sam')
   await waitFor(() => expect(seen.at(-1)).toBe('person:sam failed'))
-  expect([...new Set(seen)]).toEqual(['person:robin 2', 'person:sam failed'])
+  expect([...new Set(seen)]).toEqual(['person:robin 2 held', 'person:sam failed'])
 })

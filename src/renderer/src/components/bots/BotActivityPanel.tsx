@@ -189,6 +189,7 @@ function BotActivityTab({
   // A person's first read keeps the last person's list up, named as theirs, until it lands.
   const {
     view: { shown, shownPick },
+    isHeld,
     hold
   } = useBotItemsHeldView(
     { shown: latest, shownPick: pick },
@@ -350,7 +351,7 @@ function BotActivityTab({
         {/* Asks lead Needs you in every item-read state: loading, failed or empty. */}
         <BotItemsSection
           bot={bot}
-          list={list}
+          list={isHeld ? { ...list, loadMoreClosed: null } : list}
           seenEventId={seenAtOpen}
           filter={filter}
           onFilter={setFilter}
