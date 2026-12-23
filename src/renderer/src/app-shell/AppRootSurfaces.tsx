@@ -1,4 +1,5 @@
 import { ModalBoundary, OverlayBoundary } from './root-surfaces/app-root-surface-boundaries'
+import { LazyBackgroundService } from './LazyBackgroundService'
 import { OnboardingLanguageLoading } from '../components/onboarding/OnboardingLanguageLoading'
 import { useLanguageReadiness } from '../i18n/language-readiness'
 import { memo, Suspense } from 'react'
@@ -14,7 +15,6 @@ import {
   SecondaryStarNagRunObserver,
   StarNagAgentValueMomentObserver
 } from '../components/star-nag/StarNagAgentValueMomentObserver'
-import { NativeChatResumeToasts } from '../components/native-chat-recovery/toast/NativeChatResumeToastHost'
 import { McpStaleTerminalsStartupOffer } from '../components/settings/mcp-servers/McpStaleTerminalsStartupOffer'
 import { LanguagePackDiscoveryHost } from '../components/languages/LanguagePackDiscoveryHost'
 import { PluginInstallTrustDialogHost } from '../components/plugins/dialogs/PluginInstallTrustDialogHost'
@@ -23,6 +23,7 @@ import { ZoomOverlay } from './chrome/ZoomOverlay'
 import { HistorySwipeIndicator } from './chrome/HistorySwipeIndicator'
 import { WslMoveDialogHost } from '../components/wsl-move/WslMoveDialog'
 import { AgentCliUpdateFailedDialogHost } from '../components/agent-cli-update/AgentCliUpdateFailedDialogHost'
+import { AgentHookNotices } from '../components/agent-hooks/AgentHookNotices'
 import { OrcaYamlTrustDialogHost } from '../components/sidebar/workspace-creation/hook-trust/OrcaYamlTrustDialogHost'
 import { MacosUpdateRequirementHost } from '../components/macos-update-requirement/MacosUpdateRequirementHost'
 import { shouldRenderPetOverlay } from '../components/pet/pet-overlay-visibility'
@@ -35,10 +36,10 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { shouldMountUpdateCardForStatus } from './root-surfaces/update-notification-visibility'
 import { useLazyModalMounts } from './root-surfaces/use-lazy-modal-mounts'
 import { AppNotificationCards } from './root-surfaces/AppNotificationCards'
-import { WorktreeJumpPalette } from '../components/worktree-jump/worktree-jump-palette-preload'
-import { WorktreeJumpPaletteLoadingFallback } from '../components/worktree-jump/WorktreeJumpPaletteLoadingFallback'
-import { NewWorkspaceComposerModal } from '../components/new-workspace/composer/new-workspace-composer-modal-preload'
-import { NewWorkspaceComposerLoadingFallback } from '../components/new-workspace/composer/NewWorkspaceComposerLoadingFallback'
+import { WorktreeJumpPalette } from '@/components/worktree-jump/worktree-jump-palette-preload'
+import { NewWorkspaceComposerSurface } from './root-surfaces/NewWorkspaceComposerSurface'
+import { WorkspaceDialogLoading } from './root-surfaces/WorkspaceDialogLoading'
+import { useWorkspaceDialogPreloads } from './root-surfaces/use-workspace-dialog-preloads'
 import { AiVaultSessionHistoryDialog } from '../components/right-sidebar/ai-vault/session-list/agent-session-history-dialog-preload'
 import { usePrefetchAvatarCapability } from '../components/bots/avatar-generation-capability-store'
 import { useLocalAgentCliUpdateCheck } from '../components/agent-cli-update/use-local-agent-cli-update-check'
@@ -73,6 +74,12 @@ import {
   WorkspaceCleanupDialog
 } from './root-surfaces/app-root-lazy-surfaces'
 
+// Headless toast driver over async-loaded restart offers.
+const NativeChatResumeToasts = lazyWithRetry(() =>
+  import('../components/native-chat-recovery/toast/NativeChatResumeToastHost').then((module) => ({
+    default: module.NativeChatResumeToasts
+  }))
+)
 const WorkspaceCleanupSetupDialog = lazyWithRetry(
   () => import('../components/settings/workspace-cleanup/WorkspaceCleanupSetupDialog'),
   { reloadKey: 'workspace-cleanup-setup-dialog' }
@@ -101,6 +108,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
   const telemetryOptedIn = useAppStore(surfaceSettings.selectAppRootSurfaceTelemetryOptedIn)
   const statusBarVisible = useAppStoreKey('statusBarVisible')
   const persistedUIReady = useAppStoreKey('persistedUIReady')
+  useWorkspaceDialogPreloads(persistedUIReady)
   const petVisible = useAppStoreKey('petVisible')
   const shouldMountUpdateCard = useAppStoreKey('updateStatus', (updateStatus) =>
     shouldMountUpdateCardForStatus(updateStatus)
@@ -146,11 +154,9 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
         </Suspense>
       ) : null}
       {activeModal === 'new-workspace-composer' ? (
-        <Suspense fallback={<NewWorkspaceComposerLoadingFallback />}>
-          <ModalBoundary boundaryId="modal.new-workspace-composer" resetKey>
-            <NewWorkspaceComposerModal />
-          </ModalBoundary>
-        </Suspense>
+        <ModalBoundary boundaryId="modal.new-workspace-composer" resetKey>
+          <NewWorkspaceComposerSurface />
+        </ModalBoundary>
       ) : null}
       <Suspense fallback={null}>
         {shouldMountAddRepoDialog ? (
@@ -194,6 +200,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
           </ModalBoundary>
         ) : null}
         <AgentCliUpdateFailedDialogHost />
+        <AgentHookNotices />
         {/* The viewer must outlive the virtualized chat row that opened it. */}
         {activeModal === 'diagram-viewer' ? (
           <ModalBoundary boundaryId="modal.diagram-viewer" resetKey>
@@ -238,18 +245,14 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
         ) : null}
       </Suspense>
       {mountedLazyModalIds.has('worktree-palette') ? (
-        <Suspense
-          fallback={
-            activeModal === 'worktree-palette' ? <WorktreeJumpPaletteLoadingFallback /> : null
-          }
+        <ModalBoundary
+          boundaryId="modal.worktree-palette"
+          resetKey={activeModal === 'worktree-palette'}
         >
-          <ModalBoundary
-            boundaryId="modal.worktree-palette"
-            resetKey={activeModal === 'worktree-palette'}
-          >
+          <Suspense fallback={<WorkspaceDialogLoading modal="worktree-palette" />}>
             <WorktreeJumpPalette />
-          </ModalBoundary>
-        </Suspense>
+          </Suspense>
+        </ModalBoundary>
       ) : null}
       {persistedUIReady && !isSecondaryAppWindow() && (
         <Suspense fallback={null}>
@@ -278,7 +281,12 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
         onboardingClosedAt={onboardingGate.onboarding?.closedAt}
       />
       <OverlayBoundary boundaryId="overlay.native-chat-resume-on-restart" resetKey={activeView}>
-        <NativeChatResumeToasts />
+        <LazyBackgroundService
+          boundaryId="app.background.native-chat-resume-toasts"
+          resetKey={activeView}
+        >
+          <NativeChatResumeToasts />
+        </LazyBackgroundService>
         <McpStaleTerminalsStartupOffer />
       </OverlayBoundary>
       {isSecondaryAppWindow() ? (

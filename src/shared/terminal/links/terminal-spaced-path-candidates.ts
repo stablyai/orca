@@ -9,8 +9,8 @@ import {
 const MAX_SPACED_PATH_WORDS = 10
 // Why: the path regex stops at `#&=!`, which spaced folder names (`C# Projects`) may contain.
 const PATH_WORD_CONTINUATION_REGEX = /[^\s()[\]{}'",;<>|`]*/y
-// One single-spaced word; quotes and brackets end a spaced path.
-const SPACED_PATH_WORD_REGEX = / ([^\s()[\]{}'",;<>|`]+)/y
+// A parenthesized folder is part of the word only when its closing paren is followed by a separator.
+const SPACED_PATH_WORD_REGEX = / ((?:[^\s()[\]{}'",;<>|`]|\([^()\s]*\)[\\/])+)/y
 const FILENAME_PATTERN = /\.[\p{L}\p{N}][\p{L}\p{N}\p{M}_+-]*(?::\d+)?(?::\d+)?[.,;:!?]*$/u
 
 /** Rooted: one reading per following word, up to ten; relative: its first filename. `wordEndIndex` ends the path's own word. */
@@ -62,6 +62,38 @@ export function growSpacedPathRanges(
     if (relative) {
       break
     }
+  }
+  return { ranges, wordEndIndex }
+}
+
+export type SpacedPathGrowthStart = {
+  range: DetectedTerminalFileLinkRange
+  rawEndIndex: number
+}
+
+/** Grows each start without repeating growth for a `$` reading that shares the same start and word end. */
+export function growSpacedPathStartRanges(
+  lineText: string,
+  starts: readonly SpacedPathGrowthStart[]
+): { ranges: DetectedTerminalFileLinkRange[]; wordEndIndex: number } {
+  const ranges: DetectedTerminalFileLinkRange[] = []
+  let wordEndIndex = 0
+  const grownByStart: { startIndex: number; wordEndIndex: number }[] = []
+  for (const start of starts) {
+    if (
+      grownByStart.some(
+        (seen) =>
+          seen.startIndex === start.range.startIndex && seen.wordEndIndex >= start.rawEndIndex
+      )
+    ) {
+      continue
+    }
+    const grown = growSpacedPathRanges(lineText, start.range, start.rawEndIndex)
+    wordEndIndex = Math.max(wordEndIndex, grown.wordEndIndex)
+    if (grown.ranges.length > 0) {
+      grownByStart.push({ startIndex: start.range.startIndex, wordEndIndex: grown.wordEndIndex })
+    }
+    ranges.push(...grown.ranges)
   }
   return { ranges, wordEndIndex }
 }

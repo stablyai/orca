@@ -1,5 +1,6 @@
 import { serialize } from 'node:v8'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { stringifyStructuredJson } from '../../shared/runtime/structured-json-codec'
 import {
   UTILITY_WORKER_RELAY_HOLD_LIMIT_MS,
   UtilityWorkerRelayBudget
@@ -429,5 +430,82 @@ describe('UtilityWorkerHost batched acks', () => {
     catalogPort.postMessage({ type: 'exit', code: 0 } satisfies UtilityWorkerPortEvent)
     scanPort.postMessage({ type: 'exit', code: 0 } satisfies UtilityWorkerPortEvent)
     await Promise.all([doneCatalog, doneScan])
+  })
+
+  it('preserves Map and Set across chunked json-message replies from the Bun AOT utility host', async () => {
+    const host = new UtilityWorkerHost(
+      'Orca Journal Host',
+      () => '/tmp/utility-worker-host-entry.js',
+      () => {
+        throw new Error('should not fall back in-process')
+      }
+    )
+    const worker = host.spawn({
+      filename: '/tmp/journal-sql-reader-entry.js',
+      name: 'orca-journal-sql-reader'
+    })
+    const child = electronMock.children[0]!
+    const { port1 } = electronMock.portPairs[0]!
+    child.emit('message', { type: 'ready' })
+
+    const received: unknown[] = []
+    worker.on('message', (msg: unknown) => received.push(msg))
+
+    const payload = {
+      id: 7,
+      ok: true,
+      result: {
+        workingHelpers: new Map<string, string | null>([
+          ['sub-1', null],
+          ['sub-2', 'sub-1']
+        ]),
+        settledHelpers: new Set(['sub-done']),
+        nativePromptKeys: new Set(['turn-1'])
+      }
+    }
+    const encoded = stringifyStructuredJson(payload)
+    const mid = Math.floor(encoded.length / 2)
+    port1.postMessage({
+      type: 'json-message',
+      json: encoded.slice(0, mid),
+      more: true,
+      seq: 1
+    } satisfies UtilityWorkerPortEvent)
+    port1.postMessage({
+      type: 'json-message',
+      json: encoded.slice(mid),
+      more: false,
+      seq: 1
+    } satisfies UtilityWorkerPortEvent)
+
+    expect(received).toHaveLength(1)
+    const reply = received[0]
+    if (
+      typeof reply !== 'object' ||
+      reply === null ||
+      !('result' in reply) ||
+      typeof reply.result !== 'object' ||
+      reply.result === null
+    ) {
+      throw new Error('Expected structured reply object')
+    }
+    const view = Object.fromEntries(Object.entries(reply.result))
+    expect(view.workingHelpers).toBeInstanceOf(Map)
+    expect(view.settledHelpers).toBeInstanceOf(Set)
+    expect(view.nativePromptKeys).toBeInstanceOf(Set)
+    if (view.workingHelpers instanceof Map) {
+      expect([...view.workingHelpers.keys()]).toEqual(['sub-1', 'sub-2'])
+      expect(view.workingHelpers.get('sub-2')).toBe('sub-1')
+    }
+    if (view.settledHelpers instanceof Set) {
+      expect([...view.settledHelpers]).toEqual(['sub-done'])
+    }
+    if (view.nativePromptKeys instanceof Set) {
+      expect([...view.nativePromptKeys]).toEqual(['turn-1'])
+    }
+
+    const done = worker.terminate()
+    port1.postMessage({ type: 'exit', code: 0 } satisfies UtilityWorkerPortEvent)
+    await done
   })
 })

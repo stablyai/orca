@@ -28,6 +28,8 @@ import { readAllTabs } from './google-sheets'
 // Google's own cap on an export; read here, only the text's pages go back.
 const DRIVE_READ_MAX_BYTES = 10 * 1024 * 1024
 const TEXT_TYPES = /^(text\/|application\/(json|xml|x-yaml|yaml|javascript|x-sh|sql))/
+// RFC 6839 suffixes allow generic text reading, including vendor JSON and SVG/RSS XML.
+const STRUCTURED_TEXT_TYPES = /^[^/\s;]+\/[^/\s;]+\+(json|xml)(?:\s*;|$)/i
 
 function exportUrl(id: string, type: string): string {
   const url = new URL(`${DRIVE}/files/${encodeURIComponent(id)}/export`)
@@ -104,7 +106,7 @@ async function fileText(
     })
     return { text: pdf.text, source: `PDF text, ${pdf.pages} page${pdf.pages === 1 ? '' : 's'}` }
   }
-  if (TEXT_TYPES.test(file.mimeType)) {
+  if (TEXT_TYPES.test(file.mimeType) || STRUCTURED_TEXT_TYPES.test(file.mimeType)) {
     const { data } = await bytes(mediaUrl(file.id))
     return { text: decodeFileText(data), source: file.mimeType }
   }

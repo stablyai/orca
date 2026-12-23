@@ -1,8 +1,10 @@
 import type { McpServerStatus } from '@anthropic-ai/claude-agent-sdk'
 import { describe, expect, it } from 'vitest'
+import { MCP_SKILL_NOTICES } from '../../../../shared/native-chat/input/composer/native-chat-reported-skill'
 import * as E from '../../../mcp-skills/mcp-skill-entries'
 import type { McpSkillsServer } from '../../../mcp-skills/mcp-skills-client'
 import type { McpSkillsListing } from '../../../mcp-skills/mcp-skills-listing'
+import type { ClaudeMcpOAuthEntry } from '../../../rate-limits/providers/claude/claude-oauth-credentials'
 import type { ClaudeSession } from '../claude-structured-session-state'
 import { ClaudeDispatchContentError } from '../dispatch/claude-structured-dispatch-content'
 import * as S from './claude-mcp-skills'
@@ -79,6 +81,7 @@ type Opts = Partial<Pick<Src, 'list' | 'resolveStdio' | 'probeStdioServer'>> & {
   account?: unknown
   skills?: S.ClaudeMcpSkills
   planType?: string
+  mcpOAuthServers?: readonly ClaudeMcpOAuthEntry[]
 }
 async function refreshed(statuses: McpServerStatus[], opts: Opts = {}) {
   const skills = opts.skills ?? new S.ClaudeMcpSkills()
@@ -86,7 +89,7 @@ async function refreshed(statuses: McpServerStatus[], opts: Opts = {}) {
     status: async () => statuses,
     settings: async () => ('settings' in opts ? opts.settings : NP),
     account: async () => ('account' in opts ? opts.account : PRO),
-    planType: async () => opts.planType,
+    oauthMetadata: async () => ({ planType: opts.planType, mcpOAuthServers: opts.mcpOAuthServers }),
     list: opts.list ?? listOf,
     resolveStdio: opts.resolveStdio,
     probeStdioServer: opts.probeStdioServer
@@ -258,5 +261,31 @@ describe('ClaudeMcpSkills policy, concurrency & namespacing', () => {
     await step('pending')
     await step('connected')
     expect((await invoke()).clientComposed).toBe(true)
+  })
+
+  it('skips probing a Claude OAuth HTTP server unless the config sends its own auth', async () => {
+    const probed: string[] = []
+    const list = async (s: McpSkillsServer): Promise<McpSkillsListing> => {
+      probed.push(s.name)
+      return listed(sk('probe-ok'))
+    }
+    const url = 'https://ha.local/api/mcp'
+    const statuses: McpServerStatus[] = [
+      srv('home-assistant', { type: 'http', url }),
+      srv('explicit-auth', { type: 'http', url, headers: { Authorization: 'Bearer user-token' } })
+    ]
+    const skills = await refreshed(statuses, {
+      list,
+      mcpOAuthServers: [
+        { name: 'home-assistant', url },
+        { name: 'explicit-auth', url }
+      ]
+    })
+
+    expect(probed).toEqual(['explicit-auth'])
+    const rows = skills.withRows([]) ?? []
+    expect(rows.find((row) => row.name === 'home-assistant:')?.unavailableReason).toBe(
+      MCP_SKILL_NOTICES.signInNotShared
+    )
   })
 })

@@ -126,4 +126,9 @@ jobs:
             echo "::error::Expected built assets $bin and $sha were not produced."
             exit 1
           fi
-          gh release upload "$TAG" "$bin" "$sha" --repo "$GITHUB_REPOSITORY" --clobber
+          assets=("$bin" "$sha")
+          # Tags cut before the macOS runtime had its own SQLite build none.
+          for library in "$bin".libsqlite3.dylib{,.sha256}; do
+            if [[ -s "$library" ]]; then assets+=("$library"); fi
+          done
+          gh release upload "$TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber
