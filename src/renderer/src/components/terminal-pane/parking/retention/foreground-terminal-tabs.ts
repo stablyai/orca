@@ -37,7 +37,7 @@ export function registerVisibleTerminalTab(tabId: string | null | undefined): ()
     }
     if (!getForegroundTerminalTabIds().includes(id)) {
       // Why: keep the sleep timer anchored to the end of the full foreground visit.
-      foregroundTerminalTabLastSeenAtById.set(id, Date.now())
+      refreshTerminalTabLastSeen(id, Date.now())
     }
   }
 }
@@ -73,7 +73,14 @@ function refreshExitedForegroundTerminalTabLastSeen(
   for (const tabId of previousForegroundTerminalTabIds) {
     if (!currentForegroundTerminalTabIds.has(tabId)) {
       // Why: visible panes can keep a terminal tab foreground after explicit ids change.
-      foregroundTerminalTabLastSeenAtById.set(tabId, now)
+      refreshTerminalTabLastSeen(tabId, now)
     }
+  }
+}
+
+function refreshTerminalTabLastSeen(tabId: string, now: number): void {
+  // A closed tab is forgotten before its pane unmounts; do not add it back.
+  if (foregroundTerminalTabLastSeenAtById.has(tabId)) {
+    foregroundTerminalTabLastSeenAtById.set(tabId, now)
   }
 }
