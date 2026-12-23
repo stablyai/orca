@@ -9,6 +9,7 @@ import { LarkReplyDrainer, type LarkReplyDrainerDeps } from './lark-reply-draine
 import { LarkRestClient } from './lark-rest-client'
 import { LarkStateStore } from './lark-state-store'
 import { acquireStatusCardUpdate, deletePendingStatusCard } from './lark-status-card-patch'
+import { bindStatusCardDrainerCallbacks, createLarkTurnUi } from './lark-status-cards'
 
 const APP = 'cli_a1b2c3d4e5f60001'
 const OTHER_APP = 'cli_a1b2c3d4e5f60002'
@@ -291,7 +292,7 @@ describe('LarkReplyDrainer', () => {
     store.close()
   })
 
-  it('marks documented permanent Feishu refusals done and keeps retrying rate limits, file-upload scope refusals, and codeless 403/404', async () => {
+  it('marks non-transient 4xx Feishu refusals done and dismisses their status cards while keeping rate limits, permission-pending, 5xx, auth, and codeless 4xx retrying', async () => {
     const server = new FakeLarkServer()
     await server.start()
     server.registerApp({
@@ -311,7 +312,13 @@ describe('LarkReplyDrainer', () => {
         { httpStatus: 400, code: 230020, msg: 'This operation triggers the frequency limit.' },
         { httpStatus: 403, code: null, msg: 'Forbidden', rawBody: '<html>Proxy 403</html>' },
         { httpStatus: 404, code: null, msg: 'Not Found', rawBody: '<html>Proxy 404</html>' },
-        { httpStatus: 400, code: 230006, msg: 'bot ability is not activated' }
+        { httpStatus: 400, code: 230006, msg: 'bot ability is not activated' },
+        { httpStatus: 400, code: 230050, msg: 'The reply message is not available' },
+        { httpStatus: 400, code: 230004, msg: 'message not found' },
+        { httpStatus: 400, code: 230025, msg: 'message content exceeds limit' },
+        { httpStatus: 400, code: 230099, msg: 'Failed to create card content' },
+        { httpStatus: 503, code: 99991401, msg: 'service unavailable' },
+        { httpStatus: 400, code: 10003, msg: 'invalid app credentials' }
       ],
       fileUploadErrors: [
         {
@@ -321,10 +328,11 @@ describe('LarkReplyDrainer', () => {
         }
       ]
     })
-    const answerRow = (
+    const makeRow = (
       id: string,
       chat: string,
-      prose = `Reply ${id}`
+      prose = `Reply ${id}`,
+      outcome: 'answered' | 'no_answer' = 'answered'
     ): JournalConnectorReplyRow => ({
       account: larkReplyAccount(APP),
       deliveryId: id,
@@ -333,23 +341,32 @@ describe('LarkReplyDrainer', () => {
       epoch: 'e1',
       messageId: id,
       queued: false,
-      fill: { outcome: 'answered', prose, answerDeliveryId: id, filledAt: 1 }
+      fill:
+        outcome === 'answered'
+          ? { outcome: 'answered', prose, answerDeliveryId: id, filledAt: 1 }
+          : { outcome: 'no_answer', answerDeliveryId: id, filledAt: 1 }
     })
     const longProse = 'x'.repeat(26_000)
     const owed = [
-      answerRow('d_01_perm_99991672', 'oc_perm1'),
-      answerRow('d_02_perm_230027', 'oc_perm2'),
-      answerRow('d_03_not_in_chat', 'oc_kicked'),
-      answerRow('d_04_dissolved', 'oc_dissolved'),
-      answerRow('d_05_rate_230020', 'oc_rate'),
-      answerRow('d_06_proxy_403', 'oc_403'),
-      answerRow('d_07_proxy_404', 'oc_404'),
-      answerRow('d_08_bot_off', 'oc_off'),
-      answerRow('d_09_file_perm', 'oc_file', longProse)
+      makeRow('d_01_perm_99991672', 'oc_perm1'),
+      makeRow('d_02_perm_230027', 'oc_perm2'),
+      makeRow('d_03_not_in_chat', 'oc_kicked'),
+      makeRow('d_04_dissolved', 'oc_dissolved'),
+      makeRow('d_05_rate_230020', 'oc_rate'),
+      makeRow('d_06_proxy_403', 'oc_403'),
+      makeRow('d_07_proxy_404', 'oc_404'),
+      makeRow('d_08_bot_off', 'oc_off'),
+      makeRow('d_09_file_perm', 'oc_file', longProse),
+      makeRow('d_10_reply_230050', 'oc_230050'),
+      makeRow('d_11_missing_230004', 'oc_230004'),
+      makeRow('d_12_limit_230025', 'oc_230025'),
+      makeRow('d_13_card_230099', 'oc_230099', '', 'no_answer'),
+      makeRow('d_14_server_503', 'oc_503'),
+      makeRow('d_15_auth_10003', 'oc_auth')
     ]
     const sent = new Set<string>()
     const journal: ConnectorReplyJournal = {
-      read: async () => [],
+      read: async () => owed.filter((row) => !sent.has(`${row.account}:${row.deliveryId}`)),
       readOwed: async (account, after, limit) =>
         owed
           .filter((row) => row.account === account && !sent.has(`${account}:${row.deliveryId}`))
@@ -362,11 +379,27 @@ describe('LarkReplyDrainer', () => {
     }
     const outcomes: string[] = []
     const store = new LarkStateStore(':memory:')
+    for (const row of owed.slice(9)) {
+      store.upsertPendingStatusCard({
+        appId: APP,
+        externalId: row.conversation.externalId,
+        messageId: `om_status_${row.deliveryId}`,
+        deliveryIds: [row.deliveryId],
+        createdAt: 1
+      })
+    }
     const client = new LarkRestClient({
       appId: APP,
       appSecret: 'sec_test_1',
       region: 'feishu',
       baseUrl: server.baseUrl
+    })
+    const turnUi = createLarkTurnUi({
+      stateStore: store,
+      getClient: () => client,
+      replyInThreadDisabled: new Set(),
+      now: () => 1,
+      patchThrottleMs: 100
     })
     const drainer = new LarkReplyDrainer({
       stateStore: store,
@@ -375,40 +408,59 @@ describe('LarkReplyDrainer', () => {
       getBotNameForApp: () => 'Scout',
       replyJournal: () => journal,
       replyInThreadDisabled: new Set(),
-      recallStatusCard: async () => {},
+      ...bindStatusCardDrainerCallbacks(turnUi, store),
       onSendOutcome: (_appId, outcome) => outcomes.push(outcome),
       retryBaseMs: 25
     })
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     try {
       await drainer.drain(APP)
-      // Documented permanent refusals are marked done immediately; only 99991672 flips card.
-      expect(sent.has(sentKey('d_01_perm_99991672'))).toBe(true)
-      expect(sent.has(sentKey('d_03_not_in_chat'))).toBe(true)
-      expect(sent.has(sentKey('d_04_dissolved'))).toBe(true)
+      // Permanent 4xx refusals settle in a single drain and dismiss their status cards; only 99991672 flips card.
+      for (const id of [
+        'd_01_perm_99991672',
+        'd_03_not_in_chat',
+        'd_04_dissolved',
+        'd_10_reply_230050',
+        'd_11_missing_230004',
+        'd_12_limit_230025',
+        'd_13_card_230099'
+      ]) {
+        expect(sent.has(sentKey(id))).toBe(true)
+        expect(store.hasPendingStatusCard(APP, `om_status_${id}`)).toBe(false)
+      }
       expect(outcomes).toEqual(['missing_permission'])
 
-      // 230027 (can be external-group capability), rate limit 230020, codeless 403/404, 230006,
-      // and file-upload 99991672 stay owed and retry without flipping the app-wide card.
+      // 230027, frequency limit 230020, codeless 403/404, 230006, file-upload 99991672,
+      // 5xx, and auth errors stay owed and retry without flipping the app-wide card.
       for (const id of [
         'd_02_perm_230027',
         'd_05_rate_230020',
         'd_06_proxy_403',
         'd_07_proxy_404',
         'd_08_bot_off',
-        'd_09_file_perm'
+        'd_09_file_perm',
+        'd_14_server_503',
+        'd_15_auth_10003'
       ]) {
         expect(sent.has(sentKey(id))).toBe(false)
       }
+      expect(store.hasPendingStatusCard(APP, 'om_status_d_14_server_503')).toBe(true)
+      expect(store.hasPendingStatusCard(APP, 'om_status_d_15_auth_10003')).toBe(true)
 
-      // Scheduled retry delivers all 6 retried rows cleanly.
+      // Scheduled retry delivers all 8 retried rows cleanly.
       await vi.waitFor(() => expect(sent.size).toBe(owed.length))
-      expect(server.ops.map((op) => op.targetId)).toContain('oc_perm2')
-      expect(server.ops.map((op) => op.targetId)).toContain('oc_rate')
-      expect(server.ops.map((op) => op.targetId)).toContain('oc_403')
-      expect(server.ops.map((op) => op.targetId)).toContain('oc_404')
-      expect(server.ops.map((op) => op.targetId)).toContain('oc_off')
-      expect(server.ops.map((op) => op.targetId)).toContain('oc_file')
+      for (const chat of [
+        'oc_perm2',
+        'oc_rate',
+        'oc_403',
+        'oc_404',
+        'oc_off',
+        'oc_file',
+        'oc_503',
+        'oc_auth'
+      ]) {
+        expect(server.ops.map((op) => op.targetId)).toContain(chat)
+      }
       expect(outcomes.at(-1)).toBe('sent')
     } finally {
       warnSpy.mockRestore()

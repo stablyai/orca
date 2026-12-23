@@ -6,6 +6,7 @@ import {
   asLarkRecord,
   asLarkString,
   isLarkAuthError,
+  isLarkPermissionPendingError,
   isLarkTokenExpiredError,
   isLarkTransientError,
   LarkApiError,
@@ -22,10 +23,8 @@ const HEAR_APPS_SCOPES = new Set([
 ])
 const SEND_SCOPE_IN_MSG = /(?:^|[\s,[\]('"])im:message(?::send(?:_as_bot)?)?(?:$|[\s,[\])'".])/
 
-// Documented non-permission send/reply refusals that can never recover on retry:
-// 230001 invalid request param; 230002 bot not in group; 230011 message recalled;
-// 230013 bot has no availability to user; 232009 chat already dissolved.
-const PERMANENT_SEND_CODES = new Set([230001, 230002, 230011, 230013, 232009])
+// Recoverable Feishu 4xx send codes: 230006 bot ability not yet activated; 230020 send frequency limit.
+const RETRYABLE_SEND_CODES = new Set([230006, 230020])
 const inFlightOutcomeWrites = new Map<string, number>()
 
 export type LarkSendOutcome = 'sent' | 'missing_permission'
@@ -39,13 +38,23 @@ export function isLarkSendPermissionError(error: unknown): boolean {
 }
 
 export function isLarkPermanentSendFailure(error: unknown): boolean {
+  if (
+    !(error instanceof LarkApiError) ||
+    isLarkTransientError(error) ||
+    isLarkAuthError(error) ||
+    isLarkTokenExpiredError(error)
+  ) {
+    return false
+  }
+  if (isLarkSendPermissionError(error)) {
+    return true
+  }
   return (
-    error instanceof LarkApiError &&
-    !isLarkTransientError(error) &&
-    !isLarkAuthError(error) &&
-    !isLarkTokenExpiredError(error) &&
-    (isLarkSendPermissionError(error) ||
-      (error.code !== null && PERMANENT_SEND_CODES.has(error.code)))
+    error.httpStatus >= 400 &&
+    error.httpStatus < 500 &&
+    error.code !== null &&
+    !RETRYABLE_SEND_CODES.has(error.code) &&
+    !isLarkPermissionPendingError(error)
   )
 }
 

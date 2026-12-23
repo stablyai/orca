@@ -12,7 +12,11 @@ import { larkReplyAccount } from './lark-message-text'
 import { LarkCredentialStore } from './lark-credential-store'
 import { LarkHostService } from './lark-host-service'
 import { LarkApiError, LarkRestClient } from './lark-rest-client'
-import { checkLarkHearsApps, recordLarkSendOutcome } from './lark-send-permission'
+import {
+  checkLarkHearsApps,
+  isLarkPermanentSendFailure,
+  recordLarkSendOutcome
+} from './lark-send-permission'
 import { saveAndConnectLarkApp } from './lark-setup-service'
 import { LarkStateStore } from './lark-state-store'
 
@@ -265,6 +269,51 @@ describe('whether an app may hear other apps in groups', () => {
           }
         })
       ).toBeUndefined()
+    }
+  })
+})
+
+describe('isLarkPermanentSendFailure', () => {
+  const apiErr = (httpStatus: number, code: number | null, apiMessage = 'refused') =>
+    new LarkApiError({ httpStatus, code, apiMessage, path: '/open-apis/im/v1/messages' })
+
+  it('classifies non-transient structured 4xx send rejections as permanent while keeping retryable errors retried', () => {
+    for (const permanent of [
+      apiErr(400, 230050, 'The reply message is not available'),
+      apiErr(400, 230004, 'message not found'),
+      apiErr(400, 230025, 'message content exceeds limit'),
+      apiErr(400, 230028, 'content violates policy'),
+      apiErr(400, 230099, 'Failed to create card content'),
+      apiErr(400, 230002, 'bot not in group'),
+      apiErr(400, 232009, 'chat already dissolved'),
+      apiErr(
+        400,
+        99991672,
+        'Access denied. One of the following scopes is required: [im:message:send_as_bot].'
+      )
+    ]) {
+      expect(isLarkPermanentSendFailure(permanent)).toBe(true)
+    }
+
+    for (const retryable of [
+      new Error('network reset'),
+      apiErr(400, 230027, 'Lack of necessary permissions'),
+      apiErr(400, 99991672, 'One of the following scopes is required: [im:resource].'),
+      apiErr(400, 230020, 'This operation triggers the frequency limit.'),
+      apiErr(400, 230006, 'bot ability is not activated'),
+      apiErr(429, 99991400, 'too many requests'),
+      apiErr(429, 99991403, 'monthly api quota exceeded'),
+      apiErr(200, 99991403, 'monthly api quota exceeded'),
+      apiErr(408, null, 'request timeout'),
+      apiErr(403, null, 'Forbidden'),
+      apiErr(404, null, 'Not Found'),
+      apiErr(500, 99991401, 'internal error'),
+      apiErr(503, 99991401, 'service unavailable'),
+      apiErr(401, 99991663, 'invalid token'),
+      apiErr(400, 99991663, 'token expired'),
+      apiErr(400, 10003, 'invalid app credentials')
+    ]) {
+      expect(isLarkPermanentSendFailure(retryable)).toBe(false)
     }
   })
 })
