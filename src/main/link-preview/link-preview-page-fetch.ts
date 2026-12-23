@@ -153,7 +153,8 @@ function bodyReader(
         return end()
       }
       chunks.push(chunk)
-      const hint = checkHead?.(chunk, size)
+      // Buffered chunks can outlive the network deadline. Parse only their final body.
+      const hint = !request.signal.aborted && checkHead?.(chunk, size)
       if (hint === 'deferred') {
         deferred = true
       }

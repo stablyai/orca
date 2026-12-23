@@ -7,8 +7,7 @@ function createFetchSlots(limit: number, maxWaiting?: number) {
   const waiting = new Set<() => void>()
   return async function withSlot<T>(
     signal: AbortSignal,
-    fetch: () => Promise<T>,
-    onOverflow?: () => void
+    fetch: () => Promise<T>
   ): Promise<T | null> {
     if (signal.aborted) {
       return null
@@ -17,7 +16,6 @@ function createFetchSlots(limit: number, maxWaiting?: number) {
       active += 1
     } else {
       if (maxWaiting !== undefined && waiting.size >= maxWaiting) {
-        onOverflow?.()
         return null
       }
       const granted = await new Promise<boolean>((resolve) => {

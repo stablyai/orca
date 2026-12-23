@@ -24,6 +24,7 @@ type ProbeResponse = {
   contentType: string
   body: Buffer
   socket: Socket | null
+  timedOut: boolean
 }
 
 export async function probeWorkspacePortPage(
@@ -79,7 +80,7 @@ async function probePage(
       kind: 'page',
       title: metadata?.title ?? null,
       ...favicon,
-      ...(!metadata ? { metadataUnavailable: true as const } : {})
+      ...(!metadata || response.timedOut ? { metadataUnavailable: true as const } : {})
     }
   }
   return NOT_PAGE
@@ -99,13 +100,16 @@ function fetchLoopback(
   url: URL,
   maxBytes: number,
   agent: http.Agent,
-  pageSocket?: Socket | null
+  pageSocket?: Socket | null,
+  signal = AbortSignal.timeout(PROBE_TIMEOUT_MS)
 ): Promise<ProbeResponse | null> {
   if (pageSocket?.destroyed) {
     return Promise.resolve(null)
   }
   return new Promise((resolve) => {
     const client = url.protocol === 'https:' ? https : http
+    let finishPage: (() => void) | undefined
+    const fail = (): void => (signal.aborted && finishPage ? finishPage() : resolve(null))
     const request = client.get(
       url,
       {
@@ -113,7 +117,7 @@ function fetchLoopback(
         headers: { accept: 'text/html,image/*;q=0.9,*/*;q=0.8' },
         // Loopback development TLS may be self-signed; return only title/icon metadata.
         rejectUnauthorized: false,
-        timeout: PROBE_TIMEOUT_MS
+        signal
       },
       (response) => {
         const reusable =
@@ -122,14 +126,21 @@ function fetchLoopback(
         const socket = reusable ? response.socket : null
         const chunks: Buffer[] = []
         let size = 0
-        const finish = (): void =>
+        const finish = (): void => {
+          finishPage = undefined
           resolve({
             status: response.statusCode ?? 0,
             location: response.headers.location,
             contentType: response.headers['content-type'] ?? '',
             body: Buffer.concat(chunks, Math.min(size, maxBytes)),
-            socket: size < maxBytes ? socket : null
+            socket: size < maxBytes && !signal.aborted ? socket : null,
+            timedOut: signal.aborted
           })
+        }
+        // A streamed page can have a complete head at the deadline. Never keep a partial icon.
+        if (pageSocket === undefined) {
+          finishPage = finish
+        }
         response.on('data', (chunk: Buffer) => {
           size += chunk.length
           chunks.push(chunk)
@@ -139,7 +150,7 @@ function fetchLoopback(
           }
         })
         response.on('end', finish)
-        response.on('error', () => resolve(null))
+        response.on('error', fail)
       }
     )
     // A dev server can restart on the same port while the worker parses its page.
@@ -149,8 +160,7 @@ function fetchLoopback(
         request.destroy()
       }
     })
-    request.on('timeout', () => request.destroy())
-    request.on('error', () => resolve(null))
+    request.on('error', fail)
   })
 }
 
@@ -177,13 +187,16 @@ async function fetchFaviconDataUrl(
   if (iconUrl.origin !== pageUrl.origin) {
     return NO_ICON
   }
-  const fetchIcon = (socket: Socket | null) =>
-    fetchLoopback(iconUrl, MAX_FAVICON_BYTES + 1, agent, socket)
-  const started = performance.now()
+  const fetchIcon = (socket: Socket | null, signal?: AbortSignal) =>
+    fetchLoopback(iconUrl, MAX_FAVICON_BYTES + 1, agent, socket, signal)
+  const first = AbortSignal.timeout(PROBE_TIMEOUT_MS)
   let unverified = false
-  let response = await fetchIcon(page.socket)
+  let response = await fetchIcon(page.socket, first)
+  if (!response && first.aborted) {
+    return RETRY_ICON
+  }
   if (!response && page.socket) {
-    if (!page.socket.destroyed || performance.now() - started >= PROBE_TIMEOUT_MS) {
+    if (!page.socket.destroyed) {
       return RETRY_ICON
     }
     // A short-lived server may close during parsing or as we send the icon request.
@@ -201,10 +214,10 @@ async function fetchFaviconDataUrl(
         return RETRY_ICON
       }
     }
-    const retried = performance.now()
-    response = await fetchIcon(current.socket)
+    const retry = AbortSignal.timeout(PROBE_TIMEOUT_MS)
+    response = await fetchIcon(current.socket, retry)
     // Two immediate closes despite keep-alive have the same effect as an explicit close.
-    if (!response && current.socket.destroyed && performance.now() - retried < PROBE_TIMEOUT_MS) {
+    if (!response && current.socket.destroyed && !retry.aborted) {
       unverified = true
       response = await fetchIcon(null)
     }

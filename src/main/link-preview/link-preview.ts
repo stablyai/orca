@@ -242,33 +242,34 @@ function cacheKey(raw: string): string | null {
 }
 
 async function loadLinkPreview(url: string, skipCache: () => void): Promise<LinkPreviewResult> {
-  const start = performance.now()
-  const pageSignal = AbortSignal.timeout(DEADLINE_MS)
-  const lateSignal = AbortSignal.timeout(DEADLINE_MS + PAGE_METADATA_TIMEOUT_MS)
-  const page = await withPageFetchSlot(
-    pageSignal,
-    () =>
-      fetchLinkPreviewResource(url, {
-        kind: 'page',
-        mimeTypes: PAGE_TYPES,
-        maxBytes: MAX_PAGE_BYTES,
-        signal: pageSignal
-      }),
-    skipCache
-  )
-  if (!page?.metadata) {
-    if (page || pageSignal.aborted) {
+  // A full wave of pages can still be parsing after its network deadline.
+  const budget = DEADLINE_MS + PAGE_METADATA_TIMEOUT_MS
+  const load = await withPageFetchSlot(AbortSignal.timeout(budget), async () => {
+    const start = performance.now()
+    const pageSignal = AbortSignal.timeout(DEADLINE_MS)
+    const lateSignal = AbortSignal.timeout(budget)
+    const page = await fetchLinkPreviewResource(url, {
+      kind: 'page',
+      mimeTypes: PAGE_TYPES,
+      maxBytes: MAX_PAGE_BYTES,
+      signal: pageSignal
+    })
+    // Only a late head can use the extra parse allowance for images.
+    const late = performance.now() - start > DEADLINE_MS - PAGE_METADATA_TIMEOUT_MS
+    return { page, signal: late ? lateSignal : pageSignal, timedOut: pageSignal.aborted }
+  })
+  if (!load?.page?.metadata) {
+    if (!load || load.page || load.timedOut) {
       skipCache()
+      return { kind: 'unavailable', retryable: true }
     }
     return UNAVAILABLE
   }
-  const { metadata } = page
+  const metadata = load.page.metadata
   if (!metadata.title && !metadata.description) {
     return UNAVAILABLE
   }
-  // Only a late head can use the extra parse allowance for images.
-  const signal =
-    performance.now() - start > DEADLINE_MS - PAGE_METADATA_TIMEOUT_MS ? lateSignal : pageSignal
+  const { page, signal } = load
   const [imageDataUrl, faviconDataUrl] = await Promise.all([
     metadata.imageUrl
       ? fetchImageDataUrl(metadata.imageUrl, IMAGE_TYPES, MAX_IMAGE_BYTES, signal)
