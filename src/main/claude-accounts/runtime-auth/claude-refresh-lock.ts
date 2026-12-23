@@ -1,7 +1,6 @@
 import { lstat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, resolve } from 'node:path'
-import { setImmediate as nextTurn } from 'node:timers/promises'
 import { isOrcaClaudeChat } from '../../../shared/agent-launch/startup/claude-chat-entrypoint'
 import type { ProviderChild } from '../../provider-process/provider-child'
 import type { ProviderSpawnSpec } from '../../provider-process/provider-process-supervisor'
@@ -18,78 +17,79 @@ export function bindClaudeRefreshWait(child: ProviderChild, spec: ProviderSpawnS
   const lock = resolve(spec.cwd, config, '.oauth_refresh.lock')
   let pending: Promise<void> | undefined
   child.waitForClaudeRefresh = () => {
-    if (
-      !child.pid ||
-      ('writerPid' in child && !child.writerPid) ||
-      child.leaderExited ||
-      child.numericIdentityRetired ||
-      child.exitCode !== null ||
-      child.signalCode !== null
-    ) {
+    const started = child.pid && (!('writerPid' in child) || child.writerPid)
+    const exited = child.leaderExited || child.exitCode !== null || child.signalCode !== null
+    if (!started || exited || child.numericIdentityRetired) {
       return undefined
     }
     return (pending ??= waitForRelease(child, lock))
   }
 }
 
-type RefreshCheck = { waiting: Set<() => void>; retry?: NodeJS.Timeout }
-
-const checks = new Map<string, RefreshCheck | null>()
-let batch: Promise<void> | undefined
+const waiting = new Map<string, { stops: Set<() => void>; deadline: number }>()
+let checking = false
+let expiry: NodeJS.Timeout | undefined
+let timer: NodeJS.Timeout | undefined
 
 function waitForRelease(child: ProviderChild, lock: string): Promise<void> {
-  const active = checks.get(lock)
-  if (active === null) {
+  // A timed-out lookup still occupies a filesystem worker until it returns.
+  if (checking && !waiting.size) {
     return Promise.resolve()
   }
-  const check: RefreshCheck = active ?? { waiting: new Set() }
   return new Promise((done) => {
+    const stops = waiting.get(lock)?.stops ?? new Set<() => void>()
+    if (!stops.size) {
+      waiting.set(lock, { stops, deadline: Math.floor(performance.now()) + CLAUDE_REFRESH_WAIT_MS })
+      expiry ??= setTimeout(expire, CLAUDE_REFRESH_WAIT_MS)
+    }
     function finish(): void {
       child.off('exit', finish)
-      check.waiting.delete(finish)
-      if (!check.waiting.size && check.retry) {
-        clearTimeout(check.retry)
-        checks.delete(lock)
+      stops.delete(finish)
+      if (!stops.size) {
+        waiting.delete(lock)
+      }
+      if (!waiting.size) {
+        clearTimeout(expiry)
+        expiry = undefined
+        clearTimeout(timer)
       }
       done()
     }
     child.once('exit', finish)
-    check.waiting.add(finish)
-    if (!active) {
-      checks.set(lock, check)
-      void poll(lock, check)
+    stops.add(finish)
+    if (!checking && stops.size === 1) {
+      void poll()
     }
   })
 }
 
-async function poll(lock: string, check: RefreshCheck): Promise<void> {
-  let now = performance.now()
-  const deadline = now + CLAUDE_REFRESH_WAIT_MS
-  while (now < deadline) {
-    const until = Math.min(deadline, now + 250)
-    // An unanswered lookup still owns this path until the filesystem returns.
-    const timeout = setTimeout(() => {
-      checks.set(lock, null)
-      check.waiting.forEach((finish) => finish())
-    }, until - now)
-    const stat = await lstat(lock).catch(() => undefined)
-    clearTimeout(timeout)
-    const held = stat && (stat.isDirectory() || stat.isFile()) && Date.now() - stat.mtimeMs < 60_000
-    now = performance.now()
-    if (!check.waiting.size || !held || now >= until) {
-      break
+function expire(now = Math.floor(performance.now())): void {
+  for (const { stops, deadline } of waiting.values()) {
+    const remaining = deadline - now
+    if (remaining > 0) {
+      expiry = setTimeout(expire, remaining)
+      return
     }
-    await new Promise<void>((resume) => {
-      check.retry = setTimeout(resume, Math.min(100, Math.ceil(deadline - now)))
-    })
-    check.retry = undefined
-    now = Math.max(now + 100, performance.now())
+    stops.forEach((finish) => finish())
   }
-  checks.delete(lock)
-  // Let folders that answered together request the same process snapshot.
-  if (checks.size || batch) {
-    await (batch ??= nextTurn())
-    batch = undefined
+}
+
+async function poll(): Promise<void> {
+  clearTimeout(timer)
+  checking = true
+  timer = setTimeout(expire, 250, Infinity)
+  const free: Set<() => void>[] = []
+  for (const [lock, { stops }] of waiting) {
+    const stat = await lstat(lock).catch(() => undefined)
+    const held = stat && (stat.isDirectory() || stat.isFile()) && Date.now() - stat.mtimeMs < 60_000
+    if (!held) {
+      free.push(stops)
+    }
   }
-  check.waiting.forEach((finish) => finish())
+  clearTimeout(timer)
+  checking = false
+  free.forEach((stops) => stops.forEach((finish) => finish()))
+  if (waiting.size) {
+    timer = setTimeout(() => void poll(), 100)
+  }
 }

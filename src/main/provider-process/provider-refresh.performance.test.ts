@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
+import { lstat, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { expect, it, vi } from 'vitest'
@@ -11,6 +11,7 @@ import { DirectProviderStop } from './direct-provider-stop'
 import { spawnManagedProviderProcess } from './managed-provider-process'
 import { installProviderOwnershipDirectory } from './provider-ownership-journal'
 
+vi.mock('node:fs/promises', { spy: true })
 vi.mock('../pty/process-retirement/pty-descendant-fresh-table', { spy: true })
 
 it.skipIf(process.platform === 'win32')(
@@ -21,12 +22,8 @@ it.skipIf(process.platform === 'win32')(
     const term = vi.spyOn(DirectProviderStop.prototype, 'term')
     installProviderOwnershipDirectory(join(dir, 'owners'))
     try {
-      execFileSync('cc', [
-        '-std=c11',
-        resolve(__dirname, '../../../native/provider-exec/provider-exec.c'),
-        '-o',
-        ownerExecutable
-      ])
+      const source = resolve(__dirname, '../../../native/provider-exec/provider-exec.c')
+      execFileSync('cc', ['-std=c11', source, '-o', ownerExecutable])
       for (const mode of ['codex', 'claude', 'saving', 'stuck']) {
         const saving = mode === 'saving'
         if (saving || mode === 'stuck') {
@@ -42,7 +39,7 @@ it.skipIf(process.platform === 'win32')(
           fs.rmdirSync('.oauth_refresh.lock')
         }, 300)
       `
-        const batch = Array.from({ length: saving ? 1 : 30 }, () => {
+        const batch = Array.from({ length: saving ? 1 : 30 }, (_, index) => {
           const managed = spawnManagedProviderProcess(
             { command: process.execPath, args: ['-e', script], cwd: dir },
             {
@@ -51,7 +48,7 @@ it.skipIf(process.platform === 'win32')(
               policy: claudeChildClosePolicy,
               inheritedEnv: {
                 HOME: dir,
-                CLAUDE_CONFIG_DIR: '.',
+                CLAUDE_CONFIG_DIR: mode === 'claude' ? String(index) : '.',
                 ...(mode === 'codex' ? {} : { CLAUDE_CODE_ENTRYPOINT: 'orca' })
               }
             }
@@ -67,7 +64,9 @@ it.skipIf(process.platform === 'win32')(
           await Promise.all(batch.map(({ ready }) => ready))
           const scans = vi.mocked(readFreshProcessTable).mockClear()
           term.mockClear()
+          vi.mocked(lstat).mockClear()
           const closing = batch.map(({ close }) => close())
+          expect(lstat).toHaveBeenCalledTimes(mode === 'codex' ? 0 : 1)
           if (mode === 'codex') {
             expect(readFreshProcessTable).not.toHaveBeenCalled()
             await Promise.resolve()
@@ -79,6 +78,7 @@ it.skipIf(process.platform === 'win32')(
           }
           const stop = term.mock.invocationCallOrder[0]
           expect(scans.mock.invocationCallOrder.filter((order) => order < stop)).toHaveLength(1)
+          expect(scans).toHaveBeenCalledTimes(2 * batch.length + 1)
           if (saving) {
             expect(await readFile(join(dir, 'login'), 'utf8')).toBe('renewed')
           }
