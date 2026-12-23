@@ -232,7 +232,7 @@ export function installTerminalPaneLinkHandling(context: PaneLinkContext): void 
       if (isCopyableTerminalAppLink(resolvedText)) {
         const context = getLinkActionContext(pane.id)
         pane.linkTooltip.textContent =
-          context && context.plainClickBehavior !== 'none'
+          context?.plainClickBehavior === 'open'
             ? `${resolvedText} (${copyOnlyAppLinkLabel()})`
             : resolvedText
         pane.linkTooltip.style.display = ''

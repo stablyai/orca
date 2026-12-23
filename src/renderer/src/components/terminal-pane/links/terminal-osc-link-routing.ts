@@ -17,7 +17,10 @@ import {
 } from './gestures/terminal-link-activation'
 import { handleTerminalHttpLink } from './http/terminal-url-link-hit-testing'
 import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-routing'
-import type { TerminalLinkActionContext } from './terminal-link-action-request'
+import {
+  requestTerminalLinkAction,
+  type TerminalLinkActionContext
+} from './terminal-link-action-request'
 import { handleTerminalFileLink } from './files/terminal-file-link-actions'
 import { showFileLinkOpenFailureToast } from '@/lib/files/open/file-link-open-failure-toast'
 import {
@@ -26,7 +29,7 @@ import {
   terminalPathWslDistro
 } from '../host-files/terminal-file-path-mapping'
 import { getCachedLocalHostname } from './terminal-local-hostname'
-import { copyAppLink, isCopyOnlyAppLink } from '@/lib/clipboard/copy-app-link'
+import { copyAppLink, copyOnlyAppLinkLabel, isCopyOnlyAppLink } from '@/lib/clipboard/copy-app-link'
 import { isWindowsUserAgent } from '@/app-shell/platform/user-agent-platform'
 
 type TerminalLinkEvent = Pick<MouseEvent, 'metaKey' | 'ctrlKey'> &
@@ -81,18 +84,14 @@ export function handleOscLink(
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the link handlers read only the MouseEvent fields TerminalLinkEvent picks.
   const mouseEvent = event as MouseEvent
   if (isCopyableTerminalAppLink(rawText)) {
-    const context = deps.linkActionContext
-    if (
-      !isTerminalLinkActionActivation(event) ||
-      !context ||
-      context.plainClickBehavior === 'none' ||
-      !context.pointerGesture.canRequestAction(mouseEvent) ||
-      !context.claimPtyMouse()
-    ) {
-      return false
-    }
-    void copyAppLink(rawText)
-    return finish(true)
+    return (
+      isTerminalLinkActionActivation(event) &&
+      requestTerminalLinkAction(mouseEvent, deps.linkActionContext, {
+        destination: rawText,
+        kind: 'app-link',
+        primary: { label: copyOnlyAppLinkLabel(), run: () => void copyAppLink(rawText) }
+      })
+    )
   }
 
   const cwd = deps.startupCwd || deps.worktreePath
