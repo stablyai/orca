@@ -650,7 +650,6 @@ const ORCA_CLI_MARKDOWN = [
   "| Running as a bot made to take over a bot from another app (OpenClaw, Hermes, OpenBot, an export): what to read, the plan | `references/bot-import.md` |",
   "| Creating, loading, installing, updating, approving, or publishing an Orca plugin, or adding a plugin catalog | `references/plugins.md` |",
   "| Mobile emulator taps, gestures, typing, buttons, camera, or permissions | invoke the `orca-emulator` skill |",
-  "| Discover, share or install onto devices on another host | invoke `orca-emulator-android` for Android or `orca-emulator` for iOS; retain the device owner, hub and device ID from discovery |",
   "",
 ].join('\n')
 
@@ -2203,6 +2202,8 @@ const ORCA_EMULATOR_MARKDOWN = [
   "and the built-in browser, and `orca-computer-use` for desktop UI outside the simulator.",
   "",
   "## Devices on another host",
+  "",
+  "For Android discovery, sharing and APK installation, use `orca-emulator-android`. Keep the device owner, hub and device ID together when selecting a device.",
   "",
   "List devices on the simulator owner or relay with `ORCA emulator devices --environment <host> --json`. Open the reported ID with `ORCA emulator attach --environment <host> --device <id> --json`. Relay IDs expire when the owner stops sharing. Use the paired viewer for streamed touch and keyboard input. Use the simulator owner's environment for AX, rotation and lifecycle commands. Coordinate shutdown with other viewers.",
   "",
