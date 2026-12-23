@@ -62,10 +62,11 @@ export async function removeRegisteredLocalWorktree(
     RemoveWorktreeResult,
     'archiveHookOverride' | 'archiveHookRan' | 'archiveHookSkipped'
   >,
-  preloadedLinkedPaths?: string[]
+  preloadedLinkedPaths?: string[],
+  checkoutGuard?: { gitdir: string | undefined }
 ): Promise<RemoveWorktreeResult> {
   const canonicalWorktreePath = registeredWorktree.path
-  const force = args.force ?? false
+  const { expectedCheckout, force = false } = args
   await assertStoredWorktreeCompanionsClean(
     context.store,
     args.worktreeId,
@@ -74,7 +75,6 @@ export async function removeRegisteredLocalWorktree(
     removalHostId
   )
   // Always refresh the graph when expectedCheckout approval is enforced so branch/HEAD advances cannot slip through.
-  const { expectedCheckout } = args
   const prepared = await prepareRegisteredLocalWorktreeRemoval({
     repo,
     registeredWorktree,
@@ -82,6 +82,7 @@ export async function removeRegisteredLocalWorktree(
     discardSubmoduleWork: args.allowUnverifiedPtyStop === true,
     localOptions: localWorktreeGitOptions,
     hasLocalOptions: hasLocalWorktreeGitOptions,
+    checkoutGuard,
     linkedPaths: preloadedLinkedPaths ?? (await getWorktreeSharedLinkPathsAsync(repo)),
     prelistedWorktrees: !expectedCheckout && preloadedLinkedPaths ? prelistedWorktrees : undefined,
     beforeUnlockCheck: expectedCheckout
