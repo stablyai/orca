@@ -79,7 +79,7 @@ registerWslMoveOrchestrator(
 )
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the ports read only these members.
 setWslHostService({
-  getStatuses: () => [{ distro: 'Ubuntu', state: hostState }],
+  getStatuses: () => [{ environmentId, distro: 'Ubuntu', state: hostState }],
   onStatusesChanged: () => () => {},
   recordForEnvironment: async () => ({ connectOnLaunch }),
   connect
