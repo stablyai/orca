@@ -49,6 +49,7 @@ export abstract class SpeechModelHttpDownload {
 
       let settled = false
       let request: SpeechDownloadRequest | null = null
+      let writer: ReturnType<typeof createWriteStream> | undefined
       let detachRequest = (): void => {}
       let idleTimeout: ReturnType<typeof setTimeout> | null = null
       const onSignalAbort = (): void => {
@@ -93,6 +94,12 @@ export abstract class SpeechModelHttpDownload {
         }
         settled = true
         cleanupRequestListeners()
+        // Windows can refuse to remove or reopen staging until the write handle has closed.
+        if (writer && !writer.closed) {
+          writer.once('close', () => reject(error))
+          writer.destroy()
+          return
+        }
         reject(error)
       }
       const onRequestError = (error: Error): void => rejectOnce(error)
@@ -145,6 +152,10 @@ export abstract class SpeechModelHttpDownload {
           .catch(rejectOnce)
       }
       const onResponse = (response: DownloadIncomingMessage): void => {
+        if (settled) {
+          response.destroy?.()
+          return
+        }
         const contentLength = response.headers['content-length']
         const headerLength = Number.parseInt(getHeaderValue(contentLength) || '0', 10)
         const parsedLength =
@@ -206,11 +217,15 @@ export abstract class SpeechModelHttpDownload {
         let downloaded = 0
 
         const fileStream = createWriteStream(dest, { flags: resumed ? 'a' : 'w' })
+        writer = fileStream
 
         const cleanupResponseProgressListener = (): void => {
           response.off('data', onResponseData)
         }
         const onResponseData = (chunk: Buffer): void => {
+          if (settled) {
+            return
+          }
           resetIdleTimeout()
           if (isAborted()) {
             request?.abort()

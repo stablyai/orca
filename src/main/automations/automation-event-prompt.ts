@@ -22,6 +22,16 @@ function googleLines(event: AutomationRunEvent): string[] {
   if (!google) {
     return []
   }
+  if (event.source === 'gmail') {
+    const prefix = `gmail:${google.account}:`
+    const messageId = event.key.startsWith(prefix) ? event.key.slice(prefix.length) : ''
+    if (/^[A-Za-z0-9]+$/.test(messageId)) {
+      return [
+        `\`orca gmail read gmail:msg:${messageId} --account ${google.account}\` reads just this email.`,
+        `\`orca gmail read ${google.ref} --account ${google.account}\` reads the full conversation.`
+      ]
+    }
+  }
   const read = event.source === 'gmail' ? 'orca gmail read' : 'orca calendar get'
   return [
     `Google account ${google.account}: \`${read} ${google.ref} --account ${google.account}\` reads it in full.`
@@ -140,14 +150,21 @@ export function automationRunPrompt(
   ].join('\n')
 }
 
-/** A wait's run at its deadline: no event came, and the bot is told so in Orca's words. */
+/** A wait's run at its deadline or 7-day expiry: no event came, and the bot is told so in Orca's words. */
 export function automationDeadlinePrompt(
   prompt: string,
   by: number,
-  waitedForEvent: boolean
+  waitedForEvent: boolean,
+  expired = false
 ): string {
-  const line = waitedForEvent
-    ? `[Orca: the deadline ${new Date(by).toISOString()} came before the event you were waiting for. This is the wait's only run.]`
-    : `[Orca: it is ${new Date(by).toISOString()}, the time you were asked to act at. This is the only run.]`
+  // A time reminder becomes a slash command argument. Missed events still need their notice.
+  if (!waitedForEvent && !expired && /^\/[^\s/]+(?:\s|$)/.test(prompt)) {
+    return prompt
+  }
+  const line = expired
+    ? `[Orca: nothing you were waiting for came within 7 days (expired ${new Date(by).toISOString()}). This is the wait's only run — wait again, move the item, or close it.]`
+    : waitedForEvent
+      ? `[Orca: the deadline ${new Date(by).toISOString()} came before the event you were waiting for. This is the wait's only run.]`
+      : `[Orca: it is ${new Date(by).toISOString()}, the time you were asked to act at. This is the only run.]`
   return [prompt, '', line].join('\n')
 }

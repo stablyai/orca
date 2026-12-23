@@ -19,6 +19,7 @@ import {
   SettingsGroupScrollRows
 } from '../../section-layout/SettingsGroup'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import { searchKeywords } from '../../search/settings-search-keywords'
 import {
   ProjectSecretBindingDialog,
   type SecretBindingSaveInput
@@ -171,7 +172,19 @@ export function ProjectSecretsSection({
     <SearchableSetting
       title={sectionTitle}
       description={baseDescription}
-      keywords={['secrets', 'env', 'aws', '1password', 'vault', 'credentials']}
+      keywords={searchKeywords(
+        [
+          {
+            key: 'settings.project.secrets.secretsTitle',
+            fallback: 'Secrets',
+            aliases: ['aws', '1password']
+          },
+          { key: 'auto.components.settings.repository.search.0a3a582794', fallback: 'env' },
+          { key: 'settings.browser.passwords.searchKeywords.vault', fallback: 'vault' },
+          { key: 'auto.components.settings.accounts.search.7118d2f908', fallback: 'credentials' }
+        ],
+        t
+      )}
       forceVisible={forceVisible}
     >
       <SettingsGroup
@@ -224,7 +237,7 @@ export function ProjectSecretsSection({
                   type="button"
                   size="sm"
                   variant="outline"
-                  disabled={state.checkingReadiness}
+                  disabled={state.checkingReadiness || state.hostUnsupported}
                   onClick={state.checkReadiness}
                 >
                   {state.checkingReadiness ? (
@@ -240,15 +253,25 @@ export function ProjectSecretsSection({
         }
       >
         {state.declarations.length === 0 ? (
-          <div data-settings-row="" className="flex flex-col items-center gap-2 py-6 text-center">
-            <p className="text-sm text-muted-foreground">
-              {t('settings.project.secrets.emptyState', 'No secrets yet')}
-            </p>
-            <Button type="button" size="xs" variant="outline" onClick={openCreateDialog}>
-              <Plus className="size-3.5" />
-              {t('settings.project.secrets.addSecret', 'Add secret')}
-            </Button>
-          </div>
+          state.hostUnsupported ? (
+            <div data-settings-row="" className="py-6 text-center text-xs text-muted-foreground">
+              {t(
+                'settings.project.secrets.hostUnsupported',
+                'Update Orca on {{host}} to manage secrets there.',
+                { host: state.activeHostLabel }
+              )}
+            </div>
+          ) : (
+            <div data-settings-row="" className="flex flex-col items-center gap-2 py-6 text-center">
+              <p className="text-sm text-muted-foreground">
+                {t('settings.project.secrets.emptyState', 'No secrets yet')}
+              </p>
+              <Button type="button" size="xs" variant="outline" onClick={openCreateDialog}>
+                <Plus className="size-3.5" />
+                {t('settings.project.secrets.addSecret', 'Add secret')}
+              </Button>
+            </div>
+          )
         ) : (
           <>
             <SettingsGroupScrollRows rowCount={state.declarations.length} label={sectionTitle}>
@@ -262,6 +285,7 @@ export function ProjectSecretsSection({
                   isYamlDeclared={state.yamlSecretNames.has(decl.name)}
                   isRemoteHost={Boolean(state.activeTarget?.isRemote)}
                   activeHostLabel={state.activeHostLabel}
+                  hostUnsupported={state.hostUnsupported}
                   connectors={project.config?.secretConnectors}
                   onEdit={() => openEditDialog(decl.name)}
                   onClearValue={() => void state.clearValueOnActiveHost(decl.name)}
@@ -270,16 +294,26 @@ export function ProjectSecretsSection({
               ))}
             </SettingsGroupScrollRows>
 
-            <button
-              type="button"
-              data-settings-row=""
-              data-settings-row-hover=""
-              className={`${SETTINGS_GROUP_ROW_BLEED_CLASS} flex w-[calc(100%+2.5rem)] items-center gap-1.5 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground`}
-              onClick={openCreateDialog}
-            >
-              <Plus className="size-3.5" />
-              {t('settings.project.secrets.addSecret', 'Add secret')}
-            </button>
+            {state.hostUnsupported ? (
+              <div data-settings-row="" className="py-2.5 text-xs text-muted-foreground">
+                {t(
+                  'settings.project.secrets.hostUnsupported',
+                  'Update Orca on {{host}} to manage secrets there.',
+                  { host: state.activeHostLabel }
+                )}
+              </div>
+            ) : (
+              <button
+                type="button"
+                data-settings-row=""
+                data-settings-row-hover=""
+                className={`${SETTINGS_GROUP_ROW_BLEED_CLASS} flex w-[calc(100%+2.5rem)] items-center gap-1.5 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground`}
+                onClick={openCreateDialog}
+              >
+                <Plus className="size-3.5" />
+                {t('settings.project.secrets.addSecret', 'Add secret')}
+              </button>
+            )}
           </>
         )}
 

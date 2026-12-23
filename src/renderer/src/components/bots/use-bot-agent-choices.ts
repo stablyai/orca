@@ -1,6 +1,9 @@
 import { useMemo } from 'react'
 import { botHostTarget } from '@/lib/bot-hosts'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import {
+  UNRESOLVED_OWNER_HOST_ID,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import type { AgentDetectionTarget } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import { isBotAgent, type BotAgent } from '../../../../shared/bot-types'
 import { useAgentMenuObservation } from '../agent/launch-menu/use-new-tab-agent-menu-rows'
@@ -14,8 +17,9 @@ import { useWslHostDistro } from '@/components/wsl-host-mark/WslHostMark'
 export type BotAgentMenu = {
   model: NewTabAgentMenuModel
   choices: BotAgent[]
-  /** The host's default agent while a bot can start it there without installing it first; while the
-   *  menu loads, the host's default as known so far, so New bot doesn't open on another agent first. */
+  /** The agent a new bot starts on among those it can start there without installing them first
+   *  (`readyBotDefaultAgent`); while the menu loads, the host's default as known so far, so New bot
+   *  doesn't open on another agent first. */
   defaultAgent: BotAgent | undefined
 }
 
@@ -31,15 +35,24 @@ export function useBotAgentMenu(
     () => ({ workspace: { kind: 'folder', executionHostId: hostId } }),
     [hostId]
   )
-  const detection = useMemo<AgentDetectionTarget>(() => {
+  const detection = useMemo<AgentDetectionTarget | undefined>(() => {
+    if (hostId === UNRESOLVED_OWNER_HOST_ID) {
+      return undefined
+    }
     const target = botHostTarget(hostId)
     return target.kind === 'environment'
       ? { kind: 'runtime', environmentId: target.environmentId }
       : target
   }, [hostId])
-  const { model, preferences } = useAgentMenuObservation(home, open, detection, {
-    offerAgentSetup: true
-  })
+  const { model, preferences } = useAgentMenuObservation(
+    home,
+    open && detection !== undefined,
+    detection,
+    {
+      offerAgentSetup: true,
+      includeChatOnlyInstalled: true
+    }
+  )
   const hostDefault = preferences.defaultTuiAgent
   return {
     model,

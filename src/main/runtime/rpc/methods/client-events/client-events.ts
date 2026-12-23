@@ -26,6 +26,8 @@ import {
 import { callerTakesTabList } from '../../../session-tabs/person/person-workspace-target'
 import { getLegacyJournalRetirementRelay } from '../../../../native-chat/agent-session-journal/journal-legacy-retirement-relay'
 import {
+  LEGACY_JOURNAL_DELETE_DIAGNOSTICS_CAPABILITY,
+  LEGACY_JOURNAL_HOST_VERSION_CAPABILITY,
   LEGACY_JOURNAL_RETIREMENT_AVAILABLE,
   LEGACY_JOURNAL_RETIREMENT_CLIENT_CAPABILITY
 } from '../../../../../shared/remote-runtime/protocol/legacy-journal-retirement-relay'
@@ -84,12 +86,12 @@ export const CLIENT_EVENT_METHODS = [
         // Mobile discards terminalSideEffects; filter per-OSC batch frames before they cross the relay.
         const unsubscribe = runtime.onClientEvent(
           (event) => {
-            // Only a desktop keeps an agent CLI update list; a phone would search its query cache for nothing.
-            // Phones keep no desktop sidebar lineage either, so a Dispatch write is noise there.
+            // Phones keep no desktop sidebar lineage, so a Dispatch write is noise there.
+            // Phones get agent attention as pushes; only a desktop parks session mirrors.
             if (
-              (event.type === 'agentCliUpdateFinished' ||
-                event.type === 'agentOrchestrationChanged' ||
-                event.type === 'activityMarksChanged') &&
+              (event.type === 'agentOrchestrationChanged' ||
+                event.type === 'activityMarksChanged' ||
+                event.type === 'terminalAgentAttention') &&
               clientKind === 'mobile'
             ) {
               return
@@ -194,6 +196,7 @@ export const CLIENT_EVENT_METHODS = [
           snapshot: {
             // The host's SSH targets are its own, as `sshStateChanged` is.
             sshStates: teammate ? [] : sshStates,
+            botQueueFollowUps: settings.botFollowUps === 'queue',
             nativeChatQueueFollowUps: settings.nativeChatQueueFollowUps,
             nativeChatCiResultLines: settings.nativeChatCiResultLines
           }
@@ -228,7 +231,23 @@ export const CLIENT_EVENT_METHODS = [
         relay.backOff(device, notAccepting)
         return null
       }
-      return relay.claim(device, owner)
+      const claim = relay.claim(device, owner)
+      if (!claim) {
+        return null
+      }
+      const supportsDiagnostics = ctx.clientCapabilities?.includes(
+        LEGACY_JOURNAL_DELETE_DIAGNOSTICS_CAPABILITY
+      )
+      const supportsHostVersion = ctx.clientCapabilities?.includes(
+        LEGACY_JOURNAL_HOST_VERSION_CAPABILITY
+      )
+      // Older desktops strictly validate the original claim and event shapes.
+      const event = supportsDiagnostics
+        ? claim.event
+        : (({ delete_errno: _errno, delete_step: _step, ...rest }) => rest)(claim.event)
+      return supportsHostVersion
+        ? { receipt: claim.receipt, event, hostAppVersion: claim.hostAppVersion }
+        : { receipt: claim.receipt, event }
     }
   }),
   defineMethod({

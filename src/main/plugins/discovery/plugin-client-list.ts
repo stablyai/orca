@@ -1,12 +1,24 @@
 import type { PluginManifest } from '../../../shared/plugins/manifest/plugin-manifest'
 import {
+  normalizePluginConsents,
+  normalizePluginIdList
+} from '../../../shared/plugins/approval/plugin-consent-state'
+import { pluginHostVersion } from '../../../shared/plugins/installation/plugin-host-version'
+import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import { getActiveTeamCapabilities } from '../../orca-profiles/cloud-auth/active-team-capabilities'
+import { PluginKillListStore } from '../catalog/plugin-kill-list-store'
+import { getCatalogManagingTeams } from '../catalog/plugin-marketplace-team-policy'
+import { findTeamPluginBlock } from '../installation/plugin-team-install-policy'
+import {
   discoverPlugins,
+  getPluginsDataDir,
   getUserPluginsDir,
   isInvalidDiscoveredPlugin,
   type DiscoveredPlugin
 } from './plugin-discovery'
 import { readPluginLockfile } from '../installation/plugin-install-lockfile-store'
 import { buildPluginList } from './plugin-list-projection'
+import type { PluginListProjectionContext } from './plugin-list-projection-context'
 import type { PluginHostListEntry } from '../../../shared/plugins/plugin-list-entry'
 import type { PluginService } from '../plugin-service'
 
@@ -22,7 +34,8 @@ async function discoveredForClients(
   return discoverPlugins({
     pluginsDir: getUserPluginsDir(pluginService.options.userDataPath),
     devPluginPaths: pluginService.options.getDevPluginPaths(),
-    hostVersion: pluginService.options.hostVersion
+    hostVersion: pluginService.options.hostVersion,
+    persistLockfileRecovery: false
   })
 }
 
@@ -35,7 +48,9 @@ export async function listPluginsForClients(
   pluginService: PluginService
 ): Promise<PluginHostListEntry[]> {
   await pluginService.whenReady()
-  const lock = await readPluginLockfile(getUserPluginsDir(pluginService.options.userDataPath))
+  const lock = await readPluginLockfile(getUserPluginsDir(pluginService.options.userDataPath), {
+    persistRecovery: pluginService.options.isPluginSystemEnabled()
+  })
   return buildPluginList(pluginService, lock, await discoveredForClients(pluginService))
 }
 
@@ -49,5 +64,68 @@ export async function readInstalledPluginManifest(
   const plugin = (await discoveredForClients(pluginService)).find(
     (candidate) => candidate.pluginKey === pluginKey
   )
+  return plugin && !isInvalidDiscoveredPlugin(plugin) ? plugin.manifest : null
+}
+
+/** Read-only installed-plugin inventory while the plugin system is disabled and unloaded. */
+export async function listInstalledPluginsWhileDisabled(input: {
+  userDataPath: string
+  appVersion: string
+  settings: GlobalSettings
+}): Promise<PluginHostListEntry[]> {
+  const pluginsDir = getUserPluginsDir(input.userDataPath)
+  const killListStore = new PluginKillListStore(getPluginsDataDir(input.userDataPath))
+  const [lock, discovered, cachedKillList] = await Promise.all([
+    readPluginLockfile(pluginsDir, { persistRecovery: false }),
+    discoverPlugins({
+      pluginsDir,
+      devPluginPaths: normalizePluginIdList(input.settings.devPluginPaths),
+      hostVersion: pluginHostVersion(input.appVersion),
+      persistLockfileRecovery: false
+    }),
+    killListStore.read().catch(() => null)
+  ])
+  if (discovered.length === 0) {
+    return []
+  }
+  const killListByKey = new Map(
+    cachedKillList?.plugins.map((entry) => [entry.pluginKey, entry] as const) ?? []
+  )
+  const disabledContext: PluginListProjectionContext = {
+    getDiscovered: () => [],
+    activationState: () => 'disabled',
+    workerState: () => ({ state: 'inactive', restarts: 0 }),
+    activationError: () => null,
+    captureLog: () => () => {},
+    options: {
+      getPluginConsents: () => normalizePluginConsents(input.settings.pluginConsents),
+      getDisabledPlugins: () => normalizePluginIdList(input.settings.disabledPlugins),
+      getPluginKillListEntry: (pluginKey) =>
+        killListByKey.get(pluginKey) ?? findTeamPluginBlock(pluginKey),
+      getCatalogManagingTeams: (source) =>
+        getCatalogManagingTeams(source, getActiveTeamCapabilities())
+    },
+    contentPacks: {
+      commands: { preview: () => [] },
+      vmRecipes: { preview: () => [] }
+    }
+  }
+  return buildPluginList(disabledContext, lock, discovered)
+}
+
+/** Read-only manifest lookup while the plugin system is disabled and unloaded. */
+export async function readInstalledPluginManifestWhileDisabled(input: {
+  userDataPath: string
+  appVersion: string
+  settings: GlobalSettings
+  pluginKey: string
+}): Promise<PluginManifest | null> {
+  const discovered = await discoverPlugins({
+    pluginsDir: getUserPluginsDir(input.userDataPath),
+    devPluginPaths: normalizePluginIdList(input.settings.devPluginPaths),
+    hostVersion: pluginHostVersion(input.appVersion),
+    persistLockfileRecovery: false
+  })
+  const plugin = discovered.find((candidate) => candidate.pluginKey === input.pluginKey)
   return plugin && !isInvalidDiscoveredPlugin(plugin) ? plugin.manifest : null
 }

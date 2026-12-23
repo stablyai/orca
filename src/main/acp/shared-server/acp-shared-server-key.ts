@@ -9,6 +9,7 @@ import {
   ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV,
   ORCA_SHARED_TOOL_PROCESS_PROVIDER_ENV
 } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
 import { withLoopbackNoProxy } from '../../mcp-servers/session-mcp-tools'
 import {
   LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
@@ -16,9 +17,10 @@ import {
 } from '../../native-chat/conversation-files/native-chat-visuals-delivery'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
 import { AcpConnectionClosedError } from '../transport/acp-errors'
-import type {
-  AcpSharedServerArgsResolver,
-  AcpSharedServerRetireScope
+import {
+  matchesSharedServerRetireIdentity,
+  type AcpSharedServerArgsResolver,
+  type AcpSharedServerRetireScope
 } from '../launch/acp-launch-contract'
 import type {
   AcpSharedServerConfig,
@@ -64,6 +66,27 @@ async function binaryGeneration(
   return [version ?? null, ...mtimes]
 }
 
+const WINDOWS_HOME_ENV_KEYS = ['HOME', 'USERPROFILE', 'GEMINI_HOME'] as const
+const WINDOWS_HOME_ENV_SET: ReadonlySet<string> = new Set(WINDOWS_HOME_ENV_KEYS)
+
+function normalizeWindowsHomeEnvForHash(
+  env: Readonly<Record<string, string>>
+): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const [k, v] of Object.entries(env)) {
+    if (!WINDOWS_HOME_ENV_SET.has(k.toUpperCase())) {
+      out[k] = v
+    }
+  }
+  for (const name of WINDOWS_HOME_ENV_KEYS) {
+    const value = readEnvironmentVariable(env, name, 'win32')
+    if (value !== undefined) {
+      out[name] = value
+    }
+  }
+  return out
+}
+
 async function sharedServerCwd(
   launch: ProviderProcessLaunch,
   resolveCwd?: (input: {
@@ -73,7 +96,14 @@ async function sharedServerCwd(
 ): Promise<string> {
   // Never pin a chat's worktree folder (Windows cannot delete a pinned worktree, and WSL UNC
   // cwds break Windows credential detection). Each session passes its own `cwd` over ACP.
-  const base = launch.env?.HOME?.trim() || launch.env?.USERPROFILE?.trim() || homedir()
+  const base =
+    (launch.env
+      ? readEnvironmentVariable(launch.env, 'HOME', process.platform)?.trim()
+      : undefined) ||
+    (launch.env
+      ? readEnvironmentVariable(launch.env, 'USERPROFILE', process.platform)?.trim()
+      : undefined) ||
+    homedir()
   const candidate = resolveCwd ? await resolveCwd({ cwd: base, env: launch.env ?? {} }) : base
   try {
     if ((await stat(candidate)).isDirectory()) {
@@ -133,7 +163,8 @@ export async function acpSharedServerSpec(input: {
       ]
     : pathResolvedArgs
   const envToDelete = [...new Set([...(launch.envToDelete ?? []), ...PER_CHAT_ENV_KEYS])].sort()
-  const sortedEnv = Object.entries(env).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+  const hashEnv = process.platform === 'win32' ? normalizeWindowsHomeEnvForHash(env) : env
+  const sortedEnv = Object.entries(hashEnv).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
   const key = createHash('sha256')
     .update(
       JSON.stringify({
@@ -178,23 +209,7 @@ export function assertSharedServerPoolOpen(
   }
 }
 
-/** Whether a shared server identity falls under a login-invalidation retirement scope. */
-export function matchesSharedServerRetireIdentity(
-  accountKey: string | undefined,
-  hasLoginRevision: boolean,
-  scope: AcpSharedServerRetireScope
-): boolean {
-  if (scope === 'direct') {
-    return hasLoginRevision
-  }
-  if (scope === 'all') {
-    return accountKey !== undefined || hasLoginRevision
-  }
-  if ('accountKey' in scope) {
-    return accountKey === scope.accountKey
-  }
-  return (accountKey !== undefined || hasLoginRevision) && accountKey !== scope.exceptAccountKey
-}
+export { matchesSharedServerRetireIdentity }
 
 /** Whether a shared server spec falls under a login-invalidation retirement scope. */
 export function matchesSharedServerRetireScope(
@@ -266,9 +281,12 @@ export function acpCredentialStoreKey(
     dir = /^--?gemini[-_]dir$/.test(a) ? launch.args[i + 1] : /^--?gemini[-_]dir=(.+)$/.exec(a)?.[1]
   }
   const env = launch.env
+  const readEnv = (name: string) => (env ? readEnvironmentVariable(env, name, platform) : undefined)
   const home =
-    platform === 'win32' ? (env?.USERPROFILE ?? env?.HOME) : (env?.HOME ?? env?.USERPROFILE)
-  const raw = dir ?? env?.GEMINI_HOME ?? home ?? launch.cwd ?? ''
+    platform === 'win32'
+      ? (readEnv('USERPROFILE') ?? readEnv('HOME'))
+      : (readEnv('HOME') ?? readEnv('USERPROFILE'))
+  const raw = dir ?? readEnv('GEMINI_HOME') ?? home ?? launch.cwd ?? ''
   if (!raw) {
     return ''
   }

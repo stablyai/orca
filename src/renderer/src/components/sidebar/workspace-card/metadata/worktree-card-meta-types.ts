@@ -8,6 +8,9 @@ import type {
 import type { WorktreeCardPrDisplay } from '../review/worktree-card-pr-display'
 import type { WorktreeCardDetailsHoverControl } from '../details/worktree-card-details-hover-state'
 import type { WorkspaceReferenceDetailsMap } from '../review/workspace-reference-details'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { WorkspacePort } from '../../../../../../shared/workspace/ports/workspace-ports'
 import type { Bot } from '../../../../../../shared/bot-types'
 import type { AutoNameFailure } from '../identity/use-auto-name-failure'
 
@@ -58,19 +61,26 @@ export type WorktreeCardMetaBadgesRootProps = WorktreeCardMetaBadgesProps &
       badge: React.ReactElement<React.HTMLAttributes<HTMLElement>>,
       item: WorkspaceAttachment | null
     ) => React.ReactNode
+    /** Wraps a task reference stack (e.g. multiple Linear/Jira/GitHub issues) in its details hover. */
+    wrapTaskStack?: (
+      badge: React.ReactElement<React.HTMLAttributes<HTMLElement>>
+    ) => React.ReactNode
   }
 
 export type WorktreeCardDetailsHoverProps = WorktreeCardMetaBadgesProps & {
   workspace?: Worktree
+  repo?: Repo
   onManageLinks?: (event: React.MouseEvent) => void
   children: React.ReactElement
   branchName?: string
   workspaceTitle?: string
-  identityOrder?: 'workspace-first' | 'branch-first'
+  /** The name a rename starts from, when the title shows something else. */
+  renameFrom?: string
   workspaceTitleRenameDisabled?: boolean
   /** Its own section under the identity; shown in whichever card the row has. */
   autoNameFailure?: AutoNameFailure | null
-  detailsAfter?: React.ReactNode
+  ports?: readonly WorkspacePort[]
+  portTarget?: RuntimeClientTarget | null
   openDelay?: number
   closeDelay?: number
   onRenameWorkspaceTitle?: (displayName: string) => Promise<void> | void
@@ -81,11 +91,10 @@ export type WorktreeCardDetailsHoverProps = WorktreeCardMetaBadgesProps & {
   onOpenIssueInBrowser?: (url: string) => void
   onOpenLinearIssueInOrca?: (event: React.MouseEvent) => void
   onOpenReviewInOrca?: (event: React.MouseEvent, review?: WorktreeCardPrDisplay) => void
-  onOpenReviewInBrowser?: (url: string) => void
   onUnlinkReview?: (item?: WorkspaceAttachment) => void
   onOpenAutomation?: (event: React.MouseEvent) => void
   onOpenAutomationRun?: (event: React.MouseEvent) => void
   hoverControl?: WorktreeCardDetailsHoverControl
-  /** False shows only the given review or task, never the workspace's full linked-item list. */
-  linkedItems?: boolean
+  /** False shows only the given review or task; 'reviews' or 'tasks' filters the linked-item list. */
+  linkedItems?: boolean | 'reviews' | 'tasks'
 }

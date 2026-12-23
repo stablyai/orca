@@ -2,6 +2,13 @@ import { useCallback, useRef, useState } from 'react'
 import type { AiVaultListResult } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import { reuseAiVaultListResult } from '../session-list/ai-vault-session-identity'
 import type { AiVaultSessionLimit } from '../session-list/ai-vault-session-limit'
+import {
+  collectRuntimeHostIssueContacts,
+  readRuntimeHostContactsInScope,
+  sameRuntimeHostContacts,
+  type RuntimeHostContacts
+} from '../scope/ai-vault-host-scope'
+import type { AiVaultSessionListRequest } from './ai-vault-session-list-request'
 
 // Keep the result paired with the request that produced it through deferred publication.
 export type AiVaultAppliedScan = {
@@ -12,6 +19,25 @@ export type AiVaultAppliedScan = {
   scopeOnly: boolean
   /** The scope's last list, shown until its rescan answers. */
   stale?: true
+  /** Request-time contact of the runtime hosts this panel's scan could not reach; absent for a list it did not scan. */
+  runtimeHostIssueContacts?: RuntimeHostContacts
+}
+
+/** Reads runtime host contact as a scan is requested and returns the builder for its applied scans; only its scanned list carries the contact. */
+export function createAiVaultAppliedScanBuilder(
+  scopeKey: string,
+  request: Pick<AiVaultSessionListRequest, 'executionHostScope' | 'scopeOnly' | 'sessionLimit'>
+): (result: AiVaultListResult, scanned: boolean) => AiVaultAppliedScan {
+  const contactsAtRequest = readRuntimeHostContactsInScope(request.executionHostScope)
+  const scan = { limit: request.sessionLimit, scopeKey, scopeOnly: request.scopeOnly === true }
+  return (result, scanned) =>
+    scanned
+      ? {
+          ...scan,
+          result,
+          runtimeHostIssueContacts: collectRuntimeHostIssueContacts(result, contactsAtRequest)
+        }
+      : { ...scan, result }
 }
 
 export function useAppliedAiVaultScan(initialScan?: () => AiVaultAppliedScan | null): {
@@ -30,7 +56,8 @@ export function useAppliedAiVaultScan(initialScan?: () => AiVaultAppliedScan | n
         previous.result === result &&
         previous.limit === applied.limit &&
         previous.scopeKey === applied.scopeKey &&
-        previous.stale === applied.stale
+        previous.stale === applied.stale &&
+        sameRuntimeHostContacts(previous.runtimeHostIssueContacts, applied.runtimeHostIssueContacts)
           ? previous
           : { ...applied, result }
       acceptedScanRef.current = next

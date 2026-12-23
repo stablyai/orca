@@ -1,9 +1,11 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-vi.mock('../worktree-remote', () => ({ notifyWorktreeHeadIdentitiesChanged: vi.fn() }))
+vi.mock('../worktree-change-notifications', () => ({
+  notifyWorktreeHeadIdentitiesChanged: vi.fn()
+}))
 vi.mock('electron', () => ({
   BrowserWindow: class {
     isDestroyed(): boolean {
@@ -13,6 +15,12 @@ vi.mock('electron', () => ({
 }))
 
 import { BrowserWindow } from 'electron'
+import {
+  git,
+  initSeparatedDotGitRepo
+} from '../../../git/worktrees/catalog/core-worktree-repo.test-fixture'
+import { notifyWorktreeHeadIdentitiesChanged } from '../worktree-change-notifications'
+import { resolveWorktreeCommonGitDirectory } from './worktree-common-git-directory'
 
 import {
   createWorktreeHeadIdentityRefreshState,
@@ -22,7 +30,8 @@ import {
 import {
   FULL_HEAD_IDENTITY_SCOPE,
   headIdentityEntryKey,
-  PACKED_REFS_HEAD_IDENTITY_SCOPE
+  PACKED_REFS_HEAD_IDENTITY_SCOPE,
+  PRIMARY_HEAD_IDENTITY_SCOPE
 } from './worktree-head-identity-scope'
 import type { WorktreeHeadIdentity } from '../../../../shared/worktree/types'
 
@@ -127,6 +136,49 @@ it('hands a scoped pass a non-branch HEAD as detached', async () => {
       }
     )
     expect(fresh.map((identity) => identity.branch)).toEqual([null])
+  } finally {
+    disposeWorktreeHeadIdentityRefreshState(state)
+  }
+})
+
+it('publishes a commit in a core.worktree checkout under that checkout, not the common dir parent (#30726)', async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'orca-head-core-worktree-')))
+  tempDirs.push(root)
+  const vault = initSeparatedDotGitRepo(root)
+
+  const commonDir = await resolveWorktreeCommonGitDirectory({
+    id: 'repo-1',
+    path: vault,
+    displayName: 'vault',
+    badgeColor: '#000000',
+    addedAt: 0
+  })
+  if (commonDir?.kind !== 'resolved') {
+    throw new Error('expected a resolved common dir')
+  }
+  const mainWindow = new BrowserWindow()
+  const host = {
+    path: commonDir.path,
+    repos: new Map([['repo-1', { primaryCheckoutPath: commonDir.primaryCheckoutPath }]]),
+    mainWindow,
+    disposed: false
+  }
+  const state = createWorktreeHeadIdentityRefreshState()
+  try {
+    await refreshWorktreeHeadIdentities(host, state, false, FULL_HEAD_IDENTITY_SCOPE)
+    await writeFile(join(vault, 'note.md'), 'two\n')
+    git(vault, ['commit', '-q', '-a', '-m', 'two'])
+    vi.mocked(notifyWorktreeHeadIdentitiesChanged).mockClear()
+
+    await refreshWorktreeHeadIdentities(host, state, true, PRIMARY_HEAD_IDENTITY_SCOPE)
+
+    expect(notifyWorktreeHeadIdentitiesChanged).toHaveBeenCalledWith(mainWindow, 'repo-1', [
+      {
+        worktreePath: vault,
+        head: git(vault, ['rev-parse', 'HEAD']),
+        branch: git(vault, ['symbolic-ref', 'HEAD'])
+      }
+    ])
   } finally {
     disposeWorktreeHeadIdentityRefreshState(state)
   }

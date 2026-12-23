@@ -778,3 +778,52 @@ it('ends an abandoned writer whose exited root pid later names an unopenable pro
   expect(terminated()).toBe(true)
   rawKill.mockRestore()
 })
+
+// STA-20466: a queued worker taskkill (!killer.pid) whose native or worker root already exited must not rerun on main.
+it('does not rerun taskkill on main when worker dies before spawn and native root already exited', async () => {
+  const realRoot = await startRoot()
+  const exitedNative = new ChildProcess()
+  Object.defineProperty(exitedNative, 'pid', { value: realRoot.pid, configurable: true })
+  vi.spyOn(exitedNative, 'kill').mockReturnValue(true)
+
+  const walker = launchWorkerTaskkill()
+  // killer.pid stays undefined (queued taskkill never spawned before worker died).
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  Object.defineProperty(process, 'platform', { value: 'win32' })
+  const stopped = killSpawnedCommandTree(exitedNative)
+
+  // Root exits before the worker crashes; its PID is still live (simulating immediate PID reuse by a non-Chromium process).
+  Object.defineProperty(exitedNative, 'exitCode', { value: 0, configurable: true })
+  exitedNative.emit('exit', 0, null)
+
+  vi.mocked(spawn).mockClear()
+  walker.emit('error', abandonedWorkerError())
+  await Promise.resolve()
+  await Promise.resolve()
+  await stopped
+
+  expect(spawn).not.toHaveBeenCalled()
+})
+
+it('does not rerun taskkill on main when worker dies before spawn and worker root already exited', async () => {
+  const realRoot = await startRoot()
+  const workerChild = new WorkerThreadChildProcess(11, () => true)
+  workerChild.pid = realRoot.pid
+  vi.spyOn(workerChild, 'kill').mockReturnValue(true)
+
+  const walker = launchWorkerTaskkill()
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  Object.defineProperty(process, 'platform', { value: 'win32' })
+  const stopped = killSpawnedCommandTree(workerChild)
+
+  workerChild.exitCode = 0
+  workerChild.emit('exit', 0, null)
+
+  vi.mocked(spawn).mockClear()
+  walker.emit('error', abandonedWorkerError())
+  await Promise.resolve()
+  await Promise.resolve()
+  await stopped
+
+  expect(spawn).not.toHaveBeenCalled()
+})

@@ -3,9 +3,8 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
-import { botHostTarget } from '@/lib/bot-hosts'
-import { readCachedRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
-import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
+import { useBots } from '@/lib/bot-catalog'
+import { useBotHostHas, useBotHostVerified } from '@/lib/bot-host-status'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotChatRow } from '../../../../shared/bots/bot-chat-row'
 import type { BotChatTreeChat } from '../../../../shared/bots/bot-chat-tree'
@@ -34,19 +33,6 @@ import {
 import { useBotOwnChatTree } from './use-bot-chat-tree'
 import { useBotHostLabel } from './use-bot-host-label'
 
-/** Whether the computer the chat's agent runs on reads chat picks; an unknown one doesn't. */
-function hostReadsChatPicks(hostId: ExecutionHostId): boolean {
-  if (hostId === LOCAL_EXECUTION_HOST_ID) {
-    return true
-  }
-  const environmentId = runtimeTargetEnvironmentId(botHostTarget(hostId))
-  return (
-    environmentId !== null &&
-    readCachedRuntimeEnvironmentCapability(environmentId, BOTS_CHAT_MENTIONS_RUNTIME_CAPABILITY) ===
-      true
-  )
-}
-
 /** `bots` are the chat's host's own; `self` is the bot whose chat this is, if any; `caller` is the
  *  chat's session, as which its chats are read. */
 export function useBotChatPicker(
@@ -65,12 +51,22 @@ export function useBotChatPicker(
     setPilled((current) => (current.join('|') === botIds.join('|') ? current : botIds))
   }, [])
   const reads = useBotMentionChatsReads(caller)
-  const capable = hostId !== null && hostReadsChatPicks(hostId)
+  const hostHasChatPicks = useBotHostHas(
+    hostId ?? LOCAL_EXECUTION_HOST_ID,
+    BOTS_CHAT_MENTIONS_RUNTIME_CAPABILITY
+  )
+  const hostVerified = useBotHostVerified(hostId ?? LOCAL_EXECUTION_HOST_ID)
+  const capable = hostId !== null && hostHasChatPicks
   const botOf = useCallback((botId: string) => bots.find((bot) => bot.id === botId), [bots])
   const viewed = (viewing && botOf(viewing)) || null
+  // A watched pick needs a fresh check on host changes, including disconnects that keep the last bot list.
+  const catalog = useBots(bots.length > 0 && (viewing !== null || pilled.length > 0))
   const watched = useMemo(
-    () => bots.filter((bot) => bot.id === viewing || pilled.includes(bot.id)),
-    [bots, viewing, pilled]
+    () =>
+      catalog.filter(
+        (bot) => bot.hostId === hostId && (bot.id === viewing || pilled.includes(bot.id))
+      ),
+    [catalog, hostId, viewing, pilled]
   )
   useBotMentionChatsWatch(watched, caller)
   const tree = useBotOwnChatTree(viewed)
@@ -142,6 +138,9 @@ export function useBotChatPicker(
         return { state: 'ok' }
       }
       if (!capable) {
+        if (hostId !== null && !hostVerified) {
+          return { state: 'unavailable', why: unreachable(bot) }
+        }
         return {
           state: 'unavailable',
           why: hostLabel
@@ -162,7 +161,7 @@ export function useBotChatPicker(
         requestBotMentionChats(bot, caller)
       )
     },
-    [botOf, capable, hostLabel, reads, unreachable, t, caller]
+    [botOf, capable, hostId, hostLabel, hostVerified, reads, unreachable, t, caller]
   )
 
   return useMemo(() => {

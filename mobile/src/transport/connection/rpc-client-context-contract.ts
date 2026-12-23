@@ -1,3 +1,4 @@
+import { createContext, useContext } from 'react'
 import type { HostClientAcquisition } from './host-client-acquisition-registry'
 import type { RpcClient } from '../rpc/rpc-client-contract'
 import type { RelayHostReachability } from '../relay/relay-host-reachability'
@@ -12,7 +13,9 @@ export type RpcClientContextValue = {
   acquire: (
     hostId: string,
     acquisition: HostClientAcquisition,
-    host?: HostProfile
+    host?: HostProfile,
+    /** A list or tab asking in passing: it never redials a computer the user disconnected. */
+    passive?: boolean
   ) => RpcClient | null
   release: (hostId: string, acquisition: HostClientAcquisition) => void
   releaseAndCloseIfUnused: (hostId: string, acquisition: HostClientAcquisition) => void
@@ -23,6 +26,8 @@ export type RpcClientContextValue = {
   disconnectHostClient: (hostId: string) => void
   getState: (hostId: string) => ConnectionState
   getKnownState: (hostId: string) => ConnectionState | null
+  /** Look up a client without acquiring it or starting a connection. */
+  getExistingClient: (hostId: string) => RpcClient | null
   getClientId: (hostId: string) => string | null
   getReconnectAttempt: (hostId: string) => number
   getLastConnectedAt: (hostId: string) => number | null
@@ -31,7 +36,13 @@ export type RpcClientContextValue = {
   isPairingRejected: (hostId: string) => boolean
   getRelayHostReachability: (hostId: string) => RelayHostReachability
   subscribeHostState: (hostId: string, listener: (state: ConnectionState) => void) => () => void
-  getAllClients: () => { hostId: string; client: RpcClient }[]
+  getAllClients: () => { hostId: string; client: RpcClient; pairedPeerFingerprint?: string }[]
   subscribeAllHosts: (listener: () => void) => () => void
   primeHosts: (hosts: HostProfile[]) => void
+}
+
+export const RpcClientContext = createContext<RpcClientContextValue | null>(null)
+
+export function useOptionalRpcClientContext(): RpcClientContextValue | null {
+  return useContext(RpcClientContext)
 }

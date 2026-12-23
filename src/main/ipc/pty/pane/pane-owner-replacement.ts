@@ -2,22 +2,20 @@ import { paneSessionPartition } from '../../../../shared/workspace-session/teamm
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { Store } from '../../../persistence/loading-store/store'
 import type { PersistPtyBindingArgs } from '../../../persistence/loading-store/terminal-bindings/pty-binding-persistence'
-import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
+import type { PtySpawnIpcDeps } from '../ipc/spawn-types'
 import type { ReplacedPaneOwner } from './replaced-pane-owner'
 import { resolveStablePaneOwner } from './stable-owner'
 
 /** Caller holds the pane's spawn reservation, so no other spawn can claim the pane meanwhile. */
 export async function stopReplacedPaneOwner(
-  deps: {
-    runtime?: OrcaRuntimeService
-    store?: Store
-    stopReplacedPty: (id: string) => Promise<void>
-  },
+  deps: Pick<PtySpawnIpcDeps, 'runtime' | 'store' | 'stopReplacedPty'>,
   args: {
     replacesPtyId: string
+    validateAttach: (id: string) => void
     paneKey: string | null
     worktreeId: string | undefined
     connectionId: string | null | undefined
+    resumesAgent?: boolean
   }
 ): Promise<ReplacedPaneOwner> {
   const owner = resolveStablePaneOwner(
@@ -30,7 +28,9 @@ export async function stopReplacedPaneOwner(
   if (owner && owner.ptyId !== args.replacesPtyId) {
     throw new Error('terminal_pane_owner_changed')
   }
-  await deps.stopReplacedPty(args.replacesPtyId)
+  const validateOwner = () => args.validateAttach(args.replacesPtyId)
+  validateOwner()
+  await deps.stopReplacedPty(args.replacesPtyId, { resumesAgent: args.resumesAgent, validateOwner })
   const pane = args.paneKey ? parsePaneKey(args.paneKey) : null
   return {
     ptyId: args.replacesPtyId,

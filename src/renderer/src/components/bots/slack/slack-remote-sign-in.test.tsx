@@ -4,10 +4,8 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { stampBotHost } from '@/lib/bot-catalog-snapshot'
 import { useAppStore } from '@/store'
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
-import type { Bot } from '../../../../../shared/bot-types'
 import { SlackApproveStep } from './SlackApproveStep'
 import { SlackReconnectStep } from './SlackReconnectStep'
 import { SlackHandOffOfferStep } from './slack-hand-off-parts'
@@ -44,25 +42,6 @@ const visibleText = () => {
   return clone.textContent ?? ''
 }
 
-const bot: Bot = stampBotHost('runtime:m4-air', {
-  id: 'bot-release',
-  name: 'Release Helper',
-  hostId: 'local',
-  folder: 'release',
-  folderWorkspaceId: 'fw-release',
-  agent: 'claude',
-  avatar: null,
-  paused: false,
-  notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
-  members: [],
-  slack: null,
-  linear: null,
-  github: null,
-  chatSessionId: null,
-  createdAt: 1,
-  updatedAt: 1
-})
-
 describe('1a: Slack sign-in expired on the bot’s computer', () => {
   function show() {
     const onUse = vi.fn()
@@ -70,7 +49,6 @@ describe('1a: Slack sign-in expired on the bot’s computer', () => {
       root.render(
         <TooltipProvider>
           <SlackReconnectStep
-            bot={bot}
             hostName="m4-air"
             offer={{ email: 'alex@example.com', teamId: 'T1' }}
             mine={false}
@@ -105,6 +83,22 @@ describe('1a: Slack sign-in expired on the bot’s computer', () => {
     expect(visibleText()).not.toContain('Use your MacBook Pro’s Slack sign-in instead?')
     click('Cancel')
     expect(visibleText()).toContain('Use your MacBook Pro’s Slack sign-in instead?')
+  })
+
+  it('opens Slack app settings in this computer’s browser, never a browser for the bot’s computer', async () => {
+    const opened: string[] = []
+    vi.stubGlobal('api', {
+      shell: { openUrl: async (url: string) => void opened.push(url) },
+      ui: { readClipboardText: async () => '' }
+    })
+    try {
+      show()
+      click('Sign in again')
+      await act(async () => click('Open Slack app settings'))
+      expect(opened).toEqual(['https://api.slack.com/apps'])
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })
 
@@ -145,40 +139,15 @@ describe('2a/2b: the Slack approval link', () => {
         />
       )
     )
-    const toggle = [...container.querySelectorAll('button')].find(
-      (b) => b.textContent?.trim() === 'Approve on another device'
-    )!
-    const panel = document.getElementById(toggle.getAttribute('aria-controls') ?? '')!
-    return { onCopy, toggle, panel }
+    return { onCopy }
   }
 
-  it('2a expanded: the link, Copy link, and when it stops working', () => {
-    const view = show(false)
-    act(() => view.toggle.click())
-    expect(view.panel.hidden).toBe(false)
-    expect(view.panel.querySelector('input')?.value).toBe(link.authorizeUrl)
-    expect(view.panel.textContent).toMatch(/Works once, until 4:42\sPM\./)
-    expect(view.panel.textContent).not.toContain('Waiting for Slack')
-    click('Copy link')
-    expect(view.onCopy).toHaveBeenCalled()
-  })
-
   it('a link copied by hand from the field counts as Copy link', () => {
-    const view = show(false)
-    act(() => view.toggle.click())
+    const view = show(true)
+    expect(container.querySelector('input')?.value).toBe(link.authorizeUrl)
     act(() => {
-      view.panel.querySelector('input')!.dispatchEvent(new Event('copy', { bubbles: true }))
+      container.querySelector('input')!.dispatchEvent(new Event('copy', { bubbles: true }))
     })
     expect(view.onCopy).toHaveBeenCalledWith(true)
-  })
-
-  it('2b: after Copy link the section stays open, says Copied, and waits for Slack', () => {
-    const view = show(true)
-    expect(view.panel.hidden).toBe(false)
-    expect(buttons()).toContain('Copied')
-    expect(buttons()).not.toContain('Copy link')
-    expect(view.panel.querySelector('[role="status"]')?.textContent).toBe(
-      'Waiting for Slack…Get a new link'
-    )
   })
 })

@@ -22,20 +22,23 @@ function createRuntime(): OrcaRuntimeService {
   return runtime
 }
 
-/** The window's own publication: its terminal plus the group order it shows. */
+/** The window's own publication: its terminal plus the group order it shows, and its active tab.
+ *  The window lists no chat rows, so an active chat leaves no row active. */
 async function publishWindowOrder(
   runtime: OrcaRuntimeService,
   tabOrder: string[],
-  snapshotVersion: number
+  snapshotVersion: number,
+  activeTab = 'term-1'
 ): Promise<void> {
+  const terminalActive = activeTab === 'term-1'
   const snapshot: RuntimeMobileSessionTabsSnapshot = {
     worktree: WORKTREE,
     publicationEpoch: 'renderer-1',
     snapshotVersion,
     activeGroupId: 'group-1',
-    activeTabId: TERMINAL_TAB,
-    activeTabType: 'terminal',
-    tabGroups: [{ id: 'group-1', activeTabId: 'term-1', tabOrder }],
+    activeTabId: terminalActive ? TERMINAL_TAB : null,
+    activeTabType: terminalActive ? 'terminal' : null,
+    tabGroups: [{ id: 'group-1', activeTabId: activeTab, tabOrder }],
     tabs: [
       {
         type: 'terminal',
@@ -44,7 +47,7 @@ async function publishWindowOrder(
         leafId: LEAF,
         ptyId: 'pty-1',
         title: 'zsh',
-        isActive: true
+        isActive: terminalActive
       }
     ]
   }
@@ -184,5 +187,24 @@ describe('host-appended chat tab mark', () => {
     })
     // D shares B's new group but nothing placed it, so it keeps its mark.
     expect(stored(runtime).appended).toEqual([A, D])
+  })
+})
+
+describe('the chat tab a workspace has active', () => {
+  it('is the chat its window last published as its active tab', async () => {
+    const runtime = createRuntime()
+    await publishWindowOrder(runtime, ['term-1'], 1)
+    openChat(runtime, 'chat-a')
+    openChat(runtime, 'chat-b')
+    const activeChats = () =>
+      ['chat-a', 'chat-b'].filter((id) => runtime.isActiveStructuredAgentSessionTab(WORKTREE, id))
+
+    await publishWindowOrder(runtime, [A, B, 'term-1'], 2, A)
+    expect(activeChats()).toEqual(['chat-a'])
+    await publishWindowOrder(runtime, [A, B, 'term-1'], 3, B)
+    expect(activeChats()).toEqual(['chat-b'])
+    await publishWindowOrder(runtime, [A, B, 'term-1'], 4)
+    expect(activeChats()).toEqual([])
+    expect(runtime.isActiveStructuredAgentSessionTab('repo-1::/wt/other', 'chat-a')).toBe(false)
   })
 })

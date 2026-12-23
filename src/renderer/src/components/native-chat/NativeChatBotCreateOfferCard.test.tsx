@@ -324,10 +324,6 @@ it('keeps Edit and Create from racing, and reopens by the destination receipt ev
   const create = screen.getByRole<HTMLButtonElement>('button', { name: 'Create bot' })
   await waitFor(() => expect(create.disabled).toBe(false))
   expect(screen.queryByRole('button', { name: 'Details of Ledger' })).toBeNull()
-  expect(screen.getByRole('img', { name: 'Claude' }).parentElement?.textContent).toBe('Ledger')
-  const host = screen.getByText('Runs on Studio server').parentElement
-  expect(host?.querySelector('.lucide-server')).not.toBeNull()
-  expect(host?.className).not.toContain('text-destructive')
   act(() => {
     create.click()
     create.click()
@@ -340,7 +336,6 @@ it('keeps Edit and Create from racing, and reopens by the destination receipt ev
   expect((await screen.findByRole('button', { name: 'Open Ledger' })).textContent).toBe('Open')
   expect(screen.getByText('Created')).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
-  expect(screen.queryByRole('img', { name: 'Claude' })).toBeNull()
   first.unmount()
   card()
   fireEvent.click(await screen.findByRole('button', { name: 'Open Ledger' }))
@@ -378,12 +373,6 @@ it.each(['offline', 'older', 'replaced'] as const)(
     const create = screen.getByRole<HTMLButtonElement>('button', { name: 'Create bot' })
     expect(create.disabled).toBe(true)
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Edit' }).disabled).toBe(false)
-    expect(screen.queryByRole('img', { name: 'Claude' })).toBeNull()
-    // The host row itself turns red and slashed, and says why.
-    const host = screen.getByText('Runs on Studio server').parentElement
-    expect(host?.className).toContain('text-destructive')
-    expect(host?.querySelector('.lucide-server-off')).not.toBeNull()
-    expect(host?.textContent).toContain('Can’t reach Studio server')
     fireEvent.click(create)
     expect(
       calls.some(

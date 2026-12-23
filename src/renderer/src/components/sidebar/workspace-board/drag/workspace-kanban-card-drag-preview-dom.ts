@@ -1,3 +1,4 @@
+import type { SidebarDragPreview } from '../../worktree-list/drag/worktree-sidebar-pointer-drag-dom'
 import { CARD_SELECTOR } from './workspace-kanban-card-pointer-drag-dom'
 
 const POINTER_CARD_DRAGGING_ATTR = 'data-workspace-board-card-pointer-dragging'
@@ -14,9 +15,7 @@ type DragPreviewState = {
   currentY: number
   worktreeIds: readonly string[]
   sourceCard: HTMLElement
-  preview: HTMLElement | null
-  previewOffsetX: number
-  previewOffsetY: number
+  lifted: SidebarDragPreview | undefined
 }
 
 export function setDragDocumentStyles(enabled: boolean): void {
@@ -66,18 +65,25 @@ function removeDuplicatePreviewAttributes(preview: HTMLElement): void {
   })
 }
 
-export function updateDragPreviewPosition(state: DragPreviewState): void {
-  const left = state.currentX - state.previewOffsetX
-  const top = state.currentY - state.previewOffsetY
-  state.preview?.style.setProperty('transform', `translate3d(${left}px, ${top}px, 0)`)
+export function updateDragPreviewPosition({
+  currentX,
+  currentY,
+  lifted
+}: Pick<DragPreviewState, 'currentX' | 'currentY' | 'lifted'>): void {
+  if (!lifted) {
+    return
+  }
+  const left = currentX - lifted.offsetX
+  const top = currentY - lifted.offsetY
+  lifted.preview.style.setProperty('transform', `translate3d(${left}px, ${top}px, 0)`)
 }
 
-export function createDragPreview(state: DragPreviewState): HTMLElement {
+export function createDragPreview(state: Omit<DragPreviewState, 'lifted'>): SidebarDragPreview {
   const rect = state.sourceCard.getBoundingClientRect()
   const preview = document.createElement('div')
   const previewCard = state.sourceCard.cloneNode(true) as HTMLElement
-  state.previewOffsetX = Math.min(Math.max(state.startX - rect.left, 0), rect.width)
-  state.previewOffsetY = Math.min(Math.max(state.startY - rect.top, 0), rect.height)
+  const offsetX = Math.min(Math.max(state.startX - rect.left, 0), rect.width)
+  const offsetY = Math.min(Math.max(state.startY - rect.top, 0), rect.height)
   preview.setAttribute(POINTER_DRAG_PREVIEW_ATTR, 'true')
   preview.setAttribute('aria-hidden', 'true')
   previewCard.setAttribute(POINTER_DRAG_CARD_ATTR, 'true')
@@ -96,7 +102,16 @@ export function createDragPreview(state: DragPreviewState): HTMLElement {
   preview.style.setProperty('width', `${rect.width}px`)
   preview.style.setProperty('height', `${rect.height}px`)
   preview.style.setProperty('pointer-events', 'none')
-  updateDragPreviewPosition({ ...state, preview })
+  const lifted: SidebarDragPreview = {
+    preview,
+    offsetX,
+    offsetY,
+    left: rect.left,
+    width: rect.width,
+    height: rect.height,
+    scale: 1
+  }
+  updateDragPreviewPosition({ ...state, lifted })
   document.body.appendChild(preview)
-  return preview
+  return lifted
 }

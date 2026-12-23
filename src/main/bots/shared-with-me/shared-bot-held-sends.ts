@@ -76,11 +76,16 @@ export class SharedBotHeldSends {
   ) {}
 
   /** The cloud's latest word on every held message of the account's shares. */
-  applyMine(shares: readonly MineShare[]): void {
+  applyMine(shares: readonly MineShare[], read: number): void {
     const before = this.states
     this.states = new Map(
       shares.flatMap((share) => share.held.map((held) => [held.clientMessageId, held.state]))
     )
+    for (const [id, heldRead] of this.heldAtRead) {
+      if (read > heldRead && !this.states.has(id)) {
+        this.heldAtRead.delete(id)
+      }
+    }
     for (const [clientMessageId, state] of this.states) {
       // Seen waiting, now refused: once per message, never for one already refused at launch.
       if (state === 'not_sent' && before.get(clientMessageId) === 'waiting') {

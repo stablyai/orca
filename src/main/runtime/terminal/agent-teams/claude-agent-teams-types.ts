@@ -30,6 +30,8 @@ export type AgentTeamsLaunchEnv = {
   env: Record<string, string>
 }
 
+export type TerminalSourceState = 'live' | 'unavailable' | 'exited'
+
 export type AgentTeamsTerminalApi = {
   splitTerminal(
     handle: string,
@@ -53,6 +55,8 @@ export type AgentTeamsTerminalApi = {
   focusTerminal(handle: string): Promise<RuntimeTerminalFocus>
   closeTerminal(handle: string): Promise<RuntimeTerminalClose>
   showTerminal(handle: string): Promise<RuntimeTerminalShow>
+  /** Distinguishes confirmed exit from temporary unavailability before choosing a split source. */
+  probeTerminalSource?(handle: string): TerminalSourceState
 }
 
 export type TeamPane = {
@@ -73,6 +77,7 @@ export type AgentTeam = {
   sessionName: string
   windowIndex: string
   tmuxValue: string
+  defaultShell: string
   baseEnv: Record<string, string>
   panes: Map<string, TeamPane>
   /** Handles of teammates whose split is still starting; they belong to the team already. */
@@ -84,4 +89,5 @@ export type AgentTeam = {
     lastColumnPane: string | null
   } | null
   previouslyFocusedPane: string | null
+  queue: Promise<void>
 }

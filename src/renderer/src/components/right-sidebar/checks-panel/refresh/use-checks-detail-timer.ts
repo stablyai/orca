@@ -10,6 +10,7 @@ import { hostPRAutoRefreshCadence } from '@/store/github/refresh/remote-host-pr-
 import type { ChecksDetailPollingPolicy } from '../../../../../../shared/github/checks/checks-detail-polling-policy'
 import type { ChecksPanelPollingInput, ChecksPanelPollingState } from './use-checks-panel-polling'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { isBridgeReviewRepo } from '@/store/slices/hosted-review/refresh/bridge-review-blur-pause'
 
 export function useChecksDetailTimer({
   model,
@@ -57,21 +58,21 @@ export function useChecksDetailTimer({
   const lastAttemptAtRef = useRef(-Infinity)
   const nextAttemptAtRef = useRef(-Infinity)
   const inFlightRef = useRef<{ identity: string; token: symbol; background: boolean } | null>(null)
-  // The first read after the panel opens (or its review changes) is the user looking; later polls are background (E9).
-  const wakeNextReadRef = useRef(true)
+  // The first read after the panel opens (or its review changes) reads fresh; later polls may be paced.
+  const firstReadRef = useRef(true)
   useEffect(() => {
     if (lastIdentityRef.current !== requestIdentity) {
       lastIdentityRef.current = requestIdentity
       lastAttemptAtRef.current = -Infinity
       nextAttemptAtRef.current = -Infinity
       forceNextFetchRef.current = false
-      wakeNextReadRef.current = true
+      firstReadRef.current = true
       policyRef.current.reset()
       pollIntervalRef.current = 60_000
       prevChecksRef.current = ''
     }
     if (!isPanelVisible || (!isGitLabReview && !prNumber)) {
-      wakeNextReadRef.current = true
+      firstReadRef.current = true
       return
     }
     const ownerCadence = (): PRAutoRefreshCadence => {
@@ -107,6 +108,7 @@ export function useChecksDetailTimer({
     const stoppedByCadence = (): boolean =>
       ownerCadence() === 'off' && policyDelay('default') !== null
     const cleanup = installWindowVisibilityTimeoutPoller({
+      pauseWhileBlurred: () => isBridgeReviewRepo(modelRef.current.repo),
       run: async ({ trigger }) => {
         if (inFlightRef.current?.identity === requestIdentity) {
           return
@@ -116,7 +118,7 @@ export function useChecksDetailTimer({
         if (
           now - lastAttemptAtRef.current < REVIEW_REFRESH_COOLDOWN_MS ||
           (!(
-            wakeNextReadRef.current ||
+            firstReadRef.current ||
             forceNextFetchRef.current ||
             (trigger === 'visibility' && returnReadDue(now))
           ) &&
@@ -129,12 +131,12 @@ export function useChecksDetailTimer({
           return
         }
         const token = Symbol()
-        const shown = wakeNextReadRef.current
+        const shown = firstReadRef.current
         const force =
           forceNextFetchRef.current ||
           trigger === 'visibility' ||
           (shown && Number.isFinite(lastAttemptAtRef.current))
-        wakeNextReadRef.current = false
+        firstReadRef.current = false
         lastAttemptAtRef.current = now
         nextAttemptAtRef.current = Infinity
         forceNextFetchRef.current = false
@@ -144,19 +146,16 @@ export function useChecksDetailTimer({
         inFlightRef.current = { identity: requestIdentity, token, background }
         await runWithFinally(
           () =>
+            // No read of this timer is a user act, so none may start a stopped WSL distro (E9).
             isGitLabReview
-              ? fetchGitLabDetails(shown ? {} : { background: true })
-              : fetchChecks({
-                  force,
-                  ...(shown ? { wakeWslDistro: true } : {}),
-                  ...(background ? { background: true } : {})
-                }),
+              ? fetchGitLabDetails({ background: true })
+              : fetchChecks({ force, ...(background ? { background: true } : {}) }),
           () => {
             if (inFlightRef.current?.token === token) {
               inFlightRef.current = null
               if (lastIdentityRef.current === requestIdentity) {
                 if (!background && modelRef.current.isPanelVisible) {
-                  wakeNextReadRef.current = false
+                  firstReadRef.current = false
                 }
                 const delay = policyDelay()
                 nextAttemptAtRef.current = delay === null ? Infinity : Date.now() + delay
@@ -171,7 +170,7 @@ export function useChecksDetailTimer({
         if (inFlightRef.current?.identity === requestIdentity) {
           return delay
         }
-        if (wakeNextReadRef.current || forceNextFetchRef.current) {
+        if (firstReadRef.current || forceNextFetchRef.current) {
           return Math.max(0, lastAttemptAtRef.current + REVIEW_REFRESH_COOLDOWN_MS - Date.now())
         }
         if (delay === null) {
