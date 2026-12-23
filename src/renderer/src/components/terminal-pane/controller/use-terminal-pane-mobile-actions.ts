@@ -34,7 +34,8 @@ export function useTerminalPaneMobileActions(controller: TerminalPaneContextCont
     paneTransportsRef,
     setTerminalError,
     settingsRef,
-    tabId
+    tabId,
+    worktreeId
   })
   const { activatePaneTitleInteraction, splitTerminalPaneFromHeader, beginPaneDragFromHeader } =
     useTerminalPaneHeaderActions({

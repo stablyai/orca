@@ -7,7 +7,10 @@ import {
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { resolveTerminalPasteRuntime } from '../paste/terminal-paste-runtime'
 import { isTerminalPanePasteTargetCurrent } from '../paste/terminal-paste-target-state'
-import { pasteTextIntoTerminalPane } from '../paste/terminal-pane-paste-dispatch'
+import {
+  pasteTextIntoTerminalPane,
+  protectedPanePasteOptions
+} from '../paste/terminal-pane-paste-dispatch'
 import { formatTerminalPasteExecutionError } from '../paste/terminal-paste-errors'
 import { recordTerminalUserInputForLeaf } from '../terminal-input-activity'
 import type { TerminalPaneContextController } from '../../controller/use-terminal-pane-context-actions'
@@ -23,10 +26,11 @@ export function useTerminalPrimarySelectionActions({
   paneTransportsRef,
   setTerminalError,
   settingsRef,
-  tabId
+  tabId,
+  worktreeId
 }: Pick<
   TerminalPaneContextController,
-  'managerRef' | 'paneTransportsRef' | 'setTerminalError' | 'settingsRef' | 'tabId'
+  'managerRef' | 'paneTransportsRef' | 'setTerminalError' | 'settingsRef' | 'tabId' | 'worktreeId'
 >) {
   const terminalShouldHandleMiddleClick = useCallback(
     (target: EventTarget | null): target is Node => {
@@ -107,20 +111,30 @@ export function useTerminalPrimarySelectionActions({
             transport,
             ptyId
           })
+        const platform = getShortcutPlatform()
+        const agentPasteOptions = protectedPanePasteOptions({
+          platform,
+          isWindowsClient: platform === 'win32',
+          worktreeId,
+          tabId,
+          leafId: clickedPane.leafId,
+          transport
+        })
         const execution = await pasteTextIntoTerminalPane({
           pane: clickedPane,
           text,
           source: 'middle-click',
           ptyId,
           runtime: resolveTerminalPasteRuntime({
-            platform: getShortcutPlatform(),
+            platform,
             ptyId,
             transport
           }),
           transport,
           inputKind: 'driving',
           isTargetCurrent: targetStillMounted,
-          canContinue: targetStillMounted
+          canContinue: targetStillMounted,
+          planOptions: { liveAgentOwnsPane: agentPasteOptions?.liveAgentOwnsPane }
         })
         if (execution.status !== 'pasted') {
           setTerminalError(formatTerminalPasteExecutionError(execution.reason))
@@ -133,6 +147,7 @@ export function useTerminalPrimarySelectionActions({
       findTerminalPaneForMiddleClick,
       settingsRef,
       tabId,
+      worktreeId,
       managerRef,
       paneTransportsRef,
       setTerminalError

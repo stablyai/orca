@@ -31,12 +31,34 @@ export function resolveProtectedMultilinePasteOptionsForPane({
     // Malformed legacy pane keys must fall back; throwing here escapes the paste handler’s later catch.
     return isWindowsClient ? { forceBracketedPasteForMultiline: true } : undefined
   }
-  return resolveProtectedMultilinePasteOptionsForAgentEvidence({
+  const foreground = paneForegroundAgentByPaneKey[paneKey]
+  const entry = agentStatusByPaneKey.get(paneKey)
+  const options = resolveProtectedMultilinePasteOptionsForAgentEvidence({
     isWindowsClient,
     hostPlatform,
-    foregroundAgent: paneForegroundAgentByPaneKey[paneKey]?.agent,
-    entry: agentStatusByPaneKey.get(paneKey)
+    foregroundAgent: foreground?.agent,
+    entry
   })
+  return hasLiveAgentEvidence(foreground, entry) ? { ...options, liveAgentOwnsPane: true } : options
+}
+
+/** Foreground evidence outranks the status row, which can outlive its agent. */
+function hasLiveAgentEvidence(
+  foreground: PaneForegroundAgentEntry | undefined,
+  entry: AgentStatusEntry | undefined
+): boolean {
+  if (foreground?.shellForeground) {
+    return false
+  }
+  if (foreground?.agent) {
+    return true
+  }
+  // A revoked read without an agent proved another program is in the foreground.
+  return (
+    foreground?.routingRevoked !== true &&
+    entry?.restoredUnconfirmed !== true &&
+    isTuiAgent(entry?.agentType)
+  )
 }
 
 export function resolveProtectedMultilinePasteOptionsForAgentEvidence({

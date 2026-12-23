@@ -59,7 +59,10 @@ type PasteTextIntoTerminalPaneArgs = {
   canContinue: () => boolean
   planOptions?: Pick<
     TerminalPasteTextOptions,
-    'forceBracketedPaste' | 'forceBracketedPasteForMultiline' | 'windowsInputRecordNewline'
+    | 'forceBracketedPaste'
+    | 'forceBracketedPasteForMultiline'
+    | 'liveAgentOwnsPane'
+    | 'windowsInputRecordNewline'
   >
 }
 
@@ -81,6 +84,7 @@ export async function pasteTextIntoTerminalPane({
     target: { kind: 'terminal', paneId: pane.id, leafId: pane.leafId, ptyId, runtime },
     forceBracketedPaste: planOptions?.forceBracketedPaste,
     forceBracketedPasteForMultiline: planOptions?.forceBracketedPasteForMultiline,
+    liveAgentOwnsPane: planOptions?.liveAgentOwnsPane,
     windowsInputRecordNewline: planOptions?.windowsInputRecordNewline,
     terminalBracketedPasteMode: pane.terminal.modes?.bracketedPasteMode === true
   })

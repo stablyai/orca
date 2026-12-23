@@ -22,6 +22,7 @@ type PlanTerminalPasteArgs = {
   target: TerminalPasteTarget
   forceBracketedPaste?: boolean
   forceBracketedPasteForMultiline?: boolean
+  liveAgentOwnsPane?: boolean
   windowsInputRecordNewline?: WindowsInputRecordNewline
   terminalBracketedPasteMode?: boolean
   hasRichText?: boolean
@@ -64,6 +65,7 @@ export function planTerminalPaste({
   target,
   forceBracketedPaste = false,
   forceBracketedPasteForMultiline = false,
+  liveAgentOwnsPane = false,
   windowsInputRecordNewline,
   terminalBracketedPasteMode = false,
   hasRichText = false,
@@ -75,6 +77,7 @@ export function planTerminalPaste({
   return buildTerminalPastePlan({
     forceBracketedPaste,
     forceBracketedPasteForMultiline,
+    liveAgentOwnsPane,
     windowsInputRecordNewline,
     maxBytes,
     maxChunkBytes,
@@ -91,6 +94,7 @@ export async function planTerminalPasteWithYield({
   target,
   forceBracketedPaste = false,
   forceBracketedPasteForMultiline = false,
+  liveAgentOwnsPane = false,
   windowsInputRecordNewline,
   terminalBracketedPasteMode = false,
   hasRichText = false,
@@ -117,6 +121,7 @@ export async function planTerminalPasteWithYield({
   return buildTerminalPastePlan({
     forceBracketedPaste,
     forceBracketedPasteForMultiline,
+    liveAgentOwnsPane,
     windowsInputRecordNewline,
     maxBytes,
     maxChunkBytes,
@@ -132,6 +137,7 @@ function buildTerminalPastePlan({
   target,
   forceBracketedPaste,
   forceBracketedPasteForMultiline,
+  liveAgentOwnsPane,
   windowsInputRecordNewline,
   terminalBracketedPasteMode,
   maxDirectBytes,
@@ -142,6 +148,7 @@ function buildTerminalPastePlan({
   target: TerminalPasteTarget
   forceBracketedPaste: boolean
   forceBracketedPasteForMultiline: boolean
+  liveAgentOwnsPane: boolean
   windowsInputRecordNewline?: WindowsInputRecordNewline
   terminalBracketedPasteMode: boolean
   maxDirectBytes: number
@@ -187,6 +194,7 @@ function buildTerminalPastePlan({
     runtimeKey: target.runtime.runtimeKey,
     ...(shouldChunk ? { maxChunkBytes } : {}),
     bracketed: mode === 'bracketed-terminal' || (mode === 'chunked' && shouldBracketChunk),
+    liveAgentOwnsPane,
     redactedDiagnostic: '',
     ...(mode === 'reject' ? { rejectReason: 'payload-too-large' } : {})
   }

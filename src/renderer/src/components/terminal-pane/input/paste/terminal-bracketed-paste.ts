@@ -20,6 +20,7 @@ type PasteTerminal = BracketedPasteTerminal & {
 
 type PasteTerminalTextOptions = {
   forceBracketedPaste?: boolean
+  liveAgentOwnsPane?: boolean
   windowsInputRecordNewline?: WindowsInputRecordNewline
 }
 
@@ -141,7 +142,8 @@ export function pasteTerminalText(
     terminal.paste(text)
     return
   }
-  if (LINE_BREAK_RE.test(text)) {
+  // An agent that survives Ctrl+C does not re-send DECSET 2004 and may truncate long unframed text.
+  if (options?.liveAgentOwnsPane || LINE_BREAK_RE.test(text)) {
     terminal.paste(text)
     return
   }

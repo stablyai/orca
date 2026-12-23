@@ -42,6 +42,7 @@ export type TerminalPastePlan = {
   runtimeKey: string
   maxChunkBytes?: number
   bracketed: boolean
+  liveAgentOwnsPane?: boolean
   redactedDiagnostic: string
   rejectReason?: TerminalPasteExecutionReason
 }
@@ -49,6 +50,7 @@ export type TerminalPastePlan = {
 export type TerminalPasteTextOptions = {
   forceBracketedPaste?: boolean
   forceBracketedPasteForMultiline?: boolean
+  liveAgentOwnsPane?: boolean
   windowsInputRecordNewline?: WindowsInputRecordNewline
 }
 
