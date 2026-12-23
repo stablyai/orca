@@ -19,11 +19,7 @@ export function assertValidBranchName(branch: string): void {
   }
 }
 
-/**
- * Leave conflicting changes to Git; trailing -- disambiguates the branch from pathspecs.
- * --no-overwrite-ignore makes Git refuse where the target tracks a file the user keeps ignored
- * (a local `.env`), instead of replacing it: status never lists ignored files, so the switch guard cannot see them.
- */
+/** Leave conflicting changes to Git; trailing -- disambiguates the branch from pathspecs. */
 export async function checkoutBranch(
   worktreePath: string,
   branch: string,
@@ -31,6 +27,7 @@ export async function checkoutBranch(
   creation?: BranchSwitchCreation
 ): Promise<{ skippedPaths: string[] }> {
   assertValidBranchName(branch)
+  // Why --no-overwrite-ignore: the switch guard reads status, which never lists ignored files (a local `.env`).
   const args =
     creation?.kind === 'new'
       ? ['checkout', '--no-overwrite-ignore', '--no-track', '-b', branch, '--']
