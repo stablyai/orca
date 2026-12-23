@@ -1,5 +1,13 @@
 import React, { useMemo } from 'react'
-import { ArrowDownUp, ArrowUp, Check, CloudUpload, GitPullRequestArrow, Plus } from 'lucide-react'
+import {
+  ArrowDownUp,
+  ArrowUp,
+  Check,
+  CloudUpload,
+  GitPullRequestArrow,
+  Plus,
+  TriangleAlert
+} from 'lucide-react'
 import {
   DropdownMenuContent,
   DropdownMenuItem,
@@ -50,6 +58,7 @@ export function CommitArea({
   commitFailureRecoveryPrompt,
   pushRecovery,
   remoteActionError,
+  divergedTwinsNotice,
   createPrIntentNotice,
   isCommitting,
   isFixingCommitFailureWithAI,
@@ -131,6 +140,7 @@ export function CommitArea({
     commitError ? 'commit-area-error' : null,
     pushRecovery ? 'commit-area-push-error' : null,
     remoteActionError ? 'commit-area-remote-error' : null,
+    divergedTwinsNotice ? 'commit-area-diverged-twins' : null,
     createPrIntentNotice ? 'commit-area-create-pr-intent' : null,
     generateError ? 'commit-area-generate-error' : null
   ]
@@ -243,6 +253,16 @@ export function CommitArea({
         dropdownMenuContent={dropdownMenuContent}
         onPrimaryAction={onPrimaryAction}
       />
+      {divergedTwinsNotice ? (
+        <p
+          id="commit-area-diverged-twins"
+          role="status"
+          className="mt-1 flex items-start gap-1 text-[11px] text-status-warning-text [overflow-wrap:anywhere]"
+        >
+          <TriangleAlert className="mt-px size-3 shrink-0" aria-hidden="true" />
+          <span className="min-w-0">{divergedTwinsNotice}</span>
+        </p>
+      ) : null}
       <CommitNotices
         worktreeId={worktreeId}
         groupId={groupId}

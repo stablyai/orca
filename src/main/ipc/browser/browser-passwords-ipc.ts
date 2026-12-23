@@ -1,7 +1,6 @@
-import { ipcMain } from 'electron'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { setBrowserPasswordSettingsSource } from '../../browser-passwords/browser-password-settings-source'
-import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
+import { registerLazyIpcHandleGroup, type IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 
 const BROWSER_PASSWORDS_CORE_CHANNELS = [
   'browserPasswords:getStatus',
@@ -33,7 +32,10 @@ export type BrowserPasswordsSettingsSource = {
   >
 }
 
-export function registerBrowserPasswordsHandlers(store: BrowserPasswordsSettingsSource): void {
+export function registerBrowserPasswordsHandlers(
+  store: BrowserPasswordsSettingsSource,
+  registrar: IpcHandleRegistrar
+): void {
   setBrowserPasswordSettingsSource(() => {
     const settings = store.getSettings()
     return {
@@ -41,24 +43,30 @@ export function registerBrowserPasswordsHandlers(store: BrowserPasswordsSettings
       fillRequiresReauth: settings.browserPasswordsFillRequiresReauth === true
     }
   })
-  for (const channel of [
-    ...BROWSER_PASSWORDS_CORE_CHANNELS,
-    ...BROWSER_PASSWORDS_ENTRY_CHANNELS,
-    ...BROWSER_PASSWORDS_IMPORT_CHANNELS
-  ]) {
-    ipcMain.removeHandler(channel)
-  }
-  registerLazyIpcHandleGroup(BROWSER_PASSWORDS_CORE_CHANNELS, async (ipc) => {
-    const { registerBrowserPasswordsCoreHandlers } = await import('./browser-passwords-core-ipc')
-    registerBrowserPasswordsCoreHandlers(ipc)
-  })
-  registerLazyIpcHandleGroup(BROWSER_PASSWORDS_ENTRY_CHANNELS, async (ipc) => {
-    const { registerBrowserPasswordsEntryHandlers } = await import('./browser-passwords-entry-ipc')
-    registerBrowserPasswordsEntryHandlers(ipc)
-  })
-  registerLazyIpcHandleGroup(BROWSER_PASSWORDS_IMPORT_CHANNELS, async (ipc) => {
-    const { registerBrowserPasswordsImportHandlers } =
-      await import('./browser-passwords-import-ipc')
-    registerBrowserPasswordsImportHandlers(ipc)
-  })
+  registerLazyIpcHandleGroup(
+    BROWSER_PASSWORDS_CORE_CHANNELS,
+    async (ipc) => {
+      const { registerBrowserPasswordsCoreHandlers } = await import('./browser-passwords-core-ipc')
+      registerBrowserPasswordsCoreHandlers(ipc)
+    },
+    registrar
+  )
+  registerLazyIpcHandleGroup(
+    BROWSER_PASSWORDS_ENTRY_CHANNELS,
+    async (ipc) => {
+      const { registerBrowserPasswordsEntryHandlers } =
+        await import('./browser-passwords-entry-ipc')
+      registerBrowserPasswordsEntryHandlers(ipc)
+    },
+    registrar
+  )
+  registerLazyIpcHandleGroup(
+    BROWSER_PASSWORDS_IMPORT_CHANNELS,
+    async (ipc) => {
+      const { registerBrowserPasswordsImportHandlers } =
+        await import('./browser-passwords-import-ipc')
+      registerBrowserPasswordsImportHandlers(ipc)
+    },
+    registrar
+  )
 }
