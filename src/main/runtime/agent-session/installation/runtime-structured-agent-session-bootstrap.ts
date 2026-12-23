@@ -170,7 +170,11 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       nativeChatVisuals: {
         isEnabled: () => context.requireStore().getSettings().nativeChatInlineVisuals !== false
       },
-      ...structuredAgentSettingGates(() => context.requireStore().getSettings()),
+      ...structuredAgentSettingGates(() => context.requireStore().getSettings(), {
+        onSettingsChanged: (listener) =>
+          context.requireStore().onSettingsChanged?.(() => listener()),
+        getAgentEnvResolvers: () => context.getCommitMessageAgentEnvironmentResolvers()
+      }),
       workspaceTrust: {
         workspaceTrustSettings: () => context.requireStore().getSettings(),
         workspaceTrustRepoDecision: (location) =>

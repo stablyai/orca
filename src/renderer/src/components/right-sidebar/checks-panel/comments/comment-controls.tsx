@@ -198,7 +198,11 @@ export function CommentLocationLabel({
       title={path}
       onClick={(event) => {
         event.stopPropagation()
-        onOpenLocation(path, comment.startLine ?? comment.line)
+        // LEFT threads count old-file lines, so there is no line to jump to in the working copy.
+        onOpenLocation(
+          path,
+          comment.side === 'LEFT' ? undefined : (comment.startLine ?? comment.line)
+        )
       }}
     >
       {label}

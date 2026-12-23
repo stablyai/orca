@@ -13,6 +13,7 @@ import type { AgentChildWorkView } from '../../../../../shared/agent-status/chil
 import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/journal-sql-store'
 import type { SubscriberFieldHooks } from './agent-session-subscriber-frame-fields'
 import { AgentSessionSubscribers } from './structured-agent-session-subscribers'
+import { notifyPromptSuggestionInterest as onSuggestionInterest } from '../../../prompt-suggestions/structured-prompt-suggestion-wiring'
 import {
   structuredQueueSendGate,
   tryReadQueuePublication
@@ -128,8 +129,7 @@ export class StructuredAgentSessionClientDelivery {
       readCurrentWork: (sessionId, journal) => this.currentWork(sessionId, journal),
       readWorkFrame: (sessionId, journal, rows) =>
         this.statusFeed.journalProjection.workFrame(sessionId, journal, rows),
-      onPromptSuggestionInterest: (sessionId, wanted) =>
-        this.deps().adapter.promptSuggestionInterestChanged?.(sessionId, wanted)
+      onPromptSuggestionInterest: (id, wanted) => onSuggestionInterest(this.deps(), id, wanted)
     })
   }
 
