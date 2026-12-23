@@ -64,6 +64,10 @@ export class LazyRuntimeGitLabQueryCommands implements GitLabQuerySurface {
     ...args
   ) => (await this.load()).getGitLabRepoWorkItemDetails(...args)
 
+  getGitLabRepoMRFileContents: GitLabQuerySurface['getGitLabRepoMRFileContents'] = async (
+    ...args
+  ) => (await this.load()).getGitLabRepoMRFileContents(...args)
+
   getGitLabRepoWorkItemByPath: GitLabQuerySurface['getGitLabRepoWorkItemByPath'] = async (
     ...args
   ) => (await this.load()).getGitLabRepoWorkItemByPath(...args)

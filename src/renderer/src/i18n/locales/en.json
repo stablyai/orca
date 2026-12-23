@@ -5253,7 +5253,6 @@
         "f11e3e7675": "No pipeline runs for this MR.",
         "808b1ca1ba": "No changed files.",
         "007423f585": "Diff content unavailable.",
-        "a7eb4f4916": "from",
         "21f8dde18a": "Inline comment",
         "7a7204417f": "Line",
         "ceb08a733d": "File",
@@ -5304,7 +5303,12 @@
         "approvalsRemainingOfRequired_one": "{{count}} approval remaining of {{required}} required",
         "approvalsRemainingOfRequired_other": "{{count}} approvals remaining of {{required}} required",
         "approvalsRemaining_one": "{{count}} approval remaining",
-        "approvalsRemaining_other": "{{count}} approvals remaining"
+        "approvalsRemaining_other": "{{count}} approvals remaining",
+        "diffRefsMissing": "Diff unavailable because the merge request commit SHAs are missing.",
+        "filesChanged_one": "{{count}} file changed",
+        "filesChanged_other": "{{count}} files changed",
+        "multiLineCommentUnsupported": "GitLab comments in Orca cover one line. Select a single line and try again.",
+        "openFilesOnGitLab": "Open files on GitLab"
       },
       "JiraIssueWorkspace": {
         "b0b92666c9": "Comment",

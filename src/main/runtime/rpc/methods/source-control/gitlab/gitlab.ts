@@ -12,6 +12,7 @@ import {
   JobTrace,
   MergeMr,
   MergeRequestsList,
+  MRFileContents,
   RepoReadWithWslWake,
   ResolveMRDiscussion,
   RetryJob,
@@ -239,6 +240,25 @@ export const GITLAB_METHODS = [
         params.projectRef,
         params.includeReviewDetails,
         params.markViewerComments,
+        params.wakeWslDistro === true
+      )
+  }),
+  defineMethod({
+    name: 'gitlab.mrFileContents',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: MRFileContents,
+    handler: async (params, { runtime }) =>
+      runtime.getGitLabRepoMRFileContents(
+        params.repo,
+        {
+          projectRef: params.projectRef,
+          path: params.path,
+          oldPath: params.oldPath,
+          status: params.status,
+          baseSha: params.baseSha,
+          headSha: params.headSha
+        },
         params.wakeWslDistro === true
       )
   }),

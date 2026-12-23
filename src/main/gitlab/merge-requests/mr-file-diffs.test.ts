@@ -125,3 +125,42 @@ it('ignores per_page and HTTP status text in a partial diff left on stdout', asy
     'projects/team%2Fapp/merge_requests/15/diffs?per_page=100'
   ])
 })
+
+it('sets binary only for GitLab binary files, not too-large files or an empty rename diff', async () => {
+  const rows = [
+    { old_path: 'a.png', new_path: 'a.png', diff: '', binary: true },
+    { old_path: 'big.json', new_path: 'big.json', diff: '', too_large: true },
+    { old_path: 'old.ts', new_path: 'new.ts', diff: '', renamed_file: true }
+  ]
+  vi.mocked(glabExecFileAsync).mockResolvedValue({ stdout: JSON.stringify(rows), stderr: '' })
+  const files = await fetchMRFiles('/repo', { host: 'gitlab.flags.example', path: 'team/app' }, 3)
+  expect(files.map(({ path, isBinary, binary }) => ({ path, isBinary, binary }))).toEqual([
+    { path: 'a.png', isBinary: true, binary: true },
+    { path: 'big.json', isBinary: true, binary: undefined },
+    { path: 'new.ts', isBinary: true, binary: undefined }
+  ])
+})
+
+it('keeps the same file flags when GitLab before 15.7 answers on the changes route', async () => {
+  const rows = [
+    { old_path: 'a.png', new_path: 'a.png', diff: '', binary: true },
+    { old_path: 'big.json', new_path: 'big.json', diff: '', too_large: true },
+    { old_path: 'old.ts', new_path: 'new.ts', diff: '', renamed_file: true }
+  ]
+  vi.mocked(glabExecFileAsync).mockImplementation(async (args) => {
+    if (args.some((arg) => arg.includes('/diffs'))) {
+      throw glabFailure('glab: HTTP 404\n', '{"error":"404 Not Found"}')
+    }
+    return { stdout: JSON.stringify({ changes: rows }), stderr: '' }
+  })
+  const files = await fetchMRFiles(
+    '/repo',
+    { host: 'gitlab.old-flags.example', path: 'team/app' },
+    4
+  )
+  expect(files.map(({ path, oldPath, binary }) => ({ path, oldPath, binary }))).toEqual([
+    { path: 'a.png', oldPath: undefined, binary: true },
+    { path: 'big.json', oldPath: undefined, binary: undefined },
+    { path: 'new.ts', oldPath: 'old.ts', binary: undefined }
+  ])
+})

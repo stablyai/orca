@@ -32,3 +32,31 @@ export function getGitLabContextLineOldNumber(
   }
   return undefined
 }
+
+/** New-side lines GitLab can anchor a diff note to: added and context rows inside a hunk. */
+export function getGitLabCommentableNewLines(diff: string | undefined): number[] {
+  const lines: number[] = []
+  let newLine: number | null = null
+  for (const row of diff?.split('\n') ?? []) {
+    const hunk = HUNK_HEADER_RE.exec(row)
+    if (hunk) {
+      newLine = Number(hunk[2])
+    } else if (newLine === null || row.startsWith('\\') || row.startsWith('-')) {
+      continue
+    } else if (row.startsWith('+') || row.startsWith(' ')) {
+      lines.push(newLine)
+      newLine++
+    }
+  }
+  return lines
+}
+
+/** GitLab diff notes anchor to one line; a range would silently post on its last line only. */
+export function getGitLabSingleCommentLine(target: {
+  lineNumber: number
+  startLine?: number
+}): number | null {
+  return target.startLine === undefined || target.startLine === target.lineNumber
+    ? target.lineNumber
+    : null
+}

@@ -3,11 +3,9 @@ import { PanelLeftOpen } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
-import { isPRFileViewed } from '@/components/github/pr-file-content-size'
-import type { GitHubPRFile } from '../../../../../shared/github/pull-requests/pull-request-types'
 
 export function PRFilesCombinedDiffToolbar({
-  files,
+  summary,
   fileTreeCollapsed,
   allSectionsCollapsed,
   sideBySide,
@@ -15,7 +13,7 @@ export function PRFilesCombinedDiffToolbar({
   onToggleAllCollapsed,
   onToggleSideBySide
 }: {
-  files: GitHubPRFile[]
+  summary: string
   fileTreeCollapsed: boolean
   allSectionsCollapsed: boolean
   sideBySide: boolean
@@ -45,17 +43,7 @@ export function PRFilesCombinedDiffToolbar({
             </TooltipContent>
           </Tooltip>
         )}
-        <span className="truncate text-xs text-muted-foreground">
-          {t(
-            'auto.components.GitHubItemDialog.filesViewed',
-            '{{viewed}} / {{count}} files viewed',
-            {
-              viewed: files.filter(isPRFileViewed).length,
-              count: files.length,
-              defaultValue_one: '{{viewed}} / {{count}} file viewed'
-            }
-          )}
-        </span>
+        <span className="truncate text-xs text-muted-foreground">{summary}</span>
       </div>
       <div className="flex shrink-0 items-center gap-2">
         <button

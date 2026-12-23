@@ -11,6 +11,7 @@ export type WebGitLabRouteKey =
   | 'listAssignableUsers'
   | 'todos'
   | 'workItemDetails'
+  | 'mrFileContents'
   | 'closeMR'
   | 'reopenMR'
   | 'mergeMR'
@@ -36,6 +37,7 @@ export type WebGitLabRuntimeMethod =
   | 'gitlab.listAssignableUsers'
   | 'gitlab.todos'
   | 'gitlab.workItemDetails'
+  | 'gitlab.mrFileContents'
   | 'gitlab.updateMRState'
   | 'gitlab.mergeMR'
   | 'gitlab.updateMR'
@@ -60,6 +62,7 @@ export const GITLAB_WEB_RPC_METHODS = {
   listAssignableUsers: 'gitlab.listAssignableUsers',
   todos: 'gitlab.todos',
   workItemDetails: 'gitlab.workItemDetails',
+  mrFileContents: 'gitlab.mrFileContents',
   closeMR: 'gitlab.updateMRState',
   reopenMR: 'gitlab.updateMRState',
   mergeMR: 'gitlab.mergeMR',

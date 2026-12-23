@@ -25,6 +25,9 @@ import type { GitLabPipelineActions } from './use-gitlab-pipeline-actions'
 import type { GitLabPrimaryActions } from './use-gitlab-primary-actions'
 import type { GitLabReviewActions } from './use-gitlab-review-actions'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { useState } from 'react'
+
+const WIDE_FILES_SHEET = { maxWidth: 'min(72rem, 100%)' }
 
 type Props = {
   item: GitLabWorkItem | null
@@ -65,6 +68,14 @@ export function GitLabItemDialogView({
   const visibleTitle = details?.item.title || item?.title || ''
   const visibleLabels = normalizeGitLabLabels(details?.item.labels ?? item?.labels ?? [])
   const field = useCommentField(commentDraft)
+  const [activeTab, setActiveTab] = useState('description')
+  // Opening, closing or switching items starts on the Description tab.
+  const tabItemKey = item ? `${item.repoId}:${item.type}:${item.number}` : null
+  const [tabOwnerKey, setTabOwnerKey] = useState(tabItemKey)
+  if (tabOwnerKey !== tabItemKey) {
+    setTabOwnerKey(tabItemKey)
+    setActiveTab('description')
+  }
 
   return (
     <Sheet open={item !== null} onOpenChange={(open) => !open && onClose()}>
@@ -73,6 +84,8 @@ export function GitLabItemDialogView({
         side="right"
         showCloseButton={false}
         className="flex w-full flex-col gap-0 p-0 sm:max-w-2xl"
+        // The Monaco diff needs the width the GitHub review panel gets.
+        style={activeTab === 'files' && isMR ? WIDE_FILES_SHEET : undefined}
       >
         <VisuallyHidden.Root>
           <SheetTitle>
@@ -146,7 +159,11 @@ export function GitLabItemDialogView({
               </div>
             </header>
 
-            <Tabs defaultValue="description" className="flex min-h-0 flex-1 flex-col">
+            <Tabs
+              value={activeTab}
+              onValueChange={setActiveTab}
+              className="flex min-h-0 flex-1 flex-col"
+            >
               <TabsList className="mx-5 mt-3 self-start">
                 <TabsTrigger value="description">
                   {t('auto.components.GitLabItemDialog.908d8d2a73', 'Description')}

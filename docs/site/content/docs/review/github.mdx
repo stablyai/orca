@@ -3,7 +3,7 @@ title: Hosted reviews, issues & Actions
 description: Review GitHub pull requests, GitLab merge requests, stacked PRs, CI checks, issues, and GitHub Projects directly inside each Orca worktree.
 ---
 
-import { ImagePlaceholder } from '@/components/docs/prose'
+import { Callout, ImagePlaceholder } from '@/components/docs/prose'
 
 Hosted code review is a first-class part of the worktree. Orca links worktrees to their pull requests or merge requests, surfaces review state inline, and lets you triage issues without leaving the app.
 
@@ -36,6 +36,19 @@ Bitbucket Cloud connects in-app from the same pane — **Connect** with **Email 
 - GitHub PR conversation comments and inline review-thread comments have a reaction picker matching GitHub's eight reactions (👍 👎 😄 😕 ❤️ 🎉 🚀 👀). Existing chips are toggles. GitLab comments stay unchanged.
 - Grouped PR comment sections sort newest-first so a fresh reply bubbles its thread to the top. The Timeline tab stays oldest-first.
 - When a GitHub pull request has failing checks, use **Fix broken checks** from the PR view to hand the failed check names and links to an agent.
+- The **Files** tab of a GitLab merge request uses the same Monaco diff viewer as GitHub pull requests: line numbers, syntax colors, changed words, a file tree, and split or unified layout. Add an inline comment on one added or unchanged line GitLab shows in the diff. Comments on a range of lines are not supported for GitLab.
+
+<Callout title="GitLab versions">
+  Orca reads each file at the merge request's `diff_refs` commits through GitLab's raw file endpoint
+  (`GET /projects/:id/repository/files/:file_path/raw`). GitLab before 15.7 has no merge request
+  `diffs` endpoint, so Orca lists files through the older `changes` endpoint and still opens them in
+  the viewer. Orca lists the first 100 changed files of a merge request. It reads each listed text
+  file in full, up to its normal size limit, including files GitLab marks as `too_large`. Files
+  GitLab marks as binary show as binary without a read. GitLab fills in `diff_refs` shortly after it
+  creates a merge request. Until then, every file shows its patch as colored rows. A file Orca
+  cannot read shows the same rows with a Retry button. A file over the size limit shows its GitLab
+  patch as the same rows without Retry, or a size notice when GitLab sent no patch.
+</Callout>
 
 ### Auto-merge
 

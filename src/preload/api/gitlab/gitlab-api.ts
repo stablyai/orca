@@ -10,6 +10,8 @@ import type {
   GitLabIssueUpdate,
   GitLabJobTraceResult,
   GitLabMergeMRResult,
+  GitLabMRFile,
+  GitLabMRFileContents,
   GitLabMRInlineCommentInput,
   GitLabMRReviewersUpdateResult,
   GitLabMRUpdate,
@@ -116,6 +118,18 @@ export type GitLabApi = {
       projectRef?: GitLabProjectRef | null
     }
   ) => Promise<GitLabWorkItemDetails | null>
+  mrFileContents: (
+    args: GitLabRepoSelectorArgs & {
+      projectRef?: GitLabProjectRef | null
+      path: string
+      oldPath?: string
+      status: GitLabMRFile['status']
+      baseSha: string
+      headSha: string
+      /** A Reload or expand click; a section scrolled into view stays passive. */
+      wakeWslDistro?: boolean
+    }
+  ) => Promise<GitLabMRFileContents>
   closeMR: (
     args: GitLabRepoSelectorArgs & {
       iid: number

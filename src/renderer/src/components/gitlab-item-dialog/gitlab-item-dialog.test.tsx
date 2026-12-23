@@ -4,6 +4,16 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { GitLabWorkItem } from '../../../../shared/gitlab/gitlab-types'
 import GitLabItemDialog from './GitLabItemDialog'
 
+// Monaco reads the user agent on import; happy-dom's has no Chrome, so Monaco installs its Safari
+// clipboard workaround, whose canceled writes surface as unhandled rejections. Orca runs in Chromium.
+vi.hoisted(() => {
+  Object.defineProperty(navigator, 'userAgent', {
+    configurable: true,
+    value:
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36'
+  })
+})
+
 const api = vi.hoisted(() => ({
   workItemDetails: vi.fn(),
   addMRInlineComment: vi.fn(),

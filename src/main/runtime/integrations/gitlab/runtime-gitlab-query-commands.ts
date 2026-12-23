@@ -1,4 +1,5 @@
 import type {
+  GitLabMRFileContents,
   GitLabMRInvolvement,
   GitLabProjectRef,
   GitLabWorkItem,
@@ -25,6 +26,7 @@ import {
   type GitLabIssueListState
 } from '../../../gitlab/requests/gitlab-preload-args'
 import { getWorkItemDetails } from '../../../gitlab/work-items/work-item-details'
+import { getMRFileContents } from '../../../gitlab/merge-requests/mr-file-contents'
 import { getRepoRoutingConnectionId } from '../../../../shared/execution-host/execution-host'
 import { guardWslUncPathAccess } from '../../../wsl/filesystem/wsl-unc-access-gate'
 
@@ -232,6 +234,27 @@ export class RuntimeGitLabQueryCommands {
           projectRef,
           localGitOptions,
           { includeReviewDetails, markViewerComments }
+        ),
+      { wake: wakeWslDistro, wslDistro: localGitOptions.wslDistro }
+    )
+  }
+
+  async getGitLabRepoMRFileContents(
+    repoSelector: string,
+    file: Parameters<typeof getMRFileContents>[1],
+    wakeWslDistro = false
+  ): Promise<GitLabMRFileContents> {
+    const repo = await this.deps.resolveRepo(repoSelector)
+    const localGitOptions = this.deps.getLocalGitArgs(repo)[0] ?? {}
+    return guardWslUncPathAccess(
+      repo.path,
+      () =>
+        getMRFileContents(
+          repo.path,
+          file,
+          repo.issueSourcePreference,
+          getRepoRoutingConnectionId(repo),
+          localGitOptions
         ),
       { wake: wakeWslDistro, wslDistro: localGitOptions.wslDistro }
     )
