@@ -236,6 +236,7 @@ export function useMobileStructuredAgentSession(
   return {
     ...optionFields,
     journal: { items: state.items, submissions: state.submissions },
+    continuationEpoch: savedAt === null ? (state.epoch ?? undefined) : undefined,
     contextUsage: useMobileStructuredContextUsage(state, contextUsageSupport),
     visualSource: useMobileNativeChatVisualSource(client, sessionId),
     ...useMobileStructuredAsyncQuestions(args, state.epoch),

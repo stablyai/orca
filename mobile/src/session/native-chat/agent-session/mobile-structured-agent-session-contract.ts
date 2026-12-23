@@ -121,6 +121,7 @@ export type StructuredMobileSession = Omit<
     /** Why Rewind is unavailable when `rewind` is absent (legacy Codex history, old host, unsupported, connecting). */
     rewindUnavailable: MobileNativeChatRewindUnavailable | null
     visualSource: MobileNativeChatVisualSource | null
+    continuationEpoch?: string
     imagePreviewsByMessageId: Record<string, string[]>
     usageLimit: MobileNativeChatUsageLimit | null
     /** Rows whose failure no later successful turn resolved. */
