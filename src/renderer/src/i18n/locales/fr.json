@@ -907,7 +907,7 @@
         "textSize": "Taille du texte",
         "textSizeDescription": "S’applique aux messages, à l’activité et à la saisie. Ajustez dans le chat avec {{increase}} ou {{decrease}}.",
         "codeTextSize": "Taille du texte du code",
-        "codeTextSizeDescription": "Blocs de code, code en ligne, commandes et sortie des outils.",
+        "codeTextSizeDescription": "Blocs de code, commandes et sortie des outils.",
         "lineHeight": "Hauteur de ligne",
         "lineHeightDescription": "Interligne des paragraphes et listes de messages.",
         "lineHeightKeywordLineHeight": "hauteur de ligne",
