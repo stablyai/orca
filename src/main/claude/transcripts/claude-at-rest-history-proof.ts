@@ -63,7 +63,7 @@ export async function proveClaudeExternalHistoryAdvance(
       continue
     }
     if (isClaudeTranscriptRootPrompt(row)) {
-      if (prompt && !reply && !failed) {
+      if (prompt && !reply && !failed && !isClaudePeerMessageTurnStart(row)) {
         return false
       }
       failed = false

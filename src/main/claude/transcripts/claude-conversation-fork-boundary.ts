@@ -12,6 +12,7 @@ import {
   readClaudeMessageEnvelope
 } from '../structured/journal/claude-structured-item-translation'
 import { claudeTranscriptPrompt } from './claude-transcript-prompt'
+import { isClaudePeerMessageTurnStart } from '../structured/journal/claude-internal-message-content'
 import { claudeMessageWithoutSyntheticText } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-synthetic-message'
 
 export type ClaudeForkCheckpoint = NonNullable<
@@ -137,12 +138,18 @@ export function claudeConversationForkBoundary(
   if (selected !== -1 && selected < start) {
     return unavailable()
   }
-  const next = chain.findIndex((row, index) => index > start && isClaudeTranscriptRootPrompt(row))
-  // Import settles caller-owned results before the hidden task boundary.
-  const root = chain.slice(
-    start,
-    next === -1 ? undefined : next + (boundaryHasCallerResults(next) ? 1 : 0)
+  const next = chain.findIndex(
+    (row, index) =>
+      index > start &&
+      isClaudeTranscriptRootPrompt(row) &&
+      !(index < selected && isClaudePeerMessageTurnStart(row))
   )
+  // Import settles caller-owned results before the hidden task boundary.
+  const end = next === -1 ? undefined : next + (boundaryHasCallerResults(next) ? 1 : 0)
+  if (selected !== -1 && end !== undefined && selected >= end) {
+    return unavailable()
+  }
+  const root = chain.slice(start, end)
   const endpoint = root.findLast((row) => {
     if (row.type === 'assistant' || row.type === 'user') {
       return !isLocalCommandCaveatRow(row)
