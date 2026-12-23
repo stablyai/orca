@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
 import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
+import type { ModelManager } from './model-manager'
 import type { SpeechModelDownload } from './model-download-catalog'
 import type { SpeechModelDownloadFile, SpeechModelState } from '../../shared/speech/speech-types'
 
@@ -88,6 +89,30 @@ export async function installedModelState(
     : { id, status: 'not-downloaded' }
 }
 
+// A finished install can make the old models irrelevant while the microphone waits.
+export async function waitForRecordingModel(
+  manager: ModelManager,
+  states: ReadonlyMap<string, SpeechModelState>,
+  record: string,
+  models: readonly { id: string; replacedBy?: string }[]
+): Promise<void> {
+  const ready = Promise.withResolvers<void>()
+  const stop = manager.setProgressCallback((id) => {
+    if (id === record && states.get(id)?.status === 'ready') {
+      ready.resolve()
+    }
+  })
+  try {
+    if ((await manager.getModelState(record)).status !== 'ready') {
+      const retired = models.filter((m) => m.replacedBy === record)
+      const updates = Promise.all(retired.map((m) => manager.getModelState(m.id)))
+      await Promise.race([ready.promise, updates])
+    }
+  } finally {
+    stop()
+  }
+}
+
 export async function snapshotModels(
   models: readonly { id: string }[],
   updates: ReadonlyMap<string, SpeechModelState>,
@@ -95,7 +120,7 @@ export async function snapshotModels(
   downloading: (id: string) => boolean,
   preparing: (id: string) => Promise<false | 'extracting' | 'not-downloaded'> | false | undefined
 ): Promise<SpeechModelState[]> {
-  const restoring = await Promise.all(models.map(({ id }) => Promise.resolve(preparing(id))))
+  const restoring = await Promise.all(models.map(({ id }) => preparing(id)))
   const rows: { id: string; before: SpeechModelState | undefined; state: SpeechModelState }[] = []
   for (const { id } of models) {
     rows.push({ id, before: updates.get(id), state: await read(id) })
@@ -117,7 +142,7 @@ export async function snapshotModels(
     }
     const status = restoring[index]
     return status && (current.status === 'not-downloaded' || current.status === 'error')
-      ? { ...current, status, restoring: true }
+      ? { id, status, restoring: true, needsUpdate: current.needsUpdate }
       : current
   })
 }

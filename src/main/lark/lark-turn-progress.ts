@@ -40,7 +40,10 @@ export function recordLarkTurnActivity(
     : undefined
 }
 
-export function resolveLarkSettledStatusKind(outcome: string): 'done' | 'failed' {
+export function resolveLarkSettledStatusKind(outcome: string): 'done' | 'failed' | 'stopped' {
+  if (outcome === 'stop_covered') {
+    return 'stopped'
+  }
   if (
     outcome === 'failed' ||
     outcome === 'interrupted' ||

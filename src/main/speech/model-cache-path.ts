@@ -1,11 +1,12 @@
 import { createHash } from 'node:crypto'
-import { lstat, mkdir, rename, rm } from 'node:fs/promises'
+import { mkdir, rm } from 'node:fs/promises'
 import { join, relative, resolve } from 'node:path'
+import { renameFileWithWindowsRetryAsync } from '../../shared/file-write/windows-retry-file-operations'
 import { PromiseSettlementWaiters } from '../../shared/concurrency/promise-settlement-waiters'
 import { withTimeoutResult } from '../../shared/concurrency/promise-timeout-fallback'
 import { restoreSttGpuFailureMarker } from './stt-gpu-failure-marker'
 import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
-import { copyPath } from '../../shared/copy-path'
+import { prepareSpeechMigrationFile } from './speech-migration-file'
 import { isLocalSpeechModel, SPEECH_MODEL_CATALOG } from './model-catalog'
 import { SILERO_VAD_MODEL, type SpeechModelDownload } from './model-download-catalog'
 import { speechModelDownload } from './speech-vad-model'
@@ -84,14 +85,13 @@ export function getSpeechModelCacheDirCandidates(
   return [...candidates, { modelsDir: requestedModelsDir, migrationSourceDir: null }]
 }
 
+type ModelFiles = SpeechModelDownload['downloadFiles']
 type RestoreSpeechModel = (id: string, current: boolean) => void
-type VerifySpeechFile = (path: string, digest: string, signal: AbortSignal) => Promise<void>
 
 function migrateModel(
   model: SpeechModelDownload,
   sourceDir: string,
   targetDir: string,
-  verify: VerifySpeechFile,
   restored: RestoreSpeechModel,
   request: () => void,
   publication = new PrioritySemaphore(1)
@@ -123,7 +123,7 @@ function migrateModel(
       liveVerification = reader
       const reading = AbortSignal.any([signal, reader.signal])
       try {
-        await publish(reading, () => verify(path, digest, reading))
+        await publish(reading, () => prepareSpeechMigrationFile({ path, digest }, reading))
         return
       } catch (error) {
         // Resume the interrupted hash only if the replacement failed or was canceled.
@@ -136,10 +136,7 @@ function migrateModel(
     }
   }
 
-  async function copyMissingFiles(
-    files: SpeechModelDownload['downloadFiles'],
-    current: boolean
-  ): Promise<boolean> {
+  async function copyMissingFiles(files: ModelFiles, current: boolean): Promise<boolean> {
     if (!files?.length) {
       return false
     }
@@ -179,15 +176,14 @@ function migrateModel(
       }
       for (const file of missing) {
         const { path, legacy, digest } = file
-        await copyPath(legacy, temporary, { force: true, signal })
-        if (!(await lstat(temporary)).isFile()) {
-          return false
-        }
-        await verify(temporary, digest, signal)
+        await prepareSpeechMigrationFile({ path: temporary, digest, source: legacy }, signal)
         await publish(signal, async () => {
-          await mkdir(target, { recursive: true })
+          // A failed swap can strand the verified files in .previous. Never rebuild half a model.
+          if (!directory && file === missing[0]) {
+            await mkdir(target, { recursive: true })
+          }
           signal.throwIfAborted()
-          await rename(temporary, path)
+          await renameFileWithWindowsRetryAsync(temporary, path, undefined, { signal })
           if (file === missing.at(-1) && !signal.aborted) {
             // Retire a redundant install before releasing its queued swap.
             restoredCurrent = current
@@ -275,7 +271,6 @@ function migrateModel(
 export function migrateSpeechModelCacheIfNeeded(
   sourceDir: string | null,
   targetDir: string,
-  verify: VerifySpeechFile,
   restored: RestoreSpeechModel
 ) {
   if (!sourceDir || resolve(sourceDir) === resolve(targetDir)) {
@@ -313,7 +308,7 @@ export function migrateSpeechModelCacheIfNeeded(
     const request = () => schedule(model.id)
     // A retry must serialize with an old rename even when Delete stopped waiting.
     const lock = entries.get(model.id)?.publication
-    const entry = migrateModel(model, sourceDir, targetDir, verify, restored, request, lock)
+    const entry = migrateModel(model, sourceDir, targetDir, restored, request, lock)
     entries.set(model.id, entry)
     queued.set(model.id, 'background')
     schedule()

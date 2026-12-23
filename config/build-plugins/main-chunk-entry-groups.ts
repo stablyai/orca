@@ -73,7 +73,7 @@ export const LIGHTWEIGHT_WORKER_ENTRY_NAMES = [
 export const WATCHDOG_WORKER_ENTRY_NAMES = ['main-thread-hang-watchdog-entry'] as const
 // The dictation worker reaches only a few KB of speech helpers it shares with main; its own bucket
 // keeps it from loading the ~1 MB codex/profile-state/scanner closure behind packed-worker-zodfree.
-export const STT_WORKER_ENTRY_NAMES = ['stt-worker'] as const
+export const STT_WORKER_ENTRY_NAMES = ['stt-worker', 'speech-migration-worker-entry'] as const
 
 // Isolate session-scanner and session-search workers from mega CLI/daemon/worker startup bundles
 // so each V8 isolate loads only transcript/search code instead of ~4.5 MB of unrelated modules.
@@ -97,7 +97,7 @@ export const ZOD_FREE_WORKER_ENTRY_NAMES = [
   'github-cache-writer-worker-entry',
   'parcel-watcher-process-entry',
   'wsl-transcript-fs-process-entry',
-  'stt-worker',
+  ...STT_WORKER_ENTRY_NAMES,
   'warp-theme-parser-worker'
 ] as const
 

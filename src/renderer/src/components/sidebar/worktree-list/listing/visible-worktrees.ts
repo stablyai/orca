@@ -227,7 +227,8 @@ export function buildShortcutTargetsFromRenderedRows(
       const worktree = getFolderWorkspaceWorktree(row.folderWorkspace)
       targets.push({
         id: worktree.id,
-        ...(worktree.hostId ? { executionHostId: worktree.hostId } : {})
+        ...(worktree.hostId ? { executionHostId: worktree.hostId } : {}),
+        ...(row.lineageGroupKey ? { lineageGroupKey: row.lineageGroupKey } : {})
       })
     },
     (row) => {

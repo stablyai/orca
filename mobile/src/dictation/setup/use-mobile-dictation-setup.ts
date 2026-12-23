@@ -51,9 +51,8 @@ function newSetupRequests(client: RpcClient | null = null) {
 export function useMobileDictationSetup(
   visible: boolean,
   client: RpcClient | null,
-  onReady?: (selection: MobileSpeechSetup) => void
+  onReady?: () => void
 ) {
-  const [received, setReceived] = useState(false)
   const [setup, setSetup] = useState<MobileSpeechSetup | null>(null)
   const [error, setError] = useState<DictationSetupError | null>(
     visible && !client ? { kind: 'load' } : null
@@ -66,7 +65,6 @@ export function useMobileDictationSetup(
   const [last, setLast] = useState({ visible, client })
   if (last.visible !== visible || last.client !== client) {
     setLast({ visible, client })
-    setReceived(false)
     if (client !== last.client) {
       setSetup(null)
       setBusy(new Set())
@@ -106,7 +104,6 @@ export function useMobileDictationSetup(
         return undefined
       }
       setSetup(next)
-      setReceived(true)
       setError(currentError(opening.errors, next))
       return modelPolling(next.models)
     } catch (err) {
@@ -204,10 +201,9 @@ export function useMobileDictationSetup(
       const next = await setDictationConfig(client, modelId ? { enabled, modelId } : { enabled })
       if (opening === requests.current && opening.revision === revision) {
         setSetup(next)
-        setReceived(true)
         setError(currentError(opening.errors, next))
         if (modelId) {
-          onReady?.(next)
+          onReady?.()
         }
       } else if (opening === closed.current && opening.revision === revision) {
         // Keep the confirmed value for a slow reopen without dismissing a newer sheet.
@@ -255,5 +251,5 @@ export function useMobileDictationSetup(
     }
   }
 
-  return { setup, received, error, busy, changeConfig, handleDownload }
+  return { setup, error, busy, changeConfig, handleDownload }
 }

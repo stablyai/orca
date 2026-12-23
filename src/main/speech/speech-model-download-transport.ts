@@ -1,7 +1,5 @@
-import { createHash } from 'node:crypto'
-import { createReadStream } from 'node:fs'
+import { verifySpeechModelFile } from './speech-model-file-verification'
 import { stat } from 'node:fs/promises'
-import { finished } from 'node:stream/promises'
 import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
 import {
   DOWNLOAD_RETRY_DELAYS_MS,
@@ -147,25 +145,8 @@ export abstract class SpeechModelDownloadTransport extends SpeechModelHttpDownlo
         manifest.sizeBytes
       )
       signal.throwIfAborted()
-      await this.verifyFileSha256(filePath, file.sha256, signal)
+      await verifySpeechModelFile(filePath, file.sha256, signal)
       completedBytes += file.sizeBytes
-    }
-  }
-
-  protected async verifyFileSha256(
-    filePath: string,
-    expectedSha256: string,
-    signal: AbortSignal
-  ): Promise<void> {
-    const hash = createHash('sha256')
-    const stream = createReadStream(filePath, { signal })
-    stream.on('data', (chunk: string | Buffer) => {
-      hash.update(chunk)
-    })
-    // Windows can refuse a directory swap until the verified file's descriptor closes.
-    await finished(stream, { cleanup: true })
-    if (hash.digest('hex') !== expectedSha256.toLowerCase()) {
-      throw new Error('Downloaded model file failed integrity verification')
     }
   }
 }

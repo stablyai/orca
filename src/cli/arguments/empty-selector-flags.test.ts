@@ -4,7 +4,8 @@ import { dispatch } from '../dispatch/dispatch'
 import { RuntimeClient } from '../runtime/client'
 import { REPEATED_FLAG_SEPARATOR } from './args'
 
-// An empty selector used to read as "flag omitted": --parent created a root item, linear --workspace
+// An empty selector used to read as "flag omitted": --parent created a root item, linear create --team
+// used the parent's team while --project/--assignee left the issue without them, linear --workspace
 // wrote in whichever workspace held the issue, --worktree started the worker in the caller's workspace,
 // --on started it on this machine, --bot acted on the caller's bot, and bot item --for/--chat sent the
 // item to the wrong bot or chat, jira --site / --reference-site used the selected Jira site, and
@@ -39,6 +40,17 @@ describe('empty selector flags', () => {
   it.each([
     ['linear create', 'parent', ['linear', 'create'], [['title', 'Follow-up']]],
     ['linear create', 'workspace', ['linear', 'create'], [['title', 'Follow-up']]],
+    [
+      'linear create (under a parent)',
+      'team',
+      ['linear', 'create'],
+      [
+        ['title', 'Follow-up'],
+        ['parent', 'ENG-1']
+      ]
+    ],
+    ['linear create', 'project', ['linear', 'create'], [['title', 'Follow-up']]],
+    ['linear create', 'assignee', ['linear', 'create'], [['title', 'Follow-up']]],
     [
       'linear status set',
       'workspace',
