@@ -13,6 +13,7 @@ import { AgentLaunchSetupButton, type AgentPickerSetupIdentity } from './AgentLa
 import { applyAgentPickerEdit } from '../../../../shared/agent-launch/picker/agent-launch-picker-edits'
 import { chatUnavailableLabel, entrySetupLabel } from './launch-menu/agent-menu-row-presentation'
 import {
+  agentMenuRowTooOld,
   agentPickerSurfaceReady,
   type NewTabAgentMenuRow
 } from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
@@ -47,6 +48,7 @@ export const AgentPickerMenuRow = memo(function AgentPickerMenuRow({
   initialEffort,
   openSetup,
   onSetupOpenChange,
+  returnFocus,
   label = entry.label,
   searchDefault,
   source,
@@ -67,6 +69,7 @@ export const AgentPickerMenuRow = memo(function AgentPickerMenuRow({
   initialModel?: string
   initialEffort?: string
   openSetup: string | null
+  returnFocus?: () => void
   onSetupOpenChange: (
     setup: {
       id: string
@@ -141,7 +144,11 @@ export const AgentPickerMenuRow = memo(function AgentPickerMenuRow({
               <span className="truncate text-xs text-muted-foreground">{entry.description}</span>
             ) : null}
           </span>
-          {shownSurface === 'chat' && entrySetupLabel(entry) ? (
+          {entry.rows.some(agentMenuRowTooOld) ? (
+            <span className="text-xs text-muted-foreground">
+              {chatUnavailableLabel('too-old', t)}
+            </span>
+          ) : shownSurface === 'chat' && entrySetupLabel(entry) ? (
             <span className="text-xs text-muted-foreground">{entrySetupLabel(entry)}</span>
           ) : null}
           {shownShortcut ? <DropdownMenuShortcut>{shownShortcut}</DropdownMenuShortcut> : null}
@@ -160,6 +167,7 @@ export const AgentPickerMenuRow = memo(function AgentPickerMenuRow({
       seed={initial ?? source}
       terminalBlocked={terminalBlocked}
       open={openSetup === setupId}
+      returnFocus={returnFocus}
       disabled={disabled || setupDisabled || !entry.surfaces.length}
       onOpenChange={(next) => {
         if (next || openSetup === setupId) {

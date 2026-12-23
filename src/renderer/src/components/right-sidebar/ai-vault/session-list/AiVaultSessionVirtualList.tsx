@@ -182,13 +182,11 @@ export function AiVaultSessionVirtualList({
     measureElement: measureVirtualRowRetainingHiddenSize,
     estimateSize: (index) => {
       const row = vaultRows[index]
-      if (row?.type === 'group') {
-        return VAULT_GROUP_HEADER_ROW_HEIGHT
-      }
-      if (row?.type === 'session' && expandedSessionIds.has(row.session.id)) {
-        return VAULT_EXPANDED_SESSION_ROW_ESTIMATED_HEIGHT
-      }
-      return VAULT_SESSION_ROW_HEIGHT
+      return row?.type === 'group'
+        ? VAULT_GROUP_HEADER_ROW_HEIGHT
+        : row?.type === 'session' && expandedSessionIds.has(row.session.id)
+          ? VAULT_EXPANDED_SESSION_ROW_ESTIMATED_HEIGHT
+          : VAULT_SESSION_ROW_HEIGHT
     },
     overscan: VAULT_ROW_OVERSCAN,
     // Why: the pinned group header covers the list's top, so a row scrolled into view stops below it.
@@ -205,13 +203,15 @@ export function AiVaultSessionVirtualList({
     getItemKey: useCallback(
       (index: number) => {
         const row = vaultRows[index]
-        if (!row) {
-          return `missing:${index}`
-        }
-        return row.type === 'group' ? `group:${row.group.key}` : `session:${row.session.id}`
+        return !row
+          ? `missing:${index}`
+          : row.type === 'group'
+            ? `group:${row.group.key}`
+            : `session:${row.session.id}`
       },
       [vaultRows]
-    )
+    ),
+    useFlushSync: false
   })
 
   const toggleSessionDetails = useCallback((sessionId: string) => {

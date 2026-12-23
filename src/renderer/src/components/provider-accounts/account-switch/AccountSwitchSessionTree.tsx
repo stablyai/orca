@@ -16,6 +16,7 @@ import {
 } from '@/lib/workspace/display/worktree-default-display-name'
 import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { ResumeTreeRow } from '../../native-chat-recovery/tree/NativeChatResumeTreeRow'
 import {
   resumeSelectionState,
@@ -259,15 +260,15 @@ function SessionRow({
 }): React.JSX.Element {
   const t = useTranslate()
   const paneKey = makePaneKey(session.tabId, session.leafId)
-  const tabTitle = useAppStore((store) => {
-    const tab = store.tabsByWorktree[session.worktreeId]?.find(
+  const tabTitle = useAppStoreKey('tabsByWorktree', (tabsByWorktree) => {
+    const tab = tabsByWorktree[session.worktreeId]?.find(
       (candidate) => candidate.id === session.tabId
     )
     return tab?.customTitle || tab?.title || ''
   })
   const lastPrompt = useAgentStatus(paneKey)?.prompt?.trim()
-  const busy = useAppStore((store) => {
-    const entry = store.agentStatusByPaneKey.get(paneKey)
+  const busy = useAppStoreKey('agentStatusByPaneKey', (agentStatusByPaneKey) => {
+    const entry = agentStatusByPaneKey.get(paneKey)
     return entry?.agentType === copy.agent && entry.state !== 'done'
   })
   const title = lastPrompt || tabTitle || copy.session

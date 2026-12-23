@@ -135,9 +135,8 @@ export function createTerminalKeyboardEventHandlers(context: EventContext) {
       return
     }
 
-    const terminalPaneForImeShortcut = keyboardPane
     const hasPendingImeComposition = hasPendingTerminalImeComposition(
-      terminalPaneForImeShortcut?.terminal.element
+      keyboardPane?.terminal.element
     )
     const imeProcessEnter = isWindows && hasPendingImeComposition && isTerminalImeProcessEnter(e)
     if (isWindows && hasPendingImeComposition && !imeProcessEnter && isTerminalImeConsumedKey(e)) {
@@ -188,7 +187,11 @@ export function createTerminalKeyboardEventHandlers(context: EventContext) {
           focusSearchInput()
         }
       }
-      return
+      // A chat cover's composer is editable, yet Focus next/previous pane must still leave it.
+      const inChatCoverInput = isInsideNativeChatCover(e.target) && !e.isComposing
+      if (!inChatCoverInput || resolveShortcutEvent(e)?.type !== 'focusPane') {
+        return
+      }
     }
 
     if (

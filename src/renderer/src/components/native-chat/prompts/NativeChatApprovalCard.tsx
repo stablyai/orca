@@ -4,6 +4,9 @@ import { ShieldQuestion, X } from 'lucide-react'
 import { NativeChatApprovalDetail } from './NativeChatApprovalDetail'
 import { NativeChatApprovalOption } from './NativeChatApprovalOption'
 import { cn } from '@/lib/class-names'
+import { getScreenSubmitModifierLabel } from '@/lib/keyboard/screen-submit-shortcut'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { nativeChatSendShortcut } from '../../../../../shared/native-chat/input/composer/native-chat-send-shortcut'
 import { useTranslate } from '@/i18n/use-translate'
 import { NativeChatMarkdown } from '../markdown/NativeChatMarkdown'
 import { approvalBlockedPathToShow } from '../../../../../shared/agent-session/requests/prompts/agent-session-approval-blocked-path'
@@ -57,8 +60,6 @@ export type NativeChatApprovalCardProps = {
   placement?: 'composer' | 'stacked' | 'dock'
   /** Read off a terminal screen (folder trust, startup menus): keeps the full card. */
   parsedFromTerminal?: boolean
-  /** Shown as the title, with mention pills; `approval.title` stays its name for assistive tech. */
-  titleContent?: React.ReactNode
   wrapOptions?: boolean
   /** A reply line in the card's footer beside the choices; its words go with the decline. */
   declineWords?: NativeChatApprovalDeclineWords
@@ -79,11 +80,11 @@ export function NativeChatApprovalCard({
   countdown,
   placement = 'composer',
   parsedFromTerminal = false,
-  titleContent,
   wrapOptions = false,
   declineWords
 }: NativeChatApprovalCardProps): React.JSX.Element {
   const t = useTranslate()
+  const sendShortcut = useAppStoreKey('settings', nativeChatSendShortcut)
   const cardRef = useRef<HTMLDivElement>(null)
   const contentId = useId()
   const contentRef = useRef<HTMLDivElement>(null)
@@ -147,6 +148,9 @@ export function NativeChatApprovalCard({
         primary={look.primary}
         ghost={look.ghost}
         enterHint={declineWords !== undefined && look.primary}
+        enterModifier={
+          sendsWords && sendShortcut === 'mod-enter' ? getScreenSubmitModifierLabel() : undefined
+        }
         describedBy={hasContext ? contentId : undefined}
         quiet={quiet}
         disabled={newerSubject || isSubmitting || (opensUrl && readApprovalUrl(url) === null)}
@@ -215,32 +219,31 @@ export function NativeChatApprovalCard({
                 <div className="min-w-0 flex-1">
                   <p
                     className={cn(
-                      'line-clamp-2 break-words text-sm',
+                      'scrollbar-sleek max-h-[4lh] overflow-y-auto text-pretty wrap-anywhere text-sm',
                       quiet
                         ? 'font-medium leading-relaxed text-chat-foreground'
                         : 'font-semibold text-foreground'
                     )}
                   >
-                    {titleContent ?? title}
+                    {title}
                   </p>
                   {worker ? (
                     <p
                       className={cn(
-                        'flex min-w-0 items-center gap-1.5 text-xs',
+                        'flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-xs',
                         quiet ? 'text-chat-foreground-faint' : 'mt-0.5 text-muted-foreground'
                       )}
                     >
-                      <span className="truncate">
+                      <span className="scrollbar-sleek max-h-[3lh] overflow-y-auto text-pretty wrap-anywhere">
                         {t('components.native-chat.approval.worker', 'Worker · {{name}}', {
                           name: worker.name
                         })}
                       </span>
-                      <span aria-hidden>·</span>
                       <button
                         type="button"
                         onClick={worker.onOpen}
                         className={cn(
-                          'shrink-0 rounded-sm font-medium underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                          'max-w-full rounded-sm text-left font-medium underline decoration-dotted underline-offset-2 wrap-anywhere hover:decoration-solid focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                           quiet ? 'text-chat-foreground' : 'text-foreground'
                         )}
                       >

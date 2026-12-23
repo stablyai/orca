@@ -3,7 +3,7 @@ import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
 import type { AgentSessionQueuedMessage } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
-import { headSteerableQueuedMessageCard } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
+import { headSendableQueuedMessageCard } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
 import {
   dropStructuredAgentSessionSends,
   resetStructuredAgentSessionSendsForTests
@@ -184,12 +184,12 @@ it('arms Send now on an unacknowledged queued row, fires once on recorded, and s
   }
   const toastError = vi.spyOn(toast, 'error').mockImplementation(() => '')
 
-  // Recorded: headSteerableQueuedMessageCard includes sending, steerHead arms, duplicate press is ignored, recorded fires once.
+  // Recorded: headSendableQueuedMessageCard includes sending, steerHead arms, duplicate press is ignored, recorded fires once.
   const recordedEntry = startPendingQueuedSend(sessionId, 'first')
   const view = renderHook(useStructuredAgentSessionQueuedMessages, {
     initialProps: pendingQueueArgs(sessionId, mutateSpy)
   })
-  expect(headSteerableQueuedMessageCard(view.result.current.cards)?.messageId).toBe(
+  expect(headSendableQueuedMessageCard(view.result.current.cards, true)?.messageId).toBe(
     recordedEntry.clientMessageId
   )
   expect(view.result.current.steerHead).toBeDefined()
@@ -425,4 +425,38 @@ it('completes armed Send now and Delete after pane switch and reports unconfirme
   expect(calls).toHaveLength(2)
   expect(toastError).toHaveBeenCalledTimes(1)
   expect(view.result.current.pending(unconfirmedDelete.clientMessageId)).toBeNull()
+})
+
+it('keeps Send all waiting behind a send of unknown outcome even when it could join the running turn', () => {
+  const sessionId = 'unconfirmed-live'
+  const lost = startPendingQueuedSend(sessionId, 'lost-reply', true)
+  retainUnconfirmed(lost)
+  const queued = messages.slice(0, 2)
+  const args: Args = {
+    ...pendingQueueArgs(sessionId, mutate),
+    batchCurrent: true,
+    queuedMessages: queued,
+    turnId: 'turn-1'
+  }
+  const view = renderHook(useStructuredAgentSessionQueuedMessages, { initialProps: args })
+  expect(view.result.current.sendAll?.block).toBe('working')
+
+  // The host's row for that send resolves the doubt, and the batch may join the turn.
+  view.rerender({
+    ...args,
+    submissions: [
+      {
+        clientMessageId: lost.clientMessageId,
+        fence: 1,
+        payloadFingerprint: 'fp',
+        dispatchState: 'accepted',
+        providerItemId: null,
+        reason: null,
+        submittedAt: 1,
+        resolvedAt: 1
+      }
+    ]
+  })
+  expect(view.result.current.sendAll).toBeDefined()
+  expect(view.result.current.sendAll?.block).toBeUndefined()
 })

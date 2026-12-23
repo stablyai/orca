@@ -5,11 +5,12 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { HOST_STACK_SCREENS, type HostStackAnimation } from './host-stack-screens'
 import { isOverlayPageRoute } from '../new-workspace/overlay-page-route'
+import { ITEM_ONLY_PARAM } from './host-stack-navigation'
 import { runStackMotion } from './host-stack-motion.web'
 import { readReduceMotion } from '../platform/accessibility/use-reduced-motion.web'
 import { useShellOpenTarget } from './use-shell-open-target.web'
 import { useReportedPageLocation } from './use-reported-page-location.web'
-import { BackClaimScopeContext, RouteShownContext } from './route-shown'
+import { BackClaimScopeContext, RouteBackActiveContext, RouteShownContext } from './route-shown'
 import {
   RouteScreenPaintProvider,
   reportAfterFirstPaint,
@@ -73,6 +74,14 @@ function transitionBetween(previous: Shown, next: Routes): Transition | null {
   return null
 }
 
+// A page opened only for its item replaces its bot's loading screen in place rather than sliding over it.
+function showsAtOnce(top: Routes[number] | undefined, previous: Routes): boolean {
+  if (!top?.params || !(ITEM_ONLY_PARAM in top.params)) {
+    return false
+  }
+  return top.params[ITEM_ONLY_PARAM] === '1' && !previous.some((route) => route.key === top.key)
+}
+
 function HostStackView({ animation }: { animation: HostStackAnimation }) {
   const styles = useThemedStyles(stylesSheet)
   const { state, descriptors } = Navigator.useContext()
@@ -86,7 +95,7 @@ function HostStackView({ animation }: { animation: HostStackAnimation }) {
   // Derive during render so a pop’s first frame still contains its outgoing screen.
   if (shown.routes !== routes) {
     const moved = shown.routes.at(-1)?.key !== routes.at(-1)?.key
-    const slides = moved && animation !== 'none'
+    const slides = moved && animation !== 'none' && !showsAtOnce(routes.at(-1), shown.routes)
     setShown({
       routes,
       descriptors,
@@ -135,7 +144,9 @@ function HostStackView({ animation }: { animation: HostStackAnimation }) {
             visible={route.key === topKey || leaving || route.key === underKey}
             onPainted={released ? null : release}
           >
-            {descriptor?.render()}
+            <RouteBackActiveContext value={route.key === topKey}>
+              {descriptor?.render()}
+            </RouteBackActiveContext>
           </StackScreen>
         )
       })}
