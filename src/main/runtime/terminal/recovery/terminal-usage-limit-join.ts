@@ -184,6 +184,10 @@ export async function continueLimitedTerminal(
     isCurrent,
     canContinue
   })
+  // A pin set while the move waited stops it too, so its pane says why like one pinned before.
+  if (outcome.outcome === 'unmoved' && workspaceRunsOwnAccount(adapter.provider, pane.pty)) {
+    return pinnedPaneOutcome(adapter, limit, { account, turnEndedAt, now: deps.now() })
+  }
   maybeRememberTerminalOnward(
     args.pendingOnwardByPane,
     paneKey,
