@@ -193,8 +193,8 @@ export async function createTurnWorld(tracker: TopicHarnessTracker) {
         emit({ kind: 'turn-started', at, answers, deliveryId })
       },
       running: (): Running => ({ externalId, turnId: latest, answers: opened.get(latest) ?? [] }),
-      step: (turnId: number, text: string) =>
-        emit({ kind: 'activity', turnId, text, answers: opened.get(turnId) }),
+      step: (turnId: number, text: string, command?: true) =>
+        emit({ kind: 'activity', turnId, text, command, answers: opened.get(turnId) }),
       ask: (promptId: string) =>
         emit({
           kind: 'prompt',

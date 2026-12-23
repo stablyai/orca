@@ -65,6 +65,19 @@ describe('a Lark group turn nobody @mentioned the assistant for (real service)',
     expect(t.cards()[0]).toMatchObject({ deleted: false, turnId: '1' })
   })
 
+  it('changes the icon of a card first shown at a step when only the kind of step changes', async () => {
+    const { t } = await world()
+    await t.send('om_1')
+    t.start(1, ['om_1'])
+    t.step(1, 'pnpm test', true)
+    await until(() => expect(t.cards()).toHaveLength(1))
+    const icon = () => /"token":"([a-z-]+_outlined)"/.exec(t.cards()[0]!.shown)?.[1]
+    expect(icon()).toBe('code_outlined')
+    t.step(1, 'pnpm test')
+    await until(() => expect(icon()).toBe('time_outlined'))
+    expect(t.cards()).toMatchObject([{ working: true, deleted: false }])
+  })
+
   it('shows progress that arrives while the card is being posted', async () => {
     const { t, faults } = await world()
     await t.send('om_1')
