@@ -1,6 +1,6 @@
 import { defineFixture } from '../../component-fixtures/component-fixture'
+import { BotPanelFrame } from '../../component-fixtures/BotPanelFrame'
 import {
-  BotPanelFrame,
   botPanelPage,
   fixtureChat,
   fixtureCos,
@@ -169,8 +169,8 @@ const digest = chat('digest', 'Morning standup digest', {
 const closed = [
   chat('c1', 'Try a second agent on the import flow', {
     closed: true,
-    closedAt: now - 6 * 86_400_000,
-    lastActiveAt: now - 6 * 86_400_000,
+    closedAt: now - 20 * min,
+    lastActiveAt: now - 20 * min,
     finished: [done('c1w', 'Import flow with a second agent', 'alice/import-flow', 12 * min)]
   }),
   chat('c2', 'Is the relay down?', {
@@ -246,7 +246,7 @@ export const unfolded = defineFixture({
   }
 })
 
-/** The older page: the oldest chats, closed ones among them by when they were last used. */
+/** The older page: the oldest chats, then the closed ones, however recent. */
 export const olderChats = defineFixture({
   width: 350,
   store: chatsTab('working'),
@@ -327,3 +327,99 @@ function usageLimitFixture(auto: boolean) {
 
 export const usageLimitWaiting = usageLimitFixture(false)
 export const usageLimitContinues = usageLimitFixture(true)
+
+// Shared with two teammates: their chats name them, and the search field ends in a person filter.
+const ALICE = { accountId: 'acc-alice', name: 'Alice Park' }
+const sharedBot = {
+  ...bot,
+  shares: [
+    {
+      kind: 'account' as const,
+      shareId: 's-alice',
+      accountId: ALICE.accountId,
+      name: ALICE.name,
+      email: 'alice@example.com',
+      addedAt: 1
+    },
+    {
+      kind: 'account' as const,
+      shareId: 's-bo',
+      accountId: 'acc-bo',
+      email: 'bo@example.com',
+      addedAt: 1
+    }
+  ]
+}
+const SHARED_CHATS = [
+  {
+    ...home,
+    preview: 'The plugin cleanup fix is ready to merge and needs your OK.',
+    running: home.running.slice(1, 3),
+    runningTotal: 2
+  },
+  draft,
+  chat('claude', 'Claude Chat', {
+    lastActiveAt: now - min,
+    person: { accountId: 'acc-bo', name: 'bo@example.com' }
+  }),
+  chat('installer', 'Why the Windows installer still asks for admin', {
+    lastActiveAt: now - 20 * min,
+    person: ALICE,
+    preview: 'Fixed in 1.4.231: a per-user install no longer asks for admin rights.'
+  }),
+  chat('crashes', 'Check the crash reports for 1.4.231', {
+    origin: 'slack',
+    originLabel: '#releases',
+    lastActiveAt: now - 50 * min,
+    person: ALICE,
+    preview: 'Three new crashes since Tuesday, all in the updater on Windows 10.'
+  }),
+  chat('notes', 'Plan the 1.4.232 cut', {
+    lastActiveAt: now - 3 * 60 * min,
+    preview: 'Three fixes are queued; the updater one goes first.'
+  }),
+  digest
+]
+const openPersonFilter = async (frame: HTMLElement): Promise<void> => {
+  await new Promise((resolve) => setTimeout(resolve, 300))
+  frame
+    .querySelector('button[aria-label^="Filter by person"]')
+    ?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+  await new Promise((resolve) => setTimeout(resolve, 200))
+}
+
+const filterOpen = (agent: Parameters<typeof stubBotPanel>[1]) =>
+  defineFixture({
+    width: 420,
+    store: chatsTab('working'),
+    setup: stubBotPanel(ACTIVITY, agent, SHARED_CHATS),
+    render: () => <BotPanelFrame />,
+    interact: openPersonFilter
+  })
+
+export const sharedFilterOpen = filterOpen(sharedBot)
+
+export const sharedPersonPicked = defineFixture({
+  width: 420,
+  store: chatsTab('working'),
+  setup: stubBotPanel(ACTIVITY, sharedBot, SHARED_CHATS),
+  render: () => <BotPanelFrame />,
+  interact: async (frame) => {
+    await openPersonFilter(frame)
+    const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+      (entry) => entry.textContent?.trim() === ALICE.name
+    )
+    item?.click()
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur()
+    }
+  }
+})
+
+// Alice's copy on her own computer: her host names the people, and she opens on her own.
+const BO = { accountId: 'acc-bo', name: 'Bo' }
+export const teammateFilterOpen = filterOpen({
+  ...bot,
+  shareViewer: { accountId: ALICE.accountId, ownerName: 'Sam', teammates: [ALICE, BO] }
+})

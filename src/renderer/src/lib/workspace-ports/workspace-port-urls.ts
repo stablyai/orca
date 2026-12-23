@@ -81,16 +81,53 @@ function advertisedProtocolForPort(port: AdvertisedPortUrlFields): 'http' | 'htt
   return HTTPS_PORTS.has(port.remotePort) ? 'https' : 'http'
 }
 
-export function browserUrlForPortForwardEntry(entry: PortForwardEntry): string {
-  // Older enriched rows can lack advertisedProtocol; derive once to keep labels/open actions consistent.
-  const protocol = advertisedProtocolForPort(entry)
+// A paired forward carries no scheme. Match its server listener before guessing from the port.
+function pairedForwardProtocol(
+  entry: PortForwardEntry,
+  ports?: readonly WorkspacePort[]
+): 'http' | 'https' | undefined {
+  if (!ports || entry.advertisedProtocol || entry.advertisedUrl) {
+    return undefined
+  }
+  const { remoteHost, remotePort } = entry
+  let scheme: 'http' | 'https' | undefined
+  for (const { port, connectHost, protocol } of ports) {
+    if (port !== remotePort || !LOOPBACK_HOSTS.has(connectHost)) {
+      continue
+    }
+    if (remoteHost !== 'localhost' && connectHost !== 'localhost' && remoteHost !== connectHost) {
+      continue
+    }
+    // IPv4 and IPv6 can serve different applications on the same port.
+    if ((protocol !== 'http' && protocol !== 'https') || (scheme && scheme !== protocol)) {
+      return undefined
+    }
+    scheme = protocol
+  }
+  return scheme
+}
+
+export function browserUrlForPortForwardEntry(
+  entry: PortForwardEntry,
+  pairedPorts?: readonly WorkspacePort[]
+): string {
+  const protocol = pairedForwardProtocol(entry, pairedPorts) ?? advertisedProtocolForPort(entry)
   const host = customHostFromAdvertised(entry.advertisedUrl) ?? '127.0.0.1'
   return `${protocol}://${host}:${entry.localPort}`
 }
 
-// Browsers resolve *.localhost to loopback themselves; hosts are matched case-insensitively.
+/** Case-insensitive, unbracketed and without a root dot (localhost. names localhost too). */
+function loopbackMatchName(host: string): string {
+  return host
+    .trim()
+    .toLowerCase()
+    .replace(/^\[|\]$/g, '')
+    .replace(/\.$/, '')
+}
+
+// Browsers resolve *.localhost to loopback themselves.
 function forwardMatchKey(host: string, port: number): string {
-  const hostname = host.toLowerCase().replace(/^\[|\]$/g, '')
+  const hostname = loopbackMatchName(host)
   return portForwardKey(hostname.endsWith('.localhost') ? 'localhost' : hostname, port)
 }
 
@@ -99,6 +136,14 @@ export function forwardedUrlForRemoteUrl(
   rawUrl: string,
   forwards: readonly PortForwardEntry[]
 ): string | null {
+  return forwardedTargetForRemoteUrl(rawUrl, forwards)?.url ?? null
+}
+
+/** The forward of a remote loopback URL's port and the local URL through it. */
+export function forwardedTargetForRemoteUrl(
+  rawUrl: string,
+  forwards: readonly PortForwardEntry[]
+): { url: string; forward: PortForwardEntry } | null {
   let url: URL
   try {
     url = new URL(rawUrl)
@@ -116,13 +161,14 @@ export function forwardedUrlForRemoteUrl(
   if (!forward) {
     return null
   }
-  const hostname = url.hostname.toLowerCase()
-  // Keep the page's own localhost name for its Host header, cookies and redirect URIs; the listener is IPv4 only.
+  const hostname = loopbackMatchName(url.hostname)
+  // Keep the page's own localhost name for its Host header, cookies and redirect URIs; opening it
+  // through its forward names 127.0.0.1 instead when another local app holds [::1] on the port.
   if (hostname !== 'localhost' && !hostname.endsWith('.localhost') && hostname !== '127.0.0.1') {
     url.hostname = '127.0.0.1'
   }
   url.port = String(forward.localPort)
-  return url.toString()
+  return { url: url.toString(), forward }
 }
 
 export function addressForPortForwardEntry(entry: PortForwardEntry): string {

@@ -31,10 +31,7 @@ function remoteCookieImportUnavailable(): BrowserCookieImportResult {
 export function createBrowserProfileImportActions(
   set: BrowserSliceSet,
   get: BrowserSliceGet
-): Pick<
-  BrowserSlice,
-  'importCookiesToProfile' | 'clearBrowserSessionImportState' | 'fetchDetectedBrowsers'
-> {
+): Pick<BrowserSlice, 'importCookiesToProfile' | 'fetchDetectedBrowsers'> {
   return {
     importCookiesToProfile: async (profileId, pageRoute?) => {
       if (pageRoute?.kind === 'ssh') {
@@ -62,7 +59,10 @@ export function createBrowserProfileImportActions(
           ? ((await window.api.browser.sessionImportCookiesForClientHost(
               clientHostCookieImportTarget(initialState, runtimeEnvironmentId, profileId, pageRoute)
             )) ?? remoteCookieImportUnavailable())
-          : await window.api.browser.sessionImportCookies({ profileId })
+          : await window.api.browser.sessionImportCookies({
+              profileId,
+              ...(parsedHostId?.kind === 'ssh' ? { sshTargetId: parsedHostId.targetId } : {})
+            })
         if (result.ok) {
           get().recordFeatureInteraction?.('cookie-import')
           set((state) =>
@@ -104,10 +104,6 @@ export function createBrowserProfileImportActions(
           'client'
         )
       }
-    },
-
-    clearBrowserSessionImportState: () => {
-      set({ browserSessionImportState: null })
     },
 
     fetchDetectedBrowsers: async () => {
@@ -153,12 +149,7 @@ export function createBrowserProfileImportActions(
         return
       }
       try {
-        const browsers = (await window.api.browser.sessionDetectBrowsers()) as {
-          family: string
-          label: string
-          profiles: { name: string; directory: string }[]
-          selectedProfile: string
-        }[]
+        const browsers = await window.api.browser.sessionDetectBrowsers()
         set((s) =>
           getBrowserSettingsHostId(s) === hostId
             ? {

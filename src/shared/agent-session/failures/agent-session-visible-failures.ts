@@ -11,13 +11,18 @@ import {
 } from '../lifecycle/records/agent-session-turn-record'
 import { agentTurnVerdict } from '../../agent-status/lifecycle/agent-turn-outcome'
 import { isStructuredAgentSessionCommandEntry } from '../requests/structured-agent-session-command-entry'
+import { structuralValuesEqualIgnoringUndefined } from '../../collections/structural-value-equality'
 
 /** Loaded startup causes and authentication explanations already visible in the transcript. */
 export function agentSessionVisibleFailureFacts(
-  items: readonly AgentJournalRenderItem[]
+  items: readonly AgentJournalRenderItem[],
+  hiddenRowIds?: ReadonlySet<string>
 ): AgentSessionFailureFact[] {
   const facts: AgentSessionFailureFact[] = []
   for (const item of items) {
+    if (hiddenRowIds?.has(item.itemId)) {
+      continue
+    }
     if (item.body.kind === 'status') {
       const fact = readWholeAgentSessionFailureFact(item.body.failure)
       if (
@@ -155,7 +160,11 @@ export function sameAgentSessionFailureFact(
     a.attachment?.reason === b.attachment?.reason &&
     a.attachment?.limit === b.attachment?.limit &&
     a.retry?.error === b.retry?.error &&
-    a.retry?.status === b.retry?.status
+    a.retry?.status === b.retry?.status &&
+    a.failedMcpServer === b.failedMcpServer &&
+    a.agentUpdate === b.agentUpdate &&
+    structuralValuesEqualIgnoringUndefined(a.requestTimeout, b.requestTimeout) &&
+    structuralValuesEqualIgnoringUndefined(a.argumentProblem, b.argumentProblem)
   )
 }
 

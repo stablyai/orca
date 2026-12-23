@@ -1,3 +1,4 @@
+import { assertWslBridgePathOnline } from '../../wsl/host-lifecycle/wsl-bridge-offline'
 import type { GitHubRepositoryIdentity as OwnerRepo } from '../../../shared/github/repositories/repository-identity'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { runCoalescedProbe, type CoalescedProbes } from '../../git/remotes/coalesced-probe'
@@ -36,6 +37,17 @@ export type LocalGitExecOptions = {
 
 export type GitHubRemoteIdentityProbeOptions = {
   requireVerifiedSshProbe?: boolean
+  requireVerifiedProbe?: boolean
+}
+
+export function requiresVerifiedGitHubRemote(
+  options: GitHubRemoteIdentityProbeOptions,
+  connectionId?: string | null
+): boolean {
+  return (
+    options.requireVerifiedProbe === true ||
+    (!!connectionId && options.requireVerifiedSshProbe === true)
+  )
 }
 
 const operations = new AsyncLocalStorage<GitHubRepoContext>()
@@ -77,6 +89,11 @@ export function githubRepoContext(
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {}
 ): GitHubRepoContext {
+  // Every repo-scoped gh call routed into a distro is built here, often with no cwd: refuse an
+  // offline bridge project by its own path, never by distro, so moved projects keep working.
+  if (localGitOptions.wslDistro) {
+    assertWslBridgePathOnline(repoPath)
+  }
   const context = {
     repoPath,
     connectionId: connectionId ?? null,
@@ -184,7 +201,8 @@ export async function getOwnerRepoForRemote(
   probeOptions: GitHubRemoteIdentityProbeOptions = {}
 ): Promise<OwnerRepo | null> {
   const context = githubRepoContext(repoPath, connectionId, localGitOptions)
-  if (probeOptions.requireVerifiedSshProbe) {
+  const requireVerifiedProbe = requiresVerifiedGitHubRemote(probeOptions, context.connectionId)
+  if (requireVerifiedProbe) {
     requireReachableGitRoute(getConnectionExecutionHostId(context.connectionId))
   }
   const runtimeKey = context.connectionId
@@ -219,14 +237,14 @@ export async function getOwnerRepoForRemote(
   }
 
   // Coalesce concurrent identity probes, but retire wedged work so it cannot pin identity forever.
-  const inFlightKey = `${cacheKey}\0${probeOptions.requireVerifiedSshProbe ? 'verified' : 'tolerant'}`
+  const inFlightKey = `${cacheKey}\0${requireVerifiedProbe ? 'verified' : 'tolerant'}`
   return runCoalescedProbe(ownerRepoInFlight, inFlightKey, () =>
     resolveOwnerRepoForRemote(
       context,
       remoteName,
       cacheKey,
       nextConfigSignature,
-      probeOptions.requireVerifiedSshProbe === true
+      requireVerifiedProbe
     )
   )
 }
@@ -236,13 +254,13 @@ async function resolveOwnerRepoForRemote(
   remoteName: string,
   cacheKey: string,
   configSignature: string | undefined,
-  requireVerifiedSshProbe: boolean
+  requireVerifiedProbe: boolean
 ): Promise<OwnerRepo | null> {
   const now = Date.now()
   try {
     const remoteUrl = await getRemoteUrlForRepo(context, remoteName, configSignature)
     if (!remoteUrl) {
-      if (requireVerifiedSshProbe) {
+      if (requireVerifiedProbe) {
         requireReachableGitRoute(getConnectionExecutionHostId(context.connectionId))
       }
       // Empty remote URL is stable until git config changes.
@@ -267,7 +285,7 @@ async function resolveOwnerRepoForRemote(
     }
     if (classification.kind === 'indeterminate') {
       // Why: a failed ssh -G probe is not a stable "not GitHub" result.
-      if (requireVerifiedSshProbe && context.connectionId) {
+      if (requireVerifiedProbe) {
         throw new Error('Remote repository identity is unverifiable.')
       }
       return null
@@ -285,7 +303,7 @@ async function resolveOwnerRepoForRemote(
   } catch (error) {
     // Cache stable missing remotes only; transient lock/I/O failures must retry.
     if (!isStableMissingGitRemoteError(error)) {
-      if (requireVerifiedSshProbe && context.connectionId) {
+      if (requireVerifiedProbe) {
         throw error
       }
       return null

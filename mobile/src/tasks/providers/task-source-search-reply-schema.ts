@@ -29,6 +29,19 @@ export const taskGitHubWorkItemListSchema = z.looseObject({
   issueSourceFellBack: z.unknown().optional()
 })
 
+const taskGitHubWorkItemListBatchEntrySchema = z.looseObject({
+  items: salvagingArray(workItemRow),
+  errors: z.unknown().optional(),
+  error: salvagedOptional('error', z.string())
+})
+
+// Positional results align 1:1 with the requested queries; reject malformed array entries rather than shifting sections.
+export const taskGitHubWorkItemListBatchSchema = z.looseObject({
+  results: z.array(taskGitHubWorkItemListBatchEntrySchema),
+  sources: z.unknown().optional(),
+  issueSourceFellBack: z.unknown().optional()
+})
+
 // GitLab can return items with an in-band not_found error; require items without making optional error fatal.
 export const taskGitLabWorkItemListSchema = z.looseObject({
   items: salvagingArray(workItemRow),

@@ -1,4 +1,7 @@
-import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import {
+  hasUnsettledOrchestrationDispatch,
+  type AgentStatusEntry
+} from '../../../../../shared/agent-status/contracts/agent-status-types'
 import { getAgentResumeArgv } from '../../../../../shared/agent-launch/startup/agent-resume-argv'
 import { isResumableTuiAgent } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
@@ -53,10 +56,8 @@ function getPaneLivePtyId(
 }
 
 // Why: provider done hooks can fire mid-Dispatch; only runtime-confirmed settlement makes sleep safe.
-const hasUnsettledOrUnknownDispatch = ({ orchestration }: AgentStatusEntry): boolean =>
-  orchestration
-    ? !['completed', 'failed', 'circuit_broken'].includes(orchestration.dispatchStatus ?? '')
-    : false
+export const hasUnsettledOrUnknownDispatch = ({ orchestration }: AgentStatusEntry): boolean =>
+  hasUnsettledOrchestrationDispatch(orchestration)
 
 export function getEligiblePane(args: {
   entry: AgentStatusEntry
@@ -162,7 +163,7 @@ export function getEligiblePane(args: {
   }
 }
 
-function latestFinite(...values: (number | undefined)[]): number | null {
+export function latestFinite(...values: (number | undefined)[]): number | null {
   const finite = values.filter(
     (value): value is number => typeof value === 'number' && Number.isFinite(value)
   )

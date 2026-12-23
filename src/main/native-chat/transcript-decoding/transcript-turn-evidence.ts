@@ -8,6 +8,10 @@ import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
 import { asRecord } from '../../ai-vault/parsing/session-record-fields'
 import { extractString } from '../../../shared/text/trimmed-string'
 import { decodeClaudeTurnLifecycle, decodeCodexTurnLifecycle } from './transcript-turn-lifecycle'
+import {
+  claudeMessageWithoutSyntheticText,
+  isClaudeTranscriptErrorRow
+} from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-synthetic-message'
 
 export type NativeChatTurnEvidence = {
   state: 'working' | 'completed'
@@ -33,6 +37,8 @@ export function nativeChatTurnEvidenceObserverForAgent(agent: AgentType) {
         return
       }
       const record = parseJsonObject(line)
+      const effectiveRecord =
+        provider === 'claude' && record ? claudeMessageWithoutSyntheticText(record) : record
       const marker =
         provider === 'codex'
           ? decodeCodexTurnLifecycle(line, fallbackId)
@@ -41,17 +47,23 @@ export function nativeChatTurnEvidenceObserverForAgent(agent: AgentType) {
         if (!marker) {
           activityAfterEnd ||=
             !!message ||
-            record?.type === 'user' ||
-            record?.type === 'assistant' ||
-            record?.type === 'response_item'
+            effectiveRecord?.type === 'user' ||
+            effectiveRecord?.type === 'assistant' ||
+            effectiveRecord?.type === 'response_item'
           return
         }
         newest = marker
         if (marker.state !== 'completed') {
           return
         }
+        // A provider failure ends the turn without proving that the agent answered.
+        const failed =
+          provider === 'codex'
+            ? asRecord(record?.payload)?.error != null
+            : record && isClaudeTranscriptErrorRow(record)
         const reason = asRecord(record?.message)?.stop_reason
         if (
+          failed ||
           activityAfterEnd ||
           (provider === 'claude' &&
             !['end_turn', 'max_tokens', 'stop_sequence', 'refusal'].includes(String(reason)))

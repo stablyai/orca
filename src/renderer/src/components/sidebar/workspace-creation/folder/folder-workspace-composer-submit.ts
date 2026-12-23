@@ -12,10 +12,10 @@ import { ensureAgentStartupInTerminal } from '@/lib/workspace/creation/new-works
 import { seedNativeChatLaunchDraftForAgentTab } from '@/lib/agent-session/launch/prompt/agent-launch-prompt-delivery'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { buildAgentStartupPlan } from '../../../../../../shared/agent-launch/startup/tui-agent-startup'
-import '@/diagnostics/telemetry/telemetry'
 import { activateAndRevealFolderWorkspace } from '@/lib/workspace/activation/worktree-activation'
+import { claimCreatedWorkspaceInCurrentWindow } from '@/lib/workspace/ownership/claim-created-in-window'
+import { isSecondarySidebarWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
-import './folder-workspace-source-repos'
 import {
   resolveFolderWorkspaceName,
   toFolderWorkspaceLinkedTask
@@ -26,7 +26,6 @@ import {
 } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
 
 import { beginStructuredAgentSessionProvisionalLaunch } from '@/lib/agent-session/structured-agent-session-provisional-tab'
-import '@/lib/workspace/creation/new-workspace-project-options'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { useAppStore } from '@/store/index'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
@@ -157,11 +156,7 @@ export async function submitFolderWorkspaceCreate({
   // Creation retains its chosen route, but admission after materialization may fall back.
   const plan = launchRequest
     ? launchChoice
-      ? adoptAgentSessionLaunchVerdict({
-          ...launchRequest,
-          route: launchChoice.route,
-          executionHostId: launchChoice.executionHostId
-        })
+      ? adoptAgentSessionLaunchVerdict({ ...launchChoice, ...launchRequest })
       : planAgentSessionLaunch(useAppStore.getState(), launchRequest)
     : null
   const structuredLaunch = plan?.route === 'structured-native-chat'
@@ -218,6 +213,12 @@ export async function submitFolderWorkspaceCreate({
     return false
   }
   const workspace = result.folderWorkspace
+  if (isSecondarySidebarWindow()) {
+    await claimCreatedWorkspaceInCurrentWindow({
+      hostId: getRepoExecutionHostId(projectGroup),
+      workspaceKey: folderWorkspaceKey(workspace.id)
+    })
+  }
   reviewSetupTrustMismatch(
     useAppStore.getState,
     projectGroupHookTrustKey(projectGroup),

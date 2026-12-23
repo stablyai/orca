@@ -1,7 +1,9 @@
-import { closeSync, fstatSync, openSync, readSync } from 'node:fs'
+import { open } from 'node:fs/promises'
 import { freemem, loadavg, totalmem } from 'node:os'
+import { parentPort, resourceLimits, SHARE_ENV } from 'node:worker_threads'
 import { sanitizeCrashReportString } from '../../shared/crash-reporting/crash-report-redaction'
 import { redactString } from '../../shared/observability/redactor'
+import { spawnWorkerThread } from '../worker-threads/worker-thread-spawn'
 import type { CompletedHangContext, HangMachineSnapshot } from './hang-observations'
 
 function numberMatch(text: string, expression: RegExp): number | null {
@@ -46,8 +48,84 @@ export function parseMacHangPressure(
   }
 }
 
-export async function collectHangMachineSnapshot(
+type Pressure = ReturnType<typeof parseMacHangPressure>
+let collectingPressure = false
+
+export async function readMacPressure(
+  entryPath: string,
   signal: AbortSignal
+): Promise<Pressure | null> {
+  // Never stack new launches behind a worker stuck in posix_spawn or still reaping its children.
+  if (collectingPressure) {
+    return null
+  }
+  const worker = spawnWorkerThread(entryPath, {
+    name: 'orca-hang-pressure',
+    workerData: 'orca-hang-pressure',
+    env: SHARE_ENV,
+    resourceLimits
+  })
+  collectingPressure = true
+  const deadline = AbortSignal.any([signal, AbortSignal.timeout(2_500)])
+  return new Promise<Pressure | null>((resolve) => {
+    const finish = (pressure: Pressure | null): void => {
+      deadline.removeEventListener('abort', cancel)
+      resolve(pressure)
+    }
+    const cancel = (): void => {
+      // Terminating the worker would discard its child kill timers. Let it exit after cleanup.
+      worker.postMessage('abort')
+      finish(null)
+    }
+    deadline.addEventListener('abort', cancel, { once: true })
+    worker.once('message', finish)
+    worker.once('error', () => finish(null))
+    worker.once('exit', () => {
+      collectingPressure = false
+      finish(null)
+    })
+  })
+}
+
+export async function serveMacPressureProbe(): Promise<void> {
+  const controller = new AbortController()
+  parentPort?.once('message', () => controller.abort())
+  parentPort?.once('close', () => controller.abort())
+  try {
+    parentPort?.postMessage(await probeMacPressure(controller.signal))
+  } finally {
+    parentPort?.close()
+  }
+}
+
+async function probeMacPressure(signal: AbortSignal): Promise<Pressure> {
+  const { runProcess } = await import('@orca/process-host')
+  const commands = await Promise.allSettled([
+    runProcess({
+      signal,
+      program: '/usr/sbin/sysctl',
+      args: ['vm.swapusage', 'kern.memorystatus_level', 'kern.memorystatus_vm_pressure_level'],
+      timeoutMs: 2_000,
+      maxOutputBytes: 32 * 1024
+    }),
+    runProcess({
+      signal,
+      program: '/usr/bin/vm_stat',
+      timeoutMs: 2_000,
+      maxOutputBytes: 32 * 1024
+    })
+  ])
+  const outputs = commands.map((result) =>
+    result.status === 'fulfilled' && !result.value.timedOut && !result.value.outputTruncated
+      ? result.value.stdout
+      : ''
+  )
+  return parseMacHangPressure(outputs[0], outputs[1])
+}
+
+export async function collectHangMachineSnapshot(
+  signal: AbortSignal,
+  readPressure: () => Promise<Pressure | null>
 ): Promise<HangMachineSnapshot> {
   const loads = loadavg()
   const snapshot: HangMachineSnapshot = {
@@ -65,46 +143,29 @@ export async function collectHangMachineSnapshot(
     load15: process.platform === 'win32' ? null : loads[2]
   }
   if (process.platform === 'darwin' && !signal.aborted) {
-    const { runProcess } = await import('@orca/process-host')
-    const commands = await Promise.allSettled([
-      runProcess({
-        program: '/usr/sbin/sysctl',
-        args: ['vm.swapusage', 'kern.memorystatus_level', 'kern.memorystatus_vm_pressure_level'],
-        timeoutMs: 2_000,
-        maxOutputBytes: 32 * 1024,
-        signal
-      }),
-      runProcess({
-        program: '/usr/bin/vm_stat',
-        timeoutMs: 2_000,
-        maxOutputBytes: 32 * 1024,
-        signal
-      })
-    ])
-    const outputs = commands.map((result) =>
-      result.status === 'fulfilled' && !result.value.timedOut && !result.value.outputTruncated
-        ? result.value.stdout
-        : ''
-    )
-    Object.assign(snapshot, parseMacHangPressure(outputs[0], outputs[1]))
+    const pressure = await readPressure().catch(() => null)
+    if (pressure) {
+      Object.assign(snapshot, pressure)
+    }
   }
   snapshot.completedAt = Date.now()
   return snapshot
 }
 
-export function readCompletedHangContext(
+export async function readCompletedHangContext(
   tracePath: string | undefined
-): CompletedHangContext[] | null {
+): Promise<CompletedHangContext[] | null> {
   if (!tracePath) {
     return null
   }
-  let fd: number | undefined
+  // Async so a stalled disk cannot block the watchdog loop that must still escalate and spawn sample.
+  let file: Awaited<ReturnType<typeof open>> | undefined
   try {
-    fd = openSync(tracePath, 'r')
-    const size = fstatSync(fd).size
+    file = await open(tracePath, 'r')
+    const size = (await file.stat()).size
     const offset = Math.max(0, size - 32 * 1024)
     const buffer = Buffer.allocUnsafe(Math.min(size, 32 * 1024))
-    const bytes = readSync(fd, buffer, 0, buffer.length, offset)
+    const { bytesRead: bytes } = await file.read(buffer, 0, buffer.length, offset)
     const lines = buffer.subarray(0, bytes).toString('utf8').split('\n')
     lines.pop()
     if (offset > 0) {
@@ -142,8 +203,8 @@ export function readCompletedHangContext(
   } catch {
     return null
   } finally {
-    if (fd !== undefined) {
-      closeSync(fd)
+    if (file !== undefined) {
+      await file.close().catch(() => {})
     }
   }
 }

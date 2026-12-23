@@ -79,6 +79,7 @@ it('shares the Run budget with paired starts before and after their server confi
       link,
       taskId,
       requestKey: taskId,
+      creator: { kind: 'system' },
       create: { spec: 'Paired work' },
       enforceBotRunCapacity: true
     })
@@ -121,6 +122,7 @@ it('keeps workers in the same Run budget while a task reset owes their paired se
       link,
       taskId,
       requestKey: key,
+      creator: { kind: 'system' },
       create: { spec: 'Paired work' },
       enforceBotRunCapacity: true
     })

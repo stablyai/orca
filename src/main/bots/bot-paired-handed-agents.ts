@@ -110,6 +110,10 @@ export async function readPairedHandedAgents(
         movedAway.set(`${environmentId}\0${entry.worktreeId}`, askedAt)
         continue
       }
+      const originChatSessionId =
+        row.botOwner?.how === 'created' && !row.botOwner.released
+          ? row.botOwner.originChatSessionId
+          : undefined
       for (const agent of row.agents) {
         agents.push({
           paneKey: agent.paneKey,
@@ -117,11 +121,14 @@ export async function readPairedHandedAgents(
             state: agent.state,
             ...(agent.workingMode ? { workingMode: agent.workingMode } : {}),
             prompt: agent.prompt,
-            stateStartedAt: agent.stateStartedAt
+            stateStartedAt: agent.stateStartedAt,
+            ...(agent.toolName ? { toolName: agent.toolName } : {})
           },
           worktreeId: row.worktreeId,
           ...(agent.taskTitle ? { taskTitle: agent.taskTitle } : {}),
-          hostId
+          ...(agent.conversationName ? { title: agent.conversationName } : {}),
+          hostId,
+          ...(originChatSessionId ? { originChatSessionId } : {})
         })
       }
     }

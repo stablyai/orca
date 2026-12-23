@@ -48,6 +48,17 @@ export declare function readFileWithDacl(
 /** Missing returns null; native read failures carry syscall='CredReadW' and numeric win32Code. */
 export declare function readGenericCredential(target: string): Uint8Array | null
 export declare function writeGenericCredential(target: string, user: string, data: Uint8Array): void
+/**
+ * Reads and compares the stored blob against `expected` (null requires absence) immediately before
+ * `CredWriteW` in one synchronous native call; returns whether it wrote. Win32 Credential Manager
+ * has no cross-process atomic CAS, so this narrows the window rather than eliminating it entirely.
+ */
+export declare function compareAndWriteGenericCredential(
+  target: string,
+  user: string,
+  data: Uint8Array,
+  expected: Uint8Array | null
+): boolean
 
 /**
  * Adds an allow rule for `sid` to the existing DACL, keeping its protection state; Windows orders
@@ -111,6 +122,15 @@ export declare function tcpClientOwnerAsync(
   serverHost: string,
   serverPort: number
 ): Promise<TcpClientOwner | null>
+
+/**
+ * Decrypts a current-user DPAPI blob (no entropy, never prompts). Returns null when DPAPI refuses
+ * it (wrong user or machine, corruption). Replaces a PowerShell Add-Type path that Constrained
+ * Language Mode blocks.
+ */
+export declare function dpapiUnprotectData(blob: Uint8Array): Uint8Array | null
+/** Encrypts under the current user with DPAPI (no entropy); throws on failure. Used to seed tests. */
+export declare function dpapiProtectData(data: Uint8Array): Uint8Array
 
 /** Whether the resolved binary exports `name`; loads it, but calls nothing else. */
 export declare function hasNativeExport(name: string): boolean

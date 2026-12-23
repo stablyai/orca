@@ -38,6 +38,7 @@ describe('OpenAiTranscriptionSession', () => {
       expect(form.get('model')).toBe('gpt-transcribe')
       expect(form.getAll('languages[]')).toEqual(['de'])
       expect(form.has('language')).toBe(false)
+      expect(form.getAll('keywords[]')).toEqual(['Orca', 'transcribe.cpp'])
       const file = form.get('file')
       if (!(file instanceof File)) {
         throw new Error('Expected WAV upload')
@@ -52,9 +53,11 @@ describe('OpenAiTranscriptionSession', () => {
         url: 'https://api.openai.com/v1/audio/transcriptions',
         model: 'gpt-transcribe',
         apiKey: 'test-key',
-        label: 'OpenAI'
+        label: 'OpenAI',
+        supportsKeywords: true
       }),
-      'de'
+      'de',
+      ['Orca', 'Vec<T>', 'two\nlines', 'two\rlines', '   ', 'transcribe.cpp']
     )
     const input = new Float32Array([
       -2,
@@ -85,7 +88,7 @@ describe('OpenAiTranscriptionSession', () => {
     ])
   })
 
-  it('sends a keyless server the singular language field and no Authorization header', async () => {
+  it('sends a keyless server the singular language field, no keywords and no Authorization header', async () => {
     let sent: RequestInit | undefined
     vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
       sent = init
@@ -98,7 +101,8 @@ describe('OpenAiTranscriptionSession', () => {
         apiKey: '',
         label: '127.0.0.1:8000'
       }),
-      'es'
+      'es',
+      ['Orca']
     )
     session.feedAudio(new Float32Array(160), 16000)
 
@@ -109,6 +113,100 @@ describe('OpenAiTranscriptionSession', () => {
     }
     expect(form.get('language')).toBe('es')
     expect(form.has('languages[]')).toBe(false)
+    expect(form.has('keywords[]')).toBe(false)
     expect(sent?.headers).toEqual({})
+  })
+
+  it('omits keywords for an OpenAI-compatible server even when its model is gpt-transcribe', async () => {
+    let sent: RequestInit | undefined
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+      sent = init
+      return new Response(JSON.stringify({ text: 'ok' }))
+    })
+    const session = new OpenAiTranscriptionSession(
+      () => ({
+        url: 'http://127.0.0.1:8000/v1/audio/transcriptions',
+        model: 'gpt-transcribe',
+        apiKey: 'compat-key',
+        label: '127.0.0.1:8000'
+      }),
+      'en',
+      ['Orca']
+    )
+    session.feedAudio(new Float32Array(160), 16000)
+
+    expect(await session.finish()).toBe('ok')
+    const form = sent?.body
+    if (!(form instanceof FormData)) {
+      throw new Error('Expected multipart body')
+    }
+    expect(form.getAll('languages[]')).toEqual(['en'])
+    expect(form.has('keywords[]')).toBe(false)
+  })
+
+  it('caps gpt-transcribe keywords to stay under the multipart part limit while keeping earlier terms', async () => {
+    let sent: RequestInit | undefined
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+      sent = init
+      return new Response(JSON.stringify({ text: 'ok' }))
+    })
+    const vocabulary = Array.from({ length: 950 }, (_, index) => `term-${index}`)
+    const session = new OpenAiTranscriptionSession(
+      () => ({
+        url: 'https://api.openai.com/v1/audio/transcriptions',
+        model: 'gpt-transcribe',
+        apiKey: 'test-key',
+        label: 'OpenAI',
+        supportsKeywords: true
+      }),
+      'en',
+      vocabulary
+    )
+    session.feedAudio(new Float32Array(160), 16000)
+
+    expect(await session.finish()).toBe('ok')
+    const form = sent?.body
+    if (!(form instanceof FormData)) {
+      throw new Error('Expected multipart body')
+    }
+    const keywords = form.getAll('keywords[]')
+    expect(keywords).toHaveLength(900)
+    expect(keywords[0]).toBe('term-0')
+    expect(keywords[899]).toBe('term-899')
+  })
+
+  it('retries once without keywords when OpenAI rejects a request with 400', async () => {
+    const attempts: FormData[] = []
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+      if (!(init.body instanceof FormData)) {
+        throw new Error('Expected multipart body')
+      }
+      attempts.push(init.body)
+      if (attempts.length === 1) {
+        return new Response(JSON.stringify({ error: { message: 'Invalid request.' } }), {
+          status: 400
+        })
+      }
+      return new Response(JSON.stringify({ text: 'recovered dictation' }))
+    })
+    const session = new OpenAiTranscriptionSession(
+      () => ({
+        url: 'https://api.openai.com/v1/audio/transcriptions',
+        model: 'gpt-transcribe',
+        apiKey: 'test-key',
+        label: 'OpenAI',
+        supportsKeywords: true
+      }),
+      'en',
+      ['Orca']
+    )
+    session.feedAudio(new Float32Array(160), 16000)
+
+    expect(await session.finish()).toBe('recovered dictation')
+    expect(attempts).toHaveLength(2)
+    expect(attempts[0].getAll('keywords[]')).toEqual(['Orca'])
+    expect(attempts[1].has('keywords[]')).toBe(false)
+    expect(attempts[1].get('model')).toBe('gpt-transcribe')
+    expect(attempts[1].getAll('languages[]')).toEqual(['en'])
   })
 })

@@ -1,3 +1,5 @@
+import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
+import type { HookServerStartOptions } from './server-types'
 import {
   advanceBinderCursor,
   applyBinderOwnerships,
@@ -37,6 +39,12 @@ export type OpenCodeBinderLoopDeps = {
 
 /** Bind shared OpenCode 1 serve sessions to attach panes; remove with OpenCode 1 support (#21359). */
 export abstract class AgentHookServerOpenCodeBinder extends AgentHookServerPersistence {
+  protected allowLocalHook: HookServerStartOptions['allowLocalHook']
+
+  private openCodeBinderAllowed(): boolean {
+    return this.allowLocalHook?.('opencode') !== false
+  }
+
   private openCodeBinderTimer: ReturnType<typeof setInterval> | null = null
   private openCodeBinderKickTimer: ReturnType<typeof setTimeout> | null = null
   private openCodeBinderRunning = false
@@ -58,6 +66,12 @@ export abstract class AgentHookServerOpenCodeBinder extends AgentHookServerPersi
   }
 
   protected startOpenCodeBinderLoop(): void {
+    if (!this.openCodeBinderAllowed()) {
+      if (this.openCodeBinderTimer || this.openCodeBinderKickTimer || this.openCodeBinderRunning) {
+        this.stopOpenCodeBinderLoop()
+      }
+      return
+    }
     if (this.openCodeBinderTimer) {
       return
     }
@@ -89,8 +103,11 @@ export abstract class AgentHookServerOpenCodeBinder extends AgentHookServerPersi
   }
 
   /** Coalesce birth-triggered kicks so new sessions bind before the next poll. */
-  protected kickOpenCodeBinder(): void {
-    if (this.openCodeBinderKickTimer) {
+  protected kickOpenCodeBinder(source: AgentHookSource): void {
+    if (this.allowLocalHook && source !== 'opencode') {
+      return
+    }
+    if (!this.openCodeBinderAllowed() || this.openCodeBinderKickTimer) {
       return
     }
     this.openCodeBinderKickTimer = setTimeout(() => {
@@ -103,7 +120,7 @@ export abstract class AgentHookServerOpenCodeBinder extends AgentHookServerPersi
   }
 
   protected async runOpenCodeBinderRoundOnce(): Promise<number> {
-    if (this.openCodeBinderRunning) {
+    if (!this.openCodeBinderAllowed() || this.openCodeBinderRunning) {
       return 0
     }
     this.openCodeBinderRunning = true
@@ -131,7 +148,7 @@ export abstract class AgentHookServerOpenCodeBinder extends AgentHookServerPersi
         return 0
       }
       const panes = deps.listPanes()
-      const processes = await deps.sweep()
+      const processes = panes.length === 0 ? [] : await deps.sweep()
       if (generation !== this.openCodeBinderGeneration) {
         return 0
       }

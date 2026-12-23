@@ -1,6 +1,6 @@
 // A bot chat, worker or run stopped on its usage limit: the usage-limit row's amber gauge, the
 // same whether Orca continues it at the reset or not; only the words and the tooltip differ.
-import { Gauge } from 'lucide-react'
+import { GaugeMaxIcon } from '@/components/icons/GaugeMaxIcon'
 import { StateIndicatorTooltip } from '@/components/agent/status/StateIndicatorTooltip'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -41,6 +41,26 @@ export function usageLimitStopTip(
   })
 }
 
+/** The sidebar badge's two-line tip: what happened, then when it resumes (or resets, when Orca won't
+ *  continue it). */
+export type UsageLimitStopBadgeTip = { title: string; detail: string }
+
+export function usageLimitStopBadgeTip(
+  t: Translate,
+  stop: UsageLimitStop,
+  now: number,
+  locale: string
+): UsageLimitStopBadgeTip {
+  // The app's language, not the OS's, so the date reads like the words around it.
+  const time = formatUsageLimitResetClock(stop.at, now, locale)
+  return {
+    title: t('bots.usageLimit.reachedTitle', 'Usage limit reached'),
+    detail: stop.auto
+      ? t('bots.usageLimit.resumesDetail', 'Resumes {{time}}', { time })
+      : t('bots.usageLimit.resetsDetail', 'Resets {{time}}', { time })
+  }
+}
+
 export function UsageLimitStopMark({
   stop,
   className
@@ -53,7 +73,7 @@ export function UsageLimitStopMark({
   return (
     <StateIndicatorTooltip label={tip}>
       <span role="img" aria-label={tip} className="inline-flex shrink-0">
-        <Gauge className={cn('size-3 text-status-warning', className)} aria-hidden />
+        <GaugeMaxIcon className={cn('size-3 text-status-warning', className)} />
       </span>
     </StateIndicatorTooltip>
   )

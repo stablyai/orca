@@ -60,14 +60,17 @@ export function connectorTriggers(
 }
 
 /** Anyone when the rule names no one; else the people its `from` names, and its owner when it takes
- *  their own events. The owner's own pull request only ever reaches a rule that still takes theirs,
- *  never one from=me came off while it was on its way. */
+ *  their own events; never anyone its `exceptFrom` names. The owner's own pull request only ever
+ *  reaches a rule that still takes theirs, never one from=me came off while it was on its way. */
 function fromPeople(
   trigger: AutomationConnectorEventTrigger,
   actorId: string,
   fromOwner: boolean
 ): boolean {
   if (fromOwner && takesOwnEvents(trigger) && trigger.fromOwner !== true) {
+    return false
+  }
+  if (trigger.exceptFrom?.includes(actorId)) {
     return false
   }
   if (!trigger.from?.length && !trigger.fromOwner) {

@@ -91,13 +91,11 @@ export function findJiraIssueWorkspaceAttachmentsInIndex(
   issue: JiraIssue,
   source?: TaskSourceContext | null
 ): readonly Worktree[] {
-  return (index.get(issue.key.toUpperCase()) ?? [])
-    .filter((workspace) =>
-      getWorkspaceAttachments(workspace).some((item) =>
-        jiraAttachmentMatchesIssue(item, issue, source)
-      )
+  return (index.get(issue.key.toUpperCase()) ?? []).filter((workspace) =>
+    getWorkspaceAttachments(workspace).some((item) =>
+      jiraAttachmentMatchesIssue(item, issue, source)
     )
-    .toSorted((a, b) => b.lastActivityAt - a.lastActivityAt)
+  )
 }
 
 export function collectLinkedJiraIssueRefs(

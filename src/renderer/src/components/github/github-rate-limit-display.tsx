@@ -9,10 +9,9 @@ import type {
   GetRateLimitResult,
   GitHubRateLimitSnapshot
 } from '../../../../shared/github/api/rate-limit-types'
-import { getProviderRateLimitScope } from '@/components/provider-accounts/provider-account-scope'
-import { ProviderHostScopeControl } from '@/components/provider-accounts/ProviderHostScopeControl'
 import { translate } from '@/i18n/i18n'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { formatUiNarrowDurationFromSeconds } from '@/i18n/relative-time-format'
 
 const REFRESH_INTERVAL_MS = 60_000
 
@@ -54,13 +53,11 @@ const BUCKETS: BucketMeta[] = [
   }
 ]
 
-export function formatGitHubRateLimitReset(resetAt: number): string {
-  const deltaSec = Math.max(0, resetAt - Math.floor(Date.now() / 1000))
-  if (deltaSec < 60) {
-    return `${deltaSec}s`
-  }
-  const mins = Math.round(deltaSec / 60)
-  return `${mins}m`
+export function formatGitHubRateLimitReset(resetAt: number, intlLocale?: string): string {
+  return formatUiNarrowDurationFromSeconds(
+    Math.max(0, resetAt - Math.floor(Date.now() / 1000)),
+    intlLocale
+  )
 }
 
 export function toneForGitHubBucket(remaining: number, limit: number): 'ok' | 'warn' | 'crit' {
@@ -150,6 +147,7 @@ function GitHubRateLimitRows({
   snapshot: GitHubRateLimitSnapshot
 }): React.JSX.Element {
   const t = useTranslate()
+  const intlLocale = useIntlLocale()
   return (
     <div className="flex flex-col gap-1 text-xs">
       {BUCKETS.map((b) => {
@@ -171,7 +169,7 @@ function GitHubRateLimitRows({
                 {
                   remaining: v.remaining,
                   limit: v.limit,
-                  reset: formatGitHubRateLimitReset(v.resetAt)
+                  reset: formatGitHubRateLimitReset(v.resetAt, intlLocale)
                 }
               )}
             </span>
@@ -192,7 +190,6 @@ export function GitHubRateLimitPanel({
 }): React.JSX.Element {
   const t = useTranslate()
   const { snapshot, hasError, isFetching, refresh } = useGitHubRateLimitSnapshot(target)
-  const budgetScope = getProviderRateLimitScope(target, 'GitHub', t)
 
   return (
     <div className={cn('space-y-3 rounded-md border border-border/60 p-3', className)}>
@@ -208,14 +205,6 @@ export function GitHubRateLimitPanel({
               'Orca uses REST, Search, and GraphQL through the GitHub CLI.'
             )}
           </p>
-          <ProviderHostScopeControl
-            labelPrefix={t(
-              'auto.components.github.github.rate.limit.display.budget_scope_prefix',
-              'Budget scope'
-            )}
-            scope={budgetScope}
-            className="text-xs"
-          />
         </div>
         <button
           type="button"

@@ -31,6 +31,7 @@ export type MobileTerminalSessionTab = Partial<
   title: string
   parentTabId?: string
   leafId?: string
+  parentLayout?: { activeLeafId: string | null }
   status?: 'pending-handle' | 'ready'
   terminal: string | null
   agentStatus?: AgentStatusEntry | null
@@ -38,12 +39,14 @@ export type MobileTerminalSessionTab = Partial<
   /** Host-provided launch context still parked as an unsent TUI-input draft. */
   launchDraft?: string
   launchDraftCreatedAt?: number
+  appliedSessionOptions?: RuntimeMobileSessionTerminalTab['appliedSessionOptions']
   terminalTheme?: RuntimeMobileTerminalTheme
   unread?: true
   isActive: boolean
 }
 
-type MobileSessionTabLike =
+type MobileSessionTabLike = MobileSessionTabFields & { isPinned?: boolean }
+type MobileSessionTabFields =
   | MobileTerminalSessionTab
   | {
       type: 'markdown'
@@ -134,13 +137,10 @@ function mobileSessionTabEqual(
   a: MobileSessionTabLike,
   b: MobileSessionTabLike | undefined
 ): boolean {
-  if (
-    !b ||
-    a.type !== b.type ||
-    a.id !== b.id ||
-    a.title !== b.title ||
-    a.isActive !== b.isActive
-  ) {
+  if (!b || a.type !== b.type || a.id !== b.id || a.isPinned !== b.isPinned) {
+    return false
+  }
+  if (a.title !== b.title || a.isActive !== b.isActive) {
     return false
   }
   switch (a.type) {
@@ -149,6 +149,7 @@ function mobileSessionTabEqual(
         b.type === 'terminal' &&
         a.parentTabId === b.parentTabId &&
         a.leafId === b.leafId &&
+        a.parentLayout?.activeLeafId === b.parentLayout?.activeLeafId &&
         a.status === b.status &&
         a.terminal === b.terminal &&
         a.launchDraft === b.launchDraft &&
@@ -159,9 +160,8 @@ function mobileSessionTabEqual(
         a.aiVaultTitle?.title === b.aiVaultTitle?.title &&
         a.generatedTitle === b.generatedTitle &&
         a.unread === b.unread &&
-        JSON.stringify(a.agentStatus ?? null) === JSON.stringify(b.agentStatus ?? null) &&
-        JSON.stringify(a.nativeChatIdentity ?? null) ===
-          JSON.stringify(b.nativeChatIdentity ?? null) &&
+        JSON.stringify([a.agentStatus, a.nativeChatIdentity, a.appliedSessionOptions]) ===
+          JSON.stringify([b.agentStatus, b.nativeChatIdentity, b.appliedSessionOptions]) &&
         mobileTerminalThemesEqual(a.terminalTheme, b.terminalTheme)
       )
     case 'markdown':
@@ -294,6 +294,8 @@ export function mergeTerminalListWithKnownRecords(
     // Keep richer themes absent from terminal.list so polling cannot reset the WebView.
     return {
       ...terminal,
+      // The session tab names this pane itself; terminal.list may carry the tab's name for every pane.
+      title: sessionTerminal?.title ?? terminal.title,
       terminalTheme:
         sessionTerminal?.terminalTheme ?? currentTerminal?.terminalTheme ?? terminal.terminalTheme
     }

@@ -14,7 +14,10 @@ import {
   isClaudeConversationEntry,
   type ClaudeForkCheckpoint
 } from './claude-conversation-fork-boundary'
-import { installWorkerSendLedger } from '../../worker-threads/worker-send-ledger'
+import {
+  installWorkerSendLedger,
+  signalHostedUtilityWorkerLoaded
+} from '../../worker-threads/worker-send-ledger'
 
 installWorkerSendLedger('orca-claude-rewind-transcript')
 
@@ -57,9 +60,16 @@ async function fork(input: ClaudeConversationForkWork) {
     sessionStore: {
       load: async () => entries,
       append: async (key, entries) => {
-        coverage = entries
-          .filter((entry) => isClaudeConversationEntry(entry))
-          .map((entry) => entry.uuid)
+        // Forked compaction boundaries get new uuids too; covered, catch-up does not redraw them.
+        coverage = entries.flatMap((entry) =>
+          isClaudeConversationEntry(entry)
+            ? [entry.uuid]
+            : entry.type === 'system' &&
+                entry.subtype === 'compact_boundary' &&
+                typeof entry.uuid === 'string'
+              ? [entry.uuid]
+              : []
+        )
 
         resumeCursor = entries.findLast(
           (entry) => entry.type === 'assistant' || entry.type === 'user'
@@ -117,6 +127,7 @@ async function recover(filePath: string) {
   return null
 }
 
+signalHostedUtilityWorkerLoaded()
 ;(workerData.kind === 'recover' ? recover(workerData.filePath) : fork(workerData)).then(
   (result) => parentPort?.postMessage({ result }),
   (error) =>

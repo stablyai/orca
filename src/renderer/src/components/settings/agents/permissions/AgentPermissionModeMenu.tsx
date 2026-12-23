@@ -10,7 +10,8 @@ import {
 } from '../../../ui/dropdown-menu'
 import {
   AgentPermissionChoiceItems,
-  AgentPermissionChoiceName
+  AgentPermissionChoiceName,
+  useFullAccessOrOwnMenu
 } from '../../../agent/launch-settings/AgentPermissionChoiceItems'
 import { agentPermissionModeChoice } from './agent-permission-mode-label'
 
@@ -31,6 +32,7 @@ export function AgentPermissionModeMenu({
   const t = useTranslate()
   const ownLabel = t('settings.agents.permissionEachOwn', "Each agent's own settings")
   const choice = mode === 'mixed' ? '' : agentPermissionModeChoice(mode)
+  const menu = useFullAccessOrOwnMenu(choice)
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -49,8 +51,12 @@ export function AgentPermissionModeMenu({
           <ChevronDown className="size-3 shrink-0" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" collisionPadding={8} className="w-72">
-        <DropdownMenuRadioGroup aria-label={label} value={choice}>
+      <DropdownMenuContent
+        align="start"
+        collisionPadding={8}
+        className="w-72 max-w-(--radix-dropdown-menu-content-available-width)"
+      >
+        <DropdownMenuRadioGroup aria-label={label} value={menu.value}>
           {autoAvailable ? (
             <AgentPermissionChoiceItems
               choices={['auto']}
@@ -61,10 +67,12 @@ export function AgentPermissionModeMenu({
             />
           ) : null}
           <AgentPermissionChoiceItems
-            choices={['full-access', 'own']}
+            choices={menu.choices}
             ownLabel={ownLabel}
             chatOwnSupported={false}
-            onSelect={(next) => onChange(next === 'own' ? 'manual' : 'yolo')}
+            onSelect={(next) =>
+              next === 'ask' ? undefined : onChange(next === 'own' ? 'manual' : 'yolo')
+            }
           />
         </DropdownMenuRadioGroup>
       </DropdownMenuContent>

@@ -1,5 +1,6 @@
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import React, { useState } from 'react'
+import { flushSync } from 'react-dom'
 import { Plus } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import type {
@@ -22,12 +23,14 @@ export function ProjectTextCell({
   editable,
   numeric,
   placeholder,
+  label,
   onCommit
 }: {
   value: string
   editable: boolean
   numeric?: boolean
   placeholder: string
+  label: string
   onCommit: (next: string) => void
 }): React.JSX.Element {
   const [editing, setEditing] = useState(false)
@@ -58,6 +61,7 @@ export function ProjectTextCell({
   return (
     <Input
       autoFocus
+      aria-label={label}
       type={numeric ? 'number' : 'text'}
       value={draft}
       onChange={(event) => setDraft(event.target.value)}
@@ -109,7 +113,8 @@ export function ProjectDateCell({
           event.currentTarget.blur()
         } else if (event.key === 'Escape') {
           event.preventDefault()
-          setDraft(value)
+          // Why: blur() runs onBlur at once; without the flush it saves the edit.
+          flushSync(() => setDraft(value))
           event.currentTarget.blur()
         }
       }}

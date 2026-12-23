@@ -9,19 +9,24 @@ import {
   type ConnectorFailure
 } from '../../shared/connectors/connector-cloud-contract'
 import type {
+  JournalConnectorFilledReply,
   JournalConnectorReplyCut,
   JournalConnectorReplyCutRows,
   JournalConnectorReplyFill,
   JournalConnectorReplyKey,
-  JournalConnectorReplyOutcome,
+  JournalConnectorReplyRetryRows,
   JournalConnectorReplyRow
 } from '../../shared/agent-session/journal/journal-connector-reply'
 import { JOURNAL_CONNECTOR_REPLY_PROSE_BYTES } from '../../shared/agent-session/journal/journal-connector-reply'
 import type { ConnectorResult } from './connector-cloud-request'
+import { flushPendingSentReplies } from './connector-event-wire'
 import { capAnswer } from './connector-snapshot'
+import { outcomeSentence } from './connector-reply-outcome-sentence'
 import type { ConnectorReplyBody } from './connector-replies'
 
 export type ConnectorReplyJournal = {
+  /** True when the underlying journal database is opened read-only and cannot accept writes. */
+  readonly readOnly?: boolean
   read(sessionId?: string): Promise<JournalConnectorReplyRow[]>
   /** One page of an account's filled, unsent rows after a delivery id, in delivery id order. */
   readOwed(
@@ -30,6 +35,7 @@ export type ConnectorReplyJournal = {
     limit: number
   ): Promise<JournalConnectorReplyRow[]>
   fillOutcomes(fills: readonly JournalConnectorReplyFill[]): Promise<boolean>
+  enqueueFilled?(row: JournalConnectorFilledReply): Promise<boolean>
   sent(keys: readonly JournalConnectorReplyKey[]): Promise<void>
 }
 
@@ -42,6 +48,7 @@ export type ConnectorReplyCutJournal = ConnectorReplyJournal & {
     failure?: ConnectorFailure
   ): Promise<boolean>
   releaseClaim(claimMessageId: string): Promise<boolean>
+  holdForRetry(rows: JournalConnectorReplyRetryRows): Promise<boolean>
 }
 
 export type ConnectorReplyEvent = Extract<ConnectorEvent, { kind: 'reply' }>
@@ -77,28 +84,6 @@ export function drainReplyId(deliveryId: string): string {
   return `outcome-${createHash('sha256').update(deliveryId).digest('base64url')}`
 }
 
-/** What the thread reads for an outcome with no prose (design §5). */
-export function outcomeSentence(outcome: JournalConnectorReplyOutcome, hostName: string): string {
-  switch (outcome) {
-    case 'answered':
-    case 'quiet':
-    case 'no_answer':
-      return `Done on ${hostName}, without a written answer.`
-    case 'interrupted':
-    case 'failed':
-      return `The agent on ${hostName} stopped before it answered. Send again to retry.`
-    case 'cancelled':
-    case 'withdrawn':
-      return `Stopped on ${hostName}.`
-    case 'cleared':
-      return 'The chat was cleared in Orca before this was answered. Ask again.'
-    case 'not_found':
-      return `Orca on ${hostName} no longer has this request. Ask again.`
-    case 'unattributed':
-      return `Done on ${hostName}, answered together with the earlier messages.`
-  }
-}
-
 type Filled = JournalConnectorReplyRow & { fill: NonNullable<JournalConnectorReplyRow['fill']> }
 
 // A prose an older build kept whole is cut to the cap, with the note a cut answer carries, so one
@@ -119,7 +104,8 @@ export function replyEventsOf(rows: readonly Filled[]): ConnectorReplyEvent[] {
       row.conversation,
       row.fill.answerDeliveryId,
       row.fill.outcome,
-      row.fill.turnStartedAt
+      row.fill.turnStartedAt,
+      row.fill.toolsRan
     ])
     groups.set(key, [...(groups.get(key) ?? []), row])
   }
@@ -130,7 +116,8 @@ export function replyEventsOf(rows: readonly Filled[]): ConnectorReplyEvent[] {
     if (!first || !conversation) {
       continue
     }
-    const { answerDeliveryId, outcome, prose, failure, links, tookMs, turnStartedAt } = first.fill
+    const { answerDeliveryId, outcome, prose, failure, links, tookMs, turnStartedAt, toolsRan } =
+      first.fill
     // Each event names the answer's own delivery among its ids.
     const others = group.map((row) => row.deliveryId).filter((id) => id !== answerDeliveryId)
     const room = CONNECTOR_CLIENT_LIMITS.maxReplyDeliveryIds - 1
@@ -145,7 +132,8 @@ export function replyEventsOf(rows: readonly Filled[]): ConnectorReplyEvent[] {
         ...(failure ? { failure } : {}),
         ...(links?.length ? { links } : {}),
         ...(outcome === 'answered' && tookMs ? { tookMs } : {}),
-        ...(turnStartedAt === undefined ? {} : { turnId: turnStartedAt })
+        ...(turnStartedAt === undefined ? {} : { turnId: turnStartedAt }),
+        ...(outcome === 'no_answer' && toolsRan ? { toolsRan } : {})
       })
     }
   }
@@ -158,6 +146,8 @@ export function replyEventsOf(rows: readonly Filled[]): ConnectorReplyEvent[] {
  */
 export class ConnectorReplyOutbox {
   private readonly inFlight = new Set<string>()
+  // Delivery ids accepted by the cloud whose local `sent` write has not committed yet.
+  private readonly sentPending = new Set<string>()
   // Filled rows the last read found and nothing has sent yet: a cold start's reason to connect.
   private waiting = 0
   private running: Promise<void> | null = null
@@ -177,6 +167,8 @@ export class ConnectorReplyOutbox {
       /** The running client and its hello's capability as they are now: read at each send. A null
        *  client (none runs) or an undefined capability (no hello yet) only counts the rows. */
       route: () => ConnectorReplyRoute
+      /** A Slack reply row was marked sent on the kill-switch `/replies` path. */
+      settled?: (externalId: string) => void
     }
   ) {}
 
@@ -185,27 +177,27 @@ export class ConnectorReplyOutbox {
   }
 
   /** Replies (by delivery id) the transport no longer holds go again on the next drain. */
-  forget(ids: readonly string[]): void {
-    ids.forEach((id) => this.inFlight.delete(id))
-  }
+  readonly forget = (ids: readonly string[]): void => ids.forEach((id) => this.inFlight.delete(id))
+
+  /** Delivery ids accepted by the cloud whose local `sent` marker is still pending commit. */
+  readonly sentPendingIds = (): readonly string[] => [...this.sentPending]
 
   /** The cloud accepted these events: their rows are sent. */
   async accepted(events: readonly ConnectorEvent[]): Promise<void> {
     const ids = replyDeliveryIds(events)
-    const journal = this.journal()
-    if (ids.length === 0 || !journal) {
+    if (ids.length === 0 || this.retired) {
       return
     }
-    await journal
-      .sent(ids.map((deliveryId) => ({ account: this.account, deliveryId })))
-      .catch((error: unknown) => console.warn('[connector] could not mark replies sent', error))
+    const flushing = this.flushSent(ids)
     this.forget(ids)
+    await flushing
   }
 
   /** Signed out or another account: nothing of this one's goes anywhere again. */
   retire(): void {
     this.retired = true
     this.inFlight.clear()
+    this.sentPending.clear()
     this.stopRetry()
   }
 
@@ -228,7 +220,8 @@ export class ConnectorReplyOutbox {
   }
 
   private async drainOnce(): Promise<void> {
-    const journal = this.journal()
+    const journal = this.retired ? null : this.journal()
+    await this.flushSent([], journal)
     if (!journal || this.retired) {
       return
     }
@@ -256,7 +249,8 @@ export class ConnectorReplyOutbox {
           (row): row is Filled =>
             row.account === this.account &&
             row.fill !== undefined &&
-            !this.inFlight.has(row.deliveryId)
+            !this.inFlight.has(row.deliveryId) &&
+            !this.sentPending.has(row.deliveryId)
         )
         .map(fitted)
       if (owed.length > 0) {
@@ -296,9 +290,16 @@ export class ConnectorReplyOutbox {
   ): Promise<number | null> {
     let left = owed.length
     for (const row of owed) {
-      const { outcome, prose, answerDeliveryId, filledAt } = row.fill
+      const { outcome, prose, answerDeliveryId, filledAt, turnStartedAt, toolsRan } = row.fill
       const conversation = cloudConversation(row.conversation)
-      if (outcome !== 'quiet' && conversation) {
+      // A deliberate silence, answered together with another turn, or told by the turn its Stop
+      // stopped: the cloud posts none of them.
+      if (
+        outcome !== 'quiet' &&
+        outcome !== 'unattributed' &&
+        outcome !== 'stop_covered' &&
+        conversation
+      ) {
         // Checked just before the wire: still this account, still the kill switch's hello.
         const { client, outbox } = this.hooks.route()
         if (this.retired || !client || outbox !== false) {
@@ -308,9 +309,11 @@ export class ConnectorReplyOutbox {
         const posted = await client.post({
           replyId: drainReplyId(row.deliveryId),
           conversation,
-          turnId: filledAt,
+          turnId: turnStartedAt ?? filledAt,
           text:
-            outcome === 'answered' && prose ? prose : outcomeSentence(outcome, client.hostName()),
+            outcome === 'answered' && prose
+              ? prose
+              : outcomeSentence(outcome, client.hostName(), toolsRan),
           answerDeliveryId
         })
         if (this.retired) {
@@ -321,21 +324,30 @@ export class ConnectorReplyOutbox {
           continue
         }
       }
-      await journal.sent([{ account: this.account, deliveryId: row.deliveryId }])
+      await this.flushSent([row.deliveryId], journal)
       if (this.retired) {
         return null
       }
       this.setWaiting(kept + (left -= 1))
+      if (row.conversation.source === 'slack') {
+        this.hooks.settled?.(row.conversation.externalId)
+      }
     }
     return left
   }
 
+  private readonly flushSent = (ids: readonly string[], journal = this.journal()): Promise<void> =>
+    flushPendingSentReplies(
+      this.account,
+      ids,
+      this.sentPending,
+      journal,
+      () => this.retired,
+      () => this.retryLater()
+    )
+
   /** A row set aside for now: a drain after the usual wait hands it over again. */
-  retryLater(): void {
-    if (!this.retired) {
-      this.scheduleRetry()
-    }
-  }
+  readonly retryLater = (): void => void (!this.retired && this.scheduleRetry())
 
   private scheduleRetry(): void {
     this.stopRetry()

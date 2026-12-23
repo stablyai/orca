@@ -12,6 +12,7 @@ import { findIncompleteManagedOrcadMigration } from './orcad-managed-migration-s
 import { ORCAD_ACTIVATION_FENCE_BUSY_CODE } from '../activation/orcad-activation-fence-hold'
 import { resolveLinkedOrcadContext } from './orcad-managed-runtime-context'
 import { runManagedOrcadUpdate } from './orcad-runtime-maintenance'
+import { installedFormOfOrcad } from './orcad-bun-deploy'
 import { withManagedOrcadLifecycle } from './orcad-managed-lifecycle'
 import type { OrcadUpdateDeferCode } from '../activation/orcad-update-plan'
 import { readLocalFullVersion } from '../install/remote-versioned-install'
@@ -31,7 +32,10 @@ const WAITING_CODES: ReadonlySet<string> = new Set<
   'orcad_update_terminal_census_unavailable',
   'orcad_update_strands_live_terminals',
   'orcad_update_daemon_protocol_unverifiable',
-  'orcad_update_ends_in_process_terminals'
+  'orcad_update_ends_in_process_terminals',
+  'orcad_update_chats_running',
+  'orcad_update_legacy_chats',
+  'orcad_update_chats_uncounted'
 ])
 
 /** Temporary deferrals retry on later connects; interrupted activations require recovery. */
@@ -55,7 +59,11 @@ export async function autoUpdateManagedOrcadEnvironment(
       return { outcome: 'skipped', reason: 'migrating' }
     }
     const context = await resolveLinkedOrcadContext(managed.environment, managed.deployment)
-    const candidateVersion = await bundledManagedOrcadVersion(context.serverTarget)
+    const candidateVersion = await installedFormOfOrcad(
+      context,
+      context.activationRecord,
+      await bundledManagedOrcadVersion(context.serverTarget)
+    )
     const plan = planManagedOrcadAutoUpdate({
       record: context.activationRecord,
       candidateVersion,

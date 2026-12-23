@@ -22,7 +22,8 @@ import {
 import { resolveNativeChatComposerDraftOwner } from '../../drafts/native-chat-composer-draft-memory'
 import {
   chipScopes,
-  nativeChatPendingAttachmentScope
+  nativeChatPendingAttachmentScope,
+  pendingClipboardImages
 } from './native-chat-pending-attachment-scopes'
 
 const EMPTY: readonly NativeChatComposerImageAttachment[] = Object.freeze([])
@@ -228,35 +229,42 @@ export function appendNativeChatAttachmentsAfterPending(
 export function settleNativeChatPendingAttachmentReferences(
   scopeKey: string,
   references: { id: string; path: string }[],
-  insertAtCaret?: (paths: string[]) => void
+  insert?: (kept: { id: string; path: string }[]) => boolean
 ): boolean {
   const originalScope = currentDraftScope(scopeKey)
   scopeKey = references.length
     ? nativeChatPendingAttachmentScope(scopeKey, references[0].id)
     : scopeKey
   const owner = pendingOwners.get(scopeKey)
-  const paths = references.flatMap(({ id, path }) =>
-    takeNativeChatPendingAttachment(scopeKey, id) ? [path] : []
-  )
-  if (paths.length === 0) {
+  const kept = references.filter(({ id }) => takeNativeChatPendingAttachment(scopeKey, id))
+  if (kept.length === 0) {
     return false
   }
-  if (insertAtCaret && scopeKey === originalScope) {
-    insertAtCaret(paths)
-  } else {
+  if (scopeKey !== originalScope || !insert?.(kept)) {
     insertNativeChatComposerDraftText(
       scopeKey,
-      paths.map(formatNativeChatFileReference).join(' '),
-      { owner }
+      kept.map(({ path }) => formatNativeChatFileReference(path)).join(' '),
+      { owner, draftOnly: true }
     )
   }
   return true
 }
 
-export function clearNativeChatPendingAttachments(scopeKey: string): void {
+export function clearNativeChatPendingAttachments(
+  scopeKey: string,
+  keepClipboardImages = false
+): void {
   scopeKey = currentDraftScope(scopeKey)
-  if (pendingCache.has(scopeKey)) {
-    writePending(scopeKey, [])
+  const pending = pendingCache.get(scopeKey)
+  if (pending) {
+    writePending(
+      scopeKey,
+      keepClipboardImages
+        ? trimSettled(
+            pending.filter((chip) => !chip.pending || pendingClipboardImages.has(chip.id))
+          )
+        : []
+    )
   }
 }
 

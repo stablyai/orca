@@ -3,6 +3,12 @@ import type { GitHubProjectField, GitHubProjectRow, GitHubProjectView } from './
 
 export const ROADMAP_DAY_MS = 86_400_000
 
+/** Map the viewer's local calendar date onto the UTC-midnight day coordinates GitHub dates use. */
+export function localTodayAsUtcMidnightMs(): number {
+  const now = new Date()
+  return Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())
+}
+
 export type RoadmapZoom = 'month' | 'quarter' | 'year'
 
 export type RoadmapDateSource =
@@ -218,11 +224,11 @@ export function buildRoadmapTicks(
   if (lastIdxExclusive - firstIdx < MIN_UNITS[zoom]) {
     lastIdxExclusive = firstIdx + MIN_UNITS[zoom]
   }
-  // Keep today within the capped grid; trim the farther side first so one typo cannot consume all columns.
   if (lastIdxExclusive - firstIdx > MAX_TICKS) {
-    const todayIdx = unitIndexOf(todayMs, zoom)
-    firstIdx = Math.max(firstIdx, todayIdx + 2 - MAX_TICKS)
-    lastIdxExclusive = Math.min(lastIdxExclusive, firstIdx + MAX_TICKS)
+    // Center on today without extending past either padded boundary.
+    const centeredFirstIdx = unitIndexOf(todayMs, zoom) - Math.floor(MAX_TICKS / 2)
+    firstIdx = Math.min(Math.max(firstIdx, centeredFirstIdx), lastIdxExclusive - MAX_TICKS)
+    lastIdxExclusive = firstIdx + MAX_TICKS
   }
   const ticks: RoadmapTick[] = []
   for (let index = firstIdx; index < lastIdxExclusive; index++) {

@@ -10,8 +10,9 @@ export function NativeChatUserBubble({
 }): React.JSX.Element {
   return (
     <div
+      data-native-chat-user-bubble
       className={cn(
-        'max-w-[80%] rounded-xl border border-chat-user-border bg-chat-user-surface px-3.5 py-2.5 text-sm text-chat-foreground-strong',
+        'min-w-0 max-w-[80%] rounded-xl border border-chat-user-border bg-chat-user-surface px-3.5 py-2.5 text-sm text-chat-foreground-strong',
         className
       )}
     >

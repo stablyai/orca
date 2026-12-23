@@ -1,9 +1,14 @@
-import type { Ref } from 'react'
-import { AlertCircle, ChevronDown, ChevronUp, Play, Trash2 } from 'lucide-react'
+import { useId, type Ref } from 'react'
+import { AlertCircle, ChevronDown, ChevronUp, Play, Send, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import type { QueuedMessagesPendingAction } from './use-structured-agent-session-queued-messages'
 import { NativeChatPendingIcon } from './NativeChatPendingIcon'
+import {
+  queueBatchBlockText,
+  type AgentSessionQueueBatchBlock
+} from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 
 export function NativeChatQueueHeader({
   foldRef,
@@ -16,7 +21,8 @@ export function NativeChatQueueHeader({
   listId,
   onToggle,
   onClearAll,
-  onResume
+  onResume,
+  sendAll
 }: {
   foldRef: Ref<HTMLButtonElement>
   count: number
@@ -29,8 +35,14 @@ export function NativeChatQueueHeader({
   onToggle: () => void
   onClearAll: () => void
   onResume: () => void
+  sendAll?: { block: AgentSessionQueueBatchBlock | undefined; onPress: () => void }
 }): React.JSX.Element {
   const t = useTranslate()
+  const reasonId = useId()
+  const hasBatchAndPause = Boolean(sendAll && pause)
+  const batchPending = queuePending === 'sendAll'
+  const batchReason =
+    sendAll?.block && !batchPending ? queueBatchBlockText(sendAll.block, t) : undefined
   const state = pause
     ? t('components.native-chat.queuedMessages.paused', 'Paused')
     : t('components.native-chat.queuedMessages.queued', 'Queued')
@@ -40,61 +52,96 @@ export function NativeChatQueueHeader({
     defaultValue_one: '{{count}} queued'
   })
   return (
-    <div data-native-chat-dock-pinned className="flex h-8 items-center gap-1 px-1.5">
-      <button
-        ref={foldRef}
-        type="button"
-        className="group/queue-header flex h-6 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-1.5 text-left outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring"
-        aria-expanded={expanded}
-        aria-controls={listId}
-        onClick={onToggle}
+    <div data-native-chat-dock-pinned>
+      <div
+        className={cn('flex items-center gap-1 px-1.5', sendAll ? 'min-h-8 flex-wrap py-1' : 'h-8')}
       >
-        <span className="min-w-0 truncate">
-          {pause && !expanded ? <span>{state} · </span> : null}
-          <span className="font-medium text-foreground group-hover/queue-header:text-accent-foreground">
-            {expanded ? state : hiddenCount}
+        {count === 0 ? (
+          // Only agent mail is waiting, drawn in the transcript: nothing to fold here.
+          <span className="flex h-6 min-w-0 flex-1 items-center px-1.5 font-medium text-foreground">
+            <span className="truncate">{state}</span>
           </span>
-        </span>
-        {expanded ? (
-          <ChevronUp className="size-3 shrink-0" aria-hidden />
         ) : (
-          <ChevronDown className="size-3 shrink-0" aria-hidden />
+          <button
+            ref={foldRef}
+            type="button"
+            className={cn(
+              'group/queue-header flex h-6 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-1.5 text-left outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring',
+              hasBatchAndPause && 'max-w-full min-w-36 @max-xs:basis-full'
+            )}
+            aria-expanded={expanded}
+            aria-controls={listId}
+            onClick={onToggle}
+          >
+            <span className="min-w-0 truncate">
+              {pause && !expanded ? <span>{state} · </span> : null}
+              <span className="font-medium text-foreground group-hover/queue-header:text-accent-foreground">
+                {expanded ? state : hiddenCount}
+              </span>
+            </span>
+            {expanded ? (
+              <ChevronUp className="size-3 shrink-0" aria-hidden />
+            ) : (
+              <ChevronDown className="size-3 shrink-0" aria-hidden />
+            )}
+            {attentionCaption ? (
+              <span className="flex min-w-0 items-center gap-1 text-destructive">
+                <AlertCircle className="size-3.5 shrink-0" aria-hidden />
+                <span className="truncate">{attentionCaption}</span>
+              </span>
+            ) : null}
+          </button>
         )}
-        {attentionCaption ? (
-          <span className="flex min-w-0 items-center gap-1 text-destructive">
-            <AlertCircle className="size-3.5 shrink-0" aria-hidden />
-            <span className="truncate">{attentionCaption}</span>
-          </span>
-        ) : null}
-      </button>
-      {pause ? (
-        <>
-          {/* Each greys during the other: a Resume would send the cards a Clear is deleting. */}
+        {sendAll ? (
           <Button
             type="button"
             variant="chat-tool"
             size="xs"
-            disabled={!clearCapable || queuePending !== null}
-            onClick={onClearAll}
+            className={cn('shrink-0', hasBatchAndPause && 'ml-auto')}
+            disabled={Boolean(batchReason) || queuePending !== null}
+            aria-describedby={batchReason ? reasonId : undefined}
+            onClick={sendAll.onPress}
           >
-            <NativeChatPendingIcon pending={queuePending === 'clear'} className="size-3">
-              <Trash2 className="size-3" />
+            <NativeChatPendingIcon pending={batchPending} className="size-3">
+              <Send className="size-3" />
             </NativeChatPendingIcon>
-            {t('components.native-chat.queuedMessages.clearAll', 'Clear all')}
+            {t('components.native-chat.queuedMessages.sendAll', 'Send all')}
           </Button>
-          <Button
-            type="button"
-            variant="default"
-            size="xs"
-            disabled={queuePending !== null}
-            onClick={onResume}
-          >
-            <NativeChatPendingIcon pending={queuePending === 'resume'} className="size-3">
-              <Play className="size-3" />
-            </NativeChatPendingIcon>
-            {t('components.native-chat.queuedMessages.resume', 'Resume')}
-          </Button>
-        </>
+        ) : null}
+        {pause ? (
+          <>
+            {/* Each greys during the other: a Resume would send the cards a Clear is deleting. */}
+            <Button
+              type="button"
+              variant="chat-tool"
+              size="xs"
+              disabled={!clearCapable || queuePending !== null}
+              onClick={onClearAll}
+            >
+              <NativeChatPendingIcon pending={queuePending === 'clear'} className="size-3">
+                <Trash2 className="size-3" />
+              </NativeChatPendingIcon>
+              {t('components.native-chat.queuedMessages.clearAll', 'Clear all')}
+            </Button>
+            <Button
+              type="button"
+              variant="default"
+              size="xs"
+              disabled={queuePending !== null}
+              onClick={onResume}
+            >
+              <NativeChatPendingIcon pending={queuePending === 'resume'} className="size-3">
+                <Play className="size-3" />
+              </NativeChatPendingIcon>
+              {t('components.native-chat.queuedMessages.resume', 'Resume')}
+            </Button>
+          </>
+        ) : null}
+      </div>
+      {batchReason ? (
+        <p id={reasonId} className={cn('px-3 text-xs text-muted-foreground', !expanded && 'pb-1')}>
+          {batchReason}
+        </p>
       ) : null}
     </div>
   )

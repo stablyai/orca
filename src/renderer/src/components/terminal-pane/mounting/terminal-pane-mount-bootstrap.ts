@@ -10,7 +10,7 @@ export type BootstrapSplitManager = Pick<
 
 export function runTerminalPaneBootstrapSplits(args: {
   manager: BootstrapSplitManager
-  ptyDeps: PtyConnectionDeps
+  ptyDeps: Pick<PtyConnectionDeps, 'startup'>
   issueCommandSplit: TerminalPaneIssueCommandSplit | null | undefined
   isActive: boolean
 }): void {
@@ -22,7 +22,7 @@ export function runTerminalPaneBootstrapSplits(args: {
   splitPaneWithOneShotStartup(
     ptyDeps,
     { command: issueCommandSplit.command, env: issueCommandSplit.env },
-    () => manager.splitPane(targetPane.id, 'vertical')
+    () => manager.splitPane(targetPane.id, 'vertical', { activate: isActive })
   )
   manager.setActivePane(targetPane.id, { focus: isActive })
 }
