@@ -173,12 +173,7 @@ export abstract class OrcaRuntimeWithResolveTerminalPane extends OrcaRuntimeWith
         this.readPtyTerminal(handle, pty, opts)
       )
     }
-    // A saved pane main holds with no terminal yet starts first (once, shared).
-    const starting = this.startRestoredHandlePane(handle)
-    if (starting) {
-      const target = await starting
-      return { ...(await this.readTerminal(target, opts, providerSnapshot)), handle }
-    }
+    // Starting an unbound pane here would replay its saved command just to read the tail.
     const pty = this.getLivePtyForHandle(handle)
     if (pty) {
       const read = this.readPtyTerminal(handle, pty.pty, opts)

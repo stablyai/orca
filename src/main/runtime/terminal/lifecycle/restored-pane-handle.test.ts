@@ -5,16 +5,46 @@ import {
   WORKTREE_ID
 } from '../layout/orca-runtime-layout-owner-start-fixture'
 
-it('keeps the replacement pane handle when inventory replays the previous process handle', async () => {
-  const worktreeId = WORKTREE_ID
-  const { runtime, store, session } = setupLayoutOwnerRuntime()
-  Object.assign(store, {
+const worktreeId = WORKTREE_ID
+const tabId = 'tab-restored'
+const leafId = '11111111-1111-4111-8111-111111111111'
+
+function setupListedPane() {
+  const fixture = setupLayoutOwnerRuntime()
+  Object.assign(fixture.store, {
     getWorkspaceSessionHostIds: () => ['local'],
     getWorktreeMeta: () => undefined,
     getAllWorktreeMeta: () => ({})
   })
-  const tabId = 'tab-restored'
-  const leafId = '11111111-1111-4111-8111-111111111111'
+  return fixture
+}
+
+it.each([false, true])(
+  'leaves a saved pane unbound when reading it (screen: %s)',
+  async (screen) => {
+    const { runtime, session } = setupListedPane()
+    await runtime.applyLayoutCommand({
+      type: 'createTerminalTab',
+      workspace: worktreeId,
+      tabId,
+      leafId
+    })
+    await runtime.syncWindowGraph(1, {
+      tabs: [{ tabId, worktreeId, title: 'Terminal', activeLeafId: leafId, layout: null }],
+      leaves: [{ tabId, worktreeId, leafId, paneRuntimeId: 1, ptyId: null }]
+    })
+    const { terminals } = await runtime.listTerminals(`id:${worktreeId}`)
+    const handle = terminals[0]!.handle
+
+    const read = await runtime.readTerminal(handle, { screen })
+
+    expect(session().terminalLayoutsByTabId[tabId]!.ptyIdsByLeafId?.[leafId]).toBeUndefined()
+    expect(read.source).toBe(screen ? 'screen-unavailable' : 'stream')
+  }
+)
+
+it('keeps the replacement pane handle when inventory replays the previous process handle', async () => {
+  const { runtime, store, session } = setupListedPane()
   const ptyId = `${worktreeId}@@restored`
   const terminalHandle = 'term_predecessor'
   const pane = { tabId, leafId, ptyId, worktreeId }
