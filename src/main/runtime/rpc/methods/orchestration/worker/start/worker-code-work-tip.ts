@@ -56,7 +56,10 @@ async function answersOwnerDirectly(
     return false
   }
   const { turn, triggeredBy } = await readBotTurn(runtime, runtime.getOrchestrationDb(), sessionId)
-  if (turn.automationRun || triggeredBy || turn.requestIds.length > 0 || turn.typedByAnother) {
+  if (turn.automationRun || triggeredBy || turn.requestIds.length > 0) {
+    return false
+  }
+  if (turn.typedByAnother || turn.sentByAgentCli) {
     return false
   }
   const inDirectMessage = turn.askers.some((asker) => asker.kind === 'person')

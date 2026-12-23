@@ -64,6 +64,8 @@ export type BotActingTurn = {
   /** A paired device Orca can't place as the owner typed a message this turn took: it never acts
    *  for the owner, though its conversation does (Home Chat, a chat the owner started). */
   typedByAnother?: true
+  /** An agent's orca CLI sent a message this turn took: nobody typed it, though it acts as its chat. */
+  sentByAgentCli?: true
   /** An automation's run opened it: it acts for the owner, whomever its conversation acts for. */
   automationRun?: true
   /** Its newest turn only a worker's report opened, so this is the earlier turn it read back to. */

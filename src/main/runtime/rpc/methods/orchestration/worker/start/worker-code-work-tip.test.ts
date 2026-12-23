@@ -45,6 +45,14 @@ const KIM: BotRequestAsker = {
   workspaceId: null,
   role: 'member'
 }
+const GUEST: BotRequestAsker = {
+  kind: 'person',
+  source: 'slack',
+  userId: 'U_GUEST',
+  workspaceId: null,
+  role: null,
+  placeKind: 'direct_message'
+}
 const LOCATION = {
   ...HOST_TEST_LOCATION,
   workspaceId: folderWorkspaceKey(makeTestBot().folderWorkspaceId)
@@ -171,12 +179,12 @@ function recordWork(dispatchId: string) {
   })
 }
 
-/** What the connector stamps on the owner's own message in a place of that kind. */
-function ownerIn(kind: string): Partial<AgentJournalMessageItem> {
+/** What the connector stamps on a message in a place of that kind. */
+function askedIn(kind: string, role: 'owner' | null): Partial<AgentJournalMessageItem> {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a newer cloud may send a kind this build has no name for.
   return {
     origin: 'connector',
-    asker: { source: 'slack', userId: 'U_OWNER', role: 'owner', place: { kind, id: 'C1' } }
+    asker: { source: 'slack', userId: 'U_ASKER', role, place: { kind, id: 'C1' } }
   } as Partial<AgentJournalMessageItem>
 }
 
@@ -262,7 +270,10 @@ it.each<[string, Place]>([
   ],
   [
     'a direct message with the owner',
-    { says: () => ownerIn('direct_message'), link: { ...THREAD_LINK, externalId: 'T1:D1' } }
+    {
+      says: () => askedIn('direct_message', 'owner'),
+      link: { ...THREAD_LINK, externalId: 'T1:D1' }
+    }
   ]
 ])('shows once in %s', async (_name, place) => {
   expect(await startIn(place)).toContain(TIP)
@@ -270,16 +281,22 @@ it.each<[string, Place]>([
 })
 
 it.each<[string, Place]>([
-  ['a public channel', { says: () => ownerIn('public_channel') }],
-  ['a private channel', { says: () => ownerIn('private_channel') }],
-  ['a group chat', { says: () => ownerIn('group_message') }],
-  ['an unknown kind of place', { says: () => ownerIn('huddle') }],
+  ['a public channel', { says: () => askedIn('public_channel', 'owner') }],
+  ['a private channel', { says: () => askedIn('private_channel', 'owner') }],
+  ['a group chat', { says: () => askedIn('group_message', 'owner') }],
+  ['an unknown kind of place', { says: () => askedIn('huddle', 'owner') }],
   [
     "a channel thread's chat, typed in Orca",
     { says: () => TYPED, actsFor: OWNER, link: THREAD_LINK }
   ],
   ['a group room', { says: () => TYPED, chat: 'bot-group-member-1' }],
   ["a teammate's chat, typed by the owner", { says: () => TYPED, actsFor: [KIM] }],
+  ["a guest's direct message", { says: () => askedIn('direct_message', null) }],
+  ["a guest's chat, typed by the owner", { says: () => TYPED, actsFor: [GUEST] }],
+  [
+    "the owner's chat, sent by a local agent's command line",
+    { says: () => ({ typedBy: { by: 'agent' } }), actsFor: OWNER }
+  ],
   [
     "the owner's chat, typed by a teammate",
     {
