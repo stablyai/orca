@@ -1,27 +1,29 @@
 import { expect, it } from 'vitest'
 import { markdownToDocText } from './google-docs-markdown'
 
-it('keeps the parentheses that belong to a link address', () => {
+it('keeps the parentheses that belong to a link address', async () => {
   expect(
-    markdownToDocText('See [Orca](https://en.wikipedia.org/wiki/Orca_(disambiguation)) first.')
+    await markdownToDocText(
+      'See [Orca](https://en.wikipedia.org/wiki/Orca_(disambiguation)) first.'
+    )
   ).toMatchObject({
     text: 'See Orca first.',
     spans: [{ start: 4, end: 8, link: 'https://en.wikipedia.org/wiki/Orca_(disambiguation)' }]
   })
 })
 
-it('keeps the path after nested parentheses in a link destination', () => {
+it('keeps the path after nested parentheses in a link destination', async () => {
   expect(
-    markdownToDocText('See [map](https://example.test/api/map(fn(x))/docs) now.')
+    await markdownToDocText('See [map](https://example.test/api/map(fn(x))/docs) now.')
   ).toMatchObject({
     text: 'See map now.',
     spans: [{ start: 4, end: 7, link: 'https://example.test/api/map(fn(x))/docs' }]
   })
 })
 
-it('still ends a link address at the parenthesis that closes it', () => {
+it('still ends a link address at the parenthesis that closes it', async () => {
   expect(
-    markdownToDocText('See [a](https://example.com/a) (and [b](https://example.com/b)).')
+    await markdownToDocText('See [a](https://example.com/a) (and [b](https://example.com/b)).')
   ).toMatchObject({
     text: 'See a (and b).',
     spans: [
@@ -31,23 +33,23 @@ it('still ends a link address at the parenthesis that closes it', () => {
   })
 })
 
-it('still links an address with an unmatched parenthesis', () => {
-  expect(markdownToDocText('[t](https://x.com/a(b)')).toMatchObject({
+it('still links an address with an unmatched parenthesis', async () => {
+  expect(await markdownToDocText('[t](https://x.com/a(b)')).toMatchObject({
     text: 't',
     spans: [{ start: 0, end: 1, link: 'https://x.com/a(b' }]
   })
 })
 
-it('links a link that has a quoted title, leaving the title out', () => {
-  expect(markdownToDocText('See [docs](https://x.com/a "The docs") now.')).toMatchObject({
+it('links a link that has a quoted title, leaving the title out', async () => {
+  expect(await markdownToDocText('See [docs](https://x.com/a "The docs") now.')).toMatchObject({
     text: 'See docs now.',
     spans: [{ start: 4, end: 8, link: 'https://x.com/a' }]
   })
 })
 
-it('links an address written in angle brackets and keeps malformed ones literal', () => {
+it('links an address written in angle brackets and keeps malformed ones literal', async () => {
   expect(
-    markdownToDocText(
+    await markdownToDocText(
       'See [Orca](<https://en.wikipedia.org/wiki/Orca_(film)>), [u](<https://x.com/a)b>), and [b](<https://x.com/b> "B").'
     )
   ).toMatchObject({
@@ -59,11 +61,13 @@ it('links an address written in angle brackets and keeps malformed ones literal'
     ]
   })
 
-  expect(markdownToDocText('[open](<https://x.com/a) [sp](<https://x.com/a b>)')).toMatchObject({
+  expect(
+    await markdownToDocText('[open](<https://x.com/a) [sp](<https://x.com/a b>)')
+  ).toMatchObject({
     text: '[open](<https://x.com/a) [sp](<https://x.com/a b>)',
     spans: []
   })
-  expect(markdownToDocText('[bad](<https://x)[good](https://y)')).toMatchObject({
+  expect(await markdownToDocText('[bad](<https://x)[good](https://y)')).toMatchObject({
     text: '[bad](<https://x)good',
     spans: [{ start: 17, end: 21, link: 'https://y' }]
   })
