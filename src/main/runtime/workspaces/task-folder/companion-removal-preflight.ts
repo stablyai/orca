@@ -2,7 +2,11 @@ import { lstat } from 'node:fs/promises'
 import path from 'node:path'
 import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-folder/task-folder-types'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
-import { SUBMODULE_REMOVAL_REFUSAL } from '../../../../shared/worktree/removal/removal'
+import {
+  CheckoutIdentityRefusal,
+  SUBMODULE_REMOVAL_REFUSAL
+} from '../../../../shared/worktree/removal/removal'
+import { resolveGitDir } from '../../../git/source-control/resolve-git-dir'
 import { hasLinkedWorktreeSubmoduleStore } from '../../../git/worktrees/removal/prunable-worktree-registration-removal'
 import { getErrorCode } from '../../../git/worktrees/worktree-operation-options'
 import { assertRemovableSubmodules } from '../../../git/worktrees/removal/worktree-removal-preflight'
@@ -26,14 +30,13 @@ export async function assertCompanionSubmodulesSafe(
   member: TaskFolderMemberCheckout,
   options: { force?: boolean; discardSubmoduleWork?: boolean }
 ): Promise<void> {
-  if (options.force && options.discardSubmoduleWork) {
-    return
-  }
+  const discard = options.force && options.discardSubmoduleWork
   const { checkoutPath, sourcePath } = member
   const wslDistro = parseWslUncPath(checkoutPath)?.distro
   const gitOptions = wslDistro ? { wslDistro } : {}
   if (!(await pathExists(path.join(checkoutPath, '.git')))) {
     if (
+      !discard &&
       (await pathExists(sourcePath)) &&
       (await hasLinkedWorktreeSubmoduleStore(sourcePath, checkoutPath, gitOptions))
     ) {
@@ -41,8 +44,20 @@ export async function assertCompanionSubmodulesSafe(
     }
     return
   }
-  // Check submodules independently of the parent status and its ignore settings.
-  await assertRemovableSubmodules(checkoutPath, options.force === true, gitOptions)
+  // Discard consent cannot restore the checkout identity required for cleanup.
+  try {
+    await (discard
+      ? lstat(await resolveGitDir(checkoutPath, gitOptions))
+      : assertRemovableSubmodules(checkoutPath, options.force === true, gitOptions))
+  } catch (error) {
+    if (getErrorCode(error) !== 'ENOENT') {
+      throw error
+    }
+    throw new CheckoutIdentityRefusal(
+      `Cannot verify companion "${member.displayName}" at ${checkoutPath}. Restore the source repository at ${sourcePath} or repair the checkout’s Git link, then retry deletion.`,
+      { cause: error }
+    )
+  }
 }
 
 export async function assertCompanionMembersCleanForRemoval(args: {
@@ -53,9 +68,6 @@ export async function assertCompanionMembersCleanForRemoval(args: {
 }): Promise<void> {
   // Before callers stop terminals: an offline member can't be checked or removed, forced or not.
   assertTaskFolderMembersOnlineForRemoval(args.members)
-  if (args.force && args.discardSubmoduleWork) {
-    return
-  }
   const normalizedAnchor = args.anchorCheckoutPath ? path.resolve(args.anchorCheckoutPath) : null
   const dirtyMembers: string[] = []
   const unreadableMembers: string[] = []
