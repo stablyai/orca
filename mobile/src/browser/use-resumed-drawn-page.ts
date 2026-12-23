@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { isRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
 import { RpcRefusedError } from '../transport/rpc/rpc-refused-error'
@@ -56,24 +56,40 @@ export function useResumedDrawnPage(args: {
     }
   }, [hostUrl, resumeUrl])
 
+  // Counts connections, so a request that never left is sent once per connection instead of in a loop.
+  const connection = useRef(0)
+  useEffect(() => {
+    if (connected) {
+      connection.current += 1
+    }
+  }, [client, connected, pageId])
+
+  // One request at a time, and its answer counts even after the connection dropped: a request the host may have acted on
+  // must not go out again when the connection returns.
+  const inFlight = useRef(false)
+  const [settled, setSettled] = useState(0)
   useEffect(() => {
     if (
       !resumeUrl ||
       !connected ||
       !pageId ||
+      inFlight.current ||
       isBlankBrowserUrl(resumeUrl) ||
       latest.current.hostUrl === resumeUrl
     ) {
       return
     }
-    let current = true
+    inFlight.current = true
+    const sentOn = connection.current
     void latest.current.navigateTo(resumeUrl).then((outcome) => {
-      if (current && outcome === 'answered') {
-        latest.current.onResumed?.()
+      inFlight.current = false
+      const now = latest.current
+      if (now.resumeUrl === resumeUrl && outcome === 'answered') {
+        now.onResumed?.()
+      } else if (now.resumeUrl !== resumeUrl || connection.current !== sentOn) {
+        // Another address came in, or the connection returned, while this request was out.
+        setSettled((count) => count + 1)
       }
     })
-    return () => {
-      current = false
-    }
-  }, [client, connected, pageId, resumeUrl])
+  }, [client, connected, pageId, resumeUrl, settled])
 }

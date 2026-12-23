@@ -82,9 +82,15 @@ export function useRememberDrawnTabPage(
   { hostId, worktreeId, tabId, hostUrl }: Args,
   url: string
 ): void {
+  // Keeps the host's address from when the drawn page last changed. If the host's page moves on its own after that, the
+  // entry must stop matching, so a later address is never written over it.
+  const reached = useRef({ url, hostUrl })
   useEffect(() => {
+    if (reached.current.url !== url) {
+      reached.current = { url, hostUrl }
+    }
     if (drawn) {
-      rememberDrawnBrowserUrl(hostId, worktreeId, tabId, { url, hostUrl })
+      rememberDrawnBrowserUrl(hostId, worktreeId, tabId, reached.current)
     }
   }, [drawn, hostId, hostUrl, tabId, url, worktreeId])
 }
