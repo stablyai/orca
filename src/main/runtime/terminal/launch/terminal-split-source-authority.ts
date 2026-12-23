@@ -172,7 +172,11 @@ export abstract class OrcaRuntimeWithResolveTerminalSplitSourceAuthority extends
     admit?: (ptyId: string) => Promise<void>
     baseEnv?: Record<string, string>
     prepareAuth?: boolean
-  }): Promise<{ env: Record<string, string>; envToDelete: string[] }> {
+  }): Promise<{
+    env: Record<string, string>
+    envToDelete: string[]
+    teammateMode: 'auto' | 'in-process'
+  }> {
     const handle = this.getTerminalHandleForPaneKey(args.paneKey)
     if (!handle) {
       throw new Error('claude_agent_teams_requires_orca_terminal')
@@ -209,15 +213,27 @@ export abstract class OrcaRuntimeWithResolveTerminalSplitSourceAuthority extends
     checkLeader?: () => void
     baseEnv?: Record<string, string>
     prepareAuth?: boolean
-  }): Promise<{ env: Record<string, string>; envToDelete: string[] }> {
+  }): Promise<{
+    env: Record<string, string>
+    envToDelete: string[]
+    teammateMode: 'auto' | 'in-process'
+  }> {
     const baseEnv = {
       ...process.env,
       ...args.baseEnv
     }
     const auth = args.prepareAuth && this.prepareClaudeAuth ? await this.prepareClaudeAuth() : null
     const envToDelete = auth ? applyClaudeLaunchPreparation(baseEnv, auth) : []
-    const shimDir = await ensureClaudeAgentTeamsShimDir()
     const shimBin = resolveClaudeAgentTeamsShimBin(baseEnv)
+    if (!shimBin) {
+      args.checkLeader?.()
+      const fallbackEnv: Record<string, string> = {
+        CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: '1'
+      }
+      const env = auth ? { ...auth.envPatch, ...fallbackEnv } : fallbackEnv
+      return { env, envToDelete, teammateMode: 'in-process' }
+    }
+    const shimDir = await ensureClaudeAgentTeamsShimDir()
     args.checkLeader?.()
     const launch = this.claudeAgentTeams.createLaunchEnv({
       leaderHandle: args.handle,
@@ -226,7 +242,7 @@ export abstract class OrcaRuntimeWithResolveTerminalSplitSourceAuthority extends
       shimBin
     })
     const env = auth ? { ...auth.envPatch, ...launch.env } : launch.env
-    return { env, envToDelete }
+    return { env, envToDelete, teammateMode: 'auto' }
   }
 
   shareClaudeAgentTeamsLeadMcpEnv(leadEnv: Readonly<Record<string, string>>): void {
