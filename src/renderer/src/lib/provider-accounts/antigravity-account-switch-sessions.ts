@@ -23,34 +23,28 @@ import {
   announceHostAccountMove,
   dismissHostAskToast
 } from './account-switch-toasts'
-import {
-  applySmartSwitchSessions,
-  type AccountSwitchPromptSessions,
-  type AccountSwitchSessionCandidate
+import type {
+  AccountSwitchPromptSessions,
+  AccountSwitchSessionCandidate
 } from './account-switch-prompt'
+import { applySmartSwitchSessions } from './account-switch-smart-sessions'
 import {
   antigravityAccountSwitchPromptStore as promptStore,
   answerAntigravityAccountSwitchPrompt,
   getAntigravityAccountSwitchPrompt,
+  readAntigravityRunningSessionsPolicy,
   subscribeAntigravityAccountSwitchPrompt
 } from './antigravity-account-switch-prompt'
 
 export {
   answerAntigravityAccountSwitchPrompt,
   getAntigravityAccountSwitchPrompt,
+  readAntigravityRunningSessionsPolicy,
   subscribeAntigravityAccountSwitchPrompt
 }
 
 const HELD_TOAST_ID = 'antigravity-account-switch-held'
 let switchGeneration = 0
-
-export function readAntigravityRunningSessionsPolicy(
-  madeElsewhere?: true
-): ClaudeAccountSwitchRunningSessions {
-  const policy = useAppStore.getState().settings?.antigravityAccountSwitchRunningSessions ?? 'ask'
-  // Why: no one at the CLI or another client sees a dialog here.
-  return policy === 'ask' && madeElsewhere ? 'restart' : policy
-}
 
 function queueAntigravityRestarts(ptyIds: string[]): void {
   useAppStore.getState().queuePaneAccountRestarts(ptyIds, 'antigravity')

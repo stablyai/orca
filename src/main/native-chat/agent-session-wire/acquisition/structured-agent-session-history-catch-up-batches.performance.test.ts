@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { monitorEventLoopDelay } from 'node:perf_hooks'
+import { setImmediate } from 'node:timers'
 import { afterEach, describe, expect, it } from 'vitest'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionJournalIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
@@ -44,9 +44,25 @@ async function importRows(count: number) {
     await journals.closeAll()
     await rm(root, { recursive: true, force: true })
   })
-  const delay = monitorEventLoopDelay({ resolution: 1 })
-  const started = performance.now()
-  delay.enable()
+  let reads = 0
+  let turnReads = 0
+  let maxTurnReads = 0
+  const batchSizes: number[] = []
+  const text = 'x'.repeat(2048)
+  const reply = (index: number) => ({
+    type: 'text' as const,
+    get text() {
+      // A microtask alone cannot run this marker. Staging has to yield to the event loop.
+      if (turnReads === 0) {
+        setImmediate(() => {
+          turnReads = 0
+        })
+      }
+      reads++
+      maxTurnReads = Math.max(maxTurnReads, ++turnReads)
+      return `${index}${text}`
+    }
+  })
   const outcome = await runHistoryCatchUp({
     agentName: 'Claude',
     scope: 'catch-up-batches-performance',
@@ -56,8 +72,6 @@ async function importRows(count: number) {
     readView: async (history) => ({ physicalCursor: await history.reads.physicalCursor() }),
     prepare: async () => {
       const batches = createHistoryCatchUpBatches(() => {})
-      // Rows the size of real transcript replies, so serialization cost is what an import pays.
-      const text = 'x'.repeat(2048)
       for (let index = 0; index < count; index++) {
         batches.push(
           journalLifecycleItemMutation(
@@ -66,37 +80,34 @@ async function importRows(count: number) {
             {
               kind: 'message',
               role: 'assistant',
-              blocks: [{ type: 'text', text: `${index}${text}` }]
+              blocks: [reply(index)]
             }
           )
         )
         await batches.pause()
       }
-      return await batches.finish('batches-performance', [SESSION, count])
+      const plans = await batches.finish('batches-performance', [SESSION, count])
+      batchSizes.push(...plans.map((plan) => plan.serializedMutations.length))
+      return plans
     }
   })
-  delay.disable()
-  const elapsedMs = performance.now() - started
-  const blockMs = delay.max / 1e6
   expect(outcome).toBe('committed')
   expect((await readTestJournalItems(journal)).length).toBe(count)
-  return { elapsedMs, blockMs }
+  // A 1 MiB slice of 2 KiB replies, plus a possible retry at a full batch boundary.
+  expect(maxTurnReads).toBeLessThanOrEqual(513)
+  return { reads, batchSizes }
 }
 
-// An import past one commit's bound lands whole, in commits that each stay inside it: total time
-// grows with the rows, the longest main-thread block does not.
+// #47819 splits large imports. Only the first row past each 1,024-row batch is serialized twice.
 describe('history catch-up batches', () => {
   it(
-    'imports 10x the rows in about 10x the time, with no longer main-thread block',
+    'stages each reply once except at batch boundaries and yields between bounded slices',
     async () => {
-      const small = await importRows(1_000)
-      const large = await importRows(10_000)
-      console.info(
-        `catch-up import: 1k rows ${small.elapsedMs.toFixed(0)}ms (max block ${small.blockMs.toFixed(1)}ms); ` +
-          `10k rows ${large.elapsedMs.toFixed(0)}ms (max block ${large.blockMs.toFixed(1)}ms)`
-      )
-      expect(large.elapsedMs).toBeLessThan(small.elapsedMs * 20)
-      expect(large.blockMs).toBeLessThan(Math.max(small.blockMs * 3, 250))
+      expect(await importRows(1_000)).toEqual({ reads: 1_000, batchSizes: [1_000] })
+      expect(await importRows(10_000)).toEqual({
+        reads: 10_009,
+        batchSizes: [...Array<number>(9).fill(1_024), 784]
+      })
     },
     /* 11k real SQLite row writes run well past the default timeout on a slow CI runner. */ 180_000
   )

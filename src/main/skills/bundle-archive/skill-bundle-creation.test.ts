@@ -34,6 +34,32 @@ afterEach(async () => {
 })
 
 describe('skill bundle creation and extraction', () => {
+  it('preserves a UTF-8 reference filename longer than 100 bytes in a shared bundle', async () => {
+    const root = await temporaryDirectory()
+    const sourceDirectory = await createSkill(root, 'alpha-skill', 'Alpha')
+    const filename = `${'界'.repeat(33)}.md`
+    await mkdir(join(sourceDirectory, 'references'))
+    await writeFile(join(sourceDirectory, 'references', filename), 'Reference contents\n')
+    const created = await createSkillBundleArchive({
+      sources: [{ sourceDirectory }],
+      archivePath: join(root, 'bundle.tar.gz'),
+      packageId: 'package_1',
+      versionId: 'version_1',
+      bundleName: 'team-skills'
+    })
+
+    const extracted = await extractSkillBundleArchive({
+      archivePath: created.archivePath,
+      destinationDirectory: join(root, 'extracted'),
+      expectedArchiveSha256: created.archiveSha256,
+      expectedBundleDigest: created.manifest.bundleDigest
+    })
+
+    expect(
+      await readFile(join(extracted.skillsDirectory, 'alpha-skill', 'references', filename), 'utf8')
+    ).toBe('Reference contents\n')
+  })
+
   it('round trips multiple skills through an Agent Plugins compatible root', async () => {
     const root = await temporaryDirectory()
     const alpha = await createSkill(root, 'alpha-skill', 'Alpha')

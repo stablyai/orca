@@ -8,6 +8,7 @@ import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usa
 import {
   getProviderDisplayName,
   getUsageWindowSections,
+  isSpendWithoutLimit,
   WEEKLY_WINDOW_MINUTES
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
@@ -149,8 +150,8 @@ export function AccountUsageSummary({
   const display = useUsageDisplay()
   const headline = limits && getUsageHeadlineSection(limits, t)
   if (!headline || !limits || !Number.isFinite(headline.window.usedPercent)) {
-    if (limits && usedSections(limits, t).length > 0) {
-      return <AccountUsageNotChecked />
+    if (limits && !isSpendWithoutLimit(limits.extraUsage) && usedSections(limits, t).length > 0) {
+      return <AccountUsageNotChecked provider={limits.provider} />
     }
     if (limits && isClaudeAccountNotChecked(limits)) {
       return (
@@ -304,6 +305,7 @@ export function AccountCardUsage({
   provider,
   reading,
   isRefreshing,
+  paused = false,
   onRefresh,
   refreshDisabled = false,
   unreadAccountId,
@@ -313,6 +315,7 @@ export function AccountCardUsage({
   provider: 'claude' | 'codex' | 'antigravity'
   reading: ProviderRateLimits | null
   isRefreshing: boolean
+  paused?: boolean
   onRefresh?: () => void
   refreshDisabled?: boolean
   /** Local Claude account whose missing reading shows as reading or unavailable. */
@@ -393,7 +396,13 @@ export function AccountCardUsage({
           }}
         />
       ) : null}
-      {summary}
+      {paused ? (
+        <span className="flex min-w-0 max-w-full items-center opacity-60 @max-[340px]/providers:w-full">
+          {summary}
+        </span>
+      ) : (
+        summary
+      )}
     </>
   )
 }

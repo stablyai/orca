@@ -36,6 +36,8 @@ import {
   normalizeSettingsSearchQuery,
   type SettingsSearchEntry
 } from '../search/settings-search'
+import { SidebarSectionsSetting } from './SidebarSectionsSetting'
+import { AppRailExperimentalSetting } from '../../app-rail/AppRailExperimentalSetting'
 import { appStoreActions } from '@/store/actions'
 
 type AppearanceWindowSidebarSectionProps = {
@@ -78,7 +80,7 @@ export function AppearanceWindowSidebarSection({
   const statusBarTitle = t('auto.components.settings.AppearancePane.3a5d06686d', 'Status bar')
   const statusBarDescription = t(
     'auto.components.settings.AppearancePane.statusBarDescription',
-    'Choose which indicators appear in the status bar.'
+    'Choose which indicators to show.'
   )
   const statusBarKeywords = ['status bar', 'indicators']
   const statusBarSectionMatches = matchesSettingsSearch(searchQuery, {
@@ -138,6 +140,18 @@ export function AppearanceWindowSidebarSection({
       >
         <LeftSidebarAppearanceSetting settings={settings} updateSettings={updateSettings} />
       </SearchableSetting>
+
+      <SidebarSectionsSetting
+        settings={settings}
+        updateSettings={updateSettings}
+        forceVisible={forceVisiblePrimary}
+      />
+
+      <AppRailExperimentalSetting
+        settings={settings}
+        updateSettings={updateSettings}
+        forceVisible={forceVisiblePrimary}
+      />
 
       {worktreeCardStyleEntry ? (
         <WorktreeCardStyleSetting
@@ -258,14 +272,14 @@ export function AppearanceWindowSidebarSection({
               ) : null}
 
               <SearchableSetting
-                title={t('auto.components.settings.AppearancePane.e0f9902e18', 'Show tasks button')}
+                title={t('auto.components.settings.AppearancePane.e0f9902e18', 'Show Tasks button')}
                 description={sidebarEntries[0]?.description}
                 keywords={sidebarEntries[0]?.keywords}
               >
                 <SettingsSwitchRow
                   label={t(
                     'auto.components.settings.AppearancePane.e0f9902e18',
-                    'Show tasks button'
+                    'Show Tasks button'
                   )}
                   checked={settings.showTasksButton !== false}
                   onChange={() =>
@@ -277,7 +291,7 @@ export function AppearanceWindowSidebarSection({
               <SearchableSetting
                 title={t(
                   'auto.components.settings.AppearancePane.7be0027489',
-                  'Show automations button'
+                  'Show Automations button'
                 )}
                 description={sidebarEntries[1]?.description}
                 keywords={sidebarEntries[1]?.keywords}
@@ -285,7 +299,7 @@ export function AppearanceWindowSidebarSection({
                 <SettingsSwitchRow
                   label={t(
                     'auto.components.settings.AppearancePane.7be0027489',
-                    'Show automations button'
+                    'Show Automations button'
                   )}
                   checked={settings.showAutomationsButton !== false}
                   onChange={() =>
@@ -312,7 +326,7 @@ export function AppearanceWindowSidebarSection({
                   // Explain the remaining Toolbox route so hiding the shortcut cannot imply feature removal.
                   description={t(
                     'auto.components.settings.AppearancePane.61d842eca0',
-                    'Show the Orca Mobile shortcut in the sidebar. It remains available from Toolbox.'
+                    'Orca Mobile stays in Toolbox when hidden from the sidebar.'
                   )}
                   checked={settings.showMobileButton === true}
                   onChange={() =>
@@ -329,12 +343,12 @@ export function AppearanceWindowSidebarSection({
                 <SettingsSwitchRow
                   label={t(
                     'auto.components.settings.AppearancePane.showPinnedWorktreesInGroups.title',
-                    'Also show pinned worktrees in their original lists'
+                    'Keep pinned worktrees in their lists'
                   )}
                   // This opt-in duplicates pinned worktrees into natural groups while preserving Pinned.
                   description={t(
                     'auto.components.settings.AppearancePane.showPinnedWorktreesInGroups.description',
-                    'Pinned worktrees stay in Pinned and also appear in All, Project, Status, and PR.'
+                    'Show pinned worktrees in All, Project, Status and PR as well as Pinned.'
                   )}
                   checked={settings.showPinnedWorktreesInGroups === true}
                   onChange={() =>

@@ -49,6 +49,7 @@ import type { BotGroupRoomLinks } from './use-bot-group-room-links'
 import { type BotGroupTranscriptRows, useBotGroupTranscriptRows } from './bot-group-transcript-rows'
 import { botCodedText } from '../../../../shared/bots/bot-failure-copy'
 import { isQuietBotGroupWake } from '../../../../shared/bots/bot-group-quiet-wake'
+import { BotGroupLimitLine } from './BotGroupLimitLine'
 import { BotGroupPeerRequestLine } from './BotGroupPeerRequestLine'
 const noItems: never[] = []
 
@@ -100,6 +101,7 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
   line,
   detached,
   journalItems,
+  openerKeepsTurn,
   submissions,
   queued,
   roster,
@@ -114,6 +116,7 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
   isVisible
 }: BotGroupTurnProps & {
   journalItems: ReturnType<typeof readBotGroupDisplayTurn>['journalItems']
+  openerKeepsTurn: boolean
   submissions: BotGroupSession['submissions']
   queued?: boolean
   roster?: BotGroupSession['subagentRoster']
@@ -327,6 +330,10 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
   if (quiet) {
     return null
   }
+  // The post that opened this turn shows its end and reply.
+  if (openerKeepsTurn && !working) {
+    return line ? <BotGroupPeerRequestLine message={line} /> : null
+  }
   return (
     <BotGroupTranscriptOwner
       context={files}
@@ -335,7 +342,6 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
       isVisible={isVisible}
     >
       {line ? <BotGroupPeerRequestLine message={line} /> : null}
-      {/* File links open on the member's host; room links go to the room. */}
       <NativeChatLinkProviders links={{ onLinkClick, openFile }}>
         <section
           data-group-turn={turn.operationId}
@@ -396,6 +402,7 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
               <NativeChatTranscriptRowStack slots={rows} context={context} />
             </NativeChatReplyBotContext>
           </NativeChatBotAnswerContext>
+          <BotGroupLimitLine hostId={hostId} sessionId={turn.sessionId} items={items} />
         </section>
       </NativeChatLinkProviders>
     </BotGroupTranscriptOwner>

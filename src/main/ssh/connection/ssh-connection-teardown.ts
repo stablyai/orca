@@ -106,6 +106,9 @@ export abstract class SshConnectionTeardown extends SshConnectionBase {
     this.systemSshResolvedConfig = null
     this.systemSshControlMasterDisabledForSession = false
     this.systemSshGssapiOnlyForSession = false
+    this.systemSshPath = null
+    void this.systemSshAskpassBridge?.dispose()
+    this.systemSshAskpassBridge = null
     this.useSystemSshTransport = false
   }
 
