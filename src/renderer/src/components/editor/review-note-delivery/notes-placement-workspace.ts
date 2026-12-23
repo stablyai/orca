@@ -1,6 +1,10 @@
 import { createContext, useContext, useMemo } from 'react'
 import { canLaunchSourceControlSectionAgentInPlace } from '@/components/right-sidebar/source-control/ai/section-agent-placement'
-import { notePathFromWorkspace } from '@/lib/agent-session/messaging/note-path-from-workspace'
+import {
+  getLocalWslDropTarget,
+  toLocalWslDropPath
+} from '@/components/terminal-pane/input/file-drop/terminal-drop-local-wsl'
+import { joinHostRelativeFilePath } from '@/lib/path'
 import { recomputeOn } from '@/lib/recompute-on'
 import { useAppStore } from '@/store/index'
 import { editorTabWorkspace } from '@/store/slices/editor/tabs/workspace-editor-files'
@@ -25,14 +29,22 @@ function resolveNotesPlacement(
   }
   const repoPath = selectKnownWorktreeById(state, worktreeId)?.path
   const workspacePath = selectKnownWorktreeById(state, placementWorkspaceId)?.path
-  return repoPath &&
-    workspacePath &&
-    canLaunchSourceControlSectionAgentInPlace(state, worktreeId, placementWorkspaceId)
-    ? {
-        workspaceId: placementWorkspaceId,
-        toAgentPath: (filePath) => notePathFromWorkspace(workspacePath, repoPath, filePath)
-      }
-    : null
+  if (
+    !repoPath ||
+    !workspacePath ||
+    !canLaunchSourceControlSectionAgentInPlace(state, worktreeId, placementWorkspaceId)
+  ) {
+    return null
+  }
+  const wslTarget = getLocalWslDropTarget(state, placementWorkspaceId, workspacePath)
+  return {
+    workspaceId: placementWorkspaceId,
+    // Absolute, because agents listed here can run in the folder or in one of its repos.
+    toAgentPath: (filePath) => {
+      const path = joinHostRelativeFilePath(repoPath, filePath)
+      return wslTarget ? toLocalWslDropPath(path, wslTarget) : path
+    }
+  }
 }
 
 /** Resolved on each open, and kept while closing so its agents stay listed through the exit. */
