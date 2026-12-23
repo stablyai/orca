@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ComponentProps } from 'react'
-import { View } from 'react-native'
+import { useWindowDimensions, View } from 'react-native'
 import { translate } from '../i18n/mobile-i18n'
 import type { BridgeBrowserViewEnding } from '../mobile-web-shell/bridge/native-capabilities/bridge-browser-verbs'
 import { useShellLocalBrowser } from '../platform/shell-local-browser'
@@ -9,6 +9,7 @@ import { isBlankBrowserUrl, isPhoneDrawableBrowserUrl } from './pane-view/browse
 import type { BrowserResumeHandoff } from './pane-view/use-browser-resume-handoff'
 import { mobileBrowserPaneStylesSheet } from './pane-view/mobile-browser-pane-styles'
 import { useThemedStyles } from '../theme/themed-styles'
+import { getResponsiveLayoutMetrics } from '../layout/responsive-layout-metrics'
 import {
   getInitialMobileBrowserViewMode,
   saveMobileBrowserViewMode
@@ -37,6 +38,11 @@ function failureMessage(error: unknown): string {
 /** Draws pages on the phone when the browser settings say so and it can, and streams the host's browser otherwise. */
 export function MobileBrowserSurface({ hostId, ...paneProps }: Props): React.JSX.Element {
   const { client, worktreeId, tab, onToast } = paneProps
+  const windowDimensions = useWindowDimensions()
+  const isTablet = getResponsiveLayoutMetrics(
+    windowDimensions.width,
+    windowDimensions.height
+  ).isTabletLayout
   const mobileBrowserPaneStyles = useThemedStyles(mobileBrowserPaneStylesSheet)
   const localPossible = canRenderBrowserLocally(client)
   // A page served into the app shell cannot host native views, so it asks the shell to draw them.
@@ -74,7 +80,7 @@ export function MobileBrowserSurface({ hostId, ...paneProps }: Props): React.JSX
   const tunnel = useMobileBrowserLocalTunnel(client, hostId, worktreeId, mode === 'host')
   // The streamed pane and the drawn tab share the page's desktop or mobile layout.
   const viewMode = (): ReturnType<typeof getInitialMobileBrowserViewMode> =>
-    getInitialMobileBrowserViewMode(worktreeId, tab.browserPageId, tab.url)
+    getInitialMobileBrowserViewMode(worktreeId, tab.browserPageId, tab.url, { isTablet })
 
   const choose = (next: MobileBrowserDrawing): void => {
     if (next === 'stream' && mode !== 'stream') {

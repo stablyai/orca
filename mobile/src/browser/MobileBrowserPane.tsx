@@ -236,14 +236,20 @@ export function MobileBrowserPane({
     zoomRef
   })
 
-  const navigateTo = useCallback(
-    async (url: string) => {
+  const navigateHost = useCallback(
+    (url: string) => {
       cancelGestureRef.current()
-      const settled = await sendBrowserRequest(
+      return sendBrowserRequest(
         async (rpc, page, options) =>
           browserNavigate.interpret(await browserNavigate.request(rpc, { ...page, url }, options)),
         { showBusy: true, timeoutMs: 30_000 }
       )
+    },
+    [sendBrowserRequest]
+  )
+  const navigateTo = useCallback(
+    async (url: string) => {
+      const settled = await navigateHost(url)
       if (settled?.url !== undefined) {
         setAddressValue(displayBrowserUrl(settled.url))
         lastZoomResetUrlRef.current = settled.url
@@ -251,7 +257,12 @@ export function MobileBrowserPane({
       }
       return settled !== null
     },
-    [resetBrowserZoomState, sendBrowserRequest]
+    [navigateHost, resetBrowserZoomState]
+  )
+  // The handoff leaves the address and zoom to the tab's new URL, which spares a draft typed while it waited.
+  const navigateHandoff = useCallback(
+    async (url: string) => (await navigateHost(url)) !== null,
+    [navigateHost]
   )
 
   useBrowserResumeHandoff({
@@ -259,7 +270,7 @@ export function MobileBrowserPane({
     pageId: tab.browserPageId,
     tabUrl: tab.url,
     handoff: resumeHandoff,
-    navigateTo,
+    navigateTo: navigateHandoff,
     onResumed
   })
 
