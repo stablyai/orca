@@ -223,6 +223,7 @@ export const SendNotesButton = React.forwardRef<HTMLButtonElement, SendNotesButt
     const tier = tierProp ?? slot?.tier ?? 'full'
     const name = sendNotesAccessibleName(t, count, noun)
     const isDisabled = Boolean(disabled) || sending
+    const showDisabledReason = isDisabled && Boolean(disabledReason)
     const button = (
       <Button
         ref={ref}
@@ -232,16 +233,22 @@ export const SendNotesButton = React.forwardRef<HTMLButtonElement, SendNotesButt
         className={flush ? '-my-0.5' : undefined}
         disabled={isDisabled}
         aria-label={sending ? t('components.notes.sendButton.sending', 'Sending…') : name}
+        aria-description={showDisabledReason ? disabledReason : undefined}
         {...props}
       >
         <SendNotesFaceContent face={{ count, noun, size, sending, chevron }} tier={tier} />
       </Button>
     )
-    const showDisabledReason = isDisabled && Boolean(disabledReason)
     return (
       <Tooltip>
         <TooltipTrigger asChild>
-          {showDisabledReason ? <span className="inline-flex">{button}</span> : button}
+          {showDisabledReason ? (
+            <span className="inline-flex" aria-disabled>
+              {button}
+            </span>
+          ) : (
+            button
+          )}
         </TooltipTrigger>
         {!sending ? (
           <TooltipContent side="bottom" sideOffset={6}>

@@ -124,7 +124,10 @@ export function PRCommentsList(
               <>
                 <Tooltip>
                   <TooltipTrigger asChild>
-                    <span className="inline-flex">
+                    <span
+                      className="inline-flex"
+                      aria-disabled={commentsLoading || resolveCommentsWithAIDisabled || undefined}
+                    >
                       <Button
                         type="button"
                         variant="ghost"
@@ -135,6 +138,11 @@ export function PRCommentsList(
                           'Send unresolved {{value0}} comments',
                           { value0: reviewKind }
                         )}
+                        aria-description={
+                          resolveCommentsWithAIDisabled
+                            ? resolveCommentsWithAIDisabledReason
+                            : undefined
+                        }
                         disabled={commentsLoading || resolveCommentsWithAIDisabled}
                         onClick={() => onResolveSelectedCommentsWithAI?.(selectableGroups)}
                       >
@@ -215,7 +223,7 @@ export function PRCommentsList(
             {onAddComment && !isAddingComment && (
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <span className="inline-flex">
+                  <span className="inline-flex" aria-disabled={commentsDisabled || undefined}>
                     <Button
                       type="button"
                       variant="ghost"
@@ -231,6 +239,7 @@ export function PRCommentsList(
                               'Add comment'
                             )
                       }
+                      aria-description={commentsDisabled ? commentsDisabledReason : undefined}
                       disabled={commentsDisabled}
                       className="text-muted-foreground hover:text-foreground"
                       onClick={startAddComment}
