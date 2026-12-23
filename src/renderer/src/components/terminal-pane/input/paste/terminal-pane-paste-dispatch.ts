@@ -84,7 +84,6 @@ export async function pasteTextIntoTerminalPane({
     target: { kind: 'terminal', paneId: pane.id, leafId: pane.leafId, ptyId, runtime },
     forceBracketedPaste: planOptions?.forceBracketedPaste,
     forceBracketedPasteForMultiline: planOptions?.forceBracketedPasteForMultiline,
-    liveAgentOwnsPane: planOptions?.liveAgentOwnsPane,
     windowsInputRecordNewline: planOptions?.windowsInputRecordNewline,
     terminalBracketedPasteMode: pane.terminal.modes?.bracketedPasteMode === true
   })
@@ -92,7 +91,10 @@ export async function pasteTextIntoTerminalPane({
   const isHolding = (): boolean => transport?.isHoldingInput?.() === true
   return executeTerminalPastePlan(plan, {
     pasteText: (pasteText, pasteOptions) =>
-      pasteTerminalText(pane.terminal, pasteText, pasteOptions),
+      pasteTerminalText(pane.terminal, pasteText, {
+        ...pasteOptions,
+        liveAgentOwnsPane: planOptions?.liveAgentOwnsPane
+      }),
     writePty:
       ptyId !== null && !isHolding()
         ? (data, signal) => writeTerminalPastePtyInput(transport, data, inputKind, signal)

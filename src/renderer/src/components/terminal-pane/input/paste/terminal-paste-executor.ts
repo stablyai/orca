@@ -72,7 +72,6 @@ async function executeTerminalPastePlanNow(
     const pasteResult = await runTerminalPasteOperationWithTimeout(() => {
       return pasteText(plan.payload.plainText, {
         forceBracketedPaste: plan.mode === 'bracketed-terminal',
-        liveAgentOwnsPane: plan.liveAgentOwnsPane,
         ...(plan.windowsInputRecordNewline
           ? { windowsInputRecordNewline: plan.windowsInputRecordNewline }
           : {})

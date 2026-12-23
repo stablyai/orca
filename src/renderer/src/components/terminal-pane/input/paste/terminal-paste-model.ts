@@ -42,7 +42,6 @@ export type TerminalPastePlan = {
   runtimeKey: string
   maxChunkBytes?: number
   bracketed: boolean
-  liveAgentOwnsPane?: boolean
   redactedDiagnostic: string
   rejectReason?: TerminalPasteExecutionReason
 }
