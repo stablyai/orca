@@ -27,6 +27,13 @@ export type {
 // A stalled host never holds a message back: past this, the turn goes without a note.
 export const BOT_WORK_NOTE_TIMEOUT_MS = 1_500
 
+/** Applied once a worker is read, with the Dispatch it now resolves to (a follow-up's) and the one its row stored. */
+export type BotWorkKeepRead = (
+  address: BotWorkAddress,
+  resolvedDispatchId: string,
+  storedDispatchId: string
+) => boolean
+
 export class BotWorkRecord {
   // Each session's current turn, as its handover named it; cleared when the turn ends.
   private readonly turns = new Map<string, Promise<BotTurnAddress | null>>()
@@ -137,7 +144,8 @@ export class BotWorkRecord {
   private async listRows(
     botId: string,
     mode: BotWorkReadMode,
-    keep?: (address: BotWorkAddress, dispatchId: string) => boolean
+    keep?: (address: BotWorkAddress, dispatchId: string) => boolean,
+    keepRead?: BotWorkKeepRead
   ): Promise<BotWorkerSummary[]> {
     const live = await this.deps.store().liveRows(botId)
     const rows = keep ? live.filter((row) => keep(row.address, row.dispatchId)) : live
@@ -178,6 +186,12 @@ export class BotWorkRecord {
         continue
       }
       const { row, worker, workspace: found } = ordered[i]
+      if (
+        keepRead &&
+        !keepRead(row.address, worker?.dispatchId ?? row.dispatchId, row.dispatchId)
+      ) {
+        continue
+      }
       // A chat's own name; a connector conversation's only when its connector asked.
       const linked =
         row.askedInApp && row.address.source !== 'chat'
@@ -219,9 +233,10 @@ export class BotWorkRecord {
    *  skipping remote workspace RPCs and workspaces of rows active-work never shows. */
   listActive(
     botId: string,
-    keep?: (address: BotWorkAddress, dispatchId: string) => boolean
+    keep?: (address: BotWorkAddress, dispatchId: string) => boolean,
+    keepRead?: BotWorkKeepRead
   ): Promise<BotWorkerSummary[]> {
-    return this.listRows(botId, 'active', keep)
+    return this.listRows(botId, 'active', keep, keepRead)
   }
 
   /** The pull requests a conversation's live work opened, as its workspaces' rows show them; read

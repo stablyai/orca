@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { BotAgent } from '../../shared/bot-types'
 import { OWNER_ACTS_FOR } from '../../shared/bots/bot-acts-for'
@@ -99,15 +99,22 @@ const runtime = () =>
     botWork: {
       listActive: async (
         _botId: string,
-        keep?: (address: BotWorkAddress, dispatchId: string) => boolean
+        keep?: (address: BotWorkAddress, dispatchId: string) => boolean,
+        keepRead?: (address: BotWorkAddress, resolved: string, stored: string) => boolean
       ) =>
         workers
-          .filter(({ address, summary }) => !keep || keep(address, summary.dispatchId))
+          .filter(({ address, summary, stored }) => {
+            const storedId = stored ?? summary.dispatchId
+            return (
+              (!keep || keep(address, storedId)) &&
+              (!keepRead || keepRead(address, summary.dispatchId, storedId))
+            )
+          })
           .map(({ summary }) => summary)
     }
   }) as never
 
-let workers: { address: BotWorkAddress; summary: BotWorkerSummary }[] = []
+let workers: { address: BotWorkAddress; summary: BotWorkerSummary; stored?: string }[] = []
 // Item title -> the dispatch it links, as the item views report it.
 let dispatchLinks: Record<string, string> = {}
 const worker = (chatId: string, title: string) => ({
@@ -358,4 +365,45 @@ it('keeps, for an own chat, a worker another chat started when it is linked to o
   const own = await turnText(OWNER_CHAT, undefined, { chatContext: 'own' })
   expect(own).toContain('Linked worker')
   expect(own).not.toContain('Stranger')
+})
+
+describe('an own chat keeps the workers linked to its items', () => {
+  const addItems = (count: number, status: 'working' | 'planned', prefix: string) => {
+    for (let n = 0; n < count; n++) {
+      items.add(
+        {
+          ownerBotId: BOT,
+          chatId: OWNER_CHAT,
+          source: { kind: 'home', title: null },
+          actsForAccounts: null,
+          title: `${prefix} ${n}`,
+          status,
+          links: []
+        },
+        { kind: 'bot', botId: BOT, chatId: OWNER_CHAT }
+      )
+    }
+  }
+
+  it('through a Planned item', async () => {
+    addItems(1, 'planned', 'Parked')
+    workers = [worker(OTHER_OWNER_CHAT, 'Parked worker')]
+    dispatchLinks = { 'Parked 0': 'dispatch-Parked worker' }
+    expect(await turnText(OWNER_CHAT, undefined, { chatContext: 'own' })).toContain('Parked worker')
+  })
+
+  it('through an item past the first page of reads', async () => {
+    // 101 working items: the linked one is the oldest, past a 100-item page and the 12-row read.
+    addItems(101, 'working', 'Busy')
+    workers = [worker(OTHER_OWNER_CHAT, 'Deep worker')]
+    dispatchLinks = { 'Busy 0': 'dispatch-Deep worker' }
+    expect(await turnText(OWNER_CHAT, undefined, { chatContext: 'own' })).toContain('Deep worker')
+  })
+
+  it('when the item links a follow-up and the row stored the first Dispatch', async () => {
+    addItems(13, 'working', 'Newer')
+    workers = [{ ...worker(OTHER_OWNER_CHAT, 'Followed up'), stored: 'dispatch-first' }]
+    dispatchLinks = { 'Newer 0': 'dispatch-Followed up' }
+    expect(await turnText(OWNER_CHAT, undefined, { chatContext: 'own' })).toContain('Followed up')
+  })
 })

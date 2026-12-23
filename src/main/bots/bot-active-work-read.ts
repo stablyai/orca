@@ -8,7 +8,6 @@ import {
 } from '../../shared/bots/bot-items'
 import { botItemStaleDays } from '../../shared/bots/bot-item-groups'
 import { BoundedMap } from '../../shared/collections/bounded-map'
-import type { BotAgent } from '../../shared/bot-types'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { type BotActiveWorkSection, botActiveWorkSection } from './bot-active-work'
 import type {

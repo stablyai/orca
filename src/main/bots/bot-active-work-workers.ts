@@ -17,7 +17,8 @@ const startedIn =
     address.source === 'chat' &&
     (chatIds.includes(address.externalId) || chatIds.includes(chatRoot(address.externalId)))
 
-/** The workers linked (as first linked, or as latest) to the open items of `chatIds`' chats. */
+/** The workers linked (as first linked, or as latest) to the open items of `chatIds`' chats: every
+ *  open status, Planned included, each read to its end. */
 async function linkedDispatches(
   runtime: OrcaRuntimeService,
   botId: string,
@@ -25,23 +26,32 @@ async function linkedDispatches(
   chatIds: readonly string[]
 ): Promise<Set<string>> {
   const linked = new Set<string>()
-  for (const status of ['working', 'waiting', 'needs_you'] as const) {
-    const { items } = await runtime.botItems.store().list({
-      botId,
-      statuses: [status],
-      ...botItemListScope(access),
-      chatIds,
-      viaHandoff: true,
-      limit: PAGE,
-      skipCounts: true
-    })
-    for (const view of await runtime.botItems.views(items)) {
-      for (const link of view.links) {
-        if (link.kind === 'dispatch') {
-          linked.add(link.ref)
-          linked.add(link.latest ?? link.ref)
+  for (const status of ['working', 'waiting', 'needs_you', 'planned'] as const) {
+    let cursor: { at: number; number: number } | undefined
+    for (;;) {
+      const { items } = await runtime.botItems.store().list({
+        botId,
+        statuses: [status],
+        ...botItemListScope(access),
+        chatIds,
+        viaHandoff: true,
+        limit: PAGE,
+        skipCounts: true,
+        ...(cursor ? { cursor } : {})
+      })
+      for (const view of await runtime.botItems.views(items)) {
+        for (const link of view.links) {
+          if (link.kind === 'dispatch') {
+            linked.add(link.ref)
+            linked.add(link.latest ?? link.ref)
+          }
         }
       }
+      const last = items.at(-1)
+      if (items.length < PAGE || !last) {
+        break
+      }
+      cursor = { at: last.lastActivityAt, number: last.number }
     }
   }
   return linked
@@ -63,8 +73,11 @@ export async function activeWorkersOf(
   }
   const started = startedIn(chatIds)
   const linked = await linkedDispatches(runtime, botId, scope.items, chatIds)
+  // A linked worker's row may store the Dispatch its lineage began with while the item links a
+  // follow-up, so with any link to match every row is read and matched by what it resolves to.
   return runtime.botWork.listActive(
     botId,
-    (address, dispatchId) => started(address) || linked.has(dispatchId)
+    linked.size > 0 ? undefined : (address) => started(address),
+    (address, resolved, stored) => started(address) || linked.has(resolved) || linked.has(stored)
   )
 }
