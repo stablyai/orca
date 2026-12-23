@@ -24,8 +24,12 @@ import {
 } from '../../external-editors/external-editor-launch'
 import { resolveRemoteSshEditorLaunchSpec } from '../../external-editors/remote-ssh-editor-launch'
 import { resolveOpenInEditorCommand } from '../../external-editors/open-in-editor-command'
-import { openPathInDefaultApp } from '../../external-editors/default-app-location-open'
+import {
+  openInDefaultCodeEditor,
+  openPathInDefaultApp
+} from '../../external-editors/default-app-location-open'
 import { registerForwardedUrlOpenHandler } from './forwarded-url-open-handler'
+import { safeMailtoUrl } from './safe-mailto-url'
 import { toSshExecutionHostId } from '../../../shared/execution-host/execution-host'
 import {
   isEditorSshHostForOwner,
@@ -114,8 +118,9 @@ async function openInExternalEditor(
 
 /**
  * Open a linked file with the OS default app unless that would run it. Launchable binaries and
- * bundles are revealed; launchable text (scripts) is revealed too, or with `textInEditor` left to
- * the caller to show in Orca. Main decides; the renderer only learns the outcome.
+ * bundles are revealed; launchable text (scripts) opens only in a known editor and is
+ * otherwise revealed, or with `textInEditor` left to the caller to show in Orca. Main decides; the
+ * renderer only learns the outcome.
  */
 async function openWithSystemDefault(
   store: ShellHandlerStore,
@@ -131,8 +136,13 @@ async function openWithSystemDefault(
   }
   try {
     const action = await inspectLinkedFile(target.path)
-    if (action === 'view-as-text' && textInEditor) {
-      return 'open-in-editor'
+    if (action === 'view-as-text') {
+      if (textInEditor) {
+        return 'open-in-editor'
+      }
+      if (await openInDefaultCodeEditor(target.path, location)) {
+        return 'opened'
+      }
     }
     if (action !== 'open') {
       shell.showItemInFolder(target.path)
@@ -185,6 +195,11 @@ export function registerShellHandlers(
     }
 
     return shell.openExternal(parsed.toString())
+  })
+
+  ipc.handle('shell:openMailto', (_event, rawUrl: string) => {
+    const url = safeMailtoUrl(rawUrl)
+    return url ? shell.openExternal(url) : undefined
   })
 
   ipc.handle(

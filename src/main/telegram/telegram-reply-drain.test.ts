@@ -47,11 +47,16 @@ import { continuationEnvelopeOf } from '../native-chat/agent-session-wire/recove
 import Database from '../sqlite/sync-database'
 import { FakeTelegramServer } from './__tests__/fake-telegram-server'
 import { TelegramBotApiClient } from './telegram-bot-api'
-import { TelegramBridge, telegramReplyAccount } from './telegram-bridge'
-import { TelegramTurnSlots, type TurnSlot } from './telegram-bridge-slots'
+import { TelegramBridge } from './telegram-bridge'
+import { telegramReplyAccount } from './telegram-bridge-delivery'
+import { createTelegramTurnUi, finishTelegramTurns } from './telegram-bridge-slots'
 import { prepareInboundTelegramText } from './telegram-media'
 import { TelegramRecentContext } from './telegram-recent-context'
-import { drainTelegramOutboxForBot, TelegramAnswerProgress } from './telegram-reply-drain'
+import {
+  drainTelegramOutboxForBot,
+  TelegramAnswerProgress,
+  type TelegramFinishedSlot
+} from './telegram-reply-drain'
 import { TelegramRouter } from './telegram-router'
 import { TelegramStateStore } from './telegram-state-store'
 
@@ -99,14 +104,14 @@ function row(
   }
 }
 
-function replyTarget(params: unknown): number | undefined {
-  return typeof params === 'object' &&
-    params !== null &&
-    'message_id' in params &&
-    typeof params.message_id === 'number'
-    ? params.message_id
+const groupSlot = (id: number): TelegramFinishedSlot => ({
+  startedAt: NOW,
+  meta: { replyToMessageId: id }
+})
+const replyTarget = (p: unknown): number | undefined =>
+  typeof p === 'object' && p !== null && 'message_id' in p && typeof p.message_id === 'number'
+    ? p.message_id
     : undefined
-}
 
 /** Owed rows in delivery id order, paged as the journal pages them. */
 function memoryJournal(rows: JournalConnectorReplyRow[]) {
@@ -129,11 +134,7 @@ function memoryJournal(rows: JournalConnectorReplyRow[]) {
 
 describe('Telegram reply drain', () => {
   const cleanups: (() => Promise<void> | void)[] = []
-  afterEach(async () => {
-    for (const cleanup of cleanups.splice(0)) {
-      await cleanup()
-    }
-  })
+  afterEach(() => Promise.all(cleanups.splice(0).map((fn) => fn())).then(() => undefined))
 
   async function harness() {
     const fake = new FakeTelegramServer()
@@ -154,18 +155,20 @@ describe('Telegram reply drain', () => {
           text: String(c.body.text ?? ''),
           replyTo: replyTarget(c.body.reply_parameters)
         }))
-    return { fake, client, stateStore, posts }
+    const calls = (method: string) => fake.recordedCalls.filter((c) => c.method === method)
+    return { fake, client, stateStore, posts, calls }
   }
 
-  function drain(
+  const drain = (
     h: Awaited<ReturnType<typeof harness>>,
     journal: ConnectorReplyJournal,
     extra: {
       progress?: TelegramAnswerProgress
-      finishSlot?: (id: string, count: number) => Promise<TurnSlot | undefined>
+      finishSlot?: (id: string, count: number) => Promise<TelegramFinishedSlot | undefined>
+      onRetryAfter?: (delayMs: number) => void
     } = {}
-  ) {
-    return drainTelegramOutboxForBot({
+  ) =>
+    drainTelegramOutboxForBot({
       journal,
       telegramBotId: BOT_ID,
       client: h.client,
@@ -173,10 +176,9 @@ describe('Telegram reply drain', () => {
       getBot: () => bot,
       finishSlot: extra.finishSlot ?? (async () => undefined),
       progress: extra.progress ?? new TelegramAnswerProgress(),
-      onRetryAfter: () => {},
+      onRetryAfter: extra.onRetryAfter ?? (() => {}),
       now: () => NOW
     })
-  }
 
   it('posts an answer whose rows span pages once, and every page’s answers', async () => {
     const h = await harness()
@@ -216,14 +218,7 @@ describe('Telegram reply drain', () => {
 
   it('after a failed send, retries to the same message without closing another message’s status', async () => {
     const h = await harness()
-    const slots: TurnSlot[] = [10, 11].map((replyToMessageId) => ({
-      shortTurnId: `t${replyToMessageId}`,
-      target: { telegramBotId: BOT_ID, chatId: -100500, kind: 'chain', rootMessageId: 40 },
-      replyToMessageId,
-      lastEditedAt: NOW,
-      startedAt: NOW,
-      active: true
-    }))
+    const slots = [10, 11].map(groupSlot)
     const finishSlot = async () => slots.shift()
     const progress = new TelegramAnswerProgress()
     h.fake.injectNextError(TOKEN, 'sendMessage', {
@@ -236,7 +231,7 @@ describe('Telegram reply drain', () => {
     expect(m.sentIds).toEqual([])
     await drain(h, m.journal, { progress, finishSlot })
     expect(h.posts().map((p) => p.replyTo)).toEqual([10, 10])
-    expect(slots.map((s) => s.replyToMessageId)).toEqual([11])
+    expect(slots.map((s) => s.meta.replyToMessageId)).toEqual([11])
     expect(m.sentIds).toEqual(['d-1'])
   })
 
@@ -250,13 +245,18 @@ describe('Telegram reply drain', () => {
       kind: 'chain' as const,
       rootMessageId: 40
     }
-    const slots = new TelegramTurnSlots(h.stateStore, () => NOW)
-    cleanups.push(() => slots.clearBot())
-    const finishSlot = (id: string, count: number) => slots.finishOldest(h.client, id, count)
-
-    // User sends two DM messages before the first answer arrives; neither status nor answers quote.
-    await slots.open(h.client, dmTarget, DM, 10)
-    await slots.open(h.client, dmTarget, DM, 11)
+    const slots = createTelegramTurnUi({ stateStore: h.stateStore, now: () => NOW })
+    cleanups.push(() => slots.clearAccount())
+    const finishSlot = (id: string, n: number) => finishTelegramTurns(slots, id, n)
+    const open = (t: typeof dmTarget | typeof groupTarget, extId: string, msgId: number) =>
+      slots.open({
+        accountId: BOT_ID,
+        externalId: extId,
+        deliveryId: `d-${msgId}`,
+        meta: { client: h.client, target: t, replyToMessageId: msgId }
+      })
+    await open(dmTarget, DM, 10)
+    await open(dmTarget, DM, 11)
     const para = (tag: string) => `${tag} ${'word '.repeat(700)}`.trim()
     const multiChunk = [para('one'), para('two')].join('\n\n')
     const longDoc = 'Long report line.\n\n'.repeat(700)
@@ -330,8 +330,8 @@ describe('Telegram reply drain', () => {
 
     // Group: status, first chunk only, reply.md, restarted chain fallback, and notices keep quotes.
     const beforeGroup = h.fake.recordedCalls.length
-    await slots.open(h.client, groupTarget, GROUP, 55)
-    await slots.open(h.client, groupTarget, GROUP, 56)
+    await open(groupTarget, GROUP, 55)
+    await open(groupTarget, GROUP, 56)
     const groupJournal = memoryJournal([
       row('d-g-1', 'a-g-1', multiChunk, GROUP),
       row('d-g-2', 'a-g-2', longDoc, GROUP),
@@ -412,6 +412,64 @@ describe('Telegram reply drain', () => {
     expect(starts).toEqual(['alpha', 'bravo', 'charlie'])
     expect(h.posts().every((p) => p.replyTo === undefined)).toBe(true)
     expect(m.sentIds).toEqual(['d-1'])
+  })
+
+  const longParas = ['alpha', 'bravo', 'charlie', 'delta'].map((t) => `${t}${' word'.repeat(700)}`)
+  const longProse = longParas.join('\n\n')
+  const longChunks = [...longParas.slice(0, 3), `${longParas[3]!}\n\n<i>Scout · 1s</i>`]
+  const tdlibNoDocs = 'Bad Request: not enough rights to send documents to the chat'
+  const rejectDoc = (h: Awaited<ReturnType<typeof harness>>, status: number, description: string) =>
+    h.fake.injectNextError(TOKEN, 'sendDocument', { status, errorCode: status, description })
+  const expectFallback = (h: Awaited<ReturnType<typeof harness>>, sentIds: string[]) => {
+    const msgs = h
+      .calls('sendMessage')
+      .map((c) => [c.body.text, replyTarget(c.body.reply_parameters)])
+    expect([h.calls('sendDocument').length, sentIds]).toEqual([1, ['d-1']])
+    expect(msgs).toEqual(longChunks.map((text, i) => [text, i === 0 ? 55 : undefined]))
+  }
+
+  it.each([
+    [400, tdlibNoDocs],
+    [400, 'Bad Request: CHAT_SEND_DOCS_FORBIDDEN'],
+    [403, 'Forbidden: CHAT_SEND_MEDIA_FORBIDDEN']
+  ])('falls back to text chunks when reply.md is refused (%i %s)', async (status, description) => {
+    const h = await harness()
+    rejectDoc(h, status, description)
+    const m = memoryJournal([row('d-1', 'a-1', longProse, GROUP)])
+    expect(await drain(h, m.journal, { finishSlot: async () => groupSlot(55) })).toBe(true)
+    expectFallback(h, m.sentIds)
+  })
+
+  it('resumes chunked text fallback after a mid-stream failure without retrying reply.md', async () => {
+    const h = await harness()
+    rejectDoc(h, 400, tdlibNoDocs)
+    let attempts = 0
+    const origSend = h.client.sendMessageWithHtmlFallback.bind(h.client)
+    h.client.sendMessageWithHtmlFallback = async (p) =>
+      ++attempts === 3 ? Promise.reject(new Error('socket hang up')) : origSend(p)
+    const slots = [groupSlot(55)]
+    const opts = { progress: new TelegramAnswerProgress(), finishSlot: async () => slots.shift() }
+    const m = memoryJournal([row('d-1', 'a-1', longProse, GROUP)])
+    await drain(h, m.journal, opts)
+    expect(m.sentIds).toEqual([])
+    await drain(h, m.journal, opts)
+    expectFallback(h, m.sentIds)
+  })
+
+  it('keeps non-rights 400 permanent and leaves file-allowing groups on reply.md', async () => {
+    const h = await harness()
+    const retries: number[] = []
+    rejectDoc(h, 400, 'Bad Request: chat not found')
+    const m = memoryJournal(['1', '2'].map((n) => row(`d-${n}`, `a-${n}`, longProse, GROUP)))
+    const onRetryAfter = (ms: number) => retries.push(ms)
+    await drain(h, m.journal, { finishSlot: async () => groupSlot(55), onRetryAfter })
+    const docs = h.calls('sendDocument')
+    const raw = docs[1]!.rawBody?.toString('utf8') ?? ''
+    expect([docs.length, h.calls('sendMessage').length, retries.length]).toEqual([2, 0, 0])
+    expect(raw).toMatch(/alpha word[\s\S]*<i>Scout · 1s<\/i>/)
+    expect(raw).toContain('filename="reply.md"')
+    expect(raw).toContain('"message_id":55')
+    expect(m.sentIds).toEqual(['d-1', 'd-2'])
   })
 
   it('posts nothing for a deliberate silence, and marks it sent', async () => {

@@ -10,7 +10,7 @@ export const getInputPaneSearchEntries = createLocalizedCatalog(() => [
     ),
     description: translate(
       'auto.components.settings.input.search.874d88f4a6',
-      'Enabled by default on Linux and macOS. Linux uses the system selection clipboard; other platforms use a private buffer.'
+      'Uses the Linux selection clipboard or a private buffer elsewhere. On by default on Linux and macOS.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.input.search.b51d47ceb7', 'input'),

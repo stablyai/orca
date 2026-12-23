@@ -1,4 +1,4 @@
-import type { PtySpawnSizeSeed } from '../spawn/spawn-options-assembly'
+import type { PtySpawnSizeSeed } from '../spawn/spawn-size-seed'
 import type { TerminalMcpPaneLaunch } from '../../../mcp-servers/terminal/terminal-mcp-launch'
 import type { StartupCwdFallback } from '../../../../shared/shell/launch/startup-cwd-fallback'
 import type { PtyRegistrationClaim } from '../../../runtime/terminal/records/runtime-terminal-state-records'
@@ -105,13 +105,16 @@ export type PtyIpcSpawnState = {
   selectedCodexHomePath: string | null
   spawnEnv: Record<string, string> | undefined
   spawnOptions: PtySpawnOptions
+  applyTeamRules?: (spawnOptions: PtySpawnOptions) => void
   combinedEnvToDelete: string[] | undefined
   skipCodexHomeEnv: boolean
   stripInheritedOrcaCodexHome: boolean
+  validateCodexResumeDispatch?: () => void
   codexResumeHomeSelected: boolean
   provisionalPtySize: PtySpawnSizeSeed | undefined
   initiallyHidden: boolean
   preSpawnHiddenMarkId: string | null
+  deferredStartupPromise?: Promise<void>
 }
 
 export function createPtyIpcSpawnState(
