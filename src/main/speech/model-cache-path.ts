@@ -110,6 +110,7 @@ function migrateModel(
   const temporary = join(targetDir, `.${model.id}.migration.partial`)
   const target = join(targetDir, model.id)
   const publication = new PrioritySemaphore(1)
+  let requested = false
   let published = false
   let restoredCurrent = false
 
@@ -183,13 +184,18 @@ function migrateModel(
   }
 
   return {
-    ready: ready.promise,
+    wait() {
+      requested = true
+      return ready.promise
+    },
     get restoredCurrent() {
       return restoredCurrent && !signal.aborted
     },
     beginDownload() {
       restoredCurrent = false
-      ready.resolve()
+    },
+    get requested() {
+      return requested
     },
     async run() {
       try {
@@ -217,11 +223,13 @@ function migrateModel(
         })
       }
     },
-    install(owner: AbortSignal, swap: () => Promise<void>) {
+    install(owner: AbortSignal, swap: () => Promise<void>, settled: Promise<void>) {
       return publish(owner, async () => {
         try {
           await swap()
           controller.abort()
+          // The manager replaces the downloading snapshot only after this swap returns.
+          ready.resolve(settled)
         } catch (error) {
           // Rollback can also fail, leaving the verified model only in .previous.
           restoredCurrent &&=
@@ -252,14 +260,29 @@ export function migrateSpeechModelCacheIfNeeded(
 
   // Only import supported model files, never obsolete archives, partials or rollback directories.
   const models = [SILERO_VAD_MODEL, ...SPEECH_MODEL_CATALOG.filter(isLocalSpeechModel)]
-  const entries = new Map(
-    models.map((model) => [model.id, migrateModel(model, sourceDir, targetDir, verify, restored)])
-  )
   // A blocked legacy volume should occupy at most one filesystem worker.
-  void (async () => {
-    for (const entry of entries.values()) {
-      await entry.run()
+  const worker = new PrioritySemaphore(1)
+  const entries = new Map<string, ReturnType<typeof migrateModel>>()
+  const queued = new Set<string>()
+  async function run(id: string) {
+    const release = await worker.acquire(() => (entries.get(id)?.requested ? 0 : 1))
+    queued.delete(id)
+    try {
+      await entries.get(id)?.run()
+    } finally {
+      release()
     }
-  })()
-  return entries
+  }
+  const enqueue = (model: SpeechModelDownload) => {
+    entries.set(model.id, migrateModel(model, sourceDir, targetDir, verify, restored))
+    // Keep one queued slot per model even across repeated deletion failures.
+    if (!queued.has(model.id)) {
+      queued.add(model.id)
+      void run(model.id)
+    }
+  }
+  for (const model of models) {
+    enqueue(model)
+  }
+  return { get: (id: string) => entries.get(id), enqueue }
 }

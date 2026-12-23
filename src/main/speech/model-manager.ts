@@ -17,7 +17,7 @@ import { SpeechModelDownloadTransport } from './speech-model-download-transport'
 import { hasSpeechModelFiles, speechModelStagingPath } from './speech-model-files'
 import type { OpenSpeechDownloadRequest } from './speech-model-download-response'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
-import { previousSpeechModelDir, swapInSpeechModelDir } from './speech-model-dir-swap'
+import { removeSpeechModelDir, swapInSpeechModelDir } from './speech-model-dir-swap'
 
 type DownloadHandle = {
   closing: boolean
@@ -127,7 +127,7 @@ export class ModelManager extends SpeechModelDownloadTransport {
     // Dictation can wait for its own absent model. A catalog read needs a snapshot now.
     const migration = this.migration?.get(modelId)
     if (waitForMigration && migration) {
-      await migration.ready
+      await migration.wait()
       return this.getModelState(modelId, false)
     }
 
@@ -199,7 +199,7 @@ export class ModelManager extends SpeechModelDownloadTransport {
       signal.throwIfAborted()
 
       const swap = () => swapInSpeechModelDir(stagingDir, modelDir)
-      await (migration ? migration.install(signal, swap) : swap())
+      await (migration ? migration.install(signal, swap, settled.promise) : swap())
       ownsStaging = false
       this.updateState(modelId, 'ready')
       if (getCatalogModel(modelId)?.files?.some((file) => file.endsWith('.gguf'))) {
@@ -256,17 +256,18 @@ export class ModelManager extends SpeechModelDownloadTransport {
     }
     await this.cancelDownload(modelId)
     await this.migration?.get(modelId)?.stop()
-    // Remove the migration source too or next launch resurrects the model.
-    const modelDirs = [this.getModelDir(modelId)]
-    if (this.migrationSourceDir) {
-      modelDirs.push(speechModelCachePath(this.migrationSourceDir, modelId))
-    }
-    for (const modelDir of modelDirs) {
-      for (const path of [modelDir, `${modelDir}.partial`, previousSpeechModelDir(modelDir)]) {
-        await rm(path, { recursive: true, force: true, maxRetries: 2 })
+    try {
+      await removeSpeechModelDir(this.getModelDir(modelId))
+      // Remove the migration source too or next launch resurrects the model.
+      if (this.migrationSourceDir) {
+        await removeSpeechModelDir(speechModelCachePath(this.migrationSourceDir, modelId))
       }
+      await rm(join(this.modelsDir, `${modelId}.tar.bz2`), { force: true })
+    } catch (error) {
+      // The live directory can be gone while the original offline copy still exists.
+      this.migration?.enqueue(manifest)
+      throw error
     }
-    await rm(join(this.modelsDir, `${modelId}.tar.bz2`), { force: true })
     this.modelStates.delete(modelId)
   }
 
