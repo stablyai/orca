@@ -263,6 +263,10 @@ describe('separate words of a launch', () => {
         'my-claude'
       )
     ).toEqual(['--add-dir', 'claude'])
+    // A wrapper's own option value that is named like the agent.
+    expect(
+      withoutBlockedFullAccessWords('claude', ['-u', 'claude', '--', 'claude', ...words], 'env')
+    ).toEqual(['-u', 'claude', '--', 'claude', '--model', 'opus'])
   })
 
   it('writes commit messages without a flag from the Command setting or the recipe', () => {

@@ -201,14 +201,16 @@ export function withoutBlockedFullAccessWords(
   const direct = program === undefined || isAgentExecutableToken(program, names)
   // `my-agent --add-dir claude`: an option's value is no program, whatever its name.
   const { roles } = analyzeAgentChoiceWords(agent, words)
-  const executable = direct
-    ? -1
-    : words.findIndex(
-        (word, index) => isAgentExecutableToken(word, names) && !roles[index]?.startsWith('value:')
+  const programs = direct
+    ? []
+    : words.flatMap((word, index) =>
+        isAgentExecutableToken(word, names) && !roles[index]?.startsWith('value:') ? [index] : []
       )
+  const executable = programs[0] ?? -1
+  // `env -u claude -- claude`: the name twice, so no telling whose `--` it is; trust none.
   const ranges = [
     ...(direct ? [] : fullAccessAssignments(agent, words, executable)),
-    ...fullAccessRanges(agent, words, executable + 1, direct || executable !== -1)
+    ...fullAccessRanges(agent, words, executable + 1, direct || programs.length === 1)
   ]
   return words.filter((_, index) => !ranges.some(([start, end]) => index >= start && index < end))
 }

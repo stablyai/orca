@@ -1,3 +1,4 @@
+import { allowedAgentPermission } from '../../../../shared/agent-launch/permissions/agent-full-access-policy'
 import { withoutBlockedFullAccessWords } from '../../../../shared/agent-launch/permissions/agent-full-access-args'
 import { checkNamedEnvironment } from '../../../codex-accounts/runtime-home/routing/named-codex-launch-home'
 import type { TargetAccount } from '../../../runtime/agent-session/launch/structured-agent-account-route'
@@ -296,7 +297,11 @@ export function codexStructuredLaunchPart(
         // Own settings leaves a new thread to config and a resumed thread to its saved policy.
         ...(basis.permissionMode === 'own'
           ? {}
-          : { permissionPolicy: codexStructuredPermissionPolicy(basis.permissionMode ?? 'ask') }),
+          : {
+              permissionPolicy: codexStructuredPermissionPolicy(
+                allowedAgentPermission(basis.permissionMode ?? 'ask')
+              )
+            }),
         ...(model ? { model } : {}),
         ...(developerInstructions ? { developerInstructions } : {}),
         ...(visuals ? { visuals } : {}),

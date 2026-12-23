@@ -1,6 +1,7 @@
 import { setAgentFullAccessPolicy } from '../../../../shared/agent-launch/permissions/agent-full-access-policy'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
+import { codexStructuredPermissionPolicy } from '../../../../shared/agent-launch/permissions/codex-permission-policy'
 import type * as Os from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi, onTestFinished } from 'vitest'
@@ -150,12 +151,14 @@ describe('codexStructuredLaunchPart host-list name reservation', () => {
         ownSkills: async () => [],
         linkedSkillsRefused: () => {},
         commandSettings: () => ({}),
+        permissionMode: 'full-access',
         readOnly: null,
         toolFree: false
       },
       identity
     )
 
+    expect(launch.permissionPolicy).toEqual(codexStructuredPermissionPolicy('ask'))
     expect(launch.prefixArgs).toEqual(['--search'])
     expect(launch.args).not.toContain('--yolo')
   })
