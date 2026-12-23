@@ -10,6 +10,7 @@ import { readCodexVoiceInitialItems } from './codex-realtime-voice-context'
 
 const ANSWER_TIMEOUT_MS = 30_000
 const REQUEST_TIMEOUT_MS = 15_000
+const CLOSING_WAIT_MS = 5_000
 
 type Slot = {
   threadId: string
@@ -22,6 +23,8 @@ type Slot = {
   stopFailed: boolean
   /** An attempt whose start was never sent has nothing for Codex to close. */
   startSent: boolean
+  /** Settles once Codex has confirmed the call closed. */
+  closed: PromiseWithResolvers<void>
   /** The running turn, when it answers a typed or photo message rather than speech. */
   unspokenTurn?: string
 }
@@ -29,7 +32,7 @@ type Slot = {
 /**
  * One call per chat. Codex's sdp/error/closed frames carry only the thread, so calls are fenced by
  * order: each one sent ends with our own `thread/realtime/stop`, whose `closed {reason:
- * "requested"}` follows everything Codex emitted for it. The slot refuses new calls until then.
+ * "requested"}` follows everything Codex emitted for it. A new call waits for that.
  * Adapted from stablyai/orca#41705.
  */
 export class CodexRealtimeVoice {
@@ -43,6 +46,38 @@ export class CodexRealtimeVoice {
 
   start = (input: AgentVoiceStart): { stop: () => void } => {
     const { sessionId } = input
+    const closing = this.slots.get(sessionId)
+    if (closing?.phase !== 'stopping') {
+      return this.begin(input)
+    }
+    if (closing.stopFailed) {
+      this.requestStop(sessionId, closing)
+    }
+    let call: { stop: () => void } | undefined
+    let left = false
+    const proceed = (): void => {
+      clearTimeout(timer)
+      if (!left && !call) {
+        call = this.begin(input)
+      }
+    }
+    const timer = setTimeout(proceed, CLOSING_WAIT_MS)
+    void closing.closed.promise.then(proceed)
+    return {
+      stop: () => {
+        left = true
+        clearTimeout(timer)
+        if (call) {
+          call.stop()
+        } else {
+          input.emit({ type: 'ended', reason: 'requested' })
+        }
+      }
+    }
+  }
+
+  private begin(input: AgentVoiceStart): { stop: () => void } {
+    const { sessionId } = input
     const session = this.sessions.get(sessionId)
     const refuse = (reason: string) => {
       input.emit({ type: 'ended', reason })
@@ -53,9 +88,6 @@ export class CodexRealtimeVoice {
     }
     const held = this.slots.get(sessionId)
     if (held && held.connection === session.connection) {
-      if (held.stopFailed) {
-        this.requestStop(sessionId, held)
-      }
       return refuse('codex: the previous call is still closing')
     }
     const { connection, threadId } = session
@@ -65,7 +97,8 @@ export class CodexRealtimeVoice {
       phase: 'starting',
       emit: input.emit,
       stopFailed: false,
-      startSent: false
+      startSent: false,
+      closed: Promise.withResolvers()
     }
     this.slots.set(sessionId, slot)
     slot.answerTimer = setTimeout(
@@ -124,7 +157,7 @@ export class CodexRealtimeVoice {
       if (slot.phase !== 'stopping') {
         this.finish(sessionId, slot, `openai: closed: ${reason ?? 'no reason given'}`)
       } else if (reason === 'requested') {
-        this.slots.delete(sessionId)
+        this.drop(sessionId, slot)
       }
       return
     }
@@ -199,7 +232,7 @@ export class CodexRealtimeVoice {
     const slot = this.slots.get(sessionId)
     if (slot && slot.connection === connection) {
       this.finish(sessionId, slot, 'codex: chat stopped running')
-      this.slots.delete(sessionId)
+      this.drop(sessionId, slot)
     }
   }
 
@@ -220,10 +253,17 @@ export class CodexRealtimeVoice {
     deliver(slot, { type: 'ended', reason })
     slot.emit = null
     if (slot.connection.closed || !slot.startSent) {
-      this.slots.delete(sessionId)
+      this.drop(sessionId, slot)
       return
     }
     this.requestStop(sessionId, slot)
+  }
+
+  private drop(sessionId: string, slot: Slot): void {
+    if (this.slots.get(sessionId) === slot) {
+      this.slots.delete(sessionId)
+    }
+    slot.closed.resolve()
   }
 
   private requestStop(sessionId: string, slot: Slot): void {
@@ -236,8 +276,8 @@ export class CodexRealtimeVoice {
       )
       .catch(() => {
         slot.stopFailed = true
-        if (slot.connection.closed && this.slots.get(sessionId) === slot) {
-          this.slots.delete(sessionId)
+        if (slot.connection.closed) {
+          this.drop(sessionId, slot)
         }
       })
   }
