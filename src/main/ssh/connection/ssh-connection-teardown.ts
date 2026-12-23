@@ -3,6 +3,7 @@ import {
   spawnProxyCommand,
   type resolveEffectiveProxy
 } from '../system-transport/ssh-proxy-command'
+import { signalSystemSsh } from '../system-transport/system-ssh-termination'
 import { createCancelledConnectAttemptError } from './reconnect/ssh-connect-attempt-cancellation'
 import { SshConnectionBase } from './ssh-connection-base'
 
@@ -20,7 +21,7 @@ export abstract class SshConnectionTeardown extends SshConnectionBase {
     if (!this.isCurrentConnectAttempt(connectGeneration)) {
       throw createCancelledConnectAttemptError()
     }
-    this.proxyProcess?.kill()
+    this.killProxy()
     const p = spawnProxyCommand(proxy, config.host!, config.port!, config.username!)
     this.proxyProcess = p.process
     config.sock = p.sock
@@ -119,7 +120,9 @@ export abstract class SshConnectionTeardown extends SshConnectionBase {
   }
 
   protected killProxy(): void {
-    this.proxyProcess?.kill()
+    if (this.proxyProcess) {
+      signalSystemSsh(this.proxyProcess)
+    }
     this.proxyProcess = null
   }
 }
