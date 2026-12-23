@@ -172,8 +172,10 @@ jobs:
         run: |
           docker run --rm --platform linux/amd64 --entrypoint sh "$IMAGE" -ec '
             test "$(id -u)" -ne 0
-            ! command -v npm
-            ! command -v pnpm
+            if command -v npm >/dev/null 2>&1 || command -v pnpm >/dev/null 2>&1; then
+              echo "Unexpected package manager found in runtime image" >&2
+              exit 1
+            fi
             module=app
             if test "$1" = push; then module=push-server; fi
             node --input-type=module -e "await import(\"./apps/$1/dist/$module.js\")"
