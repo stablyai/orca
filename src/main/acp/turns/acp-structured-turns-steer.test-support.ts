@@ -21,7 +21,17 @@ export function disposeAgyHarnesses(): void {
 
 /** agy as observed: a prompt that overlaps a running one has the running one answered at once, and
  *  the step in flight goes on streaming. `answersEarlier: false` leaves every answer to the test. */
-export async function createAgyHarness({ answersEarlier = true } = {}) {
+export async function createAgyHarness({
+  answersEarlier = true,
+  hasPendingRequests,
+  bindPendingRequestsSettled,
+  onQueueBoundary
+}: {
+  answersEarlier?: boolean
+  hasPendingRequests?: () => boolean
+  bindPendingRequestsSettled?: (listener: () => void) => void
+  onQueueBoundary?: () => void
+} = {}) {
   const agent = new AcpScriptedAgent()
   const prompts: FakeFrame[] = []
   agent.on('initialize', (frame) =>
@@ -75,6 +85,9 @@ export async function createAgyHarness({ answersEarlier = true } = {}) {
     connection: child,
     withdrawRequests: () => {},
     withdrawPromptRequests: () => {},
+    ...(hasPendingRequests ? { hasPendingRequests } : {}),
+    ...(bindPendingRequestsSettled ? { bindPendingRequestsSettled } : {}),
+    ...(onQueueBoundary ? { onQueueBoundary } : {}),
     lane,
     agentName: 'Antigravity',
     dialect: ANTIGRAVITY_ACP_DIALECT,

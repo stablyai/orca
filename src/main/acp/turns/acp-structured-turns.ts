@@ -1,9 +1,6 @@
 // Steers wait for cancellation, inject via extension, or overlap on dialects that yield in place.
 
-import type {
-  AgentSessionCommandAdmission,
-  StructuredAgentSessionCommandRun
-} from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+import type * as adapterTypes from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { AcpPromptCancel } from '../acp-dialects/acp-dialect'
 import { acpPromptTurnId, type AcpPromptOpening } from '../timeline/acp-prompt-turns'
 import {
@@ -14,12 +11,7 @@ import { ACP_PROMPT_REQUIRED_GRACE_MS, AcpPendingSteers } from './acp-pending-st
 import { AcpSteerCancel } from './acp-steer-cancel'
 import { stoppedSteerMarker } from './acp-steer-group'
 import { AcpTurnFlight } from './acp-structured-turn-flight'
-import {
-  interruptAcpUnpromptedTurn,
-  runAcpCompactTurn,
-  settleAcpEndedTurns,
-  type AcpEarlierPromptAnswer
-} from './acp-structured-turn-settlement'
+import * as settlement from './acp-structured-turn-settlement'
 import type {
   AcpSteerMode,
   AcpStructuredTurnsDeps,
@@ -91,11 +83,13 @@ export class AcpStructuredTurns {
         this.stopCancel = null
       },
       advanceSteers: () => this.steers.advance(),
+      requeueSteer: (send) => this.steers.requeueDeferred(send),
       notifyIdle: (promptsDone) => this.notifyIdle(promptsDone)
     })
     if (deps.dialect?.promptSteers) {
       deps.lane.translator.beforeUpdate = (update) => this.flight.observe(update, false)
       deps.lane.translator.beforeRequest = (request) => this.flight.observe(request)
+      deps.bindPendingRequestsSettled?.(() => this.flight.steerDeferral.onPendingRequestsSettled())
     }
     if (deps.steering !== undefined) {
       deps.lane.onTurnOpened(() => {
@@ -166,7 +160,7 @@ export class AcpStructuredTurns {
   }
   /** One steer at a time, except where the agent reads every waiting steer together. */
   get takesSteerNow(): boolean {
-    return !this.holdsSteers() || this.takesPromptSteer
+    return this.deps.dialect?.promptSteers === true ? this.takesPromptSteer : !this.holdsSteers()
   }
   /** A send now goes straight to an agent that reads every waiting message together. */
   get takesPromptSteer(): boolean {
@@ -196,7 +190,7 @@ export class AcpStructuredTurns {
 
   /** A Stop covers the running prompt or the agent's own open turn; later work may ask again. */
   stop(at: number, reason: Exclude<AcpPromptCancel, 'steer'> = 'stop'): boolean {
-    this.flight.queueBoundary.clear()
+    this.flight.clearPending()
     this.compaction.abort()
     const agentTurn = this.running ? null : this.deps.lane.openTurnId
     if (this.running || agentTurn !== null) {
@@ -226,7 +220,7 @@ export class AcpStructuredTurns {
   /** Earlier admitted steers retain their native queue and settlement while the host holds new input. */
   interruptForPermissionTransition(): void {
     if (!this.flight.active) {
-      interruptAcpUnpromptedTurn(this.deps)
+      settlement.interruptAcpUnpromptedTurn(this.deps)
       return
     }
     this.flight.interruptActive('stop')
@@ -273,10 +267,10 @@ export class AcpStructuredTurns {
 
   /** The host owns compaction-message settlement; reuse its open command turn. */
   async compact(
-    command: StructuredAgentSessionCommandRun,
+    command: adapterTypes.StructuredAgentSessionCommandRun,
     beforeSend?: () => void
-  ): Promise<AgentSessionCommandAdmission> {
-    await runAcpCompactTurn(
+  ): Promise<adapterTypes.AgentSessionCommandAdmission> {
+    await settlement.runAcpCompactTurn(
       this.deps,
       command,
       () =>
@@ -306,7 +300,7 @@ export class AcpStructuredTurns {
   end(reason: string, cause?: Error): void {
     this.ended = true
     const steerStop = stoppedSteerMarker(this.stopCancel, this.flight)
-    this.flight.queueBoundary.clear()
+    this.flight.clearPending()
     this.compaction.abort()
     this.flight.cancelPromoted = null
     this.steers.end(reason, this.steerCancel.end())
@@ -315,12 +309,16 @@ export class AcpStructuredTurns {
     this.flight.joined = []
     this.stopAt = null
     this.stopCancel = null
-    settleAcpEndedTurns(this.deps, this.steers, inFlight, reason, cause)
+    settlement.settleAcpEndedTurns(this.deps, this.steers, inFlight, reason, cause)
     this.notifyIdle()
   }
 
   /** An earlier app's prompt to a kept agent: its answer ends the open turn; its send settles here. */
-  adoptEarlier(id: string, answered: AcpEarlierPromptAnswer, ...opening: AcpPromptOpening) {
+  adoptEarlier(
+    id: string,
+    answered: settlement.AcpEarlierPromptAnswer,
+    ...opening: AcpPromptOpening
+  ) {
     if (
       (!this.running || this.flight.canAdoptSteer()) &&
       !this.ended &&

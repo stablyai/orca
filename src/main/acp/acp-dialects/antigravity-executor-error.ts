@@ -1,4 +1,5 @@
 import { ANTIGRAVITY_VERIFICATION_REQUIRED } from '../../../shared/agent-accounts/antigravity/antigravity-account-verification'
+import { acpErrorDataWords, type AcpAgentError } from '../transport/acp-errors'
 import type { AcpTurnEnding } from './acp-dialect'
 
 // agy's line for a Google API error it couldn't run a turn past, e.g. "<warning sign> agent executor error:
@@ -174,6 +175,16 @@ function isAntigravityProviderFailureBody(notice: string): boolean {
       EXECUTOR_OR_REQUEST_ERROR.test(notice)) &&
     !BLANK_LINE.test(notice)
   )
+}
+
+export function antigravityDeferredPromptSteer(
+  error: AcpAgentError
+): 'waiting' | 'cancelling' | undefined {
+  const text = [acpErrorDataWords(error.data), error.message].filter(Boolean).join('\n')
+  if (/the running prompt is waiting for a permission or question answer\b/i.test(text)) {
+    return 'waiting'
+  }
+  return /the running prompt is being cancelled\b/i.test(text) ? 'cancelling' : undefined
 }
 
 /** Matches agy's raw `\n<warning sign> ...\n` ACP notice framing; bare prose is rejected. */
