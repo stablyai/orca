@@ -24,7 +24,12 @@ import type { BotChatTree } from './use-bot-chat-tree'
 import { BotChatContextMenu, BotChatMoreButton, botChatHasMenu } from './BotChatRowMenu'
 import { openBotSession } from './bot-session-open'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
-import { findRevealChat, toRevealHeld, useBotsRevealRequest } from './bots-sidebar-reveal-context'
+import {
+  findRevealChat,
+  toRevealHeld,
+  useBotsRevealRequest,
+  useBotsRevealSettle
+} from './bots-sidebar-reveal-context'
 import { BotSidebarOlderToggle } from './BotSidebarOlderChats'
 import {
   useBotHomeFrontTab,
@@ -92,10 +97,13 @@ export function BotSidebarChats({
     })
   }, [chats, foldById, workspaceChats, byHost, hostId, workspaces, steps, activeLine, lineLive])
   // A reveal of a worker line under a folded chat opens that chat, once per request.
-  const reveal = useBotsRevealRequest(botSidebarEntryKey(bot))
+  const entryKey = botSidebarEntryKey(bot)
+  const reveal = useBotsRevealRequest(entryKey)
   const revealWorker = reveal?.target.hostDown ? undefined : reveal?.target.worker
   const holder = findRevealChat(view.chats, revealWorker)
   const renamingHomeWorker = reveal?.beginRename && holder?.chat.origin === 'home'
+  // The final reveal pass must wait for the temporary Home expansion to commit.
+  useBotsRevealSettle(entryKey, !renamingHomeWorker || holder.open)
   useEffect(() => {
     if (!renamingHomeWorker) {
       return undefined
@@ -176,7 +184,6 @@ export function BotSidebarChats({
       rows.at(-1)?.focus()
     }
   }, [older.length, holdRef])
-  const entryKey = botSidebarEntryKey(bot)
   const visibleRootWorkers = useMemo(
     () =>
       onShortcutWorkersChange
