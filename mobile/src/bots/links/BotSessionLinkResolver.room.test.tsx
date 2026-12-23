@@ -30,9 +30,6 @@ vi.mock('../i18n/use-mobile-translation', () => ({
 vi.mock('../session/use-open-mobile-session', () => ({
   useOpenMobileSession: () => mocks.openSession
 }))
-vi.mock('../navigation/use-open-host-stack-route', () => ({
-  useOpenHostStackRoute: () => mocks.openHostRoute
-}))
 // The resolver's other host reads load native modules; a room open calls none of them.
 vi.mock('./use-bot-link-host-answers', () => ({ BOT_LINK_HOST_WAIT_MS: 0 }))
 vi.mock('./host-bots-read', () => ({}))
@@ -93,6 +90,7 @@ async function resolve(opened: unknown) {
           clientFor: () => CLIENT,
           failed: false
         },
+        onOpenRoom: mocks.openHostRoute,
         onDone,
         onFallBack: () => {}
       })

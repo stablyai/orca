@@ -36,6 +36,8 @@ import {
 import { withLinkedItem, type BotLinkTarget } from './bot-link-target'
 import { useOpenBotHome } from '../chats/use-open-bot-home'
 import { liveBotMatch, type BotLinkComputerAnswer } from './bot-link-host-reads'
+import { useOpenHostStackRoute } from '../../navigation/use-open-host-stack-route'
+import type { HostStackRouteTarget } from '../../navigation/host-stack-navigation'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import {
   abortWhenNotPending,
@@ -63,6 +65,8 @@ type BotLinkOpen = {
 export function BotLinkRouter() {
   const link = useSyncExternalStore(subscribeToPendingBotLink, readPendingBotLink)
   const openBotHome = useOpenBotHome()
+  // A room waits for its computer's screen to commit, past the link's own steps.
+  const openRoom = useOpenHostStackRoute(true)
   const router = useRouter()
   const t = useMobileTranslation()
   const open = useCallback(
@@ -114,6 +118,7 @@ export function BotLinkRouter() {
       key={link.id}
       link={link}
       onOpen={open}
+      onOpenRoom={openRoom}
       onUpdateNeeded={showUpdateNeeded}
       onContinue={continueWith}
       onDone={done}
@@ -125,12 +130,14 @@ export function BotLinkRouter() {
 function BotLinkSteps({
   link,
   onOpen,
+  onOpenRoom,
   onUpdateNeeded,
   onContinue,
   onDone
 }: {
   link: PendingBotLink
   onOpen: (open: BotLinkOpen) => void
+  onOpenRoom: (hostId: string, target: HostStackRouteTarget) => void
   onUpdateNeeded: (hosts: readonly HostProfile[], names: readonly string[]) => void
   onContinue: (target: BotLinkTarget) => void
   onDone: () => void
@@ -144,6 +151,7 @@ function BotLinkSteps({
         link={link}
         target={target}
         gate={gate}
+        onOpenRoom={onOpenRoom}
         onDone={onDone}
         onFallBack={() =>
           onContinue({ kind: 'bot', botId: target.botId, conversation: target.conversation })
