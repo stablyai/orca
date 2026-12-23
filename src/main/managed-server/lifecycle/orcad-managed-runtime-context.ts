@@ -1,6 +1,7 @@
 import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import {
   isOrcadUncountedTerminalsDeferral,
+  ORCAD_UPDATE_LEGACY_CHATS_CODE,
   ORCAD_UPDATE_TERMINALS_RUNNING_CODE
 } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import {
@@ -170,10 +171,11 @@ export function managedOrcadDeployPolicy(
   }
 }
 
-// Force can override live terminal counts, and an answered uncounted census once the planner proves no daemon is running.
+// The planner still requires the specific confirmation for each kind of hold.
 export function isForceableOrcadDeferral(deferral: { code: string; forceable?: true }): boolean {
   return (
     deferral.code === ORCAD_UPDATE_TERMINALS_RUNNING_CODE ||
+    deferral.code === ORCAD_UPDATE_LEGACY_CHATS_CODE ||
     (deferral.forceable === true && isOrcadUncountedTerminalsDeferral(deferral.code))
   )
 }

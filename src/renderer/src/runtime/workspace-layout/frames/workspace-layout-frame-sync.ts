@@ -6,6 +6,7 @@ import {
   type FramePatchSelectionsTaken
 } from '@/store/slices/tabs/moved-tab-selection'
 import { useAppStore } from '@/store/index'
+import { createDraftOverlay } from '@/store/status-transaction/draft-overlay'
 import type { AppState } from '@/store/types'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { createFrameClosedTerminalTabs } from '@/store/workspace-layout/frames/frame-closed-terminal-tabs'
@@ -17,7 +18,8 @@ import {
 } from './workspace-layout-frame-drawn-workspaces'
 import type { WorkspaceLayoutChangeFrame } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import { framePaneTreesPatch } from './workspace-layout-frame-pane-trees'
-import { reconcileMountedPaneTreesAfterFlush } from './mounted-pane-tree-reconcilers'
+import { reconcileFramePanes } from './mounted-pane-tree-reconcilers'
+import { recoverLatePaneDrafts } from './frame-moved-terminal-panes'
 import { framePaneFactsShown, framePaneStartsPatch } from './workspace-layout-frame-pane-starts'
 import {
   applyFlushWithHeldDragEnds,
@@ -49,10 +51,7 @@ import {
 import { liveTitlesAcrossFlush } from '../testing/frame-apply-live-titles'
 import { createRendererLayoutCacheOracle } from '../testing/renderer-open-files-oracle-harness'
 import { createRemovedWorkspaces } from './workspace-layout-frame-removed'
-import {
-  provideLayoutFrameTerminalPanes,
-  type LayoutFrameTerminalQueries
-} from './layout-frame-terminal-panes'
+import * as terminalFrames from './layout-frame-terminal-panes'
 import { onTabPaneTreeRedraw } from '../intents/layout-owner-pane-tree-holds'
 import { onDrawnTabsRedraw } from '../intents/layout-owner-drawn-tab-holds'
 import { shownLiveTitleStore } from '@/store/keyed-subscriptions/live-tab-title-store'
@@ -69,7 +68,7 @@ type FrameSyncStore = {
   subscribe: (listener: (state: AppState) => void) => () => void
 }
 
-export type WorkspaceLayoutFrameSync = LayoutFrameTerminalQueries & {
+export type WorkspaceLayoutFrameSync = terminalFrames.LayoutFrameTerminalQueries & {
   /** Shows every workspace the frames own once the snapshot is in, then keeps them current. */
   start: () => void
   close: () => void
@@ -169,7 +168,7 @@ export function openWorkspaceLayoutFrameSync(
     // Pane trees fold into the same store write when the stream is open.
     const trees = streamOpen
       ? framePaneTreesPatch(
-          hasPatchKeys(patch) ? { ...base, ...patch } : base,
+          hasPatchKeys(patch) ? createDraftOverlay(base, patch) : base,
           cache,
           paneTreeKeys,
           drawn
@@ -177,12 +176,11 @@ export function openWorkspaceLayoutFrameSync(
       : { patch: {}, waiting: paneTreeKeys }
     paneTreeKeys = trees.waiting
     const treePatch = trees.patch
-    const layoutsBeforeFlush = base.terminalLayoutsByTabId
     applyFlushWithHeldDragEnds(heldDrags, () => {
       show({ ...rekeyed, ...restoredDrag, ...patch, ...treePatch, ...paneStarts }, builtKeys, base)
     })
     source.onFlushed?.(builtKeys)
-    const layoutsAfterFlush = store.getState().terminalLayoutsByTabId
+    const after = store.getState()
     if (titleUpdates.length > 0) {
       store.getState().updateTabTitles(titleUpdates)
     }
@@ -213,7 +211,7 @@ export function openWorkspaceLayoutFrameSync(
       })
     }
     followHeldTabs()
-    reconcileMountedPaneTreesAfterFlush(layoutsBeforeFlush, layoutsAfterFlush)
+    reconcileFramePanes(base, after, cache, changed, streamOpen)
   }
 
   const scheduleFlush = (): void => {
@@ -280,6 +278,8 @@ export function openWorkspaceLayoutFrameSync(
     () => streamOpen && scheduleFlush()
   )
 
+  const liveStore = () => live && streamOpen && store.getState()
+  const stopDraftRecovery = recoverLatePaneDrafts(cacheStore, shown, liveStore)
   let stopWorkspaceReader = (): void => {}
   return {
     start: () => {
@@ -309,6 +309,7 @@ export function openWorkspaceLayoutFrameSync(
       live = false
       localRetirements?.reset()
       stopWorkspaceReader()
+      stopDraftRecovery()
       stopHeldWorkspacesListener()
       stopHeldTabsListener()
       stopReleaseListener()
@@ -335,7 +336,7 @@ export function showStartupLayoutFrames(): void {
   // Kept for the document's life: a local stream ends only with main, and a re-run boot reuses it.
   if (!startupFrames) {
     startupFrames = openWorkspaceLayoutFrameSync(useAppStore)
-    provideLayoutFrameTerminalPanes(startupFrames)
+    terminalFrames.provideLayoutFrameTerminalPanes(startupFrames)
   }
   startupFrames.start()
 }

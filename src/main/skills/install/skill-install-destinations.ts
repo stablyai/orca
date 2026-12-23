@@ -1,4 +1,4 @@
-import { lstat, realpath } from 'node:fs/promises'
+import { lstat, realpath, stat } from 'node:fs/promises'
 import { isAbsolute, relative, resolve } from 'node:path'
 import type { SkillInstallRequest } from '../../../shared/skills/installation/skill-install-contract'
 
@@ -25,11 +25,20 @@ export type ResolvedSkillInstallDestination = {
 }
 
 async function requireDirectory(path: string, category: string): Promise<string> {
-  const stat = await lstat(path).catch(() => null)
-  if (!stat || !stat.isDirectory() || stat.isSymbolicLink()) {
+  const entry = await lstat(path).catch(() => null)
+  if (!entry || !entry.isDirectory() || entry.isSymbolicLink()) {
     throw new Error(category)
   }
   return realpath(path)
+}
+
+// Keep a linked home's literal path: the CLI, skill delete and state keys all spell it as homedir().
+async function requireHomeDirectory(path: string, category: string): Promise<string> {
+  const target = await stat(path).catch(() => null)
+  if (!target?.isDirectory()) {
+    throw new Error(category)
+  }
+  return (await lstat(path)).isSymbolicLink() ? path : realpath(path)
 }
 
 function requireContained(root: string, path: string): void {
@@ -47,7 +56,7 @@ export async function resolveSkillInstallDestination(
   destination: SkillInstallRequest['destination'],
   authority: SkillInstallDestinationAuthority
 ): Promise<ResolvedSkillInstallDestination> {
-  const homeDirectory = await requireDirectory(
+  const homeDirectory = await requireHomeDirectory(
     authority.homeDirectory,
     'skill-install-home-unavailable'
   )
