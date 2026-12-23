@@ -11,13 +11,16 @@ import { useOrderHeldWhileEngaged } from './use-order-hold'
 
 type Listener = (event: Event) => void
 const originalApi = window.api
-let attached: { type: string; listener: Listener }[] = []
+let attached: { type: string; capture: boolean; listener: Listener }[] = []
 let list: HTMLElement
 
 /** As a browser runs window listeners: React renders between two of them, and a removed one is skipped. */
 function send(event: Event, target: EventTarget = window): void {
   Object.defineProperty(event, 'target', { value: target })
-  for (const entry of attached.filter(({ type }) => type === event.type)) {
+  const heard = attached.filter(
+    ({ type, capture }) => type === event.type && (capture || event.bubbles || target === window)
+  )
+  for (const entry of heard) {
     if (attached.includes(entry)) {
       entry.listener(event)
       flushSync(() => {})
@@ -25,16 +28,18 @@ function send(event: Event, target: EventTarget = window): void {
   }
 }
 const pointer = (type: string, x = 100): PointerEvent =>
-  new PointerEvent(type, { pointerId: 1, buttons: 1, clientX: x, clientY: 100 })
+  new PointerEvent(type, { bubbles: true, pointerId: 1, buttons: 1, clientX: x, clientY: 100 })
 
 beforeEach(() => {
   vi.useFakeTimers()
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', false)
   attached = []
-  vi.spyOn(window, 'addEventListener').mockImplementation((type: string, listener: unknown) => {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hooks under test add functions only
-    attached.push({ type, listener: listener as Listener })
-  })
+  vi.spyOn(window, 'addEventListener').mockImplementation(
+    (type: string, listener: unknown, options?: unknown) => {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hooks under test add functions only
+      attached.push({ type, capture: options !== undefined, listener: listener as Listener })
+    }
+  )
   vi.spyOn(window, 'removeEventListener').mockImplementation((type: string, listener: unknown) => {
     attached = attached.filter((entry) => entry.type !== type || entry.listener !== listener)
   })
@@ -130,6 +135,12 @@ it('hands a release to the drag against the order still shown, then lets the new
 
 it.each(['pointercancel', 'blur'])('ends the hold after %s', (type) => {
   const { hook } = holdRowWhileWebGetsRecent()
+  // A reorder moves the focused row, which blurs it.
+  send(new Event('blur'), list)
+  vi.runAllTimers()
+  flushSync(() => {})
+  expect(hook.result.current.order).toEqual(['api', 'web'])
+
   send(type === 'blur' ? new Event('blur') : pointer(type))
   expect(hook.result.current.dragRef.current).toBeNull()
   vi.runAllTimers()
@@ -160,7 +171,7 @@ it('shows a native drop the order it was aimed at', () => {
     },
     { initialProps: { ids: ['api', 'web'] } }
   )
-  send(new Event('dragstart'), list)
+  send(new Event('dragstart', { bubbles: true }), list)
   flushSync(() => hook.rerender({ ids: ['web', 'api'] }))
   send(new Event('drop'))
   expect(shown).toEqual([['api', 'web']])

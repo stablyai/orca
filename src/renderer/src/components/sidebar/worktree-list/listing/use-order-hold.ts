@@ -127,8 +127,8 @@ const WINDOW_HANDLERS: [string, (event: Event) => void][] = [
   ],
   ['pointerup', () => endAfterEvent('pressed')],
   ['pointercancel', () => endAfterEvent('pressed')],
-  // The release can go to another app.
-  ['blur', () => endAfterEvent('pressed')],
+  // The release can then go to another app. A row's own blur passes here too.
+  ['blur', (event) => event.target === window && endAfterEvent('pressed')],
   ['dragstart', (event) => update({ drag: listOf(event.target) })],
   ['dragend', endNativeDrag],
   ['drop', endNativeDrag]
