@@ -105,7 +105,7 @@ function LinkedAccountsSection({
   const t = useTranslate()
   const view = useConnectorLinks(hostId)
   const discordView = useBotDiscord(hostId)
-  // Linking alone grants no install or turn-on; show whenever cloud Discord is active.
+  // Linking alone grants no install or turn-on; show whenever cloud Discord is active (one gate to flip if restricted to allowlist).
   const discordLinkAllowed = discordView.status === 'ready'
   const rawDiscordTrip = useTrip(hostId, 'discord', hostName)
   const trips = {
