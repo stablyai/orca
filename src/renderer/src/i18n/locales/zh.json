@@ -1471,7 +1471,7 @@
           "urlPlaceholder": "https://example.com/mcp",
           "transport": "Streamable HTTP · localhost 指此 bot 所在的电脑",
           "headers": "请求头",
-          "authHint": "如果服务器需要在浏览器中登录，原生检查完成后会出现“登录”。",
+          "authHint": "如果需要在浏览器中登录，Orca 检查服务器后会显示“登录”按钮",
           "executable": "可执行文件",
           "commandPlaceholder": "npx",
           "args": "参数",
@@ -1491,7 +1491,7 @@
           "disclosure": "编辑详细信息",
           "nameTaken": "名为 {{name}} 的工具已存在。请换一个名称",
           "useName": "使用 {{name}}",
-          "commandWarning": "该命令会在此电脑上该 bot 的主文件夹中运行。添加或保存时，原生检查可能会启动它。请只添加你信任的软件",
+          "commandWarning": "该命令会在此电脑上该 bot 的主文件夹中运行。添加或保存工具时，Orca 也可能会运行它，检查工具能否正常工作。请只添加你信任的软件",
           "cancel": "取消",
           "saving": "正在保存…",
           "save": "保存更改",
@@ -1510,7 +1510,7 @@
           "unconfirmed": "未确认",
           "checkAgain": "重新检查",
           "executionContextOnHost": "{{agent}} · {{host}}",
-          "commandWarningOnHost": "该命令会在 {{host}} 上该 bot 的主文件夹中运行。添加或保存时，原生检查可能会启动它。请只添加你信任的软件",
+          "commandWarningOnHost": "该命令会在 {{host}} 上该 bot 的主文件夹中运行。添加或保存工具时，Orca 也可能会运行它，检查工具能否正常工作。请只添加你信任的软件",
           "hideValue": "隐藏值",
           "showValue": "显示值"
         },
@@ -1542,6 +1542,10 @@
         "link": "关联项目",
         "search": "搜索项目",
         "noMatch": "没有匹配搜索的项目",
+        "noProjects": "此 bot 的主机上还没有项目",
+        "loadingProjects": "正在加载项目…",
+        "projectsFailed": "无法加载此主机的项目",
+        "otherHost": "位于其他主机上。{{bot}} 只能从其所在主机上的项目加载技能",
         "title": "技能",
         "listedTitle": "{{agent}} 无法直接加载这些技能",
         "listedBody": "{{bot}} 会在其指令中获得这些技能的列表，并在合适时读取对应的技能。它们不会出现在其 / 菜单中",
@@ -1597,10 +1601,10 @@
       "askRemoveAccess": "移除访问权限前询问",
       "askRemoveAccessDescription": "在与你共享 bot 的人失去访问权限之前进行确认",
       "permissionDefaultShort": "默认",
-      "permissionDefaultTooltip": "来自「设置 → 智能体」",
-      "permissionDefaultTooltipOnHost": "来自 {{host}} 上的「设置 → 智能体」",
-      "permissionDefaultTooltipFallback": "来自「设置 → 智能体」。{{agent}} 不支持 {{configured}}，因此会以 {{mode}} 模式启动。",
-      "permissionDefaultTooltipFallbackOnHost": "来自 {{host}} 上的「设置 → 智能体」。{{agent}} 不支持 {{configured}}，因此会以 {{mode}} 模式启动。",
+      "permissionDefaultTooltip": "来自“设置 → 智能体”",
+      "permissionDefaultTooltipOnHost": "来自 {{host}} 上的“设置 → 智能体”",
+      "permissionDefaultTooltipFallback": "来自“设置 → 智能体”。{{agent}} 不支持 {{configured}}，因此会以 {{mode}} 模式启动。",
+      "permissionDefaultTooltipFallbackOnHost": "来自 {{host}} 上的“设置 → 智能体”。{{agent}} 不支持 {{configured}}，因此会以 {{mode}} 模式启动。",
       "permissionOwnDescription": "使用 {{agent}} 自身的权限设置",
       "permissionPinned": "{{name}} 始终以 {{mode}} 模式启动",
       "permissionReset": "重置为默认值",
@@ -1992,7 +1996,7 @@
       }
     },
     "keepAwake": {
-      "teamDisabled": "你的团队已关闭「保持电脑唤醒」。"
+      "teamDisabled": "你的团队已关闭“保持电脑唤醒”。"
     },
     "keepScreenOn": {
       "title": "保持屏幕常亮",
@@ -2664,6 +2668,8 @@
             "gitStatusUnavailableOlderPeer": "Orca 无法将此 Git 状态检查失败与主机匹配，请更新较旧的已连接端，或从对应主机的侧边栏或项目列表中删除该工作区",
             "forceNeedsApproval": "请先检查并确认此工作区，然后再强制删除",
             "agentStartedSinceConfirmation": "此工作区中有一个智能体正在运行，请再次删除以确认停止该智能体",
+            "hostCollisionUpdateNamedServer": "此工作区在多个主机的相同路径下存在。请更新 {{server}} 上的 Orca，以便安全移除",
+            "hostCollisionUpdateServer": "此工作区在多个主机的相同路径下存在。请更新已配对服务器上的 Orca，以便安全移除",
             "hostCollision": "错误：此工作区在多个主机的相同路径下存在",
             "hostUnresolved": "Orca 无法确定哪个主机拥有此工作区，请刷新项目并重新检查"
           }
@@ -9211,8 +9217,8 @@
           "paused": "此版本已暂停 WSL 主机功能，你已保存的主机及其项目仍可正常使用；添加主机以及将项目移到这些主机上的操作已暂停",
           "pausedShort": "此版本已暂停添加 WSL 发行版",
           "notConnected": "未连接",
-          "turnedOffInServers": "WSL 主机已在「设置 → 远程 Orca 服务器」中关闭",
-          "turnedOffShortInServers": "已在「设置 → 远程 Orca 服务器」中关闭"
+          "turnedOffInServers": "WSL 主机已在“设置 → 远程 Orca 服务器”中关闭",
+          "turnedOffShortInServers": "已在“设置 → 远程 Orca 服务器”中关闭"
         },
         "wslHostRemoval": {
           "keptForOthers": "已从此 Orca 中移除。该主机将继续为 {{value0}} 运行",
@@ -14966,7 +14972,7 @@
           "stoppedServerConfirm": "此主机上的 Orca 服务器未运行，因此其中没有正在执行的任务。更新后会启动新服务器，保留的终端守护进程中的终端会继续运行。",
           "connectOnLaunch": "启动时连接",
           "connectOnLaunchHelp": "仅当发行版已在运行时，才在启动时连接。",
-          "connectOnLaunchSaveFailed": "无法保存「启动时连接」设置。",
+          "connectOnLaunchSaveFailed": "无法保存“启动时连接”设置。",
           "settingDescription": "在 WSL 2 中运行 Git 和终端并访问文件。关闭后阻止添加新主机和移动项目。现有主机继续运行。"
         },
         "RuntimeRepairDialog": {
@@ -15763,11 +15769,11 @@
           "cursorSubtitle": "显示 {{server}} 上报的 Cursor 方案用量。",
           "copilotSubtitle": "显示 {{server}} 上报的 GitHub Copilot AI 额度用量。",
           "grokSignedOut": "未在 {{server}} 上登录 Grok CLI",
-          "grokSignedOutHelp": "在 {{server}} 上运行 grok login，然后点击此处的「刷新用量」。",
+          "grokSignedOutHelp": "在 {{server}} 上运行 grok login，然后点击此处的“刷新用量”。",
           "cursorSignedOut": "在 {{server}} 上未找到 Cursor 登录信息",
-          "cursorSignedOutHelp": "在 {{server}} 上使用 Cursor IDE 登录或运行 cursor-agent login，然后点击此处的「刷新用量」。",
+          "cursorSignedOutHelp": "在 {{server}} 上使用 Cursor IDE 登录或运行 cursor-agent login，然后点击此处的“刷新用量”。",
           "copilotSignedOut": "在 {{server}} 上未找到 GitHub Copilot CLI 登录信息",
-          "copilotSignedOutHelp": "在 {{server}} 上运行 copilot login，然后点击此处的「刷新用量」。"
+          "copilotSignedOutHelp": "在 {{server}} 上运行 copilot login，然后点击此处的“刷新用量”。"
         },
         "TerminalConfigImport": {
           "applyFailed": "应用设置失败"
@@ -17874,7 +17880,7 @@
             "0bb39f8fe6": "发送",
             "69334b4b10": "语音输入",
             "29f2d13839": "输入命令…",
-            "fa22927f13": "Paste",
+            "fa22927f13": "粘贴",
             "985373052e": "切换到手机模式",
             "606aa93192": "文件",
             "94febb0976": "源代码管理",
@@ -17945,7 +17951,7 @@
           "certificateBody": "Orca 无法验证服务器证书。请尝试其他网络，或通过 Tailscale 或同一 Wi‑Fi 使用局域网配对。",
           "rateLimitedBody": "Orca Relay 正忙，请等待一分钟再重试，或通过 Tailscale 或同一 Wi‑Fi 使用局域网配对",
           "signInTitle": "Orca Relay 需要 Orca 账户。",
-          "signInBody": "请在「设置 > Orca 账户」中登录以使用 Orca Relay，或通过 Tailscale 或同一 Wi‑Fi 使用局域网配对。"
+          "signInBody": "请在“设置 > Orca 账户”中登录以使用 Orca Relay，或通过 Tailscale 或同一 Wi‑Fi 使用局域网配对。"
         },
         "relayClockSkewMessage": {
           "message": "你的电脑时钟偏差约 {{seconds}} 秒。请开启自动设置时间，然后重试"
@@ -24860,7 +24866,7 @@
         "promptSuggestionsCopy": "按 Tab 接受。每条建议都算作一次额外的 Claude 或 Codex 请求。",
         "promptSuggestionsSearchNext": "下一条提示词",
         "promptSuggestionsSearchGhost": "幽灵文本",
-        "usageLimitContinueForcedBySwitching": "开启「自动切换账户」时始终启用。",
+        "usageLimitContinueForcedBySwitching": "开启“自动切换账户”时始终启用。",
         "idleCompactionTitle": "压缩闲置 Claude 聊天的上下文",
         "idleCompactionCopy": "当 Claude 聊天超过 20 万个 Token 且闲置近一小时时，在 Claude 的提示词缓存到期前压缩上下文，从而显著减少下一条消息消耗的用量。终端中的 Claude Code 也会这样做。",
         "idleCompactionSearchCompact": "压缩",
@@ -25439,7 +25445,7 @@
           "unread": "无法读取 {{host}} 的 Orca 账户。请更新或重新连接 {{host}}",
           "signInThere": "在 {{host}} 上运行 `orca auth login` 以登录",
           "wslConnecting": "正在连接到 {{host}}…",
-          "wslNotConnected": "请在「设置 → 远程 Orca 服务器」中连接 {{host}}，以查看或登录其 Orca 账户。"
+          "wslNotConnected": "请在“设置 → 远程 Orca 服务器”中连接 {{host}}，以查看或登录其 Orca 账户。"
         }
       },
       "hostScope": {
@@ -27386,11 +27392,11 @@
     "createReviewFailure": {
       "authRequiredCommand": "{{providerName}} 未通过身份验证。下一步：在此环境中运行 {{command}}",
       "authRequiredVariable": "{{providerName}} 未通过身份验证。下一步：在此环境中设置 {{variable}}",
-      "authRequiredGitea": "Gitea 未通过身份验证。下一步：在此环境中设置 ORCA_GITEA_TOKEN，并在「设置 > 集成」中设置你的 Gitea 服务器 URL（或设置 ORCA_GITEA_API_BASE_URL）。",
+      "authRequiredGitea": "Gitea 未通过身份验证。下一步：在此环境中设置 ORCA_GITEA_TOKEN，并在“设置 > 集成”中设置你的 Gitea 服务器 URL（或设置 ORCA_GITEA_API_BASE_URL）。",
       "authRequiredBitbucket": "Bitbucket 未通过身份验证。下一步：在“设置 > 集成”中连接 Bitbucket，或在此环境中设置 ORCA_BITBUCKET_*",
       "signInHintCommand": "在此环境中运行 {{command}}",
       "signInHintVariable": "在此环境中设置 {{variable}}",
-      "signInHintGitea": "在「设置 > 集成」中设置 ORCA_GITEA_TOKEN 和你的 Gitea 服务器 URL",
+      "signInHintGitea": "在“设置 > 集成”中设置 ORCA_GITEA_TOKEN 和你的 Gitea 服务器 URL",
       "signInHintBitbucket": "在“设置 > 集成”中连接 Bitbucket",
       "dirty": "请在创建 {{reviewLabel}} 之前提交或放弃本地更改",
       "detachedHead": "请在创建 {{reviewLabel}} 之前切换到某个分支",
@@ -28356,7 +28362,7 @@
   },
   "terminal": {
     "codexRestart": {
-      "sharedWindowsHistory": "在 Windows 上共享聊天记录时，Orca 无法安全地重启 Codex。请再次尝试「重启」，或使用所选账号打开新的 Codex 面板。",
+      "sharedWindowsHistory": "在 Windows 上共享聊天记录时，Orca 无法安全地重启 Codex。请再次尝试“重启”，或使用所选账号打开新的 Codex 面板。",
       "title": "已切换 Codex 账户",
       "keepOld": "保留旧账户",
       "cancel": "取消",
@@ -28711,15 +28717,15 @@
       "orManualHowToRun": "也可以从仓库手动运行归档脚本。",
       "reviewAndApprove": "检查并批准",
       "failedExited": "归档脚本在删除前执行失败（退出码 {{exitCode}}）。",
-      "failedHowToRun": "删除操作已继续。请从仓库手动运行归档脚本，或检查「项目设置 › 钩子」。",
+      "failedHowToRun": "删除操作已继续。请从仓库手动运行归档脚本，或检查“项目设置 › 钩子”。",
       "failedToStart": "归档脚本未运行：在删除前启动或完成失败。",
-      "manualHowToRun": "请从仓库手动运行归档脚本，或检查「项目设置 › 钩子」。",
+      "manualHowToRun": "请从仓库手动运行归档脚本，或检查“项目设置 › 钩子”。",
       "checkoutMissing": "归档脚本未运行：工作树检出目录已不存在。",
       "checkoutMissingHowToRun": "如果仍需清理，请从仓库手动运行归档脚本。",
       "hostUnsupported": "归档脚本未运行：工作区主机需要更新才能运行归档脚本。",
       "hostUnsupportedHowToRun": "请在工作区主机上更新 Orca，或从仓库手动运行归档脚本。",
       "unapproved": "归档脚本未运行：orca.yaml 尚未获得批准。",
-      "reviewHowToRun": "请在「项目设置 › 钩子」中审核，或从仓库手动运行归档脚本。",
+      "reviewHowToRun": "请在“项目设置 › 钩子”中审核，或从仓库手动运行归档脚本。",
       "trustCheckFailed": "归档脚本未运行：Orca 无法在删除前验证 orca.yaml 的信任状态。",
       "undecided": "归档脚本未运行：删除前尚未完成钩子审批。",
       "notAttempted": "归档脚本未运行：删除期间未尝试运行。",
@@ -30172,6 +30178,10 @@
       "done": "完成"
     },
     "blocker": {
+      "chatWorking": "有聊天正在工作或等待回答",
+      "chatWorkingNamed": "正在工作或等待回答的聊天：{{names}}",
+      "chatUnverifiable": "Orca 目前无法检查某个聊天",
+      "chatUnverifiableNamed": "Orca 目前无法检查这些聊天：{{names}}",
       "agentWorkingOne": "有一个智能体正在工作或等待回复",
       "agentWorkingMany": "有 {{n}} 个智能体正在工作或等待回复",
       "processRunningOne": "有一个终端正在运行程序",
@@ -30188,6 +30198,7 @@
       "scrollbackTooLargeMany": "有 {{n}} 个终端的输出历史记录过多，无法移动"
     },
     "blockerHint": {
+      "chatWorking": "等待其完成，或在聊天中将其停止，然后重新检查。",
       "agentWorking": "等待它完成，或在其终端中停止它，然后重新检查",
       "processRunning": "停止该程序（例如开发服务器或编辑器），然后重新检查",
       "agentNotResumable": "在其终端中退出该智能体，然后重新检查",
@@ -30211,6 +30222,8 @@
       "title": "重新加载以完成移动"
     },
     "orchestrator": {
+      "chatNotOpened": "Orca 无法打开该聊天。请重新检查以刷新。",
+      "showChat": "显示聊天",
       "showTerminal": "显示终端",
       "moveAgain": "再次移动",
       "move": "移动",
@@ -33691,7 +33704,7 @@
       "reachComputer": "你在 {{computer}} 上的文件、命令和账户",
       "reachComputerDetail": "以你的身份，在下方权限允许的范围内",
       "reachPermission": "新对话以“{{mode}}”模式开始",
-      "reachPermissionUnknown": "新对话按「设置 → 智能体」中的配置开始",
+      "reachPermissionUnknown": "新对话按“设置 → 智能体”中的配置开始",
       "permissionFellBack": "{{agent}} 没有“{{mode}}”模式，因此 {{name}} 使用“请求批准”模式",
       "codexAsk": "Codex 沙盒：请求获批前为只读",
       "codexOwnSandbox": "Codex 使用其已配置的沙盒",
@@ -34442,7 +34455,7 @@
       "invite": "邀请 {{email}}",
       "inviteActions": "{{name}} 的邀请操作",
       "invited": "已邀请",
-      "noMatch": "没有与「{{query}}」匹配的结果",
+      "noMatch": "没有与“{{query}}”匹配的结果",
       "owner": "所有者",
       "peopleWithAccess": "有访问权限的成员",
       "remove": "移除",
@@ -34528,7 +34541,7 @@
         "close": "关闭",
         "retry": "重试",
         "tryIt": "在 Orca 能看到的任一频道中试用",
-        "doneNote": "目前只有你能向 {{name}} 提问。你可以随时前往「连接器」添加用户或 Discord 身份组。",
+        "doneNote": "目前只有你能向 {{name}} 提问。你可以随时前往“连接器”添加用户或 Discord 身份组。",
         "finish": "完成",
         "copyInvite": "复制邀请链接",
         "inviteNoteUntil": "有效期至 {{time}}，仅可使用一次。Orca 会自动退出无法识别的服务器。",
@@ -34555,10 +34568,10 @@
       "connection": {
         "installedBy": "由 {{name}} 安装",
         "yourDefaultHere": "你在此服务器的默认对象：{{name}}",
-        "removeSharedNote": "{{server}} 中的用户将无法再向 {{name}} 提问，此处为其设置的 Discord 用户和身份组也会被清除。你的账户仍与 {{server}} 保持连接；如果没有其他电脑使用此连接，可前往「设置 › Discord」断开连接。",
+        "removeSharedNote": "{{server}} 中的用户将无法再向 {{name}} 提问，此处为其设置的 Discord 用户和身份组也会被清除。你的账户仍与 {{server}} 保持连接；如果没有其他电脑使用此连接，可前往“设置 › Discord”断开连接。",
         "removeLastNote": "{{server}} 中的用户将无法再向 {{name}} 提问，此处为其设置的 Discord 用户和身份组也会被清除。Orca 会断开 {{server}} 与你的账户的连接；如果仍有其他 Orca 账户在使用该服务器，Orca 会留在服务器中。",
         "removeConfirm": "移除",
-        "disconnectRetryHint": "{{error}} 你可以前往「设置 › Discord」重试断开与 {{server}} 的连接。",
+        "disconnectRetryHint": "{{error}} 你可以前往“设置 › Discord”重试断开与 {{server}} 的连接。",
         "finishSetup": "完成设置",
         "unlinked": "请关联你的 Discord 账户，以便在 {{server}} 中回复。",
         "notInstalled": "{{server}} 尚未安装 Orca。",
@@ -34594,7 +34607,7 @@
         "yourDefaultHere": "你在此服务器的默认对象",
         "serverDefaultLabel": "你在 {{server}} 中的默认对象",
         "linkFromApp": "请在已与 {{host}} 配对的电脑上打开 Orca 并关联 Discord。",
-        "unlinked": "请在「连接器」或「设置 › 账户 › 已关联的账户」中添加 Discord，以关联你的账户。"
+        "unlinked": "请在“连接器”或“设置 › 账户 › 已关联的账户”中添加 Discord，以关联你的账户。"
       },
       "signOut": {
         "title": "要退出 Discord 账户 @{{username}} 吗？",
@@ -34719,7 +34732,7 @@
         "tryIt": "在 {{service}} 中试用",
         "tryItDm": "私信 {{name}}",
         "tryItGroup": "或在 {{name}} 所在的任意群组中 @ 提及",
-        "doneNote": "目前只有你能向 {{name}} 提问。你可以随时前往「连接器」添加用户。",
+        "doneNote": "目前只有你能向 {{name}} 提问。你可以随时前往“连接器”添加用户。",
         "hostAwakeLocal": "{{name}} 会在 {{host}} 处于唤醒状态时监听。凭据加密保存在本机。",
         "hostAwakeServer": "{{name}} 会在 {{host}} 运行时监听。凭据加密保存在 {{host}} 上。",
         "openService": "在 {{service}} 中打开",
@@ -34773,7 +34786,7 @@
         "step1": "<strong>事件与回调 → 事件配置：</strong>将订阅方式设为<strong>使用长连接接收事件</strong>，然后点击<strong>验证</strong>并<strong>保存</strong>。",
         "step2": "<strong>添加事件：</strong>添加消息事件",
         "copyMessageEvent": "复制 im.message.receive_v1",
-        "step2Hint": "「消息与群组」标签页 →「接收消息」，或直接搜索事件名称。",
+        "step2Hint": "“消息与群组”标签页 →“接收消息”，或直接搜索事件名称。",
         "step3": "<strong>回调配置：</strong>选择长连接，点击<strong>保存</strong>，然后添加",
         "copyCallbackEvent": "复制 card.action.trigger",
         "step4": "<strong>版本管理与发布：</strong>创建版本并发布。",
@@ -34986,7 +34999,7 @@
       "queueTitle": "等待任务完成",
       "queueTag": "原来的方式",
       "queueDescription": "当前任务不会中断，新消息会排队等待。",
-      "footnote": "Slack 消息不受影响。你可以随时在「设置 › 机器人」中更改此选项。",
+      "footnote": "Slack 消息不受影响。你可以随时在“设置 › 机器人”中更改此选项。",
       "usePrevious": "恢复原来的方式",
       "keepNew": "保留新默认方式"
     },
@@ -35135,9 +35148,10 @@
   "wslHostWindowsDriveFolder": {
     "choice": "保留在 {{drive}}，在 {{distro}} 中运行智能体",
     "updateHost": "请更新 {{distro}} 中的 Orca，以便在 Windows 驱动器上的文件夹中运行智能体。",
-    "warning": "仅用于智能体和终端。源代码管理、工作树和分支保留在 Windows 条目中。在 Windows 中所做的编辑会在刷新时显示。在大型文件夹中，搜索和快速打开可能较慢或超时。 智能体在那里自行运行的 Git 可能会报告错误的换行符更改，并且速度较慢。"
+    "warning": "仅用于智能体和终端。源代码管理、工作树和分支保留在 Windows 条目中。在 Windows 中所做的编辑会在刷新时显示。在大型文件夹中，搜索和快速打开可能较慢或超时。智能体在那里自行运行的 Git 可能会报告错误的换行符更改，并且速度较慢。"
   },
   "wslDriveUnc": {
+    "chatsBusy": "此项目中的部分聊天正在工作。请等待其完成或将其停止，然后重试。",
     "label": "位置",
     "description": "Orca 目前通过 WSL 打开此项目，请改为在 {{drivePath}} 打开：Git 将在 Windows 上运行，在这里会快得多，终端和智能体仍留在 {{distro}} 中",
     "convert": "在 {{drivePath}} 打开",
@@ -35508,8 +35522,8 @@
       "description_other": "你有 {{count}} 个标签页已超过 {{hours}} 小时未查看。开启“内存节省”即可释放它们占用的内存",
       "descriptionOneHour_other": "你有 {{count}} 个标签页已超过一小时未查看。开启“内存节省”即可释放它们占用的内存",
       "turnOnMemorySaver": "开启内存节省",
-      "description_one": "你有 {{count}} 个标签页已超过 {{hours}} 小时未查看。开启「内存节省程序」以释放其占用的内存。",
-      "descriptionOneHour_one": "你有 {{count}} 个标签页已超过 1 小时未查看。开启「内存节省程序」以释放其占用的内存。"
+      "description_one": "你有 {{count}} 个标签页已超过 {{hours}} 小时未查看。开启“内存节省程序”以释放其占用的内存。",
+      "descriptionOneHour_one": "你有 {{count}} 个标签页已超过 1 小时未查看。开启“内存节省程序”以释放其占用的内存。"
     },
     "disk": {
       "title": "磁盘空间即将用尽",
@@ -35710,7 +35724,8 @@
           "workspaceMissing": "工作区已不存在",
           "forceNeedsApproval": "强制删除前需要确认",
           "hostOwnerUnclear": "所属主机不明确",
-          "removalFailed": "移除失败"
+          "removalFailed": "移除失败",
+          "pairedServerUpdateRequired": "已配对服务器需要更新"
         }
       }
     },
