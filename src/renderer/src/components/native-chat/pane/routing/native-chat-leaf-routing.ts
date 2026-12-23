@@ -107,7 +107,7 @@ export function applyNativeChatLeafRouteEffects(args: {
   currentMode: boolean
   existingLayout: TerminalLayoutSnapshot | undefined
   tabId: string
-  unifiedTabId: string | null
+  unifiedTabId: string | undefined
   setChatLeafId: (leafId: string | null) => void
   setTabLayout: TerminalPaneStoreActions['setTabLayout']
   setTabViewMode: TerminalPaneStoreActions['setTabViewMode']

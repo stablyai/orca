@@ -13,7 +13,7 @@ import {
 import type { TerminalPaneTitleController } from '../titles/use-terminal-pane-title-state'
 import { readTerminalComposerDraft } from './terminal-composer-draft-read'
 import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
-import { recordRendererCrashBreadcrumb } from '@/lib/crash-breadcrumb-recorder'
+import { recordRendererCrashBreadcrumb } from '@/diagnostics/crash-reporting/crash-breadcrumb-recorder'
 import { shouldSuppressNativeChatExitForPane } from '../../native-chat/session/terminal/delivery/native-chat-pending'
 import { scheduleNativeChatExitRecheckAfterSuppression } from '../../native-chat/native-chat-exit-suppress'
 
