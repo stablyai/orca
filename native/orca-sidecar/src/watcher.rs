@@ -2,6 +2,7 @@ use crate::canary::{CanaryStart, DeliveryCanary};
 #[cfg(target_os = "macos")]
 use crate::filter::paths_equal_clean;
 use crate::filter::WatchFilter;
+use crate::flush_window::FlushWindow;
 #[cfg(target_os = "linux")]
 use crate::linux_inotify::{start_linux_inotify, LinuxInotifyState};
 #[cfg(any(target_os = "macos", test))]
@@ -24,7 +25,6 @@ use std::sync::{mpsc, Arc, Condvar, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-const COALESCE_WINDOW_MS: u64 = 50;
 const DEFAULT_MAX_EVENTS_PER_BATCH: usize = 5000;
 const MAX_STDIN_LINE_BYTES: usize = 4 * 1024 * 1024;
 /// Bounds overflow channel draining to one channel capacity so a busy producer cannot starve Overflow delivery.
@@ -1469,9 +1469,8 @@ fn run_coalescer(rx: mpsc::Receiver<BatchItem>, cfg: CoalescerConfig) {
         filter,
         canary,
     } = cfg;
-    let window = Duration::from_millis(COALESCE_WINDOW_MS);
     let mut pending: HashMap<String, WatcherEvent> = HashMap::new();
-    let mut flush_at: Option<Instant> = None;
+    let mut window = FlushWindow::default();
     #[cfg(target_os = "macos")]
     let mut seen_created = SeenCreatedCache::new(MAX_TRACKED_CREATED_PATHS);
 
@@ -1481,7 +1480,7 @@ fn run_coalescer(rx: mpsc::Receiver<BatchItem>, cfg: CoalescerConfig) {
         }
         if overflow_pending.swap(false, Ordering::AcqRel) {
             pending.clear();
-            flush_at = None;
+            window.clear();
             #[cfg(target_os = "macos")]
             seen_created.clear();
             let mut terminal_err: Option<String> = None;
@@ -1572,7 +1571,7 @@ fn run_coalescer(rx: mpsc::Receiver<BatchItem>, cfg: CoalescerConfig) {
             return;
         }
         // Check deadline BEFORE recv_timeout so continuous writes can never starve a flush.
-        if let Some(deadline) = flush_at {
+        if let Some(deadline) = window.deadline() {
             if Instant::now() >= deadline {
                 #[cfg(target_os = "macos")]
                 flush_pending_macos(
@@ -1585,11 +1584,11 @@ fn run_coalescer(rx: mpsc::Receiver<BatchItem>, cfg: CoalescerConfig) {
                 );
                 #[cfg(not(target_os = "macos"))]
                 flush_pending(id, gen_id, &mut pending, &emitter, canary.as_deref());
-                flush_at = None;
+                window.flushed(Instant::now());
                 continue;
             }
         }
-        let item = match flush_at {
+        let item = match window.deadline() {
             Some(deadline) => {
                 let remaining = deadline.saturating_duration_since(Instant::now());
                 match rx.recv_timeout(remaining) {
@@ -1606,7 +1605,7 @@ fn run_coalescer(rx: mpsc::Receiver<BatchItem>, cfg: CoalescerConfig) {
                         );
                         #[cfg(not(target_os = "macos"))]
                         flush_pending(id, gen_id, &mut pending, &emitter, canary.as_deref());
-                        flush_at = None;
+                        window.flushed(Instant::now());
                         continue;
                     }
                     Err(mpsc::RecvTimeoutError::Disconnected) => {
@@ -1681,13 +1680,12 @@ fn run_coalescer(rx: mpsc::Receiver<BatchItem>, cfg: CoalescerConfig) {
                     );
                     if pending.len() > max_batch {
                         pending.clear();
-                        flush_at = None;
+                        window.clear();
                         emitter.emit_for_gen(gen_id, &WatcherToHostMessage::Overflow { id });
                         break;
                     }
-                    if flush_at.is_none() {
-                        flush_at = Some(Instant::now() + Duration::from_millis(COALESCE_WINDOW_MS));
-                    }
+                    window.arm(Instant::now());
+                    window.widen();
                 }
             }
             Some(BatchItem::CrawlNewDir(dir)) => {
@@ -1732,20 +1730,20 @@ fn run_coalescer(rx: mpsc::Receiver<BatchItem>, cfg: CoalescerConfig) {
                 }
                 if overflowed {
                     pending.clear();
-                    flush_at = None;
+                    window.clear();
                     #[cfg(target_os = "macos")]
                     seen_created.clear();
                     emitter.emit_for_gen(gen_id, &WatcherToHostMessage::Overflow { id });
                 } else if !synthesized.is_empty() {
-                    if flush_at.is_none() {
-                        flush_at = Some(Instant::now() + window);
-                    }
+                    // An early flush would split these files from their own duplicate events.
+                    window.arm(Instant::now());
+                    window.widen();
                     for ev in synthesized {
                         merge_event(&mut pending, ev);
                     }
                     if pending.len() > max_batch {
                         pending.clear();
-                        flush_at = None;
+                        window.clear();
                         #[cfg(target_os = "macos")]
                         seen_created.clear();
                         emitter.emit_for_gen(gen_id, &WatcherToHostMessage::Overflow { id });
@@ -1782,7 +1780,7 @@ fn run_coalescer(rx: mpsc::Receiver<BatchItem>, cfg: CoalescerConfig) {
             }
             Some(BatchItem::Overflow) => {
                 pending.clear();
-                flush_at = None;
+                window.clear();
                 #[cfg(target_os = "macos")]
                 seen_created.clear();
                 if let Some(c) = &canary {
@@ -1823,13 +1821,12 @@ fn run_coalescer(rx: mpsc::Receiver<BatchItem>, cfg: CoalescerConfig) {
                 if ev.kind == "delete" {
                     seen_created.remove_subtree(&ev.path);
                 }
-                if flush_at.is_none() {
-                    flush_at = Some(Instant::now() + window);
-                }
+                window.arm(Instant::now());
                 merge_event(&mut pending, ev);
+                window.widen_if_busy(pending.len());
                 if pending.len() > max_batch {
                     pending.clear();
-                    flush_at = None;
+                    window.clear();
                     #[cfg(target_os = "macos")]
                     seen_created.clear();
                     emitter.emit_for_gen(gen_id, &WatcherToHostMessage::Overflow { id });

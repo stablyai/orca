@@ -1,6 +1,7 @@
 mod canary;
 mod file_watch;
 mod filter;
+mod flush_window;
 #[cfg(target_os = "linux")]
 mod linux_inotify;
 #[cfg(any(target_os = "macos", test))]
