@@ -223,7 +223,7 @@ describe('restart-reissued worker handle across finished and federated Dispatche
       const reporter = resolveWorkerReporterIdentity(runtime, db, {
         from: STALE_HANDLE,
         authority: undefined,
-        hasSessionCaller: false,
+        sessionCaller: undefined,
         evidence: workerEnv().orchestrationCompatibilityEvidence
       })
       expect(reporter.processIncarnation()).toBe(INCARNATION)

@@ -8,9 +8,9 @@ import type { AcpDialect, AcpPromptCancel, AcpTurnEnding } from '../acp-dialects
 import { acpPromptFailureEnding } from '../turns/acp-prompt-failure'
 import type { AcpTurnFailures } from './acp-turn-failures'
 import { hookOutcomeRowBody } from '../../../shared/agent-session/journal/agent-session-hook-outcome'
-import type {
+import {
   AcpProvisionalFailureNotices,
-  PendingAcpFailureNotice
+  type PendingAcpFailureNotice
 } from './acp-provisional-failure-notices'
 import { acpStopReasonFailed } from '../turns/acp-turn-failure-evidence'
 import { NATIVE_CHAT_COMPACTING_ACTIVITY } from '../../../shared/native-chat/transcript/turns/native-chat-turn-status'
@@ -21,7 +21,8 @@ export type AcpPromptTurn = {
   requestedAt: number
   opened: boolean
   durationMs?: number
-  compaction?: AcpCompaction
+  // A command can quote a session-loss notice. Its text informs the row, never session recovery.
+  compaction?: AcpCompaction & { notices: AcpProvisionalFailureNotices }
 }
 
 /**
@@ -37,8 +38,8 @@ export const acpPromptTurnId = (clientMessageId: string): string =>
 
 export class AcpPromptTurns {
   current?: AcpPromptTurn
-  /** Retain the ended prompt so its reply can supply a late failure reason. */
-  last?: AcpPromptTurn
+  /** A late RPC can supply a failure reason after the turn ends. */
+  private last?: Pick<AcpPromptTurn, 'clientMessageId' | 'turn'>
 
   constructor(
     private readonly sessionId: string,
@@ -79,7 +80,7 @@ export class AcpPromptTurns {
         turn: compactionTurn,
         requestedAt: at,
         opened: true,
-        compaction: { reply: '' }
+        compaction: { reply: '', notices: new AcpProvisionalFailureNotices(this.dialect) }
       }
       return {
         promptId: compactionTurn,
@@ -122,13 +123,17 @@ export class AcpPromptTurns {
   /** True suppresses rendering the compaction's frame. */
   absorbCompaction(
     prompt: AcpPromptTurn | undefined,
-    input: Parameters<AcpProvisionalFailureNotices['resolve']>[0],
-    failures: AcpTurnFailures
+    input: Parameters<AcpProvisionalFailureNotices['resolve']>[0]
   ): boolean {
-    if (!prompt) {
+    if (!prompt?.compaction) {
       return false
     }
-    const notices = failures.provisional
+    const { extension, update } = input
+    // A retry notice is not a reply and cannot turn an earlier refusal into a quotation.
+    if (update?.sessionUpdate === 'agent_message_chunk' && this.dialect.providerRetry?.(update)) {
+      return true
+    }
+    const { notices } = prompt.compaction
     const { handled } = notices.resolve(
       { ...input, turn: prompt.turn },
       (entry) => {
@@ -137,61 +142,49 @@ export class AcpPromptTurns {
         return []
       },
       () => {
-        this.settleCompactionNotices(prompt, failures, true)
+        this.settleCompactionNotices(prompt, true)
         return []
       }
     )
     if (handled) {
       return true
     }
-    const { extension, update } = input
-    const report =
-      update &&
-      (update.sessionUpdate === 'compaction_update'
-        ? update
-        : this.dialect.compactionUpdate?.(update))
-    const startedId = prompt.compaction?.startedId
-    if (report?.status === 'failed') {
-      if (startedId !== undefined && report.compactionId !== startedId) {
-        return true
-      }
-      this.settleCompactionNotices(prompt, failures, true)
-    } else if (report?.status === 'completed' && report.compactionId === startedId) {
-      // The agent recovered from these provisional notices before the command ended.
-      notices.take(prompt.turn)
-    }
     const mapped = extension?.disposition === 'map' ? extension : undefined
-    if (update) {
-      notices.observeEmitted(prompt.turn, update, !mapped?.failure && !mapped?.failureDetail)
+    if (
+      (update?.sessionUpdate === 'compaction_update' && update.status === 'failed') ||
+      (mapped?.end && acpStopReasonFailed(mapped.end.stopReason))
+    ) {
+      this.settleCompactionNotices(prompt, true)
     }
-    return absorbAcpCompactionFrame(
-      prompt,
-      mapped,
-      report ? { ...report, sessionUpdate: 'compaction_update' } : update,
-      this.dialect
-    )
+    const consumed = absorbAcpCompactionFrame(prompt, mapped, update, this.dialect)
+    const leadingWhitespace =
+      update?.sessionUpdate === 'agent_message_chunk' &&
+      update.content.type === 'text' &&
+      !prompt.compaction.reply
+    if (update && !leadingWhitespace && !mapped?.failure && !mapped?.failureDetail) {
+      notices.observeEmitted(prompt.turn, update, true)
+    }
+    return consumed
   }
 
   private appendCompactionNoticeText(prompt: AcpPromptTurn, entry: PendingAcpFailureNotice): void {
+    const { compaction } = prompt
+    if (!compaction) {
+      return
+    }
+    compaction.quotedNotice = true
     // Skip a leading OMP diagnostic, but keep a continuation of the command reply.
-    if (!entry.extension.commitOnlyOnFailure || prompt.compaction?.reply.trimStart()) {
+    if (!entry.extension.commitOnlyOnFailure || compaction.reply) {
       absorbAcpCompactionFrame(prompt, undefined, entry.standard.update, this.dialect)
     }
   }
 
-  private settleCompactionNotices(
-    prompt: AcpPromptTurn,
-    failures: AcpTurnFailures,
-    failed: boolean
-  ): void {
-    for (const entry of failures.provisional.take(prompt.turn)) {
-      const { extension, standard, lossTaken } = entry
+  private settleCompactionNotices(prompt: AcpPromptTurn, failed: boolean): void {
+    for (const entry of prompt.compaction?.notices.take(prompt.turn) ?? []) {
+      const { extension, standard } = entry
       if (extension.commitOnlyOnFailure && !failed) {
         this.appendCompactionNoticeText(prompt, entry)
         continue
-      }
-      if (failed && !lossTaken) {
-        failures.notification(undefined, extension)
       }
       absorbAcpCompactionFrame(prompt, extension, standard.update, this.dialect)
     }
@@ -200,13 +193,13 @@ export class AcpPromptTurns {
   endCompaction(
     turn: string,
     ending: AcpTurnEnding,
-    failures: AcpTurnFailures
+    failures: Pick<AcpTurnFailures, 'write'>
   ): ProviderTimelineEvent[] | undefined {
     const prompt = this.compacting(turn)
     if (!prompt?.compaction) {
       return undefined
     }
-    this.settleCompactionNotices(prompt, failures, acpStopReasonFailed(ending.stopReason))
+    this.settleCompactionNotices(prompt, acpStopReasonFailed(ending.stopReason))
     return acpCompactionEnd({
       ...prompt,
       ...ending,
@@ -219,7 +212,10 @@ export class AcpPromptTurns {
   }
 
   finish(): void {
-    this.last = this.current
+    const prompt = this.current
+    this.last = prompt?.compaction
+      ? { clientMessageId: prompt.clientMessageId, turn: prompt.turn }
+      : prompt
     this.current = undefined
   }
 

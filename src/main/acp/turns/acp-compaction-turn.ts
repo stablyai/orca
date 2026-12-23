@@ -33,7 +33,9 @@ export type AcpCompaction = {
   reply: string
   failure?: AcpTurnFailureEvidence
   startedId?: string
+  completedId?: string
   cancelledId?: string
+  quotedNotice?: true
   /** The agent restated context usage during the compaction. */
   usageReported?: true
 }
@@ -46,26 +48,35 @@ export type AcpCompactionFrame = {
 }
 
 /** Returns true when the update belongs to the compaction. */
-function readAcpCompactionUpdate(compaction: AcpCompaction, update: SessionUpdate): boolean {
-  if (update.sessionUpdate === 'compaction_update') {
-    if (update.status === 'in_progress') {
-      compaction.startedId = update.compactionId
+export function readAcpCompactionUpdate(
+  compaction: AcpCompaction,
+  update: SessionUpdate,
+  dialect: Pick<AcpDialect, 'compactionUpdate'>
+): boolean {
+  const report =
+    update.sessionUpdate === 'compaction_update' ? update : dialect.compactionUpdate?.(update)
+  if (report) {
+    if (report.status === 'in_progress') {
+      compaction.startedId = report.compactionId
     }
-    if (update.status === 'cancelled' && update.compactionId === compaction.startedId) {
-      compaction.cancelledId = update.compactionId
+    if (report.status === 'completed') {
+      compaction.completedId = report.compactionId
+    }
+    if (report.status === 'cancelled' && report.compactionId === compaction.startedId) {
+      compaction.cancelledId = report.compactionId
     }
     // Agents report a failed compaction here and still end the prompt normally.
-    if (update.status === 'failed') {
+    if (report.status === 'failed') {
       compaction.failure = mergeAcpTurnFailureEvidence(compaction.failure, {
         stopReason: 'error',
-        failureDetail: update.error ?? undefined
+        failureDetail: report.error ?? undefined
       })
     }
     return true
   }
   if (update.sessionUpdate === 'agent_message_chunk') {
     if (update.content.type === 'text') {
-      compaction.reply += update.content.text
+      compaction.reply += compaction.reply ? update.content.text : update.content.text.trimStart()
     }
     return true
   }
@@ -77,7 +88,7 @@ export function absorbAcpCompactionFrame(
   prompt: { compaction?: AcpCompaction; durationMs?: number },
   extension: AcpCompactionFrame | undefined,
   update: SessionUpdate | undefined,
-  dialect: Pick<AcpDialect, 'compactionUsageIsStale'>
+  dialect: Pick<AcpDialect, 'compactionUpdate' | 'compactionUsageIsStale'>
 ): boolean {
   const { compaction } = prompt
   if (!compaction) {
@@ -107,7 +118,7 @@ export function absorbAcpCompactionFrame(
   if (extension?.failure || extension?.failureDetail) {
     return true
   }
-  return update !== undefined && readAcpCompactionUpdate(compaction, update)
+  return update !== undefined && readAcpCompactionUpdate(compaction, update, dialect)
 }
 
 export function acpCompactionEnd(
@@ -149,14 +160,13 @@ export function acpCompactionEnd(
       end('success')
     ]
   }
-  // A cancellation report for an earlier compaction, such as a stale recovery, does not end this one.
   const cancelled =
     compaction.cancelledId !== undefined && compaction.cancelledId === compaction.startedId
-  // A provider can report the refusal in-band and still acknowledge the prompt with end_turn.
   const failed = acpStopReasonFailed(stopReason)
   if (failed) {
     compaction.failure = mergeAcpTurnFailureEvidence(compaction.failure, input)
   }
+  // A provider can report a failure in-band and still acknowledge the command normally.
   if (
     (failed || (stopReason === 'end_turn' && !cancelled)) &&
     compaction.failure &&
@@ -167,21 +177,28 @@ export function acpCompactionEnd(
       end('failure')
     ]
   }
-  // Settlement already merged its detail behind the first diagnostic the agent reported.
   const words = reply?.detail ?? (compaction.failure?.text || input.failureDetail)
   const detail = words === undefined ? undefined : providerDiagnostic(words, 'person')
+  const tokens = input.dialect.compactionReplyTokens?.(compaction.reply)
+  const completed =
+    compaction.completedId !== undefined &&
+    (compaction.startedId === undefined || compaction.completedId === compaction.startedId)
+  const endedNormally =
+    stopReason === 'end_turn' && reply === undefined && !compaction.failure && !cancelled
+  const unconfirmed =
+    endedNormally &&
+    !completed &&
+    ((input.dialect.compactCommandIsOptional && compaction.reply !== '') ||
+      (compaction.quotedNotice && !tokens))
   const verdict = structuredCompactionOutcome({
-    // Normal completion implies compaction unless the reply or a report says otherwise.
-    compacted:
-      stopReason === 'end_turn' && reply === undefined && !compaction.failure && !cancelled,
+    compacted: endedNormally && !unconfirmed,
     interruptRequested: stopReason === 'cancelled' || cancelled,
-    failed: detail ? { detail } : {}
+    failed: unconfirmed ? null : { detail }
   })
   if (verdict.outcome === 'cancellation') {
     return [end(input.cancel === 'close' ? undefined : 'cancellation')]
   }
   const failure = verdict.failure
-  const tokens = input.dialect.compactionReplyTokens?.(compaction.reply)
   const body =
     verdict.outcome === 'success' || !failure
       ? agentSessionCompactionRow(tokens?.tokensBefore, tokens?.tokensAfter)

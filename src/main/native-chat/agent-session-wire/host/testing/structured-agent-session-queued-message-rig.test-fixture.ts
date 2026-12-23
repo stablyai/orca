@@ -69,7 +69,7 @@ export async function createQueuedMessageTestRig(
     options,
     () => host
   )
-  const journalDatabase = await openTestAgentSessionDatabase(root)
+  let journalDatabase = await openTestAgentSessionDatabase(root)
   const makeHost = () =>
     new StructuredAgentSessionHost({
       agents: claudeAndCodexDeclared(),
@@ -257,18 +257,17 @@ export async function createQueuedMessageTestRig(
     host = makeHost()
   }
 
-  /** A crash loses process-local lease authority as well as cached conversation state. */
+  /** A crash also closes the database, so the dead host's unfinished work can't write under the next. */
   async function crashRestartHostFromDisk(): Promise<void> {
     await host.collaboratorsForTests().runtimeState.stopLeaseRenewal()
-    await store.renewLeases([])
+    await closeTestJournalHostDatabase(root)
+    journalDatabase = await openTestAgentSessionDatabase(root)
     store = await openTestAgentSessionRecordStore(root, options)
     crashRestartHostProcess()
   }
 
-  async function quitRestartHostProcess(): Promise<void> {
-    await host.flushAllStreamedEvents()
-    crashRestartHostProcess()
-  }
+  const quitRestartHostProcess = (): Promise<void> =>
+    host.flushAllStreamedEvents().then(crashRestartHostProcess)
 
   async function queuePause(sessionId = SESSION): Promise<AgentSessionQueuePause | null> {
     const page = await host.history({ sessionId, direction: 'tail' })

@@ -99,6 +99,7 @@ export class AcpTimelineTranslator {
 
   dispose(): void {
     this.failures.provisional.dispose()
+    this.prompts.current?.compaction?.notices.dispose()
     this.ownership.dispose()
     this.children.dispose()
     this.backgroundTasks.clear()
@@ -249,7 +250,7 @@ export class AcpTimelineTranslator {
     this.ownership.messages.observe(owner.turn, update)
     events.push(...acpExtensionSideEvents(extension, join, at, this.updateContext, !!compacting))
     const frame = { turn, at, standard, update, extension, join }
-    if (settledCommand || this.prompts.absorbCompaction(compacting, frame, this.failures)) {
+    if (settledCommand || this.prompts.absorbCompaction(compacting, frame)) {
       return events
     }
     const failure = this.failures.resolveNotification(frame, this.emitStandardUpdate)

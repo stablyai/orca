@@ -75,6 +75,7 @@ const FILE_EXTENSIONS = [
   'png',
   'jpg',
   'jpeg',
+  'jfif',
   'gif',
   'webp',
   'bmp',

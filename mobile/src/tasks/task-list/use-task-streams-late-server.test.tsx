@@ -133,13 +133,16 @@ function createLateServerHarness(options: {
   selectedGitLabTodoRepoId?: string | null
   visibleProviders: readonly TaskProvider[]
   initialTab?: TasksTab
+  initialDesktopRepos?: readonly RepoSummary[]
   initialServerRepos?: readonly RepoSummary[]
   initialHydrated?: boolean
   queryClient?: QueryClient
   withPersistence?: boolean
 }) {
   const sent: RecordedCall[] = []
-  const desktopRepos: RepoSummary[] = [LOCAL_REPO_A, LOCAL_REPO_B]
+  let currentDesktopRepos: RepoSummary[] = [
+    ...(options.initialDesktopRepos ?? [LOCAL_REPO_A, LOCAL_REPO_B])
+  ]
   let currentServerRepos: RepoSummary[] = [...(options.initialServerRepos ?? [])]
   let holdGitHubRepos = new Set<string>()
   let failGitHubRepos = new Set<string>()
@@ -244,21 +247,26 @@ function createLateServerHarness(options: {
 
   const queryClient =
     options.queryClient ?? new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  const persistence = options.withPersistence
-    ? createHostQueryPersistence(queryClient, createMemoryStoreBackend('host-1').backend)
-    : null
+  const store = options.withPersistence ? createMemoryStoreBackend('host-1') : null
+  const persistence = store ? createHostQueryPersistence(queryClient, store.backend) : null
   const selectedRepoIds = new Set(options.selectedRepoIds)
   const selectedLinearTeamIds = new Set<string>()
+  let inFlightDesktopReload: Promise<RepoSummary[]> | null = null
   const repoListEnsureLoaded = async () => {
+    if (inFlightDesktopReload) {
+      return [...(await inFlightDesktopReload), ...currentServerRepos]
+    }
     if (holdRepoListEnsureCount > 0) {
       holdRepoListEnsureCount -= 1
       await new Promise<void>((resolve) => {
         heldRepoListResolvers.push(resolve)
       })
     }
-    return [...desktopRepos, ...currentServerRepos]
+    return [...currentDesktopRepos, ...currentServerRepos]
   }
+  let setDesktopReposState!: (next: RepoSummary[]) => void
   let setServerReposState!: (next: RepoSummary[]) => void
+  let setSelectedGitLabTodoRepoIdState!: (next: string | null) => void
   let setTabState!: (tab: TasksTab) => void
   let setHydratedState!: (hydrated: boolean) => void
   let latestStreams!: TaskStreamsModel
@@ -267,13 +275,19 @@ function createLateServerHarness(options: {
 
   function Harness() {
     const [tasksView, setTasksView] = useState<TasksTab>(options.initialTab ?? 'for-you')
+    const [desktopRepos, setDesktopRepos] = useState<RepoSummary[]>(() => [...currentDesktopRepos])
     const [serverRepoList, setServerRepoList] = useState<RepoSummary[]>(() => [
       ...(options.initialServerRepos ?? [])
     ])
+    const [selectedGitLabTodoRepoId, setSelectedGitLabTodoRepoId] = useState<string | null>(
+      options.selectedGitLabTodoRepoId ?? null
+    )
     const [taskStateHydrated, setTaskStateHydrated] = useState(options.initialHydrated ?? true)
     const [items, setItems] = useState<TaskItem[]>([])
     const [refreshing, setRefreshing] = useState(false)
+    setDesktopReposState = setDesktopRepos
     setServerReposState = setServerRepoList
+    setSelectedGitLabTodoRepoIdState = setSelectedGitLabTodoRepoId
     setTabState = setTasksView
     setHydratedState = setTaskStateHydrated
     latestItems = items
@@ -281,7 +295,7 @@ function createLateServerHarness(options: {
 
     const repos = useMemo(
       () => (serverRepoList.length === 0 ? desktopRepos : [...desktopRepos, ...serverRepoList]),
-      [serverRepoList]
+      [desktopRepos, serverRepoList]
     )
     const effectiveRepoKey = [...reconcileRepoSelection(repos, [...selectedRepoIds])]
       .sort()
@@ -326,7 +340,7 @@ function createLateServerHarness(options: {
       repoListEnsureLoaded,
       repos,
       resetGitHubItemsState: NOOP,
-      selectedGitLabTodoRepoId: options.selectedGitLabTodoRepoId ?? null,
+      selectedGitLabTodoRepoId,
       selectedLinearTeamIds,
       selectedLinearWorkspaceId: 'ws-a',
       selectedRepoIds,
@@ -383,6 +397,7 @@ function createLateServerHarness(options: {
     sent,
     queryClient,
     persistence,
+    storeRows: () => store?.rows,
     model: () => latestStreams,
     items: () => latestItems,
     refreshing: () => latestRefreshing,
@@ -418,6 +433,30 @@ function createLateServerHarness(options: {
       currentServerRepos = next
       act(() => {
         setServerReposState(next)
+      })
+    },
+    refreshWithDesktopRepos: async (next: RepoSummary[]) => {
+      // Mirrors refreshTasks: repoListReload() publishes the new desktop list while refreshTaskStreams() joins it.
+      let resolveReload!: (repos: RepoSummary[]) => void
+      inFlightDesktopReload = new Promise<RepoSummary[]>((resolve) => {
+        resolveReload = resolve
+      })
+      let refreshPromise!: Promise<void>
+      act(() => {
+        refreshPromise = latestStreams.refreshTaskStreams({})
+      })
+      currentDesktopRepos = next
+      await act(async () => {
+        setDesktopReposState(next)
+        resolveReload(next)
+        inFlightDesktopReload = null
+        await vi.advanceTimersByTimeAsync(0)
+        await refreshPromise
+      })
+    },
+    setSelectedGitLabTodoRepoId: (next: string | null) => {
+      act(() => {
+        setSelectedGitLabTodoRepoIdState(next)
       })
     },
     setHydrated: (hydrated: boolean) => {
@@ -609,7 +648,8 @@ describe('useTaskStreams late server repo arrival (STA-32755)', () => {
       harness.queryClient.clear()
     }
 
-    // Explicit GitLab todo inbox on server-1 re-reads only gitlab.todos without touching GitHub or GitLab project.
+    // Explicit GitLab todo inbox on server-1 warns while missing, re-reads only gitlab.todos on arrival,
+    // warns again on disconnect, and recovers on reconnect without touching GitHub or GitLab project.
     const todoHarness = createLateServerHarness({
       selectedRepoIds: [LOCAL_REPO_A.id],
       selectedGitLabTodoRepoId: SERVER_REPO_1.id,
@@ -618,15 +658,107 @@ describe('useTaskStreams late server repo arrival (STA-32755)', () => {
     try {
       todoHarness.mount()
       await todoHarness.flush()
+      expect(todoHarness.model().streamNotice).toBe('Selected inbox source is unavailable.')
+      expect(todoHarness.sent.filter((call) => call.method === 'gitlab.todos')).toHaveLength(0)
+
       todoHarness.sent.length = 0
       todoHarness.connectServerRepos([SERVER_REPO_1])
       await todoHarness.flush()
 
+      expect(todoHarness.model().streamNotice).toBe('')
+      expect(todoHarness.sent.map((call) => call.method)).toEqual(['gitlab.todos'])
+      expect(todoHarness.streamTitles()).toContain('GitLab todo on server-1')
+
+      todoHarness.sent.length = 0
+      todoHarness.connectServerRepos([])
+      await todoHarness.flush()
+
+      expect(todoHarness.model().streamNotice).toBe('Selected inbox source is unavailable.')
+      expect(todoHarness.streamTitles()).not.toContain('GitLab todo on server-1')
+      expect(todoHarness.sent.filter((call) => call.method === 'gitlab.todos')).toHaveLength(0)
+
+      todoHarness.sent.length = 0
+      todoHarness.connectServerRepos([SERVER_REPO_1])
+      await todoHarness.flush()
+
+      expect(todoHarness.model().streamNotice).toBe('')
       expect(todoHarness.sent.map((call) => call.method)).toEqual(['gitlab.todos'])
       expect(todoHarness.streamTitles()).toContain('GitLab todo on server-1')
     } finally {
       todoHarness.unmount()
       todoHarness.queryClient.clear()
+    }
+  })
+
+  it('evicts cached and persisted GitLab todos with a warning when the chosen inbox disappears on Refresh, without duplicate RPCs on return (STA-32759)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval'] })
+    const harness = createLateServerHarness({
+      selectedRepoIds: [],
+      selectedGitLabTodoRepoId: LOCAL_REPO_B.id,
+      visibleProviders: ['gitlab'],
+      withPersistence: true
+    })
+    try {
+      harness.mount()
+      await harness.flush()
+      await harness.persistence?.flush()
+      expect(harness.model().streamNotice).toBe('')
+      expect(harness.streamTitles()).toEqual(['GitLab todo on local-2'])
+      expect(harness.storeRows()?.size).toBe(1)
+
+      // Desktop Refresh drops local-2: stale cached and persisted todos are evicted and the warning surfaces with 0 RPCs.
+      harness.sent.length = 0
+      await harness.refreshWithDesktopRepos([LOCAL_REPO_A])
+      await harness.flush()
+      await harness.persistence?.flush()
+
+      expect(harness.model().streamNotice).toBe('Selected inbox source is unavailable.')
+      expect(harness.streamTitles()).toEqual([])
+      expect(harness.storeRows()?.size).toBe(0)
+      expect(harness.sent).toEqual([])
+
+      // Desktop Refresh brings local-2 back: sends gitlab.todos once (no duplicate RPC) and clears the warning.
+      harness.sent.length = 0
+      await harness.refreshWithDesktopRepos([LOCAL_REPO_A, LOCAL_REPO_B])
+      await harness.flush()
+
+      expect(harness.model().streamNotice).toBe('')
+      expect(harness.sent.map((call) => call.method)).toEqual(['gitlab.todos'])
+      expect(harness.streamTitles()).toEqual(['GitLab todo on local-2'])
+
+      // Dropping local-2 again and switching back to Default checkout recovers cleanly on the remaining project.
+      await harness.refreshWithDesktopRepos([LOCAL_REPO_A])
+      await harness.flush()
+      expect(harness.model().streamNotice).toBe('Selected inbox source is unavailable.')
+
+      harness.sent.length = 0
+      harness.setSelectedGitLabTodoRepoId(null)
+      await harness.flush()
+
+      expect(harness.model().streamNotice).toBe('')
+      expect(harness.sent.map((call) => call.method)).toEqual(['gitlab.todos'])
+      expect(harness.streamTitles()).toEqual(['GitLab todo on local-1'])
+    } finally {
+      harness.unmount()
+      harness.queryClient.clear()
+    }
+
+    // Default checkout (null) with zero hosted repos stays quiet.
+    const emptyDefault = createLateServerHarness({
+      selectedRepoIds: [],
+      initialDesktopRepos: [],
+      selectedGitLabTodoRepoId: null,
+      visibleProviders: ['gitlab']
+    })
+    try {
+      emptyDefault.mount()
+      await emptyDefault.flush()
+      expect(emptyDefault.model().streamNotice).toBe('')
+      expect(emptyDefault.streamTitles()).toEqual([])
+      expect(emptyDefault.sent).toEqual([])
+    } finally {
+      emptyDefault.unmount()
+      emptyDefault.queryClient.clear()
     }
   })
 

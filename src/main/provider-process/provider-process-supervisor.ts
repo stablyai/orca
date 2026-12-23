@@ -3,10 +3,6 @@ import { PROVIDER_SPAWN_FAILURE_MARKER } from './provider-spawn-failure-report'
 import { isBunStandaloneRuntime } from '../../shared/runtime/bun-compiled-executable'
 import { nodeModeEnv } from '../../shared/runtime/install-sibling-require'
 import { resolveProviderExecPath } from './provider-exec-path'
-import {
-  providerExecProtocolArgs,
-  refreshLockForLaunch
-} from '../claude-accounts/runtime-auth/claude-refresh-lock'
 
 /** Time the provider gets to exit on its own after its stdin ends, before SIGTERM. */
 export const PROVIDER_STDIN_END_GRACE_MS = 1_000
@@ -209,7 +205,6 @@ export type ProviderSupervisorOptions = {
   ownerDeathFd?: number
   /** The native owner's path, for a host that cannot resolve app resources itself. */
   ownerExecutable?: string
-  agentId?: string
   stdinEndGraceMs?: number
   sigtermGraceMs?: number
 }
@@ -298,32 +293,35 @@ export function createProviderSpawnSpec(
     closeRequest = 'stdin-end-and-sigterm',
     stdinEndGraceMs = PROVIDER_STDIN_END_GRACE_MS,
     sigtermGraceMs = PROVIDER_SIGTERM_GRACE_MS,
-    ownerExecutable,
-    agentId
+    ownerExecutable
   }: ProviderSupervisorOptions = {}
 ) {
   assertGraceWithin('stdin-end', stdinEndGraceMs, PROVIDER_STDIN_END_GRACE_MS)
   assertGraceWithin('SIGTERM', sigtermGraceMs, PROVIDER_SIGTERM_GRACE_MS)
   const supervised = platform !== 'win32'
-  const env = resolveProviderChildEnv(launch, baseEnv)
-  const cwd = launch.cwd ?? process.cwd()
-  const claudeRefreshLock = supervised
-    ? refreshLockForLaunch(launch.command, env, cwd, agentId, platform).claudeRefreshLock
-    : undefined
-  const spec = { stdinEndGraceMs, sigtermGraceMs, lifetime, closeRequest, claudeRefreshLock }
   return {
     program: supervised ? (ownerExecutable ?? resolveProviderExecPath(platform)) : launch.command,
-    args: supervised ? providerExecProtocolArgs(launch, spec) : launch.args,
+    args: supervised
+      ? [
+          '--cli-input-fd7',
+          String(stdinEndGraceMs),
+          String(sigtermGraceMs),
+          lifetime,
+          closeRequest,
+          '--',
+          launch.command,
+          ...launch.args
+        ]
+      : launch.args,
     command: launch.command,
-    env,
-    cwd,
+    env: resolveProviderChildEnv(launch, baseEnv),
+    cwd: launch.cwd ?? process.cwd(),
     detached: supervised,
     supervised,
     lifetime,
     closeRequest,
     stdinEndGraceMs,
-    sigtermGraceMs,
-    ...(claudeRefreshLock ? { claudeRefreshLock } : {})
+    sigtermGraceMs
   }
 }
 
