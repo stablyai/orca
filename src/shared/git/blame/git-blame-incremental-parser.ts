@@ -17,7 +17,7 @@ export function parseGitBlameIncremental(output: string): ParsedBlame {
   let offset = 0
   while (offset < output.length) {
     const newline = output.indexOf('\n', offset)
-    const end = newline < 0 ? output.length : newline
+    const end = newline === -1 ? output.length : newline
     const line = output.slice(offset, end)
     offset = end + 1
     if (!current) {
@@ -55,12 +55,9 @@ export function parseGitBlameIncremental(output: string): ParsedBlame {
   }
 
   records.sort((a, b) => a[0] - b[0])
-  const ranges = new Array<number>(records.length * 3)
-  for (let i = 0; i < records.length; i++) {
-    const record = records[i]
-    ranges[i * 3] = record[0]
-    ranges[i * 3 + 1] = record[1]
-    ranges[i * 3 + 2] = record[2]
+  const ranges: number[] = []
+  for (const [start, count, commitIndex] of records) {
+    ranges.push(start, count, commitIndex)
   }
   return { commits, ranges }
 }
