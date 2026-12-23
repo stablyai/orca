@@ -1,26 +1,27 @@
+import { providerRelayInstanceClient } from './provider-relay-instance-signals'
+import { providerRelayChannel } from './provider-relay-channel'
+import { providerRelayRoute } from './provider-relay-route'
 import {
   forgetKeptProviderRelay,
   forgetProviderRelayRunVerdict,
   keptProviderRelay,
+  type KeptProviderRelay,
   keptProviderRelayUnread
 } from './provider-relay-launch-inventory'
 import { providerRelayRunGate } from './provider-relay-run-liveness'
 import { forgetKeptSharedToolChat } from '../runtime/agent-session/environment/shared-tool-process-callers'
 import {
+  providerRelayAttachedByOther,
   sharedProviderRelayChatDropped,
   sharedProviderRelayDropped
 } from './provider-relay-shared-agents'
 import { dropUnattachedProviderRelaySpawn } from './provider-relay-unattached-spawns'
 
-/** Awaits closing an unopened dedicated kept relay before close or deletion commits. */
-export async function stopListedDedicatedProviderRelay(
-  chatKey: string,
-  keepEnded = false
-): Promise<boolean> {
-  const fallback = keepEnded ? 'unknown' : 'gone'
+/** Awaits closing an unopened dedicated kept relay before chat deletion commits. */
+export async function stopListedDedicatedProviderRelay(chatKey: string): Promise<boolean> {
   let relay = keptProviderRelay(chatKey)
   if (!relay) {
-    const verdict = await providerRelayRunGate(chatKey, fallback, { requireTreeCloseProof: true })
+    const verdict = await providerRelayRunGate(chatKey, 'gone', { requireTreeCloseProof: true })
     if (verdict === 'gone') {
       return true
     }
@@ -32,10 +33,39 @@ export async function stopListedDedicatedProviderRelay(
       return false
     }
   }
-  const ended = relay.info.exit !== null && !relay.info.treeCloseUnproven
-  if (sharedProviderRelayDropped(relay.info.agent) || (keepEnded && ended)) {
+  if (sharedProviderRelayDropped(relay.info.agent)) {
     return true
   }
+  return closeDedicatedRelay(chatKey, relay)
+}
+
+/** A launch snapshot can predate another attachment or the agent's final output. */
+export async function stopInheritedRelay(chatKey: string, instance: string, relayId: string) {
+  const route = providerRelayRoute()
+  const client = route && (await providerRelayInstanceClient(route.all, instance, 3000))
+  if (!client) {
+    return false
+  }
+  const channel = providerRelayChannel(client)
+  const listed = await channel.list(undefined, [relayId])
+  if (listed.daemonInstance !== instance || channel.daemonInstance !== instance) {
+    return false
+  }
+  const info = listed.relays.find((row) => row.relayId === relayId)
+  if (!info || info.exit !== null) {
+    return !info?.treeCloseUnproven
+  }
+  if (
+    info.chatKey !== chatKey ||
+    sharedProviderRelayDropped(info.agent) ||
+    providerRelayAttachedByOther(info, channel.isBound(relayId))
+  ) {
+    return false
+  }
+  return closeDedicatedRelay(chatKey, { channel, info }, instance)
+}
+
+async function closeDedicatedRelay(chatKey: string, relay: KeptProviderRelay, expected?: string) {
   let closeResult: unknown
   let closeFailed = false
   try {
@@ -55,13 +85,19 @@ export async function stopListedDedicatedProviderRelay(
     }
   }
   const remaining = await relay.channel.list(undefined, [relay.info.relayId]).catch(() => null)
+  if (
+    expected &&
+    (remaining?.daemonInstance !== expected || relay.channel.daemonInstance !== expected)
+  ) {
+    return false
+  }
   if (!remaining) {
     if (!closeFailed) {
       return false
     }
     // Stale snapshot against a restarted/unreachable daemon: drop stale row and re-ask the run gate.
     forgetKeptProviderRelay(chatKey, relay)
-    const verdict = await providerRelayRunGate(chatKey, fallback, { requireTreeCloseProof: true })
+    const verdict = await providerRelayRunGate(chatKey, 'gone', { requireTreeCloseProof: true })
     if (verdict !== 'gone') {
       return false
     }

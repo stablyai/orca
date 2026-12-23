@@ -49,11 +49,13 @@ export type ProviderRelayRunRecord = {
     ownerProcess: AgentSessionProcessIdentity | null
     deathEvidence?: AgentSessionDeathEvidence | null
   }
-  ownerObservation?: {
-    ownerProcess: AgentSessionProcessIdentity | null
-    deathEvidence?: AgentSessionDeathEvidence | null
-  }
+  ownerObservation?: ProviderRelayRunRecord['lease']
 }
+
+/** Record writes can replace the placement object even when the underlying run is unchanged. */
+export const settledRelayRuns = new Map<string, string>()
+export const relayRunKey = (run: { daemon: { instance: string }; relayId: string }) =>
+  `${run.daemon.instance}\0${run.relayId}`
 
 const DEFAULT_WAIT_MS = 3_000
 
@@ -144,6 +146,9 @@ async function decide(
       )
     : null
   if (client && listed) {
+    if (ask !== null && listed.sameStart && (!listed.info || listed.info.exit !== null)) {
+      settledRelayRuns.set(record.sessionId, relayRunKey(placement))
+    }
     const { reportsOutputEnded } = listed
     const info =
       listed.info &&

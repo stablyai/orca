@@ -1,3 +1,4 @@
+import { inheritedChatRun } from '../../../../native-chat/agent-session-wire/termination/structured-agent-session-closed-chat-stop'
 import { agentSessionRowId } from '../../../../../shared/agent-session/view/structured-agent-session-host-tab-id'
 import { hostSnapshotAffirmsAgentSessions } from '../../../../../shared/remote-runtime/session-graph/host-session-snapshot-authority'
 import type {
@@ -40,11 +41,12 @@ export async function finishRetiredChatClose(
     !host.reads.agentStarting(sessionId) &&
     !host.reads.startWindingDown(sessionId) &&
     structuredSessionCloseSettled(sessionId)
-
-  // Recheck in the session's serialized close, after any concurrent reopen.
-  await host.close(sessionId, 'user-close', {
-    admit: (work) => work.sessionId === sessionId && retired()
-  })
+  if (!stopped() || inheritedChatRun(host.deps, sessionId)) {
+    // Recheck in the session's serialized close, after any concurrent reopen.
+    await host.close(sessionId, 'user-close', {
+      admit: (work) => work.sessionId === sessionId && retired()
+    })
+  }
   return retired() && stopped()
     ? { closed: true, retirementConfirmed: true, agentStopped: true }
     : refusedMobileSessionTabClose('unknown-liveness')

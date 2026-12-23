@@ -1,10 +1,10 @@
 import {
   admitClosingStructuredAgentSession,
-  type StructuredAgentSessionCloseWork,
   type StructuredAgentSessionHostCloseOptions
 } from './structured-agent-session-close-work'
 import {
   createStructuredAgentSessionStopStartingChild,
+  cutClosingStructuredAgentSession,
   type StructuredAgentSessionConversationLifetimeHost
 } from './structured-agent-session-conversation-lifetime-host'
 import type { AgentSessionStartFailure } from '../startup/structured-agent-session-start-failure'
@@ -34,7 +34,7 @@ import '../operations/structured-agent-session-mutation-admission'
 import { AGENT_SESSION_NOT_ATTACHED } from '../operations/structured-agent-session-mutation-refusals'
 import { deferredStructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import { sameProviderChild } from '../host/structured-agent-session-provider-child'
-import { closeChat, stopClosedChat } from './structured-agent-session-closed-chat-stop'
+import { stopClosedChat, finishInheritedClose } from './structured-agent-session-closed-chat-stop'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   stopWorkspaceSleepChat,
@@ -110,7 +110,7 @@ export function createStructuredAgentSessionConversationLifetime(
     workspaceId: string,
     executionHostId: ExecutionHostId,
     // An automatic release's last word, judged in the session lane as its close is; refusal throws.
-    admit?: (work: StructuredAgentSessionCloseWork) => boolean
+    admit?: StructuredAgentSessionHostCloseOptions['admit']
   ): Promise<WorkspaceSleepCloseResult | null> => {
     const matches = (): boolean => {
       const location = deps().store.getConversation(sessionId)?.location
@@ -296,12 +296,15 @@ export function createStructuredAgentSessionConversationLifetime(
       })
     },
     /** Retain history and unsent text; a refused close cuts no handover or start. */
-    close: (
+    close: async (
       sessionId: string,
       cause: StructuredAgentSessionCloseCause,
       { admit, keepPersonInputAfter, evictedBy }: StructuredAgentSessionHostCloseOptions = {}
     ) => {
-      return closeChat(host, sessionId, cause, !!admit, async () => {
+      if (!admit) {
+        cutClosingStructuredAgentSession(host, sessionId)
+      }
+      const pending = await serialize(sessionId, async () => {
         if (admit) {
           await admitClosingStructuredAgentSession(host, sessionId, admit, keepPersonInputAfter)
         }
@@ -309,10 +312,13 @@ export function createStructuredAgentSessionConversationLifetime(
         if (deps().store.selectWritableRecord(sessionId).kind !== 'unreadable') {
           host.context().runtimeState.acquireAborts.abort(sessionId, 'closed while starting')
         }
-        await holdStopClose(sessionId, () =>
+        return holdStopClose(sessionId, () =>
           stopClosedChat(host.context(), sessionId, cause, evictedBy)
         )
       })
+      if (pending) {
+        await finishInheritedClose(host, sessionId, pending)
+      }
     }
   }
 }

@@ -1,16 +1,12 @@
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
-import {
-  listProviderRelaysAtLaunch,
-  providerRelayMayKeepChat
-} from '../../../provider-relay/app-provider-relays'
-import { stopListedDedicatedProviderRelay } from '../../../provider-relay/provider-relay-chat-drop'
-import { providerRelayPlacedRun } from '../../../provider-relay/provider-relay-placed-records'
-import { providerRelayRebinding } from '../../../provider-relay/provider-relay-kept-rebind'
-import {
-  cutClosingStructuredAgentSession,
-  type StructuredAgentSessionConversationLifetimeHost
-} from './structured-agent-session-conversation-lifetime-host'
+import * as relays from '../../../provider-relay/app-provider-relays'
+import { stopInheritedRelay } from '../../../provider-relay/provider-relay-chat-drop'
+import { providerRelayPlacedRun as placedRun } from '../../../provider-relay/provider-relay-placed-records'
+import { relayedPlacementRootExited } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
+import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
+import { relayRunKey, settledRelayRuns } from '../../../provider-relay/provider-relay-run-liveness'
+import type { StructuredAgentSessionConversationLifetimeHost } from './structured-agent-session-conversation-lifetime-host'
 import {
   stopStructuredAgentSessionAgentUnderSerialize,
   type StructuredAgentSessionCloseCause,
@@ -25,7 +21,7 @@ export async function stopClosedChat(
   sessionId: string,
   cause: StructuredAgentSessionCloseCause,
   evictedBy?: StructuredAgentSessionEvictedBy
-): Promise<void> {
+) {
   const session = context.sessions.get(sessionId)
   const running = session?.child
   await stopStructuredAgentSessionAgentUnderSerialize(context, sessionId, { cause, evictedBy })
@@ -34,84 +30,61 @@ export async function stopClosedChat(
   if (cause === 'user-close' && running && ended?.cause === 'user-close') {
     context.deps.onUserClosedProvider?.({ sessionId, fence: ended.fence })
   }
+  if (cause !== 'user-close' || running) {
+    return
+  }
+  const acquiring = context.runtimeState.startFlights.attempting(sessionId)
+  return inheritedChatRun(context.deps, sessionId, acquiring)
 }
 
-type Run = { instance: string; relayId: string }
-
-export async function stopClosedChatRun(
-  context: StructuredAgentSessionLifetimeContext,
+export function inheritedChatRun(
+  { store, isBotHome }: StructuredAgentSessionHostDeps,
   id: string,
-  expected?: Run,
-  mode?: 'repair' | 'rebind'
-): Promise<Run | void> {
-  const { runtimeState, sessions, deps } = context
-  const { store, isBotHome } = deps
-  if (mode === 'repair' && (store.readOnly || !store.isSessionExplicitlyClosed(id))) {
+  acquiring = false
+) {
+  const record = store.getRecord(id)
+  const run = record && placedRun(record)?.placement
+  if (!run || run.workload || store.readOnly || settledRelayRuns.get(id) === relayRunKey(run)) {
     return
   }
-  const selected = store.selectWritableRecord(id)
-  if (selected.kind === 'unreadable' || store.readOnly) {
-    throw new Error('Cannot verify chat ownership')
-  }
-  if (selected.kind !== 'writable') {
-    return
-  }
-  const { record } = selected
-  const run = providerRelayPlacedRun(record)?.placement
   const local = record.location.executionHostId === LOCAL_EXECUTION_HOST_ID
-  const keepable = providerRelayMayKeepChat(record.provider, local)
-  if (!run || run.workload || !keepable || isBotHome?.(record.location.workspaceId)) {
+  const fence = acquiring ? (run.launchFence ?? run.fence) : run.fence
+  const previous = store.replacedRuntime(id)
+  if (!previous || fence > previous.fence || relayedPlacementRootExited(record, run)) {
     return
   }
-  const { instance } = run.daemon
-  const { relayId } = run
-  const flights = runtimeState.startFlights
-  if (mode === 'rebind' && flights.attempting(id)) {
-    return { instance, relayId }
-  }
-  const busy = sessions.get(id)?.child || flights.has(id) || flights.attempting(id)
-  if (expected && (busy || expected.instance !== instance || expected.relayId !== relayId)) {
-    if (mode === 'repair') {
-      return
-    }
-    throw new Error('Chat start superseded close')
-  }
-  await listProviderRelaysAtLaunch()
-  if (!(await stopListedDedicatedProviderRelay(id, true))) {
-    throw new Error('Could not confirm provider exit')
-  }
-  try {
-    await runtimeState.reconcileLeases(id)
-    await runtimeState.resolveRecovery(id)
-  } catch (error) {
-    deps.logger.warn('chat recovery failed', { scope: 'chat-close', sessionId: id, error })
-  }
+  const keepable = relays.providerRelayMayKeepChat(record.provider, local)
+  return keepable && !isBotHome?.(record.location.workspaceId) ? run : undefined
 }
 
-export async function closeChat(
+export async function finishInheritedClose(
   host: StructuredAgentSessionConversationLifetimeHost,
   id: string,
-  cause: StructuredAgentSessionCloseCause,
-  needsAdmission: boolean,
-  close: () => Promise<void>
+  pending: NonNullable<ReturnType<typeof inheritedChatRun>>
 ) {
-  const rebinding = cause === 'user-close' && providerRelayRebinding(id)
-  if (!needsAdmission) {
-    cutClosingStructuredAgentSession(host, id)
+  const { deps, runtimeState } = host.context()
+  const flights = runtimeState.startFlights
+  // An interrupted reconnect needs the queue to hand its agent back.
+  if (flights.attempting(id) && !(await withTimeoutResult(flights.attemptsEnded(id), 10_000)).ok) {
+    throw new Error('Chat start did not end')
   }
-  const pending = await host.serialize(id, async () => {
-    const child = host.sessions.get(id)?.child
-    await close()
-    if (child || cause !== 'user-close') {
-      return
+  await relays.listProviderRelaysAtLaunch()
+  await host.serialize(id, async () => {
+    const record = deps.store.getRecord(id)
+    const run = record && placedRun(record)?.placement
+    const busy = host.sessions.get(id)?.child || flights.has(id) || flights.attempting(id)
+    if (busy || !run || relayRunKey(run) !== relayRunKey(pending)) {
+      throw new Error('Chat start superseded close')
     }
-    return stopClosedChatRun(host.context(), id, undefined, rebinding ? 'rebind' : undefined)
+    if (!(await stopInheritedRelay(id, run.daemon.instance, run.relayId))) {
+      throw new Error('Could not confirm provider exit')
+    }
+    settledRelayRuns.set(id, relayRunKey(run))
+    try {
+      await runtimeState.reconcileLeases(id)
+      await runtimeState.resolveRecovery(id)
+    } catch (error) {
+      deps.logger.warn('chat recovery failed', { scope: 'chat-close', sessionId: id, error })
+    }
   })
-  if (pending) {
-    const ended = host.context().runtimeState.startFlights.attemptsEnded(id)
-    if (!(await withTimeoutResult(ended, 10_000)).ok) {
-      throw new Error('Chat start did not end')
-    }
-    await host.serialize(id, () => stopClosedChatRun(host.context(), id, pending))
-  }
 }

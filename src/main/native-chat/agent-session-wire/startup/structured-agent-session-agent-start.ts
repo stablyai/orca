@@ -15,10 +15,6 @@ import {
   readAgentSessionRefusalReference,
   type AgentSessionWireRefusal
 } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import type {
-  AgentSessionAttachResult,
-  AgentSessionMutationResult
-} from '../../../../shared/agent-session/agent-session-wire'
 import type { StructuredAgentSessionAttachContext } from '../acquisition/structured-agent-session-attach-context'
 import { attachStructuredAgentSessionForStart } from '../acquisition/structured-agent-session-attach-orchestration'
 import type { StructuredAgentSessionAttachLock } from '../acquisition/structured-agent-session-attach-lock'
@@ -133,10 +129,14 @@ export async function startStructuredAgentSessionAgent(
 
 export function startStructuredAgentSessionAgentForOperation(
   context: StructuredAgentSessionAttachContext,
-  sessionId: string
+  sessionId: string,
+  check?: () => void
 ): Promise<StructuredAgentSessionResumeOutcome> {
   return context
-    .serialize(sessionId, async () => claimOperationStart(context, sessionId))
+    .serialize(sessionId, async () => {
+      check?.()
+      return claimOperationStart(context, sessionId)
+    })
     .then((claim) => claim.outcome)
 }
 
@@ -196,7 +196,7 @@ async function runStart(
     return eligible
   }
   const { params, startupOptions } = eligible
-  let attached: AgentSessionMutationResult<AgentSessionAttachResult>
+  let attached: Awaited<ReturnType<typeof attachStructuredAgentSessionForStart>>
   let acquisitionError: unknown
   let aborted = false
   let expired = false

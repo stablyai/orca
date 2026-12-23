@@ -1,14 +1,10 @@
 import { structuredAgentSessionLaunchContinuationDeps } from '../../../../runtime/agent-session/lifecycle/structured-agent-session-launch-continuation'
 import { createQueuedMessageTestRig } from './structured-agent-session-queued-message-rig.test-fixture'
 import * as relays from '../../../../provider-relay/app-provider-relays'
-import {
-  listProviderRelayInstance,
-  forgetListedProviderRelayChat
-} from '../../../../provider-relay/provider-relay-launch-inventory'
+import { forgetListedProviderRelayChat } from '../../../../provider-relay/provider-relay-launch-inventory'
 import { afterEach, expect, it, vi } from 'vitest'
-import { agentSessionRecordFixture } from '../../../testing/agent-session-record-test-fixture'
-import { seedTestAgentSessionRecordStore } from '../../../../runtime/agent-session/records/agent-session-record-store-persistence.test-fixture'
-import { daemon, INSTANCE, relay, relayed } from './provider-relay-kept-run.test-fixture'
+import * as attribution from '../../../../runtime/agent-session/records/agent-session-runtime-attribution'
+import { daemon, INSTANCE, relay } from './provider-relay-kept-run.test-fixture'
 import { HOST_TEST_SESSION as id } from './structured-agent-session-host-test-data.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 
@@ -19,35 +15,48 @@ afterEach(() => {
   forgetListedProviderRelayChat(id)
 })
 
-async function setup(delay?: Promise<void>) {
+async function setup(delay?: Promise<void>, restart = true) {
   const { readProcessStartTimeMs } =
     await import('../../../../runtime/agent-session/ownership/agent-session-process-identity-probe')
   const startedAtMs = await readProcessStartTimeMs(process.pid)
   const instance = INSTANCE + crypto.randomUUID()
+  const spawned = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  let starts = 0
   const rig = await createQueuedMessageTestRig({
     restartable: true,
     wrapAdapter: (adapter) => ({
       ...adapter,
       acquire: async (input) => {
+        starts++
         relays.setProviderRelayRunPlacement(id, {
           kind: 'relayed',
-          relayId: 'r-1',
+          relayId: restart ? 'r-1' : `r-${starts}`,
           daemon: { instance, pid: process.pid, startedAtMs: startedAtMs ?? 1 }
         })
-        return adapter.acquire(input)
+        const acquired = await adapter.acquire(input)
+        if (!restart && starts === 2) {
+          await input.onSpawned?.(acquired.process)
+          spawned.resolve()
+          await release.promise
+          throw new Error('aborted')
+        }
+        return acquired
       }
     })
   })
   await rig.host.setSessionTabVisibility(id, true)
   await rig.store.backfillBackgroundSessions(() => false)
-  await rig.restartHostProcess()
+  if (restart) {
+    vi.spyOn(attribution, 'agentSessionRuntimeIncarnation').mockReturnValue(crypto.randomUUID())
+    await rig.crashRestartHostFromDisk()
+    expect(rig.store.replacedRuntime(id)).toBeDefined()
+  }
   const { host, store } = rig
-  const row = { ...relay('r-1'), chatKey: id }
-  const rows = [row]
+  const rows = [{ ...relay('r-1'), chatKey: id }]
   const answer: { closed?: boolean } = {}
   const state = {
     live: true,
-    full: 0,
     unknown: false,
     answer,
     retain: false
@@ -61,12 +70,9 @@ async function setup(delay?: Promise<void>) {
           if (index !== -1) {
             rows.splice(index, 1)
           }
-          state.live = rows.includes(row)
+          state.live = rows.length > 0
         }
         return state.answer
-      }
-      if (!filter) {
-        state.full++
       }
       if (state.unknown) {
         throw new Error('offline')
@@ -95,7 +101,7 @@ async function setup(delay?: Promise<void>) {
   const close = () => host.close(id, 'user-close')
   const launch = structuredAgentSessionLaunchContinuationDeps(host, () => false)!
   expect(store.getRecord(id)?.lastRunPlacement).toMatchObject({ relayId: 'r-1' })
-  return { rig, state, host, hide, close, launch, rows, client, instance }
+  return { rig, state, host, hide, close, launch, rows, spawned, release }
 }
 
 it('waits for the shared launch listing even when the daemon takes five seconds', async () => {
@@ -136,6 +142,8 @@ it('refuses unknown, negative, missing and contradicted proof before a successfu
     state.retain = false
     await close()
     expect(state.live).toBe(false)
+    state.unknown = true
+    await close()
   } finally {
     await rig.dispose()
   }
@@ -154,7 +162,7 @@ it('a thread list retry still ends a released run after close failed', async () 
   setStructuredAgentSessionHost(host)
   try {
     await hide()
-    await close().catch(() => {})
+    await expect(close()).rejects.toThrow()
     expect(state.live).toBe(true)
     state.answer = { closed: true }
     await expect(
@@ -236,48 +244,45 @@ it('waits for an attached acquisition to unwind before confirming close', async 
   }
 })
 
-it('repairs a closed live run from the launch inventory without another full listing', async () => {
-  const { rig, state, rows, client, instance } = await setup()
-  try {
-    const peers = ['bot-home', 'background', 'shared-chat', 'remote-chat', 'reopened', 'ended-chat']
-    const records = peers.map((sessionId) => {
-      rows.push({
-        ...relay(sessionId, sessionId === 'ended-chat' ? { code: 0, signal: null } : null),
-        chatKey: sessionId
-      })
-      return agentSessionRecordFixture({
-        sessionId,
-        provider: 'codex',
-        location: {
-          workspaceId: sessionId,
-          executionHostId: sessionId === 'remote-chat' ? 'ssh:elsewhere' : 'local'
-        },
-        lastRunPlacement: {
-          ...relayed(7, 42, instance),
-          relayId: sessionId,
-          ...(sessionId === 'shared-chat' ? { workload: 'shared-chat' } : {})
-        }
-      })
-    })
-    await seedTestAgentSessionRecordStore(rig.root, {
-      records: [rig.store.getRecord(id)!, ...records],
-      sessionTabs: []
-    })
-    await rig.crashRestartHostFromDisk()
-    const { host, store } = rig
-    host.deps.isBotHome = (workspace) => workspace === 'bot-home'
-    await store.backfillBackgroundSessions((record) => record.sessionId === 'background')
-    await host.setSessionTabVisibility('reopened', true)
-    expect(store.listRecords()).toHaveLength(7)
-    const launch = structuredAgentSessionLaunchContinuationDeps(host, () => false)!
+it.each(['starting', 'ended'])(
+  'uses ordinary close for a run from this app (%s)',
+  async (stage) => {
+    const { rig, host, hide, close, state, spawned, release, rows } = await setup(undefined, false)
+    try {
+      await host.close(id, 'evict')
+      if (stage === 'starting') {
+        rows[0] = { ...rows[0], relayId: 'r-2', attached: true }
+        const sent = rig.send('hello', undefined, {
+          fence: rig.store.getRecord(id)!.lease.runtimeFence
+        })
+        void sent.result.catch(() => {})
+        await spawned.promise
+      } else {
+        state.unknown = true
+      }
+      await hide()
+      await close()
+    } finally {
+      release.resolve()
+      await rig.dispose()
+    }
+  }
+)
 
+it.each(['attached', 'ended'])('rechecks an inherited run that has since %s', async (stage) => {
+  const { rig, host, state, rows, hide, close } = await setup()
+  try {
+    await host.conversation(id)
+    await hide()
+    rows[0] = {
+      ...rows[0],
+      ...(stage === 'attached'
+        ? { attached: true }
+        : { exit: { code: 0, signal: null }, outputEnded: true })
+    }
     state.answer = { closed: true }
-    await listProviderRelayInstance(client, instance)
-    expect(await launch.keptRunning!()).toEqual(new Set(['background', 'reopened']))
-    await vi.waitFor(() => expect(state.live).toBe(false))
-    await Promise.all(peers.map((key) => host.serialize(key, async () => {})))
-    expect(rows.map((r) => r.chatKey)).toEqual(peers)
-    expect(state.full).toBe(1)
+    await (stage === 'attached' ? expect(close()).rejects.toThrow() : close())
+    expect(rows).toHaveLength(1)
   } finally {
     await rig.dispose()
   }
