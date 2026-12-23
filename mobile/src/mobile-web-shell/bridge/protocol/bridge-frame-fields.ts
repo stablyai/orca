@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { BRIDGE_WORKSPACE_PEER_ROUTES_GRANT } from '../page-lifecycle/workspace-peer-route-support'
 import {
   BRIDGE_LEGACY_EXTERNAL_LINK_CHARS,
   BRIDGE_MAX_EXTERNAL_LINK_CHARS,
@@ -67,7 +68,8 @@ export const BRIDGE_SHELL_GRANTS: readonly string[] = [
   BRIDGE_CHAT_VISUAL_FRAME_GRANT,
   BRIDGE_LONG_EXTERNAL_LINK_GRANT,
   BRIDGE_RELAYED_GROUP_ROUTE_GRANT,
-  BRIDGE_CONNECTOR_RETURN_GRANT
+  BRIDGE_CONNECTOR_RETURN_GRANT,
+  BRIDGE_WORKSPACE_PEER_ROUTES_GRANT
 ]
 
 export const bridgeShellGrants = (chatDismissZone: boolean): readonly string[] =>

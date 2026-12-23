@@ -2,6 +2,7 @@ import type { BackendSupervisor } from '../backend-desktop/backend-supervisor'
 import { type BrowserWindow, type Tray, app } from 'electron'
 import type { Store } from '../persistence/loading-store/store'
 import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
+import type { ShutdownCheckpointResult } from '../core-desktop/renderer-shutdown-checkpoint-service'
 import type { AgentAwakeService } from '../power/agent-awake-service'
 import type { CrashReportStore } from '../crash-reporting/reports/crash-report-store'
 import type { AgentBrowserBridge } from '../browser/agent-browser/agent-browser-bridge'
@@ -65,7 +66,7 @@ export const mainProcessState = {
   ...createInitialBackendServices(),
   // Awaited before backend.stop() on will-quit so in-flight beforeunload checkpoints reach disk.
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: widens the null slot assigned by main-process-ready-backend.
-  awaitPendingBackendShutdownCheckpoint: null as (() => Promise<void>) | null,
+  awaitPendingBackendShutdownCheckpoint: null as (() => Promise<ShutdownCheckpointResult>) | null,
   // Advertise headless browser panes only when offscreen display initialization succeeds.
   headlessBrowserDisplayAvailable: false,
   agentAwakeService: null as AgentAwakeService | null,
