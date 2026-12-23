@@ -71,6 +71,7 @@ import {
   SetupGuideTelemetryObserver,
   SshPassphraseDialog,
   StatusBar,
+  VoiceCallController,
   WorkspaceCleanupDialog
 } from './root-surfaces/app-root-lazy-surfaces'
 
@@ -382,6 +383,11 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
           </OverlayBoundary>
         </Suspense>
       )}
+      <Suspense fallback={null}>
+        <OverlayBoundary boundaryId="overlay.voice-call" resetKey="voice-call">
+          <VoiceCallController />
+        </OverlayBoundary>
+      </Suspense>
       <OverlayBoundary boundaryId="overlay.recent-tab-switcher" resetKey={activeView}>
         <RecentTabSwitcher />
       </OverlayBoundary>

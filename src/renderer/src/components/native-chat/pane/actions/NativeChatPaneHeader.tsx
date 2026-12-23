@@ -21,6 +21,7 @@ import { isHostedBotChatTab } from '../../../../../../shared/bots/bot-home-tab'
 import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
 import { useBotHomeRuleApplies } from '@/lib/bot-host-status'
 import { NativeChatSettingsButton } from '../../appearance/NativeChatSettingsButton'
+import { VoiceCallButton } from '../../../voice-call/VoiceCallButton'
 import type { NativeChatStructuredViewProps } from '../../native-chat-view-types'
 import type { NativeChatHandOff } from './use-native-chat-hand-off'
 
@@ -71,6 +72,7 @@ export function NativeChatPaneHeader({
     'settings',
     (settings) => settings?.nativeChatContinueInTerminalButton !== false
   )
+  const localTab = tabHostId === undefined || tabHostId === LOCAL_EXECUTION_HOST_ID
   const documentDark = useDocumentDarkTheme()
   const light = colorScheme ? colorScheme === 'light' : !documentDark
   const split = t('components.native-chat.splitRight', 'Split Right')
@@ -104,6 +106,17 @@ export function NativeChatPaneHeader({
         <BotHomeBanner bot={bot} note={homeNote} opensPage={sharedHost === null} />
       ) : null}
       <div className="pane-title-actions ml-auto flex shrink-0 items-center gap-0">
+        {localTab ? (
+          <VoiceCallButton
+            target={{
+              kind: bot ? 'bot-chat' : 'session',
+              sessionId: nativeChat.sessionId,
+              worktreeId,
+              label: bot?.name ?? nativeChat.agent ?? nativeChat.sessionId,
+              ...(bot ? { botId: bot.id, botName: bot.name } : {})
+            }}
+          />
+        ) : null}
         {handOff && focused ? (
           <Tooltip>
             <TooltipTrigger asChild>
