@@ -136,7 +136,7 @@ export class AppWindowListCoordinator {
   setWindowPayload(
     windowKey: string,
     payload: unknown,
-    options?: { parentWindowKey?: string }
+    options?: { parentWindowKey?: string; kind?: SecondaryAppWindowKind }
   ): void {
     this.metadata.setPayload(windowKey, payload, options)
     if (boundsTracker.hasTrackedWindowKey(this.trackedByWebContentsId.values(), windowKey)) {
