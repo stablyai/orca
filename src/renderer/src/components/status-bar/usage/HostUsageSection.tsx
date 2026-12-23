@@ -2,6 +2,7 @@ import React, { useEffect, useMemo } from 'react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { getUsageProviderAccountsSectionId } from './usage-provider-settings-target'
 import { appStoreActions } from '@/store/actions'
+import { cn } from '@/lib/class-names'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import {
   accountOwnerFor,
@@ -222,7 +223,16 @@ export function HostUsageSection({
         <span className="truncate text-2xs font-semibold uppercase tracking-wider text-muted-foreground">
           {label}
         </span>
-        {status ? <span className="min-w-0 text-2xs text-muted-foreground">{status}</span> : null}
+        {status ? (
+          <span
+            className={cn(
+              'min-w-0 text-2xs text-muted-foreground',
+              !usage.accountsManagedByDesktop && 'truncate'
+            )}
+          >
+            {status}
+          </span>
+        ) : null}
       </div>
       {rows.map((row) => {
         const provider = row.limits.provider
