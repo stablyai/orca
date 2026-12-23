@@ -190,7 +190,7 @@ export function HostUsageSection({
         : null
   const claude = accountRows('claude')
   const codex = accountRows('codex')
-  const liveTargets = { claude: claude.liveTarget, codex: codex.liveTarget }
+  const accounts = { claude, codex }
   const cached = [...claude.inactiveAccounts, ...codex.inactiveAccounts]
   const clockReadings = [
     ...providers,
@@ -226,11 +226,13 @@ export function HostUsageSection({
       </div>
       {rows.map((row) => {
         const provider = row.limits.provider
-        const liveTarget =
-          provider === 'claude' || provider === 'codex' ? liveTargets[provider] : undefined
+        const account =
+          provider === 'claude' || provider === 'codex' ? accounts[provider] : undefined
         // Why: refresh and reset act on the live reading's account, so only a row it backs offers them.
         const ownReading =
-          !row.inactive && !isOwnerNotSetUpPlaceholder(row.limits) && liveTarget?.runtime !== 'wsl'
+          !row.inactive &&
+          !isOwnerNotSetUpPlaceholder(row.limits) &&
+          account?.liveTarget?.runtime !== 'wsl'
         const buildRow = (action?: React.ReactNode): React.ReactNode => (
           <UsageRow
             p={row.limits}
@@ -294,9 +296,14 @@ export function HostUsageSection({
         if (!ownReading) {
           return <React.Fragment key={row.key}>{details}</React.Fragment>
         }
+        // An unpinned switcher can infer a different distro from the saved logins.
+        const canSwitch =
+          !localDistro ||
+          (account?.usageTarget.runtime === 'wsl' &&
+            account.usageTarget.wslDistro?.trim().toLowerCase() === localDistro.toLowerCase())
         return (
           <UsageProviderRefreshContext.Provider key={row.key} value={refreshContext}>
-            {renderRow(row.limits, rowNode, usage, buildRow) || details}
+            {(canSwitch && renderRow(row.limits, rowNode, usage, buildRow)) || details}
           </UsageProviderRefreshContext.Provider>
         )
       })}

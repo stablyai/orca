@@ -24,7 +24,10 @@ export function scopeAccountRows(
   scopedIds: Set<string>
   target: RateLimitRuntimeTarget
 } {
-  const rawTarget = toCodexStatusRuntimeTarget(own.usageTarget)
+  // The desktop resolves the default distro before looking up its named account selection.
+  const rawTarget = toCodexStatusRuntimeTarget(
+    own.verifiedDistro ? { runtime: 'wsl', wslDistro: own.verifiedDistro } : own.usageTarget
+  )
   const wslSelection = own.roster.activeAccountIdsByRuntime?.wsl
   const hasDefaultSelection =
     rawTarget.runtime === 'wsl' &&
@@ -32,11 +35,9 @@ export function scopeAccountRows(
     Object.hasOwn(wslSelection ?? {}, '__default__')
   const target = hasDefaultSelection
     ? rawTarget
-    : own.verifiedDistro
-      ? { ...rawTarget, wslDistro: own.verifiedDistro }
-      : own.provider === 'claude'
-        ? normalizeClaudeStatusRuntimeTarget(own.roster, rawTarget)
-        : normalizeCodexStatusRuntimeTarget(own.roster, rawTarget)
+    : own.provider === 'claude'
+      ? normalizeClaudeStatusRuntimeTarget(own.roster, rawTarget)
+      : normalizeCodexStatusRuntimeTarget(own.roster, rawTarget)
   const scopedAccounts =
     own.provider === 'claude'
       ? getClaudeStatusAccountsForTarget(own.roster, target)
@@ -78,8 +79,6 @@ export function scopeAccountRows(
           : getCodexStatusActiveId(own.roster, target)
   const scopedIds = new Set(scopedAccounts.map((account) => account.id))
   const allIds = new Set(own.roster.accounts.map((account) => account.id))
-  // The default selection still uses its own key, but cached reads must match the named section.
-  const readingTarget = own.verifiedDistro ? { ...target, wslDistro: own.verifiedDistro } : target
   const inactiveAccounts = own.inactiveAccounts.filter((entry) => {
     if (
       entry.accountId === HOST_SYSTEM_DEFAULT_USAGE_IDS[own.provider] &&
@@ -95,13 +94,13 @@ export function scopeAccountRows(
         !(entry.rateLimits.status === 'error' || entry.rateLimits.error) ||
         !attempt?.wslDistro ||
         attempt.accountId !== entry.accountId ||
-        !matchesRuntime(own.provider, readingTarget, attempt)
+        !matchesRuntime(own.provider, target, attempt)
       ) {
         return false
       }
     }
     if (reading && own.usageTarget) {
-      if (!matchesRuntime(own.provider, readingTarget, reading)) {
+      if (!matchesRuntime(own.provider, target, reading)) {
         return false
       }
       if (
@@ -125,7 +124,7 @@ export function scopeAccountRows(
   return {
     ...own,
     inactiveAccounts,
-    target: readingTarget,
+    target,
     scopedIds,
     activeId
   }

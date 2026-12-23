@@ -771,3 +771,38 @@ it('does not infer a different distro from the sole saved login when a default r
   })
   expect(rows.map((row) => row.accountId)).toEqual([null])
 })
+
+it('uses the resolved WSL roster and selection even when the default lane is empty', () => {
+  const limits = {
+    ...reading('codex'),
+    usageMetadata: {
+      readingAccount: { runtime: 'wsl' as const, wslDistro: 'Ubuntu', accountId: 'a' }
+    }
+  }
+  const rows = hostUsageRows(
+    [limits],
+    {
+      codex: {
+        roster: {
+          accounts: roster.accounts.map((entry) => ({
+            ...entry,
+            managedHomeRuntime: 'wsl' as const,
+            wslDistro: 'Ubuntu'
+          })),
+          activeAccountId: null,
+          activeAccountIdsByRuntime: { host: null, wsl: { __default__: null, Ubuntu: 'a' } }
+        },
+        usageTarget: { runtime: 'wsl', wslDistro: null },
+        verifiedDistro: 'Ubuntu',
+        inactiveAccounts: []
+      }
+    },
+    0
+  )
+  expect(rows.map((row) => [row.accountId, row.inactive, row.limits.session?.usedPercent])).toEqual(
+    [
+      ['a', false, 10],
+      ['b', true, undefined]
+    ]
+  )
+})
