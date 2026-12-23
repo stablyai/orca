@@ -24,12 +24,11 @@ type Foundation = ReturnType<typeof useWorktreeCardFoundation>
 export function useWorktreeCardReviewDetails({
   worktree,
   repo,
-  settings,
   hasProjectGroups,
   cardProps,
   newCardStyle
 }: Pick<WorktreeCardProps, 'worktree' | 'repo'> &
-  Pick<Foundation, 'settings' | 'hasProjectGroups' | 'cardProps' | 'newCardStyle'>) {
+  Pick<Foundation, 'hasProjectGroups' | 'cardProps' | 'newCardStyle'>) {
   const t = useTranslate()
   const gitIdentityDisplay = getWorktreeGitIdentityDisplay(worktree)
   const detachedHeadDisplay = gitIdentityDisplay?.kind === 'detached' ? gitIdentityDisplay : null
@@ -53,18 +52,15 @@ export function useWorktreeCardReviewDetails({
   const folderMetaRowContent = newCardStyle
     ? hasPathIdentityEnabled && Boolean(folderPathIdentityDisplay)
     : isFolder
-  const { hostedReviewCacheKey, prCacheKey } = getWorktreeCardReviewCacheKeys(
-    worktree,
-    repo,
-    settings
-  )
+  // An owned repo scopes both caches even when local. Focused-server fallback is for missing owners.
+  const { hostedReviewCacheKey, prCacheKey } = getWorktreeCardReviewCacheKeys(worktree, repo, null)
   const issueCacheKey =
     repo && worktree.linkedIssue
       ? getIssueCacheKey(
           repo.path,
           repo.id,
           worktree.linkedIssue,
-          settings,
+          null,
           repo.connectionId,
           repo.executionHostId,
           true,

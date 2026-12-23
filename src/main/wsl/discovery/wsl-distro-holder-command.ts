@@ -43,13 +43,15 @@ export function buildWslDistroHolderScript(
     // A new holder means a client wants the distro: an older orcad's request no longer stands.
     // Also any note half-written by a holder killed mid-write.
     'rm -f "$f" "$b" "$b".*',
+    // `sh -c <script> <marker>`: the marker is the last argument. A holder's own subshell matches too.
+    `is_holder() { [ "$(tr '\\0' '\\n' 2>/dev/null < "${procRoot}/$1/cmdline" | tail -n 1)" = '${WSL_DISTRO_HOLDER_MARKER}' ]; } 2>/dev/null`,
     // Fails toward holding: any live process of this user outside the holder itself counts, so a
     // distro whose default user is root never releases; so does a /proc it cannot read, or a
     // status file it cannot parse. Exceptions: WSL's parked login shell (below), and with /proc
     // mounted hidepid another user's container shim is invisible and does not hold. Leaves the
     // first names it found in $why.
     'user_busy() {',
-    'why=; c=0',
+    'why=; c=0; peers=',
     `[ -r "${procRoot}/$$/status" ] || { why=proc-unreadable; return 0; }`,
     `for d in ${procRoot}/[0-9]*; do`,
     '[ "${d##*/}" = "$$" ] && continue',
@@ -64,6 +66,8 @@ export function buildWslDistroHolderScript(
     '[ "$u" = "$me" ] && [ "$pp" != "$$" ] || continue',
     'case $s in Z*) continue ;; esac',
     `case $n in ${ignored}) continue ;; esac`,
+    // Another Orca holder is not work: two that counted each other would hold the distro forever.
+    'case $n in sh) is_holder "${d##*/}" && { peers=1; continue; } ;; sleep|tr|tail) is_holder "$pp" && continue ;; esac',
     // WSL's systemd mode parks a login shell under root's `/bin/login -f`: plumbing, not work.
     `pn= pu=; case $n in ${LOGIN_SHELL_NAMES}) { while read -r k v r; do case $k in Name:) pn=$v ;; Uid:) pu=$v; break ;; esac; done < "${procRoot}/$pp/status"; } 2>/dev/null ;; esac`,
     '[ "$pn" = login ] && [ "$pu" = 0 ] && continue ;;',
@@ -81,6 +85,8 @@ export function buildWslDistroHolderScript(
     '[ "$(cat "$b" 2>/dev/null)" = "${why# }" ] || { printf \'%s\\n\' "${why# }" > "$b.$$" && mv -f "$b.$$" "$b"; } 2>/dev/null',
     'continue; fi',
     'rm -f "$b"',
+    // With peers, leave the request for them; the last holder claims it. Never end a peer: it may be new.
+    'if [ -n "$peers" ]; then [ -f "$f" ] && exit 0; continue; fi',
     'rm "$f" 2>/dev/null && exit 0',
     'done'
   ].join('\n')

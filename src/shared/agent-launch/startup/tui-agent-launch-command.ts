@@ -185,7 +185,7 @@ export function resolveAgentLaunchCommand(args: {
     args.shell,
     args.suppressAntigravityAgentView
   )
-  // Claude resumes keep the launch model; agy also needs it, but must not replay --effort (#39556).
+  // Claude resumes keep the launch model; agy also keeps its composed --effort so restart preserves effort.
   const resumeOptionArgs = [
     ...getAgentResumeLaunchModelArgs(args.agent, resolvedOptions.args),
     ...(resolvedOptions.permissionArgs ?? [])

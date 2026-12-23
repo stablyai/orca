@@ -2,7 +2,7 @@
 // swipe, so no row carries loose text buttons.
 import { useRef, useState, type ReactNode } from 'react'
 import { Image, View, type HostInstance } from 'react-native'
-import { Eye, UserMinus, UserPlus, UserRound, X, type LucideIcon } from 'lucide-react-native'
+import { Eye, UserMinus, UserPlus, UserRound, Users, X, type LucideIcon } from 'lucide-react-native'
 import type { BotMember } from '../../../src/shared/bot-types'
 import { botMemberAvatarUrl } from '../../../src/shared/bots/bot-member-avatar-url'
 import { connectorAskerInitials } from '../../../src/shared/connectors/connector-message-asker-view'
@@ -11,7 +11,7 @@ import type { ConnectorAccessRequest } from '../../../src/shared/connector-bot-a
 import { LIST_FACE_INSET, LIST_FACE_SLOT, ListRow } from '../components/list/ListGroup'
 import { SwipeRowActions } from '../components/list/SwipeRowActions'
 import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
-import { HomeBotIcon } from '../home/tabs/home-tab-icons'
+import { MobileBotFaceIcon } from '../components/icons/MobileBotFaceIcon'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { PrCommentAvatar } from '../source-control/review/pull-request/comments/PrCommentAvatar'
 import { radii, type } from '../theme/mobile-theme'
@@ -38,7 +38,7 @@ export function MobilePersonFace(props: {
   id: string
   name: string
   picture?: string
-  mark?: LucideIcon | typeof HomeBotIcon
+  mark?: LucideIcon | typeof RoleDot
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -69,6 +69,14 @@ export function MobilePersonFace(props: {
   )
 }
 
+/** A Discord role, in Discord's blue: a saved role keeps no colour of its own. */
+function RoleDot({ size }: { size: number }) {
+  const dot = Math.round(size * 0.6)
+  return <View style={{ width: dot, height: dot, borderRadius: dot, backgroundColor: '#5865F2' }} />
+}
+
+const MEMBER_MARKS = { app: MobileBotFaceIcon, role: RoleDot, group: Users } as const
+
 /** A person's or an app's picture, else initials or the app's mark. */
 export function MobileWhoCanAskMemberFace({ member }: { member: BotMember }) {
   return (
@@ -76,7 +84,7 @@ export function MobileWhoCanAskMemberFace({ member }: { member: BotMember }) {
       id={member.id}
       name={whoCanAskName(member)}
       picture={botMemberAvatarUrl(member) ?? undefined}
-      mark={member.kind === 'app' ? HomeBotIcon : undefined}
+      mark={member.kind ? MEMBER_MARKS[member.kind] : undefined}
     />
   )
 }
