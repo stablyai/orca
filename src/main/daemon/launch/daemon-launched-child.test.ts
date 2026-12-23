@@ -16,7 +16,10 @@ vi.mock('../process-scopes/daemon-cgroup-scope', async (importOriginal) => ({
   isDurableDaemonScopeSupported: mocks.isDurableDaemonScopeSupported
 }))
 
-import { setInstalledBunAotRuntimePath } from '../../../shared/runtime/desktop-bun-aot-runtime'
+import {
+  setInstalledBunAotRuntimePath,
+  setStagedBunAotHelperResolver
+} from '../../../shared/runtime/desktop-bun-aot-runtime'
 import type * as LaunchedChildSpawnModule from './daemon-launched-child-spawn'
 import type * as DaemonCgroupScopeModule from '../process-scopes/daemon-cgroup-scope'
 import { launchDaemonChild } from './daemon-launched-child'
@@ -83,6 +86,7 @@ function capturedOptions(): DaemonChildSpawnOptions | undefined {
 beforeEach(() => {
   vi.clearAllMocks()
   setInstalledBunAotRuntimePath(null)
+  setStagedBunAotHelperResolver(() => HOST_AOT_PATH)
 })
 
 afterEach(() => {
@@ -93,6 +97,7 @@ afterEach(() => {
     Object.defineProperty(process, 'execPath', savedExecPath)
   }
   setInstalledBunAotRuntimePath(null)
+  setStagedBunAotHelperResolver(null)
 })
 
 describe('launchDaemonChild AppImage direct fallback', () => {

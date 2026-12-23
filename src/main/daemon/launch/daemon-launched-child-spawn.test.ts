@@ -19,7 +19,10 @@ import {
   ORCA_APPIMAGE_GENERATION_ROOT_ENV,
   ORCA_APPIMAGE_SOURCE_PATH_ENV
 } from '../../pty/rust-pty-host/rust-pty-binary-path'
-import { setInstalledBunAotRuntimePath } from '../../../shared/runtime/desktop-bun-aot-runtime'
+import {
+  setInstalledBunAotRuntimePath,
+  setStagedBunAotHelperResolver
+} from '../../../shared/runtime/desktop-bun-aot-runtime'
 import {
   spawnDaemonChildProcess,
   usesBunAotForDaemonChild,
@@ -53,6 +56,7 @@ for (const key of ENV_KEYS) {
 beforeEach(() => {
   vi.clearAllMocks()
   setInstalledBunAotRuntimePath(null)
+  setStagedBunAotHelperResolver(() => HOST_AOT_PATH)
 })
 
 afterEach(() => {
@@ -71,6 +75,7 @@ afterEach(() => {
     Object.defineProperty(process, 'execPath', savedExecPath)
   }
   setInstalledBunAotRuntimePath(null)
+  setStagedBunAotHelperResolver(null)
   for (const root of tempRoots.splice(0)) {
     rmSync(root, { recursive: true, force: true })
   }
