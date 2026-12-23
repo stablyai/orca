@@ -246,7 +246,8 @@ export function createBackendWindowHostBridge(
           a.type === 'selectWorkspace' &&
           w.selectWorkspace?.(a.windowKey, a.ref, {
             providesInitialSurface: a.providesInitialSurface,
-            tabId: a.tabId
+            tabId: a.tabId,
+            leafId: a.leafId
           }),
         destroy: () => a.type === 'destroy' && w.destroyWindow(a.windowKey),
         close: () => a.type === 'close' && w.closeWindow(a.windowKey),

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { useAppStore } from '@/store/index'
 import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
 import type { Tab, TabGroup } from '../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { TerminalLayoutSnapshot } from '../../../../shared/workspace-layout/terminal-tab-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { applyMovedInSessionRehydration } from './window-ownership-move-in-apply'
@@ -52,14 +53,14 @@ const session: WorkspaceSessionState = {
   activeGroupIdByWorktree: { [WS]: 'bottom' }
 }
 
-function moveIn(): void {
+function moveIn(saved = session): void {
   applyMovedInSessionRehydration({
     store: useAppStore,
     isRuntimePartition: false,
     snapshot: { claims: [], ownerByWorkspace: {} },
     entries: [{ identity: `local|${WS}`, workspaceKey: WS }],
     stillOwned: [WS],
-    session
+    session: saved
   })
 }
 
@@ -104,6 +105,27 @@ describe('a workspace that moved into the window showing it', () => {
     })
     moveIn()
     expect(shown()).toEqual({ split: 'bottom', tabs: ['a2', 'b2'] })
+  })
+
+  it('puts the caret in the pane it was in, once the saved view arrives', () => {
+    const [upper, lower] = [
+      '5d6c7f1e-0000-4000-8000-000000000001',
+      '5d6c7f1e-0000-4000-8000-000000000002'
+    ]
+    const layout = (activeLeafId: string): TerminalLayoutSnapshot => ({
+      root: {
+        type: 'split',
+        direction: 'horizontal',
+        first: { type: 'leaf', leafId: upper },
+        second: { type: 'leaf', leafId: lower }
+      },
+      activeLeafId,
+      expandedLeafId: null
+    })
+    drawFirstTabs()
+    useAppStore.setState({ terminalLayoutsByTabId: { b2: layout(upper) } })
+    moveIn({ ...session, terminalLayoutsByTabId: { b2: layout(lower) } })
+    expect(useAppStore.getState().terminalLayoutsByTabId.b2?.activeLeafId).toBe(lower)
   })
 
   it('leaves a tab the user already picked, even when it is the first one again', () => {

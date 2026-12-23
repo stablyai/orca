@@ -97,6 +97,7 @@ export function createWindowOwnershipTestHarness(options: {
     ref: WindowWorkspaceRef
     providesInitialSurface?: boolean
   }[] = []
+  let mainFront: WindowWorkspaceRef | null = null
   let onRequestRelease: ((windowKey: string) => Promise<void> | void) | null = null
 
   const ports: WindowOwnershipPorts = {
@@ -200,7 +201,7 @@ export function createWindowOwnershipTestHarness(options: {
         }
         return { exists: true, isArchived: found.isArchived, instanceId: found.instanceId }
       },
-      getMainActiveWorkspace: () => null,
+      getMainActiveWorkspace: () => mainFront,
       getMainActiveRepoId: () => null,
       ...(options.describeClaimTitle ? { describeClaimTitle: options.describeClaimTitle } : {})
     }
@@ -218,6 +219,9 @@ export function createWindowOwnershipTestHarness(options: {
     ptyHolders,
     focused,
     selected,
+    setMainFront: (workspaceKey: string) => {
+      mainFront = { hostId: OWNERSHIP_TEST_HOST, workspaceKey }
+    },
     setOnRequestRelease: (fn: ((windowKey: string) => Promise<void> | void) | null) => {
       onRequestRelease = fn
     }

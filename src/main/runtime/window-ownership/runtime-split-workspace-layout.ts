@@ -46,15 +46,9 @@ export type SplitWorkspaceLayoutDeps = {
 /** The layout port's reads and in-write applies, over main's own layout stream. */
 export function splitWorkspaceLayoutPort(
   deps: SplitWorkspaceLayoutDeps
-): Pick<
+): Omit<
   WindowOwnershipLayoutPort,
-  | 'readWorkspace'
-  | 'hasLayoutPartition'
-  | 'activeGroupOfOwner'
-  | 'activeTabOfGroup'
-  | 'tabLabel'
-  | 'readWorkspaceTabOverview'
-  | 'applyInCommit'
+  'publishOwnerChange' | 'isOutdatedHost' | 'reportedEditorFiles'
 > {
   const partitionOf = (ws: WorkspaceIdentity) => {
     const hostId = deps.sessionHostOf(getWorktreeIdFromHostIdentity(ws))
@@ -83,6 +77,7 @@ export function splitWorkspaceLayoutPort(
       viewOf(ws)?.activeGroupIdByWorktree?.[getWorktreeIdFromHostIdentity(ws)],
     activeTabOfGroup: (ws, groupId) =>
       viewOf(ws)?.groups[getWorktreeIdFromHostIdentity(ws)]?.[groupId]?.activeTabId,
+    activePaneOfTab: (ws, entityId) => viewOf(ws)?.panes[entityId]?.activeLeafId,
     tabLabel: (ws, tabId) => {
       const r = pureRemoteOf(ws)
       if (r) {
