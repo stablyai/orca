@@ -1,4 +1,12 @@
 import { EAGER_CORE_RPC_METHODS, EAGER_SERVICE_RPC_METHODS } from './eager-rpc-method-registry'
+import { DESKTOP_WINDOW_METHODS } from './host-management/desktop-window'
+import { AGENT_HOOK_METHODS } from './agent-hooks/agent-hooks'
+import { HOST_CAPABILITY_METHODS } from './host-management/host-capabilities'
+import { RUNTIME_CLIENT_CAPABILITY_METHODS } from './client-events/runtime-client-capabilities'
+import { SIDEBAR_REPO_ICON_METHODS } from './sidebar-inputs/sidebar-repo-icons'
+import { REPO_METHODS } from './projects/repo'
+import { WORKTREE_METHODS } from './workspaces/worktree'
+import { SESSION_TAB_METHODS } from './session-tabs/session-tabs'
 import { BOT_RPC_METHODS } from './bot-rpc-methods'
 import { CONNECTOR_METHODS } from './connectors/connector'
 import { CONNECTOR_SLACK_MIRROR_METHODS } from './connectors/connector-slack-mirror'
@@ -26,6 +34,7 @@ import { AI_VAULT_METHODS } from './history/ai-vault'
 import { MANAGED_RUNTIME_INSTALL_METHODS } from './host-management/managed-runtime-install'
 import { AGENT_CLI_UPDATE_METHODS } from './host-management/agent-cli-update'
 import { SSH_METHODS } from './ssh/ssh'
+import { PLUGIN_LIST_METHODS } from './plugins/plugin-list-rpc'
 import { PLUGIN_METHODS } from './plugins/plugins'
 import { PLUGIN_VIEW_METHODS } from './plugins/plugin-view'
 import { PLUGIN_DEV_EMIT_METHODS } from './plugins/plugin-dev-emit'
@@ -62,9 +71,12 @@ import { USAGE_CREDENTIAL_METHODS } from './accounts/usage-credentials'
 import { GITHUB_METHODS } from './source-control/github/github'
 import { ORCAD_MIGRATION_METHODS } from './orcad/orcad-migration'
 import { WORKSPACE_CLEANUP_RUNNER_METHODS } from './workspaces/workspace-cleanup-runner-methods'
+import { WORKSPACE_CLEANUP_SCAN_METHODS } from './workspaces/workspace-cleanup-scan-method'
+import { WORKSPACE_SPACE_METHODS } from './workspaces/workspace-space-methods'
 import { WORKTREE_ARCHIVE_METHODS } from './workspaces/worktree-archive-methods'
 import { AGENT_CONVERSATION_METHODS } from './agent-conversations/agent-conversation-methods'
 import { NOTIFICATION_METHODS } from './notifications/notifications'
+import { SESSION_TAB_OPEN_FILE_METHOD } from './session-tabs/session-tab-open-file-method'
 import { FILE_METHODS } from './files/files'
 import { GIT_METHODS } from './source-control/git/git'
 import { CLIPBOARD_METHODS } from './clipboard/clipboard'
@@ -72,6 +84,7 @@ import { ORCAD_TERMINAL_CENSUS_METHODS } from './orcad/orcad-terminal-census'
 import { SESSION_TERMINAL_SCROLLBACK_METHODS } from './terminal/session-terminal-scrollback'
 import { WORKTREE_AUTO_NAME_METHODS } from './workspaces/worktree-auto-name-methods'
 import { TERMINAL_ORPHAN_METHODS } from './terminal/terminal-orphan'
+import { TERMINAL_METHODS } from './terminal/terminal'
 import { AGENT_SESSION_METHODS } from './terminal/agent-session'
 import { STRUCTURED_AGENT_SESSION_ATTACHMENT_METHODS } from './structured-sessions/attachments/structured-agent-session-attachments'
 import { STRUCTURED_AGENT_SESSION_VISUAL_METHODS } from './structured-sessions/attachments/structured-agent-session-visual'
@@ -80,11 +93,16 @@ import { STRUCTURED_AGENT_SESSION_METHODS } from './structured-sessions/structur
 import { AGENT_ACTIVITY_METHODS } from './workspaces/agent-activity-methods'
 import { TERMINAL_DAEMON_METHODS } from './terminal/terminal-daemon'
 import { CLIENT_UI_METHODS } from './client-state/client-ui'
+import { WINDOW_OWNERSHIP_METHODS } from './window-ownership/window-ownership'
 import { AGENT_LAUNCH_METHODS } from './agent-launch/agent-launch'
 import { NATIVE_CHAT_METHODS } from './native-chat/native-chat'
 
 const CORE_RPC_METHODS = [
   ...EAGER_CORE_RPC_METHODS,
+  ...DESKTOP_WINDOW_METHODS,
+  ...AGENT_HOOK_METHODS,
+  ...REPO_METHODS,
+  ...WORKTREE_METHODS,
   ...ARTIFACT_METHODS,
   ...AUTOMATION_METHODS,
   ...CONNECTOR_METHODS,
@@ -96,6 +114,8 @@ const CORE_RPC_METHODS = [
   ...REFERENCE_METHODS,
   ...ORCAD_MIGRATION_METHODS,
   ...WORKSPACE_CLEANUP_RUNNER_METHODS,
+  ...WORKSPACE_CLEANUP_SCAN_METHODS,
+  ...WORKSPACE_SPACE_METHODS,
   ...WORKTREE_ARCHIVE_METHODS,
   ...AGENT_CONVERSATION_METHODS,
   ...ORCAD_TERMINAL_CENSUS_METHODS,
@@ -112,6 +132,10 @@ const CORE_RPC_METHODS = [
 
 const SERVICE_RPC_METHODS = [
   ...EAGER_SERVICE_RPC_METHODS,
+  ...HOST_CAPABILITY_METHODS,
+  ...RUNTIME_CLIENT_CAPABILITY_METHODS,
+  ...SIDEBAR_REPO_ICON_METHODS,
+  ...SESSION_TAB_METHODS,
   ...GOOGLE_METHODS,
   ...GOOGLE_READ_METHODS,
   ...GOOGLE_FILES_METHODS,
@@ -131,6 +155,7 @@ const SERVICE_RPC_METHODS = [
   ...DIAGNOSTICS_METHODS,
   ...MANAGED_SERVER_METHODS,
   ...SSH_METHODS,
+  ...PLUGIN_LIST_METHODS,
   ...PLUGIN_METHODS,
   ...PLUGIN_VIEW_METHODS,
   ...PLUGIN_DEV_EMIT_METHODS,
@@ -162,14 +187,17 @@ const SERVICE_RPC_METHODS = [
   ...ANTIGRAVITY_ACCOUNT_METHODS,
   ...ORCA_ACCOUNT_METHODS,
   ...USAGE_CREDENTIAL_METHODS,
+  SESSION_TAB_OPEN_FILE_METHOD,
   ...GITHUB_METHODS,
   ...NOTIFICATION_METHODS,
   ...FILE_METHODS,
   ...GIT_METHODS,
   ...CLIPBOARD_METHODS,
   ...TERMINAL_ORPHAN_METHODS,
+  ...TERMINAL_METHODS,
   ...TERMINAL_DAEMON_METHODS,
   ...CLIENT_UI_METHODS,
+  ...WINDOW_OWNERSHIP_METHODS,
   ...NATIVE_CHAT_METHODS
 ] as const
 

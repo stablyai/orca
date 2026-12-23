@@ -16,6 +16,8 @@ import { useConfirmationDialog } from '../../../dismiss/confirmation/confirmatio
 import { describeUnsupportedBrowserExtensionFeatures } from '../../../browser-pane/assemble-chrome/extensions/browser-extension-permission-messages'
 import { browserExtensionRemovalDescription } from '../../../browser-pane/assemble-chrome/extensions/browser-extension-removal-description'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import { SETTINGS_GROUP_SCROLL_ROW_LIMIT } from '../../section-layout/SettingsGroup'
+import { cn } from '@/lib/class-names'
 import { Switch } from '@/components/ui/switch'
 import { getBrowserExtensionsSearchEntry } from './browser-extensions-search'
 import { BrowserExtensionsWebStoreInstall } from './BrowserExtensionsWebStoreInstall'
@@ -227,8 +229,8 @@ export function BrowserExtensionsSection({
       keywords={entry.keywords}
       className="space-y-3 py-3"
     >
-      <div className="flex items-center justify-between gap-3">
-        <div className="min-w-0 space-y-0.5">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <div className="min-w-0 grow basis-44 space-y-0.5">
           <Label>{entry.title}</Label>
           <p className="text-xs text-muted-foreground">
             {t(
@@ -238,11 +240,12 @@ export function BrowserExtensionsSection({
             )}
           </p>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex max-w-full flex-wrap items-center gap-2">
           {enabled ? (
             <Button
               variant="outline"
               size="xs"
+              className="h-auto min-h-6 max-w-full whitespace-normal"
               disabled={!active || busyId !== null}
               onClick={() => void loadUnpacked()}
             >
@@ -276,7 +279,14 @@ export function BrowserExtensionsSection({
         </p>
       ) : null}
       {enabled && active && result.extensions.length > 0 ? (
-        <div className="space-y-2">
+        <div
+          className={cn(
+            'space-y-2',
+            // Past five extensions they scroll under the header, at about five and a half rows.
+            result.extensions.length > SETTINGS_GROUP_SCROLL_ROW_LIMIT &&
+              'max-h-[22rem] scrollbar-sleek scrollbar-sleek-persistent overflow-y-auto overscroll-contain'
+          )}
+        >
           {result.extensions.map((extension) => (
             <ExtensionRow
               key={extension.id}

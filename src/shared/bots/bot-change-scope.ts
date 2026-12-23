@@ -22,12 +22,13 @@ export const BOT_CHANGE_KINDS = [
 
 export type BotChangeKind = (typeof BOT_CHANGE_KINDS)[number]
 
-/** Every bot's Needs you items that aren't stale, as the host counted them at `at` (its clock, so a
- *  later count wins); the next counted one goes stale in `staleInMs`. */
+/** Visible Needs you counts as of the host's `at`. `staleInMs` tells clients when to refresh them. */
 export type BotNeedsYouCounts = {
   counts: Readonly<Record<string, number>>
   at: number
   staleInMs?: number
+  /** Each counted bot's newest event by anyone but the owner among those items; absent from an older host. */
+  othersLast?: Readonly<Record<string, number>>
 }
 
 /** A notice's scope. No `botIds`: every bot (an older host says nothing more). No `kinds`: anything.
@@ -87,6 +88,16 @@ export const BOT_WORK_KINDS: readonly BotChangeKind[] = [
 
 /** Every view of one bot: its work, and its tools and sign-ins. */
 export const BOT_VIEW_KINDS: readonly BotChangeKind[] = [...BOT_WORK_KINDS, 'settings']
+
+export const BOT_CATALOG_CHANGE_KINDS: readonly BotChangeKind[] = ['bot', 'automations', 'settings']
+export const BOT_PURPOSES_CHANGE_KINDS: readonly BotChangeKind[] = ['bot', 'settings']
+
+export const doesBotNoticeAffectCatalog = (scope: BotChangeScope | undefined): boolean =>
+  botChangeConcerns(scope, { kinds: BOT_CATALOG_CHANGE_KINDS })
+
+export const doesBotNoticeAffectPurposes = (
+  scope: Pick<BotChangeScope, 'kinds'> | undefined
+): boolean => !scope?.kinds || scope.kinds.some((k) => BOT_PURPOSES_CHANGE_KINDS.includes(k))
 
 /** Whether a notice can change what the reader shows. A kind this build does not know counts, so a
  *  newer host's notice never goes unread. */
@@ -332,13 +343,28 @@ function readBotNeedsYouCounts(value: unknown): BotNeedsYouCounts | undefined {
   ) {
     return undefined
   }
-  const counts: Record<string, number> = {}
-  for (const [botId, count] of Object.entries(value.counts)) {
-    if (typeof count === 'number') {
-      counts[botId] = count
-    }
-  }
+  const counts = readNumbers(value.counts) ?? {}
   const staleInMs =
     'staleInMs' in value && typeof value.staleInMs === 'number' ? value.staleInMs : undefined
-  return { counts, at: value.at, ...(staleInMs !== undefined ? { staleInMs } : {}) }
+  const othersLast = 'othersLast' in value ? readNumbers(value.othersLast) : undefined
+  return {
+    counts,
+    at: value.at,
+    ...(staleInMs !== undefined ? { staleInMs } : {}),
+    ...(othersLast ? { othersLast } : {})
+  }
+}
+
+/** A record of numbers (each bot's), read loosely; undefined for anything but an object. */
+export function readNumbers(value: unknown): Record<string, number> | undefined {
+  if (!value || typeof value !== 'object') {
+    return undefined
+  }
+  const out: Record<string, number> = {}
+  for (const [key, number] of Object.entries(value)) {
+    if (typeof number === 'number') {
+      out[key] = number
+    }
+  }
+  return out
 }

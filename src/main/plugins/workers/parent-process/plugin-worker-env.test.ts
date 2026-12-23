@@ -32,7 +32,11 @@ describe('buildPluginWorkerEnv', () => {
       NODE_EXTRA_CA_CERTS: '/etc/ssl/corp-ca.pem',
       NODE_USE_SYSTEM_CA: '1',
       SSL_CERT_FILE: '/etc/ssl/certs/ca-certificates.crt',
-      SSL_CERT_DIR: '/etc/ssl/certs'
+      SSL_CERT_DIR: '/etc/ssl/certs',
+      GIT_SSL_CAINFO: '/etc/ssl/corp-ca.pem',
+      GIT_SSL_CAPATH: '/etc/ssl/certs',
+      CURL_CA_BUNDLE: '/etc/ssl/corp-ca.pem',
+      REQUESTS_CA_BUNDLE: '/etc/ssl/corp-ca.pem'
     }
     expect(buildPluginWorkerEnv({ ...sessionEnv, ...tls }, 'linux')).toMatchObject(tls)
   })
@@ -84,16 +88,18 @@ describe('buildPluginWorkerEnv', () => {
     })
   })
 
-  it('passes Windows profile folders so a worker can run the orca CLI', () => {
+  it('passes Windows profile and ProgramData folders whatever the key casing', () => {
     const env = buildPluginWorkerEnv(
       {
         AppData: 'C:\\Users\\ada\\AppData\\Roaming',
-        LOCALAPPDATA: 'C:\\Users\\ada\\AppData\\Local'
+        LOCALAPPDATA: 'C:\\Users\\ada\\AppData\\Local',
+        ProgramData: 'D:\\System data'
       },
       'win32'
     )
     expect(env.APPDATA).toBe('C:\\Users\\ada\\AppData\\Roaming')
     expect(env.LOCALAPPDATA).toBe('C:\\Users\\ada\\AppData\\Local')
+    expect(env.PROGRAMDATA).toBe('D:\\System data')
   })
 
   it("points a worker's orca CLI at the profile Orca runs from", () => {

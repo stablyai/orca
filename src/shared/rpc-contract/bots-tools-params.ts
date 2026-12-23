@@ -59,7 +59,9 @@ export const BotToolSignInStart = lazyZodSchema(() =>
   z.object({
     ...Target,
     name: ToolName,
-    mode: z.enum(['routed', 'paste'])
+    mode: z.enum(['routed', 'paste']),
+    /** A loopback port on the calling client: its browser returns there and it relays the query. */
+    callerLoopbackPort: z.number().int().min(1024).max(65_535).optional()
   })
 )
 const SignInFlow = { callerSessionId: OptionalString, flowId: z.string().min(1).max(64) }

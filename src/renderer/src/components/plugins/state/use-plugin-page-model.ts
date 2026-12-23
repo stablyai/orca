@@ -63,12 +63,15 @@ function listingIdentity(listing: PluginMarketplaceHostListing): string {
 export function usePluginPageModel({
   entry,
   fetchPreview,
-  refreshing
+  refreshing,
+  reloadCatalog
 }: {
   entry: PluginListEntry
   fetchPreview: (listing: PluginMarketplaceHostListing) => Promise<PluginPagePreview>
   /** A catalog refresh is in flight; what the page shows may be about to change. */
   refreshing: boolean
+  /** Rereads the host's catalog; resolves the listings it shows, or null when the read failed. */
+  reloadCatalog: () => Promise<readonly PluginMarketplaceHostListing[] | null>
 }) {
   const plugin = entry.installed
   // Why pinned: a catalog refresh mid-view must never swap the rows above an armed button.
@@ -78,6 +81,9 @@ export function usePluginPageModel({
   const [preview, setPreview] = useState<PluginMarketplaceHostInstallPreview | null>(null)
   const [previewFailed, setPreviewFailed] = useState(false)
   const [previewAttempt, setPreviewAttempt] = useState(0)
+  // Why: Show newer before the list has the newer release rereads the catalog, then waits for
+  // the reread entry to arrive; 'failed' is a reread that failed or brought nothing newer.
+  const [reread, setReread] = useState<'idle' | 'reading' | 'awaiting' | 'failed'>('idle')
 
   useEffect(() => {
     if (plugin || !listing) {
@@ -106,6 +112,34 @@ export function usePluginPageModel({
     listingIdentity(entry.listing) !== listingIdentity(pinned.listing)
   // Why a mismatched preview counts too: it is the catalog's newer release, not what is shown.
   const stale = newerListed || previewMatches === false
+
+  // Why during render: the reloaded entry arrives as a prop and must replace the old one before
+  // it paints. Safe without another click: a stale page is disarmed, so no armed button swaps.
+  if ((reread === 'reading' || reread === 'awaiting') && newerListed) {
+    setPinned(entry)
+    setReread('idle')
+  }
+  const showNewer = (): void => {
+    if (newerListed) {
+      setPinned(entry)
+      setReread('idle')
+      return
+    }
+    // Why reread: the preview read a newer catalog than the list, so this entry is still the old one.
+    const shown = pinned.listing
+    setReread('reading')
+    void reloadCatalog().then((listings) => {
+      const next = listings?.find(
+        (candidate) =>
+          candidate.marketplaceSourceId === shown?.marketplaceSourceId &&
+          candidate.pluginKey === shown?.pluginKey
+      )
+      const newer =
+        next !== undefined && shown !== null && listingIdentity(next) !== listingIdentity(shown)
+      // Why say so when nothing newer came back: the click must never look ignored.
+      setReread((state) => (state === 'reading' ? (newer ? 'awaiting' : 'failed') : state))
+    })
+  }
   // Why disarm while refreshing: the listing under the button may be replaced any moment.
   const disarmed = stale || refreshing
   // Why the mismatched preview is ignored: its rows would describe a release the page isn't on.
@@ -192,7 +226,11 @@ export function usePluginPageModel({
     preview: shownPreview,
     previewFailed,
     retryPreview: () => setPreviewAttempt((attempt) => attempt + 1),
-    showNewer: () => setPinned(entry),
+    showNewer,
+    /** Show newer is rereading the catalog. */
+    rereading: reread === 'reading',
+    /** Show newer's reread failed or brought nothing newer; the button stays to try again. */
+    rereadFailed: reread === 'failed',
     stale,
     disarmed,
     execution,

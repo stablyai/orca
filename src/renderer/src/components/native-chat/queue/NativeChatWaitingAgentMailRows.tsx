@@ -4,12 +4,18 @@ import {
   agentMessageRowFallback,
   agentMessageRowLead
 } from '../messages/rows/agent-message-row-lead'
+import { systemSenderDisplayLabel } from '../messages/agent-senders/native-chat-agent-message-sender-label'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import {
   agentMessageHeading,
   agentMessagePrimarySender,
-  agentMessageSavedName
+  agentMessageShownName
 } from '../../../../../shared/agent-session/view/messages/agent-message-presentation'
+import {
+  botItemMailOwner,
+  isBotItemMailSource,
+  resolveBotItemOwnerName
+} from '../../../../../shared/bots/bot-item-owner'
 import { NativeChatWaitingAgentMailRowsContext } from './NativeChatWaitingAgentMailActions'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
 import type { OrchestrationSessionWorker } from '../../../../../shared/orchestration-session-workers'
@@ -106,8 +112,19 @@ function heldRowLabel(
   from: NonNullable<NativeChatMessage['from']>,
   t: Translate
 ): string {
+  const notSent = t('components.native-chat.agentMessage.row.notSentYet', 'not sent yet')
+  if (isBotItemMailSource(from)) {
+    const ownerName = resolveBotItemOwnerName(botItemMailOwner(from))
+    const head = ownerName
+      ? t('bots.items.chat.itemUpdateForBot', 'Item update, for {{name}}', { name: ownerName })
+      : t('bots.items.chat.itemUpdate', 'Item update')
+    return `${head}, ${notSent}`
+  }
   const heading = agentMessageHeading(from, message)
+  const primary = agentMessagePrimarySender(from)
   const name =
-    agentMessageSavedName(agentMessagePrimarySender(from)) ?? agentMessageRowFallback(heading, t)
-  return `${agentMessageRowLead(heading, t)} ${name}, ${t('components.native-chat.agentMessage.row.notSentYet', 'not sent yet')}`
+    (primary ? systemSenderDisplayLabel(primary.party.address, t) : null) ??
+    agentMessageShownName(primary) ??
+    agentMessageRowFallback(heading, t)
+  return `${agentMessageRowLead(heading, t)} ${name}, ${notSent}`
 }

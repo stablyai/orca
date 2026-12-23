@@ -3,10 +3,10 @@ import { lstat, readlink } from 'node:fs/promises'
 import { BlockList, isIP } from 'node:net'
 import { dirname, isAbsolute, join, parse, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { isWindowsReservedDeviceName } from '../filesystem/windows-entry-name'
 import {
   isDeviceNamespacePath,
-  isNetworkSharePath,
-  isWindowsReservedDeviceName
+  isNetworkSharePath
 } from '../ipc/filesystem/access/automatic-load-path-text'
 
 export const CHAT_PREVIEW_MAX_SOURCE_LENGTH = 8192

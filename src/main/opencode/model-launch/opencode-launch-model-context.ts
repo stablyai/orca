@@ -7,6 +7,7 @@ import { randomBytes } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
 import { createOutputSink } from '@orca/process-host/bounded-output-sink'
 import { readFetchResponseJsonWithinLimit } from '../../../shared/network/fetch-response-body'
@@ -33,21 +34,19 @@ export type OpenCodeLaunchModelContext = {
   primaryAgent: string
 }
 
-export function parseOpenCodeLaunchModelContext(options: {
-  directory: string
-  agents: unknown
-}): OpenCodeLaunchModelContext | null {
-  const agents = agentResponse.safeParse(options.agents)
-  if (agents.success && agents.data.location.directory !== options.directory) {
+/** `pending` is a valid reply for this directory whose primary agent has not loaded yet. */
+function parseAgentReply(
+  directory: string,
+  reply: unknown
+): OpenCodeLaunchModelContext | 'pending' | null {
+  const agents = agentResponse.safeParse(reply)
+  if (!agents.success || agents.data.location.directory !== directory) {
     return null
   }
-  const primary = agents.success
-    ? agents.data.data
-        .map((item) => agent.safeParse(item))
-        .find((item) => item.success && item.data.mode !== 'subagent' && !item.data.hidden)
-    : undefined
-  const primaryAgent = primary?.success ? primary.data.id : undefined
-  return primaryAgent ? { primaryAgent } : null
+  const primary = agents.data.data
+    .map((item) => agent.safeParse(item))
+    .find((item) => item.success && item.data.mode !== 'subagent' && !item.data.hidden)
+  return primary?.success ? { primaryAgent: primary.data.id } : 'pending'
 }
 
 export async function probeOpenCodeLaunchModelContext(options: {
@@ -72,17 +71,18 @@ export async function probeOpenCodeLaunchModelContext(options: {
     // opencode serve ignores stdin EOF; POSIX supervision must stop it with Orca.
     { lifetime: 'one-shot' }
   )
+  // Only Windows runs unsupervised. Do not detach: that drops the hidden console, so every
+  // console program opencode starts would open its own window.
   const unsupervisedChild = !spawnSpec.supervised
     ? spawnProcess({
         program: spawnSpec.program,
         args: spawnSpec.args,
         cwd: options.cwd,
         env: spawnSpec.env,
-        detached: true,
         stdio: ['pipe', 'pipe', 'pipe']
       })
     : null
-  const child = unsupervisedChild ?? spawnProviderProcess(spawnSpec)
+  const child: ProviderChild = unsupervisedChild ?? spawnProviderProcess(spawnSpec)
   const output = createOutputSink(4096)
   let childClosed = false
   let rootExited = false
@@ -112,13 +112,16 @@ export async function probeOpenCodeLaunchModelContext(options: {
     failed = true
   })
   child.stdin.end()
-  const signal = AbortSignal.any([
-    AbortSignal.timeout(10_000),
-    ...(options.signal ? [options.signal] : [])
-  ])
   let context: OpenCodeLaunchModelContext | null = null
   let stopped = false
   try {
+    if (child.ownerScopeReady) {
+      await waitForPromiseWithSignal(child.ownerScopeReady, options.signal)
+    }
+    const signal = AbortSignal.any([
+      AbortSignal.timeout(10_000),
+      ...(options.signal ? [options.signal] : [])
+    ])
     while (!failed && !signal.aborted && !output.truncated()) {
       const address = output
         .text()
@@ -143,11 +146,14 @@ export async function probeOpenCodeLaunchModelContext(options: {
             await cancelUnreadResponseBody(response)
           }
         }
-        const agents = await read('agent')
-        context = parseOpenCodeLaunchModelContext({
-          directory: options.cwd,
-          agents
-        })
+        // OpenCode 2.4+ activates plugins after it starts serving, so /api/agent can briefly
+        // list no primary agent; the shared signal bounds this re-poll.
+        let reply = parseAgentReply(options.cwd, await read('agent'))
+        while (reply === 'pending' && !failed) {
+          await delay(250, undefined, { signal })
+          reply = parseAgentReply(options.cwd, await read('agent'))
+        }
+        context = reply === 'pending' ? null : reply
         break
       }
       await delay(100, undefined, { signal })
@@ -176,6 +182,13 @@ async function stopSupervisedPreflight(
   child: ProviderChild,
   closed: Promise<boolean>
 ): Promise<boolean> {
+  // A canceled deferred owner closes without emitting a process exit.
+  if (child.ownerScopeReady && !child.pid) {
+    child.kill()
+    if (await withTimeout(closed, SUPERVISOR_PIPE_CLOSE_MS, false)) {
+      return child.groupVerdict === 'exited'
+    }
+  }
   if (!child.pid && !child.ready) {
     return true
   }

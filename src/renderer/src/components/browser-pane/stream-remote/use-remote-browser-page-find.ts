@@ -9,6 +9,7 @@ import type {
   BrowserFindResultEvent,
   BrowserFindTarget
 } from '../assemble-chrome/find/browser-find-target'
+import { requestBrowserFindFocus } from '../assemble-chrome/find/browser-find-focus-request'
 import type { RemoteBrowserStreamLifecycle } from './remote-browser-stream-lifecycle'
 import type { RemoteBrowserOperationToken } from './remote-browser-stream-tokens'
 import type {
@@ -107,7 +108,7 @@ export function useRemoteBrowserPageFind({
 }: {
   runtimeEnvironmentId: string
   isActive: boolean
-  browserTab: Pick<BrowserPage, 'loading'>
+  browserTab: Pick<BrowserPage, 'id' | 'loading'>
   lifecycle: RemoteBrowserStreamLifecycle
   runtimeTarget: () => RemoteBrowserRuntimeTarget | null
   runtimeWorktree: string
@@ -157,7 +158,10 @@ export function useRemoteBrowserPageFind({
     return () => findTarget.stopFindInPage('clearSelection')
   }, [findTargetRef])
   // Stable, so the pane's chord listener is not rebound on every render.
-  const openFind = useCallback(() => setFindOpen(true), [])
+  const openFind = useCallback(() => {
+    setFindOpen(true)
+    requestBrowserFindFocus(browserTab.id)
+  }, [browserTab.id])
 
   const { loading } = browserTab
   // A new document or a hidden pane ends the search, as a local page's navigation does.

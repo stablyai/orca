@@ -60,11 +60,14 @@ LEFT JOIN worker_dispatches w ON w.dispatch_id = d.id;
 const SEQUENCE = `(SELECT last_sequence FROM federation_relay_sequences
   WHERE dispatch_id = conversation_id AND direction = 'to_home')`
 
+const PROGRESS_ID_PREFIX = 'progress_'
+export const PEER_RUN_PROGRESS_ID_GLOB = `${PROGRESS_ID_PREFIX}*`
+
 /**
  * Takes the conversation's next sequence, then queues the item under it. `rows` selects at most one
  * row with `conversation_id` and the item's `message_id` and `payload`; both statements read it.
  */
-function queueItemStatements(rows: string, kind: string): [string, string] {
+function queueItemStatements(rows: string, kind: string, replace = false): [string, string] {
   return [
     `INSERT INTO federation_relay_sequences (dispatch_id, direction, last_sequence)
      SELECT conversation_id, 'to_home', 1 FROM (${rows}) WHERE true
@@ -72,7 +75,14 @@ function queueItemStatements(rows: string, kind: string): [string, string] {
     `INSERT INTO federation_relay_items
        (dispatch_id, direction, sequence, message_id, kind, payload, byte_count)
      SELECT conversation_id, 'to_home', ${SEQUENCE}, message_id, '${kind}', payload, length(payload)
-     FROM (${rows})`
+     FROM (${rows})${
+       replace
+         ? ` WHERE true
+             ON CONFLICT (dispatch_id, direction, message_id) DO UPDATE SET
+               sequence = excluded.sequence, payload = excluded.payload, byte_count = excluded.byte_count,
+               acked_at = NULL, created_at = excluded.created_at`
+         : ''
+     }`
   ]
 }
 
@@ -80,19 +90,27 @@ function queueItemStatements(rows: string, kind: string): [string, string] {
 export function peerRunDispatchStateStatements(
   dispatchId: string,
   corrected: boolean,
-  removed: string
+  removed: string,
+  progress = false
 ): [string, string] {
+  // A newer note replaces the pending snapshot at a new sequence, past any concurrent pull.
+  const id = progress ? `'${PROGRESS_ID_PREFIX}' || dispatch_id` : `'state_' || ${SEQUENCE}`
   return queueItemStatements(
-    `SELECT conversation_id, 'state_' || ${SEQUENCE} AS message_id,
+    `SELECT conversation_id, ${id} AS message_id,
        json_object(
-         'v', ${REMOTE_OWNED_WIRE_VERSION}, 'id', 'state_' || ${SEQUENCE},
+         'v', ${REMOTE_OWNED_WIRE_VERSION}, 'id', ${id},
          'homeRunId', home_run_id, 'peerRunId', peer_run_id,
          'dispatch', json(dispatch_json), 'task', json(task_json),
          'correctedUnobservedPrompt', json('${corrected}'),
-         'removed', ${removed}
+         'removed', ${removed}${
+           progress
+             ? ", 'progress', json_object('note', NEW.progress_note, 'updatedAt', NEW.progress_updated_at)"
+             : ''
+         }
        ) AS payload
      FROM peer_run_dispatch_state WHERE dispatch_id = ${dispatchId}`,
-    'worker_state'
+    'worker_state',
+    progress
   )
 }
 
@@ -145,6 +163,7 @@ export function createPeerRunQueueTriggers(db: Database.Database): void {
       DROP TRIGGER IF EXISTS trg_peer_run_mail_reroute;
       DROP TRIGGER IF EXISTS trg_peer_run_dispatch_insert;
       DROP TRIGGER IF EXISTS trg_peer_run_dispatch_status;
+      DROP TRIGGER IF EXISTS trg_peer_run_dispatch_progress;
       DROP TRIGGER IF EXISTS trg_peer_run_worker_state;
       DROP TRIGGER IF EXISTS trg_peer_run_task_status;
       DROP TRIGGER IF EXISTS trg_peer_run_correction;
@@ -159,12 +178,19 @@ export function createPeerRunQueueTriggers(db: Database.Database): void {
       CREATE TRIGGER trg_peer_run_dispatch_status AFTER UPDATE OF status ON dispatch_contexts
       WHEN NEW.status <> OLD.status AND ${NOT_CORRECTING('NEW.id')}
       ${trigger(peerRunDispatchStateStatements('NEW.id', false, 'NULL'))}
+      CREATE TRIGGER trg_peer_run_dispatch_progress
+      AFTER UPDATE OF progress_note, progress_updated_at ON dispatch_contexts
+      WHEN NEW.status = 'dispatched'
+        AND NEW.progress_note IS NOT NULL AND NEW.progress_updated_at IS NOT NULL
+        AND (NEW.progress_note IS NOT OLD.progress_note OR NEW.progress_updated_at IS NOT OLD.progress_updated_at)
+        AND EXISTS (SELECT 1 FROM peer_runs WHERE run_id = NEW.run_id AND state = 'open')
+      ${trigger(peerRunDispatchStateStatements('NEW.id', false, 'NULL', true))}
       CREATE TRIGGER trg_peer_run_worker_state AFTER UPDATE OF state ON worker_dispatches
       WHEN NEW.state <> OLD.state AND ${NOT_CORRECTING('NEW.dispatch_id')}
       ${trigger(peerRunDispatchStateStatements('NEW.dispatch_id', false, 'NULL'))}
       CREATE TRIGGER trg_peer_run_task_status AFTER UPDATE OF status ON tasks
       WHEN NEW.status <> OLD.status AND NOT EXISTS (
-        SELECT 1 FROM peer_run_corrections c JOIN dispatch_contexts d ON d.id = c.dispatch_id
+        SELECT 1 FROM peer_run_corrections c CROSS JOIN dispatch_contexts d ON d.id = c.dispatch_id
         WHERE d.task_id = NEW.id
       )
       ${trigger(peerRunDispatchStateStatements(LATEST_TASK_DISPATCH('NEW.id'), false, 'NULL'))}

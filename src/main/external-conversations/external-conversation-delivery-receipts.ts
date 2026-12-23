@@ -13,7 +13,11 @@ export type DeliveryReceiptDb = OrchestrationDb
 
 const RecordedDelivery = lazyZodSchema(() =>
   z.discriminatedUnion('outcome', [
-    z.object({ outcome: z.literal('accepted') }),
+    z.object({
+      outcome: z.literal('accepted'),
+      inTurn: z.literal(true).optional(),
+      muted: z.literal(true).optional()
+    }),
     z.object({
       outcome: z.literal('unknown'),
       reason: z.enum(['writer_failed', 'replayed_after_restart'])
@@ -37,7 +41,11 @@ export class DeliveryReceipts {
   private readonly inFlight = new Map<string, Promise<Delivery>>()
   private leftoversSettled = false
 
-  constructor(private readonly db: () => DeliveryReceiptDb) {}
+  constructor(
+    private readonly db: () => DeliveryReceiptDb,
+    /** Pending while the database code loads: nothing can be recorded yet, and writes wait for it. */
+    private readonly codeLoading: () => Promise<unknown> | null = () => null
+  ) {}
 
   run(
     key: ConversationKey,
@@ -47,6 +55,10 @@ export class DeliveryReceipts {
     payload: unknown,
     execute: () => Promise<Delivery>
   ): Promise<Delivery> {
+    const loading = this.codeLoading()
+    if (loading) {
+      return loading.then(() => this.run(key, deliveryId, method, payload, execute))
+    }
     const identity = {
       callerFingerprint: callerFingerprint(key.source),
       requestId: JSON.stringify([key.externalId, deliveryId]),
@@ -141,7 +153,7 @@ export class DeliveryReceipts {
     const fingerprint = callerFingerprint(key.source)
     return (
       this.inFlight.has(JSON.stringify([fingerprint, requestId])) ||
-      Boolean(this.settledDb().getMutationReceipt(fingerprint, requestId))
+      Boolean(this.recordedDb()?.getMutationReceipt(fingerprint, requestId))
     )
   }
 
@@ -153,7 +165,7 @@ export class DeliveryReceipts {
     if (running) {
       return running
     }
-    const row = this.settledDb().getMutationReceipt(fingerprint, requestId)
+    const row = this.recordedDb()?.getMutationReceipt(fingerprint, requestId)
     if (row?.state !== 'completed') {
       return Promise.resolve(null)
     }
@@ -165,13 +177,17 @@ export class DeliveryReceipts {
    *  null for any other delivery. Another payload under its id is refused, as `run` refuses it. */
   heldByMute(key: ConversationKey, deliveryId: string, payload: unknown): Promise<Delivery> | null {
     const requestId = JSON.stringify([key.externalId, deliveryId])
-    const row = this.settledDb().getMutationReceipt(callerFingerprint(key.source), requestId)
+    const row = this.recordedDb()?.getMutationReceipt(callerFingerprint(key.source), requestId)
     if (row?.method !== 'connector.mute') {
       return null
     }
     return row.payload_hash === hashCanonical(payload)
       ? this.recorded(key, deliveryId).then((recorded) => recorded ?? LOST)
       : Promise.resolve(refused('delivery_id_reused'))
+  }
+
+  private recordedDb(): DeliveryReceiptDb | null {
+    return this.codeLoading() ? null : this.settledDb()
   }
 
   private settledDb(): DeliveryReceiptDb {

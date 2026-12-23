@@ -24,22 +24,25 @@ export function isNewIssueDraftContentful(
   )
 }
 
-/** Restore contentful drafts in their selected repo; if it vanished, keep title/body but reset repo-scoped fields to the first selected repo. */
+/** Restore contentful drafts in their selected repo; if it vanished, keep title/body but reset repo-scoped fields to the first selected repo.
+ *  Labels/assignees also reset when the repo's issue source changed since the draft was saved. */
 export function resolveNewIssueOpenSeed(params: {
   draft: NewIssueDraft | null
   selectedRepoIds: readonly string[]
+  issueSourceForRepo: (repoId: string) => 'upstream' | 'origin'
 }): NewIssueOpenSeed {
-  const { draft, selectedRepoIds } = params
+  const { draft, selectedRepoIds, issueSourceForRepo } = params
   const fallbackRepoId = selectedRepoIds[0] ?? null
   if (!draft || !isNewIssueDraftContentful(draft)) {
     return { title: '', body: '', labels: [], assignees: [], repoId: fallbackRepoId }
   }
   if (draft.repoId !== null && selectedRepoIds.includes(draft.repoId)) {
+    const sameSource = draft.issueSource === issueSourceForRepo(draft.repoId)
     return {
       title: draft.title,
       body: draft.body,
-      labels: draft.labels,
-      assignees: draft.assignees,
+      labels: sameSource ? draft.labels : [],
+      assignees: sameSource ? draft.assignees : [],
       repoId: draft.repoId
     }
   }

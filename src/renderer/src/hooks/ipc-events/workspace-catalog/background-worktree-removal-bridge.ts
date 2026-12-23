@@ -3,7 +3,7 @@ import { getWorktreeHostIdentity } from '../../../../../shared/worktree/host-qua
 import { getDeleteStateForWorktreeHost } from '@/components/sidebar/workspace-actions/deletion/worktree-delete-state-host-match'
 import { useAppStore } from '../../../store/index'
 import {
-  UNFINISHED_WORKTREE_REMOVAL_ERROR,
+  getUnfinishedWorktreeRemovalError,
   settleHostWorktreeRemovals
 } from '../../../store/slices/worktrees/teardown/host-worktree-removal-state'
 import {
@@ -135,7 +135,7 @@ export function reconcileHostWorktreeRemovals(store: AppStoreApi = useAppStore):
     } else if (listedRow.removalError) {
       showHostFailure(store, { ...listedRow, removalError: listedRow.removalError })
     } else {
-      showDeleteError(store, row, UNFINISHED_WORKTREE_REMOVAL_ERROR)
+      showDeleteError(store, row, getUnfinishedWorktreeRemovalError())
     }
   }
 }

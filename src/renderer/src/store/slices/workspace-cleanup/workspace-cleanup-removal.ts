@@ -12,28 +12,52 @@ import {
   getWorkspaceCleanupHostIdentity
 } from '../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
 import type { PreservedBranchCleanup } from '../../../../../shared/git/branches/preserved-branch-cleanup'
+import { keptCheckoutCertainty } from '../../../../../shared/worktree/create-types'
 import {
   preflightWorkspaceCleanupCandidates,
   resolveWorkspaceCleanupRemovalTargets,
   type WorkspaceCleanupRemovalTarget
 } from './workspace-cleanup-removal-targets'
 import { enrichWorkspaceCleanupCandidates } from './workspace-cleanup-candidate-enrichment'
+import { translate } from '@/i18n/i18n'
 import { invalidateWorkspaceCleanupScanProgress } from './workspace-cleanup-scan-progress'
 import { assertWorkspaceCleanupAgentStopApproved } from './workspace-cleanup-agent-evidence'
+
+export type WorkspaceCleanupFailureReasonCode =
+  | 'uncommitted-changes'
+  | 'locked-by-git'
+  | 'agent-running'
+  | 'git-status-unavailable'
+  | 'changed-since-confirmation'
+  | 'nested-workspace-failed'
+  | 'workspace-missing'
+  | 'force-needs-approval'
+  | 'host-owner-unclear'
+  | 'removal-failed'
 
 export type WorkspaceCleanupFailure = {
   worktreeId: string
   executionHostId?: ExecutionHostId
   displayName: string
+  branch?: string
   message: string
+  reasonCode?: WorkspaceCleanupFailureReasonCode
+  rawError?: string
   canDeleteAnyway?: boolean
   /** A timed-out or blocked delete whose real outcome is still pending; not a final failure. */
   provisional?: boolean
+}
+export type WorkspaceCleanupKeptReplacementFolder = {
+  worktreeId: string
+  executionHostId?: ExecutionHostId
+  displayName: string
+  branch?: string
 }
 export type WorkspaceCleanupRemoveResult = {
   removedIds: string[]
   removedIdentities: string[]
   failures: WorkspaceCleanupFailure[]
+  keptReplacementFolders?: WorkspaceCleanupKeptReplacementFolder[]
   preservedBranches?: PreservedBranchCleanup[]
 }
 export type WorkspaceCleanupRemoveOptions = {
@@ -55,6 +79,7 @@ export async function removeWorkspaceCleanupCandidates(
   const removedIds: string[] = []
   const removedIdentities = new Set<string>()
   const failures: WorkspaceCleanupFailure[] = []
+  const keptReplacementFolders: WorkspaceCleanupKeptReplacementFolder[] = []
   const preservedBranches: PreservedBranchCleanup[] = []
 
   // Carry confirmed owner throughout removal; re-deriving from active workspace can select a same-ID twin (STA-4343).
@@ -140,10 +165,11 @@ export async function removeWorkspaceCleanupCandidates(
           : {}),
         ...(options?.snapshotPruneBatchId
           ? { snapshotPruneBatchId: options.snapshotPruneBatchId }
-          : {})
+          : {}),
+        ...(candidate.git.missingCheckout ? { requireMissingCheckout: true } : {})
       }
     )
-    if (result.ok) {
+    if (result.ok && !result.replacementCheckoutAtPath) {
       removedIds.push(candidate.worktreeId)
       removedIdentities.add(getWorkspaceCleanupCandidateIdentity(candidate))
       if (result.preservedBranch) {
@@ -157,12 +183,36 @@ export async function removeWorkspaceCleanupCandidates(
             : {})
         })
       }
+    } else if (
+      result.ok &&
+      result.replacementCheckoutAtPath &&
+      keptCheckoutCertainty(result) !== 'unconfirmed'
+    ) {
+      // Keeping a folder reused by a replacement checkout is a safeguard, not a failure.
+      keptReplacementFolders.push({
+        worktreeId: candidate.worktreeId,
+        ...(target.executionHostId ? { executionHostId: target.executionHostId } : {}),
+        displayName: candidate.displayName,
+        ...(candidate.branch ? { branch: candidate.branch } : {})
+      })
     } else {
       failures.push({
         worktreeId: candidate.worktreeId,
         ...(target.executionHostId ? { executionHostId: target.executionHostId } : {}),
         displayName: candidate.displayName,
-        message: result.error
+        ...(candidate.branch ? { branch: candidate.branch } : {}),
+        ...(!result.ok
+          ? {
+              message: result.error,
+              rawError: result.error
+            }
+          : {
+              reasonCode: 'git-status-unavailable' as const,
+              message: translate(
+                'workspaceCleanup.removal.gitUnconfirmed',
+                "Couldn't check with Git, so cleanup didn't finish"
+              )
+            })
       })
     }
   }
@@ -183,6 +233,16 @@ export async function removeWorkspaceCleanupCandidates(
       )
       return {
         workspaceCleanupLoading: false,
+        workspaceCleanupScanSettledAt: null,
+        workspaceCleanupScanFleetSignature: null,
+        workspaceCleanupGitAttempted: state.workspaceCleanupGitAttempted
+          ? {
+              ...state.workspaceCleanupGitAttempted,
+              identities: state.workspaceCleanupGitAttempted.identities.filter(
+                (identity) => !removedIdentities.has(identity)
+              )
+            }
+          : null,
         workspaceCleanupScan:
           state.workspaceCleanupScan && remainingCandidates
             ? { ...state.workspaceCleanupScan, candidates: remainingCandidates }
@@ -195,7 +255,7 @@ export async function removeWorkspaceCleanupCandidates(
         ),
         workspaceCleanupViewedCandidates: pruneWorkspaceCleanupRecord(
           state.workspaceCleanupViewedCandidates,
-          prunableWorktreeIds
+          removedIdentities
         )
       }
     })
@@ -212,6 +272,7 @@ export async function removeWorkspaceCleanupCandidates(
     removedIds,
     removedIdentities: [...removedIdentities],
     failures,
+    ...(keptReplacementFolders.length > 0 ? { keptReplacementFolders } : {}),
     ...(preservedBranches.length > 0 ? { preservedBranches } : {})
   }
 }

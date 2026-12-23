@@ -1,5 +1,6 @@
 import { inspectRuntimeTerminalProcess } from '@/runtime/hosted-terminals/inspection/runtime-terminal-process-inspection'
 import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { isTerminalForegroundObservation } from '../../../../../../shared/terminal/pty/lifecycle/terminal-foreground-observation'
 
 /** Only a fresh foreground-group read showing nothing but a shell proves the agent exited; anything else submits. */
 export async function shellReplacedAgentInPty(ptyId: string): Promise<boolean> {
@@ -14,5 +15,32 @@ export async function shellReplacedAgentInPty(ptyId: string): Promise<boolean> {
     return observation?.verdict === 'observed' && observation.foregroundKind === 'shell'
   } catch {
     return false
+  }
+}
+
+export type RendererPtyForegroundVerdict = 'non-shell' | 'shell' | 'unknown'
+
+/** Fresh foreground-group read: returns 'non-shell', 'shell', or 'unknown' on remote, unverifiable, or error. */
+export async function observeAgentForegroundInPty(
+  ptyId: string
+): Promise<RendererPtyForegroundVerdict> {
+  // Why: remote runtimes do not expose foregroundOnly, so a fresh foreground group cannot be proven here.
+  if (isRemoteRuntimePtyId(ptyId)) {
+    return 'unknown'
+  }
+  try {
+    const { foregroundObservation: observation } = await inspectRuntimeTerminalProcess(ptyId, {
+      foregroundOnly: true
+    })
+    if (
+      !isTerminalForegroundObservation(observation) ||
+      observation.ptyId !== ptyId ||
+      observation.verdict !== 'observed'
+    ) {
+      return 'unknown'
+    }
+    return observation.foregroundKind
+  } catch {
+    return 'unknown'
   }
 }

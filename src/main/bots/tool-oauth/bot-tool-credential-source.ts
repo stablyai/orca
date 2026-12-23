@@ -7,6 +7,7 @@ import type { BotToolOAuthKey } from './bot-tool-oauth'
 import {
   botToolAccessToken,
   botToolSignInState,
+  endRefusedBotToolSignIn,
   refreshBotToolAccessToken
 } from './bot-tool-oauth-tokens'
 
@@ -20,6 +21,8 @@ export type BotToolCredentialRequest = {
    * refresh, shared by every call refused with the same token. Never set for a 403.
    */
   rejected?: string
+  /** A token the app refused right after a refresh: ends the sign-in, never refreshes. */
+  refusedFresh?: string
   /** The agent hung up or the call was cut: stop waiting (a shared refresh keeps running). */
   signal: AbortSignal
 }
@@ -43,6 +46,8 @@ export type BotToolCredentialAnswer =
   | { kind: 'unavailable' }
   /** Its tools file names it and an entry is stored, but it doesn't open on this computer. */
   | { kind: 'unreadable' }
+  /** Its tools file names it, but nothing is stored under its id on this computer. */
+  | { kind: 'lost' }
   /** The tools file has no such credential. */
   | { kind: 'missing' }
 
@@ -69,6 +74,10 @@ export function botToolCredentialSource(
     const signIn = stored.oauth(request.credentialId)
     if (signIn && signIn.url !== toolUrl) {
       return { kind: 'missing' }
+    }
+    if (signIn && request.refusedFresh !== undefined) {
+      await endRefusedBotToolSignIn(key, request.refusedFresh)
+      return { kind: 'sign-in-needed' }
     }
     if (signIn) {
       let grant: Awaited<ReturnType<typeof botToolAccessToken>>
@@ -98,6 +107,9 @@ export function botToolCredentialSource(
     if (!credential && toolUrl !== null && stored.unreadable(request.credentialId)) {
       // A reset keychain or a copied home folder: its row asks to sign in or enter the key again.
       return { kind: 'unreadable' }
+    }
+    if (!credential && toolUrl !== null && !stored.has(request.credentialId)) {
+      return { kind: 'lost' }
     }
     if (!credential || credential.url !== toolUrl) {
       return { kind: 'missing' }

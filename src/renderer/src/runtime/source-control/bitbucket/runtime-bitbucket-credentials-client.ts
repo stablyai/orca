@@ -9,6 +9,7 @@ import { translate } from '../../../i18n/i18n'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '../../rpc/compatibility/runtime-capability-proof'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
+import type { IntegrationHostWritePin } from '../../rpc/environment-revisions/runtime-environment-revision'
 
 const CONNECT_TIMEOUT_MS = 30_000
 const STATUS_TIMEOUT_MS = 15_000
@@ -30,20 +31,24 @@ async function callHost<TResult>(
   environmentId: string,
   method: string,
   params: unknown,
-  timeoutMs: number
+  timeoutMs: number,
+  options?: Partial<IntegrationHostWritePin> & { signal?: AbortSignal }
 ): Promise<TResult> {
   // Why never local on refusal: the credential belongs to the server whose preflight reads it.
   if (
     !(await runtimeEnvironmentSupportsCapability(
       environmentId,
-      BITBUCKET_CREDENTIALS_RUNTIME_CAPABILITY
+      BITBUCKET_CREDENTIALS_RUNTIME_CAPABILITY,
+      undefined,
+      options?.signal
     ))
   ) {
     throw new BitbucketCredentialsHostOutdatedError()
   }
   try {
     return await callRuntimeRpc<TResult>({ kind: 'environment', environmentId }, method, params, {
-      timeoutMs
+      timeoutMs,
+      ...options
     })
   } catch (error) {
     if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
@@ -54,25 +59,30 @@ async function callHost<TResult>(
 }
 
 export function bitbucketCredentialStatus(
-  target: RuntimeClientTarget
+  target: RuntimeClientTarget,
+  signal?: AbortSignal
 ): Promise<BitbucketConnectionStatus> {
   return target.kind === 'environment'
-    ? callHost(target.environmentId, 'bitbucket.status', undefined, STATUS_TIMEOUT_MS)
+    ? callHost(target.environmentId, 'bitbucket.status', undefined, STATUS_TIMEOUT_MS, { signal })
     : window.api.bitbucket.status()
 }
 
 export function bitbucketConnect(
   target: RuntimeClientTarget,
-  args: BitbucketConnectArgs
+  args: BitbucketConnectArgs,
+  pin?: IntegrationHostWritePin
 ): Promise<BitbucketConnectResult> {
   return target.kind === 'environment'
-    ? callHost(target.environmentId, 'bitbucket.connect', args, CONNECT_TIMEOUT_MS)
+    ? callHost(target.environmentId, 'bitbucket.connect', args, CONNECT_TIMEOUT_MS, pin)
     : window.api.bitbucket.connect(args)
 }
 
-export async function bitbucketDisconnect(target: RuntimeClientTarget): Promise<void> {
+export async function bitbucketDisconnect(
+  target: RuntimeClientTarget,
+  pin?: IntegrationHostWritePin
+): Promise<void> {
   if (target.kind === 'environment') {
-    await callHost(target.environmentId, 'bitbucket.disconnect', undefined, STATUS_TIMEOUT_MS)
+    await callHost(target.environmentId, 'bitbucket.disconnect', undefined, STATUS_TIMEOUT_MS, pin)
     return
   }
   await window.api.bitbucket.disconnect()

@@ -20,7 +20,7 @@ import {
 import { resolvePluginGitSource } from '../../plugins/installation/plugin-git-ref-resolution'
 import { listPluginsForClients } from '../../plugins/discovery/plugin-client-list'
 import type { PluginService } from '../../plugins/plugin-service'
-import { rendererPanelOwner } from './plugin-frame-entry-ipc'
+import { rendererPanelOwner } from './plugin-panel-owner-key'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 
 const readNewFileTemplateArgsSchema = lazyZodSchema(() =>

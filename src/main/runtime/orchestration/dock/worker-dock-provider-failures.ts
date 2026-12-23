@@ -48,21 +48,20 @@ export function retainProviderFailures(
 
 export function workerDockFailureSink(
   sink: StructuredAgentSessionStatusSink | null,
-  runtime: { getOrchestrationDb: () => OrchestrationDb }
+  runtime: { withOrchestrationDb: (write: (db: OrchestrationDb) => void) => void }
 ): StructuredAgentSessionStatusSink | undefined {
   if (!sink) {
     return undefined
   }
   return {
     ...sink,
-    publishChildWork: (subject, evidence, provider) => {
-      const result = sink.publishChildWork?.(subject, evidence, provider)
+    publishChildWork: (subject, evidence, provider, authority) => {
+      const result = sink.publishChildWork?.(subject, evidence, provider, authority)
       if (result?.failures?.length) {
         // Stored under the chat's /clear root, where its dock reads and clears them.
-        retainProviderFailures(
-          runtime.getOrchestrationDb(),
-          workerDockSourceOfSession(subject.sessionId),
-          result.failures
+        const failures = result.failures
+        runtime.withOrchestrationDb((db) =>
+          retainProviderFailures(db, workerDockSourceOfSession(subject.sessionId), failures)
         )
       }
       return result

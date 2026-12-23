@@ -1,35 +1,35 @@
+import { memo, useMemo } from 'react'
+import { ActivityIndicator, Pressable, Text, View, type TextStyle } from 'react-native'
+import type { Translate } from '../i18n/mobile-i18n'
 import { MobileForkMarkedName } from '../session/fork/MobileForkMarkedName'
 import { mobileForkAccessibleName } from '../session/fork/mobile-fork-marked-name'
-import { ActivityIndicator, Pressable, Text, View } from 'react-native'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { triggerMediumImpact } from '../platform/haptics/haptics'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import type { AiVaultSession } from '../../../src/shared/ai-vault/contracts/ai-vault-types'
 import { isAntigravityReferenceSession } from '../../../src/shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
-import type {
-  MobileAgentHistoryCard,
-  MobileAgentHistoryResumeActionState
-} from './agent-history-session-card'
+import { useTimeAgo } from '../hooks/use-time-ago'
+import { buildMobileAgentHistoryCard } from './agent-history-session-card'
 import { stylesSheet } from './agent-history-styles'
 import { useThemedStyles } from '../theme/themed-styles'
 
 type Props = {
-  card: MobileAgentHistoryCard
-  session: AiVaultSession | null
+  session: AiVaultSession
+  activeWorktreePath: string | null
   showCurrentWorktreeBadge: boolean
-  resumeActionState?: MobileAgentHistoryResumeActionState
+  resumingSessionId: string | null
   onResume?: (session: AiVaultSession) => void | Promise<void>
   /** What a tap does: resume, or hand the session off while History picks one. */
   primaryAction?: 'resume' | 'handoff'
   onLongPress?: (session: AiVaultSession) => void
 }
 
-// One session as a list row: the agent, its title, the last thing said and when; a tap resumes or picks it.
-export function AgentHistorySessionRow({
-  card,
+function SessionRow({
+  activeWorktreePath,
   session,
   showCurrentWorktreeBadge,
-  resumeActionState,
+  resumingSessionId,
   onResume,
   primaryAction = 'resume',
   onLongPress
@@ -37,6 +37,10 @@ export function AgentHistorySessionRow({
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const card = useMemo(
+    () => buildMobileAgentHistoryCard(session, activeWorktreePath, t),
+    [session, activeWorktreePath, t]
+  )
   const count = card.messageCount
   const messages =
     count === null
@@ -47,23 +51,30 @@ export function AgentHistorySessionRow({
   const detail =
     card.lastMessage || (messages ? `${card.agentLabel} · ${messages}` : card.agentLabel)
   const here = showCurrentWorktreeBadge && card.isCurrentWorktree
-  const busy = resumeActionState?.loading === true
-  const disabled = resumeActionState?.disabled === true || !session || !onResume
+  const busy = resumingSessionId === session.id
+  const disabled = resumingSessionId !== null || !onResume
   const action =
     primaryAction === 'handoff'
       ? t('agentHistory.handoff.title', 'Hand off to agent')
-      : session && isAntigravityReferenceSession(session)
+      : isAntigravityReferenceSession(session)
         ? t('agentHistory.sessionHistoryList.continueInCli', 'Continue in CLI')
         : t('agentHistory.sessionHistoryList.resumeSession', 'Resume agent session')
 
   return (
     <Pressable
       onPress={() => {
-        if (session && onResume && !disabled) {
+        if (onResume && !disabled) {
           void onResume(session)
         }
       }}
-      onLongPress={session && onLongPress ? () => onLongPress(session) : undefined}
+      onLongPress={
+        onLongPress
+          ? () => {
+              triggerMediumImpact()
+              onLongPress(session)
+            }
+          : undefined
+      }
       delayLongPress={onLongPress ? 400 : undefined}
       disabled={disabled}
       accessibilityRole="button"
@@ -82,8 +93,8 @@ export function AgentHistorySessionRow({
           </Text>
           {busy ? (
             <ActivityIndicator size="small" color={colors.textSecondary} />
-          ) : card.timeAgo ? (
-            <Text style={styles.timeAgo}>{card.timeAgo}</Text>
+          ) : card.updatedAtMs !== null ? (
+            <SessionAge at={card.updatedAtMs} style={styles.timeAgo} t={t} />
           ) : null}
         </View>
         <Text style={styles.detail} numberOfLines={1}>
@@ -98,4 +109,11 @@ export function AgentHistorySessionRow({
       </View>
     </Pressable>
   )
+}
+
+export const AgentHistorySessionRow = memo(SessionRow)
+
+function SessionAge({ at, style, t }: { at: number; style: TextStyle; t: Translate }) {
+  const text = useTimeAgo(at, t)
+  return <Text style={style}>{text}</Text>
 }

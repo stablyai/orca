@@ -29,7 +29,12 @@ export async function cliWithLaunchTools(
         )
       : await SessionMcpTools.for(
           botToolRelay,
-          { bot: { botId: cli.botId, folder: cli.folder }, agent: cli.agent },
+          {
+            bot: { botId: cli.botId, folder: cli.folder },
+            agent: cli.agent,
+            hostRevocationGeneration:
+              cli.hostRevocationGeneration ?? botToolRelay.hostRevocationGeneration(cli.botId)
+          },
           // The bot's token is its running chats' too: a check keeps their reach to the host list.
           { own: servers, host: botHostMcpAccess(cli.hostMcpServers === true) }
         )

@@ -67,7 +67,7 @@ const claudeModels = [
   }),
   model('claude-sonnet-5-5', 'Sonnet 5.5', CLAUDE_EFFORTS, { supportsFastMode: true }),
   model('claude-fable-5', 'Fable 5', CLAUDE_EFFORTS),
-  model('claude-haiku-5-5', 'Haiku 5.5', CLAUDE_EFFORTS.slice(0, 3))
+  model('claude-haiku-5-5', 'Haiku 5.5', CLAUDE_EFFORTS)
 ]
 const fastTier = [{ value: 'fast', label: 'Fast' }]
 const codexModels = [
@@ -89,7 +89,8 @@ const ENTRIES: AgentPickerEntry[] = [
   entry('claude-agent-teams', 'Claude agent teams', ['terminal'], claudeModels),
   entry('codex', 'Codex', ['chat', 'terminal'], codexModels),
   entry('grok', 'Grok', ['terminal']),
-  entry('opencode', 'OpenCode', [])
+  entry('opencode', 'OpenCode', []),
+  entry('gemini', 'Gemini', ['terminal'])
 ]
 
 function menuModel(entries: AgentPickerEntry[]): NewTabAgentMenuModel {
@@ -129,8 +130,8 @@ function HandOffField({ entries = ENTRIES }: { entries?: AgentPickerEntry[] }): 
     }
   })
   return (
-    <div className="min-h-[470px] bg-background p-4">
-      <div className="w-[420px] space-y-1.5">
+    <div className="min-h-[520px] bg-background p-4">
+      <div className="w-[560px] space-y-1.5">
         <label className="text-xs font-medium">Agent</label>
         <AgentLaunchPicker
           model={entries === ENTRIES ? MODEL : menuModel(entries)}
@@ -147,6 +148,17 @@ function HandOffField({ entries = ENTRIES }: { entries?: AgentPickerEntry[] }): 
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 200))
 const click = (selector: string) => document.querySelector<HTMLElement>(selector)?.click()
+const waitForLauncherElement = async (selector: string) => {
+  for (let i = 0; i < 50; i++) {
+    const element = document.querySelector<HTMLElement>(selector)
+    if (element) {
+      return element
+    }
+    await settle()
+  }
+  throw new Error(`Launcher fixture timed out waiting for ${selector}`)
+}
+const composerLoaded = () => waitForLauncherElement('[data-agent-launch-card] [contenteditable]')
 const openDropdown = async () => {
   const trigger = document.querySelector<HTMLElement>('[data-agent-launch-picker-trigger]')
   trigger?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
@@ -267,7 +279,7 @@ export const dropdownSearch = defineFixture({
 export const dropdownWithBlankTerminal = defineFixture({
   width: 460,
   render: () => (
-    <div className="min-h-[470px] bg-background p-4">
+    <div className="min-h-[520px] bg-background p-4">
       <div className="w-[420px]">
         <AgentLaunchPicker
           model={MODEL}
@@ -303,7 +315,7 @@ export const dropdownBlankTerminalCurrent = defineFixture({
   interact: openDropdown
 })
 
-/** The + menu: hovering an agent row opens the same card, without tabs, over the prompt and Launch. */
+/** The + menu: hovering an agent row opens its launch card. */
 function NewTabMenu({ entries = ENTRIES }: { entries?: AgentPickerEntry[] }): React.JSX.Element {
   return (
     <div className="min-h-[520px] bg-background p-4">
@@ -331,7 +343,7 @@ export const newTabSubmenu = defineFixture({
   render: () => <NewTabMenu />,
   interact: async () => {
     click('[aria-label="Configure Claude"]')
-    await settle()
+    await composerLoaded()
   }
 })
 
@@ -340,17 +352,39 @@ export const newTabSubmenuCodex = defineFixture({
   render: () => <NewTabMenu />,
   interact: async () => {
     click('[aria-label="Configure Codex"]')
-    await settle()
+    await composerLoaded()
   }
 })
 
-/** Antigravity isn't installed, so its chat offers to install it. */
+/** The card's model button, opened: models, effort and speed. */
+export const newTabSubmenuCodexModels = defineFixture({
+  width: 760,
+  render: () => <NewTabMenu />,
+  interact: async () => {
+    click('[aria-label="Configure Codex"]')
+    await composerLoaded()
+    const button = await waitForLauncherElement('[data-agent-launch-card] [aria-haspopup="dialog"]')
+    button.click()
+    await waitForLauncherElement('[role="dialog"] [cmdk-input]')
+  }
+})
+
+/** Gemini opens only in a terminal: one Launch button. */
+export const newTabSubmenuGemini = defineFixture({
+  width: 760,
+  render: () => <NewTabMenu />,
+  interact: async () => {
+    click('[aria-label="Configure Gemini"]')
+    await composerLoaded()
+  }
+})
+
+/** No agent is ready, so the list holds the ones to install: Antigravity's chat offers to. */
 export const newTabSetupChat = defineFixture({
   width: 320,
   render: () => (
     <NewTabMenu
       entries={[
-        ...ENTRIES.slice(0, 3),
         {
           ...entry('antigravity', 'Antigravity', ['chat']),
           rows: [{ kind: 'chat', agent: 'antigravity', setup: true }],

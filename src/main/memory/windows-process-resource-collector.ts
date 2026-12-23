@@ -5,6 +5,7 @@ import {
 } from '@orca/process-host/windows-system-binary'
 import os from 'node:os'
 import { performance } from 'node:perf_hooks'
+import { POWERSHELL_UTF8_OUTPUT_PREAMBLE } from '../../shared/shell/launch/powershell-command-encoding'
 import {
   parseTypeperfProcessOutput,
   parseWindowsProcessSample,
@@ -102,12 +103,14 @@ async function enumerateWindowsWithCim(withNames: boolean): Promise<WindowsProce
   // PageFileUsage includes committed memory hidden by working-set trimming.
   const nameProperty = withNames ? ',Name' : ''
   const nameField = withNames ? ', $_.Name' : ''
+  // Only names can be non-ASCII; the name-less polling sweep skips the encoding switch.
+  const outputEncoding = withNames ? POWERSHELL_UTF8_OUTPUT_PREAMBLE : ''
   const args = [
     '-NoLogo',
     '-NoProfile',
     '-NonInteractive',
     '-Command',
-    "$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'; " +
+    `$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'; ${outputEncoding}` +
       `Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,WorkingSetSize,KernelModeTime,UserModeTime,CreationDate,PageFileUsage${nameProperty} | ` +
       `ForEach-Object { try { [string]::Join([char]9, @($_.ProcessId, $_.ParentProcessId, $_.WorkingSetSize, [string]$_.KernelModeTime, [string]$_.UserModeTime, $_.CreationDate.ToUniversalTime().Ticks, $_.PageFileUsage${nameField})) } catch {} }`
   ]

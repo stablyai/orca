@@ -72,6 +72,11 @@ export class RemoteRuntimePtyRecoveryState {
     return this.phase === 'recovering' && this.pendingRetry !== null && this.retryTimer === null
   }
 
+  /** Whether `retry` is the retry parked or scheduled right now. */
+  hasPendingRetry(retry: (epoch: number) => void): boolean {
+    return this.pendingRetry === retry
+  }
+
   get hasOwnerRefresh(): boolean {
     return this.ownerRefresh !== null
   }

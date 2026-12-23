@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { HOST_ACCOUNT_SIGN_IN_FAILURE_COPY } from '../../shared/agent-accounts/host-account-sign-in-types'
+import { HostCopyError } from '../../shared/host-copy/host-copy-error'
 import {
   settled,
   view,
@@ -19,6 +20,21 @@ const OWNER_SILENCE_MS = 90_000
 const CANCEL_WAIT_MS = 10_000
 const NOT_ACTIVE = 'This sign-in is no longer active in this client.'
 
+/** The policy's words for a failure; Orca's own copy keeps its code unless the policy cut or reworded it,
+ *  or coded it itself. */
+function describeFailure(
+  policy: Pick<CallerOwnedSignInPolicy<string, unknown>, 'describeFailure'>,
+  error: unknown,
+  message: string
+): Pick<SignInProgress<string, unknown>, 'error' | 'errorCode' | 'errorParams'> {
+  const described = policy.describeFailure(message)
+  if (!(error instanceof HostCopyError) || described.error !== message || described.errorCode) {
+    return described
+  }
+  const { code, params } = error.data.hostCopy
+  return { ...described, errorCode: code, ...(params ? { errorParams: params } : {}) }
+}
+
 type Flow<TProvider extends string, TPrompt, TCode, TResult extends object> = {
   owner: string
   key: string | undefined
@@ -31,6 +47,8 @@ type Flow<TProvider extends string, TPrompt, TCode, TResult extends object> = {
   codeSent: boolean
   listeners: Set<() => void>
   silence: ReturnType<typeof setTimeout> | null
+  /** When its owner last asked about it. */
+  touchedAt: number
 }
 
 /** Serialize host-local sign-ins; only the initiating client may inspect/answer/cancel.
@@ -76,7 +94,15 @@ export class CallerOwnedSignInFlows<
         this.touch(current)
         return view(current)
       }
-      if (!current.stop && this.policy.supersedes?.(current.status, provider)) {
+      const takeOverAfter = this.policy.ownerTakesOverAfterMs
+      const abandonedByOwner =
+        current.owner === owner &&
+        takeOverAfter !== undefined &&
+        Date.now() - current.touchedAt >= takeOverAfter
+      if (
+        !current.stop &&
+        (abandonedByOwner || this.policy.supersedes?.(current.status, provider))
+      ) {
         // Its owner's next wait reads it cancelled; its run stops on the abort.
         current.stop = 'cancelled'
         this.end(current)
@@ -109,7 +135,8 @@ export class CallerOwnedSignInFlows<
       code,
       codeSent: false,
       listeners: new Set(),
-      silence: null
+      silence: null,
+      touchedAt: Date.now()
     }
     this.active = flow
     this.latest.set(owner, flow)
@@ -170,7 +197,7 @@ export class CallerOwnedSignInFlows<
                 ? { error: HOST_ACCOUNT_SIGN_IN_FAILURE_COPY.ownerSilent, errorCode: 'ownerSilent' }
                 : flow.stop === 'noPrompt'
                   ? { error: HOST_ACCOUNT_SIGN_IN_FAILURE_COPY.noPrompt, errorCode: 'noPrompt' }
-                  : this.policy.describeFailure(message))
+                  : describeFailure(this.policy, error, message))
             }
       )
     } finally {
@@ -261,6 +288,7 @@ export class CallerOwnedSignInFlows<
     if (settled(flow) || flow.stop) {
       return
     }
+    flow.touchedAt = Date.now()
     if (flow.silence) {
       clearTimeout(flow.silence)
     }

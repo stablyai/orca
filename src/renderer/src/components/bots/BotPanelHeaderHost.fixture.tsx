@@ -1,12 +1,14 @@
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { stubBots } from '../../component-fixtures/fixture-bots'
 import { fixtureCos } from '../../component-fixtures/fixture-bot-panel'
+import { useAppStore } from '@/store'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import type { Bot } from '../../../../shared/bot-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { PublicKnownRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
+import type { BotGroupCountedSessions } from '../../../../shared/bots/bot-group-status'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { setBotHostListing, stampBotHost } from '@/lib/bot-catalog-snapshot'
 import { publishBotGroups, readBotGroups } from '@/lib/bot-group-catalog-snapshot'
@@ -44,6 +46,7 @@ const NEXT: BotQuietFacts = {
 }
 const RUNNING: BotQuietFacts = { running: 'Mentions triage', next: null }
 const NOTHING: BotQuietFacts = { running: null, next: null }
+const NO_COUNTED_SESSIONS: BotGroupCountedSessions = { needsYou: new Set(), working: new Set() }
 const noPicture: Parameters<typeof BotPanelHeader>[0]['picture'] = {
   value: { kind: 'mascot', index: 0 },
   custom: null,
@@ -54,8 +57,7 @@ const noPicture: Parameters<typeof BotPanelHeader>[0]['picture'] = {
   pickColor: () => {},
   outfit: null,
   pickOutfit: () => {},
-  beginIntake: () => () => {},
-  uploads: () => 0
+  beginIntake: () => () => {}
 }
 
 type Row = {
@@ -78,8 +80,8 @@ function PanelFrame({ width, children }: { width: number; children: React.ReactN
 }
 
 const filterButton = (
-  <Button variant="ghost" size="icon-sm" aria-label="Filter">
-    <ListFilter />
+  <Button variant="ghost-muted" size="icon-xs" aria-label="Filter">
+    <ListFilter className="size-3.5" />
   </Button>
 )
 
@@ -89,8 +91,8 @@ function scene(width: number, rows: Row[], groups = false) {
     width: width + 24,
     store: {
       runtimeEnvironments: [
-        environment('m4', 'm4 air'),
-        environment('m4down', 'm4 air'),
+        environment('m4', 'Work Mac'),
+        environment('m4down', 'Work Mac'),
         environment('long', 'build-server-linux-eu-west-2'),
         environment('long2', 'build-server-linux-eu-west-1')
       ],
@@ -138,17 +140,17 @@ function scene(width: number, rows: Row[], groups = false) {
 
 const STATES = (width: number): Row[] => [
   { label: `${width} px · this computer (unchanged)`, bot: on('local') },
-  { label: `${width} px · m4 air, idle`, bot: on(M4) },
+  { label: `${width} px · Work Mac, idle`, bot: on(M4) },
   {
-    label: `${width} px · m4 air, running`,
+    label: `${width} px · Work Mac, running`,
     bot: on(M4),
     quiet: RUNNING,
     counts: { needsYou: 0, working: 1 }
   },
-  { label: `${width} px · m4 air, needs you`, bot: on(M4), counts: { needsYou: 2, working: 0 } },
-  { label: `${width} px · m4 air, no schedule`, bot: on(M4), quiet: NOTHING },
-  { label: `${width} px · m4 air, paused`, bot: on(M4, { paused: true }) },
-  { label: `${width} px · m4 air, disconnected`, bot: on(M4), offline: true },
+  { label: `${width} px · Work Mac, needs you`, bot: on(M4), counts: { needsYou: 2, working: 0 } },
+  { label: `${width} px · Work Mac, no schedule`, bot: on(M4), quiet: NOTHING },
+  { label: `${width} px · Work Mac, paused`, bot: on(M4, { paused: true }) },
+  { label: `${width} px · Work Mac, disconnected`, bot: on(M4), offline: true },
   { label: `${width} px · long host`, bot: on(LONG) },
   { label: `${width} px · long host, shared prefix`, bot: on(LONG_2) }
 ]
@@ -158,11 +160,11 @@ export const normal = scene(340, STATES(340))
 export const narrow = scene(260, STATES(260))
 const PANEL = (width: number): Row[] => [
   { label: `${width} px · this computer, items filter`, bot: on('local'), filter: true },
-  { label: `${width} px · m4 air, idle`, bot: on(M4) },
-  { label: `${width} px · m4 air, idle, items filter`, bot: on(M4), filter: true },
+  { label: `${width} px · Work Mac, idle`, bot: on(M4) },
+  { label: `${width} px · Work Mac, idle, items filter`, bot: on(M4), filter: true },
   { label: `${width} px · long host, items filter`, bot: on(LONG), filter: true },
   {
-    label: `${width} px · m4 air, home not read yet`,
+    label: `${width} px · Work Mac, home not read yet`,
     bot: on(M4, { folderWorkspaceId: 'fw-none' })
   }
 ]
@@ -225,16 +227,16 @@ function groupRows(width: number): React.JSX.Element {
       members: [on('local')],
       working: 0
     },
-    { label: 'group · m4 air, idle', group: crew(M4), members: [on(M4)], working: 0 },
-    { label: 'group · m4 air, working', group: crew(M4), members: [on(M4)], working: 2 },
+    { label: 'group · Work Mac, idle', group: crew(M4), members: [on(M4)], working: 0 },
+    { label: 'group · Work Mac, working', group: crew(M4), members: [on(M4)], working: 2 },
     {
-      label: 'group · m4 air, disconnected',
+      label: 'group · Work Mac, disconnected',
       group: crew(M4_DOWN),
       members: [on(M4_DOWN)],
       working: 0
     },
     {
-      label: 'group · m4 air, disconnected, no members',
+      label: 'group · Work Mac, disconnected, no members',
       group: crew(M4_DOWN),
       members: [],
       working: 0
@@ -251,6 +253,7 @@ function groupRows(width: number): React.JSX.Element {
               members={row.members}
               needsYou={0}
               working={row.working}
+              countedSessions={NO_COUNTED_SESSIONS}
               next={{ bot: on(row.group.hostId), at: now + 2 * 3_600_000 }}
               now={now}
               filter={null}
@@ -261,3 +264,82 @@ function groupRows(width: number): React.JSX.Element {
     </ConfirmationDialogProvider>
   )
 }
+
+const THREAD_TITLES = [
+  'Shipping checklist',
+  'Mobile launch notes',
+  'A pasted first post that runs far past the width of the menu and must stay on one line',
+  undefined
+]
+
+function crewThreads(count: number): NonNullable<BotGroup['threads']> {
+  return Array.from({ length: count }, (_, index) => ({
+    id: `thread-${index}`,
+    createdAt: 1_790_000_000_000 + index * 3_600_000,
+    members: [{ botId: fixtureCos.id, sessionId: `s-thread-${index}` }],
+    title: index < THREAD_TITLES.length ? THREAD_TITLES[index] : `Thread ${index + 1}`
+  }))
+}
+
+/** The group name as the Chats menu: its saved rooms, with the first thread in front. */
+function groupChats(state: { open: boolean; threads: number; hostId?: ExecutionHostId }) {
+  const workspace = `folder:${CREW.folderWorkspaceId}`
+  return defineFixture({
+    width: 392,
+    store: {
+      activeView: 'terminal',
+      activeWorktreeId: workspace,
+      activeWorkspaceKey: null,
+      folderWorkspaces: [
+        makeFolderWorkspace({
+          id: CREW.folderWorkspaceId,
+          name: CREW.name,
+          executionHostId: CREW.hostId
+        })
+      ],
+      fetchFolderWorkspaces: async () => {}
+    },
+    setup: () => {
+      stubBots([fixtureCos])
+      stampCrew()
+      useAppStore.getState().createUnifiedTab(workspace, 'room', {
+        entityId: 'thread-0',
+        executionHostId: CREW.hostId,
+        label: 'Shipping checklist'
+      })
+    },
+    render: () => (
+      <ConfirmationDialogProvider>
+        <div className="h-96 bg-sidebar">
+          <PanelFrame width={360}>
+            <BotGroupPanelHeader
+              group={{ ...crew(state.hostId ?? 'local'), threads: crewThreads(state.threads) }}
+              members={[fixtureCos]}
+              needsYou={0}
+              working={0}
+              countedSessions={NO_COUNTED_SESSIONS}
+              next={null}
+              now={now}
+              filter={filterButton}
+            />
+          </PanelFrame>
+        </div>
+      </ConfirmationDialogProvider>
+    ),
+    interact: async (frame: HTMLElement) => {
+      if (state.open) {
+        frame
+          .querySelector<HTMLButtonElement>(
+            `button[aria-haspopup=menu][aria-label^="${CREW.name}"]`
+          )
+          ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+        await new Promise((resolve) => setTimeout(resolve, 200))
+      }
+    }
+  })
+}
+
+export const groupChatsPlain = groupChats({ open: false, threads: 0 })
+export const groupChatsOpen = groupChats({ open: true, threads: 4 })
+export const groupChatsScroll = groupChats({ open: true, threads: 24 })
+export const groupChatsOffline = groupChats({ open: true, threads: 4, hostId: M4_DOWN })

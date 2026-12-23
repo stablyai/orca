@@ -1,38 +1,51 @@
-// Who can ask the bot, every connector at once: each Slack workspace, Linear workspace and GitHub org's own whole list.
-import type { Bot, BotLinear } from '../../../../../shared/bot-types'
+// Who can ask the bot, every connector at once: each Slack workspace, Linear workspace, Discord server, Telegram bot, Feishu/Lark app and GitHub org's own whole list.
+import type {
+  Bot,
+  BotDiscordServer,
+  BotLarkApp,
+  BotLinear,
+  BotTelegramLink
+} from '../../../../../shared/bot-types'
 import type { ConnectorGitHubInstallation } from '../../../../../shared/connector-bot-github-contract'
 import { BotNoConnectors } from '../../settings/bots/BotConnectorsSection'
 import { type BotConnectorEntry, useBotConnectorEntries } from '../bot-connector-entries'
 import { botConnectorTitleText } from '../bot-connector-titles'
 import { ACCOUNT_CONNECTORS } from '../bot-connectors'
 import { BotWhoCanAskList, type BotWhoCanAskService } from '../BotWhoCanAskList'
+import { useDiscordCard } from '../discord/BotDiscordCard'
 import { useGitHubCard } from '../github/BotGitHubCard'
+import { LarkHearAppsNote } from '../lark/LarkHearAppsNote'
+import { useLarkWhoCanAsk } from '../lark/use-lark-who-can-ask'
 import { useLinearCard } from '../linear/BotLinearCard'
 import { useSlackWhoCanAsk } from '../slack/use-slack-who-can-ask'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { BotPairedServersWhoCanAsk } from './BotPairedServersWhoCanAsk'
-import { pairedServerAsksOn } from '../paired-server-asks-on'
+import { useTelegramWhoCanAsk } from '../telegram/use-telegram-who-can-ask'
 
-type PeopleEntry = Extract<BotConnectorEntry, { kind: 'slack' | 'linear' | 'github' }>
+type PeopleEntry = Extract<
+  BotConnectorEntry,
+  { kind: 'slack' | 'linear' | 'discord' | 'telegram' | 'lark' | 'github' }
+>
 
 function ConnectorPeople({
   bot,
   entry,
-  people
+  people,
+  note
 }: {
   bot: Bot
   entry: PeopleEntry
   people: BotWhoCanAskService
+  note?: React.ReactNode
 }): React.JSX.Element {
   const connector = ACCOUNT_CONNECTORS.find((candidate) => candidate.id === entry.kind)
   return (
     <section className="flex min-w-0 flex-col gap-2">
-      <h3 className="flex items-center gap-2 px-1 text-xs font-medium text-muted-foreground">
+      <h3 className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
         {connector ? <connector.Icon className="size-3.5 shrink-0" /> : null}
         <span className="min-w-0 truncate">{botConnectorTitleText(entry.title)}</span>
       </h3>
       <div className="rounded-[10px] bg-foreground/[0.035] p-3">
         <BotWhoCanAskList bot={bot} service={people} />
+        {note}
       </div>
     </section>
   )
@@ -60,6 +73,43 @@ function LinearPeople({
   return <ConnectorPeople bot={bot} entry={entry} people={useLinearCard(bot, linear).people} />
 }
 
+function DiscordPeople(p: { bot: Bot; entry: PeopleEntry; server: BotDiscordServer }) {
+  return (
+    <ConnectorPeople bot={p.bot} entry={p.entry} people={useDiscordCard(p.bot, p.server).people} />
+  )
+}
+
+function TelegramPeople({
+  bot,
+  entry,
+  link
+}: {
+  bot: Bot
+  entry: PeopleEntry
+  link: BotTelegramLink
+}): React.JSX.Element {
+  return <ConnectorPeople bot={bot} entry={entry} people={useTelegramWhoCanAsk(bot, link)} />
+}
+
+function LarkPeople({
+  bot,
+  entry,
+  app
+}: {
+  bot: Bot
+  entry: PeopleEntry
+  app: BotLarkApp
+}): React.JSX.Element {
+  return (
+    <ConnectorPeople
+      bot={bot}
+      entry={entry}
+      people={useLarkWhoCanAsk(bot, app)}
+      note={<LarkHearAppsNote bot={bot} app={app} className="mt-2 text-xs text-muted-foreground" />}
+    />
+  )
+}
+
 function GitHubPeople({
   bot,
   entry,
@@ -77,20 +127,15 @@ function GitHubPeople({
 export function BotWhoCanAskPage({ bot }: { bot: Bot }): React.JSX.Element {
   const entries = useBotConnectorEntries(bot).filter(
     (entry): entry is PeopleEntry =>
-      entry.kind === 'slack' || entry.kind === 'linear' || entry.kind === 'github'
+      entry.kind === 'slack' ||
+      entry.kind === 'linear' ||
+      entry.kind === 'discord' ||
+      entry.kind === 'telegram' ||
+      entry.kind === 'lark' ||
+      entry.kind === 'github'
   )
-  // Paired servers ask agents on this computer once it takes their asks: listed even with no connector.
-  const pairedServers =
-    bot.hostId === LOCAL_EXECUTION_HOST_ID && pairedServerAsksOn() ? (
-      <BotPairedServersWhoCanAsk bot={bot} />
-    ) : null
   if (entries.length === 0) {
-    return (
-      <>
-        <BotNoConnectors bot={bot} />
-        {pairedServers}
-      </>
-    )
+    return <BotNoConnectors bot={bot} />
   }
   return (
     <>
@@ -100,6 +145,12 @@ export function BotWhoCanAskPage({ bot }: { bot: Bot }): React.JSX.Element {
             return <SlackPeople key={entry.key} bot={bot} entry={entry} />
           case 'linear':
             return <LinearPeople key={entry.key} bot={bot} entry={entry} linear={entry.linear} />
+          case 'discord':
+            return <DiscordPeople key={entry.key} bot={bot} entry={entry} server={entry.discord} />
+          case 'telegram':
+            return <TelegramPeople key={entry.key} bot={bot} entry={entry} link={entry.telegram} />
+          case 'lark':
+            return <LarkPeople key={entry.key} bot={bot} entry={entry} app={entry.lark} />
           case 'github':
             return (
               <GitHubPeople
@@ -111,7 +162,6 @@ export function BotWhoCanAskPage({ bot }: { bot: Bot }): React.JSX.Element {
             )
         }
       })}
-      {pairedServers}
     </>
   )
 }

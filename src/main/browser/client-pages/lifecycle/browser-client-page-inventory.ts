@@ -7,7 +7,10 @@ import {
   type BrowserClientHostedPageInventory,
   type BrowserClientHostCommandEvent
 } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
-import { BrowserClientPageMetadataParams } from '../../../../shared/browser/client-hosting/browser-client-page-metadata-protocol'
+import {
+  BrowserClientPageMetadataParams,
+  isChromeExtensionSchemeUrl
+} from '../../../../shared/browser/client-hosting/browser-client-page-metadata-protocol'
 import type { BrowserClientPageRenderer } from '../renderer/browser-client-page-renderer-contract'
 import { BrowserClientPageCommandError } from '../execution/browser-client-page-command-failure'
 import type { BrowserRouteGuestLifecycleClaim } from '../../routing/guest-authority/browser-route-page-authority'
@@ -24,7 +27,9 @@ export function createBrowserClientPageInventory(
   const initialUrl =
     event.command.initialUrl === undefined
       ? undefined
-      : redactKagiSessionToken(event.command.initialUrl)
+      : isChromeExtensionSchemeUrl(event.command.initialUrl)
+        ? 'about:blank'
+        : redactKagiSessionToken(event.command.initialUrl)
   return Object.freeze({
     authorityRuntimeId: event.authorityRuntimeId,
     authorityEpoch: event.authorityEpoch,
@@ -156,25 +161,40 @@ export function prepareBrowserClientPageInventoryForAttach(
 
 /** Include user navigation so restored pages reopen where the guest was left. */
 export function recordBrowserClientPagePublishedUrl(
-  pages: ReadonlyMap<string, { generation: number; inventory: BrowserClientHostedPageInventory }>,
-  params: unknown
+  pages: ReadonlyMap<
+    string,
+    { generation: number; inventory: BrowserClientHostedPageInventory; metadataRevision?: number }
+  >,
+  params: unknown,
+  freedPages?: ReadonlyMap<
+    string,
+    { inventory: BrowserClientHostedPageInventory; metadataRevision?: number }
+  >
 ): void {
   const metadata = BrowserClientPageMetadataParams.safeParse(params)
   if (!metadata.success) {
     return
   }
-  const page = pages.get(metadata.data.browserPageId)
-  if (!page || page.generation !== metadata.data.pageHostGeneration) {
+  const { browserPageId, pageHostGeneration, revision, url } = metadata.data
+  const page = pages.get(browserPageId)
+  if (page && page.generation === pageHostGeneration) {
+    page.metadataRevision = Math.max(page.metadataRevision ?? 0, revision)
+    page.inventory = updateBrowserClientPageInventoryCurrentUrl(page.inventory, url)
     return
   }
-  page.inventory = updateBrowserClientPageInventoryCurrentUrl(page.inventory, metadata.data.url)
+  const freed = freedPages?.get(browserPageId)
+  if (freed && freed.inventory.pageHostGeneration === pageHostGeneration) {
+    freed.metadataRevision = Math.max(freed.metadataRevision ?? 0, revision)
+  }
 }
 
 export function updateBrowserClientPageInventoryCurrentUrl(
   inventory: BrowserClientHostedPageInventory,
   currentUrl: string
 ): BrowserClientHostedPageInventory {
-  currentUrl = redactKagiSessionToken(currentUrl)
+  currentUrl = isChromeExtensionSchemeUrl(currentUrl)
+    ? 'about:blank'
+    : redactKagiSessionToken(currentUrl)
   if (currentUrl.length > BROWSER_CLIENT_HOST_PAGE_INVENTORY_URL_MAX_LENGTH) {
     return Object.freeze(omitBrowserClientPageInventoryUrl(inventory))
   }

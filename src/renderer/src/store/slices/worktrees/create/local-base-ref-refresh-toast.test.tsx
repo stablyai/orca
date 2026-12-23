@@ -5,6 +5,7 @@ import { Toaster, toast } from 'sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { LocalBaseRefRefreshResult } from '../../../../../../shared/worktree/base-refs/base-ref-drift-types'
 import { showLocalBaseRefRefreshToast } from './local-base-ref-refresh-toast'
+import { isLocalOnlyCardPinned } from './local-base-ref-local-only-toast'
 
 type Launch = { onSettled: (started: boolean) => void }
 const launches = vi.hoisted((): Launch[] => [])
@@ -41,9 +42,11 @@ function settle(): void {
 }
 
 function shownTitles(): string[] {
-  return [REFRESH_TITLE, SHALLOW_TITLE].flatMap((title) =>
-    screen.queryAllByText(title).map(() => title)
-  )
+  // The card lays its title out in parts and names the whole title on hover; sonner's info toast is plain text.
+  return [
+    ...screen.queryAllByTitle(REFRESH_TITLE).map(() => REFRESH_TITLE),
+    ...screen.queryAllByText(SHALLOW_TITLE).map(() => SHALLOW_TITLE)
+  ]
 }
 
 let resizeCallbacks: (() => void)[] = []
@@ -147,20 +150,27 @@ describe('local base ref refresh toast', () => {
     expect(shownTitles()).toEqual([REFRESH_TITLE])
   })
 
-  it('adds history only per shown notice, never per result', () => {
-    const before = toast.getHistory().length
+  it('keeps one history entry per target across repeated results and close cycles', () => {
+    const ownEntries = (): number =>
+      toast
+        .getHistory()
+        .filter((entry) => String(entry.id).startsWith('local-base-ref-refresh-failed:')).length
     for (let i = 0; i < 50; i++) {
       act(() => show(i % 2 ? SHALLOW : REFRESH))
     }
     settle()
-    expect(toast.getHistory().length - before).toBe(1)
+    expect(ownEntries()).toBe(1)
     for (let i = 0; i < 20; i++) {
       act(() => fireEvent.click(screen.getAllByRole('button', { name: /^Close/ })[0]))
       act(() => show(i % 2 ? REFRESH : SHALLOW))
       settle()
     }
-    expect(toast.getHistory().length - before).toBe(21)
+    expect(ownEntries()).toBe(1)
     expect(shownTitles()).toEqual([REFRESH_TITLE])
+    act(() => fireEvent.click(screen.getAllByRole('button', { name: /^Close/ })[0]))
+    settle()
+    expect(ownEntries()).toBe(0)
+    expect(shownTitles()).toEqual([])
   })
 
   it('re-renders the latest result when an older card reports a resize late', () => {
@@ -210,5 +220,105 @@ describe('local base ref refresh toast', () => {
     })
     settle()
     expect(shownTitles()).toEqual([REFRESH_TITLE])
+  })
+
+  describe('local-only Sync card', () => {
+    const LOCAL_ONLY: LocalBaseRefRefreshResult = {
+      ...REFRESH,
+      localOnly: {
+        commits: 2,
+        localOid: '1111111111111111111111111111111111111111',
+        remoteOid: '2222222222222222222222222222222222222222'
+      }
+    }
+    const targetFor = (repoId: string) => `local-base-ref-refresh-failed:local:${repoId}:main`
+
+    function showFor(
+      repoId: string,
+      result: LocalBaseRefRefreshResult,
+      updateSettings: () => Promise<void> = async () => {}
+    ): void {
+      showLocalBaseRefRefreshToast(
+        result,
+        { id: 'wt', repoId, displayName: 'feature', branch: 'feature', path: '/w' },
+        { updateSettings, runtimeTarget: { kind: 'local' } }
+      )
+    }
+
+    /** The click handler React bound to this element, read back so a test can run it after the card changes. */
+    function reactClickHandler(element: HTMLElement): (() => void) | undefined {
+      for (const [key, props] of Object.entries(element)) {
+        if (
+          key.startsWith('__reactProps') &&
+          typeof props === 'object' &&
+          props !== null &&
+          'onClick' in props &&
+          typeof props.onClick === 'function'
+        ) {
+          const onClick = props.onClick
+          return () => onClick()
+        }
+      }
+      return undefined
+    }
+
+    /** The host's answers, one deferred reply per runtime call. */
+    function stubHost(): { calls: string[]; answer: (result: unknown) => void } {
+      const calls: string[] = []
+      const replies: ((value: unknown) => void)[] = []
+      vi.stubGlobal('api', {
+        runtime: {
+          call: ({ method }: { method: string }) => {
+            calls.push(method)
+            return new Promise((resolve) => replies.push(resolve))
+          }
+        }
+      })
+      return {
+        calls,
+        answer: (result) =>
+          replies.shift()?.({ id: 'host', ok: true, result, _meta: { runtimeId: 'host' } })
+      }
+    }
+
+    it('keeps the synced card when an earlier Stop checking settles after it', async () => {
+      const host = stubHost()
+      let finishSettings: () => void = () => {}
+      const updateSettings = () =>
+        new Promise<void>((resolve) => {
+          finishSettings = resolve
+        })
+      act(() => showFor('repo-stop', LOCAL_ONLY, updateSettings))
+      act(() => vi.advanceTimersByTime(0))
+      act(() => fireEvent.click(screen.getByRole('button', { name: REFRESH_TITLE })))
+      act(() => fireEvent.click(screen.getByRole('button', { name: 'Stop checking main' })))
+      act(() => fireEvent.click(screen.getByRole('button', { name: 'Sync' })))
+      await act(async () => host.answer({ status: 'synced', backupBranch: 'main-backup' }))
+      // The settings write the old card started finishes only now, and its close must not land.
+      await act(async () => finishSettings())
+      settle()
+
+      expect(host.calls).toEqual(['git.syncLocalBaseBranch'])
+      expect(screen.queryAllByTitle('main synced')).toHaveLength(1)
+      expect(screen.getByRole('button', { name: 'Undo' })).toBeTruthy()
+      expect(isLocalOnlyCardPinned(targetFor('repo-stop'))).toBe(true)
+    })
+
+    it('ignores a Sync from a card that a newer result of another kind replaced', () => {
+      const host = stubHost()
+      act(() => showFor('repo-replaced', LOCAL_ONLY))
+      act(() => vi.advanceTimersByTime(0))
+      // The old card's own handler, as a late click on it would run it.
+      const oldClick = reactClickHandler(screen.getByRole('button', { name: 'Sync' }))
+      expect(typeof oldClick).toBe('function')
+
+      act(() => showFor('repo-replaced', REFRESH))
+      settle()
+      act(() => oldClick?.())
+
+      expect(host.calls).toEqual([])
+      expect(shownTitles()).toEqual([REFRESH_TITLE])
+      expect(isLocalOnlyCardPinned(targetFor('repo-replaced'))).toBe(false)
+    })
   })
 })

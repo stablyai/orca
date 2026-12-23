@@ -60,6 +60,11 @@ export function preservePreviousHangDetection(userDataPath: string): void {
   }
 }
 
+/** A call younger than half the silence started after main stalled, so it can't explain the stall. */
+function isStallBlockingCall(record: HangObservation): boolean {
+  return record.blockingCall !== undefined && record.blockingCall.ageMs * 2 >= record.durationMs
+}
+
 function observationDetails(record: HangObservation, omitted: number): CrashReportBreadcrumbData {
   const details: CrashReportBreadcrumbData = {
     previousPid: record.parentPid,
@@ -68,9 +73,11 @@ function observationDetails(record: HangObservation, omitted: number): CrashRepo
     omittedObservations: omitted,
     activeMainActivity: record.mainJs?.stacks.length
       ? 'sampled-js-window'
-      : record.native?.stacks.length
-        ? 'sampled-native-window'
-        : 'unknown',
+      : isStallBlockingCall(record)
+        ? 'blocking-call'
+        : record.native?.stacks.length
+          ? 'sampled-native-window'
+          : 'unknown',
     cause: 'unknown',
     cpuScope: 'process-all-threads',
     machineEvidence: record.machine ? 'sampled' : 'unknown',
@@ -135,6 +142,10 @@ function observationDetails(record: HangObservation, omitted: number): CrashRepo
     details[`workerSend${index}_depth`] = send.depth
     details[`workerSend${index}_agoMs`] = send.agoMs
     details[`workerSend${index}_heapUsedMB`] = send.heapUsedMB
+  }
+  if (record.blockingCall) {
+    details.blockingCall = record.blockingCall.call
+    details.blockingCallAgeMs = record.blockingCall.ageMs
   }
   if (record.watchdogGap) {
     details.overlappingWatchdogGapMs = record.watchdogGap.durationMs

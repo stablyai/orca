@@ -13,6 +13,7 @@ import { structuredSessionForegroundCommands } from '../../../../../../shared/ag
 import { useStructuredAgentTurnTiming } from '../../conversation/turns/use-structured-agent-turn-timing'
 import { agentSessionCurrentContextRows } from '../../../../../../shared/agent-session/conversation-context/agent-session-context-clear'
 import { rowsBesideStreamedText } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
+import { awaitingCurrentRequestsAuthority } from '../../../../../../shared/agent-session/requests/agent-session-current-requests'
 
 const NO_JOURNAL_ITEMS: StructuredAgentSessionState['items'] = []
 const NO_SUBMISSIONS: StructuredAgentSessionState['submissions'] = []
@@ -51,9 +52,17 @@ export function useStructuredAgentSessionTransportState(
     enabled ? state.nextQueuedMessageId : null,
     isWorking
   )
+  const retryHostClock =
+    enabled && state.activity?.retry?.retryAt !== undefined ? state.hostClock : null
   const turnActivity = useMemo(
-    () => selectStructuredAgentTurnActivity(rows, turnId, enabled ? state.activity : null),
-    [enabled, rows, state.activity, turnId]
+    () =>
+      selectStructuredAgentTurnActivity(
+        rows,
+        turnId,
+        enabled ? state.activity : null,
+        retryHostClock
+      ),
+    [enabled, retryHostClock, rows, state.activity, turnId]
   )
   const turnTiming = useStructuredAgentTurnTiming(
     {
@@ -82,6 +91,7 @@ export function useStructuredAgentSessionTransportState(
   return {
     journalItems,
     currentRequests: enabled ? state.currentRequests : undefined,
+    awaitingPromptAuthority: enabled && awaitingCurrentRequestsAuthority(state),
     latestTurn,
     actionablePromptIds,
     hostWork,
@@ -94,6 +104,7 @@ export function useStructuredAgentSessionTransportState(
     // A queued message is the next prompt already; a guess beside it would mislead.
     promptSuggestion:
       enabled && !state.queuedMessages?.length ? (state.promptSuggestion ?? null) : null,
+    liveContextUsage: enabled ? (state.liveContextUsage ?? null) : null,
     turnTiming,
     // null = no drafts or no claim; the projection treats both as an empty list.
     queuedMessages: (enabled ? state.queuedMessages : null) ?? null,

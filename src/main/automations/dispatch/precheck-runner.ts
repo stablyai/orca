@@ -1,6 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
 import { childProcessHasExited } from '@orca/process-host/process-tree-termination'
+import { createPosixGroupTermination } from '@orca/process-host/posix-group-termination'
 import { createOutputSink } from '@orca/process-host/bounded-output-sink'
 import type { ClientChannel } from 'ssh2'
 import type { AutomationPrecheck } from '../../../shared/automations/automation-definition'
@@ -10,7 +11,12 @@ import { getSshConnectionManager } from '../../ssh/targets/ssh-target-registry'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import { admitSelfInitiatedTreeKill } from '../../pty/process-retirement/own-chromium-tree-kill-guard'
 import { errorMessage } from '../../../shared/errors/error-message'
-import { decodeWindowsShellOutput } from '../../windows/windows-shell-output-decoding'
+import { sliceTailAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+import { resolveHookCommand } from '../../workspace-hooks/windows-hook-command'
+import {
+  decodeShellOutputTail,
+  decodeWindowsShellOutput
+} from '../../windows/windows-shell-output-decoding'
 
 type AutomationPrecheckExecutionTarget =
   | {
@@ -34,7 +40,7 @@ function appendTail(buffer: TailBuffer, chunk: string): TailBuffer {
     return { ...buffer, content }
   }
   return {
-    content: content.slice(-MAX_AUTOMATION_PRECHECK_OUTPUT_CHARS),
+    content: sliceTailAtCodeUnitLimit(content, MAX_AUTOMATION_PRECHECK_OUTPUT_CHARS),
     truncated: true
   }
 }
@@ -42,16 +48,16 @@ function appendTail(buffer: TailBuffer, chunk: string): TailBuffer {
 // Four bytes per character keeps enough raw output to fill the character cap after decoding.
 const MAX_PRECHECK_OUTPUT_BYTES = MAX_AUTOMATION_PRECHECK_OUTPUT_CHARS * 4
 
-// Decode once at the end so cmd.exe messages can be decoded in its code page.
-function decodeByteTail(sink: ReturnType<typeof createOutputSink>): TailBuffer {
-  const bytes = sink.buffer()
+// Decode once at the end so characters split across chunks survive and cmd.exe messages can use its code page.
+function decodeByteTail(
+  sink: ReturnType<typeof createOutputSink>,
+  decode: (bytes: Buffer) => string
+): TailBuffer {
   const truncated = sink.truncated()
-  let start = 0
-  // Drop the rest of a UTF-8 character the cut split, or its whole line would fail UTF-8 and decode as OEM.
-  while (truncated && start < 3 && (bytes[start] & 0xc0) === 0x80) {
-    start++
-  }
-  return appendTail({ content: '', truncated }, decodeWindowsShellOutput(bytes.subarray(start)))
+  return appendTail(
+    { content: '', truncated },
+    decodeShellOutputTail(sink.buffer(), truncated, decode)
+  )
 }
 
 function createPrecheckResult(args: {
@@ -95,68 +101,57 @@ export function failedPrecheckResult(
   })
 }
 
-export function killLocalPrecheckProcessTree(
-  child: ChildProcess
-): ReturnType<typeof setTimeout> | null {
+export function killWindowsPrecheckProcessTree(child: ChildProcess): void {
   const pid = child.pid
-  if (!pid) {
+  // An exited root's pid may be reused before close; only the handle kill is safe then.
+  if (
+    !pid ||
+    childProcessHasExited(child) ||
+    !admitSelfInitiatedTreeKill({
+      pid,
+      site: 'automation-precheck-timeout',
+      scope: 'win-taskkill-tree'
+    })
+  ) {
     child.kill()
-    return null
+    return
   }
-
-  if (process.platform === 'win32') {
-    // An exited root's pid may be reused before close; only the handle kill is safe then.
-    if (
-      childProcessHasExited(child) ||
-      !admitSelfInitiatedTreeKill({
-        pid,
-        site: 'automation-precheck-timeout',
-        scope: 'win-taskkill-tree'
-      })
-    ) {
-      child.kill()
-      return null
-    }
-    try {
-      // Shell prechecks can leave descendants running after the root exits.
-      const killer = spawn(
-        windowsSystem32Binary('taskkill.exe'),
-        ['/pid', String(pid), '/t', '/f'],
-        {
-          stdio: 'ignore',
-          windowsHide: true
-        }
-      )
-      killer.on('error', () => child.kill())
-      killer.unref()
-    } catch {
-      child.kill()
-    }
-    return null
-  }
-
   try {
-    process.kill(-pid, 'SIGTERM')
+    // Shell prechecks can leave descendants running after the root exits.
+    const killer = spawn(windowsSystem32Binary('taskkill.exe'), ['/pid', String(pid), '/t', '/f'], {
+      stdio: 'ignore',
+      windowsHide: true
+    })
+    killer.on('error', () => child.kill())
+    killer.unref()
   } catch {
     child.kill()
   }
-
-  const forceKillTimer = setTimeout(() => {
-    try {
-      process.kill(-pid, 'SIGKILL')
-    } catch {
-      /* Ignore errors from the final best-effort group kill. */
-    }
-  }, 2000)
-  forceKillTimer.unref?.()
-  return forceKillTimer
 }
 
-function runLocalPrecheck(
+async function runLocalPrecheck(
   precheck: AutomationPrecheck,
   target: Extract<AutomationPrecheckExecutionTarget, { type: 'local' }>
 ): Promise<AutomationPrecheckResult> {
   const startedAt = Date.now()
+  try {
+    const runner = await resolveHookCommand(precheck.command, { failFast: false })
+    try {
+      return await spawnLocalPrecheck(precheck, target, runner.command, startedAt)
+    } finally {
+      await runner.cleanup?.()
+    }
+  } catch (error) {
+    return failedPrecheckResult(precheck, startedAt, errorMessage(error))
+  }
+}
+
+function spawnLocalPrecheck(
+  precheck: AutomationPrecheck,
+  target: Extract<AutomationPrecheckExecutionTarget, { type: 'local' }>,
+  command: string,
+  startedAt: number
+): Promise<AutomationPrecheckResult> {
   const timeoutMs = precheck.timeoutSeconds * 1000
   return new Promise((resolve) => {
     const stdout = createOutputSink(MAX_PRECHECK_OUTPUT_BYTES, 'tail')
@@ -164,9 +159,8 @@ function runLocalPrecheck(
     let timedOut = false
     let settled = false
     let timeout: ReturnType<typeof setTimeout> | null = null
-    let forceKillTimer: ReturnType<typeof setTimeout> | null = null
 
-    const child = spawn(precheck.command, {
+    const child = spawn(command, {
       cwd: target.cwd,
       detached: process.platform !== 'win32',
       env: process.env,
@@ -183,16 +177,12 @@ function runLocalPrecheck(
         clearTimeout(timeout)
         timeout = null
       }
-      if (forceKillTimer) {
-        clearTimeout(forceKillTimer)
-        forceKillTimer = null
-      }
       resolve(
         createPrecheckResult({
           precheck,
           startedAt,
-          stdout: decodeByteTail(stdout),
-          stderr: decodeByteTail(stderr),
+          stdout: decodeByteTail(stdout, decodeWindowsShellOutput),
+          stderr: decodeByteTail(stderr, decodeWindowsShellOutput),
           exitCode,
           timedOut,
           error
@@ -200,9 +190,25 @@ function runLocalPrecheck(
       )
     }
 
+    const timeoutError = `Precheck timed out after ${precheck.timeoutSeconds}s.`
+    // Why: close can come before SIGKILL reaches a member that ignored SIGTERM, or never while a
+    // descendant the kill cannot reach holds the pipes, so a timed-out precheck settles on its kill.
+    const settleTimedOut = (): void => {
+      child.stdout?.destroy()
+      child.stderr?.destroy()
+      settle(null, timeoutError)
+    }
+    const posixGroup =
+      process.platform === 'win32' ? null : createPosixGroupTermination(child, () => undefined)
+
     timeout = setTimeout(() => {
       timedOut = true
-      forceKillTimer = killLocalPrecheckProcessTree(child)
+      if (posixGroup) {
+        void posixGroup.stop().then(settleTimedOut)
+        return
+      }
+      killWindowsPrecheckProcessTree(child)
+      settleTimedOut()
     }, timeoutMs)
 
     child.stdout?.on('data', stdout.write)
@@ -211,59 +217,66 @@ function runLocalPrecheck(
       settle(null, error.message)
     })
     child.on('close', (code) => {
-      settle(
-        timedOut || typeof code !== 'number' ? null : code,
-        timedOut ? `Precheck timed out after ${precheck.timeoutSeconds}s.` : null
-      )
+      if (!timedOut) {
+        settle(typeof code === 'number' ? code : null, null)
+      } else if (posixGroup) {
+        posixGroup.close()
+      }
     })
   })
 }
+
+const decodeUtf8 = (bytes: Buffer): string => bytes.toString('utf8')
 
 function runSshChannelPrecheck(args: {
   precheck: AutomationPrecheck
   channel: ClientChannel
   startedAt: number
+  signal?: AbortSignal
 }): Promise<AutomationPrecheckResult> {
-  const { precheck, channel, startedAt } = args
+  const { precheck, channel, startedAt, signal } = args
   const timeoutMs = precheck.timeoutSeconds * 1000
   return new Promise((resolve) => {
-    let stdout: TailBuffer = { content: '', truncated: false }
-    let stderr: TailBuffer = { content: '', truncated: false }
+    const stdout = createOutputSink(MAX_PRECHECK_OUTPUT_BYTES, 'tail')
+    const stderr = createOutputSink(MAX_PRECHECK_OUTPUT_BYTES, 'tail')
     let exitCode: number | null = null
     let timedOut = false
     let settled = false
-    let timeout: ReturnType<typeof setTimeout> | null = null
 
     const settle = (exitCode: number | null, error: string | null): void => {
       if (settled) {
         return
       }
       settled = true
-      if (timeout) {
-        clearTimeout(timeout)
-        timeout = null
-      }
+      clearTimeout(timeout)
+      signal?.removeEventListener('abort', onAbort)
       resolve(
-        createPrecheckResult({ precheck, startedAt, stdout, stderr, exitCode, timedOut, error })
+        createPrecheckResult({
+          precheck,
+          startedAt,
+          stdout: decodeByteTail(stdout, decodeUtf8),
+          stderr: decodeByteTail(stderr, decodeUtf8),
+          exitCode,
+          timedOut,
+          error
+        })
       )
     }
 
-    timeout = setTimeout(() => {
+    const onAbort = (): void => {
+      settle(null, errorMessage(signal?.reason))
+      channel.close()
+    }
+    const timeout = setTimeout(() => {
       timedOut = true
       channel.close()
     }, timeoutMs)
 
-    const fail = (error: Error): void => {
-      settle(null, error.message)
-    }
+    const fail = (error: Error): void => settle(null, error.message)
     channel.on('error', fail)
     channel.stderr.on('error', fail)
-    channel.on('data', (data: Buffer | string) => {
-      stdout = appendTail(stdout, data.toString())
-    })
-    channel.stderr.on('data', (data: Buffer | string) => {
-      stderr = appendTail(stderr, data.toString())
-    })
+    channel.on('data', stdout.write)
+    channel.stderr.on('data', stderr.write)
     channel.on('exit', (code: number | null) => {
       exitCode = typeof code === 'number' ? code : null
     })
@@ -273,12 +286,18 @@ function runSshChannelPrecheck(args: {
       }
       settle(exitCode, timedOut ? `Precheck timed out after ${precheck.timeoutSeconds}s.` : null)
     })
+    if (signal?.aborted) {
+      onAbort()
+    } else {
+      signal?.addEventListener('abort', onAbort, { once: true })
+    }
   })
 }
 
 async function runSshPrecheck(
   precheck: AutomationPrecheck,
-  target: Extract<AutomationPrecheckExecutionTarget, { type: 'ssh' }>
+  target: Extract<AutomationPrecheckExecutionTarget, { type: 'ssh' }>,
+  signal?: AbortSignal
 ): Promise<AutomationPrecheckResult> {
   const startedAt = Date.now()
   const manager = getSshConnectionManager()
@@ -287,9 +306,10 @@ async function runSshPrecheck(
     return failedPrecheckResult(precheck, startedAt, 'SSH target is not connected.')
   }
   try {
-    const remoteCommand = `cd ${quotePosixShell(target.cwd)} && ${precheck.command}`
-    const channel = await connection.execWithClosedStdin(remoteCommand)
-    return await runSshChannelPrecheck({ precheck, channel, startedAt })
+    // Why: `cd && cmd` would still run `||`, `;` and later lines in $HOME when cd fails.
+    const remoteCommand = `cd ${quotePosixShell(target.cwd)} || exit\n${precheck.command}`
+    const channel = await connection.execWithClosedStdin(remoteCommand, { signal })
+    return await runSshChannelPrecheck({ precheck, channel, startedAt, signal })
   } catch (error) {
     return failedPrecheckResult(precheck, startedAt, errorMessage(error))
   }
@@ -298,9 +318,10 @@ async function runSshPrecheck(
 export async function runAutomationPrecheck(args: {
   precheck: AutomationPrecheck
   target: AutomationPrecheckExecutionTarget
+  signal?: AbortSignal
 }): Promise<AutomationPrecheckResult> {
   if (args.target.type === 'ssh') {
-    return await runSshPrecheck(args.precheck, args.target)
+    return await runSshPrecheck(args.precheck, args.target, args.signal)
   }
   return await runLocalPrecheck(args.precheck, args.target)
 }

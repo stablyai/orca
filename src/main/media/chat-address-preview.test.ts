@@ -4,7 +4,7 @@ import { mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import type * as FsPromises from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import type { IpcMainInvokeEvent, WebContents } from 'electron'
+import type { BrowserWindow, IpcMainInvokeEvent, WebContents } from 'electron'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { previewChatAddress, registerChatAddressPreviewHandlers } from './chat-address-preview'
 import { handleChatAddressPreviewRequest } from './chat-address-preview-protocol'
@@ -16,13 +16,18 @@ import {
 } from './chat-address-preview-grants'
 import { CHAT_PREVIEW_MAX_TEXT_BYTES } from './chat-address-preview-content'
 import type { ChatAddressPreviewResult } from '../../shared/file-preview/chat-address-preview'
-import { setTrustedBrowserRendererWebContentsId } from '../ipc/browser/browser-renderer-trust'
+import {
+  registerAppWindow,
+  resetAppWindowRegistryForTests,
+  type AppWindowKind
+} from '../window/app-window-registry'
 
 const { realpathOverride, ipcHandle } = vi.hoisted(() => ({
   realpathOverride: vi.fn<(path: string) => Promise<string> | undefined>(),
   ipcHandle: vi.fn()
 }))
 vi.mock('electron', () => ({
+  BrowserWindow: { getFocusedWindow: () => null },
   ipcMain: { handle: ipcHandle },
   protocol: { handle: vi.fn() },
   session: { defaultSession: { resolveProxy: async () => 'DIRECT' } }
@@ -50,6 +55,17 @@ function owner(id: number) {
   return { sender, senderFrame: frame } as IpcMainInvokeEvent
 }
 
+function registerWindow(id: number, kind: AppWindowKind) {
+  // Separate emitters keep the registry's own listeners off the grant owner under test.
+  const webContents = Object.assign(new EventEmitter(), { id, isDestroyed: () => false })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the registry reads only these window members.
+  const window = Object.assign(new EventEmitter(), {
+    webContents,
+    isDestroyed: () => false
+  }) as unknown as BrowserWindow
+  registerAppWindow(window, { kind, restore: 'none' })
+}
+
 let directory: string
 let sender: IpcMainInvokeEvent
 let servers: Server[]
@@ -63,13 +79,14 @@ beforeEach(async () => {
   directory = await realpath(await mkdtemp(join(tmpdir(), 'orca-address-preview-')))
   sender = owner(700)
   vi.stubEnv('ELECTRON_RENDERER_URL', '')
-  setTrustedBrowserRendererWebContentsId(sender.sender.id)
+  resetAppWindowRegistryForTests()
+  registerWindow(sender.sender.id, 'main')
   servers = []
 })
 
 afterEach(async () => {
   sender.sender.emit('destroyed')
-  setTrustedBrowserRendererWebContentsId(null)
+  resetAppWindowRegistryForTests()
   vi.unstubAllEnvs()
   for (const server of servers) {
     server.closeAllConnections()
@@ -180,10 +197,17 @@ describe('desktop address preview resources', () => {
     ).toMatchObject({ status: 'error' })
   })
 
-  it.each([null, 701])(
-    'refuses file-document IPC without the requesting renderer pinned (%s)',
-    async (trustedId) => {
-      setTrustedBrowserRendererWebContentsId(trustedId)
+  it.each([
+    ['no window', null, null],
+    ['another full window', 701, 'main'],
+    ['its companion window', 700, 'dashboard']
+  ] as const)(
+    'refuses file-document IPC when the registry holds only %s',
+    async (_name, id, kind) => {
+      resetAppWindowRegistryForTests()
+      if (kind) {
+        registerWindow(id, kind)
+      }
       expect(
         await previewChatAddress(sender, { id: 'unpinned', source: join(directory, 'photo.png') })
       ).toMatchObject({ status: 'error', message: 'Untrusted address preview request' })

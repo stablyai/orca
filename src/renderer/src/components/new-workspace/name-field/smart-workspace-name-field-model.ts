@@ -35,6 +35,7 @@ export type SmartWorkspaceNameFieldProps = {
   githubSourceContext?: TaskSourceContext | null
   jiraSourceContext?: TaskSourceContext | null
   inputRef?: React.RefObject<HTMLInputElement | null>
+  inputId?: string
   onPlainEnter?: () => void
   disabled?: boolean
   disabledPlaceholder?: string
