@@ -2,6 +2,16 @@ import { expect, it } from 'vitest'
 import { bindPluginHostServices } from './plugin-host-service-bindings'
 import { createPluginServiceHostCall } from '../../runtime/plugin-service-host-call'
 
+function commandValue(params: unknown): string {
+  if (typeof params !== 'object' || params === null || !('value' in params)) {
+    throw new Error('invalid agent launch mutation')
+  }
+  if (typeof params.value !== 'string') {
+    throw new Error('invalid agent launch mutation')
+  }
+  return params.value
+}
+
 it('reads and updates only the Custom ACP command override', async () => {
   let command: string | undefined
   const services = bindPluginHostServices({
@@ -73,7 +83,7 @@ it('keeps spaces in an executable path within one command token', async () => {
           return { settings: { agentCmdOverrides: command ? { 'custom-acp': command } : {} } }
         }
         if (method === 'settings.mutateAgentLaunch') {
-          command = (params as { value: string }).value
+          command = commandValue(params)
           return { settings: { agentCmdOverrides: { 'custom-acp': command } } }
         }
         throw new Error(`unexpected runtime method: ${method}`)

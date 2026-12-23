@@ -270,6 +270,7 @@
     "auto.components.settings.PluginChips.devUnverified",
     "auto.components.settings.PluginChips.updateNeedsReview",
     "auto.components.settings.PluginChips.updatedTo",
+    "auto.components.settings.PluginConsentDialog.capability.agentConfigure",
     "auto.components.settings.PluginConsentDialog.capability.agentLaunch",
     "auto.components.settings.PluginConsentDialog.capability.agentsRead",
     "auto.components.settings.PluginConsentDialog.capability.appearanceWrite",
