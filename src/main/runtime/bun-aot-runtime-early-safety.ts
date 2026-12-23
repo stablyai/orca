@@ -24,6 +24,7 @@ import {
   onBunAotRolloutPolicyUpdated,
   readCachedBunAotRolloutPolicy
 } from './bun-aot-rollout-policy-live-update'
+import { resolveBunAotRolloutPlatform } from './bun-aot-rollout-platform'
 import {
   resolveBunAotTarget,
   revokeAllBunAotCliMarkers,
@@ -43,7 +44,7 @@ export function evaluateStoreBunAotRollout(
   }
   const settings = store.getSettings()
   return evaluateBunAotRolloutDecision({
-    platform: target.platform,
+    platform: resolveBunAotRolloutPlatform(target.platform),
     optIn: settings.experimentalBunAotRuntime === true,
     optOut: settings.experimentalBunAotRuntimeOptOut === true,
     bucket: bunAotRolloutBucket(readInstallId(store)),
