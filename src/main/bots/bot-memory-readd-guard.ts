@@ -24,18 +24,16 @@ const plainText = (text: string): string =>
 
 /** What a near match compares: the whole line, and the fact without its source mark. The fact's date
  *  counts as one word that any date matches. */
-const matchWords = (line: string, text: string) => {
-  const fact = keyWords(text).add('<date>')
-  return { line: keyWords(line), fact, numbers: [...fact].filter((word) => /\p{N}/u.test(word)) }
-}
+const matchWords = (line: string, text: string) => ({
+  line: keyWords(line),
+  fact: keyWords(text).add('<date>'),
+  numbers: new Set<string>(text.match(/\p{N}+/gu))
+})
 
 /** Each fact has a number the other lacks, like another PR number or value. A number on one side
  *  only is a detail added or dropped, such as the date on a line copied back from the archive. */
-const numbersConflict = (
-  x: ReturnType<typeof matchWords>,
-  y: ReturnType<typeof matchWords>
-): boolean =>
-  x.numbers.some((word) => !y.fact.has(word)) && y.numbers.some((word) => !x.fact.has(word))
+const numbersConflict = (x: ReadonlySet<string>, y: ReadonlySet<string>): boolean =>
+  [...x].some((number) => !y.has(number)) && [...y].some((number) => !x.has(number))
 
 /** The lines of `added` a tidy-up moved out of MEMORY.md in the last two weeks, by their words or
  *  near enough, that `ownerWords` doesn't ask for. */
@@ -61,7 +59,7 @@ export function linesToKeepOut(
       (words.has(plainText(text)) ||
         movedWords.some(
           (old) =>
-            !numbersConflict(old, mine) &&
+            !numbersConflict(old.numbers, mine.numbers) &&
             wordSimilarity(old.line, mine.line) >= SAME_LINE &&
             // A shared source mark alone can't make two facts alike. An undated line skips this: no
             // tidy-up would take it out again.

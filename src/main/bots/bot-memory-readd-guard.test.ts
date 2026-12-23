@@ -44,6 +44,11 @@ describe('linesToKeepOut', () => {
       `- 2026-12-01 ${RETRY} 3 attempts`
     ],
     [
+      'with the same number written another way',
+      `- 2026-12-01 ${RETRY} 3 attempts (PR #420)`,
+      `- 2026-12-01 ${RETRY} 3x attempts (PR #420)`
+    ],
+    [
       'from the archive with the date it was moved',
       `- 2026-12-01 ${RETRY} three attempts`,
       `- 2026-12-01 ${RETRY} three attempts \u00b7 moved 2026-12-05`
