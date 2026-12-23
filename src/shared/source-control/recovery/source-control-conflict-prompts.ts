@@ -117,6 +117,12 @@ function buildPausedOperationPrompt({
     ...(skipCommand
       ? [`- If the replayed commit is empty or should not be applied, use ${skipCommand}.`]
       : []),
+    // Why: with no REVERT_HEAD/CHERRY_PICK_HEAD the next step never applied, and --continue silently drops it.
+    ...(conflictOperation === 'revert' || conflictOperation === 'cherry-pick'
+      ? [
+          `- If git rev-parse --verify --quiet ${conflictOperation === 'revert' ? 'REVERT_HEAD' : 'CHERRY_PICK_HEAD'} finds nothing, the next commit was never applied (usually local changes would be overwritten). Do not run ${continueCommand}, which would drop that commit; report it and ask the user.`
+        ]
+      : []),
     `- Run ${continueCommand}. If the operation stops on conflicts, resolve them by inspecting both sides and nearby code, stage them, and continue. Repeat from git status until it completes or you hit an unsafe state that needs the user.`,
     '- Protect unrelated staged and unstaged changes. Do not run broad cleanup commands like git reset --hard, git checkout ., git restore ., git stash, or abort commands.',
     '- Run git diff --check before finishing. Run obvious focused tests or typechecks when reasonably scoped.',
