@@ -16,7 +16,7 @@ import type {
   WorkspaceLayout,
   WorkspaceLayoutModel
 } from '../workspace-layout/workspace-layout-model'
-import type { GroupClaimReturnTo, GroupWindowClaim } from './window-claims'
+import type { GroupClaimReturnTo } from './window-claims'
 
 export type PoppedOutGroup =
   | {
@@ -189,31 +189,32 @@ export function popOutTabs(
   return { ok: true, model: next, groupId, ...(returnTo ? { returnTo } : {}) }
 }
 
-/** S8: when a tab window holding one popped-out group closes or moves back, its tabs go back into their
- * origin strip (before the tab that followed them, else at the end) if the receiver draws that strip.
- * Null means the groups simply show again where they are. */
-export function moveBackCommand(
-  model: Pick<WorkspaceLayoutModel, 'workspaces'>,
-  claims: readonly GroupWindowClaim[],
-  receiverDraws: (groupId: string) => boolean
+/** Where tabs moved to a window land, however they were moved: the strip they came from if the window draws
+ * it (before the tab that followed them, else at the end), else its active strip, else its first. Null when
+ * it draws none. */
+export function landingCommand(
+  workspace: WorkspaceLayout,
+  tabIds: readonly string[],
+  receiver: {
+    readonly draws: (groupId: string) => boolean
+    readonly activeGroupId?: string | null
+  },
+  returnTo?: GroupClaimReturnTo
 ): CommandOf<'moveTabs'> | null {
-  const claim = claims.length === 1 ? claims[0] : undefined
-  const workspace = claim && model.workspaces[claim.workspaceKey]
-  const returnTo = claim?.returnTo
-  if (!claim || !workspace || !returnTo || returnTo.groupId === claim.groupId) {
+  const drawn = workspace.groups.filter((group) => receiver.draws(group.id))
+  const strip =
+    drawn.find((group) => group.id === returnTo?.groupId) ??
+    drawn.find((group) => group.id === receiver.activeGroupId) ??
+    drawn[0]
+  if (!strip) {
     return null
   }
-  const origin = workspace.groups.find((group) => group.id === returnTo.groupId)
-  const group = workspace.groups.find((entry) => entry.id === claim.groupId)
-  if (!origin || !group?.tabOrder.length || !receiverDraws(origin.id)) {
-    return null
-  }
-  const before = returnTo.beforeTabId === null ? -1 : origin.tabOrder.indexOf(returnTo.beforeTabId)
-  const base = before === -1 ? origin.tabOrder.length : before
+  const before = returnTo?.beforeTabId ? strip.tabOrder.indexOf(returnTo.beforeTabId) : -1
+  const base = before === -1 ? strip.tabOrder.length : before
   return {
     type: 'moveTabs',
-    workspace: claim.workspaceKey,
-    toGroupId: origin.id,
-    moves: group.tabOrder.map((tabId, index) => ({ tabId, index: base + index }))
+    workspace: workspace.worktreeId,
+    toGroupId: strip.id,
+    moves: tabIds.map((tabId, index) => ({ tabId, index: base + index }))
   }
 }

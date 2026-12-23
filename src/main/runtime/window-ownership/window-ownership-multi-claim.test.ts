@@ -3,18 +3,10 @@ import { botsRootFolder } from '../../bots/bot-home'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { createRuntimeWindowOwnershipCatalog } from './runtime-window-ownership-catalog'
 import {
-  LOCAL_EXECUTION_HOST_ID,
-  type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import {
   MAIN_WINDOW_KEY,
   WINDOW_OWNERSHIP_PAYLOAD_VERSION,
   projectIdentityOf,
-  workspaceIdentityOf,
-  type BotWindowClaim,
-  type WindowClaim,
-  type WindowOwnershipPayload,
-  type WorkspaceWindowClaim
+  workspaceIdentityOf
 } from '../../../shared/window-ownership/window-claims'
 import {
   pruneRestoredWindowClaims,
@@ -25,44 +17,23 @@ import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace
 import type { Worktree } from '../../../shared/worktree/types'
 import type { WorktreeLineage } from '../../../shared/worktree/lineage-types'
 import { lineageEdge } from '../../../shared/window-ownership/window-ownership.test-fixture'
-import { WindowOwnershipService } from './window-ownership'
-import type { WindowOwnershipPorts } from './window-ownership-ports'
+import {
+  BOT_1_HOME,
+  BOT_2_HOME,
+  OWNERSHIP_TEST_HOST as HOST,
+  REPO_A,
+  REPO_B,
+  WS_1,
+  WS_2,
+  WS_3,
+  botClaim,
+  createWindowOwnershipTestHarness,
+  makeOwnershipRow as makeRow,
+  wsClaim
+} from './window-ownership-service.test-fixture'
 
-const HOST: ExecutionHostId = LOCAL_EXECUTION_HOST_ID
-const REPO_A = 'repo-a'
-const REPO_B = 'repo-b'
-const WS_1 = `${REPO_A}::/work/a1`
-const WS_2 = `${REPO_A}::/work/a2`
-const WS_3 = `${REPO_B}::/work/b1`
 const WS_CHILD = `${REPO_A}::/work/a1-child`
-const BOT_1_HOME = folderWorkspaceKey('fw-bot-1')
-const BOT_2_HOME = folderWorkspaceKey('fw-bot-2')
 const BOT_1_WORKER = `${REPO_A}::/work/bot1-worker`
-
-function makeRow(id: string, repoId: string, overrides: Partial<Worktree> = {}): Worktree {
-  return {
-    id,
-    repoId,
-    hostId: HOST,
-    instanceId: `inst-${id}`,
-    path: id.split('::')[1] ?? `/work/${id}`,
-    head: 'abc123',
-    branch: 'refs/heads/main',
-    isBare: false,
-    isMainWorktree: false,
-    displayName: id,
-    comment: '',
-    linkedIssue: null,
-    linkedLinearIssue: null,
-    linkedPR: null,
-    isArchived: false,
-    isUnread: false,
-    isPinned: false,
-    sortOrder: 0,
-    lastActivityAt: 0,
-    ...overrides
-  }
-}
 
 function makeHarness(options?: {
   rows?: Worktree[]
@@ -73,142 +44,20 @@ function makeHarness(options?: {
   const ws2Row = makeRow(WS_2, REPO_A)
   const ws3Row = makeRow(WS_3, REPO_B)
   const wsChildRow = makeRow(WS_CHILD, REPO_A)
-  const rows = options?.rows ?? [ws1Row, ws2Row, ws3Row, wsChildRow]
-  const lineageById = options?.lineageById ?? {
-    [WS_CHILD]: lineageEdge(wsChildRow, ws1Row)
-  }
-  const bots = options?.bots ?? [
-    { botId: 'bot-1', homeKey: BOT_1_HOME },
-    { botId: 'bot-2', homeKey: BOT_2_HOME }
-  ]
-  const botHomeSet = new Set(bots.map((b) => b.homeKey))
-  const liveWindows = new Set<string>([MAIN_WINDOW_KEY])
-  const readyWindows = new Set<string>([MAIN_WINDOW_KEY])
-  const closedWindows: string[] = []
-  const openedWindows: { kind: string; windowKey: string; claims?: readonly WindowClaim[] }[] = []
-  let mainReopenCount = 0
-  const persisted = new Map<string, WindowOwnershipPayload>()
-  const ptyHolders = new Map<string, string>()
-
-  const ports: WindowOwnershipPorts = {
-    windows: {
-      isLive: (key) => liveWindows.has(key),
-      isReady: (key) => readyWindows.has(key),
-      openWindow: (req) => {
-        openedWindows.push({ kind: req.kind, windowKey: req.windowKey, claims: req.claims })
-        liveWindows.add(req.windowKey)
-        readyWindows.add(req.windowKey)
-        return true
-      },
-      openMainWindow: () => {
-        mainReopenCount += 1
-        liveWindows.add(MAIN_WINDOW_KEY)
-        readyWindows.add(MAIN_WINDOW_KEY)
-        return true
-      },
-      waitUntilReady: async (key) => readyWindows.has(key),
-      destroyWindow: (key) => {
-        liveWindows.delete(key)
-        readyWindows.delete(key)
-      },
-      closeWindow: (key) => {
-        closedWindows.push(key)
-        liveWindows.delete(key)
-        readyWindows.delete(key)
-      },
-      focusWindow: () => true,
-      requestRelease: async (_key, req) => ({ transferId: req.transferId, heldInput: {} }),
-      notifyReleaseAborted: () => {},
-      broadcastChanged: () => {},
-      sendMoved: () => {},
-      sendMoveFailed: () => {},
-      getBounds: () => null,
-      listRegisteredWindowKeys: () => [...liveWindows]
-    },
-    ptys: {
-      movePtyToWindow: (ptyId, targetKey) => {
-        ptyHolders.set(ptyId, targetKey)
-        return true
-      },
-      bindPtyToWindow: (ptyId, ownerKey) => {
-        ptyHolders.set(ptyId, ownerKey)
-      },
-      clearPtyHolder: (ptyId) => {
-        ptyHolders.delete(ptyId)
-      }
-    },
-    layout: {
-      publishOwnerChange: () => {}
-    },
-    persistence: {
-      setWindowPayload: (key, payload) => {
-        persisted.set(key, payload)
-      },
-      clearWindowPayload: (key) => {
-        persisted.delete(key)
-      }
-    },
-    catalog: {
-      getMembershipInput: () => ({ rows, lineageById }),
-      getRestoreCatalogSnapshot: () => ({
-        registeredProjects: new Set([
-          projectIdentityOf(HOST, REPO_A),
-          projectIdentityOf(HOST, REPO_B)
-        ]),
-        existingFolderWorkspaces: new Set(bots.map((b) => workspaceIdentityOf(HOST, b.homeKey))),
-        existingBotIdsByHome: new Map(
-          bots.map((b) => [workspaceIdentityOf(HOST, b.homeKey), b.botId])
-        )
-      }),
-      hasProject: (_hostId, repoId) => repoId === REPO_A || repoId === REPO_B,
-      hasBot: (_hostId, homeKey, botId) =>
-        bots.some((b) => b.homeKey === homeKey && b.botId === botId),
-      isBotHome: (_hostId, wsKey) => botHomeSet.has(wsKey),
-      findWorkspaceRow: (_hostId, wsKey) => {
-        const found = rows.find((r) => r.id === wsKey)
-        if (!found) {
-          return { exists: false, isArchived: false }
-        }
-        return { exists: true, isArchived: found.isArchived, instanceId: found.instanceId }
-      },
-      getMainActiveWorkspace: () => null,
-      getMainActiveRepoId: () => null,
-      describeClaimTitle: (claim) =>
-        claim.kind === 'workspace'
-          ? (claim.workspaceKey.split('/').at(-1) ?? claim.workspaceKey)
-          : claim.kind === 'bot'
-            ? claim.botId
-            : claim.kind === 'project'
-              ? claim.repoId
-              : claim.groupId
-    }
-  }
-
-  return {
-    service: new WindowOwnershipService(ports),
-    rows,
-    liveWindows,
-    readyWindows,
-    getMainReopenCount: () => mainReopenCount,
-    closedWindows,
-    openedWindows,
-    persisted,
-    ptyHolders
-  }
+  return createWindowOwnershipTestHarness({
+    rows: options?.rows ?? [ws1Row, ws2Row, ws3Row, wsChildRow],
+    lineageById: options?.lineageById ?? { [WS_CHILD]: lineageEdge(wsChildRow, ws1Row) },
+    bots: options?.bots,
+    describeClaimTitle: (claim) =>
+      claim.kind === 'workspace'
+        ? (claim.workspaceKey.split('/').at(-1) ?? claim.workspaceKey)
+        : claim.kind === 'bot'
+          ? claim.botId
+          : claim.kind === 'project'
+            ? claim.repoId
+            : claim.groupId
+  })
 }
-
-const wsClaim = (workspaceKey: string): WorkspaceWindowClaim => ({
-  kind: 'workspace',
-  hostId: HOST,
-  workspaceKey
-})
-
-const botClaim = (botId: string, homeWorkspaceKey: string): BotWindowClaim => ({
-  kind: 'bot',
-  hostId: HOST,
-  homeWorkspaceKey,
-  botId
-})
 
 describe('multi-claim windows', () => {
   it('commits multiple workspaces into one workspace window atomically and moves their PTYs + children', async () => {
@@ -237,7 +86,11 @@ describe('multi-claim windows', () => {
     expect(ptyHolders.get('pty-child')).toBe(winKey)
     expect(ptyHolders.get('pty-3')).toBe(winKey)
     expect(persisted.get(winKey)?.claims).toHaveLength(3)
-    expect(service.describeWindowTitle(winKey)).toBe('a1 +2')
+    expect(service.describeWindowTitle(winKey)).toBe('a1, a2, b1')
+    expect(service.describeAllWindowTitles().get(winKey)).toBe('a1, a2, b1')
+    expect(service.listWindows().windows.find((w) => w.windowKey === winKey)?.title).toBe(
+      'a1, a2, b1'
+    )
   })
 
   it('gathers items already in other windows and closes source windows left empty while keeping non-empty ones open', async () => {
@@ -365,7 +218,11 @@ describe('multi-claim windows', () => {
     expect(service.ownerOf(workspaceIdentityOf(HOST, BOT_1_HOME))).toBe(res.windowKey)
     expect(service.ownerOf(workspaceIdentityOf(HOST, BOT_2_HOME))).toBe(res.windowKey)
     expect(service.ownerOf(workspaceIdentityOf(HOST, BOT_1_WORKER))).toBe(res.windowKey)
-    expect(service.describeWindowTitle(res.windowKey)).toBe('bot-1 +1')
+    expect(service.describeWindowTitle(res.windowKey)).toBe('bot-1, bot-2')
+    expect(service.describeAllWindowTitles().get(res.windowKey)).toBe('bot-1, bot-2')
+    expect(service.listWindows().windows.find((w) => w.windowKey === res.windowKey)?.title).toBe(
+      'bot-1, bot-2'
+    )
 
     await service.release(res.windowKey, botClaim('bot-1', BOT_1_HOME))
     expect(closedWindows).toEqual([])
@@ -604,13 +461,17 @@ describe('multi-claim windows', () => {
     expect(service.ownerOf(workspaceIdentityOf(HOST, BOT_2_HOME))).toBe(botWin.windowKey)
     expect(service.ownerOf(workspaceIdentityOf(HOST, groupHome))).toBe(botWin.windowKey)
 
-    // Mismatched kinds are still refused.
+    // Project claims are still refused on sidebar windows (and vice versa).
     expect(
-      await service.claim(wsClaim(WS_1), { windowKey: botWin.windowKey }, { cause: 'user' })
+      await service.claim(
+        { kind: 'project', hostId: HOST, repoId: REPO_A },
+        { windowKey: botWin.windowKey },
+        { cause: 'user' }
+      )
     ).toEqual({ ok: false, code: 'invalid_target' })
     expect(
       await service.claim(
-        { kind: 'bot', hostId: HOST, homeWorkspaceKey: BOT_1_HOME, botId: 'bot-1' },
+        { kind: 'project', hostId: HOST, repoId: REPO_A },
         { windowKey: wsWin.windowKey },
         { cause: 'user' }
       )
