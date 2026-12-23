@@ -2,7 +2,10 @@ import { savedWorkspaceCatalog } from '../../persistence/profile-save-domains'
 import { PLUGIN_WORKSPACE_TERMINAL_LIMIT } from '../../../shared/plugins/workers/plugin-host-api-workspace-context'
 import { deliverPluginEvent, pluginWorkersWantEvent } from '../events/plugin-event-delivery'
 import type { PluginService } from '../plugin-service'
-import type { PluginRuntimeDelegate } from '../workers/host-api/plugin-host-service-bindings'
+import {
+  terminalMatchesHost,
+  type PluginRuntimeDelegate
+} from '../workers/host-api/plugin-host-service-bindings'
 import {
   pluginWorkspaceTerminal,
   projectPluginWorkspaceContext,
@@ -28,7 +31,11 @@ export async function readPluginWorkspaceChange(
           .listTerminals(`id:${context.worktreeId}`, PLUGIN_WORKSPACE_TERMINAL_LIMIT, {
             includeVisualLayouts: false
           })
-          .then(({ terminals: rows }) => rows.map(pluginWorkspaceTerminal))
+          .then(({ terminals: rows }) =>
+            rows
+              .filter((row) => terminalMatchesHost(row, context.hostId))
+              .map(pluginWorkspaceTerminal)
+          )
           .catch(() => [])
       : []
   return {
@@ -41,7 +48,8 @@ export async function readPluginWorkspaceChange(
 export type PluginWorkspaceChangeEvents = {
   workersWantWorkspaceChanged(): boolean
   subscribedPanelsByWindow(): Map<string | null, Set<string>>
-  emitWorkspaceChanged(windowKey: string | null, payload: unknown): void
+  emitToWorkers(payload: unknown): void
+  emitToWindowPanels(windowKey: string | null, payload: unknown): void
   replayWorkspaceChanged(panelId: string, payload: unknown): void
   setWorkspaceReplayHandler?(
     handler: ((windowKey: string | null, panelId: string) => void) | null
@@ -54,6 +62,7 @@ type WindowTrack = {
   timer: ReturnType<typeof setTimeout> | null
   draining: boolean
   lastSignature: string | null
+  lastWorkerSignature: string | null
   pendingReplays: Set<string>
 }
 
@@ -79,6 +88,7 @@ export function watchPluginWorkspaceContext(input: {
         timer: null,
         draining: false,
         lastSignature: null,
+        lastWorkerSignature: null,
         pendingReplays: new Set()
       }
       tracks.set(windowKey, track)
@@ -135,13 +145,22 @@ export function watchPluginWorkspaceContext(input: {
             continue
           }
           const signature = JSON.stringify({ worktreeId, hostId, change })
-          // A first panel replay seeds the window baseline without broadcasting to workers.
+          // A first panel replay seeds the panel baseline without waking dormant workers.
           const isBaselineReplay = track.lastSignature === null && !readScheduledChange
-          const changed = signature !== track.lastSignature
+          const panelChanged = signature !== track.lastSignature
           track.lastSignature = signature
-          if (changed && !isBaselineReplay) {
+          const notifyWorkers =
+            windowKey === null &&
+            (readScheduledChange || (panelChanged && !isBaselineReplay)) &&
+            input.events.workersWantWorkspaceChanged() &&
+            signature !== track.lastWorkerSignature
+          if (notifyWorkers) {
+            track.lastWorkerSignature = signature
+            input.events.emitToWorkers(change)
+          }
+          if (panelChanged && !isBaselineReplay) {
             track.pendingReplays.clear()
-            input.events.emitWorkspaceChanged(windowKey, change)
+            input.events.emitToWindowPanels(windowKey, change)
           } else if (replayTargets.size > 0) {
             for (const panelId of replayTargets) {
               track.pendingReplays.delete(panelId)
@@ -190,6 +209,23 @@ export function watchPluginWorkspaceContext(input: {
     }
   }
 
+  const scheduleSecondaryWindows = (): void => {
+    const targets = new Set<string>()
+    for (const key of input.events.subscribedPanelsByWindow().keys()) {
+      if (key !== null) {
+        targets.add(key)
+      }
+    }
+    for (const key of tracks.keys()) {
+      if (key !== null) {
+        targets.add(key)
+      }
+    }
+    for (const key of targets) {
+      scheduleWindow(key)
+    }
+  }
+
   input.events.setWorkspaceReplayHandler?.((windowKey, panelId) => {
     if (disposed) {
       return
@@ -207,7 +243,8 @@ export function watchPluginWorkspaceContext(input: {
       scheduleAll()
     }
   })
-  const stopOwnership = input.onWindowOwnershipChanged?.(scheduleAll)
+  // Ownership changes only update secondary window views; main's focus comes from session writes.
+  const stopOwnership = input.onWindowOwnershipChanged?.(scheduleSecondaryWindows)
 
   return () => {
     disposed = true
@@ -242,14 +279,15 @@ export function pluginServiceWorkspaceChangeEvents(service: {
       ),
     subscribedPanelsByWindow: () =>
       isActive() ? service.panelBridge.subscribedPanelsByWindow('workspace.changed') : new Map(),
-    emitWorkspaceChanged: (windowKey, payload) => {
-      if (!isActive()) {
-        return
-      }
-      if (windowKey === null) {
+    emitToWorkers: (payload) => {
+      if (isActive()) {
         deliverPluginEvent({ event: 'workspace.changed', payload, ...service.eventDelivery })
       }
-      service.panelBridge.publishEvent('workspace.changed', payload, { windowKey })
+    },
+    emitToWindowPanels: (windowKey, payload) => {
+      if (isActive()) {
+        service.panelBridge.publishEvent('workspace.changed', payload, { windowKey })
+      }
     },
     replayWorkspaceChanged: (panelId, payload) => {
       if (isActive()) {

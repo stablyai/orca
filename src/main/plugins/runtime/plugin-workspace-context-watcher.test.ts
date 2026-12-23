@@ -121,8 +121,15 @@ describe('per-window workspace.readContext and workspace.changed', () => {
       activeRepoId: null
     })
     ownership.viewsByWindow.set('win-3', { activeWorkspace: null, activeRepoId: null })
+    ownership.viewsByWindow.set('win-4', {
+      activeWorkspace: { hostId: 'ssh:box-1', workspaceKey: 'folder:shared' },
+      activeRepoId: null
+    })
     const listTerminals = vi.fn(async () => ({
-      terminals: [{ handle: 'term-local', title: 'zsh' }]
+      terminals: [
+        { handle: 'term-local', title: 'local-zsh', executionHostId: 'local' },
+        { handle: 'term-ssh', title: 'ssh-zsh', executionHostId: 'ssh:box-1' }
+      ]
     }))
 
     const delegate = pluginRuntimeDelegate(
@@ -141,6 +148,14 @@ describe('per-window workspace.readContext and workspace.changed', () => {
                   hostId: 'local',
                   displayName: 'local-main',
                   git: { path: '/local/shared', branch: 'local-main' }
+                }
+              }
+              if (selector === 'id:folder:shared' && scope?.requiredHostId === 'ssh:box-1') {
+                return {
+                  id: 'folder:shared',
+                  hostId: 'ssh:box-1',
+                  displayName: 'ssh-box',
+                  git: { path: '/remote/box', branch: 'ssh-box' }
                 }
               }
               throw new Error('not in local catalog')
@@ -168,7 +183,7 @@ describe('per-window workspace.readContext and workspace.changed', () => {
       },
       () => [],
       undefined,
-      (wcId) => (wcId === 2 ? 'win-2' : wcId === 3 ? 'win-3' : null)
+      (wcId) => (wcId === 2 ? 'win-2' : wcId === 3 ? 'win-3' : wcId === 4 ? 'win-4' : null)
     )
     const services = bindPluginHostServices({ delegate, pluginsDataDir: '/tmp/unused' })
 
@@ -186,7 +201,7 @@ describe('per-window workspace.readContext and workspace.changed', () => {
       workspaceId: 'folder:shared',
       branch: 'local-main',
       displayName: 'local-main',
-      terminals: [{ id: 'term-local', title: 'zsh' }]
+      terminals: [{ id: 'term-local', title: 'local-zsh' }]
     })
     expect(await read('panel', 2)).toEqual({
       workspaceId: 'folder:shared',
@@ -195,7 +210,13 @@ describe('per-window workspace.readContext and workspace.changed', () => {
       terminals: []
     })
     expect(await read('panel', 3)).toBeNull()
-    expect(listTerminals).toHaveBeenCalledTimes(1)
+    expect(await read('panel', 4)).toEqual({
+      workspaceId: 'folder:shared',
+      branch: 'ssh-box',
+      displayName: 'ssh-box',
+      terminals: [{ id: 'term-ssh', title: 'ssh-zsh' }]
+    })
+    expect(listTerminals).toHaveBeenCalledTimes(2)
   })
 
   it('isolates workspace.changed per window via WindowOwnershipState, avoids spurious worker wakes, and stops on dispose', async () => {
@@ -307,13 +328,11 @@ describe('per-window workspace.readContext and workspace.changed', () => {
     }
 
     try {
-      const mainPushes = await openPanel('p-main', 1)
+      // Secondary ownership update before any main baseline must not wake dormant workers.
       const secPushes = await openPanel('p-sec-1', 2)
       await vi.advanceTimersByTimeAsync(0)
-      expect(workspaceNames(mainPushes)).toEqual(['alpha'])
       expect(workspaceNames(secPushes)).toEqual(['beta'])
       expect(workerEnsures).toBe(0)
-      expect(workerEvents).toHaveLength(0)
 
       // Repo-only view patches must not trigger ownership notifications.
       ownership.updateWindowView(ports, 'win-2', { activeRepoId: 'repo-other' })
@@ -326,16 +345,28 @@ describe('per-window workspace.readContext and workspace.changed', () => {
       expect(ownershipNotifications).toBe(1)
       await vi.advanceTimersByTimeAsync(150)
       expect(workspaceNames(secPushes)).toEqual(['beta', 'delta'])
+      expect(workerEnsures).toBe(0)
+
+      // Opening a main panel seeds only the panel baseline; a subsequent same-context session write
+      // delivers the initial worker event without duplicating the main panel.
+      const mainPushes = await openPanel('p-main', 1)
+      await vi.advanceTimersByTimeAsync(0)
       expect(workspaceNames(mainPushes)).toEqual(['alpha'])
       expect(workerEnsures).toBe(0)
+
+      sessionListeners.forEach((fn) => fn())
+      await vi.advanceTimersByTimeAsync(150)
+      expect(workspaceNames(mainPushes)).toEqual(['alpha'])
+      expect(workerEnsures).toBe(1)
+      expect(workerEvents).toHaveLength(1)
 
       // Main session change updates main panel and workers without disturbing win-2.
       mainWorkspaceKey = 'c'
       sessionListeners.forEach((fn) => fn())
       await vi.advanceTimersByTimeAsync(150)
       expect(workspaceNames(mainPushes)).toEqual(['alpha', 'charlie'])
-      expect(workerEnsures).toBe(1)
-      expect(workerEvents).toHaveLength(1)
+      expect(workerEnsures).toBe(2)
+      expect(workerEvents).toHaveLength(2)
       expect(workspaceNames(secPushes)).toEqual(['beta', 'delta'])
 
       // A second panel in win-2 gets only its own replay.
@@ -343,15 +374,15 @@ describe('per-window workspace.readContext and workspace.changed', () => {
       await vi.advanceTimersByTimeAsync(0)
       expect(workspaceNames(secPushes2)).toEqual(['delta'])
       expect(workspaceNames(secPushes)).toEqual(['beta', 'delta'])
-      expect(workerEvents).toHaveLength(1)
+      expect(workerEvents).toHaveLength(2)
 
       // Disposing the panel bridge (as PluginService.dispose does) suppresses shutdown emits.
       panelBridge.dispose()
       mainWorkspaceKey = 'a'
       sessionListeners.forEach((fn) => fn())
       await vi.advanceTimersByTimeAsync(150)
-      expect(workerEnsures).toBe(1)
-      expect(workerEvents).toHaveLength(1)
+      expect(workerEnsures).toBe(2)
+      expect(workerEvents).toHaveLength(2)
     } finally {
       stop()
     }
@@ -394,7 +425,8 @@ describe('per-window workspace.readContext and workspace.changed', () => {
       events: {
         workersWantWorkspaceChanged: () => false,
         subscribedPanelsByWindow: () => bridge.subscribedPanelsByWindow('workspace.changed'),
-        emitWorkspaceChanged: (wk, payload) => {
+        emitToWorkers: () => {},
+        emitToWindowPanels: (wk, payload) => {
           bridge.publishEvent('workspace.changed', payload, { windowKey: wk })
         },
         replayWorkspaceChanged: (panelId, payload) => {

@@ -20,6 +20,23 @@ import {
 import type { PluginAppearanceService } from '../../appearance/plugin-appearance-service'
 import type { PluginEditorTypographySource } from '../../appearance/plugin-editor-typography'
 
+export type PluginHostListedTerminal = PluginListedTerminal & { executionHostId?: string }
+
+/** Filters listed terminals by execution host so twin raw IDs never cross hosts. */
+export function terminalMatchesHost(
+  row: { executionHostId?: string },
+  hostId: string | undefined
+): boolean {
+  if (!hostId) {
+    return true
+  }
+  if (row.executionHostId !== undefined) {
+    return row.executionHostId === hostId
+  }
+  // Fail closed for remote workspaces; allow unattributed rows only on local.
+  return hostId === 'local'
+}
+
 export type PluginRuntimeDelegate = {
   resolveActiveWorktreeContext(windowKey?: string): Promise<{
     worktreeId: string
@@ -36,7 +53,7 @@ export type PluginRuntimeDelegate = {
     worktreeSelector?: string,
     limit?: number,
     opts?: { includeVisualLayouts?: boolean }
-  ): Promise<{ terminals: PluginListedTerminal[] }>
+  ): Promise<{ terminals: PluginHostListedTerminal[] }>
   sendTerminal(
     handle: string,
     action: { text?: string; enter?: boolean },
@@ -94,18 +111,22 @@ export function bindPluginHostServices(input: {
       return {
         worktreeId: context.worktreeId,
         ...(context.identityKey ? { identityKey: context.identityKey } : {}),
+        ...(context.hostId ? { hostId: context.hostId } : {}),
         ...(context.terminalsUnavailable ? { terminalsUnavailable: true } : {}),
         branch: context.branch,
         displayName: context.displayName
       }
     },
-    listWorktreeTerminals: async (worktreeId) => {
+    listWorktreeTerminals: async (worktreeId, hostId) => {
       const result = await delegate.listTerminals(
         `id:${worktreeId}`,
         PLUGIN_WORKSPACE_TERMINAL_LIMIT,
         { includeVisualLayouts: false }
       )
-      return result.terminals.slice(0, PLUGIN_WORKSPACE_TERMINAL_LIMIT).map(pluginWorkspaceTerminal)
+      return result.terminals
+        .filter((row) => terminalMatchesHost(row, hostId))
+        .slice(0, PLUGIN_WORKSPACE_TERMINAL_LIMIT)
+        .map(pluginWorkspaceTerminal)
     },
     listAgentStatuses: () => delegate.listAgentStatuses?.() ?? [],
     listAgentTaskTitles: () => {
