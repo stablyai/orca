@@ -5,7 +5,15 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, expect, it } from 'vitest'
 import { getRemoteFetchRefspecs } from '../refs/fork-remotes/fork-remote-refspec'
-import { hasBranchConfigUsingRemote, type GitRemoteExec } from './worktree-push-target-cleanup'
+import { composeWorktreeId } from '../../../shared/worktree/id'
+import { hostWorktreeTarget } from '../../../shared/worktree/host-qualified-identity'
+import { Store } from '../../persistence/loading-store/store'
+import {
+  cleanupUnusedWorktreePushTargetRemoteWithExec,
+  hasBranchConfigUsingRemote,
+  type GitRemoteExec
+} from './worktree-push-target-cleanup'
+import { reconcileOrphanedPrRemotesWithExec } from './worktree-push-target-reconciliation'
 import { migrateForkRemoteRefspecsWithExec } from './worktree-push-target-refspec-migration'
 import { configureCreatedWorktreePushTargetWithExec } from './worktree-push-target-setup'
 
@@ -94,4 +102,46 @@ it('skips upstream when the PR branch has no tracking ref and sets it when it do
   git('update-ref', 'refs/remotes/origin/topic', 'HEAD')
   await configure()
   expect(await upstream()).toBe('refs/remotes/origin/topic')
+})
+
+it('keeps tracking refs when a new workspace claims the path before branch cleanup', async () => {
+  const { repoPath, git, execGit } = createRealGitRepo('orca-remote-reuse-')
+  const id = composeWorktreeId('repo', join(repoPath, 'slot'))
+  const remote = { remoteName: 'pr-alice', remoteUrl: 'https://github.com/alice/orca.git' }
+  git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--allow-empty', '-qm', 'init')
+  git('remote', 'add', remote.remoteName, remote.remoteUrl)
+  git('update-ref', 'refs/remotes/pr-alice/next', 'HEAD')
+  const store = new Store({ serializedState: '{}' })
+  store.setWorktreeMeta(hostWorktreeTarget({ id, hostId: 'ssh:other' }), {})
+  const successor = hostWorktreeTarget({ id, hostId: 'local' })
+  store.setWorktreeMeta(successor, {
+    pushTarget: { ...remote, branchName: 'next' }
+  })
+
+  await cleanupUnusedWorktreePushTargetRemoteWithExec(
+    repoPath,
+    id,
+    { pushTarget: { ...remote, branchName: 'old', remoteCreated: true } },
+    store,
+    execGit,
+    'local'
+  )
+
+  store.setWorktreeMeta(
+    hostWorktreeTarget({ id: composeWorktreeId('repo', join(repoPath, 'gone')), hostId: 'local' }),
+    {
+      pushTarget: { ...remote, branchName: 'gone', remoteCreated: true }
+    }
+  )
+  await reconcileOrphanedPrRemotesWithExec(repoPath, 'repo', store, execGit, [
+    join(repoPath, 'slot')
+  ])
+  await reconcileOrphanedPrRemotesWithExec(repoPath, 'repo', store, execGit, async () => {
+    const moved = join(repoPath, 'moved')
+    store.migrateWorktreeIdentity(successor, composeWorktreeId('repo', moved))
+    return [moved]
+  })
+
+  const refs = await execGit(['for-each-ref', '--format=%(refname)', 'refs/remotes'], repoPath)
+  expect(refs.stdout.trim()).toBe('refs/remotes/pr-alice/next')
 })

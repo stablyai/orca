@@ -21,6 +21,7 @@ import { taskStreamKey } from '../screen-state/task-query-storage'
 import type { GitHubItemsPageResult, TasksWslWake } from './github-work-item-list-fetch'
 import { readStreamSnapshotSource, recordStreamSnapshotSource } from './task-stream-cache-sync'
 import { streamFailure, type StreamFailureScope } from './task-stream-failures'
+import { initialGitHubStreamPagination } from './task-stream-pagination'
 import type { TaskStream } from './task-streams'
 
 export function githubPageToTaskListSnapshot(
@@ -43,6 +44,7 @@ export function githubPageToTaskListSnapshot(
       countedTotalPages: null
     },
     incompleteRepoIds: page.incompleteRepoIds,
+    pagination: initialGitHubStreamPagination(page.items, repoCount),
     notice: failedCount > 0 ? buildPartialRepositoryNotice(failedCount, repoCount) : ''
   }
 }
