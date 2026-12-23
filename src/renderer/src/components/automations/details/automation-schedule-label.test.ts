@@ -60,6 +60,12 @@ describe('sameAutomationTimeZone', () => {
     expect(sameAutomationTimeZone('Africa/Casablanca', 'Africa/Algiers')).toBe(false)
   })
 
+  it('does not collapse zones with a short upcoming divergence', () => {
+    // Beirut and Jerusalem match across most of the year, but Jerusalem switches
+    // to summer time about 48 hours before Beirut each spring.
+    expect(sameAutomationTimeZone('Asia/Beirut', 'Asia/Jerusalem')).toBe(false)
+  })
+
   it('answers false, not a throw, for an identifier the platform cannot resolve', () => {
     expect(sameAutomationTimeZone('Mars/Olympus', viewerTimeZone())).toBe(false)
   })

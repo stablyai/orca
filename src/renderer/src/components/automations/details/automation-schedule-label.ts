@@ -80,30 +80,33 @@ export function viewerTimeZone(): string {
  * Two identifiers mean one zone when they render the same wall clock across the year, so a
  * saved `Etc/UTC` reads as the viewer's own clock rather than a foreign zone. Identifier
  * canonicalization is engine-dependent (`resolvedOptions()` keeps `Etc/UTC` under bun while
- * Node folds it to `UTC`), so the zones themselves are compared at monthly samples: offset
- * and DST differences show up, and rules that only diverge mid-year (e.g. Morocco's Ramadan
- * offset shift against fixed-offset Algiers) are not collapsed. An identifier the platform
- * cannot resolve equals nothing but itself.
+ * Node folds it to `UTC`), so the zones themselves are compared at daily samples across a
+ * year: offset and DST differences show up, including short ones like the pair of days
+ * each spring when Jerusalem has already switched and Beirut has not. An identifier the
+ * platform cannot resolve equals nothing but itself.
  */
 export function sameAutomationTimeZone(a: string, b: string): boolean {
   if (a === b) {
     return true
   }
+  const fmtA = wallClockFormatter(a)
+  const fmtB = wallClockFormatter(b)
+  if (!fmtA || !fmtB) {
+    return false
+  }
   const now = Date.now()
-  const stepMs = 15 * 24 * 60 * 60 * 1000
-  for (let i = 0; i < 24; i++) {
+  const stepMs = 24 * 60 * 60 * 1000
+  for (let i = 0; i < 365; i++) {
     const stamp = now + i * stepMs
-    const wallA = wallClockInZone(a, stamp)
-    const wallB = wallClockInZone(b, stamp)
-    if (wallA === null || wallB === null || wallA !== wallB) {
+    if (fmtA.format(stamp) !== fmtB.format(stamp)) {
       return false
     }
   }
   return true
 }
 
-/** The zone's wall clock for an instant, or null when the platform does not know the identifier. */
-function wallClockInZone(timeZone: string, stamp: number): string | null {
+/** The zone's wall-clock formatter, or null when the platform does not know the identifier. */
+function wallClockFormatter(timeZone: string): Intl.DateTimeFormat | null {
   try {
     return new Intl.DateTimeFormat('en-US', {
       timeZone,
@@ -113,7 +116,7 @@ function wallClockInZone(timeZone: string, stamp: number): string | null {
       day: '2-digit',
       hour: '2-digit',
       minute: '2-digit'
-    }).format(stamp)
+    })
   } catch {
     return null
   }
