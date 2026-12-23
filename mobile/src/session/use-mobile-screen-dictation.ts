@@ -206,9 +206,8 @@ export function useMobileScreenDictation(
     dictationTerms,
     silenceSeconds,
     dictationNeedsSetupRef,
-    closeDictationSetup,
-    refreshDictationMode
-  } = useMobileSessionDictationSetup(scope)
+    closeDictationSetup
+  } = useMobileSessionDictationSetup(scope, inFront || ownPageInFront)
   // Starting needs the host (unless the phone hears chat itself), but a reconnect must not end a recording: the host keeps the session through it.
   const dictationCanStart = showNativeChat
     ? connState === 'connected' || phoneDictation.ready
@@ -320,7 +319,6 @@ export function useMobileScreenDictation(
     handleDictationToggle,
     handleDictationPressIn,
     handleDictationPressOut,
-    closeDictationSetup,
-    refreshDictationMode
+    closeDictationSetup
   }
 }

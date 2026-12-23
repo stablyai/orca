@@ -1,11 +1,19 @@
 import { readFileSync } from 'node:fs'
-import { writeFile } from 'node:fs/promises'
+import { constants, copyFile, lstat, writeFile } from 'node:fs/promises'
 import { release } from 'node:os'
 import { join } from 'node:path'
 import type { SttGpuPolicy } from './stt-worker-cpu-fallback'
 import { getSpeechEngineModulesDir } from './stt-worker-paths'
 
 const GPU_FAILURE_MARKER_FILE = 'speech-gpu-failed.json'
+
+export async function restoreSttGpuFailureMarker(from: string, to: string): Promise<void> {
+  const source = join(from, GPU_FAILURE_MARKER_FILE)
+  const entry = await lstat(source)
+  if (entry.isFile() && entry.size <= 4096) {
+    await copyFile(source, join(to, GPU_FAILURE_MARKER_FILE), constants.COPYFILE_EXCL)
+  }
+}
 
 let cachedGpuFailureKey: string | null = null
 

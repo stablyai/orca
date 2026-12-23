@@ -1,9 +1,15 @@
 import { mkdirSync } from 'node:fs'
 import { mkdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
+import { sharedPromiseSettlementWaiters } from '../../shared/concurrency/promise-settlement-waiters'
 import type { SpeechModelState, SpeechModelStatus } from '../../shared/speech/speech-types'
 import { SPEECH_MODEL_CATALOG, getCatalogModel, isLocalSpeechModel } from './model-catalog'
-import { downloadSileroVadInBackground, speechModelDownload } from './speech-vad-model'
+import { SILERO_VAD_MODEL } from './model-download-catalog'
+import {
+  downloadSileroVadInBackground,
+  requireSpeechModelDownload,
+  speechModelDownload
+} from './speech-vad-model'
 import { hasCloudSpeechCredentials } from './cloud-transcription-target'
 import { getSupportedSpeechModels } from './speech-platform-support'
 import {
@@ -13,14 +19,16 @@ import {
   type SpeechModelCacheDir
 } from './model-cache-path'
 import { SpeechModelDownloadTransport } from './speech-model-download-transport'
-import { hasSpeechModelFiles } from './speech-model-files'
+import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
+import { InFlightPromiseDedupe } from '../../shared/concurrency/in-flight-promise-dedupe'
+import { hasSpeechModelFiles, installedModelState, snapshotModels } from './speech-model-files'
 import type { OpenSpeechDownloadRequest } from './speech-model-download-response'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { removeSpeechModelDir, swapInSpeechModelDir } from './speech-model-dir-swap'
 
 type DownloadHandle = {
   closing: boolean
-  abort: () => void
+  controller: AbortController
   settled: Promise<void>
 }
 
@@ -32,6 +40,7 @@ export class ModelManager extends SpeechModelDownloadTransport {
   private readonly migration: ReturnType<typeof migrateSpeechModelCacheIfNeeded>
   private activeDownloads = new Map<string, DownloadHandle>()
   private deletions = new Map<string, Promise<void>>()
+  private readonly snapshots = new InFlightPromiseDedupe<SpeechModelState>()
   private modelStates = new Map<string, SpeechModelState>()
   private progressCallbacks = new Set<ProgressCallback>()
 
@@ -44,19 +53,19 @@ export class ModelManager extends SpeechModelDownloadTransport {
     super(openRequest)
     const requestedModelsDir =
       customModelsDir || join(getAppEnvironment().getPath('userData'), 'speech-models')
-    const { modelsDir, migrationSourceDir } = this.prepareModelsDir(requestedModelsDir)
-    this.modelsDir = modelsDir
-    this.migrationSourceDir = migrationSourceDir
+    const prepared = this.prepareModelsDir(requestedModelsDir)
+    this.modelsDir = prepared.modelsDir
+    this.migrationSourceDir = prepared.migrationSourceDir
     this.migration = migrateSpeechModelCacheIfNeeded(
-      migrationSourceDir,
-      modelsDir,
+      prepared.migrationSourceDir,
+      prepared.modelsDir,
       this.verifyFileSha256.bind(this),
       (id, current) => {
         const download = this.activeDownloads.get(id)
-        if (current && download && !download.closing) {
+        if (current && download && !this.isModelDownloadBlocked(id)) {
           // The offline copy satisfied this download. Still prepare the detector for dictation.
-          download.abort()
-          this.prepareVad(id)
+          download.controller.abort()
+          downloadSileroVadInBackground(this, id)
         }
         if ((current || !download) && !this.deletions.has(id)) {
           this.updateState(id, current ? 'ready' : 'not-downloaded')
@@ -95,12 +104,20 @@ export class ModelManager extends SpeechModelDownloadTransport {
     throw lastError instanceof Error ? lastError : new Error(String(lastError))
   }
 
-  async getModelStates(os = process.platform, cpu = process.arch): Promise<SpeechModelState[]> {
-    const states: SpeechModelState[] = []
-    for (const manifest of getSupportedSpeechModels(SPEECH_MODEL_CATALOG, os, cpu)) {
-      states.push(await this.getModelState(manifest.id, false))
+  async getModelStates({ setup, record }: { setup?: string; record?: string } = {}) {
+    const models = getSupportedSpeechModels(SPEECH_MODEL_CATALOG)
+    const migration = this.migration
+    // Wait for update candidates before taking any snapshots or starting the bounded audio buffer.
+    if (record && migration?.get(record) && (await this.getModelState(record)).status !== 'ready') {
+      const retired = models.filter((m) => m.replacedBy === record)
+      await Promise.all(retired.map((m) => this.getModelState(m.id)))
     }
-    return states
+    return snapshotModels(
+      models,
+      this.modelStates,
+      (id) => this.snapshots.run(id, () => this.getModelState(id, false)),
+      (id) => setup !== undefined && migration?.get(id)?.preparing(id === setup)
+    )
   }
 
   async getModelState(modelId: string, waitForMigration = true): Promise<SpeechModelState> {
@@ -114,10 +131,14 @@ export class ModelManager extends SpeechModelDownloadTransport {
       return { id: modelId, status: ready ? 'ready' : 'not-downloaded' }
     }
 
-    const deletion = waitForMigration && this.migration && this.deletions.get(modelId)
-    if (deletion) {
+    if (waitForMigration && this.migration) {
+      await this.migration.gpu
+    }
+    const deletion = this.deletions.get(modelId)
+    if (deletion && waitForMigration && this.migration) {
       await deletion.catch(() => {})
-      return this.getModelState(modelId)
+    } else if (deletion) {
+      return { id: modelId, status: 'not-downloaded' }
     }
     const cached = this.modelStates.get(modelId)
     const migration = this.migration?.get(modelId)
@@ -126,16 +147,14 @@ export class ModelManager extends SpeechModelDownloadTransport {
       !migration?.restoredCurrent &&
       (cached?.status === 'downloading' || cached?.status === 'extracting')
     const modelDir = this.getModelDir(modelId)
-    if (!active && hasSpeechModelFiles(manifest.downloadFiles, modelDir)) {
-      return { id: modelId, status: 'ready' }
+    const snapshot = !waitForMigration || !migration
+    const state = active ? cached : await installedModelState(manifest, modelDir, snapshot)
+    // An asynchronous file check may have read a model before a delete or a replacement.
+    if (cached !== this.modelStates.get(modelId) || this.deletions.has(modelId)) {
+      return this.getModelState(modelId, waitForMigration)
     }
-    if (!waitForMigration || !migration) {
-      if (active) {
-        return cached
-      }
-      return hasSpeechModelFiles(manifest.legacyDownloadFiles, modelDir)
-        ? { id: modelId, status: 'not-downloaded', needsUpdate: true }
-        : { id: modelId, status: 'not-downloaded' }
+    if (snapshot || state.status === 'ready') {
+      return state
     }
     // A tentative download can fail or be canceled while the offline copy is still viable.
     await migration.wait()
@@ -149,7 +168,9 @@ export class ModelManager extends SpeechModelDownloadTransport {
   }
 
   isModelDownloadBlocked(modelId: string): boolean {
-    return this.deletions.has(modelId) || this.activeDownloads.get(modelId)?.closing === true
+    const active = this.activeDownloads.get(modelId)
+    const closing = active?.closing || active?.controller.signal.aborted
+    return !!closing || this.deletions.has(modelId)
   }
 
   async downloadModel(modelId: string): Promise<void> {
@@ -160,23 +181,10 @@ export class ModelManager extends SpeechModelDownloadTransport {
       return
     }
 
-    const manifest = speechModelDownload(modelId)
-    if (!manifest) {
-      throw new Error(`Unknown model: ${modelId}`)
-    }
-    if (manifest.provider !== 'local') {
-      throw new Error(`Model does not support downloads: ${modelId}`)
-    }
-    if (!manifest.downloadFiles?.length || !manifest.sizeBytes) {
-      throw new Error(`Model download metadata missing: ${modelId}`)
-    }
-
+    const manifest = requireSpeechModelDownload(modelId)
     const modelDir = this.getModelDir(modelId)
     const migration = this.migration?.get(modelId)
     migration?.beginDownload()
-    if (hasSpeechModelFiles(manifest.downloadFiles, modelDir)) {
-      return this.updateState(modelId, 'ready')
-    }
 
     const stagingDir = `${modelDir}.partial`
     const clearStaging = () => rm(stagingDir, { recursive: true, force: true })
@@ -186,18 +194,20 @@ export class ModelManager extends SpeechModelDownloadTransport {
     const settled = Promise.withResolvers<void>()
 
     // Reserve before the first await so immediate cancellation and deletion see the download.
-    const download = {
-      closing: false,
-      abort: () => {
-        download.closing = true
-        abortController.abort()
-      },
-      settled: settled.promise
-    }
-    this.activeDownloads.set(modelId, download)
+    const handle = { controller: abortController, closing: false, settled: settled.promise }
+    this.activeDownloads.set(modelId, handle)
 
     try {
       this.updateState(modelId, 'downloading', 0)
+      // Only the hidden detector downloads automatically. Let its own offline copy finish first.
+      if (migration && modelId === SILERO_VAD_MODEL.id) {
+        await waitForPromiseWithSignal(migration.wait(), signal)
+      }
+      const installed = await hasSpeechModelFiles(manifest.downloadFiles, modelDir, signal)
+      signal.throwIfAborted()
+      if (installed) {
+        return this.updateState(modelId, 'ready')
+      }
       await clearStaging()
       signal.throwIfAborted()
       await rm(join(this.modelsDir, `${modelId}.tar.bz2`), { force: true }).catch(() => {})
@@ -208,17 +218,18 @@ export class ModelManager extends SpeechModelDownloadTransport {
       await this.downloadModelFiles(manifest, stagingDir, modelId, signal)
       signal.throwIfAborted()
 
-      if (!hasSpeechModelFiles(manifest.downloadFiles, stagingDir)) {
+      if (!(await hasSpeechModelFiles(manifest.downloadFiles, stagingDir, signal))) {
         throw new Error('Model files missing after download')
       }
+      signal.throwIfAborted()
       const swap = () => swapInSpeechModelDir(stagingDir, modelDir)
       await (migration ? migration.install(signal, swap, settled.promise) : swap())
       ownsStaging = false
       this.updateState(modelId, 'ready')
-      this.prepareVad(modelId)
+      downloadSileroVadInBackground(this, modelId)
     } catch (err) {
       // Only coalesce with a transfer that can still succeed.
-      download.closing = true
+      handle.closing = true
       if (ownsStaging) {
         await clearStaging().catch((error: unknown) => {
           console.warn('[speech] Failed to remove partial model download:', modelId, error)
@@ -228,8 +239,7 @@ export class ModelManager extends SpeechModelDownloadTransport {
         return
       }
       if (signal.aborted) {
-        this.updateState(modelId, 'not-downloaded')
-        return
+        return this.updateState(modelId, 'not-downloaded')
       }
       console.error('[speech] Model download failed:', modelId, err)
       this.updateState(modelId, 'error', undefined, String(err))
@@ -240,17 +250,19 @@ export class ModelManager extends SpeechModelDownloadTransport {
     }
   }
 
-  private prepareVad(modelId: string): void {
-    if (getCatalogModel(modelId)?.files?.some((file) => file.endsWith('.gguf'))) {
-      downloadSileroVadInBackground(this)
-    }
-  }
-
-  async cancelDownload(modelId: string): Promise<void> {
+  async cancelDownload(modelId: string, timeoutMs = 5_000): Promise<void> {
     const download = this.activeDownloads.get(modelId)
-    download?.abort()
-    // Settings refreshes when cancellation returns. A swap already underway must settle before delete.
-    await download?.settled
+    if (download) {
+      const previous = this.modelStates.get(modelId)
+      download.controller.abort()
+      // The caller may leave, but the file remains reserved until the writer closes.
+      await sharedPromiseSettlementWaiters(download.settled)
+        .wait({ timeoutMs })
+        .catch(() => {})
+      if (previous?.status === 'downloading' && this.modelStates.get(modelId) === previous) {
+        this.updateState(modelId, 'not-downloaded')
+      }
+    }
   }
 
   deleteModel(modelId: string): Promise<void> {
@@ -271,7 +283,11 @@ export class ModelManager extends SpeechModelDownloadTransport {
     if (!isLocalSpeechModel(manifest)) {
       throw new Error(`Model does not support deletion: ${modelId}`)
     }
-    await this.cancelDownload(modelId)
+    // Leave time in the phone's 30s RPC budget for removal and the catalog refresh.
+    await this.cancelDownload(modelId, 15_000)
+    if (this.activeDownloads.has(modelId)) {
+      throw new Error(`Model cleanup in progress: ${modelId}`)
+    }
     try {
       await this.migration?.stop(modelId)
       await removeSpeechModelDir(this.getModelDir(modelId))
@@ -285,7 +301,8 @@ export class ModelManager extends SpeechModelDownloadTransport {
       this.migration?.enqueue(manifest)
       throw error
     }
-    this.modelStates.delete(modelId)
+    this.snapshots.clear()
+    this.modelStates.set(modelId, { id: modelId, status: 'not-downloaded' })
   }
 
   private updateState(
@@ -309,6 +326,7 @@ export class ModelManager extends SpeechModelDownloadTransport {
       return
     }
     const state: SpeechModelState = { id: modelId, status, progress: reportedProgress, error }
+    this.snapshots.clear()
     this.modelStates.set(modelId, state)
     // Repeated non-download states may be a window's only resync signal.
     const progressValue = reportedProgress ?? (status === 'extracting' ? 0.95 : -1)

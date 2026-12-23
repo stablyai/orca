@@ -2,12 +2,13 @@ import { createHash } from 'node:crypto'
 import { lstat, mkdir, rename, rm } from 'node:fs/promises'
 import { join, relative, resolve } from 'node:path'
 import { withTimeoutResult } from '../../shared/concurrency/promise-timeout-fallback'
+import { restoreSttGpuFailureMarker } from './stt-gpu-failure-marker'
 import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
 import { copyPath } from '../../shared/copy-path'
 import { isLocalSpeechModel, SPEECH_MODEL_CATALOG } from './model-catalog'
 import { SILERO_VAD_MODEL, type SpeechModelDownload } from './model-download-catalog'
 import { speechModelDownload } from './speech-vad-model'
-import { speechModelStagingPath } from './speech-model-files'
+import { cacheEntry, speechModelSource, speechModelStagingPath } from './speech-model-files'
 
 export type SpeechModelCacheDir = {
   modelsDir: string
@@ -15,8 +16,7 @@ export type SpeechModelCacheDir = {
 }
 
 export function speechModelCachePath(root: string, modelId: string): string {
-  const manifest = speechModelDownload(modelId)
-  if (!manifest) {
+  if (!speechModelDownload(modelId)) {
     throw new Error(`Unknown model: ${modelId}`)
   }
   const modelsRoot = resolve(root)
@@ -86,17 +86,6 @@ export function getSpeechModelCacheDirCandidates(
 type RestoreSpeechModel = (id: string, current: boolean) => void
 type VerifySpeechFile = (path: string, digest: string, signal: AbortSignal) => Promise<void>
 
-async function cacheEntry(path: string) {
-  try {
-    return await lstat(path)
-  } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
-      return undefined
-    }
-    throw error
-  }
-}
-
 function migrateModel(
   model: SpeechModelDownload,
   sourceDir: string,
@@ -114,6 +103,8 @@ function migrateModel(
   const publication = new PrioritySemaphore(1)
   let liveVerification: AbortController | undefined
   let restoredCurrent = false
+  let pending = true
+  const source = speechModelSource(join(sourceDir, model.id))
 
   async function publish(owner: AbortSignal, write: () => Promise<void>) {
     const release = await publication.acquire(0, owner)
@@ -151,7 +142,6 @@ function migrateModel(
     if (!files?.length) {
       return false
     }
-    const source = join(sourceDir, model.id)
     const directory = await cacheEntry(target)
     if (directory && !directory.isDirectory()) {
       return false
@@ -169,7 +159,7 @@ function migrateModel(
         present.push({ path, digest: file.sha256 })
         continue
       }
-      const legacy = speechModelStagingPath(source, file.name)
+      const legacy = speechModelStagingPath(source.path, file.name)
       const from = await cacheEntry(legacy)
       if (!from?.isFile() || from.size !== file.sizeBytes) {
         return false
@@ -179,6 +169,7 @@ function migrateModel(
     if (!missing.length) {
       return true
     }
+    pending = current
     // Check the entire partial install before adding the file that makes it look ready.
     try {
       // On Windows a live file handle can block the final directory swap.
@@ -214,7 +205,14 @@ function migrateModel(
   return {
     wait() {
       request()
-      return ready.promise
+      return source.available().then((found) => (found ? ready.promise : undefined))
+    },
+    async preparing(selected: boolean) {
+      if (selected && pending && !signal.aborted) {
+        request()
+      }
+      const active = pending && !signal.aborted && (await source.preparing())
+      return pending && !signal.aborted && active
     },
     get restoredCurrent() {
       return restoredCurrent && !signal.aborted
@@ -224,7 +222,7 @@ function migrateModel(
     },
     async run() {
       try {
-        if (signal.aborted || !(await cacheEntry(join(sourceDir, model.id)))?.isDirectory()) {
+        if (signal.aborted || !(await source.exists())) {
           return
         }
         if (!(await copyMissingFiles(model.downloadFiles, true))) {
@@ -235,6 +233,7 @@ function migrateModel(
           console.warn('[speech] Failed to migrate speech model cache to ASCII path:', error)
         }
       } finally {
+        pending = false
         ready.resolve()
         // Also clear a previous process's unfinished copy when this model is already installed.
         await rm(temporary, { force: true }).catch((error: unknown) => {
@@ -319,12 +318,12 @@ export function migrateSpeechModelCacheIfNeeded(
     queued.set(model.id, 'background')
     schedule()
   }
-  for (const model of models) {
-    enqueue(model)
-  }
+  models.forEach(enqueue)
   function stop(id: string) {
     queued.delete(id)
     return entries.get(id)?.stop(running.get(id))
   }
-  return { get: (id: string) => entries.get(id), enqueue, stop }
+  // A slow or disconnected source must not hold up a model already installed here.
+  const gpu = withTimeoutResult(restoreSttGpuFailureMarker(sourceDir, targetDir), 100)
+  return { get: (id: string) => entries.get(id), enqueue, stop, gpu }
 }

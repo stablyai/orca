@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto'
-import { createReadStream, statSync } from 'node:fs'
+import { createReadStream } from 'node:fs'
+import { stat } from 'node:fs/promises'
 import { finished } from 'node:stream/promises'
+import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
 import {
   DOWNLOAD_RETRY_DELAYS_MS,
   MAX_NO_PROGRESS_ATTEMPTS,
@@ -10,23 +12,13 @@ import {
   type DownloadTotals
 } from './speech-model-download-response'
 import { isRetryableDownloadError, type HttpStatusError } from '../network/transient-download-error'
-import {
-  SpeechModelHttpDownload,
-  SpeechModelWriterCloseTimeoutError
-} from './speech-model-http-download'
+import { SpeechModelHttpDownload } from './speech-model-http-download'
 import { delayUnlessAborted } from '../../shared/concurrency/abort-aware-delay'
+
 import type { SpeechModelDownload } from './model-download-catalog'
 import { speechModelStagingPath } from './speech-model-files'
 
 export abstract class SpeechModelDownloadTransport extends SpeechModelHttpDownload {
-  protected getPartialDownloadBytes(filePath: string): number {
-    try {
-      return statSync(filePath).size
-    } catch {
-      return 0
-    }
-  }
-
   protected async downloadFileWithRetry(
     url: string,
     filePath: string,
@@ -37,12 +29,16 @@ export abstract class SpeechModelDownloadTransport extends SpeechModelHttpDownlo
     completedBytes = 0,
     modelTotalBytes = expectedSize
   ): Promise<void> {
+    const received = async () => {
+      const read = stat(filePath).catch(() => undefined)
+      return (await waitForPromiseWithSignal(read, signal))?.size ?? 0
+    }
     let requestCount = 0
     let noProgressStreak = 0
     const totals: DownloadTotals = { totalBytes: expectedSize, completedBytes, modelTotalBytes }
     for (;;) {
       requestCount += 1
-      const offset = this.getPartialDownloadBytes(filePath)
+      const offset = await received()
       // The final write can precede transport failure; SHA-256 remains authoritative.
       if (offset === totals.totalBytes) {
         return
@@ -69,7 +65,7 @@ export abstract class SpeechModelDownloadTransport extends SpeechModelHttpDownlo
           offset,
           totals
         )
-        const receivedBytes = this.getPartialDownloadBytes(filePath)
+        const receivedBytes = await received()
         if (receivedBytes === totals.totalBytes) {
           return
         }
@@ -89,10 +85,10 @@ export abstract class SpeechModelDownloadTransport extends SpeechModelHttpDownlo
         incompleteResponse.retryable = true
         throw incompleteResponse
       } catch (err) {
-        if (isAborted() || signal.aborted || err instanceof SpeechModelWriterCloseTimeoutError) {
+        if (isAborted() || signal.aborted) {
           throw err
         }
-        const receivedBytes = this.getPartialDownloadBytes(filePath)
+        const receivedBytes = await received()
         if (receivedBytes === totals.totalBytes) {
           return
         }

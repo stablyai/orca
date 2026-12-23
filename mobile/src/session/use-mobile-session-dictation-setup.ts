@@ -1,11 +1,12 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { AppState } from 'react-native'
-import { useFocusEffect } from 'expo-router'
+import { DictationSetupPollController } from '../dictation/dictation-setup-poll-controller'
 import { usePhoneDictationReady } from '../hooks/use-phone-dictation-ready'
 import {
   dictationMicHidden,
   dictationNeedsSetup,
-  fetchDictationSetup
+  fetchDictationSetup,
+  isModelInFlight
 } from '../dictation/mobile-dictation-setup'
 import type { MobileSessionFeedbackCapabilitiesModel } from './use-mobile-session-feedback-capabilities'
 import type { DictationTerm } from '../../../src/shared/speech/dictation/dictation-dictionary'
@@ -22,13 +23,15 @@ export function useMobileSessionDictationSetup(
     | 'client'
     | 'connState'
     | 'worktreeId'
+    | 'showDictationSetup'
     | 'setShowDictationSetup'
     | 'setDictationMode'
     | 'setDictationEnabled'
-  >
+  >,
+  inFront: boolean
 ) {
   const { client, connState, worktreeId, setShowDictationSetup, setDictationMode } = scope
-  const { setDictationEnabled } = scope
+  const { setDictationEnabled, showDictationSetup } = scope
   // The phone's own recognizer needs no computer setup, and chat inserts its words on the phone.
   const phoneDictation = usePhoneDictationReady()
   // The host's filler switch and this worktree's terms, kept from its last setup read; fillers on until one says otherwise.
@@ -41,11 +44,11 @@ export function useMobileSessionDictationSetup(
   const dictationNeedsSetupRef = useRef(false)
 
   const dictationSettingsReadRef = useRef(0)
-  const refreshDictationMode = useCallback(async () => {
+  const preparing = useRef(false)
+  const readSetup = useCallback(async () => {
     const read = ++dictationSettingsReadRef.current
-    void phoneDictation.refresh()
     if (!client || connState !== 'connected') {
-      return
+      return false
     }
     try {
       const setup = await fetchDictationSetup(client, worktreeId)
@@ -56,34 +59,49 @@ export function useMobileSessionDictationSetup(
         setSilenceSeconds(stopAfterSilenceSeconds(setup))
         setDictationEnabled(!dictationMicHidden(setup))
         dictationNeedsSetupRef.current = dictationNeedsSetup(setup)
+        // Refresh the mic gate until the selected import or download finishes.
+        preparing.current =
+          setup.enabled !== false &&
+          setup.models.some((m) => m.id === setup.selectedModelId && isModelInFlight(m))
+        return preparing.current
       }
     } catch {
       // Keep the last settings when an older host cannot report them.
     }
-  }, [client, connState, phoneDictation.refresh, setDictationEnabled, setDictationMode, worktreeId])
+    return undefined
+  }, [client, connState, setDictationEnabled, setDictationMode, worktreeId])
 
-  // The sheet may have changed host setup: let the host judge taps until the fresh read lands.
+  // Preserve a pending mic gate until the post-sheet refresh.
   const closeDictationSetup = useCallback(() => {
     setShowDictationSetup(false)
-    dictationNeedsSetupRef.current = false
-    void refreshDictationMode()
-  }, [refreshDictationMode, setShowDictationSetup])
+    dictationNeedsSetupRef.current = preparing.current
+  }, [setShowDictationSetup])
 
-  useFocusEffect(
-    useCallback(() => {
-      void refreshDictationMode()
-      const subscription = AppState.addEventListener('change', (state) => {
-        if (state === 'active') {
-          void refreshDictationMode()
-        }
-      })
-      return () => {
-        // Late replies from a retired connection or focus must not rebind the mic.
-        dictationSettingsReadRef.current += 1
-        subscription.remove()
+  useEffect(() => {
+    // The setup sheet runs its own poller.
+    if (!inFront || showDictationSetup) {
+      return
+    }
+    const poller = new DictationSetupPollController(readSetup, 1_500)
+    poller.setPolling(preparing.current)
+    poller.setVisible(true)
+    const foreground = (active: boolean) => {
+      if (active) {
+        void phoneDictation.refresh()
       }
-    }, [refreshDictationMode])
-  )
+      poller.setForeground(active)
+    }
+    foreground(AppState.currentState === null || AppState.currentState === 'active')
+    const subscription = AppState.addEventListener('change', (state) =>
+      foreground(state === 'active')
+    )
+    return () => {
+      // Late replies from a retired connection or focus must not rebind the mic.
+      dictationSettingsReadRef.current += 1
+      poller.dispose()
+      subscription.remove()
+    }
+  }, [inFront, phoneDictation.refresh, readSetup, showDictationSetup])
 
   return {
     phoneDictation,
@@ -91,7 +109,6 @@ export function useMobileSessionDictationSetup(
     dictationTerms,
     silenceSeconds,
     dictationNeedsSetupRef,
-    closeDictationSetup,
-    refreshDictationMode
+    closeDictationSetup
   }
 }

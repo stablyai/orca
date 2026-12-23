@@ -245,7 +245,11 @@ export async function setDictationConfig(
 }
 
 export function isModelInFlight(model: MobileSpeechModel): boolean {
-  return model.status === 'downloading' || model.status === 'extracting'
+  return (
+    model.status === 'downloading' ||
+    model.status === 'extracting' ||
+    (model.status === 'not-downloaded' && model.restoring === true)
+  )
 }
 
 // Hide the mic only when dictation was turned off with a model chosen; with none chosen a tap explains setup.
@@ -295,5 +299,6 @@ export function dictationModelRowAction(
   if (model.provider === 'openai') {
     return 'needs-api-key'
   }
-  return isModelInFlight(model) ? 'downloading' : 'download'
+  // Continue polling a slow restore even after a manual download becomes available.
+  return model.status !== 'not-downloaded' && isModelInFlight(model) ? 'downloading' : 'download'
 }

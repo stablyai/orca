@@ -12,10 +12,6 @@ import {
 } from './speech-model-download-response'
 import type { HttpStatusError } from '../network/transient-download-error'
 
-const WRITER_CLOSE_GRACE_MS = 5_000
-
-export class SpeechModelWriterCloseTimeoutError extends Error {}
-
 export abstract class SpeechModelHttpDownload {
   constructor(private readonly openRequest: OpenSpeechDownloadRequest) {}
 
@@ -100,19 +96,7 @@ export abstract class SpeechModelHttpDownload {
         cleanupRequestListeners()
         // Windows can refuse to remove or reopen staging until the write handle has closed.
         if (writer && !writer.closed) {
-          const deadline = setTimeout(
-            () =>
-              reject(
-                new SpeechModelWriterCloseTimeoutError(
-                  'Timed out closing the speech model staging file'
-                )
-              ),
-            WRITER_CLOSE_GRACE_MS
-          )
-          writer.once('close', () => {
-            clearTimeout(deadline)
-            reject(error)
-          })
+          writer.once('close', () => reject(error))
           writer.destroy()
           return
         }
@@ -239,6 +223,9 @@ export abstract class SpeechModelHttpDownload {
           response.off('data', onResponseData)
         }
         const onResponseData = (chunk: Buffer): void => {
+          if (settled) {
+            return
+          }
           resetIdleTimeout()
           if (isAborted()) {
             request?.abort()
