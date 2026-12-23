@@ -167,7 +167,7 @@ internal object LiveAlertNotificationFactory {
     builder
       .setOngoing(true)
       .setDeleteIntent(serviceIntent(context, LiveAgentService.ACTION_DISMISSED, REQUEST_DELETE))
-      .addAction(hideAction(context))
+      .addAction(hideAction(context, payload.hideLabel))
     if (Build.VERSION.SDK_INT >= 31) {
       builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
     }
@@ -189,10 +189,11 @@ internal object LiveAlertNotificationFactory {
 
   // A monochrome vector, not the launcher icon: notification_icon.png is pure black on
   // transparent, and ColorOS 17 renders it as an invisible black glyph on its dark card.
-  private fun hideAction(context: Context): Notification.Action =
+  private fun hideAction(context: Context, label: String?): Notification.Action =
     Notification.Action.Builder(
       Icon.createWithResource(context, R.drawable.orca_live_alerts_hide),
-      "Hide",
+      // Localized by TypeScript with the rest of the card's copy; English when absent.
+      label ?: "Hide",
       serviceIntent(context, LiveAgentService.ACTION_HIDE, REQUEST_HIDE)
     ).build()
 

@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 
 /**
@@ -27,12 +28,15 @@ class LiveAgentService : Service() {
    * When the controller last drove this session. A foreground-service notification is exempt from
    * the platform's REASON_TIMEOUT cancellation, so the builder timeout cannot remove this card: the
    * service checks this deadline itself and ends the session when JavaScript goes quiet.
+   *
+   * Read from the same uptime clock as the tick that checks it: wall time keeps counting through
+   * deep sleep, so a sleeping device would look like a dead controller on the first tick after wake.
    */
   @Volatile private var lastHeartbeatAt = 0L
   private val tick =
     object : Runnable {
       override fun run() {
-        if (LiveAlertLifetime.serviceExpired(lastHeartbeatAt, System.currentTimeMillis())) {
+        if (LiveAlertLifetime.serviceExpired(lastHeartbeatAt, nowUptime())) {
           Log.w(TAG, "fgs=stale heartbeat")
           finish(null)
           return
@@ -47,7 +51,9 @@ class LiveAgentService : Service() {
   override fun onCreate() {
     super.onCreate()
     LiveAlertBridge.attachService(this)
-    LiveAlertNotificationFactory.ensureChannel(this)
+    // Not ensureChannel: the module created this channel with the UI language's name and
+    // description, and createNotificationChannel overwrites both. A waiting card can stay
+    // unchanged for its whole life, so the service would never restore the translation.
   }
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -74,19 +80,23 @@ class LiveAgentService : Service() {
 
   /** The controller is still driving this session; keeps [tick] from ending it as stale. */
   internal fun heartbeat() {
-    lastHeartbeatAt = System.currentTimeMillis()
+    lastHeartbeatAt = nowUptime()
   }
 
-  /** Posts or updates the notification; the first call moves the service to the foreground. */
-  internal fun show(payload: LiveAlertPayload) {
+  /**
+   * Posts or updates the notification; the first call moves the service to the foreground.
+   * False means the card is posted without the service, so the caller must arm its retry.
+   */
+  internal fun show(payload: LiveAlertPayload): Boolean {
     heartbeat()
     val notification = LiveAlertNotificationFactory.build(this, payload)
     if (foreground) {
       notificationManager()?.notify(LiveAlertNotificationFactory.NOTIFICATION_ID, notification)
     } else if (!startInForeground(notification)) {
-      return
+      return false
     }
     logPhase(payload, notification)
+    return true
   }
 
   /** Ends the session: the notification becomes [finalPayload] when given, else it is removed. */
@@ -163,7 +173,7 @@ class LiveAgentService : Service() {
       return false
     }
     foreground = true
-    lastHeartbeatAt = System.currentTimeMillis()
+    lastHeartbeatAt = nowUptime()
     Log.i(TAG, "fgs=started type=connectedDevice sdk=${Build.VERSION.SDK_INT}")
     handler.removeCallbacks(tick)
     handler.postDelayed(tick, TICK_MS)
@@ -194,6 +204,9 @@ class LiveAgentService : Service() {
 
   private fun notificationManager(): NotificationManager? =
     getSystemService(NotificationManager::class.java)
+
+  // Monotonic awake time, the clock Handler.postDelayed schedules on, so sleep cannot expire a card.
+  private fun nowUptime(): Long = SystemClock.uptimeMillis()
 
   companion object {
     const val ACTION_SHOW = "expo.modules.orcalivealerts.SHOW"

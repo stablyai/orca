@@ -131,8 +131,9 @@ class OrcaLiveAlertsModule : Module() {
     LiveAlertBridge.latestPayload = payload
     val running = LiveAlertBridge.service
     if (running != null) {
-      running.show(payload)
-      return RESULT_FOREGROUND_SERVICE
+      // The service can fail to enter the foreground itself (startForeground throws), leaving an
+      // ordinary post that the platform may time out; report that so the controller retries.
+      return if (running.show(payload)) RESULT_FOREGROUND_SERVICE else RESULT_NOTIFICATION_ONLY
     }
     // Updates never call startForegroundService again; only the first post starts the service.
     val intent = Intent(context, LiveAgentService::class.java).setAction(LiveAgentService.ACTION_SHOW)

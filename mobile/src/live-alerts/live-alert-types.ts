@@ -46,6 +46,8 @@ export type LiveAlertPayload = {
   subText: string | null
   /** Status-bar chip text on Android 16+, 7 characters or fewer. */
   chipText: string | null
+  /** The Hide action's label; Android draws action titles, so it needs translating too. */
+  hideLabel: string | null
   startedAt: number
   /** Finished agents in the session; null until a session has 2+ agents. */
   progress: number | null

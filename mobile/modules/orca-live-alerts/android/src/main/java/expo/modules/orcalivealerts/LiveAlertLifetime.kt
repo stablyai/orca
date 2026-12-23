@@ -41,6 +41,10 @@ internal object LiveAlertLifetime {
    * (NotificationManagerService excludes FLAG_FOREGROUND_SERVICE), so the builder timeout never
    * removes the card the service owns. The service therefore needs its own deadline: the last
    * heartbeat is older than [SERVICE_STALE_MS] means JavaScript stopped driving the session.
+   *
+   * Both arguments must come from the same clock. `Handler.postDelayed` runs on uptime, which
+   * stops during deep sleep, so wall time would charge a sleeping device as controller failure
+   * and delete a healthy card on the first tick after wake.
    */
   fun serviceExpired(lastHeartbeatAt: Long, now: Long): Boolean =
     now - lastHeartbeatAt >= SERVICE_STALE_MS

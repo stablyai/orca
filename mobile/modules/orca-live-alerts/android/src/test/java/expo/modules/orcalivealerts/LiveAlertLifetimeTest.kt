@@ -36,6 +36,15 @@ class LiveAlertLifetimeTest {
   }
 
   @Test
+  fun `a sleeping device is not mistaken for a dead controller`() {
+    // The service measures with SystemClock.uptimeMillis, which stops during deep sleep, so a
+    // long sleep adds nothing to the elapsed value. Wall time would have expired the card.
+    val beat = 1_000_000L
+    val awakeAfterSleep = beat + 3_000L
+    assertFalse(LiveAlertLifetime.serviceExpired(beat, awakeAfterSleep))
+  }
+
+  @Test
   fun `the start sweep cancels a stale ongoing card and leaves a final one`() {
     assertTrue(LiveAlertLifetime.sweepsOnStartup(owned = false, notificationOngoing = true))
     // A final card owns its own timeout.

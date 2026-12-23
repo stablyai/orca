@@ -10556,7 +10556,9 @@
       "batteryHint": "Some phones pause apps in the background. Set Orca’s battery usage to Unrestricted so the status keeps updating.",
       "batterySettings": "Battery settings",
       "oemHintOnePlus": "OxygenOS and ColorOS keep their own “Show Live Updates on Live Alerts” switch, off by default. Turn it on so the floating Live Alert shows.",
-      "oemHintSamsung": "One UI has its own Live notifications switch, off by default. Turn it on so the Live notification shows in the Now bar."
+      "oemHintSamsung": "One UI has its own Live notifications switch, off by default. Turn it on so the Live notification shows in the Now bar.",
+      "saveFailed": "Couldn’t save the setting. Try again.",
+      "retry": "Retry"
     },
     "channel": {
       "name": "Live agent activity",
@@ -10638,6 +10640,9 @@
       "webSearch": "web search",
       "repeatedCall": "repeated call",
       "subagent": "subagent"
+    },
+    "action": {
+      "hide": "Hide"
     }
   }
 }
