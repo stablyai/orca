@@ -61,8 +61,8 @@ function purgedPublisherMatcher(
   }
 }
 
-/** Hosts named by restored ownership or live/stamped surfaces under a folder workspace. */
-function collectFolderSurfaceOwners(s: AppState, workspaceId: string): ExecutionHostId[] {
+/** Hosts named by live/stamped surfaces under a workspace. */
+export function collectWorkspaceSurfaceOwners(s: AppState, workspaceId: string): ExecutionHostId[] {
   const hosts = new Set<ExecutionHostId>()
   const add = (hostId: string | null | undefined): void => {
     const parsed = parseExecutionHostId(hostId)
@@ -70,7 +70,6 @@ function collectFolderSurfaceOwners(s: AppState, workspaceId: string): Execution
       hosts.add(parsed.id)
     }
   }
-  add(s.restoredRuntimeHostIdByWorkspaceSessionKey?.[workspaceId])
   for (const tab of s.unifiedTabsByWorktree?.[workspaceId] ?? []) {
     const pages =
       tab.contentType === 'browser' ? (s.browserPagesByWorkspace?.[tab.entityId] ?? []) : []
@@ -136,7 +135,13 @@ function resolvePurgedPublishers(
       })
     // Why surface owners during purge: a surviving host's folder row may not have hydrated yet.
     if (purgedHosts.size > 0) {
-      hosts.push(...collectFolderSurfaceOwners(s, workspaceId))
+      const restored = parseExecutionHostId(
+        s.restoredRuntimeHostIdByWorkspaceSessionKey?.[workspaceId]
+      )
+      hosts.push(
+        ...(restored ? [restored.id] : []),
+        ...collectWorkspaceSurfaceOwners(s, workspaceId)
+      )
     }
     return {
       survivors: [...new Set(hosts)].filter((hostId) => !purgedHosts.has(hostId)),
