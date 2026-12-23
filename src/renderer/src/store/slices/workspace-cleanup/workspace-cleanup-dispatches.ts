@@ -1,3 +1,5 @@
+import { resolveTerminalPtyOwner } from '@/lib/workspace/ownership/terminal-worktree-route'
+import { parseRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import type { AppState } from '../../types'
 import {
   findIndexedWorktrees,
@@ -142,6 +144,14 @@ export function resolveDispatchOwner(
     }
     if (!local && !possible.has(producer)) {
       return undefined
+    }
+    const remote = parseRemoteRuntimePtyId(ptyId)
+    if (remote?.environmentId === null && remote.handle.trim() && possible.size === 1) {
+      // Legacy IDs follow the same unambiguous owner as terminal retirement.
+      const owner = resolveTerminalPtyOwner(state, worktreeId, 'spawn')
+      if (owner.kind === 'runtime' && possible.has(toRuntimeExecutionHostId(owner.environmentId))) {
+        return { hosts: possible }
+      }
     }
     return { hosts: possible.size ? possible : owners, unresolved: true }
   }

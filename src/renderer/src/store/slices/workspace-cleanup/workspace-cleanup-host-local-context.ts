@@ -58,11 +58,12 @@ export type WorkspaceCleanupLocalContextIndex = {
 
 export function indexCleanupCandidateHosts(
   candidates: readonly WorkspaceCleanupCandidate[],
-  candidateHostsByWorktreeId: Map<string, Set<ExecutionHostId>>
+  candidateHostsByWorktreeId: Map<string, Set<ExecutionHostId>>,
+  hostFor: typeof resolveWorkspaceCleanupRemovalHostId = resolveWorkspaceCleanupRemovalHostId
 ): void {
   for (const candidate of candidates) {
     const hosts = candidateHostsByWorktreeId.get(candidate.worktreeId) ?? new Set<ExecutionHostId>()
-    const host = resolveWorkspaceCleanupRemovalHostId(candidate)
+    const host = hostFor(candidate)
     if (host) {
       hosts.add(host)
     }
@@ -75,7 +76,11 @@ export function buildWorkspaceCleanupLocalContextIndex(
   state: AppState
 ): WorkspaceCleanupLocalContextIndex {
   const candidateHostsByWorktreeId = new Map<string, Set<ExecutionHostId>>()
-  indexCleanupCandidateHosts(candidates, candidateHostsByWorktreeId)
+  indexCleanupCandidateHosts(
+    candidates,
+    candidateHostsByWorktreeId,
+    getWorkspaceCleanupCandidateHostId
+  )
 
   const openFilesByWorktreeId = new Map<string, AppState['openFiles']>()
   for (const file of state.openFiles ?? []) {
