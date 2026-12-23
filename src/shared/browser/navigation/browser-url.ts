@@ -6,6 +6,7 @@ import {
   classifySchemeLessDomainPortAddress,
   isTypedNumberPair,
   isValidDnsName,
+  defaultLocalNavigationUrl,
   normalizeCertificateHostname
 } from './scheme-less-host-port'
 import { isSearchableUnknownSchemeInput } from './unknown-scheme-search'
@@ -28,7 +29,7 @@ const MIXED_SCRIPT_TLD =
 const LOOKS_LIKE_URL_PATTERN = /^[^\s]+\.[a-z]{2,}(\/.*)?$/i
 // Single-label internal hosts with an explicit path, query, or fragment (e.g. intranet/docs?token=x, go/design) must navigate rather than leak to search; a bare `?` or `#` (why?, c#) stays a search.
 const SINGLE_LABEL_HOST_URL_PATTERN =
-  /^(?=[a-z0-9-]{0,62}[a-z])[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\/.*|\?[^\s]+|#[^\s]+)$/i
+  /^(?=[a-z0-9_-]{0,62}[a-z])[a-z0-9](?:[a-z0-9_-]{0,61}[a-z0-9])?(?:\/.*|\?[^\s]+|#[^\s]+)$/i
 
 // Bare 2-3 part numbers (2.5, 1.2.3) are queries as in Chrome, not IPv4 shorthand (2.0.0.5); 127.x loopback shorthand still navigates.
 const SHORT_DOTTED_NUMBER_PATTERN = /^(?!127\.)\d+\.\d+(?:\.\d+)?$/
@@ -300,12 +301,8 @@ export function resolveBrowserNavigationTarget(
           (URL_COMPONENT.test(trimmed) ||
             !(INVALID_BARE_HOST.test(withScheme.hostname) || MIXED_SCRIPT_TLD.test(trimmed))))
       ) {
-        const hostname = normalizeCertificateHostname(withScheme.hostname)
-        const url =
-          isValidDnsName(hostname) && isHttpDefaultLocalHostname(hostname)
-            ? new URL(`http://${trimmed}`).toString()
-            : withScheme.toString()
-        return { url, isSearch: false }
+        const url = defaultLocalNavigationUrl(trimmed, withScheme)
+        return { url: url.toString(), isSearch: false }
       }
     } catch {
       // Not a valid URL even with https:// prefix

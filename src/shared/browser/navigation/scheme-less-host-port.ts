@@ -6,20 +6,33 @@ export function normalizeCertificateHostname(hostname: string): string {
   return unbracketed.endsWith('.') ? unbracketed.slice(0, -1) : unbracketed
 }
 
-const DNS_LABEL_PATTERN = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/
 const INTERNAL_HOST_LABEL_PATTERN = /^[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?$/
 
-function isValidHostName(name: string, labelPattern: RegExp): boolean {
+function isValidNavigationHostname(name: string): boolean {
   if (name.length === 0 || name.length > 253) {
     return false
   }
   return name
     .split('.')
-    .every((label) => label.length > 0 && label.length <= 63 && labelPattern.test(label))
+    .every(
+      (label) => label.length > 0 && label.length <= 63 && INTERNAL_HOST_LABEL_PATTERN.test(label)
+    )
 }
 
 export function isValidDnsName(name: string): boolean {
-  return isValidHostName(name, DNS_LABEL_PATTERN)
+  return !name.includes('_') && isValidNavigationHostname(name)
+}
+
+export function defaultLocalNavigationUrl(input: string, https: URL): URL {
+  const host = normalizeCertificateHostname(https.hostname)
+  // Keep the stricter host rule for addresses containing user information.
+  const validHost = https.username || https.password ? isValidDnsName : isValidNavigationHostname
+  if (!isHttpDefaultLocalHostname(host) || !validHost(host)) {
+    return https
+  }
+  // The HTTPS parser drops an explicit port 443. Check it on the HTTP candidate.
+  const local = new URL(`http://${input}`)
+  return local.port === '443' ? https : local
 }
 
 // Schemes whose `scheme:digits` form is a real URI (tel:911) or must stay rejected (javascript:1), never a host.
@@ -81,8 +94,7 @@ export function classifySchemeLessDomainPortAddress(
   try {
     const url = new URL(`https://${input}`)
     const hostname = normalizeCertificateHostname(url.hostname)
-    // Internal names such as my_service or my_app.local can contain underscores.
-    if (!isValidHostName(hostname, INTERNAL_HOST_LABEL_PATTERN)) {
+    if (!isValidNavigationHostname(hostname)) {
       return null
     }
     // A single-label name is never a public host (dev servers, NAS, intranet boxes). Check the raw parsed
