@@ -5,6 +5,7 @@ import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { NATIVE_CHAT_RESUME_SETTING_SECTION_ID } from './native-chat-resume-setting-target'
 import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_SETTING_SECTION_ID } from './native-chat-usage-limit-continue-setting-target'
+import { getNativeChatSendShortcutLabel } from '@/lib/keyboard/native-chat-send-shortcut-label'
 import { getChatBehaviorCompactionEntries } from './chat-behavior-compaction-search'
 
 export const getChatBehaviorTitle = (t: Translate = translate): string =>
@@ -83,6 +84,26 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
       ...translateSearchKeyword(
         'components.settings.nativeChat.claudeArtifactToolSearchTokens',
         'tokens'
+      )
+    ]
+  },
+  sendShortcut: {
+    targetSectionId: 'chat-send-shortcut',
+    title: translate('components.settings.nativeChat.sendShortcutTitle', 'Send messages with'),
+    description: translate(
+      'components.settings.nativeChat.sendShortcutCopy',
+      'Choose {{shortcut}} to add new lines with Enter.',
+      { shortcut: getNativeChatSendShortcutLabel('mod-enter') }
+    ),
+    keywords: [
+      ...translateSearchKeyword(
+        'components.settings.nativeChat.sendShortcutSearchNewLine',
+        'new line',
+        { aliases: ['newline', 'enter', 'return', 'cmd+enter', 'ctrl+enter', 'shift+enter'] }
+      ),
+      ...translateSearchKeyword(
+        'components.settings.nativeChat.sendShortcutSearchShortcut',
+        'keyboard shortcut'
       )
     ]
   },

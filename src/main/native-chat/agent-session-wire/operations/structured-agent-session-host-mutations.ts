@@ -17,7 +17,7 @@ import type {
   AgentSessionThreadGoalResult
 } from '../../../../shared/agent-session/thread-goals/agent-session-thread-goal-wire'
 import type { AgentSessionPromptRequest } from './structured-agent-session-turns-prompt'
-import { refuseThreadGoalUnsupported, threadGoalPlan } from './structured-agent-session-thread-goal'
+import { prepareThreadGoalAgent, threadGoalPlan } from './structured-agent-session-thread-goal'
 import {
   mutateStructuredAgentSession,
   runStructuredAgentSessionMutation,
@@ -308,8 +308,7 @@ export async function changeStructuredAgentSessionThreadGoal(
       ),
     {
       goal: true,
-      beforeAgent: (record) =>
-        refuseThreadGoalUnsupported(context.deps.adapter, context.deps.agents, record?.provider)
+      beforeAgent: (record) => prepareThreadGoalAgent(context, params, record?.provider)
     }
   )
 }

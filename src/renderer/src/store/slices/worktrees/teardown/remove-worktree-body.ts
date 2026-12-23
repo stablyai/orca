@@ -40,6 +40,7 @@ import type { resolveWorktreeRemovalPreference } from './worktree-removal-prefer
 import { completePreservedBranchCleanup } from './complete-preserved-branch-cleanup'
 import { prepareWorktreeArchiveHookRemoval } from './archive-hook-warning-toast'
 import type { WorktreeSlice } from '../worktree-slice-contract'
+import type { WorktreeDeleteState } from './worktree-delete-state-types'
 import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
 import type { RemoveWorktreeResult } from '../../../../../../shared/worktree/create-types'
 
@@ -53,6 +54,7 @@ export type AdmittedWorktreeRemoval = Pick<
   options: Parameters<WorktreeSlice['removeWorktree']>[2]
   policy: ReturnType<typeof resolveWorktreeRemovalPreference>
   deleteStateKey: string
+  deleteMark: WorktreeDeleteState
 }
 
 export type CompleteWorktreeRemoval = (
@@ -72,9 +74,9 @@ export function createCompleteWorktreeRemoval(
     hostId,
     removalGenerationGuard,
     sameIdSurvivingHostId,
+    deleteMark,
     deleteStateKey
   }) => {
-    const deleteMark = get().deleteStateByWorktreeId[deleteStateKey]
     const repoId = getRepoIdFromWorktreeId(worktreeId)
     // forget-local touches no remote/archive hooks; read current trust so concurrent same-repo deletes share one approval.
     const archiveHook = await prepareWorktreeArchiveHookRemoval(
@@ -100,7 +102,7 @@ export function createCompleteWorktreeRemoval(
       resolveSameIdSurvivingHostId(get(), worktreeId, hostId ?? null) !== null
     const original =
       paired && hasTwin()
-        ? await capturePairedRemoval(target, requiredExecutionHostId, worktreeId)
+        ? await capturePairedRemoval(target, requiredExecutionHostId, worktreeId, get)
         : undefined
     const proof = original?.proof
     if (!policy.forgetLocalOnly) {
