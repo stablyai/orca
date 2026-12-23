@@ -5,7 +5,7 @@ import { runProcess } from '@orca/process-host'
 import { cloneMacTree } from '../../../filesystem/macos-tree-clone'
 import { rm } from '../../../filesystem/asar-transparent-fs'
 import { bunAotSqliteLibraryPath } from '../../../../shared/runtime/bun-aot-sqlite-library'
-import { resolveDesktopBunAotRuntimePath } from '../../../../shared/runtime/desktop-bun-aot-runtime'
+import { resolveStagedHelperBunAotRuntimePath } from '../../../../shared/runtime/desktop-bun-aot-runtime'
 import { buildOrcaInternalChildArgs } from '../../../../shared/runtime/orcad-internal-child'
 import { DAEMON_V8_FLAGS } from '../../launch/daemon-launched-child-spawn'
 import { ensurePrivateDirAsync } from '../../endpoint/publication/daemon-private-file-modes'
@@ -43,7 +43,7 @@ export function isMacBunAotDaemonBundled(): boolean {
     // Intel Macs take seconds longer to verify a new copy, so their first launch would be slower.
     process.arch === 'arm64' &&
     Boolean(process.resourcesPath) &&
-    resolveDesktopBunAotRuntimePath() ===
+    resolveStagedHelperBunAotRuntimePath('macos-daemon') ===
       join(process.resourcesPath, 'runtime', 'bun-aot', 'orca-runtime')
   )
 }
