@@ -181,3 +181,36 @@ it.each(['end', 'error', 'close'])(
     ).rejects.toThrow(/ended|closed|lost output/)
   }
 )
+
+it('stops one ended terminal from cutting off the others again on a host that closes shared streams', async () => {
+  replaceRuntimeEnvironmentRevisions([{ id: 'server', createdAt: 1 }])
+  const streams: RecordedRuntimeSubscriptionCallbacks[] = []
+  stubRuntimeEnvironmentBridge({
+    subscribe: async (_args: unknown, callbacks: RecordedRuntimeSubscriptionCallbacks) => {
+      streams.push(callbacks)
+      callbacks.onResponse({ ok: true, result: { type: 'ready' } })
+      return { unsubscribe() {}, sendBinary() {} }
+    }
+  })
+  const heard: string[] = []
+  const watch = (terminal: string) =>
+    subscribeToRuntimeTerminalData(toRemoteRuntimePtyId(terminal, 'server'), 'observer', () => {}, {
+      onEnd: () => heard.push(`${terminal} ended`),
+      onTransportClose: ({ recoverable }) => heard.push(`${terminal} cut ${recoverable}`)
+    })
+  const endOneTerminal = (stream: RecordedRuntimeSubscriptionCallbacks, streamId: number) => {
+    stream.onResponse({ ok: true, result: { type: 'end', streamId } })
+    stream.onError?.({ code: 'shared_terminal_stream_cut', message: 'closed' })
+    stream.onClose?.()
+  }
+  await watch('ended')
+  await watch('live')
+  endOneTerminal(streams[0]!, 1)
+  expect(heard).toEqual(['ended ended', 'live cut true'])
+
+  await watch('live')
+  await watch('ended')
+  // 77: an older relay renumbered the id.
+  endOneTerminal(streams.at(-1)!, 77)
+  expect(heard).toEqual(['ended ended', 'live cut true', 'ended ended'])
+})

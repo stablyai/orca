@@ -4,6 +4,9 @@ export function parseTerminalStreamEndVerdict(value: unknown): TerminalStreamEnd
   return value === 'exited' ? 'exited' : 'unverifiable'
 }
 
+/** An older host closed a channel its terminals shared because one of them ended. */
+export const SHARED_TERMINAL_STREAM_CUT_CODE = 'shared_terminal_stream_cut'
+
 type TerminalStreamEnd = { type: 'end'; streamId: number; verdict?: unknown }
 
 /** One terminal's `end`, on a request that carries many. */

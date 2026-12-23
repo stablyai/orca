@@ -81,7 +81,10 @@ export abstract class RemoteRuntimeTerminalResponseController extends RemoteRunt
     if (!('streamId' in event) || typeof event.streamId !== 'number') {
       return
     }
-    const stream = this.streams.get(event.streamId)
+    // An older relay renumbers events of an older host's stream.
+    const stream = this.soleTerminal
+      ? this.streams.values().next().value
+      : this.streams.get(event.streamId)
     if (!stream) {
       return
     }
@@ -129,7 +132,7 @@ export abstract class RemoteRuntimeTerminalResponseController extends RemoteRunt
         stream,
         translate('auto.runtime.remoteTerminal.streamEnded', 'Remote terminal stream ended.')
       )
-      this.streams.delete(event.streamId)
+      this.streams.delete(stream.streamId)
       if (stream.capacityRejected) {
         if (stream.callbacks.onTransportClose) {
           stream.callbacks.onTransportClose({ recoverable: true, retryWithBackoff: true })

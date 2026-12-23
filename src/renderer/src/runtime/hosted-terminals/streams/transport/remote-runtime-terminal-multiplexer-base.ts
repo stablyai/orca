@@ -1,6 +1,7 @@
 import type { RuntimeRpcResponse } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { pairingEnvironmentId } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { isRecoverableRemoteRuntimeConnectionError } from '../../../../../../shared/remote-runtime/remote-runtime-client-error-classification'
+import { SHARED_TERMINAL_STREAM_CUT_CODE } from '../../../../../../shared/terminal/stream/terminal-stream-end-verdict'
 import {
   encodeTerminalStreamFrame,
   type TerminalStreamOpcode
@@ -44,7 +45,10 @@ export abstract class RemoteRuntimeTerminalMultiplexerBase {
     private readonly releaseIfCurrent: (
       environmentId: string,
       multiplexer: RemoteRuntimeTerminalMultiplexerBase
-    ) => void
+    ) => void,
+    /** Set when this carries one terminal only (see the registry). */
+    protected readonly soleTerminal = false,
+    private readonly onSharedStreamCut?: (environmentId: string) => void
   ) {
     this.pairingId = pairingEnvironmentId(environmentId)
     this.registration = getRuntimeEnvironmentRegistration(this.pairingId)
@@ -125,7 +129,10 @@ export abstract class RemoteRuntimeTerminalMultiplexerBase {
             onResponse: (response) => this.handleResponse(response),
             onBinary: (bytes) => this.handleBinary(bytes),
             onError: (error) => {
-              if (isRecoverableRemoteRuntimeConnectionError(error)) {
+              if (error.code === SHARED_TERMINAL_STREAM_CUT_CODE) {
+                this.onSharedStreamCut?.(this.environmentId)
+                this.handleClose(error.message)
+              } else if (isRecoverableRemoteRuntimeConnectionError(error)) {
                 this.handleClose(error.message)
               } else {
                 this.failConnection(Object.assign(new Error(error.message), { code: error.code }))

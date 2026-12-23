@@ -1,4 +1,4 @@
-import type { RemoteRuntimeClientError } from '../remote-runtime-client-error'
+import { RemoteRuntimeClientError } from '../remote-runtime-client-error'
 import { releaseRemoteRuntimePreparedRequest } from '../requests/remote-runtime-prepared-request-admission'
 import { remoteRuntimeUnavailableError } from '../requests/remote-runtime-request-frames'
 import type { RuntimeRpcResponse } from '../rpc/runtime-rpc-envelope'
@@ -8,7 +8,10 @@ import type {
   SharedControlReadyWaiter
 } from './remote-runtime-shared-control-types'
 import { getSubscriptionId, isEndResult } from './remote-runtime-shared-control-protocol'
-import { isTerminalStreamEnd } from '../../terminal/stream/terminal-stream-end-verdict'
+import {
+  isTerminalStreamEnd,
+  SHARED_TERMINAL_STREAM_CUT_CODE
+} from '../../terminal/stream/terminal-stream-end-verdict'
 import { tagRuntimeSubscriptionReplayResponse } from '../rpc/runtime-subscription-replay'
 
 export function rejectSharedControlPendingRequest(
@@ -136,9 +139,14 @@ export function handleSharedControlSubscriptionResponse(
   // A channel stream's error ended it on the host, which released its channel.
   if (response.ok && isEndResult(response.result)) {
     // An older host closed the whole channel for one terminal: the others must resubscribe.
-    const othersCut =
+    const cut =
       subscription.binaryChannel !== undefined && isTerminalStreamEnd(response.result)
-    finishSharedControlSubscription(subscriptions, subscription, othersCut)
+        ? new RemoteRuntimeClientError(
+            SHARED_TERMINAL_STREAM_CUT_CODE,
+            'Remote runtime connection closed.'
+          )
+        : undefined
+    finishSharedControlSubscription(subscriptions, subscription, cut !== undefined, cut)
   } else if (!response.ok && subscription.binaryChannel !== undefined) {
     finishSharedControlSubscription(subscriptions, subscription, true)
   }
