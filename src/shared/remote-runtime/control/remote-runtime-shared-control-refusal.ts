@@ -15,7 +15,7 @@ export function closeSharedControlAfterError(args: {
   closeSocket: (error: RemoteRuntimeClientError) => void
   markError: (message: string) => void
   isClosed: () => boolean
-  retry: () => void
+  retry: (terminal?: boolean) => void
   publishDiagnostics: () => void
 }): void {
   // Why current only: a racing close of a retired socket must not start a second recovery.
@@ -39,7 +39,10 @@ export function closeSharedControlAfterError(args: {
   }
   args.markError(error.message)
   if (!recovery) {
-    if (!channelRefusalEndsRetry(args.refused)) {
+    if (channelRefusalEndsRetry(args.refused)) {
+      // The next call opens again by contract; an old circuit must not hold that demand.
+      args.retry(true)
+    } else {
       args.retry()
     }
     args.publishDiagnostics()

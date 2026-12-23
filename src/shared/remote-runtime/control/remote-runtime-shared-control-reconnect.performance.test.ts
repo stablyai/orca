@@ -6,6 +6,7 @@ import type {
   AuthenticatedRuntimeChannelOpener
 } from './remote-runtime-authenticated-channel'
 import { remoteRuntimeUnavailableError } from '../requests/remote-runtime-request-frames'
+import { RemoteRuntimeClientError } from '../remote-runtime-client-error'
 import type { RemoteRuntimeSharedControlConnectionOptions } from './remote-runtime-shared-control-types'
 
 const pairing = {
@@ -33,6 +34,7 @@ function refusingHost() {
   let live: { events: AuthenticatedRuntimeChannelEvents; end: () => void } | null = null
   const host = {
     refuse: false,
+    terminal: false,
     dials,
     /** The ready socket drops; with refuse set, every later one is refused. */
     drop: (): number => {
@@ -42,6 +44,12 @@ function refusingHost() {
   }
   const opener: AuthenticatedRuntimeChannelOpener = (events) => {
     dials.push(performance.now())
+    if (host.terminal) {
+      return {
+        ok: false,
+        error: new RemoteRuntimeClientError('relay_one_link_off', 'Relay one-link is off')
+      }
+    }
     let state: 'connecting' | 'open' | 'closed' = 'connecting'
     const end = (): void => {
       if (state !== 'closed') {
@@ -296,5 +304,37 @@ it('a subscriber redialing from every onError still counts each failure, and the
   expect(circuitWarnings()).toHaveLength(1)
   // Ready and stable for 30 s, it closed the circuit.
   expect(connection.getDiagnostics()).toMatchObject({ state: 'ready', reconnectAttempt: 0 })
+  connection.close()
+})
+
+it('a terminal Relay refusal ends an open circuit so the next call opens at once', async () => {
+  const { host, opener } = refusingHost()
+  const connection = new RemoteRuntimeSharedControlConnection(pairing, {
+    environmentId: 'env-terminal-refusal',
+    binaryChannels: false,
+    openChannel: () => opener
+  })
+  const subscribed = connection.subscribe('session.watch', {}, 1_000, {
+    onResponse: () => {},
+    onError: () => {}
+  })
+  await vi.advanceTimersByTimeAsync(20)
+  await subscribed
+  host.refuse = true
+  host.drop()
+  await vi.advanceTimersByTimeAsync(2_500_000)
+  expect(connection.getDiagnostics().reconnectAttempt).toBeGreaterThanOrEqual(60)
+
+  host.terminal = true
+  const beforeTerminal = host.dials.length
+  await vi.advanceTimersByTimeAsync(300_004)
+  expect(host.dials).toHaveLength(beforeTerminal + 1)
+  expect(connection.getDiagnostics().reconnectAttempt).toBe(0)
+
+  const nextCallAt = performance.now()
+  void connection.request('session.ping', {}, 1_000).catch(() => {})
+  await vi.advanceTimersByTimeAsync(0)
+  expect(host.dials).toHaveLength(beforeTerminal + 2)
+  expect(host.dials.at(-1)).toBe(nextCallAt)
   connection.close()
 })

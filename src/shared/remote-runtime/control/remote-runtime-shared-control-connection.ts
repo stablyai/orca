@@ -221,7 +221,6 @@ export class RemoteRuntimeSharedControlConnection {
 
   private markAuthenticated(generation: number): void {
     this.state = 'ready'
-    // A retry a caller armed while this socket dialed must not outlive it (#58440).
     this.reconnect.clear()
     this.diagnostics.markReady()
     this.options.onReady?.()
@@ -275,7 +274,7 @@ export class RemoteRuntimeSharedControlConnection {
         this.closeSocket(error, { close: socketClose.failedClose(cause, refused) }),
       markError: (message) => this.diagnostics.markError(message),
       isClosed: () => this.state === 'closed',
-      retry: () => this.scheduleRetry(),
+      retry: (terminal) => (terminal ? this.reconnect.resetAttempt() : this.scheduleRetry()),
       publishDiagnostics: () => this.publishDiagnostics()
     })
   }
