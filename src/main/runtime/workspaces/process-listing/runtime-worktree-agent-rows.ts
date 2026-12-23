@@ -226,12 +226,11 @@ export function attachRuntimeWorktreeAgentRows(args: {
         continue
       }
       // A saved workspace ID can belong to more than one execution host.
-      const { record } = chatHost.deps.store.selectWritableRecord(sessionId)
-      if (!record) {
+      const location = chatHost.deps.store.recordLocation(sessionId)
+      if (!location) {
         continue
       }
-      const { workspaceId, executionHostId } = record.location
-      const summary = args.getSummary(workspaceId, executionHostId, 'exact')
+      const summary = args.getSummary(location.workspaceId, location.executionHostId, 'exact')
       if (
         !summary ||
         summary.botHome ||

@@ -86,17 +86,11 @@ function publishedBy(
   mode: ServerRowsMode,
   refreshing: Promise<RowsRefresh | undefined>
 ): Promise<'rows' | 'icons' | false> {
-  let restoring = false
   const id = host.environmentId
   const fence = relayHostFence(host.identity)
   // A snapshot poll may answer with the newer rows from either slot.
-  function atStart(slot: ServerRowsMode) {
-    const rows = serverRows.rows(id, fence, slot)
-    // Readers joining one fetch must agree on whether it withdrew the icons.
+  function atStart(slot: ServerRowsMode, rows = serverRows.rows(id, fence, slot)) {
     if (!rows || unconfirmed.has(rows)) {
-      if (rows && slot === mode) {
-        restoring = unconfirmed.get(rows) !== rows
-      }
       return () => false
     }
     const sentAt = serverRows.sentAt(id, fence, slot)
@@ -105,7 +99,8 @@ function publishedBy(
       serverRows.sentAt(id, fence, slot) === sentAt &&
       relayedChatRows(rows, false) !== rows
   }
-  const invalidate = atStart(mode)
+  const previous = serverRows.rows(id, fence, mode)
+  const invalidate = atStart(mode, previous)
   const other = serverRows.separateModeSlots
     ? atStart(mode === 'coarse' ? 'exact' : 'coarse')
     : null
@@ -119,9 +114,12 @@ function publishedBy(
       }
       const current = serverRows.rows(id, fence, mode)
       if (current) {
+        // The other slot can withdraw these icons while this read waits.
+        const hidden = previous && unconfirmed.get(previous)
         unconfirmed.delete(current)
         if (
-          restoring &&
+          hidden &&
+          hidden !== previous &&
           current.some(
             (row) => Array.isArray(row.emptyChatAgentTypes) && row.emptyChatAgentTypes.length > 0
           )

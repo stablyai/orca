@@ -20,9 +20,7 @@ export function watchEmptyChatRows(
   function update(id: string, summary?: AgentSessionStatusSummary) {
     const previous = visible.get(id)
     const shown =
-      summary && store.isSessionTabVisible(id)
-        ? (store.selectWritableRecord(id).record?.location ?? null)
-        : null
+      summary && store.isSessionTabVisible(id) ? (store.recordLocation(id) ?? null) : null
     if (!summary) {
       visible.delete(id)
     } else if (previous !== shown) {
