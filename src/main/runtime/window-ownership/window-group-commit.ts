@@ -64,7 +64,7 @@ export function ownerOfWorkspace(state: WindowOwnershipState, ws: WorkspaceIdent
 
 /** The landing rule for `tabIds` in a window as it is now. */
 export function landingIn(
-  state: WindowOwnershipState,
+  { state, ports }: GroupTransferContext,
   ws: WorkspaceIdentity,
   windowKey: string,
   layout: WorkspaceLayout,
@@ -77,26 +77,33 @@ export function landingIn(
     tabIds,
     {
       draws: (groupId) => ownerOfGroup(levels, ws, groupId) === windowKey,
-      activeGroupId: state.viewsByWindow.get(windowKey)?.split?.activeGroupId
+      activeGroupId:
+        windowKey === ownerOfWorkspace(state, ws)
+          ? ports.layout.activeGroupOfOwner?.(ws)
+          : state.viewsByWindow.get(windowKey)?.split?.activeGroupId
     },
     returnTo
   )
 }
 
-/** Marks a group that leaves its window as one of several splits, so it comes back as a split. */
-export function ownSplitOf(
+/**
+ * Where a strip moved as a whole goes back to. One already out keeps its address. Else it is a split of its
+ * own, named by its own id, if a strip beside it is still in its window or left as a split of its own.
+ */
+export function returnToOf(
   state: WindowOwnershipState,
   ws: WorkspaceIdentity,
   layout: WorkspaceLayout,
   groupId: string
 ): GroupWindowClaim['returnTo'] {
-  const owner = ownerOfWorkspace(state, ws)
-  const drawn = layout.groups.filter(
-    ({ id }) => ownerOfGroup(ownershipLevelsOf(state), ws, id) === owner
+  const windowOf = (id: string) => ownerOfGroup(ownershipLevelsOf(state), ws, id)
+  const addressOf = (id: string) =>
+    claimedGroupsOf(state, windowOf(id)).find((claim) => claim.groupId === id)?.returnTo
+  const isSplit = layout.groups.some(
+    ({ id }) =>
+      id !== groupId && (windowOf(id) === windowOf(groupId) || addressOf(id)?.groupId === id)
   )
-  return drawn.length > 1 && drawn.some(({ id }) => id === groupId)
-    ? { groupId, beforeTabId: null }
-    : undefined
+  return addressOf(groupId) ?? (isSplit ? { groupId, beforeTabId: null } : undefined)
 }
 
 export function claimedGroupsOf(

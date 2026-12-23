@@ -22,9 +22,9 @@ import {
   groupClaim,
   noClaimChange,
   ownerOfWorkspace,
-  ownSplitOf,
   quiesceTabs,
   reportQuiesceTabsFailure,
+  returnToOf,
   runCommit,
   showInFront,
   type Committed,
@@ -242,7 +242,7 @@ async function popOut(
   let groupId: string | undefined
   if (source.tabOrder.every((id) => tabIds.includes(id))) {
     groupId = source.id
-    const returnTo = ownSplitOf(ctx.state, ws, layout, source.id)
+    const returnTo = returnToOf(ctx.state, ws, layout, source.id)
     const claimed = await runCommit(ctx, ws, null, assign(source.id, returnTo), held, 'claim', {
       targetView: () => targetView(source.id),
       liveTarget: windowKey
