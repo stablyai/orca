@@ -91,18 +91,15 @@ function publishedBy(
   // A snapshot poll may answer with the newer rows from either slot.
   function atStart(slot: ServerRowsMode) {
     const rows = serverRows.rows(id, fence, slot)
-    const sentAt = rows && serverRows.sentAt(id, fence, slot)
-    return () => {
-      if (
-        !rows ||
-        unconfirmed.has(rows) ||
-        serverRows.rows(id, fence, slot) !== rows ||
-        serverRows.sentAt(id, fence, slot) !== sentAt
-      ) {
-        return false
-      }
-      return relayedChatRows(rows, false) !== rows
+    // Readers joining one fetch must agree on whether it withdrew the icons.
+    if (!rows || unconfirmed.has(rows)) {
+      return () => false
     }
+    const sentAt = serverRows.sentAt(id, fence, slot)
+    return () =>
+      serverRows.rows(id, fence, slot) === rows &&
+      serverRows.sentAt(id, fence, slot) === sentAt &&
+      relayedChatRows(rows, false) !== rows
   }
   const invalidate = atStart(mode)
   const other = serverRows.separateModeSlots

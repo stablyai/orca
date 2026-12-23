@@ -1,4 +1,5 @@
 import { composeWorktreeHostIdentity } from '../../../../src/shared/worktree/host-qualified-identity'
+import { areStructurallyEqual } from '../catalog/structural-equality'
 import type { Worktree } from '../workspace-list/workspace-list-types'
 
 type WorktreeRowIdentitySource = Pick<Worktree, 'worktreeId' | 'hostId'>
@@ -72,6 +73,36 @@ export function withoutEmptyChats(row: Worktree): Worktree {
   }
   const { emptyChatAgentTypes: _icons, ...held } = row
   return held
+}
+
+// A new snapshot can withdraw chats one render before the list itself is applied.
+export function confirmedChatRows(shown: readonly Worktree[], fresh: readonly Worktree[]) {
+  let next: Worktree[] | undefined
+  let byId: Map<string, Worktree> | undefined
+  for (let i = 0; i < shown.length; i++) {
+    const row = shown[i]
+    if (!row?.emptyChatAgentTypes?.length) {
+      continue
+    }
+    let current: Worktree | undefined = fresh[i]
+    if (!current || !isSameWorktreeRow(row, current)) {
+      if (!byId) {
+        byId = new Map()
+        for (const item of fresh) {
+          if (item.emptyChatAgentTypes?.length) {
+            byId.set(getWorktreeRowIdentity(item), item)
+          }
+        }
+      }
+      current = byId.get(getWorktreeRowIdentity(row))
+    }
+    const agents = current && emptyChatAgents(current)
+    if (!areStructurallyEqual(row.emptyChatAgentTypes, agents)) {
+      next ??= shown.slice()
+      next[i] = agents?.length ? { ...row, emptyChatAgentTypes: agents } : withoutEmptyChats(row)
+    }
+  }
+  return next ?? shown
 }
 
 export function applyWorktreeRowDisplayState(

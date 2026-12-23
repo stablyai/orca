@@ -29,12 +29,12 @@ export function useHostDisplayWorktrees(
   state: HostScreenState,
   hostPlatform: NodeJS.Platform | null,
   t: Translate,
-  catalog: Pick<HostWorktreeCatalog, 'localChatsLive' | 'serverChatsLive'>
+  catalog: Pick<HostWorktreeCatalog, 'localChatRows' | 'serverChatRows'>
 ) {
   const { serverWorkspaces } = state
   const connected = connState === 'connected'
-  const localLive = connected && catalog.localChatsLive && state.catalogError === null
-  const serversLive = connected && catalog.serverChatsLive
+  const localLive = connected && state.catalogError === null ? catalog.localChatRows : null
+  const serversLive = connected ? catalog.serverChatRows : null
   const hostLabelById = useMemo(
     () => withServerHosts(state.hostLabelById, serverWorkspaces.hosts, (host) => host.label),
     [state.hostLabelById, serverWorkspaces.hosts]
@@ -53,8 +53,8 @@ export function useHostDisplayWorktrees(
     const servers = serverWorkspaces.worktrees
     const worktrees = applyWorktreeRowDisplayState(
       [
-        ...(localLive ? base : base.map(withoutEmptyChats)),
-        ...(serversLive ? servers : servers.map(withoutEmptyChats))
+        ...(localLive ?? base.map(withoutEmptyChats)),
+        ...(serversLive ?? servers.map(withoutEmptyChats))
       ],
       state.sleptIds,
       state.optimisticActiveWorktreeIdentity

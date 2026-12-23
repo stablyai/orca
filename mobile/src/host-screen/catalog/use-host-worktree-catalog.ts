@@ -136,9 +136,8 @@ export function useHostWorktreeCatalog(args: {
   const discovery = useHostCatalogDiscovery(args, subscribed, relays, refreshing, catalog, servers)
   const { relayHostsSnapshot } = discovery
 
-  const connectedAt = client?.getLastConnectedAt() ?? null
-  const localChats = useAppliedChatRows(hostId, connectedAt, catalog, showNewWorktree)
-  const serverChats = useAppliedChatRows(hostId, connectedAt, servers)
+  const localChats = useAppliedChatRows(host, catalog, state.worktrees, showNewWorktree)
+  const serverChats = useAppliedChatRows(host, servers, state.serverWorkspaces.worktrees)
 
   // Set by a read the new-workspace sheet asked for; other reads wait for the sheet to close.
   const applyDuringModalRef = useRef(false)
@@ -334,8 +333,8 @@ export function useHostWorktreeCatalog(args: {
     revalidating: catalog.isRefetching && !catalog.isFetchedAfterMount,
     // When the shown rows were read, possibly at an earlier launch.
     readAt: catalog.data ? catalog.dataUpdatedAt : null,
-    localChatsLive: localChats.live,
-    serverChatsLive: serverChats.live,
+    localChatRows: localChats.rows,
+    serverChatRows: serverChats.rows,
     ...discovery
   }
 }
