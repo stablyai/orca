@@ -214,6 +214,33 @@ describe('a saved worktree Sleep cannot find', () => {
   })
 })
 
+describe("a chat's refusal", () => {
+  it('names the move after the most serious one', async () => {
+    const failed = (path: string, refusal: 'chat_running' | 'chat_released_this_run') => ({
+      ...slept(path),
+      chatFailed: true,
+      chatMoveRefusals: [refusal]
+    })
+    await expect(
+      sleep([failed('/a', 'chat_released_this_run'), failed('/b', 'chat_running')])
+    ).resolves.toEqual({ failedWorktreeIds: [id('/a'), id('/b')], pauseReason: 'chat_running' })
+    await expect(sleep([failed('/a', 'chat_released_this_run')])).resolves.toEqual(
+      refused('/a', 'chat_released_this_run')
+    )
+  })
+
+  it('lists the chats paused without proof', async () => {
+    const outcome = {
+      ...slept(repoPath),
+      receipts: [{ ...local, stoppedSessionIds: ['c1', 'c2'], unprovenSessionIds: ['c2'] }]
+    }
+    await expect(sleep([outcome])).resolves.toEqual({
+      failedWorktreeIds: [],
+      unprovenChatIds: ['c2']
+    })
+  })
+})
+
 describe('a project saved through a link', () => {
   it.skipIf(process.platform === 'win32')(
     'is skipped only once the real folder was paused in the same Sleep',
