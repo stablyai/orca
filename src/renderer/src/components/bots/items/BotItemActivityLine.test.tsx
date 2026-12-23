@@ -7,7 +7,7 @@ import type { BotItemEvent } from '../../../../../shared/bots/bot-items'
 import { fixtureCos } from '../../../component-fixtures/fixture-bot-panel'
 import { BotItemActivityList } from './BotItemActivityList'
 
-const chat = vi.hoisted(() => ({ says: null as string | null }))
+const chat = vi.hoisted((): { says: string | null } => ({ says: null }))
 vi.mock('./use-bot-item-comment-wait', () => ({ useBotItemCommentWait: () => chat.says }))
 afterEach(cleanup)
 
