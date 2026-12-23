@@ -249,8 +249,7 @@ export function renderWorktreeSectionHeaderRow(
                 'cursor-pointer',
               ctx.highlightedRevealRowKey === row.key &&
                 'rounded-md bg-worktree-sidebar-accent ring-1 ring-worktree-sidebar-ring/50',
-              (isDraggingThis || isDraggingThisProjectGroup) &&
-                'bg-accent/80 ring-1 ring-ring/40 shadow-md rounded-md scale-[1.01]',
+              (isDraggingThis || isDraggingThisProjectGroup) && 'opacity-50',
               headerWorkspaceStatus &&
                 ctx.dragOverStatus === headerWorkspaceStatus &&
                 'rounded-md bg-worktree-sidebar-accent ring-1 ring-worktree-sidebar-ring/40',

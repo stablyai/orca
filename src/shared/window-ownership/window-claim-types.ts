@@ -1,3 +1,4 @@
+import type { BotChatFold } from '../bots/bot-chat-tree'
 import { LOCAL_EXECUTION_HOST_ID, type ExecutionHostId } from '../execution-host/execution-host'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../workspace/identity/floating-workspace-id'
 import {
@@ -111,6 +112,13 @@ export type WindowOwnershipSnapshot = {
   readonly enclosingClaimByWorkspace?: Readonly<Record<string, WorkspaceIdentity>>
   /** Transient local old->new workspace ID pairs carried on an upgrade broadcast so renderers rekey selection before reconciling ownership. */
   readonly migratedLocalWorktreeIds?: readonly (readonly [string, string])[]
+  /** Transient: the folds of each window a move just took something from, so it arrives as it was. */
+  readonly foldsByWindow?: Readonly<Record<string, WindowFolds>>
+}
+
+export type WindowFolds = {
+  readonly collapsedGroups: string[]
+  readonly botChatFolds: Record<string, BotChatFold>
 }
 
 export type WorkspaceSplitWindow = Readonly<{

@@ -24,6 +24,7 @@ export {
   type Stage1WindowClaim,
   type WindowClaim,
   type WindowClaims,
+  type WindowFolds,
   type WindowOwnershipPayload,
   type WindowOwnershipSnapshot,
   type WindowOwnershipView,

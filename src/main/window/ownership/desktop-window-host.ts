@@ -1,8 +1,11 @@
 import type { KeybindingOverrides } from '../../../shared/keybindings/types'
 import {
   MAIN_WINDOW_KEY,
-  workspaceIdentityOf
+  workspaceIdentityOf,
+  type WindowFolds,
+  type WindowOwnershipSnapshot
 } from '../../../shared/window-ownership/window-claims'
+import { movedWorkspaces } from '../../../shared/window-ownership/window-ownership-snapshot-reader'
 import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
 import { isFloatingWorkspaceId } from '../../../shared/workspace/identity/floating-workspace-worktree'
 import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
@@ -13,6 +16,7 @@ import type {
   WindowOwnershipPersistencePort,
   WindowOwnershipWindowPort
 } from '../../runtime/window-ownership/window-ownership-ports'
+import { workspaceRefForClaim } from '../../runtime/window-ownership/window-ownership-validation'
 import {
   appWindowByKey,
   fullAppWindows,
@@ -21,7 +25,7 @@ import {
 } from '../app-window-registry'
 import { sendToAllFullWindows } from '../app-window-routing'
 import { appWindowList } from '../window-list/app-window-list-coordinator'
-import { carryOverMovedBotFolds, notifyLiveSecondaryWindowUI } from './bot-fold-carryover-sync'
+import { readWindowFolds } from './window-folds'
 import type { DesktopWindowOwnershipCore } from './desktop-window-ownership-core'
 import { installDesktopWindowOwnershipIpc } from './desktop-window-ownership-ipc'
 import { installFloatingDragRow } from './floating-drag-row-window'
@@ -80,6 +84,10 @@ export function createDesktopWindowHost(deps: DesktopWindowHostDeps): DesktopWin
     }
   }
 
+  // A window closes before its last move is broadcast.
+  const closedWindowFolds = new Map<string, WindowFolds>()
+  let owners: WindowOwnershipSnapshot['ownerByWorkspace'] = {}
+
   const ipc = installDesktopWindowOwnershipIpc({ core })
   const floatingRow = installFloatingDragRow()
   const dropHighlight = registerWindowDropHighlightIpc(core, floatingRow?.view)
@@ -132,8 +140,13 @@ export function createDesktopWindowHost(deps: DesktopWindowHostDeps): DesktopWin
           requestedBounds: request.bounds,
           nativeSettings,
           claims,
-          resolveBotSourceWindowKey: (claim) =>
-            core.ownerOf(workspaceIdentityOf(claim.hostId, claim.homeWorkspaceKey))
+          foldsAt: (claim) => {
+            const ref = workspaceRefForClaim(claim)
+            const windowKey = ref
+              ? core.ownerOf(workspaceIdentityOf(ref.hostId, ref.workspaceKey))
+              : MAIN_WINDOW_KEY
+            return readWindowFolds(windowKey, nativeSettings)
+          }
         })
         const label =
           titleOverride !== undefined ? titleOverride : (core.describeClaimsTitle?.(claims) ?? null)
@@ -169,6 +182,7 @@ export function createDesktopWindowHost(deps: DesktopWindowHostDeps): DesktopWin
       if (!entry) {
         return
       }
+      closedWindowFolds.set(windowKey, readWindowFolds(windowKey, nativeSettings))
       // Quiesce already flushed drafts before commit; destroy directly so no unload prompt can trap a released pop-out.
       bypassCloseKeys.add(windowKey)
       try {
@@ -196,6 +210,7 @@ export function createDesktopWindowHost(deps: DesktopWindowHostDeps): DesktopWin
           ...(repoId !== undefined ? { repoId } : {}),
           worktreeId,
           executionHostId: ref.hostId,
+          keepFolds: true,
           ...(options?.tabId ? { tabId: options.tabId } : {}),
           ...(options?.providesInitialSurface ? { providesInitialSurface: true } : {})
         })
@@ -207,21 +222,27 @@ export function createDesktopWindowHost(deps: DesktopWindowHostDeps): DesktopWin
     },
     broadcastChanged: (snapshot) => {
       dropHighlight.claimsChanged()
-      sendToAllFullWindows('ownership:changed', snapshot)
+      const left = new Set(
+        movedWorkspaces(owners, snapshot.ownerByWorkspace).map(({ from }) => from)
+      )
+      owners = snapshot.ownerByWorkspace
+      const foldsByWindow = Object.fromEntries(
+        [...left].map((key) => [
+          key,
+          closedWindowFolds.get(key) ?? readWindowFolds(key, nativeSettings)
+        ])
+      )
+      closedWindowFolds.clear()
+      sendToAllFullWindows(
+        'ownership:changed',
+        left.size > 0 ? { ...snapshot, foldsByWindow } : snapshot
+      )
     },
     sendMoved: (windowKey, notice) => {
       sendToWindow(windowKey, 'ownership:moved', notice)
     },
     sendMoveFailed: (windowKey, notice) => {
       sendToWindow(windowKey, 'ownership:moveFailed', notice)
-    },
-    onBotMovesCommitted: (moves) => {
-      carryOverMovedBotFolds({
-        moves,
-        nativeSettings,
-        windowUIStore: appWindowList.ui,
-        notifySecondaryWindow: notifyLiveSecondaryWindowUI
-      })
     },
     getBounds: (windowKey) => {
       const entry = appWindowByKey(windowKey)

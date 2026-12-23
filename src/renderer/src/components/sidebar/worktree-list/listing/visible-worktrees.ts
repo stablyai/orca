@@ -143,7 +143,8 @@ function computeUnmountedVisibleWorktrees(
 
 function computeUnmountedWorkspaceRows(
   state: ReturnType<typeof useAppStore.getState>,
-  collapsedGroups?: Set<string>
+  collapsedGroups?: Set<string>,
+  onlyHeldHere = false
 ): HostSectionRow[] {
   const projectScope = currentWindowProjectScope()
   if (projectScope?.kind === 'pending') {
@@ -151,7 +152,7 @@ function computeUnmountedWorkspaceRows(
   }
   const thisWindowKey = projectScope?.windowKey ?? currentWindowKey()
   const actsAsMain = canHidePoppedOut({ effectiveWindowKey: thisWindowKey })
-  const hidePoppedOut = state.hidePoppedOutWorkspaces === true && actsAsMain
+  const hidePoppedOut = (onlyHeldHere || state.hidePoppedOutWorkspaces === true) && actsAsMain
   const ownership = getWindowOwnershipIndex()
   const statuses = readRuntimeStatuses()
   const repoMap = getIndexedRepoMap(state.repos)
@@ -203,7 +204,11 @@ function computeUnmountedWorkspaceRows(
   })
 }
 
-export function computeUnmountedSidebarRows(collapsedGroups?: Set<string>): HostSectionRow[] {
+/** `onlyHeldHere` leaves out what main lists but other windows hold. */
+export function computeUnmountedSidebarRows(
+  collapsedGroups?: Set<string>,
+  onlyHeldHere?: boolean
+): HostSectionRow[] {
   const state = useAppStore.getState()
   if (isSecondarySidebarWindow()) {
     const botClaims = currentWindowBotClaims()
@@ -226,7 +231,7 @@ export function computeUnmountedSidebarRows(collapsedGroups?: Set<string>): Host
       ? [...workspaceRows, ...botRows]
       : [...botRows, ...workspaceRows]
   }
-  return computeUnmountedWorkspaceRows(state, collapsedGroups)
+  return computeUnmountedWorkspaceRows(state, collapsedGroups, onlyHeldHere)
 }
 
 export function buildShortcutTargetsFromRenderedRows(

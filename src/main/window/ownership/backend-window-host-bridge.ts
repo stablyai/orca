@@ -253,8 +253,7 @@ export function createBackendWindowHostBridge(
         releaseAborted: () =>
           a.type === 'releaseAborted' && w.notifyReleaseAborted(a.windowKey, a.transferId),
         moved: () => a.type === 'moved' && w.sendMoved(a.windowKey, a.notice),
-        moveFailed: () => a.type === 'moveFailed' && w.sendMoveFailed(a.windowKey, a.notice),
-        botMoves: () => a.type === 'botMoves' && w.onBotMovesCommitted?.(a.moves)
+        moveFailed: () => a.type === 'moveFailed' && w.sendMoveFailed(a.windowKey, a.notice)
       }
       dispatch[a.type]()
     }

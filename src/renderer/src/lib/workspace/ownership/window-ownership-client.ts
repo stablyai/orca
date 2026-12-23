@@ -335,8 +335,10 @@ export function selectInOwnerWindow(ref: WindowWorkspaceRef, tabId?: string | nu
 }
 
 /** Subscribe to main's ownership snapshot pushes and hydrate on boot. */
-export function startWindowOwnershipClientSync(unsubs: (() => void)[]): void {
-  attachWindowOwnershipClientSync(unsubs, (snapshot) =>
+export function startWindowOwnershipClientSync(
+  unsubs: (() => void)[],
+  apply = (snapshot: WindowOwnershipSnapshot): void =>
     setWindowOwnershipSnapshot(snapshot, { hydrated: true })
-  )
+): void {
+  attachWindowOwnershipClientSync(unsubs, apply)
 }

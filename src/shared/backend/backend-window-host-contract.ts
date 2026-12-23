@@ -2,7 +2,6 @@ import { z } from 'zod'
 import type { ExecutionHostId } from '../execution-host/execution-host'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { isTerminalInputKind } from '../terminal/input/terminal-input-kind'
-import type { BotFoldMove } from '../ui-chrome/bot-fold-carryover'
 import {
   decodeWindowOwnershipPayload,
   parseExactHostId,
@@ -62,12 +61,6 @@ const isFail = (v: unknown): v is OwnershipMoveFailedNotice =>
   typeof v.targetWindowKey === 'string' &&
   typeof v.reason === 'string' &&
   strs(v.workspaces)
-const isBot = (v: unknown): v is BotFoldMove =>
-  rec(v) &&
-  str(v.fromWindowKey) &&
-  str(v.toWindowKey) &&
-  rec(v.bot) &&
-  parseExactHostId(v.bot.hostId) !== null
 const isPay = (v: unknown): v is WindowOwnershipPayload => decodeWindowOwnershipPayload(v) !== null
 const isSegs = (v: unknown): v is HeldPtyInputSegment[] =>
   Array.isArray(v) && v.every((x) => rec(x) && str(x.data) && isTerminalInputKind(x.inputKind))
@@ -182,7 +175,6 @@ export const BackendWindowHostActionSchema = lazyZodSchema(() =>
       titles: z.record(z.string(), z.string()),
       needsYou: z.array(z.object({ key: s(), ws: z.custom<WorkspaceIdentity>(str) }))
     }),
-    z.object({ type: z.literal('botMoves'), moves: z.array(cz(isBot)).readonly() }),
     z.object({
       type: z.literal('payload'),
       windowKey: s(),
