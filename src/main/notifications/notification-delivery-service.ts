@@ -12,6 +12,7 @@ import {
 } from '../ipc/notifications/notification-options'
 import { translateMain } from '../i18n/main-i18n'
 import { agentPushTurnId } from '../runtime/push/mobile-push-delivery-policy'
+import { isAgentNeedsInputAlert } from '../../shared/notifications/mobile-push-alert'
 import { reserveNotificationCooldown } from '../../shared/notifications/notification-burst-cooldown'
 import { toHostSessionPaneKey } from '../../shared/workspace-layout/terminal-surface-id'
 import { isQuietBotResult } from '../../shared/bot-quiet-result'
@@ -77,6 +78,27 @@ export function createNotificationDeliveryService(
       request.executionHost,
       request.attentionKey ?? request.worktreeId ?? request.worktreeLabel ?? 'global'
     ])
+
+  // Unkeyed worktree events collapse across sources, but a pane waiting for input yields only to its own alerts.
+  const reserveDesktopCooldown = (request: NotificationDispatchRequest): boolean => {
+    const now = deps.now()
+    const workspaceKey = dedupeKeyFor(request)
+    if (request.attentionKey || !request.paneKey) {
+      return reserveNotificationCooldown(recentDesktopNotifications, workspaceKey, now)
+    }
+    const paneKey = JSON.stringify([workspaceKey, request.paneKey])
+    const needsInput = isAgentNeedsInputAlert(request.source, request.agentState)
+    const cooldownKey = needsInput ? paneKey : workspaceKey
+    if (!reserveNotificationCooldown(recentDesktopNotifications, cooldownKey, now)) {
+      return false
+    }
+    // Restart both windows so this pane's bell cannot repeat the alert.
+    for (const key of [workspaceKey, paneKey]) {
+      recentDesktopNotifications.delete(key)
+      recentDesktopNotifications.set(key, now)
+    }
+    return true
+  }
 
   const deliverNativeAndRecord = (
     request: NotificationDispatchRequest,
@@ -253,14 +275,7 @@ export function createNotificationDeliveryService(
 
       // Explicit Settings tests bypass burst deduplication.
       if (request.source !== 'test') {
-        // Collapse unkeyed worktree events across sources; attention keys isolate their own repeats.
-        if (
-          !reserveNotificationCooldown(
-            recentDesktopNotifications,
-            dedupeKeyFor(request),
-            deps.now()
-          )
-        ) {
+        if (!reserveDesktopCooldown(request)) {
           return { delivered: false, reason: 'cooldown' }
         }
       }
