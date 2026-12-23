@@ -197,7 +197,7 @@ export function botLinkComputerIndex(entries: BotLinkComputerAnswer[]) {
 
 export function botLinkRoute(entry: BotLinkComputerAnswer) {
   if (!entry.separateRuntime) {
-    return entry.installationId && 'installation:' + entry.installationId
+    return entry.installationId && `installation:${entry.installationId}`
   }
   return JSON.stringify([entry.installationId, entry.runtimeId, entry.runtimeId ? null : entry.key])
 }
