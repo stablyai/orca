@@ -25,11 +25,7 @@ export function AgentLaunchPaneNotice({
     >
       <span className="min-w-0">{agentLaunchPaneNoticeText(refusal, agentId, t)}</span>
       {prompt ? (
-        <Button
-          variant="outline"
-          size="xs"
-          onClick={() => void copyAgentLaunchPrompt(prompt)}
-        >
+        <Button variant="outline" size="xs" onClick={() => void copyAgentLaunchPrompt(prompt)}>
           {t('auto.components.terminal.pane.AgentLaunchPaneNotice.copyPrompt', 'Copy prompt')}
         </Button>
       ) : null}
