@@ -38,6 +38,7 @@ export class MediaHandleRegistry {
   private readonly live = new Map<string, LiveHandle>()
   private minted = 0
   private releaseGeneration = 0
+  private away = false
 
   constructor(private readonly deps: MediaHandleRegistryDeps) {}
 
@@ -121,6 +122,17 @@ export class MediaHandleRegistry {
     }
   }
 
+  // The page cannot renew handles while the app is suspended, so time away is not idle time.
+  setAway(away: boolean): void {
+    this.away = away
+    if (!away) {
+      const now = this.deps.now()
+      for (const record of this.live.values()) {
+        record.touchedAt = now
+      }
+    }
+  }
+
   private hold(handle: string): LiveHandle {
     this.sweep()
     const record = this.live.get(handle)
@@ -135,6 +147,9 @@ export class MediaHandleRegistry {
   }
 
   private sweep(): void {
+    if (this.away) {
+      return
+    }
     const cutoff = this.deps.now() - MEDIA_HANDLE_TTL_MS
     for (const [handle, record] of this.live) {
       if (record.touchedAt <= cutoff) {
