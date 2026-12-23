@@ -61,7 +61,6 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
       systemHomePath
     )
   }
-
   const prepareCodexSessionResumeForLaunch: PrepareCodexSessionResume = async (args) => {
     const runtimeHome = deps.getRuntimeHome()
     const initialSettings = deps.getSettings()
@@ -99,7 +98,7 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
       assertCodexAutomaticResumeOwnerEligible({
         launchCodexHomePath,
         systemCodexHomePath: systemHomePath,
-        expectedSelectedAccountId,
+        expectedSelectedAccountId: keptOldAccount ? undefined : expectedSelectedAccountId,
         requireSharing: requireCrossHomeSharing,
         settings: deps.getSettings(),
         observations: observations(),

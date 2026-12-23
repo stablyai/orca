@@ -58,6 +58,7 @@ async function replacePty(
     command: args.command,
     launchEnv: args.env,
     shareHistoryAcrossAccounts: deps.getSettings?.()?.codexShareHistoryAcrossAccounts !== false,
+    settings: deps.getSettings?.(),
     prepareCodexResumeHome: deps.prepareCodexResumeHome,
     stop,
     hasStopResult: () => Boolean(ctx.replacedPaneOwner)

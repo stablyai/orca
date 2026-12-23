@@ -473,6 +473,49 @@ describe('R1490 real-start Codex resume routing', () => {
     }
   })
 
+  it('does not keep the abandoned destination expectation when a post-stop fallback stays on the old account', async () => {
+    const env = await setupSeededHomes()
+    await mkdir(join(env.homeA, writerLocks.WRITER_LOCKS), { recursive: true })
+    vi.spyOn(writerLocks, 'startCodexThreadLockProbe')
+      .mockResolvedValueOnce({ answer: 'held' })
+      .mockResolvedValueOnce(null)
+    const { prepareCodexSessionResumeForLaunch } = createCodexSessionResumeLaunchPreparation({
+      getRuntimeHome: () => env.runtimeHome,
+      getSettings: env.getSettings,
+      now: () => NOW
+    })
+    const realPlatform = process.platform
+    try {
+      Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
+      const prepared = await prepareCodexSessionResumeForLaunch({
+        providerSession: { key: 'session_id', id: THREAD_ID, transcriptPath: env.rolloutA },
+        target: { runtime: 'host' },
+        useSelectedAccount: true,
+        accountRestart: {
+          ptyId: 'pty-old',
+          homeRoute: 'account-home',
+          originalHomePaths: [env.homeA],
+          stop: async () => {
+            env.setSettings({
+              activeCodexManagedAccountId: 'acc-c',
+              activeCodexManagedAccountIdsByRuntime: { host: 'acc-c', wsl: {} }
+            })
+          }
+        }
+      })
+      expect(prepared).toMatchObject({
+        outcome: 'resume',
+        codexHomePath: env.homeA,
+        windowsRestartKeptOldAccount: true
+      })
+      if (prepared?.outcome === 'resume') {
+        expect(() => prepared.validateDispatch?.(env.homeA)).not.toThrow()
+      }
+    } finally {
+      Object.defineProperty(process, 'platform', { configurable: true, value: realPlatform })
+    }
+  })
+
   it('refuses blocked Windows old-home fallback after stop so failedStart preserves the saved thread', async () => {
     const env = await setupSeededHomes({ pausedAccounts: { codex: ['acc-a'] } })
     const realPlatform = process.platform

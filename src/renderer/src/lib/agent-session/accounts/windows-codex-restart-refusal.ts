@@ -3,6 +3,7 @@ import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-ent
 import { collectLeafIds } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
 import { isForeignMachineCodexPtyId } from './codex-pane-selection-lane'
+import { suppressCodexPaneStaleSweepForKeptOldAccount } from './codex/codex-stale-pane-sweep'
 import { resolveCodexRestartPromptAccountLabel } from './codex/codex-session-restart'
 import { toast } from 'sonner'
 import { INLINE_ACTION_CLASS_NAMES } from '@/components/ui/sonner'
@@ -113,6 +114,7 @@ export function notifyWindowsCodexRestartKeptOldAccount(
       }
     }
   })
+  suppressCodexPaneStaleSweepForKeptOldAccount(ptyId)
   return true
 }
 

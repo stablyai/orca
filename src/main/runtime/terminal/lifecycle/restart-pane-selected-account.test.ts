@@ -11,6 +11,10 @@ import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/cont
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { createCodexSessionResumeLaunchPreparation } from '../../../codex/history/resume/codex-session-resume-launch-preparation'
+import {
+  forgetCodexPaneAccount,
+  recordCodexPaneAccount
+} from '../../../codex/configuration/homes/codex-pane-account-registry'
 import * as writerLocks from '../../../codex/history/shared-store/codex-thread-writer-locks'
 import {
   noCodexResumeLaunch,
@@ -57,6 +61,14 @@ class LayoutCommandRunProbe extends OrcaRuntimeService {
 
   startPane(command: WindowLayoutCommand, pane: RestoredPane): Promise<StartedPty | null> {
     return this.startLayoutCommandPane(command, pane)
+  }
+
+  showStart(paneKey: string, start: 'starting' | 'clear' | { failed: unknown }): void {
+    this.showRestoredPaneStart(paneKey, start)
+  }
+
+  keptOldFact(paneKey: string, binding: string): true | null {
+    return this.paneFactSources().paneCodexRestartKeptOldAccount?.(paneKey, binding) ?? null
   }
 }
 
@@ -122,7 +134,25 @@ async function runningCodexPane(
   const settings: GlobalSettings = {
     ...getDefaultSettings(dataDir),
     automaticAccountSwitching: false,
-    codexShareHistoryAcrossAccounts: shareHistoryAcrossAccounts
+    codexShareHistoryAcrossAccounts: shareHistoryAcrossAccounts,
+    codexManagedAccounts: [
+      {
+        id: 'acc-a',
+        email: 'a@example.test',
+        managedHomePath: homeA,
+        createdAt: 1,
+        updatedAt: 1,
+        lastAuthenticatedAt: 1
+      },
+      {
+        id: 'acc-b',
+        email: 'b@example.test',
+        managedHomePath: homeB,
+        createdAt: 2,
+        updatedAt: 2,
+        lastAuthenticatedAt: 2
+      }
+    ]
   }
   const hookRows = new Map<string, AgentStatusIpcPayload[]>()
   if (options?.hookOnly || options?.endedHookRow) {
@@ -329,7 +359,10 @@ async function runningCodexPane(
         spawned.codexRestartKeptOldAccount = ctx.codexRestartKeptOldAccount === true
         bindPane('pty-new')
         runtime.registerPty('pty-new', worktreeId, null, { tabId: TAB_ID, leafId: LEAF_ID })
-        return { id: 'pty-new' }
+        return {
+          id: 'pty-new',
+          ...(ctx.codexRestartKeptOldAccount ? { codexRestartKeptOldAccount: true as const } : {})
+        }
       } finally {
         await ctx.releaseWindowsWriterHold?.()
       }
@@ -402,6 +435,11 @@ describe('main restarting a Codex pane after a manual account switch', () => {
   it('keeps a Windows main-restarted Codex pane on its account when another writer holds the thread', async () => {
     const codexPane = await runningCodexPane(true)
     await mkdir(join(codexPane.homeA, writerLocks.WRITER_LOCKS), { recursive: true })
+    recordCodexPaneAccount(OLD_PTY, {
+      selectionKey: 'host',
+      accountId: 'acc-a',
+      homeRoute: 'account-home'
+    })
     const probe = vi
       .spyOn(writerLocks, 'startCodexThreadLockProbe')
       .mockResolvedValue({ answer: 'held' })
@@ -410,6 +448,7 @@ describe('main restarting a Codex pane after a manual account switch', () => {
     try {
       await codexPane.restart()
     } finally {
+      forgetCodexPaneAccount(OLD_PTY)
       Object.defineProperty(process, 'platform', { configurable: true, value: realPlatform })
     }
 
@@ -425,6 +464,12 @@ describe('main restarting a Codex pane after a manual account switch', () => {
     expect(codexPane.spawned.command).toContain(THREAD_ID)
     expect(codexPane.spawned.codexRestartKeptOldAccount).toBe(true)
     expect(codexPane.spawned.windowsFallbackSpawn).toBe(false)
+    const binding = 'pty-new#'
+    expect(codexPane.runtime.keptOldFact(PANE_KEY, binding)).toBe(true)
+    codexPane.runtime.showStart(PANE_KEY, 'clear')
+    expect(codexPane.runtime.keptOldFact(PANE_KEY, binding)).toBe(true)
+    codexPane.runtime.showStart(PANE_KEY, 'starting')
+    expect(codexPane.runtime.keptOldFact(PANE_KEY, binding)).toBeNull()
   })
 
   it('does not wait for a Windows WSL Codex pane to exit before a restart', async () => {

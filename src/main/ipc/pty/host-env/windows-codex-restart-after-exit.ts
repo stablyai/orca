@@ -11,6 +11,7 @@ import {
 import type { CodexPaneHomeRoute } from '../../../codex/configuration/homes/codex-pane-account-registry-types'
 import { getCodexPaneAccount } from '../../../codex/configuration/homes/codex-pane-account-registry'
 import { THREAD_LOCK_NAME } from '../../../codex/history/shared-store/codex-thread-lock-probe-scripts'
+import { codexHomePathsEqual } from './codex-home'
 import {
   CODEX_WINDOWS_RESTART_UNAVAILABLE,
   type PrepareCodexResumeHomeArgs,
@@ -24,7 +25,7 @@ export type WindowsExitedCodexRestart = {
   originalHomePaths?: readonly string[]
   providerSession?: AgentProviderSessionMetadata
 }
-type CodexManagedAccountsSettings = {
+export type CodexManagedAccountsSettings = {
   codexManagedAccounts?: GlobalSettings['codexManagedAccounts']
 }
 
@@ -52,7 +53,7 @@ export function captureWindowsExitedCodexRestart(args: {
 }
 
 function codexRestartOriginalHomePaths(
-  record: ReturnType<typeof getCodexPaneAccount>,
+  record: { homeRoute?: CodexPaneHomeRoute; accountId?: string | null } | null | undefined,
   settings: CodexManagedAccountsSettings | undefined
 ): string[] | undefined {
   if (!record?.homeRoute) {
@@ -73,10 +74,29 @@ function codexRestartOriginalHomePaths(
   return account?.managedHomePath ? [account.managedHomePath] : undefined
 }
 
+export function isWindowsCodexRestartFallbackOldAccount(args: {
+  homeRoute?: CodexPaneHomeRoute
+  originalHomePaths?: readonly string[]
+  accountId?: string | null
+  settings?: CodexManagedAccountsSettings
+  effectiveCodexHomePath: string
+}): boolean {
+  const homes = args.originalHomePaths?.length
+    ? args.originalHomePaths
+    : codexRestartOriginalHomePaths(args, args.settings)
+  return homes?.some((home) => codexHomePathsEqual(home, args.effectiveCodexHomePath)) === true
+}
+
 type ResumedPreparation = Extract<
   Awaited<PreparedCodexResumeHome['preparation']>,
   { outcome: 'resume' }
 >
+
+export type WindowsCodexRestartAfterExitResult = {
+  prepared: PreparedCodexResumeHome
+  keptOldAccount?: boolean
+  releaseWindowsWriterHold?: () => Promise<void>
+}
 
 function resumedPreparationWithoutLockProof(
   providerSession: AgentProviderSessionMetadata,
@@ -93,12 +113,9 @@ export async function prepareWindowsCodexAccountRestartAfterExit(args: {
   command: string | undefined
   launchEnv?: NodeJS.ProcessEnv
   shareHistoryAcrossAccounts: boolean
+  settings?: CodexManagedAccountsSettings
   prepareCodexResumeHome: (args: PrepareCodexResumeHomeArgs) => PreparedCodexResumeHome | null
-}): Promise<{
-  prepared: PreparedCodexResumeHome
-  keptOldAccount?: boolean
-  releaseWindowsWriterHold?: () => Promise<void>
-} | null> {
+}): Promise<WindowsCodexRestartAfterExitResult | null> {
   if (process.platform !== 'win32' || !args.shareHistoryAcrossAccounts || args.restart.wsl) {
     return null
   }
@@ -120,18 +137,20 @@ export async function prepareWindowsCodexAccountRestartAfterExit(args: {
       useSelectedAccount,
       ...(accountRestart && { accountRestart })
     })
-  const fallbackOldSession = async (): Promise<{
-    prepared: PreparedCodexResumeHome
-    keptOldAccount: true
-  }> => {
+  const fallbackOldSession = async (): Promise<WindowsCodexRestartAfterExitResult> => {
     const fallback = prepareHome(false)
     const resolved = fallback ? await fallback.preparation : null
     if (!fallback || resolved?.outcome !== 'resume') {
       throw new Error(CODEX_WINDOWS_RESTART_UNAVAILABLE)
     }
+    const keptOldAccount = isWindowsCodexRestartFallbackOldAccount({
+      ...args.restart,
+      settings: args.settings,
+      effectiveCodexHomePath: resolved.codexHomePath
+    })
     return {
       prepared: resumedPreparationWithoutLockProof(fallback.providerSession, resolved),
-      keptOldAccount: true
+      ...(keptOldAccount ? { keptOldAccount: true as const } : {})
     }
   }
   try {

@@ -16,6 +16,7 @@ import {
   type PrepareCodexResumeHomeArgs,
   type PreparedCodexResumeHome
 } from './codex-resume'
+import { isWindowsCodexRestartFallbackOldAccount } from './windows-codex-restart-after-exit'
 import type { WindowsExitedCodexRestart } from './windows-codex-restart-after-exit'
 export type RuntimeCodexRestartEntry = {
   resumeOnSelectedAccount: boolean
@@ -78,6 +79,7 @@ export async function prepareWindowsCodexAccountRestart(args: {
   command: string | undefined
   launchEnv?: NodeJS.ProcessEnv
   shareHistoryAcrossAccounts: boolean
+  settings?: Parameters<typeof isWindowsCodexRestartFallbackOldAccount>[0]['settings']
   prepareCodexResumeHome: (args: PrepareCodexResumeHomeArgs) => PreparedCodexResumeHome | null
   beforeStop?: () => void
   stop: () => Promise<void>
@@ -141,7 +143,12 @@ export async function prepareWindowsCodexAccountRestart(args: {
     if (!fallback || fallbackResolved?.outcome !== 'resume') {
       throw new Error(CODEX_WINDOWS_RESTART_UNAVAILABLE)
     }
-    return { keptOldAccount: true as const, prepared: fallback }
+    const keptOldAccount = isWindowsCodexRestartFallbackOldAccount({
+      ...owner.record,
+      settings: args.settings,
+      effectiveCodexHomePath: fallbackResolved.codexHomePath
+    })
+    return { prepared: fallback, ...(keptOldAccount ? { keptOldAccount: true as const } : {}) }
   }
   try {
     const resolved = prepared ? await prepared.preparation : null

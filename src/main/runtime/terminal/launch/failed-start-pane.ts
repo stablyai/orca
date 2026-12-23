@@ -1,9 +1,10 @@
 // Main-owned starts retain a failed pane with its reason, even when failure preceded layout persistence.
-import { makePaneKey, parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { storedPaneResumeRecordIn } from '../../session-lifecycle/projection/stored-pane-binding'
 import { isHibernationDoneRecord } from '../../../../shared/agent-session/lifecycle/resume/hibernation-done-record'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
+import type { RestoredPane, StartedPty } from '../recovery/restored-pane-start'
 import type { PaneStartArgsOf } from './runtime-pane-admission'
 import type { TerminalCreateOptions } from './terminal-create-options'
 import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
@@ -125,17 +126,7 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
         runLayoutPaneStarts(
           command,
           effects,
-          (pane) =>
-            this.startLayoutCommandPane(command, pane).then((pty) => {
-              if (pty?.codexRestartKeptOldAccount === true) {
-                this.paneCodexRestartKeptOldAccounts.set(
-                  makePaneKey(pane.tabId, pane.leafId),
-                  true,
-                  { ptyId: pty.id }
-                )
-              }
-              return pty
-            }),
+          (pane) => this.startLayoutCommandPane(command, pane),
           this.paneStartStatuses
         )
     }
@@ -162,18 +153,22 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
     paneKey: string,
     start: 'starting' | 'clear' | { failed: unknown }
   ): void {
-    this.paneCodexRestartKeptOldAccounts.clear(paneKey)
     if (start === 'clear') {
       this.paneStartStatuses.clear(paneKey)
       return
     }
+    this.paneCodexRestartKeptOldAccounts.clear(paneKey)
     this.paneStartStatuses.set(
       paneKey,
       start === 'starting' ? { status: 'starting' } : paneStartFailure(start.failed)
     )
   }
 
-  protected endRestoredPaneStarting(paneKey: string): void {
+  protected endRestoredPaneStarting(pane: RestoredPane, pty?: StartedPty): void {
+    const paneKey = `${pane.tabId}:${pane.leafId}`
+    if (pty?.codexRestartKeptOldAccount === true) {
+      this.paneCodexRestartKeptOldAccounts.set(paneKey, true, { ptyId: pty.id })
+    }
     if (this.paneStartStatuses.peek(paneKey)?.status === 'starting') {
       this.paneStartStatuses.clear(paneKey)
     }

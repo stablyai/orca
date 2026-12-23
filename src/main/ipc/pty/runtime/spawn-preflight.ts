@@ -36,6 +36,7 @@ export async function prepareRuntimePtySpawn(
   codexAccountRestart?: RuntimeCodexRestartEntry
 ): Promise<PtySpawnResult | null> {
   const args = ctx.args
+  ctx.codexRestartKeptOldAccount = undefined
   if (!ctx.preAdoptedStablePane) {
     const admission = ctx.deps.assertWorkspaceAcceptsNewPty(
       args.worktreeId,
@@ -159,23 +160,37 @@ export async function prepareRuntimePtySpawn(
     if (!args.resumeProviderSession && windowsRestart.providerSession) {
       args.resumeProviderSession = windowsRestart.providerSession
     }
-    const prepared = await prepareWindowsCodexAccountRestartAfterExit({
-      restart: windowsRestart,
-      resumeProviderSession: args.resumeProviderSession,
-      command: args.command,
-      launchEnv: ctx.env,
-      shareHistoryAcrossAccounts:
-        ctx.deps.getSettings?.()?.codexShareHistoryAcrossAccounts !== false,
-      prepareCodexResumeHome: ctx.deps.prepareCodexResumeHome
-    })
-    runtimeCodexAccountRestart = prepared
-      ? { resumeOnSelectedAccount: prepared.keptOldAccount !== true, prepared: prepared.prepared }
+    const settings = ctx.deps.getSettings?.()
+    let preparedResult = ctx.windowsExitedCodexRestartPrepared?.result
+    const reusable =
+      preparedResult !== undefined &&
+      (preparedResult === null || preparedResult.releaseWindowsWriterHold !== undefined)
+    if (!reusable) {
+      preparedResult = await prepareWindowsCodexAccountRestartAfterExit({
+        restart: windowsRestart,
+        resumeProviderSession: args.resumeProviderSession,
+        command: args.command,
+        launchEnv: ctx.env,
+        shareHistoryAcrossAccounts: settings?.codexShareHistoryAcrossAccounts !== false,
+        settings,
+        prepareCodexResumeHome: ctx.deps.prepareCodexResumeHome
+      })
+      ctx.windowsExitedCodexRestartPrepared =
+        preparedResult === null || preparedResult.releaseWindowsWriterHold
+          ? { result: preparedResult }
+          : undefined
+    }
+    runtimeCodexAccountRestart = preparedResult
+      ? {
+          resumeOnSelectedAccount: preparedResult.keptOldAccount !== true,
+          prepared: preparedResult.prepared
+        }
       : { resumeOnSelectedAccount: false }
-    if (prepared?.keptOldAccount === true) {
+    if (preparedResult?.keptOldAccount === true) {
       ctx.codexRestartKeptOldAccount = true
     }
-    if (prepared?.releaseWindowsWriterHold) {
-      ctx.releaseWindowsWriterHold = prepared.releaseWindowsWriterHold
+    if (preparedResult?.releaseWindowsWriterHold) {
+      ctx.releaseWindowsWriterHold = preparedResult.releaseWindowsWriterHold
     }
   }
   const hostEnv = await resolvePtySpawnHostEnv({

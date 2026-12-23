@@ -82,6 +82,7 @@ export function installPtyRuntimeController(deps: PtyRuntimeControllerDeps): voi
       const prepared = await prepareWindowsCodexAccountRestart({
         ...args,
         shareHistoryAcrossAccounts: isSharing(),
+        settings: deps.getSettings?.(),
         prepareCodexResumeHome: deps.prepareCodexResumeHome
       })
       const keptOldAccount = prepared?.keptOldAccount === true || !isSharing()

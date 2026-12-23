@@ -112,16 +112,20 @@ async function restartUnclaimedPane(ptyId: string, onSettled?: () => void): Prom
   }
 }
 
-function locateCodexPane(state: AppState, ptyId: string): LocatedCodexPane | null {
+export function locateCodexPane(state: AppState, ptyId: string): LocatedCodexPane | null {
   for (const [worktreeId, tabs] of ownWorkspaceEntries(state.tabsByWorktree)) {
     for (const tab of tabs) {
-      if (tab.ptyId !== ptyId && !(state.ptyIdsByTabId[tab.id] ?? []).includes(ptyId)) {
+      const leafEntry = Object.entries(
+        state.terminalLayoutsByTabId[tab.id]?.ptyIdsByLeafId ?? {}
+      ).find(([, boundPtyId]) => boundPtyId === ptyId)
+      if (
+        tab.ptyId !== ptyId &&
+        !(state.ptyIdsByTabId[tab.id] ?? []).includes(ptyId) &&
+        leafEntry === undefined
+      ) {
         continue
       }
-      const leafId =
-        Object.entries(state.terminalLayoutsByTabId[tab.id]?.ptyIdsByLeafId ?? {}).find(
-          ([, boundPtyId]) => boundPtyId === ptyId
-        )?.[0] ?? null
+      const leafId = leafEntry?.[0] ?? null
       // Reject legacy numeric leaves because pane-key environment and main binding require UUIDs.
       return {
         worktreeId,
@@ -250,7 +254,7 @@ async function executeDetachedCodexPaneRestart(
   releaseReplacedCodexPanePty(ptyId)
 }
 
-function isLocatedCodexPaneCurrent(
+export function isLocatedCodexPaneCurrent(
   state: AppState,
   located: LocatedCodexPane,
   ptyId: string
@@ -261,15 +265,14 @@ function isLocatedCodexPaneCurrent(
   if (
     !currentTab ||
     currentTab.worktreeId !== located.worktreeId ||
-    (currentTab.generation ?? 0) !== located.generation ||
-    !(state.ptyIdsByTabId[located.tab.id] ?? []).includes(ptyId)
+    (currentTab.generation ?? 0) !== located.generation
   ) {
     return false
   }
-  return (
-    located.leafId === null ||
-    state.terminalLayoutsByTabId[located.tab.id]?.ptyIdsByLeafId?.[located.leafId] === ptyId
-  )
+  if (located.leafId !== null) {
+    return state.terminalLayoutsByTabId[located.tab.id]?.ptyIdsByLeafId?.[located.leafId] === ptyId
+  }
+  return currentTab.ptyId === ptyId || (state.ptyIdsByTabId[located.tab.id] ?? []).includes(ptyId)
 }
 
 function isLocatedCodexPaneLeafAdoptable(

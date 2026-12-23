@@ -8,6 +8,7 @@ import { getDefaultSettings } from '../../../../../shared/orca-profiles/constant
 import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import { markLiveCodexSessionsForRestart } from '@/lib/agent-session/accounts/codex/codex-session-restart'
+import { notifyCodexPaneBoundForStaleSweep } from '@/lib/agent-session/accounts/codex/codex-stale-pane-sweep'
 import { notifyWindowsCodexRestartKeptOldAccount } from '@/lib/agent-session/accounts/windows-codex-restart-refusal'
 import * as processInspection from '@/runtime/hosted-terminals/inspection/runtime-terminal-process-inspection'
 import * as rendererPlatform from '@/app-shell/platform/renderer-app-platform'
@@ -137,6 +138,7 @@ describe('codex bulk restart lifecycle, consent binding, and retargeting invaria
   })
 
   afterEach(() => {
+    vi.useRealTimers()
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
   })
@@ -462,6 +464,70 @@ describe('codex bulk restart lifecycle, consent binding, and retargeting invaria
     expect(useAppStore.getState().codexRestartNoticeByPtyId[remotePty]).toBeUndefined()
     // Independent host lane remains untouched.
     expect(useAppStore.getState().codexRestartNoticeByPtyId['pty-1']?.nextAccountId).toBe('acct-b')
+  })
+
+  it('suppresses the queued stale sweep for the kept-old switch until the selection changes', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(rendererPlatform, 'getRendererAppPlatform').mockReturnValue('win32')
+    vi.spyOn(toast, 'error').mockImplementation(() => 'err-toast')
+    const ptyId = 'pty-kept-old-selection'
+    const settings = {
+      ...getDefaultSettings('/tmp'),
+      activeCodexManagedAccountId: 'acct-b',
+      activeCodexManagedAccountIdsByRuntime: { host: 'acct-b', wsl: {} }
+    }
+    useAppStore.setState({
+      settings,
+      tabsByWorktree: { 'wt-a': [makeTab('tab-keep', 'wt-a', ptyId)] },
+      ptyIdsByTabId: { 'tab-keep': [ptyId] },
+      terminalLayoutsByTabId: { 'tab-keep': makeLayout(LEAF_1, ptyId) },
+      codexRestartNoticeByPtyId: {},
+      pendingPaneAccountRestarts: {}
+    })
+    const listStalePanes = vi.fn(async () => [
+      { ptyId, launchAccountId: 'acct-a', activeAccountId: 'acct-b' }
+    ])
+    vi.stubGlobal('window', {
+      api: {
+        codexAccounts: {
+          listRecordedPaneLanes: vi.fn(async () => ({})),
+          listStalePanes,
+          list: vi.fn(async () => ({
+            accounts: [
+              { id: 'acct-a', email: 'a@example.test' },
+              { id: 'acct-b', email: 'b@example.test' },
+              { id: 'acct-c', email: 'c@example.test' }
+            ]
+          }))
+        }
+      }
+    })
+    vi.spyOn(processInspection, 'inspectRuntimeTerminalProcess').mockResolvedValue({
+      foregroundProcess: 'codex',
+      hasChildProcesses: true,
+      source: 'runtime'
+    } as never)
+
+    expect(notifyWindowsCodexRestartKeptOldAccount(ptyId, 'codex', true)).toBe(true)
+    notifyCodexPaneBoundForStaleSweep(ptyId)
+    await vi.advanceTimersByTimeAsync(300)
+    expect(listStalePanes).not.toHaveBeenCalled()
+    expect(useAppStore.getState().codexRestartNoticeByPtyId[ptyId]).toBeUndefined()
+
+    useAppStore.setState({
+      settings: {
+        ...settings,
+        activeCodexManagedAccountId: 'acct-c',
+        activeCodexManagedAccountIdsByRuntime: { host: 'acct-c', wsl: {} }
+      }
+    })
+    notifyCodexPaneBoundForStaleSweep(ptyId)
+    await vi.advanceTimersByTimeAsync(300)
+    expect(listStalePanes).toHaveBeenCalledTimes(1)
+    expect(useAppStore.getState().codexRestartNoticeByPtyId[ptyId]).toMatchObject({
+      previousAccountId: 'acct-a',
+      nextAccountId: 'acct-b'
+    })
   })
 
   it('shows a retry toast only for an actual Windows Codex kept-old replacement', () => {

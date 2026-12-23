@@ -225,6 +225,59 @@ it('restarts the old session in its original home when the post-stop lock wait f
   }
 })
 
+it('does not report a kept-old account when the guarded fallback resumes in another home', async () => {
+  const realPlatform = process.platform
+  Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
+  const id = '00000000-0000-4000-8000-000000000786'
+  const oldHome = join(tmpdir(), 'orca-codex-old-home')
+  const otherHome = join(tmpdir(), 'orca-codex-other-home')
+  const prepareCalls: boolean[] = []
+  try {
+    const result = await prepareWindowsCodexAccountRestartAfterExit({
+      restart: {
+        replacesPtyId: 'pty-old',
+        wsl: false,
+        homeRoute: 'account-home',
+        originalHomePaths: [oldHome]
+      },
+      resumeProviderSession: {
+        key: 'session_id',
+        id,
+        transcriptPath: join(
+          oldHome,
+          'sessions',
+          '2026',
+          '12',
+          '04',
+          `rollout-2026-12-04T00-00-00-${id}.jsonl`
+        )
+      },
+      command: `codex resume ${id}`,
+      shareHistoryAcrossAccounts: true,
+      prepareCodexResumeHome: ({ providerSession, accountRestart }) => {
+        prepareCalls.push(Boolean(accountRestart))
+        if (!providerSession) {
+          return null
+        }
+        return {
+          providerSession,
+          preparation: accountRestart
+            ? Promise.reject(new Error(CODEX_WINDOWS_RESTART_UNAVAILABLE))
+            : Promise.resolve({ outcome: 'resume', codexHomePath: otherHome })
+        }
+      }
+    })
+    expect(prepareCalls).toEqual([true, false])
+    expect(result?.keptOldAccount).toBeUndefined()
+    expect(await result?.prepared.preparation).toMatchObject({
+      outcome: 'resume',
+      codexHomePath: otherHome
+    })
+  } finally {
+    Object.defineProperty(process, 'platform', { configurable: true, value: realPlatform })
+  }
+})
+
 it('does not grant an after-exit old-account resume the lock-proven retry exception', async () => {
   const dataDir = await mkdtemp(join(tmpdir(), 'orca-codex-after-exit-proof-'))
   vi.stubEnv('ORCA_USER_DATA_PATH', dataDir)

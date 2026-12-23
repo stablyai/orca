@@ -77,7 +77,7 @@ export type RestoredPaneStartPorts = {
   /** Shows a start that failed, with its reason; the pane keeps what it restores from. */
   failed?: (pane: RestoredPane, error: unknown) => void
   /** A start that ended without binding or failing the pane (a closed pane) stops showing it starting. */
-  startEnded?: (pane: RestoredPane) => void
+  startEnded?: (pane: RestoredPane, pty?: StartedPty) => void
   /** The pane already has a live terminal or is no longer held: clear any stale start status. */
   clearStatus?: (pane: RestoredPane) => void
   /** Starts the pane in place, resuming its recorded agent; resolves to the terminal bound to it. */
@@ -165,10 +165,12 @@ export class PaneStarter {
       return Promise.reject(new Error(NEWER_DAEMON_HOLD_ERROR))
     }
     this.ports.starting?.(pane)
+    let startedOutcome: StartedPty | undefined
     const start = Promise.resolve()
       .then(() => this.ports.start(pane, restoredPaneStartPlan(pane, bound), trigger))
       .then((pty) => {
         if (pty && !this.replaced.has(pty.id)) {
+          startedOutcome = pty
           this.started.set(key, pty)
           if (trigger.trackAsWindowStart) {
             remember(this.windowStarts, key, pty.id)
@@ -193,7 +195,7 @@ export class PaneStarter {
       })
       .finally(() => {
         if (this.inFlight.get(ownerKey)?.result === start) {
-          this.ports.startEnded?.(pane)
+          this.ports.startEnded?.(pane, startedOutcome)
           this.inFlight.delete(ownerKey)
         }
       })
