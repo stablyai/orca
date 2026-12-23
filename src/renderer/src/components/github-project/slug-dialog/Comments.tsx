@@ -174,20 +174,15 @@ function CommentRow({
   }
   return (
     <Accordion type="single" collapsible>
-      <AccordionItem
-        value={`hidden-comment-${comment.id}`}
-        className="rounded border border-border/40 bg-card/40"
-      >
-        <AccordionTrigger className="px-3 py-2 text-[13px] text-muted-foreground hover:bg-accent/30">
-          <span className="min-w-0 truncate">
-            {t(
-              'auto.components.GitHubItemDialog.resolvedCommentBy',
-              'Resolved comment by {{author}}',
-              { author: comment.author }
-            )}
-          </span>
+      <AccordionItem value={`hidden-comment-${comment.id}`}>
+        <AccordionTrigger>
+          {t(
+            'auto.components.GitHubItemDialog.resolvedCommentBy',
+            'Resolved comment by {{author}}',
+            { author: comment.author }
+          )}
         </AccordionTrigger>
-        <AccordionContent className="px-3 pb-3 pt-0">{card}</AccordionContent>
+        <AccordionContent>{card}</AccordionContent>
       </AccordionItem>
     </Accordion>
   )
