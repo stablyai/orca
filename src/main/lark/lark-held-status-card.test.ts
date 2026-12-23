@@ -489,14 +489,17 @@ describe('a Lark group turn nobody @mentioned the assistant for (real service)',
     }
   )
 
-  it('one card when a mention comes while the first step posts it', async () => {
-    const { t, faults, settle } = await world()
+  it('one card when a mention comes while the first step is about to post it', async () => {
+    const { t, outbox, settle } = await world()
     await t.send('om_1')
     t.start(1, ['om_1'])
     const gate = Promise.withResolvers<void>()
-    faults.push(gate.promise)
+    const read = outbox.journal.read.bind(outbox.journal)
+    vi.spyOn(outbox.journal, 'read').mockImplementation(async (...args) => {
+      await gate.promise
+      return read(...args)
+    })
     t.step(1, 'Reading notes')
-    await until(() => expect(t.cards()).toHaveLength(1))
     const sent = t.send('om_2', true)
     await settle()
     gate.resolve()
