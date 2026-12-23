@@ -1,5 +1,6 @@
 import type { GlobalSettings } from './global-settings-types'
 import { DEFAULT_EXPERIMENTAL_SETTINGS } from './default-experimental-settings'
+import { DEFAULT_WORKTREE_FOLDER_NAME_PATTERN } from '../worktree/paths/worktree-folder-name-pattern'
 import { DEFAULT_LINK_OPENING_SETTINGS } from './default-link-opening-settings'
 import { getDefaultNativeChatSettings } from './default-native-chat-settings'
 import type { NotificationSettings } from '../notifications/notification-settings-types'
@@ -42,6 +43,7 @@ export function buildDefaultSettings(args: {
     // New profiles only; saved profiles without a choice keep botWorkspaces off (keepBotWorkspacesCleanupOffForExistingProfiles).
     workspaceCleanupPolicy: getDefaultWorkspaceCleanupRules(),
     nestWorkspaces: true,
+    worktreeFolderNamePattern: DEFAULT_WORKTREE_FOLDER_NAME_PATTERN,
     workspaceDirHistory: [],
     refreshLocalBaseRefOnWorktreeCreate: false,
     localBaseRefSuggestionDismissed: false,

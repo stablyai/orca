@@ -17,6 +17,7 @@ import {
   getGeneratedWorktreeCreateCandidate,
   getSuffixAfterHighestTakenBranch,
   getWorktreeCreateCandidate,
+  getWorktreeFolderNameParts,
   WORKTREE_CREATE_MAX_SUFFIX_ATTEMPTS
 } from '../../../workspaces/creation/worktree-create-candidates'
 import { isGeneratedWorktreeCreateName } from '#shared/new-workspace/worktree-create-retry-policy'
@@ -179,6 +180,7 @@ async function findFreeCandidate(
       continue
     }
     attempts += 1
+    const folder = getWorktreeFolderNameParts(sanitizedName, candidate, shouldRetireGeneratedName)
     const names = {
       effectiveRequestedName:
         !shouldRetireGeneratedName && request.name.trim()
@@ -187,7 +189,7 @@ async function findFreeCandidate(
       effectiveSanitizedName: candidate
     }
     if (reusedBranch) {
-      const worktreePath = await claimFreePath(args, candidate)
+      const worktreePath = await claimFreePath(args, folder)
       if (worktreePath) {
         return { ...names, ...reusedBranch, worktreePath }
       }
@@ -237,7 +239,7 @@ async function findFreeCandidate(
     ) {
       continue
     }
-    const worktreePath = await claimFreePath(args, candidate)
+    const worktreePath = await claimFreePath(args, folder)
     if (worktreePath) {
       return { ...names, branchName, checkoutExistingBranch, worktreePath }
     }
@@ -289,13 +291,14 @@ async function resolveReusedBranch(
     : resolveExplicitReuseBranch({ ...args, sanitizedName })
 }
 
-function getCandidatePath(args: CreateCandidateArgs, sanitizedName: string): string {
+function getCandidatePath(args: CreateCandidateArgs, sanitizedName: string, salt = ''): string {
   return ensurePathWithinWorkspace(
     computeWorktreePath(
       sanitizedName,
       args.repo.path,
       args.worktreePathSettings,
-      args.workspaceRoot
+      args.workspaceRoot,
+      salt
     ),
     args.workspaceRoot
   )
@@ -303,9 +306,9 @@ function getCandidatePath(args: CreateCandidateArgs, sanitizedName: string): str
 
 async function claimFreePath(
   args: CreateCandidateArgs,
-  sanitizedName: string
+  folder: { name: string; salt: string }
 ): Promise<string | null> {
-  const worktreePath = getCandidatePath(args, sanitizedName)
+  const worktreePath = getCandidatePath(args, folder.name, folder.salt)
   // Orca owns the path until background removal settles, and while it is archived.
   const isFree =
     !isWorktreePathReserved(args.store, args.repo, worktreePath) &&

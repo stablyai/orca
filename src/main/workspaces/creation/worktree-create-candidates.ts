@@ -57,3 +57,15 @@ export function getBranchNameOverrideCandidate(
 ): string | undefined {
   return branchNameOverride ? getWorktreeCreateCandidate(branchNameOverride, suffix) : undefined
 }
+
+/** Splits a candidate into the folder pattern's {name} and {salt}; a generated name's retry is a new name with no salt. */
+export function getWorktreeFolderNameParts(
+  sanitizedName: string,
+  candidate: string,
+  generated: boolean
+): { name: string; salt: string } {
+  const salt = candidate.slice(sanitizedName.length)
+  return !generated && candidate.startsWith(sanitizedName) && /^(-\d+)?$/.test(salt)
+    ? { name: sanitizedName, salt }
+    : { name: candidate, salt: '' }
+}

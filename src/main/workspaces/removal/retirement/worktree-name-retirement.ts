@@ -68,6 +68,18 @@ type RetirementPathSettings = Pick<GlobalSettings, 'nestWorkspaces' | 'workspace
   wslMirrorDistro?: string
 }
 
+/** Namespaces follow the folder layout, not the name pattern, so changing the pattern keeps every retirement. */
+function getRetirementPathSettings(
+  repo: Repo,
+  settings: RetirementPathSettings,
+  wslMirrorDistro?: string
+): ReturnType<typeof getWorktreePathSettings> {
+  return {
+    ...getWorktreePathSettings(repo, settings, wslMirrorDistro),
+    worktreeFolderNamePattern: undefined
+  }
+}
+
 function withMirrorDistro(
   store: RetirementRuntimeStore,
   repo: Repo,
@@ -93,7 +105,7 @@ async function getRetirementProbePath(
   readHome: WslHomeRead
 ): Promise<string> {
   // The mirror distro places workspaces in its home, so the key must match the backfill scan and the create path.
-  const pathSettings = getWorktreePathSettings(repo, settings, settings.wslMirrorDistro)
+  const pathSettings = getRetirementPathSettings(repo, settings, settings.wslMirrorDistro)
   return repo.connectionId
     ? computeRemoteWorktreePath(RETIREMENT_PROBE_NAME, repo.path, pathSettings, {
         useConfiguredAbsolutePath: hasRepoWorktreeBasePath(repo)
@@ -109,7 +121,7 @@ export function getRemoteRetirementNamespaceKey(
   if (!repo.connectionId) {
     return null
   }
-  const pathSettings = getWorktreePathSettings(repo, settings)
+  const pathSettings = getRetirementPathSettings(repo, settings)
   const probePath = computeRemoteWorktreePath(RETIREMENT_PROBE_NAME, repo.path, pathSettings, {
     useConfiguredAbsolutePath: hasRepoWorktreeBasePath(repo)
   })
@@ -296,7 +308,7 @@ async function ensureRetiredWorktreeNamesBackfilled(
   const probePath = await computeWorktreePathAsync(
     RETIREMENT_PROBE_NAME,
     repo.path,
-    getWorktreePathSettings(repo, settings, settings.wslMirrorDistro),
+    getRetirementPathSettings(repo, settings, settings.wslMirrorDistro),
     options.passive
       ? async (distro) => {
           const home = await wslHomeUnlessStopped(distro)

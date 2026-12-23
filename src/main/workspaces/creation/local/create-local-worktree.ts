@@ -31,17 +31,14 @@ import {
 import {
   openLocalWorktreeCreate,
   localCreatePath,
+  shouldRetireLocalCreateName,
   emitLocalCreateProgress,
   type LocalWorktreeCreateRequest
 } from './local-create-context'
 import { chooseLocalCreateBase, startLocalCreateBase } from './local-create-base'
 import { settleLocalCreateBaseAndName } from './local-create-settlement'
 import { resolveReusedBranch } from './local-create-reused-branch'
-import {
-  assertNoPendingRemovalOfLocalCreate,
-  resolveLocalCreateName,
-  shouldRetireLocalCreateName
-} from './local-create-name'
+import { assertNoPendingRemovalOfLocalCreate, resolveLocalCreateName } from './local-create-name'
 import {
   authorizeLocalCreateRoots,
   persistLocalCreate,
