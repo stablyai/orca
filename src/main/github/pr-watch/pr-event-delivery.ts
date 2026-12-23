@@ -8,7 +8,6 @@ import {
 } from '../../../shared/native-chat/transcript/notices/native-chat-pull-request-event'
 import type { PRWatchReadValues, PRWatchStorage } from './pr-watch-storage'
 import type { AgentSessionJournal } from '../../native-chat/agent-session-journal/journal-store'
-import { AgentSessionJournalError } from '../../native-chat/agent-session-journal/writing/journal-write-guards'
 import type { JournalWriterCommit } from '../../native-chat/agent-session-journal/journal-writer-changes'
 
 const PR_KEY = /^([^/]+)\/([^/]+)\/([^/#]+)#(\d+)$/u
@@ -74,12 +73,12 @@ type DeliveryInput = {
   signal?: AbortSignal
 }
 
-type PendingDelivery = { input: DeliveryInput; again: boolean; done: Promise<void> }
-const draining = new Map<string, PendingDelivery>()
+const draining = new Map<string, { input: DeliveryInput; again: boolean; done: Promise<void> }>()
 
 /**
  * Appends pending PR notices with CI first, each in the transaction that marks it delivered.
- * A new journal takes over at the end of the current pass, after any in-flight append settles.
+ * One drain per chat at a time; a trigger while one runs makes it look again when it ends, with that
+ * trigger's journal and fence.
  */
 export function deliverPendingPullRequestEvents(input: DeliveryInput): Promise<void> {
   if (input.signal?.aborted) {
@@ -91,23 +90,16 @@ export function deliverPendingPullRequestEvents(input: DeliveryInput): Promise<v
     running.again = true
     return running.done
   }
-  const state: PendingDelivery = { input, again: false, done: Promise.resolve() }
+  const state = { input, again: false, done: Promise.resolve() }
   state.done = (async () => {
     try {
       do {
         state.again = false
-        const current = state.input
-        const isCurrent = () =>
-          state.input.journal === current.journal && state.input.fence === current.fence
         try {
-          await drain(current, isCurrent)
+          await drain(state.input)
         } catch (error) {
-          if (
-            isCurrent() ||
-            current.database.isClosed ||
-            !(error instanceof AgentSessionJournalError) ||
-            (error.code !== 'journal_closed' && error.code !== 'journal_stale_fence')
-          ) {
+          // A trigger that arrived during the failed pass is still unserved.
+          if (!state.again) {
             throw error
           }
         }
@@ -120,18 +112,17 @@ export function deliverPendingPullRequestEvents(input: DeliveryInput): Promise<v
   return state.done
 }
 
-async function drain(input: DeliveryInput, isCurrent: () => boolean): Promise<void> {
+async function drain(input: DeliveryInput): Promise<void> {
   const { database, journal, sessionId, fence } = input
   if (database.readOnly) {
     return
   }
-  const stopped = () => database.isClosed || input.signal?.aborted || !isCurrent()
   for (;;) {
-    if (stopped() || !(await canAppendBetweenTurns(journal)) || stopped()) {
+    if (database.isClosed || input.signal?.aborted || !(await canAppendBetweenTurns(journal))) {
       return
     }
     const delivery = await database.read({ kind: 'oldest-delivery', chatId: sessionId })
-    if (!delivery || stopped()) {
+    if (!delivery) {
       return
     }
     const item = eventItem(delivery)
@@ -142,11 +133,7 @@ async function drain(input: DeliveryInput, isCurrent: () => boolean): Promise<vo
       itemId: item?.itemId ?? '',
       ...(delivery.verdict === 'review-post' ? { reviewPost: true as const } : {})
     }
-    const recorded = item && (await journal.reads.hasRecordedItem(item.itemId))
-    if (stopped()) {
-      return
-    }
-    if (!item || recorded) {
+    if (!item || (await journal.reads.hasRecordedItem(item.itemId))) {
       await database.write(operation)
       continue
     }

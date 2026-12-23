@@ -95,6 +95,7 @@ export type GitLabWorkItem = {
   state: 'opened' | 'closed' | 'merged' | 'locked' | 'draft'
   url: string
   labels: string[]
+  createdAt?: string
   updatedAt: string
   author: string | null
   branchName?: string

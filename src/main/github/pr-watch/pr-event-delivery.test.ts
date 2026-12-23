@@ -1,91 +1,120 @@
-import { expect, it } from 'vitest'
-import type { AgentSessionJournal } from '../../native-chat/agent-session-journal/journal-store'
-import type { PRPendingDelivery } from './pr-check-event-tables'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, expect, it } from 'vitest'
+import { codexProviderHandle } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { createTrackedJournalOpener } from '../../native-chat/agent-session-journal/store-lifecycle/journal-host-database-test-support'
+import { withTestAgentSessionDatabase } from '../../runtime/agent-session/records/agent-session-record-store-persistence.test-fixture'
+import { openTestAgentSessionDatabase } from '../../runtime/agent-session/records/agent-session-record-store-test-harness'
+import { insertPRCheckEvent } from './pr-check-event-tables'
 import { deliverPendingPullRequestEvents } from './pr-event-delivery'
-import type { PRWatchRead, PRWatchReadValues, PRWatchStorage } from './pr-watch-storage'
+import { prWatchStorage } from './pr-watch-storage-client'
+import type { PRWatchStorage } from './pr-watch-storage'
+import { insertPRChatAction } from './pr-watch-tables'
 
-function outbox() {
-  let pending: PRPendingDelivery | null = {
-    eventId: 1,
-    prKey: 'github.com/example/project#12',
-    headSha: 'a'.repeat(40),
-    occurrence: 1,
-    verdict: 'success',
-    completedAt: 1_000
+const CHAT = 'chat'
+const HEAD = 'a'.repeat(40)
+const NOW = 1_800_000_000_000
+
+const journals = createTrackedJournalOpener()
+const roots: string[] = []
+afterEach(async () => {
+  await journals.closeAll()
+  for (const root of roots.splice(0)) {
+    await rm(root, { recursive: true, force: true })
   }
-  const database: PRWatchStorage = {
-    readOnly: false,
-    isClosed: false,
-    async read<O extends PRWatchRead>(operation: O): Promise<PRWatchReadValues[O['kind']]> {
-      if (operation.kind !== 'oldest-delivery') {
-        throw new Error(`Unexpected read: ${operation.kind}`)
-      }
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only oldest-delivery reaches this fixture.
-      return pending as PRWatchReadValues[O['kind']]
-    },
-    async write(operation) {
-      throw new Error(`Unexpected write outside the journal append: ${operation.kind}`)
-    }
-  }
-  return {
-    database,
-    deliver: () => {
-      pending = null
-    }
-  }
+})
+
+async function chatOwedOneLine() {
+  const stateDirectory = await mkdtemp(join(tmpdir(), 'orca-pr-event-delivery-'))
+  roots.push(stateDirectory)
+  const openAtFence = (fence: number) =>
+    journals.open({
+      identity: {
+        sessionId: CHAT,
+        workspaceId: 'workspace-1',
+        hostId: 'local',
+        agent: 'codex',
+        providerHandle: codexProviderHandle('thread-1')
+      },
+      stateDirectory,
+      recover: { fence },
+      now: () => NOW
+    })
+  const journal = await openAtFence(1)
+  await withTestAgentSessionDatabase(stateDirectory, (db) => {
+    insertPRChatAction(db, {
+      chatId: CHAT,
+      anchor: { itemId: 'push', revision: 1 },
+      forgeHost: 'github.com',
+      owner: 'example',
+      repo: 'project',
+      number: 12,
+      kind: 'pushed',
+      headSha: HEAD,
+      observedAt: NOW
+    })
+    insertPRCheckEvent(db, {
+      prKey: 'github.com/example/project#12',
+      headSha: HEAD,
+      verdict: 'success',
+      observedAt: NOW,
+      isCurrentHead: true
+    })
+  })
+  const database = prWatchStorage(await openTestAgentSessionDatabase(stateDirectory))
+  return { database, journal, openAtFence }
 }
 
-function openJournal(complete: () => void, newestTurn: () => Promise<unknown> = async () => null) {
-  const deliveredFences: number[] = []
-  const journal = {
-    reads: {
-      newestTurn,
-      pendingSubmissions: async () => [],
-      hasRecordedItem: async () => false
-    },
-    async appendItem(...[, , options, prepare]: Parameters<AgentSessionJournal['appendItem']>) {
-      const staged = await prepare?.stage?.({ savedAt: 1_000, row: 'item' })
-      const effect = staged?.effects?.[0]
-      if (effect?.kind !== 'pr-watch' || effect.operation.kind !== 'delivered') {
-        throw new Error('CI delivery must be marked in the journal append')
-      }
-      complete()
-      deliveredFences.push(options.fence)
-      return true
-    }
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the drain uses only these journal reads and the truthiness of appendItem.
-  return { journal: journal as unknown as AgentSessionJournal, deliveredFences }
-}
-
-it('delivers pending CI through the reopened journal after the previous journal closes', async () => {
+function pauseFirstRead(database: PRWatchStorage) {
   const entered = Promise.withResolvers<void>()
-  const release = Promise.withResolvers<{ state: string }>()
-  const abort = new AbortController()
-  const { database, deliver } = outbox()
-  const old = openJournal(deliver, () => {
-    entered.resolve()
-    return release.promise
-  })
-  const reopened = openJournal(deliver)
-  const closing = deliverPendingPullRequestEvents({
-    database,
-    sessionId: 'chat',
-    fence: 1,
-    journal: old.journal,
-    signal: abort.signal
-  })
-  await entered.promise
-  const opening = deliverPendingPullRequestEvents({
-    database,
-    sessionId: 'chat',
-    fence: 2,
-    journal: reopened.journal
-  })
-  abort.abort()
-  release.resolve({ state: 'running' })
-  await Promise.all([closing, opening])
+  const release = Promise.withResolvers<void>()
+  let first = true
+  const paused: PRWatchStorage = {
+    readOnly: database.readOnly,
+    get isClosed() {
+      return database.isClosed
+    },
+    async read(operation) {
+      const value = await database.read(operation)
+      if (first) {
+        first = false
+        entered.resolve()
+        await release.promise
+      }
+      return value
+    },
+    write: (operation) => database.write(operation)
+  }
+  return { paused, entered: entered.promise, release: release.resolve }
+}
 
-  expect(old.deliveredFences).toEqual([])
-  expect(reopened.deliveredFences).toEqual([2])
+it('appends an owed CI line once through the reopened journal when the closed one was mid-drain', async () => {
+  const { database, journal: closed, openAtFence } = await chatOwedOneLine()
+  expect(await database.read({ kind: 'has-delivery', chatId: CHAT })).toBe(true)
+  const { paused, entered, release } = pauseFirstRead(database)
+
+  const first = deliverPendingPullRequestEvents({
+    database: paused,
+    journal: closed,
+    sessionId: CHAT,
+    fence: 1
+  })
+  await entered
+  await closed.close()
+  const reopened = await openAtFence(2)
+  const second = deliverPendingPullRequestEvents({
+    database: paused,
+    journal: reopened,
+    sessionId: CHAT,
+    fence: 2
+  })
+  release()
+  await Promise.all([first, second])
+
+  const { result } = await reopened.history({ direction: 'tail' })
+  expect(result.ok && result.page.items.map(({ body }) => body)).toEqual([
+    expect.objectContaining({ kind: 'status', tone: 'success', ciResultAt: NOW })
+  ])
+  expect(await database.read({ kind: 'has-delivery', chatId: CHAT })).toBe(false)
 })

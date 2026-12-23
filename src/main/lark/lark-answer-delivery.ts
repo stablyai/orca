@@ -22,7 +22,7 @@ export async function deliverLarkAnswer(
     statusCardMessageId?: string
   }
 ): Promise<string | undefined> {
-  const delivery = prepareAnswerDelivery(answer)
+  const delivery = await prepareAnswerDelivery(answer)
   const sendCard = async (card: LarkCard2, opts = options) => {
     try {
       return await deliverLarkCard(client, target, card, opts)

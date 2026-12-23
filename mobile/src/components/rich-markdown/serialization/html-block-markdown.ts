@@ -1,3 +1,5 @@
+import { isThematicBreak } from './markdown-list-parse'
+import { headingMarkdown } from './markdown-headings'
 import { codeBlockMarkdown } from './html-code-block-markdown'
 import { alignedSeparator, escapeTableCell } from './markdown-table-rows'
 import {
@@ -94,7 +96,7 @@ function blocksAroundLists(
     }
     if (tag === 'ul' || tag === 'ol') {
       flushInline()
-      blocks.push(listMarkdown(child))
+      blocks.push(listMarkdown(child, blockMarkdown))
       continue
     }
     if (containsLists && holdsUnownedList(child)) {
@@ -110,11 +112,16 @@ function blocksAroundLists(
 
 function quoteMarkdown(element: Element, legacyChildIndent: boolean): string {
   const blocks: string[] = []
+  let gap = ''
+  const push = (markdown: string, tight = false) => {
+    blocks.push(gap, markdown)
+    gap = tight ? '\n' : '\n\n'
+  }
   let inline: Node[] = []
   const flushInline = () => {
     const markdown = paragraphMarkdown(inline, false)
     if (markdown) {
-      blocks.push(markdown)
+      push(markdown)
     }
     inline = []
   }
@@ -126,7 +133,7 @@ function quoteMarkdown(element: Element, legacyChildIndent: boolean): string {
       flushInline()
       const markdown = blockMarkdown(child, legacyChildIndent, false)
       if (markdown.trim()) {
-        blocks.push(markdown)
+        push(markdown, child.hasAttribute('data-setext-tight'))
       }
     } else {
       inline.push(child)
@@ -134,7 +141,7 @@ function quoteMarkdown(element: Element, legacyChildIndent: boolean): string {
   }
   flushInline()
   return blocks
-    .join('\n\n')
+    .join('')
     .split('\n')
     .map((line) => (line ? `> ${line}` : '>'))
     .join('\n')
@@ -189,7 +196,7 @@ export function blockMarkdown(
     if (Array.from(node.children).some((child) => child.tagName.toLowerCase() === 'pre')) {
       return headingCodeMarkdown(node)
     }
-    return `${'#'.repeat(Number(tag.slice(1)))} ${inlineChildren(node).trim()}`
+    return headingMarkdown(node, inlineChildren(node))
   }
   if (tag === 'p' || tag === 'div') {
     if (node.querySelector('pre') && hasParagraphCodeBlock(node)) {
@@ -206,7 +213,7 @@ export function blockMarkdown(
     return codeBlockMarkdown(node)
   }
   if (tag === 'ul' || tag === 'ol') {
-    return listMarkdown(node, '', legacyChildIndent)
+    return listMarkdown(node, blockMarkdown, '', legacyChildIndent)
   }
   if (tag === 'table') {
     const rows = Array.from(node.querySelectorAll('tr'))
@@ -226,7 +233,8 @@ export function blockMarkdown(
     return `| ${headers.join(' | ')} |\n| ${separator} |${body}`
   }
   if (tag === 'hr') {
-    return '---'
+    const rule = node.getAttribute('data-rule') ?? ''
+    return isThematicBreak(rule) ? rule : '---'
   }
   if (tag === 'img') {
     return inlineMarkdown(node)

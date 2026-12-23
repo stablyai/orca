@@ -1,8 +1,4 @@
-import {
-  GITHUB_BODY_MEDIA_TYPE,
-  githubBodyImageUrls,
-  removeFailedGitHubBodyHtml
-} from '../attachments/body-image-urls'
+import { GITHUB_BODY_MEDIA_TYPE, githubBodyImageUrls } from '../attachments/body-image-urls'
 import { extractExecError } from '../../git/command-runner/process-capture/exec-error'
 import type {
   GitHubIssueTimelineItem,
@@ -11,6 +7,7 @@ import type {
 import type { GitHubAssignableUser } from '../../../shared/github/pull-requests/pull-request-types'
 import {
   ISSUE_DETAILS_QUERY,
+  issueDetailsErrors,
   issueItemSchema,
   type GraphQLIssueDetailsResponse
 } from './issue-details-query'
@@ -26,7 +23,7 @@ import {
 
 import { githubHostExecOptions } from '../repositories/github-repository-host'
 import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../shared/github/repositories/repository-identity'
-import { getIssueTimelineItems } from './issue-timeline'
+import { getIssueTimelineItems, withIssueClosers } from './issue-timeline'
 import { readViewerLogin } from '../client/fetch/authenticated-viewer'
 import { viewerAuthorship } from '../../source-control/comment-viewer-authorship'
 import { noteRepositoryRateLimitSpend, repositoryRateLimitGuard } from '../api/rate-limit'
@@ -92,7 +89,7 @@ export async function getIssueDetailsViaGraphQL(
       rejected = true
     }
     const parsed: GraphQLIssueDetailsResponse = JSON.parse(stdout)
-    const errors = removeFailedGitHubBodyHtml(parsed.data, parsed.errors)
+    const errors = issueDetailsErrors(parsed)
     if (errors?.length || (rejected && !parsed.errors?.length)) {
       return null
     }
@@ -167,7 +164,10 @@ export async function getIssueDetailsViaGraphQL(
       assignees: assigneeUsers.map((assignee) => assignee.login),
       assigneeUsers,
       participants,
-      timelineItems: await (fresh ? timelinePromise : safeTimelinePromise)
+      timelineItems: withIssueClosers(
+        await (fresh ? timelinePromise : safeTimelinePromise),
+        issue.timelineItems?.nodes ?? []
+      )
     }
     return details
   } catch {
