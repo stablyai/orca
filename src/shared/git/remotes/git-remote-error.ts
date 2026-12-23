@@ -255,6 +255,8 @@ export type GitRemoteOperation = 'push' | 'pull' | 'fetch' | 'upstream'
 
 export { PUSH_SUMMARY_ERROR_LINE_PREFIX }
 
+export const PUSH_TRACKING_FAILURE_PREFIX = 'Pushed successfully, but could not set upstream.'
+
 export const GIT_AUTHENTICATION_FAILED_MESSAGE =
   'Authentication failed. Check your remote credentials.'
 

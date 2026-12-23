@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it } from 'vitest'
+import { createUnreadBadgeCountSelector } from '@/attention/unread/unread-badge-count-selector'
+import { readRelayedWslCopies } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-copies-in-use'
 import { useAppStore } from '@/store'
 import { decideWebSessionTabsSnapshot } from '@/runtime/web-session-tabs-sync/tracking/tracking-decisions'
 import { createWebSessionTabsSnapshotPatch } from '@/runtime/web-session-tabs-sync/snapshots/snapshot-api'
@@ -210,4 +212,50 @@ it('raises unread on the folder row that is listed', () => {
   expect(folderRowToMark(useAppStore.getState(), 'folder:notes', 'notes')?.executionHostId).toBe(
     direct
   )
+})
+
+it("counts another device's unread parent once, as listed, above a child both routes reach", () => {
+  const parent = {
+    ...worktree,
+    id: 'parent',
+    instanceId: 'inst-parent',
+    isUnread: true,
+    creatorProvenance: { kind: 'host' as const }
+  }
+  const child = {
+    ...worktree,
+    id: 'child',
+    instanceId: 'inst-child',
+    creatorProvenance: { kind: 'paired-device' as const, deviceId: 'dev-me' }
+  }
+  // As in the app, only the direct route is a paired environment, so only it has a pairing.
+  useAppStore
+    .getState()
+    .setRuntimeEnvironments([environment('windows'), environment('direct', 'dev-me')])
+  useAppStore.setState({
+    hideWorkspacesFromOtherDevices: true,
+    folderWorkspaces: [],
+    worktreesByRepo: {
+      [repo.id]: [parent, child].flatMap((row) => [
+        { ...row, hostId: relayed, runtimeOwnerEnvironmentId: RELAYED },
+        { ...row, hostId: direct, runtimeOwnerEnvironmentId: 'direct' }
+      ])
+    },
+    worktreeLineageById: {
+      child: {
+        worktreeId: 'child',
+        parentWorktreeId: 'parent',
+        worktreeInstanceId: 'inst-child',
+        parentWorktreeInstanceId: 'inst-parent',
+        origin: 'manual',
+        capture: { source: 'manual-action', confidence: 'explicit' },
+        createdAt: 1
+      }
+    }
+  })
+  const state = useAppStore.getState()
+  const copies = readRelayedWslCopies(state, state.runtimeStatusByEnvironmentId)
+
+  expect(listed()).toEqual(['direct child', 'direct parent'])
+  expect(createUnreadBadgeCountSelector()(state, copies)).toBe(1)
 })

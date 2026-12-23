@@ -1,4 +1,5 @@
 import { yieldToEventLoop } from '../../../../../shared/concurrency/event-loop-yield'
+import { runKeyedSerializedOperation } from '../../../../../shared/concurrency/keyed-serialized-operations'
 import { getUtf8ChunkEndIndex } from '../../../../../shared/text/utf8-byte-limits'
 import {
   createTextControlCancelledResult,
@@ -20,6 +21,11 @@ import {
   type TextControlPastePayloadMeasurement,
   type TextControlPasteResult
 } from './text-control-paste-model'
+
+const pendingTextControlPastes = new WeakMap<
+  HTMLInputElement | HTMLTextAreaElement,
+  Promise<void>
+>()
 
 export function measureTextControlPasteByteLength(
   text: string,
@@ -141,10 +147,20 @@ function defaultNow(): number {
   return globalThis.performance?.now?.() ?? Date.now()
 }
 
-export async function pasteTextIntoTextControl(
+export function pasteTextIntoTextControl(
   target: HTMLInputElement | HTMLTextAreaElement,
   text: string,
   options: TextControlPasteOptions = {}
+): Promise<TextControlPasteResult> {
+  return runKeyedSerializedOperation(pendingTextControlPastes, target, () =>
+    executeTextControlPaste(target, text, options)
+  )
+}
+
+async function executeTextControlPaste(
+  target: HTMLInputElement | HTMLTextAreaElement,
+  text: string,
+  options: TextControlPasteOptions
 ): Promise<TextControlPasteResult> {
   const source = getTextControlPasteSource(options.source)
   const now = options.now ?? defaultNow

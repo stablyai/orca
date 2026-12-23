@@ -22,13 +22,10 @@ import {
   getHookWslContext,
   type HookRuntimeTarget
 } from './hook-runtime-target'
-import {
-  SETUP_RUNNER_PATH_ENV_KEYS,
-  getSetupRunnerEnvVars,
-  type HookWorkspaceIdentity
-} from './setup-hook-env-vars'
+import { getSetupRunnerEnvVars, type HookWorkspaceIdentity } from './setup-hook-env-vars'
 import { ignoreFolderSetupRunners, newFolderSetupRunnerPath } from './folder-setup-runner-files'
 import { isFolderRepo } from '../../shared/repository/repo-kind'
+import { devcontainerSetup } from './devcontainer-setup'
 import { buildPosixRunnerScript, buildWindowsRunnerScript } from './setup-runner-script-text'
 
 import type { WorkspaceHookOwner } from '../../shared/workspace-setup/hooks/workspace-hook-owner'
@@ -57,7 +54,7 @@ async function getGitPath(cwd: string, relativePath: string): Promise<string> {
 export async function createSetupRunnerScript(
   repo: WorkspaceHookOwner,
   worktreePath: string,
-  script: string,
+  source: string | { script: string; anchor: string },
   projectRuntime?: ProjectExecutionRuntimeResolution | HookRuntimeTarget,
   setupShell?: SetupRunnerShell,
   projectStartupPolicy?: SetupAgentStartupPolicy,
@@ -67,7 +64,7 @@ export async function createSetupRunnerScript(
     identity,
     repo,
     worktreePath,
-    script,
+    ...(typeof source === 'string' ? { script: source } : source),
     runnerBaseName: 'setup-runner',
     runtimeTarget: getHookRuntimeTarget(projectRuntime),
     waitForAgentStartup: shouldWaitForSetupBeforeAgentStartup(
@@ -82,6 +79,7 @@ async function createWorktreeRunnerScript(args: {
   repo: WorkspaceHookOwner
   worktreePath: string
   script: string
+  anchor?: string
   runnerBaseName: 'setup-runner'
   runtimeTarget?: HookRuntimeTarget
   waitForAgentStartup?: boolean
@@ -98,7 +96,6 @@ async function createWorktreeRunnerScript(args: {
     setupShell,
     identity
   } = args
-  const envVars = getSetupRunnerEnvVars(repo, worktreePath, identity)
   const wslWorktree = isWslPath(worktreePath) || Boolean(runtimeTarget?.wslDistro)
   const nativeWindowsWorktree = process.platform === 'win32' && !wslWorktree
   // Preserve existing Windows cmd script syntax; only a shebang opts into bash, regardless of terminal preference.
@@ -129,33 +126,25 @@ async function createWorktreeRunnerScript(args: {
     await ignoreFolderSetupRunners(dirname(dirname(runnerFsPath)))
   }
 
+  const steps = devcontainerSetup(repo, script, args.anchor)
   if (runnerShell.family === 'cmd') {
-    await writeFile(runnerFsPath, buildWindowsRunnerScript(script), 'utf-8')
+    await writeFile(runnerFsPath, buildWindowsRunnerScript(script, true, steps), 'utf-8')
   } else {
-    await writeFile(runnerFsPath, buildPosixRunnerScript(script), 'utf-8')
+    await writeFile(runnerFsPath, buildPosixRunnerScript(script, steps), 'utf-8')
     if (!nativeWindowsWorktree) {
       await chmod(runnerFsPath, 0o755)
     }
   }
 
-  // WSL bash needs Linux spellings for environment paths.
-  if (wslWorktree) {
-    for (const key of Object.keys(envVars)) {
-      envVars[key] = toLinuxPath(envVars[key])
-    }
-  } else if (nativeWindowsWorktree && runnerShell.family === 'posix') {
-    // Convert only path-valued variables to the /c/... form Git Bash uses.
-    for (const key of SETUP_RUNNER_PATH_ENV_KEYS) {
-      const value = envVars[key]
-      if (value) {
-        envVars[key] = nativeWindowsPathToPosixShellPath(value)
-      }
-    }
-  }
+  const toShellPath = wslWorktree
+    ? toLinuxPath
+    : nativeWindowsWorktree && runnerShell.family === 'posix'
+      ? nativeWindowsPathToPosixShellPath
+      : undefined
 
   return {
     runnerScriptPath,
-    envVars,
+    envVars: getSetupRunnerEnvVars(repo, worktreePath, identity, toShellPath),
     // Preserve the typing shell so launch can translate WSL paths and quote for the native terminal.
     ...(launchShell ? { shell: launchShell } : {}),
     ...(waitForAgentStartup === true ? { waitForAgentStartup: true } : {})
