@@ -107,6 +107,15 @@ export type BotChatTreeRead = {
   workspaceChats: Record<string, string>
   /** Host-qualified Dispatch placement (`${hostId}\0${worktreeId}` -> chatId), unpaginated; absent from older hosts. */
   workspaceChatsByHost?: Record<string, string>
+  /** What each existing workspace's worker was asked to do, by the same host-qualified key; absent from older hosts. */
+  workspaceTasks?: Record<string, BotWorkspaceTask>
+}
+
+export type BotWorkspaceTask = {
+  /** The first task of the newest worker there: a follow-up ("one more round") rarely says what the work is. */
+  title: string
+  /** The newest task, when it is not the first. */
+  latest?: string
 }
 
 export const CHAT_TREE_CAPS = {
@@ -255,11 +264,11 @@ export function botOwnChatTree<
   const moved = rooms.flatMap((chat) => chat.finished)
   const merged: BotChatTreeChat = {
     ...home,
-    running: [...home.running, ...rooms.flatMap((chat) => chat.running)].toSorted(
+    running: [...home.running, ...rooms.flatMap((chat) => chat.running)].sort(
       (a, b) => Number(b.state === 'needs-you') - Number(a.state === 'needs-you')
     ),
     runningTotal: rooms.reduce((sum, chat) => sum + chat.runningTotal, home.runningTotal),
-    finished: [...home.finished, ...moved].toSorted(
+    finished: [...home.finished, ...moved].sort(
       (a, b) => (b.settledAt ?? b.startedAt) - (a.settledAt ?? a.startedAt)
     ),
     finishedTotal: home.finishedTotal + moved.length,

@@ -7,17 +7,22 @@ it('releases a stopped split when the last concurrent shutdown rolls back', () =
   const store = createTestStore()
   const worktreeId = 'repo::/work'
   const tabs = [makeTab({ id: 'tab', worktreeId, ptyId: 'stopped' })]
+  const ids = ['stopped', 'live']
   seedStore(store, {
     tabsByWorktree: { [worktreeId]: tabs },
-    ptyIdsByTabId: { tab: ['stopped'] }
+    ptyIdsByTabId: { tab: ids },
+    terminalLayoutsByTabId: {
+      tab: { ...makeLayout(), ptyIdsByLeafId: { left: 'stopped', right: 'live' } }
+    }
   })
   const guard = (keepIdentifiers: boolean) =>
     createTerminalShutdownGuardController({
       worktreeId,
       tabs,
       keepIdentifiers,
-      exitGuardPtyIds: ['stopped'],
-      rendererShutdownPtyIds: ['stopped'],
+      preserveWorkspace: keepIdentifiers ? undefined : () => 'shared',
+      exitGuardPtyIds: ids,
+      rendererShutdownPtyIds: ids,
       runtimeOwnsRemotePtys: false,
       get: store.getState,
       set: store.setState
@@ -26,12 +31,6 @@ it('releases a stopped split when the last concurrent shutdown rolls back', () =
   const sleep = guard(true)
   cleanup.markShutdownPending()
   sleep.markShutdownPending()
-  seedStore(store, {
-    ptyIdsByTabId: { tab: ['stopped', 'live'] },
-    terminalLayoutsByTabId: {
-      tab: { ...makeLayout(), ptyIdsByLeafId: { left: 'stopped', right: 'live' } }
-    }
-  })
 
   cleanup.settlePartialRendererStop(['stopped'], true)
   expect(store.getState().terminalLayoutsByTabId.tab?.ptyIdsByLeafId?.left).toBe('stopped')

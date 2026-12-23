@@ -1,8 +1,11 @@
-import { trackTabOwner } from '../../record-transitions/keyed-tab-row-diff'
 import {
-  getFirstTerminalTab,
-  terminalTabHasOwnerOutside
-} from '../ownership/terminal-tab-owner-index'
+  recordDraft,
+  replaceTabBuckets,
+  replaceRecordEntries
+} from '../../record-transitions/keyed-record-transitions'
+import { getPendingActivationSpawnCount } from '../pty/terminal-pty-identities'
+import { carryTabOwner, tabOwner } from '../../record-transitions/keyed-tab-row-diff'
+import { terminalTabHasOwnerOutside } from '../ownership/terminal-tab-owner-index'
 import {
   getTerminalNoticeLifetime,
   retireTerminalNoticeLifetime
@@ -44,14 +47,11 @@ export type TerminalShutdownGuardController = {
   wasPartialRendererStopSettled: () => boolean
 }
 
-function sameBinding(before: TerminalTab, after: TerminalTab): boolean {
-  return (
-    before.ptyId === after.ptyId &&
-    before.generation === after.generation &&
-    before.createdAt === after.createdAt &&
-    before.worktreeId === after.worktreeId
-  )
-}
+const sameBinding = (before: TerminalTab, after: TerminalTab) =>
+  before.ptyId === after.ptyId &&
+  before.generation === after.generation &&
+  before.createdAt === after.createdAt &&
+  before.worktreeId === after.worktreeId
 
 export function createTerminalShutdownGuardController({
   worktreeId,
@@ -77,7 +77,7 @@ export function createTerminalShutdownGuardController({
 }): TerminalShutdownGuardController {
   let handlerSnapshots: PtyDataHandlerShutdownSnapshot[] = []
   let partialRendererStopSettled = false
-  const owners = preserveWorkspace ? tabs.map((tab) => trackTabOwner(tab, sameBinding)) : undefined
+  const owners = preserveWorkspace && new Set(tabs.map((tab) => tabOwner(tab, sameBinding)))
   const notices =
     keepIdentifiers || preserveWorkspace || exitGuardPtyIds.some(get().isPtyShutdownPending)
       ? new Map(exitGuardPtyIds.map((id) => [id, getTerminalNoticeLifetime(id)]))
@@ -102,7 +102,10 @@ export function createTerminalShutdownGuardController({
     })
   }
 
-  const settleGuards = (stoppedPtyIds: ReadonlySet<string>, keepBindings: boolean): void => {
+  const settleGuards = (
+    stoppedPtyIds: ReadonlySet<string>,
+    clearStoppedTabBindings = false
+  ): void => {
     set((state) => {
       const pendingPtyShutdownIds = { ...state.pendingPtyShutdownIds }
       const suppressedPtyExitIds = { ...state.suppressedPtyExitIds }
@@ -117,13 +120,13 @@ export function createTerminalShutdownGuardController({
           }
         }
       }
-      if (keepBindings) {
+      if (!clearStoppedTabBindings) {
         return { pendingPtyShutdownIds, suppressedPtyExitIds }
       }
       const ptyIdsByTabId = { ...state.ptyIdsByTabId }
       for (const tab of tabs) {
         ptyIdsByTabId[tab.id] = (state.ptyIdsByTabId[tab.id] ?? []).filter(
-          (ptyId) => !stoppedPtyIds.has(ptyId)
+          (ptyId) => !stoppedPtyIds.has(ptyId) || (notices && !captured(ptyId))
         )
       }
       return { ptyIdsByTabId, pendingPtyShutdownIds, suppressedPtyExitIds }
@@ -134,7 +137,7 @@ export function createTerminalShutdownGuardController({
     if (handlerSnapshots.length > 0) {
       restorePtyDataHandlersAfterFailedShutdown(handlerSnapshots)
     }
-    settleGuards(new Set(), true)
+    settleGuards(new Set())
     settleExits()
   }
 
@@ -188,7 +191,7 @@ export function createTerminalShutdownGuardController({
     // A concurrent sleep can roll back after this confirmed stop. Release on the last guard.
     const owner = preserve ? { captured, release: releaseShared } : lifetime
     noteCommittedPtyShutdownSettlements(stoppedPtyIds, owner)
-    settleGuards(stopped, preserve)
+    settleGuards(stopped, !preserve)
     // A host sleep can also report stops this window never guarded.
     settleExits([...new Set([...exitGuardPtyIds, ...stoppedPtyIds])])
   }
@@ -199,47 +202,85 @@ export function createTerminalShutdownGuardController({
 
   const releaseShared = (stopped: Set<string>) => {
     const replaced = preserveWorkspace?.() === 'replaced'
+    const state = get()
+    const suppressed = recordDraft(state.suppressedPtyExitIds)
+    const restarts = recordDraft(state.pendingPaneAccountRestarts)
+    const prompts = recordDraft(state.codexRestartNoticeByPtyId)
     for (const id of stopped) {
       const current = getTerminalNoticeLifetime(id)
       if (!captured(id, current)) {
         // A fresh process must handle its own exit even if the old one never arrived.
         consumeCommittedPtyShutdownExit(id)
-        get().consumeSuppressedPtyExit(id)
+        suppressed.delete(id)
         stopped.delete(id)
       } else if (!replaced) {
+        restarts.delete(id)
+        prompts.delete(id)
         discardPreHandlerPtyState(id)
         if (current) {
           retireTerminalNoticeLifetime(current)
         }
       }
     }
-    const options = { skipActivityBump: true, preserveSharedPtyState: replaced }
-    for (const [index, { id }] of tabs.entries()) {
-      const state = get()
-      if (terminalTabHasOwnerOutside(state.tabsByWorktree, id, worktreeId)) {
+    const ptys = recordDraft(state.ptyIdsByTabId)
+    const layouts = recordDraft(state.terminalLayoutsByTabId)
+    const relays: [string, string | null][] = []
+    const updates = new Map<TerminalTab, TerminalTab>()
+    const owns = (tab: TerminalTab) => owners?.has(tabOwner(tab)) ?? true
+    const rows = state.tabsByWorktree[worktreeId]
+    const byId = Map.groupBy(rows ?? [], (tab) => tab.id)
+    for (const id of new Set(tabs.map((tab) => tab.id))) {
+      const group = byId.get(id)
+      if (
+        terminalTabHasOwnerOutside(state.tabsByWorktree, id, worktreeId) ||
+        (replaced && !group?.every(owns))
+      ) {
         continue
       }
-      const current = getFirstTerminalTab(state.tabsByWorktree, id)
-      if (replaced && (!current || !owners?.[index](current))) {
-        continue
-      }
-      const ids = new Set(state.ptyIdsByTabId[id])
-      if (current?.ptyId) {
-        ids.add(current.ptyId)
-      }
-      for (const ptyId of ids) {
-        if (stopped.has(ptyId)) {
-          state.clearTabPtyId(id, ptyId, options)
-        }
-      }
-      const layout = get().terminalLayoutsByTabId[id]
+      const layout = layouts.get(id)
       if (layout) {
-        const released = releaseTerminalLayoutPtyIds(layout, stopped)
-        if (released !== layout) {
-          state.setTabLayout(id, released)
+        layouts.set(id, releaseTerminalLayoutPtyIds(layout, stopped))
+      }
+      const ids = ptys.get(id) ?? []
+      const kept = ids.filter((pty) => !stopped.has(pty))
+      const fallback = kept.at(-1) ?? null
+      const relay = state.lastKnownRelayPtyIdByTabId[id]
+      if (relay && stopped.has(relay)) {
+        relays.push([id, fallback])
+      }
+      const removed = ids.length - kept.length
+      if (removed && group) {
+        ptys.set(id, kept)
+      } else if (removed) {
+        ptys.delete(id)
+      }
+      const live = new Set(kept)
+      for (const tab of group ?? []) {
+        if (!owns(tab) || (!removed && !(tab.ptyId && stopped.has(tab.ptyId)))) {
+          continue
+        }
+        const ptyId = tab.ptyId && live.has(tab.ptyId) ? tab.ptyId : fallback
+        const pending = getPendingActivationSpawnCount(tab.pendingActivationSpawn) - removed
+        const pendingActivationSpawn = pending > 1 ? pending : pending === 1 || undefined
+        if (tab.ptyId !== ptyId || pendingActivationSpawn !== tab.pendingActivationSpawn) {
+          updates.set(tab, carryTabOwner(tab, { ...tab, ptyId, pendingActivationSpawn }))
         }
       }
     }
+    set({
+      tabsByWorktree:
+        updates.size && rows
+          ? replaceTabBuckets(state.tabsByWorktree, [
+              [worktreeId, rows.map((tab) => updates.get(tab) ?? tab)]
+            ])
+          : state.tabsByWorktree,
+      suppressedPtyExitIds: suppressed.finish(),
+      ptyIdsByTabId: ptys.finish(),
+      lastKnownRelayPtyIdByTabId: replaceRecordEntries(state.lastKnownRelayPtyIdByTabId, relays),
+      pendingPaneAccountRestarts: restarts.finish(),
+      codexRestartNoticeByPtyId: prompts.finish(),
+      terminalLayoutsByTabId: layouts.finish()
+    })
   }
 
   return {

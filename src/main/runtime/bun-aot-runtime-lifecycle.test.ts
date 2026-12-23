@@ -179,8 +179,10 @@ describe('Bun AOT bundled resolution and failure circuit breaker', () => {
     const downloadedPath = bunAotRuntimeInstallPath(userDataPath, appVersion)
     await mkdir(dirname(downloadedPath), { recursive: true })
     await writeFile(downloadedPath, 'downloaded-binary', { mode: 0o755 })
+    await writeFile(`${downloadedPath}.libsqlite3.dylib`, '')
     await mkdir(join(resourcesPath, 'runtime', 'bun-aot'), { recursive: true })
     await writeFile(bundledPath, 'bundled-binary')
+    await writeFile(`${bundledPath}.libsqlite3.dylib`, '')
     if (process.platform !== 'win32') {
       // Non-executable bundled files must fall back to a usable downloaded copy.
       await chmod(bundledPath, 0o644)
@@ -293,7 +295,8 @@ describe('Bun AOT bundled resolution and failure circuit breaker', () => {
     // Prestaging for an update writes .cli-enabled; a live kill switch must revoke it.
     const nextBin = bunAotRuntimeInstallPath(userDataPath, nextVersion)
     await mkdir(join(userDataPath, 'runtime', 'bun-aot', nextVersion), { recursive: true })
-    await writeFile(nextBin, 'next-binary')
+    await writeFile(nextBin, 'next-binary', { mode: 0o755 })
+    await writeFile(`${nextBin}.libsqlite3.dylib`, '')
     let enabled = true
     const activeLifecycle = createBunAotRuntimeLifecycleController({
       userDataPath,

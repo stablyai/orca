@@ -80,12 +80,7 @@ export function mergeWorkspaceCleanupRowFailures(
 ): WorkspaceCleanupRowFailures {
   const kept = result.keptReplacementFolders ?? []
   const expired = result.expiredProvisional ?? []
-  if (
-    expired.length === 0 &&
-    result.removedIdentities.length === 0 &&
-    result.failures.length === 0 &&
-    kept.length === 0
-  ) {
+  if (![expired, result.removedIdentities, result.failures, kept].some((rows) => rows.length)) {
     return current
   }
   const next = { ...current }

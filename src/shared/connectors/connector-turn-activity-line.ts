@@ -1,5 +1,7 @@
-import { redactBotText } from '../bots/bot-text-scan'
+import { redactBotText, withoutUnsafeText } from '../bots/bot-text-scan'
 import { isCommandToolName } from '../native-chat/tools/native-chat-tool-activity'
+import { nativeChatCommandDescription } from '../native-chat/tools/native-chat-tool-input-text'
+import { describeToolInput, toolInputCommand } from '../native-chat/tools/native-chat-tool-summary'
 import { CONNECTOR_TURN_ACTIVITY_LIMITS } from './connector-turn-activity-contract'
 import { sliceAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
 import { redactLocalPaths } from './slack-local-paths'
@@ -18,31 +20,50 @@ const TOOL_VERBS: Record<string, string> = {
   applypatch: 'Editing',
   strreplace: 'Editing',
   notebookedit: 'Editing',
-  grep: 'Searching for',
-  glob: 'Looking for',
-  search: 'Searching for',
   ls: 'Listing',
   list: 'Listing',
-  webfetch: 'Reading',
-  websearch: 'Searching the web for',
-  task: 'Handing off:',
-  agent: 'Handing off:'
+  webfetch: 'Reading'
 }
+
+// Steps whose input is somebody's words (a search, a helper's task): said without it. Same keys.
+const FIXED_LINES = new Map([
+  ...[
+    'grep',
+    'glob',
+    'search',
+    'grepsearch',
+    'findbyname',
+    'searchfiles',
+    'searchfilecontent',
+    'websearch',
+    'searchweb',
+    'googlewebsearch'
+  ].map((key) => [key, 'Searching'] as const),
+  ...[
+    'task',
+    'agent',
+    'subagent',
+    'spawnagent',
+    'spawnsubagent',
+    'invokesubagent',
+    'delegatetask',
+    'sendinput',
+    'followuptask'
+  ].map((key) => [key, 'Asking a helper'] as const)
+])
 
 const PLAN_TOOLS = new Set(['todowrite', 'updateplan', 'updatesteps'])
 
+// Anything else is a title, which some agents fill with the command itself.
+const PLAIN_TOOL_NAME = /^[\w.:-]+$/
+
 const toolKey = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, '')
-
-const MAX_COMMAND_ACTIVITY_CHARS = 80
-
-function clipLine(text: string, max: number): string {
-  const line = text.replace(/\s+/g, ' ').trim()
-  return line.length <= max ? line : `${sliceAtCodeUnitLimit(line, max - 1).trimEnd()}…`
-}
 
 /** One line within the activity text limit. */
 export function clipActivityText(text: string): string {
-  return clipLine(text, CONNECTOR_TURN_ACTIVITY_LIMITS.maxActivityTextChars)
+  const max = CONNECTOR_TURN_ACTIVITY_LIMITS.maxActivityTextChars
+  const line = text.replace(/\s+/g, ' ').trim()
+  return line.length <= max ? line : `${sliceAtCodeUnitLimit(line, max - 1).trimEnd()}…`
 }
 
 /** Text a thread's readers may see: URL queries dropped, local paths reduced to file names,
@@ -59,31 +80,64 @@ export function connectorTurnActivityStepTitle(content: string): string {
   return clipActivityText(shareableText(content)) || ACTIVITY_STEP_LEFT_OUT
 }
 
+/** The agent's words for a command. A mention loses only what makes it notify; an email address keeps its @. */
+function commandWords(description: string): string {
+  return shareableText(withoutUnsafeText(description))
+    .replace(/<([@!#][^<>]*)>/g, '$1')
+    .replace(/(?<!\w)@(?=\w)/g, '')
+}
+
+/** A shell command a call runs, with what the agent said it is for. */
+export type ConnectorTurnCommand = { description?: string }
+
+/** Set when the call's name or input preview would show the shell command it runs. */
+export function connectorTurnCommand(
+  name: string,
+  input: unknown
+): ConnectorTurnCommand | undefined {
+  const command = toolInputCommand(input)
+  const key = toolKey(name)
+  const showsCommand =
+    isCommandToolName(name) ||
+    (TOOL_VERBS[key] !== undefined && describeToolInput(input) === command) ||
+    (!key.startsWith('mcp') && (name === command || !PLAIN_TOOL_NAME.test(name)))
+  if (!command || !showsCommand) {
+    return undefined
+  }
+  const description = nativeChatCommandDescription(input)
+  return description ? { description } : {}
+}
+
 /**
- * The line a thread shows for the tool a turn is inside ("Running pnpm test", "Reading
- * slack-edge.ts"), from the status row's tool name and input preview. Local paths become file
- * names, commands stay one short line, and inputs that look like secrets are left out.
+ * The line a thread shows for the tool a turn is inside ("Reading slack-edge.ts"), from the status
+ * row's tool name and input preview. A command is never shown, only what the agent said it is for.
+ * Local paths become file names, and inputs that look like secrets are left out.
  */
 export function connectorTurnActivityLine(
   toolName: string | undefined,
-  toolInput: string | undefined
+  toolInput: string | undefined,
+  command?: ConnectorTurnCommand
 ): string | undefined {
   const name = toolName?.trim()
   if (!name) {
     return undefined
   }
+  const key = toolKey(name)
+  const fixed = FIXED_LINES.get(key)
+  if (fixed) {
+    return fixed
+  }
+  if (command || isCommandToolName(name)) {
+    return clipActivityText(commandWords(command?.description ?? '')) || 'Running a command'
+  }
   const input = (toolInput ?? '').trim().split(/\r?\n/, 1)[0]!.trim()
   const detail = shareableText(input)
-  const key = toolKey(name)
-  if (isCommandToolName(name)) {
-    return clipLine(detail ? `Running ${detail}` : 'Running a command', MAX_COMMAND_ACTIVITY_CHARS)
-  }
   let line: string
   if (PLAN_TOOLS.has(key)) {
     line = 'Updating the plan'
   } else if (key.startsWith('mcp')) {
     // mcp__server__tool: the server is what a reader knows.
-    const [, rawServer, rawTool] = name.split('__')
+    const [, rawServer, rawTool] = /^mcp__/i.test(name) ? name.split('__') : []
     const server = rawServer ? shareableText(rawServer) : ''
     const tool = rawTool ? shareableText(rawTool.replaceAll('_', ' ')) : ''
     line = server ? `Using ${server}${tool ? ` (${tool})` : ''}` : 'Using a tool'
@@ -92,7 +146,7 @@ export function connectorTurnActivityLine(
     if (verb && detail) {
       line = `${verb} ${detail}`
     } else {
-      const safeName = shareableText(name)
+      const safeName = PLAIN_TOOL_NAME.test(name) ? shareableText(name) : ''
       line = safeName ? `Using ${safeName}` : 'Using a tool'
     }
   }

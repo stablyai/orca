@@ -12,25 +12,34 @@ export const preservedBranchRuntimeTargetByCleanupKey = new Map<
 
 export function rememberPreservedBranchCleanup(
   worktreeId: string,
-  preservedBranch: NonNullable<RemoveWorktreeResult['preservedBranch']>,
+  preservedBranch: RemoveWorktreeResult['preservedBranch'],
   hostId: ExecutionHostId | undefined,
   removalRoute: WorktreeOperationRoute | null,
   target: RuntimeClientTarget
-): () => void {
-  const cleanup = {
-    worktreeId,
-    branchName: preservedBranch.branchName,
-    expectedHead: preservedBranch.head,
-    ...(hostId ? { hostId } : {}),
-    ...(removalRoute?.runtimeEnvironmentId
-      ? { runtimeEnvironmentId: removalRoute.runtimeEnvironmentId }
-      : {})
+): PreservedBranchCleanup | null {
+  const cleanup = preservedBranch
+    ? {
+        worktreeId,
+        branchName: preservedBranch.branchName,
+        expectedHead: preservedBranch.head,
+        ...(hostId ? { hostId } : {}),
+        ...(removalRoute?.runtimeEnvironmentId
+          ? { runtimeEnvironmentId: removalRoute.runtimeEnvironmentId }
+          : {})
+      }
+    : null
+  if (preservedBranch) {
+    preservedBranchRuntimeTargetByCleanupKey.set(preservedBranchCleanupKey(cleanup!), {
+      cleanup: cleanup!,
+      target
+    })
   }
+  return cleanup
+}
+
+export function forgetPreservedBranchCleanup(cleanup: PreservedBranchCleanup): void {
   const key = preservedBranchCleanupKey(cleanup)
-  preservedBranchRuntimeTargetByCleanupKey.set(key, { cleanup, target })
-  return () => {
-    if (preservedBranchRuntimeTargetByCleanupKey.get(key)?.cleanup === cleanup) {
-      preservedBranchRuntimeTargetByCleanupKey.delete(key)
-    }
+  if (preservedBranchRuntimeTargetByCleanupKey.get(key)?.cleanup === cleanup) {
+    preservedBranchRuntimeTargetByCleanupKey.delete(key)
   }
 }

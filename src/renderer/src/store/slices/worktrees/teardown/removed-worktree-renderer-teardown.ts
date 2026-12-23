@@ -33,6 +33,7 @@ export async function tearDownRemovedWorktreeRendererState(args: {
   hostId: ExecutionHostId | undefined
   requiredExecutionHostId: ExecutionHostId | null
   beforeRemoval: WorktreeStateBeforeRemoval
+  hasTwin: () => boolean
   preserveTwin: () => boolean
   checkoutReplaced: () => boolean
   canFinish: () => boolean
@@ -107,7 +108,8 @@ export async function tearDownRemovedWorktreeRendererState(args: {
       if (args.paired?.pairingRevision() === null) {
         return 'replaced'
       }
-      return args.checkoutReplaced() || args.preserveTwin() ? 'shared' : undefined
+      // A rejected stop must leave the original row available for a cleanup retry.
+      return args.checkoutReplaced() || args.hasTwin() ? 'shared' : undefined
     }
   })
   if (current()) {

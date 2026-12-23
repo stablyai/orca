@@ -9,19 +9,18 @@ export type TabRowChange<T extends Row> = {
 export type TabRowChanges<T extends Row> = ReadonlyMap<string, ReadonlyMap<string, TabRowChange<T>>>
 const rowsBySnapshot = new WeakMap<Keyed, TabRowChanges<Row> | 'unknown'>()
 // Follow a guarded row through edits only. Snapshots and delete/recreate start a new owner.
-const guardedOwners = new WeakMap<Row, TabOwner>()
+const guardedOwners = new WeakMap<Row, TabOwner | undefined>()
 
-export function trackTabOwner<T extends Row>(tab: T, continues: (before: T, after: T) => boolean) {
-  const owner = guardedOwners.get(tab) ?? { continues }
-  guardedOwners.set(tab, owner)
-  return (current: T) => guardedOwners.get(current) === owner
+export function tabOwner<T extends Row>(tab: T, continues?: (before: T, after: T) => boolean) {
+  if (continues && !guardedOwners.get(tab)) {
+    guardedOwners.set(tab, { continues })
+  }
+  return guardedOwners.get(tab)
 }
 
 export function carryTabOwner<T extends Row>(tab: T, next: T): T {
-  const owner = guardedOwners.get(tab)
-  if (owner) {
-    guardedOwners.set(next, owner)
-  }
+  // A reordered duplicate with no guard must not inherit one from its new position.
+  guardedOwners.set(next, guardedOwners.get(tab))
   return next
 }
 

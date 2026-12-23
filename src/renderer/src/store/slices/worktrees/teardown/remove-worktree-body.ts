@@ -1,3 +1,4 @@
+import { differentCheckoutAtPathError } from '../../../../../../shared/worktree/removal/removal'
 import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
 import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { runtimeTargetForOwnerEnvironment } from '../../../../runtime/rpc/targets/runtime-client-target'
@@ -39,6 +40,7 @@ import {
 import type { resolveWorktreeRemovalPreference } from './worktree-removal-preference'
 import { prepareWorktreeArchiveHookRemoval } from './archive-hook-warning-toast'
 import type { WorktreeSlice } from '../worktree-slice-contract'
+import type { WorktreeDeleteState } from './worktree-delete-state-types'
 import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
 import type { RemoveWorktreeResult } from '../../../../../../shared/worktree/create-types'
 
@@ -52,6 +54,7 @@ export type AdmittedWorktreeRemoval = Pick<
   options: Parameters<WorktreeSlice['removeWorktree']>[2]
   policy: ReturnType<typeof resolveWorktreeRemovalPreference>
   deleteStateKey: string
+  deleteMark: WorktreeDeleteState
 }
 
 export type CompleteWorktreeRemoval = (
@@ -71,9 +74,9 @@ export function createCompleteWorktreeRemoval(
     hostId,
     removalGenerationGuard,
     sameIdSurvivingHostId,
+    deleteMark,
     deleteStateKey
   }) => {
-    const deleteMark = get().deleteStateByWorktreeId[deleteStateKey]
     const repoId = getRepoIdFromWorktreeId(worktreeId)
     // forget-local touches no remote/archive hooks; read current trust so concurrent same-repo deletes share one approval.
     const archiveHook = await prepareWorktreeArchiveHookRemoval(
@@ -95,9 +98,9 @@ export function createCompleteWorktreeRemoval(
     const target = runtimeTargetForOwnerEnvironment(removalRoute?.runtimeEnvironmentId ?? null)
     const paired = target.kind === 'environment' && !policy.forgetLocalOnly
     const ignoreScan = options?.ignoreWorkspaceCleanupScanSurvivors === true
-    const hasTwin = () =>
+    const hasTwin = (skipScan = false) =>
       sameIdSurvivingHostId != null ||
-      resolveSameIdSurvivingHostId(get(), worktreeId, hostId ?? null) !== null
+      resolveSameIdSurvivingHostId(get(), worktreeId, completionHostId, skipScan) !== null
     const original = paired
       ? await capturePairedRemoval(get, target, requiredExecutionHostId, worktreeId, hasTwin())
       : undefined
@@ -124,6 +127,9 @@ export function createCompleteWorktreeRemoval(
           removalGenerationGuard?.assertCurrent(proof?.runtimeId)
           if (!samePairing() || (paired && !proof && hasTwin())) {
             throw remoteHostCollisionError()
+          }
+          if (paired && worktreeBeforeRemoval && instanceChanged()) {
+            throw differentCheckoutAtPathError(worktreeBeforeRemoval.path)
           }
         }
       })
@@ -291,6 +297,7 @@ export function createCompleteWorktreeRemoval(
       hostId,
       requiredExecutionHostId,
       beforeRemoval,
+      hasTwin: () => hasTwin(ignoreScan),
       preserveTwin,
       checkoutReplaced,
       canFinish,

@@ -159,6 +159,8 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
     const stateKey = (provider: AutomaticAccountSwitchProvider, now: number, extra = '') =>
       `${accountSources.accountWitness(provider)}:${recovery.activeCooldownKeys(provider, now).join(',')}${extra}`
     const paneMover = new AutomaticPaneMover({
+      paneRestartDispatchId: (key) => this.paneRestartDispatchId(key),
+      capturePaneRestartWorker: (pane) => this.capturePaneRestartWorker(pane),
       isSwitchingEnabled: () => settings().automaticAccountSwitching === true,
       continuesAfterUsageLimit: () => continuesAfterUsageLimit(settings()),
       phaseOf: (paneKey) => this.agentTransitions.phaseOf(paneKey),
@@ -244,7 +246,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       paneMover,
       accountSources,
       recovery,
-      readCooldowns: (p: AutomaticSwitchProvider) => recovery.readCooldowns(p)
+      readCooldowns: (p: AutomaticSwitchProvider, now: number) => recovery.readCooldowns(p, now)
     }
   }
 

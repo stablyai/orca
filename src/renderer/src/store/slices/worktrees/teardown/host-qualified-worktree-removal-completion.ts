@@ -29,7 +29,10 @@ import {
 } from '@/runtime/ephemeral-vm/ephemeral-vm-runtime-cleanup'
 import { purgeOrphanedRuntimeSshProjects } from './orphaned-runtime-ssh-project-purge'
 import { completePreservedBranchCleanup } from './complete-preserved-branch-cleanup'
-import { rememberPreservedBranchCleanup } from './preserved-branch-cleanup-target'
+import {
+  forgetPreservedBranchCleanup,
+  rememberPreservedBranchCleanup
+} from './preserved-branch-cleanup-target'
 import { selectWorktreesByRepo } from '../../../workspaces/catalog/workspace-record-fields'
 import { getIndexedWorktreesById } from '../listing/worktree-catalog-index'
 import { worktreeHostMatchOptions, worktreeMatchesHost } from '../listing/worktree-host-ownership'
@@ -85,16 +88,20 @@ export async function capturePairedRemoval(
   const samePairing = () =>
     getRuntimeEnvironmentRevision(id) === revision() &&
     (revision() !== pairingRevision || getRuntimeEnvironmentRegistration(id) === registration)
-  const state = get()
-  const host = state.runtimeEnvironments.find((row) => row.id === id)
-  // A user-managed server without a VM-backed workspace does not depend on the VM store.
-  const owners =
-    host &&
-    !isEphemeralVmRuntimeEnvironment(host) &&
-    !isRuntimeOwnedSshTargetId(getManagedOrcadSshTargetId(host)) &&
-    !state.ephemeralVmRuntimesByWorkspaceId[worktreeId]
-      ? []
-      : await captureWorkspaceVmOwners(worktreeId)
+  // The renderer can lag the VM store. Only a known user-managed host can proceed without it.
+  const owners = await captureWorkspaceVmOwners(worktreeId).catch((error) => {
+    const state = get()
+    const host = state.runtimeEnvironments.find((row) => row.id === id)
+    if (
+      host &&
+      !isEphemeralVmRuntimeEnvironment(host) &&
+      !isRuntimeOwnedSshTargetId(getManagedOrcadSshTargetId(host)) &&
+      !state.ephemeralVmRuntimesByWorkspaceId[worktreeId]
+    ) {
+      return []
+    }
+    throw error
+  })
   return {
     revision,
     proof: runtimeId ? { runtimeId, revision, samePairing } : undefined,
@@ -115,17 +122,14 @@ export function captureRemovalCheckout(
   worktreeId: string,
   requiredExecutionHostId: ExecutionHostId | null
 ) {
+  const repoId = getRepoIdFromWorktreeId(worktreeId)
   const currentRow = () => {
     const state = get()
     const rows = getIndexedWorktreesById(selectWorktreesByRepo(state), worktreeId)
     if (!requiredExecutionHostId) {
       return rows.length === 1 ? rows[0] : undefined
     }
-    const options = worktreeHostMatchOptions(
-      state,
-      getRepoIdFromWorktreeId(worktreeId),
-      requiredExecutionHostId
-    )
+    const options = worktreeHostMatchOptions(state, repoId, requiredExecutionHostId)
     return rows.find((entry) => worktreeMatchesHost(entry, requiredExecutionHostId, options))
   }
   const worktreeBeforeRemoval = currentRow()
@@ -199,7 +203,7 @@ export async function completeRemovalBranch(args: {
   const preservedBranch = canDelete
     ? removalResult.preservedBranch
     : { ...removalResult.preservedBranch, head: undefined }
-  const release = canDelete
+  const cleanup = canDelete
     ? rememberPreservedBranchCleanup(worktreeId, preservedBranch, hostId, removalRoute, target)
     : undefined
   const branchCleanupOptions = {
@@ -221,7 +225,9 @@ export async function completeRemovalBranch(args: {
     return undefined
   }
   if (!args.canDelete()) {
-    release?.()
+    if (cleanup) {
+      forgetPreservedBranchCleanup(cleanup)
+    }
     return { ...preservedBranch, ...branchCleanupOptions, head: undefined }
   }
   return { ...preservedBranch, ...branchCleanupOptions }

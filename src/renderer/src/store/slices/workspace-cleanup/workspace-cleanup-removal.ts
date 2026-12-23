@@ -22,6 +22,7 @@ import {
 import { enrichWorkspaceCleanupCandidates } from './workspace-cleanup-candidate-enrichment'
 import { translate } from '@/i18n/i18n'
 import { invalidateWorkspaceCleanupScanProgress } from './workspace-cleanup-scan-progress'
+import { indexCleanupCandidateHosts } from './workspace-cleanup-host-local-context'
 import { assertWorkspaceCleanupAgentStopApproved } from './workspace-cleanup-agent-evidence'
 
 export type WorkspaceCleanupFailureReasonCode =
@@ -80,7 +81,6 @@ export async function removeWorkspaceCleanupCandidates(
 ): Promise<WorkspaceCleanupRemoveResult> {
   const removedIds: string[] = []
   const removed = new Map<string, (() => boolean) | undefined>()
-  let hasRemovalGuards = false
   const failures: WorkspaceCleanupFailure[] = []
   const keptReplacementFolders: WorkspaceCleanupKeptReplacementFolder[] = []
   const preservedBranches: PreservedBranchCleanup[] = []
@@ -100,11 +100,15 @@ export async function removeWorkspaceCleanupCandidates(
     removableTargets.push(target)
   }
 
+  // A scan can see an unlisted twin that the catalog alone cannot resolve at dispatch.
+  const scannedHosts = new Map<string, Set<ExecutionHostId>>()
   const preflights = await preflightWorkspaceCleanupCandidates(
     removableTargets,
     get,
-    (candidates, state) =>
-      enrichWorkspaceCleanupCandidates(candidates, state, { applyDismissals: false }),
+    (candidates, state) => {
+      indexCleanupCandidateHosts(candidates, scannedHosts)
+      return enrichWorkspaceCleanupCandidates(candidates, state, { applyDismissals: false })
+    },
     {
       unverifiedRemovalConsent: options?.unverifiedRemovalConsent,
       getConsentAttemptId: options?.getConsentAttemptId
@@ -161,7 +165,12 @@ export async function removeWorkspaceCleanupCandidates(
       {
         suppressPreservedBranchToast: true,
         assertBeforeDispatch: () =>
-          assertWorkspaceCleanupAgentStopApproved(get(), candidate, target.approvedCandidate),
+          assertWorkspaceCleanupAgentStopApproved(
+            get(),
+            candidate,
+            target.approvedCandidate,
+            scannedHosts.get(candidate.worktreeId)
+          ),
         ...(sameIdSurvivingHostId ? { sameIdSurvivingHostId } : {}),
         ...(ignoreWorkspaceCleanupScanSurvivors
           ? { ignoreWorkspaceCleanupScanSurvivors: true }
@@ -172,26 +181,25 @@ export async function removeWorkspaceCleanupCandidates(
         ...(candidate.git.missingCheckout ? { requireMissingCheckout: true } : {})
       }
     )
-    if (result.ok && result.preservedBranch) {
-      preservedBranches.push({
-        worktreeId: candidate.worktreeId,
-        branchName: result.preservedBranch.branchName,
-        expectedHead: result.preservedBranch.head,
-        ...(result.preservedBranch.hostId ? { hostId: result.preservedBranch.hostId } : {}),
-        ...(result.preservedBranch.runtimeEnvironmentId
-          ? { runtimeEnvironmentId: result.preservedBranch.runtimeEnvironmentId }
-          : {})
-      })
+    if (result.ok) {
+      if (result.preservedBranch) {
+        preservedBranches.push({
+          worktreeId: candidate.worktreeId,
+          branchName: result.preservedBranch.branchName,
+          expectedHead: result.preservedBranch.head,
+          ...(result.preservedBranch.hostId ? { hostId: result.preservedBranch.hostId } : {}),
+          ...(result.preservedBranch.runtimeEnvironmentId
+            ? { runtimeEnvironmentId: result.preservedBranch.runtimeEnvironmentId }
+            : {})
+        })
+      }
+      if (!result.replacementCheckoutAtPath) {
+        removedIds.push(candidate.worktreeId)
+        removed.set(getWorkspaceCleanupCandidateIdentity(candidate), result.canPruneScan)
+        continue
+      }
     }
-    if (result.ok && !result.replacementCheckoutAtPath) {
-      removedIds.push(candidate.worktreeId)
-      removed.set(getWorkspaceCleanupCandidateIdentity(candidate), result.canPruneScan)
-      hasRemovalGuards ||= result.canPruneScan !== undefined
-    } else if (
-      result.ok &&
-      result.replacementCheckoutAtPath &&
-      keptCheckoutCertainty(result) !== 'unconfirmed'
-    ) {
+    if (result.ok && keptCheckoutCertainty(result) !== 'unconfirmed') {
       // Keeping a folder reused by a replacement checkout is a safeguard, not a failure.
       keptReplacementFolders.push({
         worktreeId: candidate.worktreeId,
@@ -285,7 +293,7 @@ export async function removeWorkspaceCleanupCandidates(
   return {
     removedIds,
     removedIdentities: [...removed.keys()],
-    ...(hasRemovalGuards && { removalGuards: removed }),
+    ...(Array.from(removed.values()).some(Boolean) && { removalGuards: removed }),
     failures,
     ...(keptReplacementFolders.length > 0 ? { keptReplacementFolders } : {}),
     ...(preservedBranches.length > 0 ? { preservedBranches } : {})
