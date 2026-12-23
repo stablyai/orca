@@ -401,6 +401,11 @@
     }
   },
   "chat": {
+    "card": {
+      "savedForLater": "Salvo para depois: {{what}}",
+      "moreOptions": "Mais opções",
+      "notNow": "Agora não"
+    },
     "botContext": {
       "soulUpdated": "Alma atualizada",
       "bothUpdated": "Alma e memória atualizadas",
@@ -1182,6 +1187,14 @@
       "hint": "Adiciona o texto selecionado à mensagem como citação"
     },
     "botCards": {
+      "step": {
+        "asks": "Aguardando você",
+        "done": "Concluído",
+        "current": "Em andamento",
+        "stopped": "Em pausa",
+        "failed": "Falhou",
+        "todo": "Não iniciado"
+      },
       "request": {
         "notSentTo": "Não enviado para",
         "asked": "Pergunta para",
@@ -8834,6 +8847,8 @@
       "generic": "Algo deu errado. Tente novamente."
     },
     "firstScreen": {
+      "settingUp": "Configurando {{name}}",
+      "fewMoments": "Isso leva alguns instantes.",
       "stepCreate": "Criar bot",
       "startAgent": "Iniciar {{agent}}",
       "stepReply": "Primeira mensagem",

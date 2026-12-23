@@ -394,6 +394,11 @@
     }
   },
   "chat": {
+    "card": {
+      "savedForLater": "已保存“{{what}}”，供稍后查看",
+      "moreOptions": "更多选项",
+      "notNow": "暂不"
+    },
     "botContext": {
       "soulUpdated": "灵魂已更新",
       "bothUpdated": "灵魂与记忆已更新",
@@ -1194,6 +1199,14 @@
       "hint": "将所选文本作为引用添加到消息中"
     },
     "botCards": {
+      "step": {
+        "asks": "等待你处理",
+        "done": "已完成",
+        "current": "进行中",
+        "stopped": "已暂停",
+        "failed": "失败",
+        "todo": "未开始"
+      },
       "request": {
         "notSentTo": "未发送给",
         "asked": "已询问",
@@ -8670,6 +8683,8 @@
       "generic": "出了点问题，请重试"
     },
     "firstScreen": {
+      "settingUp": "正在设置 {{name}}",
+      "fewMoments": "这需要一点时间。",
       "stepCreate": "创建 bot",
       "startAgent": "启动 {{agent}}",
       "stepReply": "首条消息",

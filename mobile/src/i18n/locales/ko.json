@@ -394,6 +394,11 @@
     }
   },
   "chat": {
+    "card": {
+      "savedForLater": "나중에 볼 수 있도록 저장됨: {{what}}",
+      "moreOptions": "추가 옵션",
+      "notNow": "나중에"
+    },
     "botContext": {
       "soulUpdated": "소울 업데이트됨",
       "bothUpdated": "소울과 메모리 업데이트됨",
@@ -405,6 +410,14 @@
       "changes_other": "변경 {{count}}개"
     },
     "botCards": {
+      "step": {
+        "asks": "사용자 작업 대기 중",
+        "done": "완료",
+        "current": "진행 중",
+        "stopped": "일시 중지됨",
+        "failed": "실패",
+        "todo": "시작 전"
+      },
       "request": {
         "notSentTo": "전달되지 않은 대상",
         "asked": "질문 대상",
@@ -9166,6 +9179,8 @@
       "generic": "문제가 발생했습니다. 다시 시도하세요."
     },
     "firstScreen": {
+      "settingUp": "{{name}} 설정 중",
+      "fewMoments": "잠시만 기다려 주세요.",
       "stepCreate": "봇 만들기",
       "stepReply": "첫 메시지",
       "retryFailed": "다시 시도할 수 없습니다. 잠시 후 시도하세요.",

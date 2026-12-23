@@ -408,6 +408,11 @@
     }
   },
   "chat": {
+    "card": {
+      "savedForLater": "Сохранено на потом: {{what}}",
+      "moreOptions": "Другие варианты",
+      "notNow": "Не сейчас"
+    },
     "botContext": {
       "soulUpdated": "Душа обновлена",
       "bothUpdated": "Душа и память обновлены",
@@ -1279,6 +1284,14 @@
       "finishedWith": "Вход завершён · {{message}}"
     },
     "botCards": {
+      "step": {
+        "asks": "Ждём вас",
+        "done": "Готово",
+        "current": "В работе",
+        "stopped": "На паузе",
+        "failed": "Ошибка",
+        "todo": "Ещё не начато"
+      },
       "request": {
         "notSentTo": "Не отправлено",
         "asked": "Спросили",
@@ -8825,6 +8838,8 @@
       "generic": "Что-то пошло не так. Попробуйте ещё раз."
     },
     "firstScreen": {
+      "settingUp": "Настройка {{name}}",
+      "fewMoments": "Это займёт немного времени.",
       "stepCreate": "Создать бота",
       "stepReply": "Первое сообщение",
       "retryFailed": "Не удалось повторить. Попробуйте чуть позже.",

@@ -394,6 +394,11 @@
     }
   },
   "chat": {
+    "card": {
+      "savedForLater": "Daha sonra bakmak üzere kaydedildi: {{what}}",
+      "moreOptions": "Diğer seçenekler",
+      "notNow": "Şimdi değil"
+    },
     "botContext": {
       "soulUpdated": "Kişilik güncellendi",
       "bothUpdated": "Kişilik ve hafıza güncellendi",
@@ -1202,6 +1207,14 @@
       "finishedWith": "Oturum açma tamamlandı · {{message}}"
     },
     "botCards": {
+      "step": {
+        "asks": "Sizi bekliyor",
+        "done": "Tamamlandı",
+        "current": "Devam ediyor",
+        "stopped": "Duraklatıldı",
+        "failed": "Başarısız",
+        "todo": "Başlatılmadı"
+      },
       "request": {
         "notSentTo": "Gönderilmeyen:",
         "asked": "Soru yöneltilen:",
@@ -9076,6 +9089,8 @@
       "generic": "Bir sorun oluştu. Tekrar deneyin."
     },
     "firstScreen": {
+      "settingUp": "{{name}} ayarlanıyor",
+      "fewMoments": "Bu işlem kısa sürer.",
       "stepCreate": "Bot oluştur",
       "stepReply": "İlk mesaj",
       "retryFailed": "Yeniden denenemedi. Birazdan deneyin.",
