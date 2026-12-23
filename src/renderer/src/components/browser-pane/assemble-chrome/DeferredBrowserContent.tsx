@@ -65,6 +65,34 @@ function readAwakeTime(): Promise<number | null> {
   return pendingReading
 }
 
+function schedulePreviewDiscard(
+  start: Promise<number | null>,
+  idleMs: number,
+  discard: () => void
+): () => void {
+  let cancelled = false
+  let timer: number | undefined
+  const check = async (): Promise<void> => {
+    const [since, now] = await Promise.all([start, readAwakeTime()])
+    if (cancelled || since === null || now === null) {
+      return
+    }
+    // Renderer timers can advance during suspend. Recheck main's awake clock on every wake.
+    const remaining = since + idleMs - now
+    if (remaining <= 0) {
+      discard()
+    } else {
+      // A dark wake can run renderer timers while the awake clock is still paused.
+      timer = window.setTimeout(check, Math.max(1_000, remaining))
+    }
+  }
+  void check()
+  return () => {
+    cancelled = true
+    window.clearTimeout(timer)
+  }
+}
+
 export function DeferredBrowserContent({
   mountEligible,
   retainMounted,
@@ -105,27 +133,7 @@ export function DeferredBrowserContent({
     if (idleMs === null) {
       return
     }
-    const start = hiddenAt.current
-    let cancelled = false
-    let timer: number | undefined
-    const check = async (): Promise<void> => {
-      const [since, now] = await Promise.all([start, readAwakeTime()])
-      if (cancelled || since === null || now === null) {
-        return
-      }
-      // Renderer timers can advance during suspend. Recheck main's awake clock on every wake.
-      const remaining = since + idleMs - now
-      if (remaining <= 0) {
-        setHasCommittedMount(false)
-      } else {
-        timer = window.setTimeout(check, remaining)
-      }
-    }
-    void check()
-    return () => {
-      cancelled = true
-      window.clearTimeout(timer)
-    }
+    return schedulePreviewDiscard(hiddenAt.current, idleMs, () => setHasCommittedMount(false))
   }, [hiddenPreview, idleMs])
 
   useLayoutEffect(() => {
