@@ -1,5 +1,6 @@
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import { noteWorkerMoved } from './worker-superseded-hooks'
+import type { RelayedTurn } from './session-archive-relay'
 
 /** News for the Task's Run: its worker now runs elsewhere. Status mail, never an escalation. */
 export function noticeWorkerMoved(
@@ -124,4 +125,12 @@ export function noticeAwayNotReplaced(
   } catch (error) {
     console.warn('[orchestration] could not tell the Run its worker host went away', away, error)
   }
+}
+
+/** What a person reads stayed on the source; only the resumed agent was told before. */
+export function leftOnSource(
+  source: string,
+  relayed: Pick<RelayedTurn, 'leftBehind' | 'uncarried'> | null
+): { source: string; leftBehind: string[]; uncarried: string[] } {
+  return { source, leftBehind: relayed?.leftBehind ?? [], uncarried: relayed?.uncarried ?? [] }
 }

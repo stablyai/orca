@@ -134,10 +134,24 @@ async function copyFile(
 }
 
 /** The turn a move continues from, and the project its worker was started in. */
-export type RelayedTurn = { turn: number; repoSelector: string | null }
+export type RelayedTurn = {
+  turn: number
+  repoSelector: string | null
+  /** Untracked paths the archive left on the source (secret-looking or too large). */
+  leftBehind: string[]
+  /** What git content was not carried at all (submodules, LFS objects). */
+  uncarried: string[]
+}
 
-function relayedOf(manifest: { turn: number; repoSelector?: string | null }): RelayedTurn {
-  return { turn: manifest.turn, repoSelector: manifest.repoSelector ?? null }
+function relayedOf(
+  manifest: Pick<SessionArchiveManifest, 'turn' | 'repoSelector' | 'repo'>
+): RelayedTurn {
+  return {
+    turn: manifest.turn,
+    repoSelector: manifest.repoSelector ?? null,
+    leftBehind: manifest.repo.excluded,
+    uncarried: manifest.repo.uncarried
+  }
 }
 
 /**
