@@ -64,7 +64,8 @@ export function usePanZoomMotion(
       const live = moving.current
       moving.current = null
       if (live && geometry && live.animation.playState !== 'finished') {
-        show(shownAt(live.at(Number(live.animation.currentTime ?? 0)), geometry))
+        const place = live.at(Number(live.animation.currentTime ?? 0))
+        show(shownAt(place, geometry, latest.current.view))
       }
       live?.animation.cancel()
     }
@@ -133,7 +134,7 @@ export function usePanZoomMotion(
         const y = glideAxis(from.y, velocity.y, min.y, max.y)
         play(
           { x, y, zoom: springAxis(from.zoom, from.zoom) },
-          shownAt({ zoom: from.zoom, x: x.to, y: y.to }, g)
+          shownAt({ zoom: from.zoom, x: x.to, y: y.to }, g, latest.current.view)
         )
       }
     }

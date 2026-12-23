@@ -83,7 +83,8 @@ function geometryOf(
     viewport,
     fitScale,
     insets,
-    maxZoom: resizable ? MAX_PAN_ZOOM / fitScale : undefined
+    // Of the document's own size, or of the fit where that is larger.
+    maxZoom: resizable ? MAX_PAN_ZOOM / Math.min(1, fitScale) : undefined
   }
 }
 
