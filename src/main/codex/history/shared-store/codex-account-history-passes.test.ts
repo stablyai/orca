@@ -24,7 +24,7 @@ import {
   requestHostCodexIndexHeal
 } from './codex-account-history-index'
 import { CodexAccountHistoryPasses } from './codex-account-history-passes'
-import { startCodexThreadLockProbe } from './codex-thread-writer-locks'
+import * as writerLocks from './codex-thread-writer-locks'
 
 afterEach(() => {
   _internals.reset()
@@ -110,6 +110,38 @@ it('keeps local history private when the selected store changes during pre-pass 
     await passes.run(account, true, { forLaunch: true })
     expect(await readFile(join(second, transcript), 'utf8')).toBe('private')
     expect(await readdir(first)).toEqual([])
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+it('immediately retries the new store after a retarget during lock acquisition', async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'codex-lock-retarget-')))
+  const first = join(root, 'first')
+  const second = join(root, 'second')
+  const alias = join(root, 'selected')
+  const account = join(root, 'account')
+  try {
+    await Promise.all([first, second, account].map((path) => mkdir(path)))
+    await writeFile(join(account, '.orca-managed-home'), 'account-1\n')
+    await symlink(first, alias, 'junction')
+    vi.stubEnv('CODEX_HOME', alias)
+    vi.stubEnv('ORCA_USER_DATA_PATH', root)
+    const moveIdle = writerLocks.moveIdleThreadLockFolder
+    vi.spyOn(writerLocks, 'moveIdleThreadLockFolder').mockImplementationOnce((home, store, move) =>
+      moveIdle(home, store, async () => {
+        await rm(alias)
+        await symlink(second, alias, 'junction')
+        return move()
+      })
+    )
+    const passes = new CodexAccountHistoryPasses({
+      sharedHomes: () => [account],
+      wslHomeCount: () => 0
+    })
+    await expect(passes.run(account, true, { forLaunch: true })).rejects.toThrow('selected store')
+    await passes.run(account, true, { forLaunch: true })
+    expect(await realpath(join(account, 'sessions'))).toBe(join(second, 'sessions'))
   } finally {
     await rm(root, { recursive: true, force: true })
   }
@@ -269,6 +301,12 @@ it('never acknowledges successor-store markers through a legacy default pending 
     expect(destinations).toEqual([targetB.storeHome])
     expect(hasIncompleteHostCodexIndexHeal(legacy)).toBe(true)
     expect(await readdir(legacy)).toEqual([marker])
+    await mkdir(join(fallback, 'archived_sessions'))
+    await writeFile(join(fallback, 'archived_sessions', marker), 'original')
+    requestHostCodexIndexHeal(directDefault.indexPendingDir, directDefault.storeHome, progress)
+    await _internals.waitForHeals()
+    expect(destinations).toEqual([targetB.storeHome, directDefault.storeHome])
+    expect(await readdir(legacy)).toEqual([marker])
   } finally {
     await rm(root, { recursive: true, force: true })
   }
@@ -280,7 +318,7 @@ it('refuses fresh shared launches while the previous store is busy after an alia
   const second = join(root, 'second')
   const alias = join(root, 'selected')
   const account = join(root, 'account')
-  let held: Awaited<ReturnType<typeof startCodexThreadLockProbe>> = null
+  let held: Awaited<ReturnType<typeof writerLocks.startCodexThreadLockProbe>> = null
   try {
     await Promise.all([first, second, account].map((path) => mkdir(path)))
     await symlink(first, alias, 'junction')
@@ -294,7 +332,7 @@ it('refuses fresh shared launches while the previous store is busy after an alia
       wslHomeCount: () => 0
     })
     await passes.run(account, true, { forLaunch: true })
-    held = await startCodexThreadLockProbe([join(first, 'thread-writer-locks')], true)
+    held = await writerLocks.startCodexThreadLockProbe([join(first, 'thread-writer-locks')], true)
     expect(held?.answer).toBe('ready')
     await rm(alias)
     await symlink(second, alias, 'junction')

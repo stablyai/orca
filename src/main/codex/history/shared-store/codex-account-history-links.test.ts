@@ -90,6 +90,29 @@ afterEach(() => {
 })
 
 describe('shareCodexAccountHistory', () => {
+  it('restores the private directory if the selected store changes during the swap', async () => {
+    const { account, store, pending } = fixture()
+    const sessions = join(account, 'sessions')
+    writeFileSync(join(sessions, DAY, ROLLOUT), 'private')
+    const result = shareCodexAccountHistory({
+      accountHome: account,
+      storeHome: store,
+      indexPendingDir: pending,
+      sqliteHome: store,
+      platform: process.platform,
+      assertStoreCurrent: async () => {
+        if (existsSync(`${sessions}.orca-profile-merge`)) {
+          throw new Error('store changed')
+        }
+      },
+      onWarning: () => {}
+    })
+    await expect(result).resolves.toBe('private')
+    expect(lstatSync(sessions).isDirectory()).toBe(true)
+    expect(readFileSync(join(sessions, DAY, ROLLOUT), 'utf8')).toBe('private')
+    expect(existsSync(join(store, 'sessions', DAY, ROLLOUT))).toBe(false)
+  })
+
   it('detaches the recorded store on switch and on unshare without moving its conversations', async () => {
     const { account, store, pending, share, unshare } = fixture()
     const next = `${store}-next`

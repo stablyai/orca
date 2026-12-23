@@ -2,7 +2,7 @@ import {
   isSettledHistoryPassCurrent,
   historyStoreIdentity,
   assertHistoryLaunchReady,
-  assertSelectedHistoryStore,
+  historyStoreGuard,
   HISTORY_PASS_MOVE_OUTCOMES,
   resolveHistoryPassTarget,
   type HistoryPassOptions,
@@ -297,16 +297,20 @@ export class CodexAccountHistoryPasses {
       if (!indexPendingDir) {
         return 'failed'
       }
+      const guard = historyStoreGuard(storeHome)
       const result = await shareCodexAccountHistory({
         accountHome,
         storeHome,
-        assertStoreCurrent: () => assertSelectedHistoryStore(storeHome),
+        assertStoreCurrent: guard.assertCurrent,
         // A user's own CODEX_SQLITE_HOME already points every home's databases at the store.
         sqliteHome: process.env.CODEX_SQLITE_HOME?.trim() ? null : storeHome,
         indexPendingDir,
         platform: process.platform,
         onWarning
       })
+      if (guard.rejected()) {
+        return 'failed'
+      }
       if (result === 'shared') {
         this.settledThisRun.set(key, historyStoreIdentity(storeHome))
       }

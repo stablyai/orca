@@ -44,6 +44,7 @@ export type MergedDirectoryLinkArgs = {
    * moves whole) or a hard-linked duplicate whose name is dropped.
    */
   beforeShare?: (path: string) => void | Promise<void>
+  beforeLink?: () => Promise<void>
   /** Whether an empty file colliding with a shared name is dropped (lock files hold no data). */
   dropEmptyConflicts?: (path: string) => boolean
   /** Where a file joining `destination` at `to` waits instead; null shares it. */
@@ -243,6 +244,7 @@ export async function mergeDirectoryIntoLink(
     }
   }
   try {
+    await args.beforeLink?.()
     // Junctions avoid Windows symlink privilege requirements.
     await symlink(destination, source, args.platform === 'win32' ? 'junction' : 'dir')
   } catch (error) {

@@ -7,7 +7,7 @@ import {
   createCodexAuthJson,
   createManagedAuth
 } from '../../../codex-accounts/runtime-home/runtime-home-service-test-harness'
-import { createSettings } from '../../../codex-accounts/runtime-home/runtime-home-settings-test-fixtures'
+import { createCodexAccountSettings } from '../../../codex-accounts/account-management/codex-account-settings-fixture'
 import { Store } from '../../../persistence/loading-store/store'
 import type { RuntimeConstructionDependencies } from '../../../runtime/construction/runtime-construction-dependencies'
 import { CodexRuntimeHomeService } from '../../../codex-accounts/runtime-home-service'
@@ -156,7 +156,7 @@ it.each(['rules', 'reauth', 'named'])('fences replay before home writes: %s', as
     prepareLaunch(resolve, { ...input, accountFence }, undefined)
   if (mode === 'named') {
     const c = managed('C')
-    const settings = createSettings({
+    const settings = createCodexAccountSettings(root, {
       codexShareHistoryAcrossAccounts: false,
       codexManagedAccounts: ['A', 'B', 'C'].map((id) =>
         createCodexAccountRecord(

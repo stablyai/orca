@@ -1,5 +1,5 @@
-import { unlink } from 'node:fs/promises'
-import { join } from 'node:path'
+import { lstat, realpath, unlink } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import {
   historyStoreIdentity,
   isHistoryIndexPendingStoreCurrent
@@ -159,6 +159,37 @@ export function resumeHostCodexIndexHeals(): void {
   }
 }
 
+async function verifiedLegacyRollouts(request: HostHealRequest, scoped: Set<string>) {
+  const { pendingDir, storeHome, passes } = request
+  const legacy = join(dirname(pendingDir), 'index-pending')
+  const verified: string[] = []
+  if (!(await lstat(legacy).catch(() => null))?.isDirectory()) {
+    return verified
+  }
+  const names = await listCodexIndexPendingRollouts(legacy).catch(() => [])
+  for (const name of names) {
+    if (stopping || passes.isPaused()) {
+      break
+    }
+    const rollout = parseCodexRolloutThreadId(name)
+    if (!rollout || scoped.has(name)) {
+      continue
+    }
+    const paths = resolveCodexStoreRolloutCandidatePaths(storeHome, name, rollout.rolloutStamp)
+    for (const path of paths) {
+      if (!(await lstat(path).catch(() => null))?.isFile()) {
+        continue
+      }
+      const resolved = await realpath(path).catch(() => null)
+      if (resolved && historyStoreIdentity(resolved) === historyStoreIdentity(path)) {
+        verified.push(name)
+        break
+      }
+    }
+  }
+  return verified
+}
+
 function startHostCodexIndexHeal(key: string, request: HostHealRequest): void {
   const { pendingDir, storeHome, passes } = request
   const { isPaused } = passes
@@ -168,15 +199,22 @@ function startHostCodexIndexHeal(key: string, request: HostHealRequest): void {
       if (!current) {
         return false
       }
-      const rolloutNames = await listCodexIndexPendingRollouts(pendingDir)
+      const scoped = new Set(await listCodexIndexPendingRollouts(pendingDir))
+      const legacy = await verifiedLegacyRollouts(request, scoped)
+      if (legacy.length && !(await isHistoryIndexPendingStoreCurrent(pendingDir, storeHome))) {
+        return false
+      }
       return healCodexIndexPendingRollouts({
         storeHome,
-        rolloutNames,
+        rolloutNames: [...scoped, ...legacy],
         clear: async (names) => {
           if (!(await isHistoryIndexPendingStoreCurrent(pendingDir, storeHome))) {
             throw new Error('Codex history repair no longer owns its pending directory')
           }
           for (const name of names) {
+            if (!scoped.has(name)) {
+              continue
+            }
             await unlink(join(pendingDir, name)).catch((error: unknown) => {
               if (!isDefinitiveAbsence(error)) {
                 throw error

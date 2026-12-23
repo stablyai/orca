@@ -88,7 +88,7 @@ async function resolveStorePath(path: string): Promise<string> {
   }
 }
 
-export async function assertSelectedHistoryStore(storeHome: string): Promise<void> {
+async function assertSelectedHistoryStore(storeHome: string): Promise<void> {
   const selected = getSystemCodexHomePath()
   const current = await resolveStorePath(selected)
   if (
@@ -96,6 +96,24 @@ export async function assertSelectedHistoryStore(storeHome: string): Promise<voi
     historyStoreIdentity(current) !== historyStoreIdentity(storeHome)
   ) {
     throw new Error('The selected Codex history store changed during sharing.')
+  }
+}
+
+export function historyStoreGuard(storeHome: string) {
+  let failure: Error | undefined
+  return {
+    rejected: () => failure !== undefined,
+    assertCurrent: async () => {
+      if (failure) {
+        throw failure
+      }
+      try {
+        await assertSelectedHistoryStore(storeHome)
+      } catch (error) {
+        failure = error instanceof Error ? error : new Error(String(error))
+        throw failure
+      }
+    }
   }
 }
 

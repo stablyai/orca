@@ -150,6 +150,7 @@ export async function shareCodexAccountHistory(
       destination: join(args.storeHome, name),
       platform: args.platform,
       onWarning,
+      beforeLink: args.assertStoreCurrent,
       beforeShare: async (path) => {
         if (HISTORY_DIRECTORIES.has(name)) {
           await recordIndexPending(args.indexPendingDir, path)
@@ -337,7 +338,6 @@ async function detachFromStore(args: UnshareArgs): Promise<boolean> {
 
 /** Rollout file names whose rows the store's index still owes. */
 export async function listCodexIndexPendingRollouts(pendingDir: string): Promise<string[]> {
-  return (await readEntries(pendingDir))
-    .filter((entry) => entry.isFile())
-    .map((entry) => entry.name)
+  const entries = await readEntries(pendingDir)
+  return entries.filter((entry) => entry.isFile()).map((entry) => entry.name)
 }
