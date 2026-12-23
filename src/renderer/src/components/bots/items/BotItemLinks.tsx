@@ -21,11 +21,14 @@ import { hasGitHubLinkPeek } from '@/components/native-chat/links/previews/Nativ
 import { NativeChatLinkPeekContext } from '@/components/native-chat/links/previews/native-chat-link-peek-context'
 import { useSectionOnScreen } from '@/components/right-sidebar/source-control/panel/section-viewport-presence'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import type { AppState } from '@/store/types'
 import {
   getTaskPageGitHubPRIconTone,
   getTaskPageGitHubWorkItemStateLabel
 } from '@/components/task-page/github/listing/task-page-github-work-item-status'
 import type { Bot } from '../../../../../shared/bot-types'
+import { botItemLinearIssueOfUrl } from '../../../../../shared/bots/bot-item-link-names'
 import type { BotItemLinkView } from '../../../../../shared/bots/bot-items'
 import { ActivityRowButton } from '../ActivityRowButton'
 import { BotAppBrandLogo } from '../apps/BotAppBrandLogo'
@@ -107,6 +110,38 @@ function MiddleTruncated({ text }: { text: string }): React.JSX.Element {
       <span className="min-w-0 truncate">{text.slice(0, cut)}</span>
       <span className="max-w-[60%] shrink-0 truncate">{text.slice(cut)}</span>
     </span>
+  )
+}
+
+// Each cache the store holds, its titles by organization and issue key: built once per cache, shared by
+// every Linear row, so a store write elsewhere costs a row one lookup, not a scan of the cache.
+const linearTitlesByCache = new WeakMap<AppState['linearIssueCache'], ReadonlyMap<string, string>>()
+
+function linearTitles(cache: AppState['linearIssueCache']): ReadonlyMap<string, string> {
+  let titles = linearTitlesByCache.get(cache)
+  if (!titles) {
+    const byIssue = new Map<string, string>()
+    for (const entry of Object.values(cache)) {
+      const issue = entry?.data
+      if (!issue) {
+        continue
+      }
+      const ref = botItemLinearIssueOfUrl(issue.url)
+      const cacheKey = ref?.key === issue.identifier.toUpperCase() ? ref.cacheKey : null
+      if (cacheKey && !byIssue.has(cacheKey)) {
+        byIssue.set(cacheKey, issue.title)
+      }
+    }
+    titles = byIssue
+    linearTitlesByCache.set(cache, titles)
+  }
+  return titles
+}
+
+/** A Linear issue's title, when Orca's Linear cache has read it; never a fetch of its own. */
+export function useLinearTitle(issue: ReturnType<typeof botItemLinearIssueOfUrl>): string | null {
+  return useAppStoreKey('linearIssueCache', (linearIssueCache) =>
+    issue?.cacheKey ? (linearTitles(linearIssueCache).get(issue.cacheKey) ?? null) : null
   )
 }
 
@@ -222,6 +257,7 @@ function GitHubRow({ row: hostRow }: { row: BotItemGitHubRow }): React.JSX.Eleme
 }
 
 function WebRow({ row }: { row: Extract<BotItemLinkRow, { kind: 'web' }> }): React.JSX.Element {
+  const linearTitle = useLinearTitle(row.linear)
   const openWeb = useOpenWeb()
   return (
     <LinkRow
@@ -233,7 +269,9 @@ function WebRow({ row }: { row: Extract<BotItemLinkRow, { kind: 'web' }> }): Rea
         )
       }
       title={
-        row.linear ? (
+        linearTitle ? (
+          <TitleWithLabel title={linearTitle} label={row.title} />
+        ) : row.linear ? (
           <HoverScrollText>{row.title}</HoverScrollText>
         ) : (
           <MiddleTruncated text={row.title} />

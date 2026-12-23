@@ -15,7 +15,7 @@ import {
   botItemFileName,
   botItemGitHubRefOfUrl,
   botItemHomeRepo,
-  botItemLinearKeyOfUrl,
+  botItemLinearIssueOfUrl,
   botItemUrlHost
 } from './bot-item-link-names'
 
@@ -34,8 +34,8 @@ export type BotItemLinkRow =
       title: string
       /** The hover tooltip: the domain. */
       tip: string
-      /** A Linear issue's identifier: listed with the PRs and issues. */
-      linear: string | null
+      /** A Linear issue is listed with PRs and issues, titled only when its organization and key match. */
+      linear: ReturnType<typeof botItemLinearIssueOfUrl>
     }
   | { kind: 'file'; key: string; path: string; name: string }
   /** A live wait or schedule that will wake the agent for the item; an ended one is not a row. */
@@ -115,9 +115,9 @@ function webRow(url: string): Extract<BotItemLinkRow, { kind: 'web' }> {
   const host = botItemUrlHost(url)
   const brand = BRAND_HOSTS.find(([pattern]) => pattern.test(host))?.[1] ?? null
   const base = { kind: 'web' as const, key: `url:${url}`, url, brand, linear: null }
-  const linear = brand === 'linear' ? botItemLinearKeyOfUrl(url) : null
+  const linear = brand === 'linear' ? botItemLinearIssueOfUrl(url) : null
   if (linear) {
-    return { ...base, title: linear, tip: host, linear }
+    return { ...base, title: linear.key, tip: host, linear }
   }
   const title = url.replace(/^https?:\/\//i, '').replace(/\/$/, '')
   return { ...base, title, tip: host || url }
