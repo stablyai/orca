@@ -489,4 +489,192 @@ describe('resolveSymbolDefinitions', () => {
     expect(results.map((r) => r.relativePath)).toEqual(['src/utils.ts', 'src/utils.test.ts'])
     expect(results[0]?.line).toBe(2)
   })
+
+  it('does not resolve a PHP local variable to a same-named class property', async () => {
+    const lineText = 'class A { public $name; function f() { $name = 1; echo $name; } }'
+    const host: DefinitionSearchHost = {
+      searchFiles: async () => ({ files: [], totalMatches: 0, truncated: false }),
+      pathsExist: async (paths) => paths.map(() => false),
+      readFile: async () => null
+    }
+
+    const results = await resolveSymbolDefinitions(
+      {
+        worktreePath: '/repo',
+        filePath: '/repo/src/A.php',
+        relativePath: 'src/A.php',
+        languageId: 'php',
+        sourceText: `<?php\n${lineText}\n`,
+        lineText,
+        lineNumber: 2,
+        column: lineText.lastIndexOf('$name') + 2,
+        symbolName: '$name'
+      },
+      host
+    )
+
+    expect(results).toEqual([])
+  })
+
+  it('resolves a PHP class named like its one-segment namespace to the class only', async () => {
+    const lineText = '$date = new Carbon();'
+    const host: DefinitionSearchHost = {
+      searchFiles: async () => ({ files: [], totalMatches: 0, truncated: false }),
+      pathsExist: async (paths) => paths.map(() => false),
+      readFile: async () => null
+    }
+
+    const results = await resolveSymbolDefinitions(
+      {
+        worktreePath: '/repo',
+        filePath: '/repo/src/Carbon.php',
+        relativePath: 'src/Carbon.php',
+        languageId: 'php',
+        sourceText: `<?php\nnamespace Carbon;\nclass Carbon {}\n${lineText}\n`,
+        lineText,
+        lineNumber: 4,
+        column: lineText.indexOf('Carbon') + 2,
+        symbolName: 'Carbon'
+      },
+      host
+    )
+
+    expect(results.map((r) => r.line)).toEqual([3])
+  })
+})
+
+describe('re-export declarations vs local imports', () => {
+  beforeEach(() => {
+    clearDefinitionResolutionCache()
+  })
+
+  const files: Record<string, string> = {
+    '/repo/src/live.ts': 'export function pay() {\n  return "live"\n}\n',
+    '/repo/src/old.ts': '// legacy\nexport function pay() {\n  return "old"\n}\n',
+    '/repo/src/types.ts': 'export interface Invoice {\n  id: string\n}\n',
+    '/repo/src/math.ts': [
+      'export const add = (a: number, b: number) => a + b',
+      'export const sum = (a: number, b: number) => add(a, b)'
+    ].join('\n'),
+    '/repo/src/widget.ts': 'const x = 1\nexport default function Widget() {\n  return x\n}\n'
+  }
+  const searchFiles = vi.fn(async () => ({ files: [], totalMatches: 0, truncated: false }))
+  const host: DefinitionSearchHost = {
+    searchFiles,
+    pathsExist: async (paths) => paths.map((p) => p in files),
+    readFile: async (filePath) => (files[filePath] ? { content: files[filePath] } : null)
+  }
+  const resolveAt = (
+    sourceText: string,
+    lineNumber: number,
+    symbolName: string,
+    column?: number
+  ) => {
+    const lineText = sourceText.split('\n')[lineNumber - 1] ?? ''
+    return resolveSymbolDefinitions(
+      {
+        worktreePath: '/repo',
+        filePath: '/repo/src/index.ts',
+        relativePath: 'src/index.ts',
+        languageId: 'typescript',
+        sourceText,
+        lineText,
+        lineNumber,
+        column: column ?? lineText.lastIndexOf(symbolName) + 1,
+        symbolName
+      },
+      host
+    )
+  }
+
+  const payBarrel = [
+    `export { pay } from './old.js'`,
+    `import { pay } from './live.js'`,
+    'pay()'
+  ].join('\n')
+
+  it('binds the local name to the import, not an earlier re-export of the same name', () => {
+    expect(findLocalSymbolImport(payBarrel, 'pay', 'ecmascript')).toEqual({
+      specifier: './live.js',
+      importedName: 'pay'
+    })
+  })
+
+  it('resolves a call to the imported module and the re-export line to its own source', async () => {
+    const fromCall = await resolveAt(payBarrel, 3, 'pay')
+    expect(fromCall.map((t) => [t.relativePath, t.line])).toEqual([['src/live.ts', 1]])
+
+    const fromReexport = await resolveAt(payBarrel, 1, 'pay')
+    expect(fromReexport.map((t) => [t.relativePath, t.line])).toEqual([['src/old.ts', 2]])
+    expect(searchFiles).not.toHaveBeenCalled()
+  })
+
+  it('navigates from type-only, renamed, and default re-export lines', async () => {
+    const typeOnly = await resolveAt(`export type { Invoice } from './types.js'`, 1, 'Invoice')
+    expect(typeOnly.map((t) => [t.relativePath, t.line])).toEqual([['src/types.ts', 1]])
+
+    const renamed = await resolveAt(`export { add as sum } from './math.js'`, 1, 'sum')
+    expect(renamed.map((t) => [t.relativePath, t.line])).toEqual([['src/math.ts', 1]])
+
+    // Right edge of `sum`, on a line past the start of the bounded scan window.
+    const deep = `//${'x'.repeat(10_000)}\nexport { add as sum } from './math.js'`
+    expect((await resolveAt(deep, 2, 'sum', 20)).map((t) => [t.relativePath, t.line])).toEqual([
+      ['src/math.ts', 1]
+    ])
+
+    const defaultReexport = await resolveAt(`export { default } from './widget.js'`, 1, 'default')
+    expect(defaultReexport.map((t) => [t.relativePath, t.line])).toEqual([['src/widget.ts', 2]])
+
+    const multiLine = ['export {', '  add,', '  pay', `} from './old.js'`].join('\n')
+    expect((await resolveAt(multiLine, 3, 'pay')).map((t) => [t.relativePath, t.line])).toEqual([
+      ['src/old.ts', 2]
+    ])
+    expect(searchFiles).not.toHaveBeenCalled()
+  })
+
+  it('navigates from the source symbol in aliased and overlapping re-export lines', async () => {
+    const sourceOfAlias = await resolveAt(`export { add as sum } from './math.js'`, 1, 'add')
+    expect(sourceOfAlias.map((t) => [t.relativePath, t.line])).toEqual([['src/math.ts', 1]])
+
+    const sourceOfDefaultAlias = await resolveAt(
+      `export { default as Widget } from './widget.js'`,
+      1,
+      'default'
+    )
+    expect(sourceOfDefaultAlias.map((t) => [t.relativePath, t.line])).toEqual([
+      ['src/widget.ts', 2]
+    ])
+
+    const shadowedMultiLine = [
+      'function add() {}',
+      'export {',
+      '  add as sum',
+      `} from './math.js'`
+    ].join('\n')
+    const fromMultiLine = await resolveAt(shadowedMultiLine, 3, 'add')
+    expect(fromMultiLine.map((t) => [t.relativePath, t.line])).toEqual([['src/math.ts', 1]])
+
+    const overlapping = `export { add as sum, sum as total } from './math.js'`
+    const firstSum = await resolveAt(overlapping, 1, 'sum', overlapping.indexOf('sum') + 1)
+    const secondSum = await resolveAt(overlapping, 1, 'sum', overlapping.lastIndexOf('sum') + 1)
+    expect(firstSum.map((t) => [t.relativePath, t.line])).toEqual([['src/math.ts', 1]])
+    expect(secondSum.map((t) => [t.relativePath, t.line])).toEqual([['src/math.ts', 2]])
+
+    const commaInComment = `export { add /* , */ as sum, sum as total } from './math.js'`
+    const commentedFirstSum = await resolveAt(
+      commaInComment,
+      1,
+      'sum',
+      commaInComment.indexOf('sum') + 1
+    )
+    const commentedSecondSum = await resolveAt(
+      commaInComment,
+      1,
+      'sum',
+      commaInComment.lastIndexOf('sum') + 1
+    )
+    expect(commentedFirstSum.map((t) => [t.relativePath, t.line])).toEqual([['src/math.ts', 1]])
+    expect(commentedSecondSum.map((t) => [t.relativePath, t.line])).toEqual([['src/math.ts', 2]])
+    expect(searchFiles).not.toHaveBeenCalled()
+  })
 })

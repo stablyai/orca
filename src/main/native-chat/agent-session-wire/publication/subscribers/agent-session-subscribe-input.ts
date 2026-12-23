@@ -89,7 +89,12 @@ export type AgentSessionSubscribersHooks = SubscriberFieldHooks & {
   readForkJournal?: (sessionId: string) => AgentSessionJournal | undefined
   /** The session's current journal, for a send outside a publication. */
   readSessionJournal?: (sessionId: string) => AgentSessionJournal | undefined
-  onJournalPublished?: (sessionId: string, journal: AgentSessionJournal) => void
+  onJournalPublished?: (
+    sessionId: string,
+    journal: AgentSessionJournal,
+    renewActivity?: boolean
+  ) => void
+  onQueueWake?: (sessionId: string) => void
   readCurrentWork?: (
     sessionId: string,
     journal: AgentSessionJournal

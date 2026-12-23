@@ -1,6 +1,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { inspect } from 'node:util'
 import { afterEach, describe, expect, it } from 'vitest'
+import { setMainHttpClient } from '../network/http-client'
 import { TelegramApiError } from './telegram-api-types'
 import {
   buildTelegramReplyParameters,
@@ -36,6 +37,7 @@ describe('TelegramBotApiClient', () => {
   const closers: (() => Promise<void>)[] = []
 
   afterEach(async () => {
+    setMainHttpClient(null)
     while (closers.length > 0) {
       await closers.pop()!()
     }
@@ -102,6 +104,21 @@ describe('TelegramBotApiClient', () => {
 
     expect(await client.setMySettings({ canReadAllGroupMessages: true })).toBe(true)
     expect(lastSettingsBody).toEqual({ can_read_all_group_messages: true })
+
+    expect(
+      await client.setMySettings({
+        canReadAllGroupMessages: true,
+        hasTopicsEnabled: true,
+        allowsUsersToCreateTopics: true,
+        hasTopicSidebar: true
+      })
+    ).toBe(true)
+    expect(lastSettingsBody).toEqual({
+      can_read_all_group_messages: true,
+      has_topics_enabled: true,
+      allows_users_to_create_topics: true,
+      has_topic_sidebar: true
+    })
 
     mode = '429'
     const err429 = await client.getMe().catch((e: unknown) => e)
@@ -375,5 +392,35 @@ describe('TelegramBotApiClient', () => {
           c.raw.includes('"allow_sending_without_reply":true')
       )
     ).toBe(true)
+  })
+
+  it('routes default Bot API calls through the proxy-aware main HTTP client', async () => {
+    const urls: string[] = []
+    setMainHttpClient({
+      proxySession: () => null,
+      fetch: async (url) => {
+        urls.push(url)
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            result: {
+              id: 100001001,
+              is_bot: true,
+              first_name: 'Scout',
+              username: 'scout_proxy_bot'
+            }
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        )
+      }
+    })
+
+    const client = new TelegramBotApiClient({
+      token: FAKE_TOKEN,
+      apiBaseUrl: 'https://api.telegram.org'
+    })
+
+    expect(await client.getMe()).toMatchObject({ username: 'scout_proxy_bot' })
+    expect(urls).toEqual([`https://api.telegram.org/bot${FAKE_TOKEN}/getMe`])
   })
 })

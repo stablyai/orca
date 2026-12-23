@@ -3,6 +3,11 @@ import { AGENT_HOOK_TARGETS } from '../../agent-hook-listener/configuration/agen
 import { ERRNO_CODE_PATTERN } from '../../errors/errno-code'
 import { errorClassSchema, settingsChangedKeySchema } from './telemetry-property-schemas'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { RUST_NATIVE_DAEMON_LAUNCH_DETAILS } from './rust-native-daemon-launch-details'
+export {
+  RUST_NATIVE_DAEMON_LAUNCH_DETAILS,
+  type RustNativeDaemonLaunchDetail
+} from './rust-native-daemon-launch-details'
 
 // Enum-only start-failure signals diagnose fleet outages without sending raw stderr (v1.4.129-rc.1).
 export const daemonStartFailedSchema = lazyZodSchema(() =>
@@ -126,14 +131,7 @@ export const codexServerLaunchedSchema = lazyZodSchema(() =>
     .object({
       mode: z.enum(['shared', 'dedicated', 'fallback']),
       reason: z
-        .enum([
-          'custom_command',
-          'windows',
-          'tool_front',
-          'app_bound',
-          'own_run_kept',
-          'uncontained'
-        ])
+        .enum(['custom_command', 'tool_front', 'app_bound', 'own_run_kept', 'uncontained'])
         .optional()
     })
     .strict()
@@ -176,11 +174,25 @@ export const codexSharedServerProblemSchema = lazyZodSchema(() =>
           'signal',
           'protocol',
           'stdin_closed',
+          'owner_lost',
           'relay_lost',
+          'relay_stopped',
           'journal',
           'other'
         ])
         .optional(),
+      relay_stop_reason: z
+        .enum([
+          'line_too_large',
+          'line_unreadable',
+          'line_undeliverable',
+          'spool_unreadable',
+          'idle_stopped',
+          'cap_stopped',
+          'closed'
+        ])
+        .optional(),
+      exit_code: z.enum(['0', '1', '2', '101', '128_plus', 'other']).optional(),
       exit_signal: z
         .enum(['SIGKILL', 'SIGTERM', 'SIGSEGV', 'SIGABRT', 'SIGBUS', 'other', 'none'])
         .optional(),
@@ -251,7 +263,8 @@ export const rustNativeDaemonLaunchSchema = lazyZodSchema(() =>
         'startup_timeout',
         'handover_failed',
         'disabled_after_failure'
-      ])
+      ]),
+      detail: z.enum(RUST_NATIVE_DAEMON_LAUNCH_DETAILS).optional()
     })
     .strict()
 )

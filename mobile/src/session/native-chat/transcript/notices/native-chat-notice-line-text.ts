@@ -1,4 +1,8 @@
-import type { NativeChatTextBlock } from '../../../../../../src/shared/native-chat/native-chat-types'
+import {
+  isTextBlock,
+  type NativeChatBlock,
+  type NativeChatTextBlock
+} from '../../../../../../src/shared/native-chat/native-chat-types'
 import { readWholeAgentSessionFailureFact } from '../../../../../../src/shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureSentence } from '../../../../../../src/shared/agent-session/failures/agent-session-failure-words'
 import { nativeChatOrcaStopRowText } from '../../../../../../src/shared/native-chat/transcript/continuation/native-chat-orca-stop-words'
@@ -7,14 +11,34 @@ import { TIDY_UP_OFF_NOTE_COPY } from '../../../../../../src/shared/bots/bot-loo
 import type { MobileNativeChatNoticeView } from './mobile-native-chat-notice-context'
 import { nativeChatOrcaStopSay } from './native-chat-orca-stop-copy'
 import { nativeChatRestartNoteText } from './native-chat-restart-note-copy'
+import { hostCopyStatusRowText } from '../../host-copy-text'
 import { nativeChatUsageLimitText } from './native-chat-usage-limit-copy'
 import { mobileAgentSessionFailureSay } from '../../agent-session/agent-session-failure-copy'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import type { BotContextChange } from '../../../../../../src/shared/bots/bot-context-note'
+import type { NativeChatNoticeLook } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-notice'
+import {
+  harnessSwitchModelLabel,
+  type AgentSessionChangeSurface
+} from '../../../../../../src/shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import { mobileTuiAgentLabel } from '../../../../agents/mobile-tui-agents'
 
-const BOT_CONTEXT_WORDS: Record<BotContextChange, (t: Translate) => string> = {
-  soul: (t) => t('chat.botContext.soul', 'Updated soul applied'),
-  memory: (t) => t('chat.botContext.memory', 'Memory edited outside this chat')
+/** What a turn carried to a bot: its edited soul, its edited memory, or both, in one phrase. */
+export function botContextWords(changed: readonly BotContextChange[], t: Translate): string {
+  if (!changed.includes('memory')) {
+    return t('chat.botContext.soulUpdated', 'Soul updated')
+  }
+  return changed.includes('soul')
+    ? t('chat.botContext.bothUpdated', 'Soul and memory updated')
+    : t('chat.botContext.memoryUpdated', 'Memory updated')
+}
+
+/** A system row with no notice block, e.g. a provider fallback row, read as one quiet line. */
+export function quietNoticeText(blocks: readonly NativeChatBlock[], t: Translate): string {
+  return blocks
+    .filter(isTextBlock)
+    .map((block) => hostCopyStatusRowText(block, t) ?? block.text)
+    .join('\n')
 }
 
 // The phone always reads its Orca host as remote.
@@ -24,7 +48,7 @@ export function noticeLineText(
   t: Translate
 ): string {
   if (notice.botContext) {
-    return notice.botContext.changed.map((change) => BOT_CONTEXT_WORDS[change](t)).join(' · ')
+    return botContextWords(notice.botContext.changed, t)
   }
   if (notice.tidyUp) {
     const changes = t('chat.tidyUp.changes', '{{count}} changes', {
@@ -70,7 +94,9 @@ export function noticeLineText(
   const surface =
     failure &&
     [
+      'antigravityAuthUnreachable',
       'savedConversationMissing',
+      'autoPermissionUnavailable',
       'claudeBackgroundSessionOwned',
       'pluginInputRequired',
       'modelUnavailable',
@@ -80,7 +106,8 @@ export function noticeLineText(
       'permissionCheckUnavailable',
       'compactionFailed',
       'compactionUnconfirmed',
-      'sessionRestoredWithHistory'
+      'sessionRestoredWithHistory',
+      'sessionReplacedForMcpServers'
     ].includes(failure.kind)
       ? (['row', 'rejection'] as const).find(
           (candidate) => notice.text === agentSessionFailureSentence(failure, candidate, context)
@@ -88,5 +115,50 @@ export function noticeLineText(
       : undefined
   return failure && surface
     ? agentSessionFailureSentence(failure, surface, context, mobileAgentSessionFailureSay(t))
-    : (nativeChatRestartNoteText(notice.text, t) ?? notice.text)
+    : (nativeChatRestartNoteText(notice.text, t) ?? hostCopyStatusRowText(notice, t) ?? notice.text)
+}
+
+function changedWords(t: Translate, via: AgentSessionChangeSurface | undefined, when: string) {
+  if (via === 'cli') {
+    return t('chat.notice.changedFromCli', 'Changed from the command line · {{when}}', { when })
+  }
+  if (via === 'composer') {
+    return t('chat.notice.changedInChat', 'Changed in this chat · {{when}}', { when })
+  }
+  return t('chat.notice.changedAt', 'Changed · {{when}}', { when })
+}
+
+/** A switch divider's words: older agent-only rows name agents; newer rows name models, the CLI and when. */
+export function harnessSwitchedWords(
+  look: Extract<NativeChatNoticeLook, { kind: 'harness-switched' }>,
+  t: Translate,
+  formatTime: { short: (at: Date) => string; dated: (at: Date) => string }
+): {
+  from: string
+  to: string
+  viaCli: string | null
+  time: string | null
+  accessibilityLabel: string
+} {
+  const origin = look.changedBy
+  const legacy = !origin && !look.sameAgent
+  const endpoint = (agent: string, model?: string, modelLabel?: string): string =>
+    legacy ? mobileTuiAgentLabel(agent) : harnessSwitchModelLabel(agent, model, modelLabel)
+  const from = endpoint(look.fromAgent, look.fromModel, look.fromModelLabel)
+  const to = endpoint(look.toAgent, look.toModel, look.toModelLabel)
+  const sentence = t('chat.notice.harnessSwitched', 'Switched from {{from}} to {{to}}', {
+    from,
+    to
+  })
+  const viaCli = origin?.via === 'cli' ? t('chat.harnessSwitch.viaCli', 'via CLI') : null
+  const at = origin ? new Date(origin.at) : null
+  const valid = at && !Number.isNaN(at.getTime()) ? at : null
+  const changed = valid ? changedWords(t, origin?.via, formatTime.dated(valid)) : null
+  return {
+    from,
+    to,
+    viaCli,
+    time: valid ? formatTime.short(valid) : null,
+    accessibilityLabel: [sentence, changed ?? viaCli].filter(Boolean).join(' · ')
+  }
 }

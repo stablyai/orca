@@ -1,3 +1,5 @@
+import { botMentionSpec } from '../../../../../../shared/native-chat/input/composer/dom/bot-mention'
+import { createPromptTextMapping } from '../../../../../../shared/native-chat/input/composer/dom/prompt-text'
 import type { OrchestrationAgentReference } from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
 import { NativeChatFileReferencePill } from './NativeChatFileReferencePill'
 import { NativeChatSkillPill, skillLabel } from './NativeChatSkillPill'
@@ -7,9 +9,9 @@ import { NativeChatPromptPillKeys } from './native-chat-prompt-pill-keys'
 import { formatNativeChatFileReference } from '../../../../../../shared/native-chat/input/composer/agent-image-paste'
 import { imageReferenceToken } from '../../../../../../shared/native-chat/attachments/native-chat-image-reference'
 import {
-  BOT_MENTION_NODE,
   FILE_REFERENCE_NODE,
   IMAGE_REFERENCE_NODE,
+  SKILL_NODE,
   promptLeafString,
   promptTextContent
 } from './native-chat-prompt-document-text'
@@ -24,7 +26,7 @@ import type { AgentJournalSkillRef } from '../../../../../../shared/agent-sessio
 import { parseAgentSessionInteractionCommand } from '../../../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 
 export const NativeChatSkill = Node.create({
-  name: 'nativeChatSkill',
+  name: SKILL_NODE,
   group: 'inline',
   inline: true,
   atom: true,
@@ -74,30 +76,9 @@ export const NativeChatImageReference = Node.create({
   ]
 })
 
-/** A bot picked under `@`: the pill shows it; the text stays its `[Bot: <name>](bot:<id>)` token. */
 export const NativeChatBotMention = Node.create({
-  name: BOT_MENTION_NODE,
-  group: 'inline',
-  inline: true,
-  atom: true,
-  selectable: true,
-  addNodeView: () => ReactNodeViewRenderer(NativeChatBotMentionPill),
-  // `chatId`: one of the bot's chats, picked in its list; empty for the bot alone (its Home Chat).
-  // `server`: the paired server a bot on another computer runs on; empty for the chat's own host.
-  // `client`: the installation id of a computer paired to the chat's server that the bot runs on.
-  addAttributes: () => ({
-    id: { default: '' },
-    name: { default: '' },
-    chatId: { default: '' },
-    server: { default: '' },
-    client: { default: '' }
-  }),
-  renderText: ({ node }) => promptLeafString(BOT_MENTION_NODE, node.attrs),
-  renderHTML: ({ node }) => [
-    'span',
-    { 'data-native-chat-bot-mention': node.attrs.id },
-    promptLeafString(BOT_MENTION_NODE, node.attrs)
-  ]
+  ...botMentionSpec,
+  addNodeView: () => ReactNodeViewRenderer(NativeChatBotMentionPill)
 })
 
 /** The composer's pill nodes, with the keys that delete and step over them in one press. */
@@ -109,14 +90,15 @@ export const nativeChatPromptPills = [
   NativeChatPromptPillKeys
 ]
 
-/** Replaces text offsets `from`..`to` with a picked mention's token and a space; a bot's token
- *  becomes its pill. Its own undo step, as a picked skill is: undo gives back the typed `@query`. */
+/** Replaces text offsets `from`..`to` with `lead`, a picked mention's token and a space; a bot's
+ *  token becomes its pill. Its own undo step, as a picked skill is: undo gives back the typed `@query`. */
 export function insertPromptMention(
   editor: Editor,
   from: number,
   to: number,
   token: string,
-  agent?: OrchestrationAgentReference
+  agent?: OrchestrationAgentReference,
+  lead = ''
 ): void {
   // Mid-IME the composition owns the field: editing under it garbles the composed text. The
   // composer drops a pick made then, as it always has (its own write also defers to the IME).
@@ -125,9 +107,10 @@ export function insertPromptMention(
   }
   const { doc } = editor.state
   const range = { from: promptTextPosition(doc, from), to: promptTextPosition(doc, to) }
-  const [line] = promptTextContent(`${token} `).content ?? []
+  const [line] = promptTextContent(`${lead}${token} `).content ?? []
   const content = agent
     ? [
+        ...(lead ? [{ type: 'text', text: lead }] : []),
         {
           type: 'nativeChatAgentReference',
           attrs: {
@@ -205,52 +188,8 @@ export function promptLeafText(node: ProseMirrorNode): string {
   return promptLeafString(node.type.name, node.attrs, node.text)
 }
 
-export function promptText(doc: ProseMirrorNode, from = 0, to = doc.content.size): string {
-  return doc.textBetween(from, to, '\n', promptLeafText)
-}
-
-export function promptTextOffset(doc: ProseMirrorNode, position: number): number {
-  const resolved = doc.resolve(position)
-  // Paragraph node selections start outside the block; include its preceding newline.
-  const to = resolved.parent === doc && resolved.nodeAfter?.isTextblock ? position + 1 : position
-  return promptText(doc, 0, to).length
-}
-
-/** Map carets inside pill tokens to the chosen edge; clamp offsets beyond the document end. */
-export function promptTextPosition(
-  doc: ProseMirrorNode,
-  offset: number,
-  side: 'before' | 'after' = 'before'
-): number {
-  let remaining = offset
-  let blockStart = 0
-  let end = 1
-  for (let index = 0; index < doc.childCount; index++) {
-    const block = doc.child(index)
-    if (index > 0) {
-      if (remaining === 0) {
-        return end
-      }
-      remaining--
-    }
-    let start = blockStart + 1
-    for (let child = 0; child < block.childCount; child++) {
-      if (remaining === 0) {
-        return start
-      }
-      const node = block.child(child)
-      const length = (node.text ?? promptLeafText(node)).length
-      if (remaining < length) {
-        return node.isText ? start + remaining : side === 'before' ? start : start + node.nodeSize
-      }
-      remaining -= length
-      start += node.nodeSize
-    }
-    end = start
-    blockStart += block.nodeSize
-  }
-  return end
-}
+export const { promptText, promptTextOffset, promptTextPosition } =
+  createPromptTextMapping(promptLeafText)
 
 /** promptTextPosition for ascending offsets, in one walk of the document. */
 function promptTextPositions(

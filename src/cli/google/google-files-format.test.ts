@@ -98,6 +98,13 @@ it('keeps the account in every continuation command', () => {
     )
   ).toContain('Next page: orca drive list "root" --page p2 --account ada@acme.dev')
   expect(
+    formatDriveList(
+      { account: 'ada@acme.dev', files: [file], nextPageToken: 'p2' },
+      'orca drive list "root"',
+      3
+    )
+  ).toContain('Next page: orca drive list "root" --page p2 --limit 3 --account ada@acme.dev')
+  expect(
     formatDriveRead({
       account: 'ada@acme.dev',
       file,

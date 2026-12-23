@@ -3,6 +3,12 @@ const timeFormat: Intl.DateTimeFormatOptions = {
   minute: '2-digit'
 }
 
+function isDayBefore(date: Date, now: Date): boolean {
+  const dayBefore = new Date(now)
+  dayBefore.setDate(now.getDate() - 1)
+  return date.toDateString() === dayBefore.toDateString()
+}
+
 function createNativeChatMessageTimeFormatter(
   locale: string | undefined,
   timeZone: string | undefined
@@ -39,6 +45,9 @@ function createNativeChatMessageTimeFormatter(
     month: 'short',
     day: 'numeric'
   })
+  /** Always names the day: "Dec 15, 2:15 PM". */
+  const formatDated = (date: Date, now = new Date()): string =>
+    date.getFullYear() === now.getFullYear() ? dateTime.format(date) : dateTimeWithYear.format(date)
 
   return {
     /** `yesterday` wraps the time in the UI language's "Yesterday {{time}}"; without it, yesterday shows its date. */
@@ -46,21 +55,19 @@ function createNativeChatMessageTimeFormatter(
       if (date.toDateString() === now.toDateString()) {
         return time.format(date)
       }
-      if (yesterday) {
-        const dayBefore = new Date(now)
-        dayBefore.setDate(now.getDate() - 1)
-        if (date.toDateString() === dayBefore.toDateString()) {
-          return yesterday(time.format(date))
-        }
+      if (yesterday && isDayBefore(date, now)) {
+        return yesterday(time.format(date))
       }
-      return date.getFullYear() === now.getFullYear()
-        ? dateTime.format(date)
-        : dateTimeWithYear.format(date)
+      return formatDated(date, now)
     },
-    /** For a narrow column: today's time, else only the day. */
-    formatCompact(date: Date, now = new Date()): string {
+    formatDated,
+    /** For a narrow column: today's time, else only the day, with `yesterday` as its word. */
+    formatCompact(date: Date, now = new Date(), yesterday?: string): string {
       if (date.toDateString() === now.toDateString()) {
         return time.format(date)
+      }
+      if (yesterday && isDayBefore(date, now)) {
+        return yesterday
       }
       return date.getFullYear() === now.getFullYear() ? day.format(date) : dayWithYear.format(date)
     },

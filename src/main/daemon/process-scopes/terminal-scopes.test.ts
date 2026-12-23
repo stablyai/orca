@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { SCOPE_DEATH_WATCH_SCRIPT } from './daemon-scope-death-watch'
 import {
   createTerminalHostScopeController,
+  terminalHostOwnerFilePath,
   writeTerminalHostOwnerFile
 } from './terminal-host-scope'
 import {
@@ -184,4 +185,104 @@ describe.skipIf(process.platform === 'win32')('resolveTerminalScopes', () => {
       expect(logs).toContain('terminal-host-owner-write-error')
     }
   )
+})
+
+describe.skipIf(process.platform === 'win32')('replacement daemon after a crashed owner', () => {
+  it('stops the host the dead owner record names instead of adopting it', async () => {
+    shim = mkdtempSync(join(tmpdir(), 'orca-orphan-host-'))
+    const callsFile = join(shim, 'systemctl-calls.txt')
+    const ownerFile = terminalHostOwnerFilePath(shim)
+    const deadScope = 'orca-daemon-dead.scope'
+    const ownScope = 'orca-daemon-new.scope'
+    const hostScope = 'orca-terminal-host-old.scope'
+    writeFileSync(callsFile, '')
+    writeFileSync(
+      join(shim, 'systemctl'),
+      `#!/bin/sh\nprintf '%s\\n' "$*" >> "${callsFile}"\nexit 0\n`,
+      { mode: 0o755 }
+    )
+    const previousPath = process.env.PATH
+    process.env.PATH = `${shim}:${previousPath}`
+    try {
+      const ctrl = createTerminalHostScopeController({
+        daemonScope: ownScope,
+        ownerFilePath: ownerFile,
+        setSliceHost: () => {},
+        log: () => {},
+        readScopeUnit: async () => hostScope
+      })
+      const shutdowns: string[] = []
+      // No such pid: the stopped host has exited.
+      const retire = () =>
+        ctrl.retireOrphanedHost(999_999_999, async () => {
+          shutdowns.push(hostScope)
+        })
+
+      expect(await retire()).toBe(false)
+      for (const [owner, host] of [
+        [ownScope, hostScope],
+        [deadScope, 'orca-terminal-host-other.scope']
+      ]) {
+        await writeTerminalHostOwnerFile(ownerFile, owner, host)
+        expect(await retire()).toBe(false)
+      }
+      expect(shutdowns).toEqual([])
+
+      await writeTerminalHostOwnerFile(ownerFile, deadScope, hostScope)
+      expect(await retire()).toBe(true)
+      expect(shutdowns).toEqual([hostScope])
+      expect(readFileSync(callsFile, 'utf8').trim()).toBe(`--user stop ${hostScope}`)
+    } finally {
+      process.env.PATH = previousPath
+    }
+  })
+})
+
+describe('cross-platform terminal host owner tracking', () => {
+  it('tracks daemon ownerId round-trip when daemonScope is null (Windows/macOS)', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-host-owner-id-'))
+    try {
+      const ownerFile = terminalHostOwnerFilePath(dir)
+      const noop = () => {}
+      const readNone = async () => null
+
+      const daemonA = createTerminalHostScopeController({
+        daemonScope: null,
+        ownerId: 'nonce-a',
+        ownerFilePath: ownerFile,
+        setSliceHost: noop,
+        log: noop,
+        readScopeUnit: readNone
+      })
+      const daemonB = createTerminalHostScopeController({
+        daemonScope: null,
+        ownerId: 'nonce-b',
+        ownerFilePath: ownerFile,
+        setSliceHost: noop,
+        log: noop,
+        readScopeUnit: readNone
+      })
+
+      await daemonA.onControllerChange({ hostPid: 7777, commitOwner: true })
+      expect(await daemonA.isOwnedByAnotherDaemon()).toBe(false)
+      expect(await daemonB.isOwnedByAnotherDaemon()).toBe(true)
+
+      await daemonB.onControllerChange({ hostPid: 7777, commitOwner: false })
+      await daemonB.commitHostOwnership()
+      expect(await daemonA.isOwnedByAnotherDaemon()).toBe(true)
+      expect(await daemonB.isOwnedByAnotherDaemon()).toBe(false)
+      // Non-systemd owner tokens never retire another daemon's host.
+      expect(await daemonA.retireOrphanedHost(7777, async () => expect.unreachable())).toBe(false)
+
+      // Daemon A releasing must not unlink Daemon B's owner record.
+      await daemonA.onControllerChange({ hostPid: null, cleanRelease: true })
+      expect(await daemonA.isOwnedByAnotherDaemon()).toBe(true)
+      expect(await daemonB.isOwnedByAnotherDaemon()).toBe(false)
+
+      await daemonB.onControllerChange({ hostPid: null, cleanRelease: true })
+      expect(await daemonA.isOwnedByAnotherDaemon()).toBe(false)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
 })

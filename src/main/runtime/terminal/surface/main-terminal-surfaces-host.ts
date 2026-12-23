@@ -15,17 +15,26 @@ import type { MainSessionTabRows } from '../../session-tabs/layout/main-session-
 export type MainTerminalSurfacesHost = {
   store: () =>
     | (Pick<RuntimeStore, 'getWorkspaceSessionHostIds' | 'getSettings' | 'getWorkspaceSession'> &
-        Partial<Pick<RuntimeStore, 'onStateWritten'>>)
+        Partial<
+          Pick<
+            RuntimeStore,
+            'onStateWritten' | 'onWorktreeMetaWritten' | 'getAllWorkspaceSessionPartitionIds'
+          >
+        >)
     | null
   /** Main's one layout projection. */
   reads: () => WorkspaceLayoutReads
   homeHostId: (key: string) => WorkspaceSessionPartitionId | null
   /** Identity token of the cached worktree listing; a change may alter twin-repo routing. */
   routeListingToken?: () => unknown
+  /** Excludes pure-client paired runtime:* partitions from TerminalSurfaceIndex. */
+  isExcludedPartition?: (hostId: WorkspaceSessionPartitionId) => boolean
   /** The PTY registry's terminal of that id, or null. */
   registered: (ptyId: string) => BoundTerminal | null
   /** Whether the host certified the terminal exited (not merely disconnected or unverifiable). */
   exited: (ptyId: string) => boolean
+  /** Subscribes to PTY registration, liveness, incarnation, or worktree changes (`null` means any PTY). */
+  onPtyStateChanged?: (listener: (ptyId: string | null) => void) => () => void
   /** Whether the currently installed graph leaf already exposes `ptyId` as connected and writable. */
   isLeafBoundToPty?: (tabId: string, leafId: string, ptyId: string) => boolean
   /** Main's start status of a pane, as the layout stream publishes it. */
@@ -65,4 +74,6 @@ export type MainTerminalSurfacesHost = {
   externalRowChanges?: (
     since: unknown
   ) => { cursor: unknown; dirty: ReadonlySet<string> | null } | undefined
+  /** True while app quit is underway; suppresses projection/row refreshes until quit aborts. */
+  isQuitting?: () => boolean
 }

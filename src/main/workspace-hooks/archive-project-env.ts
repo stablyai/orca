@@ -1,0 +1,118 @@
+import { lstat, realpath } from 'node:fs/promises'
+import { join } from 'node:path'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../shared/execution-host/execution-host'
+import { resolveHookCommandSourcePolicy } from '../../shared/workspace-setup/hooks/hook-command-source-policy'
+import type { WorkspaceHookOwner } from '../../shared/workspace-setup/hooks/workspace-hook-owner'
+import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
+
+export type ArchiveProjectStore = Pick<
+  RuntimeStore,
+  'getRepo' | 'getProjects' | 'getProjectHostSetups'
+>
+
+export async function archiveProjectEnv(
+  store: ArchiveProjectStore | undefined,
+  repo: WorkspaceHookOwner,
+  script: string,
+  cwd: string
+): Promise<{ env: Record<string, string>; isCurrent: () => boolean } | undefined> {
+  if (
+    !store?.getProjects ||
+    !store.getProjectHostSetups ||
+    getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID
+  ) {
+    return undefined
+  }
+  // A shared script and a local command can execute in one shell. Only inject into local-only commands.
+  const { id: repoId, path } = repo
+  const authorizedProject = () => {
+    const current = store.getRepo(repoId)
+    const local = current?.hookSettings?.scripts.archive?.trim()
+    const setup = store.getProjectHostSetups?.().find((entry) => entry.repoId === repoId)
+    return setup?.hostId === LOCAL_EXECUTION_HOST_ID &&
+      setup.path === path &&
+      current?.path === path &&
+      getRepoExecutionHostId(current) === LOCAL_EXECUTION_HOST_ID &&
+      local === script &&
+      resolveHookCommandSourcePolicy(current.hookSettings?.commandSourcePolicy, {
+        hasLocalScript: true
+      }) === 'local-only'
+      ? store.getProjects?.().find((entry) => entry.id === setup.projectId)
+      : undefined
+  }
+  const grant = authorizedProject()
+  if (!grant) {
+    return undefined
+  }
+  // Store records are mutable. Capture the grant before resolving project values.
+  const { id, updatedAt } = grant
+  let bindingsCurrent: (() => boolean) | undefined
+  const checkout = await archiveCheckoutIdentity(cwd)
+  const { resolveProjectRuntimeContext } =
+    await import('../runtime/project-context/project-runtime-context-resolver')
+  const { env, project } = await resolveProjectRuntimeContext({
+    store: {
+      getRepo: store.getRepo.bind(store),
+      getProjects: store.getProjects.bind(store),
+      getProjectHostSetups: store.getProjectHostSetups.bind(store)
+    },
+    repoId,
+    principal: { kind: 'user-terminal' },
+    stage: 'runtime',
+    resolveSecrets: async (params) => {
+      const { getHostProjectSecretBindingStore } =
+        await import('../credentials/project-secrets/host-project-secret-binding-store')
+      const bindings = getHostProjectSecretBindingStore()
+      const generation = bindings.bindingGeneration(id)
+      bindingsCurrent = () =>
+        generation !== undefined && bindings.bindingGeneration(id) === generation
+      return bindings.resolveEnv(params)
+    },
+    timeoutMs: 3500
+  })
+  const hasValues = Object.keys(env).length > 0
+  const isCurrent = () => {
+    const current = authorizedProject()
+    return (
+      current?.id === id &&
+      (!hasValues || (current.updatedAt === updatedAt && (bindingsCurrent?.() ?? true)))
+    )
+  }
+  if (project?.id !== id || checkout !== (await archiveCheckoutIdentity(cwd)) || !isCurrent()) {
+    throw new Error('Project or archive command changed. Review the settings and retry removal.')
+  }
+  if (
+    Object.entries(env).some(
+      ([key, value]) => key.includes('=') || key.includes('\0') || value.includes('\0')
+    )
+  ) {
+    throw new Error('Invalid archive environment')
+  }
+  return { env, isCurrent }
+}
+
+async function archiveCheckoutIdentity(cwd: string): Promise<string> {
+  const dir = await lstat(cwd, { bigint: true })
+  const marker = await lstat(join(cwd, '.git'), { bigint: true }).catch(
+    (error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') {
+        return null
+      }
+      throw error
+    }
+  )
+  if (!dir.isDirectory() || marker?.isSymbolicLink()) {
+    throw new Error('Invalid archive checkout')
+  }
+  return JSON.stringify([
+    await realpath(cwd),
+    String(dir.dev),
+    String(dir.ino),
+    String(dir.birthtimeNs),
+    String(marker?.ino),
+    String(marker?.ctimeNs)
+  ])
+}

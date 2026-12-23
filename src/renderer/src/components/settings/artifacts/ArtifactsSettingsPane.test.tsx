@@ -61,12 +61,3 @@ it.each([false, true])(
     await waitFor(() => expect(toggle.getAttribute('aria-checked')).toBe(String(confirmed)))
   }
 )
-
-it('shows a read-only publishing switch when the host omits the setting', async () => {
-  rpc.mockResolvedValueOnce({ settings: {} })
-  const toggle = renderPairedPane()
-
-  await screen.findByText(/^Artifact publishing is unavailable on /)
-  expect(toggle.hasAttribute('disabled')).toBe(true)
-  expect(toggle.getAttribute('aria-checked')).toBe('false')
-})

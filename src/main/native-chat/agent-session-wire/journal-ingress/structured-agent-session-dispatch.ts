@@ -1,10 +1,13 @@
+import { isAgentSessionCompactionRow } from '../../../../shared/agent-session/conversation-context/agent-session-compaction'
 import type {
+  JournalStepOutcome,
   JournalWriterStep,
   JournalStepsResult
 } from '../../agent-session-journal/writing/journal-writer-step'
 import { restoreJournalSqlFailure } from '../../agent-session-journal/journal-sql-failure'
 import type { AgentChildWorkEvidence } from '../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
 import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import type { AgentSessionTurnActivity } from '../../../../shared/agent-session/agent-session-wire'
 import type {
   StructuredAgentSessionEventTarget,
   StructuredAgentSessionSinkAdmission,
@@ -13,11 +16,27 @@ import type {
   LiveTextReaders
 } from './structured-agent-session-event-sink'
 
+export type StructuredAgentSessionPublishMode = boolean | 'queue-only'
+
+export type StructuredAgentSessionTargetPublish = (
+  activity?: AgentSessionTurnActivity | null,
+  renewActivity?: StructuredAgentSessionPublishMode
+) => void
+
 export type StructuredAgentSessionPublishOptions = Pick<
   StructuredAgentSessionAppendOptions,
   'lifecycle'
 > & {
   coalescingKey?: string
+  /** False delivers subscriber metadata updates (e.g. command/skill lists) without renewing idle time. */
+  activity?: boolean
+  /** True wakes automatic queued-message drain only, skipping subscriber/status/settlement fanout. */
+  queueOnly?: boolean
+}
+
+export const structuredPublishKey = (o: StructuredAgentSessionPublishOptions): string => {
+  const base = o.coalescingKey ?? 'publish'
+  return o.queueOnly ? `${base}:queue` : o.activity === false ? `${base}:passive` : base
 }
 
 /** `fence` is the acquisition fence this sink was bound to when the publication ran. */
@@ -166,6 +185,7 @@ export class StructuredAgentSessionDispatch {
       const result = steps.length
         ? await bound.journal.appendSteps(steps)
         : await bound.journal.readInOrder((): JournalStepsResult => ({ outcomes: [] }))
+      notifyCompactedSteps(bound, steps, result.outcomes)
       let offset = 0
       for (const { operation, steps: selected } of prepared) {
         if (selected) {
@@ -214,6 +234,27 @@ export function runStructuredAgentSessionSinkOperation(
     return Promise.resolve(operation.run?.(target))
   } catch (error) {
     return Promise.reject(error)
+  }
+}
+
+export function notifyCompactedSteps(
+  bound: Pick<StructuredAgentSessionEventTarget, 'onCompacted'>,
+  steps: readonly JournalWriterStep[],
+  outcomes: readonly JournalStepOutcome[]
+): void {
+  if (
+    bound.onCompacted &&
+    steps.some(
+      (step, i) =>
+        outcomes[i]?.kind === 'committed' &&
+        outcomes[i].wrote &&
+        ((step.kind === 'item' && isAgentSessionCompactionRow(step.body)) ||
+          (step.kind === 'resolved-item' &&
+            'body' in step.resolution &&
+            isAgentSessionCompactionRow(step.resolution.body)))
+    )
+  ) {
+    bound.onCompacted()
   }
 }
 

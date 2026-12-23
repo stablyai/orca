@@ -32,17 +32,24 @@ const WRITE_FLUSH_ROWS = 2_000
 const RECHECK_AFTER_MS = 30 * 24 * 60 * 60_000
 // Bound cleanup work per scanner start.
 const RECHECK_BATCH_ROWS = 1_000
+const RECHECK_CONCURRENCY = 8
 // Never stat WSL rows: stopped distros can boot or hang; expire unused rows after 180 days instead.
 const WSL_PATH_GLOB = '[\\/][\\/][wW][sS][lL][.$]*'
 const WSL_EXPIRE_AFTER_MS = 180 * 24 * 60 * 60_000
 
-export type SessionParseCachePersistenceOptions = {
-  // The legacy JSON file; the database sits beside it.
-  filePath: string
-  appVersion: string
+import {
+  clearSessionParseCachePersistenceOptions,
+  configureSessionParseCachePersistence,
+  getSessionParseCachePersistenceOptions,
+  type SessionParseCachePersistenceOptions
+} from './session-parse-cache-options'
+
+export {
+  configureSessionParseCachePersistence,
+  getSessionParseCachePersistenceOptions,
+  type SessionParseCachePersistenceOptions
 }
 
-let options: SessionParseCachePersistenceOptions | null = null
 let owner = false
 // Undefined is unopened; null disables persistence for this process.
 let database: SessionParseCacheDatabase | null | undefined
@@ -51,13 +58,6 @@ const pendingScopeCwds = new Map<string, SessionScopeCwdStamp>()
 let writeTimer: NodeJS.Timeout | null = null
 let lostWrites = 0
 let pendingSince: number | null = null
-
-/** Main passes cache options to the scanner child without opening the database. */
-export function configureSessionParseCachePersistence(
-  next: SessionParseCachePersistenceOptions
-): void {
-  options = { ...next }
-}
 
 /** Only the scanner child owns database read-through and write-back. */
 export function initSessionParseCachePersistence(next: SessionParseCachePersistenceOptions): void {
@@ -72,17 +72,13 @@ export function initSessionParseCachePersistence(next: SessionParseCachePersiste
   })
 }
 
-export function getSessionParseCachePersistenceOptions(): SessionParseCachePersistenceOptions | null {
-  return options ? { ...options } : null
-}
-
 export function resetSessionParseCachePersistenceForTests(): void {
   clearWriteTimer()
   pendingWrites.clear()
   pendingScopeCwds.clear()
   database?.close()
   database = undefined
-  options = null
+  clearSessionParseCachePersistenceOptions()
   owner = false
   setSessionParseCacheColdTier(null)
 }
@@ -158,14 +154,15 @@ export function withSessionParseCacheDatabase<T>(
 }
 
 function openedDatabase(): SessionParseCacheDatabase | null {
-  if (database !== undefined || !owner || options === null) {
+  const persistenceOptions = getSessionParseCachePersistenceOptions()
+  if (database !== undefined || !owner || persistenceOptions === null) {
     return database ?? null
   }
   try {
-    const directory = dirname(options.filePath)
+    const directory = dirname(persistenceOptions.filePath)
     const path = sessionParseCacheDatabasePath(directory)
     database = new SessionParseCacheDatabase(path)
-    importLegacySessionParseCacheJson(options.filePath, database, Date.now())
+    importLegacySessionParseCacheJson(persistenceOptions.filePath, database, Date.now())
     pruneOtherSessionParseCacheVersions(directory, path)
     const opened = database
     void withSessionParseCacheTrace('prune', () => dropRowsForMissingTranscripts(opened))
@@ -180,14 +177,20 @@ function openedDatabase(): SessionParseCacheDatabase | null {
 async function dropRowsForMissingTranscripts(db: SessionParseCacheDatabase): Promise<void> {
   let dropped = db.sql(deleteOrphanResumePoints, false)
   dropped = db.deleteSeenBefore(Date.now() - WSL_EXPIRE_AFTER_MS, WSL_PATH_GLOB) || dropped
-  const stale = db.pathsSeenBefore(Date.now() - RECHECK_AFTER_MS, RECHECK_BATCH_ROWS, WSL_PATH_GLOB)
-  for (const path of stale) {
-    if (await transcriptMissing(sessionParseCacheTranscriptPath(path))) {
-      db.delete(path)
-      dropped = true
-    } else {
-      db.markSeen(path, Date.now())
-    }
+  const cutoff = Date.now() - RECHECK_AFTER_MS
+  const stale = db.pathsSeenBefore(cutoff, RECHECK_BATCH_ROWS, WSL_PATH_GLOB)
+  for (let start = 0; start < stale.length; start += RECHECK_CONCURRENCY) {
+    const paths = stale.slice(start, start + RECHECK_CONCURRENCY)
+    const missing = await Promise.all(
+      paths.map((path) => transcriptMissing(sessionParseCacheTranscriptPath(path)))
+    )
+    const absent = paths.filter((_, index) => missing[index])
+    db.applyTranscriptChecks(
+      absent,
+      paths.filter((_, index) => !missing[index]),
+      cutoff
+    )
+    dropped ||= absent.length > 0
   }
   if (dropped) {
     db.reclaimSpace()

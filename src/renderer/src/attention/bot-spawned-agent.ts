@@ -25,7 +25,12 @@ import {
   notificationWorkspaceExecutionHostForOwner,
   type NotificationWorkspaceOwner
 } from '../../../shared/notifications/notification-source'
-import { createBotOwnerMatcher, isHome, type BotHomeOwner } from '../../../shared/bots/bot-homes'
+import {
+  createBotOwnerMatcher,
+  isHome,
+  isTopLevelBotWorkspace,
+  type BotHomeOwner
+} from '../../../shared/bots/bot-homes'
 import {
   agreedBotWorkspacePlace,
   isCrossStoreParentBotOwned,
@@ -227,7 +232,7 @@ export function readBotWorkspacePlace(
       seen.add(current)
       const worktree = worktreeIndex.byIdentity.get(current)
       if (worktree) {
-        if (worktree.botOwner && matchOwner?.(worktree)) {
+        if (worktree.botOwner && !isTopLevelBotWorkspace(worktree) && matchOwner?.(worktree)) {
           return true
         }
         if (hasCrossStore) {
@@ -274,20 +279,20 @@ export function readBotWorkspacePlace(
     if (hasOwners && isHome(folder, owners)) {
       return 'home'
     }
-    if (
+    const owned =
       folder.botOwner &&
       matchOwner?.({ botOwner: folder.botOwner, hostId: getRepoExecutionHostId(folder) })
-    ) {
-      return 'below-home'
-    }
-    return hasBotFolderAncestor(getFolderWorkspaceHostIdentity(folder)) ? 'below-home' : null
+    return !isTopLevelBotWorkspace(folder) &&
+      (owned || hasBotFolderAncestor(getFolderWorkspaceHostIdentity(folder)))
+      ? 'below-home'
+      : null
   }
   const placeOfWorktree = (worktree: Worktree): BotWorkspacePlace => {
-    if (worktree.botOwner && matchOwner?.(worktree)) {
-      return 'below-home'
-    }
-    const identity = getWorktreeHostIdentity(worktree)
-    return hasBotFolderAncestor(identity) || hasStampedOrRemoteBotAncestor(identity)
+    const id = getWorktreeHostIdentity(worktree)
+    return !isTopLevelBotWorkspace(worktree) &&
+      ((worktree.botOwner && matchOwner?.(worktree)) ||
+        hasBotFolderAncestor(id) ||
+        hasStampedOrRemoteBotAncestor(id))
       ? 'below-home'
       : null
   }

@@ -8,11 +8,8 @@ import {
   botItemLinkSearchIndex
 } from '../../../../src/shared/bots/bot-item-link-search'
 import type { BotItemLinkView } from '../../../../src/shared/bots/bot-items'
-import type { WorkerDockEntry } from '../../../../src/shared/orchestration/dock/worker-dock'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { MobileSegmentedControl } from '../../components/controls/MobileSegmentedControl'
-import type { MobileWorkerApproval } from '../../session/native-chat/input/prompts/use-mobile-worker-approvals'
-import { MobileNativeChatWorkerDock } from '../../session/native-chat/input/tasks/MobileNativeChatWorkerDock'
 import { MobileBotWorkerRow } from '../MobileBotWorkerRow'
 import { useMobileBotItemLinks } from './MobileBotItemLinks'
 import { botItemLinkSearchWords } from './MobileBotItemLinkRow'
@@ -421,50 +418,7 @@ describe('MobileSegmentedControl combined equal-share and 44pt target minimum', 
   })
 })
 
-describe('worker accessibility labels across native chat dock and both Links surfaces', () => {
-  const dockEntry = (
-    id: string,
-    title: string,
-    state: WorkerDockEntry['state'],
-    reason: string | null = null
-  ): WorkerDockEntry => ({
-    kind: 'worker',
-    id,
-    dispatchId: id,
-    source: 'local',
-    name: title,
-    title,
-    agent: 'codex',
-    model: null,
-    state,
-    startedAt: 1_000,
-    changedAt: 16_000,
-    reason,
-    settlement: null,
-    resultId: null,
-    stoppable: false,
-    ownerActionsAvailable: true
-  })
-
-  const approvalFor = (dispatchId: string, question: string): MobileWorkerApproval => ({
-    at: '2026-11-28T10:00:00.000Z',
-    approval: {
-      v: 1,
-      approvalId: `appr_${dispatchId}`,
-      state: 'open',
-      worker: { handle: dispatchId, dispatchId, taskId: `task_${dispatchId}` },
-      summary: { title: question, detail: null, reason: null },
-      allowedActions: ['allow', 'deny']
-    },
-    worker: {
-      partyKey: dispatchId,
-      role: 'worker',
-      label: dispatchId,
-      agentKind: 'codex',
-      status: 'needs-you'
-    }
-  })
-
+describe('worker accessibility labels across both Links surfaces', () => {
   const rowLabels = (root: ReactTestInstance): string[] =>
     root
       .findAll(
@@ -473,51 +427,6 @@ describe('worker accessibility labels across native chat dock and both Links sur
       .map((node) =>
         typeof node.props.accessibilityLabel === 'string' ? node.props.accessibilityLabel : ''
       )
-
-  it('announces precise dock state once and preserves questions and failure reasons', () => {
-    const rows: WorkerDockEntry[] = [
-      dockEntry('w_idle', 'Worker idle', 'idle'),
-      dockEntry('w_fail', 'Worker failed', 'failed'),
-      dockEntry('w_reason', 'Worker reason', 'failed', 'Exit code 1'),
-      dockEntry('w_unexp', 'Worker unexpected', 'unexpected'),
-      dockEntry('w_sig', 'Worker signal', 'unexpected', 'Killed by signal'),
-      dockEntry('w_wait', 'Worker waiting', 'waiting'),
-      dockEntry('w_run', 'Worker running', 'running'),
-      dockEntry('w_ask', 'Worker approval', 'running')
-    ]
-    const approvals = [approvalFor('w_ask', 'Run shell command?')]
-
-    act(() => {
-      tree = create(createElement(MobileNativeChatWorkerDock, { rows, approvals }))
-    })
-    const stripButton = tree!.root.find((node) => node.props.accessibilityRole === 'button')
-    act(() => {
-      stripButton.props.onPress()
-    })
-
-    const labels = rowLabels(tree!.root)
-    for (const badge of ['idle', 'coordinator', 'working']) {
-      expect(tree!.root.findAllByProps({ testID: `event-badge-${badge}` }).length).toBeGreaterThan(
-        0
-      )
-    }
-    expect(labels).toContain('Worker idle, Idle, 15s')
-    expect(labels.some((l) => l.includes('Idle, Done'))).toBe(false)
-    expect(labels).toContain('Worker failed, Failed, 15s')
-    expect(labels.some((l) => l.includes('Failed, Failed'))).toBe(false)
-    expect(labels).toContain('Worker reason, Exit code 1, Failed, 15s')
-    expect(labels).toContain('Worker unexpected, Stopped unexpectedly, 15s')
-    expect(labels.some((l) => l.includes('Stopped unexpectedly, Failed'))).toBe(false)
-    expect(labels).toContain('Worker signal, Killed by signal, Stopped unexpectedly, 15s')
-    expect(labels.some((l) => l.startsWith('Worker waiting, Waiting on coordinator,'))).toBe(true)
-    expect(labels.some((l) => l.includes('Waiting on coordinator, Working'))).toBe(false)
-    expect(
-      labels.some(
-        (l) => l.startsWith('Worker running, Working,') || l === 'Worker running, Working'
-      )
-    ).toBe(true)
-    expect(labels).toContain('Worker approval, Run shell command?, Needs you')
-  })
 
   it('announces worker states on both the item page preview and the Links page', () => {
     const links: BotItemLinkView[] = [

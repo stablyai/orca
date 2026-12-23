@@ -89,6 +89,16 @@ export const BOT_WORK_KINDS: readonly BotChangeKind[] = [
 /** Every view of one bot: its work, and its tools and sign-ins. */
 export const BOT_VIEW_KINDS: readonly BotChangeKind[] = [...BOT_WORK_KINDS, 'settings']
 
+export const BOT_CATALOG_CHANGE_KINDS: readonly BotChangeKind[] = ['bot', 'automations', 'settings']
+export const BOT_PURPOSES_CHANGE_KINDS: readonly BotChangeKind[] = ['bot', 'settings']
+
+export const doesBotNoticeAffectCatalog = (scope: BotChangeScope | undefined): boolean =>
+  botChangeConcerns(scope, { kinds: BOT_CATALOG_CHANGE_KINDS })
+
+export const doesBotNoticeAffectPurposes = (
+  scope: Pick<BotChangeScope, 'kinds'> | undefined
+): boolean => !scope?.kinds || scope.kinds.some((k) => BOT_PURPOSES_CHANGE_KINDS.includes(k))
+
 /** Whether a notice can change what the reader shows. A kind this build does not know counts, so a
  *  newer host's notice never goes unread. */
 export function botChangeConcerns(scope: BotChangeScope | undefined, interest: BotChangeInterest) {

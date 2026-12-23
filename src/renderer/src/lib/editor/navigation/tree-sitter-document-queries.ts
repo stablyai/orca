@@ -1,6 +1,16 @@
 import type { Node } from '@vscode/tree-sitter-wasm'
 import type { TreeSitterGrammarId } from './language-grammar-registry'
-import { nodeToSite, withParsedTree, type SymbolDefinitionSite } from './tree-sitter-runtime'
+import {
+  isOverloadSignature,
+  nodeToSite,
+  withParsedTree,
+  type SymbolDefinitionSite
+} from './tree-sitter-runtime'
+import {
+  classifyDocumentSymbolKind,
+  isClassFieldDeclarator,
+  resolveDeclarationNode
+} from './tree-sitter-document-symbol-kinds'
 
 export type DocumentSymbolKindName =
   | 'function'
@@ -18,6 +28,8 @@ export type DocumentSymbolKindName =
 export type DocumentSymbolItem = SymbolDefinitionSite & {
   name: string
   kind: DocumentSymbolKindName
+  /** From an `@outline_name` capture: listed in Go to Symbol, never a definition target. */
+  outlineOnly: boolean
   /** Full enclosing declaration range (1-based). */
   rangeStartLine: number
   rangeStartColumn: number
@@ -26,26 +38,18 @@ export type DocumentSymbolItem = SymbolDefinitionSite & {
 }
 
 const MAX_DOCUMENT_SYMBOLS = 500
-const MAX_REFERENCES_PER_FILE = 200
+export const MAX_REFERENCES_PER_FILE = 200
 
 const COMMENT_OR_STRING_NODE =
   /(?:^|_)(?:comment|string|string_fragment|string_content|template_string|raw_string|interpreted_string|char_literal|character_literal|text_block|heredoc|regex|encapsed_string)/i
-const INTERPOLATION_NODE = /interpolation|template_substitution|embedded/i
+const INTERPOLATION_NODE =
+  /interpolation|template_substitution|embedded|simple_expansion|^expansion$|^variable_name$/i
 const IDENTIFIER_NODE_PATTERN = /(?:^|_)(?:identifier|name|constant|word|label|self|super)$/i
-const NON_SYMBOL_LITERAL_TYPES = new Set([
-  'true',
-  'false',
-  'null',
-  'undefined',
-  'none',
-  'nil',
-  'this',
-  'self',
-  'super',
-  'predefined_type',
-  'primitive_type',
-  'builtin_type'
-])
+const NON_SYMBOL_LITERAL_TYPES = new Set(
+  'true false null undefined none nil this self super predefined_type primitive_type builtin_type'.split(
+    ' '
+  )
+)
 
 /** Extracts named declarations in a document for `Cmd+Shift+O` Go to Symbol in File. */
 export async function findAllDefinitionsInText(
@@ -61,12 +65,25 @@ export async function findAllDefinitionsInText(
     (tree, grammar) => {
       const seen = new Set<string>()
       const items: DocumentSymbolItem[] = []
+      // Class fields and Bash top-level assignments only fill capacity left by other declarations so they never displace functions or methods.
+      const secondary: DocumentSymbolItem[] = []
       for (const capture of grammar.query.captures(tree.rootNode)) {
-        if (capture.name !== 'name') {
+        if (capture.name !== 'name' && capture.name !== 'outline_name') {
           continue
         }
-        const name = capture.node.text
-        if (!name || !shouldIncludeDocumentSymbol(capture.node)) {
+        const declNode = resolveDeclarationNode(capture.node)
+        const name =
+          declNode.type === 'destructor_declaration' ? `~${capture.node.text}` : capture.node.text
+        if (!name) {
+          continue
+        }
+        const isField = isClassFieldDeclarator(declNode)
+        const isSecondary = isField || declNode.type === 'variable_assignment'
+        if (
+          isSecondary
+            ? secondary.length >= MAX_DOCUMENT_SYMBOLS
+            : !shouldIncludeDocumentSymbol(declNode)
+        ) {
           continue
         }
         const site = nodeToSite(capture.node)
@@ -75,21 +92,28 @@ export async function findAllDefinitionsInText(
           continue
         }
         seen.add(key)
-        const declNode = resolveDeclarationNode(capture.node)
-        items.push({
+        const item: DocumentSymbolItem = {
           name,
-          kind: classifyDocumentSymbolKind(declNode),
+          kind: isField ? 'property' : classifyDocumentSymbolKind(declNode),
+          outlineOnly: capture.name === 'outline_name',
           ...site,
           rangeStartLine: declNode.startPosition.row + 1,
           rangeStartColumn: declNode.startPosition.column + 1,
           rangeEndLine: declNode.endPosition.row + 1,
           rangeEndColumn: declNode.endPosition.column + 1
-        })
+        }
+        if (isSecondary) {
+          secondary.push(item)
+          continue
+        }
+        items.push(item)
         if (items.length >= MAX_DOCUMENT_SYMBOLS) {
           break
         }
       }
-      return items
+      return [...items, ...secondary.slice(0, MAX_DOCUMENT_SYMBOLS - items.length)].sort(
+        (a, b) => a.line - b.line || a.column - b.column
+      )
     },
     []
   )
@@ -109,10 +133,11 @@ export async function isIdentifierAtPosition(
     grammarId,
     sourceText,
     (tree) => {
-      const node = tree.rootNode.descendantForPosition({
+      const rawNode = tree.rootNode.descendantForPosition({
         row: lineNumber - 1,
         column: column - 1
       })
+      const node = unwrapIdentifierToken(rawNode)
       return Boolean(node && isReferenceIdentifierNode(node))
     },
     false
@@ -131,43 +156,60 @@ export async function findIdentifierOccurrencesInText(
   return withParsedTree(
     grammarId,
     sourceText,
-    (tree) => {
-      const escaped = symbolName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-      const wordPattern =
-        grammarId === 'php' && !symbolName.startsWith('$')
-          ? new RegExp(`(?:(?<![$\\w])|(?<=\\$))${escaped}(?![$\\w])`, 'g')
-          : new RegExp(`(?<![$\\w])${escaped}(?![$\\w])`, 'g')
-      const lines = sourceText.split(/\r?\n/)
-      const hits: SymbolDefinitionSite[] = []
-      for (let row = 0; row < lines.length; row += 1) {
-        const lineText = lines[row]
-        if (!lineText.includes(symbolName)) {
-          continue
-        }
-        for (const match of lineText.matchAll(wordPattern)) {
-          const col = match.index ?? 0
-          const node = tree.rootNode.descendantForPosition({ row, column: col })
-          if (!node || !isReferenceIdentifierNode(node)) {
-            continue
-          }
-          hits.push({
-            line: row + 1,
-            column: col + 1,
-            endLine: row + 1,
-            endColumn: col + symbolName.length + 1
-          })
-          if (hits.length >= MAX_REFERENCES_PER_FILE) {
-            return hits
-          }
-        }
-      }
-      return hits
-    },
+    (tree) => collectIdentifierOccurrencesInTree(tree.rootNode, grammarId, sourceText, symbolName),
     []
   )
 }
 
-function isReferenceIdentifierNode(node: Node): boolean {
+/** Scans an already-parsed tree-sitter root for whole-word code identifier occurrences of `symbolName`. */
+export function collectIdentifierOccurrencesInTree(
+  rootNode: Node,
+  grammarId: TreeSitterGrammarId,
+  sourceText: string,
+  symbolName: string
+): SymbolDefinitionSite[] {
+  const escaped = symbolName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const wordPattern =
+    (grammarId === 'php' || grammarId === 'bash') && !symbolName.startsWith('$')
+      ? new RegExp(`(?:(?<![$\\w])|(?<=\\$))${escaped}(?![$\\w])`, 'g')
+      : new RegExp(`(?<![$\\w])${escaped}(?![$\\w])`, 'g')
+  const lines = sourceText.split(/\r?\n/)
+  const hits: SymbolDefinitionSite[] = []
+  for (let row = 0; row < lines.length; row += 1) {
+    const lineText = lines[row]
+    if (!lineText.includes(symbolName)) {
+      continue
+    }
+    for (const match of lineText.matchAll(wordPattern)) {
+      const col = match.index ?? 0
+      const probeCol = grammarId === 'php' && symbolName.startsWith('$') ? col + 1 : col
+      const node = unwrapIdentifierToken(rootNode.descendantForPosition({ row, column: probeCol }))
+      if (!node || !isReferenceIdentifierNode(node)) {
+        continue
+      }
+      hits.push({
+        line: row + 1,
+        column: col + 1,
+        endLine: row + 1,
+        endColumn: col + symbolName.length + 1
+      })
+      if (hits.length >= MAX_REFERENCES_PER_FILE) {
+        return hits
+      }
+    }
+  }
+  return hits
+}
+
+/** Maps PHP's unnamed `$` sigil token to its parent `variable_name` node so `$foo` is treated as an identifier. */
+export function unwrapIdentifierToken(node: Node | null): Node | null {
+  if (node && !node.isNamed && node.type === '$' && node.parent?.type === 'variable_name') {
+    return node.parent
+  }
+  return node
+}
+
+export function isReferenceIdentifierNode(node: Node): boolean {
   if (!node.isNamed || NON_SYMBOL_LITERAL_TYPES.has(node.type)) {
     return false
   }
@@ -191,27 +233,10 @@ function isInsideCommentOrString(node: Node): boolean {
   return false
 }
 
-function resolveDeclarationNode(captureNode: Node): Node {
-  let current = captureNode.parent ?? captureNode
-  // Walk up from destructuring patterns (`const { a } = obj`) to the enclosing `variable_declarator`.
-  while (
-    current.parent &&
-    (current.type === 'object_pattern' ||
-      current.type === 'array_pattern' ||
-      current.type === 'pair_pattern' ||
-      current.type === 'assignment_pattern' ||
-      current.type === 'rest_pattern')
-  ) {
-    current = current.parent
-  }
-  return current
-}
-
-/** Excludes function-local `const`/`let` bindings from `Cmd+Shift+O` outline while keeping module-level & function bindings. */
-function shouldIncludeDocumentSymbol(captureNode: Node): boolean {
-  const decl = resolveDeclarationNode(captureNode)
+/** Excludes function-local `const`/`let` bindings and non-ambient overload signatures from `Cmd+Shift+O` outline while keeping module-level & function bindings. */
+function shouldIncludeDocumentSymbol(decl: Node): boolean {
   if (decl.type !== 'variable_declarator') {
-    return true
+    return !isOverloadSignature(decl)
   }
   const valueType = decl.childForFieldName('value')?.type ?? ''
   if (/function|arrow|class/.test(valueType)) {
@@ -226,62 +251,10 @@ function shouldIncludeDocumentSymbol(captureNode: Node): boolean {
     scopeParent.type === 'program' ||
     scopeParent.type === 'export_statement' ||
     scopeParent.type === 'module' ||
-    (scopeParent.type === 'statement_block' && scopeParent.parent?.type === 'internal_module')
+    scopeParent.type === 'ambient_declaration' ||
+    (scopeParent.type === 'statement_block' &&
+      (scopeParent.parent?.type === 'internal_module' ||
+        scopeParent.parent?.type === 'module' ||
+        scopeParent.parent?.type === 'ambient_declaration'))
   )
-}
-
-function classifyDocumentSymbolKind(declNode: Node): DocumentSymbolKindName {
-  const parentType = declNode.type
-  if (parentType === 'variable_declarator') {
-    const valueType = declNode.childForFieldName('value')?.type ?? ''
-    if (/function|arrow/.test(valueType)) {
-      return 'function'
-    }
-    if (/class/.test(valueType)) {
-      return 'class'
-    }
-    const container = declNode.parent
-    if (container?.type === 'lexical_declaration' && container.firstChild?.text === 'const') {
-      return 'constant'
-    }
-    return 'variable'
-  }
-  if (
-    parentType === 'function_definition' &&
-    declNode.parent?.type === 'block' &&
-    declNode.parent.parent?.type === 'class_definition'
-  ) {
-    return 'method'
-  }
-  if (/interface|trait/.test(parentType)) {
-    return 'interface'
-  }
-  if (/class/.test(parentType)) {
-    return 'class'
-  }
-  if (/struct|record/.test(parentType)) {
-    return 'struct'
-  }
-  if (/enum/.test(parentType)) {
-    return 'enum'
-  }
-  if (/method|constructor/.test(parentType)) {
-    return 'method'
-  }
-  if (/function|macro/.test(parentType)) {
-    return 'function'
-  }
-  if (/type_|alias/.test(parentType)) {
-    return 'type'
-  }
-  if (/module|namespace|mod_/.test(parentType)) {
-    return 'module'
-  }
-  if (/const|preproc/.test(parentType)) {
-    return 'constant'
-  }
-  if (/field|property/.test(parentType)) {
-    return 'property'
-  }
-  return 'variable'
 }
