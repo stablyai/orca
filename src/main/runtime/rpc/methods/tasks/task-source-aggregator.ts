@@ -1,0 +1,228 @@
+import type { Repo } from '../../../../../shared/repository/repo-types'
+import {
+  BUILTIN_TASK_SOURCE_HANDLERS,
+  createTaskSourceHandlerRegistry,
+  type TaskSourceHandler,
+  type TaskSourceHandlerRegistry
+} from '../../../../../shared/work-items/task-source-handlers'
+import {
+  TASK_PROVIDERS,
+  type TaskProvider,
+  type TaskSourceId
+} from '../../../../../shared/work-items/task-providers'
+import {
+  PLUGIN_TASK_SOURCE_LIST_METHOD,
+  sortUnifiedTaskItems,
+  type UnifiedTaskListResult,
+  type UnifiedTaskSourceDescriptor,
+  type UnifiedTaskSourceReport,
+  type UnifiedTaskStateFilter
+} from '../../../../../shared/work-items/unified-task-item'
+import {
+  queryGitHubSource,
+  queryGitLabSource,
+  queryJiraSource,
+  queryLinearSource,
+  queryPluginSource,
+  type PluginTaskSourceEntry,
+  type SingleSourceQueryResult,
+  type TaskSourceQueryDeps
+} from './task-source-queries'
+import {
+  resolveRequestedSourceHandler,
+  resolveScopedRepos,
+  type TaskSourceWorktreeHint
+} from './task-source-repo-scope'
+
+export type { TaskSourceWorktreeHint } from './task-source-repo-scope'
+
+export type TaskSourceAggregatorDeps = TaskSourceQueryDeps & {
+  listRepos: () => Repo[]
+  listWorktreeHints: () => Promise<TaskSourceWorktreeHint[]>
+  getVisibleTaskProviders: () => TaskProvider[]
+  listPluginTaskSources: () => Promise<PluginTaskSourceEntry[]>
+}
+
+export type ListUnifiedTaskSourcesRequest = {
+  repo?: string
+  cwd?: string
+}
+
+export type ListUnifiedTaskSourcesResult = {
+  sources: UnifiedTaskSourceDescriptor[]
+  scopedRepoId?: string
+  scopedRepoName?: string
+}
+
+export type ListUnifiedTasksRequest = {
+  source?: string
+  repo?: string
+  cwd?: string
+  query?: string
+  state?: UnifiedTaskStateFilter
+  limit?: number
+  allSources?: boolean
+  timeoutMs?: number
+  signal?: AbortSignal
+}
+
+const DEFAULT_TASK_LIST_LIMIT = 50
+const DEFAULT_PLUGIN_TIMEOUT_MS = 15_000
+
+function buildRegistry(
+  visibleTaskProviders: readonly TaskProvider[],
+  plugins: readonly PluginTaskSourceEntry[]
+): TaskSourceHandlerRegistry {
+  return createTaskSourceHandlerRegistry({
+    visibleTaskProviders,
+    pluginTaskSources: plugins.map((plugin) => ({
+      sourceKey: plugin.sourceKey,
+      title: plugin.title,
+      repoHosts: plugin.repoHosts,
+      fallback: plugin.fallback
+    }))
+  })
+}
+
+export async function listUnifiedTaskSources(
+  deps: TaskSourceAggregatorDeps,
+  request: ListUnifiedTaskSourcesRequest = {}
+): Promise<ListUnifiedTaskSourcesResult> {
+  const visibleSet = new Set<TaskProvider>(deps.getVisibleTaskProviders())
+  const plugins = await deps.listPluginTaskSources()
+  const pluginsByKey = new Map<TaskSourceId, PluginTaskSourceEntry>(
+    plugins.map((entry) => [entry.sourceKey, entry] as const)
+  )
+  const { repos, scopedRepo } = await resolveScopedRepos(deps.listRepos(), deps.listWorktreeHints, {
+    repo: request.repo,
+    cwd: request.cwd
+  })
+  const fullRegistry = buildRegistry(TASK_PROVIDERS, plugins)
+  const sources: UnifiedTaskSourceDescriptor[] = fullRegistry.handlers.map((handler) => {
+    const selection = fullRegistry.selectReposForSource(handler.id, repos)
+    const plugin = pluginsByKey.get(handler.id)
+    if (plugin) {
+      return {
+        sourceId: handler.id,
+        label: handler.label,
+        kind: 'plugin',
+        scope: handler.scope,
+        visible: true,
+        supportsList: plugin.hasWorker,
+        ...(plugin.repoHosts && plugin.repoHosts.length > 0 ? { repoHosts: plugin.repoHosts } : {}),
+        ...(plugin.fallback ? { fallback: true } : {}),
+        matchedRepoIds: selection.consumedRepos.map((repo) => repo.id),
+        pluginKey: plugin.pluginKey,
+        pluginSourceId: plugin.pluginSourceId,
+        ...(!plugin.hasWorker
+          ? {
+              note: `UI-only plugin; add a worker handling '${PLUGIN_TASK_SOURCE_LIST_METHOD}' for CLI reads.`
+            }
+          : {})
+      }
+    }
+    const builtinProvider = TASK_PROVIDERS.find((provider) => provider === handler.id)
+    return {
+      sourceId: handler.id,
+      label: handler.label,
+      kind: 'builtin',
+      scope: handler.scope,
+      visible: builtinProvider ? visibleSet.has(builtinProvider) : true,
+      supportsList: true,
+      matchedRepoIds: selection.consumedRepos.map((repo) => repo.id)
+    }
+  })
+
+  return {
+    sources,
+    ...(scopedRepo ? { scopedRepoId: scopedRepo.id, scopedRepoName: scopedRepo.displayName } : {})
+  }
+}
+
+export async function listUnifiedTasks(
+  deps: TaskSourceAggregatorDeps,
+  request: ListUnifiedTasksRequest = {}
+): Promise<UnifiedTaskListResult> {
+  const visibleProviders = deps.getVisibleTaskProviders()
+  const plugins = await deps.listPluginTaskSources()
+  const pluginsByKey = new Map<TaskSourceId, PluginTaskSourceEntry>(
+    plugins.map((entry) => [entry.sourceKey, entry] as const)
+  )
+  const state: UnifiedTaskStateFilter = request.state ?? 'open'
+  const limit = request.limit ?? DEFAULT_TASK_LIST_LIMIT
+  const timeoutMs = request.timeoutMs ?? DEFAULT_PLUGIN_TIMEOUT_MS
+  const { repos, scopedRepo } = await resolveScopedRepos(deps.listRepos(), deps.listWorktreeHints, {
+    repo: request.repo,
+    cwd: request.cwd,
+    allSources: request.allSources
+  })
+
+  const activeRegistry = buildRegistry(visibleProviders, plugins)
+  const allRegistry = buildRegistry(TASK_PROVIDERS, plugins)
+
+  let selectedHandlers: TaskSourceHandler[]
+  let routingRegistry: TaskSourceHandlerRegistry
+  if (request.source) {
+    selectedHandlers = [
+      resolveRequestedSourceHandler(request.source, allRegistry.handlers, pluginsByKey)
+    ]
+    routingRegistry = allRegistry
+  } else {
+    routingRegistry = activeRegistry
+    selectedHandlers = activeRegistry.handlers.filter((handler) => {
+      if (scopedRepo && !request.allSources) {
+        if (handler.scope === 'account') {
+          return false
+        }
+        return activeRegistry.selectReposForSource(handler.id, repos).consumedRepos.length > 0
+      }
+      return true
+    })
+  }
+
+  const results: SingleSourceQueryResult[] = await Promise.all(
+    selectedHandlers.map(async (handler) => {
+      const targetRepos = request.source
+        ? repos
+        : routingRegistry.selectReposForSource(handler.id, repos).consumedRepos
+      if (handler.id === BUILTIN_TASK_SOURCE_HANDLERS.github.id) {
+        return queryGitHubSource(deps, targetRepos, { query: request.query, state, limit })
+      }
+      if (handler.id === BUILTIN_TASK_SOURCE_HANDLERS.gitlab.id) {
+        return queryGitLabSource(deps, targetRepos, { query: request.query, state, limit })
+      }
+      if (handler.id === BUILTIN_TASK_SOURCE_HANDLERS.linear.id) {
+        return queryLinearSource(deps, { query: request.query, state, limit })
+      }
+      if (handler.id === BUILTIN_TASK_SOURCE_HANDLERS.jira.id) {
+        return queryJiraSource(deps, { query: request.query, state, limit })
+      }
+      const plugin = pluginsByKey.get(handler.id)
+      if (!plugin) {
+        const emptyReport: UnifiedTaskSourceReport = {
+          sourceId: handler.id,
+          label: handler.label,
+          kind: 'plugin',
+          scope: handler.scope,
+          status: 'error',
+          itemCount: 0,
+          repoIds: [],
+          message: 'Plugin task source is no longer available.'
+        }
+        return { items: [], report: emptyReport }
+      }
+      return queryPluginSource(deps.queryPluginTaskSource, plugin, handler, targetRepos, {
+        query: request.query,
+        state,
+        limit,
+        timeoutMs,
+        signal: request.signal
+      })
+    })
+  )
+
+  return {
+    items: sortUnifiedTaskItems(results.flatMap((result) => result.items)).slice(0, limit),
+    sources: results.map((result) => result.report)
+  }
+}

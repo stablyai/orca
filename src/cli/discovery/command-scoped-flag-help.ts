@@ -242,6 +242,17 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   ports: {
     all: '--all                  List every listener on the workspace host, not just this workspace'
   },
+  'tasks list': {
+    source:
+      '--source <id>          Query one source: github, gitlab, linear, jira, or plugin:<key>/<id>',
+    query: '--query <text>         Filter tasks by keyword or search query',
+    state: '--state <state>        Task state filter: open (default), closed, or all',
+    limit: '--limit <n>            Maximum unified tasks to return (default 50, max 200)',
+    'all-sources':
+      '--all-sources          Query all enabled sources across all repos even when inside a repo',
+    'timeout-ms':
+      '--timeout-ms <ms>      Timeout per plugin task source request in milliseconds (default 15000)'
+  },
   ...BROWSER_COMMAND_SCOPED_FLAG_HELP
 }
 

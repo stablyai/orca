@@ -1,0 +1,184 @@
+import type { PluginJsonValue } from '../../../../../shared/plugins/workers/plugin-host-api-storage-schemas'
+import {
+  TasksListParams,
+  TasksSourcesParams
+} from '../../../../../shared/rpc-contract/tasks/tasks-params'
+import { normalizeVisibleTaskProviders } from '../../../../../shared/work-items/task-providers'
+import {
+  PLUGIN_TASK_SOURCE_LIST_METHOD,
+  type PluginTaskListRequest
+} from '../../../../../shared/work-items/unified-task-item'
+import { PluginHostCallError } from '../../../../plugins/workers/host-api/plugin-host-call-scope'
+import { defineMethod, notShared, type RpcContext } from '../../core'
+import {
+  ensurePluginRuntimeForRpc,
+  getPluginServiceForRpc,
+  listIdlePluginsForRpc
+} from '../plugins/plugin-rpc-slots'
+import {
+  listUnifiedTasks,
+  listUnifiedTaskSources,
+  type TaskSourceAggregatorDeps
+} from './task-source-aggregator'
+import type { PluginTaskQueryOutcome, PluginTaskSourceEntry } from './task-source-queries'
+
+function serializePluginTaskListRequest(request: PluginTaskListRequest): PluginJsonValue {
+  return {
+    sourceId: request.sourceId,
+    sourceKey: request.sourceKey,
+    ...(request.query !== undefined ? { query: request.query } : {}),
+    state: request.state,
+    limit: request.limit,
+    projects: request.projects.map((project) => ({
+      id: project.id,
+      name: project.name,
+      path: project.path,
+      kind: project.kind,
+      remoteUrl: project.remoteUrl,
+      remoteCanonicalKey: project.remoteCanonicalKey,
+      remoteHost: project.remoteHost
+    }))
+  }
+}
+
+async function listEnabledPluginTaskSources(): Promise<PluginTaskSourceEntry[]> {
+  const idle = await listIdlePluginsForRpc()
+  const entries =
+    idle !== null ? idle : await (await import('../plugins/plugins')).listPluginsForRpc()
+  const results: PluginTaskSourceEntry[] = []
+  for (const entry of entries) {
+    if (
+      entry.status === 'disabled' ||
+      entry.status === 'pending' ||
+      entry.status === 'invalid' ||
+      !entry.taskSources ||
+      entry.taskSources.length === 0
+    ) {
+      continue
+    }
+    for (const source of entry.taskSources) {
+      results.push({
+        sourceKey: source.sourceKey,
+        pluginKey: entry.pluginKey,
+        pluginSourceId: source.id,
+        title: source.title,
+        repoHosts: source.repoHosts,
+        fallback: source.fallback,
+        hasWorker: entry.hasWorker
+      })
+    }
+  }
+  return results
+}
+
+async function queryPluginTaskSourceViaBridge(
+  plugin: PluginTaskSourceEntry,
+  request: PluginTaskListRequest,
+  options: { timeoutMs: number; signal?: AbortSignal }
+): Promise<PluginTaskQueryOutcome> {
+  await ensurePluginRuntimeForRpc()
+  const service = getPluginServiceForRpc()
+  if (!service) {
+    return { status: 'error', message: 'Plugin service is not available on this host.' }
+  }
+  if (!service.options.isPluginSystemEnabled()) {
+    return { status: 'unsupported', message: 'Plugin system is disabled on this host.' }
+  }
+  const approved = service.findApprovedPlugin(plugin.pluginKey)
+  if (!approved) {
+    return {
+      status: 'error',
+      message: `Plugin "${plugin.pluginKey}" is not enabled or approved.`
+    }
+  }
+  if (!approved.manifest.main) {
+    return {
+      status: 'unsupported',
+      message: `Plugin "${plugin.pluginKey}" has no worker entry; register orca.panels.handle('${PLUGIN_TASK_SOURCE_LIST_METHOD}', ...) to support orca tasks list.`
+    }
+  }
+  try {
+    const data = await service.panelBridge.request({
+      pluginKey: plugin.pluginKey,
+      caller: {
+        id: 'orca-tasks-cli',
+        surface: 'panel',
+        contributionId: plugin.pluginSourceId
+      },
+      name: PLUGIN_TASK_SOURCE_LIST_METHOD,
+      input: serializePluginTaskListRequest(request),
+      timeoutMs: options.timeoutMs,
+      signal: options.signal
+    })
+    return { status: 'ok', data }
+  } catch (error) {
+    if (error instanceof PluginHostCallError && error.code === 'unknown_method') {
+      return {
+        status: 'unsupported',
+        message: `Plugin "${plugin.pluginKey}" does not handle '${PLUGIN_TASK_SOURCE_LIST_METHOD}'. Register orca.panels.handle('${PLUGIN_TASK_SOURCE_LIST_METHOD}', ...) in its worker.`
+      }
+    }
+    return {
+      status: 'error',
+      message: error instanceof Error ? error.message : String(error)
+    }
+  }
+}
+
+function createAggregatorDeps(context: RpcContext): TaskSourceAggregatorDeps {
+  const { runtime } = context
+  return {
+    listRepos: () => {
+      runtime.enrichMissingRepoGitRemoteIdentities?.()
+      return runtime.listVisibleRepos()
+    },
+    listWorktreeHints: async () => {
+      const result = await runtime.listManagedWorktrees(undefined, undefined, false)
+      return result.worktrees.map((wt) => ({ repoId: wt.repoId, path: wt.path }))
+    },
+    getVisibleTaskProviders: () => {
+      const settings = runtime.getClientSettings()
+      return normalizeVisibleTaskProviders(settings.visibleTaskProviders)
+    },
+    listPluginTaskSources: () => listEnabledPluginTaskSources(),
+    listGitHubRepoWorkItems: (repoId, limit, query) =>
+      runtime.listRepoWorkItems(repoId, limit, query),
+    listGitLabRepoWorkItems: (repoId, state, perPage, query) =>
+      runtime.listGitLabRepoWorkItems(repoId, state, 1, perPage, query),
+    isLinearConnected: async () => (await runtime.linearStatus()).connected,
+    listLinearIssues: async (limit) => (await runtime.linearListIssues('all', limit)).items,
+    isJiraConnected: async () => (await runtime.jiraStatus()).connected,
+    listJiraIssues: (filter, limit) => runtime.jiraListIssues(filter, limit),
+    queryPluginTaskSource: queryPluginTaskSourceViaBridge
+  }
+}
+
+export const TASKS_METHODS = [
+  defineMethod({
+    name: 'tasks.sources',
+    ...notShared('workspace'),
+    params: TasksSourcesParams,
+    handler: async (params, context) =>
+      listUnifiedTaskSources(createAggregatorDeps(context), {
+        repo: params?.repo,
+        cwd: params?.cwd
+      })
+  }),
+  defineMethod({
+    name: 'tasks.list',
+    ...notShared('workspace'),
+    params: TasksListParams,
+    handler: async (params, context) =>
+      listUnifiedTasks(createAggregatorDeps(context), {
+        source: params?.source,
+        repo: params?.repo,
+        cwd: params?.cwd,
+        query: params?.query,
+        state: params?.state,
+        limit: params?.limit,
+        allSources: params?.allSources,
+        timeoutMs: params?.timeoutMs,
+        signal: context.signal
+      })
+  })
+]

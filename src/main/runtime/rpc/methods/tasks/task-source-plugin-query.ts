@@ -1,0 +1,140 @@
+import type { Repo } from '../../../../../shared/repository/repo-types'
+import type { PluginTaskSourceId } from '../../../../../shared/work-items/task-providers'
+import {
+  extractTaskSourceRemoteInfo,
+  type TaskSourceHandler
+} from '../../../../../shared/work-items/task-source-handlers'
+import {
+  normalizePluginTaskItems,
+  PLUGIN_TASK_SOURCE_LIST_METHOD,
+  type PluginTaskListProjectInput,
+  type PluginTaskListRequest,
+  type UnifiedTaskItem,
+  type UnifiedTaskSourceReport,
+  type UnifiedTaskStateFilter
+} from '../../../../../shared/work-items/unified-task-item'
+
+export type PluginTaskSourceEntry = {
+  sourceKey: PluginTaskSourceId
+  pluginKey: string
+  pluginSourceId: string
+  title: string
+  repoHosts?: string[]
+  fallback?: true
+  hasWorker: boolean
+}
+
+export type PluginTaskQueryOutcome =
+  | { status: 'ok'; data: unknown }
+  | { status: 'unsupported'; message: string }
+  | { status: 'error'; message: string }
+
+export type SingleSourceQueryResult = {
+  items: UnifiedTaskItem[]
+  report: UnifiedTaskSourceReport
+}
+
+export type PluginTaskQueryFn = (
+  plugin: PluginTaskSourceEntry,
+  request: PluginTaskListRequest,
+  options: { timeoutMs: number; signal?: AbortSignal }
+) => Promise<PluginTaskQueryOutcome>
+
+function toPluginProjectInput(repo: Repo): PluginTaskListProjectInput {
+  const remote = extractTaskSourceRemoteInfo(repo)
+  return {
+    id: repo.id,
+    name: repo.displayName,
+    path: repo.path,
+    kind: repo.kind === 'folder' ? 'folder' : 'git',
+    remoteUrl: remote.remoteUrl,
+    remoteCanonicalKey: remote.canonicalKey,
+    remoteHost: remote.bareHost
+  }
+}
+
+export async function queryPluginSource(
+  queryPluginTaskSource: PluginTaskQueryFn,
+  plugin: PluginTaskSourceEntry,
+  handler: TaskSourceHandler,
+  repos: readonly Repo[],
+  options: {
+    query?: string
+    state: UnifiedTaskStateFilter
+    limit: number
+    timeoutMs: number
+    signal?: AbortSignal
+  }
+): Promise<SingleSourceQueryResult> {
+  const repoIds = repos.map((repo) => repo.id)
+  if (!plugin.hasWorker) {
+    return {
+      items: [],
+      report: {
+        sourceId: plugin.sourceKey,
+        label: plugin.title,
+        kind: 'plugin',
+        scope: handler.scope,
+        status: 'unsupported',
+        itemCount: 0,
+        repoIds,
+        pluginKey: plugin.pluginKey,
+        pluginSourceId: plugin.pluginSourceId,
+        message: `Plugin has no worker entry; register orca.panels.handle('${PLUGIN_TASK_SOURCE_LIST_METHOD}', ...) to support orca tasks list.`
+      }
+    }
+  }
+  const request: PluginTaskListRequest = {
+    sourceId: plugin.pluginSourceId,
+    sourceKey: plugin.sourceKey,
+    ...(options.query ? { query: options.query } : {}),
+    state: options.state,
+    limit: options.limit,
+    projects: repos.map((repo) => toPluginProjectInput(repo))
+  }
+  const outcome = await queryPluginTaskSource(plugin, request, {
+    timeoutMs: options.timeoutMs,
+    signal: options.signal
+  })
+  if (outcome.status !== 'ok') {
+    return {
+      items: [],
+      report: {
+        sourceId: plugin.sourceKey,
+        label: plugin.title,
+        kind: 'plugin',
+        scope: handler.scope,
+        status: outcome.status,
+        itemCount: 0,
+        repoIds,
+        pluginKey: plugin.pluginKey,
+        pluginSourceId: plugin.pluginSourceId,
+        message: outcome.message
+      }
+    }
+  }
+  const reposById = new Map(
+    repos.map((repo) => [repo.id, { id: repo.id, displayName: repo.displayName }] as const)
+  )
+  const items = normalizePluginTaskItems(outcome.data, {
+    sourceId: plugin.sourceKey,
+    sourceLabel: plugin.title,
+    pluginKey: plugin.pluginKey,
+    pluginSourceId: plugin.pluginSourceId,
+    reposById
+  })
+  return {
+    items,
+    report: {
+      sourceId: plugin.sourceKey,
+      label: plugin.title,
+      kind: 'plugin',
+      scope: handler.scope,
+      status: 'ok',
+      itemCount: items.length,
+      repoIds,
+      pluginKey: plugin.pluginKey,
+      pluginSourceId: plugin.pluginSourceId
+    }
+  }
+}
