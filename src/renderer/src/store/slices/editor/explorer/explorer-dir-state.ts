@@ -53,6 +53,7 @@ export function createExplorerDirState(set: EditorSet, _get: EditorGet): Explore
           rightSidebarTab: 'explorer',
           rightSidebarExplorerView: 'files',
           rightSidebarRouteRequestId: routeRequestId,
+          rightSidebarRouteWorktreeId: null,
           linkedExplorerFolder: {
             ...folder,
             shownInWorktreeId: s.activeWorktreeId,

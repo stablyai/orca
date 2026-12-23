@@ -139,3 +139,27 @@ it('does not apply a pending Explorer reveal to a different folder on mount', ()
   act(() => useAppStore.getState().showRightSidebarFiles())
   expect(published()).toBe('bot-activity')
 })
+
+it('opens a linked folder in the active folder after a reveal in another one', () => {
+  const folder: RightSidebarActivityItems = {
+    ...groupTabs('folder:c'),
+    visibleItems: [item('explorer'), item(insights)],
+    installedPluginTabKeys: new Set([insights]),
+    showsHomeTab: false,
+    isGroupHome: false
+  }
+  const { result } = renderHook(useRightSidebarTabRouting, { initialProps: folder })
+  act(() => result.current.selectActivityTab(insights, false))
+  act(() => useAppStore.getState().revealInExplorer('folder:a', '/a/example.txt'))
+  expect(published()).toBe(insights)
+
+  act(() =>
+    useAppStore.getState().showLinkedFolderInExplorer({
+      worktreeId: 'folder:c',
+      worktreePath: '/c',
+      folderPath: '/tmp/out',
+      linkedRoot: '/tmp/out'
+    })
+  )
+  expect(published()).toBe('explorer')
+})
