@@ -148,13 +148,28 @@ export function resolveTabDragDrop({
   }
 
   if (isPaneDropData(overData) && activeData.groupId !== overData.groupId) {
+    const targetGroup = (state.groupsByWorktree[worktreeId] ?? []).find(
+      (group) => group.id === overData.groupId
+    )
+    if (!targetGroup) {
+      return null
+    }
+    const tabById = new Map(
+      (state.unifiedTabsByWorktree[worktreeId] ?? []).map((tab) => [tab.id, tab])
+    )
+    // No slot was chosen, so a pinned tab joins the pinned run like every other implicit placement.
+    // Why after the last pinned tab: an unpinned Bot Home can sit before the pinned run.
+    const pinnedIndex = tabById.get(activeData.unifiedTabId)?.isPinned
+      ? targetGroup.tabOrder.findLastIndex((id) => tabById.get(id)?.isPinned === true) + 1
+      : undefined
     return {
       activeData,
       targetGroupId: overData.groupId,
       drop: {
         kind: 'move',
         tabId: activeData.unifiedTabId,
-        groupId: overData.groupId
+        groupId: overData.groupId,
+        ...(pinnedIndex === undefined ? {} : { index: pinnedIndex })
       }
     }
   }
