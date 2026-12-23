@@ -25,6 +25,7 @@ import { useMobileNativeChatMentionBots } from './menus/use-mobile-native-chat-m
 import { shownDictationPreview } from './menus/mobile-native-chat-bot-mention-display'
 import { mobileNativeChatComposerStylesSheet as stylesSheet } from './field/mobile-native-chat-composer-styles'
 import { composerInputStylesSheet as inputStylesSheet } from '../../../components/composer-input/composer-input-styles'
+import { InputFocusBackdrop } from '../../../components/composer-input/InputFocusBackdrop'
 import { MobileNativeChatComposerSendSlot } from './delivery/MobileNativeChatComposerSendSlot'
 import { useMobileNativeChatComposerSend } from './delivery/use-mobile-native-chat-composer-send'
 import { useMobileNativeChatHiddenCharacters } from './hidden-characters/use-mobile-native-chat-hidden-characters'
@@ -176,6 +177,7 @@ export function MobileNativeChatComposer({
     focusField: () => fieldRef.current?.focus()
   })
   const suggestions = readOnly ? [] : menu.rows
+  const editable = !readOnly && !editSession?.locked
   const dictation = useMobileNativeChatComposerDictation({
     draftScopeKey,
     value,
@@ -303,7 +305,9 @@ export function MobileNativeChatComposer({
           {editSession ? null : <MobileNativeChatMcpTray panel={structured?.mcpPanel} />}
           {orca.usageSheet}
           {goal.strip}
-          {readOnly ? null : <MobileNativeChatEdgeTabs {...{ value, onChangeText, fieldRef, hidden, editSession }} />}
+          {readOnly ? null : (
+            <MobileNativeChatEdgeTabs {...{ value, onChangeText, fieldRef, hidden, editSession }} />
+          )}
           <Animated.View style={[styles.bar, collapse.frame]} testID="native-chat-composer">
             <View
               style={[styles.barContent, collapsed && styles.barContentPill]}
@@ -313,9 +317,12 @@ export function MobileNativeChatComposer({
               <MobileNativeChatComposerAttachments
                 {...{ images: attachments, files, imageSource }}
                 onRemoveImage={readOnly || editSession?.locked ? undefined : onRemoveAttachment}
-                onRemoveFile={readOnly || editSession?.locked ? undefined : structured?.onRemoveFile}
+                onRemoveFile={
+                  readOnly || editSession?.locked ? undefined : structured?.onRemoveFile
+                }
               />
               <Animated.View style={[collapse.field, collapse.fade]}>
+                {collapsed && editable ? <InputFocusBackdrop inputRef={fieldRef} /> : null}
                 <MobileNativeChatComposerPromptSuggestionSurface
                   ref={fieldRef}
                   collapsed={collapsed}

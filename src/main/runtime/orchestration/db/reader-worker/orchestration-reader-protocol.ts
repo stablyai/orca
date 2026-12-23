@@ -9,6 +9,7 @@ import type { WorkerCreatedWorktree } from '../worker-dispatch/worker-created-wo
 import type { BatchedDispatchWorkerRows } from '../dispatch-context/batch-worker-lineage'
 import type {
   DispatchWorkerListing,
+  DispatchWorkerSelector,
   WorkerLineageRows
 } from '../dispatch-context/dispatch-worker-reads'
 import type { CreatedDispatch } from '../dispatch-context/dispatches-created-by-any-read'
@@ -62,7 +63,7 @@ export type OrchestrationReads = {
     value: CreatedDispatch[]
   }
   dispatchWorkerListing: {
-    args: { dispatchIds: readonly string[]; now: number }
+    args: DispatchWorkerSelector & { now: number }
     value: DispatchWorkerListing
   }
   dispatchWorkerRows: {

@@ -19,7 +19,7 @@ function extractCardNodeText(node: unknown): string {
   }
   if (rec.tag === 'at') {
     const name = asLarkString(rec.user_name) ?? asLarkString(rec.user_id)
-    return name ? `@${name}` : ''
+    return name && !name.startsWith('@') ? `@${name}` : (name ?? '')
   }
   return ''
 }
@@ -29,7 +29,14 @@ function collectCardLines(node: unknown, lines: string[], depth: number): void {
     return
   }
   if (Array.isArray(node)) {
-    const row = node.map(extractCardNodeText).join('').trim()
+    // A mention's key must not run into the next word.
+    const row = node
+      .map(extractCardNodeText)
+      .reduce(
+        (text, part) => text + (/@_user_\d+$/.test(text) && /^\w/.test(part) ? ' ' : '') + part,
+        ''
+      )
+      .trim()
     if (row) {
       lines.push(row)
     }
@@ -70,6 +77,9 @@ function collectCardLines(node: unknown, lines: string[], depth: number): void {
     collectCardLines(rec.extra, lines, depth + 1)
   }
 }
+
+/** The card as its sender wrote it; Lark's normal form of a card never has a schema. */
+export const isOriginalLarkCard2 = (content = ''): boolean => /"schema":\s*"2\.0"/.test(content)
 
 /** Extracts text from a Feishu interactive card (Card 1.0/2.0 nested elements or 2D im/v1/messages read-back). */
 export function extractLarkCardText(content: string | undefined): string {

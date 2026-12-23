@@ -175,7 +175,9 @@ export function describeStop(stop: WorkerTurnStop, context: StopContext): string
             : stop.startEvidence?.mailNotice
               ? `Your worker's mailbox notice may not have been submitted; check it. Orca typed a notice of new mail into worker ${stop.from} on task ${task} and pressed Enter, but never saw its turn start: the notice may still be waiting in its prompt.`
               : stop.startEvidence?.continuePrompt
-                ? `Your worker's continue prompt may not have been submitted; check it. Orca resumed worker ${stop.from} on task ${task} after a restart and typed its continue prompt, but did not press Enter: the prompt may still be waiting.`
+                ? stop.startEvidence.withheld
+                  ? `Your worker's continue prompt may not have been submitted; check it. Orca resumed worker ${stop.from} on task ${task} after a restart and typed its continue prompt, but did not press Enter: the prompt may still be waiting.`
+                  : `Orca resumed worker ${stop.from} on task ${task} after an account change but could not confirm that work continued.`
                 : `Your worker's brief may not have been submitted; check it. Orca typed task ${task} into worker ${stop.from}, but never saw its turn start: the brief may still be waiting in its prompt.`
           : stop.reason === 'needs-input'
             ? stop.approval
@@ -270,6 +272,11 @@ function describeNextStep(
     ]
   }
   if (stop.reason === 'start-unconfirmed') {
+    if (stop.startEvidence?.continuePrompt && !stop.startEvidence.withheld) {
+      return [
+        'Check the terminal before continuing. Leave any draft or open question for the user.'
+      ]
+    }
     const check =
       stop.startSurface === 'chat'
         ? `See where it is with your Orca CLI's \`orchestration worker-show --dispatch ${dispatchId}\`.`
