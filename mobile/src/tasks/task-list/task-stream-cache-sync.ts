@@ -2,22 +2,52 @@ import type { QueryClient } from '@tanstack/react-query'
 import { useCallback, useRef, type RefObject, type SetStateAction } from 'react'
 import type { TaskProvider } from '../../../../src/shared/work-items/task-providers'
 import { hostScopeKey } from '../../query/host-query-key'
+import { hostQueryPersistenceOf } from '../../query/host-query-persistence'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { sameGitHubTask } from '../item-detail/github-task-identity'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
+import type { GitLabView } from '../mobile-tasks-view-state-types'
 import type { TaskListSnapshot } from '../screen-state/task-queries'
 import { taskListStorage, taskStreamStorage } from '../screen-state/task-query-storage'
 
+// Records the resolved hosted repo signature behind each live stream snapshot so a reconnect
+// or remount within STREAM_FRESH_MS detects stale widened snapshots before skipping reads.
+const streamSnapshotSources = new WeakMap<QueryClient, Map<string, string>>()
+
+export function recordStreamSnapshotSource(
+  queryClient: QueryClient,
+  queryHash: string,
+  sourceSignature: string
+): void {
+  let map = streamSnapshotSources.get(queryClient)
+  if (!map) {
+    map = new Map()
+    streamSnapshotSources.set(queryClient, map)
+  }
+  map.set(queryHash, sourceSignature)
+}
+
+export function readStreamSnapshotSource(
+  queryClient: QueryClient,
+  queryHash: string
+): string | undefined {
+  return streamSnapshotSources.get(queryClient)?.get(queryHash)
+}
+
 export type InvalidateTaskStreamsOptions = {
   provider?: TaskProvider
+  gitlabView?: GitLabView
   removed?: TaskItem
   /** False when the connection or host changed mid-mutation, so new-client fetches and screen items stay untouched. */
   activeConnection?: boolean
+  /** Reset cached snapshots whose rows came from repos no longer in the resolved selection. */
+  resetData?: boolean
 }
 
 type ProviderEpochTracker = {
   all: number
   byProvider: Partial<Record<TaskProvider, number>>
+  byGitLabView: Partial<Record<GitLabView, number>>
 }
 
 export function useTaskStreamCacheSync(
@@ -27,11 +57,13 @@ export function useTaskStreamCacheSync(
   inFlight: WeakMap<RpcClient, Map<string, Promise<string>>>,
   setItems: (update: SetStateAction<TaskItem[]>) => void
 ) {
-  const epochRef = useRef<ProviderEpochTracker>({ all: 0, byProvider: {} })
+  const epochRef = useRef<ProviderEpochTracker>({ all: 0, byProvider: {}, byGitLabView: {} })
 
   const getStreamInvalidationEpoch = useCallback(
-    (provider: TaskProvider): number =>
-      epochRef.current.all + (epochRef.current.byProvider[provider] ?? 0),
+    (provider: TaskProvider, gitlabView?: GitLabView): number =>
+      epochRef.current.all +
+      (epochRef.current.byProvider[provider] ?? 0) +
+      (provider === 'gitlab' && gitlabView ? (epochRef.current.byGitLabView[gitlabView] ?? 0) : 0),
     []
   )
 
@@ -40,7 +72,10 @@ export function useTaskStreamCacheSync(
       const targetProvider =
         options.provider ?? (options.removed ? taskItemProvider(options.removed) : undefined)
       if (options.activeConnection !== false) {
-        if (targetProvider) {
+        if (targetProvider === 'gitlab' && options.gitlabView) {
+          epochRef.current.byGitLabView[options.gitlabView] =
+            (epochRef.current.byGitLabView[options.gitlabView] ?? 0) + 1
+        } else if (targetProvider) {
           epochRef.current.byProvider[targetProvider] =
             (epochRef.current.byProvider[targetProvider] ?? 0) + 1
         } else {
@@ -84,14 +119,17 @@ export function invalidateCachedTaskStreams(
   setItems: ((update: SetStateAction<TaskItem[]>) => void) | undefined,
   options: InvalidateTaskStreamsOptions = {}
 ): void {
-  const { removed, activeConnection = true } = options
+  const { removed, activeConnection = true, resetData = false, gitlabView } = options
   const targetProvider = options.provider ?? (removed ? taskItemProvider(removed) : undefined)
   const streamPrefix = [...hostScopeKey(hostId), taskStreamStorage.family]
-  const matches = (queryKey: readonly unknown[]) => matchesStreamProvider(queryKey, targetProvider)
+  const matches = (queryKey: readonly unknown[]) =>
+    matchesStreamProvider(queryKey, targetProvider, gitlabView)
   if (activeConnection) {
-    for (const query of queryClient
+    const persistence = resetData ? hostQueryPersistenceOf(queryClient, hostId) : undefined
+    const matchingStreams = queryClient
       .getQueryCache()
-      .findAll({ queryKey: streamPrefix, predicate: (entry) => matches(entry.queryKey) })) {
+      .findAll({ queryKey: streamPrefix, predicate: (entry) => matches(entry.queryKey) })
+    for (const query of matchingStreams) {
       reads?.delete(query.queryHash)
       if (query.state.fetchStatus === 'fetching') {
         void queryClient.cancelQueries(
@@ -99,6 +137,33 @@ export function invalidateCachedTaskStreams(
           { silent: true }
         )
       }
+      if (resetData) {
+        streamSnapshotSources.get(queryClient)?.delete(query.queryHash)
+        if (taskStreamStorage.persist) {
+          persistence?.evict(query.queryKey, taskStreamStorage.persist)
+        }
+      }
+    }
+    if (resetData) {
+      void queryClient.resetQueries({
+        queryKey: streamPrefix,
+        predicate: (entry) => matches(entry.queryKey)
+      })
+      const listPrefix = [...hostScopeKey(hostId), taskListStorage.family]
+      // Avoid cancelling an active tasks.list read that isCurrent() still owns; only evict/reset settled entries.
+      const settledLists = queryClient.getQueryCache().findAll({
+        queryKey: listPrefix,
+        predicate: (entry) => matches(entry.queryKey) && entry.state.fetchStatus !== 'fetching'
+      })
+      for (const query of settledLists) {
+        if (taskListStorage.persist) {
+          persistence?.evict(query.queryKey, taskListStorage.persist)
+        }
+      }
+      void queryClient.resetQueries({
+        queryKey: listPrefix,
+        predicate: (entry) => matches(entry.queryKey) && entry.state.fetchStatus !== 'fetching'
+      })
     }
   }
   if (removed) {
@@ -188,17 +253,25 @@ function taskItemProvider(item: TaskItem): TaskProvider {
   return item.provider === 'gitlabTodo' ? 'gitlab' : item.provider
 }
 
-function matchesStreamProvider(queryKey: readonly unknown[], provider?: TaskProvider): boolean {
-  if (!provider) {
+function matchesStreamProvider(
+  queryKey: readonly unknown[],
+  provider?: TaskProvider,
+  gitlabView?: GitLabView
+): boolean {
+  if (!provider && !gitlabView) {
     return true
   }
   const params = queryKey[4]
-  return (
-    typeof params === 'object' &&
-    params !== null &&
-    'provider' in params &&
-    params.provider === provider
-  )
+  if (typeof params !== 'object' || params === null) {
+    return false
+  }
+  if (provider && (!('provider' in params) || params.provider !== provider)) {
+    return false
+  }
+  if (gitlabView && (!('view' in params) || params.view !== gitlabView)) {
+    return false
+  }
+  return true
 }
 
 function matchesRemovedTask(candidate: TaskItem, removed: TaskItem): boolean {

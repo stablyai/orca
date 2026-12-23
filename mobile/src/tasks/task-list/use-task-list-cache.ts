@@ -181,6 +181,13 @@ export function useTaskListCache(view: TaskListView) {
     awaitingStoredRef.current = null
     setRevalidating(false)
   }, [])
+  // Drops the remembered list identity when a late-arriving server narrows away unrelated local rows.
+  const clearShown = useCallback((): void => {
+    awaitingStoredRef.current = null
+    shownProviderRef.current = null
+    shownListRef.current = null
+    setRevalidating(false)
+  }, [])
   // The GitHub page count lands after the rows; keep it with them.
   const rememberPageCount = useCallback(
     (key: HostQueryKey | null, countedTotalPages: number): void => {
@@ -200,6 +207,7 @@ export function useTaskListCache(view: TaskListView) {
     begin,
     shown,
     settle,
+    clearShown,
     cancelRead,
     rememberPageCount
   }
