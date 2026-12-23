@@ -70,6 +70,8 @@ export function MobileNativeChatUsageLimitCard({
     MobileNativeChatNoticeContext
   )
   const sheet = useMobileNativeChatDetailsSheet()
+  // Kept once shown: Switch account opens as it slides away, by when the limit may offer nothing.
+  const [shownSheet, setShownSheet] = useState(false)
   // Views without a toast (a shared agent's chat) say a refused change on the card instead.
   const [failed, setFailed] = useState(false)
   const failure = readWholeAgentSessionFailureFact(notice.failure)
@@ -144,6 +146,10 @@ export function MobileNativeChatUsageLimitCard({
   const waits =
     !continuesItself && (auto !== null || switchAccount !== null || continueNow !== null)
   const hasSheet = hasDetails || auto !== null || (continuesItself && switchAccount !== null)
+  const showSheet = () => {
+    setShownSheet(true)
+    sheet.show()
+  }
   const refused = failed && !toast ? failedText : null
   const line = (
     <MobileNativeChatNotificationRow
@@ -155,7 +161,7 @@ export function MobileNativeChatUsageLimitCard({
           ? t('chat.usageLimit.continuesAt', 'Continues at {{time}}', { time: clock })
           : meta)
       }
-      onPress={hasSheet ? sheet.show : undefined}
+      onPress={hasSheet ? showSheet : undefined}
       onLongPress={hasSheet ? onLongPress : undefined}
       fontScale={fontScale}
     />
@@ -168,7 +174,7 @@ export function MobileNativeChatUsageLimitCard({
           title={title}
           text={refused ?? meta}
           later={{ label: title, icon: mark(NOTIFICATION_MARK) }}
-          onOpen={hasSheet ? sheet.show : undefined}
+          onOpen={hasSheet ? showSheet : undefined}
           actions={[
             continueNow
               ? { label: t('common.continue', 'Continue'), onPress: continueNow }
@@ -191,7 +197,7 @@ export function MobileNativeChatUsageLimitCard({
           fontScale={fontScale}
         />
       </MobileNativeChatLongPressContent>
-      {hasSheet ? (
+      {hasSheet || shownSheet ? (
         <MobileNativeChatDetailsSheet
           sheet={sheet}
           title={title}

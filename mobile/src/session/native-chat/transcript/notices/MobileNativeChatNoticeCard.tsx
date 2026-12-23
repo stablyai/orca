@@ -26,8 +26,8 @@ import { toolStylesSheet } from '../tool-results/mobile-native-chat-tool-styles'
 
 /** Words this short read as a card's heading. */
 const HEADING = 44
-/** Letters that surely fit one row of a narrow phone. */
-const NARROW = 34
+/** Letters that surely fit one row of a narrow phone, whichever they are and wherever words break. */
+const NARROW = 24
 
 /** Whether a line's three rows may cut the words: counted on a narrow phone, wide scripts as two. */
 function mayClip(text: string, fontScale: number): boolean {

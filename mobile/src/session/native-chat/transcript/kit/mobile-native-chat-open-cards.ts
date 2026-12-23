@@ -7,12 +7,17 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
+  useState,
   useSyncExternalStore
 } from 'react'
+
+export const mobileNativeChatCardKey = (row: string, card: string): string => `card:${row}:${card}`
 
 export type MobileNativeChatOpenCards = {
   open: (key: string, at: number) => void
   close: (key: string) => void
+  /** Drops the row's cards that aren't in `drawn`. */
+  settle: (row: string, drawn: ReadonlySet<string>) => void
   newest: () => string | null
   subscribe: (listener: () => void) => () => void
 }
@@ -47,6 +52,14 @@ export function createMobileNativeChatOpenCards(): MobileNativeChatOpenCards {
         changed()
       }
     },
+    settle: (row, drawn) => {
+      for (const key of cards.keys()) {
+        if (key.startsWith(mobileNativeChatCardKey(row, '')) && !drawn.has(key)) {
+          cards.delete(key)
+        }
+      }
+      changed()
+    },
     newest: () => newest,
     subscribe: (listener) => {
       listeners.add(listener)
@@ -59,20 +72,32 @@ export function createMobileNativeChatOpenCards(): MobileNativeChatOpenCards {
 
 /** The transcript row a card draws in: when it was written, which orders the cards, and whether it is
  *  still mounted. */
-export type MobileNativeChatCardRow = { at: number; mounted: { current: boolean } }
+export type MobileNativeChatCardRow = {
+  at: number
+  mounted: { current: boolean }
+  /** The cards it has up. */
+  drawn: Set<string>
+}
 
 export const MobileNativeChatCardRowContext = createContext<MobileNativeChatCardRow | null>(null)
 
-export function useMobileNativeChatCardRow(at: number): MobileNativeChatCardRow {
+export function useMobileNativeChatCardRow(
+  cards: MobileNativeChatOpenCards | undefined,
+  rowKey: string,
+  at: number
+): MobileNativeChatCardRow {
   const mounted = useRef(true)
+  const [drawn] = useState(() => new Set<string>())
   useLayoutEffect(() => {
     mounted.current = true
+    // Its cards are up by now. One that was settled while the row was away has nothing to close it.
+    cards?.settle(rowKey, drawn)
     // Runs before the row's own children are taken down.
     return () => {
       mounted.current = false
     }
-  }, [])
-  return useMemo(() => ({ at, mounted }), [at])
+  }, [cards, rowKey, drawn])
+  return useMemo(() => ({ at, mounted, drawn }), [at, drawn])
 }
 
 const NEVER = (): (() => void) => () => {}
@@ -90,11 +115,13 @@ export function useMobileNativeChatNewestCard(
       return
     }
     if (waits) {
+      row?.drawn.add(key)
       cards.open(key, at)
     } else {
       cards.close(key)
     }
     return () => {
+      row?.drawn.delete(key)
       // Gone while its row stays: something else draws there now. A row out of the window keeps its place.
       if (row?.mounted.current !== false) {
         cards.close(key)

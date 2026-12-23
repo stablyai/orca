@@ -32,7 +32,10 @@ import {
   MobileNativeChatNotificationRow,
   NOTIFICATION_MARK
 } from './MobileNativeChatNotificationRow'
-import { useMobileNativeChatNewestCard } from './mobile-native-chat-open-cards'
+import {
+  mobileNativeChatCardKey,
+  useMobileNativeChatNewestCard
+} from './mobile-native-chat-open-cards'
 
 export type MobileNativeChatCardMaybeAction = MobileNativeChatCardAction | null | undefined | false
 
@@ -97,7 +100,7 @@ export function MobileNativeChatCard(props: MobileNativeChatCardProps): React.JS
     quiet = false
   } = props
   const row = useContext(MobileNativeChatImageRowContext)
-  const key = row ? `card:${row}:${id}:${step}` : undefined
+  const key = row ? mobileNativeChatCardKey(row, `${id}:${step}`) : undefined
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const [open, setOpen] = useMobileNativeChatDisclosure(key, later?.closed !== true)

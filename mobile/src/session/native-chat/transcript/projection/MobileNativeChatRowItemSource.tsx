@@ -8,6 +8,7 @@ import {
   MobileNativeChatCardRowContext,
   useMobileNativeChatCardRow
 } from '../kit/mobile-native-chat-open-cards'
+import { MobileNativeChatDisclosureContext } from '../viewport/mobile-native-chat-disclosure-store'
 import { memo, useContext, useMemo, type ComponentProps } from 'react'
 import { View, type ViewStyle } from 'react-native'
 import {
@@ -91,7 +92,11 @@ export const MobileNativeChatRowContent = memo(function MobileNativeChatRowConte
     }
   }, [source])
   const { message } = props
-  const cardRow = useMobileNativeChatCardRow(message.timestamp ?? 0)
+  const cardRow = useMobileNativeChatCardRow(
+    useContext(MobileNativeChatDisclosureContext)?.cards,
+    props.rowKey ?? message.id,
+    message.timestamp ?? 0
+  )
   // Mail a request card already shows draws nothing, so it keeps no gap either.
   const folded = useMobileFoldedIntoBotRequest(
     message.role === 'user' || message.agentStart ? message.from : undefined
