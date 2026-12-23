@@ -29,6 +29,7 @@ import type {
   NativeChatComposerHandle
 } from '../../composer/native-chat-composer-types'
 import type { NativeChatStructuredComposerTransport } from '../../composer/submit/native-chat-structured-composer-transport'
+import { shouldDispatchStructuredPickerCommand } from '../../../../../../shared/agent-session/view/structured-picker-command-dispatch'
 
 export function useNativeChatComposerEditSession({
   editSession,
@@ -193,13 +194,40 @@ export function useNativeChatComposerEditSession({
       // A send clears the whole draft, so with text past the command Enter completes it, as Tab does.
       if (textAfterPickedCommand(textareaRef.current, command).trim()) {
         completeItem(command)
-      } else if (structuredTransport) {
+        return
+      }
+      if (!structuredTransport) {
+        dispatchPtyPickerCommand(command)
+        return
+      }
+      const draftText = readNativeChatComposerDraft(draftScopeKey).text
+      if (
+        shouldDispatchStructuredPickerCommand({
+          commandName: command.name,
+          draftText,
+          hostSetsGoals,
+          agent,
+          snapshot: structuredTransport.optionSnapshot,
+          opensMcpPanel,
+          ownership: structuredTransport
+        })
+      ) {
         sendStructured(`/${command.name}`)
       } else {
-        dispatchPtyPickerCommand(command)
+        completeItem(command)
       }
     },
-    [textareaRef, completeItem, structuredTransport, sendStructured, dispatchPtyPickerCommand]
+    [
+      textareaRef,
+      completeItem,
+      structuredTransport,
+      dispatchPtyPickerCommand,
+      draftScopeKey,
+      hostSetsGoals,
+      agent,
+      opensMcpPanel,
+      sendStructured
+    ]
   )
   const fieldOverrides = editSession
     ? {
