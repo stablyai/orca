@@ -113,19 +113,19 @@ export function isWorkspaceHiddenBySidebarFilters(
     )
   }
   const lineage = Object.values(deps.store.getAllWorktreeLineage?.() ?? {})
+  type Row = { listed?: Worktree; meta?: ReturnType<RuntimeStore['getWorktreeMeta']> }
   // A push names no host, so same-id rows on other hosts count too: hidden only when every one is.
-  const rowStatusHidden = (id: string): boolean => {
+  const rowsFor = (id: string): Row[] => {
+    const meta = deps.store.getWorktreeMeta(id)
     const listed = deps.resolvedWorktrees?.filter((worktree) => worktree.id === id) ?? []
-    const meta = deps.store.getWorktreeMeta(id)
-    const rows = listed.length > 0 ? listed : meta ? [meta] : []
-    return rows.length > 0 && rows.every(isStatusHidden)
-  }
-  const isRowHidden = (id: string): boolean => {
-    const listed = deps.resolvedWorktrees?.find((worktree) => worktree.id === id)
-    const meta = deps.store.getWorktreeMeta(id)
-    if (!listed && !meta) {
-      return false
+    if (listed.length > 0) {
+      return listed.map((row) => ({ listed: row, meta }))
     }
+    // The legacy row stands for its first host only, so it cannot vouch for other hosts' rows.
+    const hosts = deps.store.getRepoRegistrations?.(getRepoIdFromWorktreeId(id)).length ?? 1
+    return meta && hosts <= 1 ? [{ meta }] : []
+  }
+  const isRowHidden = (id: string, { listed, meta }: Row): boolean => {
     if (
       hideOtherClients &&
       isWorkspaceOwnedBySomeoneElse(
@@ -138,7 +138,7 @@ export function isWorkspaceHiddenBySidebarFilters(
     const repo = deps.store.getRepo(getRepoIdFromWorktreeId(id))
     // Sort stamps invalidate the resolved rows while leaving the Git observation current.
     const git =
-      deps.resolvedWorktrees === null &&
+      !listed &&
       repo &&
       meta &&
       (switches.hideDefaultBranchWorkspace || switches.hideDetachedHeadWorkspaces)
@@ -154,18 +154,29 @@ export function isWorkspaceHiddenBySidebarFilters(
     }
     return isHiddenByWorkspaceKindSwitch(kind, repo, switches)
   }
-  const seen = new Set<string>()
+  const shown = new Map<string, boolean>()
   const isShown = (id: string): boolean => {
-    if (seen.has(id)) {
-      return false
+    const known = shown.get(id)
+    if (known !== undefined) {
+      return known
     }
-    seen.add(id)
+    shown.set(id, false)
+    let childShown: boolean | undefined
+    const hasShownChild = (): boolean =>
+      (childShown ??= lineage.some(
+        (entry) => entry.parentWorktreeId === id && isShown(entry.worktreeId)
+      ))
+    const rows = rowsFor(id)
     // Status is a hard boundary: a shown child never brings back a status-hidden row.
-    return (
-      !rowStatusHidden(id) &&
-      (!isRowHidden(id) ||
-        lineage.some((entry) => entry.parentWorktreeId === id && isShown(entry.worktreeId)))
-    )
+    const result =
+      rows.length === 0 ||
+      rows.some(
+        (row) =>
+          !isStatusHidden(row.listed ?? row.meta ?? {}) &&
+          (!isRowHidden(id, row) || hasShownChild())
+      )
+    shown.set(id, result)
+    return result
   }
   return !isShown(workspaceId)
 }
