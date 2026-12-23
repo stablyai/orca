@@ -14,14 +14,11 @@ import { Input } from '../../ui/input'
 import { SettingsRow, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
 
 import { SearchableSetting } from '../section-layout/SearchableSetting'
-import { matchesSettingsSearch } from '../search/settings-search'
 import { searchKeywords } from '../search/settings-search-keywords'
-import { getTerminalWindowsPowershellImplementationSearchEntry } from './platform/terminal-windows-search'
 import { TerminalMacKeyboardSection } from './platform/TerminalMacKeyboardSection'
 import { TerminalShellHistorySetting } from './TerminalShellHistorySetting'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useTranslate } from '@/i18n/use-translate'
-import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 
 type TerminalAdvancedSectionProps = {
@@ -30,9 +27,6 @@ type TerminalAdvancedSectionProps = {
   updateSettings: (updates: Partial<GlobalSettings>) => void
   scrollbackMode: 'preset' | 'custom'
   setScrollbackMode: (mode: 'preset' | 'custom') => void
-  searchQuery: string
-  showWindowsPowerShellImplementation: boolean
-  pwshAvailable?: boolean
   isMac: boolean
 }
 
@@ -50,13 +44,9 @@ export function TerminalAdvancedSection({
   updateSettings,
   scrollbackMode,
   setScrollbackMode,
-  searchQuery,
-  showWindowsPowerShellImplementation,
-  pwshAvailable,
   isMac
 }: TerminalAdvancedSectionProps): React.JSX.Element {
   const t = useTranslate()
-  const windowsPowerShellEntries = getTerminalWindowsPowershellImplementationSearchEntry()
   const scrollbackRows = normalizeDesktopTerminalScrollbackRows(settings.terminalScrollbackRows)
   const [scrollbackRowsDraft, setScrollbackRowsDraft] = useState(String(scrollbackRows))
   const [prevScrollbackRows, setPrevScrollbackRows] = useState(scrollbackRows)
@@ -91,7 +81,6 @@ export function TerminalAdvancedSection({
     'auto.components.settings.TerminalPane.8abcfcf8d3',
     'Word separators'
   )
-  const powerShellImplementation = settings.terminalWindowsPowerShellImplementation ?? 'auto'
   const commitScrollbackRowsDraft = (): void => {
     const trimmed = scrollbackRowsDraft.trim()
     const value = Number(trimmed)
@@ -270,81 +259,6 @@ export function TerminalAdvancedSection({
           hostScope={hostScope}
           settings={settings}
         />
-      ) : null}
-
-      {showWindowsPowerShellImplementation &&
-      matchesSettingsSearch(searchQuery, windowsPowerShellEntries) ? (
-        <SearchableSetting
-          title={t('auto.components.settings.TerminalPane.1be0263c55', 'PowerShell version')}
-          description={t(
-            'auto.components.settings.TerminalPane.3d88af864d',
-            'Choose Windows PowerShell or PowerShell 7+ for new PowerShell panes.'
-          )}
-          keywords={windowsPowerShellEntries[0]?.keywords}
-        >
-          <SettingsRow
-            alignTop
-            label={t('auto.components.settings.TerminalPane.1be0263c55', 'PowerShell version')}
-            description={
-              pwshAvailable ? (
-                t(
-                  'auto.components.settings.TerminalPane.5ed5c95344',
-                  'Choose between Windows PowerShell and PowerShell 7+ for new terminal panes.'
-                )
-              ) : (
-                <>
-                  {t(
-                    'auto.components.settings.TerminalPane.a016ffbeed',
-                    'Auto uses PowerShell 7+ if installed, otherwise Windows PowerShell.'
-                  )}{' '}
-                  <a
-                    href="https://github.com/PowerShell/PowerShell/releases/latest"
-                    target="_blank"
-                    onClick={openAppHttpLinkFromAnchor}
-                    rel="noopener noreferrer"
-                    className="underline hover:text-foreground"
-                  >
-                    {t(
-                      'auto.components.settings.TerminalPane.822f62ddcd',
-                      'Download PowerShell 7+'
-                    )}
-                  </a>
-                  .
-                </>
-              )
-            }
-            control={
-              <SettingsSegmentedControl
-                ariaLabel={t(
-                  'auto.components.settings.TerminalPane.1be0263c55',
-                  'PowerShell version'
-                )}
-                value={powerShellImplementation}
-                onChange={(value) =>
-                  updateSettings({ terminalWindowsPowerShellImplementation: value })
-                }
-                options={[
-                  {
-                    value: 'auto',
-                    label: t('auto.components.settings.TerminalPane.43c2ff7b0e', 'Auto')
-                  },
-                  {
-                    value: 'powershell.exe',
-                    label: t(
-                      'auto.components.settings.TerminalPane.d26174e1dd',
-                      'Windows PowerShell'
-                    )
-                  },
-                  {
-                    value: 'pwsh.exe',
-                    label: t('auto.components.settings.TerminalPane.96be03b8eb', 'PowerShell 7+'),
-                    disabled: !pwshAvailable
-                  }
-                ]}
-              />
-            }
-          />
-        </SearchableSetting>
       ) : null}
 
       {isMac ? (

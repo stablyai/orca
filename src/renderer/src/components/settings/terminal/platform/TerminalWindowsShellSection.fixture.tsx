@@ -8,7 +8,7 @@ export const pwshWithGitBash = defineFixture({
   render: () => (
     <TerminalWindowsShellSection
       windowsShell="powershell.exe"
-      usesPwsh
+      pwshAvailable
       gitBashAvailable
       updateSettings={() => {}}
     />
