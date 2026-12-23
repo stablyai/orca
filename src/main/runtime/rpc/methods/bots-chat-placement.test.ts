@@ -9,13 +9,26 @@ import type * as ChatTreeHost from '../../../bots/bot-chat-tree-host'
 import { BOT_CHATS_PLACE_METHOD } from './bots-chat-placement'
 
 const BOT = makeTestBot()
-const PARTS = vi.hoisted((): { current: ChatTreeHost.BotChatTreeParts | null } => ({
-  current: null
-}))
+const PARTS = vi.hoisted(
+  (): {
+    current: ChatTreeHost.BotChatTreeParts | null
+    selection: Parameters<typeof ChatTreeHost.readSharedBotChatTreeParts>[2] | undefined
+  } => ({
+    current: null,
+    selection: undefined
+  })
+)
 
 vi.mock('../../../bots/bot-chat-tree-host', async (actual) => ({
   ...(await actual<typeof ChatTreeHost>()),
-  readSharedBotChatTreeParts: async () => PARTS.current!
+  readSharedBotChatTreeParts: async (
+    _runtime: unknown,
+    _read: unknown,
+    selection: Parameters<typeof ChatTreeHost.readSharedBotChatTreeParts>[2]
+  ) => {
+    PARTS.selection = selection
+    return PARTS.current!
+  }
 }))
 
 function chat(chatId: string, fields: Partial<BotChatHostFacts> = {}): BotChatHostFacts {
@@ -32,6 +45,7 @@ function chat(chatId: string, fields: Partial<BotChatHostFacts> = {}): BotChatHo
 }
 
 function installParts() {
+  PARTS.selection = undefined
   const tree = buildBotChatTree({
     chats: [
       chat('home', { origin: 'home', whoseHome: 'owner' }),
@@ -119,6 +133,8 @@ describe('bots.chats.place', () => {
 
     const inspected = await call(rpc, {})
     expect(inspected).toEqual({ bot: BOT.name, worktreeId: 'wt', chatId: 'project', active: true })
+    expect(PARTS.selection?.placements).toEqual([{ instanceId: 'instance', chatId: 'project' }])
+    expect(PARTS.selection?.instanceOf('wt')).toBe('instance')
     expect(placeWorkspaceChat).toHaveBeenCalledTimes(1)
 
     await expect(call(rpc, { chatId: 'auto' })).resolves.toMatchObject({

@@ -116,6 +116,7 @@ const chatSchema = lazyZodSchema(() =>
 
 export const BotChatTreeReadSchema: z.ZodType<BotChatTreeRead, unknown> = z.looseObject({
   chats: salvagingArray(chatSchema),
+  diagnostic: salvagedOptional('diagnostic', z.literal('workspace_chat_placements_unreadable')),
   workspaceChats: salvagingRecord(z.string(), z.string()),
   workspaceChatsByHost: salvagedOptional(
     'workspaceChatsByHost',

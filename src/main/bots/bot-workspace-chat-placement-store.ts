@@ -28,16 +28,21 @@ function placementsPath(bot: Bot, deps: PlacementStoreDeps): string {
   return join(botHomeFolder(bot, deps.botsRoot()), PLACEMENTS_FILE)
 }
 
-export async function readWorkspaceChatPlacements(
+type PlacementState = {
+  placements: WorkspaceChatPlacements
+  sidecarPresent: boolean
+}
+
+async function readWorkspaceChatPlacementState(
   bot: Bot,
   deps: PlacementStoreDeps
-): Promise<WorkspaceChatPlacements> {
+): Promise<PlacementState> {
   const path = placementsPath(bot, deps)
   const stamp = await deps.filesystem.statFile(path)
   if (!stamp) {
     if (await deps.filesystem.fileMissing(path)) {
       // Read records written by the original Bot-field implementation once; the next edit migrates them.
-      return bot.workspaceChatPlacements ?? []
+      return { placements: bot.workspaceChatPlacements ?? [], sidecarPresent: false }
     }
     throw new Error('workspace_chat_placements_unreadable')
   }
@@ -49,10 +54,20 @@ export async function readWorkspaceChatPlacements(
     throw new Error('workspace_chat_placements_unreadable')
   }
   try {
-    return PlacementFileSchema.parse(JSON.parse(bytes.toString('utf8'))).placements
+    return {
+      placements: PlacementFileSchema.parse(JSON.parse(bytes.toString('utf8'))).placements,
+      sidecarPresent: true
+    }
   } catch (error) {
     throw new Error('workspace_chat_placements_invalid', { cause: error })
   }
+}
+
+export async function readWorkspaceChatPlacements(
+  bot: Bot,
+  deps: PlacementStoreDeps
+): Promise<WorkspaceChatPlacements> {
+  return (await readWorkspaceChatPlacementState(bot, deps)).placements
 }
 
 export async function writeWorkspaceChatPlacement(
@@ -65,17 +80,19 @@ export async function writeWorkspaceChatPlacement(
   previousChatId: string | null
   changed: boolean
 }> {
-  const placements = await readWorkspaceChatPlacements(bot, deps)
+  const state = await readWorkspaceChatPlacementState(bot, deps)
+  const { placements } = state
   const previousChatId = placements.find((entry) => entry.instanceId === instanceId)?.chatId ?? null
   const edit = editWorkspaceChatPlacement(
     { ...bot, workspaceChatPlacements: placements },
     instanceId,
     chatId
   )
-  if (!edit) {
+  if (!edit && state.sidecarPresent) {
     return { placements, previousChatId, changed: false }
   }
-  const next = edit.workspaceChatPlacements ?? []
+  // An unchanged legacy choice still needs its sidecar before an older host strips the field.
+  const next = edit?.workspaceChatPlacements ?? placements
   const bytes = Buffer.from(`${JSON.stringify({ version: 1, placements: next }, null, 2)}\n`)
   if (bytes.byteLength > MAX_PLACEMENTS_BYTES) {
     throw new Error('workspace_chat_placements_too_large')

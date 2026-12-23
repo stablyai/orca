@@ -108,6 +108,8 @@ export type BotChatTreeChat = {
 /** `bots.chatTree`'s full read. */
 export type BotChatTreeRead = {
   chats: BotChatTreeChat[]
+  /** Placement state could not be read; this answer uses automatic grouping instead of failing the tree. */
+  diagnostic?: 'workspace_chat_placements_unreadable'
   /** Every workspace under the bot, by the chat it sits under (Home Chat when none has it). */
   workspaceChats: Record<string, string>
   /** Host-qualified Dispatch placement (`${hostId}\0${worktreeId}` -> chatId), unpaginated; absent from older hosts. */

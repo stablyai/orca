@@ -116,7 +116,10 @@ const chatTreeMethod = BOT_CHAT_TREE_METHODS.find((method) => method.name === 'b
 const searchMethod = BOT_CHAT_TREE_METHODS.find((method) => method.name === 'bots.chats.search')!
 
 function makeContext(
-  client: Pick<RpcContext, 'clientKind' | 'clientCapabilities'>
+  client: Pick<RpcContext, 'clientKind' | 'clientCapabilities'>,
+  readPlacements: () => Promise<
+    NonNullable<(typeof BOT)['workspaceChatPlacements']>
+  > = async () => []
 ): Parameters<typeof chatTreeMethod.handler>[1] {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these handlers read only bots and client capability fields.
   return {
@@ -125,7 +128,7 @@ function makeContext(
       bots: {
         assertEnabled: () => {},
         list: () => [BOT],
-        chatPlacements: { read: async () => [] }
+        chatPlacements: { read: readPlacements }
       }
     }
   } as unknown as Parameters<typeof chatTreeMethod.handler>[1]
@@ -204,6 +207,24 @@ describe('connector chat origins for clients with and without capability', () =>
       const search = await searchMethod.handler({ botId: BOT.id, query: 'Release thread' }, context)
       expect(originsByChatId(tree)).toEqual(currentExpected)
       expect(originsByChatId(search)).toEqual(currentExpected)
+    }
+  })
+
+  it('returns automatic grouping with a diagnostic when placement state is unreadable', async () => {
+    PARTS.current = buildParts()
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const tree = await chatTreeMethod.handler(
+        { botId: BOT.id },
+        makeContext({}, async () => {
+          throw new Error('invalid sidecar')
+        })
+      )
+      expect(tree.diagnostic).toBe('workspace_chat_placements_unreadable')
+      expect(originsByChatId(tree)).toEqual(currentExpected)
+      expect(tree.workspaceChats).toEqual({})
+    } finally {
+      log.mockRestore()
     }
   })
 })

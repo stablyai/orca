@@ -23,6 +23,39 @@ export function availablePlacementChats(chats: readonly BotChatTreeChat[]): Set<
   )
 }
 
+export type WorkspaceChatPlacementSelection = {
+  placements: WorkspaceChatPlacements
+  instanceOf: (id: string) => string | undefined
+}
+
+export function placedWorkspaceChatTargets(
+  placements: WorkspaceChatPlacements,
+  worktrees: ReadonlySet<string>,
+  instanceOf: (id: string) => string | undefined
+): Map<string, string> {
+  const byInstance = new Map(placements.map(({ instanceId, chatId }) => [instanceId, chatId]))
+  const targets = new Map<string, string>()
+  for (const id of worktrees) {
+    const instance = instanceOf(id)
+    const chatId = instance && byInstance.get(instance)
+    if (chatId) {
+      targets.set(id, chatId)
+    }
+  }
+  return targets
+}
+
+export function preservedWorkspaceChats(
+  selection: WorkspaceChatPlacementSelection | undefined,
+  worktrees: ReadonlySet<string>
+): ReadonlySet<string> {
+  return new Set(
+    selection
+      ? placedWorkspaceChatTargets(selection.placements, worktrees, selection.instanceOf).values()
+      : []
+  )
+}
+
 // Only edit the owner's fresh projection. The host tree and its workers are shared with other readers.
 export function applyWorkspaceChatPlacements(
   view: BotChatTreeRead,
@@ -31,12 +64,10 @@ export function applyWorkspaceChatPlacements(
   instanceOf: (id: string) => string | undefined
 ): void {
   const available = availablePlacementChats(view.chats)
-  const byInstance = new Map(placements.map(({ instanceId, chatId }) => [instanceId, chatId]))
+  const targets = placedWorkspaceChatTargets(placements, worktrees, instanceOf)
   const listed = new Set<string>()
-  for (const id of worktrees) {
-    const instance = instanceOf(id)
-    const chatId = instance && byInstance.get(instance)
-    if (!chatId || !available.has(chatId)) {
+  for (const [id, chatId] of targets) {
+    if (!available.has(chatId)) {
       continue
     }
     view.workspaceChats[id] = chatId

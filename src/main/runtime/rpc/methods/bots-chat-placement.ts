@@ -22,10 +22,17 @@ export const BOT_CHATS_PLACE_METHOD = defineMethod({
     ) {
       throw new InvalidArgumentError(LOOK_AROUND_REFUSAL)
     }
-    const parts = await readSharedBotChatTreeParts(runtime, { botId: bot.id })
+    const store = runtime.requireStore()
+    let placements = await runtime.bots.chatPlacements.read(bot.id)
+    const parts = await readSharedBotChatTreeParts(
+      runtime,
+      { botId: bot.id },
+      placements.length > 0
+        ? { placements, instanceOf: (id) => store.getWorktreeMeta(id)?.instanceId }
+        : undefined
+    )
     const instanceId =
-      parts.handedWorkspaces.has(worktreeId) &&
-      runtime.requireStore().getWorktreeMeta(worktreeId)?.instanceId
+      parts.handedWorkspaces.has(worktreeId) && store.getWorktreeMeta(worktreeId)?.instanceId
     if (!instanceId) {
       throw new InvalidArgumentError(
         'Expected the exact id of a worktree under this bot on its host.'
@@ -33,7 +40,6 @@ export const BOT_CHATS_PLACE_METHOD = defineMethod({
     }
     const available = availablePlacementChats(parts.tree.chats)
     let previousChatId: string | null = null
-    let placements = await runtime.bots.chatPlacements.read(bot.id)
     if (chatId !== undefined) {
       const raw = chatId.trim()
       const target =

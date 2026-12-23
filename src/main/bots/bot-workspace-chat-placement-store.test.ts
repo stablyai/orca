@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -73,6 +73,42 @@ describe('workspace chat placement persistence', () => {
     expect(await readWorkspaceChatPlacements(legacy, deps)).toEqual([
       { instanceId: 'legacy', chatId: 'legacy-chat' }
     ])
+  })
+
+  it('migrates unchanged legacy choices and every legacy entry on a no-op reset', async () => {
+    const unchanged = await fixture({
+      workspaceChatPlacements: [{ instanceId: 'legacy', chatId: 'legacy-chat' }]
+    })
+    await expect(
+      writeWorkspaceChatPlacement(unchanged.bot, unchanged.deps, 'legacy', 'legacy-chat')
+    ).resolves.toMatchObject({ changed: true, previousChatId: 'legacy-chat' })
+    const stripped = { ...unchanged.bot }
+    delete stripped.workspaceChatPlacements
+    expect(await readWorkspaceChatPlacements(stripped, unchanged.deps)).toEqual([
+      { instanceId: 'legacy', chatId: 'legacy-chat' }
+    ])
+
+    const reset = await fixture({
+      workspaceChatPlacements: [{ instanceId: 'other', chatId: 'other-chat' }]
+    })
+    await writeWorkspaceChatPlacement(reset.bot, reset.deps, 'unplaced', null)
+    const afterReset = { ...reset.bot }
+    delete afterReset.workspaceChatPlacements
+    expect(await readWorkspaceChatPlacements(afterReset, reset.deps)).toEqual([
+      { instanceId: 'other', chatId: 'other-chat' }
+    ])
+  })
+
+  it('does not overwrite corrupt sidecar state or resurrect its legacy mirror', async () => {
+    const { root, bot, deps } = await fixture({
+      workspaceChatPlacements: [{ instanceId: 'legacy', chatId: 'legacy-chat' }]
+    })
+    const path = join(root, bot.folder, 'workspace-chat-placements.json')
+    await writeFile(path, '{broken')
+    await expect(writeWorkspaceChatPlacement(bot, deps, 'legacy', 'project')).rejects.toThrow(
+      'workspace_chat_placements_invalid'
+    )
+    expect(await readFile(path, 'utf8')).toBe('{broken')
   })
 
   it('does not acknowledge or notify before the durable replace completes', async () => {

@@ -104,6 +104,54 @@ it("drops a deleted chat's worker from its parent chat, keeping its workspace th
   expect(tree.workspaceTasks).toEqual({ 'local\0wt-kept': { title: KEPT } })
 })
 
+it('preserves only a placed empty tabless chat for its placement-aware owner projection', async () => {
+  dir = mkdtempSync(join(tmpdir(), 'orca-bot-chat-placement-host-'))
+  const orchestration = new OrchestrationDb(join(dir, 'orchestration.db'))
+  db = orchestration
+  chatWorker(orchestration, KEPT, 'wt-placed')
+  const bot = makeTestBot()
+  const target = testOrcaSessionId('placed-target')
+  const unrelated = testOrcaSessionId('unrelated-empty')
+  const home = folderWorkspaceKey(bot.folderWorkspaceId)
+  const records = [target, unrelated].map((sessionId) => {
+    const base = agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId }))
+    return agentSessionConversationView({
+      ...base,
+      providerHandleChain: [],
+      location: { ...base.location, workspaceId: home }
+    })
+  })
+  const host: BotChatTreeHost = {
+    bots: () => [bot],
+    externalConversations: () => [parentChatLink],
+    chatTabs: async () => [],
+    statusRows: () => [],
+    automations: () => [],
+    automationRuns: () => new Map(),
+    recordedWorkers: async () => [],
+    sessionRecords: async () => ({
+      getRecord: (id) => records.find((record) => record.sessionId === id) ?? null,
+      listRecords: () => records
+    }),
+    db: () => orchestration,
+    dispatchWorkers: async () => [],
+    handedWorktreeIds: async () => new Set(['wt-placed']),
+    backgroundRuns: { botOfLook: () => null, botOfTidyUp: () => null }
+  }
+
+  expect((await readBotChatTreeParts(host, { botId: bot.id })).tree.chats).not.toEqual(
+    expect.arrayContaining([expect.objectContaining({ chatId: target })])
+  )
+  const placed = await readBotChatTreeParts(
+    host,
+    { botId: bot.id },
+    { placements: [{ instanceId: 'instance-1', chatId: target }], instanceOf: () => 'instance-1' }
+  )
+  expect(placed.handedWorkspaces).toEqual(new Set(['wt-placed']))
+  expect(placed.tree.chats.map(({ chatId }) => chatId)).toContain(target)
+  expect(placed.tree.chats.map(({ chatId }) => chatId)).not.toContain(unrelated)
+})
+
 it('tells the bot a deleted worker chat in its own workspace worked for', () => {
   dir = mkdtempSync(join(tmpdir(), 'orca-bot-chat-tree-index-'))
   const orchestration = new OrchestrationDb(join(dir, 'orchestration.db'))
