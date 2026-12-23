@@ -8,8 +8,10 @@ export const TS_COMMON_DEFINITIONS = `
   (enum_declaration name: (identifier) @name)
   (internal_module name: (identifier) @name)
   (method_definition name: (property_identifier) @name)
+  (method_definition name: (private_property_identifier) @name)
   (abstract_method_signature name: (property_identifier) @name)
   (public_field_definition name: (property_identifier) @name)
+  (public_field_definition name: (private_property_identifier) @name)
   (variable_declarator name: (identifier) @name)
   (variable_declarator name: (object_pattern (shorthand_property_identifier_pattern) @name))
   (variable_declarator name: (object_pattern (pair_pattern value: (identifier) @name)))
@@ -25,6 +27,9 @@ export const TS_COMMON_DEFINITIONS = `
   (internal_module body: (statement_block (export_statement declaration: (function_signature name: (identifier) @name))))
   (module body: (statement_block (function_signature name: (identifier) @name)))
   (module body: (statement_block (export_statement declaration: (function_signature name: (identifier) @name))))
+  (internal_module name: (nested_identifier property: (property_identifier) @name))
+  (module name: (identifier) @name)
+  (module name: (nested_identifier property: (property_identifier) @name))
   (import_statement) @import
 `
 
@@ -33,7 +38,9 @@ export const JS_DEFINITIONS = `
   (generator_function_declaration name: (identifier) @name)
   (class_declaration name: (identifier) @name)
   (method_definition name: (property_identifier) @name)
+  (method_definition name: (private_property_identifier) @name)
   (field_definition property: (property_identifier) @name)
+  (field_definition property: (private_property_identifier) @name)
   (variable_declarator name: (identifier) @name)
   (variable_declarator name: (object_pattern (shorthand_property_identifier_pattern) @name))
   (variable_declarator name: (object_pattern (pair_pattern value: (identifier) @name)))
