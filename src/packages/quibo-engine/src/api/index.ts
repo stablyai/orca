@@ -64,15 +64,22 @@ function reply(response: ServerResponse, status: number, body: unknown): void {
   response.end(text)
 }
 
+/** The client hung up before its request was read. */
+class ClientGone extends Error {}
+
 async function readBody(request: IncomingMessage): Promise<object> {
   const chunks: Buffer[] = []
   let size = 0
-  for await (const chunk of request) {
-    size += chunk.length
-    if (size > MAX_BODY_BYTES) {
-      throw new EngineError('invalid', 'The request is too large')
+  try {
+    for await (const chunk of request) {
+      size += chunk.length
+      if (size > MAX_BODY_BYTES) {
+        throw new EngineError('invalid', 'The request is too large')
+      }
+      chunks.push(chunk)
     }
-    chunks.push(chunk)
+  } catch (error) {
+    throw error instanceof EngineError ? error : new ClientGone()
   }
   try {
     const body: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8'))
@@ -150,8 +157,8 @@ export function createApiServer(context: EngineContext): ApiServer {
         handle(request).then(
           (body) => reply(response, 200, body),
           (error) => {
-            // The client hung up before it had sent its request: nobody to answer, nothing failed.
-            if (request.destroyed && !request.complete) {
+            // Nobody to answer, and nothing failed. Node drops a request that arrived whole too.
+            if (error instanceof ClientGone || (request.destroyed && !request.complete)) {
               return
             }
             const { status, code, message } = describe(error)
