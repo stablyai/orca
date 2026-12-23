@@ -1826,6 +1826,9 @@
       "waitingOnTasks_other": "Ожидание завершения {{count}} фоновой задачи",
       "waitingOnTasks_few": "Ожидание завершения {{count}} фоновых задач",
       "waitingOnTasks_many": "Ожидание завершения {{count}} фоновых задач"
+    },
+    "question": {
+      "openInItems": "Открыть в «Элементах»"
     }
   },
   "common": {

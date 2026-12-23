@@ -92,8 +92,11 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
     title: translate('components.settings.nativeChat.sendShortcutTitle', 'Send messages with'),
     description: translate(
       'components.settings.nativeChat.sendShortcutCopy',
-      'Choose {{shortcut}} to add new lines with Enter.',
-      { shortcut: getNativeChatSendShortcutLabel('mod-enter') }
+      'Choose {{shortcut}} or {{shiftShortcut}} to add new lines with Enter.',
+      {
+        shortcut: getNativeChatSendShortcutLabel('mod-enter'),
+        shiftShortcut: getNativeChatSendShortcutLabel('shift-enter')
+      }
     ),
     keywords: [
       ...translateSearchKeyword(
