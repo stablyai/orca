@@ -15,6 +15,7 @@ export type CellRun = LiveOutputs & {
   /** Null while the cell is executing. */
   finishedAt: number | null
   committed: boolean
+  /** Displays of a committed run that later cells can still update. */
   displays?: DisplaySlot[]
 }
 
@@ -125,15 +126,18 @@ export function useCellRun(
   )
 }
 
-/** Finished runs whose outputs are not yet in the notebook document. */
+/** Finished runs to write into the notebook document; display updates wait for the kernel to go idle. */
 export function useUncommittedRunKeys(filePath: string): string[] {
   return useStore(
     store,
-    useShallow((state) =>
-      Object.entries(state.sessions[filePath]?.runs ?? {})
-        .filter(([, run]) => run.finishedAt !== null && !run.committed)
+    useShallow((state) => {
+      const session = state.sessions[filePath] ?? IDLE_SESSION
+      // Why: a display can update many times a second, and each write rebuilds the whole document.
+      const idle = runningCellKey(session) === null
+      return Object.entries(session.runs)
+        .filter(([, run]) => run.finishedAt !== null && !run.committed && (idle || !run.displays))
         .map(([key]) => key)
-    )
+    })
   )
 }
 

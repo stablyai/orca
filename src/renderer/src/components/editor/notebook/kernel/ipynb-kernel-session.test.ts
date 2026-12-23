@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
 import { act, renderHook } from '@testing-library/react'
-import { useIpynbCellExecution } from './useIpynbCellExecution'
 import { afterEach, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
 import type {
@@ -11,11 +10,15 @@ import {
   createVirtualEnvironment,
   interruptKernel,
   offerVirtualEnvironment,
+  restartKernel,
   runCells,
   selectEnvironment,
   trustNotebook
 } from './ipynb-kernel-session'
-import { getSession, setEnvironment } from './ipynb-kernel-store'
+import { applyNotebookOutput, patchStoredDisplays } from './ipynb-display-updates'
+import { markRunCommitted, startRun } from './ipynb-kernel-runs'
+import { getSession, setEnvironment, updateSession } from './ipynb-kernel-store'
+import { useIpynbCellExecution } from './useIpynbCellExecution'
 
 const { startKernel, execute, createVenv, frameHandlers } = vi.hoisted(() => {
   const frameHandlers: ((event: KernelFrameEvent) => void)[] = []
@@ -91,6 +94,27 @@ it('does not let an earlier interrupt deadline mark a rerun of the same cell as 
   expect(getSession(filePath).interruptStalled).toBe(true)
 })
 
+it('does not run cells interrupted while the kernel was starting', async () => {
+  const filePath = '/project/starting.ipynb'
+  let reply: (result: KernelStartResult) => void = () => {}
+  startKernel.mockImplementation(
+    () =>
+      new Promise<KernelStartResult>((resolve) => {
+        reply = resolve
+      })
+  )
+  trustNotebook(filePath)
+  setEnvironment(filePath, { path: '/envs/a/bin/python', name: 'a' })
+  const started = runCells(filePath, [{ key: 'cell', code: 'delete_rows()' }], null)
+
+  interruptKernel(filePath)
+  reply({ status: 'ready' })
+  await started
+
+  expect(getSession(filePath).status).toBe('ready')
+  expect(execute).not.toHaveBeenCalledWith({ filePath, code: 'delete_rows()' })
+})
+
 it('shows the kernel start reason without Electron’s IPC wrapper', async () => {
   const filePath = '/project/deleted.ipynb'
   startKernel.mockRejectedValue(
@@ -120,16 +144,18 @@ it('shows the venv creation reason without Electron’s IPC wrapper', async () =
   expect(getSession(filePath).setup?.error).toBe('Path is not authorized')
 })
 
-it('updates a committed display from another cell without retaining its payload or saving transient IDs', async () => {
+it('writes display updates from later cells into the cell that owns the display', async () => {
   const filePath = '/project/displays.ipynb'
+  const codeCell = (id: string) => ({
+    id,
+    cell_type: 'code',
+    source: [],
+    outputs: [],
+    execution_count: null
+  })
   let content = JSON.stringify({
-    cells: ['a', 'b'].map((id) => ({
-      id,
-      cell_type: 'code',
-      source: [],
-      outputs: [],
-      execution_count: null
-    }))
+    // The viewer skips unknown cell types, so visible and raw indices differ.
+    cells: [{ cell_type: 'heading', source: [] }, ...['a', 'b', 'c', 'd'].map(codeCell)]
   })
   startKernel.mockResolvedValue({ status: 'ready' })
   trustNotebook(filePath)
@@ -145,44 +171,83 @@ it('updates a committed display from another cell without retaining its payload 
     metadata: {},
     transient: { display_id: 'job' }
   })
-  const view = renderHook(() =>
+  const storedOutputs = () =>
+    JSON.parse(content).cells.map((cell: { outputs?: unknown }) => cell.outputs)
+  const applyContent = vi.fn((next: string) => {
+    content = next
+  })
+  renderHook(() =>
     useIpynbCellExecution({
       filePath,
       worktreeId: 'worktree',
       rootPath: null,
       flushSourceDrafts: () => content,
-      applyContent: (next) => {
-        content = next
-      }
+      applyContent
     })
   )
-  await runCells(
-    filePath,
-    [
-      { key: 'a', code: 'show()' },
-      { key: 'b', code: 'update()' }
-    ],
-    null
+  await act(() =>
+    runCells(
+      filePath,
+      ['a', 'b'].map((key) => ({ key, code: '' })),
+      null
+    )
   )
   send({ type: 'stream', content: { name: 'stdout', text: 'keep\n' } })
   send({ type: 'display_data', content: display('pending') })
   send({ type: 'done', status: 'ok', execution_count: 1 })
   expect(getSession(filePath).runs.a.outputs).toEqual([])
+
+  applyContent.mockClear()
   send({ type: 'update_display_data', content: display('in progress') })
-  expect(JSON.parse(content).cells[0].outputs[1].data['text/plain']).toBe('in progress')
   send({ type: 'update_display_data', content: display('complete') })
-  const edited = content.replace('complete', 'manually edited')
-  const result = content
-  content = edited
-  send({ type: 'update_display_data', content: display('stale') })
-  expect(content).toBe(edited)
+  expect(applyContent).not.toHaveBeenCalled()
   send({ type: 'done', status: 'ok', execution_count: 2 })
-  view.unmount()
-  const [first, second] = JSON.parse(result).cells
-  expect(first.outputs).toEqual([
-    { output_type: 'stream', name: 'stdout', text: ['keep\n'] },
-    { output_type: 'display_data', data: { 'text/plain': 'complete' }, metadata: {} }
-  ])
-  expect(first.execution_count).toBe(1)
-  expect(second.outputs).toEqual([])
+  const stream = { output_type: 'stream', name: 'stdout', text: ['keep\n'] }
+  const shown = (text: string) => ({
+    output_type: 'display_data',
+    data: { 'text/plain': text },
+    metadata: {}
+  })
+  expect(storedOutputs()).toEqual([undefined, [stream, shown('complete')], [], [], []])
+
+  // Restarting before the kernel goes idle keeps the update; its display id ends with the old kernel.
+  await act(() => runCells(filePath, [{ key: 'c', code: '' }], null))
+  send({ type: 'update_display_data', content: display('before restart') })
+  await act(async () => restartKernel(filePath))
+  expect(storedOutputs()[1]).toEqual([stream, shown('before restart')])
+  await act(() => runCells(filePath, [{ key: 'd', code: '' }], null))
+  send({ type: 'update_display_data', content: display('other kernel') })
+  send({ type: 'done', status: 'ok', execution_count: 1 })
+  expect(storedOutputs()[1]).toEqual([stream, shown('before restart')])
+})
+
+it('leaves a display alone once its stored output was edited', async () => {
+  const filePath = '/project/edited.ipynb'
+  const run = {
+    ...startRun(),
+    outputs: [
+      {
+        output_type: 'display_data',
+        data: { 'text/plain': 'shown' },
+        metadata: {},
+        transient: { display_id: 'job' }
+      }
+    ],
+    executionCount: 1,
+    finishedAt: 1
+  }
+  updateSession(filePath, () => ({ runs: { a: run } }))
+  markRunCommitted(filePath, 'a')
+  const updated = applyNotebookOutput(getSession(filePath).runs, 'a', 'update_display_data', {
+    data: { 'text/plain': 'stale' },
+    transient: { display_id: 'job' }
+  })
+  const cell = (text: string) => ({
+    cell_type: 'code',
+    id: 'a',
+    execution_count: 1,
+    outputs: [{ output_type: 'display_data', data: { 'text/plain': text }, metadata: {} }]
+  })
+  expect(patchStoredDisplays(cell('shown'), updated.a, 'a')).not.toBeNull()
+  expect(patchStoredDisplays(cell('manually edited'), updated.a, 'a')).toBeNull()
 })

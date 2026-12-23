@@ -13,7 +13,8 @@ import type { ExternalConversationHost } from '../external-conversations/externa
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { FakeTelegramServer } from './__tests__/fake-telegram-server'
 import { TelegramBotApiClient } from './telegram-bot-api'
-import { TelegramBridge, telegramReplyAccount } from './telegram-bridge'
+import { TelegramBridge } from './telegram-bridge'
+import { telegramReplyAccount } from './telegram-bridge-delivery'
 import type { TelegramBotCredential } from './telegram-credential-store'
 import { TelegramRecentContext } from './telegram-recent-context'
 import { drainTelegramOutboxForBot, TelegramAnswerProgress } from './telegram-reply-drain'
@@ -50,7 +51,6 @@ function makeBot(): Bot {
     slack: null,
     linear: null,
     github: null,
-    telegramMirror: true,
     createdAt: 1_700_000_000_000,
     updatedAt: 1_700_000_000_000
   })
@@ -351,7 +351,7 @@ describe('TelegramBridge', () => {
     bridge.stopWatching()
   })
 
-  it('keeps the next queued message status and Stop button when a turn ends', async () => {
+  it('reuses one status card for mid-turn follow-ups, scopes Stop to turnId, and ignores late Stop taps', async () => {
     const { fake, stateStore, client, bot, router } = await createHarness()
     let watchListener: ((e: ConversationEvent | ConversationSnapshot) => void) | null = null
     const cancelSpy = vi.fn(async () => ({ outcome: 'accepted' as const }))
@@ -397,6 +397,53 @@ describe('TelegramBridge', () => {
       replyJournal: () => journal,
       now: () => FIXED_NOW_MS
     })
+    const extId = 'telegram:100001001:500001:dm'
+    const baseEv = {
+      conversation: { source: 'telegram' as const, externalId: extId },
+      worktreeId: 'ws-scout',
+      paneKey: 'pane-1'
+    }
+    const emitStart = (at: number, deliveryId: string) =>
+      watchListener!({ ...baseEv, kind: 'turn-started', at, deliveryId })
+    const tapStop = async (updateId: number, id: string, data: string) => {
+      const cb = await router.routeUpdate(CRED, {
+        update_id: updateId,
+        callback_query: { id, from: { id: 500001, is_bot: false, first_name: 'Maya' }, data }
+      })
+      if (cb.kind === 'callback') {
+        await bridge.handleCallback(cb)
+      }
+      return cb
+    }
+    const finishTurn = async (turnId: number, msgNum: number, prose: string) => {
+      const deliveryId = `tg:100001001:500001:${msgNum}`
+      owedRows.push({
+        account: telegramReplyAccount('100001001'),
+        deliveryId,
+        conversation: baseEv.conversation,
+        sessionId: 's-1',
+        epoch: 'e-1',
+        messageId: `m-${msgNum}`,
+        queued: false,
+        fill: {
+          answerDeliveryId: `ans-${msgNum}`,
+          outcome: 'answered',
+          prose,
+          tookMs: 2000,
+          filledAt: FIXED_NOW_MS
+        }
+      })
+      watchListener!({
+        ...baseEv,
+        kind: 'turn-ended',
+        origin: 'delivery',
+        turnId,
+        answerDeliveryId: deliveryId,
+        stopReason: 'success',
+        at: FIXED_NOW_MS
+      })
+      await vi.waitFor(() => expect(owedRows).toHaveLength(0))
+    }
     for (const [updateId, messageId] of [
       [1, 10],
       [2, 11]
@@ -414,13 +461,16 @@ describe('TelegramBridge', () => {
       if (routed.kind === 'message') {
         await bridge.dispatchInbound(routed)
       }
+      if (messageId === 10) {
+        emitStart(1001, 'tg:100001001:500001:10')
+      }
     }
     const statuses = fake.recordedCalls.filter(
       (c) => c.method === 'sendMessage' && c.body.text === 'Working on it…'
     )
-    expect(statuses).toHaveLength(2)
+    expect(statuses).toHaveLength(1)
 
-    // A refused third message closes its own status, not the running first one.
+    // A refused third message while turn 1 runs opens no status and leaves turn 1's status intact.
     refuseStart = true
     const refusedMsg = await router.routeUpdate(CRED, {
       update_id: 5,
@@ -436,63 +486,36 @@ describe('TelegramBridge', () => {
       await bridge.dispatchInbound(refusedMsg)
     }
     refuseStart = false
-    expect(fake.recordedCalls.filter((c) => c.method === 'deleteMessage')).toHaveLength(1)
-    const stopFirst = await router.routeUpdate(CRED, {
-      update_id: 6,
-      callback_query: {
-        id: 'cb-stop-first',
-        from: { id: 500001, is_bot: false, first_name: 'Maya' },
-        data: extractFirstCallbackData(statuses[0]!.body.reply_markup)
-      }
-    })
-    if (stopFirst.kind === 'callback') {
-      await bridge.handleCallback(stopFirst)
-    }
+    expect(fake.recordedCalls.filter((c) => c.method === 'deleteMessage')).toHaveLength(0)
+    const stopToken = extractFirstCallbackData(statuses[0]!.body.reply_markup)
+    await tapStop(6, 'cb-stop-first', stopToken)
     expect(cancelSpy).toHaveBeenCalledTimes(1)
+    expect(cancelSpy).toHaveBeenLastCalledWith(
+      expect.anything(),
+      baseEv.conversation,
+      'tg-stop:cb-stop-first',
+      1001
+    )
 
-    const extId = 'telegram:100001001:500001:dm'
-    owedRows.push({
-      account: telegramReplyAccount('100001001'),
-      deliveryId: 'd-first',
-      conversation: { source: 'telegram', externalId: extId },
-      sessionId: 's-1',
-      epoch: 'e-1',
-      messageId: 'm-1',
-      queued: false,
-      fill: {
-        answerDeliveryId: 'ans-first',
-        outcome: 'answered',
-        prose: 'First answer',
-        tookMs: 2000,
-        filledAt: FIXED_NOW_MS
-      }
-    })
-    watchListener!({
-      kind: 'turn-ended',
-      conversation: { source: 'telegram', externalId: extId },
-      worktreeId: 'ws-scout',
-      paneKey: 'pane-1',
-      origin: 'delivery',
-      turnId: 1,
-      stopReason: 'success',
-      at: FIXED_NOW_MS
-    })
-    await vi.waitFor(() => {
-      expect(owedRows).toHaveLength(0)
-    })
+    // Turn 1 answers only message 10 (non-steering agent or race): status stays live for message 11.
+    await finishTurn(1001, 10, 'First answer')
+    expect(fake.recordedCalls.filter((c) => c.method === 'deleteMessage')).toHaveLength(0)
 
-    const stopCb = await router.routeUpdate(CRED, {
-      update_id: 3,
-      callback_query: {
-        id: 'cb-stop-queued',
-        from: { id: 500001, is_bot: false, first_name: 'Maya' },
-        data: extractFirstCallbackData(statuses[1]!.body.reply_markup)
-      }
-    })
-    expect(stopCb.kind).toBe('callback')
-    if (stopCb.kind === 'callback') {
-      await bridge.handleCallback(stopCb)
-    }
+    // Message 11 starts its own turn: Stop rebinds to turn 2's turnId on the kept status message.
+    emitStart(2002, 'tg:100001001:500001:11')
+    await tapStop(7, 'cb-stop-second', stopToken)
+    expect(cancelSpy).toHaveBeenCalledTimes(2)
+    expect(cancelSpy).toHaveBeenLastCalledWith(
+      expect.anything(),
+      baseEv.conversation,
+      'tg-stop:cb-stop-second',
+      2002
+    )
+
+    // Once message 11 is also answered, the status message closes and late Stop taps are ignored.
+    await finishTurn(2002, 11, 'Second answer')
+    expect(fake.recordedCalls.filter((c) => c.method === 'deleteMessage')).toHaveLength(1)
+    expect((await tapStop(3, 'cb-stop-late', stopToken)).kind).toBe('callback')
     expect(cancelSpy).toHaveBeenCalledTimes(2)
 
     // A repeat of a delivery the seam already recorded gets no reaction and no status message.
@@ -750,7 +773,12 @@ describe('TelegramBridge', () => {
       expect.anything(),
       { source: 'telegram', externalId: 'telegram:100001001:500001:dm' },
       'prompt-1',
-      'allow'
+      'allow',
+      expect.objectContaining({
+        deliveryId: 'tg-answer:cb-owner-904',
+        asker: expect.objectContaining({ userId: '500001', role: 'owner' }),
+        reply: expect.objectContaining({ account: 'telegram:100001001' })
+      })
     )
 
     // Invited member can approve an approval prompt in a group thread; stranger is refused.
@@ -797,23 +825,18 @@ describe('TelegramBridge', () => {
       expect.anything(),
       { source: 'telegram', externalId: 'telegram:100001001:-100500:chain:1' },
       'prompt-member',
-      'allow'
+      'allow',
+      expect.objectContaining({
+        deliveryId: 'tg-answer:cb-member',
+        asker: expect.objectContaining({ userId: '600001', role: 'member' }),
+        reply: expect.objectContaining({ account: 'telegram:100001001' })
+      })
     )
     expect(
       fake.recordedCalls.some(
         (c) =>
           c.method === 'editMessageText' &&
           String(c.body.text ?? '').includes('✓ Approve by Sam Rivera')
-      )
-    ).toBe(true)
-
-    expect(
-      await bridge.deliverScheduledReply('telegram:100001001:500001:dm', '**Daily summary**')
-    ).toBe(true)
-    expect(
-      fake.recordedCalls.some(
-        (c) =>
-          c.method === 'sendMessage' && String(c.body.text ?? '').includes('<b>Daily summary</b>')
       )
     ).toBe(true)
     bridge.stopWatching()

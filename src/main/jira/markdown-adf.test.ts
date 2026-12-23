@@ -286,6 +286,15 @@ it('preserves prose-separated URLs, IPv6 authorities and surrounding literal del
   const values = [
     ['https://a.com。https://b.com', '<https://a.com>。<https://b.com>'],
     [
+      '文字 https://a.com中文https://b.com/y中文 suffix',
+      '文字 <https://a.com>中文<https://b.com/y>中文 suffix'
+    ],
+    [
+      'https://a.com中文www.b.com/y中文',
+      '<https://a.com>中文[www.b.com/y](http://www.b.com/y)中文'
+    ],
+    ['wordhttps://a.com/x 中文https://b.com/y', 'wordhttps://a.com/x 中文https://b.com/y'],
+    [
       'http://[::1]。next http://user@[::1]:8080/path',
       '<http://[::1]>。next <http://user@[::1]:8080/path>'
     ],

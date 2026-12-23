@@ -124,6 +124,7 @@ export default function IpynbViewer({
     onDeactivateEditor: deactivateEditor
   })
   const execution = useIpynbCellExecution({
+    notebook: parsed.notebook,
     filePath,
     worktreeId,
     rootPath,
@@ -287,6 +288,8 @@ export default function IpynbViewer({
                   </div>
                   <IpynbCellToolbar
                     kind={cell.kind}
+                    canEdit={cell.editable}
+                    canDelete={cell.deletable}
                     canMoveUp={index > 0}
                     canMoveDown={index < notebook.cells.length - 1}
                     onKindChange={(kind) => updateCellKind(index, kind)}

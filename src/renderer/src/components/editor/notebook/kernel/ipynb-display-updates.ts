@@ -1,6 +1,6 @@
 import type { KernelOutputType } from '../../../../../../shared/editor/notebooks/notebook-kernel-types'
 import { fingerprintString } from '../../../../../../shared/text/string-fingerprint'
-import { isRecord } from '../document/ipynb-parse'
+import { isRecord, parseIpynbOutput, type IpynbOutput } from '../document/ipynb-parse'
 import { fitDisplayUpdateBudget } from './ipynb-kernel-output-budget'
 import { applyKernelOutput, toStoredOutputs, type NotebookOutput } from './ipynb-kernel-outputs'
 import type { CellRun, NotebookKernelSession } from './ipynb-kernel-store'
@@ -37,11 +37,16 @@ export function committedDisplays(run: CellRun): DisplaySlot[] | undefined {
 
 type Runs = NotebookKernelSession['runs']
 
+/** Ids end with their kernel; replacements still waiting for the document are kept. */
 export function resetNotebookDisplays(runs: Runs): Runs {
   const reset = { ...runs }
   for (const [key, run] of Object.entries(runs)) {
     if (run.displays) {
-      reset[key] = { ...run, displays: undefined, committed: true }
+      const pending = run.displays.filter((slot) => slot.replacement)
+      reset[key] = {
+        ...run,
+        displays: pending.length ? pending.map((slot) => ({ ...slot, id: '' })) : undefined
+      }
     } else if (run.outputs.some((output) => output.transient)) {
       reset[key] = { ...run, outputs: toStoredOutputs(run.outputs) }
     }
@@ -91,6 +96,21 @@ export function applyNotebookOutput(
     }
   }
   return next
+}
+
+/** A committed cell's outputs with the replacements its document does not have yet. */
+export function withPendingDisplays(
+  outputs: IpynbOutput[],
+  displays: DisplaySlot[]
+): IpynbOutput[] {
+  const shown = outputs.slice()
+  for (const { index, replacement } of displays) {
+    const stored = shown[index]
+    if (replacement && stored?.kind === 'display' && stored.outputType === 'display_data') {
+      shown[index] = parseIpynbOutput(replacement) ?? stored
+    }
+  }
+  return shown
 }
 
 /** Resolve slots against today's cell. Never restore cleared outputs or replace unrelated streams. */

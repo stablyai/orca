@@ -258,6 +258,7 @@ export function AutomationRunsDashboard({
 
         <AutomationRunsTable
           entries={visibleEntries}
+          hasLoadedRuns={entries.length > 0}
           loading={loading}
           hasMore={hasMore}
           onLoadMore={onLoadMore}

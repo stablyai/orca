@@ -9,7 +9,10 @@ const AUTOMATION_IPC_CHANNELS = [
   'automations:snapshotWorkspaceName'
 ] as const
 
-export function registerLazyAutomationHandlers(store: Store, service: AutomationService): void {
+export function registerLazyAutomationHandlers(
+  store: Store,
+  service: Pick<AutomationService, 'externalProbePriority'>
+): void {
   registerLazyIpcHandleGroup(AUTOMATION_IPC_CHANNELS, async (ipc) => {
     const { registerAutomationHandlers } = await import('./automations')
     registerAutomationHandlers(store, service, ipc)

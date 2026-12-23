@@ -370,6 +370,26 @@ function deliveryFor(
   })
 }
 
+it('saves a still-open video note and its marked frame exactly once', async () => {
+  const { opener } = chat()
+  const viewer = deliveryFor(opener, viewerWindow(), [])
+  act(() => {
+    viewer.result.current.editor.place({ kind: 'pin', x: 0.5, y: 0.5 }, 2)
+  })
+  act(() => viewer.result.current.editor.setDraftText('Slow down the fade'))
+  await act(async () => {
+    viewer.result.current.delivery.saveAndReturn()
+    viewer.result.current.delivery.saveAndReturn()
+    await vi.waitFor(() =>
+      expect(readNativeChatComposerDraft(SCOPE).text).toContain('Slow down the fade')
+    )
+  })
+  const { text, images } = readNativeChatComposerDraft(SCOPE)
+  expect(images.map((image) => image.path)).toEqual(['/demo-0_02s-notes.png'])
+  expect(text.split('1. Slow down the fade')).toHaveLength(2)
+  viewer.unmount()
+})
+
 it('a message box holding a command takes no video notes: Close says why and the draft is unchanged', async () => {
   const { opener } = chat('command')
   const view = viewerWindow()

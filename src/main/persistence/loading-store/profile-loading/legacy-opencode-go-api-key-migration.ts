@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import type { ProtectedSecretPersistence } from '../../../credentials/protected-secret-persistence'
 
 // Only migration reads the former encrypted settings slot.
@@ -44,55 +45,76 @@ export function retainLegacyOpenCodeGoApiKey(
   }
   // Headless-only profiles may never migrate; seal their legacy plaintext now.
   const encrypted = secrets.encrypt(LEGACY_OPENCODE_GO_API_KEY_SLOT, sealed)
-  secrets.retainSealed(
-    LEGACY_OPENCODE_GO_API_KEY_SLOT,
-    encrypted.degraded ? sealed : encrypted.blob
-  )
+  const parked = encrypted.degraded ? sealed : encrypted.blob
+  secrets.retainSealed(LEGACY_OPENCODE_GO_API_KEY_SLOT, parked)
+  // Sealing changes the hash of the same losing key.
+  if (settings.legacyOpencodeGoApiKeySupersededHash === hashParkedValue(sealed)) {
+    settings.legacyOpencodeGoApiKeySupersededHash = hashParkedValue(parked)
+  }
 }
 
-/** Prefer an existing main-owned key; true permits dropping the retained legacy slot. */
+function hashParkedValue(parked: string): string {
+  return createHash('sha256').update(parked).digest('hex')
+}
+
+/** Identifies the parked blob, so a key an older build saves later is not mistaken for it. */
+export function hashParkedOpenCodeGoApiKey(
+  secrets: Pick<ProtectedSecretPersistence, 'sealedBlob'>
+): string | null {
+  const sealed = secrets.sealedBlob(LEGACY_OPENCODE_GO_API_KEY_SLOT)
+  return sealed ? hashParkedValue(sealed) : null
+}
+
+/** 'superseded' stays in the profile for rollback and must never become the machine-wide key later. */
+export type LegacyOpenCodeGoApiKeyOutcome = 'retained' | 'superseded' | 'dropped'
+
+/** Prefer an existing main-owned key; drop the legacy slot only once it moved or duplicates that key. */
 export async function migrateLegacyOpenCodeGoApiKey(
   secrets: LegacyOpenCodeGoApiKeySecrets,
   target: OpenCodeGoApiKeyTarget
-): Promise<boolean> {
+): Promise<LegacyOpenCodeGoApiKeyOutcome> {
   const sealed = secrets.sealedBlob(LEGACY_OPENCODE_GO_API_KEY_SLOT)
   if (!sealed) {
-    return false
+    return 'retained'
   }
   try {
     // Another app identity may own this key; read failure must retain the legacy copy.
     const existing = (await target.has()) ? await target.read() : null
+    await secrets.unsealAhead?.([{ slot: LEGACY_OPENCODE_GO_API_KEY_SLOT, ciphertext: sealed }])
+    const { plaintext, status } = secrets.decryptWithStatus(
+      LEGACY_OPENCODE_GO_API_KEY_SLOT,
+      sealed,
+      isLegacyPlaintextOpenCodeGoApiKey
+    )
+    // Decrypting clears the seal, and settings saves keep the parked key only while it is sealed.
+    secrets.retainSealed(LEGACY_OPENCODE_GO_API_KEY_SLOT, sealed)
     if (existing === null) {
-      await secrets.unsealAhead?.([{ slot: LEGACY_OPENCODE_GO_API_KEY_SLOT, ciphertext: sealed }])
-      const decrypted = secrets.decryptWithStatus(
-        LEGACY_OPENCODE_GO_API_KEY_SLOT,
-        sealed,
-        isLegacyPlaintextOpenCodeGoApiKey
-      )
-      // Retain failed ciphertext in case a restored keychain can recover it.
-      if (decrypted.status === 'unavailable' || !decrypted.plaintext) {
-        secrets.retainSealed(LEGACY_OPENCODE_GO_API_KEY_SLOT, sealed)
-        return false
+      if (status === 'unavailable' || !plaintext) {
+        return 'retained'
       }
-      const key = decrypted.plaintext.trim()
+      const key = plaintext.trim()
       if (key) {
         await target.save(key)
       }
     } else {
-      // Another profile may already own the machine-wide key; report the discarded duplicate.
-      console.warn(
-        '[opencode-go] Kept the existing saved API key and dropped the one from settings.'
-      )
+      // Without a keyring, legacy plaintext is still comparable.
+      const key = plaintext || (isLegacyPlaintextOpenCodeGoApiKey(sealed) ? sealed : '')
+      if (key.trim() !== existing.trim()) {
+        console.warn(
+          '[opencode-go] Kept the existing saved API key; a different one stays in this profile.'
+        )
+        return 'superseded'
+      }
     }
   } catch {
     // Preserve ciphertext and retry startup migration after disk/keychain failures.
     secrets.retainSealed(LEGACY_OPENCODE_GO_API_KEY_SLOT, sealed)
     console.warn('[opencode-go] Could not migrate the saved API key out of settings.')
-    return false
+    return 'retained'
   }
   if (secrets.sealedBlob(LEGACY_OPENCODE_GO_API_KEY_SLOT) !== sealed) {
-    return false
+    return 'retained'
   }
   secrets.removeRetainedBlob(LEGACY_OPENCODE_GO_API_KEY_SLOT)
-  return true
+  return 'dropped'
 }
