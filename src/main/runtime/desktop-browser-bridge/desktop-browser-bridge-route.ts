@@ -203,7 +203,7 @@ export async function routeDesktopBrowserBridgeRpc(options: {
   const targetPageId = resultPageId ?? paramPageId
   return {
     handled: true,
-    result: stripWithheldActionEffectsPage(result, {
+    result: await stripWithheldActionEffectsPage(result, {
       ...(targetPageId ? { browserPageId: targetPageId } : {}),
       ...(workspaceId ? { workspaceId } : {}),
       // Caller --page may be a unifiedTabId alias or popup resolved only on the desktop.
