@@ -19,20 +19,25 @@ import { useEditorHeaderFileRename } from './editor-header-file-rename'
 import { getEditorHeaderCopyState } from './editor-header'
 import { splitPathForDisplay } from './editor-path-display'
 import { EditorFileLocationMenuItems } from './EditorFileLocationMenuItems'
+import type { EditorCopyPathKind } from '../use-editor-copy-path-shortcuts'
 
 type EditorPanelHeaderPathProps = {
   activeFile: OpenFile
   copiedPathVisible: boolean
+  copiedPathKind?: EditorCopyPathKind
   canShowMarkdownPreview: boolean
   onCopyPath: () => void
+  onCopyRelativePath?: () => void
   onOpenMarkdownPreview: () => void
 }
 
 export function EditorPanelHeaderPath({
   activeFile,
   copiedPathVisible,
+  copiedPathKind,
   canShowMarkdownPreview,
   onCopyPath,
+  onCopyRelativePath,
   onOpenMarkdownPreview
 }: EditorPanelHeaderPathProps): React.JSX.Element {
   const t = useTranslate()
@@ -127,7 +132,9 @@ export function EditorPanelHeaderPath({
             className={`editor-header-copy-toast${copiedPathVisible ? ' is-visible' : ''}`}
             aria-live="polite"
           >
-            {headerCopyState.copyToastLabel}
+            {copiedPathKind === 'relativePath'
+              ? t('auto.components.editor.editorHeader.relativePathCopied', 'Relative path copied')
+              : headerCopyState.copyToastLabel}
           </span>
         )}
       </div>
@@ -164,7 +171,13 @@ export function EditorPanelHeaderPath({
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           {!isVirtualEditorTab && (
-            <EditorFileLocationMenuItems file={activeFile} onCopyPath={onCopyPath} />
+            <EditorFileLocationMenuItems
+              file={activeFile}
+              onCopyPath={onCopyPath}
+              onCopyRelativePath={
+                activeFile.mode === 'conflict-review' ? undefined : onCopyRelativePath
+              }
+            />
           )}
           {canShowMarkdownPreview && (
             <>

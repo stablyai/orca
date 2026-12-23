@@ -252,5 +252,23 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     searchKeywords: ['shortcut', 'editor', 'symbol', 'workspace', 'outline', 'jump', 'search'],
     // Why: editor-pane-only shortcut so Mod+T stays `tab.newTerminal` across the app.
     defaultBindings: platformBindings(['Mod+Shift+S'])
+  },
+  {
+    id: 'editor.copyPath',
+    title: 'Copy Path',
+    group: 'Editors',
+    scope: 'editor',
+    searchKeywords: ['shortcut', 'editor', 'copy', 'path', 'file', 'absolute'],
+    // Why: unbound by default so it never collides with editor.copyContext (Mod+Alt+C) or Windows/Linux AltGr text input.
+    defaultBindings: platformBindings([])
+  },
+  {
+    id: 'editor.copyRelativePath',
+    title: 'Copy Relative Path',
+    group: 'Editors',
+    scope: 'editor',
+    searchKeywords: ['shortcut', 'editor', 'copy', 'relative', 'path', 'file'],
+    // Why: unbound by default so it never collides with editor.copyContext (Mod+Alt+C) or Windows/Linux AltGr text input.
+    defaultBindings: platformBindings([])
   }
 ]

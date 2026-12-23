@@ -6,6 +6,7 @@ import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
 import { canShowWorkspaceFileBrowserAction } from '@/lib/browser/documents/file-preview'
 import { openEditorHtmlPreview } from './panel/open-editor-html-preview'
 import { useEditorCopyPathToast } from './panel/use-editor-copy-path-toast'
+import { useEditorCopyPathShortcuts } from './panel/use-editor-copy-path-shortcuts'
 import { getRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runtime-target'
 import { exportActiveMarkdownToPdf } from './markdown/export/export-active-markdown'
 import type { EditorToggleValue } from './view-mode/EditorViewToggle'
@@ -105,8 +106,14 @@ function EditorPanelInner({
   const markdownReviewNotesEnabled = useAppStoreKey('settings', (settings) =>
     isMarkdownReviewNotesEnabled(settings)
   )
-  const { panelRef, setPanelRef, copiedPathVisible, handleCopyPath } =
-    useEditorCopyPathToast(activeFile)
+  const {
+    panelRef,
+    setPanelRef,
+    copiedPathVisible,
+    copiedPathKind,
+    handleCopyPath,
+    handleCopyRelativePath
+  } = useEditorCopyPathToast(activeFile)
   const sideBySide = diffDefaultView === 'side-by-side'
 
   const folderGitMarkerPresent = useFolderGitMarkerPresent(activeFile, isVisible)
@@ -157,6 +164,14 @@ function EditorPanelInner({
   )
 
   useMarkdownPreviewShortcut({ activeFile, activeViewStateId, panelRef, openMarkdownPreview })
+  useEditorCopyPathShortcuts({
+    activeFile,
+    panelRef,
+    isVisible,
+    ownsCommands: isCmdSaveOwner,
+    onCopyPath: () => void handleCopyPath(),
+    onCopyRelativePath: () => void handleCopyRelativePath()
+  })
 
   const handleContentChangeForFile = useEditorContentChangeHandler({ fileContents, diffContents })
 
@@ -305,6 +320,7 @@ function EditorPanelInner({
             isVisible={isVisible}
             model={model}
             copiedPathVisible={copiedPathVisible}
+            copiedPathKind={copiedPathKind}
             showMarkdownTableOfContents={isMarkdownTableOfContentsVisible}
             canShowMarkdownFrontmatterToggle={canShowMarkdownFrontmatterToggle}
             markdownFrontmatterVisible={isMarkdownFrontmatterVisible}
@@ -318,6 +334,7 @@ function EditorPanelInner({
             renameError={renameError}
             disableRenameBrowse={disableRenameBrowse}
             onCopyPath={() => void handleCopyPath()}
+            onCopyRelativePath={() => void handleCopyRelativePath()}
             onOpenDiffTargetFile={handleOpenDiffTargetFile}
             onOpenPreview={handleOpenPreview}
             onOpenMarkdownPreview={handleOpenMarkdownPreview}

@@ -31,12 +31,14 @@ import { editorArtifactSourceKey } from '../editor-artifact-upload'
 import { useEditorHeaderReloadControls } from '../../external-changes/reload-from-disk/EditorHeaderReloadControls'
 import type { EditorReloadUi } from '../../external-changes/reload-from-disk/editor-reload-from-disk-feedback'
 import { appStoreActions } from '@/store/actions'
+import type { EditorCopyPathKind } from '../use-editor-copy-path-shortcuts'
 
 const NO_CUSTOM_EDITOR_TITLES: Readonly<Record<CustomEditorToggleValue, string>> = {}
 
 type EditorPanelHeaderProps = {
   activeFile: OpenFile
   copiedPathVisible: boolean
+  copiedPathKind?: EditorCopyPathKind
   isSingleDiff: boolean
   isDiffSurface: boolean
   isMarkdown: boolean
@@ -60,6 +62,7 @@ type EditorPanelHeaderProps = {
   sideBySide: boolean
   openFileState: EditorHeaderOpenFileState
   onCopyPath: () => void
+  onCopyRelativePath?: () => void
   onOpenDiffTargetFile: (preferredMarkdownViewMode?: 'rich') => void
   onOpenPreview: () => void
   onOpenMarkdownPreview: () => void
@@ -76,6 +79,7 @@ type EditorPanelHeaderProps = {
 export function EditorPanelHeader({
   activeFile,
   copiedPathVisible,
+  copiedPathKind,
   isSingleDiff,
   isDiffSurface,
   isMarkdown,
@@ -98,6 +102,7 @@ export function EditorPanelHeader({
   sideBySide,
   openFileState,
   onCopyPath,
+  onCopyRelativePath,
   onOpenDiffTargetFile,
   onOpenPreview,
   onOpenMarkdownPreview,
@@ -169,8 +174,10 @@ export function EditorPanelHeader({
       <EditorPanelHeaderPath
         activeFile={activeFile}
         copiedPathVisible={copiedPathVisible}
+        copiedPathKind={copiedPathKind}
         canShowMarkdownPreview={canShowMarkdownPreview}
         onCopyPath={onCopyPath}
+        onCopyRelativePath={onCopyRelativePath}
         onOpenMarkdownPreview={onOpenMarkdownPreview}
       />
       {isSingleDiff && (
@@ -364,7 +371,11 @@ export function EditorPanelHeader({
           activeFile.mode === 'edit' ||
           activeFile.mode === 'markdown-preview' ||
           (isSingleDiff && openFileState.canOpen) ? (
-            <EditorFileLocationMenuItems file={activeFile} onCopyPath={onCopyPath} />
+            <EditorFileLocationMenuItems
+              file={activeFile}
+              onCopyPath={onCopyPath}
+              onCopyRelativePath={onCopyRelativePath}
+            />
           ) : undefined
         }
         reloadAction={reloadControls.menuItem}
