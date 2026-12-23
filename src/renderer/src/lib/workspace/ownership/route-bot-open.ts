@@ -35,7 +35,12 @@ export function runFromOwnerRouting<T>(fn: () => T): T {
  * Route a bot surface open to the window owning the bot's home (or the chat's tab window).
  * Returns false when this window owns the destination so the caller runs its local open path.
  */
-export function routeBotOpen(bot: RoutableBotHome, target: BotOpenTarget): boolean {
+export function routeBotOpen(
+  bot: RoutableBotHome,
+  target: BotOpenTarget,
+  onResult?: (ok: boolean) => void,
+  reviewId?: string
+): boolean {
   if (ownerRoutingDepth > 0) {
     return false
   }
@@ -54,14 +59,25 @@ export function routeBotOpen(bot: RoutableBotHome, target: BotOpenTarget): boole
   if (!openBot) {
     return false
   }
+  const fail = (reason: unknown): void => {
+    console.warn('[ownership] Failed to route bot open to owner window:', {
+      botId: bot.id,
+      targetKind: target.kind,
+      reason: target.kind === 'web' ? 'delivery_failed' : reason
+    })
+    // Keep the sender's link error visible.
+    if (!reviewId && target.kind !== 'file' && target.kind !== 'web') {
+      routeWorkspaceSelectionToOwner(homeWorkspaceKey, bot.hostId)
+    }
+    onResult?.(false)
+  }
   void openBot({
     hostId: bot.hostId,
     homeWorkspaceKey,
     botId: bot.id,
-    target
-  }).catch((error: unknown) => {
-    console.warn('[ownership] Failed to route bot open to owner window:', error)
-  })
+    target,
+    ...(reviewId ? { reviewId } : {})
+  }).then((result) => (result?.ok ? onResult?.(true) : fail('owner_rejected')), fail)
   return true
 }
 

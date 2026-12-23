@@ -2,7 +2,6 @@ import { useCallback } from 'react'
 import { findCmdJTaskWorkspace, openCmdJTask } from '../../cmd-j/task-search-activation'
 import type { CmdJTaskSearchResult } from '../../cmd-j/task-search-results'
 import type { Worktree } from '../../../../../shared/worktree/types'
-import type { WorktreeJumpPaletteLocalState } from '../state/use-worktree-jump-palette-local-state'
 import type { WorktreeJumpPaletteStoreState } from '../state/use-worktree-jump-palette-store-state'
 import type { WorktreeJumpPaletteTaskSearch } from './use-worktree-jump-palette-task-search'
 
@@ -10,9 +9,9 @@ type Input = Pick<
   WorktreeJumpPaletteStoreState,
   'visible' | 'workspaces' | 'recordFeatureInteraction'
 > &
-  Pick<WorktreeJumpPaletteLocalState, 'skipRestoreFocusRef' | 'setSelectedItemId'> &
   Pick<WorktreeJumpPaletteTaskSearch, 'taskItems'> & {
     handleSelectWorktree: (worktree: Worktree) => void
+    dismissForSelection: () => void
   }
 
 export function useWorktreeJumpPaletteTaskSelection({
@@ -21,8 +20,7 @@ export function useWorktreeJumpPaletteTaskSelection({
   workspaces,
   handleSelectWorktree,
   recordFeatureInteraction,
-  skipRestoreFocusRef,
-  setSelectedItemId
+  dismissForSelection
 }: Input) {
   return useCallback(
     (result: CmdJTaskSearchResult, createWorkspace = false) => {
@@ -34,8 +32,7 @@ export function useWorktreeJumpPaletteTaskSelection({
         handleSelectWorktree(existing)
         return
       }
-      skipRestoreFocusRef.current = true
-      setSelectedItemId('')
+      dismissForSelection()
       openCmdJTask(result, createWorkspace)
       recordFeatureInteraction('cmd-j')
     },
@@ -45,8 +42,7 @@ export function useWorktreeJumpPaletteTaskSelection({
       workspaces,
       handleSelectWorktree,
       recordFeatureInteraction,
-      skipRestoreFocusRef,
-      setSelectedItemId
+      dismissForSelection
     ]
   )
 }

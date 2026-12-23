@@ -230,6 +230,18 @@ describe('readAgentToolCall', () => {
     })
   })
 
+  it('reads the error as output only on PostToolUseFailure', () => {
+    const output = (eventName: string, response: Record<string, unknown>): unknown =>
+      readAgentToolCall(
+        'claude',
+        { payload: { tool_name: 'Bash', error: 'exit 1', ...response } },
+        owner(eventName)
+      )?.payload.output
+
+    expect(output('PostToolUseFailure', {})).toBe('exit 1')
+    expect(output('PostToolUse', { tool_response: null })).toBeNull()
+  })
+
   it('reads Antigravity toolCall fields, callId, and output', () => {
     expect(
       readAgentToolCall(

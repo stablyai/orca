@@ -85,9 +85,6 @@ export function useRepositoryIconImagePicks(
   const applyWebsiteFavicon = (website: string): boolean => {
     const src = faviconUrlFromWebsite(website)
     if (!src) {
-      toast.error(
-        t('auto.components.settings.RepositoryIconPicker.acf31559a0', 'Enter a valid website URL.')
-      )
       return false
     }
     setFavicon(src)
