@@ -324,7 +324,7 @@
     "devalue": "6.0.4",
     "diff": "9.0.0",
     "dompurify": "3.5.1",
-    "electron": "45.6.1",
+    "electron": "45.8.2",
     "electron-builder": "26.15.3",
     "electron-updater": "^6.8.12",
     "electron-vite": "^6.0.0",
