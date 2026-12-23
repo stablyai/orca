@@ -199,7 +199,7 @@ function probeHostQueuesMessages(
       .catch(() => ({ kind: 'supported' as const, supported: false }))
   }
   // Share the compatibility probe with attemptStructuredAgentSessionSend so cold or unreachable remote hosts pay one status.get.
-  return ensureRuntimeEnvironmentCompatible(target.environmentId)
+  return ensureRuntimeEnvironmentCompatible(target.environmentId, { freshDirectStatus: true })
     .then((status) => ({
       kind: 'supported' as const,
       supported: status?.capabilities?.includes(QUEUED_MESSAGES) === true

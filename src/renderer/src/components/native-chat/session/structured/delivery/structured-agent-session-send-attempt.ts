@@ -142,7 +142,7 @@ export async function attemptStructuredAgentSessionSend(args: {
   try {
     // A shared host is checked by its share (and holds the message while away), not by a probe.
     if (target.kind === 'environment' && !shared) {
-      await ensureRuntimeEnvironmentCompatible(target.environmentId)
+      await ensureRuntimeEnvironmentCompatible(target.environmentId, { freshDirectStatus: true })
     }
     fence = shared ? null : await knownFence(target, entry.sessionId)
     if (

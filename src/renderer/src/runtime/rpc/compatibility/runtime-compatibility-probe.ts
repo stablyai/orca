@@ -33,12 +33,14 @@ export async function ensureRuntimeEnvironmentCompatible(
     wake?: boolean
     /** The caller's own explicit act: the probe is also what first meets a host that is down. */
     personAsked?: boolean
+    freshDirectStatus?: true
     /** An automatic caller (a poll, a catalog load): its probe is tagged so too, and never wakes
      *  a WSL host its machine stopped idle (E9). A person's call probes untagged. */
     background?: boolean
   } = {}
 ): Promise<RuntimeStatus | null> {
   const background = options.background === true
+  const freshDirectStatus = options.freshDirectStatus === true && !background
   const cached = getCachedRuntimeCompatibilityCheck(environmentId, options)
   if (cached) {
     try {
@@ -47,12 +49,23 @@ export async function ensureRuntimeEnvironmentCompatible(
     } catch (error) {
       // A probe that met the idle stop proves nothing about compatibility; a wake probes afresh.
       // So does an automatic probe's refusal for a person's call: it was never allowed to wake.
-      if (!(options.wake && isIdleStopRefusal(error)) && !(cached.background && !background)) {
+      if (freshDirectStatus && !cached.freshDirectStatus && !options.admissionSignal?.aborted) {
+        // A simultaneous poll can return a stale refusal. Join a send that already rechecked it.
+        const newer = runtimeCompatibilityChecks.get(environmentId)
+        if (newer && newer !== cached && newer.freshDirectStatus) {
+          await waitForPromiseWithSignal(newer.check, options.admissionSignal)
+          return newer.status
+        }
+      } else if (
+        !(options.wake && isIdleStopRefusal(error)) &&
+        !(cached.background && !background)
+      ) {
         throw error
       }
     }
   }
   const entry = compatibilityEntry()
+  entry.freshDirectStatus = freshDirectStatus
   if (background) {
     entry.background = true
   }
@@ -65,6 +78,7 @@ export async function ensureRuntimeEnvironmentCompatible(
       expectedEnvironmentPairingRevision: options.expectedEnvironmentPairingRevision,
       wake: options.wake,
       personAsked: options.personAsked,
+      ...(freshDirectStatus ? { freshDirectStatus: true } : {}),
       ...(background ? { background: true } : {})
     })
     const status = unwrapRuntimeRpcResult<RuntimeStatus>(

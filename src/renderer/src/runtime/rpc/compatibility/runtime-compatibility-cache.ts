@@ -32,6 +32,7 @@ export type RuntimeCompatibilityCacheEntry = {
   /** Probed for an automatic caller (tagged background): its machine never woke an idle host for
    *  it, so its refusal is no verdict for a person's call, which may wake the host. */
   background?: true
+  freshDirectStatus?: boolean
 }
 
 export const runtimeCompatibilityChecks = new Map<string, RuntimeCompatibilityCacheEntry>()

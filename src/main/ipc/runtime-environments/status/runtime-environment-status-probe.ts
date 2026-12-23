@@ -3,6 +3,7 @@ import {
   getOrcadSshDeployment,
   getPreferredPairedRuntimeConnection,
   getPreferredPairingOffer,
+  isDirectUserPairedRuntimeEnvironment,
   isWslHostRuntimeEnvironment,
   type KnownRuntimeEnvironment
 } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
@@ -22,7 +23,13 @@ export async function getRuntimeEnvironmentStatus(
   userDataPath: string,
   selector: string,
   timeoutMs?: number,
-  options?: { observeOnly?: true; signal?: AbortSignal; reconnect?: true; force?: true },
+  options?: {
+    observeOnly?: true
+    signal?: AbortSignal
+    reconnect?: true
+    force?: true
+    freshDirectStatus?: true
+  },
   /** False for a caller pinned to this pairing revision, which a re-pair must fail instead. */
   followRepair = true
 ): Promise<RuntimeRpcResponse<RuntimeStatus>> {
@@ -43,6 +50,10 @@ export async function getRuntimeEnvironmentStatus(
   ).refresh({
     timeoutMs,
     ...options,
+    // Decide on the resolved pairing. Managed servers and relays control their own recovery.
+    ...(options?.freshDirectStatus && isDirectUserPairedRuntimeEnvironment(environment)
+      ? { force: true }
+      : {}),
     reconnect:
       options?.reconnect && isWslHostRuntimeEnvironment(environment) ? 'wsl' : options?.reconnect
   })
