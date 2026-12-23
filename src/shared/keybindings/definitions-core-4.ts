@@ -57,6 +57,19 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     defaultBindings: platformBindings(['Mod+F'])
   },
   {
+    id: 'chat.openModelPicker',
+    title: 'Open model picker',
+    group: 'Chat',
+    scope: 'chat',
+    searchKeywords: ['shortcut', 'chat', 'model', 'picker', 'switch', 'select'],
+    defaultBindings: {
+      darwin: ['Mod+Alt+Period'],
+      // Why: Ctrl+Alt chords skip the physical-key fallback (AltGr guard).
+      linux: ['Mod+Shift+L'],
+      win32: ['Mod+Shift+L']
+    }
+  },
+  {
     id: 'terminal.toggleNativeChat',
     title: 'Switch between Chat UI and terminal',
     group: 'Chat',
