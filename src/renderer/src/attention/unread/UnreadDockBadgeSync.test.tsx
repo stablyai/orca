@@ -19,7 +19,7 @@ afterEach(() => {
   useAppStore.setState({ settings: null, worktreesByRepo: {} })
 })
 
-it('defaults off with no badge IPC and no counting work until enabled, then clears when disabled', () => {
+it('defaults off with a single clearing IPC and no counting work until enabled, then clears when disabled', () => {
   expect(getDefaultNotificationSettings().dockUnreadBadge).toBe(false)
 
   const setUnreadDockBadgeCount = vi.fn().mockResolvedValue(undefined)
@@ -56,8 +56,10 @@ it('defaults off with no badge IPC and no counting work until enabled, then clea
 
   render(<UnreadDockBadgeSync floatingTerminalOpen={false} />)
 
-  // Default off: no badge call and zero row reads, even across store updates.
-  expect(setUnreadDockBadgeCount).not.toHaveBeenCalled()
+  // Default off: one clearing call on mount (main may hold a stale badge from an earlier renderer session)
+  // and zero row reads, even across store updates.
+  expect(setUnreadDockBadgeCount).toHaveBeenCalledTimes(1)
+  expect(setUnreadDockBadgeCount).toHaveBeenLastCalledWith(0)
   expect(unreadReads).toBe(0)
 
   act(() => {
@@ -67,7 +69,7 @@ it('defaults off with no badge IPC and no counting work until enabled, then clea
       }
     })
   })
-  expect(setUnreadDockBadgeCount).not.toHaveBeenCalled()
+  expect(setUnreadDockBadgeCount).toHaveBeenCalledTimes(1)
   expect(unreadReads).toBe(0)
 
   // Turning the setting on mounts the selector, counts, and publishes the badge.

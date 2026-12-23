@@ -31,6 +31,8 @@ export type AiVaultScanOptions = {
   antigravityAppHome?: string
   /** Orca's managed Antigravity chat transcripts; resolved by the host process. */
   antigravityChatBrainDir?: string
+  /** Per-chat Antigravity session slot parents (`agy-sessions`, plus cross-drive fallback). */
+  antigravitySessionSlotsDirs?: readonly string[]
   includeAntigravityIdeSessions?: boolean
   copilotSessionsDir?: string
   cursorProjectsDir?: string
@@ -149,6 +151,10 @@ export type SessionFileDiscovery = {
   scopeFiles?: FileWithMtime[]
   // Conversation folder -> one top-level artifact file, seen while walking Antigravity brains.
   antigravityArtifactPaths?: ReadonlyMap<string, string>
+  // Names listed directly under an Antigravity brain root, one per conversation the root holds.
+  antigravityConversationIds?: ReadonlySet<string>
+  // Isolated slot history path -> (conversationId -> journal cwd) for active journal-backed slots.
+  antigravitySlotJournalCwds?: ReadonlyMap<string, ReadonlyMap<string, string>>
   // Declared roots not walked because they resolve to rootDir; rows under them are stale.
   aliasRootDirs?: readonly string[]
 }
@@ -203,6 +209,8 @@ export type SessionAccumulator = {
   // The earliest retained preview is no longer the opening turn.
   previewMessagesTruncated: boolean
   antigravityOpeningPrompt?: AiVaultSession['antigravityOpeningPrompt'] | null
+  // Opened on a subagent dispatch and has no user turn yet; such a transcript yields no session.
+  antigravitySubagent?: boolean
   // Tokens of the last Copilot shutdown that wrote accountingSnapshot; the next such one repeats them.
   copilotCumulativeShutdownTokens?: number
   firstUserPrompt: string | null

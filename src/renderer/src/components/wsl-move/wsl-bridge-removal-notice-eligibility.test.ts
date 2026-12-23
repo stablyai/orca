@@ -32,6 +32,7 @@ const notice = (cohort: WslBridgeRemovalNotice['cohort']): WslBridgeRemovalNotic
 function input(overrides: Partial<WslBridgeRemovalNoticeInput> = {}): WslBridgeRemovalNoticeInput {
   return {
     settingOn: true,
+    bridgeOffline: false,
     acceptsNewWork: true,
     recordsLoaded: true,
     records: {},
@@ -119,6 +120,16 @@ describe('wslBridgeRemovalNotices', () => {
     ])
   })
 
+  it('stays quiet with the switch off once the bridge is offline: a restart is the way back', () => {
+    for (const wsl1 of [[], ['ubuntu']]) {
+      expect(
+        wslBridgeRemovalNotices(
+          input({ settingOn: false, bridgeOffline: true, registry: registry(wsl1) })
+        )
+      ).toEqual([])
+    }
+  })
+
   it('gives WSL 1 distros the conversion first, whatever the switch says', () => {
     for (const settingOn of [true, false]) {
       expect(wslBridgeRemovalNotices(input({ registry: registry(['ubuntu']), settingOn }))).toEqual(
@@ -149,6 +160,16 @@ describe('wslBridgeRemovalNotices', () => {
         input({ settingOn: false, dismissed: [...dismissed, 'distro:ubuntu:switch-off'] })
       )
     ).toEqual([])
+  })
+
+  it('counts every row the removal strands, even two that name the same folder', () => {
+    const repos = [
+      { id: 'dup', path: '\\\\wsl.localhost\\Ubuntu\\home\\u\\dup' },
+      { id: 'dup-again', path: '\\\\wsl$\\ubuntu\\home\\u\\dup' }
+    ]
+    expect(
+      wslBridgeRemovalNotices(input({ repos, folders: [], records: { ubuntu: declined } }))
+    ).toEqual([notice('declined')])
   })
 
   it('ignores Windows-drive projects, which name no distro', () => {

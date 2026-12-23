@@ -126,20 +126,18 @@ export function registerOrcaProfileActionHandlers(
   options: RegisterOrcaProfileHandlersOptions = {},
   ipc: IpcHandleRegistrar = ipcMain
 ): void {
+  function initializeProfile(id: string): Promise<void> {
+    const settings = store.getSettings()
+    return initializeNewOrcaProfileState(id, settings.telemetry, getProfileUserDataPath(), settings)
+  }
+
   ipc.handle(
     'orcaProfiles:createLocal',
-    (_event, args?: CreateLocalOrcaProfileArgs): CreateLocalOrcaProfileResult => {
+    async (_event, args?: CreateLocalOrcaProfileArgs): Promise<CreateLocalOrcaProfileResult> => {
       if (isSignInRequiredByManagedPolicy()) {
         throw new Error('local_profile_disabled_by_managed_policy')
       }
-      const result = createLocalOrcaProfile(args)
-      initializeNewOrcaProfileState(
-        result.profile.id,
-        store.getSettings().telemetry,
-        undefined,
-        store.getSettings()
-      )
-      return result
+      return createLocalOrcaProfile(args, getProfileUserDataPath(), initializeProfile)
     }
   )
 
@@ -238,13 +236,9 @@ export function registerOrcaProfileActionHandlers(
       _event,
       rawArgs?: CreateCloudLinkedOrcaProfileArgs
     ): Promise<CreateCloudLinkedOrcaProfileResult> =>
-      orcaAccount.createCloudLinked(createCloudLinkedProfileArgsFromUnknown(rawArgs), (profileId) =>
-        initializeNewOrcaProfileState(
-          profileId,
-          store.getSettings().telemetry,
-          undefined,
-          store.getSettings()
-        )
+      orcaAccount.createCloudLinked(
+        createCloudLinkedProfileArgsFromUnknown(rawArgs),
+        initializeProfile
       )
   )
 

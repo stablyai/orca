@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { TriangleAlert } from 'lucide-react'
 import { toast } from 'sonner'
 import type { PtyManagementSession } from '../../../../../../preload/api/terminal/pty-management-api'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { getManageSessionsSearchEntries } from './manage-sessions-search'
-import { useAppStore } from '../../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import { activateTabAndFocusPane } from '@/lib/workspace/tabs/activate-tab-and-focus-pane'
 import { useDaemonActions, DaemonActionDialog } from '../../../shared/useDaemonActions'
@@ -19,12 +20,14 @@ import { TerminalTccAttributionNotice } from '../../developer-permissions/Termin
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 type ConfirmKind = 'killOne'
 
 export function ManageSessionsSection(): React.JSX.Element {
   const t = useTranslate()
   const [sessions, setSessions] = useState<PtyManagementSession[]>([])
+  const [degraded, setDegraded] = useState(false)
   const [isRefreshing, setIsRefreshing] = useState(true)
   const [hasLoadedOnce, setHasLoadedOnce] = useState(false)
   const [pendingKillSession, setPendingKillSession] = useState<PtyManagementSession | null>(null)
@@ -35,8 +38,8 @@ export function ManageSessionsSection(): React.JSX.Element {
   const mutationInFlight = useRef(false)
   const notifyingOwnInvalidation = useRef(false)
 
-  const tabsByWorktree = useAppStore((s) => s.tabsByWorktree)
-  const ptyIdsByTabId = useAppStore((s) => s.ptyIdsByTabId)
+  const tabsByWorktree = useAppStoreKey('tabsByWorktree')
+  const ptyIdsByTabId = useAppStoreKey('ptyIdsByTabId')
   const setActiveView = appStoreActions.setActiveView
   const closeSettingsPage = appStoreActions.closeSettingsPage
 
@@ -88,6 +91,7 @@ export function ManageSessionsSection(): React.JSX.Element {
         return result.sessions
       }
       setSessions(result.sessions)
+      setDegraded(result.degraded)
       return result.sessions
     } catch (err) {
       console.error('[manage-sessions] listSessions failed', err)
@@ -98,7 +102,7 @@ export function ManageSessionsSection(): React.JSX.Element {
             'Couldn’t load sessions.'
           ),
           {
-            description: err instanceof Error ? err.message : undefined
+            description: readIpcErrorDetail(err)
           }
         )
       }
@@ -194,7 +198,7 @@ export function ManageSessionsSection(): React.JSX.Element {
             'Couldn’t kill session.'
           ),
           {
-            description: err instanceof Error ? err.message : undefined
+            description: readIpcErrorDetail(err)
           }
         )
       } finally {
@@ -222,7 +226,7 @@ export function ManageSessionsSection(): React.JSX.Element {
       title={t('auto.components.settings.ManageSessionsSection.0e07cc838b', 'Manage sessions')}
       description={t(
         'auto.components.settings.ManageSessionsSection.7c4889a724',
-        'Recover from a frozen or misbehaving terminal by killing sessions or restarting the underlying daemon.'
+        'Stop sessions or restart the daemon to recover frozen terminals.'
       )}
     >
       <SearchableSetting
@@ -236,7 +240,20 @@ export function ManageSessionsSection(): React.JSX.Element {
           showManageSessionsButton={false}
           refreshRevision={attributionRefreshRevision}
         />
+        {degraded ? (
+          <div
+            role="alert"
+            className="flex items-start gap-2 rounded-lg border border-status-warning-border bg-status-warning-background px-3 py-2 text-settings-detail text-status-warning-foreground"
+          >
+            <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+            {t(
+              'settings.terminal.manageSessions.degraded',
+              'New local shells will end when you quit Orca. Restart the daemon to restore persistent terminals.'
+            )}
+          </div>
+        ) : null}
         <ManageSessionsTable
+          degraded={degraded}
           sessions={sessions}
           hasLoadedOnce={hasLoadedOnce}
           sessionCount={sessionCount}

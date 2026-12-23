@@ -276,3 +276,23 @@ it('names the target agent while sending and waiting during a cross-agent switch
   )
   expect(activity()).toBe('Working…')
 })
+
+it('keeps Working beside the composer while a long tool call runs under the turn bar', () => {
+  const bash: NativeChatMessage = {
+    id: 'tool-1',
+    role: 'assistant',
+    source: 'transcript',
+    timestamp: (clock += 1),
+    blocks: [
+      {
+        type: 'tool-call',
+        name: 'Bash',
+        input: { command: 'sleep 240' },
+        callId: 'c1',
+        state: 'running'
+      }
+    ]
+  }
+  render(list('claude', [sent, bash], true))
+  expect(activity()).toBe('Working…')
+})

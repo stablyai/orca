@@ -3,8 +3,9 @@
 export const TCC_LOG_ACCESS_VALUES = ['ok', 'denied', 'timeout', 'truncated', 'error'] as const
 export type TccLogAccess = (typeof TCC_LOG_ACCESS_VALUES)[number]
 
-export const YES_NO_VALUES = ['yes', 'no'] as const
-export type YesNo = (typeof YES_NO_VALUES)[number]
+// Older versions sent `no`, from a check that could not match a folder deny.
+export const KERNEL_DENY_VALUES = ['yes', 'not_seen'] as const
+export type KernelDeny = (typeof KERNEL_DENY_VALUES)[number]
 
 // `uncorrelated`: a failure for the shared app identifier that no line ties to this helper.
 export const REQUIREMENT_FAILURE_VALUES = ['yes', 'uncorrelated', 'no'] as const

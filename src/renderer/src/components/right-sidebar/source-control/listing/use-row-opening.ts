@@ -22,19 +22,49 @@ import {
   type SourceControlRowOpenEvent
 } from './split-open'
 
+// Keep row indexes out of the memoized host lookup's closure.
+function availableRowKeys(
+  entries: ReadonlyMap<string, FlatEntry>,
+  branchPaths: ReadonlySet<string>
+) {
+  const prefix = 'branch::'
+  return {
+    has: (key: string) =>
+      entries.has(key) || (key.startsWith(prefix) && branchPaths.has(key.slice(prefix.length)))
+  }
+}
+
+function useActiveOpenRowKeys(
+  activeOpenFileSignature: string | null,
+  flatEntriesByKey: ReadonlyMap<string, FlatEntry>,
+  visibleBranchPaths: ReadonlySet<string>,
+  activeWorktreeId: string | null,
+  worktreePath: string | null
+) {
+  return useMemo(
+    () =>
+      buildActiveOpenRowKeys(
+        activeOpenFileSignature,
+        availableRowKeys(flatEntriesByKey, visibleBranchPaths),
+        () => worktreeHostFoldsUnicodeSpellings(activeWorktreeId, worktreePath)
+      ),
+    [flatEntriesByKey, visibleBranchPaths, activeOpenFileSignature, activeWorktreeId, worktreePath]
+  )
+}
+
 export function useSourceControlRowOpening({
   isMac,
   activeWorktreeId,
   worktreePath,
-  visibleSelectionEntries,
-  visibleBranchRowKeys,
+  flatEntriesByKey,
+  visibleBranchPaths,
   branchSummary
 }: {
   isMac: boolean
   activeWorktreeId: string | null
   worktreePath: string | null
-  visibleSelectionEntries: FlatEntry[]
-  visibleBranchRowKeys: readonly string[]
+  flatEntriesByKey: ReadonlyMap<string, FlatEntry>
+  visibleBranchPaths: ReadonlySet<string>
   branchSummary: GitBranchCompareSummary | null
 }) {
   const scope = useSourceControlScope()
@@ -86,19 +116,12 @@ export function useSourceControlRowOpening({
         )
       : null
   })
-  const activeOpenAvailableRowKeys = useMemo(() => {
-    const keys = new Set(visibleBranchRowKeys)
-    for (const entry of visibleSelectionEntries) {
-      keys.add(entry.key)
-    }
-    return keys
-  }, [visibleSelectionEntries, visibleBranchRowKeys])
-  const activeOpenRowKeys = useMemo(
-    () =>
-      buildActiveOpenRowKeys(activeOpenFileSignature, activeOpenAvailableRowKeys, () =>
-        worktreeHostFoldsUnicodeSpellings(activeWorktreeId, worktreePath)
-      ),
-    [activeOpenAvailableRowKeys, activeOpenFileSignature, activeWorktreeId, worktreePath]
+  const activeOpenRowKeys = useActiveOpenRowKeys(
+    activeOpenFileSignature,
+    flatEntriesByKey,
+    visibleBranchPaths,
+    activeWorktreeId,
+    worktreePath
   )
 
   const handleOpenDiff = useCallback(

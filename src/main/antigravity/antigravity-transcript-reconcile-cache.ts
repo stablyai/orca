@@ -40,13 +40,18 @@ export function getReconcileCacheEntry(sessionId: string): ReconcileCacheEntry |
   return reconciledStamps.get(sessionId)
 }
 
+export function forgetReconcileCacheEntry(sessionId: string): void {
+  reconciledStamps.delete(sessionId)
+}
+
 export async function matchesCleanReconcileCache(
   sessionId: string,
   cached: ReconcileCacheEntry,
   journal: StructuredAgentSessionGoneRun['journal'],
   currentCursor: string,
   now: number,
-  source?: AntigravityTranscriptSource
+  source?: AntigravityTranscriptSource,
+  signal?: AbortSignal
 ): Promise<boolean> {
   if (cached.outcome === 'cooldown') {
     return (cached.expiresAt ?? 0) > now
@@ -56,6 +61,9 @@ export async function matchesCleanReconcileCache(
   }
   const boundary = await readReconcileBoundaryKey(journal)
   if (boundary === cached.boundaryKey) {
+    if (signal?.aborted) {
+      return true
+    }
     reconciledStamps.set(sessionId, {
       ...cached,
       ...(source ? { source } : {}),

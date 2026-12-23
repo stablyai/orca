@@ -2,7 +2,12 @@ import { foldDurableHistorySnapshot } from './daemon-durable-history-snapshot'
 import { DaemonPtyCheckpointScheduler } from './daemon-pty-checkpoint-scheduler'
 import { readDaemonLiveSleepCwd } from '../adapter/daemon-live-sleep-cwd'
 import type { SnapshotCheckpointResult } from '../adapter/daemon-pty-runtime-state'
+import type { HistoryCheckpointResult } from '../../history/storage/terminal-history-manager-options'
+import type { TerminalSnapshot } from '../../protocol/terminal-snapshot'
 import type { GetSnapshotResult, TakePendingOutputResult } from '../../protocol/daemon-rpc-contract'
+
+// First version whose every build reports drainedRecords; without them a rotation keeps only live rows.
+const DRAINED_RECORDS_PROTOCOL_VERSION = 34
 
 export abstract class DaemonPtyCheckpointPersistence extends DaemonPtyCheckpointScheduler {
   // Defer without appending so cooldown preserves a consistent log prefix; keep the session dirty for retry.
@@ -46,7 +51,7 @@ export abstract class DaemonPtyCheckpointPersistence extends DaemonPtyCheckpoint
     if (take.overflowed) {
       // Dropped records leave a log gap; re-anchor with a full snapshot.
       if (this.isFullCheckpointCoolingDown(sessionId)) {
-        this.sessionsNeedingFullCheckpoint.add(sessionId)
+        this.deferLiveCheckpoint(sessionId)
         return 'deferred'
       }
       const checkpoint = await this.takeSnapshotAndCheckpoint(sessionId, {
@@ -73,7 +78,7 @@ export abstract class DaemonPtyCheckpointPersistence extends DaemonPtyCheckpoint
     if (appendResult === 'needs-checkpoint') {
       // The emulator already contains these records; a full snapshot can replace the failed append.
       if (this.isFullCheckpointCoolingDown(sessionId)) {
-        this.sessionsNeedingFullCheckpoint.add(sessionId)
+        this.deferLiveCheckpoint(sessionId)
         return 'deferred'
       }
       const checkpoint = await this.takeSnapshotAndCheckpoint(sessionId, {
@@ -92,7 +97,63 @@ export abstract class DaemonPtyCheckpointPersistence extends DaemonPtyCheckpoint
         await this.historyManager.recordProbedCwd(sessionId, probedCwd)
       }
     }
+    if (
+      appendResult === 'checkpoint-due' &&
+      this.protocolVersion >= DRAINED_RECORDS_PROTOCOL_VERSION &&
+      !this.isFullCheckpointCoolingDown(sessionId)
+    ) {
+      // Compact before the cap refuses a batch, while the log can still rebuild rows evicted from live.
+      return await this.compactHistoryLog(sessionId)
+    }
     return 'done'
+  }
+
+  private async compactHistoryLog(sessionId: string): Promise<'done' | 'deferred'> {
+    try {
+      const checkpoint = await this.takeSnapshotAndCheckpoint(sessionId, {
+        teardown: false,
+        requireContinuityProof: true,
+        keepLogUnlessDurable: true
+      })
+      return checkpoint.checkpoint === 'retryable' ? 'deferred' : 'done'
+    } catch (error) {
+      // The daemon may have drained records this reply lost; appending past that gap makes the log unreadable.
+      if (this.historyManager?.hasWriter(sessionId)) {
+        this.sessionsNeedingFullCheckpoint.add(sessionId)
+        this.sessionsNeedingContinuityCheckpoint.add(sessionId)
+      }
+      throw error
+    }
+  }
+
+  // The log still holds rows the live window lost, so extend it instead of replacing it.
+  private async keepHistoryLog(
+    sessionId: string,
+    take: TakePendingOutputResult & { snapshot: TerminalSnapshot }
+  ): Promise<SnapshotCheckpointResult> {
+    const drained = take.drainedRecords ?? []
+    // A snapshot take always uses a sequence number; a gap would fail every later continuity proof.
+    const records = drained.length > 0 ? drained : [{ kind: 'output' as const, data: '' }]
+    const appended = await this.historyManager?.appendIncrements(sessionId, take.seq, records)
+    let checkpoint: HistoryCheckpointResult = 'unavailable'
+    if (appended === 'needs-checkpoint' && this.historyManager) {
+      // The full log refused the drained records, so only the live snapshot can put them on disk.
+      checkpoint = await this.historyManager.checkpoint(sessionId, take.snapshot, {
+        pendingOutputSeq: take.seq
+      })
+    }
+    if (checkpoint === 'retryable') {
+      this.deferLiveCheckpoint(sessionId)
+    } else if (this.historyManager?.hasWriter(sessionId)) {
+      this.lastFullCheckpointAt.set(sessionId, Date.now())
+    }
+    return { checkpoint, snapshot: take.snapshot }
+  }
+
+  // Drained records are now on neither disk nor the log, so only the live snapshot holds them.
+  private deferLiveCheckpoint(sessionId: string): void {
+    this.sessionsNeedingFullCheckpoint.add(sessionId)
+    this.sessionsNeedingLiveCheckpoint.add(sessionId)
   }
 
   protected async takeSnapshotAndCheckpoint(
@@ -101,6 +162,7 @@ export abstract class DaemonPtyCheckpointPersistence extends DaemonPtyCheckpoint
       teardown: boolean
       forceLiveSnapshot?: boolean
       requireContinuityProof?: boolean
+      keepLogUnlessDurable?: boolean
     }
   ): Promise<SnapshotCheckpointResult> {
     const take = await this.client.request<TakePendingOutputResult | null>('takePendingOutput', {
@@ -120,6 +182,10 @@ export abstract class DaemonPtyCheckpointPersistence extends DaemonPtyCheckpoint
                 ? { requiredPreviousPendingOutputSeq: take.seq - 1 }
                 : {})
             })
+      // Every failed rebuild returns the live snapshot itself.
+      if (opts.keepLogUnlessDurable && !take.overflowed && durable === take.snapshot) {
+        return await this.keepHistoryLog(sessionId, { ...take, snapshot: take.snapshot })
+      }
       const probedCwd =
         this.probedShellCwds.get(sessionId) ??
         (!durable.cwd && !this.wslDistrosBySessionId.has(sessionId)
@@ -130,6 +196,9 @@ export abstract class DaemonPtyCheckpointPersistence extends DaemonPtyCheckpoint
         pendingOutputSeq: take.seq
       })
       if (checkpoint === 'retryable') {
+        if (opts.keepLogUnlessDurable && !take.overflowed) {
+          return await this.keepHistoryLog(sessionId, { ...take, snapshot: take.snapshot })
+        }
         this.sessionsNeedingFullCheckpoint.add(sessionId)
         this.sessionsNeedingLiveCheckpoint.add(sessionId)
         this.sessionsNeedingContinuityCheckpoint.delete(sessionId)
