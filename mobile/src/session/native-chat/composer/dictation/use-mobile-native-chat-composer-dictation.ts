@@ -9,7 +9,10 @@ import {
   registerMobileNativeChatTextDestination
 } from '../drafts/mobile-native-chat-draft-inputs'
 import { MobileNativeChatDictationPreviewContext } from './mobile-native-chat-dictation-preview-context'
-import { readMobileNativeChatBoxQuestion } from '../drafts/mobile-native-chat-draft-table'
+import {
+  mobileNativeChatDraftTakesWords,
+  readMobileNativeChatBoxQuestion
+} from '../drafts/mobile-native-chat-draft-table'
 import { setMobileNativeChatDraftText } from '../drafts/mobile-native-chat-draft-store'
 
 // Only the shared draft store needs a destination. A field with its own writer keeps none: nothing
@@ -20,7 +23,7 @@ function draftWriter(scope: string): DraftWriter {
   const destination = mobileNativeChatDraftDestination(scope)
   return (insert, question) => {
     // A retired tab's late dictation must not revive its draft.
-    if (!destination.active) {
+    if (!destination.active || !mobileNativeChatDraftTakesWords(scope, question)) {
       return false
     }
     setMobileNativeChatDraftText(destination, insert, 'edit', question)

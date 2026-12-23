@@ -196,8 +196,11 @@ export function useMobileNativeChatDrafts(args: {
       text: string,
       options?: { preserveConversationCommands?: boolean }
     ) => {
-      setMobileNativeChatDraftText(origin.draftDestination, (current) =>
-        appendReturnedDraftText(current, text, options)
+      setMobileNativeChatDraftText(
+        origin.draftDestination,
+        (current) => appendReturnedDraftText(current, text, options),
+        'set',
+        origin.draftQuestion ?? null
       )
     },
     []
