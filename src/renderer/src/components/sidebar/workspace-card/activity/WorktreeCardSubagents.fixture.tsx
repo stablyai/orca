@@ -193,7 +193,7 @@ function modelRows(mode: 'compact' | 'full', width: number) {
   const worktreeId = `fixture-subagents-models-${mode}-${width}`
   return defineFixture({
     width,
-    store: { agentActivityDisplayMode: mode },
+    store: { agentActivityDisplayMode: mode, showAgentModels: true },
     setup: () => {
       setup(worktreeId, MODEL_ROWS)()
       seedWorktreeAgentExpansionStateForTests(worktreeId, {
