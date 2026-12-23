@@ -275,8 +275,17 @@ export function buildPaneAgentFreshStartup(
     startupCommandDelivery: 'shell-ready',
     launchAgent: agent,
     ...(env && Object.keys(env).length > 0 ? { env } : {}),
-    ...(launchConfig ? { launchConfig } : {})
+    ...(launchConfig ? { launchConfig: withoutSessionBinding(launchConfig) } : {})
   }
+}
+
+/** The new session is neither the old OMP file nor a fork: a later Resume would reopen the old conversation. */
+function withoutSessionBinding({
+  ompResumeFilePath: _omp,
+  forkParentSessionId: _forkParent,
+  ...recipe
+}: SleepingAgentLaunchConfig): SleepingAgentLaunchConfig {
+  return recipe
 }
 
 function resolveAccountRestartLaunchTarget(
