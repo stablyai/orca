@@ -1,4 +1,4 @@
-import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import React, { Suspense, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
@@ -31,6 +31,8 @@ export function isWorktreeTitleTruncated(
 
 type WorktreeTitleInlineRenameProps = {
   displayName: string
+  /** The name editing starts from, when the title shows something else. */
+  renameFrom?: string
   disabled?: boolean
   showUnreadEmphasis?: boolean
   dimReadTitle?: boolean
@@ -49,6 +51,7 @@ type WorktreeTitleInlineRenameProps = {
 
 export function WorktreeTitleInlineRename({
   displayName,
+  renameFrom = displayName,
   disabled = false,
   showUnreadEmphasis = false,
   dimReadTitle = false,
@@ -146,6 +149,10 @@ export function WorktreeTitleInlineRename({
     [measureTitleTruncated, onEditingChange]
   )
 
+  // Why: a card can remount its title mid-rename (an auto-name error coming or going) and would stay stuck renaming.
+  const endEditingOnUnmount = useEffectEvent(() => setEditingMode(false))
+  useEffect(() => () => endEditingOnUnmount(), [])
+
   const openRenameEditor = useCallback(() => {
     focusBeforeEditingRef.current = document.activeElement
     setEditingMode(true)
@@ -197,7 +204,7 @@ export function WorktreeTitleInlineRename({
         data-worktree-title-inline-rename="editing"
       >
         <span className="col-start-1 row-start-1 min-w-0 truncate whitespace-pre">
-          {displayName}
+          {renameFrom}
         </span>
       </span>
     )
@@ -205,7 +212,7 @@ export function WorktreeTitleInlineRename({
     return (
       <Suspense fallback={editingFallback}>
         <WorktreeTitleInlineRenameEditor
-          displayName={displayName}
+          displayName={renameFrom}
           showUnreadEmphasis={showUnreadEmphasis}
           editingPresentation={editingPresentation}
           className={className}

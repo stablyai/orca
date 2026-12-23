@@ -17,6 +17,10 @@ const IPC_HANDLER_PREFIX =
   /Error occurred in handler for '[^']*':\s*(?:(?:[A-Za-z_$][\w$]*)?Error(?::\s*|\s*$))?/
 // Remove unwrapped main-process class names so they cannot push actionable text off the toast’s first line (#19334).
 const ERROR_CLASS_PREFIX = /^(?:[A-Za-z_$][\w$]*)?Error:\s*/
+const FOLDER_MISSING_REFUSAL = /^Folder does not exist: (.+)\. Choose an existing folder\.$/s
+const PATH_NOT_FOLDER_REFUSAL = /^Path is not a folder: (.+)\. Choose a folder instead\.$/s
+const FOLDER_INACCESSIBLE_REFUSAL =
+  /^Cannot access folder: (.+)\. Check its permissions and try again\.$/s
 
 /** True when the message starts with the wrapper ipcRenderer.invoke adds when a main handler throws. */
 export function isIpcInvokeRejection(message: string): boolean {
@@ -65,6 +69,11 @@ export function unwrapIpcErrorMessage(
         'projectSetup.destinationLinkUnconfirmed',
         'Could not confirm the folder link on the destination host.'
       )
+    case 'Could not confirm the project identity on the source host.':
+      return t(
+        'projectSetup.sourceIdentityUnconfirmed',
+        'Could not confirm the project identity on the source host.'
+      )
     case 'The destination was added, but the source link could not be confirmed. Reconnect the source and retry this setup.':
       return t(
         'projectSetup.sourceLinkUnconfirmed',
@@ -76,6 +85,30 @@ export function unwrapIpcErrorMessage(
         'Update Orca on this host to link folder projects.'
       )
     default: {
+      const missingFolder = FOLDER_MISSING_REFUSAL.exec(unwrapped)
+      if (missingFolder) {
+        return t(
+          'projectSetup.folderDoesNotExist',
+          'Folder does not exist: {{path}}. Choose an existing folder.',
+          { path: missingFolder[1] }
+        )
+      }
+      const notFolder = PATH_NOT_FOLDER_REFUSAL.exec(unwrapped)
+      if (notFolder) {
+        return t(
+          'projectSetup.pathNotFolder',
+          'Path is not a folder: {{path}}. Choose a folder instead.',
+          { path: notFolder[1] }
+        )
+      }
+      const inaccessible = FOLDER_INACCESSIBLE_REFUSAL.exec(unwrapped)
+      if (inaccessible) {
+        return t(
+          'projectSetup.folderInaccessible',
+          'Cannot access folder: {{path}}. Check its permissions and try again.',
+          { path: inaccessible[1] }
+        )
+      }
       // Main's offline-bridge refusal is English text (the IPC contract); show the locale's copy.
       const offline = wslBridgeOfflineRefusal(unwrapped)
       if (offline?.driveProject) {

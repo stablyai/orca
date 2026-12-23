@@ -104,6 +104,8 @@ export const BotChats = lazyZodSchema(() =>
   z.object({
     botId: OptionalString,
     callerSessionId: OptionalString,
+    /** The CLI lists conversations. Mention pickers also need reachable workers. */
+    excludeWorkers: OptionalBoolean,
     /** Closed chats too. */
     all: OptionalBoolean
   })
@@ -176,6 +178,7 @@ export type BotHostUpdates = Omit<BotUpdateParams['updates'], 'setupEdit'> &
     | 'itemsCleared'
     | 'itemActivityMarks'
     | 'shares'
+    | 'slackPending'
   > & {
     /** Host-only: a wait of this bot's was cancelled. */
     cancelledWait?: BotCancelledWait

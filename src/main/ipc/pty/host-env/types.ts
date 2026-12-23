@@ -47,6 +47,8 @@ export type BuildPtyHostEnvOptions = {
 }
 
 export type CodexHomeLaunchContext = {
+  assertHome?: (home: string | null) => void | Promise<void>
+  reusePreparedLaunch?: boolean
   unavailableManagedHomePath?: string
   launchesCodex?: boolean
   /** False skips the 30-min Windows elevated-sandbox marker poll when launching a non-Codex chat. */

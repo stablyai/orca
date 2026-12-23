@@ -92,6 +92,8 @@ export type GitHubWorkItemDetails = {
   // Main lacks Orca Repo.id; renderer stamps it when storing details.
   item: Omit<GitHubWorkItem, 'repoId'>
   body: string
+  /** True when the description could not be read, so `body` is not known to be empty. */
+  bodyUnavailable?: boolean
   bodyImageUrls?: Record<string, string>
   comments: PRComment[]
   /** Issue-only provider activity such as assignment, references, project moves, and state changes. */
@@ -132,5 +134,21 @@ export type ListWorkItemsResult<T> = {
   }
   /** Present only when requested upstream was missing and origin was used; renderer shows a once-per-session toast.
    * Optional literal true preserves legacy consumers and forbids erroneous explicit false writes. */
+  issueSourceFellBack?: true
+}
+
+export const GITHUB_WORK_ITEMS_BATCH_MAX = 4
+
+export type ListWorkItemsBatchEntry<T> = {
+  items: T[]
+  errors?: ListWorkItemsResult<T>['errors']
+  /** Set when this query threw while a sibling query in the same batch succeeded. */
+  error?: string
+}
+
+/** Multiple queries against one repo in one RPC, sharing remote resolution and one operation slot. */
+export type ListWorkItemsBatchResult<T> = {
+  results: ListWorkItemsBatchEntry<T>[]
+  sources: ListWorkItemsResult<T>['sources']
   issueSourceFellBack?: true
 }

@@ -109,6 +109,7 @@ export function runWorktreeDeleteWithToast(
             }),
           worktreeId,
           executionHostId: target.executionHostId,
+          dismissWhenRowRemoved: true,
           worktreeName,
           nestedRemovalTarget: route ? target : undefined,
           onNestedDeleted: () => options.onForceDeleted?.(target),
