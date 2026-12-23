@@ -9,11 +9,11 @@ private final class InteractiveKeyboardDismissScrollView: UIScrollView {
     if g === panGestureRecognizer, let shouldBeginPan { return shouldBeginPan(panGestureRecognizer) }
     return super.gestureRecognizerShouldBegin(g)
   }
-  /// Where the finger came down: UIKit can ask whether to begin while translation and velocity are both still zero.
-  private(set) var touchDown = CGPoint.zero
+  /// Where the one finger came down, nil once a second joins: UIKit can ask to begin while translation and velocity are still zero.
+  private(set) var touchDown: CGPoint?
   @objc(gestureRecognizer:shouldReceiveTouch:)
   func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-    if g === panGestureRecognizer, g.numberOfTouches == 0 { touchDown = touch.location(in: g.view) }
+    if g === panGestureRecognizer { touchDown = g.numberOfTouches == 0 ? touch.location(in: g.view) : nil }
     return true
   }
   @objc(gestureRecognizer:shouldRecognizeSimultaneouslyWithGestureRecognizer:)
@@ -129,7 +129,8 @@ final class MobileWebShellInteractiveKeyboardDismiss: NSObject {
     guard let hostView, let z = dismissZone, currentKeyboardOverlap() > 0, pan.numberOfTouches == 1 else { return false }
     // The zone is in page px, which match the view's only while the page isn't pinched larger.
     guard let webView, webView.scrollView.zoomScale <= 1.01 else { return false }
-    let start = helperScrollView.touchDown, now = pan.location(in: hostView)
+    guard let start = helperScrollView.touchDown else { return false }
+    let now = pan.location(in: hostView)
     return now.y - start.y > abs(now.x - start.x) && start.y < z.startBottom
       && start.x > Self.backEdgeExclusionPx && start.x >= z.startLeft && start.x <= z.startRight
   }
