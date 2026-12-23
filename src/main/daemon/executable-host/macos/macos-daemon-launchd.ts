@@ -28,7 +28,7 @@ import { discoverRetiredMacPrimary, RetiredMacPrimaryBlockedError } from './maco
 import { recoverBlockingMacDaemonJob } from './macos-daemon-slot-recovery'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import { startBunAotHelperHealthProbe } from '../../../runtime/bun-aot-runtime-health'
-import { killUnreadyMacDaemonJob } from './macos-unready-daemon-job'
+import { killUnreadyMacDaemonJob, removeUnreadyMacDaemonPidFile } from './macos-unready-daemon-job'
 
 const BOOTSTRAP_TIMEOUT_MS = 10_000
 const STARTUP_TIMEOUT_MS = 15_000
@@ -136,6 +136,9 @@ export async function launchMacDaemonJob(
     if (!(await jobState.releaseMacDaemonJob(service, releaseWaitMs, undefined, neverRunWaitMs))) {
       const base = error instanceof Error ? error.message : String(error)
       throw new Error(`macOS launchd abandon failed (${reason}): ${base}`, { cause: error })
+    }
+    if (isBunAot) {
+      await removeUnreadyMacDaemonPidFile(options.pidPath, options.launchNonce)
     }
     macBundle.releaseMacDaemonCopy(bundle.directory)
     void bundleRetire.retireUnusedMacDaemonCopy(bundle.directory)

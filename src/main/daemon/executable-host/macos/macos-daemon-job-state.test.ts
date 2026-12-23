@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type * as TimersPromises from 'node:timers/promises'
@@ -227,6 +227,7 @@ describe('on macOS', () => {
       ]
         .map((line) => `\t\t${line}\n`)
         .join('')}\t}\n`
+      await writeFile(getDaemonPidPath(directory), JSON.stringify(owner))
       const startedAt = Date.now()
       const result = await launch(
         () => (killed ? EXITED : hungJob),
@@ -236,6 +237,7 @@ describe('on macOS', () => {
       expect(result.kind).toBe('launched')
       expect(runtimes).toEqual(['bun-aot', 'node'])
       expect(kill.mock.calls).toEqual([[4242, 'SIGKILL']])
+      await expect(readFile(getDaemonPidPath(directory))).rejects.toThrow('ENOENT')
       expect(callsTo('bootout')).toHaveLength(1)
       expect(callsTo('bootstrap')).toHaveLength(2)
       expect(nodeOwner.launchNonce).not.toBe(owner.launchNonce)

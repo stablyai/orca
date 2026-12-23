@@ -42,9 +42,9 @@ export function codeIdentity(pid: number): Record<string, string | undefined> {
 export function memoryMb(pid: number): { footprint: number; rss: number } {
   const summary = run('sudo', ['/usr/bin/vmmap', '--summary', String(pid)])
   const match = /^Physical footprint:\s+([\d.]+)([KMG])/m.exec(summary)
-  const scale = { K: 1 / 1024, M: 1, G: 1024 }
+  const scale: Record<string, number> = { K: 1 / 1024, M: 1, G: 1024 }
   return {
-    footprint: match ? Number(match[1]) * scale[match[2] as keyof typeof scale] : Number.NaN,
+    footprint: match ? Number(match[1]) * scale[match[2]] : Number.NaN,
     rss: Number(run('/bin/ps', ['-o', 'rss=', '-p', String(pid)])) / 1024
   }
 }
