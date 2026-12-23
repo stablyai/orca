@@ -190,7 +190,7 @@ function replayParkedWorktreeResumeSweep(
   // Drop park-time skipClaimKeys; an in-place wake that failed since parking must remain resumable.
   resumeSleepingAgentSessionsForWorktree(worktreeId, {
     ...(options?.onSessionLaunched
-      ? { onSessionLaunched: options.onSessionLaunched, wakeRecords: options.wakeRecords }
+      ? { onSessionLaunched: options.onSessionLaunched, matchesWake: options.matchesWake }
       : {}),
     ...(isActive ? {} : { suppressNavigation: true })
   })
