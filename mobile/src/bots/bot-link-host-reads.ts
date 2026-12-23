@@ -67,14 +67,9 @@ export async function readBotLinkComputerAnswers(
           }
           // A relay's catalog may still name the previous process after a restart.
           entry.runtimeId = entry.answer.listedRuntimeId
-          if (entry.executionHost === LOCAL_EXECUTION_HOST_ID) {
-            continue
-          }
           const id = entry.answer.listedInstallationId
           entry.installationId ??= id ?? undefined
-          if (entry.installationId) {
-            entry.installationEpoch = entry.answer.listedEpoch
-          }
+          entry.installationEpoch = entry.installationId ? entry.answer.listedEpoch : undefined
           if (id && id !== entry.installationId) {
             entry.answer = { kind: 'unreadable' }
           }
@@ -171,12 +166,9 @@ export function botLinkComputerIndex(entries: BotLinkComputerAnswer[]) {
   for (const entry of entries) {
     const id = entry.installationId
     if (id) {
-      const group = byInstallation.get(id)
-      if (group) {
-        group.push(entry)
-      } else {
-        byInstallation.set(id, [entry])
-      }
+      const group = byInstallation.get(id) ?? []
+      group.push(entry)
+      byInstallation.set(id, group)
     }
   }
   const computers = new Map(entries.map((entry) => [entry.key, entry]))
@@ -256,14 +248,15 @@ export function liveAlternate(
   { computers, clientFor }: Pick<BotLinkHostAnswers, 'computers' | 'clientFor'>,
   botId?: string
 ) {
-  if (!computer.installationId) {
+  const route = botLinkRoute(computer)
+  if (!route) {
     return
   }
   let fallback: BotLinkComputerAnswer | undefined
   for (const entry of computers.values()) {
     if (
       entry !== computer &&
-      botLinkRoute(entry) === botLinkRoute(computer) &&
+      botLinkRoute(entry) === route &&
       entry.answer.kind === 'bots' &&
       clientFor(entry.pairedHostId)?.getState() === 'connected'
     ) {
@@ -278,14 +271,10 @@ export function liveAlternate(
 
 export function liveBotMatch(match: BotLinkMatch, routes: BotLinkHostAnswers): BotLinkMatch {
   const computer = routes.computers.get(match.hostId)
-  if (computer && routes.clientFor(computer.pairedHostId)?.getState() !== 'connected') {
-    const other = liveAlternate(computer, routes, match.bot.id)
-    if (other?.answer.kind === 'bots') {
-      const bot = other.answer.bots.find((candidate) => candidate.id === match.bot.id)
-      if (bot) {
-        return { hostId: other.key, bot }
-      }
-    }
+  if (!computer || routes.clientFor(computer.pairedHostId)?.getState() === 'connected') {
+    return match
   }
-  return match
+  const other = liveAlternate(computer, routes, match.bot.id)
+  const bot = other?.answer.kind === 'bots' && other.answer.bots.find((b) => b.id === match.bot.id)
+  return other && bot ? { hostId: other.key, bot } : match
 }

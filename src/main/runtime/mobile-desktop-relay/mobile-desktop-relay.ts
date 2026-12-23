@@ -100,11 +100,13 @@ export class MobileDesktopRelay {
       }
     } catch (error) {
       const refusal = relayError(error, 'The server connection was reset.')
-      phone.reply(failure(request.id, refusal.code, refusal.message), request.method)
-      return
+      return phone.reply(failure(request.id, refusal.code, refusal.message, true), request.method)
     }
     if (!this.binaryLanes.claim(link, request)) {
       return
+    }
+    if (request.method === 'bots.access.redeem') {
+      link.pendingRedemptions.add(request.id)
     }
     link.replies.noteForwarded(request.id, {
       method: request.method,
@@ -155,6 +157,9 @@ export class MobileDesktopRelay {
             timeoutMs: RELAY_CONNECT_TIMEOUT_MS
           })
           if (preflightFrame === null || !this.isCurrent(link) || pendingGeneration?.canceled) {
+            if (this.isCurrent(link)) {
+              link.pendingRedemptions.delete(request.id)
+            }
             return this.binaryLanes.release(link, request.id)
           }
           outgoing = preflightFrame
@@ -163,7 +168,9 @@ export class MobileDesktopRelay {
             link.pendingGenerations.clear(pendingGeneration)
           }
         }
-        if (!socket.send(outgoing)) {
+        if (socket.send(outgoing)) {
+          link.pendingRedemptions.delete(request.id)
+        } else {
           this.endLink(link, unavailable('The server connection could not take the request.'))
         }
       },
@@ -310,11 +317,6 @@ export class MobileDesktopRelay {
       ({ socket }) => socket.close(),
       () => {}
     )
-    const openRequestIds = link.replies.takeOpenRequestIds()
-    if (error) {
-      for (const id of openRequestIds) {
-        link.phone.reply(failure(id, error.code, error.message))
-      }
-    }
+    link.endRequests(error)
   }
 }

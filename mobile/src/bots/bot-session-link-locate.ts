@@ -144,12 +144,18 @@ function locateOnComputers(
             if (!serving.includes(BOTS_SESSION_LINKS_RUNTIME_CAPABILITY)) {
               return { kind: 'update-needed', home, servingHost: true }
             }
-            const capabilities = readProbedHostStatus(await readHostStatusReply(client, options))
-              ?.status?.capabilities
+            const { capabilities, hostDescriptor, runtimeId } =
+              readProbedHostStatus(await readHostStatusReply(client, options))?.status ?? {}
             if (!current()) {
               return null
             }
-            if (!capabilities) {
+            const install = hostDescriptor?.installationId
+            const checkRuntime = computer.separateRuntime || (computer.installationId && !install)
+            if (
+              !capabilities ||
+              (install && computer.installationId && install !== computer.installationId) ||
+              (checkRuntime && computer.runtimeId && runtimeId !== computer.runtimeId)
+            ) {
               return { kind: 'failed', home }
             }
             if (!capabilities.includes(BOTS_SESSION_LINKS_RUNTIME_CAPABILITY)) {

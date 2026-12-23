@@ -779,6 +779,13 @@
     "count": 1
   },
   {
+    "filePath": "mobile/src/bots/bot-access-request-redeem.ts",
+    "kind": "error-message",
+    "text": "Bot link redemption not confirmed",
+    "dynamic": false,
+    "count": 1
+  },
+  {
     "filePath": "mobile/src/bots/bot-link-connection-read.ts",
     "kind": "error-message",
     "text": "Bot link host is unreachable",

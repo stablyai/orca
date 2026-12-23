@@ -220,12 +220,13 @@ export async function readHostBots(
     const status = decodeHostStatusReply(statusReply)?.status
     const verifiedInstall =
       status?.hostDescriptor?.installationId ?? relayInstall(feed, exec) ?? null
-    if (options && status?.runtimeId) {
-      read.listedRuntimeId = status.runtimeId
+    const listedEpoch = botListEpoch(client, exec, feed)
+    if (options?.signal) {
+      read.listedRuntimeId = status?.runtimeId
+      read.listedInstallationId = verifiedInstall
+      read.listedEpoch = listedEpoch
     }
-    read.listedInstallationId = verifiedInstall
-    read.listedEpoch = botListEpoch(client, exec, feed)
-    publishHostBots(key, read, source, verifiedInstall, read.listedEpoch)
+    publishHostBots(key, read, source, verifiedInstall, listedEpoch)
     noteListedBots(client, key, read.bots)
     return read
   } catch {

@@ -164,7 +164,8 @@ export function connectMobileRelayRpcSession(args: {
         resolvePostConnectRequestTimeout(budget, requestTimeoutMs),
         false,
         options?.envelope,
-        options?.signal
+        options?.signal,
+        options?.onFrameRefused
       )
     },
     subscribe: (method, params, listener, options) =>
@@ -242,9 +243,11 @@ export function connectMobileRelayRpcSession(args: {
     timeoutMs = requestTimeoutMs,
     beforeConnected = false,
     envelope?: RpcEnvelopeFields,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    onFrameRefused?: () => void
   ): Promise<RpcResponse> {
     if (closed || (!beforeConnected && state !== 'connected')) {
+      onFrameRefused?.()
       return Promise.reject(new Error('relay session not connected'))
     }
     const id = pending.nextId()
@@ -258,6 +261,7 @@ export function connectMobileRelayRpcSession(args: {
       if (!sendFrame({ id, method, params, envelope }, beforeConnected)) {
         clearTimeout(timer)
         pending.drop(id)
+        onFrameRefused?.()
         return reject(new Error('relay E2EE channel not ready'))
       }
       pending.markWritten(id)

@@ -85,6 +85,8 @@ export async function openMobileStructuredSession(args: {
     }
     return reply
   }
+  const write = <T>(request: (options: SendRequestOptions) => Promise<T>) =>
+    stage(request, args.onBeforeWrite)
   const openMemberRoom = async (sessionId: string) => {
     try {
       const reply = await stage((options) => groupList.request(args.client, undefined, options))
@@ -168,21 +170,19 @@ export async function openMobileStructuredSession(args: {
           code: 'structured_agent_session_unsupported'
         })
       }
-      const reply = await stage(
-        (options) =>
-          sessionTabActivate.request(
-            args.client,
-            {
-              worktree: `id:${target.worktreeId}`,
-              tabId: tab.id,
-              navigation: 'caller',
-              notifyClients: false,
-              intent: 'user',
-              ...(args.botLinkTarget ? { botLinkTarget: args.botLinkTarget } : {})
-            },
-            options
-          ),
-        args.onBeforeWrite
+      const reply = await write((options) =>
+        sessionTabActivate.request(
+          args.client,
+          {
+            worktree: `id:${target.worktreeId}`,
+            tabId: tab.id,
+            navigation: 'caller',
+            notifyClients: false,
+            intent: 'user',
+            ...(args.botLinkTarget ? { botLinkTarget: args.botLinkTarget } : {})
+          },
+          options
+        )
       )
       if (!reply.ok) {
         throw Object.assign(new Error('Activation refused'), reply.error)
@@ -193,18 +193,16 @@ export async function openMobileStructuredSession(args: {
       if (target.agent && !isStructuredAgentId(target.agent)) {
         return { reason: 'unsupported', beforeEffects: true }
       }
-      const reply = await stage(
-        (options) =>
-          structuredOpenReveal.request(
-            args.client,
-            {
-              sessionId: target.sessionId,
-              navigation: 'caller',
-              ...(args.botLinkTarget ? { botLinkTarget: args.botLinkTarget } : {})
-            },
-            options
-          ),
-        args.onBeforeWrite
+      const reply = await write((options) =>
+        structuredOpenReveal.request(
+          args.client,
+          {
+            sessionId: target.sessionId,
+            navigation: 'caller',
+            ...(args.botLinkTarget ? { botLinkTarget: args.botLinkTarget } : {})
+          },
+          options
+        )
       )
       if (!reply.ok) {
         return structuredSessionOpenFailure(reply.error)
