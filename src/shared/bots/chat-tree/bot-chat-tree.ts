@@ -34,6 +34,8 @@ export type BotChatTreeWorker = {
   waitsOnBackground?: true
   /** An open Dispatch whose agent finished its turn. Absent on older hosts. */
   idle?: true
+  /** A settled Dispatch whose worker is busy again: nothing to stop. Absent on older hosts. */
+  followUp?: true
   /** Stop and open go through it; absent for a handed-over agent. */
   dispatchId?: string
   /** `runtime:<id>` when the workspace runs on another paired computer. */

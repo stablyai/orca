@@ -21,6 +21,7 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { BotBackgroundRuns } from '../automations/bot-background-run-records'
 import { buildBotChatBase, orderedBaseChats, readBotChatInputs } from './bot-chat-tree-base'
 import { workerRecordDispatchIds } from '../work/bot-chat-dispatches'
+import { withFollowUps } from './bot-chat-follow-ups'
 import { createBotChatTreeIndex, type BotChatTreeIndex } from './bot-chat-tree-index'
 import { withFoldableRuns } from '../chats/bot-chat-foldable-runs'
 import { overlayBotChats } from './bot-chat-tree-overlay'
@@ -169,10 +170,19 @@ export async function readBotChatTreeParts(
     homeOfChat && ((chatId) => homeOfChat(bot, chatId))
   )
   // A deleted chat's worker row could open nothing; the workspace it ran in stays where it was.
-  const placed = everyPlaced.filter(
+  const kept = everyPlaced.filter(
     ({ dispatch }) => !(dispatch.workerSessionId && host.chatDeleted?.(dispatch.workerSessionId))
   )
-  const { shown: shownChats, hidden: workerChats } = partitionWorkerChats(chats, placed, build)
+  const { shown: shownChats, hidden: workerChats } = partitionWorkerChats(chats, kept, build)
+  const placed = withFollowUps(kept, {
+    chats,
+    shownChatIds: new Set(shownChats.map((chat) => chat.chatId)),
+    rowByPaneKey,
+    store,
+    db: host.db,
+    rootOf,
+    homeOf: homeOfChat && ((chatId) => homeOfChat(bot, chatId))
+  })
   const page =
     params.chatId !== undefined
       ? {

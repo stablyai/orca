@@ -210,7 +210,7 @@ export function BotChatTreeWorkerRow({
       coordinator={bot.name}
       workspaceId={worktreeId ?? null}
       worker={null}
-      canStop={running && Boolean(dispatchId)}
+      canStop={running && !worker.followUp && Boolean(dispatchId)}
       target={botTarget(bot)}
       agent={worker.agent}
       summary={worker.summary}

@@ -18,6 +18,9 @@ import {
   type BotChatHostFacts,
   type BotChatHostTree
 } from './bot-chat-tree-homes'
+import { followUpRow, type BotChatTreeDispatch } from './bot-chat-tree-dispatch'
+
+export type { BotChatTreeDispatch }
 import { CHAT_TREE_CAPS, type BotChatTreeChat, type BotChatTreeWorker } from './bot-chat-tree'
 import {
   botDispatchWorkspaceChatsByHost,
@@ -41,35 +44,6 @@ export {
   type BotChatHostFacts,
   type BotChatHostTree
 } from './bot-chat-tree-homes'
-
-/** One of the bot's Dispatches, with the root chat its creator chain leads to (null: none). */
-export type BotChatTreeDispatch = {
-  id: string
-  chatId: string | null
-  settled: boolean
-  failed: boolean
-  /** Settled: when; else when it started. */
-  at: number
-  /** When it started, settled or not. */
-  startedAt?: number
-  /** Settled with no completion time on record (an early failure writer left it out): `at` is then
-   *  when it was created, which orders it but dates nothing. */
-  undated?: true
-  worktreeId: string | null
-  /** Its Task's title, for search; absent when the host read none. */
-  title?: string
-  /** The paired server that runs it as its own; this host keeps no worker record for it. */
-  serverEnvironmentId?: string
-  /** The paired host running a federated dispatch whose worker record lives here. */
-  hostEnvironmentId?: string
-  /** The agent that server named for it. */
-  agent?: string
-  /** The chat session its worker runs in, when one does. */
-  workerSessionId?: string
-  /** The pane its worker runs in: all that names a terminal worker. */
-  workerPaneKey?: string
-  reassigned?: true
-}
 
 /** A row that is not a Dispatch of the bot's: a handed-over agent or a terminal-only automation run. */
 export type BotChatTreeExtra = {
@@ -131,7 +105,7 @@ function refsByChat(
       continue
     }
     const chat = refs(entry.chatId)
-    if (entry.dispatch.settled) {
+    if (entry.dispatch.settled && !entry.dispatch.followUp) {
       chat.finished.push({
         key: `worker:${entry.dispatch.id}`,
         at: entry.dispatch.at,
@@ -207,8 +181,17 @@ function workerState(worker: OrchestrationSessionWorker): BotChatTreeWorker['sta
   return state === 'blocked' || state === 'waiting' ? 'needs-you' : 'running'
 }
 
-/** A Dispatch's row; a record that could not be read still shows, so the totals stay true. */
 export function botChatTreeDispatchWorker(
+  placed: BotChatTreePlaced,
+  worker: OrchestrationSessionWorker | undefined
+): BotChatTreeWorker {
+  const row = dispatchRow(placed, worker)
+  const { followUp } = placed.dispatch
+  return followUp ? followUpRow(row, followUp) : row
+}
+
+/** A Dispatch's row; a record that could not be read still shows, so the totals stay true. */
+function dispatchRow(
   { dispatch, note }: BotChatTreePlaced,
   worker: OrchestrationSessionWorker | undefined
 ): BotChatTreeWorker {
