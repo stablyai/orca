@@ -479,6 +479,26 @@ describe('buildBotSidebarTree with a paired server’s workspace', () => {
     expect([...view.lineStartedAt]).toEqual([[`runtime:env-paired\0${pairedRow.id}`, 5]])
   })
 
+  it('never lets a card that is not on screen stand for a worker', () => {
+    const view = (startedByFold: 'open' | undefined, extra: BotChatTreeChat[]) =>
+      buildBotSidebarTree({
+        chats: [chat('starter', true, ['shared']), chat('other', true, []), ...extra],
+        workspaces: [{ id: 'shared' }],
+        workspaceChats: { shared: 'other' },
+        foldOf: (chatId) => (chatId === 'starter' ? 'open' : startedByFold),
+        stepsOf: () => 0,
+        activeLineId: null,
+        liveWork: { isOwn: () => true, childrenOf: () => [] }
+      })
+    const rows = (tree: ReturnType<typeof view>) => tree.chats[0].workers.map((w) => w.key)
+    expect(rows(view('open', []))).toEqual([])
+    expect(rows(view(undefined, []))).toEqual(['shared'])
+    // A second live worker there, from a chat with no row, ends the line's one-worker stand-in.
+    const unlisted = view('open', [chat('unlisted', false, ['shared'])])
+    expect(rows(unlisted)).toEqual(['shared'])
+    expect(unlisted.lineStartedAt.size).toBe(0)
+  })
+
   it('lists a worker workspace that a paired server runs under the chat that started it', () => {
     const read = buildBotChatTree({
       chats: [

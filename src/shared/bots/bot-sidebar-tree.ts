@@ -127,25 +127,33 @@ export function buildBotSidebarTree<T extends BotSidebarWorkspaceLike>(
     'activeLine' in input
       ? (line: T) => line === input.activeLine
       : (line: T) => line.id === input.activeLineId
-  const drawn = new Set<string>()
-  if (liveWork) {
+  const listed = new Set(groups.flatMap((group) => group.workspaces.map((line) => line.id)))
+  const isOpen = (chatId: string): boolean => input.foldOf(chatId) === 'open'
+  const homeOpen = groups.some((group) => group.chat.origin === 'home' && isOpen(group.chat.chatId))
+  const stray = input.workspaces.filter(
+    (line) => isActiveLine(line) && (!listed.has(line.id) || (moved(line) && !homeOpen))
+  )
+  const cardKeys = (lines: readonly T[]): Set<string> => {
+    const keys = new Set<string>()
     const visit = (line: T): void => {
       const key = botWorkspaceHostKey(workspaceHostKey(line), line.id)
-      if (!drawn.has(key)) {
-        drawn.add(key)
+      if (liveWork && !keys.has(key)) {
+        keys.add(key)
         liveWork.childrenOf(line).forEach(visit)
       }
     }
-    for (const group of groups) {
-      group.workspaces.forEach(visit)
-    }
-    // An active workspace outside the groups still appears as a stray.
-    for (const line of input.workspaces) {
-      if (isActiveLine(line)) {
-        visit(line)
-      }
-    }
+    lines.forEach(visit)
+    return keys
   }
+  const drawn = cardKeys([
+    ...groups.flatMap((group) => group.workspaces),
+    ...input.workspaces.filter(isActiveLine)
+  ])
+  // Only these cards are mounted; a folded chat's are not.
+  const onScreen = cardKeys([
+    ...groups.flatMap((group) => (isOpen(group.chat.chatId) ? group.workspaces : [])),
+    ...stray
+  ])
   const lineKey = (worker: BotChatTreeWorker): string | undefined => {
     const id = worker.worktreeId ?? worker.placedWorktreeId
     const host = botRuntimeHostToViewer(worker.hostId ?? LOCAL_EXECUTION_HOST_ID, botHostId)
@@ -155,7 +163,7 @@ export function buildBotSidebarTree<T extends BotSidebarWorkspaceLike>(
     worker.state === 'needs-you' || botChatTreeWorkerIsWorking(worker)
   // A line stands for a worker only when it is that workspace's one live worker.
   const inLine = new Map<string, BotChatTreeWorker[]>()
-  for (const { chat } of liveWork ? groups : []) {
+  for (const chat of liveWork ? input.chats : []) {
     for (const worker of chat.running.filter(isLive)) {
       const key = lineKey(worker)
       if (key !== undefined && drawn.has(key)) {
@@ -169,13 +177,15 @@ export function buildBotSidebarTree<T extends BotSidebarWorkspaceLike>(
       lineStartedAt.set(key, worker.startedAt)
     }
   }
-  const covered = (worker: BotChatTreeWorker): boolean => {
+  // A chat's own cards fold with its workers, so they cover even while folded.
+  const covered = (worker: BotChatTreeWorker, own: ReadonlySet<string>): boolean => {
     const key = lineKey(worker)
-    return key !== undefined && lineStartedAt.has(key)
+    return key !== undefined && lineStartedAt.has(key) && (own.has(key) || onScreen.has(key))
   }
   const chats = groups.map(({ chat, workspaces }): BotSidebarChatView<T> => {
+    const own = cardKeys(workspaces)
     const workers = liveWork
-      ? chat.running.filter((worker) => isLive(worker) && !covered(worker))
+      ? chat.running.filter((worker) => isLive(worker) && !covered(worker, own))
       : []
     const foldable = workspaces.length > 0 || workers.length > 0
     const open = foldable && input.foldOf(chat.chatId) === 'open'
@@ -200,8 +210,6 @@ export function buildBotSidebarTree<T extends BotSidebarWorkspaceLike>(
       steps
     }
   })
-  const listed = new Set(groups.flatMap((group) => group.workspaces.map((line) => line.id)))
-  const homeOpen = chats.some((view) => view.chat.origin === 'home' && view.open)
   const notes = botSidebarLineNotes(input.chats)
   for (const line of input.workspaces) {
     if (listed.has(line.id) && moved(line) && !notes.has(line.id)) {
@@ -210,9 +218,7 @@ export function buildBotSidebarTree<T extends BotSidebarWorkspaceLike>(
   }
   return {
     chats,
-    stray: input.workspaces.filter(
-      (line) => isActiveLine(line) && (!listed.has(line.id) || (moved(line) && !homeOpen))
-    ),
+    stray,
     notes,
     lineStartedAt
   }
