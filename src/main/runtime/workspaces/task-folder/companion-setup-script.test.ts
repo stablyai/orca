@@ -36,7 +36,9 @@ describe('companion-setup-script', () => {
     const anchorRepo = { id: 'api', displayName: 'API', path: '/src/api' }
     const web = { id: 'web', displayName: 'Web', path: '/src/web' }
     const hash = hashOrcaHookTrustContent('echo web\n\n# defaultTabs[1]\necho test')
-    const resolve = (repoId: string) =>
+    const approvals = { web: { setup: { contentHash: hash, approvedAt: 1 } } }
+    let granted = true
+    const resolve = (repoId: string, hashes: string[] | 'all' = [hash]) =>
       resolveTrustedCompanionSetupSteps({
         anchorRepo,
         anchorCheckoutPath: path.join(root, 'api'),
@@ -52,11 +54,19 @@ describe('companion-setup-script', () => {
           }
         ],
         setupDecision: 'run',
-        approvals: [{ repoId, sourcePath: web.path, hashes: [hash] }],
-        getRegisteredMemberRepo: () => web
+        approvals: [{ repoId, sourcePath: web.path, hashes }],
+        getCommittedTrust: () => ({
+          repos: [anchorRepo, web],
+          trustedOrcaHooks: granted ? approvals : {}
+        })
       })
     expect((await resolve('api')).steps).toEqual([])
     expect((await resolve('web')).steps.map((step) => step.script)).toEqual(['echo web'])
+    const pending = resolve('web')
+    granted = false
+    expect((await pending).steps).toEqual([])
+    expect((await resolve('web', 'all')).steps).toEqual([])
+    granted = true
     await fs.writeFile(yaml, config.replace('echo test', 'echo changed'))
     expect(await resolve('web')).toEqual({ steps: [], unapprovedMembers: ['Web'] })
   })
@@ -92,7 +102,8 @@ describe('companion-setup-script', () => {
         }
       ],
       setupDecision: 'run',
-      approvals: []
+      approvals: [],
+      getCommittedTrust: () => ({ repos: [], trustedOrcaHooks: {} })
     })
 
     expect(result.steps).toEqual([])

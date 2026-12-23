@@ -1,8 +1,11 @@
+import { randomUUID } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-folder/task-folder-types'
 import type { WorkspaceHookOwner } from '../../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import type { CreateWorktreeArgs, SetupDecision } from '../../../../shared/worktree/create-types'
+import { isOrcaHookContentApproved } from '../../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
+import type { PersistedTrustedOrcaHooks } from '../../../../shared/workspace-setup/orca-yaml-hook-types'
 import { getSetupTrustContent } from '../../../../shared/workspace-setup/hooks/orca-hook-setup-config'
 import {
   getRepoExecutionHostId,
@@ -80,7 +83,10 @@ export async function resolveTrustedCompanionSetupSteps(args: {
   members: readonly TaskFolderMemberCheckout[]
   setupDecision: SetupDecision | undefined
   approvals?: CreateWorktreeArgs['companionSetupApprovals']
-  getRegisteredMemberRepo?: (repoId: string) => WorkspaceHookOwner | undefined
+  getCommittedTrust: () => {
+    repos: readonly WorkspaceHookOwner[]
+    trustedOrcaHooks: PersistedTrustedOrcaHooks
+  }
 }): Promise<ResolveCompanionSetupResult> {
   if (args.setupDecision === 'skip') {
     return { steps: [] }
@@ -98,11 +104,27 @@ export async function resolveTrustedCompanionSetupSteps(args: {
   const skippedByPolicy: string[] = []
   const steps: CompanionSetupStep[] = []
 
+  const candidates: { member: TaskFolderMemberCheckout; script: string; hash: string }[] = []
   for (const member of args.members) {
     if (member.kind !== 'git' || path.resolve(member.checkoutPath) === normalizedAnchor) {
       continue
     }
-    const registeredRepo = member.repoId ? args.getRegisteredMemberRepo?.(member.repoId) : undefined
+    const hooks = await readCompanionHooks(member.checkoutPath)
+    const script = hooks?.scripts?.setup?.trim()
+    if (hooks && script) {
+      candidates.push({
+        member,
+        script,
+        hash: hashOrcaHookTrustContent(getSetupTrustContent(hooks))
+      })
+    }
+  }
+
+  // Grants may have been revoked while the checkout and its hooks were loading.
+  const { repos, trustedOrcaHooks } = args.getCommittedTrust()
+  for (const { member, script, hash } of candidates) {
+    const matches = repos.filter((repo) => repo.id === member.repoId)
+    const registeredRepo = matches.length === 1 ? matches[0] : undefined
     if (registeredRepo) {
       const memberPolicy = resolveHookCommandSourcePolicy(
         registeredRepo.hookSettings?.commandSourcePolicy,
@@ -113,25 +135,19 @@ export async function resolveTrustedCompanionSetupSteps(args: {
       }
     }
 
-    const hooks = await readCompanionHooks(member.checkoutPath)
-    const script = hooks?.scripts?.setup?.trim()
-    if (!script) {
-      continue
-    }
-
     const approval = args.approvals?.find(
       (entry) => entry.repoId === member.repoId && entry.sourcePath === member.sourcePath
     )
     if (
       !approval ||
       !registeredRepo ||
-      registeredRepo.id !== member.repoId ||
       registeredRepo.id === args.anchorRepo.id ||
       registeredRepo.path !== member.sourcePath ||
       registeredRepo.kind === 'folder' ||
       getRepoExecutionHostId(registeredRepo) !== LOCAL_EXECUTION_HOST_ID ||
-      (approval.hashes !== 'all' &&
-        !approval.hashes.includes(hashOrcaHookTrustContent(getSetupTrustContent(hooks))))
+      (approval.hashes !== 'all' && !approval.hashes.includes(hash)) ||
+      (!trustedOrcaHooks[registeredRepo.id]?.all &&
+        !isOrcaHookContentApproved(trustedOrcaHooks, registeredRepo.id, 'setup', hash))
     ) {
       unapprovedMembers.push(member.displayName)
       continue
@@ -196,7 +212,7 @@ function chainWindowsCmdSteps(
   const calls = [WINDOWS_SETUP_CHAIN_LABEL]
   const subroutines: string[] = []
   const addSubroutine = (...lines: string[]): void => {
-    const label = `:orca_setup_repo_${subroutines.length + 1}`
+    const label = `:orca_setup_repo_${randomUUID()}`
     calls.push(`call ${label}`)
     subroutines.push([label, 'setlocal', ...lines, 'goto :eof'].join('\r\n'))
   }

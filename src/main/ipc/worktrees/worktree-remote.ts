@@ -2147,70 +2147,63 @@ async function performLocalWorktreeCreate(
         : undefined
     }
     const anchorSetupScript = createdEffectiveHooks?.scripts.setup
-    const companionSetup =
-      materializedTaskFolder && !setupTrustMismatch && !lacksApproval
+    if (setupTrustMismatch || lacksApproval || (!anchorSetupScript && !materializedTaskFolder)) {
+      return
+    }
+    try {
+      if (!shouldRunSetupForCreate(repo, setupDecision)) {
+        return
+      }
+    } catch (error) {
+      console.warn(`[hooks] setup hook skipped for ${worktreePath}:`, error)
+      return
+    }
+    try {
+      const setupShell = await resolveSetupRunnerShellAsync(settings)
+      const companionSetup = materializedTaskFolder
         ? await resolveTrustedCompanionSetupSteps({
             anchorRepo: repo,
             anchorCheckoutPath: created.path,
             members: materializedTaskFolder.members,
             setupDecision,
             approvals: args.companionSetupApprovals,
-            getRegisteredMemberRepo: (memberRepoId) => store.getRepo(memberRepoId)
+            getCommittedTrust: () => ({
+              repos: store.getRepos(),
+              trustedOrcaHooks: getCommittedStoreTrustedOrcaHooks(store)
+            })
           })
         : { steps: [] }
-    if (companionSetup.unapprovedMembers?.length) {
-      companionSetupWarnings.push(
-        `Skipped unapproved orca.yaml setup for ${companionSetup.unapprovedMembers.join(', ')}. Review setup in each linked repository before running it.`
-      )
-    }
-    if (companionSetup.skippedByPolicy?.length) {
-      companionSetupWarnings.push(
-        `Setup is not automatic for ${companionSetup.skippedByPolicy.join(', ')}. Run setup in each linked repository if needed.`
-      )
-    }
-    let shouldLaunchSetup = false
-    if (
-      !setupTrustMismatch &&
-      !lacksApproval &&
-      (anchorSetupScript || companionSetup.steps.length > 0)
-    ) {
-      try {
-        shouldLaunchSetup = shouldRunSetupForCreate(repo, setupDecision)
-      } catch (error) {
-        // Target branch can add unseen hooks; skip unapproved setup without failing the existing workspace.
-        console.warn(`[hooks] setup hook skipped for ${worktreePath}:`, error)
-      }
-    }
-    if (shouldLaunchSetup) {
-      try {
-        const setupShell = await resolveSetupRunnerShellAsync(settings)
-        const setupScript = buildChainedTaskFolderSetupScript({
-          anchorRepo: repo,
-          anchorScript: anchorSetupScript,
-          companionSteps: companionSetup.steps,
-          resolveRunner: (script) =>
-            resolveSetupScriptRunner(
-              worktreePath,
-              script,
-              localWorktreeGitOptionArgs[0],
-              setupShell
-            )
-        })
-        if (!setupScript) {
-          return
-        }
-        // Main generates setup scripts without executing them; generation failure leaves the created workspace usable.
-        setup = await createSetupRunnerScript(
-          repo,
-          worktreePath,
-          setupScript,
-          localWorktreeGitOptionArgs[0],
-          setupShell,
-          createdYamlHooks?.setupAgentStartupPolicy
+      if (companionSetup.unapprovedMembers?.length) {
+        companionSetupWarnings.push(
+          `Skipped unapproved orca.yaml setup for ${companionSetup.unapprovedMembers.join(', ')}. Review setup in each linked repository before running it.`
         )
-      } catch (error) {
-        console.error(`[hooks] Failed to prepare setup runner for ${worktreePath}:`, error)
       }
+      if (companionSetup.skippedByPolicy?.length) {
+        companionSetupWarnings.push(
+          `Setup is not automatic for ${companionSetup.skippedByPolicy.join(', ')}. Run setup in each linked repository if needed.`
+        )
+      }
+      const setupScript = buildChainedTaskFolderSetupScript({
+        anchorRepo: repo,
+        anchorScript: anchorSetupScript,
+        companionSteps: companionSetup.steps,
+        resolveRunner: (script) =>
+          resolveSetupScriptRunner(worktreePath, script, localWorktreeGitOptionArgs[0], setupShell)
+      })
+      if (!setupScript) {
+        return
+      }
+      // Main generates setup scripts without executing them; generation failure leaves the created workspace usable.
+      setup = await createSetupRunnerScript(
+        repo,
+        worktreePath,
+        setupScript,
+        localWorktreeGitOptionArgs[0],
+        setupShell,
+        createdYamlHooks?.setupAgentStartupPolicy
+      )
+    } catch (error) {
+      console.error(`[hooks] Failed to prepare setup runner for ${worktreePath}:`, error)
     }
   })
 
