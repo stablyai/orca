@@ -61,7 +61,7 @@ it('keeps an active reader on its tools, checking again, while this window reads
   })
   await act(async () => reply.resolve(list('shown')))
   await act(async () => checked.resolve({ problems: { shown: { kind: 'failed', detail: 'x' } } }))
-  const { tools } = reader.result.current.view as { tools: unknown }
+  const tools = list('shown')
   reply = pending()
   checked = Promise.withResolvers()
   act(() => changed())
