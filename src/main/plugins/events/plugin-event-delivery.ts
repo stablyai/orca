@@ -11,6 +11,7 @@ import type {
   PluginWorkerEventDelivery,
   PluginWorkerHandle
 } from '../workers/parent-process/plugin-host-process-types'
+import { pluginApprovedRevision } from '../workers/worker-admission/plugin-resident-worker'
 
 /** Whether an approved worker subscribes to `event` (open panels are asked separately). */
 export function pluginWorkersWantEvent(
@@ -66,6 +67,21 @@ export function pluginEventSkipReason(
   return null
 }
 
+function sameEventWorker(plugin: ValidDiscoveredPlugin, current: ValidDiscoveredPlugin): boolean {
+  if (plugin === current) {
+    return true
+  }
+  if (pluginApprovedRevision(plugin) !== pluginApprovedRevision(current)) {
+    return false
+  }
+  // Oversized dev trees lack a content revision, but a changed manifest still restarts the worker.
+  return (
+    !plugin.isDev ||
+    plugin.devRevision != null ||
+    JSON.stringify(plugin.manifest) === JSON.stringify(current.manifest)
+  )
+}
+
 /** Reports the dispatch decision without waiting for a worker acknowledgement. */
 export async function deliverPluginEventToWorker(
   plugin: ValidDiscoveredPlugin,
@@ -73,16 +89,23 @@ export async function deliverPluginEventToWorker(
   projectedPayload: unknown,
   context: Pick<
     PluginEventDeliveryContext,
-    'ensureWorker' | 'isRuntimeApproved' | 'grantedCapabilities'
+    'plugins' | 'ensureWorker' | 'isRuntimeApproved' | 'grantedCapabilities'
   >
 ): Promise<PluginWorkerEventDelivery> {
   const handle = await context.ensureWorker(plugin)
-  const { isRuntimeApproved, grantedCapabilities } = context
-  return handle.deliverEvent(
-    event,
-    projectedPayload,
-    () => pluginEventSkipReason(plugin, event, { isRuntimeApproved, grantedCapabilities }) === null
-  )
+  const { plugins, isRuntimeApproved, grantedCapabilities } = context
+  return handle.deliverEvent(event, projectedPayload, () => {
+    // Discovery publishes the next manifest before the old worker shuts down.
+    const current = plugins().find(
+      (candidate): candidate is ValidDiscoveredPlugin =>
+        candidate.pluginKey === plugin.pluginKey && !isInvalidDiscoveredPlugin(candidate)
+    )
+    return (
+      current !== undefined &&
+      sameEventWorker(plugin, current) &&
+      pluginEventSkipReason(current, event, { isRuntimeApproved, grantedCapabilities }) === null
+    )
+  })
 }
 
 /** Delivers only to plugins whose manifest subscribes and whose grant covers the event's domain. */

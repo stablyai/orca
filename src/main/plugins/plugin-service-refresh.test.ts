@@ -12,6 +12,7 @@ import {
 } from './plugin-service.test-fixture'
 import type { PluginRuntimeDelegate } from './workers/host-api/plugin-host-service-bindings'
 import type { PluginWorkerHandle } from './workers/parent-process/plugin-host-process-types'
+import { createPluginWorkerEventWindow } from './workers/parent-process/plugin-worker-event-window'
 import type { PluginWorkerFactory } from './workers/worker-supervision/plugin-worker-startup'
 import type * as DeclarativeContentIntegrity from './artifacts/plugin-declarative-content-integrity'
 
@@ -115,20 +116,29 @@ function createFakeWorkerFactory(): {
 } {
   const deliveries: unknown[] = []
   const factory: PluginWorkerFactory = async () => {
+    let nextId = 0
+    const events = createPluginWorkerEventWindow({
+      nextId: () => nextId++,
+      timeoutMs: 1000,
+      send(id, event, payload) {
+        deliveries.push({ event, payload })
+        events.settle(id)
+      },
+      kill(reason) {
+        throw new Error(reason)
+      }
+    })
     const handle: PluginWorkerHandle = {
       commands: [],
       invokeCommand: async () => undefined,
-      deliverEvent(event, payload) {
-        deliveries.push({ event, payload })
-        return 'sent'
-      },
+      deliverEvent: events.deliver,
       requestFromPanel: async () => undefined,
       runHook: async () => undefined,
       notifyDataChanged: () => undefined,
       lastActivityAt: () => 0,
-      inFlightCount: () => 0,
-      dispose: async () => undefined,
-      kill: () => undefined,
+      inFlightCount: events.inFlightCount,
+      dispose: async () => events.clear(),
+      kill: events.clear,
       onExit: () => undefined
     }
     return handle

@@ -174,6 +174,9 @@ export async function emitPluginDevEvent(input: {
       nextSteps: [...issues, 'The host API reference lists every event payload.']
     })
   }
+  const panels = service.panelBridge.publishEvent(event, projected.data, {
+    pluginKey: plugin.pluginKey
+  })
   let worker: PluginWorkerEventDelivery = 'skipped'
   if (!reason) {
     try {
@@ -188,9 +191,6 @@ export async function emitPluginDevEvent(input: {
       throw new Error(`${plugin.pluginKey}'s worker did not start: ${message}. ${LOGS_HINT}`)
     }
   }
-  const panels = service.panelBridge.publishEvent(event, projected.data, {
-    pluginKey: plugin.pluginKey
-  })
   if (worker === 'skipped' && panels === 0) {
     const skipped = reason ?? pluginEventSkipReason(plugin, event, service.eventDelivery)
     if (skipped) {
