@@ -53,6 +53,37 @@ export function cloneSidebarDragSource(
   return clone
 }
 
+/** What the drag measured when it lifted the row, kept so nothing has to measure it again. */
+export type SidebarDragPreview = {
+  readonly preview: HTMLElement
+  /** Where the pointer holds the row. */
+  readonly offsetX: number
+  readonly offsetY: number
+  /** The row's own place and size when it was lifted. */
+  readonly left: number
+  readonly width: number
+  readonly height: number
+  readonly scale: number
+  /** The list's box, from the drag's latest own reading. */
+  listRect?: DOMRect
+}
+
+export function keepListRect(lifted: SidebarDragPreview | undefined, listRect: DOMRect): void {
+  if (lifted) {
+    lifted.listRect = listRect
+  }
+}
+
+const SIDEBAR_DRAG_PREVIEW_SCALE = 1.015
+// Keep the destination title visible while the pointer rests inside it.
+const NESTING_GRAB = { offsetX: -16, offsetY: -16 }
+
+export function sidebarDragPreviewGrab(
+  drag: Pick<SidebarDragPreview, 'preview' | 'offsetX' | 'offsetY'>
+): { readonly offsetX: number; readonly offsetY: number } {
+  return drag.preview.hasAttribute('data-worktree-sidebar-nesting') ? NESTING_GRAB : drag
+}
+
 export function updateSidebarDragPreviewPosition(args: {
   preview: HTMLElement
   pointerX: number
@@ -60,24 +91,28 @@ export function updateSidebarDragPreviewPosition(args: {
   offsetX: number
   offsetY: number
 }): void {
-  const nesting = args.preview.hasAttribute('data-worktree-sidebar-nesting')
-  // Keep the destination title visible while the pointer rests inside it.
-  const x = nesting ? args.pointerX + 16 : args.pointerX - args.offsetX
-  const y = nesting ? args.pointerY + 16 : args.pointerY - args.offsetY
-  args.preview.style.transform = `translate3d(${x}px, ${y}px, 0) scale(1.015)`
+  const grab = sidebarDragPreviewGrab(args)
+  const x = args.pointerX - grab.offsetX
+  const y = args.pointerY - grab.offsetY
+  args.preview.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${SIDEBAR_DRAG_PREVIEW_SCALE})`
 }
 
 export function createSidebarDragPreview(args: {
   sourceRow: HTMLElement
+  /** The part of the row to show, when the row is wider than what it draws. */
+  card?: HTMLElement | null
   pointerX: number
   pointerY: number
   draggedCount: number
-}): { preview: HTMLElement; offsetX: number; offsetY: number; height: number } {
-  const rect = args.sourceRow.getBoundingClientRect()
+}): SidebarDragPreview {
+  const source = args.card ?? args.sourceRow
+  const row = args.sourceRow.getBoundingClientRect()
+  const rect = source.getBoundingClientRect()
   const preview = document.createElement('div')
-  const clone = cloneSidebarDragSource(args.sourceRow)
-  const offsetX = Math.min(Math.max(args.pointerX - rect.left, 0), rect.width)
-  const offsetY = Math.min(Math.max(args.pointerY - rect.top, 0), rect.height)
+  const clone = cloneSidebarDragSource(source)
+  // Kept within the row, not the card: it can be grabbed beside its card.
+  const offsetX = Math.min(Math.max(args.pointerX, row.left), row.right) - rect.left
+  const offsetY = Math.min(Math.max(args.pointerY, row.top), row.bottom) - rect.top
 
   preview.setAttribute(POINTER_DRAG_PREVIEW_ATTR, 'true')
   preview.setAttribute('aria-hidden', 'true')
@@ -105,5 +140,13 @@ export function createSidebarDragPreview(args: {
     offsetY
   })
   document.body.appendChild(preview)
-  return { preview, offsetX, offsetY, height: rect.height }
+  return {
+    preview,
+    offsetX,
+    offsetY,
+    left: rect.left,
+    width: rect.width,
+    height: rect.height,
+    scale: SIDEBAR_DRAG_PREVIEW_SCALE
+  }
 }
