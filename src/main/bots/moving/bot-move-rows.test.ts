@@ -155,6 +155,14 @@ describe('moving a bot’s items', () => {
     expect(importBotItemRows(target, rows, rekey)).toEqual({ 1: 1 })
     // The same import again, without its drop, collides with the rows it wrote.
     expect(() => importBotItemRows(target, rows, rekey)).toThrow('bot-move-rows-conflict')
+    // Another constraint (here NOT NULL) is not a repeat and keeps its own error.
+    expect(() =>
+      importBotItemRows(
+        target,
+        { ...rows, items: [{ ...rows.items[0], title: null }] },
+        { ...rekey, newIds: { ...rekey.newIds, a: 'another-uid' } }
+      )
+    ).toThrow(/NOT NULL/)
   })
 
   it('points a reassigned item at its own reassign event', () => {

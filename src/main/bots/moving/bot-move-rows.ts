@@ -132,8 +132,9 @@ function insert(db: SyncDatabase, table: string, row: BotMoveRow, columns: Set<s
       .run(...keys.map((key) => sqlValue(row[key])))
     return Number(result.lastInsertRowid)
   } catch (error) {
-    // SQLITE_CONSTRAINT: the rows are already here (an import repeated without its drop).
-    if (((error as { errcode?: number } | null)?.errcode ?? 0) % 256 === 19) {
+    // SQLITE_CONSTRAINT_UNIQUE or _PRIMARYKEY: the rows are already here (an import repeated
+    // without its drop). Any other constraint keeps its own error.
+    if ([2067, 1555].includes((error as { errcode?: number } | null)?.errcode ?? 0)) {
       throw new Error('bot-move-rows-conflict')
     }
     throw error
