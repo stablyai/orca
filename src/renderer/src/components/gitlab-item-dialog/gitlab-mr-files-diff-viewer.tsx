@@ -343,11 +343,12 @@ function GitLabMRFilesDiffSections({
         <GitLabFileDiffFallback
           section={section}
           diff={diff}
+          onToggle={() => toggleSection(index)}
           onRetry={kind === 'read-error' ? () => retrySection(index) : undefined}
         />
       ) : null
     },
-    [fileByPath, retrySection]
+    [fileByPath, retrySection, toggleSection]
   )
 
   return (
