@@ -21,9 +21,12 @@ import {
   readTerminalTail
 } from '../output/tail/terminal-tail-read'
 import {
+  applyRestoredTerminalTailSeedToTargets,
   buildRestoredTerminalTailSeed,
+  restoredTerminalTailSeedAllowed,
   type RestoredTerminalTailSeed
 } from '../output/tail/terminal-tail-restore-seed'
+import { savedLeafScrollback } from '../../session-lifecycle/projection/saved-leaf-scrollback'
 import { loadTerminalHistoryTail } from '../../construction/lazy-runtime-terminal-io'
 import { restoredPaneStartPlan } from './restored-pane-start'
 import { readSleptAgentTerminal } from './slept-agent-terminal-read'
@@ -189,18 +192,24 @@ export abstract class OrcaRuntimeWithResolveTerminalPane extends OrcaRuntimeWith
       return labelTerminalReadSource(visibleRead)
     }
 
-    const { leaf } = this.getLiveLeafForHandle(handle)
-    const status = getTerminalState(leaf)
+    let { leaf } = this.getLiveLeafForHandle(handle)
     // Reading a saved pane with no terminal must not start its agent (#79154).
-    const saved = leaf.ptyId ? null : await this.savedPaneTail(leaf)
+    if (!leaf.ptyId && restoredTerminalTailSeedAllowed(leaf)) {
+      const saved = await this.savedPaneTail(leaf)
+      // The pane can start or be republished while its saved output loads.
+      leaf = this.getLiveLeafForHandle(handle).leaf
+      if (saved && !leaf.ptyId) {
+        applyRestoredTerminalTailSeedToTargets(null, [leaf], saved)
+      }
+    }
     const read = readTerminalTail({
       handle,
-      status,
-      previewLines: saved?.lines ?? leaf.tailBuffer,
-      completedLines: saved?.transcriptLines ?? leaf.tailTranscriptBuffer,
-      partialLine: saved?.partialLine ?? leaf.tailPartialLine,
-      completedLineCount: saved?.linesTotal ?? leaf.tailLinesTotal,
-      bufferTruncated: saved?.truncated ?? leaf.tailTruncated,
+      status: getTerminalState(leaf),
+      previewLines: leaf.tailBuffer,
+      completedLines: leaf.tailTranscriptBuffer,
+      partialLine: leaf.tailPartialLine,
+      completedLineCount: leaf.tailLinesTotal,
+      bufferTruncated: leaf.tailTruncated,
       cursor: opts.cursor,
       limit: opts.limit
     })
@@ -214,24 +223,21 @@ export abstract class OrcaRuntimeWithResolveTerminalPane extends OrcaRuntimeWith
     return labelTerminalReadSource(visibleRead)
   }
 
-  /** The output saved for a pane with no terminal; null when its leaf still holds some, or none was saved. */
+  /** The output saved for a pane with no terminal. */
   private async savedPaneTail(leaf: RuntimeLeafRecord): Promise<RestoredTerminalTailSeed | null> {
-    if (leaf.tailBuffer.length > 0 || leaf.tailPartialLine) {
-      return null
-    }
     const { sessionId } = restoredPaneStartPlan(leaf, this.storedPaneBinding(leaf))
     const history = sessionId ? await loadTerminalHistoryTail(sessionId) : null
     if (history) {
       return history
     }
     // An SSH terminal's output is saved with its layout, not in this host's history.
-    const layout = this.getWorkspaceSessionForWorktree(leaf.worktreeId)?.terminalLayoutsByTabId?.[
-      leaf.tabId
-    ]
-    const ref = layout?.scrollbackRefsByLeafId?.[leaf.leafId]
+    const { inline, ref } = savedLeafScrollback(
+      this.getWorkspaceSessionForWorktree(leaf.worktreeId),
+      leaf.tabId,
+      leaf.leafId
+    )
     const scrollback =
-      layout?.buffersByLeafId?.[leaf.leafId] ||
-      (ref && (await this.store?.readTerminalScrollbackSnapshotAsync?.(ref)))
+      inline ?? (ref && (await this.store?.readTerminalScrollbackSnapshotAsync?.(ref)))
     return scrollback ? buildRestoredTerminalTailSeed(scrollback) : null
   }
 

@@ -17,6 +17,7 @@ import {
   paneHistorySessionDir,
   paneHistorySessionId
 } from '../../../persistence/migrating-orcad-catalog/terminal-history/orcad-terminal-history-installer'
+import { savedLeafScrollback } from './saved-leaf-scrollback'
 
 const installingByDir = new Map<string, Promise<string | null>>()
 
@@ -56,8 +57,7 @@ export async function installParkedTabHistory(input: {
     if (layout?.ptyIdsByLeafId?.[leafId]) {
       continue
     }
-    const inline = localOnly?.[leafId] || layout?.buffersByLeafId?.[leafId] || null
-    const ref = inline ? null : layout?.scrollbackRefsByLeafId?.[leafId] || null
+    const { inline, ref } = savedLeafScrollback(input.session, input.tabId, leafId)
     if (inline || ref) {
       candidates.push({ leafId, inline, ref })
     }

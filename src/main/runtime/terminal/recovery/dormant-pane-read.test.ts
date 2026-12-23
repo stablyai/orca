@@ -1,5 +1,6 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { getDaemonHistoryDir } from '../../../daemon/launch/daemon-launch-paths'
+import { HistoryReader } from '../../../daemon/history/restoration/history-reader'
 import { HistoryManager } from '../../../daemon/history/storage/history-manager'
 import { mintPtySessionId } from '../../../daemon/sessions/pty-session-id'
 import { withBoundPane } from '../layout/bind-first-pane.test-fixture'
@@ -60,6 +61,7 @@ it('reads a dormant agent pane from its saved history without starting it; a sen
   const ptyId = mintPtySessionId(WORKTREE_ID)
   await saveHistory(ptyId, 'one\r\ntwo\r\n$ ')
   const { runtime, spawn, handle } = await dormantAgentPane(ptyId)
+  const replay = vi.spyOn(HistoryReader.prototype, 'detectColdRestore')
 
   expect(await runtime.readTerminal(handle)).toMatchObject({
     handle,
@@ -78,9 +80,33 @@ it('reads a dormant agent pane from its saved history without starting it; a sen
     nextCursor: '2'
   })
   expect(spawn).not.toHaveBeenCalled()
+  expect(replay).toHaveBeenCalledOnce()
+  replay.mockRestore()
 
   await runtime.sendTerminal(handle, { text: 'hi', enter: true }, { inputKind: 'driving' })
   expect(spawn).toHaveBeenCalledOnce()
+
+  // The cursor read before the send returns only what the started terminal prints.
+  runtime.onPtyData('pty-1', 'answer one\r\nanswer two\r\n', 1)
+  expect(await runtime.readTerminal(handle, { cursor: 2 })).toMatchObject({
+    status: 'running',
+    tail: ['answer one', 'answer two'],
+    nextCursor: '4'
+  })
+  expect((await runtime.readTerminal(handle)).tail).toEqual(['answer one', 'answer two'])
+})
+
+it('keeps a dormant read cursor valid when the start restores fewer lines than the read counted', async () => {
+  const ptyId = mintPtySessionId(WORKTREE_ID)
+  await saveHistory(ptyId, 'one\r\ntwo\r\n$ ')
+  const { runtime, handle } = await dormantAgentPane(ptyId)
+  const cursor = Number((await runtime.readTerminal(handle)).nextCursor)
+
+  await runtime.sendTerminal(handle, { text: 'hi', enter: true }, { inputKind: 'driving' })
+  runtime.seedTerminalRestoreTail('pty-1', { text: 'two\r\n' })
+  runtime.onPtyData('pty-1', 'answer\r\n', 1)
+
+  expect((await runtime.readTerminal(handle, { cursor })).tail).toEqual(['answer'])
 })
 
 it('reads the scrollback its layout saved when the terminal left no local history', async () => {
