@@ -69,66 +69,60 @@ describe.skipIf(process.platform !== 'win32')('measure', () => {
     vi.mocked(getForkedChildEntryPath).mockReturnValue(entry)
     vi.stubEnv('ORCA_APP_RESOURCES_PATH', ROOT)
     const runtime = join(dir, 'orca-runtime.exe')
-    const results: Record<
-      string,
-      {
-        ms: number
-        priv: number
-        wsp: number
-        ws: number
-        conPriv: number
-        conWsp: number
-        con: number
-      }[]
-    > = { electron: [], aot: [] }
+    const variants: Record<string, NodeJS.ProcessEnv> = {
+      electron: {},
+      aot: {},
+      arenaLazy: { MIMALLOC_ARENA_EAGER_COMMIT: '0' },
+      lazy: {
+        MIMALLOC_ARENA_EAGER_COMMIT: '0',
+        MIMALLOC_EAGER_COMMIT: '0',
+        MIMALLOC_PURGE_DELAY: '0'
+      },
+      noJit: { BUN_JSC_useJIT: '0' },
+      all: {
+        MIMALLOC_ARENA_EAGER_COMMIT: '0',
+        MIMALLOC_EAGER_COMMIT: '0',
+        MIMALLOC_PURGE_DELAY: '0',
+        BUN_JSC_useJIT: '0'
+      }
+    }
+    const names = Object.keys(variants)
+    const envKeys = Object.keys(variants.all)
+    const samples = new Map<string, { ms: number[]; commit: number[]; ws: number[] }>()
+    for (const name of names) {
+      samples.set(name, { ms: [], commit: [], ws: [] })
+    }
     // ast-grep-ignore: test-no-polling-loop -- temporary paired measurement, not a wait
-    for (let i = -1; i < 10; i++) {
-      for (const kind of i % 2 ? ['electron', 'aot'] : ['aot', 'electron']) {
-        vi.stubEnv('ORCA_DESKTOP_BUN_AOT_RUNTIME', kind === 'aot' ? runtime : undefined)
+    for (let i = -1; i < 7; i++) {
+      for (const kind of i % 2 ? names : names.toReversed()) {
+        vi.stubEnv('ORCA_DESKTOP_BUN_AOT_RUNTIME', kind === 'electron' ? undefined : runtime)
+        for (const key of envKeys) {
+          vi.stubEnv(key, variants[kind][key])
+        }
         let child: ChildProcessWithoutNullStreams | undefined
         const started = performance.now()
         const connection = await startNativeHost(
           { name: 'm', program: process.execPath, args: [join(dir, 'host.cjs')] },
           { onMessage: () => {}, onClose: () => {} },
-          (spec) => (child = spawnProcess(kind === 'aot' ? spec : { ...spec, program: electron }))
+          (spec) =>
+            (child = spawnProcess(kind === 'electron' ? { ...spec, program: electron } : spec))
         )
         const ms = performance.now() - started
-        // ast-grep-ignore: test-no-real-time-wait, test-no-polling-loop -- temporary measurement needs an idle settle
+        // ast-grep-ignore: test-no-real-time-wait -- temporary measurement needs an idle settle
         await new Promise((r) => setTimeout(r, 3000))
-        const rows = processes()
-        const self = rows.find((r) => r.ProcessId === child?.pid)!
-        const kids = rows.filter((r) => r.ParentProcessId === self.ProcessId)
-        const consoles = kids.filter((r) => /conhost/i.test(r.Name))
-        if (i <= 0) {
-          console.log(
-            kind,
-            self,
-            rows.filter((r) => kids.some((k) => k.ProcessId === r.ParentProcessId)),
-            kids
-          )
-        }
+        const self = processes().find((r) => r.ProcessId === child?.pid)!
         if (i >= 0) {
-          results[kind].push({
-            ms,
-            priv: self.PrivatePageCount,
-            wsp: self.wsPrivate,
-            ws: self.WorkingSetSize,
-            conPriv: consoles.reduce((s, r) => s + r.PrivatePageCount, 0),
-            conWsp: consoles.reduce((s, r) => s + r.wsPrivate, 0),
-            con: consoles.length
-          })
+          const sample = samples.get(kind)!
+          sample.ms.push(ms)
+          sample.commit.push(self.PrivatePageCount / 2 ** 20)
+          sample.ws.push(self.wsPrivate / 2 ** 20)
         }
         connection.close()
-        // ast-grep-ignore: test-no-real-time-wait, test-no-polling-loop -- temporary measurement needs an idle settle
-        await new Promise((r) => setTimeout(r, 500))
       }
     }
-    for (const key of ['ms', 'priv', 'wsp', 'ws', 'conPriv', 'conWsp', 'con'] as const) {
-      const scale = key === 'ms' || key === 'con' ? 1 : 2 ** 20
-      const e = results.electron.map((r) => r[key] / scale)
-      const a = results.aot.map((r) => r[key] / scale)
+    for (const [name, sample] of samples) {
       console.log(
-        `MEASURE ${key} electron=${median(e).toFixed(1)} aot=${median(a).toFixed(1)} diff=${median(a.map((v, i) => v - e[i])).toFixed(1)} improved=${a.filter((v, i) => v < e[i]).length}/${a.length}`
+        `MEASURE ${name} n=${sample.ms.length} ms=${median(sample.ms).toFixed(1)} commit=${median(sample.commit).toFixed(1)} wsPrivate=${median(sample.ws).toFixed(1)}`
       )
     }
   }, 600_000)

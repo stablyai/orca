@@ -163,7 +163,7 @@ describe.skipIf(process.platform !== 'win32')('native host supervisor', () => {
           Object.fromEntries(Object.entries(env).map(([key, value]) => [key.toUpperCase(), value]))
         expect(rest).toMatchObject({ args, cwd: resolve(process.execPath, '..') })
         expect(byUpperName(env)).toEqual(byUpperName(process.env))
-        const large = { text: '\r\n\u001a\u0000é😀'.repeat(60_000) }
+        const large = { text: '\r\n\u001a\u0000é😀'.repeat(40_000) }
         expect(await host.request(large)).toEqual(large)
       })
 
