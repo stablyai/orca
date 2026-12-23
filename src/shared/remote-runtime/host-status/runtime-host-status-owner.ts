@@ -35,7 +35,11 @@ export class RuntimeHostStatusOwner {
   /** A failed verdict stands until then: background refreshes reuse it and the owner retries at it. */
   private nextProbeAt = 0
   private failedSendAt?: number
-  private request: AbortController | null = null
+  private request: {
+    controller: AbortController
+    outage?: RuntimeHostStatusResponse
+    retryAt: number
+  } | null = null
   private requestKind: 'ordinary' | 'fresh' | 'wsl' | 'send' = 'ordinary'
   private readonly waiters = new RuntimeHostStatusWaiters()
   private response: RuntimeHostStatusResponse = runtimeHostStatusFailure(
@@ -91,6 +95,7 @@ export class RuntimeHostStatusOwner {
     this.active ||= !options.observeOnly
     const retry = options.force === 'send' ? 'send' : options.reconnect === 'wsl' ? 'wsl' : null
     if (options.reconnect) {
+      delete this.request?.outage
       this.failures = 0
       this.nextProbeAt = 0
       this.update({ verification: 'checking' })
@@ -101,6 +106,10 @@ export class RuntimeHostStatusOwner {
     // Why: background callers retrying a down host would otherwise each restart verification,
     // publishing checking/unavailable far faster than the backoff schedule.
     const now = Date.now()
+    // A send can keep checking after ordinary callers have received the outage.
+    if (!options.force && this.request?.outage && now < this.request.retryAt) {
+      return Promise.resolve(this.request.outage)
+    }
     // Only a finished probe can cover sends that were already queued on this pairing.
     const covered =
       retry === 'send' &&
@@ -189,13 +198,21 @@ export class RuntimeHostStatusOwner {
     this.waiters.settle(this.response)
   }
 
-  private startRequest(kind: 'wsl' | 'send' | null = null, recheck = false): void {
+  private retryDelay(): number {
+    return RETRY_DELAYS_MS[Math.min(this.failures, RETRY_DELAYS_MS.length - 1)]
+  }
+
+  private startRequest(
+    kind: 'wsl' | 'send' | null = null,
+    recheck?: RuntimeHostStatusResponse
+  ): void {
     if (this.disposed || this.request || this.snapshot.verification === 'blocked') {
       return
     }
     this.clearRetry()
     const controller = new AbortController()
-    this.request = controller
+    const outage = kind === 'send' ? recheck : undefined
+    this.request = { controller, outage, retryAt: outage ? Date.now() + this.retryDelay() : 0 }
     this.requestKind = kind ? 'fresh' : 'ordinary'
     if (!recheck && kind !== 'wsl' && this.snapshot.verification !== 'verified') {
       this.update({ verification: 'checking' })
@@ -214,7 +231,7 @@ export class RuntimeHostStatusOwner {
         response = runtimeHostStatusFailure('invalid_runtime_response', error.message)
       }
     }
-    if (this.request !== controller || this.disposed) {
+    if (this.request?.controller !== controller || this.disposed) {
       return
     }
     this.request = null
@@ -229,7 +246,7 @@ export class RuntimeHostStatusOwner {
         this.complete(response, sending)
         return
       }
-      this.startRequest(this.requestKind, true)
+      this.startRequest(this.requestKind, response)
       return
     }
     this.complete(response, sending)
@@ -257,8 +274,8 @@ export class RuntimeHostStatusOwner {
         // A quick failed send during backoff should not postpone the next automatic check.
         const now = Date.now()
         if (!sending || now >= this.nextProbeAt) {
-          this.nextProbeAt =
-            now + RETRY_DELAYS_MS[Math.min(this.failures++, RETRY_DELAYS_MS.length - 1)]
+          this.nextProbeAt = now + this.retryDelay()
+          this.failures++
         }
         this.clearRetry()
         this.armRetry()
@@ -283,7 +300,7 @@ export class RuntimeHostStatusOwner {
   private retireRequest(): void {
     const request = this.request
     this.request = null
-    request?.abort()
+    request?.controller.abort()
   }
 
   private clearRetry(): void {
