@@ -1,4 +1,5 @@
 import { areSameFilePaths } from './definition-candidate-ranking'
+import { extractPrecedingDocComment, MAX_DOC_COMMENT_LINES } from './hover-doc-comment'
 import { extractImportSpecifierAtColumn } from './import-path-resolver'
 import { resolveGrammarForFile } from './language-grammar-registry'
 import {
@@ -22,9 +23,7 @@ export type SymbolHoverPreview = {
 }
 
 const MAX_SIGNATURE_LINES = 6
-const MAX_DOC_COMMENT_LINES = 12
 const MAX_SIGNATURE_CHARS = 600
-const MAX_DOC_COMMENT_CHARS = 1200
 const MAX_LINE_WINDOW_BEFORE = MAX_DOC_COMMENT_LINES + 6
 
 /** Slices only the small window of lines around `line` (1-based) without splitting the entire file. */
@@ -132,69 +131,6 @@ export function extractDeclarationSnippet(
   return { signature: dedentedSig, docComment }
 }
 
-function extractPrecedingDocComment(lines: string[], idx: number, hash: boolean): string | null {
-  let end = idx - 1
-  // Skip decorator / attribute lines (`@foo`, `#[derive(...)]`) directly above the declaration.
-  while (end >= 0 && /^\s*(?:@[\w.]+|#\[)/.test(lines[end])) {
-    end -= 1
-  }
-  if (end < 0) {
-    return null
-  }
-
-  const last = lines[end].trim()
-  if (!last) {
-    return null
-  }
-
-  // Block doc comment (`/** ... */` or `/* ... */`).
-  if (last.endsWith('*/')) {
-    const block: string[] = []
-    for (let i = end; i >= Math.max(0, end - MAX_DOC_COMMENT_LINES + 1); i -= 1) {
-      const text = lines[i].trim()
-      block.unshift(text)
-      if (text.startsWith('/*')) {
-        return cleanDocComment(block)
-      }
-    }
-    return null
-  }
-
-  // Contiguous line comments (`///`, `//`, and `#` where the language uses it).
-  if ((hash ? /^(?:\/\/\/?|#)/ : /^\/\/\/?/).test(last)) {
-    const block: string[] = []
-    for (let i = end; i >= Math.max(0, end - MAX_DOC_COMMENT_LINES + 1); i -= 1) {
-      const text = lines[i].trim()
-      if (!(hash ? /^(?:\/\/\/?|#)/ : /^\/\/\/?/).test(text)) {
-        break
-      }
-      block.unshift(text)
-    }
-    return cleanDocComment(block)
-  }
-
-  return null
-}
-
-function cleanDocComment(lines: readonly string[]): string | null {
-  const cleaned = lines
-    .map((line) =>
-      line
-        .replace(/^\/\*\*?/, '')
-        .replace(/\*\/$/, '')
-        .replace(/^\s*\*\s?/, '')
-        .replace(/^(?:\/\/\/?|#)\s?/, '')
-        .trimEnd()
-    )
-    .filter((line, idx, arr) => !(line.trim() === '' && (idx === 0 || idx === arr.length - 1)))
-    .join('\n')
-    .trim()
-  if (!cleaned) {
-    return null
-  }
-  return ellipsizeCodeUnits(cleaned, MAX_DOC_COMMENT_CHARS)
-}
-
 function dedentLines(lines: readonly string[]): string[] {
   let minIndent = Infinity
   for (const line of lines) {
@@ -299,7 +235,8 @@ export async function resolveSymbolHoverPreview(
   }
 
   // Why: in C-family and JS/TS files `#` starts a directive or a private field, never a comment.
-  const hashComments = ['python', 'ruby', 'bash', 'php'].includes(grammar.family)
+  const targetFamily = (resolveGrammarForFile(primary.relativePath) ?? grammar).family
+  const hashComments = ['python', 'ruby', 'bash', 'php'].includes(targetFamily)
   const snippet = extractDeclarationSnippet(targetText, primary.line, hashComments)
   if (!snippet) {
     return null

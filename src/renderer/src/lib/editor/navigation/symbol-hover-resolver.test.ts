@@ -67,4 +67,22 @@ describe('hover doc comments respect the language comment syntax', () => {
     )
     expect(hover?.docComment).toBe('Loads the config.')
   })
+
+  it('reads the comment syntax from the declaring file, not the hovered one', async () => {
+    const files: Record<string, string> = {
+      '/repo/app/config.py': '# Loads the config.\ndef load():\n    return 1\n'
+    }
+    const host: DefinitionSearchHost = {
+      searchFiles: vi.fn(async () => ({ files: [], totalMatches: 0, truncated: false })),
+      readFile: async (p) => (p in files ? { content: files[p] } : null),
+      pathsExist: async (paths) => paths.map((p) => p in files)
+    }
+    const source = "import { load } from './config.py'\nload()\n"
+    const hover = await resolveSymbolHoverPreview(
+      requestAt('app/main.ts', source, 2, 'load', 'typescript'),
+      host,
+      () => 'python'
+    )
+    expect(hover?.docComment).toBe('Loads the config.')
+  })
 })
