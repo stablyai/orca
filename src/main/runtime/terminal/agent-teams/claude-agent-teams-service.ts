@@ -6,6 +6,8 @@ import {
 import type { ClaudeAgentTeamsTmuxDispatcher } from './claude-agent-teams-tmux-dispatcher'
 import { resolvePathEnvKey } from '../../../pty/environment/windows-path-segment-merge'
 import { teammateMcpRelayEnv } from '../../../mcp-servers/terminal/agent-teams-teammate-mcp-env'
+import { applyClaudeLaunchPreparation } from '../../../claude-accounts/runtime-auth/environment'
+import type { ClaudeRuntimeAuthPreparation } from '../../../claude-accounts/runtime-auth/runtime-auth-types'
 import type {
   AgentTeam,
   AgentTeamsLaunchEnv,
@@ -61,6 +63,12 @@ export class ClaudeAgentTeamsService {
     shimDir: string
     /** Absolute path only; null leaves the var unset so the shim refuses to guess a cwd-relative CLI. */
     shimBin: string | null
+    /** Leader-resolved settings/auth env propagated to both the leader and spawned teammate panes. */
+    extraEnv?: Record<string, string>
+    /** Teammate-only env stored in team.baseEnv without polluting the leader's launch.env or saved launchConfig.agentEnv. */
+    teamOnlyEnv?: Record<string, string>
+    /** Inherited env keys teammates must drop (e.g. scrubbed global proxy aliases and OAuth token). */
+    envToDelete?: string[]
   }): AgentTeamsLaunchEnv {
     const teamId = `team-${randomUUID()}`
     const token = randomBytes(32).toString('base64url')
@@ -71,7 +79,19 @@ export class ClaudeAgentTeamsService {
       .filter(Boolean)
       .join(process.platform === 'win32' ? ';' : ':')
     const tmuxValue = `${CLAUDE_AGENT_TEAMS_TMUX_DIR}${teamId},0,1`
+    const withoutPath = (record: Record<string, string> | undefined): Record<string, string> =>
+      record
+        ? Object.fromEntries(
+            Object.entries(record).filter(([key]) =>
+              process.platform === 'win32' ? key.toLowerCase() !== 'path' : key !== pathKey
+            )
+          )
+        : {}
+    // Drop any PATH spelling from extraEnv/teamOnlyEnv because `pathValue` already incorporates `args.baseEnv[pathKey]`.
+    const extraEnv = withoutPath(args.extraEnv)
+    const teamOnlyEnv = withoutPath(args.teamOnlyEnv)
     const env: Record<string, string> = {
+      ...extraEnv,
       CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: '1',
       [pathKey]: pathValue,
       TMUX: tmuxValue,
@@ -92,7 +112,12 @@ export class ClaudeAgentTeamsService {
     if (args.baseEnv.ORCA_ENVIRONMENT) {
       env.ORCA_ENVIRONMENT = args.baseEnv.ORCA_ENVIRONMENT
     }
-    Object.assign(env, teammateMcpRelayEnv(args.baseEnv))
+    const relayEnv = teammateMcpRelayEnv(args.baseEnv)
+    Object.assign(env, relayEnv)
+    // Spread teamOnlyEnv before env so freshly prepared auth.envPatch in extraEnv/env beats stale caller account vars.
+    const teamBaseEnv: Record<string, string> = { ...teamOnlyEnv, ...env, ...relayEnv }
+    const relayKeys = new Set(Object.keys(relayEnv))
+    const filteredEnvToDelete = args.envToDelete?.filter((key) => !relayKeys.has(key))
 
     const leader: TeamPane = { fakePaneId: leaderPane, handle: args.leaderHandle, index: 0 }
     this.teams.set(teamId, {
@@ -108,7 +133,10 @@ export class ClaudeAgentTeamsService {
         (process.platform === 'win32'
           ? args.baseEnv.ComSpec?.trim() || 'cmd.exe'
           : process.env.SHELL?.trim() || '/bin/sh'),
-      baseEnv: env,
+      baseEnv: teamBaseEnv,
+      ...(filteredEnvToDelete && filteredEnvToDelete.length > 0
+        ? { envToDelete: [...filteredEnvToDelete] }
+        : {}),
       panes: new Map([[leaderPane, leader]]),
       startingHandles: new Set(),
       paneOrder: [leaderPane],
@@ -120,12 +148,37 @@ export class ClaudeAgentTeamsService {
     return { teamId, token, leaderPane, env }
   }
 
-  /** A lead's spawn gave its terminal the host's MCP servers after its team was made (a plain
-   *  `claude --teammate-mode auto`): its teammates get the relay env they need from it too. */
-  shareLeadMcpRelayEnv(leadEnv: Readonly<Record<string, string | undefined>>): void {
+  /** A lead's spawn gave its terminal MCP relay and/or account routing after its team was made:
+   *  teammates inherit both so they share the leader's relay and prepared Claude account. */
+  shareLeadMcpRelayEnv(
+    leadEnv: Readonly<Record<string, string | undefined>>,
+    claudeAuth?: Pick<ClaudeRuntimeAuthPreparation, 'envPatch' | 'provenance'> | null
+  ): void {
     const team = this.teams.get(leadEnv.ORCA_AGENT_TEAMS_TEAM_ID ?? '')
-    if (team && team.token === leadEnv.ORCA_AGENT_TEAMS_TOKEN) {
-      Object.assign(team.baseEnv, teammateMcpRelayEnv(leadEnv))
+    if (
+      team &&
+      team.token === leadEnv.ORCA_AGENT_TEAMS_TOKEN &&
+      leadEnv.TMUX_PANE === team.leaderPane
+    ) {
+      const relayEnv = teammateMcpRelayEnv(leadEnv)
+      Object.assign(team.baseEnv, relayEnv)
+      const addedKeys = new Set(Object.keys(relayEnv))
+      const authDeletions: string[] = []
+      if (claudeAuth) {
+        authDeletions.push(...applyClaudeLaunchPreparation(team.baseEnv, claudeAuth))
+        for (const key of Object.keys(claudeAuth.envPatch)) {
+          addedKeys.add(key)
+        }
+        if (claudeAuth.provenance.startsWith('profile:')) {
+          authDeletions.push('CLAUDE_CODE_OAUTH_TOKEN')
+        }
+      }
+      if (team.envToDelete && addedKeys.size > 0) {
+        team.envToDelete = team.envToDelete.filter((key) => !addedKeys.has(key))
+      }
+      if (authDeletions.length > 0) {
+        team.envToDelete = [...new Set([...(team.envToDelete ?? []), ...authDeletions])]
+      }
     }
   }
 

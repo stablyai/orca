@@ -35,9 +35,15 @@ function withTeammateModeAuto(args: string[]): string[] {
   return ['--teammate-mode', 'auto', ...args]
 }
 
-async function runClaudeAgentTeams(env: Record<string, string>, args: string[]): Promise<number> {
+async function runClaudeAgentTeams(
+  env: Record<string, string>,
+  args: string[],
+  launch?: { command?: string; prefixArgs?: string[] }
+): Promise<number> {
+  const command = launch?.command || 'claude'
+  const prefixArgs = launch?.prefixArgs ?? []
   return await new Promise((resolve, reject) => {
-    const child = spawn('claude', withTeammateModeAuto(args), {
+    const child = spawn(command, [...prefixArgs, ...withTeammateModeAuto(args)], {
       stdio: 'inherit',
       env
     })
@@ -69,7 +75,12 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
     }
     const inheritedEnv = envRecord()
     const response = await client.call<{
-      launch: { env: Record<string, string>; envToDelete?: string[] }
+      launch: {
+        env: Record<string, string>
+        envToDelete?: string[]
+        command?: string
+        prefixArgs?: string[]
+      }
     }>('agentTeams.prepareLaunch', {
       paneKey,
       env: inheritedEnv,
@@ -85,7 +96,11 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
         ...inheritedEnv,
         ...response.result.launch.env
       },
-      rawArgs ?? []
+      rawArgs ?? [],
+      {
+        command: response.result.launch.command,
+        prefixArgs: response.result.launch.prefixArgs
+      }
     )
   },
   open: async ({ flags, client, cwd, json }) => {

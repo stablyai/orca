@@ -57,4 +57,55 @@ describe('prepareLocalCommitMessageAgentEnv', () => {
     const env = prepared.ok ? prepared.env : undefined
     expect(env?.CLAUDE_CONFIG_DIR).toBe(WSL_CONFIG_DIR)
   })
+
+  it('passes agentId to resolveBaseEnvironment for host launches, preserves CLAUDE_EFFORT, and skips host base for WSL', async () => {
+    const seen: (string | undefined)[] = []
+    const resolvers: CommitMessageAgentEnvironmentResolvers = {
+      resolveBaseEnvironment: async (agentId): Promise<Record<string, string>> => {
+        seen.push(agentId)
+        return agentId === 'claude'
+          ? { HTTPS_PROXY: 'http://127.0.0.1:8787', CLAUDE_EFFORT: 'high' }
+          : {}
+      }
+    }
+
+    const host = await prepareLocalCommitMessageAgentEnv('claude', resolvers)
+    expect(host).toMatchObject({
+      ok: true,
+      env: { HTTPS_PROXY: 'http://127.0.0.1:8787', CLAUDE_EFFORT: 'high' }
+    })
+
+    await prepareLocalCommitMessageAgentEnv('claude', resolvers, {
+      runtime: 'wsl',
+      wslDistro: 'Ubuntu'
+    })
+    expect(seen).toEqual(['claude'])
+  })
+
+  it('gives explicit agentDefaultEnv config directories priority over inherited Orca source-shadow variables', async () => {
+    const previous = process.env.ORCA_OPENCODE_SOURCE_CONFIG_DIR
+    process.env.ORCA_OPENCODE_SOURCE_CONFIG_DIR = '/inherited-source'
+    try {
+      const prepared = await prepareLocalCommitMessageAgentEnv('opencode', {
+        resolveBaseEnvironment: async () => ({ OPENCODE_CONFIG_DIR: '/chosen-dir' }),
+        readExplicitAgentEnv: () => ({ OPENCODE_CONFIG_DIR: '/chosen-dir' })
+      })
+      expect(prepared).toMatchObject({ ok: true, env: { OPENCODE_CONFIG_DIR: '/chosen-dir' } })
+
+      const recovered = await prepareLocalCommitMessageAgentEnv('opencode', {
+        resolveBaseEnvironment: async () => ({ OPENCODE_CONFIG_DIR: '/overlay-dir' }),
+        readExplicitAgentEnv: () => ({})
+      })
+      expect(recovered).toMatchObject({
+        ok: true,
+        env: { OPENCODE_CONFIG_DIR: '/inherited-source' }
+      })
+    } finally {
+      if (previous === undefined) {
+        delete process.env.ORCA_OPENCODE_SOURCE_CONFIG_DIR
+      } else {
+        process.env.ORCA_OPENCODE_SOURCE_CONFIG_DIR = previous
+      }
+    }
+  })
 })

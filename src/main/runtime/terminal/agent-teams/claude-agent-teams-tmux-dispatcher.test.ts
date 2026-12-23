@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process'
 import { describe, expect, it } from 'vitest'
+import { MCP_TOKEN_ENV } from '../../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { ClaudeAgentTeamsService } from './claude-agent-teams-service'
 import type { AgentTeamsTerminalApi, TerminalSourceState } from './claude-agent-teams-types'
 
@@ -7,16 +8,24 @@ const PRINT_ARGS = ['/bin/sh', '-c', 'printf "<%s>\\n" "$@"', 'teammate']
 const SPECIAL_ARGS = ['two words', '', "single'quote", 'back\\slash']
 const EXPECTED_OUTPUT = "<two words>\n<>\n<single'quote>\n<back\\slash>\n"
 
-function createTeamHarness(options?: { shell?: string; confirmStop?: boolean }) {
+function createTeamHarness(options?: {
+  shell?: string
+  confirmStop?: boolean
+  extraEnv?: Record<string, string>
+  envToDelete?: string[]
+}) {
   const service = new ClaudeAgentTeamsService()
   const team = service.createLaunchEnv({
     leaderHandle: 'leader',
     baseEnv: options?.shell ? { SHELL: options.shell } : {},
     shimDir: '/shim',
-    shimBin: null
+    shimBin: null,
+    extraEnv: options?.extraEnv,
+    envToDelete: options?.envToDelete
   })
   const commands: (string | undefined)[] = []
   const closedHandles: string[] = []
+  const splitCalls: { env?: Record<string, string>; envToDelete?: string[] }[] = []
   const handleStates = new Map<string, TerminalSourceState>([['leader', 'live']])
   let nextHandle = 0
   let confirmStop = options?.confirmStop ?? true
@@ -29,7 +38,7 @@ function createTeamHarness(options?: { shell?: string; confirmStop?: boolean }) 
   }
   const api: AgentTeamsTerminalApi = {
     allocateTerminalHandle: () => `teammate-${++nextHandle}`,
-    async splitTerminal(fromHandle, { command, preAllocatedHandle }) {
+    async splitTerminal(fromHandle, { command, preAllocatedHandle, env, envToDelete }) {
       if (splitGate) {
         const gate = splitGate
         splitGate = null
@@ -41,6 +50,7 @@ function createTeamHarness(options?: { shell?: string; confirmStop?: boolean }) 
         throw new Error('terminal_exited')
       }
       commands.push(command)
+      splitCalls.push({ env, envToDelete })
       if (failNextSplitWith) {
         const error = failNextSplitWith
         failNextSplitWith = null
@@ -79,6 +89,7 @@ function createTeamHarness(options?: { shell?: string; confirmStop?: boolean }) 
     tmux,
     commands,
     closedHandles,
+    splitCalls,
     getHandleState: (handle: string) => handleStates.get(handle),
     setHandleState: (handle: string, state: TerminalSourceState) => {
       handleStates.set(handle, state)
@@ -279,6 +290,120 @@ describe('agent-teams tmux concurrency and lifecycle invariants', () => {
 
     // kill-pane -a must refuse loudly instead of killing the target pane.
     expect((await tmux(['kill-pane', '-a', '-t', '%1'])).stderr).toContain('unsupported flag: -a')
+  })
+
+  it('propagates leader settings env and envToDelete into spawned teammate panes without deleting explicit -e overrides', async () => {
+    const { tmux, splitCalls } = createTeamHarness({
+      extraEnv: { HTTPS_PROXY: 'http://127.0.0.1:8787', CLAUDE_CONFIG_DIR: '/homes/b' },
+      envToDelete: ['https_proxy', 'ALL_PROXY', 'NO_PROXY', 'CLAUDE_CODE_OAUTH_TOKEN']
+    })
+
+    const split = await tmux(['split-window', '-P', '-F', '#{pane_id}', '--', 'claude'])
+
+    expect(split.exitCode).toBe(0)
+    expect(splitCalls[0]?.env).toMatchObject({
+      HTTPS_PROXY: 'http://127.0.0.1:8787',
+      CLAUDE_CONFIG_DIR: '/homes/b'
+    })
+    expect(splitCalls[0]?.envToDelete).toEqual([
+      'TERM_PROGRAM',
+      'https_proxy',
+      'ALL_PROXY',
+      'NO_PROXY',
+      'CLAUDE_CODE_OAUTH_TOKEN'
+    ])
+
+    const explicitNoProxy = await tmux([
+      'split-window',
+      '-P',
+      '-F',
+      '#{pane_id}',
+      '-e',
+      'NO_PROXY=corp.internal',
+      '--',
+      'claude'
+    ])
+    expect(explicitNoProxy.exitCode).toBe(0)
+    expect(splitCalls[1]?.env?.NO_PROXY).toBe('corp.internal')
+    expect(splitCalls[1]?.envToDelete).not.toContain('NO_PROXY')
+
+    // Relay-enabled teams keep loopback NO_PROXY even when a pane overrides HTTPS_PROXY, and inherit late-prepared Claude auth.
+    const relayService = new ClaudeAgentTeamsService()
+    const relayTeam = relayService.createLaunchEnv({
+      leaderHandle: 'leader',
+      baseEnv: {
+        [MCP_TOKEN_ENV]: 'relay-tok',
+        NO_PROXY: 'corp.old,127.0.0.1,localhost,::1',
+        no_proxy: 'corp.old,127.0.0.1,localhost,::1'
+      },
+      shimDir: '/shim',
+      shimBin: null,
+      extraEnv: { HTTPS_PROXY: 'http://127.0.0.1:8787' },
+      envToDelete: ['https_proxy', 'NO_PROXY', 'no_proxy']
+    })
+    relayService.shareLeadMcpRelayEnv(relayTeam.env, {
+      provenance: 'profile:b',
+      envPatch: { CLAUDE_CONFIG_DIR: '/homes/b' }
+    })
+    let relaySplit: { env?: Record<string, string>; envToDelete?: string[] } | undefined
+    const unexpected = (): never => {
+      throw new Error('unexpected')
+    }
+    const relayRes = await relayService.handleTmuxCompat(
+      {
+        ...relayTeam,
+        envPane: relayTeam.leaderPane,
+        argv: ['split-window', '-P', '-e', 'HTTPS_PROXY=http://127.0.0.1:9999', '--', 'claude']
+      },
+      {
+        allocateTerminalHandle: () => 'tm-1',
+        splitTerminal: async (_from, opts) => {
+          relaySplit = { env: opts.env, envToDelete: opts.envToDelete }
+          return { handle: 'tm-1', tabId: 'tab', paneRuntimeId: 1, leafId: 'leaf' }
+        },
+        readTerminal: unexpected,
+        sendTerminal: unexpected,
+        focusTerminal: unexpected,
+        closeTerminal: unexpected,
+        showTerminal: unexpected
+      }
+    )
+    expect(relayRes.exitCode).toBe(0)
+    expect(relaySplit?.env?.HTTPS_PROXY).toBe('http://127.0.0.1:9999')
+    expect(relaySplit?.env?.CLAUDE_CONFIG_DIR).toBe('/homes/b')
+    expect(relaySplit?.env?.NO_PROXY).toContain('127.0.0.1')
+    expect(relaySplit?.env?.NO_PROXY).not.toContain('corp.old')
+    expect(relaySplit?.envToDelete).not.toContain('NO_PROXY')
+    expect(relaySplit?.envToDelete).not.toContain('no_proxy')
+    expect(relaySplit?.envToDelete).toContain('CLAUDE_CODE_OAUTH_TOKEN')
+
+    // A teammate spawn (TMUX_PANE !== leaderPane) must not overwrite team.baseEnv with a newly selected account.
+    relayService.shareLeadMcpRelayEnv(relaySplit!.env!, {
+      provenance: 'profile:c',
+      envPatch: { CLAUDE_CONFIG_DIR: '/homes/c' }
+    })
+    let secondSplit: { env?: Record<string, string>; envToDelete?: string[] } | undefined
+    const secondRes = await relayService.handleTmuxCompat(
+      {
+        ...relayTeam,
+        envPane: relayTeam.leaderPane,
+        argv: ['split-window', '-P', '--', 'claude']
+      },
+      {
+        allocateTerminalHandle: () => 'tm-2',
+        splitTerminal: async (_from, opts) => {
+          secondSplit = { env: opts.env, envToDelete: opts.envToDelete }
+          return { handle: 'tm-2', tabId: 'tab', paneRuntimeId: 2, leafId: 'leaf-2' }
+        },
+        readTerminal: unexpected,
+        sendTerminal: unexpected,
+        focusTerminal: unexpected,
+        closeTerminal: unexpected,
+        showTerminal: unexpected
+      }
+    )
+    expect(secondRes.exitCode).toBe(0)
+    expect(secondSplit?.env?.CLAUDE_CONFIG_DIR).toBe('/homes/b')
   })
 })
 

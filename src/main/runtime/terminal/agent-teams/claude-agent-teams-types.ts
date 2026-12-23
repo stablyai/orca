@@ -79,6 +79,8 @@ export type AgentTeam = {
   tmuxValue: string
   defaultShell: string
   baseEnv: Record<string, string>
+  /** Inherited keys teammates must drop so their panes match the leader's proxy/auth env. */
+  envToDelete?: string[]
   panes: Map<string, TeamPane>
   /** Handles of teammates whose split is still starting; they belong to the team already. */
   startingHandles: Set<string>

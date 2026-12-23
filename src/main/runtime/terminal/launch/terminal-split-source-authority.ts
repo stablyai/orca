@@ -11,7 +11,11 @@ import {
   ensureClaudeAgentTeamsShimDir,
   resolveClaudeAgentTeamsShimBin
 } from './claude-agent-teams-shim-env'
-import { applyClaudeLaunchPreparation } from '../../../claude-accounts/runtime-auth/environment'
+import {
+  prepareClaudeAgentTeamsLeaderLaunch,
+  type ClaudeAgentTeamsLeaderLaunchResult
+} from './claude-agent-teams-launch-env'
+import type { ClaudeRuntimeAuthPreparation } from '../../../claude-accounts/runtime-auth/runtime-auth-types'
 import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 import { splitPanePendingError } from './terminal-split-retry'
 import { TERMINAL_HANDLE_STALE_ERROR } from '../identity/terminal-identity-probe'
@@ -167,12 +171,17 @@ export abstract class OrcaRuntimeWithResolveTerminalSplitSourceAuthority extends
     )
   }
 
-  async prepareClaudeAgentTeamsLeader(args: {
-    paneKey: string
-    admit?: (ptyId: string) => Promise<void>
-    baseEnv?: Record<string, string>
-    prepareAuth?: boolean
-  }): Promise<{ env: Record<string, string>; envToDelete: string[] }> {
+  async prepareClaudeAgentTeamsLeader(
+    args: {
+      paneKey: string
+      admit?: (ptyId: string) => Promise<void>
+      baseEnv?: Record<string, string>
+      env?: Record<string, string>
+      prepareAuth?: boolean
+      includeHostLaunchSettings?: boolean
+    },
+    includeHostLaunchSettings = args.includeHostLaunchSettings
+  ): Promise<ClaudeAgentTeamsLeaderLaunchResult> {
     const handle = this.getTerminalHandleForPaneKey(args.paneKey)
     if (!handle) {
       throw new Error('claude_agent_teams_requires_orca_terminal')
@@ -199,8 +208,9 @@ export abstract class OrcaRuntimeWithResolveTerminalSplitSourceAuthority extends
           throw new Error(TERMINAL_HANDLE_STALE_ERROR)
         }
       },
-      baseEnv: args.baseEnv,
-      prepareAuth: args.prepareAuth
+      baseEnv: args.baseEnv ?? args.env,
+      prepareAuth: args.prepareAuth,
+      includeHostLaunchSettings
     })
   }
 
@@ -208,29 +218,44 @@ export abstract class OrcaRuntimeWithResolveTerminalSplitSourceAuthority extends
     handle: string
     checkLeader?: () => void
     baseEnv?: Record<string, string>
+    launchAgentEnv?: Readonly<Record<string, string>>
     prepareAuth?: boolean
-  }): Promise<{ env: Record<string, string>; envToDelete: string[] }> {
-    const baseEnv = {
-      ...process.env,
-      ...args.baseEnv
-    }
-    const auth = args.prepareAuth && this.prepareClaudeAuth ? await this.prepareClaudeAuth() : null
-    const envToDelete = auth ? applyClaudeLaunchPreparation(baseEnv, auth) : []
+    includeHostLaunchSettings?: boolean
+  }): Promise<ClaudeAgentTeamsLeaderLaunchResult> {
+    const prepared = await prepareClaudeAgentTeamsLeaderLaunch({
+      baseEnv: args.baseEnv,
+      launchAgentEnv: args.launchAgentEnv,
+      settings: args.prepareAuth ? this.store?.getSettings() : undefined,
+      includeHostLaunchSettings: args.includeHostLaunchSettings,
+      prepareAuth:
+        args.prepareAuth && this.prepareClaudeAuth ? () => this.prepareClaudeAuth!() : undefined
+    })
     const shimDir = await ensureClaudeAgentTeamsShimDir()
-    const shimBin = resolveClaudeAgentTeamsShimBin(baseEnv)
+    const shimBin = resolveClaudeAgentTeamsShimBin(prepared.baseEnv)
     args.checkLeader?.()
     const launch = this.claudeAgentTeams.createLaunchEnv({
       leaderHandle: args.handle,
-      baseEnv,
+      baseEnv: prepared.baseEnv,
       shimDir,
-      shimBin
+      shimBin,
+      extraEnv: prepared.extraEnv,
+      ...(Object.keys(prepared.teamOnlyEnv).length > 0
+        ? { teamOnlyEnv: prepared.teamOnlyEnv }
+        : {}),
+      envToDelete: prepared.envToDelete
     })
-    const env = auth ? { ...auth.envPatch, ...launch.env } : launch.env
-    return { env, envToDelete }
+    return {
+      env: launch.env,
+      envToDelete: prepared.envToDelete,
+      ...(prepared.commandOverride ? prepared.commandOverride : {})
+    }
   }
 
-  shareClaudeAgentTeamsLeadMcpEnv(leadEnv: Readonly<Record<string, string>>): void {
-    this.claudeAgentTeams.shareLeadMcpRelayEnv(leadEnv)
+  shareClaudeAgentTeamsLeadMcpEnv(
+    leadEnv: Readonly<Record<string, string>>,
+    claudeAuth?: Pick<ClaudeRuntimeAuthPreparation, 'envPatch' | 'provenance'> | null
+  ): void {
+    this.claudeAgentTeams.shareLeadMcpRelayEnv(leadEnv, claudeAuth)
   }
 
   // Why: a leader handle that never binds to a PTY (lost pane race) has no exit

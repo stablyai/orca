@@ -102,11 +102,9 @@ export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTermi
         const agentTeams = await teamAllocation
           .prepare(
             {
-              launchConfig: launchOpts.launchConfig,
-              command: launchOpts.command,
-              claudeAgentTeamsSourceCommand: launchOpts.claudeAgentTeamsSourceCommand,
+              launchOpts,
               claudeAgentTeamsMode: this.store?.getSettings?.().claudeAgentTeamsMode,
-              baseEnv: { ...process.env, ...baseEnv },
+              explicitEnv: baseEnv,
               adoptedBeforeLaunch: null
             },
             preAllocatedHandle

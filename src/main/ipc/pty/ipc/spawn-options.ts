@@ -60,7 +60,7 @@ export async function buildPtyIpcSpawnOptions(
   }
   ctx.spawnEnv = launch.env
   if (launch.env) {
-    ctx.deps.runtime?.shareClaudeAgentTeamsLeadMcpEnv(launch.env)
+    ctx.deps.runtime?.shareClaudeAgentTeamsLeadMcpEnv(launch.env, ctx.claudeAuth)
   }
   ctx.launchCommand = launch.launchCommand
   ctx.terminalMcp = launch.terminalMcp

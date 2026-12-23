@@ -12,7 +12,10 @@ import {
   handlePtyExit
 } from '../pty-startup/main-process-pty-startup'
 import { prepareCodexRuntimeHomeForLaunch } from '../agent-accounts/codex-launch-preparation'
-import { resolveHostAgentBaseEnvironment } from '../../runtime/agent-session/environment/structured-agent-shell-environment'
+import {
+  readExplicitAgentDefaultEnv,
+  resolveHostAgentLaunchEnvironment
+} from '../../runtime/agent-session/environment/structured-agent-launch-env'
 import { isRecoveryReloadInFlight } from './main-window-lifecycle-flags'
 import { quitFromUserCommand } from './main-window-actions'
 
@@ -81,7 +84,9 @@ async function installMainWindowCoreServices(
     {
       prepareForCodexLaunch: prepareCodexRuntimeHomeForLaunch,
       prepareForClaudeLaunch: (target) => claudeRuntimeAuth.prepareForClaudeLaunch(target),
-      resolveBaseEnvironment: () => resolveHostAgentBaseEnvironment(store.getSettings())
+      resolveBaseEnvironment: (agentId) =>
+        resolveHostAgentLaunchEnvironment(store.getSettings(), agentId),
+      readExplicitAgentEnv: (agentId) => readExplicitAgentDefaultEnv(agentId, store.getSettings())
     },
     state.agentAwakeService ?? undefined,
     state.crashReports ?? undefined,

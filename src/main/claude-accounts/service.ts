@@ -14,6 +14,10 @@ import {
   type ClaudeAccountUsage
 } from './selection/claude-account-selection'
 import { runClaudeCommandProcess } from './sign-in/claude-command-process'
+import {
+  buildClaudeLoginCommandOptions,
+  type ClaudeLoginSettings
+} from './sign-in/claude-command-login-env'
 import { runClaudeLoginSession } from './sign-in/claude-login-session'
 import { runClaudePastedCodeLogin } from './sign-in/claude-pasted-code-login'
 import type { HostAccountSignInChannel } from '../../shared/agent-accounts/host-account-sign-in-types'
@@ -23,12 +27,11 @@ import {
   HostAccountMutationQueue,
   markManagedAccountSignedOut
 } from '../providers/accounts/host-account-mutation-queue'
-import type { NetworkProxySettings } from '../../shared/network/network-proxy'
 import type { ClaudeSelectionOutcome } from './selection/claude-account-selection-sync'
 
-// Sign-in only reads the proxy, so selection and registration never see network fields.
+// Sign-in reads proxy/env/command overrides, so selection and registration stay scoped.
 type ClaudeAccountServiceStore = Omit<ClaudeAccountStore, 'getSettings'> & {
-  getSettings: () => ClaudeAccountSettings & NetworkProxySettings
+  getSettings: () => ClaudeAccountSettings & ClaudeLoginSettings
 }
 
 export class ClaudeAccountService {
@@ -78,18 +81,8 @@ export class ClaudeAccountService {
     })
   }
 
-  private readonly runProxiedLoginCommand: typeof runClaudeCommandProcess = (
-    args,
-    config,
-    timeoutMs,
-    options
-  ) => {
-    const { httpProxyUrl, httpProxyBypassRules } = this.store.getSettings()
-    return this.runLoginCommand(args, config, timeoutMs, {
-      ...options,
-      networkProxySettings: { httpProxyUrl, httpProxyBypassRules }
-    })
-  }
+  private readonly runProxiedLoginCommand: typeof runClaudeCommandProcess = (a, c, t, o) =>
+    this.runLoginCommand(a, c, t, buildClaudeLoginCommandOptions(this.store.getSettings(), o))
 
   listAccounts(mode?: 'folders'): ClaudeRateLimitAccountsState {
     return this.selection.list(mode)

@@ -22,7 +22,8 @@ export const TERMINAL_AGENT_TEAMS_METHODS = [
     name: 'agentTeams.prepareLaunch',
     ...notShared('workspace'),
     params: AgentTeamsPrepareLaunch,
-    handler: async ({ paneKey, env, argv, cwd, prepareAuth }, { runtime, caller }) => {
+    // Keep host agentDefaultEnv secrets off paired remote RPC responses (`clientKind !== undefined`).
+    handler: async ({ paneKey, env, argv, cwd, prepareAuth }, { runtime, caller, clientKind }) => {
       // A launcher typed directly into a shell never passes through terminal.send.
       const admit = async (ptyId: string) => {
         const token = env?.ORCA_AGENT_LAUNCH_TOKEN
@@ -69,7 +70,8 @@ export const TERMINAL_AGENT_TEAMS_METHODS = [
           paneKey,
           baseEnv: env,
           prepareAuth,
-          admit: argv?.length ? admit : undefined
+          admit: argv?.length ? admit : undefined,
+          includeHostLaunchSettings: clientKind === undefined
         })
       }
     }
