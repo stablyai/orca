@@ -1,7 +1,11 @@
 import type { Repo } from '../../repository/repo-types'
 import type { WorktreeOccurrencePlan } from '../lineage/worktree-occurrence-plan'
 import type { WorkspaceStatusDefinition, Worktree } from '../../worktree/types'
-import type { ExecutionHostId } from '../../execution-host/execution-host'
+import {
+  getRepoExecutionHostIdOrDefault,
+  getWorktreeExecutionHostId,
+  type ExecutionHostId
+} from '../../execution-host/execution-host'
 import { getWorkspaceStatusFromGroupKey } from '../../workspace/status/workspace-statuses'
 import type { PRGroupKey } from '../../workspace-view/workspace-pr-groups'
 import type { NoticeHostContext } from '../hosts/host-labels'
@@ -97,6 +101,38 @@ function getProjectHeaderHostScope(
   }
 }
 
+function getProjectHeaderRepoIds(
+  ctx: SectionAppendContext,
+  group: WorktreeGroupEntry,
+  hostRepos: GroupHeaderRow['hostRepos']
+): GroupHeaderRow['hostRepoIds'] {
+  const hostOf = (repo: Repo | undefined) =>
+    getRepoExecutionHostIdOrDefault(repo, ctx.defaultHostId)
+  const shownHostIds = new Set(hostRepos ? hostRepos.keys() : [hostOf(group.repo)])
+  const hostRepoIds = new Map<ExecutionHostId, Set<string>>()
+  const add = (hostId: ExecutionHostId, repoId: string) => {
+    if (shownHostIds.has(hostId)) {
+      hostRepoIds.set(hostId, (hostRepoIds.get(hostId) ?? new Set()).add(repoId))
+    }
+  }
+  for (const repoId of group.repoIds) {
+    const repo = ctx.repoMap.get(repoId)
+    if (repo) {
+      add(hostOf(repo), repoId)
+    }
+  }
+  // repoMap keeps one registration per id; the rows name every host an id sits on.
+  for (const worktree of group.items) {
+    if (group.repoIds.has(worktree.repoId)) {
+      add(
+        getWorktreeExecutionHostId(worktree, ctx.repoOf(worktree), ctx.defaultHostId),
+        worktree.repoId
+      )
+    }
+  }
+  return new Map([...hostRepoIds].map(([hostId, repoIds]) => [hostId, [...repoIds]]))
+}
+
 export function appendOrderedGroups(
   ctx: SectionAppendContext,
   groupsToAppend: OrderedGroupEntry[],
@@ -144,6 +180,9 @@ export function appendOrderedGroups(
         header.hostWorktreeIds = hostScope.hostWorktreeIds
       } else if (isCollapsed) {
         header.worktreeIds = group.items.map((worktree) => worktree.id)
+      }
+      if (group.repoIds.size > 1) {
+        header.hostRepoIds = getProjectHeaderRepoIds(ctx, group, hostScope?.hostRepos)
       }
     } else if (groupBy === 'workspace-status') {
       const workspaceStatus =

@@ -6,7 +6,7 @@ export function localizeProjectHeader(
   row: Extract<Row, { type: 'header' }>,
   hostId: ExecutionHostId
 ): Extract<Row, { type: 'header' }> {
-  const { hostRepos, ...projectHeader } = row
+  const { hostRepos, hostRepoIds, ...projectHeader } = row
   const repo = hostRepos?.get(hostId)
   if (!repo) {
     return row
@@ -15,6 +15,7 @@ export function localizeProjectHeader(
     ...projectHeader,
     repo,
     anchorRepo: row.repo,
+    ...(hostRepoIds ? { hostRepoIds: new Map([[hostId, hostRepoIds.get(hostId) ?? []]]) } : {}),
     hostId,
     count: row.hostWorktreeCounts?.get(hostId) ?? 0,
     worktreeIds: row.hostWorktreeIds?.get(hostId) ?? []

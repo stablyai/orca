@@ -6,13 +6,19 @@ import type { FolderWorkspace } from '../../folder-workspaces/folder-workspace-t
 import { getFolderWorkspaceWorktreeHostId } from '../../folder-workspaces/folder-workspace-worktree'
 import type { Repo } from '../../repository/repo-types'
 import { folderWorkspaceKey } from '../../workspace/identity/workspace-scope'
-import { MAIN_WINDOW_KEY, workspaceIdentityOf } from '../../window-ownership/window-claims'
+import {
+  MAIN_WINDOW_KEY,
+  projectIdentityOf,
+  workspaceIdentityOf,
+  type ProjectIdentity
+} from '../../window-ownership/window-claims'
 import {
   isWorkspaceOwnedByOtherWindow,
   markerWindowKeyForProject,
   type WindowOwnershipLookup
 } from '../../window-ownership/window-ownership-lookup'
 import type { HostSectionRow } from '../hosts/host-section-rows'
+import type { GroupHeaderRow } from '../row-types'
 import type { Worktree } from '../../worktree/types'
 
 function shouldFilterForeignOwned(
@@ -187,4 +193,22 @@ export function pruneEmptyHostHeaders(rows: HostSectionRow[]): HostSectionRow[] 
     result.push(row)
   }
   return dropped ? result : rows
+}
+
+/** A header's repo ids minus those whose project is open in another window. */
+export function withoutPoppedOutRepoIds(
+  header: GroupHeaderRow,
+  foreignProjectById: ReadonlyMap<ProjectIdentity, unknown>
+): GroupHeaderRow {
+  if (!header.hostRepoIds) {
+    return header
+  }
+  const hostRepoIds = [...header.hostRepoIds].map(
+    ([hostId, repoIds]) =>
+      [
+        hostId,
+        repoIds.filter((repoId) => !foreignProjectById.has(projectIdentityOf(hostId, repoId)))
+      ] as const
+  )
+  return { ...header, hostRepoIds: new Map(hostRepoIds) }
 }

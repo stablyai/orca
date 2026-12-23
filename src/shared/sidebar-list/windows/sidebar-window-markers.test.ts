@@ -473,4 +473,36 @@ describe('applySidebarWindowMarkers', () => {
       statusHeader?.type === 'header' ? statusHeader.hostWorktreeIds?.has(sshHost) : true
     ).toBe(false)
   })
+
+  it('drops a popped-out repo from the header of the project that groups it', () => {
+    const claims: WindowClaims[] = [
+      {
+        windowKey: 'win-b',
+        claims: [{ kind: 'project', hostId: LOCAL_EXECUTION_HOST_ID, repoId: 'repo-b' }]
+      }
+    ]
+    const marked = applySidebarWindowMarkers({
+      rows: [
+        {
+          type: 'header',
+          key: 'project:shared',
+          count: 0,
+          icon: { kind: 'project' },
+          repo: repoA,
+          hostRepoIds: new Map([[LOCAL_EXECUTION_HOST_ID, ['repo-a', 'repo-b']]])
+        }
+      ],
+      visibleWorktrees: [],
+      groupBy: 'repo',
+      thisWindowKey: MAIN_WINDOW_KEY,
+      ownership: buildSnapshot(claims, []),
+      repoMap: new Map([repoA, repoB].map((repo) => [repo.id, repo])),
+      repos: [repoA, repoB]
+    })
+
+    const header = marked.find((row) => row.type === 'header')
+    expect(header?.type === 'header' && header.hostRepoIds?.get(LOCAL_EXECUTION_HOST_ID)).toEqual([
+      'repo-a'
+    ])
+  })
 })
