@@ -23,13 +23,7 @@ import {
   DirectWorkItemSetupDialog,
   HostedAddRepoDialog
 } from './composer-lazy-dialogs'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle
-} from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import NewWorkspaceComposerCard from '@/components/new-workspace/composer/NewWorkspaceComposerCard'
 import { restoreAgentSettingsInvoker } from '@/components/agent/restore-agent-settings-invoker'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
@@ -59,6 +53,7 @@ import { useAgentMenuObservation } from '@/components/agent/launch-menu/use-new-
 import { useComposerAgentPreferences } from './use-composer-agent-preferences'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { appStoreActions } from '@/store/actions'
+import { DraggableDialogHeader } from './DraggableDialogHeader'
 
 export default function NewWorkspaceComposerModal(): React.JSX.Element | null {
   const visible = useAppStoreKey('activeModal', (s) => s === 'new-workspace-composer')
@@ -338,7 +333,7 @@ function QuickTabBody({
 
   return (
     <>
-      <DialogHeader className="gap-1">
+      <DraggableDialogHeader>
         <DialogTitle className="text-base font-semibold">
           {isFolderWorkspaceTarget
             ? t(
@@ -353,7 +348,7 @@ function QuickTabBody({
             'Choose the project and workspace name. Select an agent if you want to start one.'
           )}
         </DialogDescription>
-      </DialogHeader>
+      </DraggableDialogHeader>
       <NewWorkspaceComposerCard
         contextualTourSource={modalData.contextualTourSource}
         // Keep focus rings inside the scroll padding while aligning content edges to the dialog's 24px inset.
