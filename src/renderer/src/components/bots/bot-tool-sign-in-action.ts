@@ -5,6 +5,7 @@ import type { BotRef } from '@/lib/bot-hosts'
 import { openBotHostPageOrSay } from '@/lib/bot-host-page'
 import { connectorBrowserChoices, type ConnectorBrowser } from '@/lib/connector-page-browser-policy'
 import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
+import { useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { BotAgent } from '../../../../shared/bot-types'
@@ -113,16 +114,30 @@ export function botToolSignInBrowserChoices(
 export function useBotToolSignInAction(
   bot: BotRef & { agent?: BotAgent },
   tool: BotOwnTool,
-  problem: BotToolProblem | undefined
+  problem: BotToolProblem | undefined,
+  /** The list could not be read, so nothing is on its way to replace `tool`. */
+  listFailed = false
 ): BotToolSignInAction {
   const t = useTranslate()
-  const { active: started, failure, hostName } = useBotToolSignIn(bot, tool.name)
+  const { active: started, outcome, failure, hostName } = useBotToolSignIn(bot, tool.name)
+  // The kept list still shows the tool as it was during the sign-in, until a reread replaces it.
+  const [signingIn, setSigningIn] = useState<BotOwnTool | null>(null)
+  if (started && signingIn !== tool) {
+    setSigningIn(tool)
+  }
+  const awaitsList = !listFailed && !started && outcome === 'done' && signingIn === tool
   // Kept with the chat tab when shown in a chat: a card released mid-connect returns still connecting.
   const [busy, setBusy] = useNativeChatViewGuard(`bot-tool-sign-in:${bot.id}:${tool.name}`, false)
   const host = useBotToolHostSignIn(bot, tool.name)
   const cliRelayed = useBotToolCliLoopbackRelayed(bot, tool.name)
   const hosted = started ? host : null
-  const face = botToolSignInFace(tool, problem, started, failure, hosted?.state === 'finishing')
+  const face = botToolSignInFace(
+    tool,
+    awaitsList ? undefined : problem,
+    started || awaitsList,
+    failure,
+    awaitsList || hosted?.state === 'finishing'
+  )
   const owned = Boolean(tool.signIn)
   const run = (destination?: ConnectorBrowser): void => {
     setBusy(true)
