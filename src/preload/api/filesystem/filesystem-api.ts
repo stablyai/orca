@@ -18,7 +18,7 @@ import type {
   StagedRuntimeUploadSource as StagedExternalImportSource,
   RuntimeUploadFileStreamRequest
 } from '../../../shared/file-import/runtime-upload-staging-contract'
-import type { FileWatchApi } from '../../../shared/file-watch/file-watch-types'
+import type { FileWatchApi, SymlinkedFileTarget } from '../../../shared/file-watch/file-watch-types'
 import type {
   LocalLogTailChangedPayload,
   LocalLogTailReadArgs,
@@ -214,11 +214,11 @@ export type FilesystemApi = {
       path: string
       which: 'first' | 'deepest'
     }) => Promise<string | null>
-    /** Local only, per file: where a symlinked file below `rootPath` points when its target is inside the root, in the root's spelling; else null. */
+    /** Local only, per file: target or marker for a link, null for a non-link. */
     resolveSymlinkedFiles: (args: {
       rootPath: string
       filePaths: string[]
-    }) => Promise<(string | null)[]>
+    }) => Promise<SymlinkedFileTarget[]>
     pathsExist?: (args: {
       filePaths: string[]
       connectionId?: string

@@ -5,6 +5,7 @@ import {
   normalizeRuntimePathForComparison
 } from '../../../../../../shared/file-access/cross-platform-path'
 import { isWslUncPath } from '../../../../../../shared/file-access/wsl-paths'
+import type { ExternalFileLink } from '../../../../../../shared/file-watch/file-watch-types'
 import type { FsChangedPayload } from '../../../../../../shared/file-watch/filesystem-change-event'
 import { isCoveredByRecursiveWatch } from './editor-external-watch-symlink-coverage'
 import {
@@ -12,16 +13,18 @@ import {
   type EditorExternalWatchTarget
 } from './editor-external-watch-targets'
 
+export type LinkCoverage = 'covered' | ExternalFileLink | null
+
 /** A local tab file that is a symlink, or is still being checked; keys are comparison paths, `targetKey` once resolved. */
 type LinkEntry = {
   linkPath: string
   linkKey: string
   rootPath: string
   targetKey: string | undefined
-  wasWatched?: boolean
+  coverage: LinkCoverage
 }
 
-/** Open tabs on symlinked files whose target is inside the workspace: reports each change to a target under its links too. */
+/** Mirrors in-workspace changes onto links and identifies links needing a visible file watch. */
 export class SymlinkedTabFiles {
   /** Per tab id. A tab whose file turns out not to be a link leaves this map. */
   private readonly links = new Map<string, LinkEntry>()
@@ -34,12 +37,8 @@ export class SymlinkedTabFiles {
 
   constructor(private readonly onResolved: () => void = () => {}) {}
 
-  /** Whether this tab is a link whose target the workspace watch reports on, copied to the tab here. */
-  watchesTab(tabId: string): boolean {
-    const entry = this.links.get(tabId)
-    return (
-      entry?.targetKey !== undefined && isCoveredByRecursiveWatch(entry.targetKey, entry.rootPath)
-    )
+  coverageForTab(tabId: string): LinkCoverage {
+    return this.links.get(tabId)?.coverage ?? null
   }
 
   /** Checks each newly opened local tab once and forgets closed ones. */
@@ -113,7 +112,7 @@ export class SymlinkedTabFiles {
         events.push({ ...event, absolutePath: linkPath })
       }
     }
-    // Why after copying: a same-batch recreate of the target still reaches the tab; a dangling link resolves to null and keeps only its own path's events.
+    // Copy a same-batch recreation before checking the link again.
     if (deletedTargetKeys.size > 0) {
       for (const [tabId, { linkPath, rootPath, targetKey }] of this.links) {
         if (targetKey !== undefined && deletedTargetKeys.has(targetKey)) {
@@ -149,15 +148,12 @@ export class SymlinkedTabFiles {
   }
 
   private resolve(tabId: string, linkPath: string, rootPath: string): void {
-    const previous = this.links.get(tabId)
-    const wasWatched =
-      previous?.targetKey === undefined ? Boolean(previous?.wasWatched) : this.watchesTab(tabId)
     const entry: LinkEntry = {
       linkPath,
       linkKey: normalizeRuntimePathForComparison(linkPath),
       rootPath,
       targetKey: undefined,
-      wasWatched
+      coverage: this.coverageForTab(tabId)
     }
     this.links.set(tabId, entry)
     if (this.pendingByRoot.size === 0) {
@@ -175,7 +171,7 @@ export class SymlinkedTabFiles {
     for (const [rootPath, pending] of this.pendingByRoot) {
       void window.api.fs
         .resolveSymlinkedFiles({ rootPath, filePaths: pending.map(([, entry]) => entry.linkPath) })
-        // Why swallow: a tab that can't be resolved keeps today's behavior, reloading only on its own path.
+        // A failed batch says nothing about the destination. Keep any active outside watch.
         .catch(() => [])
         .then((resolved) => {
           let changed = false
@@ -184,13 +180,25 @@ export class SymlinkedTabFiles {
             if (this.links.get(tabId) !== entry) {
               continue
             }
+            const previous = entry.coverage
             const target = resolved[index]
-            if (target) {
+            if (typeof target === 'string') {
               entry.targetKey = normalizeRuntimePathForComparison(target)
-            } else {
+              entry.coverage = isCoveredByRecursiveWatch(entry.targetKey, rootPath)
+                ? 'covered'
+                : null
+            } else if (target && 'outsideRoot' in target) {
+              // A fresh marker rebinds the watch even if a new destination is also outside.
+              entry.coverage = target
+            } else if (target === null || previous === null) {
               this.links.delete(tabId)
+            } else if (previous === 'covered') {
+              entry.coverage = null
+            } else if (target?.unresolved) {
+              // A replacement can point to a missing file. Rebind through the link to see its creation.
+              entry.coverage = { outsideRoot: true }
             }
-            if (entry.wasWatched || this.watchesTab(tabId)) {
+            if (previous !== this.coverageForTab(tabId)) {
               changed = true
             }
           }

@@ -29,7 +29,10 @@ import type {
   ImportItemResult,
   ResolveDroppedPathsResult
 } from '../../../shared/file-import/filesystem-import-result'
-import type { FileChangedPayload } from '../../../shared/file-watch/file-watch-types'
+import type {
+  FileChangedPayload,
+  SymlinkedFileTarget
+} from '../../../shared/file-watch/file-watch-types'
 import type {
   LocalLogTailChangedPayload,
   LocalLogTailReadArgs,
@@ -207,7 +210,7 @@ export const fsApi = {
   resolveSymlinkedFiles: (args: {
     rootPath: string
     filePaths: string[]
-  }): Promise<(string | null)[]> => ipcRenderer.invoke('fs:resolveSymlinkedFiles', args),
+  }): Promise<SymlinkedFileTarget[]> => ipcRenderer.invoke('fs:resolveSymlinkedFiles', args),
   pathsExist: (args: {
     filePaths: string[]
     connectionId?: string

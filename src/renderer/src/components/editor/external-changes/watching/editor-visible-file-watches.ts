@@ -59,7 +59,7 @@ export class VisibleFileWatches {
   private readonly reconciled = new Map<string, ReconciledWatch>()
   private desired: WatchTargets = new Map()
   private latestOpenFiles: AppState['openFiles'] = []
-  private flushTimer: ReturnType<typeof setTimeout> | null = null
+  private flushTimer?: ReturnType<typeof setTimeout>
   private prunedFor: AppState['openFiles'] | null = null
   private stopAwaitingBaselines: (() => void) | null = null
   private readonly owner = `visible-file-${++nextWatchOwner}`
@@ -86,10 +86,10 @@ export class VisibleFileWatches {
     if (this.stopAwaitingBaselines) {
       this.checkAwaitingBaselines()
     }
-    this.clearTimer()
+    clearTimeout(this.flushTimer)
     if (targets.size > 0 || this.held.size > 0 || this.reconciled.size > 0) {
       this.flushTimer = setTimeout(() => {
-        this.flushTimer = null
+        this.flushTimer = undefined
         this.flush()
       }, VISIBLE_FILE_WATCH_DELAY_MS)
     }
@@ -102,7 +102,7 @@ export class VisibleFileWatches {
   }
 
   dispose(): void {
-    this.clearTimer()
+    clearTimeout(this.flushTimer)
     this.stopAwaitingBaselines?.()
     this.stopAwaitingBaselines = this.prunedFor = null
     this.desired = new Map()
@@ -112,17 +112,17 @@ export class VisibleFileWatches {
     this.reconciled.clear()
   }
 
-  private clearTimer(): void {
-    clearTimeout(this.flushTimer ?? undefined)
-    this.flushTimer = null
-  }
-
   private flush(): void {
     const targets = this.desired
     // Why acquire first: a path moving between two targets keeps main's shared watch armed.
     for (const [key, target] of targets) {
       const current = this.held.get(key)
-      if (!current || current.resyncOnShow || current.target.documentPath !== target.documentPath) {
+      if (
+        !current ||
+        current.resyncOnShow ||
+        current.target.documentPath !== target.documentPath ||
+        current.target.externalLink !== target.externalLink
+      ) {
         if (current) {
           this.release(key, current)
         }
@@ -327,7 +327,11 @@ export class VisibleFileWatches {
       if (held.target.documentPath !== payload.filePath) {
         continue
       }
-      if (payload.kind === 'unavailable') {
+      if (payload.kind === 'delete' && held.target.externalLink) {
+        // An intermediate link may now point elsewhere. Reopen by the tab path before marking it deleted.
+        held.resyncOnShow = true
+        this.sync(this.desired, this.latestOpenFiles)
+      } else if (payload.kind === 'unavailable') {
         this.markUnavailable(held)
       } else if (payload.snapshot) {
         this.settle(key, held, payload.snapshot, 'event')

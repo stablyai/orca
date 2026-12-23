@@ -12,6 +12,8 @@ import { openFileIndex } from '@/store/slices/editor/tabs/workspace-editor-files
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { AppState } from '@/store/types'
 import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
+import type { ExternalFileLink } from '../../../../../../shared/file-watch/file-watch-types'
+import type { LinkCoverage } from './editor-external-watch-symlink-files'
 import { isCoveredByRecursiveWatch } from './editor-external-watch-symlink-coverage'
 import {
   getOpenFileWatchConsumer,
@@ -37,10 +39,10 @@ export type VisibleFileWatchState = Pick<
 export type VisibleFileWatchTarget = EditorExternalWatchTarget & {
   documentPath: string
   fileId: string
+  externalLink?: ExternalFileLink
 }
 
-/** Whether a link watch already reports this tab's changes, so it needs no watch of its own. */
-export type LinkWatchCoverage = (file: OpenFile) => boolean
+type GetLinkCoverage = (file: OpenFile) => LinkCoverage
 
 /** One target per document, keyed by workspace, path and access so each keeps its own reads. */
 export function getVisibleFileWatchKey(target: EditorExternalWatchTarget): string {
@@ -77,11 +79,11 @@ function localOwnerRoot(rows: EditorExternalWatchTargetRows | null): string | nu
     : null
 }
 
-/** A local file the workspace watch does not report on: outside its root, floating, or below a skipped folder. */
+/** An on-screen local file whose contents the workspace watch does not report on. */
 function uncoveredFileTarget(
   state: VisibleFileWatchState,
   file: OpenFile,
-  isLinkWatched: LinkWatchCoverage
+  getLinkCoverage: GetLinkCoverage
 ): VisibleFileWatchTarget | null {
   if (
     (file.mode !== 'edit' && file.mode !== 'markdown-preview') ||
@@ -97,16 +99,20 @@ function uncoveredFileTarget(
   if (!readOnlyLocal && (consumer.owner !== null || !isLocalHost(consumer.hostId))) {
     return null
   }
+  const link = getLinkCoverage(file)
+  if (link === 'covered') {
+    return null
+  }
   if (file.worktreeId !== FLOATING_TERMINAL_WORKTREE_ID) {
     const root = localOwnerRoot(
       resolveEditorExternalWatchTargetRows(state, file.worktreeId, consumer.hostId)
     )
-    if (root === null ? !readOnlyLocal : isCoveredByRecursiveWatch(file.filePath, root)) {
+    if (root === null && !readOnlyLocal) {
       return null
     }
-  }
-  if (isLinkWatched(file)) {
-    return null
+    if (root !== null && link === null && isCoveredByRecursiveWatch(file.filePath, root)) {
+      return null
+    }
   }
   const access = editorTabFileAccess(state, file)
   return {
@@ -116,6 +122,7 @@ function uncoveredFileTarget(
     runtimeEnvironmentId: null,
     documentPath: file.filePath,
     fileId: file.id,
+    ...(link ? { externalLink: link } : {}),
     ...(access ? { access } : {})
   }
 }
@@ -126,7 +133,7 @@ let cachedTargets: ReadonlyMap<string, VisibleFileWatchTarget> = new Map()
 /** Files on screen in this window (each group's active tab in the active workspace and the floating panel) that need their own watch. */
 export function selectVisibleFileWatchTargets(
   state: VisibleFileWatchState,
-  isLinkWatched: LinkWatchCoverage,
+  getLinkCoverage: GetLinkCoverage,
   linkCoverageVersion: number
 ): ReadonlyMap<string, VisibleFileWatchTarget> {
   const floatingVisible = selectFloatingWorkspacePanelVisible(state)
@@ -135,7 +142,7 @@ export function selectVisibleFileWatchTargets(
     ...(floatingVisible ? [FLOATING_TERMINAL_WORKTREE_ID] : [])
   ]
   const inputs = [
-    isLinkWatched,
+    getLinkCoverage,
     state.openFiles,
     // Why every owner field: which host a tab's workspace lives on decides its target and its access.
     ...workspaceOwnerKeys.map((key) => state[key]),
@@ -158,7 +165,7 @@ export function selectVisibleFileWatchTargets(
     for (const group of state.groupsByWorktree[id] ?? []) {
       const tab = group.activeTabId ? rows.find((row) => row.id === group.activeTabId) : undefined
       const file = tab ? filesById.get(tab.entityId) : undefined
-      const target = file ? uncoveredFileTarget(state, file, isLinkWatched) : null
+      const target = file ? uncoveredFileTarget(state, file, getLinkCoverage) : null
       if (target) {
         next.set(getVisibleFileWatchKey(target), target)
       }
@@ -166,7 +173,10 @@ export function selectVisibleFileWatchTargets(
   }
   if (
     next.size !== cachedTargets.size ||
-    [...next].some(([key, target]) => cachedTargets.get(key)?.fileId !== target.fileId)
+    [...next].some(([key, target]) => {
+      const old = cachedTargets.get(key)
+      return old?.fileId !== target.fileId || old.externalLink !== target.externalLink
+    })
   ) {
     cachedTargets = next
   }

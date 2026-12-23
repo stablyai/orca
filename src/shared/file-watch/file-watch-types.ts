@@ -1,5 +1,9 @@
 import type { LocalFileAccess } from '../file-access/local-file-access'
 
+/** A file link outside the workspace needs its own watch. Keep the destination path in main. */
+export type ExternalFileLink = { outsideRoot: true }
+export type SymlinkedFileTarget = string | ExternalFileLink | { unresolved: true } | null
+
 /** What a watched file looks like on disk; equal snapshots mean nothing to reload. */
 export type FileWatchSnapshot =
   | { state: 'bound'; identity: string; stamp: string }

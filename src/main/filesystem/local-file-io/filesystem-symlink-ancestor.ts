@@ -1,5 +1,6 @@
 import { lstat, realpath } from 'node:fs/promises'
 import { join, relative, resolve, sep } from 'node:path'
+import type { SymlinkedFileTarget } from '../../../shared/file-watch/file-watch-types'
 import { windowsFsPath } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { isDescendantOrEqualExact } from './filesystem-path-containment'
 
@@ -29,19 +30,16 @@ export async function findSymlinkBelowRoot(
   return found
 }
 
-/**
- * For each of `filePaths`, where it points when it is a symlink lexically below `rootPath`, spelled under `rootPath` as the caller gave it.
- * Null when it isn't a link, can't be resolved, or its target lies outside the root.
- */
+/** In-root targets keep the caller's spelling. A failed lookup cannot prove a link is gone. */
 export async function resolveSymlinkedFilesBelowRoot(
   rootPath: string,
   filePaths: readonly string[]
-): Promise<(string | null)[]> {
+): Promise<SymlinkedFileTarget[]> {
   const root = resolve(rootPath)
   // Why lazy and shared: a batch with no links never realpaths the root, and one with many does it once.
   let realRoot: Promise<string> | undefined
   return Promise.all(
-    filePaths.map(async (filePath) => {
+    filePaths.map(async (filePath): Promise<SymlinkedFileTarget> => {
       const file = resolve(filePath)
       if (!isDescendantOrEqualExact(file, root)) {
         return null
@@ -58,10 +56,9 @@ export async function resolveSymlinkedFilesBelowRoot(
         // Why the root's spelling: its watch reports events as the root was requested, not as realpath spells it.
         return isDescendantOrEqualExact(realFile, resolvedRoot)
           ? join(root, relative(resolvedRoot, realFile))
-          : null
+          : { outsideRoot: true }
       } catch {
-        // Why per file: a dangling or unreadable link keeps reloading on its own path without failing the batch.
-        return null
+        return { unresolved: true }
       }
     })
   )

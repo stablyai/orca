@@ -8,7 +8,7 @@ const base = mkdtempSync(join(tmpdir(), 'orca-symlinked-file-'))
 afterAll(() => rmSync(base, { recursive: true, force: true }))
 
 describe.skipIf(process.platform === 'win32')('resolveSymlinkedFilesBelowRoot', () => {
-  it('spells an inside target under the root as given, and answers null for anything else', async () => {
+  it('spells inside targets under the given root and identifies outside links without their paths', async () => {
     // Why: a linked root spells paths unlike realpath, as /tmp does /private/tmp on macOS.
     const root = join(base, 'root-link')
     mkdirSync(join(base, 'repo'))
@@ -28,6 +28,6 @@ describe.skipIf(process.platform === 'win32')('resolveSymlinkedFilesBelowRoot', 
         join(root, 'target.md'),
         join(base, 'outside', 'outside.md')
       ])
-    ).toEqual([join(root, 'target.md'), null, null, null, null])
+    ).toEqual([join(root, 'target.md'), { outsideRoot: true }, { unresolved: true }, null, null])
   })
 })

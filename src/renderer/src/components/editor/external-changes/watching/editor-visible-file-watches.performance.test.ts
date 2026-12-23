@@ -122,7 +122,7 @@ const show = (shownIds: string[]) => {
   })
   syncWatches()
 }
-const selectTargets = (s = store()) => selectVisibleFileWatchTargets(s, () => false, 0)
+const selectTargets = (s = store()) => selectVisibleFileWatchTargets(s, () => null, 0)
 const syncWatches = () => watches.sync(selectTargets(), store().openFiles)
 const mountWatches = () => {
   handler = buildEditorExternalWatchEventHandler(() => [])
@@ -234,7 +234,7 @@ describe('visible file watches', () => {
             { ...store(), openFiles: counted.items },
             { get: (t, k, r) => (!subscribed.has(k) && unsubscribed.add(k), Reflect.get(t, k, r)) }
           ),
-          () => ((coverage += 1), false),
+          () => ((coverage += 1), null),
           0
         ).size
       expect(select()).toBe(1)

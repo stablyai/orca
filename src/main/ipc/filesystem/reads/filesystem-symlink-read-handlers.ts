@@ -30,7 +30,7 @@ export function registerSymlinkReadHandlers(
   // Why a batch per root: tab restore checks every open tab, and authorizing the root rebuilds the allowed roots each time.
   ipc.handle(
     'fs:resolveSymlinkedFiles',
-    (_event, args: { rootPath: string; filePaths: string[] }): Promise<(string | null)[]> =>
+    (_event, args: { rootPath: string; filePaths: string[] }) =>
       belowAuthorizedRoot(args.rootPath, () =>
         resolveSymlinkedFilesBelowRoot(args.rootPath, args.filePaths)
       )
