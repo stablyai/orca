@@ -64,8 +64,6 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
     const result = await client.call<{
       messages: MessageSummary[]
       count: number
-      // Absent from servers that do not cap a reply.
-      truncated?: boolean
     }>('orchestration.inbox', {
       limit: getOptionalPositiveIntegerValueFlag(flags, 'limit'),
       terminal: getPresentStringFlag(flags, 'terminal'),
@@ -80,19 +78,15 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
     }
     if (!full) {
       printOrchestrationResult(result, json, {
-        fields: (value): { messages: MessageView[]; truncated?: true } => ({
+        fields: (value): { messages: MessageView[] } => ({
           messages: value.messages.map((message) =>
             inboxRowView(toMessageView(message, { recipient: true }))
-          ),
-          ...(value.truncated ? { truncated: true } : {})
+          )
         }),
         text: (fields) =>
           fields.messages.length === 0
             ? 'No messages.'
-            : withTruncationNote(
-                fields.messages.map((view) => formatMessageViewText(view)).join('\n\n'),
-                fields
-              )
+            : fields.messages.map((view) => formatMessageViewText(view)).join('\n\n')
       })
       return
     }
@@ -100,7 +94,7 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
       if (value.count === 0) {
         return 'No messages.'
       }
-      const text = value.messages
+      return value.messages
         .map((message) => {
           const head = `${message.id}${formatMessageReadOnlyTag(message)} ${message.from_handle} -> ${message.to_handle ?? '?'}: "${message.subject}"`
           if (!full) {
@@ -116,18 +110,8 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
           return parts.join('\n')
         })
         .join(full ? '\n\n' : '\n')
-      return withTruncationNote(text, value)
     })
   }
-}
-
-function withTruncationNote(
-  text: string,
-  { messages, truncated }: { messages: readonly unknown[]; truncated?: boolean }
-): string {
-  return truncated
-    ? `${text}\n\ntruncated: showing ${messages.length}, the most one reply holds; narrow it with --terminal or --run.`
-    : text
 }
 
 const INBOX_BODY_PREVIEW_CHARS = 200

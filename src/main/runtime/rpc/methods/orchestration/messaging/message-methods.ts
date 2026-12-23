@@ -33,12 +33,12 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
         throw new OrchestrationError('run_not_found', `Run ${params.run} was not found.${hint}`)
       }
       // Return empty for stale/unknown handles because historical mail outlives handle deletion (design doc §3.3).
-      const { messages, truncated } = await orchestrationReader().read(db, 'inboxReply', {
+      const messages = await orchestrationReader().read(db, 'inboxReply', {
         mailbox: params.terminal && resolveOrchestrationParty(params.terminal, db).address,
         runId: params.run,
         limit: params.limit
       })
-      return { messages, count: messages.length, truncated }
+      return { messages, count: messages.length }
     }
   }),
 

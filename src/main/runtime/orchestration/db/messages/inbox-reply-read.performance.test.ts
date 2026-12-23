@@ -13,7 +13,7 @@ import {
   handleOrchestrationRead
 } from '../reader-worker/orchestration-reader-entry'
 import type { OrchestrationReaderRequest } from '../reader-worker/orchestration-reader-protocol'
-import type { InboxReply } from './inbox-reply-read'
+import type { InboxReplyMessage } from './inbox-reply-read'
 
 const harness = createOrchestrationRpcHarness()
 let dir: string
@@ -62,28 +62,18 @@ function mail(count: number, body: string): void {
   mainMessageSql = []
 }
 
-async function inbox(params: { limit?: number; terminal?: string }): Promise<InboxReply> {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: orchestration.inbox answers this shape.
-  return (await harness.call('orchestration.inbox', params, ctx)) as InboxReply
-}
-
-it('bounds every reply by rows and bytes, says when that cut it, and never queries mail on main', async () => {
-  mail(1_001, 'short')
-  const cut = await inbox({ limit: 1_000_000 })
-  expect([cut.messages.length, cut.truncated]).toEqual([1_000, true])
-  expect(cut.messages[0].subject).toBe('mail 1000')
-  const asked = await inbox({ limit: 1_000 })
-  expect([asked.messages.length, asked.truncated]).toEqual([1_000, false])
-
-  // 1 MiB of UTF-8, not of characters.
-  mail(20, '邮'.repeat(50_000))
-  const wide = await inbox({ limit: 1_000_000, terminal: 'term_b' })
-  expect([wide.messages.length, wide.truncated]).toEqual([6, true])
-  expect(Buffer.byteLength(JSON.stringify(wide.messages))).toBeLessThan(1_048_576)
-
-  mail(1, 'x'.repeat(2_000_000))
-  const oversized = await inbox({ limit: 2 })
-  expect([oversized.messages.length, oversized.truncated]).toEqual([1, true])
-  expect(oversized.messages[0].body).toHaveLength(2_000_000)
+it('returns every message --limit asks for and never queries mail on main', async () => {
+  mail(1_200, 'x'.repeat(2_000))
+  for (const scope of [{}, { terminal: 'term_b' }]) {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: orchestration.inbox answers this shape.
+    const reply = (await harness.call(
+      'orchestration.inbox',
+      { ...scope, limit: 1_000_000 },
+      ctx
+    )) as { messages: InboxReplyMessage[]; count: number }
+    expect(reply.count).toBe(1_200)
+    expect(reply.messages[0].subject).toBe('mail 1199')
+    expect(reply.messages[1_199].subject).toBe('mail 0')
+  }
   expect(mainMessageSql).toEqual([])
 })
