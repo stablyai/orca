@@ -26273,9 +26273,12 @@
         "alwaysAllow": "Sempre permitir",
         "thisServer": "este servidor",
         "title": "{{from}} quer enviar uma mensagem para {{to}} neste computador",
-        "notNow": "Agora não",
-        "serverTitle": "Permitir que agentes em {{server}} enviem mensagens aos bots daqui?",
-        "serverTitlePills": "Permitir que agentes em <server>{{server}}</server> enviem mensagens aos bots daqui?"
+        "accessTitle": "Permitir que {{server}} envie mensagens aos seus bots?",
+        "about": "Sobre esta solicitação",
+        "aboutBody": "Um agente em {{server}} enviou uma mensagem para {{bot}}. Ela aguarda sua decisão.",
+        "onceEffect": "Entregar esta mensagem",
+        "alwaysAllowEffect": "Entregar todas de {{server}}",
+        "denyEffect": "Descartar esta mensagem"
       },
       "clientAsk": {
         "declined": "Recusado",

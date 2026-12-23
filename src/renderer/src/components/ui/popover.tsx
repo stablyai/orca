@@ -13,6 +13,7 @@ import { useSuppressInitialFocusRing } from './use-suppress-initial-focus-ring'
 import { handleImeOverlayEscape } from '@/lib/text-input/ime/ime-overlay-escape'
 import { PortalContainerContext, usePortalContainer } from './portal-container-context'
 import { MENU_SURFACE_CLASS } from './menu-surface'
+import { SECURITY_SURFACE_CLASS } from './security-surface'
 import { PopoverLayerContext } from './popover-layer-context'
 
 // React delegates wheel passively, so native defaultPrevented may not reflect synthetic cancellation.
@@ -147,6 +148,7 @@ function PopoverContent({
   onWheelCapture,
   ref: forwardedRef,
   tone = 'default',
+  surface,
   ...props
 }: React.ComponentProps<typeof PopoverPrimitive.Content> & {
   portalContainer?: HTMLElement | null
@@ -155,6 +157,8 @@ function PopoverContent({
   wheelScroll?: boolean
   /** `inverted` styles callouts. `menu` matches dropdown menus for search pickers. */
   tone?: PopoverTone
+  /** `security`: host-owned colors a plugin theme cannot restyle. */
+  surface?: 'security'
 }) {
   const container = usePortalContainer(portalContainer)
   const handleConsumerWheel = React.useCallback(
@@ -213,6 +217,7 @@ function PopoverContent({
                 popoverToneVariants({ tone }),
                 scrollable && 'popover-scroll-content',
                 wheelScroll && 'popover-wheel-scroll',
+                surface === 'security' && SECURITY_SURFACE_CLASS,
                 className
               )}
               ref={contentRef}
