@@ -5,7 +5,7 @@ const PIECES =
 
 /** On a line entry's row, which cuts its icon's pieces at the row's edges. */
 export const BOT_ITEM_RAIL_ROW = 'overflow-y-clip'
-export const BOT_ITEM_RAIL_ICON = `relative ${PIECES} before:bottom-full before:left-[9.5px] before:h-screen after:top-full after:left-[9.5px] after:h-screen`
+export const BOT_ITEM_RAIL_ICON = `relative ${PIECES} before:bottom-full before:left-[9.5px] before:h-[100000px] after:top-full after:left-[9.5px] after:h-[100000px]`
 /** On a card: its pieces fill its margins. */
 export const BOT_ITEM_RAIL_CARD = `${PIECES} before:-top-1.5 before:left-[25.5px] before:h-1.5 after:-bottom-1.5 after:left-[25.5px] after:h-1.5`
 /** On the gap an entry not drawn leaves: a card's pieces, inside it. */
