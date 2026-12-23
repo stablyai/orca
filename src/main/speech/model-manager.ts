@@ -160,10 +160,6 @@ export class ModelManager extends SpeechModelDownloadTransport {
       return
     }
 
-    // A zero-percent retry must not reuse the canceled attempt's progress object.
-    this.modelStates.delete(modelId)
-    this.updateState(modelId, 'downloading', 0)
-
     const stagingDir = `${modelDir}.partial`
     const legacyArchivePath = join(this.modelsDir, `${modelId}.tar.bz2`)
     // Crash leftovers are unverified; resuming could retain corrupt bytes.
@@ -181,6 +177,9 @@ export class ModelManager extends SpeechModelDownloadTransport {
     this.activeDownloads.set(modelId, handle)
 
     try {
+      // A zero-percent retry must not reuse the canceled attempt's progress object.
+      this.modelStates.delete(modelId)
+      this.updateState(modelId, 'downloading', 0)
       await this.downloadModelFiles(
         manifest,
         stagingDir,

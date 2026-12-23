@@ -110,7 +110,7 @@ export class RuntimeMobileSpeechCatalog {
     }
     const manager = getSpeechModelManager(store)
     if (manager.isModelDownloadBlocked(modelId)) {
-      throw new Error('voice_model_not_downloadable')
+      throw new Error('voice_model_in_use')
     }
     void manager
       .downloadModel(modelId)
