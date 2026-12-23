@@ -186,10 +186,7 @@ export function ConversationTab({
     } catch (err) {
       toast.error(
         readIpcErrorDetail(err) ??
-          translate(
-            'auto.components.GitHubItemDialog.58c73cb0d8',
-            'Failed to update description.'
-          )
+          translate('auto.components.GitHubItemDialog.58c73cb0d8', 'Failed to update description.')
       )
     } finally {
       setBodySaving(false)
