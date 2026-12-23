@@ -7,6 +7,8 @@ import type {
   AutomationQueuedCard,
   AutomationQueuedPrompts
 } from '../../../native-chat/agent-session-journal/journal-message-chats'
+import type { JournalMailAttempt } from '../../../native-chat/agent-session-journal/journal-mail-observation'
+import { journalSqlReads } from '../../../native-chat/agent-session-journal/journal-sql-reads'
 import { DeletedChats, type DeletedChat } from '../../../native-chat/chat-deletion/deleted-chats'
 import type { AgentSessionChatForget, AgentSessionIdleForget } from './agent-session-record-forget'
 import {
@@ -66,6 +68,10 @@ export abstract class AgentSessionRecordForgets extends AgentSessionRecordTabs {
     }
     return read.sessionIds
   }
+
+  /** What the saved journal says of one mail card, read without opening the chat. */
+  savedMailObservation = (attempt: JournalMailAttempt) =>
+    journalSqlReads(this.journalDatabase.readers, attempt.session_id).mailObservation(attempt)
 
   /** The automation's prompts still queued, found without opening a chat. */
   cardsQueuedByAutomation = async (

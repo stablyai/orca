@@ -13,6 +13,7 @@ import {
   TaskListParams
 } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
 import { TaskUpdateParams } from './task-update-params'
+import { readMessageProgress } from './message-progress'
 
 export const ORCHESTRATION_MESSAGE_METHODS = [
   ORCHESTRATION_REPLY_METHOD,
@@ -21,9 +22,18 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: InboxParams,
-    access: { kind: 'reads', targets: { terminal: 'party', run: 'run' }, collection: true },
-    handler: (params, { runtime }) => {
-      const db = runtime.getOrchestrationDb()
+    // `id` is no target: a target would forward the read to a paired server.
+    access: {
+      kind: 'reads',
+      caller: 'from',
+      targets: { terminal: 'party', run: 'run' },
+      collection: true
+    },
+    handler: async (params, ctx) => {
+      if (params.id) {
+        return await readMessageProgress(params.id, params.from, ctx)
+      }
+      const db = ctx.runtime.getOrchestrationDb()
       // Why: an empty list for a mistyped Run (or a `run:` mailbox address) reads as "no mail".
       if (params.run && !db.getRun(params.run)) {
         const hint = params.run.startsWith('run:')

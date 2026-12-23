@@ -150,6 +150,8 @@ export function readJournalDomainMailObservation(
     epoch: scope.epoch,
     state,
     body,
-    withdrawal
+    withdrawal,
+    ...(submission?.handedOverAt !== undefined ? { handedOverAt: submission.handedOverAt } : {}),
+    ...(submission?.notAnswered !== undefined ? { notAnswered: true } : {})
   }
 }

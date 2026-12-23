@@ -1,0 +1,193 @@
+import type { RpcContext } from '../../../core'
+import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
+import type { MessageRow } from '../../../../orchestration/db/orchestration-records'
+import { isEquivalentPaneKey } from '../../../../orchestration/db/pane-key-match'
+import {
+  isPeerCoordinatorAddress,
+  mailboxAddressOf,
+  runCoordinatorKey
+} from '../../../../orchestration/addressing/orchestration-caller-identity'
+import { getRemoteOwnedQuestion } from '../../../../orchestration/db/remote-owned/remote-dispatch-records'
+import { mailboxOwnerPane } from '../../../../orchestration/mailbox/routing/mailbox-owner-pane'
+import { structuredMailboxCustody } from '../../../../orchestration/mailbox/routing/structured-session-mail-target'
+import { structuredMailWasDeliveredWhole } from '../../../../orchestration/mailbox/structured-mail/structured-mail-whole'
+import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { isAgentStatusFresh } from '../../../../../../shared/agent-status/contracts/agent-status-freshness'
+import { resolveOrchestrationCaller } from '../runs/run-scope'
+
+/** `at` is absent where Orca stored no time. */
+type Fact = { state: 'yes' | 'no' | 'unknown'; at?: string }
+
+const UNKNOWN: Fact = { state: 'unknown' }
+const NO: Fact = { state: 'no' }
+const yes = (at: unknown): Fact =>
+  typeof at === 'string' || typeof at === 'number'
+    ? { state: 'yes', at: new Date(at).toISOString() }
+    : { state: 'yes' }
+
+/** What stored records prove about one message, told only to its sender or recipient. */
+export async function readMessageProgress(id: string, from: string | undefined, ctx: RpcContext) {
+  const db = ctx.runtime.getOrchestrationDb()
+  const message = db.getMessageById(id)
+  if (!callerIsParty(db, message, from, ctx) || !message) {
+    // The caller is checked first and the answer is the same, so an id cannot be probed.
+    throw new Error(
+      `Message not found: ${id}. Only its sender or recipient can look it up, and mail sent with --on is kept by that server.`
+    )
+  }
+  const { to_handle: to, created_at: sentAt } = message
+  const runId = to.startsWith('run:') ? to.slice('run:'.length) : ''
+  const dispatchId = to.startsWith('dispatch:') ? to.slice('dispatch:'.length) : ''
+  const run = db.getRun(runId)
+  // A paired server records its own reads and replies.
+  if (
+    message.delivery_contract !== 'current_delivery' ||
+    db.getPeerMailMessage(id) ||
+    getRemoteOwnedQuestion(db, id) ||
+    db.getFederatedDispatch(dispatchId) ||
+    db.getRun(message.run_id)?.home_database === 'remote' ||
+    isPeerCoordinatorAddress(run?.coordinator_handle)
+  ) {
+    return { id, to, sentAt, seen: UNKNOWN, working: UNKNOWN, done: UNKNOWN }
+  }
+  const done = readDone(db, message, [
+    to,
+    db.getDispatchContextById(dispatchId)?.assignee_handle,
+    run && mailboxAddressOf(runCoordinatorKey(run))
+  ])
+  const stored = await readSeen(db, message)
+  const seen = stored.state !== 'yes' && done.state === 'yes' ? done : stored
+  // A Run bound again after Seen may name another session now.
+  const moved = !!run && !!seen.at && Date.parse(run.updated_at) >= Date.parse(seen.at)
+  return { id, to, sentAt, seen, working: moved ? UNKNOWN : readWorking(ctx, message, seen), done }
+}
+
+function callerIsParty(
+  db: OrchestrationDb,
+  message: MessageRow | undefined,
+  from: string | undefined,
+  { runtime, orchestrationCaller, orchestrationCompatibilityEvidence }: RpcContext
+): boolean {
+  const caller =
+    from || orchestrationCaller
+      ? resolveOrchestrationCaller(runtime, {
+          callerTerminalHandle: from ?? '',
+          callerSession: orchestrationCaller,
+          callerEvidence: orchestrationCaller ? undefined : orchestrationCompatibilityEvidence
+        })
+      : null
+  const address = caller && mailboxAddressOf(caller)
+  const pane = caller?.paneKey ?? undefined
+  const ranIn = orchestrationCaller ? undefined : orchestrationCompatibilityEvidence?.paneKey
+  // A terminal that names another one gets no answer, also before its agent's hooks attest it.
+  if (!message || !address || (ranIn && !(pane && isEquivalentPaneKey(ranIn, pane)))) {
+    return false
+  }
+  const own = [
+    address,
+    ...db.runsBoundToCoordinator(caller).map((run) => `run:${run.id}`),
+    ...db.getActiveDispatchMailboxOwners(address, pane).map((dispatch) => `dispatch:${dispatch.id}`)
+  ]
+  return (
+    own.includes(message.from_handle) ||
+    own.includes(message.to_handle) ||
+    (!!pane && !!message.sender_pane_key && isEquivalentPaneKey(message.sender_pane_key, pane))
+  )
+}
+
+function readDone(db: OrchestrationDb, message: MessageRow, recipient: unknown[]): Fact {
+  const question = db.getQuestion(message.id)
+  if (question) {
+    return question.status === 'answered' ? yes(question.answered_at) : NO
+  }
+  // Orca's own notice that nobody answered is stored as a reply too.
+  const replies = db.db
+    .prepare(
+      `SELECT from_handle, strftime('%Y-%m-%dT%H:%M:%SZ', created_at) AS at FROM messages
+        WHERE thread_id = ? AND reply_to = ?
+          AND instr(COALESCE(payload, ''), '"botRequestNotice"') = 0 ORDER BY sequence`
+    )
+    .all(message.thread_id ?? message.id, message.id)
+  // Any agent may reply to plain mail, so another agent's reply proves nothing.
+  const own = replies.find((reply) => recipient.includes(reply.from_handle))
+  return own ? yes(own.at) : replies.length > 0 ? UNKNOWN : NO
+}
+
+/** `read` and `delivered_at` alone prove nothing: Orca sets both for mail no agent took. */
+async function readSeen(db: OrchestrationDb, message: MessageRow): Promise<Fact> {
+  const { id: message_id, to_handle: mailbox_handle } = message
+  const checked = db.db
+    .prepare(
+      `SELECT strftime('%Y-%m-%dT%H:%M:%SZ', acknowledged_at) AS at FROM deliveries
+        WHERE run_id = ? AND mailbox_handle = ? AND status = 'acknowledged'
+          AND instr(message_ids, json_quote(?)) > 0 ORDER BY created_at DESC LIMIT 1`
+    )
+    .get(message.run_id, mailbox_handle, message_id)
+  if (message.read && checked) {
+    return yes(checked.at)
+  }
+  const custody = structuredMailboxCustody(mailbox_handle, db)
+  const held = db.getStructuredMailSend(mailbox_handle, message_id)
+  const session_id = held?.session_id ?? (typeof custody === 'object' ? custody.sessionId : '')
+  const operation_id = held?.operation_id ?? message.whole_offer_operation_id
+  if (operation_id) {
+    const attempt = { mailbox_handle, message_id, session_id, operation_id, minted_at_ms: 0 }
+    const store = session_id ? getStructuredAgentSessionHost()?.deps.store : undefined
+    const card = await store?.savedMailObservation(attempt).catch(() => undefined)
+    if (card?.state.kind === 'accepted') {
+      const whole = !card.notAnswered && structuredMailWasDeliveredWhole(attempt, message, card)
+      return whole ? yes(card.handedOverAt) : UNKNOWN
+    }
+    // Handed over without an answer, now or in an earlier offer, or unreadable: the agent may have it.
+    const offered = (message.whole_offer_operation_id ?? operation_id) !== operation_id
+    const queued = card?.state.kind === 'waiting' && !card.state.handingOver
+    return queued && !offered && !message.read ? NO : UNKNOWN
+  }
+  return message.read || message.delivered_at ? UNKNOWN : NO
+}
+
+function readWorking({ runtime }: RpcContext, message: MessageRow, seen: Fact): Fact {
+  if (seen.state === 'no') {
+    return NO
+  }
+  const db = runtime.getOrchestrationDb()
+  const custody = structuredMailboxCustody(message.to_handle, db)
+  const pane =
+    typeof custody === 'object'
+      ? chatPaneKey(custody.sessionId)
+      : (mailboxOwnerPane(db, message.to_handle) ?? runtime.getTerminalPaneKey(message.to_handle))
+  const row = pane && seen.at ? runtime.readAgentStatusOfPanes([pane])[0] : undefined
+  if (
+    !seen.at ||
+    !row ||
+    row.providerSessionOnly ||
+    row.restoredUnconfirmed ||
+    row.commandOnly ||
+    row.sessionBoundary ||
+    row.turnEndDisposition === 'ambiguous' ||
+    (row.workingMode === 'monitoring' && !row.mainAgent)
+  ) {
+    return UNKNOWN
+  }
+  const seenAt = Date.parse(seen.at)
+  // The same instant proves no order, and SQLite stores whole seconds.
+  const after = seenAt + (seenAt % 1000 === 0 ? 1000 : 1)
+  const main = row.mainAgent ?? row
+  if (main.state === 'working') {
+    return (row.evidenceObservedAt ?? row.receivedAt) >= after &&
+      isAgentStatusFresh({ ...row, updatedAt: row.receivedAt }, Date.now())
+      ? yes(Math.max(seenAt, row.turnStartedAt ?? main.stateStartedAt))
+      : UNKNOWN
+  }
+  const endedAt =
+    row.turnEndedAt ??
+    (row.structuredHost && main.state === 'done' ? main.stateStartedAt : undefined)
+  if (endedAt === undefined) {
+    return UNKNOWN
+  }
+  if (endedAt >= after) {
+    return yes(row.turnStartedAt && Math.max(seenAt, row.turnStartedAt))
+  }
+  return endedAt < seenAt ? NO : UNKNOWN
+}

@@ -16,7 +16,11 @@ import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { requirePeerMailCarrier } from '../identity/agent-server-route'
 import { resolveOrchestrationTerminalHandle } from '../identity/terminal-identity'
 import { withReceiptNext } from '../receipt-next-text'
-import { printOrchestrationResult } from '../agent-view'
+import {
+  formatAgentFieldsText,
+  printOrchestrationReceipt,
+  printOrchestrationResult
+} from '../agent-view'
 import { formatMessageViewText, toMessageView, type MessageView } from './message-agent-views'
 
 export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
@@ -58,8 +62,24 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
     )
   },
 
-  'orchestration inbox': async ({ flags, client, json }) => {
+  'orchestration inbox': async ({ flags, client, cwd, json }) => {
     const full = flags.has('full')
+    const id = getPresentStringFlag(flags, 'id')
+    if (id) {
+      if (['terminal', 'run', 'limit'].some((flag) => flags.has(flag))) {
+        throw new RuntimeClientError('invalid_argument', '--id looks up one message; use it alone.')
+      }
+      const from = await resolveOrchestrationTerminalHandle(flags, cwd, client, 'from')
+      const progress = await client.call<{ seen?: unknown }>('orchestration.inbox', { id, from })
+      if (!progress.result.seen) {
+        throw new RuntimeClientError(
+          'incompatible_runtime',
+          'This server cannot look up one message. Update Orca on it.'
+        )
+      }
+      printOrchestrationReceipt(progress, { flags, json }, formatAgentFieldsText)
+      return
+    }
     const run = getPresentStringFlag(flags, 'run')
     const result = await client.call<{
       messages: MessageSummary[]
