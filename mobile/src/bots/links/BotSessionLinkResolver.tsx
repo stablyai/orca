@@ -252,9 +252,12 @@ export function BotSessionLinkResolver({
             opened.kind === 'failed' &&
             'room' in opened &&
             opened.failure.reason === 'unsupported' &&
+            (opened.failure.code === 'method_not_found' ||
+              opened.failure.code === 'runtime_compat_block') &&
             readClients(computer.pairedHostId)?.getState() === 'connected'
           ) {
             // Too old to list its groups: the same update notice as a link this computer can't open.
+            // A refusal such as forbidden or invalid_argument is not an older computer: the usual line.
             updateNeeded([nameOf(computer)], botLinkUpdateHostId(computer, false))
           } else {
             unavailable(

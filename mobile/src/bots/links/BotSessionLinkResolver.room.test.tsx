@@ -136,6 +136,26 @@ it('says why a member’s room could not be found, as other opens of that chat d
     room: true
   })
   expect(mocks.alert.mock.lastCall?.[1]).toBe('Opening this link needs a newer version.')
+  await resolve({
+    kind: 'failed',
+    failure: { reason: 'unsupported', beforeEffects: true, code: 'runtime_compat_block' },
+    room: true
+  })
+  expect(mocks.alert.mock.lastCall?.[1]).toBe('Opening this link needs a newer version.')
+})
+
+it('gives a refused room the usual failure line, not the update notice', async () => {
+  for (const code of ['forbidden', 'invalid_argument']) {
+    await resolve({
+      kind: 'failed',
+      failure: { reason: 'unsupported', beforeEffects: true, code },
+      room: true
+    })
+    expect(mocks.alert).toHaveBeenLastCalledWith(
+      'Couldn’t open this link',
+      'Studio Mac couldn’t open this chat. Try the link again.'
+    )
+  }
 })
 
 it('keeps the lines for a chat that is not a member’s', async () => {
