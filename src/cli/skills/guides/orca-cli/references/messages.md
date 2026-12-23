@@ -28,7 +28,8 @@ A chat has no terminal handle, so only the first works on it. The second names a
 ## After you send
 
 - A warning that starts with `Queued.` means the mail is stored and waits; sending again makes a second message. A `check` command in it is for that agent's own terminal; if you run it, you take its mail.
-- `dispatch:<id>` is one task of a worker. After it has finished, a `status` (the default), `dispatch` or `handoff` starts the worker on a new task with your text as the job; a `question` does not. If the worker is already on a newer task, the mail goes into that one.
+- An SSH terminal that an older Orca started can read mail only while it works on a task or coordinates a run.
+- `dispatch:<id>` is one task of a worker. After it has finished, a `status` (the default), `dispatch` or `handoff` starts the worker on a new task with your text as the job; a `question` does not. With `--delivery immediate`, or for a worker on a paired server, such a send is refused instead. If the worker is already on a newer task, the mail goes into that one.
 
 ## Read your mail
 

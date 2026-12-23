@@ -23,7 +23,7 @@ ORCA worktree create --repo id:<repoId> --name <name> --parent-worktree folder:<
 ```
 
 - The second makes a worktree that belongs to the folder. A folder has no project of its own, so name one with `--repo`.
-- `worktree rm --worktree folder:<folderId>` makes Orca forget it; the files stay. With an `id:` selector, `rm` can remove Git checkouts.
+- `worktree rm --worktree folder:<folderId>` makes Orca forget it; the files stay. A folder entry with `taskFolderMembers` in `worktree list` holds Git checkouts: removing the entry deletes them from the disk, and Orca has no way to forget only the entry and keep them.
 
 ## Parents
 
