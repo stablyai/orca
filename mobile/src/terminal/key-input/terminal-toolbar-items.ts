@@ -73,6 +73,12 @@ export function normalizeTerminalToolbarItemIds(value: unknown): string[] | null
   return ids
 }
 
+const PINNED_TERMINAL_TOOLBAR_KEY_IDS: ReadonlySet<string> = new Set<string>(['enter'])
+
+/** Keys that have their own fixed spot, so the items row never shows or offers them. */
+export const pinnedTerminalToolbarKeyId = (id: string): boolean =>
+  PINNED_TERMINAL_TOOLBAR_KEY_IDS.has(id)
+
 /** The toolbar to show: the saved one, minus custom keys that no longer exist. */
 export function resolveTerminalToolbarItems(
   saved: readonly string[] | undefined,
@@ -80,7 +86,11 @@ export function resolveTerminalToolbarItems(
 ): TerminalToolbarItem[] {
   return (saved ?? DEFAULT_TERMINAL_TOOLBAR_ITEM_IDS).flatMap((id) => {
     const item = terminalToolbarItem(id)
-    if (!item || (item.kind === 'custom' && !customKeyIds.has(item.customId))) {
+    if (
+      !item ||
+      pinnedTerminalToolbarKeyId(id) ||
+      (item.kind === 'custom' && !customKeyIds.has(item.customId))
+    ) {
       return []
     }
     return [item]

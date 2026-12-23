@@ -52,12 +52,7 @@ import {
   sendTerminalHistoryText
 } from './send-terminal-history-text'
 import { TOOLBAR_LEADING_OFFSET, terminalToolbarStylesSheet } from './terminal-toolbar-styles'
-import {
-  agentKeysWidth,
-  pinnedEnterWidth,
-  toolbarFillKeyIds,
-  toolbarItemsWidth
-} from './terminal-toolbar-fill-keys'
+import { agentKeysWidth, toolbarFillKeyIds, toolbarItemsWidth } from './terminal-toolbar-fill-keys'
 import type { useTerminalKeyRowTouch } from './use-terminal-key-row-touch'
 
 const BUILT_IN = new Map(TERMINAL_ACCESSORY_KEY_DEFINITIONS.map((key) => [key.id, key]))
@@ -150,7 +145,9 @@ export function MobileTerminalToolbar({
   const padShown = padOpen && items.some((item) => item.id === 'dpad')
   // Spare room before the mic: the agent's keys when they fit whole, else extra keys that do;
   // the agent's keys are always in Shortcuts.
-  const room = viewportWidth - toolbarItemsWidth(items, customById) - pinnedEnterWidth()
+  // The ScrollView's own layout already reserves the pinned Enter (a flex:1 sibling
+  // measures around it), so the room math must not subtract it a second time.
+  const room = viewportWidth - toolbarItemsWidth(items, customById)
   // Closing the pad unmounts its keys without onPressOut, so a held arrow or ⌫ stops here.
   const { cancelAccessoryRepeat } = controller
   useEffect(() => (padShown ? cancelAccessoryRepeat : undefined), [padShown, cancelAccessoryRepeat])

@@ -19,6 +19,7 @@ import {
   customToolbarItemId,
   DEFAULT_TERMINAL_TOOLBAR_ITEM_IDS,
   normalizeTerminalToolbarItemIds,
+  pinnedTerminalToolbarKeyId,
   resolveTerminalToolbarItems,
   terminalToolbarItem,
   type TerminalToolbarItem
@@ -240,7 +241,7 @@ function toolbarAddOptions(
     ...TERMINAL_TOOLBAR_MODIFIER_IDS,
     ...TERMINAL_ACCESSORY_KEY_DEFINITIONS.map((key) => key.id),
     ...customKeys.map((key) => customToolbarItemId(key.id))
-  ]
+  ].filter((id) => !pinnedTerminalToolbarKeyId(id))
   const options = ids.flatMap((id): PickerOption[] => {
     const item = terminalToolbarItem(id)
     if (!item || shown.has(id)) {
