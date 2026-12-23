@@ -73,6 +73,7 @@ export function schedulePreparedControlRetry(
         manuallyDisconnected: held(),
         capabilityPaused: options.isCapabilityPaused?.() ?? false,
         subscriptionCount: args.subscriptionCount(),
+        notBeforeMs: options.retryNotBeforeMs?.() ?? 0,
         open: args.open
       })
       args.publish()

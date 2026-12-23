@@ -35,7 +35,9 @@ function blockGap(node: Node, previous: Node): string {
   }
   const run = node.getAttribute(LIST_RUN_ATTRIBUTE)
   const sibling = node.previousElementSibling
-  return run && sibling === previous && sibling.getAttribute(LIST_RUN_ATTRIBUTE) === run
+  return sibling === previous &&
+    (sibling.hasAttribute('data-setext-tight') ||
+      (run && sibling.getAttribute(LIST_RUN_ATTRIBUTE) === run))
     ? '\n'
     : '\n\n'
 }

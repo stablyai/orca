@@ -48,6 +48,8 @@ export const WORKTREE_CREATE_REPLAY_ONLY_RUNTIME_CAPABILITY =
 // Hosts whose create settings (nest, keep local main) are edited in place from Settings; clients stop sending theirs.
 export const WORKTREE_CREATE_HOST_OWNED_SETTINGS_RUNTIME_CAPABILITY =
   'worktree.create.host-owned-settings.v1' as const
+export const WORKTREE_REMOVE_HOST_QUALIFIED_RUNTIME_CAPABILITY =
+  'worktree.remove-host-qualified.v1' as const
 export const WORKTREE_REMOVE_BRANCH_POLICY_RUNTIME_CAPABILITY =
   'worktree.remove-branch-policy.v1' as const
 // Hosts that honor `replyBeforeCallerStop` on worktree.rm and folderWorkspace.delete; older hosts
@@ -160,6 +162,7 @@ export const WORKTREE_RUNTIME_CAPABILITIES = [
   WORKTREE_CREATE_REPLAY_ONLY_RUNTIME_CAPABILITY,
   WORKTREE_CREATE_HOST_OWNED_SETTINGS_RUNTIME_CAPABILITY,
   WORKTREE_ARCHIVE_FAILURE_BLOCKING_RUNTIME_CAPABILITY,
+  WORKTREE_REMOVE_HOST_QUALIFIED_RUNTIME_CAPABILITY,
   WORKTREE_REMOVE_BRANCH_POLICY_RUNTIME_CAPABILITY,
   WORKTREE_REMOVE_REPLY_BEFORE_CALLER_STOP_RUNTIME_CAPABILITY,
   WORKTREE_VISIBILITY_DEFAULTS_RUNTIME_CAPABILITY,
