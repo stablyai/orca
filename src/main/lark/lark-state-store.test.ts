@@ -270,6 +270,11 @@ describe('LarkStateStore', () => {
       ])
       expect(reopened.removePendingStatusCard('cli_a1b2c3d4e5f60001', 'om_card_1')).toBe(true)
       expect(reopened.removePendingStatusCard('cli_a1b2c3d4e5f60001', 'om_card_1')).toBe(false)
+      // Downgrade: removing the last pending card omits the optional field while keeping version 1.
+      await reopened.flush()
+      const afterRemove: unknown = JSON.parse(await readFile(filePath, 'utf8'))
+      expect(afterRemove).toMatchObject({ version: 1 })
+      expect(afterRemove).not.toHaveProperty('pendingStatusCards')
     } finally {
       await rm(dir, { recursive: true, force: true })
     }

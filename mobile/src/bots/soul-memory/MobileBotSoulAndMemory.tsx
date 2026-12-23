@@ -33,7 +33,8 @@ export type SoulAndMemoryPageProps = {
   online: boolean
   hostName: string
   banner: ReactNode
-  onBack: () => void
+  /** Where the header's Back goes, and its name. */
+  onBack: { label: string; onPress: () => void }
 }
 
 /** A home file's loading, offline and error states; its text once read. */
@@ -89,10 +90,7 @@ export function MobileBotSoulPage(
   const onAskInChat = props.onAskInChat
   return (
     <>
-      <SheetHeader
-        title={t('bots.soul.title', 'Soul')}
-        onBack={{ label: t('bots.lookAround.back', 'Back to Settings'), onPress: props.onBack }}
-      />
+      <SheetHeader title={t('bots.soul.title', 'Soul')} onBack={props.onBack} />
       {props.banner}
       <HomeFileBody
         read={soul.read}
@@ -211,10 +209,7 @@ export function MobileBotMemoryPage(
   }
   return (
     <>
-      <SheetHeader
-        title={t('bots.memory.title', 'Memory')}
-        onBack={{ label: t('bots.lookAround.back', 'Back to Settings'), onPress: props.onBack }}
-      />
+      <SheetHeader title={t('bots.memory.title', 'Memory')} onBack={props.onBack} />
       {props.banner}
       <HomeFileBody
         read={memory.read}

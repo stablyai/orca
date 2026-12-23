@@ -60,8 +60,8 @@ export const BotMemberSchema = lazyZodSchema(() =>
     workspaceId: z.string().min(1).optional(),
     /** The service's picture of them, as it gave it when they were added; Slack's only. */
     avatarUrl: optionalConnectorAvatarUrl,
-    /** `app`: another Slack app's bot user; `role`: a Discord role. Absent for a person; an unknown kind reads as absent, so a newer one never voids the bot. */
-    kind: z.enum(['app', 'role']).optional().catch(undefined)
+    /** `app`: another Slack app's bot user; `role`: a Discord role; `group`: a Feishu/Lark group. Absent for a person; an unknown kind reads as absent, so a newer one never voids the bot. */
+    kind: z.enum(['app', 'role', 'group']).optional().catch(undefined)
   })
 )
 
@@ -177,9 +177,10 @@ export const BotSchema = lazyZodSchema(() =>
     paused: z.boolean(),
     /** An owner's override; absent, the bot's chats start like any native chat. */
     permissionMode: z.enum(AGENT_CHAT_PERMISSION_MODES).optional(),
-    /** On Default, by Home chat: the mode Orca last gave it, at creation or from the Settings default,
-     *  or `picked` once it was found on another mode, picked in that chat, which it keeps until a reset
-     *  to Default. A Home with no entry takes the default once. Older hosts drop it. */
+    /** On Default, by Home chat or group seat: the mode Orca last gave it, at creation or from the
+     *  Settings default, or `picked` once it was found on another mode, picked in that chat, which it
+     *  keeps until a reset to Default. A Home with no entry takes the default once; a seat with no
+     *  entry follows only if already on the default, else it is `picked`. Older hosts drop it. */
     homePermissionFollowed: z
       .record(z.string().min(1), z.enum(['picked', 'own', ...AGENT_CHAT_PERMISSION_MODES]))
       .optional()
@@ -194,6 +195,8 @@ export const BotSchema = lazyZodSchema(() =>
     slack: BotSlackLinkSchema.nullable(),
     /** Every Slack workspace the bot is in, first one first; absent on bots saved before several. */
     slackApps: z.array(BotSlackLinkSchema).max(BOT_MAX_CONNECTOR_WORKSPACES).optional(),
+    /** The workspace whose approval of Orca its Slack setup waits for. Host-only; older hosts drop it. */
+    slackPending: z.string().min(1).optional().catch(undefined),
     /** The first of linearWorkspaces, as `slack` is of slackApps. */
     linear: BotLinearLinkSchema.nullable().default(null),
     linearWorkspaces: z.array(BotLinearLinkSchema).max(BOT_MAX_CONNECTOR_WORKSPACES).optional(),
@@ -210,8 +213,6 @@ export const BotSchema = lazyZodSchema(() =>
       .max(BOT_MAX_CONNECTOR_WORKSPACES)
       .optional()
       .catch(undefined),
-    /** Whether Orca Home-chat turns mirror to the owner's Telegram DM; absent is off. */
-    telegramMirror: z.boolean().optional().catch(undefined),
     /** Connected local Feishu/Lark apps; absent on older records, dropped cleanly if malformed. */
     larkApps: z
       .array(BotLarkLinkSchema)
