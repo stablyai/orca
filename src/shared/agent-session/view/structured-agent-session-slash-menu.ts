@@ -1,4 +1,7 @@
-import { getTextDrivenNativeChatCommands } from '../../native-chat/input/commands/native-chat-agent-profiles'
+import {
+  getNativeChatAgentProfile,
+  getTextDrivenNativeChatCommands
+} from '../../native-chat/input/commands/native-chat-agent-profiles'
 import type { AgentType } from '../../agent-status/contracts/agent-status-types'
 import {
   sessionSlashCommandSuggestions,
@@ -108,8 +111,17 @@ export function structuredSessionSlashCommands(
     return hostOwned
   }
   const offered = new Set(hostOwned.map(({ name }) => name))
+  const insertOnPickCommands = new Set(
+    getNativeChatAgentProfile(menuAgent)?.insertOnPickCommands ?? []
+  )
   return [
     ...hostOwned,
-    ...sessionSlashCommandSuggestions(menuAgent, reported).filter(({ name }) => !offered.has(name))
+    ...sessionSlashCommandSuggestions(menuAgent, reported)
+      .filter(({ name }) => !offered.has(name))
+      .map((command) =>
+        insertOnPickCommands.has(command.name)
+          ? { ...command, insertOnPick: true as const }
+          : command
+      )
   ]
 }

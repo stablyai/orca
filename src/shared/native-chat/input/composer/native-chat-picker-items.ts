@@ -25,6 +25,8 @@ export type NativeChatPickerItem =
       aliases?: readonly string[]
       skillCollision: boolean
       orcaOwned?: true
+      /** Enter completes this command in the composer instead of dispatching it bare. */
+      insertOnPick?: true
       /** The provider reported this as its built-in command. */
       builtin?: true
     }
@@ -135,6 +137,7 @@ export function buildNativeChatPickerItems(
         ...(command.aliases ? { aliases: command.aliases } : {}),
         skillCollision: sharedSigil && !command.orcaOwned && skillNames.has(command.name),
         ...(command.orcaOwned ? { orcaOwned: true as const } : {}),
+        ...(command.insertOnPick ? { insertOnPick: true as const } : {}),
         ...(command.builtin ? { builtin: true as const } : {})
       },
       stableOrder: index
@@ -260,6 +263,14 @@ function rankItems<T extends NativeChatPickerItem>(
     .filter((entry) => entry.rank !== null)
     .sort(compareRankedPickerEntries)
     .map((entry) => entry.item)
+}
+
+/** Enter dispatches a command only at a dispatchable prompt position and when it is not a prompt-taking pick. */
+export function nativeChatPickerEnterDispatchesCommand(
+  item: NativeChatPickerItem,
+  dispatchable: boolean
+): item is Extract<NativeChatPickerItem, { kind: 'command' }> {
+  return dispatchable && item.kind === 'command' && item.insertOnPick !== true
 }
 
 // Commands render before skills, and Enter uses this index into that same order.
