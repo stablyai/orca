@@ -153,18 +153,20 @@ export type MobileNativeChatRowShape = {
   liveReasoning: boolean
 }
 
-/** Rows the shared table calls one line that the phone draws as a capsule, or as a card when a request
- *  or run didn't go through. */
-function boxedEdge(
-  message: Chat.NativeChatMessage,
-  notice: Chat.NativeChatTextBlock | undefined
-): 'card' | 'capsule' | null {
-  const card = nativeChatBotMessageCardOf(message) ?? (notice ? nativeChatBotCardOf(notice) : null)
-  if (card?.kind === 'toolAdded' || card?.kind === 'memoryUpdated') {
-    return 'capsule'
-  }
-  const unsent = card?.kind === 'botRequest' && card.value.refusal !== undefined
-  return message.automationRunNotStarted || unsent ? 'card' : null
+/** A tool the bot added: a capsule, whatever the shared table calls it. */
+function drawsCapsule(message: Chat.NativeChatMessage): boolean {
+  return nativeChatBotMessageCardOf(message)?.kind === 'toolAdded'
+}
+
+/** An automation's result and a bot's own reports, a line each. */
+function drawsNoticeLine(notice: Chat.NativeChatTextBlock): boolean {
+  const kind = nativeChatBotCardOf(notice)?.kind
+  return (
+    notice.automationResult !== undefined ||
+    kind === 'memoryUpdated' ||
+    kind === 'botRequest' ||
+    kind === 'sentSessionRequest'
+  )
 }
 
 /** What the row's own content draws first and last, without its turn bar or diff; null: nothing. */
@@ -198,9 +200,11 @@ export function mobileNativeChatContentEdges(
   if (message.botItemNote) {
     return { top: 'card', bottom: 'card' }
   }
-  const boxed = boxedEdge(message, notice)
-  if (boxed) {
-    return { top: boxed, bottom: boxed }
+  if (drawsCapsule(message)) {
+    return { top: 'capsule', bottom: 'capsule' }
+  }
+  if (notice && drawsNoticeLine(notice)) {
+    return { top: 'line', bottom: 'line' }
   }
   if (nativeChatBotMessageCardOf(message)) {
     return nativeChatMessageDrawsOneLineRow(message)
