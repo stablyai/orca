@@ -21,6 +21,7 @@ import {
   attachmentUploadTimeoutMs,
   createAttachmentBatchSlotGate,
   createAttachmentChunkPipeline,
+  type AttachmentChunkPipeline,
   type AttachmentBatchSlotGate
 } from '../../../shared/agent-session/agent-session-attachment-upload-pipeline'
 import { mapWithConcurrencyUntilFailure } from '../../../shared/concurrency/map-with-concurrency'
@@ -103,9 +104,21 @@ async function uploadAttachment(
     : startUpload())
   let ackedBytes = 0
   options?.onProgress?.(0, file.byteLength)
-  const pipeline = options?.streamedUpload
-    ? undefined
-    : createAttachmentChunkPipeline(
+  let pipeline: AttachmentChunkPipeline | undefined
+  try {
+    const transfer = options?.streamedUpload
+      ? await streamAgentSessionAttachmentUpload(
+          options.streamedUpload,
+          uploadId,
+          file.byteLength,
+          writeBody,
+          options.onProgress
+            ? (written) => options.onProgress?.(written, file.byteLength)
+            : undefined
+        )
+      : 'use-chunks'
+    if (transfer === 'use-chunks') {
+      const chunks = createAttachmentChunkPipeline(
         async (contentBase64, offset, onDispatched, chunkSignal) => {
           await call(
             'agentSessionAttachment.uploadAppend',
@@ -121,21 +134,12 @@ async function uploadAttachment(
         windowSize,
         options?.signal
       )
-  try {
-    if (options?.streamedUpload) {
-      await streamAgentSessionAttachmentUpload(
-        options.streamedUpload,
-        uploadId,
-        file.byteLength,
-        writeBody,
-        options.onProgress ? (written) => options.onProgress?.(written, file.byteLength) : undefined
-      )
-    } else if (pipeline) {
+      pipeline = chunks
       await writeBody(
-        (bytes, offset) => pipeline.push(bytes.toString('base64'), offset),
+        (bytes, offset) => chunks.push(bytes.toString('base64'), offset),
         options?.signal
       )
-      await pipeline.flush()
+      await chunks.flush()
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: uploadCommit's handler returns this shape.
     return (await call(
