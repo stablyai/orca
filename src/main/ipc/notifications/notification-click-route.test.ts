@@ -32,12 +32,13 @@ describe('resolveChatNoticeClickRoute', () => {
 
     assert(route, 'chat notices route their click')
     await openNotificationClickRoute(route)
-    expect(send).toHaveBeenCalledExactlyOnceWith('ui:focusEditorTab', {
-      tabId: parsePaneKey(paneKey)?.tabId,
-      worktreeId,
-      paneKey,
-      userInitiated: true
-    })
+    expect(send.mock.calls).toEqual([
+      ['ui:dismissWorkspaceOverlays'],
+      [
+        'ui:focusEditorTab',
+        { tabId: parsePaneKey(paneKey)?.tabId, worktreeId, paneKey, userInitiated: true }
+      ]
+    ])
     expect(
       resolveChatNoticeClickRoute(
         worktreeId,

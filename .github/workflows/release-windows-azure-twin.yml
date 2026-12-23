@@ -286,19 +286,16 @@ jobs:
       ORCA_POSTHOG_WRITE_KEY: ${{ inputs.mode == 'release' && secrets.ORCA_POSTHOG_WRITE_KEY || '' }}
 
   build-unsigned:
-    needs:
-      - preflight
-      - orcad-template
-      - release-javascript
+    needs: preflight
     if: >-
       !cancelled() &&
       needs.preflight.result == 'success' &&
-      needs.preflight.outputs.already_published != 'true' &&
-      needs.release-javascript.result == 'success' &&
-      (needs.orcad-template.result == 'success' ||
-        (needs.orcad-template.result == 'skipped' && needs.preflight.outputs.ships_orcad_template == 'false'))
+      needs.preflight.outputs.already_published != 'true'
     runs-on: windows-2022
     timeout-minutes: 90
+    outputs:
+      shared_js: ${{ steps.release-inputs.outputs.shared_js }}
+      shared_downloads: ${{ steps.shared-downloads.outputs.cache-hit }}
     permissions:
       contents: read
       actions: read
@@ -341,7 +338,15 @@ jobs:
             exit 1
           fi
           GIT_NO_LAZY_FETCH=1 git cat-file -e "$WORKFLOW_SHA^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 --filter=blob:none origin "$WORKFLOW_SHA"
+          # A blobless fetch can leave checkout unable to read changed helpers on Windows.
+          git ls-tree -r --format='%(objectname)' "$WORKFLOW_SHA" -- config/scripts/desktop-distribution/windows/verify-windows-azure-twin.mjs |
+            git fetch --no-tags --no-write-fetch-head --depth=1 --refetch --no-filter --stdin origin
           git checkout "$WORKFLOW_SHA" -- config/scripts/desktop-distribution/windows/verify-windows-azure-twin.mjs
+          if [[ ! -f .github/actions/build-bun-aot-runtime-asset/action.yml ]]; then
+            git ls-tree -r --format='%(objectname)' "$WORKFLOW_SHA" -- .github/actions/build-bun-aot-runtime-asset/action.yml |
+              git fetch --no-tags --no-write-fetch-head --depth=1 --refetch --no-filter --stdin origin
+            git checkout "$WORKFLOW_SHA" -- .github/actions/build-bun-aot-runtime-asset/action.yml
+          fi
 
       - name: Ensure Rust toolchain for Windows native helpers
         shell: bash
@@ -381,16 +386,22 @@ jobs:
         shell: bash
         run: node -p "const d = require('./package.json').devDependencies; 'versions=electron' + d.electron + '-builder' + d['electron-builder']" >> "$GITHUB_OUTPUT"
 
-      - name: Cache electron-builder downloads
-        uses: actions/cache@v5
+      # Use the same x64 downloads as the release build without writing to its cache.
+      - name: Restore shared Windows packaging downloads
+        id: shared-downloads
+        uses: actions/cache/restore@v5
         with:
-          path: |
+          path: &windows_downloads |
             ~\AppData\Local\electron\Cache
             ~\AppData\Local\electron-builder\Cache
+          key: electron-builder-win-${{ steps.eb-versions.outputs.versions }}
+
+      - name: Cache twin downloads when the release cache is cold
+        if: steps.shared-downloads.outputs.cache-hit != 'true'
+        uses: actions/cache@v5
+        with:
+          path: *windows_downloads
           key: electron-builder-win-x64-${{ steps.eb-versions.outputs.versions }}
-          restore-keys: |
-            electron-builder-win-x64-
-            electron-builder-win-
 
       - name: Install dependencies (Windows)
         uses: nick-fields/retry@v4
@@ -425,12 +436,60 @@ jobs:
           native-runtime: electron
           node-version: ${{ steps.setup-node.outputs.node-version }}
 
+      # Only checkout and native preparation overlap qualification. Recheck both producer results at approval.
+      - name: Wait for release inputs
+        id: release-inputs
+        timeout-minutes: 30
+        uses: actions/github-script@v8
+        with:
+          retries: 3
+          script: |
+            const deadline = Date.now() + 30 * 60_000
+            const needTemplate = process.env.ORCA_REQUIRE_ORCAD_TEMPLATE === '1'
+            const query = { ...context.repo, run_id: context.runId, per_page: 100 }
+            while (Date.now() < deadline) {
+              const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+                ...query, filter: 'latest'
+              })
+              const bundle = jobs.find(job => job.name === 'release-javascript / bundle')
+              const failed = jobs.find(job =>
+                (job === bundle || (needTemplate && job.name.startsWith('orcad-template / '))) &&
+                job.status === 'completed' && !['success', 'skipped'].includes(job.conclusion)
+              )
+              if (failed) throw new Error(`${failed.name} ended with ${failed.conclusion}`)
+              if (bundle?.status === 'completed') {
+                if (bundle.conclusion !== 'success') throw new Error('JavaScript build did not succeed')
+                const archive = bundle.steps.find(step => step.name === 'Archive release JavaScript')
+                if (!['success', 'skipped'].includes(archive?.conclusion)) {
+                  throw new Error('Could not determine release JavaScript support')
+                }
+                const shared = archive.conclusion === 'success'
+                const artifacts = await github.paginate(github.rest.actions.listWorkflowRunArtifacts, query)
+                const ready = name => artifacts.some(a => a.name === name && !a.expired)
+                if ((!shared || ready('release-javascript')) && (!needTemplate || ready('orcad-template'))) {
+                  core.setOutput('shared_js', String(shared))
+                  return
+                }
+              }
+              await new Promise(resolve => setTimeout(resolve, 15_000))
+            }
+            throw new Error('Timed out waiting for Azure twin build inputs')
+
       - name: Install mobile dependencies (fallback when shared JS unsupported)
-        if: needs.release-javascript.outputs.supported != 'true'
+        if: steps.release-inputs.outputs.shared_js != 'true'
         uses: ./.github/actions/install-mobile-dependencies
 
+      # The runtime builds from source and workspace packages, independently of the app output.
+      - name: Build Bun AOT runtime asset (Windows)
+        id: bun-aot
+        background: true
+        if: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' }}
+        uses: ./.github/actions/build-bun-aot-runtime-asset
+        env:
+          ORCA_LOCAL_BUILD_VERSION: ${{ inputs.mode == 'test' && needs.preflight.outputs.version || '' }}
+
       - name: Download release JavaScript
-        if: needs.release-javascript.outputs.supported == 'true'
+        if: steps.release-inputs.outputs.shared_js == 'true'
         uses: actions/download-artifact@v8
         with:
           name: release-javascript
@@ -442,8 +501,8 @@ jobs:
         shell: bash
         env:
           NODE_OPTIONS: --max-old-space-size=4096
-          SHARED_JAVASCRIPT: ${{ needs.release-javascript.outputs.supported }}
-          ORCA_RELEASE_JAVASCRIPT_SOURCE_SHA: ${{ needs.release-javascript.outputs.source_sha }}
+          SHARED_JAVASCRIPT: ${{ steps.release-inputs.outputs.shared_js }}
+          ORCA_RELEASE_JAVASCRIPT_SOURCE_SHA: ${{ needs.preflight.outputs.source_sha }}
           ORCA_RELEASE_JAVASCRIPT_BUILD_IDENTITY: ${{ inputs.mode == 'test' && 'dev' || '' }}
           ORCA_BUILD_IDENTITY: ${{ inputs.mode == 'release' && 'stable' || '' }}
           ORCA_DIAGNOSTICS_TOKEN_URL: https://orca.dev/diagnostics/token
@@ -464,6 +523,20 @@ jobs:
           name: orcad-template
           path: out/orcad-template
 
+      - wait: bun-aot
+
+      - name: Verify bundled Bun AOT runtime asset ready
+        if: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' }}
+        shell: bash
+        env:
+          BUN_AOT_BIN: .build/bun-aot-runtime/orca-runtime-win32-x64.exe
+        run: |
+          set -euo pipefail
+          if [[ ! -f "$BUN_AOT_BIN" ]]; then
+            echo "::error::Bundled Bun AOT runtime binary missing at $BUN_AOT_BIN."
+            exit 1
+          fi
+
       - wait: desktop-rust
 
       - name: Package unsigned Windows x64 app and export NSIS uninstaller
@@ -479,6 +552,8 @@ jobs:
           ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
           ORCA_WINDOWS_SIGNING_PROVIDER: azure
           ORCA_LOCAL_BUILD_VERSION: ${{ inputs.mode == 'test' && needs.preflight.outputs.version || '' }}
+          ORCA_BUNDLED_BUN_AOT_RUNTIME: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' && '.build/bun-aot-runtime/orca-runtime-win32-x64.exe' || '' }}
+          ORCA_REQUIRE_BUNDLED_BUN_AOT_RUNTIME: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' && '1' || '' }}
           ORCA_WIN_UNINSTALLER_EXPORT_PATH: ${{ runner.temp }}\uninstaller-signing\unsigned\orca-uninstaller.exe
 
       - name: Verify Windows node-pty ConPTY runtime
@@ -556,6 +631,9 @@ jobs:
           if (-not ($list -contains 'resources\bin\orca-terminal-host.exe')) {
             throw 'resources\bin\orca-terminal-host.exe was not staged for signing.'
           }
+          if ((Test-Path -LiteralPath 'config/bundled-bun-aot-runtime.cjs') -and -not ($list -contains 'resources\runtime\bun-aot\orca-runtime.exe')) {
+            throw 'resources\runtime\bun-aot\orca-runtime.exe was not staged for signing.'
+          }
 
           Set-Content -Path 'inner-signing-list.txt' -Value ($list -join "`n")
           Write-Host "Staged $($list.Count) unsigned PE files for Azure signing:"
@@ -599,11 +677,16 @@ jobs:
   stage-for-approval:
     needs:
       - preflight
+      - orcad-template
+      - release-javascript
       - build-unsigned
     if: >-
       !cancelled() &&
       needs.preflight.result == 'success' &&
       needs.preflight.outputs.already_published != 'true' &&
+      needs.release-javascript.result == 'success' &&
+      (needs.orcad-template.result == 'success' ||
+        (needs.orcad-template.result == 'skipped' && needs.preflight.outputs.ships_orcad_template == 'false')) &&
       needs.build-unsigned.result == 'success'
     runs-on: ubuntu-slim
     timeout-minutes: 15
@@ -616,6 +699,14 @@ jobs:
       unique_inner_count: ${{ steps.combine-and-hash.outputs.unique_inner_count }}
       total_signature_count: ${{ steps.combine-and-hash.outputs.total_signature_count }}
     steps:
+      - name: Check Windows inputs against the JavaScript producer
+        if: >-
+          needs.build-unsigned.outputs.shared_js != needs.release-javascript.outputs.supported ||
+          needs.preflight.outputs.source_sha != needs.release-javascript.outputs.source_sha
+        run: |
+          echo "::error::Windows build inputs differ from the successful release JavaScript job."
+          exit 1
+
       - name: Refuse rerun
         env:
           RUN_ATTEMPT: ${{ github.run_attempt }}
@@ -853,13 +944,17 @@ jobs:
             exit 1
           fi
           GIT_NO_LAZY_FETCH=1 git cat-file -e "$WORKFLOW_SHA^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 --filter=blob:none origin "$WORKFLOW_SHA"
-          git checkout "$WORKFLOW_SHA" -- \
-            config/scripts/desktop-distribution/nsis/replace-cached-nsis-elevate.mjs \
-            config/scripts/desktop-distribution/windows/verify-windows-azure-twin.mjs \
-            config/scripts/desktop-distribution/windows/verify-windows-inner-signature.mjs \
-            config/scripts/desktop-distribution/windows/verify-windows-installer-archive.cjs \
-            config/scripts/desktop-distribution/windows/verify-windows-payload-signatures.mjs \
+          helpers=(
+            config/scripts/desktop-distribution/nsis/replace-cached-nsis-elevate.mjs
+            config/scripts/desktop-distribution/windows/verify-windows-azure-twin.mjs
+            config/scripts/desktop-distribution/windows/verify-windows-inner-signature.mjs
+            config/scripts/desktop-distribution/windows/verify-windows-installer-archive.cjs
+            config/scripts/desktop-distribution/windows/verify-windows-payload-signatures.mjs
             config/scripts/desktop-distribution/windows/windows-inner-signing-batch.mjs
+          )
+          git ls-tree -r --format='%(objectname)' "$WORKFLOW_SHA" -- "${helpers[@]}" |
+            git fetch --no-tags --no-write-fetch-head --depth=1 --refetch --no-filter --stdin origin
+          git checkout "$WORKFLOW_SHA" -- "${helpers[@]}"
 
       - name: Setup pnpm
         uses: pnpm/setup@v2
@@ -880,13 +975,8 @@ jobs:
       - name: Restore electron-builder downloads cache
         uses: actions/cache/restore@v5
         with:
-          path: |
-            ~\AppData\Local\electron\Cache
-            ~\AppData\Local\electron-builder\Cache
-          key: electron-builder-win-x64-${{ steps.eb-versions.outputs.versions }}
-          restore-keys: |
-            electron-builder-win-x64-
-            electron-builder-win-
+          path: *windows_downloads
+          key: electron-builder-${{ needs.build-unsigned.outputs.shared_downloads == 'true' && 'win' || 'win-x64' }}-${{ steps.eb-versions.outputs.versions }}
 
       - name: Install repack and verification dependencies
         uses: nick-fields/retry@v4
@@ -1142,6 +1232,7 @@ jobs:
 
           $env:ORCA_WINDOWS_SIGNING_PROVIDER = 'azure'
           $env:ORCA_LOCAL_BUILD_VERSION = if ($env:MODE -eq 'test') { $env:VERSION } else { '' }
+          $env:ORCA_REQUIRE_BUNDLED_BUN_AOT_RUNTIME = if (Test-Path -LiteralPath 'config/bundled-bun-aot-runtime.cjs') { '1' } else { '' }
           $env:ORCA_WIN_UNINSTALLER_SIGNED_PATH = $stagedUninstaller
           $prepackagedDir = Join-Path $env:GITHUB_WORKSPACE $unpacked
           & pnpm exec electron-builder --config config/electron-builder.config.cjs --win --publish never --prepackaged $prepackagedDir
@@ -1242,7 +1333,8 @@ jobs:
           }
           $report.Add("OUTER INSTALLER: $installerName | Status=$($sig.Status) | Subject=$(if ($signer) { $signer.Subject } else { '<none>' }) | Thumbprint=$(if ($signer) { $signer.Thumbprint } else { '<none>' }) | $tsText")
 
-          # 2. NSIS archive codecs & orcad-template manifest completeness.
+          # 2. NSIS archive codecs, bundled Bun AOT runtime, & orcad-template manifest completeness.
+          $env:ORCA_REQUIRE_BUNDLED_BUN_AOT_RUNTIME = if (Test-Path -LiteralPath 'config/bundled-bun-aot-runtime.cjs') { '1' } else { '' }
           node config/scripts/desktop-distribution/windows/verify-windows-installer-archive.cjs $installerPath
           if ($LASTEXITCODE -ne 0) {
             $failures.Add("[x64] verify-windows-installer-archive.cjs failed for $installerName")
