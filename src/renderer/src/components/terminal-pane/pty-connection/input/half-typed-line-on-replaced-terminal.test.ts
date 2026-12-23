@@ -6,6 +6,7 @@ import {
 } from '../../../../../../shared/terminal/stream/terminal-stream-protocol'
 import { toRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { createRemoteRuntimeTransportMocks } from '../../pty-transport/remote/remote-runtime-pty-transport-test-harness'
+import { SSH_SESSION_EXPIRED_ERROR } from '../../pty-transport/host-ownership/ssh-session-gone-verdict'
 import type { MultiplexSubscriptionCallbacks } from '../../pty-transport/remote/remote-runtime-pty-transport-stream-fixtures'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
@@ -28,6 +29,7 @@ let subscriptionCallbacks: MultiplexSubscriptionCallbacks = null
 let resolvedPaneHandle = 'terminal-1'
 
 const {
+  runtimeCall,
   subscriptionSendBinary,
   latestSubscribePayload,
   emitSnapshot,
@@ -184,6 +186,15 @@ describe.each([
     await vi.waitFor(() => expect(sentText()).toBe('echo new\r'))
   })
 
+  it('keeps dropping after a multi-line paste that left its last line open', async () => {
+    const pane = await bindOnto('terminal-2', 'echo o')
+    pane.insert('\x1b[200~ne\recho two\x1b[201~')
+    pane.typeKeys(' tail\r')
+    pane.typeKeys('echo next\r')
+    await vi.waitFor(() => expect(sentText()).toContain('echo next\r'))
+    expect(sentText()).toBe('echo next\r')
+  })
+
   it('delivers a new line typed after a pause that abandoned the dropped one', async () => {
     fakeClock()
     const pane = await bindOnto('terminal-2', 'echo o')
@@ -197,4 +208,29 @@ describe.each([
     pane.typeKeys('ho two\r')
     await vi.waitFor(() => expect(sentText()).toBe('echo one; echo two\r'))
   })
+})
+
+it('drops the rest of a line when the host replaces a terminal whose SSH session expired', async () => {
+  resetRemoteRuntimeTransport()
+  const pane = await reopenOnto('terminal-1', '')
+  const answer = runtimeCall.getMockImplementation()!
+  runtimeCall.mockImplementation(async (request: { method: string }) =>
+    request.method === 'terminal.recoverPane'
+      ? { ok: true, result: { terminal: { handle: 'terminal-2' } } }
+      : answer(request)
+  )
+  pane.typeKeys('echo one; ec')
+  await vi.waitFor(() => expect(sentText()).toBe('echo one; ec'))
+  subscriptionCallbacks?.onResponse({
+    ok: true,
+    result: {
+      type: 'error',
+      streamId: latestSubscribePayload().streamId,
+      message: SSH_SESSION_EXPIRED_ERROR
+    }
+  })
+  await completeSubscribe(2)
+  pane.typeKeys('ho two\recho next\r')
+  await vi.waitFor(() => expect(sentText()).toContain('echo next\r'))
+  expect(sentText()).toBe('echo one; ececho next\r')
 })

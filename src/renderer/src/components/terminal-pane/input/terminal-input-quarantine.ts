@@ -92,8 +92,10 @@ export function createInterruptedLineGuard(): InterruptedLineGuard {
     shouldDropTyped(data, now = Date.now()) {
       // Why no absolute cap: the tail of a long line would run once it passed.
       const drop = dropping && isSameBurst(now)
-      dropping = drop && !containsLineTerminator(data)
-      openLineTypedAt = LINE_TERMINATORS.some((end) => data.endsWith(end)) ? null : now
+      // Why the end only: a paste can hold line breaks and still leave its last line open.
+      const endsLine = LINE_TERMINATORS.some((end) => data.endsWith(end))
+      dropping = drop && !endsLine
+      openLineTypedAt = endsLine ? null : now
       return drop
     }
   }
