@@ -173,7 +173,7 @@ export function InlineInputRow({
           }
         }}
         onCompositionStart={() => imeEnter.setComposing(true)}
-        onCompositionEnd={() => imeEnter.setComposing(false)}
+        onCompositionEnd={(e) => imeEnter.setComposing(false, e)}
         onFocus={clearBlurTimeout}
         onBlur={(e) => {
           imeEnter.reset()

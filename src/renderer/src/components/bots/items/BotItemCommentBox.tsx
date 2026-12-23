@@ -323,8 +323,8 @@ function BotItemCommentField({
     }
   })
   const editorCompositionStart = useLatestHandler(() => ime.setComposing(true))
-  const editorCompositionEnd = useLatestHandler(() => {
-    ime.setComposing(false)
+  const editorCompositionEnd = useLatestHandler((event: React.CompositionEvent<HTMLDivElement>) => {
+    ime.setComposing(false, event)
     if (input.current) {
       events.onImeSettled(input.current)
     }
