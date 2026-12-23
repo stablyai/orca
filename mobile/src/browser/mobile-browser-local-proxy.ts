@@ -54,9 +54,13 @@ export function bridgeProxiedBrowserToTunnel(
       )
     }),
     native.addListener('onProxyData', (event) => {
+      const connection = connections.get(event.connection)
+      if (!connection) {
+        // Another pane's connection, or one already closed: only its own bridge says what was taken.
+        return
+      }
       const bytes = decodeBase64Bytes(event.data)
-      const stream = connections.get(event.connection)?.stream
-      if (stream && !stream.write(bytes)) {
+      if (connection.stream && !connection.stream.write(bytes)) {
         native.proxyPause(event.connection)
       }
       native.proxyTook(event.connection, bytes.byteLength)

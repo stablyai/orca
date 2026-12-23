@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import {
   MOBILE_BROWSER_TUNNEL_METHOD,
   type MobileBrowserTunnelEvent
@@ -93,11 +93,17 @@ export function useMobileBrowserLocalTunnel(
   enabled: boolean
 ): MobileBrowserLocalTunnel {
   const [state, setState] = useState<MobileBrowserLocalTunnel>({ status: 'starting' })
-  const [busyRetries, setBusyRetries] = useState(0)
-  const [networkChanges, setNetworkChanges] = useState(0)
+  // Bumped to start the proxy and tunnel over.
+  const [restarts, setRestarts] = useState(0)
+  // Busy answers to the current attempt to get the host's tunnel; a new attempt starts from zero.
+  const busy = useRef({ tries: 0, retrying: false })
   const supported = enabled && canRenderBrowserLocally(client)
 
   useEffect(() => {
+    if (!busy.current.retrying) {
+      busy.current.tries = 0
+    }
+    busy.current.retrying = false
     const channel = client?.browserTunnel
     const native = OrcaProxiedBrowser
     if (!supported || !client || !channel || !native) {
@@ -131,9 +137,12 @@ export function useMobileBrowserLocalTunnel(
           if (
             event?.type === 'error' &&
             event.message === TUNNEL_BUSY &&
-            busyRetries < TUNNEL_BUSY_RETRIES
+            busy.current.tries < TUNNEL_BUSY_RETRIES
           ) {
-            retry ??= setTimeout(() => setBusyRetries((count) => count + 1), TUNNEL_BUSY_RETRY_MS)
+            retry ??= setTimeout(() => {
+              busy.current = { tries: busy.current.tries + 1, retrying: true }
+              setRestarts((count) => count + 1)
+            }, TUNNEL_BUSY_RETRY_MS)
           } else if (event?.type === 'error') {
             setState({ status: 'failed', message: event.message })
           } else if (event?.type === 'ready') {
@@ -142,11 +151,12 @@ export function useMobileBrowserLocalTunnel(
               // A reconnect reached another network. The open page belongs to the old one, so its requests must not
               // go out here: start over instead of adopting this tunnel.
               if (!disposed) {
-                setNetworkChanges((count) => count + 1)
+                setRestarts((count) => count + 1)
               }
               return
             }
             storeId = named
+            busy.current.tries = 0
             onEvent(event)
             readyOnceBothAnswered()
           } else if (event) {
@@ -185,7 +195,7 @@ export function useMobileBrowserLocalTunnel(
       tunnel.close()
       void native.stopProxy(proxyKey)
     }
-  }, [client, hostId, workspaceId, supported, busyRetries, networkChanges])
+  }, [client, hostId, workspaceId, supported, restarts])
 
   return state
 }
