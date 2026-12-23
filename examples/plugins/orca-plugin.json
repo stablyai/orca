@@ -1,0 +1,38 @@
+{
+  "manifestVersion": 2,
+  "id": "session-migration",
+  "name": "智能体迁移",
+  "version": "0.2.0",
+  "description": "从 DSH 桌面工作区和 Orca 会话历史选择项目或对话，在本机接入并续聊。",
+  "engines": {
+    "orca": ">=1.4.319"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "session-migration",
+        "title": "智能体迁移",
+        "icon": "blocks",
+        "entry": "src/panel.tsx",
+        "ui": "components"
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "storage:own"
+    },
+    {
+      "kind": "history:read"
+    },
+    {
+      "kind": "agent:launch"
+    },
+    {
+      "kind": "workspace:read"
+    }
+  ]
+}
