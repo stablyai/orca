@@ -5,7 +5,8 @@ import { assemblePRRefreshFoundOutcome } from '../client/lookup/pr-refresh-outco
 import { PRRefreshQueue } from '../pull-requests/refresh/pr-refresh-queue'
 import {
   prWatchQueueKey,
-  schedulePRWatchEntry
+  schedulePRWatchEntry,
+  type PRWatchPlan
 } from '../pull-requests/refresh/pr-refresh-watch-jobs'
 import type { PRPendingActionResumeDeps, PRVerifiedAction } from './pr-pending-action-types'
 import type { PRPendingActionRow } from './pr-pending-actions'
@@ -74,10 +75,10 @@ function action(chatId: string, observedAt: number) {
   }
 }
 
-function verified(observedAt = NEW_TIME): PRVerifiedAction {
+function verified(observedAt = NEW_TIME, checkout = 'new'): PRVerifiedAction {
   return {
-    action: action('new', observedAt),
-    candidate: prWatchCandidate(workspace('new'), 12),
+    action: action(checkout, observedAt),
+    candidate: prWatchCandidate(workspace(checkout), 12),
     movedAt: null
   }
 }
@@ -182,6 +183,7 @@ function fixture(
     observe,
     isWatched,
     scheduled: () => queue.get(prWatchQueueKey(JOB))?.candidate.branch,
+    queuedWatch: () => queue.get(prWatchQueueKey(JOB)),
     pendingCI: () => pendingCI,
     setNow: (value: number) => {
       now = value
@@ -343,4 +345,33 @@ it('applies the read that verifies a push on a watched PR, but no read from befo
     resume.verifyRead = async () => {}
   }
   expect(heads).toEqual([nextPush])
+})
+
+it('keeps the latest checkout and cadence plan when an older action settles', async () => {
+  const watch = fixture()
+  await watch.service.start()
+  try {
+    await watch.settle(verified(NEW_TIME, 'first'))
+    expect(watch.scheduled()).toBe('first')
+    const latest = verified(NEW_TIME, 'second')
+    await watch.settle(latest)
+    expect(watch.scheduled()).toBe('second')
+
+    const dueAt = NEW_TIME + 60_000
+    const plan: PRWatchPlan = {
+      kind: 'read',
+      at: NEW_TIME,
+      pr: { state: 'open', checksStatus: 'pending', hasReview: true, selected: false }
+    }
+    refresh.schedulePRWatchRead(JOB, latest.candidate, dueAt, { defer: true, plan })
+    await watch.settle(verified(OLD_TIME, 'old'))
+
+    expect(watch.queuedWatch()).toMatchObject({
+      candidate: latest.candidate,
+      dueAt,
+      watchPlan: plan
+    })
+  } finally {
+    watch.service.stop()
+  }
 })
