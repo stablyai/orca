@@ -127,26 +127,31 @@ async function checkEntered(
     authMethods: [],
     auth: 'unknown'
   }
-  const env = overlayEnvironmentVariables(
-    await resolveHostStructuredAgentLaunchEnvironment(agentId, settings),
-    agent.env,
-    process.platform
-  )
+  const failed = (error: unknown): CustomAcpAgentHealth => {
+    health.error = errorText(error)
+    lastHealth.set(agentId, health)
+    return health
+  }
+  let env: Record<string, string>
   let launch: { command: string; prefixArgs: string[] }
   try {
+    env = overlayEnvironmentVariables(
+      await resolveHostStructuredAgentLaunchEnvironment(agentId, settings),
+      agent.env,
+      process.platform
+    )
     // Found the way a chat finds it: PATH, Windows shims and WSL paths included.
     launch = await resolveAcpLaunchCommandAsync(customAcpLaunchSpec(agent), env, {
       commandSettings: settings,
       dataDirectory: getProfileUserDataPath()
     })
   } catch (error) {
-    health.error = errorText(error)
-    lastHealth.set(agentId, health)
-    return health
+    return failed(error)
   }
-  const cwd = await mkdtemp(join(tmpdir(), 'orca-acp-check-'))
+  let cwd: string | undefined
   let connection: ReturnType<typeof createAcpAgentConnection>
   try {
+    cwd = await mkdtemp(join(tmpdir(), 'orca-acp-check-'))
     stopped.throwIfAborted()
     // Spawn throws synchronously on values such as a NUL in an argument.
     connection = createAcpAgentConnection(
@@ -161,10 +166,10 @@ async function checkEntered(
     )
     gate.retain(connection)
   } catch (error) {
-    await removeTree(cwd).catch(() => undefined)
-    health.error = errorText(error)
-    lastHealth.set(agentId, health)
-    return health
+    if (cwd) {
+      await removeTree(cwd).catch(() => undefined)
+    }
+    return failed(error)
   }
   const answered = <T>(work: Promise<T>, ms: number): Promise<T> =>
     waitForPromiseWithSignal(work, AbortSignal.any([stopped, AbortSignal.timeout(ms)]))
