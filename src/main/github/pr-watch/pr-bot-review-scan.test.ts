@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import type { PRRefreshOutcome } from '../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
+import type * as DistroGate from '../../wsl/discovery/wsl-background-distro-gate'
 import { schedulePRWatchRead } from '../pull-requests/refresh/pr-refresh-coordinator'
 import { PRRefreshQueue } from '../pull-requests/refresh/pr-refresh-queue'
 import {
@@ -13,6 +14,10 @@ import { prWatchCandidate, type PRWatchWorkspace } from './pr-watch-types'
 
 vi.mock('../pull-requests/refresh/pr-refresh-coordinator', () => ({ schedulePRWatchRead: vi.fn() }))
 vi.mock('./pr-review-observations', () => ({ fetchPRReviewObservations: vi.fn() }))
+vi.mock('../../wsl/discovery/wsl-background-distro-gate', async (importOriginal) => ({
+  ...(await importOriginal<typeof DistroGate>()),
+  readWslDistroRunningState: async () => 'stopped'
+}))
 
 const prKey = 'github.com/example/orca#12'
 const queueKey = prWatchQueueKey({ prKey })
@@ -130,11 +135,43 @@ it.each(['success', 'exhaustion'] as const)('retires the terminal watch after %s
   expect(queued()).toBeUndefined()
 })
 
-it('retires a terminal watch when its workspace no longer resolves', async () => {
-  const { reads, queued, current } = fixture(async () => null)
+async function exhaustFinalScanRetries({
+  reads,
+  queued,
+  current,
+  nextRead
+}: ReturnType<typeof fixture>) {
   await reads()
+  for (let retry = 0; retry < 3; retry++) {
+    const dueAt = queued()?.dueAt
+    if (dueAt === undefined) {
+      throw new Error(`Expected retry ${retry + 1} to be scheduled`)
+    }
+    await nextRead(dueAt)
+  }
   expect(current()).toBeUndefined()
   expect(queued()).toBeUndefined()
+}
+
+it('retries an unresolved workspace three times before retiring the terminal watch', async () => {
+  await exhaustFinalScanRetries(fixture(async () => null))
+})
+
+it('retries a stopped WSL workspace without fetching GitHub reviews', async () => {
+  const platform = process.platform
+  Object.defineProperty(process, 'platform', { value: 'win32' })
+  try {
+    const fetch = vi.mocked(fetchPRReviewObservations).mockReset().mockResolvedValue(undefined)
+    const scan = fixture(async () => ({
+      ...workspace,
+      checkoutPath: '\\\\wsl.localhost\\Ubuntu\\orca',
+      wslDistro: 'Ubuntu'
+    }))
+    await exhaustFinalScanRetries(scan)
+    expect(fetch).not.toHaveBeenCalled()
+  } finally {
+    Object.defineProperty(process, 'platform', { value: platform })
+  }
 })
 
 function pauseScan() {

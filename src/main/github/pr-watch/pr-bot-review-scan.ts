@@ -11,6 +11,7 @@ import {
 import { fetchPRReviewObservations } from './pr-review-observations'
 import { orderPRWatchOutcome } from './pr-watch-outcome-order'
 import { parsePRKey, prWatchCandidate, type PRWatchServiceDeps } from './pr-watch-types'
+import { isPRWatchWorkspaceWslStopped } from './pr-watch-workspace-wsl-gate'
 
 const REVIEW_INTERVAL_MS = 120_000
 const FINAL_RETRY_DELAYS_MS: readonly number[] = [120_000, 300_000, 600_000]
@@ -115,7 +116,11 @@ export class PRBotReviewScan {
       const scopes = new Map<string, { candidate: GitHubPRRefreshCandidate; chatIds: string[] }>()
       for (const chatId of await database.read({ kind: 'review-owners', prKey })) {
         const workspace = await chatWorkspace(chatId)
-        if (!workspace || workspace === 'not-git' || workspace.connectionId) {
+        if (workspace === 'not-git' || workspace?.connectionId) {
+          continue
+        }
+        if (!workspace || (await isPRWatchWorkspaceWslStopped(workspace))) {
+          complete = false
           continue
         }
         const key = JSON.stringify([workspace.repoPath, workspace.wslDistro ?? null])
