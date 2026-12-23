@@ -17,6 +17,7 @@ import {
 } from './orcad-remote-host-support'
 import { posixCurrentBootIdentityAssignment } from './remote-install-lock-boot-identity'
 import { posixEndedPidNamespaceShellFunction } from './orcad-ended-pid-namespace-shell'
+import { openPosixLockDescriptor } from './posix-lock-descriptor'
 import { posixLaunchMutexOwnerGoneFunction } from './orcad-launch-mutex-owner'
 import { ORCAD_PROBE_ANSWERS, posixRelaunchProbeVerdictCases } from './orcad-relaunch-probe-verdict'
 
@@ -189,7 +190,7 @@ export function posixSlotLaunchGuardCommands(args: {
   const flockAcquire =
     args.host.os === 'darwin'
       ? ''
-      : 'if orcad_path_is_local "$orcad_sd" && command -v flock >/dev/null 2>&1 && { command exec 9>>"$orcad_llock.flk"; } 2>/dev/null; then while :; do orcad_fe=$(LC_ALL=C flock -x -n 9 2>&1); orcad_fr=$?; if [ "$orcad_fr" -eq 0 ]; then orcad_flk=flock; break; elif [ "$orcad_fr" -eq 1 ] && [ -z "$orcad_fe" ]; then [ "$(date +%s)" -ge "$orcad_lend" ] && orcad_guard_abort M1; orcad_wstep; else exec 9>&-; break; fi; done; fi; '
+      : `if orcad_path_is_local "$orcad_sd" && command -v flock >/dev/null 2>&1 && ${openPosixLockDescriptor(9, '>>', '"$orcad_llock.flk"')}; then while :; do orcad_fe=$(LC_ALL=C flock -x -n 9 2>&1); orcad_fr=$?; if [ "$orcad_fr" -eq 0 ]; then orcad_flk=flock; break; elif [ "$orcad_fr" -eq 1 ] && [ -z "$orcad_fe" ]; then [ "$(date +%s)" -ge "$orcad_lend" ] && orcad_guard_abort M1; orcad_wstep; else exec 9>&-; break; fi; done; fi; `
   const localRebootCheck =
     `orcad_pm_mt=$(${fileMtimeExpr('orcad_need_reboot_check')}); ` +
     'orcad_is_local_fs=0; orcad_path_is_local "$orcad_need_reboot_check" && orcad_is_local_fs=1; ' +

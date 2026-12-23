@@ -192,9 +192,13 @@ export function useAntigravityChatSignInControls(props: {
     copyLabel: t('accounts.antigravity.chatCopyLink', 'Copy sign-in link'),
     signInDisabled: props.disabled || pending || status !== 'known' || otherClients(flow),
     recoveryDisabled: props.disabled || pending || otherClients(flow),
-    startForAccount: (changeAccount: boolean, copy?: (url: string) => void) => {
+    startForAccount: (changeAccount: boolean) => {
       onStart?.()
-      act(() => startAntigravityChatSignIn(owner, changeAccount ? 'changeAccount' : intent, copy))
+      act(() =>
+        startAntigravityChatSignIn(owner, changeAccount ? 'changeAccount' : intent, {
+          openBrowser: false
+        })
+      )
     },
     start: () => {
       onStart?.()

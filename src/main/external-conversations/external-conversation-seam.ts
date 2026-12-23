@@ -20,7 +20,7 @@ import { ConversationChain, type QueuedWork } from './external-conversation-chai
 import { GoneChats, unlinkedByRelink, unlinkedOf } from './external-conversation-gone-chats'
 import type { ConversationEvents, ConversationWatchListener } from './external-conversation-events'
 import { WatchAudiences } from './external-conversation-watch-audiences'
-import { conversationOwnsTurn } from './external-conversation-chat-turns'
+import { conversationOwnsTurn } from './external-conversation-turn-state'
 import type { DeliveryReceipts } from './external-conversation-delivery-receipts'
 import type {
   ExternalConversationHost,
@@ -165,6 +165,7 @@ export class ExternalConversationSeam {
     chatHost.chatTurnFacts(chats, this.deps.store, (id) => this.chatDeliveries.pending(id))
   replyTarget = (paneKey: string): ReturnType<ConversationEvents['replyTarget']> =>
     this.events?.replyTarget(paneKey) ?? null
+  turnBusy = (paneKey: string): boolean => this.events?.turnBusy(paneKey) ?? false
 
   /** A snapshot of every linked conversation first, then its events; returns the release. */
   watch(host: ExternalConversationHost, listener: ConversationWatchListener): () => void {
