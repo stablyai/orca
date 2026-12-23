@@ -2,7 +2,6 @@ import type { LinkedReviewHints } from './hosted-review-cache-identity'
 import {
   type CreateHostedReviewInput,
   type CreateStackedHostedReviewInput,
-  type HostedReviewCreationEligibility,
   type HostedReviewForBranchArgs,
   type HostedReviewForBranchOutcome,
   type HostedReviewForBranchReply,
@@ -25,6 +24,12 @@ export type HostedReviewCacheEntry<T> = {
   branchLookupGitHubPRNumber?: number
   /** Lookup generation of the newest request the host answered from a provider read it stored as current. */
   providerReadGeneration?: number
+  /** Retained host fallbacks cannot clear a failed readiness read. */
+  bitbucketReadinessFailure?: {
+    reviewNumber: number
+    reviewUrl: string
+    providerReadGeneration: number
+  }
 }
 export type HostedReviewCache = Record<string, HostedReviewCacheEntry<HostedReviewInfo>>
 
@@ -60,36 +65,10 @@ export type CreateStackedHostedReviewStoreInput = CreateStackedHostedReviewInput
 
 const CACHE_TTL_MS = 60_000
 const HOSTED_REVIEW_CACHE_MAX = 500
-// Bound native Electron lookups like runtime RPC; hung git/gh credentials must not leave Create PR Checking forever.
-const CREATION_ELIGIBILITY_TIMEOUT_MS = 30_000
-
-export class HostedReviewCreationEligibilityTimeoutError extends Error {
-  constructor(timeoutMs: number) {
-    super(`Timed out checking pull request creation eligibility after ${timeoutMs}ms`)
-    this.name = 'HostedReviewCreationEligibilityTimeoutError'
-  }
-}
-
-export function withCreationEligibilityTimeout(
-  promise: Promise<HostedReviewCreationEligibility>,
-  timeoutMs = CREATION_ELIGIBILITY_TIMEOUT_MS
-): Promise<HostedReviewCreationEligibility> {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
-      reject(new HostedReviewCreationEligibilityTimeoutError(timeoutMs))
-    }, timeoutMs)
-    promise.then(
-      (value) => {
-        clearTimeout(timer)
-        resolve(value)
-      },
-      (error) => {
-        clearTimeout(timer)
-        reject(error)
-      }
-    )
-  })
-}
+export {
+  HostedReviewCreationEligibilityTimeoutError,
+  withCreationEligibilityTimeout
+} from './hosted-review-eligibility-timeout'
 
 export function isFreshHostedReview<T>(
   entry: HostedReviewCacheEntry<T> | undefined

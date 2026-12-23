@@ -15,6 +15,7 @@ import { useWslHostOffForRepo } from './use-wsl-host-off-review'
 import {
   getWorkspaceReferenceRequest,
   getWorkspaceReferenceRuntimeVersion,
+  matchWorkspaceReferenceReview,
   type WorkspaceReferenceDetailsMap
 } from './workspace-reference-details'
 import {
@@ -96,7 +97,19 @@ export function useWorkspaceReferenceDetails(
     result[getWorkspaceAttachmentKey(request.item)] = entry
       ? entry.data
         ? { ...(current ?? entry.data), stale: entry.stale || hostOff }
-        : undefined
+        : entry.bitbucketReadinessFailure &&
+            matchWorkspaceReferenceReview(request.item, {
+              provider: 'bitbucket',
+              number: entry.bitbucketReadinessFailure.reviewNumber,
+              url: entry.bitbucketReadinessFailure.reviewUrl,
+              title: ''
+            })
+          ? {
+              title: current?.title ?? request.item.title ?? '',
+              url: entry.bitbucketReadinessFailure.reviewUrl,
+              stale: true
+            }
+          : undefined
       : current && { ...current, stale: true }
   }
   return result
