@@ -7,6 +7,7 @@ import { usePluginStatusBarOverrides } from '@/store/plugins/status-bar/plugin-s
 import type { QuiboSectionId } from './quibo-shell-types'
 import type { QuiboSettingsWindowState } from './use-quibo-settings-window'
 import type { QuiboShellState } from './use-quibo-shell-state'
+import { useQuiboTextFieldShortcuts } from './use-quibo-text-field-shortcuts'
 
 const SECTION_COMMANDS: Readonly<Record<string, QuiboSectionId>> = {
   'go-to-tasks': 'tasks',
@@ -20,6 +21,7 @@ export function useQuiboShellCommands(
   state: QuiboShellState,
   settingsWindow: QuiboSettingsWindowState
 ): void {
+  useQuiboTextFieldShortcuts()
   const t = useTranslate()
   const request =
     usePluginStatusBarOverrides()[QUIBO_FACTORY_PLUGIN_KEY]?.['shell-command']?.text ?? ''

@@ -1,5 +1,6 @@
 import { parseArgs } from 'node:util'
 import { EngineError } from '../contracts'
+import { attachCommands } from './attach-command'
 import { budgetCommands } from './budget-commands'
 import { goalCommands } from './goal-commands'
 import type { Command } from './command'
@@ -17,7 +18,8 @@ const COMMANDS: Command[] = [
   ...machineCommands,
   ...memberCommands,
   ...budgetCommands,
-  ...goalCommands
+  ...goalCommands,
+  ...attachCommands
 ]
 
 const HELP = [
@@ -30,6 +32,7 @@ const HELP = [
   }),
   'create only creates: the ticket waits for Launch, unless Auto-start is on in the organisation. Start it with launch <ticket>, or create it with --launch to do both.',
   'launch --reopen --reason <text> reopens a done, cancelled or needs-owner ticket first. launch waits up to 30s for an earlier run to let go of the ticket.',
+  'attach watches one agent terminal of the Quibo app on this computer and types into it. With several agents it lists them and stops: name one with --terminal.',
   'First setup: `quibo-engine-service run` creates the owner and token (docs/quibo/ENGINE-SETUP.md).',
   'Connection: QUIBO_ENGINE_URL with QUIBO_ENGINE_TOKEN or QUIBO_ENGINE_TOKEN_FILE.',
   'init is only for a database with no owner yet: it needs QUIBO_ENGINE_DSN, --owner and --computer.'

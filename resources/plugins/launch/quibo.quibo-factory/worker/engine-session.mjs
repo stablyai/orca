@@ -6,8 +6,9 @@ const quote = (value) => `'${value.replaceAll("'", `'\\''`)}'`
 
 /** The viewer to run in a POSIX shell on the runner. */
 export function attachCommand(worktree) {
-  // `env -i`: an SSH terminal's own `orca` talks back to this computer, not the runner's app.
-  return `env -i HOME="$HOME" TERM="$TERM" PATH=/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin orca terminal attach --worktree ${quote(worktree)} --banner ${quote(BANNER)}`
+  // `quibo-engine attach` refuses when several agents run there; `orca terminal attach` types into one of them.
+  // `env -i`: an SSH terminal carries this computer's Orca settings, not those of the runner's app.
+  return `env -i HOME="$HOME" TERM="$TERM" PATH="$HOME/.local/bin:/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin" quibo-engine attach --worktree ${quote(worktree)} --banner ${quote(BANNER)}`
 }
 
 /** The runner's workspace for a ticket, among those Orca reaches over SSH. */

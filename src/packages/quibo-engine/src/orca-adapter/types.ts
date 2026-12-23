@@ -18,7 +18,11 @@ export const ORCA_RPC_METHODS = {
   accountsList: 'accounts.listData',
   accountsSelect: 'accounts.selectData',
   gateResolve: 'orchestration.gateResolve',
-  sessionTabsList: 'session.tabs.list'
+  sessionTabsList: 'session.tabs.list',
+  worktreeShow: 'worktree.show',
+  terminalList: 'terminal.list',
+  terminalRead: 'terminal.read',
+  terminalSend: 'terminal.send'
 } as const
 
 export type OrcaRpcMethod = (typeof ORCA_RPC_METHODS)[keyof typeof ORCA_RPC_METHODS]

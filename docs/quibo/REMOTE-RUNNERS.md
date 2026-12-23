@@ -23,13 +23,29 @@ Turn off **Reconnect on launch** for machines that are often asleep.
 ## Watch a run on the Mac mini from the MacBook
 
 1. On both machines, sign in to the same Tailscale network. On the mini, turn on **Remote Login** (System Settings > General > Sharing).
-2. On the mini, keep Quibo running and have `orca` at `/usr/local/bin/orca` or `/opt/homebrew/bin/orca`. It must be a build that has `orca terminal attach`.
+2. On the mini, keep Quibo running and have a `quibo-engine` command that has `attach` in `~/.local/bin`, `/usr/local/bin` or `/opt/homebrew/bin`. The alias in [ENGINE-SETUP](./ENGINE-SETUP.md) is not enough: Watch does not read your shell profile. A script does, with the full path of `node` if that is elsewhere:
+
+   ```sh
+   mkdir -p ~/.local/bin
+   printf '#!/bin/sh\nexec "%s" "%s" "$@"\n' "$(command -v node)" "$PWD/src/packages/quibo-engine/dist/cli/main.js" > ~/.local/bin/quibo-engine
+   chmod +x ~/.local/bin/quibo-engine
+   ```
+
 3. On the MacBook, add the mini under **Settings > SSH Hosts** (the Add form lists Tailscale peers) and choose **Test**. SSH keys are your own setup.
 4. Add the project (or folder) on that host, using the path the mini runs it from.
 5. In the factory plugin settings, set the engine URL and token.
 6. On a card run by the mini, press **Watch**.
 
 A tab opens with a "Running on Mac mini" header over the run's screen. What you type goes to the agent, including Ctrl-C. Press Ctrl-], or close the tab, to stop watching; the agent keeps running. The view is a text copy of the screen refreshed several times a second, without colors.
+
+If several agents run in that workspace, Watch lists their terminals and stops, so nothing is typed into the wrong one. In the same tab, run `quibo-engine attach --terminal <handle>` with the one you want. The same command works on the computer itself:
+
+```sh
+quibo-engine attach --worktree branch:my-branch   # the only agent there, or a list
+quibo-engine attach --terminal term_1234          # exactly this one
+```
+
+Do not use `quibo terminal attach` (or `orca terminal attach`) with several agents in a workspace: it opens the first one without asking.
 
 ## Tunnel to the factory database and MCP server
 

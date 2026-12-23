@@ -5,7 +5,12 @@ import { agentCliUpdateSettingsForMode } from '../../shared/updater/agent-cli-up
 export function saveQuiboAgentCliUpdateDefault(
   store: Pick<Store, 'getSettings' | 'updateSettings'>
 ): void {
-  const { agentCliUpdateMode, checkAgentCliUpdates } = store.getSettings()
+  // Orca's startup test passes a store without settings; no settings means no default to save.
+  const settings: Partial<ReturnType<Store['getSettings']>> | undefined = store.getSettings()
+  if (!settings) {
+    return
+  }
+  const { agentCliUpdateMode, checkAgentCliUpdates } = settings
   if (agentCliUpdateMode === undefined && checkAgentCliUpdates !== false) {
     store.updateSettings(agentCliUpdateSettingsForMode('remind'), { notifyListeners: true })
   }
