@@ -59,7 +59,7 @@ export async function uploadDirectoryViaSystemSsh(
     return
   }
 
-  const sshPath = findSystemSsh()
+  const sshPath = options?.sshPath ?? findSystemSsh()
   if (!sshPath) {
     throw new Error('No system ssh binary found. Install OpenSSH to use system SSH transport.')
   }
@@ -81,7 +81,8 @@ export async function uploadDirectoryViaSystemSsh(
     [...buildSshArgs(target, options), wrapRemoteCommandForPosixShell(remoteCommand)],
     {
       stdio: ['pipe', 'pipe', 'pipe'],
-      windowsHide: true
+      windowsHide: true,
+      ...(options?.env ? { env: { ...process.env, ...options.env } } : {})
     }
   )
 

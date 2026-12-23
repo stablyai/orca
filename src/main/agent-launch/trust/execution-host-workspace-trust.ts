@@ -36,7 +36,7 @@ export type WorkspaceTrustHost = {
   guestWorkspacePath?: string
   /** KIMI_CODE_HOME for the launched Kimi; unset means `<agentHome>/.kimi-code`. */
   kimiHome?: string
-  /** The launched agent's env, for agents whose config root an env var moves (Qwen). */
+  /** The launched agent's env, for agents whose config root an env var moves (Copilot, Qoder, Qwen). */
   agentEnv?: Record<string, string | undefined>
   deadlineMs: number
 }
@@ -131,9 +131,9 @@ async function writePreset(
     case 'copilot':
       return markCopilotFolderTrusted(storedPath, host.agentHome, host.agentEnv)
     case 'qoder-cn':
-      return markQoderWorkspaceTrusted(storedPath, host.agentHome, '.qoder-cn')
+      return markQoderWorkspaceTrusted(storedPath, host.agentEnv ?? {}, host.agentHome, '.qoder-cn')
     case 'qoder':
-      return markQoderWorkspaceTrusted(storedPath, host.agentHome)
+      return markQoderWorkspaceTrusted(storedPath, host.agentEnv ?? {}, host.agentHome, '.qoder')
     case 'qwen-code':
       return markQwenWorkspaceTrusted(storedPath, host.agentEnv ?? {}, host.agentHome)
     case 'antigravity':

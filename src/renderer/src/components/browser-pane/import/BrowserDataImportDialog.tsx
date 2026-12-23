@@ -222,7 +222,8 @@ function BrowserDataImportDialogOpen({
       emitBrowserCookieImportToast(
         fileResult.summary,
         t('browser.import.fileImported', 'Imported {{count}} cookies from file.', {
-          count: fileResult.summary.importedCookies
+          count: fileResult.summary.importedCookies,
+          defaultValue_one: 'Imported {{count}} cookie from file.'
         }),
         fileResult
       )
@@ -326,6 +327,15 @@ function BrowserDataImportDialogOpen({
                       disabled={phase === 'importing'}
                     />
                   ) : null
+                }
+                cookiesSummary={
+                  siteScope.scope.mode === 'chosen'
+                    ? t('browser.cookieRefresh.rowSiteCount', '{{count}} sites', {
+                        count: siteScope.scope.sites.length,
+                        defaultValue_one: '{{count}} site'
+                      })
+                    : ((siteScope.scope.mode === 'page' ? siteScope.pageSite : null) ??
+                      t('browser.import.sites.all', 'All sites'))
                 }
               />
 

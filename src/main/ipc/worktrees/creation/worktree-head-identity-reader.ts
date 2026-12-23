@@ -188,7 +188,8 @@ function knowsEveryScopedEntry(
 export async function readGitCommonHeadIdentities(
   commonDirPath: string,
   cache: WorktreeHeadIdentityCache = createWorktreeHeadIdentityCache(),
-  scope: WorktreeHeadIdentityScope = FULL_HEAD_IDENTITY_SCOPE
+  scope: WorktreeHeadIdentityScope = FULL_HEAD_IDENTITY_SCOPE,
+  primaryCheckoutPath?: string
 ): Promise<GitCommonHeadIdentityRead> {
   let packedRefsPromise: Promise<PackedRefsLookup | Unreadable> | null = null
   const packedRefs = (): Promise<PackedRefsLookup | Unreadable> =>
@@ -208,7 +209,7 @@ export async function readGitCommonHeadIdentities(
     const primary = await readHeadIdentity(
       commonDirPath,
       join(commonDirPath, 'HEAD'),
-      dirname(commonDirPath),
+      primaryCheckoutPath ?? dirname(commonDirPath),
       packedRefs,
       resolved
     )

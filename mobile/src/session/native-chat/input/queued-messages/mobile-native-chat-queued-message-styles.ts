@@ -58,7 +58,7 @@ export const queuedMessageStylesSheet = themedStyleSheet((colors) => ({
   inlineList: { flexShrink: 1, minHeight: 0 },
   inlineBox: { flexShrink: 1, minHeight: 0 },
   // Above a prompt card: a closed box of its own, matching the card's surface and inset.
-  closedList: { marginHorizontal: spacing.lg, marginTop: 0, marginBottom: 6 },
+  closedList: { marginHorizontal: spacing.lg, marginTop: 0, marginBottom: spacing.sm },
   closedBox: {
     backgroundColor: colors.composerSurface,
     // Every corner: the tucked box's own top corners would outrank a plain borderRadius.
@@ -113,6 +113,14 @@ export const queuedMessageStylesSheet = themedStyleSheet((colors) => ({
     fontWeight: '600',
     paddingVertical: spacing.sm,
     flexShrink: 0
+  },
+  headerNotice: {
+    color: colors.textMuted,
+    fontSize: typography.metaSize,
+    lineHeight: META_LINE_HEIGHT,
+    paddingHorizontal: spacing.md,
+    paddingTop: 0,
+    paddingBottom: spacing.xs
   },
   headerLabelPaused: {
     color: colors.textPrimary,

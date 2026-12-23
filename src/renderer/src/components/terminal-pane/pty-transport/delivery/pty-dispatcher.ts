@@ -10,6 +10,7 @@ import { captureTerminalNoticeExitHandler } from './pty-notice-exit'
 import { TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT } from '../../../../../../shared/terminal/replay/terminal-scrollback-limits'
 import {
   clearProcessedPtyCharTotal,
+  resetProcessedPtyCharTotals,
   exposeE2eTerminalPtyAckGate,
   getProcessedPtyCharTotals
 } from './terminal-pty-ack-gate'
@@ -22,10 +23,12 @@ import {
 import { deliverPtyExitToHandlers } from './pty-exit-delivery'
 import {
   clearReceivedPtyCharTotal,
+  resetReceivedPtyCharTotals,
   isPtyPushDeliveryBlackholed,
   startTerminalDeliveryWatchdog
 } from './terminal-delivery-watchdog'
 import { recordTerminalFreezeBreadcrumb } from '../../render-health/diagnostics/terminal-freeze-breadcrumbs'
+import { resyncRendererPtyVisibilityClaims } from './pty-renderer-delivery-claims'
 import { installTerminalFreezeReport } from '../../render-health/diagnostics/terminal-freeze-report'
 import {
   bufferPtyShutdownReplayData,
@@ -34,6 +37,7 @@ import {
   ptyReplayHandlers
 } from '../shutdown/pty-shutdown-data-suspension'
 import { markCommittedPtyShutdowns } from '../shutdown/pty-shutdown-exit-deferral'
+import { restorePtyModelsAfterPortReplacement } from './pty-model-restore-channel'
 import { handleDispatchedPtyData } from './pty-data-dispatch'
 
 // One IPC listener per channel routes by PTY ID, avoiding MaxListenersExceededWarning across many panes.
@@ -71,6 +75,7 @@ export function reattachPtyDispatcherPushListeners(): void {
     unsubscribe()
   }
   attachPtyPushListeners()
+  resyncRendererPtyVisibilityClaims()
 }
 
 export function ensurePtyDispatcher(): void {
@@ -102,6 +107,23 @@ function attachPtyPushListeners(): void {
 }
 
 function attachPtySecondaryPushListeners(unsubscribes: (() => void)[]): void {
+  const unsubscribeReset = window.api.pty.onDeliveryReset?.(() => {
+    resetProcessedPtyCharTotals()
+    resetReceivedPtyCharTotals()
+    resyncRendererPtyVisibilityClaims()
+    restorePtyModelsAfterPortReplacement()
+  })
+  if (unsubscribeReset) {
+    unsubscribes.push(unsubscribeReset)
+  }
+  const unsubscribeReconnect = window.api.pty.onReconnected?.(() => {
+    for (const recover of Array.from(ptyWriteUnavailableHandlers.values())) {
+      recover()
+    }
+  })
+  if (unsubscribeReconnect) {
+    unsubscribes.push(unsubscribeReconnect)
+  }
   const unsubscribeWriteUnavailable = window.api.pty.onWriteUnavailable?.((payload) => {
     ptyWriteUnavailableHandlers.get(payload.id)?.()
   })

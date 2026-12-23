@@ -13,10 +13,16 @@ import type {
   RuntimeEnvironmentRemoval
 } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { RemoteRuntimeSharedConnectionDiagnostics } from '../../../shared/remote-runtime/control/remote-runtime-shared-control-types'
-import {
-  BROWSER_CLIENT_HOST_VIEWER_CHANGED_CHANNEL,
-  type BrowserClientHostViewerChangedEvent
+import type {
+  BrowserClientHostLostEvent,
+  BrowserClientHostViewerChangedEvent
 } from '../../../shared/browser/client-hosting/browser-client-host-placement'
+
+// Keep preload Zod-free; matches BROWSER_CLIENT_HOST_VIEWER_CHANGED_CHANNEL in browser-client-host-placement.ts.
+const BROWSER_CLIENT_HOST_VIEWER_CHANGED_CHANNEL =
+  'runtimeEnvironments:browserClientHostViewerChanged'
+// Matches BROWSER_CLIENT_HOST_LOST_CHANNEL in the same file.
+const BROWSER_CLIENT_HOST_LOST_CHANNEL = 'runtimeEnvironments:browserClientHostLost'
 import { RUNTIME_ENVIRONMENT_DIAGNOSTICS_CHANNEL } from '../../../shared/remote-runtime/host-catalog/runtime-environment-diagnostics'
 import { RUNTIME_ENVIRONMENT_CATALOG_CHANGED_CHANNEL } from '../../../shared/remote-runtime/host-catalog/runtime-environment-catalog-channel'
 import { RELAYED_WSL_HOST_LIST_STALE_CHANNEL } from '../../../shared/remote-runtime/relay/relayed-wsl-host-list-channel'
@@ -134,6 +140,11 @@ export const runtimeEnvironmentsApi = {
     ): void => callback(data)
     return subscribeToIpc(BROWSER_CLIENT_HOST_VIEWER_CHANGED_CHANNEL, listener)
   },
+  onBrowserClientHostLost: (callback: (event: BrowserClientHostLostEvent) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, data: BrowserClientHostLostEvent): void =>
+      callback(data)
+    return subscribeToIpc(BROWSER_CLIENT_HOST_LOST_CHANNEL, listener)
+  },
   retryConnectionsNow: (): Promise<void> =>
     ipcRenderer.invoke('runtimeEnvironments:retryConnectionsNow'),
   call: (args: {
@@ -146,6 +157,7 @@ export const runtimeEnvironmentsApi = {
     expectedEnvironmentRuntimeId?: string
     background?: boolean
     wake?: boolean
+    personAsked?: boolean
     orchestrationRequestId?: string
   }): Promise<RuntimeRpcResponse<unknown>> => ipcRenderer.invoke('runtimeEnvironments:call', args),
   cancelSubscription: (args: { subscriptionId: string }): Promise<void> =>
@@ -161,6 +173,7 @@ export const runtimeEnvironmentsApi = {
       expectedEnvironmentRuntimeId?: string
       background?: boolean
       wake?: boolean
+      personAsked?: boolean
     },
     callbacks: {
       onResponse: (response: RuntimeRpcResponse<unknown>) => void

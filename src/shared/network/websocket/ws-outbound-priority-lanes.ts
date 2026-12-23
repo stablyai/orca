@@ -6,12 +6,17 @@ export type WsOutboundLaneEntry<TFrame> = {
   releaseQueuedBytes: () => void
   retained: boolean
   priority: WsOutboundQueuePriority
+  /** Whose frame it is, where several share a queue. */
+  sender?: object
+  turn?: number
 }
 
 type LaneState<TFrame> = {
   entries: (WsOutboundLaneEntry<TFrame> | undefined)[]
   head: number
   count: number
+  /** The turn last taken. */
+  turn: number
 }
 
 const LANE_COMPACTION_HEAD_THRESHOLD = 64
@@ -29,8 +34,8 @@ export type WsOutboundPriorityLanes<TFrame> = {
 }
 
 export function createWsOutboundPriorityLanes<TFrame>(): WsOutboundPriorityLanes<TFrame> {
-  const high: LaneState<TFrame> = { entries: [], head: 0, count: 0 }
-  const normal: LaneState<TFrame> = { entries: [], head: 0, count: 0 }
+  const high: LaneState<TFrame> = { entries: [], head: 0, count: 0, turn: 0 }
+  const normal: LaneState<TFrame> = { entries: [], head: 0, count: 0, turn: 0 }
   const laneFor = (priority: WsOutboundQueuePriority): LaneState<TFrame> =>
     priority === 'high' ? high : normal
 
@@ -44,6 +49,7 @@ export function createWsOutboundPriorityLanes<TFrame>(): WsOutboundPriorityLanes
     lane.entries.length = 0
     lane.head = 0
     lane.count = 0
+    lane.turn = 0
   }
 
   const compactLane = (lane: LaneState<TFrame>): void => {
@@ -84,12 +90,27 @@ export function createWsOutboundPriorityLanes<TFrame>(): WsOutboundPriorityLanes
     resetLane(lane)
   }
 
+  /**
+   * Senders share a lane by bytes: a frame goes behind its sender's own, and among the others' as if
+   * each sent alone. With one sender that is plain FIFO. Never ahead of the next to go: part of it may be out.
+   */
+  const insert = (lane: LaneState<TFrame>, entry: WsOutboundLaneEntry<TFrame>): void => {
+    const { entries, head } = lane
+    const own = entries.findLast((other) => other && other.sender === entry.sender)
+    entry.turn = Math.max(lane.turn, own ? own.turn! + own.bytes : 0)
+    let at = entries.length
+    while (at > head + 1 && (entries[at - 1]?.turn ?? entry.turn) > entry.turn) {
+      at -= 1
+    }
+    entries.splice(at, 0, entry)
+  }
+
   return {
     highCount: () => high.count,
     storageSlots: () => high.entries.length + normal.entries.length,
     push(entry): void {
       const lane = laneFor(entry.priority)
-      lane.entries.push(entry)
+      insert(lane, entry)
       lane.count += 1
     },
     popNextIf(predicate): WsOutboundLaneEntry<TFrame> | null {
@@ -101,6 +122,7 @@ export function createWsOutboundPriorityLanes<TFrame>(): WsOutboundPriorityLanes
       if (!entry || !predicate(entry)) {
         return null
       }
+      lane.turn = entry.turn!
       lane.entries[lane.head++] = undefined
       lane.count -= 1
       compactLane(lane)
