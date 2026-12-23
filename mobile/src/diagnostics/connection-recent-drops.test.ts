@@ -87,6 +87,18 @@ it('lists each drop once with its time, and says so when a connected phone keeps
   )
 })
 
+it('counts no drop as recent whose time is still ahead after the clock was set back', () => {
+  const entries = [0, 10, 20].flatMap((at) => [
+    entry(at, { code: 'relay-connected', path: 'relay' }),
+    entry(at + 5, { code: 'relay-session-failed', path: 'relay', relayCloseCode: 1006 })
+  ])
+  const lines = summary(entries, START - 3_600_000)
+  expect(lines).toContain(
+    'Recent drops: 0 in the last 10 minutes, 3 in this log (Relay: only while the app was open)'
+  )
+  expect(lines.join()).not.toContain('Connected now, but')
+})
+
 it('lists a Wi-Fi drop right after the phone switched over from Relay', async () => {
   const reply: RpcResponse = { id: '1', ok: true, result: {}, _meta: { runtimeId: 'runtime-1' } }
   const answerAfter = (session: FakeSession, ms: number) =>

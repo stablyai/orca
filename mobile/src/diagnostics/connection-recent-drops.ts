@@ -45,7 +45,8 @@ export function describeRecentDrops(
   now: number
 ): { lines: string[]; unstableCount: number | null } {
   const drops = listConnectionDrops(entries)
-  const recent = drops.filter((drop) => now - drop.at <= RECENT_WINDOW_MS).length
+  // A drop later than now was logged before the clock was set back.
+  const recent = drops.filter(({ at }) => at <= now && now - at <= RECENT_WINDOW_MS).length
   return {
     lines: [
       `Recent drops: ${recent} in the last 10 minutes, ${drops.length} in this log (Relay: only while the app was open)`,
