@@ -241,6 +241,11 @@ function setupRuntime(args: {
     foreground = name
     cachedForeground = name
   }
+  let onFreshRead: (() => void) | undefined
+  /** Runs `run` once, right after the next fresh read of the program in front. */
+  const afterFreshRead = (run: () => void): void => {
+    onFreshRead = run
+  }
   const stopped: string[] = []
   const spawned: { command: string | undefined; env: Record<string, string> | undefined }[] = []
   runtime.setPtyController({
@@ -255,7 +260,13 @@ function setupRuntime(args: {
       return { id: `pty-new-${spawned.length}` }
     }),
     getForegroundProcess: async () => cachedForeground ?? foreground ?? 'claude',
-    confirmForegroundProcess: async () => foreground ?? 'claude'
+    confirmForegroundProcess: async () => {
+      const name = foreground ?? 'claude'
+      const run = onFreshRead
+      onFreshRead = undefined
+      run?.()
+      return name
+    }
   })
   registerBoundPty(runtime, 'pty-1', WORKSPACE, null, { tabId: TAB, leafId: LEAF })
   if (args.wsl) {
@@ -264,7 +275,7 @@ function setupRuntime(args: {
     runtime.markClaudeLaunch('pty-1')
   }
   runtime.useClaudeAccounts(accountsState(args.accounts))
-  return { runtime, rows, stopped, spawned, front }
+  return { runtime, rows, stopped, spawned, front, afterFreshRead }
 }
 
 function mockRouter(overrides: {
@@ -695,7 +706,7 @@ describe('moveClaudeSessionToAccount', () => {
   it('refuses a move while a Claude no hook has named is in front, and stops nothing', async () => {
     const a = managedAccount('account-a')
     const b = managedAccount('account-b')
-    const { runtime, rows, stopped } = setupRuntime({
+    const { runtime, rows, stopped, front, afterFreshRead } = setupRuntime({
       accounts: [a, b],
       row: {
         providerSession: {
@@ -712,13 +723,16 @@ describe('moveClaudeSessionToAccount', () => {
     // The moved terminal's launch-seeded row, while a Claude started in it has sent no hook yet.
     rows[0].providerSessionOnly = true
     mockRouter({ prepared: a.managedAuthPath })
-    expect(
-      await runtime.moveClaudeSessionToAccount({
+    const moveBack = () =>
+      runtime.moveClaudeSessionToAccount({
         paneKey: PANE_KEY,
         accountId: a.id,
         sessionId: 's-a'
       })
-    ).toEqual({ ok: false, reason: 'busy' })
+    expect(await moveBack()).toEqual({ ok: false, reason: 'busy' })
+    // Another program taking the front after that read must not make the pane look free.
+    afterFreshRead(() => front('vim'))
+    expect(await moveBack()).toEqual({ ok: false, reason: 'busy' })
     expect(stopped).toEqual(['pty-1'])
   })
 

@@ -2,7 +2,7 @@ import { OrcaRuntimeWithClaudeRunningPaneAccountMove } from './claude-running-pa
 import { resolveHostClaudePaneFolder } from './claude-host-account-switch'
 import { isBusyAgentStatusRow } from './mcp-stale-terminal-pane-state'
 import { canReadClaudeTranscript } from './claude-transcript-access'
-import { readAgentPaneForeground, readOtherProgramInFront } from './agent-pane-foreground-read'
+import { readPaneFront } from './agent-pane-foreground-read'
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { claudeSystemDefaultHasOtherLogin } from '../../../claude-accounts/selection/claude-system-default-sign-in'
 import { accountHoldsNoLogin } from '../../../claude-accounts/selection/claude-account-selection-sync'
@@ -157,18 +157,16 @@ export abstract class OrcaRuntimeWithClaudeSessionAccountMove extends OrcaRuntim
       providerSession: session,
       extraLaunchEnv: { [CLAUDE_ACCOUNT_PIN_ENV]: encodeClaudeAccountPin(choice.pin) },
       lastCheck: async () => {
-        if (
-          // A turn keeps Claude in front, whatever its tools show as.
-          !isWorking() &&
-          (await readOtherProgramInFront(this.ptyController, pty.ptyId, 'claude'))
-        ) {
+        const front = await readPaneFront(this.ptyController, pty.ptyId, 'claude')
+        // A turn keeps Claude in front, whatever its tools show as.
+        if (front === 'other' && !isWorking()) {
           refusal = 'other_program'
         } else if (
+          front === 'agent' &&
           // Until a hook names it, a Claude in front may be a new conversation started in the pane.
           !this.getAgentStatusRowsForPane(args.paneKey).some(
             (row) => row.agentType === 'claude' && !row.providerSessionOnly
-          ) &&
-          (await readAgentPaneForeground(this.ptyController, pty.ptyId, 'claude')) === true
+          )
         ) {
           refusal = 'busy'
         }
