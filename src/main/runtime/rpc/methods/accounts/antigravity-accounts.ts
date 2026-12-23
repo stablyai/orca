@@ -183,6 +183,10 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
     params: paramsSchema.AntigravityChatSignInStartParams,
     handler: async ({ intent }, ctx) => {
       const owner = signInOwner(ctx)
+      // A plain sign-in replaces agy's login without saving it; a phone offers only Add account.
+      if (ctx.clientKind === 'mobile' && intent !== 'changeAccount') {
+        throw new Error('A phone can only add Antigravity accounts.')
+      }
       // Adding an account replaces agy's login, so the one it has is saved first, without an email
       // when Google won't name it; a failed save refuses the sign-in rather than lose that login.
       const host = agySignInHost(ctx.runtime, intent)
