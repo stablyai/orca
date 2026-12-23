@@ -53,9 +53,12 @@ export function useMobileDictationSetup(
   onReady?: () => void
 ) {
   const [setup, setSetup] = useState<MobileSpeechSetup | null>(null)
-  const [error, setError] = useState<DictationSetupError | null>(null)
+  const [error, setError] = useState<DictationSetupError | null>(
+    visible && !client ? { kind: 'load' } : null
+  )
   const [busy, setBusy] = useState<ReadonlySet<string>>(() => new Set())
   const requests = useRef(newSetupRequests())
+  const closed = useRef<ReturnType<typeof newSetupRequests> | null>(null)
   const tasks = useRef(new Map<string, symbol>())
 
   const [last, setLast] = useState({ visible, client })
@@ -66,21 +69,23 @@ export function useMobileDictationSetup(
       setBusy(new Set())
     }
     if (visible) {
-      setError(null)
+      setError(client ? null : { kind: 'load' })
     }
   }
 
   // Reopening a sheet does not cancel the computer's pending actions.
   useLayoutEffect(() => {
     const active = tasks.current
-    return () => active.clear()
+    return () => {
+      active.clear()
+      closed.current = null
+      requests.current = newSetupRequests()
+    }
   }, [client])
 
   useLayoutEffect(() => {
+    closed.current = visible ? null : requests.current
     requests.current = newSetupRequests(visible ? client : null)
-    return () => {
-      requests.current = newSetupRequests()
-    }
   }, [visible, client])
 
   const refresh = useCallback(async (): Promise<boolean | undefined> => {
@@ -148,7 +153,7 @@ export function useMobileDictationSetup(
     const opening = requests.current
     const { id } = model
     const task = beginAction(id)
-    const key = 'download:' + id
+    const key = `download:${id}`
     opening.errors.delete(key)
     setError(currentError(opening.errors))
     try {
@@ -167,7 +172,9 @@ export function useMobileDictationSetup(
           }
         })
         setError(currentError(opening.errors))
-      } else if (opening !== requests.current && requests.current.client === client) {
+      }
+      // A dropped reply can still leave a download running on the computer.
+      if (requests.current.client === client) {
         void refreshSetup()
       }
     } finally {
@@ -197,6 +204,9 @@ export function useMobileDictationSetup(
         if (modelId) {
           onReady?.()
         }
+      } else if (opening === closed.current && opening.revision === revision) {
+        // Keep the confirmed value for a slow reopen without dismissing a newer sheet.
+        setSetup(next)
       }
     } catch (err) {
       if (
