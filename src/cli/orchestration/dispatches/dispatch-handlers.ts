@@ -7,6 +7,22 @@ import { resolveCoordinatorTerminalHandle } from '../identity/terminal-identity'
 import { resolveRecipientReference } from '../../tab-reference/copied-tab-reference'
 import { injectedSessionAddress } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 
+type DispatchSummary = { id: string; task_id: string; status: string }
+
+function withDispatchSummaryFields<T extends { dispatch: DispatchSummary | null }>(
+  result: T
+): T & { dispatchId?: string; taskId?: string; status?: string } {
+  if (!result.dispatch) {
+    return result
+  }
+  return {
+    dispatchId: result.dispatch.id,
+    taskId: result.dispatch.task_id,
+    status: result.dispatch.status,
+    ...result
+  }
+}
+
 export const ORCHESTRATION_DISPATCH_HANDLER: Record<string, CommandHandler> = {
   'orchestration dispatch': async ({ flags, client, cwd, json }) => {
     const from = await resolveCoordinatorTerminalHandle(flags, cwd, client)
@@ -15,7 +31,7 @@ export const ORCHESTRATION_DISPATCH_HANDLER: Record<string, CommandHandler> = {
     const toFlag = dryRun ? getOptionalStringFlag(flags, 'to') : getRequiredStringFlag(flags, 'to')
     const to = toFlag ? await resolveRecipientReference(client, toFlag) : toFlag
     const result = await callOrchestrationMutation<{
-      dispatch: { id: string; task_id: string; status: string } | null
+      dispatch: DispatchSummary | null
       injected?: boolean
       dryRun?: boolean
       preamble?: string
@@ -29,13 +45,17 @@ export const ORCHESTRATION_DISPATCH_HANDLER: Record<string, CommandHandler> = {
       returnPreamble,
       devMode: isDevCliInvocation()
     })
-    printOrchestrationReceipt(result, { flags, json }, (value) => {
-      if (value.dryRun) {
-        return value.preamble ?? ''
+    printOrchestrationReceipt(
+      { ...result, result: withDispatchSummaryFields(result.result) },
+      { flags, json },
+      (value) => {
+        if (value.dryRun) {
+          return value.preamble ?? ''
+        }
+        const base = `Dispatched ${value.dispatch?.task_id} -> ${value.dispatch?.id} [${value.dispatch?.status}]`
+        return value.preamble ? `${base}\n\n--- Preamble ---\n${value.preamble}` : base
       }
-      const base = `Dispatched ${value.dispatch?.task_id} -> ${value.dispatch?.id} [${value.dispatch?.status}]`
-      return value.preamble ? `${base}\n\n--- Preamble ---\n${value.preamble}` : base
-    })
+    )
   }
 }
 
@@ -49,7 +69,7 @@ export const ORCHESTRATION_DISPATCH_INSPECTION_HANDLERS: Record<string, CommandH
         (await resolveCoordinatorTerminalHandle(flags, cwd, client)))
       : undefined
     const result = await client.call<{
-      dispatch: { id: string; task_id: string; status: string } | null
+      dispatch: DispatchSummary | null
       preamble?: string
     }>('orchestration.dispatchShow', {
       task: getRequiredStringFlag(flags, 'task'),
@@ -57,15 +77,19 @@ export const ORCHESTRATION_DISPATCH_INSPECTION_HANDLERS: Record<string, CommandH
       from,
       devMode: isDevCliInvocation()
     })
-    printOrchestrationReceipt(result, { flags, json }, (value) => {
-      if (value.preamble && showPreamble) {
-        return value.preamble
+    printOrchestrationReceipt(
+      { ...result, result: withDispatchSummaryFields(result.result) },
+      { flags, json },
+      (value) => {
+        if (value.preamble && showPreamble) {
+          return value.preamble
+        }
+        if (!value.dispatch) {
+          return 'No dispatch context found.'
+        }
+        return `${value.dispatch.id} task=${value.dispatch.task_id} [${value.dispatch.status}]`
       }
-      if (!value.dispatch) {
-        return 'No dispatch context found.'
-      }
-      return `${value.dispatch.id} task=${value.dispatch.task_id} [${value.dispatch.status}]`
-    })
+    )
   },
 
   'orchestration brief': async ({ flags, client, json }) => {
