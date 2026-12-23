@@ -1,21 +1,22 @@
 import type { WslMoveCutover } from '../../../../shared/wsl-move/wsl-move-cutover'
 import type { WslMoveRefusal } from '../../../../shared/wsl-move/wsl-move-driver-types'
+import { wslMoveChatBlockers } from '../quiescence/wsl-move-terminal-gate'
 import type { WslMoveDriverDeps } from './wsl-move-driver-ports'
-import type { WslMovePrepared } from './wsl-move-driver-plan'
+import { refusal, type WslMovePrepared } from './wsl-move-driver-plan'
 
 /** A deliberate stop; `refusal` is what the user sees once the move is back at zero. */
 export class WslMoveStop extends Error {
   constructor(
     message: string,
-    readonly refusal?: Pick<WslMoveRefusal, 'pauseReason' | 'terminalNames' | 'otherDaemon'>
+    readonly refusal?: WslMoveRefusal
   ) {
     super(message)
   }
 }
 
 /**
- * The quiesce proved exit once; a terminal in scope that started since would outlive the commit in
- * a moved folder. Nothing awaits between this census and the commit request.
+ * The quiesce proved exit once; a terminal in scope, or a chat's agent, that started since would
+ * outlive the commit in a moved folder. Nothing awaits between the chat read and the commit request.
  */
 export async function proveStillExited(
   deps: WslMoveDriverDeps,
@@ -29,17 +30,34 @@ export async function proveStillExited(
     sessionIds: new Set(quiesced.provenExitedSessionIds)
   })
   if (proof.verdict === 'live') {
-    throw new WslMoveStop('terminals-started-after-pause', {
-      pauseReason: 'terminals_live',
-      terminalNames: proof.terminalNames
-    })
+    const detail = 'terminals-started-after-pause'
+    throw new WslMoveStop(
+      detail,
+      refusal('wsl_move_pause_failed', {
+        detail,
+        pauseReason: 'terminals_live',
+        terminalNames: proof.terminalNames
+      })
+    )
   }
   if (proof.verdict === 'unverifiable') {
     // The quiesce's own wording, so both proofs read alike in the result.
-    throw new WslMoveStop(`exit-unverifiable: ${proof.reason}`, {
-      pauseReason: proof.pauseReason,
-      otherDaemon: proof.otherDaemon,
-      terminalNames: proof.terminalNames
-    })
+    const detail = `exit-unverifiable: ${proof.reason}`
+    throw new WslMoveStop(
+      detail,
+      refusal('wsl_move_pause_failed', {
+        detail,
+        pauseReason: proof.pauseReason,
+        otherDaemon: proof.otherDaemon,
+        terminalNames: proof.terminalNames
+      })
+    )
+  }
+  const blockers = wslMoveChatBlockers((await deps.gateInputs(prepared.scope)).chats)
+  if (blockers.length > 0) {
+    throw new WslMoveStop(
+      'chats-working-after-pause',
+      refusal('wsl_move_terminals_blocked', { blockers })
+    )
   }
 }

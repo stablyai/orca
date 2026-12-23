@@ -353,10 +353,11 @@
       "moveToWindow": "移至視窗",
       "showWindow": "顯示視窗",
       "mainWindow": "主視窗",
-      "moveBackToMainWindow": "移回主視窗",
-      "moveCountBackToMainWindow": "將 {{count}} 個移回主視窗",
+      "moveBackToMainWindow": "移至主視窗",
+      "moveAllBackToMainWindow": "將全部 {{count}} 個移至主視窗",
+      "moveCountBackToMainWindow": "將 {{count}} 個移至主視窗",
       "showHostWindow": "{{host}}（顯示視窗）",
-      "moveHostBackToMain": "{{host}}（移回主視窗）",
+      "moveHostBackToMain": "{{host}}（移至主視窗）",
       "floatingTerminal": "浮動終端機",
       "busy": "工作區正在視窗間移動。",
       "archived": "已封存的工作區無法在新視窗中開啟。",
@@ -1355,7 +1356,7 @@
         "textSize": "文字大小",
         "textSizeDescription": "適用於訊息、活動與輸入。在聊天中可用 {{increase}} 或 {{decrease}} 調整。",
         "codeTextSize": "程式碼文字大小",
-        "codeTextSizeDescription": "程式碼區塊、行內程式碼、命令和工具輸出。",
+        "codeTextSizeDescription": "程式碼區塊、命令和工具輸出。",
         "lineHeight": "行高",
         "lineHeightDescription": "訊息段落與清單的行距。",
         "lineHeightKeywordLineHeight": "行高",
@@ -1434,7 +1435,10 @@
       },
       "worktreeCardStyle": {
         "prFocused": "PR 優先",
-        "minimal": "極簡"
+        "minimal": "極簡",
+        "preview": "預覽",
+        "sampleTitle": "修正結帳總額",
+        "sampleAgentMessage": "總額現已含稅"
       },
       "warpThemes": {
         "couldNotReadFile": "無法讀取檔案。",
@@ -3530,7 +3534,7 @@
     "mainWindow": "主視窗",
     "moveWorkspaceToNewWindow": "將工作區移至新視窗",
     "moveTabToNewWindow": "將分頁移至新視窗",
-    "moveBackToMainWindow": "移回主視窗",
+    "moveBackToMainWindow": "移至主視窗",
     "windowTitleFormat": "{{title}} — Orca"
   },
   "tray": {
@@ -13315,7 +13319,7 @@
             },
             "worktreeCardStyle": {
               "title": "卡片樣式",
-              "description": "選擇側邊欄中工作區卡片的外觀。"
+              "description": "工作區卡片的外觀。"
             },
             "appRail": {
               "title": "應用程式導覽列",
@@ -28839,9 +28843,6 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
-    "empty": {
-      "repoSelection": "GitHub 傳回的項目中，沒有任何項目與 Orca 中選取的存放庫相符。"
-    },
     "layout": {
       "board": "看板",
       "roadmap": "路線圖",
@@ -30360,7 +30361,7 @@
       "distroReplacedFoldersUnreadable": "無法檢查 {{distro}} 中有哪些專案資料夾，因此未移動任何內容。請再次選擇「移到主機」。",
       "distroReplacedRegistryUnreadable": "無法讀取 Windows 的 WSL 發行版清單，因此未移動任何內容。請再次選擇「移到主機」。",
       "distroReplacedMoveRunning": "移至 {{distro}} 主機的作業已在進行中。完成後請再次選擇「移到主機」。",
-      "deferred": "正在完成移至 {{distro}} 主機的操作：部分終端機仍在忙碌。",
+      "deferred": "正在完成移至 {{distro}} 主機的操作：部分終端機或聊天仍在忙碌。",
       "stuck": "先前一次移至 {{distro}} 主機的操作尚未完全結束。",
       "declined": "移動已暫停，因為你已將這些專案帶回這台電腦。",
       "stateLost": "Orca 遺失了你先前為 {{distro}} 所做的選擇，因此不會自動移動這些專案。",
@@ -32683,6 +32684,8 @@
       "needsYouCount": "{{count}} 個需要你",
       "older": "顯示 {{count}} 個較早的",
       "moreMatches_other": "還有 {{count}} 個符合項目。請輸入更完整的名稱來縮小搜尋範圍。",
+      "moreRuns_one": "另外 {{count}} 次執行",
+      "moreRuns_other": "另外 {{count}} 次執行",
       "searchFailed": "無法搜尋此 bot 的聊天。",
       "hideOlder": "隱藏較早的",
       "personHome": "{{name}} 的主聊天",
@@ -34515,7 +34518,6 @@
       "notFound": "bot 已無法使用。",
       "failed": "無法在新視窗中開啟 bot。",
       "moveBackFailed": "無法將 bot 移回主視窗。",
-      "moveBackToMainWindow": "移回主視窗",
       "openCountInNewWindow_one": "在新視窗中開啟 {{count}} 個 bot",
       "openCountInNewWindow_other": "在新視窗中開啟 {{count}} 個 bot"
     },
@@ -35806,7 +35808,6 @@
   "window": {
     "workspaceHeader": {
       "moveBack": "移回",
-      "moveBackToMain": "移回主視窗",
       "moveBackToProject": "移回專案視窗",
       "moveBackToBot": "移回 bot 視窗"
     },
@@ -35823,6 +35824,14 @@
       "reparentedTitle": "{{name}} 已隨其父項移至 {{window}}",
       "moveFailedNoActiveWorkspace": "請先選取工作區，再移至新視窗",
       "moveFailedArchived": "已封存的工作區無法在新視窗中開啟"
+    },
+    "dropHighlight": {
+      "dropHere": "拖放到此處",
+      "dropNamed": "將 {{name}} 拖放到此處",
+      "dropBots": "將 {{count}} 個 bot 拖放到此處",
+      "dropWorkspaces": "將 {{count}} 個工作區拖放到此處",
+      "dropItems": "將 {{count}} 個項目拖放到此處",
+      "cannotDropHere": "無法拖放到此處"
     }
   },
   "ownership": {

@@ -284,7 +284,7 @@ async function putBack(
     return refusal(detail)
   }
   if (cause instanceof WslMoveStop && cause.refusal) {
-    return refusal('wsl_move_pause_failed', { detail, ...cause.refusal })
+    return cause.refusal
   }
   return { outcome: 'reset', migrationId, detail }
 }
