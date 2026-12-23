@@ -58,12 +58,7 @@ export function remoteNodeRuntimeDir(
   target: NodeRuntimeTarget,
   expectedExecutableSha256?: string
 ): string {
-  return nodeRuntimeStoreDir(
-    host,
-    remoteDirname(slotDir.replace(/\/+$/, ''), host),
-    target,
-    expectedExecutableSha256
-  )
+  return nodeRuntimeStoreDir(host, remoteDirname(slotDir, host), target, expectedExecutableSha256)
 }
 
 export function posixNodeRuntimeExecutable(host: RemoteHostPlatform, runtimeDir: string): string {

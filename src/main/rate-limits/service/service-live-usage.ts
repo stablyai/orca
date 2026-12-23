@@ -17,7 +17,6 @@ import {
   type ClaudeLiveUsageWindowKind
 } from '../providers/claude/claude-live-usage-session-reports'
 import { isSameUsageSlot } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
-import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import {
   liveUsageHomeKey,
   type LiveUsageAccountResolver,
@@ -52,16 +51,13 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
       !snapshot ||
       this.publicationStopped ||
       configDir !== snapshot.configDir ||
+      !this.providerUsageGate.isEnabled('claude', this.usageViewers > 0) ||
       (slot?.selectedOnHost && this.claudeFetchTarget.runtime !== 'host')
     ) {
       return
     }
     const cacheId = slot && !slot.selectedOnHost ? slot.account.accountId : null
-    const cached = cacheId
-      ? this.inactiveClaudeCache.get(cacheId)
-      : this.state.claude === providerDisabledUsageSnapshot('claude')
-        ? this.providerUsageGate.peekSuspendedReading('claude')
-        : this.state.claude
+    const cached = cacheId ? this.inactiveClaudeCache.get(cacheId) : this.state.claude
     const previous =
       !slot ||
       isSameUsageSlot(
@@ -181,15 +177,59 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
     ) {
       return
     }
+    const fableWeekly = sameLogin ? (inherited.fableWeekly ?? null) : null
+    const liveByLimit = new Map([
+      ['five_hour', [session, previous?.session]],
+      ['seven_day', [weekly, previous?.weekly]],
+      ['seven_day_overage_included', [fableWeekly, previous?.fableWeekly]]
+    ])
+    const didWindowRollOver = (
+      next: RateLimitWindow | null,
+      prev: RateLimitWindow | null | undefined
+    ): boolean =>
+      Boolean(
+        next &&
+        prev &&
+        (next.usedPercent < prev.usedPercent ||
+          (typeof prev.resetsAt === 'number' &&
+            typeof next.resetsAt === 'number' &&
+            next.resetsAt > prev.resetsAt + 60_000))
+      )
+    const didWindowReset = (
+      next: RateLimitWindow | null,
+      prev: RateLimitWindow | null | undefined
+    ): boolean => Boolean(next && (next.usedPercent <= 0 || didWindowRollOver(next, prev)))
+    const inheritedExhausted = inherited?.claudeResetGrants?.exhausted ?? []
+    const retainedExhausted = inheritedExhausted.filter((limit) => {
+      const pair = liveByLimit.get(limit)
+      return !pair || (pair[0] ? !didWindowReset(pair[0], pair[1]) : !pair[1])
+    })
+    const clearedExhausted =
+      inheritedExhausted.length > 0
+        ? retainedExhausted.length === 0
+        : didWindowRollOver(session, previous?.session) ||
+          didWindowRollOver(weekly, previous?.weekly)
+    const claudeResetGrants =
+      sameLogin && inherited.claudeResetGrants
+        ? {
+            ...inherited.claudeResetGrants,
+            exhausted: retainedExhausted,
+            ...(clearedExhausted ? { atLimit: false } : {})
+          }
+        : undefined
     this.applyLiveUsage(
       {
         provider: 'claude',
         session,
         weekly,
         // Statusline lacks Fable scope and credits; retain the latest OAuth values for this same login.
-        fableWeekly: sameLogin ? (inherited.fableWeekly ?? null) : null,
+        fableWeekly,
         extraUsage: sameLogin ? (inherited.extraUsage ?? null) : null,
         ...(sameLogin && inherited.planType ? { planType: inherited.planType } : {}),
+        ...(claudeResetGrants ? { claudeResetGrants } : {}),
+        ...(sameLogin && inherited.rateLimitResetCredits
+          ? { rateLimitResetCredits: inherited.rateLimitResetCredits }
+          : {}),
         updatedAt: now,
         error: null,
         status: 'ok',
@@ -225,6 +265,7 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
       this.activeFailureStreakByProvider[provider] = 0
       this.state = { ...this.state, [provider]: rateLimits }
     }
+    this.recordUsageReading(rateLimits, accountId)
     this.publishAccountUsage({ provider, accountId, rateLimits, isFetching }, includeLegacyStream)
   }
 }

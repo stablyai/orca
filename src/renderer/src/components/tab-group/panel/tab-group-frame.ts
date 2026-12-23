@@ -47,26 +47,50 @@ export function resolveTabGroupEdgesById(
   return result
 }
 
-/** Pane-card frame attributes for a group host. A lone group hides its card border and lets the card overhang
- * its clip on the workspace edges; split groups never overhang, so the focus outline shows on every side. */
+/** Pane-card frame attributes for a group host. Every group hides its card border, sits flush against the split
+ * lines and overhangs outer edges by 1px, so no double borders appear at seams. Only a lone group also drops the
+ * forced-colors focus outline: in a split, that outline is how forced-colors users find the focused group. */
 export function tabGroupPaneFrameAttributes(hasSplitGroups: boolean): TabGroupPaneFrameAttributes {
   return hasSplitGroups ? SPLIT_GROUP_FRAME : SINGLE_GROUP_FRAME
 }
 
 export type TabGroupPaneFrameAttributes = {
   'data-hide-single-pane-border': '' | undefined
+  'data-single-group-frame': '' | undefined
   'data-flush-edges': '' | undefined
 }
 
 const SINGLE_GROUP_FRAME: TabGroupPaneFrameAttributes = {
   'data-hide-single-pane-border': '',
+  'data-single-group-frame': '',
   'data-flush-edges': ''
 }
 
 const SPLIT_GROUP_FRAME: TabGroupPaneFrameAttributes = {
-  'data-hide-single-pane-border': undefined,
-  'data-flush-edges': undefined
+  'data-hide-single-pane-border': '',
+  'data-single-group-frame': undefined,
+  'data-flush-edges': ''
 }
 
-/** A pane toolbar right under the tab strip takes the strip's colour so the two read as one header. */
-export const STRIP_TINTED_TOOLBAR_CLASS = 'border-b border-strip-border bg-app-canvas'
+export type TabGroupOuterEdgeAttributes = {
+  'data-edge-top': '' | undefined
+  'data-edge-right': '' | undefined
+  'data-edge-bottom': '' | undefined
+  'data-edge-left': '' | undefined
+}
+
+/** Mark outer card edges so below-header card mode clips only the pane corners touching the outer frame. */
+export function tabGroupOuterEdgeAttributes(
+  edges: TabGroupEdgeTouch,
+  suppressTop = false
+): TabGroupOuterEdgeAttributes {
+  return {
+    'data-edge-top': edges.top && !suppressTop ? '' : undefined,
+    'data-edge-right': edges.right ? '' : undefined,
+    'data-edge-bottom': edges.bottom ? '' : undefined,
+    'data-edge-left': edges.left ? '' : undefined
+  }
+}
+
+/** A pane toolbar (browser address row, emulator bar) takes the pane color so it reads as part of the pane. */
+export const STRIP_TINTED_TOOLBAR_CLASS = 'border-b border-strip-border bg-(--pane-header)'

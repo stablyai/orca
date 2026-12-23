@@ -1,8 +1,27 @@
-import { mkdtemp, readdir, readFile, rm, utimes, writeFile } from 'node:fs/promises'
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  stat,
+  symlink,
+  utimes,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildAgentPromptPasteBytes } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
+import { setSecurePathHardeningReporter } from '../../../../shared/secure-storage/secure-path-hardening-report'
+import {
+  resetWindowsSecurityLoadForTests,
+  setWindowsSecurityForTests
+} from '../../../../shared/secure-storage/windows-security-addon'
+import {
+  createFakeWindowsSecurity,
+  FAKE_USER_SID
+} from '../../../../shared/secure-storage/windows-security-addon.test-fixture'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import { buildDispatchPreamble } from '../../orchestration/workers/launch/worker-dispatch-preamble'
 import {
@@ -12,11 +31,21 @@ import {
   WINDOWS_ANTIGRAVITY_PASTE_MAX_UTF16_UNITS,
   WINDOWS_ANTIGRAVITY_PROMPT_STALE_MS
 } from './windows-antigravity-prompt-file'
+import {
+  cancelScheduledWindowsAntigravityPromptSweep,
+  resolveWindowsAntigravityPromptDirectories,
+  scheduleWindowsAntigravityPromptSweep,
+  WindowsAntigravityPromptFileTracker
+} from './windows-antigravity-prompt-file-tracker'
 
 const tempDirs: string[] = []
 const createdFiles: string[] = []
 
 afterEach(async () => {
+  cancelScheduledWindowsAntigravityPromptSweep()
+  vi.useRealTimers()
+  resetWindowsSecurityLoadForTests()
+  setSecurePathHardeningReporter(null)
   while (createdFiles.length > 0) {
     const file = createdFiles.pop()
     if (file) {
@@ -90,13 +119,20 @@ class PlatformPinnedRuntime extends OrcaRuntimeService {
     return this.hostPlatform
   }
 
-  setupAntigravityPty(ptyId: string, worktreeId: string): string {
+  setupAntigravityPty(
+    ptyId: string,
+    worktreeId: string,
+    status?: 'working' | 'idle' | null
+  ): string {
     this.registerPty(ptyId, worktreeId)
     const pty = this.ptysById.get(ptyId)
     if (!pty) {
       throw new Error(`Missing PTY ${ptyId}`)
     }
     pty.launchAgent = 'antigravity'
+    if (status !== undefined) {
+      pty.lastAgentStatus = status
+    }
     return this.issuePtyHandle(pty)
   }
 }
@@ -307,6 +343,15 @@ describe('windows antigravity prompt file offload', () => {
       const stagedPath = match![1]
       createdFiles.push(stagedPath)
       expect(await readFile(stagedPath, 'utf8')).toBe(longBrief)
+      await winRuntime.onPtyExit('pty-win', 0)
+      await expect
+        .poll(async () =>
+          stat(stagedPath).then(
+            () => true,
+            () => false
+          )
+        )
+        .toBe(false)
     } finally {
       await winRuntime.onPtyExit('pty-win', 0)
     }
@@ -322,7 +367,7 @@ describe('windows antigravity prompt file offload', () => {
       'pty-win-fail',
       'repo-1::C:\\Users\\alice\\repo'
     )
-    const promptDir = join(tmpdir(), 'orca-antigravity-prompts')
+    const promptDir = resolveWindowsAntigravityPromptDirectories().primary
     const beforeFiles = new Set(await readdir(promptDir).catch(() => []))
     try {
       await expect(
@@ -368,5 +413,216 @@ describe('windows antigravity prompt file offload', () => {
     } finally {
       await macRuntime.onPtyExit('pty-mac', 0)
     }
+  })
+
+  it('keeps prompts sent while agy is already working past the 2-minute grace and shortens retention only on turn start', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    const longBrief = makeUnicodeBrief(5_000)
+
+    const runtime = new PlatformPinnedRuntime('win32')
+    const writes: string[] = []
+    runtime.setPtyController({
+      write: (_ptyId, data) => {
+        writes.push(data)
+        if (data === '\r') {
+          // Existing-turn output satisfies legacy delivery without proving the new turn started.
+          runtime.onPtyData('pty-win-working', 'continuing previous turn...\n', Date.now())
+        }
+        return true
+      },
+      kill: () => true,
+      getForegroundProcess: async () => 'agy',
+      getSize: () => ({ cols: 120, rows: 35 })
+    })
+    const handle = runtime.setupAntigravityPty(
+      'pty-win-working',
+      'repo-1::C:\\Users\\alice\\repo',
+      'working'
+    )
+
+    try {
+      let sendDone = false
+      const sendPromise = runtime
+        .sendTerminalAgentPrompt(handle, longBrief, {
+          inputKind: 'driving',
+          composerReady: true
+        })
+        .finally(() => {
+          sendDone = true
+        })
+      while (!sendDone) {
+        await new Promise<void>((resolve) => setImmediate(resolve))
+        await vi.advanceTimersByTimeAsync(250)
+      }
+      await sendPromise
+      const queuedPath = writes[0]?.match(/saved to "([^"]+)"/)?.[1]
+      expect(queuedPath).toBeTruthy()
+      createdFiles.push(queuedPath!)
+
+      // 2 minutes later, the queued prompt must still exist because only prior-turn output was seen.
+      await vi.advanceTimersByTimeAsync(2 * 60 * 1000)
+      expect(await readFile(queuedPath!, 'utf8')).toBe(longBrief)
+
+      // Once the 1-hour cap expires, the queued prompt is removed even if the PTY stays open.
+      await vi.advanceTimersByTimeAsync(60 * 60 * 1000)
+      vi.useRealTimers()
+      await expect
+        .poll(async () =>
+          stat(queuedPath!).then(
+            () => true,
+            () => false
+          )
+        )
+        .toBe(false)
+    } finally {
+      vi.useRealTimers()
+      await runtime.onPtyExit('pty-win-working', 0)
+    }
+
+    // Direct tracker check: markTurnStarted tightens retention to the 2-minute consumed grace window.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    const dir = await makeTempDir()
+    const startedFile = join(dir, 'prompt-started.md')
+    await writeFile(startedFile, 'started', 'utf8')
+    const tracker = new WindowsAntigravityPromptFileTracker()
+    tracker.track('pty-started', startedFile)
+    tracker.markTurnStarted(startedFile)
+    await vi.advanceTimersByTimeAsync(2 * 60 * 1000)
+    vi.useRealTimers()
+    await expect
+      .poll(async () =>
+        stat(startedFile).then(
+          () => true,
+          () => false
+        )
+      )
+      .toBe(false)
+  })
+
+  it('re-sweeps stale prompt files across later passes in the same process past the 1-hour TTL', async () => {
+    const dir = await makeTempDir()
+    const baseNow = 1_800_000_000_000
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], now: baseNow })
+
+    const firstOrphan = join(dir, 'prompt-sta-22029-first-orphan.md')
+    await writeFile(firstOrphan, 'first stale secret', 'utf8')
+    const firstMtime = new Date(baseNow - 65 * 60 * 1000)
+    await utimes(firstOrphan, firstMtime, firstMtime)
+
+    scheduleWindowsAntigravityPromptSweep({ directories: [dir], force: true })
+    await vi.advanceTimersByTimeAsync(10)
+    vi.useRealTimers()
+    await expect
+      .poll(async () =>
+        stat(firstOrphan).then(
+          () => true,
+          () => false
+        )
+      )
+      .toBe(false)
+
+    // Advance 65 minutes in the same process: far under the old 24h TTL, past the 1h TTL & sweep throttle.
+    const secondNow = baseNow + 65 * 60 * 1000
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], now: secondNow })
+    const lateOrphan = join(dir, 'prompt-sta-22029-late-orphan.md')
+    await writeFile(lateOrphan, 'stale secret prompt', 'utf8')
+    const staleMtime = new Date(secondNow - 65 * 60 * 1000)
+    await utimes(lateOrphan, staleMtime, staleMtime)
+
+    scheduleWindowsAntigravityPromptSweep({ directories: [dir] })
+    await vi.advanceTimersByTimeAsync(10)
+    vi.useRealTimers()
+
+    await expect
+      .poll(async () =>
+        stat(lateOrphan).then(
+          () => true,
+          () => false
+        )
+      )
+      .toBe(false)
+  })
+
+  it('creates prompt files atomically with owner-only Windows DACLs, fails closed on ACL errors, and rejects symlinked directories', async () => {
+    setSecurePathHardeningReporter(() => {})
+    const fake = createFakeWindowsSecurity()
+    setWindowsSecurityForTests(fake)
+
+    const longBrief = makeUnicodeBrief(5_000)
+    const rawPaste = buildAgentPromptPasteBytes(longBrief)
+
+    const okDir = await makeTempDir()
+    const resolved = await prepareWindowsAntigravityPromptWrite({
+      platform: 'win32',
+      pty: makeNativeWindowsAntigravityPty(),
+      pastePayload: rawPaste,
+      prompt: longBrief,
+      inputKind: 'orchestration',
+      directory: okDir
+    })
+    expect(resolved.filePath).toBeTruthy()
+    expect(fake.dacls.get(okDir)).toBe(
+      `D:P(A;OICI;FA;;;S-1-5-18)(A;OICI;FA;;;S-1-5-32-544)(A;OICI;FA;;;${FAKE_USER_SID})`
+    )
+    expect(fake.callsFor('create', resolved.filePath!)).toHaveLength(1)
+    expect(fake.dacls.get(resolved.filePath!)).toBe(
+      `D:P(A;;FA;;;S-1-5-18)(A;;FA;;;S-1-5-32-544)(A;;FA;;;${FAKE_USER_SID})`
+    )
+
+    // Unrestrictable directory: fail closed without writing any prompt file.
+    const blockedDir = await makeTempDir()
+    fake.failing.add(blockedDir)
+    await expect(
+      prepareWindowsAntigravityPromptWrite({
+        platform: 'win32',
+        pty: makeNativeWindowsAntigravityPty(),
+        pastePayload: rawPaste,
+        prompt: longBrief,
+        inputKind: 'orchestration',
+        directory: blockedDir
+      })
+    ).rejects.toThrow('windows_antigravity_prompt_directory_acl_failed')
+    expect(await readdir(blockedDir)).toEqual([])
+
+    // File whose DACL verification fails (e.g. filesystem drops descriptor): fail closed and remove file.
+    const droppedDaclDir = await makeTempDir()
+    const origCreate = fake.createFileWithDacl
+    fake.createFileWithDacl = (addonPath, sddl, data, strict) => {
+      origCreate(addonPath, sddl, data, strict)
+      fake.dacls.set(
+        addonPath.startsWith('\\\\?\\') ? addonPath.slice(4) : addonPath,
+        'D:AI(A;;FA;;;WD)'
+      )
+    }
+    await expect(
+      prepareWindowsAntigravityPromptWrite({
+        platform: 'win32',
+        pty: makeNativeWindowsAntigravityPty(),
+        pastePayload: rawPaste,
+        prompt: longBrief,
+        inputKind: 'orchestration',
+        directory: droppedDaclDir
+      })
+    ).rejects.toThrow('windows_antigravity_prompt_file_acl_failed')
+    expect(await readdir(droppedDaclDir)).toEqual([])
+    fake.createFileWithDacl = origCreate
+
+    // Symlinked prompt directory: refuse to follow it.
+    const symlinkParent = await makeTempDir()
+    const targetDir = join(symlinkParent, 'target')
+    const linkDir = join(symlinkParent, 'link')
+    await mkdir(targetDir)
+    await symlink(targetDir, linkDir)
+    await expect(
+      prepareWindowsAntigravityPromptWrite({
+        platform: 'win32',
+        pty: makeNativeWindowsAntigravityPty(),
+        pastePayload: rawPaste,
+        prompt: longBrief,
+        inputKind: 'orchestration',
+        directory: linkDir
+      })
+    ).rejects.toThrow('windows_antigravity_prompt_directory_not_directory')
+    expect(await readdir(targetDir)).toEqual([])
   })
 })

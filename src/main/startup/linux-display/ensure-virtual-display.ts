@@ -11,6 +11,11 @@ import {
   removeStaleDisplayArtifacts,
   xvfbSocketPath
 } from './x-display-artifacts'
+import {
+  createVirtualDisplayAuthFile,
+  readRunningXvfbAuthPath,
+  removeVirtualDisplayAuthFile
+} from './xvfb-xauthority'
 
 // Linux offscreen serve needs X11 before ready; Electron headless/Ozone-headless also crash on page load, so provision Xvfb when absent.
 
@@ -23,6 +28,13 @@ const XVFB_INSTALL_GUIDANCE =
   'install an X virtual framebuffer: `xvfb` on Debian/Ubuntu, `xorg-x11-server-Xvfb` on RPM-based systems, or `xorg-server-xvfb` on Arch.'
 
 let xvfbProcess: ChildProcess | null = null
+let xvfbAuthFilePath: string | null = null
+let servesOnOwnVirtualDisplay = false
+
+/** True once serve runs on an Xvfb Orca started or reused for itself, where no window can be seen. */
+export function isServeOnOwnVirtualDisplay(): boolean {
+  return servesOnOwnVirtualDisplay
+}
 
 function configureHeadlessServeChromiumFlags(): void {
   // Small sandbox /dev/shm mounts can exhaust and crash Chromium utility services; use disk-backed temp.
@@ -159,6 +171,7 @@ function hasUsableWaylandDisplay(env: NodeJS.ProcessEnv): boolean {
 
 /** Safe across platforms; false means headless Linux serve cannot support browser panes. */
 export function ensureVirtualDisplayForHeadlessServe(options: { isServeMode: boolean }): boolean {
+  servesOnOwnVirtualDisplay = false
   if (!options.isServeMode || process.platform !== 'linux') {
     return process.platform !== 'linux'
   }
@@ -191,7 +204,14 @@ export function ensureVirtualDisplayForHeadlessServe(options: { isServeMode: boo
       // Reuse only a live server: orphan sockets would advertise browser support that crashes on first tab.
       if (isManagedDisplayServerAlive(displayNumber)) {
         if (isUnixSocket(xvfbSocketPath(displayNumber))) {
+          const lockPid = readDisplayLockPid(displayNumber)
+          const existingAuth = lockPid !== null ? readRunningXvfbAuthPath(lockPid) : null
+          if (!existingAuth) {
+            continue
+          }
+          process.env.XAUTHORITY = existingAuth
           process.env.DISPLAY = `:${displayNumber}`
+          servesOnOwnVirtualDisplay = true
           return true
         }
         // A live lock without its socket belongs to a server still starting; leave it alone.
@@ -201,6 +221,7 @@ export function ensureVirtualDisplayForHeadlessServe(options: { isServeMode: boo
     }
     const started = startVirtualDisplay(displayNumber)
     if (started === 'ready') {
+      servesOnOwnVirtualDisplay = true
       return true
     }
     if (started !== 'taken') {
@@ -215,25 +236,49 @@ export function ensureVirtualDisplayForHeadlessServe(options: { isServeMode: boo
 
 function startVirtualDisplay(displayNumber: number): DisplayStart | 'unavailable' {
   const display = `:${displayNumber}`
+  let authFilePath: string | null = null
   try {
+    authFilePath = createVirtualDisplayAuthFile(displayNumber)
+    xvfbAuthFilePath = authFilePath
     xvfbProcess = spawn(
       'Xvfb',
-      [display, '-screen', '0', '1280x1024x24', '-nolisten', 'tcp', '-terminate'],
+      [
+        display,
+        '-auth',
+        authFilePath,
+        '-screen',
+        '0',
+        '1280x1024x24',
+        '-nolisten',
+        'tcp',
+        '-terminate'
+      ],
       {
         stdio: 'ignore',
         // Foreground Ctrl+C must not kill Xvfb before Electron disconnects.
         detached: true
       }
     )
+    const ownedAuthPath = authFilePath
+    xvfbProcess.once('exit', () => {
+      removeVirtualDisplayAuthFile(ownedAuthPath)
+      if (xvfbAuthFilePath === ownedAuthPath) {
+        xvfbAuthFilePath = null
+      }
+    })
     xvfbProcess.once('error', (error) => {
       console.warn('[serve] Xvfb failed to start:', error instanceof Error ? error.message : error)
     })
     // Successful spawn supplies PID immediately; failed PATH lookup reports asynchronously.
     if (xvfbProcess.pid === undefined) {
       xvfbProcess = null
+      removeVirtualDisplayAuthFile(authFilePath)
+      xvfbAuthFilePath = null
       return 'unavailable'
     }
   } catch (error) {
+    removeVirtualDisplayAuthFile(authFilePath)
+    xvfbAuthFilePath = null
     console.warn(
       '[serve] Could not start Xvfb:',
       error instanceof Error ? error.message : String(error)
@@ -258,6 +303,9 @@ function startVirtualDisplay(displayNumber: number): DisplayStart | 'unavailable
   }
 
   process.env.DISPLAY = display
+  if (xvfbAuthFilePath) {
+    process.env.XAUTHORITY = xvfbAuthFilePath
+  }
 
   // -terminate waits for a first client; retain explicit cleanup until Electron is ready.
   process.once('exit', stopVirtualDisplay)
@@ -273,4 +321,6 @@ export function stopVirtualDisplay(): void {
     } catch {}
   }
   xvfbProcess = null
+  removeVirtualDisplayAuthFile(xvfbAuthFilePath)
+  xvfbAuthFilePath = null
 }

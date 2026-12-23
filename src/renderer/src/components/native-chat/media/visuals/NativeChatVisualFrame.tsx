@@ -94,8 +94,13 @@ export function NativeChatVisualFrame({
     }
   }, [allowExternalOrigins, visual.html])
 
-  useEffect(() => {
+  // Attach before paint so an early postMessage from srcDoc cannot land before the listener exists.
+  useLayoutEffect(() => {
     const frame = frameRef.current
+    const remembered = keptVisualHeights.get(revisionRef.current)
+    if (remembered !== undefined) {
+      setHeight(remembered)
+    }
     loadsRef.current = 0
     const governor = createNativeChatVisualHeightGovernor()
     let deferred: ReturnType<typeof setTimeout> | null = null
@@ -141,7 +146,9 @@ export function NativeChatVisualFrame({
         onReaderGestureRef.current?.(
           message.input === 'wheel'
             ? { kind: 'wheel', deltaY: message.deltaY, zoom: false }
-            : { kind: 'touch-drag' }
+            : message.input === 'press'
+              ? { kind: 'content-press' }
+              : { kind: 'touch-drag' }
         )
         return
       }

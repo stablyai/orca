@@ -1,6 +1,7 @@
 import type { ChildProcess } from 'node:child_process'
 import { spawnProcess } from '@orca/process-host'
 import { connect } from 'node:net'
+import { StringDecoder } from 'node:string_decoder'
 import { createSshOperationAbortError } from '../../connection/ssh-exec-options'
 import { buildForwardProcessSshArgs, type SystemSshBuildArgsOptions } from '../system-ssh-args'
 import { findSystemSsh } from '../system-ssh-binary'
@@ -29,14 +30,14 @@ export function spawnSystemSshPortForward(
   remotePort: number,
   options?: SystemSshBuildArgsOptions
 ): ChildProcess {
-  const sshPath = findSystemSsh()
+  const sshPath = options?.sshPath ?? findSystemSsh()
   if (!sshPath) {
     throw new Error(
       'No system ssh binary found. Install OpenSSH to use system SSH port forwarding.'
     )
   }
   const args = buildSystemSshPortForwardArgs(target, localPort, remoteHost, remotePort, options)
-  // No Orca credential prompts are wired here; forward authentication belongs to OpenSSH.
+  // Keep standalone forwards non-interactive so restoring saved forwards fails fast to the exec bridge instead of spamming PIN prompts.
   return spawnProcess({
     program: sshPath,
     args,
@@ -143,6 +144,7 @@ export function waitForSystemSshForwardStartup(
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     let stderr = ''
+    const stderrDecoder = new StringDecoder('utf8')
     let settled = false
     let probeTimer: ReturnType<typeof setTimeout> | null = null
     let graceTimer: ReturnType<typeof setTimeout> | null = null
@@ -168,12 +170,13 @@ export function waitForSystemSshForwardStartup(
     }
     const onAbort = (): void => finish(() => reject(createSshOperationAbortError()))
     const onStderr = (chunk: Buffer): void => {
-      stderr += chunk.toString('utf-8')
+      stderr += stderrDecoder.write(chunk)
     }
     const onError = (error: Error): void => {
       finish(() => reject(error))
     }
     const onExit = (code: number | null): void => {
+      stderr += stderrDecoder.end()
       finish(() => reject(systemSshForwardError(code, stderr, localPort)))
     }
     const scheduleProbe = (): void => {

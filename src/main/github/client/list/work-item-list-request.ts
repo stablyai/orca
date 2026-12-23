@@ -9,7 +9,13 @@ import {
   getOriginGitHubApiRepository
 } from '../../repositories/github-api-repository-remote-probe'
 import { WORK_ITEM_PR_LIST_JSON_FIELDS, type MainWorkItem } from './../map/work-item-field-coercion'
-import { WORK_ITEM_NUMBER_SORT_QUALIFIER, quoteGitHubSearchValue } from './work-item-search-query'
+import {
+  WORK_ITEM_NUMBER_SORT_QUALIFIER,
+  buildWorkItemSearch,
+  quoteGitHubSearchValue
+} from './work-item-search-query'
+export type WorkItemRestGate = <T>(task: () => Promise<T>) => Promise<T>
+
 export type WorkItemListRequest = {
   args: string[]
   offset: number
@@ -28,25 +34,33 @@ export function buildWorkItemListRequest(args: {
   page: number
 }): WorkItemListRequest {
   const { kind, ownerRepo, limit, query, page } = args
-  const searchParts: string[] = []
-
-  // gh pr list adds repo: and type:pr itself; an extra is:pr empties private-repo results for ghu_ tokens.
   if (kind === 'issue') {
-    searchParts.push(`repo:${ownerRepo.owner}/${ownerRepo.repo}`, 'is:issue')
+    const { search, advanced } = buildWorkItemSearch(ownerRepo, { ...query, scope: 'issue' })
+    return {
+      args: [
+        'api',
+        '--cache',
+        '120s',
+        `search/issues?q=${encodeURIComponent(search)}&sort=created&order=desc&per_page=${limit}&page=${page}${advanced ? '&advanced_search=true' : ''}`,
+        '--jq',
+        '.items'
+      ],
+      offset: 0,
+      search
+    }
   }
 
+  // gh pr list adds repo: and type:pr itself; an extra is:pr empties private-repo results for ghu_ tokens.
+  const searchParts: string[] = []
   if (query.state === 'open') {
     searchParts.push('is:open')
   } else if (query.state === 'closed') {
-    searchParts.push('is:closed')
-    if (kind === 'pr') {
-      searchParts.push('-is:merged')
-    }
+    searchParts.push('is:closed', '-is:merged')
   } else if (query.state === 'merged') {
     searchParts.push('is:merged')
   }
 
-  if (kind === 'pr' && query.draft) {
+  if (query.draft) {
     searchParts.push('draft:true')
   }
 
@@ -55,39 +69,22 @@ export function buildWorkItemListRequest(args: {
   }
   const authorTerms = query.authors.map((author) => `author:${quoteGitHubSearchValue(author)}`)
   // search/issues ORs repeated author:, but gh pr list's advanced search ANDs them.
-  if (kind === 'pr' && authorTerms.length > 1) {
+  if (authorTerms.length > 1) {
     searchParts.push(`(${authorTerms.join(' OR ')})`)
   } else {
     searchParts.push(...authorTerms)
   }
-  if (query.labels.length > 0) {
-    for (const label of query.labels) {
-      searchParts.push(`label:${quoteGitHubSearchValue(label)}`)
-    }
+  for (const label of query.labels) {
+    searchParts.push(`label:${quoteGitHubSearchValue(label)}`)
   }
-  if (kind === 'pr' && query.reviewRequested) {
+  if (query.reviewRequested) {
     searchParts.push(`review-requested:${quoteGitHubSearchValue(query.reviewRequested)}`)
   }
-  if (kind === 'pr' && query.reviewedBy) {
+  if (query.reviewedBy) {
     searchParts.push(`reviewed-by:${quoteGitHubSearchValue(query.reviewedBy)}`)
   }
   if (query.freeText) {
     searchParts.push(query.freeText)
-  }
-
-  if (kind === 'issue') {
-    return {
-      args: [
-        'api',
-        '--cache',
-        '120s',
-        `search/issues?q=${encodeURIComponent(searchParts.join(' '))}&sort=created&order=desc&per_page=${limit}&page=${page}`,
-        '--jq',
-        '.items'
-      ],
-      offset: 0,
-      search: searchParts.join(' ')
-    }
   }
 
   // Rich PR fields require gh pr list; align its creation sort with numbered issue searches.

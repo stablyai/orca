@@ -54,6 +54,7 @@ export type NativeChatGalleryImageSource =
 export type NativeChatGalleryImage = {
   title: string
   source: NativeChatGalleryImageSource
+  validatedSrc?: string
   /** Markdown images offering File or Link actions; built from the chat's current owner when opened. */
   actions?: { href: string | undefined; isFile: boolean }
   /** An attachment's label, shown when its image cannot be. */
@@ -73,6 +74,9 @@ export type NativeChatGalleryRecord =
       messageId: string
       blocks: readonly NativeChatGalleryBlock[]
       images: readonly NativeChatGalleryImage[]
+      /** Opens this block in the message's own viewer with notes, ready to annotate; false when its
+       *  row is no longer mounted to take it. */
+      annotate?: (block: NativeChatGalleryBlock) => boolean
     }
 
 export type NativeChatGalleryController = {

@@ -1,7 +1,12 @@
 // An item's links joined with live state, read-only: each linked Dispatch by its lineage's newest
 // worker with its times and report, PRs and issues from the host's GitHub caches (PRs with the cache's
 // own read time).
-import type { AutomationEventTrigger } from '../../shared/automation-event-triggers'
+import {
+  EVENT_ONLY_SCHEDULE,
+  hasAutomationSchedule,
+  type AutomationEventTrigger
+} from '../../shared/automation-event-triggers'
+import { waitRunsAt } from '../../shared/automation-once'
 import type { AutomationLabelTrigger } from '../../shared/automations/automation-wait-label'
 import {
   botItemPrRefOfUrl,
@@ -23,7 +28,11 @@ type CacheRecord<T> = Readonly<Record<string, { data: T | null; fetchedAt: numbe
 export type BotItemGitHubCache = () => { pr: CacheRecord<PRInfo>; issue: CacheRecord<IssueInfo> }
 
 /** The host's automations, read on use. */
-export type BotItemAutomations = () => readonly Pick<Automation, 'id' | 'name' | 'enabled' | 'on'>[]
+export type BotItemAutomations = () => readonly (Pick<
+  Automation,
+  'id' | 'name' | 'enabled' | 'on'
+> &
+  Partial<Pick<Automation, 'once' | 'bot' | 'createdAt' | 'dtstart' | 'nextRunAt'>>)[]
 
 type CacheEntry<T> = { data: T; fetchedAt: number }
 
@@ -82,7 +91,7 @@ export class BotItemLinkJoin {
     }
     let states: Map<string, LinkedWorkerState | null>
     let keep: () => void
-    let stale: () => boolean
+    let stale: () => Promise<boolean>
     try {
       ;({ states, keep, stale } = await this.states.readStates(unique, includeReports))
     } catch (error) {
@@ -116,17 +125,27 @@ export class BotItemLinkJoin {
         reads.set(ref, { ...state, pr: await pr })
       })
     )
-    if (stale() && attempt < MAX_STALE_RETRIES) {
+    if ((await stale()) && attempt < MAX_STALE_RETRIES) {
       return this.readLinkedWorkers(refs, { pullRequests, openPrOnly, includeReports }, attempt + 1)
     }
     setImmediate(keep)
     return reads
   }
 
-  /** Lightweight link views for close-guard checks: skips worker report reads and non-open-PR repo scans. */
-  async readCloseGuardLinkViews(links: readonly BotItemLinkRecord[]): Promise<BotItemLinkView[]> {
+  /** Lightweight link views for close-guard and passive-close checks: skips worker report reads. */
+  async readCloseGuardLinkViews(
+    links: readonly BotItemLinkRecord[],
+    {
+      pullRequests = true,
+      openPrOnly = true
+    }: { pullRequests?: boolean; openPrOnly?: boolean } = {}
+  ): Promise<BotItemLinkView[]> {
     const refs = links.flatMap((link) => (link.kind === 'dispatch' ? [link.ref] : []))
-    const workers = await this.readLinkedWorkers(refs, { openPrOnly: true, includeReports: false })
+    const workers = await this.readLinkedWorkers(refs, {
+      pullRequests,
+      openPrOnly,
+      includeReports: false
+    })
     const automationsById = links.some((link) => link.kind === 'automation')
       ? new Map(this.automations().map((entry) => [entry.id, entry]))
       : undefined
@@ -148,10 +167,11 @@ export class BotItemLinkJoin {
     if (worker.host !== 'local') {
       return { shown: false, reason: 'server' }
     }
-    const workspace = await readWorkspace(
-      worker,
-      openPrOnly ? { openPrOnly: true, skipGoneCheck: true } : undefined
-    ).catch(() => null)
+    const workspace = await readWorkspace(worker, {
+      prOnly: true,
+      openPrOnly,
+      skipGoneCheck: true
+    }).catch(() => null)
     const pr = workspace && workspace !== 'gone' ? workspace.pullRequest : null
     if (!pr) {
       return null
@@ -227,6 +247,9 @@ export class BotItemLinkJoin {
             ? { neverStarted: true as const }
             : {}),
           host: worker?.hostName ?? (worker && worker.host !== 'local' ? worker.host : null),
+          ...(worker && worker.host && worker.host !== 'local'
+            ? { hostEnvironmentId: worker.host }
+            : {}),
           startedAt: worker?.startedAt ?? null,
           settledAt: worker?.settledAt ?? null,
           report: read?.report ?? null,
@@ -252,12 +275,14 @@ export class BotItemLinkJoin {
         const automation = automationsById
           ? automationsById.get(link.ref)
           : this.automations().find((entry) => entry.id === link.ref)
+        const wakesAt = automation?.enabled === true ? automationWakesAt(automation) : undefined
         return {
           kind: 'automation',
           ref: link.ref,
           name: automation?.name ?? null,
           active: automation?.enabled === true,
-          ...(automation?.on?.length ? { on: automation.on.map(labelTrigger) } : {})
+          ...(automation?.on?.length ? { on: automation.on.map(labelTrigger) } : {}),
+          ...(wakesAt !== undefined ? { wakesAt } : {})
         }
       }
     }
@@ -283,4 +308,24 @@ function labelTrigger(trigger: AutomationEventTrigger): AutomationLabelTrigger {
     event: trigger.event,
     ...('subject' in trigger && trigger.subject ? { subject: trigger.subject } : {})
   }
+}
+
+function automationWakesAt(
+  automation: Partial<Pick<Automation, 'once' | 'bot' | 'createdAt' | 'dtstart' | 'nextRunAt'>>
+): number | undefined {
+  if (automation.once) {
+    const due = waitRunsAt(automation)
+    return due !== undefined && Number.isFinite(due) && due > 0 ? due : undefined
+  }
+  if (
+    typeof automation.dtstart === 'number' &&
+    hasAutomationSchedule({ dtstart: automation.dtstart }) &&
+    typeof automation.nextRunAt === 'number' &&
+    Number.isFinite(automation.nextRunAt) &&
+    automation.nextRunAt > 0 &&
+    automation.nextRunAt < EVENT_ONLY_SCHEDULE.dtstart
+  ) {
+    return automation.nextRunAt
+  }
+  return undefined
 }

@@ -14,5 +14,6 @@ export type BrowserPasskeyRequestApi = {
   onPasskeyRequestChanged: (
     callback: (event: BrowserPasskeyRequestChangedEvent) => void
   ) => () => void
-  cancelPasskeyRequest: (args: { browserPageId: string }) => Promise<boolean>
+  listPasskeyRequests: () => Promise<BrowserPasskeyRequestChangedEvent[]>
+  cancelPasskeyRequest: (args: { browserPageId: string; requestId?: number }) => Promise<boolean>
 }

@@ -1,0 +1,173 @@
+import type { Node } from '@vscode/tree-sitter-wasm'
+import type { DocumentSymbolKindName } from './tree-sitter-document-queries'
+
+export function resolveDeclarationNode(captureNode: Node): Node {
+  let current = captureNode.parent ?? captureNode
+  // Walk up from destructuring patterns (`const { a } = obj`) to the enclosing `variable_declarator`.
+  while (
+    current.parent &&
+    (current.type === 'object_pattern' ||
+      current.type === 'array_pattern' ||
+      current.type === 'pair_pattern' ||
+      current.type === 'assignment_pattern' ||
+      current.type === 'rest_pattern')
+  ) {
+    current = current.parent
+  }
+  // C++ pointer/reference/array fields (`char** argv`, `int& ref`, `int m[2][3]`) nest their name inside declarators.
+  while (/^(?:pointer|reference|array)_declarator$/.test(current.type) && current.parent) {
+    current = current.parent
+  }
+  // C++ out-of-line definitions (`void Widget::draw()`) name their `function_declarator` via a `qualified_identifier`.
+  if (current.type === 'qualified_identifier' && current.parent?.type === 'function_declarator') {
+    current = current.parent
+  }
+  // Ruby namespaced declarations (`class Admin::UsersController`) name their `class`/`module` via a `scope_resolution`.
+  const scopeOwner = current.type === 'scope_resolution' ? current.parent : null
+  if (scopeOwner?.type === 'class' || scopeOwner?.type === 'module') {
+    current = scopeOwner
+  }
+  // Ruby `attr_accessor :name` lists its symbols inside the macro call's `argument_list`.
+  if (current.type === 'argument_list' && current.parent?.type === 'call') {
+    current = current.parent
+  }
+  return current
+}
+
+/** Class fields: Ruby `attr_reader`/`attr_writer`/`attr_accessor` calls (the only Ruby `call` the definition query captures), Java and C# `int count;` / `string _name;` declarators under a `field_declaration`, Java interface constants, C# `event Handler Changed;` fields, C++ and Go `field_declaration`s, PHP `public $name;` elements under a `property_declaration`, and Python class-body `name = ...` assignments. */
+export function isClassFieldDeclarator(decl: Node): boolean {
+  if (decl.type === 'call') {
+    return true
+  }
+  if (decl.type === 'property_element') {
+    return decl.parent?.type === 'property_declaration'
+  }
+  if (decl.type === 'assignment') {
+    const body = decl.parent?.type === 'expression_statement' ? decl.parent.parent : null
+    return body?.type === 'block' && body.parent?.type === 'class_definition'
+  }
+  return (
+    decl.type === 'field_declaration' ||
+    (decl.type === 'variable_declarator' &&
+      (decl.parent?.type === 'field_declaration' ||
+        decl.parent?.type === 'constant_declaration' ||
+        (decl.parent?.type === 'variable_declaration' &&
+          (decl.parent.parent?.type === 'field_declaration' ||
+            decl.parent.parent?.type === 'event_field_declaration'))))
+  )
+}
+
+const CPP_MEMBER_WRAPPER_TYPES = new Set([
+  'declaration',
+  'field_declaration',
+  'function_definition',
+  'pointer_declarator',
+  'reference_declarator',
+  'template_declaration',
+  'preproc_if',
+  'preproc_ifdef',
+  'preproc_else',
+  'preproc_elif',
+  'preproc_elifdef'
+])
+const CPP_MEMBER_OWNER_TYPES = new Set(['class_specifier', 'struct_specifier', 'union_specifier'])
+
+export function classifyDocumentSymbolKind(declNode: Node): DocumentSymbolKindName {
+  const parentType = declNode.type
+  if (parentType === 'variable_declarator') {
+    const valueType = declNode.childForFieldName('value')?.type ?? ''
+    if (/function|arrow/.test(valueType)) {
+      return 'function'
+    }
+    if (/class/.test(valueType)) {
+      return 'class'
+    }
+    const container = declNode.parent
+    if (container?.type === 'lexical_declaration' && container.firstChild?.text === 'const') {
+      return 'constant'
+    }
+    return 'variable'
+  }
+  if (parentType === 'variable_assignment') {
+    // Bash `readonly NAME=...` / `declare -r NAME=...` cannot be reassigned.
+    const command = declNode.parent
+    const isReadonly =
+      command?.type === 'declaration_command' &&
+      (command.firstChild?.text === 'readonly' ||
+        command.namedChildren.some((child) => child?.type === 'word' && /^-\w*r/.test(child.text)))
+    return isReadonly ? 'constant' : 'variable'
+  }
+  if (parentType === 'function_definition') {
+    const memberContainer =
+      declNode.parent?.type === 'decorated_definition' ? declNode.parent.parent : declNode.parent
+    if (memberContainer?.type === 'block' && memberContainer.parent?.type === 'class_definition') {
+      return 'method'
+    }
+  }
+  if (parentType === 'function_declarator') {
+    // C++ member functions; friend, parameter and body scopes stop the walk and stay `function`.
+    let container = declNode.parent
+    while (container && CPP_MEMBER_WRAPPER_TYPES.has(container.type)) {
+      container = container.parent
+    }
+    if (
+      container?.type === 'field_declaration_list' &&
+      CPP_MEMBER_OWNER_TYPES.has(container.parent?.type ?? '')
+    ) {
+      return 'method'
+    }
+  }
+  if (parentType === 'function_item' || parentType === 'function_signature_item') {
+    const memberContainer = declNode.parent?.parent
+    if (memberContainer?.type === 'impl_item' || memberContainer?.type === 'trait_item') {
+      return 'method'
+    }
+  }
+  if (parentType === 'type_spec') {
+    let typeChild = declNode.childForFieldName('type')
+    while (typeChild?.type === 'parenthesized_type') {
+      typeChild = typeChild.namedChildren.find((child) => child?.type !== 'comment') ?? null
+    }
+    const specType = typeChild?.type
+    if (specType === 'struct_type') {
+      return 'struct'
+    }
+    if (specType === 'interface_type') {
+      return 'interface'
+    }
+  }
+  if (parentType === 'annotation_type_declaration' || /interface|trait/.test(parentType)) {
+    return 'interface'
+  }
+  if (/class/.test(parentType)) {
+    return 'class'
+  }
+  if (/(?:^|_)(?:struct|union)|record/.test(parentType)) {
+    return 'struct'
+  }
+  if (/enum/.test(parentType)) {
+    return 'enum'
+  }
+  if (/method|constructor|destructor/.test(parentType)) {
+    return 'method'
+  }
+  if (/function|macro/.test(parentType)) {
+    return 'function'
+  }
+  if (parentType === 'delegate_declaration' || /type_|alias/.test(parentType)) {
+    return 'type'
+  }
+  if (/module|namespace|mod_/.test(parentType)) {
+    return 'module'
+  }
+  if (/const|preproc/.test(parentType)) {
+    return 'constant'
+  }
+  if (/field|property|event/.test(parentType)) {
+    return 'property'
+  }
+  if (parentType === 'assignment' && declNode.childForFieldName('left')?.type === 'constant') {
+    return 'constant'
+  }
+  return 'variable'
+}

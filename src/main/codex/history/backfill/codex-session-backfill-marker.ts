@@ -1,46 +1,43 @@
 import { mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
+import { publishSessionMarker } from '../codex-session-marker-publication'
 import {
-  isCodexSessionBackfillDate,
+  CODEX_SESSION_BACKFILL_MARKER_VERSION,
+  parseCodexSessionBackfillMarkerRecord
+} from './codex-session-backfill-marker-record'
+import {
   mergeCodexSessionBackfillDates,
-  parseCodexSessionBackfillDates,
   subtractCodexSessionBackfillDates
 } from './codex-session-backfill-scan-dates'
 import type {
+  CodexSessionBackfillBaseline,
+  CodexSessionBackfillMarkerRecord,
   CodexSessionBackfillDate,
   CodexSessionBackfillScanProgress,
   CodexSessionBackfillSummary
 } from './codex-session-backfill-types'
 
-const CODEX_SESSION_BACKFILL_MARKER_VERSION = 4
-// v3 certified a full walk; accept it as a baseline to avoid rescanning after upgrade.
-const MARKER_BASELINE_VERSIONS: ReadonlySet<number> = new Set([3, 4])
-
 let markerInvalidationGeneration = 0
-
-export type CodexSessionBackfillBaseline = {
-  hasBaseline: boolean
-  scanFrom?: CodexSessionBackfillDate
-  scanCursor?: readonly string[]
-  scanCursorFrom?: CodexSessionBackfillDate
-  scanCheckpoint?: CodexSessionBackfillDate
-  needsScan: boolean
-  /** Legacy pending dates remain inclusive lower bounds. */
-  pendingScanDates: readonly CodexSessionBackfillDate[]
-}
 
 export function captureCodexSessionBackfillMarkerGeneration(): number {
   return markerInvalidationGeneration
 }
 
 /** Certified history may still need bounded scans for pending dates. */
-export function readCodexSessionBackfillBaseline(
+export async function readCodexSessionBackfillBaseline(
   markerPath: string,
   systemSessionsRoot: string
+): Promise<CodexSessionBackfillBaseline | null> {
+  return baselineForRoot(await readBackgroundMarker(markerPath), systemSessionsRoot)
+}
+
+function baselineForRoot(
+  record: CodexSessionBackfillMarkerRecord | null,
+  systemSessionsRoot: string
 ): CodexSessionBackfillBaseline | null {
-  const record = readMarkerRecord(markerPath)
   if (!record || !matchesTargetRoot(record, systemSessionsRoot)) {
     return null
   }
@@ -55,8 +52,10 @@ export function readCodexSessionBackfillBaseline(
     scanCursor: record.scanCursor,
     scanCursorFrom: record.scanCursorFrom,
     scanCheckpoint: record.scanCheckpoint,
+    compressedRolloutWalkOwed: record.compressedRolloutWalkOwed,
     needsScan:
       record.needsFullScan ||
+      record.compressedRolloutWalkOwed ||
       record.launchActive ||
       record.pendingScanDates.length > 0 ||
       !!record.scanCursor
@@ -67,15 +66,16 @@ export function hasCompletedCodexSessionBackfillMarker(
   markerPath: string,
   systemSessionsRoot: string
 ): boolean {
-  return readCodexSessionBackfillBaseline(markerPath, systemSessionsRoot)?.hasBaseline === true
+  return baselineForRoot(readMarkerRecord(markerPath), systemSessionsRoot)?.hasBaseline === true
 }
 
-export function writeCodexSessionBackfillMarker(
+export async function writeCodexSessionBackfillMarker(
   markerPath: string,
   systemSessionsRoot: string,
   summary: CodexSessionBackfillSummary,
   expectedGeneration: number,
   options: {
+    canCommit: () => boolean
     /** Full coverage requires reaching the end of an unrestricted history traversal. */
     coverage: 'full' | 'bounded'
     coveredScanDates: readonly CodexSessionBackfillDate[]
@@ -85,12 +85,17 @@ export function writeCodexSessionBackfillMarker(
     /** Live panes can still write into these dates, so keep them pending. */
     retainPendingScanDates?: boolean
   }
-): void {
-  const record = readMarkerRecord(markerPath)
+): Promise<boolean> {
+  const snapshotGeneration = markerInvalidationGeneration
+  const record = await readBackgroundMarker(markerPath)
   const current = record && matchesTargetRoot(record, systemSessionsRoot) ? record : null
   const fullCoverage = options.coverage === 'full' || current?.hasBaseline === true
   // A racing launch can write behind the walk; preserve its pending dates.
-  const generationCurrent = expectedGeneration === markerInvalidationGeneration
+  const generationCurrent = expectedGeneration === snapshotGeneration
+  // Failed launch persistence can remove the marker to force a full replay.
+  if (!generationCurrent && !current) {
+    return false
+  }
   const replayFullScan =
     generationCurrent && options.coverage === 'full' && current?.fullScanReplayRequired === true
   const clearCovered =
@@ -101,7 +106,7 @@ export function writeCodexSessionBackfillMarker(
   const pendingScanDates = clearCovered
     ? subtractCodexSessionBackfillDates(currentPendingScanDates, coveredScanDates)
     : mergeCodexSessionBackfillDates(currentPendingScanDates, options.coveredScanDates)
-  writeMarkerRecord(markerPath, {
+  const payload = {
     ...current?.raw,
     version: CODEX_SESSION_BACKFILL_MARKER_VERSION,
     systemSessionsRoot,
@@ -128,6 +133,10 @@ export function writeCodexSessionBackfillMarker(
       : current?.scanCursorFrom,
     fullScanReplayRequired:
       generationCurrent && options.coverage === 'full' ? false : current?.fullScanReplayRequired,
+    // Only a walk over all dates that reached the end visits every `.jsonl.zst` legacy walks skipped.
+    compressedRolloutWalkOwed:
+      current?.compressedRolloutWalkOwed === true &&
+      !(generationCurrent && !options.progress.truncated && !options.scanFrom),
     // Empty bounded scans must not erase the count from the full-history baseline.
     baselineScannedFiles:
       options.coverage === 'full' ? summary.scannedFiles : current?.baselineScannedFiles,
@@ -138,7 +147,12 @@ export function writeCodexSessionBackfillMarker(
       current?.needsFullScan === true &&
         !(generationCurrent && options.coverage === 'full' && !replayFullScan)
     )
-  })
+  }
+  return publishSessionMarker(
+    markerPath,
+    `${JSON.stringify(payload, null, 2)}\n`,
+    () => options.canCommit() && snapshotGeneration === markerInvalidationGeneration
+  )
 }
 
 /** Retain the full-history baseline while adding dates; returns whether a full scan is owed. */
@@ -216,80 +230,24 @@ export function markCodexSessionBackfillMarkerNeedsFullScan(
   }
 }
 
-type CodexSessionBackfillMarkerRecord = {
-  raw: Record<string, unknown>
-  systemSessionsRoot: string
-  hasBaseline: boolean
-  pendingScanDates: CodexSessionBackfillDate[]
-  needsFullScan: boolean
-  fullScanReplayRequired: boolean
-  launchActive: boolean
-  scanFrom?: CodexSessionBackfillDate
-  scanCursor?: readonly string[]
-  scanCursorFrom?: CodexSessionBackfillDate
-  scanCheckpoint?: CodexSessionBackfillDate
-  baselineScannedFiles: number | undefined
-}
-
 function readMarkerRecord(markerPath: string): CodexSessionBackfillMarkerRecord | null {
   try {
-    const parsed: unknown = JSON.parse(readFileSync(markerPath, 'utf-8'))
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      return null
-    }
-    const marker: {
-      version?: unknown
-      systemSessionsRoot?: unknown
-      coverage?: unknown
-      pendingScanDates?: unknown
-      needsFullScan?: unknown
-      fullScanReplayRequired?: unknown
-      scanFrom?: unknown
-      scanCheckpoint?: unknown
-      scanCursorFrom?: unknown
-      scanCursor?: unknown
-      launchActive?: unknown
-      baselineScannedFiles?: unknown
-      summary?: { scannedFiles?: unknown }
-    } = parsed
-    if (
-      typeof marker.version !== 'number' ||
-      !MARKER_BASELINE_VERSIONS.has(marker.version) ||
-      typeof marker.systemSessionsRoot !== 'string'
-    ) {
-      return null
-    }
-    const baselineScannedFiles = marker.baselineScannedFiles ?? marker.summary?.scannedFiles
-    return {
-      raw: parsed as Record<string, unknown>,
-      systemSessionsRoot: marker.systemSessionsRoot,
-      // v3 has an implicit full-history baseline.
-      hasBaseline: marker.version === 3 || marker.coverage === 'full',
-      pendingScanDates: parseCodexSessionBackfillDates(marker.pendingScanDates),
-      needsFullScan: marker.needsFullScan === true,
-      fullScanReplayRequired: marker.fullScanReplayRequired === true,
-      launchActive: marker.launchActive === true,
-      scanFrom: isCodexSessionBackfillDate(marker.scanFrom) ? marker.scanFrom : undefined,
-      scanCursorFrom: isCodexSessionBackfillDate(marker.scanCursorFrom)
-        ? marker.scanCursorFrom
-        : undefined,
-      scanCheckpoint: isCodexSessionBackfillDate(marker.scanCheckpoint)
-        ? marker.scanCheckpoint
-        : undefined,
-      scanCursor:
-        Array.isArray(marker.scanCursor) &&
-        marker.scanCursor.length <= 3 &&
-        marker.scanCursor.every(
-          (part, index) =>
-            typeof part === 'string' && (index === 0 ? /^\d{4}$/ : /^\d{2}$/).test(part)
-        )
-          ? marker.scanCursor
-          : undefined,
-      baselineScannedFiles:
-        typeof baselineScannedFiles === 'number' ? baselineScannedFiles : undefined
-    }
+    return parseCodexSessionBackfillMarkerRecord(readFileSync(markerPath, 'utf-8'))
   } catch {
     return null
+  }
+}
+
+async function readBackgroundMarker(
+  markerPath: string
+): Promise<CodexSessionBackfillMarkerRecord | null> {
+  try {
+    return parseCodexSessionBackfillMarkerRecord(await readFile(markerPath, 'utf-8'))
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+      return null
+    }
+    throw error
   }
 }
 

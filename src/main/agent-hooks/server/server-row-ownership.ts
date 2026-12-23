@@ -67,6 +67,19 @@ function semanticRowsEqual(
 export abstract class AgentHookServerRowOwnership extends AgentHookServerListeners {
   /** Set only for the direct applyNormalizedStatus call of applyRestatedStatus. */
   protected restatingStatus = false
+  /** Set only while restating a person's Yes on a Claude permission dialog, which the hold would refuse. */
+  protected settlingClaudePermission = false
+
+  /** Read and clear the one-shot restatement flags so nested updates never inherit them. */
+  protected takeRestatement(): { restated: boolean; settlesClaudePermission: boolean } {
+    const taken = {
+      restated: this.restatingStatus,
+      settlesClaudePermission: this.settlingClaudePermission
+    }
+    this.restatingStatus = false
+    this.settlingClaudePermission = false
+    return taken
+  }
 
   /** Orca's own restatement of a row (an inferred settle, a timer or poll republish) carries the
    *  row's evidence; only the agent's own events may name or replace the pane's owner. */

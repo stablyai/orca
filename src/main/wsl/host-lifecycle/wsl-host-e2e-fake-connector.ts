@@ -11,7 +11,7 @@ import type {
   WslOrcadConnectIntent,
   WslOrcadConnectionStatus
 } from '../orcad/wsl-orcad-connection-status'
-import { defaultWslOrcadEnvironmentId } from '../orcad/wsl-orcad-deploy'
+import { defaultWslOrcadEnvironmentId } from '../orcad/wsl-orcad-environment-id'
 import {
   stopWslHostServer,
   wslHostRuntimeStopSteps,
@@ -133,10 +133,12 @@ export function createFakeWslHostConnector(
         ...distro,
         id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`
       })),
+    startForAdd: async () => {},
     readOrcadPublicKey: async () => null,
     connect,
     get: (distro) => active.get(key(distro)) ?? null,
     isReachable: async (distro) => !isStopped(distro) && active.has(key(distro)),
+    isConnecting: () => false,
     isSettling: () => false,
     // A running fake distro's missing server is reachable by a reconnect; a stopped one's bridge is gone.
     reachability: async (distro) => {

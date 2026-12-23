@@ -1,6 +1,9 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { findKeybindingConflicts, formatKeybindingList } from '../../shared/keybindings/formatting'
+import {
+  findKeybindingConflicts,
+  formatKeybindingWriteConflict
+} from '../../shared/keybindings/formatting'
 import { getKeybindingPlatform, isKeybindingActionId } from '../../shared/keybindings/definitions'
 import {
   getKeybindingResetBindings,
@@ -238,9 +241,7 @@ export function writeKeybindingOverride(
     { includeMainProcessInterception: true, ignoredActionIds }
   ).find((conflict) => conflict.actionIds.includes(actionId))
   if (blockingConflict) {
-    throw new Error(
-      `${formatKeybindingList([blockingConflict.binding], keybindingPlatform)} conflicts with another shortcut.`
-    )
+    throw new Error(formatKeybindingWriteConflict(blockingConflict, actionId, keybindingPlatform))
   }
 
   return writeActivePlatformSection(

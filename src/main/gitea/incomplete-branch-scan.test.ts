@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { setMainHttpClient } from '../network/http-client'
 import { getGiteaPullRequestForBranchOrThrow } from './client'
 import { _resetGiteaPullRequestScanCache } from './pull-request-scan-cache'
 
@@ -12,7 +13,7 @@ vi.mock('./repository-ref', () => ({
 
 afterEach(() => {
   _resetGiteaPullRequestScanCache()
-  vi.unstubAllGlobals()
+  setMainHttpClient(null)
   vi.unstubAllEnvs()
 })
 
@@ -25,21 +26,25 @@ it('keeps found reviews but cannot confirm absence from a capped list', async ()
     html_url: `https://gitea.example/team/repo/pulls/${number}`,
     head: { ref: branch }
   })
-  vi.stubGlobal('fetch', async (input: URL) => {
-    if (input.pathname.endsWith('/pulls/700')) {
-      return Response.json(review(700, 'linked'))
-    }
-    if (input.pathname.endsWith('/pulls/701')) {
-      return new Response(null, { status: 404 })
-    }
-    expect(input.pathname).toBe('/api/v1/repos/team/repo/pulls')
-    const page = Number(input.searchParams.get('page'))
-    return Response.json(
-      Array.from({ length: 50 }, (_, index) => {
-        const number = (page - 1) * 50 + index + 1
-        return review(number, number === 1 ? 'found' : 'unrelated')
-      })
-    )
+  setMainHttpClient({
+    fetch: async (target: string | URL) => {
+      const input = new URL(target)
+      if (input.pathname.endsWith('/pulls/700')) {
+        return Response.json(review(700, 'linked'))
+      }
+      if (input.pathname.endsWith('/pulls/701')) {
+        return new Response(null, { status: 404 })
+      }
+      expect(input.pathname).toBe('/api/v1/repos/team/repo/pulls')
+      const page = Number(input.searchParams.get('page'))
+      return Response.json(
+        Array.from({ length: 50 }, (_, index) => {
+          const number = (page - 1) * 50 + index + 1
+          return review(number, number === 1 ? 'found' : 'unrelated')
+        })
+      )
+    },
+    proxySession: () => null
   })
 
   await expect(getGiteaPullRequestForBranchOrThrow('/repo', 'missing')).rejects.toThrow(
@@ -60,7 +65,7 @@ it('keeps found reviews but cannot confirm absence from a capped list', async ()
 
 it('confirms absence after reaching the end of the list', async () => {
   vi.stubEnv('ORCA_GITEA_API_BASE_URL', 'https://gitea.example/api/v1')
-  vi.stubGlobal('fetch', async () => Response.json([]))
+  setMainHttpClient({ fetch: async () => Response.json([]), proxySession: () => null })
 
   await expect(getGiteaPullRequestForBranchOrThrow('/repo', 'missing')).resolves.toBeNull()
 })

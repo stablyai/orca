@@ -1,13 +1,17 @@
 import { useMemo, useSyncExternalStore } from 'react'
-import { useTranslation } from 'react-i18next'
-import { useShallow } from 'zustand/react/shallow'
+import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
+import { useShallow } from '@/store/shallow'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { readLiveRuntimePaneTitlesRecord } from '@/store/keyed-subscriptions/live-tab-title-store'
 import type { AppState } from '@/store/types'
-import { usePluginCommands } from '@/store/plugins/catalog/plugin-contribution-catalog'
+import { useRunnablePluginCommands } from '@/lib/plugins/commands/plugin-command-board-alias'
 import { usePluginNewFiles } from '@/store/plugins/file-creation/plugin-new-files'
-import { useSettingsNavigationMetadata } from '@/components/settings/navigation/useSettingsNavigationMetadata'
+import type { PaletteSettingsState } from './palette-settings-load'
+import type { SettingsNavSection } from '@/components/settings/navigation/settings-navigation-types'
+import { withoutUnlistedSessionWorkspaces } from '@/store/terminals/hydration/unlisted-session-workspaces'
+import { getIndexedReposById } from '@/store/repos/repository-catalog-index'
 import { dedupePaletteWorktrees } from '@/lib/workspace/search/palette-repo-resolution'
 import {
   readHiddenVmCheckouts,
@@ -31,33 +35,45 @@ import {
   withWorkspaceActivityStamps
 } from '@/store/slices/worktrees/session/workspace-activity-stamps'
 import type { Worktree } from '../../../../../shared/worktree/types'
+import { appStoreActions } from '@/store/actions'
 
 const NO_WORKTREES_BY_REPO: AppState['worktreesByRepo'] = {}
 const NO_WORKSPACES: Worktree[] = []
 const NO_UNIFIED_TABS: AppState['unifiedTabsByWorktree'] = {}
 const NO_BROWSER_PAGES: AppState['browserPagesByWorkspace'] = {}
+const NO_SETTINGS_SECTIONS: SettingsNavSection[] = []
 const NO_OPEN_FILES: AppState['openFiles'] = []
 
 export function useWorktreeJumpPaletteStoreState({
   visible,
   lingering,
-  resultsReady
+  includesSettings,
+  settingsState,
+  paintReady
 }: {
   visible: boolean
   lingering: boolean
+  includesSettings: boolean
+  settingsState: PaletteSettingsState
   /** False for the opening frame: result sources stay empty so the input paints first. */
-  resultsReady: boolean
+  paintReady: boolean
 }) {
-  useTranslation()
+  useUiLanguageRevision()
+  const settingsStatus = Array.isArray(settingsState) ? ('ready' as const) : settingsState
+  const settingsUnavailable = settingsStatus === 'failed' || settingsStatus === 'timed-out'
+  const waitingForSettings = includesSettings && settingsStatus !== 'ready' && !settingsUnavailable
+  // Retry keeps explicit fallback choices available while the default is still being ranked.
+  const resultsReady = paintReady && (!waitingForSettings || settingsStatus === 'retrying')
+
   // Freeze age labels for one palette session; live status dots own their clock separately.
-  // oxlint-disable-next-line react-hooks/exhaustive-deps -- visibility intentionally starts a new session clock.
+  // oxlint-disable-next-line react-hooks/exhaustive-deps, react/purity -- visibility intentionally starts a new session clock.
   const paletteNowMs = useMemo(() => Date.now(), [visible])
-  const closeModal = useAppStore((state) => state.closeModal)
-  const openModal = useAppStore((state) => state.openModal)
-  const openSettingsPage = useAppStore((state) => state.openSettingsPage)
-  const openSettingsTarget = useAppStore((state) => state.openSettingsTarget)
-  const recordFeatureInteraction = useAppStore((state) => state.recordFeatureInteraction)
-  const revealSidebarRow = useAppStore((state) => state.revealSidebarRow)
+  const closeModal = appStoreActions.closeModal
+  const openModal = appStoreActions.openModal
+  const openSettingsPage = appStoreActions.openSettingsPage
+  const openSettingsTarget = appStoreActions.openSettingsTarget
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
+  const revealSidebarRow = appStoreActions.revealSidebarRow
   const storedWorktreesByRepo = useAppStore((state) => selectWorktreesByRepo(state))
   const hiddenVmCheckouts = useSyncExternalStore(subscribeHiddenVmCheckouts, readHiddenVmCheckouts)
   // Why: a VM create's checkout is not a workspace until the create adopts it.
@@ -69,13 +85,15 @@ export function useWorktreeJumpPaletteStoreState({
     [storedWorktreesByRepo, hiddenVmCheckouts, resultsReady]
   )
   const folderWorkspaces = useAppStore((state) => selectFolderWorkspaces(state))
-  const repos = useAppStore((state) => state.repos)
-  const projectGroups = useAppStore((state) => state.projectGroups)
+  const repos = useAppStoreKey('repos')
+  const projectGroups = useAppStoreKey('projectGroups')
   const recordWorkspaces = useMemo(
     () =>
       resultsReady
         ? dedupePaletteWorktrees([
-            ...Object.values(worktreesByRepo).flat(),
+            ...withoutUnlistedSessionWorkspaces(Object.values(worktreesByRepo).flat(), (repoId) =>
+              getIndexedReposById(repos, repoId)
+            ),
             ...folderWorkspaces.map((folder) => {
               const result = resolveQualifiedIndexedFolderWorkspace(
                 { folderWorkspaces, repos, projectGroups },
@@ -93,11 +111,12 @@ export function useWorktreeJumpPaletteStoreState({
     [folderWorkspaces, projectGroups, repos, worktreesByRepo, resultsReady]
   )
   // Why gated: a closed palette must not rerender on every activity stamp.
-  const worktreeActivityStamps = useAppStore((state) =>
-    resultsReady ? state.worktreeActivityStamps : NO_ACTIVITY_STAMPS
+  const worktreeActivityStamps = useAppStoreKey(
+    'worktreeActivityStamps',
+    (worktreeActivityStamps) => (resultsReady ? worktreeActivityStamps : NO_ACTIVITY_STAMPS)
   )
-  const folderActivityStamps = useAppStore((state) =>
-    resultsReady ? state.folderActivityStamps : NO_ACTIVITY_STAMPS
+  const folderActivityStamps = useAppStoreKey('folderActivityStamps', (folderActivityStamps) =>
+    resultsReady ? folderActivityStamps : NO_ACTIVITY_STAMPS
   )
   const workspaces = useMemo(
     () =>
@@ -107,11 +126,11 @@ export function useWorktreeJumpPaletteStoreState({
       }),
     [recordWorkspaces, worktreeActivityStamps, folderActivityStamps]
   )
-  const projects = useAppStore((state) => state.projects)
-  const projectHostSetups = useAppStore((state) => state.projectHostSetups)
+  const projects = useAppStoreKey('projects')
+  const projectHostSetups = useAppStoreKey('projectHostSetups')
   const detectedWorktreesByRepo = useAppStore((state) => selectDetectedWorktreesByRepo(state))
-  const pendingWorktreeCreations = useAppStore((state) => state.pendingWorktreeCreations)
-  const pluginCommands = usePluginCommands()
+  const pendingWorktreeCreations = useAppStoreKey('pendingWorktreeCreations')
+  const pluginCommands = useRunnablePluginCommands()
   const pluginNewFiles = usePluginNewFiles()
   const paletteStatusInputsActive = (visible || lingering) && resultsReady
   const { ptyIdsByTabId, terminalLayoutsByTabId, tabsByWorktree } = useAppStore(
@@ -120,29 +139,26 @@ export function useWorktreeJumpPaletteStoreState({
   const { prCache, issueCache, hostedReviewCache } = useAppStore(
     useShallow((state) => selectWorktreePaletteCacheInputs(state, paletteStatusInputsActive))
   )
-  const migrationUnsupportedByPtyId = useAppStore((state) => state.migrationUnsupportedByPtyId)
-  const activeView = useAppStore((state) => state.activeView)
-  const activeWorktreeId = useAppStore((state) => state.activeWorktreeId)
-  const activeWorkspaceExecutionHostId = useAppStore(
-    (state) => state.activeWorkspaceExecutionHostId
+  const migrationUnsupportedByPtyId = useAppStoreKey('migrationUnsupportedByPtyId')
+  const activeView = useAppStoreKey('activeView')
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
+  const activeWorkspaceExecutionHostId = useAppStoreKey('activeWorkspaceExecutionHostId')
+  const activeTabType = useAppStoreKey('activeTabType')
+  const activeTabId = useAppStoreKey('activeTabId')
+  const activeTabIdByWorktree = useAppStoreKey('activeTabIdByWorktree')
+  const activeFileId = useAppStoreKey('activeFileId')
+  const activeFileIdByWorktree = useAppStoreKey('activeFileIdByWorktree')
+  const activeTabTypeByWorktree = useAppStoreKey('activeTabTypeByWorktree')
+  const activeBrowserTabId = useAppStoreKey('activeBrowserTabId')
+  const browserTabsByWorktree = useAppStoreKey('browserTabsByWorktree')
+  const browserPagesByWorkspace = useAppStoreKey(
+    'browserPagesByWorkspace',
+    (browserPagesByWorkspace) => (resultsReady ? browserPagesByWorkspace : NO_BROWSER_PAGES)
   )
-  const activeTabType = useAppStore((state) => state.activeTabType)
-  const activeTabId = useAppStore((state) => state.activeTabId)
-  const activeTabIdByWorktree = useAppStore((state) => state.activeTabIdByWorktree)
-  const activeFileId = useAppStore((state) => state.activeFileId)
-  const activeFileIdByWorktree = useAppStore((state) => state.activeFileIdByWorktree)
-  const activeTabTypeByWorktree = useAppStore((state) => state.activeTabTypeByWorktree)
-  const activeBrowserTabId = useAppStore((state) => state.activeBrowserTabId)
-  const browserTabsByWorktree = useAppStore((state) => state.browserTabsByWorktree)
-  const browserPagesByWorkspace = useAppStore((state) =>
-    resultsReady ? state.browserPagesByWorkspace : NO_BROWSER_PAGES
+  const unifiedTabsByWorktree = useAppStoreKey('unifiedTabsByWorktree', (unifiedTabsByWorktree) =>
+    resultsReady ? unifiedTabsByWorktree : NO_UNIFIED_TABS
   )
-  const unifiedTabsByWorktree = useAppStore((state) =>
-    resultsReady ? state.unifiedTabsByWorktree : NO_UNIFIED_TABS
-  )
-  const structuredChatSleptAtByPaneKey = useAppStore(
-    (state) => state.structuredChatSleptAtByPaneKey
-  )
+  const structuredChatSleptAtByPaneKey = useAppStoreKey('structuredChatSleptAtByPaneKey')
   const paletteIndexStatus = useMemo(
     () => selectPaletteIndexStatusSnapshot(useAppStore.getState(), paletteStatusInputsActive),
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- these deps are the snapshot refresh policy.
@@ -161,47 +177,35 @@ export function useWorktreeJumpPaletteStoreState({
         : baselineRuntimePaneTitlesByTabId,
     [paletteStatusInputsActive, baselineRuntimePaneTitlesByTabId]
   )
-  const openFiles = useAppStore((state) => (resultsReady ? state.openFiles : NO_OPEN_FILES))
-  const activeGroupIdByWorktree = useAppStore((state) => state.activeGroupIdByWorktree)
-  const groupsByWorktree = useAppStore((state) => state.groupsByWorktree)
-  const sleepingAgentSessionsByPaneKey = useAppStore(
-    (state) => state.sleepingAgentSessionsByPaneKey
+  const openFiles = useAppStoreKey('openFiles', (openFiles) =>
+    resultsReady ? openFiles : NO_OPEN_FILES
   )
-  const paneForegroundAgentByPaneKey = useAppStore((state) => state.paneForegroundAgentByPaneKey)
-  const settings = useAppStore((state) => state.settings)
-  const worktreeVisibilityDefaultsByHost = useAppStore(
-    (state) => state.worktreeVisibilityDefaultsByHost
-  )
-  const sshTargetLabels = useAppStore((state) => state.sshTargetLabels)
-  const sshConnectionStates = useAppStore((state) => state.sshConnectionStates)
-  const runtimeEnvironments = useAppStore((state) => state.runtimeEnvironments)
+  const activeGroupIdByWorktree = useAppStoreKey('activeGroupIdByWorktree')
+  const groupsByWorktree = useAppStoreKey('groupsByWorktree')
+  const sleepingAgentSessionsByPaneKey = useAppStoreKey('sleepingAgentSessionsByPaneKey')
+  const paneForegroundAgentByPaneKey = useAppStoreKey('paneForegroundAgentByPaneKey')
+  const settings = useAppStoreKey('settings')
+  const worktreeVisibilityDefaultsByHost = useAppStoreKey('worktreeVisibilityDefaultsByHost')
+  const sshTargetLabels = useAppStoreKey('sshTargetLabels')
+  const sshConnectionStates = useAppStoreKey('sshConnectionStates')
+  const sshStateByEnvironment = useAppStoreKey('sshStateByEnvironment')
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   const runtimeStatusByEnvironmentId = useRuntimeStatusByEnvironmentId()
-  const hideDefaultBranchWorkspace = useAppStore((state) => state.hideDefaultBranchWorkspace)
-  const hideAutomationGeneratedWorkspaces = useAppStore(
-    (state) => state.hideAutomationGeneratedWorkspaces
+  const hideDefaultBranchWorkspace = useAppStoreKey('hideDefaultBranchWorkspace')
+  const hideAutomationGeneratedWorkspaces = useAppStoreKey('hideAutomationGeneratedWorkspaces')
+  const hideCliCreatedWorkspaces = useAppStoreKey('hideCliCreatedWorkspaces')
+  const hideDetachedHeadWorkspaces = useAppStoreKey('hideDetachedHeadWorkspaces')
+  const hideWorkspacesFromOtherDevices = useAppStoreKey('hideWorkspacesFromOtherDevices')
+  const showSleepingWorkspaces = useAppStoreKey('showSleepingWorkspaces')
+  const alwaysShowDefaultBranchWorkspace = useAppStoreKey('alwaysShowDefaultBranchWorkspace')
+  const lastVisitedAtByWorktreeId = useAppStoreKey('lastVisitedAtByWorktreeId')
+  const workspacePortScan = useAppStoreKey(
+    'workspacePortScan',
+    (workspacePortScan) => workspacePortScan?.result ?? null
   )
-  const hideCliCreatedWorkspaces = useAppStore((state) => state.hideCliCreatedWorkspaces)
-  const hideDetachedHeadWorkspaces = useAppStore((state) => state.hideDetachedHeadWorkspaces)
-  const hideWorkspacesFromOtherDevices = useAppStore(
-    (state) => state.hideWorkspacesFromOtherDevices
-  )
-  const showSleepingWorkspaces = useAppStore((state) => state.showSleepingWorkspaces)
-  const alwaysShowDefaultBranchWorkspace = useAppStore(
-    (state) => state.alwaysShowDefaultBranchWorkspace
-  )
-  const lastVisitedAtByWorktreeId = useAppStore((state) => state.lastVisitedAtByWorktreeId)
-  const workspacePortScan = useAppStore((state) => state.workspacePortScan?.result ?? null)
-  const openNewBrowserTabInActiveWorkspace = useAppStore(
-    (state) => state.openNewBrowserTabInActiveWorkspace
-  )
-  const openNewMarkdownInActiveWorkspace = useAppStore(
-    (state) => state.openNewMarkdownInActiveWorkspace
-  )
-  const openNewTerminalTabInActiveWorkspace = useAppStore(
-    (state) => state.openNewTerminalTabInActiveWorkspace
-  )
-  const settingsSections = useSettingsNavigationMetadata(undefined, resultsReady)
-
+  const openNewBrowserTabInActiveWorkspace = appStoreActions.openNewBrowserTabInActiveWorkspace
+  const openNewMarkdownInActiveWorkspace = appStoreActions.openNewMarkdownInActiveWorkspace
+  const openNewTerminalTabInActiveWorkspace = appStoreActions.openNewTerminalTabInActiveWorkspace
   return {
     visible,
     resultsReady,
@@ -258,6 +262,7 @@ export function useWorktreeJumpPaletteStoreState({
     worktreeVisibilityDefaultsByHost,
     sshTargetLabels,
     sshConnectionStates,
+    sshStateByEnvironment,
     runtimeEnvironments,
     runtimeStatusByEnvironmentId,
     hideDefaultBranchWorkspace,
@@ -272,7 +277,11 @@ export function useWorktreeJumpPaletteStoreState({
     openNewBrowserTabInActiveWorkspace,
     openNewMarkdownInActiveWorkspace,
     openNewTerminalTabInActiveWorkspace,
-    settingsSections,
+    settingsSections: Array.isArray(settingsState) ? settingsState : NO_SETTINGS_SECTIONS,
+    settingsStatus,
+    includesSettings,
+    waitingForSettings,
+    settingsUnavailable,
     statusInputsLingering: lingering
   }
 }

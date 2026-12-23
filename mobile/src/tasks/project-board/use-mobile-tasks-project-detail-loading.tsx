@@ -1,3 +1,4 @@
+import { translate } from '../../i18n/mobile-i18n'
 import type { ItemDetailMetadataEffectsModel as ItemDetailLoadingModel } from '../item-detail/use-mobile-tasks-item-detail-metadata-effects'
 import { useEffect, useLayoutEffect } from 'react'
 import { editableProjectFields, projectFieldDraftValue } from './mobile-tasks-project-fields'
@@ -133,7 +134,11 @@ export function useMobileTasksProjectDetailLoading<
       })
       .catch((err) => {
         if (!stale) {
-          setProjectRowDetailError(err instanceof Error ? err.message : 'Failed to load details')
+          setProjectRowDetailError(
+            err instanceof Error
+              ? err.message
+              : translate('tasks.itemDetail.loadFailed', 'Failed to load details')
+          )
         }
       })
       .finally(() => {

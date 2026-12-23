@@ -14,28 +14,19 @@ import {
   claudeContextWindowFromResult,
   claudeContextWindowHint,
   claudeTokenUsage,
+  type ClaudeContextReportListener,
+  type ClaudeContextReportTarget,
   type ClaudeMainThreadModel
 } from './claude-context-usage'
 import type { ClaudeOpenTurn, ClaudeStoppedTurnEnd } from '../structured/turns/claude-open-turn'
 import { claudeRecord, claudeText } from '../structured/journal/claude-structured-item-translation'
+import { claudeChecksContextWithoutQueueing } from '../cli-capabilities/claude-hook-event-versions'
 import type { ClaudeTurnEnd } from '../structured/turns/claude-turn-lifecycle-item'
 import { isRootClaudeFrame } from '../structured/turns/claude-turn-opening'
-import {
-  writeAgentJournalTurnRow,
-  type AgentJournalTurnRowTarget
-} from '../../native-chat/agent-session-timeline/agent-journal-turn-row-revision'
+import { writeAgentJournalTurnRow } from '../../native-chat/agent-session-timeline/agent-journal-turn-row-revision'
 import { TurnContextUsageThrottle } from '../../native-chat/agent-session-timeline/turn-context-usage-throttle'
 
 const CONVERSATION_FRAME_TYPES = new Set(['assistant', 'user', 'stream_event'])
-
-/** Null targets the newest journal turn when no turn was open at request time. */
-export type ClaudeContextReportTarget = AgentJournalItemIdentity | null
-
-/** `askedAt` returns with the answer to `recordReport`. */
-export type ClaudeContextReportListener = (
-  target: ClaudeContextReportTarget,
-  askedAt: number
-) => void
 
 const STALE = Symbol('stale-window')
 
@@ -54,6 +45,11 @@ export class ClaudeContextFacts {
   private knownWindowTokens: number | null = null
   /** Check the journal before seeding a configured window hint. */
   private journalMayLackWindow = true
+  /** At most one mid-turn ask per acquisition for a window no hint, report or result supplied. */
+  private windowAsked = false
+  private asksMidTurn = false
+  /** The Claude CLI version named by the latest root init. */
+  cliVersion: string | null = null
   private lastResponse: string | null = null
   private livePublished = false
   private readonly throttle = new TurnContextUsageThrottle<{
@@ -102,6 +98,8 @@ export class ClaudeContextFacts {
         ? claudeText(message.model)
         : null
     if (initModel) {
+      this.cliVersion = claudeText(message.claude_code_version)
+      this.asksMidTurn = claudeChecksContextWithoutQueueing(this.cliVersion)
       this.mainModel = { initModel, responseModel: null }
       this.windowReported = false
       this.knownWindowTokens = this.windowHint
@@ -172,6 +170,11 @@ export class ClaudeContextFacts {
       ...(window ? { window } : {})
     }
     const turnIdentity = this.turn.identity
+    if (this.knownWindowTokens === null && this.asksMidTurn && !this.windowAsked) {
+      // Estimates cannot draw the ring without a window, so ask now instead of at settle.
+      this.windowAsked = true
+      this.requestReport(turnIdentity)
+    }
     if (!turnIdentity) {
       this.write(contextUsage, windowIfNoneHeld ?? undefined)
       this.setLiveContextUsage(null)
@@ -253,32 +256,30 @@ export class ClaudeContextFacts {
     askedAt: number
   ): void {
     const window = { tokens: report.windowTokens, capturedAt: report.capturedAt }
-    this.servedModel = null
+    // Keep the response-model baseline so a later root-model switch is still caught.
+    if (this.servedModel === STALE) {
+      this.servedModel = null
+    }
     this.windowReported = true
     // Before the first turn exists, retain the report's window for the first response.
     this.windowHint = report.windowTokens
     this.knownWindowTokens = report.windowTokens
-    const replacesUsed = askedAt === this.usedCounts
-    if (replacesUsed) {
-      if (target) {
-        this.throttle.recordPersisted({
-          turnKey: agentJournalItemKey(target),
-          usedTokens: report.usedTokens,
-          windowTokens: report.windowTokens,
-          at: report.capturedAt
-        })
-      } else {
-        this.throttle.clear()
-      }
+    if (askedAt !== this.usedCounts) {
+      this.write({ window }, undefined, target)
+      return
     }
-    this.write(
-      replacesUsed ? { used: { kind: 'report', ...report }, window } : { window },
-      undefined,
-      target
-    )
-    if (replacesUsed) {
-      this.setLiveContextUsage(null)
+    if (target) {
+      this.throttle.recordPersisted({
+        turnKey: agentJournalItemKey(target),
+        usedTokens: report.usedTokens,
+        windowTokens: report.windowTokens,
+        at: report.capturedAt
+      })
+    } else {
+      this.throttle.clear()
     }
+    this.write({ used: { kind: 'report', ...report }, window }, undefined, target)
+    this.setLiveContextUsage(null)
   }
 
   subscribeReportRequests(listener: ClaudeContextReportListener): () => void {
@@ -310,11 +311,10 @@ export class ClaudeContextFacts {
     if (contextUsage.used) {
       this.usedCounts += 1
     }
-    const target: AgentJournalTurnRowTarget = identity ? { identity } : { newest: true }
     // No later frame may arrive to publish this fact.
     writeAgentJournalTurnRow(
       this.sink,
-      target,
+      identity ? { identity } : { newest: true },
       { contextUsage, ...(windowIfNoneHeld ? { windowIfNoneHeld } : {}) },
       { publish: true }
     )
