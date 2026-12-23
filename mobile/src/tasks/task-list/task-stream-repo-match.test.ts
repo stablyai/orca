@@ -538,5 +538,66 @@ describe('post-mutation GitHub repo scope invariants (STA-32937)', () => {
       repo: 'core',
       host: 'git.corp.internal'
     })
+
+    // Fork whose gitRemoteIdentity selected the `upstream` remote (acme/core) with issueSourcePreference: 'origin':
+    // parent issue must skip reload, while the fork's own origin issue still reloads switched lists.
+    const upstreamRemoteFork = {
+      id: 'repo-fork-upstream-remote',
+      kind: 'git' as const,
+      issueSourcePreference: 'origin' as const,
+      upstream: { owner: 'acme', repo: 'core' },
+      gitRemoteIdentity: {
+        canonicalKey: 'github.com/acme/core',
+        remoteName: 'upstream',
+        remoteUrl: 'https://github.com/acme/core.git'
+      }
+    }
+    const forkOwnIssue = makeItem(
+      upstreamRemoteFork.id,
+      'https://github.com/alice/core/issues/42',
+      'issue',
+      42
+    )
+    const parentIssueOnUpstreamRemoteFork = makeItem(
+      upstreamRemoteFork.id,
+      'https://github.com/acme/core/issues/42',
+      'issue',
+      42
+    )
+    const forkClosedList = {
+      ...buildTaskListIdentity(
+        { ...LIST_BASE, appliedQuery: 'is:issue is:closed' },
+        upstreamRemoteFork.id,
+        activeGitHubListRepoKey([upstreamRemoteFork], upstreamRemoteFork.id)
+      ),
+      items: [],
+      repos: [upstreamRemoteFork]
+    }
+    expect(
+      planPostMutationListRefresh({
+        captured: boardIdentity,
+        current: forkClosedList,
+        sameLoader: false,
+        shownNow: true,
+        isLoading: false,
+        left: parentIssueOnUpstreamRemoteFork,
+        mutatedProvider: 'github'
+      })
+    ).toEqual({ kind: 'streams-only' })
+    expect(
+      planPostMutationListRefresh({
+        captured: buildTaskListIdentity(
+          LIST_BASE,
+          upstreamRemoteFork.id,
+          activeGitHubListRepoKey([upstreamRemoteFork], upstreamRemoteFork.id)
+        ),
+        current: forkClosedList,
+        sameLoader: false,
+        shownNow: true,
+        isLoading: false,
+        left: forkOwnIssue,
+        mutatedProvider: 'github'
+      })
+    ).toEqual({ kind: 'reload', silent: true, keepPages: false })
   })
 })

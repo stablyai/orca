@@ -69,36 +69,57 @@ function repoMatchesGitHubTarget(
   }
   if (itemTargetKey !== null) {
     const allowUpstream = item.type === 'pr' || repo.issueSourcePreference !== 'origin'
+    const remoteIsUpstream = repo.gitRemoteIdentity?.remoteName === 'upstream'
     const originIdentity = getGitRemoteProviderIdentity(repo)
     if (originIdentity) {
       const originKey = githubRepoIdentityKey(originIdentity)
-      return (
-        originKey === itemTargetKey ||
-        (allowUpstream && repoUpstreamIdentityKey(repo, originKey) === itemTargetKey)
-      )
+      if (remoteIsUpstream) {
+        if (
+          originKey === itemTargetKey ||
+          repoUpstreamIdentityKey(repo, originKey) === itemTargetKey
+        ) {
+          return allowUpstream
+        }
+        if (allowUpstream) {
+          return false
+        }
+      } else {
+        return (
+          originKey === itemTargetKey ||
+          (allowUpstream && repoUpstreamIdentityKey(repo, originKey) === itemTargetKey)
+        )
+      }
     }
     const canonicalKey = repo.gitRemoteIdentity?.canonicalKey?.trim().toLowerCase()
-    if (canonicalKey) {
-      if (canonicalKey === itemTargetKey) {
-        return true
-      }
-      if (
-        repo.upstream?.owner &&
-        repo.upstream.repo &&
+    if (canonicalKey && !originIdentity) {
+      const matchesUpstream =
+        Boolean(repo.upstream?.owner && repo.upstream.repo) &&
         githubRepoIdentityKey({
-          ...repo.upstream,
-          host: repo.upstream.host ?? githubHostFromIdentityKey(canonicalKey)
+          ...repo.upstream!,
+          host: repo.upstream!.host ?? githubHostFromIdentityKey(canonicalKey)
         }) === itemTargetKey
-      ) {
-        return allowUpstream
-      }
-      if (mutatedRepo?.gitRemoteIdentity?.canonicalKey?.trim().toLowerCase() !== canonicalKey) {
-        return false
-      }
-      const canonicalHost = githubHostFromIdentityKey(canonicalKey)
-      const targetHost = githubHostFromIdentityKey(itemTargetKey)
-      if (canonicalHost && targetHost && canonicalHost === targetHost) {
-        return false
+      if (remoteIsUpstream) {
+        if (canonicalKey === itemTargetKey || matchesUpstream) {
+          return allowUpstream
+        }
+        if (allowUpstream) {
+          return false
+        }
+      } else {
+        if (canonicalKey === itemTargetKey) {
+          return true
+        }
+        if (matchesUpstream) {
+          return allowUpstream
+        }
+        if (mutatedRepo?.gitRemoteIdentity?.canonicalKey?.trim().toLowerCase() !== canonicalKey) {
+          return false
+        }
+        const canonicalHost = githubHostFromIdentityKey(canonicalKey)
+        const targetHost = githubHostFromIdentityKey(itemTargetKey)
+        if (canonicalHost && targetHost && canonicalHost === targetHost) {
+          return false
+        }
       }
     }
     if (!repo.gitRemoteIdentity) {

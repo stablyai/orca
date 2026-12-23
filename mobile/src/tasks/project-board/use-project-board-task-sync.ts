@@ -44,13 +44,17 @@ function repoOriginMatchesRowTarget(
   if (!targetKey) {
     return true
   }
+  // deriveGitRemoteIdentity prefers the `upstream` remote on forks; matching it means the row is the parent, not origin.
+  const remoteIsUpstream = repo.gitRemoteIdentity?.remoteName === 'upstream'
   const originIdentity = getGitRemoteProviderIdentity(repo)
   if (originIdentity) {
-    return githubRepoIdentityKey(originIdentity) === targetKey
+    const matchesRemote = githubRepoIdentityKey(originIdentity) === targetKey
+    return remoteIsUpstream ? !matchesRemote : matchesRemote
   }
   const canonicalKey = repo.gitRemoteIdentity?.canonicalKey?.trim().toLowerCase()
   if (canonicalKey) {
-    return canonicalKey === targetKey
+    const matchesRemote = canonicalKey === targetKey
+    return remoteIsUpstream ? !matchesRemote : matchesRemote
   }
   // A fork pinned to origin issues must not stamp its local repoId onto an upstream row.
   if (
