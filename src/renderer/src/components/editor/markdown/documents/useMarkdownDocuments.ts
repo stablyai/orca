@@ -1,3 +1,5 @@
+import { openRichMarkdownLink } from '@/store/slices/editor/markdown/open-rich-markdown-link'
+import { captureRichMarkdownLink } from '../../rich-markdown/viewport/rich-markdown-history'
 import { toast } from 'sonner'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
@@ -67,7 +69,8 @@ export function useMarkdownDocuments(
   activeFile: OpenFile,
   isMarkdown: boolean,
   viewMode: MarkdownViewMode,
-  onSave: (content: string) => Promise<boolean>
+  onSave: (content: string) => Promise<boolean>,
+  viewId?: string
 ): UseMarkdownDocumentsResult {
   const worktreeId = activeFile.worktreeId
   // PTY metadata churn must not wake every document-link controller unless the routing path changed.
@@ -209,34 +212,33 @@ export function useMarkdownDocuments(
         return
       }
 
-      if (options.anchor || activeFile.mode === 'markdown-preview' || viewMode === 'preview') {
-        // Preserve the reading surface; fragments only choose a heading within it.
-        openMarkdownPreview(
-          {
-            filePath: document.filePath,
-            relativePath: document.relativePath,
-            worktreeId,
-            language: 'markdown',
-            runtimeEnvironmentId: acquisition.provenance.generation.route.runtimeEnvironmentId,
-            operationProvenance: acquisition.provenance
-          },
-          { anchor: options.anchor }
-        )
-        return
-      }
-
-      openFile({
+      const file = {
         filePath: document.filePath,
         relativePath: document.relativePath,
         worktreeId,
         language: 'markdown',
         runtimeEnvironmentId: acquisition.provenance.generation.route.runtimeEnvironmentId,
-        operationProvenance: acquisition.provenance,
-        mode: 'edit'
-      })
+        operationProvenance: acquisition.provenance
+      }
+      if (
+        (options.anchor && viewMode !== 'rich') ||
+        activeFile.mode === 'markdown-preview' ||
+        viewMode === 'preview'
+      ) {
+        openMarkdownPreview(file, { anchor: options.anchor })
+        return
+      }
+
+      if (viewMode !== 'rich') {
+        await openFile({ ...file, mode: 'edit' })
+        return
+      }
+      const record = captureRichMarkdownLink(activeFile.id, viewId)
+      await openRichMarkdownLink(appStoreActions, { ...file, mode: 'edit' }, options.anchor, record)
     },
     [
       activeFile,
+      viewId,
       openFile,
       openMarkdownPreview,
       refreshMarkdownDocuments,

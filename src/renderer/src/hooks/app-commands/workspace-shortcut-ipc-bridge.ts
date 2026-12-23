@@ -1,3 +1,4 @@
+import { hoveredRichMarkdownHistory } from '@/components/editor/rich-markdown/viewport/rich-markdown-history'
 import { TOGGLE_QUICK_COMMANDS_MENU_EVENT } from '@/lib/terminal/quick-commands/quick-commands-menu-events'
 import { TOGGLE_WORKSPACE_BOARD_EVENT } from '@/components/sidebar/workspace-board/surface/useWorkspaceBoardPanel'
 import { activateTabNumberShortcut } from '@/lib/keyboard/tab-number-shortcuts'
@@ -88,10 +89,20 @@ export function jumpToTabIndexFromShortcut(index: number): void {
   activateTabNumberShortcut(index)
 }
 
-export function navigateWorktreeHistoryFromShortcut(direction: 'back' | 'forward'): void {
+export function navigateWorktreeHistoryFromShortcut(
+  direction: 'back' | 'forward',
+  source?: 'swipe'
+): void {
   const store = useAppStore.getState()
   // Why: mirror the title-bar arrows and in-renderer shortcut availability across all platforms.
   if (selectWorktreeCreationSurfaceShown(store) || !canNavigateWorktreeHistory(store)) {
+    return
+  }
+  if (
+    source === 'swipe' &&
+    !isModalBackdropShown() &&
+    hoveredRichMarkdownHistory()?.navigate(direction)
+  ) {
     return
   }
   if (direction === 'back') {

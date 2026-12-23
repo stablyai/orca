@@ -1,3 +1,5 @@
+import { appStoreActions } from '@/store/actions'
+import { captureRichMarkdownLink } from './rich-markdown-history'
 import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import type { Editor } from '@tiptap/react'
 import { attachRichMarkdownViewport } from './rich-markdown-viewport'
@@ -5,6 +7,7 @@ import { attachRichMarkdownViewport } from './rich-markdown-viewport'
 export function useRichMarkdownViewport(
   editor: Editor | null,
   key: string,
+  tabId: string,
   rootRef: RefObject<HTMLDivElement | null>,
   containerRef: RefObject<HTMLDivElement | null>
 ) {
@@ -42,7 +45,7 @@ export function useRichMarkdownViewport(
     const bind = (): void => {
       retire()
       if (rootRef.current === root && containerRef.current === container && !editor.isDestroyed) {
-        cleanup.current = attachRichMarkdownViewport(editor, root, container)
+        cleanup.current = attachRichMarkdownViewport(editor, root, container, tabId)
       }
     }
     bind()
@@ -55,6 +58,17 @@ export function useRichMarkdownViewport(
       editor.off('destroy', retire)
       retire()
     }
-  }, [editor, key, root, container, retire, rootRef, containerRef])
+  }, [editor, key, tabId, root, container, retire, rootRef, containerRef])
   return { bindRoot, bindContainer }
+}
+
+export function useRichMarkdownLink(fileId: string, viewStateId: string) {
+  return useCallback<typeof appStoreActions.activateMarkdownLink>(
+    (href, context) =>
+      appStoreActions.activateMarkdownLink(href, {
+        ...context,
+        onMarkdownOpened: captureRichMarkdownLink(fileId, viewStateId)
+      }),
+    [fileId, viewStateId]
+  )
 }

@@ -110,6 +110,10 @@ export function sendHistoryNavigation(
       return
     }
   }
+  if (!page) {
+    renderer.send('ui:worktreeHistoryNavigate', direction, 'swipe')
+    return
+  }
   renderer.send('ui:worktreeHistoryNavigate', direction)
 }
 

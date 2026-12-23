@@ -1,3 +1,4 @@
+import { openRichMarkdownLink } from './open-rich-markdown-link'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
@@ -102,29 +103,36 @@ export function createMarkdownLinkAction(
         column: number | undefined
       ): void => {
         const language = detectLanguage(file.filePath)
-        const opened = get().openFile(
-          {
-            filePath: file.filePath,
-            relativePath: file.relativePath,
-            worktreeId: file.worktreeId,
-            runtimeEnvironmentId: file.runtimeEnvironmentId,
-            language,
-            mode: 'edit',
-            ...(file.externalSshTargetId ? { externalSshTargetId: file.externalSshTargetId } : {}),
-            ...(file.terminalArtifactGrantId
-              ? { terminalArtifactGrantId: file.terminalArtifactGrantId }
-              : {}),
-            ...(file.readOnly ? { readOnly: file.readOnly } : {}),
-            ...(file.operationProvenance ? { operationProvenance: file.operationProvenance } : {})
-          },
-          {
-            preview: true,
-            targetGroupId: get().activeGroupIdByWorktree?.[file.worktreeId],
-            recordReplacedPreview: true,
-            requireSelectionForResult:
-              line !== undefined || (Boolean(target.anchor) && language === 'markdown')
-          }
-        )
+        const document = {
+          filePath: file.filePath,
+          relativePath: file.relativePath,
+          worktreeId: file.worktreeId,
+          runtimeEnvironmentId: file.runtimeEnvironmentId,
+          language,
+          mode: 'edit' as const,
+          ...(file.externalSshTargetId ? { externalSshTargetId: file.externalSshTargetId } : {}),
+          ...(file.terminalArtifactGrantId
+            ? { terminalArtifactGrantId: file.terminalArtifactGrantId }
+            : {}),
+          ...(file.readOnly ? { readOnly: file.readOnly } : {}),
+          ...(file.operationProvenance ? { operationProvenance: file.operationProvenance } : {})
+        }
+        const linkedDocument =
+          language === 'markdown' &&
+          line === undefined &&
+          file.worktreeId === ctx.worktreeId &&
+          ctx.onMarkdownOpened
+        if (linkedDocument) {
+          void openRichMarkdownLink(get(), document, target.anchor, linkedDocument, isCurrent)
+          return
+        }
+        const opened = get().openFile(document, {
+          preview: true,
+          targetGroupId: get().activeGroupIdByWorktree?.[file.worktreeId],
+          recordReplacedPreview: true,
+          requireSelectionForResult:
+            line !== undefined || (Boolean(target.anchor) && language === 'markdown')
+        })
         const finishNavigation = (fileId: string | undefined): void => {
           if (!fileId || !isCurrent()) {
             return

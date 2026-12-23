@@ -4,6 +4,10 @@ import type {
   PanZoomView
 } from '../../../../../../shared/document-preview/pan-zoom-view'
 
+export function editorViewCacheKey(file: { id: string; filePath: string }, viewId: string): string {
+  return viewId === file.id ? file.id : `${file.filePath}::${viewId}`
+}
+
 // Pinned views do not count against the unpinned entry limit.
 const CACHE_MAX_ENTRIES = 64
 

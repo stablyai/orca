@@ -118,6 +118,7 @@ export type EditorFilesSlice = {
   activateMarkdownLink: (
     rawHref: string | undefined,
     ctx: {
+      onMarkdownOpened?: (view: EditorOpenResult, anchor?: string | null) => void
       sourceFilePath: string
       worktreeId: string
       worktreeRoot: string | null

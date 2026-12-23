@@ -1,3 +1,4 @@
+import { hoveredRichMarkdownHistory } from '@/components/editor/rich-markdown/viewport/rich-markdown-history'
 import { useEffect } from 'react'
 import { BROWSER_ANNOTATE_SURFACE_ATTRIBUTE } from '@/components/browser-pane/annotate/palette/annotate-esc-ownership'
 import { canNavigateWorktreeHistory } from '@/app-shell/chrome/titlebar-worktree-history-controls'
@@ -111,6 +112,9 @@ export function useMouseHistoryButtons(): void {
           !canNavigateWorktreeHistory(store) ||
           isModalBackdropShown()
         ) {
+          return
+        }
+        if (hoveredRichMarkdownHistory()?.navigate(direction)) {
           return
         }
         if (direction === 'back') {
