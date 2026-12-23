@@ -246,13 +246,14 @@ export class AcpAtRestCommandCatalog extends AtRestCommandCatalog {
               })
             )
             discovery.answer.then(answer, fail)
-            const { result: close, error } = await discovery.completion
-            const treeUnproven = close?.tree !== null && close?.tree !== 'exited'
-            if (error || close?.root !== 'exited' || treeUnproven) {
+            const outcome = await discovery.completion
+            const close = outcome.result
+            const treeBad = close?.tree ? close.tree !== 'exited' : close?.killDelivered === true
+            if ('error' in outcome || close?.root !== 'exited' || treeBad) {
               deps.logger?.warn('ACP command discovery close evidence', {
                 scope: 'acp-command-discovery',
                 result: close,
-                error
+                error: outcome.error
               })
             }
             // Managed root completion ends this disposable owner; tree findings stay diagnostic.
