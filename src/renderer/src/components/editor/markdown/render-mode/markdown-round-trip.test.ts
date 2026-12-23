@@ -795,6 +795,34 @@ describe('blocks inside ordered list items', () => {
         `${task}paragraph: c`,
         `${item}paragraph: text`
       ]
+    ],
+    [
+      'text of a tab-indented task',
+      '1. a\n\n\tintro\n\n\t- [ ] b\n\n\t\twords here\n2. c',
+      [
+        `${item}paragraph: a`,
+        `${item}paragraph: intro`,
+        `${task}paragraph: b`,
+        `${task}paragraph: words here`,
+        `${item}paragraph: c`
+      ]
+    ],
+    [
+      'tab-indented bullets around nested code',
+      '1. a\n\t- b\n\t\t```\n\t\tx\n\t\t```\n\t- c\n\t- d\n2. e',
+      [
+        `${item}paragraph: a`,
+        `${item}bulletList>listItem>paragraph: b`,
+        `${item}bulletList>listItem>codeBlock: x`,
+        `${item}bulletList>listItem>paragraph: c`,
+        `${item}bulletList>listItem>paragraph: d`,
+        `${item}paragraph: e`
+      ]
+    ],
+    [
+      'a tab inside tab-indented code',
+      '1. a\n\t```\n\tx\n\t\ty\n\t```\n2. b',
+      [`${item}paragraph: a`, `${item}codeBlock: x\n\ty`, `${item}paragraph: b`]
     ]
   ])('keeps %s in place', (_name, markdown, expected) => {
     expectStableOutline(markdown, expected)
