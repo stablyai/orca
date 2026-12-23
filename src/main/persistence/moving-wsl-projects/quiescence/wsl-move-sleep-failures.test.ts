@@ -118,6 +118,12 @@ describe('a saved worktree Sleep cannot find', () => {
     await expect(sleep([notFound(path)])).resolves.toEqual(refused(path))
   })
 
+  it('refuses a folder that lost its `.git` while Git still lists it', async () => {
+    const path = addWorktree('listed')
+    rmSync(join(path, '.git'))
+    await expect(sleep([notFound(path)])).resolves.toEqual(refused(path))
+  })
+
   it('refuses when Git cannot list the project', async () => {
     const path = addForgottenWorktree('forgotten')
     rmSync(join(repoPath, '.git', 'HEAD'))
