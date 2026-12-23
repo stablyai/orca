@@ -552,7 +552,7 @@ async function runBenchmark() {
       encoding: 'utf8'
     }).trim(),
     artifacts: {
-      sidecarSha256: artifactSha256(sidecarPath),
+      sidecarSha256: artifactSha256(bunRuntime || sidecarPath),
       helperSha256: artifactSha256(helperPath)
     },
     sources: {
