@@ -8,10 +8,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import { RpcIncompatibleReplyError } from '../../transport/rpc/rpc-incompatible-reply-error'
-import {
-  startHostWorktreeRefresh,
-  type BotsChangeScope
-} from '../../worktree/execution-hosts/host-worktree-refresh'
+import { startHostWorktreeRefresh } from '../../worktree/execution-hosts/host-worktree-refresh'
 import type { HostSidebarFeedTriggers } from '../sidebar-feed/host-sidebar-feed-connection'
 import { areWorktreeListsEqual } from '../../worktree/catalog/worktree-list-snapshot'
 import {
@@ -69,7 +66,6 @@ export function useHostWorktreeCatalog(args: {
   sidebarFeed: HostSidebarFeedTriggers | null
   state: HostScreenState
   syncViewSettingsFromDesktop: (options?: { resend?: boolean }) => Promise<void>
-  onBotsChanged?: (scope: BotsChangeScope) => void
 }) {
   const {
     client,
@@ -82,8 +78,7 @@ export function useHostWorktreeCatalog(args: {
     hostId,
     sidebarFeed,
     state,
-    syncViewSettingsFromDesktop,
-    onBotsChanged
+    syncViewSettingsFromDesktop
   } = args
   const {
     clientRef,
@@ -269,10 +264,9 @@ export function useHostWorktreeCatalog(args: {
       refreshWorktrees: () => void fetchWorktrees(),
       syncViewSettings: syncViewSettingsFromDesktop,
       sidebarFeed,
-      appState: AppState,
-      onBotsChanged
+      appState: AppState
     })
-  }, [client, connState, fetchWorktrees, syncViewSettingsFromDesktop, sidebarFeed, onBotsChanged])
+  }, [client, connState, fetchWorktrees, syncViewSettingsFromDesktop, sidebarFeed])
 
   useFocusEffect(
     useCallback(

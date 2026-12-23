@@ -1,4 +1,5 @@
-import { AlertTriangle, Copy, Loader2, Square, Trash2, X } from 'lucide-react'
+import { useCopyConfirmation } from '@/hooks/clipboard/use-copy-confirmation'
+import { AlertTriangle, Check, Copy, Loader2, Square, Trash2, X } from 'lucide-react'
 import type { EphemeralVmRuntimeRecord } from '../../../../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import { getEphemeralVmRecipeResultProjectRoot } from '../../../../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
 import { useTranslate } from '@/i18n/use-translate'
@@ -15,7 +16,7 @@ type EphemeralVmRuntimeRowProps = {
   disabled: boolean
   onCleanup: () => void
   onStopCleanup: () => void
-  onCopyCleanupCommand: () => void
+  onCopyCleanupCommand: (onCopied: (message: string) => void) => void
   onForget: () => void
 }
 
@@ -32,6 +33,9 @@ export function EphemeralVmRuntimeRow({
   onForget
 }: EphemeralVmRuntimeRowProps): React.JSX.Element {
   const t = useTranslate()
+  const { beginCopy, message, statusRegion } = useCopyConfirmation(
+    'mt-0.5 block text-xs text-status-success'
+  )
   const hasError = cleanupFailed || runtime.status === 'failed'
   const cleanupError = ephemeralVmCleanupErrorText(runtime)
   const isProvisioning = runtime.status === 'provisioning'
@@ -62,6 +66,7 @@ export function EphemeralVmRuntimeRow({
         {cleanupError ? (
           <p className="mt-0.5 truncate text-xs text-destructive">{cleanupError}</p>
         ) : null}
+        {statusRegion}
         {isUntracked ? (
           <p className="mt-0.5 text-xs text-muted-foreground">
             {t(
@@ -95,10 +100,14 @@ export function EphemeralVmRuntimeRow({
             variant="ghost"
             size="xs"
             className="gap-1.5 text-muted-foreground hover:text-foreground"
-            onClick={onCopyCleanupCommand}
+            onClick={() => onCopyCleanupCommand(beginCopy())}
             disabled={disabled}
           >
-            <Copy className="size-3" />
+            {message ? (
+              <Check className="size-3 text-status-success" />
+            ) : (
+              <Copy className="size-3" />
+            )}
             {t('auto.components.settings.EphemeralVmRuntimesSection.copyCleanup', 'Copy command')}
           </Button>
         ) : null}

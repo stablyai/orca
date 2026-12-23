@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { readEnvironmentVariable } from '../../shell/launch/environment-overlay'
 
 /** CLIs that follow the XDG base-directory spec keep their config in `$XDG_CONFIG_HOME/<app>`,
  *  falling back to `~/.config/<app>` on every supported host. */
@@ -7,9 +8,13 @@ export function resolveXdgAppConfigDirectory(
   homeDirectory: string,
   app: string
 ): string {
-  const executionHome = process.platform === 'win32' ? environment.USERPROFILE : environment.HOME
+  const executionHome = readEnvironmentVariable(
+    environment,
+    process.platform === 'win32' ? 'USERPROFILE' : 'HOME'
+  )
   return join(
-    environment.XDG_CONFIG_HOME?.trim() || join(executionHome || homeDirectory, '.config'),
+    readEnvironmentVariable(environment, 'XDG_CONFIG_HOME')?.trim() ||
+      join(executionHome || homeDirectory, '.config'),
     app
   )
 }

@@ -23,6 +23,8 @@ export type GitExecOptions = {
   admissionSignal?: AbortSignal
   /** Rechecks owner eligibility after admission, before starting the child. */
   canStart?: () => boolean
+  /** Recheck just before dispatch to the spawn host, allowing a worker launch on POSIX. */
+  canDispatch?: () => boolean
   /** Like canStart, awaited once admitted; it must not run Git itself, which could wait on this slot. */
   beforeStart?: () => Promise<boolean>
   wslDistro?: string

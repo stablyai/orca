@@ -13,14 +13,34 @@ import {
   isMainLayoutCacheOracleEnabled
 } from '../../../runtime/terminal/surface/layout-cache-oracle-gate'
 import { sanitizeWorkspaceSessionTerminalRetirements } from '../../../runtime/terminal/surface/mobile-session-terminal-persistence-retirement'
-import type { MembershipRewrites } from '../../../runtime/terminal/surface/workspace-session-membership-rewrites'
+import {
+  collectMembershipRewrites,
+  type MembershipRewrites
+} from '../../../runtime/terminal/surface/workspace-session-membership-rewrites'
 import { normalizeWorkspaceSessionPaneIdentities } from '../../restoring-sessions/workspace-pane-normalization'
 import {
   preserveMissingWorkspaceSessionTerminalBindings,
   type WorkspaceSessionTerminalBindingReplayOptions
 } from './workspace-session-terminal-binding-replay'
 
-/** Verify incremental membership rebase matches a full unshared-reference rebase. */
+function membershipChanges(
+  from: WorkspaceSessionState,
+  to: WorkspaceSessionState
+): MembershipRewrites {
+  const changes: MembershipRewrites = { worktreeIds: new Set(), tabIds: new Set(), whole: false }
+  const worktreeIds = Object.keys({ ...from.tabsByWorktree, ...to.tabsByWorktree })
+  const tabIdsOf = (worktreeId: string): string[] =>
+    [from, to].flatMap((session) => (session.tabsByWorktree[worktreeId] ?? []).map((tab) => tab.id))
+  collectMembershipRewrites(
+    from,
+    to,
+    worktreeIds.map((worktreeId) => ({ worktreeId, tabIds: tabIdsOf(worktreeId) })),
+    changes
+  )
+  return changes
+}
+
+/** Verify incremental membership rebase matches a full unshared-reference rebase, and reports what it changed. */
 export function verifyMembershipRebaseOracle(
   incoming: WorkspaceSessionState,
   prior: WorkspaceSessionState | undefined,
@@ -35,15 +55,7 @@ export function verifyMembershipRebaseOracle(
   ) {
     return
   }
-  const clonedIncoming = structuredClone(incoming)
-  const expectedRewrites: MembershipRewrites | undefined = actualRewrites
-    ? { worktreeIds: new Set(), tabIds: new Set(), whole: false }
-    : undefined
-  const expected = sanitizeWorkspaceSessionTerminalRetirements(
-    clonedIncoming,
-    prior,
-    expectedRewrites
-  )
+  const expected = sanitizeWorkspaceSessionTerminalRetirements(structuredClone(incoming), prior)
   const diffs: string[] = [
     ...diffJsonValues('tabsByWorktree', actual.tabsByWorktree, expected.tabsByWorktree),
     ...diffJsonValues(
@@ -70,27 +82,22 @@ export function verifyMembershipRebaseOracle(
       )
     )
   }
-  if (actualRewrites && expectedRewrites && !incarnationOnlySkip) {
-    const wtDiff = diffStringSets(
-      'rewrites.worktreeIds',
-      actualRewrites.worktreeIds,
-      expectedRewrites.worktreeIds
-    )
-    if (wtDiff) {
-      diffs.push(wtDiff)
-    }
-    const tabDiff = diffStringSets(
-      'rewrites.tabIds',
-      actualRewrites.tabIds,
-      expectedRewrites.tabIds
-    )
-    if (tabDiff) {
-      diffs.push(tabDiff)
-    }
-    if (actualRewrites.whole !== expectedRewrites.whole) {
+  // A full rebase also tidies workspaces this save left alone, so compare the tab bars of the ones it changed.
+  for (const worktreeId of membershipChanges(prior, incoming).worktreeIds) {
+    for (const field of ['unifiedTabs', 'tabGroups', 'tabGroupLayouts'] as const) {
+      const path = `${field}[${worktreeId}]`
       diffs.push(
-        `rewrites.whole: incremental ${String(actualRewrites.whole)} != full ${String(expectedRewrites.whole)}`
+        ...diffJsonValues(path, actual[field]?.[worktreeId], expected[field]?.[worktreeId])
       )
+    }
+  }
+  if (actualRewrites && !actualRewrites.whole) {
+    const changes = membershipChanges(incoming, actual)
+    for (const field of ['worktreeIds', 'tabIds'] as const) {
+      const diff = diffStringSets(`rewrites.${field}`, actualRewrites[field], changes[field])
+      if (diff) {
+        diffs.push(diff)
+      }
     }
   }
   if (diffs.length > 0) {

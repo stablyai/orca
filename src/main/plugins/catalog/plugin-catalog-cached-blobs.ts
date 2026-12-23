@@ -21,6 +21,7 @@ export async function reuseCachedCatalogBlobs(input: {
   listed: Map<string, ListedBlob>
   expectedHashes: ReadonlyMap<string, string>
   imageCache: PluginImageCache
+  missedImageHashes?: Set<string>
   reusedImages?: Set<Buffer>
   maxRetainedBytes: number
   maxRoundBytes: number
@@ -42,7 +43,12 @@ export async function reuseCachedCatalogBlobs(input: {
         if (!object || !sha256 || retainedBytes >= input.maxRetainedBytes) {
           return { path, maxBytes, object, cached: null }
         }
-        return { path, maxBytes, object, cached: await imageCache.get(sha256) }
+        return {
+          path,
+          maxBytes,
+          object,
+          cached: await imageCache.get(sha256, input.missedImageHashes)
+        }
       })
     )
     let hitRoundCap = false

@@ -112,7 +112,7 @@ export function resolveMobileTerminalTabAgentId(
 export function getMobileSessionTabTitle(
   tab: MobileSessionTab,
   t: Translate,
-  hostAgentIdentity?: string | null
+  agentId: string | null
 ): string {
   if (tab.type === 'browser') {
     const title = tab.title.trim()
@@ -134,7 +134,7 @@ export function getMobileSessionTabTitle(
     return tab.title || t('session.terminalTabAgent.chat', 'Chat')
   }
   // Strip status glyphs when showing provider icons; glyph-only iOS titles otherwise leave stray colored boxes.
-  if (resolveMobileTerminalTabAgentId(tab, hostAgentIdentity)) {
+  if (agentId) {
     return (
       stripLeadingAgentTitleDecorationOrEmpty(tab.title) ||
       t('session.terminalTabAgent.terminal', 'Terminal')

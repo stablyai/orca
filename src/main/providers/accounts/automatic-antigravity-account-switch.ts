@@ -1,6 +1,6 @@
 import {
+  automaticAccountSwitchAfter,
   cutCooldownResetAt,
-  mergeAutomaticAccountSwitchHandledCuts,
   readAutomaticAccountSwitchHandledCuts,
   readHandledSwitchRoot
 } from '../../../shared/settings/host-owned-settings'
@@ -27,18 +27,20 @@ import {
   SWITCH_LOCAL_OP_TIMEOUT_MS
 } from './automatic-switch-onward'
 import { prepareAgyOnwardCut } from './automatic-switch-onward-cuts'
+import { recordAgySourceCooldowns } from './automatic-switch-source-recording'
 import * as quotaCuts from './automatic-antigravity-quota-cuts'
-import { openAgyAttempt } from './automatic-antigravity-switch-deferral'
+import { openAgyAttempt, saveLateAgyCooldowns } from './automatic-antigravity-switch-deferral'
 import {
   collectAgyGroupResets,
   commitAgySwitchSelection,
   agyStopped,
   recordAgySwitchOnlyStops
 } from './automatic-antigravity-switch-commit'
-import type {
-  AutomaticAccountSwitchResult,
-  AutomaticAccountSwitchSkip,
-  HostAutomaticAccountSwitchRequest
+import {
+  isProvenChargeCut,
+  type AutomaticAccountSwitchResult,
+  type AutomaticAccountSwitchSkip,
+  type HostAutomaticAccountSwitchRequest
 } from './automatic-switch-adapter'
 
 export type { AutomaticAccountSwitchResult, HostAutomaticAccountSwitchRequest }
@@ -111,6 +113,17 @@ export async function switchAntigravityAfterLimit(
       return run.settle()
     }
     const homePath = resolveAntigravityHostHome(env, process.platform)
+    const hostHome = antigravityHostAccountHome(homePath)
+    // Record verified source cooldowns independently of current selection, backups, or switch outcome.
+    settings = recordAgySourceCooldowns(
+      eligibleCuts,
+      automaticAccountSwitchAfter(settings, 'antigravity'),
+      now,
+      snapshot.accountIds,
+      hostHome,
+      input.isCurrent,
+      deps
+    )
     const pickCandidate = quotaCuts.createAgyCandidatePicker(
       snapshot.backups,
       settings.accountCooldowns?.antigravity,
@@ -133,7 +146,7 @@ export async function switchAntigravityAfterLimit(
       const { cut, home, onward } = trigger
       if (
         source !== snapshot.selectedAccountId ||
-        !sameAccountHome(home, antigravityHostAccountHome(homePath)) ||
+        !sameAccountHome(home, hostHome) ||
         !input.isCurrent(trigger)
       ) {
         continue
@@ -173,7 +186,7 @@ export async function switchAntigravityAfterLimit(
       }
       const { candidate } = resolution
       const current = () => stillValid() && input.isCurrent(trigger)
-      if (handle) {
+      if (handle && (onward ? onwardState.cause !== 'quota' : cut.switchOnly)) {
         const transcript = await bound(
           findAntigravitySessionTranscript({
             sessionId: trigger.id,
@@ -207,7 +220,7 @@ export async function switchAntigravityAfterLimit(
         : cut.switchOnly
           ? 0
           : cutCooldownResetAt(cut, now)
-      const { resetAt, handledHops, walkIds, groupResets } = collectAgyGroupResets(
+      const resets = collectAgyGroupResets(
         eligibleCuts,
         source,
         group,
@@ -220,6 +233,7 @@ export async function switchAntigravityAfterLimit(
           reasons,
           accountCount: snapshot.accountCount,
           triggerHop: onwardState.hop,
+          chargeTrigger: isProvenChargeCut(trigger),
           candidateAccountId: candidate.accountId
         }
       )
@@ -232,10 +246,7 @@ export async function switchAntigravityAfterLimit(
         group,
         candidate,
         chosen: snapshot.backups.find((b) => b.account.id === candidate.accountId),
-        resetAt,
-        handledHops,
-        walkIds,
-        groupResets,
+        ...resets,
         eligibleCuts,
         reasons,
         onwardMeta: onward ? onwardState : undefined,
@@ -260,47 +271,4 @@ export async function switchAntigravityAfterLimit(
     await saveStops()
     return run.settle(reasons.length && stillValid() ? { reasons } : undefined)
   })
-}
-
-async function saveLateAgyCooldowns(
-  waiting: Parameters<typeof quotaCuts.queuedAgyChanges>[0],
-  source: string,
-  home: HostAutomaticAccountSwitchRequest['cuts'][number]['home'],
-  deps: Parameters<typeof switchAntigravityAfterLimit>[1],
-  scanned: Set<quotaCuts.QueuedCuts>
-): Promise<void> {
-  const deadline = deps.now() + SWITCH_LOCAL_OP_TIMEOUT_MS
-  while (scanned.size < waiting.size && deps.now() < deadline) {
-    const settings = deps.settings()
-    const now = deps.now()
-    const { resets, walkUpdates } = quotaCuts.queuedAgyChanges(
-      waiting,
-      source,
-      home,
-      settings,
-      now,
-      scanned
-    )
-    if (!Object.keys(resets).length && !walkUpdates.length) {
-      return
-    }
-    deps.saveState({
-      ...(Object.keys(resets).length && {
-        accountCooldowns: {
-          ...settings.accountCooldowns,
-          antigravity: { ...settings.accountCooldowns?.antigravity, ...resets }
-        }
-      }),
-      ...(walkUpdates.length && {
-        automaticAccountSwitchHandledCuts: {
-          ...settings.automaticAccountSwitchHandledCuts,
-          antigravity: mergeAutomaticAccountSwitchHandledCuts(
-            readAutomaticAccountSwitchHandledCuts(settings, 'antigravity'),
-            quotaCuts.agyWalkBatch(walkUpdates, source)
-          )
-        }
-      })
-    })
-    await boundedSwitchAwait(deps.flushState(), deadline, deps.now)
-  }
 }

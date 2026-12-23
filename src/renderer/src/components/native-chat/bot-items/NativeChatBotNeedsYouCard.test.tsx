@@ -16,7 +16,10 @@ const host = vi.hoisted(
   (): {
     status: BotItemStatus
     waitingAsk?: string
-    byUid: Record<string, { status: BotItemStatus; waitingAsk?: string }>
+    byUid: Record<
+      string,
+      { status: BotItemStatus; waitingAsk?: string; lastEventId?: string; fail?: boolean }
+    >
     reads: { uid: string; page: unknown }[]
     // While set, each read waits here until the test lets it land.
     held: (() => void)[] | null
@@ -44,10 +47,16 @@ vi.mock('@/components/bots/items/use-bot-items', () => ({
     const entry = host.byUid[uid]
     const status = entry?.status ?? host.status
     const waitingAsk = entry ? entry.waitingAsk : host.waitingAsk
-    const lastEventId = `e${host.reads.length + 10}`
+    const lastEventId = entry?.lastEventId ?? `e${host.reads.length + 10}`
+    const fail = entry?.fail === true
     const shown = { item: readItem({ uid, status, waitingAsk, lastEventId }), events: [] }
     const held = host.held
-    return held ? new Promise((resolve) => held.push(() => resolve(shown))) : Promise.resolve(shown)
+    if (held) {
+      return new Promise((resolve, reject) =>
+        held.push(() => (fail ? reject(new Error('offline')) : resolve(shown)))
+      )
+    }
+    return fail ? Promise.reject(new Error('offline')) : Promise.resolve(shown)
   }
 }))
 
@@ -104,7 +113,7 @@ async function landHeldRead(): Promise<void> {
   await settle()
 }
 
-it('switches from plain Needs you (always-visible arrow) to status (hover-only arrow) once answered, with full-row click in both states', async () => {
+it('switches from plain Needs you (always-visible arrow) to muted Answered (hover-only arrow) once answered, never showing live item status', async () => {
   const uid = newItemUid()
   const openMock = vi.mocked(openBotItem)
   openMock.mockClear()
@@ -139,7 +148,8 @@ it('switches from plain Needs you (always-visible arrow) to status (hover-only a
   itemsNotice([uid])
   await settle()
   expect(queryByText('Needs you')).toBeNull()
-  expect(queryByText('In progress')).not.toBeNull()
+  expect(queryByText('Answered')).not.toBeNull()
+  expect(queryByText('In progress')).toBeNull()
   expect(container.textContent).toContain('Ship it?')
   const resolvedRow = container.querySelector<HTMLButtonElement>('[data-bot-needs-you]')
   expect(resolvedRow?.tagName).toBe('BUTTON')
@@ -162,7 +172,7 @@ it('follows the ask, not the status: a partly answered ask still waits, an older
     { wrapper: TooltipProvider }
   )
   // The Items tab's list read names no waiting ask, so the row waits for the host's own read.
-  expect(queryByText('In progress')).toBeNull()
+  expect(queryByText('Answered')).toBeNull()
   await settle()
   expect(queryByText('Needs you')).not.toBeNull()
 
@@ -201,7 +211,8 @@ it('decides by the status for a row whose note names no ask', async () => {
   itemsNotice([uid])
   await settle()
   expect(queryByText('Needs you')).toBeNull()
-  expect(queryByText('In progress')).not.toBeNull()
+  expect(queryByText('Answered')).not.toBeNull()
+  expect(queryByText('In progress')).toBeNull()
 })
 
 it('lands the newest read last: a notice during a read waits for it, then reads what came after', async () => {
@@ -227,7 +238,7 @@ it('lands the newest read last: a notice during a read waits for it, then reads 
   expect(readsOf(uid)).toEqual([{ newest: true }, { after: 'e11' }])
   await landHeldRead()
   expect(queryByText('Needs you')).toBeNull()
-  expect(queryByText('In progress')).not.toBeNull()
+  expect(queryByText('Answered')).not.toBeNull()
   expect(readsOf(uid)).toHaveLength(2)
 })
 
@@ -240,7 +251,7 @@ it('paints an answered ask from the last read when its row mounts again', async 
     wrapper: TooltipProvider
   })
   await settle()
-  expect(shown.queryByText('In progress')).not.toBeNull()
+  expect(shown.queryByText('Answered')).not.toBeNull()
   shown.unmount()
 
   host.held = []
@@ -248,7 +259,7 @@ it('paints an answered ask from the last read when its row mounts again', async 
     wrapper: TooltipProvider
   })
   expect(queryByText('Needs you')).toBeNull()
-  expect(queryByText('In progress')).not.toBeNull()
+  expect(queryByText('Answered')).not.toBeNull()
   // It still reads again, for any change while no row showed it, and only what came after.
   expect(readsOf(uid)).toEqual([{ newest: true }, { after: 'e11' }])
 })
@@ -385,4 +396,263 @@ it('reads only mounted asks in a 150-ask transcript, skips folded asks on unname
   )
   await settle()
   expect(host.reads.map((read) => read.uid)).toEqual([freshUid])
+})
+
+function makeAskMessage(id: string, uid: string, questionId?: string): NativeChatMessage {
+  return {
+    id,
+    role: 'system',
+    source: 'transcript',
+    timestamp: 1,
+    blocks: [],
+    botItemNote: {
+      noteId: id,
+      by: 'bot',
+      entries: [
+        {
+          uid,
+          number: 1,
+          title: `Item ${uid}`,
+          status: 'working',
+          event: 'commented',
+          text: `Question ${id}?`,
+          ...(questionId ? { question: { id: questionId, text: `Question ${id}?` } } : {})
+        },
+        {
+          uid,
+          number: 1,
+          title: `Item ${uid}`,
+          status: 'needs_you',
+          event: 'status',
+          from: 'working',
+          to: 'needs_you'
+        }
+      ]
+    }
+  }
+}
+
+it('does not resolve a newer ask from an older cached read, keeps it open on failed refresh, and resolves once a newer read lands', async () => {
+  const uid = newItemUid()
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  try {
+    host.byUid[uid] = { status: 'working', waitingAsk: undefined, lastEventId: 'e10' }
+
+    let resolvedIds: ReadonlySet<string> | undefined
+    function Harness({
+      rows,
+      visible
+    }: {
+      rows: readonly NativeChatMessage[]
+      visible: readonly { id: string; uid: string; questionId: string }[]
+    }) {
+      resolvedIds = useResolvedAskMessageIds(true, BOT, rows)
+      const openVisible = visible.filter((item) => !resolvedIds?.has(item.id))
+      return (
+        <NativeChatBotNeedsYouCards
+          items={openVisible.map(({ uid: itemUid, questionId }) => ({
+            uid: itemUid,
+            questionId,
+            question: `Question ${questionId}?`
+          }))}
+          ownerBotId={BOT.id}
+        />
+      )
+    }
+
+    const firstMsg = makeAskMessage('ask-e4', uid, 'e4')
+    const { queryByText, rerender } = render(
+      <Harness rows={[firstMsg]} visible={[{ id: 'ask-e4', uid, questionId: 'e4' }]} />,
+      { wrapper: TooltipProvider }
+    )
+    await settle()
+    expect(resolvedIds?.has('ask-e4')).toBe(true)
+
+    // Cache now holds e10 without waitingAsk; a newer ask e20 arrives while refresh fails.
+    const secondMsg = makeAskMessage('ask-e20', uid, 'e20')
+    host.byUid[uid] = { status: 'needs_you', waitingAsk: 'e20', lastEventId: 'e20', fail: true }
+    rerender(
+      <Harness
+        rows={[firstMsg, secondMsg]}
+        visible={[
+          { id: 'ask-e4', uid, questionId: 'e4' },
+          { id: 'ask-e20', uid, questionId: 'e20' }
+        ]}
+      />
+    )
+    await settle()
+    expect(resolvedIds?.has('ask-e4')).toBe(true)
+    expect(resolvedIds?.has('ask-e20')).toBe(false)
+    expect(queryByText('Needs you')).not.toBeNull()
+
+    // Once a read including e20 lands with an answer (e21), e20 resolves.
+    host.byUid[uid] = { status: 'working', waitingAsk: undefined, lastEventId: 'e21' }
+    itemsNotice([uid])
+    await settle()
+    expect(resolvedIds?.has('ask-e20')).toBe(true)
+
+    // A read with a superseding ask (e25) also resolves an ask it covers (e22), while e25 stays open.
+    const thirdMsg = makeAskMessage('ask-e22', uid, 'e22')
+    const fourthMsg = makeAskMessage('ask-e25', uid, 'e25')
+    host.byUid[uid] = { status: 'needs_you', waitingAsk: 'e25', lastEventId: 'e25' }
+    rerender(
+      <Harness
+        rows={[firstMsg, secondMsg, thirdMsg, fourthMsg]}
+        visible={[
+          { id: 'ask-e4', uid, questionId: 'e4' },
+          { id: 'ask-e20', uid, questionId: 'e20' },
+          { id: 'ask-e22', uid, questionId: 'e22' },
+          { id: 'ask-e25', uid, questionId: 'e25' }
+        ]}
+      />
+    )
+    await settle()
+    expect(resolvedIds?.has('ask-e22')).toBe(true)
+    expect(resolvedIds?.has('ask-e25')).toBe(false)
+  } finally {
+    warn.mockRestore()
+  }
+})
+
+it('unfolds a folded legacy ask when its item returns to needs_you on a named notice, without reading untouched historical asks', async () => {
+  const uid = newItemUid()
+  const untouchedUid = newItemUid()
+  host.byUid[uid] = { status: 'working', waitingAsk: undefined, lastEventId: 'e10' }
+  host.byUid[untouchedUid] = { status: 'working', waitingAsk: undefined, lastEventId: 'e10' }
+
+  const rows = [makeAskMessage('legacy-old', untouchedUid), makeAskMessage('legacy-1', uid)]
+  let resolvedIds: ReadonlySet<string> | undefined
+  function Harness() {
+    resolvedIds = useResolvedAskMessageIds(true, BOT, rows)
+    const open = !resolvedIds?.has('legacy-1')
+    return (
+      <NativeChatBotNeedsYouCards
+        items={open ? [{ uid, question: 'Question legacy-1?' }] : []}
+        ownerBotId={BOT.id}
+      />
+    )
+  }
+
+  const { queryByText } = render(<Harness />, { wrapper: TooltipProvider })
+  await settle()
+  // Only the mounted legacy ask was read; once answered it folds and unmounts its card.
+  expect(host.reads.map((read) => read.uid)).toEqual([uid])
+  expect(resolvedIds?.has('legacy-1')).toBe(true)
+  expect(queryByText('Needs you')).toBeNull()
+
+  // Named notice while still resolved keeps it folded without reading untouched historical asks.
+  host.reads = []
+  host.byUid[uid] = { status: 'done', waitingAsk: undefined, lastEventId: 'e11' }
+  itemsNotice([uid])
+  await settle()
+  expect(host.reads.map((read) => read.uid)).toEqual([uid])
+  expect(resolvedIds?.has('legacy-1')).toBe(true)
+
+  // Moving the folded legacy item back to needs_you returns it to standalone presentation.
+  host.reads = []
+  host.byUid[uid] = { status: 'needs_you', waitingAsk: undefined, lastEventId: 'e12' }
+  itemsNotice([uid])
+  await settle()
+  expect(host.reads.map((read) => read.uid)).toEqual([uid])
+  expect(resolvedIds?.has('legacy-1') ?? false).toBe(false)
+  expect(queryByText('Needs you')).not.toBeNull()
+})
+
+it('re-folds an offscreen legacy ask when answered after an offscreen unfold on named notices without reading untouched asks', async () => {
+  const uid = newItemUid()
+  const untouchedUid = newItemUid()
+  host.byUid[uid] = { status: 'working', waitingAsk: undefined, lastEventId: 'e10' }
+  host.byUid[untouchedUid] = { status: 'working', waitingAsk: undefined, lastEventId: 'e10' }
+
+  const rows = [makeAskMessage('legacy-old', untouchedUid), makeAskMessage('legacy-1', uid)]
+  let resolvedIds: ReadonlySet<string> | undefined
+  function Harness({ inViewport }: { inViewport: boolean }) {
+    resolvedIds = useResolvedAskMessageIds(true, BOT, rows)
+    const open = inViewport && !resolvedIds?.has('legacy-1')
+    return (
+      <NativeChatBotNeedsYouCards
+        items={open ? [{ uid, question: 'Question legacy-1?' }] : []}
+        ownerBotId={BOT.id}
+      />
+    )
+  }
+
+  // First mount in viewport so legacy-1 reads and folds, then scroll it offscreen.
+  const { rerender } = render(<Harness inViewport />, { wrapper: TooltipProvider })
+  await settle()
+  expect(resolvedIds?.has('legacy-1')).toBe(true)
+  rerender(<Harness inViewport={false} />)
+
+  // Notice 1 moves the offscreen legacy item back to needs_you (unfolds without mounting its card).
+  host.reads = []
+  host.byUid[uid] = { status: 'needs_you', waitingAsk: undefined, lastEventId: 'e11' }
+  itemsNotice([uid])
+  await settle()
+  expect(host.reads.map((read) => read.uid)).toEqual([uid])
+  expect(resolvedIds?.has('legacy-1') ?? false).toBe(false)
+
+  // Notice 2 answers it while still offscreen: it must refresh and re-fold without touching historical asks.
+  host.reads = []
+  host.byUid[uid] = { status: 'working', waitingAsk: undefined, lastEventId: 'e12' }
+  itemsNotice([uid])
+  await settle()
+  expect(host.reads.map((read) => read.uid)).toEqual([uid])
+  expect(resolvedIds?.has('legacy-1')).toBe(true)
+})
+
+it('reads only shown legacy items on an unscoped notice, marks unshown ones stale until shown again, and still reads scoped notices', async () => {
+  const uids = Array.from({ length: 20 }, () => newItemUid())
+  const shownUids = uids.slice(0, 3)
+  const unshownUids = uids.slice(3)
+  const remountUid = unshownUids[0]!
+  const scopedUid = unshownUids[1]!
+
+  for (const uid of shownUids) {
+    host.byUid[uid] = { status: 'needs_you', waitingAsk: undefined, lastEventId: 'e10' }
+  }
+  for (const uid of unshownUids) {
+    host.byUid[uid] = { status: 'working', waitingAsk: undefined, lastEventId: 'e10' }
+  }
+
+  const rows = uids.map((uid, index) => makeAskMessage(`legacy-burst-${index}`, uid))
+  let resolvedIds: ReadonlySet<string> | undefined
+  function Harness({ visibleUids }: { visibleUids: readonly string[] }) {
+    resolvedIds = useResolvedAskMessageIds(true, BOT, rows)
+    return (
+      <NativeChatBotNeedsYouCards
+        items={visibleUids.map((uid) => ({ uid, question: `Question ${uid}?` }))}
+        ownerBotId={BOT.id}
+      />
+    )
+  }
+
+  // All 20 legacy items are read this session, then only 3 stay shown while 17 remain watched but unshown.
+  const { rerender } = render(<Harness visibleUids={uids} />, { wrapper: TooltipProvider })
+  await settle()
+  expect(host.reads).toHaveLength(20)
+  rerender(<Harness visibleUids={shownUids} />)
+  expect(resolvedIds?.has('legacy-burst-3')).toBe(true)
+  expect(resolvedIds?.has('legacy-burst-4')).toBe(true)
+
+  // Unscoped notice reads only the 3 currently shown items and marks the 17 unshown ones stale.
+  host.reads = []
+  host.byUid[remountUid] = { status: 'needs_you', waitingAsk: undefined, lastEventId: 'e11' }
+  host.byUid[scopedUid] = { status: 'needs_you', waitingAsk: undefined, lastEventId: 'e11' }
+  act(() => emitBotsChangedWindowEvent('local', { kinds: ['items'] }))
+  await settle()
+  expect(host.reads.map((read) => read.uid)).toEqual(shownUids)
+
+  // Showing a stale unshown legacy item again reads it and picks up its updated status.
+  host.reads = []
+  rerender(<Harness visibleUids={[...shownUids, remountUid]} />)
+  await settle()
+  expect(host.reads).toEqual([{ uid: remountUid, page: { after: 'e10' } }])
+  expect(resolvedIds?.has('legacy-burst-3') ?? false).toBe(false)
+
+  // A scoped notice for another unshown legacy item still reads it immediately.
+  host.reads = []
+  itemsNotice([scopedUid])
+  await settle()
+  expect(host.reads).toEqual([{ uid: scopedUid, page: { after: 'e10' } }])
+  expect(resolvedIds?.has('legacy-burst-4') ?? false).toBe(false)
 })

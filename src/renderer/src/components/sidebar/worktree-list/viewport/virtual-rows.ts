@@ -145,21 +145,28 @@ export type ActiveStickyIndexes = {
 
 // Why: a scroll-driven animation (main.css) pushes the pinned header out on the compositor, with no per-scroll JS or React render.
 export function getStickyHeaderRowProps(
+  item: Pick<VirtualItem, 'start' | 'size'>,
   pinned: boolean,
-  start: number,
   push: StickyPushRange | null
-): { style?: CSSProperties; 'data-worktree-sticky-push'?: '' } {
+): Record<`data-worktree-virtual-row-${'start' | 'size'}`, number> & {
+  style?: CSSProperties
+  'data-worktree-sticky-push'?: ''
+} {
+  const slot = {
+    'data-worktree-virtual-row-start': item.start,
+    'data-worktree-virtual-row-size': item.size
+  }
   if (!pinned) {
-    return { style: { transform: getVirtualRowTransform(start) } }
+    return { ...slot, style: { transform: getVirtualRowTransform(item.start) } }
   }
   if (!push) {
-    return {}
+    return slot
   }
   const style: CSSProperties & Record<`--${string}`, string> = {
     '--worktree-sticky-push-range': `${push.start}px ${push.end}px`,
     '--worktree-sticky-push': `${push.start - push.end}px`
   }
-  return { style, 'data-worktree-sticky-push': '' }
+  return { ...slot, style, 'data-worktree-sticky-push': '' }
 }
 
 function getHostStickyIndexes(rows: readonly RenderRow[], sticky: readonly number[]): number[] {
@@ -174,8 +181,17 @@ export function getActiveStickyIndexesForScroll(args: {
   stickyHeaderIndexes: readonly number[]
   virtualItems: readonly VirtualItem[]
 }): ActiveStickyIndexes {
+  if (args.stickyHeaderIndexes.length === 0) {
+    return { hostIndex: null, groupIndex: null, hostPush: null, groupPush: null }
+  }
   const hostIndexes = getHostStickyIndexes(args.rows, args.stickyHeaderIndexes)
-  const virtualItemsByIndex = new Map(args.virtualItems.map((item) => [item.index, item]))
+  const virtualItemsByIndex = new Map<number, VirtualItem>()
+  for (const item of args.virtualItems) {
+    const row = args.rows[item.index]
+    if (row?.type === 'host-header' || row?.type === 'header') {
+      virtualItemsByIndex.set(item.index, item)
+    }
+  }
 
   const resolveWithHandoff = (
     candidates: readonly number[],
@@ -291,29 +307,24 @@ export function extractWorktreeVirtualRowIndexes(args: {
   stickyHeaderIndexes: readonly number[]
   rows?: readonly RenderRow[]
 }): number[] {
-  const activeStickyHeaderIndex = getActiveStickyHeaderIndex(
-    args.stickyHeaderIndexes,
-    args.range.startIndex
-  )
-  if (activeStickyHeaderIndex === null) {
+  const active = getActiveStickyHeaderIndex(args.stickyHeaderIndexes, args.range.startIndex)
+  if (active === null) {
     return defaultRangeExtractor(args.range)
   }
 
-  const previousStickyHeaderIndex = getPreviousStickyHeaderIndex(
-    args.stickyHeaderIndexes,
-    activeStickyHeaderIndex
-  )
+  const previous = getPreviousStickyHeaderIndex(args.stickyHeaderIndexes, active)
   // Keep the pinned host mounted even when it is far above the visible group range.
   const hostIndexes = args.rows ? getHostStickyIndexes(args.rows, args.stickyHeaderIndexes) : []
-  const activeHostIndex = getActiveStickyHeaderIndex(hostIndexes, args.range.startIndex)
-  return Array.from(
-    new Set([
-      activeStickyHeaderIndex,
-      ...(previousStickyHeaderIndex === null ? [] : [previousStickyHeaderIndex]),
-      ...(activeHostIndex === null ? [] : [activeHostIndex]),
-      ...defaultRangeExtractor(args.range)
-    ])
-  ).sort((a, b) => a - b)
+  const host = getActiveStickyHeaderIndex(hostIndexes, args.range.startIndex)
+  const indexes = defaultRangeExtractor(args.range)
+  const missing: number[] = []
+  // The host is either one of the two sticky headers or earlier than both.
+  for (const index of [active, previous, host]) {
+    if (index !== null && index < (missing[0] ?? indexes[0] ?? Number.POSITIVE_INFINITY)) {
+      missing.unshift(index)
+    }
+  }
+  return missing.length === 0 ? indexes : missing.concat(indexes)
 }
 
 export function getActiveStickyHeaderIndexForScroll(args: {
@@ -328,12 +339,8 @@ export function getActiveStickyHeaderIndexForScroll(args: {
   }
 
   const candidate = args.virtualItems.find((item) => item.index === candidateIndex)
-  if (!candidate) {
-    return candidateIndex
-  }
-
   // Pin as the header reaches the top; waiting for its spacer would leave the previous header covering it.
-  if (args.scrollOffset >= candidate.start) {
+  if (!candidate || args.scrollOffset >= candidate.start) {
     return candidateIndex
   }
 
