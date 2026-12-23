@@ -11633,7 +11633,7 @@
         },
         "PrivacyPane": {
           "requireOsBackedTitle": "Require OS-backed protection for credentials",
-          "requireOsBackedDescription": "On this desktop host, refuse to save integration tokens and provider API keys unless an OS keychain can seal them. Existing credentials stay unchanged when a save is refused. Remote orcad/server hosts are not covered.",
+          "requireOsBackedDescription": "On this desktop, refuse to save these unless an OS keychain can seal them: Linear, Jira, Bitbucket, Google, Telegram and Lark credentials, and DeepSeek, MiniMax, OpenCode Go, Composio and OpenAI-compatible speech API keys. Existing values stay unchanged when a save is refused. Not covered: other secrets, including the ZCode plan key, OpenAI speech key, Antigravity chat key and session cookies, and remote orcad/server hosts.",
           "36e0e2e63b": "environment variable. Unset it and restart to re-enable.",
           "79a0f3c16c": "Telemetry is disabled by the",
           "e3970bbbf5": "Telemetry is disabled because a CI environment variable is set. Unset it and restart.",
@@ -13881,7 +13881,7 @@
           "search": {
             "3922051573": "data",
             "requireOsBackedTitle": "Require OS-backed protection for credentials",
-            "requireOsBackedDescription": "Refuse to save credentials unless an OS keychain can seal them.",
+            "requireOsBackedDescription": "Refuse to save some integration tokens and API keys unless an OS keychain can seal them.",
             "requireOsBackedKeywordKeychain": "keychain",
             "requireOsBackedKeywordCredential": "credential",
             "requireOsBackedKeywordEncryption": "encryption",

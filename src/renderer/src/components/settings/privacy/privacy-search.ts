@@ -55,7 +55,7 @@ export const getPrivacyPaneSearchEntries = createLocalizedCatalog(() => [
     ),
     description: translate(
       'auto.components.settings.privacy.search.requireOsBackedDescription',
-      'Refuse to save credentials unless an OS keychain can seal them.'
+      'Refuse to save some integration tokens and API keys unless an OS keychain can seal them.'
     ),
     keywords: [
       ...translateSearchKeyword(

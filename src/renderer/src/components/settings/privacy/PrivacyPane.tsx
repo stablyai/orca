@@ -150,7 +150,7 @@ export function PrivacyPane({ settings }: PrivacyPaneProps): React.JSX.Element {
           <p className="text-xs text-muted-foreground">
             {t(
               'auto.components.settings.PrivacyPane.requireOsBackedDescription',
-              'On this desktop host, refuse to save integration tokens and provider API keys unless an OS keychain can seal them. Existing credentials stay unchanged when a save is refused. Remote orcad/server hosts are not covered.'
+              'On this desktop, refuse to save these unless an OS keychain can seal them: Linear, Jira, Bitbucket, Google, Telegram and Lark credentials, and DeepSeek, MiniMax, OpenCode Go, Composio and OpenAI-compatible speech API keys. Existing values stay unchanged when a save is refused. Not covered: other secrets, including the ZCode plan key, OpenAI speech key, Antigravity chat key and session cookies, and remote orcad/server hosts.'
             )}
           </p>
         </div>

@@ -303,8 +303,11 @@ export function createEncryptedApiKeyFileStore({
 
   async function clear(): Promise<void> {
     cachedApiKey = null
-    await rm(getApiKeyPath(), { force: true })
-    await rm(getProvenancePath(), { force: true })
+    // Same lock as saves, so another process's save can't land between the two removals.
+    await withCrossProcessSaveLock(getApiKeyPath(), getOrcaDir(), async () => {
+      await rm(getApiKeyPath(), { force: true })
+      await rm(getProvenancePath(), { force: true })
+    })
   }
 
   return {

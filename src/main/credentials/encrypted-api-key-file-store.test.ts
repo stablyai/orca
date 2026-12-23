@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import type * as Os from 'node:os'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -20,6 +20,7 @@ vi.mock('node:os', async (importOriginal) => {
 })
 
 import { createEncryptedApiKeyFileStore } from './encrypted-api-key-file-store'
+import { lock as acquireFileLock } from '../../shared/filesystem/file-lock'
 import * as httpClient from '../network/http-client'
 import { startDeepSeekUsageFetch } from '../rate-limits/service/service-deepseek-usage-fetch'
 import type { ProviderRateLimits } from '../../shared/agent-usage/rate-limits/rate-limit-types'
@@ -404,5 +405,23 @@ describe('createEncryptedApiKeyFileStore cross-process invalidation', () => {
     // The legacy kind also keeps the pre-PR overwrite guard meaningful: encrypted envelopes
     // this host cannot decrypt classify sealed-elsewhere (covered by the readability suites).
     warnSpy.mockRestore()
+  })
+
+  it('waits for another process’s save before clearing', async () => {
+    const store = createStoreInstance()
+    await store.save('fixture-key-locked-001')
+    const { path } = store.envelopeFile()
+    const release = await acquireFileLock(path)
+    let cleared = false
+    const clearing = store.clear().then(() => {
+      cleared = true
+    })
+    // Longer than an unlocked clear takes; the held lock is the other process mid-save.
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(cleared).toBe(false)
+    expect(existsSync(path)).toBe(true)
+    await release()
+    await clearing
+    expect(existsSync(path)).toBe(false)
   })
 })
