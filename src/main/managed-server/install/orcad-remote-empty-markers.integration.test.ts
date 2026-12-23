@@ -188,6 +188,29 @@ describeOnPosix('PID marker writes', () => {
     }
   })
 
+  // A slot that never claims the setting would pass it on to every user shell.
+  it.each([
+    ['a slot that claims it', 'ORCA_HOST_MALLOC_TUNABLES', '', 'glibc.malloc.mmap_threshold=16384'],
+    ['an older slot', 'no claim', '', ''],
+    ['a host with its own value', 'ORCA_HOST_MALLOC_TUNABLES', 'glibc.malloc.perturb=1', '']
+  ])('a nohup launch sets host malloc tunables only for %s', async (_kind, daemon, own, marker) => {
+    writeFileSync(join(versionDir, 'daemon-entry.js'), daemon)
+    const command = launch(
+      'nohup',
+      "const { GLIBC_TUNABLES: g = '', ORCA_HOST_MALLOC_TUNABLES: m = '' } = process.env; console.log(`${g}|${m}|end`)"
+    )
+    const { GLIBC_TUNABLES: _inherited, ...env } = process.env
+    execFileSync('/bin/sh', ['-c', command], {
+      stdio: 'ignore',
+      env: own ? { ...env, GLIBC_TUNABLES: own } : env
+    })
+    await expect
+      .poll(() => readFileSync(join(versionDir, ORCAD_READINESS_FILENAME), 'utf8').trim(), {
+        timeout: 10_000
+      })
+      .toBe(`${own || marker}|${marker}|end`)
+  })
+
   // A duplicate launch while a slot process is already live must preserve its PID and readiness (#59592).
   it('a duplicate launch preserves a live incumbent PID and readiness markers', async () => {
     const command = launch(

@@ -36,6 +36,7 @@ import {
   orcadServeArgs,
   type ServeOrcaAppArgs
 } from '../../../../shared/remote-runtime/serve-supervisor/orcad-serve-argv'
+import { hostMallocTunablesSpawnEnv } from '../../../../main/memory/host-malloc-tunables'
 import { ORCA_SERVE_APPIMAGE_ENV } from '../../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import { SPEECH_RECOGNIZER_DIR_ENV } from '../../../../shared/speech/native-recognizer/speech-recognizer-package'
 import {
@@ -130,6 +131,8 @@ export function orcadServeProcessSpec(
 ): ProcessSpec {
   const env: NodeJS.ProcessEnv = {
     ...baseEnv,
+    // A standalone (Bun) server does not use glibc malloc.
+    ...(selection.entry ? hostMallocTunablesSpawnEnv(baseEnv) : {}),
     // The desktop's profile: its instance lock makes the two refuse each other.
     ORCA_USER_DATA: userDataPath,
     ORCA_VERSION: selection.version,

@@ -1,8 +1,8 @@
 /**
- * glibc keeps the ~70 MB V8 frees after compiling orcad's bundle stranded in its main arena; serving
- * allocations of 16 KB and up from mmap returns them (WSL host orcad 232 -> 192 MB, daemon 79 -> 71 MB
- * at idle, flood throughput unchanged). glibc reads GLIBC_TUNABLES only at exec, so the launch sets it
- * and each host process removes it at once: shells, agents and git must keep the user's malloc.
+ * glibc keeps what V8 frees (a compiled bundle, every ended worker) stranded in its arenas; serving
+ * allocations of 16 KB and up from mmap returns it. glibc reads GLIBC_TUNABLES only at exec, so the
+ * launch sets it and each host process removes it at once: shells, agents and git must keep the
+ * user's malloc.
  */
 import type { OrcadLaunchEnvEntry } from '../managed-server/install/orcad-host-transport'
 
@@ -23,6 +23,27 @@ export function hostMallocTunablesLaunchEnv(): OrcadLaunchEnvEntry[] {
 
 export function rememberDaemonMallocTunables(value: string): void {
   claimed = value
+}
+
+/**
+ * For a POSIX launch of the slot at `$orcad_sd`. Only one whose daemon bundle claims the marker gets
+ * it; an older one would leak it to user shells.
+ */
+export const EXPORT_HOST_MALLOC_TUNABLES_SH =
+  `{ [ -n "\${${GLIBC_TUNABLES_ENV}:-}" ] || ! grep -qF ${HOST_MALLOC_TUNABLES_ENV} "$orcad_sd/daemon-entry.js" 2>/dev/null || ` +
+  `export ${GLIBC_TUNABLES_ENV}=${HOST_MALLOC_TUNABLES} ${HOST_MALLOC_TUNABLES_ENV}=${HOST_MALLOC_TUNABLES}; }`
+
+/** For a server spawned with this env directly; empty when the user set their own GLIBC_TUNABLES. */
+export function hostMallocTunablesSpawnEnv(
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform = process.platform
+): Record<string, string> {
+  return platform !== 'linux' || env[GLIBC_TUNABLES_ENV]
+    ? {}
+    : {
+        [GLIBC_TUNABLES_ENV]: HOST_MALLOC_TUNABLES,
+        [HOST_MALLOC_TUNABLES_ENV]: HOST_MALLOC_TUNABLES
+      }
 }
 
 /** Only the daemon, another host process, inherits what this one claimed. */

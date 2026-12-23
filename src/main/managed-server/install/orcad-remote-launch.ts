@@ -47,6 +47,7 @@ import {
   ORCAD_E2E_IDLE_TIMEOUT_ENV,
   readOrcadE2EIdleTimeoutMs
 } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-exit'
+import { EXPORT_HOST_MALLOC_TUNABLES_SH } from '../../memory/host-malloc-tunables'
 import { ORCAD_MANAGED_ACTIVATION_ROOT_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
 
 export type OrcadLaunchSpec = {
@@ -142,6 +143,7 @@ export function orcadLaunchCommand(
           // Open redirects under 077 before restoring daemon login umask; child clears pre:flock while holding FD 9, then closes FD 9 before exec.
           `{ trap - EXIT INT TERM && orcad_fin_boot && exec 9>&- && umask "$orcad_login_umask" && ${PRESERVE_STRIPPED_BUN_CA_POLICY_SH} && unset BUN_BE_BUN BUN_OPTIONS &&`,
           ...authSock.exportEnv,
+          ...(host.os === 'linux' ? [`${EXPORT_HOST_MALLOC_TUNABLES_SH} &&`] : []),
           ...launchEnv,
           // exec keeps $! equal to runtime PID; in-place launcher loading also preserves older clients’ argv checks.
           'exec nohup "$orcad_runtime" $orcad_runtime_flags $orcad_launch_v8_flags ${orcad_launch_entry:+"$orcad_launch_entry"}',
