@@ -91,7 +91,7 @@ export const OrcadTerminalCensusParamsSchema = lazyZodSchema(() =>
     admissionFenceId: z.uuid().optional(),
     /** Before restart, release unused finished automation terminals; older servers ignore this optional request. */
     releaseFinishedAutomationTerminals: z.literal(true).optional(),
-    /** Preview chat safety first, then release idle providers only under the final admission fence. */
+    /** Inspect chat safety without detaching providers, including during the fenced recount. */
     assessChatRestart: z.literal(true).optional(),
     /** Fence new terminals before the final census/stop; 0 reopens. Older servers ignore this optional request. */
     closeAdmissionForMs: z

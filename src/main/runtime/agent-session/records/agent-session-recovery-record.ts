@@ -4,7 +4,23 @@ import {
   readAutomaticReservationLedger
 } from './agent-session-recovery-automatic-ledger'
 import { normalizeState, shouldReplaceMarker } from './agent-session-recovery-capsule-entries'
-import { readRecoveryCapsuleState } from './agent-session-recovery-capsule-file'
+import {
+  readRecoveryCapsuleState,
+  serializeRecoveryCapsule,
+  writeRecoveryFileDurable
+} from './agent-session-recovery-capsule-file'
+
+export async function recordConfirmedInterruptions(
+  filePath: string,
+  markers: readonly AgentSessionResumeMarker[],
+  now: number
+): Promise<void> {
+  const { records, dismissedAt } = await prepareRecoveryRecord(filePath, markers, now)
+  const serialized = serializeRecoveryCapsule(records, now, dismissedAt)
+  // Retry the same bytes under the same lock. Replaying after unlock could revive a spent offer.
+  const write = () => writeRecoveryFileDurable(filePath, serialized)
+  await write().catch(write)
+}
 
 export async function prepareRecoveryRecord(
   filePath: string,

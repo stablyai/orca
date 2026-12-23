@@ -23,7 +23,7 @@ import {
 } from './structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 
-it('releases only confirmed idle agents and preserves a send arriving during the update check', async () => {
+it('keeps idle agents attached and cancels a fenced stop when the provider wakes', async () => {
   let confirm = async (): Promise<AgentSessionIdleConfirmation> => 'idle'
   const rig = await createQueuedMessageTestRig({
     wrapAdapter: (adapter) => ({ ...adapter, confirmIdle: () => confirm() })
@@ -67,8 +67,30 @@ it('releases only confirmed idle agents and preserves a send arriving during the
     await eventually(async () =>
       expect(await host.assessUpdateChats()).toEqual({ blockedIds: [], needsRelay: false })
     )
-    expect(await host.assessUpdateChats(() => true)).toEqual({ blockedIds: [], needsRelay: false })
-    expect(host.chatSessionCount()).toBe(0)
+    const admission = new TerminalUpdateAdmission()
+    const census = await admission.closeAndCount(
+      { durationMs: 60_000, fenceId: 'update' },
+      async (stillFenced, recheck) => {
+        const assessment = await host.assessUpdateChats(stillFenced)
+        if (assessment.recheckIdle) {
+          recheck(assessment.recheckIdle)
+        }
+        return assessment.blockedIds
+      }
+    )
+    expect(census).toMatchObject({ settled: true, value: [] })
+    expect(host.chatSessionCount()).toBe(1)
+    expect(admission.ownsFence('update', census.closedUntil)).toBe(true)
+    rig
+      .providerEvents()
+      .appendItem(
+        { provider: 'codex', threadId: THREAD, turnId: 'wakeup', ordinal: 1 },
+        { kind: 'turn', turnId: 'wakeup', startedAt: HOST_TEST_NOW, state: 'running' },
+        { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+      )
+    await host.flushStreamedEvents(SESSION)
+    expect(admission.ownsFence('update', census.closedUntil)).toBe(false)
+    expect(host.chatSessionCount()).toBe(1)
   } finally {
     await rig.dispose()
   }

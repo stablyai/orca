@@ -42,6 +42,7 @@ export async function isDaemonSessionProvenLive(
 export class TerminalUpdateAdmission {
   private closedUntilMs = 0
   private fenceId: string | undefined
+  private checkBeforeStop: (() => boolean) | undefined
   private heldUntilExit = false
   private closeLeases = 0
   private spawnsInFlight = 0
@@ -62,12 +63,20 @@ export class TerminalUpdateAdmission {
       return 0
     }
     this.fenceId = durationMs > 0 ? fenceId : undefined
+    this.checkBeforeStop = undefined
     this.closedUntilMs = durationMs > 0 ? this.now() + durationMs : 0
     return this.closedUntilMs
   }
 
   ownsFence(id: string, deadline: number): boolean {
-    return this.fenceId === id && this.closedUntilMs === deadline && deadline > this.now()
+    if (this.fenceId !== id || this.closedUntilMs !== deadline || deadline <= this.now()) {
+      return false
+    }
+    try {
+      return this.checkBeforeStop?.() ?? true
+    } catch {
+      return false
+    }
   }
 
   isClosed(): boolean {
@@ -76,6 +85,7 @@ export class TerminalUpdateAdmission {
     }
     // Once admission reopens, a clock adjustment cannot make its old census valid again.
     this.fenceId = undefined
+    this.checkBeforeStop = undefined
     return false
   }
 
@@ -161,7 +171,10 @@ export class TerminalUpdateAdmission {
   /** Closes admission, waits for pre-close spawns to settle, then runs `count`. */
   async closeAndCount<T>(
     mode: { durationMs: number; fenceId?: string } | { lease: true; signal?: AbortSignal },
-    count: (stillFenced: () => boolean) => Promise<T>
+    count: (
+      stillFenced: () => boolean,
+      recheckBeforeStop: (check: () => boolean) => void
+    ) => Promise<T>
   ) {
     const signal = 'lease' in mode ? mode.signal : undefined
     signal?.throwIfAborted()
@@ -188,10 +201,20 @@ export class TerminalUpdateAdmission {
       if (lostFence()) {
         return { settled: false as const, closedUntil }
       }
-      const value = await count(() => 'lease' in mode || (mode.durationMs > 0 && !lostFence()))
-      return lostFence()
-        ? { settled: false as const, closedUntil }
-        : { settled: true as const, value, closedUntil, release }
+      let guard: (() => boolean) | undefined
+      const value = await count(
+        () => 'lease' in mode || (mode.durationMs > 0 && !lostFence()),
+        (check) => {
+          guard = check
+        }
+      )
+      if (lostFence()) {
+        return { settled: false as const, closedUntil }
+      }
+      if ('fenceId' in mode && mode.fenceId && mode.durationMs > 0) {
+        this.checkBeforeStop = guard
+      }
+      return { settled: true as const, value, closedUntil, release }
     } catch (error) {
       release()
       throw error

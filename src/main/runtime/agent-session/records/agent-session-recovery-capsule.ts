@@ -29,7 +29,10 @@ import {
   readRecoveryCapsuleState,
   writeRecoveryFileDurable
 } from './agent-session-recovery-capsule-file'
-import { prepareRecoveryRecord } from './agent-session-recovery-record'
+import {
+  prepareRecoveryRecord,
+  recordConfirmedInterruptions
+} from './agent-session-recovery-record'
 
 export const AGENT_SESSION_RECOVERY_CAPSULE_FILE = 'agent-session-recovery.json'
 
@@ -59,10 +62,7 @@ export class AgentSessionRecoveryCapsule {
 
   /** Adds fresh teardown witnesses while preserving an action already in progress. */
   record(markers: readonly AgentSessionResumeMarker[], now: number): Promise<void> {
-    return this.withLock(async () => {
-      const { records, dismissedAt } = await prepareRecoveryRecord(this.filePath, markers, now)
-      await this.publish(records, now, dismissedAt)
-    })
+    return this.withLock(() => recordConfirmedInterruptions(this.filePath, markers, now))
   }
 
   /** Only a fenced update probes storage. Offers stay private until quit confirms child exit. */

@@ -17,12 +17,12 @@ type UpdateHost = Pick<
 type Check = () => boolean
 type RestartCheck = { marker: AgentSessionResumeMarker; current: Check }
 
-/** Only the fenced recount may retire an idle direct agent. A kept agent stays attached until quit. */
+/** Keep every agent attached until quit, including when the desktop cancels after the recount. */
 export async function assessUpdateChats(
   host: UpdateHost,
-  releaseIdle?: Check,
+  stillFenced?: Check,
   allowRestartResume = false
-): Promise<{ blockedIds: string[]; needsRelay: boolean }> {
+): Promise<{ blockedIds: string[]; needsRelay: boolean; recheckIdle?: Check }> {
   const { sessions, runtimeState, lifetime, tasks, deps, clientDelivery } = host
   const safe = new Map<string, Check>()
   const restart = new Map<string, RestartCheck>()
@@ -44,7 +44,6 @@ export async function assessUpdateChats(
         return
       }
       const current = () =>
-        (!releaseIdle || releaseIdle()) &&
         sessions.get(id) === session &&
         queue.revision() === revision &&
         session.child === child &&
@@ -66,7 +65,7 @@ export async function assessUpdateChats(
           unchanged() &&
           !runtimeState.hasPendingIngress(id) &&
           !deps.adapter.liveTurnId?.(id),
-        releaseIdle ? 'idle-release' : (stillIdle) => safe.set(id, stillIdle)
+        (stillIdle) => safe.set(id, stillIdle)
       )
       if (idle || !allowRestartResume || !deps.recoveryCapsule || !current()) {
         return
@@ -97,8 +96,10 @@ export async function assessUpdateChats(
       }
     })
   )
+  // Only idle agents must stay completely quiet. A resumable turn can keep streaming.
+  const idleChecks = stillFenced ? [...safe.values()] : []
   if (restart.size) {
-    await checkRestartCandidates(host, restart, safe, releaseIdle)
+    await checkRestartCandidates(host, restart, safe, stillFenced)
   }
 
   // A child may have started, changed generation or lost its relay during another chat's check.
@@ -116,12 +117,18 @@ export async function assessUpdateChats(
     if (
       runtimeState.hasDeliveryWork(id) ||
       runtimeState.hasPendingIngress(id) ||
-      (child && !safe.get(id)?.())
+      (child && ((stillFenced && !stillFenced()) || !safe.get(id)?.()))
     ) {
       blocked.add(id)
     }
   }
-  return { blockedIds: [...blocked], needsRelay }
+  return {
+    blockedIds: [...blocked],
+    needsRelay,
+    ...(idleChecks.length && !blocked.size
+      ? { recheckIdle: () => idleChecks.every((check) => check()) }
+      : {})
+  }
 }
 
 async function restartMarker(

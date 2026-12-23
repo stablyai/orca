@@ -161,8 +161,8 @@ export class StructuredAgentSessionHost {
     ])
   ]
   chatSessionCount = (): number => this.runtimeState.startFlights.countWith(this.loadedSessionIds())
-  assessUpdateChats = (releaseIdle?: () => boolean, allowRestartResume?: boolean) =>
-    assessUpdateChats(this.collaborators(), releaseIdle, allowRestartResume)
+  assessUpdateChats = (stillFenced?: () => boolean, allowRestartResume?: boolean) =>
+    assessUpdateChats(this.collaborators(), stillFenced, allowRestartResume)
   private readonly contexts = createStructuredAgentSessionHostContexts(() => ({
     deps: this.deps,
     tasks: this.tasks,

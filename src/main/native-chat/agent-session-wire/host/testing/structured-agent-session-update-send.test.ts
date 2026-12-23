@@ -58,7 +58,8 @@ it('keeps a send retryable when the update fence closes before its first journal
     await eventually(async () =>
       expect(await host.assessUpdateChats()).toEqual({ blockedIds: [], needsRelay: false })
     )
-    expect(await host.assessUpdateChats(() => true)).toEqual({ blockedIds: [], needsRelay: false })
+    const assessment = await host.assessUpdateChats(() => true)
+    expect(assessment.recheckIdle?.()).toBe(true)
     const message = restTestSend('Continue the review')
     const blocked = await host.send(QUEUED_RIG_CALLER, {
       ...message,
@@ -70,6 +71,7 @@ it('keeps a send retryable when the update fence closes before its first journal
     expect(await rig.submission(message.envelope.clientOperationId)).toBeUndefined()
     admission.close(0)
     expect(await host.send(QUEUED_RIG_CALLER, message)).toMatchObject({ ok: true, replayed: false })
+    expect(assessment.recheckIdle?.()).toBe(false)
     admission.close(60_000)
     expect(await host.send(QUEUED_RIG_CALLER, message)).toMatchObject({ ok: true, replayed: true })
   } finally {

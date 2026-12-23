@@ -149,12 +149,12 @@ export class StructuredAgentSessionIdleSweep {
     }
   }
 
-  /** Check a specific child regardless of idle expiry. A new send preempts retirement. */
+  /** Updates only inspect the child. History refresh may retire it after revalidation. */
   retireIdleChild = async (
     tasks: StructuredAgentSessionTaskQueue,
     id: string,
     current: () => boolean,
-    action: 'idle-release' | HistoryCheck | ((idle: () => boolean) => void)
+    action: HistoryCheck | ((idle: () => boolean) => void)
   ): Promise<boolean> => {
     const { deps } = this
     const history = typeof action === 'object' ? action : null
@@ -180,11 +180,6 @@ export class StructuredAgentSessionIdleSweep {
     if (!confirmed || !idle() || (history && !(await history.revalidate()))) {
       return false
     }
-    if (typeof action === 'function') {
-      action(idle)
-      return true
-    }
-    const reason = history ? 'outside-history-refresh' : 'idle-release'
     return tasks.retireIfIdle(
       id,
       async (signal) =>
@@ -194,7 +189,11 @@ export class StructuredAgentSessionIdleSweep {
         !signal.aborted &&
         (!history || (await history.revalidate(signal))),
       async (currentTask) => {
-        await deps.stopAgent(id, reason, () => currentTask() && idle())
+        if (typeof action === 'function') {
+          action(idle)
+          return true
+        }
+        await deps.stopAgent(id, 'outside-history-refresh', () => currentTask() && idle())
         return deps.sessions.get(id) === session && !session.child && !deps.isDisposed()
       }
     )

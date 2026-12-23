@@ -32,11 +32,13 @@ export const ORCAD_TERMINAL_CENSUS_METHODS = [
       // Before counting: a terminal admitted after the count would die with the stop, uncounted.
       const drained = await runtime.terminalUpdateAdmission.closeAndCount(
         { durationMs: params.closeAdmissionForMs, fenceId: params.admissionFenceId },
-        async (stillFenced) =>
+        async (stillFenced, recheckBeforeStop) =>
           withChatSessions(
             runtime,
             await countTerminals(params, runtime),
-            params.assessChatRestart && params.closeAdmissionForMs ? stillFenced : undefined
+            params.assessChatRestart && params.closeAdmissionForMs
+              ? { stillFenced, recheckBeforeStop }
+              : undefined
           )
       )
       return drained.settled
@@ -49,7 +51,9 @@ export const ORCAD_TERMINAL_CENSUS_METHODS = [
 async function withChatSessions(
   runtime: OrcaRuntimeService,
   census: OrcadTerminalCensus,
-  mode?: 'preview' | (() => boolean)
+  mode?:
+    | 'preview'
+    | { stillFenced: () => boolean; recheckBeforeStop: (check: () => boolean) => void }
 ): Promise<OrcadTerminalCensus> {
   const host = getStructuredAgentSessionHost()
   let active = true
@@ -57,11 +61,11 @@ async function withChatSessions(
     if (!mode) {
       return { ...census, chatSessions: host?.chatSessionCount() ?? 0 }
     }
-    const releaseIdle = mode === 'preview' ? undefined : () => active && mode()
+    const stillFenced = mode === 'preview' ? undefined : () => active && mode.stillFenced()
     const assessment = host
       ? await withTimeout(
           host.assessUpdateChats(
-            releaseIdle,
+            stillFenced,
             runtime.requireStore().getSettings().nativeChatResumeWorkOnRestart === true
           ),
           5_000,
@@ -77,6 +81,15 @@ async function withChatSessions(
       return { ...census, chatSessions, updateBlockingChats: null }
     }
     const blockers = assessment.blockedIds
+    if (mode !== 'preview') {
+      // A previously idle provider can wake without a user send while the desktop journals the stop.
+      mode.recheckBeforeStop(
+        () =>
+          !blockers.length &&
+          host === getStructuredAgentSessionHost() &&
+          (assessment.recheckIdle?.() ?? true)
+      )
+    }
     const title = blockers.length
       ? host?.reads
           .agentsStoppedByQuit()
@@ -91,7 +104,7 @@ async function withChatSessions(
   } catch {
     return { ...census, chatSessions: null, updateBlockingChats: mode ? null : undefined }
   } finally {
-    // A slow provider cannot retire a chat after this request timed out.
+    // A timed-out request must not start a recovery write probe.
     active = false
   }
 }

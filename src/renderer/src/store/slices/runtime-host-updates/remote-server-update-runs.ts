@@ -88,7 +88,7 @@ export function createRemoteServerUpdateRuns(
               checkOptions
             )
             const previousEntry = previous.get(environment.id)
-            // A passive version check cannot reassess a chat hold or renew terminal consent.
+            // A passive check keeps the chat warning but cannot renew any confirmation.
             const keepOutcome =
               !checkOptions &&
               entry.phase === 'available' &&
@@ -97,7 +97,7 @@ export function createRemoteServerUpdateRuns(
                   previousEntry.managedOverSsh &&
                   entry.managedOverSsh &&
                   previousEntry.error &&
-                  !previousEntry.updateAnyway)) &&
+                  (!previousEntry.updateAnyway || previousEntry.updateAnyway.legacyChatHandoff))) &&
               previousEntry.targetVersion === entry.targetVersion &&
               previousEntry.runtimeId === entry.runtimeId
             replaceOwnEntry(

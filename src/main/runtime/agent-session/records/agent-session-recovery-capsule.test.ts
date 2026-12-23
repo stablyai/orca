@@ -53,6 +53,21 @@ async function fileFailure(overrides: Partial<AgentSessionResumeFailureInput> = 
 }
 
 describe('durable restart offers', () => {
+  it('keeps a confirmed interruption exactly once when its first durable write fails', async () => {
+    const work = marker()
+    const write = durable.writeTempFileDurable
+    vi.spyOn(durable, 'writeTempFileDurable').mockImplementationOnce(async (...args) => {
+      await write(...args)
+      throw new Error('storage flush failed')
+    })
+    await capsule.record([work], NOW)
+    const reopened = new AgentSessionRecoveryCapsule(directory)
+    expect(await reopened.beginResume([SESSION], 'resume', NOW)).toEqual([work])
+    await reopened.completeResume('resume', [SESSION], NOW)
+    expect(await capsule.list(NOW)).toEqual([])
+    expect(await readdir(directory)).toEqual([AGENT_SESSION_RECOVERY_CAPSULE_FILE])
+  })
+
   it('refuses a failed write probe without publishing offers or changing existing ones', async () => {
     await capsule.record([marker({ sessionId: 'existing' })], NOW)
     const original = await readFile(filePath, 'utf8')
