@@ -386,6 +386,17 @@ jobs:
           # Unset dev identity so official-only stable/rc telemetry stays silent.
           ORCA_DIAGNOSTICS_TOKEN_URL: https://orca.dev/diagnostics/token
 
+      # The first packaged Mac addon needs host Node headers. Its real build still handles a miss.
+      - name: Prepare macOS addon headers
+        id: mac-addon-headers
+        background: true
+        continue-on-error: true
+        timeout-minutes: 1
+        run: |
+          if [ -f node_modules/node-gyp/bin/node-gyp.js ]; then
+            node node_modules/node-gyp/bin/node-gyp.js install --ensure
+          fi
+
       # Keep the standalone runtime outside the app tree for the separate upload.
       - name: Build Bun AOT runtime asset (macOS ${{ matrix.arch }})
         id: bun-aot
@@ -445,7 +456,7 @@ jobs:
 
       - wait: mac-rust
 
-      - wait: bun-aot
+      - wait: [bun-aot, mac-addon-headers]
 
       - name: Verify bundled Bun AOT runtime asset ready
         if: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' }}
@@ -628,6 +639,7 @@ jobs:
           fi
 
       # Publish only after manifests verify so picker never offers incomplete assets.
+      # The first Linux publisher checks this step even if retention pruning fails.
       - name: Publish the verified release
         id: publish_live
         shell: bash
@@ -765,12 +777,31 @@ jobs:
       javascript_source_sha: ${{ needs.release-javascript.outputs.supported == 'true' && needs.release-javascript.outputs.source_sha || '' }}
 
   publish-hourly-linux:
+    needs: [prepare-hourly-mac-release, build-hourly-linux, build-hourly-mac-arch]
+    if: >-
+      !cancelled() && github.run_attempt == 1 &&
+      needs.build-hourly-linux.result == 'success' &&
+      needs.build-hourly-mac-arch.result == 'success'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/dev-channel-linux-publish.yml
+    secrets: inherit
+    with:
+      channel: hourly
+      tag: ${{ needs.prepare-hourly-mac-release.outputs.tag }}
+      wait_for_mac_job: build-hourly-mac
+
+  # Retrying either publication must still run Linux against the Mac job's published output.
+  retry-hourly-linux:
     needs:
       - prepare-hourly-mac-release
       - build-hourly-linux
       - build-hourly-mac
+      - publish-hourly-linux
     if: >-
-      !cancelled() &&
+      !cancelled() && github.run_attempt > 1 &&
+      needs.publish-hourly-linux.result != 'success' &&
       needs.build-hourly-linux.result == 'success' &&
       needs.build-hourly-mac.outputs.published == 'true'
     permissions:

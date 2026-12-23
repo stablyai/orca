@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useRef, useState } from 'react'
-import type { Terminal } from '@xterm/xterm'
+import type { ILink, Terminal } from '@xterm/xterm'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
+import { focusPanePreservingOverlays } from '@/lib/pane-manager/pane-focus/pane-overlay-focus'
 import { shouldSuppressTerminalModifierKeyboardEvent } from '../../input/keyboard/xterm-bypass-policy'
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
 import { resolveTerminalHttpLinkSourceOwner } from './terminal-http-link-source-owner'
@@ -26,16 +27,32 @@ export function TerminalUrlHover({
   const contentRef = useRef<HTMLDivElement>(null)
   const [preview, setPreview] = useState<TerminalUrlPreview | null>(null)
   useEffect(() => {
-    let timer: number | undefined
-    let current: AbortController | undefined
+    let openTimer: number | undefined
+    let closeTimer: number | undefined
+    let current: { controller: AbortController; href: string; range: ILink['range'] } | undefined
     let overCard = false
-    const cancelTimer = () => window.clearTimeout(timer)
-    const dismiss = () => {
-      cancelTimer()
-      current?.abort()
+    const cancelClose = () => {
+      window.clearTimeout(closeTimer)
+      closeTimer = undefined
+    }
+    const clearHover = () => {
+      window.clearTimeout(openTimer)
+      cancelClose()
+      current?.controller.abort()
       current = undefined
       overCard = false
+    }
+    const dismiss = () => {
+      clearHover()
       setPreview(null)
+    }
+    const dismissFromScrollOrResize = () => {
+      const pane = terminal.element?.closest<HTMLElement>('.pane[data-active-pane]')
+      // Removing a focused card drops focus to <body>, losing whatever is typed next.
+      if (pane && contentRef.current?.matches(':focus-within')) {
+        focusPanePreservingOverlays({ container: pane, terminal })
+      }
+      dismiss()
     }
     const onKeyDown = (event: KeyboardEvent) => {
       if (shouldSuppressTerminalModifierKeyboardEvent(event)) {
@@ -58,7 +75,7 @@ export function TerminalUrlHover({
           if (destination && destination !== target) {
             event.preventDefault()
             event.stopPropagation()
-            cancelTimer()
+            cancelClose()
             destination.focus({ preventScroll: true })
             return
           }
@@ -77,8 +94,20 @@ export function TerminalUrlHover({
         if (contentRef.current?.matches(':focus-within')) {
           return
         }
+        // A repaint sends leave then replays the last hover. Preserve the original open delay.
+        if (
+          !event.currentTarget &&
+          current?.href === href &&
+          current.range.start.x === range.start.x &&
+          current.range.start.y === range.start.y &&
+          current.range.end.x === range.end.x &&
+          current.range.end.y === range.end.y
+        ) {
+          cancelClose()
+          return
+        }
         dismiss()
-        // xterm replays its last event after output changes. Only a live move signals intent.
+        // Only a live move can start a new preview.
         if (
           !event.currentTarget ||
           event.type !== 'mousemove' ||
@@ -88,16 +117,20 @@ export function TerminalUrlHover({
         ) {
           return
         }
-        current = new AbortController()
-        const { signal } = current
+        current = { controller: new AbortController(), href, range }
+        const { signal } = current.controller
         terminal.element?.addEventListener('pointerdown', dismiss, { signal, capture: true })
-        const scroll = terminal.onScroll(dismiss)
+        const scroll = terminal.onScroll(dismissFromScrollOrResize)
         signal.addEventListener('abort', () => scroll.dispose())
         window.addEventListener('blur', dismiss, { signal })
-        window.addEventListener('resize', dismiss, { signal })
+        window.addEventListener('resize', dismissFromScrollOrResize, { signal })
         window.addEventListener('keydown', onKeyDown, { signal, capture: true })
         const { clientX } = event
-        timer = window.setTimeout(() => {
+        openTimer = window.setTimeout(() => {
+          if (closeTimer !== undefined) {
+            dismiss()
+            return
+          }
           const screen = terminal.element?.querySelector('.xterm-screen')?.getBoundingClientRect()
           const transport = paneTransportsRef.current.get(paneId)
           const owner = resolveTerminalHttpLinkSourceOwner(transport)
@@ -128,7 +161,7 @@ export function TerminalUrlHover({
             dismiss,
             keepOpen: () => {
               overCard = true
-              cancelTimer()
+              cancelClose()
             }
           })
         }, 350)
@@ -138,15 +171,14 @@ export function TerminalUrlHover({
         if (!current || overCard || contentRef.current?.matches(':focus-within')) {
           return
         }
-        cancelTimer()
+        cancelClose()
         // Give the pointer time to cross the gap to the card.
-        timer = window.setTimeout(dismiss, 120)
+        closeTimer = window.setTimeout(dismiss, 120)
       }
     })
     return () => {
       terminalUrlHovers.delete(terminal)
-      cancelTimer()
-      current?.abort()
+      clearHover()
     }
   }, [terminal, paneId, paneTransportsRef])
 

@@ -5,15 +5,10 @@ import {
   prepareAnswerDelivery,
   serializedCardByteLength
 } from './lark-cards'
-import {
-  buildLarkTurnSteps,
-  countLarkTurnSteps,
-  recordLarkTurnActivity,
-  type LarkTurnActivityState
-} from './lark-turn-progress'
+import { recordLarkTurnActivity, type LarkTurnActivityState } from './lark-turn-progress'
 
-// #71620 keeps only the first 20 plan entries and the newest 20 activities on long turns.
-it('bounds plan reads, retained history and card bytes across 600 activity updates', () => {
+// Bounds plan reads to 20 entries and keeps status, settled, and answer cards within Lark's 24 KB limit.
+it('bounds plan reads and card bytes across 600 activity updates', async () => {
   const state: LarkTurnActivityState = {}
   let titleReads = 0
   const plan = Array.from({ length: 25 }, (_, i) => {
@@ -33,30 +28,18 @@ it('bounds plan reads, retained history and card bytes across 600 activity updat
     })
   }
   expect(titleReads).toBeLessThanOrEqual(12_000)
-  expect(state.activityPhases).toHaveLength(20)
   expect(state.planSteps).toHaveLength(20)
-  expect(state.seenActivityHashes?.size).toBe(600)
-
-  const liveSteps = buildLarkTurnSteps(state, { done: false })
-  const totalSteps = countLarkTurnSteps(state, liveSteps)
-  expect(totalSteps).toBe(620)
 
   const statusCard = buildStatusCard({
     statusText: state.currentActivity!,
-    steps: liveSteps,
-    totalSteps,
+    steps: state.planSteps,
     canStop: true,
     stopValue: { action: 'stop', externalId: 'cli_1:oc_1' }
   })
   expect(serializedCardByteLength(statusCard)).toBeLessThanOrEqual(24 * 1024)
 
-  const settledCard = buildSettledStatusCard({
-    kind: 'done',
-    steps: buildLarkTurnSteps(state, { done: true }),
-    totalSteps,
-    tookMs: 90_000
-  })
-  const delivery = prepareAnswerDelivery({
+  const settledCard = buildSettledStatusCard({ kind: 'done', tookMs: 90_000 })
+  const delivery = await prepareAnswerDelivery({
     markdown: `a\n${' \n'.repeat(1021)}${'x'.repeat(30_000)}`,
     footerText: 'Scout'
   })

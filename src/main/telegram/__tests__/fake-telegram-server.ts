@@ -39,6 +39,7 @@ type FakeBotSlot = {
   webhookUrl: string
   queue: TelegramUpdate[]
   waiters: (() => void)[]
+  lastPoll?: { offset: number; at: number }
   faults: Map<string, FakeTelegramFault[]>
   files: Map<string, { path: string; bytes: Uint8Array }>
   admins: Map<number, TelegramChatMember[]>

@@ -56,7 +56,7 @@ import {
   applyBackgroundActivationPolicy,
   applyServeDesktopWindowActivationPolicy
 } from '../../window/activation/foreground-activation-policy'
-import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '../../../shared/backend/desktop-core-owner-switch'
+import { isDesktopCoreOwnerBackend } from '../../../shared/backend/desktop-core-owner-switch'
 import type { MainWindowOpenOptions } from '../../window/main-window/main-window-contracts'
 import { installedBundleRestart } from '../quit/installed-bundle-restart'
 import { isCrashReportReason } from '../../../shared/crash-reporting/crash-reporting'
@@ -71,7 +71,7 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
   const revealInBackground =
     options.revealInBackground ??
     (!state.hasOpenedMainWindow && argvRequestsBackgroundOpen(process.argv))
-  const backendOwned = ORCA_DESKTOP_CORE_OWNER_IS_BACKEND && !state.isServeMode
+  const backendOwned = isDesktopCoreOwnerBackend() && !state.isServeMode
   const keybindings = backendOwned
     ? null
     : requireMainWindowServices({
@@ -133,9 +133,15 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
       if (details.reason === 'launch-failed' && !state.isQuitting) {
         void recordRendererLaunchFailureProbe(details)
       }
-      // Only unplanned deaths: clean exits and expected reload teardown are not bundle mismatches.
+      // On macOS a renderer started after a bundle swap can exit with code 3 before loading, even as "clean-exit".
+      const failedMacReopen =
+        process.platform === 'darwin' &&
+        app.isPackaged &&
+        details.reason === 'clean-exit' &&
+        details.exitCode === 3 &&
+        !liveness.rendererDocumentLoaded
       if (
-        isCrashReportReason(details.reason) &&
+        (isCrashReportReason(details.reason) || failedMacReopen) &&
         getExpectedTeardownScope(webContentsId, false) === 'none'
       ) {
         void installedBundleRestart.onRendererExit()

@@ -1,3 +1,4 @@
+import { groupedBy } from '../collections/grouped-by'
 import type { Bot } from '../bot-types'
 import type { FolderWorkspace } from '../folder-workspaces/folder-workspace-types'
 import { getRepoExecutionHostId, type ExecutionHostId } from '../execution-host/execution-host'
@@ -90,6 +91,15 @@ export type BotOwnerMatchTarget = {
   installationId?: string
 }
 
+function botStampKey(installationId: string, botId: string): string {
+  return `${installationId}\0${botId}`
+}
+
+function botStoreKey(hostId: Worktree['hostId'], botId: string): string | undefined {
+  const store = lineageStoreKeyOfRow({ id: '', hostId })
+  return store !== undefined ? `${store}\0${botId}` : undefined
+}
+
 /** Matches `row.botOwner` by `(installationId, botId)`, or same-store `botId` before installationId loads. */
 export function createBotOwnerMatcher<T extends BotOwnerMatchTarget>(
   targets: readonly T[]
@@ -98,11 +108,11 @@ export function createBotOwnerMatcher<T extends BotOwnerMatchTarget>(
   const byStore = new Map<string, T>()
   for (const t of targets) {
     if (t.installationId) {
-      byQualified.set(`${t.installationId}\0${t.botId}`, t)
+      byQualified.set(botStampKey(t.installationId, t.botId), t)
     } else {
-      const store = lineageStoreKeyOfRow({ id: '', hostId: t.hostId })
-      if (store !== undefined) {
-        byStore.set(`${store}\0${t.botId}`, t)
+      const key = botStoreKey(t.hostId, t.botId)
+      if (key !== undefined) {
+        byStore.set(key, t)
       }
     }
   }
@@ -111,12 +121,12 @@ export function createBotOwnerMatcher<T extends BotOwnerMatchTarget>(
     if (!owner || owner.released) {
       return undefined
     }
-    const exact = byQualified.get(`${owner.installationId}\0${owner.botId}`)
+    const exact = byQualified.get(botStampKey(owner.installationId, owner.botId))
     if (exact) {
       return exact
     }
-    const store = lineageStoreKeyOfRow({ id: '', hostId: row.hostId })
-    return store !== undefined ? byStore.get(`${store}\0${owner.botId}`) : undefined
+    const key = botStoreKey(row.hostId, owner.botId)
+    return key !== undefined ? byStore.get(key) : undefined
   }
 }
 
@@ -128,6 +138,36 @@ export function isTopLevelBotWorkspace(row: Pick<Worktree, 'botOwner'>): boolean
 export type BotWorkerStampedInput = {
   rows: readonly Worktree[]
   owner: BotOwnerMatchTarget
+}
+
+/** Limit each bot to its candidate stamps. Matching still checks the host and release state. */
+export function createBotWorkerStampsLookup(
+  rows: readonly Worktree[],
+  ownerCount?: number
+): (owner: BotOwnerMatchTarget) => BotWorkerStampedInput {
+  if ((ownerCount !== undefined && ownerCount <= 1) || rows.length === 0) {
+    return (owner) => ({ owner, rows })
+  }
+  let byInstallation: Map<string | undefined, Worktree[]> | undefined
+  let byStore: Map<string | undefined, Worktree[]> | undefined
+  return (owner) => {
+    if (owner.installationId) {
+      byInstallation ??= groupedBy(
+        rows,
+        (row) => row.botOwner && botStampKey(row.botOwner.installationId, row.botOwner.botId)
+      )
+      return {
+        owner,
+        rows: byInstallation.get(botStampKey(owner.installationId, owner.botId)) ?? []
+      }
+    }
+    byStore ??= groupedBy(
+      rows,
+      (row) => row.botOwner && botStoreKey(row.hostId, row.botOwner.botId)
+    )
+    const key = botStoreKey(owner.hostId, owner.botId)
+    return { owner, rows: key === undefined ? [] : (byStore.get(key) ?? []) }
+  }
 }
 
 /** One bot's sidebar workspaces: direct home children plus every row stamped for this bot
