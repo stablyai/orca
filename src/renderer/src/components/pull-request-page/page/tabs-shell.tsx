@@ -6,6 +6,7 @@ import {
   resolvePullRequestRepo,
   type ItemDialogTab
 } from '@/components/github/github-work-item-identity'
+import { useConversationTabKeepsDrafts } from '@/components/github/use-conversation-tab-keeps-drafts'
 import { useTranslate } from '@/i18n/use-translate'
 import type {
   GitHubAssignableUser,
@@ -93,6 +94,7 @@ export function PullRequestPageTabs({
   onFixingChecksChange: (fixing: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const keepConversation = useConversationTabKeepsDrafts(tab, detailsCacheKey)
   const brokenChecksCount = getBrokenChecks(checks).length
   const hasFiles = files.length > 0
   const prRepo = React.useMemo(
@@ -153,7 +155,11 @@ export function PullRequestPageTabs({
       {statusStrip}
 
       <div className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek">
-        <TabsContent value="conversation" className="mt-0">
+        <TabsContent
+          value="conversation"
+          forceMount={keepConversation}
+          className="mt-0 data-[state=inactive]:hidden"
+        >
           <ConversationTab
             key={detailsCacheKey}
             item={displayWorkItem ?? workItem}
