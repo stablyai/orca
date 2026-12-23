@@ -1,4 +1,4 @@
-// Apply this host's persisted sidebar filters to phone pushes, never the shared unread dot or paired-client settings.
+// Apply this host's persisted sidebar filters (Hide by status included) to phone pushes, never the shared unread dot or paired-client settings.
 // Main lacks renderer tab state, so sleeping stays renderer-owned; host-local rows need no paired-device ownership map.
 // Missing UI/workspace state and hidden parents with shown lineage children fail open.
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -15,6 +15,11 @@ import {
   isWorkspaceOwnedBySomeoneElse
 } from '../../../../shared/workspace-view/workspace-creator-visibility'
 import type { NotificationSettings } from '../../../../shared/notifications/notification-settings-types'
+import { NO_WORKSPACE_ROW_FILTERS } from '../../../../shared/workspace-view/workspace-row-filters'
+import {
+  getWorkspaceStatus,
+  normalizeWorkspaceStatuses
+} from '../../../../shared/workspace/status/workspace-statuses'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
 export type WorkspaceNotificationMuteDeps = {
@@ -78,22 +83,38 @@ export function isWorkspaceHiddenBySidebarFilters(
     hideCliCreatedWorkspaces: ui.hideCliCreatedWorkspaces === true,
     hideDetachedHeadWorkspaces: ui.hideDetachedHeadWorkspaces === true
   }
-  if (!hideOtherClients && !Object.values(switches).some(Boolean)) {
+  const hiddenStatusIds =
+    ui.hideWorkspacesByStatus !== true
+      ? []
+      : Array.isArray(ui.hiddenWorkspaceStatusIds)
+        ? ui.hiddenWorkspaceStatusIds
+        : NO_WORKSPACE_ROW_FILTERS.hiddenWorkspaceStatusIds
+  if (!hideOtherClients && !Object.values(switches).some(Boolean) && hiddenStatusIds.length === 0) {
     return false
   }
+  const statuses = normalizeWorkspaceStatuses(ui.workspaceStatuses)
+  const isStatusHidden = (row: Pick<Worktree, 'workspaceStatus'>): boolean =>
+    hiddenStatusIds.length > 0 && hiddenStatusIds.includes(getWorkspaceStatus(row, statuses))
   const folderScope = parseWorkspaceKey(workspaceId)
   if (folderScope?.type === 'folder') {
-    // Folder rows answer only the other-client switch, as in the sidebar.
+    // Folder rows answer only the status and other-client switches, as in the sidebar.
     const folder = deps.store
       .getFolderWorkspaces?.()
       .find((item) => item.id === folderScope.folderWorkspaceId)
     return (
-      hideOtherClients &&
       folder !== undefined &&
-      isWorkspaceOwnedBySomeoneElse(folder, EMPTY_PAIRED_DEVICE_IDS_BY_ENVIRONMENT)
+      (isStatusHidden(folder) ||
+        (hideOtherClients &&
+          isWorkspaceOwnedBySomeoneElse(folder, EMPTY_PAIRED_DEVICE_IDS_BY_ENVIRONMENT)))
     )
   }
   const lineage = Object.values(deps.store.getAllWorktreeLineage?.() ?? {})
+  const rowStatusHidden = (id: string): boolean => {
+    const listed = deps.resolvedWorktrees?.find((worktree) => worktree.id === id)
+    const meta = deps.store.getWorktreeMeta(id)
+    const row = listed ?? meta
+    return row !== undefined && isStatusHidden(row)
+  }
   const isRowHidden = (id: string): boolean => {
     const listed = deps.resolvedWorktrees?.find((worktree) => worktree.id === id)
     const meta = deps.store.getWorktreeMeta(id)
@@ -134,9 +155,11 @@ export function isWorkspaceHiddenBySidebarFilters(
       return false
     }
     seen.add(id)
+    // Status is a hard boundary: a shown child never brings back a status-hidden row.
     return (
-      !isRowHidden(id) ||
-      lineage.some((entry) => entry.parentWorktreeId === id && isShown(entry.worktreeId))
+      !rowStatusHidden(id) &&
+      (!isRowHidden(id) ||
+        lineage.some((entry) => entry.parentWorktreeId === id && isShown(entry.worktreeId)))
     )
   }
   return !isShown(workspaceId)

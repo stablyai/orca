@@ -20,14 +20,14 @@ import {
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
 
-/** Same-id rows on other hosts are other workspaces: the event's host picks its row, else every twin counts. */
+/** Same-id rows on other hosts are other workspaces: the event's host picks its rows (none when its
+ *  row isn't loaded, so the event is unknown); a hostless event counts every twin. */
 function rowsOfEvent<T>(
   rows: T[],
   hostOf: (row: T) => ExecutionHostId,
   host?: ExecutionHostId | null
 ): T[] {
-  const onHost = host ? rows.filter((row) => hostOf(row) === host) : []
-  return onHost.length > 0 ? onHost : rows
+  return host ? rows.filter((row) => hostOf(row) === host) : rows
 }
 
 /** Apply sidebar kind filters with project/host filters lifted so lineage and host twins follow sidebar visibility. Muting suppresses unread/banner/sound/push.

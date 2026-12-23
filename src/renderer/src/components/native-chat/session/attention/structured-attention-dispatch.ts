@@ -120,11 +120,11 @@ function dispatchStructuredAttention(
     (subscriptionTarget?.kind === 'environment'
       ? toRuntimeExecutionHostId(subscriptionTarget.environmentId)
       : undefined)
-  const botHostId = tab.executionHostId ?? readExecutionHostId()
-  const matchedBot = findBotByWorkspace(bots, botHome ?? tab.worktreeId, botHostId)
+  const tabHostId = tab.executionHostId ?? readExecutionHostId()
+  const matchedBot = findBotByWorkspace(bots, botHome ?? tab.worktreeId, tabHostId)
   // Shared bots carry placeholder false switches; the teammate's own desktop settings decide.
   if (
-    (!botHostId || !isSharedBotHost(botHostId)) &&
+    (!tabHostId || !isSharedBotHost(tabHostId)) &&
     isBotAttentionSilenced(bots, botHome ?? tab.worktreeId, news)
   ) {
     return
@@ -199,7 +199,7 @@ function dispatchStructuredAttention(
     // A prompt the user has already seen earns no unread marker, only its alert.
     unread: (unread) => {
       if (!readPrompt().viewed) {
-        state.markAgentAttentionUnread(unread)
+        state.markAgentAttentionUnread({ ...unread, executionHostId: tabHostId })
       }
     },
     requestDelivery: (request) => {

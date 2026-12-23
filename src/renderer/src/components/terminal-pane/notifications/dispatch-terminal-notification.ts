@@ -271,7 +271,13 @@ export function dispatchTerminalNotification(
   // push, tray dot); the unread writes above the delivery still run.
   const deliveryMuted = isWorktreeNotificationDeliveryMuted(state, worktreeId)
   applyAgentAttention(attentionDecision, {
-    unread: state.markAgentAttentionUnread,
+    unread: (write) =>
+      state.markAgentAttentionUnread({
+        ...write,
+        executionHostId: executionHostIdForNotificationOwner(
+          resolveTerminalNotificationOwner(state, worktreeId, event)
+        )
+      }),
     requestDelivery: deliveryMuted ? () => {} : requestDelivery
   })
   return requested

@@ -1,3 +1,4 @@
+import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type {
   AgentAttentionSubject,
   AgentAttentionSurface,
@@ -24,6 +25,8 @@ export type AgentAttentionUnreadWrite = {
   subjectKey: string | null
   groupId: string | null
   reason: AgentAttentionUnreadReason
+  /** The news's host, so a same-ID row on another host stays read. */
+  executionHostId?: ExecutionHostId
 }
 
 export type AgentAttentionDeliveryRequest = {
