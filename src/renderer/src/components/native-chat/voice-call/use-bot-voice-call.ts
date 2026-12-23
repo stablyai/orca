@@ -8,6 +8,7 @@ import {
   type RefObject
 } from 'react'
 import { useAppStore } from '@/store/index'
+import { subscribeAppStoreKeys, useAppStoreKey } from '@/store/use-app-store-keys'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
 import { nativeChatMessageCopyText } from '../../../../../shared/native-chat/transcript/messages/native-chat-message-copy-text'
 import { voiceCallSpokenText } from '../../../../../shared/speech/voice-call/voice-call-spoken-text'
@@ -87,7 +88,7 @@ export function useBotVoiceCall({
   const [muted, setMuted] = useState(false)
   const voices = useSpeechVoices()
   // Still turning the user's words into text: the send waits for it.
-  const transcribing = useAppStore((store) => store.dictationState === 'stopping')
+  const transcribing = useAppStoreKey('dictationState', (dictation) => dictation === 'stopping')
   const playbackRef = useRef<SpeechPlayback | null>(null)
   // The last user message before this turn's send; a newer one means the send landed.
   const sentAfterRef = useRef<string | null>(null)
@@ -174,9 +175,9 @@ export function useBotVoiceCall({
         setMuted(true)
       }
     })
-    const unsubscribeDictation = useAppStore.subscribe((state, previous) => {
-      const was = previous.dictationState
-      const now = state.dictationState
+    let was = useAppStore.getState().dictationState
+    const unsubscribeDictation = subscribeAppStoreKeys(['dictationState'], () => {
+      const now = useAppStore.getState().dictationState
       if (
         !sending &&
         (was === 'listening' || was === 'starting') &&
@@ -184,6 +185,7 @@ export function useBotVoiceCall({
       ) {
         setMuted(true)
       }
+      was = now
     })
     return () => {
       clearTimeout(pause)

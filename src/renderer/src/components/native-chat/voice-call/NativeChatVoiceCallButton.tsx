@@ -2,7 +2,7 @@ import { AudioLines } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { openVoiceSettings } from '../../dictation/dictation-toasts'
 import type { BotVoiceCall } from './use-bot-voice-call'
 
@@ -16,7 +16,7 @@ export function NativeChatVoiceCallButton({
   disabled: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const voice = useAppStore((store) => store.settings?.voice)
+  const voice = useAppStoreKey('settings', (settings) => settings?.voice)
   if (call.phase !== 'off') {
     const endLabel = t('components.native-chat.voiceCall.endCall', 'End voice call')
     return (
