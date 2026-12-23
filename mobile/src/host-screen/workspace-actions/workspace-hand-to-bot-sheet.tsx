@@ -43,6 +43,7 @@ export function WorkspaceHandToBotSheet({
   rows,
   listing,
   client,
+  pairedHostId,
   seed,
   onBusy,
   onNewBot,
@@ -53,6 +54,7 @@ export function WorkspaceHandToBotSheet({
   rows: readonly Worktree[]
   listing: ListedHostBots
   client: RpcClient
+  pairedHostId: string | undefined
   seed: HandToBotSeed | null
   onBusy: (busy: boolean) => void
   onNewBot: (goal: string) => void
@@ -67,7 +69,7 @@ export function WorkspaceHandToBotSheet({
   const [pickedId, setPickedId] = useState<string | null>(made?.id ?? null)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<string | null>(seed?.made?.failure ?? null)
-  const purposes = useBotPurposes(client)
+  const purposes = useBotPurposes(client, pairedHostId)
   // A bot just made may not be listed yet.
   const bots = sortBotsBySidebarOrder<SortableBot>(
     made && !listing.bots.some((bot) => bot.id === made.id) ? [made, ...listing.bots] : listing.bots

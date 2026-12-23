@@ -10,7 +10,10 @@ import {
 } from './browser-reload-action'
 import { retryBrowserTabLoad } from '../describe-page/browser-page-url-display'
 import type { BrowserTabPageState } from '../describe-page/browser-page-types'
-import { isBrowserPageAttachWaiting } from '../host-guest/lifecycle/browser-page-deferred-attach'
+import {
+  stopDeferredAttach,
+  restartStoppedAttach
+} from '../host-guest/lifecycle/browser-page-deferred-attach'
 
 export function useBrowserPageReloadActions({
   browserTab,
@@ -53,6 +56,10 @@ export function useBrowserPageReloadActions({
       onGuestMissing?.('reload')
       return
     }
+    if (restartStoppedAttach(webview, browserTab.url)) {
+      onUpdatePageStateRef.current(browserTab.id, { loading: true })
+      return
+    }
     const result = reloadBrowserPageWebview(webview, { ignoreCache })
     if (result === 'not-ready') {
       return
@@ -84,13 +91,11 @@ export function useBrowserPageReloadActions({
         onGuestMissing?.(intent === 'stop' ? 'stop' : 'reload')
         return
       }
-      // No page yet while it waits for its profile's extensions (at most 5 s): nothing to stop or reload.
-      if (isBrowserPageAttachWaiting(webview)) {
-        return
-      }
       switch (resolveBrowserReloadIntent(trigger, reloadState)) {
         case 'stop':
-          webview.stop()
+          if (!stopDeferredAttach(webview)) {
+            webview.stop()
+          }
           break
         case 'retry-guest-recovery':
           onUpdatePageStateRef.current(browserTab.id, { loading: true })
