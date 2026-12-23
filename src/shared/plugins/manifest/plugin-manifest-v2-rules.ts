@@ -8,6 +8,7 @@ import { pluginCapabilityReachable } from '../capabilities/plugin-capability-rea
 import { orcaEngineRangeSchema, satisfiesOrcaEngineRange } from './plugin-manifest-engine-range'
 import {
   PLUGIN_DERIVED_PUBLISHER_SINCE,
+  PLUGIN_KEYWORDS_SINCE,
   PLUGIN_SOURCE_MODULES_SINCE
 } from './plugin-schema-field-docs'
 import {
@@ -67,6 +68,25 @@ export function validateOmittedPublisherFloor(
 const engineBelow = (range: string, version: string): boolean =>
   orcaEngineRangeSchema.safeParse(range).success &&
   !satisfiesOrcaEngineRange(range.slice(2), `>=${version}`)
+
+/** Why authoring only: strict format 2 hosts before PLUGIN_KEYWORDS_SINCE reject even `keywords: []`. */
+export function validateKeywordsFloor(
+  manifest: { keywords?: readonly string[]; engines: { orca: string } },
+  ctx: RefinementCtx
+): void {
+  if (
+    manifest.keywords === undefined ||
+    manifest.keywords.length > 0 ||
+    !engineBelow(manifest.engines.orca, PLUGIN_KEYWORDS_SINCE)
+  ) {
+    return
+  }
+  ctx.addIssue({
+    code: 'custom',
+    path: ['engines', 'orca'],
+    message: `must be at least >=${PLUGIN_KEYWORDS_SINCE}, because keywords needs Orca ${PLUGIN_KEYWORDS_SINCE}`
+  })
+}
 
 /** Why authoring only: older Orca serves a `.tsx` entry as raw bytes, so it must not install it. */
 export function validateSourceModuleEntryFloor(

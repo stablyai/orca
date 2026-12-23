@@ -9,7 +9,7 @@ import { PLUGIN_SCHEMA_NEWEST_SINCE } from '../installation/plugin-host-version'
 import { PLUGIN_CATALOG_FILENAME, pluginCatalogSchema } from '../catalog/plugin-catalog'
 import { pluginCatalogReleaseEntry } from '../catalog/plugin-catalog-release'
 import { validatePluginFile } from '../installation/plugin-file-validation'
-import { parsePluginManifest } from './plugin-manifest'
+import { parseHostPluginManifest, parsePluginManifest } from './plugin-manifest'
 import { satisfiesOrcaEngineRange } from './plugin-manifest-engine-range'
 import { pluginEngineFloor } from './plugin-engine-floor'
 import {
@@ -161,11 +161,30 @@ describe('manifest and catalog keywords', () => {
       true
     )
     expect(parseWithKeywords('>=1.4.245')).toMatchObject({ ok: true })
-    expect(parseWithKeywords('>=1.4.245', [])).toMatchObject({ ok: true })
+    expect(parseWithKeywords('>=1.4.245', [])).toMatchObject({
+      ok: false,
+      error: expect.stringMatching(/keywords.*1\.4\.322/)
+    })
+    expect(parseWithKeywords('>=1.4.322', [])).toMatchObject({
+      ok: true,
+      manifest: { keywords: [] }
+    })
     expect(parseWithKeywords('>=1.4.245', ['snippets'])).toMatchObject({
       ok: false,
       error: expect.stringMatching(/keywords.*1\.4\.322/)
     })
+    expect(
+      parseHostPluginManifest({
+        manifestVersion: 1,
+        pluginApi: 1,
+        id: 'legacy',
+        publisher: 'samples',
+        name: 'Legacy',
+        version: '1.0.0',
+        engines: { orca: '>=1.4.160' },
+        keywords: 'legacy meta'
+      })
+    ).toMatchObject({ ok: true })
     const valid = parseWithKeywords('>=1.4.322', [' snippets ', 'hotkeys'])
     expect(valid).toMatchObject({ ok: true, manifest: { keywords: ['snippets', 'hotkeys'] } })
     if (valid.ok) {

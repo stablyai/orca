@@ -141,6 +141,17 @@ function validatePluginCatalog(raw: unknown, readCatalogFile?: PluginCatalogFile
         errors.push(
           `${at}.releases[${releaseIndex}]: ${formatPluginSchemaIssues(release.error.issues, rawRelease)}`
         )
+      } else if (
+        typeof rawRelease === 'object' &&
+        rawRelease !== null &&
+        'keywords' in rawRelease &&
+        rawRelease.keywords !== undefined &&
+        (!Array.isArray(rawRelease.keywords) ||
+          rawRelease.keywords.length !== (release.data.keywords?.length ?? 0))
+      ) {
+        errors.push(
+          `${at}.releases[${releaseIndex}].keywords: has invalid, repeated or extra keywords`
+        )
       }
     }
     if (rawReleases.length > PLUGIN_CATALOG_RELEASE_LIMIT) {
@@ -160,18 +171,6 @@ function validatePluginCatalog(raw: unknown, readCatalogFile?: PluginCatalogFile
     }
     for (const [releaseIndex, release] of result.data.releases.entries()) {
       const rawRelease: unknown = rawReleases[releaseIndex]
-      if (
-        typeof rawRelease === 'object' &&
-        rawRelease !== null &&
-        'keywords' in rawRelease &&
-        rawRelease.keywords !== undefined &&
-        (!Array.isArray(rawRelease.keywords) ||
-          rawRelease.keywords.length !== (release.keywords?.length ?? 0))
-      ) {
-        errors.push(
-          `${at}.releases[${releaseIndex}].keywords: has invalid, repeated or extra keywords`
-        )
-      }
       if (
         typeof rawRelease === 'object' &&
         rawRelease !== null &&

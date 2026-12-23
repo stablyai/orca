@@ -11,11 +11,15 @@ import {
   pluginReservedContributesFields
 } from '../contributions/plugin-contribution-points'
 import { pluginIdSchema, pluginRelativePathSchema } from './plugin-manifest-fields'
-import { pluginManifestDetailFields } from '../catalog/plugin-detail-fields'
+import {
+  pluginManifestDetailFields,
+  pluginManifestKeywordsField
+} from '../catalog/plugin-detail-fields'
 import { PLUGIN_ICON_RULE_TEXT, pluginManifestImageFields } from '../images/plugin-image-fields'
 import { validatePluginManifestContributions } from './plugin-manifest-contribution-validation'
 import { validatePluginEngineFloor } from './plugin-engine-floor'
 import {
+  validateKeywordsFloor,
   validateOmittedPublisherFloor,
   validateSourceModuleEntryFloor,
   validatePluginManifestV2Rules
@@ -178,6 +182,7 @@ export const pluginManifestV2Object = z
       )
     ),
     ...pluginManifestFields,
+    ...pluginManifestKeywordsField,
     // Why optional: Orca derives the publisher (plugin-publisher-derivation.ts), so a value is ignored.
     publisher: pluginIdSchema.optional().meta({
       deprecated: true,
@@ -214,6 +219,7 @@ function buildPluginManifestSchema(enforceEngineFloor: boolean) {
         validatePluginManifestV2Rules(manifest, ctx)
         if (enforceEngineFloor) {
           validatePluginEngineFloor(pluginManifestV2Object, manifest, ctx)
+          validateKeywordsFloor(manifest, ctx)
           validateOmittedPublisherFloor(manifest, ctx)
           validateSourceModuleEntryFloor(manifest, ctx)
         }

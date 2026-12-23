@@ -203,7 +203,9 @@ export async function buildPluginList(
         publisher: splitQualifiedPluginKey(plugin.pluginKey)?.publisher ?? '',
         ...(managedByTeams ? { managedByTeams } : {}),
         ...(plugin.manifest.description ? { description: plugin.manifest.description } : {}),
-        ...(plugin.manifest.keywords?.length ? { keywords: plugin.manifest.keywords } : {}),
+        ...(plugin.manifest.manifestVersion === 2 && plugin.manifest.keywords?.length
+          ? { keywords: plugin.manifest.keywords }
+          : {}),
         execution: pluginExecutionProfile(plugin.manifest),
         types: pluginCatalogTypes(plugin.manifest),
         ...withImages(

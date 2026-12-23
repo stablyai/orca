@@ -68,8 +68,18 @@ function dedupePluginKeywords(entries: readonly (string | undefined)[]): string[
 
 const NEXT = PLUGIN_MANIFEST_V2_SINCE
 
-/** Optional manifest fields shown on the plugin's detail page or used by plugin search. */
+/** Optional manifest fields shown on the plugin's detail page. */
 export const pluginManifestDetailFields = {
+  license: spdxLicenseSchema
+    .optional()
+    .meta(pluginFieldDoc('SPDX license expression.', NEXT, ['MIT', 'Apache-2.0 OR MIT'])),
+  homepage: httpsUrlSchema
+    .optional()
+    .meta(pluginFieldDoc('Project homepage, https only.', NEXT, ['https://example.com/gleam']))
+}
+
+/** Format 2 only so legacy v1 manifests with an unrelated `keywords` key keep loading. */
+export const pluginManifestKeywordsField = {
   keywords: lazyZodSchema(() =>
     z
       .array(pluginKeywordSchema)
@@ -78,19 +88,13 @@ export const pluginManifestDetailFields = {
       .optional()
       .meta({
         ...pluginFieldDoc(
-          `Search keywords for finding this plugin in Orca. At most ${PLUGIN_KEYWORD_LIMIT} unique terms, each up to ${PLUGIN_KEYWORD_MAX_LENGTH} characters.`,
+          `Search keywords for finding this plugin in Orca. At most ${PLUGIN_KEYWORD_LIMIT} unique terms, each up to ${PLUGIN_KEYWORD_MAX_LENGTH} characters (trimmed, case-insensitive uniqueness).`,
           PLUGIN_KEYWORDS_SINCE,
           [['snippets', 'shortcuts', 'prompts']]
         ),
         uniqueItems: true
       })
-  ),
-  license: spdxLicenseSchema
-    .optional()
-    .meta(pluginFieldDoc('SPDX license expression.', NEXT, ['MIT', 'Apache-2.0 OR MIT'])),
-  homepage: httpsUrlSchema
-    .optional()
-    .meta(pluginFieldDoc('Project homepage, https only.', NEXT, ['https://example.com/gleam']))
+  )
 }
 
 /** Why `.catch`: a newer or sloppy catalog must never hide a plugin over a display-only field, so
