@@ -8,15 +8,20 @@ const UNSTABLE_DROPS = 3
 type ConnectionDrop = { at: number; path: string; cause: string; livedMs: number; backMs?: number }
 
 // A drop is a working connection that failed. Failed dials, and the sessions the app itself ends in the
-// background, are not drops; one failure logs several lines, and only its first is counted.
+// background, are not drops; one failure logs several lines, and only its first is counted. A direct
+// connection beside a working Relay one is usually only a speed check, so it does not take its place.
 function listConnectionDrops(entries: readonly ConnectionLogEntry[]): ConnectionDrop[] {
   const drops: ConnectionDrop[] = []
   let live: { path: ConnectionLogEntry['path']; since: number } | null = null
   for (const entry of entries) {
-    if (entry.code === 'relay-connected' || entry.code === 'direct-connected') {
+    const at = entry.firstTs ?? entry.ts
+    if (
+      entry.code === 'relay-connected' ||
+      (entry.code === 'direct-connected' && live?.path !== 'relay')
+    ) {
       const last = drops.at(-1)
       if (!live && last) {
-        last.backMs = entry.ts - last.at
+        last.backMs ??= entry.ts - last.at
       }
       live = { path: entry.path, since: entry.ts }
     } else if (entry.code === 'client-session-started') {
@@ -30,10 +35,10 @@ function listConnectionDrops(entries: readonly ConnectionLogEntry[]): Connection
     ) {
       const close = entry.relayCloseCode ? ` ${entry.relayCloseCode}` : ''
       drops.push({
-        at: entry.ts,
+        at,
         path: entry.path ?? 'unknown',
         cause: `${entry.code}${close}`,
-        livedMs: entry.ts - live.since
+        livedMs: at - live.since
       })
       live = null
     }

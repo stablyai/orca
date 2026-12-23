@@ -1,6 +1,7 @@
-import { mkdirSync, readFileSync } from 'node:fs'
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { writeFileAtomically } from '../filesystem/atomic-file-publication'
+import { z } from 'zod'
+import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 
 // This computer's own view of its Relay link, for "the phone says my computer is not connected". The
 // trace bundle only looks back 30 minutes, and people report a drop hours later, often after a restart.
@@ -21,30 +22,35 @@ export type RelayHistoryEvent =
   | 'reconnect-failed'
   | 'phone-attach-failed'
 
-type RelayHistoryEntry = {
-  at: string
-  event: string
-  code?: string
-  /** Identical repeats fold: `at` is the last one, `firstAt` the first. */
-  count?: number
-  firstAt?: string
-}
+const RelayHistoryEntrySchema = lazyZodSchema(() =>
+  z.object({
+    at: z.iso.datetime(),
+    event: z.string().regex(CODE),
+    code: z.string().regex(CODE).optional(),
+    // Identical repeats fold: `at` is the last one, `firstAt` the first.
+    count: z.number().int().positive().optional(),
+    firstAt: z.iso.datetime().optional()
+  })
+)
+type RelayHistoryEntry = z.infer<typeof RelayHistoryEntrySchema>
 
 let entries: RelayHistoryEntry[] = []
 let status: { code: string; since: string } | null = null
 let filePath: string | null = null
 let saveTimer: ReturnType<typeof setTimeout> | null = null
 
-/** Loads what the last run saved and starts saving. Never called where local diagnostics are off. */
-export function openRelayHistory(path: string): void {
-  filePath = path
-  try {
-    const saved: unknown = JSON.parse(readFileSync(path, 'utf8'))
-    entries = Array.isArray(saved) ? saved.filter(isEntry).slice(-MAX_ENTRIES) : []
-  } catch {
-    entries = []
-  }
+/** Loads what the last run saved, then starts saving. Never called where local diagnostics are off. */
+export async function openRelayHistory(path: string): Promise<void> {
   recordRelayHistory('app-started')
+  let saved: RelayHistoryEntry[] = []
+  try {
+    saved = z.array(RelayHistoryEntrySchema).parse(JSON.parse(await readFile(path, 'utf8')))
+  } catch {
+    // First run, or a damaged file: start over.
+  }
+  entries = [...saved, ...entries].slice(-MAX_ENTRIES)
+  filePath = path
+  scheduleSave()
 }
 
 export function recordRelayHistory(event: RelayHistoryEvent, code?: string): void {
@@ -68,10 +74,7 @@ export function recordRelayHistory(event: RelayHistoryEvent, code?: string): voi
     ...(prior ? { count: (prior.count ?? 1) + 1, firstAt: prior.firstAt ?? prior.at } : {})
   })
   entries = entries.slice(-MAX_ENTRIES)
-  if (filePath !== null && saveTimer === null) {
-    saveTimer = setTimeout(save, SAVE_DELAY_MS)
-    saveTimer.unref?.()
-  }
+  scheduleSave()
 }
 
 /** The bundle's Relay record; null when this computer has no Relay history. */
@@ -79,28 +82,26 @@ export function relayHistoryRecord(): Record<string, unknown> | null {
   return entries.length === 0 ? null : { type: 'relay-history', status, entries }
 }
 
-function save(): void {
-  saveTimer = null
-  if (filePath === null) {
-    return
-  }
-  try {
-    mkdirSync(dirname(filePath), { recursive: true })
-    writeFileAtomically(filePath, JSON.stringify(entries), { mode: 0o600 })
-  } catch {
-    // Diagnostics must not disturb the relay; the next event tries again.
+function scheduleSave(): void {
+  if (filePath !== null && saveTimer === null) {
+    saveTimer = setTimeout(() => void flushRelayHistory(), SAVE_DELAY_MS)
+    saveTimer.unref?.()
   }
 }
 
-function isEntry(value: unknown): value is RelayHistoryEntry {
-  if (value === null || typeof value !== 'object') {
-    return false
+/** Saves what is waiting; quit calls it so the last second is not lost. */
+export async function flushRelayHistory(): Promise<void> {
+  if (filePath === null || saveTimer === null) {
+    return
   }
-  const entry = value as Partial<RelayHistoryEntry>
-  return (
-    typeof entry.at === 'string' &&
-    typeof entry.event === 'string' &&
-    CODE.test(entry.event) &&
-    (entry.code === undefined || (typeof entry.code === 'string' && CODE.test(entry.code)))
-  )
+  clearTimeout(saveTimer)
+  saveTimer = null
+  const draft = `${filePath}.${process.pid}.tmp`
+  try {
+    await mkdir(dirname(filePath), { recursive: true })
+    await writeFile(draft, JSON.stringify(entries), { mode: 0o600 })
+    await rename(draft, filePath)
+  } catch {
+    // Diagnostics must not disturb the relay; the next event tries again.
+  }
 }
