@@ -87,24 +87,27 @@ export function ProjectMembersSection({
     return [defaultMemberForRepo(repo)]
   }, [project?.members, repo])
 
-  const repoById = useMemo(() => new Map(repos.map((r) => [r.id, r])), [repos])
+  const repoHostId = getRepoExecutionHostId(repo)
+  const isLocalHost = repoHostId === LOCAL_EXECUTION_HOST_ID
+  const hostRepos = useMemo(
+    () => repos.filter((candidate) => getRepoExecutionHostId(candidate) === repoHostId),
+    [repos, repoHostId]
+  )
+  const repoById = useMemo(() => new Map(hostRepos.map((r) => [r.id, r])), [hostRepos])
 
   const linkedRepoIds = useMemo(
     () => new Set(members.map((m) => m.repoId).filter((id): id is string => Boolean(id))),
     [members]
   )
 
-  const repoHostId = getRepoExecutionHostId(repo)
-  const isLocalHost = repoHostId === LOCAL_EXECUTION_HOST_ID
   const linkedPaths = useMemo(() => {
     const paths = new Set<string>()
     for (const member of members) {
-      const linked = member.repoId ? repoById.get(member.repoId) : undefined
-      const hostId = linked
-        ? getRepoExecutionHostId(linked)
-        : (member.sourceHostId ?? LOCAL_EXECUTION_HOST_ID)
-      const path = linked?.path ?? member.sourcePath
-      if (path && hostId === repoHostId) {
+      if (!member.repoId && (member.sourceHostId ?? LOCAL_EXECUTION_HOST_ID) !== repoHostId) {
+        continue
+      }
+      const path = member.repoId ? repoById.get(member.repoId)?.path : member.sourcePath
+      if (path) {
         paths.add(pathKey(path))
       }
     }
@@ -113,13 +116,10 @@ export function ProjectMembersSection({
 
   const availableRepos = useMemo(
     () =>
-      repos.filter(
-        (candidate) =>
-          getRepoExecutionHostId(candidate) === repoHostId &&
-          !linkedRepoIds.has(candidate.id) &&
-          !linkedPaths.has(pathKey(candidate.path))
+      hostRepos.filter(
+        (candidate) => !linkedRepoIds.has(candidate.id) && !linkedPaths.has(pathKey(candidate.path))
       ),
-    [repos, repoHostId, linkedRepoIds, linkedPaths]
+    [hostRepos, linkedRepoIds, linkedPaths]
   )
 
   if (!project || !updateProject) {
@@ -150,7 +150,7 @@ export function ProjectMembersSection({
 
   const findRepoByPath = (path: string): Repo | undefined => {
     const key = pathKey(path)
-    return repos.find((r) => getRepoExecutionHostId(r) === repoHostId && pathKey(r.path) === key)
+    return hostRepos.find((r) => pathKey(r.path) === key)
   }
 
   const handleBrowseFromDisk = (): void => {
