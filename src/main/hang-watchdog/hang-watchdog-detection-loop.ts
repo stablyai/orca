@@ -6,8 +6,6 @@ export type HangWatchdogDetectionLoopConfig = {
   now: () => number
   /** Monotonic clock that pauses during OS sleep (`performance.now()` on Linux); omit elsewhere. */
   monotonicNow?: () => number
-  /** Power-receipt sleep check for platforms without a sleep-pausing monotonic clock (darwin). */
-  wasSuspendedSince?: (sinceMs: number) => boolean
   /** Returns false when the silence was the machine's (a suspend), which restarts the stall clock. */
   onHangDetected: (unresponsiveMs: number) => boolean | void
   /** Returns false when the silence was the machine's (a suspend), which restarts the stall clock. */
@@ -38,15 +36,12 @@ export function createHangWatchdogDetectionLoop(
   let detected: 'stall' | 'hang' | null = null
   // A heartbeat received while the tick was overdue came after the wake; the overdue tick keeps it.
   let wokeHeartbeat = false
-  const isSleepGap = (wallGap: number, monoNow: number | null, sinceMs: number): boolean => {
+  const isSleepGap = (wallGap: number, monoNow: number | null): boolean => {
     if (wallGap <= sleepGapMs) {
       return false
     }
     if (lastTickMonotonic !== null && monoNow !== null) {
       return wallGap - (monoNow - lastTickMonotonic) > sleepGapMs / 2
-    }
-    if (config.wasSuspendedSince) {
-      return config.wasSuspendedSince(sinceMs)
     }
     return true
   }
@@ -56,7 +51,7 @@ export function createHangWatchdogDetectionLoop(
       const monoNow = config.monotonicNow?.() ?? null
       const silentMs = now - lastHeartbeatAt
       const tickGap = now - lastTickAt
-      const sleepGap = isSleepGap(tickGap, monoNow, lastTickAt)
+      const sleepGap = isSleepGap(tickGap, monoNow)
       if (detected === 'stall' && sleepGap) {
         // Woke before the overdue tick: report and consume its gap first, in the tick's order, so it attaches to this stall.
         if (tickGap > config.timeoutMs) {
@@ -82,7 +77,7 @@ export function createHangWatchdogDetectionLoop(
       const now = config.now()
       const monoNow = config.monotonicNow?.() ?? null
       const tickGap = now - lastTickAt
-      const sleepGap = isSleepGap(tickGap, monoNow, lastTickAt)
+      const sleepGap = isSleepGap(tickGap, monoNow)
       // Advance while hung so recovery cannot be misclassified as a long system-sleep gap.
       lastTickAt = now
       lastTickMonotonic = monoNow

@@ -318,7 +318,8 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
         return reply
       })
     },
-    notifyStorageWrite: notifications.notifyStorageWrite,
+    notifyStorageWrite: (key, value) =>
+      shellSession.writeStorage(key, value, notifications.notifyStorageWrite),
     notifyHaptics: notifications.notifyHaptics,
     notifyPageFault: notifications.notifyPageFault,
     notifyPagePainted: notifications.notifyPagePainted,

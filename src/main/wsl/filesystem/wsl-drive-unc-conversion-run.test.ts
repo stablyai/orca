@@ -72,6 +72,44 @@ describe('starting a D1c conversion', () => {
     expect(pause).not.toHaveBeenCalled()
   })
 
+  it("goes past the project's repo on another host instead of refusing it", async () => {
+    state.repos = [repo, { ...repo, id: 'r3', path: '/home/me/app', connectionId: 'ssh-1' }]
+    try {
+      await expect(
+        startWslDriveUncConversion(deps([]), { distro: 'Ubuntu', repoIds: ['r1', 'r3'] })
+      ).resolves.toMatchObject({ outcome: 'confirm-worktree-links' })
+    } finally {
+      state.repos = [repo]
+    }
+  })
+
+  it('names a local repo off the drive as splitting the project, before pausing', async () => {
+    // r2's same-id twin on another host, listed last, must not hide the local row.
+    state.repos = [
+      repo,
+      { ...repo, id: 'r2', path: 'C:\\src\\other' },
+      { ...repo, id: 'r2', path: '/home/me/other', connectionId: 'ssh-1' }
+    ]
+    try {
+      await expect(
+        startWslDriveUncConversion(deps([]), { distro: 'Ubuntu', repoIds: ['r1', 'r2'] })
+      ).resolves.toEqual({
+        outcome: 'refused',
+        blockers: [
+          {
+            kind: 'state-conflict',
+            detail: 'wsl_drive_unc_project_split',
+            cause: 'project-split',
+            repoIds: ['r2']
+          }
+        ]
+      })
+      expect(pause).not.toHaveBeenCalled()
+    } finally {
+      state.repos = [repo]
+    }
+  })
+
   it('asks before pointing WSL Git worktrees at Windows paths, then journals their links', async () => {
     const request = { distro: 'Ubuntu', repoIds: ['r1'] }
     await expect(startWslDriveUncConversion(deps([]), request)).resolves.toEqual({

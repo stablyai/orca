@@ -70,6 +70,13 @@ it('refuses unverified Pi capabilities and inherited launch resources at both bo
         identity
       )
     ).rejects.toThrow('without prefix arguments')
+    const restricted = await piRpcLaunchPart({
+      dataDirectory: directory,
+      resolveCommand: () => '/synthetic/pi',
+      probeVersion: async () => ({ version: '1.8.0' }),
+      extensionPolicy: () => ({ managed: false, rosterFallback: true })
+    })(basis, identity)
+    expect(restricted.launch.rosterExtension).toBeUndefined()
     const valid: PiRpcLaunchOptions = {
       command: '/synthetic/pi',
       cwd: directory,
@@ -83,6 +90,7 @@ it('refuses unverified Pi capabilities and inherited launch resources at both bo
       { prefixArgs: ['--extension', '/private/plugin'] },
       { extraArgs: ['--tools', 'read'] },
       { backgroundCompactionExtension: join(directory, 'background-compaction.ts') },
+      { rosterExtension: join(directory, 'orca-subagents.ts') },
       { botTools: { extension: '/private/tools', servers: '{}' } },
       { skillDirs: ['/private/skills'] },
       { tools: 'read' },
@@ -103,9 +111,10 @@ it('refuses unverified Pi capabilities and inherited launch resources at both bo
       new Set([
         piLaunchKey(relay),
         piLaunchKey(compactingRelay),
+        piLaunchKey({ ...relay, rosterExtension: join(directory, 'orca-subagents.ts') }),
         piLaunchKey({ ...relay, externalReplyOnly: true })
       ]).size
-    ).toBe(3)
+    ).toBe(4)
   } finally {
     await rm(directory, { recursive: true, force: true })
   }

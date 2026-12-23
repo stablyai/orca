@@ -18,6 +18,7 @@ export type BotSessionWiring = Required<
     | 'reportSessionLinkedSkills'
     | 'prepareSessionLaunch'
     | 'onProviderSwitched'
+    | 'onContextCleared'
     | 'resolveDefaultTargetSelection'
     | 'configuredPermissionMode'
     | 'turnContext'
@@ -84,10 +85,17 @@ export function withBotA2aSessionPolicy(
         await wiring.onProviderSwitched(...args)
       }
     },
+    onContextCleared: async (...args) => {
+      if (!external(args[0].sessionId)) {
+        await wiring.onContextCleared(...args)
+      }
+    },
     resolveDefaultTargetSelection: (record) =>
       external(record.sessionId) ? undefined : wiring.resolveDefaultTargetSelection(record),
     configuredPermissionMode: (agent, record) =>
-      external(record.sessionId) ? null : wiring.configuredPermissionMode(agent, record),
+      external(record.sessionId)
+        ? { mode: null, agentOverride: false }
+        : wiring.configuredPermissionMode(agent, record),
     resolveSessionToolServers: async (...args) =>
       external(args[0].sessionId)
         ? SessionMcpTools.none
@@ -110,6 +118,13 @@ export function withBotA2aSessionPolicy(
         external(args[0]) ? null : ((await wiring.turnContext.launchUpdate?.(...args)) ?? null),
       launchedInstructions: (id) =>
         external(id) ? null : (wiring.turnContext.launchedInstructions?.(id) ?? null),
+      unrun: (id, messageId) =>
+        external(id) ? undefined : wiring.turnContext.unrun?.(id, messageId),
+      providerDisconnected: (id) => {
+        if (!external(id)) {
+          wiring.turnContext.providerDisconnected?.(id)
+        }
+      },
       compacted: (id) => {
         if (!external(id)) {
           wiring.turnContext.compacted?.(id)

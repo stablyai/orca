@@ -160,7 +160,10 @@ export const TERMINAL_QUERY_METHODS = [
         ...(params.expectedIncarnationId
           ? { expectedIncarnationId: params.expectedIncarnationId }
           : {}),
-        ...(params.scanChildProcesses === true ? { scanChildProcesses: true } : {})
+        ...(params.scanChildProcesses === true ? { scanChildProcesses: true } : {}),
+        ...(params.includeForegroundCommandLines === true
+          ? { includeForegroundCommandLines: true }
+          : {})
       }
       return {
         process: await runtime.inspectTerminalProcess(

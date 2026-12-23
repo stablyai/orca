@@ -215,7 +215,7 @@ it('enforces the external boundary in final launch resolution without stripping 
       artifactTool: () => true,
       backgroundCompaction: () => true,
       cliFlags: { check: async () => 'supported' as const },
-      hasTranscript: async () => false
+      hasTranscript: async () => true
     }
     const identity = {
       sessionId: record.sessionId,
@@ -231,6 +231,7 @@ it('enforces the external boundary in final launch resolution without stripping 
       'Managed policy refused'
     )
     const external = await claudeStructuredLaunchPart(deps)(basis, identity)
+    expect(external.launch.resumesTranscript).toBe(false)
     expect(external.launch.options).toMatchObject({
       additionalDirectories: [],
       plugins: [],
@@ -258,6 +259,7 @@ it('enforces the external boundary in final launch resolution without stripping 
       identity
     )
     expect(local.launch.backgroundCompaction).toBe(true)
+    expect(local.launch.resumesTranscript).toBe(true)
     expect(local.launch.options.additionalDirectories).toEqual([
       '/private/files',
       '/private/attachments'

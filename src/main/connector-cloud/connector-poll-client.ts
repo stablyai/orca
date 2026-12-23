@@ -60,6 +60,7 @@ export class ConnectorPollClient {
   get cloudFeatures(): ReadonlySet<string> | null {
     return this.features
   }
+  readonly hasActiveHello = (): boolean => this.helloRev !== null
 
   constructor(private readonly options: ConnectorPollClientOptions) {
     this.seam = options.seam
@@ -214,11 +215,8 @@ export class ConnectorPollClient {
     const { signal } = this.stopped
     await this.pollBackoff.waitUnattendedRehello(this.helloRev === null && this.hadHello, signal)
     const refused = signal.aborted ? null : await this.sayHello()
-    if (signal.aborted) {
-      return null
-    }
-    if (refused) {
-      return connectorStop(refused) ?? this.backoff(refused, true)
+    if (signal.aborted || refused) {
+      return refused ? (connectorStop(refused) ?? this.backoff(refused, true)) : null
     }
     const { helloRev } = this
     // Stopped during the hello (null), or a wake-channel wait that ended without a poll.
@@ -272,6 +270,9 @@ export class ConnectorPollClient {
     const msLeft = (expiresAt: number): number =>
       expiresAt - response.serverNow - (performance.now() - answeredAt)
     this.deliveries.deliverAll(response.deliveries, msLeft, outbox)
+    if (response.refillItemAsks === true) {
+      this.options.onRefillItemAsks?.()
+    }
     return pollControl.obeyConnectorPollControl(response.control, this.random, this.stopped.signal)
   }
 

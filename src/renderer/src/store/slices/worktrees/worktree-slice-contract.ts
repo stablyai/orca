@@ -75,7 +75,15 @@ import type {
 
 import type { RendererRemoveWorktreeResult } from './teardown/renderer-remove-worktree-result'
 
+import type { PendingSidebarParents } from './metadata/pending-sidebar-parents'
+
 export type WorktreeSlice = {
+  pendingSidebarParents: PendingSidebarParents
+  withPendingSidebarParent: (
+    children: readonly Worktree[],
+    parent: Worktree | null,
+    save: () => Promise<void>
+  ) => Promise<void>
   worktreesByRepo: Record<string, Worktree[]>
   detectedWorktreesByRepo: Record<string, DetectedWorktreeListResult>
   /** Newest catalog version applied per repo and host; an older publication is never applied. */
@@ -120,6 +128,8 @@ export type WorktreeSlice = {
   hasHydratedWorktreePurge: boolean
   /** Startup owns the initial all-host refresh; sidebar repo-change refreshes stay gated until it finishes. */
   startupWorktreeRefreshCompleted: boolean
+  /** Session-only. False until startup applies the saved session; before then a null active workspace means not restored yet, not nothing to open. */
+  startupSessionHydrated: boolean
   fetchDetectedWorktrees: (repoId: string) => Promise<DetectedWorktreeListResult | null>
   fetchWorktrees: {
     (

@@ -37,6 +37,7 @@ export type PiRpcLaunchOptions = {
   backgroundWork?: PiBackgroundWorkLaunch
   /** Orca's background-compaction hook extension path; absent when unavailable or limited-tools. */
   backgroundCompactionExtension?: string
+  rosterExtension?: string
   /** The extension that registers a bot's own tools, and the servers it reads; absent: none. */
   botTools?: { extension: string; servers: string }
 }
@@ -154,6 +155,7 @@ export function buildPiRpcLaunch(options: PiRpcLaunchOptions): ProviderProcessLa
       (options.extraArgs?.length ?? 0) > 0 ||
       options.backgroundWork ||
       options.backgroundCompactionExtension ||
+      options.rosterExtension ||
       options.botTools ||
       options.skillDirs?.length ||
       !options.instructionsFile ||
@@ -236,6 +238,7 @@ export function buildPiRpcLaunch(options: PiRpcLaunchOptions): ProviderProcessLa
       ...(options.backgroundCompactionExtension
         ? ['--extension', options.backgroundCompactionExtension]
         : []),
+      ...(options.rosterExtension ? ['--extension', options.rosterExtension] : []),
       ...(options.botTools ? ['--extension', options.botTools.extension] : []),
       ...(options.sessionFile ? ['--session', options.sessionFile] : []),
       ...(options.forkFile ? ['--fork', options.forkFile] : [])

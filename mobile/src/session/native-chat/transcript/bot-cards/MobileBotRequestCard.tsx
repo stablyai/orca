@@ -1,8 +1,9 @@
-// The row Orca leaves in the chat that asked or handed work to a bot: who it went
-// to, how it stands and its answer, read from the host as that bot's row changes. One sent to an agent
-// on a computer paired to the chat's host names that computer and rereads with the host's changes.
-import { useEffect, useState } from 'react'
-import { Pressable, Text } from 'react-native'
+// The row Orca leaves in the chat that asked or handed work to a bot: read like that bot's message, with
+// its face, what was asked and its answer's first line, reread from the host as that bot's row changes.
+// One that didn't go is a status card. One sent to an agent on a computer paired to the chat's host
+// names that computer and rereads with the host's changes.
+import { useEffect, useState, type ReactNode } from 'react'
+import { Text } from 'react-native'
 import { Send } from 'lucide-react-native'
 import {
   botRequestCardView,
@@ -13,18 +14,30 @@ import type {
   BotRequestCard,
   BotRequestCardReading
 } from '../../../../../../src/shared/bots/bot-request-card'
-import { useHostBotById, useHostBotStatus } from '../../../../bots/host-bot-store'
+import type { PhoneBot } from '../../../../bots/host-bots-operations'
+import { mobileBotAvatarSource } from '../../../../bots/host-bot-row-facts'
+import { useHostBotStatus } from '../../../../bots/host-bot-store'
+import { useHostBotOnHost } from '../../../../bots/use-host-bot-on-host'
+import { MobileBotAvatar } from '../../../../bots/MobileBotAvatar'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { pressedStyle, spacing, typography } from '../../../../theme/mobile-theme'
+import { typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { subscribeSharedClientEvents } from '../../../../transport/connection/shared-client-events'
-import {
-  EVENT_GLYPH_SIZE,
-  MobileNativeChatEventName,
-  MobileNativeChatEventRow
-} from '../messages/MobileNativeChatEventRow'
+import { useMobileNativeChatMessageTimeLabel } from '../messages/MobileNativeChatMessageTime'
 import { scaledType } from '../messages/mobile-native-chat-message-styles'
+import {
+  MobileNativeChatDetailsSheet,
+  MobileNativeChatSheetButton,
+  useMobileNativeChatDetailsSheet,
+  type MobileNativeChatSheetClose
+} from '../kit/MobileNativeChatDetailsSheet'
+import { mobileNativeChatFirstLine } from '../kit/mobile-native-chat-first-line'
+import {
+  MobileNativeChatNotificationRow,
+  NOTIFICATION_MARK
+} from '../kit/MobileNativeChatNotificationRow'
+import { MobileNativeChatStatusCard } from '../kit/MobileNativeChatStatusCard'
 import { mobileBotRequestSay } from './mobile-bot-card-copy'
 import { useMobileBotCardHost } from './mobile-bot-card-host'
 import { botRequestOutcomeRead } from './mobile-bot-card-operations'
@@ -95,12 +108,90 @@ function useRequestReading(
   return reading
 }
 
-function SendIcon(): React.JSX.Element {
+function SendGlyph(): React.JSX.Element {
   const colors = useMobileColors()
-  return <Send size={EVENT_GLYPH_SIZE} color={colors.textMuted} strokeWidth={2} />
+  return <Send size={NOTIFICATION_MARK - 2} color={colors.textMuted} strokeWidth={2} />
 }
 
-const SEND_ICON = <SendIcon />
+type RequestFace = {
+  leading: ReactNode
+  title: string
+  preview: string | null
+  /** Spoken alongside the row when it isn't already the preview (e.g. the question once answered). */
+  subject?: string | null
+  dimmed?: boolean
+  /** Didn't go: a red card naming why, in place of the row. */
+  failure?: string | null
+  /** The recipient, for the failure's title. */
+  recipient: string
+  timestamp: number | null
+  sheetTitle: string
+  sheetSubtitle?: string
+  details?: ReactNode | ((close: MobileNativeChatSheetClose) => ReactNode)
+  fontScale: number
+  testID?: string
+}
+
+/** A request as a notification row, or a status card when it didn't go; either opens its details. */
+function MobileBotRequestFace({
+  leading,
+  title,
+  preview,
+  subject,
+  dimmed,
+  failure,
+  recipient,
+  timestamp,
+  sheetTitle,
+  sheetSubtitle,
+  details,
+  fontScale,
+  testID
+}: RequestFace): React.JSX.Element {
+  const t = useMobileTranslation()
+  const sheet = useMobileNativeChatDetailsSheet()
+  const time = useMobileNativeChatMessageTimeLabel(timestamp, true)
+  const opens = details !== undefined && details !== null
+  const trimmedSubject = subject?.trim() || null
+  const spokenSubject = trimmedSubject && trimmedSubject !== preview ? trimmedSubject : null
+  const accessibilityLabel = [title, spokenSubject, preview, time?.full].filter(Boolean).join(', ')
+  return (
+    <>
+      {failure !== undefined && failure !== null ? (
+        <MobileNativeChatStatusCard
+          icon={Send}
+          tone="red"
+          title={t('chat.botCards.request.couldNotReach', 'Couldn’t reach {{name}}', {
+            name: recipient
+          })}
+          meta={failure}
+          onPress={opens ? sheet.show : undefined}
+          fontScale={fontScale}
+          testID={testID}
+        />
+      ) : (
+        <MobileNativeChatNotificationRow
+          leading={leading}
+          title={title}
+          preview={preview}
+          trailing={time?.short}
+          dimmed={dimmed}
+          onPress={opens ? sheet.show : undefined}
+          accessibilityLabel={accessibilityLabel}
+          fontScale={fontScale}
+          testID={testID}
+        />
+      )}
+      {opens ? (
+        <MobileNativeChatDetailsSheet sheet={sheet} title={sheetTitle} subtitle={sheetSubtitle}>
+          {typeof details === 'function' ? details(sheet.close) : details}
+        </MobileNativeChatDetailsSheet>
+      ) : null}
+    </>
+  )
+}
+
+const SEND_GLYPH = <SendGlyph />
 
 export function MobileSentSessionRequest({
   card,
@@ -112,18 +203,28 @@ export function MobileSentSessionRequest({
   fontScale: number
 }): React.JSX.Element {
   const t = useMobileTranslation()
-  const { recipient, subject, purpose } = card
+  const styles = useThemedStyles(stylesSheet)
+  const { recipient, purpose } = card
+  const subject = card.subject.trim()
   const heading = mobileBotRequestSay(t)(sentRequestHeading(purpose))
   return (
-    <MobileNativeChatEventRow
-      icon={SEND_ICON}
-      label={[`${heading} ${recipient}`, subject].filter(Boolean).join(' · ')}
+    <MobileBotRequestFace
+      leading={SEND_GLYPH}
+      title={`${heading} ${recipient}`}
+      preview={subject || null}
+      subject={subject}
+      recipient={recipient}
       timestamp={timestamp}
+      sheetTitle={`${heading} ${recipient}`}
       fontScale={fontScale}
-      preview={subject}
-    >
-      <MobileNativeChatEventName>{`${heading} ${recipient}`}</MobileNativeChatEventName>
-    </MobileNativeChatEventRow>
+      details={
+        subject ? (
+          <Text selectable style={[styles.answer, scaledType(typography.bodySize, fontScale)]}>
+            {subject}
+          </Text>
+        ) : null
+      }
+    />
   )
 }
 
@@ -153,58 +254,75 @@ function ClientAskRequestRow({
   )
   const computer = client.computer || t('chat.botCards.request.pairedComputer', 'Paired computer')
   const view = botRequestCardView(card, reading, '', mobileBotRequestSay(t))
-  const state = !view.sent
+  // A notice that it went unanswered shows as its details instead of Declined.
+  const failure = !view.sent
     ? t('chat.botCards.request.notConnected', 'Wasn’t connected')
-    : reading.outcome === 'dropped'
-      ? // A notice that it went unanswered shows as its details instead.
-        view.answer
-        ? null
-        : t('chat.botCards.request.declined', 'Declined')
-      : reading.outcome === null
-        ? t('chat.botCards.request.waitingOn', 'Waiting for approval on {{computer}}', {
-            computer
-          })
-        : null
+    : reading.outcome === 'dropped' && !view.answer
+      ? t('chat.botCards.request.declined', 'Declined')
+      : null
+  const waiting = reading.outcome === null
+  const subject = card.subject.trim()
   const text = scaledType(typography.bodySize, fontScale)
   return (
-    <MobileNativeChatEventRow
+    <MobileBotRequestFace
       testID={`bot-request-card:${cardId}`}
-      icon={SEND_ICON}
-      badge={
-        !view.sent || reading.outcome === 'dropped' ? 'failed' : reading.outcome ? null : 'running'
+      leading={SEND_GLYPH}
+      title={view.answer ? card.toBotName : `${view.heading} ${card.toBotName}`}
+      preview={
+        view.answer
+          ? mobileNativeChatFirstLine(view.answer)
+          : waiting
+            ? t('chat.botCards.request.waitingOn', 'Waiting for approval on {{computer}}', {
+                computer
+              })
+            : computer
       }
-      label={[`${view.heading} ${card.toBotName}`, card.subject, state].filter(Boolean).join(' · ')}
+      subject={subject}
+      dimmed={waiting && !view.answer}
+      failure={failure}
+      recipient={card.toBotName}
       timestamp={timestamp}
-      disclosureKey={cardId ? `bot-request:${cardId}` : undefined}
+      sheetTitle={`${view.heading} ${card.toBotName}`}
+      sheetSubtitle={computer}
       fontScale={fontScale}
-      preview={[computer, card.subject, state].filter(Boolean).join(' · ')}
       details={
-        view.answer ? (
-          <Text selectable style={[styles.answer, text]}>
-            {view.answer}
-          </Text>
-        ) : card.subject ? (
-          <Text style={[styles.subject, text]}>{card.subject}</Text>
+        view.answer || subject ? (
+          <>
+            {subject ? (
+              <Text selectable style={[view.answer ? styles.subject : styles.answer, text]}>
+                {subject}
+              </Text>
+            ) : null}
+            {view.answer ? (
+              <Text selectable style={[styles.answer, text]}>
+                {view.answer}
+              </Text>
+            ) : null}
+          </>
         ) : null
       }
-    >
-      <MobileNativeChatEventName>{`${view.heading} ${card.toBotName}`}</MobileNativeChatEventName>
-    </MobileNativeChatEventRow>
+    />
   )
 }
 
-export function MobileBotRequestCard({
-  fallback,
-  ...props
-}: RequestRowProps & {
-  /** The host's line, for a bot this phone doesn't list. */
-  fallback: string
-}): React.JSX.Element {
+export function MobileBotRequestCard(props: RequestRowProps): React.JSX.Element {
   // The asked agent lives on the paired computer, never in this host's list.
   return props.card.client ? (
     <ClientAskRequestRow {...props} client={props.card.client} />
   ) : (
-    <HostBotRequestRow {...props} fallback={fallback} />
+    <HostBotRequestRow {...props} />
+  )
+}
+
+function sameRequestBot(a: PhoneBot, b: PhoneBot): boolean {
+  return (
+    a.name === b.name &&
+    a.folderWorkspaceId === b.folderWorkspaceId &&
+    a.avatar === b.avatar &&
+    a.avatarColor === b.avatarColor &&
+    a.avatarOutfit === b.avatarOutfit &&
+    a.paused === b.paused &&
+    a.chatSessionId === b.chatSessionId
   )
 }
 
@@ -212,97 +330,92 @@ function HostBotRequestRow({
   card,
   cardId,
   timestamp,
-  fallback,
   fontScale
-}: RequestRowProps & { fallback: string }): React.JSX.Element {
+}: RequestRowProps): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const host = useMobileBotCardHost()
-  const bot = useHostBotById(card.toBotId)
-  const status = useHostBotStatus(card.toBotId)
+  // This chat's own host only: another computer can list a bot under the same id.
+  const hostKey = host?.hostKey ?? null
+  const bot = useHostBotOnHost(hostKey, card.toBotId, sameRequestBot)
+  const status = useHostBotStatus(hostKey, card.toBotId)
   const reading = useRequestReading(
     host?.client ?? null,
     card.messageId,
     `${status}:${bot?.paused}:${bot?.chatSessionId}`
   )
-  if (!bot) {
-    return (
-      <MobileNativeChatEventRow
-        icon={SEND_ICON}
-        badge={card.messageId ? null : 'failed'}
-        label={fallback}
-        timestamp={timestamp}
-        fontScale={fontScale}
-      >
-        {fallback}
-      </MobileNativeChatEventRow>
-    )
-  }
   const view = botRequestCardView(card, reading, status ?? '', mobileBotRequestSay(t))
-  const subject = view.sent ? card.subject : ''
-  const answer = scaledType(typography.bodySize, fontScale)
+  const name = bot?.name ?? card.toBotName
+  const text = scaledType(typography.bodySize, fontScale)
   // The request's own chat when the host names one other than Home; else Home.
-  const openChat = host
-    ? () =>
-        reading.chatId && reading.chatId !== bot.chatSessionId
-          ? host.openBotChat(bot, reading.chatId)
-          : host.openBotHome(bot)
-    : null
+  const openChat =
+    host && bot
+      ? () =>
+          reading.chatId && reading.chatId !== bot.chatSessionId
+            ? host.openBotChat(bot, reading.chatId)
+            : host.openBotHome(bot)
+      : null
+  const waiting = view.sent && !view.answer && reading.outcome === null
+  const subject = card.subject.trim()
   return (
-    <MobileNativeChatEventRow
+    <MobileBotRequestFace
       testID={`bot-request-card:${cardId}`}
-      icon={SEND_ICON}
-      badge={view.badge}
-      label={[`${view.heading} ${bot.name}`, subject].filter(Boolean).join(' · ')}
+      leading={
+        bot ? (
+          <MobileBotAvatar avatar={mobileBotAvatarSource(bot)} size={NOTIFICATION_MARK} />
+        ) : (
+          SEND_GLYPH
+        )
+      }
+      title={view.answer ? name : `${view.heading} ${name}`}
+      preview={
+        view.answer
+          ? mobileNativeChatFirstLine(view.answer)
+          : subject ||
+            (waiting ? t('chat.botCards.request.waiting', 'Waiting for an answer') : null)
+      }
+      subject={subject}
+      failure={view.sent ? null : view.line.replace(/\.$/, '')}
+      recipient={name}
       timestamp={timestamp}
-      disclosureKey={cardId ? `bot-request:${cardId}` : undefined}
+      sheetTitle={`${view.heading} ${name}`}
       fontScale={fontScale}
-      preview={subject}
       details={
         view.sent ? (
-          view.answer || openChat ? (
-            <>
-              {view.answer ? (
-                <Text selectable style={[styles.answer, answer]}>
-                  {view.answer}
-                </Text>
-              ) : null}
-              {openChat ? (
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={openChat}
-                  style={({ pressed }) => [styles.open, pressed && pressedStyle]}
-                >
-                  <Text style={[styles.openText, answer]}>
-                    {t('chat.agentMessage.open', 'Open {{name}}', { name: bot.name })}
+          view.answer || openChat || subject ? (
+            (close: MobileNativeChatSheetClose) => (
+              <>
+                {subject ? (
+                  <Text selectable style={[view.answer ? styles.subject : styles.answer, text]}>
+                    {subject}
                   </Text>
-                </Pressable>
-              ) : null}
-            </>
+                ) : null}
+                {view.answer ? (
+                  <Text selectable style={[styles.answer, text]}>
+                    {view.answer}
+                  </Text>
+                ) : null}
+                {openChat ? (
+                  <MobileNativeChatSheetButton
+                    label={t('chat.agentMessage.open', 'Open {{name}}', { name })}
+                    onPress={() => close(openChat)}
+                  />
+                ) : null}
+              </>
+            )
           ) : null
         ) : (
           <>
-            <Text style={[styles.answer, answer]}>{view.line}</Text>
-            {card.subject ? <Text style={[styles.subject, answer]}>{card.subject}</Text> : null}
+            <Text style={[styles.answer, text]}>{view.line}</Text>
+            {subject ? <Text style={[styles.subject, text]}>{subject}</Text> : null}
           </>
         )
       }
-    >
-      <MobileNativeChatEventName>{`${view.heading} ${bot.name}`}</MobileNativeChatEventName>
-    </MobileNativeChatEventRow>
+    />
   )
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
   answer: { color: colors.textPrimary },
-  subject: { color: colors.textMuted },
-  open: {
-    alignSelf: 'flex-start',
-    justifyContent: 'center',
-    minWidth: 44,
-    minHeight: 44,
-    paddingVertical: spacing.md,
-    marginVertical: -spacing.xs
-  },
-  openText: { color: colors.textPrimary, textDecorationLine: 'underline' }
+  subject: { color: colors.textMuted }
 }))

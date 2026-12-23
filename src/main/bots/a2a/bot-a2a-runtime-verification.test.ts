@@ -90,7 +90,7 @@ it.skipIf(process.platform === 'win32')(
           resolveCommand: () => '/fixture/pi',
           probeVersion: async () => ({ version: '1.8.0' }),
           dataDirectory: directory,
-          managedExtensionsEnabled: () => true,
+          extensionPolicy: () => ({ managed: true, rosterFallback: true }),
           ensureBackgroundWorkBridge: async () => {
             throw new Error('External launch loaded extensions')
           }
