@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { nativeChatToolLineLabel } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-line-label'
 import {
+  mobileNativeChatFirstSentence,
   mobileNativeChatStepCommandDetail,
   mobileNativeChatStepHasHiddenCommand
 } from './mobile-native-chat-step-words'
@@ -85,5 +86,20 @@ describe('mobileNativeChatStepCommandDetail', () => {
     })
     expect(plain.commandDetail).toBeNull()
     expect(mobileNativeChatStepCommandDetail(plain)).toBeNull()
+  })
+})
+
+describe('mobileNativeChatFirstSentence', () => {
+  it('does not end the sentence at a list number, and keeps every number', () => {
+    expect(mobileNativeChatFirstSentence('1. Fixed the login bug.\n2. Added a test.')).toBe(
+      '1. Fixed the login bug.'
+    )
+    expect(mobileNativeChatFirstSentence('Did two things:\r\n\r\n1. Fixed the bug.')).toBe(
+      'Did two things: 1. Fixed the bug.'
+    )
+    expect(mobileNativeChatFirstSentence('The total is\n42. Tests pass.')).toBe(
+      'The total is 42. Tests pass.'
+    )
+    expect(mobileNativeChatFirstSentence('3.5 seconds saved. Done.')).toBe('3.5 seconds saved.')
   })
 })

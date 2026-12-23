@@ -18,6 +18,7 @@ export type SettingsNavigationBuildOptions = {
   showWorkspaceCardLayout: boolean
   showPluginIconTheme?: boolean
   worktreeCardStyleInSettings: boolean
+  sidebarAppearanceInSettings: boolean
   /** Frozen cohort: only profiles from before the new default keep the Floating Workspace section. */
   floatingWorkspaceInSettings: boolean
   /** From the keybinding snapshot, so Shortcuts search matches the listed rows. */
@@ -44,6 +45,7 @@ export type SettingsNavigationBuildOptions = {
   showLocalBrowserSettings?: boolean
   /** Update delay row is shown in General › Updates. */
   showUpdateDelay?: boolean
+  showSettingsFile?: boolean
   /** At least one paired remote server has an update entry in General › Updates. */
   showRemoteServerUpdates?: boolean
   projectGroups?: readonly ProjectGroupSettingsEntry[]
