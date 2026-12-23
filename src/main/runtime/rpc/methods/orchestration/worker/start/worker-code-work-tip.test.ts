@@ -1,5 +1,6 @@
-// Privacy invariant: the tip reaches only the bot's owner. The chat host, its journal, the acting-for
-// records and the turn read are real; only the bot list, its work record and a chat's link are the test's.
+// Privacy invariant: the tip answers only the bot's owner, in a direct chat. The chat host, its
+// journal, the acting-for records and the turn read are real; only the bot list, its work record and
+// a chat's link are the test's.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { AgentJournalMessageItem } from '../../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { testOrcaSessionId } from '../../../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
@@ -256,6 +257,10 @@ async function startIn(place: Place): Promise<string> {
 it.each<[string, Place]>([
   ["the owner's own chat in Orca", { says: () => TYPED }],
   [
+    "the owner's own chat with an assistant shared with a teammate",
+    { says: () => TYPED, shared: true }
+  ],
+  [
     'a direct message with the owner',
     { says: () => ownerIn('direct_message'), link: { ...THREAD_LINK, externalId: 'T1:D1' } }
   ]
@@ -275,13 +280,21 @@ it.each<[string, Place]>([
   ],
   ['a group room', { says: () => TYPED, chat: 'bot-group-member-1' }],
   ["a teammate's chat, typed by the owner", { says: () => TYPED, actsFor: [KIM] }],
-  ['an assistant shared with a teammate', { says: () => TYPED, shared: true }],
+  [
+    "the owner's chat, typed by a teammate",
+    {
+      says: () => ({
+        typedBy: { by: 'device', deviceId: 'd1', accountId: 'acct_kim', own: false }
+      }),
+      actsFor: OWNER,
+      shared: true
+    }
+  ],
   ["another assistant's request", { says: anotherAssistantsRequest, actsFor: OWNER }],
   ['an automation run', { says: automationRun, actsFor: OWNER }]
 ])('waits in %s, then shows in a direct chat', async (_name, place) => {
   expect(await startIn(place)).not.toContain(TIP)
   expect(bot.codeWorkTip).toBe('due')
-  bot = { ...bot, shares: undefined }
   await say(HOME, TYPED)
   expect(await start(HOME)).toContain(TIP)
 })

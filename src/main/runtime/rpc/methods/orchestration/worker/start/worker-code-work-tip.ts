@@ -1,7 +1,6 @@
-// Once per bot, its first worker start that only its owner reads about says they can ask it to do code
+// Once per bot, its first worker start for its owner in a direct chat says they can ask it to do code
 // work itself.
 import { isBotGroupMemberSession } from '../../../../../../../shared/bots/bot-group'
-import { botShareUsable } from '../../../../../../../shared/bots/bot-team-shares'
 import { BotItemError } from '../../../../../../bots/bot-item-error'
 import { sessionCallerOf } from '../../../../../orchestration/addressing/orchestration-caller-identity'
 import type { RpcContext } from '../../../../core'
@@ -34,7 +33,7 @@ async function prepareClaim({
       return false
     }
   }
-  if (!(await onlyOwnerReads(runtime, chat))) {
+  if (!(await answersOwnerDirectly(runtime, chat))) {
     return false
   }
   return async () => {
@@ -47,15 +46,13 @@ async function prepareClaim({
   }
 }
 
-/** Whether the running turn's answer reaches the owner alone: their own chat in Orca, or a direct
- *  message with them. Each check names what is allowed, so a place Orca can't tell is not. */
-async function onlyOwnerReads(
+/** Whether the owner asked the running turn in their own chat in Orca or a direct message,
+ *  whoever else may read it. Each check names what is allowed, so a place Orca can't tell is not. */
+async function answersOwnerDirectly(
   runtime: TipContext['runtime'],
-  { bot, sessionId, actor }: BotItemWriter
+  { sessionId, actor }: BotItemWriter
 ): Promise<boolean> {
-  // A teammate the bot is shared with reads every one of its chats.
-  const shared = bot.shares?.some((share) => share.kind === 'account' && botShareUsable(share))
-  if (shared || [sessionId, actor.chatId].some(isBotGroupMemberSession)) {
+  if ([sessionId, actor.chatId].some(isBotGroupMemberSession)) {
     return false
   }
   const { turn, triggeredBy } = await readBotTurn(runtime, runtime.getOrchestrationDb(), sessionId)
