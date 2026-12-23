@@ -23,6 +23,19 @@ export async function readWindowsTaskState(
   return result.code === 0 ? result.out.trim() || null : null
 }
 
+/** Whether the process now holding this number was created after `time`, so it cannot be the one that recorded it. */
+export async function createdAfter(
+  run: ServeServiceRun,
+  pid: number,
+  time: number
+): Promise<boolean> {
+  const result = await powershell(
+    run,
+    `[DateTimeOffset]::new((Get-CimInstance Win32_Process -Filter 'ProcessId = ${pid}').CreationDate).ToUnixTimeMilliseconds()`
+  )
+  return result.code === 0 && Number(result.out.trim()) > time
+}
+
 function changeTask(
   run: ServeServiceRun,
   name: string,

@@ -13,7 +13,11 @@ import {
 import { isProcessAlive } from '../../shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
 import type { ServeServiceRun } from '../../shared/remote-runtime/serve-supervisor/serve-service-unit-removal'
 import type { WindowsServeTaskSpec } from './serve-service-windows'
-import { disableWindowsTask, enableWindowsTaskIfItFails } from './serve-service-windows-task'
+import {
+  createdAfter,
+  disableWindowsTask,
+  enableWindowsTaskIfItFails
+} from './serve-service-windows-task'
 
 const KILL_WAIT_MS = 10_000
 const POLL_MS = 500
@@ -71,6 +75,7 @@ export function windowsServeTaskProcesses(
 /** The built CLI cannot load the app's process-table reader under src/main, which electron-vite bundles. */
 async function taskProcesses(
   spec: WindowsServeTaskSpec,
+  run: ServeServiceRun,
   userDataPath: string
 ): Promise<ReturnType<typeof windowsServeTaskProcesses>> {
   let rows: WindowsCimProcessRow[]
@@ -82,8 +87,17 @@ async function taskProcesses(
       `Could not read the process table to stop ${spec.name}: ${error instanceof Error ? error.message : String(error)}`
     )
   }
-  const serverPid = tryReadMetadata(userDataPath)?.pid ?? null
-  return windowsServeTaskProcesses(rows, spec.launchScript.path, serverPid)
+  const metadata = tryReadMetadata(userDataPath)
+  const found = windowsServeTaskProcesses(rows, spec.launchScript.path, metadata?.pid ?? null)
+  // Stale metadata can hold a number that another profile's server has since taken.
+  if (
+    metadata &&
+    found.orphaned.length > 0 &&
+    (await createdAfter(run, metadata.pid, metadata.startedAt))
+  ) {
+    return { ...found, orphaned: [] }
+  }
+  return found
 }
 
 /** Polls by process number; a number reused meanwhile only makes the wait longer. */
@@ -111,7 +125,7 @@ export async function stopWindowsServeTask(
   await disableWindowsTask(run, spec.name)
   try {
     await enableWindowsTaskIfItFails(run, spec.name, async () => {
-      const running = await taskProcesses(spec, userDataPath)
+      const running = await taskProcesses(spec, run, userDataPath)
       const asked = [...running.task, ...running.orphaned]
       if (asked.length === 0) {
         return
@@ -121,7 +135,7 @@ export async function stopWindowsServeTask(
         return
       }
       // Read again so only what still matches is ended, never a process that took a freed number.
-      const left = await taskProcesses(spec, userDataPath)
+      const left = await taskProcesses(spec, run, userDataPath)
       for (const pid of left.task) {
         await run(windowsSystem32Binary('taskkill.exe'), ['/PID', String(pid), '/F'])
       }
