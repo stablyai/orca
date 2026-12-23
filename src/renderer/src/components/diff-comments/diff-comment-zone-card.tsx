@@ -44,8 +44,10 @@ function getSingleCommentSendScopes(
         'This note'
       ),
       notes: comment.sentAt ? [] : [comment],
-      formatPrompt: () =>
-        formatCommentPrompt ? formatCommentPrompt(comment) : formatDiffComments([comment])
+      formatPrompt: (_, includeExcerpts) =>
+        formatCommentPrompt
+          ? formatCommentPrompt(comment)
+          : formatDiffComments([comment], includeExcerpts)
     }
   ]
 }

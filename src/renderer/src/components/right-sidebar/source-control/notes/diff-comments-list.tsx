@@ -4,6 +4,8 @@ import {
   getDiffCommentLineLabel,
   getDiffCommentSource
 } from '@/lib/source-control/review/comments/diff-comment-compat'
+import { useAppStore } from '@/store'
+import { includeMarkdownReviewExcerpts } from '@/lib/editor/markdown/review-notes/markdown-review-notes-setting'
 import { formatDiffComment } from '../../../../../../shared/file-review/diff-comments-format'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -74,7 +76,9 @@ export function DiffCommentsInlineList({
   const handleCopyOne = useCallback(
     async (c: DiffComment): Promise<void> => {
       try {
-        await window.api.ui.writeClipboardText(formatDiffComment(c))
+        await window.api.ui.writeClipboardText(
+          formatDiffComment(c, includeMarkdownReviewExcerpts(useAppStore.getState().settings))
+        )
         showCopiedId(c.id)
       } catch {
         // Clipboard writes may fail when the window lacks focus; keep copying retryable.

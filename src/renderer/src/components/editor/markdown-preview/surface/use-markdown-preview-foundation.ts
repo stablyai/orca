@@ -117,7 +117,8 @@ export function useMarkdownPreviewFoundation({
         id: 'all',
         label: t('auto.components.editor.MarkdownPreview.ddf087d12e', 'All unsent notes'),
         notes: unsentMarkdownReviewNotes,
-        formatPrompt: (notes) => formatMarkdownReviewNotes(notes, renderedContent)
+        formatPrompt: (notes, includeExcerpts) =>
+          formatMarkdownReviewNotes(notes, renderedContent, includeExcerpts)
       }
     ],
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- translate() reads the UI language implicitly.

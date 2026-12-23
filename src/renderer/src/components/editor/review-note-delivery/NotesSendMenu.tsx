@@ -1,3 +1,5 @@
+import { includeMarkdownReviewExcerpts } from '@/lib/editor/markdown/review-notes/markdown-review-notes-setting'
+import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { useAppStore } from '@/store/index'
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import {
@@ -47,14 +49,14 @@ export type NotesSendMenuScope<TNote> = {
   label: string
   notes: readonly TNote[]
   /** The prompt for the notes this send carries: notes another send holds are left out. */
-  formatPrompt: (notes: readonly TNote[]) => string
+  formatPrompt: (notes: readonly TNote[], includeExcerpts: boolean) => string
 }
 
 type SendableNotesScope<TNote> = NotesSendMenuScope<TNote>
 
 // Formatting is deferred to the open menu: closed menus re-render on every note change.
-function scopePrompt<TNote>(scope: SendableNotesScope<TNote>): string {
-  return scope.notes.length > 0 ? scope.formatPrompt(scope.notes) : ''
+function scopePrompt<TNote>(scope: SendableNotesScope<TNote>, includeExcerpts: boolean): string {
+  return scope.notes.length > 0 ? scope.formatPrompt(scope.notes, includeExcerpts) : ''
 }
 
 export type NotesSendMenuProps<TNote> = {
@@ -200,7 +202,7 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
         id: targetModeId,
         worktreeId,
         source,
-        prompt: scopePrompt(scope),
+        prompt: scopePrompt(scope, includeMarkdownReviewExcerpts(useAppStore.getState().settings)),
         label: targetModeLabel ?? scope.label,
         launchSource: 'notes_send',
         canSendPrompt: canSendNotes(scope.notes),
@@ -226,12 +228,18 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
   )
 
   const effectiveSendMenuOpen = sendMenuOpen && ownsTargetMode
+  const includeExcerpts = useAppStoreKeyWhen(
+    effectiveSendMenuOpen,
+    'settings',
+    includeMarkdownReviewExcerpts,
+    true
+  )
   const openPrompts = useMemo(
     () =>
       effectiveSendMenuOpen
-        ? new Map(sendableScopes.map((scope) => [scope.id, scopePrompt(scope)]))
+        ? new Map(sendableScopes.map((scope) => [scope.id, scopePrompt(scope, includeExcerpts)]))
         : null,
-    [effectiveSendMenuOpen, sendableScopes]
+    [effectiveSendMenuOpen, includeExcerpts, sendableScopes]
   )
   if (sendMenuOpen && !ownsTargetMode) {
     // Clear stale local open state before painting another target’s menu.

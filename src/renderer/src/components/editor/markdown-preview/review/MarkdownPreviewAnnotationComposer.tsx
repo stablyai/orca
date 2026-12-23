@@ -44,7 +44,8 @@ export function MarkdownPreviewSingleNoteSendMenu({
           id: 'note',
           label: t('auto.components.editor.MarkdownPreview.f37b98999e', 'This note'),
           notes: note.sentAt ? [] : [note],
-          formatPrompt: (notes) => formatMarkdownReviewNotes(notes, content)
+          formatPrompt: (notes, includeExcerpts) =>
+            formatMarkdownReviewNotes(notes, content, includeExcerpts)
         }
       ]}
       targetModeLabel={t('auto.components.editor.NotesSendMenu.thisNote', 'This note')}
