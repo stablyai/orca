@@ -25,7 +25,7 @@ import { swallowNextClickOnDragHandle } from './header-drag-click-swallow'
 import { useHeaderDragBodyCursor } from './header-drag-body-cursor'
 import type { WindowDrop } from '@/lib/workspace/ownership/window-drop-answer'
 import { headerScrollPoint, useHeaderDropHighlight } from './header-drop-highlight'
-import { projectDropHighlightSource, dropProjectOutsideWindow } from './sidebar-window-drop'
+import { projectWindowDrop } from './sidebar-window-drop'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 
 // Virtualized rows can unmount during drag; pointer events and cached header geometry avoid stale drop targets.
@@ -192,6 +192,7 @@ export function useRepoHeaderDrag({
       autoscrollLastFrameTimeRef.current = frameTime
       const autoscroll = getWorktreeSidebarDragAutoscroll({
         point: headerScrollPoint(session.latestPoint, 0),
+        startY: session.startY,
         containerRect: container.getBoundingClientRect(),
         scrollTop: container.scrollTop,
         scrollHeight: container.scrollHeight,
@@ -247,14 +248,15 @@ export function useRepoHeaderDrag({
           refreshHeaderRects()
           setState({ draggingRepoId: session.repo.id, dropIndex: null, dropIndicatorY: null })
         }
-        dropHighlight.update(e, projectDropHighlightSource(session.repo), session)
+        dropHighlight.update(e, projectWindowDrop.getWindowDropSource(session.repo), session)
         refreshHeaderRects()
         applyDrop(session.repo.id, computeDrop(e.clientY))
         ensureAutoscroll()
       },
       onEnd: (commit, event) => {
         const session = dragSessionRef.current
-        const moved = commit && session?.promoted && dropProjectOutsideWindow(event, session.repo)
+        const moved =
+          commit && session?.promoted && projectWindowDrop.onWindowDrop(event, session.repo)
         endDrag(commit && !moved, moved || undefined)
       },
       onCancel: () => endDrag(false),

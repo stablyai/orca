@@ -8,6 +8,7 @@ import type {
 
 const EDGE_ZONE_PX = 56
 const MAX_OUTSIDE_EDGE_PX = 48
+const START_SLACK_PX = 8
 const MAX_SCROLL_SPEED_PX_PER_SECOND = 960
 const MAX_FRAME_MS = 32
 const DROP_BOUNDS_PADDING_PX = 8
@@ -62,6 +63,8 @@ export type WorktreeSidebarBoundaryDropResult =
 
 export function getWorktreeSidebarDragAutoscroll(args: {
   point: WorktreeSidebarDragPoint
+  /** Where the drag began: resting there never scrolls, only going on towards the edge does. */
+  startY?: number
   containerRect: Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom'>
   scrollTop: number
   scrollHeight: number
@@ -84,7 +87,7 @@ export function getWorktreeSidebarDragAutoscroll(args: {
     return null
   }
 
-  const edge = getVerticalEdgeIntensity(point.clientY, containerRect)
+  const edge = getVerticalEdgeIntensity(point.clientY, containerRect, args.startY)
   if (!edge) {
     return null
   }
@@ -214,7 +217,8 @@ export function refreshWorktreeSidebarDragSession(args: {
 
 function getVerticalEdgeIntensity(
   clientY: number,
-  containerRect: Pick<DOMRect, 'top' | 'bottom'>
+  containerRect: Pick<DOMRect, 'top' | 'bottom'>,
+  startY = (containerRect.top + containerRect.bottom) / 2
 ): { direction: -1 | 1; intensity: number } | null {
   if (clientY < containerRect.top - MAX_OUTSIDE_EDGE_PX) {
     return null
@@ -222,17 +226,13 @@ function getVerticalEdgeIntensity(
   if (clientY > containerRect.bottom + MAX_OUTSIDE_EDGE_PX) {
     return null
   }
-  if (clientY <= containerRect.top + EDGE_ZONE_PX) {
-    return {
-      direction: -1,
-      intensity: Math.min(1, (containerRect.top + EDGE_ZONE_PX - clientY) / EDGE_ZONE_PX)
-    }
+  const topZoneEnd = Math.min(containerRect.top + EDGE_ZONE_PX, startY - START_SLACK_PX)
+  if (clientY <= topZoneEnd) {
+    return { direction: -1, intensity: Math.min(1, (topZoneEnd - clientY) / EDGE_ZONE_PX) }
   }
-  if (clientY >= containerRect.bottom - EDGE_ZONE_PX) {
-    return {
-      direction: 1,
-      intensity: Math.min(1, (clientY - (containerRect.bottom - EDGE_ZONE_PX)) / EDGE_ZONE_PX)
-    }
+  const bottomZoneStart = Math.max(containerRect.bottom - EDGE_ZONE_PX, startY + START_SLACK_PX)
+  if (clientY >= bottomZoneStart) {
+    return { direction: 1, intensity: Math.min(1, (clientY - bottomZoneStart) / EDGE_ZONE_PX) }
   }
   return null
 }
