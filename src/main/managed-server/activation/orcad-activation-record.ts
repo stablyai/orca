@@ -211,6 +211,20 @@ export function withRolledBackVersion(
   }
 }
 
+/** Same Orca version and profile format, so the older rollback target and its snapshot stay valid. */
+export function withNodeFallbackVersion(
+  record: OrcadActivationRecord,
+  node: string,
+  now: Date
+): OrcadActivationRecord {
+  return {
+    ...record,
+    active: node,
+    activatedAt: now.toISOString(),
+    ...(record.active ? { rolledBackFrom: record.active } : {})
+  }
+}
+
 export function withDeactivatedVersion(record: OrcadActivationRecord): OrcadActivationRecord {
   return {
     schemaVersion: ORCAD_ACTIVATION_SCHEMA_VERSION,
