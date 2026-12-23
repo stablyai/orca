@@ -25,7 +25,6 @@ import {
 } from '../../sign-in/claude-account-folder'
 import { wslClaudeProfile, wslClaudeProfilePointer } from './claude-profile-wsl-paths'
 import type { ClaudeRuntimeAuthPreparation } from '../../runtime-auth/runtime-auth-types'
-import { WslAccountRemovalMarks } from './claude-profile-wsl-removal-marks'
 import { runGuest, writePointer } from './claude-profile-wsl-guest'
 import {
   findClaudeAccount,
@@ -38,7 +37,8 @@ type WslSetup = (distro: string, guestHome: string, accountId: string) => Promis
 /** Route each distro through guest-owned profiles, history links, and selection pointers. */
 export class ClaudeWslProfileRouter {
   private readonly setups = new Map<string, Promise<void>>()
-  private readonly removals = new WslAccountRemovalMarks()
+  // Never cleared: a removed ID is never set up again, and a launch that resolved it first must not recreate its folder.
+  private readonly removed = new Set<string>()
   private readonly checks = new WslAddressChecks(() => this.args.getSettings(), this.setups)
   constructor(
     private readonly args: {
@@ -213,22 +213,21 @@ export class ClaudeWslProfileRouter {
    *  A defined verifiedHome deletes only that profile home: false when the home moved off it or
    *  could not be read, so nothing was deleted; throws when deleting the folder failed. */
   async removeAccount(distro: string, accountId: string, verifiedHome?: string): Promise<boolean> {
-    return this.removals.during(accountId, async () => {
-      const folder = await this.removalFolder(distro, accountId, verifiedHome).catch(
-        (error: unknown) => {
-          console.warn(
-            `[claude-profile] Could not find the Claude account folder in WSL ${distro}:`,
-            error
-          )
-          return null
-        }
-      )
-      if (folder === null) {
-        return false
+    this.removed.add(accountId)
+    const folder = await this.removalFolder(distro, accountId, verifiedHome).catch(
+      (error: unknown) => {
+        console.warn(
+          `[claude-profile] Could not find the Claude account folder in WSL ${distro}:`,
+          error
+        )
+        return null
       }
-      await runGuest(distro, { script: 'rm -rf -- "$1"', args: [folder], loginPath: 'none' })
-      return true
-    })
+    )
+    if (folder === null) {
+      return false
+    }
+    await runGuest(distro, { script: 'rm -rf -- "$1"', args: [folder], loginPath: 'none' })
+    return true
   }
 
   /** The folder removal deletes; null when the home moved off the checked one. */
@@ -282,8 +281,8 @@ export class ClaudeWslProfileRouter {
     if (running) {
       return running
     }
-    if (this.removals.has(accountId)) {
-      return Promise.reject(new Error('This account is being removed.'))
+    if (this.removed.has(accountId)) {
+      return Promise.reject(new Error('This account was removed.'))
     }
     const run = this.checks
       .check(distro, home, accountId)
