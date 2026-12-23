@@ -229,8 +229,7 @@ export function BotRowLineView({
   unread,
   now,
   down = null,
-  leading = null,
-  trailing = null
+  leading = null
 }: {
   line: BotRowLine | null
   /** Shown when there is no line: the bot's purpose, so the row has no blank line. */
@@ -242,7 +241,6 @@ export function BotRowLineView({
   down?: BotHostDown
   /** Before the text: a paired server's host pill, as a remote workspace's second line has. */
   leading?: React.ReactNode
-  trailing?: React.ReactNode
 }): React.JSX.Element {
   return (
     <div className="flex min-w-0 items-center gap-1.5 text-xs leading-4 text-muted-foreground">
@@ -251,7 +249,6 @@ export function BotRowLineView({
       <span className={cn('min-w-0 flex-1 truncate', unread && 'text-foreground')}>
         <BotRowLineText line={line} fallback={fallback} now={now} down={down} />
       </span>
-      {trailing}
     </div>
   )
 }
@@ -369,6 +366,9 @@ function lineText(t: Translate, line: BotRowLine, now: number): string {
 
 /** What a bot's line says while its server can't be reached. */
 export function botHostDownText(t: Translate, down: Exclude<BotHostDown, null>): string {
+  if (down === 'full') {
+    return t('bots.row.hostFull', 'Connection limit reached')
+  }
   return down === 'connecting'
     ? t('bots.row.connecting', 'Connecting…')
     : t('bots.row.disconnected', 'Disconnected')

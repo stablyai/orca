@@ -1,4 +1,6 @@
 import { parseWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import { describeRemoteServerSelection, followUpServerFlag } from '../hosts/remote-server-selection'
+import type { CliErrorContext } from '../output/cli-error-context'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { attachCliErrorData } from './worktree-setup-decision-recovery'
 
@@ -44,9 +46,44 @@ function suggestForms(selector: string): string[] {
     : [`id:${selector}::<absolute-path>`, `name:${selector}`, `branch:${selector}`]
 }
 
+type WorktreeTarget = Pick<CliErrorContext, 'worktreeServerFlag' | 'remoteServer'>
+
+function worktreeListing({ worktreeServerFlag, remoteServer }: WorktreeTarget): string {
+  const flag = worktreeServerFlag ?? remoteServer?.flag
+  const command = `\`orca worktree ps${flag ? ` ${flag}` : ''} --json\``
+  if (flag) {
+    return command
+  }
+  return remoteServer
+    ? `${command} on the server selected by ${remoteServer.label}`
+    : `${command} (add \`--environment <id>\` for a workspace in another environment)`
+}
+
+export function worktreeSetSelectorNextSteps(
+  worktree: string,
+  parent: string,
+  flags: ReadonlyMap<string, string | boolean>
+): string[] {
+  const listing = worktreeListing({
+    worktreeServerFlag: followUpServerFlag(flags),
+    remoteServer: describeRemoteServerSelection(flags)
+  })
+  const suggestions = (flag: string, value: string) => {
+    const forms = suggestForms(value)
+    return forms.length ? [`Did you mean ${forms.join(', ')} for ${flag}?`] : []
+  }
+  return [
+    `Orca could not find the worktree selector "${worktree}" or the parent selector "${parent}". The server did not identify which selector failed.`,
+    ...suggestions('--worktree', worktree),
+    ...suggestions('--parent-worktree', parent),
+    `Check both selectors with ${listing}.`
+  ]
+}
+
 export function worktreeSelectorRecovery(
   selector: string,
-  errorData?: unknown
+  errorData?: unknown,
+  context: WorktreeTarget = {}
 ): WorktreeSelectorRecovery | undefined {
   // Creation modes name no workspace, so selector forms would not help.
   if (selector === 'new-child' || selector === 'new-top-level') {
@@ -70,7 +107,7 @@ export function worktreeSelectorRecovery(
       `No Orca workspace matched the worktree selector "${selector}".`,
       ...(suggestions.length > 0 ? [`Did you mean: ${suggestions.join(', ')}`] : []),
       `Valid selector forms: ${WORKTREE_SELECTOR_FORMS.join(', ')}.`,
-      'List the exact values, folder workspaces included, with `orca worktree ps --json` (add `--environment <id>` for a workspace in another environment); a bare repository id is not a worktree id.'
+      `List the exact values, folder workspaces included, with ${worktreeListing(context)}. A bare repository id is not a worktree id.`
     ]
   }
 }
