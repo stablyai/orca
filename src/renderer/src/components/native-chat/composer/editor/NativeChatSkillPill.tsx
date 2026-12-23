@@ -29,7 +29,7 @@ export function NativeChatSkillPill({ node, selected }: NodeViewProps): React.JS
   const token = String(node.attrs.token)
   const label = skillLabel(token)
   const opener = useContext(NativeChatAttachmentOpener)
-  const path = node.attrs.path || node.attrs.previewPath
+  const path = node.attrs.previewPath || node.attrs.path
   const openSkill =
     opener &&
     typeof path === 'string' &&

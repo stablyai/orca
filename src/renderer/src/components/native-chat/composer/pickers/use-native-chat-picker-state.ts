@@ -216,6 +216,7 @@ export function useNativeChatPickerState(args: {
 
   const { completeItem, completeMention } = useNativeChatPickerCompletion({
     agent,
+    skillWslDistro: discovery.wslDistro,
     terminalTabId,
     draft,
     caret,

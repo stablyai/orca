@@ -33,6 +33,7 @@ const DISCOVERY_BACKSTOP_TIMEOUT_MS = 18_000
 export type NativeChatSkillDiscovery = {
   status: 'idle' | 'loading' | 'ready' | 'error'
   skills: DiscoveredSkill[]
+  wslDistro?: string
   error: Error | null
   errorKind?: 'unavailable' | 'timeout' | 'host' | 'unknown'
   retry: () => void
@@ -91,6 +92,11 @@ export function useNativeChatSkills(
     [inputs, terminalTabId, launchWorktreeId]
   )
   const contextKey = resolvedContext?.key ?? null
+  const project = resolvedContext?.discoveryTarget.projectRuntime
+  const wslDistro =
+    project?.status === 'resolved' && project.runtime.kind === 'wsl'
+      ? project.runtime.distro
+      : undefined
   const executionHostKind = resolvedContext?.executionHostKind ?? null
   const contextRef = useRef(resolvedContext)
   useLayoutEffect(() => {
@@ -244,11 +250,19 @@ export function useNativeChatSkills(
     () => ({
       status: effectiveState.status,
       skills: visibleSkills,
+      wslDistro,
       error: effectiveState.error,
       ...(effectiveState.errorKind ? { errorKind: effectiveState.errorKind } : {}),
       retry
     }),
-    [effectiveState.error, effectiveState.errorKind, effectiveState.status, retry, visibleSkills]
+    [
+      effectiveState.error,
+      effectiveState.errorKind,
+      effectiveState.status,
+      retry,
+      visibleSkills,
+      wslDistro
+    ]
   )
 }
 
