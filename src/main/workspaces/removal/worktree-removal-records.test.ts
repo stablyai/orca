@@ -3,7 +3,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as sidecarSnapshot from '../../filesystem/sidecar-snapshot-file'
-import { readWorktreeRemovalRecords, type WorktreeRemovalRecord } from './worktree-removal-records'
+import {
+  readWorktreeRemovalRecords,
+  writeWorktreeRemovalRecords,
+  type WorktreeRemovalRecord
+} from './worktree-removal-records'
 import {
   closeWorktreeRemovalRecords,
   failedWorktreeRemovals,
@@ -59,6 +63,15 @@ describe('worktree removal records group-commit persistence', () => {
     for (const dir of createdDirs.splice(0)) {
       await rm(dir, { recursive: true, force: true })
     }
+  })
+
+  it('keeps checkout identity checks for legacy records that name the original path as trash', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'orca-removal-self-'))
+    createdDirs.push(dir)
+    const worktreePath = join(dir, '.orca-trash-11111111-2222-4333-8444-555555555555')
+    const record = makeRecord(1, { worktreePath, gitdir: 'accepted#1' })
+    await writeWorktreeRemovalRecords(dir, () => [{ ...record, trashPath: worktreePath }])
+    expect(await readWorktreeRemovalRecords(dir)).toEqual([record])
   })
 
   it('does not resolve a durability-awaiting caller from a write that started before its change', async () => {

@@ -234,15 +234,22 @@ export function CustomAppStep({
     return (
       <>
         <BotAppStepHeader onBack={onBack} onClose={onClose} />
-        <div className={FORM_BODY}>
-          <BotAppStepHeading
-            logo={urlLogo('lg')}
-            title={t('bots.apps.custom.title', 'Add an app by URL')}
-            line={t('bots.apps.custom.line', 'Any MCP server {{bot}} should use', {
-              bot: bot.name
-            })}
+        <div className="flex h-[30rem] min-h-0 flex-col overflow-hidden px-6 pt-1 pb-6">
+          <LoadedEditor
+            heading={
+              <BotAppStepHeading
+                logo={urlLogo('lg')}
+                title={t('bots.apps.custom.title', 'Add an app by URL')}
+                line={t('bots.apps.custom.line', 'Any MCP server {{bot}} should use', {
+                  bot: bot.name
+                })}
+              />
+            }
+            bot={bot}
+            close={onBack}
+            onSavingChange={() => undefined}
+            onSaved={added}
           />
-          <LoadedEditor bot={bot} close={onBack} onSavingChange={() => undefined} onSaved={added} />
         </div>
       </>
     )

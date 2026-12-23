@@ -67,6 +67,8 @@ export type Conn = {
   generation: number
   connTicket?: string
   reservation: CredentialReservation
+  // At the cap its splice object failed to answer, and has not answered since (pruneDeadConns).
+  unansweredSince?: number
 }
 
 export type Session = {
@@ -81,7 +83,7 @@ export type Session = {
 }
 
 export type AuthorizeResult =
-  | { ok: true; connTicket: string; generation: number; e2eeHelloSent?: boolean }
+  | { ok: true; connTicket: string; generation: number; e2eeHelloSent?: boolean; hostPlace?: string }
   | { ok: false; code: number; reason?: string }
 export type ConfirmResult = { ok: true; hello: RelayHello } | { ok: false; code: number }
 
@@ -294,9 +296,12 @@ export abstract class HostRelayBase extends DurableObject<Env> {
     const ids = Object.keys(conns).filter((id) => filter(conns[id]))
     if (ids.length === 0) { return }
     await Promise.all(ids.map((id) => this.splice(id).closeSplice(id, code, reason).catch(() => {})))
-    const closed = ids.map((id) => [id, conns[id]] as const)
-    for (const id of ids) { delete conns[id] }
-    await this.saveConns(conns)
+    // Re-read: other phones came and went during the calls. One gone by now was released already.
+    const current = await this.conns()
+    const closed = ids.flatMap((id) => (current[id] ? [[id, current[id]] as const] : []))
+    if (closed.length === 0) { return }
+    for (const [id] of closed) { delete current[id] }
+    await this.saveConns(current)
     await Promise.all(closed.map(([id, conn]) => this.releaseConn(id, conn)))
   }
 

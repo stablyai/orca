@@ -18,7 +18,8 @@ export function subagentEntryDetail(entry: NativeChatSubagentEntry): string | nu
     working && entry.operation
       ? formatAgentToolPreviewLine(
           { toolName: entry.operation.toolName, toolInput: entry.operation.input },
-          false
+          false,
+          true
         )
       : ''
   // Lines become separate clauses, so list items don't run together on one row.

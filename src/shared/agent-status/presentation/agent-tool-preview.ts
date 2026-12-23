@@ -9,17 +9,19 @@ function trimmedString(value: unknown): string {
   return typeof value === 'string' ? value.trim() : ''
 }
 
-/** Only OSC 7501 programs may show bare input as their message; an agent’s orphaned tool argument needs a tool name. */
+/** Only OSC 7501 programs may show bare input as their message; an agent’s orphaned tool argument needs a tool name.
+ *  A permission ask leaves `shortensOrcaPath` off, so it names the program that would run. */
 export function agentToolPreviewInput(
   entry: AgentToolPreviewFields,
-  allowsBareInput: boolean
+  allowsBareInput: boolean,
+  shortensOrcaPath = false
 ): string {
   const toolName = trimmedString(entry.toolName)
   const rawInput = trimmedString(entry.toolInput)
   if (!rawInput || (!toolName && !allowsBareInput)) {
     return ''
   }
-  return orcaCliDisplayToolInput(toolName || undefined, rawInput)
+  return orcaCliDisplayToolInput(toolName, rawInput, shortensOrcaPath)
 }
 
 /** Codex's question tool id would push the question out of a narrow row. */
@@ -30,10 +32,11 @@ export function agentToolDisplayName(toolName: string | null | undefined): strin
 
 export function formatAgentToolPreviewLine(
   entry: AgentToolPreviewFields,
-  allowsBareInput: boolean
+  allowsBareInput: boolean,
+  shortensOrcaPath = false
 ): string {
   const toolName = agentToolDisplayName(entry.toolName)
-  const toolInput = agentToolPreviewInput(entry, allowsBareInput)
+  const toolInput = agentToolPreviewInput(entry, allowsBareInput, shortensOrcaPath)
   if (toolName && toolInput) {
     return `${toolName}: ${toolInput}`
   }
