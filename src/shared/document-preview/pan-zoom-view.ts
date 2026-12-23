@@ -196,11 +196,19 @@ export function getPanZoomViewOffset(
  */
 export function canPanPanZoomView(
   view: PanZoomView,
-  content: PanZoomSize,
-  viewport: PanZoomSize,
-  fitScale: number,
-  contain: boolean,
-  insets?: PanZoomInsets
+  {
+    content,
+    viewport,
+    fitScale,
+    contain,
+    insets
+  }: {
+    content: PanZoomSize
+    viewport: PanZoomSize
+    fitScale: number
+    contain: boolean
+    insets?: PanZoomInsets
+  }
 ): boolean {
   if (!contain) {
     return true

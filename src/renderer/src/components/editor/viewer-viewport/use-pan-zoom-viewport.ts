@@ -299,26 +299,12 @@ export function usePanZoomViewport({
     ]
   )
 
+  // A viewer that a click beside the image closes keeps its zoom cursor, drawn on the image alone.
+  const showsGrab = zoomedDragPans && !onClickOutsideContent && !atFit
   let cursor: PanZoomCursor | null = null
   if (dragging) {
     cursor = 'grabbing'
-  } else if (
-    altHeld ||
-    // A viewer that a click beside the image closes keeps its zoom cursor, drawn on the image alone.
-    (zoomedDragPans &&
-      !onClickOutsideContent &&
-      !atFit &&
-      geometry &&
-      view &&
-      canPanPanZoomView(
-        view,
-        geometry.content,
-        geometry.viewport,
-        geometry.fitScale,
-        geometry.contain,
-        geometry.insets
-      ))
-  ) {
+  } else if (altHeld || (showsGrab && geometry && view && canPanPanZoomView(view, geometry))) {
     cursor = 'grab'
   } else if (geometry && view && (!atFit || clickZoom)) {
     // Zoom is relative to the fit, so a click's target is clickZoom from the fit and 1 otherwise.
