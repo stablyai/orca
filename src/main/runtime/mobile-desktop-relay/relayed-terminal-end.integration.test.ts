@@ -103,7 +103,12 @@ it('keeps a relayed host’s other terminals live, both ways, when one terminal 
   await runtime.onPtyExit('pty-ending', 0)
   await vi.waitFor(() =>
     expect(events).toContainEqual(
-      expect.objectContaining({ type: 'error', ended: { streamId: ENDING, verdict: 'exited' } })
+      expect.objectContaining({
+        type: 'error',
+        // Older windows retry most other wordings at once, without end.
+        message: 'terminal_handle_stale',
+        ended: { streamId: ENDING, verdict: 'exited' }
+      })
     )
   )
 

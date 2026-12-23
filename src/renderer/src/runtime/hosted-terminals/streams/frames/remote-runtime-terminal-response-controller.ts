@@ -13,6 +13,7 @@ import {
   rejectPendingSnapshotRequest
 } from '../../snapshots/remote-terminal-snapshot-lifecycle'
 import { disposeRemoteTerminalStreamState } from '../remote-terminal-stream-disposal'
+import { TerminalEventStreamIds } from './terminal-event-stream-ids'
 import { isTerminalDriverState } from './remote-terminal-multiplex-event'
 import type { TerminalMultiplexEvent } from './remote-terminal-multiplex-event'
 import { unwrapRuntimeRpcResult } from '../../../rpc/calls/runtime-rpc-result'
@@ -58,15 +59,20 @@ function parseSubscribedCapabilities(value: unknown): SubscribedCapabilities {
 }
 
 export abstract class RemoteRuntimeTerminalResponseController extends RemoteRuntimeTerminalFlowController {
+  private readonly eventStreamIds = new TerminalEventStreamIds()
+
   protected handleResponse(response: RuntimeRpcResponse<unknown>): void {
     if (!this.matchesCurrentEnvironmentRevision()) {
       this.closeForEnvironmentReplacement()
       return
     }
     let event: TerminalMultiplexEvent
+    let endedOnChannel = false
     try {
       const received = unwrapRuntimeRpcResult(response) as TerminalMultiplexEvent
-      event = readChannelTerminalStreamEnd(received) ?? received
+      const channelEnd = readChannelTerminalStreamEnd(received)
+      endedOnChannel = channelEnd !== null
+      event = channelEnd ?? received
     } catch (error) {
       this.failConnection(error instanceof Error ? error : new Error(String(error)))
       return
@@ -81,10 +87,13 @@ export abstract class RemoteRuntimeTerminalResponseController extends RemoteRunt
     if (!('streamId' in event) || typeof event.streamId !== 'number') {
       return
     }
-    // An older relay renumbers events of an older host's stream.
+    if ('closedChannel' in event && event.closedChannel === true) {
+      endedOnChannel = true
+      this.onSharedStreamCut?.(this.environmentId)
+    }
     const stream = this.soleTerminal
       ? this.streams.values().next().value
-      : this.streams.get(event.streamId)
+      : this.eventStreamIds.find(event, event.streamId, this.streams)
     if (!stream) {
       return
     }
@@ -140,7 +149,7 @@ export abstract class RemoteRuntimeTerminalResponseController extends RemoteRunt
           stream.callbacks.onError?.(TERMINAL_MULTIPLEX_STREAM_LIMIT_ERROR)
         }
       } else {
-        stream.callbacks.onEnd?.(parseTerminalStreamEndVerdict(event.verdict))
+        stream.callbacks.onEnd?.(parseTerminalStreamEndVerdict(event.verdict), endedOnChannel)
       }
       this.closeIfIdle()
     } else if (event.type === 'error') {

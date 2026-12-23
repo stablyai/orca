@@ -4,9 +4,6 @@ export function parseTerminalStreamEndVerdict(value: unknown): TerminalStreamEnd
   return value === 'exited' ? 'exited' : 'unverifiable'
 }
 
-/** An older host closed a channel its terminals shared because one of them ended. */
-export const SHARED_TERMINAL_STREAM_CUT_CODE = 'shared_terminal_stream_cut'
-
 type TerminalStreamEnd = { type: 'end'; streamId: number; verdict?: unknown }
 
 /** One terminal's `end`, on a request that carries many. */
@@ -21,13 +18,18 @@ export function isTerminalStreamEnd(result: unknown): result is TerminalStreamEn
   )
 }
 
-/** One terminal's end on a shared binary channel. Every hop closes the channel on `type: 'end'`, so
- *  it goes as an error older windows already reattach on, which then finds the terminal ended. */
+/** An older host closed the end's whole channel with it, cutting off the channel's other terminals. */
+export function markTerminalStreamEndClosedChannel(end: TerminalStreamEnd) {
+  return { ...end, closedChannel: true }
+}
+
+/** One terminal's end on a shared binary channel. Every hop closes the channel on `type: 'end'`, so it
+ *  goes as an error older windows know: stale waits for a new terminal, no-PTY retries with backoff. */
 export function channelTerminalStreamEnd({ streamId, verdict }: TerminalStreamEnd) {
   return {
     type: 'error',
     streamId,
-    message: 'Remote runtime connection closed.',
+    message: verdict === 'exited' ? 'terminal_handle_stale' : 'no_connected_pty',
     // Nested, since older relays renumber a top-level streamId.
     ended: { streamId, verdict }
   }

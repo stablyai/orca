@@ -79,7 +79,7 @@ it.each(['end', 'early end', 'end on a shared channel', 'transport close'])(
               result: {
                 type: 'error',
                 streamId: 9,
-                message: 'Remote runtime connection closed.',
+                message: 'terminal_handle_stale',
                 ended: { streamId: 1, verdict: 'exited' }
               }
             })
@@ -199,18 +199,25 @@ it('stops one ended terminal from cutting off the others again on a host that cl
       onTransportClose: ({ recoverable }) => heard.push(`${terminal} cut ${recoverable}`)
     })
   const endOneTerminal = (stream: RecordedRuntimeSubscriptionCallbacks, streamId: number) => {
-    stream.onResponse({ ok: true, result: { type: 'end', streamId } })
-    stream.onError?.({ code: 'shared_terminal_stream_cut', message: 'closed' })
+    stream.onResponse({ ok: true, result: { type: 'end', streamId, closedChannel: true } })
     stream.onClose?.()
   }
   await watch('ended')
   await watch('live')
-  endOneTerminal(streams[0]!, 1)
+  // An older relay renumbers event ids; `subscribed` names the terminal each id stands for.
+  streams[0]!.onResponse({
+    ok: true,
+    result: { type: 'subscribed', streamId: 2, terminal: 'ended' }
+  })
+  streams[0]!.onResponse({
+    ok: true,
+    result: { type: 'subscribed', streamId: 1, terminal: 'live' }
+  })
+  endOneTerminal(streams[0]!, 2)
   expect(heard).toEqual(['ended ended', 'live cut true'])
 
   await watch('live')
   await watch('ended')
-  // 77: an older relay renumbered the id.
   endOneTerminal(streams.at(-1)!, 77)
   expect(heard).toEqual(['ended ended', 'live cut true', 'ended ended'])
 })

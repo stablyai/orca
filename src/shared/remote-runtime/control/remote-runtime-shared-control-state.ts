@@ -1,4 +1,4 @@
-import { RemoteRuntimeClientError } from '../remote-runtime-client-error'
+import type { RemoteRuntimeClientError } from '../remote-runtime-client-error'
 import { releaseRemoteRuntimePreparedRequest } from '../requests/remote-runtime-prepared-request-admission'
 import { remoteRuntimeUnavailableError } from '../requests/remote-runtime-request-frames'
 import type { RuntimeRpcResponse } from '../rpc/runtime-rpc-envelope'
@@ -10,7 +10,7 @@ import type {
 import { getSubscriptionId, isEndResult } from './remote-runtime-shared-control-protocol'
 import {
   isTerminalStreamEnd,
-  SHARED_TERMINAL_STREAM_CUT_CODE
+  markTerminalStreamEndClosedChannel
 } from '../../terminal/stream/terminal-stream-end-verdict'
 import { tagRuntimeSubscriptionReplayResponse } from '../rpc/runtime-subscription-replay'
 
@@ -135,18 +135,19 @@ export function handleSharedControlSubscriptionResponse(
       delivered = tagRuntimeSubscriptionReplayResponse(response)
     }
   }
+  let othersCut = false
+  if (
+    subscription.binaryChannel !== undefined &&
+    delivered.ok &&
+    isTerminalStreamEnd(delivered.result)
+  ) {
+    othersCut = true
+    delivered = { ...delivered, result: markTerminalStreamEndClosedChannel(delivered.result) }
+  }
   subscription.callbacks.onResponse(delivered)
   // A channel stream's error ended it on the host, which released its channel.
   if (response.ok && isEndResult(response.result)) {
-    // An older host closed the whole channel for one terminal: the others must resubscribe.
-    const cut =
-      subscription.binaryChannel !== undefined && isTerminalStreamEnd(response.result)
-        ? new RemoteRuntimeClientError(
-            SHARED_TERMINAL_STREAM_CUT_CODE,
-            'Remote runtime connection closed.'
-          )
-        : undefined
-    finishSharedControlSubscription(subscriptions, subscription, cut !== undefined, cut)
+    finishSharedControlSubscription(subscriptions, subscription, othersCut)
   } else if (!response.ok && subscription.binaryChannel !== undefined) {
     finishSharedControlSubscription(subscriptions, subscription, true)
   }
