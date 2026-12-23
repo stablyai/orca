@@ -14,6 +14,7 @@ import type {
   RuntimePtyWorktreeRecord
 } from '../records/runtime-terminal-state-records'
 import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
+import { InFlightPromiseDedupe } from '../../../../shared/concurrency/in-flight-promise-dedupe'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import {
   buildVisibleSnapshotReadFallback,
@@ -36,6 +37,8 @@ import { workspaceSessionListsTerminalTab } from '../../../../shared/workspace-s
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 
 export abstract class OrcaRuntimeWithResolveTerminalPane extends OrcaRuntimeWithRestoredHandlePaneStart {
+  private readonly savedPaneTailLoads = new InFlightPromiseDedupe<RestoredTerminalTailSeed | null>()
+
   protected abstract assertLiveTerminalHandleTargetsPty(handle: string, expectedPtyId: string): void
   abstract createTerminal(
     ...args: Parameters<OrcaRuntimeWithCreateTerminal['createTerminal']>
@@ -195,7 +198,11 @@ export abstract class OrcaRuntimeWithResolveTerminalPane extends OrcaRuntimeWith
     let { leaf } = this.getLiveLeafForHandle(handle)
     // Reading a saved pane with no terminal must not start its agent (#79154).
     if (!leaf.ptyId && restoredTerminalTailSeedAllowed(leaf)) {
-      const saved = await this.savedPaneTail(leaf)
+      const unstarted = leaf
+      const saved = await this.savedPaneTailLoads.run(
+        this.getLeafKey(leaf.tabId, leaf.leafId),
+        () => this.savedPaneTail(unstarted)
+      )
       // The pane can start or be republished while its saved output loads.
       leaf = this.getLiveLeafForHandle(handle).leaf
       if (saved && !leaf.ptyId) {
