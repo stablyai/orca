@@ -1,5 +1,5 @@
 import { useAppStore } from '@/store/index'
-import React, { useCallback, useMemo, useState } from 'react'
+import React, { useMemo, useRef, useState } from 'react'
 import { RefreshCw, Save, Sparkles, Terminal, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
@@ -12,15 +12,16 @@ import {
   SelectTrigger,
   SelectValue
 } from '@/components/ui/select'
-import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { AgentLaunchPicker } from '@/components/agent/AgentLaunchPicker'
-import { commitMessagePickerModel } from '@/components/feature-wall/commit-pr-settings/ai-commit-pr-picker'
-import type { AgentPickerEntry } from '../../../../../../shared/agent-launch/picker/agent-launch-picker'
+import {
+  buildCommitMessageBaseEntries,
+  useCommitMessagePickerDetection
+} from '@/components/feature-wall/commit-pr-settings/ai-commit-pr-picker'
+import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { planSourceControlTextGeneration } from '@/lib/source-control/ai/source-control-generation-plan'
 import {
   CUSTOM_AGENT_ID,
-  isCustomAgentId,
-  listCommitMessageAgentCapabilities
+  isCustomAgentId
 } from '../../../../../../shared/source-control/ai/generation/commit-message-agent-spec'
 import type { ResolvedSourceControlAiGenerationParams } from '../../../../../../shared/source-control/ai/source-control-ai-operation-resolution'
 import { formatLinkedIssueTemplateValue } from '../../../../../../shared/source-control/ai/recipes/source-control-ai-action-variables'
@@ -28,8 +29,7 @@ import type { SourceControlTextActionId } from '../../../../../../shared/source-
 import type { SourceControlAiWriteTarget } from '../../../../../../shared/source-control/ai/settings/source-control-ai-recipe-save'
 import type { SourceControlRenderSettings } from '../listing/use-worktree-context'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
-import { toast } from 'sonner'
+import { useInlineSuccess } from '@/hooks/use-inline-success'
 import { SourceControlActionVariableChips } from '../../../source-control/SourceControlActionVariableChips'
 import { buildBasePromptPreview } from './text-generation-prompt-preview'
 import { sourceControlTextGenerationDefaultsMatchTarget } from './text-generation-defaults'
@@ -37,7 +37,6 @@ import {
   buildCommitMessageGenerationParams,
   type CommitMessageGenerationAgentChoice
 } from './text-generation-params'
-import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { runWithFinally } from '@/lib/run-with-finally'
 
@@ -51,7 +50,7 @@ type SourceControlTextGenerationDialogFormProps = {
   actionId: SourceControlTextActionId
   generateLabel: string
   settings: SourceControlRenderSettings | null
-  repo: Pick<Repo, 'id' | 'sourceControlAi'> | null
+  repo: Pick<Repo, 'id' | 'sourceControlAi' | 'connectionId' | 'executionHostId'> | null
   baseParams: ResolvedSourceControlAiGenerationParams | null
   /** Omitted by workspace-less callers (Settings dry-run); `null` means "linked to nothing". */
   linkedIssue?: number | null
@@ -78,10 +77,6 @@ export function getDefaultSourceControlTextGenerationSaveTargetKey(
   return defaultTarget ? sourceControlTextGenerationSaveTargetKey(defaultTarget.target) : 'global'
 }
 
-function agentLabel(agentId: TuiAgent): string {
-  return getAgentCatalog().find((agent) => agent.id === agentId)?.label ?? agentId
-}
-
 export function SourceControlTextGenerationDialogForm({
   actionId,
   generateLabel,
@@ -95,22 +90,12 @@ export function SourceControlTextGenerationDialogForm({
   onSaveDefaults
 }: SourceControlTextGenerationDialogFormProps): React.JSX.Element {
   const t = useTranslate()
-  const entries = useMemo<AgentPickerEntry[]>(
-    () =>
-      listCommitMessageAgentCapabilities(actionId).map((capability) => ({
-        agent: capability.id,
-        label: agentLabel(capability.id),
-        rows: [{ agent: capability.id, kind: 'cli' }],
-        surfaces: ['terminal'],
-        defaultSurface: 'terminal',
-        terminal: {},
-        structured: {},
-        catalog: { origin: 'unknown' },
-        arguments: ''
-      })),
-    [actionId]
+  const baseEntries = useMemo(() => buildCommitMessageBaseEntries(actionId), [actionId])
+  const { entries, model: pickerModel } = useCommitMessagePickerDetection(
+    baseEntries,
+    repo ? getRepoExecutionHostId(repo) : 'local',
+    true
   )
-  const pickerModel = useMemo(() => commitMessagePickerModel(entries), [entries])
   const showCustomAgent = Boolean(
     baseParams && (isCustomAgentId(baseParams.agentId) || baseParams.customAgentCommand?.trim())
   )
@@ -121,6 +106,8 @@ export function SourceControlTextGenerationDialogForm({
     baseParams?.commandInputTemplate ?? '{basePrompt}'
   )
   const [agentArgs, setAgentArgs] = useState(baseParams?.agentArgs ?? '')
+  const saved = useInlineSuccess()
+  const revision = useRef(0)
   const [generationError, setGenerationError] = useState<string | null>(null)
   const [savingTargetKey, setSavingTargetKey] = useState<string | null>(null)
   const defaultSaveTargetKey = getDefaultSourceControlTextGenerationSaveTargetKey(saveTargets)
@@ -182,48 +169,56 @@ export function SourceControlTextGenerationDialogForm({
     'Save recipe'
   )
 
-  const saveCurrentDefaults = useCallback(
-    async (
-      saveTarget: SourceControlTextGenerationSaveTarget,
-      options: { showToast: boolean; showErrors: boolean }
-    ): Promise<boolean> => {
-      if (!params || saving || !paramsPlanResult?.ok) {
-        if (options.showErrors) {
+  const clearFeedback = (): void => {
+    revision.current += 1
+    setGenerationError(null)
+    saved.clear()
+  }
+
+  const handleSaveDefaults = async (
+    saveTarget: SourceControlTextGenerationSaveTarget
+  ): Promise<void> => {
+    if (!params || saving || !paramsPlanResult?.ok) {
+      setGenerationError(
+        paramsPlanResult && !paramsPlanResult.ok
+          ? paramsPlanResult.error
+          : 'Choose an agent before saving defaults.'
+      )
+      return
+    }
+    clearFeedback()
+    const savingRevision = revision.current
+    setSavingTargetKey(sourceControlTextGenerationSaveTargetKey(saveTarget.target))
+    await runWithFinally(
+      async () => {
+        try {
+          await onSaveDefaults(saveTarget.target, params)
+          saved.confirm(
+            revision.current === savingRevision
+              ? saveTarget.successMessage
+              : saveTarget.target.type === 'repo'
+                ? t(
+                    'sourceControl.textGeneration.savedDraftRepo',
+                    'Saved the earlier draft for this repository.'
+                  )
+                : t(
+                    'sourceControl.textGeneration.savedDraftGlobal',
+                    'Saved the earlier draft as the global default.'
+                  )
+          )
+        } catch (error) {
+          console.error('Failed to save Source Control AI defaults', error)
           setGenerationError(
-            paramsPlanResult && !paramsPlanResult.ok
-              ? paramsPlanResult.error
-              : 'Choose an agent before saving defaults.'
+            t(
+              'sourceControl.actionSaveFailed',
+              'Could not save this action. Try saving it again in Settings.'
+            )
           )
         }
-        return false
-      }
-      setSavingTargetKey(sourceControlTextGenerationSaveTargetKey(saveTarget.target))
-      return runWithFinally(
-        async () => {
-          try {
-            await onSaveDefaults(saveTarget.target, params)
-            if (options.showToast) {
-              toast.success(saveTarget.successMessage)
-            }
-            return true
-          } catch (error) {
-            console.error('Failed to save Source Control AI defaults', error)
-            if (options.showErrors) {
-              setGenerationError(
-                translate(
-                  'sourceControl.actionSaveFailed',
-                  'Could not save this action. Try saving it again in Settings.'
-                )
-              )
-            }
-            return false
-          }
-        },
-        () => setSavingTargetKey(null)
-      )
-    },
-    [onSaveDefaults, params, paramsPlanResult, saving]
-  )
+      },
+      () => setSavingTargetKey(null)
+    )
+  }
 
   const handleGenerate = (): void => {
     if (!params || !paramsPlanResult?.ok) {
@@ -236,12 +231,6 @@ export function SourceControlTextGenerationDialogForm({
     }
     onGenerate(buildParams(useAppStore.getState().settings) ?? params)
     onOpenChange(false)
-  }
-
-  const handleSaveDefaults = async (
-    saveTarget: SourceControlTextGenerationSaveTarget
-  ): Promise<void> => {
-    await saveCurrentDefaults(saveTarget, { showToast: true, showErrors: true })
   }
 
   return (
@@ -273,7 +262,7 @@ export function SourceControlTextGenerationDialogForm({
             )}
             onPick={(agent) => {
               setAgentId(agent)
-              setGenerationError(null)
+              clearFeedback()
             }}
             choices={
               showCustomAgent
@@ -287,7 +276,7 @@ export function SourceControlTextGenerationDialogForm({
                       icon: <Terminal className="size-3.5 text-muted-foreground" />,
                       onSelect: () => {
                         setAgentId(CUSTOM_AGENT_ID)
-                        setGenerationError(null)
+                        clearFeedback()
                       }
                     }
                   ]
@@ -313,7 +302,7 @@ export function SourceControlTextGenerationDialogForm({
             )}
             onChange={(event) => {
               setAgentArgs(event.target.value)
-              setGenerationError(null)
+              clearFeedback()
             }}
             className="h-8 font-mono text-xs"
           />
@@ -333,7 +322,7 @@ export function SourceControlTextGenerationDialogForm({
             spellCheck={false}
             onChange={(event) => {
               setCommandTemplate(event.target.value)
-              setGenerationError(null)
+              clearFeedback()
             }}
             className="box-border min-w-0 w-full max-w-full resize-y rounded-md border border-border bg-background px-2.5 py-2 font-mono text-xs text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-ring"
           />
@@ -344,7 +333,7 @@ export function SourceControlTextGenerationDialogForm({
               const separator =
                 commandTemplate.endsWith('\n') || commandTemplate.length === 0 ? '' : ' '
               setCommandTemplate(`${commandTemplate}${separator}{${variable}}`)
-              setGenerationError(null)
+              clearFeedback()
             }}
           />
         </div>
@@ -357,7 +346,13 @@ export function SourceControlTextGenerationDialogForm({
                 'Save recipe'
               )}
             </Label>
-            <Select value={saveTargetKey} onValueChange={setSaveTargetKey}>
+            <Select
+              value={saveTargetKey}
+              onValueChange={(key) => {
+                setSaveTargetKey(key)
+                clearFeedback()
+              }}
+            >
               <SelectTrigger size="sm" density="compact" className="w-full" aria-label={recipeText}>
                 <SelectValue />
               </SelectTrigger>
@@ -383,7 +378,8 @@ export function SourceControlTextGenerationDialogForm({
         ) : null}
       </div>
 
-      <DialogFooter className="flex-wrap gap-2 sm:justify-end">
+      <DialogFooter className="flex-wrap items-center sm:justify-end">
+        {saved.statusRegion}
         {selectedSaveTarget && !defaultsAlreadySaved ? (
           <Button
             type="button"

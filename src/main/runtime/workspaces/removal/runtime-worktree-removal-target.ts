@@ -29,6 +29,7 @@ import {
   type WorktreeRemovalRepoOwner
 } from '../../../workspaces/removal/worktree-removal-repo-owner'
 import { readExplicitRemovalCandidates } from './explicit-worktree-removal-candidates'
+import { assertWorktreeRemovalOnline } from '../../../ipc/worktrees/removal/local-worktree-removal-admission'
 
 export type ResolveWorktreeRemovalTargetOptions = {
   skipCheckoutGuard?: boolean
@@ -140,7 +141,12 @@ export async function captureCheckoutGuardForRemovalTarget(
   ) {
     return undefined
   }
-  return captureAcceptedCheckoutGuard(target.path, getLocalProjectWorktreeGitOptions(store, repo))
+  // The guard reads the checkout's marker; an offline workspace's files are never read (E9).
+  assertWorktreeRemovalOnline(repo, target.path)
+  return captureAcceptedCheckoutGuard(target.path, {
+    ...getLocalProjectWorktreeGitOptions(store, repo),
+    recognizeAnnexLink: Boolean(target.registered)
+  })
 }
 
 export async function resolveRuntimeWorktreeRemovalTarget(

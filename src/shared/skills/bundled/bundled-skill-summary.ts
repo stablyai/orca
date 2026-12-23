@@ -307,7 +307,7 @@ export function summarizeBundledSkillOutcome(
     name: outcome.name,
     text,
     leftAlone,
-    line: leftAlone.length > 0 ? `${text} \u00B7 1 skipped: ${reasons}` : text
+    line: leftAlone.length > 0 ? `${text} \u00B7 ${leftAlone.length} skipped: ${reasons}` : text
   }
 }
 
