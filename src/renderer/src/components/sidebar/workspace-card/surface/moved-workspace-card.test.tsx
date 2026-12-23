@@ -23,6 +23,7 @@ beforeAll(async () => {
 
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} })
   useAppStore.setState(useAppStore.getInitialState(), true)
   vi.unstubAllGlobals()
@@ -49,7 +50,8 @@ it.each([
       },
       { hydrated: true }
     )
-    const now = Date.now()
+    const now = 1_800_000_000_000
+    vi.setSystemTime(now)
     useAppStore.setState({
       repos: [TEST_REPO],
       worktreesByRepo: { [TEST_REPO.id]: [worktree] },
