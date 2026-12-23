@@ -3,10 +3,10 @@ import { useBotMultiDrag, type FolderListDrag } from './use-bot-multi-drag'
 import {
   dispatchWindowDropClaims,
   dropOutsideWindow,
-  windowDropLabel,
   type WindowDropHighlightSource,
   type WindowDropPayload
 } from '@/lib/workspace/ownership/window-drop'
+import { windowDropLabel } from '@/lib/workspace/ownership/window-drop-label'
 import { getWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
 import type { BotWindowClaim } from '../../../../shared/window-ownership/window-claims'
 import type { WindowDropHighlightItem } from '../../../../shared/window-ownership/window-ownership-contracts'

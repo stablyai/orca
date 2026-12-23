@@ -20,13 +20,12 @@ import {
 } from './project-header-drag-contract'
 import { createProjectHeaderDragSession } from './project-header-drag-start'
 import { getWorktreeSidebarDragAutoscroll } from './worktree-sidebar-drag-autoscroll'
-import { hasPointerBeenReleased } from './header-drag-pointer-release'
-import { attachDragPointerWindowListeners } from './drag-pointer-match'
+import { attachDragPointerWindowListeners } from './drag-pointer-listeners'
 import { swallowNextClickOnDragHandle } from './header-drag-click-swallow'
 import { useHeaderDragBodyCursor } from './header-drag-body-cursor'
 import type { WindowDrop } from '@/lib/workspace/ownership/window-drop-answer'
 import { headerScrollPoint, useHeaderDropHighlight } from './header-drop-highlight'
-import { projectDropHighlightSource, dropProjectOutsideWindow } from './sidebar-window-drop'
+import { projectWindowDrop } from './sidebar-window-drop'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 
 // Virtualized rows can unmount during drag; pointer events and cached header geometry avoid stale drop targets.
@@ -229,10 +228,6 @@ export function useRepoHeaderDrag({
     const detachListeners = attachDragPointerWindowListeners({
       getSession: () => dragSessionRef.current,
       onMove: (session, e) => {
-        if (hasPointerBeenReleased(e)) {
-          endDrag(false)
-          return
-        }
         session.latestPoint = e
         if (!session.promoted) {
           const dx = e.clientX - session.startX
@@ -253,17 +248,19 @@ export function useRepoHeaderDrag({
           refreshHeaderRects()
           setState({ draggingRepoId: session.repo.id, dropIndex: null, dropIndicatorY: null })
         }
-        dropHighlight.update(e, projectDropHighlightSource(session.repo), session)
+        dropHighlight.update(e, projectWindowDrop.getWindowDropSource(session.repo), session)
         refreshHeaderRects()
         applyDrop(session.repo.id, computeDrop(e.clientY))
         ensureAutoscroll()
       },
       onEnd: (commit, event) => {
         const session = dragSessionRef.current
-        const moved = commit && session?.promoted && dropProjectOutsideWindow(event, session.repo)
+        const moved =
+          commit && session?.promoted && projectWindowDrop.onWindowDrop(event, session.repo)
         endDrag(commit && !moved, moved || undefined)
       },
-      onCancel: () => endDrag(false)
+      onCancel: () => endDrag(false),
+      onWait: cancelAutoscroll
     })
     return () => {
       detachListeners()

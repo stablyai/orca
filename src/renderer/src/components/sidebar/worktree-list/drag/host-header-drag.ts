@@ -16,8 +16,8 @@ import {
   readHostHeaderRects,
   type HostHeaderRect
 } from './host-header-drag-dom'
-import { hasPointerBeenReleased } from './header-drag-pointer-release'
-import { attachDragPointerWindowListeners, type DragPointerSession } from './drag-pointer-match'
+import { attachDragPointerWindowListeners } from './drag-pointer-listeners'
+import type { DragPointerSession } from './drag-pointer-match'
 import { isOutsideDropWindow } from '@/lib/workspace/ownership/window-drop'
 import { swallowNextClickOnDragHandle } from './header-drag-click-swallow'
 
@@ -199,10 +199,6 @@ export function useHostHeaderDrag({
     return attachDragPointerWindowListeners({
       getSession: () => dragSessionRef.current,
       onMove: (session, e) => {
-        if (hasPointerBeenReleased(e)) {
-          endDrag(false)
-          return
-        }
         if (!session.promoted) {
           const dx = e.clientX - session.startX
           const dy = e.clientY - session.startY

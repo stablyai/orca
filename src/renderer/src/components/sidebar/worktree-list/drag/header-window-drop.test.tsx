@@ -18,7 +18,11 @@ import {
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { useHostHeaderDrag } from './host-header-drag'
 import { useProjectGroupHeaderDrag } from './project-group-header-drag'
-import { dropWorkspacesOutsideWindow, projectGroupWindowDrop } from './sidebar-window-drop'
+import {
+  dropWorkspacesOutsideWindow,
+  projectGroupWindowDrop,
+  projectWindowDrop
+} from './sidebar-window-drop'
 
 const initial = useAppStore.getState()
 const claimed: string[][] = []
@@ -343,4 +347,54 @@ it.each([
 
   expect(outline?.label ?? null).toEqual(moved && { kind: 'name', name: groupId })
   expect(claimed).toEqual(moved ? [moved] : [])
+})
+
+it.each([
+  { from: 'main', claims: [], moved: ['project other'] },
+  { from: 'a window of the project', claims: ['project'], moved: ['project other'] },
+  { from: 'a window with some of it', claims: ['workspace'], moved: ['workspace other::/here'] }
+])('a project header dragged from $from moves $moved', ({ from, claims, moved }) => {
+  const project = repo('other', null)
+  useAppStore.setState({
+    worktreesByRepo: { other: [worktree('other', 'here'), worktree('other', 'away')] }
+  })
+  if (from !== 'main') {
+    setOwned(['other::/here'], ['other::/here'])
+    inSecondWindow(null)
+  }
+  if (claims[0] === 'project') {
+    const claim = { kind: 'project', hostId: LOCAL_EXECUTION_HOST_ID, repoId: 'other' } as const
+    setWindowOwnershipSnapshot(
+      { claims: [{ windowKey: 'win-2', claims: [claim] }], ownerByWorkspace: {} },
+      { hydrated: true }
+    )
+  }
+
+  const items = projectWindowDrop.getWindowDropSource(project).build()?.items
+  const names =
+    Array.isArray(items) &&
+    items.map(({ claim }) => [claim.kind, claim.workspaceKey ?? claim.repoId].join(' '))
+  expect(names).toEqual(moved)
+})
+
+it('moves a nested workspace under its own header when its parent is in another window', () => {
+  const child = worktree('other', 'child', { instanceId: 'child' })
+  useAppStore.setState({
+    worktreesByRepo: { api: nested, other: [child] },
+    worktreeLineageById: {
+      [child.id]: {
+        worktreeId: child.id,
+        worktreeInstanceId: 'child',
+        parentWorktreeId: 'api::/main',
+        parentWorktreeInstanceId: 'parent',
+        origin: 'manual',
+        capture: { source: 'manual-action', confidence: 'explicit' },
+        createdAt: 1
+      }
+    }
+  })
+  setOwned([child.id], [child.id])
+  inSecondWindow(null)
+
+  expect(projectWindowDrop.getWindowDropSource(repo('other', null)).build()?.items).toHaveLength(1)
 })
