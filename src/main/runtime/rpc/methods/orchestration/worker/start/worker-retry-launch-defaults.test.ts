@@ -327,8 +327,8 @@ describe('worker-start --retry-of launch preference rehydration', () => {
         model: 'gpt-5.2-codex'
       })
     ).rejects.toMatchObject({
-      code: 'invalid_argument',
-      message: '--model and --effort cannot be applied when reusing an existing terminal.'
+      code: 'capability_unsupported',
+      message: expect.stringContaining('can change only a worker Orca runs in Chat mode')
     })
 
     const reused = await callStart({

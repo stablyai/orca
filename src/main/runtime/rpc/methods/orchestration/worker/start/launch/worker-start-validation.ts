@@ -138,7 +138,6 @@ export async function prepareLocalWorkerStart(args: {
   openCodeModelLaunchSupported?: boolean
 }): Promise<{ agent: TuiAgent | undefined; launch: WorkerStartLaunch }> {
   const { params, createsWorktree, runtime } = args
-  assertWorkerLaunchPreferencesCreateTerminal(params)
   if (params.terminal && params.agent) {
     throw new OrchestrationError('invalid_argument', TERMINAL_WITH_AGENT_REFUSAL)
   }
@@ -266,7 +265,15 @@ async function resolveWorkerStartAgent(args: {
     agent: undefined,
     launch: {
       preferences: undefined,
-      receipt: createWorkerLaunchReceipt({ agent: null })
+      // A reused agent runs nothing new until its chat takes the change.
+      receipt: {
+        ...createWorkerLaunchReceipt({ agent: null }),
+        requested: createWorkerLaunchReceipt({
+          agent: null,
+          model: args.model,
+          effort: args.effort
+        }).requested
+      }
     }
   }
 }

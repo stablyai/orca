@@ -344,6 +344,7 @@ export class StructuredAgentSessionHost {
   readUsageLimitContinue = async (id: string) =>
     this.usageLimitContinue.readState(id, await this.clientDelivery.readUsageLimitCut(id, true))
   publishedWork = this.clientDelivery.readPublishedWork
+  childWorkOpen = (id: string): boolean => this.clientDelivery.childWorkOpen(id)
 
   private collaborators = this.contexts.collaborators
   collaboratorsForTests = this.collaborators
