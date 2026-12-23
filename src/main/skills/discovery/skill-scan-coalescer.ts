@@ -38,6 +38,7 @@ export function isSkillRootUnavailableError(error: unknown): boolean {
 /** Coalesce scans and optionally retain results. Keys remain case-sensitive so distinct Linux paths cannot alias. */
 export class SkillScanCoalescer<T> {
   private readonly pending = new Map<string, PendingEntry<T>>()
+  private readonly superseded = new Map<string, Set<PendingEntry<T>>>()
   private readonly cache = new Map<string, CacheEntry<T>>()
   private abandonedScans = 0
 
@@ -54,8 +55,13 @@ export class SkillScanCoalescer<T> {
     const inFlight = this.pending.get(key)
     if (options.refresh) {
       // Forced scans must observe post-mutation disk. Keep superseded healthy callers alive; per-key publish ownership fences stale results.
-      if (inFlight && this.now() - inFlight.startedAt >= MAX_JOINABLE_SCAN_AGE_MS) {
-        this.abandon(inFlight)
+      this.abandonExpiredSuperseded(key)
+      if (inFlight) {
+        if (this.now() - inFlight.startedAt >= MAX_JOINABLE_SCAN_AGE_MS) {
+          this.abandon(inFlight)
+        } else {
+          this.trackSuperseded(key, inFlight)
+        }
       }
       this.cache.delete(key)
       return { value: await this.start(key, options.ttlMs, task), cached: false }
@@ -68,9 +74,36 @@ export class SkillScanCoalescer<T> {
       return { value: await inFlight.promise, cached: true }
     }
     if (inFlight) {
+      this.abandonExpiredSuperseded(key)
       this.abandon(inFlight)
     }
     return { value: await this.start(key, options.ttlMs, task), cached: false }
+  }
+
+  private trackSuperseded(key: string, entry: PendingEntry<T>): void {
+    let entries = this.superseded.get(key)
+    if (!entries) {
+      entries = new Set()
+      this.superseded.set(key, entries)
+    }
+    entries.add(entry)
+  }
+
+  private abandonExpiredSuperseded(key: string): void {
+    const entries = this.superseded.get(key)
+    if (!entries) {
+      return
+    }
+    const now = this.now()
+    for (const entry of entries) {
+      if (now - entry.startedAt >= MAX_JOINABLE_SCAN_AGE_MS) {
+        this.abandon(entry)
+        entries.delete(entry)
+      }
+    }
+    if (entries.size === 0) {
+      this.superseded.delete(key)
+    }
   }
 
   private abandon(inFlight: PendingEntry<T>): void {
@@ -96,6 +129,7 @@ export class SkillScanCoalescer<T> {
 
   private start(key: string, ttlMs: number, task: (signal: AbortSignal) => Promise<T>): Promise<T> {
     const abort = new AbortController()
+    let entry!: PendingEntry<T>
     const promise = task(abort.signal)
       .then((value) => {
         // Publish only while owning this key: clear, refresh and age replacement must all fence pre-mutation results.
@@ -109,10 +143,18 @@ export class SkillScanCoalescer<T> {
         if (this.pending.get(key)?.promise === promise) {
           this.pending.delete(key)
         }
+        const entries = this.superseded.get(key)
+        if (entries) {
+          entries.delete(entry)
+          if (entries.size === 0) {
+            this.superseded.delete(key)
+          }
+        }
       })
     // Contain shared rejections before the initiating caller starts awaiting.
     promise.catch(() => undefined)
-    this.pending.set(key, { promise, startedAt: this.now(), abort })
+    entry = { promise, startedAt: this.now(), abort }
+    this.pending.set(key, entry)
     return promise
   }
 
