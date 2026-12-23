@@ -77,7 +77,9 @@ export class StructuredAgentSessionConversations extends Map<
   override set(sessionId: string, session: StructuredAgentSessionHostSession): this {
     session.workChanged = () => this.delivery.workChanged?.(sessionId)
     const { journal } = session
-    if (this.get(sessionId)?.journal === journal) {
+    const previous = this.get(sessionId)
+    if (previous?.journal === journal) {
+      session.lastPlanWrite = previous.lastPlanWrite
       this.touch(sessionId)
       this.delivery.observe?.(sessionId, journal)
       this.delivery.onOpened?.(sessionId)
@@ -101,6 +103,14 @@ export class StructuredAgentSessionConversations extends Map<
     const releaseCommit = journal.observeCommits((commit) => {
       if (!current()) {
         return
+      }
+      const plan = commit.planWrite
+      const live = plan && this.get(sessionId)
+      if (live && plan) {
+        const prev = live.lastPlanWrite
+        // A clear before this turn's first tool must not look up the previous turn's steps.
+        const sameTurn = prev?.epoch === plan.epoch && prev.turnItemId === plan.turnItemId
+        live.lastPlanWrite = plan.removalOnly && !sameTurn ? prev : plan
       }
       if (!isDisplayOnlySentRequest(commit)) {
         operational = true

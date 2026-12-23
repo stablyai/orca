@@ -32,6 +32,7 @@ import { agentSessionCurrentContextBody } from '../../../shared/agent-session/co
 
 export type { JournalStatusState } from './journal-status-state'
 import type { JournalStatusState } from './journal-status-state'
+import { journalPlanWrite } from './journal-writer-changes'
 
 /** Compose named facts in one snapshot; scope remains the caller's live execution authority. */
 export function readJournalSqlStatusState(
@@ -135,12 +136,7 @@ export function readJournalSqlStatusState(
     ...(turnFailure ? { turnFailure } : {}),
     ...(toolCommand ? { toolCommand } : {}),
     ...(tool && toolName && nativeChatTaskListTool(toolName)
-      ? {
-          planWrite: {
-            revision: `${tool.itemId}:${tool.revision}`,
-            running: tool.body.kind === 'tool-call' && tool.body.state === 'running'
-          }
-        }
+      ? { planWrite: journalPlanWrite(tool, state.epoch) }
       : {}),
     ...(requests.quietAnswer ? { quietAnswer: true as const } : {}),
     owesWork: status !== 'idle' && owesWork,

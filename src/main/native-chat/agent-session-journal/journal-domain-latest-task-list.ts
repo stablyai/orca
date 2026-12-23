@@ -9,8 +9,10 @@ import type { JournalSqlScope } from './journal-sql-scope'
 
 // A turn rarely runs more tools than this after it last wrote its plan; past it the plan reads as none.
 const NEWEST_TOOL_CALLS = 300
-const recentTools = `FROM journal_items
-    WHERE session_id=? AND epoch=? AND hidden=0 AND root=1 AND kind='tool-call'
+// Match the partial journal_items_status_tool index so SQLite can skip unrelated status rows.
+const recentTools = `FROM journal_items INDEXED BY journal_items_status_tool
+    WHERE session_id=? AND epoch=? AND hidden=0 AND root=1
+      AND kind IN ('tool-call','diff') AND kind='tool-call'
     ORDER BY sequence DESC,sequence_index DESC,ordinal DESC LIMIT ?`
 
 type RowPos = readonly [number, number, number]
@@ -62,6 +64,8 @@ export function readJournalDomainLatestTaskList(scope: JournalSqlScope): NativeC
   let turn: string | null | undefined
   let removedByPlan: Map<string, RowPos> | null = null
   let sawRemovedPlan = false
+  let sawFailedPlan = false
+  let count = 0
   for (const row of rows) {
     if (turn === undefined) {
       turn = typeof row.turn_item_id === 'string' ? row.turn_item_id : null
@@ -69,12 +73,13 @@ export function readJournalDomainLatestTaskList(scope: JournalSqlScope): NativeC
     if (row.turn_item_id !== turn) {
       break
     }
+    count++
     const { body } = scope.decode<AgentJournalRenderItem>(scope.examined(row).payload_json)
     if (body.kind !== 'tool-call') {
       continue
     }
     if (body.state === 'failed') {
-      sawRemovedPlan ||= nativeChatTaskListTool(body.name) !== null
+      sawFailedPlan ||= nativeChatTaskListTool(body.name) !== null
       continue
     }
     const list = normalizeNativeChatTaskList(body.name, body.input)
@@ -92,5 +97,5 @@ export function readJournalDomainLatestTaskList(scope: JournalSqlScope): NativeC
     }
     return list
   }
-  return sawRemovedPlan ? { tasks: [] } : null
+  return sawRemovedPlan || (sawFailedPlan && count < NEWEST_TOOL_CALLS) ? { tasks: [] } : null
 }

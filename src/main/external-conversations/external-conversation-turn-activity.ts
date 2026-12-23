@@ -48,7 +48,7 @@ function stepsOf(list: NativeChatTaskList | null): ConnectorTurnActivityStep[] |
  * What each told turn is doing now, told to its conversation as the status row changes: at once
  * when the last word is old enough, else once the gap has passed, as whatever the row says then.
  * A turn that ended is no longer told, so a word still waiting for its gap never goes. Its plan is
- * read when the row shows the agent writing it, and told with every word after.
+ * read when the agent writes it, and told with every word after.
  */
 export class ConversationTurnActivity {
   private readonly told = new Map<string, Told>()
@@ -129,11 +129,15 @@ export class ConversationTurnActivity {
     })
   }
 
-  /** The row shows the agent writing its plan: the journal has it whole, the row only a preview. */
+  /** The shown tool may have changed before the last plan write settled. */
   private readPlan(paneKey: string, turnId: number, sessionId: string, row: ActivityRow): void {
+    const { turnPlan } = this.deps
+    if (!turnPlan) {
+      return
+    }
     const previous = this.planRead.get(paneKey)
-    if (nativeChatTaskListTool(row.toolName ?? '')) {
-      const write = this.deps.planWrite?.(sessionId)
+    const write = this.deps.planWrite?.(sessionId)
+    if (write || nativeChatTaskListTool(row.toolName ?? '')) {
       const key = `${turnId}:${write?.revision ?? row.toolInput ?? ''}`
       if (previous?.key === key) {
         return
@@ -142,21 +146,20 @@ export class ConversationTurnActivity {
     } else {
       this.planRead.delete(paneKey)
       // A write can settle in the same journal update that starts the next tool.
-      if (!previous?.running) {
+      if (!previous?.running || !previous.key.startsWith(`${turnId}:`)) {
         return
       }
     }
     const read = ++this.planReadCount
     this.planReads.set(paneKey, read)
-    void this.deps
-      .turnPlan?.(sessionId)
+    const current = () =>
+      this.planReads.get(paneKey) === read && this.deps.toldTurn(paneKey) === turnId
+    void turnPlan(sessionId)
+      // A transient read failure need not wait for another plan write. Retry only once.
+      .catch(() => (current() ? turnPlan(sessionId) : null))
       .then((list) => {
         const last = this.told.get(paneKey)
-        if (
-          list === null ||
-          this.planReads.get(paneKey) !== read ||
-          this.deps.toldTurn(paneKey) !== turnId
-        ) {
+        if (list === null || !current()) {
           return
         }
         // Held on the turn's last word (one never said yet waits as nothing said), then told. A
