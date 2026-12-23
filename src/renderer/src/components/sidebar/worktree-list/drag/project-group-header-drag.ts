@@ -1,4 +1,3 @@
-import { endWindowDrag } from '@/lib/workspace/ownership/window-drag-log'
 import type { WindowDrop } from '@/lib/workspace/ownership/window-drop-answer'
 import {
   requestVirtualizedScrollAnchorRecord,
@@ -268,10 +267,7 @@ export function useProjectGroupHeaderDrag({
     })
     const stopWatchingCapture = watchLostDragCapture(
       () => dragSessionRef.current,
-      () => {
-        endWindowDrag('lost_capture')
-        dropHighlight.clear()
-      }
+      () => dropHighlight.clear()
     )
     return () => {
       detachListeners()
