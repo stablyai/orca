@@ -8,7 +8,12 @@ describe('pauseWslMoveScope', () => {
   it('names the workspace Sleep left awake in the refusal', async () => {
     const result = await pauseWslMoveScope(
       {
-        gateInputs: async () => ({ panes: [], runningAutomationRunIds: [], activeDispatchIds: [] }),
+        gateInputs: async () => ({
+          panes: [],
+          chats: [],
+          runningAutomationRunIds: [],
+          activeDispatchIds: []
+        }),
         listPanes: () => [],
         quiesce: {
           sleepWorkspaces: async () => ({

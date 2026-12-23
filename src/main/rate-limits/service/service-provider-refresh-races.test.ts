@@ -403,6 +403,31 @@ describe('RateLimitService provider refresh races', () => {
     unsubscribe()
   })
 
+  it('refreshes the newly inactive Codex account while the previous selection is still resolving', async () => {
+    const service = new RateLimitService()
+    const home = Promise.withResolvers<{ kind: 'ready'; managedHomePath: string }>()
+    let inactive = 'a'
+    service.setInactiveCodexAccountsResolver(() => [
+      {
+        id: inactive,
+        resolveHome: () =>
+          inactive === 'a' ? home.promise : { kind: 'ready' as const, managedHomePath: 'b' }
+      }
+    ])
+
+    const preview = service.fetchInactiveCodexAccountsOnOpen()
+    inactive = 'b'
+    await service.refreshForCodexAccountChange('b')
+    vi.mocked(fetchCodexRateLimits).mockResolvedValueOnce(okReading('codex', 63))
+    const refresh = service.fetchInactiveCodexAccountsOnOpen(true)
+    home.resolve({ kind: 'ready', managedHomePath: 'a' })
+    await Promise.all([preview, refresh])
+
+    expect((await service.getState()).inactiveCodexAccounts).toMatchObject([
+      { accountId: 'b', rateLimits: { session: { usedPercent: 63 } } }
+    ])
+  })
+
   it('does not resolve saved Codex homes from the Usage header after the cooldown', async () => {
     const service = new RateLimitService()
     const resolveHome = vi.fn(() => ({ kind: 'ready' as const, managedHomePath: 'saved' }))
