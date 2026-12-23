@@ -15,8 +15,8 @@ import {
   selectEnvironment,
   trustNotebook
 } from './ipynb-kernel-session'
-import { applyNotebookOutput, patchStoredDisplays } from './ipynb-display-updates'
-import { markRunCommitted, startRun } from './ipynb-kernel-runs'
+import { applyNotebookOutput, markRunCommitted, patchStoredDisplays } from './ipynb-display-updates'
+import { startRun } from './ipynb-kernel-runs'
 import { getSession, setEnvironment, updateSession } from './ipynb-kernel-store'
 import { useIpynbCellExecution } from './useIpynbCellExecution'
 

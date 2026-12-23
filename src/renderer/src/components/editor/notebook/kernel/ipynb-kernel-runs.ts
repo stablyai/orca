@@ -1,4 +1,3 @@
-import { committedDisplays } from './ipynb-display-updates'
 import type { NotebookOutput } from './ipynb-kernel-outputs'
 import {
   runningCellKey,
@@ -16,20 +15,6 @@ export function startRun(): CellRun {
     finishedAt: null,
     committed: false
   }
-}
-
-export function markRunCommitted(filePath: string, key: string): void {
-  updateSession(filePath, ({ runs }) => {
-    const run = runs[key]
-    return run
-      ? {
-          runs: {
-            ...runs,
-            [key]: { ...run, outputs: [], displays: committedDisplays(run), committed: true }
-          }
-        }
-      : {}
-  })
 }
 
 /** Forgets finished runs, e.g. after Clear All Outputs; the executing run keeps streaming. */

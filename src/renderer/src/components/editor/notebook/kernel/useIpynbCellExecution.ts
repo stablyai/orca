@@ -9,9 +9,9 @@ import {
   updateIpynbCellRuns,
   withIpynbCellIds
 } from '../document/ipynb-cell-mutations'
-import { patchStoredDisplays } from './ipynb-display-updates'
+import { markRunCommitted, patchStoredDisplays } from './ipynb-display-updates'
 import { toStoredOutputs } from './ipynb-kernel-outputs'
-import { forgetFinishedRuns, markRunCommitted } from './ipynb-kernel-runs'
+import { forgetFinishedRuns } from './ipynb-kernel-runs'
 import { runCells, trustNotebook } from './ipynb-kernel-session'
 import {
   getCellRun,

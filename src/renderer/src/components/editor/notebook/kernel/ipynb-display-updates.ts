@@ -3,7 +3,7 @@ import { fingerprintString } from '../../../../../../shared/text/string-fingerpr
 import { isRecord, parseIpynbOutput, type IpynbOutput } from '../document/ipynb-parse'
 import { fitDisplayUpdateBudget } from './ipynb-kernel-output-budget'
 import { applyKernelOutput, toStoredOutputs, type NotebookOutput } from './ipynb-kernel-outputs'
-import type { CellRun, NotebookKernelSession } from './ipynb-kernel-store'
+import { updateSession, type CellRun, type NotebookKernelSession } from './ipynb-kernel-store'
 
 // Keep only routing information after a commit, not the original images or text.
 export type DisplaySlot = {
@@ -17,7 +17,7 @@ function fingerprint(output: NotebookOutput): string {
   return fingerprintString(JSON.stringify([output.data, output.metadata]))
 }
 
-export function committedDisplays(run: CellRun): DisplaySlot[] | undefined {
+function committedDisplays(run: CellRun): DisplaySlot[] | undefined {
   if (run.displays) {
     return run.displays.map(({ index, id, fingerprint: previous, replacement }) => ({
       index,
@@ -33,6 +33,20 @@ export function committedDisplays(run: CellRun): DisplaySlot[] | undefined {
     }
   }
   return slots.length ? slots : undefined
+}
+
+export function markRunCommitted(filePath: string, key: string): void {
+  updateSession(filePath, ({ runs }) => {
+    const run = runs[key]
+    return run
+      ? {
+          runs: {
+            ...runs,
+            [key]: { ...run, outputs: [], displays: committedDisplays(run), committed: true }
+          }
+        }
+      : {}
+  })
 }
 
 type Runs = NotebookKernelSession['runs']
