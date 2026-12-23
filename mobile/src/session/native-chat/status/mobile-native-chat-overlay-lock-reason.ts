@@ -18,8 +18,9 @@ export function mobileNativeChatOverlayInputLockReason(
   if (leaseLockReason) {
     return leaseLockReason
   }
-  if (!isMobileNativeChatAgentConfirmed(tab)) {
-    return 'waiting'
+  // A confirmed exit outranks the unconfirmed identity, so the remembered chat still offers Resume.
+  if (agentExited) {
+    return 'agent-exited'
   }
-  return agentExited ? 'agent-exited' : null
+  return isMobileNativeChatAgentConfirmed(tab) ? null : 'waiting'
 }
