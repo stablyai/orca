@@ -45,7 +45,10 @@ it.each([
   }
 })
 
-it('lets a new host recover while the previous inventory is still pending', async () => {
+it.each([
+  { host: 'local', expected: 'empty' },
+  { host: 'runtime:paired', expected: 'blocked' }
+] as const)('invalidates stale SSH inventory via $host', async ({ host, expected }) => {
   const worktreeId = 'repo::/workspace'
   const { activeWorktreeId, activeWorkspaceExecutionHostId } = useAppStore.getState()
   const started = Promise.withResolvers<void>()
@@ -61,15 +64,40 @@ it('lets a new host recover while the previous inventory is still pending', asyn
       return isCurrent() ? 'empty' : 'blocked'
     })
     await started.promise
-    useAppStore.setState({ activeWorkspaceExecutionHostId: 'local' })
+    useAppStore.setState({ activeWorkspaceExecutionHostId: host })
     const next = queueWorktreeActivation(worktreeId, async () => 'empty')
-    expect(queueWorktreeActivation(worktreeId, async () => 'blocked')).toBe(next)
-    expect(await next).toBe('empty')
+    if (host === 'local') {
+      expect(queueWorktreeActivation(worktreeId, async () => 'blocked')).toBe(next)
+    }
+    expect(await next).toBe(expected)
     useAppStore.setState({ activeWorkspaceExecutionHostId: 'ssh:other' })
     pending.resolve()
     expect(await previous).toBe('blocked')
   } finally {
     pending.resolve()
+    useAppStore.setState({ activeWorktreeId, activeWorkspaceExecutionHostId })
+  }
+})
+
+it('blocks a failed resume and allows retry', async () => {
+  const worktreeId = 'repo::/workspace'
+  const { activeWorktreeId, activeWorkspaceExecutionHostId } = useAppStore.getState()
+  try {
+    useAppStore.setState({ activeWorktreeId: worktreeId, activeWorkspaceExecutionHostId: 'local' })
+    const recovery = queueWorktreeActivation(worktreeId, (isCurrent) =>
+      runWorktreeAgentActivationGate(worktreeId, {
+        isCurrent,
+        getState: useAppStore.getState,
+        listSessions: async () => [],
+        listSurfaceOwners: async () => null,
+        resume: () => {
+          throw new Error('resume failed')
+        }
+      })
+    )
+    await expect(recovery).resolves.toBe('blocked')
+    expect(await queueWorktreeActivation(worktreeId, async () => 'empty')).toBe('empty')
+  } finally {
     useAppStore.setState({ activeWorktreeId, activeWorkspaceExecutionHostId })
   }
 })

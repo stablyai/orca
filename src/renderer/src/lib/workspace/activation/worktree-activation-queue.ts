@@ -16,6 +16,8 @@ export function queueWorktreeActivation(
     resolveActivationPtyListScope(useAppStore.getState(), worktreeId)?.connectionId
   const connectionId = inventoryConnection()
   if (connectionId === undefined) {
+    // A paired host still supersedes the previous inventory, even on a round trip.
+    inFlightByWorktreeId.delete(worktreeId)
     return Promise.resolve('blocked')
   }
   const existing = inFlightByWorktreeId.get(worktreeId)
@@ -27,6 +29,10 @@ export function queueWorktreeActivation(
     inFlightByWorktreeId.get(worktreeId)?.gate === gate && inventoryConnection() === connectionId
   const gate: Promise<WorktreeAgentActivationOutcome> = Promise.resolve()
     .then<WorktreeAgentActivationOutcome>(() => (isCurrent() ? run(isCurrent) : 'blocked'))
+    .catch((error: unknown) => {
+      console.warn('[worktree-activation] recovery failed', error)
+      return 'blocked' as const
+    })
     .finally(() => {
       if (inFlightByWorktreeId.get(worktreeId)?.gate === gate) {
         inFlightByWorktreeId.delete(worktreeId)
