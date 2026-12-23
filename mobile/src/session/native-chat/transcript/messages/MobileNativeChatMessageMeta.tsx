@@ -7,6 +7,7 @@ import { MobileNativeChatResponseActions } from '../message-actions/MobileNative
 import { MobileNativeChatRowOverlaysContext } from '../message-actions/mobile-native-chat-row-overlays'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { stylesSheet } from './mobile-native-chat-message-styles'
+import { MobileNativeChatTurnEffects } from './MobileNativeChatTurnEffects'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 import { Presence } from '../../../../components/motion/AutoHeight'
 
@@ -15,11 +16,16 @@ import { Presence } from '../../../../components/motion/AutoHeight'
 export function MobileNativeChatMessageMeta({
   message,
   rewindable,
-  screenReaderOnly = false
+  screenReaderOnly = false,
+  effects,
+  fontScale = 1
 }: {
   message: NativeChatMessage
   rewindable?: true
   screenReaderOnly?: boolean
+  /** What the turn changed on the side, at the row's end. */
+  effects?: readonly NativeChatMessage[]
+  fontScale?: number
 }): React.JSX.Element | null {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -52,6 +58,7 @@ export function MobileNativeChatMessageMeta({
         message={message}
         copyText={nativeChatMessageCopyText(message)}
       />
+      {effects ? <MobileNativeChatTurnEffects effects={effects} fontScale={fontScale} /> : null}
     </View>
   )
   if (!drawnLive) {
