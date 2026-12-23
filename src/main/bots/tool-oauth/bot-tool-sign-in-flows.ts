@@ -34,11 +34,10 @@ export type BotToolSignInFlow = {
   progress: BotToolSignInProgress
   /** The code exchange is running: the commit it makes ends the old sign-in, not this attempt. */
   completing: boolean
-  /** The attempt this host's listener waits for, so a pasted return can finish it instead. */
+  /** The attempt this host's listener waits for; `finish` takes a pasted return in its place. */
   served?: {
     attempt: BotToolSignInAttempt
     finish: (query: URLSearchParams) => Promise<BotToolSignInFailure | null>
-    stopListening: () => void
   }
 }
 
@@ -230,15 +229,18 @@ export async function serveFlowSignIn(
       attempt = begun
       flow.served = {
         attempt: begun,
-        finish: (query) => finish(begun, query),
-        stopListening: () => listening.abort()
+        finish: (query) => {
+          // Not the flow's signal: that would cancel the exchange too.
+          listening.abort()
+          return finish(begun, query)
+        }
       }
       opened.resolve(begun)
     }
   })
   void returned
     .catch((error: unknown) => {
-      // A pasted return being exchanged reports its own outcome, even past the listener's deadline.
+      // A pasted return being exchanged reports its own outcome.
       if (!flow.completing && flow.progress.state !== 'done' && flow.progress.state !== 'failed') {
         flow.progress = { state: 'failed', code: failureOf(error) }
       }
@@ -274,9 +276,7 @@ export async function connectBotToolSignIn(
   }
   const flow = claimBotToolSignIn(key)
   const attempt = await serveFlowSignIn(key, flow, entry, (begun, query) =>
-    flow.progress.state === 'waiting' && !flow.completing
-      ? completeFlowSignIn(flow, begun, query)
-      : Promise.resolve('superseded' as const)
+    completeFlowSignIn(flow, begun, query)
   )
   try {
     await open(attempt.authorizationUrl)
@@ -307,7 +307,6 @@ export async function finishServedBotToolSignIn(
     throw new BotFailureError('toolSignInAddressWrong')
   }
   const failure = await served.finish(query)
-  served.stopListening()
   if (failure) {
     throw new BotToolSignInError(failure)
   }

@@ -298,11 +298,9 @@ export const BOT_TOOLS_METHODS = [
       refuseFromLook(params, context)
       const bot = targetBot(params, context)
       const { name, address } = params
-      const owned = await connectOwnedBotTool(botHomeFolder(bot), name, context, address)
-      if (owned) {
-        return owned
+      if (!(await connectOwnedBotTool(botHomeFolder(bot), name, context, address))) {
+        await finishBotToolSignIn(await botToolsHome(context.runtime, bot), name, address)
       }
-      await finishBotToolSignIn(await botToolsHome(context.runtime, bot), name, address)
       return { finished: name }
     }
   }),
