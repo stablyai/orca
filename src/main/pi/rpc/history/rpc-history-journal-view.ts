@@ -1,6 +1,5 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import {
   captureHistoryCatchUpView,
   type HistoryCatchUpJournalView
@@ -35,13 +34,13 @@ export function decodePiHistoryClaim(value: string | undefined): PiHistoryClaim 
   }
 }
 
-export type PiHistoryJournalView = {
+export type PiHistoryJournalView = HistoryCatchUpJournalView & {
   epoch: string
   sequence: number
-  physicalCursor?: AgentJournalCursor
   hasRows: boolean
-  /** Include entries from every file in the conversation lineage. */
+  /** Imported ids in journal order, across every file in the conversation lineage. */
   accounted: ReadonlySet<string>
+  lastImported?: { entry: string; sequence: number }
   /** Newest chat turn or accepted prompt, including prompts whose turn row never landed. */
   ownWorkSequence: number
 }
@@ -50,7 +49,7 @@ export async function readPiHistoryJournalView(
   journal: StructuredAgentSessionHistoryJournal,
   lineage: ReadonlySet<string>,
   signal?: AbortSignal
-): Promise<PiHistoryJournalView & HistoryCatchUpJournalView> {
+): Promise<PiHistoryJournalView> {
   return captureHistoryCatchUpView(
     journal,
     async () => {
@@ -65,12 +64,30 @@ export async function readPiHistoryJournalView(
   )
 }
 
-/** Usable only in the journal it describes, and never past what that journal holds. */
-export function usablePiHistoryClaim(
+// Adoption and idle imports write entry IDs without moving the saved RPC cursor.
+export function piHistoryAnchor(
   claim: PiHistoryClaim | null,
   view: PiHistoryJournalView
-): PiHistoryClaim | null {
-  return claim && claim.epoch === view.epoch && claim.sequence <= view.sequence ? claim : null
+): string | null {
+  if (
+    (claim && (claim.epoch !== view.epoch || claim.sequence > view.sequence)) ||
+    view.ownWorkSequence > (claim?.sequence ?? 0)
+  ) {
+    return null
+  }
+  const imported = view.lastImported
+  return imported &&
+    !imported.entry.startsWith('#') &&
+    (!claim || imported.sequence > claim.sequence)
+    ? imported.entry
+    : (claim?.entry ?? null)
+}
+
+export function canContinuePiImport(
+  initial: PiHistoryJournalView,
+  next: PiHistoryJournalView
+): boolean {
+  return initial.epoch === next.epoch && initial.ownWorkSequence === next.ownWorkSequence
 }
 
 export function samePiHistoryJournalView(
@@ -78,11 +95,10 @@ export function samePiHistoryJournalView(
   b: PiHistoryJournalView
 ): boolean {
   return (
-    a.epoch === b.epoch &&
-    a.physicalCursor?.epoch === b.physicalCursor?.epoch &&
-    a.physicalCursor?.sequence === b.physicalCursor?.sequence &&
+    canContinuePiImport(a, b) &&
+    a.physicalCursor.epoch === b.physicalCursor.epoch &&
+    a.physicalCursor.sequence === b.physicalCursor.sequence &&
     a.hasRows === b.hasRows &&
-    a.ownWorkSequence === b.ownWorkSequence &&
     a.accounted.size === b.accounted.size &&
     [...a.accounted].every((id) => b.accounted.has(id))
   )

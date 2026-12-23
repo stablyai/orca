@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { getAgentSessionOptionCatalog } from '../../../agent-session/options/agent-session-option-catalog'
+import type { CatalogModel } from '../../../agent-session/options/catalog-providers/agent-session-option-catalog-types'
 import { createNativeChatPtySessionOptions } from './native-chat-pty-session-options'
 import {
   takeNativeChatStatusReport,
@@ -8,17 +9,25 @@ import {
 
 const claude = getAgentSessionOptionCatalog('claude')!
 
-function chip(scopeKey: string, dispatchCommand: () => Promise<void> = async () => {}) {
+function chip(
+  scopeKey: string,
+  {
+    dispatchCommand = async () => {},
+    listed
+  }: { dispatchCommand?: () => Promise<void>; listed?: CatalogModel[] } = {}
+) {
   const memory: NativeChatStatusReportMemory = new Map()
   const surface = createNativeChatPtySessionOptions({
     agent: 'claude',
     scopeKey,
     mode: 'live',
     modelLabel: 'Model',
-    dispatchCommand
+    dispatchCommand,
+    ...(listed ? { initialModels: listed } : {})
   })!
   const report = (model: string, effort?: string, sessionId = 'session-a') => {
-    const reported = takeNativeChatStatusReport(memory, scopeKey, 'claude', claude, claude.models, {
+    const models = listed ?? claude.models
+    const reported = takeNativeChatStatusReport(memory, scopeKey, 'claude', claude, models, {
       model,
       providerSession: { id: sessionId, effort }
     })
@@ -92,11 +101,15 @@ it('keeps a newer effort pick when only the reported model changes', async () =>
 })
 
 it('checks a reported effort against the model the session switched to, not the hook model', async () => {
-  const { surface, report, shown } = chip('status-report-effort-target')
-  report('claude-haiku-5-5', 'high')
+  // A host still on Haiku 4.5 lists it without effort levels.
+  const listed = claude.models.map((model) =>
+    model.id === 'haiku' ? { ...model, options: [] } : model
+  )
+  const { surface, report, shown } = chip('status-report-effort-target', { listed })
+  report('claude-haiku-4-5', 'high')
   await surface.setOption('model', 'sonnet')
   // Hooks still name Haiku, which offers no effort, while Sonnet runs at Max.
-  report('claude-haiku-5-5', 'max')
+  report('claude-haiku-4-5', 'max')
   expect([shown('model'), shown('effort')]).toEqual(['sonnet', 'max'])
 })
 
@@ -110,10 +123,9 @@ it('shows the live effort on a model picked in the chip once the session confirm
 
 it('keeps an effort the session reports while a chip model pick is still being sent', async () => {
   let sent: (() => void) | undefined
-  const { surface, report, shown } = chip(
-    'status-report-mid-dispatch',
-    () => new Promise<void>((resolve) => (sent = resolve))
-  )
+  const { surface, report, shown } = chip('status-report-mid-dispatch', {
+    dispatchCommand: () => new Promise<void>((resolve) => (sent = resolve))
+  })
   report('claude-opus-5-5', 'high')
   const pick = surface.setOption('model', 'sonnet')
   await vi.waitFor(() => expect(sent).toBeDefined())
