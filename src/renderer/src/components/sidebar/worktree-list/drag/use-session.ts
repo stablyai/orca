@@ -184,6 +184,7 @@ export function useWorktreeDragSession(args: {
         scrollTop: container.scrollTop,
         rects: dropArgs.rects,
         groupIds: group.worktreeIds,
+        lifts: worktreeDragSessionRef.current?.lifts,
         draggedIds: dropArgs.draggedIds,
         draggingWorktreeId: dropArgs.draggingWorktreeId,
         fallbackGap: WORKTREE_SIDEBAR_VIRTUAL_ROW_GAP,
