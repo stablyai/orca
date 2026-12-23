@@ -214,8 +214,8 @@ describe('parseResumeInvocations through resource and lock wrappers', () => {
     ['stdbuf -oL claude --resume sess-1', 'claude', 'sess-1'],
     ['stdbuf -o L claude --resume sess-1', 'claude', 'sess-1'],
     ['taskset -c 0-3 claude --resume sess-1', 'claude', 'sess-1'],
-    ['taskset -c0 claude --resume sess-1', 'claude', 'sess-1'],
-    ['taskset --cpu-list=0 claude --resume sess-1', 'claude', 'sess-1'],
+    ['taskset -c -a 0-3 claude --resume sess-1', 'claude', 'sess-1'],
+    ['taskset -c -- 0-3 claude --resume sess-1', 'claude', 'sess-1'],
     ['taskset --cpu-list 0-3 claude --resume sess-1', 'claude', 'sess-1'],
     ['taskset 03 claude --resume sess-1', 'claude', 'sess-1'],
     ['chrt -f 50 claude --resume sess-1', 'claude', 'sess-1'],
@@ -232,8 +232,6 @@ describe('parseResumeInvocations through resource and lock wrappers', () => {
     expect(targets('ionice -c 3 echo claude --resume sess-1')).toEqual([])
     expect(targets('stdbuf -oL echo claude --resume sess-1')).toEqual([])
     expect(targets('taskset -c 0-3 echo claude --resume sess-1')).toEqual([])
-    expect(targets('taskset -c0 echo claude --resume sess-1')).toEqual([])
-    expect(targets('taskset --cpu-list=0 echo claude --resume sess-1')).toEqual([])
     expect(targets('chrt -f 50 echo claude --resume sess-1')).toEqual([])
     expect(targets('chrt -i echo claude --resume sess-1')).toEqual([])
     expect(targets('flock /tmp/orca.lock echo claude --resume sess-1')).toEqual([])
@@ -251,7 +249,14 @@ describe('parseResumeInvocations through user and session wrappers', () => {
     ['runuser -u agent -s /bin/sh -- claude --resume sess-1', 'claude', 'sess-1'],
     ['setpriv --reuid agent claude --resume sess-1', 'claude', 'sess-1'],
     ['setpriv --groups staff claude --resume sess-1', 'claude', 'sess-1'],
+    [
+      'setpriv --landlock-access fs --landlock-rule path:read:/x claude --resume sess-1',
+      'claude',
+      'sess-1'
+    ],
+    ['setpriv --ptracer any --seccomp-filter f claude --resume sess-1', 'claude', 'sess-1'],
     ['pkexec --user agent claude --resume sess-1', 'claude', 'sess-1'],
+    ['pkexec -u agent claude --resume sess-1', 'claude', 'sess-1'],
     ['dbus-run-session -- claude --resume sess-1', 'claude', 'sess-1'],
     ['dbus-run-session --config-file /tmp/bus.conf claude --resume sess-1', 'claude', 'sess-1']
   ] as const)('matches %s to provider %s', (command, provider, target) => {

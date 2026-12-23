@@ -178,11 +178,10 @@ const LAUNCHER_VALUE_FLAGS = new Map<string, ReadonlySet<string>>([
     )
   ],
   ['chroot', valueFlags('--userspec --groups -u -g -G')],
-  ['taskset', valueFlags('-c --cpu-list')],
   ['caffeinate', valueFlags('-t -w')],
   ['dbus-run-session', valueFlags('--config-file --dbus-daemon')],
   ['doas', valueFlags('-a -u')],
-  ['pkexec', valueFlags('--user')],
+  ['pkexec', valueFlags('-u --user')],
   [
     'runuser',
     valueFlags('-g --group -G --supp-group -u --user -s --shell -w --whitelist-environment')
@@ -191,7 +190,8 @@ const LAUNCHER_VALUE_FLAGS = new Map<string, ReadonlySet<string>>([
     'setpriv',
     valueFlags(
       '--ambient-caps --inh-caps --bounding-set --ruid --euid --rgid --egid --reuid --regid ' +
-        '--groups --securebits --pdeathsig --selinux-label --apparmor-profile'
+        '--groups --securebits --pdeathsig --ptracer --selinux-label --apparmor-profile ' +
+        '--landlock-access --landlock-rule --seccomp-filter'
     )
   ],
   [
@@ -268,8 +268,6 @@ const LAUNCHER_POSITIONAL_VALUES = new Map<string, number>([
 ])
 // `chrt -f 50 claude` takes a priority, but `chrt -o claude` runs claude without one.
 const CHRT_PRIORITY = /^\d+$/
-// `taskset -c`/`--cpu-list` names CPUs instead of the positional mask.
-const TASKSET_CPU_LIST_OPTION = /^(?:-c|--cpu-list(?:=|$))/
 
 /** Skip environment assignments and known launchers to find the program; return -1 if absent. */
 export function commandProgramIndex(words: readonly string[], nativeOnly = false): number {
@@ -277,7 +275,6 @@ export function commandProgramIndex(words: readonly string[], nativeOnly = false
   let launcherIndex = -1
   let launcherValuesLeft = 0
   let chrtPriorityPending = false
-  let tasksetCpuListOption = false
   for (let index = 0; index < words.length; index += 1) {
     const word = words[index]!
     // `wsl ~ ...` names the start directory, which wsl only accepts as its first argument.
@@ -285,15 +282,12 @@ export function commandProgramIndex(words: readonly string[], nativeOnly = false
       continue
     }
     if (launcher && word.startsWith('-')) {
-      if (launcher === 'taskset' && TASKSET_CPU_LIST_OPTION.test(word)) {
-        tasksetCpuListOption = true
-      }
       index += LAUNCHER_VALUE_FLAGS.get(launcher)?.has(word)
         ? 1
         : (LAUNCHER_MULTI_VALUE_FLAGS.get(launcher)?.get(word) ?? 0)
       continue
     }
-    if (launcherValuesLeft > 0 && !(launcher === 'taskset' && tasksetCpuListOption)) {
+    if (launcherValuesLeft > 0) {
       launcherValuesLeft -= 1
       continue
     }
@@ -318,7 +312,6 @@ export function commandProgramIndex(words: readonly string[], nativeOnly = false
     launcherIndex = index
     launcherValuesLeft = LAUNCHER_POSITIONAL_VALUES.get(name) ?? 0
     chrtPriorityPending = name === 'chrt'
-    tasksetCpuListOption = false
   }
   return -1
 }
