@@ -49,24 +49,21 @@ export function useEmulatorPaneSession({
   const t = useTranslate()
   const configuredDefaultUdid = useConfiguredDefaultEmulatorUdid(worktreeId)
   // Consume the handoff only at mount; useRef(expr) would consume and discard later prelaunches on rerender.
-  const [prelaunchedSession] = useState<EmulatorPaneSession['info'] | null>(() =>
+  const [initialInfo] = useState<EmulatorPaneSession['info'] | null>(() =>
     consumePrelaunchedSimulatorSession(worktreeId)
   )
-  const prelaunchedState = buildPrelaunchedEmulatorSessionState(
-    prelaunchedSession,
-    configuredDefaultUdid
-  )
-  const [selectedUdid, setSelectedUdid] = useState<string | null>(prelaunchedState.selectedUdid)
-  const [session, setSession] = useState<EmulatorPaneSession | null>(prelaunchedState.session)
+  const initial = buildPrelaunchedEmulatorSessionState(initialInfo, configuredDefaultUdid)
+  const [selectedUdid, setSelectedUdid] = useState<string | null>(initial.selectedUdid)
+  const [session, setSession] = useState<EmulatorPaneSession | null>(initial.session)
   const [loading, setLoading] = useState(
-    !prelaunchedState.session && isManualSimulatorLaunchPending(worktreeId)
+    !initial.session && isManualSimulatorLaunchPending(worktreeId)
   )
   const [selectionRequired, setSelectionRequired] = useState<EmulatorSelectionRequired | null>(null)
   const attachRequestRef = useRef(0)
   const [error, setError] = useState<string | null>(null)
-  const [streamKey, setStreamKey] = useState<string | null>(prelaunchedState.streamKey)
+  const [streamKey, setStreamKey] = useState<string | null>(initial.streamKey)
   const mountedRef = useRef(true)
-  const liveTargetRef = useRef<string | null>(prelaunchedState.liveTarget)
+  const liveTargetRef = useRef<string | null>(initial.liveTarget)
   const inventory = useEmulatorDeviceInventory(worktreeId, mountedRef, setError)
   const { devices, setDevices, deviceRefreshErrorRef, markDeviceBooted } = inventory
   const { refreshDevices: refreshWorkspace } = inventory
