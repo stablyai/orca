@@ -7,6 +7,8 @@ const CODEX_UPDATE_ROW_RE = /available\s*\u00B7\s*\d+\.\d+|enter\s*continue\s*\u
 const CODEX_HOOKS_REVIEW_KEY_ROW_RE = /enter\s*confirm\s*\u00B7(?!\s*esc\s*back)/g
 // Why both verbs: the retired-model notice says `continue`, the new-model announcement `confirm`.
 const CODEX_MODEL_MIGRATION_KEY_ROW_RE = /enter\/esc\s*(?:continue|confirm)\s*\u00B7/g
+// Mistral Vibe 3.x update menu; narrow panes cut "is available", so match only its start.
+const VIBE_UPDATE_HEADING_RE = /new\s*vibe\s*release/g
 // Claude 2.1.316 menus shown before its first prompt; mid-session pickers share the key row, not these headings.
 const CLAUDE_STARTUP_MENU_HEADING_RE =
   /new\s*mcp\s*servers?\s*found|detected\s*a\s*custom\s*api\s*key|running\s*in\s*bypass\s*permissions\s*mode|allow\s*external\s*claude\.md\s*file\s*imports/g
@@ -49,6 +51,11 @@ export function findStartupDialogBlockedSignals(
   )
   if (updateIndex !== -1) {
     candidates.push({ reason: 'agent-update-prompt', index: updateIndex })
+  }
+  // Vibe's ratatui diff skips blank cells, so tail text loses spaces; VIBE_ENABLE_UPDATE_CHECKS cannot skip this menu.
+  const vibeUpdateIndex = lastMatchIndex(normalized, VIBE_UPDATE_HEADING_RE)
+  if (vibeUpdateIndex !== -1 && /update\s*now/.test(normalized.slice(vibeUpdateIndex))) {
+    candidates.push({ reason: 'agent-update-prompt', index: vibeUpdateIndex })
   }
   const cwdIndex = normalized.lastIndexOf('choose working directory to')
   if (cwdIndex !== -1 && normalized.includes('press enter to continue', cwdIndex)) {
