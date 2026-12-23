@@ -21,6 +21,32 @@ export function startLocalRepoCatalogFetch(
   return settle
 }
 
+const pendingRuntimeRepoCatalogsByStore = new WeakMap<() => AppState, Map<string, Promise<void>>>()
+
+export function startRuntimeRepoCatalogFetch(
+  get: () => AppState,
+  environmentId: string
+): () => void {
+  const pending = pendingRuntimeRepoCatalogsByStore.get(get) ?? new Map<string, Promise<void>>()
+  pendingRuntimeRepoCatalogsByStore.set(get, pending)
+  const publication = Promise.withResolvers<void>()
+  pending.set(environmentId, publication.promise)
+  return () => {
+    publication.resolve()
+    if (pending.get(environmentId) === publication.promise) {
+      pending.delete(environmentId)
+    }
+  }
+}
+
+/** Resolves once the server's newest repo read has published or failed; undefined when none is running. */
+export function pendingRuntimeRepoCatalogFetch(
+  get: () => AppState,
+  environmentId: string
+): Promise<void> | undefined {
+  return pendingRuntimeRepoCatalogsByStore.get(get)?.get(environmentId)
+}
+
 export async function awaitLatestLocalRepoCatalogFetch(get: () => AppState): Promise<void> {
   while (true) {
     const pending = latestLocalRepoCatalogFetchByStore.get(get)

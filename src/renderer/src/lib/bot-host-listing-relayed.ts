@@ -7,6 +7,7 @@ import {
 import { lastVerifiedRuntimeStatus } from '../../../shared/remote-runtime/host-status/runtime-host-status'
 import { parseRelayedWslHostEnvironmentId } from '../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { isFollowableRelayedWslHost } from '../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import { relayedWslDirectCopies } from '../../../shared/remote-runtime/relay/relayed-wsl-direct-copies'
 import type { RelayedWslHostView } from '../../../shared/remote-runtime/relay/relayed-wsl-host-view'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
@@ -15,6 +16,7 @@ import type { BotHostListing, BotHostState } from './bot-catalog-snapshot'
 export function listRelayedWslBotHosts(
   input: {
     runtimeEnvironmentCatalogHydrated?: boolean
+    runtimeEnvironments?: readonly { id: string }[]
     runtimeStatusByEnvironmentId: RuntimeStatuses
     relayedWslHosts?: readonly RelayedWslHostView[]
     answeredRelayedMachines?: ReadonlySet<string>
@@ -28,6 +30,12 @@ export function listRelayedWslBotHosts(
   updateNeeded: ExecutionHostId[]
 ): void {
   const listed = new Set<ExecutionHostId>()
+  // A host this client also pairs directly lists its agents once, under the direct pairing.
+  const directCopies = relayedWslDirectCopies(
+    input.relayedWslHosts ?? [],
+    input.runtimeEnvironments ?? [],
+    input.runtimeStatusByEnvironmentId
+  )
   for (const host of input.relayedWslHosts ?? []) {
     if (
       input.runtimeEnvironmentCatalogHydrated &&
@@ -37,6 +45,9 @@ export function listRelayedWslBotHosts(
     }
     const hostId = toRuntimeExecutionHostId(host.environmentId)
     listed.add(hostId)
+    if (directCopies.has(host.environmentId)) {
+      continue
+    }
     if (host.needsUpdate || host.relay === 'update-needed') {
       updateNeeded.push(hostId)
       continue

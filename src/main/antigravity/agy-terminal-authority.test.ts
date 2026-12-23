@@ -32,3 +32,16 @@ it("keeps a restart's answer when the terminal it replaced exits after the new s
   forgetAgyTerminalAuthority('pty-new')
   expect(await agyTerminalIsForeign(PANE)).toBe(false)
 })
+
+it('keeps foreign authority when a pane moves to another tab with the same leaf ID', async () => {
+  const moved = 'tab-2:11111111-1111-4111-8111-111111111111'
+  const other = 'tab-2:22222222-2222-4222-8222-222222222222'
+  foreignSpawn()
+  bindAgyTerminalAuthority(PANE, 'pty-moved')
+
+  expect(await agyTerminalIsForeign(moved)).toBe(true)
+  expect(await agyTerminalIsForeign(other)).toBe(false)
+
+  forgetAgyTerminalAuthority('pty-moved')
+  expect(await agyTerminalIsForeign(moved)).toBe(false)
+})

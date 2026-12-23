@@ -1,5 +1,6 @@
-// Perf contract for STA-27471 (#66958 page-load extra IPC + eager main-world bridge install,
-// and #67052 viewer attach/detach frame broadcast fan-out).
+// Perf contracts for STA-27471 (#66958 page-load extra IPC + eager main-world bridge install,
+// #67052 viewer attach/detach frame broadcast fan-out) and STA-27725 (#67517 / #65867 per-input
+// subtree walks and first-tap ACK wait).
 import { EventEmitter } from 'node:events'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ContextBridge, IpcMainEvent, IpcRenderer, WebContents, WebFrameMain } from 'electron'
@@ -8,10 +9,7 @@ import {
   BROWSER_AGENT_LEAD_QUERY_CHANNEL,
   BROWSER_PRINTS_HERE_CHANNEL
 } from '../../../../shared/browser/guest-lifecycle/browser-system-dialogs'
-import {
-  STREAMED_BROWSER_CLIPBOARD_ACK_CHANNEL,
-  STREAMED_BROWSER_CLIPBOARD_ENABLED_CHANNEL
-} from '../../../../shared/browser/guest-lifecycle/browser-streamed-clipboard'
+import { STREAMED_BROWSER_CLIPBOARD_ENABLED_CHANNEL } from '../../../../shared/browser/guest-lifecycle/browser-streamed-clipboard'
 
 type IpcListener = (event: IpcMainEvent, ...args: unknown[]) => void
 type FakeGuest = WebContents & EventEmitter
@@ -30,6 +28,9 @@ vi.mock('electron', () => ({
   },
   webContents: {
     fromId: (id: number) => guestsById.get(id) ?? null
+  },
+  webFrameMain: {
+    fromId: () => null
   }
 }))
 
@@ -58,7 +59,8 @@ vi.mock('../../webauthn/browser-passkey-requests', () => ({
 
 const { listenForBrowserSystemDialogs } = await import('./browser-system-dialogs')
 const { addBrowserClipboardViewer } = await import('../input/browser-streamed-clipboard-capture')
-const { runWithViewerClipboardCapture } = await import('../input/browser-streamed-clipboard-rpc')
+const { prepareViewerPointerClipboard, runWithViewerClipboardCapture } =
+  await import('../input/browser-streamed-clipboard-rpc')
 const { installStreamedBrowserClipboard } =
   await import('../../../../preload/browser/clipboard/browser-streamed-clipboard')
 
@@ -116,21 +118,15 @@ function queryFrame(guest: WebContents, frame: FakeFrame): { channel: string; va
 }
 
 function makePreloadIpc(
-  onChannel?: (
-    channel: string,
-    cb: (event: unknown, next: unknown, ackId?: unknown) => void
-  ) => void,
-  onSend?: (channel: string, ...args: unknown[]) => void
+  onChannel?: (channel: string, cb: (event: unknown, next: unknown) => void) => void
 ): Pick<IpcRenderer, 'on' | 'invoke' | 'send'> {
   const ipc = {
-    on: (channel: string, cb: (event: unknown, next: unknown, ackId?: unknown) => void) => {
+    on: (channel: string, cb: (event: unknown, next: unknown) => void) => {
       onChannel?.(channel, cb)
       return ipc
     },
     invoke: async () => 'unhandled',
-    send: (channel: string, ...args: unknown[]) => {
-      onSend?.(channel, ...args)
-    }
+    send: () => {}
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub implements the subset of IpcRenderer methods used by installStreamedBrowserClipboard.
   return ipc as unknown as Pick<IpcRenderer, 'on' | 'invoke' | 'send'>
@@ -237,7 +233,7 @@ describe('streamed browser clipboard bridge overhead contract (STA-27471)', () =
       queryFrame(serverGuest, serverInsecure)
 
       let serverBridgeInstalls = 0
-      let serverHandler: ((event: unknown, next: unknown, ackId?: unknown) => void) | null = null
+      let serverHandler: ((event: unknown, next: unknown) => void) | null = null
       installStreamedBrowserClipboard(
         {
           executeInMainWorld: () => {
@@ -245,32 +241,17 @@ describe('streamed browser clipboard bridge overhead contract (STA-27471)', () =
             return undefined
           }
         },
-        makePreloadIpc(
-          (channel, cb) => {
-            if (channel === STREAMED_BROWSER_CLIPBOARD_ENABLED_CHANNEL) {
-              serverHandler = cb
-            }
-          },
-          (channel, ackId) => {
-            if (channel === STREAMED_BROWSER_CLIPBOARD_ACK_CHANNEL) {
-              // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub supplies sender and senderFrame for ack IPC.
-              const ackEvent = {
-                sender: serverGuest,
-                senderFrame: serverMain
-              } as unknown as IpcMainEvent
-              for (const listener of ipcOnListeners.get(STREAMED_BROWSER_CLIPBOARD_ACK_CHANNEL) ??
-                []) {
-                listener(ackEvent, ackId)
-              }
-            }
+        makePreloadIpc((channel, cb) => {
+          if (channel === STREAMED_BROWSER_CLIPBOARD_ENABLED_CHANNEL) {
+            serverHandler = cb
           }
-        )
+        })
       )
       const origSend = serverMain.send
       serverMain.send = (channel, ...args) => {
         origSend(channel, ...args)
         if (channel === STREAMED_BROWSER_CLIPBOARD_ENABLED_CHANNEL) {
-          queueMicrotask(() => serverHandler?.({}, args[0], args[1]))
+          queueMicrotask(() => serverHandler?.({}, args[0]))
         }
       }
 
@@ -320,6 +301,97 @@ describe('streamed browser clipboard bridge overhead contract (STA-27471)', () =
       } else {
         Reflect.deleteProperty(globalThis, 'window')
       }
+    }
+  })
+
+  it('dispatches first viewer input with 0 ms ACK wait and performs 0 subtree walks across 200 steady-state inputs on a 50-frame page (STA-27725)', async () => {
+    let subtreeWalks = 0
+    let frameChecks = 0
+    const frames: FakeFrame[] = Array.from({ length: 50 }, (_, i) => {
+      const f = makeFrame(i === 0 ? 'https://app.example/' : `https://app.example/frame-${i}`)
+      const origIsDestroyed = f.isDestroyed
+      f.isDestroyed = () => {
+        frameChecks += 1
+        return origIsDestroyed()
+      }
+      return f
+    })
+    const mainFrame = frames[0]
+    Object.defineProperty(mainFrame, 'framesInSubtree', {
+      get: () => {
+        subtreeWalks += 1
+        return frames
+      }
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub supplies id, isDestroyed, mainFrame, and EventEmitter methods.
+    const guest = Object.assign(new EventEmitter(), {
+      id: 4001,
+      isDestroyed: () => false,
+      mainFrame
+    }) as unknown as FakeGuest
+    guestsById.set(guest.id, guest)
+    for (const f of frames) {
+      queryFrame(guest, f)
+    }
+    subtreeWalks = 0
+    frameChecks = 0
+
+    const stop = addBrowserClipboardViewer(guest.id, {
+      pairedDeviceId: 'phone-1',
+      write: () => {}
+    })
+    vi.useFakeTimers()
+    try {
+      // First tap must dispatch immediately without waiting for any frame ACK or 150 ms timer.
+      let firstInputDispatchedBeforeTimer = false
+      await runWithViewerClipboardCapture(guest, true, async () => {
+        firstInputDispatchedBeforeTimer = true
+        return { ok: true }
+      })
+      const firstWalks = subtreeWalks
+      const firstFrameChecks = frameChecks
+      const firstSends = frames.reduce((sum, f) => sum + f.sent.length, 0)
+
+      // 100 down/up tap pairs (200 pointer inputs) + key capture on an already-armed 50-frame page.
+      subtreeWalks = 0
+      frameChecks = 0
+      for (let i = 0; i < 100; i += 1) {
+        prepareViewerPointerClipboard(guest, 'mousePressed', true, true)
+        prepareViewerPointerClipboard(guest, 'mouseReleased', true, true)
+      }
+      await runWithViewerClipboardCapture(guest, true, async () => ({ pressed: 'Enter' }))
+
+      // A new 51st frame loads while armed and enables via frame query without triggering walks.
+      const lateFrame = makeFrame('https://app.example/frame-50')
+      frames.push(lateFrame)
+      const lateFrameReplies = queryFrame(guest, lateFrame).filter(
+        (r) => r.channel === STREAMED_BROWSER_CLIPBOARD_ENABLED_CHANNEL
+      ).length
+      prepareViewerPointerClipboard(guest, 'mousePressed', true, true)
+
+      const steadySends = frames.reduce((sum, f) => sum + f.sent.length, 0) - firstSends
+      expect({
+        firstInputDispatchedBeforeTimer,
+        firstWalks,
+        firstFrameChecks,
+        firstSends,
+        steadySubtreeWalks: subtreeWalks,
+        steadyFrameChecks: frameChecks,
+        steadySends,
+        lateFrameReplies
+      }).toEqual({
+        firstInputDispatchedBeforeTimer: true,
+        firstWalks: 1,
+        firstFrameChecks: 50,
+        firstSends: 50,
+        steadySubtreeWalks: 0,
+        steadyFrameChecks: 0,
+        steadySends: 0,
+        lateFrameReplies: 1
+      })
+    } finally {
+      vi.useRealTimers()
+      stop()
     }
   })
 })
