@@ -11,10 +11,12 @@ import { resolveHostAgentStartupShell } from '../../../../../shared/shell/launch
 import type { AgentStartupShell } from '../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 
 /** The shell family a new terminal on the chat's host opens; null when it isn't known. With
- *  `worktreeId`, a local WSL workspace's terminal opens its distro's shell, as Play's does. */
+ *  `worktreeId`, a local WSL workspace's terminal opens its distro's shell, as Play's does;
+ *  `worktreePath` stands in for a workspace with no row (the floating one). */
 export function useNativeChatHostShell(
   target: RuntimeClientTarget,
-  worktreeId?: string | null
+  worktreeId?: string | null,
+  worktreePath?: string | null
 ): AgentStartupShell | null {
   return useAppStoreWithHostStatuses((s, statuses) => {
     const status =
@@ -23,7 +25,7 @@ export function useNativeChatHostShell(
         : null
     let platform = target.kind === 'local' ? getRendererAppPlatform() : status?.hostPlatform
     if (target.kind === 'local' && platform === 'win32' && worktreeId) {
-      const path = findWorktreeById(s, worktreeId)?.path
+      const path = findWorktreeById(s, worktreeId)?.path ?? worktreePath ?? undefined
       const fact = resolveWorktreeExecutionHostPlatform(s, statuses, worktreeId, path)
       // A \\wsl$ cwd opens wsl.exe even under a Windows-host project runtime.
       if (path && isWslUncPath(path)) {

@@ -13,7 +13,11 @@ export function useNativeChatTerminalChatSetup(
 ): NativeChatHostSetup | null {
   const target = runtimeContext?.target
   const worktreeId = runtimeContext?.worktreeId
-  const shell = useNativeChatHostShell(target ?? LOCAL_TARGET, worktreeId)
+  const shell = useNativeChatHostShell(
+    target ?? LOCAL_TARGET,
+    worktreeId,
+    runtimeContext?.worktreePath
+  )
   return useMemo(
     () =>
       target && worktreeId && shell === 'posix'
