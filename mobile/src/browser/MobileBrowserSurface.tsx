@@ -67,9 +67,9 @@ export function MobileBrowserSurface({ hostId, ...paneProps }: Props): React.JSX
     }
   }, [drawable])
   const mode = drawable ? (picked ?? (localPossible ? drawing : null)) : 'stream'
-  const drawn = localPossible && (mode === 'host' || mode === 'phone')
-  useRememberDrawnTabPage(drawn, drawnTab, resume.url)
-  useRelayHandoff(drawn, drawnTab, resume.url, handOver)
+  const drawnOn = localPossible && mode !== 'stream' ? mode : null
+  useRememberDrawnTabPage(drawnOn !== null, drawnTab, resume.url)
+  useRelayHandoff(drawnOn, drawnTab, resume.url, handOver)
   // The host serves one tunnel per connection, so it outlives the drawn tab moving in and out of full screen.
   const tunnel = useMobileBrowserLocalTunnel(client, hostId, worktreeId, mode === 'host')
   // The streamed pane and the drawn tab share the page's desktop or mobile layout.
@@ -82,7 +82,8 @@ export function MobileBrowserSurface({ hostId, ...paneProps }: Props): React.JSX
       forgetDrawnPage()
     }
     if (next !== 'stream' && (picked ?? mode) === 'stream') {
-      // The streamed page is where the drawn tab picks up.
+      // The streamed page is where the drawn tab picks up, and a handoff that never reached the host is out of date.
+      handOver(null)
       setResume((current) => ({
         url: isBlankBrowserUrl(tab.url) ? current.url : tab.url,
         generation: current.generation + 1

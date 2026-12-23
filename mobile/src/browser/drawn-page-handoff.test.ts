@@ -124,28 +124,38 @@ it('keeps a newer handoff when an older one is answered after its pane is gone',
   expect(tab.navigateTo).toHaveBeenLastCalledWith('https://newer.test/')
 })
 
-it('hands the drawn page to the stream on the relay, and takes it back on a direct connection', () => {
-  const handedOver: (string | null)[] = []
-  const setHandoffUrl = (url: string | null) => void handedOver.push(url)
-  function Tab({ localPossible }: { localPossible: boolean }) {
-    const args = {
-      hostId: 'host',
-      worktreeId: 'worktree',
-      tabId: 'relayed-tab',
-      hostUrl: 'https://a.test/',
-      localPossible,
-      placesViews: false
+it.each([
+  { drawnOn: 'host', relayedAt: 'https://a.test/', handedOver: 'https://b.test/' },
+  // The host's page moved as the connection did, so it is the newer one.
+  { drawnOn: 'host', relayedAt: 'https://c.test/', handedOver: null },
+  // A page on the phone's own network is not the host's to open.
+  { drawnOn: 'phone', relayedAt: 'https://a.test/', handedOver: null }
+] as const)(
+  'on the relay, a tab drawn on the $drawnOn network with the host at $relayedAt hands over $handedOver',
+  (row) => {
+    const calls: (string | null)[] = []
+    const handOver = (url: string | null) => void calls.push(url)
+    function Tab({ localPossible, hostUrl }: { localPossible: boolean; hostUrl: string }) {
+      const args = {
+        hostId: 'host',
+        worktreeId: 'worktree',
+        tabId: 'relayed-tab',
+        hostUrl,
+        localPossible,
+        placesViews: false
+      }
+      useRelayHandoff(localPossible ? row.drawnOn : null, args, 'https://b.test/', handOver)
+      return null
     }
-    useRelayHandoff(localPossible, args, 'https://b.test/', setHandoffUrl)
-    return null
+    const direct = { localPossible: true, hostUrl: 'https://a.test/' }
+    let root: ReturnType<typeof create> | undefined
+    act(() => void (root = create(createElement(Tab, direct))))
+    act(() => root?.update(createElement(Tab, { localPossible: false, hostUrl: row.relayedAt })))
+    expect(calls.at(-1)).toBe(row.handedOver)
+    act(() => root?.update(createElement(Tab, direct)))
+    expect(calls.at(-1)).toBeNull()
   }
-  let root: ReturnType<typeof create> | undefined
-  act(() => void (root = create(createElement(Tab, { localPossible: true }))))
-  act(() => root?.update(createElement(Tab, { localPossible: false })))
-  expect(handedOver.at(-1)).toBe('https://b.test/')
-  act(() => root?.update(createElement(Tab, { localPossible: true })))
-  expect(handedOver.at(-1)).toBeNull()
-})
+)
 
 it('reopens a drawn tab on its page until the host moves the tab, even while it is drawn', () => {
   let opened = ''

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
+import type { MobileLocalBrowserNetwork } from '../storage/preferences'
 import { isBlankBrowserUrl } from './pane-view/browser-url'
 import {
   forgetDrawnBrowserUrl,
@@ -95,26 +96,31 @@ export function useRememberDrawnTabPage(
   }, [drawn, hostId, hostUrl, tabId, url, worktreeId])
 }
 
-/** Hands the drawn page to the streamed pane when the connection moves to the relay, which cannot carry a drawn tab. */
+/**
+ * Hands the drawn page to the streamed pane when the connection moves to the relay, which cannot carry a drawn tab.
+ * A page on the phone's own network stays with the phone: the host opens it only when the user picks streaming.
+ */
 export function useRelayHandoff(
-  drawn: boolean,
+  drawnOn: MobileLocalBrowserNetwork | null,
   { hostUrl, localPossible }: Args,
   url: string,
-  setHandoffUrl: (url: string | null) => void
+  handOver: (url: string | null) => void
 ): void {
-  const wasDrawn = useRef(false)
+  // The host's address while the tab was last drawn through it. A host page that moved since is newer than the drawn one.
+  const drawnAt = useRef<string | null>(null)
   useEffect(() => {
     if (localPossible) {
-      wasDrawn.current = drawn
-      if (drawn) {
+      drawnAt.current = drawnOn === 'host' ? hostUrl : null
+      if (drawnOn) {
         // Back on a direct connection the drawn tab holds the page itself.
-        setHandoffUrl(null)
+        handOver(null)
       }
       return
     }
-    if (wasDrawn.current && url !== hostUrl) {
-      setHandoffUrl(url)
+    const from = drawnAt.current
+    drawnAt.current = null
+    if (from !== null && url !== hostUrl && (hostUrl === from || isBlankBrowserUrl(from))) {
+      handOver(url)
     }
-    wasDrawn.current = false
-  }, [drawn, hostUrl, localPossible, setHandoffUrl, url])
+  }, [drawnOn, handOver, hostUrl, localPossible, url])
 }
