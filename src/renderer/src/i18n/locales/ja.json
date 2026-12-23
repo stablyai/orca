@@ -22050,10 +22050,10 @@
         "startTimedOut": "{{agent}} の起動に時間がかかりすぎました ({{seconds}} 秒経っても {{method}} に応答がありません)。",
         "startTimedOutKeepsHappening": "これが繰り返し起こる場合は、このチャットを実行しているコンピューターが過負荷になっている可能性があります。",
         "notSignedIn": "{{agent}} にサインインしていません。",
-        "claudeSystemNotSignedIn": "Claude にサインインしていません。`{{loginCommand}}` を実行するか、Claude アカウント設定でアカウントを選択してください。",
-        "claudeManagedNotSignedIn": "この Claude アカウントにサインインしていません。設定の Claude アカウントで再度サインインしてください。",
+        "claudeSystemNotSignedIn": "Claude にサインインしていません。`{{loginCommand}}` を実行するか、設定の「AI プロバイダーアカウント」→「Claude」でアカウントを選択してください。",
+        "claudeManagedNotSignedIn": "この Claude アカウントにサインインしていません。設定の「AI プロバイダーアカウント」→「Claude」で再度サインインしてください。",
         "codexSystemNotSignedIn": "Codex にサインインしていません。`{{loginCommand}}` を実行してください。",
-        "codexManagedNotSignedIn": "この Codex アカウントにサインインしていません。設定の Codex アカウントで再度サインインしてください。",
+        "codexManagedNotSignedIn": "この Codex アカウントにサインインしていません。設定の「AI プロバイダーアカウント」→「Codex」で再度サインインしてください。",
         "antigravityNotSignedIn": "Antigravity にサインインしていません。設定 → AI プロバイダーアカウント → Antigravity でサインインしてから、メッセージをもう一度送信してください。",
         "antigravitySystemNotSignedIn": "Antigravity にサインインしていません。このチャットを実行しているコンピュータで `agy` を実行してサインインしてから、もう一度メッセージを送信してください。",
         "antigravityAccountTypeUnsupported": "Antigravity は選択したアカウントの種類に対応していません。Antigravity を更新するか、設定でアカウントの種類を変更してください。",
@@ -22175,7 +22175,7 @@
         "sessionRestoredWithHistory": "{{agent}} は以前のセッションを再開できなかったため、このチャットは以前のメッセージを含む新しい会話で続行します。",
         "agentSwitchUnavailable": "このチャットを実行しているコンピューターでは {{targetAgent}} を利用できないため、引き続き {{agent}} を使用します。そのコンピューターに {{targetAgent}} をインストールするか、別の Agent を選んでください。",
         "agentSwitchNoAccount": "ここでは {{targetAgent}} にサインインしていないため、切り替えられませんでした。{{targetAgent}} にサインインしてから、このメッセージを再送信してください。このチャットでは引き続き {{agent}} を使用します。",
-        "agentSwitchDropsApprovals": "{{targetAgent}} は実行前に承認を求められないため、承認待ちの間はこのチャットで引き続き {{agent}} を使用します。",
+        "agentSwitchDropsApprovals": "{{targetAgent}} は実行前に承認を求められないため、承認が必要な設定の間はこのチャットで引き続き {{agent}} を使用します。",
         "agentSwitchFailed": "Agent を切り替えられなかったため、このチャットでは引き続き {{agent}} を使用します。",
         "permissionCheckUnavailable": "{{agent}} はツール権限を確認できませんでした。一部の操作は実行されませんでした。このチャットで続行できます。",
         "antigravityAuthUnreachable": "Antigravity が Google に接続できなかったため、サインインを確認できませんでした。"
@@ -22277,7 +22277,7 @@
         "previewSteer": "今すぐ送信",
         "previewSteerQueued": "次を今すぐ送信",
         "alternateQueueHint": "{{shortcut}} でキューに入れる",
-        "noPty": "ライブターミナルがありません - 再接続するには元に切り替えてください。",
+        "noPty": "稼働中のターミナルがありません — 再接続するにはターミナルに切り替えてください。",
         "locked": "別のデバイスが入力を保持しています。",
         "placeholder": "何でも聞いてください。@ でファイルを参照、/ でコマンドを実行",
         "loadingFiles": "ファイルを読み込み中…",
@@ -22397,7 +22397,7 @@
         "optionValueShort": {
           "minimal": "最小",
           "medium": "中",
-          "xhigh": "最高"
+          "xhigh": "超高"
         },
         "imageUnavailable": "プレビューを利用できません",
         "agents": "Agent",
@@ -22472,7 +22472,7 @@
         "fullOutputPartial": "{{total}} のうち {{shown}} を表示しています。",
         "copyDiff": "差分をコピー",
         "diffGap": "省略された行",
-        "diffTruncated": "差分切り捨て",
+        "diffTruncated": "差分を一部省略",
         "row": {
           "running": "実行中",
           "reading": "読み取り中",
@@ -22774,7 +22774,7 @@
         "reset": "保留中としてマーク: {{task}}",
         "updated": "{{task}} を更新しました",
         "unchanged": "タスクに変更なし",
-        "showAll": "完全なタスクリスト",
+        "showAll": "タスクリスト全体",
         "progress_other": "タスク {{count}} 件中 {{completed}} 件完了",
         "progress": "{{total}} 件中 {{completed}} 件のタスクが完了しました",
         "skipped": "スキップ済み",
@@ -22812,7 +22812,7 @@
         "historyRepaired": "このチャットの履歴の一部を読み込めませんでした。",
         "historyItemTooLarge": "チャットのこの部分は大きすぎるため表示できません。",
         "continuedOutside": "このチャットの外で続けられました。",
-        "continuedOutsideRewound": "このチャットの外で続けられました。上の以前の返信は、この会話の履歴にはもうありません。",
+        "continuedOutsideRewound": "このチャットの外で続けられました。これより上にある以前の返信は、この会話の履歴にはもう含まれていません。",
         "continuedInNewHome": "新しいホームチャットで続けられました。",
         "stoppedBeforeStart": "手動で停止しました",
         "dismiss": "閉じる",
@@ -22884,7 +22884,7 @@
         "detailsUnavailable": "このセッションではタスクの詳細は利用できません。",
         "countShellCommandOne": "1 シェルコマンド",
         "stateWorking": "実行中",
-        "stateMonitoring": "監視",
+        "stateMonitoring": "監視中",
         "stateWaiting": "待機中",
         "stateBlocked": "ブロックされました",
         "stateDone": "完了",
@@ -22972,7 +22972,7 @@
           "stoppedCount_one": "{{count}} 個停止",
           "unverifiableCount_one": "状態不明 {{count}} 個"
         },
-        "summaryWithAlert": "{{verdict}}・{{alert}}",
+        "summaryWithAlert": "{{verdict}} +{{alert}}",
         "tokens": "{{value0}} トークン",
         "unnamed": "サブ Agent",
         "started_other": "サブ Agent {{count}} 件を起動",
@@ -23070,11 +23070,11 @@
       "goal": {
         "placeholder": "目標を説明し、最良の結果を得るために測定可能な結果を定義する",
         "clear": "目標を削除",
-        "chip": "ゴール",
-        "exitMode": "ゴールモードを終了する",
-        "sentAsGoal": "ゴールとして送信されました",
-        "collapse": "完全な目標を非表示にする",
-        "expand": "完全な目標を表示",
+        "chip": "目標",
+        "exitMode": "目標モードを終了",
+        "sentAsGoal": "目標として送信",
+        "collapse": "目標の全文を非表示",
+        "expand": "目標の全文を表示",
         "pause": "目標を一時停止",
         "resume": "目標を再開",
         "pursuing": "目標に取り組み中",
@@ -23187,8 +23187,8 @@
         "connecting": "{{distro}} に接続しています…",
         "startFailed": "{{distro}} を起動できませんでした。設定 → リモート Orca サーバーで確認してください。",
         "unverifiable": "Orca は {{distro}} が実行中かどうかを確認できませんでした",
-        "startToSend": "送信するには {{distro}} を開始してください。",
-        "startDistro": "{{distro}} を開始"
+        "startToSend": "送信するには {{distro}} を起動してください。",
+        "startDistro": "{{distro}} を起動"
       },
       "interruptedContinue": {
         "continue": "続行",
@@ -23325,7 +23325,7 @@
         "permissions": "Codex に許可する操作を選択",
         "keymap": "TUI のショートカットを再割り当て",
         "vim": "Vim モードを切り替え",
-        "experimental": "試験的機能を切り替え",
+        "experimental": "実験的機能を切り替え",
         "approve": "自動レビューの再試行を 1 回承認",
         "memories": "メモリの使用を設定",
         "skills": "スキルを管理して使用",
@@ -23339,8 +23339,8 @@
         "delete": "このセッションを削除して終了",
         "resumeSaved": "保存したチャットを再開",
         "resumeSession": "セッションを再開。引数がない場合はターミナルで選択",
-        "forkChat": "現在のチャットをフォーク",
-        "forkMessage": "ターミナルで以前のメッセージからフォーク",
+        "forkChat": "現在のチャットを分岐",
+        "forkMessage": "ターミナルで以前のメッセージから分岐",
         "app": "Codex Desktop で続行",
         "planSwitch": "プランモードに切り替え",
         "planToggle": "プランモードを切り替え",
@@ -23411,7 +23411,7 @@
         "ompPrewalk": "次の操作時に下見を実行",
         "ompAdvisor": "アドバイザーを切り替え",
         "ompExport": "セッションを HTML ファイルにエクスポート",
-        "ompDump": "完全なトランスクリプトをプレーンテキストで返し、LLM リクエストの JSON パスを添える",
+        "ompDump": "トランスクリプト全文をプレーンテキストで返し、LLM リクエストの JSON パスを添える",
         "ompShare": "暗号化リンクでセッションを共有（共有サーバーまたはシークレット Gist）",
         "ompBrowser": "ブラウザのヘッドレス／表示モードを切り替え",
         "ompTodo": "ToDo を管理",
@@ -23875,8 +23875,8 @@
       "offerCard": {
         "notNow": "今はしない",
         "dismiss": "閉じる",
-        "notSent": "bot に送信できませんでした。もう一度お試しください。",
-        "maybeSent": "bot が受け取ったか確認できませんでしたが、すでに届いている可能性があります。"
+        "notSent": "ボットに送信できませんでした。もう一度お試しください。",
+        "maybeSent": "ボットが受け取ったか確認できませんでしたが、すでに届いている可能性があります。"
       },
       "tidyUp": {
         "tidiedMemory": "メモリーを整理しました",
@@ -23893,7 +23893,7 @@
         "removed": "削除",
         "noteChanged": "メモ変更",
         "indexChanged": "MEMORY.md が変更されました",
-        "openMemory": "メモリを開く",
+        "openMemory": "メモリーを開く",
         "summaryAdded_one": "{{count}} 件追加",
         "summaryAdded_other": "{{count}} 件追加",
         "summaryChanges_one": "{{count}} 件の変更",
@@ -23903,7 +23903,7 @@
         "summaryRemoved_one": "{{count}} 件削除",
         "summaryRemoved_other": "{{count}} 件削除",
         "summarySeparator": "、",
-        "title": "メモリを更新しました"
+        "title": "メモリーを更新しました"
       },
       "automationRun": {
         "waitOver": "待機終了",
@@ -24110,7 +24110,7 @@
         "usageLimit": "このサインインは使用量の上限に達しました。",
         "signInGoogle": "Google でサインイン",
         "yourAgyVersion": "お使いの agy · v{{version}}",
-        "runsOn": "実行元: {{program}}",
+        "runsOn": "実行プログラム: {{program}}",
         "keepsOwnLogin": "このチャットは agy 独自の Google ログインを使い続けます。新規チャットでは {{method}} を使用します。",
         "apiKeyEnvironment": "環境から取得",
         "foundGcloud": "gcloud ログインも使用できます。",
@@ -24233,7 +24233,7 @@
         "actionFailed": "操作できませんでした。もう一度お試しください。",
         "summary": {
           "connected": "接続済み: {{count}}",
-          "needsAuth_other": "{{count}} 件サインインが必要",
+          "needsAuth_other": "サインインが必要: {{count}}",
           "failed": "失敗: {{count}}",
           "signingIn": "{{name}} にサインイン中",
           "needsAuth_one": "{{count}} 件がサインイン待ち"
@@ -24270,7 +24270,7 @@
         "annotateUnavailable": "この画像にはメモを描けません。",
         "atTime": "{{time}} 時点",
         "copyToRecover": "「メモをコピー」を選択し、安全な場所に貼り付けてから、「破棄」を選択して閉じてください。",
-        "captureFailed": "このフレームをキャプチャできませんでした。もう一度マークしてください。",
+        "captureFailed": "このフレームをキャプチャできませんでした。もう一度ピン留めしてやり直してください。",
         "clear": "クリア",
         "close": "閉じる",
         "closeEditor": "エディターを閉じる",
@@ -24344,7 +24344,7 @@
         "seekValueNoted": "{{position}}、メモのあるフレーム",
         "smallFrame": "ウィンドウを広げるとフレームが鮮明になります。",
         "captureFull": "これ以上フレームを追加できません。閉じてこのメモを追加し、続けるには動画をもう一度開いてください。",
-        "captureCovered": "フレームの上に何かが重なっています。どかしてから、もう一度マークしてください。",
+        "captureCovered": "フレームの上に何かが重なっています。どかしてから、もう一度ピン留めしてください。",
         "capturing": "このフレームをキャプチャしています…",
         "notSeekable": "メモを付けるにはシークできる動画が必要です。",
         "videoNeedsDesktop": "動画フレームへのメモはデスクトップアプリで使えます。",
@@ -24389,7 +24389,7 @@
       },
       "botFold": {
         "count": "{{count}} 件の更新",
-        "memoryUpdated": "メモリを更新しました",
+        "memoryUpdated": "メモリーを更新しました",
         "toolAdded": "ツールを追加しました",
         "importDone": "インポートが完了しました",
         "ran": "実行済み",
@@ -24401,7 +24401,7 @@
         "tooLarge": "このファイルは大きすぎるためプレビューできません。",
         "loadFailed": "この添付ファイルを読み込めませんでした。",
         "noPreview": "このファイル形式はここではプレビューできません。別のアプリで開くには保存してください。",
-        "loadingProgress": "{{total}} 中 {{loaded}}",
+        "loadingProgress": "{{loaded}} / {{total}}",
         "loading": "添付ファイルを読み込み中…"
       },
       "media": {
@@ -24413,7 +24413,7 @@
       "steer": {
         "notAnswered": "未回答",
         "notAnsweredStop": "停止前に未回答",
-        "unread": "未読"
+        "unread": "読み取り待ち"
       },
       "mcpApp": {
         "closed": "{{server}} アプリが閉じられました",
