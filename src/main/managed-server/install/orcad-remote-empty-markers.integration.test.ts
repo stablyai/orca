@@ -190,9 +190,15 @@ describeOnPosix('PID marker writes', () => {
 
   // A slot that never claims the setting would pass it on to every user shell.
   it.each([
-    ['a slot that claims it', 'ORCA_HOST_MALLOC_TUNABLES', '', 'glibc.malloc.mmap_threshold=16384'],
-    ['an older slot', 'no claim', '', ''],
-    ['a host with its own value', 'ORCA_HOST_MALLOC_TUNABLES', 'glibc.malloc.perturb=1', '']
+    [
+      'a slot that claims it',
+      'ORCA_HOST_MALLOC_TUNABLES',
+      undefined,
+      'glibc.malloc.mmap_threshold=16384'
+    ],
+    ['an older slot', 'no claim', undefined, ''],
+    ['a host with its own value', 'ORCA_HOST_MALLOC_TUNABLES', 'glibc.malloc.perturb=1', ''],
+    ['a host that opted out', 'ORCA_HOST_MALLOC_TUNABLES', '', '']
   ])('a nohup launch sets host malloc tunables only for %s', async (_kind, daemon, own, marker) => {
     writeFileSync(join(versionDir, 'daemon-entry.js'), daemon)
     const command = launch(
@@ -202,7 +208,7 @@ describeOnPosix('PID marker writes', () => {
     const { GLIBC_TUNABLES: _inherited, ...env } = process.env
     execFileSync('/bin/sh', ['-c', command], {
       stdio: 'ignore',
-      env: own ? { ...env, GLIBC_TUNABLES: own } : env
+      env: own !== undefined ? { ...env, GLIBC_TUNABLES: own } : env
     })
     await expect
       .poll(() => readFileSync(join(versionDir, ORCAD_READINESS_FILENAME), 'utf8').trim(), {

@@ -132,7 +132,7 @@ export function orcadServeProcessSpec(
   const env: NodeJS.ProcessEnv = {
     ...baseEnv,
     // A standalone (Bun) server does not use glibc malloc.
-    ...(selection.entry ? hostMallocTunablesSpawnEnv(baseEnv) : {}),
+    ...(selection.entry ? hostMallocTunablesSpawnEnv(baseEnv, dirname(selection.entry)) : {}),
     // The desktop's profile: its instance lock makes the two refuse each other.
     ORCA_USER_DATA: userDataPath,
     ORCA_VERSION: selection.version,
