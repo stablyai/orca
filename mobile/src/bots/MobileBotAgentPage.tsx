@@ -20,6 +20,7 @@ import {
 } from '../host-screen/workspace-options/workspace-option-rows'
 import { useBackClaim } from '../navigation/use-back-claim'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { MoreModelsRow } from '../session/native-chat/input/session-options/MoreModelsRow'
 import { SettingsSection } from '../settings/settings-screen-frame'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { spacing, type } from '../theme/mobile-theme'
@@ -120,18 +121,14 @@ export function MobileBotAgentPage(props: {
               return (
                 <ListGroup>
                   {sections.rows.map(renderModel)}
-                  {(sections.legacy?.rows ?? []).map(renderModel)}
                   {sections.legacy ? (
-                    <ListRow
+                    <MoreModelsRow
                       key="more-models"
-                      title={
-                        legacyExpanded
-                          ? t('chat.sessionOptionRows.fewerModels', 'Fewer models')
-                          : t('chat.sessionOptionRows.moreModels', 'More models')
-                      }
-                      onPress={() => setLegacyToggled(!legacyExpanded)}
+                      expanded={legacyExpanded}
+                      onToggle={() => setLegacyToggled(!legacyExpanded)}
                     />
                   ) : null}
+                  {(sections.legacy?.rows ?? []).map(renderModel)}
                 </ListGroup>
               )
             })()

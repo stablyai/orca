@@ -23,6 +23,7 @@ import {
   speedButtonTiers
 } from '../../../../../../src/shared/native-chat/input/session-options/native-chat-session-speed-tiers'
 import { mobileNativeChatSessionOptionSay } from './native-chat-session-option-copy'
+import { MoreModelsRow } from './MoreModelsRow'
 import { mobileSessionOptionChoiceCopy } from './mobile-native-chat-session-option-labels'
 import { modelPickerSections } from '../../../../../../src/shared/agent-session/options/model-catalog/legacy-agent-models'
 import { orderEffortLevels } from '../../../../../../src/shared/agent-session/options/view/effort-level-order'
@@ -290,7 +291,7 @@ export function browsedSelectItems(
     current: [currentValue, kind.currentValue],
     expanded: moreChoices?.shown ?? false
   })
-  return legacy && moreChoices ? [...rows, ...legacy.rows, MORE_CHOICES] : rows
+  return legacy && moreChoices ? [...rows, MORE_CHOICES, ...legacy.rows] : rows
 }
 
 /** One row of a select's list: a choice, checked when it is the one running, or the More models toggle. */
@@ -302,14 +303,10 @@ export function selectItemRow(
 ): ReactElement {
   if (item === MORE_CHOICES) {
     return (
-      <ListRow
+      <MoreModelsRow
         key={MORE_CHOICES}
-        title={
-          moreChoices?.shown
-            ? t('chat.sessionOptionRows.fewerModels', 'Fewer models')
-            : t('chat.sessionOptionRows.moreModels', 'More models')
-        }
-        onPress={moreChoices?.onToggle}
+        expanded={moreChoices?.shown ?? false}
+        onToggle={() => moreChoices?.onToggle()}
       />
     )
   }
