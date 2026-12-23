@@ -34,13 +34,8 @@ const ROW_PAD = spacing.lg
 const TIME_WIDTH = 48
 const BUTTON_WIDTH = STOP_CIRCLE_SIZE
 
-type Props = {
-  visible: boolean
+type SheetContent = {
   onClose: () => void
-  onAfterClose: () => void
-  now: number
-  /** The host stamps task starts on its own clock. */
-  hostNow: number
   work: LiveRailWork
   stoppingTasks: ReadonlySet<string>
   stoppingAll: boolean
@@ -53,12 +48,21 @@ type Props = {
   onOpenWorker: ((dispatchId: string, name: string) => void) | null
 }
 
+type Props = {
+  visible: boolean
+  onAfterClose: () => void
+  now: number
+  /** The host stamps task starts on its own clock. */
+  hostNow: number
+  content: SheetContent
+}
+
 // BottomDrawer owns the content lifetime, including the close animation.
-const SheetContext = createContext<Props | null>(null)
+const SheetContext = createContext<SheetContent | null>(null)
 // Roster updates can replace every worker without changing either clock.
 const SheetClock = createContext({ now: 0, hostNow: 0 })
 
-function useRunningSheet(): Props {
+function useRunningSheet(): SheetContent {
   const sheet = useContext(SheetContext)
   if (!sheet) {
     throw new Error('Running sheet content requires a running sheet')
@@ -72,11 +76,11 @@ export function MobileNativeChatRunningSheet(props: Props): React.JSX.Element {
   const { now, hostNow } = props
   const clock = useMemo(() => ({ now, hostNow }), [now, hostNow])
   return (
-    <SheetContext.Provider value={props}>
+    <SheetContext.Provider value={props.content}>
       <SheetClock.Provider value={clock}>
         <BottomDrawer
           visible={props.visible}
-          onClose={props.onClose}
+          onClose={props.content.onClose}
           onAfterClose={props.onAfterClose}
         >
           <RunningSheetContent />
@@ -199,7 +203,7 @@ function TaskRow({
   task: LiveRailTask
   depth: number
   stopping: boolean
-  onStopTask: Props['onStopTask']
+  onStopTask: SheetContent['onStopTask']
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
@@ -235,7 +239,7 @@ function WorkerRow({
 }: {
   worker: LiveRailWorker
   settled: boolean
-  onOpenWorker: Props['onOpenWorker']
+  onOpenWorker: SheetContent['onOpenWorker']
 }) {
   const t = useMobileTranslation()
   const { dispatchId, name } = worker
