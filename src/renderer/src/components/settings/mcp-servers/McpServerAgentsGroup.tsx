@@ -1,5 +1,6 @@
-// A server page's Agents: a switch per installed agent. Grok, Cursor, Droid and Antigravity only read
-// their own MCP file, so the first switch turned on for one asks once before Orca keeps servers there.
+// A server page's Agents: a switch per installed agent. Agents that read only their own MCP file
+// (Grok, Cursor, Droid, the Antigravity terminal and Kimi Code) ask once before Orca keeps servers
+// there the first time a switch is turned on for one.
 import React, { useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -29,7 +30,8 @@ const AGENT_FILES: Record<McpFileAgent, string> = {
   grok: '~/.grok/config.toml',
   cursor: '~/.cursor/mcp.json',
   droid: '~/.factory/mcp.json',
-  antigravity: '~/.gemini/config/mcp_config.json'
+  antigravity: '~/.gemini/config/mcp_config.json',
+  kimi: '~/.kimi-code/mcp.json'
 }
 
 /** The consent's answer; `settle` runs however it ends, so the waiting switch lets go. */

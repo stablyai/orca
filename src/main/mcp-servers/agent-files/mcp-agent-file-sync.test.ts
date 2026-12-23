@@ -214,6 +214,42 @@ describe("Orca's servers in agents' own MCP files", () => {
     )
   })
 
+  it('writes Kimi Code’s bridge entries to $KIMI_CODE_HOME/mcp.json and takes them back out', async () => {
+    const { homeDir, folder } = await setUp()
+    // Nothing under the default ~/.kimi-code: the override alone decides where Orca writes.
+    const kimiHome = tempDir('mcp-agent-files-kimi-')
+    const path = join(kimiHome, 'mcp.json')
+    const before =
+      '{\n  "mcpServers": {\n    "context7": { "url": "https://mcp.context7.com/mcp" }\n  }\n}\n'
+    writeFileSync(path, before)
+    await setMcpAgentFileAllowed('kimi', true, folder)
+    const app: McpAgentFileSyncDeps = {
+      ...instance(folder, homeDir, join(homeDir, 'orca')),
+      context: { homeDir, env: { KIMI_CODE_HOME: kimiHome }, platform: 'darwin' }
+    }
+    await syncMcpAgentFiles(app)
+
+    const after = parse(read(path))
+    const ours = serverKeys(after, 'postgres')
+    expect(ours).toHaveLength(1)
+    const entry = after.mcpServers[ours[0]!]
+    expect(entry.command).toBe(app.launcher)
+    expect(entry.args.slice(0, 2)).toEqual(['mcp', 'connect'])
+    expect(entry.args.slice(3)).toEqual(['--agent', 'kimi'])
+    expect(entry.env.ORCA_USER_DATA_PATH).toBe(join(homeDir, 'orca'))
+    // Kimi Code infers stdio from `command`; a `type` field would be Droid's spelling, not its own.
+    expect(entry.type).toBeUndefined()
+    // The user's own same-named server keeps the bare name and Orca adds no bridge for it.
+    expect(Object.keys(after.mcpServers).filter((name) => name.startsWith('context7'))).toEqual([
+      'context7'
+    ])
+    expect(existsSync(join(homeDir, '.kimi-code', 'mcp.json'))).toBe(false)
+
+    await setMcpAgentFileAllowed('kimi', false, folder)
+    await syncMcpAgentFiles(app)
+    expect(read(path)).toBe(before)
+  })
+
   it('recovers the latest user text while a retired Grok block awaits repair', async () => {
     const { homeDir, folder, paths } = await setUp()
     const app = instance(folder, homeDir, join(homeDir, 'orca'))

@@ -122,7 +122,7 @@ function stubRuntime(hostMcpServers?: boolean): void {
   const answers: Record<string, (params: Record<string, unknown>) => unknown> = {
     'mcpServers.list': () => ({
       servers: HOST_SERVERS,
-      agentFiles: { grok: false, cursor: false, droid: false, antigravity: false }
+      agentFiles: { grok: false, cursor: false, droid: false, antigravity: false, kimi: false }
     }),
     'bots.tools.list': () => ({
       ...(hostMcpServers === undefined

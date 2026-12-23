@@ -15,7 +15,8 @@ export const MCP_AGENT_FILES: Record<McpFileAgent, string> = {
   grok: '~/.grok/config.toml',
   cursor: '~/.cursor/mcp.json',
   droid: '~/.factory/mcp.json',
-  antigravity: '~/.gemini/config/mcp_config.json'
+  antigravity: '~/.gemini/config/mcp_config.json',
+  kimi: '~/.kimi-code/mcp.json'
 }
 
 export const isMcpFileAgent = (agent: string): agent is McpFileAgent =>
