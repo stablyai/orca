@@ -234,7 +234,7 @@ function isHtmlOrJsxFragment(fragment: string): boolean {
   return suffix.length > 0 || KNOWN_MARKDOWN_HTML_TAG_NAMES.has(tagName.toLowerCase())
 }
 
-function stripMarkdownCode(content: string): string {
+export function stripMarkdownCode(content: string): string {
   if (!content.includes('`') && !content.includes('~')) {
     return content
   }

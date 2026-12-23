@@ -26,6 +26,7 @@ import { useLinkBubble } from '@/components/editor/rich-markdown/links/useLinkBu
 import { normalizeSoftBreaks } from '@/components/editor/rich-markdown/schema/rich-markdown-normalize'
 import { GitHubMarkdownComposerPreviewPane } from '@/components/github/github-markdown-composer-preview-pane'
 import { GitHubMarkdownComposerEditorPane } from '@/components/github/GitHubMarkdownComposerEditorPane'
+import { createGitHubMarkdownPaste } from '@/components/github/github-composer-markdown-paste'
 import {
   GitHubMarkdownComposerTabbar,
   type ComposerTab
@@ -173,6 +174,7 @@ function GitHubRichMarkdownComposer({
 
   // Encode initial markdown once; subsequent external value sync runs in the effect below.
   const [initialContent] = useState(() => encodeRawMarkdownHtmlForRichEditor(value, codec))
+  const [markdownPaste] = useState(() => createGitHubMarkdownPaste(codec))
   const editorProps = useMemo(
     () => ({
       handleDOMEvents: {
@@ -181,6 +183,9 @@ function GitHubRichMarkdownComposer({
       },
       handleClick: linkEvents.handleProseMirrorClick,
       transformPastedHTML: images.transformPastedHTML,
+      transformPastedText: markdownPaste.transformPastedText,
+      handlePaste: (view: Editor['view'], event: ClipboardEvent) =>
+        markdownPaste.handlePaste(editorRef.current, view, event),
       attributes: {
         ...editorErrorAttributes(errorId),
         class: cn('rich-markdown-editor github-markdown-composer-editor', minHeightClassName),
@@ -220,6 +225,7 @@ function GitHubRichMarkdownComposer({
       images.transformPastedHTML,
       linkEvents.domEvents,
       linkEvents.handleProseMirrorClick,
+      markdownPaste,
       minHeightClassName,
       openLinkEditor,
       richMarkdownSpellcheckEnabled,

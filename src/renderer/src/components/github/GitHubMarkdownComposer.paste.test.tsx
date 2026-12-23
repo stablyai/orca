@@ -1,0 +1,55 @@
+// @vitest-environment happy-dom
+import { act, cleanup, fireEvent, render } from '@testing-library/react'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { GitHubMarkdownComposer } from './GitHubMarkdownComposer'
+
+vi.mock('@/lib/keyboard/shortcut-platform', () => ({ getShortcutPlatform: () => 'darwin' }))
+
+beforeEach(() =>
+  vi.stubGlobal('api', {
+    ui: { setMarkdownEditorFocused: vi.fn(), onRichMarkdownContextCommand: () => vi.fn() }
+  })
+)
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+async function pasteText(text: string, plain: boolean) {
+  const onChange = vi.fn<(value: string) => void>()
+  const { container } = render(
+    <GitHubMarkdownComposer value="" onChange={onChange} placeholder="Comment" />
+  )
+  await act(async () => {})
+  const editor = container.querySelector('.ProseMirror')!
+  fireEvent.keyDown(editor, { key: 'v', keyCode: 86, shiftKey: plain })
+  fireEvent.paste(editor, {
+    clipboardData: { getData: (type: string) => (type === 'text/plain' ? text : ''), files: [] }
+  })
+  return onChange.mock.calls.at(-1)?.[0]
+}
+
+it('keeps pasted Markdown, and shows it as typed when pasted as plain text', async () => {
+  const markdown = [
+    '## Plan',
+    '',
+    '- keep `old_field`',
+    '  - drop it in v3',
+    '',
+    '1. press **Save**, see [the docs](https://example.com/a_b)',
+    '2. a \\*literal\\* star',
+    '',
+    '```diff',
+    '+ added',
+    '- removed',
+    '```',
+    '',
+    '- [x] tests',
+    '',
+    'Fixes #7',
+    'Closes #8'
+  ].join('\n')
+
+  expect(await pasteText(markdown, false)).toBe(markdown)
+  expect(await pasteText('## Plan\n- x', true)).toBe('\\## Plan\n\n\\- x')
+})

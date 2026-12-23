@@ -1,0 +1,90 @@
+import type { Editor } from '@tiptap/react'
+import { Slice, type Node, type ResolvedPos } from '@tiptap/pm/model'
+import { isInTable } from '@tiptap/pm/tables'
+import type { EditorView } from '@tiptap/pm/view'
+import { stripMarkdownCode } from '@/components/editor/markdown/render-mode/markdown-rich-mode'
+import { encodeRawMarkdownHtmlForRichEditor } from '@/components/editor/rich-markdown/raw-source/raw-markdown-html'
+import type { RichMarkdownEditorCodec } from '@/components/editor/rich-markdown/document/rich-markdown-source-transport'
+
+// A list, heading, quote, fence, table or <details> at the start of a line, or a link anywhere.
+const MARKDOWN =
+  /^ {0,3}(?:[-*] |\d{1,9}[.)] |#{1,6} |> |```|~~~|\||<details\b)|-:? *\| *:?-|\]\([^\s()]/m
+// The editor would turn the + lines of a diff into - lines, and a footnote into a link.
+const REWRITTEN = /^(?:\+| {0,3}\[\^[^\]\n]+\]:)/m
+
+/** Editor handlers that insert pasted Markdown as Markdown; "Paste as plain text" stays literal. */
+export function createGitHubMarkdownPaste(codec: RichMarkdownEditorCodec) {
+  let pastedText: string | null = null
+  return {
+    transformPastedText: (text: string, plain: boolean): string => {
+      pastedText = plain ? null : text
+      return text
+    },
+    handlePaste: (editor: Editor | null, view: EditorView, event: ClipboardEvent): boolean => {
+      const clipboard = event.clipboardData
+      // Code editors add highlighted HTML and the language to the source they copy.
+      const isMarkdownFile = clipboard?.getData('vscode-editor-data').includes('"mode":"markdown"')
+      const isPlainText = isMarkdownFile || !clipboard?.getData('text/html')
+      const text = isMarkdownFile ? clipboard?.getData('text/plain') : pastedText
+      pastedText = null
+      if (!text || !isPlainText) {
+        return false
+      }
+      const slice = parsePastedMarkdown(editor, codec, text)
+      if (!slice) {
+        return isMarkdownFile ? view.pasteText(text) : false
+      }
+      // Without the uiEvent meta, paste rules leave the parsed text alone (an escaped \*, say).
+      view.dispatch(view.state.tr.replaceSelection(slice).scrollIntoView().setMeta('paste', true))
+      return true
+    }
+  }
+}
+
+function parsePastedMarkdown(
+  editor: Editor | null,
+  codec: RichMarkdownEditorCodec,
+  text: string
+): Slice | null {
+  const source = text.replace(/\r\n?/g, '\n')
+  if (!editor?.markdown || !MARKDOWN.test(source) || REWRITTEN.test(stripMarkdownCode(source))) {
+    return null
+  }
+  const { schema, selection } = editor.view.state
+  const { $from, $to } = selection
+  if ($from.parent.type.spec.code || $from.marks().some((mark) => mark.type.spec.code)) {
+    return null
+  }
+  const { content } = schema.nodeFromJSON(
+    editor.markdown.parse(encodeRawMarkdownHtmlForRichEditor(source, codec))
+  )
+  const startsWithText = content.firstChild?.type === schema.nodes.paragraph
+  const endsWithText = content.lastChild?.type === schema.nodes.paragraph
+  if (isInTable(editor.view.state) && !(startsWithText && content.childCount === 1)) {
+    return null
+  }
+  const replacesBlock = $from.parentOffset === 0 && $to.parentOffset === $to.parent.content.size
+  if (!startsWithText && !replacesBlock && !source.trim().includes('\n')) {
+    return null
+  }
+  // Open, a heading or a list would lose its marker to the text around it.
+  const { openStart, openEnd } = Slice.maxOpen(content, false)
+  return new Slice(
+    content,
+    startsWithText || canStartAt($from, content.firstChild) ? openStart : 0,
+    endsWithText || $to.parentOffset === $to.parent.content.size ? openEnd : 0
+  )
+}
+
+/** A list item starts with text, so another block goes below it; the items of a list join its list. */
+function canStartAt($from: ResolvedPos, block: Node | null): boolean {
+  if ($from.parentOffset > 0 || !block) {
+    return false
+  }
+  const index = $from.depth > 0 ? $from.index(-1) : 0
+  return (
+    $from.depth === 0 ||
+    block.type.name.endsWith('List') ||
+    $from.node(-1).canReplaceWith(index, index + 1, block.type)
+  )
+}
