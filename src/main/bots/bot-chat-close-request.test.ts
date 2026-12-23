@@ -206,6 +206,14 @@ describe('orca bot chats close', () => {
     expect(r.host.hasSession(TASK_CHAT)).toBe(true)
     expect(place(TASK_CHAT)).toBe('tab')
 
+    vi.spyOn(d, 'listOpenBotHandoffs').mockImplementationOnce(() => {
+      throw new Error('database is locked')
+    })
+    expect(await close([TASK_CHAT, HOME])).toEqual([
+      'Orca hit an error on it. Run the close again to see where it stands.',
+      'It is a Home Chat.'
+    ])
+
     // One that stays open does not hold up the others.
     expect(await close([HOME, `chat:${TASK_CHAT}`, TASK_CHAT])).toEqual([
       'It is a Home Chat.',
