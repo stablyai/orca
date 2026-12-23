@@ -106,9 +106,9 @@ export function keepUrlSuffix(
   return text.slice(suffix.length)
 }
 
-const WWW_NAME = /[./#=&-]__[\p{L}\p{N}]+(?:[._-][\p{L}\p{N}]+)*__/gu
+const WWW_NAME = /[./#=&-](_{1,2})[\p{L}\p{N}]+(?:[._-][\p{L}\p{N}]+)*\1/gu
 
-// Scheme-less links are recognized after emphasis. Index literal dunder names once per paragraph.
+// Scheme-less links are recognized after emphasis. Index literal underscore names once per paragraph.
 function wwwNames(linkify: Linkify, source: string): Map<number, string> {
   const names = new Map<number, string>()
   if (!/www\./i.test(source) || source.search(WWW_NAME) < 0) {
@@ -138,9 +138,9 @@ function wwwNames(linkify: Linkify, source: string): Map<number, string> {
 export function boundLinkifyUrls(markdown: MarkdownIt): void {
   const { linkify } = markdown
   const byParagraph = new WeakMap<StateInline, Map<number, string>>()
-  markdown.inline.ruler.before('emphasis', 'www-dunder', (state, silent) => {
+  markdown.inline.ruler.before('emphasis', 'www-name', (state, silent) => {
     if (
-      !state.src.startsWith('__', state.pos) ||
+      state.src[state.pos] !== '_' ||
       state.level > 0 ||
       state.pos === 0 ||
       !'./#=&-'.includes(state.src[state.pos - 1]!)
