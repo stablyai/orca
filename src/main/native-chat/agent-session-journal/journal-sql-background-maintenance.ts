@@ -10,6 +10,7 @@ import { JournalStoredOutputPass } from './journal-stored-output-pass'
 import { JournalDerivedJsonCleanupPass } from './journal-derived-json-cleanup-pass'
 import { completeJournalPromptEligibility } from './journal-sql-point-request'
 import { JournalMaintenanceIdleGate } from './journal-sql-maintenance-idle-gate'
+import { isAbortSignalReason } from '../../../shared/concurrency/abort-signal-reason'
 
 const MINUTE = 60_000
 const COMPACTION_INTERVAL = 6 * 60 * MINUTE
@@ -216,7 +217,7 @@ export class JournalSqlBackgroundMaintenance {
       }
     } catch (error) {
       // A read cancelled by stop is not a failed discard.
-      pass.failed = !this.stopped.signal.aborted
+      pass.failed = !isAbortSignalReason(this.stopped.signal, error)
       throw error
     } finally {
       pass.report()
