@@ -392,10 +392,7 @@ export function NativeChatComposerField({
             </div>
             <div className={launch ? 'shrink-0' : 'flex flex-wrap items-center gap-2 pt-0.5'}>
               <NativeChatComposerActions
-                editSession={editSession}
-                attachDisabled={attachDisabled}
-                dictationDisabled={dictationDisabled}
-                voiceCall={voiceCall}
+                {...{ editSession, attachDisabled, dictationDisabled, voiceCall }}
                 sendDisabled={sendButtonDisabled}
                 saveReasonId={saveReasonId}
                 sendBlockedReason={sendBlockedReason}

@@ -403,7 +403,6 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
             onPaste={handlePasteEvent}
             pickerListboxId={picker.listboxId}
             onChoosePickerItem={goalMode.interceptPick(orcaCommands.interceptPick(completeItem))}
-            goalMode={goalMode}
             onRetrySkills={picker.retrySkills}
             onChooseMentionFile={mentions.chooseMention}
             onRemoveImageAttachment={attachments.removeImageAttachment}
@@ -415,7 +414,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
             sessionOptionsSnapshot={sessionOptions.snapshot}
             sessionOptionsPickerRequest={structuredTransport?.optionPickerRequest ?? null}
             harnessSwitch={structuredTransport?.harnessSwitch ?? null}
-            {...{ agent, launchPrompt, workspaceFooter, imageAttachments, contextUsage }}
+            {...{ agent, launchPrompt, workspaceFooter, imageAttachments, contextUsage, goalMode }}
             {...fieldOverrides}
           />
         </NativeChatComposerRoomProvider>
