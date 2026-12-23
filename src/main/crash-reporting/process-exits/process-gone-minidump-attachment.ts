@@ -1,3 +1,6 @@
+import { app } from 'electron'
+import { sampleFfmpegFileAfterExitOnce } from '../../startup/windows-startup/windows-renderer-runtime-files'
+import type { ProcessGoneCrashEvent } from './process-gone-recorder'
 import { sanitizeCrashReportDetails } from '../../../shared/crash-reporting/crash-report-redaction'
 import { drainActiveSinkAsync, startSpan } from '../../observability/tracer'
 import { readCrashpadPipeState } from '../../windows/crashpad-pipe-state'
@@ -18,8 +21,25 @@ export async function attachProcessGoneMinidumpSignature(
   crashedAtMs: number,
   expectedProcessType: string | null,
   capture: MinidumpCapture,
-  exitCode: number | null = null
+  event?: ProcessGoneCrashEvent
 ): Promise<void> {
+  const exitCode = event?.exitCode ?? null
+  // Main's file access after exit cannot establish what the renderer's loader saw.
+  if (
+    process.platform === 'win32' &&
+    app.isPackaged &&
+    event?.source === 'renderer' &&
+    event.processType === 'renderer' &&
+    event.expectedTeardown === 'none' &&
+    event.reason === 'crashed' &&
+    exitCode !== null &&
+    exitCode >>> 0 === 0x80000003 &&
+    event.details.rendererDocumentLoaded === false
+  ) {
+    void sampleFfmpegFileAfterExitOnce()
+      ?.then((ffmpegFileAfterExit) => store.attachDetails(reportId, { ffmpegFileAfterExit }))
+      .catch(() => {})
+  }
   if (
     process.platform === 'win32' &&
     expectedProcessType === 'renderer' &&

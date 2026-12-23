@@ -167,3 +167,17 @@ export function createWindowOwnershipSnapshotReader(
     }
   }
 }
+
+/** Which workspaces changed windows between two snapshots. */
+export function movedWorkspaces(
+  before: WindowOwnershipSnapshot['ownerByWorkspace'],
+  after: WindowOwnershipSnapshot['ownerByWorkspace']
+): { workspace: string; from: string; to: string }[] {
+  return [...new Set([...Object.keys(before), ...Object.keys(after)])]
+    .map((workspace) => ({
+      workspace,
+      from: before[workspace] ?? MAIN_WINDOW_KEY,
+      to: after[workspace] ?? MAIN_WINDOW_KEY
+    }))
+    .filter(({ from, to }) => from !== to)
+}
