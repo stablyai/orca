@@ -3,12 +3,16 @@ import { savedSessionId } from '../../agent-session/lifecycle/saved-structured-a
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { placeHeldEmptyGroups } from '../../../../shared/workspace-layout/tab-groups/held-empty-groups'
+import type { PartitionHeldLayout } from '../../../persistence/loading-store/workspace-sessions/held-layouts'
 import type { SavedPartitionCacheOwner } from '../../terminal/surface/saved-partition-layout-cache'
 import {
   chatTabLayoutCommand,
   loadChatTabLayout,
+  resolveVisibleActiveGroupId,
   type ChatTabChange,
-  type ChatTabLayoutCommand
+  type ChatTabLayoutCommand,
+  type OwnerPlacementVisibilityFor
 } from './agent-session-tab-layout'
 
 const MAX_STALE_PLACEMENT_RETRIES = 3
@@ -26,6 +30,8 @@ export function createChatTabLayoutQueue(deps: {
   hostIdOf: (worktreeId: string) => WorkspaceSessionPartitionId
   /** Owning store for incremental saved-partition caching; released with the store. */
   cacheOwner?: () => SavedPartitionCacheOwner | null
+  heldLayoutsOf?: (hostId: WorkspaceSessionPartitionId) => PartitionHeldLayout | undefined
+  ownerPlacementVisibilityFor?: OwnerPlacementVisibilityFor
   apply: (
     command: ChatTabLayoutCommand,
     run?: { admit: (partitions?: readonly WorkspaceSessionState[]) => boolean }
@@ -47,9 +53,21 @@ export function createChatTabLayoutQueue(deps: {
       worktreeId,
       deps.cacheOwner?.()
     )
+    const saved = loaded.layout.workspaces[worktreeId]
+    // Saves drop empty split groups, so a chat launched from one would open in the active group instead.
+    const workspace =
+      saved && 'open' in change && change.open.placement?.groupId
+        ? placeHeldEmptyGroups(saved, deps.heldLayoutsOf?.(hostId)?.[worktreeId]?.emptyGroups)
+            .workspace
+        : saved
     return chatTabLayoutCommand(
-      loaded.layout.workspaces[worktreeId],
-      activeGroupId,
+      workspace,
+      resolveVisibleActiveGroupId(
+        activeGroupId,
+        worktreeId,
+        change,
+        deps.ownerPlacementVisibilityFor
+      ),
       worktreeId,
       change
     )

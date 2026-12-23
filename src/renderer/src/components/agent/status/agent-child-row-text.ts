@@ -8,7 +8,7 @@ import { agentStateLabel } from '@/components/agent/status/AgentStateDot'
 import { sayBackgroundTaskTranslated } from '@/components/native-chat/tools/tasks/background-task-words-text'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { agentNoUpdateLabel } from '../../../../../shared/agent-status/presentation/agent-row-decay-state'
+import { agentNoUpdateText } from './agent-no-update-text'
 
 export type AgentChildRowText = {
   /** Leads the line; kept when the row truncates. */
@@ -17,19 +17,17 @@ export type AgentChildRowText = {
   trail: string
 }
 
-/** How long this child has been silent, on the reader's clock the model measured it on. */
-export function agentChildRowNoUpdateLabel(row: AgentChildRowModel, now: number): string {
-  return agentNoUpdateLabel({ updatedAt: row.recencyAt }, now)
-}
-
-const AGENT_CHILD_ROW_COPY = {
-  stateLabel: agentStateLabel,
-  ended: () => translate('components.agentChildRow.ended', 'Ended'),
-  sayBackgroundTask: sayBackgroundTaskTranslated
-}
-
-export function agentChildRowDetailText(row: AgentChildRowModel, now: number): string {
-  return sharedAgentChildRowDetailText(row, now, AGENT_CHILD_ROW_COPY)
+export function agentChildRowDetailText(
+  row: AgentChildRowModel,
+  now: number,
+  t: Translate
+): string {
+  return sharedAgentChildRowDetailText(row, now, {
+    stateLabel: (state) => agentStateLabel(state, t),
+    ended: () => t('components.agentChildRow.ended', 'Ended'),
+    noUpdate: (entry, at) => agentNoUpdateText(entry, at, t),
+    sayBackgroundTask: sayBackgroundTaskTranslated
+  })
 }
 
 /** The line beneath a full-width row: what the child said, or that it ended; '' otherwise. */
@@ -48,6 +46,11 @@ export function agentChildRowName(row: AgentChildRowModel): string {
   return sharedAgentChildRowName(row, agentStateLabel)
 }
 
-export function agentChildRowText(row: AgentChildRowModel, now: number): AgentChildRowText {
-  return agentChildRowLeadTrail(agentChildRowName(row), agentChildRowDetailText(row, now))
+/** `t` also makes React Compiler recompute the line when the UI language changes. */
+export function agentChildRowText(
+  row: AgentChildRowModel,
+  now: number,
+  t: Translate
+): AgentChildRowText {
+  return agentChildRowLeadTrail(agentChildRowName(row), agentChildRowDetailText(row, now, t))
 }

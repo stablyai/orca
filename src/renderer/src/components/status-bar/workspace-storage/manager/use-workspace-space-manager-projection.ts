@@ -16,7 +16,7 @@ import {
 } from './workspace-space-delete-selection'
 import type { WorkspaceSpaceWorktree } from '../../../../../../shared/workspace-disk-space/workspace-space-types'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getWorkspaceSpaceProgressLabel } from '../workspace-space-format'
 import type { useWorkspaceSpaceManagerBindings } from './use-workspace-space-manager-bindings'
 import type { useWorkspaceSpaceDecisionProjection } from '../decisions/use-workspace-space-decision-projection'
@@ -73,8 +73,10 @@ export function useWorkspaceSpaceManagerProjection(args: {
   )
 
   // Switch point: a visit counts as activity once terminals stop stamping Recent.
-  const lastVisitedAtByWorktreeId = useAppStore((s) =>
-    ORCA_SIDEBAR_INPUTS_IS_MAIN ? s.lastVisitedAtByWorktreeId : undefined
+  const lastVisitedAtByWorktreeId = useAppStoreKey(
+    'lastVisitedAtByWorktreeId',
+    (lastVisitedAtByWorktreeId) =>
+      ORCA_SIDEBAR_INPUTS_IS_MAIN ? lastVisitedAtByWorktreeId : undefined
   )
   const rows = useMemo(
     () =>
@@ -186,15 +188,16 @@ export function useWorkspaceSpaceManagerProjection(args: {
     }
   }, [refreshWorkspaceGitStatus, gitStatusCandidates])
 
-  const inspectedWorktree =
-    rows.find((row) => getWorkspaceSpaceWorktreeIdentity(row) === nextInspectedWorktreeId) ??
-    rows.find((row) => row.status === 'ok') ??
-    null
   const zoomedWorktree =
     sourceRows.find(
       (row) =>
         getWorkspaceSpaceWorktreeIdentity(row) === nextTreemapZoomWorktreeId && row.status === 'ok'
     ) ?? null
+  const inspectedWorktree =
+    rows.find((row) => getWorkspaceSpaceWorktreeIdentity(row) === nextInspectedWorktreeId) ??
+    zoomedWorktree ??
+    rows.find((row) => row.status === 'ok') ??
+    null
   const selectedDeletableRows = useMemo(
     () => getSelectedDeletableWorkspaceRows(rows, nextSelectedIds, isWorktreeUnavailableForDelete),
     [isWorktreeUnavailableForDelete, nextSelectedIds, rows]
