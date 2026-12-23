@@ -107,30 +107,30 @@ async function createWorktree(name: string): Promise<{
   }
 }
 
-beforeEach(async () => {
-  wslState.spawnCount = 0
-  vi.stubGlobal('process', Object.create(process, { platform: { value: 'win32' } }))
-  scratchDir = await realpath(await mkdtemp(join(tmpdir(), 'orca-wsl-lock-perf-')))
-  repoLinuxPath = join(scratchDir, 'repo')
-  await mkdir(repoLinuxPath)
-  await git(['init', '-q', '-b', 'main'], repoLinuxPath)
-  await git(['config', 'user.email', 'perf@example.invalid'], repoLinuxPath)
-  await git(['config', 'user.name', 'Perf'], repoLinuxPath)
-  await writeFile(join(repoLinuxPath, 'seed.txt'), 'seed\n')
-  await git(['add', '-A'], repoLinuxPath)
-  await git(['commit', '-qm', 'seed'], repoLinuxPath)
-  repoUncPath = toWindowsWslUncPath(repoLinuxPath, DISTRO)
-  repo = { id: 'repo-wsl', path: repoUncPath, displayName: 'repo', badgeColor: '', addedAt: 0 }
-})
-
-afterEach(async () => {
-  vi.unstubAllGlobals()
-  await rm(scratchDir, { recursive: true, force: true })
-})
-
-describe.skipIf(process.platform === 'win32')(
+// Executes the real WSL Linux shell scripts (`stat -c`) via native `sh`, which requires GNU/BusyBox stat.
+describe.runIf(process.platform === 'linux')(
   'WSL worktree removal lock check perf contract',
   () => {
+    beforeEach(async () => {
+      wslState.spawnCount = 0
+      vi.stubGlobal('process', Object.create(process, { platform: { value: 'win32' } }))
+      scratchDir = await realpath(await mkdtemp(join(tmpdir(), 'orca-wsl-lock-perf-')))
+      repoLinuxPath = join(scratchDir, 'repo')
+      await mkdir(repoLinuxPath)
+      await git(['init', '-q', '-b', 'main'], repoLinuxPath)
+      await git(['config', 'user.email', 'perf@example.invalid'], repoLinuxPath)
+      await git(['config', 'user.name', 'Perf'], repoLinuxPath)
+      await writeFile(join(repoLinuxPath, 'seed.txt'), 'seed\n')
+      await git(['add', '-A'], repoLinuxPath)
+      await git(['commit', '-qm', 'seed'], repoLinuxPath)
+      repoUncPath = toWindowsWslUncPath(repoLinuxPath, DISTRO)
+      repo = { id: 'repo-wsl', path: repoUncPath, displayName: 'repo', badgeColor: '', addedAt: 0 }
+    })
+
+    afterEach(async () => {
+      vi.unstubAllGlobals()
+      await rm(scratchDir, { recursive: true, force: true })
+    })
     it('checks lock and accepted marker in 1 wsl.exe spawn per removal at N=1, N=10, and N=100', async () => {
       const wt = await createWorktree('wt-single')
       const guard = await captureAcceptedCheckoutGuard(wt.uncPath, { wslDistro: DISTRO })

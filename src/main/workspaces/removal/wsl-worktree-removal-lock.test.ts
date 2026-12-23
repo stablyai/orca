@@ -180,34 +180,34 @@ async function addWorktree(
   }
 }
 
-beforeEach(async () => {
-  wslTestState.failWslWith = undefined
-  wslTestState.lastScript = ''
-  wslTestState.hideGitOnSh = false
-  wslTestState.refreshedRows = undefined
-  wslTestState.refreshError = undefined
-  wslTestState.commonDirOverride = undefined
-  wslTestState.commonDirCalls = 0
-  vi.stubGlobal('process', Object.create(process, { platform: { value: 'win32' } }))
-  scratchDir = await realpath(await mkdtemp(join(tmpdir(), 'orca-wsl-lock-check-')))
-  repoLinuxPath = join(scratchDir, 'repo')
-  await mkdir(repoLinuxPath)
-  await git(['init', '-q', '-b', 'main'], repoLinuxPath)
-  await git(['config', 'user.email', 'lock@example.invalid'], repoLinuxPath)
-  await git(['config', 'user.name', 'Lock Test'], repoLinuxPath)
-  await writeFile(join(repoLinuxPath, 'seed.txt'), 'seed\n')
-  await git(['add', '-A'], repoLinuxPath)
-  await git(['commit', '-qm', 'seed'], repoLinuxPath)
-  repoUncPath = toWindowsWslUncPath(repoLinuxPath, DISTRO)
-  repo = { id: 'repo-wsl', path: repoUncPath, displayName: 'repo', badgeColor: '', addedAt: 0 }
-})
+// Executes the real WSL Linux shell scripts (`stat -c`) via native `sh`, which requires GNU/BusyBox stat.
+describe.runIf(process.platform === 'linux')('WSL worktree removal lock and marker probe', () => {
+  beforeEach(async () => {
+    wslTestState.failWslWith = undefined
+    wslTestState.lastScript = ''
+    wslTestState.hideGitOnSh = false
+    wslTestState.refreshedRows = undefined
+    wslTestState.refreshError = undefined
+    wslTestState.commonDirOverride = undefined
+    wslTestState.commonDirCalls = 0
+    vi.stubGlobal('process', Object.create(process, { platform: { value: 'win32' } }))
+    scratchDir = await realpath(await mkdtemp(join(tmpdir(), 'orca-wsl-lock-check-')))
+    repoLinuxPath = join(scratchDir, 'repo')
+    await mkdir(repoLinuxPath)
+    await git(['init', '-q', '-b', 'main'], repoLinuxPath)
+    await git(['config', 'user.email', 'lock@example.invalid'], repoLinuxPath)
+    await git(['config', 'user.name', 'Lock Test'], repoLinuxPath)
+    await writeFile(join(repoLinuxPath, 'seed.txt'), 'seed\n')
+    await git(['add', '-A'], repoLinuxPath)
+    await git(['commit', '-qm', 'seed'], repoLinuxPath)
+    repoUncPath = toWindowsWslUncPath(repoLinuxPath, DISTRO)
+    repo = { id: 'repo-wsl', path: repoUncPath, displayName: 'repo', badgeColor: '', addedAt: 0 }
+  })
 
-afterEach(async () => {
-  vi.unstubAllGlobals()
-  await rm(scratchDir, { recursive: true, force: true })
-})
-
-describe.skipIf(process.platform === 'win32')('WSL worktree removal lock and marker probe', () => {
+  afterEach(async () => {
+    vi.unstubAllGlobals()
+    await rm(scratchDir, { recursive: true, force: true })
+  })
   it('detects a newly locked worktree and preserves locked: true even if refresh listing fails', async () => {
     const wt = await addWorktree('feature')
     const guard = await captureAcceptedCheckoutGuard(wt.uncPath, { wslDistro: DISTRO })
