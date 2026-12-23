@@ -30,13 +30,8 @@ export async function openBotSessionLink(
   // Never replay a reveal or activation. The alternate must authorize the same conversation itself.
   const retry = writes === refusals && (refusals > 0 || !first.current())
   if (retry && id && !target.hostKey && !signal.aborted) {
-    const alternate = await locateBotSessionLink(
-      target,
-      computers.filter((entry) => entry !== first.computer && botLinkRoute(entry) === id),
-      clientFor,
-      signal,
-      deadline
-    )
+    const twins = computers.filter((host) => host !== first.computer && botLinkRoute(host) === id)
+    const alternate = await locateBotSessionLink(target, twins, clientFor, signal, deadline)
     if (
       alternate.kind === 'open' &&
       alternate.session.sessionId === first.sessionId &&

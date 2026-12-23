@@ -10,7 +10,7 @@ import {
   type BotLinkComputerAnswer
 } from './bot-link-host-reads'
 import type { BotSessionLinkTarget } from './bot-link-target'
-import type { HostBot } from './host-bots-read'
+import { botHostChanged, type HostBot } from './host-bots-read'
 import { botHomeLinksRead } from './host-bots-operations'
 import {
   structuredOpenLocation,
@@ -125,6 +125,11 @@ function locateOnComputers(
       const client = computer.peer ? peerBoundRpcClient(route, computer.peer) : route
       const home: LocatedBot = { computer, bot, client, current }
       let unverified = !computer.peer && computer.executionHost !== LOCAL_EXECUTION_HOST_ID
+      const failed = (error?: unknown): BotSessionLocation => ({
+        kind: 'failed',
+        home,
+        unverified: unverified || botHostChanged(error)
+      })
       try {
         return await readWhileBotLinkConnected(
           paired,
@@ -144,7 +149,7 @@ function locateOnComputers(
               return null
             }
             if (!serving) {
-              return { kind: 'failed', home, unverified }
+              return failed()
             }
             if (!serving.includes(BOTS_SESSION_LINKS_RUNTIME_CAPABILITY)) {
               return { kind: 'update-needed', home, servingHost: true }
@@ -156,10 +161,7 @@ function locateOnComputers(
               return null
             }
             if (!probe.ok) {
-              const code = probe.error.code
-              const changed =
-                code === 'runtime_source_mismatch' || code === 'runtime_environment_changed'
-              return { kind: 'failed', home, unverified: unverified || changed }
+              return failed(probe.error)
             }
             const install = hostDescriptor?.installationId
             const checkRuntime =
@@ -176,14 +178,13 @@ function locateOnComputers(
             if (!capabilities.includes(BOTS_SESSION_LINKS_RUNTIME_CAPABILITY)) {
               return { kind: 'update-needed', home }
             }
-            const reply = botHomeLinksRead.interpret(
-              await botHomeLinksRead.request(client, undefined, options)
-            )
+            const links = await botHomeLinksRead.request(client, undefined, options)
+            const reply = botHomeLinksRead.interpret(links)
             if (!current()) {
               return null
             }
             if (!reply.accepted) {
-              return { kind: 'failed', home }
+              return failed(!links.ok && links.error)
             }
             const link = reply.value[bot.folderWorkspaceId]?.find(
               (link) =>
@@ -250,8 +251,8 @@ function locateOnComputers(
           },
           { signal, timeoutMs }
         )
-      } catch {
-        return current() ? { kind: 'failed', home, unverified } : null
+      } catch (error) {
+        return current() ? failed(error) : null
       }
     })
   )

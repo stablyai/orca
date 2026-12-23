@@ -32,7 +32,6 @@ export function botPlaceClient(paired: RpcClient, place: BotHomePlace): RpcClien
 }
 
 type OpenBotHomeOptions = {
-  onChatOpen?: () => void
   homeDraft?: string
   current?: () => boolean
   item?: number
@@ -130,12 +129,13 @@ export function useOpenBotHome({ standalone = false } = {}): (
         )
         return
       }
-      void ensureBotHomeChat(scoped, bot.id).then(({ sessionId }) => {
+      void ensureBotHomeChat(scoped, bot.id).then(({ sessionId, unverified }) => {
         if (current?.() !== false) {
-          openHome(sessionId ? chatPaneKey(sessionId) : null)
-          if (sessionId) {
-            options.onChatOpen?.()
+          if (unverified) {
+            Alert.alert(botLinkUnreachableLine(translate, [], getUiIntlLocale()))
+            return
           }
+          openHome(sessionId ? chatPaneKey(sessionId) : null)
         }
       })
     },

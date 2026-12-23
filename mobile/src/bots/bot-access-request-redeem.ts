@@ -1,4 +1,6 @@
-import { botAccessReceipt } from './bot-access-receipt'
+import { BoundedMap } from '../../../src/shared/collections/bounded-map'
+import { sha256 } from '@noble/hashes/sha256'
+import { bytesToHex } from '@noble/hashes/utils'
 import * as z from 'zod'
 import { BOT_ACCESS_LINK_COPY } from '../../../src/shared/bots/bot-access-link-copy'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
@@ -22,6 +24,10 @@ import {
   type BotLinkResolution,
   type AccessRequestRedeemOutcome
 } from '../../../src/shared/bots/bot-link-resolution'
+
+// Navigation has no delivery acknowledgement. Keep the receipt until expiry, never the token.
+type Receipt = { botId: string; runtime: string; expires: number }
+const pending = new BoundedMap<string, Receipt>({ maxEntries: 8 })
 
 type Routes = Pick<BotLinkHostAnswers, 'computers' | 'clientFor'> & {
   replies: Map<string, RpcResponse>
@@ -143,29 +149,25 @@ export async function redeemBotAccessRequest(
   if (!original || (!original.valid() && !(await original.revalidate()))) {
     return { kind: 'failed' }
   }
-  const receipt = botAccessReceipt(token)
-  if (receipt.pending) {
-    const { botId, runtime } = receipt.pending
+  const digest = bytesToHex(sha256(token))
+  const receipt = pending.peek(digest)
+  if (receipt && receipt.expires > Date.now()) {
+    const { botId, runtime } = receipt
     if ((verify(original) && !(await original.revalidate())) || original.runtime() !== runtime) {
       return { kind: 'not-here' }
     }
-    let { runtimeId, answer } = computer
-    if (!runtimeId || original.runtime(runtimeId) !== runtime) {
-      const fresh = await readHostBots(original.client, computer.key, original.read, original.valid)
-      if (
-        fresh.kind !== 'bots' ||
-        fresh.listedInstallationId !== computer.installationId ||
-        !fresh.listedRuntimeId ||
-        original.runtime(fresh.listedRuntimeId) !== runtime
-      ) {
-        return { kind: 'not-here' }
-      }
-      runtimeId = fresh.listedRuntimeId
-      answer = fresh
+    const answer = await readHostBots(original.client, computer.key, original.read, original.valid)
+    if (
+      answer.kind !== 'bots' ||
+      answer.listedInstallationId !== computer.installationId ||
+      !answer.listedRuntimeId ||
+      original.runtime(answer.listedRuntimeId) !== runtime
+    ) {
+      return { kind: 'not-here' }
     }
     const resolution = resolveBotLink(botId, [{ hostId: computer.key, answer }])
     return resolution.kind === 'open'
-      ? { kind: 'redeemed', botId, resolution, runtimeId }
+      ? { kind: 'redeemed', botId, resolution, runtimeId: answer.listedRuntimeId }
       : { kind: 'not-here' }
   }
   async function spend(route: Route) {
@@ -247,7 +249,7 @@ export async function redeemBotAccessRequest(
   const runtimeId = result._meta?.runtimeId
   const runtime = original.runtime(runtimeId)
   if (runtime) {
-    receipt.save(runtime, botId)
+    pending.set(digest, { runtime, botId, expires: Date.now() + 300_000 })
   }
 
   // The token is spent. Only the same installation can supply a missing bot.
@@ -259,15 +261,14 @@ export async function redeemBotAccessRequest(
     if (!valid() && !(await revalidate())) {
       return { kind: 'unreachable' }
     }
-    const changed = runtimeId && runtimeId !== entry.runtimeId
+    const changed = runtime !== route.runtime() || (runtimeId && runtimeId !== entry.runtimeId)
     if (!changed && !refresh && listed() && hasBot(entry.answer)) {
       return entry.answer
     }
     const current = () => valid() && client.getState() === 'connected'
-    if (!current()) {
-      return { kind: 'unreachable' }
-    }
-    const result = await readHostBots(client, entry.key, route.read, current)
+    const result = current()
+      ? await readHostBots(client, entry.key, route.read, current)
+      : { kind: 'unreachable' as const }
     if (result.kind !== 'bots') {
       return result
     }

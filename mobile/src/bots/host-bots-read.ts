@@ -253,6 +253,15 @@ export async function readHostBots(
   }
 }
 
+export function botHostChanged(error: unknown): boolean {
+  const code = error && typeof error === 'object' && 'code' in error && error.code
+  return (
+    code === 'runtime_source_mismatch' ||
+    code === 'runtime_source_unverifiable' ||
+    code === 'runtime_environment_changed'
+  )
+}
+
 const botHomeChatOpen = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'bots.chat.open',
@@ -292,15 +301,14 @@ export async function ensureBotHomeChat(
   options?: SendRequestOptions,
   /** The computer's shared update line, so a refusal only an update fixes names it. */
   hostUpdate?: string
-): Promise<{ sessionId: string | null; refusal: string | null }> {
+): Promise<{ sessionId: string | null; refusal: string | null; unverified?: boolean }> {
   try {
     const opened = await openBotHomeChat(client, botId, options, hostUpdate)
     return 'refusal' in opened
       ? { sessionId: null, refusal: opened.refusal }
       : { sessionId: opened.sessionId, refusal: null }
-  } catch {
-    // Opening the workspace without the chat beats not opening it.
-    return { sessionId: null, refusal: null }
+  } catch (error) {
+    return { sessionId: null, refusal: null, unverified: botHostChanged(error) }
   }
 }
 

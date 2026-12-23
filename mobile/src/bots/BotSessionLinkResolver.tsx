@@ -190,6 +190,9 @@ export function BotSessionLinkResolver({
             { signal: attempt.signal }
           )
           if (live && !attempt.signal.aborted && home.current()) {
+            if (opened.unverified) {
+              return unavailable(botLinkOpenFailureLine(t, nameOf(home.computer)))
+            }
             open({
               hostId: home.computer.pairedHostId,
               executionHost: home.computer.executionHost,
