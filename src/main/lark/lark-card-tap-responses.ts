@@ -1,4 +1,5 @@
 // What a tap on a Feishu/Lark card answers: a toast, and a grey card in place of one no longer open.
+import { unwrapLocalLinks } from '../../shared/markdown/unwrap-local-links'
 import { buildResolvedPromptCard, larkPlainWords } from './lark-cards'
 import { parseLarkConversationExternalId } from './lark-message-text'
 import type { LarkCardActionResponse } from './lark-ws-events'
@@ -27,7 +28,7 @@ export function openLarkQuestionCard(
   const howTo = `Reply in this ${inTopic ? 'topic' : 'chat'} to answer.`
   return staleLarkCard(
     question.header ?? 'Question',
-    `${larkPlainWords(question.text)}\n\n${howTo}`,
+    `${larkPlainWords(unwrapLocalLinks(question.text))}\n\n${howTo}`,
     howTo
   )
 }
