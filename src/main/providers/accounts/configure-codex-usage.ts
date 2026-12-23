@@ -8,15 +8,20 @@ import { resolveCodexRateLimitHomeUnlessStopped } from '../../rate-limits/provid
 
 export function configureCodexUsage(
   rateLimits: RateLimitService,
-  store: Store,
-  codexRuntimeHome: CodexRuntimeHomeService
+  store: Pick<Store, 'getSettings' | 'runDurableMutation'>,
+  codexRuntimeHome: Pick<CodexRuntimeHomeService, 'prepareForRateLimitFetch'>
 ): void {
   // Background quota polls must not boot stopped distros; user-driven resets may prepare them.
   rateLimits.setCodexHomePathResolver((target) =>
     resolveCodexRateLimitHomeUnlessStopped(codexRuntimeHome, target)
   )
   rateLimits.setCodexHostCommandResolver(async (signal) => {
-    const settings = store.getSettings()
+    // Read behind pending launch edits so a failed save rolls back first.
+    const settings = await store.runDurableMutation(() => ({
+      value: store.getSettings(),
+      persist: false
+    }))
+    signal?.throwIfAborted()
     if (!hasExplicitTuiLaunchCommand(settings, 'codex')) {
       return null
     }

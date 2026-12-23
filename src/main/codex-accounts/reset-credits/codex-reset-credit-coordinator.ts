@@ -201,14 +201,15 @@ export class CodexResetCreditCoordinator {
           }
           throw error
         }
-        if (isFresh) {
-          await this.ledger.markProviderPending(idempotencyKey, attempt)
-        }
         const { outcome, state } =
           await this.dependencies.rateLimits.consumeCodexRateLimitResetCredit({
             idempotencyKey,
             target: expectedScope.target,
-            codexHomePath: validation.managedHomePath
+            codexHomePath: validation.managedHomePath,
+            // A refused command has no provider outcome. Preserve any earlier uncertain attempt.
+            beforeLaunch: isFresh
+              ? () => this.ledger.markProviderPending(idempotencyKey, attempt)
+              : undefined
           })
         // Capture selection and usage before releasing the queue to the next account mutation.
         const result: CodexResetCreditConsumedResult = {

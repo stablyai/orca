@@ -105,7 +105,7 @@ async function fetchViaRpc(
 }
 
 export async function consumeCodexRateLimitResetCredit(
-  options: CodexProbeOptions & { idempotencyKey: string }
+  options: CodexProbeOptions & { idempotencyKey: string; beforeLaunch?: () => Promise<void> }
 ): Promise<CodexRateLimitResetOutcome> {
   if (!options.idempotencyKey.trim()) {
     throw new Error('Codex reset idempotency key is required')
@@ -130,6 +130,7 @@ export async function consumeCodexRateLimitResetCredit(
             codexHomePath,
             resolveHostCommand: options.resolveHostCommand,
             networkProxySettings: options.networkProxySettings,
+            beforeLaunch: options.beforeLaunch,
             rpcTimeoutMs: REDEEM_RPC_TIMEOUT_MS
           },
           (ctx) => consumeCodexResetCreditViaRpc({ ...ctx, idempotencyKey: options.idempotencyKey })

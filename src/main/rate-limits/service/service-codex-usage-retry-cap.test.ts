@@ -14,7 +14,8 @@ import {
   withCodexHomeProcessLock
 } from '../../codex-cli/codex-home-process-lock'
 import { isCodexUsageSignInRequired } from '../../../shared/agent-accounts/codex/codex-auth-errors'
-import { resolveStructuredAgentCommandAsync } from '../../native-chat/agent-launch/structured-agent-command-resolution'
+import { configureCodexUsage } from '../../providers/accounts/configure-codex-usage'
+import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
 import { fetchCodexRateLimits } from '../providers/codex/codex-fetcher'
 import {
   chatgptAuth,
@@ -104,13 +105,26 @@ it('launches a usage refresh with the configured executable and profile before t
   const home = newHome()
   const program = join(home, process.platform === 'win32' ? 'Custom Codex.exe' : 'Custom Codex')
   writeFileSync(program, '', { mode: 0o755 })
-  const settings = { agentCmdOverrides: { codex: `"${program}" --profile "Usage Fixture"` } }
+  const committed = {
+    ...getDefaultSettings(home),
+    agentCmdOverrides: { codex: `"${program}" --profile "Usage Fixture"` },
+    agentDefaultEnv: {
+      codex: { CODEX_HOME: join(home, 'other'), WRAPPER_MODE: 'usage', MISE_OFFLINE: '0' }
+    }
+  }
+  let settings = { ...committed, agentCmdOverrides: { codex: 'rejected-command' } }
+  const store = {
+    getSettings: () => settings,
+    async runDurableMutation<T>(read: () => { value: T }) {
+      // The earlier command edit fails and rolls back before the queued read.
+      settings = committed
+      return read().value
+    }
+  }
   const service = new RateLimitService()
-  service.setCodexHomePathResolver(async () => ({ kind: 'ready', codexHomePath: home }))
-  service.setCodexHostCommandResolver(async (signal) => ({
-    ...(await resolveStructuredAgentCommandAsync('codex', settings, { signal })),
-    env: { CODEX_HOME: join(home, 'other'), WRAPPER_MODE: 'usage', MISE_OFFLINE: '0' }
-  }))
+  configureCodexUsage(service, store, {
+    prepareForRateLimitFetch: async () => ({ kind: 'ready', codexHomePath: home })
+  })
   spawn.mockImplementation(() => usageRpcChild(37))
   try {
     const state = await service.refreshCodexForUser()

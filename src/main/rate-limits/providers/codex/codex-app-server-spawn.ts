@@ -130,6 +130,7 @@ const RPC_INIT_TIMEOUT_MS = 30_000
 const WSL_RPC_INIT_TIMEOUT_MS = 40_000
 
 type CodexAppServerProbeOptions = CodexProbeOptions & {
+  beforeLaunch?: () => Promise<void>
   envOverride?: NodeJS.ProcessEnv
   signal?: AbortSignal
   rpcTimeoutMs: number
@@ -220,6 +221,7 @@ export async function runCodexAppServerProbe<T>(
     }
   }
   const cwd = wslCodex ? resolveWslInteropSpawnCwd() : resolveHiddenProbeCwd()
+  await options.beforeLaunch?.()
   const first = await runOnce(cwd)
   const recoveredCwd =
     !wslCodex && !options.signal?.aborted && first.spawnError
