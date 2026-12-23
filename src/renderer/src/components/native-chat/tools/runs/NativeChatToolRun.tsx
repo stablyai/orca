@@ -34,6 +34,8 @@ import { NativeChatImageAttachments } from '../../media/images/NativeChatImageAt
 import { NativeChatMcpApps } from '../../mcp-apps/NativeChatMcpApps'
 import { nativeChatToolRunViewedImages } from '../../../../../../shared/native-chat/tools/native-chat-tool-viewed-images'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
+import { observeOffscreenAnimation } from '@/lib/window-activity/offscreen-animation-pause'
+import { handlePulseAnimationStart } from '@/components/ui/shared-animation-clock'
 
 /** Insert keyed asides before their block or after the final block. */
 export type NativeChatToolRunAsides = {
@@ -212,13 +214,15 @@ export function NativeChatToolRun({
             ) : null}
             {/* Keep the collapsed header bounded; the tool detail carries the full command. */}
             <span
+              ref={live ? observeOffscreenAnimation : undefined}
               dir={commandWords ? 'auto' : undefined}
+              onAnimationStart={live ? handlePulseAnimationStart : undefined}
               className={cn(
                 'min-w-0 text-sm leading-relaxed transition-colors',
                 commandWords && found === null ? 'truncate' : 'whitespace-normal break-words',
                 !commandWords && 'line-clamp-2',
                 live
-                  ? 'max-w-[72%] shrink-0 animate-pulse text-chat-foreground motion-reduce:animate-none'
+                  ? 'max-w-[72%] shrink-0 agent-working-pulse text-chat-foreground'
                   : 'min-w-0 text-chat-foreground-faint group-hover/tool-run:text-chat-foreground'
               )}
             >

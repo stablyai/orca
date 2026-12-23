@@ -41,7 +41,7 @@ export function NativeChatCompactionRow({
         <span
           className={cn(
             failed ? 'text-pretty break-words' : 'truncate',
-            state === 'running' && 'shimmer motion-reduce:animate-none'
+            state === 'running' && 'shimmer shimmer-steps-30 motion-reduce:animate-none'
           )}
         >
           {label}
