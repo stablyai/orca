@@ -535,6 +535,14 @@ describe('Document Symbols (Cmd+Shift+O) across all 12 grammars', () => {
     expect(
       (await findAllDefinitionsInText('javascript', js)).map((s) => `${s.name}:${s.kind}`)
     ).toEqual(['Queue:class', '#items:property', '#drain:method'])
+
+    const fields = Array.from({ length: 500 }, (_, index) => `  #field${index} = ${index}`)
+    const crowded = ['class Crowded {', ...fields, '  #flush() {}', '}', ''].join('\n')
+    for (const grammar of ['typescript', 'javascript'] as const) {
+      const symbols = await findAllDefinitionsInText(grammar, crowded)
+      expect(symbols).toHaveLength(500)
+      expect(symbols.map((s) => s.name)).toContain('#flush')
+    }
   })
 
   it('lists Rust struct fields as outline-only properties', async () => {
