@@ -11,9 +11,7 @@ it('restores the end of a long Codex page after a journal epoch change', async (
     items: Array.from({ length: 520 }, (_, i) => ({
       type: 'reasoning',
       id: `r-${index}-${i}`,
-      summary: ['Thinking'],
-      content: [],
-      status: 'completed'
+      summary: ['Thinking']
     }))
   })
   await c.open([heavy(1), heavy(2), turn(3)])

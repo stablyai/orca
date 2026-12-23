@@ -59,3 +59,22 @@ export function announceSpawns(
     }
   }
 }
+
+export function pendingHelpers(
+  threadId: string,
+  primary: string,
+  parentOf: ReadonlyMap<string, string>,
+  spawns: ReadonlyMap<string, KeptCodexSpawn>
+) {
+  const lineage = [threadId]
+  let at = parentOf.get(threadId)
+  while (at && at !== primary && !lineage.includes(at)) {
+    lineage.push(at)
+    at = parentOf.get(at)
+  }
+  const children = [...spawns].flatMap(([id, s]) => (s.threadId === threadId ? [id] : []))
+  if ([...lineage, ...children].some((id) => id.length > 1_024)) {
+    throw new Error('too-large')
+  }
+  return { lineage, children }
+}

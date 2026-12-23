@@ -5,7 +5,7 @@ import type { CodexHistoryJournalView } from './codex-history-journal-view'
 
 export function codexHelperSettlement(
   threadId: string,
-  kind: 'finished' | 'limit' | 'progress' | 'live' = 'finished'
+  kind: 'finished' | 'limit' | 'progress' | 'live' | 'queue' | 'ancestry' = 'finished'
 ): string {
   return `codex-helper-${kind}:${createHash('sha256').update(threadId).digest('hex')}`
 }

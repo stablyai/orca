@@ -2,17 +2,20 @@ import { codexHistoryTooLarge } from './codex-history-import-limit'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { CodexSubagentExecutions } from '../../structured/background-work/codex-subagent-executions'
 import {
+  createHistoryCatchUpBatch,
   createHistoryCatchUpGroup,
   type HistoryCatchUpBatchEntry
 } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up-batch'
 import { createHistoryCatchUpBatches } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up-batches'
 import { codexHelperSettlement } from './codex-history-helper-view'
+import type { CodexHistoryHelper } from './codex-history-helper-import'
 import type { HistoryAnchor } from './codex-history-source-facts'
 
 export function createCodexHistoryTurnBatch(input: {
   epoch: string
   threadId: string
   onSplit?: () => void
+  helper?: CodexHistoryHelper
   subagentExecutions?: CodexSubagentExecutions
 }) {
   const registrations: [string, string | null][] = []
@@ -22,11 +25,8 @@ export function createCodexHistoryTurnBatch(input: {
   const expected = new Set<string>()
   const dependencies = new Map<string, HistoryAnchor>()
   const writes = new Set<string>()
-  const require = (anchor: HistoryAnchor) =>
-    dependencies.set(
-      JSON.stringify([anchor.key, anchor.saved.itemId, anchor.saved.revision]),
-      anchor
-    )
+  const require = ({ key, saved }: HistoryAnchor) =>
+    dependencies.set(JSON.stringify([key, saved.itemId, saved.revision]), { key, saved })
   let group = createHistoryCatchUpGroup()
 
   function resetTurn() {
@@ -105,6 +105,13 @@ export function createCodexHistoryTurnBatch(input: {
           ? undefined
           : codexHelperSettlement(input.threadId, helperSettled ? 'finished' : 'live')
       )
+      // Queue the family before the first write can settle a turn that announced a child.
+      const queue = input.helper?.pending?.()
+      if (queue && (queue.children.length || plans.length > 1)) {
+        const key = codexHelperSettlement(input.threadId, plans.length > 1 ? 'progress' : 'queue')
+        plans.unshift(createHistoryCatchUpBatch().finish(key, [queue], queue))
+        helperEnds.unshift(0)
+      }
       return plans.map((plan, index) => ({
         ...plan,
         ...(index ? { followPreviousCommit: true as const } : { expectedCursor }),
@@ -115,8 +122,7 @@ export function createCodexHistoryTurnBatch(input: {
           } catch {
             return
           }
-          const end = helperEnds[index] ?? 0
-          for (let i = helperEnds[index - 1] ?? 0; i < end; i++) {
+          for (let i = helperEnds[index - 1] ?? 0; i < (helperEnds[index] ?? 0); i++) {
             const [id, label] = registrations[i]!
             input.subagentExecutions?.register(id, label)
           }

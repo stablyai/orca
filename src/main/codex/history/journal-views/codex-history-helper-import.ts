@@ -16,6 +16,7 @@ export type CodexHistoryHelper = {
   linkage: (turnId: string) => AgentJournalProducerLinkage
   /** Its ancestors' turns: a helper spawned with their context lists them first, as its own. */
   inherited?: ReadonlySet<string>
+  pending?: () => { lineage: string[]; children: string[] }
 }
 
 /** A helper row's linkage: its real parent, and a saved row keeps the run the live one named. */

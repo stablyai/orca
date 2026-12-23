@@ -159,7 +159,8 @@ export function selectPrioritizedCodexSpawns<TSpawn extends { threadId: string }
   spawned: ReadonlyMap<string, TSpawn>
   working: ReadonlyMap<string, string | null | undefined>
   followedChildren: readonly string[]
-}): [string, TSpawn][] {
+  saved: (spawn: TSpawn) => boolean
+}) {
   const active = new Set<string>([...input.working.keys(), ...input.followedChildren])
   active.delete(input.primary)
   for (const child of active) {
@@ -170,7 +171,12 @@ export function selectPrioritizedCodexSpawns<TSpawn extends { threadId: string }
   }
   const activeSpawns: [string, TSpawn][] = []
   const historicalSpawns: [string, TSpawn][] = []
+  const saved: [string, TSpawn][] = []
   for (const entry of input.spawned) {
+    if (!active.has(entry[0]) && input.saved(entry[1])) {
+      saved.push(entry)
+      continue
+    }
     ;(active.has(entry[0]) ? activeSpawns : historicalSpawns).push(entry)
   }
   let unspawnedActive = 0
@@ -184,5 +190,8 @@ export function selectPrioritizedCodexSpawns<TSpawn extends { threadId: string }
     historicalSpawns.length > room
       ? historicalSpawns.slice(historicalSpawns.length - room)
       : historicalSpawns
-  return [...activeSpawns, ...keptHistorical]
+  return {
+    current: [...activeSpawns, ...keptHistorical],
+    replay: (slots: number) => saved.slice(Math.max(0, saved.length - slots))
+  }
 }

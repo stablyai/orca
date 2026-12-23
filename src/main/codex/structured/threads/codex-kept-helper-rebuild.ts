@@ -21,7 +21,7 @@ import {
   selectPrioritizedCodexSpawns,
   SOFT_READ_TIMEOUT_MS
 } from './codex-kept-loaded-threads'
-import { parentsFirst, spawnOf } from './codex-kept-spawns'
+import { parentsFirst, pendingHelpers, spawnOf } from './codex-kept-spawns'
 import { codexChatTurnAt } from './codex-chat-turn-at'
 import type { KeptCodexSpawn } from './codex-kept-turn-ordinals'
 
@@ -114,12 +114,17 @@ export async function rebuildKeptCodexHelpers(input: {
   }
   const spawnItem = (parent: string) => (child: string, turnId: string, item: CodexThreadItem) =>
     add(child, parent, { threadId: parent, turnId, item })
-  for (const [child, spawn] of selectPrioritizedCodexSpawns({
+  const selected = selectPrioritizedCodexSpawns({
     primary,
     spawned: input.spawned,
     working: input.working,
-    followedChildren: input.followed.flatMap(({ item }) => readReceiverThreadIds(item))
-  })) {
+    saved: ({ item }) => item.replayed === true,
+    followedChildren: input.followed.flatMap(({ threadId, item }) => [
+      threadId,
+      ...readReceiverThreadIds(item)
+    ])
+  })
+  for (const [child, spawn] of selected.current) {
     add(child, spawn.threadId, spawn)
   }
   /** Each thread's turns as its history lists them (a child spawned with its context repeats them). */
@@ -156,7 +161,8 @@ export async function rebuildKeptCodexHelpers(input: {
     const helper: CodexHistoryHelper = {
       turnScope: (startedAt) => turnScope(chatTurnAt(startedAt) ?? spawnTurn(threadId)),
       linkage: (turnId) => helperLinkage(threadId, turnId),
-      inherited
+      inherited,
+      pending: () => pendingHelpers(threadId, primary, parentOf, spawns)
     }
     const own = (ids: readonly string[]) => turnIdsOf.set(threadId, new Set([...inherited, ...ids]))
     const budgetMs =
@@ -254,12 +260,17 @@ export async function rebuildKeptCodexHelpers(input: {
       if (tree.has(source.parentThreadId)) {
         sources.delete(threadId)
         labels.set(threadId, source.label)
-        add(threadId, source.parentThreadId)
+        add(threadId, source.parentThreadId, input.spawned.get(threadId))
         found = true
       }
     }
     await drain()
   }
+  // A backlog of saved helpers can spend the whole rebuild budget. Let active helpers go first.
+  for (const [child, spawn] of selected.replay(MAX_SNAPSHOT_THREADS - tree.size)) {
+    add(child, spawn.threadId, spawn)
+  }
+  await drain()
   const registered = rebuilt.map(
     (child) =>
       spawns.get(child) ??

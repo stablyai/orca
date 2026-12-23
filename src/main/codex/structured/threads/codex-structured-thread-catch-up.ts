@@ -14,10 +14,7 @@ import {
   continuedOutsideNotice,
   runHistoryCatchUp
 } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
-import {
-  codexHelperLimit,
-  codexHistoryReadWindow
-} from '../../history/journal-views/codex-history-import-limit'
+import { helperLimit, readWindow } from '../../history/journal-views/codex-history-import-limit'
 import { DEFAULT_CODEX_REQUEST_TIMEOUT_MS } from '../../app-server/codex-app-server-connection'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 import { createCodexHistoryImportPlan } from '../../history/journal-views/codex-history-import-plan'
@@ -72,7 +69,7 @@ export async function catchUpCodexThread(input: {
   const rebuild = input.onSpawn !== undefined
   const cards = input.onHelperCards !== undefined
   const isHelper = input.helper !== undefined
-  let limit: ReturnType<typeof codexHelperLimit> | undefined
+  let limit: ReturnType<typeof helperLimit> | undefined
   const outcome = await runHistoryCatchUp({
     agentName: 'Codex',
     scope: 'codex-thread-catch-up',
@@ -94,12 +91,12 @@ export async function catchUpCodexThread(input: {
         })
       }
       if (isHelper) {
-        limit = codexHelperLimit(threadId, view.limited, view.physicalCursor, warn, check)
+        limit = helperLimit(threadId, view, warn, check, input.helper?.pending)
       }
-      const read = codexHistoryReadWindow(isHelper, {
+      const read = readWindow(isHelper, {
         onNewest: limit?.onNewest,
         connection: input.connection,
-        threadId,
+        threadId: input.threadId,
         signal,
         deadline,
         check,
@@ -107,7 +104,7 @@ export async function catchUpCodexThread(input: {
         onSavedTurn: (turnId: string) => {
           staging.completeTurn()
           for (const { id, label } of view.spawns?.get(turnId) ?? []) {
-            input.onSpawn?.(id, turnId, spawnOf(threadId, id, label).item)
+            input.onSpawn?.(id, turnId, { ...spawnOf(threadId, id, label).item, replayed: true })
           }
         }
       })
@@ -137,7 +134,7 @@ export async function catchUpCodexThread(input: {
             continue
           }
           const providerIdentity = codexItemIdentity({
-            threadId,
+            threadId: input.threadId,
             turnId: turn.id,
             item,
             ordinals,
@@ -182,8 +179,10 @@ export async function catchUpCodexThread(input: {
         }
       }
       const settled = unresolved.size !== view.unresolvedIds?.size
-      const moved = history.cursor().sequence !== view.physicalCursor.sequence
-      if (!isHelper && (settled || moved)) {
+      if (
+        !input.helper &&
+        (settled || history.cursor().sequence !== view.physicalCursor.sequence)
+      ) {
         const prior = view.workingHelpers
         const fresh = await readJournalView(history, threadId, signal, false, false, rebuild, prior)
         Object.assign(view, fresh)
@@ -212,7 +211,7 @@ export async function catchUpCodexThread(input: {
       }
       const staging = createCodexHistoryImportPlan({
         sessionId: input.sessionId,
-        threadId,
+        threadId: input.threadId,
         epoch: history.cursor().epoch,
         reads: history.reads,
         nativePromptKeys: view.nativePromptKeys,
@@ -224,7 +223,7 @@ export async function catchUpCodexThread(input: {
         liveTurns: input.liveTurns === true,
         ...(input.helper ? { helper: input.helper } : {}),
         ...(input.onSpawn ? { onSpawn: input.onSpawn } : {}),
-        onSplit: read.onSplit,
+        onSplit: isHelper ? undefined : read.onSplit,
         check: read.check
       })
       try {
@@ -253,7 +252,7 @@ export async function catchUpCodexThread(input: {
         const skipped = input.helper
           ? (turn: Record<string, unknown>) => {
               if (selectCodexHistoryTurn(turn, view)) {
-                announceSpawns(turn, threadId, input.onSpawn)
+                announceSpawns(turn, input.threadId, input.onSpawn)
               }
             }
           : undefined

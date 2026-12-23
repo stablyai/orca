@@ -1,26 +1,22 @@
 import { createHash } from 'node:crypto'
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { CodexHistoryJournalView } from './codex-history-journal-view'
+import type { CodexHistoryHelper } from './codex-history-helper-import'
 import { createHistoryCatchUpBatch } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
 import type { CodexHistoryRead } from '../../structured/threads/codex-structured-thread-history-pages'
 import { codexHelperSettlement } from './codex-history-helper-view'
 import { terminalHistoryStatus } from './codex-history-source-facts'
 
+const limits = new Set(['too-large', 'history-workspace-too-large', 'history-import-full'])
 export function codexHistoryTooLarge(error: unknown): boolean {
-  return (
-    error instanceof Error &&
-    ['too-large', 'history-workspace-too-large', 'history-import-full'].includes(error.message)
-  )
+  return error instanceof Error && limits.has(error.message)
 }
 
 // Only reserve commit time once a page has actually crossed the old single-write limit.
-export function codexHistoryReadWindow(helper: boolean, input: CodexHistoryRead) {
+export function readWindow(helper: boolean, input: CodexHistoryRead) {
   const { signal, deadline } = input
   const read = {
     ...input,
     onSplit() {
-      if (read.signal !== signal) {
-        return
-      }
       const remaining = Math.max(1, deadline - Date.now())
       read.deadline -= Math.min(helper ? 1000 : 5000, Math.ceil(remaining / 3))
       const timeout = AbortSignal.timeout(Math.max(1, read.deadline - Date.now()))
@@ -28,11 +24,7 @@ export function codexHistoryReadWindow(helper: boolean, input: CodexHistoryRead)
     },
     check() {
       input.check()
-      if (
-        !helper &&
-        read.signal !== signal &&
-        (read.signal.aborted || Date.now() >= read.deadline)
-      ) {
+      if (!helper && (read.signal.aborted || Date.now() >= read.deadline)) {
         throw new Error('history-import-full')
       }
     }
@@ -45,25 +37,21 @@ export function codexHistoryReadWindow(helper: boolean, input: CodexHistoryRead)
 }
 
 // Helpers have no turn markers to resume from. Recheck the newest summary before another full read.
-export function codexHelperLimit(
+export function helperLimit(
   threadId: string,
-  previous: string | undefined,
-  expectedCursor: AgentJournalCursor,
+  { limited: previous, known }: CodexHistoryJournalView,
   warn: (reason: string, error?: unknown) => void,
-  check: () => void
+  check: () => void,
+  pending?: CodexHistoryHelper['pending']
 ) {
   let version: string | undefined
-  let limited = false
   let discovered = false
   const record = (marker: string) => {
     const key = codexHelperSettlement(threadId, 'limit')
-    return {
-      ...createHistoryCatchUpBatch().finish(
-        `${key}:${marker === 'unavailable' ? Date.now() : 0}:${marker}`,
-        []
-      ),
-      expectedCursor
-    }
+    const queue = marker === version ? pending?.() : undefined
+    const time = marker === 'unavailable' ? Date.now() : 0
+    const batch = createHistoryCatchUpBatch()
+    return batch.finish(`${key}:${time}:${marker}`, [], queue?.children.length ? queue : undefined)
   }
   const unavailable = () => {
     // Retry once immediately and once after a delay. After that, wait for a new lead.
@@ -72,19 +60,12 @@ export function codexHelperLimit(
     }
     return record(previous === 'retry' ? 'unavailable' : 'retry')
   }
-  return {
-    get limited() {
-      return limited
-    },
-    onNewest(turn: Record<string, unknown>) {
-      if (!terminalHistoryStatus(turn.status)) {
-        return
-      }
-      version = createHash('sha256')
-        .update(JSON.stringify([1, turn.id, turn.status, turn.completedAt, turn.completedAtMs]))
-        .digest('hex')
-      if (previous === `summary-${version}`) {
-        throw new Error('unchanged-helper-limit')
+  const limit = {
+    limited: false,
+    onNewest({ id, status, completedAt, completedAtMs }: Record<string, unknown>) {
+      if (terminalHistoryStatus(status)) {
+        const newest = JSON.stringify([known.size, id, status, completedAt, completedAtMs])
+        version = `full-${createHash('sha256').update(newest).digest('hex')}`
       }
     },
     afterDiscovery(empty: boolean) {
@@ -94,17 +75,14 @@ export function codexHelperLimit(
       }
       // Children need the inherited IDs even when their parent's projection cannot fit.
       if (version && previous === version) {
-        limited = true
+        limit.limited = true
         return record(version)
       }
       return undefined
     },
     recover(error: unknown) {
       check()
-      limited = true
-      if (error instanceof Error && error.message === 'unchanged-helper-limit') {
-        return record(`summary-${version}`)
-      }
+      limit.limited = true
       if (!codexHistoryTooLarge(error)) {
         warn('helper-unavailable', error)
         return unavailable()
@@ -113,7 +91,8 @@ export function codexHelperLimit(
         throw error
       }
       warn('helper-over-limit', error)
-      return record(discovered ? version : `summary-${version}`)
+      return record(discovered ? version : 'summary')
     }
   }
+  return limit
 }

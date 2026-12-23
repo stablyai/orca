@@ -138,16 +138,13 @@ it('reattaches a saved retry’s helper after restart when both turns started in
     { ...turn, id: 'failed', status: 'failed', items: [prompt('first')] },
     { ...turn, id: 'retry', status: 'completed', items: [prompt('second'), spawn] }
   ]
-  const reopen = () =>
-    c.open(turns, {
-      liveTurns: true,
-      onTurnIds: (turnIds, turnStarts) => Object.assign(leads, { turnIds, turnStarts }),
-      onSpawn: (child, turnId, item) => leads.spawned.set(child, { threadId: THREAD, turnId, item })
-    })
-  await reopen()
-  leads.spawned.clear()
+  await c.open(turns, { liveTurns: true })
   await c.reopen()
-  await reopen()
+  await c.open(turns, {
+    liveTurns: true,
+    onTurnIds: (turnIds, turnStarts) => Object.assign(leads, { turnIds, turnStarts }),
+    onSpawn: (child, turnId, item) => leads.spawned.set(child, { threadId: THREAD, turnId, item })
+  })
   await rebuildKeptCodexHelpers({
     connection: { request: async () => ({ data: [], nextCursor: null }) },
     sessionId: SESSION,

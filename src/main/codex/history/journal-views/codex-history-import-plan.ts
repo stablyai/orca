@@ -13,9 +13,9 @@ import type {
 } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalTurnScope } from '../../../../shared/agent-session/journal/agent-session-journal-turn-scope'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { journalLifecycleItemMutation } from '../../../native-chat/agent-session-journal/writing/journal-lifecycle-mutation'
 import type { AgentSessionJournalReads } from '../../../native-chat/agent-session-journal/journal-reads'
 import { createJournalHistoryItems } from '../../../native-chat/agent-session-journal/journal-history-items'
-import { journalLifecycleItemMutation } from '../../../native-chat/agent-session-journal/writing/journal-lifecycle-mutation'
 import { codexHelperRowLinkage, type CodexHistoryHelper } from './codex-history-helper-import'
 import type { CodexThreadItem } from '../../structured/items/codex-thread-item-identity'
 import { codexHistoryItemKeys } from './codex-history-item-keys'
@@ -91,7 +91,7 @@ export function createCodexHistoryImportPlan(input: {
       return
     }
     const require = batch.require
-    const spawned = input.onSpawn && !helper ? new Map<string, string | null>() : null
+    const spawned = !helper ? new Map<string, string | null>() : null
     let compacted = false
     const outside =
       ![...turn.items.values()].some(({ native }) => native) ||

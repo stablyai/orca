@@ -2,7 +2,10 @@ import { createHash } from 'node:crypto'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { JournalLifecycleIdentityMutationInput } from '../../agent-session-journal/writing/journal-lifecycle-mutation'
-import { journalHistoryResolutionBytes } from '../../agent-session-journal/writing/journal-writer-step'
+import {
+  journalHistoryResolutionBytes,
+  type JournalHistoryResolution
+} from '../../agent-session-journal/writing/journal-writer-step'
 
 export const HISTORY_CATCH_UP_MAX_OPERATIONS = 1_024
 export const HISTORY_CATCH_UP_MAX_BYTES = 16 * 1024 * 1024
@@ -25,6 +28,7 @@ export type HistoryCatchUpPlan = {
   expectedItems?: readonly ExpectedHistoryItem[]
   expectedCursor?: AgentJournalCursor
   followPreviousCommit?: true
+  codexHelperQueue?: JournalHistoryResolution['codexHelperQueue']
   onCommitted?: () => void
 }
 
@@ -157,7 +161,11 @@ export function createHistoryCatchUpBatch() {
       expectedItems.push(item)
     },
     /** Digest imported identity so retries share one settlement ID. */
-    finish(settlementPrefix: string, digestOf: readonly unknown[]): HistoryCatchUpPlan {
+    finish(
+      settlementPrefix: string,
+      digestOf: readonly unknown[],
+      queue?: JournalHistoryResolution['codexHelperQueue']
+    ): HistoryCatchUpPlan {
       // Hashes the staged text as the JSON of [digestOf, expectedItems, mutations], never joining it.
       const hash = createHash('sha256')
       if (expectedItems.length) {
@@ -175,7 +183,7 @@ export function createHistoryCatchUpBatch() {
       const settlementId = `${settlementPrefix}:${hash.digest('hex')}`
       // Include batch-envelope cost and the transition’s publication byte.
       const reservedBytes =
-        journalHistoryResolutionBytes(settlementId, serializedMutations, expectedItems) + 512
+        journalHistoryResolutionBytes(settlementId, serializedMutations, expectedItems, queue) + 512
       if (reservedBytes + 1 > HISTORY_CATCH_UP_MAX_BYTES) {
         throw new Error('too-large')
       }
@@ -183,6 +191,7 @@ export function createHistoryCatchUpBatch() {
         settlementId,
         serializedMutations,
         keys: [...keys],
+        ...(queue ? { codexHelperQueue: queue } : {}),
         reservedBytes,
         ...(expectedItems.length ? { expectedItems: [...expectedItems] } : {})
       }

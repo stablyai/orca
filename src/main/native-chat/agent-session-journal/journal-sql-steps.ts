@@ -1,4 +1,4 @@
-import { recordCodexHelperSettlement } from './journal-domain-codex-recovery'
+import { recordCodexHelperSettlement } from './journal-domain-codex-settlement'
 import { checkpointJournalRequestEvents } from './journal-writer-request-events'
 import type { JournalSqlMessage } from './journal-sql-message-commit'
 import type Database from '../../sqlite/sync-database'
@@ -147,7 +147,8 @@ function writeStep(
         journalHistoryResolutionBytes(
           step.settlementId,
           resolution.serializedMutations,
-          resolution.expectedItems
+          resolution.expectedItems,
+          resolution.codexHelperQueue
         ) + 512
       if (bytes > step.reservedBytes) {
         throw new Error('structured agent-session transition step exceeded its reserved size')
@@ -175,7 +176,7 @@ function writeStep(
         }
         seen.add(canonical)
       }
-      if (recordCodexHelperSettlement(db, target, step.settlementId, historyMutations)) {
+      if (recordCodexHelperSettlement(db, target, step.settlementId, resolution)) {
         return { outcome: { kind: 'committed', wrote: false } }
       }
       mutations = historyMutations
