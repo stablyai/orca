@@ -7,7 +7,11 @@ import { getMacDaemonBundleRoot, isMacBunAotDaemonBundled } from './macos-daemon
 import { startNodeDaemonStandby } from './macos-daemon-bundle-preparation'
 import { setLastMacDaemonForkReason } from './macos-daemon-fork-reason'
 import type { MacDaemonLaunchOptions } from './macos-daemon-launch-job'
-import { launchMacDaemonJob, type MacStableBundleLaunchResult } from './macos-daemon-launchd'
+import {
+  launchMacDaemonJob,
+  nodePrepareByMs,
+  type MacStableBundleLaunchResult
+} from './macos-daemon-launchd'
 
 /** Use a signed launchd helper to survive app updates; fallback result carries its per-call reason. */
 export async function launchMacDaemonFromStableBundle(
@@ -26,6 +30,7 @@ export async function launchMacDaemonFromStableBundle(
     const standby = startNodeDaemonStandby(
       getMacDaemonBundleRoot(options.userDataPath),
       options.entryFileName,
+      nodePrepareByMs(deadlineMs),
       signal
     )
     let result: MacStableBundleLaunchResult | undefined

@@ -44,6 +44,11 @@ export type MacStableBundleLaunchResult =
   | { kind: 'launched'; handle: DaemonProcessHandle }
   | { kind: 'fallback'; reason: MacDaemonForkReason }
 
+/** Leaves Node time for bootstrap and readiness, and the fork fallback its turn before the deadline. */
+export function nodePrepareByMs(deadlineMs: number): number {
+  return deadlineMs - BOOTSTRAP_TIMEOUT_MS - STARTUP_TIMEOUT_MS
+}
+
 /** One launch on one runtime; the fallback result carries its per-call reason. */
 export async function launchMacDaemonJob(
   options: MacDaemonLaunchOptions,
@@ -97,7 +102,7 @@ export async function launchMacDaemonJob(
   // Reserve time after preparation for bootstrap and readiness.
   const prepareByMs = isBunAot
     ? bunAotReadyByMs - BUN_AOT_START_BUDGET_MS
-    : deadlineMs - BOOTSTRAP_TIMEOUT_MS - STARTUP_TIMEOUT_MS
+    : nodePrepareByMs(deadlineMs)
   const remainingMs = prepareByMs - Date.now()
   const timeoutSignal = remainingMs > 0 ? AbortSignal.timeout(remainingMs) : AbortSignal.abort()
   const prepareSignal = signal ? AbortSignal.any([timeoutSignal, signal]) : timeoutSignal

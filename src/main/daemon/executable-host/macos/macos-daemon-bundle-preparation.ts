@@ -40,10 +40,12 @@ export type NodeDaemonStandby = {
 export function startNodeDaemonStandby(
   root: string,
   entryFileName: EntryFileName,
+  prepareByMs: number,
   signal: AbortSignal | undefined
 ): NodeDaemonStandby {
   const discarded = new AbortController()
-  const stop = signal ? AbortSignal.any([discarded.signal, signal]) : discarded.signal
+  const expired = AbortSignal.timeout(Math.max(0, prepareByMs - Date.now()))
+  const stop = AbortSignal.any([discarded.signal, expired, ...(signal ? [signal] : [])])
   let copying: Promise<macBundle.MacDaemonBundle | null> | null = null
   const timer = setTimeout(() => {
     copying = macBundle

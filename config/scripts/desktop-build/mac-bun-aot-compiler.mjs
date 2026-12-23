@@ -11,9 +11,9 @@ const APP_ID = 'com.stablyai.orca'
 const APP_NAME = 'Orca'
 
 /** Bun ties compiled code to its own LC_UUID, so the compiler must already carry Orca's (#21988). */
-function stageMacBunAotCompiler(bunExecutable, directory) {
+function stageMacBunAotCompiler(bunExecutable, directory, cwd) {
   const resolved = spawnSync(bunExecutable, ['-p', 'process.execPath'], {
-    cwd: directory,
+    cwd,
     encoding: 'utf8'
   })
   if (resolved.error || resolved.status !== 0) {
@@ -33,7 +33,7 @@ export function compileBunAot(bunExecutable, args, cwd) {
   }
   const directory = mkdtempSync(join(tmpdir(), 'orca-desktop-bun-aot-compiler-'))
   try {
-    return compile(stageMacBunAotCompiler(bunExecutable, directory))
+    return compile(stageMacBunAotCompiler(bunExecutable, directory, cwd))
   } finally {
     rmSync(directory, { recursive: true, force: true })
   }

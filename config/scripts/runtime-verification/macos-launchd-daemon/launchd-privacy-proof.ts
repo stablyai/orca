@@ -60,6 +60,8 @@ export async function recordPrivacy(state: 'node' | 'bun-aot' | 'fallback'): Pro
     const startedAt = new Date()
     await prepareCopy(state)
     firstRun = [startedAt, new Date()]
+    // The log is read in whole seconds, so nothing else may happen in the last one.
+    await delay(1000)
     helpers.firstRun = registeredHelpers()
   }
   const { session } = await launch()
