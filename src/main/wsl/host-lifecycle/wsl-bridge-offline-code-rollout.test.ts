@@ -1,5 +1,5 @@
-// The bridge offline rollout once a release raises it from 0: shipped here at 5 percent, under
-// Stage 2's 10, by the same install bucket.
+// The bridge offline rollout in code, mocked here at 5 percent, under
+// Stage 2's percent, by the same install bucket.
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -28,8 +28,10 @@ vi.mock('../../../shared/wsl-move/wsl-move-rollout-stage', async (importOriginal
 
 const STABLE = '1.4.400'
 const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
+// Where the move orchestrator runs, with the WSL hosts setting on and automatic moves allowed.
+const CAN_MOVE = true
 const INSIDE = installWithBucket((bucket) => bucket < 5)
-// In Stage 2 (10 percent), outside the bridge's 5.
+// In Stage 2, outside the bridge's 5.
 const STAGE2_ONLY = installWithBucket((bucket) => bucket >= 5 && bucket < 10)
 
 describe('the bridge offline rollout in code', () => {
@@ -45,6 +47,7 @@ describe('the bridge offline rollout in code', () => {
     vi.unstubAllEnvs()
     resetWslBridgeOfflineForTests()
     resetWslBridgeOfflineRolloutForTests()
+    resetWslMoveAutoMoveForTests()
     rmSync(userDataPath, { recursive: true, force: true })
   })
 
@@ -54,7 +57,7 @@ describe('the bridge offline rollout in code', () => {
     packaging: { isPackaged: boolean } = PACKAGED
   ): Promise<void> => {
     await configureWslHostsGateFromDisk(userDataPath, version, packaging)
-    resolveWslBridgeOfflineForInstall(installId)
+    resolveWslBridgeOfflineForInstall(installId, CAN_MOVE)
   }
 
   it('reaches an install inside its percent and Stage 2’s, and no other', async () => {
@@ -73,7 +76,7 @@ describe('the bridge offline rollout in code', () => {
     for (let index = 0; index < 300; index++) {
       const id = `install-${index}`
       noteWslBridgeOfflineAtLaunch({ percent: 30 })
-      resolveWslBridgeOfflineForInstall(id)
+      resolveWslBridgeOfflineForInstall(id, CAN_MOVE)
       expect(wslBridgeOffline(), id).toBe(wslMoveAutoMoveBucket(id)! < 30)
     }
   })
@@ -85,7 +88,7 @@ describe('the bridge offline rollout in code', () => {
       const id = `install-${index}`
       const bucket = wslMoveAutoMoveBucket(id)!
       noteWslBridgeOfflineAtLaunch({ percent: 30 })
-      resolveWslBridgeOfflineForInstall(id)
+      resolveWslBridgeOfflineForInstall(id, CAN_MOVE)
       expect(wslBridgeOffline(), id).toBe(bucket < 5)
     }
   })
@@ -98,7 +101,7 @@ describe('the bridge offline rollout in code', () => {
       await configureWslHostsGateFromDisk(userDataPath, version, packaging)
       // Stage 2 on regardless, so only the bridge's own rule decides.
       noteWslMoveAutoMoveAtLaunch(100, true)
-      resolveWslBridgeOfflineForInstall(INSIDE)
+      resolveWslBridgeOfflineForInstall(INSIDE, CAN_MOVE)
       expect(wslBridgeOffline(), version).toBe(false)
     }
   })

@@ -8,7 +8,11 @@ import {
 } from './use-native-chat-usage-reset-authority'
 
 /** The `/usage` modal's read of its chat's account; closing the modal retires every read. */
-export function useNativeChatAccountUsage(sessionId: string, target: RuntimeClientTarget) {
+export function useNativeChatAccountUsage(
+  sessionId: string,
+  target: RuntimeClientTarget,
+  provider: string
+) {
   const [shown, setShown] = useState<{
     /** The newest read; late replies to older ones are dropped. */
     request: number
@@ -68,7 +72,7 @@ export function useNativeChatAccountUsage(sessionId: string, target: RuntimeClie
   // The host builds the reset offer from its own Codex state, which can land after the modal
   // opened (its first read after launch, an account switch); re-read when it changes.
   // Watched from the opening, so a change during the first read is not mistaken for its baseline.
-  const authority = useNativeChatUsageResetAuthority(target, true)
+  const authority = useNativeChatUsageResetAuthority(target, provider === 'codex')
   const seenAuthority = useRef<string | null>(null)
   const resultShown = useRef(false)
   useEffect(() => {

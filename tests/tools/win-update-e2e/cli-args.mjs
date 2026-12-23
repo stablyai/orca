@@ -30,6 +30,8 @@ Options:
                            <path> instead of the default per-user location.
                            Refused while a per-user Orca install is registered
                            elsewhere: the installer would uninstall it first.
+                           Also refused while any Orca app or terminal daemon
+                           runs: teardown's uninstaller would kill it.
                            The path must be absolute and contain NO SPACES (the
                            NSIS /D override cannot be quoted), must not be the
                            default install location, and must not point at a

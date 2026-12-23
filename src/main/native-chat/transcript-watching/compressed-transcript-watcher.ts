@@ -1,8 +1,11 @@
-import { watch, type FSWatcher } from 'node:fs'
 import { basename, dirname } from 'node:path'
 import type { NativeChatMessage } from '../../../shared/native-chat/native-chat-types'
 import { rolloutTwinPath } from '../../codex/history/rollouts/codex-rollout-compressed-twin'
 import { preferredRolloutTwinSwitch } from '../transcript-discovery/codex-transcript-path-resolution'
+import {
+  watchDirectoryEntries,
+  type DirectoryEntryWatch
+} from '../../filesystem/directory-entry-watch'
 import { parseSshTranscriptPath } from '../transcript-filesystem/ssh-transcript-path'
 import { observeWslTranscriptRunningState } from '../transcript-filesystem/wsl-transcript-running-observer'
 import { isWslTranscriptWatcherPath } from '../transcript-filesystem/wsl-transcript-watcher-running-guard'
@@ -15,8 +18,7 @@ import { installTranscriptWatcher } from './transcript-watch-engine'
 const [TWIN_FALLBACK_MIN_MS, TWIN_FALLBACK_MAX_MS] = [5_000, 30_000]
 
 function observeLocalTwinDirectory(filePath: string, onChange: () => Promise<void>): () => void {
-  const names = new Set([filePath, rolloutTwinPath(filePath)].map((p) => basename(p).toLowerCase()))
-  let watcher: FSWatcher | null = null
+  let watcher: DirectoryEntryWatch | null = null
   let timer: ReturnType<typeof setTimeout> | undefined
   let [stopped, delay] = [false, 0]
   const arm = (ms: number, fn: () => void) => {
@@ -35,15 +37,18 @@ function observeLocalTwinDirectory(filePath: string, onChange: () => Promise<voi
     delay = delay ? Math.min(delay * 2, TWIN_FALLBACK_MAX_MS) : TWIN_FALLBACK_MIN_MS
     arm(delay, () => void onChange().finally(() => fallback()))
   }
-  try {
-    watcher = watch(dirname(filePath), { persistent: false }, (_e, file) => {
-      if (!timer && delay === 0 && (!file || names.has(String(file).toLowerCase()))) {
+  watcher = watchDirectoryEntries(
+    dirname(filePath),
+    [basename(filePath), basename(rolloutTwinPath(filePath))],
+    () => {
+      if (!timer && delay === 0) {
         arm(50, () => void onChange())
       }
-    }).on('error', () => fallback(true))
-  } catch {
-    fallback(true)
-  }
+    },
+    () => fallback(true)
+  )
+  // The caller's first check may beat the registration: check again once watched.
+  void watcher.ready.then(() => !stopped && watcher && void onChange())
   return () => ((stopped = true), clearTimeout(timer), watcher?.close())
 }
 

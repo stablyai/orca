@@ -34,6 +34,7 @@ import type {
   BrowserGrabLabelAvoidArea
 } from '../../../../../shared/browser/element-grab/browser-grab-types'
 import { BrowserManagerViewport } from '../viewport/browser-manager-viewport'
+import { withoutBrowserPinchZoom } from '../../input/browser-pinch-zoom'
 
 const LABEL_SYNC_ATTEMPTS = 4
 
@@ -176,7 +177,9 @@ export abstract class BrowserManagerGrab extends BrowserManagerViewport {
       )
     }
     // Arm eagerly so hover feedback appears before selection starts.
-    const armed = await runGrabOverlayScript(guest, 'arm', signal, scope)
+    const armed = await withoutBrowserPinchZoom(guest, () =>
+      runGrabOverlayScript(guest, 'arm', signal, scope)
+    )
     if (signal?.aborted || canDeliver?.() === false || !scope.current) {
       if (armed) {
         retireGrabOverlay(scope)
