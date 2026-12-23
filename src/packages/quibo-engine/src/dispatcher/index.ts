@@ -17,6 +17,7 @@ import { readPosition } from './position'
 import { placeOf } from './position-moves'
 import { SINGLE_STEP, takeBackRun } from './resume-point'
 import { routeWorkflowless, routingSchema } from './routing'
+import { loadWorkflowFiles, staleWorkflow } from './saved-workflows'
 import { runAgentsOff } from '../workflows/rules'
 
 const optionsSchema = z.strictObject({
@@ -153,6 +154,15 @@ export function createDispatcher(context: EngineContext): Dispatcher {
       await hold('needs-owner', 'The project of this ticket is missing')
       return
     }
+    // A run that waited for an approval goes on, whatever happened to the files since.
+    if (routing && picked.workflowName && ticket.status !== 'needs-approval') {
+      const problem = await staleWorkflow(context, actor, routing)
+      if (problem) {
+        await hold('needs-owner', problem)
+        return
+      }
+      steps = (await context.workflows.get(actor, picked.workflowName)).steps
+    }
     const claim = await context.claims.claim(actor, ticket.id, host.id)
     if (!claim) {
       return 'held'
@@ -281,6 +291,7 @@ export function createDispatcher(context: EngineContext): Dispatcher {
     async start() {
       options()
       stopping = false
+      await exclusively(() => loadWorkflowFiles(context, engineActor(), options().routing))
       await loop()
     },
 

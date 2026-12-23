@@ -1,17 +1,6 @@
 import { z } from 'zod'
-import {
-  EngineError,
-  type Actor,
-  type EngineContext,
-  type Ticket,
-  type WorkflowStep
-} from '../contracts'
-import {
-  loadMergedConfig,
-  workflowRegistry,
-  type ConfigLayer,
-  type WorkflowDefinition
-} from '../org-config'
+import { EngineError, type Actor, type EngineContext, type Ticket } from '../contracts'
+import { workflowRegistry } from '../org-config'
 import {
   routeTicket,
   TICKET_SIZES,
@@ -20,6 +9,7 @@ import {
   type TicketSize,
   type TicketType
 } from '../router'
+import { saveChangedWorkflows } from './saved-workflows'
 
 export const routingSchema = z.strictObject({
   orgConfig: z.strictObject({
@@ -74,36 +64,6 @@ export function ticketRoute(ticket: Pick<Ticket, 'title' | 'body'>): RouteInput 
 
 export type Routed = { kind: 'routed'; ticket: Ticket } | { kind: 'held'; reason: string }
 
-function storedStep(
-  {
-    id,
-    kind,
-    role,
-    gate,
-    returnsTo,
-    verdict,
-    passesOn,
-    requires
-  }: WorkflowDefinition['steps'][number],
-  rolePacks: ConfigLayer['rolePacks']
-): WorkflowStep {
-  const back = { ...(returnsTo ? { returnsTo } : {}), ...(requires ? { requires } : {}) }
-  if (kind === 'person') {
-    const passes = passesOn ? { passesOn } : {}
-    return { name: id, needsApproval: true, kind, role: 'owner', ...passes, ...back }
-  }
-  const instructions = rolePacks.find((pack) => pack.role === role)?.prompt
-  return {
-    name: id,
-    needsApproval: gate,
-    ...(kind ? { kind } : {}),
-    ...(role ? { role } : {}),
-    ...(instructions ? { instructions } : {}),
-    ...(verdict ? { verdict } : {}),
-    ...back
-  }
-}
-
 /** Loads the org config into the workflow store, then gives a workflowless ticket its workflow. */
 async function route(
   context: EngineContext,
@@ -111,15 +71,7 @@ async function route(
   ticket: Ticket,
   routing: Routing
 ): Promise<Routed> {
-  const config = await loadMergedConfig(routing.orgConfig)
-  for (const workflow of config.workflows) {
-    await context.workflows.save(actor, {
-      name: workflow.name,
-      steps: workflow.steps.map((step) => storedStep(step, config.rolePacks)),
-      runner: { kind: 'any' },
-      requiredSecrets: []
-    })
-  }
+  const config = await saveChangedWorkflows(context, actor, routing)
   const decision = routeTicket(ticketRoute(ticket), routing.router, workflowRegistry(config))
   if (decision.kind === 'unroutable') {
     return { kind: 'held', reason: decision.reason }

@@ -91,20 +91,20 @@ Check:
 
 ## Stage 2: apply the definitions
 
-The new roles and workflows wait on the branch `step-1-ticket-flows` of the LH organisation config repository. **Merging the files is not enough.** The engine reads them only when a ticket **without** a workflow is launched, and then saves them in its database. Until that happens it keeps the old `feature` and `bugfix`, whose gates are not safe, and has no `chore` (Q-536).
+The new roles and workflows wait on the branch `step-1-ticket-flows` of the LH organisation config repository. The engine loads them when it starts and before a ticket starts, saves what changed in its database, and keeps the runner rules and secrets set there. A broken file holds the ticket and names the problem (Q-536).
 
 1. Check which folder the engine reads: `orgConfig.org`, under the dispatcher's `routing` options in the settings file. Look at that one value only. If there is no `routing`, the files are not used at all: stop and settle that first.
 2. Write down that folder's current commit.
 3. Rehearse with a **temporary** engine, an empty database and the `fake` runner, reading a copy of the branch. One invented ticket of each type must stop at every person step and start no agent at one.
 4. Back up the LH database again.
 5. Merge the branch by the repository's normal review, then update the folder.
-6. With agents still **off**, create one invented ticket with no workflow and the line `Type: chore` in its text, and launch it. It loads the definitions, then waits because no computer runs agents.
-7. Cancel that ticket at once. It was launched, so it would start as soon as agents go on.
+6. With agents still **off**, restart the LH engine service, so that it loads the files.
 
 Check:
 
 - [ ] New ticket in the app lists `feature`, `bugfix` and `chore` with the steps in [LH ticket flows](orca-wrap/LH-TICKET-FLOWS.md#mapping).
-- [ ] The invented ticket is cancelled and no agent ran.
+- [ ] The engine log has no `could not load the workflow files`.
+- [ ] No agent ran.
 
 **Undo:** restore the backup from step 4 **and** put the folder back on the commit from step 2. The folder alone does not undo it, because the definitions are also in the database.
 

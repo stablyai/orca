@@ -131,6 +131,8 @@ Each role gets: prompt, skills, knowledge, model, tools, environment. The org pr
 
 ## Workflow steps
 
+The engine reads the workflow and role files when it starts and before it starts a ticket, and saves what changed. Runner rules and required secrets are set in the app, so they stay. A broken file holds new tickets and names the problem; at engine start it is only logged.
+
 ```yaml
 name: feature
 steps:

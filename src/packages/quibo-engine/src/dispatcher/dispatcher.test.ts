@@ -149,6 +149,49 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('dispatcher', () => {
     }
   })
 
+  it('runs a named workflow by its newest files, and never by broken ones', async () => {
+    const org = await mkdtemp(join(tmpdir(), 'dispatcher-org-'))
+    const bugfix = (steps: string) =>
+      writeFile(join(org, 'workflows', 'bugfix.yaml'), `name: bugfix\nsteps:\n${steps}`)
+    const saved = async () => {
+      const { steps, runner, requiredSecrets } = await context.workflows.get(owner, 'bugfix')
+      return { steps: steps.map(({ name }) => name), runner, requiredSecrets }
+    }
+    try {
+      await mkdir(join(org, 'workflows'))
+      await mkdir(join(org, 'roles'))
+      await writeFile(join(org, 'roles', 'worker.yaml'), 'role: worker\n')
+      await bugfix('  - { id: fix, role: worker }\n')
+      hostOptions.routing = { orgConfig: { org } }
+      context.approvals = createApprovalService(context)
+      finishRun({ kind: 'done', cost: 0, summary: '' })
+
+      await dispatcher.start()
+      expect((await saved()).steps).toEqual(['fix'])
+
+      // Set in the app; the files cannot say it, so loading them must not undo it.
+      const onlyHere = {
+        runner: { kind: 'machine' as const, machineId: 'host' },
+        requiredSecrets: []
+      }
+      const { steps } = await context.workflows.get(owner, 'bugfix')
+      await context.workflows.save(owner, { name: 'bugfix', steps, ...onlyHere })
+      await bugfix('  - { id: approve, kind: person }\n  - { id: fix, role: worker }\n')
+      const gated = await createTicket('bugfix')
+      await reaches(gated.id, 'needs-approval')
+      expect(started).toBe(0)
+      expect(await saved()).toEqual({ steps: ['approve', 'fix'], ...onlyHere })
+
+      await bugfix('  - { id: fix, role: nobody }\n')
+      const broken = await createTicket('bugfix')
+      await reaches(broken.id, 'needs-owner')
+      expect((await context.tickets.get(owner, broken.id)).reason).toContain('nobody')
+      expect(started).toBe(0)
+    } finally {
+      await rm(org, { recursive: true, force: true })
+    }
+  })
+
   it('claims nothing while the machine is out of room, and resumes after', async () => {
     hostOptions.minFreeDiskBytes = Number.MAX_SAFE_INTEGER
     const ticket = await createTicket()
