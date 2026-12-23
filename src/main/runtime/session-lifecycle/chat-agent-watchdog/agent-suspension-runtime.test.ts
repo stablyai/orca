@@ -203,7 +203,19 @@ it('keeps the agent suspended while another program runs in front', async () => 
 
 // `kill -KILL %1`: the hook server's probe at the kill's mark proves the stopped agent gone.
 it('ends the suspension once the stopped agent is proven gone after a later command', async () => {
-  const { host, handle } = await terminalViewPane()
+  const agentRow: AgentStatusIpcPayload = {
+    paneKey: makePaneKey('tab-1', LEAF),
+    tabId: 'tab-1',
+    worktreeId: 'repo::/wt',
+    connectionId: null,
+    state: 'working',
+    prompt: '',
+    agentType: 'claude',
+    receivedAt: 1,
+    stateStartedAt: 1,
+    providerSession: { key: 'session_id', id: 'session-1' }
+  }
+  const { host, handle } = await terminalViewPane([agentRow])
   foregroundOf(host, { name: 'bash', shell: true })
   await stopAgent(host, handle)
   const paneKey = makePaneKey('tab-1', LEAF)
@@ -215,6 +227,11 @@ it('ends the suspension once the stopped agent is proven gone after a later comm
   // Another agent run meanwhile ended: its proof names its own process, which the stopped one never reported.
   host.observeWorkerAgentExit(paneKey, { pid: 4242, platform: 'linux', startTime: 'other-agent' })
   expect((await host.getTerminalAgentStatus(handle)).suspended).toBe(true)
+  // Where no host names a process, the ended row's other conversation tells another agent's end.
+  agentRow.providerSession = { key: 'session_id', id: 'other-conversation' }
+  host.observeWorkerAgentExit(paneKey)
+  expect((await host.getTerminalAgentStatus(handle)).suspended).toBe(true)
+  agentRow.providerSession = { key: 'session_id', id: 'session-1' }
   host.observeWorkerAgentExit(paneKey)
   expect((await host.getTerminalAgentStatus(handle)).suspended).toBeUndefined()
   await expect(host.restartPaneAgentOnHost(handle, resume)).resolves.not.toEqual({
@@ -330,8 +347,8 @@ it.skipIf(process.platform === 'win32')(
   }
 )
 
-// Stopped before its hooks named its process, then `fg` and stopped again naming it: one job, whose proven exit
-// ends the stop. Only Linux orders a start against the stop; elsewhere both holds stay until the terminal exits.
+// Stopped before its hooks named its process, then `fg` and stopped again naming it in the same conversation: one
+// job, whose proven exit ends the stop. Only Linux orders a start against the stop; elsewhere both holds stay.
 it.skipIf(process.platform !== 'linux')(
   'ends the stop when an agent first stopped without its process exits after naming it',
   async () => {
@@ -346,7 +363,8 @@ it.skipIf(process.platform !== 'linux')(
       prompt: '',
       agentType: 'claude',
       receivedAt: 1,
-      stateStartedAt: 1
+      stateStartedAt: 1,
+      providerSession: { key: 'session_id', id: 'session-1' }
     }
     const { host, handle } = await terminalViewPane([liveAgentRow], () => reported)
     // Starts count in hundredths: a stop within the start's own tick cannot be ordered after it.
@@ -436,10 +454,10 @@ it.skipIf(process.platform !== 'linux')(
   }
 )
 
-// A second agent of the type, started in the background before the first stops, then brought in front: its own
-// conversation keeps its stop apart from the first one's, which predates its process.
+// A second agent of the type, started in the background before the first stops, then brought in front: with no
+// conversation naming both, start order alone does not make its stop the first one's.
 it.skipIf(process.platform !== 'linux')(
-  'keeps the earlier stop when an agent started before it names another conversation, stops and exits',
+  'keeps the earlier stop when an agent started before it stops and exits with no conversation named',
   async () => {
     let reported: AgentProcessIdentity | null = null
     const liveAgentRow: AgentStatusIpcPayload = {
@@ -451,8 +469,7 @@ it.skipIf(process.platform !== 'linux')(
       prompt: '',
       agentType: 'claude',
       receivedAt: 1,
-      stateStartedAt: 1,
-      providerSession: { key: 'session_id', id: 'first-conversation' }
+      stateStartedAt: 1
     }
     const { host, handle } = await terminalViewPane([liveAgentRow], () => reported)
     const earlier = await stoppedAgentProcess()
@@ -460,7 +477,6 @@ it.skipIf(process.platform !== 'linux')(
       expect(agentProcessStartedBefore(earlier.identity, stopMomentNow())).toBe(true)
     )
     await stopAgent(host, handle)
-    liveAgentRow.providerSession = { key: 'session_id', id: 'second-conversation' }
     reported = earlier.identity
     host.onPtyData(PTY, '\x1b]133;C\x07', 3)
     host.onPtyData(PTY, '\x1b]133;D;148\x07', 4)

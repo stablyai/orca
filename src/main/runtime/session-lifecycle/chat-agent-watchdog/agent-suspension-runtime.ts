@@ -77,7 +77,8 @@ export abstract class OrcaRuntimeWithAgentSuspension extends OrcaRuntimeWithWind
     super.onShellCommandFinished(ptyId, exitCode, markedAt)
     if (agent && isChatAgentSuspension(exitCode)) {
       const stopped = { ...agent, stoppedAt: markedAt }
-      // The same job stopped again (`fg`, then Ctrl+Z before any read) replaces its own record.
+      // The same job stopped again (`fg`, then Ctrl+Z before any read), proven by process or conversation, replaces
+      // its own record.
       const others = this.stoppedJobs(ptyId).filter((job) => !isSameJob(job, stopped))
       this.suspendedAgents.set(ptyId, [...others, stopped])
     }
@@ -102,9 +103,10 @@ export abstract class OrcaRuntimeWithAgentSuspension extends OrcaRuntimeWithWind
 
   /** The hook server proved the pane's agent gone: its process, probed again at a later mark (`kill %1`), or the
    *  shell alone. Where no host can prove it (SSH, WSL) the stop's own mark stands as an exit, so only a command
-   *  started since then lets the proof end the stop. A proof naming a local process is another agent's end for a
-   *  stopped job that had none. */
+   *  started since then lets the proof end the stop. A proof naming a local process, or a conversation other than
+   *  the one a stopped job named, is another agent's end for a stopped job that had no process. */
   override observeWorkerAgentExit(paneKey: string, endedProcess?: AgentProcessIdentity): void {
+    const endedSession = this.paneConversation(paneKey)
     super.observeWorkerAgentExit(paneKey, endedProcess)
     const handle = this.getTerminalHandleForPaneKey(paneKey)
     const ptyId = handle ? this.resolveLeafForHandle(handle)?.ptyId : undefined
@@ -118,8 +120,14 @@ export abstract class OrcaRuntimeWithAgentSuspension extends OrcaRuntimeWithWind
     if (endedProcess) {
       return
     }
-    for (const job of jobs.filter((stopped) => !stopped.process && stopped.commandSince)) {
-      this.endStoppedJob(ptyId, job, 'exited')
+    for (const job of jobs) {
+      if (
+        !job.process &&
+        job.commandSince &&
+        !(job.sessionId && endedSession && job.sessionId !== endedSession)
+      ) {
+        this.endStoppedJob(ptyId, job, 'exited')
+      }
     }
   }
 
@@ -263,21 +271,29 @@ export abstract class OrcaRuntimeWithAgentSuspension extends OrcaRuntimeWithWind
     const process = paneKey ? (this.readHookAgentProcess?.(paneKey) ?? null) : null
     return { agent, process, sessionId: row?.providerSession?.id ?? null, commandSince: false }
   }
+
+  /** The conversation the pane's agent row names, live or kept for its resume. */
+  private paneConversation(paneKey: string): string | null {
+    return (
+      this.getAgentStatusRowsForPane(paneKey).find((row) => isTuiAgent(row.agentType))
+        ?.providerSession?.id ?? null
+    )
+  }
 }
 
 /** Its own process tells a job apart. An earlier record without one is the same agent stopped again, which may
- *  now name its process, only if that process already ran when it stopped: a later one is another job. Two named
- *  conversations that differ are two jobs, even when the later process started first (`claude &`). */
+ *  now name its process, only when both name one conversation and that process already ran when it stopped. Start
+ *  order alone proves nothing (`claude &` started first), and without that proof both holds stay: a stale one
+ *  refuses a Resume, a lost one lets it run a stopped agent twice. */
 function isSameJob(earlier: StoppedAgent, later: StoppedAgent): boolean {
   if (earlier.process && later.process) {
     return isSameAgentProcess(earlier.process, later.process)
   }
-  if (earlier.sessionId && later.sessionId && earlier.sessionId !== later.sessionId) {
-    return false
-  }
   return (
     !earlier.process &&
     earlier.agent === later.agent &&
+    earlier.sessionId !== null &&
+    earlier.sessionId === later.sessionId &&
     (!later.process || agentProcessStartedBefore(later.process, earlier.stoppedAt))
   )
 }
