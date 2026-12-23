@@ -201,6 +201,11 @@ export function useTaskListCache(view: TaskListView) {
     },
     [queryClient]
   )
+  const isListShown = useCallback(
+    (params: HostQueryParams | null): boolean =>
+      params !== null && shownListRef.current === hashKey(taskListKey(hostId, params)),
+    [hostId]
+  )
   return {
     revalidating,
     rowsReadAt,
@@ -209,6 +214,7 @@ export function useTaskListCache(view: TaskListView) {
     settle,
     clearShown,
     cancelRead,
-    rememberPageCount
+    rememberPageCount,
+    isListShown
   }
 }

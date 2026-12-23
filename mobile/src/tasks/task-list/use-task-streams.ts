@@ -10,6 +10,7 @@ import type { TasksWslWake } from './github-work-item-list-fetch'
 import { planStreamReads } from './task-stream-batch-read'
 import { readSingleTaskStream } from './task-stream-single-read'
 import { useTaskStreamCacheSync } from './task-stream-cache-sync'
+import { githubQueryStateBucket, type HostedTaskStateBucket } from './task-stream-state-match'
 import { useStreamFailures } from './task-stream-failures'
 import { useTabSettled } from './use-tab-settled'
 import { useTaskSources } from './use-task-sources'
@@ -113,8 +114,19 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
     inputsRef.current = inputs
   })
   const [inFlight] = useState(() => new WeakMap<RpcClient, Map<string, Promise<string>>>())
+  const activeListState: HostedTaskStateBucket | null =
+    tasksView !== 'for-you' &&
+    tasksView !== 'board' &&
+    model.provider === 'github' &&
+    model.githubMode === 'items'
+      ? githubQueryStateBucket(appliedQuery)
+      : null
+  const activeListStateRef = useRef<HostedTaskStateBucket | null>(activeListState)
+  useLayoutEffect(() => {
+    activeListStateRef.current = activeListState
+  }, [activeListState])
   const { getStreamInvalidationEpoch, invalidateTaskStreams, patchTaskItems } =
-    useTaskStreamCacheSync(queryClient, hostId, clientRef, inFlight, setItems)
+    useTaskStreamCacheSync(queryClient, hostId, clientRef, inFlight, setItems, activeListStateRef)
 
   /** Reads one stream; resolves to what went wrong, or nothing. */
   const readStream = useCallback(
