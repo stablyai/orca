@@ -98,22 +98,27 @@ export function isWorkspaceHiddenBySidebarFilters(
   const folderScope = parseWorkspaceKey(workspaceId)
   if (folderScope?.type === 'folder') {
     // Folder rows answer only the status and other-client switches, as in the sidebar.
-    const folder = deps.store
-      .getFolderWorkspaces?.()
-      .find((item) => item.id === folderScope.folderWorkspaceId)
+    const folders =
+      deps.store
+        .getFolderWorkspaces?.()
+        .filter((item) => item.id === folderScope.folderWorkspaceId) ?? []
     return (
-      folder !== undefined &&
-      (isStatusHidden(folder) ||
-        (hideOtherClients &&
-          isWorkspaceOwnedBySomeoneElse(folder, EMPTY_PAIRED_DEVICE_IDS_BY_ENVIRONMENT)))
+      folders.length > 0 &&
+      folders.every(
+        (folder) =>
+          isStatusHidden(folder) ||
+          (hideOtherClients &&
+            isWorkspaceOwnedBySomeoneElse(folder, EMPTY_PAIRED_DEVICE_IDS_BY_ENVIRONMENT))
+      )
     )
   }
   const lineage = Object.values(deps.store.getAllWorktreeLineage?.() ?? {})
+  // A push names no host, so same-id rows on other hosts count too: hidden only when every one is.
   const rowStatusHidden = (id: string): boolean => {
-    const listed = deps.resolvedWorktrees?.find((worktree) => worktree.id === id)
+    const listed = deps.resolvedWorktrees?.filter((worktree) => worktree.id === id) ?? []
     const meta = deps.store.getWorktreeMeta(id)
-    const row = listed ?? meta
-    return row !== undefined && isStatusHidden(row)
+    const rows = listed.length > 0 ? listed : meta ? [meta] : []
+    return rows.length > 0 && rows.every(isStatusHidden)
   }
   const isRowHidden = (id: string): boolean => {
     const listed = deps.resolvedWorktrees?.find((worktree) => worktree.id === id)
