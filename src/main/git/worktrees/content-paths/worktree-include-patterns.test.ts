@@ -96,5 +96,6 @@ it('never copies a folder that holds another worktree', async () => {
   // Junctions need no privilege on Windows, and a copy would follow either kind of link.
   symlinkSync(join(repo, '.agent/worktrees/one'), join(repo, 'one.log'), 'junction')
   symlinkSync(join(repo, 'node_modules'), join(repo, 'dangling.log'), 'junction')
+  expect(await resolveLines('.agent/settings.json', '.agent*')).toEqual(['.agent/settings.json'])
   expect(await resolveLines('*.log')).toEqual(['dangling.log', 'debug.log', 'keep-out.log'])
 })

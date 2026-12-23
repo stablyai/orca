@@ -1,4 +1,4 @@
-import { realpath } from 'node:fs/promises'
+import { readdir, realpath } from 'node:fs/promises'
 import { isAbsolute, join, relative, sep } from 'node:path'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import { listLinkedWorktreePaths } from '../../../../shared/git/worktrees/git-worktree-admin'
@@ -12,7 +12,7 @@ import { supportsGitHookRun } from '../creation/git-hook-run-support'
 const LIST_TIMEOUT_MS = 30_000
 // Windows caps a whole command line at 32,767 characters.
 const MAX_ARGUMENT_CHARS = 24_000
-const REALPATH_CONCURRENCY = 32
+const PATH_CONCURRENCY = 32
 const NODE_MODULES = 'node_modules'
 
 type IgnoredEntry = { path: string; isDirectory: boolean }
@@ -100,6 +100,33 @@ function intersect(
   ]
 }
 
+/** The copier skips a folder that already exists, so one holding a literal entry is listed by its contents. */
+async function expandAroundLiterals(
+  repoPath: string,
+  entry: IgnoredEntry,
+  literals: ReadonlySet<string>
+): Promise<IgnoredEntry[]> {
+  if (literals.has(entry.path)) {
+    return []
+  }
+  if (!entry.isDirectory || ![...literals].some((path) => path.startsWith(`${entry.path}/`))) {
+    return [entry]
+  }
+  const children = await readdir(join(repoPath, entry.path), { withFileTypes: true }).catch(
+    () => []
+  )
+  const expanded = await Promise.all(
+    children.map((child) =>
+      expandAroundLiterals(
+        repoPath,
+        { path: `${entry.path}/${child.name}`, isDirectory: child.isDirectory() },
+        literals
+      )
+    )
+  )
+  return expanded.flat()
+}
+
 function isInside(folder: string, path: string): boolean {
   const fromFolder = relative(folder, path)
   return fromFolder !== '..' && !fromFolder.startsWith(`..${sep}`) && !isAbsolute(fromFolder)
@@ -114,7 +141,7 @@ async function withoutLinkedWorktrees(
   const worktrees = await Promise.all(
     (await listLinkedWorktreePaths(repoPath)).map((path) => realpath(path).catch(() => path))
   )
-  const allowed = await mapWithConcurrency(entries, REALPATH_CONCURRENCY, async (entry) => {
+  const allowed = await mapWithConcurrency(entries, PATH_CONCURRENCY, async (entry) => {
     const path = join(root, entry.path)
     // Copies follow a top-level link, so its target counts; the repo itself is a checkout too.
     const target = await realpath(path).catch(() => path)
@@ -129,10 +156,11 @@ async function withoutLinkedWorktrees(
   return entries.filter((_, index) => allowed[index])
 }
 
-/** Gitignored paths matching .gitignore-style patterns; git does the matching so the rules are exactly its own. */
+/** Gitignored paths matching .gitignore-style patterns, minus the literal entries; git does the matching so the rules are exactly its own. */
 export async function findWorktreeIncludePatternPaths(
   repoPath: string,
   patterns: readonly string[],
+  literalPaths: readonly string[] = [],
   options: GitRuntimeOptions = {}
 ): Promise<string[]> {
   const excludeArgs = patterns.map((pattern) => `--exclude=${pattern}`)
@@ -158,7 +186,9 @@ export async function findWorktreeIncludePatternPaths(
       )
     )
   }
-  return (await withoutLinkedWorktrees(repoPath, intersect(matches, ignored))).map(
-    (entry) => entry.path
+  const literals = new Set(literalPaths)
+  const entries = await mapWithConcurrency(intersect(matches, ignored), PATH_CONCURRENCY, (entry) =>
+    expandAroundLiterals(repoPath, entry, literals)
   )
+  return (await withoutLinkedWorktrees(repoPath, entries.flat())).map((entry) => entry.path)
 }

@@ -1,4 +1,4 @@
-import { lstat, readdir, readFile } from 'node:fs/promises'
+import { lstat, readFile } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import { checkIgnoredPaths } from '../../source-control/ignores/check-ignored-paths'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
@@ -113,13 +113,14 @@ async function resolveLiterals(
 async function resolvePatterns(
   repoPath: string,
   patterns: string[],
+  literalPaths: string[],
   options: GitRuntimeOptions
 ): Promise<string[]> {
   if (!patterns.some((pattern) => !pattern.startsWith('!'))) {
     return []
   }
   try {
-    const matches = await findWorktreeIncludePatternPaths(repoPath, patterns, options)
+    const matches = await findWorktreeIncludePatternPaths(repoPath, patterns, literalPaths, options)
     const copyable = matches
       // The copier trims names, which would point it at a different file.
       .filter((path) => isSafeIncludePath(path) && path === path.trim())
@@ -137,25 +138,6 @@ async function resolvePatterns(
   }
 }
 
-/** The copier skips a folder that already exists, so one holding a literal entry is listed by its contents. */
-async function expandAroundLiterals(
-  repoPath: string,
-  path: string,
-  literals: ReadonlySet<string>
-): Promise<string[]> {
-  if (literals.has(path)) {
-    return []
-  }
-  if (![...literals].some((literal) => literal.startsWith(`${path}/`))) {
-    return [path]
-  }
-  const children = await readdir(join(repoPath, path))
-  const expanded = await Promise.all(
-    children.sort().map((name) => expandAroundLiterals(repoPath, `${path}/${name}`, literals))
-  )
-  return expanded.flat()
-}
-
 /** Copy only existing, gitignored paths; failures return [] so inclusion cannot block creation. */
 export async function resolveWorktreeIncludePaths(
   repoPath: string,
@@ -168,21 +150,10 @@ export async function resolveWorktreeIncludePaths(
     }
 
     const { literals, patterns } = parseWorktreeIncludeFile(content)
-    const [literalPaths, patternPaths] = await Promise.all([
-      resolveLiterals(repoPath, literals, options),
-      resolvePatterns(repoPath, patterns, options)
-    ])
+    const literalPaths = await resolveLiterals(repoPath, literals, options)
+    const patternPaths = await resolvePatterns(repoPath, patterns, literalPaths, options)
     // Literal entries go first so a broad pattern cannot use up their copy budget.
-    if (literalPaths.length === 0) {
-      return patternPaths
-    }
-    const literalSet = new Set(literalPaths)
-    const expanded = await mapWithConcurrency(
-      patternPaths,
-      WORKTREE_INCLUDE_PATH_STAT_CONCURRENCY,
-      (path) => expandAroundLiterals(repoPath, path, literalSet)
-    )
-    return [...literalPaths, ...expanded.flat()]
+    return [...literalPaths, ...patternPaths]
   } catch (error) {
     console.warn(`[worktree-include] Failed to resolve ${WORKTREE_INCLUDE_FILE} paths:`, error)
     return []
