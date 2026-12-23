@@ -5,7 +5,7 @@ import {
   trimZeroOverlapFormulaEndpoints
 } from '../../../markdown/markdown-math-selection'
 import {
-  rangeEntersListItem,
+  selectedTextEntersListItem,
   type SelectionTextOptions
 } from '../../../markdown/selection-list-markers'
 import {
@@ -14,6 +14,7 @@ import {
 } from './selection-boundary-overshoot'
 import {
   boundedRangeInRoot,
+  clampRangeTo,
   selectedTextEdges,
   selectionContentBelongsToRoot
 } from './selection-edge-walker'
@@ -92,7 +93,8 @@ export function nativeChatSelectionText(
   const secrets = range
     ? [...root.querySelectorAll(SECRET_SELECTOR)].filter((node) => range.intersectsNode(node))
     : []
-  if (range && secrets.length > 0) {
+  // The selection's own text has no list markers; CSS draws them.
+  if (range && (options.listMarkers || secrets.length > 0)) {
     const bounded = root.contains(range.commonAncestorContainer)
       ? range
       : (boundedRangeInRoot(range, root) ?? range)
@@ -101,7 +103,7 @@ export function nativeChatSelectionText(
   if (!range) {
     return selection.toString()
   }
-  const math = readMathSelectionText(selection, root, options)
+  const math = readMathSelectionText(selection, root)
   if (math !== null) {
     return math
   }
@@ -116,14 +118,7 @@ export function nativeChatSelectionText(
     const bounded = root.contains(trimmed.commonAncestorContainer)
       ? trimmed
       : (boundedRangeInRoot(trimmed, root) ?? trimmed)
-    return serializeVisibleRangeText(bounded, root, options)
-  }
-  // The selection's own text has no list markers; CSS draws them.
-  if (options.listMarkers && rangeEntersListItem(range)) {
-    const bounded = root.contains(range.commonAncestorContainer)
-      ? range
-      : (boundedRangeInRoot(range, root) ?? range)
-    return serializeVisibleRangeText(bounded, root, options)
+    return serializeVisibleRangeText(bounded, root)
   }
   const raw = selection.toString()
   return trimmedOvershootSelectionText(selection, root, raw) ?? raw
@@ -231,16 +226,39 @@ export function readNativeChatQuotableSelection(
     return null
   }
   const range = selection.getRangeAt(0)
-  if (!root.contains(range.commonAncestorContainer)) {
+  if (!root.contains(range.startContainer)) {
     return null
   }
   const edges = selectedTextEdges(range)
   const source = edges?.first.parentElement?.closest(QUOTE_SOURCE_SELECTOR)
-  if (!edges || !source || !source.contains(edges.last)) {
+  if (!edges || !source || !root.contains(source)) {
     return null
   }
-  const text = nativeChatSelectionText(selection, root, { listMarkers: true }).trim()
-  return text === '' ? null : { text, range }
+  if (!source.contains(edges.last)) {
+    if (reachesAnotherReply(source, edges.last)) {
+      return null
+    }
+  } else if (root.contains(range.commonAncestorContainer)) {
+    const text = nativeChatSelectionText(selection, root, {
+      listMarkers: selectedTextEntersListItem(edges)
+    }).trim()
+    return text === '' ? null : { text, range }
+  }
+  const clamped = clampRangeTo(range, source)
+  const text = serializeVisibleRangeText(clamped, source, {
+    listMarkers: selectedTextEntersListItem(selectedTextEdges(clamped))
+  }).trim()
+  return text === '' ? null : { text, range: clamped }
+}
+
+/** Clamping a selection that ends in or crosses another reply would drop reply text the user selected. */
+function reachesAnotherReply(source: Element, lastSelected: Text): boolean {
+  const replies = [...source.ownerDocument.querySelectorAll(QUOTE_SOURCE_SELECTOR)]
+  const next = replies[replies.indexOf(source) + 1]
+  return (
+    next !== undefined &&
+    (next.compareDocumentPosition(lastSelected) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+  )
 }
 
 export function formatNativeChatQuote(text: string): string {
@@ -255,20 +273,16 @@ export function appendNativeChatQuote(draft: string, quote: string): string {
   return kept === '' ? quote : `${kept}\n\n${quote}`
 }
 
-function readMathSelectionText(
-  selection: Selection,
-  root: Element,
-  options: SelectionTextOptions = {}
-): string | null {
+function readMathSelectionText(selection: Selection, root: Element): string | null {
   if (selection.isCollapsed || selection.rangeCount !== 1) {
     return null
   }
   const range = selection.getRangeAt(0)
   if (root.contains(range.commonAncestorContainer)) {
-    return markdownMathSelectionText(selection, root, options)
+    return markdownMathSelectionText(selection, root)
   }
   const bounded = boundedRangeInRoot(range, root)
-  return bounded ? markdownMathRangeText(bounded, root, options) : null
+  return bounded ? markdownMathRangeText(bounded, root) : null
 }
 
 function toNativePlainClipboardText(text: string, doc: Document): string {

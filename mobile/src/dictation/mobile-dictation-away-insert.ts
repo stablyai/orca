@@ -9,7 +9,7 @@ import { insertDictationText } from './mobile-dictation-text-insertion'
 
 // Where a dictation's words go when its screen is gone or behind another: the chat's draft, or the terminal's input.
 export type MobileDictationAwayTarget =
-  | { readonly field: 'chat'; readonly scope: string }
+  | { readonly field: 'chat'; readonly scope: string; readonly question?: string | null }
   | { readonly field: 'live'; readonly handle: string }
   | null
 
@@ -25,7 +25,8 @@ export async function insertMobileDictationAway(
   if (target?.field === 'chat') {
     editMobileNativeChatDraft(
       target.scope,
-      (current) => insertDictationText(current, text, null).text
+      (current) => insertDictationText(current, text, null).text,
+      target.question ?? null
     )
     return true
   }

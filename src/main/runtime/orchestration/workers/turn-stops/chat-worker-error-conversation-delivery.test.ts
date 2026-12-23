@@ -142,6 +142,7 @@ async function endTurn(link: ExternalConversationLink, opener: AgentJournalMessa
     workLinks: async () => [],
     promptsAudience: () => true,
     turnOpener: () => null,
+    asyncQuestionOpener: () => null,
     keepAdoptedTurn: () => {}
   })
   chats.news({

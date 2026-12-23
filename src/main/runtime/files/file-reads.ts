@@ -37,6 +37,7 @@ import {
 } from '../../../shared/file-preview/file-preview-kind'
 import { detectImageFileSignature } from '../../../shared/file-content/image-file-signature'
 import { resolveRuntimeAuthorizedPath } from './chat-scratch-file-root'
+import { isTaskFolderLinkedDocument } from './task-folder-linked-document'
 import { resolveRuntimeReadAuthorizedPath } from './runtime-read-authorized-path'
 import {
   NodeFileReadTooLargeError,
@@ -186,16 +187,18 @@ export class RuntimeFileReads {
     )
     const implicitRoot = implicitRootRelativePath === null ? null : authorityRoots[0]
     const authorizedRoots = authorityRoots.slice(implicitRoot === null ? 0 : 1)
-    return {
-      target: {
-        boundaryPath: boundary.path,
-        entryPath: entry.path,
-        implicitRootPath: implicitRoot?.path ?? null,
-        authorizedRootPaths: authorizedRoots.map((root) => root.path),
-        targetPath: target.path
-      },
-      provider: requireRuntimeFileProvider(target, this.host)
+    const request: DocPreviewFileTarget = {
+      boundaryPath: boundary.path,
+      entryPath: entry.path,
+      implicitRootPath: implicitRoot?.path ?? null,
+      authorizedRootPaths: authorizedRoots.map((root) => root.path),
+      targetPath: target.path
     }
+    if (boundary.worktree.taskFolderRoot) {
+      request.allowLinkedDocument = (entry, asset) =>
+        isTaskFolderLinkedDocument(boundary, this.host.requireStore(), request, entry, asset)
+    }
+    return { target: request, provider: requireRuntimeFileProvider(target, this.host) }
   }
 
   async readFileExplorerChunk(

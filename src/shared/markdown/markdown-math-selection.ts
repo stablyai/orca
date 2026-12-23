@@ -5,6 +5,7 @@ import {
   isClosedDetails,
   isHiddenLeaf,
   isOwnSubtreeHidden,
+  isSelectableElement,
   type StyleCaches
 } from '../native-chat/input/quotes/selection-dom-visibility'
 import {
@@ -14,7 +15,9 @@ import {
   trimZeroOverlapFormulaEndpoints
 } from './markdown-math-overlap'
 import {
+  createListMarkerState,
   enterListItem,
+  takeListItemText,
   type ListMarkerState,
   type SelectionTextOptions
 } from './selection-list-markers'
@@ -23,24 +26,16 @@ export { trimZeroOverlapFormulaEndpoints }
 
 /** A selection's text with each `[data-math-source]` formula as its TeX, not KaTeX's duplicated
  *  visual and MathML text; null when the selection holds no formula. Desktop and mobile chat copy it. */
-export function markdownMathSelectionText(
-  selection: Selection,
-  root: Element,
-  options: SelectionTextOptions = {}
-): string | null {
+export function markdownMathSelectionText(selection: Selection, root: Element): string | null {
   if (selection.isCollapsed || selection.rangeCount !== 1) {
     return null
   }
-  return markdownMathRangeText(selection.getRangeAt(0), root, options)
+  return markdownMathRangeText(selection.getRangeAt(0), root)
 }
 
 /** Range-level entry point for callers that already bounded an overshoot range without mutating `Selection`. */
-export function markdownMathRangeText(
-  sourceRange: Range,
-  root: Element,
-  options: SelectionTextOptions = {}
-): string | null {
-  return serializeSelectionRange(sourceRange, root, true, options)
+export function markdownMathRangeText(sourceRange: Range, root: Element): string | null {
+  return serializeSelectionRange(sourceRange, root, true)
 }
 
 /** Serializes a DOM range's visible text, preserving block separators, `<pre>` newlines, and formula TeX while skipping hidden/secret/select-none subtrees. */
@@ -56,7 +51,7 @@ function serializeSelectionRange(
   sourceRange: Range,
   root: Element,
   requireFormula: boolean,
-  options: SelectionTextOptions
+  options: SelectionTextOptions = {}
 ): string | null {
   if (sourceRange.collapsed) {
     return null
@@ -147,10 +142,9 @@ function serializeRangeWithFormulas(
     space: false,
     admittedFormulas: new Set(formulas),
     caches,
-    listMarkers: options.listMarkers === true,
-    listIndent: '',
-    pendingMarker: ''
+    ...createListMarkerState(options)
   }
+  enterListItem(container, out)
   if (isClosedDetails(container)) {
     const summary = firstDirectSummary(container, caches)
     if (summary && range.intersectsNode(summary)) {
@@ -228,7 +222,12 @@ function appendSelectionText(
 ): void {
   if (node instanceof Text) {
     const parent = node.parentElement
-    if (parent && (isClosedDetails(parent) || isHiddenLeaf(parent, out.caches))) {
+    if (
+      parent &&
+      (isClosedDetails(parent) ||
+        isHiddenLeaf(parent, out.caches) ||
+        !isSelectableElement(parent, out.caches))
+    ) {
       return
     }
     const end = node === range.endContainer ? range.endOffset : undefined
@@ -305,17 +304,18 @@ function appendText(out: SelectionText, value: string): void {
   if (!value) {
     return
   }
+  let startsLine = out.lastChar === '\n'
   if (out.lastChar) {
     // A line already ended by a br or preserved newline needs one newline fewer.
-    const lineBreaks = out.lineBreaks - (out.lastChar === '\n' ? 1 : 0)
+    const lineBreaks = out.lineBreaks - (startsLine ? 1 : 0)
     if (lineBreaks > 0) {
       out.parts.push('\n'.repeat(lineBreaks))
+      startsLine = true
     } else if (out.space && out.lastChar !== '\t' && out.lastChar !== '\n') {
       out.parts.push(' ')
     }
   }
-  out.parts.push(out.pendingMarker, value)
-  out.pendingMarker = ''
+  out.parts.push(takeListItemText(value, startsLine, out))
   out.lastChar = value.slice(-1)
   out.lineBreaks = 0
   out.space = false

@@ -1,8 +1,8 @@
 import { createReadOwnerTransport } from './structured-agent-session-read-owner-transport'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { withDocumentSavesOnly } from './document-viewer-visibility'
 import { createStructuredAgentSessionPRLinkObserver } from './structured-agent-session-pr-link-observer'
 import { createReadOwnerCommandCredit } from './structured-agent-session-read-owner-command-credit'
+import { createReadOwnerReplyTextInterest } from './structured-agent-session-reply-text-interest'
 
 import { createStructuredAgentSessionReadActivity } from './structured-agent-session-read-activity'
 import { createStructuredAgentSessionOlderPageLoader } from './structured-agent-session-older-page-loader'
@@ -14,18 +14,21 @@ import { NATIVE_CHAT_INITIAL_LIMIT } from '../../../viewport/history/native-chat
 import { hasExcessStructuredAgentSessionHistory } from '../../../../../../../shared/agent-session/view/live-read/structured-agent-session-history-retention'
 import type {
   StructuredAgentSessionReadOwner,
-  StructuredAgentSessionReadEffects
+  StructuredAgentSessionReadEffects,
+  StructuredAgentSessionReadSnapshot
 } from './structured-agent-session-read-owner-contract'
 import {
   createStructuredReadOwnerForwarder,
   enforceParkedReleasedReadOwnerLimit,
   forgetStructuredReadOwner
 } from './structured-agent-session-read-owner-registry'
+import { buildCompactWarmReadSnapshot } from './structured-agent-session-warm-snapshot'
 
 export function createReadOwner(
   key: string,
   sessionId: string,
-  target: RuntimeClientTarget | null
+  target: RuntimeClientTarget | null,
+  initialSnapshot?: StructuredAgentSessionReadSnapshot
 ): StructuredAgentSessionReadOwner {
   const activations = new Map<symbol, StructuredAgentSessionReadEffects>()
   const listeners = new Set<() => void>()
@@ -33,16 +36,18 @@ export function createReadOwner(
   const historyReaders = new Set<symbol>()
   let disposed = false
   let parked = false
+  let preserveInitialPage = initialSnapshot?.preserveInitialPage ?? false
   // Only a chat a transcript showed is worth keeping for a fast reopen; prompt and tool-step readers aren't.
-  let shownAsTranscript = false
+  let shownAsTranscript = initialSnapshot?.state.epoch !== null && initialSnapshot !== undefined
   const emit = (): void => listeners.forEach((listener) => listener())
   const store = createStructuredAgentSessionReadSnapshotStore({
     emit,
     observeActivity: (state) => activity.observe(state),
-    canTrim: () => !disposed && !parked && historyReaders.size === 0
+    canTrim: () => !disposed && !parked && historyReaders.size === 0,
+    initialSnapshot
   })
   const { getWorkingSnapshot, trimUnusedHistory } = store
-  const { beginStaging, releaseStaging, apply } = createReadOwnerStaging({
+  const { beginStaging, releaseStaging, apply, waitForStaging } = createReadOwnerStaging({
     sessionId,
     store,
     flushPending: () => transport.flushPending()
@@ -52,40 +57,22 @@ export function createReadOwner(
     () => getWorkingSnapshot().state,
     () => deleteIfUnused()
   )
-  const observePRLinks = target
-    ? createStructuredAgentSessionPRLinkObserver(sessionId, target)
-    : () => {}
-
   const commandCredit = createReadOwnerCommandCredit(store.markStale)
   const transport = createReadOwnerTransport(target, sessionId, {
     getSnapshot: getWorkingSnapshot,
-    getReplyText: () => replyText,
+    getReplyTextInterest: () => replyTextInterest,
     apply,
+    waitForStaging,
     setProviderSession: store.setProviderSession,
     commandListeners,
-    observePRLinks,
+    observePRLinks: target
+      ? createStructuredAgentSessionPRLinkObserver(sessionId, target)
+      : () => {},
     commandCredit,
     invalidateOlderPages: store.invalidateOlderPages
   })
   // Tool-step and prompt readers share the read but draw no reply text, so they take no live text.
-  const replyTextListeners = new Set<() => void>()
-  const replyTextRefreshListeners = new Set<() => void>()
-  const watchSet = (set: Set<() => void>) => (fn: () => void) => {
-    set.add(fn)
-    return () => set.delete(fn)
-  }
-  const replyTextShown = (): boolean =>
-    [...activations.values()].some((effects) => effects.showsReplyText === true)
-  const replyText = withDocumentSavesOnly(sessionId, {
-    shown: replyTextShown,
-    subscribe: watchSet(replyTextListeners),
-    subscribeRefresh: watchSet(replyTextRefreshListeners)
-  })
-  const noteReaders = (before: boolean): void => {
-    if (replyTextShown() !== before) {
-      replyTextListeners.forEach((changed) => changed())
-    }
-  }
+  const replyTextInterest = createReadOwnerReplyTextInterest(sessionId, activations)
 
   let owner: StructuredAgentSessionReadOwner
   let retained = 0
@@ -136,8 +123,7 @@ export function createReadOwner(
     activations.clear()
     listeners.clear()
     commandListeners.clear()
-    replyTextListeners.clear()
-    replyTextRefreshListeners.clear()
+    replyTextInterest.clear()
     stopTransport()
   }
   const loadOlderLocal = createStructuredAgentSessionOlderPageLoader({
@@ -152,6 +138,24 @@ export function createReadOwner(
       return () => stopped() || generation !== getWorkingSnapshot().olderHistoryGeneration
     }
   })
+  const releaseHistoryReader = (reader: symbol, keepLoaded?: boolean): void => {
+    if (!historyReaders.delete(reader)) {
+      return
+    }
+    if (keepLoaded) {
+      parked = true
+      preserveInitialPage = true
+      if (isUnused()) {
+        enforceParkedReleasedReadOwnerLimit()
+      }
+      return
+    }
+    if (isUnused()) {
+      trimUnusedHistory(NATIVE_CHAT_INITIAL_LIMIT)
+    } else if (!getWorkingSnapshot().initialHistoryAutoLoad) {
+      trimUnusedHistory()
+    }
+  }
   owner = {
     retain: () =>
       fwd.onLiveCleanup(
@@ -202,19 +206,23 @@ export function createReadOwner(
         () => {
           const token = Symbol(sessionId)
           shownAsTranscript ||= effects.showsReplyText === true
-          const before = replyTextShown()
+          const before = replyTextInterest.shown()
           activations.set(token, effects)
           if (activations.size === 1) {
             startTransport(effects)
           }
-          noteReaders(before)
+          replyTextInterest.noteReaders(before)
           if (activations.size > 1 && before && effects.showsReplyText === true && !disposed) {
-            replyTextRefreshListeners.forEach((refresh) => refresh())
+            replyTextInterest.notifyRefresh()
           }
           return () => {
-            const wasShown = replyTextShown()
+            const wasShown = replyTextInterest.shown()
             activations.delete(token)
-            noteReaders(wasShown)
+            // A failed restore returns to the end but leaves its bookmark for the next mount.
+            if (effects.showsReplyText && effects.hasReadingPosition) {
+              preserveInitialPage = effects.hasReadingPosition()
+            }
+            replyTextInterest.noteReaders(wasShown)
             if (activations.size === 0) {
               stopTransport()
               deleteIfUnused()
@@ -264,6 +272,10 @@ export function createReadOwner(
         }
       }
     },
+    createWarmSnapshot: () =>
+      !disposed && shownAsTranscript
+        ? buildCompactWarmReadSnapshot({ ...getWorkingSnapshot(), preserveInitialPage })
+        : null,
     retainHistory: () =>
       fwd.whenActive(
         () => () => {},
@@ -272,21 +284,7 @@ export function createReadOwner(
           parked = false
           const reader = Symbol('history-reader')
           historyReaders.add(reader)
-          return (keepLoaded?: boolean) => {
-            if (!historyReaders.delete(reader)) {
-              return
-            }
-            if (keepLoaded) {
-              parked = true
-              if (isUnused()) {
-                enforceParkedReleasedReadOwnerLimit()
-              }
-            } else if (isUnused()) {
-              trimUnusedHistory(NATIVE_CHAT_INITIAL_LIMIT)
-            } else if (!getWorkingSnapshot().initialHistoryAutoLoad) {
-              trimUnusedHistory()
-            }
-          }
+          return (keepLoaded?: boolean) => releaseHistoryReader(reader, keepLoaded)
         }
       ),
     subscribeCommandsChanged: (listener) =>
@@ -300,7 +298,11 @@ export function createReadOwner(
       fwd.whenActive(
         () => Promise.resolve('superseded'),
         (c) => c.loadOlder(bound),
-        () => loadOlderLocal(bound)
+        () => {
+          // Explicit history navigation must publish immediately instead of hiding pages behind catch-up staging.
+          releaseStaging(true)
+          return loadOlderLocal(bound)
+        }
       ),
     subscribe: (listener) => subscribeTo(listeners, listener, (c) => c.subscribe(listener))
   }
