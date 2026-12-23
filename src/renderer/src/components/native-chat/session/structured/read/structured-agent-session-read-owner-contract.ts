@@ -5,6 +5,11 @@ import type { AgentProviderSessionMetadata } from '../../../../../../../shared/a
 import type { NativeChatOlderPageResult } from '../../../viewport/history/native-chat-pagination'
 import type { CommandDetailAuthority } from '../../../../../../../shared/agent-session/view/live-read/command-detail-authority'
 
+export type WarmReadSnapshot = {
+  snapshot: StructuredAgentSessionReadSnapshot
+  bytes: number
+}
+
 export type StructuredAgentSessionReadSnapshot = {
   state: StructuredAgentSessionState
   loadingOlder: boolean
@@ -49,7 +54,7 @@ export type StructuredAgentSessionReadOwner = {
   /** Unparks a released owner and trims it back to the initial window. */
   trimReleasedHistory?: () => void
   /** Compact tail snapshot retained when this owner leaves the active kept set. */
-  createWarmSnapshot?: () => StructuredAgentSessionReadSnapshot | null
+  createWarmSnapshot?: () => WarmReadSnapshot | null
   subscribe: (listener: () => void) => () => void
   subscribeCommandsChanged: (listener: () => void) => () => void
   /** This reader's exact-command credit; openings are created only from it. */

@@ -15,11 +15,12 @@ import type { JournalLegacyAbsorbedSource } from './database/journal-legacy-sour
 export const JOURNAL_LEGACY_RETIREMENT = 'journal.legacy-retirement.v2'
 export const LEGACY_SOURCE_REFUSAL_POLICY = 3
 /**
- * Which inventory check a refusal saw. 2 accepts shapes earlier builds left behind; an inventory
- * or recovery refusal saved below it is proven once more, and one saved at or above it stands. A
- * separate field, not a policy bump, so earlier builds still honour this build's refusals.
+ * Which inventory check a refusal saw. 2 accepts shapes earlier builds left behind; 3 ignores
+ * obsolete `journal_set_aside` rows. An inventory or recovery refusal saved below it is proven
+ * once more, and one saved at or above it stands. A separate field, not a policy bump, so earlier
+ * builds still honour this build's refusals.
  */
-export const LEGACY_SOURCE_INVENTORY = 2
+export const LEGACY_SOURCE_INVENTORY = 3
 const RECHECKED_WITHOUT_INVENTORY: readonly LegacySourceRefusalReason[] = [
   'source-inventory',
   'source-recovery'

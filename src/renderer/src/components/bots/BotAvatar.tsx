@@ -1,4 +1,5 @@
 import { cn } from '@/lib/class-names'
+import { BotAvatarTileFrame } from './BotAvatarTileFrame'
 import type { Bot } from '../../../../shared/bot-types'
 import { useBotAvatarLook } from './bot-avatar-image'
 import type { BotOnHost } from '@/lib/bot-hosts'
@@ -131,28 +132,9 @@ export function BotAvatarTile({
   generating?: boolean
 }): React.JSX.Element {
   return (
-    <span
-      aria-hidden
-      style={style}
-      className={cn(
-        'relative flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border bg-muted text-xs font-semibold text-foreground',
-        src && 'border-0 bg-transparent',
-        className
-      )}
-    >
-      {src ? (
-        <img
-          src={src}
-          alt=""
-          decoding="async"
-          draggable={false}
-          className="size-full object-cover"
-        />
-      ) : (
-        fallback
-      )}
+    <BotAvatarTileFrame src={src} fallback={fallback} className={className} style={style}>
       {src && outfit ? <OutfitArt art={outfit} /> : null}
       {generating ? <BotPictureGeneratingVeil /> : null}
-    </span>
+    </BotAvatarTileFrame>
   )
 }

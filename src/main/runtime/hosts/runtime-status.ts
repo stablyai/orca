@@ -79,6 +79,8 @@ import { peekBrowserHostLeaseRegistry } from '../browser-host/leases/browser-hos
 import { hasActivePairedPageHost } from '../browser-host/leases/browser-host-lease-controllers'
 import { peekBrowserHostRequestRegistry } from '../browser-host/leases/browser-host-request-registry'
 import { DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY } from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
+import { sharedHostOneLinkOn } from '../../bots/team-share/shared-host-one-link-switch'
+import { RELAY_LINK_LANES_CAPABILITY } from '../../../shared/remote-runtime/protocol/relay-link-lanes'
 import { darkSwitchRuntimeCapabilities } from '../construction/dark-switch-runtime-capabilities'
 import { supportsDurableTerminalPromptDelivery } from '../terminal/input/durable-terminal-prompt-delivery-support'
 import { RuntimeWorkspaceChangeEvents } from '../workspaces/catalog/runtime-workspace-change-events'
@@ -90,6 +92,17 @@ import { buildRuntimeStatusDegradations } from './runtime-status-degradations'
 export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEvents {
   private cachedCapabilitiesMask = -1
   private cachedCapabilities: NonNullable<RuntimeStatus['capabilities']> | null = null
+  private headlessServer = false
+
+  /** Set once at startup by a host with no desktop app. */
+  markHeadlessServer(): void {
+    this.headlessServer = true
+  }
+
+  /** Sharing refusals name a headless server; null keeps a desktop's device wording. */
+  publishingServerName(): string | null {
+    return this.headlessServer ? this.readMachineName() : null
+  }
 
   /** Graph readiness alone, for the small liveness probe a restarting CLI polls. */
   getGraphStatus(): RuntimeStatus['graphStatus'] {
@@ -130,6 +143,7 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
     const desktopBrowserBridge = isDesktopBrowserBridgeHostEnabled()
     const olderUnreadHost = process.env.ORCA_E2E_OLDER_UNREAD_HOST === '1'
     const mobileWebBundle = hasValidBundledMobileWebBundle()
+    const linkLanes = sharedHostOneLinkOn()
 
     const settings = this.store?.getSettings?.()
     const floatingWorkspaceEnabled = settings?.floatingTerminalEnabled === true
@@ -167,7 +181,8 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
       (clientPagesTakeAnyProfile ? 1 << 23 : 0) |
       (floatingWorkspaceEnabled ? 1 << 24 : 0) |
       (supportsEngineScreencast ? 1 << 25 : 0) |
-      (localStreamSidecar ? 1 << 26 : 0)
+      (localStreamSidecar ? 1 << 26 : 0) |
+      (linkLanes ? 1 << 30 : 0)
 
     let capabilities = this.cachedCapabilities
     if (capabilities === null || capabilitiesMask !== this.cachedCapabilitiesMask) {
@@ -227,6 +242,7 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
         ...(hasRecipeVmWaker ? [HOST_RECIPE_VM_WAKE_CAPABILITY] : []),
         ...(desktopBrowserBridge ? [DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY] : []),
         ...darkSwitchRuntimeCapabilities(),
+        ...(linkLanes ? [RELAY_LINK_LANES_CAPABILITY] : []),
         // Dev/serve installs may lack or have a partial out/mobile-web; advertise only when manifest.json validates.
         ...(mobileWebBundle ? [MOBILE_WEB_BUNDLE_CAPABILITY] : [])
       )
@@ -275,6 +291,7 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
       ...(windowsProcessStartTimeAvailable ? { windowsProcessStartTimeAvailable } : {}),
       hostPlatform: process.platform,
       machineName: this.readMachineName(),
+      ...(this.headlessServer ? { headlessServer: true as const } : {}),
       ...(peerFingerprint ? { peerFingerprint } : {}),
       terminalWindowsShell,
       ...(gitBashAvailable !== undefined ? { gitBashAvailable } : {}),

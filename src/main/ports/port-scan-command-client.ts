@@ -9,6 +9,7 @@ import {
 } from '../worker-threads/worker-thread-entry-path'
 import { WorkerThreadRequestQueue } from '../worker-threads/worker-thread-request-queue'
 import {
+  DIRECT_LINUX_PORTS,
   PORT_SCAN_COMMAND_TIMEOUT_MS,
   PortScanCommandTimeoutError,
   type DarwinPortScanOperation,
@@ -91,7 +92,7 @@ export class PortScanCommandClient {
       return { stdout: response.stdout, spawnMs: response.spawnMs }
     }
     throw response.timedOut
-      ? new PortScanCommandTimeoutError(response.error)
+      ? new PortScanCommandTimeoutError(response.error, response.retryListing)
       : new Error(response.error)
   }
 }
@@ -114,7 +115,11 @@ function defaultWorkerFactory(): Worker {
   if (!existsSync(workerPath)) {
     throw new Error(`Port scan command worker entry not found: ${workerPath}`)
   }
-  return spawnWorkerThread(workerPath, { name: 'orca-port-scan' })
+  return spawnWorkerThread(workerPath, {
+    name: 'orca-port-scan',
+    // The direct walk creates many short-lived descriptor names.
+    ...(DIRECT_LINUX_PORTS ? { resourceLimits: { maxYoungGenerationSizeMb: 1 } } : {})
+  })
 }
 
 let sharedClient: PortScanCommandClient | null = null

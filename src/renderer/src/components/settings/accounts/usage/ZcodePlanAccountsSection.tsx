@@ -1,8 +1,9 @@
+import { ZCODE_SEARCH_KEYWORDS } from '../accounts-zcode-plan-search'
+import { useRequiredField } from '@/components/ui/field-error'
 import { useState } from 'react'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { ExternalLink, Loader2, Lock, LockOpen, RefreshCw, ShieldCheck } from 'lucide-react'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
-import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import {
   ZCODE_PLAN_SITE_CONSOLE_URLS,
@@ -33,19 +34,7 @@ import { ACCOUNTS_SECTION_IDS } from '../accounts-search'
 import { AccountProvider } from '../account-provider'
 import { appStoreActions } from '@/store/actions'
 
-const SEARCH_KEYWORDS = [
-  'glm',
-  'zai',
-  'z.ai',
-  'zhipu',
-  'bigmodel',
-  'coding plan',
-  'usage',
-  'rate limit',
-  'zcode'
-]
-
-function siteLabel(site: ZcodePlanSite, t: Translate = translate): string {
+function siteLabel(site: ZcodePlanSite, t: Translate): string {
   if (site === 'bigmodel') {
     return t(
       'auto.components.settings.ZcodePlanAccountsSection.site.bigmodel',
@@ -67,12 +56,12 @@ export function ZcodePlanAccountsSection({
 }): React.JSX.Element {
   const t = useTranslate()
   const refreshZcodeRateLimits = appStoreActions.refreshZcodeRateLimits
-  const storeZcodeUsage = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.zcode)
   const hostLabel = host.label
   // This computer’s usage poll cannot describe another host’s plan.
-  const zcodeUsage = hostLabel === null ? storeZcodeUsage : null
-  const { status, access, apiKeyDraft, setApiKeyDraft, credentialBusy, saveApiKey, clearApiKey } =
-    useZcodePlanCredentials(zcodeUsage?.updatedAt, host.owner)
+  const zcodeUsage = useAppStoreKey('rateLimits', (r) => (hostLabel === null ? r.zcode : null))
+  const credentials = useZcodePlanCredentials(zcodeUsage?.updatedAt, host.owner)
+  const { status, access, apiKeyDraft, credentialBusy } = credentials
+  const apiKeyField = useRequiredField(apiKeyDraft)
   const [refreshing, setRefreshing] = useState(false)
   const now = useNow(60_000)
 
@@ -278,7 +267,7 @@ export function ZcodePlanAccountsSection({
           'auto.components.settings.ZcodePlanAccountsSection.siteDescription',
           'Choose Z.AI for international plans or Zhipu BigModel for mainland China.'
         )}
-        keywords={SEARCH_KEYWORDS}
+        keywords={ZCODE_SEARCH_KEYWORDS}
         className="space-y-2 py-3"
       >
         <Label htmlFor="zcode-plan-site">
@@ -310,7 +299,7 @@ export function ZcodePlanAccountsSection({
       <SearchableSetting
         title={t('auto.components.settings.ZcodePlanAccountsSection.keyTitle', 'API key')}
         description={zcodePlanKeyDescription(host, t, hostNamed)}
-        keywords={SEARCH_KEYWORDS}
+        keywords={ZCODE_SEARCH_KEYWORDS}
         className="space-y-2 py-3"
       >
         <div className="flex items-center justify-between gap-2">
@@ -343,8 +332,9 @@ export function ZcodePlanAccountsSection({
             id="zcode-plan-api-key"
             type="password"
             disabled={credentialBusy || !keyEditable}
+            {...apiKeyField.props}
             value={apiKeyDraft}
-            onChange={(e) => setApiKeyDraft(e.target.value)}
+            onChange={(e) => credentials.setApiKeyDraft(e.target.value)}
             placeholder={t(
               'auto.components.settings.ZcodePlanAccountsSection.keyPlaceholder',
               'Paste your GLM Coding Plan API key'
@@ -354,8 +344,12 @@ export function ZcodePlanAccountsSection({
           />
           <Button
             size="xs"
-            onClick={() => void saveApiKey()}
-            disabled={credentialBusy || !keyEditable || !apiKeyDraft.trim()}
+            onClick={() => {
+              if (apiKeyField.validate()) {
+                void credentials.saveApiKey()
+              }
+            }}
+            disabled={credentialBusy || !keyEditable}
             className="shrink-0"
           >
             {credentialBusy ? <Loader2 className="size-3 animate-spin" /> : null}
@@ -367,7 +361,7 @@ export function ZcodePlanAccountsSection({
             <Button
               variant="ghost"
               size="xs"
-              onClick={() => void clearApiKey()}
+              onClick={() => void credentials.clearApiKey()}
               disabled={credentialBusy || !credentialEditable}
               className="shrink-0"
             >
@@ -375,6 +369,8 @@ export function ZcodePlanAccountsSection({
             </Button>
           ) : null}
         </div>
+        {apiKeyField.hint}
+        {credentials.statusRegion}
         <p className="text-xs text-muted-foreground">
           {t(
             'auto.components.settings.ZcodePlanAccountsSection.keyHelp',
@@ -392,7 +388,7 @@ export function ZcodePlanAccountsSection({
             'auto.components.settings.ZcodePlanAccountsSection.usageDescription',
             'Live quota windows for the linked Coding Plan, refreshed with the status bar usage cycle.'
           )}
-          keywords={SEARCH_KEYWORDS}
+          keywords={ZCODE_SEARCH_KEYWORDS}
           className="py-3"
         >
           <div className="space-y-1">

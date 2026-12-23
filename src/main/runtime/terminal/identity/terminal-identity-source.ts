@@ -40,6 +40,8 @@ export class TerminalIdentitySource {
   bindingRevision = 0
 
   readonly handleTouches = new TerminalHandleTouches()
+  watchPtyChanges = (listener: (id: string | null) => void) =>
+    this.handleTouches.listenPty(listener)
   private readonly bumpStructureVersion = (): void => {
     this._graphStructureVersion += 1
   }
@@ -146,7 +148,7 @@ export class TerminalIdentitySource {
   }
 
   setPtyConnectionId = (record: RuntimePtyWorktreeRecord, value: string | null): void =>
-    this.setPtyField(record, 'connectionId', value)
+    this.setPtyField(record, 'connectionId', value, record.ptyId)
   setPtyConnected(record: RuntimePtyWorktreeRecord, value: boolean): void {
     this.setPtyField(record, 'connected', value, record.ptyId)
     this.handleTouches.touch(this.ptyBindings.get(record.ptyId))
@@ -154,9 +156,9 @@ export class TerminalIdentitySource {
   setPtyTabId = (record: RuntimePtyWorktreeRecord, value: string | null | undefined): void =>
     this.setPtyField(record, 'tabId', value)
   setPtyIsWsl = (record: RuntimePtyWorktreeRecord, value: boolean | null): void =>
-    this.setPtyField(record, 'isWsl', value)
+    this.setPtyField(record, 'isWsl', value, record.ptyId)
   setPtyWslDistro = (record: RuntimePtyWorktreeRecord, value: string | null): void =>
-    this.setPtyField(record, 'wslDistro', value)
+    this.setPtyField(record, 'wslDistro', value, record.ptyId)
 
   removePty(id: string): boolean {
     this.paneCandidates.removePty(id)

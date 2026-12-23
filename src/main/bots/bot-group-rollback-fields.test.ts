@@ -4,6 +4,7 @@ import { botGroupRoomMailAddress } from '../../shared/bots/bot-group-room-mail'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { remoteRoomMailArrived, settleStoredRoomMail } from './bot-group-remote-answers'
 import type { BotGroupRuntime } from './bot-group-runtime'
+import { assertNotBotGroupHomeFolderWorkspace } from './bot-group-home-migration'
 import { BotGroupStore } from './bot-group-store'
 
 // What keeps a group's paired roster, remote answers and image refs through a rollback, and how a
@@ -243,4 +244,55 @@ describe('a remote answer arriving', () => {
     expect(groups.store.remoteAskMessage('q-2')).toBeNull()
     expect(count()).toBe(0)
   })
+})
+
+it('protects uncertain homes without blocking unrelated deletions for a damaged revision', () => {
+  const { orchestration, group, groups, db } = room()
+  const sessionId = 'bot-group-member-lead'
+  groups.store.put({ ...group, members: [{ botId: 'lead', sessionId }] })
+  const guard = (id: string) =>
+    assertNotBotGroupHomeFolderWorkspace({ getExistingOrchestrationDb: () => orchestration }, id)
+  const damage = db.prepare("INSERT OR REPLACE INTO bot_groups VALUES ('broken', ?)")
+  damage.run(JSON.stringify({ ...group, id: 'broken', revision: 0, folderWorkspaceId: 'other' }))
+  expect(groups.store.listing().map(({ id }) => id)).toEqual(['group-1'])
+  expect(groups.store.memberOf(sessionId)?.group.id).toBe('group-1')
+  expect(() => guard('ordinary')).not.toThrow()
+  expect(() => guard('other')).toThrow()
+  expect(() => guard('home-1')).toThrow()
+  damage.run('{')
+  expect(() => guard('ordinary')).toThrow()
+})
+
+it('discards malformed preview order without poisoning the next reply or pinning the room', () => {
+  const { groups, group, db } = room()
+  db.prepare('INSERT INTO bot_group_sidebar(group_id, latest) VALUES (?, ?)').run(
+    group.id,
+    '{"sequence":1,"tie":9007199254740990}'
+  )
+  db.exec(`INSERT INTO bot_group_reply_intents VALUES
+    (9007199254740992, 'lead', 'early', 'group-1', NULL, 1, 1)`)
+  const reopened = new BotGroupStore(db)
+  for (const turnId of ['first', 'second', 'third']) {
+    reopened.reserveReplyIntent({
+      sessionId: 'lead',
+      turnId,
+      groupId: group.id,
+      threadId: undefined,
+      after: 1,
+      reply: reopened.reserveReplyOrder(),
+      endedAt: 1
+    })
+  }
+  expect(new BotGroupStore(db).pendingReplyIntents(0).map((row) => row.turnId)).toEqual([
+    'early',
+    'first',
+    'second',
+    'third'
+  ])
+  const latest = { authorName: null, text: 'Newer post', at: 40 }
+  expect(groups.store.setLatest(group.id, latest, { after: 1, reply: 40 })).toBe(true)
+  db.prepare('UPDATE bot_group_sidebar SET latest = ?').run('{"sequence":"1","tie":"bad"}')
+  expect(groups.store.setLatest(group.id, latest, { post: 2 })).toBe(true)
+  expect(groups.store.setLatest(group.id, { ...latest, text: 'Late' }, { post: 1 })).toBe(false)
+  expect(groups.store.listing()[0].latest).toEqual(latest)
 })

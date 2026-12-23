@@ -1,3 +1,5 @@
+import { useRef } from 'react'
+import { returnFocusFromBody } from '@/components/languages/focus-return'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
@@ -6,13 +8,20 @@ import { useAppStore } from '@/store/index'
 
 // Own focus during a cold import so typing cannot reach the underlying terminal.
 export function WorkspaceDialogLoading({
-  modal
+  modal,
+  opener
 }: {
   modal: 'worktree-palette' | 'new-workspace-composer'
+  opener?: HTMLElement | null
 }): React.JSX.Element {
   const t = useTranslate()
+  const dismissedRef = useRef(false)
+  const handleDismiss = (): void => {
+    dismissedRef.current = true
+    appStoreActions.closeModal()
+  }
   return (
-    <Dialog open onOpenChange={(open) => !open && appStoreActions.closeModal()}>
+    <Dialog open onOpenChange={(open) => !open && handleDismiss()}>
       <DialogContent
         showCloseButton={false}
         aria-describedby={undefined}
@@ -20,6 +29,8 @@ export function WorkspaceDialogLoading({
         onCloseAutoFocus={(event) => {
           if (useAppStore.getState().activeModal === modal) {
             event.preventDefault()
+          } else if (dismissedRef.current) {
+            returnFocusFromBody(opener)
           }
         }}
       >

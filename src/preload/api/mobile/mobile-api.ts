@@ -7,7 +7,13 @@ import type { RuntimeAccessGrant } from '../../../shared/remote-runtime/host-cat
 
 export type MobileApi = {
   listNetworkInterfaces: () => Promise<{
-    interfaces: { name: string; address: string; hasDefaultRoute?: boolean; tunnel?: boolean }[]
+    interfaces: {
+      name: string
+      address: string
+      hasDefaultRoute?: boolean
+      tunnel?: boolean
+      tailscale?: boolean
+    }[]
   }>
   getPairingQR: (args?: {
     address?: string
@@ -80,12 +86,14 @@ export type MobileApi = {
       lastSeenAt: number
       usesLegacyEncryption?: boolean
       olderPairingMethod?: true
+      signedIn?: true
       keyFingerprint?: string
     }[]
   }>
+  /** `stillSignedIn`: a phone signed in to Orca is off this computer, but not signed out yet. */
   revokeDevice: (args: {
     deviceId: string
-  }) => Promise<{ revoked: boolean; alreadyRevoked?: boolean }>
+  }) => Promise<{ revoked: boolean; alreadyRevoked?: boolean; stillSignedIn?: true }>
   listRuntimeAccessGrants: () => Promise<{ grants: RuntimeAccessGrant[] }>
   revokeRuntimeAccess: (args: {
     deviceId: string

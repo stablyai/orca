@@ -42,7 +42,62 @@ const observeListOffset: typeof observeElementOffset = (instance, report) =>
     }
   })
 
-export function BotSidebarVirtualRows<Entry extends { id: string; kind?: 'bot' | 'group' }>({
+function usePreviewMount(
+  rowsRef: React.RefObject<HTMLDivElement | null>,
+  revealPreview: (node: HTMLDivElement | null) => void,
+  virtualRows: readonly unknown[]
+): (node: HTMLDivElement | null) => void {
+  // Child refs attach before layout. Only a later lazy mount needs its own reveal.
+  const layoutReady = useRef(false)
+  useLayoutEffect(() => {
+    revealPreview(rowsRef.current)
+    layoutReady.current = true
+    return () => {
+      layoutReady.current = false
+    }
+  }, [rowsRef, revealPreview, virtualRows])
+  return useCallback(
+    (node: HTMLDivElement | null) => {
+      if (node && layoutReady.current) {
+        revealPreview(node)
+      }
+    },
+    [revealPreview]
+  )
+}
+
+type RenderEntry<Entry> = (
+  entry: Entry,
+  index: number,
+  fallback: ReactNode,
+  previewRef?: RefCallback<HTMLDivElement>
+) => ReactNode
+
+// Keep the entry's handlers and menus when only the virtual window moves.
+function VirtualEntry<Entry>({
+  entry,
+  index,
+  renderEntry,
+  placeholderRef,
+  previewRef
+}: {
+  entry: Entry
+  index: number
+  renderEntry: RenderEntry<Entry>
+  placeholderRef: RefCallback<HTMLDivElement>
+  previewRef?: RefCallback<HTMLDivElement>
+}) {
+  return renderEntry(
+    entry,
+    index,
+    <div ref={placeholderRef} style={{ height: ESTIMATED_ENTRY_HEIGHT }} />,
+    previewRef
+  )
+}
+
+export function BotSidebarVirtualRows<
+  Entry extends { id: string; kind?: 'bot' | 'group' | 'folder' }
+>({
   entries,
   getPendingEntry,
   draggingId,
@@ -55,12 +110,7 @@ export function BotSidebarVirtualRows<Entry extends { id: string; kind?: 'bot' |
   draggingId: string | null
   revealId: string | undefined
   previewId?: string
-  renderEntry: (
-    entry: Entry,
-    index: number,
-    fallback: ReactNode,
-    previewRef?: RefCallback<HTMLDivElement>
-  ) => ReactNode
+  renderEntry: RenderEntry<Entry>
 }): React.JSX.Element {
   const placeholderRef = useLoadingPlaceholder(getPendingEntry)
   const [focusedId, setFocusedId] = useState<string | null>(null)
@@ -133,7 +183,7 @@ export function BotSidebarVirtualRows<Entry extends { id: string; kind?: 'bot' |
     },
     [previewId]
   )
-  useLayoutEffect(() => revealPreview(rowsRef.current), [revealPreview, virtualRows])
+  const revealOnMount = usePreviewMount(rowsRef, revealPreview, virtualRows)
 
   // Rendered entries sit in normal flow, with spacers standing in for the rows not rendered. A
   // bot's entry grows after its first measure (its chats load, it unfolds); placed at a measured
@@ -163,12 +213,13 @@ export function BotSidebarVirtualRows<Entry extends { id: string; kind?: 'bot' |
               }
             }}
           >
-            {renderEntry(
-              entry,
-              index,
-              <div ref={placeholderRef} style={{ height: ESTIMATED_ENTRY_HEIGHT }} />,
-              entry.id === previewId ? revealPreview : undefined
-            )}
+            <VirtualEntry
+              entry={entry}
+              index={index}
+              renderEntry={renderEntry}
+              placeholderRef={placeholderRef}
+              previewRef={entry.id === previewId ? revealOnMount : undefined}
+            />
           </div>
         ]
       })}
