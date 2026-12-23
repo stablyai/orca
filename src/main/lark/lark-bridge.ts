@@ -9,14 +9,14 @@ import type { ExternalConversationSeam } from '../external-conversations/externa
 import { ConnectorAckReactions } from '../external-conversations/connector-ack-reactions'
 import { rewatchLocal } from '../external-conversations/external-conversation-watch-audiences'
 import type { OutboundFileItem } from '../local-connectors/outbound-files'
-import { dispatchLarkActivityPatch, trackLarkTurn } from './lark-activity-patch'
+import { clearTrailingPatchTimer, dispatchLarkActivityPatch } from './lark-activity-patch'
 import { notifyLarkDispatchFailed } from './lark-bridge-delivery'
 import { isLarkQuotaExceededError } from './lark-http-transport'
 import { isLarkSendPermissionError, type LarkSendOutcome } from './lark-send-permission'
 import { prepareLarkDispatchInput } from './lark-quoted-message'
 import { larkConversationExternalId, parseLarkConversationExternalId } from './lark-message-text'
 import { sendLarkFiles } from './lark-outbound-files'
-import { asLarkAsker } from './lark-own-answers'
+import { asLarkAsker, noteLarkTurn } from './lark-own-answers'
 import { answerLarkPrompt, handleLarkPromptSeamEvent } from './lark-prompt-delivery'
 import { LarkReplyDrainer } from './lark-reply-drainer'
 import type { LarkRestClient } from './lark-rest-client'
@@ -225,7 +225,7 @@ export class LarkBridge {
     })
     if (delivery.outcome === 'accepted') {
       markAccepted()
-      if (existing && (await this.turnUi.joinSlot(existing, messageId, routed.mentionedBot))) {
+      if (existing && (await this.turnUi.joinSlot(existing, messageId))) {
         return
       }
       if (!turn) {
@@ -266,7 +266,10 @@ export class LarkBridge {
     if (!parsed) {
       return
     }
-    trackLarkTurn(this.turnUi, event)
+    if (event.kind === 'turn-started') {
+      this.turnUi.bindTurnId(externalId, event.at, event.deliveryId)
+      noteLarkTurn(externalId, event, this.turnUi.turns.get(externalId))
+    }
     const client = this.deps.getClient(parsed.appId)
     if (
       client &&
@@ -283,6 +286,7 @@ export class LarkBridge {
       return
     }
     if (event.kind === 'unlinked') {
+      this.turnUi.turns.get(externalId)?.forEach((s) => clearTrailingPatchTimer(s.meta))
       await this.ackReactions.clearConversation(parsed.appId, externalId)
       return
     }
@@ -298,8 +302,6 @@ export class LarkBridge {
         isWatching: () => this.unwatch !== null,
         patchCard: (c, id, msgId, card) => patchLiveStatusCard(c, stateStore, id, msgId, card)
       })
-      // Recorded above first, so a held card opens with the step that shows it.
-      await this.turnUi.show(externalId)
       return
     }
     if (event.kind === 'turn-ended') {

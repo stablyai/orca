@@ -16,8 +16,6 @@ export type ActiveTurnSlot<M, R = string> = {
   turnId?: number
   lastUpdatedAt: number
   active: boolean
-  /** Its status waits for the turn's first step (`show`), so a silent turn never posts one. */
-  held?: boolean
 }
 export type LocalTurnUiOptions<M, R = string> = {
   now?: () => number
@@ -53,7 +51,6 @@ export class LocalTurnUi<M, R = string> {
     deliveryId: string
     meta: M
     existingStatusRef?: R
-    held?: boolean
   }): Promise<ActiveTurnSlot<M, R>> {
     const now = this.now()
     const slot: ActiveTurnSlot<M, R> = {
@@ -65,15 +62,12 @@ export class LocalTurnUi<M, R = string> {
       startedAt: now,
       statusRef: input.existingStatusRef,
       lastUpdatedAt: now,
-      active: true,
-      held: input.held === true && input.existingStatusRef === undefined
+      active: true
     }
     this.opening.add(slot)
     this.opts.onSlotStart?.(slot)
     try {
-      if (!slot.held) {
-        slot.statusRef ??= await this.opts.postStatus?.(slot)
-      }
+      slot.statusRef ??= await this.opts.postStatus?.(slot)
       if (slot.statusRef !== undefined && slot.active) {
         await this.persist(slot)
       }
@@ -97,31 +91,9 @@ export class LocalTurnUi<M, R = string> {
     return slot
   }
 
-  /** Posts the status its conversation's held turn has not shown yet. */
-  async show(extId: string): Promise<void> {
-    const slot = this.turns.get(extId)?.at(-1)
-    if (!slot?.held || this.opening.has(slot)) {
-      return
-    }
-    this.opening.add(slot)
-    try {
-      slot.statusRef ??= await this.opts.postStatus?.(slot)
-      await this.persist(slot)
-    } finally {
-      // One that could not be posted is tried again at the next step.
-      slot.held = slot.statusRef === undefined
-      this.opening.delete(slot)
-    }
-    if (!slot.active) {
-      await this.retireSlot(slot)
-    } else if (slot.statusRef !== undefined) {
-      this.bindStatusStop(slot, slot.statusRef)
-    }
-  }
-
   activeSlot(extId: string): ActiveTurnSlot<M, R> | undefined {
     const live = this.turns.get(extId)?.at(-1)
-    if (live?.active && (live.held || live.statusRef !== undefined)) {
+    if (live?.active && live.statusRef !== undefined) {
       return live
     }
     for (const slot of this.opening) {
@@ -132,20 +104,13 @@ export class LocalTurnUi<M, R = string> {
     return undefined
   }
 
-  async joinSlot(
-    slot: ActiveTurnSlot<M, R>,
-    deliveryId: string,
-    showNow = false
-  ): Promise<boolean> {
-    if (!slot.active || (!slot.held && slot.statusRef === undefined)) {
+  async joinSlot(slot: ActiveTurnSlot<M, R>, deliveryId: string): Promise<boolean> {
+    if (!slot.active || slot.statusRef === undefined) {
       return false
     }
     if (!slot.deliveryIds.includes(deliveryId)) {
       slot.deliveryIds.push(deliveryId)
       await this.persist(slot)
-    }
-    if (showNow) {
-      await this.show(slot.externalId)
     }
     return true
   }

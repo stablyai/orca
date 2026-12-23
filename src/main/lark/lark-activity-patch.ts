@@ -1,8 +1,6 @@
 // Live activity PATCH throttling, no-op patch skipping, and trailing-edge flush timer lifecycle.
 import type { ConnectorTurnActivityStep } from '../../shared/connectors/connector-turn-activity-contract'
-import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import type { ActiveTurnSlot } from '../local-connectors/turn-ui'
-import { noteLarkTurn } from './lark-own-answers'
 import {
   LARK_WORKING_STATUS_TEXT,
   buildStatusCard,
@@ -10,7 +8,6 @@ import {
   type LarkCard2
 } from './lark-progress-cards'
 import type { LarkLivePatchOutcome } from './lark-status-card-patch'
-import type { LarkTurnUi } from './lark-status-cards'
 import { recordLarkTurnActivity, type LarkTurnActivityState } from './lark-turn-progress'
 
 export const INITIAL_STATUS_KEY = `${LARK_WORKING_STATUS_TEXT}\0`
@@ -23,30 +20,13 @@ export function clearTrailingPatchTimer(turn: LarkTurnActivityState): void {
   }
 }
 
-/** Follows a turn's start and end. A question shows a held card without waiting for it, so an answer
- *  arriving meanwhile still finds the question registered. */
-export function trackLarkTurn(turnUi: LarkTurnUi, event: ConversationEvent): void {
-  const { externalId } = event.conversation
-  if (event.kind === 'turn-started') {
-    turnUi.bindTurnId(externalId, event.at, event.deliveryId)
-    noteLarkTurn(externalId, event, turnUi.turns.get(externalId))
-  } else if (event.kind === 'prompt' && !event.answered) {
-    void turnUi.show(externalId)
-  } else if (event.kind === 'unlinked') {
-    turnUi.turns.get(externalId)?.forEach((s) => clearTrailingPatchTimer(s.meta))
-  }
-}
-
-export function liveActivityRenderState(turn: LarkTurnActivityState): {
-  statusText: string
-  key: string
-} {
+function liveActivityRenderState(turn: LarkTurnActivityState): { statusText: string; key: string } {
   const statusText = turn.currentActivity || LARK_WORKING_STATUS_TEXT
   const planMarkdown = turn.planSteps?.length ? formatPlanStepsMarkdown(turn.planSteps) : ''
   return { statusText, key: `${statusText}\0${planMarkdown}` }
 }
 
-export function buildLiveActivityCard(
+function buildLiveActivityCard(
   turn: LarkTurnActivityState,
   externalId: string,
   statusText: string,

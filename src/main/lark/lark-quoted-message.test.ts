@@ -788,6 +788,8 @@ describe('Lark quoted parent replies (real LarkHostService + FakeLarkServer)', (
     })
     await vi.waitFor(() => expect(deliveries).toHaveLength(3))
     expect(deliveries[1]!.externalId).toBe(newExtId)
+    expect(deliveries[1]!.asker?.note).toBeUndefined()
+    expect(deliveries[2]!.asker?.note).toBe(MENTIONED_NOTE)
     expect(deliveries[2]!.externalId).toBe(
       larkConversationExternalId(APP_ID, 'omt_om_quoted_ask_2')
     )
@@ -796,7 +798,7 @@ describe('Lark quoted parent replies (real LarkHostService + FakeLarkServer)', (
         .filter((op) => op.kind === 'reply')
         .slice(repliesBeforeFollowup)
         .map((op) => op.targetId)
-    ).toEqual(['om_quoted_ask_2'])
+    ).toEqual(['om_quoted_ask', 'om_quoted_ask_2'])
 
     // 2) First @mention inside an already-existing thread keeps its rootId for outbox delivery.
     await pushMsg('om_in_topic_ask', '@_user_1 help in topic', {

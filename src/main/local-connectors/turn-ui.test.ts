@@ -115,26 +115,4 @@ describe('LocalTurnUi', () => {
     await ui.sweepOrphans('acc', journal, 'acct:acc')
     expect(removed).toEqual(['card_orphan'])
   })
-
-  it('tries a held status again at the next step when posting it failed', async () => {
-    const refs = [undefined, 'card_1', 'card_2']
-    const ui = new LocalTurnUi<null>({
-      postStatus: async () => refs.shift(),
-      removeStatus: async () => {}
-    })
-    const slot = await ui.open({
-      accountId: 'acc',
-      externalId: 'conv',
-      deliveryId: 'd1',
-      meta: null,
-      held: true
-    })
-    expect(refs).toHaveLength(3)
-    await ui.show('conv')
-    expect(slot.statusRef).toBeUndefined()
-    await ui.show('conv')
-    await ui.show('conv')
-    expect(slot.statusRef).toBe('card_1')
-    expect(refs).toEqual(['card_2'])
-  })
 })
