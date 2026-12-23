@@ -7,8 +7,11 @@ import React, {
   useRef,
   useState
 } from 'react'
-import { Maximize2 } from 'lucide-react'
+import { Check, Copy, Maximize2 } from 'lucide-react'
 import '@/assets/mermaid-diagrams.css'
+import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
+import { cn } from '@/lib/class-names'
+import { toCodeClipboardText } from '@/lib/clipboard/clipboard-line-endings'
 import {
   mermaidSvgHasAuthoredLabelColors,
   readableMermaidLabels,
@@ -122,10 +125,10 @@ export default function MermaidBlock({
         <code>{content}</code>
       </pre>
     </div>
-  ) : result && onExpand ? (
-    <ExpandableDiagram diagram={result} onExpand={onExpand} />
+  ) : result ? (
+    <RenderedDiagram content={content} diagram={result} onExpand={onExpand} />
   ) : (
-    <DrawnDiagram svg={result?.svg} />
+    <DrawnDiagram />
   )
   return className ? <div className={className}>{diagram}</div> : diagram
 }
@@ -182,51 +185,106 @@ function DrawnDiagram({ svg }: { svg?: string }): React.JSX.Element {
   )
 }
 
-function ExpandableDiagram({
+const DIAGRAM_ACTION_BUTTON_CLASS =
+  'flex size-6 items-center justify-center rounded-md bg-background/80 transition-opacity hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none'
+const IDLE_DIAGRAM_ACTION_BUTTON_CLASS =
+  'text-muted-foreground hover:text-accent-foreground can-hover:opacity-0 can-hover:group-hover/diagram:opacity-100 can-hover:focus-visible:opacity-100'
+
+async function writeMermaidSource(source: string): Promise<boolean> {
+  await window.api.ui.writeClipboardText(toCodeClipboardText(source))
+  return true
+}
+
+function CopyDiagramSourceButton({ content }: { content: string }): React.JSX.Element | null {
+  const t = useTranslate()
+  const { canCopy, copyText, status } = useClipboardTextCopyFeedback(content, {
+    writeText: writeMermaidSource
+  })
+  if (!canCopy) {
+    return null
+  }
+  const copied = status === 'copied'
+  const label = copied
+    ? t('auto.components.editor.CheckRunCopyButton.copied', 'Copied')
+    : t('auto.components.editor.MermaidBlock.copySource', 'Copy source')
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={(event) => {
+        event.stopPropagation()
+        void copyText()
+      }}
+      className={cn(
+        DIAGRAM_ACTION_BUTTON_CLASS,
+        copied ? 'text-status-success opacity-100' : IDLE_DIAGRAM_ACTION_BUTTON_CLASS
+      )}
+    >
+      {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+    </button>
+  )
+}
+
+function RenderedDiagram({
+  content,
   diagram,
   onExpand
 }: {
+  content: string
   diagram: RenderedMermaidDiagram
-  onExpand: (diagram: RenderedMermaidDiagram) => void
+  onExpand?: (diagram: RenderedMermaidDiagram) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const buttonRef = useRef<HTMLButtonElement>(null)
-  const label = t('auto.components.editor.MermaidBlock.expand', 'Expand diagram')
+  const containerRef = useRef<HTMLDivElement>(null)
+  const expandButtonRef = useRef<HTMLButtonElement>(null)
+  const expandLabel = t('auto.components.editor.MermaidBlock.expand', 'Expand diagram')
   const expand = (): void => {
-    const drawn =
-      buttonRef.current?.parentElement?.querySelector<SVGSVGElement>('.mermaid-block > svg')
+    if (!onExpand) {
+      return
+    }
+    const drawn = containerRef.current?.querySelector<SVGSVGElement>('.mermaid-block > svg')
     if (drawn) {
       onExpand(standaloneMermaidSvg(drawn))
     }
   }
   return (
     <div
-      className="group/diagram relative cursor-zoom-in"
-      onClick={() => {
-        // Why: dragging across labels selects text; only a plain click expands.
-        if (window.getSelection()?.isCollapsed === false) {
-          return
-        }
-        // Why: closing the viewer returns focus to whatever was focused when it opened.
-        buttonRef.current?.focus({ preventScroll: true })
-        expand()
-      }}
+      ref={containerRef}
+      className={cn('group/diagram relative', onExpand && 'cursor-zoom-in')}
+      onClick={
+        onExpand
+          ? () => {
+              // Why: dragging across labels selects text; only a plain click expands.
+              if (window.getSelection()?.isCollapsed === false) {
+                return
+              }
+              // Why: closing the viewer returns focus to whatever was focused when it opened.
+              expandButtonRef.current?.focus({ preventScroll: true })
+              expand()
+            }
+          : undefined
+      }
     >
       <DrawnDiagram svg={diagram.svg} />
-      <button
-        ref={buttonRef}
-        type="button"
-        data-orca-export-hide="true"
-        aria-label={label}
-        title={label}
-        onClick={(event) => {
-          event.stopPropagation()
-          expand()
-        }}
-        className="absolute top-0 right-0 flex size-6 items-center justify-center rounded-md bg-background/80 text-muted-foreground transition-opacity hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none can-hover:opacity-0 can-hover:group-hover/diagram:opacity-100 can-hover:focus-visible:opacity-100"
-      >
-        <Maximize2 className="size-3.5" />
-      </button>
+      <div data-orca-export-hide="true" className="absolute top-0 right-0 flex items-center gap-1">
+        <CopyDiagramSourceButton content={content} />
+        {onExpand ? (
+          <button
+            ref={expandButtonRef}
+            type="button"
+            aria-label={expandLabel}
+            title={expandLabel}
+            onClick={(event) => {
+              event.stopPropagation()
+              expand()
+            }}
+            className={cn(DIAGRAM_ACTION_BUTTON_CLASS, IDLE_DIAGRAM_ACTION_BUTTON_CLASS)}
+          >
+            <Maximize2 className="size-3.5" />
+          </button>
+        ) : null}
+      </div>
     </div>
   )
 }
