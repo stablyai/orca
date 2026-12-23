@@ -35,11 +35,15 @@ describe('extractLarkMessageText', () => {
   })
 
   it.each([
-    ['interactive', '{"title":"Deploy","elements":[[{"tag":"text","text":"ship it"}]]}'],
     ['share_chat', '{"chat_id":"oc_fixture"}'],
     ['location', '{"name":"Office","longitude":"0","latitude":"0"}']
   ])('keeps readable %s content for the agent', (type, content) => {
     expect(extractLarkMessageText(type, content, [])).toBe(content)
+  })
+
+  it('reads a card as its words, not its JSON', () => {
+    const card = '{"title":"Deploy","elements":[[{"tag":"text","text":"ship it"}]]}'
+    expect(extractLarkMessageText('interactive', card, [])).toBe('Deploy\nship it')
   })
 
   it('removes only the complete bot mention key, replaces other placeholders with names, and keeps line breaks', () => {
@@ -116,6 +120,15 @@ describe('extractLarkMessageText post anchors', () => {
   it('does not repeat a destination that is already the label', () => {
     const content = post([{ tag: 'a', text: 'https://x.test', href: 'https://x.test' }])
     expect(extractLarkMessageText('post', content, [])).toBe('https://x.test')
+  })
+
+  it('keeps the spacing around a label that is the address, and ignores a blank destination', () => {
+    const content = post([
+      { tag: 'text', text: 'see' },
+      { tag: 'a', text: ' https://x.test ', href: 'https://x.test' },
+      { tag: 'a', text: 'guide', href: '   ' }
+    ])
+    expect(extractLarkMessageText('post', content, [])).toBe('see https://x.test guide')
   })
 
   it('emits the destination alone for an anchor without a visible label', () => {
@@ -252,6 +265,60 @@ describe('formatLarkListedMessage interactive card mentions and Card 2.0 payload
       ]
     })
     expect(extractLarkCardText(downgraded)).toBe('[card]')
+  })
+
+  it('keeps the address a link hides in a card Lark returns in its normal form, once', () => {
+    const bodyContent = JSON.stringify({
+      title: 'Release',
+      elements: [
+        [
+          { tag: 'text', text: 'Read ' },
+          { tag: 'a', text: 'the guide ', href: 'https://docs.acme.example/guide' },
+          { tag: 'text', text: 'or ' },
+          { tag: 'a', text: 'https://acme.example/faq', href: 'https://acme.example/faq' },
+          { tag: 'a', text: ', then ask' }
+        ]
+      ]
+    })
+    expect(formatLarkListedMessage({ msgType: 'interactive', bodyContent })).toBe(
+      'Release\nRead the guide (https://docs.acme.example/guide) or https://acme.example/faq, then ask'
+    )
+  })
+
+  it('keeps the address of link buttons in either card version, also when two share one', () => {
+    const button = (label: string, link: object) => ({
+      tag: 'button',
+      text: { tag: 'plain_text', content: label },
+      ...link
+    })
+    const opens = (url: string) => ({ behaviors: [{ type: 'open_url', default_url: url }] })
+    const card2 = JSON.stringify({
+      schema: '2.0',
+      body: {
+        elements: [
+          button('Read', opens('https://a.test/guide')),
+          button('Read again', opens('https://a.test/guide')),
+          button('Approve', { behaviors: [{ type: 'callback', value: { url: 'no' } }] })
+        ]
+      }
+    })
+    const card1 = JSON.stringify({
+      elements: [
+        {
+          tag: 'action',
+          actions: [
+            button('Open', { url: 'https://a.test/open' }),
+            button('Logs', { multi_url: { url: 'https://a.test/logs' } })
+          ]
+        }
+      ]
+    })
+    expect(extractLarkCardText(card2)).toBe(
+      'Read (https://a.test/guide)\nRead again (https://a.test/guide)\nApprove'
+    )
+    expect(extractLarkCardText(card1)).toBe(
+      'Open (https://a.test/open)\nLogs (https://a.test/logs)'
+    )
   })
 
   it('recurses through Card 1.0 div, column_set, note, and action button elements', () => {
