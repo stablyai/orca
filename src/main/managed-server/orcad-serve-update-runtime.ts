@@ -21,6 +21,11 @@ export {
   readOrcadActivationRecordStrict,
   writeOrcadActivationRecord
 } from './activation/orcad-activation-record-store'
+export {
+  moveOrcadRecordToNode,
+  noteOrcadBunFailure,
+  readOrcadRuntimeFallbackState
+} from './activation/orcad-runtime-fallback-store'
 export { recoverInterruptedOrcadActivation } from './activation/orcad-activation-recovery'
 export { writeOrcadActivationTransaction } from './activation/orcad-activation-transaction-store'
 export {

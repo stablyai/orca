@@ -672,6 +672,8 @@
 6 src/main/managed-server/install/orcad-remote-deploy.ts
 3 src/main/managed-server/install/orcad-remote-install.ts
 1 src/main/managed-server/install/orcad-remote-rollback.ts
+1 src/main/managed-server/lifecycle/orcad-bun-departure.ts # once per failed Bun server on an SSH host: the activation fence every record write takes
+3 src/main/managed-server/lifecycle/orcad-bun-deploy.ts # one deploy that offers Bun: the same deploy, install and artifact helpers orcad-runtime-deployment.ts already calls
 1 src/main/managed-server/lifecycle/orcad-idle-restart-stop.ts # moved from orcad-managed-launch-session.ts with the idle-restart stop (withOrcadActivationLock), now shared with the WSL host relaunch
 4 src/main/managed-server/lifecycle/orcad-managed-auto-update.ts
 1 src/main/managed-server/lifecycle/orcad-managed-runtime-context.ts
@@ -851,7 +853,8 @@
 6 src/main/orcad/serve-startup/orcad-cli-launcher.ts
 3 src/main/orcad/serve-startup/orcad-command-startup.ts
 2 src/main/orcad/serve-startup/orcad-ws-port-policy.ts
-4 src/main/orcad/updates/orcad-remote-updater-staging.ts # user-started update staging and its collector only, never startup or a poll: charged for installOrcadBundle (held-fence token file) and the per-generation daemon probes
+2 src/main/orcad/updates/orcad-remote-updater-staging.ts # user-started update staging and its collector only, never startup or a poll: charged for installOrcadBundle (held-fence token file) and the per-generation daemon probes
+2 src/main/orcad/updates/orcad-standalone-slot-gc.ts # moved from orcad-remote-updater-staging.ts (its row went 4 to 2)
 1 src/main/orcad/updates/orcad-terminal-restart-safety.ts # user-started update install only, never startup or a poll: the per-generation daemon probe before the server stops
 1 src/main/persistence/atomic-snapshot-writer.ts # quit-time writeSync: renameFileWithWindowsRetry replaces bare renameSync (main-sync-fs 6 -> 5)
 7 src/main/persistence/loading-store/profile-loading/loaded-state-parsing.ts

@@ -1,0 +1,121 @@
+/** The host's own memory of which runtime its server may use, so every client and supervisor agrees. */
+import {
+  emptyOrcadRuntimeFallbackState,
+  ORCAD_RUNTIME_FALLBACK_FILENAME,
+  orcadRuntimePairOf,
+  orcadSlotToRun,
+  parseOrcadRuntimeFallbackState,
+  recordOrcadBunFailure,
+  withOrcadRuntimePair,
+  type OrcadBunFailure,
+  type OrcadRuntimeFallbackState,
+  type OrcadRuntimePair
+} from '../../../shared/remote-runtime/orcad-distribution/orcad-runtime-fallback'
+import { joinRemotePath } from '../../ssh/remote-host/ssh-remote-platform'
+import { RELAY_REMOTE_DIR } from '../install/remote-install-root'
+import {
+  readBoundedOrcadRemoteRecord,
+  writeAtomicOrcadRemoteRecord
+} from '../install/orcad-remote-record-file'
+import type { OrcadRemoteExecTarget } from '../install/orcad-remote-runtime-control'
+import { withNodeFallbackVersion, type OrcadActivationRecord } from './orcad-activation-record'
+import {
+  readOrcadActivationRecordStrict,
+  writeOrcadActivationRecord
+} from './orcad-activation-record-store'
+
+const MAX_STATE_BYTES = 64 * 1024
+
+type FallbackTarget = OrcadRemoteExecTarget & { remoteHome: string }
+
+function statePath(target: FallbackTarget): string {
+  return joinRemotePath(
+    target.host,
+    target.remoteHome,
+    RELAY_REMOTE_DIR,
+    ORCAD_RUNTIME_FALLBACK_FILENAME
+  )
+}
+
+/** Null when the file is damaged or newer than this build; absent means Bun never ran here. Linux only. */
+export async function readOrcadRuntimeFallbackState(
+  target: FallbackTarget
+): Promise<OrcadRuntimeFallbackState | null> {
+  if (target.host.os !== 'linux') {
+    return emptyOrcadRuntimeFallbackState()
+  }
+  const read = await readBoundedOrcadRemoteRecord(target, statePath(target), MAX_STATE_BYTES)
+  return read.state === 'absent'
+    ? emptyOrcadRuntimeFallbackState()
+    : parseOrcadRuntimeFallbackState(read.raw)
+}
+
+function writeState(target: FallbackTarget, state: OrcadRuntimeFallbackState): Promise<void> {
+  return writeAtomicOrcadRemoteRecord(
+    target,
+    statePath(target),
+    `${JSON.stringify(state, null, 2)}\n`
+  )
+}
+
+/** Call only once the Node slot passed its load check here; no Bun slot may be activated before it. */
+export async function recordOrcadRuntimePair(
+  target: FallbackTarget,
+  pair: OrcadRuntimePair,
+  active: string | null
+): Promise<void> {
+  const state = await readOrcadRuntimeFallbackState(target)
+  if (!state) {
+    throw new Error("This host's server runtime record is unreadable, so it stays on Node.")
+  }
+  await writeState(target, withOrcadRuntimePair(state, pair, active))
+}
+
+/** Returns the state to act on even when it could not be saved: a full disk must not keep a broken build. */
+export async function noteOrcadBunFailure(
+  target: FallbackTarget,
+  bun: string,
+  failure: OrcadBunFailure,
+  onUnsaved: (error: unknown) => void,
+  now = Date.now()
+): Promise<{ state: OrcadRuntimeFallbackState; leavesBun: boolean } | null> {
+  const before = await readOrcadRuntimeFallbackState(target)
+  if (!before || !orcadRuntimePairOf(before, bun)) {
+    return null
+  }
+  const state = recordOrcadBunFailure(before, bun, failure, now)
+  if (state !== before) {
+    await writeState(target, state).catch(onUnsaved)
+  }
+  return { state, leavesBun: state.failed !== before.failed }
+}
+
+/** Under the activation fence, with the Bun server proven stopped. Null when this slot is not to be replaced. */
+export async function moveOrcadRecordToNode(
+  target: FallbackTarget,
+  state: OrcadRuntimeFallbackState,
+  bun: string,
+  now = new Date()
+): Promise<OrcadActivationRecord | null> {
+  const record = await readOrcadActivationRecordStrict(target)
+  const node = orcadSlotToRun(state, bun)
+  if (record.active !== bun || node === bun) {
+    return null
+  }
+  const moved = withNodeFallbackVersion(record, node, now)
+  await writeOrcadActivationRecord(target, moved)
+  return moved
+}
+
+/** Node slots the record cannot name, but its Bun slots need at once when they fail. Null keeps every slot. */
+export async function orcadRuntimePartnerPins(
+  target: FallbackTarget,
+  record: Pick<OrcadActivationRecord, 'active' | 'previous'>
+): Promise<string[] | null> {
+  const state = await readOrcadRuntimeFallbackState(target)
+  return (
+    state?.pairs
+      .filter(({ bun }) => bun === record.active || bun === record.previous)
+      .map(({ node }) => node) ?? null
+  )
+}
