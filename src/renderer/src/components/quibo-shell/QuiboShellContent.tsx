@@ -27,6 +27,8 @@ type QuiboShellContentProps = {
   runningSessions: HomeProps['runningSessions']
   liveAgentCount: HomeProps['liveAgentCount']
   waitingAgentCount: HomeProps['waitingAgentCount']
+  automations: HomeProps['automations']
+  computerAgents: HomeProps['computerAgents']
   factorySlot: React.JSX.Element
   appsSlot: React.JSX.Element
   automationsSlot: React.ReactNode
@@ -54,11 +56,14 @@ export function QuiboShellContent({
   runningSessions,
   liveAgentCount,
   waitingAgentCount,
+  automations,
+  computerAgents,
   factorySlot,
   appsSlot,
   automationsSlot
 }: QuiboShellContentProps): React.JSX.Element | null {
   const t = useTranslate()
+  const severalComputers = Boolean(state.activeComputer.isAllMachines) && state.fleet.length > 1
   const showsWelcome = state.noOrganisation && ORGANISATION_SECTIONS.has(state.section)
   return state.orgsError ? (
     <div
@@ -92,7 +97,8 @@ export function QuiboShellContent({
       healthChecking={state.healthChecking}
       fleet={state.fleet}
       onSelectComputer={state.selectComputer}
-      automations={state.automations}
+      automations={automations}
+      computerAgents={computerAgents}
       claudeLimits={state.claudeLimits}
       runningSessions={runningSessions}
       liveAgentCount={liveAgentCount}
@@ -109,7 +115,7 @@ export function QuiboShellContent({
       activeOrg={state.activeOrg}
       snapshot={state.snapshot}
       workItems={state.workItems}
-      showComputer={Boolean(state.activeComputer.isAllMachines) && state.fleet.length > 1}
+      showComputer={severalComputers}
       busyActionId={state.busyActionId}
       actionNotice={state.actionNotice}
       onDecide={(item, decision, note) => void state.decideApproval(item, decision, note)}
@@ -122,6 +128,7 @@ export function QuiboShellContent({
       key={`${state.activeComputer.id}:${state.activeOrg?.name}`}
       notion={notion}
       target={state.target}
+      targetName={severalComputers ? state.targetComputerName : undefined}
       activeOrg={state.activeOrg}
       snapshot={state.snapshot}
       workItems={state.workItems}

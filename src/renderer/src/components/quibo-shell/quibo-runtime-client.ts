@@ -32,32 +32,10 @@ import { displayMachineHealth } from '@/lib/smoke-display'
 import { hasRuntimeRpcErrorCode } from '../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
-import type { QuiboAutomationSummary, QuiboClaudeLimits } from './quibo-shell-types'
+import type { QuiboComputerAutomation } from './quibo-shell-types'
 
 const READ_TIMEOUT = { timeoutMs: 12_000, background: true }
 const WRITE_TIMEOUT = { timeoutMs: 15_000 }
-
-// Why `.catch(null)`: one unreadable part must not blank the limits that did arrive.
-const ClaudeLimitWindowSchema = lazyZodSchema(() =>
-  z
-    .object({
-      usedPercent: z.number().nullish().catch(null),
-      resetsAt: z.number().nullish().catch(null)
-    })
-    .nullish()
-    .catch(null)
-)
-const ClaudeLimitsReplySchema = lazyZodSchema(() =>
-  z.object({
-    rateLimits: z
-      .object({
-        claude: z
-          .object({ session: ClaudeLimitWindowSchema, weekly: ClaudeLimitWindowSchema })
-          .nullish()
-      })
-      .nullish()
-  })
-)
 
 const ManagedAccountsSchema = lazyZodSchema(() =>
   z
@@ -217,85 +195,35 @@ export async function getQuiboMachineHealthRpc(
   )
 }
 
+/** Every automation of the computer; throws when they cannot be read, which is not "none". */
 export async function listQuiboAutomationsRpc(
   target: RuntimeClientTarget
-): Promise<QuiboAutomationSummary[]> {
-  try {
-    const raw = await callRuntimeRpc<unknown>(target, 'automation.list', {}, READ_TIMEOUT)
-    const reply: unknown = isRecord(raw) && !Array.isArray(raw) ? raw.automations : raw
-    const list: unknown[] = Array.isArray(reply) ? reply : []
-    return list
-      .filter(isRecord)
-      .slice(0, 6)
-      .map((item) => {
-        const status = String(item.status ?? item.state ?? '')
-        const enabled = item.enabled !== false && status !== 'paused' && status !== 'disabled'
-        const schedule =
-          typeof item.scheduleLabel === 'string'
-            ? item.scheduleLabel
-            : typeof item.triggerSummary === 'string'
-              ? item.triggerSummary
-              : enabled
-                ? 'Active automation'
-                : 'Paused'
-        return {
-          id: String(item.id ?? item.name ?? Math.random()),
-          name: String(item.name ?? item.title ?? 'Automation'),
-          subtitle: schedule,
-          active: enabled
-        }
-      })
-  } catch {
-    return []
+): Promise<QuiboComputerAutomation[]> {
+  const raw = await callRuntimeRpc<unknown>(target, 'automation.list', {}, READ_TIMEOUT)
+  const reply: unknown = isRecord(raw) && !Array.isArray(raw) ? raw.automations : raw
+  if (!Array.isArray(reply)) {
+    throw new Error('The computer did not send a list of automations.')
   }
-}
-
-function formatResetWindow(resetsAt: number | null | undefined): string | null {
-  if (!resetsAt) {
-    return null
-  }
-  const ms = resetsAt - Date.now()
-  if (!Number.isFinite(ms) || ms <= 0) {
-    return null
-  }
-  const mins = Math.round(ms / 60_000)
-  if (mins < 60) {
-    return `resets in ${mins}m`
-  }
-  const hrs = Math.floor(mins / 60)
-  const rem = mins % 60
-  if (hrs < 24) {
-    return `resets in ${hrs}h ${rem}m`
-  }
-  const date = new Date(resetsAt)
-  return `resets ${date.toLocaleDateString(undefined, { weekday: 'short' })}`
-}
-
-export async function getQuiboClaudeLimitsRpc(
-  target: RuntimeClientTarget
-): Promise<QuiboClaudeLimits> {
-  try {
-    const { rateLimits } = ClaudeLimitsReplySchema.parse(
-      await callRuntimeRpc<unknown>(target, 'accounts.list', { refreshUsage: false }, READ_TIMEOUT)
-    )
-    const session = rateLimits?.claude?.session
-    const weekly = rateLimits?.claude?.weekly
+  return reply.filter(isRecord).map((item) => {
+    const status = String(item.status ?? item.state ?? '')
+    const enabled = item.enabled !== false && status !== 'paused' && status !== 'disabled'
+    const schedule =
+      typeof item.scheduleLabel === 'string'
+        ? item.scheduleLabel
+        : typeof item.triggerSummary === 'string'
+          ? item.triggerSummary
+          : enabled
+            ? 'Active automation'
+            : 'Paused'
+    const runContext = isRecord(item.runContext) ? item.runContext : null
     return {
-      fiveHourPercent:
-        typeof session?.usedPercent === 'number' ? Math.round(session.usedPercent) : null,
-      fiveHourReset: formatResetWindow(session?.resetsAt),
-      weeklyPercent:
-        typeof weekly?.usedPercent === 'number' ? Math.round(weekly.usedPercent) : null,
-      weeklyReset: formatResetWindow(weekly?.resetsAt)
+      id: String(item.id ?? item.name ?? Math.random()),
+      name: String(item.name ?? item.title ?? 'Automation'),
+      subtitle: schedule,
+      active: enabled,
+      repoId: String(runContext?.repoId ?? item.projectId ?? '') || null
     }
-  } catch {
-    return {
-      fiveHourPercent: null,
-      fiveHourReset: null,
-      weeklyPercent: null,
-      weeklyReset: null
-    }
-  }
+  })
 }
 
 export type QuiboActiveAccounts = { claude: string | null; codex: string | null }

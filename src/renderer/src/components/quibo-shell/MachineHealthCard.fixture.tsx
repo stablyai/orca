@@ -1,6 +1,7 @@
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { MachineHealthCard } from './MachineHealthCard'
-import type { QuiboComputerOption } from './quibo-shell-types'
+import { parseClaudeLimits } from './quibo-claude-limits'
+import type { QuiboClaudeLimits, QuiboComputerOption } from './quibo-shell-types'
 
 const computer: QuiboComputerOption = {
   id: 'mini',
@@ -28,7 +29,43 @@ const health = {
   notionConnected: true
 }
 
-export const engineZeroSessionsFour = defineFixture({
+export const orgAgentsAndSlots = defineFixture({
   width: 360,
-  render: () => <MachineHealthCard computer={computer} health={health} workerSlotsActive={4} />
+  render: () => (
+    <MachineHealthCard
+      computer={computer}
+      health={health}
+      orgName="Acme Robotics"
+      agents={{ state: 'known', running: 4, waiting: 1 }}
+    />
+  )
 })
+
+const DAY = 86_400_000
+const limitsCard = (claudeLimits: QuiboClaudeLimits) =>
+  defineFixture({
+    width: 360,
+    render: () => (
+      <MachineHealthCard
+        computer={computer}
+        health={health}
+        orgName="Acme Robotics"
+        agents={{ state: 'none' }}
+        claudeLimits={claudeLimits}
+      />
+    )
+  })
+const limits = (percent: number, reset: number, read: number) =>
+  parseClaudeLimits({
+    rateLimits: {
+      claude: {
+        session: { usedPercent: percent, resetsAt: Date.now() + reset },
+        weekly: { usedPercent: 12, resetsAt: Date.now() + 3 * DAY },
+        updatedAt: Date.now() - read
+      }
+    }
+  })
+
+export const limitsCurrent = limitsCard(limits(91, DAY / 12, 60_000))
+export const limitsRead2hAgo = limitsCard(limits(91, DAY / 12, DAY / 12))
+export const limitsResetSince = limitsCard(limits(99, -DAY / 24, DAY / 6))

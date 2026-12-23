@@ -15,7 +15,7 @@ import type { QuiboOnboardingOrg } from './quibo-onboarding-progress'
 import { readFactorySettingValues, removeOrganisation } from './quibo-organisation-settings'
 import { QuiboOrganisationForm } from './QuiboOrganisationForm'
 import type { QuiboShellState } from './use-quibo-shell-state'
-import { LOCAL_ID } from './use-quibo-physical-computers'
+import { LOCAL_ID } from './quibo-fleet-view'
 
 const SETUP_GUIDE =
   'https://github.com/omarjesusperezortiz/quibo/blob/main/docs/quibo/ENGINE-SETUP.md'

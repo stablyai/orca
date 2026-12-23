@@ -91,7 +91,16 @@ function OrgPageContent({
         />
       )
     case 'integrations':
-      return <QuiboOrgIntegrationsPage org={org} target={state.target} notion={notion} />
+      return (
+        <QuiboOrgIntegrationsPage
+          org={org}
+          target={state.target}
+          computerName={
+            activeComputer.isAllMachines && fleet.length > 1 ? state.targetComputerName : undefined
+          }
+          notion={notion}
+        />
+      )
     case 'remote-hosts':
       return (
         <QuiboOrgRemoteHostsPage

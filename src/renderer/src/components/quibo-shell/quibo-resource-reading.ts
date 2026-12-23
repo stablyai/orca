@@ -1,6 +1,10 @@
 import type { QuiboMachineHealth } from '../../../../shared/quibo/control-room-types'
 import type { QuiboComputerOption, QuiboMachineOverview } from './quibo-shell-types'
 
+export const STATUS_BAR_BUTTON =
+  'inline-flex min-w-0 items-center gap-1.5 rounded px-1.5 py-0.5 outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-accent'
+export const STATUS_BAR_PLAIN_TEXT = 'hover:text-foreground data-[state=open]:text-foreground'
+
 const LOW_RAM_FREE_PERCENT = 30
 
 export function hasRamPressure(health: QuiboMachineHealth | null): boolean {

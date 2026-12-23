@@ -3,23 +3,7 @@ import type {
   QuiboMachineHealth,
   QuiboOrgSnapshot
 } from '../../../../shared/quibo/control-room-types'
-import { allMachinesTarget, liveReadings } from './quibo-computer-readings'
-import type { QuiboComputerConnection, QuiboComputerOption } from './quibo-shell-types'
-
-function computer(id: string, connection: QuiboComputerConnection): QuiboComputerOption {
-  const isLocal = id === 'local'
-  return {
-    id,
-    label: id,
-    subtitle: '',
-    target: isLocal ? { kind: 'local' } : { kind: 'environment', environmentId: id },
-    online: connection === 'connected',
-    connection,
-    transport: isLocal ? 'local' : 'tailnet',
-    isLocal,
-    address: null
-  }
-}
+import { liveReadings } from './quibo-computer-readings'
 
 const HEALTH: QuiboMachineHealth = {
   hostname: 'mini',
@@ -34,20 +18,6 @@ const HEALTH: QuiboMachineHealth = {
   workerSlotsActive: 1,
   workerSlotsMax: 4
 }
-
-describe('allMachinesTarget', () => {
-  it('skips unreachable remotes and uses this computer only when none is connected', () => {
-    const local = computer('local', 'connected')
-    const dropped = computer('mini', 'offline')
-    expect(allMachinesTarget([local, dropped, computer('studio', 'connected')])).toEqual({
-      kind: 'environment',
-      environmentId: 'studio'
-    })
-    expect(allMachinesTarget([local, dropped, computer('studio', 'connecting')])).toEqual({
-      kind: 'local'
-    })
-  })
-})
 
 describe('liveReadings', () => {
   const readings = {

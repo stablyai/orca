@@ -46,11 +46,23 @@ export type QuiboAutomationSummary = {
   active: boolean
 }
 
+export type QuiboComputerAutomation = QuiboAutomationSummary & {
+  /** The repository it runs in; null for one without a project, such as a bot's. */
+  repoId: string | null
+}
+
+/** Of the Claude account in use on one computer, whatever organisation uses it. */
 export type QuiboClaudeLimits = {
+  /** Null when unknown, also once the window reset after the reading. */
   fiveHourPercent: number | null
   fiveHourReset: string | null
+  fiveHourPassed?: boolean
   weeklyPercent: number | null
   weeklyReset: string | null
+  weeklyPassed?: boolean
+  readAt?: number | null
+  /** Read too long ago to pass for the current value. */
+  old?: boolean
 }
 
 export type QuiboSprintCounts = {
@@ -71,6 +83,10 @@ export type QuiboMachineOverview = {
   orgs: readonly QuiboOrgSummary[]
   /** False when the list could not be read, so empty `orgs` proves nothing. */
   orgsAnswered?: boolean
+  /** The list was asked for and came back or failed. */
+  orgsChecked?: boolean
+  /** When the list last arrived. */
+  orgsReadAt?: number | null
   snapshot: QuiboOrgSnapshot | null
   /** This computer's other organisations that have something waiting on a person. */
   otherOrgSnapshots: readonly QuiboOrgSnapshot[]

@@ -14,7 +14,7 @@ export const THIS_COMPUTER_STEP = {
   view: HOME_VIEW
 }
 
-/** Totals over both seeded computers: 6 tickets on this one plus 4 on the second. */
+/** The organisation of this computer: its own 6 tickets, and both computers whatever they run. */
 export const ALL_MACHINES_STEP = {
   name: 'All Machines',
   kind: 'machine',
@@ -22,17 +22,36 @@ export const ALL_MACHINES_STEP = {
   subtitle: '2 computers',
   view: HOME_VIEW,
   lines: [
-    'Needs you\n3',
-    '10 total',
-    'In progress\n3',
-    'Needs review\n3',
-    'Not started\n2',
-    'Done\n2',
-    '8 open',
+    'Needs you\n2',
+    '6 total',
+    'In progress\n2',
+    'Needs review\n2',
+    'Not started\n1',
+    'Done\n1',
+    '5 open',
     'Machine health · smoke mac',
     'Machine health · smoke mini'
   ],
-  texts: ['All Machines (2)', 'Merge PR #42 into main', 'Merge PR #77 into main']
+  texts: ['All Machines (2)', 'Merge PR #42 into main', 'Unknown: it has reset, last read 3d ago'],
+  // The second computer's item is of another organisation; its 99% was read before the reset.
+  gone: ['Merge PR #77 into main', '99%']
+}
+
+/** The second computer's organisation, without a change of computer. */
+export const OTHER_ORG_STEP = {
+  name: 'Organisation of the second machine',
+  kind: 'org',
+  orgId: 'globex-labs',
+  view: HOME_VIEW,
+  lines: [
+    'Needs you\n1',
+    '4 total',
+    '3 open',
+    'Machine health · smoke mac',
+    'Machine health · smoke mini'
+  ],
+  texts: ['Merge PR #77 into main'],
+  gone: ['Merge PR #42 into main']
 }
 
 /** Approves the second computer's item, then asks that computer what it received. */
@@ -43,7 +62,7 @@ export const APPROVE_STEP = {
   view: '[data-testid="quibo-needs-you-view"]',
   item: 'Merge PR #77 into main',
   computer: 'smoke mini',
-  lines: ['Approved.', 'Merge PR #42 into main'],
+  lines: ['Approved.'],
   gone: ['Merge PR #77 into main'],
   environmentId: 'smoke-mini',
   received: [{ orgName: 'Globex Labs', approvalId: 'ga1', decision: 'approved' }]

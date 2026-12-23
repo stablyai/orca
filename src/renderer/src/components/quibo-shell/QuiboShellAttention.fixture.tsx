@@ -124,6 +124,23 @@ const openResources = openPopover(
   '[data-testid="quibo-resource-popover"]'
 )
 
+const openSwitcher = openPopover(
+  'quibo-computer-switcher',
+  '[data-testid="quibo-computer-popover"]'
+)
+
+export const switcherOneComputer = attentionShell(CLEAR, openSwitcher, { health: READ_HEALTH })
+
+export const switcherSeveralComputers = attentionShell(CLEAR, openSwitcher, {
+  health: READ_HEALTH,
+  store: pairedStore(true)
+})
+
+export const switcherOneOffline = attentionShell(CLEAR, openSwitcher, {
+  health: READ_HEALTH,
+  store: pairedStore(false)
+})
+
 export const resourcesOneComputer = attentionShell(CLEAR, openResources, { health: READ_HEALTH })
 
 export const resourcesSeveralComputers = attentionShell(CLEAR, openResources, {
@@ -138,9 +155,8 @@ export const resourcesOneOffline = attentionShell(CLEAR, openResources, {
 
 export const resourcesRamPressure = attentionShell(CLEAR, openResources, { health: LOW_RAM })
 
-/** The computer's name still opens the same list. */
-export const resourcesIndicatorHidden = attentionShell(
-  CLEAR,
-  openPopover('quibo-computer-switcher', '[data-testid="quibo-resource-popover"]'),
-  { health: READ_HEALTH, store: { ...pairedStore(true), statusBarItems: [] } }
-)
+/** The computer's name still opens the switcher. */
+export const resourcesIndicatorHidden = attentionShell(CLEAR, openSwitcher, {
+  health: READ_HEALTH,
+  store: { ...pairedStore(true), statusBarItems: [] }
+})

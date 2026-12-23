@@ -214,7 +214,11 @@ export function QuiboSidebar({
             <WorkersPlaceholder checking={healthChecking} />
           )}
         </span>
-        <span>{syncedLabel(t, lastSyncedAt)}</span>
+        <span>
+          {activeOrg?.online === false
+            ? t('quibo.shell.sidebar.notSynced', 'Not synced')
+            : syncedLabel(t, lastSyncedAt)}
+        </span>
       </div>
     </aside>
   )

@@ -4,6 +4,7 @@ import type { QuiboComputerOption, QuiboMachineOverview } from './quibo-shell-ty
 import {
   collectQuiboWorkItems,
   countNeedsYou,
+  mergeFleetSnapshot,
   taskLaunchTicket,
   withFleetNeedsYouCounts
 } from './quibo-work-items'
@@ -185,5 +186,33 @@ describe('taskLaunchTicket', () => {
     })
     expect(taskLaunchTicket(all, 't2')?.source).toBeNull()
     expect(taskLaunchTicket(all, 'missing')).toBeNull()
+  })
+})
+
+describe('mergeFleetSnapshot', () => {
+  it('adds up one organisation over its computers, with a shared ticket counted once', () => {
+    const shared = '6f1c2b1e-8f0a-4a43-9f6e-2d8f5f0b7a11'
+    const withShared = (id: string, orgName: string): QuiboMachineOverview => {
+      const entry = overview(id, orgName)
+      const [ticket] = entry.snapshot!.tickets
+      return {
+        ...entry,
+        snapshot: {
+          ...entry.snapshot!,
+          tickets: [...entry.snapshot!.tickets, { ...ticket, id: shared, status: 'open' }]
+        }
+      }
+    }
+    const fleet = [withShared('local', 'Acme'), withShared('mini', 'Acme'), overview('lab', 'Side')]
+    const input = {
+      allMachines: true,
+      orgName: 'Acme',
+      fleet,
+      loaded: null,
+      physicalComputers: fleet.map((entry) => entry.computer)
+    }
+    const merged = mergeFleetSnapshot(fleet[0].snapshot!, collectQuiboWorkItems(input), input)
+    expect(merged.tickets.filter(({ id }) => id === shared)).toHaveLength(1)
+    expect(merged.org.openTasksCount).toBe(5)
   })
 })

@@ -2,10 +2,9 @@ import { useMemo } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { computerSubtitle, computerTransport } from './quibo-computer-connection'
+import { LOCAL_ID } from './quibo-fleet-view'
 import type { QuiboComputerOption } from './quibo-shell-types'
 import { useQuiboComputerConnections } from './use-quibo-computer-connections'
-
-export const LOCAL_ID = 'local'
 
 /** This computer first, then every paired one. */
 export function useQuiboPhysicalComputers(): QuiboComputerOption[] {

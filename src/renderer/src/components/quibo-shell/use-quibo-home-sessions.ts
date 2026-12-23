@@ -2,18 +2,18 @@ import { useMemo } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { claimWaits } from '../../../../shared/quibo/waiting-agents'
 import type { QuiboSessionTab } from './QuiboAgentsView'
+import { formatComputerName } from './QuiboTopBar'
 import type { QuiboShellState } from './use-quibo-shell-state'
 
 /** The agents and terminals the home card lists. */
 export function useQuiboHomeSessions(
-  state: Pick<QuiboShellState, 'snapshot' | 'activeComputer' | 'setSection'>,
+  state: Pick<QuiboShellState, 'snapshot' | 'setSection'>,
   sessionTabs: readonly QuiboSessionTab[],
   handleSelectSession: (worktreeId: string) => void
 ) {
   const t = useTranslate()
   const { setSection } = state
   const claims = state.snapshot?.claims
-  const computerLabel = state.activeComputer.label
   // Why: keep the full list for the active count; the home card only previews the first few.
   return useMemo(() => {
     const claimItems = (claims ?? []).map((claim) => {
@@ -38,11 +38,11 @@ export function useQuiboHomeSessions(
       .map((tab) => ({
         id: tab.id,
         title: tab.label,
-        subtitle: `${tab.subtitle} · ${computerLabel}`,
+        subtitle: `${tab.subtitle} · ${formatComputerName(tab.computerName)}`,
         detail: t('quibo.shell.session.activeTerminal', 'Active terminal session'),
         waiting: tab.waiting,
         onOpen: () => handleSelectSession(tab.id)
       }))
     return [...waitingItems, ...sessionItems]
-  }, [claims, sessionTabs, computerLabel, setSection, handleSelectSession, t])
+  }, [claims, sessionTabs, setSection, handleSelectSession, t])
 }

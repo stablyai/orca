@@ -1,7 +1,6 @@
 import type React from 'react'
-import { useState } from 'react'
 import { Trans } from 'react-i18next'
-import { Check, ChevronUp, TriangleAlert } from 'lucide-react'
+import { TriangleAlert } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -10,20 +9,13 @@ import type { QuiboMachineHealth } from '../../../../shared/quibo/control-room-t
 import { HealthPlaceholder } from './HealthPlaceholder'
 import { computerDotClass } from './quibo-computer-connection'
 import { formatComputerName } from './QuiboTopBar'
-import { hasRamPressure, indicatorComputer } from './quibo-resource-reading'
+import {
+  hasRamPressure,
+  indicatorComputer,
+  STATUS_BAR_BUTTON,
+  STATUS_BAR_PLAIN_TEXT
+} from './quibo-resource-reading'
 import type { QuiboComputerOption, QuiboMachineOverview } from './quibo-shell-types'
-
-export type QuiboResourceProps = {
-  computers: readonly QuiboComputerOption[]
-  activeComputer: QuiboComputerOption
-  fleet: readonly QuiboMachineOverview[]
-  onSelectComputer: (id: string) => void
-  onOpenRemoteHosts: () => void
-}
-
-const BAR_BUTTON =
-  'inline-flex min-w-0 items-center gap-1.5 rounded px-1.5 py-0.5 outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-accent'
-const PLAIN_TEXT = 'hover:text-foreground data-[state=open]:text-foreground'
 
 export function QuiboComputerReadings({
   health
@@ -97,43 +89,30 @@ export function QuiboComputerReadings({
   )
 }
 
-function ComputerRow({
-  computer,
-  entry,
-  selected,
-  onSelect
-}: {
-  computer: QuiboComputerOption
-  /** Null for All Machines, which has no readings of its own. */
-  entry: QuiboMachineOverview | null
-  selected: boolean
-  onSelect: () => void
-}): React.JSX.Element {
+function ComputerResources({ entry }: { entry: QuiboMachineOverview }): React.JSX.Element {
   const t = useTranslate()
-  const host = entry?.health ? formatComputerName(entry.health.hostname) : null
+  const { computer, health, healthChecking } = entry
   return (
-    <button
-      type="button"
-      data-testid={`quibo-computer-option-${computer.id}`}
-      aria-current={selected ? 'true' : undefined}
-      onClick={onSelect}
-      className="flex w-full flex-col items-start gap-1.5 rounded-md px-2 py-1.5 text-left outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+    <li
+      data-testid={`quibo-computer-resources-${computer.id}`}
+      className="flex flex-col items-start gap-1.5 px-2 py-1.5"
     >
       <span className="flex w-full items-center gap-2 text-xs">
         <span className={`size-2 shrink-0 rounded-full ${computerDotClass(computer.connection)}`} />
-        <span className="min-w-0 truncate font-medium">{computer.label}</span>
-        <span className="min-w-0 flex-1 truncate text-2xs text-muted-foreground">
-          {[host === formatComputerName(computer.label) ? null : host, computer.subtitle]
-            .filter(Boolean)
-            .join(' · ')}
+        <span className="min-w-0 truncate font-medium">
+          {health ? formatComputerName(health.hostname) : computer.label}
         </span>
-        {selected ? <Check className="size-3.5 shrink-0" /> : null}
+        {computer.isLocal ? (
+          <span className="shrink-0 text-2xs text-muted-foreground">
+            {t('quibo.shell.resources.thisComputer', 'This computer')}
+          </span>
+        ) : null}
       </span>
-      {entry === null ? null : entry.health ? (
-        <QuiboComputerReadings health={entry.health} />
+      {health ? (
+        <QuiboComputerReadings health={health} />
       ) : (
         <span className="text-2xs text-muted-foreground">
-          {entry.healthChecking
+          {healthChecking
             ? t('quibo.shell.engine.checking', 'Checking…')
             : computer.connection === 'reconnecting'
               ? t('quibo.shell.computers.reconnecting', 'Reconnecting…')
@@ -142,144 +121,79 @@ function ComputerRow({
                 : t('quibo.shell.resources.offline', 'Offline, so its resources are unknown')}
         </span>
       )}
-    </button>
+    </li>
   )
 }
 
-function ResourcePopover({
-  trigger,
-  computers,
+/** The selected computer's CPU and RAM, and every computer's resources behind it. */
+export function QuiboResourceIndicator({
   activeComputer,
-  fleet,
-  onSelectComputer,
-  onOpenRemoteHosts
-}: QuiboResourceProps & { trigger: React.JSX.Element }): React.JSX.Element {
+  fleet
+}: {
+  activeComputer: QuiboComputerOption
+  fleet: readonly QuiboMachineOverview[]
+}): React.JSX.Element | null {
   const t = useTranslate()
-  const [open, setOpen] = useState(false)
+  const visible = useAppStoreKey('statusBarItems', (items) => items.includes('resource-usage'))
+  if (!visible) {
+    return null
+  }
+  const shown = indicatorComputer(activeComputer, fleet)
+  const health = shown?.health ?? null
+  const low = hasRamPressure(health)
+  const title = t('quibo.shell.resources.heading', 'Resources')
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>{trigger}</PopoverTrigger>
+    <Popover>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          data-testid="quibo-resource-indicator"
+          title={t('quibo.shell.resources.show', 'Show the resources of each computer')}
+          className={`${STATUS_BAR_BUTTON} ${low ? 'text-status-warning-text' : STATUS_BAR_PLAIN_TEXT}`}
+        >
+          {low ? <TriangleAlert className="size-3 shrink-0" /> : null}
+          {/* All Machines shows one computer's numbers, so it names it. */}
+          {activeComputer.isAllMachines && shown && health ? (
+            <span className="max-w-40 truncate">{formatComputerName(health.hostname)}</span>
+          ) : null}
+          <span className="whitespace-nowrap tabular-nums">
+            {health ? (
+              t('quibo.shell.resources.compact', 'CPU {{cpu}}% · RAM {{free}}% free', {
+                cpu: health.cpuPercent,
+                free: health.memoryFreePercent
+              })
+            ) : (
+              <Trans
+                i18n={i18n}
+                defaults={t(
+                  'quibo.shell.resources.compactPending',
+                  'CPU and RAM <pending></pending>'
+                )}
+                components={{
+                  pending: <HealthPlaceholder checking={shown?.healthChecking ?? false} />
+                }}
+              />
+            )}
+          </span>
+        </button>
+      </PopoverTrigger>
       <PopoverContent
         side="top"
         align="start"
         sideOffset={6}
-        aria-label={t('quibo.shell.resources.title', 'Computers and resources')}
+        aria-label={title}
         data-testid="quibo-resource-popover"
         className="flex w-[360px] max-w-[calc(100vw-1rem)] flex-col"
       >
         <div className="shrink-0 border-b border-border px-3 py-2 text-xs font-semibold">
-          {t('quibo.shell.resources.title', 'Computers and resources')}
+          {title}
         </div>
-        <div className="flex max-h-[min(28rem,70vh)] flex-col gap-1 overflow-y-auto p-1.5 scrollbar-sleek">
-          {computers.map((computer) => (
-            <ComputerRow
-              key={computer.id}
-              computer={computer}
-              entry={fleet.find((entry) => entry.computer.id === computer.id) ?? null}
-              selected={computer.id === activeComputer.id}
-              onSelect={() => {
-                setOpen(false)
-                onSelectComputer(computer.id)
-              }}
-            />
+        <ul className="flex max-h-[min(28rem,70vh)] flex-col gap-1 overflow-y-auto p-1.5 scrollbar-sleek">
+          {fleet.map((entry) => (
+            <ComputerResources key={entry.computer.id} entry={entry} />
           ))}
-        </div>
-        <div className="shrink-0 border-t border-border p-1.5">
-          <button
-            type="button"
-            data-testid="quibo-resource-remote-hosts"
-            onClick={() => {
-              setOpen(false)
-              onOpenRemoteHosts()
-            }}
-            className="w-full rounded-md px-2 py-1.5 text-left text-xs text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            {t('quibo.shell.resources.remoteHosts', 'Remote hosts settings…')}
-          </button>
-        </div>
+        </ul>
       </PopoverContent>
     </Popover>
-  )
-}
-
-/** The selected computer's resources and its name; each opens the same list of computers. */
-export function QuiboResourceControls(props: QuiboResourceProps): React.JSX.Element {
-  const t = useTranslate()
-  const { activeComputer, fleet } = props
-  const showResources = useAppStoreKey('statusBarItems', (items) =>
-    items.includes('resource-usage')
-  )
-  const shown = indicatorComputer(activeComputer, fleet)
-  const health = shown?.health ?? null
-  const selected = fleet.find(({ computer }) => computer.id === activeComputer.id)
-  const low = hasRamPressure(health)
-  const name = activeComputer.isAllMachines
-    ? activeComputer.label
-    : formatComputerName(selected?.health?.hostname || activeComputer.label)
-  const where =
-    activeComputer.isAllMachines || activeComputer.isLocal || !activeComputer.address
-      ? activeComputer.subtitle
-      : activeComputer.address
-  const open = t('quibo.shell.resources.open', 'Show computers and resources')
-  return (
-    <>
-      {showResources ? (
-        <ResourcePopover
-          {...props}
-          trigger={
-            <button
-              type="button"
-              data-testid="quibo-resource-indicator"
-              title={open}
-              className={`${BAR_BUTTON} ${low ? 'text-status-warning-text' : PLAIN_TEXT}`}
-            >
-              {low ? <TriangleAlert className="size-3 shrink-0" /> : null}
-              {/* All Machines shows one computer's numbers, so it names it. */}
-              {activeComputer.isAllMachines && shown && health ? (
-                <span className="max-w-40 truncate">{formatComputerName(health.hostname)}</span>
-              ) : null}
-              <span className="whitespace-nowrap tabular-nums">
-                {health ? (
-                  t('quibo.shell.resources.compact', 'CPU {{cpu}}% · RAM {{free}}% free', {
-                    cpu: health.cpuPercent,
-                    free: health.memoryFreePercent
-                  })
-                ) : (
-                  <Trans
-                    i18n={i18n}
-                    defaults={t(
-                      'quibo.shell.resources.compactPending',
-                      'CPU and RAM <pending></pending>'
-                    )}
-                    components={{
-                      pending: <HealthPlaceholder checking={shown?.healthChecking ?? false} />
-                    }}
-                  />
-                )}
-              </span>
-            </button>
-          }
-        />
-      ) : null}
-      <ResourcePopover
-        {...props}
-        trigger={
-          <button
-            type="button"
-            data-testid="quibo-computer-switcher"
-            title={open}
-            className={`${BAR_BUTTON} ${PLAIN_TEXT}`}
-          >
-            <span
-              className={`size-1.5 shrink-0 rounded-full ${computerDotClass(activeComputer.connection)}`}
-            />
-            <span className="max-w-72 truncate">
-              {name} · {where}
-            </span>
-            <ChevronUp className="size-3 shrink-0" />
-          </button>
-        }
-      />
-    </>
   )
 }

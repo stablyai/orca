@@ -29,7 +29,8 @@ const MINI: QuiboMachineHealth = { ...LAPTOP, hostname: 'sample-mini', cpuPercen
 
 const tickets = (...statuses: string[]): QuiboEngineTicket[] =>
   statuses.map((status, index) => ({
-    id: `ticket-${index}`,
+    // An engine's ids, so a ticket both computers know counts once.
+    id: `00000000-0000-4000-8000-00000000000${index}`,
     number: 101 + index,
     cardId: `T-${101 + index}`,
     title: `Sample ticket ${index + 1}`,

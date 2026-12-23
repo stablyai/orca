@@ -33,6 +33,8 @@ const NO_CARDS: readonly NotionTask[] = []
 
 type QuiboTasksViewProps = {
   target: RuntimeClientTarget
+  /** Named where an action goes to it, when more than one computer is on screen. */
+  targetName?: string
   activeOrg: QuiboOrgSummary | null
   notion: ReturnType<typeof useQuiboOrgNotion>
   snapshot: QuiboOrgSnapshot | null
@@ -47,6 +49,7 @@ type QuiboTasksViewProps = {
 
 export function QuiboTasksView({
   target,
+  targetName,
   activeOrg,
   notion,
   snapshot,
@@ -285,6 +288,7 @@ export function QuiboTasksView({
       {dialog === 'new-ticket' && snapshot ? (
         <QuiboNewTicketDialog
           target={target}
+          computerName={targetName}
           snapshot={snapshot}
           standingAgents={standingAgents}
           onRefresh={onRefreshEngine}

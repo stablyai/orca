@@ -148,6 +148,19 @@ export function computerEngineLabel(state: ComputerEngineState, t: Translate): s
   }
 }
 
+export function computerConnectionLabel(connection: QuiboComputerConnection, t: Translate): string {
+  switch (connection) {
+    case 'connected':
+      return t('quibo.shell.computers.connected', 'Connected')
+    case 'connecting':
+      return t('quibo.shell.computers.connecting', 'Connecting…')
+    case 'reconnecting':
+      return t('quibo.shell.computers.reconnecting', 'Reconnecting…')
+    case 'offline':
+      return t('quibo.shell.computers.offline', 'Offline')
+  }
+}
+
 export function computerSubtitle(
   connection: QuiboComputerConnection,
   transport: QuiboComputerTransport,

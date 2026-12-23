@@ -1,19 +1,22 @@
 import type React from 'react'
-import { Trans } from 'react-i18next'
-import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import type { QuiboMachineHealth } from '../../../../shared/quibo/control-room-types'
 import { computerEngineLabel, computerEngineState } from './quibo-computer-connection'
-import { QuiboResourceControls, type QuiboResourceProps } from './QuiboResourcePopover'
+import { QuiboClaudeLimitsButton } from './QuiboClaudeLimitsButton'
+import { QuiboComputerSwitcher, type QuiboComputerSwitcherProps } from './QuiboComputerSwitcher'
+import { QuiboResourceIndicator } from './QuiboResourcePopover'
 import type { QuiboClaudeLimits, QuiboSectionId } from './quibo-shell-types'
 
-type QuiboStatusBarProps = QuiboResourceProps & {
+type QuiboStatusBarProps = QuiboComputerSwitcherProps & {
   health: QuiboMachineHealth | null
   /** Of the selected organisation; an older computer reports one state for all of them. */
   notionConnected?: boolean
   healthChecking: boolean
   claudeLimits: QuiboClaudeLimits
-  runningAgentsCount: number
+  /** Whose account the limits are of. */
+  claudeComputerName: string
+  /** Null when the organisation's agents could not be read. */
+  runningAgentsCount: number | null
   waitingAgentsCount: number
   onNavigate: (section: QuiboSectionId) => void
   onOpenAccounts: () => void
@@ -25,15 +28,15 @@ export function QuiboStatusBar({
   notionConnected,
   healthChecking,
   claudeLimits,
+  claudeComputerName,
   runningAgentsCount,
   waitingAgentsCount,
   onNavigate,
   onOpenAccounts,
   onRefresh,
-  ...resources
+  ...switcher
 }: QuiboStatusBarProps): React.JSX.Element {
   const t = useTranslate()
-  const strong = <strong className="font-medium text-[#a1a1aa]" />
   const btnCls =
     'inline-flex items-center gap-1.5 rounded px-1.5 py-0.5 transition-colors hover:bg-[#1c1c20] hover:text-[#ececef]'
   return (
@@ -41,38 +44,17 @@ export function QuiboStatusBar({
       data-quibo-status-bar=""
       className="flex h-[26px] shrink-0 items-center justify-between border-t border-[#232327] bg-[#101012] px-2 font-mono text-[11px] text-[#6e6e77] select-none"
     >
-      <div className="flex items-center gap-1.5">
-        <QuiboResourceControls {...resources} />
-        {claudeLimits.fiveHourPercent !== null ? (
-          <button
-            type="button"
-            onClick={onOpenAccounts}
-            title={t('quibo.shell.statusBar.openAccounts', 'Open AI Provider Accounts')}
-            className={btnCls}
-          >
-            <span className="size-1.5 rounded-full bg-[#34d399]" />
-            <span>
-              <Trans
-                i18n={i18n}
-                defaults={
-                  claudeLimits.weeklyPercent === null
-                    ? t('quibo.shell.statusBar.claudeFiveHour', '<strong>{{fiveHour}}%</strong> 5h')
-                    : t(
-                        'quibo.shell.statusBar.claudeFiveHourAndWeek',
-                        '<strong>{{fiveHour}}%</strong> 5h · {{week}}% 7d'
-                      )
-                }
-                values={{
-                  fiveHour: claudeLimits.fiveHourPercent,
-                  week: claudeLimits.weeklyPercent
-                }}
-                components={{ strong }}
-              />
-            </span>
-          </button>
-        ) : null}
+      <div className="flex min-w-0 items-center gap-1.5">
+        <QuiboResourceIndicator activeComputer={switcher.activeComputer} fleet={switcher.fleet} />
+        <QuiboComputerSwitcher {...switcher} />
+        <QuiboClaudeLimitsButton
+          limits={claudeLimits}
+          computerName={claudeComputerName}
+          className={`${btnCls} min-w-0`}
+          onOpenAccounts={onOpenAccounts}
+        />
       </div>
-      <div className="flex items-center gap-1.5">
+      <div className="flex shrink-0 items-center gap-1.5">
         <button
           type="button"
           onClick={() => {
@@ -88,7 +70,7 @@ export function QuiboStatusBar({
           {health?.engineOnline
             ? t('quibo.shell.engine.label', 'Engine')
             : computerEngineLabel(
-                computerEngineState(resources.activeComputer.connection, false, healthChecking),
+                computerEngineState(switcher.activeComputer.connection, false, healthChecking),
                 t
               )}
         </button>
@@ -112,10 +94,12 @@ export function QuiboStatusBar({
           title={t('quibo.shell.statusBar.openAgents', 'Open Agents terminal')}
           className={btnCls}
         >
-          {t('quibo.shell.statusBar.agents', '{{count}} agents', {
-            count: runningAgentsCount,
-            defaultValue_one: '{{count}} agent'
-          })}
+          {runningAgentsCount === null
+            ? t('quibo.shell.statusBar.agentsUnknown', 'Agents unknown')
+            : t('quibo.shell.statusBar.agents', '{{count}} agents', {
+                count: runningAgentsCount,
+                defaultValue_one: '{{count}} agent'
+              })}
           {waitingAgentsCount > 0 ? (
             <span className="text-status-warning-text">
               {'· '}

@@ -29,7 +29,6 @@ import { useNotionSprintCounts } from './use-notion-sprint-counts'
 import { QUIBO_SHELL_THEME_VARS, type QuiboComputerOption } from './quibo-shell-types'
 import { formatComputerName, QuiboTopBar } from './QuiboTopBar'
 import { useQuiboAddOrganisation } from './use-quibo-add-organisation'
-import { useQuiboAgentScope } from './use-quibo-agent-scope'
 import { useQuiboAttention } from './use-quibo-attention'
 import { useQuiboCloudSessions } from './use-quibo-cloud-sessions'
 import { useQuiboComputerSessions } from './use-quibo-computer-sessions'
@@ -37,6 +36,7 @@ import { useQuiboHomeSessions } from './use-quibo-home-sessions'
 import { useQuiboOpenApp } from './use-quibo-open-app'
 import { useQuiboOrgApps } from './use-quibo-org-apps'
 import { useQuiboOrgNotion } from './use-quibo-org-notion'
+import { useQuiboOrgWork } from './use-quibo-org-work'
 import { useQuiboSettingsWindow } from './use-quibo-settings-window'
 import { useQuiboShellCommands } from './use-quibo-shell-commands'
 import { useQuiboShellState } from './use-quibo-shell-state'
@@ -146,8 +146,9 @@ export function QuiboShell({
     state.workItems.tickets
   )
 
-  const { sessionTabs, cloudSessions: placedCloudSessions } = useQuiboAgentScope(
+  const { sessionTabs, ownTabs, automations, computerAgents, ...placed } = useQuiboOrgWork(
     state,
+    repos ?? NO_REPOS,
     unplacedTabs,
     cloudSessions,
     cardTitles
@@ -158,8 +159,6 @@ export function QuiboShell({
     handleSelectSession
   )
   const openApp = useQuiboOpenApp(state, drawer.list.close)
-  const ownTabs = useMemo(() => sessionTabs.filter(({ owner }) => owner === 'org'), [sessionTabs])
-  const waitingSessionsCount = ownTabs.filter((tab) => tab.waiting).length
   const runningSessionsCount = ownTabs.filter((tab) => tab.live && !tab.waiting).length
 
   const runningSessionsForHome = useQuiboHomeSessions(state, ownTabs, handleSelectSession)
@@ -191,7 +190,7 @@ export function QuiboShell({
   )
   const waitingAgentsCount = resolveLiveAgentCount(
     state.activeOrg?.waitingAgentsCount ?? 0,
-    waitingSessionsCount
+    ownTabs.filter((tab) => tab.waiting).length
   )
 
   const { attention, factoryRequest, needsYouRequest, openFactory, openItem } = useQuiboAttention(
@@ -302,6 +301,8 @@ export function QuiboShell({
               runningSessions={runningSessionsForHome}
               liveAgentCount={runningAgentsCount}
               waitingAgentCount={waitingAgentsCount}
+              automations={automations}
+              computerAgents={computerAgents}
               factorySlot={
                 <QuiboFactoryView
                   key={factoryRequest.id}
@@ -354,7 +355,7 @@ export function QuiboShell({
               sessionsReadings={sessionsReadings}
               onRetrySessions={retrySessions}
               cloudSessions={cloudSessions}
-              placedCloudSessions={placedCloudSessions}
+              placedCloudSessions={placed.cloudSessions}
               cardTitles={cardTitles}
               runningAgentsCount={runningAgentsCount}
               waitingAgentsCount={waitingAgentsCount}
@@ -380,6 +381,8 @@ export function QuiboShell({
         computers={state.computers}
         activeComputer={state.activeComputer}
         fleet={state.fleet}
+        orgName={state.activeOrg?.name ?? null}
+        agents={computerAgents}
         onSelectComputer={state.selectComputer}
         onOpenRemoteHosts={() => openSettings('servers')}
         health={state.health}
@@ -388,7 +391,10 @@ export function QuiboShell({
         }
         healthChecking={state.healthChecking}
         claudeLimits={state.claudeLimits}
-        runningAgentsCount={runningAgentsCount}
+        claudeComputerName={state.targetComputerName}
+        runningAgentsCount={
+          runningAgentsCount === 0 && state.activeOrg?.online === false ? null : runningAgentsCount
+        }
         waitingAgentsCount={waitingAgentsCount}
         onNavigate={state.setSection}
         onOpenAccounts={() => openSettings('accounts')}

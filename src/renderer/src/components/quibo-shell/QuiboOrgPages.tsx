@@ -42,11 +42,14 @@ function PageLink({
 export function QuiboOrgIntegrationsPage({
   org,
   target,
+  computerName,
   notion,
   keepsShared
 }: {
   org: QuiboOrgSummary
   target: RuntimeClientTarget
+  /** Where the connection is kept, when more than one computer is on screen. */
+  computerName?: string
   notion: ReturnType<typeof useQuiboOrgNotion>
   keepsShared?: boolean
 }): React.JSX.Element {
@@ -57,10 +60,18 @@ export function QuiboOrgIntegrationsPage({
       title={t('quibo.shell.notion.setupTitle', 'Notion for {{organisation}}', {
         organisation: org.name
       })}
-      description={t(
-        'quibo.shell.notion.setupDescription',
-        'Other organisations keep their own connection. The token is stored encrypted on the computer that runs this organisation.'
-      )}
+      description={
+        computerName
+          ? t(
+              'quibo.shell.notion.setupDescriptionOn',
+              'Other organisations keep their own connection. The token is stored encrypted on {{computer}}.',
+              { computer: computerName }
+            )
+          : t(
+              'quibo.shell.notion.setupDescription',
+              'Other organisations keep their own connection. The token is stored encrypted on the computer that runs this organisation.'
+            )
+      }
     >
       {organisationId && status ? (
         <QuiboNotionSetupSteps

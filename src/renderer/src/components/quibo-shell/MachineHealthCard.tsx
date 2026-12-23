@@ -2,37 +2,18 @@ import type React from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import type { QuiboMachineHealth } from '../../../../shared/quibo/control-room-types'
 import {
+  computerConnectionLabel,
   computerDotClass,
   computerEngineLabel,
   computerEngineState
 } from './quibo-computer-connection'
 import type { QuiboClaudeLimits, QuiboComputerOption } from './quibo-shell-types'
+import type { QuiboComputerAgents } from './quibo-computer-agents'
+import { QuiboClaudeLimitRows } from './QuiboClaudeLimitRows'
+import { QuiboComputerAgentsText } from './QuiboComputerAgentsText'
+import { HealthBar } from './QuiboHealthBar'
 import { HealthPlaceholder, WorkersPlaceholder } from './HealthPlaceholder'
 import { computerNameAndAddress } from './quibo-computer-name-address'
-
-function HealthBar({
-  label,
-  value,
-  percent
-}: {
-  label: string
-  value: React.ReactNode
-  percent: number
-}): React.JSX.Element {
-  const clamped = Math.max(0, Math.min(100, percent))
-  const tone = clamped >= 85 ? 'bg-[#fbbf24]' : 'bg-[#a1a1aa]'
-  return (
-    <div>
-      <div className="mb-1.5 flex items-baseline justify-between text-[12px]">
-        <span className="text-[#a1a1aa]">{label}</span>
-        <span className="font-mono text-[11.5px] text-[#ececef]">{value}</span>
-      </div>
-      <div className="h-[5px] overflow-hidden rounded-full bg-[#1c1c20]">
-        <div className={`h-full rounded-full ${tone}`} style={{ width: `${clamped}%` }} />
-      </div>
-    </div>
-  )
-}
 
 function formatUptime(seconds: number): string {
   const totalMinutes = Math.max(0, Math.floor(seconds / 60))
@@ -52,9 +33,9 @@ export type MachineHealthCardProps = {
   computer: QuiboComputerOption
   health: QuiboMachineHealth | null
   healthChecking?: boolean
-  /** Overrides engine-only slots so Home matches Agents badge / open sessions. */
-  workerSlotsActive?: number
-  workerSlotsWaiting?: number
+  /** The selected organisation's agents here; the slots count every organisation's. */
+  orgName?: string | null
+  agents?: QuiboComputerAgents
   claudeLimits?: QuiboClaudeLimits
   onSelectMachine?: () => void
 }
@@ -63,8 +44,8 @@ export function MachineHealthCard({
   computer,
   health,
   healthChecking = false,
-  workerSlotsActive,
-  workerSlotsWaiting,
+  orgName = null,
+  agents,
   claudeLimits,
   onSelectMachine
 }: MachineHealthCardProps): React.JSX.Element {
@@ -74,8 +55,8 @@ export function MachineHealthCard({
     health?.engineOnline ?? false,
     healthChecking
   )
-  const activeWorkers = workerSlotsActive ?? health?.workerSlotsActive ?? 0
-  const waitingWorkers = workerSlotsWaiting ?? health?.workerSlotsWaiting ?? 0
+  const activeWorkers = health?.workerSlotsActive ?? 0
+  const waitingWorkers = health?.workerSlotsWaiting ?? 0
   const cpuPct = health?.cpuPercent ?? 0
   const memPct = health
     ? Math.round((health.memoryUsedGb / Math.max(1, health.memoryTotalGb)) * 100)
@@ -112,7 +93,13 @@ export function MachineHealthCard({
             </h2>
           )}
         </div>
-        <span className="shrink-0 font-mono text-[11px] text-[#6e6e77]">{addressLabel}</span>
+        <span className="shrink-0 font-mono text-[11px] text-[#6e6e77]">
+          {computer.connection === 'connected'
+            ? addressLabel
+            : [computerConnectionLabel(computer.connection, t), addressLabel]
+                .filter(Boolean)
+                .join(' · ')}
+        </span>
       </div>
 
       <div className="flex flex-col gap-3">
@@ -214,37 +201,24 @@ export function MachineHealthCard({
             </div>
           </div>
         ) : null}
-        {claudeLimits && claudeLimits.fiveHourPercent !== null ? (
-          <HealthBar
-            label={t('quibo.shell.health.claudeFiveHour', 'Claude 5h limit')}
-            value={
-              claudeLimits.fiveHourReset
-                ? `${claudeLimits.fiveHourPercent}% · ${claudeLimits.fiveHourReset}`
-                : `${claudeLimits.fiveHourPercent}%`
-            }
-            percent={claudeLimits.fiveHourPercent}
-          />
-        ) : null}
-        {claudeLimits && claudeLimits.weeklyPercent !== null ? (
-          <HealthBar
-            label={t('quibo.shell.health.claudeWeekly', 'Claude weekly limit')}
-            value={
-              claudeLimits.weeklyReset
-                ? `${claudeLimits.weeklyPercent}% · ${claudeLimits.weeklyReset}`
-                : `${claudeLimits.weeklyPercent}%`
-            }
-            percent={claudeLimits.weeklyPercent}
-          />
+        {claudeLimits && computer.connection === 'connected' ? (
+          <QuiboClaudeLimitRows limits={claudeLimits} />
         ) : null}
       </div>
 
-      <div className="mt-auto flex items-center justify-between border-t border-[#1c1c20] pt-3 font-mono text-[11px] text-[#6e6e77]">
+      {orgName && computer.connection === 'connected' ? (
+        <div data-testid="machine-health-agents" className="mt-3 text-[12px] text-[#a1a1aa]">
+          <QuiboComputerAgentsText agents={agents} orgName={orgName} />
+        </div>
+      ) : null}
+      <div className="mt-auto flex items-center justify-between gap-3 border-t border-[#1c1c20] pt-3 font-mono text-[11px] text-[#6e6e77]">
         <span data-testid="machine-health-workers">
           {health ? (
-            t('quibo.shell.health.workerSlots', 'Workers: {{active}} / {{max}} slots', {
-              active: activeWorkers,
-              max: health.workerSlotsMax
-            })
+            t(
+              'quibo.shell.health.workerSlotsAll',
+              'Workers: {{active}} / {{max}} slots, all organisations',
+              { active: activeWorkers, max: health.workerSlotsMax }
+            )
           ) : (
             <WorkersPlaceholder checking={healthChecking} />
           )}

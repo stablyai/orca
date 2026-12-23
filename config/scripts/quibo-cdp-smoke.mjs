@@ -34,6 +34,7 @@ import {
   buildSelectComputerExpression,
   checkReceived,
   COMPUTER_SWITCHER,
+  OTHER_ORG_STEP,
   THIS_COMPUTER_STEP
 } from './quibo-cdp-smoke-machine-steps.mjs'
 import {
@@ -92,7 +93,15 @@ export function layoutBSteps(machines, notion = false) {
     ...(notion
       ? NOTION_STEPS
       : // SLOW_STEP first, because it reloads the page.
-        [SLOW_STEP, ALL_MACHINES_STEP, APPROVE_STEP, ...DROP_STEPS, SWAP_STEP, THIS_COMPUTER_STEP]),
+        [
+          SLOW_STEP,
+          ALL_MACHINES_STEP,
+          OTHER_ORG_STEP,
+          APPROVE_STEP,
+          ...DROP_STEPS,
+          SWAP_STEP,
+          THIS_COMPUTER_STEP
+        ]),
     ...SETTINGS_STEPS
   ]
 }
@@ -213,7 +222,9 @@ function layoutBTargetSelector(step) {
     return BELL
   }
   return step.kind === 'org'
-    ? '[data-testid^="quibo-org-tile-"]'
+    ? step.orgId
+      ? `[data-testid="quibo-org-tile-${step.orgId}"]`
+      : '[data-testid^="quibo-org-tile-"]'
     : `[data-testid="quibo-nav-${step.id}"]`
 }
 

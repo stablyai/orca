@@ -3,7 +3,7 @@ import {
   ALL_MACHINES_STEP,
   BELL,
   buildOpenNeedsYouExpression,
-  buildSelectComputerExpression,
+  COMPUTER_SWITCHER,
   computerUrl
 } from './quibo-cdp-smoke-machine-steps.mjs'
 
@@ -81,10 +81,28 @@ async function reloadIntoAllMachines({ evaluate, waitUntilReady, reload, timeout
   if (blocked) {
     return blocked
   }
-  return (await evaluate(buildSelectComputerExpression(ALL_MACHINES_STEP))) === true
-    ? null
-    : 'All Machines not found'
+  // Nobody picked a computer since the reload, so this is where the app starts.
+  const start = `· ${ALL_MACHINES_STEP.subtitle}`
+  return waitUntilReady(
+    () =>
+      evaluate(
+        `document.querySelector(${JSON.stringify(COMPUTER_SWITCHER)})?.textContent.endsWith(${JSON.stringify(start)})
+          ? null : 'the app did not start on All Machines'`
+      ),
+    timeoutMs
+  )
 }
+
+const selectOrg = ({ evaluate, waitUntilReady, timeoutMs }, id) =>
+  waitUntilReady(
+    () =>
+      evaluate(`(() => {
+        const tile = document.querySelector('[data-testid="quibo-org-tile-${id}"]')
+        tile?.click()
+        return tile ? null : 'no organisation tile: ${id}'
+      })()`),
+    timeoutMs
+  )
 
 async function slowSecondMachine({ evaluate, waitUntilReady, reload, timeoutMs }) {
   const url = await computerUrl(evaluate, 'smoke-mini')
@@ -157,6 +175,10 @@ async function dropSecondMachine({ evaluate, waitUntilReady, reload, timeoutMs }
     return blocked
   }
   await evaluate(goTo('home'))
+  const noOrg = await selectOrg({ evaluate, waitUntilReady, timeoutMs }, 'globex-labs')
+  if (noOrg) {
+    return noOrg
+  }
   const notReady = await waitUntilReady(
     () =>
       evaluate(
@@ -197,6 +219,23 @@ async function dropSecondMachine({ evaluate, waitUntilReady, reload, timeoutMs }
           if (!mini || mini.endsWith('Engine online')) return 'second card: ' + (mini || 'not on screen')
           if (/%|GB|slots/.test(mini)) return 'second card keeps readings: ' + mini
           if (shows(${JSON.stringify(REMOTE_ITEM)})) return 'its approval is still on Home'
+          if (shows('All clear')) return 'Home says all clear for an organisation it cannot read'
+          return shows('Could not reach smoke mini') ? null : 'Home does not say it cannot reach it'
+        `)
+      ),
+    Math.max(timeoutMs, LINK_CHANGE_TIMEOUT_MS)
+  )
+  if (stillThere) {
+    return stillThere
+  }
+  const noFirstOrg = await selectOrg({ evaluate, waitUntilReady, timeoutMs }, 'acme-robotics')
+  if (noFirstOrg) {
+    return noFirstOrg
+  }
+  const firstChanged = await waitUntilReady(
+    () =>
+      evaluate(
+        inPage(`
           if (!shows(${JSON.stringify(LOCAL_ITEM)})) return 'first computer’s item left the list'
           if (!card('local').endsWith('Engine online')) return 'first card: ' + card('local')
           if (badge() !== '2') return 'bell count: ' + badge()
@@ -205,10 +244,10 @@ async function dropSecondMachine({ evaluate, waitUntilReady, reload, timeoutMs }
           return org ? 'its organisation keeps a badge: ' + org : null
         `)
       ),
-    Math.max(timeoutMs, LINK_CHANGE_TIMEOUT_MS)
+    timeoutMs
   )
-  if (stillThere) {
-    return stillThere
+  if (firstChanged) {
+    return firstChanged
   }
   await evaluate(buildOpenNeedsYouExpression())
   const inQueue = await waitUntilReady(
@@ -259,6 +298,10 @@ async function secondMachineReturns({ evaluate, waitUntilReady, timeoutMs }) {
   await evaluate('window.__smokeWatch?.observer.disconnect()')
   await control(await computerUrl(evaluate, 'smoke-mini'), '/restore')
   await evaluate(goTo('home'))
+  const noOrg = await selectOrg({ evaluate, waitUntilReady, timeoutMs }, 'globex-labs')
+  if (noOrg) {
+    return noOrg
+  }
   return waitUntilReady(
     () =>
       evaluate(

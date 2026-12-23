@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { QuiboFailureReport } from '../../../../shared/quibo/control-room-types'
 import type { HealthReading } from './quibo-factory-health'
 import { getQuiboRepeatedFailuresRpc } from './quibo-runtime-client'
-import { LOCAL_ID } from './use-quibo-physical-computers'
+import { LOCAL_ID } from './quibo-fleet-view'
 
 export type FailureReports = Readonly<Record<string, QuiboFailureReport>>
 

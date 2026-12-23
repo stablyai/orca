@@ -1,36 +1,25 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Translate } from '@/i18n/use-translate'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
+import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { getQuiboClaudeLimitsRpc, UNKNOWN_CLAUDE_LIMITS } from './quibo-claude-limits'
 import {
-  getQuiboClaudeLimitsRpc,
   getQuiboMachineHealthRpc,
   getQuiboOrgSnapshotRpc,
   listQuiboOrgsRpc
 } from './quibo-runtime-client'
-import type { QuiboOrgSnapshot, QuiboOrgSummary } from '../../../../shared/quibo/control-room-types'
-import {
-  allMachinesTarget,
-  dropOrgItems,
-  dropSnapshotItems,
-  liveReadings
-} from './quibo-computer-readings'
+import type { QuiboOrgSnapshot } from '../../../../shared/quibo/control-room-types'
+import { dropOrgItems, dropSnapshotItems, liveReadings } from './quibo-computer-readings'
+import { pickDefaultOrg } from './quibo-fleet-view'
 import { planOtherOrgReads } from './quibo-other-org-snapshots'
 import {
   ALL_MACHINES_ID,
-  type QuiboClaudeLimits,
   type QuiboComputerOption,
   type QuiboMachineOverview
 } from './quibo-shell-types'
 import { withWaitingAgents, withWaitingWorkers } from './quibo-waiting-agents'
 
 const FLEET_POLL_MS = 12_000
-
-const EMPTY_LIMITS: QuiboClaudeLimits = {
-  fiveHourPercent: null,
-  fiveHourReset: null,
-  weeklyPercent: null,
-  weeklyReset: null
-}
 
 type MachineReadings = Omit<QuiboMachineOverview, 'computer' | 'healthChecking'> & {
   healthChecked: boolean
@@ -41,9 +30,11 @@ const NO_READINGS: MachineReadings = {
   healthChecked: false,
   orgs: [],
   orgsAnswered: false,
+  orgsChecked: false,
+  orgsReadAt: null,
   snapshot: null,
   otherOrgSnapshots: [],
-  claudeLimits: EMPTY_LIMITS
+  claudeLimits: UNKNOWN_CLAUDE_LIMITS
 }
 
 function dropReadingItems(reading: MachineReadings): MachineReadings {
@@ -53,18 +44,6 @@ function dropReadingItems(reading: MachineReadings): MachineReadings {
     snapshot: reading.snapshot && dropSnapshotItems(reading.snapshot),
     otherOrgSnapshots: []
   }
-}
-
-function pickFleetOrg(
-  orgs: readonly QuiboOrgSummary[],
-  preferredOrgName: string | null
-): string | null {
-  return (
-    (preferredOrgName && orgs.find((o) => o.name === preferredOrgName)?.name) ??
-    orgs.find((o) => o.name.toLowerCase().includes('learning heroes'))?.name ??
-    orgs[0]?.name ??
-    null
-  )
 }
 
 export function useQuiboFleet(
@@ -100,9 +79,22 @@ export function useQuiboFleet(
         const answer = await listQuiboOrgsRpc(target).catch(() => null)
         const orgs = answer ?? []
         if (isNewest()) {
-          apply({ orgs, orgsAnswered: answer !== null })
+          // Why: a failed read keeps the organisations' names, so the selected one is not swapped, but no counts.
+          setReadings((prev) => {
+            const last = prev[id] ?? NO_READINGS
+            return {
+              ...prev,
+              [id]: {
+                ...last,
+                orgs: answer ?? last.orgs.map(dropOrgItems),
+                orgsAnswered: answer !== null,
+                orgsChecked: true,
+                orgsReadAt: answer ? Date.now() : last.orgsReadAt
+              }
+            }
+          })
         }
-        const orgName = pickFleetOrg(orgs, preferredOrgName)
+        const orgName = pickDefaultOrg(orgs, preferredOrgName)
         const loadSnapshot = (name: string): Promise<QuiboOrgSnapshot | null> =>
           getQuiboOrgSnapshotRpc(target, name).catch(() => null)
         // Why: other orgs' snapshots feed their badges; only ones whose waiting items changed are read.
@@ -117,7 +109,12 @@ export function useQuiboFleet(
           shownRequestRef.current.set(id, request)
           const otherOrgSnapshots = others.filter((other) => other !== null)
           lastOtherOrgsRef.current.set(id, otherOrgSnapshots)
-          apply({ snapshot, otherOrgSnapshots })
+          setReadings((prev) => {
+            const last = prev[id] ?? NO_READINGS
+            // Why: without an answer the organisation stays on screen as unreachable, not as empty.
+            const shown = answer ? snapshot : last.snapshot && dropSnapshotItems(last.snapshot)
+            return { ...prev, [id]: { ...last, snapshot: shown, otherOrgSnapshots } }
+          })
         }
       }
       await Promise.all([
@@ -126,7 +123,7 @@ export function useQuiboFleet(
           .then((health) => apply({ health, healthChecked: true })),
         readOrgs(),
         getQuiboClaudeLimitsRpc(target)
-          .catch(() => EMPTY_LIMITS)
+          .catch(() => UNKNOWN_CLAUDE_LIMITS)
           .then((claudeLimits) => apply({ claudeLimits }))
       ])
     },
@@ -168,7 +165,13 @@ export function useQuiboFleet(
         const { healthChecked, ...reading } = readings[computer.id] ?? NO_READINGS
         const read = liveReadings(computer.connection, reading)
         const orgs = withWaitingAgents(read.orgs, [read.snapshot, ...read.otherOrgSnapshots])
-        const live = { ...read, orgs, health: withWaitingWorkers(read.health, orgs) }
+        const live = {
+          ...read,
+          orgs,
+          health: withWaitingWorkers(read.health, orgs),
+          claudeLimits:
+            computer.connection === 'connected' ? read.claudeLimits : UNKNOWN_CLAUDE_LIMITS
+        }
         // A failed read while the computer is still connecting does not mean its engine is offline.
         const pending =
           computer.connection === 'connecting' ||
@@ -183,6 +186,7 @@ export function useQuiboFleet(
 
 export function buildAllMachinesOption(
   physicalComputers: readonly QuiboComputerOption[],
+  target: RuntimeClientTarget,
   t: Translate
 ): QuiboComputerOption {
   const anyOnline = physicalComputers.some((c) => c.online)
@@ -194,7 +198,7 @@ export function buildAllMachinesOption(
       count,
       defaultValue_one: '{{count}} computer'
     }),
-    target: allMachinesTarget(physicalComputers),
+    target,
     online: anyOnline,
     connection: anyOnline ? 'connected' : 'offline',
     transport: 'network',
@@ -202,22 +206,4 @@ export function buildAllMachinesOption(
     isAllMachines: true,
     address: null
   }
-}
-
-export function mergeFleetOrgs(
-  orgs: readonly QuiboOrgSummary[],
-  fleet: readonly QuiboMachineOverview[]
-): QuiboOrgSummary[] {
-  const byName = new Map<string, QuiboOrgSummary>()
-  for (const org of orgs) {
-    byName.set(org.name, org)
-  }
-  for (const entry of fleet) {
-    for (const org of entry.orgs) {
-      if (!byName.has(org.name)) {
-        byName.set(org.name, org)
-      }
-    }
-  }
-  return Array.from(byName.values())
 }

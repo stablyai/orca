@@ -15,7 +15,13 @@ const MIN_DRAG_WIDTH_PX = 40
 const WORKERS_SETTLE_MS = 15_000
 
 const isThisComputer = (page) =>
-  page.evaluate(() => Boolean(document.querySelector('[data-testid="machine-health-card-local"]')))
+  page.evaluate(() =>
+    Boolean(
+      document
+        .querySelector('[data-testid="quibo-computer-switcher"]')
+        ?.textContent.endsWith('· Local')
+    )
+  )
 
 async function checkHome({ page, timeoutMs, settleMs }) {
   // Leaves Home first, so that Home really mounts again.
@@ -37,7 +43,9 @@ function readAgentCounts(liveSession) {
     orgId: tile?.dataset.testid.replace('quibo-org-tile-', '') ?? null,
     openSessions: document.querySelectorAll(`${liveSession}[data-agent-owner="org"]`).length,
     shown: {
-      'Home workers': firstNumber(document.querySelector('[data-testid="machine-health-workers"]')),
+      'Home agents': firstNumber(
+        document.querySelector('[data-testid="quibo-home-agents-active"]')
+      ),
       'sidebar workers': firstNumber(
         document.querySelector('[data-testid="quibo-sidebar-workers"]')
       ),

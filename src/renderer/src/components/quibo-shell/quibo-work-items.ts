@@ -4,6 +4,7 @@ import type {
   QuiboOrgSnapshot,
   QuiboOrgSummary
 } from '../../../../shared/quibo/control-room-types'
+import { countEngineAgents } from '../../../../shared/quibo/waiting-agents'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { QuiboComputerOption, QuiboMachineOverview } from './quibo-shell-types'
 
@@ -53,7 +54,6 @@ function sourceOf(
         computerId,
         computerName: hostname || computer.label,
         target: computer.target,
-        // Why: a computer without the selected organisation reports another one.
         orgName: snapshot.org.name
       }
     : null
@@ -61,10 +61,14 @@ function sourceOf(
 
 type WorkItemsInput = {
   allMachines: boolean
+  /** All Machines lists only this organisation's items; absent lists every one. */
+  orgName?: string | null
   fleet: readonly QuiboMachineOverview[]
   loaded: QuiboLoadedSnapshot | null
   physicalComputers: readonly QuiboComputerOption[]
 }
+
+const CLOSED = new Set(['done', 'cancelled'])
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 
@@ -92,11 +96,14 @@ function dedupe<T>(
   return [...byIdentity.values()]
 }
 
-function listOrigins({ allMachines, fleet, loaded }: WorkItemsInput): SnapshotOrigin[] {
+function listOrigins({ allMachines, orgName, fleet, loaded }: WorkItemsInput): SnapshotOrigin[] {
   // Until a machine's snapshot arrives, the selected computer's own snapshot is the best known.
   if (allMachines && fleet.some((entry) => entry.snapshot)) {
     return fleet.flatMap(({ snapshot, computer, health }) =>
-      snapshot ? [{ snapshot, computerId: computer.id, hostname: health?.hostname }] : []
+      // Why: a computer without the selected organisation reports another one.
+      snapshot && (orgName === undefined || snapshot.org.name === orgName)
+        ? [{ snapshot, computerId: computer.id, hostname: health?.hostname }]
+        : []
     )
   }
   return loaded ? [loaded] : []
@@ -172,7 +179,10 @@ export function withFleetNeedsYouCounts(
   const otherOrgs = input.fleet.flatMap(({ computer, otherOrgSnapshots }) =>
     otherOrgSnapshots.map((snapshot) => ({ snapshot, computerId: computer.id }))
   )
-  const items = collectFromOrigins([...listOrigins(input), ...otherOrgs], input.physicalComputers)
+  const items = collectFromOrigins(
+    [...listOrigins({ ...input, orgName: undefined }), ...otherOrgs],
+    input.physicalComputers
+  )
   const counts = new Map<string, number>()
   for (const { source } of [...items.approvals, ...items.gateTickets]) {
     if (source) {
@@ -180,6 +190,44 @@ export function withFleetNeedsYouCounts(
     }
   }
   return orgs.map((org) => ({ ...org, needsYouCount: counts.get(org.name) ?? 0 }))
+}
+
+/**
+ * The organisation as every computer reports it: `base` with the others' tickets, approvals and
+ * claims, each once. Projects stay `base`'s, since only its computer knows their ids.
+ */
+export function mergeFleetSnapshot(
+  base: QuiboOrgSnapshot,
+  items: QuiboWorkItems,
+  input: WorkItemsInput
+): QuiboOrgSnapshot {
+  const origins = listOrigins({ ...input, orgName: base.org.name })
+  if (origins.length < 2) {
+    return base
+  }
+  const claims = dedupe(
+    origins.flatMap((origin) =>
+      origin.snapshot.claims.map((claim) => ({
+        identity: itemIdentity(origin, claim.ticketId),
+        item: claim
+      }))
+    ),
+    () => false
+  )
+  const tickets = [...items.tickets]
+  const { running, waiting } = countEngineAgents(tickets, claims)
+  return {
+    ...base,
+    org: {
+      ...base.org,
+      openTasksCount: tickets.filter(({ status }) => !CLOSED.has(status)).length,
+      runningAgentsCount: running,
+      waitingAgentsCount: waiting
+    },
+    tickets,
+    approvals: [...items.approvals],
+    claims
+  }
 }
 
 /** The ticket Tasks launches by id; without one owning computer it has no source, so it is not acted on. */

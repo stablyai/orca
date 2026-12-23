@@ -456,6 +456,10 @@
         "ticketCount_one": "{{count}} ticket",
         "ticketCount_other": "{{count}} tickets"
       },
+      "computerAgents": {
+        "running_one": "{{org}}: {{count}} agent running",
+        "running_other": "{{org}}: {{count}} agents running"
+      },
       "computers": {
         "count_one": "{{count}} computer",
         "count_other": "{{count}} computers"
@@ -493,6 +497,10 @@
         "slotsFull_other": "All {{total}} agent slots are in use and {{count}} tickets wait for one",
         "stuck_one": "{{count}} ticket waits although a slot is free",
         "stuck_other": "{{count}} tickets wait although a slot is free"
+      },
+      "home": {
+        "automationsUnplaced_one": "{{count}} more is not tied to one organisation.",
+        "automationsUnplaced_other": "{{count}} more are not tied to one organisation."
       },
       "orca": {
         "botBlocked": "[BLOCKED: Orca Cloud]",

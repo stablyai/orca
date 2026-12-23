@@ -1,37 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { QuiboMachineHealth } from '../../../../shared/quibo/control-room-types'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import {
-  getQuiboClaudeLimitsRpc,
-  getQuiboMachineHealthRpc,
-  listQuiboAutomationsRpc
-} from './quibo-runtime-client'
-import type { QuiboAutomationSummary, QuiboClaudeLimits } from './quibo-shell-types'
-
-const EMPTY_CLAUDE_LIMITS: QuiboClaudeLimits = {
-  fiveHourPercent: null,
-  fiveHourReset: null,
-  weeklyPercent: null,
-  weeklyReset: null
-}
+import { getQuiboMachineHealthRpc } from './quibo-runtime-client'
 
 type MachineDetails = {
   target: RuntimeClientTarget | null
   health: QuiboMachineHealth | null
   healthChecked: boolean
-  automations: QuiboAutomationSummary[]
-  claudeLimits: QuiboClaudeLimits
 }
 
 const NO_DETAILS: MachineDetails = {
   target: null,
   health: null,
-  healthChecked: false,
-  automations: [],
-  claudeLimits: EMPTY_CLAUDE_LIMITS
+  healthChecked: false
 }
 
-/** Machine-level data that can be slow, so each part fills in as its own RPC resolves. */
+/** The selected computer's health; slow, so nothing else waits for it. */
 export function useQuiboMachineDetails(target: RuntimeClientTarget) {
   // Why: keyed by target, so no switch of computer can leave the previous one's data on screen.
   const [stored, setStored] = useState<MachineDetails>(NO_DETAILS)
@@ -58,12 +42,6 @@ export function useQuiboMachineDetails(target: RuntimeClientTarget) {
       .then((health) => apply({ health }))
       .catch(() => {})
       .then(markHealthChecked)
-    void listQuiboAutomationsRpc(target)
-      .catch(() => [])
-      .then((automations) => apply({ automations }))
-    void getQuiboClaudeLimitsRpc(target)
-      .catch(() => EMPTY_CLAUDE_LIMITS)
-      .then((claudeLimits) => apply({ claudeLimits }))
   }, [target, apply, markHealthChecked])
 
   const resetMachineDetails = useCallback(() => setStored(NO_DETAILS), [])
@@ -71,8 +49,6 @@ export function useQuiboMachineDetails(target: RuntimeClientTarget) {
   return {
     health: details.health,
     healthChecking: details.health === null && !details.healthChecked,
-    automations: details.automations,
-    claudeLimits: details.claudeLimits,
     refreshMachineDetails,
     markHealthChecked,
     resetMachineDetails

@@ -4364,7 +4364,6 @@
         "openTasks": "{{count}} open",
         "recentAutomations": "Recent automations",
         "configure": "Configure →",
-        "noAutomations": "No scheduled automations on this computer yet.",
         "title": "Control room",
         "selectOrganisation": "Select an organisation",
         "openQueue": "Open queue →",
@@ -4373,7 +4372,17 @@
         "activeSessions": "{{count}} active",
         "allSessions": "All sessions →",
         "noAgents": "No agents running right now. Launch a task or open Agents to start a session.",
-        "openTerminal": "Open terminal"
+        "openTerminal": "Open terminal",
+        "automationsUnread": "Could not read the automations of {{computers}}.",
+        "automationsUnplaced_one": "{{count}} more is not tied to one organisation.",
+        "automationsUnplaced_other": "{{count}} more are not tied to one organisation.",
+        "automationsLoading": "Reading automations…",
+        "noAutomationsOrg": "No scheduled automations for {{organisation}}.",
+        "noAutomationsAny": "No scheduled automations yet.",
+        "attentionLoading": "Reading what is waiting for you…",
+        "attentionUnread": "Could not read what is waiting for you.",
+        "agentsUnread": "Could not read the agents.",
+        "agentsLoading": "Reading agents…"
       },
       "computers": {
         "local": "Local",
@@ -4384,7 +4393,9 @@
         "thisComputer": "This computer",
         "reconnecting": "Reconnecting…",
         "offline": "Offline",
-        "reconnectingVia": "reconnecting via {{transport}}…"
+        "reconnectingVia": "reconnecting via {{transport}}…",
+        "connected": "Connected",
+        "connecting": "Connecting…"
       },
       "health": {
         "title": "Machine health · {{machine}}",
@@ -4400,9 +4411,9 @@
         "topCpu": "Top CPU",
         "claudeFiveHour": "Claude 5h limit",
         "claudeWeekly": "Claude weekly limit",
-        "workerSlots": "Workers: {{active}} / {{max}} slots",
         "unavailable": "Unavailable",
-        "workersPending": "Workers: <pending></pending>"
+        "workersPending": "Workers: <pending></pending>",
+        "workerSlotsAll": "Workers: {{active}} / {{max}} slots, all organisations"
       },
       "engine": {
         "online": "Engine online",
@@ -4615,7 +4626,8 @@
         "agentsUnread": "Some agents could not be read",
         "agentsLoading": "Reading agents…",
         "newAgent": "New agent",
-        "appsUnread": "Some apps could not be read"
+        "appsUnread": "Some apps could not be read",
+        "notSynced": "Not synced"
       },
       "apps": {
         "unread": "Apps may be missing or out of date. Could not read the list from: {{computers}}.",
@@ -4678,7 +4690,6 @@
       "statusBar": {
         "openAccounts": "Open AI Provider Accounts",
         "claudeFiveHour": "<strong>{{fiveHour}}%</strong> 5h",
-        "claudeFiveHourAndWeek": "<strong>{{fiveHour}}%</strong> 5h · {{week}}% 7d",
         "refreshEngine": "Refresh engine status",
         "openTasks": "Open Tasks board",
         "notionSynced": "Notion synced",
@@ -4686,7 +4697,10 @@
         "notionOff": "Notion off",
         "openAgents": "Open Agents terminal",
         "agents_one": "{{count}} agent",
-        "agents_other": "{{count}} agents"
+        "agents_other": "{{count}} agents",
+        "claudeWeek": "{{week}}% 7d",
+        "claudeOld": "Claude limits {{read}}",
+        "agentsUnknown": "Agents unknown"
       },
       "tasks": {
         "previewError": "Could not load this ticket preview right now. Try refreshing.",
@@ -4733,6 +4747,7 @@
         "newBody": "Description (optional)",
         "newCancel": "Cancel",
         "newSubmit": "Add ticket",
+        "newThrough": "It goes through {{computer}}.",
         "newKind": "Kind",
         "kindNormal": "Normal",
         "internal": "Internal",
@@ -5078,7 +5093,8 @@
         "setupTitle": "Notion for {{organisation}}",
         "setupDescription": "Other organisations keep their own connection. The token is stored encrypted on the computer that runs this organisation.",
         "done": "Done",
-        "open": "Notion"
+        "open": "Notion",
+        "setupDescriptionOn": "Other organisations keep their own connection. The token is stored encrypted on {{computer}}."
       },
       "orgMenu": {
         "settings": "Org settings",
@@ -5118,11 +5134,12 @@
         "pressure": "RAM pressure: pause agents or free some memory",
         "unread": "Could not read its resources",
         "offline": "Offline, so its resources are unknown",
-        "title": "Computers and resources",
         "remoteHosts": "Remote hosts settings…",
-        "open": "Show computers and resources",
         "compact": "CPU {{cpu}}% · RAM {{free}}% free",
-        "compactPending": "CPU and RAM <pending></pending>"
+        "compactPending": "CPU and RAM <pending></pending>",
+        "thisComputer": "This computer",
+        "heading": "Resources",
+        "show": "Show the resources of each computer"
       },
       "heldTicket": "Waiting for Launch",
       "autoStart": {
@@ -5339,6 +5356,23 @@
         "noCosts": "The engine recorded no agent session for this ticket.",
         "evaluation": "Evaluation",
         "noOutcome": "The engine has no result for this ticket yet."
+      },
+      "limits": {
+        "read": "read {{age}}",
+        "readUnknown": "read at an unknown time",
+        "passed": "Unknown: it has reset, last {{read}}",
+        "unknown": "Claude limits of this computer: unknown",
+        "account": "Limits of the Claude account in use on this computer, for every organisation."
+      },
+      "switcher": {
+        "title": "Switch computer"
+      },
+      "computerAgents": {
+        "running_one": "{{org}}: {{count}} agent running",
+        "running_other": "{{org}}: {{count}} agents running",
+        "none": "Does not have {{org}}",
+        "notListed": "{{org}}: its engine does not list this computer",
+        "unknown": "{{org}}: agents unknown"
       }
     },
     "ticket": {

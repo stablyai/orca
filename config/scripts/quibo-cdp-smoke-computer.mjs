@@ -13,6 +13,7 @@ const ORGS = { [ORG_NAME]: 'g', 'Side Lab': 'side-g', 'Field Ops': 'field-g' }
 const SWAPPED_ORG = 'Side Lab'
 const orgsOf = (state) => (state.notion ? { [NOTION_ORG.name]: 'g' } : ORGS)
 const RUNTIME_ID = 'smoke-mini-runtime'
+const DAY_MS = 86_400_000
 
 function buildSnapshot(state, orgName, now = Date.now()) {
   const prefix = ORGS[orgName]
@@ -169,7 +170,17 @@ const METHODS = {
   'settings.get': () => ({ settings: {} }),
   'ui.get': () => ({ ui: {} }),
   'automation.list': () => ({ automations: [] }),
-  'accounts.list': () => ({ rateLimits: null })
+  // A reading from before the reset: the app must not show its 99% as current.
+  'accounts.list': () => ({
+    rateLimits: {
+      claude: {
+        status: 'ok',
+        updatedAt: Date.now() - 3 * DAY_MS,
+        session: { usedPercent: 98, windowMinutes: 300, resetsAt: Date.now() - 2 * DAY_MS },
+        weekly: { usedPercent: 99, windowMinutes: 10_080, resetsAt: Date.now() - DAY_MS }
+      }
+    }
+  })
 }
 
 function answer(state, { id, method, params }) {

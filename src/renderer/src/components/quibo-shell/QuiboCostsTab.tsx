@@ -9,6 +9,7 @@ import type {
   QuiboUsageGrouping,
   QuiboUsageReady
 } from '../../../../shared/quibo/control-room-types'
+import { claudeLimitText, claudeLimitWindows } from './quibo-claude-limits'
 import { pipelineComputers, type QuiboPipelineComputer } from './quibo-pipeline-computers'
 import type { QuiboClaudeLimits } from './quibo-shell-types'
 import { sortUsage, totalUsage, type QuiboUsagePeriod } from './quibo-usage-totals'
@@ -76,18 +77,7 @@ function ClaudeQuota({
   limits: QuiboClaudeLimits
 }): React.JSX.Element {
   const t = useTranslate()
-  const windows = [
-    {
-      label: t('quibo.shell.health.claudeFiveHour', 'Claude 5h limit'),
-      percent: limits.fiveHourPercent,
-      reset: limits.fiveHourReset
-    },
-    {
-      label: t('quibo.shell.health.claudeWeekly', 'Claude weekly limit'),
-      percent: limits.weeklyPercent,
-      reset: limits.weeklyReset
-    }
-  ]
+  const windows = claudeLimitWindows(limits, t)
   return (
     <li className="flex flex-wrap gap-x-4 gap-y-1">
       <span>
@@ -95,14 +85,11 @@ function ClaudeQuota({
           computer: name
         })}
       </span>
-      {windows.map(({ label, percent, reset }) =>
-        percent === null ? null : (
-          <span key={label} className="text-muted-foreground">
-            {label}: <span className="text-foreground tabular-nums">{percent}%</span>
-            {reset ? ` · ${reset}` : null}
-          </span>
-        )
-      )}
+      {windows.map((window) => (
+        <span key={window.id} className="text-muted-foreground tabular-nums">
+          {window.label}: {claudeLimitText(window, limits, t)}
+        </span>
+      ))}
     </li>
   )
 }
@@ -314,7 +301,7 @@ export function QuiboCostsTab({
   )
   const quotas = computers.flatMap(({ computer, name }) => {
     const limits = fleet.find((entry) => entry.computer.id === computer.id)?.claudeLimits
-    const known = limits && (limits.fiveHourPercent !== null || limits.weeklyPercent !== null)
+    const known = limits && claudeLimitWindows(limits, t).length > 0
     return known && computer.connection === 'connected'
       ? [{ id: computer.id, name: formatComputerName(name), limits }]
       : []

@@ -219,35 +219,41 @@ The switch at the top has two sides. The first has the name of the organisation:
 
 ### All Machines
 
-Pick **All Machines** in the computer list to see every computer at once. Home then adds up the
-tickets and approvals, and shows one health card per computer. Click a card title to go to that computer.
+With a paired computer, the app starts on **All Machines**. A computer you pick in the list stays
+selected until you close the app. Everything on Home is of the selected organisation, from every
+computer that has it. The health cards are of the computers: Home shows one for each, whichever
+computer is selected. Click a card title to go to that computer.
 
 ![Home with All Machines selected](images/control-room-all-machines.png)
 
 Home, **Needs you**, the bell, **Factory** and **Agents** combine computers. An item that two computers get
 from the same engine is listed and counted once. Approve and Resume act on the computer the item came
 from. **Health** also lists computers that do not answer. **Costs** and **Self-evals** show each computer on
-its own, because computers that share a database list the same sessions and tickets. **Tasks** uses a single
-computer: the first remote one, or this one if there is none.
+its own, because computers that share a database list the same sessions and tickets. What you add in **Tasks**
+or change in Settings goes to a computer that has the organisation, this one first. **New ticket** and
+**Integrations** name it.
 
 ## Status bar and health
 
 ### Status bar
 
-| Item                                                    | Meaning                                                                                                                                                                                     | Click opens          |
-| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
-| **CPU 75% · RAM 40% free**                              | Resources of the selected computer; with **All Machines**, of the one with the least free RAM. Amber under 30% free. Hide it with **Resource usage** in Settings > Appearance > Status bar. | The computer list    |
-| **40% 5h · 20% 7d**                                     | Claude limits used. Hidden when unknown.                                                                                                                                                    | AI Provider Accounts |
-| Computer name                                           | The selected computer, with its address when it is remote                                                                                                                                   | The computer list    |
-| **Engine**, **Checking…**, **Engine offline**           | See below                                                                                                                                                                                   | Home, and refreshes  |
-| **Notion synced**, **Checking Notion…**, **Notion off** | Whether this organisation has Notion                                                                                                                                                        | Tasks                |
-| **2 agents**                                            | Same live count as Workers / Agents badge                                                                                                                                                   | Agents               |
+| Item                                                    | Meaning                                                                                                                                                                                     | Click opens                |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| **CPU 75% · RAM 40% free**                              | Resources of the selected computer; with **All Machines**, of the one with the least free RAM. Amber under 30% free. Hide it with **Resource usage** in Settings > Appearance > Status bar. | Resources of each computer |
+| **40% 5h · 20% 7d**                                     | Claude limits used by the account of that computer, for every organisation. An old reading says when it was made. Hidden when unknown.                                                      | AI Provider Accounts       |
+| Computer name                                           | The selected computer, with its address when it is remote                                                                                                                                   | The computer list          |
+| **Engine**, **Checking…**, **Engine offline**           | See below                                                                                                                                                                                   | Home, and refreshes        |
+| **Notion synced**, **Checking Notion…**, **Notion off** | Whether this organisation has Notion                                                                                                                                                        | Tasks                      |
+| **2 agents**                                            | Same live count as the Agents badge                                                                                                                                                         | Agents                     |
 
 ### Health card
 
 The card shows CPU, memory, disk, swap, uptime, the busiest processes and Claude limits. A bar turns
-amber at 85%. In **Workers: 2 / 5**, the active count is the same live figure as the Agents badge
-(engine agents or open sessions, whichever is higher), and the 5 is the machine's worker-slot cap.
+amber at 85%. **Workers: 2 / 5** counts the agents of every organisation, and the 5 is the machine's
+worker-slot cap. The line above it counts the agents of the selected organisation on that computer.
+
+The Claude limits are of the account in use on that computer. A limit that has reset since the last
+reading shows as unknown, with the time of that reading.
 
 ![Health card while checking](images/control-room-checking.png)
 
@@ -256,8 +262,7 @@ amber at 85%. In **Workers: 2 / 5**, the active count is the same live figure as
 - **Engine online**: at least one organisation's engine answers. Another one may still be down.
 - **Engine offline**: the check finished and no engine answered.
 
-With **All Machines**, the cards do not show **Checking…**. They can say **Engine offline** for a
-moment while they load.
+A computer that is offline or cannot be reached says so, without its last numbers.
 
 ### Agents that wait
 
