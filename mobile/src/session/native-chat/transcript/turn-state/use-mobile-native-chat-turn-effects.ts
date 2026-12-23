@@ -22,9 +22,14 @@ export function useMobileNativeChatTurnEffects(
   /** Turns that said nothing worth a row, by their rows' ids. */
   quietIds: ReadonlySet<string> | undefined
 ): {
-  /** Settled replies that draw copy and ⋯. */
-  replyActionIndices: ReadonlySet<number>
-  undrawnRows: ReadonlySet<number>
+  /** One object until one of them changes. */
+  drawn: {
+    /** Settled replies that draw copy and ⋯. */
+    replyActionIndices: ReadonlySet<number>
+    undrawnRows: ReadonlySet<number>
+    /** Notes whose changes their reply says, so only their questions draw. */
+    othersInReply: ReadonlySet<number>
+  }
   effectProps: (
     index: number,
     messageId: string
@@ -53,6 +58,11 @@ export function useMobileNativeChatTurnEffects(
     () => (effects.hidden.size > 0 ? new Set([...undrawn, ...effects.hidden]) : undrawn),
     [undrawn, effects]
   )
+  const othersInReply = useMemo(
+    () =>
+      new Set([...effects.places].flatMap(([index, place]) => (place === 'items' ? [index] : []))),
+    [effects]
+  )
   const effectProps = useCallback(
     (index: number, messageId: string) => {
       const turnEffects = effects.byReply.get(messageId)
@@ -61,5 +71,9 @@ export function useMobileNativeChatTurnEffects(
     },
     [effects]
   )
-  return { replyActionIndices, undrawnRows, effectProps }
+  const drawn = useMemo(
+    () => ({ replyActionIndices, undrawnRows, othersInReply }),
+    [replyActionIndices, undrawnRows, othersInReply]
+  )
+  return { drawn, effectProps }
 }

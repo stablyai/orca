@@ -150,6 +150,8 @@ export type MobileNativeChatRowShape = {
   /** The reply draws its copy and ⋯. */
   actions: boolean
   liveReasoning: boolean
+  /** A note's reply says what it changed, so only its questions draw. */
+  othersInReply?: boolean
 }
 
 /** A bot's notes and its reports of something done: a line each, whatever the shared table calls them. */
@@ -167,6 +169,15 @@ function drawsBotLine(notice: Chat.NativeChatTextBlock): boolean {
 function nativeChatBotNoteWaits(note: BotItemNoteView): boolean {
   return nativeChatBotNoteAskedItems(note).some(
     ({ uid }) => note.entries.findLast((entry) => entry.uid === uid)?.status === 'needs_you'
+  )
+}
+
+/** Whether a note has items besides its open questions. */
+function nativeChatBotNoteDrawsLines(note: BotItemNoteView): boolean {
+  const asked = new Set(nativeChatBotNoteAskedItems(note).map(({ uid }) => uid))
+  return note.entries.some(
+    ({ uid }) =>
+      !asked.has(uid) || note.entries.findLast((entry) => entry.uid === uid)?.status !== 'needs_you'
   )
 }
 
@@ -200,7 +211,8 @@ export function mobileNativeChatContentEdges(
   if (message.botItemNote) {
     // Its questions are cards, above a line each for the rest.
     const asks = nativeChatBotNoteWaits(message.botItemNote)
-    return { top: asks ? 'card' : 'line', bottom: asks ? 'card' : 'line' }
+    const others = !row.othersInReply && nativeChatBotNoteDrawsLines(message.botItemNote)
+    return { top: asks ? 'card' : 'line', bottom: asks && !others ? 'card' : 'line' }
   }
   const card = nativeChatBotMessageCardOf(message)
   if (card) {

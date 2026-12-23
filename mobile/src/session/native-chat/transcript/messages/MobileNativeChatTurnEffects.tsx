@@ -117,7 +117,11 @@ export function MobileNativeChatTurnEffects({
                     saved ? <Clock size={18} strokeWidth={2} color={colors.textMuted} /> : undefined
                   }
                   title={saved ? saved.automation.name : (effectWords(effect, t) ?? '')}
-                  subtitle={saved ? automationWhenText(saved.automation, true, t) : undefined}
+                  subtitle={
+                    saved
+                      ? automationWhenText(saved.automation, saved.automation.enabled, t)
+                      : undefined
+                  }
                   {...(saved && panel?.automationIds.has(saved.automation.id)
                     ? {
                         navigates: true,
