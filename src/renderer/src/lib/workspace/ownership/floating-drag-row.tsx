@@ -24,8 +24,8 @@ type RowCopy = {
 
 /** Room for the row's shadow and its count badge. */
 const EDGE_ROOM_PX = 40
-/** Still easy to read, but clearly not what a drop looks like. */
-const RETURNS_OPACITY = '0.45'
+/** Still readable on dark, where lower values lost the name. */
+const RETURNS_OPACITY = '0.6'
 const REFUSED_OFFSET_X = 16
 const REFUSED_OFFSET_Y = 18
 /** A reorder drifts less than this, so it never opens a window; a row this far left of its list is leaving. */
