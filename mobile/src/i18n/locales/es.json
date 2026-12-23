@@ -6104,7 +6104,8 @@
       "openIssues": "Issues abiertos",
       "closedIssues": "Issues cerradas",
       "closedPullRequests": "Pull requests cerradas",
-      "mergedPullRequests": "Pull requests fusionadas"
+      "mergedPullRequests": "Pull requests fusionadas",
+      "showMore": "Mostrar más"
     },
     "itemDetailPage": {
       "checkPassed": "Aprobado",

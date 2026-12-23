@@ -2102,11 +2102,7 @@
         }
       }
     },
-    "upNext": {
-      "newSuggestions": "{{count}} new suggestions · click to see",
-      "newSuggestions_one": "{{count}} new suggestion · click to see",
-      "newSuggestions_other": "{{count}} new suggestions · click to see"
-    },
+    "upNext": {},
     "webhooks": {
       "card": {
         "starts": "Webhook · starts “{{automation}}”",

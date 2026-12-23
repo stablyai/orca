@@ -109,10 +109,10 @@ export async function assertWorktreeCleanForRemoval(
     )
     return found ? gitDir : null
   }
+  // Every verdict needs both reads; in WSL each one is a wsl.exe start, so they overlap.
+  const submoduleCheckoutGitDir = readSubmoduleCheckoutGitDir()
   const dirtyDetail = async () =>
-    (await readSubmoduleCheckoutGitDir())
-      ? SUBMODULE_DIRTY_REMOVAL_DETAIL
-      : DIRTY_WORKTREE_REMOVAL_DETAIL
+    (await submoduleCheckoutGitDir) ? SUBMODULE_DIRTY_REMOVAL_DETAIL : DIRTY_WORKTREE_REMOVAL_DETAIL
   const useNullTerminatedStatus = ignoredUntrackedPaths.length > 0
   const { stdout } = await gitExecFileAsync(
     cleanStatusArgs(useNullTerminatedStatus),
@@ -127,6 +127,7 @@ export async function assertWorktreeCleanForRemoval(
     ) {
       throw new WorktreeStatusRefusal(`${await dirtyDetail()} ${error.message}`)
     }
+    await submoduleCheckoutGitDir
     throw error
   })
   // Use the same entries for the verdict and the error message.
@@ -135,7 +136,7 @@ export async function assertWorktreeCleanForRemoval(
     : null
   if (blockingEntries ? blockingEntries.length === 0 : !stdout.trim()) {
     // Removal forces past Git's submodule refusal only if no submodule work is lost; else refuse before teardown.
-    const gitDir = await readSubmoduleCheckoutGitDir()
+    const gitDir = await submoduleCheckoutGitDir
     if (gitDir && !(await canForceRemoveWorktreeSubmodules(hostWorktreePath, gitDir, execution))) {
       throw new Error(SUBMODULE_REMOVAL_REFUSAL)
     }

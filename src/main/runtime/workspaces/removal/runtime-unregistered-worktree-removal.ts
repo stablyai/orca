@@ -235,7 +235,10 @@ async function cleanupPushTarget(
   await cleanupUnusedWorktreePushTargetRemote(
     args.repo.path,
     args.target.id,
-    args.removedPushTarget,
+    {
+      pushTarget: args.removedPushTarget,
+      instanceId: args.target.instanceId ?? args.removedMeta?.instanceId
+    },
     args.store,
     args.localOptions
   )
