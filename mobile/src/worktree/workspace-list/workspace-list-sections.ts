@@ -101,7 +101,8 @@ export function buildMobileWorkspacePlan(
   worktrees: Worktree[],
   sortMode: WorkspaceSortBy,
   filters: FilterState,
-  search: string,
+  /** A prepared query is searched as given: its caller decides on typo recovery. */
+  search: string | nameSearch.NameSearchQuery | null,
   groupMode: WorkspaceGroupBy,
   pinnedIds: Set<string>,
   projectCatalog: ProjectSectionCatalog = NO_PROJECT_SECTION_CATALOG,
@@ -267,6 +268,9 @@ export function buildMobileWorkspacePlan(
         })
       }
     }
+  }
+  if (typeof search !== 'string') {
+    return planWith(searchWith(search))
   }
   const exactQuery = nameSearch.prepareNameSearchQuery(search)
   const exactPlan = planWith(searchWith(exactQuery))
