@@ -223,7 +223,8 @@
     ${endIf}
     ; Agent hook entries call the ~/.orca\agent-hooks scripts by bare path. Those scripts outlive the
     ; app, but once that folder is removed every agent fails a hook per event, so the last Orca for
-    ; this user takes the entries out. Another install, or an unreadable registry, keeps them.
+    ; this user takes the entries out, then deletes the script and %APPDATA% runtime dirs. Another
+    ; install, or an unreadable registry, keeps them.
     ; Best effort: the exit code never blocks uninstall.
     ; Sync the flag with AGENT_HOOKS_UNINSTALL_FLAG in src/main/startup/uninstall/agent-hooks-uninstall-preflight.ts.
     !insertmacro ORCA_OTHER_INSTALL_STATE $1

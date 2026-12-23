@@ -194,6 +194,20 @@ export async function commitOrcaUninstall(
     ) {
       return { status: 'reconfirm', preview: latest }
     }
+    // The approved identity snapshot predates this check: a build installed since preview
+    // shares the hook dirs, so reconfirm with it named instead of deleting on stale approval.
+    if (!plan.otherOrcaBuildName && host.findOtherOrcaBuild) {
+      const freshOtherBuild = await host.findOtherOrcaBuild()
+      if (freshOtherBuild) {
+        return {
+          status: 'reconfirm',
+          preview: {
+            plan: { ...latest.plan, otherOrcaBuildName: freshOtherBuild },
+            targets: latest.targets
+          }
+        }
+      }
+    }
 
     await fenceDeferredTerminalDaemon()
     for (const step of ORCA_UNINSTALL_STEPS) {

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { type ConfigParseResult, type HermesConfig, parseHermesConfig } from './hermes-config-yaml'
@@ -21,27 +21,72 @@ export function getPluginDir(home = getHermesHome()): string {
 }
 
 /** Each root and its named profiles (`hermes -p <name>`) that carry an Orca-managed copy of the
- *  plugin, plus the existing `wanted` homes while they carry no copy of their own. */
+ *  plugin, plus the existing `wanted` homes while they carry no copy of their own. Discovery and
+ *  marker-read failures are returned, not swallowed: a profile that could not be inspected may
+ *  still carry a managed copy, so callers must not treat it as absent. A missing profiles dir
+ *  (ENOENT) is genuinely absent and non-fatal. */
 export function listManagedProfileHomes(
   roots: readonly string[],
   wanted: ReadonlySet<string>
-): string[] {
-  const homes = new Set([
-    ...roots.flatMap((root) => {
-      const profilesDir = join(root, 'profiles')
-      try {
-        return [root, ...readdirSync(profilesDir).map((name) => join(profilesDir, name))]
-      } catch {
-        return [root]
+): { homes: string[]; failures: string[] } {
+  const failures: string[] = []
+  const candidates = new Set<string>()
+  for (const root of roots) {
+    candidates.add(root)
+    const profilesDir = join(root, 'profiles')
+    try {
+      for (const name of readdirSync(profilesDir)) {
+        candidates.add(join(profilesDir, name))
       }
-    }),
-    ...wanted
-  ])
-  // A HERMES_HOME pinned to a missing folder must not get a Hermes home created there.
-  return [...homes].filter((home) => {
+    } catch (error) {
+      if (!isNoEntryError(error)) {
+        failures.push(
+          `Could not list Hermes profiles in ${profilesDir}: ${error instanceof Error ? error.message : String(error)}`
+        )
+      }
+    }
+  }
+  for (const home of wanted) {
+    candidates.add(home)
+  }
+  const homes: string[] = []
+  for (const home of candidates) {
     const files = getPluginFilesState(getPluginDir(home))
-    return files.managed || (wanted.has(home) && !files.present && existsSync(home))
-  })
+    if (files.error) {
+      // A stray non-directory entry (or a missing wanted home) has no plugin to manage; a real
+      // home whose marker files cannot be read may carry one, so report it instead of skipping.
+      // A home that cannot be inspected at all (stat fails for a reason other than missing)
+      // may also be such a home, so report that too instead of dropping it silently.
+      const inspection = inspectDirectory(home)
+      if (inspection.failure) {
+        failures.push(`Could not inspect Hermes home ${home}: ${inspection.failure}`)
+      } else if (inspection.isDirectory) {
+        failures.push(
+          `Could not read Hermes plugin files for profile ${home}: ${files.detail ?? 'unknown error'}`
+        )
+      }
+      continue
+    }
+    // A HERMES_HOME pinned to a missing folder must not get a Hermes home created there.
+    if (files.managed || (wanted.has(home) && !files.present && existsSync(home))) {
+      homes.push(home)
+    }
+  }
+  return { homes, failures }
+}
+
+function inspectDirectory(path: string): { isDirectory: boolean; failure: string | null } {
+  try {
+    return { isDirectory: statSync(path).isDirectory(), failure: null }
+  } catch (error) {
+    const missing =
+      isNoEntryError(error) ||
+      (error instanceof Error && 'code' in error && error.code === 'ENOTDIR')
+    return {
+      isDirectory: false,
+      failure: missing ? null : error instanceof Error ? error.message : String(error)
+    }
+  }
 }
 
 function getManifestPath(pluginDir: string): string {

@@ -18,6 +18,7 @@ import { isHostUninstallFenced } from '../startup/quit/host-shutdown-state'
 import { getLinuxRootPackageType } from '../updater/linux-package/linux-update-package-type'
 import {
   findWindowsUninstaller,
+  pathExistsStrict,
   resolveOrcaInstallIdentity,
   type OrcaInstallIdentity
 } from '../uninstall/orca-install-identity'
@@ -46,6 +47,21 @@ import {
 } from '../daemon/launch/local-terminal-daemon-stop'
 import { readLocalCliInstallStatus, removeLocalCliRegistration } from './cli'
 
+async function resolveCurrentIdentity(
+  linuxPackageType: 'deb' | 'rpm' | null,
+  exists?: (path: string) => Promise<boolean>
+): Promise<OrcaInstallIdentity> {
+  return resolveOrcaInstallIdentity({
+    platform: process.platform,
+    isPackaged: app.isPackaged,
+    exePath: app.getPath('exe'),
+    homeDir: homedir(),
+    env: process.env,
+    linuxPackageType,
+    ...(exists ? { exists } : {})
+  })
+}
+
 function createHost(
   store: Store,
   pendingExits: Set<string>,
@@ -59,6 +75,10 @@ function createHost(
     userDataPath,
     uid: process.getuid?.() ?? 0,
     identity,
+    // Strict re-probe at commit/step time, before any deletion; linuxPackageType never
+    // affects otherOrcaBuildName, so the probe passes null instead of resolving it.
+    findOtherOrcaBuild: async () =>
+      (await resolveCurrentIdentity(null, pathExistsStrict)).otherOrcaBuildName,
     disableAgentStatusHooks: () => disableHooksForUninstall(store),
     launchSettings: store.getSettings(),
     getCliStatus: readLocalCliInstallStatus,
@@ -149,14 +169,9 @@ export function registerOrcaUninstallHandlers(
       if (reconfirming) {
         return reconfirming
       }
-      const identity = await resolveOrcaInstallIdentity({
-        platform: process.platform,
-        isPackaged: app.isPackaged,
-        exePath: app.getPath('exe'),
-        homeDir: homedir(),
-        env: process.env,
-        linuxPackageType: process.platform === 'linux' ? getLinuxRootPackageType() : null
-      })
+      const identity = await resolveCurrentIdentity(
+        process.platform === 'linux' ? getLinuxRootPackageType() : null
+      )
       return rememberPlan(await previewUninstall(createHost(store, pendingExits, identity)))
     })
   )
@@ -200,7 +215,18 @@ export function registerOrcaUninstallHandlers(
         const only = Array.isArray(args.only)
           ? args.only.filter((id): id is string => typeof id === 'string')
           : undefined
-        let plan = await runOrcaUninstallStep(approved.plan, args.step, host, only)
+        // Same staleness guard as commit: refresh the snapshot before a step can delete.
+        let approvedPlan = approved.plan
+        if (
+          (args.step === 'agent-hooks' || args.step === 'hook-scripts') &&
+          !approvedPlan.otherOrcaBuildName
+        ) {
+          const freshOtherBuild = await host.findOtherOrcaBuild?.()
+          if (freshOtherBuild) {
+            approvedPlan = { ...approvedPlan, otherOrcaBuildName: freshOtherBuild }
+          }
+        }
+        let plan = await runOrcaUninstallStep(approvedPlan, args.step, host, only)
         if (
           args.step === 'agent-hooks' &&
           plan.agents.every((agent) => agent.state === 'removed')

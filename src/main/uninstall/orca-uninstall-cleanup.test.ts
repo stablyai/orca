@@ -1,4 +1,7 @@
 // @orca-isolated-worker -- Committing uninstall permanently blocks provider startup in this worker.
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import type { OrcaUninstallPlan } from '../../shared/uninstall/orca-uninstall-types'
 import { isDeferredAdmissionFenced } from '../daemon/providers/lifecycle/daemon-provider-lazy-fences'
@@ -7,6 +10,7 @@ import {
   registerDeferredDaemonProviderInitializer
 } from '../daemon/providers/lifecycle/daemon-provider-lazy-init'
 import { isHostUninstallFenced } from '../startup/quit/host-shutdown-state'
+import { buildOrcaUninstallPlan, runOrcaUninstallStep } from './orca-uninstall-cleanup'
 import {
   commitOrcaUninstall,
   prepareUninstallQuit,
@@ -204,4 +208,136 @@ it('keeps completed cleanup during repeated unverified probes until a new target
   const changed = await verifyUninstallDaemon(retry.preview, host)
   expect(changed.status).toBe('reconfirm')
   expect(changed.preview.plan.terminalDaemon?.state).toBe('present')
+})
+
+it('plans and removes userData agent-hooks when the home script dir is absent', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'orca-uninstall-hook-scripts-'))
+  try {
+    const homeDir = join(root, 'home')
+    const userDataPath = join(root, 'userData')
+    const runtimeDir = join(userDataPath, 'agent-hooks')
+    mkdirSync(runtimeDir, { recursive: true })
+    writeFileSync(join(runtimeDir, 'endpoint.cmd'), 'endpoint')
+
+    const host = daemonHost()
+    host.platform = 'win32'
+    host.homeDir = homeDir
+    host.userDataPath = userDataPath
+    host.getCliStatus = async () => null
+    host.listHosts = async () => []
+    host.runServiceManager = async () => ({ code: 0, out: '' })
+
+    const plan = await buildOrcaUninstallPlan(host)
+    expect(plan.hookScripts).toMatchObject({ state: 'present' })
+    expect(plan.hookScripts?.location).toContain(runtimeDir)
+
+    // The agent-hooks step runs first and clears the entries that would keep the scripts.
+    const result = await runOrcaUninstallStep({ ...plan, agents: [] }, 'hook-scripts', host)
+    expect(result.hookScripts).toMatchObject({ state: 'removed', detail: null })
+    expect(existsSync(runtimeDir)).toBe(false)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  'plans the hook-scripts step when the runtime dir exists but cannot be accessed',
+  async () => {
+    const root = mkdtempSync(join(tmpdir(), 'orca-uninstall-hook-scripts-'))
+    const runtimeDir = join(root, 'userData', 'agent-hooks')
+    try {
+      mkdirSync(runtimeDir, { recursive: true })
+      writeFileSync(join(runtimeDir, 'endpoint.cmd'), 'endpoint')
+      // EACCES is not absence: only ENOENT/ENOTDIR may skip the step, otherwise the
+      // removal helper must get its chance to report the access failure.
+      chmodSync(runtimeDir, 0o000)
+
+      const host = daemonHost()
+      host.platform = 'win32'
+      host.homeDir = join(root, 'home')
+      host.userDataPath = join(root, 'userData')
+      host.getCliStatus = async () => null
+      host.listHosts = async () => []
+      host.runServiceManager = async () => ({ code: 0, out: '' })
+
+      const plan = await buildOrcaUninstallPlan(host)
+      expect(plan.hookScripts).toMatchObject({ state: 'present' })
+      expect(plan.hookScripts?.location).toContain(runtimeDir)
+
+      const result = await runOrcaUninstallStep({ ...plan, agents: [] }, 'hook-scripts', host)
+      expect(result.hookScripts?.state).toBe('error')
+    } finally {
+      chmodSync(runtimeDir, 0o755)
+      rmSync(root, { recursive: true, force: true })
+    }
+  }
+)
+
+it('reconfirms instead of deleting hook dirs when a second install appears after preview', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'orca-uninstall-hook-scripts-'))
+  try {
+    const homeDir = join(root, 'home')
+    const userDataPath = join(root, 'userData')
+    const runtimeDir = join(userDataPath, 'agent-hooks')
+    mkdirSync(runtimeDir, { recursive: true })
+    writeFileSync(join(runtimeDir, 'endpoint.cmd'), 'endpoint')
+
+    const host = daemonHost()
+    host.platform = 'win32'
+    host.homeDir = homeDir
+    host.userDataPath = userDataPath
+    host.getCliStatus = async () => null
+    host.listHosts = async () => []
+    host.runServiceManager = async () => ({ code: 0, out: '' })
+
+    // Preview snapshot says no other build; a second one appears before commit.
+    const plan = await buildOrcaUninstallPlan(host)
+    expect(plan.otherOrcaBuildName).toBeNull()
+    const approved = await previewUninstall(host, { ...plan, agents: [] })
+
+    host.findOtherOrcaBuild = async () => 'Orca RC'
+    const result = await commitOrcaUninstall(approved, host, () => {})
+    expect(result.status).toBe('reconfirm')
+    expect(result.preview.plan.otherOrcaBuildName).toBe('Orca RC')
+    expect(existsSync(runtimeDir)).toBe(true)
+
+    // The reconfirmed plan now names the other build, so its commit keeps the dirs.
+    host.findOtherOrcaBuild = async () => null
+    const kept = await commitOrcaUninstall(result.preview, host, () => {})
+    expect(kept.status).toBe('committed')
+    expect(kept.preview.plan.hookScripts).toMatchObject({ state: 'kept-shared' })
+    expect(existsSync(runtimeDir)).toBe(true)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+it('fails commit closed when the fresh other-install probe throws', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'orca-uninstall-hook-scripts-'))
+  try {
+    const homeDir = join(root, 'home')
+    const userDataPath = join(root, 'userData')
+    const runtimeDir = join(userDataPath, 'agent-hooks')
+    mkdirSync(runtimeDir, { recursive: true })
+    writeFileSync(join(runtimeDir, 'endpoint.cmd'), 'endpoint')
+
+    const host = daemonHost()
+    host.platform = 'win32'
+    host.homeDir = homeDir
+    host.userDataPath = userDataPath
+    host.getCliStatus = async () => null
+    host.listHosts = async () => []
+    host.runServiceManager = async () => ({ code: 0, out: '' })
+
+    const plan = await buildOrcaUninstallPlan(host)
+    const approved = await previewUninstall(host, { ...plan, agents: [] })
+    host.findOtherOrcaBuild = async () => {
+      throw new Error('probe failed')
+    }
+
+    await expect(commitOrcaUninstall(approved, host, () => {})).rejects.toThrow('probe failed')
+    expect(existsSync(runtimeDir)).toBe(true)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
 })
