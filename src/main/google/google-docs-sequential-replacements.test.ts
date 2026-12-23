@@ -160,6 +160,33 @@ it('validates every replacement against earlier replacements before changing the
   expect(unicode.saved()).toBe('İ two\n')
 })
 
+it('checks every suggested pair against the original text', async () => {
+  const independent = documentApi('alpha beta\n')
+  await expect(
+    replaceInDoc(independent.api, {
+      ref: 'document-123456789012345',
+      pairs: [
+        { old: 'alpha', new: 'beta' },
+        { old: 'beta', new: 'gamma' }
+      ],
+      suggest: true
+    })
+  ).resolves.toMatchObject({ done: expect.stringContaining('Suggested') })
+
+  const chained = documentApi('alpha\n')
+  await expect(
+    replaceInDoc(chained.api, {
+      ref: 'document-123456789012345',
+      pairs: [
+        { old: 'alpha', new: 'beta' },
+        { old: 'beta', new: 'gamma' }
+      ],
+      suggest: true
+    })
+  ).rejects.toThrow('Nothing changed.')
+  expect(chained.saved()).toBe('alpha\n')
+})
+
 it('bounds the combined preview before expanding multiple document paragraphs', async () => {
   const original = [`${'a'.repeat(1_001)}\n`, `${'a'.repeat(1_001)} z\n`]
   const document = documentApi(original)

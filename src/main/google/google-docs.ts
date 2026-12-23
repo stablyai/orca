@@ -235,7 +235,8 @@ export async function replaceInDoc(
       problems.push(
         `${label} is in the doc ${count} times. Quote more of the text around it, or pass --all.`
       )
-    } else if (index < args.pairs.length - 1) {
+    } else if (!args.suggest && index < args.pairs.length - 1) {
+      // Suggest mode: how Google matches later pairs against pending suggestions is unverified.
       texts = replacement.preview(previewBudget)
     }
   }
