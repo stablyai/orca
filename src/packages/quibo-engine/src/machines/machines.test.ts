@@ -131,11 +131,11 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('machine tokens', () => {
     expect((await machines.list(omar)).map(({ name }) => name)).toEqual(['mini'])
     expect(await authenticate(token)).toBeNull()
     for (const revive of [
-      machines.issueToken(omar, old.id),
-      machines.setRunAgents(omar, old.id, true),
-      machines.seen({ ...omar, kind: 'engine' }, old.id, {})
+      () => machines.issueToken(omar, old.id),
+      () => machines.setRunAgents(omar, old.id, true),
+      () => machines.seen({ ...omar, kind: 'engine' }, old.id, {})
     ]) {
-      await expect(revive).rejects.toMatchObject({ code: 'not-found' })
+      await expect(revive()).rejects.toMatchObject({ code: 'not-found' })
     }
     expect(await temp.db.query('SELECT machine_id FROM claims')).toEqual([{ machine_id: old.id }])
   })
