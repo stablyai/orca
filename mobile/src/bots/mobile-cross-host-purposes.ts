@@ -24,6 +24,7 @@ type Slice = targets.ScopedBotLookupSlice<MentionBot>
 type Meta = readonly [src: number, inst: string, ep: string]
 type Peer = { hostId: string; client: RpcClient; connected: boolean }
 export type StagedHost = {
+  hostKey: string
   sig: string
   meta: Meta
   bots: readonly PhoneBot[]
@@ -31,6 +32,10 @@ export type StagedHost = {
   t: Translate
   mentionBots: readonly MentionBot[]
   slice: Slice
+}
+export type RemoteCollisionHost = {
+  hostKey: string
+  bots: readonly PhoneBot[]
 }
 type Staged = Map<string, StagedHost>
 const NO_P: PMap = new Map()
@@ -42,7 +47,8 @@ export const EMPTY_CROSS_HOST: {
   bots: readonly MentionBot[]
   slices: readonly Slice[]
   entries: readonly StagedHost[]
-} = { scopeKey: '', bots: [], slices: [], entries: [] }
+  roster: readonly RemoteCollisionHost[]
+} = { scopeKey: '', bots: [], slices: [], entries: [], roster: [] }
 export const emptyScope = (scopeKey: string) => ({
   scopeKey,
   staged: new Map<string, StagedHost>(),
@@ -104,7 +110,7 @@ function projectHost(prev: StagedHost | undefined, s: Target, [bots, purposes, t
     return { ...row, avatar: av, own: false, ...pObj, ...extra }
   })
   const slice = { ...scope, byId: new Map(mentionBots.map((m) => [m.id, m])) }
-  return { sig, meta, bots, purposes, t, mentionBots, slice }
+  return { hostKey: s.hostKey, sig, meta, bots, purposes, t, mentionBots, slice }
 }
 export const reprojectScope = (st: ReturnType<typeof emptyScope>, t: Translate) =>
   [...st.staged].reduce((ch, [k, p]) => {

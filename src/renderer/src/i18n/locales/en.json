@@ -31675,6 +31675,7 @@
       "emptySubtitle": "Ask {{name}} anything. It remembers what matters across chats.",
       "nothingToReport": "Nothing to report",
       "mentionPaused": "Paused",
+      "mentionNameOnHost": "{{name}} on {{host}}",
       "mentionUnreachable": "Unreachable",
       "mentionPlaceholder": "Ask anything, @ or /",
       "mentionLabel": "Mentioned bot: {{name}}",

@@ -9671,6 +9671,7 @@
     "chat": {
       "nothingToReport": "Сообщать нечего",
       "mentionPaused": "Приостановлен",
+      "mentionNameOnHost": "{{name}} на {{host}}",
       "mentionOwnChats": "Ваши другие чаты",
       "mentionChatsLoadFailed": "Не удалось загрузить чаты"
     },

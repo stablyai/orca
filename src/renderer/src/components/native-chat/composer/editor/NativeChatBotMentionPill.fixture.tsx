@@ -46,7 +46,11 @@ function Composer({
   lookup = listed
 }: {
   value: string
-  lookup?: (id: string) => NativeChatBotMentionTarget | null | undefined
+  lookup?: (
+    id: string,
+    server?: string,
+    client?: string
+  ) => NativeChatBotMentionTarget | null | undefined
 }): React.JSX.Element {
   const inputRef = useRef<NativeChatComposerInput>(null)
   return (
@@ -273,5 +277,49 @@ export const chatSent = defineFixture({
         </NativeChatMentionNamesContext.Provider>
       </div>
     </NativeChatBotChatTitleContext.Provider>
+  )
+})
+
+const ENG_LOCAL = { id: 'eng-local', name: 'Eng Bot' }
+const ENG_WORK = { id: 'eng-work', name: 'Eng Bot' }
+const ENG_BUILD = { id: 'eng-build', name: 'Eng Bot' }
+const MOB_WORK = { id: 'mob-work', name: 'Mobile bot' }
+const REL_LOCAL = { id: 'rel-local', name: 'Release Engineering Bot' }
+const REL_PROD = { id: 'rel-prod', name: 'Release Engineering Bot' }
+
+const COLLISION_TARGETS = new Map<string, NativeChatBotMentionTarget>([
+  [ENG_LOCAL.id, { name: ENG_LOCAL.name, avatar: tile(PICTURE, 'E'), paused: false }],
+  [
+    `${ENG_WORK.id}@work-mac`,
+    { name: ENG_WORK.name, avatar: tile(PICTURE, 'E'), paused: false, hostLabel: 'Work Mac' }
+  ],
+  [
+    `${ENG_BUILD.id}@build-box`,
+    { name: ENG_BUILD.name, avatar: tile(PICTURE, 'E'), paused: true, hostLabel: 'Build Box' }
+  ],
+  [`${MOB_WORK.id}@work-mac`, { name: MOB_WORK.name, avatar: tile(null, 'M'), paused: false }],
+  [REL_LOCAL.id, { name: REL_LOCAL.name, avatar: tile(null, 'R'), paused: false }],
+  [
+    `${REL_PROD.id}@prod-west-01`,
+    {
+      name: REL_PROD.name,
+      avatar: tile(null, 'R'),
+      paused: false,
+      hostLabel: 'prod-build-linux-west-01'
+    }
+  ]
+])
+
+const collisionLookup = (id: string, server?: string) =>
+  COLLISION_TARGETS.get(server ? `${id}@${server}` : id) ?? null
+
+/** Colliding remote bots show the Server icon and host label; local and unique remotes stay name-only. */
+export const hostCollisions = defineFixture({
+  width: 560,
+  render: () => (
+    <Composer
+      lookup={collisionLookup}
+      value={`Ask ${botMentionToken(ENG_LOCAL)}, ${botMentionToken(ENG_WORK, undefined, 'work-mac')}, ${botMentionToken(ENG_BUILD, undefined, 'build-box')}, ${botMentionToken(MOB_WORK, undefined, 'work-mac')}, ${botMentionToken(REL_LOCAL)}, and ${botMentionToken(REL_PROD, undefined, 'prod-west-01')} to check the build.`}
+    />
   )
 })

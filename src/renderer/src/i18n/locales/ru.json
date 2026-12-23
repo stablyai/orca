@@ -34225,6 +34225,7 @@
       "emptySubtitle": "Спрашивайте {{name}} о чём угодно. Он помнит важное между чатами.",
       "nothingToReport": "Сообщать нечего",
       "mentionPaused": "Приостановлен",
+      "mentionNameOnHost": "{{name}} на {{host}}",
       "mentionUnreachable": "Недоступен",
       "mentionPlaceholder": "Спросите о чём угодно, @ или /",
       "mentionLabel": "Упомянут бот: {{name}}",

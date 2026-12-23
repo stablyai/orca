@@ -8070,6 +8070,7 @@
       "nothingToReport": "Nothing to report",
       "mentionOwnChats": "Your other chats",
       "mentionPaused": "Paused",
+      "mentionNameOnHost": "{{name}} on {{host}}",
       "mentionChatsLoadFailed": "Couldn't load chats"
     },
     "access": {

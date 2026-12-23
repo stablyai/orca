@@ -9450,6 +9450,7 @@
       "nothingToReport": "Nichts zu melden",
       "mentionOwnChats": "Deine anderen Chats",
       "mentionPaused": "Pausiert",
+      "mentionNameOnHost": "{{name}} auf {{host}}",
       "mentionChatsLoadFailed": "Chats konnten nicht geladen werden"
     },
     "tabs": {

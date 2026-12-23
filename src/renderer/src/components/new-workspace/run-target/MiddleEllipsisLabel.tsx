@@ -20,6 +20,12 @@ function textWidth(text: string, { font, letterSpacing }: MeasuredFont): number 
   return measureContext.measureText(text).width
 }
 
+function measuredFont(style: CSSStyleDeclaration): MeasuredFont {
+  const font =
+    style.font || `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
+  return { font, letterSpacing: style.letterSpacing }
+}
+
 export function MiddleEllipsisLabel({ text }: { text: string }): React.JSX.Element {
   const locale = useIntlLocale()
   const ref = useRef<HTMLSpanElement>(null)
@@ -30,13 +36,13 @@ export function MiddleEllipsisLabel({ text }: { text: string }): React.JSX.Eleme
       return
     }
     const measure = (width: number): void => {
-      const style = getComputedStyle(element)
+      const { font, letterSpacing } = measuredFont(getComputedStyle(element))
       setBox((previous) =>
         previous?.width === width &&
-        previous.font === style.font &&
-        previous.letterSpacing === style.letterSpacing
+        previous.font === font &&
+        previous.letterSpacing === letterSpacing
           ? previous
-          : { width, font: style.font, letterSpacing: style.letterSpacing }
+          : { width, font, letterSpacing }
       )
     }
     const observer = new ResizeObserver(([entry]) => measure(entry?.contentRect.width ?? 0))

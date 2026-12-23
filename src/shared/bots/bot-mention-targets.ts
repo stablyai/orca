@@ -46,6 +46,45 @@ export const deriveBotMentionHostBadge = (p: {
 }): { label: string; offline: boolean } | null =>
   p.isRemoteHost && p.hostLabel ? { label: p.hostLabel, offline: Boolean(p.hostOffline) } : null
 
+const EMPTY_COLLIDING_NAMES: ReadonlySet<string> = new Set()
+
+const normalizeBotMentionName = (name: string): string => name.trim().toLowerCase()
+
+/** Normalized display names shared by bots on two or more distinct hosts. O(N) once per list change. */
+export function collidingBotMentionNames(
+  bots: Iterable<{ name: string; hostKey: string }>
+): ReadonlySet<string> {
+  const firstHostByName = new Map<string, string>()
+  let colliding: Set<string> | undefined
+  for (const bot of bots) {
+    const normalized = normalizeBotMentionName(bot.name)
+    if (!normalized) {
+      continue
+    }
+    const seen = firstHostByName.get(normalized)
+    if (seen === undefined) {
+      firstHostByName.set(normalized, bot.hostKey)
+    } else if (seen !== bot.hostKey) {
+      colliding ??= new Set()
+      colliding.add(normalized)
+    }
+  }
+  return colliding ?? EMPTY_COLLIDING_NAMES
+}
+
+/** True when a remote mention chip should show and announce its host to disambiguate a name collision. */
+export function shouldShowBotMentionChipHost(
+  name: string,
+  hasRemoteHost: boolean,
+  collidingNames?: ReadonlySet<string>
+): boolean {
+  if (!hasRemoteHost || !collidingNames || collidingNames.size === 0) {
+    return false
+  }
+  const normalized = normalizeBotMentionName(name)
+  return normalized !== '' && collidingNames.has(normalized)
+}
+
 export type CrossHostMentionSource<K extends string> = {
   hostKey: K
   installationId?: string | null

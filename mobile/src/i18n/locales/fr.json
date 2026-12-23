@@ -9655,6 +9655,7 @@
       "nothingToReport": "Rien à signaler",
       "mentionOwnChats": "Vos autres chats",
       "mentionPaused": "En pause",
+      "mentionNameOnHost": "{{name}} sur {{host}}",
       "mentionChatsLoadFailed": "Impossible de charger les chats"
     },
     "tabs": {
