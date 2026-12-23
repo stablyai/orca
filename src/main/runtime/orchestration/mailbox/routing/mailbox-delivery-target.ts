@@ -1,10 +1,15 @@
-import { mergeDeferredReservedTypes } from '../terminal-pointer/mailbox-pointer-state'
+import {
+  mergeDeferredReservedTypes,
+  type DeferredReservedTypesByMailbox
+} from '../terminal-pointer/mailbox-pointer-state'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { OrchestrationMailboxTerminal } from './mailbox-owner'
 
 export type ForegroundShellProbe = {
   incarnationId: string | null
   read: () => Promise<boolean>
+  /** Mail stays unread after this read, with the types each mailbox reserves for another path. */
+  onHeld?: (reservedByMailbox: DeferredReservedTypesByMailbox) => void
 }
 
 type ReservedTypes = ReadonlySet<string> | undefined
@@ -157,6 +162,9 @@ export class OrchestrationMailboxDeliveryTarget {
         // unread only when none joined.
         if (absent || (shellInFront && !deferral.joinedInFlight)) {
           this.probeDeferrals.delete(ptyId)
+          if (!absent) {
+            probeShell?.onHeld?.(deferral.mailboxes)
+          }
           return
         }
         // Stays registered until the timer turn, so an arrival in between joins rather than racing it.

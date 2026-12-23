@@ -268,7 +268,6 @@ export abstract class OrcaRuntimeWithStateFields extends OrcaRuntimeWithBotSessi
     this.retireUserClosedPaneResumeFn = deps?.retireUserClosedPaneResume ?? null
     this.readHookCliWriterObservationFn = deps?.readHookCliWriterObservation ?? null
     this.checkHookAgentPresenceFn = deps?.checkHookAgentPresence ?? null
-    this.isHookAgentInFrontFn = deps?.isHookAgentInFront ?? null
     this.subscribeAgentProviderSessionChangesFn = deps?.subscribeAgentProviderSessionChanges ?? null
     this.reconcileAgentStatusForEndedProcessFn = deps?.reconcileAgentStatusForEndedProcess ?? null
     this.forgetHookAgentExitFn = deps?.forgetHookAgentExit ?? null

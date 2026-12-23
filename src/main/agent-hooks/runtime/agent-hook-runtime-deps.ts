@@ -98,7 +98,6 @@ export function agentHookRuntimeDeps(
         : exitedSince === undefined
           ? server.checkAgentPresence(paneKey)
           : server.checkAgentPresenceSince(paneKey, exitedSince),
-    isHookAgentInFront: (paneKey) => server.isPaneAgentInFront(paneKey),
     reconcileAgentStatusForEndedProcess: (paneKeys, sleep) => {
       const keys = [...paneKeys]
       if (sleep) {

@@ -291,7 +291,9 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
     // table, so a hook-named agent takes mid-turn mail only while its own composer is in front.
     const recognized =
       this.getPaneTerminalAgent(ptyId) !== null ||
-      (agent !== null && isCursorInAgentComposer(this.readCaughtUpCursor(ptyId), agent))
+      (agent !== null &&
+        !this.isMailHookOwnerStillUnproven(ptyId) &&
+        isCursorInAgentComposer(this.readCaughtUpCursor(ptyId), agent))
     return rankTerminalDeliveryRefusal(this.tuiIdleEvidenceSource, pty, recognized)
   }
 

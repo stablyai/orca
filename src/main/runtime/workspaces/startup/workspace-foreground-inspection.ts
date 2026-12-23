@@ -4,25 +4,47 @@ import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { resolveTerminalTitlePolicyAgentType } from '../../../../shared/agent-status/title/terminal-title-agent-type'
+import {
+  isSameAgentProcess,
+  type AgentProcessIdentity
+} from '../../../../shared/agent-status/process/agent-process-presence'
 import type { ForegroundShellProbe } from '../../orchestration/mailbox/routing/mailbox-delivery-target'
+import type { DeferredReservedTypesByMailbox } from '../../orchestration/mailbox/terminal-pointer/mailbox-pointer-state'
 import {
   describeLaunchedAgentHost,
   readAdoptedRootAgentForeground,
   readExactAgentForeground,
   readLaunchedAgentForeground,
+  readLocalPtyRootPid,
   type ExactAgentName,
   type LaunchedAgentForeground,
   type LaunchedAgentHost
 } from '../../terminal/wait/launched-agent-foreground'
+import {
+  readPaneFrontEvidence,
+  type PaneFrontEvidence
+} from '../../terminal/wait/pane-front-evidence'
 import { rankTerminalDeliveryRefusal } from '../../terminal/wait/terminal-delivery-refusal'
 import { reattachedRestTitleAgent } from '../../terminal/wait/reattached-rest-title'
 
-type PaneHookOwner = { paneKey: string; agent: TuiAgent }
+type PaneHookOwner = {
+  paneKey: string
+  agent: TuiAgent
+  process: AgentProcessIdentity
+  reportedAt: number
+}
+type UnprovenMailHookOwner = { owner: PaneHookOwner; detached: boolean; outputSequence: number }
 
 export abstract class OrcaRuntimeWithForegroundInspection extends OrcaRuntimeWithListManagedWorktrees {
-  protected abstract armDeliveryRecheck(ptyId: string): void
+  protected abstract armDeliveryRecheck(
+    ptyId: string,
+    reserved?: DeferredReservedTypesByMailbox
+  ): void
   /** Terminals whose hook-named agent the last mail probe could not prove in front. */
-  protected readonly unprovenMailHookOwners = new WeakSet<RuntimePtyWorktreeRecord>()
+  protected readonly unprovenMailHookOwners = new WeakMap<
+    RuntimePtyWorktreeRecord,
+    UnprovenMailHookOwner
+  >()
 
   launchedAgentTerminalIdentity(ptyId: string): unknown {
     return this.ptysById.get(ptyId)
@@ -65,6 +87,37 @@ export abstract class OrcaRuntimeWithForegroundInspection extends OrcaRuntimeWit
       : null
   }
 
+  /** The last probe's refusal still stands: a program that comes to the front paints, an agent that
+   *  changes reports, and a detached process never returns. */
+  protected isMailHookOwnerStillUnproven(ptyId: string): boolean {
+    const pty = this.ptysById.get(ptyId)
+    const unproven = pty && this.unprovenMailHookOwners.get(pty)
+    const owner = unproven ? this.readHookOwner(ptyId) : null
+    return (
+      !!unproven &&
+      !!owner &&
+      isSameAgentProcess(owner.process, unproven.owner.process) &&
+      (unproven.detached ||
+        (owner.reportedAt === unproven.owner.reportedAt &&
+          this.getPtyOutputSequence(ptyId) === unproven.outputSequence))
+    )
+  }
+
+  private async readMailHookOwnerFront(
+    ptyId: string,
+    incarnationId: string | undefined,
+    owner: PaneHookOwner
+  ): Promise<PaneFrontEvidence> {
+    // The presence check first: it settles an exit or a stop on the row.
+    if ((await this.checkHookAgentPresenceFn?.(owner.paneKey)) !== 'live') {
+      return 'unproven'
+    }
+    const rootPid = await readLocalPtyRootPid(this.ptyController, ptyId, incarnationId).catch(
+      () => undefined
+    )
+    return rootPid ? readPaneFrontEvidence(rootPid, owner.process.pid) : 'unproven'
+  }
+
   private readHookOwner(ptyId: string): PaneHookOwner | null {
     const incarnationId = this.ptysById.get(ptyId)?.incarnationId
     // Why: the hook row outlives its agent, so it counts only where the host can prove who is in front.
@@ -85,7 +138,8 @@ export abstract class OrcaRuntimeWithForegroundInspection extends OrcaRuntimeWit
       }
       const identity = this.readPaneAgentIdentity(paneKey, null)
       if (identity?.sessionOwner && isTuiAgent(identity.status.agentType)) {
-        return { paneKey, agent: identity.status.agentType }
+        const { agentType: agent, receivedAt: reportedAt } = identity.status
+        return { paneKey, agent, process: identity.sessionOwner, reportedAt }
       }
     }
     return null
@@ -112,19 +166,26 @@ export abstract class OrcaRuntimeWithForegroundInspection extends OrcaRuntimeWit
     return {
       incarnationId: this.ptysById.get(ptyId)?.incarnationId ?? null,
       read: async () => {
+        const outputSequence = this.getPtyOutputSequence(ptyId)
         const shell = (await this.readLaunchedAgentForeground(ptyId, tuiAgent)) === 'shell'
         if (!pty || !hookOwner) {
           return shell
         }
-        if (!shell && (await this.isHookAgentInFrontFn?.(hookOwner.paneKey))) {
+        const front = shell
+          ? 'unproven'
+          : await this.readMailHookOwnerFront(ptyId, pty.incarnationId ?? undefined, hookOwner)
+        if (front === 'in-front') {
           this.unprovenMailHookOwners.delete(pty)
           return false
         }
-        this.unprovenMailHookOwners.add(pty)
-        // An idle agent sends no later edge that would ask again.
-        this.armDeliveryRecheck(ptyId)
+        this.unprovenMailHookOwners.set(pty, {
+          owner: hookOwner,
+          detached: front === 'detached',
+          outputSequence
+        })
         return true
-      }
+      },
+      ...(hookOwner ? { onHeld: (reserved) => this.armDeliveryRecheck(ptyId, reserved) } : {})
     }
   }
 

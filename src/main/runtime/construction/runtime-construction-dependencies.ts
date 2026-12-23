@@ -91,7 +91,6 @@ export type RuntimeConstructionDependencies = {
     exitedSince?: number,
     options?: { settleForSleep?: true }
   ) => Promise<'live' | 'unverifiable' | 'exited' | null>
-  isHookAgentInFront?: (paneKey: string) => Promise<boolean>
   reconcileAgentStatusForEndedProcess?: (
     paneKeys: Iterable<string>,
     sleep?: { ptyId: string; incarnationId?: string }
