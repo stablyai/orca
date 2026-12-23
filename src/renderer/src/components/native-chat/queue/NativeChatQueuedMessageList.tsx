@@ -27,6 +27,7 @@ export function NativeChatQueuedMessageList({
   agentName,
   statedFailures,
   steerHeld = false,
+  hideSwitchBadge = false,
   focusComposer,
   editAttachTo
 }: {
@@ -37,6 +38,8 @@ export function NativeChatQueuedMessageList({
   statedFailures?: readonly AgentSessionFailureFact[]
   /** The chat reads Stopping: no card steers into the turn a Stop is ending. */
   steerHeld?: boolean
+  /** Hide the "Switches to <agent>" badge before any turn has started. */
+  hideSwitchBadge?: boolean
   /** Where focus goes once Steer, Delete or a closing edit takes the focused card away. */
   focusComposer?: () => void
   /** The chat files added in a card's editor attach to, as its chat box attaches them. */
@@ -111,7 +114,9 @@ export function NativeChatQueuedMessageList({
     ? null
     : (cards
         .filter(queuedMessageCardNeedsAttention)
-        .map((card) => queuedMessageCardCaption(card, agentName, statedFailures, t))
+        .map((card) =>
+          queuedMessageCardCaption(card, agentName, statedFailures, t, controller.isWorking)
+        )
         .find((caption) => caption !== null) ?? null)
   const newestIsPersons = newest !== undefined && !newest.from
   const shownIds = useRef<ReadonlySet<string> | null>(null)
@@ -269,6 +274,7 @@ export function NativeChatQueuedMessageList({
                       agentWorking={controller.isWorking}
                       steerInterrupts={controller.steerInterrupts}
                       steerHeld={steerHeld}
+                      hideSwitchBadge={hideSwitchBadge}
                       pending={controller.pending(card.messageId)}
                       onSteer={() => refocusAfter(controller.steer(card.messageId))}
                       onDelete={() => refocusAfter(controller.remove(card.messageId))}

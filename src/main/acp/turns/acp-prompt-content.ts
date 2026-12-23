@@ -123,11 +123,29 @@ async function imageBlock(
   return { block: { type: 'image', mimeType, data: data.toString('base64') }, bytes: data.length }
 }
 
+/** The person's own text, without the context Orca prepended ahead of it. */
+function ownMentionTexts(
+  blocks: AgentJournalMessageItem['blocks'],
+  prependedContext: AgentSessionPrependedContext | undefined
+): string[] {
+  const leading = prependedContext && 'blocks' in prependedContext ? prependedContext.blocks : 0
+  const merged =
+    prependedContext && 'textChars' in prependedContext ? prependedContext.textChars : 0
+  return blocks
+    .slice(leading)
+    .flatMap((block, index) =>
+      block.type === 'text'
+        ? [index === 0 && merged > 0 ? block.text.slice(merged) : block.text]
+        : []
+    )
+}
+
 /** `mentionRoot` links each `@path` there, for agents that read only linked files. */
 export async function acpPromptBlocks(
   body: AgentJournalMessageItem,
   acceptsImages: boolean,
-  mentionRoot?: string
+  mentionRoot?: string,
+  mentionTexts?: readonly string[]
 ): Promise<ContentBlock[]> {
   // Reserve later text and file references before allocating image capacity.
   const blocks: ContentBlock[] = body.blocks.map((block) => {
@@ -138,7 +156,8 @@ export async function acpPromptBlocks(
     return { type: 'text', text: path ? formatNativeChatFileReference(path) : '' }
   })
   if (mentionRoot !== undefined) {
-    const texts = body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : []))
+    const texts =
+      mentionTexts ?? body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : []))
     blocks.push(
       ...(await acpFileMentionLinks(texts, mentionRoot, ACP_PROMPT_PER_ATTACHMENT_MAX_BYTES))
     )
@@ -283,7 +302,8 @@ export async function acpDispatchPrompt(
     const blocks = await acpPromptBlocks(
       withEscapedCommands(body, prependedContext, session.spec.dialect.escapeContextCommands),
       await acpSessionAcceptsImages(session),
-      session.spec.dialect.linksFileMentions ? session.cwd : undefined
+      session.spec.dialect.linksFileMentions ? session.cwd : undefined,
+      prependedContext ? ownMentionTexts(body.blocks, prependedContext) : undefined
     )
     return session.spec.dialect.gluesTextBlocks
       ? separatedTextBlocks(

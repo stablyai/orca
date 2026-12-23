@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { getRelativePathInsideRoot } from '@/lib/path'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { useAppStore } from '@/store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { HtmlDocPreview } from './HtmlDocPreview'
 import type { BrowserChromeShortcutScope } from '../describe-page/browser-page-types'
 import type { BrowserPage } from '../../../../../shared/browser/workspaces/browser-workspace-types'
@@ -32,7 +33,8 @@ export function WorkspaceDocPagePane({
   // Why the page's workspace: a folder pane can show an attached worktree's file, and the
   // selection is recorded where the tab lives, not where the document is read from.
   const placementWorkspaceId = page.worktreeId
-  const isReaderSurface = useAppStore(
+  const isReaderSurface = useAppStoreFields(
+    ['activeTabTypeByWorktree', 'activeBrowserTabIdByWorktree'],
     (store) =>
       store.activeTabTypeByWorktree[placementWorkspaceId] === 'browser' &&
       store.activeBrowserTabIdByWorktree[placementWorkspaceId] === page.workspaceId

@@ -689,7 +689,7 @@ describe('window-bot-claims pure model (B1)', () => {
     }
     expect(ownerOfGroup(levelsBotAndTab, idHome, 'g-home')).toBe('win-bot-2')
     expect(ownerOfGroup(levelsBotAndTab, idHome, 'g-side')).toBe('win-tab-4')
-    // Tab parents come from persistedParentOf(state.applied.get(home)), leaving parentWindowKeyOfClaim inert on groups.
+    // Tab parents come from state.applied.get(home), leaving parentWindowKeyOfClaim inert on groups.
     expect(ownerOf(desiredBotAndTab, idHome)).toBe('win-bot-2')
     expect(
       parentWindowKeyOfClaim(groupClaim(home.id, 'g-side'), botAndTab, rootsBotAndTab, 'win-tab-4')

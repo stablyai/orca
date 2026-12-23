@@ -40,10 +40,31 @@ export function loadedBotMemoryLines(
   return { lines: lines.slice(0, cap), omitted: Math.max(0, lines.length - cap) }
 }
 
+/** How a notice says the lines past the cap it did not load. */
+export function botMemoryOmittedNote(omitted: number): string {
+  return `(${omitted} more ${omitted === 1 ? 'line' : 'lines'} in MEMORY.md not loaded)`
+}
+
+/** Lines of `text` past the cap that `known` does not state: what an agent knowing `known` has not
+ *  been given. A fact it knows is known wherever it sits now. */
+export function unknownBotMemoryLineCount(text: string, known: string): number {
+  const knownFacts = botMemoryFactKeys(known)
+  return lineKeys(text.trimEnd().split(/\r?\n/))
+    .slice(BOT_MEMORY_INDEX_LINE_CAP)
+    .filter((key) => key === null || !knownFacts.has(key)).length
+}
+
 /** Counted as the session loader counts them, so the gauge matches what the bot sees. */
 export function countBotMemoryLines(text: string): number {
   const trimmed = text.trimEnd()
-  return trimmed === '' ? 0 : trimmed.split(/\r?\n/).length
+  if (trimmed === '') {
+    return 0
+  }
+  let count = 1
+  for (let lf = trimmed.indexOf('\n'); lf !== -1; lf = trimmed.indexOf('\n', lf + 1)) {
+    count++
+  }
+  return count
 }
 
 type FactParts = Omit<BotMemoryFact, 'line'> & { prefix: string }
@@ -206,22 +227,24 @@ export function onlyBotMemoryFactsChanged(before: string, after: string): boolea
 
 /** The facts `after` has that `before` hasn't, and the reverse. */
 export function botMemoryChange(before: string, after: string): BotMemoryChange {
-  const only = (from: string, other: string): BotMemoryLine[] => {
-    const keys = new Set(lineKeys(splitLines(other).lines))
+  const afterKeys = new Set<string | null>()
+  const only = (from: string, other: string | typeof afterKeys, collect?: typeof afterKeys) => {
+    const keys = typeof other === 'string' ? new Set(lineKeys(splitLines(other).lines)) : other
     const lines: BotMemoryLine[] = []
     let previous: string | null = null
     const rows = splitLines(from).lines
     const rowKeys = lineKeys(rows)
-    for (const [index, raw] of rows.entries()) {
+    for (let index = 0; index < rows.length; index++) {
       const key = rowKeys[index]
+      collect?.add(key)
       if (key !== null && !keys.has(key)) {
-        lines.push({ line: raw, after: previous })
+        lines.push({ line: rows[index], after: previous })
       }
-      previous = raw.trim() === '' ? previous : raw
+      previous = rows[index].trim() === '' ? previous : rows[index]
     }
     return lines
   }
-  return { added: only(after, before), removed: only(before, after) }
+  return { added: only(after, before, afterKeys), removed: only(before, afterKeys) }
 }
 
 /** `text` with `change` made: its removed facts gone, and each added one not already there where

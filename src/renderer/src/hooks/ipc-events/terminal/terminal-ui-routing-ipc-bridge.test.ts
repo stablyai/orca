@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
 // The host focuses a chat it just made (a new Home in the old one's place) before the window lists it.
 import type * as RuntimeLayoutClientModule from '@/runtime/workspace-layout/frames/runtime-layout-client'
+import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useWorkspaceBoardPanel } from '@/components/sidebar/workspace-board/surface/useWorkspaceBoardPanel'
 import { useAppStore } from '@/store/index'
 import { applyLocalStructuredSessionTabSnapshots } from '@/runtime/local-structured-session-tabs-sync/snapshot-apply'
 import { applyWebSessionTabsStorePatch } from '@/runtime/web-session-tabs-sync/snapshots/store-patch'
@@ -51,6 +53,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  cleanup()
   for (const unsub of unsubs) {
     unsub()
   }
@@ -174,6 +177,31 @@ it('leaves a chat the user picked before the new Home was listed', () => {
   pick('other')
   hostLists(['side', 'other', 'new-home'], 2, 'new-home')
   expect(shown()).toBe('other')
+})
+
+it('closes the Dashboard drawer and Workspace Board on a dismissal, never on a plain focus', () => {
+  useAppStore.setState({ ...homeShown, agentDashboardDrawerOpen: true })
+  hostLists(['side'], 1)
+  const { result: board } = renderHook(() => useWorkspaceBoardPanel())
+  act(() => board.current.openWorkspaceBoard())
+  const overlays = () => ({
+    drawer: useAppStore.getState().agentDashboardDrawerOpen,
+    board: board.current.workspaceBoardOpen
+  })
+
+  act(() => {
+    listeners.get('onFocusTerminal')!({ worktreeId: HOME, tabId: 'term-1', leafId: null })
+    listeners.get('onFocusEditorTab')!({
+      worktreeId: HOME,
+      tabId: 'agent-session:side',
+      userInitiated: true
+    })
+  })
+  expect(shown()).toBe('side')
+  expect(overlays()).toEqual({ drawer: true, board: true })
+
+  act(() => listeners.get('onDismissWorkspaceOverlays')!(undefined))
+  expect(overlays()).toEqual({ drawer: false, board: false })
 })
 
 function publishedHomeLayout(sessionIds: string[]): PublishedWorkspaceLayout {

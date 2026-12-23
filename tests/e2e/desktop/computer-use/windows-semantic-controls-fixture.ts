@@ -29,7 +29,9 @@ const WindowsFormsFixtureStateSchema = FixtureActivationSchema.extend({
   presses: z.number(),
   checked: z.boolean(),
   combo: z.string(),
-  listTop: z.number()
+  listTop: z.number(),
+  dialog: z.enum(['closed', 'open', 'behind']),
+  confirms: z.number()
 })
 
 export type WindowsSemanticFixtureState = z.infer<typeof WindowsSemanticFixtureStateSchema>

@@ -1,4 +1,6 @@
+import type { PtyCellSize } from '../../../../shared/terminal/pty/pty-cell-size'
 import { DaemonPtySessionSpawn } from './daemon-pty-session-spawn'
+import { DaemonRequestNotWrittenError, SessionInputClosedError } from '../../protocol/daemon-errors'
 import { PtyWriteUnavailableError } from '../../../providers/pty/write-unavailable-error'
 import {
   writeRefused,
@@ -6,6 +8,31 @@ import {
 } from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
 
 export abstract class DaemonPtySessionInput extends DaemonPtySessionSpawn {
+  prepareInput(id: string): Promise<void> | undefined {
+    if (this.inputClosedIncarnations.isClosed(id, this.ptyInventory.currentIncarnation(id))) {
+      throw new SessionInputClosedError(id)
+    }
+    this.prepareWrite(id)
+    if (!this.client.isConnected()) {
+      throw new DaemonRequestNotWrittenError()
+    }
+    if (!this.client.supportsInputFocusClaim() || this.focusTracker.isClean(id)) {
+      return undefined
+    }
+    return this.claimSessionFocus(id)
+  }
+
+  private async claimSessionFocus(id: string): Promise<void> {
+    const token = this.focusTracker.beginPreparation(id)
+    let succeeded = false
+    try {
+      await this.client.request('write', { sessionId: id, data: '', claimFocus: true })
+      succeeded = this.client.isConnected()
+    } finally {
+      this.focusTracker.finishPreparation(id, token, succeeded)
+    }
+  }
+
   getPtyAvailability(id: string): boolean | null {
     if (
       !this.client.isConnected() ||
@@ -24,7 +51,24 @@ export abstract class DaemonPtySessionInput extends DaemonPtySessionSpawn {
       return false
     }
     const recoverable = this.prepareWrite(id)
-    return this.finishWrite(id, this.client.notify('write', { sessionId: id, data }), recoverable)
+    const focusInToken = this.focusTracker.observeWrite(id, data)
+    let delivered = false
+    try {
+      delivered = this.finishWrite(
+        id,
+        this.client.notify('write', { sessionId: id, data }),
+        recoverable
+      )
+    } finally {
+      if (focusInToken) {
+        if (delivered && this.client.isConnected()) {
+          this.focusTracker.markClean(id, focusInToken)
+        } else {
+          this.focusTracker.releaseEpoch(id, focusInToken)
+        }
+      }
+    }
+    return delivered
   }
 
   /** Preserve ambiguous delivery as a settlement: throwing would look like proven refusal and permit replay. */
@@ -42,7 +86,19 @@ export abstract class DaemonPtySessionInput extends DaemonPtySessionSpawn {
       }
       throw error
     }
-    const settlement = await this.client.notifyWithSettlement('write', { sessionId: id, data })
+    const focusInToken = this.focusTracker.observeWrite(id, data)
+    let settlement: WriteSettlement | undefined
+    try {
+      settlement = await this.client.notifyWithSettlement('write', { sessionId: id, data })
+    } finally {
+      if (focusInToken) {
+        if (settlement?.outcome === 'accepted' && this.client.isConnected()) {
+          this.focusTracker.markClean(id, focusInToken)
+        } else {
+          this.focusTracker.releaseEpoch(id, focusInToken)
+        }
+      }
+    }
     if (settlement.outcome !== 'accepted' && recoverable) {
       this.armWriteRecovery(id)
     }
@@ -78,9 +134,9 @@ export abstract class DaemonPtySessionInput extends DaemonPtySessionSpawn {
     this.reconnectAfterWriteFailure()
   }
 
-  resize(id: string, cols: number, rows: number): void {
+  resize(id: string, cols: number, rows: number, cell?: PtyCellSize): void {
     this.markSessionDirty(id)
-    this.client.notify('resize', { sessionId: id, cols, rows })
+    this.client.notify('resize', { sessionId: id, cols, rows, cell })
   }
 
   pauseProducer(id: string): void {
