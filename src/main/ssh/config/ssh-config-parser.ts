@@ -2,10 +2,14 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
 import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
-import { expandSshConfigIncludes } from './ssh-config-include-expander'
+import {
+  expandSshConfigIncludes,
+  SSH_INCLUDE_SCOPE_END,
+  SSH_INCLUDE_SCOPE_START
+} from './ssh-config-include-expander'
 import { resolveSshConfigHomePath } from './ssh-config-path-expansion'
 import { parseSshConfigDirective, splitOpenSshArguments } from './ssh-config-arguments'
-import { sshHostGlobRegExp } from './ssh-host-glob'
+import { matchesSshHostGlob } from './ssh-host-glob'
 
 export type SshConfigHost = {
   host: string
@@ -26,42 +30,49 @@ export type SshConfigHost = {
 export function parseSshConfig(content: string): SshConfigHost[] {
   // Why: OpenSSH applies every matching Host block, so a repeated alias keeps filling its first entry.
   const hostsByAlias = new Map<string, SshConfigHost>()
-  let current: SshConfigHost[] = []
-
-  for (const rawLine of content.split('\n')) {
+  const directives = content.split('\n').flatMap((rawLine) => {
     const directive = parseSshConfigDirective(rawLine)
-    if (!directive) {
+    return directive ? [directive] : []
+  })
+  // Why: wildcard blocks and top-level lines can precede the aliases they apply to, so register every alias first.
+  for (const { key, rawValue } of directives) {
+    if (key === 'host') {
+      for (const alias of concreteHostAliases(splitHostPatterns(rawValue))) {
+        if (!hostsByAlias.has(alias)) {
+          hostsByAlias.set(alias, { host: alias })
+        }
+      }
+    }
+  }
+  // Why: lines before the first Host apply to every host.
+  let current: SshConfigHost[] = [...hostsByAlias.values()]
+  // Why: a wildcard block in an included file applies only where the block holding its Include does.
+  const includeScopes: ((alias: string) => boolean)[] = []
+
+  for (const { key, rawValue } of directives) {
+    if (key === SSH_INCLUDE_SCOPE_START) {
+      const block = parseSshConfigDirective(rawValue)
+      includeScopes.push(
+        block?.key === 'host' ? hostBlockMatcher(splitHostPatterns(block.rawValue)) : () => false
+      )
+      continue
+    }
+    if (key === SSH_INCLUDE_SCOPE_END) {
+      includeScopes.pop()
       continue
     }
 
-    const { key, rawValue } = directive
-
     if (key === 'host') {
       const patterns = splitHostPatterns(rawValue)
-      const negatedMatchers = patterns
-        .filter((pattern) => pattern.startsWith('!'))
-        .map((pattern) => sshHostGlobRegExp(pattern.slice(1)))
-      // Why: OpenSSH skips the whole block for an alias that matches any negated pattern, case-sensitively.
-      const concretePatterns = patterns.filter(
-        (pattern) =>
-          !pattern.startsWith('!') &&
-          !pattern.includes('*') &&
-          !pattern.includes('?') &&
-          !negatedMatchers.some((negated) => negated.test(pattern))
-      )
-      if (concretePatterns.length === 0) {
-        current = []
-        continue
+      // Why: `Host *` and `Host *.corp` are not targets, but their settings reach every alias they match.
+      if (patterns.some((pattern) => !pattern.startsWith('!') && /[*?]/.test(pattern))) {
+        const matches = hostBlockMatcher(patterns)
+        current = [...hostsByAlias.values()].filter(
+          (entry) => matches(entry.host) && includeScopes.every((inScope) => inScope(entry.host))
+        )
+      } else {
+        current = concreteHostAliases(patterns).flatMap((alias) => hostsByAlias.get(alias) ?? [])
       }
-
-      current = concretePatterns.map((pattern) => {
-        let entry = hostsByAlias.get(pattern)
-        if (!entry) {
-          entry = { host: pattern }
-          hostsByAlias.set(pattern, entry)
-        }
-        return entry
-      })
       continue
     }
 
@@ -180,6 +191,28 @@ export function parseSshConfigAliasClaims(content: string): SshConfigAliasClaims
   }
 
   return { hostPatternGroups, hasMatchBlock }
+}
+
+// Why: OpenSSH skips the whole block for an alias that matches any negated pattern, case-sensitively.
+function negatedPatternMatcher(patterns: string[]): (alias: string) => boolean {
+  const negated = patterns
+    .filter((pattern) => pattern.startsWith('!'))
+    .map((pattern) => pattern.slice(1))
+  return (alias) => negated.some((pattern) => matchesSshHostGlob(pattern, alias))
+}
+
+function hostBlockMatcher(patterns: string[]): (alias: string) => boolean {
+  const positive = patterns.filter((pattern) => !pattern.startsWith('!'))
+  const isNegated = negatedPatternMatcher(patterns)
+  return (alias) =>
+    positive.some((pattern) => matchesSshHostGlob(pattern, alias)) && !isNegated(alias)
+}
+
+function concreteHostAliases(patterns: string[]): string[] {
+  const isNegated = negatedPatternMatcher(patterns)
+  return patterns.filter(
+    (pattern) => !pattern.startsWith('!') && !/[*?]/.test(pattern) && !isNegated(pattern)
+  )
 }
 
 // ssh_config(5): HostName accepts only %% and %h (the alias given to ssh, which ssh lowercases); ssh rejects any other token.
