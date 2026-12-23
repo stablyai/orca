@@ -1,3 +1,4 @@
+import { refuseLiveInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import { peekMcpAppModelContext } from '../../../native-chat/mcp-apps/mcp-app-model-context'
 import type { CodexTurnHost, CodexTurnInput } from './codex-structured-turn-contract'
 import { captureCodexMessageCompilerInputs } from '../catalog/codex-structured-service-tier'
@@ -23,10 +24,12 @@ import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
 import { codexRunningOrOpeningTurn, codexStopTarget } from './codex-structured-turn-open-wait'
 import { codexDispatchRejection } from './codex-structured-turn-end-settlement'
 
+type TargetedTurnInput = CodexTurnInput & { liveTurnId?: string }
+
 /** false means correlation capacity refused the send before writing; null turnId means an unnamed answer. */
 export async function startCodexTurn(
   host: CodexTurnHost,
-  input: CodexTurnInput & {
+  input: TargetedTurnInput & {
     timeoutMs?: number
     onReply?: () => void
   }
@@ -38,6 +41,17 @@ export async function startCodexTurn(
   // Interrupt-acknowledged turns cannot take steers while awaiting completion.
   const steerable = (turnId: string | null | undefined): turnId is string =>
     typeof turnId === 'string' && turnId !== '' && !host.abortedTurnIds?.has(turnId)
+  if (input.liveTurnId !== undefined) {
+    const id = input.liveTurnId
+    if (host.activeTurnIds?.has(id) && steerable(id)) {
+      const steered = await steerCodexTurn(host, id, input)
+      if (steered) {
+        return steered
+      }
+    }
+    host.dispatchEchoes.disarm(input.clientMessageId)
+    refuseLiveInput()
+  }
   let runningTurnId: string | null
   try {
     runningTurnId = await codexRunningOrOpeningTurn(host, input.signal)
@@ -224,7 +238,7 @@ export async function startCodexTurn(
 /** Replies establish admission; exact echoes establish identity. Timeouts cannot disprove delivery. */
 export async function dispatchCodexTurn(
   session: CodexTurnHost,
-  input: CodexTurnInput & { sessionId: string },
+  input: TargetedTurnInput & { sessionId: string },
   timeoutMs: number | undefined
 ): Promise<AgentSessionDispatchOutcome> {
   let answer: { turnId: string | null; via: AgentJournalTurnJoin } | false

@@ -51,5 +51,5 @@ it('lets a call reconnect a host that went idle after its stopped distro restart
   await created.handleConnectionChange('Ubuntu', null, { state: 'idle', terminals: 'unverifiable' })
   created.setVisibleWork(['wsl:ubuntu'])
   await created.ensureForRuntimeCall('wsl:ubuntu')
-  expect(connect).toHaveBeenCalledWith('Ubuntu', { noBoot: true })
+  expect(connect).toHaveBeenCalledWith('Ubuntu', { noBoot: true, background: true })
 })

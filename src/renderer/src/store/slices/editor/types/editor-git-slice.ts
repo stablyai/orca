@@ -8,6 +8,7 @@ import type {
   GitBranchLineTotal,
   GitConflictKind,
   GitConflictOperation,
+  GitPullResult,
   GitStatusEntry,
   GitStatusResult,
   GitUpstreamStatus,
@@ -78,13 +79,13 @@ export type EditorGitSlice = {
     connectionId?: string,
     pushTarget?: GitPushTarget,
     options?: GitRuntimeOperationOptions
-  ) => Promise<void>
+  ) => Promise<GitPullResult>
   syncBranch: (
     worktreeId: string,
     worktreePath: string,
     connectionId?: string,
     pushTarget?: GitPushTarget,
-    options?: GitRuntimeOperationOptions
+    options?: GitRuntimeOperationOptions & { reviewedPush?: () => Promise<void> }
   ) => Promise<void>
   rebaseFromBase: (
     worktreeId: string,

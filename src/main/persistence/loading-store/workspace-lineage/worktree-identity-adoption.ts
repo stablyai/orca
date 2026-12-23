@@ -1,3 +1,4 @@
+import { invalidateWorktreeMetaStructureIndex } from '../worktree-metadata/worktree-meta-structure-index'
 import {
   type HostWorktreeTarget,
   composeWorktreeHostIdentity,
@@ -82,6 +83,8 @@ export class WorktreeIdentityAdoption {
     }
     // Drop only this locator's stamps: a full unreferenced-meta prune per move is quadratic in a batch.
     delete state.worktreeMeta[newWorktreeId]
+    // A missing source leaves the move with no metadata save to schedule.
+    invalidateWorktreeMetaStructureIndex(state.worktreeMeta)
     delete state.worktreeIdentityAliases?.[destinationAlias]
     for (const identityKey of stampKeys) {
       delete state.worktreeMetaByIdentity?.[identityKey]
