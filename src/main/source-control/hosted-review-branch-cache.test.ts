@@ -29,11 +29,14 @@ async function lookupsAcrossHeadMove(
 }
 
 describe('hosted review branch cache head sensitivity', () => {
-  it('re-reads a GitLab closed MR once the worktree head moves', async () => {
-    await expect(lookupsAcrossHeadMove('gitlab', '/repo/gitlab-closed')).resolves.toBe(2)
-  })
+  it.each(['github', 'gitlab'] as const)(
+    're-reads a closed %s review once the worktree head moves',
+    async (provider) => {
+      await expect(lookupsAcrossHeadMove(provider, `/repo/${provider}-closed`)).resolves.toBe(2)
+    }
+  )
 
   it('keeps serving a closed review whose visibility does not depend on head', async () => {
-    await expect(lookupsAcrossHeadMove('github', '/repo/github-closed')).resolves.toBe(1)
+    await expect(lookupsAcrossHeadMove('gitea', '/repo/gitea-closed')).resolves.toBe(1)
   })
 })

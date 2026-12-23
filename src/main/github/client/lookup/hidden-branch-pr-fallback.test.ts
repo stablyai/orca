@@ -16,8 +16,9 @@ import { getPRForBranchOutcome } from './pr-for-branch-outcome'
 type FakePR = {
   owner: 'fork' | 'upstream'
   number: number
-  state: 'OPEN' | 'MERGED'
+  state: 'OPEN' | 'MERGED' | 'CLOSED'
   head: string
+  commits?: string[]
   exactRead?: 'missing' | 'failing'
 }
 
@@ -70,7 +71,7 @@ function graphqlPR(pr: FakePR) {
   }
 }
 
-/** Answers branch lists and exact PR reads; every other request is a 404. */
+/** Answers branch lists, exact PR reads and a PR's commits; every other request is a 404. */
 function fakeGitHub(...prs: FakePR[]) {
   gh.mockImplementation(async (args) => {
     const [, owner, head] =
@@ -84,6 +85,13 @@ function fakeGitHub(...prs: FakePR[]) {
         args[1] === `repos/${owner}/app/pulls/${number}` ||
         (args.includes(`owner=${owner}`) && args.includes(`number=${number}`))
     )
+    const commits = prs.find(
+      ({ owner, number }) =>
+        args[1] === `repos/${owner}/app/pulls/${number}/commits?per_page=100&page=1`
+    )?.commits
+    if (commits) {
+      return { stdout: JSON.stringify(commits.map((sha) => ({ sha }))), stderr: '' }
+    }
     if (pr?.exactRead === 'failing') {
       throw ghError('gh: Bad Gateway (HTTP 502)')
     }
@@ -153,4 +161,23 @@ it('still finds a remembered number in any repository when the branch has no PR'
   fakeGitHub(unrelated)
 
   await expect(lookup(41)).resolves.toMatchObject({ kind: 'found', pr: { url: prUrl(unrelated) } })
+})
+
+it('drops a closed PR only once the branch holds a commit that PR never had', async () => {
+  const [prHead, olderHead, newerHead] = ['a', 'b', 'c'].map((digit) => digit.repeat(40))
+  const closed: FakePR = { owner: 'fork', number: 43, state: 'CLOSED', head: 'fork:feature' }
+  const found = { kind: 'found', pr: { number: 43, state: 'closed' } }
+
+  fakeGitHub(closed)
+  await expect(lookup(43, newerHead)).resolves.toMatchObject(found)
+
+  fakeGitHub({ ...closed, commits: [olderHead, prHead] })
+  await expect(lookup(43, newerHead)).resolves.toMatchObject({ kind: 'no-pr' })
+  await expect(lookup(43, prHead)).resolves.toMatchObject(found)
+  await expect(lookup(43, olderHead)).resolves.toMatchObject(found)
+  await expect(
+    getPRForBranchOutcome(fixture.worktreePath, 'feature', 43, null, null, {
+      currentHeadOid: newerHead
+    })
+  ).resolves.toMatchObject(found)
 })

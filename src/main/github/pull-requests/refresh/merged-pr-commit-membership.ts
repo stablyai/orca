@@ -7,6 +7,7 @@ import { githubHostExecOptions } from '../../repositories/github-repository-host
 import { githubRepoIdentityKey } from '../../../../shared/github/repositories/repository-identity-key'
 import type { GitHubRepoExecOptions } from '../../repositories/github-api-repository'
 import {
+  COMMIT_ID_SET_RETENTION,
   type MergedReviewCommitMembership as MergedPRCommitMembership,
   MergedReviewMembershipMemo
 } from '../../../source-control/merged-review-membership-memo'
@@ -144,4 +145,59 @@ async function wasForcePushedAwayFromPR(
     timeline.nodes.some((node) => !node?.beforeCommit?.oid)
     ? 'unknown'
     : 'not-contained'
+}
+
+// GitHub lists at most 250 commits of one PR.
+const PR_COMMITS_PAGE_SIZE = 100
+const PR_COMMITS_MAX_PAGES = 3
+const prCommitIdsMemo = new MergedReviewMembershipMemo<ReadonlySet<string>>(COMMIT_ID_SET_RETENTION)
+const prCommitsSchema = lazyZodSchema(() => z.array(z.object({ sha: z.string() })))
+
+/** Reads the closed PR's own commits: GitHub's commit-to-PR lookup may omit closed PRs. */
+export async function closedPRExcludesHead(args: {
+  ownerRepo: OwnerRepo
+  prNumber: number
+  prHeadOid: string
+  headOid: string
+  ghOptions: GitHubRepoExecOptions
+  userRefresh?: boolean
+}): Promise<boolean> {
+  const { owner, repo } = args.ownerRepo
+  const prHeadOid = args.prHeadOid.toLowerCase()
+  const ghOptions = { ...args.ghOptions, ...githubHostExecOptions(args.ownerRepo) }
+  const load = async (): Promise<ReadonlySet<string>> => {
+    const ids = new Set<string>()
+    for (let page = 1; page <= PR_COMMITS_MAX_PAGES; page += 1) {
+      if (repositoryRateLimitGuard(args.ownerRepo, 'core', ghOptions).blocked) {
+        throw new Error('GitHub API budget is exhausted')
+      }
+      noteRepositoryRateLimitSpend(args.ownerRepo, 'core', 1, ghOptions)
+      const { stdout } = await ghExecFileAsync(
+        [
+          'api',
+          `repos/${owner}/${repo}/pulls/${args.prNumber}/commits?per_page=${PR_COMMITS_PAGE_SIZE}&page=${page}`
+        ],
+        ghOptions
+      )
+      const commits = prCommitsSchema.parse(JSON.parse(stdout))
+      for (const { sha } of commits) {
+        ids.add(sha.toLowerCase())
+      }
+      if (commits.length < PR_COMMITS_PAGE_SIZE) {
+        break
+      }
+    }
+    return ids
+  }
+  try {
+    const ids = await prCommitIdsMemo.read(
+      `${githubReadExecutionScope(ghOptions)}\0${githubRepoIdentityKey(args.ownerRepo)}#${args.prNumber}@${prHeadOid}`,
+      load,
+      { refreshFailed: args.userRefresh }
+    )
+    // A list without the PR's own head is cut short and proves nothing.
+    return ids.has(prHeadOid) && !ids.has(args.headOid.toLowerCase())
+  } catch {
+    return false
+  }
 }

@@ -271,6 +271,7 @@ export async function resolvePRForBranchOutcome(input: {
       fallbackPRNumber,
       mergedBranchLookupNumber,
       acceptMergedFallbackPR: options.acceptMergedFallbackPR,
+      userRefresh: options.userRefresh,
       mergedPRHeadRelationship,
       hideMergedImplicitPR
     })

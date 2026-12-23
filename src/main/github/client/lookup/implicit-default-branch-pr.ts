@@ -6,7 +6,10 @@ import {
   shouldHideNonOpenReviewOnDefaultBranch
 } from '../../../source-control/repo-default-branch'
 import { mapPRState } from '../../api/github-read-response'
-import type { MergedPRHeadRelationship } from '../../pull-requests/refresh/merged-pr-commit-membership'
+import {
+  closedPRExcludesHead,
+  type MergedPRHeadRelationship
+} from '../../pull-requests/refresh/merged-pr-commit-membership'
 import {
   type GhExecOptions,
   type HostedReviewLocalGitOptions,
@@ -43,6 +46,7 @@ export async function shouldHideSettledBranchPR(input: {
   fallbackPRNumber?: number | null
   mergedBranchLookupNumber: number | null
   acceptMergedFallbackPR?: boolean
+  userRefresh?: boolean
   mergedPRHeadRelationship: (
     data: PullRequestLookupData,
     dataRepo: OwnerRepo | null,
@@ -80,15 +84,37 @@ export async function shouldHideSettledBranchPR(input: {
     return true
   }
   // Default-branch non-open matches stay hidden even at merged HEAD; exact linked lookups remain exempt.
-  return shouldHideNonOpenReviewOnDefaultBranch({
-    state: mapPRState(data.state, data.isDraft),
-    reviewNumber: data.number,
-    linkedReviewNumber: context.linkedPRNumber,
-    branchName: context.branchName,
-    repoPath: context.repoPath,
-    connectionId: context.connectionId,
-    localGitOptions: context.localGitOptions
-  })
+  const state = mapPRState(data.state, data.isDraft)
+  if (
+    await shouldHideNonOpenReviewOnDefaultBranch({
+      state,
+      reviewNumber: data.number,
+      linkedReviewNumber: context.linkedPRNumber,
+      branchName: context.branchName,
+      repoPath: context.repoPath,
+      connectionId: context.connectionId,
+      localGitOptions: context.localGitOptions
+    })
+  ) {
+    return true
+  }
+  // A branch that moved past a closed PR needs a new one, as with GitLab's closed MRs.
+  return (
+    state === 'closed' &&
+    typeof context.linkedPRNumber !== 'number' &&
+    dataRepo !== null &&
+    data.headRefOid !== undefined &&
+    explicitCurrentHeadOid !== null &&
+    data.headRefOid !== explicitCurrentHeadOid &&
+    (await closedPRExcludesHead({
+      ownerRepo: dataRepo,
+      prNumber: data.number,
+      prHeadOid: data.headRefOid,
+      headOid: explicitCurrentHeadOid,
+      ghOptions: context.ghOptions,
+      userRefresh: input.userRefresh
+    }))
+  )
 }
 
 export function createImplicitDefaultBranchPRPolicy(
