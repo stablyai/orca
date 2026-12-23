@@ -147,6 +147,15 @@ describe("a group member's request names a chat", () => {
     })
   })
 
+  it("refuses --item with --chat naming the item's chat outside the room", async () => {
+    const { uid } = docsHomeItem()
+    const item = String(items.get(uid)!.number)
+    await expect(handoff({ to: 'bot:Docs', item, chat: DOCS_CHAT })).rejects.toThrow(
+      "That chat is Docs's outside this room"
+    )
+    expect(messages()).toEqual([])
+  })
+
   // The maker never named that chat, so the comment is stored and its mail goes to the room, as before.
   it("stores a maker's comment on an item whose chat is outside the room", async () => {
     const { uid } = docsHomeItem({ botId: 'ranger', chatId: RANGER_A2 })

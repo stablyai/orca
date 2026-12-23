@@ -10,7 +10,8 @@ import {
   formatOrcaSessionAddress,
   isOrcaSessionId,
   parseOrcaSessionAddress,
-  type OrcaSessionAddress
+  type OrcaSessionAddress,
+  type OrcaSessionId
 } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import { botOfSession } from '../../../../../bots/bot-session-tabs'
 import { botNotFound, isBotRequestPurpose } from '../../../../../bots/bot-request-policy'
@@ -76,7 +77,7 @@ export async function routeBotMail(
       ...mail,
       to,
       newChat,
-      chatPicked: mail.params.item !== undefined,
+      chatPicked: mail.params.item !== undefined && mail.params.chat === undefined,
       pairedDevice: !!context.pairedDeviceId
     }))
   if (toBot) {
@@ -101,8 +102,7 @@ async function chatUnlessClosed(
   if (!bot) {
     return chat
   }
-  const id = chat.startsWith('chat:') ? chat.slice('chat:'.length) : chat
-  const sessionId = parseOrcaSessionAddress(id) ?? (isOrcaSessionId(id) ? id : null)
+  const sessionId = chatSessionId(chat)
   if (!sessionId) {
     return chat
   }
@@ -110,7 +110,8 @@ async function chatUnlessClosed(
 }
 
 /** `--item <n>` names the chat that owns item n while it takes mail, else the Home Chat, as the
- *  item's own change mail goes. */
+ *  item's own change mail goes. A `--chat` beside it must name that same chat, and stays the only
+ *  place the mail may land. */
 async function chatForItem(
   runtime: OrcaRuntimeService,
   to: string,
@@ -121,24 +122,43 @@ async function chatForItem(
   if (item === undefined) {
     return chat
   }
-  if (chat !== undefined) {
-    throw new OrchestrationError(
-      'invalid_argument',
-      'Pass --item or --chat, not both. Nothing was sent.'
-    )
-  }
   const bot = addressedBot(runtime, to, '--item', item)
   const record = await resolveItem(runtime.botItems.store(), item)
-  if (record.ownerBotId === statusSender?.id) {
-    return undefined
-  }
-  if (record.ownerBotId !== bot.id) {
+  const sendersOwn = record.ownerBotId === statusSender?.id
+  if (!sendersOwn && record.ownerBotId !== bot.id) {
     throw new OrchestrationError(
       'invalid_argument',
       `Item ${record.number} is not ${bot.name}'s, so pick one that \`orca bot item list --bot ${quotePosixDoubleQuotedUnlessPlain(bot.name)}\` lists.`
     )
   }
-  return (await botChatTakingMail(runtime, bot, record.chatId)) ? record.chatId : undefined
+  if (chat !== undefined) {
+    await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+    if (!namesItemChat(runtime, chat, record.chatId)) {
+      throw new OrchestrationError(
+        'invalid_argument',
+        `Item ${record.number} is in chat:${record.chatId}, so pass that chat, or only one of --item and --chat. Nothing was sent.`
+      )
+    }
+  }
+  if (sendersOwn) {
+    return undefined
+  }
+  return chat !== undefined || (await botChatTakingMail(runtime, bot, record.chatId))
+    ? record.chatId
+    : undefined
+}
+
+function namesItemChat(runtime: OrcaRuntimeService, chat: string, itemChatId: string): boolean {
+  const sessionId = chatSessionId(chat)
+  const { chatRootOf } = runtime.botItems
+  // A /clear gives the chat a new session id; the item keeps the chat's first one.
+  return sessionId !== null && chatRootOf(sessionId) === chatRootOf(itemChatId)
+}
+
+/** `orca bot chats` prints `chat:<id>`; the bare id and a session address name a chat too. */
+function chatSessionId(chat: string): OrcaSessionId | null {
+  const id = chat.startsWith('chat:') ? chat.slice('chat:'.length) : chat
+  return parseOrcaSessionAddress(id) ?? (isOrcaSessionId(id) ? id : null)
 }
 
 function addressedBot(runtime: OrcaRuntimeService, to: string, flag: string, item?: string): Bot {
@@ -169,9 +189,7 @@ export async function botChatAddress(
 ): Promise<OrcaSessionAddress> {
   const bot = addressedBot(runtime, to, '--chat')
   await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
-  // `orca bot chats` prints `chat:<id>`; the bare id and a session address name it too.
-  const id = chat.startsWith('chat:') ? chat.slice('chat:'.length) : chat
-  const sessionId = parseOrcaSessionAddress(id) ?? (isOrcaSessionId(id) ? id : null)
+  const sessionId = chatSessionId(chat)
   if (!sessionId || botOfSession(runtime.bots, sessionId)?.id !== bot.id) {
     return refuse({
       code: 'bot_chat_not_found',
