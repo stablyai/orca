@@ -2,6 +2,7 @@ import {
   createContext,
   useContext,
   type Dispatch,
+  type RefObject,
   type SetStateAction,
   useEffect,
   useLayoutEffect,
@@ -12,6 +13,7 @@ import {
 import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import { readBrowserMemorySaverPolicy } from '../../../../../shared/browser/guest-lifecycle/browser-memory-saver'
+import { browserGuestActivity } from '../host-guest/browser-guest-activity'
 import { useBrowserGuestPaintRetention } from '../host-guest/retention/browser-guest-paint-retention'
 import { useAnyBrowserPageMountAdmission } from '../host-guest/retention/browser-page-mount-admission'
 
@@ -66,25 +68,39 @@ function readAwakeTime(): Promise<number | null> {
 }
 
 function schedulePreviewDiscard(
-  start: Promise<number | null>,
+  pageId: string,
+  hiddenAt: RefObject<Promise<number | null> | null>,
   idleMs: number,
   discard: () => void
 ): () => void {
   let cancelled = false
   let timer: number | undefined
   const check = async (): Promise<void> => {
-    const [since, now] = await Promise.all([start, readAwakeTime()])
-    if (cancelled || since === null || now === null) {
+    const [since, now] = await Promise.all([hiddenAt.current, readAwakeTime()])
+    if (cancelled) {
       return
     }
+    if (now === null) {
+      timer = window.setTimeout(check, 60_000)
+      return
+    }
+    if (since === null) {
+      hiddenAt.current = Promise.resolve(now)
+    }
     // Renderer timers can advance during suspend. Recheck main's awake clock on every wake.
-    const remaining = since + idleMs - now
-    if (remaining <= 0) {
-      discard()
-    } else {
+    const remaining = (since ?? now) + idleMs - now
+    if (remaining > 0) {
       // A dark wake can run renderer timers while the awake clock is still paused.
       timer = window.setTimeout(check, Math.max(1_000, remaining))
+      return
     }
+    // The URL scheduler excludes document schemes even when a document has no edits.
+    const reason = browserGuestActivity.get(pageId)?.protectionReason
+    if (reason && reason !== 'url' && reason !== 'clean' && reason !== 'gone') {
+      timer = window.setTimeout(check, 60_000)
+      return
+    }
+    discard()
   }
   void check()
   return () => {
@@ -96,25 +112,25 @@ function schedulePreviewDiscard(
 export function DeferredBrowserContent({
   mountEligible,
   retainMounted,
-  preview,
+  previewPageId,
   children
-}: MountProps & { preview?: boolean }): React.JSX.Element | null {
+}: MountProps & { previewPageId?: string }): React.JSX.Element | null {
   const [hasCommittedMount, setHasCommittedMount] = useState(false)
-  const retain = retainMounted || preview
+  const retain = retainMounted || Boolean(previewPageId)
   const mounted = mountEligible || (retain && hasCommittedMount)
   const setPreviews = useContext(PreviewCount)
   useLayoutEffect(() => {
-    if (!preview || !mounted || !setPreviews) {
+    if (!previewPageId || !mounted || !setPreviews) {
       return
     }
     setPreviews((count) => count + 1)
     return () => setPreviews((count) => count - 1)
-  }, [mounted, preview, setPreviews])
+  }, [mounted, previewPageId, setPreviews])
 
-  const hiddenPreview = Boolean(preview && mounted && !mountEligible && !retainMounted)
+  const hiddenPreview = mounted && !mountEligible && !retainMounted ? previewPageId : undefined
   const hiddenAt = useRef<Promise<number | null> | null>(null)
   const idleMs = useAppStoreKeyWhen(
-    hiddenPreview,
+    Boolean(hiddenPreview),
     'settings',
     (settings) => {
       const policy = readBrowserMemorySaverPolicy(settings)
@@ -133,7 +149,9 @@ export function DeferredBrowserContent({
     if (idleMs === null) {
       return
     }
-    return schedulePreviewDiscard(hiddenAt.current, idleMs, () => setHasCommittedMount(false))
+    return schedulePreviewDiscard(hiddenPreview, hiddenAt, idleMs, () =>
+      setHasCommittedMount(false)
+    )
   }, [hiddenPreview, idleMs])
 
   useLayoutEffect(() => {

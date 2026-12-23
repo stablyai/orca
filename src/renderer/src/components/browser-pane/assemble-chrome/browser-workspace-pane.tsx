@@ -195,7 +195,7 @@ export default function BrowserPane({
                 <DeferredBrowserContent
                   key={page.id}
                   retainMounted={isWorktreeActive}
-                  preview={Boolean(page.docLocation)}
+                  previewPageId={page.docLocation ? page.id : undefined}
                   mountEligible={isBrowserPagePanePaintable({
                     isActive:
                       (isActive && page.id === activeBrowserPageId) ||
