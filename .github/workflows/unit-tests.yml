@@ -58,13 +58,21 @@ jobs:
     timeout-minutes: 60
     env:
       ORCA_UNIT_INSTALL_PATHS: |
-        .github/actions
-        config
-        native
-        src/packages
-        src/shared
+        /*
+        !/*/
+        /.github/actions/
+        /config/
+        /mobile/pnpm-lock.yaml
+        /native/
+        /resources/build/icon.ico
+        /src/packages/
+        /src/shared/archives/
+        /src/shared/filesystem/
+        /src/shared/node-runtime/
+        /src/shared/remote-runtime/orcad-distribution/
     strategy:
-      fail-fast: false
+      # One red shard already fails the PR; scheduled compatibility runs keep every failure.
+      fail-fast: ${{ github.event_name == 'pull_request' }}
       matrix:
         node: ${{ fromJSON(inputs.node_versions) }}
         shard: ${{ fromJSON(inputs.shards) }}
@@ -73,6 +81,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
         with:
+          sparse-checkout-cone-mode: false
           sparse-checkout: ${{ github.event_name == 'pull_request' && !github.event.repository.private && env.ORCA_UNIT_INSTALL_PATHS || '' }}
           persist-credentials: false
 

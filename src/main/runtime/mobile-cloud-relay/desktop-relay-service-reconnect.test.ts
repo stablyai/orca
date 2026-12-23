@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { OrcaCloudAuthConfig } from '../../orca-profiles/cloud-auth/profile-cloud-auth-config'
 import type { OrcaRuntimeRpcServer } from '../rpc/server/runtime-rpc'
 import { DesktopRelayService } from './desktop-relay-service'
+import { pairingAuthorizationForContext } from './pairing/relay-pairing-authorization'
 import { ReconnectingRelayBroker } from './testing/reconnecting-relay-broker.test-fixture'
 
 const brokers = vi.hoisted(() => {
@@ -133,6 +134,35 @@ describe('DesktopRelayService pairing while the Relay control reconnects', () =>
       expect(broker.attemptWaiters.size).toBe(0)
       expect(broker.expedited).toBe(0)
       expect(openedBroker()).toBe(broker)
+    } finally {
+      service.stop()
+    }
+  })
+
+  it('renews or installs no Relay credential from a lane: its connection is another share’s', async () => {
+    const service = createService()
+    try {
+      await service.createPairingRelay('phone-1')
+      const onLane = (credentialKind: 'invite' | 'resume') => ({
+        deviceId: 'share-2',
+        connectionId: 'conn-1',
+        transport: {
+          transport: 'relay' as const,
+          relayHostId: 'relay-host-1',
+          relayDeviceId: 'share-1',
+          basisConnId: 'link-of-share-1',
+          credentialKind,
+          carrier: {
+            deviceId: 'share-1',
+            share: { botId: 'bot-1', accountId: 'ann' },
+            hasSignedIn: () => false
+          }
+        }
+      })
+      await expect(
+        service.getEndpoints(onLane('resume'), { resumeConfirmReqId: 'r'.repeat(16) })
+      ).rejects.toThrow('resume_confirmation_unavailable')
+      expect(pairingAuthorizationForContext(onLane('invite'), 'relay-host-1')).toBeNull()
     } finally {
       service.stop()
     }

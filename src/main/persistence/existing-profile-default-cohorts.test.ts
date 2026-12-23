@@ -65,22 +65,19 @@ describe('existing-profile default cohorts', () => {
 
   it('preserves new profile defaults and opt-outs for the app rail and Activity Center across restarts', async () => {
     const store = createStore()
-    expect(store.getSettings()).toMatchObject({
+    const newProfileDefaults = {
       experimentalAppRail: true,
       experimentalActivityCenter: true,
       showPluginsButton: true,
+      skillsPageAvailable: false,
       showMobileButton: false
-    })
+    }
+    expect(store.getSettings()).toMatchObject(newProfileDefaults)
     await store.flushAsync()
     await closeTestStores()
 
     const reopened = createStore()
-    expect(reopened.getSettings()).toMatchObject({
-      experimentalAppRail: true,
-      experimentalActivityCenter: true,
-      showPluginsButton: true,
-      showMobileButton: false
-    })
+    expect(reopened.getSettings()).toMatchObject(newProfileDefaults)
     reopened.updateSettings({ experimentalActivityCenter: false, showPluginsButton: false })
     await reopened.flushAsync()
     await closeTestStores()
@@ -194,12 +191,14 @@ describe('existing-profile default cohorts', () => {
     })
     const secondary = createStore()
     expect(railAndActivity(secondary)).toEqual([true, true])
+    expect(secondary.getSettings().skillsPageAvailable).toBe(false)
     expect(secondary.getSettings().showPluginsButton).toBe(true)
   })
 
-  it('keeps legacy Mobile and Plugins visibility unless the profile saved a choice', async () => {
+  it('keeps legacy Skills, Mobile and Plugins visibility unless the profile saved a choice', async () => {
     writeDataFile(legacyProfile({ theme: 'dark' }))
     const existing = createStore()
+    expect(existing.getSettings().skillsPageAvailable).toBe(true)
     expect(existing.getSettings().showMobileButton).toBe(true)
     expect(existing.getSettings().showPluginsButton).toBe(false)
     await existing.flushAsync()
