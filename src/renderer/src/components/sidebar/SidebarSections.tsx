@@ -1,9 +1,11 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode
 } from 'react'
@@ -13,7 +15,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT } from '@/lib/workspace/navigation/scroll-to-current-workspace-status'
 import { useAppStore } from '@/store'
-import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
+import { subscribeAppStoreKeys, useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   readRetainedBotsTarget,
   createRetainedBotsReveal,
@@ -21,8 +23,6 @@ import {
 } from '@/components/bots/bots-sidebar-reveal-request'
 import type { SidebarSection } from '../../../../shared/sidebar-section-order'
 import { SidebarBotsSplit } from './SidebarBotsSplit'
-import { LoadingMarker, SidebarLoadingBoundary } from './SidebarLoadingStatus'
-import { MainSidebarBotsSection } from './sidebar-lazy-sections'
 import { readSidebarRevealTarget } from './sidebar-reveal-target-state'
 import type { SavedThread } from './threads/thread-record'
 import type { ThreadDeleteLookup } from './threads/use-delete-thread'
@@ -37,9 +37,30 @@ type ThreadHistory = {
   live?: Map<string, SavedThread>
 }
 
-function useThreadHistoryState() {
+function useThreadHistoryState(visible: boolean) {
+  const profile = useAppStoreKey('activeOrcaProfileId')
+  const [busy, setBusy] = useState(false)
+  const pendingLaunchRef = useRef<AbortController | null>(null)
+  const cancelLaunch = useCallback(() => {
+    pendingLaunchRef.current?.abort()
+    pendingLaunchRef.current = null
+    setBusy(false)
+  }, [])
+  useEffect(() => cancelLaunch, [visible, profile, cancelLaunch])
+  const [reopen] = useState(() => {
+    let current: AbortController | null = null
+    return {
+      start: () => {
+        current = new AbortController()
+        return current
+      },
+      cancel: () => current?.abort()
+    }
+  })
+  useEffect(() => reopen.cancel, [visible, profile, reopen])
   const [history, setHistory] = useState<ThreadHistory>(() => ({ profile: null, rows: new Map() }))
   const [loaded, setLoaded] = useState<string | null>(null)
+  const [saves, setSaves] = useState<{ profile: string | null; row: SavedThread }[]>([])
   const [deleting, setDeleting] = useState<string | null>(null)
   const [latest] = useState(() => {
     let current: ThreadDeleteLookup | null = null
@@ -50,7 +71,22 @@ function useThreadHistoryState() {
       }
     }
   })
-  return { history, setHistory, loaded, setLoaded, deleting, setDeleting, latest }
+  return {
+    history,
+    setHistory,
+    loaded,
+    setLoaded,
+    saves,
+    setSaves,
+    deleting,
+    setDeleting,
+    latest,
+    busy,
+    setBusy,
+    pendingLaunchRef,
+    cancelLaunch,
+    reopen
+  }
 }
 
 const SidebarThreadHistory = createContext<ReturnType<typeof useThreadHistoryState> | null>(null)
@@ -63,79 +99,54 @@ export function useSidebarThreadHistory() {
   return state
 }
 
-function ThreadHistoryProvider({ children }: { children: ReactNode }) {
-  const history = useThreadHistoryState()
+function ThreadHistoryProvider({ children, visible }: { children: ReactNode; visible: boolean }) {
+  const history = useThreadHistoryState(visible)
   return <SidebarThreadHistory.Provider value={history}>{children}</SidebarThreadHistory.Provider>
 }
 
 export function SidebarSections({
-  projects,
-  threads,
+  panels,
+  projectsCollapsed,
+  projectsHidden,
+  threadsVisible,
   order,
   rowsMounted,
-  sidebarOpen,
-  botsShown,
-  projectsHidden,
-  projectsCollapsed,
-  tabs,
-  onOpenBot
+  tabs
 }: {
-  projects: ReactNode
-  threads: ReactNode
+  panels: Record<SidebarSection, ReactNode>
+  projectsCollapsed: boolean
+  projectsHidden: boolean
+  threadsVisible: boolean
   order: readonly SidebarSection[]
   rowsMounted: boolean
-  sidebarOpen: boolean
-  botsShown: boolean
-  projectsHidden: boolean
-  projectsCollapsed: boolean
   tabs: readonly SidebarSection[]
-  onOpenBot: () => void
 }): ReactNode {
-  const tabbed = tabs.length > 1
-  const botsOnly = projectsHidden && !threads
-  const retainBots = botsShown && rowsMounted
+  const retainBots = Boolean(panels.bots)
   const retainedReveal = useMemo(
     () => (retainBots ? createRetainedBotsReveal() : null),
     [retainBots]
   )
-  const bots = botsShown && (sidebarOpen || MainSidebarBotsSection.isLoaded() || tabbed) && (
-    <SidebarLoadingBoundary section="bots">
-      <MainSidebarBotsSection.WithFallback
-        recoveryEnabled={sidebarOpen}
-        sidebarOpen={sidebarOpen}
-        fallback={<LoadingMarker active={sidebarOpen} />}
-        onOpenBot={onOpenBot}
-        reorderable={!botsOnly && !tabbed}
-        standalone={botsOnly || tabbed}
-      />
-    </SidebarLoadingBoundary>
-  )
-  const sections = {
-    projects,
-    threads,
-    bots: bots && (
-      <SidebarBotsSplit
-        key="bots"
-        projectsCollapsed={projectsCollapsed}
-        projectsHidden={projectsHidden}
-        standalone={botsOnly}
-        projectsFirst={order.indexOf('projects') < order.indexOf('bots')}
-      >
-        {bots}
-      </SidebarBotsSplit>
-    )
-  }
   return (
-    <ThreadHistoryProvider>
+    <ThreadHistoryProvider visible={threadsVisible}>
       <RetainedBotsReveal.Provider value={retainedReveal}>
-        {tabbed ? (
-          <SidebarSectionTabs
-            panels={{ projects: rowsMounted && projects, bots: rowsMounted && bots, threads }}
-            sections={tabs}
-            visible={rowsMounted}
-          />
+        {tabs.length > 1 ? (
+          <SidebarSectionTabs panels={panels} sections={tabs} visible={rowsMounted} />
         ) : (
-          order.map((section) => (rowsMounted || section === 'threads' ? sections[section] : null))
+          order.map((section) =>
+            section === 'bots' && panels.bots ? (
+              <SidebarBotsSplit
+                key="bots"
+                projectsCollapsed={projectsCollapsed}
+                projectsHidden={projectsHidden}
+                standalone={projectsHidden && !panels.threads}
+                projectsFirst={order.indexOf('projects') < order.indexOf('bots')}
+              >
+                {panels.bots}
+              </SidebarBotsSplit>
+            ) : (
+              panels[section]
+            )
+          )
         )}
       </RetainedBotsReveal.Provider>
     </ThreadHistoryProvider>

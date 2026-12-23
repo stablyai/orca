@@ -2,7 +2,7 @@ import { registerThreadChats } from '@/lib/workspace/tabs/close/listed-thread-ch
 import { useThreadSnapshots } from './use-thread-snapshots'
 import { useClosedThreads } from './use-closed-threads'
 import { restoreCompletion, rollbackReplacement } from './thread-history-writer'
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo } from 'react'
 import { useNow } from '@/lib/window-activity/use-now'
 import {
   pendingLaunchForPane,
@@ -34,9 +34,9 @@ export function useThreadHistory(
   allThreads: AgentPaneThread[]
 ) {
   const now = useNow(60000)
-  const { profile, persistent, history, setHistory, ready, writer } = useProfileHistory()
+  const { profile, persistent, history, setHistory, ready, writer, saving, setSaves } =
+    useProfileHistory()
   const { active, excluded } = useActiveThreadRecords(live, store, allThreads)
-  const [saving, setSaving] = useState<ReadonlySet<string>>(() => new Set())
   const base = history.profile === profile ? history.rows : empty
   const recent = history.profile === profile ? (history.live ?? empty) : empty
   const migrated = useMemo(() => migrateThreadKeys(base, saving), [base, saving])
@@ -250,7 +250,7 @@ export function useThreadHistory(
     }
     setHistory((previous) => ({ profile, rows: combinedRows(previous).set(row.key, row) }))
     if (writer) {
-      setSaving((keys) => new Set(keys).add(row.key))
+      setSaves((saves) => [...saves, { profile, row }])
       await writer
         .choose(row, record)
         .catch((error) => {
@@ -272,11 +272,7 @@ export function useThreadHistory(
           throw error
         })
         .finally(() => {
-          setSaving((keys) => {
-            const remaining = new Set(keys)
-            remaining.delete(row.key)
-            return remaining
-          })
+          setSaves((saves) => saves.filter((save) => save.row !== row))
         })
     }
   }

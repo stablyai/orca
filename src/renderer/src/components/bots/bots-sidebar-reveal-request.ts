@@ -26,6 +26,7 @@ import type { BotHomeWorkersEntry } from './use-bot-sidebar-arrangement'
 
 // Long enough for a paired server's chat read.
 const BOTS_REVEAL_MAX_WAIT_MS = 10_000
+const HANDOFF_MOUNT_MS = 500
 
 let heldWorkerRename: { cancel: () => void; replay: () => void } | undefined
 let botsRevealListeners = 0
@@ -91,6 +92,8 @@ export type BotsRevealIntent = {
   keyboardBot: string | undefined
   glow: boolean
   expiresAt: number
+  replayed?: boolean
+  mountUntil?: number
 }
 
 // The main sidebar keeps this slot while a visible Bots section changes layout.
@@ -109,19 +112,32 @@ export const RetainedBotsReveal = createContext<ReturnType<typeof createRetained
 )
 
 export type LiveBotsRevealRequest = {
-  request: BotsRevealRequest
-  intent: BotsRevealIntent
+  request: BotsRevealRequest & BotsRevealIntent
+  stopWatching?: () => void
   revealedDepth: 0 | 1 | 2 | 3
   revealedElement: HTMLElement | null
-  settled: boolean
+  phase: 'pending' | 'settling' | 'settled'
   sought: boolean
   frames: number[]
   timer?: number
 }
 
+export function watchWorkerRename(request: BotsRevealIntent, root: () => Node | null) {
+  if (request.beginRename) {
+    return watchPendingSidebarRename(root, () => {
+      request.beginRename = false
+    })
+  }
+  return undefined
+}
+
 export function readRetainedBotsTarget(intent: BotsRevealIntent): SidebarBotsRevealTarget | null {
   const { pendingRevealWorktree, pendingRevealSidebarRow } = useAppStore.getState()
-  if (pendingRevealWorktree || pendingRevealSidebarRow) {
+  if (
+    pendingRevealWorktree ||
+    pendingRevealSidebarRow ||
+    performance.now() >= (intent.mountUntil ?? intent.expiresAt + HANDOFF_MOUNT_MS)
+  ) {
     return null
   }
   const target = readSidebarRevealTarget()
@@ -160,18 +176,8 @@ export function useBotsRevealHandoff(
     }
     const unsubscribe = subscribeBotsReveal(onRequest)
     const held = heldWorkerRename
-    let suspended = retained?.get()
-    const stopWatching = suspended?.beginRename
-      ? watchPendingSidebarRename(
-          () => null,
-          () => {
-            if (suspended && retained?.get() === suspended) {
-              suspended = { ...suspended, beginRename: false }
-              retained.set(suspended)
-            }
-          }
-        )
-      : undefined
+    const suspended = retained?.get()
+    const stopWatching = suspended && watchWorkerRename(suspended, () => null)
     const frame = window.requestAnimationFrame(() => {
       stopWatching?.()
       if (held && heldWorkerRename === held) {
@@ -180,7 +186,12 @@ export function useBotsRevealHandoff(
         retained.set(null)
         const target = readRetainedBotsTarget(suspended)
         if (target) {
-          start(target, suspended)
+          // Allow one virtual seek and mount window across all late replacements.
+          const mountUntil = Math.min(performance.now(), suspended.expiresAt) + HANDOFF_MOUNT_MS
+          if (!suspended.mountUntil && mountUntil > suspended.expiresAt) {
+            suspended.mountUntil = mountUntil
+          }
+          start(target, { ...suspended, replayed: true })
         }
       }
     })

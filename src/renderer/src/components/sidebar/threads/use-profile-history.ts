@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { writerForProfile } from './thread-history-writer'
@@ -7,7 +7,11 @@ import { useSidebarThreadHistory } from '../SidebarSections'
 export function useProfileHistory() {
   const profile = useAppStoreKey('activeOrcaProfileId')
   const persistent = !!profile && !isWebClientLocation() && typeof indexedDB !== 'undefined'
-  const { history, setHistory, loaded, setLoaded } = useSidebarThreadHistory()
+  const { history, setHistory, loaded, setLoaded, saves, setSaves } = useSidebarThreadHistory()
+  const saving = useMemo(
+    () => new Set(saves.filter((save) => save.profile === profile).map((save) => save.row.key)),
+    [saves, profile]
+  )
   const [failed, setFailed] = useState<string | null>(null)
   const writable = persistent && loaded === profile
   const ready = !persistent || writable || failed === profile
@@ -43,5 +47,5 @@ export function useProfileHistory() {
     }
   }, [profile, persistent, setHistory, loaded, setLoaded, writable])
   const writer = writable && profile ? writerForProfile(profile) : null
-  return { profile, persistent, history, setHistory, ready, writer }
+  return { profile, persistent, history, setHistory, ready, writer, saving, setSaves }
 }

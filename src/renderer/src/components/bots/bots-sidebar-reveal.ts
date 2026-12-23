@@ -29,6 +29,7 @@ import {
 import { startBotsRevealGlow, type BotsRevealGlow } from './bots-sidebar-reveal-glow'
 import {
   useBotsRevealHandoff,
+  watchWorkerRename,
   RetainedBotsReveal,
   type BotsRevealIntent,
   type LiveBotsRevealRequest
@@ -71,9 +72,7 @@ export function useBotsSidebarReveal(
       live.current = null
       entry.frames.forEach((frame) => window.cancelAnimationFrame(frame))
       window.clearTimeout(entry.timer)
-      if (retain && retained?.get() === entry.intent) {
-        retained.set({ ...entry.intent, beginRename: entry.request.beginRename })
-      }
+      entry.stopWatching?.()
     },
     [retained]
   )
@@ -117,7 +116,7 @@ export function useBotsSidebarReveal(
         revealElementInScrollContainer(container, element, 'smooth')
         // One glow at a time: a deeper row taking over ends the bot row's.
         glow.current?.end()
-        glow.current = entry.intent.glow
+        glow.current = entry.request.glow
           ? startBotsRevealGlow(container, entry.request.target, depth, element)
           : null
         entry.revealedElement = element
@@ -144,7 +143,11 @@ export function useBotsSidebarReveal(
         if (deep) {
           reveal(entry, deep, wanted)
           // A worker line can move under a chat once the read lands; done only once it has.
-          if (wanted === 2 || (entry.settled && (!entry.request.beginRename || last))) {
+          if (
+            wanted === 2 ||
+            entry.phase === 'settled' ||
+            (entry.phase === 'settling' && !entry.request.beginRename)
+          ) {
             finish(entry)
           }
           return
@@ -182,18 +185,22 @@ export function useBotsSidebarReveal(
   const settle = useCallback(
     (nonce: number) => {
       const entry = live.current
-      if (!entry || entry.request.nonce !== nonce || entry.settled) {
+      if (!entry || entry.request.nonce !== nonce || entry.phase !== 'pending') {
         return
       }
-      entry.settled = true
+      entry.phase = 'settling'
       // Two frames: a chat fold the request opens commits before the last look.
       const first = window.requestAnimationFrame(() => {
         const second = window.requestAnimationFrame(() => {
           if (live.current !== entry) {
             return
           }
+          entry.phase = 'settled'
           attempt(entry, true)
-          finish(entry)
+          // A replacement's chat read can settle before its virtual rows mount.
+          if (!entry.request.replayed) {
+            finish(entry)
+          }
         })
         entry.frames.push(second)
       })
@@ -214,31 +221,33 @@ export function useBotsSidebarReveal(
           appStoreActions.toggleCollapsedGroup(key)
         }
       }
-      const next: BotsRevealRequest = {
+      const next = {
+        ...intent,
         target: plan.target,
         nonce: ++nonceRef.current,
-        renameRequested: intent.renameRequested,
         beginRename: plan.homeOwned && intent.beginRename && target.worker !== undefined
       }
       const entry: LiveBotsRevealRequest = {
         request: next,
-        intent,
+        stopWatching: watchWorkerRename(next, () => {
+          const list = listRef.current
+          return list && findBotsRevealElement(list, next.target, 3)
+        }),
         revealedDepth: 0,
         revealedElement: null,
         // Nothing lists under a down host's row, and a bot-only target needs nothing below it.
-        settled: plan.wanted === 1,
+        phase: plan.wanted === 1 ? 'settled' : 'pending',
         sought: false,
         frames: []
       }
       live.current = entry
-      retained?.set(intent)
-      // An overdue handoff still gets the final lookup, with no new wait budget.
+      retained?.set(next)
       entry.timer = window.setTimeout(
         () => {
           attempt(entry, true)
           finish(entry)
         },
-        Math.max(0, intent.expiresAt - performance.now())
+        Math.max(0, (intent.mountUntil ?? intent.expiresAt) - performance.now())
       )
       setRequest(next)
     },
@@ -281,7 +290,7 @@ export function useBotsSidebarReveal(
     }
     return useAppStore.subscribe((state, previous) => {
       const entry = live.current
-      const intent = entry?.intent ?? retained?.get()
+      const intent = entry?.request ?? retained?.get()
       if (!intent) {
         return
       }

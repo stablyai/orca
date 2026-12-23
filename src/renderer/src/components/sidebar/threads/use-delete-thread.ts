@@ -1,4 +1,4 @@
-import { useLayoutEffect, type RefObject } from 'react'
+import { useLayoutEffect } from 'react'
 import { toast } from 'sonner'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { useTranslate } from '@/i18n/use-translate'
@@ -13,17 +13,17 @@ export type ThreadDeleteLookup = {
     pending: (stop: NonNullable<SavedThread['pendingClose']>) => SavedThread | undefined
   }
   canEdit: (key: string) => boolean
-  reopen: RefObject<AbortController | null>
+  cancelReopen: () => void
 }
 
 type History = ReturnType<typeof useThreadHistory>
 
-export function useDeleteThread(history: History, reopen: RefObject<AbortController | null>) {
+export function useDeleteThread(history: History) {
   const confirm = useConfirmationDialog()
   const t = useTranslate()
-  const { latest, deleting, setDeleting } = useSidebarThreadHistory()
+  const { latest, deleting, setDeleting, reopen } = useSidebarThreadHistory()
   useLayoutEffect(() => {
-    latest.set({ records: history.records, canEdit: history.canEdit, reopen })
+    latest.set({ records: history.records, canEdit: history.canEdit, cancelReopen: reopen.cancel })
     return () => {
       latest.set(null)
     }
@@ -92,7 +92,7 @@ async function confirmAndDeleteThread(
       changed()
       return
     }
-    latest()?.reopen.current?.abort()
+    latest()?.cancelReopen()
     let previous = row
     if (plan) {
       const assertCurrent = () => {

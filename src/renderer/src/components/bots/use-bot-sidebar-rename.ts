@@ -62,13 +62,8 @@ export function useBotSidebarRename(
   const listedRename = pendingRenameKey && visible.some((e) => e.id === pendingRenameKey)
   useLayoutEffect(() => {
     const list = listRef.current
-    const worker = reveal.request
-    if (worker?.beginRename && list) {
-      if (cancelRename) {
-        return cancelWorkerRename(worker)
-      }
-      const getWorker = () => findBotsRevealElement(list, worker.target, 3)
-      return watchPendingSidebarRename(getWorker, () => cancelWorkerRename(worker))
+    if (cancelRename) {
+      cancelWorkerRename(reveal.request)
     }
     if (!pendingRenameKey || !list) {
       return

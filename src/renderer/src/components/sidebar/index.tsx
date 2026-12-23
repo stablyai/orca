@@ -30,8 +30,12 @@ import { useWorkspaceBoardPanel } from './workspace-board/surface/useWorkspaceBo
 import { useWorkspaceRevealBodyRedirect } from './worktree-list/navigation/use-workspace-reveal-body-redirect'
 import { resolveLeftSidebarStyleVariables } from '@/app-shell/appearance/left-sidebar-appearance'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import { AgentDashboardSidebarHost, SidebarBotsSection } from './sidebar-lazy-sections'
-import { SidebarLoadingStatus } from './SidebarLoadingStatus'
+import {
+  AgentDashboardSidebarHost,
+  MainSidebarBotsSection,
+  SidebarBotsSection
+} from './sidebar-lazy-sections'
+import { LoadingMarker, SidebarLoadingBoundary, SidebarLoadingStatus } from './SidebarLoadingStatus'
 import { SidebarActivityBody, ThreadsSection, useActivityFolds } from './sidebar-activity-body'
 import { LocalGitToolchainScanBanner } from '../repo/toolchain/LocalGitToolchainScanBanner'
 import { SeveredTerminalDaemonBanner } from '../maintenance/terminal-daemon/SeveredTerminalDaemonBanner'
@@ -160,12 +164,12 @@ function Sidebar({
   const threadsShown = mainList && sectionsVisible.threads
   const projectsHidden = mainList && !sectionsVisible.projects
   const tabs = mainList ? sidebarSectionTabs(settings, sectionsVisible) : []
-  const tabbedSections = tabs.length > 1
+  const tabbed = tabs.length > 1
   const projectsCollapsed = useAppStoreKey(
     'collapsedGroups',
-    (groups) =>
-      projectsHidden || (botsShown && !tabbedSections && groups.has(PROJECTS_SECTION_GROUP_KEY))
+    (groups) => projectsHidden || (botsShown && !tabbed && groups.has(PROJECTS_SECTION_GROUP_KEY))
   )
+  const botsStandalone = tabbed || (projectsHidden && !threadsShown)
   const sidebarRef = React.useCallback(
     (node: HTMLDivElement | null) => {
       containerRef.current = node
@@ -175,6 +179,18 @@ function Sidebar({
     [containerRef, dropOwnerRef, setScoped, sidebarOpen]
   )
 
+  const bots = botsShown && (sidebarOpen || MainSidebarBotsSection.isLoaded() || tabbed) && (
+    <SidebarLoadingBoundary section="bots">
+      <MainSidebarBotsSection.WithFallback
+        recoveryEnabled={sidebarOpen}
+        sidebarOpen={sidebarOpen}
+        fallback={<LoadingMarker active={sidebarOpen} />}
+        onOpenBot={closeWorkspaceBoard}
+        reorderable={!botsStandalone}
+        standalone={botsStandalone}
+      />
+    </SidebarLoadingBoundary>
+  )
   const bellBySearch = !setScoped && !sectionsVisible.projects && !activityInbox
   const header = (
     <SidebarHeader
@@ -185,8 +201,8 @@ function Sidebar({
       onWorkspaceBoardMenuOpenChange={setWorkspaceBoardMenuOpen}
       activityOptionsTarget={setAgentOptionsTarget}
       activityCountTarget={setActivityCountTarget}
-      collapsible={botsShown && !tabbedSections}
-      reorderable={!tabbedSections && (botsShown || threadsShown)}
+      collapsible={botsShown && !tabbed}
+      reorderable={!tabbed && (botsShown || threadsShown)}
       projectsCollapseTarget={setCollapseTarget}
       projectScoped={projectScoped}
     />
@@ -200,7 +216,7 @@ function Sidebar({
   const projectsSection = (
     <React.Fragment key="projects">
       {!projectsHidden && header}
-      {!tabbedSections && daemonBanners}
+      {!tabbed && daemonBanners}
       {projectScoped ? null : (
         <ActivityThreadCollapseContext.Provider value={agentsCollapseState}>
           <SidebarActivityBody
@@ -230,7 +246,7 @@ function Sidebar({
             </>
           )}
           <SidebarProjectsListSlot
-            botsShown={!tabbedSections && (botsShown || threadsShown)}
+            botsShown={!tabbed && (botsShown || threadsShown)}
             collapsed={projectsCollapsed}
           >
             <WorktreeListGate
@@ -256,19 +272,24 @@ function Sidebar({
       )}
     </React.Fragment>
   )
-  const threadsSection = threadsEnabled && (
-    <ThreadsSection
-      key="threads"
-      visible={threadsShown && sidebarOpen}
-      onOpen={closeWorkspaceBoard}
-      standalone={tabbedSections || (projectsHidden && !botsShown)}
-      projectsCollapsed={projectsCollapsed}
-      projectsFirst={
-        sectionOrder.indexOf(projectsCollapsed ? 'bots' : 'projects') <
-        sectionOrder.indexOf('threads')
-      }
-    />
-  )
+  const threadsVisible = threadsShown && sidebarOpen
+  const sections = {
+    bots: rowsMounted && bots,
+    projects: rowsMounted && projectsSection,
+    threads: threadsEnabled && (
+      <ThreadsSection
+        key="threads"
+        visible={threadsVisible}
+        onOpen={closeWorkspaceBoard}
+        standalone={tabbed || (projectsHidden && !botsShown)}
+        projectsCollapsed={projectsCollapsed}
+        projectsFirst={
+          sectionOrder.indexOf(projectsCollapsed ? 'bots' : 'projects') <
+          sectionOrder.indexOf('threads')
+        }
+      />
+    )
+  }
 
   return (
     <TooltipProvider>
@@ -331,18 +352,15 @@ function Sidebar({
                           }
                         />
                       )}
-                      {rowsMounted && tabbedSections && daemonBanners}
+                      {rowsMounted && tabbed && daemonBanners}
                       <SidebarSections
-                        projects={projectsSection}
-                        threads={threadsSection}
+                        panels={sections}
+                        projectsCollapsed={projectsCollapsed}
+                        projectsHidden={projectsHidden}
+                        threadsVisible={threadsVisible}
                         order={sectionOrder}
                         rowsMounted={rowsMounted}
-                        sidebarOpen={sidebarOpen}
-                        botsShown={botsShown}
-                        projectsHidden={projectsHidden}
-                        projectsCollapsed={projectsCollapsed}
                         tabs={tabs}
-                        onOpenBot={closeWorkspaceBoard}
                       />
                     </>
                   )}
