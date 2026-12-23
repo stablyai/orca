@@ -47,6 +47,9 @@ const staleCardResponse = (title: string, content: string): LarkCardActionRespon
   card: { type: 'raw', data: buildResolvedPromptCard({ title, resolutionText: content }) }
 })
 
+const mentionsApp = (app: LarkAppCredential, event: LarkInboundMessageEvent): boolean =>
+  Boolean(app.botOpenId && event.mentions.some((m) => m.openId === app.botOpenId))
+
 export class LarkRouter {
   private readonly deps: LarkRouterDeps
   private readonly now: () => number
@@ -89,9 +92,8 @@ export class LarkRouter {
       return
     }
     if (author.fromBot) {
-      // An assistant never asks itself through another app of its own.
-      const from = event.writtenFor && this.deps.getApp(event.writtenFor.appId)
-      if (event.chatType !== 'group' || from?.botId === app.botId) {
+      // Another bot is only heard when it tags this one.
+      if (event.chatType !== 'group' || !mentionsApp(app, event)) {
         return
       }
     } else if (this.admission.isIgnoredSender(author, app.botOpenId)) {
@@ -116,7 +118,16 @@ export class LarkRouter {
     if (event.chatType !== 'group') {
       return
     }
-    const run = () => this.routeAdmitted(app, bot, event, author, text, true)
+    // Started on arrival, so the lookups of one topic overlap; awaited in its queue to keep the order.
+    const asking = this.deps.asAsker?.(event)
+    const run = async (): Promise<void> => {
+      const asked = (await asking) ?? event
+      const from = asked.writtenFor && this.deps.getApp(asked.writtenFor.appId)
+      // An assistant never asks itself through another app of its own.
+      if (from?.botId !== app.botId) {
+        await this.routeAdmitted(app, bot, asked, author, text, true)
+      }
+    }
     const queueThreadId =
       event.threadId ?? findGroupThreadForEvent(this.deps.stateStore, app.appId, event)?.threadId
     await (queueThreadId
@@ -132,9 +143,7 @@ export class LarkRouter {
     text: string | null,
     isGroup: boolean
   ): Promise<void> {
-    const mentionedBot = Boolean(
-      app.botOpenId && event.mentions.some((m) => m.openId === app.botOpenId)
-    )
+    const mentionedBot = mentionsApp(app, event)
     const thread = isGroup ? findGroupThreadForEvent(this.deps.stateStore, app.appId, event) : null
     const attachments =
       text === null ? listLarkMessageAttachments(event.msgType, event.content) : []
