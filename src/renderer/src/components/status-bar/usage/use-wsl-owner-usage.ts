@@ -125,9 +125,8 @@ export function useWslOwnerUsage(
   const copilotEnabled = useAppStoreFields(
     ['settings', 'statusBarVisible', 'statusBarItems'],
     (s) =>
-      isTuiAgentEnabled('copilot', s.settings?.disabledTuiAgents) ||
-      (s.statusBarVisible !== false &&
-        (s.statusBarItems ? s.statusBarItems.includes('copilot') : true))
+      (s.statusBarItems ? s.statusBarItems.includes('copilot') : true) &&
+      (isTuiAgentEnabled('copilot', s.settings?.disabledTuiAgents) || s.statusBarVisible !== false)
   )
   // Why: Copilot is read for the distro only when enabled and set up here, so no other user pays a wsl.exe read.
   const copilotKey =

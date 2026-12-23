@@ -279,4 +279,41 @@ describe('parseWorkspaceSessionSalvaging', () => {
       expect(result.value.tabGroupLayouts).toEqual({})
     }
   })
+
+  it('persists a valid Antigravity providerSession.model and strips placeholders or shell metacharacters', () => {
+    const makeSleeping = (paneKey: string, model: string) => ({
+      paneKey,
+      tabId: 'tab-1',
+      worktreeId: WT,
+      agent: 'antigravity',
+      providerSession: { key: 'conversation_id', id: 'conv-1', model },
+      prompt: '',
+      state: 'done',
+      capturedAt: 1_700_000_000_000,
+      updatedAt: 1_700_000_000_000
+    })
+    const result = parseWorkspaceSessionSalvaging(
+      baseSession({
+        sleepingAgentSessionsByPaneKey: {
+          'tab-1:leaf-ok': makeSleeping('tab-1:leaf-ok', 'gemini-helium-low'),
+          'tab-1:leaf-placeholder': makeSleeping('tab-1:leaf-placeholder', 'MODEL_PLACEHOLDER_M37'),
+          'tab-1:leaf-unsafe': makeSleeping('tab-1:leaf-unsafe', 'gemini-helium-low; touch /tmp/x')
+        }
+      })
+    )
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(result.droppedPaths).toEqual([])
+      expect(
+        result.value.sleepingAgentSessionsByPaneKey?.['tab-1:leaf-ok']?.providerSession.model
+      ).toBe('gemini-helium-low')
+      expect(
+        result.value.sleepingAgentSessionsByPaneKey?.['tab-1:leaf-placeholder']?.providerSession
+          .model
+      ).toBeUndefined()
+      expect(
+        result.value.sleepingAgentSessionsByPaneKey?.['tab-1:leaf-unsafe']?.providerSession.model
+      ).toBeUndefined()
+    }
+  })
 })

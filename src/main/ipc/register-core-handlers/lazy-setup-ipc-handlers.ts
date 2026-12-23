@@ -69,15 +69,19 @@ export const OAUTH_LOOPBACK_IPC_CHANNELS = [
   'oauthLoopback:cancel'
 ] as const
 
+export function registerLazyCliHandlers(): void {
+  registerLazyIpcHandleGroup(CLI_IPC_CHANNELS, async (ipc) => {
+    const { registerCliHandlers } = await import('../cli')
+    registerCliHandlers(ipc)
+  })
+}
+
 export function registerLazySetupIpcHandlers(
   store: Store,
   codexAccounts: CodexAccountService,
   keybindings?: KeybindingService
 ): void {
-  registerLazyIpcHandleGroup(CLI_IPC_CHANNELS, async (ipc) => {
-    const { registerCliHandlers } = await import('../cli')
-    registerCliHandlers(ipc)
-  })
+  registerLazyCliHandlers()
   registerLazyIpcHandleGroup(PREFLIGHT_IPC_CHANNELS, async (ipc) => {
     const { registerPreflightHandlers } = await import('../preflight/preflight')
     registerPreflightHandlers(store, ipc)
