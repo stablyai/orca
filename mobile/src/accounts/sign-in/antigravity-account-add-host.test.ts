@@ -5,6 +5,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import * as z from 'zod'
 
 type FakeAgy = {
   stdout: import('node:stream').PassThrough
@@ -94,6 +95,9 @@ import {
   phoneAccountSignInTransport,
   type PhoneHostAccountSignInStatus
 } from '@orca/test-mobile/accounts/sign-in/host-account-sign-in-operations'
+
+// A Start the computer accepted, with the flow it answered.
+const Started = z.object({ ok: z.literal(true), result: z.object({ flowId: z.string() }) })
 
 const LINK =
   'https://accounts.google.com/o/oauth2/auth?response_type=code&redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback&state=phone42'
@@ -255,7 +259,7 @@ describe('phone adds an Antigravity account over real RPC', { timeout: 60_000 },
     saveEnds()
 
     const [started, refused] = await Promise.all([firstAnswer, secondAnswer])
-    const { flowId } = (started as { result: { flowId: string } }).result
+    const { flowId } = Started.parse(started).result
     await first.sendRequest('accounts.antigravityChatSignInCancel', { flowId })
     expect(refused).toMatchObject({
       ok: false,
@@ -277,11 +281,9 @@ describe('phone adds an Antigravity account over real RPC', { timeout: 60_000 },
     saveEnds()
 
     const answers = await Promise.all([firstAnswer, againAnswer])
-    const [first, again] = answers.map(
-      (answer) => (answer as { result: { flowId: string } }).result
-    )
-    await app.sendRequest('accounts.antigravityChatSignInCancel', { flowId: first!.flowId })
-    expect(again!.flowId).toBe(first!.flowId)
+    const [first, again] = answers.map((answer) => Started.parse(answer).result.flowId)
+    await app.sendRequest('accounts.antigravityChatSignInCancel', { flowId: first })
+    expect(again).toBe(first)
     expect(vault.saves).toEqual([{ keepUnidentified: true }])
   })
 
