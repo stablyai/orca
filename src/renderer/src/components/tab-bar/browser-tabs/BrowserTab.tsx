@@ -171,7 +171,28 @@ export default function BrowserTab({
     >
       {/* Keep browser identity distinct on inactive tabs too; muted icons look disabled. */}
       <TabLeadingIcon spec={leadingIcon} isActive={isActive} />
-      <span className={`${TAB_LABEL_WIDTH_CLASSES} mr-1`}>{tabLabel}</span>
+      {/* Let the full title size the tab. Only its visible text gives way to the speaker. */}
+      <span className="relative mr-1 flex min-w-0 flex-1 items-center">
+        <span
+          className={`${TAB_LABEL_WIDTH_CLASSES} ${showAudioControl ? 'max-w-[calc(100%-1rem)]' : ''}`}
+        >
+          {tabLabel}
+        </span>
+        {showAudioControl && (
+          <button
+            type="button"
+            aria-label={toggleAudioMutedLabel}
+            className="absolute right-0 flex size-4 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground hover:bg-muted"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation()
+              setBrowserTabAudioMuted(tab.id, !audioMuted)
+            }}
+          >
+            {audioMuted ? <VolumeX className="size-3" /> : <Volume2 className="size-3" />}
+          </button>
+        )}
+      </span>
       {hasPendingPrompt && (
         <span
           data-browser-tab-prompt-badge=""
@@ -179,21 +200,6 @@ export default function BrowserTab({
           aria-label={pendingPromptLabel}
           className="mr-1 size-1.5 shrink-0 rounded-full bg-unread"
         />
-      )}
-      {showAudioControl && (
-        // Why: unlike close, stays visible on inactive tabs; finding the playing tab is the point.
-        <button
-          type="button"
-          aria-label={toggleAudioMutedLabel}
-          className="flex items-center justify-center w-4 h-4 rounded-sm shrink-0 text-muted-foreground hover:text-foreground hover:bg-muted"
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={(e) => {
-            e.stopPropagation()
-            setBrowserTabAudioMuted(tab.id, !audioMuted)
-          }}
-        >
-          {audioMuted ? <VolumeX className="size-3" /> : <Volume2 className="size-3" />}
-        </button>
       )}
       <button
         type="button"

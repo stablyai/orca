@@ -453,6 +453,7 @@ describe('LarkHostService + LarkBridge', () => {
       worktreeId: 'folder:scout',
       paneKey: 'pane:1',
       turnId: 1,
+      answers: ['om_grp_root', 'om_grp_second'],
       stopReason: 'success',
       stateOnly: true,
       at: 1_700_000_008_000
@@ -824,6 +825,7 @@ describe('LarkHostService + LarkBridge', () => {
       paneKey: 'pane:1',
       turnId: 1,
       stopReason: 'success',
+      answers: ['om_dm_1', 'om_dm_2'],
       stateOnly: true,
       at: 1_700_000_010_000
     })

@@ -54,22 +54,38 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
     )
   }
 
-  /** A request made while a saved-account fetch runs joins it instead of returning early. */
-  fetchInactiveCodexAccountsOnOpen(force = false): Promise<void> {
-    this.inactiveCodexFetchInFlight ??= this.readInactiveCodexAccounts(force).finally(() => {
-      this.inactiveCodexFetchInFlight = null
-    })
-    return this.inactiveCodexFetchInFlight
-  }
-
-  private async readInactiveCodexAccounts(force: boolean): Promise<void> {
+  async fetchInactiveCodexAccountsOnOpen(force = false): Promise<void> {
     if (!this.isProviderUsageEnabled('codex')) {
       return
     }
-    if (!force && Date.now() - this.lastInactiveCodexFetchAt < INACTIVE_FETCH_DEBOUNCE_MS) {
+    const active = this.inactiveCodexFetchInFlight
+    if (
+      !force &&
+      !active &&
+      Date.now() - this.lastInactiveCodexFetchAt < INACTIVE_FETCH_DEBOUNCE_MS
+    ) {
       return
     }
     this.pruneInactiveCodexState()
+    if (active) {
+      const requestedGeneration = this.inactiveCodexAccountsGeneration
+      // Mobile refresh keeps its retry window open for the current pass, even during cooldown.
+      if (active.generation === requestedGeneration) {
+        return active.done
+      }
+      if (!force) {
+        return
+      }
+      // An account switch discards the old pass, so it cannot satisfy a later manual refresh.
+      await active.done
+      if (
+        !this.publicationStopped &&
+        requestedGeneration === this.inactiveCodexAccountsGeneration
+      ) {
+        return this.fetchInactiveCodexAccountsOnOpen(true)
+      }
+      return
+    }
     const accounts = (this.inactiveCodexAccountsResolver?.() ?? []).filter(
       (account) => !this.isRetryAfterActive(this.inactiveCodexCache.get(account.id) ?? null)
     )
@@ -82,6 +98,8 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
     const signal = this.providerUsageFetchSignal('codex', controller.signal)
     const isCancelled = (): boolean =>
       signal.aborted || fetchGeneration !== this.inactiveCodexAccountsGeneration
+    const done = Promise.withResolvers<void>()
+    this.inactiveCodexFetchInFlight = { generation: fetchGeneration, done: done.promise }
 
     let staggerNextProbe = false
     const concurrentReads: Promise<void>[] = []
@@ -119,6 +137,8 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
       }
     } finally {
       await Promise.all(concurrentReads)
+      this.inactiveCodexFetchInFlight = null
+      done.resolve()
       this.finishFetchCycle(controller)
     }
     if (!isCancelled()) {
