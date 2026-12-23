@@ -30,7 +30,12 @@ function commandHeader(source: string): string {
   // Skip only complete, simple case arms. A pattern can contain an unpaired ')'.
   const flatCase =
     /case\s+(?:"[\w$.-]+"|[\w$.-]+)\s+in\s+(?:\(?[\w?*.-]+\s*\)[\w$./\s-]*;;\s*)+esac(?=\s*\))/y
-  const command = source.includes('<<') ? withoutHeredocBodyLines(source) : source
+  // Treat the old Bash $[ ] form like $(( )) before either heredoc check sees a shift.
+  const command = source.includes('<<')
+    ? withoutHeredocBodyLines(
+        source.replace(/\$\[(?:[-\w$ \t+*/%<>=!&|^~?:()]|\[[^[\]\n]*\])+\]/g, '$((0))')
+      )
+    : source
   const mayContainCase = command.includes('esac') || command.endsWith('…')
   const closers: string[] = []
   let header = ''
@@ -81,7 +86,7 @@ function commandHeader(source: string): string {
     }
     if (!close) {
       header += command.slice(start, at)
-      if (char !== '#') {
+      if (char !== '#' && !(char === '\\' && command[i] === '\n')) {
         header += char === '(' ? '(())' : '""'
       }
     }
