@@ -912,6 +912,16 @@
     },
     "threadsSplit": {
       "resize": "Ajustar a altura da seção de threads"
+    },
+    "hoverCard": {
+      "addLink": "Vincular um pull request ou uma issue",
+      "pullRequest": "Pull request {{reference}}",
+      "mergeRequest": "Merge request {{reference}}",
+      "issue": "Issue {{reference}}",
+      "startedByAutomation": "Iniciado por uma automação",
+      "startedBy": "Iniciado por {{name}}",
+      "madeWithCli": "Criado com a CLI do Orca",
+      "stopPort": "Parar"
     }
   },
   "tray": {
@@ -34871,7 +34881,6 @@
       "hideBotWorkspaces": "Ocultar espaços de trabalho do bot",
       "hideBotWorkspacesAria": "Listar os espaços de trabalho de um bot, criados ou assumidos por ele, apenas sob o bot, e não no projeto deles",
       "madeBy": "Criado por {{name}}",
-      "botHeader": "Bot",
       "moveToProject": "Mover para o projeto",
       "heading": "Espaços de trabalho · {{total}}"
     },

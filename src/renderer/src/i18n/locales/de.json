@@ -390,6 +390,16 @@
     },
     "threadsSplit": {
       "resize": "Höhe des Thread-Bereichs ändern"
+    },
+    "hoverCard": {
+      "addLink": "Pull Request oder Issue verknüpfen",
+      "pullRequest": "Pull Request {{reference}}",
+      "mergeRequest": "Merge Request {{reference}}",
+      "issue": "Issue {{reference}}",
+      "startedByAutomation": "Von einer Automatisierung gestartet",
+      "startedBy": "Gestartet von {{name}}",
+      "madeWithCli": "Mit der Orca-CLI erstellt",
+      "stopPort": "Stoppen"
     }
   },
   "app": {
@@ -30954,7 +30964,6 @@
       "hideBotWorkspaces": "Arbeitsbereiche von Bots ausblenden",
       "hideBotWorkspacesAria": "Vom Bot erstellte oder übernommene Arbeitsbereiche ausschließlich unter dem Bot auflisten",
       "madeBy": "Erstellt von {{name}}",
-      "botHeader": "Bot",
       "moveToProject": "Ins Projekt verschieben",
       "heading": "Arbeitsbereiche · {{total}}"
     },

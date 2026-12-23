@@ -52,6 +52,33 @@ function StateGlyph({
   )
 }
 
+export function ReferenceStateIcon({
+  review,
+  taskState,
+  kind
+}: {
+  review: WorktreeCardPrDisplay | null
+  taskState?: WorktreeTaskState | null
+  kind: 'pr' | 'mr' | 'issue'
+}): React.JSX.Element {
+  const t = useTranslate()
+  return review ? (
+    <StateGlyph label={reviewStateLabel(review.state, getReviewLabel(review), t)}>
+      <ReviewIcon review={review} className="size-3.5" showChecks={false} />
+    </StateGlyph>
+  ) : taskState ? (
+    <StateGlyph label={taskState.label}>
+      <taskState.Icon className={cn('size-3.5', taskState.tone)} aria-hidden />
+    </StateGlyph>
+  ) : kind === 'mr' ? (
+    <GitMerge className="size-3.5 shrink-0 text-muted-foreground" />
+  ) : kind === 'pr' ? (
+    <GitPullRequest className="size-3.5 shrink-0 text-muted-foreground" />
+  ) : (
+    <Circle className="size-3.5 shrink-0 text-muted-foreground/60" />
+  )
+}
+
 export function WorktreeCardReferenceRow({
   review,
   kind,
@@ -92,21 +119,7 @@ export function WorktreeCardReferenceRow({
         <span className="sr-only">{t('workspace.links.lastKnownStatus', 'Last known status')}</span>
       ) : null}
       <div className="mt-0.5 flex w-3.5 shrink-0 items-center">
-        {review ? (
-          <StateGlyph label={reviewStateLabel(review.state, getReviewLabel(review), t)}>
-            <ReviewIcon review={review} className="size-3.5" showChecks={false} />
-          </StateGlyph>
-        ) : taskState ? (
-          <StateGlyph label={taskState.label}>
-            <taskState.Icon className={cn('size-3.5', taskState.tone)} aria-hidden />
-          </StateGlyph>
-        ) : kind === 'mr' ? (
-          <GitMerge className="size-3.5 shrink-0 text-muted-foreground" />
-        ) : kind === 'pr' ? (
-          <GitPullRequest className="size-3.5 shrink-0 text-muted-foreground" />
-        ) : (
-          <Circle className="size-3.5 shrink-0 text-muted-foreground/60" />
-        )}
+        <ReferenceStateIcon review={review} taskState={taskState} kind={kind} />
       </div>
       <div className="min-w-0 flex-1">
         {url ? (

@@ -27047,6 +27047,16 @@
     },
     "threadsSplit": {
       "resize": "스레드 영역 높이 조절"
+    },
+    "hoverCard": {
+      "addLink": "PR 또는 이슈 연결",
+      "pullRequest": "PR {{reference}}",
+      "mergeRequest": "MR {{reference}}",
+      "issue": "이슈 {{reference}}",
+      "startedByAutomation": "자동화로 시작됨",
+      "startedBy": "시작: {{name}}",
+      "madeWithCli": "Orca CLI로 생성",
+      "stopPort": "중지"
     }
   },
   "editor": {
@@ -31093,7 +31103,6 @@
       "hideBotWorkspaces": "봇 워크스페이스 숨기기",
       "hideBotWorkspacesAria": "봇이 만들거나 넘겨받은 워크스페이스를 프로젝트가 아닌 봇 아래에만 표시",
       "madeBy": "{{name}}이(가) 만듦",
-      "botHeader": "봇",
       "moveToProject": "프로젝트로 이동",
       "heading": "워크스페이스 · {{total}}"
     },

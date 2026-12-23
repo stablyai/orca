@@ -405,6 +405,16 @@
     },
     "threadsSplit": {
       "resize": "Resize threads"
+    },
+    "hoverCard": {
+      "addLink": "Link a pull request or issue",
+      "pullRequest": "Pull request {{reference}}",
+      "mergeRequest": "Merge request {{reference}}",
+      "issue": "Issue {{reference}}",
+      "startedByAutomation": "Started by an automation",
+      "startedBy": "Started by {{name}}",
+      "madeWithCli": "Made with the Orca CLI",
+      "stopPort": "Stop"
     }
   },
   "app": {
@@ -31579,7 +31589,6 @@
       "hideBotWorkspaces": "Hide bot workspaces",
       "hideBotWorkspacesAria": "List a bot's workspaces, made or taken over, only under the bot, not in their project",
       "madeBy": "Made by {{name}}",
-      "botHeader": "Bot",
       "moveToProject": "Move to Project",
       "heading": "Workspaces · {{total}}"
     },

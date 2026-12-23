@@ -161,7 +161,7 @@ export function getWorkspaceLinkedItemRows(
 }
 
 function liveReviewItem(review: WorktreeCardPrDisplay): WorkspaceAttachment | null {
-  if (!review.url || review.provider === 'unsupported') {
+  if (review.provider === 'unsupported') {
     return null
   }
   return {
@@ -189,22 +189,27 @@ export function isStoredLinkForReview(
   return matchWorkspaceReferenceReview(item, review)
 }
 
+export function getLiveReviewRow(review: WorktreeCardPrDisplay): WorkspaceLinkedItemRow | null {
+  const item = liveReviewItem(review)
+  return (
+    item && {
+      item,
+      key: getWorkspaceAttachmentKey(item),
+      url: item.url,
+      detail: undefined,
+      live: review,
+      liveTask: null
+    }
+  )
+}
+
 /** The card's live review as a hover row when no stored link names it, so both stay reachable. */
 export function getUnstoredLiveReviewRow(
   items: readonly WorkspaceAttachment[],
   review: WorktreeCardPrDisplay | null | undefined,
   details?: WorkspaceReferenceDetailsMap
 ): WorkspaceLinkedItemRow | null {
-  const item = review ? liveReviewItem(review) : null
-  if (!review || !item || items.some((stored) => isStoredLinkForReview(stored, review, details))) {
-    return null
-  }
-  return {
-    item,
-    key: getWorkspaceAttachmentKey(item),
-    url: item.url,
-    detail: undefined,
-    live: review,
-    liveTask: null
-  }
+  return review?.url && !items.some((stored) => isStoredLinkForReview(stored, review, details))
+    ? getLiveReviewRow(review)
+    : null
 }
