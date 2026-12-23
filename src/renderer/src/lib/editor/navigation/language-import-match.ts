@@ -48,7 +48,7 @@ export async function findLanguageImportMatch(
   cacheScopeKey: string
 ): Promise<LanguageImportMatch | null> {
   if (family === 'rust') {
-    return findRustLocalSymbolImport(sourceText, relativePath, symbolName)
+    return findRustLocalSymbolImport(importText, relativePath, symbolName)
   }
   if (family === 'php') {
     // tree-sitter-php reads a Blade template as inline HTML, so its `@php use ...; @endphp` imports exist only in the raw source.

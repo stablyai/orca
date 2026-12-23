@@ -276,6 +276,7 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
     onGitStatusMetadataChanged: () => noopUnsubscribe,
     onHeadIdentitiesChanged: () => noopUnsubscribe,
     onMetadataSet: () => noopUnsubscribe,
+    onUnreadChanged: () => noopUnsubscribe,
     onBaseStatus: () => noopUnsubscribe,
     onRemoteBranchConflict: () => noopUnsubscribe
   }

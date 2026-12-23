@@ -5,6 +5,7 @@
  */
 import { useMemo } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
@@ -67,7 +68,7 @@ export function useWslMoveTargetForPath(
 ): WslMoveTarget | null {
   const enabled = useWslHostsAcceptNewWork()
   const serverFilesMissing = useWslHostServerFilesMissing()
-  const environments = useAppStore((s) => s.runtimeEnvironments)
+  const environments = useAppStoreKey('runtimeEnvironments')
   const offered = enabled && !serverFilesMissing && isLocal && path ? path : null
   // Only a drive that could map into a registered host's distro is asked about: with no WSL host,
   // or on C:, a right-click sends main nothing (main's answer may run a drive classifier).
@@ -122,11 +123,11 @@ export function useWslMoveTargetForRepo(
  * the distro.
  */
 export function useWslMoveMovableCount(distro: string): number {
-  const repos = useAppStore((s) => s.repos)
+  const repos = useAppStoreKey('repos')
   const folders = useAppStore(selectFolderWorkspaces)
-  const statuses = useAppStore((s) => s.wslHostStatuses)
-  const environments = useAppStore((s) => s.runtimeEnvironments)
-  const legacyIds = useAppStore((s) => s.settings?.wslDriveLegacyGitRepoIds)
+  const statuses = useAppStoreKey('wslHostStatuses')
+  const environments = useAppStoreKey('runtimeEnvironments')
+  const legacyIds = useAppStoreKey('settings', (settings) => settings?.wslDriveLegacyGitRepoIds)
   const paths = useMemo(() => wslMoveLocalProjectPaths({ repos, folders }), [repos, folders])
   const letters = useMemo(
     () =>

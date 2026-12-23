@@ -36,6 +36,17 @@ describe('hasWorktreeParentLink', () => {
       hostId: 'local',
       botOwner: { installationId: INST_ID, botId: 'agent-gone', how: 'created' }
     })
+    const topLevelAgent = makeWorktree({
+      id: 'acme-widgets::/work/birch-top-level',
+      repoId: 'acme-widgets',
+      hostId: 'local',
+      botOwner: {
+        installationId: INST_ID,
+        botId: AGENT_ID,
+        how: 'created',
+        placement: 'top-level'
+      }
+    })
     const lineageChild = makeWorktree({
       id: 'acme-widgets::/work/cedar-child',
       repoId: 'acme-widgets',
@@ -55,6 +66,7 @@ describe('hasWorktreeParentLink', () => {
     expect(hasWorktreeParentLink(plain, {}, {}, {}, matchAgentOwner)).toBe(false)
     expect(hasWorktreeParentLink(released, {}, {}, {}, matchAgentOwner)).toBe(false)
     expect(hasWorktreeParentLink(unlistedAgent, {}, {}, {}, matchAgentOwner)).toBe(false)
+    expect(hasWorktreeParentLink(topLevelAgent, {}, {}, {}, matchAgentOwner)).toBe(false)
     expect(
       hasWorktreeParentLink(lineageChild, {}, workspaceLineageByChildKey, {}, matchAgentOwner)
     ).toBe(true)

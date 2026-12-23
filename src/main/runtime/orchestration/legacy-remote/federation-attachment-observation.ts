@@ -41,7 +41,7 @@ export async function inspectRemoteAttachment(
   if (!terminal) {
     return { terminal: null, exact: false, status: 'missing' }
   }
-  const exact = db.isRemoteAttachmentProcessCurrent({
+  const exact = db.isObservedRemoteAttachmentProcessCurrent({
     dispatchId,
     paneKey: runtime.getTerminalPaneKey(attachment.terminal_handle),
     processIncarnation: runtime.getTerminalProcessIncarnation(attachment.terminal_handle)

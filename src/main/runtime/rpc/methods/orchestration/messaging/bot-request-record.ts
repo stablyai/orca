@@ -1,12 +1,12 @@
 // The record this host wrote beside a bot request when it admitted it.
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { BotRequestRecord } from '../../../../../bots/bot-request-view'
-import type { Bot } from '../../../../../../shared/bot-types'
-import type { PairedSender } from '../../../../../../shared/orchestration/mailbox/paired-sender-name'
 import type { BotRequestActsFor } from '../../../../../bots/bot-request-asker'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { runtimeChatHost } from '../../../../../external-conversations/external-conversation-chat'
 import type { ActingSender } from './bot-recipient'
+import type { SendBotRequestArgs } from './bot-request-send-args'
+import { selfNamedSenderName } from '../../../../../../shared/orchestration/mailbox/sender-address-name'
 
 /** The record this host wrote for a request; null for mail that isn't one. */
 export function botRequestRecord(db: OrchestrationDb, messageId: string): BotRequestRecord | null {
@@ -79,14 +79,27 @@ export function answersRequest(
 /** Who sent a request: this Orca's own bot, or a sender on a paired computer (either side of the
  *  pairing). That bot is no bot of this Orca's, so only its name is kept, beside its computer. */
 export function botRequestSender(
-  bot: Pick<Bot, 'id' | 'name'> | null,
-  paired: PairedSender | undefined
-): Pick<BotRequestRecord, 'fromBotId' | 'fromBotName' | 'fromPairedComputer'> {
+  { bot, sessionless }: Pick<ActingSender, 'bot' | 'sessionless'>,
+  {
+    from,
+    pairedSender: paired,
+    pairedDevice
+  }: Pick<SendBotRequestArgs, 'from' | 'pairedSender' | 'pairedDevice'>
+): Pick<
+  BotRequestRecord,
+  'fromBotId' | 'fromBotName' | 'fromPairedComputer' | 'cardless' | 'fromLocalCommand'
+> {
   if (paired) {
-    return { fromBotId: null, fromBotName: paired.botName, fromPairedComputer: paired.computer }
+    return {
+      fromBotId: null,
+      fromBotName: paired.botName,
+      fromPairedComputer: paired.computer,
+      ...(paired.cardless ? { cardless: true } : {})
+    }
   }
   return {
     fromBotId: bot?.id ?? null,
-    fromBotName: bot?.name ?? null
+    fromBotName: bot?.name ?? null,
+    ...(sessionless && !pairedDevice && selfNamedSenderName(from) ? { fromLocalCommand: true } : {})
   }
 }

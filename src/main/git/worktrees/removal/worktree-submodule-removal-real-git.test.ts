@@ -1,13 +1,15 @@
 // Real Git: a clean submodule checkout is removed without force only when no submodule history is lost.
 import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, assert, beforeEach, describe, expect, it } from 'vitest'
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
 import { SUBMODULE_REMOVAL_REFUSAL } from '../../../../shared/worktree/removal/removal'
+import { prepareRegisteredLocalWorktreeRemoval } from '../../../ipc/worktrees/removal/registered-local-worktree-preflight'
+import { listWorktreesStrict } from '../catalog/worktree-listing'
 import { assertWorktreeCleanForRemoval } from './worktree-removal-preflight'
 import { removeWorktree } from './worktree-removal'
 
@@ -71,8 +73,9 @@ function commitInLibAndRecordInParent(): string {
   return git(['rev-parse', 'HEAD'], lib)
 }
 
-const libStore = (): string =>
-  join(repo, '.git', 'worktrees', 'feature', 'modules', 'third_party', 'lib')
+const adminDir = (): string => join(repo, '.git', 'worktrees', 'feature')
+
+const libStore = (): string => join(adminDir(), 'modules', 'third_party', 'lib')
 
 async function expectRemoved(): Promise<void> {
   await expect(assertWorktreeCleanForRemoval(worktree)).resolves.toBeUndefined()
@@ -329,6 +332,138 @@ describe.skipIf(process.platform === 'win32')(
         'working trees containing submodules cannot be moved or removed'
       )
       expect(existsSync(file)).toBe(true)
+    })
+
+    async function prepareDeletion(force: boolean) {
+      const registeredWorktree = (await listWorktreesStrict(repo)).find(
+        (row) => !row.isMainWorktree
+      )
+      assert(registeredWorktree)
+      const prepared = await prepareRegisteredLocalWorktreeRemoval({
+        repo: { id: 'repo', path: repo, displayName: 'Repo', badgeColor: '', addedAt: 0 },
+        registeredWorktree,
+        force,
+        localOptions: {},
+        hasLocalOptions: false,
+        linkedPaths: []
+      })
+      assert(prepared)
+      return prepared
+    }
+
+    it('preserves the submodule store if the checkout disappears after preflight', async () => {
+      const prepared = await prepareDeletion(false)
+      const commit = commitInLibAndRecordInParent()
+      await removeTree(worktree)
+      await expect(prepared.verifyBeforeDelete()).rejects.toThrow(SUBMODULE_REMOVAL_REFUSAL)
+      expect(
+        git(['--git-dir', libStore(), '--work-tree', scratch, 'cat-file', '-t', commit], scratch)
+      ).toBe('commit')
+    })
+
+    it('preserves a nested edit made after confirming deletion but before the delete slot', async () => {
+      const prepared = await prepareDeletion(true)
+      const draft = join(nested, 'draft.md')
+      await writeFile(draft, 'last edit\n')
+      await expect(
+        removeWorktree(repo, worktree, true, {
+          ...prepared.guard.markerOptions,
+          beforeCheckoutDelete: prepared.verifyBeforeDelete
+        })
+      ).rejects.toThrow(SUBMODULE_REMOVAL_REFUSAL)
+      expect(await readFile(draft, 'utf8')).toBe('last edit\n')
+    })
+
+    it('refuses a forced preflight without waiver when a clean parent has an unpushed submodule commit', async () => {
+      git(['checkout', '-q', '-b', 'local'], lib)
+      const commit = commitInLibAndRecordInParent()
+
+      await expect(assertWorktreeCleanForRemoval(worktree, true)).rejects.toThrow(
+        SUBMODULE_REMOVAL_REFUSAL
+      )
+      expect(git(['--git-dir', libStore(), 'cat-file', '-t', commit], scratch)).toBe('commit')
+    })
+
+    it('refuses a forced preflight without waiver when a dirty parent has an unpushed submodule commit', async () => {
+      git(['checkout', '-q', '-b', 'local'], lib)
+      const commit = commitInLibAndRecordInParent()
+      await writeFile(join(worktree, 'dirty.txt'), 'dirty\n')
+
+      await expect(assertWorktreeCleanForRemoval(worktree, true)).rejects.toThrow(
+        SUBMODULE_REMOVAL_REFUSAL
+      )
+      expect(git(['--git-dir', libStore(), 'cat-file', '-t', commit], scratch)).toBe('commit')
+    })
+
+    it('allows a forced preflight without waiver when the parent is dirty and submodules are clean and pushed', async () => {
+      await writeFile(join(worktree, 'dirty.txt'), 'dirty\n')
+
+      await expect(assertWorktreeCleanForRemoval(worktree, true)).resolves.toBeUndefined()
+    })
+
+    it('allows a forced preflight with discardSubmoduleWork even when a submodule has unpushed work', async () => {
+      git(['checkout', '-q', '-b', 'local'], lib)
+      commitInLibAndRecordInParent()
+      await writeFile(join(worktree, 'dirty.txt'), 'dirty\n')
+
+      await expect(
+        assertWorktreeCleanForRemoval(worktree, true, { discardSubmoduleWork: true })
+      ).resolves.toBeUndefined()
+    })
+
+    it('allows a forced preflight with explicit adminDir when the parent is dirty and submodules are clean and pushed', async () => {
+      await writeFile(join(worktree, 'dirty.txt'), 'dirty\n')
+
+      await expect(
+        assertWorktreeCleanForRemoval(worktree, true, {}, adminDir())
+      ).resolves.toBeUndefined()
+    })
+
+    it('refuses a forced preflight with explicit adminDir when a clean parent has an unpushed nested submodule commit', async () => {
+      git(['checkout', '-q', '-b', 'nested-local'], nested)
+      git(['commit', '-q', '--allow-empty', '-m', 'nested only'], nested)
+      const commit = git(['rev-parse', 'HEAD'], nested)
+      git(['checkout', '-q', '-'], nested)
+
+      await expect(assertWorktreeCleanForRemoval(worktree, true, {}, adminDir())).rejects.toThrow(
+        SUBMODULE_REMOVAL_REFUSAL
+      )
+      expect(
+        git(
+          ['--git-dir', join(libStore(), 'modules', 'deep', 'nested'), 'cat-file', '-t', commit],
+          scratch
+        )
+      ).toBe('commit')
+    })
+
+    it('refuses a forced preflight with explicit adminDir when a clean parent has an untracked file in a nested submodule', async () => {
+      const file = join(nested, 'wip.txt')
+      await writeFile(file, 'wip\n')
+
+      await expect(assertWorktreeCleanForRemoval(worktree, true, {}, adminDir())).rejects.toThrow(
+        SUBMODULE_REMOVAL_REFUSAL
+      )
+      expect(existsSync(file)).toBe(true)
+    })
+
+    it('propagates ENOENT instead of a submodule refusal when a forced worktree admin dir is missing', async () => {
+      const plainRepo = join(scratch, 'plain-repo')
+      const orphanWorktree = join(scratch, 'orphan-feature')
+      await initRepo(plainRepo)
+      git(['worktree', 'add', '-q', orphanWorktree, '-b', 'orphan-feature'], plainRepo)
+      await rm(join(plainRepo, '.git', 'worktrees', 'orphan-feature'), {
+        recursive: true,
+        force: true
+      })
+
+      const caught = await assertWorktreeCleanForRemoval(orphanWorktree, true).catch(
+        (error: unknown) => error
+      )
+      expect(caught).toBeInstanceOf(Error)
+      if (caught instanceof Error) {
+        expect(caught.message).not.toContain(SUBMODULE_REMOVAL_REFUSAL)
+        expect('code' in caught ? caught.code : undefined).toBe('ENOENT')
+      }
     })
   }
 )

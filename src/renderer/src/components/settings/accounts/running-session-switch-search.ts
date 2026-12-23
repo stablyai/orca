@@ -15,7 +15,7 @@ export const getRunningSessionSwitchSearchEntries = createLocalizedCatalog(() =>
       title: translate('accounts.claude.switchSessions.settingTitle', 'Running Claude terminals'),
       description: translate(
         'accounts.claude.switchSessions.settingDescription',
-        'Idle sessions resume automatically on the new account. Busy sessions stay running with an option to restart.'
+        'Idle sessions resume on the new account. You can restart busy sessions manually.'
       ),
       keywords: [
         ...translateSearchKeyword('auto.components.settings.accounts.search.e14049e1a8', 'claude'),
@@ -29,7 +29,7 @@ export const getRunningSessionSwitchSearchEntries = createLocalizedCatalog(() =>
       ),
       description: translate(
         'accounts.antigravity.switchSessions.settingDescription',
-        'Idle resumable sessions move automatically. Busy sessions or ones without a saved chat stay running with an option to restart.'
+        'Idle sessions with saved chats resume on the new account. Other sessions keep running until you restart them.'
       ),
       keywords: [
         ...translateSearchKeyword('accounts.antigravity.keyword.antigravity', 'antigravity'),

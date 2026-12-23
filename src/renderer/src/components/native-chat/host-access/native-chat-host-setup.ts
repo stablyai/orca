@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { runtimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
@@ -173,9 +174,9 @@ function useNativeChatSignIn(
     signInFailureRows
   )
   // Why local only: a remote host's Command setting lives in that host's settings.
-  const commandOverride = useAppStore((s) =>
+  const commandOverride = useAppStoreKey('settings', (settings) =>
     input.target.kind === 'local' && isTuiAgent(input.agent)
-      ? s.settings?.agentCmdOverrides?.[input.agent]
+      ? settings?.agentCmdOverrides?.[input.agent]
       : undefined
   )
   const signInOptions = {
@@ -265,7 +266,9 @@ export function useNativeChatHostSetup(input: NativeChatHostSetupInput): NativeC
   // Why local only: the hidden sign-in runs on this device, and local chats run on its host.
   // Codex only when the failure names its managed account, as mobile's notice does.
   const t = useTranslate()
-  const accountId = useAppStore((s) => activeManagedSignInAccountId(s.settings, input))
+  const accountId = useAppStoreKey('settings', (settings) =>
+    activeManagedSignInAccountId(settings, input)
+  )
   const rawSignInAccountLabel = useAppStore((s) => activeSignInAccountLabel(s, input, accountId))
   const hostLabel = useAppStore((s) =>
     input.hasSignInNotice ? nativeChatSignInHostLabel(s, input.target, t) : null
