@@ -1,10 +1,15 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import {
   useCustomEditorViewStore,
   type ActivePluginCustomEditor
 } from '@/store/plugins/file-editors/plugin-custom-editors'
+import {
+  clearPluginEditorNavigation,
+  usePendingPluginEditorNavigation
+} from '@/store/plugins/file-editors/plugin-editor-navigation'
 import { PLUGIN_PANEL_FRAME_NAME_PREFIX } from '../../../../../shared/plugins/frames/plugin-frame-bridge'
 import { CUSTOM_EDITOR_LARGE_DOCUMENT_BYTES } from '../../../../../shared/plugins/frames/plugin-custom-editor-bridge'
 import { fillPluginPanelShell } from '../../plugins/frames/plugin-panel-design-token-css'
@@ -38,6 +43,8 @@ type PluginCustomEditorFrameProps = {
   editor: ActivePluginCustomEditor
   /** The tab's file id; every save of it first flushes this frame. */
   fileId?: string
+  /** The pane's view-state id, used to target `editor.navigate` to a single split view. */
+  viewStateId?: string
   content: string
   readOnly: boolean
   onContentChange: (content: string) => void
@@ -61,6 +68,7 @@ function FrameMessage({ children }: { children: React.ReactNode }): React.JSX.El
 export default function PluginCustomEditorFrame({
   editor,
   fileId,
+  viewStateId,
   content,
   readOnly,
   onContentChange,
@@ -212,6 +220,30 @@ export default function PluginCustomEditorFrame({
   useEffect(() => {
     host.syncDocument()
   }, [content, readOnly, binaryDocument, host])
+
+  const pendingNavigation = usePendingPluginEditorNavigation(fileId, viewStateId)
+  useEffect(() => {
+    if (!pendingNavigation || fileId === undefined) {
+      return
+    }
+    if (pendingNavigation.expiresAt <= Date.now()) {
+      clearPluginEditorNavigation(fileId, pendingNavigation.nonce)
+      return
+    }
+    if (frameKey) {
+      host.navigate(pendingNavigation.locator, () =>
+        clearPluginEditorNavigation(fileId, pendingNavigation.nonce)
+      )
+    }
+    return () => {
+      // Clear stale navigations on tab close or switch to Source without dropping StrictMode/guest remounts.
+      const choice = useCustomEditorViewStore.getState().choices[fileId]
+      const stillOpen = useAppStore.getState().openFiles.some((file) => file.id === fileId)
+      if (!stillOpen || choice === 'source') {
+        clearPluginEditorNavigation(fileId, pendingNavigation.nonce)
+      }
+    }
+  }, [pendingNavigation, fileId, frameKey, host])
 
   useEffect(() => {
     if (fileId === undefined) {

@@ -48,6 +48,16 @@ export const PLUGIN_FRAME_DOCUMENT_SCRIPT = `
         if (current) Promise.resolve().then(function () { if (live && latest === current) fn(current) })
         return Object.freeze({ dispose: function () { live = false; subscription.dispose() } })
       },
+      // Replays a queued navigation unless a newer live navigation superseded it.
+      onNavigate: function (fn) {
+        var subscription = on(E.editorNavigate, fn)
+        var queued = pendingNavigate
+        pendingNavigate = null
+        var seq = navigateSeq
+        var live = true
+        if (queued) Promise.resolve().then(function () { if (live && navigateSeq === seq) fn(queued) })
+        return Object.freeze({ dispose: function () { live = false; subscription.dispose() } })
+      },
       applyEdit: applyEdit,
       session: documentSession
     })

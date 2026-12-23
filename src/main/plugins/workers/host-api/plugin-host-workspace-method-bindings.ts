@@ -181,11 +181,14 @@ export const PLUGIN_WORKSPACE_ACTION_HANDLERS = {
     }
     return { terminalId }
   }),
-  'editor.open': bind(api['editor.open'], async ({ workspaceId, path }, { services, scope }) => {
-    scope.assertActive()
-    await renderer(services).openFile(workspaceId, path)
-    return { opened: true as const }
-  }),
+  'editor.open': bind(
+    api['editor.open'],
+    async ({ workspaceId, path, locator }, { services, scope }) => {
+      scope.assertActive()
+      await renderer(services).openFile(workspaceId, path, locator)
+      return { opened: true as const }
+    }
+  ),
   'commands.run': bind(api['commands.run'], async ({ action }, { pluginId, services, scope }) => {
     scope.assertActive()
     claimPluginReplacedActionRun(pluginId, action)

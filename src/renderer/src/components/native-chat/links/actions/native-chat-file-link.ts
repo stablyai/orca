@@ -13,6 +13,8 @@ export type NativeChatResolvedFileLink = {
   absolutePath: string
   line: number | null
   column: number | null
+  /** Non-line `#fragment` forwarded to plugin custom editors via `editor.navigate`. */
+  fragment?: string
   /** The link names a directory by its trailing separator; the popover can say "Open folder". */
   isDirectoryHint?: true
 }
@@ -25,6 +27,7 @@ function resolvePathText(
   pathText: string,
   fallbackLine: number | null,
   fallbackColumn: number | null,
+  fragment: string | undefined,
   base: string
 ): NativeChatResolvedFileLink | null {
   const parsed = parseExplicitFileLinkTarget(pathText, { allowRelativeDirectoryPath: true })
@@ -40,6 +43,7 @@ function resolvePathText(
     absolutePath: resolved.absolutePath,
     line: resolved.line ?? fallbackLine,
     column: resolved.column ?? fallbackColumn,
+    ...(fragment ? { fragment } : {}),
     ...(hasDirectorySeparator(pathText) ? { isDirectoryHint: true as const } : {})
   }
 }
@@ -82,5 +86,5 @@ export function resolveNativeChatFileLink(
         }
       : null
   }
-  return resolvePathText(route.pathText, route.line, route.column, base)
+  return resolvePathText(route.pathText, route.line, route.column, route.fragment, base)
 }

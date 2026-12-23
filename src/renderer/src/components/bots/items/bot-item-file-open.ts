@@ -110,7 +110,7 @@ export function createBotItemOwnerRoute(
   bot: RoutableBotHome,
   confined: boolean
 ): NonNullable<TerminalFileOpenDeps['openInOwnerWindow']> {
-  return ({ filePath, line, column, destination }) => {
+  return ({ filePath, line, column, locator, destination }) => {
     // A tab window can share a workspace owned by another window.
     if (isCurrentTabWindowWorkspace(folderWorkspaceKey(bot.folderWorkspaceId), bot.hostId)) {
       return false
@@ -123,6 +123,7 @@ export function createBotItemOwnerRoute(
       kind: 'file',
       path: filePath,
       ...position,
+      ...(locator ? { locator } : {}),
       confined,
       ...(destination ? { destination } : {})
     }
@@ -255,12 +256,14 @@ export function openRoutedBotItemFile(
   // Literal hrefs resolve without a position, so the sender's line and column are passed as is.
   const line = target.line ?? null
   const column = target.column ?? null
-  const destination: Partial<TerminalFileOpenDeps> =
-    target.destination === 'editor'
+  const destination: Partial<TerminalFileOpenDeps> = {
+    ...(target.destination === 'editor'
       ? { explicitDestination: 'editor' }
       : target.destination === 'orca-browser'
         ? { browserDestination: 'orca' }
-        : {}
+        : {}),
+    ...(target.locator ? { editorLocator: target.locator } : {})
+  }
   if (!target.confined) {
     const link = resolveNativeChatFileLink(
       createNativeChatFileHref(target.path, 'literal'),

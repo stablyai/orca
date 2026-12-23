@@ -14,6 +14,8 @@ export type NativeChatHrefRoute =
       pathText: string
       line: number | null
       column: number | null
+      /** Non-line `#fragment` forwarded to plugin custom editors as an opaque locator. */
+      fragment?: string
       pathKind?: 'literal'
     }
   | { kind: 'none' }
@@ -27,26 +29,45 @@ const MAX_NATIVE_CHAT_FILE_HREF_DECODES = 4
 /** Location text keeps reply parsing; known tool paths retain every filename character. */
 export function createNativeChatFileHref(
   pathText: string,
-  pathKind: 'location' | 'literal' = 'location'
+  pathKind: 'location' | 'literal' = 'location',
+  fragment?: string
 ): string {
   const prefix =
     pathKind === 'literal' ? NATIVE_CHAT_LITERAL_FILE_HREF_PREFIX : NATIVE_CHAT_FILE_HREF_PREFIX
-  return `${prefix}${encodeWellFormedURIComponent(pathText)}`
+  const encodedPath = encodeWellFormedURIComponent(pathText)
+  if (pathKind === 'location' && fragment) {
+    return `${prefix}${encodedPath}#${encodeWellFormedURIComponent(fragment)}`
+  }
+  return `${prefix}${encodedPath}`
+}
+
+function splitWrappedFileHref(rest: string): { encodedPath: string; encodedFragment: string } {
+  const hashIndex = rest.indexOf('#')
+  return hashIndex === -1
+    ? { encodedPath: rest, encodedFragment: '' }
+    : { encodedPath: rest.slice(0, hashIndex), encodedFragment: rest.slice(hashIndex + 1) }
 }
 
 function decodeNativeChatFileHref(
   href: string,
   prefix = NATIVE_CHAT_FILE_HREF_PREFIX
-): string | null {
+): { decoded: string; fragment: string | null } | null {
   if (!href.startsWith(prefix)) {
     return null
   }
+  const rawRest = href.slice(prefix.length)
+  const { encodedPath, encodedFragment } =
+    prefix === NATIVE_CHAT_FILE_HREF_PREFIX
+      ? splitWrappedFileHref(rawRest)
+      : { encodedPath: rawRest, encodedFragment: '' }
   try {
-    const decoded = decodeURIComponent(href.slice(prefix.length))
+    const decoded = decodeURIComponent(encodedPath)
     if (prefix === NATIVE_CHAT_LITERAL_FILE_HREF_PREFIX) {
-      return decoded || null
+      return decoded ? { decoded, fragment: null } : null
     }
-    return decoded && !decoded.startsWith(NATIVE_CHAT_FILE_HREF_PREFIX) ? decoded : null
+    return decoded && !decoded.startsWith(NATIVE_CHAT_FILE_HREF_PREFIX)
+      ? { decoded, fragment: decodeEditorFragment(encodedFragment) }
+      : null
   } catch {
     return null
   }
@@ -67,18 +88,54 @@ function stripQueryAndHash(value: string): { pathText: string; hash: string } {
   const suffixIndex =
     hashIndex === -1 ? queryIndex : queryIndex === -1 ? hashIndex : Math.min(hashIndex, queryIndex)
   const pathText = suffixIndex === -1 ? value : value.slice(0, suffixIndex)
-  const hash =
-    hashIndex === -1
-      ? ''
-      : value.slice(hashIndex + 1, queryIndex > hashIndex ? queryIndex : undefined)
+  const hash = hashIndex === -1 ? '' : value.slice(hashIndex + 1)
   return { pathText, hash }
+}
+
+const MAX_FILE_FRAGMENT_LENGTH = 1024
+
+function hasControlCharacter(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i)
+    if (code <= 0x1f || code === 0x7f) {
+      return true
+    }
+  }
+  return false
+}
+
+function decodeEditorFragment(hash: string): string | null {
+  if (!hash) {
+    return null
+  }
+  let decoded = hash
+  try {
+    decoded = decodeURIComponent(hash)
+  } catch {
+    decoded = hash
+  }
+  if (
+    decoded.length === 0 ||
+    decoded.length > MAX_FILE_FRAGMENT_LENGTH ||
+    hasControlCharacter(decoded)
+  ) {
+    return null
+  }
+  return decoded
 }
 
 /** The `#L` fragment wins for line and column, so a `:line(:col)` path suffix leaves the path. */
 function toFileRoute(pathText: string, hash: string): NativeChatHrefRoute {
   const fragment = parseNativeChatLineFragment(hash)
   if (!fragment) {
-    return { kind: 'file', pathText, line: null, column: null }
+    const editorFragment = decodeEditorFragment(hash)
+    return {
+      kind: 'file',
+      pathText,
+      line: null,
+      column: null,
+      ...(editorFragment ? { fragment: editorFragment } : {})
+    }
   }
   return {
     kind: 'file',
@@ -101,18 +158,22 @@ export function routeNativeChatHref(href: string | null | undefined): NativeChat
     return { kind: 'none' }
   }
   if (trimmed.startsWith(NATIVE_CHAT_LITERAL_FILE_HREF_PREFIX)) {
-    const pathText = decodeNativeChatFileHref(trimmed, NATIVE_CHAT_LITERAL_FILE_HREF_PREFIX)
-    return pathText
-      ? { kind: 'file', pathText, line: null, column: null, pathKind: 'literal' }
+    const unwrapped = decodeNativeChatFileHref(trimmed, NATIVE_CHAT_LITERAL_FILE_HREF_PREFIX)
+    return unwrapped
+      ? { kind: 'file', pathText: unwrapped.decoded, line: null, column: null, pathKind: 'literal' }
       : { kind: 'none' }
   }
   let isLiteralFileLocation = false
+  let wrappedFragment: string | null = null
   for (let depth = 0; depth < MAX_NATIVE_CHAT_FILE_HREF_DECODES; depth += 1) {
-    const encodedFileHref = decodeNativeChatFileHref(trimmed)
-    if (!encodedFileHref) {
+    const unwrapped = decodeNativeChatFileHref(trimmed)
+    if (!unwrapped) {
       break
     }
-    trimmed = encodedFileHref.trim()
+    if (depth === 0 && unwrapped.fragment) {
+      wrappedFragment = unwrapped.fragment
+    }
+    trimmed = unwrapped.decoded.trim()
     isLiteralFileLocation = true
   }
   if (!trimmed || trimmed.startsWith(NATIVE_CHAT_FILE_HREF_PREFIX)) {
@@ -120,7 +181,13 @@ export function routeNativeChatHref(href: string | null | undefined): NativeChat
   }
   if (isLiteralFileLocation) {
     // Why: `#`, `?` and `%XX` are legal filename characters, not URL syntax, in wrapped text.
-    return { kind: 'file', pathText: trimmed, line: null, column: null }
+    return {
+      kind: 'file',
+      pathText: trimmed,
+      line: null,
+      column: null,
+      ...(wrappedFragment ? { fragment: wrappedFragment } : {})
+    }
   }
   if (trimmed.startsWith('#')) {
     return { kind: 'none' }

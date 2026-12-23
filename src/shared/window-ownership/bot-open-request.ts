@@ -52,6 +52,7 @@ export type BotOpenFileTarget = {
   readonly path: string
   readonly line?: number
   readonly column?: number
+  readonly locator?: string
   readonly confined: boolean
   readonly destination?: 'editor' | 'orca-browser'
 }
@@ -68,6 +69,20 @@ export type BotOpenRequest = {
 }
 
 const MAX_FILE_PATH_LENGTH = 4096
+const MAX_FILE_LOCATOR_LENGTH = 1024
+
+function isValidBotFileLocator(value: unknown): value is string {
+  if (typeof value !== 'string' || value.length === 0 || value.length > MAX_FILE_LOCATOR_LENGTH) {
+    return false
+  }
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i)
+    if (code <= 0x1f || code === 0x7f) {
+      return false
+    }
+  }
+  return true
+}
 
 // POSIX, drive or UNC absolute, with something past the root; no control characters.
 function isOpenableAbsolutePath(value: unknown): value is string {
@@ -84,12 +99,13 @@ function isPositiveSafeInteger(value: unknown): value is number {
 }
 
 function parseBotOpenFileTarget(raw: Record<string, unknown>): BotOpenFileTarget | null {
-  const { path, line, column, confined, destination } = raw
+  const { path, line, column, locator, confined, destination } = raw
   if (
     !isOpenableAbsolutePath(path) ||
     typeof confined !== 'boolean' ||
     (line !== undefined && !isPositiveSafeInteger(line)) ||
     (column !== undefined && (line === undefined || !isPositiveSafeInteger(column))) ||
+    (locator !== undefined && !isValidBotFileLocator(locator)) ||
     (destination !== undefined && destination !== 'editor' && destination !== 'orca-browser')
   ) {
     return null
@@ -99,6 +115,7 @@ function parseBotOpenFileTarget(raw: Record<string, unknown>): BotOpenFileTarget
     path,
     ...(line !== undefined ? { line } : {}),
     ...(column !== undefined ? { column } : {}),
+    ...(locator !== undefined ? { locator } : {}),
     confined,
     ...(destination !== undefined ? { destination } : {})
   }
