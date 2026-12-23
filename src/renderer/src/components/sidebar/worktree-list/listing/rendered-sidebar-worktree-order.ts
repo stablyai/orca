@@ -27,7 +27,7 @@ import {
   getIndexedAllWorktrees,
   getIndexedWorktreeMap
 } from '@/store/slices/worktrees/listing/worktree-catalog-index'
-import { windowProjectContents } from './window-project-contents'
+import { windowProjectContentsReader } from './window-project-contents'
 import { getProjectHostSetupProjectionFromState } from '@/store/projects/project-host-setup-selector'
 import { planSidebarRows } from '../../../../../../shared/sidebar-list/sidebar-row-plan'
 import { createSidebarPRGroupReader } from '../grouping/pr-group-key'
@@ -130,14 +130,13 @@ export function computeRenderedSidebarRows(
     !projectWindowScope && visibility
       ? withoutPoppedOutRepos(
           hostVisibleRepos,
-          () =>
-            windowProjectContents(
-              getIndexedAllWorktrees(worktreesByRepo),
-              visibility.botListedWorktreeIdentities,
-              repoMap,
-              defaultHostId,
-              pendingCreations
-            ),
+          windowProjectContentsReader(
+            getIndexedAllWorktrees(worktreesByRepo),
+            visibility.botListedWorktreeIdentities,
+            repoMap,
+            defaultHostId,
+            pendingCreations
+          ),
           visibility.hidePoppedOutWorkspaces,
           visibility.windowOwnership,
           defaultHostId,

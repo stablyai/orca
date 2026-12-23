@@ -11,7 +11,7 @@ import type { ProjectGroup } from '../../../../../../shared/project/groups/proje
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { SidebarWorktreeFilters } from './use-filters'
-import { windowProjectContents } from './window-project-contents'
+import { windowProjectContentsReader } from './window-project-contents'
 import { filterFolderWorkspacesFromOtherDevices } from '../../../../../../shared/workspace-view/workspace-creator-visibility'
 import {
   canHidePoppedOut,
@@ -99,14 +99,13 @@ export function useSidebarHostVisibleScope(args: {
     () =>
       withoutPoppedOutRepos(
         hostRepos,
-        () =>
-          windowProjectContents(
-            worktrees,
-            botListedWorktreeIdentities,
-            repoMap,
-            defaultHostId,
-            toPendingCreationRefs(pendingCreationKeys)
-          ),
+        windowProjectContentsReader(
+          worktrees,
+          botListedWorktreeIdentities,
+          repoMap,
+          defaultHostId,
+          toPendingCreationRefs(pendingCreationKeys)
+        ),
         hidePoppedOutWorkspaces,
         ownershipIndex,
         defaultHostId,

@@ -8,18 +8,18 @@ import { withoutBotListedWorktrees } from '../../../../../../shared/sidebar-list
 import type { SidebarProjectContents } from '../../../../../../shared/sidebar-list/windows/popped-out-workspace-filter'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 
-/** What this window's own records say stands under each project. */
-export function windowProjectContents(
+/** Reads what this window's own records say stands under each project. */
+export function windowProjectContentsReader(
   worktrees: readonly Worktree[],
   botListedWorktreeIdentities: ReadonlySet<string> | undefined,
   repoMap: ReadonlyMap<string, Repo>,
   defaultHostId: ExecutionHostId,
   creations: readonly PendingCreationRef[]
-): SidebarProjectContents {
-  return {
+): () => SidebarProjectContents {
+  return () => ({
     worktrees: withoutBotListedWorktrees(worktrees, botListedWorktreeIdentities),
     worktreeHostIdOf: (worktree) =>
       getWorktreeExecutionHostId(worktree, repoMap.get(worktree.repoId), defaultHostId),
     creations
-  }
+  })
 }
