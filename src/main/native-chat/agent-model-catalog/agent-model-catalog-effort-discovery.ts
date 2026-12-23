@@ -23,7 +23,8 @@ function agentModelEffortProbeDue(
   attempts: Map<string, { agent: string; at: number }>,
   model: string | undefined
 ): boolean {
-  if (!model || !entry || !usesModelSpecificAcpEfforts(entry.agent)) {
+  // Droid learns menus only from real chats because it cannot delete probe sessions.
+  if (!model || !entry || entry.agent === 'droid' || !usesModelSpecificAcpEfforts(entry.agent)) {
     return false
   }
   return (

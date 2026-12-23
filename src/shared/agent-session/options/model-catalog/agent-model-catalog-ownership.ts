@@ -7,7 +7,7 @@ export function unpickedFastModeIsOff(agent: string): boolean {
   return independentAgentModelCatalog(agent)
 }
 
-/** Live chats list only the current model's options; the session-free listing knows the rest. */
+/** Live chats list only the current model's options; the catalog may know the rest. */
 export function fillsLiveModelsFromCatalog(agent: string): boolean {
   return usesModelSpecificAcpEfforts(agent) || agent === 'cursor'
 }
@@ -39,6 +39,7 @@ export function usesModelSpecificAcpEfforts(agent: string): boolean {
     agent === 'opencode2' ||
     agent === 'omp' ||
     agent === 'kilo' ||
+    agent === 'droid' ||
     agent === 'dsh' ||
     agent === 'devin' ||
     agent === 'kimi' ||
