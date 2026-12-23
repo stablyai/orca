@@ -103,6 +103,36 @@ describe('package.json #subpath imports resolution', () => {
     )
   })
 
+  it('resolves package.json #imports saved with a UTF-8 BOM', async () => {
+    const files: Record<string, string> = {
+      '/repo/package.json': `\uFEFF${JSON.stringify({ imports: { '#lib/*': './src/lib/*.ts' } })}`,
+      '/repo/src/lib/format.ts':
+        'export function formatLabel(value: string) { return value.trim() }\n'
+    }
+    const host: DefinitionSearchHost = {
+      searchFiles: vi.fn(async () => ({ files: [], totalMatches: 0, truncated: false })),
+      readFile: async (p) => (files[p] ? { content: files[p] } : null),
+      pathsExist: async (paths) => paths.map((p) => p in files)
+    }
+    const source = `import { formatLabel } from '#lib/format'\nformatLabel('x')\n`
+    const targets = await resolveSymbolDefinitions(
+      {
+        worktreePath: '/repo',
+        filePath: '/repo/src/app.ts',
+        relativePath: 'src/app.ts',
+        languageId: 'typescript',
+        sourceText: source,
+        lineText: `formatLabel('x')`,
+        lineNumber: 2,
+        column: 2,
+        symbolName: 'formatLabel',
+        disableWorkspaceSearch: true
+      },
+      host
+    )
+    expect(targets.map((t) => `${t.relativePath}:${t.line}`)).toEqual(['src/lib/format.ts:1'])
+  })
+
   it('does not fall back to tsconfig.json paths when package.json explicitly excludes a subpath with null', async () => {
     const files: Record<string, string> = {
       '/repo/package.json': JSON.stringify({

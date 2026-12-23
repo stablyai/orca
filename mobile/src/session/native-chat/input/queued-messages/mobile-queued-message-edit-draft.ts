@@ -35,14 +35,17 @@ import { nativeChatTextWithFileReferences } from '../../composer/attachments/mob
 export type MobileQueuedMessageInlineEditor = {
   messageId: string
   scopeKey: string
-  client: RpcClient
-  sessionId: string
+  client: RpcClient | null
+  sessionId: string | null
+  agent?: string
   imagesCapable: boolean
   text: string
   saving: boolean
   canSave: boolean
   insertDictation?: (insert: (draft: string) => string) => boolean
   change: (text: string) => void
+  /** Lets a skill picked during the edit keep reading as chat, as a composer pick does. */
+  pickSkill?: (token: string) => void
   save: () => Promise<boolean>
   removeImage: (id: string) => void
   cancel: () => void
