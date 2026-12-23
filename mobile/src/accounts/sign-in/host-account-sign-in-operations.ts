@@ -264,7 +264,14 @@ function antigravitySignInTransport(client: RpcClient): Transport {
       return now(flowId)
     },
     isLostAnswer: (error) => error instanceof LostAnswer,
-    failureText,
+    // Only the run's own deadline names noPrompt here; the shared copy is for Claude and Codex.
+    failureText: (status) =>
+      status.errorCode === 'noPrompt'
+        ? translate(
+            'accounts.hostSignIn.errors.agyNoPrompt',
+            "agy on the computer didn't show a sign-in link. Try again."
+          )
+        : failureText(status),
     cancelledText: HOST_ACCOUNT_SIGN_IN_CANCELLED.antigravity
   }
 }
