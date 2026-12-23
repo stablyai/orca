@@ -52,6 +52,8 @@ async function idleWorker(options: {
   paint?: string
   launchAgent?: 'command-code' | null
   foreground?: () => Promise<string | null>
+  /** What a wait's own foreground read names. */
+  waitForeground?: string
   isWsl?: boolean
   /** A restart attached this running worker, which redraws before its next title; no hook report was saved. */
   reattached?: boolean
@@ -62,7 +64,7 @@ async function idleWorker(options: {
   const foreground = vi.fn(options.foreground ?? (async () => 'command-code'))
   const { runtime, write } = await createRuntime(db, {
     launchAgent: options.launchAgent === undefined ? 'command-code' : options.launchAgent,
-    foregroundProcess: 'command-code',
+    foregroundProcess: options.waitForeground ?? 'command-code',
     confirmForegroundProcess: foreground,
     isWsl: options.isWsl,
     size: { cols: 80, rows: 24 }
@@ -92,6 +94,11 @@ async function idleWorker(options: {
       runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
       return id
     },
+    waitForIdle: () =>
+      runtime.waitForTerminal(TERMINAL_HANDLE, { condition: 'tui-idle', timeoutMs: 30_000 }).then(
+        ({ satisfied }) => satisfied,
+        (error: Error) => error.message
+      ),
     deliveredAt: (id: string) => db.getMessageById(id)?.delivered_at,
     hold: (immediate = false) =>
       runtime.readTerminalMailHold(`run:${run.id}`, { immediate })?.kind ?? null,
@@ -168,6 +175,28 @@ it.each([
   expect(worker.deliveredAt(message)).toEqual(expect.any(String))
   expect(worker.enters()).toBe(1)
 })
+
+it.each([
+  ['zsh', '$ ', false, 'timeout'],
+  ['zsh', '$ ', true, 'timeout'],
+  ['pwsh.exe', 'PS C:\\repo> ', false, 'timeout'],
+  ['command-code', '', false, true]
+] as const)(
+  'settles a tui-idle wait on its composer by the foreground: %s, prompt %j, reattached %s',
+  async (waitForeground, prompt, reattached, outcome) => {
+    const worker = await idleWorker({
+      paint: prompt ? `${READY}\r\n${prompt}` : READY,
+      waitForeground,
+      foreground: async () => waitForeground,
+      reattached
+    })
+    const wait = worker.waitForIdle()
+    await vi.dynamicImportSettled()
+    await vi.advanceTimersByTimeAsync(30_000)
+
+    expect(await wait).toBe(outcome)
+  }
+)
 
 it('refuses mail at once where no foreground read can name the agent', async () => {
   Object.defineProperty(process, 'platform', { value: 'win32' })

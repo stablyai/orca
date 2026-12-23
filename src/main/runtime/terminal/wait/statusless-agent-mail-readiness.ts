@@ -12,6 +12,7 @@ import {
   dismissAntigravityMailAnnouncement,
   type AntigravityMailAnnouncementDismissDeps
 } from './antigravity-mail-announcement-dismiss'
+import { isScreenIdleAgent, showsQuietCommandCodeComposer } from './command-code-mail-composer'
 import type { RuledScreen } from './screen-input-veto'
 import { readTerminalWaitText } from './terminal-wait-tail-state'
 import { hasQuietReadyScreen } from './tui-idle-evidence'
@@ -19,12 +20,6 @@ import { ptyTuiIdleEvidence, type TuiIdleEvidenceSource } from './tui-idle-evide
 
 const MAX_DISCOVERY_ATTEMPTS = 3
 const MAX_SCREEN_IDLE_REFUSALS = 3
-
-/** Whether only a ready screen can show this agent idle. A shell it exits to can keep that screen, so
- *  mail admission alone reads it, and types only while a fresh foreground read names the agent. */
-export function isScreenIdleAgent(agent: TerminalAgent | null): agent is 'command-code' {
-  return agent === 'command-code'
-}
 
 // agy and Command Code omit status titles; Codex reports OSC 7501 only on change, so it is silent at rest after a reattach.
 function isStatuslessAtRestAgent(
@@ -151,6 +146,9 @@ function hasQuietStatuslessComposer(
     !deps.readCaughtUpRuledScreen(pty.ptyId)
   ) {
     return false
+  }
+  if (isScreenIdleAgent(agent)) {
+    return showsQuietCommandCodeComposer(pty, deps.tuiIdleEvidenceSource)
   }
   const evidence = ptyTuiIdleEvidence(deps.tuiIdleEvidenceSource, pty, () =>
     readTerminalWaitText(pty)

@@ -9,6 +9,7 @@ import type { AgentStatus } from '../../../../shared/agent-status/title/agent-ti
 import { detectExplicitIdleStatusFromTitle } from './terminal-wait-detection'
 import { readTerminalWaitText } from './terminal-wait-tail-state'
 import { evaluateTuiIdle } from './tui-idle-evidence'
+import { mailVerdictAtComposer } from './command-code-mail-composer'
 import { AntigravityMailAnnouncementDismissals } from './antigravity-mail-announcement-dismiss'
 import {
   StatuslessAgentDiscoveryRetries,
@@ -290,11 +291,13 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
     const evidence = ptyTuiIdleEvidence(this.tuiIdleEvidenceSource, pty, readWait)
     // Why no blocked reader or cursor-draft veto: a lingering tail prompt would spin rechecks, and
     // delivery runs `ptyDeliveryHold` first so its capped draft hold owns ready-lane draft checks.
-    const verdict = evaluateTuiIdle({
+    const ranked = evaluateTuiIdle({
       ...evidence,
       readTailBlockedReason: () => null,
       readComposerHoldsDraft: undefined
     })
+    const agent = this.getPaneTerminalAgent(pty.ptyId)
+    const verdict = mailVerdictAtComposer(ranked, pty, agent, this.tuiIdleEvidenceSource)
     return { verdict, readScreenInputVeto: evidence.readScreenInputVeto }
   }
 
