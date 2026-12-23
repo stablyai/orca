@@ -95,19 +95,46 @@ it('invalidates other lists but keeps a newer confirmed page when a forced refre
   expect((await listAiVaultSessions(other)).sessions).toEqual([])
 })
 
-it.each([false, true])('retains depth and fresh diagnostics (force=%s)', async (force) => {
+it('keeps a confirmed shallow page across an inconclusive read and a late forced refresh', async () => {
+  vi.mocked(resolveLocalAiVaultScanRoots)
+    .mockResolvedValueOnce(confirmed)
+    .mockResolvedValueOnce(confirmed)
+    .mockResolvedValueOnce(unknown)
+  const finish = await holdScan({ limit: 3, force: true })
+  const partial = aiVaultSessionAt('/partial')
+  vi.mocked(scanAiVaultSessionsInBackground)
+    .mockResolvedValueOnce({ ...empty, sessions: [kept] })
+    .mockResolvedValueOnce({ ...empty, sessions: [partial] })
+  const latest = await listAiVaultSessions({ limit: 1 })
+  await listAiVaultSessions({ limit: 2 })
+  await finish(empty)
+
+  expect((await listAiVaultSessions({ limit: 1 })).scanId).toBe(latest.scanId)
+})
+
+it.each([
+  { first: 'shallow', force: false },
+  { first: 'shallow', force: true },
+  { first: 'deep', force: false }
+])('retains depth and fresh diagnostics ($first first, force=$force)', async ({ first, force }) => {
   const local = { ...confirmed, roots: { ...roots, wslHomeDirs: [] } }
   vi.mocked(resolveLocalAiVaultScanRoots).mockResolvedValueOnce(local).mockResolvedValueOnce(local)
-  const first = aiVaultSessionAt('/first')
-  const finish = await holdScan({ limit: 2, force })
-  vi.mocked(scanAiVaultSessionsInBackground).mockResolvedValueOnce({
+  const head = aiVaultSessionAt('/first')
+  const finishDeep = await holdScan({ limit: 2, force })
+  const finishShallow = await holdScan({ limit: 1 })
+  const older = { ...empty, sessions: [head, aiVaultSessionAt('/second')] }
+  if (first === 'deep') {
+    await finishDeep(older)
+  }
+  const latest = await finishShallow({
     ...empty,
     scannedAt: '2026-12-01T00:00:01Z',
     issues: [{ agent: 'codex', path: '/first', message: 'new issue' }],
-    sessions: [{ ...first, title: 'latest' }]
+    sessions: [{ ...head, title: 'latest' }]
   })
-  const latest = await listAiVaultSessions({ limit: 1 })
-  await finish({ ...empty, sessions: [first, aiVaultSessionAt('/second')] })
+  if (first === 'shallow') {
+    await finishDeep(older)
+  }
 
   const deep = await listAiVaultSessions({ limit: 2 })
   expect(deep.scanId).toBe(latest.scanId)

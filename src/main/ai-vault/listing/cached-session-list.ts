@@ -152,13 +152,18 @@ export async function listAiVaultSessions(
         const result = live ? wslScan.apply(local, confirmedHomes, canCacheList) : local
         // A newer scan at another depth can supersede the rows but not the requested refresh.
         if (canRefresh && args?.force === true) {
-          clearCachedLists(wslScan.superseded ? key : undefined)
+          const keepConfirmed = wslScan.superseded && cachedLists.get(key)?.confirmed
+          clearCachedLists(keepConfirmed ? key : undefined)
           forcedRefreshEpoch++
         }
         if (canCacheList && wslScan.canPublishList) {
           const current = cachedLists.get(key)
           const now = Date.now()
           const fresh = current && current.expiresAt > now
+          // An inconclusive probe can serve its caller but cannot displace a healthy page.
+          if (fresh && current.confirmed && !wslConfirmed) {
+            return result
+          }
           const candidate = {
             key,
             depth,
