@@ -8,6 +8,7 @@ import {
   downloadDictationModel,
   fetchDictationSetup,
   isModelInFlight,
+  modelPolling,
   setDictationConfig,
   type MobileSpeechModel,
   type MobileSpeechSetup
@@ -88,7 +89,7 @@ export function useMobileDictationSetup(
     requests.current = newSetupRequests(visible ? client : null)
   }, [visible, client])
 
-  const refresh = useCallback(async (): Promise<boolean | undefined> => {
+  const refresh = useCallback(async () => {
     if (!client) {
       return false
     }
@@ -104,7 +105,7 @@ export function useMobileDictationSetup(
       }
       setSetup(next)
       setError(currentError(opening.errors, next))
-      return next.models.some(isModelInFlight)
+      return modelPolling(next.models)
     } catch (err) {
       if (outdated()) {
         return undefined

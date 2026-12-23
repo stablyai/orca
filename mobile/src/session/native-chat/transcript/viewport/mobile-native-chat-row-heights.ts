@@ -1,6 +1,5 @@
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import type { MobileNativeChatTurnRow } from '../projection/use-mobile-native-chat-row-props'
-import type { MobileNativeChatScrollRoots } from './mobile-native-chat-scroll-roots'
 import {
   clearSavedMobileNativeChatHeights,
   savedMobileNativeChatDrawn,
@@ -126,36 +125,6 @@ export function resolvedRowState(
     measured.resolvedIndex = index
   }
   return state
-}
-
-const domElementOf = (node: unknown): Element | null =>
-  typeof Element !== 'undefined' && node instanceof Element ? node : null
-
-export function observeMobileNativeChatResize(
-  viewportNode: unknown,
-  contentNode: unknown,
-  roots: Pick<MobileNativeChatScrollRoots, 'observeWith' | 'restoreAll'> | undefined,
-  onWidth: (width: number) => void,
-  onResize: () => void
-): (() => void) | undefined {
-  const viewport = domElementOf(viewportNode)
-  const content = domElementOf(contentNode)
-  if (!viewport || !content || typeof ResizeObserver === 'undefined') {
-    return undefined
-  }
-  onWidth(viewport.clientWidth)
-  const observer = new ResizeObserver(() => {
-    onWidth(viewport.clientWidth)
-    roots?.restoreAll()
-    onResize()
-  })
-  observer.observe(viewport)
-  observer.observe(content)
-  roots?.observeWith(observer)
-  return () => {
-    roots?.observeWith(null)
-    observer.disconnect()
-  }
 }
 
 export function createRowHeightsState(
