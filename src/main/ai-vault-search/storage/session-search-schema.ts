@@ -75,7 +75,8 @@ CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(
 `
 // Reread transcripts indexed before a parser fix once, without a schema bump. A partial cursor
 // forces a whole read without counting as due, so unreachable roots cannot hold the index in
-// indexing. Past failures are cleared, or a held-out file would never be reread. The pending gate is the outer loop, so later opens skip the sessions lookup.
+// indexing. Past failures are cleared, or a held-out file would never be reread. The pending gate is
+// the outer loop, so later opens skip the sessions lookup.
 function filesRepairSql(versionKey: string, agent: AiVaultAgent, pathGlob?: string): string {
   return sessionFilesRepairSql(versionKey, `sessions.agent = '${agent}'`, pathGlob)
 }
