@@ -76,6 +76,30 @@ export type JournalWriterOperation =
       dropped?: boolean
     }
 
+function assistantOutput(body: JournalItemAppendInput['body']): boolean {
+  return body.kind === 'message' && (body.role === 'assistant' || body.role === 'reasoning')
+}
+
+/** Unknown resolutions may open a prompt, settle a turn or change its inputs. */
+export function isAssistantOutputWrite(operation: JournalWriterOperation): boolean {
+  if (operation.kind === 'item') {
+    return assistantOutput(operation.body)
+  }
+  return (
+    operation.kind === 'steps' &&
+    operation.steps.every((step) => {
+      if (step.kind === 'item') {
+        return assistantOutput(step.body)
+      }
+      return (
+        step.kind === 'resolved-item' &&
+        (step.resolution.kind === 'text-snapshot' || step.resolution.kind === 'literal') &&
+        assistantOutput(step.resolution.body)
+      )
+    })
+  )
+}
+
 /** No callbacks, pre-folded outcomes, assigned revisions or host-chosen durability cross this port. */
 export type JournalWriterCommand = {
   forkInstall?: JournalForkInstall
