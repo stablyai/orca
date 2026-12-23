@@ -25,8 +25,8 @@ export type CommandFinishArbiterDeps = {
   incarnationOf(ptyId: string): string | null | undefined
   /** `agent` only when the program in front is that agent itself. */
   readForeground(ptyId: string, agent: TuiAgent): Promise<LaunchedAgentForeground>
-  /** The shell finished the command. */
-  finish(ptyId: string, lanes: CommandMarkLanes): void
+  /** The shell finished the command; `shellProven` only when the read found it in front. */
+  finish(ptyId: string, lanes: CommandMarkLanes, shellProven: boolean): void
   /** The agent printed the mark itself and still runs, or the pane runs another process now. */
   dismiss(ptyId: string, lanes: CommandMarkLanes): void
 }
@@ -56,7 +56,7 @@ export class CommandFinishArbiter {
     }
     if (!agent) {
       this.forgetIfIdle(ptyId)
-      this.deps.finish(ptyId, lanes)
+      this.deps.finish(ptyId, lanes, false)
       return
     }
     const mark: PendingMark = { lanes, incarnation: this.deps.incarnationOf(ptyId) }
@@ -64,11 +64,11 @@ export class CommandFinishArbiter {
     void this.decide(ptyId, lane, mark, agent)
   }
 
-  /** A command started after `lane` saw its pending mark: the mark was the shell's. */
+  /** A command started after `lane` saw its pending mark: the mark counts, though no read proved the shell. */
   noteCommandStarted(ptyId: string, lane: Lane): void {
     const mark = this.pending.get(ptyId)?.[lane]
     if (mark) {
-      this.settle(ptyId, lane, mark, 'shell')
+      this.settle(ptyId, lane, mark, 'unknown')
     }
   }
 
@@ -99,7 +99,7 @@ export class CommandFinishArbiter {
     if (foreground === 'agent' || this.deps.incarnationOf(ptyId) !== mark.incarnation) {
       this.deps.dismiss(ptyId, mark.lanes)
     } else {
-      this.deps.finish(ptyId, mark.lanes)
+      this.deps.finish(ptyId, mark.lanes, foreground === 'shell')
     }
   }
 

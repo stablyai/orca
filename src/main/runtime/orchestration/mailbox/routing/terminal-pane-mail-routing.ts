@@ -5,6 +5,7 @@ import {
   mainSurfacesPtysForPane
 } from '../../../terminal/surface/main-terminal-surfaces'
 import type { RuntimeTerminalAgentPresenceOptions } from '../../../terminal/query/runtime-terminal-agent-presence'
+import { recordForegroundAgent } from '../../../terminal/lifecycle/foreground-agent-sightings'
 import { RuntimeSleptAgentWakes } from './slept-agent-wake-runtime'
 import type { RuntimePtyWorktreeRecord } from '../../../terminal/records/runtime-terminal-state-records'
 import {
@@ -156,7 +157,7 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
       if (agent === undefined || !(await this.isTerminalRunningAgent(handle, presence))) {
         return false
       }
-      trackedPty.foregroundAgent = agent
+      recordForegroundAgent(trackedPty, agent)
       return true
     } catch {
       return false

@@ -220,6 +220,7 @@ export abstract class RuntimePtyExitWorkerObservation extends RuntimePtyExitSurf
       }
       return
     }
+    void this.retireExitedPtyAgent(ptyId, () => this.terminalWorkerRestartResume.holdsPane(paneKey))
     this.retireStatusAfterProvenAgentExit(ptyId)
     this.settleEndedAgentSession(ptyId, {
       error: "The worker's agent exited",

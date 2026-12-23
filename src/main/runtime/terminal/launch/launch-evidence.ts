@@ -7,8 +7,17 @@ import type { DaemonLaunchNote } from '../../../daemon/protocol/daemon-launch-no
 /** Main's word on whether a PTY's process still runs an Orca launch. Always replaced whole, so its
  *  identity fences an async check; never persisted, so a main restart starts unknown. */
 export type LaunchEvidence =
-  | { readonly kind: 'unknown' }
-  | { readonly kind: 'gone'; readonly incarnationId: PtyIncarnationId | null }
+  | {
+      readonly kind: 'unknown'
+      /** The host's live note, which must be retired with the launch. */
+      readonly token?: string
+    }
+  | {
+      readonly kind: 'gone'
+      readonly incarnationId: PtyIncarnationId | null
+      /** A fresh process whose launch main never held: its agent may still be starting. */
+      readonly unproven?: true
+    }
   | {
       readonly kind: 'held'
       readonly incarnationId: PtyIncarnationId | null
@@ -88,7 +97,7 @@ export function recordFreshLaunch(pty: PtyLaunchFacts, launch: Partial<HeldLaunc
           config,
           startedAt: Date.now()
         }
-      : { kind: 'gone', incarnationId: pty.incarnationId }
+      : { kind: 'gone', incarnationId: pty.incarnationId, unproven: true }
 }
 
 /** A finished command or confirmed exit; sticky for this process until a fresh launch. */
@@ -98,6 +107,14 @@ export function retireLaunch(
 ): void {
   pty.launchEvidence = { kind: 'gone', incarnationId }
   pty.launchConfig = null
+}
+
+/** Main or the host proved this process's launch over, not merely that it was never held. */
+export function isLaunchFinished(pty: PtyLaunchFacts): boolean {
+  const evidence = pty.launchEvidence
+  return (
+    evidence?.kind === 'gone' && !evidence.unproven && evidence.incarnationId === pty.incarnationId
+  )
 }
 
 /** Learning the first id of the same process binds its evidence; a new process can't still run its
@@ -120,22 +137,21 @@ export function retireReplacedLaunch(pty: PtyLaunchFacts, next: PtyIncarnationId
 }
 
 /** A reattach to process `incarnationId` can't revive or replace what main proved about it. Else a
- *  retired note proves the launch gone; anything else is unknown, returned when a foreground check
- *  of the note may settle it. */
+ *  retired note proves the launch gone; anything else is unknown. Returns whether the host's note
+ *  leaves who runs there now to a foreground check. */
 export function recordReattachedLaunch(
   pty: PtyLaunchFacts,
   incarnationId: PtyIncarnationId | undefined,
   note: DaemonLaunchNote | null | undefined
-): LaunchEvidence | null {
+): boolean {
   const current = pty.launchEvidence
   if (current && current.kind !== 'unknown' && current.incarnationId === (incarnationId ?? null)) {
-    return null
+    return false
   }
   if (note === null && incarnationId) {
     retireLaunch(pty, incarnationId)
-    return null
+    return true
   }
-  const pending: LaunchEvidence = { kind: 'unknown' }
-  pty.launchEvidence = pending
-  return note && incarnationId ? pending : null
+  pty.launchEvidence = { kind: 'unknown', token: note?.launchToken }
+  return Boolean(note && incarnationId)
 }

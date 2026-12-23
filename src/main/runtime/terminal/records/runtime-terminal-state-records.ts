@@ -162,6 +162,10 @@ export type RuntimePtyWorktreeRecord = RuntimeTerminalTailState & {
   launchCommandAgent: TuiAgent | null
   agentSessionOwners: AgentSessionOwnerBinding[]
   foregroundAgent: TerminalAgent | null
+  /** Reads that named a foreground agent, repeats included: a shell read begun before the latest is stale. */
+  foregroundAgentSightings?: number
+  /** Reads begun to learn whether the launch ended: only the latest one's shell counts. */
+  launchForegroundReads?: number
   readonly connected: boolean
   disconnectedAt: number | null
   lastExitCode: number | null
