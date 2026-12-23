@@ -212,6 +212,8 @@ Opening the menu sends nothing. Choosing the command in the row's **…** or rig
 passes `{ sessionHistory: { hostId: 'local', agent, sessionId, workspaceId, chatId? } }`.
 See `SessionHistorySelection` in `orca/worker`. The row's `sessionId` can repeat across accounts
 or fall back to the Orca journal ID. Keep the `chatId` when the local journal identifies the native owner.
+For a Pi journal backed by a transcript path, the selection uses an opaque ID derived from
+the full native handle. Moving the transcript can change that ID.
 Provider transcripts may share IDs across accounts. An inferred owner alone supplies neither a
 chat ID nor its workspace to the plugin.
 The workspace ID matches `workspace.list` or is `null` if unknown, ambiguous or path-based.

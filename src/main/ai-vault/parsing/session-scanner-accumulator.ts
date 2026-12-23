@@ -1,5 +1,4 @@
 import { basename, extname } from 'node:path'
-import { sessionIdFromFileStem } from '../../../shared/ai-vault/scanning/session-file-id'
 import { generatedSessionTitle } from '../../../shared/ai-vault/contracts/ai-vault-session-title'
 import type {
   AiVaultAgent,
@@ -236,5 +235,7 @@ export function sortSessionsByRecency(sessions: Iterable<AiVaultSession>): AiVau
 }
 
 export function sessionIdFromFileName(filePath: string): string {
-  return sessionIdFromFileStem(basename(filePath, extname(filePath)))
+  const fileName = basename(filePath, extname(filePath))
+  const match = fileName.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i)
+  return match?.[0] ?? fileName
 }

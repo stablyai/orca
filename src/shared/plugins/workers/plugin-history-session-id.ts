@@ -1,11 +1,9 @@
-import { sessionIdFromFileStem } from '../../ai-vault/scanning/session-file-id'
+import { sha256 } from '@noble/hashes/sha256'
+import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils'
 import { isOrcaJournalSessionPath } from '../../ai-vault/session-display/orca-journal-session-path'
-import {
-  getRuntimePathBasename,
-  isRuntimePathAbsolute
-} from '../../file-access/cross-platform-path'
+import { isRuntimePathAbsolute } from '../../file-access/cross-platform-path'
 
-// A Pi journal keeps the full adopted path for native ownership. Only the plugin sees the file ID.
+// Pi adopts an absolute transcript path. Its basename can repeat across accounts.
 export function pluginHistorySessionId(
   row: { agent: string; sessionId: string },
   filePath: string
@@ -14,7 +12,5 @@ export function pluginHistorySessionId(
   if (agent !== 'pi' || !isRuntimePathAbsolute(sessionId) || !isOrcaJournalSessionPath(filePath)) {
     return sessionId
   }
-  const name = getRuntimePathBasename(sessionId)
-  const dot = name.lastIndexOf('.')
-  return sessionIdFromFileStem(dot > 0 ? name.slice(0, dot) : name)
+  return bytesToHex(sha256(utf8ToBytes(JSON.stringify([agent, sessionId]))))
 }
