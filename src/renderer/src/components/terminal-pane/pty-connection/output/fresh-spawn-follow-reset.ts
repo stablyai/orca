@@ -5,7 +5,7 @@ import {
   POST_REPLAY_DEAD_TUI_RESET,
   POST_REPLAY_MODE_RESET,
   POST_REPLAY_REATTACH_RESET,
-  POST_REPLAY_REATTACH_RESET_KEEP_MOUSE,
+  POST_REPLAY_LIVE_TUI_RESET,
   buildKittyKeyboardRestore
 } from '../../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 import { buildFreshShellViewportSequence } from '../../../../../../shared/terminal/viewport/terminal-fresh-shell-viewport'
@@ -167,9 +167,9 @@ export function bindFreshSpawnFollowReset(session: ConnectPanePtySession): void 
     if (session.shouldPreserveAgentReattachModes(imageTitle)) {
       return buildPostReplayLiveAgentReattachReset(payload)
     }
-    // Alt-screen panes can be live unrecognized TUIs; preserve mouse modes the replay restored (#8291).
+    // Alt-screen panes can be live unrecognized TUIs; keep the mouse and focus modes the replay restored (#8291).
     return (isAlternateScreen ?? session.kittyKeyboardModes.isAlternateScreen)
-      ? POST_REPLAY_REATTACH_RESET_KEEP_MOUSE
+      ? POST_REPLAY_LIVE_TUI_RESET
       : POST_REPLAY_REATTACH_RESET
   }
 

@@ -42,7 +42,10 @@ function repeatsLiveRun(
   ) {
     return false
   }
-  if (describeNativeChatActiveTurnLabel({ ...line, waitingFor: null }).source !== 'activity') {
+  // The run's spinner already says the turn is working: a bare "Working…" or the step it names would
+  // only add a second spinner under it.
+  const label = describeNativeChatActiveTurnLabel({ ...line, waitingFor: null })
+  if (label.source !== 'activity' && !(label.source === 'status' && label.key === 'working')) {
     return false
   }
   const header = nativeChatToolRunHeader(splitNativeChatBlocks(run.blocks).tools, {

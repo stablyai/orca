@@ -4,7 +4,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as gitExec from '../command-runner/git-exec-file'
-import { invalidateGitUpstreamStatusReads } from '../source-control/upstream/upstream'
+import {
+  getUpstreamStatus,
+  invalidateGitUpstreamStatusReads
+} from '../source-control/upstream/upstream'
+import { hasUpstreamPatchIdCollision } from '../../../shared/git/remotes/git-upstream-status'
 import { gitFastForward, gitPull } from './remote'
 
 let root = ''
@@ -209,5 +213,78 @@ describe('gitPull patch-id collision safety against real git', () => {
     expect(git(work, ['rev-parse', '--verify', 'MERGE_HEAD'])).toBe(
       git(other, ['rev-parse', 'HEAD'])
     )
+  })
+
+  it('reports twins as pushing to the upstream only when git push would land there', async () => {
+    const other = cloneTopic()
+    await commitFile(other, 'file.txt', 'name = "A B"\n', 'remote A B')
+    git(other, ['push', '-q', 'origin', 'topic'])
+    await commitFile(work, 'file.txt', 'name = "AB"\n', 'local AB')
+    git(work, ['fetch', '-q', 'origin'])
+
+    const same = await getUpstreamStatus(work, undefined, { divergedProbeMode: 'exact' })
+    expect(same).toMatchObject({ hasPatchIdCollision: true, pushesToUpstream: true })
+
+    git(work, ['remote', 'add', 'fork', remote])
+    git(work, ['config', 'branch.topic.pushRemote', 'fork'])
+    invalidateGitUpstreamStatusReads()
+    const fork = await getUpstreamStatus(work, undefined, { divergedProbeMode: 'exact' })
+    expect(fork.hasPatchIdCollision).toBe(true)
+    expect(fork.pushesToUpstream).toBeUndefined()
+
+    // A recorded base on the upstream makes plain Push refuse, so Force Push alone is not offered either.
+    git(work, ['config', '--unset', 'branch.topic.pushRemote'])
+    git(work, ['config', 'branch.topic.base', 'origin/topic'])
+    invalidateGitUpstreamStatusReads()
+    const refused = await getUpstreamStatus(work, undefined, { divergedProbeMode: 'exact' })
+    expect(refused.hasPatchIdCollision).toBe(true)
+    expect(refused.pushesToUpstream).toBeUndefined()
+  })
+
+  it('honors pull.ff=only across pull.rebase modes instead of merging twins', async () => {
+    const other = cloneTopic()
+    await commitFile(other, 'file.txt', 'name = "A B"\n', 'remote A B')
+    git(other, ['push', '-q', 'origin', 'topic'])
+    await commitFile(work, 'file.txt', 'name = "AB"\n', 'local AB')
+    const localHead = git(work, ['rev-parse', 'HEAD'])
+    git(work, ['fetch', '-q'])
+    const exact = { divergedProbeMode: 'exact' as const }
+    expect(hasUpstreamPatchIdCollision(await getUpstreamStatus(work, undefined, exact))).toBe(true)
+    git(work, ['config', 'pull.ff', 'only'])
+    expect((await getUpstreamStatus(work, undefined, exact)).pullFastForwardOnly).toBe(true)
+
+    const setups = [
+      () => {},
+      () => git(work, ['config', 'pull.rebase', 'true']),
+      () => {
+        git(work, ['config', 'pull.rebase', 'false'])
+        git(work, ['config', 'branch.topic.rebase', 'true'])
+      }
+    ]
+    for (const setup of setups) {
+      setup()
+      await expect(gitPull(work)).rejects.toThrow('Not possible to fast-forward')
+      expect(git(work, ['rev-parse', 'HEAD'])).toBe(localHead)
+      expect(() => git(work, ['rev-parse', '--verify', 'MERGE_HEAD'])).toThrow()
+    }
+
+    // Behind-only pull still fast-forwards under pull.ff=only + rebase.
+    git(work, ['reset', '--hard', 'HEAD~1'])
+    await gitPull(work)
+    expect(git(work, ['rev-parse', 'HEAD'])).toBe(git(other, ['rev-parse', 'HEAD']))
+  })
+
+  it('keeps rebase.autoStash for a behind-only pull under pull.ff=only', async () => {
+    git(work, ['config', 'pull.ff', 'only'])
+    git(work, ['config', 'pull.rebase', 'true'])
+    git(work, ['config', 'rebase.autoStash', 'true'])
+    const other = cloneTopic()
+    await commitFile(other, 'file.txt', 'base\nremote\n', 'remote edit')
+    git(other, ['push', '-q', 'origin', 'topic'])
+    await writeFile(join(work, 'file.txt'), 'local\nbase\n')
+
+    await gitPull(work)
+    expect(git(work, ['rev-parse', 'HEAD'])).toBe(git(other, ['rev-parse', 'HEAD']))
+    expect(await readFile(join(work, 'file.txt'), 'utf8')).toBe('local\nbase\nremote\n')
   })
 })

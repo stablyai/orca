@@ -31,7 +31,7 @@ import {
   mergeFetchedFolderWorkspaceCatalog
 } from './folder-workspace-catalog'
 import { reuseEqualRecordMap } from '../../lib/catalog-reconciliation/catalog-record-reconciliation'
-import { getFolderWorkspaceUpdateCoordinator } from './folder-workspace-mutations'
+import { getFolderWorkspaceUpdateCoordinator } from './folder-workspace-update-coordinator'
 
 export function createFolderWorkspaceCatalogActions(
   set: Parameters<StateCreator<AppState>>[0],

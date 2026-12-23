@@ -48,15 +48,24 @@ export function createNearMissMatcher<T>(
   terms: readonly (readonly [key: string, term: T])[],
   languages: readonly string[] | undefined
 ): NearMissMatcher<T> | null {
+  if (languages && !languages.includes('en')) {
+    return null
+  }
   const bySound = new Map<string, NearMissTerm<T>[]>()
   for (const [key, term] of terms) {
     if (key.length >= MIN_TERM_KEY_LENGTH && LATIN_LETTERS_RE.test(key)) {
       const sound = soundKey(key)
       const consonants = sound.replaceAll('a', '').length
-      bySound.set(sound, [...(bySound.get(sound) ?? []), { key, consonants, term }])
+      const bucket = bySound.get(sound)
+      const candidate = { key, consonants, term }
+      if (bucket) {
+        bucket.push(candidate)
+      } else {
+        bySound.set(sound, [candidate])
+      }
     }
   }
-  if (bySound.size === 0 || (languages && !languages.includes('en'))) {
+  if (bySound.size === 0) {
     return null
   }
   loadCommonWords()
@@ -85,9 +94,27 @@ export function createNearMissMatcher<T>(
     return best?.term
   }
   return (keys) => {
-    const isCommon = isCommonWord
-    const found = isCommon ? keys.map((key) => match(key, isCommon)) : []
-    if (!isCommon || !found.some(Boolean)) {
+    const lookup = isCommonWord
+    if (!lookup) {
+      return null
+    }
+    const common = new Map<string, boolean>()
+    const isCommon = (key: string): boolean => {
+      let found = common.get(key)
+      if (found === undefined) {
+        found = lookup(key)
+        common.set(key, found)
+      }
+      return found
+    }
+    const seen = new Map<string, T | undefined>()
+    const found = keys.map((key) => {
+      if (!seen.has(key)) {
+        seen.set(key, match(key, isCommon))
+      }
+      return seen.get(key)
+    })
+    if (!found.some(Boolean)) {
       return null
     }
     // A bilingual model ("zh-en") may have heard either language, so only an English-only one skips the check.
@@ -96,8 +123,16 @@ export function createNearMissMatcher<T>(
     }
     // Short words ("I", "a") and the misheard words say little about the language; two thirds of the rest must
     // be English, since other languages share a few words with it ("den", "part").
-    const rest = keys.filter((key, index) => key.length > 2 && !found[index])
-    const english = rest.filter(isCommon).length
-    return rest.length > 0 && english * 3 >= rest.length * 2 ? found : null
+    let rest = 0
+    let english = 0
+    for (let i = 0; i < keys.length; i++) {
+      if (keys[i].length > 2 && !found[i]) {
+        rest++
+        if (isCommon(keys[i])) {
+          english++
+        }
+      }
+    }
+    return rest > 0 && english * 3 >= rest * 2 ? found : null
   }
 }

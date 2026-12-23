@@ -39,6 +39,7 @@ export type WorktreeStartupReadinessHost = {
 
 export type StartupFollowupPromptOptions = {
   signal?: AbortSignal
+  manualContinuation?: { unconfirmed: () => void }
   agentLaunch?: boolean
   terminalCreation?: TerminalReadinessCreation
   assertBeforePromptWrite?: () => void
@@ -52,7 +53,7 @@ export async function deliverStartupFollowupPrompt(
   { agent, prompt, beforePaste }: WorktreeStartupFollowup,
   options: StartupFollowupPromptOptions = {}
 ): Promise<boolean> {
-  const { signal, assertBeforePromptWrite } = options
+  const { signal, assertBeforePromptWrite, manualContinuation } = options
   try {
     assertAgentPromptRequestActive(signal)
     const ptyId = host.getPtyId(handle)
@@ -66,7 +67,8 @@ export async function deliverStartupFollowupPrompt(
       }
       const write = (id: string, data: string) => host.write(id, data, 'launch')
       // WSL and SSH-to-Windows cannot prove a lone shell either: keep their typed follow-up; agent.launch refused there.
-      if (!options.agentLaunch && runtime.launchedAgentHostProvesShellAlone?.(ptyId) !== true) {
+      const typed = !options.agentLaunch && !manualContinuation
+      if (typed && runtime.launchedAgentHostProvesShellAlone?.(ptyId) !== true) {
         await writePrePastePrefix({
           beforePaste,
           ptyId,
@@ -85,6 +87,7 @@ export async function deliverStartupFollowupPrompt(
       handle,
       agent,
       freshLaunch: true,
+      manualContinuation,
       terminalCreation: options.terminalCreation,
       text: prompt,
       unprovableHost: 'write-if-shell-provable',

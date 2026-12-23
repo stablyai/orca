@@ -9,7 +9,7 @@ export function getCodexHistorySharingTitle(t: Translate = translate): string {
 export function getCodexHistorySharingDescription(t: Translate = translate): string {
   return t(
     'settings.agents.codexHistorySharing.description',
-    "Lets each Codex account, and your own ~/.codex, resume conversations started on the others. Turn off to keep every account's history separate. Turning it off removes nothing already shared."
+    'Resume chats across Codex accounts, including ~/.codex. Turning this off leaves shared history intact.'
   )
 }
 
