@@ -45,6 +45,8 @@ export type MobileNativeChatSendOutcome = 'accepted' | 'rejected' | 'unknown' | 
 /** How one send goes: `alternate` does the other thing than the host's follow-up setting; `goal` sends the draft as the chat's goal objective. */
 export type MobileNativeChatSendIntent = {
   alternate?: true
+  /** Interrupt the running step and send immediately (`priority: 'now'`). */
+  interrupt?: true
   goal?: true
   /** Words as typed, never read as a command (an approval's reply). */
   message?: true

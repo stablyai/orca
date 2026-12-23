@@ -31,7 +31,7 @@ export async function sendMobileStructuredAgentSessionMessage(input: {
   /** Sent only when the host advertises `agent-session.send-skills.v1`. */
   skills?: readonly AgentJournalSkillRef[]
   /** Sent only when the host advertises `agent-session.queued-messages.v2`. */
-  delivery?: 'queue-if-active'
+  delivery?: 'queue-if-active' | 'interrupt'
   /** Sent only when the host advertises `agent-session.send-selection.v1`. */
   selection?: Readonly<Record<string, string>>
   /** Sent only when the host advertises `agent-session.send-options.v1`. */

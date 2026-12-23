@@ -36,6 +36,13 @@ export function structuredAgentSteerInterrupts(
   return (reported ?? record?.capabilities.steering) === 'queue'
 }
 
+/** Whether the agent supports explicit interrupt-priority steers (`priority: 'now'`). */
+export function structuredAgentInterruptSteers(
+  record: AgentSessionRegisteredAgent | undefined
+): boolean {
+  return record?.capabilities.interruptSteers === true
+}
+
 /** The agent's record as the chat's host listed it; undefined until (or unless) it has. */
 export function useHostStructuredAgent(
   target: RuntimeClientTarget,

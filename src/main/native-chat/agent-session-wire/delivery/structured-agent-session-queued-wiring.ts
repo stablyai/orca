@@ -29,6 +29,7 @@ import {
   providerRelayRunLiveness
 } from '../../../provider-relay/app-provider-relays'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { interruptCardWaiting } from './structured-agent-session-interrupt-priority'
 
 /** Read host context lazily during field initialization; session touch renews idle activity. */
 export function wireStructuredAgentSessionQueuedMessages(
@@ -77,7 +78,9 @@ export function wireStructuredAgentSessionQueuedMessages(
           !record ||
           (ctx.deps.adapter.steeringMode?.(sessionId) ??
             ctx.deps.agents.capabilities(record.provider)?.steering) !== 'queue',
-        ...(ctx.deps.adapter.takesSendNow?.(sessionId) ? { takesSendNow: true as const } : {}),
+        ...((await interruptCardWaiting(journal)) || ctx.deps.adapter.takesSendNow?.(sessionId)
+          ? { takesSendNow: true as const }
+          : {}),
         ...(queueBoundary ? { queueBoundary } : {}),
         ...(record ? { provider: record.provider } : {}),
         ...(record?.providerSwitchedAtFence !== undefined

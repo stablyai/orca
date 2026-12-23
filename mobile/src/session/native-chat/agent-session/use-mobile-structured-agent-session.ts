@@ -53,6 +53,7 @@ import { useMobileStructuredTranscript } from '../transcript/ingestion/use-mobil
 import { useMobileStructuredMcpPanel } from '../mcp/use-mobile-structured-mcp-panel'
 import { useMobileStructuredAgentRewind } from './use-mobile-structured-agent-rewind'
 import { useMobileNativeChatUsageLimit } from '../status/use-mobile-native-chat-usage-limit'
+import { useMobileSendFollowUp } from './use-mobile-send-follow-up'
 
 export function useMobileStructuredAgentSession(
   args: MobileStructuredAgentSessionArgs
@@ -232,6 +233,7 @@ export function useMobileStructuredAgentSession(
     mutate
   })
   const requestCancel = useMobileStructuredRequestCancel(common)
+  const sendFollowUp = useMobileSendFollowUp(client, online, agent, turnIndicator.sendFollowUp)
 
   return {
     ...optionFields,
@@ -256,7 +258,7 @@ export function useMobileStructuredAgentSession(
     },
     isWorking: busy,
     canStop,
-    sendFollowUp: turnIndicator.sendFollowUp ?? null,
+    sendFollowUp,
     turnId,
     turnIndicator,
     ...timing,

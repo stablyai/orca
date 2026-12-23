@@ -33,7 +33,11 @@ export function structuredAgentSessionSendQueues(
 
 export function structuredAgentSessionQueueRequest(
   queue: StructuredAgentSessionQueueDelivery,
-  alternate?: boolean
-): 'queue-if-active' | undefined {
+  alternate?: boolean,
+  interrupt?: boolean
+): 'queue-if-active' | 'interrupt' | undefined {
+  if (interrupt) {
+    return 'interrupt'
+  }
   return structuredAgentSessionSendQueues(queue, alternate) ? 'queue-if-active' : undefined
 }

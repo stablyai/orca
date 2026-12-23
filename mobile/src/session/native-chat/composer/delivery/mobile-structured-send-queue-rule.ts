@@ -41,7 +41,7 @@ export function resolveMobileStructuredSendControl(args: {
   queueCapable: boolean
   queueFollowUps: boolean
   state: Pick<StructuredAgentSessionState, 'items' | 'currentRequests' | 'queuedMessages'>
-  alternate?: boolean
+  intent?: { alternate?: boolean; interrupt?: boolean }
   isWorking: boolean
   stopping: boolean
   isOrdinaryComposerSend: boolean
@@ -65,9 +65,14 @@ export function resolveMobileStructuredSendControl(args: {
     targetSelection?.agent,
     agent ?? undefined
   )
-  const requested = mobileStructuredSendQueues(queueCapable, queueFollowUps, state, args)
-    ? ('queue-if-active' as const)
-    : undefined
+  const requested = args.intent?.interrupt
+    ? ('interrupt' as const)
+    : mobileStructuredSendQueues(queueCapable, queueFollowUps, state, {
+          ...args,
+          alternate: args.intent?.alternate
+        })
+      ? ('queue-if-active' as const)
+      : undefined
   return {
     ...structuredAgentSessionSendWire({
       requested,

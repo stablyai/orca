@@ -43,6 +43,7 @@ import type {
   AgentSessionTurnContext,
   TurnOutcome
 } from '../operations/structured-agent-session-turns'
+import { carryInterruptPriority } from './structured-agent-session-interrupt-priority'
 
 function invalid(message: string): {
   ok: false
@@ -161,12 +162,11 @@ export async function sendQueuedStructuredAgentMessage(
           value: { clientMessageId: operationId, queued: queuedReceipt(prepared.card) }
         }
       }
-      const submissionId = operationId
       try {
         const owed = admitQueuedMessage(context.deps, ctx.sessionId, messageId, row.body)
         await ctx.journal.appendSubmission(
           {
-            clientMessageId: submissionId,
+            clientMessageId: operationId,
             origin: 'client',
             payloadFingerprint: row.fingerprint,
             body: row.body,
@@ -178,6 +178,7 @@ export async function sendQueuedStructuredAgentMessage(
           { messageId, expect: row.state, ...(owed && { owed }) },
           ctx.operationReceipt
         )
+        carryInterruptPriority(ctx.journal, messageId, operationId)
       } catch (error) {
         if (error instanceof QueuedMessageNotConsumableError) {
           return invalid('The queued message changed underneath this Send; try again.')
@@ -208,11 +209,11 @@ export async function sendQueuedStructuredAgentMessage(
         }
         throw error
       }
-      const submission = await ctx.journal.reads.submission(submissionId)
+      const submission = await ctx.journal.reads.submission(operationId)
       if (!submission) {
         throw new Error('agent_session_submission_lost')
       }
-      return { ok: true, value: { clientMessageId: submissionId, submission } }
+      return { ok: true, value: { clientMessageId: operationId, submission } }
     },
     // Replay the receipt’s original handoff, never the card’s newer handoff.
     replay: async (ctx, _outcome, receipt) => {

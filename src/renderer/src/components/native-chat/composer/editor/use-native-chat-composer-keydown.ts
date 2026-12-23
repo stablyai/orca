@@ -43,12 +43,14 @@ export type UseNativeChatComposerKeyDownArgs = {
   /** Unset while Escape may not stop the turn; the Stop button still does. */
   interrupt: (() => void) | undefined
   send: (intent?: NativeChatComposerSendIntent) => void
-  /** Cmd/Ctrl+Shift+Enter steers the head queued card, whatever the composer holds. */
+  /** Cmd/Ctrl+Shift+Enter steers the head queued card, unless a typed draft can interrupt. */
   steerHead?: (() => boolean) | undefined
   /** Cmd/Ctrl+Enter on an empty composer sends the head card now: in either follow-up mode, or when no turn runs (a stopped, paused queue). */
   chordSteersHead?: boolean
   /** What Cmd/Ctrl+Enter does for a typed draft, when it differs from plain Enter. */
   alternateSend?: NativeChatFollowUpBehavior | undefined
+  /** Cmd/Ctrl+Shift+Enter sends a typed draft as Interrupt & send. */
+  chordInterrupts?: boolean
   /** Shared hold tracker from the chord preview hook. */
   chordHold?: NativeChatSteerChordHold
   setActiveSuggestion: Dispatch<SetStateAction<number>>
@@ -75,6 +77,7 @@ export function useNativeChatComposerKeyDown({
   steerHead,
   chordSteersHead = false,
   alternateSend,
+  chordInterrupts = false,
   chordHold,
   setActiveSuggestion,
   setDraft,
@@ -168,7 +171,12 @@ export function useNativeChatComposerKeyDown({
       if (modified && event.shiftKey) {
         event.preventDefault()
         // A held chord would otherwise steer each card that becomes the head.
-        if (!event.repeat) {
+        if (event.repeat) {
+          return
+        }
+        if (chordInterrupts && (draft.trim() !== '' || hasAttachments)) {
+          send({ interrupt: true })
+        } else {
           steerHead?.()
         }
         return
@@ -239,6 +247,7 @@ export function useNativeChatComposerKeyDown({
       send,
       steerHead,
       chordSteersHead,
+      chordInterrupts,
       alternateSend,
       chordHold,
       setActiveSuggestion,

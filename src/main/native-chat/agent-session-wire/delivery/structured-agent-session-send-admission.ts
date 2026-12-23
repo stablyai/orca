@@ -25,6 +25,7 @@ import {
   type TurnOutcome,
   agentSessionAdmissionWriteRefusal
 } from '../operations/structured-agent-session-turns'
+import { markInterruptPriority } from './structured-agent-session-interrupt-priority'
 import { captureStructuredExecutionOptions } from '../options/structured-agent-session-execution-options'
 import { codexSteerNeedsNewTurn } from '../options/structured-agent-session-message-options'
 import { queuedCardTurnOptions } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
@@ -35,16 +36,12 @@ import {
   resolveAdmittedTargetSelection
 } from '../operations/structured-agent-session-target-selection'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
-import {
-  compactionAdmissionBlocked,
-  type ConversationCommandAdmissionContext
-} from '../operations/structured-conversation-command-admission'
 
 export type StructuredSendAdmissionParams = {
   envelope: { clientOperationId: string; expectedRuntimeFence?: number | null }
   body: AgentJournalMessageItem
   steerIntoTurnItemId?: string
-  delivery?: 'queue-if-active'
+  delivery?: 'queue-if-active' | 'interrupt'
   queuedImageCards?: boolean
   options?: Readonly<Record<string, string>>
   selection?: Readonly<Record<string, string>>
@@ -71,7 +68,7 @@ export type StructuredSendHostParams = Pick<
   | 'failedTurnContinuationOfTurnItemId'
 >
 
-type SendContext = Pick<
+export type SendContext = Pick<
   AgentSessionTurnContext,
   | 'resolvedBy'
   | 'sessionId'
@@ -184,9 +181,11 @@ export async function admitStructuredAgentSessionSend(
     currentAgent: record?.provider
   })
   const host = { store: context.deps.store, sessions: context.sessions }
+  const interruptPriority = requested === 'interrupt'
+  const steerRequested = interruptPriority ? 'steer' : requested
   // The drain judges this card by its turn options: a same-agent pick's own win over the captured ones.
   const deliveryMode =
-    requested === 'steer' &&
+    steerRequested === 'steer' &&
     record?.provider === 'codex' &&
     (await codexSteerNeedsNewTurn(
       record,
@@ -200,7 +199,7 @@ export async function admitStructuredAgentSessionSend(
       context.deps.adapter
     ))
       ? 'queue'
-      : requested
+      : steerRequested
   let refused: { error: unknown } | undefined
   try {
     const commit = await ctx.journal.write(
@@ -272,6 +271,9 @@ export async function admitStructuredAgentSessionSend(
     if (result.kind !== 'admitted') {
       throw new Error('send admission left mail custody unanswered')
     }
+    if (interruptPriority && deliveryMode === 'steer') {
+      markInterruptPriority(ctx.journal, params.envelope.clientOperationId)
+    }
     return { ok: true as const, value: result.value }
   } catch (error) {
     if (refused) {
@@ -288,19 +290,4 @@ export function maybeQueueStructuredAgentSessionSend(
   params: StructuredSendAdmissionParams
 ) {
   return admitStructuredAgentSessionSend(context, ctx, params, true)
-}
-
-/** A command runs now only past the composer's command gate; behind work it queues as a card. */
-export async function admitStructuredAgentSessionCommandSend(
-  context: StructuredAgentSessionMutationContext,
-  ctx: SendContext & ConversationCommandAdmissionContext,
-  params: StructuredSendAdmissionParams
-): Promise<TurnOutcome<AgentSessionSendResult>> {
-  const queued = await maybeQueueStructuredAgentSessionSend(context, ctx, params)
-  if (queued) {
-    return queued
-  }
-  const record = context.deps.store.getRecord(ctx.sessionId)
-  const refusal = record && (await compactionAdmissionBlocked(context, ctx, record))
-  return refusal ? { ok: false, refusal } : admitStructuredAgentSessionSend(context, ctx, params)
 }

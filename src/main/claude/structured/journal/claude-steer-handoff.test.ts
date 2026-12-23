@@ -32,6 +32,7 @@ function sentUuid(message: Record<string, unknown> | undefined): string {
 function openHarness(options?: { holdInterrupt?: boolean }) {
   let handlers: ClaudeStreamJsonConnectionHandlers = {}
   const sent: Record<string, unknown>[] = []
+  const backgrounded: string[] = []
   const writes: { identity: AgentJournalItemIdentity; body: AgentJournalItemBody }[] = []
   const itemsById = new Map<string, AgentJournalItemBody>()
   const lateSettlements: ({ sessionId: string } & ClaudeLateDispatchOutcome)[] = []
@@ -83,7 +84,10 @@ function openHarness(options?: { holdInterrupt?: boolean }) {
         setPermissionMode: async () => {},
         applyFlagSettings: async () => {},
         stopTask: async () => {},
-        backgroundTask: async () => false,
+        backgroundTask: async (toolUseId) => {
+          backgrounded.push(toolUseId)
+          return true
+        },
         supportedModels: async () => [],
         mcpServerStatus: async () => [],
         initializationResult: async () => ({
@@ -221,6 +225,7 @@ function openHarness(options?: { holdInterrupt?: boolean }) {
   return {
     adapter,
     sent,
+    backgrounded,
     emit,
     startSession,
     openFirstTurn,
@@ -250,7 +255,7 @@ describe('Claude steer handoff when a steer aborts before assistant output', () 
       })
     ).resolves.toMatchObject({ state: 'admitted' })
     const steerUuid = sentUuid(h.sent[1])
-    expect(h.sent[1]).toMatchObject({ uuid: steerUuid, priority: 'now' })
+    expect(h.sent[1]).toMatchObject({ uuid: steerUuid, priority: 'next' })
 
     // Captured Trial 1 frames: steer aborts streaming before any assistant message is written.
     h.emit(11_980, {
@@ -609,7 +614,7 @@ describe('Claude steer during automatic compaction', () => {
     ).toMatchObject({ answeredInTurn: { via: 'steer' } })
   })
 
-  it('steers with now again once Claude reports the compaction over', async () => {
+  it('steers with next after compaction ends', async () => {
     const h = openHarness()
     await h.startSession()
     await h.openFirstTurn()
@@ -624,31 +629,30 @@ describe('Claude steer during automatic compaction', () => {
     })
 
     await steer(h, 'client-2', 'also say BANANA')
-    expect(h.sent[1]).toMatchObject({ priority: 'now' })
+    expect(h.sent[1]).toMatchObject({ priority: 'next' })
   })
 
-  it('steers with now on a CLI that holds a next message until the step after compaction', async () => {
+  it('steers with next during compaction on an older CLI', async () => {
     const h = openHarness()
     await h.startSession()
-    // Captured from claude 2.1.337: a `next` sent while compacting waits for that step's tools.
     await h.openFirstTurn('2.1.337')
     h.emit(11_910, { type: 'system', subtype: 'status', status: 'compacting', uuid: 'cs-1' })
 
     await steer(h, 'client-2', 'also say BANANA')
-    expect(h.sent[1]).toMatchObject({ priority: 'now' })
+    expect(h.sent[1]).toMatchObject({ priority: 'next' })
   })
 
-  it('steers with now when Claude names no CLI version', async () => {
+  it('steers with next when Claude names no CLI version', async () => {
     const h = openHarness()
     await h.startSession()
     await h.openFirstTurn(null)
     h.emit(11_910, { type: 'system', subtype: 'status', status: 'compacting', uuid: 'cs-1' })
 
     await steer(h, 'client-2', 'also say BANANA')
-    expect(h.sent[1]).toMatchObject({ priority: 'now' })
+    expect(h.sent[1]).toMatchObject({ priority: 'next' })
   })
 
-  it('steers with now while only a subagent compacts', async () => {
+  it('steers with next while only a subagent compacts', async () => {
     const h = openHarness()
     await h.startSession()
     await h.openFirstTurn()
@@ -661,7 +665,7 @@ describe('Claude steer during automatic compaction', () => {
     })
 
     await steer(h, 'client-2', 'also say BANANA')
-    expect(h.sent[1]).toMatchObject({ priority: 'now' })
+    expect(h.sent[1]).toMatchObject({ priority: 'next' })
   })
 
   it.each([
@@ -673,5 +677,40 @@ describe('Claude steer during automatic compaction', () => {
     expect(session.compacting).toBe(true)
     observeClaudeCompaction(session, frame)
     expect(session.compacting).toBe(false)
+  })
+})
+
+describe('Claude Interrupt & send', () => {
+  const send = (h: ReturnType<typeof openHarness>, id: string, interruptPriority?: true) =>
+    h.adapter.dispatch({
+      sessionId: 'chat-1',
+      clientMessageId: id,
+      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'stop that' }] },
+      fence: 1,
+      ...(interruptPriority ? { interruptPriority } : {})
+    })
+
+  it('moves foreground work aside only for an interrupt, and never aborts compaction', async () => {
+    const h = openHarness()
+    await h.startSession()
+    await h.openFirstTurn()
+    h.emit(11_900, {
+      type: 'system',
+      subtype: 'task_started',
+      task_id: 'task-1',
+      tool_use_id: 'toolu_1',
+      description: 'sleep 90',
+      task_type: 'local_bash',
+      uuid: 'task-start-1'
+    })
+
+    await send(h, 'client-2')
+    expect(h.backgrounded).toEqual([])
+    await send(h, 'client-3', true)
+    expect(h.backgrounded).toEqual(['toolu_1'])
+    h.emit(11_910, { type: 'system', subtype: 'status', status: 'compacting', uuid: 'cs-1' })
+    await send(h, 'client-4', true)
+
+    expect(h.sent.slice(1).map((message) => message.priority)).toEqual(['next', 'now', 'next'])
   })
 })

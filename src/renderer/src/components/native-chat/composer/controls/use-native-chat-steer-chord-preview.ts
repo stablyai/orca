@@ -14,12 +14,13 @@ export function useNativeChatSteerChordPreview(
     alternateSend?: NativeChatFollowUpBehavior
     hasDraft: boolean
     chordSteersHead: boolean
+    chordInterrupts?: boolean
   },
   steerHead: (() => boolean) | undefined,
   send: (intent?: NativeChatComposerSendIntent) => void,
   pickerOpen: boolean
 ) {
-  return useSteerChordPreview(
+  const preview = useSteerChordPreview(
     root,
     sendState,
     steerHead,
@@ -27,4 +28,7 @@ export function useNativeChatSteerChordPreview(
     pickerOpen,
     isMacPlatform() ? 'Meta' : 'Control'
   )
+  const { chordSteersHead, alternateSend, chordInterrupts } = sendState
+  const keyDownArgs = { chordHold: preview.hold, chordSteersHead, alternateSend, chordInterrupts }
+  return { ...preview, keyDownArgs }
 }

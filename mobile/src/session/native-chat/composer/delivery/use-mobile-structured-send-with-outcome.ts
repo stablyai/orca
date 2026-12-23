@@ -260,7 +260,7 @@ export function useMobileStructuredSendWithOutcome(args: {
         ...a,
         switchCapable,
         state: stateRef.current,
-        alternate: intent?.alternate,
+        intent,
         isWorking: mobileStructuredAgentSessionWorking(stateRef.current) || queueSendsNext,
         isOrdinaryComposerSend: !intent?.usageLimitContinuationOfTurnItemId && !intent?.message,
         pinActiveAgent: Boolean(intent?.message),

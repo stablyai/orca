@@ -7,7 +7,6 @@ import { agentSessionFailureFact } from '../../../../../shared/agent-session/fai
 import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
 import { computeAgentSessionPayloadFingerprint } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 import type { AgentJournalSubmission } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionQueuePause } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import type { AgentSessionExecutionLocation } from '../../../../../shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionMessagePayload } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
@@ -29,6 +28,7 @@ import {
 import { closeTestJournalHostDatabase } from '../../../agent-session-journal/store-lifecycle/journal-host-database-test-support'
 import { seedQueuedRigLegacyJournal } from './structured-agent-session-queued-legacy-journal.test-fixture'
 import { createStructuredAgentSessionLogger } from '../structured-agent-session-logger'
+import { queuedRigReads } from './structured-agent-session-queued-message-rig-reads.test-fixture'
 import {
   createQueuedRigProvider,
   eventually,
@@ -126,7 +126,11 @@ export async function createQueuedMessageTestRig(
   }
 
   /** Match client RPC sends; internal marks host-origin mail/continuations, from identifies the agent. */
-  function send(text: string, delivery?: 'queue-if-active', options?: RigSendOptions) {
+  function send(
+    text: string,
+    delivery?: 'queue-if-active' | 'interrupt',
+    options?: RigSendOptions
+  ) {
     const body = rigMessage(text, options)
     const clientOperationId = hostTestOperationId()
     // Sender identity is excluded from the payload fingerprint.
@@ -199,20 +203,6 @@ export async function createQueuedMessageTestRig(
     return sent.clientMessageId
   }
 
-  async function drafts(
-    sessionId = SESSION
-  ): Promise<{ messageId: string; state: string; paused?: true }[]> {
-    const page = await host.history({ sessionId, direction: 'tail' })
-    if (!page.ok) {
-      throw new Error('history refused')
-    }
-    return (page.page.queuedMessages ?? []).map(({ messageId, state, paused }) => ({
-      messageId,
-      state,
-      ...(paused ? { paused } : {})
-    }))
-  }
-
   /** Wait for startup proof and provider dispatch before the first send can hold work. */
   async function workingSend(options?: RigSendOptions): Promise<string> {
     const sessionId = options?.sessionId ?? SESSION
@@ -270,14 +260,6 @@ export async function createQueuedMessageTestRig(
     crashRestartHostProcess()
   }
 
-  async function queuePause(sessionId = SESSION): Promise<AgentSessionQueuePause | null> {
-    const page = await host.history({ sessionId, direction: 'tail' })
-    if (!page.ok) {
-      throw new Error('history refused')
-    }
-    return page.page.queuePause ?? null
-  }
-
   function resume(clientOperationId = hostTestOperationId()) {
     return host.queuedMessagesResume(QUEUED_RIG_CALLER, {
       envelope: envelope({}, 'agentSession.queuedMessagesResume', clientOperationId)
@@ -297,6 +279,8 @@ export async function createQueuedMessageTestRig(
     await closeTestJournalHostDatabase(root)
     await rm(root, { recursive: true, force: true })
   }
+
+  const { drafts, queuePause } = queuedRigReads(() => host, SESSION)
 
   return {
     root,

@@ -134,7 +134,7 @@ export async function dispatchClaudeTurn(
     body: AgentJournalMessageItem
     sentUuid?: string
   },
-  beforeDispatch?: () => Promise<{ steers: boolean }>
+  beforeDispatch?: () => Promise<{ steers: boolean; interruptPriority: boolean }>
 ): Promise<AgentSessionDispatchOutcome> {
   let content: unknown[]
   try {
@@ -205,7 +205,7 @@ export async function dispatchClaudeTurn(
   const authorize = beforeDispatch
     ? async () => {
         checkTarget()
-        const { steers } = await beforeDispatch()
+        const { steers, interruptPriority } = await beforeDispatch()
         await admission.admitStructuredAgentSessionInput(input.admitFreshInput, () => {
           if (session.dispatchWaiters.length >= MAX_ACTIVE_DISPATCH_WAITERS) {
             throw claudeUnwrittenUserMessageError(new Error(DISPATCH_REJECTED_QUEUE_FULL))
@@ -213,13 +213,16 @@ export async function dispatchClaudeTurn(
           checkTarget()
           pending.replay = arm()
           if (steers) {
-            // `now` ends the running step at once; its open turn carries on with this message. It
-            // would also abort and restart Claude's compaction, so `next` joins the request after
-            // the summary. Read at commit, after admission's wait, so the write sees current state.
+            // `next` lets the running step finish. An interrupt ends it with `now`, except during
+            // compaction, which `now` would abort and restart.
             message.priority =
-              session.compacting && claudeNextJoinsCompactedRequest(session.translator?.cliVersion)
-                ? 'next'
-                : 'now'
+              interruptPriority &&
+              !(
+                session.compacting &&
+                claudeNextJoinsCompactedRequest(session.translator?.cliVersion)
+              )
+                ? 'now'
+                : 'next'
             pending.replay.waiter.steers = true
           }
         })

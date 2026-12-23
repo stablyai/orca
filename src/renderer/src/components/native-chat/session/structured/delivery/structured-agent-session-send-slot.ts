@@ -44,8 +44,8 @@ export type StructuredAgentSessionSendInput = {
   prepareAttachments?: StructuredAgentSessionAttachmentPreparation
   text: string
   attachments?: readonly StructuredAgentSessionAttachment[]
-  /** Asks the host to hold it as a card while the agent works; decided once, at the send. */
-  delivery?: 'queue-if-active'
+  /** Asks the host to hold it as a card while the agent works, or interrupt the running step. */
+  delivery?: 'queue-if-active' | 'interrupt'
   /** The composer's model and effort for the turn it starts, read once at the send. */
   selection?: Readonly<Record<string, string>>
   options?: Readonly<Record<string, string>>
@@ -81,6 +81,8 @@ export type StructuredAgentSessionSendRequest = Pick<
   onSettled?: (outcome: StructuredAgentSessionSendOutcome) => void
   /** Do the other thing than the follow-up setting: Cmd/Ctrl+Enter, or the phone's hold menu. */
   alternate?: true
+  /** Interrupt the running step and send immediately (`priority: 'now'`). */
+  interrupt?: true
 }
 
 export type StructuredAgentSessionReservedSend = {

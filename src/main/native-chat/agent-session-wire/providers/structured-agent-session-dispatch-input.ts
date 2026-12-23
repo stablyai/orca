@@ -33,6 +33,8 @@ export type StructuredAgentSessionDispatchInput = {
   onInputPreparation?: () => void
   /** Checkpoint between choice application and execution-evidence capture. */
   onExecutionSnapshot?: () => void
+  /** Use `priority: 'now'` to interrupt the running step immediately. */
+  interruptPriority?: true
 }
 
 export function liveInputNotDelivered() {

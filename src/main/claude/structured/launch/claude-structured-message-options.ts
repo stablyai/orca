@@ -45,6 +45,7 @@ import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
 } from '../../../../shared/concurrency/abort-signal-reason'
+import { backgroundClaudeWorkForSteer } from './claude-steer-background'
 
 const defaultLogger = createStructuredAgentSessionLogger()
 
@@ -216,40 +217,6 @@ export async function applyClaudeFullAccessFallback(
   }
 }
 
-// Bounded so an unanswered request still lets the steer through.
-const CLAUDE_STEER_BACKGROUND_TIMEOUT_MS = 5_000
-
-/** A steer interrupts the running step but waits on foreground work, so top-level subagents and commands move to the background; Ctrl+B would also move a subagent's own commands, which die when it ends. */
-async function backgroundClaudeWorkForSteer(
-  session: ClaudeSession,
-  input: Parameters<StructuredAgentSessionAdapter['dispatch']>[0],
-  logger: StructuredAgentSessionLogger
-): Promise<void> {
-  const moves = [...session.childWork.live.values()].flatMap((task) =>
-    // A subagent's own tasks (parentTaskId) stay with it.
-    !task.backgrounded && task.parentTaskId === undefined && task.toolUseId
-      ? [
-          session.connection.backgroundTask(task.toolUseId, {
-            timeoutMs: CLAUDE_STEER_BACKGROUND_TIMEOUT_MS
-          })
-        ]
-      : []
-  )
-  for (const move of await Promise.allSettled(moves)) {
-    if (move.status === 'rejected') {
-      neverThrowingStructuredAgentSessionLogger(logger).warn(
-        'moving Claude foreground work to the background for a steer failed',
-        {
-          scope: 'claude-message-options',
-          sessionId: input.sessionId,
-          clientMessageId: input.clientMessageId,
-          error: move.reason
-        }
-      )
-    }
-  }
-}
-
 export async function dispatchClaudeMessage(
   session: ClaudeSession,
   input: Parameters<StructuredAgentSessionAdapter['dispatch']>[0],
@@ -267,7 +234,8 @@ export async function dispatchClaudeMessage(
       let steers =
         session.translator?.openTurnHasInputWork === true &&
         input.body.from?.orchestration?.message !== 'mail-notice'
-      if (steers) {
+      // `now` alone waits behind a foreground command, so an interrupt moves that work aside first.
+      if (steers && input.interruptPriority) {
         await waitForPromiseWithSignal(
           backgroundClaudeWorkForSteer(session, input, logger),
           input.signal
@@ -305,7 +273,7 @@ export async function dispatchClaudeMessage(
       if (messageOptions?.model && ranOptions.model !== messageOptions.model) {
         delete ranOptions.model
       }
-      return { steers }
+      return { steers, interruptPriority: steers && input.interruptPriority === true }
     } catch (error) {
       neverThrowingStructuredAgentSessionLogger(logger).warn(
         'applying Claude message choices failed',
