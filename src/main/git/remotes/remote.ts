@@ -50,7 +50,7 @@ import { runWithGitWorktreeOperationLock } from '../../../shared/git/worktrees/g
 import { trackGitOperationWriters } from '../command-runner/git-writer-lifetime'
 
 function explicitPushTarget(target: GitPushTarget): { remote: string; refspec: string } {
-  return { remote: target.remoteName, refspec: `HEAD:${target.branchName}` }
+  return { remote: target.remoteName, refspec: `HEAD:refs/heads/${target.branchName}` }
 }
 
 export async function gitPush(
@@ -223,13 +223,12 @@ async function gitPullWithArgs(
     }
     const pullTarget = target ?? (upstream && !upstream.isConfiguredUpstream ? upstream : null)
     // git pull strips --end-of-options before invoking child git fetch; reject option-like names.
-    if (
-      pullTarget &&
-      (pullTarget.remoteName.startsWith('-') || pullTarget.branchName.startsWith('-'))
-    ) {
+    if (pullTarget?.remoteName.startsWith('-') || pullTarget?.branchName.startsWith('-')) {
       throw new Error('Cannot pull from a remote or branch name starting with "-".')
     }
-    const ref = pullTarget ? ['--end-of-options', pullTarget.remoteName, pullTarget.branchName] : []
+    const ref = pullTarget
+      ? ['--end-of-options', pullTarget.remoteName, `refs/heads/${pullTarget.branchName}`]
+      : []
     const pullStderr = await runPullWithDivergenceFallback(effectivePullArgs, async (args) => {
       const { stderr } = await gitExecFileAsync(['pull', ...args, ...ref], execOptions)
       return stderr

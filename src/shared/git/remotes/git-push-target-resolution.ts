@@ -134,7 +134,7 @@ export async function resolveConfiguredGitPushTarget(
         verifyRemoteHead: true
       })
     ) {
-      return { kind: 'target', remote, refspec: `HEAD:${branchRef}` }
+      return { kind: 'target', remote, refspec: `HEAD:refs/heads/${branchRef}` }
     }
     return await resolveOriginFallbackOrReject(runGit, { branch, remote, branchRef, baseRef })
   } catch (error) {
