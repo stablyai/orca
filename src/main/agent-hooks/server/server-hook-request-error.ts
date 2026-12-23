@@ -20,6 +20,9 @@ export function respondToHookRequestError(args: {
   const { error, req, res, pathname, destroyedBySlowlorisCap, transportInterference } = args
   // Reject oversized hook bodies cleanly instead of resetting the loopback connection (#15791).
   if (isHookRequestPayloadTooLargeError(error)) {
+    console.warn(
+      `[agent-hooks] dropped ${resolveHookSource(pathname) ?? pathname}: ${error.message}`
+    )
     res.writeHead(413)
     res.end()
     req.resume()

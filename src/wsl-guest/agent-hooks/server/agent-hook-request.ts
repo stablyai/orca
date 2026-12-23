@@ -181,6 +181,7 @@ export async function handleRelayHookRequest(
     res.end()
   } catch (err) {
     if (isHookRequestPayloadTooLargeError(err)) {
+      process.stderr.write(`[relay-hook-server] dropped ${req.url}: ${err.message}\n`)
       res.writeHead(413)
       res.end()
       req.resume()

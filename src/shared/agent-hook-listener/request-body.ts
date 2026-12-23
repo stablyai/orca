@@ -3,13 +3,13 @@ import type { IncomingMessage } from 'node:http'
 import { classifyTruncatedHookRequest } from './transport/agent-hook-transport-interference'
 import { assertJsonTextStructureWithinLimits } from '../json-stream/json-text-structure-limit'
 
-// Large tool responses (Claude PostToolUse) routinely exceed 1 MB; keep a bounded buffer for them (#15791).
-export const HOOK_REQUEST_MAX_BYTES = 16 * 1024 * 1024
+// Tool responses can exceed 1 MB (#15791); bodies parse on the main thread, so the cap keeps one within a frame.
+export const HOOK_REQUEST_MAX_BYTES = 2 * 1024 * 1024
 const HOOK_REQUEST_INITIAL_BUFFER_BYTES = 4 * 1024
 
 export class HookRequestPayloadTooLargeError extends Error {
   constructor(readonly maxBytes: number = HOOK_REQUEST_MAX_BYTES) {
-    super('payload too large')
+    super(`payload too large (limit ${maxBytes} bytes)`)
     this.name = 'HookRequestPayloadTooLargeError'
   }
 }
@@ -19,6 +19,7 @@ export function isHookRequestPayloadTooLargeError(
 ): error is HookRequestPayloadTooLargeError {
   return error instanceof HookRequestPayloadTooLargeError
 }
+
 const AGENT_HOOK_JSON_STRUCTURE_LIMITS = {
   structuralTokens: 128 * 1024,
   nestingDepth: 64
