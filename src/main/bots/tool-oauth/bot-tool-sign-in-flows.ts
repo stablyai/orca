@@ -35,7 +35,11 @@ export type BotToolSignInFlow = {
   /** The code exchange is running: the commit it makes ends the old sign-in, not this attempt. */
   completing: boolean
   /** The attempt this host's listener waits for, so a pasted return can finish it instead. */
-  served?: { attempt: BotToolSignInAttempt; stopListening: () => void }
+  served?: {
+    attempt: BotToolSignInAttempt
+    finish: (query: URLSearchParams) => Promise<BotToolSignInFailure | null>
+    stopListening: () => void
+  }
 }
 
 // The latest Connect per bot and tool, kept after it ends so a row can show how it went.
@@ -192,9 +196,7 @@ export async function serveFlowSignIn(
   finish: (
     attempt: BotToolSignInAttempt,
     query: URLSearchParams
-  ) => Promise<BotToolSignInFailure | null>,
-  /** A pasted return may finish it too (`finishServedBotToolSignIn`). */
-  pastable = false
+  ) => Promise<BotToolSignInFailure | null>
 ): Promise<BotToolSignInAttempt> {
   let attempt: BotToolSignInAttempt | null = null
   const { signal } = flow.controller
@@ -224,27 +226,26 @@ export async function serveFlowSignIn(
       finish: async (query) => botToolSignInOutcomePage(await finish(attempt!, query))
     },
     onListening: async (port) => {
-      attempt = await beginFlowSignIn(key, flow, entry, botToolRedirectUri(port))
-      if (pastable) {
-        flow.served = { attempt, stopListening: () => listening.abort() }
+      const begun = await beginFlowSignIn(key, flow, entry, botToolRedirectUri(port))
+      attempt = begun
+      flow.served = {
+        attempt: begun,
+        finish: (query) => finish(begun, query),
+        stopListening: () => listening.abort()
       }
-      opened.resolve(attempt)
+      opened.resolve(begun)
     }
   })
-  // A closed listener has nothing left to finish; drop the attempt so it can be collected.
   void returned
-    .finally(() => {
-      if (flow.served?.attempt === attempt) {
-        flow.served = undefined
+    .catch((error: unknown) => {
+      // A pasted return being exchanged reports its own outcome, even past the listener's deadline.
+      if (!flow.completing && flow.progress.state !== 'done' && flow.progress.state !== 'failed') {
+        flow.progress = { state: 'failed', code: failureOf(error) }
       }
     })
-    .catch(() => undefined)
-  returned.catch((error: unknown) => {
-    // A pasted return being exchanged reports its own outcome, even past the listener's deadline.
-    if (!flow.completing && flow.progress.state !== 'done' && flow.progress.state !== 'failed') {
-      flow.progress = { state: 'failed', code: failureOf(error) }
-    }
-  })
+    .finally(() => {
+      flow.served = undefined
+    })
   const ready = await Promise.race([opened.promise, returned.then(() => null)]).catch(
     (error: unknown) => {
       throw new BotToolSignInError(failureOf(error))
@@ -272,15 +273,10 @@ export async function connectBotToolSignIn(
     throw new BotToolSignInError('no-tool')
   }
   const flow = claimBotToolSignIn(key)
-  const attempt = await serveFlowSignIn(
-    key,
-    flow,
-    entry,
-    (begun, query) =>
-      flow.progress.state === 'waiting' && !flow.completing
-        ? completeFlowSignIn(flow, begun, query)
-        : Promise.resolve('superseded' as const),
-    true
+  const attempt = await serveFlowSignIn(key, flow, entry, (begun, query) =>
+    flow.progress.state === 'waiting' && !flow.completing
+      ? completeFlowSignIn(flow, begun, query)
+      : Promise.resolve('superseded' as const)
   )
   try {
     await open(attempt.authorizationUrl)
@@ -292,7 +288,7 @@ export async function connectBotToolSignIn(
 }
 
 /**
- * Finishes the tool's waiting Connect from the address its browser ended on, for a browser that
+ * Finishes the tool's waiting sign-in, whichever device began it, from the address its browser ended on, for a browser that
  * couldn't reach this host's listener; the listener then stops. Throws `BotToolSignInError` or
  * `BotFailureError`.
  */
@@ -311,7 +307,7 @@ export async function finishServedBotToolSignIn(
   if (!query || !served.attempt.owns(query)) {
     throw new BotFailureError('toolSignInAddressWrong')
   }
-  const failure = await completeFlowSignIn(flow, served.attempt, query)
+  const failure = await served.finish(query)
   served.stopListening()
   if (failure) {
     throw new BotToolSignInError(failure)

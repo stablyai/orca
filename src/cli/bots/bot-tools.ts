@@ -1,7 +1,7 @@
 // `orca bot tools`: a bot's own tools (MCP servers) beside the ones it gets from its owner's agent.
 import { createInterface } from 'node:readline'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
-import { describeRemoteServerSelection } from '../hosts/remote-server-selection'
+import { followUpServerFlag } from '../hosts/remote-server-selection'
 import { BOTS_TOOLS_OWNED_SIGN_IN_RUNTIME_CAPABILITY } from '../../shared/bot-runtime-capabilities'
 import type { BotOwnTool, BotToolProblem, BotTools } from '../../shared/bot-tools'
 import { formatAgentTypeLabel } from '../../shared/agent-status/presentation/agent-type-label'
@@ -262,7 +262,7 @@ export const BOT_TOOLS_HANDLERS: Record<string, CommandHandler> = {
           const selector = getPresentStringFlag(flags, 'bot')
           const again = [
             `orca bot tools connect ${quoteCliCommandArgument(name)}`,
-            describeRemoteServerSelection(flags)?.flag,
+            followUpServerFlag(flags),
             selector && `--bot ${quoteCliCommandArgument(selector)}`
           ]
             .filter(Boolean)

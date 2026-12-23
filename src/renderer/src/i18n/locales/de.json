@@ -31304,7 +31304,6 @@
       "cantReach": "Nicht erreichbar",
       "signInOrca": "Funktioniert mit Claude und Codex",
       "finishing": "Anmeldung wird abgeschlossen…",
-      "interrupted": "Anmeldung unterbrochen",
       "updateHost": "Aktualisiere Orca auf {{host}}, um dich bei Apps anzumelden",
       "updateServer": "Aktualisiere Orca auf dem Server, um dich bei Apps anzumelden",
       "updateHostShort": "Orca auf {{host}} aktualisieren",
@@ -34380,7 +34379,6 @@
         "desktopOnly": "Melde dich in Orca auf {{host}} an.",
         "denied": "Der Zugriff wurde nicht erlaubt.",
         "expired": "Die Anmeldung ist abgelaufen. Versuche es erneut.",
-        "interrupted": "Die Anmeldung wurde durch einen Neustart unterbrochen. Versuche es erneut.",
         "couldNotSignIn": "Anmeldung nicht möglich. Versuche es erneut."
       },
       "lostLogin": "Gespeicherte Anmeldung oder Schlüssel fehlt"

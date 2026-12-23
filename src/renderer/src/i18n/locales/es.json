@@ -32050,7 +32050,6 @@
       "cantReach": "No se puede conectar",
       "signInOrca": "Funciona con Claude y Codex",
       "finishing": "Finalizando el inicio de sesión…",
-      "interrupted": "Inicio de sesión interrumpido",
       "updateHost": "Actualiza Orca en {{host}} para iniciar sesión en apps",
       "updateServer": "Actualiza Orca en el servidor para iniciar sesión en apps",
       "updateHostShort": "Actualiza Orca en {{host}}",
@@ -35142,7 +35141,6 @@
         "desktopOnly": "Inicia sesión desde Orca en {{host}}.",
         "denied": "No se permitió el acceso.",
         "expired": "El inicio de sesión caducó. Inténtalo de nuevo.",
-        "interrupted": "Un reinicio interrumpió el inicio de sesión. Inténtalo de nuevo.",
         "couldNotSignIn": "No se pudo iniciar sesión. Inténtalo de nuevo."
       },
       "lostLogin": "Falta el inicio de sesión o la clave guardada"

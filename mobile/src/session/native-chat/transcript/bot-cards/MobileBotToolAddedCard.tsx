@@ -36,7 +36,6 @@ import { MobileBotToolAddedSheetBody } from './MobileBotToolAddedSheet'
 function needsYouTitle(face: BotToolSignInFace | null, tool: string, t: Translate): string | null {
   switch (face) {
     case 'needs-sign-in':
-    case 'interrupted':
       return t('chat.botCards.tool.needsSignIn', '{{tool}} needs sign-in', { tool })
     case 'sign-in-again':
       return t('chat.botCards.tool.signInAgain', 'Sign in to {{tool}} again', { tool })

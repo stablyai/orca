@@ -31817,7 +31817,6 @@
       "cantReach": "Injoignable",
       "signInOrca": "Fonctionne avec Claude et Codex",
       "finishing": "Finalisation de la connexion…",
-      "interrupted": "Connexion interrompue",
       "updateHost": "Mettez à jour Orca sur {{host}} pour vous connecter aux apps",
       "updateServer": "Mettez à jour Orca sur le serveur pour vous connecter aux apps",
       "updateHostShort": "Mettre à jour Orca sur {{host}}",
@@ -34509,7 +34508,6 @@
         "desktopOnly": "Connectez-vous depuis Orca sur {{host}}.",
         "denied": "L’accès n’a pas été autorisé.",
         "expired": "La connexion a expiré. Réessayez.",
-        "interrupted": "Un redémarrage a interrompu la connexion. Réessayez.",
         "couldNotSignIn": "Connexion impossible. Réessayez."
       },
       "lostLogin": "Connexion ou clé enregistrée manquante"
