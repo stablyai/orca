@@ -28,10 +28,12 @@ const handleSchema = z.string().min(1).max(BRIDGE_MEDIA_HANDLE_MAX_CHARS)
 
 const byteOffsetSchema = z.number().int().min(0).max(CLIPBOARD_IMAGE_MAX_SOURCE_BYTES)
 
+export const mediaMimeSchema = z.string().max(BRIDGE_MEDIA_MIME_MAX_CHARS).regex(MIME_PATTERN)
+
 // Dimensions are optional because document pickers may report files without raster metadata; only pre-read preview sizing uses them.
 export const mediaItemSchema = z.strictObject({
   handle: handleSchema,
-  mime: z.string().max(BRIDGE_MEDIA_MIME_MAX_CHARS).regex(MIME_PATTERN),
+  mime: mediaMimeSchema,
   byteLength: byteOffsetSchema,
   width: z.number().int().positive().optional(),
   height: z.number().int().positive().optional()

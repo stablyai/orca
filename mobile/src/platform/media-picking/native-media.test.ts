@@ -227,6 +227,28 @@ describe('taking a share', () => {
     })
   }
 
+  it('keeps the whole share when a sender adds parameters to a mime or sends junk', async () => {
+    const server = shareServer(
+      {
+        text: 'cite?',
+        files: [
+          { uri: 'file:///gone.pdf', mimeType: 'application/pdf', name: 'gone.pdf' },
+          { uri: 'file:///a.pdf', mimeType: 'application/pdf; charset=binary', name: 'a.pdf' },
+          { uri: 'file:///b', mimeType: 'not a mime', name: 'b' }
+        ]
+      },
+      (uri) => (uri === 'file:///gone.pdf' ? 0 : 5)
+    )
+
+    const { share } = shareTakeResultSchema.parse(await server('native.share.take', {}))
+    expect(share?.text).toBe('cite?')
+    expect(share?.items.map((item) => item.mime)).toEqual([
+      'application/pdf',
+      'application/octet-stream'
+    ])
+    expect(share?.skipped).toBe(1)
+  })
+
   it("gives a failed file's handle to a later one and counts what did not fit", async () => {
     const files = Array.from({ length: BRIDGE_MEDIA_MAX_LIVE_HANDLES + 2 }, (_, index) => ({
       uri: `file:///photo-${index}.jpg`,

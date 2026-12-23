@@ -1,5 +1,8 @@
 import { sliceAtCodeUnitLimit } from '../../../../src/shared/text/surrogate-safe-text-slice'
-import { BRIDGE_MEDIA_NAME_MAX_CHARS } from '../../mobile-web-shell/bridge/native-capabilities/bridge-media-verbs'
+import {
+  BRIDGE_MEDIA_NAME_MAX_CHARS,
+  mediaMimeSchema
+} from '../../mobile-web-shell/bridge/native-capabilities/bridge-media-verbs'
 
 export type PickedAsset = {
   readonly uri: string
@@ -10,8 +13,10 @@ export type PickedAsset = {
   readonly fileName?: string | null
 }
 
+// Senders may add parameters or send junk; one mime the reply schema refuses would lose the whole reply.
 export function pickedMime(asset: PickedAsset): string {
-  return asset.mimeType ?? 'application/octet-stream'
+  const mime = mediaMimeSchema.safeParse(asset.mimeType?.split(';')[0]?.trim())
+  return mime.success ? mime.data : 'application/octet-stream'
 }
 
 export function pickedName(asset: PickedAsset): string | null {
