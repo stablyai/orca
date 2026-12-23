@@ -30,6 +30,9 @@ export class DictationTranscript {
         this.committed = appendDictationText(this.committed, text)
         this.tentative = ''
         this.revisionCount += 1
+      } else if (this.tentative !== '') {
+        this.tentative = ''
+        this.revisionCount += 1
       }
     }
   }

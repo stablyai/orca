@@ -49,9 +49,11 @@ export function useDictationSpeechEvents(handlers: DictationSpeechEventHandlers)
         }
       }),
       window.api.speech.onFinalTranscript((data) => {
-        if (data.text && isCurrent(data.sessionId)) {
+        if (isCurrent(data.sessionId)) {
           onLiveEvent(data.sessionId, { type: 'final', text: data.text })
-          onFinal(data.text)
+          if (data.text) {
+            onFinal(data.text)
+          }
         }
       }),
       window.api.speech.onSpeechPending((data) => {
