@@ -172,6 +172,7 @@ export function normalizeHookPayload(
       : previousStatus
   // A relay's provider view lags its committed rows; process evidence reads the committed one.
   const committedRows = options.bindingStatusByPaneKey ?? state.lastStatusByPaneKey
+  const committed = committedRows.get(paneKey)
   const processAdmission = readHookProcessAdmission(state, committedRows, {
     paneKey,
     worktreeId,
@@ -185,7 +186,7 @@ export function normalizeHookPayload(
     eventName,
     hookPayload: hookPayloadRecord,
     continuesOwnerSession: sessions.continuesOwnerSession === true,
-    previousStatus,
+    previousStatus: committed ?? previousStatus,
     sessionId: providerSession?.id,
     isReplay: options.isReplay === true
   })
@@ -193,10 +194,11 @@ export function normalizeHookPayload(
   if (
     processAdmission.refused ||
     (isSandboxed &&
-      isLateSandboxedHook(
-        { source, eventName, session: providerSession?.id },
-        committedRows.get(paneKey)
-      )) ||
+      isLateSandboxedHook({ source, eventName, session: providerSession?.id }, committed))
+  ) {
+    return null
+  }
+  if (
     isInheritedHookStatus(
       {
         paneKey,
@@ -214,6 +216,11 @@ export function normalizeHookPayload(
       processAdmission.verdict
     )
   ) {
+    if (effectiveAgentType === 'claude') {
+      // Even a suppressed SessionEnd identifies whose /clear follows while a nested agent works.
+      claudeClear.observeEnd()
+      claudeClear.consumeContinuation()
+    }
     return null
   }
   claudeClear.observeEnd()
@@ -254,7 +261,10 @@ export function normalizeHookPayload(
   }
 
   // Only admitted events may advance turn identity.
-  const turnOrder = orderClaudeHook(state, source, paneKey, eventName, hookPayloadRecord, options)
+  const turnOrder = orderClaudeHook(state, source, paneKey, eventName, hookPayloadRecord, {
+    isReplay: options.isReplay,
+    owner: effectiveAgentType === 'claude' ? committed?.agentPresence : undefined
+  })
   if (!turnOrder) {
     return null
   }

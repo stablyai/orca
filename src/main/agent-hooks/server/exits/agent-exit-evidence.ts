@@ -4,6 +4,7 @@ import { opensNewTurn } from '#shared/agent-hook-listener/state/agent-hook-cance
 import {
   type AgentProcessIdentity,
   type AgentProcessPresence,
+  endAgentPresence,
   isSameAgentProcess,
   readAgentProcessIdentity
 } from '#shared/agent-status/process/agent-process-presence'
@@ -34,7 +35,7 @@ type EndedAgent = Pick<AgentExitEvidence, 'agent' | 'process' | 'resumeKept' | '
 export function endedPresenceOf(
   row: Pick<AgentHookEventPayload, 'payload' | 'agentPresence'>
 ): AgentProcessPresence {
-  return { agent: row.payload.agentType ?? 'unknown', ...row.agentPresence, ended: true }
+  return endAgentPresence(row.agentPresence ?? { agent: row.payload.agentType ?? 'unknown' })
 }
 
 export function recordAgentExit(

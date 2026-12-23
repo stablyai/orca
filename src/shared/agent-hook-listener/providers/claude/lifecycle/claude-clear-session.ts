@@ -1,6 +1,7 @@
 import type { AgentHookEventPayload } from '../../../listener-event'
 import type { HookListenerState } from '../../../listener-state'
 import { readFirstString } from '../../../interactive-tool'
+import { hasAgentPresenceSession } from '../../../../agent-status/process/agent-process-presence'
 
 export type ClaudeClearSessionState = {
   pending?: string
@@ -34,10 +35,12 @@ function isMainClaudeHookEvent(source: string, hookPayload: Record<string, unkno
 const NOOP_CLEAR_CONTEXT: {
   markers: ClaudeContinuationMarkers
   observeEnd: () => void
+  consumeContinuation: () => void
   recordEmission: () => void
 } = {
   markers: {},
   observeEnd: () => {},
+  consumeContinuation: () => {},
   recordEmission: () => {}
 }
 
@@ -58,7 +61,8 @@ export function createClaudeClearSessionContext(args: {
   if (!isMainClaudeHookEvent(source, hookPayload)) {
     return NOOP_CLEAR_CONTEXT
   }
-  const pending = isReplay ? undefined : state.claudeClearSessionByPaneKey.get(paneKey)?.pending
+  const current = isReplay ? undefined : state.claudeClearSessionByPaneKey.get(paneKey)
+  const pending = current?.pending
   // A nested `claude --resume` starts alike; only /resume follows the end of the session it leaves.
   const continuesOwnerSession =
     args.continuesOwnerSession ||
@@ -76,13 +80,23 @@ export function createClaudeClearSessionContext(args: {
         ...(continuesFromSession ? { continuesFromSession } : {})
       }
     : {}
+  function consumeContinuation(): void {
+    if (isReplay || !continuesOwnerSession) {
+      return
+    }
+    if (current?.pending !== undefined) {
+      setClaudeClearSession(state, paneKey, { consumed: current.consumed })
+    } else if (sessionId && markers.continuesFromSession !== undefined) {
+      setClaudeClearSession(state, paneKey, { consumed: markers.continuesFromSession })
+    }
+  }
   return {
     markers,
+    consumeContinuation,
     observeEnd() {
       if (isReplay || !sessionId || eventName !== 'SessionEnd') {
         return
       }
-      const current = state.claudeClearSessionByPaneKey.get(paneKey)
       if (hookPayload.reason === 'clear' || hookPayload.reason === 'resume') {
         if (current?.consumed === sessionId) {
           setClaudeClearSession(state, paneKey, { pending: current.pending })
@@ -100,16 +114,18 @@ export function createClaudeClearSessionContext(args: {
       if (isReplay || !sessionId) {
         return
       }
-      const current = state.claudeClearSessionByPaneKey.get(paneKey)
       if (markers.continuesOwnerSession) {
-        if (current?.pending !== undefined) {
-          setClaudeClearSession(state, paneKey, { consumed: current.consumed })
-        } else if (markers.continuesFromSession !== undefined) {
-          setClaudeClearSession(state, paneKey, { consumed: markers.continuesFromSession })
-        }
+        consumeContinuation()
       } else if (eventName !== 'SessionEnd' && current) {
+        const owner = previousStatus?.agentPresence
+        const clearsOrphanedPending =
+          eventName === 'UserPromptSubmit' &&
+          owner?.agent === 'claude' &&
+          current.pending !== undefined &&
+          !hasAgentPresenceSession(owner, current.pending) &&
+          hasAgentPresenceSession(owner, sessionId)
         const nextPending =
-          eventName === 'SessionStart' && current.pending === sessionId
+          clearsOrphanedPending || (eventName === 'SessionStart' && current.pending === sessionId)
             ? undefined
             : current.pending
         const nextConsumed = current.consumed === sessionId ? undefined : current.consumed

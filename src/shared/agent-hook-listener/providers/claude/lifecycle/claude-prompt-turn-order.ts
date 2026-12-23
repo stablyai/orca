@@ -23,8 +23,8 @@ export type ClaudePromptTurns = {
   retiredSessionIds: string[]
   /** Admitted live turn ids, oldest first. Append-only, so no late or replayed event moves a seen turn. */
   turnIds: string[]
-  /** Turns only replays after live events reported: older than the live ones, recognized but never current. */
-  replayedTurnIds: string[]
+  /** Replays and earlier sessions' turns are recognized but never current. */
+  olderTurnIds: string[]
   /** A live event arrived; until then only spool replays, in recorded order, fill the turn ids. */
   live: boolean
   /** The newest turn's UserPromptSubmit arrived, so whether a person or a task wakeup started it is known. */
@@ -46,7 +46,7 @@ export type ClaudeTurnOrder = {
  * turn or session has started. The turn is Claude's prompt_id instead: the first admitted main-agent event with an
  * unseen one opens the turn, and that turn's prompt event, late or typed mid-turn, is renamed so nothing treats it as a
  * turn start. Returns null for a lead turn-end event from a superseded turn, or a prompt or lead turn-end event from a
- * retired session. Call only for admitted events.
+ * retired session unless a prior owner submits a fresh prompt. Call only for admitted events.
  */
 function orderClaudeTurn(
   state: HookListenerState,
@@ -54,6 +54,7 @@ function orderClaudeTurn(
   paneKey: string,
   eventName: unknown,
   hookPayload: Record<string, unknown>,
+  owner: AgentHookEventPayload['agentPresence'],
   isReplay: boolean
 ): ClaudeTurnOrder | null {
   const passThrough = { eventName, opensTurn: false }
@@ -79,10 +80,18 @@ function orderClaudeTurn(
     return passThrough
   }
   const sessionId = readString(hookPayload, 'session_id')
+  const promptId = normalizeClaudePromptId(hookPayload.prompt_id)
   const known = state.claudePromptTurnsByPaneKey.get(paneKey)
   let turns = known
   if (known && sessionId !== undefined && sessionId !== known.sessionId) {
-    if ((isPrompt || isLeadTurnEnd) && known.retiredSessionIds.includes(sessionId)) {
+    const isFreshOwnerPrompt = () =>
+      isPrompt &&
+      !isReplay &&
+      promptId &&
+      !known.olderTurnIds.includes(promptId) &&
+      owner?.priorSessions?.includes(sessionId)
+    const retired = known.retiredSessionIds.includes(sessionId)
+    if (retired && (isPrompt || isLeadTurnEnd) && !isFreshOwnerPrompt()) {
       return null
     }
     // Before live delivery, replays restate the recorded session changes in order.
@@ -96,7 +105,9 @@ function orderClaudeTurn(
         ...(known.sessionId !== undefined ? [known.sessionId] : [])
       ].slice(-RETIRED_SESSIONS_PER_PANE),
       turnIds: [],
-      replayedTurnIds: [],
+      olderTurnIds: owner
+        ? known.olderTurnIds.concat(known.turnIds).slice(-TURN_IDS_PER_SESSION)
+        : [],
       live: false,
       promptArrived: false
     }
@@ -105,7 +116,7 @@ function orderClaudeTurn(
       sessionId,
       retiredSessionIds: [],
       turnIds: [],
-      replayedTurnIds: [],
+      olderTurnIds: [],
       live: false,
       promptArrived: false
     }
@@ -117,12 +128,11 @@ function orderClaudeTurn(
   if (!isReplay) {
     turns.live = true
   }
-  const promptId = normalizeClaudePromptId(hookPayload.prompt_id)
   const current = turns.turnIds.at(-1)
   if (promptId === undefined) {
     return passThrough
   }
-  if (turns.turnIds.includes(promptId) || turns.replayedTurnIds.includes(promptId)) {
+  if (turns.turnIds.includes(promptId) || turns.olderTurnIds.includes(promptId)) {
     const firstLatePrompt = isPrompt && promptId === current && !turns.promptArrived && !isReplay
     if (isPrompt && promptId === current) {
       turns.promptArrived = true
@@ -139,7 +149,7 @@ function orderClaudeTurn(
   }
   if (isReplay && turns.live) {
     // A replay after live events is older than them; it is recognized but never becomes the current turn.
-    turns.replayedTurnIds = [...turns.replayedTurnIds, promptId].slice(-TURN_IDS_PER_SESSION)
+    turns.olderTurnIds = [...turns.olderTurnIds, promptId].slice(-TURN_IDS_PER_SESSION)
     // Its prompt event is an older turn's: settle it as late so it never shows the pane working.
     return { eventName: isPrompt ? CLAUDE_LATE_PROMPT_SUBMIT_EVENT : eventName, opensTurn: false }
   }
@@ -163,14 +173,16 @@ export function orderClaudeHook(
   paneKey: string,
   eventName: unknown,
   hookPayload: Record<string, unknown>,
-  options: { isReplay?: boolean }
+  options: { isReplay?: boolean; owner?: AgentHookEventPayload['agentPresence'] }
 ): ClaudeHookOrder | null {
+  const owner = options.owner
   const order = orderClaudeTurn(
     state,
     source,
     paneKey,
     eventName,
     hookPayload,
+    owner?.agent === 'claude' && !owner.process && !owner.ended ? owner : undefined,
     options.isReplay === true
   )
   if (!order) {
