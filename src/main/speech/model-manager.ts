@@ -140,7 +140,7 @@ export class ModelManager extends SpeechModelDownloadTransport {
     return this.deletions.has(modelId) || this.activeDownloads.get(modelId)?.closing === true
   }
 
-  async downloadModel(modelId: string): Promise<void> {
+  async downloadModel(modelId: string, intent?: 'prefetch'): Promise<void> {
     if (this.isModelDownloadBlocked(modelId)) {
       throw new Error(`Model cleanup in progress: ${modelId}`)
     }
@@ -191,7 +191,8 @@ export class ModelManager extends SpeechModelDownloadTransport {
       if (cancelMigrationWait && this.migrateModel) {
         await Promise.race([this.migrateModel(modelId), cancelMigrationWait.promise])
         signal.throwIfAborted()
-        if (ready()) {
+        // A fresh install still needs its verified transfer, even if migration filled the directory.
+        if (intent === 'prefetch' && ready()) {
           return this.updateState(modelId, 'ready')
         }
       }
