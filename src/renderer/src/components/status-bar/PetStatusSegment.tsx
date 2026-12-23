@@ -13,10 +13,11 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { useAppStore } from '../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { BUNDLED_PET, BUNDLED_PETS, findBundledPet, isBundledPetId } from '../pet/pet-models'
 import { PET_SIZE_MAX, PET_SIZE_MIN } from '../../../../shared/pets/pet-types'
 import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { isPetImportFailure } from '../../../../shared/pets/pet-import-failure-copy'
 import { customPetLabel, petImportFailureText } from '../pet/pet-import-failure-text'
@@ -26,14 +27,14 @@ import { appStoreActions } from '@/store/actions'
 function PetStatusSegmentInner(): React.JSX.Element {
   const t = useTranslate()
   useUiLanguageRevision()
-  const petVisible = useAppStore((s) => s.petVisible)
+  const petVisible = useAppStoreKey('petVisible')
   const setPetVisible = appStoreActions.setPetVisible
-  const petId = useAppStore((s) => s.petId)
+  const petId = useAppStoreKey('petId')
   const setPetId = appStoreActions.setPetId
-  const customPets = useAppStore((s) => s.customPets)
+  const customPets = useAppStoreKey('customPets')
   const addCustomPet = appStoreActions.addCustomPet
   const removeCustomPet = appStoreActions.removeCustomPet
-  const petSize = useAppStore((s) => s.petSize)
+  const petSize = useAppStoreKey('petSize')
   const setPetSize = appStoreActions.setPetSize
   const openSettingsPage = appStoreActions.openSettingsPage
   const openSettingsTarget = appStoreActions.openSettingsTarget
@@ -82,9 +83,8 @@ function PetStatusSegmentInner(): React.JSX.Element {
     } catch (error) {
       console.error('[pet-overlay] upload: error', error)
       toast.error(
-        error instanceof Error
-          ? error.message
-          : t('auto.components.status.bar.PetStatusSegment.f395c9a685', 'Failed to import file')
+        readIpcErrorDetail(error) ??
+          t('auto.components.status.bar.PetStatusSegment.f395c9a685', 'Failed to import file')
       )
     }
   }
@@ -116,12 +116,8 @@ function PetStatusSegmentInner(): React.JSX.Element {
     } catch (error) {
       console.error('[pet-overlay] pet bundle: error', error)
       toast.error(
-        error instanceof Error
-          ? error.message
-          : t(
-              'auto.components.status.bar.PetStatusSegment.cef0ab4636',
-              'Failed to import pet bundle'
-            )
+        readIpcErrorDetail(error) ??
+          t('auto.components.status.bar.PetStatusSegment.cef0ab4636', 'Failed to import pet bundle')
       )
     }
   }

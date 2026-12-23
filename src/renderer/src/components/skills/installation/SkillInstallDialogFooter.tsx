@@ -9,7 +9,6 @@ type SkillInstallDialogFooterProps = {
   busy: boolean
   hasBundleVersion: boolean
   hasPreview: boolean
-  link: string
   resolvingInitialLink: boolean
   result: SkillInstallResult | null
   scope: 'global' | 'workspace'
@@ -25,7 +24,6 @@ export function SkillInstallDialogFooter({
   busy,
   hasBundleVersion,
   hasPreview,
-  link,
   resolvingInitialLink,
   result,
   scope,
@@ -46,7 +44,7 @@ export function SkillInstallDialogFooter({
         {t('auto.components.skills.SkillInstallDialog.d198ec91e5', 'Close')}
       </Button>
       {!hasPreview && !resolvingInitialLink ? (
-        <Button type="button" disabled={busy || !link.trim()} onClick={onInspect}>
+        <Button type="button" disabled={busy} onClick={onInspect}>
           {busy ? <Loader2 className="size-4 animate-spin" /> : <ShieldCheck className="size-4" />}
           {busy
             ? t('auto.components.skills.SkillInstallReviewContent.69236de8d6', 'Checking…')

@@ -8,6 +8,7 @@ import type { RuntimeLocalWorktreeTerminalPorts } from '../startup/runtime-local
 import { wslUserAct } from '../startup/workspace-create-activation'
 import { resolveStartupAgentLaunchRuntime } from '../../terminal/launch/agent-launch-scope-runtime'
 import { projectGroupHookOwner } from '../../../../shared/workspace-setup/hooks/workspace-hook-owner'
+import { readUnattendedSetupTrustContext } from '../../../workspace-hooks/effective-hook-config'
 import type { TerminalCreateOptions } from '../../terminal/launch/terminal-create-options'
 
 export abstract class OrcaRuntimeWithGroupFolderSetup extends OrcaRuntimeWithGetWorktreeTerminalProvisioningHost {
@@ -41,6 +42,7 @@ export abstract class OrcaRuntimeWithGroupFolderSetup extends OrcaRuntimeWithGet
       group,
       workspace,
       settings: store.getSettings(),
+      trust: readUnattendedSetupTrustContext(this),
       ports: this.localWorktreeTerminalPorts(
         { ...activation, terminalImageViewerSupported: input.terminalImageViewerSupported },
         () => {},

@@ -1,9 +1,9 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
-  normalizeExecutionHostId
+  normalizeExecutionHostId,
+  parseRoutableExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import { projectGroupIdFromRepoId } from '../../../shared/folder-workspaces/folder-workspace-worktree'
-import type { ProjectMembershipInput } from '../../../shared/window-ownership/project-membership-roots'
 import { admitsClaim } from '../../../shared/window-ownership/window-claim-mutations'
 import {
   MAIN_WINDOW_KEY,
@@ -23,7 +23,11 @@ import type {
   ClaimTarget
 } from '../../../shared/window-ownership/window-ownership-contracts'
 import type { Worktree } from '../../../shared/worktree/types'
-import type { WindowOwnershipCatalogPort, WindowOwnershipPorts } from './window-ownership-ports'
+import type {
+  WindowMembershipInput,
+  WindowOwnershipCatalogPort,
+  WindowOwnershipPorts
+} from './window-ownership-ports'
 
 export function createNoopWindowOwnershipPorts(): WindowOwnershipPorts {
   return {
@@ -85,8 +89,9 @@ export function mergeWindowOwnershipPorts(
       : base.catalog
   }
 }
-export function normalizeMembershipInput(input: ProjectMembershipInput): {
-  readonly membershipInput: ProjectMembershipInput
+
+export function normalizeMembershipInput(input: WindowMembershipInput): {
+  readonly membershipInput: WindowMembershipInput
   readonly rows: readonly Worktree[]
 } {
   const rows: Worktree[] = []
@@ -242,7 +247,11 @@ export function validateWindowClaimRequest(
   const row = findWorkspaceRow
     ? findWorkspaceRow(normalized.hostId, normalized.workspaceKey)
     : ports.catalog.findWorkspaceRow(normalized.hostId, normalized.workspaceKey)
-  if (!row.exists) {
+  // Main owns no catalog for a paired server, so a missing row there is not a removal (as for bots above).
+  if (
+    !row.exists &&
+    (row.isFloating || parseRoutableExecutionHostId(normalized.hostId)?.kind !== 'runtime')
+  ) {
     return { ok: false, code: 'item_not_found' }
   }
   if (row.isArchived) {

@@ -2,10 +2,10 @@ import type { WorktreeMetaBatchUpdate } from './worktree-meta-update-options'
 import type { WorktreeSlice } from '../worktree-slice-contract'
 import { runtimeTargetForWorktreeOwner } from '../listing/worktree-owner-target'
 import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
-import { applyWorktreeUpdates } from './worktree-meta-update-application'
+import { applyWorktreeUpdateBatch } from './worktree-meta-update-application'
 import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
 import {
-  applyDetectedWorktreeUpdates,
+  applyDetectedWorktreeUpdateBatch,
   findKnownWorktreeById,
   getFolderWorkspaceMetaUpdates
 } from '../listing/detected-worktree-meta'
@@ -62,22 +62,11 @@ export function createUpdateWorktreesMeta(
     }
 
     set((s) => {
-      let nextWorktrees = s.worktreesByRepo
-      let nextDetectedWorktrees = s.detectedWorktreesByRepo
-      for (const entry of gitWorktreeUpdates) {
-        nextWorktrees = applyWorktreeUpdates(
-          nextWorktrees,
-          entry.worktreeId,
-          entry.updates,
-          entry.executionHostId
-        )
-        nextDetectedWorktrees = applyDetectedWorktreeUpdates(
-          nextDetectedWorktrees,
-          entry.worktreeId,
-          entry.updates,
-          entry.executionHostId
-        )
-      }
+      const nextWorktrees = applyWorktreeUpdateBatch(s.worktreesByRepo, gitWorktreeUpdates)
+      const nextDetectedWorktrees = applyDetectedWorktreeUpdateBatch(
+        s.detectedWorktreesByRepo,
+        gitWorktreeUpdates
+      )
       return nextWorktrees === s.worktreesByRepo &&
         nextDetectedWorktrees === s.detectedWorktreesByRepo
         ? s

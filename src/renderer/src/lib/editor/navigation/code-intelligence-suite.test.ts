@@ -495,6 +495,48 @@ describe('Document Symbols (Cmd+Shift+O) across all 12 grammars', () => {
     const minified = `const a=1;${'function f(){return 1;}'.repeat(250)}`
     expect(await findAllDefinitionsInText('javascript', minified)).toEqual([])
   })
+
+  it('lists Rust and C++ union types in the document outline', async () => {
+    const rust = await findAllDefinitionsInText('rust', 'pub union Bits { int: u32, float: f32 }\n')
+    expect(rust.map((s) => `${s.name}:${s.kind}`)).toEqual(['Bits:struct'])
+
+    const cpp = await findAllDefinitionsInText(
+      'cpp',
+      'union Value { int i; float f; };\nunion Value *p;\n'
+    )
+    expect(cpp.map((s) => `${s.name}:${s.kind}`)).toEqual([
+      'Value:struct',
+      'i:property',
+      'f:property'
+    ])
+  })
+
+  it('lists Rust struct fields as outline-only properties', async () => {
+    const src = [
+      'pub struct Config {',
+      '    pub name: String,',
+      '    count: usize,',
+      '    items: Vec<String>,',
+      '}',
+      '',
+      'impl Config {',
+      '    fn save(&self) {}',
+      '}',
+      '',
+      'enum E { V { hidden: u8 } }',
+      ''
+    ].join('\n')
+    const symbols = await findAllDefinitionsInText('rust', src)
+    expect(symbols.map((s) => `${s.name}:${s.kind}`)).toEqual([
+      'Config:struct',
+      'name:property',
+      'count:property',
+      'items:property',
+      'save:method',
+      'E:enum'
+    ])
+    expect(symbols.filter((s) => s.kind === 'property').every((s) => s.outlineOnly)).toBe(true)
+  })
 })
 
 describe('Honest Definition-Signature Hover & Markdown injection safety', () => {

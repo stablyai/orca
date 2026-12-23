@@ -10,13 +10,14 @@ import { Check, ChevronDown, FolderKanban, LoaderCircle } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { useStatusAnnouncement } from '@/hooks/use-status-announcement'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { getLinearProjectSearchRequestQuery } from '@/components/task-page/linear/projects/linear-project-search-query'
 import { linearUpdateIssue } from '@/runtime/linear/runtime-linear-issue-client'
 import { linearListProjects } from '@/runtime/linear/runtime-linear-project-client'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
 import type { LinearProjectSummary } from '../../../../../../shared/linear/project-types'
 import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
@@ -31,7 +32,8 @@ export function LinearIssueProjectSelector({
   sourceContext?: TaskSourceContext | null
 }): React.JSX.Element {
   const t = useTranslate()
-  const settings = useAppStore((state) => state.settings)
+  const { announce, statusRegion } = useStatusAnnouncement()
+  const settings = useAppStoreKey('settings')
   const providerSettings = sourceContext ?? defaultScopeSource(settings)
   const patchLinearIssue = appStoreActions.patchLinearIssue
   const [open, setOpen] = useState(false)
@@ -102,9 +104,7 @@ export function LinearIssueProjectSelector({
             patch: { project },
             publish: () => patchLinearIssue(issue.id, { project }, { scope })
           })
-          toast.success(
-            translate('auto.components.LinearIssueWorkspace.f9d4ef9807', 'Project updated')
-          )
+          announce(translate('auto.components.LinearIssueWorkspace.f9d4ef9807', 'Project updated'))
           setOpen(false)
         } else {
           toast.error(taskProviderErrorMessage(result))
@@ -122,7 +122,7 @@ export function LinearIssueProjectSelector({
         setSavingProjectId(null)
       }
     },
-    [issue.id, issue.workspaceId, patchLinearIssue, providerSettings]
+    [announce, issue.id, issue.workspaceId, patchLinearIssue, providerSettings]
   )
 
   return (
@@ -194,6 +194,7 @@ export function LinearIssueProjectSelector({
           </div>
         </PopoverContent>
       </Popover>
+      {statusRegion}
     </section>
   )
 }
