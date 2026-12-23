@@ -6,6 +6,7 @@ import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { keepPaneFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import type {
@@ -332,6 +333,7 @@ export const RepoHeaderCreateWorkspaceButton = React.memo(function RepoHeaderCre
             className={REPO_HEADER_ACTION_BUTTON_CLASS}
             data-repo-header-action=""
             aria-label={createState?.ariaLabel ?? fallbackLabel}
+            {...keepPaneFocusPressProps}
             onKeyDown={stopRepoHeaderKeyboardToggle}
             onPointerDown={handleRepoHeaderActionPointerDown}
             onClick={(event) => {
