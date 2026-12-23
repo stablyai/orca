@@ -22,7 +22,7 @@ import type {
 } from '../host-env/types'
 import type { StablePaneOwner } from '../pane/stable-owner'
 import type { ResolvedPtyHost } from '../provider/registry'
-import type { PtySpawnCodexResumeDeps } from '../host-env/spawn-host-env'
+import type { PtySpawnCodexResumeDeps } from '../host-env/spawn-host-env-types'
 import type { PtyWindowHolderRegistry } from '../delivery/pty-window-holder'
 
 export type PtySpawnIpcArgs = {

@@ -102,7 +102,10 @@ function computerWithShares(names: readonly string[], on = true, invited: readon
 }
 
 describe('the shares of one computer', () => {
-  afterEach(() => vi.useRealTimers())
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
 
   it('dials a full computer once for all of them, however many ask, on one growing wait', () => {
     const { clock, dials, shares, closed } = computerWithShares(['a', 'b', 'c'])
@@ -193,6 +196,30 @@ describe('the shares of one computer', () => {
     stop(2)
     expect(await dialed(4_999)).toHaveLength(3)
     expect(await dialed(1)).toEqual(['a', 'new-1', 'new-2', 'new-3'])
+  })
+
+  it('one that fails on hearing the link is gone leaves the others theirs', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { dials, shares, closed } = computerWithShares(['a', 'b', 'c'])
+    shares.forEach((share) => share.open())
+    vi.spyOn(shares[1]!.memory, 'noteDialFailed').mockImplementation(() => {
+      throw new Error('listener failed')
+    })
+    dials[0]!.end(new RelayOuterError(4404, true))
+    expect(closed).toEqual(['c 4404', 'a 4404'])
+  })
+
+  it.each([
+    ['holds the others’ next dials too when the computer is offline', '', 0],
+    ['holds none when it was there but slow to answer', 'attach-timeout', 1]
+  ])('%s', (_name, reason, dialedAtOnce) => {
+    const { dials, shares } = computerWithShares(['a', 'b'])
+    shares.forEach((share) => share.open())
+    dials[0]!.end(new RelayOuterError(4404, false, reason))
+    let dialed = 0
+    const cancel = shares[1]!.memory.afterHold(() => void (dialed += 1))
+    expect(dialed).toBe(dialedAtOnce)
+    cancel()
   })
 
   it('a refused invite holds back only its own share: the next one dials', () => {

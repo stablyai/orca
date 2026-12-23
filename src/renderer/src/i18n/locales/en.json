@@ -1547,7 +1547,8 @@
           "profileUnavailable": "Browser profile is not available for extensions",
           "alreadyAdded": "{{name}} is already added"
         },
-        "enabledToggleLabel": "Turn browser extensions on or off"
+        "enabledToggleLabel": "Turn browser extensions on or off",
+        "teamDisabled": "Browser extensions are turned off by your team."
       },
       "passwords": {
         "searchKeywords": {
@@ -2575,8 +2576,8 @@
       "useExample": "Use this example",
       "description": "Run in the shared folder when creating a workspace. Local scripts stay here. Your team shares `orca.yaml`.",
       "invalidSetup": "The file is present, but Orca could not find a valid setup script.",
-      "supportedKeys": "Define only the supported keys: `scripts` and `setup`.",
-      "supportedArchiveKeys": "Define only the supported keys: `scripts`, `setup`, and `archive`.",
+      "supportedKeys": "Supported top-level keys include {{keys}}. Put `setup` under `scripts`.",
+      "supportedArchiveKeys": "Supported top-level keys include {{keys}}. Put `setup` and `archive` under `scripts`.",
       "invalidArchive": "The file is present, but Orca could not find a valid setup or archive script."
     },
     "uninstall": {
@@ -2768,7 +2769,8 @@
     },
     "shareSkills": {
       "hostReadFailed": "Couldn’t load skill publishing settings from {{host}}.",
-      "hostUnsupported": "{{host}} needs a newer Orca to share skills. Update Orca on {{host}}."
+      "hostUnsupported": "{{host}} needs a newer Orca to share skills. Update Orca on {{host}}.",
+      "teamDisabled": "Skill sharing is turned off by your team."
     },
     "navigation": {
       "browse": "Browse settings",
@@ -11709,7 +11711,7 @@
           "175daba180": "Example",
           "623e0c9f31": "`orca.yaml` could not be parsed",
           "07ba35bc68": "Check the indentation under `scripts:`. Hook keys should use two spaces, and command lines should use four.",
-          "787ca433ef": "Define only the supported keys: `scripts`, `setup`, `archive`, and `issueCommand`.",
+          "787ca433ef": "Supported top-level keys include {{keys}}. Put `setup` and `archive` under `scripts`.",
           "ecc73d9125": "Compare your file against the working template below and copy that shape if needed.",
           "0cc712b823": "The core configuration file exists in the repo root, but Orca could not parse the supported hook definitions yet.",
           "aba825233f": "The file contains configuration keys that this version of Orca does not recognize. You may need to update Orca, or check the file for typos.",
@@ -23533,6 +23535,7 @@
         "planMode": "Plan",
         "moreControls": "More chat controls",
         "exitPlanMode": "Exit plan mode",
+        "sendShortcutHint": "{{shortcut}} to send",
         "alternateSteerHint": "{{shortcut}} to steer",
         "alternateInterruptHint": "{{shortcut}} to interrupt & send",
         "previewQueue": "Queue",
@@ -25992,6 +25995,11 @@
         "inlineVisualsTitle": "Inline visuals",
         "inlineVisualsCopy": "Let agents include charts, diagrams and mockups in new chats.",
         "inlineVisualsToggleLabel": "Toggle inline visuals",
+        "followUpBehaviorShortcutCopy": "In project chats, hold messages and images until the turn ends. {{shortcut}} reverses this for one message. With an empty box, it sends the first queued message now. For bot chats, use Settings → Bots on desktop.",
+        "sendShortcutTitle": "Send messages with",
+        "sendShortcutCopy": "Choose {{shortcut}} to add new lines with Enter.",
+        "sendShortcutSearchNewLine": "new line",
+        "sendShortcutSearchShortcut": "keyboard shortcut",
         "followUpBehaviorCopy": "In project chats, hold messages and images until the turn ends. Cmd/Ctrl+Enter reverses this for one message. With an empty box, it sends the first queued message now. For bot chats, use Settings → Bots on desktop.",
         "behaviorTitle": "Behavior",
         "resumeSearchUpdate": "update",
@@ -26155,7 +26163,8 @@
             "whisperTurbo": "Most languages, about 100. Slow without a GPU.",
             "senseVoice": "Fast. For Chinese, Japanese and Korean.",
             "nemotron": "{{languages}} languages, including Arabic, Hindi and Japanese."
-          }
+          },
+          "teamLocalOnly": "Cloud speech models and AI cleanup are turned off by your team."
         },
         "vocabulary": {
           "title": "Vocabulary",
@@ -28312,7 +28321,7 @@
       "search": "Search all providers and accounts",
       "refresh": "Refresh Claude and Codex usage",
       "more": "More providers",
-      "order": "Drag to set priority. You can still switch to paused accounts manually.",
+      "order": "Drag to set priority when Claude, Codex or Antigravity has two or more saved accounts. You can still switch to paused accounts manually.",
       "auto": "Try the next eligible account when a usage limit is reached.",
       "switch": "Switch",
       "details": "Details",
