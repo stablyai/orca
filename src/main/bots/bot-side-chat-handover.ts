@@ -25,7 +25,9 @@ import { botHomeOfChat } from './bot-conversation-acts-for'
 import type { BotItemRecord } from './bot-items-schema'
 import { botOfSession } from './bot-session-tabs'
 import {
+  readSideChatOpenQuestions,
   readSideChatRuns,
+  type SideChatOpenQuestion,
   sideChatBoundAutomations,
   sideChatOwesNoRunsOrAutomations,
   unbindFinishedRuns,
@@ -149,11 +151,13 @@ export async function handOverBotChatToHome(
     let itemsReboundCount = 0
     let items: BotItemRecord[] = []
     let totalItems = 0
+    let questions: SideChatOpenQuestion[] = []
     if (isRep && target) {
       runs = readSideChatRuns(db, fromIds)
       if (db) {
         unbindFinishedRuns(db, runs.finished, fromIds)
       }
+      questions = readSideChatOpenQuestions(db, fromIds)
       handedOver = runs.runIds.length > 0 && move(target)
     } else {
       const chatIds = [...matchIds]
@@ -167,6 +171,7 @@ export async function handOverBotChatToHome(
       totalItems = lookup.total
       runs = readSideChatRuns(db, fromIds, tgt !== undefined)
       const autos = autosOf()
+      questions = readSideChatOpenQuestions(db, fromIds)
       if (tgt === undefined && reason === 'deleted') {
         successor = await findUniqueBotContinuationSuccessor(rt, bot, matchIds)
         if (suppressed.has(bot.id)) {
@@ -176,6 +181,7 @@ export async function handOverBotChatToHome(
       const hasActiveWork =
         runs.runIds.length > 0 ||
         items.length > 0 ||
+        questions.length > 0 ||
         Boolean(successor && lookup.failed) ||
         autos.some((a) => a.enabled)
       if (!hasActiveWork) {
@@ -199,6 +205,7 @@ export async function handOverBotChatToHome(
         }
         db ??= rt.getExistingOrchestrationDb?.() ?? null
         runs = readSideChatRuns(db, fromIds, true)
+        questions = readSideChatOpenQuestions(db, fromIds)
       }
       if (suppressed.has(bot.id)) {
         return EMPTY
@@ -236,6 +243,7 @@ export async function handOverBotChatToHome(
       runs.runIds.length ||
       items.length ||
       activeAutos.length ||
+      questions.length ||
       itemsRebindFailed ||
       itemsReboundCount
     )
@@ -259,7 +267,8 @@ export async function handOverBotChatToHome(
           totalItems,
           runIds: runs.runIds,
           workers: runs.workers,
-          activeAutos
+          activeAutos,
+          questions
         })
         db.insertMessage({
           id: `msg_sidehandover_${randomUUID()}`,

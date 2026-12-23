@@ -40,6 +40,7 @@ import type { StructuredAgentId } from '../../../../../../shared/agent-session/l
 import { resolveUncommittedStructuredCreate } from './structured-agent-session-precommit-refusal'
 import { structuredAgentSessionClosedBeforeCreate } from './structured-agent-session-close-before-create'
 import type { ChatTabPlacement } from '../../../../session-tabs/chat/agent-session-tab-layout'
+import { captureDesktopBrowserBridgeSessionCreatePin } from '../../../../desktop-browser-bridge/desktop-browser-bridge-requester'
 
 export type PreparedStructuredAgentSessionCreate = {
   host: StructuredAgentSessionHost
@@ -58,6 +59,7 @@ import { structuredAgentSessionCreateIntentFingerprint } from './structured-agen
 /** Run throwing pre-commit work inside resolveUncommittedStructuredCreate so clients receive a no-effects refusal. */
 export async function prepareStructuredAgentSessionCreateForWorktree(args: {
   runtime: OrcaRuntimeService
+  seedSource?: 'chat' | 'configured'
   /** Installs the host lazily; called at the same point the RPC handler always installed it. */
   ensureHost: () => Promise<StructuredAgentSessionHost>
   envelope: AgentSessionMutationEnvelope
@@ -97,6 +99,7 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
   // Adoption replay may need the record loaded from disk before source discovery can be skipped.
   let host = args.resumeFrom || args.forkFrom ? await args.ensureHost() : null
   const resolved = await args.runtime.resolveStructuredAgentSessionCreateIntent({
+    seedSource: args.seedSource,
     envelope: args.envelope,
     worktree: args.worktree,
     agent: args.agent,
@@ -123,18 +126,15 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
     priorOperation?.fingerprint === attachFingerprint
   const atRest =
     args.atRest !== undefined &&
-    (priorOperation?.fingerprint === args.envelope.payloadFingerprint ||
+    (priorOperation?.fingerprint === envelope.payloadFingerprint ||
       (args.atRest === true && !legacyReplay))
-  const hostFingerprint = atRest ? args.envelope.payloadFingerprint : attachFingerprint
-  if (atRest && args.options) {
-    const refusal = structuredAgentSessionOptionOverridesRefusal(
-      host.deps.agents,
-      args.agent,
-      args.options
-    )
-    if (refusal) {
-      throw new AgentSessionRefusalError(refusal)
-    }
+  const hostFingerprint = atRest ? envelope.payloadFingerprint : attachFingerprint
+  const optionRefusal =
+    atRest && args.options
+      ? structuredAgentSessionOptionOverridesRefusal(host.deps.agents, args.agent, args.options)
+      : null
+  if (optionRefusal) {
+    throw new AgentSessionRefusalError(optionRefusal)
   }
   const { agent: _agent, provider: _provider, hostLaunchDirectory, ...resolvedAttach } = resolved
   // Fingerprint explicit picks, never replay-varying defaults; explicit options replace saved seeds, while permission default stays chat-owned.
@@ -146,27 +146,21 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
       ? { ...resolved.options, ...args.options }
       : { ...seededPermissionMode(resolved.options), ...args.options }
     : resolved.options
+  const { firstMessage, userConversationName, beforeFirstMessage, beforeDelivery } = args
   return {
     host,
     ...(hostLaunchDirectory ? { hostLaunchDirectory } : {}),
     attachParams: {
       ...resolvedAttach,
       ...(picked ? { options: picked } : {}),
-      ...(args.continuedFrom ? { continuedFrom: args.continuedFrom } : {}),
+      ...(continuedFrom ? { continuedFrom } : {}),
       ...(args.tabId ? { surfaceTabId: args.tabId } : {}),
       provider: resolved.provider,
       agent: resolved.agent,
-      envelope: { ...args.envelope, payloadFingerprint: hostFingerprint }
+      envelope: { ...envelope, payloadFingerprint: hostFingerprint }
     },
     ...(atRest
-      ? {
-          atRest: {
-            firstMessage: args.firstMessage,
-            userConversationName: args.userConversationName,
-            beforeFirstMessage: args.beforeFirstMessage,
-            beforeDelivery: args.beforeDelivery
-          }
-        }
+      ? { atRest: { firstMessage, userConversationName, beforeFirstMessage, beforeDelivery } }
       : {}),
     tab: { workspaceId: resolved.location.workspaceId, agent: resolved.agent }
   }
@@ -199,40 +193,48 @@ export async function commitStructuredAgentSessionCreate(args: {
     ...(args.placedByWindow ? { placedByWindow: true } : {}),
     ...(args.tabPlacement ? { placement: args.tabPlacement } : {})
   }
-  const hostOpts = {
-    ...(prepared.catalogModels ? { catalogModels: prepared.catalogModels } : {}),
-    ...(prepared.hostLaunchDirectory ? { hostLaunchDirectory: prepared.hostLaunchDirectory } : {})
+  const pin = captureDesktopBrowserBridgeSessionCreatePin(
+    args.runtime,
+    prepared.attachParams.envelope.sessionId
+  )
+  const hostOptions = {
+    ...(prepared.hostLaunchDirectory ? { hostLaunchDirectory: prepared.hostLaunchDirectory } : {}),
+    ...(prepared.catalogModels ? { catalogModels: prepared.catalogModels } : {})
   }
   if (prepared.atRest) {
-    return prepared.host.create(args.caller, prepared.attachParams, {
-      ...prepared.atRest,
-      ...hostOpts,
-      ...(tab
-        ? {
-            // A chat closed while it was being made gets no tab to show before main closes it.
-            publishTab: () => {
-              const { envelope, surfaceTabId } = prepared.attachParams
-              const { sessionId } = envelope
-              const tableId = surfaceTabId ?? structuredAgentSessionTabId(sessionId)
-              args.capture?.({ tableId, presentation: { raw: null, saved: [] } })
-              if (structuredAgentSessionClosedBeforeCreate(sessionId)) {
-                return Promise.resolve()
+    return pin(
+      prepared.host.create(args.caller, prepared.attachParams, {
+        ...prepared.atRest,
+        ...hostOptions,
+        ...(tab
+          ? {
+              // A chat closed while it was being made gets no tab to show before main closes it.
+              publishTab: () => {
+                const sessionId = prepared.attachParams.envelope.sessionId
+                const tableId =
+                  prepared.attachParams.surfaceTabId ?? structuredAgentSessionTabId(sessionId)
+                args.capture?.({ tableId, presentation: { raw: null, saved: [] } })
+                if (structuredAgentSessionClosedBeforeCreate(sessionId)) {
+                  return Promise.resolve()
+                }
+                return args.runtime.publishStructuredAgentSessionTab({
+                  person: tab.person,
+                  workspaceId: tab.workspaceId,
+                  sessionId,
+                  agent: tab.agent,
+                  activate: args.activate,
+                  ...tabPlace,
+                  ...(prepared.attachParams.surfaceTabId
+                    ? { tabId: prepared.attachParams.surfaceTabId }
+                    : {})
+                })
               }
-              return args.runtime.publishStructuredAgentSessionTab({
-                person: tab.person,
-                workspaceId: tab.workspaceId,
-                sessionId,
-                agent: tab.agent,
-                activate: args.activate,
-                ...tabPlace,
-                ...(surfaceTabId ? { tabId: surfaceTabId } : {})
-              })
             }
-          }
-        : {})
-    })
+          : {})
+      })
+    )
   }
-  const result = await prepared.host.attach(args.caller, prepared.attachParams, hostOpts)
+  const result = await pin(prepared.host.attach(args.caller, prepared.attachParams, hostOptions))
   if (!result.ok || !prepared.tab) {
     return result
   }

@@ -123,6 +123,9 @@ export type AgentSessionLease = {
   deathEvidence: AgentSessionDeathEvidence | null
 }
 
+export type AgentSessionBotContextKeys = Partial<
+  Record<'soul' | 'memory' | 'recentChats' | 'idleItems' | 'personTurns', string>
+>
 export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   schemaVersion: typeof AGENT_SESSION_RECORD_SCHEMA_VERSION
   sessionId: string
@@ -174,6 +177,8 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   continuedFrom?: AgentSessionContinuedFrom
   /** Key of the host-owned instructions this provider context was confirmed to hold; absent: unknown. */
   instructionsKey?: string
+  /** Keys of home files, recent-chats digest, idle-item notes, and person-turn count this provider context holds. */
+  botContextKeys?: AgentSessionBotContextKeys
   lease: AgentSessionLease
   createdAt: number
   updatedAt: number
@@ -277,9 +282,8 @@ function isAgentSessionDeathEvidence(value: unknown): value is AgentSessionDeath
   )
 }
 
-function isStoredRecordObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
+const isStoredRecordObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null
 
 function isPersistedAgentSessionObservationLease(
   lease: unknown
@@ -317,51 +321,49 @@ export function isPersistedAgentSessionObservationRecord(
   if (!isStoredRecordObject(value)) {
     return false
   }
-  const record = value
+  const r = value
   if (!(
-    record.schemaVersion === AGENT_SESSION_RECORD_SCHEMA_VERSION &&
-    isAgentSessionId(record.sessionId) &&
-    isAgentSessionExecutionLocation(record.location) &&
-    isStructuredAgentId(record.provider) &&
-    isAgentSessionAccountHome(record.accountHome) &&
-    isOptionalAgentSessionLaunchedAccount(record.launchedAccount) &&
-    (record.launchDirectory === undefined ||
-      isBoundedString(record.launchDirectory, MAX_PATH_LENGTH)) &&
-    (record.options === undefined || isAgentSessionOptions(record.options)) &&
-    (record.permissionMode === undefined ||
-      isBoundedString(record.permissionMode, MAX_ID_LENGTH)) &&
-    isOptionalUsageLimitContinueCancel(record.usageLimitContinueCancel) &&
-    (record.rewind === undefined || isAgentSessionRewindRecord(record.rewind)) &&
-    (record.providerContextBoundary === undefined ||
-      isAgentSessionProviderContextBoundary(record.providerContextBoundary)) &&
-    (record.conversationCommand === undefined ||
-      isAgentSessionConversationCommandRecord(record.conversationCommand)) &&
-    hasValidOptionalConversationNamingFields(record) &&
-    (record.launchArgs === undefined || isAgentSessionLaunchArgs(record.launchArgs)) &&
-    hasValidOptionalProviderSwitchFields(record) &&
-    !Object.hasOwn(record, 'launchEnv') &&
-    isPersistedAgentSessionObservationLease(record.lease) &&
-    record.lease.sessionId === record.sessionId &&
-    Number.isSafeInteger(record.createdAt) &&
-    Number.isSafeInteger(record.updatedAt)
+    r.schemaVersion === AGENT_SESSION_RECORD_SCHEMA_VERSION &&
+    isAgentSessionId(r.sessionId) &&
+    isAgentSessionExecutionLocation(r.location) &&
+    isStructuredAgentId(r.provider) &&
+    isAgentSessionAccountHome(r.accountHome) &&
+    isOptionalAgentSessionLaunchedAccount(r.launchedAccount) &&
+    (r.launchDirectory === undefined || isBoundedString(r.launchDirectory, MAX_PATH_LENGTH)) &&
+    (r.options === undefined || isAgentSessionOptions(r.options)) &&
+    (r.permissionMode === undefined || isBoundedString(r.permissionMode, MAX_ID_LENGTH)) &&
+    isOptionalUsageLimitContinueCancel(r.usageLimitContinueCancel) &&
+    (r.rewind === undefined || isAgentSessionRewindRecord(r.rewind)) &&
+    (r.providerContextBoundary === undefined ||
+      isAgentSessionProviderContextBoundary(r.providerContextBoundary)) &&
+    (r.conversationCommand === undefined ||
+      isAgentSessionConversationCommandRecord(r.conversationCommand)) &&
+    hasValidOptionalConversationNamingFields(r) &&
+    (r.launchArgs === undefined || isAgentSessionLaunchArgs(r.launchArgs)) &&
+    hasValidOptionalProviderSwitchFields(r) &&
+    !Object.hasOwn(r, 'launchEnv') &&
+    isPersistedAgentSessionObservationLease(r.lease) &&
+    r.lease.sessionId === r.sessionId &&
+    Number.isSafeInteger(r.createdAt) &&
+    Number.isSafeInteger(r.updatedAt)
   )) {
     return false
   }
   // The row holds stored handles; validate the chain they decode to.
-  const chain = decodePersistedAgentSessionProviderHandleChain(record.providerHandleChain)
+  const chain = decodePersistedAgentSessionProviderHandleChain(r.providerHandleChain)
   const head = chain?.at(-1)
   return (
     chain !== null &&
     // Chain validation already enforces one namespace.
-    (!head || head.handle.agent === record.provider) &&
-    (record.providerContextBoundary === undefined ||
-      record.providerContextBoundary.afterFence <= record.lease.runtimeFence) &&
-    (record.lease.claimStatus !== 'live' ||
-      (record.lease.ownerProcess !== null &&
+    (!head || head.handle.agent === r.provider) &&
+    (r.providerContextBoundary === undefined ||
+      r.providerContextBoundary.afterFence <= r.lease.runtimeFence) &&
+    (r.lease.claimStatus !== 'live' ||
+      (r.lease.ownerProcess !== null &&
         // Null: the owner's process is live and its provider has not answered with a handle yet.
-        (record.lease.provenHandleLinkId === null ||
-          (head?.linkId === record.lease.provenHandleLinkId &&
-            head.mintedAtFence === record.lease.runtimeFence))))
+        (r.lease.provenHandleLinkId === null ||
+          (head?.linkId === r.lease.provenHandleLinkId &&
+            head.mintedAtFence === r.lease.runtimeFence))))
   )
 }
 

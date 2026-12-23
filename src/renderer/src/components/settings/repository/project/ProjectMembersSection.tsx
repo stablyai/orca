@@ -23,6 +23,7 @@ import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import { Button } from '../../../ui/button'
 import {
   DropdownMenu,
@@ -35,6 +36,7 @@ import {
   DropdownMenuTrigger
 } from '../../../ui/dropdown-menu'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import { SETTINGS_GROUP_SCROLL_ROW_LIMIT } from '../../section-layout/SettingsGroup'
 import { searchKeywords } from '../../search/settings-search-keywords'
 import { ProjectMemberCard } from './ProjectMemberCard'
 
@@ -205,13 +207,15 @@ export function ProjectMembersSection({
             ...(resolvedRemote ? { gitRemoteIdentity: resolvedRemote } : {})
           })
         }
-        await persistMembers([...members, ...addedMembers])
-        toast.success(
-          t('settings.project.members.refreshAdded', 'Added {{count}} repositories from folder', {
-            count: addedMembers.length,
-            defaultValue_one: 'Added {{count}} repository from folder'
-          })
-        )
+        const saved = await persistMembers([...members, ...addedMembers])
+        if (saved) {
+          toast.success(
+            t('settings.project.members.refreshAdded', 'Added {{count}} repositories from folder', {
+              count: addedMembers.length,
+              defaultValue_one: 'Added {{count}} repository from folder'
+            })
+          )
+        }
       })
       .catch((error: unknown) => {
         setErrorText(error instanceof Error ? error.message : String(error))
@@ -341,7 +345,14 @@ export function ProjectMembersSection({
           </DropdownMenu>
         </div>
 
-        <div className="space-y-2.5">
+        <div
+          className={cn(
+            'space-y-2.5',
+            // Past five members the cards scroll under the header; the cap shows about five and a half.
+            members.length > SETTINGS_GROUP_SCROLL_ROW_LIMIT &&
+              'max-h-[34rem] scrollbar-sleek scrollbar-sleek-persistent overflow-y-auto overscroll-contain'
+          )}
+        >
           {members.map((member) => {
             const linkedRepo = member.repoId ? repoById.get(member.repoId) : undefined
             const displayPath = member.sourcePath ?? linkedRepo?.path

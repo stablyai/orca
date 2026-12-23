@@ -2,19 +2,13 @@ import type {
   ManagedPane,
   ManagedPaneInternal,
   PaneManagerOptions,
+  PaneSplitOptions,
   PaneStyleOptions
 } from '../pane-manager-types'
 import type { DragReorderCallbacks } from './pane-drag-reorder'
 import { splitManagedPane } from './pane-split-close'
 
-export type SplitPaneAroundLeafIdsOptions = {
-  ratio?: number
-  cwd?: string
-  cwdPromise?: Promise<string>
-  leafId?: string
-  ptyId?: string
-  placement?: 'before' | 'after'
-}
+export type SplitPaneAroundLeafIdsOptions = PaneSplitOptions & { placement?: 'before' | 'after' }
 
 type SplitPaneAroundLeafIdsArgs = {
   sourceLeafIds: readonly string[]

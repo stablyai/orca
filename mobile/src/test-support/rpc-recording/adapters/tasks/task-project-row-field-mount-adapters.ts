@@ -2,6 +2,7 @@ import type * as UseMobileTasksProjectMetadataActionsModule from '../../../../ta
 import type * as UseMobileTasksProjectReviewCheckActionsModule from '../../../../tasks/project-board/use-mobile-tasks-project-review-check-actions'
 import { hookMount, performHookAction } from '../../react-mounting/hook-mount'
 import { observableModel, projectObservable } from '../../react-mounting/observable-model'
+import { stubOpenProjectRow } from '../../react-mounting/open-project-row-model'
 import type {
   MountAdapter,
   MountContext,
@@ -125,6 +126,7 @@ function mountModelHook<Actions>(
   spec: ModelHookSpec<Actions>
 ): MountedOperation {
   const model = observableModel(context, { client: context.client, ...spec.fixture })
+  stubOpenProjectRow(model)
   let actions!: Actions
   const hook = hookMount(() => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the recorder supplies every member the hook reads.

@@ -2,7 +2,6 @@ import React, { useCallback, useMemo } from 'react'
 import { toast } from 'sonner'
 import * as VisuallyHidden from 'radix-ui/visually-hidden'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
-import { hasBoundedCommentBodyText } from '@/lib/source-control/review/comments/comment-body-submit-state'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   jiraGetIssueForTarget,
@@ -254,7 +253,6 @@ export default function JiraIssueWorkspace({
               commentDraft={commentDraft}
               setCommentDraft={setCommentDraft}
               commentSubmitting={commentSubmitting}
-              canSubmitComment={hasBoundedCommentBodyText(commentDraft)}
               handleSubmitComment={() => void handleSubmitComment()}
             />
           </div>

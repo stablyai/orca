@@ -17,7 +17,11 @@ import { isBotBackgroundRun } from './bot-background-run-records'
 import type { BotHomeOf } from '../../shared/bots/bot-home-of'
 import type { BotItemsRemote } from './bot-items-ops'
 import type { BotItemRecord } from './bot-items-schema'
-import { clipTitle } from './bot-side-chat-active-runs'
+import {
+  clipTitle,
+  sideChatQuestionsLine,
+  type SideChatOpenQuestion
+} from './bot-side-chat-active-runs'
 
 export type BotChatContinuationSuccessor = {
   chatId: OrcaSessionId
@@ -162,6 +166,7 @@ export function buildSideChatHandoverNotice(input: {
   runIds: readonly string[]
   workers: readonly { id: string; title: string | null }[]
   activeAutos: readonly { id: string; name?: string | null }[]
+  questions?: readonly SideChatOpenQuestion[]
 }): { subject: string; body: string; payload: string } {
   const { botId, chatId, chatTitle, reason, successor, itemsRebindFailed, items, totalItems } =
     input
@@ -192,6 +197,8 @@ export function buildSideChatHandoverNotice(input: {
     ? `Active waits/automations routed here: ${input.activeAutos.map((a) => `"${clipTitle(a.name) ?? a.id}"`).join(', ')}.`
     : ''
   const iLine = items.length ? `Open items: ${items.map(fmtItem).join(', ')}${extra}.` : ''
+  const questions = input.questions ?? []
+  const qLine = sideChatQuestionsLine(questions)
   const subjectTitle = clipTitle(chatTitle, 50)
   const subject = isRep
     ? 'Inherited active work from replaced Home Chat'
@@ -204,9 +211,10 @@ export function buildSideChatHandoverNotice(input: {
     dispatchIds: input.workers.map((w) => w.id),
     itemNumbers: items.map((i) => i.number).sort((a, b) => a - b),
     ...(itemsRebindFailed ? { itemsRebindFailed: true } : {}),
-    automationIds: input.activeAutos.map((a) => a.id)
+    automationIds: input.activeAutos.map((a) => a.id),
+    questionMessageIds: questions.map((q) => q.id)
   })
-  return { subject, body: [lead, iLine, wLine, aLine].filter(Boolean).join('\n'), payload }
+  return { subject, body: [lead, iLine, wLine, aLine, qLine].filter(Boolean).join('\n'), payload }
 }
 
 /** Returns the single reachable same-bot continuation chat of `deletedSessionIds`, or null when 0 or >1 exist. */

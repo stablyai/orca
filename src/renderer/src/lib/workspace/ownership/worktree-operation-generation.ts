@@ -12,7 +12,10 @@ import {
   fencedRuntimeConnectionGeneration,
   getRuntimeEnvironmentConnectionGeneration
 } from '@/store/slices/runtime-status/runtime-status-connection-generation'
-import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import {
+  getRuntimeEnvironmentRevision,
+  resolveContinuedRuntimeEnvironmentRevision
+} from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import {
   resolveWorktreeOperationRoute,
   type WorktreeOperationRoute
@@ -128,7 +131,17 @@ export function captureWorktreeOperationGenerationGuard(
           provenRuntimeId
         )
         if (held !== null) {
-          snapshot = { ...snapshot, runtimeConnectionGeneration: held }
+          snapshot = {
+            ...snapshot,
+            runtimeConnectionGeneration: held,
+            runtimePairingRevision:
+              snapshot.runtimePairingRevision === undefined
+                ? undefined
+                : resolveContinuedRuntimeEnvironmentRevision(
+                    environmentId,
+                    snapshot.runtimePairingRevision
+                  )
+          }
         }
       }
       return assertWorktreeOperationGenerationSnapshotCurrent(

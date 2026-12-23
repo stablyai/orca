@@ -7,6 +7,7 @@ import { tokenizeStartupCommand, type AgentStartupShell } from '../startup/tui-a
 import type { TuiAgent } from '../catalog/tui-agent'
 import { GROK_LAUNCH_SWITCHES, GROK_LAUNCH_VALUE_OPTIONS } from './grok-launch-option-names'
 import {
+  COPILOT_LAUNCH_SWITCHES,
   COPILOT_LAUNCH_VALUE_OPTIONS,
   COPILOT_PERMISSION_CARRIERS,
   COPILOT_VARIADIC
@@ -94,13 +95,15 @@ const CODEX_VALUES = [
 const EXTRA_VALUES: Partial<Record<TuiAgent, readonly string[]>> = {
   codex: CODEX_VALUES,
   antigravity: ['-mode'],
+  gemini: ['--approval-mode'],
   grok: GROK_LAUNCH_VALUE_OPTIONS,
   copilot: COPILOT_LAUNCH_VALUE_OPTIONS
 }
 const EXTRA_SWITCHES: Partial<Record<TuiAgent, readonly string[]>> = {
   claude: CLAUDE_SWITCHES,
   'claude-agent-teams': CLAUDE_SWITCHES,
-  grok: GROK_LAUNCH_SWITCHES
+  grok: GROK_LAUNCH_SWITCHES,
+  copilot: COPILOT_LAUNCH_SWITCHES
 }
 const MODEL_VALUES = ['--model', '--effort']
 export const CLAUDE_VARIADIC = [

@@ -244,7 +244,7 @@ describe('cross-model continuation lineage and delete-time handover', () => {
       chatExists: (id) => id === HOME || id === SUCC_1,
       chatRoot: (id) => id,
       threadChats: () => [],
-      automationRunChats: () => [],
+      automationRunChat: () => false,
       notify: () => {},
       sendMail: async () => true
     })

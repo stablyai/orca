@@ -176,7 +176,7 @@ describe('bots.items.set --chat', () => {
       chatExists: (id) => records.has(id),
       chatRoot: rootOf,
       threadChats: () => [],
-      automationRunChats: () => [],
+      automationRunChat: () => false,
       notify: () => {},
       sendMail: async () => true
     })
@@ -187,6 +187,7 @@ describe('bots.items.set --chat', () => {
     const runtime = asStub<OrcaRuntimeService>({
       ensureStructuredAgentSessionHost: async () => {},
       bots: { enabled: () => true, assertEnabled: () => {}, list: () => [BOT_A, BOT_B] },
+      getExistingOrchestrationDb: () => db,
       getOrchestrationDb: () => db,
       lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
       notifyMessageArrived: (to: string) => woke.push(to),

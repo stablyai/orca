@@ -34,6 +34,7 @@ import { runtimeChatHost } from '../../../external-conversations/external-conver
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { closingChatActsFor } from './bots-items-close-acts-for'
 import { checkBotItemCloseGuard } from './bots-items-close-guard'
+import { shouldSuppressSlackOriginAsk } from './orchestration/messaging/bot-turn-origin'
 import {
   parseWritableItemLink,
   resolveBotItemSetChat,
@@ -65,12 +66,10 @@ const SET = defineMethod({
       throw new BotItemError('invalid_argument', '--file goes with --comment. Nothing was posted.')
     }
     const closing = status === 'done' || status === 'canceled'
-    if (
-      params.files?.length ||
-      expectedVersion !== undefined ||
-      params.chat !== undefined ||
-      closing
-    ) {
+    const needsPreflight = Boolean(
+      params.files?.length || expectedVersion !== undefined || params.chat !== undefined || closing
+    )
+    if (needsPreflight) {
       // Refuse stale/invalid writes before admitting files, resolving chats, or calling GitHub.
       const { chat: _rawChat, ...setFields } = params
       assertBotItemSetInput({ ...setFields, comment, ask })
@@ -78,9 +77,9 @@ const SET = defineMethod({
       assertBotItemVersion(item, expectedVersion)
     }
     const nextChat =
-      params.chat !== undefined
-        ? await resolveBotItemSetChat(context, writer, params.chat)
-        : undefined
+      params.chat === undefined
+        ? undefined
+        : await resolveBotItemSetChat(context, writer, params.chat)
     const closeGuard = closing
       ? await checkBotItemCloseGuard({ context, writer, item, to: status, note, reason, force })
       : {}
@@ -113,8 +112,29 @@ const SET = defineMethod({
     const chatQuestion = awaited
       ? { chatQuestion: { sessionId: writer.sessionId, itemId: awaited } }
       : {}
+    let suppressSlackOriginCard: true | undefined
+    if (status === 'needs_you' && (ask !== undefined || Boolean(comment?.trim()))) {
+      const slackOrigin = await store.itemSlackOrigin(item.uid)
+      if (
+        slackOrigin &&
+        writer.actor.chatId === item.chatId &&
+        (await shouldSuppressSlackOriginAsk(
+          context.runtime,
+          context.runtime.getOrchestrationDb(),
+          writer.sessionId,
+          writer.actor.chatId,
+          slackOrigin
+        ))
+      ) {
+        suppressSlackOriginCard = true
+      }
+    }
     const changes = {
       ...(closing ? { closedFor: await closingChatActsFor(context, writer, item.uid) } : {}),
+      ...closeGuard,
+      ...asked,
+      ...chatQuestion,
+      ...(suppressSlackOriginCard ? { suppressSlackOriginCard } : {}),
       expectedVersion,
       chat: nextChat,
       title,
@@ -124,12 +144,9 @@ const SET = defineMethod({
       note,
       reason,
       force,
-      ...closeGuard,
       comment,
       ask,
-      images,
-      ...asked,
-      ...chatQuestion
+      images
     }
     const defined = Object.fromEntries(
       Object.entries(changes).filter(([, value]) => value !== undefined)

@@ -36,6 +36,11 @@ import {
 } from '../hydration/mirror-settle'
 import { recordAgentFinishDropped } from '@/attention/agent-finish-drop-breadcrumb'
 import { recordDraft } from '@/store/record-transitions/keyed-record-transitions'
+import {
+  isHostAttestedWakeEdge,
+  isWakeAttentionEdge,
+  type MirrorCompletionNotification
+} from './wake-attention-edge'
 
 /** Commit a reconciliation patch and return a receipt for its host evidence. */
 export function applyWebSessionTabsStorePatch(
@@ -45,7 +50,7 @@ export function applyWebSessionTabsStorePatch(
   ) => WebSessionTabsSyncState | Partial<WebSessionTabsSyncState>,
   hostMirrorVerdict: HostSessionMirrorPatchVerdict,
   agentStatusSnapshots?: RuntimeMobileSessionTabsResult | readonly RuntimeMobileSessionTabsResult[],
-  allowCompletionNotification = false,
+  allowCompletionNotification: MirrorCompletionNotification = false,
   affectedWorkspaces = hostMirrorVerdict.frames
     .filter(({ decision }) => decision.apply)
     .map(({ worktreeId }) => worktreeId)
@@ -55,6 +60,7 @@ export function applyWebSessionTabsStorePatch(
     paneKey: string
     worktreeId: string
     seedOnly?: true
+    hostAttestedEdge?: true
     payload: ReturnType<typeof pickParsedAgentStatusPayload> & {
       programStatus?: ProgramStatusFacet
       stateStartedAt: number
@@ -165,9 +171,19 @@ export function applyWebSessionTabsStorePatch(
               }
             }
           }
+          const priorRow = state.agentStatusByPaneKey.get(notificationStatus.paneKey)
           // Why: a hydrated `done` unlike this renderer's prior row ended while the host was unreachable.
+          const wakeEdge =
+            typeof allowCompletionNotification === 'object' &&
+            isWakeAttentionEdge(
+              priorRow,
+              notificationStatus,
+              allowCompletionNotification.wakeHiddenSinceMs
+            )
           const notifyCompletion =
-            allowCompletionNotification ||
+            allowCompletionNotification === true ||
+            (typeof allowCompletionNotification === 'object' &&
+              (allowCompletionNotification.live === true || wakeEdge)) ||
             (!clientOwnedNotification &&
               !isSeenHostReplay(
                 {
@@ -177,7 +193,7 @@ export function applyWebSessionTabsStorePatch(
                   turnEndedAt: notificationStatus.turnEndedAt
                 },
                 notificationStatus.state,
-                state.agentStatusByPaneKey.get(notificationStatus.paneKey)
+                priorRow
               ))
           if (!notifyCompletion && notificationStatus.state !== 'working') {
             if (notificationStatus.state === 'done') {
@@ -192,6 +208,9 @@ export function applyWebSessionTabsStorePatch(
             paneKey: notificationStatus.paneKey,
             worktreeId: notificationStatus.worktreeId ?? snapshot.worktree,
             ...(!notifyCompletion ? { seedOnly: true as const } : {}),
+            ...(notifyCompletion && wakeEdge && isHostAttestedWakeEdge(notificationStatus)
+              ? { hostAttestedEdge: true as const }
+              : {}),
             payload: {
               ...pickParsedAgentStatusPayload({
                 ...notificationStatus,

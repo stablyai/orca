@@ -187,6 +187,57 @@ describe.skipIf(process.platform === 'win32')('resolveTerminalScopes', () => {
   )
 })
 
+describe.skipIf(process.platform === 'win32')('replacement daemon after a crashed owner', () => {
+  it('stops the host the dead owner record names instead of adopting it', async () => {
+    shim = mkdtempSync(join(tmpdir(), 'orca-orphan-host-'))
+    const callsFile = join(shim, 'systemctl-calls.txt')
+    const ownerFile = terminalHostOwnerFilePath(shim)
+    const deadScope = 'orca-daemon-dead.scope'
+    const ownScope = 'orca-daemon-new.scope'
+    const hostScope = 'orca-terminal-host-old.scope'
+    writeFileSync(callsFile, '')
+    writeFileSync(
+      join(shim, 'systemctl'),
+      `#!/bin/sh\nprintf '%s\\n' "$*" >> "${callsFile}"\nexit 0\n`,
+      { mode: 0o755 }
+    )
+    const previousPath = process.env.PATH
+    process.env.PATH = `${shim}:${previousPath}`
+    try {
+      const ctrl = createTerminalHostScopeController({
+        daemonScope: ownScope,
+        ownerFilePath: ownerFile,
+        setSliceHost: () => {},
+        log: () => {},
+        readScopeUnit: async () => hostScope
+      })
+      const shutdowns: string[] = []
+      // No such pid: the stopped host has exited.
+      const retire = () =>
+        ctrl.retireOrphanedHost(999_999_999, async () => {
+          shutdowns.push(hostScope)
+        })
+
+      expect(await retire()).toBe(false)
+      for (const [owner, host] of [
+        [ownScope, hostScope],
+        [deadScope, 'orca-terminal-host-other.scope']
+      ]) {
+        await writeTerminalHostOwnerFile(ownerFile, owner, host)
+        expect(await retire()).toBe(false)
+      }
+      expect(shutdowns).toEqual([])
+
+      await writeTerminalHostOwnerFile(ownerFile, deadScope, hostScope)
+      expect(await retire()).toBe(true)
+      expect(shutdowns).toEqual([hostScope])
+      expect(readFileSync(callsFile, 'utf8').trim()).toBe(`--user stop ${hostScope}`)
+    } finally {
+      process.env.PATH = previousPath
+    }
+  })
+})
+
 describe('cross-platform terminal host owner tracking', () => {
   it('tracks daemon ownerId round-trip when daemonScope is null (Windows/macOS)', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'orca-host-owner-id-'))
@@ -220,6 +271,8 @@ describe('cross-platform terminal host owner tracking', () => {
       await daemonB.commitHostOwnership()
       expect(await daemonA.isOwnedByAnotherDaemon()).toBe(true)
       expect(await daemonB.isOwnedByAnotherDaemon()).toBe(false)
+      // Non-systemd owner tokens never retire another daemon's host.
+      expect(await daemonA.retireOrphanedHost(7777, async () => expect.unreachable())).toBe(false)
 
       // Daemon A releasing must not unlink Daemon B's owner record.
       await daemonA.onControllerChange({ hostPid: null, cleanRelease: true })
