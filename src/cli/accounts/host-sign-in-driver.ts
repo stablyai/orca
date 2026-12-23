@@ -9,6 +9,8 @@ import type { AuthInterruptSource } from './auth-interrupts'
 const SETTLED = new Set<HostAccountSignInPhase>(['signedIn', 'failed', 'cancelled'])
 // The host waits up to 10 s for the sign-in to stop; allow for the round trip.
 const CANCEL_TIMEOUT_MS = 15_000
+// A wait for a sign-in still saving its account is held up to 20 s; allow for the round trip.
+const ENDED_WAIT_TIMEOUT_MS = 25_000
 
 export type HostSignInFlow = {
   flowId: string
@@ -121,23 +123,24 @@ async function cancelAfterInterrupt<A>(
   read: (answer: A) => HostSignInFlow
 ): Promise<RuntimeClientError> {
   process.stderr.write('\nStopping the sign-in on the host…\n')
-  const phaseFrom = (method: string, params: object) =>
-    ctx.client
-      .call<A>(method, params, { timeoutMs: CANCEL_TIMEOUT_MS })
-      .then((response) => read(response.result).phase)
-  const outcome = await phaseFrom(methods.cancel, { flowId })
+  const flowFrom = (method: string, params: object, timeoutMs: number) =>
+    ctx.client.call<A>(method, params, { timeoutMs }).then((response) => read(response.result))
+  const outcome = await flowFrom(methods.cancel, { flowId }, CANCEL_TIMEOUT_MS)
     .catch((error: unknown) => {
       // A host may refuse to cancel a sign-in that already ended; its wait still says how it ended.
       if (!(error instanceof RuntimeRpcFailureError)) {
         throw error
       }
-      return phaseFrom(methods.wait, { flowId, afterRevision: 0 })
+      return flowFrom(methods.wait, { flowId, afterRevision: 0 }, ENDED_WAIT_TIMEOUT_MS)
     })
     .catch(() => null)
-  if (outcome === 'signedIn') {
+  if (outcome?.phase === 'signedIn') {
     return new RuntimeClientError('sign_in_interrupted', copy.finished)
   }
-  if (outcome === 'cancelled' || outcome === 'failed') {
+  if (outcome?.phase === 'failed' && outcome.error) {
+    return new RuntimeClientError('sign_in_interrupted', outcome.error)
+  }
+  if (outcome?.phase === 'cancelled' || outcome?.phase === 'failed') {
     return new RuntimeClientError('sign_in_interrupted', 'Sign-in cancelled.')
   }
   return new RuntimeClientError('sign_in_interrupted', copy.unconfirmed)
