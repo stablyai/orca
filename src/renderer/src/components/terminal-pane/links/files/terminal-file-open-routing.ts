@@ -196,6 +196,10 @@ export function openDetectedFilePath(
       if (refuseExplicitNonEditorRoute()) {
         return
       }
+      // Recheck after stat: the distro may have stopped before Windows opens or probes the folder (E9).
+      if (refuseStoppedWslHostFile(fileContext, mappedFilePath, Boolean(deps.onOpenFailure))) {
+        return
+      }
       await openDetectedFolder({
         folderPath: mappedFilePath,
         worktreeId,

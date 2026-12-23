@@ -5,7 +5,14 @@ import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibilit
 import { TERMINAL_PATH_ABSOLUTE_FILES_RUNTIME_CAPABILITY } from '../../../../../shared/terminal/runtime-terminal-file-path'
 
 /** The host answered: it has no file there this client may open. Transport failures stay other errors. */
-export class HostFileRefusal extends Error {}
+export class HostFileRefusal extends Error {
+  constructor(
+    message: string,
+    readonly details?: { reason: 'outside-directory'; absolutePath: string }
+  ) {
+    super(message)
+  }
+}
 
 /** The host has nothing at the path; older hosts also answer this way for files outside their workspaces. */
 export async function hostAbsentRefusal(

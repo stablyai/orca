@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { toast } from 'sonner'
 import { registerWindowsPathAccessEnvironments } from '@/lib/files/os-open/windows-path-access'
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import { openRuntimeFileWithDefaultApp } from '@/runtime/files/reads/runtime-file-default-app-open'
@@ -167,6 +168,41 @@ it('allows an outside WSL directory for reveal only, keeping ordinary existence 
   )
   const target = await resolveTerminalRevealTarget(context, path, workspace, beginLinkOpenRequest())
   expect(target?.mappedFilePath).toBe('/tmp/build-artifacts')
+})
+
+it('shows a folder-unavailable toast with Reveal when opening an outside WSL directory', async () => {
+  const path = '/tmp/build-artifacts'
+  const toastError = vi.spyOn(toast, 'error').mockImplementation(() => '')
+  try {
+    vi.mocked(callRuntimeRpc<unknown>).mockResolvedValueOnce({
+      worktree: workspace.worktreeId,
+      absolutePath: path,
+      relativePath: null,
+      exists: true,
+      isDirectory: true
+    })
+    const actions = buildFileLinkActions(
+      '~/build-artifacts/',
+      null,
+      null,
+      { ...workspace, onOpenFailure: onFailure },
+      { kind: 'runtime', runtimeEnvironmentId: 'wsl:ubuntu', executionHostId: owner }
+    )
+    actions.alternate?.run()
+    await vi.waitFor(() => expect(toastError).toHaveBeenCalled())
+    const [message, options] = toastError.mock.calls[0]
+    expect(message).toBe(`This computer can't open the folder ${path}`)
+    const action = options?.action
+    if (!action || typeof action !== 'object' || !('onClick' in action)) {
+      throw new Error('Expected Reveal toast action')
+    }
+    expect(action).toMatchObject({ label: 'Reveal in File Explorer' })
+    expect(outcomes).toEqual([])
+    Reflect.apply(action.onClick, undefined, [])
+    await vi.waitFor(() => expect(outcomes).toEqual([{ reveal: path, host: owner }]))
+  } finally {
+    toastError.mockRestore()
+  }
 })
 
 it('requires the host to verify the mapped fallback after a live cwd miss', async () => {

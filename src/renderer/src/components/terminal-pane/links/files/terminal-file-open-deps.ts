@@ -2,12 +2,14 @@ import type { HttpLinkDestination } from '@/lib/browser/navigation/http-link-des
 import { statUserOpenedPath } from '@/lib/files/access/user-opened-local-path'
 import { isMissingRuntimePathError } from '@/runtime/files/metadata/runtime-file-metadata-client'
 import { refuseStoppedWslHostFile } from '@/runtime/files/reads/runtime-file-wsl-host-open'
+import { showOutsideDirectoryFolderToast } from '@/lib/files/open/file-link-open-failure-toast'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import {
   isPathOutsideAllowedDirectoriesError,
   isUncHostAccessCancelledError
 } from '../../../../../../shared/file-access/local-file-access'
 import { isSshWorkspaceGrantRefusal } from '@/runtime/files/grants/runtime-terminal-artifact-grant'
+import { HostFileRefusal } from '../../host-files/host-file-refusal'
 import {
   getTerminalFileContext,
   getTerminalFileSystemOpenOwnerHostId,
@@ -114,7 +116,7 @@ export function reportTerminalFileOpenError(
   error: unknown,
   isCurrentRequest: () => boolean,
   deps: Pick<TerminalFileOpenDeps, 'onOpenFailure'>,
-  fileContext: Parameters<typeof statUserOpenedPath>[0],
+  fileContext: TerminalFileContext,
   filePath: string
 ): void {
   if (!isCurrentRequest() || !deps.onOpenFailure) {
@@ -123,6 +125,20 @@ export function reportTerminalFileOpenError(
   const missing = isMissingRuntimePathError(error)
   // A distro that stopped during the ask is said so, with Start, not "couldn't check".
   if (!missing && refuseStoppedWslHostFile(fileContext, filePath, true)) {
+    return
+  }
+  if (error instanceof HostFileRefusal && error.details?.reason === 'outside-directory') {
+    const targetPath = error.details.absolutePath
+    const revealOwner = getTerminalFileSystemOpenOwnerHostId(fileContext)
+    if (
+      revealOwner &&
+      showOutsideDirectoryFolderToast(targetPath, revealOwner, () =>
+        refuseStoppedWslHostFile(fileContext, targetPath, true)
+      )
+    ) {
+      return
+    }
+    deps.onOpenFailure({ verdict: 'unavailable', error })
     return
   }
   // Why: loss of contact with the host is not evidence the file is gone.

@@ -242,7 +242,12 @@ export async function resolveHostWorkspaceFile(
         }
       }
       // Why: hosts grant files, not folders; the folder is still the host's, never this computer's.
-      throw new HostFileRefusal(`${absolutePath} is a folder outside every workspace on its host`)
+      throw new HostFileRefusal(
+        `${absolutePath} is a folder outside every workspace on its host`,
+        resolved.isDirectory
+          ? { reason: 'outside-directory', absolutePath: resolved.absolutePath ?? absolutePath }
+          : undefined
+      )
     }
     // Why: a `~` path names the host's home, never this computer's.
     if (source.hostFileOnly || /^~[\\/]/.test(absolutePath)) {

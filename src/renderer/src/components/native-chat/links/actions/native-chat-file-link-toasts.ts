@@ -25,13 +25,17 @@ export function showFileLinkUnverifiableToast(filePath: string, error: unknown):
 }
 
 /** The path exists, but this computer has no route to it (e.g. a paired workspace folder no explorer owns). */
-export function showFileLinkFolderUnavailableToast(filePath: string): void {
+export function showFileLinkFolderUnavailableToast(
+  filePath: string,
+  options?: { action?: { label: string; onClick: () => void } }
+): void {
   toast.error(
     translate(
       'components.native-chat.fileLinks.folderUnavailable',
       "This computer can't open the folder {{value0}}",
       { value0: filePath }
-    )
+    ),
+    options
   )
 }
 
