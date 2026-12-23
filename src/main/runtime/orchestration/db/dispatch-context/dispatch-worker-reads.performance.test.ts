@@ -18,7 +18,8 @@ import { runtimeBotActivityHost } from '../../../../bots/bot-activity-host'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import {
   readDispatchFleetEvidence,
-  readDispatchWorkers
+  readDispatchWorkers,
+  readSessionWorkers
 } from '../../../rpc/methods/orchestration/worker/session-workers-method'
 import {
   createStructuredWorkerReadContext,
@@ -43,7 +44,7 @@ import {
 import type { OrchestrationReaderRequest } from '../reader-worker/orchestration-reader-protocol'
 
 const WORKER_RECORD_SQL =
-  /\b(?:FROM|JOIN)\s+(?:tasks|worker_dispatches|attempt_observation_facts|worker_terminal_resources|federated_dispatches)\b/i
+  /\b(?:FROM|JOIN)\s+(?:dispatch_contexts|tasks|worker_dispatches|attempt_observation_facts|worker_terminal_resources|federated_dispatches)\b/i
 
 let db: OrchestrationDb
 let dir: string
@@ -124,6 +125,46 @@ describe('dispatch worker reads stay off the runtime thread', () => {
     db.close()
     rmSync(dir, { recursive: true, force: true })
   })
+
+  it.each(['file', 'memory'])(
+    'selects the newest 50 before filtering connector workers (%s)',
+    async (mode) => {
+      if (mode === 'memory') {
+        db.close()
+        db = new OrchestrationDb(':memory:')
+      }
+      const session = testOrcaSessionId('01950000-0000-7000-8000-000000000001')
+      const ids = Array.from({ length: 51 }, (_, index) => {
+        const [id] = createWorkerChain(1)
+        db.db
+          .prepare(
+            'UPDATE dispatch_contexts SET creator_orca_session_id = ?, creator_turn_source = ? WHERE id = ?'
+          )
+          .run(session, [0, 1, 49].includes(index) ? 'connector' : null, id)
+        return id
+      })
+      createWorkerChain(1)
+      if (mode === 'file') {
+        watchThreads()
+      }
+      const runtime = createRuntime()
+      const workers = await readSessionWorkers(runtime, session)
+      expect(workers.map((worker) => worker.dispatchId)).toEqual(ids.toReversed().slice(0, 50))
+      const connectors = await readSessionWorkers(runtime, session, { connectorOnly: true })
+      expect(connectors.map((worker) => worker.dispatchId)).toEqual([ids[49], ids[1]])
+      expect(await readSessionWorkers(runtime, 'missing')).toEqual([])
+      if (mode === 'file') {
+        expect(mainWorkerRecordSql).toEqual([])
+        expect(readerReads).toEqual([
+          'dispatchWorkerListing',
+          'dispatchWorkerRows',
+          'dispatchWorkerListing',
+          'dispatchWorkerRows',
+          'dispatchWorkerListing'
+        ])
+      }
+    }
+  )
 
   it('reads session workers in two reader reads and no worker-record SQL on the runtime connection', async () => {
     const ids = [createWorkerChain(1)[0], createWorkerChain(1)[0], createWorkerChain(1)[0]]
