@@ -49,10 +49,10 @@ type Session = ReturnType<typeof useStructuredAgentSession>
 
 /** Cancel the shown prompt at its revision; the host routes a card with no running turn. */
 export function cancelStructuredPrompt(
-  controller: Pick<Session, 'cancel' | 'turnId'>,
+  controller: Pick<Session, 'cancel' | 'turnId' | 'awaitingPromptAuthority'>,
   prompt: Session['prompts'][number] | null
 ): void {
-  if (prompt) {
+  if (prompt && !controller.awaitingPromptAuthority) {
     void controller.cancel(controller.turnId ?? undefined, {
       itemId: prompt.itemId,
       expectedRevision: prompt.revision

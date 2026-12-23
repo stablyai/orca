@@ -4,7 +4,13 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { WorktreeHostContextBadge } from '@/components/sidebar/workspace-card/host/WorktreeHostContextBadge'
 import { useTranslate } from '@/i18n/use-translate'
+import { useBotItemOwnerName } from '@/lib/bot-item-owner-name'
 import { openAgentMessageSender } from '@/lib/agent-session/open/open-agent-message-sender'
+import {
+  botItemMailOwner,
+  isBotItemMailSource,
+  type BotItemOwner
+} from '../../../../../../shared/bots/bot-item-owner'
 import { useNativeChatVisualOwner } from '../../media/visuals/native-chat-visual-owner'
 import {
   NATIVE_CHAT_INLINE_CHIP,
@@ -26,23 +32,52 @@ import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtim
 /** Link a sender only where its one resolution can open something; otherwise a plain name. */
 export function NativeChatAgentMessageSenders({
   from,
+  itemOwner,
   chatWorktreeId,
   target,
   queued = false,
   dispatchId,
   compact = false
 }: {
-  from: AgentMessageSource
+  from?: AgentMessageSource
+  itemOwner?: BotItemOwner
   chatWorktreeId: string | null
   target?: RuntimeClientTarget
   compact?: boolean
   queued?: boolean
   dispatchId?: string
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const t = useTranslate()
-  const { shown, more } = agentMessageSendersShown(from)
   const owner = useNativeChatVisualOwner()
   const worktreeId = owner?.worktreeId ?? chatWorktreeId
+  const isItemMail = isBotItemMailSource(from)
+  const resolvedOwner = isItemMail ? botItemMailOwner(from) : from ? null : (itemOwner ?? null)
+  const itemOwnerName = useBotItemOwnerName(resolvedOwner, owner?.target ?? target)
+  if (isItemMail || (!from && itemOwner)) {
+    if (!isItemMail && !itemOwnerName) {
+      return null
+    }
+    return (
+      <div
+        className={`flex min-w-0 max-w-full ${compact ? 'flex-nowrap' : 'flex-wrap'} items-center gap-1 ${queued ? 'text-xs text-chat-foreground-faint' : 'text-sm text-foreground'}`}
+      >
+        {itemOwnerName ? (
+          <>
+            <span className="shrink-0">{t('bots.items.chat.forBotLead', 'For')}</span>
+            <span className="min-w-0 truncate font-medium text-foreground" title={itemOwnerName}>
+              {itemOwnerName}
+            </span>
+          </>
+        ) : (
+          <span className="min-w-0 truncate">{t('bots.items.chat.itemUpdate', 'Item update')}</span>
+        )}
+      </div>
+    )
+  }
+  if (!from) {
+    return null
+  }
+  const { shown, more } = agentMessageSendersShown(from)
   return (
     <div
       className={`flex min-w-0 max-w-full ${compact ? 'flex-nowrap' : 'flex-wrap'} items-center ${queued ? 'text-xs text-chat-foreground-faint' : compact ? 'text-sm text-foreground' : '-ml-2.5 text-sm text-foreground'}`}
@@ -134,8 +169,8 @@ function SenderName({
 }
 
 /** An agent message row's first sender name as plain words, then +N for the rest; a name this chat
- *  can open is a button that opens it, underlined on hover. `spoken` false leaves plain names to
- *  the row button's own words. */
+ *  can open is a button that opens it. `spoken` false leaves plain names to the row button's own
+ *  words. */
 export function NativeChatAgentMessageSenderNames({
   from,
   shown,
@@ -237,7 +272,7 @@ function RowSenderName({
         name: name ?? unnamedSenderLabel(t)
       })}
       title={title}
-      className={`${NATIVE_CHAT_READABLE_SHARE} rounded-sm underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}
+      className={`${NATIVE_CHAT_READABLE_SHARE} rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}
       onClick={() =>
         void openAgentMessageSender(from, sender, chatWorktreeId, target, dispatchId, name)
       }

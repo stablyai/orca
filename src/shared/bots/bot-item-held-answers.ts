@@ -3,7 +3,6 @@
 // them). The set is stored as one string, and the comment it posts as is built here at send time,
 // where each line's [Image #N] are numbered after the images of the lines before it.
 import * as z from 'zod'
-import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT } from '../agent-session/agent-session-attachments'
 import {
   offsetSentImagePromptMarkers,
@@ -18,8 +17,9 @@ import {
   botItemRideAlongText
 } from './bot-item-answer-lines'
 import { botItemCommentFiles } from './bot-item-comment-files'
-import type { BotItemCommentSkill } from './bot-items'
+import { BOT_ITEM_LIMITS, type BotItemCommentSkill } from './bot-items'
 import type { BotItemPendingIntent } from './bot-item-pending-comments'
+import { botItemQuestionLineRecords } from './bot-item-question-line-records'
 
 /** One line's answer as the comment box sent it: `words` name its own `images` [Image #1]…, and a
  *  file rides in them as its `@path` pill. */
@@ -51,62 +51,30 @@ export function botItemHeldAnswerIsReply(
   return answer?.words === label && answer.images.length + answer.skills.length === 0
 }
 
-// Bumped only with a change to what a stored line holds; anything else reads as the old text.
-const FORMAT = 2
-
-const StoredLines = lazyZodSchema(() =>
-  z.object({
-    v: z.literal(FORMAT),
-    lines: z.array(
-      z.object({
-        question: z.string(),
-        words: z.string(),
-        images: z.array(z.string()),
-        skills: z.array(z.object({ name: z.string(), path: z.string() }))
-      })
-    )
-  })
-)
-
-type StoredLine = BotItemHeldAnswer & { question: string }
-
-/** Stored lines by their question; null for text an older build stored. */
-function storedLines(stored: string): StoredLine[] | null {
-  if (!stored.startsWith('{')) {
-    return null
-  }
-  try {
-    const parsed = StoredLines.safeParse(JSON.parse(stored))
-    return parsed.success ? parsed.data.lines : null
-  } catch {
-    return null
-  }
-}
-
-function linesFor(shape: BotItemQuestionShape, stored: string): StoredLine[] {
-  return (
-    storedLines(stored) ??
-    // Builds before files were held stored the words alone, as the "Question → words" lines they post as.
+const heldLines = botItemQuestionLineRecords<BotItemHeldAnswer>({
+  format: 2,
+  line: () =>
+    z.object({
+      question: z.string(),
+      words: z.string(),
+      images: z.array(z.string()),
+      skills: z.array(z.object({ name: z.string(), path: z.string() }))
+    }),
+  // Builds before files were held stored the words alone, as the "Question → words" lines they post as.
+  legacy: (shape, stored) =>
     botItemNamedAnswers(shape, stored).flatMap((words, index) =>
       words ? [{ question: shape.decisions[index]!.question, ...botItemHeldAnswer(words) }] : []
     )
-  )
-}
-
-function writeLines(lines: readonly StoredLine[]): string {
-  return lines.length > 0 ? JSON.stringify({ v: FORMAT, lines }) : ''
-}
+})
 
 /** An ask's held answers, per question line, from what the draft store keeps. */
 export function readBotItemHeldAnswers(
   shape: BotItemQuestionShape,
   stored: string
 ): (BotItemHeldAnswer | null)[] {
-  const lines = linesFor(shape, stored)
-  return shape.decisions.map(({ question }) => {
-    const line = lines.find((held) => held.question === question)
-    return line ? { words: line.words, images: line.images, skills: line.skills } : null
-  })
+  return heldLines
+    .read(shape, stored)
+    .map((line) => line && { words: line.words, images: line.images, skills: line.skills })
 }
 
 /** What the draft store keeps for an ask's held answers: empty when none is held. */
@@ -114,12 +82,7 @@ export function writeBotItemHeldAnswers(
   shape: BotItemQuestionShape,
   held: BotItemHeldAnswers
 ): string {
-  return writeLines(
-    shape.decisions.flatMap(({ question }, index) => {
-      const answer = held[index]
-      return answer ? [{ question, ...answer }] : []
-    })
-  )
+  return heldLines.write(shape, held)
 }
 
 /** The same answer as the words a send gave its line, whatever number its images took there. */
@@ -135,13 +98,13 @@ export function botItemHeldAnswersAfterDelivery(
   stored: string,
   { shape, answers }: BotItemPendingIntent
 ): string {
-  const lines = linesFor(shape, stored)
+  const lines = heldLines.lines(shape, stored)
   const kept = lines.filter((line) => {
     const index = shape.decisions.findIndex(({ question }) => question === line.question)
     const sent = answers[index]
     return !(sent && botItemHeldAnswerWas(line, sent))
   })
-  return kept.length === lines.length ? stored : writeLines(kept)
+  return kept.length === lines.length ? stored : heldLines.writeLines(kept)
 }
 
 /** One comment for held answers, in the ask's order, and what rides with it: each line's images
@@ -188,19 +151,39 @@ export function botItemHeldAnswersComment(
   }
 }
 
-/** A limit of one comment that held answers would pass together, though each line alone fits. */
-export type BotItemHeldAnswersLimit = { kind: 'images' | 'skills'; max: number }
+/** A limit of one comment that held answers would pass together, though each line alone fits.
+ *  `alone`: a comment of its own passed it, with no held answers beside it. */
+export type BotItemHeldAnswersLimit = {
+  kind: 'images' | 'skills' | 'text'
+  max: number
+  alone?: true
+}
 
-export function botItemHeldAnswersOverLimit(
-  answers: readonly (BotItemHeldAnswer | null | undefined)[]
-): BotItemHeldAnswersLimit | null {
-  const held = answers.filter((answer): answer is BotItemHeldAnswer => Boolean(answer))
-  const images = held.reduce((count, answer) => count + answer.images.length, 0)
-  if (images > AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT) {
+/** One comment as it posts, its "Question →" lines too, against what the host takes. */
+export function botItemCommentOverLimit(comment: {
+  text: string
+  paths: readonly string[]
+  skills: readonly BotItemCommentSkill[]
+}): BotItemHeldAnswersLimit | null {
+  if (comment.paths.length > AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT) {
     return { kind: 'images', max: AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT }
   }
-  const skills = new Set(held.flatMap((answer) => answer.skills.map(({ path }) => path)))
-  return skills.size > MAX_SKILL_REFS ? { kind: 'skills', max: MAX_SKILL_REFS } : null
+  if (comment.skills.length > MAX_SKILL_REFS) {
+    return { kind: 'skills', max: MAX_SKILL_REFS }
+  }
+  return comment.text.length > BOT_ITEM_LIMITS.text
+    ? { kind: 'text', max: BOT_ITEM_LIMITS.text }
+    : null
+}
+
+/** The box's words sent as they are, with nothing held: measured as sent, never as quoted lines. */
+export function botItemLoneCommentOverLimit(
+  text: string,
+  paths: readonly string[] = [],
+  skills: readonly BotItemCommentSkill[] = []
+): BotItemHeldAnswersLimit | null {
+  const over = botItemCommentOverLimit({ text, paths, skills })
+  return over && { ...over, alone: true }
 }
 
 /** A held answer as its folded line reads: the words without its image marks or file pills, which

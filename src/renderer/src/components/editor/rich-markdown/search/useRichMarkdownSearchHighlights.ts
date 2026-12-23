@@ -1,3 +1,4 @@
+import { revealCodeBlockRange } from '../code-blocks/rich-markdown-code-wrap'
 import { richMarkdownViewport } from '../viewport/rich-markdown-viewport'
 import { useEffect, useRef, type RefObject } from 'react'
 import type { Editor } from '@tiptap/react'
@@ -97,6 +98,7 @@ export function useRichMarkdownSearchHighlights({
         const targetScroll = container.scrollTop + relativeTop - containerRect.height / 2
         if (viewport.current() && container === scrollContainerRef.current) {
           container.scrollTo({ top: targetScroll, behavior: 'instant' })
+          revealCodeBlockRange(editor.view, activeMatch.from, activeMatch.to)
         }
       })
     }

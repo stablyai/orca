@@ -15,6 +15,7 @@ import {
   composerInputStylesSheet as inputStylesSheet
 } from '../../../../components/composer-input/composer-input-styles'
 import { MobileNativeChatControlSwap } from '../../input/mobile-native-chat-control-swap'
+import { focusMobileNativeChatTextDestination } from '../drafts/mobile-native-chat-draft-inputs'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 
 export type MobileNativeChatMicProps = {
@@ -39,6 +40,7 @@ export function MobileNativeChatComposerMic({
   onMicPressIn,
   onMicPressOut,
   cancelRef,
+  targetScope,
   disabled,
   filled = false
 }: MobileNativeChatMicProps & {
@@ -47,6 +49,8 @@ export function MobileNativeChatComposerMic({
   filled?: boolean
   // The composer's ✕ that a held mic may be released over.
   cancelRef?: RefObject<HostInstance | null>
+  /** Claims dictation for this composer's draft when starting from an unfocused field. */
+  targetScope?: string | null
 }): React.JSX.Element {
   const inputStyles = useThemedStyles(inputStylesSheet)
   const t = useMobileTranslation()
@@ -54,6 +58,14 @@ export function MobileNativeChatComposerMic({
   const release = useMobileDictationCancelDrop(cancelRef, live?.cancel, onMicPressOut)
   // Focus taken from the field closes the keyboard, and the mic's blur ends a held press.
   const keepsField = useKeyboardPersistingTaps('always')
+  const start = (run: (() => void) | undefined) =>
+    run &&
+    (() => {
+      if (targetScope && !micActive && !micStarting && !micProcessing) {
+        focusMobileNativeChatTextDestination(targetScope)
+      }
+      run()
+    })
   if (live?.failureReason != null) {
     return <MobileDictationRetryButton onRetry={live.retry} labelled />
   }
@@ -75,8 +87,8 @@ export function MobileNativeChatComposerMic({
         pressed && inputStyles.pressed
       ]}
       // Hold mode is walkie-talkie (press-in/out); toggle mode taps.
-      onPress={dictationMode === 'hold' ? undefined : onMicPress}
-      onPressIn={dictationMode === 'hold' ? onMicPressIn : undefined}
+      onPress={dictationMode === 'hold' ? undefined : start(onMicPress)}
+      onPressIn={dictationMode === 'hold' ? start(onMicPressIn) : undefined}
       onPressOut={dictationMode === 'hold' ? release : undefined}
       onLongPress={dictationMode === 'hold' ? keepHeldPressThroughLongPress : undefined}
       disabled={disabled && !micActive}

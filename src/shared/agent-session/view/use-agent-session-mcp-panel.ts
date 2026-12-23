@@ -69,7 +69,7 @@ export function createAgentSessionMcpPanelHook({
 }: Pick<typeof React, 'useCallback' | 'useEffect' | 'useRef' | 'useState'>) {
   return function useAgentSessionMcpPanel(
     request: AgentSessionMcpRequest,
-    openUrl: (url: string) => void,
+    openUrl: (url: string, signIn?: AgentSessionMcpSignIn) => void,
     refreshKey?: unknown,
     /** `reconnectFeedback`: a reconnect that leaves the server failed says so (hosts with MCP servers on). */
     { reconnectFeedback = false }: { reconnectFeedback?: boolean } = {}
@@ -110,11 +110,10 @@ export function createAgentSessionMcpPanelHook({
           if (reply.status !== 'ok') {
             const server = 'server' in operation ? operation.server : null
             // A failed sign-in poll keeps the list and the sign-in it watches.
-            if (!server && reply.status === 'failed' && current.result?.status === 'ok') {
+            if (!server && reply.status === 'failed' && current.signIn !== null) {
               return current
             }
-            // A failed action keeps the list; a failed first read replaces it. An agent at rest
-            // lists what its host knows its next start gets.
+            // A failed action keeps the list; a failed refresh keeps any loaded rows under the error header.
             return server && reply.status === 'failed'
               ? {
                   ...current,
@@ -128,7 +127,12 @@ export function createAgentSessionMcpPanelHook({
                   ...current,
                   pending,
                   result: reply.status === 'not-running' ? { status: 'not-running' } : reply,
-                  servers: (reply.status === 'not-running' && reply.servers) || [],
+                  servers:
+                    reply.status === 'not-running'
+                      ? (reply.servers ?? [])
+                      : reply.status === 'failed'
+                        ? current.servers
+                        : [],
                   signIn: null
                 }
           }
@@ -175,9 +179,11 @@ export function createAgentSessionMcpPanelHook({
     }, [apply, request])
 
     const run = useCallback(
-      async (operation: Exclude<AgentSessionMcpOperation, { action: 'status' }>) => {
+      async (
+        operation: Exclude<AgentSessionMcpOperation, { action: 'status' }>
+      ): Promise<AgentSessionMcpResult | null> => {
         if (busy.current) {
-          return
+          return null
         }
         busy.current = true
         actions.current += 1
@@ -190,7 +196,7 @@ export function createAgentSessionMcpPanelHook({
         actions.current += 1
         // A panel closed while the request ran must not open a browser.
         if (reply.status === 'ok' && reply.signIn && mounted.current) {
-          openUrl(reply.signIn.url)
+          openUrl(reply.signIn.url, reply.signIn)
         }
         apply(reply, operation)
         // Agents refuse an action that half-happened (a server enabled but needing sign-in); show
@@ -198,6 +204,7 @@ export function createAgentSessionMcpPanelHook({
         if (reply.status === 'failed') {
           void read()
         }
+        return reply
       },
       [apply, openUrl, read, request]
     )

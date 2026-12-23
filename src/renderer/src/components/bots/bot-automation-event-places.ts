@@ -3,11 +3,11 @@
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import type { AutomationConnectorEventTrigger } from '../../../../shared/automation-event-triggers'
 import type { AutomationGoogleTrigger } from '../../../../shared/automation-google-triggers'
-import { isRefOf } from '../../../../shared/connector-place-names'
+import { isConnectorWorkspaceRef, isRefOf } from '../../../../shared/connector-place-names'
 
 type Rule = Pick<
   AutomationConnectorEventTrigger,
-  'source' | 'in' | 'subject' | 'from' | 'fromOwner' | 'names'
+  'source' | 'in' | 'project' | 'subject' | 'from' | 'exceptFrom' | 'fromOwner' | 'names'
 >
 
 // Ids that read as themselves: "owner/name" repos, "ENG" teams, "ENG-42" or "owner/name#4" subjects.
@@ -37,11 +37,31 @@ function unnamedPlaces(source: Rule['source'], count: number): string {
   }
 }
 
-/** Names first; the rest counted ("#orca and 1 more"), or wholly in words when none is named. */
-function listed(names: string[], unnamed: number, unnamedWords: string): string {
-  if (names.length === 0) {
-    return unnamedWords
+// A whole workspace as a place: for GitHub, the account (organization or user) the app is installed on.
+function unnamedWorkspaces(source: Rule['source'], count: number): string {
+  switch (source) {
+    case 'slack':
+      return translate(
+        'automations.botEvents.unnamed.slackWorkspace',
+        '{{count}} Slack workspaces',
+        { count, defaultValue_one: 'a Slack workspace' }
+      )
+    case 'github':
+      return translate('automations.botEvents.unnamed.githubAccount', '{{count}} GitHub accounts', {
+        count,
+        defaultValue_one: 'a GitHub account'
+      })
+    case 'linear':
+      return translate(
+        'automations.botEvents.unnamed.linearWorkspace',
+        '{{count}} Linear workspaces',
+        { count, defaultValue_one: 'a Linear workspace' }
+      )
   }
+}
+
+/** Names first, the rest counted: "#orca and 1 more". */
+function namedAndMore(names: string[], unnamed: number): string {
   const joined = names.join(', ')
   return unnamed === 0
     ? joined
@@ -49,6 +69,27 @@ function listed(names: string[], unnamed: number, unnamedWords: string): string 
         names: joined,
         count: unnamed
       })
+}
+
+/** Names first; the rest counted ("#orca and 1 more"), or wholly in words when none is named. */
+function listed(names: string[], unnamed: number, unnamedWords: string): string {
+  return names.length === 0 ? unnamedWords : namedAndMore(names, unnamed)
+}
+
+/** "2 repositories", "a Slack workspace", or both kinds joined: "a Slack channel and a Slack workspace". */
+function unnamedPlacesAndWorkspaces(source: Rule['source'], refs: string[]): string {
+  const workspaces = refs.filter(isConnectorWorkspaceRef).length
+  const places = refs.length - workspaces
+  if (workspaces === 0) {
+    return unnamedPlaces(source, places)
+  }
+  if (places === 0) {
+    return unnamedWorkspaces(source, workspaces)
+  }
+  return new Intl.ListFormat(getIntlLocale(), { type: 'conjunction' }).format([
+    unnamedPlaces(source, places),
+    unnamedWorkspaces(source, workspaces)
+  ])
 }
 
 /** People any one of whom starts it: "you or Dana", "you, Nora, or Dana"; the rest counted ("Nora
@@ -73,10 +114,31 @@ export function placesPhrase(rule: Rule): string | null {
     return null
   }
   const names = rule.in.flatMap((place) => nameOf(rule, place) ?? [])
-  const unnamed = rule.in.length - names.length
   return translate('automations.botEvents.in', 'in {{places}}', {
-    places: listed(names, unnamed, unnamedPlaces(rule.source, unnamed))
+    places:
+      names.length === 0
+        ? unnamedPlacesAndWorkspaces(rule.source, rule.in)
+        : namedAndMore(names, rule.in.length - names.length)
   })
+}
+
+/** "in project Web App", or "in a Linear project" for a rule saved without names. */
+export function projectPhrase(rule: Rule): string | null {
+  if (!rule.project?.length) {
+    return null
+  }
+  const names = rule.project.flatMap((project) => rule.names?.[project] ?? [])
+  const unnamed = rule.project.length - names.length
+  const unnamedWords = translate(
+    'automations.botEvents.unnamed.linearProject',
+    '{{count}} Linear projects',
+    { count: unnamed, defaultValue_one: 'a Linear project' }
+  )
+  return names.length === 0
+    ? translate('automations.botEvents.in', 'in {{places}}', { places: unnamedWords })
+    : translate('automations.botEvents.project', 'in project {{projects}}', {
+        projects: listed(names, unnamed, unnamedWords)
+      })
 }
 
 /** "in a thread in #orca" for a Slack thread; "on ENG-42" or "on stablyai/orca#12" otherwise. */
@@ -116,6 +178,26 @@ export function peoplePhrase(rule: Rule): string | null {
   const unnamed = from.length + (own ? 1 : 0) - names.length
   return translate('automations.botEvents.from', 'from {{people}}', {
     people: eitherOf(
+      names,
+      unnamed,
+      translate('automations.botEvents.unnamed.people', '{{count}} people', {
+        count: unnamed,
+        defaultValue_one: '{{count}} person'
+      })
+    )
+  })
+}
+
+/** "except Sam", or "except 2 people" for a rule saved before names. */
+export function exceptPhrase(rule: Rule): string | null {
+  const except = rule.exceptFrom ?? []
+  if (except.length === 0) {
+    return null
+  }
+  const names = except.flatMap((person) => rule.names?.[person] ?? [])
+  const unnamed = except.length - names.length
+  return translate('automations.botEvents.except', 'except {{people}}', {
+    people: listed(
       names,
       unnamed,
       translate('automations.botEvents.unnamed.people', '{{count}} people', {

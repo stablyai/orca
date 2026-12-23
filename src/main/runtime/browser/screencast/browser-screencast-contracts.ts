@@ -26,6 +26,8 @@ export type BrowserScreencastParams = {
   minFrameIntervalMs?: number
   // The viewer acks frames with browser.screencast.ack; `ready` echoes `frameAck: true`.
   frameAck?: 1
+  // Dedicated viewer sockets opt into binary Ack and UpdateViewport control frames; `ready` echoes `binaryControl: true`.
+  binaryControl?: 1
   // The viewer draws the page's cursor and link bubble: `ready.pointer`, then `pointer` events.
   pointerEvents?: 1
   // The viewer asks the page's permission, sign-in and open-app prompts: `pagePrompt` events.
@@ -44,6 +46,9 @@ export type BrowserScreencastParams = {
   downloadCopyStreams?: 1
   // The viewer saves the page as a PDF when its own input makes the page print: `print` events.
   prints?: 1
+  // The viewer writes clipboard text when its own input triggers an async or dialog-interrupted copy.
+  clipboardWrites?: 1
+  clipboardViewerId?: string
 } & BrowserCommandTargetParams
 
 export type BrowserScreencastStartResult = {
@@ -76,6 +81,7 @@ export type ActiveBrowserScreencastSubscriber = {
   contextMenus: boolean
   // Present while the viewer hears the page's prompts, its own file pickers and prints, the agent cursor or downloads.
   stopViewerEvents: (() => void) | null
+  stopBinaryControl?: (() => void) | null
 }
 
 /** Viewers that share one encoding of the page; each lane has the merged budget of its viewers. */
@@ -83,6 +89,7 @@ export type ActiveBrowserScreencastLane = {
   opened: Promise<BrowserScreencastLane>
   subscriptionIds: Set<string>
   appliedBudget: BrowserScreencastFrameBudget
+  lastFrame: Uint8Array<ArrayBufferLike> | null
 }
 
 export type ActiveBrowserScreencastPage = {
@@ -92,6 +99,10 @@ export type ActiveBrowserScreencastPage = {
   stopping: boolean
   subscribers: Map<string, ActiveBrowserScreencastSubscriber>
   viewportOwnerSubscriptionId: string | null
+  /** Last viewport confirmed applied on `session`; null while a change or handoff is in flight or after failure. */
+  appliedViewport?: BrowserScreencastViewport | null
+  /** Monotonic counter for page-wide viewport mutations so coalesced/superseded updates cannot confirm stale sizes. */
+  viewportMutationSeq?: number
   lanes: ActiveBrowserScreencastLane[]
   pointer: () => BrowserScreencastPointer
 }

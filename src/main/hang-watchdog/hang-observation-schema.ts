@@ -41,6 +41,8 @@ export type HangWorkerSend = {
   heapUsedMB: number
 }
 export const MAX_HANG_WORKER_SENDS = 4
+export type HangBlockingCall = { call: string; ageMs: number }
+export const HANG_BLOCKING_CALL_CHARS = 200
 export type HangObservation = {
   id: string
   kind: 'heartbeat-stall' | 'watchdog-gap'
@@ -58,6 +60,8 @@ export type HangObservation = {
   native?: NativeHangCapture
   watchdogGap?: { observedAt: number; durationMs: number; snapshot: HangSnapshot | null }
   workerSends?: HangWorkerSend[]
+  /** The annotated sync call main was inside at detection, redacted; names a stall inside the kernel. */
+  blockingCall?: HangBlockingCall
   /** Heartbeat stalls only; absent on records written before the stall tier existed, which were all hangs. */
   tier?: 'stall' | 'hang'
   /** When a stall-tier record crossed the hang timeout; durationMs keeps the stall-detection age. */

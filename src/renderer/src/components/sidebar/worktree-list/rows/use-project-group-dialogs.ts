@@ -11,12 +11,14 @@ import {
   getRepoExecutionHostId,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
+import { failProjectGroupCreate } from './project-group-create-failure'
 import { refreshFolderProjectGroup } from './project-group-folder-refresh'
 import {
   selectDetectedWorktreesByRepo,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { appStoreActions } from '@/store/actions'
 
 export type ProjectGroupNameDialogState =
   | { type: 'create-from-repo'; repo: Repo }
@@ -84,12 +86,11 @@ export function useProjectGroupDialogs(args: {
   projectGroups: readonly ProjectGroup[]
 }) {
   const { repos, repoMap, projectGroups } = args
-  const moveProjectToGroup = useAppStore((s) => s.moveProjectToGroup)
-  const createProjectGroup = useAppStore((s) => s.createProjectGroup)
-  const updateProjectGroup = useAppStore((s) => s.updateProjectGroup)
-  const deleteProjectGroupWithContainedProjects = useAppStore(
-    (s) => s.deleteProjectGroupWithContainedProjects
-  )
+  const moveProjectToGroup = appStoreActions.moveProjectToGroup
+  const createProjectGroup = appStoreActions.createProjectGroup
+  const updateProjectGroup = appStoreActions.updateProjectGroup
+  const deleteProjectGroupWithContainedProjects =
+    appStoreActions.deleteProjectGroupWithContainedProjects
   const refreshingGroupIds = useRef(new Set<string>())
   const [nameDialog, setNameDialog] = useState<ProjectGroupNameDialogState | null>(null)
   const [deleteDialog, setDeleteDialog] = useState<ProjectGroupDeleteDialogState | null>(null)
@@ -173,9 +174,10 @@ export function useProjectGroupDialogs(args: {
       }
       if (nameDialog.type === 'create-from-repo') {
         const group = await createProjectGroup(name, getRepoExecutionHostId(nameDialog.repo))
-        if (group) {
-          await moveProjectToGroup(nameDialog.repo, group.id)
+        if (!group) {
+          failProjectGroupCreate()
         }
+        await moveProjectToGroup(nameDialog.repo, group.id)
         return
       }
       const renamed = await updateProjectGroup(

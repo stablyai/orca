@@ -1,4 +1,4 @@
-import { sanitizeRepoMonogramText } from './repo-icon'
+import { sanitizeRepoMonogramText, segmentMonogramGraphemes } from './repo-icon'
 
 // Words that say nothing about which project this is, so they never supply a letter.
 const FILLER_WORDS = new Set([
@@ -24,10 +24,11 @@ const FILLER_WORDS = new Set([
 
 function nameWords(displayName: string): string[] {
   const words = displayName
+    .normalize('NFC')
     // Split camelCase and letter/digit boundaries so `myApp2` reads as my / App / 2.
-    .replace(/([\p{Ll}\p{N}])(\p{Lu})/gu, '$1 $2')
-    .replace(/(\p{L})(\p{N})|(\p{N})(\p{L})/gu, '$1$3 $2$4')
-    .split(/[^\p{L}\p{N}]+/u)
+    .replace(/([\p{Ll}\p{N}]\p{M}*)(\p{Lu})/gu, '$1 $2')
+    .replace(/(\p{L}\p{M}*)(\p{N})|(\p{N})(\p{L})/gu, '$1$3 $2$4')
+    .split(/[^\p{L}\p{N}\p{M}\u200C\u200D]+/u)
     .filter(Boolean)
   const meaningful = words.filter((word) => !FILLER_WORDS.has(word.toLowerCase()))
   // A name made only of filler (e.g. `dev`) still needs letters.
@@ -37,18 +38,33 @@ function nameWords(displayName: string): string[] {
 const isConsonant = (character: string): boolean =>
   /\p{L}/u.test(character) && !/[AEIOUY]/.test(character)
 
+const isFullWidth = (grapheme: string): boolean => /[\uFF01-\uFF60]/u.test(grapheme)
+
+const isSingleCharGlyph = (grapheme: string): boolean =>
+  isFullWidth(grapheme) || (/\p{L}/u.test(grapheme) && !/\p{Script=Latin}/u.test(grapheme))
+
 /**
- * Pick the letters a person would: initials for multi-word names, the first two letters for one
- * word, then other letters from the name so it differs from letters other projects already show.
+ * Pick the letters a person would: always the first grapheme cluster for non-Latin and full-width
+ * scripts (color tells projects apart), initials or the first two letters for narrow Latin names,
+ * stepping to other letters from the name when a Latin pair is already taken.
  */
 export function suggestRepoMonogram(displayName: string, taken: Iterable<string> = []): string {
   const used = new Set(Array.from(taken, (text) => text.toUpperCase()))
   const words = nameWords(displayName)
+    .map((word) =>
+      segmentMonogramGraphemes(word.toUpperCase()).filter((grapheme) =>
+        /^[\p{L}\p{N}]/u.test(grapheme)
+      )
+    )
+    .filter((word) => word.length > 0)
   if (words.length === 0) {
     return '?'
   }
-  const [first, ...rest] = words.map((word) => Array.from(word.toUpperCase()))
+  const [first, ...rest] = words
   const lead = first[0]
+  if (isSingleCharGlyph(lead)) {
+    return sanitizeRepoMonogramText(lead) ?? '?'
+  }
   const later = first.slice(1)
   const candidates = [
     ...(rest.length > 0 ? rest.map((word) => lead + word[0]) : []),
@@ -58,7 +74,10 @@ export function suggestRepoMonogram(displayName: string, taken: Iterable<string>
     ...later.map((character) => lead + character),
     ...rest.map((word) => word[0] + (word[1] ?? '')),
     lead
-  ]
+  ].filter((candidate) => {
+    const parts = segmentMonogramGraphemes(candidate)
+    return parts.length === 1 || !parts.some(isSingleCharGlyph)
+  })
   const valid = candidates
     .map((candidate) => sanitizeRepoMonogramText(candidate))
     .filter((candidate): candidate is string => candidate !== null)
@@ -99,10 +118,11 @@ const DIGIT_WIDTH_EM = 0.62
 const OTHER_WIDTH_EM = 1
 
 export function monogramWidthEm(text: string): number {
-  return Array.from(text.toUpperCase()).reduce(
-    (total, character) =>
+  return segmentMonogramGraphemes(text.toUpperCase()).reduce(
+    (total, grapheme) =>
       total +
-      (GLYPH_WIDTHS_EM[character] ?? (/\p{N}/u.test(character) ? DIGIT_WIDTH_EM : OTHER_WIDTH_EM)),
+      (GLYPH_WIDTHS_EM[grapheme] ??
+        (!isFullWidth(grapheme) && /^\p{N}$/u.test(grapheme) ? DIGIT_WIDTH_EM : OTHER_WIDTH_EM)),
     0
   )
 }
@@ -114,6 +134,6 @@ const MONOGRAM_WIDTH_FILL = 0.8
 /** Font size as a fraction of the mark's side, sized so every pair fits inside the tile. */
 export function monogramFontScale(text: string): number {
   const heightFill =
-    Array.from(text).length > 1 ? MONOGRAM_HEIGHT_FILL.two : MONOGRAM_HEIGHT_FILL.one
+    segmentMonogramGraphemes(text).length > 1 ? MONOGRAM_HEIGHT_FILL.two : MONOGRAM_HEIGHT_FILL.one
   return Math.min(heightFill, MONOGRAM_WIDTH_FILL / Math.max(monogramWidthEm(text), 0.01))
 }

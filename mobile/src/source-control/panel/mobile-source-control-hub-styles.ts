@@ -1,11 +1,11 @@
 import { StyleSheet } from 'react-native'
-import { radii, spacing, typography } from '../../theme/mobile-theme'
+import { layout, radii, spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet } from '../../theme/themed-styles'
 
 export const hubStylesSheet = themedStyleSheet((colors) => ({
-  // Inset like the Tasks and Agent History switches in their NavBar accessory rows.
+  // On the page's edge, with the branch line and section headers under it.
   segments: {
-    marginHorizontal: spacing.md,
+    marginHorizontal: layout.screenInset,
     marginTop: spacing.sm,
     backgroundColor: colors.bgPanel
   },
@@ -74,7 +74,7 @@ export const hubStylesSheet = themedStyleSheet((colors) => ({
     fontSize: typography.metaSize
   },
   changesControls: {
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: layout.screenInset,
     marginTop: spacing.xs
   },
   tabBody: {
@@ -87,5 +87,8 @@ export const hubStylesSheet = themedStyleSheet((colors) => ({
   screenLayer: {
     ...StyleSheet.absoluteFill,
     backgroundColor: colors.bgBase
-  }
+  },
+  // The PR tab: a grouped page, grey under its white groups in light.
+  pageGrouped: { backgroundColor: colors.groupedPage },
+  segmentsOnGrey: { backgroundColor: colors.sheetGroup }
 }))

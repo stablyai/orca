@@ -1,4 +1,5 @@
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
+import type { CreatedWorkspaceWarning } from '../../host-new-worktree-session-route'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { View, Text } from 'react-native'
 import { MessageBox } from '../../components/composer-input/MessageBox'
@@ -17,6 +18,7 @@ import {
   runReviewedCreatedSetup
 } from '../../new-workspace/creation/created-worktree-setup-review'
 import type { OrcaYamlTrustPrompt } from '../mobile-tasks-project-workspace-types'
+import { scopeRpcClientToExecutionHost } from '../../worktree/execution-hosts/execution-host-scoped-rpc-client'
 
 export function renderMobileTasksWorkspaceSparseDrawer(model: ConnectionPresentationModel) {
   const {
@@ -140,7 +142,9 @@ export function renderMobileTasksSetupTrustDrawer(model: ConnectionPresentationM
 
           <View style={styles.setupPromptBox}>
             <View style={styles.detailSectionHeader}>
-              <Text style={styles.detailSectionTitle}>{setupSourceLabel(setupPrompt.source)}</Text>
+              <Text style={styles.detailSectionTitle}>
+                {setupSourceLabel(setupPrompt.source, t)}
+              </Text>
             </View>
             <Text style={styles.setupPromptCommand}>{setupPrompt.command}</Text>
           </View>
@@ -231,12 +235,15 @@ export function renderMobileTasksOrcaYamlTrustDrawer(model: ConnectionPresentati
     actedPrompts.add(prompt)
     setOrcaYamlTrustPrompt({ ...prompt, approving: true })
     void (async () => {
-      let notice: string | undefined
+      let notice: CreatedWorkspaceWarning | undefined
       try {
         const setupApproval = await persistSetupHookTrust(prompt, alwaysTrust)
         if (prompt.created) {
-          notice = client
-            ? await runReviewedCreatedSetup(client, prompt.created.worktreeId, prompt.contentHash)
+          const { executionHost, worktreeId } = prompt.created
+          const setupClient =
+            client && executionHost ? scopeRpcClientToExecutionHost(client, executionHost) : client
+          notice = setupClient
+            ? await runReviewedCreatedSetup(setupClient, worktreeId, prompt.contentHash)
             : createdSetupRunFailed()
           return
         }

@@ -4,6 +4,8 @@ import {
   parseHangStallTrailFields,
   MACHINE_FIELDS,
   SNAPSHOT_FIELDS,
+  HANG_BLOCKING_CALL_CHARS,
+  type HangBlockingCall,
   type HangPowerReceipt,
   type CompletedHangContext,
   type HangObservation,
@@ -35,6 +37,15 @@ function object(value: unknown): Record<string, unknown> | null {
 }
 function finite(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0
+}
+function parseHangBlockingCall(value: unknown): HangBlockingCall | null {
+  const data = object(value)
+  return data &&
+    typeof data.call === 'string' &&
+    data.call.length <= HANG_BLOCKING_CALL_CHARS &&
+    finite(data.ageMs)
+    ? { call: data.call, ageMs: data.ageMs }
+    : null
 }
 function numericFields<K extends string>(
   value: unknown,
@@ -122,6 +133,7 @@ function parseObservation(value: unknown): HangObservation | null {
   }
   const gap = object(data.watchdogGap)
   const workerSends = parseHangWorkerSends(data.workerSends)
+  const blockingCall = parseHangBlockingCall(data.blockingCall)
   return {
     id: data.id,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixed observation-kind allowlist above validates this string union.
@@ -153,6 +165,7 @@ function parseObservation(value: unknown): HangObservation | null {
         }
       : {}),
     ...(workerSends ? { workerSends } : {}),
+    ...(blockingCall ? { blockingCall } : {}),
     ...parseHangStallTrailFields(data)
   }
 }
@@ -232,6 +245,7 @@ export function retainHangObservation(
       machine: old.machine ?? record.machine,
       completedSpans: old.completedSpans ?? record.completedSpans,
       workerSends: old.workerSends ?? record.workerSends,
+      blockingCall: old.blockingCall ?? record.blockingCall,
       mainJs: record.mainJs
         ? {
             ...record.mainJs,

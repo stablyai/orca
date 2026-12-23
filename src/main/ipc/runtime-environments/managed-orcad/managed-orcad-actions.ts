@@ -16,7 +16,7 @@ import type {
   OrcadManagedStaleLockReclaimResult
 } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import { restartManagedOrcadEnvironment } from '../../../managed-server/lifecycle/orcad-managed-launch-session'
-import { forgetManagedOrcadAutomaticFailures } from '../../../managed-server/lifecycle/orcad-managed-tunnel'
+import { forgetManagedOrcadAutomaticFailures } from '../../../managed-server/lifecycle/orcad-managed-loaded-state'
 import { runManagedOrcadStaleLockReclaim } from '../../../managed-server/lifecycle/orcad-managed-stale-lock-reclaim'
 import { clearLaunchSessionNote } from './runtime-environment-managed-tunnel'
 import { forgetLaunchSessionVerdict } from '../../ssh/ssh-host-launch-session-note'
@@ -58,7 +58,8 @@ export function createManagedOrcadActions(
     releaseHostTransport: releaseUnlinkedHostTransport
   }
   return {
-    status: (selector) => getManagedOrcadRuntimeStatus(userDataPath(), selector),
+    status: (selector, options) =>
+      getManagedOrcadRuntimeStatus(userDataPath(), selector, undefined, options),
     update: (selector, force, pastLiveTerminals, endInProcessTerminals) =>
       asExplicitServerAction(userDataPath(), selector, async () => {
         const result = await updateManagedOrcadEnvironment(userDataPath(), {

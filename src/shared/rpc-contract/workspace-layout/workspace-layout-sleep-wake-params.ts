@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { parsePaneKey } from '../../workspace-layout/stable-pane-id'
 import { sleepingAgentSessionRecordSchema } from '../../workspace-session/workspace-session-sleeping-agents'
@@ -47,5 +49,19 @@ export const WakeCommand = lazyZodSchema(() =>
 export const StartPaneCommand = lazyZodSchema(() =>
   z
     .object({ type: z.literal('startPane'), ...onTab(), paneKey: z.string().min(1) })
+    .refine((command) => parsePaneKey(command.paneKey)?.tabId === command.tabId)
+)
+
+/** The window's Restart of a pane main started: main stops its terminal and starts it again. */
+export const RestartPaneCommand = lazyZodSchema(() =>
+  z
+    .object({
+      type: z.literal('restartPane'),
+      ...onTab(),
+      paneKey: z.string().min(1),
+      launchAgent: z
+        .custom<TuiAgent>((value) => typeof value === 'string' && isTuiAgent(value))
+        .optional()
+    })
     .refine((command) => parsePaneKey(command.paneKey)?.tabId === command.tabId)
 )

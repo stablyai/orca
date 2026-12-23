@@ -1,14 +1,11 @@
 import { lstatSync, readlinkSync } from 'node:fs'
-import { mkdir, mkdtemp, rename, rm, rmdir, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, rmdir, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
-import { runProcess } from '@orca/process-host'
 import { resolveCachedAppImagePayloadRoot } from './appimage-cache-layout'
-
 import { removeExtractedAppImagePayload } from './appimage-payload-removal'
 import { LINUX_CLI_COMMAND_NAME } from '../packaged-assets/bundled-cli-launcher-path'
 import {
-  APPIMAGE_SOURCE_RECORD_NAME,
   appImageCacheDigest,
   appImageNamespaceKey,
   resolveAppImageCacheKey
@@ -19,39 +16,37 @@ import {
   pruneAppImageExtractedRoots,
   trackAppImageExtraction
 } from './appimage-extraction-pruning'
+import type { AppImageDescriptor } from '../../updater/linux-package/appimage-descriptor'
 import {
   isAppImageStableLauncherReady,
   publishAppImageLauncherEndpoint,
   resolveAppImageLauncherEndpointPath,
   resolveAppImageStableLauncherPath
 } from './appimage-stable-launcher'
+import {
+  acquireAppImageExtractionDescriptor,
+  hasPayloadLauncherAsync,
+  publishExtractedRoot,
+  recordAppImageSource,
+  remainingAppImageExtractionMs,
+  runAppImageExtract,
+  runAppImageExtractFromDescriptor,
+  type AppImageExtractedRoot,
+  type AppImageExtractionOptions,
+  type AppImageExtractRunner
+} from './appimage-extract-runner'
+
+export {
+  runAppImageExtract,
+  type AppImageExtractedRoot,
+  type AppImageExtractionOptions,
+  type AppImageExtractRunner
+}
 
 const CACHE_DIR_SEGMENTS = ['orca', 'appimage'] as const
 const EXTRACT_OUTPUT_DIR = 'squashfs-root'
 const MAX_GENERATION_ATTEMPTS = 2
 const EXTRACTION_STAGING_PREFIX = '.extract-'
-
-export type AppImageExtractedRoot = {
-  rootPath: string
-  payloadLauncherPath: string
-  stableLauncherPath: string
-}
-
-export type AppImageExtractRunner = (
-  appImagePath: string,
-  cwd: string,
-  timeoutMs: number
-) => Promise<void>
-
-export type AppImageExtractionOptions = {
-  appImagePath: string
-  /** Where the AppImage will run from once installed, when that is not `appImagePath` yet. */
-  installedAppImagePath?: string
-  cacheRootPath?: string
-  runExtract?: AppImageExtractRunner
-  /** Absolute time (ms) by which every extraction attempt must have finished. */
-  deadlineAt?: number
-}
 
 export function getAppImageCacheRootPath(homePath = homedir()): string {
   const xdgCacheHome = process.env.XDG_CACHE_HOME
@@ -63,7 +58,12 @@ export function getAppImageCacheRootPath(homePath = homedir()): string {
 export function resolveAppImageExtractedRoot(
   options: AppImageExtractionOptions
 ): AppImageExtractedRoot | null {
-  const cacheKey = resolveAppImageCacheKey(options.appImagePath)
+  const descriptor = options.appImageDescriptor
+  const cacheKey = descriptor
+    ? descriptor.matchesCurrentStats()
+      ? descriptor.cacheKey
+      : null
+    : resolveAppImageCacheKey(options.appImagePath)
   if (!cacheKey) {
     return null
   }
@@ -89,6 +89,15 @@ export function isAppImageExtractedLauncherPath(
   }
 
   return resolveCachedAppImagePayloadRoot(cacheRootPath, candidatePath, launcherName) !== null
+}
+
+function hasPayloadLauncher(rootPath: string): boolean {
+  try {
+    const stats = lstatSync(join(rootPath, 'resources', 'bin', LINUX_CLI_COMMAND_NAME))
+    return stats.isFile() && (stats.mode & 0o111) !== 0
+  } catch {
+    return false
+  }
 }
 
 export function isAppImageExtractionComplete(root: AppImageExtractedRoot): boolean {
@@ -135,15 +144,33 @@ export function isAppImageInstalledLauncherOwnedBySibling(
 export async function ensureAppImageExtractedRoot(
   options: AppImageExtractionOptions
 ): Promise<AppImageExtractedRoot | null> {
-  for (let attempt = 0; attempt < MAX_GENERATION_ATTEMPTS; attempt += 1) {
-    const root = resolveAppImageExtractedRoot(options)
-    if (!root || remainingExtractionMs(options) <= 0) {
+  const maxAttempts = options.appImageDescriptor ? 1 : MAX_GENERATION_ATTEMPTS
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    if (
+      options.signal?.aborted ||
+      remainingAppImageExtractionMs(options.deadlineAt, APPIMAGE_EXTRACTION_TIMEOUT_MS) <= 0
+    ) {
       return null
     }
-    const complete =
-      isAppImageExtractionComplete(root) || (await extractAppImageGeneration(options, root))
-    if (isCurrentGeneration(options, root)) {
-      if (!complete || !isAppImageExtractionComplete(root)) {
+    const acquired = acquireAppImageExtractionDescriptor(options)
+    if (!acquired) {
+      return null
+    }
+    const { descriptor, owned } = acquired
+    try {
+      const root = resolveExtractedRootFromDescriptor(options, descriptor)
+      if (!root) {
+        return null
+      }
+      const complete = (await hasPayloadLauncherAsync(root.rootPath))
+        ? descriptor.matchesCurrentStats()
+        : await extractAppImageGeneration(options, root, descriptor)
+      if (
+        !complete ||
+        options.signal?.aborted ||
+        !descriptor.matchesCurrentStats() ||
+        !(await hasPayloadLauncherAsync(root.rootPath))
+      ) {
         await cleanFailedEndpointPublication(root)
         continue
       }
@@ -157,8 +184,12 @@ export async function ensureAppImageExtractedRoot(
         await recordAppImageSource(dirname(root.rootPath), installedPathOf(options))
         return root
       }
+      await cleanFailedEndpointPublication(root)
+    } finally {
+      if (owned) {
+        descriptor.close()
+      }
     }
-    await cleanFailedEndpointPublication(root)
   }
   return null
 }
@@ -167,20 +198,41 @@ export async function ensureAppImageExtractedRoot(
 export async function stageAppImageExtractedRoot(
   options: AppImageExtractionOptions
 ): Promise<AppImageExtractedRoot | null> {
-  const root = resolveAppImageExtractedRoot(options)
-  if (!root) {
+  if (options.signal?.aborted) {
     return null
   }
-  if (!isAppImageExtractionComplete(root)) {
-    await extractAppImageGeneration(options, root)
-    // Staging never publishes a launcher, so it needs no publication marker.
-    await rm(getAppImageActiveExtractionPath(root.rootPath), { force: true }).catch(() => {})
-  }
-  if (!isAppImageExtractionComplete(root)) {
+  const acquired = acquireAppImageExtractionDescriptor(options)
+  if (!acquired) {
     return null
   }
-  await recordAppImageSource(dirname(root.rootPath), installedPathOf(options))
-  return root
+  const { descriptor, owned } = acquired
+  try {
+    const root = resolveExtractedRootFromDescriptor(options, descriptor)
+    if (!root) {
+      return null
+    }
+    if (!(await hasPayloadLauncherAsync(root.rootPath))) {
+      const extracted = await extractAppImageGeneration(options, root, descriptor)
+      // Staging never publishes a launcher, so it needs no publication marker.
+      await rm(getAppImageActiveExtractionPath(root.rootPath), { force: true }).catch(() => {})
+      if (!extracted) {
+        return null
+      }
+    }
+    if (
+      options.signal?.aborted ||
+      !descriptor.matchesCurrentStats() ||
+      !(await hasPayloadLauncherAsync(root.rootPath))
+    ) {
+      return null
+    }
+    await recordAppImageSource(dirname(root.rootPath), installedPathOf(options))
+    return root
+  } finally {
+    if (owned) {
+      descriptor.close()
+    }
+  }
 }
 
 async function cleanFailedEndpointPublication(root: AppImageExtractedRoot): Promise<void> {
@@ -190,50 +242,44 @@ async function cleanFailedEndpointPublication(root: AppImageExtractedRoot): Prom
 
 async function extractAppImageGeneration(
   options: AppImageExtractionOptions,
-  root: AppImageExtractedRoot
+  root: AppImageExtractedRoot,
+  descriptor: AppImageDescriptor
 ): Promise<boolean> {
   const namespacePath = dirname(root.rootPath)
   await mkdir(namespacePath, { recursive: true })
   const stagingPath = await mkdtemp(join(namespacePath, EXTRACTION_STAGING_PREFIX))
   const stopTracking = trackAppImageExtraction(stagingPath)
   try {
-    const timeoutMs = remainingExtractionMs(options)
-    if (timeoutMs <= 0) {
+    const timeoutMs = remainingAppImageExtractionMs(
+      options.deadlineAt,
+      APPIMAGE_EXTRACTION_TIMEOUT_MS
+    )
+    if (options.signal?.aborted || timeoutMs <= 0 || !descriptor.matchesCurrentStats()) {
       return false
     }
-    await (options.runExtract ?? runAppImageExtract)(options.appImagePath, stagingPath, timeoutMs)
+    const runner = options.runExtract ?? runAppImageExtractFromDescriptor
+    await runner(options.appImagePath, stagingPath, timeoutMs, descriptor.fd, options.signal)
     const extractedPath = join(stagingPath, EXTRACT_OUTPUT_DIR)
-    if (!hasPayloadLauncher(extractedPath) || !isCurrentGeneration(options, root)) {
+    if (
+      options.signal?.aborted ||
+      !(await hasPayloadLauncherAsync(extractedPath)) ||
+      !descriptor.matchesCurrentStats()
+    ) {
       return false
     }
     await writeFile(getAppImageActiveExtractionPath(root.rootPath), '')
-    return await publishExtractedRoot(extractedPath, root)
+    return await publishExtractedRoot(extractedPath, root.rootPath)
   } catch {
-    // A concurrent extractor may have published the same payload first.
-    return isAppImageExtractionComplete(root)
+    // A concurrent extractor may have published the same payload first; still require descriptor proof.
+    return (
+      !options.signal?.aborted &&
+      descriptor.matchesCurrentStats() &&
+      (await hasPayloadLauncherAsync(root.rootPath))
+    )
   } finally {
     stopTracking()
     await removeExtractedAppImagePayload(stagingPath).catch(() => {})
     await rmdir(namespacePath).catch(() => {})
-  }
-}
-
-function remainingExtractionMs(options: AppImageExtractionOptions): number {
-  return options.deadlineAt === undefined
-    ? APPIMAGE_EXTRACTION_TIMEOUT_MS
-    : Math.min(APPIMAGE_EXTRACTION_TIMEOUT_MS, options.deadlineAt - Date.now())
-}
-
-/** Names the AppImage a namespace came from, so a server running from it notices that file being replaced. */
-async function recordAppImageSource(namespacePath: string, appImagePath: string): Promise<void> {
-  const recordPath = join(namespacePath, APPIMAGE_SOURCE_RECORD_NAME)
-  const temporaryPath = `${recordPath}.${process.pid}.tmp`
-  try {
-    await writeFile(temporaryPath, appImagePath, { mode: 0o600 })
-    await rename(temporaryPath, recordPath)
-  } catch {
-    // Best effort: without it a server only misses an in-place AppImage swap, as before.
-    await rm(temporaryPath, { force: true }).catch(() => {})
   }
 }
 
@@ -262,70 +308,14 @@ function extractedRootAt(rootPath: string, cacheRootPath: string): AppImageExtra
   }
 }
 
-function isCurrentGeneration(
+function resolveExtractedRootFromDescriptor(
   options: AppImageExtractionOptions,
-  root: AppImageExtractedRoot
-): boolean {
-  return resolveAppImageExtractedRoot(options)?.rootPath === root.rootPath
-}
-
-async function publishExtractedRoot(
-  extractedPath: string,
-  root: AppImageExtractedRoot
-): Promise<boolean> {
-  if ((await renameRoot(extractedPath, root.rootPath)) || isAppImageExtractionComplete(root)) {
-    return true
+  descriptor: AppImageDescriptor
+): AppImageExtractedRoot | null {
+  if (!descriptor.matchesCurrentStats()) {
+    return null
   }
-
-  // Claim the destination atomically so a raced complete winner can be restored.
-  const displacedPath = `${extractedPath}.displaced`
-  if (!(await renameRoot(root.rootPath, displacedPath))) {
-    return (await renameRoot(extractedPath, root.rootPath)) || isAppImageExtractionComplete(root)
-  }
-  if (hasPayloadLauncher(displacedPath)) {
-    return (await renameRoot(displacedPath, root.rootPath)) || isAppImageExtractionComplete(root)
-  }
-  await removeExtractedAppImagePayload(displacedPath)
-  return (await renameRoot(extractedPath, root.rootPath)) || isAppImageExtractionComplete(root)
-}
-
-function hasPayloadLauncher(rootPath: string): boolean {
-  try {
-    const stats = lstatSync(join(rootPath, 'resources', 'bin', LINUX_CLI_COMMAND_NAME))
-    return stats.isFile() && (stats.mode & 0o111) !== 0
-  } catch {
-    return false
-  }
-}
-
-async function renameRoot(sourcePath: string, destinationPath: string): Promise<boolean> {
-  try {
-    await rename(sourcePath, destinationPath)
-    return true
-  } catch {
-    return false
-  }
-}
-
-/** `niceProgram` runs the extraction under `nice -n 19`. */
-export async function runAppImageExtract(
-  appImagePath: string,
-  cwd: string,
-  timeoutMs: number,
-  niceProgram?: string
-): Promise<void> {
-  const result = await runProcess({
-    program: niceProgram ?? appImagePath,
-    args: niceProgram ? ['-n', '19', appImagePath, '--appimage-extract'] : ['--appimage-extract'],
-    cwd,
-    timeoutMs,
-    maxOutputBytes: 1024 * 1024,
-    terminationBarrier: true
-  })
-  if (result.timedOut) {
-    throw new Error('AppImage extraction timed out.')
-  }
-  if (result.code !== 0) {
-    throw new Error(result.stderr.trim() || `AppImage extraction exited ${result.code ?? 'early'}.`)
-  }
+  const cacheRootPath = resolveAppImageCacheRootPath(options)
+  const rootPath = join(resolveAppImageNamespacePath(options), descriptor.cacheKey)
+  return extractedRootAt(rootPath, cacheRootPath)
 }

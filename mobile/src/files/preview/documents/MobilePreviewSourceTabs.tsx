@@ -1,11 +1,57 @@
-import { Pressable, Text, View } from 'react-native'
-import { Code, Eye } from 'lucide-react-native'
+import { useState } from 'react'
+import { View } from 'react-native'
+import { MobileSegmentedControl } from '../../../components/controls/MobileSegmentedControl'
+import type { Translate } from '../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import { radii, spacing, typography, pressedStyle } from '../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
-import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
+import type { MobileFilePreviewResult } from '../mobile-file-preview-response'
+import { filePreviewStylesSheet } from '../mobile-file-preview-styles'
+import { useThemedStyles } from '../../../theme/themed-styles'
 
 export type MobilePreviewMode = 'preview' | 'source'
+
+/** A line target opens the source; a new file or line target resets any manual pick. */
+export function usePreviewSourceMode(relativePath: string, initialLine: number | undefined) {
+  const [mode, setMode] = useState<MobilePreviewMode>(() => (initialLine ? 'source' : 'preview'))
+  const [previousRelativePath, setPreviousRelativePath] = useState(relativePath)
+  const [previousInitialLine, setPreviousInitialLine] = useState(initialLine)
+  // Switch modes before paint for a new file or line target; do not flash the previous manual mode.
+  if (relativePath !== previousRelativePath || initialLine !== previousInitialLine) {
+    setPreviousRelativePath(relativePath)
+    setPreviousInitialLine(initialLine)
+    setMode(initialLine ? 'source' : 'preview')
+  }
+  return [mode, setMode] as const
+}
+
+/** The switch's spoken names for a preview that has one: Markdown (not while editing), and whole HTML or SVG files. */
+export function previewSourceSwitchLabels(
+  preview: MobileFilePreviewResult,
+  editing: boolean,
+  t: Translate
+): Pick<Props, 'previewLabel' | 'sourceLabel'> | null {
+  if (preview.status !== 'ready') {
+    return null
+  }
+  if (preview.kind === 'markdown' && !editing) {
+    return {
+      previewLabel: t('files.fileMarkdownPreview.viewPreview', 'View rendered Markdown preview'),
+      sourceLabel: t('files.fileMarkdownPreview.viewSource', 'View Markdown source')
+    }
+  }
+  if (preview.kind === 'html' && !preview.truncated) {
+    return {
+      previewLabel: t('components.htmlPreview.previewRenderedHtml', 'Preview rendered HTML'),
+      sourceLabel: t('components.htmlPreview.viewHtmlSource', 'View HTML source')
+    }
+  }
+  if (preview.kind === 'svg' && !preview.truncated) {
+    return {
+      previewLabel: t('components.svgPreview.previewDrawing', 'Preview drawing'),
+      sourceLabel: t('components.svgPreview.viewSource', 'View SVG source')
+    }
+  }
+  return null
+}
 
 type Props = {
   mode: MobilePreviewMode
@@ -14,70 +60,31 @@ type Props = {
   sourceLabel: string
 }
 
+/** The one Preview / Source switch for Markdown, HTML and SVG, under the preview's nav bar. */
 export function MobilePreviewSourceTabs({ mode, onModeChange, previewLabel, sourceLabel }: Props) {
+  const styles = useThemedStyles(filePreviewStylesSheet)
   const t = useMobileTranslation()
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
   return (
-    // Expose selected tab to assistive readers; active styling alone is silent.
-    <View style={styles.toolbar} accessibilityRole="tablist">
-      <Pressable
-        style={({ pressed }) => [
-          styles.toggle,
-          mode === 'preview' && styles.toggleActive,
-          pressed && pressedStyle
+    <View style={styles.modeBar}>
+      <MobileSegmentedControl
+        segments={[
+          {
+            value: 'preview',
+            label: t('files.fileMarkdownPreview.previewMode', 'Preview'),
+            accessibilityLabel: previewLabel
+          },
+          {
+            value: 'source',
+            label: t('files.fileMarkdownPreview.sourceMode', 'Source'),
+            accessibilityLabel: sourceLabel
+          }
         ]}
-        onPress={() => onModeChange('preview')}
-        accessibilityRole="tab"
-        // Set both native accessibilityState and web aria-selected: RN Web drops former without emitting latter.
-        accessibilityState={{ selected: mode === 'preview' }}
-        aria-selected={mode === 'preview'}
-        accessibilityLabel={previewLabel}
-      >
-        <Eye size={13} color={colors.textSecondary} strokeWidth={2.2} />
-        <Text style={styles.toggleText}>{t('components.htmlPreview.preview', 'Preview')}</Text>
-      </Pressable>
-      <Pressable
-        style={({ pressed }) => [
-          styles.toggle,
-          mode === 'source' && styles.toggleActive,
-          pressed && pressedStyle
-        ]}
-        onPress={() => onModeChange('source')}
-        accessibilityRole="tab"
-        accessibilityState={{ selected: mode === 'source' }}
-        aria-selected={mode === 'source'}
-        accessibilityLabel={sourceLabel}
-      >
-        <Code size={13} color={colors.textSecondary} strokeWidth={2.2} />
-        <Text style={styles.toggleText}>{t('components.htmlPreview.source', 'Source')}</Text>
-      </Pressable>
+        selected={mode}
+        onSelect={onModeChange}
+        fill
+        tabs
+        style={styles.modeSwitch}
+      />
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  toolbar: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.borderSubtle
-  },
-  toggle: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 4,
-    borderRadius: radii.control,
-    backgroundColor: colors.bgRaised
-  },
-  toggleActive: {
-    backgroundColor: colors.bgPanel,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle
-  },
-  toggleText: { color: colors.textSecondary, fontSize: typography.metaSize }
-}))

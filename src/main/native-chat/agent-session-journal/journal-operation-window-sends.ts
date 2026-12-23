@@ -1,6 +1,4 @@
-// The sends an operation window reads: every one, or for a window through its anchored turns or of
-// its newest turns only those it can hold, each found by index.
-import type { AgentJournalSubmission } from '../../../shared/agent-session/journal/agent-session-journal-types'
+// A window can read all sends or look up the sends it might hold by index.
 import { journalDomainQueueRow } from './journal-domain-queue-rows'
 import type { JournalOperationWindowAnchors } from './journal-domain-operation-window'
 import type { JournalSqlScope } from './journal-sql-scope'
@@ -26,33 +24,65 @@ export type Send = {
 }
 
 /** The sends an operation names: its own, every send that carried it as a queued card, and the one
- *  that consumed the card. Each read is pinned to its index, so none visits every send. */
+ *  that consumed the card; and those an anchored row is the opener or provider row of. Each read is
+ *  pinned to its index, so none visits every send. */
 export function operationSends(
   scope: JournalSqlScope,
-  anchors: JournalOperationWindowAnchors
-): Send[] {
+  anchors: JournalOperationWindowAnchors,
+  single = false
+): Send[] | null {
   const operationIds = anchors.operationIds ?? []
   const ids = operationIds.flatMap((operationId) => {
     const consumedAs = journalDomainQueueRow(scope.db, scope, operationId)?.card.consumedAs
     return consumedAs ? [operationId, consumedAs] : [operationId]
   })
-  return withSends(
-    scope,
-    [],
-    [
-      ...sendHeads(
+  const rows = anchors.itemIds?.length ? [JSON.stringify(anchors.itemIds)] : undefined
+  // Multiple matches can pull in a long chain of earlier turns.
+  const limit = single ? 2 : undefined
+  const sends = capped(limit, [
+    () =>
+      rows
+        ? sendHeads(
+            scope,
+            'AND item_id IN (SELECT value FROM json_each(?))',
+            rows,
+            'journal_submission_item'
+          )
+        : [],
+    () =>
+      rows
+        ? sendHeads(
+            scope,
+            'AND provider_item_id IN (SELECT value FROM json_each(?))',
+            rows,
+            'journal_submission_provider_item'
+          )
+        : [],
+    () =>
+      sendHeads(
         scope,
         'AND message_id IN (SELECT value FROM json_each(?))',
         [JSON.stringify(ids)],
-        'journal_submission_head'
+        'journal_submission_head',
+        limit
       ),
-      ...sendHeads(
+    () =>
+      sendHeads(
         scope,
         `AND ${SEND_QUEUED_CARD_SQL} IN (SELECT value FROM json_each(?))`,
         [JSON.stringify(operationIds)],
-        'journal_submission_queued_card'
+        'journal_submission_queued_card',
+        limit
       )
-    ]
+  ])
+  return (
+    sends &&
+    boundedSends(
+      scope,
+      [],
+      sends,
+      single ? { cap: SINGLE_ANCHOR_LIMITS.family, older: () => false } : undefined
+    )
   )
 }
 
@@ -64,22 +94,17 @@ export function windowPlaceRows(column: string): string {
 }
 
 /** The sends whose opener row, provider row or answering turn row, or the head they were sent at,
- *  sits in `[start, end)`. */
-export function windowSends(scope: JournalSqlScope, start: number, end: number): Send[] {
-  return placedSends(scope, start, end) ?? []
-}
-
-/** As `windowSends`, or null when one lookup lists `limit` sends: a key shared that widely is the
- *  whole read's to answer. Each lookup stops at `limit`. */
+ *  sits in `[start, end)`. Null means the range or one lookup hit its limit. */
 export function placedSends(
   scope: JournalSqlScope,
   start: number,
   end: number,
-  limit?: number
+  bounds?: { sends: number; rows: number }
 ): Send[] | null {
-  if (limit !== undefined && crowded(scope, start, end)) {
+  if (bounds && crowded(scope, start, end, bounds.rows)) {
     return null
   }
+  const limit = bounds?.sends
   const range = [...scope.prefix, start, end]
   return capped(limit, [
     () =>
@@ -131,21 +156,26 @@ function capped(limit: number | undefined, lookups: (() => Send[])[]): Send[] | 
   return [...byId.values()]
 }
 
-/** Most visible non-tool rows a newest-turns window lists to place its sends; past it, the whole read. */
-const RECENT_ROW_CAP = 1024
-
-/** Whether `[start, end)` holds more rows a send can sit on than `RECENT_ROW_CAP`, counted by index
+/** Whether `[start, end)` holds more rows a send can sit on than `cap`, counted by index
  *  and stopping one past the cap. */
-function crowded(scope: JournalSqlScope, start: number, end: number): boolean {
+function crowded(scope: JournalSqlScope, start: number, end: number, cap: number): boolean {
   const counted = scope.db
     .prepare(`SELECT COUNT(*) AS n FROM (SELECT 1 FROM journal_items INDEXED BY journal_items_send_place
       WHERE session_id=? AND epoch=? AND ${SEND_PLACE_ROW_SQL} AND sequence>=? AND sequence<? LIMIT ?)`)
-    .get(...scope.prefix, start, end, RECENT_ROW_CAP + 1)
-  return Number(counted?.n) > RECENT_ROW_CAP
+    .get(...scope.prefix, start, end, cap + 1)
+  return Number(counted?.n) > cap
 }
 
 /** Most sends a newest-turns window reads by index for one walk of families; past it, the whole read. */
 export const RECENT_FAMILY_CAP = 64
+
+export const NEWEST_TURN_LIMITS = {
+  rows: 1024,
+  sends: RECENT_FAMILY_CAP + 1,
+  family: RECENT_FAMILY_CAP
+}
+// A single turn or send usually lands near the head. Fall back early on older turns or shared keys.
+export const SINGLE_ANCHOR_LIMITS = { rows: 64, sends: 8, family: 0 }
 
 /** A walk of families that settles on the whole read: past `cap` sends, or at one `older` send. */
 export type FamilyBound = { cap: number; older: (send: Send) => boolean }
@@ -231,12 +261,13 @@ export function sendHeads(
   const at = (column: string) => `(SELECT sequence FROM journal_items item
     WHERE item.session_id=send.session_id AND item.epoch=send.epoch AND item.item_id=${column}
     AND item.hidden=0)`
+  // Bind the session and epoch as values so SQLite can reuse this plan across chats.
   return scope.db
     .prepare(`SELECT message_id,item_id,ordinal,dispatch_state,recovered,provider_item_id,submitted_sequence,
     (CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.queuedMessageId') END) AS queued_message_id,
     ${at('send.item_id')} AS opener_sequence,${at('send.provider_item_id')} AS provider_sequence,
     ${at("(CASE WHEN json_valid(send.payload_json) THEN json_extract(send.payload_json,'$.answeredInTurn.turnItemId') END)")} AS answered_sequence
-    FROM journal_submission_attempts send ${index ? `INDEXED BY ${index}` : ''} WHERE session_id=? AND epoch=? AND current=1 ${where}
+    FROM journal_submission_attempts send ${index ? `INDEXED BY ${index}` : ''} WHERE session_id=+? AND epoch=+? AND current=1 ${where}
     ${limit === undefined ? 'ORDER BY ordinal' : `LIMIT ${limit}`}`)
     .all(...scope.prefix, ...params)
     .map((row) => {
@@ -283,45 +314,10 @@ export class JournalWindowNotIndexed extends Error {
   }
 }
 
-/** Every current send, which the newest-turns path falls back to; never for an `indexedOnly` read. */
+/** Every current send. An `indexedOnly` read must stop here. */
 export function wholeSends(scope: JournalSqlScope, anchors: JournalOperationWindowAnchors): Send[] {
   if (anchors.indexedOnly) {
     throw new JournalWindowNotIndexed()
   }
   return sendHeads(scope)
-}
-
-/** The sends a window starts from: the anchored operations' through anchored turns, the unsettled
- *  ones for the newest turns alone (null past the cap: the whole read answers), else every send. */
-export function seedSends(
-  scope: JournalSqlScope,
-  anchors: JournalOperationWindowAnchors,
-  recent: boolean
-): Send[] | null {
-  if (anchors.throughAnchoredTurns === true) {
-    return operationSends(scope, anchors)
-  }
-  return recent ? unsettledSends(scope) : sendHeads(scope)
-}
-
-/** Every send still handed over and unanswered (pending, or unknown and not recovered), wherever it
- *  sits, by the index that keeps exactly those: a recovered one is read only when the window holds it.
- *  The sends sharing a provider id or queued card with them are the caller's to add. */
-function unsettledSends(scope: JournalSqlScope): Send[] | null {
-  const unsettled = "AND (dispatch_state='pending' OR (dispatch_state='unknown' AND recovered=0))"
-  const limit = RECENT_FAMILY_CAP + 1
-  return capped(limit, [
-    () => sendHeads(scope, unsettled, [], 'journal_submission_recovery', limit)
-  ])
-}
-
-export function readSend(scope: JournalSqlScope, messageId: string): AgentJournalSubmission {
-  const row = scope.db
-    .prepare(`SELECT payload_json FROM journal_submission_attempts
-    WHERE session_id=? AND epoch=? AND message_id=? AND current=1`)
-    .get(...scope.prefix, messageId)
-  if (!row) {
-    throw new Error('journal send left between its selector and payload reads')
-  }
-  return scope.decode<AgentJournalSubmission>(scope.examined(row).payload_json)
 }

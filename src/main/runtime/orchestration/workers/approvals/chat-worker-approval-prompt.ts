@@ -4,12 +4,16 @@ import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-ses
 import { structuredAgentSessionPayloadFingerprint } from '../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import type { AgentJournalApprovalItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { mintAgentSessionOperationId } from '../../mailbox/structured-pointer/structured-pointer-operation-id'
-import { workerApprovalDecisionOf, workerApprovalOption } from './worker-approval'
+import {
+  chatApprovalRedactedAcrossLines,
+  workerApprovalDecisionOf,
+  workerApprovalOption
+} from './worker-approval'
 import {
   ORCHESTRATION_APPROVAL_CALLER_PREFIX,
   ORCHESTRATION_COORDINATOR_APPROVAL_CALLER_PREFIX,
   ORCHESTRATION_PERSON_APPROVAL_CALLER_PREFIX,
-  type WorkerApprovalDecision,
+  type WorkerApprovalAnswerDecision,
   type WorkerApprovalOutcome
 } from '../../../../../shared/orchestration/approvals/worker-approval-payload'
 
@@ -44,9 +48,11 @@ export function chatApprovalCloseOutcome(
   ) {
     return null
   }
+  const decided = prompt ? workerApprovalDecisionOf(prompt.body) : { decision: null }
   return {
     by: resolution?.state === 'resolved' ? 'worker-chat' : 'unknown',
-    decision: prompt ? workerApprovalDecisionOf(prompt.body) : null,
+    decision: decided.decision,
+    ...(decided.forSession ? { forSession: true as const } : {}),
     reason: null,
     reasonDelivered: false
   }
@@ -74,7 +80,7 @@ export async function answerChatWorkerApproval(input: {
   sessionId: string
   approvalId: string
   dispatchId: string
-  decision: WorkerApprovalDecision
+  decision: WorkerApprovalAnswerDecision
   /** An agent answers for the coordinator: the agent's person-only prompts stay with the person. */
   byAgent?: boolean
   readPrompt?: ChatWorkerPromptReader
@@ -99,18 +105,35 @@ export async function answerChatWorkerApproval(input: {
   }
   // A prompt answered meanwhile is not open, whoever may answer it.
   const open = prompt.body.resolution.state === 'pending'
-  if (open && decision === 'allow' && input.byAgent && prompt.body.personOnly) {
+  const allows = decision === 'allow' || decision === 'allowForSession'
+  if (open && decision === 'allowForSession' && input.byAgent) {
+    return {
+      ok: false,
+      code: 'approval_requires_person',
+      message: `Only a person can allow ${approvalId} for this session, from Orca or the worker itself. You can allow it once or deny it with a reason, or leave it for the person.`
+    }
+  }
+  if (
+    open &&
+    allows &&
+    (chatApprovalRedactedAcrossLines(prompt.body) || (input.byAgent && prompt.body.personOnly))
+  ) {
     return { ok: false, code: 'approval_requires_person', message: personOnlyMessage(approvalId) }
   }
   const option = workerApprovalOption(prompt.body.options, decision)
   if (!option) {
+    if (!open) {
+      return notOpen
+    }
     return {
       ok: false,
       code: 'approval_option_missing',
       message:
         decision === 'deny'
           ? `Approval ${approvalId} offers no way to refuse just this request, so Orca will not pick one. A person must answer it on the worker.`
-          : `Approval ${approvalId} offers no way to allow just this request. A person must answer it on the worker.`
+          : decision === 'allowForSession'
+            ? `Approval ${approvalId} offers no way to allow it for this session. A person must answer it on the worker.`
+            : `Approval ${approvalId} offers no way to allow just this request. A person must answer it on the worker.`
     }
   }
   // The worker's chat names who answered: the coordinator, or a person in its chat.

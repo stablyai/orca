@@ -22,7 +22,6 @@ import {
   projectFieldVisibilityKey,
   projectSummaryFields
 } from './mobile-tasks-project-fields'
-import { isTaskProvider } from '../../../../src/shared/work-items/task-providers'
 import { pickerRepos } from '../../../../src/shared/project/catalog/hidden-projects'
 
 export function useMobileTasksProjectProjection(model: WorkspaceAndProjectStateModel) {
@@ -41,7 +40,6 @@ export function useMobileTasksProjectProjection(model: WorkspaceAndProjectStateM
     repoList,
     repos,
     effectiveRepoIds,
-    taskSource,
     taskStateHydrated,
     tasksSupportState
   } = model
@@ -50,10 +48,6 @@ export function useMobileTasksProjectProjection(model: WorkspaceAndProjectStateM
     () =>
       groupDetailComments(projectRowDetail?.provider === 'github' ? projectRowDetail.comments : []),
     [projectRowDetail]
-  )
-  const requestedTaskSource = useMemo(
-    () => (isTaskProvider(taskSource) ? taskSource : undefined),
-    [taskSource]
   )
   const linearMetadataItem = actionItem?.provider === 'linear' ? actionItem : linearStatusPickerItem
   const tasksSupported =
@@ -73,23 +67,21 @@ export function useMobileTasksProjectProjection(model: WorkspaceAndProjectStateM
   )
   const hostedRepos = useMemo(() => repos.filter(isHostedTaskRepo), [repos])
   // Hidden projects stay out of the Start work picker, as desktop's composer does.
-  const workspaceRepos = useMemo(
-    () => pickerRepos(repos.filter((repo) => repo.kind !== 'folder')),
-    [repos]
-  )
+  const workspaceRepos = useMemo(() => pickerRepos(repos), [repos])
   const reposById = useMemo(() => new Map(repos.map((repo) => [repo.id, repo])), [repos])
   const selectedHostedRepos = useMemo(
     () => listTaskSourceRepos(hostedRepos, effectiveRepoIds),
     [effectiveRepoIds, hostedRepos]
   )
   const findProjectRowRepo = useCallback(
-    (row: GitHubProjectRow): RepoSummary | null =>
+    // `githubHost` is the Project host an earlier lookup used, for a row that outlives a Project switch.
+    (row: GitHubProjectRow, githubHost?: string): RepoSummary | null =>
       findRepoForGitHubProjectRepository(
         row.content.repository,
         hostedRepos,
         githubRepoSlugCache,
-        activeGitHubProjectHost
-      ) as RepoSummary | null,
+        githubHost ?? activeGitHubProjectHost
+      ),
     [activeGitHubProjectHost, githubRepoSlugCache, hostedRepos]
   )
   // Empty every() is true before repos load; consult resource readiness before claiming No project items.
@@ -172,9 +164,9 @@ export function useMobileTasksProjectProjection(model: WorkspaceAndProjectStateM
       ),
     [githubProjectAvailableSummaryFields, githubProjectHiddenFieldIds]
   )
-  return Object.assign(model, {
+  return {
+    ...model,
     projectDetailCommentGroups,
-    requestedTaskSource,
     linearMetadataItem,
     tasksSupported,
     tasksUnsupported,
@@ -194,7 +186,7 @@ export function useMobileTasksProjectProjection(model: WorkspaceAndProjectStateM
     githubProjectFieldVisibilityScope,
     githubProjectHiddenFieldIds,
     githubProjectSummaryFields
-  })
+  }
 }
 
 export type ProjectProjectionModel = ReturnType<typeof useMobileTasksProjectProjection>

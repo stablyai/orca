@@ -14,6 +14,7 @@ import type { ReportFollowUpAction } from '../../../../../../shared/orchestratio
 const INTERNAL_MESSAGE_COLUMNS = [
   'answer_sender_snapshot',
   'reply_to',
+  'whole_offer_operation_id',
   'read',
   'sequence',
   'sender_pane_key',

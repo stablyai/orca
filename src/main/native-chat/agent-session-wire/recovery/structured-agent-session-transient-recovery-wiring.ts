@@ -12,11 +12,8 @@ import type { StructuredAgentSessionHost } from '../host/structured-agent-sessio
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
 import { StructuredAgentSessionTransientRecovery } from './structured-agent-session-transient-recovery'
 import type { StructuredAgentSessionAttachContext } from '../acquisition/structured-agent-session-attach-context'
-import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import { structuredAgentSessionMutationDelegates } from '../host/structured-agent-session-host-mutation-wiring'
 import type { StructuredConversationCommandController } from '../operations/structured-conversation-command-controller'
-import type { AgentSessionRewindParams } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
-import { rewindStructuredAgentSession } from '../rewind/structured-agent-session-rewind'
 
 export const TRANSIENT_RECOVERY_CALLER = 'trusted-local:transient-error-continuation'
 export const TRANSIENT_RECOVERY_MESSAGE =
@@ -129,7 +126,7 @@ export function wireTransientRecovery(
 /** Cancel pending continuation synchronously before admitting any newer user mutation. */
 export function createTransientRecoveryMutationDelegates(
   recovery: () => StructuredAgentSessionTransientRecovery,
-  context: () => StructuredAgentSessionMutationContext,
+  context: Parameters<typeof structuredAgentSessionMutationDelegates>[0],
   attachContext: () => StructuredAgentSessionAttachContext,
   commands: StructuredConversationCommandController
 ) {
@@ -146,14 +143,16 @@ export function createTransientRecoveryMutationDelegates(
       recovery().beforeUserAction(args[1].envelope.sessionId, () => mutations.cancel(...args)),
     setOption: (...args: Parameters<typeof mutations.setOption>) =>
       recovery().beforeUserAction(args[1].envelope.sessionId, () => mutations.setOption(...args)),
+    setTargetSelection: (...args: Parameters<typeof mutations.setTargetSelection>) =>
+      recovery().beforeUserAction(args[1].envelope.sessionId, () =>
+        mutations.setTargetSelection(...args)
+      ),
     changeThreadGoal: (...args: Parameters<typeof mutations.changeThreadGoal>) =>
       recovery().beforeUserAction(args[1].envelope.sessionId, () =>
         mutations.changeThreadGoal(...args)
       ),
-    rewind: (caller: Parameters<typeof mutations.cancel>[0], params: AgentSessionRewindParams) =>
-      recovery().beforeUserAction(params.envelope.sessionId, () =>
-        rewindStructuredAgentSession(context(), attachContext(), caller, params)
-      ),
+    rewind: (...args: Parameters<typeof mutations.rewind>) =>
+      recovery().beforeUserAction(args[1].envelope.sessionId, () => mutations.rewind(...args)),
     conversationCommand: (...args: Parameters<StructuredConversationCommandController['run']>) =>
       recovery().beforeUserAction(args[1].envelope.sessionId, () => commands.run(...args))
   }

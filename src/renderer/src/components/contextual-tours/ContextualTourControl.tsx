@@ -2,10 +2,11 @@ import type { JSX } from 'react'
 import { Code2, Highlighter, KeyRound, Languages, Pipette, Puzzle, ShieldCheck } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { Switch } from '@/components/ui/switch'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { ContextualTourStepControl } from '../../../../shared/feature-education/contextual-tours/contextual-tours'
 import { CONTEXTUAL_TOUR_ENABLE_AUTO_WORKSPACE_NAME_EVENT } from './contextual-tour-composer-events'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 export function ContextualTourControl({
   control
@@ -34,8 +35,11 @@ export function toggleAutoRenameBranchFromWork(args: {
 
 function AutoRenameBranchFromWorkControl(): JSX.Element {
   const t = useTranslate()
-  const enabled = useAppStore((s) => s.settings?.autoRenameBranchFromWork === true)
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const enabled = useAppStoreKey(
+    'settings',
+    (settings) => settings?.autoRenameBranchFromWork === true
+  )
+  const updateSettings = appStoreActions.updateSettings
 
   return (
     <div className="mt-3 rounded-md border border-border/70 bg-muted/35 px-3 py-2.5">
@@ -51,8 +55,8 @@ function AutoRenameBranchFromWorkControl(): JSX.Element {
         <Switch
           checked={enabled}
           aria-label={t(
-            'auto.components.contextual.tours.ContextualTourControl.186eecc34f',
-            'Auto-name workspace from first agent message'
+            'auto.components.contextual.tours.ContextualTourControl.731c5573df',
+            'Auto-name from first message'
           )}
           onCheckedChange={() => {
             toggleAutoRenameBranchFromWork({

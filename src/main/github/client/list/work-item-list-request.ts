@@ -2,7 +2,6 @@ import type { ClassifiedError } from '../../../../shared/errors/classified-error
 import type { IssueSourcePreference } from '../../../../shared/repository/repo-types'
 import type { ParsedTaskQuery } from '../../../../shared/work-items/task-query'
 import { GITHUB_WORK_ITEMS_SSH_REMOTE_REQUIRED_MESSAGE } from '../../../../shared/github/work-items/work-item-ssh-error'
-import { shouldProbeGitRemote } from '../../../git/remotes/remote-name-listing'
 import type { LocalGitExecOptions } from '../../repositories/github-repository-identity'
 import type { GitHubRepositoryIdentity as OwnerRepo } from '../../../../shared/github/repositories/repository-identity'
 import {
@@ -11,6 +10,8 @@ import {
 } from '../../repositories/github-api-repository-remote-probe'
 import { WORK_ITEM_PR_LIST_JSON_FIELDS, type MainWorkItem } from './../map/work-item-field-coercion'
 import { WORK_ITEM_NUMBER_SORT_QUALIFIER, quoteGitHubSearchValue } from './work-item-search-query'
+export type WorkItemRestGate = <T>(task: () => Promise<T>) => Promise<T>
+
 export type WorkItemListRequest = {
   args: string[]
   offset: number
@@ -61,10 +62,8 @@ export function buildWorkItemListRequest(args: {
   } else {
     searchParts.push(...authorTerms)
   }
-  if (query.labels.length > 0) {
-    for (const label of query.labels) {
-      searchParts.push(`label:${quoteGitHubSearchValue(label)}`)
-    }
+  for (const label of query.labels) {
+    searchParts.push(`label:${quoteGitHubSearchValue(label)}`)
   }
   if (kind === 'pr' && query.reviewRequested) {
     searchParts.push(`review-requested:${quoteGitHubSearchValue(query.reviewRequested)}`)
@@ -149,16 +148,11 @@ export async function resolvePrWorkItemSource(
     connectionId,
     localGitOptions
   )
-  // Skip known-absent upstreams; unknown remote discovery remains fail-open.
-  const upstreamCandidatePromise = shouldProbeGitRemote(
+  const upstreamCandidatePromise = getGitHubApiRepositoryForRemote(
     repoPath,
     'upstream',
     connectionId,
     localGitOptions
-  ).then((shouldProbe) =>
-    shouldProbe
-      ? getGitHubApiRepositoryForRemote(repoPath, 'upstream', connectionId, localGitOptions)
-      : null
   )
   const [originCandidate, upstreamCandidate] = await Promise.all([
     originCandidatePromise,

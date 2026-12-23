@@ -1,5 +1,6 @@
-// Main's memory spike capture (#46734, footprint trigger #48847): an idle or steadily growing main writes
-// no record and reads no counts, tracing off reads no footprint, and one 300 MB jump writes one record an hour.
+// Main's memory spike capture (#46734, footprint trigger #48847): an idle or bounded-drift main writes
+// no spike record and reads no counts, tracing off reads no footprint, periodic heartbeats stay at the
+// low 10-minute cadence, and one 300 MB jump (short-window or retained) writes one record an hour.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 vi.mock('../worker-threads/worker-thread-diagnostics', () => ({
@@ -42,13 +43,16 @@ async function settle(): Promise<void> {
   await new Promise((resolve) => setImmediate(resolve))
 }
 
-it('does no capture work across a day of samples without a spike', async () => {
-  // 20 MB more every minute: 2.9 GB of growth, never 300 MB within two minutes.
+it('does no spike capture work across a day of bounded-drift samples', async () => {
+  // Normal session drift up to +150 MB above minimum, never crossing the 300 MB threshold.
   for (let minute = 0; minute < 24 * 60; minute += 1) {
-    observeMainMemorySample(500 + minute * 2, minute * MINUTE)
+    observeMainMemorySample(500 + (minute % 151), minute * MINUTE)
   }
   await settle()
-  expect(records).toHaveLength(0)
+  const spikes = records.filter((record) => record.name === 'memory.main-spike')
+  const heartbeats = records.filter((record) => record.name === 'memory.main-heartbeat')
+  expect(spikes).toHaveLength(0)
+  expect(heartbeats).toHaveLength(144)
   expect(counts).not.toHaveBeenCalled()
 })
 
@@ -65,8 +69,10 @@ it('compares against the sample from two late-firing ticks ago', async () => {
   observeMainMemorySample(1150, 4 * MINUTE + 1)
   observeMainMemorySample(1300, 5 * MINUTE + 3)
   await settle()
-  expect(records).toHaveLength(1)
-  expect(records[0].attributes).toMatchObject({
+  const spikes = records.filter((record) => record.name === 'memory.main-spike')
+  expect(spikes).toHaveLength(1)
+  expect(spikes[0].attributes).toMatchObject({
+    trigger: 'short-window',
     baselineFootprintMB: 1000,
     baselineAgeMs: 120_003,
     riseMB: 300
@@ -81,10 +87,12 @@ it('writes one record for a spike and none for another within the hour', async (
   observeMainMemorySample(800, 6 * MINUTE)
   observeMainMemorySample(1500, 7 * MINUTE)
   await settle()
-  expect(records).toHaveLength(1)
+  const spikes1 = records.filter((record) => record.name === 'memory.main-spike')
+  expect(spikes1).toHaveLength(1)
   expect(counts).toHaveBeenCalledTimes(1)
-  expect(records[0].name).toBe('memory.main-spike')
-  expect(records[0].attributes).toMatchObject({
+  expect(spikes1[0].name).toBe('memory.main-spike')
+  expect(spikes1[0].attributes).toMatchObject({
+    trigger: 'short-window',
     mainFootprintMB: 1470,
     baselineFootprintMB: 850,
     riseMB: 620,
@@ -97,7 +105,8 @@ it('writes one record for a spike and none for another within the hour', async (
   observeMainMemorySample(800, 66 * MINUTE)
   observeMainMemorySample(1200, 67 * MINUTE)
   await settle()
-  expect(records).toHaveLength(2)
+  const spikes2 = records.filter((record) => record.name === 'memory.main-spike')
+  expect(spikes2).toHaveLength(2)
 })
 
 it('reads no footprint while tracing is off', async () => {

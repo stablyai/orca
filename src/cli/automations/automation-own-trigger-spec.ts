@@ -36,6 +36,25 @@ export function parseFromPeople(
   return { others: people?.filter((who) => !isOwnerWord(who)), fromOwner }
 }
 
+/** except= as the people it names, sorted and as written (the host looks names up as ids); never
+ *  you, whom the host can't name as an id in each source. */
+export function parseExceptPeople(spec: string, except: string | undefined): string[] | undefined {
+  const people = except?.split(',').map((who) => who.trim())
+  if (people?.some((who) => !who)) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      `--on "${spec}" needs except= to list people, separated by commas.`
+    )
+  }
+  if (people?.some(isOwnerWord)) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      `--on "${spec}": except= takes other people (@name or their id), not me.`
+    )
+  }
+  return people ? [...new Set(people)].sort() : undefined
+}
+
 /** The people as written in from= (me first), or as said ("you"); empty when it names no one. */
 export function peopleOf(
   trigger: Pick<AutomationConnectorEventTrigger, 'from' | 'fromOwner'>,
@@ -44,7 +63,23 @@ export function peopleOf(
   return [...(trigger.fromOwner ? [you] : []), ...(trigger.from ?? [])]
 }
 
-/** What from=me adds to a rule's id; nothing without it, so rules from before it keep theirs. */
-export function ownIdParts(trigger: Pick<AutomationConnectorEventTrigger, 'fromOwner'>): string[] {
-  return trigger.fromOwner ? [OWNER_WORD] : []
+/** from= and except= as --on filters. */
+export function peopleFilters(
+  trigger: Pick<AutomationConnectorEventTrigger, 'from' | 'fromOwner' | 'exceptFrom'>,
+  quote: (value: string) => string = (value) => value
+): string[] {
+  return [
+    ...(peopleOf(trigger).length ? [`from=${quote(peopleOf(trigger).join(','))}`] : []),
+    ...(trigger.exceptFrom?.length ? [`except=${quote(trigger.exceptFrom.join(','))}`] : [])
+  ]
+}
+
+/** What from=me and except= add to a rule's id; nothing without them, so older rules keep theirs. */
+export function ownIdParts(
+  trigger: Pick<AutomationConnectorEventTrigger, 'fromOwner' | 'exceptFrom'>
+): string[] {
+  return [
+    ...(trigger.fromOwner ? [OWNER_WORD] : []),
+    ...(trigger.exceptFrom ? [`except:${trigger.exceptFrom.join(',')}`] : [])
+  ]
 }

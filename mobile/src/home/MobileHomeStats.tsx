@@ -65,7 +65,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingBottom: 12,
     paddingHorizontal: spacing.sm
   },
-  divided: { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: colors.borderSubtle },
+  divided: { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: colors.separator },
   value: {
     fontSize: 20,
     lineHeight: 25,

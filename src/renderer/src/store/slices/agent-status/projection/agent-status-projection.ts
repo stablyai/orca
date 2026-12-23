@@ -24,6 +24,7 @@ import {
   readProjectionAttention,
   readProjectionMobileSnapshots
 } from './agent-status-projection-reads'
+import { classifyPaneKeyLiveness } from '../live-status/agent-status-capacity-eviction'
 import { projectionEvictionKeys } from './agent-status-projection-capacity'
 import { captureProjectionState } from './agent-status-projection-capture'
 import { stageProjectionTopology } from './agent-status-projection-topology'
@@ -36,8 +37,12 @@ import {
 import { publishProjectionTopology } from './agent-status-projection-publish-topology'
 import { publishProjectionRows } from './agent-status-projection-publish-rows'
 import { publishProjectionArrangement } from './agent-status-projection-publish-arrangement'
+import { notifyProjectionListeners } from './agent-status-projection-notify'
 
 import { KeyedChangeJournal } from '../../../../../../shared/collections/keyed-change-journal'
+
+const EMPTY_DASHBOARD_ROWS: DashboardAgentRow[] = []
+export const NOOP_AGENT_PROJECTION_COMMIT = (): void => {}
 
 /** Live keyed derivatives; historical views capture explicitly. */
 export class AgentStatusProjection {
@@ -88,57 +93,7 @@ export class AgentStatusProjection {
     }
   }
   notify(): void {
-    if (this.data.notifying) {
-      return
-    }
-    this.data.notifying = true
-    try {
-      while (
-        this.data.notices.size ||
-        this.data.changedKeys.size ||
-        this.data.fullResync ||
-        this.data.transitionBatches.length
-      ) {
-        const transitions = this.data.transitionBatches.splice(0)
-        for (const batch of transitions) {
-          for (const listener of Array.from(this.data.transitionListeners)) {
-            if (this.data.transitionListeners.has(listener)) {
-              try {
-                listener(batch)
-              } catch (error) {
-                console.error('Agent transition observer failed', error)
-              }
-            }
-          }
-        }
-        const keys = this.data.fullResync ? null : new Set(this.data.changedKeys)
-        this.data.fullResync = false
-        this.data.changedKeys.clear()
-        for (const listener of Array.from(this.data.changeListeners)) {
-          if (this.data.changeListeners.has(listener) && (keys === null || keys.size)) {
-            try {
-              listener(keys)
-            } catch (error) {
-              console.error('Agent status observer failed', error)
-            }
-          }
-        }
-        const channels = [...this.data.notices]
-        this.data.notices.clear()
-        const listeners = new Set(
-          channels.flatMap((channel) => Array.from(this.data.listeners.get(channel) ?? []))
-        )
-        for (const listener of listeners) {
-          try {
-            listener()
-          } catch (error) {
-            console.error('Agent presentation observer failed', error)
-          }
-        }
-      }
-    } finally {
-      this.data.notifying = false
-    }
+    notifyProjectionListeners(this.data)
   }
   mobileSource(key: string, tabId: string) {
     const worktreeId = this.data.mobileOwners.get(key)
@@ -146,10 +101,10 @@ export class AgentStatusProjection {
     return worktreeId && tab ? { worktreeId, tab } : undefined
   }
   tabKeys(tabId: string): Iterable<string> {
-    return this.data.acceptedByTab.get(tabId) ?? []
+    return this.data.acceptedByTab.get(tabId) ?? EMPTY_KEYS
   }
   orphanKeys(owner: string): Iterable<string> {
-    return this.data.orphansByOwner.get(owner) ?? []
+    return this.data.orphansByOwner.get(owner) ?? EMPTY_KEYS
   }
   handleKeys(handle: string): Iterable<string> {
     return this.data.keysByHandle.get(handle) ?? EMPTY_KEYS
@@ -189,20 +144,32 @@ export class AgentStatusProjection {
       .map((key) => this.data.icons.get(key)!.pane))
   }
   list(worktreeId: string): DashboardAgentRow[] {
+    const keys = this.keys(worktreeId)
+    if (keys.length === 0) {
+      return EMPTY_DASHBOARD_ROWS
+    }
     const revision = this.revision(worktreeId),
       cached = this.data.fullRows.get(worktreeId)
     if (cached?.revision === revision) {
       return cached.rows
     }
-    const rows = this.keys(worktreeId).map((key) => this.data.rows.get(key)!)
+    const rows: DashboardAgentRow[] = []
+    for (let i = 0; i < keys.length; i += 1) {
+      rows.push(this.data.rows.get(keys[i])!)
+    }
     this.data.fullRows.set(worktreeId, { revision, rows })
     return rows
   }
   entries(worktreeId: string, statuses: ReadonlyMap<string, AgentStatusEntry>): AgentStatusEntry[] {
-    return this.keys(worktreeId).flatMap((key) => {
-      const row = statuses.get(key)
-      return row ? [row] : []
-    })
+    const keys = this.keys(worktreeId)
+    const result: AgentStatusEntry[] = []
+    for (let i = 0; i < keys.length; i += 1) {
+      const row = statuses.get(keys[i])
+      if (row) {
+        result.push(row)
+      }
+    }
+    return result
   }
   attention(worktreeId: string, lastActivityAt = 0, now = Date.now()): WorktreeAttention {
     return readProjectionAttention(this.data, worktreeId, lastActivityAt, now)
@@ -212,14 +179,26 @@ export class AgentStatusProjection {
   ): ReadonlyMap<string, ReadonlyMap<string, AgentStatusEntry>> {
     return readProjectionMobileSnapshots(this.data, statuses)
   }
+  isLivePaneKey(key: string, layouts: AppState['terminalLayoutsByTabId']): boolean {
+    return classifyPaneKeyLiveness(layouts, this.data.represented)(key) === 'live'
+  }
   evictionKeys(
     statuses: AppState['agentStatusByPaneKey'],
     layouts: AppState['terminalLayoutsByTabId'],
     protectedKey: string,
     now: number,
-    max: number
+    max: number,
+    activeWorktreeId: string | null = null
   ): string[] {
-    return projectionEvictionKeys(this.data, statuses, layouts, protectedKey, now, max)
+    return projectionEvictionKeys(
+      this.data,
+      statuses,
+      layouts,
+      protectedKey,
+      now,
+      max,
+      activeWorktreeId
+    )
   }
   capture(): AgentStatusProjection {
     const captured = new AgentStatusProjection()
@@ -234,9 +213,7 @@ export class AgentStatusProjection {
   ): () => void {
     const data = this.data
     if (isAgentStatusProjectionNoop(data, state, changes, refreshKeys, fullResync)) {
-      return () => {
-        data.inputs = state
-      }
+      return NOOP_AGENT_PROJECTION_COMMIT
     }
     const topology = stageProjectionTopology(data, state, changes, refreshKeys)
     const publishTerminalTypes = stageTerminalLeafAgentTypes(data, state, topology.changedKeys)

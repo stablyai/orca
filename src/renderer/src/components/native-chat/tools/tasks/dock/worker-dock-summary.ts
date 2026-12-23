@@ -3,33 +3,44 @@ import {
   workerDockBackgroundCommandCount,
   workerDockCommandCount,
   workerDockIsAgentKind,
-  workerDockMixedCount,
+  workerDockIsSubagentKind,
+  workerDockJoinCounts,
+  workerDockSubagentCount,
   workerDockWorkerCount
 } from './worker-dock-labels'
 import type { WorkerDockRowView } from './WorkerDockRow'
 
-/** The tray's count in words. `chip` is the short form ("2 workers · 1 command", "1 background
- *  command"); `spoken` always names both in full ("2 workers, 1 background command"). */
+/** The tray's count in words. `chip` is the short form ("2 subagents · 1 command", "1 background
+ *  command"); `spoken` always names commands in full ("2 subagents, 1 background command"). */
 export function workerDockCountText(
   t: Translate,
   workers: number,
+  subagents: number,
   commands: number
 ): { chip: string; spoken: string } {
-  if (!workers && !commands) {
+  if (!workers && !subagents && !commands) {
     return { chip: '', spoken: '' }
   }
-  if (!commands) {
+  const chipParts: string[] = []
+  const spokenParts: string[] = []
+  if (workers) {
     const text = workerDockWorkerCount(t, workers)
-    return { chip: text, spoken: text }
+    chipParts.push(text)
+    spokenParts.push(text)
   }
-  const background = workerDockBackgroundCommandCount(t, commands)
-  if (!workers) {
-    return { chip: background, spoken: background }
+  if (subagents) {
+    const text = workerDockSubagentCount(t, subagents)
+    chipParts.push(text)
+    spokenParts.push(text)
   }
-  const worker = workerDockWorkerCount(t, workers)
+  if (commands) {
+    const background = workerDockBackgroundCommandCount(t, commands)
+    spokenParts.push(background)
+    chipParts.push(workers || subagents ? workerDockCommandCount(t, commands) : background)
+  }
   return {
-    chip: workerDockMixedCount(t, worker, workerDockCommandCount(t, commands), false),
-    spoken: workerDockMixedCount(t, worker, background, true)
+    chip: workerDockJoinCounts(t, chipParts, false),
+    spoken: workerDockJoinCounts(t, spokenParts, true)
   }
 }
 
@@ -42,12 +53,15 @@ export function workerDockSummary(
   let needsYou = 0
   let running = 0
   let workers = 0
+  let subagents = 0
   const kinds = new Set<string>()
   for (const row of identities) {
     const kind = row.kind ?? rows.get(row.id)?.kind ?? 'worker'
     kinds.add(kind)
-    // Only agents count as workers; background commands are counted apart.
-    if (workerDockIsAgentKind(kind)) {
+    // Orchestration workers, provider subagents, and background commands are counted apart.
+    if (workerDockIsSubagentKind(kind)) {
+      subagents++
+    } else if (workerDockIsAgentKind(kind)) {
       workers++
     }
     if (row.state === 'failed' || row.state === 'unexpected') {
@@ -60,8 +74,8 @@ export function workerDockSummary(
   }
   // Every listed row, for the all-failed check and whether anything is shown at all.
   const total = identities.length
-  const commands = total - workers
-  const { chip, spoken } = workerDockCountText(t, workers, commands)
+  const commands = total - workers - subagents
+  const { chip, spoken } = workerDockCountText(t, workers, subagents, commands)
   const status = failures
     ? t('components.native-chat.workerDock.failedCount', '{{count}} failed', { count: failures })
     : needsYou
@@ -80,6 +94,7 @@ export function workerDockSummary(
     mixed: kinds.size > 1,
     total,
     workers,
+    subagents,
     commands,
     label: chip,
     spoken,
@@ -87,60 +102,56 @@ export function workerDockSummary(
   }
 }
 
-/** The chip's text, never empty: a lone worker's title (folded; open, its row shows the title),
- *  what needs the user ("1 needs you · 4 workers"), what runs among workers alone ("3 running"),
- *  or the count ("3 workers", "2 workers · 1 command", "1 background command"), or the empty copy
- *  with no rows. A held roster can outlive
- *  its live count by a gesture, so it then counts its own rows. */
+/** The chip's text, never empty, and never a worker's own title (its row names it): what needs the
+ *  user ("1 needs you · 4 workers", or "2 needs you" when all do), what runs within one agent kind
+ *  ("3 running"), or the count ("2 subagents · 1 command", "1 worker · 2 subagents", "1 background
+ *  command"), or the empty copy with no rows. A held roster can outlive its live count by a
+ *  gesture, so it then counts its own rows. */
 export function workerDockChipLabel(
   t: Translate,
   {
     summary,
     rows,
-    empty,
-    single,
-    open
+    empty
   }: {
     summary: {
       total: number
       failures: number
       needsYou: number
       running: number
+      workers: number
+      subagents: number
       commands: number
       label: string
     }
-    rows: { workers: number; commands: number }
+    rows: { workers: number; subagents: number; commands: number }
     empty: string | null
-    /** The title of the only listed row, when it is one worker (a lone command is still counted). */
-    single: string | null
-    open: boolean
   }
 ): string {
   if (empty !== null) {
     return empty
   }
-  if (single !== null && !open && (summary.total || rows.workers + rows.commands) === 1) {
-    return single
-  }
   if (!summary.total) {
-    return workerDockCountText(t, rows.workers, rows.commands).chip
+    return workerDockCountText(t, rows.workers, rows.subagents, rows.commands).chip
   }
   if (summary.failures === summary.total) {
     return t('components.native-chat.workerDock.failedCount', '{{count}} failed', {
       count: summary.failures
     })
   }
+  const singleAgentCategory = !(summary.workers > 0 && summary.subagents > 0)
   const attention = summary.failures + summary.needsYou
   if (attention) {
-    return [
-      t('components.native-chat.workerDock.needsYouCount', '{{count}} needs you', {
-        count: attention
-      }),
-      summary.label
-    ].join(' · ')
+    const needsYou = t('components.native-chat.workerDock.needsYouCount', '{{count}} needs you', {
+      count: attention
+    })
+    // Every listed item needs you and only one agent category is present: no extra count needed.
+    return attention === summary.total && !summary.commands && singleAgentCategory
+      ? needsYou
+      : [needsYou, summary.label].join(' · ')
   }
-  // With background commands listed, the count names them apart from the workers instead.
-  return summary.running && !summary.commands
+  // With background commands or both workers and subagents listed, the count names them apart.
+  return summary.running && !summary.commands && singleAgentCategory
     ? t('components.native-chat.workerDock.runningCount', '{{count}} running', {
         count: summary.running
       })
@@ -153,34 +164,34 @@ export function workerDockChipLabel(
 export function workerDockNamedCounts(
   t: Translate,
   summary: ReturnType<typeof workerDockSummary>,
-  held: { workers: number; commands: number }
+  held: { workers: number; subagents: number; commands: number }
 ): ReturnType<typeof workerDockSummary> {
   if (summary.total) {
     return summary
   }
-  const text = workerDockCountText(t, held.workers, held.commands)
+  const text = workerDockCountText(t, held.workers, held.subagents, held.commands)
   return {
     ...summary,
     ...held,
-    total: held.workers + held.commands,
+    total: held.workers + held.subagents + held.commands,
     label: text.chip,
     spoken: text.spoken
   }
 }
 
 /** The chip's text, its spoken form (the counts at its end name both groups in full: "2 workers, 1
- *  background command"), whether it is a worker's own title, and the counts that name the card. */
+ *  background command"), and the counts that name the card. */
 export function workerDockChip(
   t: Translate,
   input: Omit<Parameters<typeof workerDockChipLabel>[1], 'summary'> & {
     summary: ReturnType<typeof workerDockSummary>
   }
-): { label: string; spoken: string; titled: boolean; named: ReturnType<typeof workerDockSummary> } {
+): { label: string; spoken: string; named: ReturnType<typeof workerDockSummary> } {
   const label = workerDockChipLabel(t, input)
   const named = workerDockNamedCounts(t, input.summary, input.rows)
   const spoken =
     named.spoken && label.endsWith(named.label)
       ? label.slice(0, label.length - named.label.length) + named.spoken
       : label
-  return { label, spoken, titled: label === input.single, named }
+  return { label, spoken, named }
 }

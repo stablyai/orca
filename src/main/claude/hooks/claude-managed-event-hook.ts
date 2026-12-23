@@ -1,6 +1,10 @@
 import { buildManagedCommandHook } from '../../agent-hooks/installation/configuration/hook-config-schema'
 import type { HookCommandConfig } from '../../agent-hooks/installation/configuration/hook-config-schema'
 import {
+  usesPosixExecHookDrain,
+  wrapRuntimeHomeHookCommand
+} from '../../agent-hooks/installation/commands/runtime-home-hook-command'
+import {
   CLAUDE_HOOK_SETTINGS,
   getManagedLifecycleHook,
   getRemoteManagedEventCommand,
@@ -28,6 +32,54 @@ export function getManagedEventHook(
   return eventName === 'PermissionRequest'
     ? { ...hook, timeout: CLAUDE_PERMISSION_HOOK_TIMEOUT_SECONDS }
     : hook
+}
+
+const previousPosixCommandByBaseName = new Map<string, string>()
+
+function getPreviousPosixManagedCommand(scriptBaseName: string): string {
+  const cached = previousPosixCommandByBaseName.get(scriptBaseName)
+  if (cached !== undefined) {
+    return cached
+  }
+  const command = wrapRuntimeHomeHookCommand(scriptBaseName, {
+    neutralJsonWhenMissing: true,
+    posixExecDrain: false
+  })
+  previousPosixCommandByBaseName.set(scriptBaseName, command)
+  return command
+}
+
+/** Forms an installed entry may take: the .cmd launcher, then the exe forms Orca has written. */
+export function getInstalledManagedEventHookForms(
+  eventName: string,
+  scriptPath: string,
+  settings: typeof CLAUDE_HOOK_SETTINGS,
+  exePath: string | null
+): HookCommandConfig[] {
+  const form = (path: string | null, options: NativeHookFormOptions = {}): HookCommandConfig =>
+    getManagedEventHook(eventName, scriptPath, settings, path, options)
+  if (process.platform !== 'win32' || !settings.usesWindowsCompatLauncher) {
+    const current = form(null)
+    if (
+      !usesPosixExecHookDrain(settings.scriptBaseName) ||
+      (process.platform !== 'win32' && eventName === 'PostCompact')
+    ) {
+      return [current]
+    }
+    return [
+      current,
+      { ...current, command: getPreviousPosixManagedCommand(settings.scriptBaseName) }
+    ]
+  }
+  // An installed exec form proves its CLI accepted it, whatever the probe now reports.
+  return exePath
+    ? [
+        form(null),
+        form(exePath, { execForm: true }),
+        form(exePath, { execForm: true, unguarded: true }),
+        form(exePath)
+      ]
+    : [form(null)]
 }
 
 /** The POSIX managed entry, local or remote; PreToolUse outlasts the script's wait for Orca. */

@@ -2,7 +2,6 @@ import type { OrcaRuntimeWithBindPtyIncarnationHandle } from './terminal-handle-
 import type { OrcaRuntimeWithInvalidateAllHandlesForPty } from '../lifecycle/pty-handle-invalidation'
 import { randomUUID } from 'node:crypto'
 import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
-import { forgetPtySurface } from '../surface/pty-recorded-surface-topology'
 import { sleptCursorCount } from '../recovery/slept-agent-terminal-read'
 import { RuntimeMobileSessionTabSubscriptions } from '../../session-tabs/publication/mobile-session-tab-subscriptions'
 export abstract class RuntimePreallocatedTerminalHandles extends RuntimeMobileSessionTabSubscriptions {
@@ -39,6 +38,11 @@ export abstract class RuntimePreallocatedTerminalHandles extends RuntimeMobileSe
     const handle = this.createPreAllocatedTerminalHandle()
     this.setPtyHandle(ptyId, handle)
     return handle
+  }
+
+  /** A spawn into a pane takes the handle an Agent-slept pane already answers to, else a new one. */
+  protected handleForPaneSpawn(paneKey: string): string {
+    return this.sleptPaneHandleForSpawn(paneKey) ?? this.createPreAllocatedTerminalHandle()
   }
 
   createPreAllocatedTerminalHandle(): string {
@@ -140,7 +144,6 @@ export abstract class RuntimePreallocatedTerminalHandles extends RuntimeMobileSe
     if (changedIncarnation) {
       const priorHandle = this.handleByPtyId.get(ptyId)
       this.invalidateAllHandlesForPty(ptyId)
-      forgetPtySurface(this.terminalIdentity, pty!)
       // Reusing an exported handle would make stale client metadata name the replacement process.
       if (priorHandle === trimmed) {
         return

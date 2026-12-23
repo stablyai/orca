@@ -1,6 +1,15 @@
 import type { AppState } from '../../../types'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { splitWorktreeId, worktreeIdsEqual } from '../../../../../../shared/worktree/id'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import {
+  repoCatalogCoversWorktree,
+  splitWorktreeId,
+  worktreeIdentityKey
+} from '../../../../../../shared/worktree/id'
+import { findIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owner-index'
+import type { DetectedWorktreeListResult, Worktree } from '../../../../../../shared/worktree/types'
 import { structuralValuesEqualIgnoringUndefined } from '../../../../../../shared/collections/structural-value-equality'
 import {
   selectDetectedWorktreesByRepo,
@@ -22,6 +31,18 @@ type CatalogAuthorityState = Pick<
   AppState,
   'runtimeEnvironments' | 'worktreeCatalogAuthorityByRepoHost'
 >
+
+export function usesCachedWorktreeIdentity(
+  result: DetectedWorktreeListResult,
+  hostId: ExecutionHostId
+): boolean {
+  return (
+    !result.authoritative &&
+    (!!result.wslDistroStopped ||
+      ((hostId === LOCAL_EXECUTION_HOST_ID || hostId.startsWith('runtime:')) &&
+        result.source === 'metadata-fallback'))
+  )
+}
 
 function runtimePairingRevision(state: CatalogAuthorityState, environmentId?: string) {
   const runtime = state.runtimeEnvironments.find((environment) => environment.id === environmentId)
@@ -49,6 +70,22 @@ export function appliedWorktreeCatalogAuthorityPatch(
   return structuralValuesEqualIgnoringUndefined(catalogs[key], authority)
     ? null
     : { worktreeCatalogAuthorityByRepoHost: { ...catalogs, [key]: authority } }
+}
+
+type CatalogEntry = Pick<Worktree, 'id' | 'hostId' | 'runtimeOwnerEnvironmentId'>
+const byIdentity = new WeakMap<readonly CatalogEntry[], Map<string, CatalogEntry[]>>()
+
+// Activity can check many missing sessions against one immutable catalog.
+function catalogEntries(
+  rows: readonly CatalogEntry[],
+  identity: string
+): CatalogEntry[] | undefined {
+  let index = byIdentity.get(rows)
+  if (!index) {
+    index = Map.groupBy(rows, (row) => worktreeIdentityKey(row.id))
+    byIdentity.set(rows, index)
+  }
+  return index.get(identity)
 }
 
 export function worktreeCatalogConfirmsAbsence(
@@ -80,11 +117,15 @@ export function worktreeCatalogConfirmsAbsence(
   ) {
     return false
   }
+  const repo = findIndexedRepoOwnerForHost(state.repos, repoId, hostId)
+  if (!repo || !repoCatalogCoversWorktree(repo, worktreeId)) {
+    return false
+  }
   const options = worktreeHostMatchOptions(state, repoId, hostId)
-  return ![detected.worktrees, selectWorktreesByRepo(state)[repoId] ?? []].some((rows) =>
-    rows.some(
-      (worktree) =>
-        worktreeIdsEqual(worktree.id, worktreeId) && worktreeMatchesHost(worktree, hostId, options)
-    )
+  const identity = worktreeIdentityKey(worktreeId)
+  return ![detected.worktrees, selectWorktreesByRepo(state)[repoId]].some(
+    (rows) =>
+      rows &&
+      catalogEntries(rows, identity)?.some((row) => worktreeMatchesHost(row, hostId, options))
   )
 }

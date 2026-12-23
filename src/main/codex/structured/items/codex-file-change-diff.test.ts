@@ -5,6 +5,7 @@ import { projectCodexHistoryItem } from '../../history/journal-views/codex-histo
 import type { AgentJournalItemBody } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { itemBlocks } from '../../../../shared/agent-session/view/structured-agent-session-item-blocks'
 import { agentJournalItemForWire } from '../../../native-chat/agent-session-wire/publication/history/agent-session-item-wire-form'
+import { diffFromToolCall } from '../../../../shared/native-chat/tools/native-chat-diff'
 import {
   buildEditCards,
   buildEditSummaries
@@ -46,6 +47,20 @@ function fileChangeEdits(changes: unknown[]) {
     codexJournalItem({ type: 'fileChange', id: 'fc1', status: 'completed', changes }).body
   )
 }
+
+it.each([
+  ['add', 'added', 2, 0, 'add'],
+  ['delete', 'deleted', 0, 2, 'del']
+] as const)(
+  'shows a standalone Codex %s as a whole-file edit',
+  (type, changeKind, added, removed, sign) => {
+    const path = '/w/notes.txt'
+    expect(fileChangeEdits([{ path, kind: { type }, diff: 'one\ntwo\n' }])).toEqual({
+      summary: [{ path, oldPath: null, changeKind, added, removed }],
+      cardRows: [[`${sign}:one:1`, `${sign}:two:2`]]
+    })
+  }
+)
 
 describe('Codex multi-file fileChange', () => {
   it('names every file of one apply_patch, whatever each change did', () => {
@@ -97,6 +112,28 @@ describe('Codex multi-file fileChange', () => {
     expect(turnEdits(item && codexJournalItem(item).body).summary).toEqual([
       { path: '/w/b.txt', oldPath: null, changeKind: 'edited', added: 1, removed: 1 },
       { path: '/w/to.txt', oldPath: '/w/from.txt', changeKind: 'renamed', added: 1, removed: 1 }
+    ])
+  })
+
+  it('shows the rename destination of an unfinished change restored from rollout history', () => {
+    const item = codexRolloutItem({
+      type: 'file_change',
+      id: 'fc1',
+      changes: {
+        '/w/from.txt': {
+          type: 'update',
+          unified_diff: '@@ -1 +1 @@\n-x\n+y\n',
+          move_path: '/w/to.txt'
+        }
+      }
+    })
+    const body = item && codexJournalItem(item).body
+    if (body?.kind !== 'tool-call') {
+      throw new Error('expected a tool call')
+    }
+    expect(diffFromToolCall(body.name, body.input)?.slice(0, 2)).toEqual([
+      { kind: 'meta', text: '--- /w/from.txt' },
+      { kind: 'meta', text: '+++ /w/to.txt' }
     ])
   })
 

@@ -17,6 +17,7 @@ import {
   readStoredCredentialToken,
   writeEncryptedCredential
 } from '../credentials/integration-credential-file'
+import { googleAccountWritten } from './google-connect-slot'
 
 const ServiceReadinessSchema = lazyZodSchema(() =>
   z.object({
@@ -83,7 +84,7 @@ async function readJson<T>(path: string, schema: z.ZodType<T>): Promise<Read<T>>
       : { unreadable: DAMAGED }
   }
   try {
-    const text = readStoredCredentialToken('Google', raw)
+    const text = await readStoredCredentialToken('Google', raw)
     if (text === null) {
       return { value: null }
     }
@@ -132,7 +133,7 @@ export async function saveGoogleAccount(
     }
     await mkdir(accountsDir(), { recursive: true, mode: 0o700 })
     await writeEncryptedCredential('Google', accountPath(record.email), JSON.stringify(record))
-  })
+  }).then(googleAccountWritten)
 }
 
 /** The saved account; null when there is none or this host can't read it, so a new sign-in replaces it. */
@@ -185,7 +186,7 @@ export async function hasGoogleAccount(email: string): Promise<boolean> {
 export async function removeGoogleAccount(email: string): Promise<void> {
   return inCredentialFileOrder(`${accountsDir()}.mutation`, async () => {
     await removeFile(accountPath(email))
-  })
+  }).then(googleAccountWritten)
 }
 
 const DefaultAccountSchema = lazyZodSchema(() => z.object({ email: z.string().min(1) }))

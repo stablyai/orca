@@ -60,9 +60,10 @@ export class BrowserGrabSessionController {
     return this.activeGrabOps.has(browserTabId)
   }
 
-  cancelGrabOp(browserTabId: string, reason: BrowserGrabCancelReason): void {
+  /** With `opId`, a newer op on the page is left alone. */
+  cancelGrabOp(browserTabId: string, reason: BrowserGrabCancelReason, opId?: string): void {
     const op = this.activeGrabOps.get(browserTabId)
-    if (!op) {
+    if (!op || (opId !== undefined && op.opId !== opId)) {
       return
     }
     // resolve already cleans up; repeating cleanup would inject teardown twice.
@@ -108,9 +109,8 @@ export class BrowserGrabSessionController {
         // Keep the selection highlight until the renderer dismisses or rearms the picker.
         op.cleanup(
           result.kind === 'selected' || result.kind === 'context-selected',
-          // Eviction and the timeout end the picker itself; any other end only this wait's picker.
-          result.kind === 'cancelled' &&
-            (result.reason === 'evicted' || result.reason === 'timeout')
+          // Eviction ends the picker itself; any other end (timeout included) only this wait's picker.
+          result.kind === 'cancelled' && result.reason === 'evicted'
         )
         this.activeGrabOps.delete(browserTabId)
         this.onSettled?.(browserTabId, guest)
@@ -159,13 +159,13 @@ export class BrowserGrabSessionController {
             settleOnce({ opId, kind: 'cancelled', reason: 'user' })
             return
           }
-          // Right-click selections open the action menu instead of auto-copying.
+          // Right-click selections open the action menu; Shift/Cmd/Ctrl clicks accumulate multi-selection.
+          const rawRecord = rawPayload as Record<string, unknown>
           const isContextMenu =
-            '__orcaContextMenu' in (rawPayload as Record<string, unknown>) &&
-            (rawPayload as Record<string, unknown>).__orcaContextMenu === true
-          const payloadSource = isContextMenu
-            ? (rawPayload as Record<string, unknown>).payload
-            : rawPayload
+            '__orcaContextMenu' in rawRecord && rawRecord.__orcaContextMenu === true
+          const isAdditive =
+            !isContextMenu && '__orcaAdditive' in rawRecord && rawRecord.__orcaAdditive === true
+          const payloadSource = isContextMenu || isAdditive ? rawRecord.payload : rawPayload
           const payload = clampGrabPayload(payloadSource, readDocPreviewGuestDocumentUrl(guest))
           if (!payload) {
             settleOnce({ opId, kind: 'error', reason: 'Guest returned invalid payload structure' })
@@ -187,11 +187,11 @@ export class BrowserGrabSessionController {
             )
             return
           }
-          settleOnce({
-            opId,
-            kind: isContextMenu ? 'context-selected' : 'selected',
-            payload
-          })
+          settleOnce(
+            isContextMenu
+              ? { opId, kind: 'context-selected', payload }
+              : { opId, kind: 'selected', payload, ...(isAdditive ? { additive: true } : {}) }
+          )
         } catch (err) {
           settleOnce({ opId, kind: 'error', reason: getGuestErrorMessage(err) })
         }

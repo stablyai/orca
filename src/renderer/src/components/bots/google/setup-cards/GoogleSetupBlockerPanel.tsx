@@ -1,10 +1,9 @@
 // Where the setup is stuck, from the host's reading, and the buttons that move it on. A press that
 // fixes something on this computer (a new sign-in, an imported key) then tells the bot with a card
 // answer, so it wakes and checks again instead of waiting for a chat message.
-import React, { useState } from 'react'
+import React from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { useTranslate } from '@/i18n/use-translate'
 import { botTarget, type BotRef } from '@/lib/bot-hosts'
 import {
   googleSetupAccount,
@@ -23,11 +22,12 @@ import {
   refreshGoogle,
   useGoogleHost
 } from '../google-connect-client'
-import { googleAdminRequest } from '../google-copy'
+import { useGoogleAdminCopy } from '../google-account-readiness'
 import { useGoogleClientFile } from '../use-google-client-file'
 import type { useGoogleSignIn } from '../use-google-sign-in'
 import { googleSetupActionText, googleSetupBlockerText } from './google-setup-blocker-copy'
 import { answerGoogleSetup } from './google-setup-run-store'
+import { useNativeChatViewGuard } from '../../../native-chat/pane/ownership/native-chat-view-memory'
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
@@ -45,17 +45,21 @@ export function GoogleSetupBlockerPanel({
   /** The card's own sign-in, so Allow and Sign in again show its waiting state. */
   signIn?: ReturnType<typeof useGoogleSignIn>
 }): React.JSX.Element {
-  const t = useTranslate()
-  const [busy, setBusy] = useState(false)
+  // Kept with the chat tab: a panel released mid-answer returns still busy.
+  const [busy, setBusy] = useNativeChatViewGuard(`google-setup-blocker:${run.id}`, false)
   const host = useGoogleHost(botTarget(bot))
   const client = host.status === 'ready' ? host.google.client : null
+  const admin = useGoogleAdminCopy(client?.clientId ?? null)
   const accounts = host.status === 'ready' ? host.google.accounts : []
-  const answer = (values: string[]): Promise<void> => answerGoogleSetup(bot, 'step', values)
-  const file = useGoogleClientFile(async (text) => {
-    await importGoogleApp(botTarget(bot), text)
-    const client = run.steps.client?.status
-    await answer(client === 'done' || client === 'skipped' ? ['resume'] : ['done', 'client'])
-  })
+  const answer = (values: string[]): Promise<void> => answerGoogleSetup(bot, 'step', values, run.id)
+  const file = useGoogleClientFile(
+    async (text) => {
+      await importGoogleApp(botTarget(bot), text, run)
+      const client = run.steps.client?.status
+      await answer(client === 'done' || client === 'skipped' ? ['resume'] : ['done', 'client'])
+    },
+    { memoryKey: `blocker:${run.id}` }
+  )
   // A new sign-in fixes it on this computer; the bot hears so it runs done again.
   const signInThen = async (
     services: GoogleSetupRun['services'],
@@ -90,7 +94,7 @@ export function GoogleSetupBlockerPanel({
       case 'let-me':
       case 'done': {
         const answered = googleSetupActionAnswer(action, run)
-        return answered ? answerGoogleSetup(bot, answered.card, answered.values) : undefined
+        return answered ? answerGoogleSetup(bot, answered.card, answered.values, run) : undefined
       }
       case 'import-key':
         return file.pick()
@@ -110,11 +114,7 @@ export function GoogleSetupBlockerPanel({
         return
       }
       case 'copy-for-admin':
-        if (client) {
-          await window.api.ui.writeClipboardText(googleAdminRequest(client.clientId))
-          toast.success(t('bots.google.copied', 'Copied. Send it to your Google admin.'))
-        }
-        return
+        return admin.copyForAdmin()
       case 'check-again':
         return checkAgain()
     }
@@ -136,8 +136,14 @@ export function GoogleSetupBlockerPanel({
       ) : null}
       <div className="flex flex-wrap items-center gap-2">
         {primary ? (
-          <Button size="xs" disabled={busy || file.busy} onClick={() => act(primary)}>
-            {googleSetupActionText(primary)}
+          <Button
+            size="xs"
+            disabled={busy || file.busy || (primary.id === 'copy-for-admin' && !client?.clientId)}
+            onClick={() => act(primary)}
+          >
+            {primary.id === 'copy-for-admin' && admin.copiedLabel
+              ? admin.copiedLabel
+              : googleSetupActionText(primary)}
           </Button>
         ) : null}
         {quieter ? (
@@ -151,6 +157,7 @@ export function GoogleSetupBlockerPanel({
           </Button>
         ) : null}
       </div>
+      {admin.statusRegion}
     </div>
   )
 }

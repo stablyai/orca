@@ -1,5 +1,6 @@
 import type { applyWorktreeRecordUpdates } from './apply-worktree-records'
 import { withWorktreeEntry, sameStringArray } from './state-equality-core'
+import { withWorktreeTabEntry } from './presentation-record-drafts'
 import { toVisibleTabType } from './state-equality-files'
 import { toVisibleTabType as toContentVisibleTabType } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import {
@@ -50,7 +51,7 @@ export function applyActiveStateUpdates(context: ActiveStateContext) {
       null)
   const nextActiveGroupIdByWorktree =
     nextGroups && state.activeGroupIdByWorktree[worktreeId] !== nextActiveGroupId
-      ? withWorktreeEntry(
+      ? withWorktreeTabEntry(
           state,
           'activeGroupIdByWorktree',
           worktreeId,
@@ -71,7 +72,7 @@ export function applyActiveStateUpdates(context: ActiveStateContext) {
       if (!clientLayout || tabGroupLayoutEqual(state.layoutByWorktree[worktreeId], clientLayout)) {
         return state.layoutByWorktree
       }
-      return withWorktreeEntry(
+      return withWorktreeTabEntry(
         state,
         'layoutByWorktree',
         worktreeId,
@@ -115,7 +116,7 @@ export function applyActiveStateUpdates(context: ActiveStateContext) {
     ) {
       return state.layoutByWorktree
     }
-    return withWorktreeEntry(
+    return withWorktreeTabEntry(
       state,
       'layoutByWorktree',
       worktreeId,
@@ -133,16 +134,18 @@ export function applyActiveStateUpdates(context: ActiveStateContext) {
     (a, b) => sameStringArray(a ?? [], b ?? []),
     context.batchContext
   )
+  const nextActiveWorktreeTabId =
+    intentTerminalId ??
+    intentMirroredAgent?.unifiedTab.id ??
+    currentVisibleStructuredTabId ??
+    nextActiveTerminalId
   const nextActiveTabIdByWorktree =
-    (state.activeTabIdByWorktree[worktreeId] ?? null) !==
-    (intentMirroredAgent?.unifiedTab.id ?? currentVisibleStructuredTabId ?? nextActiveTerminalId)
+    (state.activeTabIdByWorktree[worktreeId] ?? null) !== nextActiveWorktreeTabId
       ? withWorktreeEntry(
           state,
           'activeTabIdByWorktree',
           worktreeId,
-          intentMirroredAgent?.unifiedTab.id ??
-            currentVisibleStructuredTabId ??
-            nextActiveTerminalId,
+          nextActiveWorktreeTabId,
           (current, next) => (current ?? null) === next,
           context.batchContext,
           false
@@ -245,7 +248,8 @@ export function applyActiveStateUpdates(context: ActiveStateContext) {
       ? state.activeFileId
       : null
   const nextActiveTabId = isActiveWorktree
-    ? (intentMirroredAgent?.unifiedTab.id ??
+    ? (intentTerminalId ??
+      intentMirroredAgent?.unifiedTab.id ??
       (snapshot.activeTabType === 'terminal'
         ? nextActiveTerminalId
         : (currentActiveTerminalStillValid ?? nextActiveTerminalId)))

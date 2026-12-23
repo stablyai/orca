@@ -32,7 +32,8 @@ const BLOCKED_SCREENS: Record<RuntimeTerminalWaitBlockedReason, string> = {
   'agent-interactive-prompt': 'a prompt',
   'agent-approval-prompt': 'an approval prompt',
   'agent-sign-in-prompt': 'a sign-in screen',
-  'agent-startup-menu-prompt': 'a startup menu'
+  'agent-startup-menu-prompt': 'a startup menu',
+  'agent-unexpected-composer-text': 'unexpected text in its composer'
 }
 
 /** The worker's last screen lines for a report, with any capability redacted; undefined when unreadable. */
@@ -178,7 +179,9 @@ function closeCutStructuredWorkerSession(
   }
   void runtime
     .ensureStructuredAgentSessionHost()
-    .then(() => closeStructuredAgentSessionChild(sessionId, { runtime }))
+    .then(() =>
+      closeStructuredAgentSessionChild(sessionId, { evictedBy: 'worker-restart-cut', runtime })
+    )
     .then((outcome) => {
       if (!outcome.stopped) {
         console.warn('[orchestration] a restart-cut worker chat stayed open', sessionId, outcome)
