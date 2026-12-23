@@ -178,7 +178,7 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
       'orca terminal wait [--terminal <handle>] --for exit|tui-idle [--timeout-ms <ms>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'terminal', 'for', 'timeout-ms'],
     notes: [
-      'exit waits for the command in the terminal to end. tui-idle waits until an agent CLI such as Claude Code or Codex stops working and shows its prompt.',
+      'exit waits until the process of the terminal itself ends. A command typed into a shell can finish while the shell stays open, so read the terminal to see that. tui-idle waits until an agent CLI such as Claude Code or Codex stops working and shows its prompt.',
       'Always pass --timeout-ms. A timeout means the condition has not been met yet, not that the terminal failed.'
     ],
     examples: [
