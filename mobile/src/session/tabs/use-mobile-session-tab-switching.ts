@@ -82,15 +82,15 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
       const switchSeq = tabSwitchSeqRef.current
       const previousActiveTabId = activeSessionTabIdRef.current
       const pending = pendingSelectionRef.current
-      const notifyFailure = (error?: unknown) => {
+      const notifyFailure = (lateConfirmation?: LateChatConfirmation) => {
         if (!options || tabSwitchSeqRef.current !== switchSeq) {
           return
         }
         const current = pendingSelectionRef.current
         const activeId = activeSessionTabIdRef.current
         if (options.fallbackTabId) {
-          // A host snapshot can confirm the chat before the activation reply times out.
-          if (!current && activeId === tabId) {
+          // The host may already have confirmed the chat or a newer tab the user created.
+          if (!current && activeId && activeId !== options.fallbackTabId) {
             return
           }
           // A snapshot can remove the id and handle independently.
@@ -101,11 +101,7 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
               pending?.kind === 'terminal' &&
               current.handle === pending.handle)
           ) {
-            void verifyChatReturn(
-              tabId,
-              options.fallbackTabId,
-              options.lateConfirmation ?? (isRpcDeliveryUnknown(error) ? 'pending' : undefined)
-            )
+            void verifyChatReturn(tabId, options.fallbackTabId, lateConfirmation)
             options.onActivationFailed?.()
           }
         } else if (
@@ -140,7 +136,11 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
             }
           }
         })
-        .catch(notifyFailure)
+        .catch((error: unknown) =>
+          notifyFailure(
+            options?.lateConfirmation ?? (isRpcDeliveryUnknown(error) ? 'pending' : undefined)
+          )
+        )
     },
     [client, showToast, verifyChatReturn, worktreeId]
   )
@@ -203,6 +203,23 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
         options = { ...options, lateConfirmation: previous.until }
       }
       pendingBrowserFocusPageIdRef.current = null
+      const samePick =
+        tab.id === activeSessionTabId && previous?.kind === 'tab' && previous.tabId === tab.id
+      if (samePick && previous.fallbackTabId && options?.activate !== false) {
+        if (client) {
+          // Retry the visible chat without consuming the file's remaining Back action.
+          pendingSelectionRef.current = { kind: 'tab', tabId: tab.id, confirmingReturn: true }
+          activateTab(tab.id, {
+            ...options,
+            fallbackTabId: previous.fallbackTabId,
+            lateConfirmation: previous.lateConfirmation
+          })
+          if (tab.type === 'terminal' && typeof tab.terminal === 'string') {
+            subscribeToTerminal(tab.terminal, { intent: 'user' })
+          }
+        }
+        return
+      }
       if (tab.type === 'terminal') {
         if (typeof tab.terminal === 'string') {
           if (
@@ -211,17 +228,7 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
             (terminalUnsubsRef.current.has(tab.terminal) ||
               subscribingHandlesRef.current.has(tab.terminal))
           ) {
-            const pending = pendingSelectionRef.current
-            const samePick = pending?.kind === 'tab' && pending.tabId === tab.id
-            if (samePick && pending.fallbackTabId && client && options?.activate !== false) {
-              // Supersede the old verification while keeping Back's one retry on a refusal.
-              pendingSelectionRef.current = { kind: 'tab', tabId: tab.id, confirmingReturn: true }
-              activateTab(tab.id, {
-                ...options,
-                fallbackTabId: pending.fallbackTabId,
-                lateConfirmation: pending.lateConfirmation
-              })
-            } else if (!samePick || !pending.confirmingReturn) {
+            if (!samePick || !previous.confirmingReturn) {
               tabSwitchSeqRef.current += 1
             }
             subscribeToTerminal(tab.terminal, { intent: 'user' })
@@ -299,10 +306,7 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
     ]
   )
   switchSessionTabRef.current = switchSessionTab
-  return {
-    switchTab,
-    switchSessionTab
-  }
+  return { switchTab, switchSessionTab }
 }
 
 export type MobileSessionTabSwitchingModel = MobileSessionKeyboardStateModel &

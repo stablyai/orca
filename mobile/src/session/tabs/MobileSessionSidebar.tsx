@@ -94,7 +94,7 @@ export function MobileSessionSidebar({
       triggerSelection()
       switchSessionTab(tab)
     } else if (
-      tab.type === 'terminal' &&
+      (tab.type === 'terminal' || tab.type === 'agent-session') &&
       pending?.kind === 'tab' &&
       pending.tabId === tab.id &&
       pending.fallbackTabId
