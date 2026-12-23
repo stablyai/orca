@@ -84,7 +84,8 @@ export function MobileSessionTitleBlock({
         onPress={onPress}
         disabled={!onPress}
         accessibilityRole={onPress ? 'button' : 'header'}
-        accessibilityLabel={accessibilityLabel}
+        // An explicit label replaces the nested text, so it has to name the branch too.
+        accessibilityLabel={branch ? `${accessibilityLabel}, ${branch}` : accessibilityLabel}
         accessibilityHint={
           onPress ? t('session.tabBar.actionsHint', 'Shows actions for this tab') : undefined
         }
