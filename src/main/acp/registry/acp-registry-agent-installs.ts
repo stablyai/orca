@@ -69,10 +69,14 @@ function saveAgents(store: SettingsStore, agents: CustomAcpAgent[]): void {
   }
   const { defaultCustomAcpAgent } = store.getSettings()
   const keepsDefault = agents.some(({ id }) => id === defaultCustomAcpAgent)
-  store.updateSettings({
-    customAcpAgents: agents,
-    ...(defaultCustomAcpAgent && !keepsDefault ? { defaultCustomAcpAgent: null } : {})
-  })
+  // Listeners register the saved agents for Chat; without them a change waits for a restart.
+  store.updateSettings(
+    {
+      customAcpAgents: agents,
+      ...(defaultCustomAcpAgent && !keepsDefault ? { defaultCustomAcpAgent: null } : {})
+    },
+    { notifyListeners: true }
+  )
 }
 
 /** Writes the installed release into the agent's settings row, keeping the person's own choices. */
