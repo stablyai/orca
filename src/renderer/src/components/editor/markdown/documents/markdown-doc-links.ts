@@ -274,33 +274,36 @@ export function formatMarkdownDocLink(target: string, alias?: string | null): st
 
 export function splitMarkdownDocLinkText(value: string): MarkdownDocLinkTextPart[] {
   const parts: MarkdownDocLinkTextPart[] = []
-  let position = 0
+  let textStart = 0
+  let searchFrom = 0
+  let end = -1
 
-  while (position < value.length) {
-    const start = value.indexOf('[[', position)
+  while (searchFrom < value.length) {
+    const start = value.indexOf('[[', searchFrom)
     if (start === -1) {
-      parts.push({ type: 'text', value: value.slice(position) })
       break
     }
 
-    const end = value.indexOf(']]', start + 2)
+    end = end < start + 2 ? value.indexOf(']]', start + 2) : end
     if (end === -1) {
-      parts.push({ type: 'text', value: value.slice(position) })
       break
     }
 
     const link = parseMarkdownDocLink(value.slice(start + 2, end))
     if (!link) {
-      parts.push({ type: 'text', value: value.slice(position, end + 2) })
-      position = end + 2
+      searchFrom = start + (value[start + 2] === '[' ? 1 : 2)
       continue
     }
 
-    if (start > position) {
-      parts.push({ type: 'text', value: value.slice(position, start) })
+    if (start > textStart) {
+      parts.push({ type: 'text', value: value.slice(textStart, start) })
     }
     parts.push({ type: 'docLink', target: link.target, label: link.label })
-    position = end + 2
+    textStart = searchFrom = end + 2
+  }
+
+  if (textStart < value.length) {
+    parts.push({ type: 'text', value: value.slice(textStart) })
   }
 
   return parts.length === 0 ? [{ type: 'text', value }] : parts

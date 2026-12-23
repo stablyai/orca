@@ -32,7 +32,6 @@ import { markdownPlainText } from '../../../../../shared/markdown/markdown-plain
 import { formatBotItemNumber, type BotItem } from '../../../../../shared/bots/bot-items'
 import {
   activityThreadRowCopy,
-  activityThreadRowIdentity,
   activityThreadStatusId,
   threadAgentStateLabel
 } from '../threads/activity-thread-presentation'
@@ -254,8 +253,7 @@ function AgentEntryRow({
   const { thread, bot } = entry
   const t = useTranslate()
   const { taskTitle, statusLine, statusKind, workspaceLabel } = activityThreadRowCopy(thread, t)
-  const { showWorkspace } = activityThreadRowIdentity(thread, 'none')
-  const where = bot ? taskTitle : showWorkspace ? workspaceLabel : null
+  const where = bot ? taskTitle : workspaceLabel
   const controls = useActivityInboxRowControls(entry)
   return (
     <ActivityInboxRow
@@ -263,7 +261,6 @@ function AgentEntryRow({
       isFirst={isFirst}
       {...controls}
       avatar={bot ? botAvatar(bot) : <ThreadProjectMark thread={thread} />}
-      eyebrow={bot ? undefined : thread.repo?.displayName.trim()}
       title={bot ? bot.name : taskTitle}
       timestamp={thread.latestTimestamp}
       line={statusKind === 'message' ? markdownPlainText(statusLine) : statusLine}

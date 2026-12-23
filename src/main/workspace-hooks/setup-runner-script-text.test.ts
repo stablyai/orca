@@ -426,8 +426,11 @@ describe.skipIf(process.platform === 'win32')('buildPosixRunnerScript', () => {
     ['#!/bin/bash -nu', 'echo "$ORCA_UNSET_SHEBANG_TEST_VAR"\nexit 0', 1],
     ['#!/bin/bash -euo noexec', 'echo "$ORCA_UNSET_SHEBANG_TEST_VAR"\nexit 0', 1],
     ['#!/bin/bash -uto onecmd', 'echo "$ORCA_UNSET_SHEBANG_TEST_VAR"\nexit 0', 1],
-    ['#!/usr/bin/env python3 -u', 'echo "$ORCA_UNSET_SHEBANG_TEST_VAR"\nexit 0', 0]
-  ])('replays safe shebang options for %s', (shebang, body, expectedStatus) => {
+    ['#!/usr/bin/env python3 -u', 'echo "$ORCA_UNSET_SHEBANG_TEST_VAR"\nexit 0', 0],
+    ['#!/usr/bin/env -S DEBUG=3 bash -euo pipefail', 'bash -c \'exit "$DEBUG"\' | cat', 3],
+    ['#!/usr/bin/env -S A=${HOME};exit bash -u', '[ "$A" = "$HOME;exit" ] && exit 4', 4],
+    ["#!/usr/bin/env -S A='${HOME}' bash -u", '[ "$A" = "\\${HOME}" ] && exit 5', 5]
+  ])('replays safe shebang variables and options for %s', (shebang, body, expectedStatus) => {
     const runner = buildPosixRunnerScript(`${shebang}\n${body}`)
     expect(spawnSync('bash', ['-s'], { input: runner }).status).toBe(expectedStatus)
   })

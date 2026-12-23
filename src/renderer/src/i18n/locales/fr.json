@@ -14260,11 +14260,6 @@
           }
         },
         "WorkspaceDirectorySetting": {
-          "1a2b3c4d5e": "Valeur par défaut du client",
-          "2b3c4d5e6f": "Appliquer à",
-          "3c4d5e6f7a": "Remplace la valeur par défaut du client",
-          "4d5e6f7a8b": "Hérite de la valeur par défaut du client",
-          "5e6f7a8b9c": "Réinitialiser",
           "6f7a8b9cad": "Utilisez un chemin relatif comme .orca/worktrees pour chaque projet, ou un chemin absolu pour un dossier partagé."
         },
         "agent-awake-copy": {
@@ -14411,8 +14406,6 @@
           "projectOnThisHost": "Projet sur cette machine",
           "repositorySourceControlAi": "Ce projet hérite des réglages IA par défaut du contrôle de code source de cet appareil, sauf personnalisation.",
           "agentLaunchDefaults": "L’hôte sélectionné enregistre les réglages par défaut des agents, commandes, arguments et variables de lancement.",
-          "hostOverride": "Substitution par hôte",
-          "workspaceDirectory": "La valeur par défaut du client est héritée tant qu'un hôte n'a pas besoin de son propre répertoire de worktrees.",
           "providerHost": "Hôte du fournisseur",
           "providerAccounts": "L’hôte qui gère chaque intégration conserve ses identifiants et vérifie ses comptes.",
           "hostCollectionProjectScopes": "Portée des commandes",
@@ -30314,6 +30307,7 @@
     "leaveDefault": "WSL ne peut plus être sélectionné ; vous pouvez plutôt ajouter des projets sur leur hôte WSL. Les projets utilisant le paramètre par défaut quittent également WSL."
   },
   "wslDriveUnc": {
+    "chatsBusy": "Certains chats de ce projet sont en cours. Laissez-les finir ou arrêtez-les, puis réessayez.",
     "label": "Emplacement",
     "description": "Orca ouvre ce projet via WSL. Ouvrez-le plutôt à {{drivePath}} : Git s'exécute sous Windows, ce qui est bien plus rapide ici, et les terminaux et les agents restent dans {{distro}}.",
     "convert": "Ouvrir à {{drivePath}}",
@@ -30851,6 +30845,10 @@
       "done": "Terminé"
     },
     "blocker": {
+      "chatWorking": "Un chat est en cours ou attend une réponse",
+      "chatWorkingNamed": "Chats en cours ou en attente d’une réponse : {{names}}",
+      "chatUnverifiable": "Orca ne peut pas vérifier un chat pour le moment",
+      "chatUnverifiableNamed": "Orca ne peut pas vérifier ces chats pour le moment : {{names}}",
       "agentWorkingOne": "Un agent travaille ou attend une réponse",
       "agentWorkingMany": "{{n}} agents travaillent ou attendent une réponse",
       "processRunningOne": "Un terminal exécute un programme",
@@ -30867,6 +30865,7 @@
       "scrollbackTooLargeMany": "{{n}} terminaux ont un historique de sortie trop volumineux pour être déplacés"
     },
     "blockerHint": {
+      "chatWorking": "Laissez-le finir ou arrêtez-le dans le chat, puis vérifiez à nouveau.",
       "agentWorking": "Laissez-le terminer, ou arrêtez-le dans son terminal, puis revérifiez.",
       "processRunning": "Arrêtez le programme (par exemple un serveur de développement ou un éditeur), puis revérifiez.",
       "agentNotResumable": "Quittez l'agent dans son terminal, puis revérifiez.",
@@ -30890,6 +30889,8 @@
       "title": "Rechargez pour terminer le déplacement"
     },
     "orchestrator": {
+      "chatNotOpened": "Orca n’a pas pu ouvrir ce chat. Vérifiez à nouveau pour actualiser.",
+      "showChat": "Afficher le chat",
       "showTerminal": "Afficher le terminal",
       "moveAgain": "Relancer le déplacement",
       "move": "Déplacer",
