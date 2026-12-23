@@ -155,6 +155,28 @@ it('keeps the confirmed plan through failed refreshes and their retry pause', as
   }
 })
 
+it('waits out a rate limit’s Retry-After when it is longer than the retry pause', async () => {
+  vi.useFakeTimers()
+  try {
+    request.mockImplementation(
+      async () => new Response('slow down', { status: 429, headers: { 'retry-after': '3600' } })
+    )
+    readClaudeProfilePlanType('token-ad')
+    await claudeProfilePlanLookupsForTest()
+    expect(request).toHaveBeenCalledTimes(1)
+    // Past the usual pause but within the hour the server asked for: nothing is sent.
+    vi.advanceTimersByTime(10 * 60 * 1000 + 1)
+    readClaudeProfilePlanType('token-ad')
+    expect(request).toHaveBeenCalledTimes(1)
+    vi.advanceTimersByTime(50 * 60 * 1000)
+    readClaudeProfilePlanType('token-ad')
+    expect(request).toHaveBeenCalledTimes(2)
+    await claudeProfilePlanLookupsForTest()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 it("carries the plan to a refreshed access token of the same login, never to another login's token", async () => {
   request.mockImplementation(async () => profile('claude_max', 'default_claude_max_20x'))
   // The credential still names the plan it named when the profile answered.

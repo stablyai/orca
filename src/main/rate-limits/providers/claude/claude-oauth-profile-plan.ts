@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { cancelUnreadResponseBody } from '../../../lib/unread-response-body'
+import { parseUsageRetryAfterMs } from '../usage-retry-after'
 import { readClaudePlanType } from './claude-oauth-credentials'
 import {
   PROXY_NOT_SETTLED,
@@ -20,6 +21,9 @@ const MAX_TIER_PLAN = /^max_\d+x$/i
 const SKIPPED = Symbol('skipped')
 // Marks a profile that answered with a plan we do not know (free, a new one), unlike a failure.
 const UNKNOWN = Symbol('unknown')
+// A failed lookup the profile endpoint rate limited, with the pause its Retry-After asks for.
+type RateLimited = { retryAfterMs: number }
+type ProfileLookup = string | typeof SKIPPED | typeof UNKNOWN | RateLimited | undefined
 
 // credentialPlan is the credential's plan when the profile confirmed planType: once the credential
 // names another plan, the plan changed since, and a carried or day-old planType no longer holds.
@@ -52,7 +56,7 @@ async function lookupProfilePlan(
   account: ClaudeUsageAccount | undefined,
   callerSignal: AbortSignal | undefined,
   shouldSkip: (() => boolean) | undefined
-): Promise<string | typeof SKIPPED | typeof UNKNOWN | undefined> {
+): Promise<ProfileLookup> {
   let skipped = false
   const deadline = new AbortController()
   const timer = setTimeout(() => deadline.abort(), PROFILE_TIMEOUT_MS)
@@ -76,8 +80,12 @@ async function lookupProfilePlan(
       account
     ).then(async (response) => {
       if (!response.ok) {
+        const retryAfterMs =
+          response.status === 429
+            ? parseUsageRetryAfterMs(response.headers.get('retry-after'))
+            : null
         await cancelUnreadResponseBody(response)
-        return undefined
+        return retryAfterMs ? { retryAfterMs } : undefined
       }
       return planFromProfile(await response.json()) ?? UNKNOWN
     })
@@ -123,7 +131,7 @@ function claimLoginAnswer(refreshTokenHash: string, lookupOrder: number): boolea
 function rememberPlan(
   digest: string,
   refreshTokenHash: string | undefined,
-  planType: string | typeof SKIPPED | typeof UNKNOWN | undefined,
+  planType: ProfileLookup,
   credentialPlan: string | undefined,
   now: number,
   lookupOrder: number
@@ -137,7 +145,7 @@ function rememberPlan(
     if (refreshTokenHash && claimLoginAnswer(refreshTokenHash, lookupOrder)) {
       planByRefreshTokenHash.delete(refreshTokenHash)
     }
-  } else if (planType) {
+  } else if (typeof planType === 'string') {
     const cached = { planType, expiresAt: now + PROFILE_TTL_MS, credentialPlan }
     setNewest(planByTokenDigest, digest, cached)
     if (refreshTokenHash && claimLoginAnswer(refreshTokenHash, lookupOrder)) {
@@ -147,8 +155,10 @@ function rememberPlan(
     return
   }
   // A failure only schedules a retry; it never replaces a plan that is still fresh. An unknown plan
-  // waits the same pause before it is asked again.
-  setNewest(retryAfterByTokenDigest, digest, now + FAILED_PROFILE_RETRY_MS)
+  // waits the same pause before it is asked again, and a rate limit waits longer when it asks to.
+  const askedMs = typeof planType === 'object' ? planType.retryAfterMs : 0
+  const retryMs = Math.max(FAILED_PROFILE_RETRY_MS, askedMs)
+  setNewest(retryAfterByTokenDigest, digest, now + retryMs)
 }
 
 // A bare Max keeps a Max tier the credential already names (Ultra), otherwise a stale plan is replaced.
