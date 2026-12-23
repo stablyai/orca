@@ -140,6 +140,14 @@ export class CodexStructuredSessionTeardown {
     }).then((closed) => this.settled(sessionId, closed))
   }
 
+  acknowledgeRelease = (sessionId: string): void => {
+    const session = this.deps.sessions.get(sessionId)
+    // An unproven close stays indexed for retry.
+    if (session?.ended && session.connection.closed) {
+      this.deps.sessions.delete(sessionId)
+    }
+  }
+
   closeAll = (): Promise<void> =>
     closeAllCodexSessions(this.deps.sessions, this.deps.acquisitions, (sessionId) =>
       this.close(sessionId)
