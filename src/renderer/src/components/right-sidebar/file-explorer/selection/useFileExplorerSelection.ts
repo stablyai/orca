@@ -2,6 +2,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import type React from 'react'
 import type { TreeNode } from '../tree/file-explorer-types'
 import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
+import { openFileExplorerAddToChat } from './file-explorer-add-to-chat'
 import type { LocalPathOpenOwner } from '@/lib/files/os-open/local-path-open-guard'
 import {
   createEmptyFileExplorerSelection,
@@ -28,6 +29,7 @@ type UseFileExplorerSelectionResult = {
   moveSelection: (targetPath: string, mode: FileExplorerSelectionMode) => void
   preserveSelectionForContextMenu: (node: TreeNode) => void
   copyPathsForNode: (node: TreeNode, pathKind: 'absolute' | 'relative') => void
+  addToChatForNode: (node: TreeNode, anchor: { x: number; y: number }) => void
 }
 
 export function useFileExplorerSelection(
@@ -126,6 +128,14 @@ export function useFileExplorerSelection(
     )
   }, [])
 
+  const addToChatForNode = useCallback((node: TreeNode, anchor: { x: number; y: number }) => {
+    const { selectedPaths } = selectionStateRef.current
+    const selectedNodes = selectedPaths.has(node.path)
+      ? rowProjectionRef.current.getRowsByPaths(selectedPaths)
+      : []
+    openFileExplorerAddToChat(selectedNodes.length > 0 ? selectedNodes : [node], anchor)
+  }, [])
+
   return {
     selectedPath: selectionState.activePath,
     selectedPaths: selectionState.selectedPaths,
@@ -135,6 +145,7 @@ export function useFileExplorerSelection(
     selectRowWithModifiers,
     moveSelection,
     preserveSelectionForContextMenu,
-    copyPathsForNode
+    copyPathsForNode,
+    addToChatForNode
   }
 }

@@ -1,4 +1,5 @@
 import React from 'react'
+import { openFileExplorerAddToChat } from '../selection/file-explorer-add-to-chat'
 import { Copy, Search } from 'lucide-react'
 import { basename, dirname } from '@/lib/path'
 import { cn } from '@/lib/class-names'
@@ -191,6 +192,7 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
             selectionSize={1}
             onViewFile={() => rowActions.open(node, false)}
             onCopyPaths={(pathKind) => rowActions.copyPaths(node, pathKind)}
+            onAddToChat={(anchor) => openFileExplorerAddToChat([node], anchor)}
             onStartNew={rowActions.startNew}
             onStartRename={rowActions.startRename}
             onDuplicate={rowActions.duplicate}

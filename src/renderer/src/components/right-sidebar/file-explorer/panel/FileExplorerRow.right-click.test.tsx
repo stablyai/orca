@@ -77,6 +77,7 @@ function ExplorerRowsHarness({
           onViewFile={() => onOpenNode(node)}
           onContextMenuSelect={() => selection.preserveSelectionForContextMenu(node)}
           onCopyPaths={(kind) => onCopyPaths?.(node, kind, [...selection.selectedPaths])}
+          onAddToChat={noop}
           onStartNew={noop}
           onStartRename={noop}
           onDuplicate={noop}
