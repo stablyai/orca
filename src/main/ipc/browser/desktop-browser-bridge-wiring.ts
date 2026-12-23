@@ -269,6 +269,17 @@ export function installDesktopBrowserBridge(options: {
       manager?.resetEnvironment(environmentId)
       syncDesktopBrowserBridgeUnroutedStatuses(options.getConnectionManager(), environmentId)
     },
+    captureRetirement: (environmentId) => {
+      const retire = manager?.captureRetirement(environmentId)
+      return (
+        retire &&
+        (() => {
+          if (retire()) {
+            syncDesktopBrowserBridgeUnroutedStatuses(options.getConnectionManager(), environmentId)
+          }
+        })
+      )
+    },
     onSharedControlReady: (environmentId) => {
       syncDesktopBrowserBridgeUnroutedStatuses(options.getConnectionManager(), environmentId)
     },

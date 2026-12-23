@@ -1,4 +1,5 @@
 import type { BrowserClientPageAuthorityIdentity } from '../../client-pages/execution/browser-client-page-command-executor-dependencies'
+import type { PairedRuntimeBrowserClientHostRegistry } from './paired-runtime-browser-client-host-registry'
 import { getBrowserClientHostId } from './browser-client-host-id'
 
 export type ClientHostRouteIdentity = BrowserClientPageAuthorityIdentity & {
@@ -13,6 +14,42 @@ export type ClientHostRouteIdentity = BrowserClientPageAuthorityIdentity & {
 let activeOrcaProfileId: string | null = null
 // Storage operations need a route identity even without an open page.
 export const clientHostRouteIdentities = new Map<string, ClientHostRouteIdentity>()
+let notifyRouteProfilesChanged: (() => void) | undefined
+let captureRetirement: ((environmentId: string) => (() => Promise<void>) | undefined) | null = null
+
+export function registerPairedRuntimeBrowserClientRetirement(
+  registry: Pick<PairedRuntimeBrowserClientHostRegistry, 'captureRetirement'>,
+  notify: () => void
+): void {
+  notifyRouteProfilesChanged = notify
+  captureRetirement = (id) =>
+    registry.captureRetirement(
+      id,
+      () => {
+        const identity = clientHostRouteIdentities.get(id)
+        if (!identity) {
+          return
+        }
+        return () => {
+          if (clientHostRouteIdentities.get(id) === identity) {
+            clearPairedRuntimeBrowserClientRouteIdentity(id)
+          }
+        }
+      },
+      new Error('Managed Orca update retired the browser client host')
+    )
+}
+
+export function capturePairedRuntimeBrowserClientRetirement(environmentId: string) {
+  return captureRetirement?.(environmentId)
+}
+
+export function clearPairedRuntimeBrowserClientRouteIdentity(environmentId: string): void {
+  if (clientHostRouteIdentities.delete(environmentId)) {
+    notifyRouteProfilesChanged?.()
+  }
+}
+
 let hostPageQuery: ((environmentId: string, browserPageId: string) => boolean) | null = null
 
 export function configurePairedRuntimeBrowserClientHostsForOrcaProfile(options: {

@@ -10,9 +10,11 @@ import type {
 import { materializeOrcadArtifact } from '../../orcad/artifact-slots/orcad-artifact-materializer'
 import { holdWslForSshUpgrade } from '../../wsl/execution/wsl-ssh-upgrade-hold'
 import { wakeAlreadyActiveOrcad } from './orcad-already-active-wake'
-import { getRuntimeEnvironmentTransportGeneration } from '../../ipc/runtime-environments/connections/runtime-environment-transport-generation'
 import { forgetManagedOrcadAutomaticFailures } from './orcad-managed-loaded-state'
-import { getOrcadUpdateTransportRepair } from './orcad-update-transport-repair'
+import {
+  hasCurrentOrcadUpdateTransportRepair,
+  type PrepareOrcadUpdateTransportRepair
+} from './orcad-update-transport-repair'
 import {
   clearManagedOrcadUpdateDeferral,
   recordManagedOrcadUpdateDeferral
@@ -54,7 +56,7 @@ export async function updateManagedOrcadEnvironment(
   args: LifecycleArgs & {
     force?: boolean
     offer?: OrcadManagedUpdateOffer
-    onTransportChanged?: (id: string, generation: number) => void
+    prepareTransportRepair?: PrepareOrcadUpdateTransportRepair
     pastLiveTerminals?: OrcadManagedPastLiveTerminals
     endInProcessTerminals?: boolean
   }
@@ -112,7 +114,7 @@ export async function updateManagedOrcadEnvironment(
       admitRecord,
       offer,
       checkConnection,
-      onTransportChanged: args.onTransportChanged
+      prepareTransportRepair: args.prepareTransportRepair
     })
     // A completed manual update clears automatic failure suppression; deferred attempts do not.
     if (result.outcome !== 'deferred') {
@@ -133,7 +135,7 @@ export async function runManagedOrcadUpdate(
     admitRecord?: OrcadDeployOptions['admitRecord']
     offer?: OrcadManagedUpdateOffer
     checkConnection?: () => void
-    onTransportChanged?: (id: string, generation: number) => void
+    prepareTransportRepair?: PrepareOrcadUpdateTransportRepair
   }
 ): Promise<OrcadManagedDeployResult> {
   const { signal } = args
@@ -159,7 +161,7 @@ export async function runManagedOrcadUpdate(
       args.localOrcadDir ?? (await materializeOrcadArtifact(context.serverTarget, { signal }))
     args.checkConnection?.()
     const slot = managedOrcadSlot(context, deployment.remotePort, signal)
-    let transportGeneration = getRuntimeEnvironmentTransportGeneration(environment.id)
+    let noteTransportRepair = args.prepareTransportRepair?.(environment.id)
     const result = await deployOrcad({
       ...slot,
       localOrcadDir,
@@ -172,7 +174,7 @@ export async function runManagedOrcadUpdate(
       admitRecord: args.admitRecord,
       beforeIncumbentStop: () => {
         args.checkConnection?.()
-        transportGeneration = getRuntimeEnvironmentTransportGeneration(environment.id)
+        noteTransportRepair = args.prepareTransportRepair?.(environment.id)
       },
       expectedCandidateVersion: args.offer?.bundledVersion
     })
@@ -198,7 +200,7 @@ export async function runManagedOrcadUpdate(
     const alreadyActive = result.outcome === 'already-active'
     const managed = { environmentId: environment.id, hostLabel: context.target.label }
     if (!alreadyActive) {
-      args.onTransportChanged?.(environment.id, transportGeneration)
+      noteTransportRepair?.()
     }
     if (args.offer && args.offer.bundledVersion !== result.fullVersion) {
       throw new Error('The bundled build changed. Check for updates again.')
@@ -211,8 +213,7 @@ export async function runManagedOrcadUpdate(
           ...slot,
           beforeLaunchDispatch: () => {
             args.checkConnection?.()
-            transportGeneration = getRuntimeEnvironmentTransportGeneration(environment.id)
-            args.onTransportChanged?.(environment.id, transportGeneration)
+            args.prepareTransportRepair?.(environment.id)()
           }
         },
         managed
@@ -230,13 +231,20 @@ export async function runManagedOrcadUpdate(
       activeVersion: result.fullVersion,
       readiness
     })
-    const updated = await refreshMaintainedOrcadPairing(userDataPath, environment.id, readiness)
-    if (updated.pairingRevision !== environment.pairingRevision) {
-      args.onTransportChanged?.(environment.id, transportGeneration)
-    }
-    if (started || !alreadyActive || getOrcadUpdateTransportRepair(userDataPath, environment.id)) {
+    const updated = await refreshMaintainedOrcadPairing(
+      userDataPath,
+      environment.id,
+      readiness,
+      args.prepareTransportRepair
+    )
+    if (started || !alreadyActive) {
       args.checkConnection?.()
       await followLaunchedServerPort(userDataPath, environment.id)
+    } else if (hasCurrentOrcadUpdateTransportRepair(userDataPath, environment.id)) {
+      args.checkConnection?.()
+      await followLaunchedServerPort(userDataPath, environment.id, () =>
+        hasCurrentOrcadUpdateTransportRepair(userDataPath, environment.id)
+      )
     }
     return {
       outcome: result.outcome === 'already-active' ? 'already-current' : 'updated',

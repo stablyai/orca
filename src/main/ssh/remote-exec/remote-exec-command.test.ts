@@ -1,6 +1,10 @@
 import { EventEmitter } from 'node:events'
 import { expect, it, vi } from 'vitest'
 import type { RemoteCommandChannel } from '../../managed-server/install/remote-install-transport'
+import {
+  openSshExecChannel,
+  type SshSessionChannelHost
+} from '../connection/channels/ssh-connection-session-channels'
 import { execCommand, sshCommandExitError } from './remote-exec-command'
 import {
   REMOTE_COMMAND_DECODER_UNAVAILABLE,
@@ -75,4 +79,39 @@ it('does not dispatch an uncompressed retry after the connection changes', async
 
   await rejected
   expect(conn.exec).toHaveBeenCalledTimes(1)
+})
+
+it('does not reopen a refused SSH channel after the connection changes', async () => {
+  const disconnected = new Error('Disconnected after the SSH server refused a session.')
+  let connected = true
+  const exec = vi.fn((_command: string, callback: (error: Error) => void) => {
+    callback(new Error('No free channels available'))
+  })
+  const host: SshSessionChannelHost = {
+    target: { id: 'target', label: 'Host', host: 'example.invalid', username: 'user', port: 22 },
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the refused channel uses only client.exec.
+    client: () => ({ exec }) as unknown as NonNullable<ReturnType<SshSessionChannelHost['client']>>,
+    usesSystemSshTransport: () => false,
+    isDisposed: () => false,
+    isConnected: () => true,
+    systemSshBuildArgsOptions: () => ({}),
+    systemCommandChannels: new Set()
+  }
+  const transport = {
+    exec: (command: string, options: Parameters<typeof openSshExecChannel>[2]) =>
+      openSshExecChannel(host, command, options),
+    usesSystemSshTransport: () => false
+  }
+  const result = execCommand(transport, 'start orcad', {
+    wrapCommand: false,
+    beforeDispatch: () => {
+      if (!connected) {
+        throw disconnected
+      }
+    }
+  })
+  connected = false
+
+  await expect(result).rejects.toBe(disconnected)
+  expect(exec).toHaveBeenCalledTimes(1)
 })

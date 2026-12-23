@@ -10,9 +10,19 @@ import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { OrcadRemoteContext } from '../install/orcad-remote-context'
+import {
+  advanceRuntimeEnvironmentTransportGeneration,
+  getRuntimeEnvironmentTransportGeneration
+} from '../../ipc/runtime-environments/connections/runtime-environment-transport-generation'
+import {
+  finishOrcadUpdateTransportRepair,
+  getOrcadUpdateTransportRepair,
+  noteOrcadUpdateTransportRepair
+} from './orcad-update-transport-repair'
 
 const mocks = vi.hoisted(() => ({
   deployOrcad: vi.fn(),
+  followLaunchedServerPort: vi.fn(),
   countFirst: vi.fn(async () => ({})),
   execCommand: vi.fn(),
   spawnProcess: vi.fn(),
@@ -67,7 +77,7 @@ vi.mock('./orcad-maintenance-pairing-refresh', () => ({
 }))
 vi.mock('./orcad-managed-lifecycle', () => ({
   withManagedOrcadLifecycle: vi.fn(),
-  followLaunchedServerPort: vi.fn()
+  followLaunchedServerPort: mocks.followLaunchedServerPort
 }))
 
 import { runManagedOrcadUpdate } from './orcad-runtime-maintenance'
@@ -113,7 +123,7 @@ function runUpdate(
   signal?: AbortSignal,
   args?: Pick<
     Parameters<typeof runManagedOrcadUpdate>[3],
-    'offer' | 'checkConnection' | 'onTransportChanged'
+    'offer' | 'checkConnection' | 'prepareTransportRepair'
   >
 ) {
   const managed = { environment: { id: 'env-1' }, deployment: { remotePort: 1 } }
@@ -145,7 +155,7 @@ describe('runManagedOrcadUpdate WSL keep-alive', () => {
   })
 
   it('keeps healthy transport for an already-current offer', async () => {
-    const onTransportChanged = vi.fn()
+    const noteTransportRepair = vi.fn()
     mocks.deployOrcad.mockResolvedValue({ outcome: 'already-active', fullVersion: 'v2' })
     await expect(
       runUpdate('build-box.example.com', {}, undefined, {
@@ -157,10 +167,29 @@ describe('runManagedOrcadUpdate WSL keep-alive', () => {
           bundledVersion: 'v2',
           incumbentVersion: 'v1'
         },
-        onTransportChanged
+        prepareTransportRepair: () => noteTransportRepair
       })
     ).resolves.toMatchObject({ outcome: 'already-current' })
-    expect(onTransportChanged).not.toHaveBeenCalled()
+    expect(noteTransportRepair).not.toHaveBeenCalled()
+  })
+
+  it('preserves a replacement tunnel on an already-serving repair retry', async () => {
+    const userDataPath = '/tmp/user-data'
+    const id = 'env-1'
+    noteOrcadUpdateTransportRepair(userDataPath, id, getRuntimeEnvironmentTransportGeneration(id))
+    const repair = getOrcadUpdateTransportRepair(userDataPath, id)
+    mocks.deployOrcad.mockResolvedValue({ outcome: 'already-active', fullVersion: 'v2' })
+    try {
+      advanceRuntimeEnvironmentTransportGeneration(id)
+      await expect(runUpdate('build-box.example.com')).resolves.toMatchObject({
+        outcome: 'already-current'
+      })
+      expect(mocks.followLaunchedServerPort).not.toHaveBeenCalled()
+    } finally {
+      if (repair) {
+        finishOrcadUpdateTransportRepair(userDataPath, id, repair)
+      }
+    }
   })
 
   it('does not deploy if Disconnect and reconnect land while its census is pending', async () => {

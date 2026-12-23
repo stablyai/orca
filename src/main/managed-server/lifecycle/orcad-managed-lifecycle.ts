@@ -22,10 +22,11 @@ export async function withManagedOrcadLifecycle<T>(
 /** Rebuild forwarding when a launched slot binds a different port. */
 export async function followLaunchedServerPort(
   userDataPath: string,
-  environmentId: string
+  environmentId: string,
+  mayRebuild?: () => boolean
 ): Promise<void> {
   try {
-    await rebuildOrcadManagedTunnel(userDataPath, environmentId)
+    await rebuildOrcadManagedTunnel(userDataPath, environmentId, mayRebuild)
   } catch (error) {
     // Server already launched; if tunnel rebuild fails, the next connect can forward its bound port.
     console.warn('[ssh] Could not forward to the relaunched managed Orca server:', error)

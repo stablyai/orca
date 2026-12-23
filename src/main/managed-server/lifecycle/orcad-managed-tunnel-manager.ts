@@ -34,6 +34,11 @@ import {
   type OrcadTunnelStartChecks
 } from './orcad-managed-tunnel-target'
 
+type ResolveCurrentEnvironment = () =>
+  | KnownRuntimeEnvironment
+  | null
+  | Promise<KnownRuntimeEnvironment | null>
+
 type OrcadManagedTunnelDependencies = {
   getConnectionManager: () => SshConnectionManager | null
   getTargetStore: () => ReturnType<typeof getSshTargetRegistryStore>
@@ -85,10 +90,7 @@ export class OrcadManagedTunnelManager {
 
   ensure(
     environment: KnownRuntimeEnvironment,
-    resolveCurrent: () =>
-      | KnownRuntimeEnvironment
-      | null
-      | Promise<KnownRuntimeEnvironment | null> = () => environment,
+    resolveCurrent: ResolveCurrentEnvironment = () => environment,
     retryJoined = true
   ): Promise<void> {
     if (!getRuntimeSshAccess(environment)) {
@@ -114,12 +116,13 @@ export class OrcadManagedTunnelManager {
 
   async rebuild(
     environment: KnownRuntimeEnvironment,
-    resolveCurrent: () =>
-      | KnownRuntimeEnvironment
-      | null
-      | Promise<KnownRuntimeEnvironment | null> = () => environment
+    resolveCurrent: ResolveCurrentEnvironment = () => environment,
+    mayRebuild?: () => boolean
   ): Promise<void> {
     await this.inFlight.get(environment.id)?.catch(() => undefined)
+    if (mayRebuild && !mayRebuild()) {
+      return
+    }
     const active = this.active.get(environment.id)
     if (active) {
       await dropActiveOrcadTunnel(this.active, this.forwards, environment.id, active)
@@ -176,10 +179,8 @@ export class OrcadManagedTunnelManager {
   }
 
   async close(environmentId: string): Promise<void> {
-    this.ownershipGenerations.set(
-      environmentId,
-      (this.ownershipGenerations.get(environmentId) ?? 0) + 1
-    )
+    const generation = this.ownershipGenerations.get(environmentId) ?? 0
+    this.ownershipGenerations.set(environmentId, generation + 1)
     const active = this.active.get(environmentId)
     if (!active) {
       return
@@ -246,7 +247,7 @@ export class OrcadManagedTunnelManager {
 
   private async ensureManagedTunnel(
     environment: KnownRuntimeEnvironment,
-    resolveCurrent: () => KnownRuntimeEnvironment | null | Promise<KnownRuntimeEnvironment | null>,
+    resolveCurrent: ResolveCurrentEnvironment,
     rebound = false
   ): Promise<void> {
     const { deployment, targetStore, connectionManager, target } = resolveManagedTunnelBinding(

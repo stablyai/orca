@@ -1,3 +1,4 @@
+import { captureRuntimeEnvironmentBrowserRetirement } from '../connections/runtime-environment-browser-retirement'
 import {
   finishOrcadUpdateTransportRepair,
   getOrcadUpdateTransportRepair,
@@ -41,7 +42,10 @@ import {
 export type ManagedOrcadActionOptions = {
   getUserDataPath: () => string
   getActiveEnvironmentId: () => string | null | undefined
-  invalidateTransport: (environmentId: string) => Promise<void> | void
+  invalidateTransport: (
+    environmentId: string,
+    retireBrowserRoutes?: () => Promise<void>
+  ) => Promise<void> | void
   clearHostServerNotes: (sshTargetId: string, environmentId: string) => void
   clearHostServerStatus: (sshTargetId: string) => void
   store: RemovedServerStore
@@ -176,16 +180,28 @@ export async function applyManagedOrcadUpdate(
   const userDataPath = options.getUserDataPath()
   const result = await updateManagedOrcadEnvironment(userDataPath, {
     ...args,
-    onTransportChanged: (id, generation) =>
-      noteOrcadUpdateTransportRepair(userDataPath, id, generation)
+    prepareTransportRepair: (id) => {
+      const generation = getRuntimeEnvironmentTransportGeneration(id)
+      const retireBrowserRoutes = captureRuntimeEnvironmentBrowserRetirement(id)
+      return () => noteOrcadUpdateTransportRepair(userDataPath, id, generation, retireBrowserRoutes)
+    }
   })
   if (result.outcome !== 'deferred') {
     const id = result.environment.id
     const repair = getOrcadUpdateTransportRepair(userDataPath, id)
     if (repair) {
-      if (repair.generation === getRuntimeEnvironmentTransportGeneration(id)) {
-        await options.invalidateTransport(id)
+      const retireBrowserRoutes = async () => {
+        for (const result of await Promise.allSettled(
+          repair.browserRetirements.map((retire) => retire())
+        )) {
+          if (result.status === 'rejected') {
+            console.warn('[managed-orcad] Browser route retirement failed:', result.reason)
+          }
+        }
       }
+      await (repair.generation === getRuntimeEnvironmentTransportGeneration(id)
+        ? options.invalidateTransport(id, retireBrowserRoutes)
+        : retireBrowserRoutes())
       finishOrcadUpdateTransportRepair(userDataPath, id, repair)
     }
     const targetId = getOrcadSshDeployment(result.environment)?.sshTargetId

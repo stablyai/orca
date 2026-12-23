@@ -96,6 +96,20 @@ export class DesktopBrowserBridgeManager {
     this.reconcile()
   }
 
+  captureRetirement(environmentId: string): (() => boolean) | undefined {
+    const connection = this.entries.get(environmentId)?.connection
+    if (!connection) {
+      return
+    }
+    return () => {
+      if (this.entries.get(environmentId)?.connection !== connection) {
+        return false
+      }
+      this.resetEnvironment(environmentId)
+      return true
+    }
+  }
+
   isAttached(environmentId: string): boolean {
     return this.entries.get(environmentId)?.connection?.ready === true
   }

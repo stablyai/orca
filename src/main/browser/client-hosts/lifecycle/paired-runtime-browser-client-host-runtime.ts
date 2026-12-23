@@ -61,12 +61,14 @@ import {
 } from '../../routing/sessions/browser-route-session-runtime'
 import {
   clientHostRouteIdentities,
+  clearPairedRuntimeBrowserClientRouteIdentity,
   configurePairedRuntimeBrowserClientHostsForOrcaProfile,
   getActivePairedRuntimeBrowserOrcaProfileId,
   getPairedRuntimeBrowserClientRouteIdentity,
   pairedRuntimeBrowserClientHostId,
   pairedRuntimeBrowserClientHostsPage,
   registerPairedRuntimeBrowserClientHostPageQuery,
+  registerPairedRuntimeBrowserClientRetirement,
   type ClientHostRouteIdentity
 } from './paired-runtime-browser-client-host-state'
 
@@ -187,6 +189,8 @@ registerPairedRuntimeBrowserClientHostPageQuery((environmentId, browserPageId) =
   browserClientHosts.hostsPage(environmentId, browserPageId)
 )
 
+registerPairedRuntimeBrowserClientRetirement(browserClientHosts, notifyRouteProfilesChanged)
+
 export async function startPairedRuntimeBrowserClientHost(options: {
   environment: KnownRuntimeEnvironment
   authorityRuntimeId: string
@@ -243,9 +247,7 @@ export function closePairedRuntimeBrowserClientHostEnvironment(
   environmentId: string,
   error?: Error
 ): Promise<boolean> {
-  if (clientHostRouteIdentities.delete(environmentId)) {
-    notifyRouteProfilesChanged()
-  }
+  clearPairedRuntimeBrowserClientRouteIdentity(environmentId)
   return browserClientHosts.closeEnvironment(environmentId, error)
 }
 
@@ -254,9 +256,7 @@ export function retirePairedRuntimeBrowserClientHostEnvironment(
   environmentId: string,
   error?: Error
 ): Promise<boolean> {
-  if (clientHostRouteIdentities.delete(environmentId)) {
-    notifyRouteProfilesChanged()
-  }
+  clearPairedRuntimeBrowserClientRouteIdentity(environmentId)
   return browserClientHosts.retireEnvironment(environmentId, error)
 }
 

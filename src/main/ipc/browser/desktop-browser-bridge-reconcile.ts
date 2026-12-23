@@ -2,6 +2,7 @@
 type DesktopBrowserBridgeControl = {
   reconcile(): void
   resetEnvironment(environmentId: string): void
+  captureRetirement?(environmentId: string): (() => void) | undefined
   onSharedControlReady?(environmentId: string): void
   dispose?(): void
 }
@@ -27,6 +28,10 @@ export function resetDesktopBrowserBridgeEnvironment(environmentId: string): voi
   } catch (error) {
     console.warn('[desktop-browser-bridge] reset failed:', error)
   }
+}
+
+export function captureDesktopBrowserBridgeRetirement(environmentId: string) {
+  return control?.captureRetirement?.(environmentId)
 }
 
 /** Lets the bridge declare advisory unrouted status on an already-open control socket without dialing a new one. */

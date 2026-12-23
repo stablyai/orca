@@ -36,10 +36,8 @@ import { registerLazyRuntimeEnvironmentHandlers } from './lazy-runtime-environme
 import { reconcileOrphanedRuntimeSessions } from './catalog/runtime-environment-session-reconcile'
 import { readKnownRuntimeHostIds } from './catalog/runtime-known-host-ids'
 import { keptSharedHostEnvironmentIds } from '../../../shared/remote-runtime/pairing/shared-host-keys'
-import {
-  clientHostRouteIdentities,
-  hasLoadedPairedRuntimeBrowserClientHosts
-} from '../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-state'
+import { clientHostRouteIdentities } from '../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-state'
+import { retireRuntimeEnvironmentBrowserClients } from './connections/runtime-environment-browser-retirement'
 import {
   createRemovedRuntimeEnvironmentReconciler,
   type RemovedRuntimeEnvironmentReconciler
@@ -119,29 +117,23 @@ function listHeldEnvironmentIds(): Set<string> {
 }
 
 /** Returns once the environment's client-hosted browser pages have been released. */
-export async function invalidateRuntimeEnvironmentTransport(environmentId: string): Promise<void> {
+export async function invalidateRuntimeEnvironmentTransport(
+  environmentId: string,
+  retireBrowserRoutes?: () => Promise<void>
+): Promise<void> {
   // Same-ID re-pairing must retire every transport authenticated as the former peer.
   advanceRuntimeEnvironmentCapabilityIncarnation(environmentId)
   advanceRuntimeEnvironmentTransportGeneration(environmentId)
   closeRemoteRuntimeRequestConnection(environmentId)
   closeSubscriptionsForEnvironment(environmentId)
   retireMobileDesktopRelayEnvironment(environmentId)
-  resetDesktopBrowserBridgeEnvironment(environmentId)
-  await reactivateRuntimeEnvironmentStatus(environmentId)
-  if (!hasLoadedPairedRuntimeBrowserClientHosts()) {
+  if (retireBrowserRoutes) {
+    await Promise.all([retireBrowserRoutes(), reactivateRuntimeEnvironmentStatus(environmentId)])
     return
   }
-  const { retirePairedRuntimeBrowserClientHostEnvironment } =
-    await import('../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-runtime')
-  return retirePairedRuntimeBrowserClientHostEnvironment(
-    environmentId,
-    new Error('Runtime environment transport was invalidated')
-  ).then(
-    () => undefined,
-    (error) => {
-      console.warn('[runtime-environments] browser client host retirement failed:', error)
-    }
-  )
+  resetDesktopBrowserBridgeEnvironment(environmentId)
+  await reactivateRuntimeEnvironmentStatus(environmentId)
+  await retireRuntimeEnvironmentBrowserClients(environmentId)
 }
 
 /** CLI update/rollback re-pairing needs a new status owner to publish the saved revision to renderers. */

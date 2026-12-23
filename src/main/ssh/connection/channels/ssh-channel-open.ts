@@ -16,7 +16,7 @@ export function sshChannelOpenTimeoutError(message: string): Error {
 }
 
 export async function openSshSessionChannelWithRetry<T>(
-  open: () => Promise<T>,
+  open: (attempt: number) => Promise<T>,
   signal?: AbortSignal
 ): Promise<T> {
   let lastError: unknown
@@ -39,7 +39,7 @@ export async function openSshSessionChannelWithRetry<T>(
       }
     }
     try {
-      return await open()
+      return await open(attempt)
     } catch (err) {
       if (!isSshSessionLimitError(err)) {
         throw err

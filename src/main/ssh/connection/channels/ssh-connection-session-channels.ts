@@ -73,8 +73,11 @@ export async function openSshExecChannel(
     options?.wrapCommand === false
       ? cmd
       : wrapRemoteCommandForPosixShell(cmd, { compress: options?.compressCommand === true })
-  return openSshSessionChannelWithRetry(() => {
+  return openSshSessionChannelWithRetry((attempt) => {
     assertNotDisposed(host)
+    if (attempt > 0) {
+      options?.beforeDispatch?.()
+    }
     return waitForSshChannelOpen(
       'SSH exec channel timed out',
       (callback) => client.exec(remoteCommand, callback),

@@ -11,6 +11,54 @@ const authority: BrowserClientHostLeaseAuthority = {
 }
 
 describe('PairedRuntimeBrowserClientHostRegistry', () => {
+  it('retires only the captured authority, including when a replacement reuses its composition', async () => {
+    const closed: string[] = []
+    const routes: string[] = []
+    const registry = new PairedRuntimeBrowserClientHostRegistry({
+      createComposition: (input) => {
+        let runtime = input.authorityRuntimeId
+        return {
+          start: async () => authority,
+          replaceAuthority: async (next) => {
+            runtime = next.authorityRuntimeId
+            return authority
+          },
+          retirePage: async () => true,
+          hostsPage: () => true,
+          isIdle: () => false,
+          close: async () => {
+            closed.push(runtime)
+            return true
+          },
+          whenClosed: async () => undefined
+        }
+      }
+    })
+    const start = (authorityRuntimeId: string) =>
+      registry.start({ environmentId: 'environment-a', pairingRevision: 1, authorityRuntimeId })
+    const capture = (runtime: string) =>
+      registry.captureRetirement(
+        'environment-a',
+        () => () => routes.push(runtime),
+        new Error('Managed update')
+      )
+    const started = start('runtime-a')
+    const retireOriginal = capture('runtime-a')
+    expect(retireOriginal).toBeDefined()
+    await started
+    await start('runtime-b')
+    await retireOriginal?.()
+    expect(closed).toEqual([])
+    expect(routes).toEqual([])
+
+    const retireReplacement = capture('runtime-b')
+    expect(retireReplacement).toBeDefined()
+    await retireReplacement?.()
+    expect(closed).toEqual(['runtime-b'])
+    expect(routes).toEqual(['runtime-b'])
+    await registry.close()
+  })
+
   it('accepts a new host once a failed authority replacement finishes failing its cleanup', async () => {
     let failCleanup = (_error: Error): void => {}
     const cleanup = new Promise<void>((_resolve, reject) => {

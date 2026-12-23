@@ -151,27 +151,57 @@ export class PairedRuntimeBrowserClientHostRegistry<
     return this.enqueue(environmentId, () => this.closeEnvironmentRecord(environmentId, error))
   }
 
+  captureRetirement(
+    environmentId: string,
+    captureRouteRetirement: () => (() => void) | undefined,
+    error: Error
+  ): (() => Promise<void>) | undefined {
+    if (
+      !this.hosts.has(environmentId) &&
+      !this.operations.has(environmentId) &&
+      !captureRouteRetirement()
+    ) {
+      return
+    }
+    const captured = this.enqueue(environmentId, async () => ({
+      authority: this.hosts.get(environmentId)?.authority,
+      retireRoute: captureRouteRetirement()
+    }))
+    return async () => {
+      const owner = await captured
+      await this.retireEnvironment(environmentId, error, (authority) => {
+        if (authority && authority !== owner.authority) {
+          return false
+        }
+        owner.retireRoute?.()
+        return true
+      })
+    }
+  }
+
   /** Waits for deferred page teardown before callers clear partition storage. */
-  async retireEnvironment(environmentId: string, error?: Error): Promise<boolean> {
-    const pendingCleanup: Promise<void>[] = []
+  async retireEnvironment(
+    environmentId: string,
+    error?: Error,
+    retireOwner?: (authority: EnvironmentHostRecord<Start>['authority'] | undefined) => boolean
+  ): Promise<boolean> {
+    let pendingCleanup: Promise<void> | undefined
     try {
       return await this.enqueue(environmentId, async () => {
         const record = this.hosts.get(environmentId)
+        if (retireOwner && !retireOwner(record?.authority)) {
+          return false
+        }
         try {
-          const settled = await this.closeEnvironmentRecord(environmentId, error)
-          if (!settled && record) {
-            pendingCleanup.push(record.composition.whenClosed())
+          return await this.closeEnvironmentRecord(environmentId, error)
+        } finally {
+          if (record && this.hosts.get(environmentId) === record) {
+            pendingCleanup = record.composition.whenClosed()
           }
-          return settled
-        } catch (closeError) {
-          if (record) {
-            pendingCleanup.push(record.composition.whenClosed())
-          }
-          throw closeError
         }
       })
     } finally {
-      await Promise.all(pendingCleanup.map((cleanup) => cleanup.catch(() => undefined)))
+      await pendingCleanup?.catch(() => undefined)
     }
   }
 
