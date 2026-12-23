@@ -25,11 +25,9 @@ import type { WebhookHostService } from '../webhooks/webhook-host-service'
 import { botPlaceMigrationOnHello } from '../automations/bot-automation-ref-migration'
 import { turnAutomations } from './connector-turn-automations'
 import { eventRun, takingAutomation } from '../automations/automation-trigger-runs'
+import { botOfSession } from '../bots/bot-session-tabs'
 import { BotPrWaker } from '../bots/bot-pr-events'
-import {
-  handleBotItemAnswerDelivery,
-  runtimeBotItemAnswerDeps
-} from '../bots/bot-item-answer-admission'
+import * as items from '../bots/bot-item-answer-admission'
 import { installRuntimeBotItemSlackDrain } from '../bots/bot-item-question-origin-runtime'
 import { cancelConnectorConnectsForAccountChange } from './connector-connect'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -181,6 +179,8 @@ export function createConnectorCloud({
       runtime: kind,
       orcaVersion: environment.getVersion(),
       hostName: () => runtime.readMachineName(),
+      replyBotName: (sessionId) =>
+        runtime.bots.enabled() ? botOfSession(runtime.bots, sessionId)?.name : undefined,
       ownerName: () => displayText(runtime.getConnectorCloud()?.orcaAccountName() ?? ''),
       seam: () => runtime.getExternalConversationSeam(),
       resetConversations: () => runtime.getExternalConversationSeam()?.resetAccount(),
@@ -255,7 +255,7 @@ export function createConnectorCloud({
             : { outcome: 'refused', reason: 'unknown_device' }
       },
       itemAnswer: (delivery) =>
-        handleBotItemAnswerDelivery(runtimeBotItemAnswerDeps(runtime), delivery),
+        items.handleBotItemAnswerDelivery(items.runtimeBotItemAnswerDeps(runtime), delivery),
       itemAskCardsEnabled: () => store.getSettings().experimentalSlackQuestionCards === true,
       helloAnswered: (answer) => {
         webhooks.helloAnswered(answer)

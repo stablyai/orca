@@ -2,7 +2,7 @@ import { EpochMsSchema } from '@orca-cloud/push-contract'
 import { z } from 'zod'
 
 // Why the agent couldn't do what was asked, as the machine read it from the agent's own typed signals
-// (never its text). A category this cloud doesn't know reads as agent_error.
+// (only allowlisted messages). A category this cloud doesn't know reads as agent_error.
 export const CONNECTOR_FAILURE_CATEGORIES = [
   'signed_out',
   'usage_limit',
@@ -14,8 +14,20 @@ export const CONNECTOR_FAILURE_CATEGORIES = [
 ] as const
 export type ConnectorFailureCategory = (typeof CONNECTOR_FAILURE_CATEGORIES)[number]
 
+// Only complete public messages can cross the chat boundary.
+export const CONNECTOR_PROVIDER_ERRORS = [
+  'API Error: 429 Too Many Requests',
+  'API Error: 500 Internal Server Error',
+  'API Error: 502 Bad Gateway',
+  'API Error: 503 Service Unavailable',
+  'Service temporarily unavailable (503)',
+  'API Error: 504 Gateway Timeout',
+  'API Error: 529 Overloaded'
+] as const
+
 export const ConnectorFailureSchema = z.object({
   category: z.string().min(1).max(64),
+  providerError: z.enum(CONNECTOR_PROVIDER_ERRORS).optional().catch(undefined),
   // The agent's display name, e.g. "Codex".
   agentName: z.string().min(1).max(64).optional(),
   // Present only when the agent said which limit, or when it resets. `model` names the model family

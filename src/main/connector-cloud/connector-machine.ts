@@ -23,6 +23,7 @@ export type ConnectorMachine = {
   orcaVersion: string
   /** Read per hello: the computer's display name (Settings, else macOS ComputerName), never the raw hostname. */
   hostName: () => string
+  replyBotName?: (sessionId: string) => string | undefined
   /** Read per hello: the signed-in Orca account's display name, cut to the contract's length. */
   ownerName?: () => string
   seam: () => ExternalConversationSeam | null

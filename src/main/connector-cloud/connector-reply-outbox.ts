@@ -6,7 +6,7 @@ import {
   CONNECTOR_CLIENT_LIMITS,
   cloudConversation,
   type ConnectorEvent,
-  type ConnectorFailure
+  ConnectorFailure
 } from '../../shared/connectors/connector-cloud-contract'
 import type {
   JournalConnectorFilledReply,
@@ -21,9 +21,10 @@ import { JOURNAL_CONNECTOR_REPLY_PROSE_BYTES } from '../../shared/agent-session/
 import type { ConnectorResult } from './connector-cloud-request'
 import { flushPendingSentReplies } from './connector-event-wire'
 import { capAnswer } from './connector-snapshot'
-import { outcomeSentence } from './connector-reply-outcome-sentence'
+import { drainReplyText } from './connector-reply-outcome-sentence'
 import type { ConnectorReplyBody } from './connector-replies'
 
+export type ReplyConversation = JournalConnectorReplyRow['conversation']
 export type ConnectorReplyJournal = {
   /** True when the underlying journal database is opened read-only and cannot accept writes. */
   readonly readOnly?: boolean
@@ -66,6 +67,7 @@ export type ConnectorReplyClient = {
   /** Under one that doesn't: one /replies post. */
   post: (body: ConnectorReplyBody) => Promise<ConnectorResult<unknown>>
   hostName: () => string
+  replyBotName?: (sessionId: string) => string | undefined
 }
 
 const RETRY_MS = 30_000
@@ -116,8 +118,8 @@ export function replyEventsOf(rows: readonly Filled[]): ConnectorReplyEvent[] {
     if (!first || !conversation) {
       continue
     }
-    const { answerDeliveryId, outcome, prose, failure, links, tookMs, turnStartedAt, toolsRan } =
-      first.fill
+    const { answerDeliveryId, outcome, prose, links, tookMs, turnStartedAt, toolsRan } = first.fill
+    const failure = first.fill.failure && ConnectorFailure.safeParse(first.fill.failure).data
     // Each event names the answer's own delivery among its ids.
     const others = group.map((row) => row.deliveryId).filter((id) => id !== answerDeliveryId)
     const room = CONNECTOR_CLIENT_LIMITS.maxReplyDeliveryIds - 1
@@ -290,7 +292,7 @@ export class ConnectorReplyOutbox {
   ): Promise<number | null> {
     let left = owed.length
     for (const row of owed) {
-      const { outcome, prose, answerDeliveryId, filledAt, turnStartedAt, toolsRan } = row.fill
+      const { outcome, answerDeliveryId, filledAt, turnStartedAt } = row.fill
       const conversation = cloudConversation(row.conversation)
       // A deliberate silence, answered together with another turn, or told by the turn its Stop
       // stopped: the cloud posts none of them.
@@ -310,10 +312,7 @@ export class ConnectorReplyOutbox {
           replyId: drainReplyId(row.deliveryId),
           conversation,
           turnId: turnStartedAt ?? filledAt,
-          text:
-            outcome === 'answered' && prose
-              ? prose
-              : outcomeSentence(outcome, client.hostName(), toolsRan),
+          text: drainReplyText(row, client),
           answerDeliveryId
         })
         if (this.retired) {

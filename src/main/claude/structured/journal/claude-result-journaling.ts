@@ -182,10 +182,21 @@ export function journalClaudeResult(
   if (terminalFailure && endedTurnIdentity) {
     writeClaudeTerminalFailure(sink, endedTurnIdentity, terminalFailure, stopCheck)
   }
+  // The turn-end cursor must include its API error for live connector readers.
+  const earlyResult =
+    settlesTurn &&
+    endedTurnIdentity &&
+    !command &&
+    !terminalFailure &&
+    typeof failure?.display === 'string' &&
+    /^API Error: (?:5\d\d|429)\b/.test(failure.display)
   if (settlesTurn) {
     turn.suppressReopenOnFailure(message.is_error === true || authFailure !== null)
     corrections.abandon()
     streamedText.finish({ completedAt: observedAt })
+    if (earlyResult) {
+      appendResult()
+    }
     const end = claudeTurnEndForResult(message, observedAt)
     context.settle(
       message,
@@ -210,43 +221,51 @@ export function journalClaudeResult(
   if (goal) {
     journalClaudeGoal(sink, goal, turnId, observedAt, endedTurnScope)
   }
-  const kind = claudeProviderFrameKind(message)
-  const terminalShown = terminalFailure !== null && endedTurnIdentity !== null
-  if (terminalShown && (!stopCheck || isSettledClaudeResultKind(kind))) {
-    return
+  if (!earlyResult) {
+    appendResult()
   }
-  const alreadyShown = assistantFailures.resultAlreadyShown(message)
-  // Only a still-starting acquisition that fails its open with this failure may take over its row.
-  if (
-    failure &&
-    settlesTurn &&
-    endedTurnIdentity === null &&
-    !usageLimit &&
-    !alreadyShown &&
-    !claudeResultShowsTurnWork(message) &&
-    acceptStartupFailure?.(message) === true
-  ) {
-    return
-  }
-  if ((failure || !isSettledClaudeResultKind(kind)) && !alreadyShown) {
-    providerFallback.append(
-      kind,
-      message,
-      usageLimit ?? failure?.display,
-      undefined,
-      { reportsFailure: failure !== null },
-      settlesTurn
-        ? () => ({ turnScope: endedTurnScope })
-        : corrections.stampFor(claudeFrameParentRef(message)),
-      // Stopped, a known result kind needs no row; an unknown one keeps its plain disclosure.
-      stopCheck && failure
-        ? {
-            check: stopCheck,
-            ...(terminalShown ? { ran: null } : {}),
-            stopped: isSettledClaudeResultKind(kind) ? null : { options: { reportsFailure: false } }
-          }
-        : undefined
-    )
+
+  function appendResult() {
+    const kind = claudeProviderFrameKind(message)
+    const terminalShown = terminalFailure !== null && endedTurnIdentity !== null
+    if (terminalShown && (!stopCheck || isSettledClaudeResultKind(kind))) {
+      return
+    }
+    const alreadyShown = assistantFailures.resultAlreadyShown(message)
+    // Only a still-starting acquisition that fails its open with this failure may take over its row.
+    if (
+      failure &&
+      settlesTurn &&
+      endedTurnIdentity === null &&
+      !usageLimit &&
+      !alreadyShown &&
+      !claudeResultShowsTurnWork(message) &&
+      acceptStartupFailure?.(message) === true
+    ) {
+      return
+    }
+    if ((failure || !isSettledClaudeResultKind(kind)) && !alreadyShown) {
+      providerFallback.append(
+        kind,
+        message,
+        usageLimit ?? failure?.display,
+        undefined,
+        { reportsFailure: failure !== null },
+        settlesTurn
+          ? () => ({ turnScope: endedTurnScope })
+          : corrections.stampFor(claudeFrameParentRef(message)),
+        // Stopped, a known result kind needs no row; an unknown one keeps its plain disclosure.
+        stopCheck && failure
+          ? {
+              check: stopCheck,
+              ...(terminalShown ? { ran: null } : {}),
+              stopped: isSettledClaudeResultKind(kind)
+                ? null
+                : { options: { reportsFailure: false } }
+            }
+          : undefined
+      )
+    }
   }
 }
 

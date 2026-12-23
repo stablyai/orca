@@ -11,6 +11,7 @@ import {
 } from './connector-cloud-request'
 import { ConnectorPollClient } from './connector-poll-client'
 import { ConnectorAccountTransport, type ConnectorCallOptions } from './connector-transport'
+import type { ReplyConversation } from './connector-reply-outbox'
 import { ConnectorTurnEvents } from './connector-turn-events'
 import { ConnectorReach } from './connector-reach'
 import { connectorRefResolver, type ConnectorRefResolver } from './connector-ref-resolution'
@@ -260,6 +261,7 @@ export class ConnectorCloud {
           this.activeAccount() === account
             ? await postConnectorOutboxReply(this.transportFor(account), body)
             : SIGNED_OUT,
+        replyBotName: this.options.machine.replyBotName,
         hostName: () => this.options.machine.hostName()
       })
       this.options.machine.resetConversations?.()
@@ -363,10 +365,8 @@ export class ConnectorCloud {
     this.events?.turnEndPending(conversation, turnId) ?? false
 
   /** Whether any reply or turn-end for `conversation` still waits for the cloud to take it. */
-  readonly replyOrTurnEndPending = (conversation: {
-    source: string
-    externalId: string
-  }): boolean => this.events?.replyOrTurnEndPending(conversation) ?? false
+  readonly replyOrTurnEndPending = (conversation: ReplyConversation): boolean =>
+    this.events?.replyOrTurnEndPending(conversation) ?? false
 
   /** Delivery ids of replies refused as invalid under the current hello. */
   readonly setAsideReplyIds = (): readonly string[] => this.events?.setAsideReplyIds() ?? []

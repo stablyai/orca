@@ -37,7 +37,8 @@ import {
   replyDeliveryIds,
   type ConnectorReplyClient,
   type ConnectorReplyJournal,
-  type ConnectorReplyRoute
+  type ConnectorReplyRoute,
+  type ReplyConversation
 } from './connector-reply-outbox'
 
 const TURN_OUTBOX_FILE = 'connector-turn-outbox.json'
@@ -50,7 +51,7 @@ const EVENTS_BUDGET_BYTES = CONNECTOR_CLIENT_LIMITS.maxRequestBytes - 1024
 type TurnEnded = Extract<ConnectorEvent, { kind: 'turn-ended' }>
 
 /** The reply outbox's journal, the kill switch's /replies post, and a cold start's wake. */
-export type ConnectorTurnEventsReplies = Pick<ConnectorReplyClient, 'post' | 'hostName'> & {
+export type ConnectorTurnEventsReplies = Omit<ConnectorReplyClient, 'push'> & {
   journal: () => ConnectorReplyJournal | null
   /** Whether anything is owed changed, e.g. a cold start's filled rows. */
   onOwed: () => void
@@ -272,7 +273,7 @@ export class ConnectorTurnEvents {
 
   private replyRoute(): ConnectorReplyRoute {
     const flush = this.replyFlush
-    const { post, hostName } = this.replyDeps
+    const { post, hostName, replyBotName } = this.replyDeps
     return {
       client: flush && {
         // As the events path sends it: within the older cap for a cloud without answers.long.
@@ -281,6 +282,7 @@ export class ConnectorTurnEvents {
           return post({ ...shown, text: answerTextFor(shown.text, this.cloudFeatures) })
         },
         hostName,
+        replyBotName,
         push: (events) => {
           this.outbox.push(...events)
           flush()
@@ -359,10 +361,8 @@ export class ConnectorTurnEvents {
     )
 
   /** Whether any reply or turn-end in `conversation` still waits in the outbox. */
-  readonly replyOrTurnEndPending = (conversation: {
-    source: string
-    externalId: string
-  }): boolean => this.outbox.holds((e) => isReplyOrTurnEndFor(e, conversation))
+  readonly replyOrTurnEndPending = (conversation: ReplyConversation): boolean =>
+    this.outbox.holds((e) => isReplyOrTurnEndFor(e, conversation))
 
   /** Delivery ids excluded from pending-reply checks: 400-refused or accepted awaiting `journal.sent`. */
   readonly setAsideReplyIds = (): readonly string[] => [

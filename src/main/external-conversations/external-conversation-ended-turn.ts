@@ -17,6 +17,7 @@ import {
   latestStructuredAgentSessionFailure
 } from '../../shared/agent-session/requests/structured-agent-session-latest-request'
 import { structuredAgentSessionTurnReply } from '../../shared/agent-session/requests/structured-agent-session-turn-reply'
+import { claudeResultFailureFact } from './external-conversation-failure'
 import type { ConversationChat } from './external-conversation-chat'
 import {
   endedChatTurnRow,
@@ -121,7 +122,10 @@ export async function endedTurn(
     (originMessages.length > 1 || originMessages.some(typedOnAnotherDevice))
   )
   const lastAssistantMessage = latestStructuredAgentSessionAssistantMessage(items)
-  const failure = latestStructuredAgentSessionFailure(items, journal.submissions)
+  const outbox = outboxTurn(items, journal, opener, turnId)
+  const failure =
+    latestStructuredAgentSessionFailure(items, journal.submissions) ??
+    claudeResultFailureFact(items, outbox.turnItemId)
   return {
     ...(lastAssistantMessage ? { lastAssistantMessage } : {}),
     ...(failure ? { failure } : {}),
@@ -129,7 +133,7 @@ export async function endedTurn(
     ...(opener === undefined ? {} : { opener }),
     ...(originOpener === undefined ? {} : { originOpener }),
     ...(originAttributionSuppressed ? { originAttributionSuppressed: true } : {}),
-    ...outboxTurn(items, journal, opener, turnId)
+    ...outbox
   }
 }
 
