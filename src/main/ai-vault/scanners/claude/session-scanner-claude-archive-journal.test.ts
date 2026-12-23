@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -40,6 +40,33 @@ describe('Claude archives with an Orca journal row', () => {
   afterAll(async () => {
     await disposeRealOrcaJournalWorker()
   })
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'keeps a Journal chat visible when another Claude root is unreadable',
+    async () => {
+      const archivedRoot = join(root, 'archives')
+      const unreadableRoot = join(root, 'another-profile')
+      const id = 'a64d2cab-6f5a-491d-ab1a-72fec74064ae'
+      const bucket = join(archivedRoot, 'moved-project')
+      await writeJsonlFile(join(bucket, `${id}.jsonl`), [])
+      await mkdir(join(bucket, id), { recursive: true })
+      await writeFile(
+        join(bucket, id, 'archived.json'),
+        JSON.stringify({ archived: true, at: '2026-01-01T02:00:00.000Z' })
+      )
+      const row = { nativeId: id, cwd: null }
+      const roots = [archivedRoot, unreadableRoot]
+      await expect(isClaudeJournalRowArchived(row, roots)).resolves.toBe(true)
+
+      await mkdir(unreadableRoot)
+      await chmod(unreadableRoot, 0)
+      try {
+        await expect(isClaudeJournalRowArchived(row, roots)).resolves.toBe(false)
+      } finally {
+        await chmod(unreadableRoot, 0o700)
+      }
+    }
+  )
 
   it('lets a live copy in another bucket override an archived copy in the cwd bucket', async () => {
     const roots = isolatedScanRoots(root)

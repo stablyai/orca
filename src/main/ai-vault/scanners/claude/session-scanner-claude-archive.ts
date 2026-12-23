@@ -1,5 +1,5 @@
 import { basename, dirname, extname, join } from 'node:path'
-import { createInterface } from 'node:readline'
+import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
 import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { readNodeFileWithinLimit } from '../../../../shared/file-content/node-bounded-file-reader'
 import {
@@ -8,7 +8,10 @@ import {
   wslGatedLstat,
   wslGatedReaddir
 } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
+import { splitTranscriptStreamLines } from '../../../native-chat/transcript-streaming/transcript-stream-lines'
+import { isMissingTranscriptPathError } from '../../discovery/session-path-absence'
 import { parseJsonObject } from '../../parsing/session-json-object'
+import { MAX_SESSION_TRANSCRIPT_RECORD_BYTES } from '../../transcripts/session-transcript-record-budget'
 import { asRecord } from '../../parsing/session-record-fields'
 import type { FileWithMtime } from '../../session-scanner-types'
 import { claudeProjectBuckets } from './claude-project-dir-encoding'
@@ -31,45 +34,49 @@ export async function isClaudeJournalRowArchived(
     return false
   }
   const fileName = `${row.nativeId}.jsonl`
-  const verdictAt = async (bucket: string): Promise<'archived' | 'active' | 'missing'> => {
+  const verdictAt = async (bucket: string): Promise<'archived' | 'visible' | 'missing'> => {
     const path = join(bucket, fileName)
     try {
       const stats = await wslGatedLstat(path, 'scan', signal)
       if (!stats.isFile() || !(await wslGatedLstat(bucket, 'scan', signal)).isDirectory()) {
         return 'missing'
       }
-      return (await isClaudeSessionArchived({ path }, signal)) ? 'archived' : 'active'
-    } catch {
-      // A missing or unreadable transcript leaves the row visible, as discovery does.
-      return 'missing'
+      return (await isClaudeSessionArchived({ path }, signal)) ? 'archived' : 'visible'
+    } catch (error) {
+      return isMissingTranscriptPathError(error) || errnoCodeOrUnknown(error) === 'ENAMETOOLONG'
+        ? 'missing'
+        : 'visible'
     }
   }
-  // A live transcript in any root keeps the chat visible, so an archived copy elsewhere never wins.
+  // A live or unreadable copy keeps the row visible even if another copy is archived.
   let archivedCopy = false
+  const cwdBuckets = row.cwd ? claudeProjectBuckets(row.cwd) : null
   for (const rootDir of projectRootDirs) {
-    for (const bucket of row.cwd ? claudeProjectBuckets(row.cwd) : []) {
+    for (const bucket of cwdBuckets ?? []) {
       const verdict = await verdictAt(join(rootDir, bucket))
-      if (verdict === 'active') {
+      if (verdict === 'visible') {
         return false
       }
       archivedCopy ||= verdict === 'archived'
     }
     // A moved or copied transcript keeps its recorded cwd, so a live copy can sit in another
-    // bucket. An active row already returned above, so only unsettled rows list the root.
+    // bucket. A visible row already returned above, so only unsettled rows list the root.
     try {
       const entries = await wslGatedReaddir(rootDir, 'scan', signal)
       for (const entry of entries) {
-        if (!entry.isDirectory()) {
+        if (!entry.isDirectory() || cwdBuckets?.has(entry.name)) {
           continue
         }
         const verdict = await verdictAt(join(rootDir, entry.name))
-        if (verdict === 'active') {
+        if (verdict === 'visible') {
           return false
         }
         archivedCopy ||= verdict === 'archived'
       }
-    } catch {
-      // An unreadable root proves nothing; the row stays visible.
+    } catch (error) {
+      if (!isMissingTranscriptPathError(error)) {
+        return false
+      }
     }
   }
   return archivedCopy
@@ -122,17 +129,19 @@ async function hasLaterClaudePrompt(
   archivedAt: number,
   signal?: AbortSignal
 ): Promise<boolean> {
-  const input = openTranscriptReadStream(path, { encoding: 'utf8' }, 'scan', signal)
-  const lines = createInterface({ input, crlfDelay: Infinity })
+  const input = openTranscriptReadStream(path, {}, 'scan', signal)
   try {
-    for await (const line of lines) {
+    // An oversized record leaves the session visible because it could contain a newer prompt.
+    for await (const { line } of splitTranscriptStreamLines(
+      input,
+      MAX_SESSION_TRANSCRIPT_RECORD_BYTES
+    )) {
       if (isLaterClaudePrompt(line, archivedAt)) {
         return true
       }
     }
     return false
   } finally {
-    lines.close()
     input.destroy()
   }
 }
