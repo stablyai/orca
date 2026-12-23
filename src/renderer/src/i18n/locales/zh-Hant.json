@@ -28638,7 +28638,7 @@
       "more": "更多提供者",
       "multiple": "{{value0}} 個使用中",
       "noWsl": "此主機上無法使用 WSL。",
-      "order": "拖曳以設定優先順序。仍可手動切換至已暫停的帳戶。",
+      "order": "當 Claude、Codex 或 Antigravity 有兩個或更多已儲存的帳戶時，可拖曳以設定優先順序。仍可手動切換至已暫停的帳戶。",
       "pending": "請先完成或取消目前的登入。",
       "reapply": "重新套用帳戶",
       "refresh": "重新整理 Claude 與 Codex 用量",

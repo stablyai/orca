@@ -28321,7 +28321,7 @@
       "search": "Search all providers and accounts",
       "refresh": "Refresh Claude and Codex usage",
       "more": "More providers",
-      "order": "Drag to set priority. You can still switch to paused accounts manually.",
+      "order": "Drag to set priority when Claude, Codex or Antigravity has two or more saved accounts. You can still switch to paused accounts manually.",
       "auto": "Try the next eligible account when a usage limit is reached.",
       "switch": "Switch",
       "details": "Details",

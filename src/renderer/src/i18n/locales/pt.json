@@ -29116,7 +29116,7 @@
       "more": "Mais provedores",
       "multiple": "{{value0}} ativas",
       "noWsl": "O WSL não está disponível neste host.",
-      "order": "Arraste para definir a prioridade. Você ainda pode trocar para contas pausadas manualmente.",
+      "order": "Arraste para definir a prioridade quando Claude, Codex ou Antigravity tiver duas ou mais contas salvas. Você ainda pode trocar para contas pausadas manualmente.",
       "pending": "Conclua ou cancele o login atual primeiro.",
       "reapply": "Reaplicar conta",
       "refresh": "Atualizar uso do Claude e do Codex",

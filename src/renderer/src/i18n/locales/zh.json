@@ -28318,7 +28318,7 @@
       "more": "更多提供商",
       "multiple": "{{value0}} 个活跃",
       "noWsl": "此主机上无法使用 WSL。",
-      "order": "拖动以设置优先级。仍可手动切换到已暂停的账户。",
+      "order": "当 Claude、Codex 或 Antigravity 有两个或更多已保存的账户时，可拖动以设置优先级。仍可手动切换到已暂停的账户。",
       "pending": "请先完成或取消当前登录。",
       "reapply": "重新应用账户",
       "refresh": "刷新 Claude 和 Codex 用量",
