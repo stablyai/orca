@@ -2,7 +2,7 @@
 // scrolls. A run opens its result on a page inside the sheet; runs that didn't finish can be shown alone.
 import { useState, type ReactNode } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
-import { ChevronRight, CircleAlert, CircleCheck } from 'lucide-react-native'
+import { ChevronRight, CircleAlert, CircleCheck, Clock } from 'lucide-react-native'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import type { AutomationResultNote } from '../../../../../../src/shared/bots/bot-automation-result-note'
 import { nativeChatBotUpdateLine } from '../../../../../../src/shared/native-chat/transcript/bot-chat/native-chat-bot-update-line'
@@ -81,7 +81,8 @@ function RunRow({
   const said = run.result
     ? mobileNativeChatFirstLine(run.result.result)
     : nativeChatBotUpdateLine(run.row, t).line
-  const Icon = unfinished ? CircleAlert : CircleCheck
+  // Without a result nothing says how it ended, only that it ran.
+  const Icon = unfinished ? CircleAlert : run.result ? CircleCheck : Clock
   // One shape for every run: when it ran, then what it did, so the list scans down its times.
   return (
     <Pressable
@@ -93,7 +94,7 @@ function RunRow({
       <Icon
         size={20 * fontScale}
         strokeWidth={2}
-        color={unfinished ? colors.statusAmber : colors.statusGreen}
+        color={unfinished ? colors.statusAmber : run.result ? colors.statusGreen : colors.textMuted}
       />
       <View style={styles.words}>
         <Text numberOfLines={1} style={[styles.time, scaled(type.rowTitle, fontScale)]}>
@@ -106,7 +107,10 @@ function RunRow({
             </Text>
           ) : null}
           {unfinished && said ? ' · ' : null}
-          {said || (unfinished ? null : t('components.native-chat.botRuns.finished', 'Finished'))}
+          {said ||
+            (run.result && !unfinished
+              ? t('components.native-chat.botRuns.finished', 'Finished')
+              : null)}
         </Text>
       </View>
       <ChevronRight size={14 * fontScale} strokeWidth={2} color={colors.textMuted} />
@@ -138,15 +142,17 @@ export function MobileBotRunsSheet({
   const locale = intlLocaleFor(useMobileUiLocale())
   const [visible, setVisible] = useState(true)
   const [filter, setFilter] = useState<Filter>('all')
-  const [opened, setOpened] = useState<Run | null>(null)
+  const [openedId, setOpenedId] = useState<string | null>(null)
   // The list keeps the height it opened at, so the filter never jumps the sheet.
   const [listHeight, setListHeight] = useState(0)
   const since = useMobileNativeChatMessageTimeLabel(group.updates[0]?.timestamp, true)
-  const openedTime = useMobileNativeChatMessageTimeLabel(opened?.at, false)
   const runs: Run[] = group.updates.toReversed().map((row) => {
     const result = mobileBotAutomationResult(row)
     return { row, result, at: result?.at ?? row.timestamp ?? 0 }
   })
+  // From the chat as it is now: a result can be read or cleared while it is open.
+  const opened = runs.find((run) => run.row.id === openedId) ?? null
+  const openedTime = useMobileNativeChatMessageTimeLabel(opened?.at, false)
   const unfinished = runs.filter((run) => run.result?.outcome === 'couldNotFinish').length
   const shown =
     filter === 'unfinished' ? runs.filter((run) => run.result?.outcome === 'couldNotFinish') : runs
@@ -162,7 +168,7 @@ export function MobileBotRunsSheet({
               subtitle={openedTime?.short}
               onBack={{
                 label: t('components.native-chat.botRuns.runs', 'Runs'),
-                onPress: () => setOpened(null)
+                onPress: () => setOpenedId(null)
               }}
               onClose={close}
             />
@@ -246,7 +252,7 @@ export function MobileBotRunsSheet({
                         run={run}
                         first={index === 0}
                         clock={clock}
-                        onOpen={setOpened}
+                        onOpen={(opening) => setOpenedId(opening.row.id)}
                         fontScale={fontScale}
                       />
                     ))}
