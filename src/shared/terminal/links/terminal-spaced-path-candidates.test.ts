@@ -36,7 +36,9 @@ describe('terminal spaced path candidates', () => {
       String.raw`C:\me\資料　一覧：案＆『本』\a.md`,
       null
     ],
-    ['/tmp/【共有】資料/会議 メモ.md', 'メモ', '/tmp/【共有】資料/会議 メモ.md', null]
+    ['/tmp/【共有】資料/会議 メモ.md', 'メモ', '/tmp/【共有】資料/会議 メモ.md', null],
+    ['/tmp/a【b　c d】.md', 'tmp', '/tmp/a【b　c d】.md', null],
+    ['/tmp/メモ(1)【案】.md', 'tmp', '/tmp/メモ(1)【案】.md', null]
   ])('offers the whole path across full-width marks in %s', (lineText, tapText, pathText, line) => {
     expect(readingsAt(lineText, lineText.indexOf(tapText), true)).toContainEqual({
       pathText,
@@ -52,5 +54,16 @@ describe('terminal spaced path candidates', () => {
     expect(pathsAt('a.txt')).toEqual(['/tmp/a.txt'])
     expect(pathsAt('b.txt')).toEqual(['/tmp/b.txt'])
     expect(pathsAt('一覧')).toContain('/tmp/一覧（最新）.md')
+  })
+
+  it.each([
+    ['(/tmp/a.txt)【note】', ['/tmp/a.txt']],
+    ['[/tmp/a.txt]【note】', ['/tmp/a.txt']],
+    ['/tmp/a【b）/c.md', ['/tmp/a']],
+    ['/tmp/a【b　c d.md', ['/tmp/a']],
+    ['/tmp/a【b　c d）.md', ['/tmp/a']]
+  ])('ends the path at a bracket that has no match in %s', (lineText, paths) => {
+    const readings = readingsAt(lineText, lineText.indexOf('tmp'))
+    expect(readings.map((reading) => reading.pathText)).toEqual(paths)
   })
 })

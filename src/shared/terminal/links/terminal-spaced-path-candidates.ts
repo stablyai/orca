@@ -4,7 +4,10 @@ import {
   trimTerminalPathBoundaryPunctuation,
   type DetectedTerminalFileLinkRange
 } from './terminal-file-link-detection-ranges'
-import { growFullWidthPathRanges } from './terminal-full-width-path-candidates'
+import {
+  growFullWidthPathRanges,
+  readOpenFullWidthBrackets
+} from './terminal-full-width-path-candidates'
 
 // Spaced readings are guesses the host's existence check settles, so no rule predicts where a path ends.
 const MAX_SPACED_PATH_WORDS = 10
@@ -22,7 +25,8 @@ export function growSpacedPathRanges(
 ): { ranges: DetectedTerminalFileLinkRange[]; wordEndIndex: number } {
   PATH_WORD_CONTINUATION_REGEX.lastIndex = rawEndIndex
   const wordEndIndex = rawEndIndex + (PATH_WORD_CONTINUATION_REGEX.exec(lineText)?.[0].length ?? 0)
-  const fullWidthEndIndex = growFullWidthPathRanges(lineText, path, rawEndIndex).endIndex
+  const fullWidth = growFullWidthPathRanges(lineText, path, rawEndIndex)
+  const fullWidthEndIndex = fullWidth.endIndex
   const growthIndex = Math.max(wordEndIndex, fullWidthEndIndex)
   const continuation = lineText.slice(rawEndIndex, growthIndex)
   const ranges: DetectedTerminalFileLinkRange[] = []
@@ -40,6 +44,11 @@ export function growSpacedPathRanges(
   if (relative && FILENAME_PATTERN.test(path.text + continuation)) {
     return { ranges, wordEndIndex }
   }
+  // Why: only growth past a full-width space or a bracketed separator is held to balanced brackets; a plain word (`/tmp/a【b c.md`) never was.
+  let expectedClosers: string | null =
+    fullWidthEndIndex > wordEndIndex || hasPathSeparator(continuation)
+      ? fullWidth.expectedClosers
+      : null
   SPACED_PATH_WORD_REGEX.lastIndex = growthIndex
   let match: RegExpExecArray | null
   for (
@@ -51,6 +60,15 @@ export function growSpacedPathRanges(
     !match[1].includes('://');
     words += 1
   ) {
+    if (expectedClosers !== null) {
+      expectedClosers = readOpenFullWidthBrackets(match[1], expectedClosers)
+      if (expectedClosers === null) {
+        break
+      }
+      if (expectedClosers) {
+        continue
+      }
+    }
     const filename = FILENAME_PATTERN.test(match[1])
     if (relative && !filename) {
       continue
