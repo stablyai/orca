@@ -83,8 +83,8 @@ export type BotChatTreeChat = {
   unseen?: boolean
   /** A terminal-only automation run, listed as a chat of its own: opening it reveals its terminal. */
   run?: { automationId: string; runId: string; worktreeId?: string; paneKey?: string }
-  /** Its automation's id, when it is a run that ended without failing and nobody wrote in since: the
-   *  runs a list may fold. Absent from older hosts. */
+  /** Its automation's id, when its host is certain it is a run that ended well in a chat nothing else
+   *  wrote in: only such runs may fold. Absent from older hosts. */
   foldableRunOf?: string
   /** Line 2: the last thing said. */
   preview?: string

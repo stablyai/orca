@@ -2,7 +2,6 @@
 import {
   CHAT_TREE_CAPS,
   botOwnChatTree,
-  chatIsGoing,
   type BotChatTreeChat,
   type BotChatTreeWorker
 } from './bot-chat-tree'
@@ -21,31 +20,54 @@ export type BotChatSearchHit = {
 }
 
 export type BotChatOlderRuns = {
-  /** The oldest run's chat, which stays the same as newer runs join. */
+  /** The same while runs join or leave: the automation and which of its groups this is. */
   key: string
   chats: BotChatTreeChat[]
   unread: boolean
 }
 
+/** Whether a group is open. `open` names every chat of each group left open, so the group stays open
+ *  whichever run joins or leaves it. */
+export function botChatRunsOpen(open: ReadonlySet<string>, runs: BotChatOlderRuns): boolean {
+  return runs.chats.some((chat) => open.has(chat.chatId))
+}
+
+export function withBotChatRunsToggled(
+  open: ReadonlySet<string>,
+  newest: BotChatTreeChat,
+  runs: BotChatOlderRuns
+): ReadonlySet<string> {
+  const ids = [newest, ...runs.chats].map((chat) => chat.chatId)
+  return botChatRunsOpen(open, runs)
+    ? new Set([...open].filter((id) => !ids.includes(id)))
+    : new Set([...open, ...ids])
+}
+
 /** Chats in their order, with finished runs of one automation that follow each other as one entry;
- *  never to hide a single run. */
-function foldBotChatRuns(chats: readonly BotChatTreeChat[]): BotChatSearchHit[] {
+ *  never to hide a single run, nor across open and closed, where the time order starts over. */
+function foldBotChatRuns(
+  chats: readonly BotChatTreeChat[],
+  held: (chat: BotChatTreeChat) => boolean
+): BotChatSearchHit[] {
   const groups: { of: string | undefined; chats: BotChatTreeChat[] }[] = []
   for (const chat of chats) {
-    const of = chatIsGoing(chat) ? undefined : chat.foldableRunOf
+    const of = chat.foldableRunOf && !held(chat) ? chat.foldableRunOf : undefined
     const last = groups.at(-1)
-    if (of !== undefined && last?.of === of) {
+    if (of && last?.of === of && last.chats[0]?.closed === chat.closed) {
       last.chats.push(chat)
     } else {
       groups.push({ of, chats: [chat] })
     }
   }
-  return groups.flatMap(({ chats: [newest, ...older] }): BotChatSearchHit[] => {
+  const folded = new Map<string | undefined, number>()
+  return groups.flatMap(({ of, chats: [newest, ...older] }): BotChatSearchHit[] => {
     if (older.length < 2) {
       return [newest!, ...older].map((chat) => ({ chat, matches: null }))
     }
+    const nth = folded.get(of) ?? 0
+    folded.set(of, nth + 1)
     const olderRuns = {
-      key: older.at(-1)!.chatId,
+      key: `${of}:${nth}`,
       chats: older,
       unread: older.some((chat) => chat.unread)
     }
@@ -225,7 +247,8 @@ export function botChatListView(
     query,
     search,
     first = CHAT_TREE_CAPS.step,
-    pick = { kind: 'everyone' }
+    pick = { kind: 'everyone' },
+    held = () => false
   }: {
     steps: number
     query: string
@@ -234,6 +257,8 @@ export function botChatListView(
     first?: number
     /** Whose chats show; everyone's by default. */
     pick?: BotChatPersonPick
+    /** Chats this device still holds a message of, or couldn't send one to: they never fold. */
+    held?: (chat: BotChatTreeChat) => boolean
   }
 ): BotChatListView {
   const searching = query.trim() !== ''
@@ -241,7 +266,7 @@ export function botChatListView(
   if (picked) {
     chats = chats.flatMap((chat) => botChatOfPick(pick, chat) ?? [])
   }
-  const rows = searching ? [] : foldBotChatRuns(chats)
+  const rows = searching ? [] : foldBotChatRuns(chats, held)
   const shown = shownRowCount(rows.length, first + CHAT_TREE_CAPS.step * steps)
   const found = searching
     ? (search?.hits ?? []).flatMap((hit) => {

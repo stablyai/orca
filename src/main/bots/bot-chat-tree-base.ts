@@ -43,7 +43,6 @@ import {
   setBotBaseChat,
   automationChatOrigin,
   automationOriginsWithoutRuns,
-  botChatOriginFacts,
   recordedAutomationChatOrigins,
   type BotChatOriginOf
 } from './bot-chat-automation-origin'
@@ -106,7 +105,6 @@ export type BotChatBaseChat = Pick<
   BotChatTreeChat,
   'chatId' | 'origin' | 'originLabel' | 'lastActiveAt' | 'preview' | 'liveSessionId' | 'closed'
 > & {
-  foldableRunOf?: string
   /** The owner's Home Chat: owner-only work (extras, handed workspaces) binds to it alone. */
   home: boolean
   /** Whose Home Chat it is, the owner's or a teammate's; absent for any other chat. Host-internal:
@@ -201,8 +199,8 @@ function botChatBaseChatOfRow(
   // Only the owner's Home is the Home row here; a teammate's lists by its own name until a viewer's
   // projection makes it theirs.
   const ownerHome = row.homeOf === 'owner'
-  const origin: BotChatOriginOf | undefined = ownerHome
-    ? { origin: 'home' }
+  const origin = ownerHome
+    ? { origin: 'home' as const }
     : (build.originBySessionId.get(row.id) ?? recorded.get(row.id))
   const preview = botChatPreviewText(row.lastSaid ?? row.lastAsked ?? '')
   return {
@@ -217,7 +215,7 @@ function botChatBaseChatOfRow(
         // An unnamed chat keeps the name its tab gave it once the tab closes.
         (root ? defaultAgentChatLabel(root.provider) : NEW_CHAT_TITLE),
     origin: origin?.origin ?? 'side',
-    ...botChatOriginFacts(origin, record),
+    ...(origin && 'label' in origin && origin.label ? { originLabel: origin.label } : {}),
     lastActiveAt: row.lastActivityAt,
     ...(preview ? { preview } : {}),
     paneKey: chatPaneKey(live?.sessionId ?? row.id),

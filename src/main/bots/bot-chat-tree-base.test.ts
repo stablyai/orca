@@ -20,7 +20,7 @@ import {
 } from './bot-chat-tree-base'
 import { makeTestBot } from './bot.test-fixture'
 import { readBotActivity } from './bot-activity-host'
-import { botChatOriginFacts, recordedAutomationChatNames } from './bot-chat-automation-origin'
+import { recordedAutomationChatNames } from './bot-chat-automation-origin'
 
 function makeRun(
   id: string,
@@ -140,22 +140,22 @@ it("keeps a run's own chat an automation chat after its run leaves the saved his
     expect(withWait.inputsKey).toBe(base.inputsKey)
     expect(comparableBotChatBase(withWait)).toBe(comparableBotChatBase(base))
     const expected = [
-      ['automation', 'Hourly digest', 'hourly'],
-      ['automation', 'Hourly digest', 'hourly'],
-      ['automation', null, 'once'],
-      ['side', null, null]
+      ['automation', 'Hourly digest'],
+      ['automation', 'Hourly digest'],
+      ['automation', null],
+      ['side', null]
     ]
     expect(
       records.map((record) => {
         const chat = base.chats.get(record.sessionId)
-        return [chat?.origin, chat?.originLabel ?? null, chat?.foldableRunOf ?? null]
+        return [chat?.origin, chat?.originLabel ?? null]
       })
     ).toEqual(expected)
     // A chat the index adds or refreshes by itself reads the same.
     expect(
       records.map((record) => {
         const chat = botChatBaseChat(ctx, store, bot, record, base)
-        return [chat?.origin, chat?.originLabel ?? null, chat?.foldableRunOf ?? null]
+        return [chat?.origin, chat?.originLabel ?? null]
       })
     ).toEqual(expected)
 
@@ -201,18 +201,4 @@ it("keeps a run's own chat an automation chat after its run leaves the saved his
   } finally {
     db.close()
   }
-})
-
-it('lets a run fold only once it ended without failing and with nobody writing in it', () => {
-  const foldsAs = (record: Parameters<typeof botChatOriginFacts>[1]) =>
-    botChatOriginFacts({ origin: 'automation', automationId: 'hourly' }, record).foldableRunOf
-  const settled = { state: 'settled', at: 1 } as const
-
-  expect(foldsAs({ lastTurn: { ...settled, outcome: 'success' } })).toBe('hourly')
-  expect(foldsAs({ lastTurn: settled })).toBe('hourly')
-  expect(foldsAs({ lastTurn: { ...settled, outcome: 'failure' } })).toBeUndefined()
-  expect(foldsAs({ lastTurn: { ...settled, outcome: 'interruption' } })).toBeUndefined()
-  expect(foldsAs({ lastTurn: { state: 'open', at: 1 } })).toBeUndefined()
-  expect(foldsAs({})).toBeUndefined()
-  expect(foldsAs({ lastTurn: settled, botContextKeys: { personTurns: '1' } })).toBeUndefined()
 })

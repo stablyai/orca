@@ -54,9 +54,6 @@ export function terminalRunChats(
         chatId: terminalRunChatId(run.id),
         title: automation.name,
         origin: 'automation',
-        ...(getToneForAutomationRunStatus(run.status) === 'failed'
-          ? {}
-          : { foldableRunOf: automation.id }),
         live: running ? (pane === 'needs-you' ? 'needs-you' : 'replying') : 'idle',
         lastActiveAt: getAutomationRunLastRunAt(run),
         unread: false,
