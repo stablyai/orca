@@ -175,6 +175,7 @@ export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends 
   command: string | undefined
   launchEnv?: NodeJS.ProcessEnv
   worker?: { dispatched: boolean; acquire: () => boolean; stopped: () => void }
+  manual?: { stopBegan: boolean }
   claimReplacement?: () => boolean
   checkBeforeStop: () => Refusal | null
 }) {
@@ -222,6 +223,9 @@ export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends 
       providerSession && !args.worker?.dispatched ? 'replaced-resume' : 'replaced',
       pty.incarnationId ?? null
     )
+    if (args.manual) {
+      args.manual.stopBegan = true
+    }
     stopAttempted = true
     try {
       stopped = (await ptyController.stopAndWait?.(pty.ptyId)) === true

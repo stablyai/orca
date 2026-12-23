@@ -18,6 +18,7 @@ import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { AgentSpinner } from '../agents/presentation/AgentSpinner'
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
+import { useTimeAgo } from '../hooks/use-time-ago'
 import { useSharedNow } from '../hooks/use-now'
 import { HostContextPill } from '../worktree/row-presentation/HostContextPill'
 import { feedAskLine } from '../home/feed-ask-line'
@@ -215,9 +216,9 @@ export function MobileBotGroupRow({
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
-  const now = useSharedNow(30_000)
   const line = mobileBotGroupLine(facts.group, facts.members.length, t)
   const down = facts.host?.word !== undefined
+  const age = useTimeAgo(down ? null : line.at, t)
   return (
     <MobileBotRowView
       avatar={
@@ -254,7 +255,7 @@ export function MobileBotGroupRow({
           />
         ) : null
       }
-      age={down || line.at === null ? null : formatTimeAgo(line.at, now, t)}
+      age={age}
       active={item.isActive}
       dimmed={down}
       divider={divider}

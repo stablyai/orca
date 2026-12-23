@@ -66,7 +66,13 @@ export function forYouSections(
   const seen = new Set<string>()
   for (const section of ['review', 'mine', 'assigned'] as const) {
     const items = streams
-      .flatMap((stream) => stream.items.filter((item) => sectionOf(stream, item) === section))
+      .flatMap((stream) =>
+        stream.items.filter(
+          (item) =>
+            sectionOf(stream, item) === section &&
+            !(item.provider === 'linear' && LINEAR_CLOSED.has(item.source.state.type))
+        )
+      )
       .filter((item) => matches(item, words))
     for (const item of [...items.filter(reviewIsStuck), ...items]) {
       const key = item.provider === 'gitlabTodo' ? item.source.targetUrl : item.key
@@ -111,14 +117,34 @@ export function mergeWithGitHub(
   return [...merged, ...github.slice(next)]
 }
 
+/** Previously shown non-GitHub rows omitted behind GitHub's current page watermark, newest first. */
+export function missingKeptOtherEntries(
+  entries: readonly TaskListEntry[],
+  others: readonly TaskItem[],
+  keepKeys: ReadonlySet<string>
+): TaskListEntry[] {
+  if (keepKeys.size === 0 || others.length === 0) {
+    return []
+  }
+  const seen = new Set(entries.map((entry) => entry.key))
+  const missing: TaskItem[] = []
+  for (const item of others) {
+    if (keepKeys.has(item.key) && !seen.has(item.key)) {
+      seen.add(item.key)
+      missing.push(item)
+    }
+  }
+  return missing.length === 0 ? [] : itemEntries(newestFirst(missing))
+}
+
 /** The other sources' rows that belong on an Issues or Pull requests tab. */
 export function otherSourceItems(
   streams: readonly TaskStreamRows[],
   tab: 'issues' | 'prs',
   state: 'open' | 'merged' | 'closed'
 ): TaskItem[] {
-  return streams.flatMap(({ items }) =>
-    items.filter((item) => {
+  return streams.flatMap((stream) =>
+    stream.items.filter((item) => {
       if (item.provider === 'gitlab') {
         return (item.source.type === 'mr') === (tab === 'prs')
       }
@@ -127,10 +153,14 @@ export function otherSourceItems(
         const closed = LINEAR_CLOSED.has(item.source.state.type)
         return closed === (state !== 'open')
       }
-      return (
-        item.provider !== 'jira' ||
-        (item.source.status.categoryKey === 'done') === (state !== 'open')
-      )
+      if (item.provider === 'jira') {
+        const category = item.source.status.categoryKey
+        if (!stream.query && category === 'undefined') {
+          return (stream.jiraFilter === 'done') === (state !== 'open')
+        }
+        return (category === 'done') === (state !== 'open')
+      }
+      return true
     })
   )
 }

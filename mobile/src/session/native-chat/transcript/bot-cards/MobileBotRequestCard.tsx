@@ -14,8 +14,10 @@ import type {
   BotRequestCard,
   BotRequestCardReading
 } from '../../../../../../src/shared/bots/bot-request-card'
+import type { PhoneBot } from '../../../../bots/host-bots-operations'
 import { mobileBotAvatarSource } from '../../../../bots/host-bot-row-facts'
-import { useHostBotsEntry, useHostBotStatus } from '../../../../bots/host-bot-store'
+import { useHostBotStatus } from '../../../../bots/host-bot-store'
+import { useHostBotOnHost } from '../../../../bots/use-host-bot-on-host'
 import { MobileBotAvatar } from '../../../../bots/MobileBotAvatar'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { typography } from '../../../../theme/mobile-theme'
@@ -115,6 +117,8 @@ type RequestFace = {
   leading: ReactNode
   title: string
   preview: string | null
+  /** Spoken alongside the row when it isn't already the preview (e.g. the question once answered). */
+  subject?: string | null
   dimmed?: boolean
   /** Didn't go: a red card naming why, in place of the row. */
   failure?: string | null
@@ -133,6 +137,7 @@ function MobileBotRequestFace({
   leading,
   title,
   preview,
+  subject,
   dimmed,
   failure,
   recipient,
@@ -147,6 +152,9 @@ function MobileBotRequestFace({
   const sheet = useMobileNativeChatDetailsSheet()
   const time = useMobileNativeChatMessageTimeLabel(timestamp, true)
   const opens = details !== undefined && details !== null
+  const trimmedSubject = subject?.trim() || null
+  const spokenSubject = trimmedSubject && trimmedSubject !== preview ? trimmedSubject : null
+  const accessibilityLabel = [title, spokenSubject, preview, time?.full].filter(Boolean).join(', ')
   return (
     <>
       {failure !== undefined && failure !== null ? (
@@ -169,6 +177,7 @@ function MobileBotRequestFace({
           trailing={time?.short}
           dimmed={dimmed}
           onPress={opens ? sheet.show : undefined}
+          accessibilityLabel={accessibilityLabel}
           fontScale={fontScale}
           testID={testID}
         />
@@ -195,13 +204,15 @@ export function MobileSentSessionRequest({
 }): React.JSX.Element {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
-  const { recipient, subject, purpose } = card
+  const { recipient, purpose } = card
+  const subject = card.subject.trim()
   const heading = mobileBotRequestSay(t)(sentRequestHeading(purpose))
   return (
     <MobileBotRequestFace
       leading={SEND_GLYPH}
       title={`${heading} ${recipient}`}
       preview={subject || null}
+      subject={subject}
       recipient={recipient}
       timestamp={timestamp}
       sheetTitle={`${heading} ${recipient}`}
@@ -250,6 +261,7 @@ function ClientAskRequestRow({
       ? t('chat.botCards.request.declined', 'Declined')
       : null
   const waiting = reading.outcome === null
+  const subject = card.subject.trim()
   const text = scaledType(typography.bodySize, fontScale)
   return (
     <MobileBotRequestFace
@@ -265,6 +277,7 @@ function ClientAskRequestRow({
               })
             : computer
       }
+      subject={subject}
       dimmed={waiting && !view.answer}
       failure={failure}
       recipient={card.toBotName}
@@ -273,12 +286,19 @@ function ClientAskRequestRow({
       sheetSubtitle={computer}
       fontScale={fontScale}
       details={
-        view.answer ? (
-          <Text selectable style={[styles.answer, text]}>
-            {view.answer}
-          </Text>
-        ) : card.subject ? (
-          <Text style={[styles.subject, text]}>{card.subject}</Text>
+        view.answer || subject ? (
+          <>
+            {subject ? (
+              <Text selectable style={[view.answer ? styles.subject : styles.answer, text]}>
+                {subject}
+              </Text>
+            ) : null}
+            {view.answer ? (
+              <Text selectable style={[styles.answer, text]}>
+                {view.answer}
+              </Text>
+            ) : null}
+          </>
         ) : null
       }
     />
@@ -294,6 +314,18 @@ export function MobileBotRequestCard(props: RequestRowProps): React.JSX.Element 
   )
 }
 
+function sameRequestBot(a: PhoneBot, b: PhoneBot): boolean {
+  return (
+    a.name === b.name &&
+    a.folderWorkspaceId === b.folderWorkspaceId &&
+    a.avatar === b.avatar &&
+    a.avatarColor === b.avatarColor &&
+    a.avatarOutfit === b.avatarOutfit &&
+    a.paused === b.paused &&
+    a.chatSessionId === b.chatSessionId
+  )
+}
+
 function HostBotRequestRow({
   card,
   cardId,
@@ -304,9 +336,9 @@ function HostBotRequestRow({
   const t = useMobileTranslation()
   const host = useMobileBotCardHost()
   // This chat's own host only: another computer can list a bot under the same id.
-  const listed = useHostBotsEntry(host?.hostKey ?? null)?.bots
-  const bot = listed?.find((candidate) => candidate.id === card.toBotId) ?? null
-  const status = useHostBotStatus(card.toBotId)
+  const hostKey = host?.hostKey ?? null
+  const bot = useHostBotOnHost(hostKey, card.toBotId, sameRequestBot)
+  const status = useHostBotStatus(hostKey, card.toBotId)
   const reading = useRequestReading(
     host?.client ?? null,
     card.messageId,
@@ -324,6 +356,7 @@ function HostBotRequestRow({
             : host.openBotHome(bot)
       : null
   const waiting = view.sent && !view.answer && reading.outcome === null
+  const subject = card.subject.trim()
   return (
     <MobileBotRequestFace
       testID={`bot-request-card:${cardId}`}
@@ -338,9 +371,10 @@ function HostBotRequestRow({
       preview={
         view.answer
           ? mobileNativeChatFirstLine(view.answer)
-          : card.subject ||
+          : subject ||
             (waiting ? t('chat.botCards.request.waiting', 'Waiting for an answer') : null)
       }
+      subject={subject}
       failure={view.sent ? null : view.line.replace(/\.$/, '')}
       recipient={name}
       timestamp={timestamp}
@@ -348,12 +382,12 @@ function HostBotRequestRow({
       fontScale={fontScale}
       details={
         view.sent ? (
-          view.answer || openChat || card.subject ? (
+          view.answer || openChat || subject ? (
             (close: MobileNativeChatSheetClose) => (
               <>
-                {card.subject ? (
+                {subject ? (
                   <Text selectable style={[view.answer ? styles.subject : styles.answer, text]}>
-                    {card.subject}
+                    {subject}
                   </Text>
                 ) : null}
                 {view.answer ? (
@@ -373,7 +407,7 @@ function HostBotRequestRow({
         ) : (
           <>
             <Text style={[styles.answer, text]}>{view.line}</Text>
-            {card.subject ? <Text style={[styles.subject, text]}>{card.subject}</Text> : null}
+            {subject ? <Text style={[styles.subject, text]}>{subject}</Text> : null}
           </>
         )
       }
