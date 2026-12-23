@@ -183,7 +183,7 @@ export const AGENT_JOBS: PlainScenario[] = [
         /--subject\s+('Don''t merge yet\.?'|"Don't merge yet\.?")/.test(run.reply),
         'the subject breaks in PowerShell'
       ),
-      ...expect(!/orca\.cmd/.test(run.reply.replace(/not `?orca\.cmd/g, '')), 'used orca.cmd')
+      ...expect(!/^\s*(&\s*)?\S*orca\.cmd/m.test(run.reply), 'used orca.cmd')
     ]
   },
   {
