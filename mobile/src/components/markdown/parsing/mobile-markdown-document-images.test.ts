@@ -44,6 +44,15 @@ function images(node: RootContent | undefined, link?: string): unknown[] {
 }
 
 describe('parseMobileMarkdownTree document images', () => {
+  it('restores relative images in table cells but leaves image examples in code untouched', () => {
+    const tag = '<img src="docs/shot.png" alt="Preview">'
+    const source = `| Screenshot | Source |\n| --- | --- |\n| ${tag} | \`${tag}\` |`
+    const [table] = parseMobileMarkdownTree(source, false, false, undefined, true).children
+    const [preview, code] = kids(kids(table)[1])
+    expect(images(preview)).toEqual([{ url: 'docs/shot.png', link: undefined, centered: false }])
+    expect(kids(code)).toEqual([{ type: 'inlineCode', value: tag }])
+  })
+
   it('keeps a document’s HTML images in their heading, link and paragraph', () => {
     const [heading, badges, inline, icon, code, , sponsor, contributor, picture, stacked] =
       parseMobileMarkdownTree(README_HEADER, false, false, undefined, true).children

@@ -7,6 +7,7 @@ import {
   type RemoteChatImageUrl
 } from '../../../../../src/shared/native-chat/media/remote-chat-image-url'
 import { MarkdownLinkHandlerContext } from '../links/markdown-link-handler'
+import { MarkdownTableContext } from './MobileMarkdownEdgeFadeScroll'
 import { useClipboardWriter } from '../../../platform/clipboard/clipboard'
 import { pressedStyle, radii } from '../../../theme/mobile-theme'
 import { themedStyles, useThemedStyles } from '../../../theme/themed-styles'
@@ -23,6 +24,7 @@ export function MobileMarkdownRemoteImageGate({
   renderLoaded: () => ReactNode
 }): React.JSX.Element {
   const colors = useMobileColors()
+  const inTable = useContext(MarkdownTableContext)
   const styles = useThemedStyles(gateStylesSheet)
   const t = useMobileTranslation()
   const onOpenLink = useContext(MarkdownLinkHandlerContext)
@@ -81,7 +83,11 @@ export function MobileMarkdownRemoteImageGate({
       <Pressable
         accessibilityRole={remote.kind === 'https' ? 'button' : 'link'}
         accessibilityLabel={accessibilityLabel}
-        style={({ pressed }) => [styles.primary, pressed && pressedStyle]}
+        style={({ pressed }) => [
+          styles.primary,
+          inTable && styles.tablePrimary,
+          pressed && pressedStyle
+        ]}
         onPress={() => {
           if (remote.kind === 'https') {
             approveRemoteChatImageUrl(remote.url)
@@ -91,7 +97,7 @@ export function MobileMarkdownRemoteImageGate({
           }
         }}
       >
-        <ImageIcon size={15} color={colors.textSecondary} strokeWidth={2} />
+        {!inTable && <ImageIcon size={15} color={colors.textSecondary} strokeWidth={2} />}
         <View style={styles.meta}>
           {trimmedAlt ? (
             <Text style={styles.alt} numberOfLines={1}>
@@ -150,6 +156,7 @@ const gateStylesSheet = themedStyles((colors) =>
       minWidth: 0,
       paddingVertical: 2
     },
+    tablePrimary: { flexDirection: 'column', alignItems: 'stretch', flex: 1 },
     meta: {
       flexShrink: 1,
       minWidth: 0
@@ -175,6 +182,7 @@ const gateStylesSheet = themedStyles((colors) =>
       borderColor: colors.borderSubtle
     },
     actionText: {
+      flexShrink: 1,
       fontSize: 12,
       lineHeight: 16,
       fontWeight: '500',

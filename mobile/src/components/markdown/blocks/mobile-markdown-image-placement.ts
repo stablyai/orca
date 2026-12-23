@@ -6,12 +6,13 @@ export function mobileMarkdownBlockIsLiteral(node: RootContent, depth: number): 
 }
 
 export function mobileMarkdownParagraphImages(node: RootContent, depth: number): Image[] {
-  return node.type === 'paragraph' && !mobileMarkdownBlockIsLiteral(node, depth)
+  return (node.type === 'paragraph' || node.type === 'tableCell') &&
+    !mobileMarkdownBlockIsLiteral(node, depth)
     ? node.children.filter((child): child is Image => child.type === 'image')
     : []
 }
 
-/** Only block containers recurse into image-bearing paragraphs; inline content stays links. */
+/** Inline formatting stays text. A table lays out its own cells at the table's depth. */
 export function mobileMarkdownNestedBlocks(
   node: RootContent,
   depth: number
@@ -20,6 +21,8 @@ export function mobileMarkdownNestedBlocks(
     return []
   }
   switch (node.type) {
+    case 'table':
+      return node.children.map((row) => ({ nodes: row.children, depth }))
     case 'blockquote':
     case 'details':
     case 'footnoteDefinition':
