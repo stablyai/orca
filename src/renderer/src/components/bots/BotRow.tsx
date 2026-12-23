@@ -30,14 +30,13 @@ import {
   type BotWorkspaceLiveCounts
 } from '../../../../shared/bots/bot-sidebar-workspaces'
 import { BotAvatar } from './BotAvatar'
-import { botRowLineAge, BotRowLineView } from './BotRowActivityLine'
+import { BotActivityAge, BotRowLineView } from './BotRowActivityLine'
 import { BotRowMenuFooter, BotRowMenuItems, BotRowWindowMenuItems } from './BotRowContextMenu'
 import { BotSidebarRow, type BotSidebarRowSelection } from './BotSidebarRow'
 import { revealBotHome } from './BotHoverNeedsYou'
 import { BotHoverDetails, useBotRowDetails } from './BotHoverDetails'
 import { usageLimitStopBadgeTip } from './BotUsageLimitMark'
 import { BotUpNextCount } from './BotUpNextCount'
-import { revealBotUpNext } from './bot-up-next-reveal'
 import { setBotPurpose } from './bot-purpose-cache'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import { BotShareMark, useBotShareLine } from './sharing/BotShareMark'
@@ -87,7 +86,10 @@ export function BotRow({
   const { workspaceId, status, hostLabel, down, offline, description, line, limit, now } = details
   const isUnread = home.isUnread && !offline
   const upNextNew = useBotUpNextUnseen(isMarker ? null : bot)
-  const age = isMarker || offline ? null : botRowLineAge(line, now, intlLocale)
+  const age =
+    !isMarker && !offline && line?.kind === 'activity' && line.at !== null ? (
+      <BotActivityAge at={line.at} />
+    ) : null
   const shareLine = useBotShareLine(bot)
   const pendingOpen = useSharedBotPendingOpen()
   const opening = !isMarker && pendingOpen?.hostId === bot.hostId && pendingOpen.botId === bot.id
@@ -171,23 +173,10 @@ export function BotRow({
               now={now}
               down={down}
               leading={hostPill}
-              trailing={
-                showsUpNext ? (
-                  <BotUpNextCount
-                    count={upNextNew}
-                    onReveal={() => {
-                      openBotFromSidebar(bot, () => {
-                        onOpen()
-                        revealBotUpNext(bot.id)
-                      })
-                    }}
-                  />
-                ) : null
-              }
             />
           ) : null
         }
-        lineHasButton={showsUpNext}
+        lineEnd={showsUpNext ? <BotUpNextCount count={upNextNew} /> : null}
         mark={isMarker ? null : mark}
         fold={fold ? { open: !fold.folded, name: bot.name, onToggle: fold.onToggle } : null}
         hoverDetails={(keyboardFocus) => (

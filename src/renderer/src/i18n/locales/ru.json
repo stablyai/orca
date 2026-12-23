@@ -1407,7 +1407,8 @@
         "gitBlameToggleDescription": "Кто и когда последним изменил текущую строку. Нажмите, чтобы открыть коммит.",
         "antigravityToggleDescription": "Использование подписки для активного рабочего пространства.",
         "copilotToggleDescription": "Остаток кредитов ИИ в вашей учётной записи Copilot CLI.",
-        "deepseekToggleDescription": "Предоплаченный баланс API."
+        "deepseekToggleDescription": "Предоплаченный баланс API.",
+        "mistralVibeToggleDescription": "Месячный бюджет из CLI Vibe."
       },
       "menuBarIcon": {
         "description": "Открывайте Orca и проверяйте активность из строки меню macOS.",
@@ -7887,7 +7888,8 @@
             "claudeLimitResetsAvailable_one": "Доступно сбросов лимита: {{count}}",
             "claudeLimitResetsAvailable_few": "Доступно сбросов лимита: {{count}}",
             "claudeLimitResetsAvailable_many": "Доступно сбросов лимита: {{count}}",
-            "claudeLimitResetsAvailable_other": "Доступно сбросов лимита: {{count}}"
+            "claudeLimitResetsAvailable_other": "Доступно сбросов лимита: {{count}}",
+            "mistralVibeUsageMenu": "Использование Mistral Vibe"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Подключить учётную запись",
@@ -8133,7 +8135,13 @@
                 "apiKey": "Ключ API DeepSeek отклонён. Замените его в настройках."
               }
             },
-            "remoteOwnerManagedByDesktop": "Учётными записями для {{server}} управляет основное настольное приложение."
+            "remoteOwnerManagedByDesktop": "Учётными записями для {{server}} управляет основное настольное приложение.",
+            "mistralVibe": {
+              "refresh": {
+                "label": "Запустите Vibe для обновления",
+                "message": "Запустите vibe в терминале на компьютере, где работает Orca. Дождитесь запуска и снова запросите данные об использовании."
+              }
+            }
           },
           "SshTargetStatusRow": {
             "sshHost": "SSH-сервер"
@@ -13488,7 +13496,9 @@
             },
             "deepseekDescription": "Показывать предоплаченный баланс DeepSeek API в строке состояния.",
             "deepseekTitle": "Баланс DeepSeek",
-            "deepseek": "deepseek"
+            "deepseek": "deepseek",
+            "mistralVibeUsage": "Использование Mistral Vibe",
+            "mistralVibeUsageDescription": "Показывать месячный бюджет Mistral Vibe в строке состояния."
           }
         },
         "auto": {
@@ -24747,7 +24757,8 @@
         "terminalChanged": "Терминал, в котором работал {{agent}}, изменился до закрытия, поэтому Orca оставила его открытым. Повторите попытку.",
         "terminalExitUnproven": "Orca закрыла терминал {{agent}}, но не смогла подтвердить его остановку, поэтому чат не открылся. Проверьте подключение к серверу, затем откройте разговор через историю сессий.",
         "resumeFailed": "{{agent}} не удалось продолжить работу в чате. Проверьте этот терминал и подключение к серверу, затем повторите попытку.",
-        "exitUnconfirmed": "{{agent}} работает с этим разговором в другом терминале. Завершите его там или закройте этот терминал, затем повторите попытку."
+        "exitUnconfirmed": "{{agent}} работает с этим разговором в другом терминале. Завершите его там или закройте этот терминал, затем повторите попытку.",
+        "workerTaskOpen": "В этом терминале ещё открыта задача воркера. Повторите попытку после её завершения."
       },
       "state": {
         "loading": {
@@ -26287,6 +26298,7 @@
         "annotate": "Отметить",
         "annotateUnavailable": "На этом изображении нельзя рисовать заметки.",
         "atTime": "на {{time}}",
+        "copyToRecover": "Скопируйте заметки, вставьте их в безопасное место и нажмите «Удалить», чтобы закрыть окно.",
         "captureFailed": "Не удалось захватить кадр. Отметьте снова, чтобы повторить.",
         "clear": "Очистить",
         "close": "Закрыть",
@@ -26461,6 +26473,9 @@
         "hoursMinutesSeconds": "{{hours}} ч {{minutes}} мин {{seconds}} с",
         "minutesSeconds": "{{minutes}} мин {{seconds}} с",
         "seconds": "{{seconds}} с"
+      },
+      "groupMember": {
+        "sendInRoom": "Отправляйте сообщения в групповом чате."
       }
     },
     "tab": {
@@ -28369,6 +28384,9 @@
     },
     "pull": {
       "pending": "Получение…"
+    },
+    "summaryOnly": {
+      "viewOnProvider": "Подробные результаты проверок и комментарии доступны на {{provider}}."
     }
   },
   "sourceControl": {
@@ -29641,6 +29659,26 @@
       "openBrowser": "Открыть браузер",
       "approveAccess": "Orca добавит аккаунт, когда вы разрешите доступ.",
       "googleCode": "Введите код от Google"
+    },
+    "mistralVibe": {
+      "description": "Показывает месячный бюджет Vibe Code для той же учётной записи, что и в CLI vibe.",
+      "docs": "Документация по CLI Vibe",
+      "loading": "Загрузка…",
+      "signedIn": "Вход выполнен",
+      "disabled": "Отслеживание использования отключено. Чтобы увидеть данные об использовании, включите Mistral Vibe и его индикатор в строке состояния.",
+      "notSignedIn": "Вход в Mistral Vibe не выполнен",
+      "signInHint": "На хосте запустите vibe и войдите в систему или задайте MISTRAL_API_KEY. Затем обновите данные об использовании.",
+      "refresh": "Обновить расход",
+      "monthlyTitle": "Израсходовано из месячного бюджета",
+      "resets": "Сброс {{when}}",
+      "searchTitle": "Использование Mistral Vibe",
+      "searchDescription": "Месячный бюджет Vibe Code для учётной записи CLI vibe или ключа MISTRAL_API_KEY.",
+      "source": {
+        "env": "Ключ API из MISTRAL_API_KEY",
+        "dotenv": "Ключ API из файла .env Vibe",
+        "keyring": "Ключ API, сохранённый Vibe в системной связке ключей",
+        "oidc": "Вход в Vibe через браузер"
+      }
     }
   },
   "fileSearch": {
@@ -34690,13 +34728,8 @@
       "lookNowPaused": "Включите бота, чтобы он осмотрелся.",
       "lookNowFailed": "Не удалось начать осмотр. Повторите попытку.",
       "startFailed": "Этого предложения больше нет в списке.",
-      "newSuggestions_one": "{{count}} новое предложение · нажмите, чтобы посмотреть",
-      "newSuggestions_other": "{{count}} нового предложения · нажмите, чтобы посмотреть",
-      "newSuggestions_few": "{{count}} новых предложения · нажмите, чтобы посмотреть",
-      "newSuggestions_many": "{{count}} новых предложений · нажмите, чтобы посмотреть",
       "lookingShort": "Осматривается",
-      "newCount": "Новых: {{count}}",
-      "newSuggestions": "Новых предложений: {{count}} · нажмите, чтобы посмотреть"
+      "newCount": "Новых: {{count}}"
     },
     "webhooks": {
       "hookCount": "Хуков: {{count}}",
@@ -35391,6 +35424,7 @@
       "sortName": "Имя",
       "sortManualDescription": "Перетаскивайте ботов, чтобы расставить их. Новые боты попадают наверх.",
       "sortSmartDescription": "Сначала боты, которые ждут вас, затем по недавней активности.",
+      "manualSortSwitchDescription": "При сортировке «Вручную» боты остаются там, куда вы их перетащили.",
       "hidePaused": "Скрыть приостановленных ботов",
       "hideSleepingWorkers": "Скрыть спящих исполнителей",
       "hideSleepingWorkersAria": "Скрыть рабочие пространства исполнителей бота, в которых ничего не запущено",

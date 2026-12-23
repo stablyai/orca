@@ -1305,7 +1305,8 @@
         "gitBlameToggleDescription": "Geçerli satırı en son kimin, ne zaman değiştirdiğini görün. Commit'i açmak için tıklayın.",
         "antigravityToggleDescription": "Etkin çalışma alanının abonelik kullanımı.",
         "copilotToggleDescription": "Copilot CLI hesabınızda kalan yapay zekâ kredileri.",
-        "deepseekToggleDescription": "Ön ödemeli API bakiyesi."
+        "deepseekToggleDescription": "Ön ödemeli API bakiyesi.",
+        "mistralVibeToggleDescription": "Vibe CLI üzerinden alınan aylık bütçe."
       },
       "menuBarIcon": {
         "description": "macOS menü çubuğundan Orca'ya erişin ve etkinliği kontrol edin.",
@@ -7563,7 +7564,8 @@
             "claudeUseMultiKindTooltip_one": "{{count}} sıfırlama hakkından 1 tanesini kullanır",
             "claudeUseMultiKindTooltip_other": "{{count}} sıfırlama hakkından 1 tanesini kullanır",
             "claudeLimitResetsAvailable_one": "{{count}} sıfırlama hakkı kullanılabilir",
-            "claudeLimitResetsAvailable_other": "{{count}} sıfırlama hakkı kullanılabilir"
+            "claudeLimitResetsAvailable_other": "{{count}} sıfırlama hakkı kullanılabilir",
+            "mistralVibeUsageMenu": "Mistral Vibe Kullanımı"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Bir hesap bağlayın",
@@ -7797,7 +7799,13 @@
                 "apiKey": "DeepSeek API anahtarı reddedildi. Ayarlar bölümünde değiştirin."
               }
             },
-            "remoteOwnerManagedByDesktop": "{{server}} hesapları ana masaüstü bilgisayarı tarafından yönetilir."
+            "remoteOwnerManagedByDesktop": "{{server}} hesapları ana masaüstü bilgisayarı tarafından yönetilir.",
+            "mistralVibe": {
+              "refresh": {
+                "label": "Yenilemek için Vibe’ı çalıştırın",
+                "message": "Orca’nın çalıştığı bilgisayarda bir terminal açıp vibe komutunu çalıştırın. Başlamasını bekleyip kullanımı tekrar sorgulayın."
+              }
+            }
           },
           "SshTargetStatusRow": {
             "sshHost": "SSH sunucusu"
@@ -12963,7 +12971,9 @@
             "deepseekTitle": "DeepSeek bakiyesi",
             "deepseekDescription": "DeepSeek API ön ödemeli bakiyenizi durum çubuğunda gösterin.",
             "deepseek": "deepseek",
-            "balance": "bakiye"
+            "balance": "bakiye",
+            "mistralVibeUsage": "Mistral Vibe kullanımı",
+            "mistralVibeUsageDescription": "Aylık Mistral Vibe bütçesini durum çubuğunda göster."
           }
         },
         "auto": {
@@ -23869,7 +23879,8 @@
         "exitUnconfirmedFromTerminal": "{{agent}} bu konuşmayı hâlâ bu terminalde yürütüyor. Burada {{agent}} uygulamasından çıkın, ardından bu konuşmayı Oturum Geçmişi bölümünden açın.",
         "terminalChanged": "{{agent}} uygulamasını çalıştıran terminal kapanmadan önce değiştiği için Orca terminali açık bıraktı. Yeniden deneyin.",
         "terminalExitUnproven": "Orca, {{agent}} terminalini kapattı ancak durduğunu doğrulayamadığı için sohbet açılmadı. Ana makine bağlantısını kontrol edin, ardından konuşmayı Oturum Geçmişi bölümünden açın.",
-        "resumeFailed": "{{agent}} sohbette devam edemedi. Bu terminali ve ana makine bağlantısını kontrol edin, ardından yeniden deneyin."
+        "resumeFailed": "{{agent}} sohbette devam edemedi. Bu terminali ve ana makine bağlantısını kontrol edin, ardından yeniden deneyin.",
+        "workerTaskOpen": "Bu terminalde hâlâ açık bir çalışan görevi var. Görev bittikten sonra tekrar deneyin."
       },
       "state": {
         "loading": {
@@ -25348,6 +25359,7 @@
         "annotate": "Not al",
         "annotateUnavailable": "Bu görsele not çizilemez.",
         "atTime": "{{time}} anında",
+        "copyToRecover": "Notları kopyalayıp güvenli bir yere yapıştırın, ardından kapatmak için “Sil”i seçin.",
         "captureFailed": "Bu kare yakalanamadı. Yeniden denemek için tekrar işaretle.",
         "clear": "Temizle",
         "close": "Kapat",
@@ -25513,6 +25525,9 @@
         "hoursMinutesSeconds": "{{hours}} sa {{minutes}} dk {{seconds}} sn",
         "minutesSeconds": "{{minutes}} dk {{seconds}} sn",
         "seconds": "{{seconds}} sn"
+      },
+      "groupMember": {
+        "sendInRoom": "Mesajları grup sohbetinde gönderin."
       }
     },
     "tab": {
@@ -27345,6 +27360,9 @@
     },
     "pull": {
       "pending": "Pull yapılıyor…"
+    },
+    "summaryOnly": {
+      "viewOnProvider": "Ayrıntılı kontrolleri ve yorumları {{provider}} üzerinde görebilirsiniz."
     }
   },
   "sourceControl": {
@@ -28551,6 +28569,26 @@
       "openBrowser": "Tarayıcıyı aç",
       "approveAccess": "Erişimi onayladığınızda Orca hesabı ekler.",
       "googleCode": "Google kodunu girin"
+    },
+    "mistralVibe": {
+      "description": "vibe CLI ile aynı oturum bilgilerini kullanarak aylık Vibe Code bütçenizi gösterir.",
+      "docs": "Vibe CLI belgeleri",
+      "loading": "Yükleniyor…",
+      "signedIn": "Oturum açıldı",
+      "disabled": "Kullanım takibi kapalı. Kullanımı görmek için Mistral Vibe ve ilgili durum çubuğu öğesini etkinleştirin.",
+      "notSignedIn": "Mistral Vibe oturumu açılmadı",
+      "signInHint": "Ana bilgisayarda vibe komutunu çalıştırıp oturum açın veya MISTRAL_API_KEY değerini ayarlayın. Ardından kullanımı yenileyin.",
+      "refresh": "Kullanımı yenile",
+      "monthlyTitle": "Aylık bütçe kullanımı",
+      "resets": "Sıfırlanma zamanı: {{when}}",
+      "searchTitle": "Mistral Vibe Kullanımı",
+      "searchDescription": "vibe CLI oturumu veya MISTRAL_API_KEY ile alınan aylık Vibe Code bütçesi.",
+      "source": {
+        "env": "MISTRAL_API_KEY değişkenindeki API anahtarı",
+        "dotenv": "Vibe .env dosyasındaki API anahtarı",
+        "keyring": "Vibe tarafından sistem anahtarlığına kaydedilen API anahtarı",
+        "oidc": "Tarayıcıdan Vibe oturumu açma"
+      }
     }
   },
   "fileSearch": {
@@ -32825,10 +32863,7 @@
       "lookNowRunning": "Tarama zaten sürüyor.",
       "lookNowPaused": "Taramayı başlatmak için botu etkinleştirin.",
       "lookNowFailed": "Tarama başlatılamadı. Yeniden deneyin.",
-      "startFailed": "Bu öneri artık listede yok.",
-      "newSuggestions_one": "{{count}} yeni öneri · Görmek için tıklayın",
-      "newSuggestions_other": "{{count}} yeni öneri · Görmek için tıklayın",
-      "newSuggestions": "{{count}} yeni öneri · Görmek için tıklayın"
+      "startFailed": "Bu öneri artık listede yok."
     },
     "webhooks": {
       "delete": {
@@ -34103,6 +34138,7 @@
       "sortName": "Ad",
       "sortManualDescription": "Sıralamak için botları sürükleyin. Yeni botlar en üste eklenir.",
       "sortSmartDescription": "Önce sizden işlem bekleyen botlar, ardından en son etkin olanlar.",
+      "manualSortSwitchDescription": "“Elle” sıralamada botlar bıraktığınız yerde kalır.",
       "hidePaused": "Duraklatılan botları gizle",
       "hideSleepingWorkers": "Uykudaki alt ajanları gizle",
       "hideSleepingWorkersAria": "Botun alt ajanlarına ait çalışma alanlarında çalışan bir işlem yoksa bu alanları gizle",

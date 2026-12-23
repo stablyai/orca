@@ -9,6 +9,7 @@ import {
   botHomeOffers,
   botAgentsNotRunnable,
   botNewChatAgents,
+  hostBotSideChatAgents,
   hostNewChatAgents,
   newBotAgent,
   readyBotDefaultAgent,
@@ -260,5 +261,60 @@ describe('botAgentsNotRunnable', () => {
       { kind: 'chat', agent: 'claude', setup: true },
       { kind: 'chat', agent: 'codex', setup: true }
     ])
+  })
+
+  it('says an installed CLI is too old for a bot under either default, and never offers it', () => {
+    for (const agentDefaultSurface of ['terminal', 'chat'] as const) {
+      const rows = buildNewTabAgentMenuRows({
+        settings: { agentDefaultSurface },
+        detectedOnHost: ['claude', 'devin'],
+        chatAgents: ['claude', 'devin'],
+        hostChatAnswer: (agent) => (agent === 'devin' ? 'too-old' : 'yes'),
+        chatProgram: () => 'available',
+        includeChatOnlyInstalled: true
+      })
+      const model = settled(rows, ['claude', 'devin'])
+      expect(rows).toContainEqual({ kind: 'chat-unavailable', agent: 'devin', reason: 'too-old' })
+      expect(botAgentChoices(model)).toEqual(['claude'])
+      expect(botAgentsNotRunnable(model).devin).toBe('too-old')
+      expect(hostNewChatAgents(model)).toContainEqual({ agent: 'devin', unavailable: 'too-old' })
+      expect(botNewChatAgents({ agent: 'claude' }, model)).toContainEqual({
+        agent: 'devin',
+        unavailable: 'too-old'
+      })
+    }
+  })
+
+  it('still says why the bot’s own agent can’t run when only a too-old one is installed', () => {
+    for (const agentDefaultSurface of ['terminal', 'chat'] as const) {
+      const rows = buildNewTabAgentMenuRows({
+        settings: { agentDefaultSurface },
+        detectedOnHost: ['devin'],
+        chatAgents: ['claude', 'devin'],
+        hostChatAnswer: (agent) => (agent === 'devin' ? 'too-old' : 'yes'),
+        chatProgram: (agent) => (agent === 'devin' ? 'available' : 'missing'),
+        includeChatOnlyInstalled: true
+      })
+      const model = settled(rows, ['devin'])
+      expect(botNewChatAgents({ agent: 'claude' }, model)).toEqual([
+        { agent: 'claude', unavailable: 'not-installed' },
+        { agent: 'devin', unavailable: 'too-old' }
+      ])
+      expect(hostBotSideChatAgents({ agent: 'claude' }, hostNewChatAgents(model))).toEqual([
+        { agent: 'claude' },
+        { agent: 'devin', unavailable: 'too-old' }
+      ])
+    }
+  })
+
+  it('keeps one CLI row for a too-old agent in the workspace + menu under a terminal default', () => {
+    const rows = buildNewTabAgentMenuRows({
+      settings: { agentDefaultSurface: 'terminal' },
+      detectedOnHost: ['devin'],
+      chatAgents: ['devin'],
+      hostChatAnswer: () => 'too-old',
+      chatProgram: () => 'available'
+    })
+    expect(rows).toEqual([{ kind: 'cli', agent: 'devin' }])
   })
 })
