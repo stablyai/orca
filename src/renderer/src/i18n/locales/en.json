@@ -26088,7 +26088,9 @@
           "rowMissing": "Add a base URL and model before selecting the OpenAI-compatible model.",
           "edit": "Edit",
           "removeLabel": "Remove OpenAI-compatible provider",
-          "setUp": "Set up"
+          "setUp": "Set up",
+          "streamAudio": "Send audio while you speak",
+          "streamAudioHint": "For servers with an OpenAI Realtime transcription endpoint. If it fails, the recording is uploaded when you stop."
         },
         "input": {
           "title": "Input",

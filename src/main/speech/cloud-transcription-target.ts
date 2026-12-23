@@ -10,7 +10,10 @@ import {
   hasOpenAiCompatibleSpeechProvider,
   readOpenAiCompatibleSpeechProvider
 } from './openai-compatible-speech-provider-store'
-import { openAiCompatibleTranscriptionUrl } from '../../shared/speech/openai-compatible-endpoint'
+import {
+  openAiCompatibleRealtimeUrl,
+  openAiCompatibleTranscriptionUrl
+} from '../../shared/speech/openai-compatible-endpoint'
 
 export const OPENAI_TRANSCRIPTION_URL = 'https://api.openai.com/v1/audio/transcriptions'
 
@@ -27,6 +30,8 @@ export type CloudTranscriptionTarget = {
   label: string
   /** Only built-in OpenAI gpt-transcribe targets accept `keywords[]`; compatible servers keep their existing form. */
   supportsKeywords?: boolean
+  /** Set when the compatible provider also takes audio over a Realtime socket. */
+  streamingUrl?: string
 }
 
 export async function hasCloudSpeechCredentials(provider: SpeechModelProvider): Promise<boolean> {
@@ -54,7 +59,18 @@ export async function resolveCloudTranscriptionTarget(
       throw new Error('The OpenAI-compatible speech provider is not set up')
     }
     const url = openAiCompatibleTranscriptionUrl(provider.baseUrl)
-    return { url, model: provider.model, apiKey: provider.apiKey, label: new URL(url).host }
+    // Unverified whether Bun's `ws` honors `agent` (the proxy route), so Bun hosts upload.
+    const streamingUrl =
+      provider.streamAudio && !process.versions.bun
+        ? openAiCompatibleRealtimeUrl(provider.baseUrl)
+        : undefined
+    return {
+      url,
+      model: provider.model,
+      apiKey: provider.apiKey,
+      label: new URL(url).host,
+      streamingUrl
+    }
   }
   // Settings load already moves retired ids; this catches a caller still holding one.
   const model = OPENAI_TRANSCRIPTION_MODEL_BY_ID[replaceRetiredSpeechModelId(modelId)]

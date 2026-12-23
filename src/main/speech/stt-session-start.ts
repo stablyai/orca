@@ -95,7 +95,8 @@ export async function startSttDictation(
       session.cloud = new OpenAiTranscriptionSession(
         () => resolveCloudTranscriptionTarget(modelId),
         engineDictationLanguage(manifest, language),
-        vocabulary
+        vocabulary,
+        manifest.provider === 'openai-compatible'
       )
     }
     throwIfCanceled(state, session)

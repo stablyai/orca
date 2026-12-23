@@ -13,6 +13,7 @@ import {
 } from '../../ui/dialog'
 import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
+import { Switch } from '../../ui/switch'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import type { OpenAiCompatibleSpeechProviderSummary } from '../../../../../shared/speech/speech-types'
@@ -33,6 +34,7 @@ export function OpenAiCompatibleProviderDialog({
   const [baseUrl, setBaseUrl] = useState('')
   const [model, setModel] = useState('')
   const [apiKey, setApiKey] = useState('')
+  const [streamAudio, setStreamAudio] = useState(false)
   const [saved, setSaved] = useState<OpenAiCompatibleSpeechProviderSummary | null>(null)
   const [pending, setPending] = useState(false)
 
@@ -50,6 +52,7 @@ export function OpenAiCompatibleProviderDialog({
         }
         setBaseUrl(summary?.baseUrl ?? '')
         setModel(summary?.model ?? '')
+        setStreamAudio(summary?.streamAudio ?? false)
         setSaved(summary)
       })
       .catch(() => {})
@@ -73,7 +76,12 @@ export function OpenAiCompatibleProviderDialog({
     }
     setPending(true)
     try {
-      await window.api.speech.saveOpenAiCompatibleProvider({ baseUrl, model, apiKey })
+      await window.api.speech.saveOpenAiCompatibleProvider({
+        baseUrl,
+        model,
+        apiKey,
+        streamAudio
+      })
       onSaved()
       onOpenChange(false)
     } catch (err) {
@@ -157,6 +165,29 @@ export function OpenAiCompatibleProviderDialog({
               }
               disabled={pending}
               onChange={(event) => setApiKey(event.target.value)}
+            />
+          </div>
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-1">
+              <Label htmlFor="openai-compatible-stream-audio">
+                {t(
+                  'components.settings.voice.openAiCompatible.streamAudio',
+                  'Send audio while you speak'
+                )}
+              </Label>
+              <p id="openai-compatible-stream-audio-hint" className="text-xs text-muted-foreground">
+                {t(
+                  'components.settings.voice.openAiCompatible.streamAudioHint',
+                  'For servers with an OpenAI Realtime transcription endpoint. If it fails, the recording is uploaded when you stop.'
+                )}
+              </p>
+            </div>
+            <Switch
+              id="openai-compatible-stream-audio"
+              aria-describedby="openai-compatible-stream-audio-hint"
+              checked={streamAudio}
+              disabled={pending}
+              onCheckedChange={setStreamAudio}
             />
           </div>
           <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground/70">
