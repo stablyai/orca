@@ -16,10 +16,19 @@ import {
 } from '../../../../shared/remote-runtime/control/remote-runtime-relay-authenticated-channel'
 import { RelayRuntimeDialMemory } from '../../../../shared/remote-runtime/control/remote-runtime-relay-dial-memory'
 import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
-import { isRuntimeRelayEndpoint } from '../../../../shared/remote-runtime/pairing/runtime-relay-endpoint'
+import {
+  isRuntimeRelayEndpoint,
+  parseRuntimeRelayEndpoint
+} from '../../../../shared/remote-runtime/pairing/runtime-relay-endpoint'
 import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
 import type { SharedHostLinkEntry } from '../../../../shared/remote-runtime/relay/client/shared-host-relay-link'
 import { NODE_RELAY_CLIENT_PLATFORM } from '../../../../shared/remote-runtime/relay/client/node/node-relay-client-platform'
+import {
+  SharedHostLinks,
+  type SharedHostLinkMember
+} from '../../../../shared/remote-runtime/control/shared-host-links'
+import { isRuntimeEnvironmentManuallyDisconnected } from '../connectivity/runtime-environment-manual-disconnect'
+import { sharedHostOneLinkOn } from '../../../bots/team-share/shared-host-one-link-switch'
 import { pairedRuntimeConnectionIdentity } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 
 // Test-only Relay pairings keep their resume credential for this app run; a restart pairs again.
@@ -28,6 +37,7 @@ const entries = new Map<string, SharedHostLinkEntry>()
 const dialMemories = new Map<string, RelayRuntimeDialMemory>()
 // The same, for each Relay host's relayed-WSL-host socket (relayed-wsl-host-connection.ts).
 const relayedDialMemories = new Map<string, RelayRuntimeDialMemory>()
+const sharedHostLinks = new SharedHostLinks({ on: sharedHostOneLinkOn })
 // Relay channels open now, each with its one-link decision and a cut that ends it as a drop.
 const liveRelayChannels = new Set<{ allowed: () => boolean; cut: () => void }>()
 
@@ -44,7 +54,9 @@ export function relayControlChannelOpener(
   // Tests reach a stand-in cell; the app dials the real one.
   platform = NODE_RELAY_CLIENT_PLATFORM,
   // A shared agent's host keeps its Relay credentials with its share; a test pairing, here.
-  sharedHostRelay?: RuntimeRelayCredentialStore
+  sharedHostRelay?: RuntimeRelayCredentialStore,
+  // Shares of one host use one link between them.
+  member?: SharedHostLinkMember
 ): ((clientCapabilities: readonly string[]) => AuthenticatedRuntimeChannelOpener) | null {
   if (!isRuntimeRelayEndpoint(connection.endpoint)) {
     return null
@@ -68,13 +80,17 @@ export function relayControlChannelOpener(
       newId: randomUUID,
       memory
     })
-    return (events) => {
+    const own: AuthenticatedRuntimeChannelOpener = (events) => {
       if (!allowed()) {
         return { ok: false, error: relayOneLinkOffError() }
       }
       const live = { allowed, cut: () => {} }
       const opened = relay({
         ...events,
+        onCredentialKept: () => {
+          noteCredentialRenewed(store)
+          events.onCredentialKept?.()
+        },
         onClosed: (...closed) => {
           liveRelayChannels.delete(live)
           events.onClosed(...closed)
@@ -95,7 +111,41 @@ export function relayControlChannelOpener(
       liveRelayChannels.add(live)
       return { ok: true, channel: { ...channel, close } }
     }
+    return member ? member.opener(own, clientCapabilities) : own
   }
+}
+
+function noteCredentialRenewed(store: RuntimeRelayCredentialStore): void {
+  const entry = store.entry()
+  if (entry?.resume) {
+    store.save({ ...entry, resume: { ...entry.resume, renewedAt: Date.now() } })
+  }
+}
+
+/** What a connection remembers between dials and, for a shared agent, its place on its host's one link. */
+export function relayDialing(
+  connection: PairedRuntimeConnection,
+  relay: RuntimeRelayCredentialStore | undefined,
+  platform = NODE_RELAY_CLIENT_PLATFORM,
+  links = sharedHostLinks,
+  // Another share of the host brought their link up: opens this one's connection onto it.
+  reopen?: () => void
+): { memory: RelayRuntimeDialMemory; member?: SharedHostLinkMember } {
+  const reach = parseRuntimeRelayEndpoint(connection.endpoint)
+  // A host paired with directly is no share: it has its link to itself.
+  if (!relay || !reach || connection.credential.kind !== 'device-key') {
+    return { memory: new RelayRuntimeDialMemory() }
+  }
+  const member = links.member({
+    connection,
+    relayHostId: reach.relayHostId,
+    platform,
+    entry: relay.entry,
+    noteDialFailed: (error) => memory.noteDialFailed(error),
+    reopen
+  })
+  const memory = new RelayRuntimeDialMemory(Date.now, Math.random, member.full)
+  return { memory, member }
 }
 
 /** A control connection's one-link options for its host (runtime-environment-one-link.ts). */
@@ -103,22 +153,39 @@ export function controlLinkOptions(
   environmentId: string,
   connection: PairedRuntimeConnection,
   // Tests reach a stand-in cell; the app dials the real one.
-  platform = NODE_RELAY_CLIENT_PLATFORM
-): Pick<RemoteRuntimeSharedControlConnectionOptions, 'binaryChannels' | 'openChannel'> {
-  const memory = new RelayRuntimeDialMemory()
+  platform = NODE_RELAY_CLIENT_PLATFORM,
+  // Opens the connection now if a retry of its own is waiting.
+  endRetryWait?: () => void
+): Pick<
+  RemoteRuntimeSharedControlConnectionOptions,
+  'binaryChannels' | 'openChannel' | 'retryNotBeforeMs' | 'onClosedForGood'
+> {
+  const relay = sharedHostKey(environmentId)?.relay
+  const reopen = (): void => {
+    if (!isRuntimeEnvironmentManuallyDisconnected(environmentId)) {
+      endRetryWait?.()
+    }
+  }
+  const { memory, member } = relayDialing(connection, relay, platform, sharedHostLinks, reopen)
   const openChannel = relayControlChannelOpener(
     connection,
     () => remoteRuntimeOneLinkAllowed(environmentId, connection),
     memory,
     platform,
-    sharedHostKey(environmentId)?.relay
+    relay,
+    member
   )
   if (openChannel) {
     dialMemories.set(environmentId, memory)
   }
   if (openChannel) {
     // Its link is all a Relay host has, so it always carries channels; the opener decides per dial.
-    return { binaryChannels: true, openChannel }
+    return {
+      binaryChannels: true,
+      openChannel,
+      retryNotBeforeMs: () => memory.hostFull.remainingMs(),
+      onClosedForGood: member?.leave
+    }
   }
   return { binaryChannels: remoteRuntimeOneLinkAllowed(environmentId, connection) }
 }
@@ -159,12 +226,34 @@ function relayOneLinkOffError(): RemoteRuntimeClientError {
 
 /** Explicit Connect (one host) or the OS or network coming back (all): dial now, not after a hold. */
 export function clearRelayDialHolds(environmentId?: string): void {
+  for (const [id, memory] of [...dialMemories, ...relayedDialMemories]) {
+    if (environmentId === undefined || id === environmentId) {
+      memory.hostFull.lift()
+    }
+  }
+  clearRelayHostOfflineHolds(environmentId)
+}
+
+/** Orca Cloud says the host is online: no stale host-offline hold delays its dial. A host that was
+ *  full is no emptier for being online, so that wait stands. */
+export function clearRelayHostOfflineHolds(environmentId?: string): void {
   // A machine's relayed-WSL-host socket dials on a memory of its own; a Connect lifts its hold too.
   for (const [id, memory] of [...dialMemories, ...relayedDialMemories]) {
     if (environmentId === undefined || id === environmentId) {
       memory.clearHold()
     }
   }
+}
+
+/** Whether Relay refused this shared agent's host for want of room, and how long until the next dial. */
+export function sharedHostFull(environmentId: string): { full: boolean; heldMs: number } {
+  const hostFull = dialMemories.get(environmentId)?.hostFull
+  return { full: hostFull?.isFull() ?? false, heldMs: hostFull?.remainingMs() ?? 0 }
+}
+
+/** It no longer reads as full; its wait and the growth of the next stay. */
+export function unlabelSharedHostFull(environmentId: string): void {
+  dialMemories.get(environmentId)?.hostFull.unlabel()
 }
 
 /** A host's control connection closed: it stops being the host's one link, and its dial memory goes. */
@@ -189,17 +278,25 @@ export function relayedHostLinkOptions(
   environmentId: string,
   connection: PairedRuntimeConnection,
   platform = NODE_RELAY_CLIENT_PLATFORM
-): Pick<RemoteRuntimeSharedControlConnectionOptions, 'binaryChannels' | 'openChannel'> {
-  const memory = new RelayRuntimeDialMemory()
+): Pick<
+  RemoteRuntimeSharedControlConnectionOptions,
+  'binaryChannels' | 'openChannel' | 'retryNotBeforeMs'
+> {
+  const relay = sharedHostKey(environmentId)?.relay
+  const { memory, member } = relayDialing(connection, relay, platform)
   const openChannel = relayControlChannelOpener(
     connection,
     () => remoteRuntimeOneLinkAllowed(environmentId, connection),
     memory,
     platform,
-    sharedHostKey(environmentId)?.relay
+    relay,
+    member
   )
   if (openChannel) {
     relayedDialMemories.set(environmentId, memory)
   }
-  return { binaryChannels: true, ...(openChannel ? { openChannel } : {}) }
+  return {
+    binaryChannels: true,
+    ...(openChannel ? { openChannel, retryNotBeforeMs: () => memory.hostFull.remainingMs() } : {})
+  }
 }

@@ -72,8 +72,14 @@ export async function findAllDefinitionsInText(
           continue
         }
         const declNode = resolveDeclarationNode(capture.node)
+        // Ruby `attr_accessor :name` captures a `:name` symbol; list the attribute without the colon.
+        const isRubySymbol = capture.node.type === 'simple_symbol'
         const name =
-          declNode.type === 'destructor_declaration' ? `~${capture.node.text}` : capture.node.text
+          declNode.type === 'destructor_declaration'
+            ? `~${capture.node.text}`
+            : isRubySymbol
+              ? capture.node.text.slice(1)
+              : capture.node.text
         if (!name) {
           continue
         }
@@ -87,6 +93,9 @@ export async function findAllDefinitionsInText(
           continue
         }
         const site = nodeToSite(capture.node)
+        if (isRubySymbol) {
+          site.column += 1
+        }
         const key = `${site.line}:${site.column}:${name}`
         if (seen.has(key)) {
           continue

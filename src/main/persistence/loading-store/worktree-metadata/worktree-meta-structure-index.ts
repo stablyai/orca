@@ -1,8 +1,19 @@
+import {
+  catalogMatches,
+  indexCatalogPaths,
+  indexLocalPaths,
+  indexTaskFolderRoots,
+  pushToMapArray,
+  type RepoPaths,
+  type TaskFolderRoots
+} from './worktree-meta-path-index-builders'
+export { collectLocalTaskFolderRoots } from './worktree-meta-path-index-builders'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import { WORKTREE_ID_SEPARATOR } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import {
   FOLDER_WORKSPACE_INSTANCE_SEPARATOR,
-  getRepoIdFromWorktreeId
+  getRepoIdFromWorktreeId,
+  type ParsedWorktreeId
 } from '../../../../shared/worktree/id'
 import {
   getExecutionHostIdFromWorktreeHostIdentity,
@@ -39,15 +50,6 @@ const singleTargetAliasesByRecord = new WeakMap<
   readonly SingleTargetWorktreeAlias[]
 >()
 
-function pushToMapArray(map: Map<string, string[]>, key: string, value: string): void {
-  const list = map.get(key)
-  if (list) {
-    list.push(value)
-  } else {
-    map.set(key, [value])
-  }
-}
-
 export function trackIndexedWorktreeMetaRecord(worktreeMeta: Record<string, WorktreeMeta>): void {
   trackedRecords.add(worktreeMeta)
 }
@@ -57,6 +59,9 @@ export function invalidateWorktreeMetaStructureIndex(
 ): void {
   trackedRecords.add(worktreeMeta)
   cacheByMeta.delete(worktreeMeta)
+  invalidateLocalTaskFolderRootsIndex(worktreeMeta)
+  comparableLocalPathIndexByMeta.delete(worktreeMeta)
+  workspaceCatalogPathIndexByMeta.delete(worktreeMeta)
 }
 
 export function trackIndexedWorktreeMetaState(state: {
@@ -245,4 +250,54 @@ export function getIndexedWorktreeIdentityAliases(
   const built = buildWorktreeIdentityAliasesIndex(aliases)
   cacheByAliases.set(aliases, built)
   return built
+}
+
+type Metadata = Record<string, WorktreeMeta>
+type PathIndex<T> = WeakMap<Metadata, { platform: NodeJS.Platform; cwd: string; value: T }>
+const comparableLocalPathIndexByMeta: PathIndex<Map<string, Set<string>>> = new WeakMap()
+const localTaskFolderRootsIndexByMeta: PathIndex<TaskFolderRoots> = new WeakMap()
+const workspaceCatalogPathIndexByMeta: PathIndex<Map<string, RepoPaths>> = new WeakMap()
+const noRepos: ReadonlySet<string> = new Set()
+
+function readPathIndex<T>(
+  meta: Metadata,
+  cache: PathIndex<T>,
+  build: (meta: Metadata) => T
+): T | null {
+  if (!trackedRecords.has(meta)) {
+    return null
+  }
+  const platform = process.platform
+  const cwd = process.cwd()
+  const cached = cache.get(meta)
+  if (cached?.platform === platform && cached.cwd === cwd) {
+    return cached.value
+  }
+  const value = build(meta)
+  cache.set(meta, { platform, cwd, value })
+  return value
+}
+
+export function getIndexedWorktreeRepoIdsByComparableLocalPath(
+  meta: Metadata,
+  comparablePath: string
+): ReadonlySet<string> | null {
+  const paths = readPathIndex(meta, comparableLocalPathIndexByMeta, indexLocalPaths)
+  return paths ? (paths.get(comparablePath) ?? noRepos) : null
+}
+
+export function getIndexedLocalTaskFolderRoots(meta: Metadata): TaskFolderRoots | null {
+  return readPathIndex(meta, localTaskFolderRootsIndexByMeta, indexTaskFolderRoots)
+}
+
+export function invalidateLocalTaskFolderRootsIndex(meta: Metadata): void {
+  localTaskFolderRootsIndexByMeta.delete(meta)
+}
+
+export function getIndexedCatalogWorktreeIds(
+  meta: Metadata,
+  target: ParsedWorktreeId
+): string[] | null {
+  const repos = readPathIndex(meta, workspaceCatalogPathIndexByMeta, indexCatalogPaths)
+  return repos ? catalogMatches(repos, target) : null
 }

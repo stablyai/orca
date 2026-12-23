@@ -118,6 +118,8 @@ export type CreateWorktreeArgs = {
   approvedSetupHash?: string
   /** Earlier approvals for the repo that also match; see ApprovedSetupHashes. */
   approvedSetupHashes?: string[]
+  /** Desktop IPC only. An anchor approval never covers a linked checkout. */
+  companionSetupApprovals?: { repoId: string; sourcePath: string; hashes: string[] | 'all' }[]
   /** Per-create choice; omitted callers use the execution host's saved default. */
   setupOnly?: boolean
   sparseCheckout?: CreateSparseCheckoutRequest
@@ -201,6 +203,8 @@ export type CreateWorktreeResult = {
     startupPolicy: 'start-immediately' | 'wait-for-setup'
     state: 'running' | 'skipped' | 'not_configured' | 'spawn_failed'
     terminalHandle?: string
+    /** True when unapproved shared setup or default-tab commands were skipped for lack of host trust. */
+    unapprovedSharedSetupSkipped?: true
   }
   defaultTabs?: WorktreeDefaultTabsLaunch
   /** Setup and default-tab commands were skipped because the created branch's differ from the approved ones. */

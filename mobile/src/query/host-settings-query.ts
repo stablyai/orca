@@ -13,7 +13,7 @@ const HOST_SETTINGS_CACHE_TTL_MS = 5_000
 export type HostSettingsClient = UnvalidatedRpcRequestPort &
   Partial<Pick<RpcClient, 'getState' | 'getGeneration' | 'getLastConnectedAt'>>
 
-type Flight = { promise: Promise<RpcResponse>; version: number }
+type Flight = { promise: Promise<RpcResponse>; version: number; queuedRetry?: Promise<RpcResponse> }
 type Entry = {
   epoch: string
   version: number
@@ -96,6 +96,12 @@ function readSettings(
       : 'pendingQueued'
   if (!hasCustomOptions && entry[slot]?.version === version) {
     return entry[slot].promise
+  }
+  // A queued reader takes a fail-fast read's answer; if that read fails, its joiners share one read that may wait out a drop.
+  const failFast = entry.pendingFailFast
+  if (!hasCustomOptions && slot === 'pendingQueued' && failFast?.version === version) {
+    const retry = () => (failFast.queuedRetry ??= readSettings(client, reuseLanded, options))
+    return failFast.promise.then((reply) => (reply.ok ? reply : retry()), retry)
   }
   const promise = sendRaw(client, options).then((reply) => {
     const currentEpoch = connectedEpoch(conn)

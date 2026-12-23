@@ -96,6 +96,7 @@ function mountSession(pendingSelection: PendingSessionSelection | null) {
       closingTerminalTabsRef: { current: new Set() },
       terminalRowHandlesRef: { current: new Map() },
       selectedSessionTabIdRef: { current: null },
+      tabSwitchSeqRef: { current: 0 },
       markdownDocsRef: { current: new Map() },
       terminalDiagnosticsRef: { current: { tabsApplied: () => {} } },
       activeSessionTabTypeRef: { current: null },
