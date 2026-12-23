@@ -18,6 +18,28 @@ import { replaceLocalFileBytesIfUnchanged } from './local-disk-bytes-replace'
 import { writeLocalTextFileWithDiskPrecondition } from './local-disk-write-precondition'
 
 it.skipIf(process.platform === 'win32')(
+  'keeps a private binary replacement owner-only during the write',
+  async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'orca-binary-save-'))
+    const path = join(dir, 'private.bin')
+    try {
+      await writeFile(path, 'old', { mode: 0o600 })
+      await replaceLocalFileBytesIfUnchanged(
+        path,
+        async (temp, options) => {
+          await writeFile(temp, 'new', options)
+          expect((await lstat(temp)).mode & 0o777).toBe(0o600)
+        },
+        {}
+      )
+      expect((await lstat(path)).mode & 0o777).toBe(0o600)
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
   'recreates a deleted binary target where the kernel resolves the link, keeping the link',
   async () => {
     const dir = await mkdtemp(join(tmpdir(), 'orca-binary-save-'))

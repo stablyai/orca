@@ -1,6 +1,6 @@
 import { TextWrap } from 'lucide-react-native'
 import { memo, useContext, useMemo } from 'react'
-import { Pressable, ScrollView, Text, View } from 'react-native'
+import { Pressable, Text, View } from 'react-native'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { highlightMobileCode } from '../../../files/session-documents/mobile-file-syntax'
 import {
@@ -17,15 +17,8 @@ import {
 } from '../../code-presentation/MobileSourceCopyButton'
 import { scaledMarkdownText, stylesSheet } from '../mobile-markdown-styles'
 import { MarkdownText } from '../mobile-markdown-text'
+import { MobileMarkdownEdgeFadeScroll } from './MobileMarkdownEdgeFadeScroll'
 import { useThemedStyles } from '../../../theme/themed-styles'
-
-function countCodeLines(code: string): number {
-  let count = 1
-  for (let index = code.indexOf('\n'); index !== -1; index = code.indexOf('\n', index + 1)) {
-    count += 1
-  }
-  return count
-}
 
 export const MobileMarkdownCodeBlock = memo(function MobileMarkdownCodeBlock({
   code,
@@ -33,6 +26,7 @@ export const MobileMarkdownCodeBlock = memo(function MobileMarkdownCodeBlock({
   codeText,
   textScale,
   sourceLine,
+  fadeColor,
   streaming = false
 }: {
   code: string
@@ -42,6 +36,8 @@ export const MobileMarkdownCodeBlock = memo(function MobileMarkdownCodeBlock({
   textScale: number
   /** The fence's line in the message; with the chat row it names this block's wrap choice. */
   sourceLine?: number
+  /** The ramp's opaque ground where long lines scroll on; transparent draws no fade. */
+  fadeColor: string
   /** Defer full lowlight highlighting while an open code fence is actively streaming tokens. */
   streaming?: boolean
 }) {
@@ -59,10 +55,6 @@ export const MobileMarkdownCodeBlock = memo(function MobileMarkdownCodeBlock({
       !streaming && language ? highlightMobileCode(code, language.toLowerCase()).segments : null,
     [code, language, streaming]
   )
-  const lineNumbers = useMemo(
-    () => Array.from({ length: countCodeLines(code) }, (_, index) => index + 1).join('\n'),
-    [code]
-  )
   const metrics = [styles.codeText, codeText, scaledMarkdownText(codeText, textScale)]
   const lines = (
     <MarkdownText
@@ -75,14 +67,16 @@ export const MobileMarkdownCodeBlock = memo(function MobileMarkdownCodeBlock({
   const wrapLabel = wrapped
     ? t('components.markdownBlocks.disableLineWrap', 'Disable line wrap')
     : t('components.markdownBlocks.wrapLines', 'Wrap lines')
+  // The language, wrap and copy, as the big chat apps draw a code block: no gutter of line numbers.
   return (
     <View style={styles.codeBlock}>
       <View style={styles.codeHeader}>
         <Text numberOfLines={1} style={styles.codeLanguage}>
           {language || t('components.markdownBlocks.codeLabel', 'Code')}
         </Text>
-        <View style={styles.codeActions}>
-          {code ? (
+        {/* An open fence keeps its buttons from its first line, so the header never grows. */}
+        {code || streaming ? (
+          <View style={styles.codeActions}>
             <Pressable
               style={({ pressed }) => [paddedIconButton, pressed && pressedStyle]}
               accessibilityRole="button"
@@ -98,30 +92,19 @@ export const MobileMarkdownCodeBlock = memo(function MobileMarkdownCodeBlock({
                 />
               </View>
             </Pressable>
-          ) : null}
-          {code ? (
             <MobileSourceCopyButton
               text={code}
               padded
               accessibilityLabel={t('components.markdownBlocks.copyCode', 'Copy code')}
             />
-          ) : null}
-        </View>
-      </View>
-      <View style={[styles.codeBody, wrapped && styles.codeBodyWrapped]}>
-        {/* A separate column, so selecting or copying the code never picks up line numbers.
-            Wrapped lines would drift from it, so wrapping drops it. */}
-        {code && !wrapped ? (
-          <Text selectable={false} aria-hidden style={[metrics, styles.codeLineNumbers]}>
-            {lineNumbers}
-          </Text>
+          </View>
         ) : null}
+      </View>
+      <View style={styles.codeBody}>
         {wrapped ? (
           lines
         ) : (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-            {lines}
-          </ScrollView>
+          <MobileMarkdownEdgeFadeScroll fadeColor={fadeColor}>{lines}</MobileMarkdownEdgeFadeScroll>
         )}
       </View>
     </View>

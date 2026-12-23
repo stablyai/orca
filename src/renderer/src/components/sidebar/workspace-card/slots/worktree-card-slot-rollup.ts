@@ -10,8 +10,7 @@ import {
 } from './worktree-card-slot-summary'
 import { useMemo } from 'react'
 import { useShallow } from '@/store/shallow'
-import { useAppStore } from '@/store'
-import type { AppState } from '@/store/types'
+import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import { getIndexedWorktreesById } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
@@ -29,7 +28,9 @@ import {
 import {
   EMPTY_AGENT_ROWS,
   getSharedWorktreeAgentRowsSelector,
-  worktreeAgentProjectionInputs
+  worktreeAgentProjectionInputs,
+  lineageFields,
+  type LineageState
 } from '../activity/worktree-agent-rows-projection'
 import { selectAgentRowsUnread } from '../activity/worktree-card-agent-ack-inputs'
 import { buildSlotAgentSignals } from './worktree-card-slot-agent-signals'
@@ -42,7 +43,7 @@ import {
 } from './worktree-card-slot-targets'
 
 function worktreeForIdentity(
-  state: AppState,
+  state: LineageState,
   identity: HostScopedWorktreeKey
 ): Worktree | undefined {
   return getIndexedWorktreesById(
@@ -63,7 +64,7 @@ const ownSlots = new Map<
 >()
 
 function ownSlot(
-  state: AppState,
+  state: LineageState,
   identity: HostScopedWorktreeKey,
   fallback?: Worktree
 ): WorkspaceSlot {
@@ -126,7 +127,7 @@ function ownSlot(
 const { descendantSlots, descendantSlot } = createLineageSlotReader(ownSlot)
 
 /** What the card shows as unread: its flag, or an agent result the user hasn't read. */
-export function selectWorkspaceShowsUnread(state: AppState, worktree: Worktree): boolean {
+export function selectWorkspaceShowsUnread(state: LineageState, worktree: Worktree): boolean {
   return (
     worktree.isUnread ||
     ownSlot(state, getWorktreeHostIdentity(worktree), worktree).targets.some(
@@ -136,7 +137,7 @@ export function selectWorkspaceShowsUnread(state: AppState, worktree: Worktree):
 }
 
 export function collectLineageSlotTargets(
-  state: AppState,
+  state: LineageState,
   source: WorktreeLineageSource
 ): SlotTarget[] {
   if (isLineageRange(source)) {
@@ -149,14 +150,14 @@ export function collectLineageSlotTargets(
 }
 
 export function selectCollapsedLineageSlots(
-  state: AppState,
+  state: LineageState,
   source: WorktreeLineageSource
 ): LineageSlotRecord {
   return selectLineageSlot(state, source).record
 }
 
 function selectLineageSlot(
-  state: AppState,
+  state: LineageState,
   source: WorktreeLineageSource
 ): Pick<WorkspaceSlot, 'record' | 'latestAt'> {
   if (isLineageRange(source)) {
@@ -176,19 +177,14 @@ const EMPTY_LINEAGE_SLOT_SUMMARY: LineageSlotRecord & { latestAt: number | null 
   ...toLineageSlotRecord([]),
   latestAt: null
 })
-const SELECT_EMPTY_LINEAGE_SLOT_SUMMARY = () => EMPTY_LINEAGE_SLOT_SUMMARY
 
 function createLineageSlotSummarySelector(source: WorktreeLineageSource, collapsed: boolean) {
-  // Leaf cards have zero descendants; skip projection input array allocations on every store write.
-  if (source.length === 0) {
-    return SELECT_EMPTY_LINEAGE_SLOT_SUMMARY
-  }
   let inputs: readonly unknown[] = []
   let summary: LineageSlotRecord & { latestAt: number | null } = {
     ...toLineageSlotRecord([]),
     latestAt: null
   }
-  return (state: AppState) => {
+  return (state: LineageState) => {
     const next = worktreeAgentProjectionInputs(state)
     if (!next.every((value, index) => value === inputs[index])) {
       inputs = next
@@ -213,7 +209,12 @@ export function useLineageSlotSummary(
     () => createLineageSlotSummarySelector(source, collapsed),
     [source, collapsed]
   )
-  const summary = useAppStore(useShallow(select))
+  const summary = useAppStoreFieldsWhen(
+    source.length > 0,
+    lineageFields,
+    useShallow(select),
+    EMPTY_LINEAGE_SLOT_SUMMARY
+  )
   return useMemo(
     () => ({ exceptions: fromLineageSlotRecord(summary), latestAt: summary.latestAt }),
     [summary]
@@ -221,7 +222,7 @@ export function useLineageSlotSummary(
 }
 
 export function selectLineageLatestAt(
-  state: AppState,
+  state: LineageState,
   source: WorktreeLineageSource
 ): number | null {
   return selectLineageSlot(state, source).latestAt
