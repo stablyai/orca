@@ -1,5 +1,3 @@
-import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
-import { readGitlinkPaths } from '../../../git/worktrees/removal/worktree-submodule-repositories'
 import { runTaskFolderGit } from './task-folder-git'
 
 async function readRecursionSetting(cwd: string): Promise<string | undefined> {
@@ -25,13 +23,6 @@ async function readRecursionSetting(cwd: string): Promise<string | undefined> {
 
 export async function submodulePushMode(cwd: string): Promise<'only' | 'on-demand' | null> {
   const configured = await readRecursionSetting(cwd)
-  if (configured === 'only') {
-    return 'only'
-  }
-  if (configured !== 'on-demand') {
-    return null
-  }
-  // Git can push inactive children and skips unpopulated gitlinks without a .gitmodules entry.
-  const links = await readGitlinkPaths({ cwd, wslDistro: parseWslUncPath(cwd)?.distro })
-  return links.length ? 'on-demand' : null
+  // Git scans outgoing history, which can reference a child already removed from the index.
+  return configured === 'only' || configured === 'on-demand' ? configured : null
 }
