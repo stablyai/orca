@@ -9,6 +9,32 @@ import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
 // Map order is recency: the oldest scope is evicted past the cap, so retired scopes don't pile up.
 const lastConfirmedWslSessions = new Map<string, AiVaultSession[]>()
 
+// A newer confirmation supersedes older scans of this scope even if it was empty or later evicted.
+const activeScopes = new Map<string, { started: number; confirmed: number; pending: number }>()
+
+export function beginAiVaultWslSessionScan(scopeKey: string) {
+  const scope = activeScopes.get(scopeKey) ?? { started: 0, confirmed: 0, pending: 0 }
+  activeScopes.set(scopeKey, scope)
+  const order = ++scope.started
+  scope.pending++
+  return {
+    accept(wslConfirmed: boolean) {
+      if (order < scope.confirmed) {
+        return false
+      }
+      if (wslConfirmed) {
+        scope.confirmed = order
+      }
+      return true
+    },
+    finish() {
+      if (--scope.pending === 0) {
+        activeScopes.delete(scopeKey)
+      }
+    }
+  }
+}
+
 /** Scopes kept: the active one plus a few recently switched away from, for switching back. */
 export const AI_VAULT_WSL_CARRYOVER_SCOPE_LIMIT = 4
 

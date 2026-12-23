@@ -4,6 +4,7 @@ import {
   scanAiVaultSessionsInBackground
 } from '../scan-service/session-scanner-background'
 import {
+  beginAiVaultWslSessionScan,
   carryOverUnconfirmedWslSessions,
   resetAiVaultWslSessionCarryover
 } from './ai-vault-wsl-session-carryover'
@@ -106,73 +107,77 @@ export async function listAiVaultSessions(
       if (!scanProgress) {
         throw new Error('Local scan progress was not created.')
       }
-      const scope = await resolveAiVaultScopeRealPaths(args?.scopePaths ?? [])
-      const { roots, wslConfirmed } = await resolveLocalAiVaultScanRoots({
-        includeAntigravitySummaryReaders: true,
-        includeAntigravityIdeSessions: args?.includeAntigravityIdeSessions === true
-      })
-      const scanProgressWithAliases: LocalAiVaultScanProgressHandle = {
-        ...scanProgress,
-        partialSessions: (sessions) => {
-          const aliased = attachAiVaultScopeCwdAliases(
-            { sessions, issues: [], scannedAt: '' },
-            scope
-          ).sessions
-          scanProgress.partialSessions?.(aliased)
-        }
-      }
-      const scanned = await scanAiVaultSessionsInBackground(
-        {
-          includeAntigravityIdeSessions: args?.includeAntigravityIdeSessions,
-          limit: args?.limit,
-          unlimited: args?.unlimited,
-          scopePaths: args?.scopePaths ? scope.scanScopePaths : undefined,
-          scopeOnly: args?.scopeOnly,
-          ...roots,
-          // Listing only: search has no conversation to index in these sessions.
-          cursorAcpSessions: cursorChatAcpSessions()
-        },
-        scanSignal,
-        scanProgressWithAliases
-      )
-      // A superseded scan can still read its scope's fallback, but cannot update either cache.
-      const canWrite =
-        !scanSignal.aborted &&
-        startGeneration === cacheGeneration &&
-        startForcedRefresh === forcedRefreshEpoch
-      const result = carryOverUnconfirmedWslSessions(
-        key,
-        { ...attachAiVaultScopeCwdAliases(scanned, scope), scanId },
-        { wslConfirmed, canWrite }
-      )
-      const preparingWslReader =
-        result.wslReaderPreparing === true ||
-        result.issues.some((issue) => issue.messageCode === 'openCodeWslReaderPreparing')
-      if (canWrite) {
-        const current = cachedLists.get(key)
-        if (
-          args?.force === true ||
-          !current ||
-          current.expiresAt <= Date.now() ||
-          !aiVaultCachedDepthServes(current.depth, depth, args?.scopePaths)
-        ) {
-          // A forced refresh supersedes every list: an older one for another scope (the
-          // scope-only view a full list also serves) must not be served after it.
-          if (args?.force === true) {
-            forgetAllCachedLists()
-            forcedRefreshEpoch++
-          }
-          if (!preparingWslReader) {
-            rememberCachedList({
-              key,
-              depth,
-              result,
-              expiresAt: Date.now() + AI_VAULT_CACHE_TTL_MS
-            })
+      const wslScan = beginAiVaultWslSessionScan(key)
+      try {
+        const scope = await resolveAiVaultScopeRealPaths(args?.scopePaths ?? [])
+        const { roots, wslConfirmed } = await resolveLocalAiVaultScanRoots({
+          includeAntigravitySummaryReaders: true,
+          includeAntigravityIdeSessions: args?.includeAntigravityIdeSessions === true
+        })
+        const scanProgressWithAliases: LocalAiVaultScanProgressHandle = {
+          ...scanProgress,
+          partialSessions: (sessions) => {
+            const aliased = attachAiVaultScopeCwdAliases(
+              { sessions, issues: [], scannedAt: '' },
+              scope
+            ).sessions
+            scanProgress.partialSessions?.(aliased)
           }
         }
+        const scanned = await scanAiVaultSessionsInBackground(
+          {
+            includeAntigravityIdeSessions: args?.includeAntigravityIdeSessions,
+            limit: args?.limit,
+            unlimited: args?.unlimited,
+            scopePaths: args?.scopePaths ? scope.scanScopePaths : undefined,
+            scopeOnly: args?.scopeOnly,
+            ...roots,
+            // Listing only: search has no conversation to index in these sessions.
+            cursorAcpSessions: cursorChatAcpSessions()
+          },
+          scanSignal,
+          scanProgressWithAliases
+        )
+        const scopeIsCurrent =
+          !scanSignal.aborted && startGeneration === cacheGeneration && wslScan.accept(wslConfirmed)
+        // Only confirmed WSL rows survive a concurrent refresh of another scope.
+        const canCacheList = scopeIsCurrent && startForcedRefresh === forcedRefreshEpoch
+        const result = carryOverUnconfirmedWslSessions(
+          key,
+          { ...attachAiVaultScopeCwdAliases(scanned, scope), scanId },
+          { wslConfirmed, canWrite: wslConfirmed ? scopeIsCurrent : canCacheList }
+        )
+        const preparingWslReader =
+          result.wslReaderPreparing === true ||
+          result.issues.some((issue) => issue.messageCode === 'openCodeWslReaderPreparing')
+        if (canCacheList) {
+          const current = cachedLists.get(key)
+          if (
+            args?.force === true ||
+            !current ||
+            current.expiresAt <= Date.now() ||
+            !aiVaultCachedDepthServes(current.depth, depth, args?.scopePaths)
+          ) {
+            // A forced refresh supersedes every list: an older one for another scope (the
+            // scope-only view a full list also serves) must not be served after it.
+            if (args?.force === true) {
+              forgetAllCachedLists()
+              forcedRefreshEpoch++
+            }
+            if (!preparingWslReader) {
+              rememberCachedList({
+                key,
+                depth,
+                result,
+                expiresAt: Date.now() + AI_VAULT_CACHE_TTL_MS
+              })
+            }
+          }
+        }
+        return result
+      } finally {
+        wslScan.finish()
       }
-      return result
     }
   })
 }
