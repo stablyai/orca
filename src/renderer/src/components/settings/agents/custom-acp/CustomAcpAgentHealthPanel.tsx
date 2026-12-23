@@ -18,7 +18,7 @@ const CHECK_TIMEOUT_MS = 3 * 60_000
 // The host waits up to five minutes for sign-in, plus a minute each to start and open a session.
 const SIGN_IN_TIMEOUT_MS = 8 * 60_000
 
-type Busy = { kind: 'check' } | { kind: 'signIn'; methodId: string } | null
+type Busy = { kind: 'check' } | { kind: 'signIn'; methodId: string; checkedAt: number } | null
 
 async function runHealth(
   target: RuntimeClientTarget,
@@ -38,7 +38,7 @@ async function runHealth(
           : await callRuntimeRpc<CustomAcpAgentHealth>(
               target,
               'customAcpAgent.signIn',
-              { agent, methodId: busy.methodId },
+              { agent, methodId: busy.methodId, checkedAt: busy.checkedAt },
               { timeoutMs: SIGN_IN_TIMEOUT_MS }
             )
     }
@@ -172,7 +172,7 @@ export function CustomAcpAgentHealthPanel({
           ) : null}
         </div>
       ) : null}
-      {signInMethods.length > 0 && health?.auth !== 'signed-in' ? (
+      {health && signInMethods.length > 0 && health.auth !== 'signed-in' ? (
         <div className="space-y-1.5 pt-1">
           <p className="text-xs text-muted-foreground">
             {t(
@@ -185,7 +185,9 @@ export function CustomAcpAgentHealthPanel({
               key={method.id}
               method={method}
               busy={busy}
-              onSignIn={() => void run({ kind: 'signIn', methodId: method.id })}
+              onSignIn={() =>
+                void run({ kind: 'signIn', methodId: method.id, checkedAt: health.checkedAt })
+              }
             />
           ))}
         </div>

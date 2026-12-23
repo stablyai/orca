@@ -36,11 +36,15 @@ const ANSWER_MS = 60_000
 // Sign-in may wait on a person finishing it in a browser.
 const SIGN_IN_MS = 5 * 60_000
 
-const lastHealth = new Map<CustomAcpAgentId, CustomAcpAgentHealth>()
+// Each result keeps the launch it checked, so a sign-in chosen from it runs only on that launch.
+const lastHealth = new Map<CustomAcpAgentId, { health: CustomAcpAgentHealth; launch: string }>()
 
 export function lastCustomAcpAgentHealth(agent: CustomAcpAgentId): CustomAcpAgentHealth | null {
-  return lastHealth.get(agent) ?? null
+  return lastHealth.get(agent)?.health ?? null
 }
+
+/** The sign-in a person picked from the check at `checkedAt`. */
+export type CustomAcpSignInChoice = { methodId: string; checkedAt: number }
 
 /** The sign-in as this host's terminal runs it: PowerShell on Windows, a POSIX shell elsewhere. */
 function terminalCommandLine(command: string, args: string[], env: Record<string, string>): string {
@@ -95,7 +99,7 @@ function errorText(error: unknown): string {
 export async function checkCustomAcpAgent(
   agentId: CustomAcpAgentId,
   settings: LaunchEnvironmentSettings & { customAcpAgents?: unknown },
-  signIn?: string
+  signIn?: CustomAcpSignInChoice
 ): Promise<CustomAcpAgentHealth> {
   const agent = normalizeCustomAcpAgents(settings.customAcpAgents).find(({ id }) => id === agentId)
   if (!agent) {
@@ -116,7 +120,7 @@ async function checkEntered(
   settings: LaunchEnvironmentSettings,
   gate: AcpLaunchGate,
   stopped: AbortSignal,
-  signIn: string | undefined
+  signIn: CustomAcpSignInChoice | undefined
 ): Promise<CustomAcpAgentHealth> {
   const agentId = agent.id
   const health: CustomAcpAgentHealth = {
@@ -127,9 +131,10 @@ async function checkEntered(
     authMethods: [],
     auth: 'unknown'
   }
+  let launchKey = ''
   const failed = (error: unknown): CustomAcpAgentHealth => {
     health.error = errorText(error)
-    lastHealth.set(agentId, health)
+    lastHealth.set(agentId, { health, launch: launchKey })
     return health
   }
   let env: Record<string, string>
@@ -147,6 +152,12 @@ async function checkEntered(
     })
   } catch (error) {
     return failed(error)
+  }
+  launchKey = JSON.stringify([launch.command, launch.prefixArgs, agent.args, agent.env])
+  const shown = signIn && lastHealth.get(agentId)
+  if (signIn && (shown?.health.checkedAt !== signIn.checkedAt || shown.launch !== launchKey)) {
+    // Not recorded as a failure: the check the person saw stays the one shown.
+    throw new Error('The agent changed since its sign-ins were shown. Check it again.')
   }
   let cwd: string | undefined
   let connection: ReturnType<typeof createAcpAgentConnection>
@@ -188,10 +199,10 @@ async function checkEntered(
     health.authMethods = (initialized.authMethods ?? []).map((method) => authMethod(method, launch))
     if (signIn) {
       // The agent may have been changed since its sign-ins were shown; only one it offers now runs.
-      if (!health.authMethods.some(({ id }) => id === signIn)) {
+      if (!health.authMethods.some(({ id }) => id === signIn.methodId)) {
         throw new Error('The agent no longer offers that sign-in. Check it again.')
       }
-      await answered(connection.authenticate(signIn), SIGN_IN_MS)
+      await answered(connection.authenticate(signIn.methodId), SIGN_IN_MS)
     }
     await answered(connection.start({ cwd, mcpServers: [] }), ANSWER_MS)
     health.auth = 'signed-in'
@@ -202,13 +213,13 @@ async function checkEntered(
       health.error = errorText(error)
     }
   } finally {
-    // The folder goes once the agent is gone, so a slow exit never holds it open on Windows.
+    // The folder goes only once the agent is gone; an unconfirmed close leaves it to a live process.
     void connection
       .close()
       .catch(() => false)
-      .then(() => removeTree(cwd))
+      .then((gone) => (gone ? removeTree(cwd) : undefined))
       .catch(() => undefined)
   }
-  lastHealth.set(agentId, health)
+  lastHealth.set(agentId, { health, launch: launchKey })
   return health
 }

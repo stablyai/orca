@@ -16,6 +16,8 @@ export const CustomAcpAgentCheckParams = lazyZodSchema(() =>
 export const CustomAcpAgentSignInParams = lazyZodSchema(() =>
   z.strictObject({
     agent: z.custom<CustomAcpAgentId>(isCustomAcpAgentId),
-    methodId: z.string().min(1).max(256)
+    methodId: z.string().min(1).max(256),
+    /** The check the sign-in was picked from; the host refuses it if the agent changed since. */
+    checkedAt: z.number().int().nonnegative()
   })
 )
