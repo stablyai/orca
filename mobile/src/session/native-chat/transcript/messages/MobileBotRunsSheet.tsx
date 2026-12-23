@@ -1,0 +1,291 @@
+// One automation's runs from a gap in the chat, newest first and grouped by day, in a sheet that
+// scrolls. A run opens its result on a page inside the sheet; runs that didn't finish can be shown alone.
+import { useState } from 'react'
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { ChevronRight, CircleAlert, CircleCheck } from 'lucide-react-native'
+import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import type { AutomationResultNote } from '../../../../../../src/shared/bots/bot-automation-result-note'
+import { nativeChatBotUpdateLine } from '../../../../../../src/shared/native-chat/transcript/bot-chat/native-chat-bot-update-line'
+import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
+import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
+import { MobileSegmentedControl } from '../../../../components/controls/MobileSegmentedControl'
+import { intlLocaleFor } from '../../../../i18n/ui-intl-locale'
+import type { Translate } from '../../../../i18n/mobile-i18n'
+import { useMobileTranslation, useMobileUiLocale } from '../../../../i18n/use-mobile-translation'
+import { pressedStyle, radii, spacing, type } from '../../../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
+import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { MobileNativeChatSheetLinks } from '../message-actions/MobileNativeChatSheetLinks'
+import { mobileNativeChatFirstLine } from '../kit/mobile-native-chat-first-line'
+import { MobileAutomationResultDetails } from '../MobileNativeChatAutomationResultRow'
+import type { MobileBotUpdateGroup } from '../projection/mobile-bot-update-groups'
+import { mobileBotAutomationResult } from '../projection/mobile-bot-update-summary'
+import { useMobileNativeChatMessageTimeLabel } from './MobileNativeChatMessageTime'
+
+type Run = { row: NativeChatMessage; result: AutomationResultNote | null; at: number }
+type Filter = 'all' | 'unfinished'
+
+const DAY_MS = 86_400_000
+
+function startOfDay(at: number): number {
+  const date = new Date(at)
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()
+}
+
+function dayLabel(day: number, locale: string, t: Translate): string {
+  const today = startOfDay(Date.now())
+  if (day === today) {
+    return t('components.native-chat.botRuns.today', 'Today')
+  }
+  if (day === today - DAY_MS) {
+    return t('components.native-chat.botRuns.yesterday', 'Yesterday')
+  }
+  return new Intl.DateTimeFormat(locale, {
+    weekday: 'long',
+    month: 'short',
+    day: 'numeric'
+  }).format(day)
+}
+
+function byDay(runs: readonly Run[]): { day: number; runs: Run[] }[] {
+  const days: { day: number; runs: Run[] }[] = []
+  for (const run of runs) {
+    const day = startOfDay(run.at)
+    const last = days.at(-1)
+    if (last?.day === day) {
+      last.runs.push(run)
+    } else {
+      days.push({ day, runs: [run] })
+    }
+  }
+  return days
+}
+
+function RunRow({
+  run,
+  first,
+  clock,
+  onOpen,
+  fontScale
+}: {
+  run: Run
+  first: boolean
+  clock: Intl.DateTimeFormat
+  onOpen: (result: AutomationResultNote) => void
+  fontScale: number
+}) {
+  const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
+  const t = useMobileTranslation()
+  const unfinished = run.result?.outcome === 'couldNotFinish'
+  const said = run.result
+    ? mobileNativeChatFirstLine(run.result.result)
+    : nativeChatBotUpdateLine(run.row, t).line
+  const Icon = unfinished ? CircleAlert : CircleCheck
+  const result = run.result
+  // One shape for every run: when it ran, then what it did, so the list scans down its times.
+  return (
+    <Pressable
+      accessibilityRole={result ? 'button' : undefined}
+      disabled={!result}
+      onPress={result ? () => onOpen(result) : undefined}
+      style={({ pressed }) => [styles.run, pressed && result && pressedStyle]}
+    >
+      {first ? null : <View style={styles.separator} />}
+      <Icon
+        size={20 * fontScale}
+        strokeWidth={2}
+        color={unfinished ? colors.statusAmber : colors.statusGreen}
+      />
+      <View style={styles.words}>
+        <Text numberOfLines={1} style={[styles.time, scaled(type.rowTitle, fontScale)]}>
+          {clock.format(run.at)}
+        </Text>
+        <Text numberOfLines={1} style={[styles.said, scaled(type.rowSubtitle, fontScale)]}>
+          {unfinished ? (
+            <Text style={styles.unfinished}>
+              {t('components.native-chat.botRuns.didNotFinish', 'Didn’t finish')}
+            </Text>
+          ) : null}
+          {unfinished && said ? ' · ' : null}
+          {said || (unfinished ? null : t('components.native-chat.botRuns.finished', 'Finished'))}
+        </Text>
+      </View>
+      {result ? (
+        <ChevronRight size={14 * fontScale} strokeWidth={2} color={colors.textMuted} />
+      ) : null}
+    </Pressable>
+  )
+}
+
+function scaled(role: { fontSize: number; lineHeight: number }, fontScale: number) {
+  return { fontSize: role.fontSize * fontScale, lineHeight: role.lineHeight * fontScale }
+}
+
+export function MobileBotRunsSheet({
+  group,
+  name,
+  onClose,
+  fontScale
+}: {
+  group: MobileBotUpdateGroup
+  name: string
+  onClose: () => void
+  fontScale: number
+}) {
+  const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
+  const t = useMobileTranslation()
+  const locale = intlLocaleFor(useMobileUiLocale())
+  const [visible, setVisible] = useState(true)
+  const [filter, setFilter] = useState<Filter>('all')
+  const [opened, setOpened] = useState<AutomationResultNote | null>(null)
+  // The list keeps the height it opened at, so the filter never jumps the sheet.
+  const [listHeight, setListHeight] = useState(0)
+  const since = useMobileNativeChatMessageTimeLabel(group.updates[0]?.timestamp, true)
+  const openedTime = useMobileNativeChatMessageTimeLabel(opened?.at, false)
+  const runs: Run[] = group.updates.toReversed().map((row) => {
+    const result = mobileBotAutomationResult(row)
+    return { row, result, at: result?.at ?? row.timestamp ?? 0 }
+  })
+  const unfinished = runs.filter((run) => run.result?.outcome === 'couldNotFinish').length
+  const shown =
+    filter === 'unfinished' ? runs.filter((run) => run.result?.outcome === 'couldNotFinish') : runs
+  const clock = new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' })
+  const close = () => setVisible(false)
+  return (
+    <MobileNativeChatSheetLinks onClose={close}>
+      <BottomDrawer visible={visible} onClose={close} onAfterClose={onClose}>
+        {opened ? (
+          <>
+            <SheetHeader
+              title={name}
+              subtitle={openedTime?.short}
+              onBack={{
+                label: t('components.native-chat.botRuns.runs', 'Runs'),
+                onPress: () => setOpened(null)
+              }}
+              onClose={close}
+            />
+            <ScrollView
+              style={styles.scroll}
+              contentContainerStyle={styles.page}
+              showsVerticalScrollIndicator={false}
+            >
+              <MobileAutomationResultDetails note={opened} fontScale={fontScale} />
+            </ScrollView>
+          </>
+        ) : (
+          <>
+            <SheetHeader
+              title={name}
+              subtitle={t('components.native-chat.botRuns.since', '{{count}} runs since {{time}}', {
+                count: runs.length,
+                time: since?.short ?? ''
+              })}
+              onClose={close}
+            />
+            {unfinished > 0 ? (
+              <MobileSegmentedControl<Filter>
+                segments={[
+                  { value: 'all', label: t('components.native-chat.botRuns.all', 'All') },
+                  {
+                    value: 'unfinished',
+                    label: t('components.native-chat.botRuns.didNotFinish', 'Didn’t finish'),
+                    trailing: (
+                      <Text style={[type.buttonCompact, { color: colors.statusAmberText }]}>
+                        {unfinished}
+                      </Text>
+                    )
+                  }
+                ]}
+                selected={filter}
+                onSelect={setFilter}
+                onSheet
+                fill
+                style={styles.filter}
+              />
+            ) : null}
+            <ScrollView
+              style={[styles.scroll, { minHeight: listHeight }]}
+              contentContainerStyle={styles.list}
+              showsVerticalScrollIndicator={false}
+              onLayout={(event) => {
+                const height = event.nativeEvent.layout.height
+                if (listHeight === 0 && height > 0) {
+                  setListHeight(height)
+                }
+              }}
+            >
+              {byDay(shown).map(({ day, runs: dayRuns }) => (
+                <View key={day}>
+                  <View style={styles.day}>
+                    <Text style={[styles.dayLabel, type.sectionHeader]}>
+                      {dayLabel(day, locale, t)}
+                    </Text>
+                    <Text style={[styles.dayCount, type.sectionHeader]}>
+                      {t('components.native-chat.botRuns.count', '{{count}} runs', {
+                        count: dayRuns.length,
+                        defaultValue_one: '{{count}} run'
+                      })}
+                    </Text>
+                  </View>
+                  <View style={styles.group}>
+                    {dayRuns.map((run, index) => (
+                      <RunRow
+                        key={run.row.id}
+                        run={run}
+                        first={index === 0}
+                        clock={clock}
+                        onOpen={setOpened}
+                        fontScale={fontScale}
+                      />
+                    ))}
+                  </View>
+                </View>
+              ))}
+            </ScrollView>
+          </>
+        )}
+      </BottomDrawer>
+    </MobileNativeChatSheetLinks>
+  )
+}
+
+// The drawer already sets the 16 pt edge: groups sit on it, headers and text 16 inside.
+const stylesSheet = themedStyleSheet((colors) => ({
+  scroll: { maxHeight: 560 },
+  filter: { marginTop: spacing.sm },
+  list: { paddingBottom: spacing.lg },
+  page: { paddingBottom: spacing.lg, gap: spacing.sm },
+  day: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingTop: spacing.lgx,
+    paddingBottom: spacing.sm,
+    paddingHorizontal: spacing.lg
+  },
+  dayLabel: { color: colors.textSecondary },
+  dayCount: { color: colors.textMuted, fontWeight: '400' },
+  group: { backgroundColor: colors.sheetGroup, borderRadius: radii.surface, overflow: 'hidden' },
+  run: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    minHeight: 60,
+    paddingVertical: 10,
+    paddingHorizontal: spacing.lg
+  },
+  separator: {
+    position: 'absolute',
+    top: 0,
+    left: spacing.lg + 20 + spacing.md,
+    right: 0,
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: colors.separator
+  },
+  words: { flex: 1, minWidth: 0 },
+  time: { color: colors.textPrimary, fontVariant: ['tabular-nums'] },
+  said: { color: colors.textSecondary },
+  unfinished: { color: colors.statusAmberText }
+}))
