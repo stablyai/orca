@@ -6,8 +6,8 @@ import {
   type AgentSessionQueuedMessage
 } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import { journalDomainAdmittedPersonal } from '../../agent-session-journal/queued-messages/queued-message-table'
+import { queueBatchRevision } from '../../agent-session-journal/queued-messages/queue-batch-revision'
 import {
-  queueBatchRevision,
   queuePauseHolding,
   type DerivedQueuePause
 } from '../../agent-session-journal/queued-messages/queued-message-pause'

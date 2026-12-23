@@ -1,4 +1,6 @@
-import type { ProviderViewProjectionModel } from '../project-board/use-mobile-tasks-provider-view-projection'
+import { useMemo, useState } from 'react'
+import type { TaskItem, TaskListEntry } from '../mobile-tasks-project-workspace-types'
+import type { TaskWorkspacesModel } from '../task-workspaces/use-task-workspaces'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useThemedStyles } from '../../theme/themed-styles'
@@ -8,10 +10,101 @@ import {
 } from '../../components/composer-input/composer-input-styles'
 import { stylesSheet } from '../mobile-tasks-legacy-styles'
 import { classifyConnection } from '../../transport/connection/connection-health'
-import { providerEmptyLabel } from '../task-list/mobile-task-view-options'
-import { getTaskPresetQuery } from '../../../../src/shared/work-items/task-preset-query'
+import { taskProject } from '../repositories/mobile-tasks-repository-presentation'
+import {
+  itemEntries,
+  mergeWithGitHub,
+  missingKeptOtherEntries,
+  newestFirst,
+  otherSourceItems,
+  projectEntries
+} from '../task-list/task-entries'
+import { taskBaseQuery } from '../task-list/task-view'
+import { tasksEmptyLabel } from '../task-list/mobile-task-view-options'
 
-export function useMobileTasksConnectionPresentation(model: ProviderViewProjectionModel) {
+const EMPTY_ENTRIES: TaskListEntry[] = []
+const EMPTY_ITEMS: TaskItem[] = []
+const EMPTY_KEYS: ReadonlySet<string> = new Set()
+const EMPTY_SOURCE_ERRORS: TaskWorkspacesModel['githubSourceErrors'] = []
+const EMPTY_SOURCE_FALLBACKS: TaskWorkspacesModel['githubSourceFallbacks'] = []
+
+type GithubListSyncState = {
+  key: string
+  stalePages: TaskWorkspacesModel['githubPages'] | null
+}
+
+type KeptPendingOtherRowsState = {
+  key: string
+  keys: ReadonlySet<string>
+}
+
+function nextKeptPendingOtherRowsState(
+  current: KeptPendingOtherRowsState,
+  listKey: string,
+  trackedPendingItems: readonly TaskItem[]
+): KeptPendingOtherRowsState | null {
+  if (listKey === '') {
+    return current.key !== '' || current.keys.size > 0 ? { key: '', keys: EMPTY_KEYS } : null
+  }
+  if (trackedPendingItems.length === 0) {
+    return current.key !== listKey && current.keys.size > 0
+      ? { key: listKey, keys: EMPTY_KEYS }
+      : null
+  }
+  if (current.key !== listKey) {
+    return { key: listKey, keys: new Set(trackedPendingItems.map((item) => item.key)) }
+  }
+  let missing = false
+  for (const item of trackedPendingItems) {
+    if (!current.keys.has(item.key)) {
+      missing = true
+      break
+    }
+  }
+  if (!missing) {
+    return null
+  }
+  const keys = new Set(current.keys)
+  for (const item of trackedPendingItems) {
+    keys.add(item.key)
+  }
+  return { key: listKey, keys }
+}
+
+function nextGithubListSyncState(
+  current: GithubListSyncState,
+  canLoadGitHub: boolean,
+  loading: boolean,
+  githubListKey: string,
+  currentGithubPages: TaskWorkspacesModel['githubPages'] | null
+): GithubListSyncState | null {
+  if (!canLoadGitHub || githubListKey === '') {
+    if (currentGithubPages === null && (current.key !== '' || current.stalePages !== null)) {
+      return { key: '', stalePages: null }
+    }
+    return null
+  }
+  if (currentGithubPages === null) {
+    return current.key === githubListKey && current.stalePages === null
+      ? null
+      : { key: githubListKey, stalePages: null }
+  }
+  if (current.key === '') {
+    return loading ? null : { key: githubListKey, stalePages: null }
+  }
+  if (current.key === githubListKey) {
+    return current.stalePages === null ? null : { key: githubListKey, stalePages: null }
+  }
+  if (current.stalePages === null) {
+    return { key: current.key, stalePages: currentGithubPages }
+  }
+  if (!loading && current.stalePages !== currentGithubPages) {
+    return { key: githubListKey, stalePages: null }
+  }
+  return null
+}
+
+export function useMobileTasksConnectionPresentation(model: TaskWorkspacesModel) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -20,14 +113,16 @@ export function useMobileTasksConnectionPresentation(model: ProviderViewProjecti
   const {
     appliedGithubProjectSearch,
     connState,
+    githubKind,
     githubMode,
-    githubPreset,
     githubProjectSearch,
     lastConnectedAt,
     provider,
     query,
     reconnectAttempts,
-    relayRecovery
+    relayRecovery,
+    taskState,
+    tasksView
   } = model
   const headerVerdict = classifyConnection(
     {
@@ -39,29 +134,165 @@ export function useMobileTasksConnectionPresentation(model: ProviderViewProjecti
     t
   )
   const isGithubProjectSearch = provider === 'github' && githubMode === 'project'
-  // GitHub's preset text is a filter, not a search, so only a changed query counts as one.
+  // What the tab lists by itself is a filter, not a search, so only words added to it count as one.
+  const baseQuery = provider === 'github' ? taskBaseQuery(githubKind, taskState) : ''
   const hasSearch = isGithubProjectSearch
     ? githubProjectSearch.length > 0 || (appliedGithubProjectSearch?.length ?? 0) > 0
-    : provider === 'github'
-      ? query.trim() !== getTaskPresetQuery(githubPreset).trim()
-      : query.trim().length > 0
+    : query.trim() !== baseQuery
   const emptyLabel =
     connState !== 'connected'
       ? t('tasks.connectionPresentation.connectToHost', 'Connect to a host to load tasks')
       : hasSearch
         ? t('tasks.connectionPresentation.noMatchingTasks', 'No matching tasks')
-        : providerEmptyLabel(t, provider)
-  // Until the first read settles, an empty list is unread, not empty: keep the spinner up.
-  const loading =
-    model.loading || (connState === 'connected' && !model.taskListSettled && !model.error)
+        : tasksEmptyLabel(t, tasksView, taskState)
+  const canLoadGitHub =
+    connState === 'connected' &&
+    model.tasksSupported &&
+    model.taskStateHydrated &&
+    model.client !== null
+  const githubListKey =
+    tasksView !== 'for-you' && tasksView !== 'board' && model.listsGitHub
+      ? JSON.stringify([
+          model.hostId,
+          githubKind,
+          model.appliedQuery,
+          [...model.selectedRepoIds].sort()
+        ])
+      : ''
+  // Remember which filter owns model.githubPages; snapshot stale pages only when the filter changes
+  // so same-filter page loads, refreshes, and saved paints do not trigger extra renders.
+  const currentGithubPages = model.githubPages.length > 0 ? model.githubPages : null
+  const [githubListSync, setGithubListSync] = useState<GithubListSyncState>(() => ({
+    key: canLoadGitHub ? githubListKey : '',
+    stalePages: null
+  }))
+  const nextGithubListSync = nextGithubListSyncState(
+    githubListSync,
+    canLoadGitHub,
+    model.loading,
+    githubListKey,
+    currentGithubPages
+  )
+  if (nextGithubListSync !== null) {
+    setGithubListSync(nextGithubListSync)
+  }
+  const staleGithubItems =
+    canLoadGitHub &&
+    githubListKey !== '' &&
+    currentGithubPages !== null &&
+    githubListSync.key !== '' &&
+    githubListSync.key !== githubListKey &&
+    (githubListSync.stalePages === null || githubListSync.stalePages === currentGithubPages)
+  const githubListPending =
+    connState === 'connected' &&
+    tasksView !== 'for-you' &&
+    tasksView !== 'board' &&
+    model.listsGitHub &&
+    (model.loading || (canLoadGitHub && !model.taskListSettled && !model.error) || staleGithubItems)
+  const isMixedList = tasksView === 'issues' || tasksView === 'prs'
+  const keptOtherRowsKey = isMixedList ? githubListKey : ''
+  const otherItems = useMemo<readonly TaskItem[]>(
+    () => (isMixedList ? otherSourceItems(model.streamRows, tasksView, taskState) : EMPTY_ITEMS),
+    [isMixedList, model.streamRows, taskState, tasksView]
+  )
+  const pendingNewestOtherItems = useMemo<readonly TaskItem[]>(() => {
+    if (!githubListPending || !isMixedList || model.taskSort === 'repository') {
+      return EMPTY_ITEMS
+    }
+    return otherItems.length === 0 ? EMPTY_ITEMS : mergeWithGitHub([], otherItems, false)
+  }, [githubListPending, isMixedList, model.taskSort, otherItems])
+  // Remember non-GitHub rows shown while GitHub loads under Newest sort so its date watermark does not hide them.
+  const trackedPendingItems = model.taskSort === 'updated' ? pendingNewestOtherItems : EMPTY_ITEMS
+  const [keptPendingOthers, setKeptPendingOthers] = useState<KeptPendingOtherRowsState>(() =>
+    keptOtherRowsKey !== '' && trackedPendingItems.length > 0
+      ? { key: keptOtherRowsKey, keys: new Set(trackedPendingItems.map((item) => item.key)) }
+      : { key: keptOtherRowsKey, keys: EMPTY_KEYS }
+  )
+  const nextKeptPendingOthers = nextKeptPendingOtherRowsState(
+    keptPendingOthers,
+    keptOtherRowsKey,
+    trackedPendingItems
+  )
+  if (nextKeptPendingOthers !== null) {
+    setKeptPendingOthers(nextKeptPendingOthers)
+  }
+  const activeKeptPendingOthers = nextKeptPendingOthers ?? keptPendingOthers
+  const keptOtherKeys =
+    keptOtherRowsKey !== '' && activeKeptPendingOthers.key === keptOtherRowsKey
+      ? activeKeptPendingOthers.keys
+      : EMPTY_KEYS
+  // While GitHub's read for this filter is pending, project only ready stream rows so stale GitHub rows never leak.
+  const steadyBaseEntries = useMemo<TaskListEntry[]>(() => {
+    if (!githubListPending || !isMixedList) {
+      return model.displayedEntries
+    }
+    if (otherItems.length === 0) {
+      return EMPTY_ENTRIES
+    }
+    if (model.taskSort === 'repository') {
+      return projectEntries(newestFirst(otherItems), (item) => taskProject(item, model.reposById))
+    }
+    return pendingNewestOtherItems.length === 0
+      ? EMPTY_ENTRIES
+      : itemEntries(pendingNewestOtherItems)
+  }, [
+    githubListPending,
+    isMixedList,
+    model.displayedEntries,
+    model.reposById,
+    model.taskSort,
+    otherItems,
+    pendingNewestOtherItems
+  ])
+  const keptOtherEntries = useMemo<TaskListEntry[]>(() => {
+    if (
+      githubListPending ||
+      !isMixedList ||
+      model.taskSort !== 'updated' ||
+      !model.githubHasMorePages ||
+      keptOtherKeys.size === 0
+    ) {
+      return EMPTY_ENTRIES
+    }
+    const missing = missingKeptOtherEntries(steadyBaseEntries, otherItems, keptOtherKeys)
+    return missing.length === 0 ? EMPTY_ENTRIES : missing
+  }, [
+    githubListPending,
+    isMixedList,
+    keptOtherKeys,
+    model.githubHasMorePages,
+    model.taskSort,
+    otherItems,
+    steadyBaseEntries
+  ])
+  const displayedEntries = useMemo<TaskListEntry[]>(
+    () =>
+      keptOtherEntries.length === 0
+        ? steadyBaseEntries
+        : [...steadyBaseEntries, ...keptOtherEntries],
+    [keptOtherEntries, steadyBaseEntries]
+  )
+  // Until a source has rows to show (or every source settles), an empty list is unread, not empty: keep the spinner up.
+  const listed = tasksView === 'board' ? model.items.length : displayedEntries.length
+  const error = model.error || model.streamNotice
+  const pendingRead =
+    tasksView === 'board'
+      ? model.loading || (connState === 'connected' && !model.taskListSettled && !error)
+      : githubListPending ||
+        (connState === 'connected' && !model.taskListSettled && !model.error) ||
+        (connState === 'connected' && !model.streamsSettled)
+  const loading = tasksView === 'board' ? pendingRead : listed === 0 && pendingRead
+  const revalidating =
+    model.revalidating ||
+    (tasksView !== 'board' && listed > 0 && (githubListPending || model.streamsReading))
   // Before Tasks is ready (connecting, offline, or waiting on its first read), the last list stays up, read-only.
   // A failed first read on a live connection shows its error and Retry instead.
   const showsKeptRows =
     !model.tasksSupported &&
     !model.tasksUnsupported &&
     !isGithubProjectSearch &&
-    !(connState === 'connected' && model.error) &&
-    model.items.length > 0
+    !(connState === 'connected' && error) &&
+    listed > 0
   return {
     ...model,
     colors,
@@ -70,10 +301,20 @@ export function useMobileTasksConnectionPresentation(model: ProviderViewProjecti
     styles,
     t,
     headerVerdict,
+    baseQuery,
+    displayedEntries,
+    keptOtherEntries,
+    steadyBaseEntries,
     emptyLabel,
+    error,
+    githubCanRetryPage: !githubListPending && model.githubCanRetryPage,
+    githubCanShowPagination: !githubListPending && model.githubCanShowPagination,
+    githubSourceErrors: githubListPending ? EMPTY_SOURCE_ERRORS : model.githubSourceErrors,
+    githubSourceFallbacks: githubListPending ? EMPTY_SOURCE_FALLBACKS : model.githubSourceFallbacks,
     hasSearch,
     isGithubProjectSearch,
     loading,
+    revalidating,
     showsKeptRows
   }
 }

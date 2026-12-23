@@ -105,6 +105,7 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
       }),
       assertQueuedMessageAllowed: (sessionId: string, messageId: string) =>
         this.assertStructuredQueuedMessageAllowed(sessionId, messageId),
+      restartContinued: () => this.structuredAgentSessionLaunchContinuation.done,
       onMessageAdmitted: (message: AdmittedMessage) => this.onChatMessageAdmitted(message),
       onPermissionPicked: (sessionId: string, callerKey: string) =>
         noteBotPermissionPicked(this.bots, sessionId, callerKey, (id) =>
@@ -125,6 +126,8 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
         )
     }
   }
+
+  abstract readonly structuredAgentSessionLaunchContinuation: { done: Promise<unknown> }
 
   abstract onChatMessageAdmitted(message: AdmittedMessage): void
 

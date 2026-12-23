@@ -17,7 +17,8 @@ import type {
 import type { JournalSubmissionInput } from '../journal-store-contracts'
 import { journalDomainMessageEditHeld } from '../journal-domain-edit-leases'
 import { readJournalDomainQueuePauseContext } from '../journal-domain-queue-pauses'
-import { queuePauseHoldingInContext, visibleResumableQueuePause } from './queued-message-pause'
+import { queuePauseHoldingInContext } from './queued-message-pause'
+import { visibleResumableQueuePause } from './queued-message-pause-visible'
 import {
   readJournalDomainLiveQueueRows,
   readJournalDomainQueuePauses

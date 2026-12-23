@@ -35,10 +35,7 @@ import { SqlJournalStopMarks } from './journal-sql-stop-marks'
 import { SqlJournalAppends } from './journal-sql-appends'
 import type { JournalCurrentWorkAuthority } from './journal-observer-read'
 import type { JournalWorkRead, JournalWorkAnswer } from './journal-work-read'
-import type {
-  JournalDomainHistoryRequest,
-  JournalDomainHistoryWork
-} from './journal-domain-history-page'
+import type * as pages from './journal-domain-history-page'
 import type { JournalDomainEditLeaseOutcome } from './journal-domain-edit-leases'
 
 /** Every writer command a live handle sends; the open command belongs to the database. */
@@ -59,7 +56,7 @@ export type JournalSqlStorePrepare = (
   context: JournalReceiptStage
 ) => JournalSqlStorePreparation | Promise<JournalSqlStorePreparation>
 
-type JournalHistoryAsk = Omit<JournalDomainHistoryRequest, 'sessionId'>
+type JournalHistoryAsk = Omit<pages.JournalDomainHistoryRequest, 'sessionId'>
 
 /** A live ownership token and worker ports; no reduced chat or writable connection lives here. */
 export class SqlAgentSessionJournal extends SqlJournalAppends {
@@ -70,6 +67,8 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
   private readonly reopenMarks = new SqlJournalReopenMarks()
   private readonly openedThrough: AgentJournalCursor
   private acknowledged: AgentJournalCursor
+  /** Commits dispatched and not yet adopted; only their acknowledgements move `cursor`. */
+  commitsInFlight = 0
   private closed = false
   private closing: Promise<void> | undefined
   private listener: ((commit: JournalWriterCommit) => void) | undefined
@@ -170,16 +169,18 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
       const savedAt = this.now()
       const context: JournalReceiptStage = { savedAt, row: receiptRow(operation) }
       const preparation = (await prepare?.(context)) ?? {}
+      const stopSettle = this.stopMarks.fact()
       const facts: JournalWriterHostFacts = {
         identity: this.identity,
         openedThrough: this.openedThrough,
         goals: this.goalAttachments.snapshot(),
         reopenFloor: this.reopenFloor(),
-        ...settled(this.stopMarks.fact()),
+        ...(stopSettle ? { stopSettle } : {}),
         ...preparation.facts
       }
       let staged: JournalStagedReceipt | undefined
       let commit: JournalWriterCommit | undefined
+      this.commitsInFlight += 1
       try {
         if (preparation.receipt) {
           if (!preparation.receipt.stage) {
@@ -229,6 +230,9 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
         this.stopMarks.invalidate()
         this.queuedMessages.invalidateWaitingCount()
         throw error
+      } finally {
+        // The adoption below follows synchronously, so no read runs between.
+        this.commitsInFlight -= 1
       }
       if (commit.goals) {
         this.goalAttachments.adopt(commit.goals)
@@ -294,7 +298,7 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
   }
 
   /** One reader snapshot answers the page and, when asked, current work beside it. */
-  history(request: JournalHistoryAsk, work?: JournalDomainHistoryWork, signal?: AbortSignal) {
+  history(request: JournalHistoryAsk, work?: pages.JournalDomainHistoryWork, signal?: AbortSignal) {
     const sessionId = this.identity.sessionId
     return this.database.readers.domainHistoryFrame({ ...request, sessionId }, work, signal)
   }
@@ -331,8 +335,4 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
     }
     return this.database.serialize(this.identity.sessionId, run)
   }
-}
-
-function settled(stopSettle: JournalWriterHostFacts['stopSettle']) {
-  return stopSettle ? { stopSettle } : {}
 }

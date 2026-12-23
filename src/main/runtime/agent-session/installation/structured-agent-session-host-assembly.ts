@@ -81,15 +81,12 @@ export async function installOnJournal(
   const adapter = new StructuredAgentSessionAdapterRouter(agents, async () => {
     await Promise.all(registrations.map((registration) => registration.adapter.closeAll()))
   })
-  const providerNaming = createStructuredAgentSessionProviderNaming({
-    adapter,
-    logger: deps.logger
-  })
+  const naming = createStructuredAgentSessionProviderNaming({ adapter, logger: deps.logger })
   const isReadOnly = (sessionId: string): boolean =>
     (deps.readOnlySession?.(sessionId) ?? null) !== null
   const nameProvider = (record: AgentSessionRecord): void => {
     if (!isReadOnly(record.sessionId)) {
-      void providerNaming.push(record)
+      void naming.push(record)
     }
   }
   host = new StructuredAgentSessionHost({
@@ -97,7 +94,7 @@ export async function installOnJournal(
     adapter,
     nameProviderConversation: (record) => {
       if (!isReadOnly(record.sessionId)) {
-        void providerNaming.push(record, true)
+        void naming.push(record, true)
       }
     },
     agents,
@@ -108,6 +105,7 @@ export async function installOnJournal(
     ...(deps.assertQueuedMessageAllowed
       ? { assertQueuedMessageAllowed: deps.assertQueuedMessageAllowed }
       : {}),
+    ...(deps.restartContinued ? { restartContinued: deps.restartContinued } : {}),
     ...(deps.idleSweep ? { idleSweep: deps.idleSweep } : {}),
     ...(deps.idleCompaction ? { idleCompaction: deps.idleCompaction } : {}),
     probeOwner: createStructuredAgentSessionOwnerProbe(deps.hostId),
@@ -181,7 +179,7 @@ export async function installOnJournal(
     stopCodexProofPruning?.()
     turnAttention?.stop()
     stopTurnAttention?.()
-    const namingStopped = providerNaming.stop()
+    const namingStopped = naming.stop()
     detachCatalog?.()
     stopCommands?.()
     stopChatFileSweep?.()

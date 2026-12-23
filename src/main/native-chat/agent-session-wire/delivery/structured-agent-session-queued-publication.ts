@@ -10,9 +10,9 @@ import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-
 import type { QueuedMessageRow } from '../../agent-session-journal/queued-messages/queued-message-table'
 import {
   queuePauseLiftOnItsWay,
-  visibleResumableQueuePause,
   type DerivedQueuePause
 } from '../../agent-session-journal/queued-messages/queued-message-pause'
+import { visibleResumableQueuePause } from '../../agent-session-journal/queued-messages/queued-message-pause-visible'
 import type { StructuredQueueGateInput } from './structured-agent-session-queued-gate'
 import { localWriterCards } from './structured-agent-session-writer-ownership'
 import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'

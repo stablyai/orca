@@ -9487,9 +9487,7 @@
           "codexConfigSyncBlankSource": "{{value0}}이(가) 비어 있어 Codex가 마지막으로 동기화된 설정을 계속 사용합니다. 동기화 폴더의 다운로드가 끝나는 동안에는 정상입니다.",
           "codexConfigSyncManagedHomeUnavailable": "현재 Orca가 이 계정의 Codex 파일을 읽을 수 없어 설정이 동기화되지 않을 수 있습니다. 바이러스 백신이나 백업 도구가 파일을 잠시 잠근 경우가 많으며, 일반적으로 자동으로 해결됩니다.",
           "codexConfigSyncUnreadableSource": "{{value0}} 파일을 읽을 수 없어 Codex가 마지막으로 동기화된 설정을 계속 사용하고 있습니다. 해당 파일의 권한을 확인하세요.",
-          "d5267cce63": "). auth 쿠키로 워크스페이스 탐색은 계속 가능하지만, 사용량 조회에는 auth만으로 충분하지 않습니다. OpenCode Go 인증은 웹 기반이며 Windows와 WSL 터미널에서 공유됩니다.",
           "62ab430f94": "브라우저의 DevTools → 네트워크 → __Host-console_session을 포함한 모든 opencode.ai 요청에서 전체 쿠키 헤더를 붙여넣습니다(예:",
-          "37b4b4a3f7": "auth=…; __Host-console_session=…",
           "0335bd31d5": "속도 제한 가져오기를 위해 __Host-console_session을 포함한 전체 opencode.ai 쿠키 헤더를 붙여넣습니다.",
           "codexLoginLinkPending": "Codex에 로그인할 브라우저나 프로필에서 이 링크를 여세요.",
           "codexLoginLinkCopy": "링크 복사",
@@ -13483,7 +13481,7 @@
                   "40f678df73": "Azure DevOps 자격 증명이 구성되어 있지만 인증할 수 없습니다. 토큰, API 기본 URL, 저장소 권한을 확인하고, 환경 변수가 변경되었다면 Orca를 다시 시작하세요.",
                   "7bd345e3f6": "환경 변수를 설정하세요.",
                   "186a6689df": "ORCA_AZURE_DEVOPS_API_BASE_URL",
-                  "b8a10b07c1": ". Orca가 Git 원격에서 API 기본 URL을 추론할 수 없는 경우에만",
+                  "b8a10b07c1": ". Azure DevOps Server를 직접 호스팅하거나 Orca가 Git 원격 저장소에서 API 기본 URL을 알아낼 수 없는 경우",
                   "fbfd237f5e": "ORCA_AZURE_DEVOPS_ACCESS_TOKEN",
                   "087feb92f1": ",",
                   "48842720d2": "ORCA_AZURE_DEVOPS_TOKEN",
@@ -26769,7 +26767,7 @@
       "noWorkspace": "열려 있는 항목이 없습니다",
       "fullPageView": "이 페이지는 사이드바에 행이 없습니다",
       "archived": "보관된 워크스페이스는 사이드바에 표시되지 않습니다",
-      "botsOff": "Bots가 꺼져 있어 이 bot은 표시되지 않습니다",
+      "botsOff": "사이드바에 Bots가 표시되지 않아 이 bot도 목록에 없습니다",
       "botHidden": "이 bot은 일시 중지되어 Bot 옵션에 의해 숨겨져 있습니다",
       "renameBotPage": "bot이나 그룹의 페이지는 워크트리가 아닙니다. 이름을 바꾸려면 해당 행 메뉴의 이름 바꾸기를 사용하세요.",
       "renameUnlisted": "이 워크스페이스는 지금 사이드바에 표시되지 않아 그곳에서 이름을 바꿀 수 없습니다."
@@ -31044,15 +31042,12 @@
     "workspaces": {
       "showMore": "{{count}}개 더 보기",
       "showFewer": "간략히 표시",
-      "moreAgents_other": "에이전트 {{count}}개 더",
       "hideBotWorkspaces": "봇 워크스페이스 숨기기",
       "hideBotWorkspacesAria": "봇이 만들거나 넘겨받은 워크스페이스를 프로젝트가 아닌 봇 아래에만 표시",
       "madeBy": "{{name}}이(가) 만듦",
       "botHeader": "봇",
       "moveToProject": "프로젝트로 이동",
-      "moreAgents": "에이전트 {{count}}개 더",
-      "heading": "워크스페이스 · {{total}}",
-      "moreAgents_one": "에이전트 {{count}}개 더 보기"
+      "heading": "워크스페이스 · {{total}}"
     },
     "connectorSetup": {
       "pill": {
@@ -32652,6 +32647,13 @@
         "label": "항목 검색",
         "placeholder": "항목 검색…",
         "noMatches": "“{{query}}”과(와) 일치하는 항목이 없습니다."
+      },
+      "commentWait": {
+        "working": "이 댓글 처리 중…",
+        "busy": "다른 작업 마무리 중…",
+        "compacting": "채팅 압축 중…",
+        "starting": "시작 중…",
+        "attention": "채팅에서 답변 대기 중"
       }
     },
     "search": {
@@ -32941,7 +32943,8 @@
         "unreachable": "Orca Cloud에 연결할 수 없습니다. 인터넷 연결을 확인하고 다시 시도하세요.",
         "handOffExpired": "인계가 만료되었거나 이미 사용되었습니다. 다시 시도하세요.",
         "tripExpired": "Slack 로그인이 완료되지 않았습니다. 더 최근 로그인으로 대체되었을 수 있습니다. 다시 시작하세요.",
-        "wrongAccount": "이 로그인은 다른 Orca 계정에서 시작되었습니다. 현재 계정에서 Slack으로 다시 로그인하세요."
+        "wrongAccount": "이 로그인은 다른 Orca 계정에서 시작되었습니다. 현재 계정에서 Slack으로 다시 로그인하세요.",
+        "orcaLimit": "지금은 Orca가 이 Slack 워크스페이스에 봇을 더 추가할 수 없습니다. 이 봇만 연결할 수는 있습니다."
       },
       "howToAsk": "채널에서 <code>@{{name}}</code>을(를) 멘션하거나 다이렉트 메시지를 보내세요.",
       "handOff": {
@@ -33018,7 +33021,15 @@
       "connect": {
         "linked": "Slack이 연결되었습니다."
       },
-      "setupTitle": "Slack 설정"
+      "setupTitle": "Slack 설정",
+      "orca": {
+        "only": "{{name}}만 연결",
+        "already": "{{workspace}}의 Slack에는 이미 Orca가 있습니다. Slack에서 허용을 눌러 {{name}}을(를) 추가하세요.",
+        "waitingDetail": "Slack에서 마무리하세요. 관리자가 Orca를 승인해야 한다면 승인된 후 여기로 돌아오세요.",
+        "continue": "Slack에서 계속",
+        "adding": "{{name}}을(를) Slack에 추가하는 중…",
+        "ownApproval": "Slack에서 {{name}}을(를) 따로 승인해야 합니다."
+      }
     },
     "whoCanAsk": {
       "searching": "검색 중…",

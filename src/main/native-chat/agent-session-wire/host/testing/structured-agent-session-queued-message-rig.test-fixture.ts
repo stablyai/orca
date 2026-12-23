@@ -23,7 +23,6 @@ import {
   HOST_TEST_SESSION as DEFAULT_SESSION,
   HOST_TEST_THREAD as THREAD,
   hostTestAttachParams,
-  hostTestMessage,
   hostTestOperationId,
   resetHostTestOperationIds
 } from './structured-agent-session-host-test-data.test-fixture'
@@ -33,6 +32,7 @@ import { createStructuredAgentSessionLogger } from '../structured-agent-session-
 import {
   createQueuedRigProvider,
   eventually,
+  rigMessage,
   type RigSendOptions,
   type QueuedRigProviderOptions
 } from './structured-agent-session-queued-message-rig-provider.test-fixture'
@@ -127,7 +127,7 @@ export async function createQueuedMessageTestRig(
 
   /** Match client RPC sends; internal marks host-origin mail/continuations, from identifies the agent. */
   function send(text: string, delivery?: 'queue-if-active', options?: RigSendOptions) {
-    const body = { ...hostTestMessage(text), ...(options?.from ? { from: options.from } : {}) }
+    const body = rigMessage(text, options)
     const clientOperationId = hostTestOperationId()
     // Sender identity is excluded from the payload fingerprint.
     const fields = {
