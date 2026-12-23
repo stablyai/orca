@@ -69,6 +69,7 @@ export function ChatBehaviorSetting({
     entries.claudeArtifactTool,
     ...(hostQueuesMessages ? [entries.queueFollowUps] : []),
     entries.scrollToLatestOnSend,
+    entries.openAtFirstUnread,
     entries.markNewMessages,
     entries.linkPreviews,
     entries.composerSpellcheck,
@@ -84,6 +85,7 @@ export function ChatBehaviorSetting({
   const resumeOnRestartEnabled = settings.nativeChatResumeWorkOnRestart === true
   const queueFollowUps = nativeChatQueueFollowUps(settings)
   const scrollToLatestOnSend = nativeChatScrollsToLatestOnSend(settings)
+  const openAtFirstUnread = settings.nativeChatOpenAtFirstUnread === true
   const markNewMessages = nativeChatMarksNewMessages(settings)
   const linkPreviewsEnabled = settings.nativeChatLinkPreviews !== false
   const composerSpellcheckEnabled = settings.nativeChatComposerSpellcheck !== false
@@ -244,6 +246,20 @@ export function ChatBehaviorSetting({
           checked={scrollToLatestOnSend}
           ariaLabel={entries.scrollToLatestOnSend.title}
           onChange={() => updateSettings({ nativeChatScrollToLatestOnSend: !scrollToLatestOnSend })}
+        />
+      </SearchableSetting>
+      <SearchableSetting
+        {...entries.openAtFirstUnread}
+        id={entries.openAtFirstUnread.targetSectionId}
+        forceVisible={forceVisible}
+        className="max-w-none"
+      >
+        <SettingsSwitchRow
+          label={entries.openAtFirstUnread.title}
+          description={entries.openAtFirstUnread.description}
+          checked={openAtFirstUnread}
+          ariaLabel={entries.openAtFirstUnread.title}
+          onChange={() => updateSettings({ nativeChatOpenAtFirstUnread: !openAtFirstUnread })}
         />
       </SearchableSetting>
       <SearchableSetting

@@ -15,6 +15,7 @@ export function getDefaultNativeChatSettings() {
     nativeChatLinkPreviews: true,
     nativeChatOpenedPullRequests: true,
     nativeChatScrollToLatestOnSend: true,
+    nativeChatOpenAtFirstUnread: false,
     nativeChatTurnDiffSummary: true,
     nativeChatInheritShellEnvironment: true,
     nativeChatShellEnvironmentVariables: [],

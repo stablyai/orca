@@ -33,6 +33,8 @@ export type NativeChatGlobalSettings = {
   nativeChatProviders?: NativeChatProviderChoices
   /** Own sends bring the latest into view; off keeps a reader who scrolled up in place. Absent means on. */
   nativeChatScrollToLatestOnSend?: boolean
+  /** Start at the first unseen row on opening a chat. Absent keeps following the latest. */
+  nativeChatOpenAtFirstUnread?: boolean
   /** The changed-files card under each turn that edited files. Absent means on. */
   nativeChatTurnDiffSummary?: boolean
   /** Lines saying how CI went on a pull request the chat opened or pushed to. Absent means on. */

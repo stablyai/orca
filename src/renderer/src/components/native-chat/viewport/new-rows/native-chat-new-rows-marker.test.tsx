@@ -12,6 +12,9 @@ import {
   releaseNativeChatViewTabs,
   writeNativeChatViewMemory
 } from '../../pane/ownership/native-chat-view-memory'
+import { useNativeChatOpeningPosition } from './use-native-chat-opening-position'
+import { useNativeChatTranscriptScroll } from '../scroll/use-native-chat-transcript-scroll'
+import { nativeChatSlotIndexOf } from '../../conversation/slots/native-chat-transcript-slot-selection'
 import { useNativeChatNewRowsMarker } from './native-chat-new-rows-marker'
 import type * as WindowActivity from '@/lib/window-activity/use-window-active'
 
@@ -173,6 +176,76 @@ it('keeps the mark on the folded turn bar, and through a leave and return, until
     expanded: true
   })
   expect(view.result.current.marker).toBeUndefined()
+})
+
+it('opens once per visit and returns control to the reader even as the turn grows', () => {
+  const element = document.createElement('div')
+  Object.defineProperties(element, { clientHeight: { value: 400 }, scrollHeight: { value: 2400 } })
+  const scrollRef = { current: element }
+  const noop = () => {}
+  const rows = (count: number) => turnSlots(count, { settled: false, expanded: true })
+  const initialProps = { count: 2, ready: true, shown: true }
+  const useVisit = ({ count, ready, shown }: typeof initialProps) => {
+    const slots = rows(count)
+    const scroll = useNativeChatTranscriptScroll({
+      scrollRef,
+      contentRef: { current: null },
+      itemCount: slots.length,
+      isWorking: true,
+      showsTailRow: false,
+      isVisible: shown,
+      alignToViewportTop: (row) => {
+        element.scrollTop = Number(row.dataset.index) * 500
+      },
+      isAlignPending: () => false,
+      scrollToEnd: () => {
+        element.scrollTop = 2000
+      },
+      restoreScrollOffset: (offset) => {
+        element.scrollTop = offset
+      },
+      consumeProgrammaticScroll: () => false,
+      reconcileReaderScroll: noop
+    })
+    useNativeChatOpeningPosition({
+      transcriptKey: 'opening',
+      isVisible: shown,
+      ready,
+      slots,
+      waitingSlots: [],
+      readerAtEnd: scroll.readerAtEnd,
+      jumpToMessage: (id) => {
+        const row = document.createElement('div')
+        row.dataset.index = String(nativeChatSlotIndexOf(slots, id))
+        scroll.scrollMessageToTop(row)
+      }
+    })
+    return scroll
+  }
+  useAppStore.setState({ settings: null })
+  const legacy = renderHook(useVisit, { initialProps })
+  expect(element.scrollTop).toBe(2000)
+  legacy.unmount()
+
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the opening preference is read.
+  useAppStore.setState({ settings: { nativeChatOpenAtFirstUnread: true } as never })
+  const view = renderHook(useVisit, { initialProps, wrapper: inTab })
+  expect(element.scrollTop).toBe(0)
+  element.scrollTop = 185
+  view.rerender({ ...initialProps, count: 3 })
+  expect(element.scrollTop).toBe(185)
+  act(() => view.result.current.scrollToBottom())
+  expect(element.scrollTop).toBe(2000)
+  view.rerender({ ...initialProps, count: 3, shown: false })
+  view.rerender({ ...initialProps, count: 3, ready: false })
+  view.rerender({ ...initialProps, count: 5 })
+  expect(element.scrollTop).toBe(1500)
+  expect(view.result.current.isFollowingEnd()).toBe(false)
+  act(() => view.result.current.scrollToBottom())
+  view.rerender({ ...initialProps, count: 5, shown: false })
+  view.rerender({ ...initialProps, count: 5 })
+  expect(element.scrollTop).toBe(2000)
+  expect(view.result.current.isFollowingEnd()).toBe(true)
 })
 
 type ReturnProps = { slots: ReturnType<typeof turnSlots>; shown: boolean }

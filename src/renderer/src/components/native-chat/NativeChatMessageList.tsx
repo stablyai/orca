@@ -4,6 +4,7 @@ import { NativeChatTranscriptViewport } from './NativeChatTranscriptViewport'
 import { useNativeChatToolRunScroll as useToolRunScroll } from './viewport/scroll/native-chat-transcript-scroll-context'
 import { NativeChatTranscriptColumn } from './NativeChatTranscriptColumn'
 import { NativeChatNewRowsAnnouncement } from './viewport/new-rows/NativeChatNewRowsMarker'
+import { useNativeChatOpeningPosition } from './viewport/new-rows/use-native-chat-opening-position'
 import { useNativeChatNewRowsMarker } from './viewport/new-rows/native-chat-new-rows-marker'
 import { useNativeChatRowTypography } from './viewport/virtualization/use-native-chat-row-typography'
 import { useNativeChatShownRows } from './conversation/slots/use-native-chat-shown-rows'
@@ -287,6 +288,15 @@ export function NativeChatMessageList({
     readerLeavesEnd,
     readerAtEnd,
     scrollToBottom
+  })
+  useNativeChatOpeningPosition({
+    transcriptKey,
+    isVisible: isVisible && subagentId === null,
+    ready: session.readPhase === 'ready' && session.readCurrent !== false,
+    slots,
+    waitingSlots,
+    readerAtEnd,
+    jumpToMessage: navigation.jumpToMessage
   })
   const onReaderScroll = useCallback(() => {
     navigation.beginNavigation()
