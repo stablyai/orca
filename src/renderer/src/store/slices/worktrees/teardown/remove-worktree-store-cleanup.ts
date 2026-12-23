@@ -35,6 +35,11 @@ export function applyRemoveWorktreeSuccessState(
     const worktreeIds = [worktreeId]
     const omitByWorktree = <T>(m: Record<string, T> | undefined) => omitRecordKeys(m, worktreeIds)
     const omitByTabId = <T>(m: Record<string, T> | undefined) => omitRecordKeys(m, tabIds)
+    const omitByPaneKey = <T>(m: Record<string, T> | undefined) =>
+      omitRecordKeys(
+        m,
+        Object.keys(m ?? {}).filter((key) => tabIds.has(key.split(':', 1)[0]))
+      )
     const currentWorktreesByRepo = selectWorktreesByRepo(s)
     let nextWorktreesByRepo = currentWorktreesByRepo
     for (const [repoId, list] of Object.entries(currentWorktreesByRepo)) {
@@ -96,6 +101,7 @@ export function applyRemoveWorktreeSuccessState(
       // Why: closeTab deletes these per-tab maps but removeWorktree missed them, leaking a split pane's expand flags.
       expandedPaneByTabId: omitByTabId(s.expandedPaneByTabId),
       canExpandPaneByTabId: omitByTabId(s.canExpandPaneByTabId),
+      cacheTimerByKey: omitByPaneKey(s.cacheTimerByKey),
       deleteStateByWorktreeId: removeDeleteStatesForWorktreeIds(
         s.deleteStateByWorktreeId,
         new Set(worktreeIds)
@@ -122,6 +128,7 @@ export function applyRemoveWorktreeSuccessState(
       markdownRichModeSizeOverride: omitByFileId(s.markdownRichModeSizeOverride),
       editorViewMode: omitByFileId(s.editorViewMode),
       markdownFrontmatterVisible: omitByFileId(s.markdownFrontmatterVisible),
+      markdownTableOfContentsVisible: omitByFileId(s.markdownTableOfContentsVisible),
       editorCursorLine: omitByFileId(s.editorCursorLine),
       explorerDisplayRootByWorktree: omitByWorktree(s.explorerDisplayRootByWorktree),
       showDotfilesByWorktree: omitByWorktree(s.showDotfilesByWorktree),

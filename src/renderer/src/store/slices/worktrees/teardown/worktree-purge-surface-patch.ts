@@ -48,6 +48,7 @@ export function buildWorktreePurgeSurfacePatch(
     // Why: bulk/hydration purge runs no terminal teardown, so it must drop the per-tab pane-expand flags itself.
     expandedPaneByTabId: omitByTabId(s.expandedPaneByTabId),
     canExpandPaneByTabId: omitByTabId(s.canExpandPaneByTabId),
+    cacheTimerByKey: omitByPaneKey(s.cacheTimerByKey),
     // Bulk/reconcile/project/hydration purges skip single-removal teardown and must evict terminal caches here.
     lastKnownRelayPtyIdByTabId: omitByTabId(s.lastKnownRelayPtyIdByTabId),
     // Reconnect maps prove orphan-sweep liveness; clear them or recreated IDs inherit phantom sessions.
@@ -96,6 +97,7 @@ export function buildWorktreePurgeSurfacePatch(
     markdownViewMode: omitByFileId(s.markdownViewMode),
     markdownRichModeSizeOverride: omitByFileId(s.markdownRichModeSizeOverride),
     markdownFrontmatterVisible: omitByFileId(s.markdownFrontmatterVisible),
+    markdownTableOfContentsVisible: omitByFileId(s.markdownTableOfContentsVisible),
     editorCursorLine: omitByFileId(s.editorCursorLine),
     editorViewMode: omitByFileId(s.editorViewMode)
   }
