@@ -34175,7 +34175,8 @@
         "unreachable": "无法连接到 Orca Cloud。请检查网络连接，然后重试",
         "handOffExpired": "该移交已过期或已被使用。请重试",
         "tripExpired": "Slack 登录未完成，可能已有新的登录请求替代了本次请求。请重新开始。",
-        "wrongAccount": "此次登录由另一个 Orca 账户发起。请从当前账户重新使用 Slack 登录。"
+        "wrongAccount": "此次登录由另一个 Orca 账户发起。请从当前账户重新使用 Slack 登录。",
+        "orcaLimit": "Orca 目前无法在此 Slack 工作区添加更多机器人。你仍可以仅连接这一个。"
       },
       "howToAsk": "在频道中提及 <code>@{{name}}</code>，或给它发私信",
       "handOff": {
@@ -34236,7 +34237,15 @@
       "connect": {
         "linked": "已关联 Slack。"
       },
-      "setupTitle": "设置 Slack"
+      "setupTitle": "设置 Slack",
+      "orca": {
+        "only": "仅连接 {{name}}",
+        "already": "{{workspace}} 的 Slack 已有 Orca。请在 Slack 中点击“允许”以添加 {{name}}。",
+        "waitingDetail": "请在 Slack 中完成操作。如果需要管理员批准 Orca，请在批准后返回此处。",
+        "continue": "在 Slack 中继续",
+        "adding": "正在将 {{name}} 添加到 Slack…",
+        "ownApproval": "Slack 要求单独批准 {{name}}。"
+      }
     },
     "page": {
       "serverDownTitle": "无法连接到 {{host}}",
