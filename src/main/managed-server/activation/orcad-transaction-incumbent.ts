@@ -1,4 +1,6 @@
 import type { OrcadActivationLockControl } from './orcad-activation-lock'
+import type { OrcadManagedStopRequest } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
+import { settleOrcadDecommissionStop } from '../lifecycle/orcad-decommission-stop'
 import type { OrcadSnapshotVerdict } from './orcad-activation-transaction'
 import type { OrcadCandidateProcess } from './orcad-foreground-candidate-process'
 import { orcadStopFreedTheHost } from '../install/orcad-remote-process-control'
@@ -75,8 +77,20 @@ export async function stopTransactionIncumbent(
   /** Called when the stop signalled a live process: that incumbent was serving and must be relaunched on rollback. */
   onSignalled?: () => void,
   /** The candidate slot, whose runtime can read owner records if the incumbent's broke. */
-  candidateDir?: string
+  candidateDir?: string,
+  managed?: { request: OrcadManagedStopRequest; stillFenced: () => boolean }
 ): Promise<{ reason: string; stopMayBeUnderway: boolean } | null> {
+  if (managed) {
+    const stop = await settleOrcadDecommissionStop(options, managed.request, managed.stillFenced)
+    if (stop.state === 'exited') {
+      onSignalled?.()
+      return null
+    }
+    if (stop.state === 'unsettled') {
+      lock.retain()
+    }
+    return { reason: stop.reason, stopMayBeUnderway: stop.state === 'unsettled' }
+  }
   const stopped = await stopOrcadSlot(options, incumbent.remoteDir, false)
   if (stopped === 'stopped') {
     onSignalled?.()

@@ -2779,7 +2779,12 @@
       "sessionLimit": "這台電腦上正在聽寫的裝置過多。請等其中一台結束後再試。",
       "sessionLost": "聽寫功能與電腦的連線已中斷。請再試一次。",
       "updateFailed": "無法更新聽寫設定",
-      "connectionTooSlow": "連線速度過慢，無法進行語音聽寫。請在連線改善後重試。"
+      "connectionTooSlow": "連線速度過慢，無法進行語音聽寫。請在連線改善後重試。",
+      "modelInUse": "此語音模型目前忙碌中。請稍候再試。",
+      "modelNotDownloadable": "無法下載此語音模型。",
+      "modelUnknown": "此語音模型已無法使用。",
+      "modelNotDeletable": "無法刪除此語音模型。",
+      "dictationUnavailable": "語音聽寫目前無法使用。"
     },
     "controls": {
       "start": "聽寫",
@@ -3298,6 +3303,7 @@
       "serverUpdateAnyway": "仍要更新 {{server}} 嗎？",
       "updateAnyway": "仍要更新",
       "notNow": "暫時不要",
+      "updateAnywayLegacyChats": "目前的聊天和終端機可以繼續執行。此伺服器版本較舊，更新期間傳送的訊息可能無法送達。請等更新完成後再傳送新訊息。",
       "updateAnywayUncounted": "Orca 無法計算此主機上的終端機數量。只有在該處沒有執行終端機常駐程式時才會進行更新，且由 Orca 伺服器自行執行的終端機都會結束。",
       "updateAnywayCounted": "此主機上有終端機正在執行。更新期間會持續執行，Orca 伺服器重新啟動後，終端機窗格會重新連線。",
       "serverUpdatedTo": "{{server}} 已更新至 {{version}}",
@@ -5958,7 +5964,8 @@
       "openIssues": "尚未關閉的議題",
       "closedIssues": "已關閉的議題",
       "closedPullRequests": "已關閉的拉取請求",
-      "mergedPullRequests": "已合併的拉取請求"
+      "mergedPullRequests": "已合併的拉取請求",
+      "showMore": "顯示更多"
     },
     "itemDetailPage": {
       "checkPassed": "通過",

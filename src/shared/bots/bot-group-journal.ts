@@ -238,7 +238,9 @@ export function createBotGroupJournalIndexer() {
     }
     const itemsForOperation = (id: string, workers?: readonly string[]) =>
       stretch(id, workers).items
-    return Object.assign(itemsForOperation, lookup, { stretch })
+    // Paging checks the turn alone without replacing its retained rows including workers.
+    const hasTurnRows = (id: string) => readTurn(id).items.length > 0
+    return Object.assign(itemsForOperation, lookup, { stretch, hasTurnRows })
   }
 }
 

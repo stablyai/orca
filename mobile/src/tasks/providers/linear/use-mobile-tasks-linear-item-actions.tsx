@@ -1,7 +1,7 @@
 import { translate } from '../../../i18n/mobile-i18n'
 import { triggerError } from '../../../platform/haptics/haptics'
 import type { GithubReplyMergeActionsModel } from '../../item-detail/use-mobile-tasks-github-reply-merge-actions'
-import { useCallback } from 'react'
+import { useCallback, useLayoutEffect, useRef } from 'react'
 import type { DetailComment, LinearIssueChild } from '../../mobile-tasks-provider-detail-types'
 import type { TaskItem } from '../../mobile-tasks-project-workspace-types'
 import { createLinearTask } from '../../item-detail/mobile-tasks-item-mapping'
@@ -31,14 +31,25 @@ export function useMobileTasksLinearItemActions<
     | 'setError'
     | 'setLinearCommentDraft'
     | 'setLinearSubIssueTitle'
-  >
+  > &
+    Partial<
+      Pick<
+        GithubReplyMergeActionsModel,
+        'clientRef' | 'loadTasks' | 'provider' | 'refreshTaskStreams' | 'tasksView'
+      >
+    >
 >(model: Model) {
   const {
     claimPublication,
     client,
+    clientRef,
     invalidateTaskStreams,
     linearCommentDraft,
     linearSubIssueTitle,
+    loadTasks,
+    provider,
+    refreshTaskStreams,
+    tasksView,
     tryBeginMutation,
     setActionItem,
     setDetailPayload,
@@ -46,6 +57,16 @@ export function useMobileTasksLinearItemActions<
     setLinearCommentDraft,
     setLinearSubIssueTitle
   } = model
+  const activeLinearBoardReloadRef = useRef<
+    ((options?: { silent?: boolean; joinStreams?: boolean }) => Promise<void>) | null
+  >(null)
+  useLayoutEffect(() => {
+    activeLinearBoardReloadRef.current =
+      tasksView === 'board' && provider === 'linear' ? (loadTasks ?? null) : null
+    return () => {
+      activeLinearBoardReloadRef.current = null
+    }
+  }, [loadTasks, provider, tasksView])
   const {
     commentSendNotice,
     beginCommentSend,
@@ -179,6 +200,7 @@ export function useMobileTasksLinearItemActions<
       if (!finish) {
         return
       }
+      const generation = client.getGeneration?.()
       setError('')
       try {
         const reply = await linearIssueCreate.request(
@@ -206,7 +228,17 @@ export function useMobileTasksLinearItemActions<
           url: result.url ?? ''
         }
         setLinearSubIssueTitle('')
-        invalidateTaskStreams?.({ provider: 'linear' })
+        const sameConnection =
+          (!clientRef || clientRef.current === client) && client.getGeneration?.() === generation
+        invalidateTaskStreams?.({ provider: 'linear', activeConnection: sameConnection })
+        if (sameConnection) {
+          const reloadLinearBoard = activeLinearBoardReloadRef.current
+          if (reloadLinearBoard) {
+            void reloadLinearBoard({ silent: true, joinStreams: true })
+          } else {
+            void refreshTaskStreams?.({ join: true })
+          }
+        }
         setDetailPayload((current) =>
           current?.provider === 'linear'
             ? {
@@ -231,7 +263,14 @@ export function useMobileTasksLinearItemActions<
         finish()
       }
     },
-    [client, invalidateTaskStreams, linearSubIssueTitle, tryBeginMutation]
+    [
+      client,
+      clientRef,
+      invalidateTaskStreams,
+      linearSubIssueTitle,
+      refreshTaskStreams,
+      tryBeginMutation
+    ]
   )
   return {
     ...model,
