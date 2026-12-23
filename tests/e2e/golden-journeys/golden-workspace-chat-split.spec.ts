@@ -12,6 +12,7 @@ import { configureGoldenStubAgent, getGoldenStubAgentLaunchEnv } from './golden-
 test.use({ launchEnv: getGoldenStubAgentLaunchEnv() })
 
 test('adds workspace chats to a grid without replacing drafts, then removes a view @golden', async ({
+  electronApp,
   orcaPage: page,
   registerPostElectronShutdownCleanup
 }, testInfo) => {
@@ -155,6 +156,54 @@ test('adds workspace chats to a grid without replacing drafts, then removes a vi
   expect(new Set(boxes.map(([x, y]) => `${x},${y}`)).size).toBe(4)
   expect(new Set(boxes.map(([x]) => x)).size).toBe(2)
   expect(new Set(boxes.map(([, y]) => y)).size).toBe(2)
+  await test.step('switch workspaces, navigate history and change tabs without clicking again', async () => {
+    const win = await electronApp.browserWindow(page)
+    const rows = await page
+      .locator('[role="option"][data-worktree-id]')
+      .evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-worktree-id')))
+    await editor(0).click()
+    for (const index of [1, 2, 3, 0, 1, 0]) {
+      const position = rows.indexOf(worktreeIds[index]!)
+      expect(position).toBeGreaterThanOrEqual(0)
+      await win.evaluate(
+        (window, i) => window.webContents.send('ui:jumpToWorktreeIndex', i),
+        position
+      )
+      await expect(row(index)).toHaveAttribute('aria-current', 'page')
+      await expect(editor(index)).toBeFocused()
+    }
+    for (const [direction, index] of [
+      ['back', 1],
+      ['forward', 0]
+    ] as const) {
+      await win.evaluate(
+        (window, dir) => window.webContents.send('ui:worktreeHistoryNavigate', dir),
+        direction
+      )
+      await expect(row(index)).toHaveAttribute('aria-current', 'page')
+      await expect(editor(index)).toBeFocused()
+    }
+
+    const tabs = await page.evaluate((id) => {
+      const state = window.__store!.getState()
+      return (
+        state.groupsByWorktree[id]?.find((group) => group.id === state.activeGroupIdByWorktree[id])
+          ?.tabOrder ?? []
+      )
+    }, worktreeIds[0]!)
+    const chat = tabs.indexOf(tabIds[0]!)
+    const other = tabs.findIndex((id) => id !== tabIds[0])
+    expect(chat).toBeGreaterThanOrEqual(0)
+    expect(other).toBeGreaterThanOrEqual(0)
+    await win.evaluate((window, i) => window.webContents.send('ui:jumpToTabIndex', i), other)
+    await expect(split).toHaveCount(0)
+    await expect(visibleBadges).toHaveCount(0)
+    await win.evaluate((window, i) => window.webContents.send('ui:jumpToTabIndex', i), chat)
+    await expect(visibleBadges).toHaveCount(4)
+    await expect(editor(0)).toHaveText('First workspace draft')
+    await expect(editor(1)).toHaveText('Second workspace draft')
+    await expect(editor(2)).toHaveText('Folder workspace draft')
+  })
   await page.screenshot({ path: testInfo.outputPath('workspace-chat-split-badges.png') })
 
   const column = split.getByRole('separator', { name: 'Resize chat column 1' })
