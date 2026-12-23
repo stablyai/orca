@@ -41,7 +41,6 @@ import {
 } from '../metadata/worktree-card-meta-items'
 import { WorktreeHostContextBadge } from '../host/WorktreeHostContextBadge'
 import { WorktreeTitleInlineRename } from '../identity/WorktreeTitleInlineRename'
-import { WorktreeCardPluginBadges } from '../plugin-badges/WorktreeCardPluginBadges'
 import {
   useWorktreeCardRolledUpUnread,
   useWorktreeCardTitleStatus
@@ -344,14 +343,6 @@ export const CARD_IDENTITY_PARTS = {
       </React.Suspense>
     ) : null
   ),
-  PluginBadges: part([], (_props, _children, card) => (
-    <WorktreeCardPluginBadges
-      worktree={card.worktree}
-      repo={card.repo}
-      isActive={card.isActive}
-      onPointerDown={card.stopQuickActionPointerPropagation}
-    />
-  )),
   PrimaryBadge: part(['hasHoverDetails'], (props, _children, card) => (
     <WorktreeCardPrimaryBadge card={card} hasHoverDetails={props.hasHoverDetails === true} />
   )),
