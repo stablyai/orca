@@ -718,7 +718,9 @@
       "waitingFor": "Será enviada quando {{host}} voltar",
       "waiting": "Será enviada quando o computador voltar",
       "behind": "Aguardando — uma mensagem anterior precisa de atenção",
-      "closed": "Não enviada antes de o Orca fechar"
+      "closed": "Não enviada antes de o Orca fechar",
+      "member": "Envie esta mensagem no chat em grupo.",
+      "unsent": "Não enviada"
     },
     "receipt": {
       "cancelled": "Cancelado",
@@ -2898,6 +2900,7 @@
     "fileExplorerPanel": {
       "backToSession": "Voltar à sessão",
       "closeFiles": "Fechar arquivos",
+      "contentSearchIncomplete": "Podem faltar correspondências dentro dos arquivos.",
       "emptyState": "Nenhum arquivo encontrado",
       "loadFailed": "Não foi possível carregar os arquivos",
       "title": "Arquivos",
@@ -4972,7 +4975,8 @@
     },
     "nativeChatView": {
       "loading": "Carregando conversa…",
-      "linkedMessageMissing": "Não foi possível encontrar essa mensagem."
+      "linkedMessageMissing": "Não foi possível encontrar essa mensagem.",
+      "sendInRoom": "Envie mensagens no chat em grupo."
     },
     "contentState": {
       "connectingTo": "Conectando-se a {{host}}…",
@@ -5080,7 +5084,8 @@
       "tryAgain": "Tente novamente.",
       "unavailable": "Os chats do {{agent}} não estão disponíveis neste computador.",
       "uncheckable": "O Orca não conseguiu verificar o que está em execução neste terminal. Tente novamente.",
-      "unconfirmed": "O Orca não conseguiu confirmar que o chat foi aberto. Verifique suas abas antes de tentar novamente."
+      "unconfirmed": "O Orca não conseguiu confirmar que o chat foi aberto. Verifique suas abas antes de tentar novamente.",
+      "workerTaskOpen": "Este terminal ainda tem uma tarefa de worker aberta. Tente novamente quando ela terminar."
     },
     "textSizeSheet": {
       "chatTitle": "Texto do chat",
@@ -6799,6 +6804,10 @@
     }
   },
   "worktree": {
+    "serverHostHealth": {
+      "startOnComputer": "Iniciar no computador",
+      "openOnComputer": "Abrir no computador"
+    },
     "desktopWslHostNotice": {
       "yourComputer": "seu computador",
       "distroHost": "WSL {{distro}}",
@@ -7283,6 +7292,12 @@
             "deepseek": {
               "expired": {
                 "apiKey": "A chave de API do DeepSeek foi rejeitada. Substitua-a em Configurações."
+              }
+            },
+            "mistralVibe": {
+              "refresh": {
+                "label": "Execute o Vibe para atualizar",
+                "message": "Execute vibe em um terminal no computador em que o Orca está sendo executado. Aguarde a inicialização e consulte o uso novamente."
               }
             }
           },

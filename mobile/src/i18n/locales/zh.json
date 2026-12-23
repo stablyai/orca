@@ -709,7 +709,9 @@
       "waitingFor": "{{host}} 恢复连接后发送",
       "waiting": "桌面端恢复连接后发送",
       "behind": "等待中 — 前面的消息需要处理",
-      "closed": "Orca 关闭前未发送"
+      "closed": "Orca 关闭前未发送",
+      "member": "请在群聊中发送这条消息。",
+      "unsent": "未发送"
     },
     "receipt": {
       "cancelled": "取消",
@@ -2823,6 +2825,7 @@
     "fileExplorerPanel": {
       "backToSession": "返回会话",
       "closeFiles": "关闭文件",
+      "contentSearchIncomplete": "文件内容的搜索结果可能不完整。",
       "emptyState": "未找到文件",
       "loading": "正在加载文件…",
       "searching": "正在搜索…",
@@ -4840,7 +4843,8 @@
     },
     "nativeChatView": {
       "linkedMessageMissing": "找不到该消息",
-      "loading": "正在加载对话…"
+      "loading": "正在加载对话…",
+      "sendInRoom": "请在群聊中发送消息。"
     },
     "contentState": {
       "connectingTo": "正在连接到 {{host}}…",
@@ -4944,7 +4948,8 @@
       "tryAgain": "请重试。",
       "unavailable": "此电脑上无法使用 {{agent}} 聊天。",
       "uncheckable": "Orca 无法检查此终端中正在运行的内容。请重试。",
-      "unconfirmed": "Orca 无法确认聊天已打开。重试前请检查你的标签页。"
+      "unconfirmed": "Orca 无法确认聊天已打开。重试前请检查你的标签页。",
+      "workerTaskOpen": "此终端仍有未完成的工作任务。请在任务结束后重试。"
     },
     "textSizeSheet": {
       "chatTitle": "聊天文字",
@@ -6626,6 +6631,10 @@
     }
   },
   "worktree": {
+    "serverHostHealth": {
+      "startOnComputer": "在计算机上启动",
+      "openOnComputer": "在计算机上打开"
+    },
     "desktopWslHostNotice": {
       "yourComputer": "你的电脑",
       "distroHost": "WSL 发行版 {{distro}}",
@@ -7105,6 +7114,12 @@
             "deepseek": {
               "expired": {
                 "apiKey": "DeepSeek API 密钥被拒绝。请在设置中更换。"
+              }
+            },
+            "mistralVibe": {
+              "refresh": {
+                "label": "运行 Vibe 以刷新",
+                "message": "请在运行 Orca 的计算机上打开终端并运行 vibe，等它启动后再尝试获取用量。"
               }
             }
           },

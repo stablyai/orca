@@ -281,7 +281,7 @@ export function resolveBrowserNavigationTarget(
   } catch {
     try {
       const withScheme = new URL(`https://${trimmed}`)
-      // Limit the new fallback to bare text so URL components stay out of search.
+      // Keep URL components out of the bare-host search fallback.
       if (
         !searchEnabled ||
         (!looksLikeSearchQuery(trimmed) &&

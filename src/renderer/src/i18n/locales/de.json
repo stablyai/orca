@@ -1305,7 +1305,8 @@
         "gitBlameToggleDescription": "Zeigt, wer die aktuelle Zeile zuletzt geändert hat und wann. Klicken, um den Commit zu öffnen.",
         "antigravityToggleDescription": "Abonnementnutzung für den aktiven Arbeitsbereich.",
         "copilotToggleDescription": "Verbleibende KI-Credits deines Copilot-CLI-Kontos.",
-        "deepseekToggleDescription": "API-Prepaid-Guthaben."
+        "deepseekToggleDescription": "API-Prepaid-Guthaben.",
+        "mistralVibeToggleDescription": "Monatsbudget aus der Vibe-CLI."
       },
       "menuBarIcon": {
         "description": "Über die macOS-Menüleiste auf Orca zugreifen und Aktivitäten prüfen.",
@@ -7560,7 +7561,8 @@
             "claudeUseMultiKindTooltip_one": "Verbraucht 1 Zurücksetzung von insgesamt {{count}}",
             "claudeUseMultiKindTooltip_other": "Verbraucht 1 Zurücksetzung von insgesamt {{count}}",
             "claudeLimitResetsAvailable_one": "{{count}} Zurücksetzung verfügbar",
-            "claudeLimitResetsAvailable_other": "{{count}} Zurücksetzungen verfügbar"
+            "claudeLimitResetsAvailable_other": "{{count}} Zurücksetzungen verfügbar",
+            "mistralVibeUsageMenu": "Nutzung von Mistral Vibe"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Konto verbinden",
@@ -7794,7 +7796,13 @@
                 "apiKey": "Der DeepSeek-API-Schlüssel wurde abgelehnt. In den Einstellungen ersetzen."
               }
             },
-            "remoteOwnerManagedByDesktop": "Konten für {{server}} werden von dessen Host-Desktop verwaltet."
+            "remoteOwnerManagedByDesktop": "Konten für {{server}} werden von dessen Host-Desktop verwaltet.",
+            "mistralVibe": {
+              "refresh": {
+                "label": "Vibe zum Aktualisieren starten",
+                "message": "Starte vibe in einem Terminal auf dem Computer, auf dem Orca läuft. Warte, bis vibe gestartet ist, und rufe die Nutzung erneut ab."
+              }
+            }
           },
           "SshTargetStatusRow": {
             "sshHost": "SSH-Host"
@@ -12957,7 +12965,9 @@
             "deepseekTitle": "DeepSeek-Guthaben",
             "deepseekDescription": "Zeige dein DeepSeek-API-Prepaid-Guthaben in der Statusleiste an.",
             "deepseek": "deepseek",
-            "balance": "Guthaben"
+            "balance": "Guthaben",
+            "mistralVibeUsage": "Nutzung von Mistral Vibe",
+            "mistralVibeUsageDescription": "Monatliches Budget für Mistral Vibe in der Statusleiste anzeigen."
           }
         },
         "auto": {
@@ -23866,7 +23876,8 @@
         "terminalChanged": "Das Terminal, in dem {{agent}} lief, hat sich vor dem Schließen geändert, daher hat Orca es geöffnet gelassen. Erneut versuchen.",
         "terminalExitUnproven": "Orca hat das Terminal von {{agent}} geschlossen, konnte aber nicht bestätigen, dass der Agent beendet wurde, daher wurde der Chat nicht geöffnet. Die Host-Verbindung prüfen und die Unterhaltung dann über den Sitzungsverlauf öffnen.",
         "resumeFailed": "{{agent}} konnte nicht im Chat fortgesetzt werden. Dieses Terminal und die Host-Verbindung prüfen und anschließend erneut versuchen.",
-        "exitUnconfirmed": "{{agent}} führt diese Unterhaltung in einem anderen Terminal aus. Dort beenden oder das Terminal schließen, dann erneut versuchen."
+        "exitUnconfirmed": "{{agent}} führt diese Unterhaltung in einem anderen Terminal aus. Dort beenden oder das Terminal schließen, dann erneut versuchen.",
+        "workerTaskOpen": "In diesem Terminal ist noch eine Worker-Aufgabe offen. Versuche es nach Abschluss der Aufgabe erneut."
       },
       "state": {
         "loading": {
@@ -25345,6 +25356,7 @@
         "annotate": "Kommentieren",
         "annotateUnavailable": "Auf diesem Bild können keine Notizen gezeichnet werden.",
         "atTime": "bei {{time}}",
+        "copyToRecover": "Kopiere die Notizen, füge sie an einem sicheren Ort ein und wähle dann zum Schließen „Verwerfen“.",
         "captureFailed": "Dieses Bild konnte nicht erfasst werden. Setze die Markierung erneut.",
         "clear": "Leeren",
         "close": "Schließen",
@@ -25510,6 +25522,9 @@
         "hoursMinutesSeconds": "{{hours}} Std. {{minutes}} Min. {{seconds}} Sek.",
         "minutesSeconds": "{{minutes}} Min. {{seconds}} Sek.",
         "seconds": "{{seconds}} Sek."
+      },
+      "groupMember": {
+        "sendInRoom": "Sende Nachrichten im Gruppenchat."
       }
     },
     "tab": {
@@ -27342,6 +27357,9 @@
     },
     "pull": {
       "pending": "Wird gepullt…"
+    },
+    "summaryOnly": {
+      "viewOnProvider": "Detaillierte Prüfungen und Kommentare findest du auf {{provider}}."
     }
   },
   "sourceControl": {
@@ -28548,6 +28566,26 @@
       "openBrowser": "Browser öffnen",
       "approveAccess": "Orca fügt das Konto hinzu, sobald du den Zugriff erlaubst.",
       "googleCode": "Code von Google eingeben"
+    },
+    "mistralVibe": {
+      "description": "Zeigt dein monatliches Vibe Code-Budget mit derselben Anmeldung wie die vibe-CLI an.",
+      "docs": "Dokumentation zur Vibe-CLI",
+      "loading": "Wird geladen…",
+      "signedIn": "Angemeldet",
+      "disabled": "Die Nutzungsverfolgung ist deaktiviert. Aktiviere Mistral Vibe und den zugehörigen Statusleisteneintrag, um die Nutzung zu sehen.",
+      "notSignedIn": "Nicht bei Mistral Vibe angemeldet",
+      "signInHint": "Starte vibe und melde dich an oder setze MISTRAL_API_KEY auf dem Host. Aktualisiere dann die Nutzung.",
+      "refresh": "Nutzung aktualisieren",
+      "monthlyTitle": "Verbrauchtes Monatsbudget",
+      "resets": "Zurücksetzung {{when}}",
+      "searchTitle": "Nutzung von Mistral Vibe",
+      "searchDescription": "Monatliches Vibe Code-Budget über die Anmeldung der vibe-CLI oder MISTRAL_API_KEY.",
+      "source": {
+        "env": "API-Schlüssel aus MISTRAL_API_KEY",
+        "dotenv": "API-Schlüssel aus der .env-Datei von Vibe",
+        "keyring": "Von Vibe im Systemschlüsselbund gespeicherter API-Schlüssel",
+        "oidc": "Browser-Anmeldung bei Vibe"
+      }
     }
   },
   "fileSearch": {
@@ -31768,6 +31806,7 @@
       "sortName": "Name",
       "sortManualDescription": "Ziehe Bots, um sie anzuordnen. Neue Bots erscheinen oben.",
       "sortSmartDescription": "Bots, die dich brauchen, dann die zuletzt aktiven.",
+      "manualSortSwitchDescription": "Bei „Manuell“ bleiben Bots dort, wo du sie ablegst.",
       "hidePaused": "Pausierte Bots ausblenden",
       "hideSleepingWorkers": "Ruhende Worker ausblenden",
       "hideSleepingWorkersAria": "Worker-Arbeitsbereiche eines Bots ausblenden, in denen nichts läuft",

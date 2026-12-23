@@ -86,6 +86,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function createForYouHarness(options: {
   repoCount: number
+  selectedRepoIds?: readonly string[]
   supportsBatch: boolean
   io: ReturnType<typeof countIo>
   queryClient?: QueryClient
@@ -162,14 +163,19 @@ function createForYouHarness(options: {
   const queryClient =
     options.queryClient ?? new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const noop = () => {}
-  const selectedRepoIds = new Set(repos.map((repo) => repo.id))
+  const initialSelectedIds = options.selectedRepoIds ?? repos.map((repo) => repo.id)
   const selectedLinearTeamIds = new Set<string>()
   const repoListEnsureLoaded = async () => repos
   const jiraConnection = { connected: false, sites: [], selection: null, credentialError: null }
   let latest!: TaskStreamsModel
+  let setSelectedRepoIdsState!: (next: Set<string>) => void
 
   function useHarness() {
     const [items, setItems] = useState<TaskItem[]>([])
+    const [selectedRepoIds, setSelectedRepoIds] = useState<Set<string>>(
+      () => new Set(initialSelectedIds)
+    )
+    setSelectedRepoIdsState = setSelectedRepoIds
     const clientRef = useRef<RpcClient | null>(client)
     const defaultLinearTeamSelectionRef = useRef<string[] | null>(null)
     const jiraAccountBindingRef = useRef(null)
@@ -192,6 +198,7 @@ function createForYouHarness(options: {
       keepSettings: noop,
       linearConnected: false,
       repoListEnsureLoaded,
+      repos,
       selectedGitLabTodoRepoId: null,
       selectedLinearTeamIds,
       selectedLinearWorkspaceId: null,
@@ -226,7 +233,13 @@ function createForYouHarness(options: {
     queryClient,
     sent,
     pending,
+    repos,
     model: () => latest,
+    setSelectedRepoIds: (ids: readonly string[]) => {
+      act(() => {
+        setSelectedRepoIdsState(new Set(ids))
+      })
+    },
     getPeakInFlight: () => peakInFlight,
     resetMetrics: () => {
       sent.length = 0
@@ -391,6 +404,66 @@ describe('mobile Tasks For you GitHub list RPC budget (STA-32758 / #77647)', () 
           pending: state.pending
         })
         state.reopen.mount()
+        await drainStreams(state.pending, state.reopen.model)
+      },
+      {
+        n: 10,
+        ceiling: { fs: 0, rpc: 0, sql: 0 },
+        io,
+        cleanup: (state) => {
+          state.reopen?.unmount()
+          state.queryClient.clear()
+        }
+      }
+    )
+  })
+
+  it('issues zero RPCs when reopening For you within 60s after narrowing the project filter at N=10 and 10N=100 (STA-32918)', async () => {
+    const io = startIo()
+    type FilteredReopenState = {
+      repoCount: number
+      narrowedIds: string[]
+      allIds: string[]
+      client: RpcClient
+      queryClient: QueryClient
+      pending: (() => void)[]
+      reopen: ReturnType<typeof createForYouHarness> | null
+    }
+    await expectIoAtScale<FilteredReopenState>(
+      async (size) => {
+        const repoCount = size + 1
+        const first = createForYouHarness({ repoCount, supportsBatch: true, io })
+        const allIds = first.repos.map((repo) => repo.id)
+        const narrowedIds = allIds.slice(1)
+        first.mount()
+        await drainStreams(first.pending, first.model)
+        first.setSelectedRepoIds(narrowedIds)
+        await drainStreams(first.pending, first.model)
+        first.unmount()
+        return {
+          repoCount,
+          narrowedIds,
+          allIds,
+          client: first.client,
+          queryClient: first.queryClient,
+          pending: first.pending,
+          reopen: null
+        }
+      },
+      async (state) => {
+        state.reopen = createForYouHarness({
+          repoCount: state.repoCount,
+          selectedRepoIds: state.narrowedIds,
+          supportsBatch: true,
+          io,
+          client: state.client,
+          queryClient: state.queryClient,
+          pending: state.pending
+        })
+        state.reopen.mount()
+        await drainStreams(state.pending, state.reopen.model)
+        // Switching back to the wider cached filter within 60s must also stay at 0 RPCs.
+        state.reopen.setSelectedRepoIds(state.allIds)
         await drainStreams(state.pending, state.reopen.model)
       },
       {
