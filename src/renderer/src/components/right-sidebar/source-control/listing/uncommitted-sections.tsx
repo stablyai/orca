@@ -84,7 +84,7 @@ export function SourceControlUncommittedSections(props: {
   revealInExplorer: (worktreeId: string, absolutePath: string) => void
   activeConnectionId: string | null
   handleOpenDiff: (entry: GitStatusEntry, event?: SourceControlRowOpenEvent) => void
-  handleStage: (path: string) => Promise<void>
+  handleStage: (entry: GitStatusEntry) => Promise<void>
   handleResolveConflict: (entry: GitStatusEntry, resolution: ConflictResolution) => Promise<void>
   handleUnstage: (path: string, oldPath?: string) => Promise<void>
   requestDiscardEntry: (entry: GitStatusEntry) => void

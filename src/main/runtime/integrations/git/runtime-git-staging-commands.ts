@@ -45,7 +45,8 @@ export class RuntimeGitStagingCommands {
   async bulkStageRuntimeGitPaths(
     worktreeSelector: string,
     filePaths: string[],
-    scope?: GitStageWorktreeScope
+    scope?: GitStageWorktreeScope,
+    renameSources?: string[]
   ): Promise<{ ok: true } & Partial<GitStageWorktreeScopeReceipt>> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
     const relativePaths = filePaths.map((path) => normalizeRuntimeGitRelativePath(path))
@@ -53,7 +54,8 @@ export class RuntimeGitStagingCommands {
     await requireRuntimeGitProvider(target).bulkStageFiles(
       target.worktree.path,
       relativePaths,
-      scope
+      scope,
+      renameSources?.map((path) => normalizeRuntimeGitRelativePath(path))
     )
     return scope ? { ok: true, stagedScope: scope } : { ok: true }
   }

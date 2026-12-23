@@ -32,6 +32,24 @@ export function getStageAllPaths(entries: readonly GitStatusEntry[], area: Stage
     .map((entry) => entry.path)
 }
 
+/** Old paths of the unstaged renames among `paths`. One outside the workspace is not ours to stage. */
+export function getRenameSources(
+  entries: readonly GitStatusEntry[],
+  paths: readonly string[]
+): string[] {
+  const requested = new Set(paths)
+  return entries.flatMap((entry) =>
+    // A modified row of a staged rename also carries oldPath; only a rename row owns it.
+    entry.area === 'unstaged' &&
+    entry.status === 'renamed' &&
+    entry.oldPath &&
+    !entry.oldPath.startsWith('../') &&
+    requested.has(entry.path)
+      ? [entry.oldPath]
+      : []
+  )
+}
+
 export function isStageableStatusEntry(entry: GitStatusEntry): boolean {
   return (
     (entry.area === 'unstaged' || entry.area === 'untracked') &&

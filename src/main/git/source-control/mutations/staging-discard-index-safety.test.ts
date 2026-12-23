@@ -141,7 +141,7 @@ describe('staging and discard preserve index authority', () => {
     expect(await git(['status', '--porcelain'])).toBe('')
   })
 
-  it('deletes an intent-to-add copy of a moved tracked file past one chunk', async () => {
+  it('undoes an intent-to-add move of a tracked file past one chunk', async () => {
     await writeFile(path.join(repo, 'original.txt'), 'line 1\nline 2\nline 3\nline 4\n')
     gitCommit(repo, 'initial')
     await git(['mv', '--', 'original.txt', 'moved.txt'])
@@ -160,7 +160,7 @@ describe('staging and discard preserve index authority', () => {
     await expect(readFile(path.join(repo, 'moved.txt'), 'utf8')).rejects.toMatchObject({
       code: 'ENOENT'
     })
-    expect(await git(['status', '--porcelain'])).toBe(' D original.txt\n')
+    expect(await git(['status', '--porcelain'])).toBe('')
   })
 
   it('restores tracked empty files while deleting more intent-to-add files than one chunk', async () => {

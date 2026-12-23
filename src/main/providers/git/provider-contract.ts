@@ -92,7 +92,9 @@ export type IGitProvider = {
   bulkStageFiles(
     worktreePath: string,
     filePaths: string[],
-    scope?: GitStageWorktreeScope
+    scope?: GitStageWorktreeScope,
+    /** Old paths of listed renames, recorded as removed while they are missing on disk. */
+    renameSources?: string[]
   ): Promise<void>
   bulkUnstageFiles(worktreePath: string, filePaths: string[]): Promise<void>
   discardChanges(worktreePath: string, filePath: string): Promise<void>

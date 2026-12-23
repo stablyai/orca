@@ -4,6 +4,7 @@ import {
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { bulkPathspecCommands, gitReportedPath } from '../git-pathspec'
+import { listWorktreeDiffPaths } from './worktree-diff-paths'
 
 // Intent-to-add entries record the empty blob (SHA-1 and SHA-256 repositories).
 const EMPTY_BLOB_OBJECT_NAMES = new Set([
@@ -75,27 +76,8 @@ export async function listIntentToAddPaths(
   filePaths: readonly string[],
   options: GitRuntimeOptions
 ): Promise<Set<string>> {
-  // Worktree-to-index diffs report A only for intent-to-add entries. Without --no-renames, the
-  // whole-worktree fallback can pair a moved tracked file with its intent-to-add copy as R.
-  const diffArgs = [
-    'diff',
-    '--no-renames',
-    '--name-only',
-    '--relative',
-    '-z',
-    '--diff-filter=A',
-    '--'
-  ]
-  const commands = bulkPathspecCommands(diffArgs, filePaths, worktreePath, options)
-  // Keep one subprocess per discard: past one argv chunk, diff the whole worktree instead.
-  const { stdout } = await gitExecFileAsync(
-    commands.length === 1 ? commands[0] : diffArgs,
-    gitOptionsForWorktree(worktreePath, options)
-  )
-  const reported = new Set(stdout.split('\0'))
-  return new Set(
-    filePaths.filter((filePath) => reported.has(gitReportedPath(filePath, worktreePath, options)))
-  )
+  // Worktree-to-index diffs report A only for intent-to-add entries.
+  return listWorktreeDiffPaths(worktreePath, filePaths, 'A', options)
 }
 
 function quoteGitPatchPath(filePath: string): string {
