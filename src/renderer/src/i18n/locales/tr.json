@@ -355,10 +355,11 @@
       "moveToWindow": "Pencereye Taşı",
       "showWindow": "Pencereyi Göster",
       "mainWindow": "Ana Pencere",
-      "moveBackToMainWindow": "Ana Pencereye Geri Taşı",
-      "moveCountBackToMainWindow": "{{count}} Öğeyi Ana Pencereye Geri Taşı",
+      "moveBackToMainWindow": "Ana Pencereye Taşı",
+      "moveAllBackToMainWindow": "{{count}} Öğenin Tümünü Ana Pencereye Taşı",
+      "moveCountBackToMainWindow": "{{count}} Öğeyi Ana Pencereye Taşı",
       "showHostWindow": "{{host}} (Pencereyi Göster)",
-      "moveHostBackToMain": "{{host}} (Ana Pencereye Geri Taşı)",
+      "moveHostBackToMain": "{{host}} (Ana Pencereye Taşı)",
       "floatingTerminal": "Yüzen Terminal",
       "busy": "Çalışma alanı zaten pencereler arasında taşınıyor.",
       "archived": "Arşivlenmiş çalışma alanları yeni pencerede açılamaz.",
@@ -3514,7 +3515,7 @@
     "mainWindow": "Ana Pencere",
     "moveWorkspaceToNewWindow": "Çalışma Alanını Yeni Pencereye Taşı",
     "moveTabToNewWindow": "Sekmeyi Yeni Pencereye Taşı",
-    "moveBackToMainWindow": "Ana Pencereye Geri Taşı",
+    "moveBackToMainWindow": "Ana Pencereye Taşı",
     "windowTitleFormat": "{{title}} — Orca"
   },
   "tray": {
@@ -28782,9 +28783,6 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
-    "empty": {
-      "repoSelection": "GitHub'dan dönen öğelerin hiçbiri Orca'da seçili repository'lerle eşleşmiyor."
-    },
     "layout": {
       "board": "Pano",
       "roadmap": "Yol haritası",
@@ -34746,7 +34744,6 @@
       "notFound": "Bot artık kullanılabilir değil.",
       "failed": "Bot yeni pencerede açılamadı.",
       "moveBackFailed": "Bot ana pencereye geri taşınamadı.",
-      "moveBackToMainWindow": "Ana pencereye geri taşı",
       "openCountInNewWindow_one": "{{count}} Botu Yeni Pencerede Aç",
       "openCountInNewWindow_other": "{{count}} Botu Yeni Pencerede Aç"
     },
@@ -35929,7 +35926,6 @@
   "window": {
     "workspaceHeader": {
       "moveBack": "Geri taşı",
-      "moveBackToMain": "Ana pencereye geri taşı",
       "moveBackToProject": "Proje penceresine geri taşı",
       "moveBackToBot": "Bot penceresine geri taşı"
     },
@@ -35946,6 +35942,14 @@
       "reparentedTitle": "{{name}} üst öğesiyle birlikte {{window}} penceresine taşındı",
       "moveFailedNoActiveWorkspace": "Yeni pencereye taşımadan önce bir çalışma alanı seçin",
       "moveFailedArchived": "Arşivlenmiş çalışma alanları yeni pencerede açılamaz"
+    },
+    "dropHighlight": {
+      "dropHere": "Buraya bırak",
+      "dropNamed": "{{name}} öğesini buraya bırak",
+      "dropBots": "{{count}} botu buraya bırak",
+      "dropWorkspaces": "{{count}} çalışma alanını buraya bırak",
+      "dropItems": "{{count}} öğeyi buraya bırak",
+      "cannotDropHere": "Buraya bırakılamaz"
     }
   },
   "ownership": {
