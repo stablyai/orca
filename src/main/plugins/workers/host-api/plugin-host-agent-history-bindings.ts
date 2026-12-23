@@ -5,7 +5,6 @@ import {
   PLUGIN_AGENT_SESSION_LIST_DEFAULT,
   PLUGIN_AGENT_SESSION_TITLE_MAX
 } from '../../../../shared/plugins/workers/plugin-host-api-agent-history'
-import { pluginAgentSessionIdSchema } from '../../../../shared/plugins/workers/plugin-host-api-panel-methods'
 import { pluginWorkspaceId } from '../../../../shared/plugins/workers/plugin-host-api-workspace-methods'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
@@ -27,6 +26,7 @@ import { listPluginWorkspaces } from './plugin-host-workspace-list'
 import {
   isLocalHistoryWorkspace,
   pluginAgentHistory,
+  pluginHistoryListIdentity,
   pluginHistoryWorkspaceMatcher,
   type PluginHistorySession,
   type PluginHistoryWorkspace
@@ -87,16 +87,21 @@ function isRunning(session: PluginHistorySession, running: ReadonlySet<string>):
 }
 
 function publicSession(
-  session: PluginHistorySession,
-  workspaceId: string | null,
+  row: {
+    session: PluginHistorySession
+    sessionId: string
+    title: string
+    workspaceId: string | null
+  },
   running: ReadonlySet<string>,
   includeChatIds: boolean
 ) {
+  const { session, sessionId, title, workspaceId } = row
   return {
-    sessionId: session.sessionId,
+    sessionId,
     ...(includeChatIds && session.chatId ? { chatId: session.chatId } : {}),
     agent: sliceAtCodeUnitLimit(session.agent, 128),
-    title: sessionTitle(session.title),
+    title: sessionTitle(title),
     workspaceId,
     hostId: session.hostId,
     branch: sliceAtCodeUnitLimit(session.branch?.replace(/^refs\/heads\//, '') ?? '', 512) || null,
@@ -136,16 +141,16 @@ export const PLUGIN_AGENT_HISTORY_HANDLERS = {
     const workspaceOf = await pluginHistoryWorkspaceMatcher(workspaces)
     const running = runningSessions(ctx.services.listAgentStatuses())
     const matching = history.sessions
-      .filter((session) => pluginAgentSessionIdSchema.safeParse(session.sessionId).success)
-      .map((session) => ({ session, workspaceId: workspaceOf(session) }))
+      .flatMap((session) => {
+        const identity = pluginHistoryListIdentity(session)
+        return identity ? [{ session, ...identity, workspaceId: workspaceOf(session) }] : []
+      })
       // A folder holds the worktrees nested in it; their sessions are theirs.
       .filter((row) => !scope || row.workspaceId === scope.id)
     return {
       sessions: matching
         .slice(0, limit)
-        .map(({ session, workspaceId }) =>
-          publicSession(session, workspaceId, running, params?.includeChatIds === true)
-        ),
+        .map((row) => publicSession(row, running, params?.includeChatIds === true)),
       truncated: matching.length > limit || history.depthReached
     }
   })

@@ -8,6 +8,7 @@ import {
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { pluginHistoryChatId } from '../../../../shared/plugins/workers/plugin-history-chat-id'
+import { pluginAgentSessionIdSchema } from '../../../../shared/plugins/workers/plugin-host-api-panel-methods'
 import { pluginHistorySessionId } from '../../../../shared/plugins/workers/plugin-history-session-id'
 import { pluginSessionReferenceSchema } from '../../../../shared/plugins/workers/plugin-session-reference'
 import { PLUGIN_AGENT_SESSION_LIST_LIMIT } from '../../../../shared/plugins/workers/plugin-host-api-agent-history'
@@ -89,26 +90,12 @@ function toHistorySession(raw: unknown): PluginHistorySession | null {
     return null
   }
   const row = parsed.data
-  const sessionId = pluginHistorySessionId(row, row.filePath)
-  if (
-    row.agent === 'pi' &&
-    !pluginSessionReferenceSchema.shape.sessionId.safeParse(sessionId).success
-  ) {
-    return null
-  }
   const chatId = pluginSessionReferenceSchema.shape.chatId.safeParse(pluginHistoryChatId(row)).data
-  // A generated Pi title contains the first eight characters of the native transcript path.
-  const title =
-    row.agent === 'pi' &&
-    sessionId !== row.sessionId &&
-    row.title === generatedSessionTitle('pi', row.sessionId)
-      ? generatedSessionTitle('pi', sessionId)
-      : row.title
   return {
     agent: row.agent,
-    sessionId,
+    sessionId: row.sessionId,
     ...(chatId ? { chatId } : {}),
-    title,
+    title: row.title,
     cwd: row.cwd,
     ...(row.cwdAliases ? { cwdAliases: row.cwdAliases } : {}),
     branch: row.branch,
@@ -120,6 +107,26 @@ function toHistorySession(raw: unknown): PluginHistorySession | null {
     messageCount: count(row.messageCount),
     totalTokens: count(row.totalTokens)
   }
+}
+
+// Resume and running-status matching use the original ID. Project only the public list.
+export function pluginHistoryListIdentity(
+  row: PluginHistorySession
+): { sessionId: string; title: string } | null {
+  const sessionId = pluginHistorySessionId(row, row.filePath)
+  const schema =
+    row.agent === 'pi' ? pluginSessionReferenceSchema.shape.sessionId : pluginAgentSessionIdSchema
+  if (!schema.safeParse(sessionId).success) {
+    return null
+  }
+  // A generated Pi title contains the first eight characters of the native transcript path.
+  const title =
+    row.agent === 'pi' &&
+    sessionId !== row.sessionId &&
+    row.title === generatedSessionTitle('pi', row.sessionId)
+      ? generatedSessionTitle('pi', sessionId)
+      : row.title
+  return { sessionId, title }
 }
 
 /** How long a read answers every plugin before the next call revalidates it. */
