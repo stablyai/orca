@@ -2705,6 +2705,15 @@
           "label": "Large chat history",
           "description": "Suggest deleting chats with their workspace when history takes up too much space."
         }
+      },
+      "claudeUsageLimit": {
+        "label": "Claude usage near limit",
+        "description": "The selected Claude account reaches {{session}}% of its 5-hour limit or {{weekly}}% of its weekly limit. Once per window.",
+        "search": {
+          "claude": "claude",
+          "usage": "usage",
+          "limit": "limit"
+        }
       }
     },
     "automaticUpdates": {
@@ -28579,6 +28588,15 @@
       },
       "organizationSuffix": "Organization ···{{suffix}}",
       "personalOrganization": "Personal",
+      "usageLimitNotice": {
+        "systemAccount": "Your Claude login",
+        "session": "5-hour",
+        "weekly": "weekly",
+        "fableWeekly": "Fable weekly",
+        "title": "Claude is near its usage limit",
+        "bodyWithReset": "{{account}} has used {{percent}}% of its {{window}} limit. It resets {{reset}}.",
+        "body": "{{account}} has used {{percent}}% of its {{window}} limit."
+      },
       "signedInAsOther": "Signed in as {{value0}} instead. Sign in again to use this account",
       "signedInAsOtherInfo": "Needs attention · Signed in as {{value0}} instead",
       "signedInAsOtherShort": "Signed in as {{value0}} instead"

@@ -5,6 +5,7 @@ import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
 import { createHiddenWorkspacesSearchEntry } from './hidden-workspaces-search'
+import { CLAUDE_USAGE_LIMIT_NOTICE_PERCENT } from '../../../../../shared/agent-accounts/claude/claude-usage-limit-notice'
 
 const getLocalNotificationsCatalog = createLocalizedCatalog((): SettingsSearchEntry[] => [
   {
@@ -111,6 +112,19 @@ const getLocalNotificationsCatalog = createLocalizedCatalog((): SettingsSearchEn
         'auto.components.settings.notifications.search.ecdeff4993',
         'loudness'
       )
+    ]
+  },
+  {
+    title: translate('settings.notifications.claudeUsageLimit.label', 'Claude usage near limit'),
+    description: translate(
+      'settings.notifications.claudeUsageLimit.description',
+      'The selected Claude account reaches {{session}}% of its 5-hour limit or {{weekly}}% of its weekly limit. Once per window.',
+      CLAUDE_USAGE_LIMIT_NOTICE_PERCENT
+    ),
+    keywords: [
+      ...translateSearchKeyword('settings.notifications.claudeUsageLimit.search.claude', 'claude'),
+      ...translateSearchKeyword('settings.notifications.claudeUsageLimit.search.usage', 'usage'),
+      ...translateSearchKeyword('settings.notifications.claudeUsageLimit.search.limit', 'limit')
     ]
   },
   {
