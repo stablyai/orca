@@ -6,6 +6,7 @@ import { openBotHome, readBots, refreshBotHost } from '@/lib/bot-catalog'
 import { runBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { withBotThreadOpenNavigation } from '@/lib/agent-session/open/bot-thread-open-navigation'
 import { readHostBots } from '@/lib/bot-catalog-snapshot'
+import { sayBotItemNotOpened } from '@/lib/bot-link-open-feedback'
 import { readBotGroups } from '@/lib/bot-group-catalog-snapshot'
 import { routeBotOpen, runFromOwnerRouting } from '@/lib/workspace/ownership/route-bot-open'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
@@ -113,6 +114,21 @@ export async function openBotItemNumber(
   return options.fromOwnerRouting && isSameHomeBot
     ? runFromOwnerRouting(openLocally)
     : openLocally()
+}
+
+export function openBotItemReference(
+  home: { bot: BotRef; group: boolean },
+  number: number,
+  always?: Bot
+): void {
+  void runBotItemLinkOpen(
+    [home.bot.hostId, home.bot.id, 'item', number],
+    async (signal, openPage) =>
+      sayBotItemNotOpened(
+        await openBotItemNumber(home, number, openPage, { signal, always }),
+        home.bot.hostId
+      )
+  )
 }
 
 /** An item link's open: a newer click or navigation cancels it, so a late read can't pull focus

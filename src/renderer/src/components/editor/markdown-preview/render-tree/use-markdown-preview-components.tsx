@@ -1,5 +1,7 @@
 import React, { useContext, useMemo } from 'react'
 import type { Components } from 'react-markdown'
+import { botItemReferenceNumber } from '../../../../../../shared/bots/bot-item-references'
+import { openMarkdownBotItem } from '../../markdown/link-routing/markdown-bot-item-link'
 import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
 import CodeBlockCopyButton from './CodeBlockCopyButton'
 import {
@@ -281,7 +283,29 @@ export function useMarkdownPreviewComponents({
 
     return {
       ...annotatedBlockComponents,
-      a: function MarkdownPreviewAnchor({ href, children, className, ...props }) {
+      a: function MarkdownPreviewAnchor({ href, children, className, node, ...props }) {
+        const reference = node?.properties.dataOrcaBotItem
+        const item =
+          !href && typeof reference === 'string' ? botItemReferenceNumber(reference) : null
+        if (item !== null) {
+          const open = (): void => openMarkdownBotItem(item, sourceRoutingWorktreeId, sourceOwner)
+          return (
+            <a
+              {...props}
+              role="link"
+              tabIndex={0}
+              className={cn(className, 'cursor-pointer')}
+              onClick={open}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  open()
+                }
+              }}
+            >
+              {children}
+            </a>
+          )
+        }
         const docLinkTarget = parseMarkdownDocLinkHref(href)
         if (docLinkTarget !== null) {
           const index = React.use(MarkdownPreviewDocIndexContext)

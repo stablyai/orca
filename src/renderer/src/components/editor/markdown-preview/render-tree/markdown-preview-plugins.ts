@@ -1,4 +1,5 @@
 import type { Options as ReactMarkdownOptions } from 'react-markdown'
+import { botItemReferenceNumber } from '../../../../../../shared/bots/bot-item-references'
 import rehypeKatex from 'rehype-katex'
 import rehypeRaw from 'rehype-raw'
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize'
@@ -54,7 +55,7 @@ function windowsDriveHrefToFileUri(rawHref: string): string {
   return url.toString()
 }
 
-type MdastNodeLike = { type?: unknown; url?: unknown; children?: unknown }
+type MdastNodeLike = { type?: unknown; url?: unknown; children?: unknown; data?: unknown }
 
 function isMdastNodeLike(value: unknown): value is MdastNodeLike {
   return typeof value === 'object' && value !== null
@@ -72,7 +73,10 @@ function remarkLocalFileLinks() {
         typeof node.url === 'string'
       ) {
         const url = node.url
-        if (WINDOWS_DRIVE_PATH_PATTERN.test(url)) {
+        if (node.type === 'link' && botItemReferenceNumber(url) !== null) {
+          // Keep the item reference as inert data, never as a navigable custom protocol.
+          node.data = { hProperties: { dataOrcaBotItem: url } }
+        } else if (WINDOWS_DRIVE_PATH_PATTERN.test(url)) {
           try {
             node.url = windowsDriveHrefToFileUri(url)
           } catch {
@@ -109,7 +113,7 @@ const markdownPreviewSanitizeSchema = {
   attributes: {
     ...defaultSchema.attributes,
     '*': [...(defaultSchema.attributes?.['*'] ?? []), 'id'],
-    a: [...(defaultSchema.attributes?.a ?? []), 'href', 'title'],
+    a: [...(defaultSchema.attributes?.a ?? []), 'href', 'title', 'dataOrcaBotItem'],
     blockquote: [
       ...(defaultSchema.attributes?.blockquote ?? []),
       GITHUB_CALLOUT_SANITIZE_ATTRIBUTE
