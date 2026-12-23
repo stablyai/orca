@@ -1,9 +1,12 @@
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import { getSelectedCodexAccountIdForTarget } from '../../../codex-accounts/account-management/runtime-selection'
+import {
+  getSelectedCodexAccountIdForTarget,
+  type CodexAccountSelectionSettings
+} from '../../../codex-accounts/account-management/runtime-selection'
 import {
   forgetCodexPaneAccount,
   listRecordedCodexPaneAccounts
 } from './codex-pane-account-registry'
+import type { CodexPaneAccountRecord } from './codex-pane-account-registry-types'
 
 export type StaleCodexPane = {
   ptyId: string
@@ -14,7 +17,7 @@ export type StaleCodexPane = {
 // Only account changes need prompts; older runtime homes remain usable.
 export function listStaleCodexPanes(args: {
   ptyIds: readonly string[]
-  settings: GlobalSettings
+  settings: CodexAccountSelectionSettings
 }): StaleCodexPane[] {
   const stalePanes: StaleCodexPane[] = []
   const records = listRecordedCodexPaneAccounts(args.ptyIds)
@@ -23,15 +26,26 @@ export function listStaleCodexPanes(args: {
     if (!record) {
       continue
     }
-    const activeAccountId = getSelectedCodexAccountIdForTarget(
-      args.settings,
-      parseSelectionLaneKey(record.selectionKey)
-    )
+    const activeAccountId = selectedAccountForPane(record, args.settings)
     if (record.accountId !== activeAccountId) {
       stalePanes.push({ ptyId, launchAccountId: record.accountId, activeAccountId })
     }
   }
   return stalePanes
+}
+
+export function isStaleCodexPaneRecord(
+  record: CodexPaneAccountRecord,
+  settings: CodexAccountSelectionSettings
+): boolean {
+  return record.accountId !== selectedAccountForPane(record, settings)
+}
+
+function selectedAccountForPane(
+  record: CodexPaneAccountRecord,
+  settings: CodexAccountSelectionSettings
+): string | null {
+  return getSelectedCodexAccountIdForTarget(settings, parseSelectionLaneKey(record.selectionKey))
 }
 
 /** Persist dismissal so keeping an old account does not prompt again after restart. */

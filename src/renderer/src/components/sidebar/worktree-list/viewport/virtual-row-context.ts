@@ -1,6 +1,7 @@
 import type React from 'react'
 import type { AppState } from '@/store/types'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
+import type { WindowOwnershipLookup } from '../../../../../../shared/window-ownership/window-ownership-lookup'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { LineageRowProjection } from '../listing/lineage-row-projection'
 import type { RenderRow } from '../listing/render-row'
@@ -32,8 +33,10 @@ type BuildArgs = {
   virtualization: WorktreeListVirtualizer
   measureVirtualRowElement: (element: HTMLDivElement | null) => void
   settings: AppState['settings']
+  ownershipIndex: WindowOwnershipLookup
   projectActions: RepoHeaderProjectActions
   newCardStyle: boolean
+  newCardStyleV2: boolean
   session: WorktreeDragSession
   runtime: WorktreeDragRuntime
   primaryActive: ReturnType<typeof usePrimaryActiveWorktreeRow>
@@ -59,11 +62,11 @@ export function buildWorktreeVirtualRowContext(args: BuildArgs): WorktreeVirtual
     dragUnitsByRow: args.dragUnitsByRow,
     hiddenDragRanges: args.hiddenDragRanges,
     projection: args.projection,
+    newCardStyleV2: args.newCardStyleV2,
     activeFamilyRoots: args.activeFamilyRoots,
     renderRows: args.renderRows,
     firstHeaderIndex: args.firstHeaderIndex,
-    activeStickyHeaderIndexRef: args.virtualization.activeStickyHeaderIndexRef,
-    activeStickyHostIndexRef: args.virtualization.activeStickyHostIndexRef,
+    activeStickyRef: args.virtualization.activeStickyRef,
     measureVirtualRowElement: args.measureVirtualRowElement,
     groupBy: props.groupBy,
     workspaceStatuses: props.workspaceStatuses,
@@ -107,7 +110,10 @@ export function buildWorktreeVirtualRowContext(args: BuildArgs): WorktreeVirtual
     },
     item: {
       settings: args.settings,
+      defaultHostId: props.defaultHostId,
+      ownershipIndex: args.ownershipIndex,
       groupBy: props.groupBy,
+      multipleProjects: props.multipleProjects,
       groupKeyByRowKey: session.groupKeyByRowKey,
       groupIndexByRowKey: session.groupIndexByRowKey,
       agentSendTargetWorktreeId: props.agentSendTargetWorktreeId,
@@ -131,9 +137,11 @@ export function buildWorktreeVirtualRowContext(args: BuildArgs): WorktreeVirtual
       onCardDragEnd: runtime.clearWorktreeDrag
     },
     folderWorkspace: {
+      getActiveSurfaceVariant: primaryActive.getActiveSurfaceVariant,
       groupBy: props.groupBy,
       newCardStyle: args.newCardStyle,
       settings: args.settings,
+      ownershipIndex: args.ownershipIndex,
       activeWorktreeId: props.activeWorktreeId,
       activeWorkspaceExecutionHostId: props.activeWorkspaceExecutionHostId,
       currentWorktreeId: props.currentWorktreeId,

@@ -1,19 +1,21 @@
 // Audit outcomes and URL origins only; request parameters can contain secrets.
 import {
   DESKTOP_BROWSER_BRIDGE_NOT_FORWARDED_CODE,
-  DESKTOP_BROWSER_BRIDGE_ROUTING_OPT_OUT_LABEL,
-  DESKTOP_BROWSER_BRIDGE_ROUTING_SETTING_LABEL,
   DESKTOP_BROWSER_BRIDGE_SCOPE_CODE,
   DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE,
   DESKTOP_BROWSER_BRIDGE_UNROUTED_CODE,
+  desktopBrowserBridgeUnroutedMessage,
   isDesktopBrowserBridgeMethod,
   type DesktopBrowserBridgeRequest
 } from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
 import { normalizeBrowserNavigationUrl } from '../../../shared/browser/navigation/browser-url'
 import type { RpcResponse } from '../../runtime/rpc/core'
 import { BrowserError } from '../browser-error'
+import { assertTeamAllowsBrowserUse } from '../browser-team-policy'
 import { runInRemoteCliBrowserScope } from '../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
-import { parseCdpKeyEvent } from '../cdp/input/cdp-keyboard-us-layout'
+import { isPasteChord } from '../cdp/input/browser-paste-chord'
+import type { DesktopBrowserBridgeHostChannel } from './desktop-browser-bridge-connection'
+import type { DesktopBrowserBridgeHostFiles } from './desktop-browser-bridge-host-files'
 
 export type DesktopBrowserBridgeOutcome =
   | { ok: true; result: unknown }
@@ -40,6 +42,8 @@ export type DesktopBrowserBridgeExecutorDeps = {
     workspaceId: string | null
     page: string | null
   }): Promise<string | null>
+  /** Maps a copied workspace tab id to its `browserPageId` before scope verification. */
+  resolvePageAlias?(page: string): string | Promise<string>
   worktreeIdForPage(browserPageId: string): string | null
   /** Host-driven workspaces lose programmatic clipboard reads. */
   markWorkspaceDriven(workspaceId: string): void
@@ -47,16 +51,19 @@ export type DesktopBrowserBridgeExecutorDeps = {
   /** Requires this host's prepared SSH route partition. */
   isGuestRoutedThroughHost(webContentsId: number): boolean
   dispatch(method: string, params: Record<string, unknown>): Promise<RpcResponse>
+  /** Moves the host's own files for upload and download. */
+  hostFiles: DesktopBrowserBridgeHostFiles
   audit(entry: DesktopBrowserBridgeAuditEntry): void
 }
 
-// Hosts cannot choose a new tab's desktop identity, group or focus; --split only places it beside the caller.
+// Hosts cannot choose a tab's identity, group, or follow/join target; --split only places beside caller.
 const TAB_CREATE_STRIPPED_PARAMS = [
   'page',
   'placement',
   'targetGroupId',
-  'activate',
-  'navigation'
+  'navigation',
+  'browserTabId',
+  'afterTabId'
 ] as const
 
 class BridgeRefusal extends Error {
@@ -74,7 +81,8 @@ export async function executeDesktopBrowserBridgeRequest(
   /** Command cancellation, deadline or bridge revocation; blocks queued dispatch. */
   signal?: AbortSignal,
   /** Attachment revocation only; per-command cancellation leaves this signal active. */
-  hostRevoked?: AbortSignal
+  hostRevoked?: AbortSignal,
+  host?: DesktopBrowserBridgeHostChannel
 ): Promise<DesktopBrowserBridgeOutcome> {
   const audit: Omit<DesktopBrowserBridgeAuditEntry, 'outcome' | 'code'> = {
     environmentId: deps.environmentId,
@@ -85,6 +93,7 @@ export async function executeDesktopBrowserBridgeRequest(
     urlOrigin: urlOrigin(request.params.url)
   }
   try {
+    assertTeamAllowsBrowserUse()
     const { params, workspaceId, page } = await scopeRequest(request, deps)
     audit.urlOrigin = urlOrigin(params.url)
     audit.workspaceId = workspaceId
@@ -98,12 +107,12 @@ export async function executeDesktopBrowserBridgeRequest(
     deps.markWorkspaceDriven(workspaceId)
     const response = await runInRemoteCliBrowserScope(
       workspaceId,
-      () => deps.dispatch(request.method, params),
+      () => dispatchForHost(request.method, params, workspaceId, deps, host),
       signal,
       (webContentsId) =>
         deps.isHostBrowsingRouted() && deps.isGuestRoutedThroughHost(webContentsId),
       hostRevoked,
-      { targetId: deps.targetId, hostLabel: deps.hostLabel }
+      { targetId: deps.targetId, hostLabel: deps.hostLabel, environmentId: deps.environmentId }
     )
     if (!response.ok) {
       deps.audit({ ...audit, outcome: 'failed', code: response.error.code })
@@ -126,6 +135,30 @@ export async function executeDesktopBrowserBridgeRequest(
   }
 }
 
+// Upload and download name the host's files; never let those paths reach a desktop command.
+function dispatchForHost(
+  method: string,
+  params: Record<string, unknown>,
+  workspaceId: string,
+  deps: DesktopBrowserBridgeExecutorDeps,
+  host: DesktopBrowserBridgeHostChannel | undefined
+): Promise<RpcResponse> {
+  if (method !== 'browser.upload' && method !== 'browser.download') {
+    return deps.dispatch(method, params)
+  }
+  if (!host) {
+    throw new BridgeRefusal(
+      DESKTOP_BROWSER_BRIDGE_NOT_FORWARDED_CODE,
+      `${method} cannot run on this desktop from an SSH host.`
+    )
+  }
+  const dispatch = (next: Record<string, unknown>): Promise<RpcResponse> =>
+    deps.dispatch(method, next)
+  return method === 'browser.upload'
+    ? deps.hostFiles.upload(params, workspaceId, host, dispatch)
+    : deps.hostFiles.download(params, host, dispatch)
+}
+
 async function scopeRequest(
   request: DesktopBrowserBridgeRequest,
   deps: DesktopBrowserBridgeExecutorDeps
@@ -141,7 +174,7 @@ async function scopeRequest(
   if (!deps.isHostBrowsingRouted()) {
     throw new BridgeRefusal(
       DESKTOP_BROWSER_BRIDGE_UNROUTED_CODE,
-      `This host's browser tabs browse from your desktop's own network, so its orca CLI cannot use them. Set ${DESKTOP_BROWSER_BRIDGE_ROUTING_SETTING_LABEL} to "SSH host" and, if this host is listed under "${DESKTOP_BROWSER_BRIDGE_ROUTING_OPT_OUT_LABEL}", click "Use SSH host".`
+      desktopBrowserBridgeUnroutedMessage()
     )
   }
   const params: Record<string, unknown> = { ...request.params }
@@ -155,6 +188,10 @@ async function scopeRequest(
     }
     for (const key of TAB_CREATE_STRIPPED_PARAMS) {
       delete params[key]
+    }
+    // Only an explicit --focus shows the tab, as for a local CLI create.
+    if (params.activate !== true) {
+      delete params.activate
     }
   }
   if (request.method === 'browser.goto' || request.method === 'browser.tabCreate') {
@@ -183,7 +220,11 @@ async function scopeRequest(
   ) {
     throw outOfScope()
   }
-  const page = typeof params.page === 'string' && params.page.length > 0 ? params.page : null
+  const rawPage = typeof params.page === 'string' && params.page.length > 0 ? params.page : null
+  const page = rawPage ? ((await deps.resolvePageAlias?.(rawPage)) ?? rawPage) : null
+  if (page && page !== rawPage) {
+    params.page = page
+  }
   if (!requestedWorkspaceId && !page) {
     throw new BridgeRefusal(
       DESKTOP_BROWSER_BRIDGE_SCOPE_CODE,
@@ -193,9 +234,9 @@ async function scopeRequest(
   const workspaceId = await deps.resolveWorkspace({ workspaceId: requestedWorkspaceId, page })
   const mountedWorkspaceId = page ? deps.worktreeIdForPage(page) : null
   if (!workspaceId || (mountedWorkspaceId && mountedWorkspaceId !== workspaceId)) {
-    // Do not reveal whether a forbidden page exists.
-    throw page
-      ? new BridgeRefusal('browser_tab_not_found', `Browser page ${page} was not found`)
+    // Do not reveal whether a forbidden page exists (nor leak an alias's resolved page id).
+    throw rawPage
+      ? new BridgeRefusal('browser_tab_not_found', `Browser page ${rawPage} was not found`)
       : outOfScope()
   }
   params.worktree = `id:${workspaceId}`
@@ -219,35 +260,6 @@ function webNavigationUrl(value: unknown, optional: boolean): string | undefined
   }
   const protocol = new URL(normalized).protocol
   return protocol === 'http:' || protocol === 'https:' ? normalized : null
-}
-
-const CTRL_OR_META = 2 | 4
-const SHIFT = 8
-const PASTE_MODIFIER_NAMES = new Set(['control', 'ctrl', 'meta', 'cmd', 'command', 'super', 'win'])
-
-// Match the actual key event, including aliases.
-function isPasteChord(value: unknown): boolean {
-  if (typeof value !== 'string') {
-    return false
-  }
-  const event = parseCdpKeyEvent(value)
-  if (event) {
-    return (
-      (event.code === 'KeyV' && (event.modifiers & CTRL_OR_META) !== 0) ||
-      (event.code === 'Insert' && (event.modifiers & SHIFT) !== 0)
-    )
-  }
-  // Unparsed spellings reach the raw driver; check their paste aliases too.
-  const parts = value
-    .toLowerCase()
-    .split('+')
-    .map((part) => part.trim())
-  const key = parts.at(-1)
-  const modifiers = parts.slice(0, -1)
-  return (
-    (key === 'v' && modifiers.some((modifier) => PASTE_MODIFIER_NAMES.has(modifier))) ||
-    ((key === 'insert' || key === 'ins') && modifiers.includes('shift'))
-  )
 }
 
 function outOfScope(): BridgeRefusal {

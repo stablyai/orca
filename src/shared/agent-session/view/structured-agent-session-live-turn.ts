@@ -21,10 +21,10 @@ import {
 } from './messages/structured-agent-session-tool-call-block'
 
 /** Host current-work scope excludes turns from ended generations. */
-export function activeStructuredAgentSessionTurnId(
+export function activeStructuredAgentSessionTurn(
   items: readonly AgentJournalRenderItem[],
   current?: (item: AgentJournalRenderItem) => boolean
-): string | null {
+): AgentJournalTurnLifecycle | null {
   for (let index = items.length - 1; index >= 0; index -= 1) {
     const item = items[index]
     if (isAgentSessionContextClear(item?.body)) {
@@ -32,10 +32,17 @@ export function activeStructuredAgentSessionTurnId(
     }
     const turn = readAgentJournalTurn(item?.body)
     if (turn) {
-      return turn.state === 'running' && (!current || (item && current(item))) ? turn.turnId : null
+      return turn.state === 'running' && (!current || (item && current(item))) ? turn : null
     }
   }
   return null
+}
+
+export function activeStructuredAgentSessionTurnId(
+  items: readonly AgentJournalRenderItem[],
+  current?: (item: AgentJournalRenderItem) => boolean
+): string | null {
+  return activeStructuredAgentSessionTurn(items, current)?.turnId ?? null
 }
 
 /** Read unordered items by sequence; ties choose the later-reduced item, matching stable render sort. */
@@ -141,7 +148,9 @@ export function latestTurnAfterStructuredAgentSessionBatch(
 ): AgentSessionLatestTurn | null | undefined {
   const { items, removedItemIds, submissions } = event.batch
   const carriesRows = items.length > 0 || removedItemIds.length > 0 || submissions.length > 0
-  return carriesRows || event.latestTurn !== undefined ? event.latestTurn : previous
+  const next = carriesRows || event.latestTurn !== undefined ? event.latestTurn : previous
+  // Live text restates it every window; an equal turn keeps its object, so memos on it hold.
+  return previous && next && JSON.stringify(previous) === JSON.stringify(next) ? previous : next
 }
 
 /** Row-carrying batches restate actionable prompts; missing fields from older hosts clear prior claims. */
@@ -151,9 +160,9 @@ export function actionablePromptIdsAfterStructuredAgentSessionBatch(
 ): string[] | undefined {
   const { items, removedItemIds, submissions } = event.batch
   const carriesRows = items.length > 0 || removedItemIds.length > 0 || submissions.length > 0
-  return carriesRows || event.actionablePromptIds !== undefined
-    ? event.actionablePromptIds
-    : previous
+  const next =
+    carriesRows || event.actionablePromptIds !== undefined ? event.actionablePromptIds : previous
+  return previous && next && previous.join('\n') === next.join('\n') ? previous : next
 }
 
 /** Apply the same row-carrying/older-host reset rule as latestTurn. */

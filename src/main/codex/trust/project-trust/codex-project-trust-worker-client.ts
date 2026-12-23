@@ -1,3 +1,4 @@
+import { getLaunchEnvValue } from '../../configuration/homes/codex-real-home-path'
 import { join } from 'node:path'
 import { WorkerThreadRequestQueue } from '../../../worker-threads/worker-thread-request-queue'
 import { getOrcaUserDataPath } from '../../configuration/homes/codex-home-paths'
@@ -11,6 +12,7 @@ import type {
 import type { CodexHookPassEffects } from '../../hooks/installation/codex-hook-install-effects'
 import type { ObservedFileContent } from '../../../filesystem/file-content-observation'
 import type {
+  NamedCodexHomeGuard,
   CodexProjectTrustWorkerFailure,
   CodexProjectTrustWorkerRequest,
   CodexProjectTrustWorkerResponse
@@ -19,8 +21,31 @@ import type {
 const LEDGER_FILE_NAME = 'codex-project-trust-created.json'
 // Catches a stuck worker only; the 20 s launch deadline already lets launch continue without waiting.
 const REQUEST_TIMEOUT_MS = 60_000
-// Grants come in launch bursts; an idle worker is released.
-const IDLE_TEARDOWN_MS = 60_000
+// Grants come in launch bursts; release the idle V8 isolate promptly.
+const IDLE_TEARDOWN_MS = 10_000
+
+// The callback stays on the host. Only the account and home evidence cross the worker boundary.
+const homeChecks = new WeakMap<NamedCodexHomeGuard, () => void>()
+
+export function guardCodexHomeWrites(
+  guard: NamedCodexHomeGuard,
+  check: () => void
+): NamedCodexHomeGuard {
+  homeChecks.set(guard, check)
+  return guard
+}
+
+function stillWanted(request: CodexProjectTrustWorkerRequest): boolean {
+  if (!('guard' in request) || !request.guard) {
+    return true
+  }
+  try {
+    homeChecks.get(request.guard)?.()
+    return true
+  } catch {
+    return false
+  }
+}
 
 let queue: WorkerThreadRequestQueue<
   CodexProjectTrustWorkerRequest,
@@ -30,6 +55,7 @@ let queue: WorkerThreadRequestQueue<
 function getQueue(): NonNullable<typeof queue> {
   queue ??= new WorkerThreadRequestQueue({
     factory: spawnCodexProjectTrustWorker,
+    stillWanted,
     idleTeardownMs: IDLE_TEARDOWN_MS,
     maxConsecutiveDeaths: 2,
     // A timed-out worker can still be mid-write; never start a second ledger writer beside it.
@@ -46,12 +72,7 @@ function getQueue(): NonNullable<typeof queue> {
 }
 
 function toError(failure: CodexProjectTrustWorkerFailure): Error {
-  const error: Error & { code?: string } = new Error(failure.message)
-  error.name = failure.name
-  if (failure.code) {
-    error.code = failure.code
-  }
-  return error
+  return Object.assign(new Error(failure.message), failure)
 }
 
 async function request(
@@ -166,4 +187,26 @@ export function removeOrcaCreatedAntigravityTrustOffMain(workspacePath: string):
       console.warn('[antigravity-trust] Failed to remove an Orca-created trust entry:', error)
     }
   })
+}
+
+export async function codexHomeOverrideOffMain(
+  launchEnv: NodeJS.ProcessEnv = {}
+): Promise<boolean> {
+  const env: NodeJS.ProcessEnv = {}
+  for (const key of [
+    'CODEX_HOME',
+    'ORCA_CODEX_HOME',
+    'HOME',
+    'USERPROFILE',
+    'SHELL',
+    'XDG_CONFIG_HOME'
+  ] as const) {
+    env[key] = getLaunchEnvValue(launchEnv, key, process.platform)
+  }
+  const response = await request((id) => ({ id, kind: 'homeOverride', env }))
+  return response.homeOverride !== false
+}
+
+export async function mirrorCodexResourcesOffMain(guard: NamedCodexHomeGuard): Promise<void> {
+  await request((id) => ({ id, kind: 'mirrorResources', guard }))
 }

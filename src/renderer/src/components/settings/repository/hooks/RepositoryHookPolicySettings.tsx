@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { ChevronRight } from 'lucide-react'
 import type {
   HookCommandSourcePolicy,
@@ -8,9 +9,10 @@ import type {
 import { Trans } from 'react-i18next'
 import { i18n, translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { matchesSettingsSearch } from '../../search/settings-search'
+import { matchesSettingsSearch, type SettingsSearchEntry } from '../../search/settings-search'
+import { searchKeywordTranslator } from '../../search/settings-search-keywords'
 import { Switch } from '@/components/ui/switch'
-import { RepositoryHooksYamlStatus } from './RepositoryHooksYamlStatus'
+import { RepositoryHooksYamlStatus, type YamlHooksState } from './RepositoryHooksYamlStatus'
 import type { HookYamlPresentation } from './repository-hook-settings-draft'
 
 type PolicyOption<Policy> = { policy: Policy; label: string; description: string }
@@ -191,7 +193,7 @@ export function RepositoryHookCommandSourceSetting({
   selectedPolicy: HookCommandSourcePolicy
   setupOnly?: boolean
   yamlPresentation?: HookYamlPresentation
-  yamlState: string
+  yamlState: YamlHooksState
   yamlHooks: OrcaHooks | null
   copiedTemplate: boolean
   isAdvancedOpen: boolean
@@ -200,24 +202,48 @@ export function RepositoryHookCommandSourceSetting({
   onAdvancedOpenChange: (open: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const advancedMatchesSearch =
-    searchQuery.trim() !== '' &&
-    matchesSettingsSearch(searchQuery, {
+  const advancedSearchEntry = useMemo((): SettingsSearchEntry => {
+    const translateSearchKeyword = searchKeywordTranslator(t)
+    return {
       title: t('auto.components.settings.RepositoryHooksSection.c9bc1bfd8f', 'Advanced'),
       description: t(
         'auto.components.settings.RepositoryHooksSection.610d90fdbd',
         'Command source and orca.yaml details.'
       ),
       keywords: [
-        t('auto.components.settings.RepositoryHooksSection.c5a55a2d2e', 'advanced'),
-        t('auto.components.settings.RepositoryHooksSection.4611b78617', 'command source'),
-        t('auto.components.settings.RepositoryHooksSection.39da2ae12f', 'orca.yaml'),
-        t('auto.components.settings.RepositoryHooksSection.d2b3016c20', 'shared'),
-        t('auto.components.settings.RepositoryHooksSection.2d03a514db', 'local'),
-        t('auto.components.settings.RepositoryHooksSection.0518758f38', 'both'),
-        t('auto.components.settings.RepositoryHooksSection.fac13f8c1e', 'authoritative')
+        ...translateSearchKeyword(
+          'auto.components.settings.RepositoryHooksSection.c5a55a2d2e',
+          'advanced'
+        ),
+        ...translateSearchKeyword(
+          'auto.components.settings.RepositoryHooksSection.4611b78617',
+          'command source'
+        ),
+        ...translateSearchKeyword(
+          'auto.components.settings.RepositoryHooksSection.39da2ae12f',
+          'orca.yaml'
+        ),
+        ...translateSearchKeyword(
+          'auto.components.settings.RepositoryHooksSection.d2b3016c20',
+          'shared'
+        ),
+        ...translateSearchKeyword(
+          'auto.components.settings.RepositoryHooksSection.2d03a514db',
+          'local'
+        ),
+        ...translateSearchKeyword(
+          'auto.components.settings.RepositoryHooksSection.0518758f38',
+          'both'
+        ),
+        ...translateSearchKeyword(
+          'auto.components.settings.RepositoryHooksSection.fac13f8c1e',
+          'authoritative'
+        )
       ]
-    })
+    }
+  }, [t])
+  const advancedMatchesSearch =
+    searchQuery.trim() !== '' && matchesSettingsSearch(searchQuery, advancedSearchEntry)
   const options = getCommandSourcePolicyOptions(t)
   return (
     <details
@@ -239,23 +265,25 @@ export function RepositoryHookCommandSourceSetting({
           }
         }}
       >
-        <div className="flex items-center gap-2">
-          <ChevronRight className="size-3.5 text-muted-foreground transition-transform group-open:rotate-90" />
-          <h5 className="text-sm font-semibold">
-            {t('auto.components.settings.RepositoryHooksSection.c9bc1bfd8f', 'Advanced')}
-          </h5>
-          <span className="text-xs text-muted-foreground">
-            {t(
-              'auto.components.settings.RepositoryHooksSection.bbbd6e0bc4',
-              'Command source & orca.yaml'
-            )}
+        <h5 className="flex min-w-0 flex-1 items-center justify-between gap-3 text-sm font-semibold">
+          <span className="flex items-center gap-2">
+            <span className="inline-flex items-center gap-1.5">
+              {t('auto.components.settings.RepositoryHooksSection.c9bc1bfd8f', 'Advanced')}
+              <ChevronRight className="size-3.5 text-muted-foreground transition-transform group-open:rotate-90" />
+            </span>
+            <span className="text-xs font-normal text-muted-foreground">
+              {t(
+                'auto.components.settings.RepositoryHooksSection.bbbd6e0bc4',
+                'Command source & orca.yaml'
+              )}
+            </span>
           </span>
-        </div>
-        <span className="rounded-full border border-border bg-muted px-2 py-0.5 text-[11px] font-medium text-foreground">
-          {getCommandSourceLabel(selectedPolicy, t)}
-        </span>
+          <span className="rounded-full border border-border bg-muted px-2 py-0.5 text-[11px] font-medium text-foreground">
+            {getCommandSourceLabel(selectedPolicy, t)}
+          </span>
+        </h5>
       </summary>
-      <div className="space-y-5 pt-4 pl-5.5">
+      <div className="space-y-5 pt-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-1">
             <p className="text-sm font-medium">

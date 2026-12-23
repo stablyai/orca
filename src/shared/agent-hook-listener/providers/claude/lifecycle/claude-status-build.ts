@@ -56,7 +56,15 @@ export function buildClaudeStatusPayload(
     interrupted: mainAgentTurnInterrupted(mainAgentRecord),
     sessionBoundary: options.sessionBoundary,
     turnCompletedAt: mainAgentRecord?.turnCompletedAt,
-    subagents: claudeRosterToSnapshots(state.claudeSubagentRosterByPaneKey.get(paneKey)),
+    subagents: claudeRosterToSnapshots(
+      state.claudeSubagentRosterByPaneKey.get(paneKey),
+      state.claudeLaunchedBackgroundTasksByPaneKey.get(paneKey)
+    ),
+    // Only a row its background shells hold open names them; a turn in progress does not.
+    backgroundCommands:
+      options.workingMode === 'monitoring'
+        ? state.claudeRunningNonAgentTasksByPaneKey.get(paneKey)
+        : undefined,
     mainAgent: mainAgentRecord ? claudeMainAgentStatusForPayload(mainAgentRecord) : undefined
   })
 }

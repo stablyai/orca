@@ -1,4 +1,5 @@
-import { type BrowserWindow, ipcMain } from 'electron'
+import type { BrowserWindow } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { randomUUID } from 'node:crypto'
 import { access, mkdir, readdir, rm } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
@@ -10,6 +11,7 @@ import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '../../../shared/execution-host/execution-host'
+import { ensureDirectory } from '../../filesystem/ensure-directory'
 import { probeGitAvailability } from '../../git/command-runner/host-routing/git-availability'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { inspectGitRepoForRegistrationAsync } from '../../git/repositories/discovery/repo-detection'
@@ -27,7 +29,9 @@ import {
 import { emitRepoAdded } from './repo-added-telemetry'
 import { notifyReposChanged } from './repos-changed-notification'
 import { addLocalRepoFromPath } from './local-repo-registration'
+import { restoreOrphanedChats } from '../../runtime/repositories/orphaned-chat-restore'
 import { getDefaultCreateProjectParent } from '../../runtime/repositories/default-create-project-parent'
+import { withoutWin32Namespace } from '../../runtime/repositories/win32-namespaced-project-path'
 
 const GIT_AVAILABILITY_TIMEOUT_MS = 1500
 
@@ -40,16 +44,17 @@ export async function probeLocalGitAvailability(): Promise<boolean> {
 }
 
 export function registerRepoCreationHandlers(
-  mainWindow: BrowserWindow,
+  mainWindow: BrowserWindow | null,
   store: Store,
-  enqueueMetadata: RepositoryMetadataOwner['enqueueRepositoryMetadata']
+  enqueueMetadata: RepositoryMetadataOwner['enqueueRepositoryMetadata'],
+  ipc: IpcHandleRegistrar
 ): void {
-  ipcMain.handle('repos:isGitAvailable', () => probeLocalGitAvailability())
-  ipcMain.handle('repos:getDefaultCreateProjectParent', () =>
+  ipc.handle('repos:isGitAvailable', () => probeLocalGitAvailability())
+  ipc.handle('repos:getDefaultCreateProjectParent', () =>
     getDefaultCreateProjectParent(store.getSettings())
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'repos:add',
     async (
       _event,
@@ -61,6 +66,8 @@ export function registerRepoCreationHandlers(
       }
       if (result.alreadyExisted) {
         await prepareLocalWorktreeRootForRepo(store, result.repo)
+      } else {
+        void restoreOrphanedChats(store, result.repo)
       }
       invalidateAuthorizedRootsCache()
       notifyReposChanged(mainWindow)
@@ -71,14 +78,14 @@ export function registerRepoCreationHandlers(
   )
 
   // An initial commit gives Git projects the HEAD ref needed for worktrees.
-  ipcMain.handle(
+  ipc.handle(
     'repos:create',
     async (
       _event,
       args: { parentPath: string; name: string; kind: 'git' | 'folder' }
     ): Promise<{ repo: Repo } | RepoCreateFailure> => {
       const name = args.name?.trim() ?? ''
-      const parentPath = args.parentPath?.trim() ?? ''
+      const parentPath = withoutWin32Namespace(args.parentPath?.trim() ?? '')
       // Untrusted IPC kinds must not skip Git initialization yet persist as Git projects.
       const repoKind: 'git' | 'folder' = args.kind === 'folder' ? 'folder' : 'git'
 
@@ -116,7 +123,7 @@ export function registerRepoCreationHandlers(
       let targetExists = false
       try {
         // Fresh installs may lack the default project parent.
-        await mkdir(parentPath, { recursive: true })
+        await ensureDirectory(parentPath)
         await access(targetPath)
         targetExists = true
       } catch (err) {

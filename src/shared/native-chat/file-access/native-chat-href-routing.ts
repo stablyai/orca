@@ -1,15 +1,25 @@
 import { isWindowsAbsolutePathLike } from '../../file-access/cross-platform-path'
+import {
+  isBareFileLinkLocation,
+  parseFileLinkLocation,
+  type LineHashLocation
+} from '../../file-links/file-link-location'
 import { fileUriToFilesystemPath } from '../../file-links/file-uri-path'
+import { encodeWellFormedURIComponent } from '../../text/well-formed-uri-component'
 
 export type NativeChatHrefRoute =
   | { kind: 'web'; url: string }
-  | { kind: 'file'; pathText: string; line: number | null; pathKind?: 'literal' }
+  | {
+      kind: 'file'
+      pathText: string
+      line: number | null
+      column: number | null
+      pathKind?: 'literal'
+    }
   | { kind: 'none' }
 
 const WEB_SCHEME_PATTERN = /^(?:https?|mailto):/i
 const SCHEME_PATTERN = /^[A-Za-z][A-Za-z0-9+.-]*:/
-// Why: `README.md:5` is a file location; the scheme pattern alone reads `README.md:` as a scheme.
-const BARE_FILE_LOCATION_PATTERN = /^[^\s:/\\?#]+\.[\p{L}\p{N}_+-]+:\d+(?::\d+)?$/u
 export const NATIVE_CHAT_FILE_HREF_PREFIX = '#orca-native-chat-file='
 const NATIVE_CHAT_LITERAL_FILE_HREF_PREFIX = '#orca-native-chat-file-path='
 const MAX_NATIVE_CHAT_FILE_HREF_DECODES = 4
@@ -21,7 +31,7 @@ export function createNativeChatFileHref(
 ): string {
   const prefix =
     pathKind === 'literal' ? NATIVE_CHAT_LITERAL_FILE_HREF_PREFIX : NATIVE_CHAT_FILE_HREF_PREFIX
-  return `${prefix}${encodeURIComponent(pathText)}`
+  return `${prefix}${encodeWellFormedURIComponent(pathText)}`
 }
 
 function decodeNativeChatFileHref(
@@ -42,19 +52,16 @@ function decodeNativeChatFileHref(
   }
 }
 
-function parseLineFragment(hash: string): number | null {
-  if (!hash) {
-    return null
-  }
+export function parseNativeChatLineFragment(hash: string): LineHashLocation | null {
   let decoded = hash
   try {
     decoded = decodeURIComponent(hash)
   } catch {}
-  const match = /^(?:L|line-?)([1-9]\d*)\b/i.exec(decoded)
-  return match ? Number.parseInt(match[1]!, 10) : null
+  const match = /^(?:L|line-?)([1-9]\d*)(?:C(\d+))?\b/i.exec(decoded)
+  return match ? { line: Number(match[1]), column: Number(match[2]) || null } : null
 }
 
-function stripQueryAndHash(value: string): { pathText: string; line: number | null } {
+function stripQueryAndHash(value: string): { pathText: string; hash: string } {
   const hashIndex = value.indexOf('#')
   const queryIndex = value.indexOf('?')
   const suffixIndex =
@@ -64,7 +71,20 @@ function stripQueryAndHash(value: string): { pathText: string; line: number | nu
     hashIndex === -1
       ? ''
       : value.slice(hashIndex + 1, queryIndex > hashIndex ? queryIndex : undefined)
-  return { pathText, line: parseLineFragment(hash) }
+  return { pathText, hash }
+}
+
+/** The `#L` fragment wins for line and column, so a `:line(:col)` path suffix leaves the path. */
+function toFileRoute(pathText: string, hash: string): NativeChatHrefRoute {
+  const fragment = parseNativeChatLineFragment(hash)
+  if (!fragment) {
+    return { kind: 'file', pathText, line: null, column: null }
+  }
+  return {
+    kind: 'file',
+    pathText: parseFileLinkLocation(pathText)?.pathText ?? pathText,
+    ...fragment
+  }
 }
 
 function maybeDecodeHrefPath(value: string): string {
@@ -82,7 +102,9 @@ export function routeNativeChatHref(href: string | null | undefined): NativeChat
   }
   if (trimmed.startsWith(NATIVE_CHAT_LITERAL_FILE_HREF_PREFIX)) {
     const pathText = decodeNativeChatFileHref(trimmed, NATIVE_CHAT_LITERAL_FILE_HREF_PREFIX)
-    return pathText ? { kind: 'file', pathText, line: null, pathKind: 'literal' } : { kind: 'none' }
+    return pathText
+      ? { kind: 'file', pathText, line: null, column: null, pathKind: 'literal' }
+      : { kind: 'none' }
   }
   let isLiteralFileLocation = false
   for (let depth = 0; depth < MAX_NATIVE_CHAT_FILE_HREF_DECODES; depth += 1) {
@@ -98,13 +120,17 @@ export function routeNativeChatHref(href: string | null | undefined): NativeChat
   }
   if (isLiteralFileLocation) {
     // Why: `#`, `?` and `%XX` are legal filename characters, not URL syntax, in wrapped text.
-    return { kind: 'file', pathText: trimmed, line: null }
+    return { kind: 'file', pathText: trimmed, line: null, column: null }
   }
   if (trimmed.startsWith('#')) {
     return { kind: 'none' }
   }
   if (WEB_SCHEME_PATTERN.test(trimmed)) {
     return { kind: 'web', url: trimmed }
+  }
+  // Codex links files as `sandbox:/abs/path`; read it as the file: URL it names.
+  if (/^sandbox:\/(?!\/)/i.test(trimmed)) {
+    trimmed = `file://${trimmed.slice('sandbox:'.length)}`
   }
   if (/^file:/i.test(trimmed)) {
     let url: URL
@@ -117,16 +143,16 @@ export function routeNativeChatHref(href: string | null | undefined): NativeChat
     if (!pathText) {
       return { kind: 'none' }
     }
-    return { kind: 'file', pathText, line: parseLineFragment(url.hash.slice(1)) }
+    return toFileRoute(pathText, url.hash.slice(1))
   }
+  const { pathText, hash } = stripQueryAndHash(trimmed)
   if (
-    !isWindowsAbsolutePathLike(trimmed) &&
-    !BARE_FILE_LOCATION_PATTERN.test(trimmed) &&
-    SCHEME_PATTERN.test(trimmed)
+    SCHEME_PATTERN.test(pathText) &&
+    !isWindowsAbsolutePathLike(pathText) &&
+    !isBareFileLinkLocation(pathText)
   ) {
     return { kind: 'none' }
   }
-  const { pathText, line } = stripQueryAndHash(trimmed)
   const decodedPathText = maybeDecodeHrefPath(pathText)
-  return decodedPathText ? { kind: 'file', pathText: decodedPathText, line } : { kind: 'none' }
+  return decodedPathText ? toFileRoute(decodedPathText, hash) : { kind: 'none' }
 }

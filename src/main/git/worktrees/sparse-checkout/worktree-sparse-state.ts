@@ -35,6 +35,32 @@ export async function resolveGitCommonDir(gitDir: string): Promise<string> {
   return gitDir
 }
 
+/**
+ * O(1) repo-level precheck: when the shared `<commonDir>/config` exists and enables neither
+ * `core.sparseCheckout` nor `extensions.worktreeConfig`, `isSparseCheckoutEnabled` returns `false`
+ * for every worktree sharing that common directory. Returns `false` (do not skip) on any missing
+ * or unreadable config so callers fall back to per-worktree probing.
+ */
+export async function isRepoSparseCheckoutDisabled(
+  repoPath: string,
+  options: Pick<GitRuntimeOptions, 'wslDistro'> = {}
+): Promise<boolean> {
+  try {
+    const gitDir = await resolveGitDir(repoPath, options)
+    const commonDir = await resolveGitCommonDir(gitDir)
+    const sharedConfig = await readGitConfigText(join(commonDir, 'config'))
+    if (sharedConfig.length === 0) {
+      return false
+    }
+    return (
+      parseGitConfigFlag(sharedConfig, 'extensions', 'worktreeconfig') !== true &&
+      parseCoreSparseCheckoutFlag(sharedConfig) !== true
+    )
+  } catch {
+    return false
+  }
+}
+
 // Worktree config overrides shared config only while extensions.worktreeConfig is enabled.
 async function isSparseCheckoutEnabled(gitDir: string): Promise<boolean> {
   const commonDir = await resolveGitCommonDir(gitDir)
@@ -65,15 +91,21 @@ const GIT_CONFIG_SECTION_HEADER = /^\[\s*([A-Za-z0-9.-]+)(\s+"(?:[^"\\]|\\.)*")?
 const GIT_CONFIG_ASSIGNMENT = /^([A-Za-z][A-Za-z0-9-]*)\s*(?:=\s*(.*))?$/
 
 // `section` and `key` must be lowercase: git config names are case-insensitive.
-function parseGitConfigFlag(
+export function parseGitConfigFlag(
   configContent: string,
   section: string,
   key: string
 ): boolean | undefined {
   let inSection = false
   let value: boolean | undefined
-  for (const rawLine of configContent.split(/\r?\n/)) {
-    let rest = stripGitConfigComment(rawLine).trim()
+  for (const rawLine of configContent.split('\n')) {
+    let rest = rawLine.trim()
+    if (!inSection && !rest.startsWith('[')) {
+      continue
+    }
+    if (rest.includes('#') || rest.includes(';')) {
+      rest = stripGitConfigComment(rest).trimEnd()
+    }
     for (
       let header = rest.match(GIT_CONFIG_SECTION_HEADER);
       header;

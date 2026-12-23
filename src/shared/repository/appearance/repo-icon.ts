@@ -5,6 +5,8 @@ export type RepoIconImageSource = 'upload' | 'file' | 'favicon' | 'github'
 export type RepoIcon =
   | { type: 'lucide'; name: string }
   | { type: 'emoji'; emoji: string }
+  /** One or two characters drawn on the project color, like an avatar monogram. */
+  | { type: 'letters'; text: string }
   | { type: 'image'; src: string; source: RepoIconImageSource; label?: string }
 
 export const MAX_REPO_ICON_UPLOAD_BYTES = 256 * 1024
@@ -51,6 +53,18 @@ export function githubAvatarIcon(slug: GitHubAvatarSlug): RepoIcon {
     source: 'github',
     label: `${slug.owner}/${slug.repo}`
   }
+}
+
+export function isGitHubAvatarOf(
+  icon: RepoIcon | null | undefined,
+  slug: GitHubAvatarSlug | null | undefined
+): boolean {
+  return (
+    !!slug &&
+    icon?.type === 'image' &&
+    icon.source === 'github' &&
+    icon.label?.trim().toLowerCase() === `${slug.owner}/${slug.repo}`.toLowerCase()
+  )
 }
 
 function normalizeGitHubAvatarHost(rawHost?: string): string {
@@ -124,6 +138,29 @@ function isSupportedImageSrc(
   return supported
 }
 
+const graphemeSegmenter =
+  typeof Intl.Segmenter === 'function'
+    ? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+    : null
+
+export const segmentMonogramGraphemes = (text: string): string[] =>
+  graphemeSegmenter
+    ? Array.from(graphemeSegmenter.segment(text), (part) => part.segment)
+    : Array.from(text)
+
+export const MAX_REPO_MONOGRAM_CHARACTERS = 2
+
+/** Letters and digits only, at most two grapheme clusters, so the mark stays legible at 16px. */
+export function sanitizeRepoMonogramText(value: unknown): string | null {
+  if (typeof value !== 'string') {
+    return null
+  }
+  const graphemes = segmentMonogramGraphemes(value.trim().normalize('NFC')).filter(
+    (g) => g.length <= 16 && /^[\p{L}\p{N}][\p{L}\p{N}\p{M}\u200C\u200D]*$/u.test(g)
+  )
+  return graphemes.length > 0 ? graphemes.slice(0, MAX_REPO_MONOGRAM_CHARACTERS).join('') : null
+}
+
 export function sanitizeRepoIcon(value: unknown): RepoIcon | null | undefined {
   if (value === undefined) {
     return undefined
@@ -150,6 +187,11 @@ export function sanitizeRepoIcon(value: unknown): RepoIcon | null | undefined {
       return undefined
     }
     return { type: 'emoji', emoji }
+  }
+
+  if (candidate.type === 'letters') {
+    const text = sanitizeRepoMonogramText(candidate.text)
+    return text ? { type: 'letters', text } : undefined
   }
 
   if (candidate.type === 'image') {

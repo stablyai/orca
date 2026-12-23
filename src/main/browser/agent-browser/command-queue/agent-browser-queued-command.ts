@@ -15,4 +15,6 @@ export type EnqueueTargetedCommandOptions = {
   requireScopedTarget?: boolean
   // Element arguments that may be snapshot refs.
   elements?: readonly (string | undefined)[]
+  // Raw `exec` passthrough can legitimately carry helper options like `--human` before a ref.
+  allowFlagElements?: boolean
 }

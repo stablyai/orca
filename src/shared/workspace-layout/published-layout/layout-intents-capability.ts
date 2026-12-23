@@ -5,3 +5,14 @@ export const LAYOUT_INTENTS_RUNTIME_CAPABILITY = 'layout.intents.v1' as const
 
 // Show held newer-service panes only when the owner supports layout.reopenHeldPanes for the desktop’s Reopen action.
 export const LAYOUT_REOPEN_HELD_PANES_CAPABILITY = 'layout.reopenHeldPanes.v1' as const
+
+// An owner that takes createEmptyGroup / closeEmptyGroup; older hosts refuse them, so desktops keep today's local pane.
+export const LAYOUT_EMPTY_GROUPS_CAPABILITY = 'layout.emptyGroups.v1' as const
+
+// Paired-desktop pure-client contract: PublishedPane.terminalHandle on remote frames, viewId-scoped layout.reportView, and full remote layout.apply.
+export const LAYOUT_REMOTE_CLIENT_CAPABILITY = 'layout.remoteClient.v1' as const
+
+// Accepts setDrawnGroupRatios with mandatory original anchors and browser visibility checks.
+export const LAYOUT_DRAWN_GROUP_RATIOS_CAPABILITY = 'layout.drawnGroupRatios.v1' as const
+
+export const LAYOUT_MOVE_PANE_TO_TAB_CAPABILITY = 'layout.movePaneToTab.v1' as const

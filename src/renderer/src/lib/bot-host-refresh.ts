@@ -7,10 +7,15 @@ import {
 } from '../../../shared/execution-host/execution-host'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import {
-  botChangeConcerns,
-  type BotChangeKind,
+  BOT_CATALOG_CHANGE_KINDS,
+  doesBotNoticeAffectCatalog,
+  readNumbers,
   type BotNeedsYouCounts
 } from '../../../shared/bots/bot-change-scope'
+import {
+  createPairedHostReadLimiter,
+  PAIRED_READS_AT_ONCE
+} from '../../../shared/bots/paired-host-read-limiter'
 import { onBotsChanged } from './bots-changed-window-event'
 import {
   markBotsListFailed,
@@ -22,6 +27,11 @@ import {
   type BotHostConnectorStatus
 } from './bot-catalog-snapshot'
 import { botHostTarget } from './bot-hosts'
+import {
+  botHostLinkReadCurrent,
+  noteBotHostLinkRead,
+  sendBotHostLinkRead
+} from './bot-host-link-read'
 
 type HostRefresh = {
   updatesInFlight: number
@@ -44,40 +54,23 @@ function hostRefresh(hostId: ExecutionHostId): HostRefresh {
   return entry
 }
 
-// Paired servers read a few at a time, so 50 reconnecting at once never send 50 lists together.
-const PAIRED_READS_AT_ONCE = 4
 // A connected server that never answers gives up its slot, so it can't hold the others' reads.
 export const BOTS_LIST_TIMEOUT_MS = 30_000
-let pairedReads = 0
-const pairedReadQueue: (() => void)[] = []
-
-async function withPairedReadSlot<T>(read: () => Promise<T>): Promise<T> {
-  if (pairedReads < PAIRED_READS_AT_ONCE) {
-    pairedReads += 1
-  } else {
-    // A finished read hands its slot straight to the next, so the count never overshoots.
-    await new Promise<void>((resolve) => pairedReadQueue.push(resolve))
-  }
-  try {
-    return await read()
-  } finally {
-    const next = pairedReadQueue.shift()
-    if (next) {
-      next()
-    } else {
-      pairedReads -= 1
-    }
-  }
-}
+const pairedReadLimiter = createPairedHostReadLimiter(PAIRED_READS_AT_ONCE)
+const withPairedReadSlot = <T>(read: () => Promise<T>): Promise<T> => pairedReadLimiter.run(read)
 
 type BotsListAnswer = {
   bots: Bot[]
   threadReplies?: boolean
   webhooks?: boolean
   waits?: BotListWaits
+  // Read loosely: a paired host of another version may send anything.
+  pairedServerAskBotIds?: unknown
   needsYou?: Record<string, number>
   needsYouAt?: number
   needsYouStaleInMs?: number
+  // Read loosely: a paired host of another version may send anything.
+  needsYouOthersLast?: unknown
   connectorNeedsSignIn?: boolean
   connectorStatus?: BotHostConnectorStatus
 }
@@ -88,6 +81,7 @@ async function readBotHost(hostId: ExecutionHostId, state: HostRefresh): Promise
     return
   }
   const edits = state.edits
+  const ticket = sendBotHostLinkRead(hostId)
   try {
     const read = (): Promise<BotsListAnswer> =>
       callRuntimeRpc<BotsListAnswer>(botHostTarget(hostId), 'bots.list', undefined, {
@@ -95,7 +89,13 @@ async function readBotHost(hostId: ExecutionHostId, state: HostRefresh): Promise
       })
     const result = await (hostId === LOCAL_EXECUTION_HOST_ID ? read() : withPairedReadSlot(read))
     // While an update is out the shown list is newer than any answer; the last one to land refreshes.
-    if (state.updatesInFlight > 0 || state.edits !== edits || readBotHostState(hostId) === null) {
+    // A read sent before the host went away answers for a host that may have changed: its re-read follows.
+    if (
+      state.updatesInFlight > 0 ||
+      state.edits !== edits ||
+      readBotHostState(hostId) === null ||
+      !botHostLinkReadCurrent(hostId, ticket)
+    ) {
       return
     }
     publish(
@@ -104,16 +104,26 @@ async function readBotHost(hostId: ExecutionHostId, state: HostRefresh): Promise
         threadReplies: result.threadReplies === true,
         webhooks: result.webhooks,
         waits: result.waits,
+        pairedServerAskBotIds: Array.isArray(result.pairedServerAskBotIds)
+          ? result.pairedServerAskBotIds.filter((id): id is string => typeof id === 'string')
+          : undefined,
         needsYou: result.needsYou,
         needsYouAt: result.needsYouAt,
         needsYouStaleInMs: result.needsYouStaleInMs,
+        needsYouOthersLast: readNumbers(result.needsYouOthersLast),
         connectorNeedsSignIn: result.connectorNeedsSignIn,
         connectorStatus: result.connectorStatus
       },
       hostId
     )
+    noteBotHostLinkRead(hostId, true, ticket)
     readWhenNeedsYouGoesStale(hostId, state)
   } catch (error) {
+    // A failure from before the host came back says nothing of its list now; its re-read follows.
+    if (!botHostLinkReadCurrent(hostId, ticket)) {
+      return
+    }
+    noteBotHostLinkRead(hostId, false, ticket)
     markBotsListFailed(hostId)
     console.error('Failed to list bots:', error)
   }
@@ -140,22 +150,19 @@ function readWhenNeedsYouGoesStale(hostId: ExecutionHostId, state: HostRefresh):
   }, wait)
 }
 
-/** The changes the bot list itself shows. */
-const BOT_LIST_KINDS: readonly BotChangeKind[] = ['bot', 'automations', 'settings']
-
 /** Re-reads a host's list on its notices. An items notice carries the host's Needs you counts, so it
- *  reads nothing; an older host's reads the list. */
+ *  reads nothing; an older host's, or a shared agent's (whose counts are the owner's), reads the list. */
 export function followBotHostNotices(): () => void {
   return onBotsChanged(
     (hostId, scope) => {
-      if (scope?.needsYou && !botChangeConcerns(scope, { kinds: BOT_LIST_KINDS })) {
+      if (scope?.needsYou && !doesBotNoticeAffectCatalog(scope)) {
         applyBotNeedsYou(hostId, scope.needsYou)
       } else {
         void refreshBotHost(hostId)
       }
     },
     undefined,
-    { kinds: [...BOT_LIST_KINDS, 'items'] }
+    { kinds: [...BOT_CATALOG_CHANGE_KINDS, 'items'] }
   )
 }
 

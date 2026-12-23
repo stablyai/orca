@@ -1,5 +1,6 @@
 {
   "extends": "./tsconfig.cli.json",
+  "compilerOptions": { "removeComments": true },
   "exclude": [
     "../src/**/*.test.ts",
     "../src/**/*.test.tsx",
@@ -7,6 +8,8 @@
     "../src/**/*.spec.tsx",
     // The bot evals' harnesses run under vitest only; they must not ship in the CLI.
     "../src/cli/bot-automation-eval/**",
-    "../src/cli/bot-orchestration-eval/**"
+    "../src/cli/bot-orchestration-eval/**",
+    // Test fixtures are only imported by unit tests; never emit them into out/packages.
+    "../src/packages/process-host/src/__fixtures__/**"
   ]
 }

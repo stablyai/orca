@@ -1,69 +1,273 @@
 import type { MobileEndpointSupervisorDependencies } from '../connection/mobile-endpoint-supervisor-contract'
 import type { StableLogicalRpcClient } from '../connection/stable-logical-rpc-client'
+import type { MobileEndpointHysteresis } from '../connection/mobile-endpoint-hysteresis'
+import type { DirectReturnProbe } from './mobile-direct-return-probe'
 
 // Give direct a head start, then race relay so a black-holed LAN cannot block recovery for its whole connect deadline.
 const DIRECT_DIAL_GRACE_MS = 2500
 
 type DirectGraceTimerDependencies = Pick<
   MobileEndpointSupervisorDependencies,
-  'setTimer' | 'clearTimer' | 'lastGoodPathWasDirectHere' | 'recordGoodPath'
+  | 'setTimer'
+  | 'clearTimer'
+  | 'lastGoodPathWasDirectHere'
+  | 'recordGoodPath'
+  | 'directUnavailable'
+  | 'now'
 >
 
 export class MobileRelayDirectGraceTimer {
   private timer: ReturnType<typeof setTimeout> | null = null
-  // Unknown until the path memory is read; the head start is kept meanwhile.
+  private timerWaitsForDirect = false
+  private armedAt: number | null = null
+  // The pending timer holds Relay back for a direct redial or a direct-first resume.
+  private holding = false
+  // One hold per outage: once it expires, Relay recovery runs at its own pace until something connects.
+  private holdSpent = false
+  // Unknown until the path memory read settles; kept only while a cold-start read is in flight.
   private directHeadStart: boolean | null = null
+  private stopped = false
+  // Monotonic counter so a connection, stop, or newer network read wins over an in-flight read.
+  private pathReadGeneration = 0
+  private pendingPathReadGeneration: number | null = null
+  // Serializes path-memory writes so a refresh reads after the newest connection persists.
+  private pendingRecord: Promise<void> | null = null
+
+  private readonly logical: StableLogicalRpcClient
 
   constructor(
     private readonly dependencies: DirectGraceTimerDependencies,
-    private readonly logical: StableLogicalRpcClient,
+    private readonly direct: {
+      logical: StableLogicalRpcClient
+      // The return probe runs the direct-first attempt; its cooldown says whether one may run now.
+      directProbe: () => Pick<DirectReturnProbe, 'probeNow'>
+      hysteresis: Pick<MobileEndpointHysteresis, 'canProbe'>
+    },
     private readonly hostId: string,
     private readonly dialRelay: () => void
-  ) {}
+  ) {
+    this.logical = direct.logical
+  }
 
   // Off the network of the last good direct connection the head start only delays relay, so race from t=0.
   async loadLastGoodPath(): Promise<void> {
+    if (this.stopped) {
+      return
+    }
     if (this.logical.getState() === 'connected') {
       this.onConnected()
       return
     }
-    const directHere = await this.dependencies.lastGoodPathWasDirectHere(this.hostId)
-    // A connection made during the read is fresher than the stored record.
-    this.directHeadStart ??= directHere
-    if (!this.directHeadStart && this.timer) {
-      this.clear()
-      this.arm()
-    }
+    await this.readLastGoodPath()
+  }
+
+  // Re-read path memory on network moves even while a half-open socket still reports connected.
+  async refreshLastGoodPath(): Promise<void> {
+    await this.readLastGoodPath()
   }
 
   onConnected(): void {
+    if (this.stopped) {
+      return
+    }
+    this.pathReadGeneration += 1
     this.clear()
     const path = this.logical.getActivePath() === 'relay' ? 'relay' : 'direct'
     this.directHeadStart = path === 'direct'
-    void this.dependencies.recordGoodPath(this.hostId, path)
+    this.persist(path)
+  }
+
+  // A return probe is direct evidence for this network too, so it moves the head start without a cutover.
+  recordDirectProbe(reachable: boolean): void {
+    if (this.stopped || this.directHeadStart === reachable) {
+      return
+    }
+    this.pathReadGeneration += 1
+    this.directHeadStart = reachable
+    this.reconcileTimer(reachable)
+    this.persist(reachable ? 'direct' : 'relay')
+  }
+
+  // On a network where direct last worked, Relay waits out the head start: a dropped direct socket
+  // redials on its own, and a suspended Relay has nothing live to keep, so direct is tried first.
+  holdsRelayForDirect(): boolean {
+    const state = this.logical.getState()
+    if (this.logical.getActivePath() !== 'relay') {
+      return state === 'reconnecting' && this.holdRelay()
+    }
+    if (state !== 'disconnected' || this.dependencies.directUnavailable) {
+      return false
+    }
+    // A failed direct-first probe books the cooldown; Relay should not wait out the rest of the hold.
+    if (!this.direct.hysteresis.canProbe(this.dependencies.now())) {
+      this.releaseHold()
+      return false
+    }
+    if (!this.holdRelay()) {
+      return false
+    }
+    this.direct.directProbe().probeNow()
+    return true
+  }
+
+  private holdRelay(): boolean {
+    if (this.timer) {
+      this.holding = true
+      return true
+    }
+    if (
+      this.stopped ||
+      this.holdSpent ||
+      this.directHeadStart !== true ||
+      this.dependencies.directUnavailable
+    ) {
+      return false
+    }
+    this.startTimer(true)
+    return true
+  }
+
+  private releaseHold(): void {
+    if (this.holding) {
+      this.cancelTimer()
+      this.holdSpent = true
+    }
   }
 
   // Race only unauthenticated direct progress; healthy LAN and already-failed direct recovery need no extra relay socket.
   arm(): void {
+    this.armFrom(null)
+  }
+
+  private armFrom(armedAt: number | null): void {
+    if (this.stopped) {
+      return
+    }
     const state = this.logical.getState()
     if (this.timer || (state !== 'connecting' && state !== 'handshaking')) {
       return
     }
-    this.timer = this.dependencies.setTimer(
-      () => {
-        this.timer = null
-        if (this.logical.getState() !== 'connected') {
-          this.dialRelay()
-        }
-      },
-      this.directHeadStart === false ? 0 : DIRECT_DIAL_GRACE_MS
-    )
+    this.startTimer(false, armedAt)
   }
 
   clear(): void {
+    this.holdSpent = false
+    this.cancelTimer()
+  }
+
+  stop(): void {
+    this.stopped = true
+    this.pathReadGeneration += 1
+    this.clear()
+  }
+
+  private async readLastGoodPath(): Promise<void> {
+    if (this.stopped) {
+      return
+    }
+    const generation = ++this.pathReadGeneration
+    this.pendingPathReadGeneration = generation
+    try {
+      if (this.pendingRecord) {
+        await this.pendingRecord
+        if (this.stopped || generation !== this.pathReadGeneration) {
+          return
+        }
+      }
+      let directHere: boolean
+      try {
+        directHere = await this.dependencies.lastGoodPathWasDirectHere(this.hostId)
+      } catch {
+        if (
+          this.stopped ||
+          generation !== this.pathReadGeneration ||
+          this.directHeadStart !== null
+        ) {
+          return
+        }
+        directHere = false
+      }
+      if (this.stopped || generation !== this.pathReadGeneration) {
+        return
+      }
+      this.directHeadStart = directHere
+      this.reconcileTimer(directHere)
+    } finally {
+      if (this.pendingPathReadGeneration === generation) {
+        this.pendingPathReadGeneration = null
+      }
+    }
+  }
+
+  private reconcileTimer(directHere: boolean): void {
+    if (this.timer && this.timerWaitsForDirect !== directHere) {
+      const holding = this.holding
+      const armedAt = this.armedAt
+      this.cancelTimer()
+      if (holding) {
+        this.startTimer(true, armedAt)
+      } else {
+        this.armFrom(armedAt)
+      }
+    }
+  }
+
+  private hasPendingPathRead(): boolean {
+    return (
+      this.pendingPathReadGeneration !== null &&
+      this.pendingPathReadGeneration === this.pathReadGeneration
+    )
+  }
+
+  private startTimer(holding: boolean, armedAt: number | null = null): void {
+    this.holding = holding
+    const waitForDirect =
+      this.directHeadStart === true || (this.directHeadStart === null && this.hasPendingPathRead())
+    const startedAt = armedAt ?? this.dependencies.now()
+    const elapsed = Math.max(0, this.dependencies.now() - startedAt)
+    const delayMs = waitForDirect ? Math.max(0, DIRECT_DIAL_GRACE_MS - elapsed) : 0
+    this.armedAt = startedAt
+    this.timerWaitsForDirect = waitForDirect
+    this.timer = this.dependencies.setTimer(() => {
+      this.timer = null
+      this.armedAt = null
+      this.timerWaitsForDirect = false
+      this.holdSpent ||= this.holding
+      this.holding = false
+      if (!this.stopped && this.logical.getState() !== 'connected') {
+        this.dialRelay()
+      }
+    }, delayMs)
+  }
+
+  private cancelTimer(): void {
+    this.holding = false
+    this.armedAt = null
+    this.timerWaitsForDirect = false
     if (this.timer) {
       this.dependencies.clearTimer(this.timer)
       this.timer = null
     }
+  }
+
+  private persist(path: 'direct' | 'relay'): void {
+    const runWrite = (): Promise<void> => {
+      if (this.stopped) {
+        return Promise.resolve()
+      }
+      try {
+        return Promise.resolve(this.dependencies.recordGoodPath(this.hostId, path))
+      } catch {
+        return Promise.resolve()
+      }
+    }
+    const write = (this.pendingRecord ? this.pendingRecord.then(runWrite) : runWrite())
+      .catch(() => {})
+      .finally(() => {
+        if (this.pendingRecord === write) {
+          this.pendingRecord = null
+        }
+      })
+    this.pendingRecord = write
   }
 }

@@ -1,30 +1,34 @@
-import type * as NodeFs from 'node:fs'
-import { createRequire } from 'node:module'
-import type * as NodePath from 'node:path'
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, expect, it, vi } from 'vitest'
+import type { resolve as resolveHook } from './plugin-test-hooks'
 
-vi.mock('node:path', async (importOriginal) => {
-  const actual = await importOriginal<typeof NodePath>()
-  return { ...actual.win32, default: actual.win32 }
+const pluginRoot = realpathSync(mkdtempSync(join(tmpdir(), 'orca-plugin-test-')))
+let resolve: typeof resolveHook
+
+beforeAll(async () => {
+  writeFileSync(join(pluginRoot, 'entry.ts'), '')
+  writeFileSync(join(pluginRoot, 'helper.ts'), 'export const value = 1')
+  vi.stubEnv('ORCA_PLUGIN_TEST_ROOT', pluginRoot)
+  resolve = (await import('./plugin-test-hooks')).resolve
+  vi.unstubAllEnvs()
 })
 
-vi.mock('node:fs', async (importOriginal) => {
-  const actual = await importOriginal<typeof NodeFs>()
-  return { ...actual, realpathSync: () => 'R:\\s1' }
+afterAll(() => {
+  rmSync(pluginRoot, { recursive: true, force: true })
 })
 
-import { resolve } from './plugin-test-hooks'
-
-it('lets Node resolve bundled runtime imports outside the plugin drive', async () => {
-  const parentURL = new URL(
-    '../../../../resources/plugins/declarative/orca-testing.mjs',
-    import.meta.url
-  ).href
-  const resolved = await resolve('./orca-runtime.mjs', { parentURL }, async (specifier) => ({
-    url: pathToFileURL(createRequire(parentURL).resolve(specifier)).href
-  }))
-  expect(resolved).toEqual({
-    url: new URL('../../../../resources/plugins/declarative/orca-runtime.mjs', import.meta.url).href
+it.each([
+  ['./helper?v=1', '/helper.ts?v=1'],
+  ['./helper?raw=100%', '/helper.ts?raw=100%'],
+  ['./helper#hash', '/helper.ts#hash']
+])('preserves the URL suffix when resolving %s', async (specifier, expected) => {
+  const parentURL = pathToFileURL(join(pluginRoot, 'entry.ts')).href
+  const result = await resolve(specifier, { parentURL }, async () => {
+    throw new Error('Expected the plugin hook to resolve the import')
   })
+
+  expect(result).toEqual({ url: pathToFileURL(pluginRoot).href + expected, shortCircuit: true })
 })

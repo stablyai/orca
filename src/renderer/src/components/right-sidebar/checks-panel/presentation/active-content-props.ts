@@ -19,11 +19,12 @@ export type ChecksPanelActiveContentModel = Pick<
   | 'agentComposerState'
   | 'checks'
   | 'checksError'
+  | 'checksLoaded'
   | 'checksLoading'
   | 'claimedCommentResolutionRef'
   | 'commentResolutionLaunchAcceptedRef'
   | 'comments'
-  | 'commentsError'
+  | 'commentsLoaded'
   | 'commentsLoading'
   | 'commentsSelectionClearRequest'
   | 'conflictDetailsRefreshing'
@@ -48,9 +49,7 @@ export type ChecksPanelActiveContentModel = Pick<
     | 'activeConflictReview'
     | 'activeGitLabReview'
     | 'activeReview'
-    | 'linkedGitLabMR'
     | 'pr'
-    | 'prRefreshState'
     | 'setChecksPanelContentRef'
   > &
   Pick<
@@ -81,6 +80,7 @@ export type ChecksPanelActiveContentModel = Pick<
   > &
   Pick<
     ChecksPanelCheckAndReviewActionsState,
+    | 'canUnlinkReview'
     | 'handleFixChecksWithAI'
     | 'handleLinkAnotherReview'
     | 'handleOpenPR'

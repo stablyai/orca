@@ -2,6 +2,7 @@
 import { createInterface } from 'node:readline'
 import { BOTS_TOOLS_OWNED_SIGN_IN_RUNTIME_CAPABILITY } from '../../shared/bot-runtime-capabilities'
 import type { BotOwnTool, BotToolProblem, BotTools } from '../../shared/bot-tools'
+import { formatAgentTypeLabel } from '../../shared/agent-status/presentation/agent-type-label'
 import {
   botToolSignInFailureWords,
   botToolSignInPastedQuery,
@@ -9,7 +10,11 @@ import {
 } from '../../shared/bot-tool-sign-in'
 import type { HostAccountSignInPhase } from '../../shared/agent-accounts/host-account-sign-in-types'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
-import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
+import {
+  getPresentNonBlankStringFlag,
+  getPresentStringFlag,
+  getRequiredStringFlag
+} from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callerChat } from '../automations/automation-caller-chat'
@@ -17,10 +22,23 @@ import { type AuthInterruptSource, processInterrupts } from '../accounts/auth-in
 import { callBots, findBot } from './bot'
 import { assertHostCapability, driveHostSignInAs } from '../accounts/host-sign-in-driver'
 
-const AGENT_NAMES: Readonly<Record<string, string>> = { claude: 'Claude Code', codex: 'Codex' }
+const INHERITED_CONFIG_AGENTS: ReadonlySet<string> = new Set([
+  'claude',
+  'codex',
+  'opencode',
+  'opencode2',
+  'gemini',
+  'copilot',
+  'pi',
+  'grok',
+  'cursor',
+  'droid',
+  'amp',
+  'antigravity'
+])
 
 async function target(context: Pick<HandlerContext, 'flags' | 'client'>) {
-  const selector = getOptionalStringFlag(context.flags, 'bot')
+  const selector = getPresentStringFlag(context.flags, 'bot')
   return {
     ...callerChat(),
     ...(selector ? { botId: (await findBot(context.client, selector)).id } : {})
@@ -42,17 +60,24 @@ export function formatBotTools(
     const problem = problems[tool.name]
     return `${tool.name}  ${tool.detail}${problem ? `  (${problemText(problem)})` : ''}`
   })
-  // Only Claude Code's and Codex's own config is read for the tools a bot inherits.
-  const agent = AGENT_NAMES[tools.agent]
+  // Bots name their agent as the product does; show the inherited line whenever Orca reads it.
+  const showInherited = tools.inherited.length > 0 || INHERITED_CONFIG_AGENTS.has(tools.agent)
+  const agent = tools.agent === 'claude' ? 'Claude Code' : formatAgentTypeLabel(tools.agent)
   return [
     ...(own.length > 0 ? own : ['No tools of its own yet.']),
-    ...(agent
+    ...(showInherited
       ? [
           `${tools.inherited.length} more from your ${agent}${
             tools.inherited.length > 0
               ? `: ${tools.inherited.map((tool) => tool.name).join(', ')}`
               : ''
           }`
+        ]
+      : []),
+    // Undefined is an older host that doesn't report the switch.
+    ...(tools.hostMcpServers === false
+      ? [
+          "Your MCP servers: off. Host MCP servers reach this bot only when it's on (Bot settings › Tools)."
         ]
       : [])
   ].join('\n')
@@ -204,7 +229,7 @@ export const BOT_TOOLS_HANDLERS: Record<string, CommandHandler> = {
     )
   },
   'bot tools add': async ({ flags, client, json }) => {
-    const name = getOptionalStringFlag(flags, 'name')
+    const name = getPresentNonBlankStringFlag(flags, 'name')
     const result = await callBots<{ tool: BotOwnTool }>(client, 'bots.tools.add', {
       ...(await target({ flags, client })),
       source: getRequiredStringFlag(flags, 'source'),
@@ -226,7 +251,7 @@ export const BOT_TOOLS_HANDLERS: Record<string, CommandHandler> = {
   'bot tools connect': async (ctx) => {
     const { flags, client, json } = ctx
     const name = getRequiredStringFlag(flags, 'name')
-    const finish = getOptionalStringFlag(flags, 'finish')
+    const finish = getPresentNonBlankStringFlag(flags, 'finish')
     // A paired server signs in for this device; its page's address is pasted back while this waits.
     if (client.isRemote) {
       const bot = await target({ flags, client })

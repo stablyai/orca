@@ -2,7 +2,11 @@ import type { DraggedWorktreeCopies } from '../drag/dragged-worktree-copies'
 import React from 'react'
 import { cn } from '@/lib/class-names'
 import type { AppState } from '@/store/types'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import {
+  getWorktreeExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import type { WindowOwnershipLookup } from '../../../../../../shared/window-ownership/window-ownership-lookup'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import { isActiveSidebarWorkspace } from '../../../../../../shared/sidebar-list/selection/active-workspace'
@@ -12,13 +16,18 @@ import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections
 import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
 import type { LineageToggleHandler } from '../../workspace-card/identity/worktree-lineage-toggle-handler-cache'
 import type { LineageRowFrame } from '../listing/lineage-row-projection'
-import type { WorktreeItemRow } from '../listing/renderable-rows'
+import type { WorkspaceItemRow, WorktreeItemRow } from '../listing/renderable-rows'
 import { forwardOptionPressToCardSurface, getWorktreeOptionId } from './option-dom'
+import { formatWindowLabel } from '@/lib/workspace/ownership/window-label'
+import { getSidebarWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
 import type { WorktreeRowDragState } from '../drag/row-state'
 
 export type WorktreeItemRowContext = {
   settings: AppState['settings']
+  defaultHostId: ExecutionHostId
+  ownershipIndex: WindowOwnershipLookup
   groupBy: WorktreeGroupBy
+  multipleProjects: boolean
   groupKeyByRowKey: ReadonlyMap<string, string>
   groupIndexByRowKey: ReadonlyMap<string, number>
   agentSendTargetWorktreeId: string | null
@@ -30,7 +39,7 @@ export type WorktreeItemRowContext = {
   highlightedRevealRowKey: string | null
   selectedWorktreeIds: ReadonlySet<string>
   selectedWorktrees: readonly Worktree[]
-  getActiveSurfaceVariant: (row: WorktreeItemRow) => ActiveSurfaceVariant
+  getActiveSurfaceVariant: (row: WorkspaceItemRow) => ActiveSurfaceVariant
   getLineageToggleHandler: (groupKey: string) => LineageToggleHandler
   onSelectionGesture: (event: React.MouseEvent<HTMLElement>, worktree: Worktree) => boolean
   onWorktreeCardClick?: () => void
@@ -60,6 +69,7 @@ export function renderWorktreeItemRow(
   forceActiveSurface = false
 ): React.JSX.Element {
   const { left: surfaceInset, right, contentIndent: cardContentIndent } = frame
+  const groupedByProject = ctx.groupBy === 'repo' && itemRow.sectionKey !== PINNED_GROUP_KEY
   const worktreeDragGroupKey = ctx.groupKeyByRowKey.get(itemRow.rowKey)
   const worktreeIdentity = getWorktreeHostIdentity(itemRow.worktree)
   const isMultiSelected = ctx.selectedWorktreeIds.has(worktreeIdentity)
@@ -67,10 +77,27 @@ export function renderWorktreeItemRow(
     ctx.worktreeDragState.draggingWorktreeId &&
     (ctx.worktreeDragState.lineageDropTargetIdentity === worktreeIdentity ||
       ctx.nativeLineageDropTargetIdentity === worktreeIdentity)
-  const isActiveWorktree = isActiveSidebarWorkspace(itemRow.worktree, {
-    worktreeId: ctx.activeWorktreeId,
-    hostId: ctx.activeWorkspaceExecutionHostId ?? null
-  })
+  const resolvedHostId = getWorktreeExecutionHostId(
+    itemRow.worktree,
+    itemRow.repo,
+    ctx.defaultHostId
+  )
+  const windowMarkerOwnerKey = getSidebarWorkspaceMarkerWindowKey(
+    itemRow.worktree.id,
+    resolvedHostId,
+    ctx.ownershipIndex
+  )
+  const isWindowMarker = windowMarkerOwnerKey !== null
+  const windowMarkerLabel = windowMarkerOwnerKey
+    ? formatWindowLabel(windowMarkerOwnerKey, ctx.ownershipIndex.snapshot)
+    : null
+  // A marker row is owned by another window; never highlight it as locally active (even when a nested child is active, W4).
+  const isActiveWorktree =
+    !isWindowMarker &&
+    isActiveSidebarWorkspace(itemRow.worktree, {
+      worktreeId: ctx.activeWorktreeId,
+      hostId: ctx.activeWorkspaceExecutionHostId ?? null
+    })
   return (
     <div
       key={itemRow.rowKey}
@@ -82,6 +109,7 @@ export function renderWorktreeItemRow(
       data-worktree-host-identity={worktreeIdentity}
       data-worktree-row-key={itemRow.rowKey}
       data-worktree-section-key={itemRow.sectionKey}
+      data-worktree-window-marker={isWindowMarker ? 'true' : undefined}
       data-worktree-drag-id={worktreeDragGroupKey ? itemRow.worktree.id : undefined}
       data-worktree-drag-group-key={worktreeDragGroupKey}
       data-worktree-drag-group-index={ctx.groupIndexByRowKey.get(itemRow.rowKey)}
@@ -109,10 +137,12 @@ export function renderWorktreeItemRow(
         worktree={itemRow.worktree}
         repo={itemRow.repo}
         isActive={isActiveWorktree}
-        isCurrentWorktree={ctx.currentWorktreeId === itemRow.worktree.id}
+        isCurrentWorktree={!isWindowMarker && ctx.currentWorktreeId === itemRow.worktree.id}
         // Why: a child-active parent should look active without the active-card side effects (e.g. SSH reconnect UI).
-        isActiveSurface={forceActiveSurface || isActiveWorktree}
+        isActiveSurface={!isWindowMarker && (forceActiveSurface || isActiveWorktree)}
         activeSurfaceVariant={isActiveWorktree ? ctx.getActiveSurfaceVariant(itemRow) : 'primary'}
+        windowMarkerLabel={windowMarkerLabel}
+        windowMarkerOwnerKey={windowMarkerOwnerKey}
         isMultiSelected={isMultiSelected}
         revealHighlight={ctx.highlightedRevealRowKey === itemRow.rowKey}
         revealHighlightTone={
@@ -131,14 +161,15 @@ export function renderWorktreeItemRow(
         onContextMenuSelect={ctx.onContextMenuSelect}
         onCardDragStart={ctx.onCardDragStart}
         onCardDragEnd={ctx.onCardDragEnd}
-        hideRepoBadge={ctx.groupBy === 'repo' && !itemRow.showProjectName}
+        hideRepoBadge={groupedByProject && !itemRow.showProjectName}
         // Why: pinned worktrees mix repos; cross-repo children opt into the existing project-name badge.
         hostContextLabel={itemRow.hostContextLabel}
         showProjectName={itemRow.showProjectName}
+        showProjectNameBadge={!groupedByProject && ctx.multipleProjects}
         inPinnedSection={itemRow.sectionKey === PINNED_GROUP_KEY}
         renameRowKey={itemRow.rowKey}
         lineageChildCount={itemRow.lineageChildCount}
-        lineageChildWorktreeIds={itemRow.lineageChildWorktreeIds}
+        lineageChildRefs={itemRow.lineageChildRefs}
         lineageCollapsed={itemRow.lineageCollapsed}
         lineageDescendantIdentities={itemRow.lineageDescendantIdentities}
         onLineageToggle={

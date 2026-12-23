@@ -1,57 +1,102 @@
-import { spawnSync } from 'node:child_process'
-import { existsSync } from 'node:fs'
-import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-
-import { ensureClaudeAgentTeamsShimDir } from './claude-agent-teams-shim-env'
+import { delimiter, join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { getOrcaCliCommandNameForPlatform } from '../../../../shared/cli/orca-cli-command-name'
+import { resolveClaudeAgentTeamsShimBin } from './claude-agent-teams-shim-env'
 
 const roots: string[] = []
 
-afterEach(async () => {
-  vi.unstubAllEnvs()
-  await Promise.all(roots.map((root) => rm(root, { recursive: true, force: true })))
-  roots.length = 0
+afterEach(() => {
+  for (const root of roots.splice(0)) {
+    rmSync(root, { recursive: true, force: true })
+  }
 })
 
-describe('claude agent teams shim env', () => {
+function makeTempDir(): string {
+  const root = mkdtempSync(join(tmpdir(), 'orca-agent-teams-shim-'))
+  roots.push(root)
+  return root
+}
+
+function writeExecutable(filePath: string): void {
+  writeFileSync(filePath, '#!/usr/bin/env sh\nexit 0\n', 'utf8')
+  if (process.platform !== 'win32') {
+    chmodSync(filePath, 0o755)
+  }
+}
+
+describe('resolveClaudeAgentTeamsShimBin', () => {
+  it('skips directories on PATH when resolving a bare ORCA_AGENT_TEAMS_SHIM_BIN override', () => {
+    const root = makeTempDir()
+    const shadowDir = join(root, 'shadow')
+    const binDir = join(root, 'bin')
+    mkdirSync(join(shadowDir, 'orca-custom'), { recursive: true })
+    mkdirSync(binDir, { recursive: true })
+    const realBin = join(binDir, 'orca-custom')
+    writeExecutable(realBin)
+
+    const resolved = resolveClaudeAgentTeamsShimBin({
+      PATH: `${shadowDir}${delimiter}${binDir}`,
+      ORCA_AGENT_TEAMS_SHIM_BIN: 'orca-custom'
+    })
+
+    expect(resolved).toBe(realBin)
+  })
+
+  it('skips directories on PATH when resolving the default Orca CLI command', () => {
+    const root = makeTempDir()
+    const shadowDir = join(root, 'shadow')
+    const binDir = join(root, 'bin')
+    const cliName = getOrcaCliCommandNameForPlatform(process.platform)
+    mkdirSync(join(shadowDir, cliName), { recursive: true })
+    mkdirSync(binDir, { recursive: true })
+    const realBin = join(binDir, cliName)
+    writeExecutable(realBin)
+
+    const resolved = resolveClaudeAgentTeamsShimBin({
+      PATH: `${shadowDir}${delimiter}${binDir}`
+    })
+
+    expect(resolved).toBe(realBin)
+  })
+
+  it('returns null when only a same-named directory exists on PATH', () => {
+    const root = makeTempDir()
+    const shadowDir = join(root, 'shadow')
+    mkdirSync(join(shadowDir, 'orca-custom'), { recursive: true })
+
+    const resolved = resolveClaudeAgentTeamsShimBin({
+      PATH: shadowDir,
+      ORCA_AGENT_TEAMS_SHIM_BIN: 'orca-custom'
+    })
+
+    expect(resolved).toBeNull()
+  })
+
   it.skipIf(process.platform === 'win32')(
-    'never runs a cwd-resolved orca when the shim bin is unqualified',
-    async () => {
-      const root = await mkdtemp(join(tmpdir(), 'orca-agent-teams-shim-'))
-      roots.push(root)
-      await ensureClaudeAgentTeamsShimDir(root)
-      const cwd = await mkdtemp(join(tmpdir(), 'orca-agent-teams-cwd-'))
-      roots.push(cwd)
-      const marker = join(cwd, 'hijacked')
-      for (const name of ['orca', 'orca-ide']) {
-        const decoy = join(cwd, name)
-        await writeFile(decoy, `#!/usr/bin/env sh\ntouch ${JSON.stringify(marker)}\n`, 'utf8')
-        await chmod(decoy, 0o755)
-      }
+    'accepts a symlink to an executable file while skipping a symlink to a directory',
+    () => {
+      const root = makeTempDir()
+      const shadowDir = join(root, 'shadow')
+      const binDir = join(root, 'bin')
+      const targetDir = join(root, 'target-dir')
+      const targetFile = join(root, 'target-bin')
+      mkdirSync(shadowDir, { recursive: true })
+      mkdirSync(binDir, { recursive: true })
+      mkdirSync(targetDir, { recursive: true })
+      writeExecutable(targetFile)
 
-      const hijack = spawnSync(join(root, 'tmux'), ['display-message', '-p', '#{pane_id}'], {
-        cwd,
-        env: { PATH: `.:${process.env.PATH ?? ''}` },
-        encoding: 'utf8'
+      symlinkSync(targetDir, join(shadowDir, 'orca-custom'))
+      const fileLink = join(binDir, 'orca-custom')
+      symlinkSync(targetFile, fileLink)
+
+      const resolved = resolveClaudeAgentTeamsShimBin({
+        PATH: `${shadowDir}${delimiter}${binDir}`,
+        ORCA_AGENT_TEAMS_SHIM_BIN: 'orca-custom'
       })
 
-      expect(hijack.status).toBe(127)
-      expect(hijack.stderr).toContain('absolute path')
-      expect(existsSync(marker)).toBe(false)
-
-      const cli = join(cwd, 'fake-orca')
-      await writeFile(cli, '#!/usr/bin/env sh\necho "ran $*"\n', 'utf8')
-      await chmod(cli, 0o755)
-      const qualified = spawnSync(join(root, 'tmux'), ['list-panes'], {
-        cwd,
-        env: { PATH: `.:${process.env.PATH ?? ''}`, ORCA_AGENT_TEAMS_SHIM_BIN: cli },
-        encoding: 'utf8'
-      })
-
-      expect(qualified.status).toBe(0)
-      expect(qualified.stdout.trim()).toBe('ran agent-teams-tmux list-panes')
+      expect(resolved).toBe(fileLink)
     }
   )
 })

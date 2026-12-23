@@ -1,3 +1,5 @@
+import { botTargetError } from './automation-validation'
+import { useFieldError } from '@/components/ui/field-error'
 import { useId } from 'react'
 import { MessageSquare } from 'lucide-react'
 import { Input } from '@/components/ui/input'
@@ -10,38 +12,20 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { useTranslate } from '@/i18n/use-translate'
-import type {
-  AutomationBotResultsTo,
-  AutomationBotTarget
-} from '../../../../../shared/automations/automation-definition'
+import type { AutomationBotTarget } from '../../../../../shared/automations/automation-definition'
 import type { Bot } from '../../../../../shared/bot-types'
 import { AUTOMATION_EDITOR_SECTION_LABEL_CLASS, Field } from '../automation-page-parts'
-import { botResultsPlace, withBotResultsPlace } from './automation-bot-results-to'
+import { botResultsPlace } from '../../../../../shared/automation-bot-target'
+import {
+  botResultsToChoice,
+  botResultsToOf,
+  withBotResultsPlace,
+  type BotResultsToChoice
+} from '../../../../../shared/automations/bot-automation-target-edit'
 import { botTargetChatTitle } from './automation-bot-runs-in-chat'
 
-type ResultsToChoice = 'chat' | 'thread' | 'channel' | 'linear' | 'none'
-
-function resultsToChoice(resultsTo: AutomationBotResultsTo): ResultsToChoice {
-  if (typeof resultsTo !== 'object') {
-    return resultsTo
-  }
-  return 'channel' in resultsTo ? 'channel' : 'linear'
-}
-
-function resultsToOf(choice: ResultsToChoice): AutomationBotResultsTo {
-  switch (choice) {
-    case 'channel':
-      return { channel: '' }
-    case 'linear':
-      return { linearIssue: '' }
-    case 'chat':
-    case 'thread':
-    case 'none':
-      return choice
-  }
-}
-
 type AutomationBotTargetFieldsProps = {
+  attempted?: boolean
   target: AutomationBotTarget
   bot: Pick<Bot, 'name' | 'slack' | 'linear'> | null
   /** Only Slack, GitHub or Linear events start it, so each run has a thread to answer in. */
@@ -57,6 +41,7 @@ const RUNS_IN_SAVED_CHAT = 'saved-chat'
 
 /** Where a bot automation's runs happen and where their results go. */
 export function AutomationBotTargetFields({
+  attempted,
   target,
   bot,
   hasEventThread,
@@ -68,15 +53,15 @@ export function AutomationBotTargetFields({
   const threadReady = threadReplies && hasEventThread && target.runsIn === 'new'
   const botName = bot?.name ?? ''
   const chatLabel = t('automations.botTarget.chat', "{{name}}'s Chat", { name: botName })
-  const choice = resultsToChoice(target.resultsTo)
+  const choice = botResultsToChoice(target.resultsTo)
   const posted = typeof target.resultsTo === 'object' ? target.resultsTo : null
+  const placeField = useFieldError(attempted ? botTargetError(target) : null)
   const reactId = useId()
+  const runsInLabel = t('automations.botTarget.runsIn', 'Runs in')
+  const resultsToLabel = t('automations.botTarget.resultsTo', 'Send results to')
   return (
     <div className="flex flex-col gap-4">
-      <Field
-        labelClassName={AUTOMATION_EDITOR_SECTION_LABEL_CLASS}
-        label={t('automations.botTarget.runsIn', 'Runs in')}
-      >
+      <Field labelClassName={AUTOMATION_EDITOR_SECTION_LABEL_CLASS} label={runsInLabel}>
         <Select
           value={target.chat ? RUNS_IN_SAVED_CHAT : target.runsIn}
           onValueChange={(next: AutomationBotTarget['runsIn'] | typeof RUNS_IN_SAVED_CHAT) => {
@@ -92,7 +77,7 @@ export function AutomationBotTargetFields({
             }
           }}
         >
-          <SelectTrigger className="w-full">
+          <SelectTrigger aria-label={runsInLabel} className="w-full">
             <SelectValue />
           </SelectTrigger>
           <SelectContent position="popper" side="bottom" align="start" sideOffset={4}>
@@ -108,17 +93,14 @@ export function AutomationBotTargetFields({
         </Select>
       </Field>
       {agentField}
-      <Field
-        labelClassName={AUTOMATION_EDITOR_SECTION_LABEL_CLASS}
-        label={t('automations.botTarget.resultsTo', 'Send results to')}
-      >
+      <Field labelClassName={AUTOMATION_EDITOR_SECTION_LABEL_CLASS} label={resultsToLabel}>
         <Select
           value={choice}
-          onValueChange={(next: ResultsToChoice) =>
-            onChange({ ...target, resultsTo: resultsToOf(next) })
+          onValueChange={(next: BotResultsToChoice) =>
+            onChange({ ...target, resultsTo: botResultsToOf(next) })
           }
         >
-          <SelectTrigger className="w-full">
+          <SelectTrigger aria-label={resultsToLabel} className="w-full">
             <SelectValue />
           </SelectTrigger>
           <SelectContent position="popper" side="bottom" align="start" sideOffset={4}>
@@ -158,6 +140,10 @@ export function AutomationBotTargetFields({
                     'A Linear issue (connect Linear first)'
                   )}
             </SelectItem>
+            {/* CLI-saved --results-to owner; offered only once saved, with no new desktop picker. */}
+            {target.resultsTo === 'owner' ? (
+              <SelectItem value="owner">{botResultsPlace('owner')}</SelectItem>
+            ) : null}
             <SelectItem value="none">
               {t('automations.botTarget.resultsToNone', 'Nowhere')}
             </SelectItem>
@@ -165,6 +151,7 @@ export function AutomationBotTargetFields({
         </Select>
         {posted ? (
           <Input
+            {...placeField.props}
             value={botResultsPlace(posted)}
             placeholder={
               choice === 'channel'
@@ -184,6 +171,7 @@ export function AutomationBotTargetFields({
             }
           />
         ) : null}
+        {placeField.hint}
         {/* A run in the Chat itself already left its result there for the bot. */}
         {choice === 'chat' && target.runsIn === 'new' ? (
           <div className="mt-1 flex items-start justify-between gap-3">

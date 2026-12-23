@@ -97,7 +97,8 @@ export function replaceJournalDomainContext(
   assertJournalFence(operation.fence, head.highestFence)
   const { fence } = operation
   const itemIds = operation.items.map((item) => agentJournalItemKey(item.identity))
-  const current = db.prepare(`SELECT payload_json, ordinal, hidden, sequence, owner_fence,
+  const current =
+    db.prepare(`SELECT payload_json, item_owner_json, ordinal, hidden, sequence, owner_fence,
     execution_owner FROM journal_items WHERE session_id=? AND epoch=? AND item_id=?`)
   for (const itemId of itemIds) {
     const existing = current.get(...prefix, itemId)
@@ -201,7 +202,7 @@ export function replaceJournalDomainContext(
     const itemId = itemIds[index]!
     const stored = current.get(...prefix, itemId)
     const previous: AgentJournalRenderItem | undefined = stored
-      ? readJournalStoredItem(db, prefix, stored.payload_json)
+      ? readJournalStoredItem(db, prefix, stored.payload_json, undefined, stored.item_owner_json)
       : undefined
     const tombstone = db
       .prepare(

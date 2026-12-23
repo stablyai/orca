@@ -26,7 +26,8 @@ export type CodexLaunchPreparationInputs = {
 /** Unknown inputs only prevent reuse; preparation retains its existing error/retry behavior. */
 export async function readCodexLaunchPreparationInputs(
   runtimeHomePath: string,
-  isStillValid: () => boolean = () => true
+  isStillValid: () => boolean = () => true,
+  mirrorOnly = false
 ): Promise<CodexLaunchPreparationInputs | null> {
   try {
     const systemHome = getSystemCodexHomePath()
@@ -47,7 +48,7 @@ export async function readCodexLaunchPreparationInputs(
       facts.push([home, resolvedHome])
       recordPath('marketplace-home', home, resolvedHome)
       recordPath('daemon-home', home, resolvedHome)
-      for (const leaf of ['config.toml', 'hooks.json']) {
+      for (const leaf of mirrorOnly ? ['config.toml'] : ['config.toml', 'hooks.json']) {
         if (!isStillValid()) {
           return null
         }
@@ -55,7 +56,7 @@ export async function readCodexLaunchPreparationInputs(
         const snapshot = await snapshotFile(filePath, facts)
         files.push(snapshot.observation)
         if (home === systemHome && leaf === 'config.toml') {
-          systemTomlPath = snapshot.realPath ?? filePath
+          systemTomlPath = snapshot.realPath
         }
         if (!isStillValid()) {
           return null
@@ -83,6 +84,12 @@ export async function readCodexLaunchPreparationInputs(
       return null
     }
     recordPath('promotion-write', systemToml, systemTomlPath)
+    if (mirrorOnly) {
+      const baseline = await snapshotFile(getCodexSettingsBaselinePath(runtimeHomePath), facts)
+      files.push(baseline.observation)
+      facts.push([...paths], files)
+      return { digest: digestFileContent(JSON.stringify(facts)), files, paths }
+    }
     let scriptMode: number | null = null
     let legacyWritePath: string | null = null
     for (const filePath of [
@@ -159,7 +166,7 @@ async function snapshotFile(
   facts: unknown[]
 ): Promise<{
   observation: ObservedFileContent
-  realPath: string | null
+  realPath: string
   writePath: string
   mode: number | null
 }> {
@@ -197,7 +204,8 @@ async function snapshotFile(
   observeFileDigest(filePath, digest)
   return {
     observation: { digest, aliases: [...new Set([filePath, realPath])] },
-    realPath: kind === 'absent' ? null : realPath,
+    // Absent leaves report their parent-resolved path, matching where promotion would create them.
+    realPath,
     writePath: kind.startsWith('symlink:') ? realPath : filePath,
     mode
   }

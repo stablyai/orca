@@ -1,16 +1,20 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { GitHubAssignableUser } from '../../../shared/github/pull-requests/pull-request-types'
+import { removeFailedGitHubBodyHtml } from '../attachments/body-image-urls'
+import type { GraphQLIssueClosedEvent } from './issue-timeline'
 
 export const ISSUE_DETAILS_QUERY = `query($owner: String!, $repo: String!, $number: Int!, $includeItem: Boolean!) {
   repository(owner: $owner, name: $repo) {
     issue(number: $number) {
       number @include(if: $includeItem) title @include(if: $includeItem)
       state @include(if: $includeItem)
+      stateReason @include(if: $includeItem)
       url @include(if: $includeItem)
       updatedAt @include(if: $includeItem)
       author @include(if: $includeItem) { __typename login avatarUrl(size: 48) }
       labels(first: 100) @include(if: $includeItem) {
-        nodes { name }
+        nodes { name color }
         pageInfo { hasNextPage }
       }
       body
@@ -38,26 +42,40 @@ export const ISSUE_DETAILS_QUERY = `query($owner: String!, $repo: String!, $numb
           }
         }
       }
+      timelineItems(itemTypes: [CLOSED_EVENT], last: 50) {
+        nodes {
+          ... on ClosedEvent {
+            id
+            stateReason
+            closer { ... on PullRequest { number title url } }
+          }
+        }
+      }
     }
   }
 }`
 
-export const issueItemSchema = z.object({
-  number: z.number().int().positive(),
-  title: z.string(),
-  state: z.enum(['OPEN', 'CLOSED']),
-  url: z.string(),
-  updatedAt: z.string(),
-  author: z.object({ __typename: z.string(), login: z.string(), avatarUrl: z.string() }).nullable(),
-  assignees: z.object({
-    nodes: z.array(z.object({ login: z.string().min(1) })),
-    pageInfo: z.object({ hasNextPage: z.literal(false) })
-  }),
-  labels: z.object({
-    nodes: z.array(z.object({ name: z.string() })),
-    pageInfo: z.object({ hasNextPage: z.literal(false) })
+export const issueItemSchema = lazyZodSchema(() =>
+  z.object({
+    number: z.number().int().positive(),
+    title: z.string(),
+    state: z.enum(['OPEN', 'CLOSED']),
+    stateReason: z.string().nullable().optional(),
+    url: z.string(),
+    updatedAt: z.string(),
+    author: z
+      .object({ __typename: z.string(), login: z.string(), avatarUrl: z.string() })
+      .nullable(),
+    assignees: z.object({
+      nodes: z.array(z.object({ login: z.string().min(1) })),
+      pageInfo: z.object({ hasNextPage: z.literal(false) })
+    }),
+    labels: z.object({
+      nodes: z.array(z.object({ name: z.string(), color: z.string().nullish() })),
+      pageInfo: z.object({ hasNextPage: z.literal(false) })
+    })
   })
-})
+)
 
 export type GraphQLIssueDetailsResponse = {
   data?: {
@@ -83,8 +101,16 @@ export type GraphQLIssueDetailsResponse = {
             } | null
           } | null)[]
         }
+        timelineItems?: { nodes?: (GraphQLIssueClosedEvent | null)[] | null } | null
       } | null
     } | null
   }
   errors?: { message?: string; path?: unknown }[]
+}
+
+/** The closing PR can sit in a repository this account cannot read; the issue itself is still complete. */
+export function issueDetailsErrors({ data, errors }: GraphQLIssueDetailsResponse) {
+  return removeFailedGitHubBodyHtml(data, errors)?.filter(
+    ({ path }) => !(Array.isArray(path) && path[1] === 'issue' && path[2] === 'timelineItems')
+  )
 }

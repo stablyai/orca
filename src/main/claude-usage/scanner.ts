@@ -20,10 +20,17 @@ import {
   CLAUDE_USAGE_PROJECTION_VERSION,
   projectClaudeUsageScanFile
 } from './transcript-usage-projection'
+import { reconcileDeferredClaudeTokenMaxima } from './deferred-token-maxima'
 import {
   normalizeClaudeUsageSourceFiles,
   type ClaudeUsageVerifiedSources
 } from './persisted-projection-validation'
+
+import {
+  createUsageScanCheckpointClock,
+  UsageScanReadBudget,
+  type UsageScanCheckpoint
+} from '../usage/source-input/usage-scan-pacing'
 
 const FILE_SCAN_BATCH_SIZE = 4
 
@@ -31,6 +38,8 @@ type ClaudeUsageFilePlan = {
   previous: ClaudeUsagePersistedFile | undefined
   reusable: boolean
   resume: ClaudeUsageParseResumeState | null
+  /** Bytes a changed file's read covers: its unread suffix when resumed. */
+  readBytes: number
 }
 
 async function planClaudeUsageFile(
@@ -60,10 +69,12 @@ async function planClaudeUsageFile(
     !reusable && validProjection && fileInfo.size > previous.size && resumable.has(previous)
       ? previous.parseResumeState
       : null
+  const resumeState = resume && previous?.parseResumeState ? previous.parseResumeState : null
   return {
     previous,
     reusable,
-    resume: resume && previous?.parseResumeState ? previous.parseResumeState : null
+    resume: resumeState,
+    readBytes: reusable ? 0 : fileInfo.size - (resumeState?.parsedBytes ?? 0)
   }
 }
 
@@ -76,7 +87,8 @@ export async function scanClaudeUsageFiles(
   previousProcessedFiles: ClaudeUsagePersistedFile[] = [],
   onFilesScanned?: (count: number) => void,
   profileDirs?: string[],
-  verifiedSources?: ClaudeUsageVerifiedSources
+  verifiedSources?: ClaudeUsageVerifiedSources,
+  onCheckpoint?: UsageScanCheckpoint<ClaudeUsagePersistedFile>
 ): Promise<{
   processedFiles: ClaudeUsagePersistedFile[]
   sessions: ClaudeUsageSession[]
@@ -106,6 +118,8 @@ export async function scanClaudeUsageFiles(
   )
   const ownerByKey = new Map<string, string>()
   const projections = new Map<string, ClaudeUsagePersistedFile>()
+  const dirtyPaths = new Set<string>()
+  const dirtyFullReadOwners = new Set<string>()
   for (const path of files) {
     const plan = plans.get(path)!
     const previousKeys = plan.previous?.ownedDedupeKeys
@@ -116,6 +130,12 @@ export async function scanClaudeUsageFiles(
     }
     if (plan.reusable && plan.previous) {
       projections.set(path, plan.previous)
+      if (plan.previous.deferredReconcilePending) {
+        dirtyPaths.add(path)
+        if (plan.previous.ownedDedupeKeys.length > 0) {
+          dirtyFullReadOwners.add(path)
+        }
+      }
     }
   }
   let lateOwnerLoss = lostOwner
@@ -150,8 +170,17 @@ export async function scanClaudeUsageFiles(
     const retainedKeys = new Set(projected.ownedDedupeKeys)
     lateOwnerLoss ||= releasedKeys.some((key) => !retainedKeys.has(key))
     projections.set(path, projected)
+    dirtyPaths.add(path)
+    if (
+      (!read.resumed || previous?.deferredReconcilePending) &&
+      projected.ownedDedupeKeys.length > 0
+    ) {
+      dirtyFullReadOwners.add(path)
+    }
   }
   const changed = files.filter((path) => !plans.get(path)?.reusable)
+  const readBudget = new UsageScanReadBudget()
+  const checkpointDue = createUsageScanCheckpointClock()
   for (let index = 0; index < changed.length; index += FILE_SCAN_BATCH_SIZE) {
     const batch = changed.slice(index, index + FILE_SCAN_BATCH_SIZE)
     const reads = await Promise.all(
@@ -161,6 +190,25 @@ export async function scanClaudeUsageFiles(
       await publishRead(path, reads[offset], plans.get(path)?.previous)
     }
     onFilesScanned?.(batch.length)
+    await readBudget.consume(
+      batch.reduce((sum, path) => sum + (plans.get(path)?.readBytes ?? 0), 0)
+    )
+    // A pending reclaim must finish first: a checkpoint would erase the lost owner that triggers it.
+    if (onCheckpoint && !lateOwnerLoss && checkpointDue()) {
+      // Unread files keep their previous record, so ownership matches a scan that stopped here.
+      await onCheckpoint(
+        files.flatMap((path) => {
+          const entry = projections.get(path) ?? plans.get(path)?.previous
+          if (!entry) {
+            return []
+          }
+          return dirtyPaths.has(path) &&
+            (entry.ownedDedupeKeys.length > 0 || (entry.deferredTokenMaxima?.length ?? 0) > 0)
+            ? [{ ...entry, deferredReconcilePending: true }]
+            : [entry]
+        })
+      )
+    }
     if (index + batch.length < changed.length) {
       await yieldToEventLoop()
     }
@@ -175,8 +223,61 @@ export async function scanClaudeUsageFiles(
       }
       await publishRead(path, await readClaudeUsageScanFile(path), previous)
       onFilesScanned?.(1)
+      await readBudget.consume(previous.size)
     }
   }
+  // Coalesce deferred maxima only for changed or checkpoint-interrupted files, then update each affected owner once.
+  await reconcileDeferredClaudeTokenMaxima({
+    projections,
+    ownerByKey,
+    dirtyPaths,
+    dirtyFullReadOwners,
+    reprojectSmallOwner: async (ownerPath, ownerProjection, updates) => {
+      let ownerRead: ClaudeUsageScanFile
+      try {
+        ownerRead = await readClaudeUsageScanFile(ownerPath)
+      } catch {
+        return 'failed'
+      }
+      const rereadKeys = new Set<string>()
+      for (const turn of ownerRead.turns) {
+        if (turn.dedupeKey) {
+          rereadKeys.add(turn.dedupeKey)
+        }
+      }
+      // If the owner dropped a key before this re-read, keep the prior stat so the next scan reclaims it.
+      if (ownerProjection.ownedDedupeKeys.some((key) => !rereadKeys.has(key))) {
+        return 'failed'
+      }
+      const reprojected = await projectClaudeUsageScanFile(
+        ownerRead,
+        worktreeLookup,
+        (key) => {
+          const owner = ownerByKey.get(key)
+          if (owner !== undefined && owner !== ownerPath) {
+            return false
+          }
+          ownerByKey.set(key, ownerPath)
+          return true
+        },
+        undefined,
+        updates
+      )
+      // If the owner grew with new deferred rows before this re-read, reconcile them on the next scan.
+      const hasNewDeferred = Boolean(
+        reprojected.deferredTokenMaxima?.length &&
+        (reprojected.size !== ownerProjection.size ||
+          reprojected.mtimeMs !== ownerProjection.mtimeMs)
+      )
+      projections.set(
+        ownerPath,
+        hasNewDeferred ? { ...reprojected, deferredReconcilePending: true } : reprojected
+      )
+      onFilesScanned?.(1)
+      await readBudget.consume(ownerProjection.size)
+      return hasNewDeferred ? 'pending' : 'ok'
+    }
+  })
   const processedFiles: ClaudeUsagePersistedFile[] = []
   const sessionsById = new Map<string, ClaudeUsageSession>()
   const dailyByKey = new Map<string, ClaudeUsageDailyAggregate>()

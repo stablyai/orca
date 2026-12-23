@@ -1,5 +1,6 @@
 import {
   nativeChatNotSignedInSentence,
+  nativeChatSetupAction,
   nativeChatSignInHostWords,
   nativeChatSignInNoticeView
 } from '../../host-access/native-chat-sign-in-notice'
@@ -15,12 +16,10 @@ import {
   type WslHostChatOffer
 } from '@/lib/agent-session/launch/structured-chat-wsl-host-offer'
 import type { AgentSessionRefusalReference } from '../../../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import { agentSessionRefusalNamesTooOldCli } from '../../../../../../shared/agent-session/failures/agent-session-write-failure'
 import { joinSentences } from '../../../../../../shared/text/sentence-joining'
 import { agentSessionWriteNoticeText } from './agent-session-write-notice-text'
-import {
-  nativeChatSetupAction,
-  type NativeChatHostSetup
-} from '../../host-access/native-chat-host-setup'
+import type { NativeChatHostSetup } from '../../host-access/native-chat-host-setup'
 import { nativeChatCliUpdateAction } from '../../host-access/native-chat-cli-update'
 import type {
   NativeChatComposerNotice,
@@ -95,7 +94,8 @@ function nativeChatLaunchNotice(
       kind: 'error',
       text: nativeChatNotSignedInSentence(
         agentLabel ?? sayAgentSessionFailureTranslated('theAgent'),
-        t
+        t,
+        setup
       ),
       signIn,
       ...(signInDetails ? { signInDetails } : {})
@@ -110,9 +110,7 @@ function nativeChatLaunchNotice(
         })
       ))
     : ''
-  const cliTooOld =
-    failure?.code === 'agent_session_operation_invalid' &&
-    Boolean(failure.details?.agentInstallation ?? failure.details?.codexInstallation)
+  const cliTooOld = agentSessionRefusalNamesTooOldCli(failure ?? undefined)
   // An argument problem already says the start failed; a too-old CLI says what chats need.
   const saysStartFailure =
     cliTooOld ||
