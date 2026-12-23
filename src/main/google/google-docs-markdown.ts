@@ -115,6 +115,16 @@ function inline(line: string, offset: number, marks = INLINE): { text: string; s
   return { text: text + line.slice(last), spans }
 }
 
+/** Where a line's indentation ends, up to `limit` columns, with tabs at stops of four. */
+function indentation(line: string, limit = Infinity): { at: number; column: number } {
+  let at = 0
+  let column = 0
+  for (; column < limit && (line[at] === ' ' || line[at] === '\t'); at += 1) {
+    column = line[at] === '\t' ? column + 4 - (column % 4) : column + 1
+  }
+  return { at, column }
+}
+
 export function markdownToDocText(markdown: string): MarkdownText {
   const lines = markdown.replace(/\r\n?/g, '\n').split('\n')
   const paragraphs: Paragraph[] = []
@@ -122,6 +132,8 @@ export function markdownToDocText(markdown: string): MarkdownText {
   const out: string[] = []
   let length = 0
   const fence = createMarkdownFenceTracker()
+  // A fence nested in a list item is indented; its code lines drop that many columns.
+  let fenceIndent = 0
   // A soft-wrapped line continues the paragraph above it.
   let open = false
   const push = (line: string, style: Omit<Paragraph, 'start' | 'end'> = {}, raw = false) => {
@@ -143,11 +155,14 @@ export function markdownToDocText(markdown: string): MarkdownText {
       fence.consume(trimmed.startsWith('```') ? trimmed : line.trimEnd())
     }
     if (inCode !== fence.insideFence) {
+      fenceIndent = indentation(line).column
       open = false
       continue
     }
     if (inCode) {
-      push(line, {}, true)
+      const { at, column } = indentation(line, fenceIndent)
+      // A tab that crosses the fence's column keeps the rest of its width as spaces.
+      push(' '.repeat(Math.max(0, column - fenceIndent)) + line.slice(at), {}, true)
       continue
     }
     const heading = /^(#{1,6})\s+(.*)$/.exec(trimmed)

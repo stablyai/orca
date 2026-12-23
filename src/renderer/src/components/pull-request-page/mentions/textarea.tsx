@@ -1,6 +1,7 @@
 import { useGitHubTextareaImages } from '@/components/github/use-github-textarea-images'
 import type { GitHubImageIntake } from '@/components/github/use-github-image-uploads'
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
+import { useTranslate } from '@/i18n/use-translate'
 import React, { useCallback, useId, useMemo, useState } from 'react'
 import { cn } from '@/lib/class-names'
 import { filterGitHubMentionOptions } from '@/components/github/github-mention-option-filter'
@@ -35,6 +36,7 @@ export function MentionTextarea({
   mentionOptions: MentionOption[]
   textareaRef: React.RefObject<HTMLTextAreaElement | null>
 }): React.JSX.Element {
+  const t = useTranslate()
   const images = useGitHubTextareaImages(textareaRef, body, setBody, {
     ...imageUpload,
     enabled: imageUpload?.enabled !== false
@@ -84,6 +86,7 @@ export function MentionTextarea({
         <div
           id={listboxId}
           role="listbox"
+          aria-label={t('auto.components.ui.command.suggestions', 'Suggestions')}
           className="absolute right-0 bottom-[calc(100%+6px)] left-0 z-50 max-h-64 overflow-y-auto rounded-md border border-border/70 bg-popover p-1 text-popover-foreground shadow-lg scrollbar-sleek"
         >
           {mentionError && (

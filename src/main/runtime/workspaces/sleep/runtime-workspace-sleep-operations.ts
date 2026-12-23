@@ -88,6 +88,11 @@ export abstract class RuntimeWorkspaceSleepOperations extends OrcaRuntimeWithRes
     return this.workspaceSleep.sleep(request, admit)
   }
 
+  /** A project move's stop of a workspace's chats on this host, for one its Sleep could not reach. */
+  stopLocalWorkspaceChats(worktreeId: string) {
+    return this.workspaceSleep.stopOwnChats(worktreeId)
+  }
+
   /** The window or a phone opened the workspace: a sleep still running leaves its VM up. */
   noteWorkspaceReopened(worktreeId: string): void {
     this.workspaceSleep.noteReopened(worktreeId)

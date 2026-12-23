@@ -712,7 +712,9 @@
       "waitingFor": "Se enviará cuando {{host}} vuelva",
       "waiting": "Se enviará cuando el escritorio vuelva",
       "behind": "En espera: un mensaje anterior necesita atención",
-      "closed": "No se envió antes de cerrar Orca"
+      "closed": "No se envió antes de cerrar Orca",
+      "member": "Envía este mensaje en el chat de grupo.",
+      "unsent": "Sin enviar"
     },
     "receipt": {
       "cancelled": "Cancelado",
@@ -2423,7 +2425,6 @@
         "via": "{{name}} mediante {{bot}}"
       },
       "slackMirror": {
-        "retry": "Reintentar",
         "switch": "Publicar este chat en Slack",
         "delete": "Eliminar de Slack",
         "channel": "También se publica en el hilo de {{channel}}",
@@ -2833,7 +2834,12 @@
       "sessionLimit": "Hay demasiados dispositivos dictando en este ordenador. Inténtalo de nuevo cuando termine uno.",
       "sessionLost": "El dictado perdió la conexión con el ordenador. Inténtalo de nuevo.",
       "updateFailed": "No se pudieron actualizar los ajustes de dictado",
-      "connectionTooSlow": "La conexión es demasiado lenta para el dictado por voz. Inténtalo de nuevo cuando mejore la conexión."
+      "connectionTooSlow": "La conexión es demasiado lenta para el dictado por voz. Inténtalo de nuevo cuando mejore la conexión.",
+      "modelInUse": "Este modelo de voz está ocupado. Espera un momento e inténtalo de nuevo.",
+      "modelNotDownloadable": "No se puede descargar este modelo de voz.",
+      "modelUnknown": "Este modelo de voz ya no está disponible.",
+      "modelNotDeletable": "No se puede eliminar este modelo de voz.",
+      "dictationUnavailable": "El dictado por voz no está disponible en este momento."
     },
     "controls": {
       "start": "Dictar",
@@ -2898,6 +2904,7 @@
     "fileExplorerPanel": {
       "backToSession": "Volver a la sesión",
       "closeFiles": "Cerrar archivos",
+      "contentSearchIncomplete": "Pueden faltar coincidencias dentro de los archivos.",
       "emptyState": "No se encontraron archivos",
       "loading": "Cargando archivos…",
       "searching": "Buscando…",
@@ -3363,6 +3370,7 @@
       "serverUpdateAnyway": "¿Actualizar {{server}} de todos modos?",
       "updateAnyway": "Actualizar de todos modos",
       "notNow": "Ahora no",
+      "updateAnywayLegacyChats": "Los chats y terminales actuales pueden seguir funcionando. Este servidor antiguo podría interrumpir la entrega de mensajes enviados durante la actualización. Espera a que termine antes de enviar más mensajes.",
       "updateAnywayUncounted": "Orca no pudo contar los terminales de este host. La actualización solo continúa si no hay ningún daemon de terminal ejecutándose allí, y los terminales que ejecute el propio servidor de Orca se cerrarán.",
       "updateAnywayCounted": "Hay terminales en ejecución en este host. Seguirán ejecutándose durante la actualización y sus paneles se reconectarán cuando se reinicie el servidor de Orca.",
       "serverUpdatedTo": "{{server}} se actualizó a {{version}}",
@@ -4972,7 +4980,8 @@
     },
     "nativeChatView": {
       "linkedMessageMissing": "No se pudo encontrar ese mensaje.",
-      "loading": "Cargando conversación…"
+      "loading": "Cargando conversación…",
+      "sendInRoom": "Envía mensajes en el chat de grupo."
     },
     "tabsSheet": {
       "needsYou": "Requieren tu atención",
@@ -5080,7 +5089,8 @@
       "tryAgain": "Vuelve a intentarlo.",
       "unavailable": "Los chats de {{agent}} no están disponibles en este equipo.",
       "uncheckable": "Orca no pudo comprobar qué se está ejecutando en esta terminal. Vuelve a intentarlo.",
-      "unconfirmed": "Orca no pudo confirmar que el chat se abrió. Revisa tus pestañas antes de volver a intentarlo."
+      "unconfirmed": "Orca no pudo confirmar que el chat se abrió. Revisa tus pestañas antes de volver a intentarlo.",
+      "workerTaskOpen": "Esta terminal aún tiene una tarea de worker abierta. Vuelve a intentarlo cuando termine."
     },
     "textSizeSheet": {
       "chatTitle": "Texto del chat",
@@ -6099,7 +6109,8 @@
       "openIssues": "Issues abiertos",
       "closedIssues": "Issues cerradas",
       "closedPullRequests": "Pull requests cerradas",
-      "mergedPullRequests": "Pull requests fusionadas"
+      "mergedPullRequests": "Pull requests fusionadas",
+      "showMore": "Mostrar más"
     },
     "itemDetailPage": {
       "checkPassed": "Aprobado",
@@ -6799,6 +6810,10 @@
     }
   },
   "worktree": {
+    "serverHostHealth": {
+      "startOnComputer": "Iniciar en el equipo",
+      "openOnComputer": "Abrir en el equipo"
+    },
     "desktopWslHostNotice": {
       "yourComputer": "tu equipo",
       "distroHost": "la distribución de WSL {{distro}}",
@@ -7283,6 +7298,12 @@
             "deepseek": {
               "expired": {
                 "apiKey": "La clave de API de DeepSeek fue rechazada. Reemplázala en Ajustes."
+              }
+            },
+            "mistralVibe": {
+              "refresh": {
+                "label": "Ejecuta Vibe para actualizar",
+                "message": "Ejecuta vibe en una terminal del equipo donde se ejecuta Orca. Espera a que se inicie y vuelve a consultar el uso."
               }
             }
           },
