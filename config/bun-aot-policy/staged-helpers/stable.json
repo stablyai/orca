@@ -1,0 +1,7 @@
+{
+  "revision": 1,
+  "helpers": {
+    "macos-daemon": { "rolloutPercent": 0 },
+    "macos-computer-sidecar": { "rolloutPercent": 0 }
+  }
+}

@@ -9,7 +9,12 @@ export type JournalRestartProgress = {
   acceptedInputs: readonly AgentJournalSubmission[]
 }
 
-export type JournalOutgrownChildRead = { fence: number; nextClientMessageId?: string }
+export type JournalOutgrownChildRead = {
+  fence: number
+  /** The run's first fence when its agent was reattached at `fence`; rows since then are its own. */
+  launchFence?: number
+  nextClientMessageId?: string
+}
 
 export type JournalOutgrownChild = {
   signedOut: boolean

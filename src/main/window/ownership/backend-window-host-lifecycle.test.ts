@@ -7,12 +7,16 @@ import type { BrowserWindow, Display } from 'electron'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BackendPortRpc, type BackendPort } from '../../../shared/backend/backend-port-rpc'
 import {
+  BACKEND_RUNTIME_CONTROL_INVOKE_METHOD,
+  BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD,
+  BackendRuntimeControlInvokeParamsSchema,
+  BackendRuntimeControlNotifyParamsSchema
+} from '../../../shared/backend/backend-control-lane'
+import {
   BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
   BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,
-  BACKEND_RUNTIME_CORE_IPC_NOTIFY_METHOD,
   BACKEND_RUNTIME_RPC_LIMITS,
-  BackendRuntimeCoreIpcInvokeParamsSchema,
-  BackendRuntimeCoreIpcNotifyParamsSchema
+  BackendRuntimeCoreIpcInvokeParamsSchema
 } from '../../../shared/backend/backend-runtime-contract'
 import { BACKEND_WINDOW_HOST_CORE_CHANNEL } from '../../../shared/backend/backend-window-host-contract'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
@@ -172,7 +176,10 @@ vi.mock('electron', async () => {
     }
   }
 })
-vi.mock('../../i18n/main-i18n', () => ({ translateMain: (_k: string, fb: string) => fb }))
+vi.mock('../../i18n/main-i18n', async () => {
+  const { EventEmitter: EE } = await import('node:events')
+  return { mainI18n: new EE(), translateMain: (_k: string, fb: string) => fb }
+})
 vi.mock('../app-window-factory', () => ({
   openAppWindow: (opts: { kind: SecondaryAppWindowKind; windowKey: string }) => {
     harness.openCount += 1
@@ -256,8 +263,11 @@ function attachBackendPeer(args: {
       if (method === BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD) {
         return coreIpc.invoke(BackendRuntimeCoreIpcInvokeParamsSchema.parse(params), signal)
       }
-      if (method === BACKEND_RUNTIME_CORE_IPC_NOTIFY_METHOD) {
-        coreIpc.notify(BackendRuntimeCoreIpcNotifyParamsSchema.parse(params))
+      if (method === BACKEND_RUNTIME_CONTROL_INVOKE_METHOD) {
+        return coreIpc.invoke(BackendRuntimeControlInvokeParamsSchema.parse(params), signal)
+      }
+      if (method === BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD) {
+        coreIpc.notify(BackendRuntimeControlNotifyParamsSchema.parse(params))
       }
       return null
     },
@@ -484,8 +494,8 @@ describe('backend window host restore, restart reseed, quit freeze, and crash gu
     const ws1Id = workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, ws1)
     const controlCalls: string[] = []
     const rig = createBridgeRig(profileDir, (m, p) => {
-      if (m === BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD) {
-        const parsed = BackendRuntimeCoreIpcInvokeParamsSchema.safeParse(p)
+      if (m === BACKEND_RUNTIME_CONTROL_INVOKE_METHOD) {
+        const parsed = BackendRuntimeControlInvokeParamsSchema.safeParse(p)
         const first = parsed.success ? parsed.data.args[0] : undefined
         if (typeof first === 'object' && first !== null && 'call' in first) {
           controlCalls.push(String(first.call))
@@ -558,7 +568,7 @@ describe('backend window host restore, restart reseed, quit freeze, and crash gu
       await rig.bridge.restoreStartupWindows(asWin(rig.mainWin), rig.windowListReady)
       const [secKey, secWin] = await rig.claimSecondary(peer, ws1)
       const flushBackend = () =>
-        rig.backendClient.callRuntimeControl(BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD, {
+        rig.backendClient.callRuntimeControl(BACKEND_RUNTIME_CONTROL_INVOKE_METHOD, {
           channel: BACKEND_WINDOW_HOST_CORE_CHANNEL,
           senderId: 0,
           args: [{ call: 'settled' }]
@@ -667,8 +677,8 @@ describe('backend window host restore, restart reseed, quit freeze, and crash gu
     })
     let gatedFirstRestore = false
     const rig = createBridgeRig(profileDir, async (m, p) => {
-      if (!gatedFirstRestore && m === BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD) {
-        const parsed = BackendRuntimeCoreIpcInvokeParamsSchema.safeParse(p)
+      if (!gatedFirstRestore && m === BACKEND_RUNTIME_CONTROL_INVOKE_METHOD) {
+        const parsed = BackendRuntimeControlInvokeParamsSchema.safeParse(p)
         const first = parsed.success ? parsed.data.args[0] : undefined
         if (
           typeof first === 'object' &&

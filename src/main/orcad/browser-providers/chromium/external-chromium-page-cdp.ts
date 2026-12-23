@@ -74,6 +74,24 @@ export async function withExternalChromiumPageCdp<T>(
   })
 }
 
+export function deleteExternalChromiumCookie(
+  session: PageInputSession,
+  browser: Pick<ExternalChromiumBrowserSession, 'readTabs'>,
+  agentPageId: string,
+  params: Record<string, unknown>
+) {
+  // agent-browser's `cookies clear` ignores filters and wipes the whole jar.
+  return withExternalChromiumPageCdp(session, browser, agentPageId, async (send, tab) => {
+    const { deleteCookieByName } =
+      await import('../../../browser/cookies/browser-cookie-delete-by-name')
+    return deleteCookieByName(send, String(params.name ?? ''), {
+      domain: typeof params.domain === 'string' ? params.domain : undefined,
+      url: typeof params.url === 'string' ? params.url : undefined,
+      pageUrl: tab.url
+    })
+  })
+}
+
 async function resolveCdpUrl(
   session: Pick<PageInputSession, 'run'>,
   deadline: number | undefined

@@ -1,70 +1,52 @@
 import { Settings } from 'lucide-react-native'
-import {
-  createContext,
-  Fragment,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
-  type ReactNode
-} from 'react'
-import {
-  Animated as ScrollAnimated,
-  RefreshControl,
-  StyleSheet,
-  useWindowDimensions,
-  View
-} from 'react-native'
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Animated as ScrollAnimated, RefreshControl } from 'react-native'
 import Animated, {
   FadeIn,
   ReduceMotion,
   withTiming,
   type LayoutAnimationsValues
 } from 'react-native-reanimated'
+import { rowWorks } from '../../agents/agent-list-rows'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
-import { MotionView } from '../../components/motion/css-transition'
 import { peekSettledHostList } from '../../host-catalog/host-list-load-sharing'
-import { spacing, type } from '../../theme/mobile-theme'
-import { createPulseLoop } from '../../ui/motion/loop-motion'
+import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import type { HostCatalogEntry } from '../../host-catalog/host-profile'
 import { MobileHomeAppUpdateCard } from '../MobileHomeAppUpdateCard'
 import { MobileHomeEmptyState } from '../MobileHomeEmptyState'
 import { MobileHomeHostList } from '../MobileHomeHostList'
 import { MobileHomeAppMoveBanner } from '../MobileHomeAppMoveBanner'
-import {
-  ACTIVE_ROW_HEIGHT,
-  ACTIVE_ROWS_SHOWN,
-  MobileHomeActiveAgents
-} from '../MobileHomeActiveAgents'
+import { FeedSkeletonRows } from './FeedSkeletonRows'
+import { FEED_WORKING_SHOWN, MobileHomeFeedAgents } from '../MobileHomeFeedAgents'
+import { MobileHomeBotStrip } from '../bots/MobileHomeBotStrip'
 import {
   recordFeedPreviewLayout,
   useDelayedReveal,
   useLatch,
-  usePreviewLayout
+  usePreviewLayout,
+  useWaitOver
 } from '../feed-preview-layout'
-import { homeListStylesSheet } from '../home-list-styles'
-import { MobileHomeBots } from '../MobileHomeBots'
-import { MobileHomeTasksSection } from '../MobileHomeTasksSection'
 import { HOME_EASE_OUT } from './home-tabs'
 import { MobileHomeTabHeader, useMobileHomeTabTitle } from './MobileHomeTabHeader'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { FeedSearch, type FeedSearchProps } from '../search/FeedSearch'
 
-/** Home's first tab: bots, agents that need you or are working, the computers, and Tasks. */
+/** Home's first tab: the bots strip, what needs you and what's working, then the computers. */
 export function MobileHomeFeedTab(
   props: FeedSearchProps & {
     bottomInset: number
     onSeeAllAgents: () => void
     onSeeAllBots: () => void
+    onSeeAllAsks: () => void
     onOpenHost: (host: HostCatalogEntry) => void
     onOpenHostActions: (host: HostCatalogEntry) => void
+    onRemoveHost: (host: HostCatalogEntry) => void
     onPairDesktop: () => void
     onPastePairingCode: (code: string) => void
-    onOpenTasks: (hostId: string) => void
     onOpenSettings: () => void
   }
 ) {
@@ -94,10 +76,18 @@ export function MobileHomeFeedTab(
   // Each section settles once per launch; a later refresh or reconnect never brings placeholders back.
   const botsDone = useLatch(catalogIn && data.bots.firstListed)
   const activeDone = useLatch(catalogIn && !data.activePending)
-  const pending = !catalogIn || !botsDone || !activeDone
-  const revealed = useDelayedReveal(pending && props.active)
+  const { asks, askingBotIds, unfetchedAsks, unfetchedBots, unfetchedItemsByBot, loading } =
+    data.needsYou
+  const asksLoading = !botsDone || loading
+  // Ready chats render immediately without waiting on bot item reads; FeedSection keeps its last
+  // settled height until bot asks also settle (or the wait ends) so Computers never jumps twice.
+  const hasReadyContent =
+    asks.length > 0 || data.activeAgents.some((row) => rowWorks(row, data.agentList.now))
+  const waitOver = useWaitOver(activeDone, ASKS_WAIT_MS)
+  const asksSettled = useLatch(activeDone && (!asksLoading || waitOver))
+  const agentsDone = useLatch(activeDone && (hasReadyContent || asksSettled))
+  const revealed = useDelayedReveal((!agentsDone || !botsDone) && props.active)
   const preview = usePreviewLayout(revealed)
-  const { width, fontScale } = useWindowDimensions()
   const [peekedComputers] = useState(() => peekSettledHostList()?.catalog.length)
   const botsTotal = data.bots.rows.length
   useEffect(() => {
@@ -106,42 +96,26 @@ export function MobileHomeFeedTab(
     }
   }, [botsDone, botsTotal])
   const pulse = revealed && props.active
-  const botSlots = Math.min(preview.botsTotal ?? BOT_ROWS_SHOWN, BOT_ROWS_SHOWN)
-  const activeHeights = useMemo(() => {
-    const last = preview.active
-    const fits = last?.width === width && last.fontScale === fontScale
-    const heights = fits && last.heights.length > 0 ? last.heights : null
-    const rows = last ? Math.max(1, Math.min(last.count, ACTIVE_ROWS_SHOWN)) : ACTIVE_ROWS_SHOWN
-    return heights ?? Array.from({ length: rows }, () => ACTIVE_ROW_HEIGHT)
-  }, [preview.active, width, fontScale])
-  const botsShown = Math.min(botsTotal, BOT_ROWS_SHOWN)
-  const botsMissing = botsDone ? 0 : Math.max(0, botSlots - botsShown)
-  const botsPlaceholder = useMemo(
-    () =>
-      botsMissing === 0 ? null : (
-        <FeedSkeletonRows
-          kind="bots"
-          heights={Array.from({ length: botsMissing }, () => BOT_ROW_HEIGHT)}
-          card={botsShown === 0}
-          revealed={revealed}
-          pulse={pulse}
-        />
-      ),
-    [botsMissing, botsShown, revealed, pulse]
-  )
-  const activeShown = Math.min(data.activeAgents.length, ACTIVE_ROWS_SHOWN)
+  // Bots not read yet keep the strip's room, as many as the last launch had.
+  const botPlaceholders = botsDone
+    ? 0
+    : Math.max(0, Math.min(preview.botsTotal ?? BOT_TILES_GUESS, BOT_TILES_GUESS) - botsTotal)
+  // As many rows as the section last held, so the swap to real ones moves nothing below.
+  const agentsHeight = preview.agentsHeight
+  const skeletonRows = agentsHeight
+    ? Math.min(MAX_SKELETON_ROWS, Math.max(1, Math.floor(agentsHeight / SIMPLE_ROW_HEIGHT)))
+    : FEED_WORKING_SHOWN
   const activePlaceholder = useMemo(
     () =>
-      activeDone ? null : (
+      agentsDone ? null : (
         <FeedSkeletonRows
           kind="active"
-          heights={activeHeights.slice(activeShown)}
-          card={activeShown === 0}
+          heights={Array.from({ length: skeletonRows }, () => SIMPLE_ROW_HEIGHT)}
           revealed={revealed}
           pulse={pulse}
         />
       ),
-    [activeDone, activeHeights, activeShown, revealed, pulse]
+    [agentsDone, skeletonRows, revealed, pulse]
   )
   // An unpaired phone never flashes placeholders: they wait for a computer the phone last knew.
   const expectedComputers = peekedComputers ?? preview.computerCount ?? 0
@@ -155,18 +129,19 @@ export function MobileHomeFeedTab(
         <MobileHomeEmptyState
           contentMaxWidth={contentMaxWidth}
           isWideLayout={isWideLayout}
+          hostsRead={data.hostCatalogAuthoritative}
           onScanCode={props.onPairDesktop}
           onPasteCode={props.onPastePairingCode}
         />
       </>
     )
   }
-  // Pull to refresh reads every connected computer's agents and workspaces again.
+  // Pull to refresh reads every connected computer's agents, workspaces, and bots again.
   const refresh = () => {
     setRefreshing(true)
-    void data.refreshAgents().finally(() => setRefreshing(false))
+    void data.refreshFeed().finally(() => setRefreshing(false))
   }
-  const hasBots = botsTotal > 0 || (!botsDone && botSlots > 0)
+  const hasBots = botsTotal > 0 || botPlaceholders > 0
   return (
     <>
       {header}
@@ -190,29 +165,40 @@ export function MobileHomeFeedTab(
             <FeedSection>
               <MobileHomeAppMoveBanner />
             </FeedSection>
-            {/* Stays mounted when empty, so a placeholder that settles to no bots eases shut. */}
-            <FeedSection hold={!botsDone}>
-              <MobileHomeBots
+            <FeedSection hold={!botsDone} bleed>
+              <MobileHomeBotStrip
                 rows={data.bots.rows}
-                pending={!botsDone}
-                lastTotal={preview.botsTotal}
-                placeholder={botsPlaceholder}
+                placeholders={botPlaceholders}
+                placeholdersHidden={!revealed}
+                askingBotIds={askingBotIds}
                 onOpen={props.onOpenBot}
-                onSeeAll={props.onSeeAllBots}
               />
             </FeedSection>
-            <FeedSection hold={!activeDone}>
-              <MobileHomeActiveAgents
+            <FeedSection
+              hold={!agentsDone}
+              reserve={asksSettled ? undefined : agentsHeight}
+              onHeight={asksSettled ? recordAgentsHeight : undefined}
+              bleed
+            >
+              <MobileHomeFeedAgents
                 rows={data.activeAgents}
-                pending={!activeDone}
+                pending={!agentsDone}
                 placeholder={activePlaceholder}
                 hosts={data.sortedHosts}
                 handlers={props.agentHandlers}
                 first={!hasBots}
                 onSeeAll={props.onSeeAllAgents}
+                asks={asks}
+                unfetchedAsks={unfetchedAsks}
+                unfetchedBots={unfetchedBots}
+                unfetchedItemsByBot={unfetchedItemsByBot}
+                asksLoading={asksLoading}
+                now={data.agentList.now}
+                onSeeAllAsks={props.onSeeAllAsks}
+                bots={data.bots.rows}
               />
             </FeedSection>
-            <FeedSection>
+            <FeedSection bleed>
               <MobileHomeHostList
                 placeholderHidden={!revealed}
                 placeholder={
@@ -239,12 +225,12 @@ export function MobileHomeFeedTab(
                 worktreeInfo={data.worktreeInfo}
                 onOpen={props.onOpenHost}
                 onOpenActions={props.onOpenHostActions}
+                onRemove={props.onRemoveHost}
+                now={data.agentList.now}
                 onPairDesktop={props.onPairDesktop}
               />
-              <MobileHomeTasksSection
-                connectedHosts={data.connectedHosts}
-                onOpen={props.onOpenTasks}
-              />
+            </FeedSection>
+            <FeedSection>
               <MobileHomeAppUpdateCard />
             </FeedSection>
           </FeedMotionContext>
@@ -253,6 +239,10 @@ export function MobileHomeFeedTab(
     </>
   )
 }
+
+// A hidden tab lays out at zero; that's no shape to predict from.
+const recordAgentsHeight = (height: number) =>
+  height > 0 ? recordFeedPreviewLayout({ agentsHeight: Math.round(height) }) : undefined
 
 const SECTION_MOVE_MS = 220
 
@@ -296,7 +286,21 @@ function useFeedMotion(active: boolean): boolean {
 /** A Feed section that fades in as agents start, while the ones below glide to their place; one
  *  that goes simply leaves, as an exit animation would outlive a tab switch. While `hold`, it keeps
  *  its first height, so partial arrivals move nothing and the settle eases once. */
-function FeedSection({ children, hold = false }: { children: ReactNode; hold?: boolean }) {
+function FeedSection({
+  children,
+  hold = false,
+  bleed = false,
+  reserve,
+  onHeight
+}: {
+  children: ReactNode
+  hold?: boolean
+  /** Its rows draw their own lanes edge to edge, as the Simple lists do. */
+  bleed?: boolean
+  /** The height to keep before its content lands: what it last settled at. */
+  reserve?: number
+  onHeight?: (height: number) => void
+}) {
   const styles = useThemedStyles(stylesSheet)
   const animate = useContext(FeedMotionContext)
   // Reduce Motion: the fade stays; nothing slides.
@@ -304,10 +308,18 @@ function FeedSection({ children, hold = false }: { children: ReactNode; hold?: b
   const [held, setHeld] = useState<number | null>(null)
   return (
     <Animated.View
-      style={[styles.content, hold && held !== null && { minHeight: held }]}
-      onLayout={
-        hold && held === null ? (event) => setHeld(event.nativeEvent.layout.height) : undefined
-      }
+      style={[
+        !bleed && styles.content,
+        hold && held !== null && { minHeight: held },
+        reserve !== undefined && { minHeight: Math.max(reserve, held ?? 0) }
+      ]}
+      onLayout={(event) => {
+        const { height } = event.nativeEvent.layout
+        if (hold && held === null) {
+          setHeld(height)
+        }
+        onHeight?.(height)
+      }}
       entering={animate ? SECTION_ENTERING : undefined}
       layout={animate && !reduceMotion ? sectionLayout : undefined}
     >
@@ -316,112 +328,16 @@ function FeedSection({ children, hold = false }: { children: ReactNode; hold?: b
   )
 }
 
-const FEED_PULSE = createPulseLoop({ duration: 1200, minOpacity: 0.55 })
-const BOT_ROWS_SHOWN = 3
+// Tiles the strip holds for bots not read yet when the last launch left no count.
+const BOT_TILES_GUESS = 4
 const COMPUTER_ROWS_SHOWN = 2
-const BOT_ROW_HEIGHT = 64
-const COMPUTER_ROW_HEIGHT = 60
-// Bots' dividers start at the title, past the 32 pt picture; agent and computer rows at their text.
-const BOT_DIVIDER_INSET = spacing.lg + 32 + spacing.md
-
-/**
- * Quiet stand-ins at each section's real row heights and leading shapes: a picture tile for bots, a
- * state dot for agents, a connection dot for computers. Hairlines sit where the real rows put theirs.
- */
-function FeedSkeletonRows(props: {
-  kind: 'bots' | 'active' | 'computers'
-  heights: readonly number[]
-  /** Draws its own card: no real row shares it. */
-  card?: boolean
-  revealed: boolean
-  pulse: boolean
-}) {
-  const styles = useThemedStyles(skeletonSheet)
-  const listStyles = useThemedStyles(homeListStylesSheet)
-  const reduceMotion = useReduceMotion()
-  if (props.heights.length === 0) {
-    return null
-  }
-  const { kind } = props
-  return (
-    <MotionView
-      pointerEvents="none"
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      style={[
-        props.card && listStyles.group,
-        !props.revealed ? styles.reserved : props.pulse && !reduceMotion ? FEED_PULSE : null
-      ]}
-    >
-      {props.heights.map((height, at) => (
-        <Fragment key={at}>
-          {kind === 'active' && (at > 0 || !props.card) ? (
-            <View style={listStyles.separator} />
-          ) : null}
-          <View style={[kind === 'bots' ? styles.botRow : styles.row, { height }]}>
-            {kind === 'bots' && (at > 0 || !props.card) ? <View style={styles.botDivider} /> : null}
-            {kind === 'bots' ? (
-              <View style={styles.tile} />
-            ) : (
-              <View style={listStyles.status}>
-                <View style={kind === 'active' ? styles.stateDot : styles.connectionDot} />
-              </View>
-            )}
-            <View style={kind === 'bots' ? styles.botText : styles.text}>
-              <View style={styles.titleLine}>
-                <View style={styles.titleBar} />
-              </View>
-              <View style={[styles.subtitleLine, kind === 'active' && styles.activeSubtitle]}>
-                <View style={styles.subtitleBar} />
-              </View>
-            </View>
-          </View>
-          {kind === 'computers' ? <View style={listStyles.separator} /> : null}
-        </Fragment>
-      ))}
-    </MotionView>
-  )
-}
+const MAX_SKELETON_ROWS = 6
+// Cap for holding an empty section's placeholder while bot asks load with no ready chats.
+const ASKS_WAIT_MS = 2500
+// A Simple row: 21 pt title, 19 pt line, 11 pt above and below, the gap between.
+const SIMPLE_ROW_HEIGHT = 63
+const COMPUTER_ROW_HEIGHT = 46
 
 const stylesSheet = themedStyleSheet(() => ({
   content: { paddingHorizontal: spacing.lg }
-}))
-
-const skeletonSheet = themedStyleSheet((colors) => ({
-  reserved: { opacity: 0 },
-  row: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md, paddingLeft: spacing.lg },
-  botRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    paddingHorizontal: spacing.lg
-  },
-  botDivider: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    left: BOT_DIVIDER_INSET,
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.separator
-  },
-  tile: { width: 32, height: 32, borderRadius: 8, backgroundColor: colors.translucentFill },
-  // A 12 pt agent state or 8 pt connection dot.
-  stateDot: { width: 12, height: 12, borderRadius: 6, backgroundColor: colors.translucentFill },
-  connectionDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.translucentFill },
-  text: { flex: 1, paddingTop: 9 },
-  botText: { flex: 1 },
-  titleLine: { height: type.rowTitle.lineHeight, justifyContent: 'center' },
-  subtitleLine: {
-    height: type.rowSubtitle.lineHeight,
-    marginTop: spacing.xxs,
-    justifyContent: 'center'
-  },
-  activeSubtitle: { marginTop: 3 },
-  titleBar: { width: '60%', height: 12, borderRadius: 6, backgroundColor: colors.translucentFill },
-  subtitleBar: {
-    width: '40%',
-    height: 10,
-    borderRadius: 6,
-    backgroundColor: colors.translucentFill
-  }
 }))

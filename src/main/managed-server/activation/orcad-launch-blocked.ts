@@ -246,6 +246,17 @@ export function orcadLaunchBlockTracker(
   }
 }
 
+/** The guard's typed refusal behind `error`, also when a wrapper (an update's deferral) carries it as `cause`. */
+export function orcadLaunchBlockedCause(error: unknown): OrcadLaunchBlockedError | null {
+  for (let current = error, depth = 0; current instanceof Error && depth < 8; depth += 1) {
+    if (current instanceof OrcadLaunchBlockedError) {
+      return current
+    }
+    current = current.cause
+  }
+  return null
+}
+
 /** Counts a refused launch on its host's streak; null when `error` is no guard refusal. */
 export function toOrcadLaunchBlockedError(
   error: unknown,
