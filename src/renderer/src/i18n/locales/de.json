@@ -2196,8 +2196,8 @@
       "useExample": "Dieses Beispiel verwenden",
       "description": "Beim Erstellen eines Arbeitsbereichs im gemeinsamen Ordner ausführen. Lokale Skripte bleiben hier. Dein Team teilt `orca.yaml`.",
       "invalidSetup": "Die Datei ist vorhanden, aber Orca konnte kein gültiges Einrichtungsskript finden.",
-      "supportedKeys": "Definiere nur die unterstützten Schlüssel: `scripts` und `setup`.",
-      "supportedArchiveKeys": "Definiere nur die unterstützten Schlüssel: `scripts`, `setup` und `archive`.",
+      "supportedKeys": "Zu den unterstützten Schlüsseln der obersten Ebene gehören {{keys}}. Trage `setup` unter `scripts` ein.",
+      "supportedArchiveKeys": "Zu den unterstützten Schlüsseln der obersten Ebene gehören {{keys}}. Trage `setup` und `archive` unter `scripts` ein.",
       "invalidArchive": "Die Datei ist vorhanden, aber Orca konnte kein gültiges Einrichtungs- oder Archivierungsskript finden."
     },
     "uninstall": {
@@ -11646,7 +11646,7 @@
           "175daba180": "Beispiel",
           "623e0c9f31": "`orca.yaml` konnte nicht geparst werden",
           "07ba35bc68": "Die Einrückung unter `scripts:` prüfen. Hook-Schlüssel sollten mit zwei Leerzeichen und Befehlszeilen mit vier Leerzeichen eingerückt sein.",
-          "787ca433ef": "Nur die unterstützten Schlüssel definieren: `scripts`, `setup`, `archive` und `issueCommand`.",
+          "787ca433ef": "Zu den unterstützten Schlüsseln der obersten Ebene gehören {{keys}}. Trage `setup` und `archive` unter `scripts` ein.",
           "ecc73d9125": "Die Datei mit der funktionierenden Vorlage unten vergleichen und bei Bedarf deren Struktur übernehmen.",
           "0cc712b823": "Die zentrale Konfigurationsdatei ist im Repository-Stammverzeichnis vorhanden, aber Orca konnte die unterstützten Hook-Definitionen noch nicht parsen.",
           "aba825233f": "Die Datei enthält Konfigurationsschlüssel, die diese Version von Orca nicht erkennt. Möglicherweise muss Orca aktualisiert oder die Datei auf Tippfehler geprüft werden.",
@@ -14474,11 +14474,6 @@
           }
         },
         "WorkspaceDirectorySetting": {
-          "1a2b3c4d5e": "Client-Standard",
-          "2b3c4d5e6f": "Anwenden auf",
-          "3c4d5e6f7a": "Überschreibt den Client-Standard",
-          "4d5e6f7a8b": "Übernimmt den Client-Standard",
-          "5e6f7a8b9c": "Zurücksetzen",
           "6f7a8b9cad": "Einen relativen Pfad wie .orca/worktrees pro Projekt oder einen absoluten Pfad für einen gemeinsamen Ordner verwenden."
         },
         "agent-awake-copy": {
@@ -14624,8 +14619,6 @@
           "projectOnThisHost": "Projekt auf diesem Host",
           "repositorySourceControlAi": "Dieses Projekt übernimmt die KI-Standards der Quellcodeverwaltung von diesem Gerät, bis du sie überschreibst.",
           "agentLaunchDefaults": "Der ausgewählte Host speichert Agenten-Standards, Befehle, Argumente und Startvariablen.",
-          "hostOverride": "Abweichende Host-Einstellung",
-          "workspaceDirectory": "Der Client-Standard wird übernommen, bis ein Host ein eigenes Worktree-Verzeichnis benötigt.",
           "providerHost": "Anbieter-Host",
           "providerAccounts": "Der Host, der die jeweilige Integration verwaltet, speichert ihre Anmeldedaten und prüft ihre Konten.",
           "hostCollectionProjectScopes": "Befehls-Geltungsbereich",
@@ -23459,6 +23452,7 @@
       "composer": {
         "send": "Senden",
         "planMode": "Planen",
+        "sendShortcutHint": "{{shortcut}} zum Senden",
         "alternateSteerHint": "{{shortcut}} zum Steuern",
         "alternateInterruptHint": "{{shortcut}} zum Unterbrechen & Senden",
         "previewQueue": "Einreihen",
@@ -25894,6 +25888,11 @@
         "inlineVisualsTitle": "Eingebettete Grafiken",
         "inlineVisualsCopy": "Agenten Diagramme, Schaubilder und Mockups in neuen Chats einfügen lassen.",
         "inlineVisualsToggleLabel": "Eingebettete Grafiken umschalten",
+        "followUpBehaviorShortcutCopy": "Nachrichten und Bilder bis zum Ende des Durchgangs zurückhalten. {{shortcut}} kehrt dies für eine Nachricht um. Bei leerem Feld wird die erste wartende Nachricht sofort gesendet.",
+        "sendShortcutTitle": "Nachrichten senden mit",
+        "sendShortcutCopy": "Wähle {{shortcut}}, um mit Enter neue Zeilen einzufügen.",
+        "sendShortcutSearchNewLine": "neue Zeile",
+        "sendShortcutSearchShortcut": "Tastenkürzel",
         "followUpBehaviorCopy": "Nachrichten und Bilder bis zum Ende des Durchgangs zurückhalten. Cmd/Ctrl+Enter kehrt dies für eine Nachricht um. Bei leerem Feld wird die erste wartende Nachricht sofort gesendet.",
         "behaviorTitle": "Verhalten",
         "resumeSearchUpdate": "Aktualisieren",
@@ -27581,6 +27580,7 @@
       "savedBranchRecipeGlobal": "Rezept für Branch-Namen als globalen Standard gespeichert."
     },
     "remoteError": {
+      "trackingIncomplete": "Push erfolgreich. Prüfe vor dem nächsten Push die Upstream-Einstellungen dieses Branches.",
       "submodule": {
         "namedRemoteChanged": "Submodul „{{name}}“ hat Änderungen im Remote. Im Submodul pullen und erneut versuchen.",
         "remoteChanged": "Ein Submodul hat Änderungen im Remote. Im Submodul pullen und erneut versuchen.",
@@ -28551,7 +28551,7 @@
       "more": "Weitere Anbieter",
       "multiple": "{{value0}} aktiv",
       "noWsl": "WSL ist auf diesem Host nicht verfügbar.",
-      "order": "Ziehen, um die Priorität festzulegen. Du kannst weiterhin manuell zu pausierten Konten wechseln.",
+      "order": "Ziehen, um die Priorität festzulegen, wenn Claude, Codex oder Antigravity zwei oder mehr gespeicherte Konten hat. Du kannst weiterhin manuell zu pausierten Konten wechseln.",
       "pending": "Schließe die aktuelle Anmeldung zuerst ab oder brich sie ab.",
       "reapply": "Konto erneut anwenden",
       "refresh": "Claude- und Codex-Nutzung aktualisieren",

@@ -967,11 +967,11 @@
     },
     "groupHooks": {
       "invalidSetup": "El archivo existe, pero Orca no encontró un script de configuración válido.",
-      "supportedKeys": "Define solo las claves admitidas: `scripts` y `setup`.",
+      "supportedKeys": "Las claves de nivel superior admitidas incluyen {{keys}}. Coloca `setup` en `scripts`.",
       "example": "Ejemplo: crear un worktree en cada repositorio (solo en este equipo)",
       "useExample": "Usar este ejemplo",
       "description": "Se ejecutan en la carpeta compartida al crear un espacio de trabajo. Los scripts locales se quedan aquí. Tu equipo comparte `orca.yaml`.",
-      "supportedArchiveKeys": "Define solo las claves admitidas: `scripts`, `setup` y `archive`.",
+      "supportedArchiveKeys": "Las claves de nivel superior admitidas incluyen {{keys}}. Coloca `setup` y `archive` en `scripts`.",
       "invalidArchive": "El archivo existe, pero Orca no encontró un script de configuración o de archivado válido."
     },
     "uninstall": {
@@ -10732,7 +10732,7 @@
           "175daba180": "Ejemplo",
           "623e0c9f31": "No se pudo analizar `orca.yaml`",
           "07ba35bc68": "Revisa la indentación bajo `scripts:`. Las claves de hooks deben usar dos espacios y las líneas de comandos deben usar cuatro.",
-          "787ca433ef": "Define solo las claves admitidas: `scripts`, `setup`, `archive` e `issueCommand`.",
+          "787ca433ef": "Las claves de nivel superior admitidas incluyen {{keys}}. Coloca `setup` y `archive` en `scripts`.",
           "ecc73d9125": "Compara tu archivo con la plantilla funcional de abajo y copia esa estructura si hace falta.",
           "0cc712b823": "El archivo de configuración principal existe en la raíz del repositorio, pero Orca aún no pudo analizar las definiciones de hooks admitidas.",
           "aba825233f": "El archivo contiene claves de configuración que esta versión de Orca no reconoce. Es posible que necesites actualizar Orca o revisar el archivo en busca de errores tipográficos.",
@@ -13755,11 +13755,6 @@
           "permissionsTitle": "Completa la configuración para usar apps locales."
         },
         "WorkspaceDirectorySetting": {
-          "1a2b3c4d5e": "Predeterminado del cliente",
-          "2b3c4d5e6f": "Aplicar a",
-          "3c4d5e6f7a": "Anula el valor predeterminado del cliente",
-          "4d5e6f7a8b": "Hereda el valor predeterminado del cliente",
-          "5e6f7a8b9c": "Restablecer",
           "6f7a8b9cad": "Usa una ruta relativa como .orca/worktrees por proyecto o una ruta absoluta para una carpeta compartida."
         },
         "ProviderHostScopeControl": {
@@ -13777,8 +13772,6 @@
           "projectOnThisHost": "Proyecto en este host",
           "repositorySourceControlAi": "Este proyecto hereda los valores predeterminados de IA de Control de código fuente de este dispositivo hasta que los cambies.",
           "agentLaunchDefaults": "El host seleccionado guarda los valores predeterminados de agentes, comandos, argumentos y variables de inicio.",
-          "hostOverride": "Anulación del host",
-          "workspaceDirectory": "Se hereda el valor predeterminado del cliente hasta que un host necesite su propio directorio de worktree.",
           "providerHost": "Host del proveedor",
           "providerAccounts": "El host que gestiona cada integración guarda sus credenciales y comprueba sus cuentas.",
           "hostCollectionProjectScopes": "Alcance de comandos",
@@ -22524,6 +22517,7 @@
         "agents": "Agentes",
         "recent": "Recientes",
         "send": "Enviar",
+        "sendShortcutHint": "{{shortcut}} para enviar",
         "alternateSteerHint": "{{shortcut}} para enviar ahora",
         "alternateInterruptHint": "{{shortcut}} para interrumpir y enviar",
         "previewQueue": "Poner en cola",
@@ -25059,6 +25053,11 @@
         "markNewMessagesTitle": "Marcar mensajes nuevos",
         "markNewMessagesCopy": "Marca dónde empiezan los mensajes nuevos al volver. Si estabas en el último mensaje, se desplaza hasta la marca.",
         "markNewMessagesSearchUnread": "no leído",
+        "followUpBehaviorShortcutCopy": "Retiene mensajes e imágenes hasta que termine el turno. {{shortcut}} invierte esto para un mensaje. Con el cuadro vacío, envía ahora el primer mensaje en espera.",
+        "sendShortcutTitle": "Enviar mensajes con",
+        "sendShortcutCopy": "Elige {{shortcut}} para añadir líneas nuevas con Intro.",
+        "sendShortcutSearchNewLine": "nueva línea",
+        "sendShortcutSearchShortcut": "atajo de teclado",
         "followUpBehaviorCopy": "Retiene mensajes e imágenes hasta que termine el turno. Cmd/Ctrl+Intro invierte esto para un mensaje. Con el cuadro vacío, envía ahora el primer mensaje en espera.",
         "inlineVisualsTitle": "Elementos visuales inline",
         "inlineVisualsCopy": "Permite que los agentes incluyan gráficos, diagramas y maquetas en chats nuevos.",
@@ -27957,7 +27956,7 @@
       "more": "Más proveedores",
       "multiple": "{{value0}} activas",
       "noWsl": "WSL no está disponible en este host.",
-      "order": "Arrastra para definir la prioridad. Aún puedes cambiar a cuentas pausadas manualmente.",
+      "order": "Arrastra para definir la prioridad cuando Claude, Codex o Antigravity tenga dos o más cuentas guardadas. Aún puedes cambiar a cuentas pausadas manualmente.",
       "pending": "Termina o cancela el inicio de sesión actual primero.",
       "reapply": "Volver a aplicar cuenta",
       "refresh": "Actualizar uso de Claude y Codex",
@@ -28916,6 +28915,7 @@
       "savedBranchRecipeGlobal": "Receta de nombres de rama guardada como valor predeterminado global."
     },
     "remoteError": {
+      "trackingIncomplete": "El envío se completó. Revisa la configuración de seguimiento de esta rama antes de volver a enviar cambios.",
       "submodule": {
         "namedRemoteChanged": "El submódulo '{{name}}' tiene cambios en el remoto. Haz pull dentro del submódulo y vuelve a intentarlo.",
         "remoteChanged": "Un submódulo tiene cambios en el remoto. Haz pull dentro del submódulo y vuelve a intentarlo.",

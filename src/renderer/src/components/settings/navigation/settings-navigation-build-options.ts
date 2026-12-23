@@ -44,6 +44,7 @@ export type SettingsNavigationBuildOptions = {
   showLocalBrowserSettings?: boolean
   /** Update delay row is shown in General › Updates. */
   showUpdateDelay?: boolean
+  showSettingsFile?: boolean
   /** At least one paired remote server has an update entry in General › Updates. */
   showRemoteServerUpdates?: boolean
   projectGroups?: readonly ProjectGroupSettingsEntry[]

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -35,6 +36,7 @@ async function boot(options: {
   const download = await import('./bun-aot-runtime-download')
   const safety = await import('./bun-aot-runtime-early-safety')
   const health = await import('./bun-aot-runtime-health')
+  const daemonLaunch = await import('../daemon/launch/daemon-launched-child-spawn')
   const sidecarLaunch = await import('../computer/sidecar-transport/computer-sidecar-runtime-exec')
   runtime.setInstalledBunAotRuntimePath(null)
   runtime.setStagedBunAotHelperResolver(null)
@@ -73,6 +75,8 @@ async function boot(options: {
     shared: () => runtime.resolveDesktopBunAotRuntimePath(),
     daemon: () => runtime.resolveStagedHelperBunAotRuntimePath('macos-daemon'),
     sidecar: () => runtime.resolveStagedHelperBunAotRuntimePath('macos-computer-sidecar'),
+    launchesOnBun: (entry: 'daemon-entry.js' | 'daemon-relay-entry.js') =>
+      daemonLaunch.usesBunAotForDaemonChild({ forkEntryPath: join(root, entry) }),
     launchedSidecar: async () =>
       (await sidecarLaunch.resolveComputerSidecarRuntime())?.execPath ?? null
   }
@@ -80,6 +84,7 @@ async function boot(options: {
 
 const daemonAt = (entry: object): string =>
   JSON.stringify({ revision: 1, helpers: { 'macos-daemon': entry } })
+const COMMITTED_POLICY = readFileSync('config/bun-aot-policy/staged-helpers/stable.json', 'utf8')
 const OPT_IN = { experimentalBunAotRuntime: true }
 
 describe('macOS daemon rollout switch', () => {
@@ -87,13 +92,13 @@ describe('macOS daemon rollout switch', () => {
     ['no policy', undefined],
     ['an unreadable policy', '{'],
     ['a policy without its key', JSON.stringify({ revision: 1, helpers: {} })],
-    ['0%', daemonAt({ rolloutPercent: 0 })]
-  ])('with %s, only people who opted in get Bun', async (_name, staged) => {
-    const enrolled = await boot({ staged })
-    expect(enrolled.shared()).toBe(enrolled.bundled)
-    expect(enrolled.daemon()).toBeNull()
-    const optedIn = await boot({ staged, settings: OPT_IN })
-    expect(optedIn.daemon()).toBe(optedIn.bundled)
+    ['the committed policy', COMMITTED_POLICY]
+  ])('with %s, stays on Node for people who opted in, and only it', async (_name, staged) => {
+    const app = await boot({ staged, settings: OPT_IN })
+    expect(app.daemon()).toBeNull()
+    expect(app.launchesOnBun('daemon-entry.js')).toBe(false)
+    expect(app.sidecar()).toBe(app.bundled)
+    expect(app.shared()).toBe(app.bundled)
   })
 
   it('widens one helper only, and never past the shared macOS percentage', async () => {
@@ -102,13 +107,6 @@ describe('macOS daemon rollout switch', () => {
     expect(enrolled.daemon()).toBe(enrolled.bundled)
     expect(enrolled.sidecar()).toBeNull()
     expect((await boot({ staged, shared: { rolloutPercent: 0 } })).daemon()).toBeNull()
-  })
-
-  it('stops opted-in Macs with its own kill switch and leaves the other helpers on', async () => {
-    const killed = await boot({ staged: daemonAt({ killSwitch: true }), settings: OPT_IN })
-    expect(killed.daemon()).toBeNull()
-    expect(killed.sidecar()).toBe(killed.bundled)
-    expect(killed.shared()).toBe(killed.bundled)
   })
 
   it('obeys the shared kill switch and opt-out', async () => {
@@ -120,7 +118,7 @@ describe('macOS daemon rollout switch', () => {
   })
 
   it('keeps its failures and the other helpers’ failures apart, across restarts', async () => {
-    const first = await boot({ settings: OPT_IN })
+    const first = await boot({ staged: daemonAt({ rolloutPercent: 0 }), settings: OPT_IN })
     first.fail('daemon', 'launchd_deadline')
     first.fail('daemon', 'launchd_deadline')
     expect(first.daemon()).toBeNull()
@@ -136,7 +134,7 @@ describe('macOS daemon rollout switch', () => {
       await access(bunAotDisabledAfterFailureMarkerPath(root, APP_VERSION))
       await access(bunAotDisabledAfterFailureMarkerPath(root, APP_VERSION, 'macos-daemon'))
     })
-    const second = await boot({ settings: OPT_IN })
+    const second = await boot({ staged: daemonAt({ rolloutPercent: 0 }), settings: OPT_IN })
     expect(second.shared()).toBeNull()
     expect(second.daemon()).toBeNull()
     expect(second.sidecar()).toBe(second.bundled)
@@ -150,6 +148,27 @@ describe('macOS daemon rollout switch', () => {
       app.fail('daemon', 'launch_failed')
       app.fail('daemon', 'launch_failed')
       expect(app.shared()).toBeNull()
+    }
+  )
+})
+
+describe('Linux and Windows terminal daemon switch', () => {
+  it.each(
+    (['linux', 'win32'] as const).flatMap((platform) =>
+      [
+        ['no policy', undefined],
+        ['an unreadable policy', '{'],
+        ['a policy without its key', daemonAt({ rolloutPercent: 100 })],
+        ['the committed policy', COMMITTED_POLICY]
+      ].map(([name, staged]) => ({ platform, name, staged }))
+    )
+  )(
+    'keeps the $platform daemon on Node with $name, though opted in and shared at 100%',
+    async ({ platform, staged }) => {
+      const app = await boot({ platform, staged, settings: OPT_IN })
+      expect(app.launchesOnBun('daemon-entry.js')).toBe(false)
+      expect(app.launchesOnBun('daemon-relay-entry.js')).toBe(true)
+      expect(app.shared()).toBe(app.bundled)
     }
   )
 })

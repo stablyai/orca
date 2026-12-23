@@ -42,6 +42,8 @@ export class PreparedStatements {
   private otherRuns = 0
   private reruns = 0
 
+  constructor(private readonly plannedWithValues?: (text: string) => boolean) {}
+
   // What it did since the last report, and what it holds now.
   report() {
     const report = {
@@ -88,7 +90,11 @@ export class PreparedStatements {
       return undefined
     }
     this.uses.delete(text)
-    if (!PREPARABLE.test(text) || READS_EVERY_COLUMN.test(text)) {
+    if (
+      !PREPARABLE.test(text) ||
+      READS_EVERY_COLUMN.test(text) ||
+      this.plannedWithValues?.(text)
+    ) {
       return undefined
     }
     const name = `orca_${createHash('sha256').update(text).digest('hex').slice(0, 40)}`
