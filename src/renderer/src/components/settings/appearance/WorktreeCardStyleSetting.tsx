@@ -52,11 +52,10 @@ export function WorktreeCardStyleSetting({
         control={
           <div className="flex max-w-full items-center gap-2">
             <Button
-              variant="outline"
+              variant="outline-disclosure"
               size="toolbar"
               aria-expanded={previewOpen}
               aria-controls={previewId}
-              className="aria-expanded:bg-accent dark:aria-expanded:bg-accent"
               onClick={() => setPreviewOpen((open) => !open)}
             >
               {t('settings.appearance.worktreeCardStyle.preview', 'Preview')}
