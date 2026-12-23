@@ -21,7 +21,7 @@ import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections
 import '../../workspace-status/presentation/workspace-status'
 import { getWorkspaceStatusFromGroupKey } from '../../../../../../shared/workspace/status/workspace-statuses'
 import { translateWorkspaceStatusHeaderLabel } from '../../workspace-status/presentation/workspace-board-status-label'
-import { getStickyHeaderRowProps, type StickyPushRange } from '../viewport/virtual-rows'
+import type { StickyPushRange } from '../viewport/virtual-rows'
 import { canCollapseSectionHeader, getSidebarHeaderVisual } from './header-visuals'
 import { resolveProjectGroupHeaderColor } from './project-header-color'
 import { ProjectHeaderActions } from './ProjectHeaderActions'
@@ -30,6 +30,7 @@ import {
   PINNED_SECTION_HEADER_PADDING_LEFT,
   WORKTREE_SECTION_HEADER_PADDING_LEFT
 } from './indentation'
+import { getHostAwareStickyRowProps, HostSectionStickySpine } from './host-section-spines'
 import {
   FolderPathStatusIndicator,
   isFolderWorkspaceCreateDisabled
@@ -60,6 +61,7 @@ export function renderWorktreeSectionHeaderRow(
     hasStickyHost: boolean
     stickyPush: StickyPushRange | null
     hasHeaderTopSpacing: boolean
+    hostInset: number
     collapsibleHeaderKeys: ReadonlySet<string>
     measureVirtualRowElement: (element: HTMLDivElement | null) => void
   },
@@ -187,13 +189,14 @@ export function renderWorktreeSectionHeaderRow(
         isActiveStickyHeader
           ? cn(
               'sticky z-20 bg-worktree-sidebar',
-              // Why: when a host card is pinned, the group tier pins flush beneath it, not at the viewport top.
+              // Why: when a host header is pinned, the group tier pins flush beneath it, not at the viewport top.
               args.hasStickyHost ? 'top-[35px]' : '-top-px'
             )
           : 'absolute top-0'
       )}
-      {...getStickyHeaderRowProps(vItem, isActiveStickyHeader, args.stickyPush)}
+      {...getHostAwareStickyRowProps(vItem, isActiveStickyHeader, args.stickyPush, args.hostInset)}
     >
+      {isActiveStickyHeader && args.hostInset > 0 ? <HostSectionStickySpine /> : null}
       <ProjectHeaderHostTooltip label={label} context={hostContext}>
         <RepoHeaderMenuScope
           repo={row.repo && ctx.groupBy === 'repo' ? row.repo : null}
