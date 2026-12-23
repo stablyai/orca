@@ -12,15 +12,11 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import type { AutomationRunsDashboardEntry } from './automation-runs-dashboard-model'
 import { isAutomationRunFolded } from './automation-run-occurrences'
-import { getAutomationRunWorkspaceDisplay } from './automation-run-workspace-display'
 import {
   AUTOMATION_RUN_OCCURRENCE_LINE_PX,
   AUTOMATION_RUNS_DASHBOARD_GRID_CLASS,
-  AutomationRunIdentityCell,
-  AutomationRunResultCell,
-  AutomationRunSpendCell,
-  AutomationRunTableHeaderCells,
-  AutomationRunWorkspaceCell
+  AutomationRunTableCells,
+  AutomationRunTableHeaderCells
 } from './AutomationRunTableCells'
 import { useRevealAutomationRun } from './use-reveal-automation-run'
 import { automationRunFocusKey } from './automations-reveal-run'
@@ -186,23 +182,10 @@ export function AutomationRunsTable({
                     )}
                     onClick={() => onOpenRun(entry)}
                   >
-                    <AutomationRunIdentityCell run={entry.run} />
-                    <div className="min-w-0 truncate" title={entry.row.automation.name}>
-                      {entry.row.automation.name}
-                    </div>
-                    <AutomationRunResultCell status={entry.run.status} />
-                    <AutomationRunWorkspaceCell
-                      display={getAutomationRunWorkspaceDisplay(
-                        {
-                          run: entry.run,
-                          worktree: entry.run.workspaceId ? worktreeForRun(entry) : null
-                        },
-                        t
-                      )}
-                    />
-                    <AutomationRunSpendCell
-                      estimatedCostUsd={entry.run.estimatedCostUsd}
-                      usageKnown={entry.run.usageKnown}
+                    <AutomationRunTableCells
+                      run={entry.run}
+                      automationName={entry.row.automation.name}
+                      worktree={entry.run.workspaceId ? worktreeForRun(entry) : null}
                     />
                   </button>
                 </div>

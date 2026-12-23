@@ -73,6 +73,7 @@ export type AgentSessionHarnessSwitchRow = SwitchModels & {
 }
 
 export type AgentSessionProviderSwitchFields = {
+  pendingAccountMove?: { accountId: string | null; launchFence: number }
   /** Pending conversation context handoff after switching harnesses with prior history. */
   providerHandoff?: AgentSessionProviderHandoff
   /** Runtime fence stamped at the most recent provider switch commit; rejects stale pre-switch options. */
