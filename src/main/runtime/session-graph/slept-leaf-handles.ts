@@ -23,6 +23,7 @@ export abstract class OrcaRuntimeWithSleptLeafHandles extends OrcaRuntimeWithAdm
   protected abstract sleepingMailRecord(paneKey: string): SleepingAgentSessionRecord | null
   protected abstract watchSleepingMail(): void
   protected abstract continueHandleLineCursors(handle: string, ptyId: string): void
+  abstract continueSavedPaneLineCursors(ptyId: string, tabId: string, leafId: string): number
   /** Processes the user's own Workspace Sleep stopped, known at the stop, before its records persist. */
   private readonly workspaceSleepPtyIds = new Set<string>()
 
@@ -145,7 +146,12 @@ export abstract class OrcaRuntimeWithSleptLeafHandles extends OrcaRuntimeWithAdm
         ? true
         : this.rebindSleptLeafHandle(leaf, ptyId, ptyGeneration)
     }
-    return previousPtyId === null && this.adoptFirstPtyForLeafHandle(leafKey, ptyId, ptyGeneration)
+    const adopted =
+      previousPtyId === null && this.adoptFirstPtyForLeafHandle(leafKey, ptyId, ptyGeneration)
+    if (adopted && ptyId) {
+      leaf.tailLinesTotal = this.continueSavedPaneLineCursors(ptyId, leaf.tabId, leaf.leafId)
+    }
+    return adopted
   }
 
   /** The disconnected process Agent Sleep stopped that this pane's handle still names. A handle
