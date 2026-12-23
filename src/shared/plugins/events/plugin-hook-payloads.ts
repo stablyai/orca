@@ -43,7 +43,8 @@ export const workspaceCreateBeforeHookPayloadSchema = lazyZodSchema(() =>
     /** The project the workspace is created in. */
     projectId: z.string().min(1).max(2048),
     name: z.string().min(1).max(1024),
-    /** Branch to create or open. For folders, a default for Git members when no branch was specified. */
+    /** Branch to create or open for a worktree. For folders, the default name for a new branch
+     *  in each selected Git member. */
     branch: z.string().min(1).max(1024).optional(),
     /** Ref the new branch starts from; absent for the project's default. Worktrees only. */
     base: z.string().min(1).max(1024).optional()
