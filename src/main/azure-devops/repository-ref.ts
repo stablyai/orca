@@ -217,7 +217,7 @@ export function parseAzureDevOpsRepoRef(remoteUrl: string): AzureDevOpsRepoRef |
       return null
     }
     if (url.protocol === 'ssh:' || url.protocol === 'git+ssh:') {
-      // The SSH host and port are not an API endpoint. Only use the configured collection.
+      // The SSH host and port serve neither the API nor web pages; only the configured collection does.
       const configured = process.env.ORCA_AZURE_DEVOPS_API_BASE_URL?.trim()
       if (!configured || !host || !parsed.prefix.length) {
         return null
@@ -227,15 +227,8 @@ export function parseAzureDevOpsRepoRef(remoteUrl: string): AzureDevOpsRepoRef |
         return null
       }
       const { prefix, project, repository } = parsed
-      const collection = joinUrl(base.origin, prefix)
-      const projectUrl = joinUrl(collection, [project])
-      if (base.href !== collection && base.href !== projectUrl) {
-        return null
-      }
-      return {
-        ...makeServerRef(host, `https://${host}`, prefix, project, repository),
-        apiBaseUrl: projectUrl
-      }
+      const ref = makeServerRef(host, base.origin, prefix, project, repository)
+      return base.href === joinUrl(base.origin, prefix) || base.href === ref.apiBaseUrl ? ref : null
     }
     // Self-hosted Azure remotes are identified by the _git path, not the hostname.
     return makeServerRef(host, url.origin, parsed.prefix, parsed.project, parsed.repository)

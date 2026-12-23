@@ -25,7 +25,7 @@ it('uses the configured collection for Git requests from an Azure Server SSH clo
       project: 'My Project',
       repository: 'App',
       apiBaseUrl: 'https://api.example.com/tfs/Team/My%20Project',
-      webBaseUrl: 'https://ssh.example.com/tfs/Team/My%20Project/_git/App'
+      webBaseUrl: 'https://api.example.com/tfs/Team/My%20Project/_git/App'
     })
   } finally {
     vi.unstubAllEnvs()
