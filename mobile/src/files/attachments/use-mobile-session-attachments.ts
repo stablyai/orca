@@ -29,6 +29,7 @@ export function useMobileSessionAttachments(scope: MobileSessionAccessorySelecti
   const {
     worktreeId,
     worktreePath,
+    isFloatingWorkspaceRoute,
     client,
     connState,
     hostCapabilities,
@@ -156,10 +157,12 @@ export function useMobileSessionAttachments(scope: MobileSessionAccessorySelecti
   const { chatDraftKey, appendChatComposerText, nativeChatItemSource } = nativeChatController
   useMobileIncomingShareClaim({
     composerVisible: nativeChatController.showNativeChat && chatDraftKey !== null,
-    // Structured image support is known only once the host's capabilities load.
+    // Structured image support is known only once the host's capabilities load, and a document's
+    // mention needs the workspace path, which a floating workspace never has.
     canAttach:
       client !== null &&
       connState === 'connected' &&
+      (worktreePath !== null || isFloatingWorkspaceRoute) &&
       (structuredNativeChat ? agentSessionHostSupport != null : activeHandle !== null),
     acceptsImages: nativeChatController.nativeChatAcceptsImages,
     openDraft: () => {
