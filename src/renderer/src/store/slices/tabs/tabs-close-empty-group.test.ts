@@ -1,7 +1,23 @@
-import { expect, it } from 'vitest'
+import type * as RuntimeRpcCallModule from '@/runtime/rpc/calls/runtime-rpc-call'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '../../index'
 import type { TabGroupLayoutNode } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { drawTabsFromMain, type TabsDrawnFromMain } from './tabs-drawn-from-main.test-fixture'
 import { makeTabGroup, makeUnifiedTab } from './tab-group.test-fixture'
+
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (importOriginal) =>
+  (
+    await import('@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture')
+  ).runtimeRpcClientWithLayoutApply({
+    ...(await importOriginal<typeof RuntimeRpcCallModule>()),
+    callRuntimeRpc: vi.fn().mockResolvedValue({ ok: true })
+  })
+)
+vi.mock('@/runtime/workspace-layout/frames/runtime-layout-client', async (importOriginal) =>
+  (
+    await import('@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture')
+  ).runtimeLayoutClientWithTestFrames(await importOriginal())
+)
 
 const WT = 'wt-close-empty-group'
 
@@ -66,7 +82,7 @@ function seedGroups(active: string, emptyGroup?: string): void {
   useAppStore.setState({
     unifiedTabsByWorktree: {
       [WT]: GROUP_IDS.filter((id) => id !== emptyGroup).map((id) =>
-        makeUnifiedTab({ id: tabFor(id), worktreeId: WT, groupId: id, contentType: 'editor' })
+        makeUnifiedTab({ id: tabFor(id), worktreeId: WT, groupId: id, contentType: 'terminal' })
       )
     },
     groupsByWorktree: {
@@ -113,3 +129,63 @@ it.each(focusCases)(
     expect(useAppStore.getState().activeGroupIdByWorktree[WT]).toBe(expected)
   }
 )
+
+describe('closing the last editor tab through main-owned frames', () => {
+  let main: TabsDrawnFromMain | undefined
+  afterEach(() => {
+    main?.close()
+    main = undefined
+  })
+
+  it.each(focusCases)(
+    'closing the last editor tab of $case keeps focus unless it was focused',
+    async ({ active, closed, expected }) => {
+      useAppStore.setState(useAppStore.getInitialState(), true)
+      const tabFor = (groupId: string) => `tab-${groupId}`
+      const fileFor = (groupId: string) => `/repo/${groupId}.ts`
+      useAppStore.setState({
+        unifiedTabsByWorktree: {
+          [WT]: GROUP_IDS.map((id) =>
+            makeUnifiedTab({
+              id: tabFor(id),
+              entityId: fileFor(id),
+              worktreeId: WT,
+              groupId: id,
+              contentType: 'editor'
+            })
+          )
+        },
+        openFiles: GROUP_IDS.map((id) => ({
+          id: fileFor(id),
+          filePath: fileFor(id),
+          relativePath: `${id}.ts`,
+          worktreeId: WT,
+          language: 'typescript',
+          mode: 'edit' as const,
+          isDirty: false
+        })),
+        groupsByWorktree: {
+          [WT]: GROUP_IDS.map((id) =>
+            makeTabGroup({
+              id,
+              worktreeId: WT,
+              tabOrder: [tabFor(id)],
+              activeTabId: tabFor(id)
+            })
+          )
+        },
+        layoutByWorktree: { [WT]: nestedLayout },
+        activeGroupIdByWorktree: { [WT]: active }
+      })
+      main = await drawTabsFromMain(useAppStore)
+
+      useAppStore.getState().closeUnifiedTab(tabFor(closed))
+      await main.settle()
+
+      expect(useAppStore.getState().groupsByWorktree[WT].map((group) => group.id)).not.toContain(
+        closed
+      )
+      expect(useAppStore.getState().activeGroupIdByWorktree[WT]).toBe(expected)
+    }
+  )
+})

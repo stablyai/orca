@@ -274,7 +274,7 @@ describe('agent hook main-path perf contracts', () => {
     await vi.waitFor(() => expect(emitEvent).toHaveBeenCalledTimes(1))
   })
 
-  it('caps multi-chunk body allocation to the 4 KiB initial step even when content-length declares 1 MB', async () => {
+  it('caps multi-chunk body allocation to the 4 KiB initial step even when content-length declares the maximum', async () => {
     const req = new IncomingMessage(new Socket())
     req.headers = {
       'content-type': 'application/json',

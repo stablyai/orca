@@ -1,6 +1,7 @@
 import { advertisedUrlWatcher } from '../../../ports/advertised-url-watcher'
 import { unregisterPty } from '../../../memory/pty-registry'
 import { forgetCodexPaneAccount } from '../../../codex/configuration/homes/codex-pane-account-registry'
+import { forgetTerminalPaneAccount } from '../../../runtime/terminal/identity/terminal-pane-account-registry'
 import { openCodeHookService } from '../../../opencode/status-hooks/hook-service'
 import { piTitlebarExtensionService } from '../../../pi/managed-extensions/titlebar-extension-service'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
@@ -11,9 +12,15 @@ import {
   isHiddenRendererPty
 } from '../delivery/pty-hidden-delivery-gate'
 import { agentSessionOwners } from '../pane/agent-session-owners'
-import { paneKeyPtyId, paneKeyTeardownListeners, ptyPaneKey } from '../pane/key-state'
+import {
+  paneKeyPtyId,
+  paneKeyTeardownListeners,
+  ptyPaneKey,
+  reattachedPtys
+} from '../pane/key-state'
 import { getPtyIdsForConnection, ptyIncarnationById, ptyOwnership } from './ownership-state'
 import { clearBackgroundedDeliverySyncForPty } from './listener-lifecycle'
+import { clearPtyWindowHolder } from '../delivery/pty-window-holder'
 import {
   activeRendererPtys,
   interactiveOutputCharsByPty,
@@ -23,7 +30,8 @@ import {
   providerSnapshotRequiredPtys,
   ptySizes,
   rendererVisibilityKnownPtys,
-  visibleRendererPtys
+  visibleRendererPtys,
+  visibleRendererPtySince
 } from '../delivery/visibility-state'
 
 /** Clear provider-scoped state while preserving requested claim fences across reconnect. */
@@ -50,6 +58,7 @@ export function clearProviderPtyState(
     agentSessionOwners.release(id)
     // Persisted launch-account identity survives reconnectable disconnects, but real teardown must prevent reuse.
     forgetCodexPaneAccount(id)
+    forgetTerminalPaneAccount(id)
   }
   // Release agent overlay/hook state even on teardown paths outside the local process table.
   openCodeHookService.clearPty(id)
@@ -60,6 +69,7 @@ export function clearProviderPtyState(
   interactiveOutputCharsByPty.delete(id)
   const activeChanged = activeRendererPtys.delete(id)
   visibleRendererPtys.delete(id)
+  visibleRendererPtySince.delete(id)
   rendererVisibilityKnownPtys.delete(id)
   // Hidden/interest state must not gate a later PTY reusing this ID.
   const deliveryPolicyChanged = isHiddenRendererPty(id)
@@ -71,6 +81,10 @@ export function clearProviderPtyState(
     invalidatePendingPtyDrainPolicy(id, false)
   }
   clearBackgroundedDeliverySyncForPty(id)
+  if (!opts.exitProven && !opts.preserveAgentSessionOwners) {
+    // Non-exit cleanup (e.g. failed spawn) never reaches finalizePtyExitForRenderer; drop holder here.
+    clearPtyWindowHolder(id)
+  }
   providerSnapshotRequiredPtys.delete(id)
   // Reused IDs must not inherit ConPTY startup-query state.
   clearNativeWindowsConptyPty(id)
@@ -106,6 +120,7 @@ export function clearProviderPtyState(
       paneKeyPtyId.delete(paneKey)
     }
     ptyPaneKey.delete(id)
+    reattachedPtys.delete(id)
     if (stillOwnsPaneKey) {
       // Notify after removing mappings; isolate listener failures so all consumers can clean up.
       for (const listener of paneKeyTeardownListeners) {

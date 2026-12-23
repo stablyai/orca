@@ -1,9 +1,34 @@
+import type { PaneResumeStartup } from './agent-session-resume-ownership'
 import {
   isPaneSleepRecord,
+  type AgentProviderSessionMetadata,
   type SleepingAgentSessionRecord
 } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { agentProviderSessionsEqual } from '../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
+import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+
+export function isSavedResumeRefused(
+  result: RuntimeTerminalCreate,
+  expected:
+    | { launchAgent?: string; resumeProviderSession?: AgentProviderSessionMetadata }
+    | undefined
+): boolean {
+  const decision = result.savedResumeDecision
+  return (
+    !result.isReattach &&
+    result.agentSessionDisposition !== 'adopted' &&
+    decision !== undefined &&
+    decision.agent === expected?.launchAgent &&
+    decision.verdict !== 'admitted' &&
+    decision.verdict === result.agentResumeRefused &&
+    agentProviderSessionsEqual(
+      decision.agent,
+      decision.providerSession,
+      expected?.resumeProviderSession
+    )
+  )
+}
 
 /** An older window capture of a still-running agent, which no pane has claimed yet. */
 export function isUnclaimedRunningSleepRecord(record: SleepingAgentSessionRecord): boolean {
@@ -81,4 +106,33 @@ export async function markResumedRecordLive(
       }
     }
   })
+}
+
+export function trackPaneResume(
+  startup: PaneResumeStartup | Record<string, never> | undefined,
+  onResume?: (terminal: RuntimeTerminalCreate) => void
+) {
+  const resume = startup && 'resumeClaim' in startup ? startup : null
+  const claim = resume?.resumeClaim
+  if (!claim && onResume) {
+    // An automatic restart must never fall through to a shell or a fresh agent.
+    throw new Error('reboot_resume_unavailable')
+  }
+  let sessionId: string | null = null
+  function onPtyCreated(ptyId: string, result: RuntimeTerminalCreate): void {
+    if (isSavedResumeRefused(result, startup)) {
+      claim?.settleFailure(false)
+      return
+    }
+    claim?.bind(ptyId)
+    sessionId = resume?.resumeProviderSession.id ?? null
+    if (
+      !result.isReattach &&
+      result.agentSessionDisposition !== 'adopted' &&
+      !result.agentResumeRefused
+    ) {
+      onResume?.(result)
+    }
+  }
+  return { claim, onPtyCreated: claim ? onPtyCreated : undefined, sessionId: () => sessionId }
 }

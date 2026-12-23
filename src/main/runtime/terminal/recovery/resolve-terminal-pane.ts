@@ -14,20 +14,31 @@ import type {
   RuntimePtyWorktreeRecord
 } from '../records/runtime-terminal-state-records'
 import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
+import { InFlightPromiseDedupe } from '../../../../shared/concurrency/in-flight-promise-dedupe'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import {
   buildVisibleSnapshotReadFallback,
   labelTerminalReadSource,
   readTerminalTail
 } from '../output/tail/terminal-tail-read'
+import {
+  applyRestoredTerminalTailSeedToTargets,
+  buildRestoredTerminalTailSeed,
+  restoredTerminalTailSeedAllowed,
+  type RestoredTerminalTailSeed
+} from '../output/tail/terminal-tail-restore-seed'
+import { savedLeafScrollback } from '../../session-lifecycle/projection/saved-leaf-scrollback'
+import { loadTerminalHistoryTail } from '../../construction/lazy-runtime-terminal-io'
+import { restoredPaneStartPlan } from './restored-pane-start'
 import { readSleptAgentTerminal } from './slept-agent-terminal-read'
 import { getTerminalState } from '../wait/terminal-wait-results'
 import { readStructuredWorkerTerminal } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-terminal-read'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { workspaceSessionListsTerminalTab } from '../../../../shared/workspace-session/workspace-session-terminal-tab-close'
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 
 export abstract class OrcaRuntimeWithResolveTerminalPane extends OrcaRuntimeWithRestoredHandlePaneStart {
+  private readonly savedPaneTailLoads = new InFlightPromiseDedupe<RestoredTerminalTailSeed | null>()
+
   protected abstract assertLiveTerminalHandleTargetsPty(handle: string, expectedPtyId: string): void
   abstract createTerminal(
     ...args: Parameters<OrcaRuntimeWithCreateTerminal['createTerminal']>
@@ -174,12 +185,6 @@ export abstract class OrcaRuntimeWithResolveTerminalPane extends OrcaRuntimeWith
         this.readPtyTerminal(handle, pty, opts)
       )
     }
-    // Switch point: a saved pane main holds with no terminal yet starts first (once, shared).
-    const starting = ORCA_LAYOUT_OWNER_IS_MAIN ? this.startRestoredHandlePane(handle) : null
-    if (starting) {
-      const target = await starting
-      return { ...(await this.readTerminal(target, opts, providerSnapshot)), handle }
-    }
     const pty = this.getLivePtyForHandle(handle)
     if (pty) {
       const read = this.readPtyTerminal(handle, pty.pty, opts)
@@ -190,7 +195,20 @@ export abstract class OrcaRuntimeWithResolveTerminalPane extends OrcaRuntimeWith
       return labelTerminalReadSource(visibleRead)
     }
 
-    const { leaf } = this.getLiveLeafForHandle(handle)
+    let { leaf } = this.getLiveLeafForHandle(handle)
+    // Reading a saved pane with no terminal must not start its agent (#79154).
+    if (!leaf.ptyId && restoredTerminalTailSeedAllowed(leaf)) {
+      const unstarted = leaf
+      const saved = await this.savedPaneTailLoads.run(
+        this.getLeafKey(leaf.tabId, leaf.leafId),
+        () => this.savedPaneTail(unstarted)
+      )
+      // The pane can start or be republished while its saved output loads.
+      leaf = this.getLiveLeafForHandle(handle).leaf
+      if (saved && !leaf.ptyId) {
+        applyRestoredTerminalTailSeedToTargets(null, [leaf], saved)
+      }
+    }
     const read = readTerminalTail({
       handle,
       status: getTerminalState(leaf),
@@ -210,6 +228,24 @@ export abstract class OrcaRuntimeWithResolveTerminalPane extends OrcaRuntimeWith
       : await this.withVisibleSnapshotFallback(leaf.ptyId, read, opts, providerSnapshot)
     this.assertLiveTerminalHandleTargetsPty(handle, leaf.ptyId)
     return labelTerminalReadSource(visibleRead)
+  }
+
+  /** The output saved for a pane with no terminal. */
+  private async savedPaneTail(leaf: RuntimeLeafRecord): Promise<RestoredTerminalTailSeed | null> {
+    const { sessionId } = restoredPaneStartPlan(leaf, this.storedPaneBinding(leaf))
+    const history = sessionId ? await loadTerminalHistoryTail(sessionId) : null
+    if (history) {
+      return history
+    }
+    // An SSH terminal's output is saved with its layout, not in this host's history.
+    const { inline, ref } = savedLeafScrollback(
+      this.getWorkspaceSessionForWorktree(leaf.worktreeId),
+      leaf.tabId,
+      leaf.leafId
+    )
+    const scrollback =
+      inline ?? (ref && (await this.store?.readTerminalScrollbackSnapshotAsync?.(ref)))
+    return scrollback ? buildRestoredTerminalTailSeed(scrollback) : null
   }
 
   protected async readRenderedScreen(

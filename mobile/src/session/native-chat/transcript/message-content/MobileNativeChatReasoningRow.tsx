@@ -3,7 +3,7 @@ import { mobileNativeChatMemberId } from '../viewport/mobile-native-chat-reading
 import { useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { MobileNativeChatOwnedScrollView } from '../viewport/MobileNativeChatOwnedScrollView'
-import { Brain, ChevronRight } from 'lucide-react-native'
+import { Brain } from 'lucide-react-native'
 import {
   nativeChatReasoningDisclosureKey,
   nativeChatReasoningHeadline,
@@ -16,10 +16,9 @@ import { MobileNativeChatMarkdown } from './MobileNativeChatMarkdown'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { MobileNativeChatLongPressContent } from './MobileNativeChatLongPressContent'
 import {
+  chatRowType,
   scaledTranscriptGlyphSize,
-  scaledType,
-  stylesSheet,
-  TEXT_SIZE
+  stylesSheet
 } from '../messages/mobile-native-chat-message-styles'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 
@@ -69,7 +68,7 @@ export function MobileNativeChatReasoningRow({
     onToggle ? onToggle(nativeChatReasoningDisclosureKey(message.id)) : setLocalExpanded(!expanded)
   const headline = nativeChatReasoningHeadlineText(nativeChatReasoningHeadline(message, { live }))
   const label = nativeChatReasoningHeadlineText({ kind: 'reasoning' })
-  const headlineType = scaledType(TEXT_SIZE, fontScale, 5)
+  const headlineType = chatRowType(fontScale)
   const glyphSize = scaledTranscriptGlyphSize(fontScale)
   return (
     <View testID={mobileNativeChatMemberId(`thought:${message.id}`)}>
@@ -88,12 +87,10 @@ export function MobileNativeChatReasoningRow({
             strokeWidth={2}
           />
         </View>
+        {/* No chevron, as every step row: the turn line's chevron already marks the list as open. */}
         <Text style={[styles.reasoningHeadline, headlineType]} numberOfLines={1}>
           {headline}
         </Text>
-        <View style={expanded ? styles.reasoningCaretOpen : undefined}>
-          <ChevronRight size={16 * fontScale} color={colors.textMuted} strokeWidth={2} />
-        </View>
       </Pressable>
       {expanded ? (
         <MobileNativeChatReasoningBody

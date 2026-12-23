@@ -193,7 +193,7 @@ it.skipIf(
       getAuthenticatedConnectionGeneration: () => 1
     }
     const startGroup = () =>
-      spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+      spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60_000)'], {
         detached: true,
         stdio: 'ignore'
       })

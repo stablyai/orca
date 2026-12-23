@@ -177,6 +177,8 @@ export const BotItemsOwnerList = lazyZodSchema(() =>
     summary: OptionalBoolean,
     /** With `closedCursor`: only that Closed page, not the open items again. */
     closedOnly: OptionalBoolean,
+    /** Only Needs you items, without counts, closed items, or linked-work joins. */
+    needsYouOnly: OptionalBoolean,
     /** How many Closed items this read returns (default one page): a list's loaded depth in one read. */
     closedLimit: z.number().int().min(1).max(BOT_ITEM_LIMITS.listPage).optional(),
     /** Only these items (those still in scope), with the counts: what a notice named as changed. */
@@ -305,3 +307,4 @@ export const BotItemsOwnerMark = lazyZodSchema(() =>
 
 export type BotItemsAddParams = z.infer<typeof BotItemsAdd>
 export type BotItemsListParams = z.infer<typeof BotItemsList>
+export type BotItemsOwnerListParams = z.infer<typeof BotItemsOwnerList>

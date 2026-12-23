@@ -1,4 +1,5 @@
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
+import { watchBrowserHostPixelRatio } from './browser-host-pixel-ratio'
+import { isBrowserPagePlacedOnThisDesktop } from '@/store/slices/browser/hosts/browser-host-state'
 import {
   acceptBrowserGuestMetadata,
   clearBrowserGuestMetadata
@@ -40,10 +41,8 @@ import { registerBrowserSignInImportOfferIpcBridge } from '@/components/browser-
 
 /** Client-hosted webview events originate in this desktop even for remote workspaces; runtime-active guards would incorrectly drop them. */
 function isClientHostedBrowserPage(browserPageId: string): boolean {
-  return (
-    useAppStore.getState().remoteBrowserPageHandlesByPageId[browserPageId]?.placement?.kind ===
-    'client'
-  )
+  const handle = useAppStore.getState().remoteBrowserPageHandlesByPageId[browserPageId]
+  return handle ? isBrowserPagePlacedOnThisDesktop(handle) : false
 }
 
 /** Local floating pages stay hosted in this desktop even while viewing a remote server. */
@@ -132,16 +131,12 @@ export function registerBrowserStateIpcBridge(
       const page = findPage(store.browserPagesByWorkspace, browserPageId)
       const tabId = page?.workspaceId
       if (tabId && store.browserAudioMutedTabIds[tabId]) {
-        void window.api.browser.setPageAudioMuted(
-          ORCA_LAYOUT_OWNER_IS_MAIN
-            ? {
-                browserPageId,
-                muted: true,
-                browserTabId: tabId,
-                worktreeId: page.worktreeId
-              }
-            : { browserPageId, muted: true }
-        )
+        void window.api.browser.setPageAudioMuted({
+          browserPageId,
+          muted: true,
+          browserTabId: tabId,
+          worktreeId: page.worktreeId
+        })
       }
     }
   )
@@ -197,7 +192,7 @@ export function registerBrowserStateIpcBridge(
       capturePaintHolds.releaseAll()
     })
   }
-  unsubs.push(mirrorBrowserAgentViewports())
+  unsubs.push(mirrorBrowserAgentViewports(), watchBrowserHostPixelRatio())
   const unsubScreencast = window.api.browser.onScreencastViewportApplied?.((event) =>
     handleScreencastViewportApplied(event, setBrowserPageScreencastViewportSize, (token) =>
       window.api.browser.screencastViewportReady?.(token)
@@ -267,7 +262,7 @@ export function registerBrowserStateIpcBridge(
   )
   unsubs.push(
     // Why no runtime guard: only guests in this process ask, so SSH-routed pages in a server-owned workspace open here too.
-    window.api.browser.onOpenLinkInOrcaTab(({ browserPageId, url, activate }) => {
+    window.api.browser.onOpenLinkInOrcaTab(({ browserPageId, url, activate, referrerToken }) => {
       const store = useAppStore.getState()
       const sourcePage = Object.values(store.browserPagesByWorkspace)
         .flat()
@@ -292,7 +287,8 @@ export function registerBrowserStateIpcBridge(
         worktreeId: sourcePage.worktreeId,
         url,
         activate: activate ?? true,
-        placement
+        placement,
+        referrerToken
       })
       if (openedPageId) {
         markBrowserPageOpenedByPage(openedPageId)

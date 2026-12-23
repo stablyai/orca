@@ -43,8 +43,9 @@ export function useRichMarkdownReviewData({
   const languageRevision = useUiLanguageRevision()
   const sourceRelativePath = useMemo(
     () =>
+      // Git paths use '/'; only a Windows file path's backslashes are separators.
       markdownAnnotationFilePath
-        ? normalizeRelativePath(markdownAnnotationFilePath)
+        ? normalizeRelativePath(markdownAnnotationFilePath, filePath)
         : getRelativePathInsideRoot(filePath, worktreeRoot),
     [filePath, markdownAnnotationFilePath, worktreeRoot]
   )

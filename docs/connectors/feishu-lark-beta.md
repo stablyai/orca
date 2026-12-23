@@ -8,7 +8,7 @@
 
 ### Prerequisites
 
-- An Orca build with the Feishu / Lark connector allowlist flag enabled for your account.
+- An Orca desktop or paired server build with local Feishu / Lark support (on by default; no Orca Cloud sign-in required).
 - A **Feishu (中国大陆)** account with the mobile app installed for QR scanning, or a **Lark (International)** account that can create a Custom App in the Lark Developer Console.
 - At least one group chat (for `@mention` and thread tests) and optionally a teammate to verify `Who can ask`.
 
@@ -38,8 +38,8 @@ Open **Connectors → Add → Feishu / Lark** and choose your region. Feishu set
 ### Core Verification Checklist
 
 1. **Direct message:** Send `Summarize today's deploy` to your newly created app (for example `Scout`). Verify the `👀` reaction, live-updating status card with **Stop**, and final answer card.
-2. **Group `@mention` & threads:** Add the app to a test group and send `@Scout check staging logs`. Confirm a thread opens, then send an unmentioned follow-up inside that thread.
-3. **Interactive cards:** Trigger an approval or question prompt and click a button on both desktop and mobile. Confirm the card resolves within 3 seconds and non-owners cannot approve owner-only prompts.
+2. **Group `@mention` & threads:** Add the app to a test group and send `@Scout check staging logs`. Confirm a thread opens, then send an unmentioned follow-up inside that thread. The follow-up shows only the reaction until its first step or question, then the status card; a follow-up the assistant stays silent on leaves nothing if it took no step, and a short `Done` line if it did.
+3. **Interactive cards:** Trigger an approval or question prompt and click a button on both desktop and mobile. Confirm the card resolves within 3 seconds, invited **Who can ask** members can answer or approve prompts, and uninvited people are refused.
 4. **Who can ask:** Have an uninvited teammate `@mention` the app (expect one plain-text decline per hour, no thread). Add them under **Who can ask** in Orca and confirm their next mention succeeds.
 5. **Long replies:** Trigger a response larger than 24 KB and confirm Orca posts a summary card plus a `reply.md` file attachment.
 6. **Sleep / reconnect:** Sleep your computer for a few minutes and wake it; verify WebSocket reconnects automatically with no duplicate replies.
@@ -61,7 +61,7 @@ Secrets (`App Secret`, tokens), message contents, usernames, and chat/org names 
 
 ### 准备工作
 
-- 已开启 Feishu / Lark 连接器测试白名单的 Orca 版本。
+- 支持本地飞书 / Lark 连接器的 Orca 版本（默认开启，无需登录 Orca Cloud）。
 - 已安装 **飞书** 手机客户端（用于扫码创建应用）。连接飞书无需 VPN，Orca 直接从本机连接 `open.feishu.cn`。
 - 一个测试群组（可选邀请一位同事验证「谁可以提问」权限控制）。
 

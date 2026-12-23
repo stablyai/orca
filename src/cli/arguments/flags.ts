@@ -9,7 +9,8 @@ import {
 } from '../../shared/browser/browser-mouse-buttons'
 
 export function getOptionalRepoKind(flags: Map<string, string | boolean>): RepoKind | undefined {
-  const kind = getOptionalStringFlag(flags, 'kind')
+  // Why: callers default to git when kind is absent, so an empty --kind must fail instead of falling back.
+  const kind = getOptionalStringFlagAllowingEmpty(flags, 'kind')
   if (kind === undefined || kind === 'git' || kind === 'folder') {
     return kind
   }

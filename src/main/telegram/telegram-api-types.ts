@@ -13,6 +13,8 @@ export type TelegramBotFullInfo = TelegramUser & {
   can_read_all_group_messages?: boolean
   supports_inline_queries?: boolean
   has_topics_enabled?: boolean
+  allows_users_to_create_topics?: boolean
+  has_topic_sidebar?: boolean
 }
 
 export type TelegramChatType = 'private' | 'group' | 'supergroup' | 'channel'
@@ -42,6 +44,11 @@ export type TelegramPhotoSize = {
   height: number
   file_size?: number
 }
+
+export type TelegramUserProfilePhotos = {
+  total_count: number
+  photos: TelegramPhotoSize[][]
+}
 export type TelegramMediaFile = {
   file_id: string
   file_unique_id: string
@@ -59,10 +66,18 @@ export type TelegramMessage = {
   date: number
   is_topic_message?: boolean
   reply_to_message?: TelegramMessage
+  quote?: { text: string }
+  /** Set on a forwarded message, whose words are someone else's. */
+  forward_origin?: unknown
+  /** Set on a message the sender posted through an inline bot, which wrote its words. */
+  via_bot?: TelegramUser
   text?: string
   caption?: string
   entities?: TelegramMessageEntity[]
   caption_entities?: TelegramMessageEntity[]
+  media_group_id?: string
+  /** Set by Orca, not Telegram: every item of a folded album, this one included. */
+  album?: TelegramMessage[]
   photo?: TelegramPhotoSize[]
   document?: TelegramDocument
   voice?: TelegramMediaFile

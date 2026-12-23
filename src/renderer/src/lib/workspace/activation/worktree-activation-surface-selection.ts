@@ -27,6 +27,8 @@ export type WorktreeActivationOptions = WorktreeActivationSurfaceSelection & {
   sidebarRevealBehavior?: PendingSidebarWorktreeReveal['behavior']
   notifyHostRuntime?: boolean
   revealInSidebar?: boolean
+  /** Reveal without opening a folded heading. */
+  keepFolds?: boolean
   /** Explicit request to see the workspace in the list: leave the activity view once activation commits. */
   showWorkspaceList?: boolean
   executionHostId?: ExecutionHostId
@@ -36,6 +38,8 @@ export type WorktreeActivationOptions = WorktreeActivationSurfaceSelection & {
   createNewTerminalForStartup?: boolean
   /** Keep sidebar filters intact when navigating to a hidden target. */
   clearSidebarFilters?: boolean
+  /** Main already routed this activation to the owning window; skip renderer ownership re-routing (F7). */
+  fromOwnerRouting?: boolean
 }
 
 /** Create-time only: an agent selection suppresses the shell its own surface will replace. */

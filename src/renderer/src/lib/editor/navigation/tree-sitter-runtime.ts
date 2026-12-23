@@ -174,7 +174,10 @@ export async function withParsedTree<T>(
     lastParse?.tree.delete()
     lastParse = undefined
     loaded.parser.setLanguage(loaded.grammar.language)
-    tree = loaded.parser.parse(sourceText)
+    const parseDeadline = performance.now() + 1000
+    tree = loaded.parser.parse(sourceText, null, {
+      progressCallback: () => performance.now() > parseDeadline
+    })
     if (!tree) {
       return fallback
     }
@@ -207,62 +210,69 @@ export async function findDefinitionsInText(
     grammarId,
     sourceText,
     (tree, grammar) =>
-      collectSymbolCaptures(tree, grammar, symbolName).definitionNodes.map(nodeToSite),
+      collectSymbolCaptures(tree, grammar, symbolName)?.definitionNodes.map(nodeToSite) ?? [],
     []
   )
 }
 
-/** One pass over the definition query: unique `@name` nodes named `symbolName` and every `@import` statement node. */
+const QUERY_TIMEOUT_MS = 500
+
+/** One pass over the definition query: unique `@name` nodes named `symbolName` and every `@import` statement node.
+ * Returns null if the query times out or truncates, so callers fall back instead of treating partial captures as complete. */
 export function collectSymbolCaptures(
   tree: Tree,
   grammar: LoadedGrammar,
   symbolName: string
-): { definitionNodes: Node[]; importNodes: Node[] } {
-  const seen = new Set<number>()
+): { definitionNodes: Node[]; importNodes: Node[] } | null {
+  const seenDefinitions = new Set<number>()
+  const seenImports = new Set<number>()
   const definitionNodes: Node[] = []
   const importNodes: Node[] = []
-  for (const { name, node } of grammar.query.captures(tree.rootNode)) {
-    if (name === 'import') {
-      importNodes.push(node)
-    } else if (name === 'name' && node.text === symbolName && !seen.has(node.startIndex)) {
-      seen.add(node.startIndex)
-      definitionNodes.push(node)
+  let timedOut = false
+  const queryDeadline = performance.now() + QUERY_TIMEOUT_MS
+  // Why: query.matches honors progressCallback in @vscode/tree-sitter-wasm 0.3.1, whereas timeoutMicros on captures truncates silently.
+  const matches = grammar.query.matches(tree.rootNode, {
+    progressCallback: () => {
+      if (performance.now() > queryDeadline) {
+        timedOut = true
+        return true
+      }
+      return false
+    }
+  })
+  if (timedOut || grammar.query.didExceedMatchLimit()) {
+    return null
+  }
+  for (const match of matches) {
+    for (const { name, node } of match.captures) {
+      if (name === 'import' && !seenImports.has(node.startIndex)) {
+        seenImports.add(node.startIndex)
+        importNodes.push(node)
+      } else if (
+        name === 'name' &&
+        node.text === symbolName &&
+        !seenDefinitions.has(node.startIndex) &&
+        !(node.parent && isOverloadSignature(node.parent))
+      ) {
+        seenDefinitions.add(node.startIndex)
+        definitionNodes.push(node)
+      }
     }
   }
   return { definitionNodes, importNodes }
 }
 
-const DEFAULT_EXPORT_LINE_PATTERN = /\bexport\s+default\b/
-
-/** Locates an `export default` declaration site in JS/TS source text for default-import jumps. */
-export async function findDefaultExportInText(
-  grammarId: TreeSitterGrammarId,
-  sourceText: string
-): Promise<SymbolDefinitionSite[]> {
-  if (!DEFAULT_EXPORT_LINE_PATTERN.test(sourceText)) {
-    return []
+/** TypeScript treats a function signature as a declaration only in ambient context; elsewhere it overloads the implementation that follows it. */
+export function isOverloadSignature(decl: Node): boolean {
+  if (decl.type !== 'function_signature') {
+    return false
   }
-  return withParsedTree(
-    grammarId,
-    sourceText,
-    (tree) => {
-      for (const child of tree.rootNode.namedChildren) {
-        if (!child || child.type !== 'export_statement') {
-          continue
-        }
-        if (!child.children.some((part) => part?.type === 'default')) {
-          continue
-        }
-        const targetNode =
-          child.childForFieldName('declaration')?.childForFieldName('name') ??
-          child.childForFieldName('value') ??
-          child
-        return [nodeToSite(targetNode)]
-      }
-      return []
-    },
-    []
-  )
+  for (let ancestor = decl.parent; ancestor; ancestor = ancestor.parent) {
+    if (ancestor.type === 'ambient_declaration') {
+      return false
+    }
+  }
+  return true
 }
 
 export function nodeToSite(node: Node): SymbolDefinitionSite {

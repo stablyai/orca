@@ -24,6 +24,7 @@ import type { VerifyAndAddRuntimeEnvironmentResult } from '../../../shared/remot
 import type {
   BrowserClientHostPlacementPreparationRequest,
   BrowserPageCreationPlacement,
+  BrowserClientHostLostEvent,
   BrowserClientHostViewer,
   BrowserClientHostViewerChangedEvent
 } from '../../../shared/browser/client-hosting/browser-client-host-placement'
@@ -111,7 +112,9 @@ export type RuntimeApi = {
     onCatalogChanged?: (callback: () => void) => () => void
     list: () => Promise<PublicKnownRuntimeEnvironment[]>
     /** Paired machines' own WSL hosts this client reaches through them; absent where none are. */
-    listRelayedWslHosts?: () => Promise<RelayedWslHostMachine[]>
+    listRelayedWslHosts?: (pairedEnvironmentId?: string) => Promise<RelayedWslHostMachine[]>
+    /** A paired machine's relayed-host socket is ready again: read its WSL host list on it. */
+    onRelayedWslHostListStale?: (callback: (pairedEnvironmentId: string) => void) => () => void
     addFromPairingCode: (args: {
       name: string
       pairingCode: string
@@ -163,6 +166,7 @@ export type RuntimeApi = {
     onBrowserClientHostViewerChanged?: (
       callback: (event: BrowserClientHostViewerChangedEvent) => void
     ) => () => void
+    onBrowserClientHostLost?: (callback: (event: BrowserClientHostLostEvent) => void) => () => void
     // Resume/online events advance only pending shared-control reconnect timers.
     retryConnectionsNow?: () => Promise<void>
     call: (args: {
@@ -178,6 +182,9 @@ export type RuntimeApi = {
       background?: boolean
       /** The user asked for it: it may wake a WSL host Orca stopped idle. */
       wake?: boolean
+      /** An explicit act, not an inferred gesture: it may reconnect a host whose server is down. */
+      personAsked?: boolean
+      directSendQueuedAt?: number
       /** An orchestration write's retry key: the host keeps its receipt and replays it. */
       orchestrationRequestId?: string
     }) => Promise<RuntimeRpcResponse<unknown>>
@@ -193,6 +200,7 @@ export type RuntimeApi = {
         expectedEnvironmentRuntimeId?: string
         background?: boolean
         wake?: boolean
+        personAsked?: boolean
       },
       callbacks: {
         onResponse: (response: RuntimeRpcResponse<unknown>) => void

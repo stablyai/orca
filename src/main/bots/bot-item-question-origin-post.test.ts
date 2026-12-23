@@ -1,429 +1,210 @@
-import { describe, expect, it } from 'vitest'
-import { ConnectorActionArgs } from '../../shared/connector-action-contract'
+import { afterEach, describe, expect, it } from 'vitest'
 import {
-  CONNECTOR_CLOUD_REPLY_CHOICES_FEATURE,
   CONNECTOR_CLOUD_REPLY_CHOICES_REF_FEATURE,
   ConnectorDelivery
 } from '../../shared/connectors/connector-cloud-contract'
-import type { ConnectorActionRequest } from '../connector-cloud/connector-actions'
-import { postConnectorReply } from '../connector-cloud/connector-replies'
-import { ConnectorAccountTransport } from '../connector-cloud/connector-transport'
-import { FakeConnectorCloud } from '../connector-cloud/fake-connector-cloud.test-fixture'
 import {
-  botItemQuestionCardText,
-  botItemQuestionChoices,
+  BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED,
+  botItemQuestionOriginEnabled,
   botItemQuestionPostId,
-  postBotItemQuestionToOrigin,
-  settleBotItemQuestionOrigin,
-  type BotItemQuestionOriginDeps
-} from './bot-item-question-origin-post'
+  botItemQuestionThread,
+  installBotItemSlackQuestionCardsReader,
+  isBotItemAskChoicePostId,
+  parseBotItemAskChoice,
+  slackActionRef,
+  slackChannelThreadPlace,
+  type OriginThread
+} from './bot-item-question-origin-card'
+import { botSessionInstructions } from './bot-session-instructions'
+import { createBotTurnContext } from './bot-turn-context'
 
-type Link = Awaited<ReturnType<BotItemQuestionOriginDeps['linkOfChat']>>
-
-const bot = { id: 'b1', paused: false, notifications: { needsPermission: true } }
-const threadLink: Link = {
+const THREAD_LINK: OriginThread = {
   source: 'slack',
   externalId: 'T1:C9:1792.9:U5',
   sessionId: 'chat-1',
   paneKey: 'pane-1',
   bot: { kind: 'bot', botId: 'b1' }
 }
-const singleChoiceItem = {
-  number: 41,
-  title: 'Fix flaky upload test',
-  question: {
-    eventId: 'e6',
-    text: 'Build logs show the token ghp_secret.\n\nMerge the fix now or wait for CI?',
-    gist: 'Build logs show the token ghp_secret.',
-    decisions: [
-      {
-        question: 'Merge the fix now or wait for CI?',
-        replies: [
-          { label: 'Merge now', detail: 'Skips the slow E2E shard', recommended: true },
-          { label: 'Wait for CI', recommended: false }
-        ]
-      }
-    ]
-  }
-}
-const record = { uid: 'u1', chatId: 'chat-1', ownerBotId: 'b1', questionEvent: 6 }
-const asked = (comment: number) => [
-  { id: comment, kind: 'commented', data: {} },
-  { id: comment + 1, kind: 'status', data: { to: 'needs_you' } }
-]
+const THREAD_ORIGIN_URL = 'https://app.slack.com/client/T1/C9/thread/C9-1792.9'
 
-function harness(
-  link: Link,
-  features: readonly string[] = [
-    'actions',
-    CONNECTOR_CLOUD_REPLY_CHOICES_FEATURE,
-    CONNECTOR_CLOUD_REPLY_CHOICES_REF_FEATURE
-  ],
-  startedIn: string | null = null
-) {
-  const fake = new FakeConnectorCloud()
-  const transport = new ConnectorAccountTransport(fake.origin, fake.mintFor('ada'), fake.fetch)
-  const acts: ConnectorActionRequest[] = []
-  const notes: string[] = []
-  const posted = new Map()
-  let factStatus: 'needs_you' | 'working' | 'done' | 'canceled' = 'needs_you'
-  let factQuestionEvent: number | null = record.questionEvent
-  const deps: BotItemQuestionOriginDeps = {
-    linkOfChat: async () => link,
-    reportFact: async () => ({
-      item: { status: factStatus, questionEvent: factQuestionEvent },
-      startedIn
-    }),
-    stillLinked: () => true,
-    runningTurn: () => null,
-    cloudFeatures: () => new Set(features),
-    act: async (request) => {
-      ConnectorActionArgs.parse(request.args)
-      acts.push(request)
-      return { ok: true, value: { ok: true, result: { queued: true } } }
-    },
-    reply: (body, proceed) =>
-      postConnectorReply(transport, body, new AbortController().signal, () => 0.5, proceed),
-    signedOut: () => false,
-    note: async (_bot, _chat, _id, text) => notes.push(text),
-    posted,
-    now: () => 1_800_000_000_000
-  }
-  return {
-    fake,
-    deps,
-    acts,
-    notes,
-    posted,
-    setFact: (status: typeof factStatus, questionEvent: number | null) => {
-      factStatus = status
-      factQuestionEvent = questionEvent
-    }
-  }
+const DM_LINK: OriginThread = { ...THREAD_LINK, externalId: 'T1:D7:D7:U5' }
+const DM_ORIGIN_URL = 'https://app.slack.com/client/T1/D7'
+
+const DM_THREAD_LINK: OriginThread = { ...THREAD_LINK, externalId: 'T1:D7:1792.9:U5' }
+const DM_THREAD_ORIGIN_URL = 'https://app.slack.com/client/T1/D7/thread/D7-1792.9'
+
+function matchOrigin(
+  link: OriginThread | null = THREAD_LINK,
+  startedIn: string | null = THREAD_ORIGIN_URL,
+  ownerBotId = 'b1'
+): OriginThread | null {
+  return botItemQuestionThread(link, ownerBotId, startedIn)
 }
 
-describe('postBotItemQuestionToOrigin', () => {
-  it('posts a 2-line card with choice buttons and item-ask postId, never leaking comment context or option details', async () => {
-    const { deps, acts, notes } = harness(threadLink)
-    await postBotItemQuestionToOrigin(deps, bot, singleChoiceItem, record, asked(6))
-    expect(acts).toEqual([
-      {
-        botId: 'b1',
-        verb: 'reply',
-        conversation: { source: 'slack', externalId: 'T1:C9:1792.9:U5' },
-        turnFor: 'none',
-        args: {
-          postId: 'item-ask:u1:6',
-          text: '❓ #41 Fix flaky upload test\nMerge the fix now or wait for CI?\n[Open in Orca](item:41)',
-          choices: ['Merge now', 'Wait for CI']
-        }
-      }
-    ])
-    expect(acts[0]!.args.text).not.toContain('ghp_secret')
-    expect(acts[0]!.args.text).not.toContain('E2E shard')
-    expect(notes).toEqual([])
+describe('botItemQuestionOrigin gating', () => {
+  afterEach(() => {
+    installBotItemSlackQuestionCardsReader(() => BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED)
   })
 
-  it('omits choices for multi-question, multi-pick, no options, >75 char / duplicate labels, or older cloud without reply.choices', async () => {
-    const cases = [
+  it('defaults the origin-card switch off while honoring live host reader and explicit overrides', () => {
+    expect(BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED).toBe(false)
+    expect(botItemQuestionOriginEnabled({})).toBe(false)
+    expect(botItemQuestionOriginEnabled({ enabled: false })).toBe(false)
+    expect(botItemQuestionOriginEnabled({ enabled: true })).toBe(true)
+    expect(botItemQuestionOriginEnabled({ enabled: () => true })).toBe(true)
+    installBotItemSlackQuestionCardsReader(() => true)
+    expect(botItemQuestionOriginEnabled({})).toBe(true)
+    expect(botItemQuestionOriginEnabled({ enabled: false })).toBe(false)
+  })
+
+  it('refreshes a running chat only when Slack cards change for that bot', async () => {
+    let enabled = false
+    installBotItemSlackQuestionCardsReader(() => enabled)
+    const memFs = {
+      readText: async () => null,
+      replaceText: async () => true,
+      writeText: async () => true
+    }
+    const bot = {
+      id: 'b1',
+      name: 'OpsBot',
+      agent: 'claude' as const,
+      folderWorkspaceId: 'folder-b1'
+    }
+    const slack = { teamId: 'T1', appId: 'A1' }
+    const currentBot = { ...bot, slack, slackApps: new Array<typeof slack>() }
+    const turnContext = createBotTurnContext(
+      memFs,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      () => currentBot
+    )
+    const sessionId = 'sess-1'
+    await botSessionInstructions(
+      turnContext,
+      [currentBot],
       {
-        label: 'multi-question',
-        item: {
-          ...singleChoiceItem,
-          question: {
-            ...singleChoiceItem.question,
-            decisions: [
-              singleChoiceItem.question.decisions[0]!,
-              { question: 'Deploy to staging?', replies: [{ label: 'Yes', recommended: false }] }
-            ]
-          }
-        },
-        expectText:
-          '❓ #41 Fix flaky upload test\nMerge the fix now or wait for CI? (+1 more)\n[Open in Orca](item:41)',
-        features: ['actions', CONNECTOR_CLOUD_REPLY_CHOICES_FEATURE]
+        sessionId,
+        provider: 'claude',
+        location: { workspaceId: 'folder:folder-b1' },
+        providerHandleChain: [],
+        instructionsEachStart: false
+      },
+      '/tmp/bot-home',
+      null,
+      memFs
+    )
+    const keyOff = turnContext.launchedInstructions?.(sessionId)?.key
+    expect(keyOff).toBeTruthy()
+    const msg = {
+      kind: 'message' as const,
+      role: 'user' as const,
+      blocks: [{ type: 'text' as const, text: 'hi' }]
+    }
+    enabled = true
+    expect(await turnContext.plan(sessionId, msg, keyOff)).toBeNull()
+
+    currentBot.slackApps.push(slack)
+    const connected = await turnContext.plan(sessionId, msg, keyOff)
+    expect(connected?.instructionsKey).toBeTruthy()
+    expect(connected?.instructionsKey).not.toBe(keyOff)
+    connected?.given({ instructionsRecorded: true })
+    expect(await turnContext.plan(sessionId, msg, connected?.instructionsKey)).toBeNull()
+
+    currentBot.slackApps = []
+    const disconnected = await turnContext.plan(sessionId, msg, connected?.instructionsKey)
+    expect(disconnected?.instructionsKey).toBe(keyOff)
+  })
+
+  it('matches only when both link Slack URL and startedIn are present and byte-equal', () => {
+    expect(matchOrigin(THREAD_LINK, THREAD_ORIGIN_URL)).toBe(THREAD_LINK)
+    expect(matchOrigin(DM_LINK, DM_ORIGIN_URL)).toBe(DM_LINK)
+    expect(matchOrigin(DM_THREAD_LINK, DM_THREAD_ORIGIN_URL)).toBe(DM_THREAD_LINK)
+  })
+
+  it('rejects null or empty startedIn, mismatched origins, bare channels, muted links, and wrong bots', () => {
+    const rejected: { label: string; link: OriginThread | null; startedIn: string | null }[] = [
+      { label: 'null startedIn on channel thread', link: THREAD_LINK, startedIn: null },
+      { label: 'null startedIn on top-level DM', link: DM_LINK, startedIn: null },
+      { label: 'null startedIn on DM thread', link: DM_THREAD_LINK, startedIn: null },
+      { label: 'empty startedIn', link: THREAD_LINK, startedIn: '' },
+      { label: 'null link', link: null, startedIn: THREAD_ORIGIN_URL },
+      {
+        label: 'bare channel',
+        link: { ...THREAD_LINK, externalId: 'T1:C9:C9:U5' },
+        startedIn: 'https://app.slack.com/client/T1/C9'
+      },
+      { label: 'muted link', link: { ...DM_LINK, muted: true }, startedIn: DM_ORIGIN_URL },
+      {
+        label: 'shared bot-chat link',
+        link: { ...THREAD_LINK, bot: { kind: 'bot-chat', botId: 'b1' } },
+        startedIn: THREAD_ORIGIN_URL
       },
       {
-        label: 'multi-pick',
-        item: {
-          ...singleChoiceItem,
-          question: {
-            ...singleChoiceItem.question,
-            decisions: [{ ...singleChoiceItem.question.decisions[0]!, multi: true as const }]
-          }
-        },
-        expectText:
-          '❓ #41 Fix flaky upload test\nMerge the fix now or wait for CI?\n[Open in Orca](item:41)',
-        features: ['actions', CONNECTOR_CLOUD_REPLY_CHOICES_FEATURE]
+        label: 'other bot link',
+        link: { ...THREAD_LINK, bot: { kind: 'bot', botId: 'other' } },
+        startedIn: THREAD_ORIGIN_URL
       },
       {
-        label: 'no options',
-        item: {
-          ...singleChoiceItem,
-          question: {
-            ...singleChoiceItem.question,
-            decisions: [{ question: 'Merge the fix now or wait for CI?', replies: [] }]
-          }
-        },
-        expectText:
-          '❓ #41 Fix flaky upload test\nMerge the fix now or wait for CI?\n[Open in Orca](item:41)',
-        features: ['actions', CONNECTOR_CLOUD_REPLY_CHOICES_FEATURE]
+        label: 'different DM URL',
+        link: DM_LINK,
+        startedIn: 'https://app.slack.com/client/T1/D8'
       },
       {
-        label: '>75 char label',
-        item: {
-          ...singleChoiceItem,
-          question: {
-            ...singleChoiceItem.question,
-            decisions: [
-              {
-                question: 'Merge the fix now or wait for CI?',
-                replies: [{ label: 'x'.repeat(76), recommended: false }]
-              }
-            ]
-          }
-        },
-        expectText:
-          '❓ #41 Fix flaky upload test\nMerge the fix now or wait for CI?\n[Open in Orca](item:41)',
-        features: ['actions', CONNECTOR_CLOUD_REPLY_CHOICES_FEATURE]
+        label: 'DM thread URL for top-level DM',
+        link: DM_LINK,
+        startedIn: DM_THREAD_ORIGIN_URL
       },
       {
-        label: 'duplicate trimmed labels',
-        item: {
-          ...singleChoiceItem,
-          question: {
-            ...singleChoiceItem.question,
-            decisions: [
-              {
-                question: 'Merge the fix now or wait for CI?',
-                replies: [
-                  { label: 'Merge', recommended: false },
-                  { label: ' Merge ', recommended: false }
-                ]
-              }
-            ]
-          }
-        },
-        expectText:
-          '❓ #41 Fix flaky upload test\nMerge the fix now or wait for CI?\n[Open in Orca](item:41)',
-        features: ['actions', CONNECTOR_CLOUD_REPLY_CHOICES_FEATURE]
+        label: 'non-Slack startedIn URL',
+        link: DM_LINK,
+        startedIn: 'https://github.com/org/repo/issues/1'
       },
       {
-        label: 'older cloud without reply.choices',
-        item: singleChoiceItem,
-        expectText:
-          '❓ #41 Fix flaky upload test\nMerge the fix now or wait for CI?\n[Open in Orca](item:41)',
-        features: ['actions']
+        label: 'workspace permalink instead of canonical app.slack.com URL',
+        link: THREAD_LINK,
+        startedIn: 'https://acme.slack.com/archives/C9/p1792900000'
+      },
+      {
+        label: 'malformed non-numeric DM third segment',
+        link: { ...DM_LINK, externalId: 'T1:D7:not-a-ts:U5' },
+        startedIn: DM_ORIGIN_URL
       }
     ]
 
-    for (const entry of cases) {
-      const { deps, acts } = harness(threadLink, entry.features)
-      await postBotItemQuestionToOrigin(deps, bot, entry.item, record, asked(6))
-      expect(acts, entry.label).toEqual([
-        {
-          botId: 'b1',
-          verb: 'post',
-          ref: 'slack:T1:C9:1792.9',
-          turnFor: 'none',
-          args: {
-            postId: 'item-ask:u1:6',
-            text: entry.expectText
-          }
-        }
-      ])
+    for (const entry of rejected) {
+      expect(matchOrigin(entry.link, entry.startedIn), entry.label).toBeNull()
     }
   })
 
-  it('truncates question lines past 140 chars and never leaks gist when there are no decisions', () => {
-    const longLine = 'a'.repeat(160)
-    const text = botItemQuestionCardText({
-      number: 7,
-      title: 'Long ask',
-      question: {
-        eventId: 'e1',
-        text: 'secret context',
-        gist: 'secret context',
-        decisions: [{ question: longLine, replies: [] }]
-      }
-    })
-    const [, questionLine] = text.split('\n')
-    expect(questionLine!.length).toBe(140)
-    expect(questionLine!.endsWith('…')).toBe(true)
+  it('formats Slack action refs and identifies legacy item-ask choice postIds safely', () => {
+    const threadPlace = slackChannelThreadPlace(THREAD_LINK)!
+    const dmPlace = slackChannelThreadPlace(DM_LINK)!
+    expect(slackActionRef(threadPlace)).toBe('slack:T1:C9:1792.9')
+    expect(slackActionRef(dmPlace)).toBe('slack:T1:D7')
 
-    const noDecisions = botItemQuestionCardText({
-      number: 7,
-      title: 'Look here',
-      question: { eventId: 'e1', text: 'secret context', gist: 'secret context', decisions: [] }
-    })
-    expect(noDecisions).toBe('❓ #7 Look here\n[Open in Orca](item:7)')
-    expect(botItemQuestionChoices({ question: null })).toBeUndefined()
-    expect(botItemQuestionPostId('u1', 6)).toBe('item-ask:u1:6')
-  })
-
-  it('edits the posted card in place when settled in Orca, sending clearChoices only to clouds with reply.choices.ref', async () => {
-    const modern = harness(threadLink, [
-      'actions',
-      CONNECTOR_CLOUD_REPLY_CHOICES_FEATURE,
-      CONNECTOR_CLOUD_REPLY_CHOICES_REF_FEATURE
-    ])
-    await postBotItemQuestionToOrigin(modern.deps, bot, singleChoiceItem, record, asked(6))
-    await settleBotItemQuestionOrigin(modern.deps, 'u1', 6, 'answered')
-    // Second settle is a no-op (never loops or double-edits).
-    await settleBotItemQuestionOrigin(modern.deps, 'u1', 6, 'done')
-
-    expect(modern.acts).toHaveLength(2)
-    expect(modern.acts[1]).toEqual({
-      botId: 'b1',
-      verb: 'edit',
-      ref: 'slack:T1:C9:1792.9:post-item-ask%3Au1%3A6',
-      args: {
-        text: '❓ #41 Fix flaky upload test · ✓ Answered in Orca',
-        clearChoices: true
-      }
+    const postId = botItemQuestionPostId('u1', 6)
+    expect(postId).toBe('item-ask:u1:6')
+    expect(isBotItemAskChoicePostId({ postId, index: 0 })).toBe(true)
+    expect(parseBotItemAskChoice({ postId, index: 0 })).toEqual({
+      uid: 'u1',
+      askEventId: 6,
+      index: 0
     })
 
-    // Older cloud without reply.choices.ref omits clearChoices.
-    const older = harness(threadLink, ['actions', CONNECTOR_CLOUD_REPLY_CHOICES_FEATURE])
-    await postBotItemQuestionToOrigin(older.deps, bot, singleChoiceItem, record, asked(6))
-    await settleBotItemQuestionOrigin(older.deps, 'u1', 6, 'canceled')
-    expect(older.acts[1]).toEqual({
-      botId: 'b1',
-      verb: 'edit',
-      ref: 'slack:T1:C9:1792.9:post-item-ask%3Au1%3A6',
-      args: {
-        text: '❓ #41 Fix flaky upload test · Canceled'
-      }
-    })
+    const hashedPostId = botItemQuestionPostId('u'.repeat(130), 6)
+    expect(hashedPostId.startsWith('item-ask-')).toBe(true)
+    expect(isBotItemAskChoicePostId({ postId: hashedPostId, index: 0 })).toBe(true)
+    expect(parseBotItemAskChoice({ postId: hashedPostId, index: 0 })).toBeNull()
+    expect(isBotItemAskChoicePostId({ postId: 'reply-123', index: 0 })).toBe(false)
   })
 
-  it('never edits when no post was sent for that ask', async () => {
-    const { deps, acts } = harness(threadLink)
-    await settleBotItemQuestionOrigin(deps, 'u1', 6, 'answered')
-    expect(acts).toEqual([])
-  })
-
-  it('posts and settles in a top-level Slack DM and a DM thread with matching startedIn', async () => {
-    const dmLink: Link = { ...threadLink, externalId: 'T1:D7:D7:U5' }
-    const dmThreadLink: Link = { ...threadLink, externalId: 'T1:D7:1792.9:U5' }
-
-    // Top-level DM: with choices (reply) + settle in place with empty thread segment (`::post-...`).
-    const dmWithChoices = harness(
-      dmLink,
-      ['actions', CONNECTOR_CLOUD_REPLY_CHOICES_FEATURE, CONNECTOR_CLOUD_REPLY_CHOICES_REF_FEATURE],
-      'https://app.slack.com/client/T1/D7'
-    )
-    await postBotItemQuestionToOrigin(dmWithChoices.deps, bot, singleChoiceItem, record, asked(6))
-    await settleBotItemQuestionOrigin(dmWithChoices.deps, 'u1', 6, 'answered')
-    expect(dmWithChoices.acts).toEqual([
-      {
-        botId: 'b1',
-        verb: 'reply',
-        conversation: { source: 'slack', externalId: 'T1:D7:D7:U5' },
-        turnFor: 'none',
-        args: {
-          postId: 'item-ask:u1:6',
-          text: '❓ #41 Fix flaky upload test\nMerge the fix now or wait for CI?\n[Open in Orca](item:41)',
-          choices: ['Merge now', 'Wait for CI']
-        }
-      },
-      {
-        botId: 'b1',
-        verb: 'edit',
-        ref: 'slack:T1:D7::post-item-ask%3Au1%3A6',
-        args: {
-          text: '❓ #41 Fix flaky upload test · ✓ Answered in Orca',
-          clearChoices: true
-        }
-      }
-    ])
-
-    // Top-level DM without choices: verb 'post' uses `slack:T1:D7`.
-    const dmNoChoices = harness(dmLink, ['actions'])
-    await postBotItemQuestionToOrigin(dmNoChoices.deps, bot, singleChoiceItem, record, asked(6))
-    expect(dmNoChoices.acts).toEqual([
-      {
-        botId: 'b1',
-        verb: 'post',
-        ref: 'slack:T1:D7',
-        turnFor: 'none',
-        args: {
-          postId: 'item-ask:u1:6',
-          text: '❓ #41 Fix flaky upload test\nMerge the fix now or wait for CI?\n[Open in Orca](item:41)'
-        }
-      }
-    ])
-
-    // Thread inside a DM: posts and settles with threadTs in ref.
-    const dmThread = harness(
-      dmThreadLink,
-      ['actions', CONNECTOR_CLOUD_REPLY_CHOICES_FEATURE, CONNECTOR_CLOUD_REPLY_CHOICES_REF_FEATURE],
-      'https://app.slack.com/client/T1/D7/thread/D7-1792.9'
-    )
-    await postBotItemQuestionToOrigin(dmThread.deps, bot, singleChoiceItem, record, asked(6))
-    await settleBotItemQuestionOrigin(dmThread.deps, 'u1', 6, 'done')
-    expect(dmThread.acts).toEqual([
-      {
-        botId: 'b1',
-        verb: 'reply',
-        conversation: { source: 'slack', externalId: 'T1:D7:1792.9:U5' },
-        turnFor: 'none',
-        args: {
-          postId: 'item-ask:u1:6',
-          text: '❓ #41 Fix flaky upload test\nMerge the fix now or wait for CI?\n[Open in Orca](item:41)',
-          choices: ['Merge now', 'Wait for CI']
-        }
-      },
-      {
-        botId: 'b1',
-        verb: 'edit',
-        ref: 'slack:T1:D7:1792.9:post-item-ask%3Au1%3A6',
-        args: {
-          text: '❓ #41 Fix flaky upload test · ✓ Done',
-          clearChoices: true
-        }
-      }
-    ])
-
-    const dmThreadNoChoices = harness(dmThreadLink, ['actions'])
-    await postBotItemQuestionToOrigin(
-      dmThreadNoChoices.deps,
-      bot,
-      singleChoiceItem,
-      record,
-      asked(6)
-    )
-    expect(dmThreadNoChoices.acts[0]).toMatchObject({
-      verb: 'post',
-      ref: 'slack:T1:D7:1792.9'
-    })
-  })
-
-  it('posts nothing for a bare channel, muted DM, unlinked chat, wrong startedIn, or another write', async () => {
-    const dmLink: Link = { ...threadLink, externalId: 'T1:D7:D7:U5' }
-    const cases: { link: Link; startedIn?: string | null }[] = [
-      { link: null },
-      { link: { ...threadLink, externalId: 'T1:C9:C9:U5' } },
-      { link: { ...dmLink, muted: true } },
-      { link: { ...threadLink, bot: { kind: 'bot-chat', botId: 'b1' } } },
-      { link: { ...threadLink, bot: { kind: 'bot', botId: 'other' } } },
-      { link: dmLink, startedIn: 'https://app.slack.com/client/T1/D8' },
-      { link: dmLink, startedIn: 'https://app.slack.com/client/T1/D7/thread/D7-1792.9' },
-      { link: dmLink, startedIn: 'https://github.com/org/repo/issues/1' }
-    ]
-    for (const entry of cases) {
-      const { fake, deps, acts, notes } = harness(entry.link, undefined, entry.startedIn ?? null)
-      await postBotItemQuestionToOrigin(deps, bot, singleChoiceItem, record, asked(6))
-      expect(acts).toEqual([])
-      expect(fake.requests).toEqual([])
-      expect(notes).toEqual([])
-    }
-
-    const otherWrite = harness(threadLink)
-    await postBotItemQuestionToOrigin(otherWrite.deps, bot, singleChoiceItem, record, asked(3))
-    expect(otherWrite.acts).toEqual([])
-  })
-
-  it('accepts optional delivery choice and clearChoices in machine schemas', () => {
+  it('accepts optional delivery choice and clearChoices feature in machine schemas', () => {
     expect(CONNECTOR_CLOUD_REPLY_CHOICES_REF_FEATURE).toBe('reply.choices.ref')
     const delivery = {
       deliveryId: 'd1',
