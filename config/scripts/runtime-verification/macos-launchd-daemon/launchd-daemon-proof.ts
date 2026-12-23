@@ -41,7 +41,8 @@ async function lifecycle(): Promise<void> {
   const nodePid = node.session.pid
   node.session.release()
 
-  // A policy flip alone must leave the running daemon and its terminal in place.
+  // Opting in or out, a new percentage, a tripped breaker and a kill switch all only change what the
+  // resolver returns. None may move open terminals: a handover costs them Local Network (#63342).
   selectRuntime('bun-aot')
   const adopted = await launch()
   check(adopted.session.pid === nodePid, 'turning Bun on keeps the running Node daemon')
@@ -89,8 +90,17 @@ async function lifecycle(): Promise<void> {
   }
   upgraded.session.release()
 
-  // The kill switch, or a downgrade, returns to Node with the same terminal.
   selectRuntime('node')
+  const kept = await launch()
+  check(kept.session.pid === bunPid, 'turning Bun off keeps the running Bun daemon')
+  await kept.session.openShell('kept')
+  check(
+    (await kept.session.shell('kept', 'echo $PPID $$')) === shellPid,
+    'its terminal keeps the same shell'
+  )
+  kept.session.release()
+
+  // The next update is what returns it to Node, with the same terminal.
   profile.version = '1.0.2'
   const downgraded = await launch()
   await proveIdentity(downgraded.session, 'node')
