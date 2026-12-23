@@ -7,6 +7,7 @@ export const worktreeSliceInitialState: Pick<
   | 'detectedWorktreesByRepo'
   | 'worktreeCatalogVersionByRepoHost'
   | 'worktreeCatalogAuthorityByRepoHost'
+  | 'pendingSidebarParents'
   | 'worktreeLineageById'
   | 'workspaceLineageByChildKey'
   | 'crossStoreLineageByStoreKey'
@@ -29,11 +30,13 @@ export const worktreeSliceInitialState: Pick<
   | 'folderActivityStamps'
   | 'hasHydratedWorktreePurge'
   | 'startupWorktreeRefreshCompleted'
+  | 'startupSessionHydrated'
 > = {
   worktreesByRepo: {},
   detectedWorktreesByRepo: {},
   worktreeCatalogVersionByRepoHost: {},
   worktreeCatalogAuthorityByRepoHost: {},
+  pendingSidebarParents: new Map(),
   worktreeLineageById: {},
   workspaceLineageByChildKey: {},
   crossStoreLineageByStoreKey: {},
@@ -55,5 +58,6 @@ export const worktreeSliceInitialState: Pick<
   worktreeActivityStamps: NO_ACTIVITY_STAMPS,
   folderActivityStamps: NO_ACTIVITY_STAMPS,
   hasHydratedWorktreePurge: false,
-  startupWorktreeRefreshCompleted: false
+  startupWorktreeRefreshCompleted: false,
+  startupSessionHydrated: false
 }

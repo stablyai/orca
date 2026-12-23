@@ -302,6 +302,11 @@ function markOtherRepos(rows: BotItemLinkRow[]): void {
   }
 }
 
+/** The link's `#N`, named `owner/repo#N` when it is in another repo than the item's. */
+export function botItemGitHubRef(row: BotItemGitHubRow): string {
+  return `${row.showRepo ? row.repo : ''}#${row.number}`
+}
+
 const WORKER_STATES = {
   working: 'running',
   completed: 'done',

@@ -1,5 +1,9 @@
-import { lstat, rm, writeFile } from 'node:fs/promises'
-import { replaceLocalFileBytesIfUnchanged } from '../filesystem/local-file-io/local-disk-bytes-replace'
+import { chmod, lstat, rm } from 'node:fs/promises'
+import {
+  durableWriteTempPath,
+  renameDurable,
+  writeTempFileDurable
+} from '../filesystem/durable-file-write'
 import type { HooksConfig } from '../agent-hooks/installation/configuration/hook-config-schema'
 import { hasErrorCode } from '../daemon/endpoint/identity/daemon-process-inspection'
 import { isOrcaOwnedRemnant, removeManagedGrokHookEntries } from './grok-hook-config-cleanup'
@@ -29,11 +33,27 @@ function warnUnlessMissing(error: unknown): void {
   }
 }
 
+/** Swap in a complete copy, so a failed write keeps the previous recoverable backup.
+ * Not the editor-save writer: this module is CLI-reachable, and that writer's graph would ship
+ * in the shared CLI chunk that budgeted workers load. */
+async function replaceBackup(backup: string, contents: string, mode: number): Promise<void> {
+  const tempPath = durableWriteTempPath(backup)
+  try {
+    await writeTempFileDurable(tempPath, contents, mode)
+    // The creation mode is filtered by the umask; keep the backup's own permissions.
+    await chmod(tempPath, mode)
+    await renameDurable(tempPath, backup)
+  } finally {
+    await rm(tempPath, { force: true }).catch(() => undefined)
+  }
+}
+
 /** Shared by both removal paths: no synchronous fs calls. */
 export async function removeGrokHookBackupEntriesAsync(configPath: string): Promise<void> {
   const backup = `${configPath}.bak`
   try {
-    if ((await lstat(backup)).isSymbolicLink()) {
+    const backupStats = await lstat(backup)
+    if (backupStats.isSymbolicLink()) {
       return
     }
     const snapshot = await readGrokHookConfigSnapshot(backup)
@@ -41,12 +61,7 @@ export async function removeGrokHookBackupEntriesAsync(configPath: string): Prom
     if (action?.kind === 'delete') {
       await rm(backup, { force: true })
     } else if (action?.kind === 'rewrite') {
-      // Swap in a complete copy, so a failed write keeps the previous recoverable backup.
-      await replaceLocalFileBytesIfUnchanged(
-        backup,
-        (tempPath) => writeFile(tempPath, action.contents, 'utf8'),
-        {}
-      )
+      await replaceBackup(backup, action.contents, backupStats.mode & 0o7777)
     }
   } catch (error) {
     warnUnlessMissing(error)

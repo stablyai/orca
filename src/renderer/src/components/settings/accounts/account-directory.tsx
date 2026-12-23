@@ -1,38 +1,21 @@
-import { getRemoteAccountsPaneScope } from '../../provider-accounts/provider-account-scope'
-import { ProviderHostScopeControl } from '../../provider-accounts/ProviderHostScopeControl'
-import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useRef, useState, type ReactNode } from 'react'
 import { ChevronDown, RefreshCw, Search, X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import { Button } from '../../ui/button'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { SettingsHostBadge, settingsHostSentenceName } from '../host-scope/SettingsHostBadge'
 import { useIsNarrowerThan } from '../../rail-page/use-is-narrower-than'
-import { AddAccountMenu } from './add-account-menu'
+import { useAddAccount } from './add-account'
 import type { useAutomaticAccountSwitching } from './providers/AutomaticAccountSwitchingSetting'
 import { AccountSwitchingBehavior, ProviderSettings } from './account-switching-behavior'
 import { AccountQuery } from './account-filter'
 import { ProviderDirectory } from './account-provider'
 import { AccountRowActionButton } from './provider-account-list'
 import { appStoreActions } from '@/store/actions'
-import { HostAccountSignInPrompt } from './sign-in/HostAccountSignInPrompt'
 import { CodexLoginLinkNotice } from './codex/CodexLoginLinkNotice'
 import type { AccountsPaneSectionModel } from './accounts-pane-types'
-
-export function remoteAccountScopeNotice(
-  isRemoteAccountScope: boolean,
-  remoteServerName: string | null,
-  t: ReturnType<typeof useTranslate>
-) {
-  // Reassure desktop users that remote scope did not delete local accounts (#8186); web clients cannot switch back to local accounts.
-  return isRemoteAccountScope && !isWebClientLocation() ? (
-    <ProviderHostScopeControl
-      labelPrefix={t('auto.components.settings.AccountsPane.accountScopePrefix', 'Account scope')}
-      scope={getRemoteAccountsPaneScope(remoteServerName, t)}
-      className="text-xs"
-    />
-  ) : null
-}
 
 function revealHeader(group: HTMLElement | null, focus: boolean) {
   requestAnimationFrame(() => {
@@ -43,7 +26,11 @@ function revealHeader(group: HTMLElement | null, focus: boolean) {
     if (focus) {
       header.focus({ preventScroll: true })
     }
-    header.scrollIntoView({ block: 'nearest' })
+    const scroll = () => {
+      header.scrollIntoView({ block: 'nearest' })
+      group.querySelector('[data-account-sign-in]')?.scrollIntoView({ block: 'nearest' })
+    }
+    scroll()
     const transitions = group.parentElement
       ?.getAnimations({ subtree: true })
       .filter(
@@ -57,7 +44,7 @@ function revealHeader(group: HTMLElement | null, focus: boolean) {
     const active = document.activeElement
     void Promise.allSettled(transitions.map((animation) => animation.finished)).then(() => {
       if (document.activeElement === active && header.isConnected) {
-        header.scrollIntoView({ block: 'nearest' })
+        scroll()
       }
     })
   })
@@ -106,6 +93,10 @@ export function AccountDirectory({
     }
     reveal(id)
   }
+  const codex = useAddAccount(model, 'codex', revealAddition)
+  const claude = useAddAccount(model, 'claude', revealAddition)
+  const signIn = (id: string) =>
+    id === 'accounts-codex' ? codex.row : id === 'accounts-claude' ? claude.row : null
   const controls = (id: string) => {
     const provider =
       id === 'accounts-codex'
@@ -120,9 +111,7 @@ export function AccountDirectory({
     }
     return (
       <>
-        {provider !== 'antigravity' && (
-          <AddAccountMenu provider={provider} model={model} reveal={revealAddition} />
-        )}
+        {provider === 'codex' ? codex.button : provider === 'claude' ? claude.button : null}
         <ProviderSettings provider={provider} model={model} />
       </>
     )
@@ -143,32 +132,43 @@ export function AccountDirectory({
       aria-label={t('accounts.directory.selected', 'Current accounts')}
     >
       <div className="flex flex-wrap items-center gap-3 pb-2">
-        <h2 className="mr-auto text-2xl font-semibold leading-tight">
+        <h2 className="mr-auto flex min-w-0 flex-wrap items-center gap-2 text-2xl font-semibold leading-tight">
           {t('auto.components.settings.AccountsPane.94d351af4a', 'AI Accounts')}
+          {model.isRemoteAccountScope && (
+            <SettingsHostBadge
+              hostName={model.remoteServerName}
+              lines={[
+                t(
+                  'components.settings.accounts.hostBadgeShowing',
+                  'Showing accounts from {{value0}}.',
+                  {
+                    value0: settingsHostSentenceName(model.remoteServerName, t)
+                  }
+                ),
+                // A web client has no accounts of its own to keep.
+                ...(isWebClientLocation()
+                  ? []
+                  : [
+                      t(
+                        'components.settings.accounts.hostBadgeLocalUnchanged',
+                        'Accounts on this computer are unchanged.'
+                      )
+                    ])
+              ]}
+            />
+          )}
         </h2>
-        <span className="min-w-0 truncate text-settings-detail text-muted-foreground">
-          {model.accountRuntime.label}
-        </span>
+        {!model.isRemoteAccountScope && (
+          <span className="min-w-0 truncate text-settings-detail text-muted-foreground">
+            {model.accountRuntime.label}
+          </span>
+        )}
       </div>
       {location}
       <AccountSwitchingBehavior model={model} automaticSwitching={automaticSwitching} />
-      {model.remoteAccountScopeNotice}
-      {model.isRemoteAccountScope ? (
-        <>
-          <HostAccountSignInPrompt
-            owner={model.accountOwner}
-            provider="claude"
-            hostLabel={model.accountRuntimeSentenceLabel}
-          />
-          <HostAccountSignInPrompt
-            owner={model.accountOwner}
-            provider="codex"
-            hostLabel={model.accountRuntimeSentenceLabel}
-          />
-        </>
-      ) : (
-        <CodexLoginLinkNotice />
-      )}
+      {codex.otherHostPrompt}
+      {claude.otherHostPrompt}
+      {!model.isRemoteAccountScope && !codex.pending && <CodexLoginLinkNotice />}
       {!searchingSettings && (
         <div className="flex items-center gap-2">
           <div className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md border border-border bg-input/30 pl-2.5 pr-1 text-muted-foreground focus-within:ring-2 focus-within:ring-ring/50">
@@ -211,7 +211,9 @@ export function AccountDirectory({
         </div>
       )}
       <AccountQuery value={filter}>
-        <ProviderDirectory value={{ expanded, reveal, all, searchingSettings, controls }}>
+        <ProviderDirectory
+          value={{ expanded, reveal, revealAddition, all, searchingSettings, controls, signIn }}
+        >
           <SettingsGroup bodyRef={body} className="not-has-[[data-provider-result]]:hidden">
             {children}
             {!filter && !searchingSettings && (
