@@ -360,7 +360,11 @@ function legacyAppendTail(
   const newlyCompletedLines = pieces.map(trimTerminalLineRight)
   const partialResult = legacyApplyLineControls(rawParts.at(-1)!)
   const nextPartialLine = trimTerminalLineRight(partialResult.text)
-  const retainedPartial = nextPartialLine.slice(-MAX_TAIL_PARTIAL_CHARS)
+  const retainedPartial =
+    nextPartialLine.length >= MAX_TAIL_PARTIAL_CHARS
+      ? sliceTailAtCodeUnitLimit(nextPartialLine, MAX_TAIL_PARTIAL_CHARS)
+      : partialResult.text.slice(0, MAX_TAIL_PARTIAL_CHARS)
+  const partialCharacters = Math.min(retainedPartial.length, nextPartialLine.length)
   const omittedNew = newCompleteLines - pieces.length
   const carriesPrev = newCompleteLines === 0 || omittedNew === 0
   let lines = carriesPrev ? [...previousLines, ...newlyCompletedLines] : [...newlyCompletedLines]
@@ -369,10 +373,13 @@ function legacyAppendTail(
     lines = lines.slice(lines.length - MAX_TAIL_LINES)
     capTruncated = true
   }
-  if (newCompleteLines > 0 || retainedPartial.length > previousPartialLine.length) {
+  if (
+    newCompleteLines > 0 ||
+    partialCharacters > trimTerminalLineRight(previousPartialLine).length
+  ) {
     let totalChars = lines.reduce((sum, l) => sum + l.length, 0)
     let drop = 0
-    while (drop < lines.length && totalChars > MAX_TAIL_CHARS - retainedPartial.length) {
+    while (drop < lines.length && totalChars > MAX_TAIL_CHARS - partialCharacters) {
       totalChars -= lines[drop]!.length
       drop += 1
     }
@@ -520,6 +527,57 @@ function assertRingInternalInvariants(ring: TerminalLineRing, partialLine: strin
 }
 
 describe('terminal tail ring differential equivalence and safety guards', () => {
+  it('keeps spaces and tabs inside a line regardless of where writes end', () => {
+    const first = appendNormalizedToTailBuffer(EMPTY_TAIL_LINE_RING, '', 'Build status: ')
+    const read = (partialLine: string) =>
+      readTerminalTail({
+        handle: 'terminal',
+        status: 'running',
+        previewLines: [],
+        completedLines: [],
+        partialLine,
+        completedLineCount: 0,
+        bufferTruncated: false
+      })
+    expect(read(first.partialLine).tail).toEqual(['Build status:'])
+
+    const second = appendNormalizedToTailBuffer(first.lines, first.partialLine, '\t')
+    const third = appendNormalizedToTailBuffer(second.lines, second.partialLine, 'OK \n')
+    expect(third.newlyCompletedLines).toEqual(['Build status: \tOK'])
+
+    const indented = appendNormalizedToTailBuffer(EMPTY_TAIL_LINE_RING, '', '  ')
+    expect(read(indented.partialLine).tail).toEqual([])
+    const completed = appendNormalizedToTailBuffer(indented.lines, indented.partialLine, 'item\n')
+    expect(completed.newlyCompletedLines).toEqual(['  item'])
+
+    const redraw = appendNormalizedToTailBuffer(
+      EMPTY_TAIL_LINE_RING,
+      '',
+      'old\n\u001b[1A\r\u001b[2KBuild status: '
+    )
+    const redrawn = appendNormalizedToTailBuffer(
+      redraw.lines,
+      redraw.partialLine,
+      'OK\n',
+      redraw.redrawCursor
+    )
+    expect(redrawn.newlyCompletedLines).toEqual(['Build status: OK'])
+  })
+
+  it('preserves visible content when a partial write contains excess trailing padding', () => {
+    const first = appendNormalizedToTailBuffer(
+      EMPTY_TAIL_LINE_RING,
+      '',
+      `status${' '.repeat(MAX_TAIL_PARTIAL_CHARS + 1)}`
+    )
+    expect(first.partialLine.length).toBe(MAX_TAIL_PARTIAL_CHARS)
+    expect(first.truncated).toBe(false)
+    const completed = appendNormalizedToTailBuffer(first.lines, first.partialLine, 'OK\n')
+    expect(completed.newlyCompletedLines).toEqual([
+      `status${' '.repeat(MAX_TAIL_PARTIAL_CHARS - 'status'.length)}OK`
+    ])
+  })
+
   it('is bit-identical to the frozen legacy pipeline over randomized and boundary chunk splits', () => {
     const corpus = buildDifferentialCorpus()
     // Extract a dense slice around the malformed CSI / C1 / OSC / surrogate / redraw region for tiny byte splits.

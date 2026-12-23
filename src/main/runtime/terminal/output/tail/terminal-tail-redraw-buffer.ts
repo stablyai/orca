@@ -3,8 +3,7 @@ import {
   parseAnsiControlSequence
 } from '../terminal-ansi-normalization'
 import { ownRetainedString } from '../../../../../shared/text/own-retained-string'
-import { sliceTailAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
-import { clampTerminalPreviewCursor } from './terminal-tail-line-controls'
+import { boundTerminalPartialLine, clampTerminalPreviewCursor } from './terminal-tail-line-controls'
 import { MAX_TAIL_CHARS, MAX_TAIL_LINES, MAX_TAIL_PARTIAL_CHARS } from './terminal-tail-limits'
 import {
   eraseRetainedRow,
@@ -204,6 +203,7 @@ function finalizeRetainedTerminalRows(
   let droppedLeadingRows = initialDroppedLeadingRows
   let retainedRows = rows.map((row) => ({
     text: retainedRowSnapshot(row),
+    rawText: row.text,
     completed: row.completed
   }))
 
@@ -237,13 +237,16 @@ function finalizeRetainedTerminalRows(
   }
 
   const lastRow = retainedRows.at(-1)
-  let partialLine = lastRow && !lastRow.completed ? lastRow.text : ''
+  const unfinishedRow = lastRow && !lastRow.completed ? lastRow : undefined
+  const partialLine = unfinishedRow
+    ? boundTerminalPartialLine(unfinishedRow.rawText, unfinishedRow.text)
+    : ''
   let lines = (lastRow && !lastRow.completed ? retainedRows.slice(0, -1) : retainedRows).map(
     (row) => row.text
   )
 
-  if (partialLine.length > MAX_TAIL_PARTIAL_CHARS) {
-    partialLine = sliceTailAtCodeUnitLimit(partialLine, MAX_TAIL_PARTIAL_CHARS)
+  const visiblePartialLength = unfinishedRow?.text.length ?? 0
+  if (visiblePartialLength > MAX_TAIL_PARTIAL_CHARS) {
     truncated = true
   }
   if (lines.length > MAX_TAIL_LINES) {
@@ -253,7 +256,7 @@ function finalizeRetainedTerminalRows(
   }
   const outputRowCount = lines.length + 1
   const defaultCursorRow = outputRowCount - 1
-  const defaultCursorColumn = partialLine.length
+  const defaultCursorColumn = Math.min(visiblePartialLength, partialLine.length)
   const redrawCursor =
     cursorRow === defaultCursorRow && cursorColumn === defaultCursorColumn
       ? null

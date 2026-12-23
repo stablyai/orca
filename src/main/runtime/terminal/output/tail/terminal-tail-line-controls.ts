@@ -4,7 +4,8 @@ import {
 } from '../terminal-ansi-normalization'
 import {
   isHighSurrogate,
-  isLowSurrogate
+  isLowSurrogate,
+  sliceTailAtCodeUnitLimit
 } from '../../../../../shared/text/surrogate-safe-text-slice'
 import { MAX_TAIL_CHARS, MAX_TAIL_LINES, MAX_TAIL_PARTIAL_CHARS } from './terminal-tail-limits'
 
@@ -18,6 +19,14 @@ export function trimTerminalLineRight(line: string): string {
     end -= 1
   }
   return end === line.length ? line : line.slice(0, end)
+}
+
+export function boundTerminalPartialLine(text: string, visibleText: string): string {
+  if (visibleText.length >= MAX_TAIL_PARTIAL_CHARS) {
+    return sliceTailAtCodeUnitLimit(visibleText, MAX_TAIL_PARTIAL_CHARS)
+  }
+  // 分段写入时保留分隔字符，同时限制行末填充占用的空间。
+  return text.length <= MAX_TAIL_PARTIAL_CHARS ? text : text.slice(0, MAX_TAIL_PARTIAL_CHARS)
 }
 
 export function splitRetainedTerminalTailSegments(value: string): {

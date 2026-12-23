@@ -8,6 +8,7 @@ import {
 } from './terminal-line-ring'
 import {
   applyTerminalLineControls,
+  boundTerminalPartialLine,
   consumeTerminalTailCompleteSegments,
   splitRetainedTerminalTailSegments,
   trimTerminalLineRight
@@ -93,8 +94,10 @@ export function appendNormalizedToTailBuffer(
   }
   const partialResult = applyTerminalLineControls(segments.partialSegment)
   const nextPartialLine = trimTerminalLineRight(partialResult.text)
-  const boundedNextPartial = sliceTailAtCodeUnitLimit(nextPartialLine, MAX_TAIL_PARTIAL_CHARS)
-  const retainedPartialLine = ownRetainedString(boundedNextPartial)
+  const retainedPartialLine = ownRetainedString(
+    boundTerminalPartialLine(partialResult.text, nextPartialLine)
+  )
+  const partialCharacters = Math.min(retainedPartialLine.length, nextPartialLine.length)
   const newCompleteLines = segments.completeLineCount
   const omittedNewCompleteLines = newCompleteLines - newlyCompletedLines.length
 
@@ -103,8 +106,8 @@ export function appendNormalizedToTailBuffer(
   // Why gated: a chunk that neither completes a line nor grows the partial cannot breach the
   // character cap, and re-checking it would evict on a tail that has not changed size.
   const charCapPartialChars =
-    newCompleteLines > 0 || retainedPartialLine.length > previousPartialLine.length
-      ? retainedPartialLine.length
+    newCompleteLines > 0 || partialCharacters > trimTerminalLineRight(previousPartialLine).length
+      ? partialCharacters
       : null
 
   let nextLines = targetLines
@@ -234,7 +237,7 @@ function appendNormalizedToMultilineTailBuffer(
         windowed.lines,
         MAX_TAIL_LINES,
         MAX_TAIL_CHARS,
-        windowed.partialLine.length
+        trimTerminalLineRight(windowed.partialLine).length
       )
   return {
     lines: nextLines,
