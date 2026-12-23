@@ -108,13 +108,25 @@ it('allows a healthy result to populate the cache while a newer reader is prepar
 
   const next = await listAiVaultSessions({ limit: 2 })
   expect(next.sessions.map((row) => row.id)).toEqual(['/home/ada/kept'])
+
+  vi.mocked(resolveLocalAiVaultScanRoots).mockResolvedValueOnce(unknown)
+  vi.mocked(scanAiVaultSessionsInBackground).mockResolvedValueOnce(empty)
+  const fallback = await listAiVaultSessions({ force: true })
+  expect(fallback.sessions.map((row) => row.id)).toEqual(['/home/ada/kept'])
+  expect(fallback.issues[0]?.messageCode).toBe('wslSessionsFromLastScan')
 })
 
-it('keeps the newer first page and the deeper WSL tail when a shorter scan finishes first', async () => {
+it.each([
+  { order: 'matching', expected: ['/home/ada/kept', '/home/ada/tail'] },
+  { order: 'reordered', expected: ['/home/ada/kept'] }
+])('requires an ordered prefix when a WSL home is added ($order)', async ({ order, expected }) => {
   const tail = { ...aiVaultSessionAt('/home/ada/tail'), filePath: `${home}\\tail.jsonl` }
   vi.mocked(resolveLocalAiVaultScanRoots)
     .mockResolvedValueOnce(confirmed)
-    .mockResolvedValueOnce(confirmed)
+    .mockResolvedValueOnce({
+      ...confirmed,
+      roots: { ...roots, wslHomeDirs: [home, String.raw`\\wsl.localhost\Debian\home\ada`] }
+    })
     .mockResolvedValueOnce(unknown)
   const scope = { scopePaths: ['/home/ada'], scopeOnly: true }
   const finish = await holdScan({ ...scope, limit: 2 })
@@ -122,13 +134,32 @@ it('keeps the newer first page and the deeper WSL tail when a shorter scan finis
     .mockResolvedValueOnce({ ...empty, sessions: [{ ...kept, title: 'latest' }] })
     .mockResolvedValueOnce(empty)
   await listAiVaultSessions({ ...scope, limit: 1 })
-  await finish({ ...empty, sessions: [kept, tail] })
+  await finish({ ...empty, sessions: order === 'matching' ? [kept, tail] : [tail, kept] })
 
   const next = await listAiVaultSessions({ ...scope, limit: 2, force: true })
-  expect(next.sessions).toMatchObject([
-    { id: '/home/ada/kept', title: 'latest' },
-    { id: '/home/ada/tail' }
-  ])
+  expect(next.sessions.map((row) => row.id)).toEqual(expected)
+  expect(next.sessions[0]?.title).toBe('latest')
+})
+
+it('does not carry a finished scan through a third scan that overlaps both requests', async () => {
+  const middle = { ...aiVaultSessionAt('/home/ada/middle'), filePath: `${home}\\middle.jsonl` }
+  const stale = { ...aiVaultSessionAt('/home/ada/stale'), filePath: `${home}\\stale.jsonl` }
+  vi.mocked(resolveLocalAiVaultScanRoots)
+    .mockResolvedValueOnce(confirmed)
+    .mockResolvedValueOnce(confirmed)
+    .mockResolvedValueOnce(confirmed)
+    .mockResolvedValueOnce(unknown)
+  const first = await holdScan({ limit: 3 })
+  const pending = await holdScan({ limit: 2 })
+  await first({ ...empty, sessions: [kept, middle, stale] })
+  vi.mocked(scanAiVaultSessionsInBackground)
+    .mockResolvedValueOnce({ ...empty, sessions: [kept] })
+    .mockResolvedValueOnce(empty)
+  await listAiVaultSessions({ limit: 1, force: true })
+  await pending({ ...empty, sessions: [kept, middle] })
+
+  const next = await listAiVaultSessions({ force: true })
+  expect(next.sessions.map((row) => row.id)).toEqual(['/home/ada/kept', '/home/ada/middle'])
 })
 
 it.each([1, 50])('does not extend two confirmed scoped rows with a limit of %i', async (limit) => {

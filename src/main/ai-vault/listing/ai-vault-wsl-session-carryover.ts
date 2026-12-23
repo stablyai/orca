@@ -14,7 +14,8 @@ type ConfirmedPage = {
   ids: string[]
   latestCount: number
   homes: readonly string[]
-  rows: AiVaultSession[]
+  latestHomes: readonly string[]
+  rows: { session: AiVaultSession; overlapsThrough: number }[]
   sealed: boolean
 }
 
@@ -58,14 +59,19 @@ export function beginAiVaultWslSessionScan(scopeKey: string, depth: AiVaultSessi
         if (cacheable) {
           scope.latestCacheable = Math.max(scope.latestCacheable, order)
         }
+        const rows = result.sessions.filter(isWslSession)
+        if (scope.pending.length === 1 && !scope.prefix && !scan.following) {
+          rememberConfirmedWslSessions(scopeKey, rows)
+          return result
+        }
         const count = result.sessions.length
         const scopedExtras = depth !== 'unlimited' && count > depth
-        const overlapping = scope.pending.length > 1 || scope.prefix || scan.following
         page = {
-          ids: overlapping && wslHomes.length ? result.sessions.map((row) => row.id) : [],
+          ids: wslHomes.length ? result.sessions.map((row) => row.id) : [],
           latestCount: scopedExtras ? 0 : count,
           homes: wslHomes,
-          rows: result.sessions.filter(isWslSession),
+          latestHomes: wslHomes,
+          rows: rows.map((session) => ({ session, overlapsThrough: scope.started })),
           sealed: count !== depth || wslHomes.length === 0
         }
         return result
@@ -117,8 +123,7 @@ function mergePages(
   // Only a capped prefix in the same scan order can use the deeper tail.
   if (
     older.latestCount <= newer.ids.length ||
-    older.homes.length !== newer.homes.length ||
-    older.homes.some((home) => !newer.homes.includes(home)) ||
+    older.latestHomes.some((home) => !newer.homes.includes(home)) ||
     newer.ids.some((id, index) => id !== older.ids[index])
   ) {
     return { ...newer, sealed: true }
@@ -127,6 +132,7 @@ function mergePages(
   return {
     ...older,
     latestCount: newer.latestCount,
+    latestHomes: newer.latestHomes,
     rows: [...newer.rows, ...older.rows.slice(newer.rows.length)]
   }
 }
@@ -138,7 +144,14 @@ function publishConfirmedRows(scopeKey: string, scope: ActiveScope, order: numbe
   }
   const promote = order > scope.confirmed || scope.rows.length === 0
   scope.confirmed = Math.max(scope.confirmed, order)
-  scope.rows = snapshot?.rows ?? []
+  // Keep a contiguous prefix from scans that overlapped the latest confirmation directly.
+  scope.rows = []
+  for (const row of snapshot?.rows ?? []) {
+    if (row.overlapsThrough < scope.confirmed) {
+      break
+    }
+    scope.rows.push(row.session)
+  }
   rememberConfirmedWslSessions(scopeKey, scope.rows, promote)
 }
 

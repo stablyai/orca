@@ -145,9 +145,8 @@ export async function listAiVaultSessions(
           scanned.issues.some((issue) => issue.messageCode === 'openCodeWslReaderPreparing')
         const canCacheList = canRefresh && !preparingWslReader
         const local = { ...attachAiVaultScopeCwdAliases(scanned, scope), scanId }
-        const result = live
-          ? wslScan.apply(local, wslConfirmed ? roots.wslHomeDirs : null, canCacheList)
-          : local
+        const confirmedHomes = wslConfirmed && !preparingWslReader ? roots.wslHomeDirs : null
+        const result = live ? wslScan.apply(local, confirmedHomes, canCacheList) : local
         // A newer scan at another depth can supersede the rows but not the requested refresh.
         if (canRefresh && args?.force === true) {
           forgetAllCachedLists()
