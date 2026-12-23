@@ -75,6 +75,7 @@ export type GitHubPRReviewerRow = {
 export type GitHubRepoSources = {
   issues: GitHubOwnerRepo | null
   prs: GitHubOwnerRepo | null
+  originCandidate?: GitHubOwnerRepo | null
   upstreamCandidate: GitHubOwnerRepo | null
 }
 
