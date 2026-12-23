@@ -7,6 +7,7 @@ import { useWslRefusalRecovery } from '@/components/right-sidebar/source-control
 import { createWslReadRefusals } from '@/components/right-sidebar/source-control/sync/wsl-status-refusals'
 import { useAppStore } from '@/store/index'
 import { registerPreflightWslRetryIpcBridge } from './preflight-wsl-retry-ipc-bridge'
+import { subscribeWslDistroRunning } from './wsl-distro-running-signal'
 import { watchRefusedWslRead } from './wsl-refused-read-watch'
 
 const STOPPED = wslDistroStoppedMessage('orca-qa-f4')
@@ -193,4 +194,127 @@ it('re-asks refused explorer roots and preflight on restart without wakeWslDistr
   expect(preflightDetectAgents).toHaveBeenCalledTimes(2)
   expect(preflightDetectAgents.mock.calls[1]?.[0]).not.toHaveProperty('wakeWslDistro')
   unsubs.forEach((unsub) => unsub())
+})
+
+it('replays a normal-mode overlap immediately like main while waiting for the last open read on restart', async () => {
+  const normal = createWslReadRefusals()
+  const normalReplay = vi.fn()
+  renderHook(() => useWslRefusalRecovery(normal, 'a', normalReplay))
+  const readA = deferred<void>()
+  const readB = deferred<void>()
+  void normal.track('a', WSL_A, () => readA.promise).catch(noop)
+  void normal.track('a', WSL_A, () => readB.promise).catch(noop)
+  emitRunning('orca-qa-f4')
+  readA.reject(new Error(STOPPED))
+  await flush()
+  expect(normalReplay).toHaveBeenCalledTimes(1)
+  readB.resolve()
+  await flush()
+  expect(normalReplay).toHaveBeenCalledTimes(1)
+
+  const restart = createWslReadRefusals()
+  const replayedReads: ReturnType<typeof deferred<void>>[] = []
+  const restartReplay = vi.fn(() => {
+    const next = deferred<void>()
+    replayedReads.push(next)
+    void restart.track('a', WSL_A, () => next.promise).catch(noop)
+  })
+  renderHook(() => useWslRefusalRecovery(restart, 'a', restartReplay))
+  const readC = deferred<void>()
+  const readD = deferred<void>()
+  void restart.track('a', WSL_A, () => readC.promise).catch(noop)
+  void restart.track('a', WSL_A, () => readD.promise).catch(noop)
+  emitReady('inc-2')
+  readC.reject(new Error(STOPPED))
+  await flush()
+  expect(restartReplay).toHaveBeenCalledTimes(0)
+  readD.reject(IPC_UNAVAILABLE('git:status'))
+  await flush()
+  expect(restartReplay).toHaveBeenCalledTimes(1)
+  replayedReads[0].reject(new Error(STOPPED))
+  await flush()
+  expect(restartReplay).toHaveBeenCalledTimes(1)
+})
+
+it('skips non-WSL preflight and agent errors on restart while keeping named distro retry behavior', async () => {
+  preflightCheck.mockResolvedValue({ bitbucket: { configured: false, authenticated: false } })
+  preflightDetectAgents
+    .mockRejectedValueOnce(new Error('EACCES: permission denied'))
+    .mockResolvedValue(['claude'])
+  useAppStore.setState({ preflightStatusError: 'EACCES: permission denied' })
+  await useAppStore.getState().ensureDetectedAgents()
+  preflightDetectAgents.mockClear()
+
+  const unsubs: (() => void)[] = []
+  registerPreflightWslRetryIpcBridge(unsubs)
+
+  emitReady('inc-2')
+  await flush()
+  expect(preflightCheck).not.toHaveBeenCalled()
+  expect(preflightDetectAgents).not.toHaveBeenCalled()
+
+  emitRunning('Ubuntu')
+  await flush()
+  expect(preflightCheck).toHaveBeenCalledTimes(1)
+  expect(preflightDetectAgents).toHaveBeenCalledTimes(1)
+  unsubs.forEach((unsub) => unsub())
+})
+
+it('shares one backend-ready listener across 10 and 100 panels and removes it when the last leaves', async () => {
+  type Result = { refusedWslDistro?: string }
+  let refusedReads = 0
+  const stops: (() => void)[] = []
+  const addPanel = (refused: boolean) => {
+    stops.push(
+      watchRefusedWslRead<Result>({
+        hostId: 'local',
+        read: async () => {
+          if (refused) {
+            refusedReads += 1
+            return { refusedWslDistro: 'orca-qa-f4' }
+          }
+          return {}
+        },
+        refusedDistro: (r) => r.refusedWslDistro,
+        onResult: noop,
+        onError: noop
+      })
+    )
+  }
+
+  for (let i = 0; i < 10; i++) {
+    addPanel(i === 0)
+  }
+  expect(ready.size).toBe(1)
+  expect(running.size).toBe(10)
+
+  for (let i = 10; i < 100; i++) {
+    addPanel(i === 99)
+  }
+  expect(ready.size).toBe(1)
+  expect(running.size).toBe(100)
+
+  await flush()
+  refusedReads = 0
+  emitReady('inc-2')
+  await flush()
+  expect(refusedReads).toBe(2)
+
+  for (let i = 0; i < 99; i++) {
+    stops[i]()
+  }
+  expect(ready.size).toBe(1)
+  expect(running.size).toBe(1)
+
+  stops[99]()
+  expect(ready.size).toBe(0)
+  expect(running.size).toBe(0)
+
+  const seen: (string | null)[] = []
+  const stopAfterEmpty = subscribeWslDistroRunning((distro) => seen.push(distro))
+  expect(ready.size).toBe(1)
+  emitReady('inc-3')
+  expect(seen).toEqual([null])
+  stopAfterEmpty()
+  expect(ready.size).toBe(0)
 })

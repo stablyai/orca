@@ -11,6 +11,34 @@ export function isBackendUnavailableError(error: unknown): boolean {
   )
 }
 
+const readyListeners = new Set<() => void>()
+let stopSharedReady: (() => void) | null = null
+
+function subscribeBackendReady(listener: () => void): (() => void) | undefined {
+  const onReady = window.api?.agentStatus?.onBackendReady
+  if (typeof onReady !== 'function') {
+    return undefined
+  }
+  if (!stopSharedReady) {
+    stopSharedReady = onReady(() => {
+      for (const notify of Array.from(readyListeners)) {
+        if (readyListeners.has(notify)) {
+          notify()
+        }
+      }
+    })
+  }
+  readyListeners.add(listener)
+  return () => {
+    readyListeners.delete(listener)
+    if (readyListeners.size === 0 && stopSharedReady) {
+      const stop = stopSharedReady
+      stopSharedReady = null
+      stop()
+    }
+  }
+}
+
 /**
  * Main's signal that a WSL distro which refused a background read (it was stopped) now runs,
  * however it started; listeners get the distro lower-cased, or `null` on backend restart.
@@ -18,12 +46,11 @@ export function isBackendUnavailableError(error: unknown): boolean {
  */
 export function subscribeWslDistroRunning(listener: (distro: string | null) => void): () => void {
   const onRunning = window.api?.preflight?.onWslDistroRunning
-  const onReady = window.api?.agentStatus?.onBackendReady
   const stopRunning =
     typeof onRunning === 'function'
       ? onRunning((distro) => listener(distro.trim().toLowerCase()))
       : undefined
-  const stopReady = typeof onReady === 'function' ? onReady(() => listener(null)) : undefined
+  const stopReady = subscribeBackendReady(() => listener(null))
   return () => {
     stopRunning?.()
     stopReady?.()

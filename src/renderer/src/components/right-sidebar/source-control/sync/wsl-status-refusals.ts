@@ -43,11 +43,11 @@ export function createWslReadRefusals(): WslReadRefusals {
       entry.refused = wslNotRunningRefusalDistro(error)
     }
     const replay =
-      entry.reads === 0 &&
       error !== null &&
       (entry.replayUnlessAnswered ||
         (entry.refused !== null &&
-          (entry.ranDuringRead.has(entry.refused) || entry.ranDuringRead.has(null))))
+          (entry.ranDuringRead.has(entry.refused) ||
+            (entry.reads === 0 && entry.ranDuringRead.has(null)))))
     const listeners = ranListeners.get(worktreeId)
     if (entry.reads === 0) {
       entry.ranDuringRead = new Set()
