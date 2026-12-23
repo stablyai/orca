@@ -2,6 +2,8 @@ import type { Bot } from '../bot-types'
 import { replaceImageReferences } from '../native-chat/attachments/native-chat-image-reference'
 import { NATIVE_CHAT_QUOTED_FILE_REFERENCE } from '../native-chat/input/composer/agent-image-paste'
 import type { BotGroup, BotGroupRemoteMember } from './bot-group-schema'
+import { botGroupCompactCommand } from './bot-group-compact-command'
+import { addressBotReply } from './bot-group-reply-address'
 import { BotFailureError } from './bot-failure-copy'
 
 type Room = Pick<BotGroup, 'members' | 'replyMode'> & {
@@ -65,8 +67,10 @@ export function botGroupMentions(
   let leadingEnd: number | null = 0
   for (const found of text.matchAll(MENTION_START)) {
     const start = found.index + found[1].length
-    // Matches never overlap: an `@` inside a name already matched is part of that name.
-    if (start < (mentions.at(-1)?.end ?? 0)) {
+    const previousEnd = mentions.at(-1)?.end ?? -1
+    // Matches never overlap: an `@` inside a name already matched is part of that name. `/`, `=`
+    // and `#` glue an `@` into a link (`example.org/@Alice`, `?to=@x`) unless right after a mention.
+    if (start < previousEnd || (/[/=#]/u.test(found[1]) && found.index > previousEnd)) {
       continue
     }
     const rest = text.slice(start)
@@ -151,7 +155,8 @@ function roomMemberIds(group: RoomRoster): string[] {
   ]
 }
 
-function roomMentions(
+/** Every mention in `text` that could address the room; code, quotes and file paths address no one. */
+export function roomMentions(
   text: string,
   group: RoomRoster,
   bots: readonly Named[],
@@ -219,16 +224,14 @@ export function botGroupReplyDraft(
   group: Room,
   bots: readonly Named[]
 ): string {
-  const bot = group.members.some((member) => member.botId === botId)
-    ? bots.find((candidate) => candidate.id === botId)
-    : undefined
-  return bot ? `@${bot.name} ${draft}` : draft
+  const room = roomNamed(group, bots)
+  const name = room.find((member) => member.id === botId)?.name
+  return name ? addressBotReply(name, draft, room) : draft
 }
 
 /** A quoted reply to `botId`'s message: an explicit mention wins, an unaddressed draft gets the
  *  member's name as `botGroupReplyDraft` would put it, and a member that left the room leaves the
- *  draft to the room's default. `null` when that name would reach someone else ("@Sage" before
- *  "Bot, …" names "Sage Bot"). */
+ *  draft to the room's default. `null` when that name is ambiguous. */
 export function botGroupQuotedReplyDraft(
   botId: string,
   draft: string,
@@ -240,10 +243,9 @@ export function botGroupQuotedReplyDraft(
     return draft
   }
   const addressed = botGroupReplyDraft(botId, draft, group, bots)
-  if (addressed === draft) {
-    return draft
-  }
-  return botGroupSingleRecipient(addressed, group, bots) === botId ? addressed : null
+  return addressed === draft || botGroupSingleRecipient(addressed, group, bots) === botId
+    ? addressed
+    : null
 }
 
 /** A leading address list must name members; a later member `@` also addresses it, and an unknown
@@ -268,15 +270,20 @@ export function botGroupAudience(text: string, group: Room, bots: readonly Named
 }
 
 /** Who a draft reaches; `addressed` once it mentions someone. A mention still being typed at the
- *  end reaches no one yet. */
+ *  end reaches no one yet. `noCommand`: it carries images the text doesn't show, or its host is too
+ *  old to run one. */
 export function botGroupDraftAudience(
   draft: string,
   group: Room,
-  bots: readonly Named[]
+  bots: readonly Named[],
+  noCommand = false
 ): { ids: string[]; addressed: boolean } | 'invalid' {
   const prose = replaceImageReferences(draft, () => '')
-  const mentions = roomMentions(prose, group, bots).filter(
-    (mention) => !(mention.match === 'none' && mention.end === prose.length)
+  const all = roomMentions(prose, group, bots)
+  const compact = noCommand || prose !== draft ? null : botGroupCompactCommand(prose, all)
+  const mentions = all.filter(
+    ({ match, start, end }) =>
+      start < (compact?.at ?? Infinity) && !(match === 'none' && end === prose.length)
   )
   if (
     mentions.some(
@@ -335,32 +342,4 @@ export function botGroupSingleRecipient(
 ): string | null {
   const audience = botGroupDraftAudience(draft, group, bots)
   return audience !== 'invalid' && audience.ids.length === 1 ? audience.ids[0] : null
-}
-
-export type BotGroupMentionSegment = { text: string; mention: boolean }
-
-/** Splits text at the `@Name` / `@everyone` mentions sending would read, quoted prose included;
- *  outside a group (`everyone` false) only the names. */
-export function botGroupMentionSegments(
-  text: string,
-  names: readonly string[],
-  everyone = true
-): BotGroupMentionSegment[] {
-  const named = names.filter((name) => name.length > 0).map((name) => ({ id: name, name }))
-  const segments: BotGroupMentionSegment[] = []
-  let cursor = 0
-  for (const { start, end, match } of botGroupMentions(text, named, [])) {
-    if (match === 'none' || (match === 'everyone' && !everyone)) {
-      continue
-    }
-    if (start > cursor) {
-      segments.push({ text: text.slice(cursor, start), mention: false })
-    }
-    segments.push({ text: text.slice(start, end), mention: true })
-    cursor = end
-  }
-  if (cursor < text.length) {
-    segments.push({ text: text.slice(cursor), mention: false })
-  }
-  return segments
 }

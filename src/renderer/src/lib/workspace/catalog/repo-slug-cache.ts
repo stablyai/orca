@@ -66,6 +66,13 @@ export function rememberRepoSlug(cacheKey: string, value: string | null, now = D
   }
 }
 
+/** A refused read (a stopped WSL distro) caches no slug but still schedules the index's retry. */
+export function noteRepoSlugReadRefused(cacheKey: string, now = Date.now()): void {
+  if (!slugByRepoId.has(cacheKey)) {
+    slugFailureExpiresAtByRepoId.set(cacheKey, now + REPO_SLUG_FAILURE_TTL_MS)
+  }
+}
+
 export function deleteRepoSlugCacheKey(cacheKey: string): void {
   const previous = slugByRepoId.get(cacheKey)
   slugByRepoId.delete(cacheKey)
@@ -90,7 +97,7 @@ export function nextRepoSlugFailureRetryDelay(
 ): number | null {
   let earliestExpiry = Number.POSITIVE_INFINITY
   for (const cacheKey of cacheKeys) {
-    if (slugByRepoId.get(cacheKey) !== null) {
+    if ((slugByRepoId.get(cacheKey) ?? null) !== null) {
       continue
     }
     const expiresAt = slugFailureExpiresAtByRepoId.get(cacheKey)
