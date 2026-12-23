@@ -28,6 +28,7 @@ import type { Store } from '../../persistence/loading-store/store'
 import type { WorktreeMetaCreateMutation } from '../../persistence/loading-store/worktree-metadata/worktree-meta-write-normalization'
 import type { GitAdmissionTier } from '../../../shared/rpc-contract/source-control/git-admission-tier-params'
 import type { Repo } from '../../../shared/repository/repo-types'
+import type { LocalBaseRefDriftWarning } from '../../../shared/worktree/base-refs/base-ref-drift-types'
 import type {
   CreateWorktreeArgs,
   CreateWorktreeProgressEvent,
@@ -74,6 +75,10 @@ import {
   probeLocalWorktreeBaseRef,
   resolveExactLocalBranchRef
 } from '../../git/worktrees/creation/worktree-base-ref-probe'
+import {
+  formatLocalBaseRefDriftWarning,
+  getLocalBaseRefDriftWarningForWorktreeCreate
+} from '../../git/worktrees/creation/worktree-base-drift-warning'
 import { resolveWorktreeCreateBase } from '../../workspaces/creation/worktree-create-base'
 import type { ForgeProviderId } from '../../source-control/forge-provider'
 import { validateGitPushTarget } from '../../git/remotes/push-target-validation'
@@ -1086,6 +1091,7 @@ async function performLocalWorktreeCreate(
     !args.branchNameOverride && settings.branchPrefix === 'git-username'
       ? resolveLocalGitUsername(repo.path)
       : Promise.resolve('')
+  let localBaseRefDriftWarning: LocalBaseRefDriftWarning | undefined
   const anchorMemberPlan = resolveProjectPrimaryMembersForWorktree(store, repo, args)
   // Refused before the fetch and any Git work; only multi-member creates resolve the root this early.
   const taskFolderWorkspaceRoot = anchorMemberPlan?.companions.length
@@ -1135,6 +1141,14 @@ async function performLocalWorktreeCreate(
         }
       }
       return hasLocalWorktreeBaseRef(repo.path, baseBranchCandidate, localGitExecOptions)
+    },
+    onPersistedBaseSelected: async (baseRef, defaultBaseRef) => {
+      localBaseRefDriftWarning = await getLocalBaseRefDriftWarningForWorktreeCreate(
+        repo.path,
+        baseRef,
+        defaultBaseRef,
+        localGitExecOptions
+      )
     }
   })
   const [username, resolvedBaseBranch] = await Promise.all([usernamePromise, baseBranchPromise])
@@ -2241,7 +2255,8 @@ async function performLocalWorktreeCreate(
     includeCopyWarning,
     addResult.upstreamWarning,
     setupApprovalWarning,
-    stagedStartup.warning
+    stagedStartup.warning,
+    localBaseRefDriftWarning ? formatLocalBaseRefDriftWarning(localBaseRefDriftWarning) : undefined
   ]
     .filter((warning): warning is string => Boolean(warning))
     .reduce<string | undefined>(appendWorktreeCreateWarning, undefined)
@@ -2272,6 +2287,7 @@ async function performLocalWorktreeCreate(
     ...(addResult.localBaseRefUpdateSuggestion
       ? { localBaseRefUpdateSuggestion: addResult.localBaseRefUpdateSuggestion }
       : {}),
+    ...(localBaseRefDriftWarning ? { localBaseRefDriftWarning } : {}),
     ...(stagedStartup.startupTerminal ? { startupTerminal: stagedStartup.startupTerminal } : {}),
     ...(baseFallback ? { baseFallback } : {}),
     ...(setupTrustMismatch ? { setupTrustMismatch } : {}),
