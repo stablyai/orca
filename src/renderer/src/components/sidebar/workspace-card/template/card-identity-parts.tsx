@@ -1,6 +1,4 @@
 import React from 'react'
-import { useWslHostDistro, WslHostMark } from '@/components/wsl-host-mark/WslHostMark'
-import { getWorktreeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import CacheTimer from '../activity/CacheTimer'
 import { TruncatedSidebarLabel } from '../../../ui/truncated-sidebar-label'
 import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
@@ -39,7 +37,7 @@ import {
   WorktreeCardConflictBadge,
   WorktreeCardFolderPath
 } from '../metadata/worktree-card-meta-items'
-import { WorktreeHostContextBadge } from '../host/WorktreeHostContextBadge'
+import { CardHostBadge } from '../host/CardHostBadge'
 import { WorktreeTitleInlineRename } from '../identity/WorktreeTitleInlineRename'
 import {
   useWorktreeCardRolledUpUnread,
@@ -127,27 +125,6 @@ function sshControl(props: Readonly<Record<string, unknown>>, card: Card): React
         onPointerDown={card.stopQuickActionPointerPropagation}
       />
     </React.Suspense>
-  )
-}
-
-function CardHostBadge({
-  card,
-  label,
-  dropAtNarrow = false
-}: {
-  card: Card
-  label: string
-  dropAtNarrow?: boolean
-}): React.JSX.Element {
-  const wslDistro = useWslHostDistro(getWorktreeExecutionHostId(card.worktree, card.repo))
-  return (
-    <span
-      data-worktree-card-host-badge=""
-      data-drop-at-narrow={dropAtNarrow ? '' : undefined}
-      className={cn('inline-flex shrink-0', dropAtNarrow && '@max-[260px]/card-body:hidden')}
-    >
-      {wslDistro ? <WslHostMark distro={wslDistro} /> : <WorktreeHostContextBadge label={label} />}
-    </span>
   )
 }
 
