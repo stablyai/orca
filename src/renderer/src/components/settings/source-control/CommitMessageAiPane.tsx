@@ -23,6 +23,7 @@ import {
 import { getCommitMessageModelDiscoveryHostKeyForScope } from '../../../../../shared/source-control/ai/generation/commit-message-host-key'
 import { getRuntimeGitScope } from '../../../runtime/source-control/git/runtime-git-client-context'
 import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { CustomAgentCommandField } from './CustomAgentCommandField'
 import { Label } from '../../ui/label'
 import { Switch } from '../../ui/switch'
@@ -100,7 +101,7 @@ export function CommitMessageAiPane({
   settingsSearchQuery
 }: CommitMessageAiPaneProps): React.JSX.Element {
   const t = useTranslate()
-  const storeSearchQuery = useAppStore((s) => s.settingsSearchQuery)
+  const storeSearchQuery = useAppStoreKey('settingsSearchQuery')
   const searchQuery = settingsSearchQuery ?? storeSearchQuery
   const config = readSettings(settings)
   const ownership = getSettingOwnershipSummary('sourceControlAiDefaults', t)
@@ -219,7 +220,7 @@ export function CommitMessageAiPane({
           <p className="text-xs text-muted-foreground">
             {t(
               'auto.components.settings.CommitMessageAiPane.2339a89104',
-              'Adds AI buttons that run the selected agent with the command template for that action.'
+              'Show buttons that run the selected agent with each action’s template.'
             )}
           </p>
         </div>

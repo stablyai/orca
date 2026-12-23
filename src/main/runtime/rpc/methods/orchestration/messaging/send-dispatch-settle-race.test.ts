@@ -3,6 +3,7 @@ import type { StructuredAgentSessionHost } from '../../../../../native-chat/agen
 import { formatOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import { testOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { BotItemsStore } from '../../../../../bots/bot-items-store'
 import { makeTestBot } from '../../../../../bots/bot.test-fixture'
 import { getFollowUpDispatch } from '../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import { getQuestionTaker } from '../../../../orchestration/db/messages/mail-taker'
@@ -28,6 +29,7 @@ import {
   type SessionCallerHarness,
   WORKSPACE_X
 } from '../../../orchestration/callers/session.test-fixture'
+import { memoryBotItemsRemote } from './bot-recipient.test-fixture'
 import { ORCHESTRATION_SEND_METHODS } from './send-methods'
 
 const hostRef = vi.hoisted((): { current: object | null } => ({ current: null }))
@@ -84,8 +86,12 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
   let sendDispatcher: RpcDispatcher
   let runId: string
   let visible: Set<string>
+  let itemsStore: BotItemsStore | undefined
 
-  function setupRunningWorker(sessionId: string): {
+  function setupRunningWorker(
+    sessionId: string,
+    originRef?: string
+  ): {
     dispatchId: string
     taskId: string
     handle: string
@@ -101,7 +107,8 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
       creator: { kind: 'session', orcaSessionId: SESSION_X },
       maxDepth: 3,
       startOptions: { agent: 'claude' },
-      runtimeEpoch: h.runtime.getRuntimeId()
+      runtimeEpoch: h.runtime.getRuntimeId(),
+      ...(originRef ? { originRef } : {})
     })
     h.db.prepareStartingWorkerAuthority({
       dispatchId: dispatch.id,
@@ -155,7 +162,7 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
 
   function sendToWorkerRequest(
     dispatchId: string,
-    opts: { subject: string; forQuestion?: string }
+    opts: { subject: string; forQuestion?: string; item?: string }
   ) {
     return orchestrationRequest(
       'orchestration.send',
@@ -164,7 +171,8 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
         to: `dispatch:${dispatchId}`,
         subject: opts.subject,
         body: 'Urgent follow-up guidance',
-        ...(opts.forQuestion ? { forQuestion: opts.forQuestion } : {})
+        ...(opts.forQuestion ? { forQuestion: opts.forQuestion } : {}),
+        ...(opts.item !== undefined ? { item: opts.item } : {})
       },
       { sessionId: SESSION_X }
     )
@@ -309,7 +317,30 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
     })
   })
 
+  function setupItemForRace() {
+    itemsStore = BotItemsStore.open(':memory:')
+    const { uid } = itemsStore.add(
+      {
+        ownerBotId: 'bot_target',
+        chatId: SESSION_X,
+        source: { kind: 'home', title: null },
+        title: 'Race-check item',
+        status: 'working',
+        links: []
+      },
+      { kind: 'bot', botId: 'bot_target', chatId: SESSION_X }
+    )
+    const number = itemsStore.get(uid)!.number
+    const remote = memoryBotItemsRemote(itemsStore)
+    vi.spyOn(h.runtime.bots, 'assertEnabled').mockImplementation(() => {})
+    vi.spyOn(h.runtime.botItems, 'store').mockReturnValue(remote)
+    vi.spyOn(h.runtime.botItems, 'existingStore').mockResolvedValue(remote)
+    return { uid, number, remote }
+  }
+
   afterEach(() => {
+    itemsStore?.dispose()
+    itemsStore = undefined
     h.close()
     vi.restoreAllMocks()
   })
@@ -360,9 +391,69 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
     assertNotStranded(worker.dispatchId, sendReceipt, questionId)
   })
 
+  it('never strands mail in a closed mailbox when send --item and worker_done race', async () => {
+    const item = setupItemForRace()
+    const worker = setupRunningWorker(SESSION_Y, `bot-item:${item.uid}`)
+
+    const [sendResponse, doneResponse] = await Promise.all([
+      sendDispatcher.dispatch(
+        sendToWorkerRequest(worker.dispatchId, {
+          subject: 'Urgent follow-up',
+          item: String(item.number)
+        })
+      ),
+      sendDispatcher.dispatch(workerDoneRequest(worker))
+    ])
+
+    const sendReceipt = resultOf(sendResponse)
+    const doneReceipt = resultOf(doneResponse)
+    expect(doneReceipt.lifecycle).toMatchObject({
+      action: 'completed',
+      dispatchId: worker.dispatchId
+    })
+
+    await flushAsyncFollowThrough()
+    assertNotStranded(worker.dispatchId, sendReceipt)
+    expect(getFollowUpDispatch(h.db, worker.dispatchId)?.origin_ref).toBe(`bot-item:${item.uid}`)
+  })
+
+  it('follows up cleanly when worker_done settles during the --item store read', async () => {
+    const item = setupItemForRace()
+    const worker = setupRunningWorker(SESSION_Y, `bot-item:${item.uid}`)
+    const baseItemsLinking = item.remote.itemsLinking
+    let settledInsideRead = false
+    item.remote.itemsLinking = async (kind, refs, limit) => {
+      if (!settledInsideRead) {
+        settledInsideRead = true
+        const doneReceipt = resultOf(await sendDispatcher.dispatch(workerDoneRequest(worker)))
+        expect(doneReceipt.lifecycle).toMatchObject({
+          action: 'completed',
+          dispatchId: worker.dispatchId
+        })
+      }
+      return baseItemsLinking(kind, refs, limit)
+    }
+
+    const sendResponse = await sendDispatcher.dispatch(
+      sendToWorkerRequest(worker.dispatchId, {
+        subject: 'Urgent follow-up',
+        item: String(item.number)
+      })
+    )
+
+    const sendReceipt = resultOf(sendResponse)
+    expect(settledInsideRead).toBe(true)
+    expect(sendReceipt.delivery).toBe('follow_up')
+    await flushAsyncFollowThrough()
+    assertNotStranded(worker.dispatchId, sendReceipt)
+    expect(getFollowUpDispatch(h.db, worker.dispatchId)?.origin_ref).toBe(`bot-item:${item.uid}`)
+  })
+
   it('leaves no question link or take stamp when db.insertMessage throws', async () => {
     const worker = setupRunningWorker(SESSION_Y)
     const untakenQuestionId = admitQuestion('failed-insert-untaken', false)
+    // The setup's own edges arrive first: the runtime listens too.
+    await Promise.resolve()
     const edges: QuestionEdge[] = []
     const unlisten = listenForQuestionEdges((edge) => edges.push(edge))
     try {

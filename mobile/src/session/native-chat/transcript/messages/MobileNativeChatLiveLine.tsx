@@ -1,21 +1,29 @@
 import { useContext } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { ChevronRight } from 'lucide-react-native'
+import {
+  Activity,
+  Brain,
+  ChevronRight,
+  CircleStop,
+  Clock,
+  Hourglass,
+  RotateCw,
+  type LucideIcon
+} from 'lucide-react-native'
 import { nativeChatReasoningDisclosureKey } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-reasoning-row'
 import { formatMobileNativeChatActiveTurnLabel } from './native-chat-turn-status-copy'
 import { MobileNativeChatDivider } from '../MobileNativeChatDivider'
 import { describeNativeChatActiveTurnLabel } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
-import { LoadingSpinner } from '../../../../components/feedback/LoadingSpinner'
-import { feedback, layout, spacing } from '../../../../theme/mobile-theme'
+import { MobileNativeChatBreathing } from './MobileNativeChatBreathing'
+import { useWorkingShimmer } from '../../../../components/motion/use-working-motion'
+import { feedback, layout } from '../../../../theme/mobile-theme'
 import {
   chatRowType,
-  HALF_RULE_GAP,
   scaledTranscriptGlyphSize,
   TRANSCRIPT_GLYPH_SLOT,
   TRANSCRIPT_TEXT_INDENT,
-  TURN_LINE_HEIGHT,
   turnLineHit,
   TRANSCRIPT_CHEVRON_SIZE
 } from './mobile-native-chat-message-styles'
@@ -31,13 +39,16 @@ export function MobileNativeChatLiveLine({
   line,
   waitingOn,
   onToggleReasoning,
-  fontScale
+  fontScale,
+  gapAbove
 }: {
   line: LiveLine
   /** The chat's agent, named on the line until the turn's first output. */
   waitingOn: string | null
   onToggleReasoning: (key: string) => void
   fontScale: number
+  /** The list's gap under the last row it draws. */
+  gapAbove: number
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
@@ -48,34 +59,49 @@ export function MobileNativeChatLiveLine({
   const resolved = describeNativeChatActiveTurnLabel({ ...line, waitingFor })
   const retryAt = resolved.source === 'retry' ? resolved.retry.retryAt : undefined
   const remainingRetrySeconds = useMobileRetryCountdownSeconds(retryAt)
-  const label = formatMobileNativeChatActiveTurnLabel(
-    { ...line, waitingFor },
-    t,
-    remainingRetrySeconds
-  )
+  const waitingOnTasks = line.waitingOnTasks
+  const label = waitingOnTasks
+    ? waitingOnTasks.commands
+      ? t('chat.liveLine.waitingOnCommands', 'Waiting on {{count}} commands', {
+          count: waitingOnTasks.count,
+          defaultValue_one: 'Waiting on {{count}} command'
+        })
+      : t('chat.liveLine.waitingOnTasks', 'Waiting on {{count}} background tasks', {
+          count: waitingOnTasks.count,
+          defaultValue_one: 'Waiting on {{count}} background task'
+        })
+    : formatMobileNativeChatActiveTurnLabel({ ...line, waitingFor }, t, remainingRetrySeconds)
+  const Glyph: LucideIcon = waitingOnTasks
+    ? Clock
+    : resolved.source === 'retry'
+      ? RotateCw
+      : resolved.source === 'waiting'
+        ? Hourglass
+        : resolved.source === 'status' && resolved.key === 'stopping'
+          ? CircleStop
+          : reasoning || (resolved.source === 'status' && resolved.key === 'thinking')
+            ? Brain
+            : Activity
   // Android has no inline selection; the finished row's long-press sheet copies the live text too.
   const { openActions } = useContext(MobileNativeChatRowOverlaysContext)
-  const { hidden, underTurnBar } = line
+  const { hidden } = line
   const labelType = chatRowType(fontScale)
-  const glyphSize = scaledTranscriptGlyphSize(fontScale, 14)
-  // Keeps the 10 pt gap from the turn line to the live label text across text zoom levels.
-  const underTurnBarStyle = underTurnBar
-    ? {
-        marginTop: Math.max(
-          0,
-          HALF_RULE_GAP - Math.max(0, TURN_LINE_HEIGHT - labelType.lineHeight) / 2
-        )
-      }
-    : undefined
+  const shimmer = useWorkingShimmer(
+    !hidden && !waitingOnTasks,
+    colors.textMuted,
+    colors.textPrimary
+  )
+  const glyphSize = scaledTranscriptGlyphSize(fontScale)
+  const apart = gapAbove > 0 ? { paddingTop: gapAbove } : undefined
   if (resolved.source === 'compacting') {
     return (
-      <View style={[styles.body, underTurnBarStyle]}>
+      <View style={[styles.body, apart]}>
         <MobileNativeChatDivider label={label} fontScale={fontScale} state="running" />
       </View>
     )
   }
   return (
-    <View style={!hidden ? (underTurnBarStyle ?? styles.apart) : undefined}>
+    <View style={!hidden ? apart : undefined}>
       {/* One element for every state of the line, so TalkBack hears each new label; the body
           sits outside it. Hidden, it stays mounted and empty, so the first step it fills is heard. */}
       <Pressable
@@ -94,14 +120,22 @@ export function MobileNativeChatLiveLine({
       >
         {hidden ? null : (
           <>
-            <View style={styles.glyph}>
-              <LoadingSpinner size={glyphSize} color={colors.textMuted} />
+            {/* Waiting on its background work, the agent does nothing: the line holds still. The
+                glyph breathes and a band of light crosses the words, as ChatGPT's "Thinking…". */}
+            <View style={styles.lead}>
+              <MobileNativeChatBreathing active={!waitingOnTasks} style={styles.glyph}>
+                <Glyph size={glyphSize} color={colors.textMuted} strokeWidth={2} />
+              </MobileNativeChatBreathing>
+              <Text
+                ref={shimmer.ref}
+                style={[styles.label, labelType, shimmer.style]}
+                numberOfLines={1}
+              >
+                {label}
+              </Text>
             </View>
-            <Text style={[styles.label, labelType]} numberOfLines={1}>
-              {label}
-            </Text>
             {reasoning ? (
-              <View style={open ? styles.caretOpen : undefined}>
+              <View style={[styles.rowEnd, open && styles.caretOpen]}>
                 <ChevronRight
                   size={TRANSCRIPT_CHEVRON_SIZE * fontScale}
                   color={colors.textMuted}
@@ -133,16 +167,19 @@ const stylesSheet = themedStyleSheet((colors) => ({
     height: 0,
     overflow: 'hidden'
   },
-  // 16 pt under the row before it, which pads the other 8.
-  apart: {
-    marginTop: spacing.sm
-  },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: TRANSCRIPT_TEXT_INDENT - TRANSCRIPT_GLYPH_SLOT,
     paddingHorizontal: layout.screenInset,
     ...turnLineHit
+  },
+  // The glyph's slot and the words, on the transcript's two columns.
+  lead: {
+    flexShrink: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: TRANSCRIPT_TEXT_INDENT - TRANSCRIPT_GLYPH_SLOT
   },
   glyph: {
     width: TRANSCRIPT_GLYPH_SLOT,
@@ -156,6 +193,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     color: colors.textMuted,
     flexShrink: 1
   },
+  rowEnd: { marginLeft: 'auto' },
   caretOpen: {
     transform: [{ rotate: '90deg' }]
   },
