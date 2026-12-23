@@ -21,6 +21,10 @@ export async function cacheEntry(path: string) {
 // Leave the filesystem pool available for the two active imports and unrelated work.
 const previewSlot = new PrioritySemaphore(1)
 
+export function previewSpeechCache<T>(read: () => Promise<T>): Promise<T> {
+  return previewSlot.acquire(0).then((release) => read().finally(release))
+}
+
 export function speechModelSource(path: string) {
   let directory: Promise<boolean> | undefined
   let preview: Promise<boolean> | undefined
@@ -36,7 +40,7 @@ export function speechModelSource(path: string) {
 
   function available() {
     if (!preview) {
-      const check = directory ?? previewSlot.acquire(0).then((release) => lookup().finally(release))
+      const check = directory ?? previewSpeechCache(lookup)
       const result = check.catch(() => true)
       // Share slow reads across polls, then use the actual result once it arrives.
       preview = withTimeout(result, 50, true)
@@ -120,7 +124,7 @@ export async function snapshotModels(
   downloading: (id: string) => boolean,
   preparing: (id: string) => Promise<false | 'extracting' | 'not-downloaded'> | false | undefined
 ): Promise<SpeechModelState[]> {
-  const restoring = await Promise.all(models.map(({ id }) => preparing(id)))
+  const restoring = await Promise.all(models.map(({ id }) => Promise.resolve(preparing(id))))
   const rows: { id: string; before: SpeechModelState | undefined; state: SpeechModelState }[] = []
   for (const { id } of models) {
     rows.push({ id, before: updates.get(id), state: await read(id) })

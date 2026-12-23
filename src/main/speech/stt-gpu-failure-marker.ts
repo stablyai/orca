@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { constants, copyFile, lstat, writeFile } from 'node:fs/promises'
 import { release } from 'node:os'
 import { join } from 'node:path'
+import { previewSpeechCache } from './speech-model-files'
 import type { SttGpuPolicy } from './stt-worker-cpu-fallback'
 import { getSpeechEngineModulesDir } from './stt-worker-paths'
 
@@ -14,7 +15,7 @@ export function restoreSttGpuFailureMarker(from: string, to: string): Promise<vo
   if (existing) {
     return existing
   }
-  const copy = copyMarker(from, to).finally(() => restoring.delete(to))
+  const copy = previewSpeechCache(() => copyMarker(from, to)).finally(() => restoring.delete(to))
   restoring.set(to, copy)
   return copy
 }
