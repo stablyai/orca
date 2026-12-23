@@ -16,6 +16,23 @@ describe('agentReplySpeechText', () => {
       'Done. Fixed the race in session_store.ts, see the PR. kept snake_case_names. Code block. Details at.'
     )
   })
+
+  it('never reads code nested in lists or quotes, and keeps prose after inline code', () => {
+    const markdown = [
+      '1. Build:',
+      '    - ```sh',
+      '      rm -rf out',
+      '      ```',
+      '> ~~~',
+      '> quoted code',
+      '> ~~~',
+      '```pnpm dev``` starts it',
+      'Then open the app'
+    ].join('\n')
+    expect(agentReplySpeechText(markdown, 'Code block.')).toBe(
+      'Build: Code block. pnpm dev starts it. Then open the app.'
+    )
+  })
 })
 
 describe('readAloudChunks', () => {
@@ -24,5 +41,9 @@ describe('readAloudChunks', () => {
     const chunks = readAloudChunks(text, 40)
     expect(chunks.every((chunk) => chunk.length <= 40)).toBe(true)
     expect(chunks.join(' ').split(/\s+/)).toEqual(text.trim().split(/\s+/))
+  })
+
+  it('breaks Chinese and Japanese between sentences, which have no spaces', () => {
+    expect(readAloudChunks('构建完成了。测试通过了。', 8)).toEqual(['构建完成了。', '测试通过了。'])
   })
 })

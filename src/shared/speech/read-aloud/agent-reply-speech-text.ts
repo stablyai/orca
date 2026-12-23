@@ -1,7 +1,8 @@
 /** Chromium voices can stall on long utterances, so speech is queued in sentence-sized chunks. */
 export const READ_ALOUD_CHUNK_MAX_CHARS = 220
 
-const FENCE_OPEN = /^\s{0,3}(`{3,}|~{3,})/
+// Fences also open inside list items and quotes; backticks later on the line make it inline code.
+const FENCE_OPEN = /^(?:\s|>|[-*+]\s|\d+[.)]\s)*(`{3,}(?!.*`)|~{3,})/
 const URL_PATTERN = /<?https?:\/\/[^\s>)]+>?/g
 
 /** Turns an agent's markdown reply into prose a voice can read: code blocks become `codeLabel`, URLs and markup drop out. */
@@ -32,7 +33,7 @@ function pushSentence(sentences: string[], text: string): void {
     return
   }
   // A line with no closing punctuation (heading, list item) still needs a pause after it.
-  sentences.push(/[.!?:;…]$/.test(trimmed) ? trimmed : `${trimmed}.`)
+  sentences.push(/[.!?:;…。！？：；]$/.test(trimmed) ? trimmed : `${trimmed}.`)
 }
 
 function speakableLine(line: string): string {
@@ -64,7 +65,7 @@ function speakableLine(line: string): string {
 export function readAloudChunks(text: string, maxChars = READ_ALOUD_CHUNK_MAX_CHARS): string[] {
   const chunks: string[] = []
   let current = ''
-  for (const sentence of text.split(/(?<=[.!?…])\s+/)) {
+  for (const sentence of text.split(/(?<=[.!?…])\s+|(?<=[。！？])\s*/)) {
     for (const piece of splitLongSentence(sentence.trim(), maxChars)) {
       if (!piece) {
         continue
