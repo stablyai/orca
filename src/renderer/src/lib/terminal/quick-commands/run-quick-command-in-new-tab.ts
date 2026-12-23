@@ -3,6 +3,8 @@ import { persistAgentLaunchTabOrder } from '@/lib/agent-session/launch/pane/laun
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
 
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { applyShellCommandWrapper } from '../../../../../shared/shell-command-wrapper'
+import { tabStartUsesRuntimeCreate } from '@/store/terminals/tabs/creation/window-tab-start-in-main'
 import {
   flattenTerminalQuickCommand,
   isTerminalAgentQuickCommand,
@@ -93,9 +95,14 @@ export function runQuickCommandInNewTab({
     return null
   }
   const store = useAppStore.getState()
+  const startupCommand = flattenTerminalQuickCommand(command).command
+  // Why: remote and main runtime routes wrap at createTerminal; only window-owned spawns need a wrapped command here.
+  const launchCommand = tabStartUsesRuntimeCreate(store, { worktreeId }, undefined)
+    ? startupCommand
+    : applyShellCommandWrapper(store.settings?.shellCommandWrapper, startupCommand)
   const tab = store.createTab(worktreeId, targetGroupId, undefined, {
     quickCommandLabel: command.label,
-    pendingStartup: { command: flattenTerminalQuickCommand(command).command }
+    pendingStartup: { command: launchCommand }
   })
 
   // Switch to terminal view like the + button; otherwise an editor keeps the new tab invisible.
