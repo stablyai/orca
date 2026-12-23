@@ -48,7 +48,8 @@ export function useTaskPageJiraListEffects(model: TaskPageLinearCollectionEffect
     setJiraJqlRejection,
     jiraSearchInput,
     appliedJiraSearch,
-    setAppliedJiraSearch,
+    applyTypedJiraSearch,
+    setJiraResultQuery,
     activeJiraPreset,
     jiraCurrentSprint,
     jiraProjectFilter,
@@ -72,7 +73,7 @@ export function useTaskPageJiraListEffects(model: TaskPageLinearCollectionEffect
     jiraTaskSourceScopeKey,
     statusOrderOwner
   )
-  useTaskSearchDebouncedApply(jiraSearchInput, taskResumeApplied, setAppliedJiraSearch)
+  useTaskSearchDebouncedApply(jiraSearchInput, taskResumeApplied, applyTypedJiraSearch)
   useEffect(() => {
     if (!taskResumeApplied) {
       return
@@ -188,6 +189,7 @@ export function useTaskPageJiraListEffects(model: TaskPageLinearCollectionEffect
           })
         }
         setJiraIssues(issues)
+        setJiraResultQuery(jqlRejection ? '' : trimmed)
         setJiraJqlRejection(jqlRejection)
         setJiraLoading(false)
         const projectScope = getSingleJiraProjectScope(issues)

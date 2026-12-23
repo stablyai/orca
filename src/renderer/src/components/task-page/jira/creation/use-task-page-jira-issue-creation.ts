@@ -109,7 +109,11 @@ export function useTaskPageJiraIssueCreation(model: TaskPageLinearIssueCreationM
           }
           if (full) {
             // Why: list cache may still be fresh after create; insert the new row locally before selecting so the inspector stays open.
-            setJiraIssues((prev) => [full, ...prev.filter((issue) => issue.key !== full.key)])
+            setJiraIssues((prev) =>
+              prev.some((issue) => issue.key === full.key && issue.siteId === full.siteId)
+                ? prev
+                : [full, ...prev]
+            )
             setSelectedJiraIssue(full)
           }
         })

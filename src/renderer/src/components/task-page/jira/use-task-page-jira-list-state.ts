@@ -39,6 +39,8 @@ import {
 } from '@/runtime/rpc/targets/runtime-client-target'
 import { useEnvironmentRuntimeContextKey } from '@/runtime/hosts/observations/provider-runtime-context'
 import { getTaskSourceCacheScope } from '../../../../../shared/work-items/task-source-context'
+import { hasJiraJqlOrderBy } from '../../../../../shared/jira/jira-jql-predicate'
+import { mayBeJql } from '../../../../../shared/jira/jira-search-input-jql'
 const EMPTY_JIRA_PRIORITIES: JiraPrioritiesBySite = new Map()
 
 export function useTaskPageJiraListState(model: TaskPageLinearViewStateModel) {
@@ -60,7 +62,23 @@ export function useTaskPageJiraListState(model: TaskPageLinearViewStateModel) {
   const [jiraErrorDetailsOpen, setJiraErrorDetailsOpen] = useState(false)
   const [jiraJqlRejection, setJiraJqlRejection] = useState<JiraJqlRejection | null>(null)
   const [jiraSearchInput, setRawJiraSearchInput] = useState('')
-  const [appliedJiraSearch, setAppliedJiraSearch] = useState('')
+  const [appliedJiraSearch, setRawAppliedJiraSearch] = useState('')
+  const [jiraResult, setJiraResult] = useState({ query: '', sortedLocally: false })
+  const setJiraResultQuery = useCallback((query: string) => {
+    setJiraResult((prev) => (prev.query === query ? prev : { query, sortedLocally: false }))
+  }, [])
+  const restoreJiraOrder = useCallback((query: string) => {
+    setJiraResult((prev) =>
+      prev.query === query.trim() ? { ...prev, sortedLocally: false } : prev
+    )
+  }, [])
+  const setAppliedJiraSearch = useCallback(
+    (query: string) => {
+      restoreJiraOrder(query)
+      setRawAppliedJiraSearch(query)
+    },
+    [restoreJiraOrder]
+  )
   const [jiraHasWorkspace, setJiraLinkedView] = useState(loadJiraLinkedView)
   const setJiraHasWorkspace = useCallback((enabled: boolean) => {
     setJiraLinkedView(enabled)
@@ -80,7 +98,7 @@ export function useTaskPageJiraListState(model: TaskPageLinearViewStateModel) {
       setJiraSearchInput(jql)
       setAppliedJiraSearch(jql)
     },
-    [setJiraSearchInput]
+    [setAppliedJiraSearch, setJiraSearchInput]
   )
   const savedFilters = useTaskPageJiraSavedFilters(model, setSavedFilterQuery)
   const applyJiraSavedFilter = (filter: JiraSavedFilter) => {
@@ -91,6 +109,7 @@ export function useTaskPageJiraListState(model: TaskPageLinearViewStateModel) {
     favourites.applyJiraFavouriteFilter(filter, savedFilters.clearJiraSavedFilterSelection, () => {
       setRawJiraSearchInput('')
       setAppliedJiraSearch('')
+      restoreJiraOrder(filter.jql)
       setJiraHasWorkspace(false)
     })
   const quickFilters = useTaskPageJiraQuickFilters(model)
@@ -119,6 +138,9 @@ export function useTaskPageJiraListState(model: TaskPageLinearViewStateModel) {
   const [jiraOrderDirection, setJiraOrderDirection] = useState<JiraIssueSortDirection>(() =>
     jiraOrderBy === 'updated' ? 'desc' : 'asc'
   )
+  const keepsJiraOrder =
+    !jiraResult.sortedLocally && mayBeJql(jiraResult.query) && hasJiraJqlOrderBy(jiraResult.query)
+  const effectiveJiraOrderBy = keepsJiraOrder ? null : jiraOrderBy
   const [prioritySnapshot, setPrioritySnapshot] = useState<{
     scopeKey: string
     priorities: JiraPrioritiesBySite
@@ -160,7 +182,8 @@ export function useTaskPageJiraListState(model: TaskPageLinearViewStateModel) {
     jiraTaskSourceContext ? getTaskSourceCacheScope(jiraTaskSourceContext) : null,
     jiraPrioritySiteIdsKey
   ])
-  const prioritiesEnabled = taskSource === 'jira' && jiraConnected && jiraOrderBy === 'priority'
+  const prioritiesEnabled =
+    taskSource === 'jira' && jiraConnected && effectiveJiraOrderBy === 'priority'
   const jiraPrioritiesBySite: JiraPrioritiesBySite =
     prioritiesEnabled && owner && prioritySnapshot?.scopeKey === priorityScopeKey
       ? prioritySnapshot.priorities
@@ -193,14 +216,15 @@ export function useTaskPageJiraListState(model: TaskPageLinearViewStateModel) {
   }, [prioritiesEnabled, jiraPrioritySiteIdsKey, priorityScopeKey, owner])
   const handleJiraSort = useCallback(
     (column: JiraIssueSortColumn) => {
-      if (jiraOrderBy === column) {
+      setJiraResult((prev) => ({ ...prev, sortedLocally: true }))
+      if (effectiveJiraOrderBy === column) {
         setJiraOrderDirection((prevDir) => (prevDir === 'asc' ? 'desc' : 'asc'))
       } else {
         setJiraOrderBy(column)
         setJiraOrderDirection(column === 'updated' || column === 'status' ? 'desc' : 'asc')
       }
     },
-    [jiraOrderBy]
+    [effectiveJiraOrderBy]
   )
   return Object.assign(model, {
     jiraHasWorkspace,
@@ -226,6 +250,8 @@ export function useTaskPageJiraListState(model: TaskPageLinearViewStateModel) {
     setJiraSearchInput,
     appliedJiraSearch,
     setAppliedJiraSearch,
+    applyTypedJiraSearch: setRawAppliedJiraSearch,
+    setJiraResultQuery,
     activeJiraPreset,
     setActiveJiraPreset,
     jiraViewMode,
@@ -236,7 +262,7 @@ export function useTaskPageJiraListState(model: TaskPageLinearViewStateModel) {
     setJiraRefreshNonce,
     jiraProjectStatusOrder,
     setJiraProjectStatusOrder,
-    jiraOrderBy,
+    jiraOrderBy: effectiveJiraOrderBy,
     setJiraOrderBy,
     jiraOrderDirection,
     setJiraOrderDirection,
