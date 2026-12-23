@@ -4,6 +4,7 @@ import type { ActivityBarItem } from './activity-bar-buttons'
 type ResolveRightSidebarEffectiveTabParams = {
   normalizedActiveTab: ActiveRightSidebarTab
   visibleItems: readonly Pick<ActivityBarItem, 'id'>[]
+  fallbackItems?: readonly Pick<ActivityBarItem, 'id'>[]
   activeFolderWorkspaceKey: string | null
   rememberedFolderTab: ActiveRightSidebarTab | null | undefined
   /** A bot's page opens on its first tab (Activity) until a tab is picked there. */
@@ -13,6 +14,7 @@ type ResolveRightSidebarEffectiveTabParams = {
 export function resolveRightSidebarEffectiveTab({
   normalizedActiveTab,
   visibleItems,
+  fallbackItems = visibleItems,
   activeFolderWorkspaceKey,
   rememberedFolderTab,
   leadWithFirstTab = false
@@ -28,13 +30,14 @@ export function resolveRightSidebarEffectiveTab({
     return rememberedFolderTab
   }
 
+  const firstFallback = (fallbackItems[0] ?? visibleItems[0]).id
   if (leadWithFirstTab) {
-    return visibleItems[0].id
+    return firstFallback
   }
 
   if (isVisible(normalizedActiveTab)) {
     return normalizedActiveTab
   }
 
-  return visibleItems[0].id
+  return firstFallback
 }

@@ -1,9 +1,10 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { ActiveRightSidebarTab } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import { normalizeRightSidebarRoute } from '@/store/slices/right-sidebar/right-sidebar-route'
 import { resolveRightSidebarEffectiveTab } from './right-sidebar-effective-tab'
+import { activityOrderForPage, arrangeActivityItems } from './activity-bar-arrangement'
 import { useInstalledPluginRouteReconciliation } from '../plugin-panels/use-installed-plugin-route-reconciliation'
 import type { RightSidebarActivityItems } from './use-right-sidebar-activity-items'
 import { openBotConnectorPage } from '@/components/bots/bot-connector-page'
@@ -35,6 +36,23 @@ export function useRightSidebarTabSelection(
 ) {
   const rightSidebarTab = useAppStoreKey('rightSidebarTab')
   const rightSidebarRouteRequestId = useAppStoreKey('rightSidebarRouteRequestId')
+  const activityBarOrder = useAppStoreKey('activityBarOrder')
+  const activityBarBotOrder = useAppStoreKey('activityBarBotOrder')
+  const activityBarHidden = useAppStoreKey('activityBarHidden')
+  const orderedVisibleItems = useMemo(
+    () =>
+      arrangeActivityItems(
+        visibleItems,
+        activityOrderForPage({ order: activityBarOrder, botOrder: activityBarBotOrder }, isBotPage)
+      ),
+    [visibleItems, activityBarOrder, activityBarBotOrder, isBotPage]
+  )
+  // Hidden panels remain valid explicit and remembered routes, but not ordered fallbacks.
+  const fallbackItems = useMemo(
+    () =>
+      orderedVisibleItems.filter((item) => !activityBarHidden.includes(item.id) || !item.pluginKey),
+    [orderedVisibleItems, activityBarHidden]
+  )
   // Preserve stored routes when hidden; folder effective-tab memory keeps parent overviews, while authoritative installed-panel keys discard uninstalled plugin routes.
   const normalizedActiveTab = normalizeRightSidebarRoute(rightSidebarTab, {
     installedPluginTabKeys:
@@ -46,7 +64,8 @@ export function useRightSidebarTabSelection(
       : null
   const effectiveTab = resolveRightSidebarEffectiveTab({
     normalizedActiveTab,
-    visibleItems,
+    visibleItems: orderedVisibleItems,
+    fallbackItems,
     activeFolderWorkspaceKey,
     rememberedFolderTab: requestedFolderTab ?? rememberedFolderTab,
     leadWithFirstTab: isBotPage
