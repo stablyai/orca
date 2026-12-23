@@ -17,6 +17,10 @@ const TOOL_INPUT_KEYS_BY_TOOL: ReadonlyMap<string, readonly string[]> = new Map(
     Grep: ['pattern'],
     WebFetch: ['url'],
     WebSearch: ['query'],
+    // Claude Code (Agent, formerly Task) and Qwen Code (agent) name the subagent's job in a 3-5 word description.
+    Agent: ['description'],
+    Task: ['description'],
+    agent: ['description'],
     FetchUrl: ['url'],
     // Kimi Code; lookups are case-sensitive, so FetchURL needs its own entry beside Droid's FetchUrl.
     FetchURL: ['url'],
@@ -55,6 +59,8 @@ const TOOL_INPUT_KEYS_BY_TOOL: ReadonlyMap<string, readonly string[]> = new Map(
     edit: ['path', 'file_path'],
     view: ['path', 'file_path'],
     grep: ['pattern'],
+    rg: ['pattern'],
+    str_replace_editor: ['path', 'file_path'],
     web_search: ['query'],
     fetch_content: ['url'],
     terminal: ['command'],

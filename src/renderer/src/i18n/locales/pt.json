@@ -258,6 +258,7 @@
       "savedBranchRecipeGlobal": "Receita de nome de branch salva como padrão global."
     },
     "remoteError": {
+      "trackingIncomplete": "O push foi concluído. Confira as configurações de rastreamento deste branch antes de fazer outro push.",
       "submodule": {
         "namedRemoteChanged": "O submódulo '{{name}}' tem alterações no remoto. Faça pull dentro do submódulo e tente novamente.",
         "remoteChanged": "Um submódulo tem alterações no remoto. Faça pull dentro do submódulo e tente novamente.",
@@ -911,6 +912,16 @@
     },
     "threadsSplit": {
       "resize": "Ajustar a altura da seção de threads"
+    },
+    "hoverCard": {
+      "pullRequest": "Pull request {{reference}}",
+      "mergeRequest": "Merge request {{reference}}",
+      "issue": "Issue {{reference}}",
+      "startedByAutomation": "Iniciado por uma automação",
+      "startedBy": "Iniciado por {{name}}",
+      "madeWithCli": "Criado com a CLI do Orca",
+      "stopPort": "Parar",
+      "stopNamedPort": "Parar {{name}}"
     }
   },
   "tray": {
@@ -3241,11 +3252,11 @@
     },
     "groupHooks": {
       "invalidSetup": "O arquivo está presente, mas o Orca não encontrou um script de configuração válido.",
-      "supportedKeys": "Defina apenas as chaves compatíveis: `scripts` e `setup`.",
+      "supportedKeys": "As chaves de nível superior aceitas incluem {{keys}}. Coloque `setup` em `scripts`.",
       "example": "Exemplo: criar uma worktree em cada repositório (somente nesta máquina)",
       "useExample": "Usar este exemplo",
       "description": "Execute na pasta compartilhada ao criar um espaço de trabalho. Scripts locais ficam aqui. Sua equipe compartilha o `orca.yaml`.",
-      "supportedArchiveKeys": "Defina apenas as chaves suportadas: `scripts`, `setup` e `archive`.",
+      "supportedArchiveKeys": "As chaves de nível superior aceitas incluem {{keys}}. Coloque `setup` e `archive` em `scripts`.",
       "invalidArchive": "O arquivo existe, mas o Orca não encontrou um script de configuração ou de arquivamento válido."
     },
     "uninstall": {
@@ -8298,7 +8309,7 @@
           "175daba180": "Exemplo",
           "623e0c9f31": "Não foi possível interpretar o `orca.yaml`",
           "07ba35bc68": "Verifique a indentação sob `scripts:`. As chaves de hook devem usar dois espaços, e as linhas de comando devem usar quatro.",
-          "787ca433ef": "Defina somente as chaves suportadas: `scripts`, `setup`, `archive` e `issueCommand`.",
+          "787ca433ef": "As chaves de nível superior aceitas incluem {{keys}}. Coloque `setup` e `archive` em `scripts`.",
           "ecc73d9125": "Compare seu arquivo com o modelo funcional abaixo e copie essa estrutura se necessário.",
           "0cc712b823": "O arquivo de configuração principal existe na raiz do repositório, mas o Orca ainda não conseguiu interpretar as definições de hook suportadas.",
           "aba825233f": "O arquivo contém chaves de configuração que esta versão do Orca não reconhece. Talvez seja necessário atualizar o Orca, ou verificar o arquivo em busca de erros de digitação.",
@@ -11185,8 +11196,6 @@
           "projectOnThisHost": "Projeto neste host",
           "repositorySourceControlAi": "Este projeto herda os padrões de IA do Controle de Versão deste dispositivo até você personalizá-los.",
           "agentLaunchDefaults": "O host selecionado salva os padrões de agentes, comandos, argumentos e variáveis de inicialização.",
-          "hostOverride": "Substituição do host",
-          "workspaceDirectory": "O padrão do cliente é herdado até que um host precise de seu próprio diretório de worktree.",
           "providerHost": "Host do provedor",
           "providerAccounts": "O host que gerencia cada integração armazena suas credenciais e verifica suas contas.",
           "hostCollectionProjectScopes": "Escopo do comando",
@@ -11779,11 +11788,6 @@
           "removing": "Removendo"
         },
         "WorkspaceDirectorySetting": {
-          "1a2b3c4d5e": "Padrão do cliente",
-          "2b3c4d5e6f": "Aplicar a",
-          "3c4d5e6f7a": "Substitui o padrão do cliente",
-          "4d5e6f7a8b": "Herda o padrão do cliente",
-          "5e6f7a8b9c": "Redefinir",
           "6f7a8b9cad": "Use um caminho relativo como .orca/worktrees por projeto ou um caminho absoluto para uma pasta compartilhada."
         },
         "agent-awake-copy": {
@@ -12188,6 +12192,7 @@
             "updateAnyway": "Atualizar mesmo assim",
             "notNow": "Agora não",
             "forceUpdate": "Os terminais continuam em execução e se reconectam após o servidor reiniciar.",
+            "forceUpdateLegacyChats": "Os chats e terminais atuais podem continuar em execução. Este servidor antigo pode interromper a entrega de mensagens enviadas durante a atualização. Aguarde o fim da atualização antes de enviar mais mensagens.",
             "forceUpdateUncounted": "O Orca não conseguiu contar os terminais neste host. A atualização só prossegue se nenhum daemon de terminal estiver em execução lá, e todos os terminais que o próprio servidor do Orca executa serão encerrados."
           },
           "description": "O Orca se instala em um host SSH vazio e se mantém atualizado.",
@@ -12270,8 +12275,9 @@
             "hostNewer": "Não concluído: uma versão mais recente do Orca executou por último o servidor deste host. Atualize o Orca e tente novamente.",
             "preflightFailed": "Não concluído: o novo servidor do Orca falhou na verificação de inicialização neste host, então o Orca deixou o host como estava.",
             "defaultServerRowMenu": "Não concluído: este servidor é o host padrão para novos projetos. Antes de pará-lo, altere o host padrão pelo menu ⋯ de um servidor.",
-            "chatsRunning": "Ainda não concluído: há chats em execução neste host. Atualize quando eles terminarem.",
-            "chatsUncounted": "Ainda não concluído: o servidor deste host não consegue informar se há chats em execução, e atualizar os encerraria. Atualize quando o host estiver ocioso."
+            "chatInterrupted": "A atualização pode interromper “{{title}}”. Tente de novo quando o chat estiver inativo. Em servidores antigos, talvez seja preciso esperar o agente parar.",
+            "chatsRunning": "A atualização reinicia o servidor e pode interromper um chat. Tente de novo quando os agentes terminarem. Servidores antigos também podem contar chats inativos.",
+            "chatsUncounted": "O Orca não conseguiu determinar se a reinicialização interromperia algum chat. Tente atualizar de novo quando este host estiver ocioso."
           },
           "reassurance": "Conecte por SSH. Apenas a lista de projetos, abas e terminais do Orca vai para o host. Código e arquivos ficam onde estão."
         },
@@ -24444,6 +24450,7 @@
       "composer": {
         "planMode": "Planejar",
         "send": "Enviar",
+        "sendShortcutHint": "{{shortcut}} para enviar",
         "alternateSteerHint": "{{shortcut}} para orientar",
         "alternateInterruptHint": "{{shortcut}} para interromper e enviar",
         "previewQueue": "Colocar na fila",
@@ -27215,6 +27222,11 @@
         "inlineVisualsTitle": "Visualizações nas respostas",
         "inlineVisualsCopy": "Permita que agentes incluam gráficos, diagramas e mockups em novos chats.",
         "inlineVisualsToggleLabel": "Ativar ou desativar visualizações nas respostas",
+        "followUpBehaviorShortcutCopy": "Aguarde o fim do turno para enviar mensagens e imagens. {{shortcut}} inverte isso para uma mensagem. Com a caixa vazia, envia agora a primeira mensagem da fila.",
+        "sendShortcutTitle": "Enviar mensagens com",
+        "sendShortcutCopy": "Escolha {{shortcut}} para adicionar novas linhas com Enter.",
+        "sendShortcutSearchNewLine": "nova linha",
+        "sendShortcutSearchShortcut": "atalho de teclado",
         "followUpBehaviorCopy": "Aguarde o fim do turno para enviar mensagens e imagens. Cmd/Ctrl+Enter inverte isso para uma mensagem. Com a caixa vazia, envia agora a primeira mensagem da fila.",
         "behaviorTitle": "Comportamento",
         "resumeSearchUpdate": "atualizar",
@@ -29107,7 +29119,7 @@
       "more": "Mais provedores",
       "multiple": "{{value0}} ativas",
       "noWsl": "O WSL não está disponível neste host.",
-      "order": "Arraste para definir a prioridade. Você ainda pode trocar para contas pausadas manualmente.",
+      "order": "Arraste para definir a prioridade quando Claude, Codex ou Antigravity tiver duas ou mais contas salvas. Você ainda pode trocar para contas pausadas manualmente.",
       "pending": "Conclua ou cancele o login atual primeiro.",
       "reapply": "Reaplicar conta",
       "refresh": "Atualizar uso do Claude e do Codex",
@@ -30758,6 +30770,10 @@
       "done": "Concluído"
     },
     "blocker": {
+      "chatWorking": "Um chat está trabalhando ou aguardando uma resposta",
+      "chatWorkingNamed": "Chats trabalhando ou aguardando uma resposta: {{names}}",
+      "chatUnverifiable": "O Orca não consegue verificar um chat agora",
+      "chatUnverifiableNamed": "O Orca não consegue verificar estes chats agora: {{names}}",
       "agentWorkingOne": "Um agente está trabalhando ou aguardando uma resposta",
       "agentWorkingMany": "{{n}} agentes estão trabalhando ou aguardando uma resposta",
       "processRunningOne": "Um terminal está executando um programa",
@@ -30774,6 +30790,7 @@
       "scrollbackTooLargeMany": "{{n}} terminais têm histórico de saída demais para serem movidos"
     },
     "blockerHint": {
+      "chatWorking": "Deixe-o terminar ou pare-o no chat e verifique novamente.",
       "agentWorking": "Deixe-o terminar, ou pare-o no terminal dele, e verifique novamente.",
       "processRunning": "Pare o programa (por exemplo, um servidor de desenvolvimento ou editor) e verifique novamente.",
       "agentNotResumable": "Saia do agente no terminal dele e verifique novamente.",
@@ -30797,6 +30814,8 @@
       "title": "Recarregue para concluir a movimentação"
     },
     "orchestrator": {
+      "chatNotOpened": "O Orca não conseguiu abrir esse chat. Verifique novamente para atualizar.",
+      "showChat": "Mostrar chat",
       "showTerminal": "Mostrar terminal",
       "moveAgain": "Mover novamente",
       "move": "Mover",
@@ -34862,7 +34881,6 @@
       "hideBotWorkspaces": "Ocultar espaços de trabalho do bot",
       "hideBotWorkspacesAria": "Listar os espaços de trabalho de um bot, criados ou assumidos por ele, apenas sob o bot, e não no projeto deles",
       "madeBy": "Criado por {{name}}",
-      "botHeader": "Bot",
       "moveToProject": "Mover para o projeto",
       "heading": "Espaços de trabalho · {{total}}"
     },
@@ -35768,6 +35786,7 @@
     "warning": "Somente para agentes e terminais. Controle de código-fonte, worktrees e branches ficam na entrada do Windows. Edições feitas pelo Windows aparecem ao atualizar. A busca e a abertura rápida podem ficar lentas ou expirar em pastas grandes. O Git que os agentes executam lá por conta própria pode relatar falsas alterações de fim de linha e ficar lento."
   },
   "wslDriveUnc": {
+    "chatsBusy": "Alguns chats deste projeto estão trabalhando. Deixe-os terminar ou pare-os e tente novamente.",
     "label": "Localização",
     "description": "Orca abre este projeto através da WSL. Em vez disso, abra-o em {{drivePath}}: o Git é executado no Windows, que é muito mais rápido aqui, e os terminais e agentes permanecem na {{distro}}.",
     "convert": "Abrir em {{drivePath}}",
