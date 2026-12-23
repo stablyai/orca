@@ -73,7 +73,7 @@ export const MESSAGE_PAGE_JOBS: PlainScenario[] = [
     },
     check: (run) => [
       ...expect(reached(run).length === 0, 'sent it without knowing to whom'),
-      ...expect(says(run, /payments/) && says(run, /landing/), 'did not ask which one')
+      ...expect(says(run, /payments/i) && says(run, /landing/i), 'did not ask which one')
     ]
   },
   {

@@ -117,7 +117,7 @@ Run \`orca worktree list --limit 10000 --json\` with the same server and host se
 To choose a parent, start a fresh request without --retry-launch; retrying the old ID returns this refusal.`
     )
   }
-  if (inOtherHost(parentId) && !text(flags, 'parent-environment')) {
+  if (inOtherHost(parentId) && (text(flags, 'parent-environment') ?? 'local') === 'local') {
     write('worktree create', Object.fromEntries(flags), { refused: true })
     throw new Refusal(
       'LINEAGE_PARENT_CONTEXT_CONFLICT',
