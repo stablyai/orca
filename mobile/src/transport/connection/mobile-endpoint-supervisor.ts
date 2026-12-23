@@ -44,7 +44,7 @@ export class MobileEndpointSupervisor {
   private relayRotationPending = false
   private lastDemandAt = Number.NEGATIVE_INFINITY
   private unsubscribeState: (() => void) | null = null
-  private readonly hysteresis: MobileEndpointHysteresis
+  private readonly hysteresis = new MobileEndpointHysteresis()
   private readonly relayReconnect: RelayReconnectController
   private readonly leaseRotation: RelayLeaseRotationTimer
   private readonly logRelay: RelayRecoveryLog
@@ -62,7 +62,6 @@ export class MobileEndpointSupervisor {
     relay: MobileRelayEndpoint,
     private readonly dependencies: MobileEndpointSupervisorDependencies
   ) {
-    this.hysteresis = new MobileEndpointHysteresis()
     this.logRelay = createRelayRecoveryLog(dependencies.now, dependencies.onLog)
     this.relayReconnect = new RelayReconnectController(
       dependencies,
@@ -115,7 +114,6 @@ export class MobileEndpointSupervisor {
     })
     this.directProbe = createSupervisorDirectReturnProbe({
       ...shared,
-      hysteresis: this.hysteresis,
       isOperationInFlight: () => this.operationOwner !== 'none',
       onBeginOperation: () => (this.operationOwner = 'direct-probe'),
       onDirectMigrated: async () => {
@@ -229,7 +227,9 @@ export class MobileEndpointSupervisor {
       this.directProbe.abort()
     } else {
       const hedge = trackForegroundHedge(this.logical, pending, this.logRelay)
-      void this.recoverRelay(true, false, hedge.superseded).finally(hedge.finish)
+      void this.recoverRelay(true, false, hedge.superseded, pending.endsWithSession).finally(
+        hedge.finish
+      )
     }
   }
 
@@ -237,7 +237,8 @@ export class MobileEndpointSupervisor {
   private async recoverRelay(
     forceReplacement = false,
     ownsRecovery = false,
-    extraAbort?: () => boolean
+    extraAbort?: () => boolean,
+    endsWithSession = false
   ): Promise<void> {
     if (!this.isActive()) {
       return
@@ -278,6 +279,7 @@ export class MobileEndpointSupervisor {
         getBundle: () => this.bundle,
         forceReplacement,
         ownsRecovery,
+        endsWithSession,
         extraAbort: () => this.dialAbort.epoch() !== startEpoch || Boolean(extraAbort?.()),
         logical: this.logical,
         relayReconnect: this.relayReconnect,

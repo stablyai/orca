@@ -30,6 +30,11 @@ export class RelayRecoveryFailureCount {
     this.sessionSinceHostOffline = true
   }
 
+  /** After a long background the computer may be long off, so its last session earns no early redial. */
+  forgetSession(): void {
+    this.sessionSinceHostOffline = false
+  }
+
   current(): number {
     return this.count
   }

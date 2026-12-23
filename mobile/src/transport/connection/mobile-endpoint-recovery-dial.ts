@@ -104,6 +104,7 @@ export async function executeRelayRecoveryDial(args: {
   getBundle: () => MobileRelayCredentialBundle | null
   forceReplacement: boolean
   ownsRecovery: boolean
+  endsWithSession: boolean
   extraAbort?: () => boolean
   logical: StableLogicalRpcClient
   relayReconnect: RelayReconnectController
@@ -151,7 +152,11 @@ export async function executeRelayRecoveryDial(args: {
   }
   args.logical.setRecoveryPath('relay', args.relayReconnect.failureCount.current())
   args.relayReconnect.failureCount.handoffs.beginDial()
-  const dialed = await args.sessionEstablisher.dialEligible(selection.credentials, args.extraAbort)
+  const dialed = await args.sessionEstablisher.dialEligible(
+    selection.credentials,
+    args.extraAbort,
+    args.endsWithSession
+  )
   if (dialed.outcome === 'established') {
     return {
       clearPendingReplace: true,

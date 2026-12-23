@@ -94,12 +94,11 @@ export function createDialAbortController(): {
 
 export function isForegroundHedgeSuperseded(
   logical: StableLogicalRpcClient,
-  { inboundBefore, resumeGeneration, endsWithSession }: RelayHedge
+  { inboundBefore, resumeGeneration }: RelayHedge
 ): boolean {
   const latestInbound = logical.getLastInboundAt?.()
   return (
     logical.getGeneration() !== resumeGeneration ||
-    (endsWithSession && logical.getState() !== 'connected') ||
     (logical.getActivePath() === 'relay' &&
       logical.getState() === 'connected' &&
       latestInbound != null &&
