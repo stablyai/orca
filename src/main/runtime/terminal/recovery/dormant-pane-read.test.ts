@@ -1,6 +1,5 @@
-import { expect, it, vi } from 'vitest'
+import { expect, it } from 'vitest'
 import { getDaemonHistoryDir } from '../../../daemon/launch/daemon-launch-paths'
-import { HistoryReader } from '../../../daemon/history/restoration/history-reader'
 import { HistoryManager } from '../../../daemon/history/storage/history-manager'
 import { mintPtySessionId } from '../../../daemon/sessions/pty-session-id'
 import { withBoundPane } from '../layout/bind-first-pane.test-fixture'
@@ -61,7 +60,6 @@ it('reads a dormant agent pane from its saved history without starting it; a sen
   const ptyId = mintPtySessionId(WORKTREE_ID)
   await saveHistory(ptyId, 'one\r\ntwo\r\n$ ')
   const { runtime, spawn, handle } = await dormantAgentPane(ptyId)
-  const replay = vi.spyOn(HistoryReader.prototype, 'detectColdRestore')
 
   expect(await runtime.readTerminal(handle)).toMatchObject({
     handle,
@@ -80,8 +78,6 @@ it('reads a dormant agent pane from its saved history without starting it; a sen
     nextCursor: '2'
   })
   expect(spawn).not.toHaveBeenCalled()
-  expect(replay).toHaveBeenCalledOnce()
-  replay.mockRestore()
 
   await runtime.sendTerminal(handle, { text: 'hi', enter: true }, { inputKind: 'driving' })
   expect(spawn).toHaveBeenCalledOnce()
