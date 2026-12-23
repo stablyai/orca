@@ -96,7 +96,11 @@ function scrollOptions(scrollElement: HTMLDivElement | null) {
   }
 }
 
-function useRowRange(activeIndex: number, stickyIndexes: readonly number[]) {
+function useRowRange(
+  activeIndex: number,
+  stickyIndexes: readonly number[],
+  forcedIndexes: readonly number[]
+) {
   // Written by rangeExtractor during measurement, read by the same render's row loop.
   const pinnedIndexRef = useRef(-1)
   const rangeExtractor = useCallback(
@@ -106,6 +110,8 @@ function useRowRange(activeIndex: number, stickyIndexes: readonly number[]) {
       if (activeIndex >= 0) {
         extra.push(activeIndex)
       }
+      // Forced rows render outside the window without scrolling: a focused row the window would drop.
+      extra.push(...forcedIndexes)
       let pinned = -1
       for (const index of stickyIndexes) {
         if (index > range.startIndex) {
@@ -122,10 +128,27 @@ function useRowRange(activeIndex: number, stickyIndexes: readonly number[]) {
       }
       return [...new Set([...indexes, ...extra])].sort((a, b) => a - b)
     },
-    [activeIndex, stickyIndexes]
+    [activeIndex, stickyIndexes, forcedIndexes]
   )
 
   return { rangeExtractor, pinnedIndexRef }
+}
+
+function indexesOfKeys<TRow>(
+  rows: readonly TRow[],
+  getRowKey: (row: TRow) => string,
+  keys: ReadonlySet<string> | undefined
+): number[] {
+  if (!keys || keys.size === 0) {
+    return []
+  }
+  const indexes: number[] = []
+  rows.forEach((row, index) => {
+    if (keys.has(getRowKey(row))) {
+      indexes.push(index)
+    }
+  })
+  return indexes
 }
 
 function RowContent<TRow>({
@@ -152,6 +175,7 @@ export function VirtualizedList<TRow>({
   minimumRows = VIRTUALIZED_LIST_MIN_ROWS,
   announceListPosition = false,
   hasUnloadedRows,
+  forceMountedRowKeys,
   stickyRowKeys,
   stickyRowHeightPx = 0,
   scrollPaddingStart = 0,
@@ -174,6 +198,8 @@ export function VirtualizedList<TRow>({
   announceListPosition?: boolean
   // Paged callers cannot announce loaded count as total; ARIA represents unknown totals as -1.
   hasUnloadedRows?: boolean
+  // Rows kept mounted outside the window without scrolling to them, e.g. a focused row a remount would drop.
+  forceMountedRowKeys?: ReadonlySet<string>
   // Group headings that pin to the scroller top; the windowed path keeps the current one mounted in flow.
   stickyRowKeys?: ReadonlySet<string>
   // Height a pinned heading covers, so revealing a row never parks it underneath.
@@ -193,20 +219,16 @@ export function VirtualizedList<TRow>({
       activeRowKey === undefined ? -1 : rows.findIndex((row) => getRowKey(row) === activeRowKey),
     [activeRowKey, getRowKey, rows]
   )
-  const stickyIndexes = useMemo(() => {
-    if (!stickyRowKeys || stickyRowKeys.size === 0) {
-      return []
-    }
-    const indexes: number[] = []
-    rows.forEach((row, index) => {
-      if (stickyRowKeys.has(getRowKey(row))) {
-        indexes.push(index)
-      }
-    })
-    return indexes
-  }, [getRowKey, rows, stickyRowKeys])
+  const stickyIndexes = useMemo(
+    () => indexesOfKeys(rows, getRowKey, stickyRowKeys),
+    [getRowKey, rows, stickyRowKeys]
+  )
+  const forcedIndexes = useMemo(
+    () => indexesOfKeys(rows, getRowKey, forceMountedRowKeys),
+    [getRowKey, rows, forceMountedRowKeys]
+  )
 
-  const { rangeExtractor, pinnedIndexRef } = useRowRange(activeIndex, stickyIndexes)
+  const { rangeExtractor, pinnedIndexRef } = useRowRange(activeIndex, stickyIndexes, forcedIndexes)
   const scrollMargin = useScrollMargin(containerRef, scrollElement, virtualize)
   const measurementOptions = useRowMeasurements(rows, getRowKey, estimateRowHeightPx)
   const virtualizer = useVirtualizer({

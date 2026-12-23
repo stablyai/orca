@@ -1,7 +1,7 @@
 // The inbox toolbar, after Slack's: a select checkbox with All / None / Read / Unread, Unreads toggle,
 // status filter menu, and expandable inline search. With rows picked it becomes the bulk bar: Mark read, Mark unread, Clear.
 import React, { useEffect, useRef, useState } from 'react'
-import { Check, ChevronDown, ListFilter, MessageSquareDot, Search, X } from 'lucide-react'
+import { Bot, Check, ChevronDown, ListFilter, MessageSquareDot, Search, X } from 'lucide-react'
 import { MarkUnreadIcon } from '@/components/icons/MarkUnreadIcon'
 import { Button } from '@/components/ui/button'
 import { ButtonGroup } from '@/components/ui/button-group'
@@ -32,6 +32,8 @@ export function ActivityInboxToolbar({
   pickedHasClearable,
   unreadsOnly,
   onUnreadsOnlyChange,
+  groupByBot = false,
+  onGroupByBotChange,
   statusFilter = 'all',
   onStatusFilterChange,
   searchQuery = '',
@@ -49,6 +51,8 @@ export function ActivityInboxToolbar({
   pickedHasClearable: boolean
   unreadsOnly: boolean
   onUnreadsOnlyChange: (on: boolean) => void
+  groupByBot?: boolean
+  onGroupByBotChange?: (on: boolean) => void
   statusFilter?: ActivityInboxStatusFilter
   onStatusFilterChange?: (filter: ActivityInboxStatusFilter) => void
   searchQuery?: string
@@ -215,6 +219,21 @@ export function ActivityInboxToolbar({
                 </TooltipContent>
               ) : null}
             </Tooltip>
+
+            {onGroupByBotChange ? (
+              <Toggle
+                variant="chip-filter"
+                size="toolbar-compact"
+                pressed={groupByBot}
+                onPressedChange={onGroupByBotChange}
+                aria-label={t('activityInbox.groupByBot', 'Group by bot')}
+              >
+                <Bot className="size-3" />
+                <span className="@max-[232px]:sr-only">
+                  {t('activityInbox.groupByBot', 'Group by bot')}
+                </span>
+              </Toggle>
+            ) : null}
 
             {onStatusFilterChange ? (
               <DropdownMenu>

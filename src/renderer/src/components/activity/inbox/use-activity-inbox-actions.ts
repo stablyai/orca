@@ -28,8 +28,8 @@ type ThreadActions = {
 }
 
 type Inputs = {
-  /** What the list shows now (Unreads applied); picks and keys act on these. */
-  shownEntries: readonly ActivityInboxEntry[]
+  /** Rows the list displays now (filters applied, collapsed groups hidden); picks and keys act on these. */
+  displayedEntries: readonly ActivityInboxEntry[]
   itemsByBot: BotItemsByBot
   unreadItemRows: readonly ItemEntry[]
   threadActions: ThreadActions
@@ -94,7 +94,7 @@ export function useActivityInboxActions(inputs: Inputs) {
   }, [])
 
   const byKey = (key: string): ActivityInboxEntry | undefined =>
-    ref.current.shownEntries.find((entry) => entry.key === key)
+    ref.current.displayedEntries.find((entry) => entry.key === key)
 
   // Opening a row marks only that row read: an agent through its acknowledgement, a bot item through its own mark.
   const openEntry = useCallback(
@@ -129,7 +129,7 @@ export function useActivityInboxActions(inputs: Inputs) {
 
   const pickedEntries = (): ActivityInboxEntry[] => {
     const picked = ref.current.selection.keys()
-    return ref.current.shownEntries.filter((entry) => picked.has(entry.key))
+    return ref.current.displayedEntries.filter((entry) => picked.has(entry.key))
   }
 
   const bulk = useCallback(
@@ -148,8 +148,8 @@ export function useActivityInboxActions(inputs: Inputs) {
   )
 
   const pickPreset = useCallback((preset: ActivityInboxPickPreset) => {
-    const { selection, shownEntries } = ref.current
-    const pickable = shownEntries.filter(isActivityInboxEntryNews)
+    const { selection, displayedEntries } = ref.current
+    const pickable = displayedEntries.filter(isActivityInboxEntryNews)
     if (preset === 'none') {
       selection.clear()
       return
@@ -164,8 +164,8 @@ export function useActivityInboxActions(inputs: Inputs) {
   }, [])
 
   const pickAll = useCallback(() => {
-    const { selection, shownEntries } = ref.current
-    const pickable = shownEntries.filter(isActivityInboxEntryNews)
+    const { selection, displayedEntries } = ref.current
+    const pickable = displayedEntries.filter(isActivityInboxEntryNews)
     if (pickable.length > 0 && pickable.every((entry) => selection.keys().has(entry.key))) {
       selection.clear()
     } else {
