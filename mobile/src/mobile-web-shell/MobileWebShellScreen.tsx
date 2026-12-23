@@ -36,7 +36,7 @@ import { usePageLocationOnFold } from './page-geometry/page-location-on-fold'
 import { stripOpenIntentParam, usePageOpenTarget } from './routing/page-open-target'
 import { useMobileWebShellSession } from './session/use-mobile-web-shell-session'
 import { useShellBanner } from './session/use-shell-update-check'
-import { useShellPageStorageRefresh } from './page-storage/use-shell-page-storage-refresh'
+import { useShellPageStorageAndSideRelease } from './page-storage/use-shell-page-storage-refresh'
 import { usePageHostSnapshot } from './host-gates/use-page-host-snapshot'
 import { useReportedHostAreaServing } from './host-gates/host-area-serving'
 import { isHostRouteOf } from './routing/page-route-policy'
@@ -59,10 +59,7 @@ import {
   useReportedShellOverlayLoad,
   type ShellOverlayLoad
 } from './presentation/shell-overlay-load'
-import {
-  pageSafeAreaInsets,
-  usePublishedSafeAreaInsets
-} from './page-geometry/page-safe-area-insets'
+import { pageSafeAreaInsets, usePublishedPageInsets } from './page-geometry/page-safe-area-insets'
 import { usePageFoldDivision, usePublishedFoldDivision } from './page-geometry/page-fold-division'
 import { usePublishedShellKeyRail, useShellKeyRail } from './terminal-controls/use-shell-key-rail'
 import { hostProfileUnreadableLine, pageFaultSummary } from './diagnostics/shell-lifecycle-log'
@@ -326,12 +323,10 @@ export function MobileWebShellScreen({
   })
 
   // paneKey changes keep the session mounted; the host deduplicates routes and preserves in-flight frames.
-  useShellPageStorageRefresh(refreshStorage, bridge.publishStorage)
+  useShellPageStorageAndSideRelease(refreshStorage, bridge.publishStorage, overlay, routeGrants)
   useEffect(() => bridge.publishRoute(pageRoute), [bridge.publishRoute, pageRoute])
 
-  usePublishedSafeAreaInsets(bridge.publishSafeAreaInsets, pageInsets)
-  const publishKeyboardInset = bridge.publishKeyboardInset
-  useEffect(() => publishKeyboardInset(keyboardInset), [publishKeyboardInset, keyboardInset])
+  usePublishedPageInsets(bridge, pageInsets, keyboardInset)
   usePublishedFoldDivision(bridge.publishFoldDivision, pageFold.division)
   usePublishedShellKeyRail(keyRail.keys, bridge, keyRail.inputOwner, keyRail.toolbar)
 

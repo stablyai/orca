@@ -18,8 +18,8 @@ import {
 } from './transcript/viewport/mobile-native-chat-disclosure-store'
 import { type NativeScrollEvent, type NativeSyntheticEvent, View } from 'react-native'
 import { MobileNativeChatSendErrorBanner } from './status/MobileNativeChatSendErrorBanner'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
+import { useChatBottomFit } from './composer/use-chat-bottom-fit'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { MobileNativeChatInputLockStatus } from './composer/field/MobileNativeChatInputLockStatus'
 import { stylesSheet } from './mobile-native-chat-view-styles'
@@ -43,6 +43,7 @@ import {
   useMobileWorkerApprovalReceiptPlacement
 } from './transcript/messages/MobileNativeChatWorkerApprovalReceipts'
 import type { MobileNativeChatMicProps } from './composer/dictation/MobileNativeChatComposerMic'
+import { DuoRailComposerTop } from '../duo-rail-jump-controls'
 import {
   NO_COMPOSER_TRAY,
   type ComposerTrayProps
@@ -154,8 +155,7 @@ export function MobileNativeChatView({
 }: Props): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const insets = useSafeAreaInsets()
-  const bottomPad = keyboardInset > 0 ? keyboardInset + insets.bottom : insets.bottom
+  const { bottomPad, composerFit, transcriptInset } = useChatBottomFit(keyboardInset)
   const rootStyle = [styles.root, { paddingBottom: bottomPad }]
   const { fontScale, pinchGesture } = useMobileNativeChatPinchGesture()
   const { font, lineSpacing } = useNativeChatTextSettings()
@@ -271,6 +271,7 @@ export function MobileNativeChatView({
     actionablePromptIds
   })
 
+  const composerHidden = promptOwnsInput || offlineQueue.composerHidden
   const { list } = useMobileBotUpdateList(turns, renderItem, disclosures, {
     workerReceipts,
     workerDock,
@@ -338,12 +339,14 @@ export function MobileNativeChatView({
         {...{ questionAttachTo, onAnswerInTerminal, notice }}
         collapsedPrompt={collapsed}
       />
-      <View style={promptOwnsInput || offlineQueue.composerHidden ? styles.hidden : undefined}>
+      <DuoRailComposerTop keyboardInset={keyboardInset} hidden={composerHidden}>
         <MobileNativeChatDraftComposer
-          draftScopeKey={composerScopeKey}
+          {...composerFit}
+          {...{ draftScopeKey: composerScopeKey, draftKey, sendSurfaceId }}
           structured={structuredActivityUi ? structured : null}
-          {...{ draftKey, sendSurfaceId, readOnly: member }}
-          {...{ onChangeText: onComposerTextChange, onSend: handleSend }}
+          readOnly={member}
+          onChangeText={onComposerTextChange}
+          onSend={handleSend}
           {...{ getSendCompletionGeneration, getComposerEditGeneration, inputRef, sendFollowUp }}
           steerHead={tray.steerHead}
           {...{ agent, sessionOptions, contextUsage }}
@@ -357,7 +360,7 @@ export function MobileNativeChatView({
           {...{ filePaths, onNeedFiles, fileReference, skillDiscovery, onNeedSkills }}
           stop={canStop ? { onStop, held: turnIndicator?.stopRequestInFlight === true } : null}
         />
-      </View>
+      </DuoRailComposerTop>
     </>
   )
 
@@ -365,16 +368,14 @@ export function MobileNativeChatView({
     return <View style={rootStyle}>{emptyStateView}</View>
   }
 
+  const loadingTitle = t('session.nativeChatView.loading', 'Loading conversation…')
   const body =
     status === 'loading' && messages.length === 0 ? (
-      <MobileStateView
-        loading
-        title={t('session.nativeChatView.loading', 'Loading conversation…')}
-      />
+      <MobileStateView loading title={loadingTitle} />
     ) : firstScreen ? (
       <MobileBotFirstScreen firstScreen={firstScreen} />
     ) : (
-      <View style={styles.listWrap}>
+      <View style={[styles.listWrap, transcriptInset]}>
         <MobileNativeChatDisclosureContext.Provider value={disclosures}>
           <MobileBotCardSendContext.Provider value={sendFromCard}>
             <MobileMarkdownBotCardContext.Provider value={drawReplyCard}>
