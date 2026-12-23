@@ -4,10 +4,10 @@ import type { JournalSqlScope } from './journal-sql-scope'
 const PAGE = 128
 type StatusInput = { input: AgentJournalSubmission; ordinal: number }
 
-export function journalDomainSubmission(scope: JournalSqlScope, id: string) {
+export function journalDomainSubmission(scope: JournalSqlScope, id: string, only?: 'personal') {
   const row = scope.db
     .prepare(`SELECT payload_json FROM journal_submission_attempts
-    WHERE session_id=? AND epoch=? AND message_id=? AND current=1`)
+    WHERE session_id=? AND epoch=? AND message_id=? AND current=1 ${only === 'personal' ? 'AND admitted_personal=1' : ''}`)
     .get(...scope.prefix, id)
   return row ? scope.decode<AgentJournalSubmission>(scope.examined(row).payload_json) : undefined
 }
@@ -68,9 +68,9 @@ function* recoverableInputs(scope: JournalSqlScope): Generator<StatusInput> {
   for (;;) {
     const rows = scope.db
       .prepare(`SELECT message_id,ordinal FROM journal_submission_attempts
-      INDEXED BY journal_submission_recovery WHERE session_id=? AND epoch=? AND current=1
+      INDEXED BY journal_submission_recovery WHERE session_id=+? AND epoch=+? AND current=1
       AND (dispatch_state='pending' OR (dispatch_state='unknown' AND recovered=0))
-      AND (ordinal,message_id)>(?,?) ORDER BY ordinal,message_id LIMIT ?`)
+      AND (ordinal,message_id)>(?,?) ORDER BY ordinal,message_id LIMIT +?`)
       .all(...scope.prefix, ordinal, id, PAGE)
     for (const row of rows) {
       scope.examined(row)
@@ -124,14 +124,14 @@ export function journalDomainStatusInputs(scope: JournalSqlScope) {
       scope,
       `SELECT payload_json,ordinal FROM journal_submission_attempts
     INDEXED BY journal_submission_status_accepted
-    WHERE session_id=? AND epoch=? AND current=1 AND dispatch_state='accepted'
+    WHERE session_id=+? AND epoch=+? AND current=1 AND dispatch_state='accepted'
     ORDER BY submitted_at DESC,ordinal DESC,message_id DESC LIMIT 1`
     ).get(...scope.prefix)
   )
   add(
     scope.db
       .prepare(`SELECT payload_json,ordinal FROM journal_submission_attempts
-    WHERE session_id=? AND epoch=? AND current=1 AND request_failure=1
+    WHERE session_id=+? AND epoch=+? AND current=1 AND request_failure=1
     ORDER BY accepted_sequence DESC,ordinal DESC,message_id DESC LIMIT 1`)
       .get(...scope.prefix)
   )
