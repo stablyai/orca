@@ -124,13 +124,8 @@ function SourceControlAgentActionEditor(
         }}
         onCloseAutoFocus={(event) => {
           const opener = openerRef.current
-          openerRef.current = null
           // A started agent may already own focus.
-          if (
-            !event.defaultPrevented &&
-            opener?.isConnected &&
-            document.activeElement === document.body
-          ) {
+          if (opener?.isConnected && document.activeElement === document.body) {
             event.preventDefault()
             opener.focus({ preventScroll: true })
           }

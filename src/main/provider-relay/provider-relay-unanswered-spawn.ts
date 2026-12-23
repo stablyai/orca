@@ -1,6 +1,7 @@
 import type { ProviderRelayChannel } from './provider-relay-channel'
 import {
   DaemonConnectionLostError,
+  DaemonRequestNotWrittenError,
   DaemonRequestTimeoutError,
   PROVIDER_RELAY_SPAWN_UNPROVEN
 } from '../daemon/protocol/daemon-errors'
@@ -111,7 +112,7 @@ function spawnMayHaveStarted(error: unknown): boolean {
     error instanceof DaemonRequestTimeoutError ||
     (error instanceof Error && error.message === PROVIDER_RELAY_SPAWN_UNPROVEN) ||
     // `request` throws this before sending anything when there is no socket.
-    (error instanceof DaemonConnectionLostError && error.message !== 'Not connected')
+    (error instanceof DaemonConnectionLostError && !(error instanceof DaemonRequestNotWrittenError))
   )
 }
 
@@ -131,6 +132,10 @@ export async function spawnSettlingUnanswered(
   if (preparedOn && instance !== preparedOn) {
     return { refused: 'unavailable' }
   }
+  const generation = channel.client.getAuthenticatedConnectionGeneration?.()
+  const sameStart = () =>
+    channel.client.getDaemonIdentity()?.launchNonce === instance &&
+    channel.client.getAuthenticatedConnectionGeneration?.() === generation
   const finish = beginProviderRelaySpawn(instance)
   try {
     const reply = await spawn()
@@ -138,13 +143,20 @@ export async function spawnSettlingUnanswered(
       retainProviderRelay(reply.daemonInstance ?? instance, reply.relayId)
     }
     finish(false)
+    if ('refused' in reply && reply.refused === 'unavailable') {
+      return sameStart() && reply.noSpawn === 'daemon-pre-spawn-refusal'
+        ? reply
+        : { refused: 'unavailable' }
+    }
     return reply
   } catch (error) {
     const unanswered = spawnMayHaveStarted(error)
     finish(unanswered)
     // A daemon's own refusal, or a request never sent, started nothing: the chat starts as before.
     if (!unanswered) {
-      return { refused: 'unavailable' }
+      return sameStart() && error instanceof DaemonRequestNotWrittenError
+        ? { refused: 'unavailable', noSpawn: 'no-control-socket' }
+        : { refused: 'unavailable' }
     }
     if (!recordSpawn) {
       const now = Date.now()

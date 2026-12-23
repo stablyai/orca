@@ -28,7 +28,10 @@ import {
 } from '../../orchestration/addressing/session-lineage/structured-session-lineage'
 import { readSessionParties } from '../../orchestration/addressing/session-party-reader'
 import { ensurePersistedStructuredAgentSessionHostUnlessRefused } from '../../agent-session/installation/structured-agent-session-host-refusal'
-import { createStructuredSessionReachContext } from '../../orchestration/mailbox/routing/structured-session-mail-address'
+import {
+  localSessionParty,
+  createStructuredSessionReachContext
+} from '../../orchestration/mailbox/routing/structured-session-mail-address'
 import {
   botChatForOpen,
   botChatMailReach,
@@ -70,7 +73,13 @@ const BOT_CHATS_METHOD = defineMethod({
       : (caller ?? (params.botId ? params.callerSessionId : undefined))
     return {
       bot: bot.name,
-      chats: await readBotChats(runtime, bot, asking ?? null, params.all ?? false)
+      chats: await readBotChats(
+        runtime,
+        bot,
+        asking ?? null,
+        params.all ?? false,
+        params.excludeWorkers ? 'chats' : 'sessions'
+      )
     }
   }
 })
@@ -144,14 +153,16 @@ export function readBotChatsNow(
   runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb' | 'lookAround'>,
   bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares'>,
   callerSessionId: string | null,
-  all = false
+  all = false,
+  view: 'chats' | 'sessions' = 'chats'
 ): BotChatRow[] {
   const rows = listBotChats(
     readAgentSessionRecordStore(),
     runtime.getOrchestrationDb(),
     bot,
     callerSessionId,
-    runtime.lookAround
+    runtime.lookAround,
+    view
   )
   return all ? rows : rows.filter((row) => !row.closed)
 }
@@ -164,13 +175,14 @@ export async function readBotChats(
   >,
   bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares'>,
   callerSessionId: string | null,
-  all = false
+  all = false,
+  view: 'chats' | 'sessions' = 'chats'
 ): Promise<BotChatRow[]> {
   // The records live in the chat host, which opens lazily only when a persisted store exists.
   await ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
     runtime.ensureStructuredAgentSessionHost()
   ).catch(() => undefined)
-  return readBotChatsNow(runtime, bot, callerSessionId, all)
+  return readBotChatsNow(runtime, bot, callerSessionId, all, view)
 }
 
 /** Bind a wait to the stable chat address even when its caller is a /clear successor. */
@@ -257,7 +269,8 @@ export function listBotChats(
   bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares'>,
   callerSessionId: string | null,
   /** Look around and Tidy-up run as conversations in the bot's home, but are never chats. */
-  backgroundRuns: BotBackgroundRuns
+  backgroundRuns: BotBackgroundRuns,
+  view: 'chats' | 'sessions' = 'chats'
 ): BotChatRow[] {
   if (!store) {
     return []
@@ -287,6 +300,13 @@ export function listBotChats(
   )
   const context = { ...createStructuredSessionReachContext(store, parties), running }
   return rows
+    .filter(({ sessionId }) => {
+      if (view === 'sessions') {
+        return true
+      }
+      const party = localSessionParty(running(sessionId), parties, store)
+      return party === undefined || party?.terminalHandle === null
+    })
     .map(({ row, sessionId }): BotChatRow => {
       const recipient = { sessionId, address: formatOrcaSessionAddress(sessionId) }
       // The delivery check itself, so a picker lists exactly the chats mail would reach.

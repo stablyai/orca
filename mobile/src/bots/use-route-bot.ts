@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query'
 import type { BotOthersWork } from '../../../src/shared/bots/bot-others-work'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AppState } from 'react-native'
@@ -65,6 +66,7 @@ export function useRouteBot({
   /** The store key for the route's execution host (`hostBotsKey`). */
   hostKey: string
 }): RouteBot | null {
+  const queryClient = useQueryClient()
   const entry = useHostBotsEntry(enabled ? hostKey : null)
   const bot =
     entry?.bots.find(
@@ -197,7 +199,10 @@ export function useRouteBot({
     }
   }, [ready, client, worktreeId, hostKey, scope])
 
-  const applyBot = useCallback((next: SheetBot) => publishHostBot(hostKey, next), [hostKey])
+  const applyBot = useCallback(
+    (next: SheetBot) => publishHostBot(hostKey, next, queryClient),
+    [hostKey, queryClient]
+  )
   const refresh = useCallback(() => readRef.current(), [])
 
   if (!enabled || !bot) {
