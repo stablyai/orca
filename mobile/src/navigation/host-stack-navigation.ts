@@ -1,11 +1,13 @@
 import { BRIDGE_MAX_ROUTE_PARAM_CHARS } from '../mobile-web-shell/bridge/protocol/bridge-caps'
 import { BRIDGE_OPEN_ROUTE_PARAM } from '../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
-import { focusedIndex } from '../mobile-web-shell/routing/native-stack-return'
 import {
+  focusedHostRoute,
+  focusedRouteOf,
   hostParamMatches,
   inPlaceParams,
   isSameScreen,
   sessionUpdateParams
+} from './host-stack-route-match'
 } from './host-stack-route-match'
 
 export type HostStackNavigationState = Readonly<{
@@ -88,6 +90,8 @@ export type PendingHostStackNavigation = Readonly<{
 export const HOST_SESSION_ROUTE = '[hostId]/session/[worktreeId]'
 export const HOST_GROUP_ROUTE = '[hostId]/group/[groupId]'
 const HOST_INDEX_ROUTE = '[hostId]/index'
+// A push commits within frames, network aside; one still unseen by then was dropped and must not hold the host's next open.
+export const HOST_PUSH_COMMIT_WAIT_MS = 10_000
 
 // A session opened in its host list's place (Home's agent and bot rows), so Back leaves the host instead of showing the list.
 export const STANDALONE_SESSION_PARAM = 'standalone'
@@ -139,26 +143,6 @@ function sessionOpenHref(target: HostStackRouteTarget): string | null {
     .join('&')
   const href = `/h/${encodeURIComponent(hostId)}/session/${encodeURIComponent(worktreeId)}${search === '' ? '' : `?${search}`}`
   return href.length <= BRIDGE_MAX_ROUTE_PARAM_CHARS ? href : null
-}
-
-function focusedRouteOf(state: HostStackNavigationState): HostStackNavigationRoute | undefined {
-  return state.routes[focusedIndex(state)]
-}
-
-// Find the focused h route through Expo’s internal root navigator as well as callers already inside the root stack.
-function focusedHostRoute(state: HostStackNavigationState): HostStackNavigationRoute | null {
-  let current: HostStackNavigationState | undefined = state
-  while (current) {
-    const route = focusedRouteOf(current)
-    if (!route) {
-      return null
-    }
-    if (route.name === 'h') {
-      return route
-    }
-    current = route.state
-  }
-  return null
 }
 
 function mountedHostStack(
@@ -268,6 +252,7 @@ function openWhenHostStackCommits(
   const dispose = () => {
     if (active) {
       active = false
+      clearTimeout(unseenTimer)
       unsubscribe()
     }
   }
@@ -284,6 +269,8 @@ function openWhenHostStackCommits(
       return
     }
     hostRouteSeen = true
+    // The host's screen may wait on its connection now; that wait is the open's to keep.
+    clearTimeout(unseenTimer)
     const hostStack = mountedHostStack(hostContainer, hostId)
     if (!hostStack) {
       // Root state that omits the mounted child stack: let Expo Router resolve the target instead.
@@ -308,6 +295,7 @@ function openWhenHostStackCommits(
       })
     }
   }
+  const unseenTimer = setTimeout(dispose, HOST_PUSH_COMMIT_WAIT_MS)
 
   try {
     unsubscribe = navigation.addListener('state', onState)

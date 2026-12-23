@@ -3,9 +3,11 @@ import {
   parseExecutionHostId
 } from '../../../src/shared/execution-host/execution-host'
 import { replaceBotRequest } from '../session/session-pane-intent'
+import { focusedIndex } from '../mobile-web-shell/routing/native-stack-return'
 import {
   HOST_GROUP_ROUTE,
   type HostStackNavigationRoute,
+  type HostStackNavigationState,
   type HostStackRouteTarget
 } from './host-stack-navigation'
 import { firstParam, readWorkspaceRouteExecutionHost } from './route-param-reader'
@@ -23,6 +25,28 @@ export function hostParamMatches(param: unknown, expectedHostId: string): boolea
   } catch {
     return false
   }
+}
+
+export function focusedRouteOf(
+  state: HostStackNavigationState
+): HostStackNavigationRoute | undefined {
+  return state.routes[focusedIndex(state)]
+}
+
+// Find the focused h route through Expo’s internal root navigator as well as callers already inside the root stack.
+export function focusedHostRoute(state: HostStackNavigationState): HostStackNavigationRoute | null {
+  let current: HostStackNavigationState | undefined = state
+  while (current) {
+    const route = focusedRouteOf(current)
+    if (!route) {
+      return null
+    }
+    if (route.name === 'h') {
+      return route
+    }
+    current = route.state
+  }
+  return null
 }
 
 function routeParam(params: HostStackNavigationRoute['params'], name: string): unknown {
@@ -79,10 +103,11 @@ export function inPlaceParams(target: HostStackRouteTarget): Readonly<Record<str
     : target.params
 }
 
-// Params merge in place, so a main room's empty threadId leaves the thread on show.
-export function inPlaceParams(target: HostStackRouteTarget): Readonly<Record<string, string>> {
-  return target.name === HOST_GROUP_ROUTE
-    ? { threadId: '', ...target.params, [GROUP_ROOM_OPEN_PARAM]: String(++groupRoomOpens) }
-    : target.params
-}
+export function sessionUpdateParams(
+  focused: HostStackNavigationRoute,
+  target: HostStackRouteTarget
+) {
+  // A pane request names its whole item intent: without an item it ends an earlier one.
+  const params = target.params.paneKey ? { botItem: '', ...target.params } : target.params
+  return replaceBotRequest(routeParam(focused.params, 'expectedBotRuntimeId'), params)
 }
