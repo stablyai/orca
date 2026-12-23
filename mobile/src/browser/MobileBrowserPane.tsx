@@ -47,7 +47,8 @@ import type { MobileBrowserHostSupport } from './mobile-browser-host-support'
 import {
   failedNavigationOutcome,
   useResumedDrawnPage,
-  type BrowserNavigationOutcome
+  type BrowserNavigationOutcome,
+  type DrawnPageHandoff
 } from './use-resumed-drawn-page'
 import { useRouteRelaysCapability } from '../worktree/execution-hosts/workspace-server-context'
 import {
@@ -69,8 +70,8 @@ type MobileBrowserPaneProps = {
   // Offered when this phone can draw the page itself instead of streaming it.
   drawing?: MobileBrowserStreamedDrawing
   // The page the user left the phone-drawn tab on; the host page goes there, and onResumed clears it once the host knows.
-  resumeUrl?: string
-  onResumed?: () => void
+  handoff?: DrawnPageHandoff | null
+  onResumed?: (ended: DrawnPageHandoff) => void
 }
 
 const DEFAULT_ZOOM: BrowserZoomState = { scale: 1, offsetX: 0, offsetY: 0 }
@@ -87,7 +88,7 @@ export function MobileBrowserPane({
   bare,
   pageOverlay,
   drawing,
-  resumeUrl,
+  handoff = null,
   onResumed
 }: MobileBrowserPaneProps) {
   const windowDimensions = useWindowDimensions()
@@ -268,7 +269,7 @@ export function MobileBrowserPane({
     client,
     pageId: tab.browserPageId,
     hostUrl: tab.url,
-    resumeUrl,
+    handoff,
     onResumed,
     navigateTo
   })
@@ -280,9 +281,11 @@ export function MobileBrowserPane({
       return
     }
     // The user is going somewhere else, so a handoff still waiting for the host must not pull the page back.
-    onResumed?.()
+    if (handoff) {
+      onResumed?.(handoff)
+    }
     await navigateTo(url)
-  }, [addressValue, navigateTo, onResumed])
+  }, [addressValue, handoff, navigateTo, onResumed])
 
   const { setViewportSurfaceNode, cancelGesture, pageInput, sendDialogCommand } =
     useMobileBrowserInteractions({

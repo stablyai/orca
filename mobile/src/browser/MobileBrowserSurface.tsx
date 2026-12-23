@@ -19,6 +19,7 @@ import { MobileBrowserPane } from './MobileBrowserPane'
 import { MobileBrowserPlacedLocal } from './MobileBrowserPlacedLocal'
 import { MobileLocalBrowser } from './MobileLocalBrowser'
 import { useDrawnTabPage, useRelayHandoff, useRememberDrawnTabPage } from './use-drawn-tab-page'
+import { useDrawnPageHandoff } from './use-resumed-drawn-page'
 import {
   useCanRenderBrowserLocally,
   useMobileBrowserLocalTunnel
@@ -55,7 +56,7 @@ export function MobileBrowserSurface({ hostId, ...paneProps }: Props): React.JSX
   }
   const { page: resume, setPage: setResume, forget: forgetDrawnPage } = useDrawnTabPage(drawnTab)
   // The drawn tab's page when the tab switched to streaming; the streamed pane sends the host page there.
-  const [handoffUrl, setHandoffUrl] = useState<string | null>(null)
+  const { handoff, handOver, endHandoff } = useDrawnPageHandoff()
   // Host files, custom schemes and local addresses (which WebKit loads past the proxy) stay streamed.
   const drawable = isPhoneDrawableBrowserUrl(tab.url) && !isProxyBypassedBrowserUrl(tab.url)
   // An undrawable page streams with no drawing menu, and the menu holds the only way out of full screen.
@@ -68,7 +69,7 @@ export function MobileBrowserSurface({ hostId, ...paneProps }: Props): React.JSX
   const mode = drawable ? (picked ?? (localPossible ? drawing : null)) : 'stream'
   const drawn = localPossible && (mode === 'host' || mode === 'phone')
   useRememberDrawnTabPage(drawn, drawnTab, resume.url)
-  useRelayHandoff(drawn, drawnTab, resume.url, setHandoffUrl)
+  useRelayHandoff(drawn, drawnTab, resume.url, handOver)
   // The host serves one tunnel per connection, so it outlives the drawn tab moving in and out of full screen.
   const tunnel = useMobileBrowserLocalTunnel(client, hostId, worktreeId, mode === 'host')
   // The streamed pane and the drawn tab share the page's desktop or mobile layout.
@@ -77,7 +78,7 @@ export function MobileBrowserSurface({ hostId, ...paneProps }: Props): React.JSX
 
   const choose = (next: MobileBrowserDrawing): void => {
     if (next === 'stream' && mode !== 'stream') {
-      setHandoffUrl(resume.url)
+      handOver(resume.url)
       forgetDrawnPage()
     }
     if (next !== 'stream' && (picked ?? mode) === 'stream') {
@@ -94,7 +95,7 @@ export function MobileBrowserSurface({ hostId, ...paneProps }: Props): React.JSX
   const streamAt = (url: string): void => {
     forgetDrawnPage()
     setResume((current) => ({ ...current, url }))
-    setHandoffUrl(url)
+    handOver(url)
     setPicked('stream')
     setFullScreen(false)
   }
@@ -110,11 +111,11 @@ export function MobileBrowserSurface({ hostId, ...paneProps }: Props): React.JSX
   const onHostTunnelFailed = useCallback(
     (reason: string) => {
       forgetDrawnPage()
-      setHandoffUrl(drawnUrl)
+      handOver(drawnUrl)
       setPicked('stream')
       onToast(failureMessage(reason))
     },
-    [drawnUrl, forgetDrawnPage, onToast]
+    [drawnUrl, forgetDrawnPage, handOver, onToast]
   )
   const inFullScreen = (content: React.JSX.Element): React.JSX.Element =>
     fullScreen ? (
@@ -133,8 +134,8 @@ export function MobileBrowserSurface({ hostId, ...paneProps }: Props): React.JSX
         {...paneProps}
         bottomInset={fullScreen ? 0 : paneProps.bottomInset}
         drawing={drawable ? offer : undefined}
-        resumeUrl={handoffUrl ?? undefined}
-        onResumed={() => setHandoffUrl(null)}
+        handoff={handoff}
+        onResumed={endHandoff}
       />
     )
 
@@ -186,7 +187,7 @@ export function MobileBrowserSurface({ hostId, ...paneProps }: Props): React.JSX
         // Older shells also report the page when the view was only hidden.
         if (leftOn && ending !== 'hidden' && ending !== 'replaced') {
           setResume((current) => ({ ...current, url: leftOn }))
-          setHandoffUrl(leftOn)
+          handOver(leftOn)
         }
         setShellFullScreen(false)
         if (ending !== 'hidden') {
@@ -225,8 +226,8 @@ export function MobileBrowserSurface({ hostId, ...paneProps }: Props): React.JSX
   return (
     <MobileBrowserPane
       {...paneProps}
-      resumeUrl={handoffUrl ?? undefined}
-      onResumed={() => setHandoffUrl(null)}
+      handoff={handoff}
+      onResumed={endHandoff}
       drawing={
         openFullScreen && drawable
           ? {

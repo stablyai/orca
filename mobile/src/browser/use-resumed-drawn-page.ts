@@ -17,6 +17,43 @@ export function failedNavigationOutcome(error: unknown): BrowserNavigationOutcom
     : 'unsent'
 }
 
+/** One handoff of a phone-drawn page to the host. The surface owns it, because the streamed pane remounts around it. */
+export type DrawnPageHandoff = {
+  readonly url: string
+  progress: {
+    // The host's address when the handoff started. The host's page moving away from it ends the handoff.
+    from: string | null
+    // The request that is out, so a pane that remounts waits for it instead of sending another.
+    request: Promise<BrowserNavigationOutcome> | null
+    // Set at once, because the surface drops the handoff only on its next render.
+    over: boolean
+  }
+}
+
+/** The surface's current handoff. An answer ends only the handoff it belongs to, never a newer one. */
+export function useDrawnPageHandoff(): {
+  handoff: DrawnPageHandoff | null
+  handOver: (url: string | null) => void
+  endHandoff: (ended: DrawnPageHandoff) => void
+} {
+  const [handoff, setHandoff] = useState<DrawnPageHandoff | null>(null)
+  const handOver = useCallback(
+    (url: string | null) =>
+      setHandoff((current) => {
+        if (url === null || current?.url === url) {
+          return url === null ? null : current
+        }
+        return { url, progress: { from: null, request: null, over: false } }
+      }),
+    []
+  )
+  const endHandoff = useCallback(
+    (ended: DrawnPageHandoff) => setHandoff((current) => (current === ended ? null : current)),
+    []
+  )
+  return { handoff, handOver, endHandoff }
+}
+
 /**
  * Sends the host's page to where the user left the phone-drawn tab. The address is kept until the host has the request,
  * so a connection that drops during the handoff picks it up again when it returns. The host's page moving first ends it.
@@ -25,11 +62,11 @@ export function useResumedDrawnPage(args: {
   client: RpcClient | null
   pageId: string | null
   hostUrl: string
-  resumeUrl: string | undefined
-  onResumed: (() => void) | undefined
+  handoff: DrawnPageHandoff | null
+  onResumed: ((ended: DrawnPageHandoff) => void) | undefined
   navigateTo: (url: string) => Promise<BrowserNavigationOutcome>
 }): void {
-  const { client, pageId, hostUrl, resumeUrl } = args
+  const { client, pageId, hostUrl, handoff } = args
   const latest = useRef(args)
   useEffect(() => {
     latest.current = args
@@ -40,26 +77,18 @@ export function useResumedDrawnPage(args: {
   )
   const connected = useSyncExternalStore(subscribe, () => client?.getState() === 'connected')
 
-  const settledFrom = useRef<{ resumeUrl: string; hostUrl: string } | null>(null)
-  // Set at once, because the parent clears resumeUrl only on its next render.
-  const over = useRef(false)
   useEffect(() => {
-    if (!resumeUrl) {
-      settledFrom.current = null
-      over.current = false
+    if (!handoff) {
       return
     }
-    if (settledFrom.current?.resumeUrl !== resumeUrl) {
-      settledFrom.current = { resumeUrl, hostUrl }
-      over.current = false
+    const { url, progress } = handoff
+    progress.from ??= hostUrl
+    const hostMoved = hostUrl !== progress.from && !isBlankBrowserUrl(progress.from)
+    if (hostUrl === url || isBlankBrowserUrl(url) || hostMoved) {
+      progress.over = true
+      latest.current.onResumed?.(handoff)
     }
-    const from = settledFrom.current.hostUrl
-    const hostMoved = hostUrl !== from && !isBlankBrowserUrl(from)
-    if (hostUrl === resumeUrl || isBlankBrowserUrl(resumeUrl) || hostMoved) {
-      over.current = true
-      latest.current.onResumed?.()
-    }
-  }, [hostUrl, resumeUrl])
+  }, [handoff, hostUrl])
 
   // Counts connections, so a request that never left is sent once per connection instead of in a loop.
   const connection = useRef(0)
@@ -69,25 +98,33 @@ export function useResumedDrawnPage(args: {
     }
   }, [client, connected, pageId])
 
-  // One request at a time, and its answer counts even after the connection dropped: a request the host may have acted on
-  // must not go out again when the connection returns.
-  const inFlight = useRef(false)
+  // One request at a time, and its answer counts even after the connection dropped or the pane remounted: a request the
+  // host may have acted on must not go out again.
+  const waitingFor = useRef<DrawnPageHandoff | null>(null)
   const [settled, setSettled] = useState(0)
   useEffect(() => {
-    if (!resumeUrl || !connected || !pageId || inFlight.current || over.current) {
+    if (!handoff || !connected || !pageId || waitingFor.current || handoff.progress.over) {
       return
     }
-    inFlight.current = true
-    const sentOn = connection.current
-    void latest.current.navigateTo(resumeUrl).then((outcome) => {
-      inFlight.current = false
-      const now = latest.current
-      if (now.resumeUrl === resumeUrl && outcome === 'answered') {
-        now.onResumed?.()
-      } else if (now.resumeUrl !== resumeUrl || connection.current !== sentOn) {
+    const { url, progress } = handoff
+    // Null when an earlier pane sent it. If that request never left, this pane sends it.
+    const sentOn = progress.request ? null : connection.current
+    const request = progress.request ?? latest.current.navigateTo(url)
+    progress.request = request
+    waitingFor.current = handoff
+    void request.then((outcome) => {
+      waitingFor.current = null
+      if (progress.request === request) {
+        progress.request = null
+      }
+      if (outcome === 'answered') {
+        progress.over = true
+        latest.current.onResumed?.(handoff)
+      }
+      if (latest.current.handoff !== handoff || connection.current !== sentOn) {
         // Another address came in, or the connection returned, while this request was out.
         setSettled((count) => count + 1)
       }
     })
-  }, [client, connected, pageId, resumeUrl, settled])
+  }, [client, connected, handoff, pageId, settled])
 }
