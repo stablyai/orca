@@ -1,6 +1,7 @@
 import type { AgentHookEventPayload } from '../../../listener-event'
 import type { HookListenerState } from '../../../listener-state'
 import { readFirstString } from '../../../interactive-tool'
+import { hasAgentPresenceSession } from '../../../../agent-status/process/agent-process-presence'
 
 export type ClaudeClearSessionState = {
   pending?: string
@@ -34,10 +35,12 @@ function isMainClaudeHookEvent(source: string, hookPayload: Record<string, unkno
 const NOOP_CLEAR_CONTEXT: {
   markers: ClaudeContinuationMarkers
   observeEnd: () => void
+  consumeRejectedClear: () => void
   recordEmission: () => void
 } = {
   markers: {},
   observeEnd: () => {},
+  consumeRejectedClear: () => {},
   recordEmission: () => {}
 }
 
@@ -101,6 +104,17 @@ export function createClaudeClearSessionContext(args: {
         setClaudeClearSession(state, paneKey, { consumed: current.consumed })
       }
     },
+    consumeRejectedClear() {
+      if (isReplay || !markers.continuesOwnerSession) {
+        return
+      }
+      const current = state.claudeClearSessionByPaneKey.get(paneKey)
+      if (current?.pending !== undefined) {
+        setClaudeClearSession(state, paneKey, { consumed: current.consumed })
+      } else if (sessionId && markers.continuesFromSession !== undefined) {
+        setClaudeClearSession(state, paneKey, { consumed: markers.continuesFromSession })
+      }
+    },
     recordEmission() {
       if (isReplay || !sessionId) {
         return
@@ -113,8 +127,14 @@ export function createClaudeClearSessionContext(args: {
           setClaudeClearSession(state, paneKey, { consumed: markers.continuesFromSession })
         }
       } else if (eventName !== 'SessionEnd' && current) {
+        const owner = previousStatus?.agentPresence
+        const clearsOrphanedPending =
+          eventName === 'UserPromptSubmit' &&
+          current.pending !== undefined &&
+          !hasAgentPresenceSession(owner, current.pending) &&
+          hasAgentPresenceSession(owner, sessionId)
         const nextPending =
-          eventName === 'SessionStart' && current.pending === sessionId
+          clearsOrphanedPending || (eventName === 'SessionStart' && current.pending === sessionId)
             ? undefined
             : current.pending
         const nextConsumed = current.consumed === sessionId ? undefined : current.consumed

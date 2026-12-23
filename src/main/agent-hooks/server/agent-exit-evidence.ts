@@ -32,7 +32,8 @@ type EndedAgent = { agent?: string; process?: AgentProcessIdentity; resumeKept?:
 export function endedPresenceOf(
   row: Pick<AgentHookEventPayload, 'payload' | 'agentPresence'>
 ): AgentProcessPresence {
-  return { agent: row.payload.agentType ?? 'unknown', ...row.agentPresence, ended: true }
+  const { priorSessions: _priorSessions, ...presence } = row.agentPresence ?? {}
+  return { agent: row.payload.agentType ?? 'unknown', ...presence, ended: true }
 }
 
 export function recordAgentExit(

@@ -48,6 +48,94 @@ describe('a process-less Claude pane owner continuing across sessions', () => {
   }
   const row = () => server.getStatusSnapshotForPane(PANE)[0]
 
+  async function startNestedCodex(sessionId: string) {
+    await postCodex({
+      hook_event_name: 'UserPromptSubmit',
+      session_id: sessionId,
+      prompt: 'nested'
+    })
+    expect(row()).toMatchObject({ agentType: 'codex', state: 'working' })
+  }
+
+  it('lets the pre-clear owner return after a nested Claude resumes the newer session', async () => {
+    await postClaude({ hook_event_name: 'SessionStart', source: 'startup', session_id: 'S1' })
+    await postClaude({ hook_event_name: 'SessionStart', source: 'clear', session_id: 'S2' })
+    await postClaude({ hook_event_name: 'SessionStart', source: 'resume', session_id: 'S1' })
+    await postClaude({ hook_event_name: 'PreToolUse', session_id: 'S1', tool_name: 'Bash' })
+    await postClaude({ hook_event_name: 'SessionStart', source: 'resume', session_id: 'S2' })
+    await startNestedCodex('codex-1')
+
+    await postClaude({ hook_event_name: 'PreToolUse', session_id: 'S1', tool_name: 'Read' })
+    expect(row()).toMatchObject({ agentType: 'claude', providerSession: { id: 'S1' } })
+  })
+
+  it('rejects a nested clear during Codex without blocking an owner clear lacking SessionEnd', async () => {
+    await postClaude({ hook_event_name: 'SessionStart', source: 'startup', session_id: 'S1' })
+    await startNestedCodex('codex-1')
+    await postClaude({ hook_event_name: 'SessionEnd', reason: 'clear', session_id: 'SB1' })
+    await postClaude({ hook_event_name: 'SessionStart', source: 'clear', session_id: 'SB2' })
+    expect(row()).toMatchObject({ agentType: 'codex', state: 'working' })
+
+    await postClaude({ hook_event_name: 'SessionStart', source: 'clear', session_id: 'S2' })
+    expect(row()).toMatchObject({ agentType: 'claude', providerSession: { id: 'S2' } })
+  })
+
+  it('ignores a late SessionEnd from a rejected clear when a resumed owner clears again', async () => {
+    await postClaude({ hook_event_name: 'SessionStart', source: 'startup', session_id: 'S1' })
+    await postClaude({ hook_event_name: 'SessionStart', source: 'clear', session_id: 'S2' })
+    await postClaude({ hook_event_name: 'SessionStart', source: 'resume', session_id: 'S1' })
+    await postClaude({ hook_event_name: 'SessionStart', source: 'startup', session_id: 'SB1' })
+    await startNestedCodex('codex-1')
+    await postClaude({ hook_event_name: 'SessionStart', source: 'clear', session_id: 'SB2' })
+    await postClaude({ hook_event_name: 'SessionEnd', reason: 'clear', session_id: 'SB1' })
+    expect(row()).toMatchObject({ agentType: 'codex', state: 'working' })
+
+    await postClaude({ hook_event_name: 'PreToolUse', session_id: 'S1', tool_name: 'Bash' })
+    await postClaude({ hook_event_name: 'Stop', session_id: 'S1' })
+    await startNestedCodex('codex-2')
+    await postClaude({ hook_event_name: 'SessionStart', source: 'clear', session_id: 'S3' })
+    expect(row()).toMatchObject({ agentType: 'claude', providerSession: { id: 'S3' } })
+  })
+
+  it('uses the relay owner to preserve a resumed clear and discard an orphaned foreign end', async () => {
+    const connectionId = 'wsl:Ubuntu'
+    server.beginRemoteRelaySession(connectionId)
+    const relay = new RelayAgentHookServer({
+      endpointDir: join(userDataPath, 'relay'),
+      forward: (envelope) => server.ingestRemote(JSON.parse(JSON.stringify(envelope)), connectionId)
+    })
+    const claude = (payload: Record<string, unknown>) => postToRelay(relay, '/hook/claude', payload)
+    const codex = async (sessionId: string) => {
+      await postToRelay(relay, '/hook/codex', {
+        hook_event_name: 'UserPromptSubmit',
+        session_id: sessionId,
+        prompt: 'nested'
+      })
+      expect(row()).toMatchObject({ agentType: 'codex', state: 'working' })
+    }
+    await relay.start()
+    try {
+      await claude({ hook_event_name: 'SessionStart', source: 'startup', session_id: 'S1' })
+      await claude({ hook_event_name: 'SessionStart', source: 'clear', session_id: 'S2' })
+      await claude({ hook_event_name: 'SessionStart', source: 'resume', session_id: 'S1' })
+      await claude({ hook_event_name: 'SessionEnd', reason: 'clear', session_id: 'S1' })
+      await claude({ hook_event_name: 'UserPromptSubmit', session_id: 'SB1', prompt: 'nested' })
+      await claude({ hook_event_name: 'Stop', session_id: 'SB1' })
+      await codex('codex-1')
+      await claude({ hook_event_name: 'SessionStart', source: 'clear', session_id: 'S3' })
+      expect(row()).toMatchObject({ agentType: 'claude', providerSession: { id: 'S3' } })
+
+      await claude({ hook_event_name: 'SessionEnd', reason: 'clear', session_id: 'SB2' })
+      await claude({ hook_event_name: 'UserPromptSubmit', session_id: 'S3', prompt: 'owner' })
+      await claude({ hook_event_name: 'Stop', session_id: 'S3' })
+      await codex('codex-2')
+      await claude({ hook_event_name: 'SessionStart', source: 'clear', session_id: 'S4' })
+      expect(row()).toMatchObject({ agentType: 'claude', providerSession: { id: 'S4' } })
+    } finally {
+      relay.stop()
+    }
+  })
+
   it('does not let a non-continuation Claude session claim ownership over S1', async () => {
     await postClaude({ hook_event_name: 'UserPromptSubmit', session_id: 'S1', prompt: 'first' })
 
