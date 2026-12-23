@@ -14,6 +14,7 @@ export function pacedFramesDisabled(): boolean {
   return typeof process !== 'undefined' && process.env?.ORCA_DISABLE_MOBILE_PACED_FRAMES === '1'
 }
 
+// Reserved on every paired channel: no other binary frame may start with 0x70 or 0x71.
 const PART_KIND = 0x70
 const RECEIPT_KIND = 0x71
 const PART_HEADER_BYTES = 6

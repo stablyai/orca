@@ -464,7 +464,10 @@ it('keeps screen frames coming while a bundle fills a slow link', async () => {
   await vi.advanceTimersByTimeAsync(5_000)
   let sent = 0
   for (let frame = 0; frame < 200; frame++) {
-    const accepted = link.host.pushBinary(randomBytes(20_000), { dropWhenBacklogged: true })
+    // A real frame starts with its kind; a random first byte can read as a paced part.
+    const screen = randomBytes(20_000)
+    screen[0] = 0x62
+    const accepted = link.host.pushBinary(screen, { dropWhenBacklogged: true })
     sent += accepted === true ? 1 : 0
     await vi.advanceTimersByTimeAsync(100)
   }
