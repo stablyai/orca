@@ -2,6 +2,7 @@ import type React from 'react'
 import { Button } from '@/components/ui/button'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { QuiboAgentsNote } from './QuiboAgentsSection'
 import type { QuiboSessionsReading } from './quibo-computer-sessions'
 
 function noticeTitle({ state, computers }: QuiboSessionsReading, t: Translate): string {
@@ -29,7 +30,7 @@ function noticeTitle({ state, computers }: QuiboSessionsReading, t: Translate): 
   }
 }
 
-/** Why no session is listed yet, when that does not mean there are none. */
+/** Which computers' sessions are missing from the lists, and why. */
 export function QuiboSessionsNotice({
   reading,
   onRetry
@@ -40,26 +41,33 @@ export function QuiboSessionsNotice({
   const t = useTranslate()
   const failed = reading.state === 'offline' || reading.state === 'unread'
   return (
-    <div
-      role="status"
-      data-testid="quibo-sessions-notice"
-      data-state={reading.state}
-      className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center"
-    >
-      {failed ? null : <LoadingSpinner className="size-4" />}
-      <div className="text-sm font-medium text-foreground">{noticeTitle(reading, t)}</div>
-      {failed ? (
-        <>
-          <div className="max-w-sm text-xs text-muted-foreground">
-            {reading.state === 'offline'
-              ? t('quibo.shell.agents.sessionsOfflineHint', 'Make sure Quibo is running there.')
-              : t('quibo.shell.agents.sessionsUnreadHint', 'Terminals may still be running there.')}
-          </div>
-          <Button type="button" variant="outline" size="sm" onClick={onRetry}>
+    <QuiboAgentsNote warning={failed}>
+      <div
+        role={failed ? undefined : 'status'}
+        data-testid="quibo-sessions-notice"
+        data-state={reading.state}
+        className="flex flex-wrap items-center gap-3"
+      >
+        {failed ? null : <LoadingSpinner className="size-4" />}
+        <span className="min-w-48 flex-1">
+          {noticeTitle(reading, t)}
+          {failed ? (
+            <span className="block text-xs text-muted-foreground">
+              {reading.state === 'offline'
+                ? t('quibo.shell.agents.sessionsOfflineHint', 'Make sure Quibo is running there.')
+                : t(
+                    'quibo.shell.agents.sessionsUnreadHint',
+                    'Terminals may still be running there.'
+                  )}
+            </span>
+          ) : null}
+        </span>
+        {failed ? (
+          <Button type="button" variant="outline" size="xs" onClick={onRetry}>
             {t('quibo.shell.retry', 'Retry')}
           </Button>
-        </>
-      ) : null}
-    </div>
+        ) : null}
+      </div>
+    </QuiboAgentsNote>
   )
 }

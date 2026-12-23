@@ -4,6 +4,7 @@ import {
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import {
+  getRepoExecutionHostId,
   getWorktreeExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
@@ -32,12 +33,14 @@ export type QuiboComputerSession = {
 }
 
 export type QuiboSessionSources = {
-  /** Repositories of the computers in scope. */
+  /** Repositories of every computer. */
   repos: readonly Repo[]
   worktreesByRepo: Readonly<Record<string, readonly Worktree[]>>
   detectedWorktreesByRepo: Readonly<Record<string, DetectedWorktreeListResult>>
   folderWorkspaces: readonly FolderWorkspace[]
   projectGroups: readonly ProjectGroup[]
+  /** A bot's chat is no session: the bot itself is listed. */
+  isBotHome: (workspace: FolderWorkspace) => boolean
   /** Workspaces with a running terminal, on any computer. */
   liveWorkspaceIds: ReadonlySet<string>
 }
@@ -51,7 +54,7 @@ export type QuiboSessionsState =
   | 'unread'
 
 export type QuiboSessionsReading = {
-  /** Anything but `ready` means an empty list is not proof that nothing runs. */
+  /** Anything but `ready` means a missing session is not proof that it does not run. */
   state: QuiboSessionsState
   computers: readonly string[]
 }
@@ -86,7 +89,8 @@ export function collectComputerSessions(
 ): QuiboComputerSession[] {
   const { liveWorkspaceIds } = sources
   const inScope = (hostId: ExecutionHostId): boolean =>
-    isAllMachines || hostId === computerHostId(computer)
+    isAllMachines || computerIdOfHost(hostId) === computer.id
+  const repos = sources.repos.filter((repo) => inScope(getRepoExecutionHostId(repo)))
   const sessions = new Map<string, QuiboComputerSession>()
   const add = (
     id: string,
@@ -98,7 +102,7 @@ export function collectComputerSessions(
       sessions.set(id, { id, hostId, computerId, live: liveWorkspaceIds.has(id), ...session })
     }
   }
-  for (const repo of sources.repos) {
+  for (const repo of repos) {
     const addWorktree = (worktree: Worktree): void =>
       add(worktree.id, getWorktreeExecutionHostId(worktree, repo), {
         label: worktree.displayName || repo.displayName,
@@ -113,7 +117,7 @@ export function collectComputerSessions(
   }
   for (const workspace of selectFolderWorkspaces(sources)) {
     const id = folderWorkspaceKey(workspace.id)
-    if (!workspace.isArchived || liveWorkspaceIds.has(id)) {
+    if ((!workspace.isArchived || liveWorkspaceIds.has(id)) && !sources.isBotHome(workspace)) {
       const group = sources.projectGroups.find((entry) => entry.id === workspace.projectGroupId)
       add(id, getFolderWorkspaceHostId(workspace, sources.projectGroups), {
         label: workspace.name || lastFolder(workspace.folderPath),
@@ -125,7 +129,7 @@ export function collectComputerSessions(
   // A terminal can arrive before the list that names its workspace.
   for (const id of liveWorkspaceIds) {
     const parsed = sessions.has(id) ? null : splitWorktreeIdForFilesystem(id)
-    const owners = sources.repos.filter((repo) => repo.id === parsed?.repoId)
+    const owners = repos.filter((repo) => repo.id === parsed?.repoId)
     if (parsed && owners.length === 1) {
       add(id, getWorktreeExecutionHostId({}, owners[0]), {
         label: lastFolder(parsed.worktreePath),
@@ -155,6 +159,13 @@ export function computerSessionsState(
   if (!catalogHostIds.has(computerHostId(computer))) {
     return 'loading'
   }
+  return workspaceListsState(repos, detectedWorktreesByRepo)
+}
+
+export function workspaceListsState(
+  repos: readonly Repo[],
+  detectedWorktreesByRepo: QuiboSessionSources['detectedWorktreesByRepo']
+): QuiboSessionsState {
   const lists = repos.map((repo) => detectedWorktreesByRepo[repo.id])
   if (lists.some((list) => list && !list.authoritative && list.worktrees.length === 0)) {
     return 'unread'
@@ -170,9 +181,12 @@ const WORST_FIRST: readonly QuiboSessionsState[] = [
   'loading'
 ]
 
-export function mergeSessionsReadings(
+/** What could not be read, worst first; empty when every list arrived. */
+export function groupSessionsReadings(
   readings: readonly { name: string; state: QuiboSessionsState }[]
-): QuiboSessionsReading {
-  const state = WORST_FIRST.find((s) => readings.some((r) => r.state === s)) ?? 'ready'
-  return { state, computers: readings.filter((r) => r.state === state).map((r) => r.name) }
+): QuiboSessionsReading[] {
+  return WORST_FIRST.map((state) => ({
+    state,
+    computers: readings.filter((reading) => reading.state === state).map(({ name }) => name)
+  })).filter(({ computers }) => computers.length > 0)
 }

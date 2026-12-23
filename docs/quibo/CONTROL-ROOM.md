@@ -65,23 +65,19 @@ tasks ([set up](NOTION-TASKS.md#one-connection-per-organisation)).
 
 ### Agents
 
-Your terminal sessions, with the **Fleet Tree** on the left and the ticket of the open session on the
-right (on wide windows).
+![Agents, with one ticket open](images/control-room-agents.png)
 
-![Agents, with the Fleet Tree open](images/control-room-agents.png)
+- **Your agents**: your bots, on every computer. Click one to open its chat. **Memory** shows and edits
+  its `MEMORY.md` on the computer it runs on. **New bot** makes one.
+- **Working on tickets**: each ticket that has an agent, waiting ones first. Click a ticket to see its
+  agents: session, repository, computer, **Local** or **Cloud**, and status. **Open terminal** opens a
+  local session. **Open** and **Teleport** act on a cloud session.
+- **Without a ticket**: every other open session. Shown only when there is one.
+- **Computers**: every computer, also the ones that are offline. Click one, or one of its
+  organisations, to see its agents.
 
-The Fleet Tree lists each computer, then its sessions, organisations and tickets. **Tree** hides or
-shows it. Tickets are listed for one organisation per computer, up to 10. Click an organisation to see
-its tickets. Click a session to open its terminal.
-
-| Mark          | Meaning                            |
-| ------------- | ---------------------------------- |
-| Green `○`     | Running ticket, or a live session  |
-| Green `○` `◆` | An agent has this ticket right now |
-| Amber `○`     | Needs you                          |
-| Amber `○` `◆` | Its agent waits for you            |
-| Grey `·`      | Not started                        |
-| Green `✓`     | Done                               |
+An open session or chat fills the screen, with its ticket on the right on wide windows. **All agents**
+goes back to the lists.
 
 **New session** adds a project to work in. **Open terminal** on Home opens this screen. It does not
 connect you to an agent on another computer; for that, see [Remote runners](REMOTE-RUNNERS.md).
@@ -219,7 +215,7 @@ tickets and approvals, and shows one health card per computer. Click a card titl
 
 ![Home with All Machines selected](images/control-room-all-machines.png)
 
-Home, **Needs you**, the bell, **Factory** and the Fleet Tree combine computers. An item that two computers get
+Home, **Needs you**, the bell, **Factory** and **Agents** combine computers. An item that two computers get
 from the same engine is listed and counted once. Approve and Resume act on the computer the item came
 from. **Health** also lists computers that do not answer. **Costs** and **Self-evals** show each computer on
 its own, because computers that share a database list the same sessions and tickets. **Tasks** uses a single
@@ -271,7 +267,7 @@ The dot next to a computer shows the connection to it:
 | Amber | Connecting or reconnecting |
 | Grey  | Offline                    |
 
-On the health card and in the Fleet Tree, the dot is also green when an engine answers.
+On the health card and in **Agents**, the dot is also green when an engine answers.
 
 To check one organisation, select it and look under its name in the sidebar: **Engine offline** means
 its engine does not answer.
@@ -347,8 +343,8 @@ cannot approve. Use a computer where it is off. See
 1. Look in the bell. Most stopped tickets wait there, with the reason.
 2. Open **Tasks**, choose **In progress** and look at **Edited**. An old time is a hint, not proof: a
    long step can be quiet.
-3. Open **Agents**. In the Fleet Tree, a running ticket should also have a `◆` line. Without one, no
-   agent has it.
+3. Open **Agents** and click the ticket. A running ticket should list an agent. If it does not, the
+   engine does not say who has it.
 4. If a ticket stays **Not started**, check that its engine is online and that a computer has
    **Run agents** on (`quibo-engine machines`). The engine may also be full.
 5. Read its history: `quibo-engine show 12`. To watch it live: `quibo-engine follow 12`.

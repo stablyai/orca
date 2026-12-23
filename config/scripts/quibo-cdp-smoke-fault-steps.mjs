@@ -19,7 +19,7 @@ const UNREACHABLE = /Could not connect to the remote (Orca|Quibo) runtime/
 const PAGE = `
   const textOf = (node) => (node?.innerText ?? '').replace(/\\s+/g, ' ').trim()
   const card = (id) => textOf(document.querySelector('[data-testid="machine-health-card-' + id + '"]'))
-  const dots = () => ['[data-testid="machine-health-card-smoke-mini"]', '[data-testid="quibo-fleet-tree"] .mb-2:nth-child(2)']
+  const dots = () => ['[data-testid="machine-health-card-smoke-mini"]', '[data-testid="quibo-agent-computers"] li:nth-child(2)']
     .map((root) => document.querySelector(root + ' .size-2.rounded-full'))
     .map((dot) => dot ? getComputedStyle(dot).backgroundColor : 'none').join(' / ')
   const badge = () => textOf(document.querySelector('${BELL}')).replace(/\\D+/g, '')
@@ -33,9 +33,11 @@ const PAGE = `
     if (mini && (!mini.startsWith('Machine health · smoke mini') || !isOwnReading(mini))) {
       return 'its card shows: ' + mini
     }
-    const chips = [...document.querySelectorAll('main span')].filter((node) => textOf(node) === 'smoke mini')
+    // The Agents computer list holds both computers in one box; its rows are read below.
+    const chips = [...document.querySelectorAll('main span')].filter((node) =>
+      textOf(node) === 'smoke mini' && !node.closest('[data-testid="quibo-agent-computers"]'))
     const rows = chips.map((node) => textOf(node.closest('[class*="rounded-lg"], [class*="rounded-[10px]"]')))
-    const machines = [...document.querySelectorAll('[data-testid="quibo-fleet-tree"] .mb-2')]
+    const machines = [...document.querySelectorAll('[data-testid="quibo-agent-computers"] li')]
       .map(textOf).filter((text) => text.startsWith('smoke mini'))
     const wrong = [...rows, ...machines].find((text) => /T-10\\d|Acme Robotics/.test(text))
     return wrong ? 'listed under its name: ' + wrong : null
@@ -246,11 +248,11 @@ async function droppedCardTurnsOffline({ evaluate, waitUntilReady, timeoutMs }) 
     return `the card went back to: ${seen.checking ?? seen.flapped}`
   }
   if (seen.reconnecting !== `${AMBER} / ${AMBER}`) {
-    return `card / Fleet Tree dots while reconnecting: ${seen.reconnecting ?? 'never reconnecting'}`
+    return `card / Agents computer list dots while reconnecting: ${seen.reconnecting ?? 'never reconnecting'}`
   }
   return seen.offline === `${GRAY} / ${GRAY}`
     ? null
-    : `card / Fleet Tree dots offline: ${seen.offline}`
+    : `card / Agents computer list dots offline: ${seen.offline}`
 }
 
 async function secondMachineReturns({ evaluate, waitUntilReady, timeoutMs }) {

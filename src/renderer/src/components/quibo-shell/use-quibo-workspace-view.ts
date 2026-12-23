@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import { findKnownWorktreeById } from '@/store/slices/worktrees/listing/detected-worktree-meta'
@@ -30,9 +30,19 @@ function runMarked(marker: { current: boolean }, change: () => void): void {
   }
 }
 
+export type QuiboWorkspaceView = {
+  /** Agents shows one terminal or chat instead of its lists. */
+  sessionOpen: boolean
+  openSession: (worktreeId: string) => void
+  /** Shows the workspace Orca has open. */
+  showSession: () => void
+  showList: () => void
+}
+
 /**
- * Keeps Orca's view and Quibo's section together, both ways: a section shows its Orca view, and a
- * terminal revealed from outside (`quibo terminal switch`, a notification) opens Agents on it.
+ * Keeps Orca's view, Quibo's section and the Agents pane together, both ways, and is the only one
+ * to write that view: a section shows its Orca view, and a terminal revealed from outside
+ * (`quibo terminal switch`, a notification, a new workspace) opens Agents on it.
  */
 export function useQuiboWorkspaceView(
   {
@@ -46,19 +56,47 @@ export function useQuiboWorkspaceView(
     'section' | 'setSection' | 'activeComputer' | 'computers' | 'selectComputer'
   >,
   sessions: readonly QuiboComputerSession[],
-  { agentsVisible, settingsOpen }: { agentsVisible: boolean; settingsOpen: boolean }
-): (worktreeId: string) => void {
+  {
+    agentsVisible,
+    settingsOpen,
+    botChatOpen
+  }: {
+    agentsVisible: boolean
+    settingsOpen: boolean
+    /** The open workspace is a bot's chat, which every computer's lists show. */
+    botChatOpen: boolean
+  }
+): QuiboWorkspaceView {
   const activeWorktreeId = useAppStoreKey('activeWorktreeId')
   // Loading the saved settings replaces Orca's view, so the section shows its own again.
   const viewRestored = useAppStoreKey('persistedUIReady')
+  const inAgents = section === 'agents'
+  const [sessionOpen, setSessionOpen] = useState(false)
+  /** The computer this hook moves to for the open terminal; any other move starts on the lists. */
+  const [followedTo, setFollowedTo] = useState<string | null>(null)
+  const [shown, setShown] = useState({ inAgents, computerId: activeComputer.id })
+  if (shown.inAgents !== inAgents || shown.computerId !== activeComputer.id) {
+    setShown({ inAgents, computerId: activeComputer.id })
+    setFollowedTo(null)
+    if (!inAgents || (shown.inAgents && followedTo !== activeComputer.id)) {
+      setSessionOpen(false)
+    }
+  }
+
   /** This hook's own store writes, which must not read as a reveal. */
   const writingRef = useRef(false)
-  const revealedRef = useRef<string | null>(null)
-  const sectionRef = useRef(section)
+  /** The open terminal may be on another computer than the selected one. */
+  const ownerPendingRef = useRef(false)
+  const inAgentsRef = useRef(inAgents)
   useEffect(() => {
-    sectionRef.current = section
-  }, [section])
+    inAgentsRef.current = inAgents
+  }, [inAgents])
   const write = useCallback((change: () => void) => runMarked(writingRef, change), [])
+  const reveal = useCallback(() => {
+    ownerPendingRef.current = true
+    setSessionOpen(true)
+    setSection('agents')
+  }, [setSection])
 
   useEffect(() => {
     let previous = useAppStore.getState()
@@ -71,62 +109,64 @@ export function useQuiboWorkspaceView(
         previous.persistedUIReady &&
         next.workspaceSessionReady &&
         (previous.activeView !== 'terminal' ||
-          (sectionRef.current === 'agents' && previous.activeWorktreeId !== next.activeWorktreeId))
+          (inAgentsRef.current && previous.activeWorktreeId !== next.activeWorktreeId))
       previous = next
       if (revealed && !writingRef.current) {
-        revealedRef.current = next.activeWorktreeId
-        setSection('agents')
+        reveal()
       }
     })
-  }, [setSection])
+  }, [reveal])
 
-  // Terminal needs clean hidden -> visible transitions, so Orca's view follows the section.
+  // Terminal shortcuts act on Orca's terminal view, so it is on only while a terminal shows.
   useEffect(() => {
     // Orca's view stays on Settings while its window is open; closing runs this again.
     if (settingsOpen) {
       return
     }
     write(() =>
-      appStoreActions.setActiveView(agentsVisible ? 'terminal' : sectionToTopLevelView(section))
+      appStoreActions.setActiveView(
+        inAgents && !(agentsVisible && sessionOpen) ? 'activity' : sectionToTopLevelView(section)
+      )
     )
-    if (!agentsVisible || sessions.some(({ id }) => id === activeWorktreeId)) {
-      revealedRef.current = null
+  }, [agentsVisible, inAgents, sessionOpen, settingsOpen, viewRestored, section, write])
+
+  useEffect(() => {
+    if (!inAgents || !sessionOpen || sessions.some(({ id }) => id === activeWorktreeId)) {
+      ownerPendingRef.current = false
       return
     }
-    if (activeWorktreeId !== null && revealedRef.current === activeWorktreeId) {
-      const owner = activeWorkspaceComputerId(activeWorktreeId)
-      if (
-        !activeComputer.isAllMachines &&
-        owner !== activeComputer.id &&
-        computers.some(({ id }) => id === owner)
-      ) {
-        selectComputer(owner)
-      }
+    if (activeWorktreeId === null || botChatOpen || !ownerPendingRef.current) {
       return
     }
-    const first = sessions[0]
-    if (first) {
-      write(() => showWorkspace(first.id, first))
+    const owner = activeWorkspaceComputerId(activeWorktreeId)
+    if (
+      !activeComputer.isAllMachines &&
+      owner !== activeComputer.id &&
+      computers.some(({ id }) => id === owner)
+    ) {
+      setFollowedTo(owner)
+      selectComputer(owner)
     }
   }, [
-    agentsVisible,
-    settingsOpen,
-    viewRestored,
-    section,
+    inAgents,
+    sessionOpen,
     sessions,
     activeWorktreeId,
+    botChatOpen,
     activeComputer,
     computers,
-    selectComputer,
-    write
+    selectComputer
   ])
 
-  return useCallback(
+  const openSession = useCallback(
     (worktreeId: string) => {
       const session = sessions.find(({ id }) => id === worktreeId)
       write(() => showWorkspace(worktreeId, session))
-      setSection('agents')
+      reveal()
     },
-    [sessions, setSection, write]
+    [sessions, reveal, write]
   )
+  const showSession = useCallback(() => setSessionOpen(true), [])
+  const showList = useCallback(() => setSessionOpen(false), [])
+  return { sessionOpen, openSession, showSession, showList }
 }

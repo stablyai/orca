@@ -1,6 +1,11 @@
 import type { ComponentProps } from 'react'
-import { defineFixture } from '../../component-fixtures/component-fixture'
+import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
+import type { Bot } from '../../../../shared/bot-types'
+import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
+import { defineFixture, type ComponentFixture } from '../../component-fixtures/component-fixture'
+import { stubBots } from '../../component-fixtures/fixture-bots'
 import { QuiboAgentsView } from './QuiboAgentsView'
+import { waitFor } from './quibo-shell.test-fixture'
 import { QUIBO_SHELL_THEME_VARS, type QuiboMachineOverview } from './quibo-shell-types'
 
 type ViewProps = ComponentProps<typeof QuiboAgentsView>
@@ -27,6 +32,18 @@ const readings = {
   }
 }
 const at = '2026-01-01T00:00:00.000Z'
+const ticketId = (number: number): string => `00000${number}-0000-4000-8000-000000000000`
+const ticket = (number: number, title: string, status: string) => ({
+  id: ticketId(number),
+  number,
+  cardId: `T-${number}`,
+  title,
+  body: '',
+  status,
+  reason: null,
+  workflowName: 'feature',
+  updatedAt: at
+})
 const fleet: QuiboMachineOverview[] = [
   {
     ...readings,
@@ -39,6 +56,22 @@ const fleet: QuiboMachineOverview[] = [
       connection: 'connected',
       transport: 'local',
       isLocal: true,
+      address: null
+    },
+    orgs: [],
+    snapshot: null
+  },
+  {
+    ...readings,
+    computer: {
+      id: 'laptop',
+      label: 'Old laptop',
+      subtitle: 'offline',
+      target: { kind: 'environment', environmentId: 'laptop' },
+      online: false,
+      connection: 'offline',
+      transport: 'lan',
+      isLocal: false,
       address: null
     },
     orgs: [],
@@ -65,11 +98,15 @@ const fleet: QuiboMachineOverview[] = [
       actorKind: 'person',
       notionConnected: false,
       notionDataSourceName: null,
-      tickets: [],
+      tickets: [
+        ticket(101, 'Checkout page keeps the cart', 'running'),
+        ticket(102, 'Retry failed payments', 'needs-owner'),
+        ticket(104, 'Export invoices as CSV', 'waiting')
+      ],
       approvals: [],
       claims: [
         {
-          ticketId: 't1',
+          ticketId: ticketId(101),
           cardId: 'T-101',
           ticketTitle: 'Checkout page',
           machineId: 'builder',
@@ -80,7 +117,7 @@ const fleet: QuiboMachineOverview[] = [
           status: 'running'
         },
         {
-          ticketId: 't2',
+          ticketId: ticketId(102),
           cardId: 'T-102',
           ticketTitle: 'Retry failed payments',
           machineId: 'builder',
@@ -100,7 +137,8 @@ const fleet: QuiboMachineOverview[] = [
 
 const session = { projectPath: '/work/shop', recordedAt: at }
 const cloudSessions: ViewProps['cloudSessions'] = {
-  local: [
+  local: [],
+  builder: [
     {
       ...session,
       id: 'session_01SampleWithPullRequest',
@@ -116,9 +154,7 @@ const cloudSessions: ViewProps['cloudSessions'] = {
       status: 'unknown',
       branch: null,
       prNumber: null
-    }
-  ],
-  builder: [
+    },
     {
       ...session,
       id: 'session_01SampleBranchOnly',
@@ -130,53 +166,169 @@ const cloudSessions: ViewProps['cloudSessions'] = {
   ]
 }
 
-function Sample(): React.JSX.Element {
-  return (
-    <div className="dark flex h-[560px]" style={QUIBO_SHELL_THEME_VARS as React.CSSProperties}>
-      <QuiboAgentsView
-        activeComputer={fleet[0].computer}
-        activeOrg={org}
-        snapshot={null}
-        fleet={fleet}
-        sessionTabs={[
-          {
-            id: 's1',
-            label: 'Checkout tests',
-            subtitle: 'shop',
-            active: true,
-            live: true,
-            waiting: false,
-            ticketSlug: null
-          },
-          {
-            id: 's2',
-            label: 'Docs cleanup',
-            subtitle: 'website',
-            active: false,
-            live: true,
-            waiting: false,
-            ticketSlug: null
-          },
-          {
-            id: 's3',
-            label: 'Search by order number',
-            subtitle: 'shop',
-            active: false,
-            live: true,
-            waiting: true,
-            ticketSlug: null
-          }
-        ]}
-        cloudSessions={cloudSessions}
-        onOpenCloudSession={() => {}}
-        onTeleport={() => {}}
-        onSelectSession={() => {}}
-        onNewSession={() => {}}
-        onNavigate={() => {}}
-        terminalSlot={<div className="p-3 font-mono text-xs text-muted-foreground">$ claude</div>}
-      />
-    </div>
-  )
+const tab = (
+  id: string,
+  label: string,
+  overrides: Partial<ViewProps['sessionTabs'][number]> = {}
+): ViewProps['sessionTabs'][number] => ({
+  id,
+  label,
+  subtitle: 'shop',
+  active: false,
+  live: true,
+  waiting: false,
+  ticketSlug: null,
+  computerId: 'builder',
+  computerName: 'Builder',
+  ...overrides
+})
+const SESSIONS = [
+  tab('s1', 'Checkout page keeps the cart', { active: true, ticketSlug: 'ticket-101-00000101' }),
+  tab('s2', 'Docs cleanup', { subtitle: 'website', computerId: 'local', computerName: 'Studio' })
+]
+const ALL: ViewProps['activeComputer'] = {
+  ...fleet[0].computer,
+  id: 'all',
+  label: 'All Machines',
+  isLocal: false,
+  isAllMachines: true
 }
 
-export const localAndCloud = defineFixture({ width: 1280, render: () => <Sample /> })
+const BOTS = [
+  { id: 'release', name: 'Release Manager' },
+  { id: 'docs', name: 'Docs Keeper', paused: true }
+].map((bot): Bot => ({
+  hostId: 'local',
+  folder: bot.id,
+  folderWorkspaceId: `fw-${bot.id}`,
+  agent: 'claude',
+  avatar: null,
+  paused: false,
+  notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
+  members: [],
+  slack: null,
+  linear: null,
+  github: null,
+  chatSessionId: null,
+  createdAt: 1,
+  updatedAt: 1,
+  ...bot
+}))
+const HOMES = BOTS.map(
+  (bot) =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the rows read only these fields
+    ({
+      id: bot.folderWorkspaceId,
+      name: bot.name,
+      folderPath: `/bots/${bot.id}`,
+      projectGroupId: 'bots',
+      isArchived: false
+    }) as FolderWorkspace
+)
+
+const MEMORY = '# Memory\n\n- Releases ship on Tuesdays.\n- Release notes use plain words.\n'
+
+const none = (): void => {}
+
+function view(
+  overrides: Partial<ViewProps> = {},
+  options: { bots?: Bot[]; width?: number; interact?: ComponentFixture['interact'] } = {}
+): ComponentFixture {
+  const { bots = BOTS, width = 1100, interact } = options
+  return defineFixture({
+    width,
+    interact,
+    store: {
+      settings: getDefaultSettings('/home/fixture'),
+      folderWorkspaces: HOMES,
+      activeWorktreeId: 's1'
+    },
+    setup: () => {
+      stubBots(bots, { release: 'Prepares each release', docs: 'Keeps the guides current' })
+      Reflect.set(window.api, 'fs', {
+        ...window.api.fs,
+        readFile: async ({ filePath }: { filePath: string }) => ({
+          content: filePath.endsWith('MEMORY.md') ? MEMORY : 'Prepares each release.',
+          isBinary: false
+        })
+      })
+    },
+    render: () => (
+      <div className="dark flex h-[720px]" style={QUIBO_SHELL_THEME_VARS as React.CSSProperties}>
+        <QuiboAgentsView
+          activeComputer={ALL}
+          activeOrg={org}
+          snapshot={null}
+          fleet={fleet}
+          sessionTabs={SESSIONS}
+          cloudSessions={cloudSessions}
+          visible
+          sessionOpen={false}
+          onShowSession={none}
+          onShowList={none}
+          onOpenBotSettings={none}
+          onOpenCloudSession={none}
+          onTeleport={none}
+          onSelectSession={none}
+          onNewSession={none}
+          onNavigate={none}
+          terminalSlot={<div className="p-3 font-mono text-xs text-muted-foreground">$ claude</div>}
+          {...overrides}
+        />
+      </div>
+    )
+  })
+}
+
+const expandTickets = async (): Promise<void> => {
+  await waitFor('[data-testid="quibo-ticket-group"] button')
+  for (const row of document.querySelectorAll<HTMLElement>(
+    '[data-testid="quibo-ticket-group"] > button'
+  )) {
+    row.click()
+  }
+}
+
+export const lists = view()
+export const ticketsExpanded = view({}, { interact: expandTickets })
+export const narrow = view({}, { width: 560, interact: expandTickets })
+export const openSession = view({ sessionOpen: true }, { width: 1280 })
+export const sessionsUnread = view({
+  sessionsReadings: [
+    { state: 'offline', computers: ['Old laptop'] },
+    { state: 'loading', computers: ['Builder'] }
+  ]
+})
+export const nothingYet = view(
+  { activeComputer: fleet[0].computer, activeOrg: null, sessionTabs: [], fleet: fleet.slice(0, 1) },
+  { bots: [] }
+)
+export const engineOffline = view(
+  {
+    activeComputer: fleet[2].computer,
+    sessionTabs: [],
+    cloudSessions: {},
+    snapshot: fleet[2].snapshot && { ...fleet[2].snapshot, online: false, claims: [], tickets: [] }
+  },
+  { bots: [] }
+)
+export const memory = view(
+  {},
+  {
+    interact: async () => {
+      ;(await waitFor('[aria-label="Memory of Release Manager"]')).click()
+      await waitFor('[data-testid="quibo-bot-memory"]')
+      await new Promise((resolve) => setTimeout(resolve, 600))
+    }
+  }
+)
+export const newBot = view(
+  {},
+  {
+    bots: [],
+    interact: async () => {
+      ;(await waitFor('[data-testid="quibo-new-bot"]')).click()
+      await waitFor('[data-bot-dialog-name]')
+    }
+  }
+)

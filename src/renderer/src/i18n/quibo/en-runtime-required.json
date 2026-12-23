@@ -440,6 +440,12 @@
   },
   "quibo": {
     "shell": {
+      "agents": {
+        "agentCount_one": "{{count}} agent",
+        "agentCount_other": "{{count}} agents",
+        "computerCloud_one": "{{count}} cloud session",
+        "computerCloud_other": "{{count}} cloud sessions"
+      },
       "computers": {
         "count_one": "{{count}} computer",
         "count_other": "{{count}} computers"
@@ -473,10 +479,6 @@
         "slotsFull_other": "All {{total}} agent slots are in use and {{count}} tickets wait for one",
         "stuck_one": "{{count}} ticket waits although a slot is free",
         "stuck_other": "{{count}} tickets wait although a slot is free"
-      },
-      "fleet": {
-        "hosts_one": "{{count}} host",
-        "hosts_other": "{{count}} hosts"
       },
       "orca": {
         "botBlocked": "[BLOCKED: Orca Cloud]",

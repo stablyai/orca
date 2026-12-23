@@ -3,17 +3,26 @@ import { getWorktreeIdsWithLivePty } from '@/components/sidebar/worktree-list/li
 import { refreshRuntimeSidebar } from '@/hooks/ipc-events/workspace-catalog/runtime-sidebar-refresh'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
+import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
+import { useAppStore } from '@/store'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import {
+  getRepoExecutionHostId,
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { QuiboSessionTab } from './QuiboAgentsView'
 import {
   collectComputerSessions,
   computerSessionsState,
-  mergeSessionsReadings,
+  groupSessionsReadings,
   type QuiboComputerSession,
+  workspaceListsState,
   type QuiboSessionsReading
 } from './quibo-computer-sessions'
 import { isHomeFolderRepo, reposOnComputer } from './quibo-org-apps'
+import { useQuiboBotHomes } from './use-quibo-bot-homes'
 import type { QuiboShellState } from './use-quibo-shell-state'
 
 /** A list that has not arrived by then reads as failed: Orca only logs the error. */
@@ -22,7 +31,8 @@ const LOADING_LIMIT_MS = 20_000
 export type QuiboComputerSessions = {
   sessions: readonly QuiboComputerSession[]
   tabs: readonly QuiboSessionTab[]
-  reading: QuiboSessionsReading
+  /** What could not be read, or not yet; empty when the list is complete. */
+  readings: readonly QuiboSessionsReading[]
   retry: () => void
 }
 
@@ -59,6 +69,12 @@ export function useQuiboComputerSessions(
   const projectGroups = useAppStoreKey('projectGroups')
   const repoCatalogByHost = useAppStoreKey('repoCatalogByHost')
   const activeWorktreeId = useAppStoreKey('activeWorktreeId')
+  const isBotHome = useQuiboBotHomes()
+  const hostLabel = useCallback(
+    (hostId: ExecutionHostId) =>
+      selectExecutionHostDisplayLabel(useAppStore.getState(), hostId, { t }),
+    [t]
+  )
   const liveWorkspaceIds = useAppStoreFields(['tabsByWorktree', 'ptyIdsByTabId'], (s) =>
     getWorktreeIdsWithLivePty(s.tabsByWorktree, s.ptyIdsByTabId)
   )
@@ -77,19 +93,43 @@ export function useQuiboComputerSessions(
     [activeComputer, computers, orgsError]
   )
 
-  const reading = useMemo(() => {
+  const states = useMemo(() => {
     const catalogHostIds = new Set(Object.keys(repoCatalogByHost))
-    return mergeSessionsReadings(
-      inScope.map((computer) => ({
+    const sshRepos = new Map<ExecutionHostId, Repo[]>()
+    for (const repo of inScope.some(({ isLocal }) => isLocal) ? repos : []) {
+      const hostId = getRepoExecutionHostId(repo)
+      if (parseExecutionHostId(hostId)?.kind === 'ssh') {
+        sshRepos.set(hostId, [...(sshRepos.get(hostId) ?? []), repo])
+      }
+    }
+    return [
+      ...inScope.map((computer) => ({
         name: computer.label,
         state: computerSessionsState(computer, reposOnComputer(repos, computer), {
           catalogHostIds,
           detectedWorktreesByRepo
         })
+      })),
+      ...[...sshRepos].map(([hostId, onHost]) => ({
+        name: hostLabel(hostId),
+        state: workspaceListsState(onHost, detectedWorktreesByRepo)
       }))
-    )
-  }, [inScope, repos, repoCatalogByHost, detectedWorktreesByRepo])
-  const overdue = useOverdue(reading.state === 'loading', activeComputer.id)
+    ]
+  }, [inScope, repos, repoCatalogByHost, detectedWorktreesByRepo, hostLabel])
+  const overdue = useOverdue(
+    states.some(({ state }) => state === 'loading'),
+    activeComputer.id
+  )
+  const readings = useMemo(
+    () =>
+      groupSessionsReadings(
+        states.map(({ name, state }) => ({
+          name,
+          state: overdue && state === 'loading' ? 'unread' : state
+        }))
+      ),
+    [states, overdue]
+  )
 
   const sessions = useMemo(() => {
     // Why: saved rows of a computer that is not answering are not running terminals.
@@ -99,11 +139,12 @@ export function useQuiboComputerSessions(
         .map(({ id }) => id)
     )
     return collectComputerSessions(activeComputer, {
-      repos: reposOnComputer(repos, activeComputer),
+      repos,
       worktreesByRepo,
       detectedWorktreesByRepo,
       folderWorkspaces,
       projectGroups,
+      isBotHome,
       liveWorkspaceIds
     }).filter(({ computerId }) => answering.has(computerId))
   }, [
@@ -114,14 +155,19 @@ export function useQuiboComputerSessions(
     detectedWorktreesByRepo,
     folderWorkspaces,
     projectGroups,
+    isBotHome,
     liveWorkspaceIds
   ])
 
   const tabs = useMemo<QuiboSessionTab[]>(
     () =>
-      sessions.map(({ id, computerId, label, project, live, ticketSlug }) => ({
+      sessions.map(({ id, hostId, computerId, label, project, live, ticketSlug }) => ({
         id,
         computerId,
+        computerName:
+          (parseExecutionHostId(hostId)?.kind === 'ssh'
+            ? null
+            : computers.find((computer) => computer.id === computerId)?.label) ?? hostLabel(hostId),
         label,
         subtitle: isHomeFolderRepo(project) ? t('quibo.shell.nav.home', 'Home') : project,
         active: id === activeWorktreeId,
@@ -129,7 +175,7 @@ export function useQuiboComputerSessions(
         waiting: ticketSlug !== null && waitingSlugs.has(ticketSlug),
         ticketSlug
       })),
-    [sessions, activeWorktreeId, waitingSlugs, t]
+    [sessions, computers, hostLabel, activeWorktreeId, waitingSlugs, t]
   )
 
   const retry = useCallback(() => {
@@ -146,7 +192,7 @@ export function useQuiboComputerSessions(
   return {
     sessions,
     tabs,
-    reading: overdue ? { ...reading, state: 'unread' } : reading,
+    readings,
     retry
   }
 }

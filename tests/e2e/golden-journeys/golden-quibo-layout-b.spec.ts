@@ -43,6 +43,18 @@ test('Layout B: control room, launch and resume in the ticket drawer, approve in
       await expect(taskGroup('In progress')).not.toContainText('T-104')
     })
 
+    await test.step('Agents lists standing agents and the agents on each ticket', async () => {
+      await page.getByTestId('quibo-nav-agents').click()
+      await expect(page.getByTestId('quibo-standing-agents')).toContainText(
+        'You have no agents of your own yet.'
+      )
+      const ticket = page.locator('[data-testid="quibo-ticket-group"][data-ticket="T-101"]')
+      await expect(ticket).toContainText('Add retry budget to the sync worker')
+      await ticket.getByRole('button').first().click()
+      await expect(ticket.getByTestId('quibo-ticket-worker')).toContainText('Builder')
+      await page.getByTestId('quibo-nav-tasks').click()
+    })
+
     await test.step('A new ticket reaches the engine, opens in the drawer and shows on the board', async () => {
       await tasks.getByRole('button', { name: 'New ticket' }).click()
       const dialog = page.getByTestId('quibo-new-ticket')

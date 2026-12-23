@@ -3,7 +3,9 @@ import { useCallback, useEffect, useMemo } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { toggleWorktreePaletteFromShortcut } from '@/hooks/app-commands/settings-sidebar-ipc-bridge'
 import { appStoreActions } from '@/store/actions'
+import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { botOfHomeWorkspace } from '../../../../shared/bots/bot-homes'
 import type { QuiboCloudSession } from '../../../../shared/quibo/cloud-session'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { QuiboAgentsView } from './QuiboAgentsView'
@@ -79,7 +81,7 @@ export function QuiboShell({
   const {
     sessions,
     tabs: sessionTabs,
-    reading: sessionsReading,
+    readings: sessionsReadings,
     retry: retrySessions
   } = useQuiboComputerSessions(state, repos ?? NO_REPOS, waitingSlugs)
   const waitingSessionsCount = sessionTabs.filter((tab) => tab.waiting).length
@@ -94,10 +96,18 @@ export function QuiboShell({
   )
 
   const agentsVisible = !state.orgsError && state.section === 'agents'
-  const handleSelectSession = useQuiboWorkspaceView(state, sessions, {
+  const openBot = botOfHomeWorkspace(useBots(useBotsEnabled()), activeWorktreeId)
+  const {
+    sessionOpen,
+    openSession: handleSelectSession,
+    showSession,
+    showList
+  } = useQuiboWorkspaceView(state, sessions, {
     agentsVisible,
-    settingsOpen
+    settingsOpen,
+    botChatOpen: openBot !== null
   })
+  const sessionVisible = agentsVisible && sessionOpen
 
   const handleTeleport = useCallback(
     (session: QuiboCloudSession, computer: QuiboComputerOption) =>
@@ -125,9 +135,9 @@ export function QuiboShell({
   const orgDataBusy =
     !state.orgsError && (state.orgsLoading || (Boolean(state.activeOrg) && !state.snapshot))
 
-  // Trigger a fit/paint pass after Agents becomes visible so xterm paints immediately on first open.
+  // Trigger a fit/paint pass after a session becomes visible so xterm paints immediately on first open.
   useEffect(() => {
-    if (!agentsVisible) {
+    if (!sessionVisible) {
       return
     }
     let frame2 = 0
@@ -140,7 +150,7 @@ export function QuiboShell({
       window.cancelAnimationFrame(frame1)
       window.cancelAnimationFrame(frame2)
     }
-  }, [agentsVisible, activeWorktreeId])
+  }, [sessionVisible, activeWorktreeId])
 
   const runningAgentsCount = resolveLiveAgentCount(
     state.activeOrg?.runningAgentsCount ?? 0,
@@ -218,7 +228,10 @@ export function QuiboShell({
               onOpenApps: () => setSection('apps')
             }}
             section={state.section}
-            onSelectSection={state.setSection}
+            onSelectSection={(section) => {
+              showList()
+              setSection(section)
+            }}
             onOpenAccounts={() => openSettings('accounts')}
             health={state.health}
             healthChecking={state.healthChecking}
@@ -300,7 +313,7 @@ export function QuiboShell({
               snapshot={state.snapshot}
               fleet={state.fleet}
               sessionTabs={sessionTabs}
-              sessionsReading={sessionsReading}
+              sessionsReadings={sessionsReadings}
               onRetrySessions={retrySessions}
               cloudSessions={cloudSessions}
               onOpenCloudSession={openCloudSession}
@@ -310,7 +323,12 @@ export function QuiboShell({
               onSelectSession={handleSelectSession}
               onNewSession={handleNewSession}
               onNavigate={state.setSection}
-              terminalSlot={renderTerminalSlot(agentsVisible && sessionTabs.length > 0)}
+              visible={agentsVisible}
+              sessionOpen={sessionOpen}
+              onShowSession={showSession}
+              onShowList={showList}
+              onOpenBotSettings={() => openSettings('bots')}
+              terminalSlot={renderTerminalSlot(sessionVisible && activeWorktreeId !== null)}
             />
           </div>
         </main>

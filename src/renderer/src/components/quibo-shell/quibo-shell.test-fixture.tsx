@@ -94,6 +94,11 @@ export const pairedStore = (online: boolean): ComponentFixture['store'] => ({
   ])
 })
 
+const NO_BOTS: Readonly<Record<string, unknown>> = {
+  'bots.list': { bots: [] },
+  'bots.groups.list': { groups: [] }
+}
+
 export type OrgsAnswer = () => Promise<QuiboOrgSummary[]>
 
 /** Answers only the calls these fixtures need; every other call fails like an unpaired client. */
@@ -117,7 +122,7 @@ export function stubShell(
             ? snapshot
             : method === 'quibo.getMachineHealth'
               ? health
-              : extra[method]
+              : (extra[method] ?? NO_BOTS[method])
       return result === undefined
         ? {
             id: 'fixture',

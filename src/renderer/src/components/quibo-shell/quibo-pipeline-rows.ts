@@ -119,7 +119,7 @@ export function cloudSessionsByTicketId(
 }
 
 /** The id of the source card, which leads the title when the ticket came from one (`Q-447: …`). */
-function sourceCardId(title: string): string | null {
+export function sourceCardId(title: string): string | null {
   const id = /^\s*([A-Za-z][A-Za-z0-9]*-\d+)\b/.exec(title)?.[1].toUpperCase() ?? null
   return id && !/^T-\d+$/.test(id) ? id : null
 }
