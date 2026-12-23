@@ -72,7 +72,7 @@ function ToolLineDetail({
       ) : null}
       {body ? (
         <NativeChatModToolResultSite block={block} result={body}>
-          <NativeChatToolOutput body={body} />
+          {(shown) => <NativeChatToolOutput body={shown} />}
         </NativeChatModToolResultSite>
       ) : null}
     </div>

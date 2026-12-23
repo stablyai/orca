@@ -4,10 +4,11 @@ import type {
   AgentSessionModSite,
   AgentSessionModSiteComponent
 } from '../../../../../shared/agent-session/mod-panes/agent-session-mod-panes'
+import { modRewrittenProps } from '../../../../../shared/agent-session/mod-panes/mod-rewritten-props'
 
 type SiteProps = Record<string, unknown>
 
-/** A mod's drawing for one site: the agent's unchecked tree, and Orca's props as mods rewrote them. */
+/** A mod's drawing for one site: the agent's unchecked tree, and those of Orca's props mods rewrote. */
 export type ModSiteAnswer = {
   tree: unknown
   props: SiteProps
@@ -228,7 +229,7 @@ export class ModSiteStore {
       if (this.live && site.request) {
         this.settle(site, {
           tree: result.tree,
-          props: result.props ?? request.props,
+          props: modRewrittenProps(request.props, result.props),
           clientModules: result.clientModules ?? {}
         })
       }

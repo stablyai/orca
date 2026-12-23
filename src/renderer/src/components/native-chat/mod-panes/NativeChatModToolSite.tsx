@@ -1,4 +1,9 @@
 import { useMemo, type ReactNode } from 'react'
+import {
+  modRewrittenCall,
+  modRewrittenResult,
+  modToolOutput
+} from '../../../../../shared/agent-session/mod-panes/mod-rewritten-props'
 import { agentJournalToolCallLifecycle } from '../../../../../shared/agent-session/journal/agent-journal-tool-call-lifecycle'
 import {
   isToolCallBlock,
@@ -8,22 +13,21 @@ import {
 import { useNativeChatDisclosure } from '../messages/disclosure/native-chat-disclosure-store'
 import { NativeChatModSite } from './NativeChatModSite'
 
-// Mods read a finished call's structured record, which the journal does not keep; a failed call's
-// is its text, and a command's is its text under `stdout`.
-function modToolOutput(
-  tool: string,
-  result: NativeChatToolResultBlock | undefined,
-  failed: boolean
-): { output?: unknown } {
-  if (!result) {
-    return {}
-  }
-  if (failed) {
-    return { output: result.output }
-  }
-  return tool === 'Bash'
-    ? { output: { stdout: result.output, stderr: '', interrupted: false } }
-    : {}
+/** Holds a rewritten call and result still, as an output keeps its full text by identity. */
+function RewrittenTool<Result extends NativeChatToolResultBlock | undefined>({
+  block,
+  result,
+  rewritten,
+  children
+}: {
+  block: NativeChatBlock
+  result: Result
+  rewritten: Record<string, unknown> | null
+  children: (block: NativeChatBlock, result: Result) => ReactNode
+}): ReactNode {
+  const call = useMemo(() => modRewrittenCall(block, rewritten), [block, rewritten])
+  const shown = useMemo(() => modRewrittenResult(result, rewritten), [result, rewritten])
+  return children(call, shown)
 }
 
 /** An opened call's output (`ToolResult`). */
@@ -34,7 +38,7 @@ export function NativeChatModToolResultSite({
 }: {
   block: NativeChatBlock
   result: NativeChatToolResultBlock
-  children: ReactNode
+  children: (result: NativeChatToolResultBlock) => ReactNode
 }): React.JSX.Element {
   const call = isToolCallBlock(block) ? block : null
   const callId = call?.callId ?? null
@@ -52,7 +56,11 @@ export function NativeChatModToolResultSite({
   }, [call, callId, result])
   return (
     <NativeChatModSite component="ToolResult" instanceId={callId ?? ''} props={props}>
-      {() => children}
+      {(rewritten) => (
+        <RewrittenTool block={block} result={result} rewritten={rewritten}>
+          {(_, shown) => children(shown)}
+        </RewrittenTool>
+      )}
     </NativeChatModSite>
   )
 }
@@ -70,7 +78,7 @@ export function NativeChatModToolSite({
   /** What the row remembers its open output under. */
   disclosureKey: string | undefined
   defaultOpen: boolean
-  children: ReactNode
+  children: (block: NativeChatBlock, result: NativeChatToolResultBlock | undefined) => ReactNode
 }): React.JSX.Element {
   const call = isToolCallBlock(block) ? block : null
   const callId = call?.callId ?? null
@@ -95,7 +103,11 @@ export function NativeChatModToolSite({
   }, [call, callId, isExpanded, result])
   return (
     <NativeChatModSite component="ToolUse" instanceId={callId ?? ''} props={props}>
-      {() => children}
+      {(rewritten) => (
+        <RewrittenTool block={block} result={result} rewritten={rewritten}>
+          {children}
+        </RewrittenTool>
+      )}
     </NativeChatModSite>
   )
 }

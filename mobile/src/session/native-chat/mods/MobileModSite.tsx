@@ -71,8 +71,8 @@ function useModSiteAnswer(
     : null
 }
 
-/** One place in the chat a Claude Code mod may draw. `children` draws the app's own from the props,
- *  which a mod may have rewritten; it stands alone, with nothing around it, until a mod draws here.
+/** One place in the chat a Claude Code mod may draw. `children` draws the app's own, given the
+ *  props a mod rewrote (null when none did); it stands alone, with nothing around it, until a mod draws here.
  *  Null `props` offers the site to no mod. Memoize `props`. */
 export function MobileModSite({
   component,
@@ -85,7 +85,7 @@ export function MobileModSite({
   props: ModSiteProps | null
   columns?: number
   style?: StyleProp<ViewStyle>
-  children?: (props: ModSiteProps | null) => ReactNode
+  children?: (rewritten: ModSiteProps | null) => ReactNode
 }): React.JSX.Element {
   const sites = useContext(MobileModSitesContext)
   const store = sites?.store ?? null
@@ -103,7 +103,7 @@ export function MobileModSite({
         : Promise.resolve({ status: 'not-running' }),
     [component, store]
   )
-  const own = children?.(answer?.props ?? props) ?? null
+  const own = children?.(answer?.props ?? null) ?? null
   // A tree with nothing the phone can draw leaves the app's own in place.
   if (!sites || tree === null || tree.kind === 'engine') {
     return <>{own}</>

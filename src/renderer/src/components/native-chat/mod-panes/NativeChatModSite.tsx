@@ -51,8 +51,8 @@ function useModSiteAnswer(
 }
 
 /**
- * One place in the chat a Claude Code mod may draw (`ui.render`). `children` draws Orca's own from
- * the props, which a mod may have rewritten; it stands alone until a mod draws here, and goes where
+ * One place in the chat a Claude Code mod may draw (`ui.render`). `children` draws Orca's own,
+ * given the props a mod rewrote (null when none did); it stands alone until a mod draws here, and goes where
  * the mod put it when one does. Null `props` offers the site to no mod. Memoize `props`.
  */
 export function NativeChatModSite({
@@ -66,7 +66,7 @@ export function NativeChatModSite({
   props: SiteProps | null
   columns?: number
   className?: string
-  children: (props: SiteProps | null) => ReactNode
+  children: (rewritten: SiteProps | null) => ReactNode
 }): React.JSX.Element {
   const answer = useModSiteAnswer({ component, instanceId }, props, columns)
   const send = useContext(NativeChatModSitesContext)?.act
@@ -87,7 +87,7 @@ export function NativeChatModSite({
       send && answer ? { component, instanceId, hashes: answer.clientModules, act: send } : null,
     [answer, component, instanceId, send]
   )
-  const own = children(answer?.props ?? props)
+  const own = children(answer?.props ?? null)
   // A tree with nothing Orca can draw leaves Orca's own in place.
   if (tree === null || tree.kind === 'engine') {
     return <>{own}</>

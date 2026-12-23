@@ -375,15 +375,17 @@ function ToolRunMemberList({
     const result = block.type === 'tool-call' ? resultByCall.get(block) : undefined
     return (
       <MobileModToolSite key={lineIdentity} block={block} result={result}>
-        <MobileNativeChatToolLine
-          memberId={mobileNativeChatMemberId(memberIdentity(block))}
-          block={block}
-          result={result}
-          disclosureKey={
-            disclosureId === undefined ? undefined : `line:${disclosureId}:${lineIdentity}`
-          }
-          fontScale={fontScale}
-        />
+        {(shownBlock, shownResult) => (
+          <MobileNativeChatToolLine
+            memberId={mobileNativeChatMemberId(memberIdentity(block))}
+            block={shownBlock}
+            result={shownResult}
+            disclosureKey={
+              disclosureId === undefined ? undefined : `line:${disclosureId}:${lineIdentity}`
+            }
+            fontScale={fontScale}
+          />
+        )}
       </MobileModToolSite>
     )
   }

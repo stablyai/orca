@@ -94,7 +94,7 @@ export function NativeChatToolRunMemberList({
           }
           return (
             <NativeChatModToolSite {...line}>
-              <NativeChatToolLine {...line} />
+              {(block, result) => <NativeChatToolLine {...line} block={block} result={result} />}
             </NativeChatModToolSite>
           )
         }

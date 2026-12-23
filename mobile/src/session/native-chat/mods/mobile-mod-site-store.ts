@@ -5,6 +5,7 @@ import type {
   AgentSessionModSite,
   AgentSessionModSiteComponent
 } from '../../../../../src/shared/agent-session/mod-panes/agent-session-mod-panes'
+import { modRewrittenProps } from '../../../../../src/shared/agent-session/mod-panes/mod-rewritten-props'
 
 type SiteProps = Record<string, unknown>
 
@@ -12,7 +13,7 @@ export type MobileModAct = (
   operation: AgentSessionModPaneOperation
 ) => Promise<AgentSessionModPaneResult>
 
-/** A mod's drawing for one site: the agent's unchecked tree, and Orca's props as mods rewrote them. */
+/** A mod's drawing for one site: the agent's unchecked tree, and those of Orca's props mods rewrote. */
 export type MobileModSiteAnswer = { tree: unknown; props: SiteProps }
 
 export type MobileModSiteRequest = AgentSessionModSite & {
@@ -198,7 +199,10 @@ export class MobileModSiteStore {
     if (result.status === 'ok' && result.hooked === true) {
       this.components.set(component, 'drawn')
       if (this.live && site.request) {
-        this.settle(site, { tree: result.tree, props: result.props ?? request.props })
+        this.settle(site, {
+          tree: result.tree,
+          props: modRewrittenProps(request.props, result.props)
+        })
       }
     } else if (result.status !== 'ok' && this.components.get(component) !== 'drawn') {
       site.stale = true

@@ -2,24 +2,32 @@ import { useMemo, type ReactNode } from 'react'
 import { agentJournalToolCallLifecycle } from '../../../../../src/shared/agent-session/journal/agent-journal-tool-call-lifecycle'
 import {
   isToolCallBlock,
-  type NativeChatBlock,
+  type NativeChatToolCallBlock,
   type NativeChatToolResultBlock
 } from '../../../../../src/shared/native-chat/native-chat-types'
+import {
+  modRewrittenCall,
+  modRewrittenResult,
+  modToolOutput
+} from '../../../../../src/shared/agent-session/mod-panes/mod-rewritten-props'
 import { MobileModSite } from './MobileModSite'
 
-// Mods read a finished call's structured record, which the journal does not keep; a failed call's
-// is its text, and a command's is its text under `stdout`.
-function toolOutput(
-  tool: string,
-  result: NativeChatToolResultBlock | undefined,
-  failed: boolean
-): { output?: unknown } {
-  if (!result || (!failed && tool !== 'Bash')) {
-    return {}
-  }
-  return {
-    output: failed ? result.output : { stdout: result.output, stderr: '', interrupted: false }
-  }
+type ToolBlock = NativeChatToolCallBlock | NativeChatToolResultBlock
+
+function RewrittenTool({
+  block,
+  result,
+  rewritten,
+  children
+}: {
+  block: ToolBlock
+  result: NativeChatToolResultBlock | undefined
+  rewritten: Record<string, unknown> | null
+  children: (block: ToolBlock, result: NativeChatToolResultBlock | undefined) => ReactNode
+}): ReactNode {
+  const call = useMemo(() => modRewrittenCall(block, rewritten), [block, rewritten])
+  const shown = useMemo(() => modRewrittenResult(result, rewritten), [result, rewritten])
+  return children(call, shown)
 }
 
 /** A tool call's row (`ToolUse`), which a mod may draw on, under or over. */
@@ -28,9 +36,9 @@ export function MobileModToolSite({
   result,
   children
 }: {
-  block: NativeChatBlock
+  block: ToolBlock
   result: NativeChatToolResultBlock | undefined
-  children: ReactNode
+  children: (block: ToolBlock, result: NativeChatToolResultBlock | undefined) => ReactNode
 }): React.JSX.Element {
   const call = isToolCallBlock(block) && block.callId ? block : null
   const props = useMemo(() => {
@@ -48,12 +56,16 @@ export function MobileModToolSite({
       isErrored,
       isInterrupted,
       isExpanded: false,
-      ...toolOutput(call.name, result, isErrored || isInterrupted)
+      ...modToolOutput(call.name, result, isErrored || isInterrupted)
     }
   }, [call, result])
   return (
     <MobileModSite component="ToolUse" instanceId={call?.callId ?? ''} props={props}>
-      {() => children}
+      {(rewritten) => (
+        <RewrittenTool block={block} result={result} rewritten={rewritten}>
+          {children}
+        </RewrittenTool>
+      )}
     </MobileModSite>
   )
 }
