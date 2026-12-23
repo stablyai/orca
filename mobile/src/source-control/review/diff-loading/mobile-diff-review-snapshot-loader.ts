@@ -119,6 +119,13 @@ export function withMobileDiffReviewBranch(
   if (state.kind !== 'ready') {
     return state
   }
+  const summary = branch.result?.summary
+  const branchError =
+    branch.error ??
+    (summary && summary.status !== 'ready'
+      ? summary.errorMessage ||
+        translate('sourceControl.fileRows.committedUnavailable', 'Committed changes unavailable.')
+      : undefined)
   const branchEntries =
     branch.result && canOpenMobileBranchCompareDiff(branch.result.summary)
       ? (branch.result.entries ?? [])
@@ -135,7 +142,7 @@ export function withMobileDiffReviewBranch(
   return {
     ...state,
     branchCompare: branch.result,
-    branchError: branch.error,
+    branchError,
     reviewState: mergeMobileDiffReviewState(
       state.reviewState,
       queue.flatMap((item) => reviewDescriptorFromItem(item) ?? []),
