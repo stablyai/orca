@@ -37,6 +37,13 @@ export function movesAcrossGroupOwners(
       differ(groupOfTab(workspace, step.tabId), command.workspace, command.toGroupId)
     )
   }
+  if (command.type === 'movePaneToTab') {
+    return differ(
+      groupOfTab(workspace, command.tabId),
+      command.workspace,
+      groupOfTab(workspace, command.targetTabId)
+    )
+  }
   if (command.type === 'movePaneToNewTab') {
     const source = groupOfTab(workspace, command.tabId)
     return differ(source, command.workspace, command.groupId ?? source)

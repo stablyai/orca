@@ -16,7 +16,15 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useHostBots } from '@/lib/bot-catalog'
 import { botMemberSource, type Bot } from '../../../../shared/bot-types'
-import { botAccessGrantFacts, type BotAccessGrant } from '../../../../shared/bots/bot-access-grant'
+import {
+  botAccessApproval,
+  botAccessGrantFacts,
+  botAccessScope,
+  botAccessTitleId,
+  botSharedApproves,
+  type BotAccessApproval,
+  type BotAccessGrant
+} from '../../../../shared/bots/bot-access-grant'
 import { BOT_ACCESS_COPY } from '../../../../shared/bots/bot-access-copy'
 import {
   botAccessConfirm,
@@ -138,10 +146,29 @@ function hasExistingIndividualApprovers(grant: BotAccessConfirm, bot: Bot): bool
     (member) =>
       botMemberSource(member) === connector &&
       (workspaceId === undefined || member.workspaceId === workspaceId) &&
-      member.kind !== 'group' &&
-      member.kind !== 'role' &&
+      member.kind === undefined &&
       !addingIds.has(member.id)
   )
+}
+
+// Literal keys, so the protected-copy list keeps finding this dialog's sentences.
+function approvalWords(t: Translate, approval: BotAccessApproval): string {
+  switch (approval.id) {
+    case 'confirmApproveOne':
+      return t('bots.access.confirmApproveOne', BOT_ACCESS_COPY.confirmApproveOne, {
+        person: approval.person
+      })
+    case 'confirmApproveMany':
+      return t('bots.access.confirmApproveMany', BOT_ACCESS_COPY.confirmApproveMany)
+    case 'confirmApproveOnlyOne':
+      return t('bots.access.confirmApproveOnlyOne', BOT_ACCESS_COPY.confirmApproveOnlyOne, {
+        person: approval.person
+      })
+    case 'confirmApproveOnlyInvited':
+      return t('bots.access.confirmApproveOnlyInvited', BOT_ACCESS_COPY.confirmApproveOnlyInvited)
+    case 'confirmApproveOwnerOnly':
+      return t('bots.access.confirmApproveOwnerOnly', BOT_ACCESS_COPY.confirmApproveOwnerOnly)
+  }
 }
 
 function rowWords(
@@ -169,47 +196,8 @@ function rowWords(
         warn: true
       }
     case 'approves': {
-      const individuals = grant.people.filter((p) => !p.role && !p.group)
-      if (individuals.length === grant.people.length) {
-        const { firstName } = botAccessGrantFacts(grant)
-        return {
-          text: firstName
-            ? t('bots.access.confirmApproveOne', BOT_ACCESS_COPY.confirmApproveOne, {
-                person: firstName
-              })
-            : t('bots.access.confirmApproveMany', BOT_ACCESS_COPY.confirmApproveMany),
-          Icon: ShieldAlert
-        }
-      }
-      if (existingIndividualApprovers) {
-        return {
-          text: t(
-            'bots.access.confirmApproveOnlyInvited',
-            BOT_ACCESS_COPY.confirmApproveOnlyInvited
-          ),
-          Icon: ShieldAlert
-        }
-      }
-      if (individuals.length === 0) {
-        return {
-          text: t('bots.access.confirmApproveOwnerOnly', BOT_ACCESS_COPY.confirmApproveOwnerOnly),
-          Icon: ShieldAlert
-        }
-      }
-      if (individuals.length === 1) {
-        const person =
-          botAccessGrantFacts({ ...grant, people: individuals }).firstName ?? individuals[0].name
-        return {
-          text: t('bots.access.confirmApproveOnlyOne', BOT_ACCESS_COPY.confirmApproveOnlyOne, {
-            person
-          }),
-          Icon: ShieldAlert
-        }
-      }
-      return {
-        text: t('bots.access.confirmApproveOnlyInvited', BOT_ACCESS_COPY.confirmApproveOnlyInvited),
-        Icon: ShieldAlert
-      }
+      const approval = botAccessApproval(grant.people, existingIndividualApprovers)
+      return { text: approvalWords(t, approval), Icon: ShieldAlert }
     }
     case 'google':
       return { text: t('bots.access.confirmGoogle', BOT_ACCESS_COPY.confirmGoogle), Icon: Mail }
@@ -218,34 +206,69 @@ function rowWords(
   }
 }
 
+function scopeWords(t: Translate, grant: BotAccessConfirm): string | null {
+  const scope = botAccessScope(grant.people)
+  const name = grant.botName
+  const names = scope?.names.join(', ') ?? ''
+  switch (scope?.id) {
+    case 'confirmGroupScopeOne':
+      return t('bots.access.confirmGroupScopeOne', BOT_ACCESS_COPY.confirmGroupScopeOne, {
+        groups: names,
+        name
+      })
+    case 'confirmGroupScopeMany':
+      return t('bots.access.confirmGroupScopeMany', BOT_ACCESS_COPY.confirmGroupScopeMany, {
+        groups: names,
+        name
+      })
+    case 'confirmRoleScope':
+      return t('bots.access.confirmRoleScope', BOT_ACCESS_COPY.confirmRoleScope, {
+        roles: names,
+        server: grant.workspace || grant.connector,
+        name
+      })
+    case undefined:
+      return null
+  }
+}
+
+function titleWords(grant: BotAccessConfirm): string {
+  const { firstName, count } = botAccessGrantFacts(grant)
+  const name = grant.botName
+  switch (botAccessTitleId(grant.people)) {
+    case 'titleOne':
+      // A person's first name; the full one is in the line under it.
+      return translate('bots.access.titleOne', BOT_ACCESS_COPY.titleOne, {
+        person: firstName,
+        name
+      })
+    case 'titleManyGroups':
+      return translate('bots.access.titleManyGroups', BOT_ACCESS_COPY.titleManyGroups, {
+        count,
+        name
+      })
+    case 'titleManyRoles':
+      return translate('bots.access.titleManyRoles', BOT_ACCESS_COPY.titleManyRoles, {
+        count,
+        name
+      })
+    case 'titleMixed':
+      return translate('bots.access.titleMixed', BOT_ACCESS_COPY.titleMixed, { name })
+    case 'titleMany':
+      return translate('bots.access.titleMany', BOT_ACCESS_COPY.titleMany, { count, name })
+  }
+}
+
 /** One warning line, which describes the dialog, then what they reach, one row each. */
 function AccessFacts({ grant }: { grant: BotAccessConfirm }): React.JSX.Element {
   const t = useTranslate()
   const asked = grant.details.bot
   const bot = useHostBots(asked.hostId).find((candidate) => candidate.id === asked.id) ?? asked
-  const existingIndividualApprovers = hasExistingIndividualApprovers(grant, bot)
+  const existingIndividualApprovers =
+    hasExistingIndividualApprovers(grant, bot) || botSharedApproves(bot, grant.details.connector)
   const place = useBotAccessPlace(asked.hostId)
   const { tone, rows } = useAccessConfirm(grant)
-  const roles = grant.people.filter((p) => p.role).map((p) => p.name)
-  const groups = grant.people.filter((p) => p.group).map((p) => p.name)
-  const scopeNote =
-    groups.length === 1
-      ? t('bots.access.confirmGroupScopeOne', BOT_ACCESS_COPY.confirmGroupScopeOne, {
-          groups: groups[0],
-          name: grant.botName
-        })
-      : groups.length > 1
-        ? t('bots.access.confirmGroupScopeMany', BOT_ACCESS_COPY.confirmGroupScopeMany, {
-            groups: groups.join(', '),
-            name: grant.botName
-          })
-        : roles.length > 0
-          ? t('bots.access.confirmRoleScope', BOT_ACCESS_COPY.confirmRoleScope, {
-              roles: roles.join(', '),
-              server: grant.workspace || grant.connector,
-              name: grant.botName
-            })
-          : null
+  const scopeNote = scopeWords(t, grant)
   return (
     <div className="mt-0.5 min-w-0">
       {/* The description keeps its own type; the tone and weight sit on the line inside it. */}
@@ -307,7 +330,6 @@ export function useConfirmBotAccess(): (
   const confirm = useConfirmationDialog()
   return useCallback(
     (grant, onReject) => {
-      const { firstName, count } = botAccessGrantFacts(grant)
       const opened = nextConfirmKey()
       const place = grant.workspace
         ? translate('bots.access.place', BOT_ACCESS_COPY.place, {
@@ -315,35 +337,9 @@ export function useConfirmBotAccess(): (
             workspace: grant.workspace
           })
         : grant.connector
-      const allGroups = count > 1 && grant.people.every((p) => p.group)
-      const allRoles = count > 1 && grant.people.every((p) => p.role)
-      const hasMixed = count > 1 && grant.people.some((p) => p.group || p.role)
       return confirm({
         surface: 'security',
-        // The first name, so a long name can't wrap the title; the full one is in the line under it.
-        title: firstName
-          ? translate('bots.access.titleOne', BOT_ACCESS_COPY.titleOne, {
-              person: firstName,
-              name: grant.botName
-            })
-          : allGroups
-            ? translate('bots.access.titleManyGroups', BOT_ACCESS_COPY.titleManyGroups, {
-                count,
-                name: grant.botName
-              })
-            : allRoles
-              ? translate('bots.access.titleManyRoles', BOT_ACCESS_COPY.titleManyRoles, {
-                  count,
-                  name: grant.botName
-                })
-              : hasMixed
-                ? translate('bots.access.titleMixed', BOT_ACCESS_COPY.titleMixed, {
-                    name: grant.botName
-                  })
-                : translate('bots.access.titleMany', BOT_ACCESS_COPY.titleMany, {
-                    count,
-                    name: grant.botName
-                  }),
+        title: titleWords(grant),
         media: <AccessTile key={opened} grant={grant} />,
         subtitle: <AccessWho grant={grant} place={place} />,
         details: <AccessFacts key={opened} grant={grant} />,
