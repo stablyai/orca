@@ -18,7 +18,7 @@ import { useWorktreeLineageDropCommit } from './use-lineage-drop-commit'
 import { useWorktreePointerDrag } from './use-pointer-drag'
 import { useWorktreeDragRuntime } from './use-runtime'
 import { useWorktreeDragSession } from './use-session'
-import { useWorktreeStatusMutations } from './use-status-mutations'
+import { reorderWorktrees } from './worktree-status-mutation-commands'
 import { getReorderUnnestRows } from './worktree-lineage-drag-drop'
 
 const ROW_HEIGHT = 40
@@ -165,9 +165,9 @@ function drag(
     const runtime = useWorktreeDragRuntime({
       worktreeDragSessionRef: session.worktreeDragSessionRef,
       statusDropAnchorsRef: session.statusDropAnchorsRef,
-      onWorkspaceBoardDragPreviewCancel: () => {}
+      onWorkspaceBoardDragPreviewCancel: () => {},
+      setWorktreeLift: () => {}
     })
-    const mutations = useWorktreeStatusMutations({ workspaceStatuses: STATUSES, sortBy: 'manual' })
     const ctx = useWorktreeDropCommitContext({
       scrollRef,
       workspaceStatuses: STATUSES,
@@ -176,13 +176,15 @@ function drag(
       runtime,
       onMoveWorktreesToStatus: fail,
       onMoveWorktreesToStatusAtIndex: fail,
-      onReorderWorktrees: mutations.reorderWorktrees,
+      onReorderWorktrees: (reorderArgs) =>
+        reorderWorktrees({ workspaceStatuses: STATUSES, sortBy: 'manual' }, reorderArgs),
       onPinWorktrees: fail
     })
     return useWorktreePointerDrag({
       ctx,
       session,
       runtime,
+      worktreeLift: null,
       scrollRef,
       markScrollMovement: () => {},
       selectedWorktreeIds: new Set(),
@@ -306,7 +308,6 @@ describe('getReorderUnnestRows', () => {
       [getWorktreeHostIdentity(left), 'parent-b']
     ])
     const rows = getReorderUnnestRows({
-      legacyIds: ['C'],
       pickedCopies: [kept, left],
       sourceGroupIdentities: [...parentOf.keys()],
       folderParentOf: () => undefined,

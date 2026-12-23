@@ -78,7 +78,11 @@ it('routes federated chat and unlocated workers to their paired server while kee
       db.db
         .prepare('UPDATE worker_dispatches SET agent_terminal_handle = ? WHERE dispatch_id = ?')
         .run(handle, dispatch.id)
-      expect(locate()).toEqual({ location: null, pairedServer: 'env_exact' })
+      expect(locate()).toEqual({
+        location: null,
+        pairedServer: 'env_exact',
+        pairedServerFingerprint: 'peer_exact'
+      })
     }
 
     db.db
@@ -88,7 +92,12 @@ it('routes federated chat and unlocated workers to their paired server while kee
       .prepare('UPDATE worker_dispatches SET agent_terminal_handle = ? WHERE dispatch_id = ?')
       .run('term_remote', dispatch.id)
     expect(locate()).toEqual({
-      location: { kind: 'terminal', handle: 'term_remote', environmentId: 'env_exact' }
+      location: {
+        kind: 'terminal',
+        handle: 'term_remote',
+        environmentId: 'env_exact',
+        peerFingerprint: 'peer_exact'
+      }
     })
   } finally {
     db.close()
