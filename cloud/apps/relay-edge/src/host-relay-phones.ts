@@ -84,22 +84,25 @@ export abstract class HostRelayPhones extends HostRelayControl {
     if (!this.seats(control, reservation)) { return this.refuseUnseated(control, reservation) }
     let conns = await this.conns()
     if (hostFull(conns)) {
+      let recordReclaimed = () => {}
       const slots = await this.pruneDeadConns(Object.keys(conns))
       conns = await this.conns()
       if (hostFull(conns)) {
         const full = conns
         // Re-read after it: another phone may have taken the freed slot meanwhile.
         if (await this.reclaimOwnSlot(reservation, conns, slots)) { conns = await this.conns() }
-        const refused = hostFull(conns)
-        this.slotsFullMetric(refused ? 'refused' : 'reclaimed', reservation, full, slots, control.a.place)
-        if (refused) {
+        const { place } = control.a
+        if (hostFull(conns)) {
+          this.slotsFullMetric('refused', reservation, full, slots, place)
           await this.backend.failReservation(reservation).catch(() => {})
           return { ok: false, code: RELAY_CLOSE_CODE.LIMIT_EXCEEDED }
         }
+        recordReclaimed = () => this.slotsFullMetric('reclaimed', reservation, full, slots, place)
       }
       // The control may have closed, rebound or been replaced during the calls above.
       control = this.activeControl()
       if (!this.seats(control, reservation)) { return this.refuseUnseated(control, reservation) }
+      recordReclaimed()
     }
     const picked = parseConnId(connId)
     const pickIndex = this.recentPicks.findIndex((p) => p.slot === picked?.slot)

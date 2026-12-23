@@ -4,7 +4,7 @@
 //   SLOTS_OLD_APP=<relay-edge folder of the previous version> npx tsx test/slots-workerd.ts
 import { spawn, type ChildProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { exportJWK, generateKeyPair, type KeyLike } from 'jose'
@@ -155,6 +155,13 @@ async function rollback(key: KeyLike, oldApp: string, restart: (old: boolean) =>
 }
 
 async function main(): Promise<void> {
+  // wrangler dev would read it over the vars this suite passes.
+  const stray = [new URL('..', import.meta.url).pathname, process.env.SLOTS_OLD_APP].flatMap((app) => (app ? [join(app, '.dev.vars')] : [])).filter(existsSync)
+  if (stray.length > 0) {
+    console.error(`Move these away first, they override this suite's settings: ${stray.join(', ')}`)
+    process.exitCode = 1
+    return
+  }
   const { publicKey, privateKey } = await generateKeyPair('ES256', { extractable: true })
   const jwks = JSON.stringify({ keys: [{ ...(await exportJWK(publicKey)), kid: 'mvp', alg: 'ES256', use: 'sig' }] })
   const app = new URL('..', import.meta.url).pathname
