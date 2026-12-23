@@ -14,7 +14,15 @@ export const hostedReviewEligibilitySchema = z.looseObject({
   body: salvagedOptional('body', z.string().nullable())
 })
 
-const hostedReviewSummarySchema = z.looseObject({ url: z.string(), number: z.number().optional() })
+const hostedReviewSummarySchema = z.looseObject({
+  url: z.string(),
+  number: z.number().optional(),
+  state: salvagedOptional('state', z.enum(['open', 'closed', 'merged', 'draft'])),
+  bitbucketDraftIdentity: salvagedOptional(
+    'bitbucketDraftIdentity',
+    z.object({ repository: z.string(), head: z.string(), base: z.string() })
+  )
+})
 
 // Success needs number/url for linking; failure error is read unguarded. Existing-review hints remain optional.
 export const hostedReviewCreateOkSchema = z.looseObject({
@@ -29,7 +37,8 @@ export const hostedReviewCreateFailedSchema = z.looseObject({
   code: z.string().optional(),
   /** Absent from older hosts; the phone then shows `error`. */
   reason: salvagedOptional('reason', z.string()),
-  existingReview: salvagedOptional('existingReview', hostedReviewSummarySchema)
+  existingReview: salvagedOptional('existingReview', hostedReviewSummarySchema),
+  candidateReview: salvagedOptional('candidateReview', hostedReviewSummarySchema)
 })
 
 export type MobileHostedReviewEligibilityReply = z.output<typeof hostedReviewEligibilitySchema>

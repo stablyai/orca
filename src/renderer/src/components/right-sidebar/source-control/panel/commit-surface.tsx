@@ -65,6 +65,7 @@ export function SourceControlCommitSurface({
     prGenerating,
     prRepoDefaultBaseRef,
     prStackedCreationSupported,
+    prBitbucketDraftCreationSupported,
     prTitle,
     primaryAction,
     pushRecovery,
@@ -119,6 +120,7 @@ export function SourceControlCommitSurface({
         draft={prDraft}
         setDraft={setPrDraft}
         stackedCreationSupported={prStackedCreationSupported}
+        bitbucketDraftCreationSupported={prBitbucketDraftCreationSupported}
         stackParentReview={stackParentReview}
         baseQuery={prBaseQuery}
         setBaseQuery={setPrBaseQuery}

@@ -1,6 +1,10 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { CreateHostedReviewComposer } from './CreateHostedReviewComposer'
 import { hostedReviewCreateFailureMessage } from '../provider-actions/hosted-review-create-failure-copy'
+import {
+  rejectUnconfirmedBitbucketDraftResult,
+  relayedBitbucketDraftCreationError
+} from '../../../../../../shared/source-control/hosted-review/bitbucket-draft-creation-safety'
 
 // The right sidebar's minimum width, so the narrowest layout is the one reviewed.
 const NARROWEST_SIDEBAR_WIDTH = 220
@@ -9,16 +13,22 @@ type Phase = 'generating' | 'generating-before-create' | 'creating' | 'done'
 
 function ComposerState({
   phase,
-  createError = null
+  createError = null,
+  bitbucket = false,
+  bitbucketDraftCreationSupported = bitbucket,
+  draft = false
 }: {
   phase: Phase
   createError?: string | null
+  bitbucket?: boolean
+  bitbucketDraftCreationSupported?: boolean
+  draft?: boolean
 }): React.JSX.Element {
   const generating = phase === 'generating' || phase === 'generating-before-create'
   const filled = phase === 'creating' || phase === 'done'
   return (
     <CreateHostedReviewComposer
-      provider="github"
+      provider={bitbucket ? 'bitbucket' : 'github'}
       branch="feature/sample-cards"
       base="main"
       setBase={() => {}}
@@ -31,9 +41,10 @@ function ComposerState({
           : ''
       }
       setBody={() => {}}
-      draft={false}
+      draft={draft}
       setDraft={() => {}}
       stackedCreationSupported={false}
+      bitbucketDraftCreationSupported={bitbucketDraftCreationSupported}
       stackParentReview={null}
       baseQuery=""
       setBaseQuery={() => {}}
@@ -88,6 +99,61 @@ export const longBaseBranchError = defineFixture({
     <ComposerState
       phase="done"
       createError={hostedReviewCreateFailureMessage('base_not_on_remote', 'github', LONG_BASE)}
+    />
+  )
+})
+
+export const bitbucketDraft = defineFixture({
+  width: 320,
+  render: () => <ComposerState phase="done" bitbucket />
+})
+
+export const bitbucketDraftSelected = defineFixture({
+  width: NARROWEST_SIDEBAR_WIDTH,
+  render: () => <ComposerState phase="done" bitbucket draft />
+})
+
+export const bitbucketLegacyHost = defineFixture({
+  width: 320,
+  render: () => <ComposerState phase="done" bitbucket bitbucketDraftCreationSupported={false} />
+})
+
+export const bitbucketRetainedDraft = defineFixture({
+  width: 320,
+  render: () => (
+    <ComposerState phase="done" bitbucket draft bitbucketDraftCreationSupported={false} />
+  )
+})
+
+export const bitbucketRelayDraftRefusal = defineFixture({
+  width: 320,
+  render: () => (
+    <ComposerState
+      phase="done"
+      bitbucket
+      draft
+      createError={relayedBitbucketDraftCreationError()}
+    />
+  )
+})
+
+export const bitbucketUnconfirmedExistingDraft = defineFixture({
+  width: 320,
+  render: () => (
+    <ComposerState
+      phase="done"
+      bitbucket
+      draft
+      createError={
+        rejectUnconfirmedBitbucketDraftResult(
+          { provider: 'bitbucket', draft: true },
+          {
+            ok: false,
+            error: 'A pull request already exists.',
+            existingReview: { url: 'https://bitbucket.org/seeded/sample/pull-requests/17' }
+          }
+        ).error
+      }
     />
   )
 })

@@ -113,3 +113,11 @@ export function blockedEligibilityToCreateResult(
     reason: 'branch_status_unverified'
   }
 }
+
+/** Consistent refusal for provider types this build cannot create. */
+export const UNSUPPORTED_HOSTED_REVIEW_PROVIDER: CreateHostedReviewResult = {
+  ok: false,
+  code: 'unsupported_provider',
+  error: 'Creating reviews for this provider is not supported yet.',
+  reason: 'provider_not_supported'
+}

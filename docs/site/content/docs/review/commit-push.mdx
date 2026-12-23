@@ -23,7 +23,7 @@ When you've rewritten history (rebase, amend, squash) and the remote only has ol
 
 ## Open a hosted review
 
-After the branch is pushed, use the Source Control panel's hosted review action to create the pull request or merge request. Confirm the base branch, title, description, and draft state before submitting. Bitbucket Cloud can create pull requests from the same composer; it has no draft PRs, so Draft is hidden. For GitHub, when the selected base already has an open PR you can **Stack this PR above #N** — see [Stacked pull requests](/docs/review/github#stacked-pull-requests).
+After the branch is pushed, use the Source Control panel's hosted review action to create the pull request or merge request. Confirm the base branch, title, description, and draft state before submitting. Bitbucket Cloud supports draft creation on desktop and mobile when the client and executing Orca host negotiate support. Older hosts hide Draft; update the host to enable it. If completion is uncertain, the form retains your text and offers a matching draft for inspection without claiming that it is your submission. For GitHub, when the selected base already has an open PR you can **Stack this PR above #N** — see [Stacked pull requests](/docs/review/github#stacked-pull-requests).
 
 On a branch that is already pushed, **Create PR** runs the configured generation agent to draft the title and description before it submits, instead of sending the placeholder title and an empty body. A Draft choice you made is preserved even when the agent returns a different draft state.
 
