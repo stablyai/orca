@@ -29,6 +29,7 @@ import {
   growSpacedPathStartRanges,
   type SpacedPathGrowthStart
 } from './terminal-spaced-path-candidates'
+import { growFullWidthPathRanges } from './terminal-full-width-path-candidates'
 import { detectTerminalFileUriLinks } from './terminal-file-uri-link'
 import { createTerminalLineSuffixReader } from './terminal-file-link-line-suffix'
 import { detectTerminalMarkdownFileLinks } from './terminal-markdown-file-links'
@@ -173,7 +174,8 @@ function detectLocalPathLinks(
         proseCut,
         scoped,
         wordGluedDrive,
-        ...readGoEscapeSplitRanges(path)
+        ...readGoEscapeSplitRanges(path),
+        ...growFullWidthPathRanges(lineText, path, start.rawEndIndex).ranges
       ]) {
         const readingLink = reading ? toParsedTerminalFileLink(reading) : null
         if (readingLink) {

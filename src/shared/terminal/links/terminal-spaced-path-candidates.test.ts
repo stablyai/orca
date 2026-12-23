@@ -26,4 +26,31 @@ describe('terminal spaced path candidates', () => {
       { pathText: '/tmp/a.ts', line: null, column: null }
     ])
   })
+
+  it.each([
+    ['「/tmp/【共有】資料/a.md」を確認', 'a.md', '/tmp/【共有】資料/a.md', null],
+    ['docs/一覧（最新）.md:12を確認', 'docs', 'docs/一覧（最新）.md', 12],
+    [
+      String.raw`C:\me\資料　一覧：案＆『本』\a.md`,
+      'a.md',
+      String.raw`C:\me\資料　一覧：案＆『本』\a.md`,
+      null
+    ],
+    ['/tmp/【共有】資料/会議 メモ.md', 'メモ', '/tmp/【共有】資料/会議 メモ.md', null]
+  ])('offers the whole path across full-width marks in %s', (lineText, tapText, pathText, line) => {
+    expect(readingsAt(lineText, lineText.indexOf(tapText), true)).toContainEqual({
+      pathText,
+      line,
+      column: null
+    })
+  })
+
+  it('grows only the path whose name continues when full-width marks also wrap and separate paths', () => {
+    const lineText = '（/tmp/a.txt）を確認：/tmp/b.txt　/tmp/一覧（最新）.md'
+    const pathsAt = (text: string) =>
+      readingsAt(lineText, lineText.indexOf(text)).map((reading) => reading.pathText)
+    expect(pathsAt('a.txt')).toEqual(['/tmp/a.txt'])
+    expect(pathsAt('b.txt')).toEqual(['/tmp/b.txt'])
+    expect(pathsAt('一覧')).toContain('/tmp/一覧（最新）.md')
+  })
 })

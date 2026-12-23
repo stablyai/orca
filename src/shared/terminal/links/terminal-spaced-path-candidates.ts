@@ -4,6 +4,7 @@ import {
   trimTerminalPathBoundaryPunctuation,
   type DetectedTerminalFileLinkRange
 } from './terminal-file-link-detection-ranges'
+import { growFullWidthPathRanges } from './terminal-full-width-path-candidates'
 
 // Spaced readings are guesses the host's existence check settles, so no rule predicts where a path ends.
 const MAX_SPACED_PATH_WORDS = 10
@@ -20,15 +21,17 @@ export function growSpacedPathRanges(
   rawEndIndex: number
 ): { ranges: DetectedTerminalFileLinkRange[]; wordEndIndex: number } {
   PATH_WORD_CONTINUATION_REGEX.lastIndex = rawEndIndex
-  const continuation = PATH_WORD_CONTINUATION_REGEX.exec(lineText)?.[0] ?? ''
-  const wordEndIndex = rawEndIndex + continuation.length
+  const wordEndIndex = rawEndIndex + (PATH_WORD_CONTINUATION_REGEX.exec(lineText)?.[0].length ?? 0)
+  const fullWidthEndIndex = growFullWidthPathRanges(lineText, path, rawEndIndex).endIndex
+  const growthIndex = Math.max(wordEndIndex, fullWidthEndIndex)
+  const continuation = lineText.slice(rawEndIndex, growthIndex)
   const ranges: DetectedTerminalFileLinkRange[] = []
   // Why: a trimmed closer (`(src/a.ts) now`) ends the path, a URL is a different link, and
   // a word that continues the path past unsupported punctuation (`/tmp/$draft/a.md`) is never one link.
   if (
     /[^.]/.test(lineText.slice(path.endIndex, rawEndIndex)) ||
     continuation.includes('://') ||
-    hasPathSeparator(continuation)
+    (hasPathSeparator(continuation) && fullWidthEndIndex < wordEndIndex)
   ) {
     return { ranges, wordEndIndex }
   }
@@ -37,7 +40,7 @@ export function growSpacedPathRanges(
   if (relative && FILENAME_PATTERN.test(path.text + continuation)) {
     return { ranges, wordEndIndex }
   }
-  SPACED_PATH_WORD_REGEX.lastIndex = wordEndIndex
+  SPACED_PATH_WORD_REGEX.lastIndex = growthIndex
   let match: RegExpExecArray | null
   for (
     let words = 0;
