@@ -4,6 +4,9 @@ import {
   effectiveAgentCliUpdateMode
 } from '../../../../../shared/updater/agent-cli-update-mode'
 
-export function selectAgentCliMode({ settings, orcaProfileAuthStatus }: AppState) {
+export function selectAgentCliMode({
+  settings,
+  orcaProfileAuthStatus
+}: Pick<AppState, 'settings' | 'orcaProfileAuthStatus'>) {
   return effectiveAgentCliUpdateMode(settings, agentCliPolicy(orcaProfileAuthStatus))
 }

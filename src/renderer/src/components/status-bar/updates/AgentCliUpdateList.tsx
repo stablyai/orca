@@ -4,6 +4,9 @@ import { toast } from 'sonner'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
+import { selectAgentCliMode } from '@/store/slices/runtime-host-updates/select-agent-cli-mode'
 import { useAppStore } from '@/store/index'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { agentCliProductName } from '@/components/agent-cli-update/agent-cli-product-name'
@@ -302,6 +305,12 @@ export function AgentCliUpdateList({
   const t = useTranslate()
   const nonEmptyGroups = groups.filter((group) => group.rows.length > 0)
   const rows = nonEmptyGroups.flatMap((group) => group.rows)
+  const mode = useAppStoreFieldsWhen(
+    !isPairedWebClientWindow() && nonEmptyGroups.some((group) => group.hostKey === ''),
+    ['settings', 'orcaProfileAuthStatus'],
+    selectAgentCliMode,
+    'off'
+  )
   const multiHost = nonEmptyGroups.length > 1
   const thisComputer = t('agentCliUpdate.thisComputer', 'This computer')
   const subtitle =
@@ -370,6 +379,15 @@ export function AgentCliUpdateList({
                     >
                       {hostHeading}
                     </div>
+                  ) : null}
+                  {group.hostKey === '' && mode === 'auto' ? (
+                    <p className="px-2 pb-2 text-xs text-muted-foreground">
+                      {t(
+                        'agentCliUpdate.automaticScope',
+                        'Auto-update checks eligible {{agent}} installs hourly between sessions. Update other CLIs manually.',
+                        { agent: agentCliProductName('claude', t) }
+                      )}
+                    </p>
                   ) : null}
                   {group.rows.map((row) => (
                     <AgentCliUpdateListRow
