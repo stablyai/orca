@@ -54,8 +54,13 @@ export class AcpTurnFailures {
   }
 
   /** The agent's notice, once, that it dropped the session although its prompt then ended. */
-  takeSessionLoss(): Error | undefined {
-    const pendingLost = this.provisional.takeSessionLoss(this.activeTurn())
+  takeSessionLoss(stopReason = ''): Error | undefined {
+    const turn = this.activeTurn()
+    // A compact reply can end in a quoted diagnostic. Require independent failure before retiring it.
+    const pendingLost =
+      turn?.startsWith('compact:') && !acpStopReasonFailed(stopReason)
+        ? undefined
+        : this.provisional.takeSessionLoss(turn)
     const lost = this.lost ?? pendingLost
     this.lost = undefined
     return lost

@@ -150,8 +150,15 @@ export class AcpPromptTurns {
       (update.sessionUpdate === 'compaction_update'
         ? update
         : this.dialect.compactionUpdate?.(update))
+    const startedId = prompt.compaction?.startedId
     if (report?.status === 'failed') {
+      if (startedId !== undefined && report.compactionId !== startedId) {
+        return true
+      }
       this.settleCompactionNotices(prompt, failures, true)
+    } else if (report?.status === 'completed' && report.compactionId === startedId) {
+      // The agent recovered from these provisional notices before the command ended.
+      notices.take(prompt.turn)
     }
     const mapped = extension?.disposition === 'map' ? extension : undefined
     if (update) {
@@ -183,7 +190,9 @@ export class AcpPromptTurns {
         this.appendCompactionNoticeText(prompt, entry)
         continue
       }
-      failures.notification(undefined, extension, { skipSessionLoss: lossTaken })
+      if (failed && !lossTaken) {
+        failures.notification(undefined, extension)
+      }
       absorbAcpCompactionFrame(prompt, extension, standard.update, this.dialect)
     }
   }

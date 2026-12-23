@@ -226,7 +226,7 @@ export class AcpTurnFlight {
       entry.settled = { ok: true, result }
       return
     }
-    const lost = this.ctx.deps.lane.translator.failures.takeSessionLoss()
+    const lost = this.ctx.deps.lane.translator.failures.takeSessionLoss(result.stopReason)
     // Under a Stop no waiting steer opens a turn, so none takes over this one's background work.
     const next = this.ctx.stopCancel() === null ? this.steering[0]?.send : undefined
     settleAcpAnsweredPrompt(this.ctx, entry.send, result, next, lost, forcedCancel)
