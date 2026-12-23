@@ -22,7 +22,7 @@ import { NO_ACP_CHILD_STOPS } from '../turns/acp-structured-child-stop'
 import { prepareAcpStructuredLaunch } from '../launch/acp-structured-launch-preparation'
 import { AcpSessionLaneSlot } from './acp-session-lane-slot'
 import { notifyAcpAuthObserved } from '../launch/acp-launch-invocation'
-import { AcpStructuredOptions } from '../options/acp-structured-options'
+import { acpOptionsForLaunch } from '../options/acp-launch-options'
 import { disposeAcpPermissionMode } from '../options/acp-deferred-permission-mode'
 import { AcpStructuredPrompts } from '../requests/acp-structured-prompts'
 import { acpToolFreeRun, stopAtToolWork } from './acp-tool-free-run'
@@ -80,7 +80,7 @@ export async function acquireAcpStructuredSession(input: {
   let session: childState.AcpStructuredChild | null = null
   // Use a slot so closure writes do not conflict with control-flow narrowing.
   const slot = new AcpSessionLaneSlot()
-  const options = new AcpStructuredOptions(spec.dialect)
+  const options = await acpOptionsForLaunch(launch)
   const titleTracker = new AcpSessionTitleTracker()
   const prompts = new AcpStructuredPrompts(
     () => slot.lane,
