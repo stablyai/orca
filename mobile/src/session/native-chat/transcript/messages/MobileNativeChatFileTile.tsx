@@ -39,13 +39,13 @@ function MobileNativeChatFileTile({
     let live = true
     void thumbnailer(worktreeId, pdfPath).then((uri) => {
       if (live && uri) {
-        setPage({ path, uri })
+        setPage({ path: pdfPath, uri })
       }
     })
     return () => {
       live = false
     }
-  }, [path, pdfPath, thumbnailer, worktreeId])
+  }, [pdfPath, thumbnailer, worktreeId])
   const name = getRuntimePathBasename(path)
   return (
     <Pressable
@@ -55,7 +55,7 @@ function MobileNativeChatFileTile({
       accessibilityRole="button"
       accessibilityLabel={name}
     >
-      {page?.path === path ? (
+      {page?.path === pdfPath ? (
         <Image source={{ uri: page.uri }} style={styles.page} resizeMode="cover" />
       ) : (
         <FileText size={28} color={colors.textSecondary} strokeWidth={1.75} />

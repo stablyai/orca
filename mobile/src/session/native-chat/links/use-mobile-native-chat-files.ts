@@ -2,26 +2,31 @@ import { useCallback, useMemo } from 'react'
 import { chatFolderFileReference } from '../../../../../src/shared/native-chat/input/composer/native-chat-mention-folder'
 import { nativeChatPathBase } from '../../../../../src/shared/native-chat/file-access/native-chat-path-base'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
+import { formatNativeChatFileReference } from '../../../../../src/shared/native-chat/input/composer/agent-image-paste'
+import { mobileStructuredSessionStatusFeed } from '../agent-session/mobile-structured-session-status-feed'
 import { useMobileStructuredSessionLaunchDirectory } from '../agent-session/use-mobile-structured-session-host-execution'
 import type { MobileNativeChatController } from '../mobile-native-chat-controller-contract'
 import type { MobileNativeChatImageSource } from '../visual/mobile-native-chat-image-preview'
 import { useCachedKnownWorkspaceRoots } from '../../tabs/use-cached-host-worktrees'
 import { useMobileNativeChatMarkdownLinks } from './use-mobile-native-chat-markdown-links'
 
-/** The workspace sub-folder a chat runs in, which its relative paths resolve from; null for the workspace itself. */
-export function useMobileNativeChatPathBase(
-  controller: Pick<MobileNativeChatController, 'nativeChatItemSource'>,
+/** The `@` reference for a workspace file as a chat's agent resolves it. Reads the chat's folder when
+ *  called, since the host may report it only after the chat opened. */
+export function mobileNativeChatFileReference(
+  path: string,
+  source: MobileNativeChatController['nativeChatItemSource'],
   worktreePath: string | null
-): string | null {
-  // Set only for a structured chat on a host with item detail; hosts that pin sub-folders also have
-  // the status feed, and an older host's refusal leaves the workspace as the base.
-  const source = controller.nativeChatItemSource
-  const launchDirectory = useMobileStructuredSessionLaunchDirectory({
-    client: source?.client ?? null,
-    sessionId: source?.sessionId ?? null,
-    enabled: source !== null
-  })
-  return worktreePath ? nativeChatPathBase(worktreePath, launchDirectory) : null
+): string {
+  const launchDirectory = source?.sessionId
+    ? mobileStructuredSessionStatusFeed(source.client).getSnapshot().get(source.sessionId)
+        ?.launchDirectory
+    : null
+  const pathBase = worktreePath ? nativeChatPathBase(worktreePath, launchDirectory) : null
+  return (
+    (worktreePath && pathBase
+      ? chatFolderFileReference(path, worktreePath, pathBase)
+      : undefined) ?? formatNativeChatFileReference(path)
+  )
 }
 
 /** A chat's file wiring: `@` picks, transcript links and taps, all read from the folder the host
@@ -45,7 +50,15 @@ export function useMobileNativeChatFiles({
   connState: ConnectionState
   onOpenFile: (pathText: string, cwd?: string) => void
 }) {
-  const pathBase = useMobileNativeChatPathBase(controller, worktreePath)
+  // Set only for a structured chat on a host with item detail; hosts that pin sub-folders also have
+  // the status feed, and an older host's refusal leaves the workspace as the base.
+  const source = controller.nativeChatItemSource
+  const launchDirectory = useMobileStructuredSessionLaunchDirectory({
+    client: source?.client ?? null,
+    sessionId: source?.sessionId ?? null,
+    enabled: source !== null
+  })
+  const pathBase = worktreePath ? nativeChatPathBase(worktreePath, launchDirectory) : null
   const { nativeChatFilePaths: filePaths, loadNativeChatFiles: onNeedFiles } = controller
   const mentionFiles = useMemo(
     () => ({

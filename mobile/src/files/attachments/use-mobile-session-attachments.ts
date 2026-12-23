@@ -21,9 +21,7 @@ import { useMobileTerminalPaste } from '../../terminal/session/input-controls/us
 import { useMobileIncomingShareClaim } from '../../share/use-mobile-incoming-share-claim'
 import { SHARED_DOCUMENTS_DIRECTORY } from '../../share/incoming-share'
 import { mobileNativeChatDraftDestination } from '../../session/native-chat/composer/drafts/mobile-native-chat-draft-inputs'
-import { useMobileNativeChatPathBase } from '../../session/native-chat/links/use-mobile-native-chat-files'
-import { formatNativeChatFileReference } from '../../../../src/shared/native-chat/input/composer/agent-image-paste'
-import { chatFolderFileReference } from '../../../../src/shared/native-chat/input/composer/native-chat-mention-folder'
+import { mobileNativeChatFileReference } from '../../session/native-chat/links/use-mobile-native-chat-files'
 import { saveMobileWorkspaceFile } from '../mobile-workspace-file-save'
 import type { MobileSessionAccessorySelectionModel } from '../../terminal/session/accessory-keys/use-mobile-session-accessory-selection'
 
@@ -155,8 +153,7 @@ export function useMobileSessionAttachments(scope: MobileSessionAccessorySelecti
     onUploadStart: triggerSelection,
     onError: triggerError
   })
-  const { chatDraftKey, appendChatComposerText } = nativeChatController
-  const chatPathBase = useMobileNativeChatPathBase(nativeChatController, worktreePath)
+  const { chatDraftKey, appendChatComposerText, nativeChatItemSource } = nativeChatController
   useMobileIncomingShareClaim({
     composerVisible: nativeChatController.showNativeChat && chatDraftKey !== null,
     // Structured image support is known only once the host's capabilities load.
@@ -185,9 +182,7 @@ export function useMobileSessionAttachments(scope: MobileSessionAccessorySelecti
       )
     },
     fileReference: (path) =>
-      (worktreePath && chatPathBase
-        ? chatFolderFileReference(path, worktreePath, chatPathBase)
-        : undefined) ?? formatNativeChatFileReference(path),
+      mobileNativeChatFileReference(path, nativeChatItemSource, worktreePath),
     showToast
   })
   const nativeChatStructuredComposer = useMobileNativeChatStructuredComposer({
