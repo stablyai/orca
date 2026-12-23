@@ -1,9 +1,11 @@
-// Once per bot, its first worker start for its owner says the owner can ask it to do code work itself.
+// Once per bot, its first worker start that only its owner reads about says they can ask it to do code
+// work itself.
+import { isBotGroupMemberSession } from '../../../../../../../shared/bots/bot-group'
+import { botShareUsable } from '../../../../../../../shared/bots/bot-team-shares'
 import { BotItemError } from '../../../../../../bots/bot-item-error'
-import { turnActsForOwner } from '../../../../../../bots/bot-request-asker'
 import { sessionCallerOf } from '../../../../../orchestration/addressing/orchestration-caller-identity'
 import type { RpcContext } from '../../../../core'
-import { itemsWriter } from '../../../bots-items-caller'
+import { itemsWriter, type BotItemWriter } from '../../../bots-items-caller'
 import { readBotTurn } from '../../messaging/bot-turn-read'
 import { withCodeWorkTipNext } from '../../receipt-next'
 
@@ -20,8 +22,9 @@ async function prepareClaim({
   orchestrationCaller
 }: TipContext): Promise<(() => Promise<boolean>) | false> {
   const sessionId = sessionCallerOf(orchestrationCaller)?.sessionId
-  const bot = sessionId ? ownChatBot(runtime, sessionId) : null
-  if (!bot || !sessionId || bot.codeWorkTip === 'shown') {
+  const chat = sessionId ? ownChat(runtime, sessionId) : null
+  const bot = chat?.bot
+  if (!bot || bot.codeWorkTip === 'shown') {
     return false
   }
   if (!bot.codeWorkTip) {
@@ -31,9 +34,7 @@ async function prepareClaim({
       return false
     }
   }
-  const { turn } = await readBotTurn(runtime, runtime.getOrchestrationDb(), sessionId)
-  // The owner may never read an automation's run.
-  if (turn.automationRun || !turnActsForOwner(turn)) {
+  if (!(await onlyOwnerReads(runtime, chat))) {
     return false
   }
   return async () => {
@@ -46,10 +47,39 @@ async function prepareClaim({
   }
 }
 
+/** Whether the running turn's answer reaches the owner alone: their own chat in Orca, or a direct
+ *  message with them. Each check names what is allowed, so a place Orca can't tell is not. */
+async function onlyOwnerReads(
+  runtime: TipContext['runtime'],
+  { bot, sessionId, actor }: BotItemWriter
+): Promise<boolean> {
+  // A teammate the bot is shared with reads every one of its chats.
+  const shared = bot.shares?.some((share) => share.kind === 'account' && botShareUsable(share))
+  if (shared || [sessionId, actor.chatId].some(isBotGroupMemberSession)) {
+    return false
+  }
+  const { turn, triggeredBy } = await readBotTurn(runtime, runtime.getOrchestrationDb(), sessionId)
+  if (turn.automationRun || triggeredBy || turn.requestIds.length > 0 || turn.typedByAnother) {
+    return false
+  }
+  const inDirectMessage = turn.askers.some((asker) => asker.kind === 'person')
+  const link = runtime.getExternalConversationSeam()?.linkForSession(sessionId)
+  return (
+    turn.askers.length > 0 &&
+    turn.askers.every(
+      (asker) =>
+        asker.kind === 'owner' ||
+        (asker.kind === 'person' && asker.role === 'owner' && asker.placeKind === 'direct_message')
+    ) &&
+    // What the owner types into a thread's chat can post to that thread.
+    (!link || link.bot?.kind === 'bot-chat' || inDirectMessage)
+  )
+}
+
 /** Null for a worker, a background run and anyone's own agent. */
-function ownChatBot(runtime: TipContext['runtime'], sessionId: string) {
+function ownChat(runtime: TipContext['runtime'], sessionId: string) {
   try {
-    return itemsWriter(sessionId, { runtime, pairedDeviceId: undefined }).bot
+    return itemsWriter(sessionId, { runtime, pairedDeviceId: undefined })
   } catch (error) {
     if (error instanceof BotItemError) {
       return null
