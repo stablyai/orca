@@ -175,6 +175,10 @@ export function useNativeChatComposerKeyDown({
       }
       if (event.key === 'Enter' && !event.shiftKey) {
         event.preventDefault()
+        // Focus can land here with Enter still held from the button it pressed; only a new press sends.
+        if (event.repeat) {
+          return
+        }
         if (!modified) {
           send()
         } else if (draft.trim() !== '' || hasAttachments) {
@@ -183,7 +187,7 @@ export function useNativeChatComposerKeyDown({
             chordHold?.spend()
           }
           send({ alternate: true })
-        } else if (chordSteersHead && !event.repeat && !chordHold?.spent()) {
+        } else if (chordSteersHead && !chordHold?.spent()) {
           // Nothing of its own to steer, so the head card goes; skip if this hold just queued a draft.
           steerHead?.()
         }
