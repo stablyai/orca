@@ -53,7 +53,8 @@ const LOADING: BotToolsView = { status: 'loading' }
  */
 export type BotToolsCheck = 'check' | 'apps' | 'finished' | 'none'
 
-const ownTools = (tools: BotTools): BotOwnTool[] => ('own' in tools ? tools.own : [])
+const noTools: BotOwnTool[] = []
+const ownTools = (tools: BotTools): BotOwnTool[] => ('own' in tools ? tools.own : noTools)
 
 const unconfirmed = (tools: readonly BotOwnTool[], detail?: string): Problems =>
   Object.fromEntries(
@@ -68,6 +69,19 @@ const finishedView = (tools: BotTools, answer: CheckAnswer | null): BotToolsView
   tools,
   problems: answer ? finishedProblems(currentProblems(answer, ownTools(tools))) : {}
 })
+
+// Readers of the same list share the checking state, including during a revision refresh.
+type Checking = { eligible: BotOwnTool[]; problems: Problems }
+const checkingTables = new WeakMap<readonly BotOwnTool[], Checking>()
+function checking(own: readonly BotOwnTool[]): Checking {
+  let table = checkingTables.get(own)
+  if (!table) {
+    const eligible = toolsToCheck(own, 'all')
+    table = { eligible, problems: unconfirmed(eligible) }
+    checkingTables.set(own, table)
+  }
+  return table
+}
 
 const noSubscription = () => () => {}
 
@@ -147,8 +161,8 @@ export function useBotTools(
           }
           const [held, letGo] = holdCheck(read, scope, own)
           release = letGo
-          const checking = toolsToCheck(held.own, 'all')
-          answer = { own: held.own, problems: unconfirmed(checking) }
+          const table = checking(held.own)
+          answer = { own: held.own, problems: table.problems }
           show(tools)
           // A check settles only the problems: the tools may have been read again since it started.
           const settle = (problems: Problems): void => {
@@ -159,7 +173,7 @@ export function useBotTools(
           }
           void held.problems.then(
             (problems) => settle(finishedProblems(problems)),
-            () => settle(unconfirmed(checking, checkUnfinished()))
+            () => settle(unconfirmed(table.eligible, checkUnfinished()))
           )
         },
         (error: unknown) =>
@@ -202,7 +216,7 @@ export function useBotTools(
   const view = useMemo((): BotToolsView => {
     const shown = kept?.view ?? LOADING
     return refreshing && shown.status === 'ready' && check !== 'none'
-      ? { ...shown, problems: unconfirmed(toolsToCheck(ownTools(shown.tools), 'all')) }
+      ? { ...shown, problems: checking(ownTools(shown.tools)).problems }
       : shown
   }, [kept, refreshing, check])
   if (passive) {
