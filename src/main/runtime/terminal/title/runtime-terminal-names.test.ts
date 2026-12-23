@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { RuntimeConstructionDependencies } from '../../construction/runtime-construction-dependencies'
+import { publishHeadlessRuntimeGraph } from '../../session-graph/headless-runtime-graph'
 import { setRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import {
   setupLayoutOwnerRuntime,
@@ -163,6 +164,64 @@ it.each([
     } finally {
       await runtime.onPtyExit(pane.ptyId, 0)
     }
+  }
+)
+
+const LAUNCH_TITLE = 'worker-task_1'
+type LaunchedPane = {
+  runtime: Awaited<ReturnType<typeof setupTerminals>>['runtime']
+  handle: string
+  tabId: string
+}
+const nameTab = ({ runtime, tabId }: LaunchedPane) =>
+  runtime.applyLayoutCommand({
+    type: 'renameTab',
+    workspace: WORKTREE_ID,
+    tabId,
+    kind: 'custom',
+    title: 'Reviewer'
+  })
+
+it.each<{ change: string; apply: (pane: LaunchedPane) => Promise<unknown>; expected: string }>([
+  { change: 'no rename', apply: async () => undefined, expected: LAUNCH_TITLE },
+  {
+    change: 'terminal.rename',
+    apply: ({ runtime, handle }) => runtime.renameTerminal(handle, 'Reviewer'),
+    expected: 'Reviewer'
+  },
+  { change: 'a tab-bar rename', apply: nameTab, expected: 'Reviewer' },
+  {
+    change: 'a reset rename',
+    apply: async (pane) => {
+      await pane.runtime.renameTerminal(pane.handle, 'Reviewer')
+      await pane.runtime.renameTerminal(pane.handle, ' ')
+    },
+    expected: 'vim'
+  },
+  {
+    change: 'a rename of its split tab',
+    apply: async (pane) => {
+      await pane.runtime.splitTerminal(pane.handle, {})
+      await nameTab(pane)
+    },
+    expected: 'Reviewer'
+  }
+])(
+  'lists a headless terminal launched with a title after $change as $expected, as show does',
+  async ({ apply, expected }) => {
+    const { runtime } = await setupTerminals(0)
+    const { handle, tabId, ptyId } = await runtime.createTerminal(`id:${WORKTREE_ID}`, {
+      title: LAUNCH_TITLE
+    })
+    publishHeadlessRuntimeGraph(runtime)
+
+    await apply({ runtime, handle, tabId: tabId! })
+    runtime.onPtyData(ptyId!, '\x1b]0;vim\x07', 1)
+
+    const { terminals } = await runtime.listTerminals(`id:${WORKTREE_ID}`)
+    const listed = terminals.find((terminal) => terminal.ptyId === ptyId)
+    expect(listed?.title).toBe(expected)
+    expect((await runtime.showTerminal(handle)).title).toBe(expected)
   }
 )
 
