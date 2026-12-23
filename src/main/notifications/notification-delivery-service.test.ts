@@ -33,13 +33,20 @@ const view = {
 }
 
 // #55144: the user's view read already covers the prompt raised in the active workspace.
-function viewedPromptDelivery(suppressWhenFocused: boolean) {
+function viewedPromptDelivery(
+  suppressWhenFocused: boolean,
+  mutedNotificationProjectKeys: string[] = []
+) {
   const announced = createAnnouncedNotificationRegistry()
   announced.take('chat:s1', view)
   const deliverNative = vi.fn(() => ({ delivered: true }) as const)
   const dispatchMobileNotification = vi.fn()
   const service = createNotificationDeliveryService({
-    readNotificationSettings: () => ({ ...getDefaultNotificationSettings(), suppressWhenFocused }),
+    readNotificationSettings: () => ({
+      ...getDefaultNotificationSettings(),
+      suppressWhenFocused,
+      mutedNotificationProjectKeys
+    }),
     findActiveWindow: () => null,
     isWindowVisible: () => true,
     setTrayAttention: () => {},
@@ -90,4 +97,28 @@ it('keeps no banner for a prompt answered before its dispatch arrived', () => {
   expect(service.dispatch(request)).toEqual({ delivered: false, reason: 'already-read' })
   expect(deliverNative).not.toHaveBeenCalled()
   expect(announced.hasAnnouncement(request)).toBe(false)
+})
+
+it('suppresses desktop delivery for muted projects while keeping mobile fanout intact', () => {
+  const { service, deliverNative, dispatchMobileNotification } = viewedPromptDelivery(false, [
+    'runtime:alpha\0app'
+  ])
+  const base = { source: 'agent-task-complete' as const, worktreeId: 'app::/app' }
+  expect(
+    service.dispatch({
+      ...base,
+      executionHost: 'runtime:alpha',
+      notificationProjectKey: 'runtime:alpha\0app'
+    })
+  ).toEqual({ delivered: false, reason: 'project-muted' })
+  expect(deliverNative).not.toHaveBeenCalled()
+  expect(dispatchMobileNotification).toHaveBeenCalledOnce()
+  expect(
+    service.dispatch({
+      ...base,
+      executionHost: 'runtime:beta',
+      notificationProjectKey: 'runtime:beta\0app'
+    })
+  ).toEqual({ delivered: true })
+  expect(deliverNative).toHaveBeenCalledOnce()
 })

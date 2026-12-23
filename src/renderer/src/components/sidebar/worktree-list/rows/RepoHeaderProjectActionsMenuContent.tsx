@@ -34,6 +34,7 @@ import {
   isLegacyRepoForExternalWorktreeVisibility
 } from '../../../../../../shared/worktree/visibility/external-worktree-visibility'
 import { setProjectHidden } from '../../hidden-projects/set-project-hidden'
+import { ProjectNotificationMuteMenuItem } from './RepoHeaderNotificationMute'
 import { stopRepoHeaderMenuEvent } from './header-event-guards'
 import type { RepoHeaderProjectActions } from './repo-header-project-actions'
 import {
@@ -144,6 +145,7 @@ export function RepoHeaderProjectActionsMenuContent({
       <WslMoveProjectMenuItem repo={repo} />
       <RepoHeaderWindowMenuItems resolvedEntries={resolvedWindowEntries} />
       <DropdownMenuSeparator />
+      <ProjectNotificationMuteMenuItem repo={repo} hostRepos={hostRepos} />
       <DropdownMenuItem
         onSelect={() =>
           void setProjectHidden(hostRepos ? [...hostRepos.values()] : [repo], true, label)
