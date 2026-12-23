@@ -49,11 +49,12 @@ describe('Lark messages without a mention (real service, messages in, cards and 
     let service = h.service
     let at = 1_000
     const ask = async (id: string, text: string, mention = false) => {
+      const createTime = `17000000${++at}00`
       const event = topicMentionEvent({
         id,
         threadId: 'omt_alpha',
         rootId: 'om_root',
-        createTime: `17000000${++at}00`,
+        createTime,
         text: mention ? `@_user_1 ${text}` : text
       })
       if (!mention) {
@@ -61,8 +62,11 @@ describe('Lark messages without a mention (real service, messages in, cards and 
       }
       const before = fake.turns.length
       await server.pushEvent(APP_SCOUT, 'im.message.receive_v1', event)
-      await vi.waitFor(() => expect(fake.turns).toHaveLength(before + 1))
-      await new Promise((resolve) => setTimeout(resolve, 60))
+      await vi.waitFor(() => {
+        expect(fake.turns).toHaveLength(before + 1)
+        const thread = h.stateStore.findThread(APP_SCOUT, { threadId: 'omt_alpha' })
+        expect(thread?.lastHandledCreateTime).toBe(createTime)
+      })
       return fake.turns[before]!
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the service reads only the fields given
@@ -93,7 +97,6 @@ describe('Lark messages without a mention (real service, messages in, cards and 
       service.repliesFilled()
       emit({ kind: 'turn-ended', turnId: at, stateOnly: true, answerDeliveryId: ids[0], at })
       await vi.waitFor(() => expect(outbox.rows).toHaveLength(0))
-      await new Promise((resolve) => setTimeout(resolve, 60))
     }
     const restart = async () => {
       service.stop()
@@ -186,7 +189,7 @@ describe('Lark messages without a mention (real service, messages in, cards and 
     const t = await followedTopic()
     await t.ask('om_1', 'Sam, lunch?')
     await t.ask('om_2', 'summarize this', true)
-    expect(t.ops()).toEqual(['reply:card'])
+    await vi.waitFor(() => expect(t.ops()).toEqual(['reply:card']))
     await t.end(['om_1', 'om_2'], { outcome: 'answered', prose: 'Summary.' })
     const before = t.ops().length
     await t.ask('om_3', 'thanks Sam')
