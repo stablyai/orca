@@ -4945,7 +4945,7 @@
         "46e08bc5c8": "このファイルには保存されていない変更が含まれています。",
         "61ed600d29": "「{{value0}}」には未保存の変更があります。閉じる前に保存しますか?",
         "5b2c1a9e44": "Agent CLI が検出されません。インストールするか、設定で既定の Agent を選択してください。",
-        "b7c1f0a934": "リモートホストに到達できなかったため、Orca はそこで作業がまだ実行されているかどうかを判断できません。とにかく窓を閉めますか？",
+        "b7c1f0a934": "リモートホストに到達できなかったため、Orca はそこで作業がまだ実行されているかどうかを判断できません。それでもウィンドウを閉じますか？",
         "quitSnapshotSaveFailed": "終了がキャンセルされました: セッションのスナップショットを保存できませんでした ({{value0}})。",
         "reloadSnapshotSaveFailed": "再読み込みをキャンセルしました: セッションのスナップショットを保存できませんでした ({{value0}})。",
         "heldInputRefusedDuringMove": "ウィンドウ移動中に一部のターミナル入力を送信できませんでした。"
@@ -8655,12 +8655,12 @@
             },
             "toast": {
               "1d0fa5c0a5": "ワークスペース {{value0}} の削除に失敗しました",
-              "ead7b8ee15": "ファイルが変更されました。とにかく削除するには、強制削除を使用してください。",
+              "ead7b8ee15": "変更されたファイルがあります。それでも削除するには、「強制削除」を使用してください。",
               "905fc8efac": "Git はこのワークスペースをすでに削除しています。 Orca から削除するには、強制削除を使用します。",
               "0899ebdb28": "Git はすでにこのワークスペースを忘れていますが、そのディレクトリはまだディスク上にあります。孤立したディレクトリを削除するには、強制削除を使用します。",
               "locked": "このワークスペースは Git によってロックされています。リポジトリで git worktree unlock <worktree-path> を実行してから、削除を再試行してください。",
               "lockedReason": "このワークスペースは Git によってロックされています。Git の報告: {{value0}}。リポジトリで git worktree unlock <worktree-path> を実行してから、削除を再試行してください。",
-              "unstoppedPty": "Orca は、このワークスペース内のすべてのターミナルが終了したことを確認できなかったため、ファイルを削除する前に停止しました。いずれにせよ、強制削除を使用して削除してください。",
+              "unstoppedPty": "Orca は、このワークスペース内のすべてのターミナルが終了したことを確認できなかったため、ファイルを削除する前に停止しました。それでも削除するには、「強制削除」を使用してください。",
               "unstoppedPtyLive": "このワークスペースにはまだ実行中のターミナルがあるため、ファイルを削除する前に Orca が停止しました。強制削除はそれらを強制終了し、保持されているコミットされていない作業をすべて破棄します。",
               "runningAgentSession": "Orca は、このワークスペース内のすべての Agent セッションが終了したことを確認できませんでした。このまま削除するには「強制削除」を使用してください。",
               "runningAgentSessionLive": "このワークスペースには、Orca が閉じられなかった実行中の Agent セッションがまだあります。「強制削除」を実行すると、それらのセッションが保持している作業はすべて破棄されます。",
@@ -8668,7 +8668,7 @@
             },
             "failure": {
               "archive": {
-                "waiver": "とにかく削除"
+                "waiver": "それでも削除"
               }
             }
           }
@@ -9487,9 +9487,7 @@
           "codexConfigSyncBlankSource": "{{value0}} が空のため、Codex は最後に同期した設定を使い続けています。同期フォルダーのダウンロードが完了するまでは正常な状態です。",
           "codexConfigSyncManagedHomeUnavailable": "Orca は現在このアカウントの Codex ファイルを読み取れないため、設定が同期されていない可能性があります。ウイルス対策ソフトやバックアップツールによる一時的なロックが原因で、通常は自動的に解消されます。",
           "codexConfigSyncUnreadableSource": "{{value0}} を読み取れなかったため、Codex は最後に同期した設定を使い続けています。そのファイルの権限を確認してください。",
-          "d5267cce63": "）。認証 Cookie はワークスペースの検出には引き続き使えますが、使用量の取得には認証だけでは不十分です。OpenCode Go の認証は Web ベースであり、Windows と WSL ターミナル間で共有されます。",
           "62ab430f94": "ブラウザの DevTools → Network → __Host-console_session を含む任意の opencode.ai リクエストから完全な Cookie ヘッダーを貼り付けます (例:",
-          "37b4b4a3f7": "auth=…; __Host-console_session=…",
           "0335bd31d5": "レート制限を取得するために、__Host-console_session を含む完全な opencode.ai Cookie ヘッダーを貼り付けます。",
           "codexLoginLinkPending": "Codex へのサインインに使用するブラウザまたはプロファイルでこのリンクを開いてください。",
           "codexLoginLinkCopy": "リンクをコピー",
@@ -12141,7 +12139,7 @@
               "kanban": "かんばん",
               "popout": "ポップアウト",
               "board": "ボード",
-              "inWindow": "窓内",
+              "inWindow": "ウィンドウ内",
               "worktrees": "ワークツリー",
               "eaf17a7214": "Agent ダッシュボード"
             },
@@ -13714,7 +13712,7 @@
           "orcaCloudConnect": "プロファイルを接続",
           "orcaCloudRefresh": "ステータスを更新",
           "orcaCloudNotConfigured": "ORCA_CLOUD_API_URLとORCA_CLOUD_CLIENT_IDを設定して、この開発ビルドで Orca Cloudのサインインをプレビューします。",
-          "deleteAnywayClicked": "とにかく削除をクリックしました"
+          "deleteAnywayClicked": "「それでも削除」をクリックしました"
         },
         "EphemeralVmRecipeRow": {
           "useInWorkspace": "ワークスペースで使用",
@@ -17349,7 +17347,7 @@
           "CreateHostedReviewBasePicker": {
             "205ef284fa": "ベースブランチ",
             "bb4b41d563": "{{value0}}から",
-            "5a9315b61a": "「{{value0}}」に一致するブランチはありません。とにかく使用する場合は Enter を押してください。",
+            "5a9315b61a": "「{{value0}}」に一致するブランチはありません。それでも使用する場合は Enter を押してください。",
             "da4d57c9c2": "{{value0}} を使用するには、空のままにしておきます。"
           },
           "CreateHostedReviewComposerFields": {
@@ -24481,7 +24479,7 @@
           "noWorkspaces": "ワークスペースが見つかりません。",
           "noMatches": "これらのフィルターに一致するワークスペースはありません。",
           "sortBy": "並べ替え",
-          "deleteAnyway": "とにかく削除する",
+          "deleteAnyway": "それでも削除",
           "workspaceCount_other": "{{count}} 件のワークスペース",
           "workspaceCount_one": "{{count}} 件のワークスペース"
         },
@@ -26769,7 +26767,7 @@
       "noWorkspace": "何も開いていません",
       "fullPageView": "このページにはサイドバーの行がありません",
       "archived": "アーカイブされたワークスペースはサイドバーに表示されません",
-      "botsOff": "Bots がオフのため、この bot は表示されません",
+      "botsOff": "サイドバーで Bots が非表示のため、この bot は一覧に表示されません",
       "botHidden": "この bot は一時停止中で、「ボットのオプション」により非表示になっています",
       "renameBotPage": "bot やグループのページはワークツリーではありません。名前を変更するには、その行のメニューの「名前を変更」を使ってください。",
       "renameUnlisted": "このワークスペースは現在サイドバーに表示されていないため、そこで名前を変更できません。"
@@ -31104,15 +31102,12 @@
     "workspaces": {
       "showMore": "さらに {{count}} 個を表示",
       "showFewer": "表示数を減らす",
-      "moreAgents_other": "ほか {{count}} 個の Agent",
       "hideBotWorkspaces": "ボットのワークスペースを非表示",
       "hideBotWorkspacesAria": "ボットが作成または引き継いだワークスペースを、プロジェクト内ではなくボットの下にのみ表示します",
       "madeBy": "作成: {{name}}",
       "botHeader": "ボット",
       "moveToProject": "プロジェクトに移動",
-      "moreAgents": "ほか {{count}} 個の Agent",
-      "heading": "ワークスペース · {{total}}",
-      "moreAgents_one": "他 {{count}} 個の Agent"
+      "heading": "ワークスペース · {{total}}"
     },
     "connectorSetup": {
       "pill": {
@@ -32712,6 +32707,13 @@
         "label": "項目を検索",
         "placeholder": "項目を検索…",
         "noMatches": "「{{query}}」に一致する項目はありません。"
+      },
+      "commentWait": {
+        "working": "対応中…",
+        "busy": "別の作業を完了中…",
+        "compacting": "チャットを圧縮中…",
+        "starting": "起動中…",
+        "attention": "チャットで返答待ち"
       }
     },
     "search": {
@@ -33001,7 +33003,8 @@
         "unreachable": "Orca Cloud に接続できませんでした。接続を確認して、もう一度お試しください。",
         "handOffExpired": "その引き継ぎは期限切れか、すでに使用されています。もう一度お試しください。",
         "tripExpired": "このサインインの有効期限が切れました。後から開始したサインインに置き換わった可能性があります。もう一度お試しください。",
-        "wrongAccount": "このサインインは別の Orca アカウントから開始されました。現在のアカウントから Slack で再度サインインしてください。"
+        "wrongAccount": "このサインインは別の Orca アカウントから開始されました。現在のアカウントから Slack で再度サインインしてください。",
+        "orcaLimit": "現在、Orca はこの Slack ワークスペースにこれ以上ボットを追加できません。このボットだけを接続することはできます。"
       },
       "howToAsk": "チャンネルで <code>@{{name}}</code> にメンションするか、ダイレクトメッセージを送ってください。",
       "handOff": {
@@ -33078,7 +33081,15 @@
       "connect": {
         "linked": "Slack を連携しました。"
       },
-      "setupTitle": "Slack をセットアップ"
+      "setupTitle": "Slack をセットアップ",
+      "orca": {
+        "only": "{{name}} だけを接続",
+        "already": "{{workspace}} の Slack にはすでに Orca があります。Slack で「許可する」を押すと {{name}} が追加されます。",
+        "waitingDetail": "Slack で完了してください。管理者による Orca の承認が必要な場合は、承認されたらここに戻ってください。",
+        "continue": "Slack で続ける",
+        "adding": "{{name}} を Slack に追加中…",
+        "ownApproval": "Slack では {{name}} を個別に承認する必要があります。"
+      }
     },
     "whoCanAsk": {
       "searching": "検索中…",

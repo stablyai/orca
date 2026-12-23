@@ -28,7 +28,13 @@ export async function inspectCopilotSetupStepsConfig(
     return null
   }
 
-  const unsupportedFields = collectPresentFields(job, ['services', 'env', 'container'])
+  // Workflow env reaches every step, so report it like job env.
+  const unsupportedFields = [
+    ...new Set([
+      ...collectPresentFields(job, ['services', 'env', 'container']),
+      ...collectPresentFields(workflow, ['env'])
+    ])
+  ]
   if (job.steps.length > SETUP_SCRIPT_IMPORT_MAX_COMMAND_PARTS) {
     return null
   }

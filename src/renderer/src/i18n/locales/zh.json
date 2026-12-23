@@ -660,7 +660,7 @@
       "defaultSurfaceTerminalDescription": "每个智能体自己的 CLI",
       "defaultSurfacePerAgent": "按智能体选择",
       "defaultSurfaceNowChat": "智能体现在以聊天方式打开",
-      "defaultSurfaceNowTerminal": "智能体现在在终端中打开",
+      "defaultSurfaceNowTerminal": "智能体现在会在终端中打开",
       "defaultSurfaceKeptTerminal_one": "{{agents}} 按你的设置继续在终端中打开",
       "defaultSurfaceKeptTerminal_other": "{{agents}} 按你的设置继续在终端中打开",
       "defaultSurfaceKeptChat_one": "{{agents}} 按你的设置继续以聊天方式打开",
@@ -2462,7 +2462,7 @@
       "noHosts": "没有匹配的主机",
       "noProjects": "没有匹配的项目",
       "selectAllMatching": "全选匹配项 ({{value0}})",
-      "selectedCollapsed": "{{value0}} 已选 — 可通过芯片或清除移除",
+      "selectedCollapsed": "{{value0}} 已选 — 可通过筛选标签或“清除”移除",
       "clearHosts": "清除主机",
       "clearProjects": "清除项目",
       "back": "返回",
@@ -4187,7 +4187,7 @@
         "6ca6ff404e": "ORCA",
         "520304a067": "Orca 标志",
         "c1cf168479": "隐藏",
-        "00cee697c1": "在终端中运行\"gh auth login\"以连接你的 GitHub 账户",
+        "00cee697c1": "在终端中运行“gh auth login”以连接你的 GitHub 账户",
         "9f96d018b7": "GitHub CLI 未经过身份验证",
         "73e1ad4282": "Orca 使用 GitHub CLI (gh) 来显示 PR、议题和检查",
         "5beaef5f9e": "GitHub CLI 未安装",
@@ -4531,8 +4531,8 @@
         "77482513f8": "关闭",
         "2f5195c6a0": "重新开启",
         "4b8ae7303f": "加载差异失败",
-        "closePullRequestFailed": "关闭PR失败",
-        "reopenPullRequestFailed": "重新打开PR失败",
+        "closePullRequestFailed": "关闭 PR 失败",
+        "reopenPullRequestFailed": "重新打开 PR 失败",
         "diffLoadTimedOut": "加载此差异超时",
         "6b1d5ee3e4": "此检查没有可用的内联详细信息",
         "e04c027d98": "无法加载检查详细信息",
@@ -5105,7 +5105,7 @@
               "e42c5bae67": "GitHub 显示此 PR 可以合并且检查已通过",
               "cbf0113af6": "GitHub 显示此 PR 可以合并",
               "autoMergeOn": "自动合并已开启",
-              "viewerMergeDenied": "您的 GitHub 账户无法合并到此仓库"
+              "viewerMergeDenied": "你的 GitHub 账户无法合并到此仓库"
             }
           }
         },
@@ -5673,7 +5673,7 @@
           },
           "TerminalAgentSessionForkDialog": {
             "17fc841e59": "复制上下文",
-            "0c8a8629b1": "派生会话会显示为独立工作区，而非嵌套子项，新智能体会收到一份有界转录稿，可作为可编辑草稿",
+            "0c8a8629b1": "派生会话会显示为独立工作区，而非嵌套子项。新智能体会收到一份限定范围的对话记录，可作为可编辑草稿。",
             "620461df22": "顶级派生",
             "619b5a35d2": "创建一个顶级工作区分支并使用捕获的上下文启动一个新的智能体选项卡",
             "64e292e8e3": "派生智能体会话",
@@ -5828,12 +5828,12 @@
                 "skippedItems_other": "已跳过 {{count}} 项",
                 "failedUploads_other": "{{count}} 个文件上传失败",
                 "uploadingFiles_other": "正在将 {{count}} 个文件上传到运行时…",
-                "uploadingFilesToRemote_other": "正在将 {{count}} 个文件上传到远端…",
+                "uploadingFilesToRemote_other": "正在将 {{count}} 个文件上传到远程…",
                 "skippedSymlinks_one": "已跳过 {{count}} 个符号链接。",
                 "skippedItems_one": "已跳过 {{count}} 项。",
                 "failedUploads_one": "{{count}} 个文件上传失败。",
                 "uploadingFiles_one": "正在将 {{count}} 个文件上传至运行时…",
-                "uploadingFilesToRemote_one": "正在将 {{count}} 个文件上传至远程…"
+                "uploadingFilesToRemote_one": "正在将 {{count}} 个文件上传到远程…"
               }
             }
           },
@@ -8135,7 +8135,7 @@
         },
         "SidebarFeedbackDialog": {
           "8bf619e4cf": "取消",
-          "8de03e23c5": "仅提交你输入的反馈，或连接\"gh\"以包含 GitHub 身份",
+          "8de03e23c5": "仅提交你输入的反馈，或连接“gh”以包含 GitHub 身份",
           "d20439c560": "检查 GitHub 身份...",
           "5b120b9634": "匿名提交",
           "c9e5ea0791": "GitHub：",
@@ -8931,7 +8931,7 @@
           "f4a5b6c7d8": "无法更新 Linear 议题 {{value0}}",
           "a5b6c7d8e9": "无法同步 Linear 议题 {{value0}}",
           "b6c7d8e9f0": "无法完成任务状态同步",
-          "f0a1b2c3d4": "已跳过 Linear 问题 {{value0}}：此工作区位于多个主机上",
+          "f0a1b2c3d4": "已跳过 Linear 议题 {{value0}}：此工作区位于多个主机上",
           "c7d8e9f0a1": "已更新 {{value0}} 个",
           "d8e9f0a1b2": "已跳过 {{value0}} 个",
           "e9f0a1b2c3": "失败 {{value0}} 个"
@@ -9468,7 +9468,7 @@
           "0b8c1c7e02": "已存储在本地",
           "43d7a45b97": "如何复制",
           "b8a4f21c3e": "粘贴来自 DevTools 的 Cookie 请求头",
-          "53f7b8c7a2": "上次刷新: {{value0}}",
+          "53f7b8c7a2": "上次刷新：{{value0}}",
           "31d24a4e87": "在浏览器中退出登录后，Cookie 将过期",
           "3a30aaf526": "刚刚",
           "24560fe830": "打开 DevTools",
@@ -9506,9 +9506,7 @@
           "apiKeyInstructions": "从“MiniMax → API 密钥”复制密钥。它优先于 Cookie，直到你选择“忘记密钥”。",
           "endpointOverseas": "海外 (platform.minimax.io)",
           "endpointChina": "中国 (platform.minimax.cn / minimaxi.com)",
-          "d5267cce63": "），身份验证 Cookie 仍可用于发现工作区，仅有 auth 不足以查询用量，OpenCode Go 的身份验证基于网页，并由 Windows 与 WSL 终端共享",
           "62ab430f94": "请从浏览器开发者工具 → 网络 → 任意 opencode.ai 请求中粘贴完整的 Cookie 请求头，其中应包含 __Host-console_session（例如",
-          "37b4b4a3f7": "auth=…; __Host-console_session=…",
           "0335bd31d5": "请粘贴完整的 opencode.ai Cookie 请求头（包括 __Host-console_session），以获取速率限制信息",
           "codexLoginLinkPending": "请在要用于登录 Codex 的浏览器或配置文件中打开此链接。",
           "codexLoginLinkCopy": "复制链接",
@@ -9767,7 +9765,7 @@
           "9a5f8a4568": "移除",
           "b0fca411a0": "注册…",
           "068552b191": "正在删除...",
-          "aa6536977e": "Orca 将注册 {{value0}} ，以便该命令在你的终端上运行",
+          "aa6536977e": "Orca 将注册 {{value0}}，以便该命令在你的终端上运行",
           "a030816e3e": "这将删除 shell 命令符号链接，Orca 本身仍保持安装状态",
           "fa87db3d6e": "在 PATH 中注册`{{value0}}`？",
           "14444243ba": "从 PATH 中删除`{{value0}}`？",
@@ -10463,7 +10461,7 @@
           "b5cfdc0198": "标签页顺序"
         },
         "RepositoryHooksSection": {
-          "af49e2a19e": "该文件存在，但 Orca 找不到有效的\"scripts\"或\"issueCommand\"定义",
+          "af49e2a19e": "该文件存在，但 Orca 找不到有效的“scripts”或“issueCommand”定义",
           "39da2ae12f": "orca.yaml",
           "bbbd6e0bc4": "命令源 & orca.yaml",
           "c9bc1bfd8f": "高级",
@@ -10536,7 +10534,7 @@
           "88c6d1e54a": "命令源",
           "01bdba296f": "工作树挂钩",
           "1ecf0b115a": "设置脚本",
-          "yamlDetected": "已已检测 <yaml>orca.yaml</yaml>",
+          "yamlDetected": "已检测 <yaml>orca.yaml</yaml>",
           "yamlNotDetected": "未检测到 <yaml>orca.yaml</yaml>",
           "yamlNotDetectedDescription": "添加一个即可与团队共享脚本",
           "copyTemplate": "复制模板",
@@ -11399,7 +11397,7 @@
           "f951f85196": "移除",
           "4c4a9178a3": "注册...",
           "4598b18464": "正在删除...",
-          "7ee4e52b99": "Orca 将注册 {{value0}} ，以便该命令在 WSL 终端上运行",
+          "7ee4e52b99": "Orca 将注册 {{value0}}，以便该命令在 WSL 终端上运行",
           "d8216eb22e": "这会删除 WSL shell 命令，Orca 本身仍安装在 Windows 上",
           "e49688f67f": "在 WSL 中注册 `{{value0}}`？",
           "61ac55278e": "从 WSL 中删除“{{value0}}”？",
@@ -13483,7 +13481,7 @@
                   "52f75876be": "已检测仓库的拉取请求和提交状态",
                   "0b5242f8a2": "{{value0}} · 拉取请求和提交状态",
                   "40f678df73": "Azure DevOps 凭据已配置但无法通过身份验证，请检查 token、API 基础 URL 和仓库权限，如果环境变量已更改，请重启 Orca",
-                  "7bd345e3f6": "仅在 Orca 无法从 Git 远程地址推导出 API 基础 URL 时才需要设置",
+                  "7bd345e3f6": "（适用于自行托管 Azure DevOps Server 或 Orca 无法从 Git 远程地址推导出 API 基础 URL 的情况）",
                   "186a6689df": "ORCA_AZURE_DEVOPS_API_BASE_URL",
                   "b8a10b07c1": "，并设置",
                   "fbfd237f5e": "ORCA_AZURE_DEVOPS_ACCESS_TOKEN",
@@ -19936,11 +19934,11 @@
             "67e9b9fcd6": "新的浏览器配置文件",
             "58f2c81542": "切换",
             "a38f217b46": "切换配置文件将重新加载此页面，任何未保存的表单数据都将丢失",
-            "fe683eb3b4": "开关配置文件",
+            "fe683eb3b4": "切换配置文件",
             "a771c2b6c8": "浏览器设置...",
             "ed8f54509d": "默认",
             "e5d31de1a9": "视口尺寸",
-            "cf7cdc67ef": "新档案...",
+            "cf7cdc67ef": "新建配置文件…",
             "7b838540c7": "浏览器菜单",
             "a7a86702b3": "创建并切换到 {{value0}} 配置文件",
             "4d2f9f13a7": "创建配置文件失败",
@@ -20219,10 +20217,10 @@
           "aa593eb5e2": "小时"
         },
         "AutomationSessionField": {
-          "f3c76dce51": "重复利用",
+          "f3c76dce51": "复用",
           "c90888ee94": "新会话",
-          "b675112193": "重用将未来的运行发送到之前的实时自动化会话,如果该会话结束，Orca 将开始新的会话",
-          "4bdce31f37": "会话重用帮助",
+          "b675112193": "复用会将未来的运行发送到之前的实时自动化会话。如果该会话已不存在，Orca 会开始新的会话。",
+          "4bdce31f37": "会话复用帮助",
           "5ad314118e": "会话"
         },
         "AutomationsPage": {
@@ -22738,7 +22736,7 @@
         "forkedFrom": "分支来源",
         "forkedFromUnknown": "分支来源：另一个聊天",
         "modelFallback": "Claude 已切换模型：{{from}} → {{to}}",
-        "antigravityOutdated": "您的 Antigravity CLI 版本低于 1.5.15。当此对话进入空闲状态时，后台子智能体可能会被停止；已完成的后台命令可能要在您发送下一条消息后才会显示。请运行 \"agy update\"，然后开始新的对话。",
+        "antigravityOutdated": "你的 Antigravity CLI 版本低于 1.5.15。当此对话进入空闲状态时，后台子智能体可能会被停止；已完成的后台命令可能要在你发送下一条消息后才会显示。请运行“agy update”，然后开始新的对话。",
         "antigravityUpdated": "Antigravity CLI 已更新。开始新对话即可使用新版本。",
         "orcaStopReboot": "{{machine}} 在此回复进行期间重新启动了。",
         "orcaStopRebootUnnamed": "远程服务器在此回复进行期间重新启动了。",
@@ -23101,21 +23099,21 @@
         "cancel": "取消",
         "action": "回溯到此处",
         "confirmationBase": "此消息及之后的所有内容都将被丢弃。此消息会回到输入框，你可以编辑后重新发送。",
-        "confirmWithFiles": "回退聊天和文件",
-        "restoreFilesLabel": "同时回退工作区文件",
+        "confirmWithFiles": "回溯聊天和文件",
+        "restoreFilesLabel": "同时回溯工作区文件",
         "restoreFilesDescription": "撤销自该回合以来智能体和你手动对文件所做的更改。",
         "checkingSnapshot": "正在检查文件快照…",
         "checkpointUnavailable": "此消息的文件快照已失效。未做任何更改。",
-        "workspaceBusy": "此工作区内还有其他聊天正在运行。要回退文件，请先停止该聊天；也可以保留文件更改。",
+        "workspaceBusy": "此工作区内还有其他聊天正在运行。要回溯文件，请先停止该聊天；也可以保留文件更改。",
         "gitIndexLocked": "Git 正在此工作区中执行操作（.git/index.lock 已被占用）。请等该操作完成后重试。",
         "fileRestoreFailed": "Orca 无法还原此消息对应的工作区文件。未做任何更改。",
         "unavailableNonGit": "此文件夹不是 Git 仓库。",
-        "unavailableWorkspaceBusy": "此工作区内还有其他聊天正在运行。请先停止该聊天，再回退文件。",
+        "unavailableWorkspaceBusy": "此工作区内还有其他聊天正在运行。请先停止该聊天，再回溯文件。",
         "unavailableCaptureFailed": "无法保存此消息的文件快照。",
         "unavailableNoCheckpoint": "此消息没有已保存的文件快照。",
         "unavailableExpired": "此消息的文件快照已失效。",
-        "filesRestoreFailedAfterRewind": "聊天已回退，但无法还原工作区文件。磁盘上的文件更改已保留。",
-        "filesRestorePartialAfterRewind": "聊天已回退，但工作区文件还原及随后的回滚未能全部完成。原文件的备份已保留在磁盘上。"
+        "filesRestoreFailedAfterRewind": "聊天已回溯，但无法还原工作区文件。磁盘上的文件更改已保留。",
+        "filesRestorePartialAfterRewind": "聊天已回溯，但工作区文件还原及随后的回滚未能全部完成。原文件的备份已保留在磁盘上。"
       },
       "visualUnavailable": "可视化不可用",
       "visualImageNotFound": "找不到图片",
@@ -23230,7 +23228,7 @@
         "stop": "停止所有后台终端",
         "personality": "选择沟通风格",
         "switch": "在终端中打开临时模型选择器",
-        "branch": "在终端中回退到之前的消息",
+        "branch": "在终端中回溯到之前的消息",
         "tree": "在终端中浏览会话树",
         "session": "显示会话信息和控制项",
         "fast": "切换优先服务等级",
@@ -26782,7 +26780,7 @@
       "noWorkspace": "没有打开任何内容",
       "fullPageView": "此页面在侧边栏中没有对应的行",
       "archived": "已归档的工作区不会列在侧边栏中",
-      "botsOff": "Bots 已关闭，因此不会列出此 bot",
+      "botsOff": "侧边栏未显示 Bots，因此列表中没有此 bot",
       "botHidden": "此 bot 已暂停，并被 Bot 选项隐藏",
       "renameBotPage": "bot 或群组的页面不是工作树。要重命名，请使用其行菜单中的“重命名”",
       "renameUnlisted": "此工作区当前未列在侧边栏中，因此无法在那里重命名"
@@ -27334,7 +27332,7 @@
   "sourceControl": {
     "multiRepo": {
       "heading": "工作区仓库（{{count}}）",
-      "clean": "工作树干净",
+      "clean": "没有未提交的更改",
       "refresh": "刷新仓库",
       "unavailable": "不可用",
       "projectOverview": "原始检出",
@@ -32331,6 +32329,13 @@
         "label": "搜索事项",
         "placeholder": "搜索事项…",
         "noMatches": "没有与“{{query}}”匹配的事项"
+      },
+      "commentWait": {
+        "working": "正在处理…",
+        "busy": "正在完成其他工作…",
+        "compacting": "正在压缩聊天…",
+        "starting": "正在启动…",
+        "attention": "在聊天中等你回复"
       }
     },
     "usageLimit": {
@@ -34031,14 +34036,11 @@
     "workspaces": {
       "showMore": "再显示 {{count}} 个",
       "showFewer": "收起",
-      "moreAgents_one": "另有 {{count}} 个智能体",
-      "moreAgents_other": "还有 {{count}} 个智能体",
       "hideBotWorkspaces": "隐藏 bot 工作区",
       "hideBotWorkspacesAria": "bot 创建或接管的工作区只列在该 bot 下，不列在其所属项目中",
       "madeBy": "由 {{name}} 创建",
       "botHeader": "Bot",
       "moveToProject": "移至项目",
-      "moreAgents": "还有 {{count}} 个智能体",
       "heading": "工作区 · {{total}}"
     },
     "connector": {
@@ -34173,7 +34175,8 @@
         "unreachable": "无法连接到 Orca Cloud。请检查网络连接，然后重试",
         "handOffExpired": "该移交已过期或已被使用。请重试",
         "tripExpired": "Slack 登录未完成，可能已有新的登录请求替代了本次请求。请重新开始。",
-        "wrongAccount": "此次登录由另一个 Orca 账户发起。请从当前账户重新使用 Slack 登录。"
+        "wrongAccount": "此次登录由另一个 Orca 账户发起。请从当前账户重新使用 Slack 登录。",
+        "orcaLimit": "Orca 目前无法在此 Slack 工作区添加更多机器人。你仍可以仅连接这一个。"
       },
       "howToAsk": "在频道中提及 <code>@{{name}}</code>，或给它发私信",
       "handOff": {
@@ -34234,7 +34237,15 @@
       "connect": {
         "linked": "已关联 Slack。"
       },
-      "setupTitle": "设置 Slack"
+      "setupTitle": "设置 Slack",
+      "orca": {
+        "only": "仅连接 {{name}}",
+        "already": "{{workspace}} 的 Slack 已有 Orca。请在 Slack 中点击“允许”以添加 {{name}}。",
+        "waitingDetail": "请在 Slack 中完成操作。如果需要管理员批准 Orca，请在批准后返回此处。",
+        "continue": "在 Slack 中继续",
+        "adding": "正在将 {{name}} 添加到 Slack…",
+        "ownApproval": "Slack 要求单独批准 {{name}}。"
+      }
     },
     "page": {
       "serverDownTitle": "无法连接到 {{host}}",

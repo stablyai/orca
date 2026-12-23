@@ -95,7 +95,6 @@ export function PluginDeclarativeTable({
     return () => observer.disconnect()
   }, [])
   const columns = pluginTableVisibleColumns(props.columns, width)
-  const keys = rows.map((row) => row.key)
   const selectionCallback = props.onSelectionChange?.$callback
   const selection = usePluginDeclarativeHostValue<readonly string[]>({
     value: props.selected,
@@ -152,7 +151,7 @@ export function PluginDeclarativeTable({
       return
     }
     selection.change(
-      nextTableSelection({ mode, selected: selection.value, keys, key, toggle, extend, anchor })
+      nextTableSelection({ mode, selected: selection.value, rows, key, toggle, extend, anchor })
     )
     if (!extend) {
       setAnchor(key)

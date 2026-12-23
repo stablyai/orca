@@ -245,7 +245,7 @@ export async function beginStructuredAgentSessionInputHandover(
                 )
               }
               binding = current
-              await assertRestartKeptConversation(reason, next, deps.record(sessionId), session)
+              await assertRestartKeptConversation(reason, next, sessionId, session, deps)
               recorder = deps.recordRanOptions?.(sessionId, binding.fence, next)
               await rebind(current.fence)
               await validate(signal)

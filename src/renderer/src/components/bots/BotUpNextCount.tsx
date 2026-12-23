@@ -26,8 +26,9 @@ export function BotUpNextCount({
           type="button"
           variant="ghost"
           size="xs"
-          // Its padding hangs past the line, as the fold toggle's does.
-          className="-mx-1 -my-1 shrink-0"
+          // Its padding hangs past the line, so the count ends on the row's edge; raised, so
+          // the chevron's larger hit area above never takes its clicks.
+          className="relative z-1 -my-1 -mr-2 -ml-1 shrink-0"
           aria-label={label}
           onClick={(event) => {
             event.stopPropagation()
