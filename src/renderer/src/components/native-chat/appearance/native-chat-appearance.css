@@ -237,6 +237,7 @@
     /* Even an opaque file must fade away before it reaches the draft. */
     --corner-fade: rgb(0 0 0 / 90%) 3px, rgb(0 0 0 / 20%) 8px, transparent 12px;
     mask-image: linear-gradient(to right, var(--corner-fade)), linear-gradient(var(--corner-fade));
+    mask-composite: intersect;
   }
 
   .native-chat-composer-corners > span::after {
