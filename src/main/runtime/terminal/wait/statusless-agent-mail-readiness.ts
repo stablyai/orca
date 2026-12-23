@@ -12,7 +12,11 @@ import {
   dismissAntigravityMailAnnouncement,
   type AntigravityMailAnnouncementDismissDeps
 } from './antigravity-mail-announcement-dismiss'
-import { isScreenIdleAgent, showsQuietCommandCodeComposer } from './command-code-mail-composer'
+import {
+  isCommandCodeScreenSettled,
+  isScreenIdleAgent,
+  showsQuietCommandCodeComposer
+} from './command-code-mail-composer'
 import type { RuledScreen } from './screen-input-veto'
 import { readTerminalWaitText } from './terminal-wait-tail-state'
 import { hasQuietReadyScreen } from './tui-idle-evidence'
@@ -126,6 +130,11 @@ export type StatuslessMailAdmissionDeps = QuietComposerDeps & {
   isAgentSettledForDelivery: (ptyId: string) => boolean
   markLiveIdleWithoutDelivering: (ptyId: string, title: string) => void
   armDeliveryRecheck: (ptyId: string, reservedByMailbox?: DeferredReservedTypesByMailbox) => void
+  /** Arms it only once the pane prints text. */
+  armDeliveryRecheckOnText: (
+    ptyId: string,
+    reservedByMailbox?: DeferredReservedTypesByMailbox
+  ) => void
   discoveryRetries: StatuslessAgentDiscoveryRetries
 }
 
@@ -241,10 +250,16 @@ export function prepareUnverifiedStatuslessMail(
   if (isScreenIdleRefused(pty)) {
     return
   }
-  if (hasQuietStatuslessComposer(pty, deps) && deps.isAgentSettledForDelivery(ptyId)) {
+  // Read first: a screen that settles between the two reads must be polled again.
+  const screenSettled =
+    isScreenIdleAgent(agent) && isCommandCodeScreenSettled(pty, deps.tuiIdleEvidenceSource)
+  const composerReady = hasQuietStatuslessComposer(pty, deps)
+  if (composerReady && deps.isAgentSettledForDelivery(ptyId)) {
     // With no live status, the agent's own ready paint must also authorize the notice's Enter.
     deps.markLiveIdleWithoutDelivering(ptyId, pty.lastOscTitle ?? '')
     pty.screenIdleAgent = isScreenIdleAgent(agent) ? agent : null
+  } else if (screenSettled && !composerReady) {
+    deps.armDeliveryRecheckOnText(ptyId, options.reservedByMailbox)
   } else {
     // None of them reports its draft or dialog clearing, so poll the held pane until it reads ready.
     deps.armDeliveryRecheck(ptyId, options.reservedByMailbox)

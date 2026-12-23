@@ -314,12 +314,7 @@ export abstract class OrcaRuntimeWithSerializeMainTerminalBuffer extends OrcaRun
 
   protected readOutputClockAt(ptyId: string | null | undefined): number | null {
     const pty = ptyId ? this.ptysById.get(ptyId) : undefined
-    if (!pty) {
-      return null
-    }
-    // Command Code repeats its title every 5 s at rest, which must not outrun a slow foreground read.
-    const textOutputAt = pty.screenIdleAgent ? pty.lastTextOutputAt : undefined
-    return textOutputAt ?? pty.lastOutputAt ?? pty.outputObservedSince ?? null
+    return pty ? (pty.lastOutputAt ?? pty.outputObservedSince ?? null) : null
   }
 
   // Restore RPC bytes bypass onPtyData; seed read/list state without waiters, orchestration events or fresh-output clocks.

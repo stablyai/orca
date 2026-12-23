@@ -31,17 +31,33 @@ export function isScreenIdleAgent(agent: TerminalAgent | null): agent is 'comman
   return agent === 'command-code'
 }
 
+/** Text only: Command Code repeats its title every 5 s at rest. */
+function hasQuietText(pty: RuntimePtyWorktreeRecord, source: TuiIdleEvidenceSource): boolean {
+  return hasQuietOutput(
+    { lastOutputAt: pty.lastTextOutputAt ?? outputClockOf(source, pty) },
+    source.quiescenceMs
+  )
+}
+
+/** Whether the painted screen stays as it reads now until the pane prints text. */
+export function isCommandCodeScreenSettled(
+  pty: RuntimePtyWorktreeRecord,
+  source: TuiIdleEvidenceSource
+): boolean {
+  return (
+    hasTerminalCommandPainted(pty) &&
+    hasQuietText(pty, source) &&
+    !!source.readCaughtUpRuledScreen?.(pty.ptyId)
+  )
+}
+
 /** Not an agent state rule, because waits read those and would settle on a shell under the old screen.
  *  Quiet too: Command Code keeps the same box painted mid-turn under a ticking spinner. */
 export function showsQuietCommandCodeComposer(
   pty: RuntimePtyWorktreeRecord,
   source: TuiIdleEvidenceSource
 ): boolean {
-  if (
-    isShellInFront(pty) ||
-    !hasTerminalCommandPainted(pty) ||
-    !hasQuietOutput({ lastOutputAt: outputClockOf(source, pty) }, source.quiescenceMs)
-  ) {
+  if (isShellInFront(pty) || !hasTerminalCommandPainted(pty) || !hasQuietText(pty, source)) {
     return false
   }
   const screen = source.readRuledScreen?.(pty.ptyId)

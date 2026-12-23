@@ -119,6 +119,8 @@ it.each([
   async (_, paint, launchAgent) => {
     const worker = await idleWorker({ paint, launchAgent })
     const message = worker.send('Reply to your ask')
+    await worker.print(TITLE)
+    expect(worker.hold()).toBeNull()
     await vi.advanceTimersByTimeAsync(10_000)
 
     expect(worker.deliveredAt(message)).toEqual(expect.any(String))
