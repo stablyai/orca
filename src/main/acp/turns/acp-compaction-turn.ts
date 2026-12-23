@@ -18,7 +18,8 @@ import {
   acpProviderFailed,
   acpStopReasonFailed,
   mergeAcpTurnFailureEvidence,
-  type AcpTurnFailureEvidence
+  type AcpTurnFailureEvidence,
+  type AcpTurnFailureReport
 } from './acp-turn-failure-evidence'
 import type { AcpTurnFailures } from '../timeline/acp-turn-failures'
 import { acpUsedEstimate } from '../timeline/acp-context-usage'
@@ -39,7 +40,7 @@ export type AcpCompaction = {
 
 export type AcpCompactionFrame = {
   failureDetail?: string
-  failure?: Pick<AcpTurnEnding, 'stopReason' | 'failureDetail' | 'usageLimit'>
+  failure?: AcpTurnFailureReport
   end?: Omit<AcpTurnEnding, 'at' | 'notSignedIn'>
   usage?: AgentSessionContextUsage
 }
@@ -99,9 +100,9 @@ export function absorbAcpCompactionFrame(
   const detail = extension?.failureDetail ?? failure?.failureDetail
   if (detail || (failure && acpStopReasonFailed(failure.stopReason))) {
     compaction.failure = mergeAcpTurnFailureEvidence(compaction.failure, {
+      ...failure,
       stopReason: failure?.stopReason ?? 'error',
-      failureDetail: detail,
-      usageLimit: failure?.usageLimit
+      failureDetail: detail
     })
   }
   const end = extension?.end
@@ -155,10 +156,17 @@ export function acpCompactionEnd(
     ]
   }
   // Established provider evidence selects the ordinary failure row instead of the command's own.
-  if (acpStopReasonFailed(stopReason)) {
-    compaction.failure = mergeAcpTurnFailureEvidence(compaction.failure, input)
+  const endStopReason = stopReason === 'end_turn' && compaction.failure ? 'error' : stopReason
+  if (acpStopReasonFailed(endStopReason)) {
+    compaction.failure = mergeAcpTurnFailureEvidence(compaction.failure, {
+      ...input,
+      stopReason: endStopReason
+    })
     if (acpProviderFailed(compaction.failure)) {
-      return [...input.failures.write(turn, compaction.failure, join, stopReason), end('failure')]
+      return [
+        ...input.failures.write(turn, compaction.failure, join, endStopReason),
+        end('failure')
+      ]
     }
   }
   // Settlement already merged its detail behind the first diagnostic the agent reported.
