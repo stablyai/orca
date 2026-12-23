@@ -53,3 +53,15 @@ it('hides a change only when a reply says it, and never a question', () => {
   expect(places.has(3)).toBe(false)
   expect(places.has(7)).toBe(false)
 })
+
+it('keeps a change on its own row when its reply can fold away', () => {
+  const rows = [
+    row('you', { role: 'user' }),
+    note('items', [made('a')]),
+    reply('answer'),
+    row('failure', { blocks: [{ type: 'text', text: 'The model is overloaded.' }] })
+  ]
+  const { hidden, byReply } = mobileNativeChatTurnEffects(rows, ['1', '1', '1', '1'], new Set([2]))
+  expect(hidden.size).toBe(0)
+  expect(byReply.size).toBe(0)
+})

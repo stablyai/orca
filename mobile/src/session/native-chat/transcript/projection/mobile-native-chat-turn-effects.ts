@@ -2,6 +2,7 @@
 // its reply's Copy, instead of as rows of its own. While the turn runs, and for changes with no reply to
 // sit under, each keeps its own line.
 import { automationHookId } from '../../../../../../src/shared/automation-event-triggers'
+import { rowDrawsNothing } from '../../../../../../src/shared/bots/bot-item-note-runs'
 import { nativeChatBotNoteAskedItems } from '../../../../../../src/shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import { nativeChatBotCardOf } from '../../../../../../src/shared/native-chat/bot-cards/native-chat-bot-card-kind'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
@@ -42,10 +43,9 @@ function effectPlace(message: NativeChatMessage): MobileNativeChatEffectPlace | 
     return saved.automation.once || automationHookId(saved.automation) ? null : 'row'
   }
   const notice = message.role === 'system' ? nativeChatNoticeBlock(message.blocks) : undefined
-  // A tidy-up runs on its own, so it is never a reply's doing.
-  return notice && (notice.botContext || nativeChatBotCardOf(notice)?.kind === 'memoryUpdated')
-    ? 'row'
-    : null
+  // A tidy-up runs on its own, and a soul or memory your message brought was changed before the turn:
+  // neither is the reply's doing.
+  return notice && nativeChatBotCardOf(notice)?.kind === 'memoryUpdated' ? 'row' : null
 }
 
 /** `replies`: the rows that draw Copy, which are each settled turn's last words. */
@@ -61,6 +61,19 @@ export function mobileNativeChatTurnEffects(
       replyOf.set(key, Math.max(index, replyOf.get(key) ?? -1))
     }
   }
+  // A reply that more work or a failure follows can fold away with its turn, so it can't speak for it.
+  const last = new Map<string, number>()
+  rows.forEach((row, index) => {
+    const key = turnKeys[index]
+    if (key !== undefined && !effectPlace(row) && !row.botItemNote && !rowDrawsNothing(row)) {
+      last.set(key, index)
+    }
+  })
+  for (const [key, index] of replyOf) {
+    if (last.get(key) !== index) {
+      replyOf.delete(key)
+    }
+  }
   const places = new Map<number, MobileNativeChatEffectPlace>()
   const hidden = new Set<number>()
   const byReply = new Map<string, NativeChatMessage[]>()
@@ -72,7 +85,7 @@ export function mobileNativeChatTurnEffects(
     // Orca writes some of these just after the turn ends, outside it.
     const reply = place ? (key === undefined ? after : (replyOf.get(key) ?? null)) : null
     if (!place || reply === null) {
-      after = replies.has(index) ? index : null
+      after = key !== undefined && replyOf.get(key) === index ? index : null
       return
     }
     places.set(index, place)
