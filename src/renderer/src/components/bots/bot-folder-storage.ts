@@ -6,8 +6,9 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import {
   botFolderPath,
+  decodeFolderLayout,
   indexBotFolders,
-  readFolderLayout,
+  serializeFolderLayout,
   unfoldFolderPath,
   type FolderLayout
 } from './bot-sidebar-folders'
@@ -17,8 +18,8 @@ import {
   subscribeBotFolders
 } from './bot-folder-preference'
 
-type Snapshot = { raw: string | null; layout: FolderLayout }
-const empty: Snapshot = { raw: null, layout: readFolderLayout(null) }
+type Snapshot = { raw: string | null } & ReturnType<typeof decodeFolderLayout>
+const empty: Snapshot = { raw: null, ...decodeFolderLayout(null) }
 const readEmpty = () => empty
 const skip = () => () => {}
 
@@ -32,7 +33,7 @@ function current(raw = localStorage.getItem(key)): Snapshot {
   if (previous?.raw === raw) {
     return previous
   }
-  const snapshot = { raw, layout: readFolderLayout(raw) }
+  const snapshot = { raw, ...decodeFolderLayout(raw) }
   cached = new WeakRef(snapshot)
   return snapshot
 }
@@ -74,7 +75,19 @@ export function useBotFolders(enabled: boolean): FolderLayout {
     readEmpty
   )
   useEffect(() => {
-    if (enabled && snapshot !== unavailable && !isWebClientLocation() && snapshot === read()) {
+    if (!enabled || snapshot === unavailable || snapshot !== read()) {
+      return
+    }
+    if (snapshot.hasInlineLinks) {
+      void withFolderLock(() => {
+        if (localStorage.getItem(key) !== snapshot.raw) {
+          return false
+        }
+        writeLayout(snapshot.layout)
+        return true
+      })
+    }
+    if (!isWebClientLocation()) {
       void mirrorFolders(snapshot.layout)
     }
   }, [enabled, snapshot])
@@ -100,11 +113,31 @@ async function commitWithDatabaseLock(commit: () => boolean): Promise<boolean> {
   return saved
 }
 
-export async function saveFolders(
+async function withFolderLock(commit: () => boolean): Promise<boolean> {
+  try {
+    return navigator.locks
+      ? await navigator.locks.request(key, commit)
+      : await commitWithDatabaseLock(commit)
+  } catch {
+    toast.error(translate('bots.folders.saveFailed', 'Could not save bot folders on this device.'))
+    return false
+  }
+}
+
+function writeLayout(layout: FolderLayout): void {
+  if (layout.folders.length || layout.loose.length) {
+    localStorage.setItem(key, serializeFolderLayout(layout))
+  } else {
+    localStorage.removeItem(key)
+  }
+  notifyBotFolders()
+}
+
+export function saveFolders(
   edit: (layout: FolderLayout) => FolderLayout,
   recoverOnCreate = false
 ): Promise<boolean> {
-  const commit = (): boolean => {
+  return withFolderLock(() => {
     const raw = localStorage.getItem(key)
     let before: FolderLayout
     try {
@@ -120,22 +153,9 @@ export async function saveFolders(
     if (next === before) {
       return false
     }
-    if (next.folders.length || next.loose.length) {
-      localStorage.setItem(key, JSON.stringify(next))
-    } else {
-      localStorage.removeItem(key)
-    }
-    notifyBotFolders()
+    writeLayout(next)
     return true
-  }
-  try {
-    return navigator.locks
-      ? await navigator.locks.request(key, commit)
-      : await commitWithDatabaseLock(commit)
-  } catch {
-    toast.error(translate('bots.folders.saveFailed', 'Could not save bot folders on this device.'))
-    return false
-  }
+  })
 }
 export function unfoldBotFolder(entryId: string, current: () => boolean): boolean {
   const original = botFolderPath(indexBotFolders(read().layout.folders).byKey, entryId)
