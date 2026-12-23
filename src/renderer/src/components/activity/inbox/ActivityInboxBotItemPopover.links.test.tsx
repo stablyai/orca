@@ -221,6 +221,37 @@ afterEach(() => {
   useAppStore.setState(initialState)
 })
 
+it('keeps the issue key on rows and chips when another Linear organization has the same key', () => {
+  const links: BotItemLinkView[] = [{ kind: 'url', ref: 'https://linear.app/globex/issue/ENG-12' }]
+  useAppStore.setState({
+    linearIssueCache: {
+      'ENG-12': {
+        fetchedAt: 1,
+        data: {
+          id: 'lin-1',
+          identifier: 'ENG-12',
+          title: 'Share dialog',
+          url: 'https://linear.app/acme/issue/ENG-12',
+          state: { name: 'Todo', type: 'unstarted', color: '#999999' },
+          team: { id: 't1', name: 'Eng', key: 'ENG' },
+          labels: [],
+          labelIds: [],
+          priority: 0,
+          updatedAt: '2026-11-14T00:00:00Z'
+        }
+      }
+    }
+  })
+  render(
+    <TooltipProvider>
+      <BotItemLinkRowList bot={fixtureCos} links={links} chat="Home Chat" />
+      <BotItemLinkChips bot={fixtureCos} links={links} chat="Home Chat" />
+    </TooltipProvider>
+  )
+
+  expect(screen.getAllByRole('button', { name: 'ENG-12' })).toHaveLength(2)
+})
+
 describe('ActivityInboxBotItemPopover link dismissal', () => {
   it('closes on direct PR, web, worker, file, and chat link clicks while keeping Stop and refused files open', () => {
     const onOpenChange = vi.fn()

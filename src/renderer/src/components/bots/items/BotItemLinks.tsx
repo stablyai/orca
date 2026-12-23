@@ -21,8 +21,6 @@ import { hasGitHubLinkPeek } from '@/components/native-chat/links/previews/Nativ
 import { NativeChatLinkPeekContext } from '@/components/native-chat/links/previews/native-chat-link-peek-context'
 import { useSectionOnScreen } from '@/components/right-sidebar/source-control/panel/section-viewport-presence'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type { AppState } from '@/store/types'
 import {
   getTaskPageGitHubPRIconTone,
   getTaskPageGitHubWorkItemStateLabel
@@ -109,33 +107,6 @@ function MiddleTruncated({ text }: { text: string }): React.JSX.Element {
       <span className="min-w-0 truncate">{text.slice(0, cut)}</span>
       <span className="max-w-[60%] shrink-0 truncate">{text.slice(cut)}</span>
     </span>
-  )
-}
-
-// Each cache the store holds, its titles by upper-cased identifier: built once per cache, shared by
-// every Linear row, so a store write elsewhere costs a row one lookup, not a scan of the cache.
-const linearTitlesByCache = new WeakMap<AppState['linearIssueCache'], ReadonlyMap<string, string>>()
-
-function linearTitles(cache: AppState['linearIssueCache']): ReadonlyMap<string, string> {
-  let titles = linearTitlesByCache.get(cache)
-  if (!titles) {
-    const byIdentifier = new Map<string, string>()
-    for (const entry of Object.values(cache)) {
-      const identifier = entry?.data?.identifier.toUpperCase()
-      if (identifier && entry?.data && !byIdentifier.has(identifier)) {
-        byIdentifier.set(identifier, entry.data.title)
-      }
-    }
-    titles = byIdentifier
-    linearTitlesByCache.set(cache, titles)
-  }
-  return titles
-}
-
-/** A Linear issue's title, when Orca's Linear cache has read it; never a fetch of its own. */
-export function useLinearTitle(identifier: string | null): string | null {
-  return useAppStoreKey('linearIssueCache', (linearIssueCache) =>
-    identifier ? (linearTitles(linearIssueCache).get(identifier) ?? null) : null
   )
 }
 
@@ -251,7 +222,6 @@ function GitHubRow({ row: hostRow }: { row: BotItemGitHubRow }): React.JSX.Eleme
 }
 
 function WebRow({ row }: { row: Extract<BotItemLinkRow, { kind: 'web' }> }): React.JSX.Element {
-  const linearTitle = useLinearTitle(row.linear)
   const openWeb = useOpenWeb()
   return (
     <LinkRow
@@ -263,9 +233,7 @@ function WebRow({ row }: { row: Extract<BotItemLinkRow, { kind: 'web' }> }): Rea
         )
       }
       title={
-        linearTitle ? (
-          <TitleWithLabel title={linearTitle} label={row.title} />
-        ) : row.linear ? (
+        row.linear ? (
           <HoverScrollText>{row.title}</HoverScrollText>
         ) : (
           <MiddleTruncated text={row.title} />

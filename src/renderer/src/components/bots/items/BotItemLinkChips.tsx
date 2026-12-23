@@ -31,7 +31,7 @@ import { useBotItemFileContext } from './bot-item-link-context'
 import { useBotItemLinkOpened } from './bot-item-link-opened'
 import { BotItemChipButton as ChipButton } from './BotItemChipButton'
 import { BotItemGitHubChip as GitHubChip } from './BotItemGitHubChip'
-import { BotItemLinkRowList, useLinearTitle, useOpenBotItemFile, useOpenWeb } from './BotItemLinks'
+import { BotItemLinkRowList, useOpenBotItemFile, useOpenWeb } from './BotItemLinks'
 import { useBotItemPrWorkspacesVisible } from './use-bot-item-live-pr'
 import { ItemAutomationChip } from './ItemAutomationChip'
 import { useBotItemOffline } from './bot-item-offline-context'
@@ -266,7 +266,6 @@ function Chip({
 }
 
 function WebChip({ row }: { row: Extract<BotItemLinkRow, { kind: 'web' }> }): React.JSX.Element {
-  const linearTitle = useLinearTitle(row.linear)
   const openWeb = useOpenWeb()
   return (
     <ChipButton
@@ -277,8 +276,7 @@ function WebChip({ row }: { row: Extract<BotItemLinkRow, { kind: 'web' }> }): Re
           <Link2 className="size-3.5 text-muted-foreground" />
         )
       }
-      label={linearTitle ?? row.title}
-      suffix={linearTitle ? row.title : null}
+      label={row.title}
       tip={row.tip}
       onClick={(event) => openWeb(row.url, event)}
     />
