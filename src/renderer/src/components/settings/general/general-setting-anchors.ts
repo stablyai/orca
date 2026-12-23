@@ -3,6 +3,7 @@ import type { GeneralSubPage } from './general-sub-pages'
 
 export const GENERAL_SETTING_ANCHORS = {
   folder: 'general-workspace-folder',
+  projectsDir: 'general-workspace-projects-dir',
   nesting: 'general-workspace-nesting',
   worktrees: 'general-global-worktree-visibility',
   defaultWorktreeHost: 'general-default-worktree-host',
@@ -49,6 +50,7 @@ type GeneralSettingAnchor = (typeof GENERAL_SETTING_ANCHORS)[keyof typeof GENERA
 
 const GENERAL_SETTING_OWNER_MAP = {
   [GENERAL_SETTING_ANCHORS.folder]: 'folder',
+  [GENERAL_SETTING_ANCHORS.projectsDir]: 'folder',
   [GENERAL_SETTING_ANCHORS.nesting]: 'folder',
   [GENERAL_SETTING_ANCHORS.worktrees]: 'worktrees',
   [GENERAL_SETTING_ANCHORS.defaultWorktreeHost]: null,
