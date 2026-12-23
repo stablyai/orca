@@ -261,7 +261,12 @@ it('keeps an unsent answer for its own prompt until the host takes it', async ()
           question: 'Question 1?',
           options: [],
           questions,
-          resolution: { state: 'pending' }
+          resolution: {
+            state: 'pending',
+            selectedOptionId: null,
+            resolvedBy: null,
+            resolvedAt: null
+          }
         }
       },
       chat
