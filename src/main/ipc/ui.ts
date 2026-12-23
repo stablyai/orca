@@ -1,3 +1,4 @@
+import { membershipHandler } from '../persistence/applying-settings/sidebar-membership-write'
 import { ipcMain, type WebContents } from 'electron'
 import { resolveNativeChatAppearanceSettings } from '../../shared/native-chat/settings/native-chat-appearance-settings'
 import { persistedUIValuesEqual } from '../../shared/collections/persisted-ui-equality'
@@ -176,6 +177,7 @@ export function registerUIHandlers(
     }
   })
 
+  ipcMain.handle('ui:saveSidebarMemberships', membershipHandler(store))
   // The window's Activity marks go per key, so a paired device's change to another key is never overwritten.
   ipcMain.handle('ui:patchActivityMarks', (_event, patch: ActivityMarkPatch, live?: unknown) => {
     if (!isWslMoveWindowWriteHeld()) {

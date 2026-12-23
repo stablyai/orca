@@ -1,3 +1,4 @@
+import type { MembershipWrite } from '../../../shared/project/groups/project-group-membership-overrides'
 import type { ActivityMarkPatch } from '../../../shared/agent-status/activity-marks/activity-mark-patch'
 import type { SleepingMailUiApi } from './ui-sleeping-mail-api'
 import type {
@@ -84,6 +85,9 @@ export type UiCommandEventApi = {
   mutateJiraSavedFilters?: (mutation: JiraSavedFilterMutation) => Promise<JiraSavedFilterState>
   get: () => Promise<PersistedUIState>
   set: (args: Partial<PersistedUIState>) => Promise<void>
+  saveSidebarMemberships?: (
+    write: MembershipWrite
+  ) => Promise<{ saved: boolean; entries: MembershipWrite['entries'] }>
   /** Unlike web set, rejects transport failures so the diff writer retries unacknowledged patches. */
   setWithAck?: (args: Partial<PersistedUIState>) => Promise<void>
   /** Activity marks per key, so another device's change to a different key is never overwritten. Desktop only. */

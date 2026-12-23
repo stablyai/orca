@@ -18,10 +18,10 @@ export const UI_STATE_DISPOSITIONS = {
     rewriteDesktopCopy: true,
     note: "The desktop copy's hostId changes from 'local' to the WSL host."
   }),
-  projectGroupMembershipOverrides: notApplicableDisposition(
-    38,
-    'Desktop-only cross-host grouping; host ids stay on the desktop that owns them.'
-  ),
+  projectGroupMembershipOverrides: moveDisposition(38, {
+    rewriteDesktopCopy: true,
+    note: 'Keep the local placement for undo and add the WSL registration on the desktop only.'
+  }),
   explorerDisplayRootByWorktree: moveDisposition(39, {
     rewriteDesktopCopy: true,
     newManifestSection: true

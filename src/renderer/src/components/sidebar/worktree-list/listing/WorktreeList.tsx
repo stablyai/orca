@@ -215,7 +215,7 @@ const WorktreeList = React.memo(function WorktreeList({
     active: { worktreeId: activeCardWorktreeId, hostId: activeWorkspaceExecutionHostId }
   })
   const statusMutations = useWorktreeStatusMutations({ workspaceStatuses: boardStatuses, sortBy })
-  const projectGroupDialogs = useProjectGroupDialogs({ repos, repoMap, projectGroups })
+  const projectGroupDialogs = useProjectGroupDialogs({ repos, projectGroups })
 
   useSidebarRevealRequests({
     groupBy,

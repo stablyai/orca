@@ -20,6 +20,7 @@ export const uiStateAndMenuCommandsApi = {
   get: () => ipcRenderer.invoke('ui:get'),
   set: (args) => ipcRenderer.invoke('ui:set', args),
   setWithAck: (args) => ipcRenderer.invoke('ui:set', args),
+  saveSidebarMemberships: (write) => ipcRenderer.invoke('ui:saveSidebarMemberships', write),
   patchActivityMarks: (patch, live) => ipcRenderer.invoke('ui:patchActivityMarks', patch, live),
   recordFeatureInteraction: (id) => ipcRenderer.invoke('ui:recordFeatureInteraction', id),
   onStateChanged: (callback: (ui: PersistedUIState) => void): (() => void) => {

@@ -33,11 +33,14 @@ export function createProjectHeaderDragSession(args: {
   const rootProjectHeaderHostId = args.rootProjectHeaderKeys?.some((key) => key.startsWith('host:'))
     ? args.event.currentTarget.dataset.rootProjectHeaderHost
     : undefined
-  const rootProjectHeaderKeys = getRootProjectHeaderDragKeys(
-    args.rootProjectHeaderKeys,
-    `repo:${args.repo.id}`,
-    rootProjectHeaderHostId
-  )
+  const rootProjectHeaderKeys =
+    bucketKey !== 'ungrouped'
+      ? undefined
+      : getRootProjectHeaderDragKeys(
+          args.rootProjectHeaderKeys,
+          `repo:${args.repo.id}`,
+          rootProjectHeaderHostId
+        )
   const sidebarRepoHeaderIds =
     rootProjectHeaderKeys ?? args.sidebarRepoHeaderIdsByBucket.get(bucketKey) ?? []
   // A lone project cannot move within its bucket; preserve the collapse click unless grouping enables cross-group moves.

@@ -191,6 +191,7 @@ export function computeRenderedSidebarRows(
     worktrees: [...visibleWorktrees],
     repoMap,
     repos,
+    visibleRepos,
     repoOfWorktree: createHostScopedRepoOf(repos, repoMap),
     prGroupOf: createSidebarPRGroupReader(repoMap, prCache),
     repoOrder: getLogicalRepoOrderRankById(repos.map((repo) => repo.id)),

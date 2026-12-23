@@ -1,8 +1,8 @@
+import { createHostScopedRepoOf } from '../catalog/host-scoped-repo'
+export { createHostScopedRepoOf }
 import {
-  getRepoExecutionHostId,
   getSshTargetIdForExecutionHost,
   getWorktreeExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../execution-host/execution-host'
@@ -121,23 +121,13 @@ export type SidebarFeedIndex = {
   /** By repo id, for what is one per project (sections, labels); one host's registration wins. */
   repoMap: Map<string, Repo>
   /** The registration a workspace belongs to; the same repo id may be registered on several hosts. */
-  repoOf: (worktree: Pick<Worktree, 'repoId' | 'hostId'>) => Repo | undefined
+  repoOf: (
+    worktree: Pick<Worktree, 'repoId' | 'hostId' | 'runtimeOwnerEnvironmentId'>
+  ) => Repo | undefined
   /** Nesting parents over every store, set only while some row carries a cross-store record. */
   lineageParentIdentities: SidebarLineageParentIdentities | undefined
 }
 
-/** Prefer the row host’s registration; missing same-ID registrations use repoMap fallback like the window. */
-function repoOfWorktree(
-  repoMap: ReadonlyMap<string, Repo>,
-  reposByHost: ReadonlyMap<ExecutionHostId, ReadonlyMap<string, Repo>>,
-  worktree: Pick<Worktree, 'repoId' | 'hostId'>
-): Repo | undefined {
-  // An unqualified row is a local one whose metadata names no host (workspace-rows.ts).
-  const hostId = worktree.hostId ?? LOCAL_EXECUTION_HOST_ID
-  return reposByHost.get(hostId)?.get(worktree.repoId) ?? repoMap.get(worktree.repoId)
-}
-
-/** Each row's own host's registration, for lists whose repoMap keeps one registration per id. */
 /** A registered feed workspace's host (its stamp, else its registration's, else the focused host); null when its project is not registered. */
 export function feedWorktreeHostId(
   index: Pick<SidebarFeedIndex, 'repoOf'>,
@@ -146,33 +136,6 @@ export function feedWorktreeHostId(
 ): ExecutionHostId | null {
   const repo = index.repoOf(worktree)
   return repo ? getWorktreeExecutionHostId(worktree, repo, defaultHostId) : null
-}
-
-export function createHostScopedRepoOf(
-  repos: readonly Repo[],
-  repoMap: ReadonlyMap<string, Repo>
-): SidebarFeedIndex['repoOf'] {
-  let needsHostMap = false
-  for (const repo of repos) {
-    if (repoMap.get(repo.id) !== repo) {
-      needsHostMap = true
-      break
-    }
-  }
-  if (!needsHostMap) {
-    return (worktree) => repoMap.get(worktree.repoId)
-  }
-  const reposByHost = new Map<ExecutionHostId, Map<string, Repo>>()
-  for (const repo of repos) {
-    const hostId = getRepoExecutionHostId(repo)
-    let byId = reposByHost.get(hostId)
-    if (!byId) {
-      byId = new Map()
-      reposByHost.set(hostId, byId)
-    }
-    byId.set(repo.id, repo)
-  }
-  return (worktree) => repoOfWorktree(repoMap, reposByHost, worktree)
 }
 
 export function indexSidebarFeed(

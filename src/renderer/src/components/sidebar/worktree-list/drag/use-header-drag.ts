@@ -17,11 +17,11 @@ import type { RenderRow } from '../listing/render-row'
 import {
   getProjectGroupHeaderSectionEndByGroupId,
   getRootProjectHeaderSectionEndByKey,
-  getRepoHeaderSectionEndByRepoId
+  getRepoHeaderSectionEndBySection
 } from '../viewport/worktree-header-section-boundaries'
 import { useHostHeaderDrag } from './host-header-drag'
 import { useRepoHeaderDrag } from './project-header-drag'
-import { getSidebarOrderedRepoHeaderIdsByBucket } from './project-header-drop'
+import { indexProjectHeaders } from './project-header-drop'
 import { useProjectGroupHeaderDrag } from './project-group-header-drag'
 import {
   getSidebarOrderedProjectGroupHeaderIdsByBucket,
@@ -33,6 +33,7 @@ import {
 } from './root-project-header-drop'
 
 const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
+const readLiveGroups = () => getAppStoreState().projectGroups
 const readLiveRepos = (): readonly Repo[] => sidebarRepos(getAppStoreState())
 
 const EMPTY_BUCKET_MAP = new Map<string, string[]>()
@@ -74,7 +75,6 @@ export function useWorktreeSidebarHeaderDrag(args: {
   renderRows: readonly RenderRow[]
   firstHeaderIndex: number
   allRepoIds: string[]
-  repoMap: Map<string, Repo>
   projectGroups: readonly ProjectGroup[]
   groupBy: WorktreeGroupBy
   projectOrderBy: ProjectOrderBy
@@ -88,7 +88,6 @@ export function useWorktreeSidebarHeaderDrag(args: {
     renderRows,
     firstHeaderIndex,
     allRepoIds,
-    repoMap,
     projectGroups,
     groupBy,
     projectOrderBy,
@@ -169,10 +168,6 @@ export function useWorktreeSidebarHeaderDrag(args: {
   }, [hostDrag.state.draggingHostId, onHostDragActiveChange])
   useEffect(() => () => onHostDragActiveChange(false), [onHostDragActiveChange])
 
-  const sidebarRepoHeaderIdsByBucket = useMemo(
-    () => getSidebarOrderedRepoHeaderIdsByBucket(nonHostRows),
-    [nonHostRows]
-  )
   const sidebarProjectGroupHeaderIdsByBucket = useMemo(
     () =>
       hasProjectGroups
@@ -180,14 +175,8 @@ export function useWorktreeSidebarHeaderDrag(args: {
         : EMPTY_BUCKET_MAP,
     [hasProjectGroups, nonHostRows, projectGroupByIdForHeaderDrag]
   )
-  const repoHeaderIndexByRepoId = useMemo(
-    () => indexById(sidebarRepoHeaderIdsByBucket),
-    [sidebarRepoHeaderIdsByBucket]
-  )
-  const repoHeaderBucketByRepoId = useMemo(
-    () => bucketById(sidebarRepoHeaderIdsByBucket),
-    [sidebarRepoHeaderIdsByBucket]
-  )
+  const { sidebarRepoHeaderIdsByBucket, repoHeaderIndexBySection, repoHeaderBucketBySection } =
+    useMemo(() => indexProjectHeaders(nonHostRows), [nonHostRows])
   const projectGroupHeaderIndexByGroupId = useMemo(
     () => indexById(sidebarProjectGroupHeaderIdsByBucket),
     [sidebarProjectGroupHeaderIdsByBucket]
@@ -245,8 +234,8 @@ export function useWorktreeSidebarHeaderDrag(args: {
   const repoDrag = useRepoHeaderDrag({
     orderedRepoIds: allRepoIds,
     sidebarRepoHeaderIdsByBucket,
-    repoById: repoMap,
     getLiveRepos: readLiveRepos,
+    getLiveGroups: readLiveGroups,
     usesProjectGroupOrdering: hasProjectGroups,
     onCommitRepoOrder: commitRepoReorder,
     onCommitProjectGroupOrder: commitProjectGroupOrder,
@@ -262,9 +251,9 @@ export function useWorktreeSidebarHeaderDrag(args: {
     onCommitRootProjectOrder: commitRootProjectOrder,
     getScrollContainer: () => scrollRef.current
   })
-  const repoHeaderSectionEndByRepoId = useMemo(
+  const repoHeaderSectionEndBySection = useMemo(
     () =>
-      getRepoHeaderSectionEndByRepoId({
+      getRepoHeaderSectionEndBySection({
         rows: renderRows,
         firstHeaderIndex
       }),
@@ -302,11 +291,11 @@ export function useWorktreeSidebarHeaderDrag(args: {
     },
     sidebarRepoHeaderIdsByBucket,
     sidebarProjectGroupHeaderIdsByBucket,
-    repoHeaderIndexByRepoId,
-    repoHeaderBucketByRepoId,
+    repoHeaderIndexBySection,
+    repoHeaderBucketBySection,
     projectGroupHeaderIndexByGroupId,
     projectGroupHeaderBucketByGroupId,
-    repoHeaderSectionEndByRepoId,
+    repoHeaderSectionEndBySection,
     projectGroupHeaderSectionEndByGroupId
   }
 }

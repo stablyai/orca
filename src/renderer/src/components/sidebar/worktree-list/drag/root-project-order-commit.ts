@@ -60,7 +60,7 @@ export async function saveRootProjectOrderForSidebarDrop(
       | 'updateRepo'
       | 'updateProjectGroups'
       | 'projectGroupMembershipOverrides'
-      | 'moveProjectToGroup'
+      | 'changeRootPlacementOrder'
     >
     onCommit: () => void
   }
@@ -82,7 +82,10 @@ export async function saveRootProjectOrderForSidebarDrop(
   targets.push(
     ...repoUpdates.flatMap(({ repo }) => {
       const target = ipcOrRuntimeTargetForHostId(getRepoExecutionHostId(repo))
-      return repo.projectGroupOrder === undefined && target?.kind === 'environment'
+      const local = state.projectGroupMembershipOverrides?.some(
+        (entry) => entry.groupId === null && matchesMembership(entry, repo)
+      )
+      return !local && repo.projectGroupOrder === undefined && target?.kind === 'environment'
         ? [target.environmentId]
         : []
     })
@@ -133,14 +136,20 @@ export async function saveRootProjectOrderForSidebarDrop(
     })
   }
   for (const { repo, order } of repoUpdates) {
-    if (
-      state.projectGroupMembershipOverrides?.some(
-        (entry) => entry.groupId === null && matchesMembership(entry, repo)
-      )
-    ) {
+    const placement = state.projectGroupMembershipOverrides?.find(
+      (entry) => entry.groupId === null && matchesMembership(entry, repo)
+    )
+    if (placement) {
+      let applied = false
       mutations.push({
-        save: () => state.moveProjectToGroup(repo, null, order),
-        restore: () => state.moveProjectToGroup(repo, null, repo.projectGroupOrder)
+        save: async () => {
+          applied = await state.changeRootPlacementOrder(repo, placement, order)
+          return applied
+        },
+        restore: () =>
+          applied
+            ? state.changeRootPlacementOrder(repo, { ...placement, order }, placement.order)
+            : Promise.resolve(true)
       })
       continue
     }

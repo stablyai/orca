@@ -1,3 +1,4 @@
+import { membershipHandler } from '../persistence/applying-settings/sidebar-membership-write'
 import type { ActivityMarkPatch } from '../../shared/agent-status/activity-marks/activity-mark-patch'
 import { isAgentStatusHooksEnabledForAgent } from '../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { haveSameDisabledTuiAgents } from '../../shared/agent-launch/catalog/tui-agent-selection'
@@ -283,6 +284,7 @@ export function registerBackendDesktopStateIpcHandlers(
       await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
     }
   })
+  registrar.handle('ui:saveSidebarMemberships', membershipHandler(store))
   registrar.handle('ui:patchActivityMarks', (_event, patch: ActivityMarkPatch, live?: unknown) => {
     if (!isWslMoveWindowWriteHeld()) {
       const liveKeys =

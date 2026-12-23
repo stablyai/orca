@@ -89,8 +89,8 @@ export function renderWorktreeSectionHeaderRow(
     row.projectGroup && 'createdFrom' in row.projectGroup
       ? getRepoExecutionHostId(row.projectGroup)
       : undefined
-  const repoHeaderIndex = headerRepo && headerDrag.repoHeaderIndexByRepoId.get(headerRepo.id)
-  const repoHeaderBucketKey = headerRepo && headerDrag.repoHeaderBucketByRepoId.get(headerRepo.id)
+  const repoHeaderIndex = headerRepo && headerDrag.repoHeaderIndexBySection.get(row.key)
+  const repoHeaderBucketKey = headerRepo && headerDrag.repoHeaderBucketBySection.get(row.key)
   const projectGroupHeaderIndex =
     projectGroupDragIdForHeader !== undefined
       ? headerDrag.projectGroupHeaderIndexByGroupId.get(projectGroupDragIdForHeader)
@@ -223,9 +223,7 @@ export function renderWorktreeSectionHeaderRow(
             data-repo-header-index={repoHeaderIndex}
             data-repo-header-bucket={repoHeaderBucketKey}
             data-repo-header-section-end={
-              projectIdForHeader
-                ? headerDrag.repoHeaderSectionEndByRepoId.get(projectIdForHeader)
-                : undefined
+              projectIdForHeader ? headerDrag.repoHeaderSectionEndBySection.get(row.key) : undefined
             }
             // Padding remains a drag handle; only the title shows grab so action buttons never inherit it.
             data-repo-header-drag-handle={isDraggableRepoHeader ? '' : undefined}

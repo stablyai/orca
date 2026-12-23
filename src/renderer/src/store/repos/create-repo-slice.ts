@@ -80,6 +80,7 @@ export const createRepoSlice: StateCreator<AppState, [], [], RepoSlice> = (set, 
     deleteProjectGroupWithContainedProjects: deferred(
       (actions) => actions.deleteProjectGroupWithContainedProjects
     ),
+    changeRootPlacementOrder: deferred((actions) => actions.changeRootPlacementOrder),
     moveProjectToGroup: deferred((actions) => actions.moveProjectToGroup),
     addRepoPath: deferred((actions) => actions.addRepoPath),
     setupProjectExistingFolder: deferred((actions) => actions.setupProjectExistingFolder),

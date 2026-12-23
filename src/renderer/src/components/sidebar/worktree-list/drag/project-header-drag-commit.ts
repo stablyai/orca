@@ -10,15 +10,18 @@ import {
 import type { ProjectHeaderDragSession } from './project-header-drag-contract'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { isSameRepoRow } from '@/store/repos/repo-host-identity'
-import type { RootProjectHeaderDrag } from './root-project-header-drop'
+import type { ProjectHeaderCrossGroupDrop } from './project-header-cross-group-drop'
+import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
+import { rootInsertionRank, type RootProjectHeaderDrag } from './root-project-header-drop'
 
 export function commitProjectHeaderDragDrop(
   args: RootProjectHeaderDrag & {
     session: ProjectHeaderDragSession
     sidebarDropIndex: number
     targetBucketKey: string
+    rootAnchor: ProjectHeaderCrossGroupDrop['rootAnchor']
+    projectGroups: readonly ProjectGroup[]
     orderedRepoIds: readonly string[]
-    repoById: ReadonlyMap<string, Repo>
     liveRepos: readonly Repo[]
     usesProjectGroupOrdering: boolean
     onCommitRepoOrder: (orderedIds: string[]) => void
@@ -32,6 +35,13 @@ export function commitProjectHeaderDragDrop(
   }
   if (args.targetBucketKey !== args.session.bucketKey) {
     if (!args.usesProjectGroupOrdering) {
+      return
+    }
+    if (args.rootAnchor) {
+      const rank = rootInsertionRank(args.liveRepos, args.projectGroups, args.rootAnchor)
+      if (rank !== null) {
+        args.onCommitProjectGroupOrder(draggedRepo, null, rank)
+      }
       return
     }
     const targetGroupId = args.targetBucketKey.startsWith('group:')
@@ -80,9 +90,14 @@ export function commitProjectHeaderDragDrop(
   }
 
   if (args.usesProjectGroupOrdering) {
+    const inGroup = new Map(
+      args.liveRepos
+        .filter((repo) => getProjectHeaderDragBucketKey(repo) === args.session.bucketKey)
+        .map((repo) => [repo.id, repo])
+    )
     const siblings = sidebarRepoHeaderIds
       .filter((repoId) => repoId !== draggedRepo.id)
-      .map((repoId) => args.repoById.get(repoId))
+      .map((repoId) => inGroup.get(repoId))
       .filter((repo): repo is Repo => repo !== undefined)
     const siblingDropIndex = mapSidebarProjectHeaderDropIndexToSiblingInsertIndex({
       sidebarDropIndex: args.sidebarDropIndex,

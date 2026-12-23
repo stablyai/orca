@@ -2,6 +2,7 @@ import { computeProjectHeaderDropPreview, type ProjectHeaderDragRect } from './p
 import type { ProjectGroupHeaderDragRect } from './project-group-header-drop'
 
 export type ProjectHeaderCrossGroupDrop = {
+  rootAnchor?: { repoId: string; after: boolean }
   targetBucketKey: string
   dropIndex: number
   dropIndicatorY: number
@@ -38,6 +39,18 @@ export function computeCrossGroupProjectDropPreview(args: {
     return null
   }
   const targetBucketKey = project.bucketKey
+  if (targetBucketKey === 'ungrouped') {
+    const after = y >= (project.top + project.bottom) / 2
+    const edge = after
+      ? Math.max(project.bottom, project.sectionBottom ?? project.bottom) + 4
+      : project.top - 4
+    return {
+      targetBucketKey,
+      rootAnchor: { repoId: project.repoId, after },
+      dropIndex: project.headerIndex + Number(after),
+      dropIndicatorY: Math.max(args.scrollTop, edge)
+    }
+  }
   const drop = computeProjectHeaderDropPreview({
     pointerY: args.pointerY,
     containerTop: args.containerTop,

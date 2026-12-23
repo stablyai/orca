@@ -18,6 +18,11 @@ export type ProjectGroupMembershipOverride = {
   order?: number
 }
 
+export type MembershipWrite = {
+  expected: ProjectGroupMembershipOverride[]
+  entries: ProjectGroupMembershipOverride[]
+}
+
 function key(host: string, repo: string, connection?: string | null): string {
   return JSON.stringify([host, repo, normalizeHostPart(connection)])
 }

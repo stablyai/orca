@@ -1,3 +1,4 @@
+import { createHostScopedRepoOf } from './host-scoped-repo'
 import type { Repo } from '../../repository/repo-types'
 import {
   isRepoHiddenFromProjects,
@@ -26,6 +27,9 @@ export function getEmptyProjectPlaceholderRepoIds(args: {
   const filterSet = listedFilterIds.length > 0 ? new Set(listedFilterIds) : null
   let visibleRepoIds: Set<string> | undefined
   const placeholderRepoIds = new Set<string>()
+  const byId = new Map(args.repos.map((repo) => [repo.id, repo]))
+  const repoOf = byId.size < args.repos.length ? createHostScopedRepoOf(args.repos, byId) : null
+  const occupied = new Map<string, Set<Repo | undefined>>()
   for (let i = 0; i < args.repos.length; i += 1) {
     const repo = args.repos[i]
     if (
@@ -36,6 +40,16 @@ export function getEmptyProjectPlaceholderRepoIds(args: {
       continue
     }
     const hasNoWorktrees = (args.worktreesByRepo[repo.id]?.length ?? 0) === 0
+    if (repoOf && !hasNoWorktrees) {
+      let owners = occupied.get(repo.id)
+      if (!owners) {
+        owners = new Set(args.worktreesByRepo[repo.id]?.map(repoOf))
+        occupied.set(repo.id, owners)
+      }
+      if (!owners.has(repo)) {
+        placeholderRepoIds.add(repo.id)
+      }
+    }
     if (hasNoWorktrees) {
       placeholderRepoIds.add(repo.id)
       continue

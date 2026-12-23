@@ -32,8 +32,8 @@ import type { Repo } from '../../../../../../shared/repository/repo-types'
 export function useRepoHeaderDrag({
   orderedRepoIds,
   sidebarRepoHeaderIdsByBucket,
-  repoById,
   getLiveRepos,
+  getLiveGroups,
   usesProjectGroupOrdering,
   onCommitRepoOrder,
   onCommitProjectGroupOrder,
@@ -43,13 +43,10 @@ export function useRepoHeaderDrag({
 }: UseRepoHeaderDragArgs): RepoHeaderDragController {
   const [state, setState] = useState<RepoDragState>(INITIAL_REPO_DRAG_STATE)
   const [sessionArmed, setSessionArmed] = useState(false)
-  const latestDropRef = useRef<RepoHeaderDropTarget | null>(null)
   const orderedIdsRef = useRef(orderedRepoIds)
   orderedIdsRef.current = orderedRepoIds
   const sidebarRepoHeaderIdsByBucketRef = useRef(sidebarRepoHeaderIdsByBucket)
   sidebarRepoHeaderIdsByBucketRef.current = sidebarRepoHeaderIdsByBucket
-  const repoByIdRef = useRef(repoById)
-  repoByIdRef.current = repoById
   const usesProjectGroupOrderingRef = useRef(usesProjectGroupOrdering)
   usesProjectGroupOrderingRef.current = usesProjectGroupOrdering
   const onCommitRepoOrderRef = useRef(onCommitRepoOrder)
@@ -76,6 +73,11 @@ export function useRepoHeaderDrag({
     if (!container || !session) {
       return []
     }
+    session.sidebarRepoHeaderIdsByBucket = sidebarRepoHeaderIdsByBucketRef.current
+    if (!session.rootProjectHeaderKeys) {
+      session.sidebarRepoHeaderIds =
+        session.sidebarRepoHeaderIdsByBucket.get(session.bucketKey) ?? []
+    }
     return refreshProjectHeaderDragRects(container, session)
   }, [])
 
@@ -93,7 +95,6 @@ export function useRepoHeaderDrag({
   }, [])
 
   const applyDrop = useCallback((repoId: string, drop: RepoHeaderDropTarget | null) => {
-    latestDropRef.current = drop
     const nextState: RepoDragState = drop
       ? {
           draggingRepoId: repoId,
@@ -135,9 +136,10 @@ export function useRepoHeaderDrag({
       if (session.promoted) {
         clickSwallowTimeoutRef.current = swallowNextClickOnDragHandle(session.handleEl)
       }
-      const sidebarDrop =
-        commit && session.promoted && latestDropRef.current !== null ? latestDropRef.current : null
-      latestDropRef.current = null
+      if (commit && session.promoted) {
+        refreshHeaderRects()
+      }
+      const sidebarDrop = commit && session.promoted ? computeDrop(session.latestPointerY) : null
       dragSessionRef.current = null
       setState(INITIAL_REPO_DRAG_STATE)
       setSessionArmed(false)
@@ -149,16 +151,17 @@ export function useRepoHeaderDrag({
         session,
         sidebarDropIndex: sidebarDrop.dropIndex,
         targetBucketKey: sidebarDrop.targetBucketKey,
+        rootAnchor: sidebarDrop.rootAnchor,
+        projectGroups: getLiveGroups?.() ?? [],
         onCommitRootProjectOrder: rootDragRef.current.onCommitRootProjectOrder,
         orderedRepoIds: orderedIdsRef.current,
-        repoById: repoByIdRef.current,
         liveRepos: getLiveReposRef.current(),
         usesProjectGroupOrdering: usesProjectGroupOrderingRef.current,
         onCommitRepoOrder: onCommitRepoOrderRef.current,
         onCommitProjectGroupOrder: onCommitProjectGroupOrderRef.current
       })
     },
-    [cancelAutoscroll]
+    [cancelAutoscroll, computeDrop, refreshHeaderRects, getLiveGroups]
   )
 
   const runAutoscrollFrame = useCallback(
@@ -238,6 +241,9 @@ export function useRepoHeaderDrag({
       },
       onEnd: (commit, event) => {
         const session = dragSessionRef.current
+        if (session && commit) {
+          session.latestPointerY = event.clientY
+        }
         const moved = commit && session?.promoted && dropProjectOutsideWindow(event, session.repo)
         endDrag(commit && !moved)
       },

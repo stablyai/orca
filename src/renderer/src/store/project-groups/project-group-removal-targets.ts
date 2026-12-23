@@ -1,3 +1,4 @@
+import { getRepoRowIdentity } from '../repos/repo-host-identity'
 import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { getProjectGroupSubtreeIds } from '../../../../shared/project/groups/project-groups'
@@ -7,7 +8,24 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import { catalogOwnsHost } from './project-group-owner-routing'
 
-export type ProjectGroupRemovalProject = { id: string; hostId: ExecutionHostId }
+export type ProjectGroupRemovalProject = {
+  id: string
+  hostId: ExecutionHostId
+  rowKey: string
+  displayName: string
+}
+
+export function confirmedRemovalMatches(
+  targets: ProjectGroupRemovalTargets,
+  confirmed: readonly string[]
+): boolean {
+  const rows = new Set(confirmed)
+  return (
+    rows.size === confirmed.length &&
+    rows.size === targets.projects.length &&
+    targets.projects.every((project) => rows.has(project.rowKey))
+  )
+}
 
 export type ProjectGroupRemovalTargets = {
   groupExists: boolean
@@ -50,7 +68,12 @@ export function selectProjectGroupRemovalTargets(
       ownsRowHost(repoHostId)
     ) {
       projectIds.push(repo.id)
-      projects.push({ id: repo.id, hostId: repoHostId })
+      projects.push({
+        id: repo.id,
+        hostId: repoHostId,
+        rowKey: getRepoRowIdentity(repo),
+        displayName: repo.displayName
+      })
     }
   }
 

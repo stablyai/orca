@@ -37,11 +37,11 @@ function makeHeaderDrag(): SectionHeaderRowContext['headerDrag'] {
     },
     sidebarRepoHeaderIdsByBucket: new Map(),
     sidebarProjectGroupHeaderIdsByBucket: new Map(),
-    repoHeaderIndexByRepoId: new Map(),
-    repoHeaderBucketByRepoId: new Map(),
+    repoHeaderIndexBySection: new Map(),
+    repoHeaderBucketBySection: new Map(),
     projectGroupHeaderIndexByGroupId: new Map(),
     projectGroupHeaderBucketByGroupId: new Map(),
-    repoHeaderSectionEndByRepoId: new Map(),
+    repoHeaderSectionEndBySection: new Map(),
     projectGroupHeaderSectionEndByGroupId: new Map()
   }
 }
