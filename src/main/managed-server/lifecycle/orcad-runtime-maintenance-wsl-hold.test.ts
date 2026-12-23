@@ -9,6 +9,7 @@ import {
 import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { OrcadDeployOptions } from '../install/orcad-remote-deploy'
 import type { OrcadRemoteContext } from '../install/orcad-remote-context'
 import {
   advanceRuntimeEnvironmentTransportGeneration,
@@ -23,6 +24,7 @@ import {
 const mocks = vi.hoisted(() => ({
   deployOrcad: vi.fn(),
   followLaunchedServerPort: vi.fn(),
+  rebuildOrcadManagedTunnel: vi.fn(),
   countFirst: vi.fn(async () => ({})),
   execCommand: vi.fn(),
   spawnProcess: vi.fn(),
@@ -74,6 +76,9 @@ vi.mock('../activation/orcad-fenced-stop', () => ({
 }))
 vi.mock('./orcad-maintenance-pairing-refresh', () => ({
   refreshMaintainedOrcadPairing: async () => ({ id: 'env-1' })
+}))
+vi.mock('./orcad-managed-tunnel', () => ({
+  rebuildOrcadManagedTunnel: mocks.rebuildOrcadManagedTunnel
 }))
 vi.mock('./orcad-managed-lifecycle', () => ({
   withManagedOrcadLifecycle: vi.fn(),
@@ -185,11 +190,50 @@ describe('runManagedOrcadUpdate WSL keep-alive', () => {
         outcome: 'already-current'
       })
       expect(mocks.followLaunchedServerPort).not.toHaveBeenCalled()
+      expect(mocks.rebuildOrcadManagedTunnel).not.toHaveBeenCalled()
     } finally {
       if (repair) {
         finishOrcadUpdateTransportRepair(userDataPath, id, repair)
       }
     }
+  })
+
+  it('keeps trying a pending tunnel repair when forwarding fails', async () => {
+    const userDataPath = '/tmp/user-data'
+    const id = 'env-1'
+    noteOrcadUpdateTransportRepair(userDataPath, id, getRuntimeEnvironmentTransportGeneration(id))
+    const repair = getOrcadUpdateTransportRepair(userDataPath, id)
+    const failure = new Error('Could not bind replacement forward.')
+    mocks.deployOrcad.mockResolvedValue({ outcome: 'already-active', fullVersion: 'v2' })
+    mocks.rebuildOrcadManagedTunnel.mockRejectedValueOnce(failure).mockResolvedValueOnce(undefined)
+    try {
+      await expect(runUpdate('build-box.example.com')).rejects.toBe(failure)
+      expect(getOrcadUpdateTransportRepair(userDataPath, id)).toBe(repair)
+      await expect(runUpdate('build-box.example.com')).resolves.toMatchObject({
+        outcome: 'already-current'
+      })
+      expect(mocks.rebuildOrcadManagedTunnel).toHaveBeenCalledTimes(2)
+    } finally {
+      if (repair) {
+        finishOrcadUpdateTransportRepair(userDataPath, id, repair)
+      }
+    }
+  })
+
+  it('records repair for a committed activation even if fence release fails', async () => {
+    const failure = new Error('Could not release the activation fence.')
+    mocks.deployOrcad.mockImplementation(async (options: OrcadDeployOptions) => {
+      options.beforeActivationMutation?.()
+      options.onActivationCommitted?.()
+      throw failure
+    })
+    const noteTransportRepair = vi.fn()
+    await expect(
+      runUpdate('build-box.example.com', {}, undefined, {
+        prepareTransportRepair: () => noteTransportRepair
+      })
+    ).rejects.toBe(failure)
+    expect(noteTransportRepair).toHaveBeenCalledOnce()
   })
 
   it('does not deploy if Disconnect and reconnect land while its census is pending', async () => {

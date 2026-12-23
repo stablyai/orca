@@ -8,6 +8,7 @@ import { prepareBrowserClientHostPlacement } from '../../../browser/client-hosts
 import { isRuntimeEnvironmentManuallyDisconnected } from '../connectivity/runtime-environment-manual-disconnect'
 import { getRuntimeEnvironmentStatus } from '../status/runtime-environment-status-probe'
 import { loadBrowserHub } from '../../../browser/hub/browser-hub-loader'
+import { requireRuntimeEnvironmentBrowserAdmission } from '../connections/runtime-environment-browser-retirement'
 
 const RELAYED_WSL_HOST_PLACEMENT = Object.freeze({ kind: 'server' as const })
 
@@ -51,7 +52,10 @@ export async function prepareRuntimeEnvironmentBrowserPlacement(
       }
       return status
     },
-    startHost: startPairedRuntimeBrowserClientHost,
+    startHost: (input) => {
+      requireRuntimeEnvironmentBrowserAdmission(input.environment.id)
+      return startPairedRuntimeBrowserClientHost(input)
+    },
     closeHost: closePairedRuntimeBrowserClientHostEnvironment
   })
   if (placement.kind === 'client') {

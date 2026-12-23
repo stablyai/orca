@@ -50,6 +50,7 @@ import { updateTerminalCounts } from '../activation/orcad-fenced-stop'
 import { refreshMaintainedOrcadPairing } from './orcad-maintenance-pairing-refresh'
 import type { LifecycleArgs } from './orcad-managed-lifecycle'
 import { withManagedOrcadLifecycle, followLaunchedServerPort } from './orcad-managed-lifecycle'
+import { rebuildOrcadManagedTunnel } from './orcad-managed-tunnel'
 
 export async function updateManagedOrcadEnvironment(
   userDataPath: string,
@@ -161,7 +162,7 @@ export async function runManagedOrcadUpdate(
       args.localOrcadDir ?? (await materializeOrcadArtifact(context.serverTarget, { signal }))
     args.checkConnection?.()
     const slot = managedOrcadSlot(context, deployment.remotePort, signal)
-    let noteTransportRepair = args.prepareTransportRepair?.(environment.id)
+    let noteTransportRepair: (() => void) | undefined
     const result = await deployOrcad({
       ...slot,
       localOrcadDir,
@@ -172,10 +173,11 @@ export async function runManagedOrcadUpdate(
       force: args.force,
       appVersion: getAppEnvironment().getVersion(),
       admitRecord: args.admitRecord,
-      beforeIncumbentStop: () => {
-        args.checkConnection?.()
+      beforeIncumbentStop: args.checkConnection,
+      beforeActivationMutation: () => {
         noteTransportRepair = args.prepareTransportRepair?.(environment.id)
       },
+      onActivationCommitted: () => noteTransportRepair?.(),
       expectedCandidateVersion: args.offer?.bundledVersion
     })
     if (result.outcome === 'installed-not-activated') {
@@ -199,9 +201,6 @@ export async function runManagedOrcadUpdate(
     clearManagedOrcadUpdateDeferral(environment.id)
     const alreadyActive = result.outcome === 'already-active'
     const managed = { environmentId: environment.id, hostLabel: context.target.label }
-    if (!alreadyActive) {
-      noteTransportRepair?.()
-    }
     if (args.offer && args.offer.bundledVersion !== result.fullVersion) {
       throw new Error('The bundled build changed. Check for updates again.')
     }
@@ -237,14 +236,17 @@ export async function runManagedOrcadUpdate(
       readiness,
       args.prepareTransportRepair
     )
-    if (started || !alreadyActive) {
+    const stillNeedsRepair = () =>
+      hasCurrentOrcadUpdateTransportRepair(userDataPath, environment.id)
+    if (stillNeedsRepair()) {
+      args.checkConnection?.()
+      await rebuildOrcadManagedTunnel(userDataPath, environment.id, () => {
+        args.checkConnection?.()
+        return stillNeedsRepair()
+      })
+    } else if (started || !alreadyActive) {
       args.checkConnection?.()
       await followLaunchedServerPort(userDataPath, environment.id)
-    } else if (hasCurrentOrcadUpdateTransportRepair(userDataPath, environment.id)) {
-      args.checkConnection?.()
-      await followLaunchedServerPort(userDataPath, environment.id, () =>
-        hasCurrentOrcadUpdateTransportRepair(userDataPath, environment.id)
-      )
     }
     return {
       outcome: result.outcome === 'already-active' ? 'already-current' : 'updated',

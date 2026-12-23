@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { toRelayedWslHostEnvironmentId } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 
+import { holdRuntimeEnvironmentBrowserAdmission } from '../connections/runtime-environment-browser-retirement'
+import { BROWSER_CLIENT_HOSTING_RUNTIME_CAPABILITIES } from '../../../../shared/browser/client-hosting/browser-client-hosting-eligibility'
+
 const mocks = vi.hoisted(() => ({
   resolveEnvironment: vi.fn(),
   getRuntimeEnvironmentStatus: vi.fn(),
@@ -11,6 +14,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../../../../shared/remote-runtime/host-store/runtime-environment-store', () => ({
   resolveEnvironment: mocks.resolveEnvironment
 }))
+vi.mock('../../../browser/hub/browser-hub-loader', () => ({ loadBrowserHub: async () => ({}) }))
 vi.mock('../status/runtime-environment-status-probe', () => ({
   getRuntimeEnvironmentStatus: mocks.getRuntimeEnvironmentStatus
 }))
@@ -58,6 +62,51 @@ describe('prepareRuntimeEnvironmentBrowserPlacement', () => {
       expect(mocks.startHost).not.toHaveBeenCalled()
     }
   )
+
+  it('blocks a placement whose status probe completed during an update of the same server', async () => {
+    mocks.resolveEnvironment.mockImplementation(async (_path: string, id: string) => ({
+      id,
+      pairingRevision: 1
+    }))
+    let release = () => {}
+    const status = {
+      ok: true,
+      result: {
+        runtimeId: 'runtime-a',
+        graphStatus: 'ready',
+        capabilities: BROWSER_CLIENT_HOSTING_RUNTIME_CAPABILITIES
+      },
+      _meta: { runtimeId: 'runtime-a' }
+    }
+    mocks.getRuntimeEnvironmentStatus.mockImplementationOnce(async () => {
+      release = holdRuntimeEnvironmentBrowserAdmission('machine-a')
+      return status
+    })
+    mocks.getRuntimeEnvironmentStatus.mockResolvedValue(status)
+    mocks.startHost.mockResolvedValue({
+      authorityRuntimeId: 'runtime-a',
+      browserHostClientId: 'client-a'
+    })
+    const place = (selector: string) =>
+      prepareRuntimeEnvironmentBrowserPlacement('/user-data', {
+        selector,
+        preference: 'client',
+        enabled: true
+      })
+    try {
+      await expect(place('machine-a')).rejects.toThrow('server update')
+      await expect(place('machine-b')).resolves.toEqual({
+        kind: 'client',
+        browserHostClientId: 'client-a'
+      })
+    } finally {
+      release()
+    }
+    await expect(place('machine-a')).resolves.toEqual({
+      kind: 'client',
+      browserHostClientId: 'client-a'
+    })
+  })
 
   it('still resolves an ordinary selector through the store', async () => {
     await expect(

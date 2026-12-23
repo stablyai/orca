@@ -1,4 +1,7 @@
-import { captureRuntimeEnvironmentBrowserRetirement } from '../connections/runtime-environment-browser-retirement'
+import {
+  captureRuntimeEnvironmentBrowserRetirement,
+  holdRuntimeEnvironmentBrowserAdmission
+} from '../connections/runtime-environment-browser-retirement'
 import {
   finishOrcadUpdateTransportRepair,
   getOrcadUpdateTransportRepair,
@@ -178,38 +181,49 @@ export async function applyManagedOrcadUpdate(
   args: Parameters<typeof updateManagedOrcadEnvironment>[1]
 ) {
   const userDataPath = options.getUserDataPath()
-  const result = await updateManagedOrcadEnvironment(userDataPath, {
-    ...args,
-    prepareTransportRepair: (id) => {
-      const generation = getRuntimeEnvironmentTransportGeneration(id)
-      const retireBrowserRoutes = captureRuntimeEnvironmentBrowserRetirement(id)
-      return () => noteOrcadUpdateTransportRepair(userDataPath, id, generation, retireBrowserRoutes)
-    }
-  })
-  if (result.outcome !== 'deferred') {
-    const id = result.environment.id
-    const repair = getOrcadUpdateTransportRepair(userDataPath, id)
-    if (repair) {
-      const retireBrowserRoutes = async () => {
-        for (const result of await Promise.allSettled(
-          repair.browserRetirements.map((retire) => retire())
-        )) {
-          if (result.status === 'rejected') {
-            console.warn('[managed-orcad] Browser route retirement failed:', result.reason)
+  const releaseBrowserAdmission = new Map<string, () => void>()
+  try {
+    const result = await updateManagedOrcadEnvironment(userDataPath, {
+      ...args,
+      prepareTransportRepair: (id) => {
+        if (!releaseBrowserAdmission.has(id)) {
+          releaseBrowserAdmission.set(id, holdRuntimeEnvironmentBrowserAdmission(id))
+        }
+        const generation = getRuntimeEnvironmentTransportGeneration(id)
+        const retireBrowserRoutes = captureRuntimeEnvironmentBrowserRetirement(id)
+        return () =>
+          noteOrcadUpdateTransportRepair(userDataPath, id, generation, retireBrowserRoutes)
+      }
+    })
+    if (result.outcome !== 'deferred') {
+      const id = result.environment.id
+      const repair = getOrcadUpdateTransportRepair(userDataPath, id)
+      if (repair) {
+        const retireBrowserRoutes = async () => {
+          for (const result of await Promise.allSettled(
+            repair.browserRetirements.map((retire) => retire())
+          )) {
+            if (result.status === 'rejected') {
+              console.warn('[managed-orcad] Browser route retirement failed:', result.reason)
+            }
           }
         }
+        await (repair.generation === getRuntimeEnvironmentTransportGeneration(id)
+          ? options.invalidateTransport(id, retireBrowserRoutes)
+          : retireBrowserRoutes())
+        finishOrcadUpdateTransportRepair(userDataPath, id, repair)
       }
-      await (repair.generation === getRuntimeEnvironmentTransportGeneration(id)
-        ? options.invalidateTransport(id, retireBrowserRoutes)
-        : retireBrowserRoutes())
-      finishOrcadUpdateTransportRepair(userDataPath, id, repair)
+      const targetId = getOrcadSshDeployment(result.environment)?.sshTargetId
+      if (targetId) {
+        options.clearHostServerNotes(targetId, id)
+      }
     }
-    const targetId = getOrcadSshDeployment(result.environment)?.sshTargetId
-    if (targetId) {
-      options.clearHostServerNotes(targetId, id)
+    return result
+  } finally {
+    for (const release of releaseBrowserAdmission.values()) {
+      release()
     }
   }
-  return result
 }
 
 async function asExplicitServerAction<T>(

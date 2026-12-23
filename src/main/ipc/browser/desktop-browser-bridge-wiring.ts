@@ -48,6 +48,8 @@ import {
   syncDesktopBrowserBridgeUnroutedStatuses
 } from './desktop-browser-bridge-unrouted-sync'
 
+import { requireRuntimeEnvironmentBrowserAdmission } from '../runtime-environments/connections/runtime-environment-browser-retirement'
+
 const ATTACH_TIMEOUT_MS = 15_000
 const BRIDGE_CLIENT_ID = randomUUID()
 
@@ -167,6 +169,7 @@ export function installDesktopBrowserBridge(options: {
       const connection = getPreferredPairedRuntimeConnection(
         await resolveEnvironment(userDataPath, environmentId)
       )
+      requireRuntimeEnvironmentBrowserAdmission(environmentId)
       return subscribePreparedRemoteRuntimeTransport(
         environmentId,
         connection,

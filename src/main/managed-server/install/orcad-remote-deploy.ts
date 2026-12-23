@@ -55,6 +55,8 @@ export type OrcadDeployOptions = {
   /** Recount under fence just before stopping the same incumbent; uploads may outdate initial counts and failures stay unverifiable. */
   recountCensus: (admissionFenceId?: string) => Promise<OrcadTerminalCensus>
   beforeIncumbentStop?: () => void
+  beforeActivationMutation?: () => void
+  onActivationCommitted?: () => void
   expectedCandidateVersion?: string
   /** Best-effort reopen when incumbent keeps serving; admission also expires server-side. */
   releaseIncumbentAdmission: () => Promise<void>

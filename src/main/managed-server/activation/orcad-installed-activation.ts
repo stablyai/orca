@@ -158,6 +158,7 @@ export async function activateInstalledOrcad(
     now: startedAt
   })
   const beginMutating = (): void => {
+    options.beforeActivationMutation?.()
     lock.retainOnError()
     // After mutation starts, cancellation would strand a stopped host; finish or roll back.
     options = withoutAbortSignal(options)
@@ -257,5 +258,6 @@ export async function activateInstalledOrcad(
   transaction = withOrcadActivationCandidateReady(transaction, recordAfter, now())
   await writeOrcadActivationTransaction(options, transaction)
   await writeOrcadActivationRecord(options, recordAfter)
+  options.onActivationCommitted?.()
   return { outcome: 'installed-and-activated', fullVersion, verdict }
 }
