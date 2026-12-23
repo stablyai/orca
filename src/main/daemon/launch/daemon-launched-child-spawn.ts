@@ -14,7 +14,8 @@ import { deleteEnvKeys } from '../../../shared/runtime/install-sibling-require'
 import {
   desktopAppResourcesPathEnv,
   ORCA_DESKTOP_BUN_AOT_RUNTIME_ENV,
-  resolveDesktopBunAotRuntimePath
+  resolveDesktopBunAotRuntimePath,
+  resolveStagedHelperBunAotRuntimePath
 } from '../../../shared/runtime/desktop-bun-aot-runtime'
 import {
   buildOrcaInternalChildArgs,
@@ -127,10 +128,16 @@ export function buildDaemonScriptArgs(
   ]
 }
 
+function resolveDaemonBunAotRuntimePath(): string | null {
+  return process.platform === 'darwin'
+    ? resolveStagedHelperBunAotRuntimePath('macos-daemon')
+    : resolveDesktopBunAotRuntimePath()
+}
+
 export async function resolveAotDaemonRustPtyHostBin(
   relocatedExecPath?: string
 ): Promise<string | undefined> {
-  if (!resolveDesktopBunAotRuntimePath()) {
+  if (!resolveDaemonBunAotRuntimePath()) {
     return undefined
   }
   if (relocatedExecPath && process.platform === 'win32') {
@@ -168,7 +175,7 @@ function resolveEffectiveDesktopAotDaemonRuntime(
   ) {
     return null
   }
-  const desktopAotRuntime = resolveDesktopBunAotRuntimePath()
+  const desktopAotRuntime = resolveDaemonBunAotRuntimePath()
   if (!desktopAotRuntime) {
     return null
   }
