@@ -27,11 +27,13 @@ function matchGitHubItemPath(url: URL): RegExpExecArray | null {
 }
 
 // A scheme-less github.com/... paste names the same page as its https:// URL.
-const SCHEMELESS_GITHUB_PREFIX_RE = /^(?:www\.)?github\.com\//i
+export function isSchemelessGitHubUrl(value: string): boolean {
+  return /^(?:www\.)?github\.com\//i.test(value)
+}
 
 function parseHttpUrl(value: string): URL | null {
   try {
-    const url = new URL(SCHEMELESS_GITHUB_PREFIX_RE.test(value) ? `https://${value}` : value)
+    const url = new URL(isSchemelessGitHubUrl(value) ? `https://${value}` : value)
     return url.protocol === 'https:' || url.protocol === 'http:' ? url : null
   } catch {
     return null
