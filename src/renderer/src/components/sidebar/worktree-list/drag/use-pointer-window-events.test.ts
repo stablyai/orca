@@ -282,9 +282,9 @@ describe('useWorktreePointerDragWindowEvents drop highlight lifetime', () => {
       return unmount
     }
 
-    it('hides 36 px outside, returns only inside, and leaves a board the user opened alone', () => {
+    it('hides 12 px outside, returns only inside, and leaves a board the user opened alone', () => {
       const unmount = startDrag(answers(null))
-      const seen = [20, -35, -36, -1, 0, -35, -36].map((x) => {
+      const seen = [20, -11, -12, -1, 0, -11, -12].map((x) => {
         moveOutside(1, x)
         return hidden()
       })

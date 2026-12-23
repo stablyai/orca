@@ -1,5 +1,5 @@
 import React from 'react'
-import { AppWindow, ArrowUpRight, SquareArrowOutUpRight } from 'lucide-react'
+import { AppWindow, ArrowUpRight, LogIn, SquareArrowOutUpRight } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   DropdownMenuItem,
@@ -9,7 +9,10 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { WindowDestinationLabel } from '@/components/window-ownership/WindowDestinationLabel'
 import { useTranslate } from '@/i18n/use-translate'
-import type { WorkspaceWindowClaim } from '../../../../../../shared/window-ownership/window-claims'
+import {
+  MAIN_WINDOW_KEY,
+  type WorkspaceWindowClaim
+} from '../../../../../../shared/window-ownership/window-claims'
 import type {
   ClaimRefusalCode,
   WindowMoveDestination,
@@ -48,11 +51,14 @@ export function formatClaimRefusal(
 export function WorktreeWindowMenuItems({
   claim,
   resolved,
-  disabled
+  disabled,
+  windowMarker = false
 }: {
   claim: WorkspaceWindowClaim
   resolved: WindowMoveDestinationsResult | null
   disabled?: boolean
+  /** The row of a workspace open in another window: show it there, or bring it back to main. */
+  windowMarker?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
   if (!resolved) {
@@ -61,8 +67,11 @@ export function WorktreeWindowMenuItems({
 
   const thisWindowKey = currentWindowKey()
   const showShowWindow = resolved.currentOwnerWindowKey !== thisWindowKey
-  const canOpenInNewWindow = resolved.canOpenInNewWindow
-  const destinations = resolved.destinations
+  const canOpenInNewWindow = !windowMarker && resolved.canOpenInNewWindow
+  const destinations = windowMarker ? [] : resolved.destinations
+  const mainDestination = windowMarker
+    ? resolved.destinations.find((destination) => destination.windowKey === MAIN_WINDOW_KEY)
+    : undefined
 
   if (!showShowWindow && !canOpenInNewWindow && destinations.length === 0) {
     return null
@@ -124,6 +133,15 @@ export function WorktreeWindowMenuItems({
         <DropdownMenuItem onSelect={handleShowWindow} disabled={disabled}>
           <ArrowUpRight className="size-3.5" />
           {t('sidebar.windowMenu.showWindow', 'Show Window')}
+        </DropdownMenuItem>
+      ) : null}
+      {mainDestination ? (
+        <DropdownMenuItem
+          onSelect={() => handleMoveToDestination(mainDestination)}
+          disabled={disabled || mainDestination.disabled}
+        >
+          <LogIn className="size-3.5 rotate-180" />
+          {t('sidebar.windowMenu.moveBackToMainWindow', 'Move to Main Window')}
         </DropdownMenuItem>
       ) : null}
       {canOpenInNewWindow ? (

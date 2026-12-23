@@ -327,10 +327,8 @@ describe('dragging a folder out of the window', () => {
     view.unmount()
 
     const label = { kind: 'name', name: 'Release' }
-    expect(highlights.some((request) => request !== null)).toBe(moved !== null)
-    if (moved) {
-      expect(highlights[0]).toMatchObject({ label })
-    }
+    // With nothing to move main still hears of it, so the copy can say so.
+    expect(highlights[0]).toMatchObject(moved ? { label } : { items: [] })
     expect(claims).toMatchObject(
       moved
         ? [

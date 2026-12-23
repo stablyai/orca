@@ -22,9 +22,11 @@ import {
   groupClaim,
   noClaimChange,
   ownerOfWorkspace,
+  ownSplitOf,
   quiesceTabs,
   reportQuiesceTabsFailure,
   runCommit,
+  showInFront,
   type Committed,
   type GroupTransferContext,
   type HeldInput
@@ -39,6 +41,8 @@ export type TabsMoveParams = {
   readonly tabIds: readonly string[]
   readonly target: ClaimTarget
   readonly opts: ClaimOptions
+  /** The user moved a strip, not its tabs, so it stays a strip of its own where it can. */
+  readonly asGroup?: boolean
 }
 
 /** Move tabs of one workspace to a new tab window, an existing tab window of it, or back to its owner (§6.1–6.3). */
@@ -98,6 +102,7 @@ export async function executeTabsMove(
       return { ok: false, code: 'invalid_target' }
     }
   }
+  const front = layout.tabs.find((tab) => tab.id === params.tabIds[0])
   state.lockWorkspaces([ws])
   const windowKey = targetKey ?? randomUUID()
   let createdWindow = false
@@ -157,11 +162,11 @@ export async function executeTabsMove(
           } else if (targetKey === null) {
             committed = await popOut(ctx, ws, hostId, workspaceKey, moving, windowKey, held)
           } else {
-            committed = await moveIntoTabWindow(ctx, ws, moving, windowKey, held)
+            committed = await moveIntoTabWindow(ctx, ws, moving, windowKey, held, params.asGroup)
           }
         } else {
           receiver = ownerOfWorkspace(state, ws)
-          committed = await moveBack(ctx, ws, moving, held, 'release')
+          committed = await moveBack(ctx, ws, moving, held, 'release', params.asGroup)
         }
       }
     } finally {
@@ -169,6 +174,9 @@ export async function executeTabsMove(
     }
     if (!committed.ok) {
       return failMove(ctx, windowKey, createdWindow, committed.code)
+    }
+    if (targetKey !== null && opts.cause === 'user') {
+      showInFront(ctx, { hostId, workspaceKey }, receiver, front)
     }
     if (!state.frozenForQuit && state.claimsByWindow.has(receiver)) {
       ports.windows.focusWindow(receiver, opts.cause === 'user' ? 'focus' : 'show-inactive')
@@ -234,7 +242,8 @@ async function popOut(
   let groupId: string | undefined
   if (source.tabOrder.every((id) => tabIds.includes(id))) {
     groupId = source.id
-    const claimed = await runCommit(ctx, ws, null, assign(source.id), held, 'claim', {
+    const returnTo = ownSplitOf(ctx.state, ws, layout, source.id)
+    const claimed = await runCommit(ctx, ws, null, assign(source.id, returnTo), held, 'claim', {
       targetView: () => targetView(source.id),
       liveTarget: windowKey
     })

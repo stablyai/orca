@@ -109,6 +109,7 @@ export function BotSidebarEntry({
     })
   }, [entryKey, workspaces.length, offline, windowMarkerKey])
   const statuses = useLiveWorkspaceStatuses(workspaceIds)
+  const liveCounts = countLiveBotWorkspaces(statuses.values())
   const lineLive = useBotLineLive(statuses)
   const activeLineId = activeLine?.id ?? null
   // Its project lists the line too while Hide bot workspaces is off, so only unfold when the bot is its sole listing.
@@ -139,6 +140,7 @@ export function BotSidebarEntry({
         isActive={isActive}
         onOpen={onOpen}
         windowMarkerKey={windowMarkerKey}
+        windowMarkerCounts={liveCounts}
         dragHandle={drag !== undefined && !offline}
         beginRename={beginRename}
         onBeginRenameConsumed={onBeginRenameConsumed}
@@ -150,7 +152,7 @@ export function BotSidebarEntry({
             : {
                 folded,
                 total: workspaces.length,
-                counts: countLiveBotWorkspaces(statuses.values()),
+                counts: liveCounts,
                 onToggle: () => toggleCollapsedGroup(groupKey)
               }
         }

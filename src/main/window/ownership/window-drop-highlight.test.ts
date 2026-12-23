@@ -21,6 +21,7 @@ import {
   type AppWindowKind
 } from '../app-window-registry'
 import { throwLikeDestroyed } from './destroyed-window.test-fixture'
+import type { FloatingRowOutcome } from '../../../shared/window-ownership/floating-drag-row-contract'
 import { createWindowDropHighlightCoordinator } from './window-drop-highlight'
 import { parseWindowDropHighlightRequest } from './window-drop-highlight-request'
 
@@ -179,7 +180,7 @@ describe('window-drop-highlight', () => {
           .map((w) => [w.entry.windowKey, w.sent.at(-1)])
       )
     const probe = (source: typeof main, x: number, items: readonly WindowDropHighlightItem[]) => {
-      coordinator.update(source.entry, { x, y: 200, items })
+      coordinator.update(source.entry, { x, y: 200, detaches: true, items })
       return activeStates()
     }
 
@@ -220,7 +221,7 @@ describe('window-drop-highlight', () => {
         }
       }
       coordinator.claimsChanged()
-      coordinator.update(main.entry, { x: 910, y: 200 })
+      coordinator.update(main.entry, { x: 910, y: 200, detaches: true })
       expect(activeStates()).toEqual({ 'win-ws': 'refused' })
 
       // Target starting to close becomes refused; cancelling close restores allowed.
@@ -233,13 +234,13 @@ describe('window-drop-highlight', () => {
         }
       }
       coordinator.claimsChanged()
-      coordinator.update(main.entry, { x: 920, y: 200 })
+      coordinator.update(main.entry, { x: 920, y: 200, detaches: true })
       expect(activeStates()).toEqual({ 'win-ws': 'allowed' })
       closing.add('win-ws')
-      coordinator.update(main.entry, { x: 930, y: 200 })
+      coordinator.update(main.entry, { x: 930, y: 200, detaches: true })
       expect(activeStates()).toEqual({ 'win-ws': 'refused' })
       closing.delete('win-ws')
-      coordinator.update(main.entry, { x: 940, y: 200 })
+      coordinator.update(main.entry, { x: 940, y: 200, detaches: true })
       expect(activeStates()).toEqual({ 'win-ws': 'allowed' })
     } finally {
       coordinator.dispose()
@@ -289,18 +290,18 @@ describe('window-drop-highlight', () => {
     })
 
     try {
-      coordinator.update(main.entry, { x: 2200, y: 200, items: [{ claim: WS_A }] })
+      coordinator.update(main.entry, { x: 2200, y: 200, detaches: true, items: [{ claim: WS_A }] })
       expect(min.sent).toEqual([])
-      coordinator.update(main.entry, { x: 900, y: 200 })
+      coordinator.update(main.entry, { x: 900, y: 200, detaches: true })
       expect(ws.sent).toEqual([])
       expect(bot.sent).toEqual([])
 
       bot.win.emit('focus')
-      coordinator.update(main.entry, { x: 900, y: 200 })
+      coordinator.update(main.entry, { x: 900, y: 200, detaches: true })
       expect(bot.sent).toEqual(['allowed'])
 
       ws.win.emit('focus')
-      coordinator.update(main.entry, { x: 900, y: 200 })
+      coordinator.update(main.entry, { x: 900, y: 200, detaches: true })
       expect(bot.sent).toEqual(['allowed', null])
       expect(ws.sent).toEqual(['allowed'])
 
@@ -310,7 +311,7 @@ describe('window-drop-highlight', () => {
         bounds: { x: 800, y: 0, width: 800, height: 600 }
       })
       companion.win.emit('focus')
-      coordinator.update(main.entry, { x: 900, y: 200 })
+      coordinator.update(main.entry, { x: 900, y: 200, detaches: true })
       expect(ws.sent).toEqual(['allowed', null])
     } finally {
       coordinator.dispose()
@@ -344,7 +345,13 @@ describe('window-drop-highlight', () => {
       }
     })
     const label = { kind: 'name', name: 'Release Notes' } as const
-    coordinator.update(main.entry, { x: 900, y: 200, items: [{ claim: BOT_A }], label })
+    coordinator.update(main.entry, {
+      x: 900,
+      y: 200,
+      detaches: true,
+      items: [{ claim: BOT_A }],
+      label
+    })
     expect(target.sent).toEqual(['allowed'])
     expect(target.labels).toEqual([])
     coordinator.dispose()
@@ -372,7 +379,7 @@ describe('window-drop-highlight', () => {
       },
       floatingRow: {
         isShownFor: () => shown,
-        setRefused: () => {},
+        setOutcome: () => {},
         onShownChanged: (listener) => {
           onShownChanged = listener
           return () => {}
@@ -381,18 +388,30 @@ describe('window-drop-highlight', () => {
     })
     const shared = { ...BOT_A, hostId: 'runtime:shared-bot-SHAREID' } as const
     const label = { kind: 'name', name: 'Release Notes' } as const
-    coordinator.update(main.entry, { x: 900, y: 200, items: [{ claim: BOT_A }], label })
+    coordinator.update(main.entry, {
+      x: 900,
+      y: 200,
+      detaches: true,
+      items: [{ claim: BOT_A }],
+      label
+    })
     expect(target.payloads.at(-1)).toEqual({ state: 'allowed', label })
 
     claims = [{ windowKey: 'win-bot', claims: [BOT_B, shared] }]
     coordinator.claimsChanged()
-    coordinator.update(main.entry, { x: 901, y: 200 })
+    coordinator.update(main.entry, { x: 901, y: 200, detaches: true })
     expect(target.payloads.at(-1)).toEqual({ state: 'allowed' })
 
     claims = [{ windowKey: 'win-bot', claims: [BOT_B] }]
     coordinator.claimsChanged()
     shown = true
-    coordinator.update(main.entry, { x: 902, y: 200, items: [{ claim: BOT_A }], label })
+    coordinator.update(main.entry, {
+      x: 902,
+      y: 200,
+      detaches: true,
+      items: [{ claim: BOT_A }],
+      label
+    })
     claims = [{ windowKey: 'win-bot', claims: [BOT_B, shared] }]
     shown = false
     onShownChanged()
@@ -400,7 +419,7 @@ describe('window-drop-highlight', () => {
     coordinator.dispose()
   })
 
-  it('outlines a tab only where it can go, and refuses only where letting go does nothing', () => {
+  it('outlines a tab only where it can go, and refuses it everywhere else', () => {
     const at = (windowKey: string, kind: AppWindowKind, column: number) =>
       addWindow({ windowKey, kind, bounds: { x: column * 800, y: 0, width: 800, height: 600 } })
     const main = at(MAIN_WINDOW_KEY, 'main', 0)
@@ -432,6 +451,7 @@ describe('window-drop-highlight', () => {
       const request = parseWindowDropHighlightRequest({
         x: column * 800 + 100,
         y: 200,
+        detaches: true,
         items,
         label
       })
@@ -442,8 +462,8 @@ describe('window-drop-highlight', () => {
     }
     expect(over(own, 2, true)).toEqual([null, null, 'allowed', null])
     expect(over(tabs, 1, false)).toEqual([null, 'allowed', null, null])
-    expect(over(own, 3, true)).toEqual([null, null, null, null])
-    expect(over(own, 0, true)).toEqual([null, null, null, null])
+    expect(over(own, 3, true)).toEqual([null, null, null, 'refused'])
+    expect(over(own, 0, true)).toEqual(['refused', null, null, null])
     expect(over(tabs, 3, false)).toEqual([null, null, null, 'refused'])
     // Main refuses a second move of a workspace while one runs, wherever the tab is let go.
     moving.add(workspaceIdentityOf(HOST, WS_A.workspaceKey))
@@ -492,33 +512,39 @@ describe('window-drop-highlight', () => {
 
     try {
       const label = { kind: 'name', name: 'Release Notes' } as const
-      coordinator.update(main.entry, { x: 5000, y: 200, items: [{ claim: WS_A }], label })
+      coordinator.update(main.entry, {
+        x: 5000,
+        y: 200,
+        detaches: true,
+        items: [{ claim: WS_A }],
+        label
+      })
       expect(ws.sent).toEqual([])
       expect(proj.sent).toEqual([])
 
-      coordinator.update(main.entry, { x: 900, y: 200 })
-      coordinator.update(main.entry, { x: 950, y: 250 })
+      coordinator.update(main.entry, { x: 900, y: 200, detaches: true })
+      coordinator.update(main.entry, { x: 950, y: 250, detaches: true })
       expect(ws.sent).toEqual(['allowed'])
 
-      coordinator.update(main.entry, { x: 1700, y: 200 })
+      coordinator.update(main.entry, { x: 1700, y: 200, detaches: true })
       expect(ws.sent).toEqual(['allowed', null])
       expect(proj.sent).toEqual(['refused'])
       // Only the window that accepts the drop learns what is dragged.
       expect(ws.labels).toEqual([label])
       expect(proj.labels).toEqual([])
 
-      coordinator.update(main.entry, { x: 5000, y: 200 })
+      coordinator.update(main.entry, { x: 5000, y: 200, detaches: true })
       expect(proj.sent).toEqual(['refused', null])
 
-      coordinator.update(main.entry, { x: 900, y: 200 })
+      coordinator.update(main.entry, { x: 900, y: 200, detaches: true })
       coordinator.clearFromSender(ws.win.webContents.id)
       expect(ws.sent.at(-1)).toBe('allowed')
       coordinator.clearFromSender(main.entry.webContentsId)
       expect(ws.sent.at(-1)).toBeNull()
 
-      coordinator.update(main.entry, { x: 1700, y: 200, items: [{ claim: WS_A }] })
+      coordinator.update(main.entry, { x: 1700, y: 200, detaches: true, items: [{ claim: WS_A }] })
       proj.win.closeNow()
-      coordinator.update(main.entry, { x: 900, y: 200 })
+      coordinator.update(main.entry, { x: 900, y: 200, detaches: true })
       expect(ws.sent.at(-1)).toBe('allowed')
 
       main.win.crashRenderer()
@@ -529,7 +555,12 @@ describe('window-drop-highlight', () => {
         kind: 'workspace',
         bounds: { x: 0, y: 700, width: 800, height: 600 }
       })
-      coordinator.update(secSource.entry, { x: 900, y: 200, items: [{ claim: WS_C }] })
+      coordinator.update(secSource.entry, {
+        x: 900,
+        y: 200,
+        detaches: true,
+        items: [{ claim: WS_C }]
+      })
       expect(ws.sent.at(-1)).toBe('refused')
       secSource.win.closeNow()
       expect(ws.sent.at(-1)).toBeNull()
@@ -563,7 +594,7 @@ describe('window-drop-highlight', () => {
       },
       floatingRow: {
         isShownFor: () => shown,
-        setRefused: () => {},
+        setOutcome: () => {},
         onShownChanged: (listener) => {
           onShownChanged = listener
           return () => {}
@@ -576,11 +607,11 @@ describe('window-drop-highlight', () => {
       canMoveToNewWindow: true
     } as const
     const label = { kind: 'name', name: 'Terminal 1' } as const
-    coordinator.update(tabs.entry, { x: 100, y: 200, items, label })
+    coordinator.update(tabs.entry, { x: 100, y: 200, detaches: true, items, label })
     owner = 'win-elsewhere'
     shown = false
     onShownChanged()
-    expect(main.payloads).toEqual([{ state: 'allowed', rowShown: true }, null])
+    expect(main.payloads).toEqual([{ state: 'allowed', rowShown: true }, { state: 'refused' }])
     coordinator.dispose()
   })
 
@@ -597,7 +628,7 @@ describe('window-drop-highlight', () => {
     })
     let shown = false
     let onShownChanged = (): void => {}
-    const refusals: boolean[] = []
+    const outcomes: FloatingRowOutcome[] = []
     const coordinator = createWindowDropHighlightCoordinator({
       core: {
         currentClaimsSnapshot: () => ({
@@ -609,7 +640,7 @@ describe('window-drop-highlight', () => {
       },
       floatingRow: {
         isShownFor: () => shown,
-        setRefused: (_id, refused) => refusals.push(refused),
+        setOutcome: (_id, outcome) => outcomes.push(outcome),
         onShownChanged: (listener) => {
           onShownChanged = listener
           return () => {}
@@ -618,7 +649,13 @@ describe('window-drop-highlight', () => {
     })
     try {
       const label = { kind: 'name', name: 'Release Notes' } as const
-      coordinator.update(main.entry, { x: 900, y: 200, items: [{ claim: WS_A }], label })
+      coordinator.update(main.entry, {
+        x: 900,
+        y: 200,
+        detaches: true,
+        items: [{ claim: WS_A }],
+        label
+      })
       expect(ws.payloads.at(-1)).toEqual({ state: 'allowed', label })
       shown = true
       onShownChanged()
@@ -631,13 +668,23 @@ describe('window-drop-highlight', () => {
       coordinator.update(main.entry, {
         x: 900,
         y: 200,
+        detaches: true,
         items: [{ claim: BOT_A, availability: { available: false } }],
         label
       })
       expect(ws.payloads.at(-1)).toEqual({ state: 'refused', rowShown: true })
-      expect(refusals.at(-1)).toBe(true)
-      coordinator.update(main.entry, { x: 5000, y: 200 })
-      expect(refusals.at(-1)).toBe(false)
+      expect(outcomes.at(-1)).toBe('refused')
+      const onDesktop = (item: WindowDropHighlightItem | null, detaches: boolean) => {
+        const at = { x: 5000, y: 200, detaches }
+        coordinator.update(main.entry, { ...at, items: item ? [item] : [] })
+        return outcomes.at(-1)
+      }
+      expect(onDesktop({ claim: WS_A }, true)).toBe('moves')
+      expect(onDesktop({ claim: WS_A }, false)).toBe('returns')
+      expect(onDesktop({ claim: WS_B }, true)).toBe('refused')
+      expect(onDesktop(null, true)).toBe('refused')
+      coordinator.update(ws.entry, { x: 5000, y: 200, detaches: true, items: [{ claim: WS_B }] })
+      expect(outcomes.at(-1)).toBe('refused')
     } finally {
       coordinator.dispose()
     }

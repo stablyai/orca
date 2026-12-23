@@ -6428,6 +6428,7 @@
       "createLinearIssueFailed": "Linear Issue の作成に失敗しました",
       "createProviderIssueFailed": "{{provider}} Issue の作成に失敗しました",
       "createTaskFailed": "タスクの作成に失敗しました",
+      "gitlabInboxSourceUnavailable": "選択した受信トレイのソースは利用できません。",
       "loadGitLabTasksFailed": "GitLab タスクの読み込みに失敗しました",
       "loadGitHubTasksFailed": "GitHub タスクの読み込みに失敗しました",
       "loadLinearContextFailed": "Linear コンテキストの読み込みに失敗しました",
@@ -8431,7 +8432,16 @@
       "controlBriefIfAdded": "追加した人は誰でもここであなたとして操作できます。",
       "controlBriefOnHost": "アクセスを許可した人は {{computer}} 上であなたとして操作できます。",
       "controlBriefIfAddedOnHost": "追加した人は誰でも {{computer}} 上であなたとして操作できます。",
-      "yourComputer": "お使いのコンピュータ"
+      "yourComputer": "お使いのコンピュータ",
+      "reachDiscord": "{{name}} として Discord に投稿",
+      "reachTelegram": "{{name}} として Telegram に投稿",
+      "reachLark": "{{name}} として Feishu / Lark に投稿",
+      "titleManyGroups": "{{count}} 個のグループに {{name}} へのアクセスを許可しますか？",
+      "titleManyRoles": "{{count}} 個のロールに {{name}} へのアクセスを許可しますか？",
+      "titleMixed": "{{name}} へのアクセスを許可しますか？",
+      "confirmRoleScope": "{{server}} で {{roles}} のロールを持つ人は、後から追加された人も含め、誰でも {{name}} に質問できます。",
+      "confirmGroupScopeOne": "{{groups}} のメンバーは誰でも、そのグループで {{name}} を @メンションして質問できます。DM では質問できません。",
+      "confirmGroupScopeMany": "{{groups}} のメンバーは誰でも、各グループで {{name}} を @メンションして質問できます。DM では質問できません。"
     },
     "accessDecide": {
       "expired": "このリクエストはすでに回答済みか、期限切れです。",
@@ -9374,7 +9384,9 @@
       "needsSlack": "ワークスペースからユーザーを選ぶには、先に {{name}} を Slack に追加してください。",
       "noMatchDetail": "{{workspace}} の Slack のメンバー、ゲスト、他の組織のユーザーを追加できます。それ以外の人には、あなたに依頼するための非公開のメモが届きます。",
       "add": "追加",
-      "allAdded": "すでに質問できます"
+      "allAdded": "すでに質問できます",
+      "noneYet": "追加できる人はまだいません",
+      "needsUpdate": "{{services}}のユーザーを追加するには更新が必要です"
     },
     "usageLimit": {
       "continuesAt": "{{time}} に再開",
@@ -9479,7 +9491,8 @@
         "unknownBot": "Orca Cloud はまだこのボットを認識していません。1 分ほどしてから、もう一度お試しください。",
         "wrongWorkspace": "このボットの Slack アプリは別のワークスペースにあります。先に Slack から削除してください。",
         "notInstalled": "先にこのボットを Slack に追加してください。",
-        "unreachable": "Orca Cloud に接続できませんでした。接続を確認して、もう一度お試しください。"
+        "unreachable": "Orca Cloud に接続できませんでした。接続を確認して、もう一度お試しください。",
+        "orcaLimit": "現在、Orca はこの Slack ワークスペースにこれ以上ボットを追加できません。このボットだけを接続することはできます。"
       },
       "setup": {
         "checking": "Slack を確認中…",
@@ -9561,6 +9574,14 @@
         "whyNeeded": "Orca にはこのワークスペースで使用できる Slack のトークンがありません。",
         "continue": "続行",
         "stopped": "{{host}} が使用しているトークンを Slack が受け付けなくなりました。"
+      },
+      "orca": {
+        "only": "{{name}} だけを接続",
+        "already": "{{workspace}} の Slack にはすでに Orca があります。Slack で「許可する」を押すと {{name}} が追加されます。",
+        "waitingDetail": "Slack で完了してください。管理者による Orca の承認が必要な場合は、承認されたらここに戻ってください。",
+        "continue": "Slack で続ける",
+        "adding": "{{name}} を Slack に追加中…",
+        "ownApproval": "Slack では {{name}} を個別に承認する必要があります。"
       }
     },
     "cloudSignIn": {
@@ -9575,7 +9596,8 @@
       "backShort": "戻る",
       "addGitHubAccess": "リポジトリまたは組織を追加",
       "addBack": "再追加",
-      "addBackNamed": "{{name}} を再追加"
+      "addBackNamed": "{{name}} を再追加",
+      "manageOn": "{{host}}で管理"
     },
     "connector": {
       "titleSeparator": " · ",
@@ -9951,6 +9973,32 @@
       "ownerOffline": "{{ownerName}} のコンピュータはオフラインです",
       "unshared": "この Agent の共有は解除されました。",
       "notSent": "送信されませんでした。再試行してください。"
+    },
+    "discord": {
+      "whoCanAsk": {
+        "search": "ロールまたはユーザーを検索",
+        "emptyHint": "先に{{server}}で@Orcaをメンションしてもらってください。",
+        "rolesHeading": "Discord ロール",
+        "peopleIn": "{{server}} で確認済みのユーザー",
+        "noMatch": "「{{query}}」に一致するロールやユーザーが見つかりません"
+      }
+    },
+    "telegram": {
+      "whoCanAsk": {
+        "emptyHint": "先に{{handle}}へメッセージを送ってもらってください。",
+        "search": "Telegram のユーザーを検索",
+        "heading": "Telegram のユーザー",
+        "noMatch": "「{{query}}」に一致するユーザーが見つかりません"
+      }
+    },
+    "lark": {
+      "whoCanAsk": {
+        "emptyHint": "{{name}}を{{service}}のグループに追加するか、先にメッセージを送ってもらってください。",
+        "searchInWithGroups": "{{org}} のグループまたはユーザーを検索",
+        "groupsHeading": "{{service}} のグループ",
+        "peopleIn": "{{org}} のユーザー",
+        "noMatchWithGroups": "「{{query}}」に一致するグループやユーザーはありません"
+      }
     }
   },
   "hostMutation": {

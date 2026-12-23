@@ -148,6 +148,7 @@ function startFlight(
     // Capture before Git can yield so a concurrent mutation is never stamped as observed.
     const startedAt = Date.now()
     return runCatalogScanFlight({
+      repoPath: repo.path,
       requirement,
       plan,
       probe: probeOverride ?? requirement.verifier?.probe() ?? null,
@@ -225,7 +226,7 @@ export async function readWorktreeCatalog(
     const success = entry.success
     let pendingProbe: Promise<WorktreeAdminProbeResult> | null = null
     if (success && isCurrent(entry, success)) {
-      if (acceptable(success, requirement, now)) {
+      if (!requirement.verifyNow && acceptable(success, requirement, now)) {
         return { observation: success, superseded: false }
       }
       const hygiene = requirement.needsHygieneClaim?.()
@@ -235,7 +236,7 @@ export async function readWorktreeCatalog(
         // Prune inputs re-arm hygiene in every repo at once; unchanged rows must not each cost a scan.
         const verification = hygiene
           ? await recertify(success, requirement.verifier, plan, now, stillCurrent)
-          : await verify(success, requirement.verifier, now)
+          : await verify(success, requirement.verifier, now, requirement.verifyNow)
         if (verification.renew && stillCurrent()) {
           success[verification.renew] = Math.max(success[verification.renew] ?? 0, Date.now())
           return { observation: success, superseded: false }
@@ -243,15 +244,14 @@ export async function readWorktreeCatalog(
         pendingProbe = verification.renew ? null : verification.probe
       }
     }
-    // The route can be replaced across any await; obsolete readers never start Git.
-    if (!isLive(entry)) {
+    // A cleanup check must not join a sidebar flight that can reuse a pre-lock listing.
+    if (!isLive(entry) || (requirement.verifyNow && entry.flight)) {
       break
     }
     // At most one flight per owner: a reader arriving after an invalidation waits for the
     // overtaken flight, then shares the single cooldown-spaced trailing flight.
-    const observed = await (
-      entry.flight ?? startFlight(entry, repo, requirement, plan, pendingProbe)
-    ).promise
+    const flight = entry.flight ?? startFlight(entry, repo, requirement, plan, pendingProbe)
+    const observed = await flight.promise
     if (!observed) {
       break
     }

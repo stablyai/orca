@@ -6,30 +6,31 @@ import {
   type GroupWindowClaim,
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
-import { ownerOfGroup } from '../../../shared/window-ownership/window-group-claims'
-import { moveBackCommand } from '../../../shared/window-ownership/window-group-layout-moves'
 import type { TransferReason } from '../../../shared/window-ownership/window-ownership-contracts'
 import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-model'
 import {
   claimedGroupsOf,
   finishHeld,
+  landingIn,
   noClaimChange,
   ownerOfWorkspace,
   quiesceTabs,
   reportQuiesceTabsFailure,
   runCommit,
   moveSteps,
+  showInFront,
   type CommitExtra,
   type Committed,
   type GroupTransferContext,
   type HeldInput
 } from './window-group-commit'
-import { groupOfTab, ownershipLevelsOf } from './window-group-ownership'
+import { groupOfTab } from './window-group-ownership'
+import { tabWindowTabsOf } from './window-tab-window-tabs'
 
 /**
- * §6.2/S8: claimed tabs go back to the workspace's owner. A window's lone popped-out group returns into
- * its origin strip; any other whole group stays where it is in the tree and only its claim drops; part of
- * a group splits off beside it, unclaimed.
+ * §6.2/S8: claimed tabs go back to the workspace's owner: into their origin strip, else a strip it draws.
+ * A group that left as a split of its own, or one of several strips going back together (`asGroups`), stays
+ * where it is in the tree and only its claim drops.
  */
 export async function moveBack(
   ctx: GroupTransferContext,
@@ -37,6 +38,7 @@ export async function moveBack(
   tabIds: readonly string[],
   held: HeldInput,
   reason: TransferReason,
+  asGroups = false,
   extra: CommitExtra = {}
 ): Promise<Committed> {
   const { state, ports } = ctx
@@ -74,7 +76,7 @@ export async function moveBack(
           layout,
           holder,
           claim,
-          heldAtStart.get(holder) ?? [],
+          asGroups ? (heldAtStart.get(holder) ?? []) : [claim],
           held,
           reason,
           extra
@@ -98,12 +100,12 @@ async function moveWholeGroupBack(
   reason: TransferReason,
   extra: CommitExtra
 ): Promise<Committed> {
-  const receiver = ownerOfWorkspace(ctx.state, ws)
-  const command = moveBackCommand(
-    { workspaces: { [claim.workspaceKey]: layout } },
-    holderClaims,
-    (groupId) => ownerOfGroup(ownershipLevelsOf(ctx.state), ws, groupId) === receiver
-  )
+  const tabIds = layout.groups.find((group) => group.id === claim.groupId)?.tabOrder ?? []
+  const staysSplit = holderClaims.length > 1 || claim.returnTo?.groupId === claim.groupId
+  const command =
+    tabIds.length === 0 || staysSplit
+      ? null
+      : landingIn(ctx.state, ws, ownerOfWorkspace(ctx.state, ws), layout, tabIds, claim.returnTo)
   // The emptied group leaves the layout, so the commit's prune drops its claim.
   const returned = command
     ? await runCommit(ctx, ws, command, noClaimChange, held, reason, extra)
@@ -111,7 +113,7 @@ async function moveWholeGroupBack(
   if (returned && returned.reply?.ok !== false) {
     return returned
   }
-  // No origin strip, or it refused the tabs (it shows the file again): they show where they are.
+  // No strip to join, or it refused the tabs (it shows the file again): they show where they are.
   return runCommit(
     ctx,
     ws,
@@ -124,8 +126,8 @@ async function moveWholeGroupBack(
 }
 
 /**
- * Part of a group goes back. With a `returnTo` strip the receiver draws, the tabs go into it (no split the
- * user did not make); otherwise they split off beside the group, unclaimed.
+ * Part of a group goes back into its `returnTo` strip, else a strip the receiver draws (no split the user
+ * did not make); with none, the tabs split off beside the group, unclaimed.
  */
 async function splitTabsBack(
   ctx: GroupTransferContext,
@@ -138,19 +140,9 @@ async function splitTabsBack(
 ): Promise<Committed> {
   const { workspaceKey, groupId, returnTo } = claim
   const receiver = ownerOfWorkspace(ctx.state, ws)
-  const origin = returnTo && layout.groups.find((group) => group.id === returnTo.groupId)
-  if (origin && ownerOfGroup(ownershipLevelsOf(ctx.state), ws, origin.id) === receiver) {
-    const before = returnTo.beforeTabId && origin.tabOrder.includes(returnTo.beforeTabId)
-    const at = before ? origin.tabOrder.indexOf(returnTo.beforeTabId!) : origin.tabOrder.length
-    const moves = moveSteps(moving, at === 0 ? null : origin.tabOrder[at - 1])
-    return runCommit(
-      ctx,
-      ws,
-      { type: 'moveTabs', workspace: workspaceKey, toGroupId: origin.id, moves },
-      noClaimChange,
-      held,
-      reason
-    )
+  const command = landingIn(ctx.state, ws, receiver, layout, moving, returnTo)
+  if (command) {
+    return runCommit(ctx, ws, command, noClaimChange, held, reason)
   }
   let newGroupId: string | undefined
   const split = await runCommit(
@@ -249,6 +241,8 @@ export async function executeGroupRelease(
     // Read after quiesce: tabs closed or opened in the window meanwhile go with it.
     const claims = claimsOf()
     const tabIds = tabsOf()
+    const shown = tabWindowTabsOf(state, ports, params.windowKey)?.activeTabId
+    const front = ports.layout.readWorkspace?.(ws)?.tabs.find((tab) => tab.id === shown)
     const commitExtra: CommitExtra = params.beforeCommit
       ? { beforeCommit: params.beforeCommit }
       : {}
@@ -262,7 +256,7 @@ export async function executeGroupRelease(
         claims.length === 0
           ? { ok: true }
           : ports.layout.readWorkspace?.(ws) && tabIds.length > 0
-            ? await moveBack(ctx, ws, tabIds, held, params.reason, commitExtra)
+            ? await moveBack(ctx, ws, tabIds, held, params.reason, true, commitExtra)
             : await runCommit(
                 ctx,
                 ws,
@@ -274,6 +268,9 @@ export async function executeGroupRelease(
               )
     } finally {
       finishHeld(ctx, held, held.transfers, committed.ok)
+    }
+    if (committed.ok && params.reason === 'release') {
+      showInFront(ctx, first, ownerOfWorkspace(state, ws), front)
     }
     return committed.ok
   } finally {

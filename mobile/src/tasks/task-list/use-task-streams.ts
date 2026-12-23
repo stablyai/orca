@@ -1,38 +1,25 @@
 import { hashKey, skipToken, useQueries, useQueryClient } from '@tanstack/react-query'
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type SetStateAction
-} from 'react'
-import { hostScopeKey } from '../../query/host-query-key'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { persistedHostQueryKey, restoreStoredHostQueries } from '../../query/host-query-persistence'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
-import {
-  listTaskSourceRepos,
-  reconcileRepoSelection,
-  selectGitLabTodoSourceRepo
-} from '../repositories/hosted-repo-selection'
 import { githubSearchFieldText } from '../screen/github-task-search-field'
-import { readTaskList, taskStreamQuery, type TaskListSnapshot } from '../screen-state/task-queries'
+import type { TaskListSnapshot } from '../screen-state/task-queries'
 import { taskStreamKey, taskStreamStorage } from '../screen-state/task-query-storage'
 import type { TasksWslWake } from './github-work-item-list-fetch'
-import { planStreamReads, taskListSnapshotFailure } from './task-stream-batch-read'
-import { streamFailure, useStreamFailures } from './task-stream-failures'
+import { planStreamReads } from './task-stream-batch-read'
+import { readSingleTaskStream } from './task-stream-single-read'
+import { useTaskStreamCacheSync } from './task-stream-cache-sync'
+import { useStreamFailures } from './task-stream-failures'
 import { useTabSettled } from './use-tab-settled'
 import { useTaskSources } from './use-task-sources'
-import { readTaskListRows } from './task-list-read'
+import { useTaskStreamServerReposSync } from './use-task-stream-server-repos-sync'
 import { taskStreams, type TaskStream } from './task-streams'
 import { taskBaseQuery } from './task-view'
 import type { ProviderLoadActionsModel } from './use-mobile-tasks-provider-load-actions'
 
 // Drawn by the screen and read by hand; the meta makes the write-behind keep it.
 const STREAM_META = { streamBacked: true, persist: taskStreamStorage.persist }
-const NO_TEAMS = new Set<string>()
 // Going back to a tab this soon shows what it held; Refresh always reads.
 const STREAM_FRESH_MS = 60_000
 
@@ -107,7 +94,7 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
   }, [hostId, queryClient, streams])
 
   // Reads that failed, by key; one that has rows keeps them.
-  const { failures, failuresRef, noteFailure } = useStreamFailures()
+  const { failures, failuresRef, noteFailure, clearMatchingFailures } = useStreamFailures()
   const [reading, setReading] = useState(false)
   const runRef = useRef(0)
   // What a read needs beyond its params, which already change with these.
@@ -115,6 +102,7 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
     fetchGitHubItemsBatch,
     fetchGitHubItemsPage,
     jiraConnection,
+    repos: model.repos ?? model.serverRepoList ?? [],
     selectedGitLabTodoRepoId,
     selectedLinearTeamIds,
     selectedLinearWorkspaceId,
@@ -125,66 +113,27 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
     inputsRef.current = inputs
   })
   const [inFlight] = useState(() => new WeakMap<RpcClient, Map<string, Promise<string>>>())
+  const { getStreamInvalidationEpoch, invalidateTaskStreams, patchTaskItems } =
+    useTaskStreamCacheSync(queryClient, hostId, clientRef, inFlight, setItems)
 
   /** Reads one stream; resolves to what went wrong, or nothing. */
   const readStream = useCallback(
-    async (
+    (
       client: RpcClient,
       stream: TaskStream,
       options: { wakeWslDistro?: TasksWslWake }
-    ): Promise<string> => {
-      const { provider, query, section } = stream
-      try {
-        const now = inputsRef.current
-        const hosted = provider === 'github' || provider === 'gitlab'
-        const all = hosted ? await repoListEnsureLoaded() : []
-        const inbox = selectGitLabTodoSourceRepo(all, now.selectedGitLabTodoRepoId)
-        const repos =
-          stream.gitlabView === 'todos'
-            ? inbox
-              ? [inbox]
-              : []
-            : listTaskSourceRepos(all, reconcileRepoSelection(all, [...now.selectedRepoIds]))
-        const read = async (signal: AbortSignal): Promise<TaskListSnapshot> =>
-          hosted && repos.length === 0
-            ? { items: [] }
-            : readTaskListRows(
-                {
-                  client,
-                  repos,
-                  provider,
-                  appliedQuery: query,
-                  fetchGitHubItemsPage: (requestClient, queried, page, isCurrent, extra) =>
-                    now.fetchGitHubItemsPage(requestClient, queried, page, isCurrent, {
-                      ...extra,
-                      query
-                    }),
-                  gitlabFilter: stream.gitlabFilter,
-                  gitlabView: stream.gitlabView,
-                  jiraConnection: now.jiraConnection,
-                  jiraFilter: stream.jiraFilter,
-                  linearFilter: stream.linearFilter ?? 'all',
-                  linearOrderBy: 'updated',
-                  // Yours are yours in any team; the team filter narrows Issues.
-                  selectedLinearTeamIds: section ? NO_TEAMS : now.selectedLinearTeamIds,
-                  selectedLinearWorkspaceId: now.selectedLinearWorkspaceId,
-                  ...options
-                },
-                signal
-              )
-        const snapshot = await readTaskList(
-          queryClient,
-          { hostId, client },
-          stream.params,
-          read,
-          taskStreamQuery
-        )
-        return taskListSnapshotFailure(snapshot)
-      } catch (err) {
-        return streamFailure(provider, err)
-      }
-    },
-    [hostId, queryClient, repoListEnsureLoaded]
+    ): Promise<string> =>
+      readSingleTaskStream({
+        client,
+        hostId,
+        queryClient,
+        stream,
+        repoListEnsureLoaded,
+        getInputs: () => inputsRef.current,
+        getInvalidationEpoch: getStreamInvalidationEpoch,
+        wakeWslDistro: options.wakeWslDistro
+      }),
+    [getStreamInvalidationEpoch, hostId, queryClient, repoListEnsureLoaded]
   )
 
   const readStreams = useCallback(
@@ -213,10 +162,13 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
         freshMs: STREAM_FRESH_MS,
         join,
         repoListEnsureLoaded,
+        getCurrentRepos: () => inputsRef.current.repos,
         getSelectedRepoIds: () => inputsRef.current.selectedRepoIds,
+        getSelectedGitLabTodoRepoId: () => inputsRef.current.selectedGitLabTodoRepoId,
         fetchGitHubItemsPage: (...args) => inputsRef.current.fetchGitHubItemsPage(...args),
         fetchGitHubItemsBatch: (...args) => inputsRef.current.fetchGitHubItemsBatch(...args),
         readStream: (stream) => readStream(client, stream, rest),
+        getInvalidationEpoch: getStreamInvalidationEpoch,
         wakeWslDistro: rest.wakeWslDistro
       })
       await Promise.all(
@@ -227,11 +179,17 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
           const read = entry.start()
           reads.set(entry.key, read)
           const failure = await read
-          // A read that a newer one replaced has nothing to say.
-          if (reads.get(entry.key) === read) {
+          // A read that a newer one or a mutation replaced has nothing to say.
+          if (
+            reads.get(entry.key) === read &&
+            getStreamInvalidationEpoch(entry.provider, entry.gitlabView) === entry.startedEpoch
+          ) {
             reads.delete(entry.key)
             if (clientRef.current === client) {
-              noteFailure(entry.key, failure)
+              noteFailure(entry.key, failure, {
+                provider: entry.provider,
+                gitlabView: entry.gitlabView
+              })
             }
           }
         })
@@ -244,6 +202,7 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
       client,
       clientRef,
       connState,
+      getStreamInvalidationEpoch,
       hostId,
       inFlight,
       noteFailure,
@@ -261,8 +220,16 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
     readStreamsRef.current = readStreams
   }, [readStreams])
   const refreshTaskStreams = useCallback(
-    (options: { wakeWslDistro?: TasksWslWake }) => readStreamsRef.current(options),
+    (options: { wakeWslDistro?: TasksWslWake; join?: boolean } = {}) =>
+      readStreamsRef.current(options),
     []
+  )
+  const effectiveRepoKey = useTaskStreamServerReposSync(
+    model,
+    queryClient,
+    readStreams,
+    invalidateTaskStreams,
+    clearMatchingFailures
   )
   useEffect(() => {
     // A source connecting mid-read adds its own; the others' reads carry on.
@@ -282,29 +249,11 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
   const settled =
     ready && streams.every((stream, index) => held[index] !== undefined || failureOf(stream))
   const streamsSettled = useTabSettled({
-    tabKey: `${hostId}\n${tasksView}\n${taskState}\n${tasksView === 'for-you' ? '' : searchText}`,
+    tabKey: `${hostId}\n${tasksView}\n${taskState}\n${tasksView === 'for-you' ? '' : searchText}\n${effectiveRepoKey}`,
     live: taskStateHydrated,
     settled,
     hasRows: items.length > 0 || held.some((rows) => rows && rows.length > 0)
   })
-
-  // Edits made on an item's page reach whichever list shows it.
-  const patchTaskItems = useCallback(
-    (update: SetStateAction<TaskItem[]>) => {
-      setItems(update)
-      if (typeof update !== 'function') {
-        return
-      }
-      queryClient.setQueriesData<TaskListSnapshot>(
-        { queryKey: [...hostScopeKey(hostId), taskStreamStorage.family] },
-        (snapshot) => {
-          const items = snapshot && update(snapshot.items)
-          return items === undefined || items === snapshot?.items ? snapshot : { items }
-        }
-      )
-    },
-    [hostId, queryClient, setItems]
-  )
 
   return {
     ...model,
@@ -318,6 +267,7 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
     streamsSettled: tasksView === 'board' || streamsSettled,
     streamsReading: reading,
     streamNotice: streams.map(failureOf).find(Boolean) ?? '',
+    invalidateTaskStreams,
     refreshTaskStreams,
     patchTaskItems
   }

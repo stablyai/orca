@@ -7,12 +7,13 @@ import {
 import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
 import { ownerOfGroup } from '../../../shared/window-ownership/window-group-claims'
 import {
-  activeGroupOf,
   claimedGroupsOf,
   groupClaim,
   joinable,
+  landingIn,
   moveSteps,
   noClaimChange,
+  ownSplitOf,
   runCommit,
   type Committed,
   type GroupTransferContext,
@@ -21,25 +22,27 @@ import {
 import { groupOfTab, ownershipLevelsOf } from './window-group-ownership'
 
 /**
- * §6.3: a whole group moves into a tab window as it is (a new split there, keeping its place and its
- * `returnTo`); single tabs join the window's active group.
+ * §6.3: a group moved as a group goes into a tab window as it is (a new split there, keeping its place and
+ * its `returnTo`); tabs join the window's active group, also the last one of their strip.
  */
 export async function moveIntoTabWindow(
   ctx: GroupTransferContext,
   ws: WorkspaceIdentity,
   tabIds: readonly string[],
   windowKey: string,
-  held: HeldInput
+  held: HeldInput,
+  asGroup = false
 ): Promise<Committed> {
   const { state, ports } = ctx
   const layout = ports.layout.readWorkspace?.(ws)
-  const target = layout ? activeGroupOf(state, windowKey, layout) : undefined
+  const target = layout && landingIn(state, ws, windowKey, layout, tabIds)?.toGroupId
   const claim = claimedGroupsOf(state, windowKey)[0]
   if (!layout || !target || !claim) {
     return { ok: false, code: 'commit_failed' }
   }
   const whole = layout.groups.filter(
     (group) =>
+      asGroup &&
       group.tabOrder.length > 0 &&
       group.tabOrder.every((id) => tabIds.includes(id)) &&
       ownerOfGroup(ownershipLevelsOf(state), ws, group.id) !== windowKey
@@ -50,7 +53,15 @@ export async function moveIntoTabWindow(
       const held = holder
         ? claimedGroupsOf(state, holder).find((entry) => entry.groupId === group.id)
         : undefined
-      return held ?? groupClaim(claim.hostId, claim.workspaceKey, group.id)
+      return (
+        held ??
+        groupClaim(
+          claim.hostId,
+          claim.workspaceKey,
+          group.id,
+          ownSplitOf(state, ws, layout, group.id)
+        )
+      )
     })
     const moved = await runCommit(
       ctx,

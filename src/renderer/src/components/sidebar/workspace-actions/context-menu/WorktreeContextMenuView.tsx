@@ -40,7 +40,13 @@ const LazyWorktreeContextMenuPopup = lazyWithRetry(
   { reloadKey: 'worktree-context-menu-popup' }
 )
 
-export default function WorktreeContextMenuView({ model }: { model: WorktreeContextMenuModel }) {
+export default function WorktreeContextMenuView({
+  model,
+  windowMarker = false
+}: {
+  model: WorktreeContextMenuModel
+  windowMarker?: boolean
+}) {
   const {
     children,
     contextMenuOpenedAtRef,
@@ -176,6 +182,7 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
             openedFromKeyboard={openEvent instanceof PointerEvent && openEvent.pointerType === ''}
             workspaceClaim={openedWorkspaceClaim}
             windowDestinations={windowDestinations}
+            windowMarker={windowMarker}
             onMenuOpenChange={handleMenuOpenChange}
           />
         </React.Suspense>

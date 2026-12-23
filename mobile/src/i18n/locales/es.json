@@ -6599,6 +6599,7 @@
       "createLinearIssueFailed": "Error al crear el problema de Linear",
       "createProviderIssueFailed": "Error al crear el problema de {{provider}}",
       "createTaskFailed": "Error al crear la tarea",
+      "gitlabInboxSourceUnavailable": "El origen de la bandeja de entrada seleccionado no está disponible.",
       "loadGitLabTasksFailed": "Error al cargar las tareas de GitLab",
       "loadGitHubTasksFailed": "Error al cargar las tareas de GitHub",
       "loadLinearContextFailed": "Error al cargar el contexto de Linear",
@@ -8632,7 +8633,16 @@
       "controlBriefIfAdded": "Cualquier persona que añadas puede actuar como tú aquí.",
       "controlBriefOnHost": "Pueden actuar como tú en {{computer}}.",
       "controlBriefIfAddedOnHost": "Cualquier persona que añadas puede actuar como tú en {{computer}}.",
-      "yourComputer": "tu equipo"
+      "yourComputer": "tu equipo",
+      "reachDiscord": "Publicar en Discord como {{name}}",
+      "reachTelegram": "Publicar en Telegram como {{name}}",
+      "reachLark": "Publicar en Feishu / Lark como {{name}}",
+      "titleManyGroups": "¿Dar a {{count}} grupos acceso a {{name}}?",
+      "titleManyRoles": "¿Dar a {{count}} roles acceso a {{name}}?",
+      "titleMixed": "¿Dar acceso a {{name}}?",
+      "confirmRoleScope": "Quienes tengan alguno de estos roles en {{server}} pueden preguntar a {{name}}, incluso si se añaden más adelante: {{roles}}.",
+      "confirmGroupScopeOne": "Los miembros de {{groups}} pueden preguntar a {{name}} mencionándolo con @ en ese grupo, pero no por mensaje directo.",
+      "confirmGroupScopeMany": "Los miembros de {{groups}} pueden preguntar a {{name}} mencionándolo con @ en esos grupos, pero no por mensaje directo."
     },
     "accessDecide": {
       "expired": "Esta solicitud ya se respondió o ha caducado.",
@@ -9582,7 +9592,9 @@
       "needsSlack": "Añade {{name}} a Slack primero para elegir personas de tu espacio de trabajo.",
       "noMatchDetail": "Se pueden añadir miembros, invitados y personas de otras organizaciones del Slack de {{workspace}}. Cualquier otra persona recibe una nota privada para pedírtelo.",
       "add": "Añadir",
-      "allAdded": "Ya pueden preguntar"
+      "allAdded": "Ya pueden preguntar",
+      "noneYet": "Aún no hay nadie más que añadir",
+      "needsUpdate": "Para añadir personas de {{services}}"
     },
     "usageLimit": {
       "continuesAt": "Continúa a las {{time}}",
@@ -9687,7 +9699,8 @@
         "unknownBot": "Orca Cloud aún no conoce este bot. Vuelve a intentarlo en un minuto.",
         "wrongWorkspace": "La app de Slack de este bot está en otro espacio de trabajo. Primero quítala de Slack.",
         "notInstalled": "Primero añade este bot a Slack.",
-        "unreachable": "No se pudo conectar con Orca Cloud. Revisa tu conexión y vuelve a intentarlo."
+        "unreachable": "No se pudo conectar con Orca Cloud. Revisa tu conexión y vuelve a intentarlo.",
+        "orcaLimit": "Orca no puede añadir más bots a este espacio de trabajo de Slack ahora mismo. Aun así, puedes conectar solo este."
       },
       "setup": {
         "checking": "Comprobando Slack…",
@@ -9769,6 +9782,14 @@
         "whyNeeded": "Orca no tiene ningún token de Slack válido para este espacio de trabajo.",
         "continue": "Continuar",
         "stopped": "Slack dejó de aceptar el token que usa {{host}}."
+      },
+      "orca": {
+        "only": "Conectar solo {{name}}",
+        "already": "{{workspace}} ya tiene Orca en Slack. Pulsa Permitir allí para añadir {{name}}.",
+        "waitingDetail": "Termina en Slack. Si un administrador tiene que aprobar Orca, vuelve aquí cuando lo haga.",
+        "continue": "Continuar en Slack",
+        "adding": "Añadiendo {{name}} a Slack…",
+        "ownApproval": "Slack pide aprobar {{name}} por separado."
       }
     },
     "cloudSignIn": {
@@ -9783,7 +9804,8 @@
       "backShort": "Atrás",
       "addGitHubAccess": "Añadir repositorios u organizaciones",
       "addBack": "Volver a añadir",
-      "addBackNamed": "Volver a añadir {{name}}"
+      "addBackNamed": "Volver a añadir {{name}}",
+      "manageOn": "Gestionar en {{host}}"
     },
     "connector": {
       "titleSeparator": " · ",
@@ -10163,6 +10185,32 @@
       "ownerOffline": "El equipo de {{ownerName}} está desconectado",
       "unshared": "Este agente ya no está compartido.",
       "notSent": "No enviado; inténtalo de nuevo."
+    },
+    "discord": {
+      "whoCanAsk": {
+        "search": "Buscar roles o personas",
+        "emptyHint": "Pídeles que primero mencionen a @Orca en {{server}}.",
+        "rolesHeading": "Roles de Discord",
+        "peopleIn": "Vistos en {{server}}",
+        "noMatch": "Ningún rol ni persona coincide con «{{query}}»"
+      }
+    },
+    "telegram": {
+      "whoCanAsk": {
+        "emptyHint": "Pídeles que primero escriban a {{handle}}.",
+        "search": "Buscar personas en Telegram",
+        "heading": "Personas en Telegram",
+        "noMatch": "Ninguna persona coincide con «{{query}}»"
+      }
+    },
+    "lark": {
+      "whoCanAsk": {
+        "emptyHint": "Añade a {{name}} a un grupo de {{service}} o pídeles que primero le escriban.",
+        "searchInWithGroups": "Buscar grupos o personas en {{org}}",
+        "groupsHeading": "Grupos de {{service}}",
+        "peopleIn": "Personas en {{org}}",
+        "noMatchWithGroups": "Ningún grupo ni persona coincide con «{{query}}»"
+      }
     }
   },
   "hostMutation": {

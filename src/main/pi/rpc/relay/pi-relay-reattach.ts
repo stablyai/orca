@@ -24,10 +24,22 @@ import type { PiRpcKeptWork, PiRpcSessionDeps } from '../rpc-session-contracts'
 import { decodePiHistoryClaim } from '../history/rpc-history-journal-view'
 import type { PiHistoryAnchor } from '../history/rpc-history-capture'
 import type { PiRpcSession } from '../rpc-session'
-import { feedKeptPiLines } from './pi-relay-launch'
+import { feedKeptPiLines, type PiRelayedProcess } from './pi-relay-launch'
 import { piRelayOpenWork } from './pi-relay-markers'
 
 const REATTACH_GET_STATE_TIMEOUT_MS = 1_000
+
+/** The frame being handled came from output spooled before this reattach. */
+export function isPiRelayReplay(relayed: PiRelayedProcess | undefined): boolean {
+  if (relayed?.reattached !== true) {
+    return false
+  }
+  if (relayed.agentExited) {
+    return true
+  }
+  const seq = relayed.child.stdout.relayRecords.seq?.() ?? null
+  return seq !== null && seq <= (relayed.child.attachResult?.replayThroughSeq ?? 0)
+}
 
 export function piTurnEndEvents(
   active: string,
