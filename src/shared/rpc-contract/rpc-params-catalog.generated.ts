@@ -1278,6 +1278,12 @@ import {
   WorktreeTeardownMissingTerminalsParams
 } from './workspaces/worktree-params'
 import { WorktreeAdoptProvisionedRoot } from './workspaces/worktree-provisioned-root-params'
+import {
+  VoiceCallAnswerParams,
+  VoiceCallEndParams,
+  VoiceCallListParams,
+  VoiceCallStartParams
+} from './voice-call/voice-call-params'
 import { RepoIconDataUrlsParams } from '../sidebar-list/catalog/repo-icon-data-urls-contract'
 import { SidebarInputsReadParams } from '../sidebar-list/feed/sidebar-inputs-feed-contract'
 import {
@@ -2608,6 +2614,10 @@ export const RPC_PARAMS_BY_METHOD = {
   'updater.install': UpdaterInstallParams,
   'updater.restartImpact': null,
   'usage.call': UsageCallParams,
+  'voiceCall.answer': VoiceCallAnswerParams,
+  'voiceCall.end': VoiceCallEndParams,
+  'voiceCall.list': VoiceCallListParams,
+  'voiceCall.start': VoiceCallStartParams,
   'webhooks.call': WebhookCallShow,
   'webhooks.calls': WebhookCalls,
   'webhooks.card': WebhookCard,

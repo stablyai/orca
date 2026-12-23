@@ -71,6 +71,10 @@ export const LAZY_INTEGRATION_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] =
   ),
   prefixRpcMethodGroup(['speech.'], async () => (await import('./speech/speech')).SPEECH_METHODS),
   prefixRpcMethodGroup(
+    ['voiceCall.'],
+    async () => (await import('./voice-call/voice-call')).VOICE_CALL_METHODS
+  ),
+  prefixRpcMethodGroup(
     ['gitlab.'],
     async () => (await import('./source-control/gitlab/gitlab')).GITLAB_METHODS
   ),
