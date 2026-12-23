@@ -299,7 +299,7 @@ export function findHeldWorkerResourceForPane(
   return db.db
     .prepare(
       `SELECT ${WORKER_TERMINAL_RESOURCE_COLUMN_LIST}, process_boot_id FROM worker_terminal_resources
-        WHERE pane_key = ? AND ownership_state != 'released' ORDER BY updated_at DESC LIMIT 1`
+        WHERE pane_key = +? AND ownership_state != 'released' ORDER BY updated_at DESC LIMIT 1`
     )
     .get(paneKey) as WorkerTerminalResourceRow | undefined
 }

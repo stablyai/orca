@@ -101,6 +101,19 @@ export abstract class AgentHookServerPaneExit extends AgentHookServerState {
     return new Set([stable, paneKey, ...aliases.map(([aliasKey]) => aliasKey)])
   }
 
+  /** A pane main closed still has a resume in every live window. Forget its exact session,
+   *  including the old numeric keys, before provider teardown clears that identity. */
+  retireUserClosedPaneResume(paneKey: string): void {
+    if (this.resolvePaneKeyAlias(paneKey) !== paneKey || this.preservesStoppingAgent(paneKey)) {
+      return
+    }
+    this.retirePaneResume(
+      this.paneKeysWithAliases(paneKey),
+      this.paneAgentIdentity(paneKey)?.status,
+      Date.now()
+    )
+  }
+
   protected retirePaneResume(
     paneKeys: Set<string>,
     status: PaneAgentIdentity['status'] | undefined,

@@ -180,4 +180,27 @@ describe('closing a served tab', () => {
     await closing
     expect(server.savedTabIds()).toEqual([])
   })
+
+  it('does not delete a remaining sibling page when closing the first page of a multi-page tab twice', async () => {
+    const server = windowlessServer()
+    const clientHost = { browserHostClientId: 'host-a', desktopOnly: true as const, savedAt: 1 }
+    await server.serveBrowserTabs.openThenStart(
+      { ...PAGE, pageId: 'page-1', clientHost },
+      async () => ({ browserPageId: 'page-1' })
+    )
+    await server.serveBrowserTabs.openThenStart(
+      { ...PAGE, pageId: 'page-2', browserTabId: 'page-1', clientHost },
+      async () => ({ browserPageId: 'page-2' })
+    )
+
+    expect(server.serveBrowserTabs.closed(WT, 'page-1')).toBe(true)
+    await server.serveBrowserTabs.closesSettled()
+    expect(server.savedTabIds()).toEqual(['page-1'])
+
+    // A duplicate close of the already-removed page must not match the tab id and destroy page-2.
+    expect(server.serveBrowserTabs.closed(WT, 'page-1')).toBe(false)
+    await server.serveBrowserTabs.closesSettled()
+    expect(server.savedTabIds()).toEqual(['page-1'])
+    expect(server.serveBrowserTabs.savedWorktreeOf('page-2')).toBe(WT)
+  })
 })

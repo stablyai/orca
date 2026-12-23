@@ -1,15 +1,70 @@
-// Perf contracts for PR #56296:
+// Perf contracts for PR #56296 and PR #68383 (issue #68362):
 // - P0: settled unchanged launches and Settings/Share reads hit the stat fingerprint fast path
 //   with zero full SHA-256 tree walks, and copy staging streams its digest without re-hashing.
-// - P1: manifest persistence is batched to O(1) durable writes per launch regardless of skill count K.
+// - P1: manifest persistence is batched to O(1) durable writes per launch regardless of skill count K,
+//   and settled unchanged mid-chat syncs perform zero SKILL.md reads, zero manifest re-reads,
+//   zero per-skill parent-directory re-verifications, and zero per-skill dest realpath calls.
+import type * as FsPromisesModule from 'node:fs/promises'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as DurableFileWriteModule from '../filesystem/durable-file-write'
+import type * as BotSkillProjectsModule from './bot-skill-projects'
+import type * as SkillCopyStagingGuardModule from './bot-skill-copy-staging-guard'
 import type * as SkillCopyTreeModule from './bot-skill-copy-tree'
 
-const counts = vi.hoisted(() => ({ durableWrites: 0, fullDigests: 0, fingerprints: 0 }))
+const counts = vi.hoisted(() => ({
+  durableWrites: 0,
+  fullDigests: 0,
+  fingerprints: 0,
+  admittedReads: 0,
+  manifestReads: 0,
+  parentDirVerifications: 0,
+  destRealpaths: 0
+}))
+const ZERO_COUNTS = { ...counts }
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof FsPromisesModule>()
+  return {
+    ...actual,
+    readFile: vi.fn((...args: Parameters<typeof actual.readFile>) => {
+      if (String(args[0]).endsWith('bot-skill-copies.json')) {
+        counts.manifestReads += 1
+      }
+      return actual.readFile(...args)
+    }),
+    realpath: vi.fn((...args: Parameters<typeof actual.realpath>) => {
+      if (String(args[0]).includes(`${join('.agents', 'skills')}${sep}`)) {
+        counts.destRealpaths += 1
+      }
+      return actual.realpath(...args)
+    })
+  }
+})
+vi.mock('./bot-skill-copy-staging-guard', async (importOriginal) => {
+  const actual = await importOriginal<typeof SkillCopyStagingGuardModule>()
+  return {
+    ...actual,
+    verifyRealAgentSkillsDir: vi.fn(
+      (...args: Parameters<typeof actual.verifyRealAgentSkillsDir>) => {
+        counts.parentDirVerifications += 1
+        return actual.verifyRealAgentSkillsDir(...args)
+      }
+    )
+  }
+})
+vi.mock('./bot-skill-projects', async (importOriginal) => {
+  const actual = await importOriginal<typeof BotSkillProjectsModule>()
+  return {
+    ...actual,
+    admittedSkill: vi.fn((...args: Parameters<typeof actual.admittedSkill>) => {
+      counts.admittedReads += 1
+      return actual.admittedSkill(...args)
+    })
+  }
+})
 
 vi.mock('../filesystem/durable-file-write', async (importOriginal) => {
   const actual = await importOriginal<typeof DurableFileWriteModule>()
@@ -56,9 +111,7 @@ describe('bot own skills managed copy performance contracts (PR #56296)', () => 
   let home: string
 
   beforeEach(async () => {
-    counts.durableWrites = 0
-    counts.fullDigests = 0
-    counts.fingerprints = 0
+    Object.assign(counts, ZERO_COUNTS)
     root = await mkdtemp(join(tmpdir(), 'orca-bot-own-skills-perf-'))
     home = join(root, 'bot-home')
     useBotToolCredentialsRoot(join(root, 'credentials'))
@@ -87,12 +140,20 @@ describe('bot own skills managed copy performance contracts (PR #56296)', () => 
     expect(counts.durableWrites).toBe(1)
     expect(counts.fullDigests).toBe(0)
 
-    // Unchanged launch, Settings view, and Share read hit stat fast paths: 0 digests, 0 writes.
-    counts.durableWrites = 0
-    counts.fullDigests = 0
+    // Unchanged launch, Settings view, and Share read hit stat fast paths (0 digests, 0 writes,
+    // 0 own SKILL.md reads/parses, 0 manifest re-reads after warmup, 0 per-skill parent/realpath checks).
+    const { fingerprints: _, ...zeroUnchanged } = ZERO_COUNTS
+    Object.assign(counts, zeroUnchanged)
     await linkBotOwnSkills(home, { agent: 'antigravity', platform: 'win32' })
-    expect(counts.durableWrites).toBe(0)
-    expect(counts.fullDigests).toBe(0)
+    expect(counts).toMatchObject({ ...zeroUnchanged, manifestReads: 1 })
+    counts.manifestReads = 0
+    await linkBotOwnSkills(home, {
+      agent: 'antigravity',
+      platform: 'win32',
+      agentsFolderOnly: true,
+      createMissingSkillsDir: false
+    })
+    expect(counts).toMatchObject(zeroUnchanged)
 
     const view = await botOwnSkillsView(home, 'win32')
     expect(view.skills).toHaveLength(skillCount)
@@ -103,6 +164,15 @@ describe('bot own skills managed copy performance contracts (PR #56296)', () => 
     const shareable = await readBotShareable({ bot, home, automations: [] })
     expect(shareable.skills).toHaveLength(skillCount)
     expect(counts.fullDigests).toBe(0)
+
+    // Editing one skill re-reads only that skill's SKILL.md (not all K skills).
+    await writeText(home, 'skills/skill-0/SKILL.md', skillDoc('skill-0', 'single-edit'))
+    counts.admittedReads = 0
+    await linkBotOwnSkills(home, { agent: 'antigravity', platform: 'win32' })
+    expect(counts.admittedReads).toBe(1)
+    expect(await readFile(join(home, '.agents/skills/skill-0/SKILL.md'), 'utf8')).toContain(
+      'single-edit'
+    )
 
     // Refreshing all K changed skills performs O(1) manifest writes (1 write-ahead + 1 final),
     // skips full hashing on settled dest (fast path), and runs source digest + post-displacement

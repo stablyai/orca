@@ -1,7 +1,7 @@
 // Derive attention edges on the host so background chats work without a renderer reader.
 // Completion and prompt events are live-only; late subscribers receive no replay.
 
-import { chatTurnRunning } from './chat-turn-running'
+import { chatAwaitsPerson, chatTurnRunning } from './chat-turn-running'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionTurnCompletion } from '../../../../shared/agent-session/view/agent-session-turn-completion-wire'
 import type { AgentChildWorkLivenessCandidate } from '../../../../shared/agent-status/child-work/agent-status-child-work-liveness'
@@ -155,7 +155,7 @@ export class StructuredAgentSessionTurnCompletionFeed {
     usageLimitCut: HostUsageLimitCut | null = null
   ): void {
     if (this.subscribers.hasObserved()) {
-      this.subscribers.notifyObserved(sessionId, chatTurnRunning(state))
+      this.subscribers.notifyObserved(sessionId, chatTurnRunning(state), chatAwaitsPerson(state))
     }
     const request = state.latestRequest
     const prompts = new Set(state.pendingPromptIds)

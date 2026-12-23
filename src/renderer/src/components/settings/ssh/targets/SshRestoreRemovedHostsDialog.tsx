@@ -74,7 +74,7 @@ export function SshRestoreRemovedHostsDialog({
           <DialogDescription>
             {t(
               'auto.components.settings.SshRestoreRemovedHosts.description',
-              'Hosts from ~/.ssh/config that you removed in Orca come back in Settings and in every host picker.'
+              'Restore removed ~/.ssh/config hosts in Settings and all host pickers.'
             )}
           </DialogDescription>
         </DialogHeader>
