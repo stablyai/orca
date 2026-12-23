@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { acquireNativeChatImageThumbnail } from './native-chat-image-thumbnail'
+import {
+  acquireNativeChatImageThumbnail,
+  containThumbnailDisplayStyle
+} from './native-chat-image-thumbnail'
+import { resolveNativeChatImageLoadDimensions } from './use-native-chat-markdown-image-source'
 import {
   computeCompactThumbnailCacheKey,
   computeThumbnailDrawPlan,
@@ -187,8 +191,18 @@ describe('native chat thumbnail static-format verification, geometry, and real a
     expect(createObjectURL).toHaveBeenCalledTimes(1)
     expect(handle.url).toBe('blob:thumb-created')
     expect(handle.blocked).toBe(false)
+    expect(handle.sourceSize).toEqual({ width: 3840, height: 2160 })
     handle.release()
     expect(revokeObjectURL).not.toHaveBeenCalled()
+
+    const cachedHandle = await acquireNativeChatImageThumbnail('blob:real-4k-photo', {
+      targetWidth: 256,
+      targetHeight: 256,
+      crop: 'cover-center'
+    }).promise
+    expect(cachedHandle.url).toBe('blob:thumb-created')
+    expect(cachedHandle.sourceSize).toEqual({ width: 3840, height: 2160 })
+    cachedHandle.release()
 
     // An 8192x8192 PNG exceeds MAX_RASTER_IMAGE_PREVIEW_PIXELS and must return blocked before createImageBitmap.
     const hugePng = new Uint8Array([
@@ -233,8 +247,25 @@ describe('native chat thumbnail static-format verification, geometry, and real a
     const blockedHandle = await blockedReq.promise
     expect(blockedHandle.blocked).toBe(true)
     expect(blockedHandle.url).toBeNull()
+    expect(blockedHandle.sourceSize).toBeUndefined()
     expect(createBitmapMock).toHaveBeenCalledTimes(1)
     blockedHandle.release()
+  })
+
+  it('preserves original display dimensions for contain thumbnails independent of DPR', () => {
+    expect(containThumbnailDisplayStyle({ width: 3840, height: 960 }, 96)).toEqual({
+      width: 'min(3840px, calc(var(--spacing, 0.25rem) * 384))',
+      height: 'auto',
+      aspectRatio: '3840 / 960'
+    })
+    expect(containThumbnailDisplayStyle({ width: 1000, height: 2000 }, 96)).toEqual({
+      width: 'min(1000px, calc(var(--spacing, 0.25rem) * 48))',
+      height: 'auto',
+      aspectRatio: '1000 / 2000'
+    })
+    expect(containThumbnailDisplayStyle(undefined, 96)).toBeUndefined()
+    expect(containThumbnailDisplayStyle({ width: 0, height: 200 }, 96)).toBeUndefined()
+    expect(containThumbnailDisplayStyle({ width: 200, height: -1 }, 96)).toBeUndefined()
   })
 
   it('requires safe dimensions before falling back to an inline original without Web Crypto or bitmap support', async () => {
@@ -319,5 +350,63 @@ describe('native chat thumbnail static-format verification, geometry, and real a
       height: 220
     })
     expect(small).toEqual(large)
+  })
+
+  it('reuses a released contain thumbnail on the second scroll pass without re-fetching or re-decoding', async () => {
+    const jpegBytes = new Uint8Array([
+      0xff, 0xd8, 0xff, 0xc0, 0x00, 0x0b, 0x08, 0x08, 0x70, 0x0f, 0x00, 0x01, 0x01, 0x11, 0x00
+    ])
+    const close = vi.fn()
+    const drawImage = vi.fn()
+    const convertToBlob = vi.fn(
+      async () => new Blob([new Uint8Array([1, 2, 3])], { type: 'image/webp' })
+    )
+    const fetchMock = vi.fn(async () => new Response(new Blob([jpegBytes], { type: 'image/jpeg' })))
+    const createObjectURL = vi
+      .spyOn(URL, 'createObjectURL')
+      .mockReturnValue('blob:contain-scroll-thumb')
+    const revokeObjectURL = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+    vi.stubGlobal('fetch', fetchMock)
+    const createBitmapMock = vi.fn(async () => ({ width: 3840, height: 2160, close }))
+    vi.stubGlobal('createImageBitmap', createBitmapMock)
+    vi.stubGlobal(
+      'OffscreenCanvas',
+      class {
+        getContext() {
+          return { imageSmoothingEnabled: false, imageSmoothingQuality: 'low', drawImage }
+        }
+        convertToBlob = convertToBlob
+      }
+    )
+
+    const geometry = resolveNativeChatTileGeometry('', 'object-contain', null)
+    const first = await acquireNativeChatImageThumbnail('blob:markdown-scroll-pass', geometry)
+      .promise
+    expect(first.url).toBe('blob:contain-scroll-thumb')
+    expect(first.blocked).toBe(false)
+    first.release()
+    expect(revokeObjectURL).not.toHaveBeenCalled()
+
+    const second = await acquireNativeChatImageThumbnail('blob:markdown-scroll-pass', geometry)
+      .promise
+    expect(second.url).toBe('blob:contain-scroll-thumb')
+    expect(second.blocked).toBe(false)
+    second.release()
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(createBitmapMock).toHaveBeenCalledTimes(1)
+    expect(createObjectURL).toHaveBeenCalledTimes(1)
+  })
+
+  it('records full-resolution dimensions for downscaled thumbnails without hiding dimensionless loads', () => {
+    expect(
+      resolveNativeChatImageLoadDimensions(768, 512, true, { width: 2400, height: 1600 })
+    ).toEqual({ w: 2400, h: 1600 })
+    expect(
+      resolveNativeChatImageLoadDimensions(2400, 1600, false, { width: 1200, height: 800 })
+    ).toEqual({ w: 2400, h: 1600 })
+    expect(resolveNativeChatImageLoadDimensions(0, 0, true, { width: 2400, height: 1600 })).toEqual(
+      { w: 0, h: 0 }
+    )
   })
 })

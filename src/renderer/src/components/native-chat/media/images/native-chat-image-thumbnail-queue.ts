@@ -113,9 +113,7 @@ function getOrCreateHashWorker(): Worker | null {
       }
       scheduleHashWorkerIdleCleanup()
     }
-    worker.onerror = () => {
-      disposeHashWorker()
-    }
+    worker.onerror = () => disposeHashWorker()
     hashWorker = worker
     return worker
   } catch {
@@ -248,6 +246,7 @@ export type ThumbnailJobResult = {
   url: string | null
   byteSize: number
   blocked: boolean
+  sourceSize?: { width: number; height: number }
 }
 
 export function needsNativeChatImageInspection(src: string | undefined): src is string {
@@ -292,7 +291,8 @@ export async function generateThumbnailWithSlot(
       return { url: null, byteSize: 0, blocked: false }
     }
     bitmap = await createImageBitmap(blob)
-    const plan = computeThumbnailDrawPlan(bitmap.width, bitmap.height, geometry)
+    const sourceSize = { width: bitmap.width, height: bitmap.height }
+    const plan = computeThumbnailDrawPlan(sourceSize.width, sourceSize.height, geometry)
     if (!plan || signal.aborted) {
       return { url: null, byteSize: 0, blocked: false }
     }
@@ -305,7 +305,8 @@ export async function generateThumbnailWithSlot(
     return {
       url: URL.createObjectURL(thumbBlob),
       byteSize: thumbBlob.size,
-      blocked: false
+      blocked: false,
+      sourceSize
     }
   } catch {
     return { url: null, byteSize: 0, blocked: !validated }

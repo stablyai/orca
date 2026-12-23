@@ -5,6 +5,8 @@ import { useTranslate } from '@/i18n/use-translate'
 
 type ExpandableMarkdownImageProps = {
   src: string | undefined
+  /** Full-resolution source shown in the lightbox; `null` explicitly withholds it instead of falling back to `src`. */
+  dialogSrc?: string | null
   alt?: string
   className?: string
   triggerClassName?: string
@@ -18,6 +20,7 @@ type ExpandableMarkdownImageProps = {
   triggerAttributes?: Record<`data-${string}`, string | undefined>
   triggerRef?: React.Ref<HTMLButtonElement>
   triggerStyle?: React.CSSProperties
+  imageStyle?: React.CSSProperties
   dialogProps?: Omit<
     React.ComponentProps<typeof PanZoomImageDialog>,
     'open' | 'onOpenChange' | 'src' | 'title' | 'showTitle'
@@ -27,6 +30,7 @@ type ExpandableMarkdownImageProps = {
 /** Delegate lightbox focus, Escape and focus restoration to the shared pan/zoom dialog. */
 export function ExpandableMarkdownImage({
   src,
+  dialogSrc,
   alt,
   className,
   triggerClassName,
@@ -40,6 +44,7 @@ export function ExpandableMarkdownImage({
   triggerAttributes,
   triggerRef,
   triggerStyle,
+  imageStyle,
   dialogProps
 }: ExpandableMarkdownImageProps): React.JSX.Element {
   const t = useTranslate()
@@ -81,6 +86,8 @@ export function ExpandableMarkdownImage({
           <img
             src={src}
             alt={alt ?? ''}
+            decoding="async"
+            style={imageStyle}
             className={cn(className, 'pointer-events-none')}
             onError={onError}
             onLoad={onLoad}
@@ -93,7 +100,7 @@ export function ExpandableMarkdownImage({
         {...dialogProps}
         open={open}
         onOpenChange={setOpen}
-        src={src}
+        src={dialogSrc === undefined ? src : (dialogSrc ?? undefined)}
         title={label}
         showTitle
       />

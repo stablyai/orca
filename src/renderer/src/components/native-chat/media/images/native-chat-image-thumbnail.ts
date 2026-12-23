@@ -73,17 +73,16 @@ function retainEntry(entry: ThumbnailCacheEntry): ThumbnailHandle {
     }
     released = true
     entry.refs = Math.max(0, entry.refs - 1)
-    if (entry.refs === 0) {
-      if (entry.url === null && entry.ephemeralNegative) {
-        deleteCacheEntry(entry)
-      } else {
-        evictUnusedThumbnails()
-      }
+    if (entry.refs === 0 && entry.url === null && entry.ephemeralNegative) {
+      deleteCacheEntry(entry)
+    } else if (entry.refs === 0) {
+      evictUnusedThumbnails()
     }
   }
   return {
     url: entry.url,
     blocked: entry.blocked,
+    ...(entry.sourceSize ? { sourceSize: entry.sourceSize } : {}),
     release
   }
 }
@@ -155,10 +154,7 @@ function handleWaiterSettlement(
 export function acquireNativeChatImageThumbnail(
   src: string,
   geometry: ThumbnailGeometry
-): {
-  promise: Promise<ThumbnailHandle>
-  cancelWait: () => void
-} {
+): { promise: Promise<ThumbnailHandle>; cancelWait: () => void } {
   if (!needsNativeChatImageInspection(src)) {
     return {
       promise: Promise.resolve({ url: null, blocked: false, release: () => {} }),
@@ -167,9 +163,7 @@ export function acquireNativeChatImageThumbnail(
   }
   const keyAbortController = new AbortController()
   const { signal } = keyAbortController
-  let cancelJobWait = (): void => {
-    keyAbortController.abort()
-  }
+  let cancelJobWait = (): void => keyAbortController.abort()
   const promise = prepareCompactThumbnailCacheKey(src, geometry, signal).then<ThumbnailHandle>(
     (key) => {
       if (signal.aborted) {
@@ -215,20 +209,36 @@ export function acquireNativeChatImageThumbnail(
   return { promise, cancelWait: () => cancelJobWait() }
 }
 
+type ThumbnailSize = { width: number; height: number }
+
+/** Keeps contain-thumbnail display dimensions tied to the original image instead of DPR-scaled pixels. */
+export function containThumbnailDisplayStyle(
+  sourceSize: ThumbnailSize | undefined,
+  maxHeightSpacing: number
+): { width: string; height: 'auto'; aspectRatio: string } | undefined {
+  if (!sourceSize || sourceSize.width <= 0 || sourceSize.height <= 0) {
+    return undefined
+  }
+  const { width, height } = sourceSize
+  return {
+    width: `min(${width}px, calc(var(--spacing, 0.25rem) * ${(maxHeightSpacing * width) / height}))`,
+    height: 'auto',
+    aspectRatio: `${width} / ${height}`
+  }
+}
+
 /** Downscale local/data tile images off-thread to Retina-sized WebP blobs so Skia never caches 4K tiles. */
 export function useNativeChatImageThumbnail(
   src: string | undefined,
   active: boolean,
   geometry: ThumbnailGeometry,
   cacheKey: string | null
-): { src: string | undefined; previousSrc?: string; blocked: boolean } {
+): { src: string | undefined; previousSrc?: string; blocked: boolean; sourceSize?: ThumbnailSize } {
   const identity = cacheKey ?? src
   const geometryKey = formatThumbnailGeometryKey(geometry)
-  const activeHandleRef = useRef<{
-    src: string
-    geometryKey: string
-    release: () => void
-  } | null>(null)
+  const activeHandleRef = useRef<{ src: string; geometryKey: string; release: () => void } | null>(
+    null
+  )
   const [retained, setRetained] = useState<
     (ThumbnailHandle & { src: string; identity: string }) | null
   >(null)
@@ -243,20 +253,19 @@ export function useNativeChatImageThumbnail(
     setRetained(null)
   }
 
-  useLayoutEffect(() => {
-    if (original?.startsWith('blob:')) {
-      return holdLocalImageUrl(original, 'tile')
-    }
-    return undefined
-  }, [original])
+  useLayoutEffect(
+    () => (original?.startsWith('blob:') ? holdLocalImageUrl(original, 'tile') : undefined),
+    [original]
+  )
 
-  useEffect(() => {
-    return () => {
+  useEffect(
+    () => () => {
       const current = activeHandleRef.current
       activeHandleRef.current = null
       current?.release()
-    }
-  }, [eligible, identity])
+    },
+    [eligible, identity]
+  )
 
   useEffect(() => {
     if (!eligible || !src) {
@@ -289,14 +298,20 @@ export function useNativeChatImageThumbnail(
   if (!eligible) {
     return { src: active ? src : undefined, blocked: false }
   }
-  if (retained && retained.src === src) {
-    if (retained.blocked) {
-      return { src: undefined, blocked: true }
-    }
-    return { src: retained.url ?? src, blocked: false }
+  if (!retained) {
+    return { src: undefined, blocked: false }
   }
-  if (retained && !retained.blocked && retained.identity === identity) {
-    return { src: retained.url ?? retained.src, previousSrc: retained.src, blocked: false }
+  const isCurrent = retained.src === src
+  if (isCurrent && retained.blocked) {
+    return { src: undefined, blocked: true }
   }
-  return { src: undefined, blocked: false }
+  if (!isCurrent && (retained.blocked || retained.identity !== identity)) {
+    return { src: undefined, blocked: false }
+  }
+  return {
+    src: retained.url ?? (isCurrent ? src : retained.src),
+    ...(isCurrent ? {} : { previousSrc: retained.src }),
+    blocked: false,
+    ...(retained.url && retained.sourceSize ? { sourceSize: retained.sourceSize } : {})
+  }
 }
