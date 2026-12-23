@@ -1,6 +1,10 @@
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { WorktreeUnreadChange } from '../../../../../shared/worktree/metadata/worktree-unread-change'
 import type { AppState } from '../../types'
+import {
+  selectDetectedWorktreesByRepo,
+  selectWorktreesByRepo
+} from '../../workspaces/catalog/workspace-record-fields'
 import { applyDetectedWorktreeUpdates } from '../worktrees/listing/detected-worktree-meta'
 import { applyWorktreeUpdates } from '../worktrees/metadata/worktree-meta-update-application'
 
@@ -32,10 +36,11 @@ export function adoptSavedWorkspaceUnread(
   const adopt = (): void =>
     setState((s) => {
       const updates = { isUnread }
-      const worktreesByRepo = applyWorktreeUpdates(s.worktreesByRepo, worktreeId, updates, hostId)
-      const detected = s.detectedWorktreesByRepo
+      const listed = selectWorktreesByRepo(s)
+      const worktreesByRepo = applyWorktreeUpdates(listed, worktreeId, updates, hostId)
+      const detected = selectDetectedWorktreesByRepo(s)
       const nextDetected = applyDetectedWorktreeUpdates(detected, worktreeId, updates, hostId)
-      return worktreesByRepo === s.worktreesByRepo && nextDetected === detected
+      return worktreesByRepo === listed && nextDetected === detected
         ? s
         : { worktreesByRepo, detectedWorktreesByRepo: nextDetected }
     })
