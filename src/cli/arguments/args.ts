@@ -44,7 +44,7 @@ function setFlagValue(
 }
 
 // Prefer the longest path so command groups cannot shadow leaf commands.
-function specForPathPrefix(
+export function specForPathPrefix(
   specs: readonly CommandSpec[],
   path: readonly string[]
 ): CommandSpec | undefined {
@@ -63,7 +63,7 @@ function specForPathPrefix(
   return best?.spec
 }
 
-function isBooleanFlag(flag: string, spec: CommandSpec | undefined): boolean {
+export function isBooleanFlag(flag: string, spec: CommandSpec | undefined): boolean {
   return (
     !spec?.valueFlags?.includes(flag) &&
     (BOOLEAN_FLAGS.has(flag) || spec?.booleanFlags?.includes(flag) === true)

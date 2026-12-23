@@ -87,7 +87,7 @@ export function formatGroupHelp(specs: CommandSpec[], groupPath: string[]): stri
   return lines.join('\n')
 }
 
-function formatCommandFlagHelp(flag: string, commandPath: string[]): string {
+export function formatCommandFlagHelp(flag: string, commandPath: string[]): string {
   const command = commandPath.join(' ')
   const scopedHelp = formatCommandScopedFlagHelp(command, flag)
   if (scopedHelp) {

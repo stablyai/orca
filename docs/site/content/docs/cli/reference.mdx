@@ -43,6 +43,65 @@ orca status --json
 
 Use `--json` when another tool will parse the result. Human-readable output is for quick terminal checks.
 
+## Shell completion
+
+`orca completion <bash|zsh|fish|powershell>` prints a completion script. It needs no running Orca. Set it up once for your shell. On Linux and in WSL, write `orca-ide` in place of `orca` in these lines, the fish file name included.
+
+bash, in `~/.bashrc`:
+
+```bash
+eval "$(orca completion bash)"
+```
+
+zsh, in `~/.zshrc` after `compinit`:
+
+```bash
+eval "$(orca completion zsh)"
+```
+
+fish, run once:
+
+```fish
+mkdir -p $__fish_config_dir/completions
+orca completion fish > $__fish_config_dir/completions/orca.fish
+```
+
+PowerShell, in `$PROFILE`:
+
+```powershell
+orca completion powershell | Out-String | Invoke-Expression
+```
+
+Each Tab runs `orca` once, so completions always match the installed version. The script completes `orca-ide` on Linux and in WSL, and `orca` elsewhere. On Linux it also completes `orca` in Orca's terminals, where `orca` runs Orca's CLI rather than the screen reader. Pass `--command-name` when the CLI is on `PATH` under another name.
+
+An alias completes in zsh and fish. In bash and PowerShell, register it after the line that loads the script, here for `alias o=orca`. With `orca-ide`, write `_orca_ide_completion` and `$__orca_ide_completer`.
+
+```bash
+complete -o default -F _orca_completion o
+```
+
+```powershell
+Register-ArgumentCompleter -Native -CommandName o -ScriptBlock $__orca_completer
+```
+
+fish loads a completions file only for the command it is named after, so on Linux `orca` completes only after `orca-ide` has. To complete `orca` from the first Tab, add `orca-ide completion fish | source` to `~/.config/fish/config.fish` instead.
+
+The fish file keeps the script from when you wrote it, so write it again after you update Orca.
+
+On an [SSH host](/docs/ssh), Orca's terminals put the CLI on `PATH` only after your startup files run, and some systems reset `PATH` in them, such as `/etc/profile` on Debian, Alpine, and openSUSE. There, load the script by its full path. bash, in `~/.bashrc`:
+
+```bash
+if [ -n "${ORCA_CLI_BIN_DIR:-}" ]; then eval "$("$ORCA_CLI_BIN_DIR/orca" completion bash)"; fi
+```
+
+zsh, in `~/.zshrc` after `compinit`:
+
+```bash
+if [ -n "${ORCA_CLI_BIN_DIR:-}" ]; then eval "$("$ORCA_CLI_BIN_DIR/orca" completion zsh)"; fi
+```
+
+bash 3.2, the version macOS ships, also offers file names where Orca expects none and lists candidates without descriptions. In PowerShell before 7.7, including Windows PowerShell 5.1, a Tab that offers nothing adds an entry to `$Error`.
+
 ## Selectors
 
 Most commands accept selectors instead of requiring long IDs:

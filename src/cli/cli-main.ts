@@ -23,6 +23,13 @@ import { cliErrorExitCode } from './output/cli-exit-code'
 import { printHelp } from './discovery/help'
 import type { RuntimeClient } from './runtime/client'
 import { COMMAND_SPECS } from './specs'
+import {
+  COMPLETION_DIRECTIVE,
+  completeCommandLine,
+  formatCompletionResult,
+  type CompletionResult
+} from './completion/completion-engine'
+import { COMPLETION_CALLBACK_COMMAND } from './completion/completion-shells'
 import { resolveOrchestrationCliExecutable } from './orchestration/recovery/orchestration-recovery-command'
 import { refuseConflictingSessionCallerFlags } from './orchestration/identity/session-caller-flags'
 import {
@@ -61,6 +68,17 @@ export async function runCliMain(
       return
     }
     process.stdout.write(`${version}\n`)
+    return
+  }
+  // Shell completion passes half-typed words, so it skips parsing, validation, and the runtime.
+  if (argv[0] === COMPLETION_CALLBACK_COMMAND) {
+    let result: CompletionResult
+    try {
+      result = completeCommandLine(COMMAND_SPECS, argv.slice(1))
+    } catch {
+      result = { candidates: [], directive: COMPLETION_DIRECTIVE.error }
+    }
+    process.stdout.write(formatCompletionResult(result))
     return
   }
   if (argv[0] === 'agent-teams-tmux') {

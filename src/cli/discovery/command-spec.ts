@@ -18,6 +18,8 @@ export type CommandSpec = {
   variadicPositional?: boolean
   examples?: string[]
   notes?: string[]
+  // Fixed values shell completion offers for a flag or positional, keyed by its name.
+  completionValues?: Record<string, readonly string[]>
   // Takes `--page <browserPageId>`; only the browser spec modules set it.
   browserPageTarget?: boolean
   // Caller flags must match the acting agent session; target flags may name another session.

@@ -38,6 +38,37 @@ command -v orca
 orca status --json
 ```
 
+## Shell completion
+
+`orca completion` prints a script that completes commands, flags, and fixed values when you press Tab. Set it up once for your shell:
+
+bash, in `~/.bashrc`:
+
+```bash
+eval "$(orca completion bash)"
+```
+
+zsh, in `~/.zshrc` after `compinit`:
+
+```bash
+eval "$(orca completion zsh)"
+```
+
+fish, run once:
+
+```fish
+mkdir -p $__fish_config_dir/completions
+orca completion fish > $__fish_config_dir/completions/orca.fish
+```
+
+PowerShell, in `$PROFILE`:
+
+```powershell
+orca completion powershell | Out-String | Invoke-Expression
+```
+
+On Linux and in WSL, write `orca-ide` in place of `orca`; `orca` then completes too in Orca's terminals. In fish on Linux, add `orca-ide completion fish | source` to `~/.config/fish/config.fish` instead of writing the file. See [Orca CLI reference](/docs/cli/reference#shell-completion).
+
 ## Worktree commands
 
 ```
