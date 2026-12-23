@@ -7,6 +7,7 @@ import {
   normalizeRuntimePathSeparators
 } from '../../../../shared/file-access/cross-platform-path'
 import { resolveCreatePathAlias } from '../../../workspaces/creation/worktree-create-in-flight'
+import { withoutWin32Namespace } from '../../../runtime/repositories/win32-namespaced-project-path'
 
 export type ClaimedCloneTarget = {
   canCleanup: boolean
@@ -17,10 +18,10 @@ type CloneDirectoryIdentity = Pick<Stats, 'dev' | 'ino' | 'birthtimeMs'>
 
 /** Path part of a clone source: scp-style host prefixes removed, URL schemes kept. */
 function cloneSourcePath(url: string): { path: string; windows: boolean } {
-  const source = url.replace(/\.git\/?$/, '')
-  if (/^[A-Za-z]:[\\/]/.test(source) || source.startsWith('\\\\')) {
-    return { path: source, windows: true }
+  if (/^[A-Za-z]:[\\/]/.test(url) || url.startsWith('\\\\')) {
+    return { path: url.replace(/\.git[\\/]*$/, ''), windows: true }
   }
+  const source = url.replace(/\.git\/?$/, '')
   const scpPath = !source.includes('://')
     ? source.match(/^(?:[^@/:]+@)?(?:\[[^\]]+\]|[^:/\s]+):(.+)$/)?.[1]
     : undefined
@@ -59,10 +60,11 @@ export function deriveValidatedClonePath(args: {
   destination: string
   folderName?: string
 }): string {
+  const destination = withoutWin32Namespace(args.destination)
   if (
-    !args.destination ||
-    !isAbsolute(args.destination) ||
-    (process.platform !== 'win32' && isWindowsAbsolutePathLike(args.destination))
+    !destination ||
+    !isAbsolute(destination) ||
+    (process.platform !== 'win32' && isWindowsAbsolutePathLike(destination))
   ) {
     throw new Error('Clone destination must be an absolute path')
   }
@@ -72,8 +74,8 @@ export function deriveValidatedClonePath(args: {
     ? assertCloneFolderName(requestedFolderName, 'Invalid clone folder name')
     : deriveCloneRepoNameFromUrl(args.url)
 
-  const clonePath = join(args.destination, repoName)
-  const resolvedDestination = resolve(args.destination)
+  const clonePath = join(destination, repoName)
+  const resolvedDestination = resolve(destination)
   const resolvedClonePath = resolve(clonePath)
   const pathFromDestination = relative(resolvedDestination, resolvedClonePath)
   if (
@@ -96,7 +98,9 @@ export async function getSavedProjectPathKeys(path: string): Promise<string[]> {
   return [...new Set([getClonePathComparisonKey(path), getClonePathComparisonKey(resolved)])]
 }
 
-export function getClonePathComparisonKey(clonePath: string): string {
+export function getClonePathComparisonKey(rawClonePath: string): string {
+  // A project saved namespaced before create/clone canonicalisation still matches its plain spelling.
+  const clonePath = withoutWin32Namespace(rawClonePath)
   const resolvedClonePath = isWindowsAbsolutePathLike(clonePath) ? clonePath : resolve(clonePath)
   const normalized = normalizeRuntimePathSeparators(resolvedClonePath)
   const wslUncMatch = normalized.match(/^\/\/(?:wsl\.localhost|wsl\$)\/([^/]+)(\/.*)?$/i)

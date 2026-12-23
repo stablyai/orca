@@ -25,6 +25,8 @@ export type OrcadManagedDeferral = {
   reason: string
   /** False when force cannot make the rejected lifecycle transition safe. */
   forceable?: boolean
+  /** Counted live terminals Update anyway carries across; absent when uncounted. */
+  liveTerminals?: number
 }
 
 /** The one deferral Update anyway may pass: counted terminals the daemon carries across. */
@@ -35,6 +37,15 @@ const ORCAD_UPDATE_UNCOUNTED_TERMINALS_CODES: ReadonlySet<string> = new Set([
   'orcad_update_terminal_census_unavailable',
   'orcad_update_daemon_protocol_unverifiable'
 ])
+
+/** Chats run inside the server, so a restart ends their turns; only a confirmed full force passes. */
+export const ORCAD_UPDATE_CHATS_RUNNING_CODE = 'orcad_update_chats_running'
+/** The server did not count its chats (older builds don't), so passing live terminals may end some. */
+export const ORCAD_UPDATE_CHATS_UNCOUNTED_CODE = 'orcad_update_chats_uncounted'
+
+export function isOrcadUpdateChatsDeferral(code: string): boolean {
+  return code === ORCAD_UPDATE_CHATS_RUNNING_CODE || code === ORCAD_UPDATE_CHATS_UNCOUNTED_CODE
+}
 
 /** Forcing these may end terminals the server runs itself, so the user confirms that first. */
 export function isOrcadUncountedTerminalsDeferral(code: string): boolean {
@@ -107,7 +118,7 @@ export type OrcadManagedStopResult =
 /** Refuse restart with live or unverifiable terminals: the daemon outlives orcad and retains its inherited environment. */
 export type OrcadManagedRestartResult =
   | { outcome: 'restarted'; environmentId: string }
-  | { outcome: 'terminals-running'; liveSessions: number | null }
+  | { outcome: 'terminals-running'; liveSessions: number | null; liveRelays?: number | null }
   | { outcome: 'not-restarted'; reason: string }
 
 /** A dry run, or a confirmation pinned to the lock record that dry run showed. */
@@ -206,6 +217,15 @@ export type OrcadManagedRuntimeStatus = {
   activeAppVersion?: string | null
   /** This desktop's bundled build when Update would move the host to it; absent from older desktops. */
   availableUpdate?: string | null
+}
+
+/** True when this desktop can update the host now: no recovery or migration, and a build to move to. */
+export function orcadManagedStatusOffersUpdate(status: OrcadManagedRuntimeStatus): boolean {
+  return (
+    status.recovery === null &&
+    status.migration === null &&
+    Boolean(status.availableUpdate || status.deferredUpdate)
+  )
 }
 
 export type OrcadManagedConversionResult =

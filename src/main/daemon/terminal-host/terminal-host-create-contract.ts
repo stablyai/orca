@@ -1,3 +1,4 @@
+import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import type { DaemonLaunchNote } from '../protocol/daemon-launch-note-protocol'
 import type { StartupCommandDelivery } from '../../../shared/agent-launch/startup/codex-startup-delivery'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
@@ -16,6 +17,7 @@ export type CreateOrAttachOptions = {
   sessionId: string
   cols: number
   rows: number
+  cell?: PtyCellSize
   cwd?: string
   env?: Record<string, string>
   envToDelete?: string[]
@@ -32,6 +34,7 @@ export type CreateOrAttachOptions = {
   shellReadySupported?: boolean
   shellReadyTimeoutMs?: number
   historySeedChunks?: readonly string[]
+  historySeedAfterContent?: true
   startupIngress?: PtyStartupIngressIntent
   agentSessionEnsure?: {
     claim: AgentSessionExecutionClaim
@@ -49,10 +52,12 @@ export type CreateOrAttachOptions = {
 
 export type CreateOrAttachResult = {
   isNew: boolean
+  appliedCell?: PtyCellSize
   snapshot: TerminalSnapshot | null
   pid: number | null
   shellState: ShellReadyState
   historySeeded?: boolean
+  historySeedShellPosition?: string
   launchAgent?: TuiAgent
   launchNote?: DaemonLaunchNote | null
   wslDistro: string | null

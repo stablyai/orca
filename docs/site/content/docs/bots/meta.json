@@ -1,0 +1,5 @@
+{
+  "title": "Bots",
+  "defaultOpen": true,
+  "pages": ["index", "use-cases", "connectors", "import", "security"]
+}

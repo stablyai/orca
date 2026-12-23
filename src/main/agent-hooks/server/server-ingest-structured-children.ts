@@ -83,6 +83,15 @@ export abstract class AgentHookServerIngestStructuredChildren extends AgentHookS
     return parent ? this.canonicalStatusStore.getChildren(parent) : []
   }
 
+  getStructuredChildWorkForPane(paneKey: string): AgentChildWorkRecord[] {
+    const subjects = this.canonicalSubjectsByPane.get(paneKey)
+    return subjects
+      ? [...subjects.values()].flatMap((s) =>
+          s.kind === 'structured-session' ? this.getStructuredChildWork(s) : []
+        )
+      : []
+  }
+
   /** Only running work retains its handles. */
   getStructuredChildWorkHandles(subject: AgentStatusStructuredSessionSubject): Set<string> {
     return new Set(

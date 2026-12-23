@@ -1,10 +1,14 @@
-import type { PaneSpawnOperation } from '../pane/pane-spawn-operation'
-import type { AdoptStablePaneArgs } from '../ipc/spawn-types'
+import * as hooks from '../../../agent-hooks/installation/managed-agent-hook-status-report'
+import { takeReplacedPaneOwner, type PaneSpawnOperation } from '../pane/pane-spawn-operation'
 import { adoptedOutcome, type PtySpawnOutcome } from './spawn-outcome'
-import type { PtySpawnOperationState, PtySpawnExecutionFacts } from './spawn-operation-state'
+import type {
+  PtySpawnOperationState,
+  PtySpawnExecutionFacts,
+  SpawnAdapter
+} from './spawn-operation-state'
+import { dispatchPtySpawn } from './spawn-dispatch'
 import { beginPtySpawn, reportPtyPaneAdoption } from './spawn-begin'
-import { executePtySpawn } from './spawn-execute'
-import { prepareSavedPtyResume } from './spawn-resume'
+import { cancelRegistration } from './spawn-execute-failure'
 import {
   resolveEarlyPaneKey,
   resolveEarlyPaneSpawnReservationKey
@@ -17,9 +21,10 @@ import {
   reserveIdlePaneSpawn
 } from '../pane/spawn-reservation'
 import { restoreProvisionalPtySize } from './spawn-options-assembly'
-import { spawnWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { releaseStoppedPaneBinding } from '../pane/pane-owner-replacement'
+import { LocalPtyProviderChangedError } from '../provider/local-startup-promises'
+import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   admitColdRestoreReattach,
   captureSavedResumeCleanup,
@@ -29,35 +34,8 @@ import {
   savedResumeResult
 } from '../host-env/saved-resume-admission'
 
-type SpawnAdapter<State extends PtySpawnOperationState> = {
-  state: State
-  prepare: () => Promise<void>
-  commit: () => Promise<PtySpawnOutcome>
-  facts: () => PtySpawnExecutionFacts
-  admission?: Promise<void>
-  drainsExitedStart?: true
-  onCommitted?: () => void
-  onOutcome?: (outcome: PtySpawnOutcome) => void
-  onError?: (error: unknown) => unknown
-  releasePreparation?: () => void
-  releaseHiddenMark?: () => void
-  adoption?: () => Pick<AdoptStablePaneArgs, 'renderer' | 'keepAbsentBinding' | 'completed'>
-  replace?: () => Promise<void>
-}
-
 export function normalizePtySpawnSessionId(sessionId: string | undefined): string | undefined {
   return typeof sessionId === 'string' ? sessionId.trim() || undefined : undefined
-}
-
-function cancelRegistration(ctx: PtySpawnOperationState): void {
-  if (ctx.pendingRegistrationPtyId) {
-    ctx.deps.runtime?.cancelPendingPtyRegistration?.(
-      ctx.pendingRegistrationPtyId,
-      ctx.rejectedRegistrationCandidate?.incarnationId,
-      ctx.pendingRegistrationClaim
-    )
-    ctx.pendingRegistrationPtyId = null
-  }
 }
 
 function retirePreparation<State extends PtySpawnOperationState>(
@@ -81,11 +59,19 @@ export async function runPtySpawn<State extends PtySpawnOperationState>(
   const args = ctx.args
   ctx.preAdoptedStablePane = args.adoptedStablePane ?? null
   ctx.paneSpawnOperation = args.paneSpawnOperation
+  // From here this start owns the dead binding: its catch retires it on any failure.
+  const keptByCaller = takeReplacedPaneOwner(args.paneSpawnOperation)
+  ctx.replacedPaneOwner ??= keptByCaller ?? null
   const replacementKey = adapter.replace ? resolveEarlyPaneSpawnReservationKey(args) : null
   // Keep replacement authority across stopping the previous process.
   if (replacementKey) {
     ctx.paneSpawnReservation = await reserveIdlePaneSpawn(replacementKey)
     ctx.paneSpawnReservationKey = replacementKey
+  }
+  let plugins: hooks.PluginPreparation
+  const prepare = () => {
+    plugins = { files: {} }
+    return hooks.preparingPlugins.run(plugins, () => adapter.prepare())
   }
   let prepared = false
   const finish = (outcome: PtySpawnOutcome) => {
@@ -98,6 +84,7 @@ export async function runPtySpawn<State extends PtySpawnOperationState>(
     return outcome
   }
   const inherit = (adopted: Parameters<typeof adoptedOutcome>[0]) => {
+    adapter.adoption?.().validateAttach?.(adopted.result.id)
     const outcome = adoptedOutcome(adopted)
     Object.assign(outcome.result, ctx.deps.runtime?.getTerminalLaunchResult?.(outcome.result.id))
     return finish(outcome)
@@ -106,19 +93,24 @@ export async function runPtySpawn<State extends PtySpawnOperationState>(
     ctx.paneSpawnOperation = operation
     ctx.args.paneSpawnOperation = operation
     const runtime = ctx.deps.runtime
-    const acquire = runtime?.acquireWorktreeTerminalSpawn
-    ctx.releaseWorktreeSpawn = acquire
-      ? await acquire.call(runtime, spawnWorktreeTarget(args.worktreeId, args.connectionId), {
-          refuseSleptWorktree: args.refuseSleptWorktree,
-          reattachSessionId: ctx.preAdoptedStablePane?.owner.ptyId ?? args.sessionId,
-          requireAttachOnly: () => {
-            ctx.spawnOptions = { ...ctx.spawnOptions, attachOnly: true }
-          }
-        })
-      : undefined
-    const facts = adapter.facts()
-    const chooseFresh = await prepareSavedPtyResume(ctx, facts)
-    await executePtySpawn(ctx, facts, chooseFresh)
+    let facts: PtySpawnExecutionFacts
+    try {
+      facts = await dispatchPtySpawn(adapter)
+    } catch (error) {
+      if (!(error instanceof LocalPtyProviderChangedError)) {
+        throw error
+      }
+      // Keep the pane reservation and agent launch while rebuilding the provider's spawn options.
+      cancelRegistration(ctx)
+      retirePreparation(adapter)
+      adapter.releaseHiddenMark?.()
+      ctx.resumeAdmission = null
+      ctx.preparedProvisionalExecutionContext = false
+      ctx.deferredStartupPromise = undefined
+      await ctx.deps.getLocalPtyStartupPromise(getConnectionExecutionHostId(args.connectionId))
+      await prepare()
+      facts = await dispatchPtySpawn(adapter)
+    }
     if (!ctx.resumeAdmission) {
       ctx.resumeAdmission = await admitColdRestoreReattach(
         runtime,
@@ -166,7 +158,19 @@ export async function runPtySpawn<State extends PtySpawnOperationState>(
         runtime?.rememberSavedTerminalLaunchResult?.(outcome.result.id, outcome.result)
       }
     }
+    // Read again: a refused launch drops its options with its command.
+    const launchSessionOptions = adapter.facts().launchSessionOptions
+    if (outcome.kind === 'committed' && !ctx.result.isReattach && launchSessionOptions) {
+      runtime?.terminalRunFacts?.noteLaunchSessionOptions(
+        ctx.result.id,
+        ctx.result.incarnationId ?? null,
+        launchSessionOptions
+      )
+    }
     finish(outcome)
+    if (outcome.kind === 'committed' && !ctx.result.isReattach) {
+      plugins.publish?.(ctx.result.id)
+    }
     // Runtime hidden P2 follows the awaited prompt-intent wrapper and never an exited result.
     if (outcome.kind !== 'registration-exited') {
       adapter.onCommitted?.()
@@ -181,6 +185,7 @@ export async function runPtySpawn<State extends PtySpawnOperationState>(
     let outcome: PtySpawnOutcome | undefined
     const adopted = await ctx.deps.adoptStablePane({
       ...adapter.adoption?.(),
+      deferredStartupPromise: ctx.deferredStartupPromise,
       cols: args.cols,
       rows: args.rows,
       cwd: ctx.cwd,
@@ -213,8 +218,10 @@ export async function runPtySpawn<State extends PtySpawnOperationState>(
     }
     ctx.paneSpawnOperation = operation
     ctx.args.paneSpawnOperation = operation
+    const kept = takeReplacedPaneOwner(operation)
+    ctx.replacedPaneOwner ??= kept ?? null
     prepared = true
-    await adapter.prepare()
+    await prepare()
     const latePane =
       !resolveEarlyPaneKey(args) && !operation.acquisition ? adapter.facts().paneKey : null
     if (latePane) {

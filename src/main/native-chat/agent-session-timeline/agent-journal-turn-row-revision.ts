@@ -2,8 +2,10 @@
 
 import {
   MAX_CONTEXT_CATEGORIES,
+  MAX_CONTEXT_CATEGORY_ID_CHARS,
   MAX_CONTEXT_CATEGORY_NAME_CHARS,
   MAX_CONTEXT_MODEL_ID_CHARS,
+  sameAgentSessionContextUsageFacts,
   type AgentSessionContextUsage,
   type AgentSessionContextWindow
 } from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
@@ -56,6 +58,7 @@ const MAX_CONTEXT_PART_BYTES: Record<keyof AgentSessionContextUsage, number> = (
       percentage: number,
       autoCompactAtTokens: number,
       categories: Array.from({ length: MAX_CONTEXT_CATEGORIES }, () => ({
+        id: text(MAX_CONTEXT_CATEGORY_ID_CHARS),
         name: text(MAX_CONTEXT_CATEGORY_NAME_CHARS),
         tokens: number,
         deferred: true as const
@@ -166,6 +169,13 @@ export function resolveAgentJournalTurnRowWrite(
   const identity = known ?? (row ? parseAgentJournalItemKey(row.itemId) : null)
   const body = reviseTurnBody(row?.body ?? null, withFallbackWindow(view, write))
   if (!identity || !body) {
+    return null
+  }
+  if (
+    !write.lifecycle &&
+    row &&
+    sameAgentSessionContextUsageFacts(row.body.contextUsage, body.contextUsage)
+  ) {
     return null
   }
   if (estimateStructuredAgentSessionItemBytes(identity, body) <= reservedBytes) {

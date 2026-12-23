@@ -1,3 +1,4 @@
+import { useTaskFolderMemberReview } from '../panel/task-folder-member-review'
 import { useCallback } from 'react'
 import { sourceControlConnectionId, useSourceControlScope } from '../panel/worktree-scope'
 import { isSyncPushStageError } from '@/lib/source-control/remote/source-control-remote-error'
@@ -30,7 +31,7 @@ export type SourceControlRemoteActionKind =
 
 // Distinguish failures from supersession/no-ops so Create PR cannot treat supersession as destructive failure.
 export type RunRemoteActionResult =
-  | { status: 'ok' }
+  | { status: 'ok'; autostashConflict?: boolean }
   | { status: 'failed'; error: SourceControlActionError }
   | { status: 'superseded' }
   | { status: 'skipped' }
@@ -80,6 +81,7 @@ export function useSourceControlRemoteActionRunner({
   worktreePath: string | null
 }) {
   const scope = useSourceControlScope()
+  const memberReview = useTaskFolderMemberReview()
   const runRemoteAction = useCallback(
     async (
       kind: SourceControlRemoteActionKind,
@@ -125,40 +127,24 @@ export function useSourceControlRemoteActionRunner({
       return runWithFinally(
         async () => {
           try {
-            if (kind === 'publish') {
-              await pushBranch(
-                target.worktreeId,
-                target.worktreePath,
-                true,
-                target.connectionId,
-                target.pushTarget,
-                { runtimeTarget: target.target }
-              )
-              retireOrcaRebaseMarker()
-              return { status: 'ok' }
-            }
-            if (kind === 'push') {
-              // Keep Push regular; automatic force escalation would contradict its dropdown tooltip.
-              await pushBranch(
-                target.worktreeId,
-                target.worktreePath,
-                false,
-                target.connectionId,
-                target.pushTarget,
-                { runtimeTarget: target.target }
-              )
-              retireOrcaRebaseMarker()
-              return { status: 'ok' }
-            }
-            if (kind === 'force_push') {
-              await pushBranch(
-                target.worktreeId,
-                target.worktreePath,
-                false,
-                target.connectionId,
-                target.pushTarget,
-                { forceWithLease: true, runtimeTarget: target.target }
-              )
+            if (kind === 'publish' || kind === 'push' || kind === 'force_push') {
+              await (memberReview && memberReview.memberRootPath === target.worktreePath
+                ? memberReview.push({
+                    pushTarget: target.pushTarget,
+                    forceWithLease: kind === 'force_push',
+                    setUpstream: kind === 'publish'
+                  })
+                : pushBranch(
+                    target.worktreeId,
+                    target.worktreePath,
+                    kind === 'publish',
+                    target.connectionId,
+                    target.pushTarget,
+                    {
+                      ...(kind === 'force_push' ? { forceWithLease: true } : {}),
+                      runtimeTarget: target.target
+                    }
+                  ))
               retireOrcaRebaseMarker()
               return { status: 'ok' }
             }
@@ -174,7 +160,7 @@ export function useSourceControlRemoteActionRunner({
               return { status: 'ok' }
             }
             if (kind === 'fast_forward') {
-              await fastForwardBranch(
+              const result = await fastForwardBranch(
                 target.worktreeId,
                 target.worktreePath,
                 target.connectionId,
@@ -182,7 +168,7 @@ export function useSourceControlRemoteActionRunner({
                 { runtimeTarget: target.target }
               )
               retireOrcaRebaseMarker()
-              return { status: 'ok' }
+              return { status: 'ok', autostashConflict: result.autostashConflict === true }
             }
             if (kind === 'fetch') {
               await fetchBranch(
@@ -224,7 +210,13 @@ export function useSourceControlRemoteActionRunner({
               target.connectionId,
               target.pushTarget,
               {
-                runtimeTarget: target.target
+                runtimeTarget: target.target,
+                ...(memberReview && memberReview.memberRootPath === target.worktreePath
+                  ? {
+                      reviewedPush: () =>
+                        memberReview.refreshAndPush({ pushTarget: target.pushTarget })
+                    }
+                  : {})
               }
             )
             retireOrcaRebaseMarker()
@@ -266,6 +258,7 @@ export function useSourceControlRemoteActionRunner({
     },
     [
       scope,
+      memberReview,
       activeRepoTarget,
       activeWorktree?.pushTarget,
       activeWorktreeId,

@@ -11,7 +11,7 @@ import {
   removeManagedCommands
 } from '../agent-hooks/installation/commands/managed-hook-command-matching'
 import {
-  readHooksJson,
+  hooksJsonErrorStatus,
   readHooksJsonWithRaw
 } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
@@ -41,6 +41,8 @@ function getConfigPath(): string {
   return join(getCopilotHome(), 'hooks', 'orca.json')
 }
 
+const PARSE_ERROR_DETAIL = 'Could not parse Copilot hooks/orca.json'
+
 export class CopilotHookService {
   async refreshManagedScripts(): Promise<void> {
     await refreshManagedScriptIfPresent(getManagedScriptPath(), getManagedScript())
@@ -49,15 +51,9 @@ export class CopilotHookService {
   getStatus(): AgentHookInstallStatus {
     const configPath = getConfigPath()
     const scriptPath = getManagedScriptPath()
-    const config = readHooksJson(configPath)
+    const { config, unparsable } = readHooksJsonWithRaw(configPath)
     if (!config) {
-      return {
-        agent: 'copilot',
-        state: 'error',
-        configPath,
-        managedHooksPresent: false,
-        detail: 'Could not parse Copilot hooks/orca.json'
-      }
+      return hooksJsonErrorStatus('copilot', configPath, PARSE_ERROR_DETAIL, unparsable)
     }
 
     const isManagedCommand = createManagedCommandMatcher(getManagedScriptFileName())
@@ -116,16 +112,9 @@ export class CopilotHookService {
   install(): AgentHookInstallStatus {
     const configPath = getConfigPath()
     const scriptPath = getManagedScriptPath()
-    const { config, failureKind } = readHooksJsonWithRaw(configPath)
+    const { config, unparsable } = readHooksJsonWithRaw(configPath)
     if (!config) {
-      return {
-        agent: 'copilot',
-        state: 'error',
-        configPath,
-        managedHooksPresent: false,
-        failureKind,
-        detail: 'Could not parse Copilot hooks/orca.json'
-      }
+      return hooksJsonErrorStatus('copilot', configPath, PARSE_ERROR_DETAIL, unparsable)
     }
 
     const nextHooks = { ...config.hooks }
@@ -170,15 +159,9 @@ export class CopilotHookService {
     if (!existsSync(configPath)) {
       return this.getStatus()
     }
-    const config = readHooksJson(configPath)
+    const { config, unparsable } = readHooksJsonWithRaw(configPath)
     if (!config) {
-      return {
-        agent: 'copilot',
-        state: 'error',
-        configPath,
-        managedHooksPresent: false,
-        detail: 'Could not parse Copilot hooks/orca.json'
-      }
+      return hooksJsonErrorStatus('copilot', configPath, PARSE_ERROR_DETAIL, unparsable)
     }
 
     const nextHooks = { ...config.hooks }

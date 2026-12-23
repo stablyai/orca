@@ -4,9 +4,14 @@ import { ClaudeUsageStore } from '../claude-usage/store'
 import { CodexUsageStore } from '../codex-usage/store'
 import { OpenCodeUsageStore } from '../opencode-usage/store'
 import { MuseUsageStore } from '../muse-usage/store'
+import {
+  getUsageRangeCutoff,
+  type UsageCalendarRange
+} from '../usage/reporting/range-query/usage-calendar-range'
 import type { UsageStoreHost } from '../usage/usage-store-host'
 import { stopUsageScanWorker } from '../usage/scan-worker/usage-scan-worker-spawn'
 import type { UsageProviderKey } from '../../shared/backend/backend-service-contract'
+import type { ProviderApiSpend } from '../../shared/agent-usage/rate-limits/rate-limit-types'
 
 const rangeSchema = lazyZodSchema(() =>
   z.object({
@@ -19,6 +24,7 @@ const automationSchema = lazyZodSchema(() =>
   z.object({
     worktreeId: z.string().nullable(),
     terminalSessionId: z.string().nullable(),
+    providerSessionId: z.string().nullable().optional(),
     startedAt: z.number().nullable(),
     completedAt: z.number().nullable()
   })
@@ -30,17 +36,22 @@ type QueryStore<Scope, Range, Kind> = {
   getScanState(): unknown
   setEnabled(enabled: boolean): unknown
   refresh(force?: boolean): unknown
-  getSnapshot(scope: Scope, range: Range, limit?: number): unknown
+  getSnapshot(scope: Scope, range: Range, limit?: number): { summary: { range: Range } }
   getSummary(scope: Scope, range: Range): unknown
   getDaily(scope: Scope, range: Range): unknown
   getBreakdown(scope: Scope, range: Range, kind: Kind): unknown
   getRecentSessions(scope: Scope, range: Range, limit?: number): unknown
 }
 
-function registerUsageQueries<Scope extends string, Range extends string, Kind extends string>(
+function registerUsageQueries<
+  Scope extends string,
+  Range extends UsageCalendarRange,
+  Kind extends string
+>(
   handlers: Map<string, Handler>,
   prefix: UsageProviderKey,
-  store: QueryStore<Scope, Range, Kind>
+  store: QueryStore<Scope, Range, Kind>,
+  readTodaySpend?: () => Promise<ProviderApiSpend | null>
 ): void {
   const query =
     (fn: (scope: Scope, range: Range, limit?: number) => unknown): Handler =>
@@ -53,6 +64,9 @@ function registerUsageQueries<Scope extends string, Range extends string, Kind e
     await store.whenLoaded()
     return store.getScanState()
   })
+  if (readTodaySpend) {
+    handlers.set(`${prefix}:getApiSpend`, () => readTodaySpend())
+  }
   handlers.set(`${prefix}:setEnabled`, (raw) =>
     store.setEnabled(z.object({ enabled: z.boolean() }).parse(raw).enabled)
   )
@@ -63,7 +77,16 @@ function registerUsageQueries<Scope extends string, Range extends string, Kind e
     `${prefix}:getSnapshot`,
     query(async (scope, range, limit) => {
       await store.whenLoaded()
-      return store.getSnapshot(scope, range, limit)
+      // The caller may be a calendar day ahead of or behind this host.
+      const before = getUsageRangeCutoff(range)
+      const first = store.getSnapshot(scope, range, limit)
+      // Summary, daily rows and breakdowns must agree if this read crossed local midnight.
+      const rangeStartDay = getUsageRangeCutoff(range)
+      const snapshot = rangeStartDay === before ? first : store.getSnapshot(scope, range, limit)
+      return {
+        ...snapshot,
+        summary: { ...snapshot.summary, rangeStartDay }
+      }
     })
   )
   handlers.set(
@@ -94,9 +117,43 @@ export function createUsageService(host: UsageStoreHost) {
   }
   const all = Object.values(stores)
   const handlers = new Map<string, Handler>()
-  registerUsageQueries(handlers, 'claudeUsage', stores.claudeUsage)
-  registerUsageQueries(handlers, 'codexUsage', stores.codexUsage)
-  registerUsageQueries(handlers, 'openCodeUsage', stores.openCodeUsage)
+  registerUsageQueries(handlers, 'claudeUsage', stores.claudeUsage, async () => {
+    const t = await stores.claudeUsage.getTodayTotals()
+    return (
+      t && {
+        day: t.day,
+        costUsd: t.estimatedCostUsd,
+        partlyUnpriced: t.hasUnpricedModels && t.estimatedCostUsd !== null,
+        tokens: t.tokens,
+        pricesKnown: true
+      }
+    )
+  })
+  registerUsageQueries(handlers, 'codexUsage', stores.codexUsage, async () => {
+    const t = await stores.codexUsage.getTodayTotals()
+    return (
+      t && {
+        day: t.day,
+        costUsd: t.estimatedCostUsd,
+        partlyUnpriced: t.hasUnpricedModels && t.estimatedCostUsd !== null,
+        tokens: t.tokens,
+        pricesKnown: true
+      }
+    )
+  })
+  registerUsageQueries(handlers, 'openCodeUsage', stores.openCodeUsage, async () => {
+    const t = await stores.openCodeUsage.getTodayTotals()
+    // OpenCode records each message's cost; a model it can't price counts as $0, not unpriced.
+    return (
+      t && {
+        day: t.day,
+        costUsd: t.estimatedCostUsd,
+        partlyUnpriced: false,
+        tokens: t.tokens,
+        pricesKnown: true
+      }
+    )
+  })
   registerUsageQueries(handlers, 'museUsage', stores.museUsage)
   let accepting = true
   const active = new Set<Promise<unknown>>()

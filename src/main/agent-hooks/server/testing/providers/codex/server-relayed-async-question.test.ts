@@ -39,6 +39,37 @@ function relayedPane(root: Record<string, unknown> = {}) {
   return report
 }
 
+it('preserves a waiting child beyond the first 64 in a relayed roster', () => {
+  const server = new AgentHookServer()
+  const connection = 'wsl:Ubuntu'
+  server.beginRemoteRelaySession(connection)
+  server.ingestRemote(
+    {
+      paneKey: PANE,
+      source: 'codex',
+      payload: {
+        state: 'waiting',
+        agentType: 'codex',
+        prompt: 'Parallel task',
+        mainAgent: { state: 'working', stateStartedAt: 1 },
+        subagents: Array.from({ length: 65 }, (_, index) => ({
+          id: `child-${index}`,
+          state: index === 64 ? 'waiting' : 'working',
+          startedAt: index + 1
+        }))
+      }
+    },
+    connection
+  )
+
+  const [row] = server.getStatusSnapshotForPane(PANE)
+  expect(row.state).toBe('waiting')
+  expect(row.subagents).toHaveLength(65)
+  expect(row.subagents).toContainEqual(
+    expect.objectContaining({ id: 'child-64', state: 'waiting' })
+  )
+})
+
 it('relays an approval as waiting when a parallel call finishes behind a question', () => {
   const report = relayedPane()
   report({

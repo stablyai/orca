@@ -16,6 +16,11 @@ import type {
   ProviderRequestId
 } from '../../../shared/worktree/catalog/detected-worktree-provider-contract'
 import type { NestedWorktreeRemovalApproval } from '../../../shared/worktree/removal/nested-removal'
+import type {
+  ArchiveHookOverride,
+  ArchiveHookSkipped
+} from '../../../shared/worktree/removal/archive-hook-removal-gate'
+import type { WorktreeRemovalRefusedReply } from '../../../shared/worktree/removal/structured-session-teardown-refusal'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type {
   BranchAutoRenameAttemptEvent,
@@ -69,6 +74,8 @@ export type WorktreeApi = {
     ): Promise<HostQualifiedDetectedWorktreeResult | DetectedWorktreeListResult>
     (args: LegacyDetectedWorktreeRequest): Promise<DetectedWorktreeListResult>
   }
+  /** These local projects as last listed, without a scan; absent where the window has no main. */
+  listKnownLocal?: (args: { repoIds: string[] }) => Promise<DetectedWorktreeListResult[]>
   listKnownForExecutionHost?: (
     args: ListKnownWorktreesForExecutionHostArgs
   ) => Promise<HostQualifiedKnownWorktreeResult>
@@ -131,7 +138,8 @@ export type WorktreeApi = {
     // Waives a failed hook, unlike skipArchive; force does not imply this approval.
     allowFailedArchiveHook?: boolean
     snapshotPruneBatchId?: string
-  }) => Promise<RemoveWorktreeResult>
+    requireMissingCheckout?: boolean
+  }) => Promise<RemoveWorktreeResult | WorktreeRemovalRefusedReply>
   // Forget local metadata without remote Git/FS work, even when the SSH host is unavailable.
   forgetLocal: (args: {
     worktreeId: string
@@ -237,7 +245,14 @@ export type FolderWorkspacesApi = {
     folderWorkspaceId: string
     runHooks?: boolean
     allowFailedArchiveHook?: boolean
-  }) => Promise<boolean>
+  }) => Promise<
+    | boolean
+    | {
+        deleted: boolean
+        archiveHookOverride?: ArchiveHookOverride
+        archiveHookSkipped?: ArchiveHookSkipped
+      }
+  >
 }
 
 export type SparsePresetsApi = {

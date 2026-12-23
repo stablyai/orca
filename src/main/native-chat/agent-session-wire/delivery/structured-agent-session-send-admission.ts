@@ -1,3 +1,4 @@
+import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionSendResult } from '../../../../shared/agent-session/agent-session-wire'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
@@ -6,12 +7,18 @@ import {
   AGENT_MESSAGE_SOURCE
 } from '../../../../shared/agent-session/journal/agent-session-message-source'
 import { agentSessionSendBodyFingerprint } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import {
+  structuredAgentSessionSendDelivery,
+  structuredAgentSessionSendSwitchesAgent
+} from '../../../../shared/agent-session/requests/structured-agent-session-send-delivery'
 import { copyJournalCurrentWorkAuthority } from '../../agent-session-journal/journal-observer-read'
 import type {
   JournalContinuationLaunch,
   JournalSendAdmissionResult
 } from '../../agent-session-journal/journal-send-admission'
 import { captureHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
+import { hostStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-host-current-work'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import {
   type AgentSessionTurnContext,
@@ -19,18 +26,35 @@ import {
   agentSessionAdmissionWriteRefusal
 } from '../operations/structured-agent-session-turns'
 import { captureStructuredExecutionOptions } from '../options/structured-agent-session-execution-options'
+import { codexSteerNeedsNewTurn } from '../options/structured-agent-session-message-options'
+import { queuedCardTurnOptions } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import { filterSupportedSwitchOptions } from '../operations/structured-agent-session-provider-handoff'
+import { sessionProviderSwitchOwedWorkBlock } from '../operations/structured-agent-session-provider-switch-commit'
+import {
+  refuseUnsupportedTargetPick,
+  resolveAdmittedTargetSelection
+} from '../operations/structured-agent-session-target-selection'
+import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
+import {
+  compactionAdmissionBlocked,
+  type ConversationCommandAdmissionContext
+} from '../operations/structured-conversation-command-admission'
 
 export type StructuredSendAdmissionParams = {
   envelope: { clientOperationId: string; expectedRuntimeFence?: number | null }
   body: AgentJournalMessageItem
+  steerIntoTurnItemId?: string
   delivery?: 'queue-if-active'
   queuedImageCards?: boolean
   options?: Readonly<Record<string, string>>
   selection?: Readonly<Record<string, string>>
   optionsAgent?: StructuredAgentId
+  targetSelection?: StructuredAgentSessionTargetSelection
   userSend?: true
   personsMessage?: true
+  continuation?: true
   usageLimitContinuationOfTurnItemId?: string
+  failedTurnContinuationOfTurnItemId?: string
   usageLimitContinuation?: { turnItemId: string; resetsAt: number; resetFromSwitch: true }
   expectedContinuationLaunch?: JournalContinuationLaunch
   expectedEpoch?: string
@@ -38,8 +62,18 @@ export type StructuredSendAdmissionParams = {
   admitting?: () => void
 }
 
+export type StructuredSendHostParams = Pick<
+  StructuredSendAdmissionParams,
+  | 'steerIntoTurnItemId'
+  | 'expectedContinuationLaunch'
+  | 'expectedEpoch'
+  | 'admitting'
+  | 'failedTurnContinuationOfTurnItemId'
+>
+
 type SendContext = Pick<
   AgentSessionTurnContext,
+  | 'resolvedBy'
   | 'sessionId'
   | 'logger'
   | 'journal'
@@ -48,6 +82,7 @@ type SendContext = Pick<
   | 'agents'
   | 'agent'
   | 'persistedOptions'
+  | 'currentWork'
 >
 
 /** Capture only live host authority; the writer decides and persists queue or immediate admission. */
@@ -70,7 +105,32 @@ export async function admitStructuredAgentSessionSend(
   queueOnly = false
 ): Promise<TurnOutcome<AgentSessionSendResult> | null> {
   const record = context.deps.store.getRecord?.(ctx.sessionId)
-  const pendingSwitch = record?.pendingProviderSwitch
+  let { targetSelection, inheritedFromStaged } = resolveAdmittedTargetSelection(params, record)
+  if (
+    targetSelection &&
+    !(context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased())
+  ) {
+    ctx.logger.warn('dropping send target selection while provider switching is disabled', {
+      scope: 'send-target-selection',
+      sessionId: ctx.sessionId,
+      agent: targetSelection.agent
+    })
+    targetSelection = undefined
+  }
+  // Refused now, with a reason the composer words, rather than as a card that can never send.
+  // Staged targets inherited by non-composer wakes defer refusal to handover so failSwitch
+  // records the typed agentSwitchFailed card and clears the stale staged pick.
+  const switchesAgent = structuredAgentSessionSendSwitchesAgent(
+    targetSelection?.agent,
+    record?.provider
+  )
+  const pickRefusal =
+    switchesAgent && !inheritedFromStaged && record && targetSelection
+      ? refuseUnsupportedTargetPick(context.deps, record, targetSelection.agent)
+      : null
+  if (pickRefusal) {
+    return { ok: false as const, refusal: pickRefusal }
+  }
   const staleOptionsAgent = Boolean(
     params.optionsAgent && record && params.optionsAgent !== record.provider
   )
@@ -80,9 +140,19 @@ export async function admitStructuredAgentSessionSend(
     params.envelope.expectedRuntimeFence !== null &&
     params.envelope.expectedRuntimeFence < record.providerSwitchedAtFence
   )
-  // Never bake the outgoing harness's model/effort onto a send composed for a previous or pending harness.
+  // The card keeps the options it was composed with, as before picks, so turning switching off
+  // runs it unchanged. A pick carries its own, kept for its agent; empty means none of the outgoing.
+  if (targetSelection && (targetSelection.options || targetSelection.agent !== record?.provider)) {
+    targetSelection = {
+      ...targetSelection,
+      options:
+        filterSupportedSwitchOptions(ctx.agents, targetSelection.agent, targetSelection.options) ??
+        {}
+    }
+  }
+  // Never bake the outgoing harness's model/effort onto a send composed for a previous harness.
   const captured =
-    pendingSwitch || staleOptionsAgent || staleSwitchFence
+    staleOptionsAgent || staleSwitchFence
       ? { options: undefined }
       : captureStructuredExecutionOptions(ctx, params.options, params.selection)
   if ('refusal' in captured) {
@@ -94,6 +164,43 @@ export async function admitStructuredAgentSessionSend(
     : params.body.from
       ? AGENT_MESSAGE_SOURCE
       : undefined
+  // A senderless host opener means Continue in a room. A room post or Send again starts new work.
+  const roomOpener =
+    !source &&
+    isBotGroupMemberSession(ctx.sessionId) &&
+    (ctx.resolvedBy.startsWith('bot-group:') || ctx.resolvedBy.startsWith('bot-chat:'))
+  const session = switchesAgent && !queueOnly ? context.sessions.get(ctx.sessionId) : undefined
+  // Queue a cross-agent send when persistent owed work would park handover past turn end.
+  const switchOwesWork =
+    switchesAgent && !queueOnly && record
+      ? session
+        ? (await sessionProviderSwitchOwedWorkBlock(context, ctx.sessionId, session)) !== null
+        : context.deps.hasOpenDispatch?.(record) === true
+      : false
+  // Never steer a message meant for a newly selected harness into the old harness's running turn.
+  const requested = structuredAgentSessionSendDelivery({
+    requested: params.delivery,
+    targetAgent: targetSelection?.agent,
+    currentAgent: record?.provider
+  })
+  const host = { store: context.deps.store, sessions: context.sessions }
+  // The drain judges this card by its turn options: a same-agent pick's own win over the captured ones.
+  const deliveryMode =
+    requested === 'steer' &&
+    record?.provider === 'codex' &&
+    (await codexSteerNeedsNewTurn(
+      record,
+      queuedCardTurnOptions(
+        { options: captured.options, optionsAgent: record.provider, targetSelection },
+        true,
+        record
+      ),
+      context.sessions.get(ctx.sessionId)?.child,
+      () => hostStructuredAgentSessionCurrentWork(host, ctx.sessionId),
+      context.deps.adapter
+    ))
+      ? 'queue'
+      : requested
   let refused: { error: unknown } | undefined
   try {
     const commit = await ctx.journal.write(
@@ -105,21 +212,28 @@ export async function admitStructuredAgentSessionSend(
           payloadFingerprint: agentSessionSendBodyFingerprint(ctx.sessionId, params.body),
           fence: ctx.fence,
           handoverRecorded: true,
-          origin: params.userSend ? 'client' : 'host',
+          origin: params.userSend ? 'client' : roomOpener ? undefined : 'host',
           ...(params.usageLimitContinuation
             ? { usageLimitContinuation: params.usageLimitContinuation }
             : {}),
           ...(source ? { source } : {}),
-          options: captured.options
+          options: captured.options,
+          ...(targetSelection ? { targetSelection } : {})
         },
         fromPerson,
         fromAgent: !fromPerson && params.body.from !== undefined,
-        // Never steer a message meant for a newly selected harness into the old harness's running turn.
-        deliveryMode: pendingSwitch || params.delivery === 'queue-if-active' ? 'queue' : 'steer',
+        deliveryMode,
+        ...(params.steerIntoTurnItemId ? { steerIntoTurnItemId: params.steerIntoTurnItemId } : {}),
+        ...(switchOwesWork ? { owesWork: true as const } : {}),
         ...(queueOnly ? { queueOnly: true } : {}),
         ...(params.usageLimitContinuationOfTurnItemId !== undefined
           ? { continuationOfTurnItemId: params.usageLimitContinuationOfTurnItemId }
-          : {}),
+          : params.failedTurnContinuationOfTurnItemId !== undefined
+            ? {
+                continuationOfTurnItemId: params.failedTurnContinuationOfTurnItemId,
+                continuationMode: 'failed-turn' as const
+              }
+            : {}),
         ...(params.expectedContinuationLaunch
           ? { expectedContinuationLaunch: params.expectedContinuationLaunch }
           : {}),
@@ -135,11 +249,7 @@ export async function admitStructuredAgentSessionSend(
         return {
           facts: {
             send: copyJournalCurrentWorkAuthority(
-              captureHostStructuredAgentSessionWork(
-                { store: context.deps.store, sessions: context.sessions },
-                ctx.sessionId,
-                ctx.journal
-              )
+              captureHostStructuredAgentSessionWork(host, ctx.sessionId, ctx.journal)
             )
           },
           custody: (sender) =>
@@ -178,4 +288,19 @@ export function maybeQueueStructuredAgentSessionSend(
   params: StructuredSendAdmissionParams
 ) {
   return admitStructuredAgentSessionSend(context, ctx, params, true)
+}
+
+/** A command runs now only past the composer's command gate; behind work it queues as a card. */
+export async function admitStructuredAgentSessionCommandSend(
+  context: StructuredAgentSessionMutationContext,
+  ctx: SendContext & ConversationCommandAdmissionContext,
+  params: StructuredSendAdmissionParams
+): Promise<TurnOutcome<AgentSessionSendResult>> {
+  const queued = await maybeQueueStructuredAgentSessionSend(context, ctx, params)
+  if (queued) {
+    return queued
+  }
+  const record = context.deps.store.getRecord(ctx.sessionId)
+  const refusal = record && (await compactionAdmissionBlocked(context, ctx, record))
+  return refusal ? { ok: false, refusal } : admitStructuredAgentSessionSend(context, ctx, params)
 }

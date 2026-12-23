@@ -18,6 +18,7 @@ import { prepareLocalWorktreeRootForRepo } from '../../workspaces/creation/workt
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { runtimeRepoIsRegistrationCandidate } from '../workspaces/catalog/runtime-worktree-selection'
 import { findExtraFolderWorkspaceIds } from '../../workspaces/catalog/folder-workspace-meta-presence'
+import { withoutWin32Namespace } from './win32-namespaced-project-path'
 
 import {
   RepositoryCloneOperations,
@@ -107,7 +108,7 @@ export class RuntimeRepositoryCloneController {
       throw new Error('runtime_unavailable')
     }
     const trimmedUrl = url.trim()
-    const trimmedDestination = destination.trim()
+    const trimmedDestination = withoutWin32Namespace(destination.trim())
     if (!trimmedDestination) {
       throw new Error('Clone destination is required')
     }
@@ -159,7 +160,6 @@ export class RuntimeRepositoryCloneController {
         claimStagedCloneTarget,
         cleanupFailedCloneTargetWithTreeProof,
         cloneTargetExists,
-        pruneStaleStagedCloneTargets,
         publishOrPreserveStagedCloneTarget
       },
       { reuseSavedCloneTarget },
@@ -189,7 +189,6 @@ export class RuntimeRepositoryCloneController {
     }
 
     await ensureCloneDestination(trimmedDestination)
-    void pruneStaleStagedCloneTargets(trimmedDestination)
     cancellation?.signal.throwIfAborted()
     const targetExists = await cloneTargetExists(clonePath)
     if (targetExists && cancellation) {
@@ -236,7 +235,6 @@ export class RuntimeRepositoryCloneController {
       await cleanupFailedCloneTargetWithTreeProof({
         gitTargetPath,
         claimedTarget,
-        staged,
         cancelRequested,
         treeTermination,
         waitForTreeTermination: waitForCloneChildTermination,

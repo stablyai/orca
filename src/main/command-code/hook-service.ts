@@ -7,6 +7,7 @@ import type {
 } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
 import {
   buildManagedCommandHook,
+  type HooksConfig,
   type HookDefinition
 } from '../agent-hooks/installation/configuration/hook-config-schema'
 import {
@@ -15,11 +16,14 @@ import {
 } from '../agent-hooks/installation/commands/managed-hook-command-matching'
 import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
 import {
-  readHooksJson,
+  hooksJsonErrorStatus,
   readHooksJsonWithRaw
 } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
-import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
+import {
+  withoutManagedHooks,
+  writeHooksJson
+} from '../agent-hooks/installation/configuration/hooks-json-write'
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
 import { wrapWindowsBatchHookCommand } from '../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
 import { refreshManagedScriptIfPresent } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
@@ -64,11 +68,7 @@ function getPosixManagedCommand(scriptPath: string): string {
   return wrapPosixHookCommand(scriptPath)
 }
 
-function buildInstalledConfig(
-  config: NonNullable<ReturnType<typeof readHooksJson>>,
-  command: string,
-  scriptFileName: string
-): void {
+function buildInstalledConfig(config: HooksConfig, command: string, scriptFileName: string): void {
   const nextHooks = { ...config.hooks }
   const isManagedCommand = createManagedCommandMatcher(scriptFileName)
   const managedEvents = new Set<string>(COMMAND_CODE_EVENTS.map((event) => event.eventName))
@@ -99,6 +99,8 @@ function buildInstalledConfig(
   config.hooks = nextHooks
 }
 
+const PARSE_ERROR_DETAIL = 'Could not parse Command Code settings.json'
+
 export class CommandCodeHookService {
   async refreshManagedScripts(): Promise<void> {
     await refreshManagedScriptIfPresent(getManagedScriptPath(), buildCommandCodeManagedScript())
@@ -107,15 +109,9 @@ export class CommandCodeHookService {
   getStatus(): AgentHookInstallStatus {
     const configPath = getConfigPath()
     const scriptPath = getManagedScriptPath()
-    const config = readHooksJson(configPath)
+    const { config, unparsable } = readHooksJsonWithRaw(configPath)
     if (!config) {
-      return {
-        agent: 'command-code',
-        state: 'error',
-        configPath,
-        managedHooksPresent: false,
-        detail: 'Could not parse Command Code settings.json'
-      }
+      return hooksJsonErrorStatus('command-code', configPath, PARSE_ERROR_DETAIL, unparsable)
     }
 
     const command = getManagedCommand(scriptPath)
@@ -154,16 +150,9 @@ export class CommandCodeHookService {
   install(): AgentHookInstallStatus {
     const configPath = getConfigPath()
     const scriptPath = getManagedScriptPath()
-    const { config, failureKind } = readHooksJsonWithRaw(configPath)
+    const { config, unparsable } = readHooksJsonWithRaw(configPath)
     if (!config) {
-      return {
-        agent: 'command-code',
-        state: 'error',
-        configPath,
-        managedHooksPresent: false,
-        failureKind,
-        detail: 'Could not parse Command Code settings.json'
-      }
+      return hooksJsonErrorStatus('command-code', configPath, PARSE_ERROR_DETAIL, unparsable)
     }
 
     buildInstalledConfig(config, getManagedCommand(scriptPath), getManagedScriptFileName())
@@ -212,33 +201,19 @@ export class CommandCodeHookService {
 
   remove(): AgentHookInstallStatus {
     const configPath = getConfigPath()
-    const config = readHooksJson(configPath)
+    const { config, raw, unparsable } = readHooksJsonWithRaw(configPath)
     if (!config) {
-      return {
-        agent: 'command-code',
-        state: 'error',
-        configPath,
-        managedHooksPresent: false,
-        detail: 'Could not parse Command Code settings.json'
-      }
+      return hooksJsonErrorStatus('command-code', configPath, PARSE_ERROR_DETAIL, unparsable)
     }
 
-    const nextHooks = { ...config.hooks }
-    const isManagedCommand = createManagedCommandMatcher(getManagedScriptFileName())
-    for (const [eventName, definitions] of Object.entries(nextHooks)) {
-      if (!Array.isArray(definitions)) {
-        continue
-      }
-      const cleaned = removeManagedCommands(definitions, isManagedCommand)
-      if (cleaned.length === 0) {
-        delete nextHooks[eventName]
-      } else {
-        nextHooks[eventName] = cleaned
-      }
+    const next = withoutManagedHooks(
+      config,
+      raw,
+      createManagedCommandMatcher(getManagedScriptFileName())
+    )
+    if (next) {
+      writeHooksJson(configPath, next)
     }
-
-    config.hooks = nextHooks
-    writeHooksJson(configPath, config)
     return this.getStatus()
   }
 }

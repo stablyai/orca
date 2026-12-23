@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
 /**
@@ -10,6 +10,14 @@ export const RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY = 'rpc.staged-reply.v1' 
 export const RUNTIME_RPC_REPLY_STAGED_CODE = 'reply_staged'
 export const RUNTIME_RPC_REPLY_TOO_LARGE_CODE = 'reply_too_large'
 export const RUNTIME_RPC_READ_STAGED_REPLY_METHOD = 'rpc.readStagedReply'
+
+/**
+ * Runs the request it wraps and, when the reply is larger than one frame, answers `reply_in_parts`
+ * to the caller itself. A phone's page asks this way: its app would join a `reply_staged` reply
+ * and then cannot hand a joined reply above its own fixed limit on to the page.
+ */
+export const RUNTIME_RPC_CALL_IN_PARTS_METHOD = 'rpc.callInParts'
+export const RUNTIME_RPC_REPLY_IN_PARTS_CODE = 'reply_in_parts'
 
 // Same per-result cap as a This-device page's staged automation result.
 export const RUNTIME_RPC_MAX_STAGED_REPLY_BYTES = 64 * 1024 * 1024
@@ -31,6 +39,13 @@ export const RuntimeRpcStagedReplyHandleSchema = lazyZodSchema(() =>
   })
 )
 export type RuntimeRpcStagedReplyHandle = z.infer<typeof RuntimeRpcStagedReplyHandleSchema>
+
+export const RuntimeRpcCallInPartsParamsSchema = lazyZodSchema(() =>
+  z.object({
+    method: z.string().min(1),
+    params: z.unknown().optional()
+  })
+)
 
 export const RuntimeRpcReadStagedReplyParamsSchema = lazyZodSchema(() =>
   z.object({

@@ -9,9 +9,11 @@ import React from 'react'
 import type { AutomationsPageController } from './use-automations-page-controller'
 import { AutomationsListPanel } from './listing/AutomationsListPanel'
 import { AutomationsPageSkeleton } from './AutomationsPageSkeleton'
+import { preloadAutomationsEditorDialog } from './LazyAutomationsPageEditorDialog'
 import { nextAutomationListSort } from './listing/automation-list-view'
 import { ExternalAutomationUncheckedHostsLine } from './external/ExternalAutomationUncheckedHostsLine'
 import { externalAutomationScopeKey } from './external/external-automation-scope-keys'
+import { AUTOMATIONS_FLUSH_BAND_CLASS } from './use-automations-list-chrome'
 
 export function AutomationsPageListPanel({
   loadingList,
@@ -84,6 +86,7 @@ export function AutomationsPageListPanel({
       <RailPageHeader
         title={title}
         count={count}
+        className={AUTOMATIONS_FLUSH_BAND_CLASS}
         actions={
           loadingList ? undefined : (
             <>
@@ -102,6 +105,8 @@ export function AutomationsPageListPanel({
                 icon={<Plus className="size-3.5" />}
                 label={newAutomationLabel}
                 aria-label={newAutomationLabel}
+                onPointerEnter={preloadAutomationsEditorDialog}
+                onFocus={preloadAutomationsEditorDialog}
                 onClick={() => editorActions.openCreateDialog()}
                 disabled={!destination.canCreateAutomation}
                 data-contextual-tour-target="automations-create"
@@ -168,7 +173,11 @@ export function AutomationsPageListPanel({
           runtimeStatusByEnvironmentId={runtimeStatusByEnvironmentId}
           hostTargetFor={destination.automationHostTargetFor}
           hostLabelById={presentation.hostLabelById}
-          isActionEnabled={destination.isAutomationRowActionEnabled}
+          isActionEnabled={(row, action) =>
+            destination.isAutomationRowActionEnabled(row, action) &&
+            // Why: the list has no run history, so the host's acknowledgement releases its menus.
+            (action !== 'run' || local.runNowPending[row.key]?.acknowledgedAt !== null)
+          }
           needsMigration={(row) => !!destination.rowRecoveryHost(row.key)?.servedBy}
           externalActionKey={externalActionKey}
           selectAutomationRow={list.selectAutomationRow}

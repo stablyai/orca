@@ -2,18 +2,20 @@ import { useEffect, useState } from 'react'
 import type { JSX, ReactNode } from 'react'
 import { Loader2, Plus } from 'lucide-react'
 import { toast } from 'sonner'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '@/components/ui/button'
 import { ClaudeIcon, OpenAIIcon } from '@/components/status-bar/accounts/provider-icons'
 import { cn } from '@/lib/class-names'
 import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { useMountedRef } from '@/hooks/useMountedRef'
+import { getClaudeOnboardingSignInErrorDescription } from '@/lib/provider-accounts/provider-account-action-errors'
 import type {
   ClaudeRateLimitAccountsState,
   CodexRateLimitAccountsState
 } from '../../../../../shared/agent-accounts/managed-account-types'
 import { getFeatureWallUsageProviderConnection } from '../completion/feature-wall-usage-tracking'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 type ConnectAction = 'idle' | 'adding'
 
@@ -95,9 +97,9 @@ export function UsageAccountsCard(props: {
 }): JSX.Element {
   const t = useTranslate()
   const { onAccountStateChange } = props
-  const fetchSettings = useAppStore((s) => s.fetchSettings)
-  const rateLimits = useAppStore((s) => s.rateLimits)
-  const fetchRateLimits = useAppStore((s) => s.fetchRateLimits)
+  const fetchSettings = appStoreActions.fetchSettings
+  const rateLimits = useAppStoreKey('rateLimits')
+  const fetchRateLimits = appStoreActions.fetchRateLimits
   const mountedRef = useMountedRef()
 
   const [claudeAccounts, setClaudeAccounts] = useState<ClaudeRateLimitAccountsState>()
@@ -179,7 +181,7 @@ export function UsageAccountsCard(props: {
             'Claude sign-in failed.'
           ),
           {
-            description: readIpcErrorMessage(error)
+            description: getClaudeOnboardingSignInErrorDescription(error)
           }
         )
       }

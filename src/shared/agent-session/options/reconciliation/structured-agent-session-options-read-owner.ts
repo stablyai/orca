@@ -209,7 +209,9 @@ export function createStructuredAgentSessionOptionsReadOwner(
           fallbackModel: undefined,
           sessionNeverStarted: undefined,
           catalogNamesConfiguredModel: undefined,
-          ...(current.acceptedInputSources ? { acceptedInputSources: {} } : {})
+          ...(current.acceptedInputSources
+            ? { acceptedInputSources: {}, acceptedInputsStale: true as const }
+            : {})
         }
       }
     },

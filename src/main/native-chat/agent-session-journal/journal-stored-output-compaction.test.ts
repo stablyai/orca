@@ -771,8 +771,12 @@ it('compacts wire_version=-1 rows in both the bounded writer pass and the oversi
   const boundedBefore = readRow(db, boundedTool.itemId)
   const oversizedBefore = readRow(db, oversizedTool.itemId)
 
-  // First slice handles bounded row and hands off oversized wire_version=-1 row to the reader.
-  const first = runJournalTransaction(db, () => compactJournalStoredOutputPage(db, true))
+  // Writer slices handle the bounded row and hand off the oversized wire_version=-1 row to the reader;
+  // a slow runner can spend the 5 ms slice on the bounded row, so the handoff may come a slice later.
+  let first = runJournalTransaction(db, () => compactJournalStoredOutputPage(db, true))
+  for (let slice = 0; first.oversizedRowId === undefined && first.more && slice < 10; slice++) {
+    first = runJournalTransaction(db, () => compactJournalStoredOutputPage(db, true))
+  }
   const oversizedRowId = Number(
     db.prepare('SELECT rowid FROM journal_items WHERE item_id=?').get('v-neg1-oversized')!.rowid
   )

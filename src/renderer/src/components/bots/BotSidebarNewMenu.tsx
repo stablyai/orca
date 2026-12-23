@@ -1,42 +1,47 @@
 import React from 'react'
-import { Bot as BotIcon, Download, LayoutTemplate, Link2, Plus, Users } from 'lucide-react'
+import { Download, FolderPlus, LayoutTemplate, Link2, Plus, Users } from 'lucide-react'
+import { BotFaceIcon } from '@/components/icons/BotFaceIcon'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { MenuItemBlockedReason } from '@/components/ui/menu-item-blocked-reason'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { openBotShareLink } from './sharing/bot-share-receive-open'
 import { openBotTemplates } from './templates/bot-templates-open'
 
-// The + menu's rows only: 28px tall (a 20px line in the item's own 4px padding), roomier than other menus.
-const BOT_MENU_ROW = 'flex min-h-5 items-center gap-2'
-
 export function BotSidebarNewMenu({
   open,
   onOpenChange,
   canCreateGroup,
+  hideNewGroupWhenUnavailable = false,
   onNewBot,
   onImport,
-  onNewGroup
+  onNewGroup,
+  onNewFolder
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   canCreateGroup: boolean
+  hideNewGroupWhenUnavailable?: boolean
   onNewBot: () => void
   onImport: () => void
   onNewGroup: () => void
+  onNewFolder?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const newBotLabel = t('bots.section.newBot', 'New bot')
-  const newLabel = t('bots.section.new', 'New bot or group')
+  const groupLabel = onNewFolder
+    ? t('bots.folders.newChat', 'New group chat')
+    : t('bots.groups.newGroup', 'New group')
+  const newLabel = onNewFolder
+    ? t('bots.folders.createMenu', 'New bot, group chat or folder')
+    : t('bots.section.new', 'New bot or group')
   return (
     <DropdownMenu open={open} onOpenChange={onOpenChange}>
       <Tooltip>
@@ -46,7 +51,8 @@ export function BotSidebarNewMenu({
               type="button"
               variant="ghost"
               size="icon-xs"
-              className="shrink-0"
+              className="shrink-0 @max-[11rem]/bots-sidebar:-mr-1"
+              data-bot-new-menu=""
               aria-label={newLabel}
             >
               <Plus className="size-3" />
@@ -58,59 +64,45 @@ export function BotSidebarNewMenu({
         </TooltipContent>
       </Tooltip>
       <DropdownMenuContent side="bottom" align="start" sideOffset={6}>
-        {/* New bot opens its dialog on click or Enter; hover or › shows the other ways to add one. */}
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger
-            onClick={(event) => {
-              event.preventDefault()
-              onNewBot()
-            }}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' || event.key === ' ') {
-                event.preventDefault()
-                onNewBot()
-              }
-            }}
-          >
-            <span className={BOT_MENU_ROW}>
-              <BotIcon className="size-3.5" />
-              {newBotLabel}
-            </span>
-          </DropdownMenuSubTrigger>
-          <DropdownMenuSubContent>
-            <DropdownMenuItem onSelect={onNewBot}>
-              <span className={BOT_MENU_ROW}>
-                <Plus className="size-3.5" />
-                {t('bots.section.startFromScratch', 'Start from scratch')}
-              </span>
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={() => openBotTemplates()}>
-              <span className={BOT_MENU_ROW}>
-                <LayoutTemplate className="size-3.5" />
-                {t('bots.templates.browse', 'Browse templates')}
-              </span>
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => openBotShareLink(null)}>
-              <span className={BOT_MENU_ROW}>
-                <Link2 className="size-3.5" />
-                {t('bots.share.receive.fromLinkMenu', 'From a link…')}
-              </span>
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={onImport}>
-              <span className={BOT_MENU_ROW}>
-                <Download className="size-3.5" />
-                {t('bots.import.menu', 'Import from another app…')}
-              </span>
-            </DropdownMenuItem>
-          </DropdownMenuSubContent>
-        </DropdownMenuSub>
-        {/* A group needs two bots to talk to each other. */}
-        <DropdownMenuItem disabled={!canCreateGroup} onSelect={onNewGroup}>
-          <span className={BOT_MENU_ROW}>
-            <Users className="size-3.5" />
-            {t('bots.groups.newGroup', 'New group')}
-          </span>
+        <DropdownMenuItem onSelect={onNewBot}>
+          <BotFaceIcon />
+          {newBotLabel}
+        </DropdownMenuItem>
+        {hideNewGroupWhenUnavailable && !canCreateGroup ? null : (
+          <MenuItemBlockedReason
+            reason={
+              canCreateGroup
+                ? null
+                : t('bots.groups.needsTwoBots', 'A group needs at least two bots.')
+            }
+            label={groupLabel}
+            side="right"
+            render={(blocked) => (
+              <DropdownMenuItem {...blocked} onSelect={onNewGroup}>
+                <Users />
+                {groupLabel}
+              </DropdownMenuItem>
+            )}
+          />
+        )}
+        {onNewFolder && (
+          <DropdownMenuItem onSelect={onNewFolder}>
+            <FolderPlus />
+            {t('bots.folders.new', 'New folder')}
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={() => openBotTemplates()}>
+          <LayoutTemplate />
+          {t('bots.templates.browse', 'Browse templates')}
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => openBotShareLink(null)}>
+          <Link2 />
+          {t('bots.share.receive.fromLinkMenu', 'From a link…')}
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={onImport}>
+          <Download />
+          {t('bots.import.menu', 'Import from another app…')}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

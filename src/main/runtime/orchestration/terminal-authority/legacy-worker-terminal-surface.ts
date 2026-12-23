@@ -1,4 +1,4 @@
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type {
   RuntimeTerminalOrphanAdoptionRequest,
@@ -14,13 +14,14 @@ import type {
 } from './structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 import { getLatestPtyTitle } from '../../workspaces/process-listing/runtime-worktree-status-projection'
 import { worktreeIdsEqual } from '../../../../shared/worktree/id'
-import { forgetPtySurface } from '../../terminal/surface/pty-recorded-surface-topology'
 import { OrcaRuntimeWithRestoredTerminalPlacement } from '../../workspaces/persisted-surfaces/restored-terminal-placement'
 
 export abstract class LegacyWorkerTerminalSurface extends OrcaRuntimeWithRestoredTerminalPlacement {
   protected abstract rebuildLeafPtyIndex(): void
 
-  protected abstract getWorkspaceSessionHostIdForWorktree(worktreeId: string): ExecutionHostId
+  protected abstract getWorkspaceSessionHostIdForWorktree(
+    worktreeId: string
+  ): WorkspaceSessionPartitionId
 
   protected abstract getTerminalTopologyRevision(worktreeId: string): number
 
@@ -31,7 +32,8 @@ export abstract class LegacyWorkerTerminalSurface extends OrcaRuntimeWithRestore
   protected abstract adoptTerminalOrphansFromInventoryUnderMutation(
     request: RuntimeTerminalOrphanAdoptionRequest,
     workspace: TerminalWorkspaceLaunchScope,
-    inventory: PtyControllerInventory
+    inventory: PtyControllerInventory,
+    claimant?: 'client' | 'host'
   ): Promise<RuntimeTerminalOrphanAdoptionResult>
 
   protected rollbackLegacyWorkerTerminalSurface(
@@ -53,7 +55,6 @@ export abstract class LegacyWorkerTerminalSurface extends OrcaRuntimeWithRestore
 
     const leafKey = this.getLeafKey(candidate.tabId, candidate.leafId)
     const leaf = this.leaves.get(leafKey)
-    const pty = this.ptysById.get(candidate.ptyId)
     if (
       leaf?.ptyId === candidate.ptyId &&
       worktreeIdsEqual(leaf.worktreeId, candidate.worktreeId)
@@ -74,9 +75,6 @@ export abstract class LegacyWorkerTerminalSurface extends OrcaRuntimeWithRestore
       if (![...this.leaves.values()].some((entry) => entry.tabId === candidate.tabId)) {
         this.terminalIdentity.removeTab(candidate.tabId)
       }
-    }
-    if (pty && this.paneOfPty(pty).tabId === candidate.tabId) {
-      forgetPtySurface(this.terminalIdentity, pty)
     }
     // Why: an exit this run never saw leaves the pane's restored hook row holding the conversation;
     // a newer terminal already in the pane owns that row.

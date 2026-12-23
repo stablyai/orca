@@ -8,6 +8,7 @@ import {
   type HookDefinition
 } from '../agent-hooks/installation/configuration/hook-config-schema'
 import {
+  hasNonEmptySiblingArgs,
   hookDefinitionHasManagedCommand,
   removeManagedCommands
 } from '../agent-hooks/installation/commands/managed-hook-command-matching'
@@ -15,10 +16,13 @@ import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/
 import {
   isPlainObject,
   parseHooksJsonText,
-  readHooksJson,
+  hooksJsonErrorStatus,
   readHooksJsonWithRaw
 } from '../agent-hooks/installation/configuration/hooks-json-read'
-import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
+import {
+  withoutManagedHooks,
+  writeHooksJson
+} from '../agent-hooks/installation/configuration/hooks-json-write'
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
 import {
   refreshManagedScriptIfPresent,
@@ -34,7 +38,7 @@ import { CURSOR_EVENTS, type CursorEvent } from './hook-events'
 import {
   getManagedCommand,
   getManagedScript,
-  getPosixManagedCommand,
+  getPosixShellManagedCommand,
   getWindowsPromptWrapperScript,
   getWindowsPromptWrapperScriptPath,
   hasStaleManagedCursorCommand,
@@ -53,6 +57,9 @@ function getManagedScriptFileName(): string {
 function getManagedScriptPath(): string {
   return getSharedManagedScriptPath(getManagedScriptFileName())
 }
+
+// Managed hooks on events outside this set are retired; strip them so upgrades stop invoking them.
+const MANAGED_CURSOR_EVENTS: ReadonlySet<string> = new Set(CURSOR_EVENTS)
 
 type ManagedEntryScan = { events: CursorEvent[]; outdated: boolean }
 
@@ -88,15 +95,7 @@ async function scanManagedEntries(
   return scan
 }
 
-function parseErrorStatus(configPath: string, detail: string): AgentHookInstallStatus {
-  return {
-    agent: 'cursor',
-    state: 'error',
-    configPath,
-    managedHooksPresent: false,
-    detail
-  }
-}
+const PARSE_ERROR_DETAIL = 'Could not parse Cursor hooks.json'
 
 export class CursorHookService {
   async refreshManagedScripts(): Promise<void> {
@@ -118,9 +117,9 @@ export class CursorHookService {
   getStatus(): AgentHookInstallStatus {
     const configPath = getConfigPath()
     const scriptPath = getManagedScriptPath()
-    const config = readHooksJson(configPath)
+    const { config, unparsable } = readHooksJsonWithRaw(configPath)
     if (!config) {
-      return parseErrorStatus(configPath, 'Could not parse Cursor hooks.json')
+      return hooksJsonErrorStatus('cursor', configPath, PARSE_ERROR_DETAIL, unparsable)
     }
 
     const expectedByEvent = new Map<string, string>(
@@ -134,9 +133,12 @@ export class CursorHookService {
       const hasCommand = definitions.some(
         (definition) =>
           isPlainObject(definition) &&
-          (definition.command === command ||
+          ((!hasNonEmptySiblingArgs(definition) && definition.command === command) ||
             (Array.isArray(definition.hooks) &&
-              definition.hooks.some((hook) => isPlainObject(hook) && hook.command === command)))
+              definition.hooks.some(
+                (hook) =>
+                  isPlainObject(hook) && !hasNonEmptySiblingArgs(hook) && hook.command === command
+              )))
       )
       if (hasCommand) {
         presentCount += 1
@@ -171,15 +173,13 @@ export class CursorHookService {
   ): AgentHookInstallStatus {
     const configPath = getConfigPath()
     const scriptPath = getManagedScriptPath()
-    const { config, failureKind } = readHooksJsonWithRaw(configPath)
+    const { config, unparsable } = readHooksJsonWithRaw(configPath)
     if (!config) {
-      return { ...parseErrorStatus(configPath, 'Could not parse Cursor hooks.json'), failureKind }
+      return hooksJsonErrorStatus('cursor', configPath, PARSE_ERROR_DETAIL, unparsable)
     }
 
     const nextHooks = { ...config.hooks }
-    const managedEvents = new Set<string>(CURSOR_EVENTS)
-    // Remove managed hooks from retired events so upgrades stop invoking them.
-    const strippedRetired = stripManagedCursorHookEntries(nextHooks, managedEvents)
+    const strippedRetired = stripManagedCursorHookEntries(nextHooks, MANAGED_CURSOR_EVENTS)
     let wroteEvent = false
 
     for (const eventName of events) {
@@ -233,13 +233,18 @@ export class CursorHookService {
     try {
       const config = await readHooksJsonRemote(sftp, remoteConfigPath)
       if (!config) {
-        return parseErrorStatus(remoteConfigPath, 'Could not parse remote Cursor hooks.json')
+        return hooksJsonErrorStatus(
+          'cursor',
+          remoteConfigPath,
+          'Could not parse remote Cursor hooks.json'
+        )
       }
 
       const nextHooks = { ...config.hooks }
+      stripManagedCursorHookEntries(nextHooks, MANAGED_CURSOR_EVENTS)
 
       for (const eventName of CURSOR_EVENTS) {
-        const command = getPosixManagedCommand(remoteScriptPath, eventName)
+        const command = getPosixShellManagedCommand(remoteScriptPath, eventName)
         const current = Array.isArray(nextHooks[eventName]) ? nextHooks[eventName] : []
         // Remove both schema shapes so repeated installs converge on one entry.
         const cleaned = removeManagedCommands(current, isCursorManagedCommand)
@@ -264,21 +269,25 @@ export class CursorHookService {
         detail: null
       }
     } catch (err) {
-      return parseErrorStatus(remoteConfigPath, err instanceof Error ? err.message : String(err))
+      return hooksJsonErrorStatus(
+        'cursor',
+        remoteConfigPath,
+        err instanceof Error ? err.message : String(err)
+      )
     }
   }
 
   remove(): AgentHookInstallStatus {
     const configPath = getConfigPath()
-    const config = readHooksJson(configPath)
+    const { config, raw, unparsable } = readHooksJsonWithRaw(configPath)
     if (!config) {
-      return parseErrorStatus(configPath, 'Could not parse Cursor hooks.json')
+      return hooksJsonErrorStatus('cursor', configPath, PARSE_ERROR_DETAIL, unparsable)
     }
 
-    const nextHooks = { ...config.hooks }
-    stripManagedCursorHookEntries(nextHooks)
-    const nextConfig = { ...config, hooks: nextHooks }
-    writeHooksJson(configPath, nextConfig)
+    const next = withoutManagedHooks(config, raw, isCursorManagedCommand)
+    if (next) {
+      writeHooksJson(configPath, next)
+    }
     return this.getStatus()
   }
 }

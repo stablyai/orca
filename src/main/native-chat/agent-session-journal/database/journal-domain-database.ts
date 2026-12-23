@@ -25,6 +25,7 @@ import {
 } from './journal-legacy-reconcile'
 import { JOURNAL_LEGACY_SOURCE_RECEIPT } from './journal-legacy-source-receipt'
 import { captureJournalLegacySourceReceipt } from './journal-legacy-source-capture'
+import { JournalSqlWriteVolumeDatabase } from './journal-sql-write-volume-database'
 
 /** Run once on the writer worker, before opening its steady-state writable connection. */
 export async function initializeJournalDomainDatabase(stateDirectory: string): Promise<string> {
@@ -54,17 +55,7 @@ export async function initializeJournalDomainDatabase(stateDirectory: string): P
           source.close()
         }
       }
-      const meta = db.prepare(
-        'INSERT OR REPLACE INTO agent_session_store_meta (key, value) VALUES (?, ?)'
-      )
-      meta.run(JOURNAL_LEGACY_SOURCE_RECEIPT, JSON.stringify(sourceReceipt))
-      meta.run(JOURNAL_LEGACY_REVISIONS_KEPT, '1')
-      // An unknown version is no later than any, and waits for a launch that knows its own.
-      meta.run(JOURNAL_LEGACY_CONVERTED_BY, journalRunningOrcaVersion() ?? 'unknown')
-      const checkpoint = db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get()
-      if (checkpoint?.busy !== 0 || checkpoint.log !== checkpoint.checkpointed) {
-        throw new Error('chat initialization could not fold its private WAL')
-      }
+      writeJournalInitMetaAndCheckpoint(db, sourceReceipt)
     } finally {
       db.close()
     }
@@ -79,6 +70,24 @@ export async function initializeJournalDomainDatabase(stateDirectory: string): P
     return destination
   } finally {
     rmSync(temporary, { recursive: true, force: true })
+  }
+}
+
+/** Keep prepared statements in a child frame so they are unreachable before `db.close()` finalizes under Bun. */
+function writeJournalInitMetaAndCheckpoint(
+  db: ReturnType<typeof openJournalDomainDatabase>['db'],
+  sourceReceipt: ReturnType<typeof captureJournalLegacySourceReceipt>
+): void {
+  const meta = db.prepare(
+    'INSERT OR REPLACE INTO agent_session_store_meta (key, value) VALUES (?, ?)'
+  )
+  meta.run(JOURNAL_LEGACY_SOURCE_RECEIPT, JSON.stringify(sourceReceipt))
+  meta.run(JOURNAL_LEGACY_REVISIONS_KEPT, '1')
+  // An unknown version is no later than any, and waits for a launch that knows its own.
+  meta.run(JOURNAL_LEGACY_CONVERTED_BY, journalRunningOrcaVersion() ?? 'unknown')
+  const checkpoint = db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get()
+  if (checkpoint?.busy !== 0 || checkpoint.log !== checkpoint.checkpointed) {
+    throw new Error('chat initialization could not fold its private WAL')
   }
 }
 
@@ -119,15 +128,28 @@ function removeAbandonedInitializers(directory: string): void {
   }
 }
 
-export function openJournalDomainDatabase(filename: string): OpenJournalDatabase {
-  const db = new Database(filename)
+export function openJournalDomainDatabase(
+  filename: string,
+  measureWriteVolume = false
+): OpenJournalDatabase {
+  const db =
+    measureWriteVolume === true
+      ? new JournalSqlWriteVolumeDatabase(filename, { timeout: JOURNAL_BUSY_TIMEOUT_MS })
+      : new Database(filename, { timeout: JOURNAL_BUSY_TIMEOUT_MS })
   let transferred = false
   try {
     const stored = journalPragmaNumber(db, 'user_version')
     if (stored > JOURNAL_DOMAIN_SCHEMA_VERSION) {
       db.close()
       transferred = true
-      return { db: new Database(filename, { readonly: true, fileMustExist: true }), readOnly: true }
+      return {
+        db: new Database(filename, {
+          readonly: true,
+          fileMustExist: true,
+          timeout: JOURNAL_BUSY_TIMEOUT_MS
+        }),
+        readOnly: true
+      }
     }
     if (stored === 0) {
       db.pragma('auto_vacuum = INCREMENTAL')
@@ -142,6 +164,10 @@ export function openJournalDomainDatabase(filename: string): OpenJournalDatabase
     // Before any chat opens or reader starts, so recovery settles the whole saved text.
     tryFoldJournalTextTails(db)
     ensurePRWatchTables(db)
+    db.pragma('analysis_limit = 400')
+    if (stored < JOURNAL_DOMAIN_SCHEMA_VERSION) {
+      db.pragma('optimize = 0x10002')
+    }
     hardenSqliteDatabaseFiles(filename)
     transferred = true
     return { db, readOnly: false }

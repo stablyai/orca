@@ -5,6 +5,7 @@ export type UpdateStatusLine =
   | { kind: 'none' }
   | { kind: 'checking' }
   | { kind: 'up-to-date' }
+  | { kind: 'release-not-ready' }
   | { kind: 'held'; version: string; availableAt: number }
   | { kind: 'held-ready'; version: string }
   | { kind: 'unsupported-system' }
@@ -210,6 +211,14 @@ function getPrimaryModel(
           line: { kind: 'install-blocked' },
           action,
           details: 'install-block',
+          notesVersion: null
+        }
+      }
+      if (status.messageCode === 'releaseNotReady') {
+        return {
+          line: { kind: 'release-not-ready' },
+          action: act('check'),
+          details: 'message',
           notesVersion: null
         }
       }

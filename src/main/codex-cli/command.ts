@@ -3,6 +3,7 @@ import {
   type AsyncResolveCommandOptions
 } from '../../shared/shell/command-resolution/node-cli-command-async-resolution'
 import { resolveCliCommand } from '../../shared/shell/command-resolution/node-cli-command-resolution'
+import { isCodexAppFallback } from '../../shared/shell/command-resolution/codex-app-launcher'
 import {
   readGuestWindowsDriveMountsAsync,
   resolveGuestNativeProgram,
@@ -14,6 +15,7 @@ import {
   managedAgentCommand,
   type ManagedAgentCliId
 } from '../managed-agent-cli/managed-agent-cli-registry'
+import { readWindowsDiscoveryPath } from '../pty/environment/windows-app-path'
 
 export {
   getVersionManagerBinPaths,
@@ -25,6 +27,15 @@ export {
 export { WINDOWS_ONLY_AGENT_CLI_DIR } from './windows-only-agent-cli'
 
 type ResolveCommandOptions = NonNullable<Parameters<typeof resolveCliCommand>[1]>
+
+function withDefaultWindowsDiscoveryPath<T extends ResolveCommandOptions>(options: T): T {
+  const platform = options.platform ?? process.platform
+  if (platform !== 'win32' || options.pathEnv !== undefined) {
+    return options
+  }
+  const pathEnv = readWindowsDiscoveryPath(process.env, platform)
+  return pathEnv !== undefined ? { ...options, pathEnv } : options
+}
 
 /**
  * On a WSL-host orcad, a Windows-only copy reads as not installed: a path every spawn (ENOENT) and
@@ -53,21 +64,40 @@ export async function resolveGuestNativeAgentCommandAsync(
   )
 }
 
-/** The user's own install wins; Orca's copy serves hosts that have none. */
-function orUseManagedCopy(agent: ManagedAgentCliId, resolved: string): string {
-  return isAbsolute(resolved) && !resolved.startsWith(WINDOWS_ONLY_AGENT_CLI_DIR)
+/** The user's own install wins; Orca's copy serves hosts that have none (and precedes desktop-app fallbacks). */
+function orUseManagedCopy(
+  agent: ManagedAgentCliId,
+  resolved: string,
+  pathEnv?: string | null,
+  platform?: NodeJS.Platform
+): string {
+  return isAbsolute(resolved) &&
+    !resolved.startsWith(WINDOWS_ONLY_AGENT_CLI_DIR) &&
+    !(agent === 'codex' && isCodexAppFallback(resolved, pathEnv, platform))
     ? resolved
     : (managedAgentCommand(agent) ?? resolved)
 }
 
 export function resolveCodexCommand(options: ResolveCommandOptions = {}): string {
-  return orUseManagedCopy('codex', resolveGuestNativeAgentCommand('codex', options))
+  const resolvedOptions = withDefaultWindowsDiscoveryPath(options)
+  return orUseManagedCopy(
+    'codex',
+    resolveGuestNativeAgentCommand('codex', resolvedOptions),
+    resolvedOptions.pathEnv,
+    resolvedOptions.platform
+  )
 }
 
 export async function resolveCodexCommandAsync(
   options: AsyncResolveCommandOptions = {}
 ): Promise<string> {
-  return orUseManagedCopy('codex', await resolveGuestNativeAgentCommandAsync('codex', options))
+  const resolvedOptions = withDefaultWindowsDiscoveryPath(options)
+  return orUseManagedCopy(
+    'codex',
+    await resolveGuestNativeAgentCommandAsync('codex', resolvedOptions),
+    resolvedOptions.pathEnv,
+    resolvedOptions.platform
+  )
 }
 
 /** Per-spawn lookup off the event loop across all platforms. */
@@ -78,20 +108,22 @@ export async function resolveCodexCommandForSpawn(): Promise<string> {
 /** Async on every platform, for work that must not block the Electron main thread. */
 export async function resolveCodexCommandForDelete(): Promise<string> {
   const mounts = await readGuestWindowsDriveMountsAsync()
+  const lookupOptions = withDefaultWindowsDiscoveryPath({})
   const resolved =
     mounts.length > 0
-      ? await resolveGuestNativeProgramAsync('codex', {}, mounts)
-      : await resolveCliCommandAsync('codex')
+      ? await resolveGuestNativeProgramAsync('codex', lookupOptions, mounts)
+      : await resolveCliCommandAsync('codex', lookupOptions)
   return orUseManagedCopy('codex', resolved ?? `${WINDOWS_ONLY_AGENT_CLI_DIR}/codex`)
 }
 
 /** Async guest-native OpenCode 2 CLI lookup; prefers `opencode2` when installed alongside v1 `opencode`. */
 export async function resolveOpenCodeCommandForDelete(): Promise<string> {
   const mounts = await readGuestWindowsDriveMountsAsync()
+  const lookupOptions = withDefaultWindowsDiscoveryPath({})
   const lookup = (name: string) =>
     mounts.length > 0
-      ? resolveGuestNativeProgramAsync(name, {}, mounts)
-      : resolveCliCommandAsync(name)
+      ? resolveGuestNativeProgramAsync(name, lookupOptions, mounts)
+      : resolveCliCommandAsync(name, lookupOptions)
   const opencode2 = await lookup('opencode2')
   if (opencode2 && isAbsolute(opencode2)) {
     return opencode2
@@ -101,11 +133,17 @@ export async function resolveOpenCodeCommandForDelete(): Promise<string> {
 }
 
 export function resolveClaudeCommand(options: ResolveCommandOptions = {}): string {
-  return orUseManagedCopy('claude', resolveGuestNativeAgentCommand('claude', options))
+  return orUseManagedCopy(
+    'claude',
+    resolveGuestNativeAgentCommand('claude', withDefaultWindowsDiscoveryPath(options))
+  )
 }
 
 export async function resolveClaudeCommandAsync(
   options: ResolveCommandOptions = {}
 ): Promise<string> {
-  return orUseManagedCopy('claude', await resolveGuestNativeAgentCommandAsync('claude', options))
+  return orUseManagedCopy(
+    'claude',
+    await resolveGuestNativeAgentCommandAsync('claude', withDefaultWindowsDiscoveryPath(options))
+  )
 }

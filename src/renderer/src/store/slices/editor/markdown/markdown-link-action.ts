@@ -10,9 +10,11 @@ import {
 import { getLinkSourceLocalOpenOwner } from '@/lib/links/ownership/link-source-local-open-owner'
 import { openMarkdownExternalUrl } from '@/components/editor/markdown/link-routing/markdown-external-url-open'
 import { resolveMarkdownLinkTarget } from '@/components/editor/markdown/link-routing/markdown-internal-links'
+import { lineRevealNeedsSourceView } from '@/components/editor/view-mode/markdown-preview-controls'
+import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
+import type { EditorFileOperationProvenance } from '@/lib/editor/file-operations/editor-file-operation-provenance'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import { statRuntimePath } from '@/runtime/files/metadata/runtime-file-metadata-client'
-import { getOpenedEditFileIdAfterOpen } from '../file-ids/editor-file-ids'
 import { scheduleEditorLineReveal } from '../focus/editor-focus-reveal'
 import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
@@ -72,10 +74,7 @@ export function createMarkdownLinkAction(
         connectionId: sourceConnectionId
       }
       const target = resolveMarkdownLinkTarget(rawHref, ctx.sourceFilePath, ctx.worktreeRoot)
-      if (!target) {
-        return
-      }
-      if (target.kind === 'anchor') {
+      if (!target || target.kind === 'anchor') {
         return
       }
       if (target.kind === 'external') {
@@ -86,109 +85,215 @@ export function createMarkdownLinkAction(
         })
         return
       }
-      if (target.kind === 'file') {
-        const { line, column } = target
-        if (target.relativePath === undefined) {
-          if (
-            isLocalPathOpenBlocked(
-              getLinkSourceLocalOpenOwner(initialState, sourceOwner, ctx.worktreeId)
-            )
-          ) {
-            // Outside-worktree file:// is client-local; never interpret remote runtime/SSH paths as desktop files.
-            showLocalPathOpenBlockedToast()
+
+      const isCurrent = beginLinkOpenRequest()
+      const openEditTarget = (
+        file: {
+          filePath: string
+          relativePath: string
+          worktreeId: string
+          runtimeEnvironmentId: string | null | undefined
+          externalSshTargetId?: string
+          terminalArtifactGrantId?: string
+          readOnly?: true
+          operationProvenance?: EditorFileOperationProvenance
+        },
+        line: number | undefined,
+        column: number | undefined
+      ): void => {
+        const language = detectLanguage(file.filePath)
+        const opened = get().openFile(
+          {
+            filePath: file.filePath,
+            relativePath: file.relativePath,
+            worktreeId: file.worktreeId,
+            runtimeEnvironmentId: file.runtimeEnvironmentId,
+            language,
+            mode: 'edit',
+            ...(file.externalSshTargetId ? { externalSshTargetId: file.externalSshTargetId } : {}),
+            ...(file.terminalArtifactGrantId
+              ? { terminalArtifactGrantId: file.terminalArtifactGrantId }
+              : {}),
+            ...(file.readOnly ? { readOnly: file.readOnly } : {}),
+            ...(file.operationProvenance ? { operationProvenance: file.operationProvenance } : {})
+          },
+          {
+            preview: true,
+            targetGroupId: get().activeGroupIdByWorktree?.[file.worktreeId],
+            recordReplacedPreview: true,
+            requireSelectionForResult:
+              line !== undefined || (Boolean(target.anchor) && language === 'markdown')
+          }
+        )
+        const finishNavigation = (fileId: string | undefined): void => {
+          if (!fileId || !isCurrent()) {
             return
           }
+          // openFile already cleared any earlier anchor; the markdown surface drops it in source mode.
+          if (target.anchor && line === undefined && language === 'markdown') {
+            get().setPendingMarkdownAnchor({ fileId, anchor: target.anchor })
+          }
+          if (line !== undefined) {
+            // Why: MonacoEditor drops the reveal if the file stays in rich mode; switch to source using the resolved owner-qualified id.
+            if (lineRevealNeedsSourceView(file.filePath, language)) {
+              get().setMarkdownViewMode(fileId, 'source')
+            }
+            scheduleEditorLineReveal(get, file.filePath, line, column, fileId)
+          }
+        }
+        if (typeof opened === 'string') {
+          finishNavigation(opened)
         } else {
-          let stats: { isDirectory: boolean }
-          try {
-            stats = await statRuntimePath(fileContext, target.absolutePath)
-          } catch {
-            toast.error(
-              translate('auto.store.slices.editor.f2e00db373', 'File not found: {{value0}}', {
-                value0: target.relativePath
-              })
-            )
-            return
+          void opened.then(finishNavigation)
+        }
+      }
+
+      /** Toasts and resolves false when the target is missing or a directory. */
+      const canOpenLinkTarget = async (displayPath: string): Promise<boolean> => {
+        try {
+          const stats = await statRuntimePath(fileContext, target.absolutePath)
+          if (!isCurrent()) {
+            return false
           }
           if (stats.isDirectory) {
             toast.error(
               translate(
                 'auto.store.slices.editor.51f15c37d3',
                 'Cannot open directory: {{value0}}',
-                {
-                  value0: target.relativePath
-                }
+                { value0: displayPath }
               )
+            )
+            return false
+          }
+          return true
+        } catch {
+          if (isCurrent()) {
+            toast.error(
+              translate('auto.store.slices.editor.f2e00db373', 'File not found: {{value0}}', {
+                value0: displayPath
+              })
+            )
+          }
+          return false
+        }
+      }
+
+      if (
+        sourceOwner.kind === 'ssh' ||
+        (target.kind === 'file' && target.relativePath === undefined)
+      ) {
+        if (sourceOwner.kind === 'runtime' || sourceOwner.kind === 'ssh') {
+          // Why dynamic import: store slices must not statically import store-consuming modules (breaks store init cycle).
+          const [
+            { resolveRemoteMarkdownFileLink, showRemoteMarkdownFileResolutionError },
+            { activateAndRevealWorkspace }
+          ] = await Promise.all([
+            import('@/components/editor/markdown/link-routing/markdown-remote-file-link'),
+            import('@/lib/workspace/activation/worktree-activation')
+          ])
+          if (!isCurrent()) {
+            return
+          }
+          const resolution = await resolveRemoteMarkdownFileLink({
+            sourceOwner,
+            sourceWorktreeId: ctx.worktreeId,
+            worktreeRoot: ctx.worktreeRoot,
+            absolutePath: target.absolutePath,
+            getState: get,
+            isCurrent
+          })
+          if (resolution.kind === 'aborted' || !isCurrent()) {
+            return
+          }
+          if (resolution.kind === 'directory' || resolution.kind === 'error') {
+            showRemoteMarkdownFileResolutionError(resolution)
+            return
+          }
+          if (resolution.kind === 'workspace-file') {
+            if (resolution.worktreeId !== ctx.worktreeId) {
+              activateAndRevealWorkspace(resolution.worktreeId, {
+                providesInitialSurface: true,
+                executionHostId: resolution.executionHostId
+              })
+            }
+            openEditTarget(
+              {
+                filePath: resolution.absolutePath,
+                relativePath: resolution.relativePath,
+                worktreeId: resolution.worktreeId,
+                runtimeEnvironmentId: resolution.runtimeEnvironmentId
+              },
+              target.line,
+              target.column
             )
             return
           }
+          openEditTarget(
+            {
+              filePath: resolution.absolutePath,
+              relativePath: resolution.relativePath,
+              worktreeId: resolution.worktreeId,
+              runtimeEnvironmentId: resolution.runtimeEnvironmentId,
+              terminalArtifactGrantId: resolution.terminalArtifactGrantId,
+              readOnly: resolution.readOnly
+            },
+            target.line,
+            target.column
+          )
+          return
         }
-
-        get().openFile(
+        if (
+          isLocalPathOpenBlocked(
+            getLinkSourceLocalOpenOwner(initialState, sourceOwner, ctx.worktreeId)
+          )
+        ) {
+          // Outside-worktree file:// is client-local; never interpret remote runtime/SSH paths as desktop files.
+          showLocalPathOpenBlockedToast()
+          return
+        }
+        const [{ findLocalLinkOwnerWorktree }, { activateAndRevealWorkspace }] = await Promise.all([
+          import('./markdown-link-owner-worktree'),
+          import('@/lib/workspace/activation/worktree-activation')
+        ])
+        if (!isCurrent()) {
+          return
+        }
+        const owner = findLocalLinkOwnerWorktree(get(), target.absolutePath, ctx.worktreeId)
+        // Why: a broken link must not switch worktrees before reporting that it cannot open.
+        if (owner && !(await canOpenLinkTarget(owner.relativePath))) {
+          return
+        }
+        const ownerActivated =
+          owner !== null &&
+          activateAndRevealWorkspace(owner.worktreeId, { providesInitialSurface: true })
+        openEditTarget(
           {
             filePath: target.absolutePath,
-            relativePath: target.relativePath ?? target.absolutePath,
-            worktreeId: ctx.worktreeId,
-            runtimeEnvironmentId: sourceRuntimeEnvironmentId,
-            language: detectLanguage(target.absolutePath),
-            mode: 'edit'
+            relativePath: ownerActivated ? owner.relativePath : target.absolutePath,
+            worktreeId: ownerActivated ? owner.worktreeId : ctx.worktreeId,
+            runtimeEnvironmentId: sourceRuntimeEnvironmentId
           },
-          {
-            preview: true,
-            targetGroupId: get().activeGroupIdByWorktree?.[ctx.worktreeId],
-            recordReplacedPreview: true
-          }
-        )
-        if (line !== undefined) {
-          const fileId = getOpenedEditFileIdAfterOpen(get(), target.absolutePath, ctx.worktreeId)
-          scheduleEditorLineReveal(get, target.absolutePath, line, column, fileId)
-        }
-        return
-      }
-
-      const { absolutePath, relativePath, line, column } = target
-      let stats: { isDirectory: boolean }
-      try {
-        stats = await statRuntimePath(fileContext, absolutePath)
-      } catch {
-        toast.error(
-          translate('auto.store.slices.editor.f2e00db373', 'File not found: {{value0}}', {
-            value0: relativePath
-          })
-        )
-        return
-      }
-      if (stats.isDirectory) {
-        toast.error(
-          translate('auto.store.slices.editor.51f15c37d3', 'Cannot open directory: {{value0}}', {
-            value0: relativePath
-          })
+          target.line,
+          target.column
         )
         return
       }
 
-      get().openFile(
+      const displayPath = target.relativePath ?? target.absolutePath
+      if (!(await canOpenLinkTarget(displayPath))) {
+        return
+      }
+
+      openEditTarget(
         {
-          filePath: absolutePath,
-          relativePath,
+          filePath: target.absolutePath,
+          relativePath: displayPath,
           worktreeId: ctx.worktreeId,
-          runtimeEnvironmentId: sourceRuntimeEnvironmentId,
-          language: 'markdown',
-          mode: 'edit'
+          runtimeEnvironmentId: sourceRuntimeEnvironmentId
         },
-        {
-          preview: true,
-          targetGroupId: get().activeGroupIdByWorktree?.[ctx.worktreeId],
-          recordReplacedPreview: true
-        }
+        target.line,
+        target.column
       )
-
-      if (line !== undefined) {
-        const fileId = getOpenedEditFileIdAfterOpen(get(), absolutePath, ctx.worktreeId)
-        // Why: MonacoEditor drops the reveal if the file stays in rich mode; switch to source using the resolved owner-qualified id.
-        get().setMarkdownViewMode(fileId, 'source')
-        scheduleEditorLineReveal(get, absolutePath, line, column, fileId)
-      }
     }
   }
 }

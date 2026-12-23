@@ -3,6 +3,7 @@ import type { AgentJournalCursor } from '../../../../shared/agent-session/journa
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import type { AgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
+import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 // Derive cards from journal rows; read the legacy table only for import. Handoff outcomes return
 // refusals, requeue proven non-delivery, and spend uncertain or accepted sends.
 
@@ -24,6 +25,19 @@ export function isUnsettledQueuedMessage(row: Pick<QueuedMessageRow, 'state'>): 
   return row.state === 'waiting' || row.state === 'returned'
 }
 
+type QueuedMessageAuthor = { unattended?: boolean; body?: AgentJournalMessageItem }
+
+/** Whether an attempt admitted from this selected current card counts as the person's own input. */
+export function journalDomainAdmittedPersonal(card: QueuedMessageAuthor): boolean {
+  return card.unattended !== true && card.body?.from === undefined
+}
+
+/** A person's own text from Orca, whose queue offers them Resume. Mail, internal cards, automation
+ *  runs and connector messages have nobody there to press it. */
+export function queuedByPersonInOrca(card: QueuedMessageAuthor): boolean {
+  return journalDomainAdmittedPersonal(card) && card.body?.origin === undefined
+}
+
 export type QueuedMessageRow = {
   messageId: string
   position: number
@@ -42,6 +56,10 @@ export type QueuedMessageRow = {
    *  it. Null on cards from builds before it was recorded, which read as queued before any Stop. */
   queuedAt: AgentJournalCursor | null
   options?: AgentSessionExecutionOptions
+  /** Agent whose execution options were saved in `options`; absent on legacy cards. */
+  optionsAgent?: string
+  targetSelection?: StructuredAgentSessionTargetSelection
+  steerIntoTurnItemId?: string
   deliveryMode?: 'queue' | 'steer'
   /** Absent only on rows admitted before the single-list format. */
   unattended?: boolean

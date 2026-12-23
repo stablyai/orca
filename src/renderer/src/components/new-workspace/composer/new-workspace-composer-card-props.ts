@@ -22,6 +22,7 @@ import type { SshConnectionStatus } from '../../../../../shared/remote-runtime/s
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import type { AddRepoDialogEntryRequest } from '@/components/sidebar/project-admission/dialog/add-repo-dialog-types'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 
 import type { EphemeralVmRecipeOption } from '../run-target/run-target-options'
@@ -31,6 +32,11 @@ export type RepoOption = React.ComponentProps<typeof RepoCombobox>['repos'][numb
 export const EMPTY_PROJECT_OPTIONS: NewWorkspaceProjectOption[] = []
 export const EMPTY_PROJECT_HOST_SETUP_OPTIONS: ProjectHostSetupOption[] = []
 export const EMPTY_EPHEMERAL_VM_RECIPES: EphemeralVmRecipeOption[] = []
+
+export type ComposerSetupFailure = {
+  exitCode?: number | null
+  errorOutput?: string | null
+}
 
 export type NewWorkspaceComposerCardProps = {
   contextualTourSource?: string
@@ -43,6 +49,10 @@ export type NewWorkspaceComposerCardProps = {
   nameInputRef?: React.RefObject<HTMLInputElement | null>
   quickAgent: TuiAgent | null
   agentSurfaceRows?: AgentComboboxSurfaceRows
+  disabledTuiAgents?: readonly TuiAgent[]
+  /** The Default the picker marks, from the same preferences that preselect the agent. */
+  defaultTuiAgent: GlobalSettings['defaultTuiAgent'] | undefined
+  onSetDefaultAgent: (next: TuiAgent | 'blank') => void
   agentPickerDraft?: AgentPickerDraft
   agentSetupDisabled?: boolean
   onQuickAgentChange: (
@@ -77,6 +87,8 @@ export type NewWorkspaceComposerCardProps = {
   projectPlaceholder?: string
   emptyProjectMessage?: string
   showAddProjectButton?: boolean
+  /** Locks the project picker to the current project window's claimed project. */
+  projectLocked?: boolean
   name: string
   onNameValueChange: (value: string) => void
   branchNameOverride: string | undefined
@@ -123,6 +135,7 @@ export type NewWorkspaceComposerCardProps = {
   note: string
   onNoteChange: (value: string) => void
   setupConfig: SetupConfig | null
+  setupFailure?: ComposerSetupFailure | null
   requiresExplicitSetupChoice: boolean
   setupDecision: 'run' | 'skip' | null
   onSetupDecisionChange: (value: 'run' | 'skip') => void

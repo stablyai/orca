@@ -1,3 +1,6 @@
+import { hasCustomCodexHomeOverrideForLaunch } from '../../configuration/homes/codex-real-home-path'
+import { syncSystemCodexResourcesIntoManagedHome } from '../../configuration/homes/codex-home-paths'
+import { assertNamedCodexHome } from './codex-project-trust-home-guard'
 import { parentPort, workerData } from 'node:worker_threads'
 import {
   runCodexHookPassRequest,
@@ -9,8 +12,6 @@ import {
   listCodexProjectTrustOwnedConfigs,
   removeOrcaCreatedProjectTrust
 } from './codex-project-trust-transaction'
-import { readCodexHookStatusAt } from './codex-hook-status-worker-read'
-import { readAgentHookStatusesHere } from '../../../agent-hooks/installation/managed-agent-hook-worker-status'
 import { removeOrcaCreatedAntigravityTrust } from '../../../agent-launch/trust/antigravity-workspace-trust-removal'
 import type {
   CodexProjectTrustWorkerRequest,
@@ -22,6 +23,16 @@ export function handleCodexProjectTrustRequest(
 ): CodexProjectTrustWorkerResponse | Promise<CodexProjectTrustWorkerResponse> {
   try {
     switch (request.kind) {
+      case 'homeOverride':
+        return {
+          id: request.id,
+          ok: true,
+          homeOverride: hasCustomCodexHomeOverrideForLaunch(request.env)
+        }
+      case 'mirrorResources':
+        assertNamedCodexHome(request.guard)
+        syncSystemCodexResourcesIntoManagedHome(request.guard.account.managedHomePath)
+        return { id: request.id, ok: true }
       case 'hookPass':
         return runCodexHookPassRequest(request).then(
           (hookPass) => ({ id: request.id, ok: true, hookPass }),
@@ -39,10 +50,6 @@ export function handleCodexProjectTrustRequest(
       case 'removeOwned':
         removeOrcaCreatedProjectTrust(request.configPath, request.projectPath, request.ledgerPath)
         return { id: request.id, ok: true }
-      case 'hookStatus':
-        return { id: request.id, ok: true, hookStatus: readCodexHookStatusAt(request.target) }
-      case 'agentHookStatuses':
-        return { id: request.id, ok: true, hookStatuses: readAgentHookStatusesHere(request.agents) }
       case 'removeAntigravityOwned':
         removeOrcaCreatedAntigravityTrust(request.ledgerPath, request.workspacePath)
         return { id: request.id, ok: true }

@@ -1,7 +1,11 @@
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-import { readApprovalUrl } from '../../../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
+import {
+  readApprovalUrl,
+  URL_APPROVAL_DECLINE_OPTION_ID,
+  URL_APPROVAL_OPEN_OPTION_ID
+} from '../../../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
 import type {
   AgentJournalApprovalItem,
   AgentJournalUrlApprovalSubject
@@ -13,6 +17,21 @@ export function openUrlRequestPage(url: string): void {
   if (target) {
     openAppHttpLink(target.href, { destination: 'system' })
   }
+}
+
+/** A sign-in request's answers say what they do; any other option keeps its label. */
+export function urlOptionLabel(
+  t: Translate,
+  url: string | null,
+  option: { label: string; send: string }
+): string {
+  return url === null
+    ? option.label
+    : option.send === URL_APPROVAL_OPEN_OPTION_ID
+      ? t('components.native-chat.urlRequest.open', 'Open sign-in page')
+      : option.send === URL_APPROVAL_DECLINE_OPTION_ID
+        ? t('components.native-chat.urlRequest.decline', 'Decline')
+        : option.label
 }
 
 /** Where the page goes: its host to judge it by, then the whole link. */

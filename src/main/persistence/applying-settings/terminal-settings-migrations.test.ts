@@ -12,7 +12,9 @@ it("drops only an Antigravity Command whose program is Orca's deleted agy copy",
     const stored = {
       agentCmdOverrides: { antigravity, claude: '/opt/claude' },
       antigravityManagedAgyEnabled: false,
-      antigravityUsageEnabled: false
+      antigravityUsageEnabled: false,
+      experimentalTerminalAttention: true,
+      experimentalRustTerminalHost: true
     }
     expect(stripRetiredGlobalSettings(stored)).toEqual({
       agentCmdOverrides: { claude: '/opt/claude' }
@@ -24,5 +26,26 @@ it("drops only an Antigravity Command whose program is Orca's deleted agy copy",
   ]) {
     const own = { agentCmdOverrides: { antigravity } }
     expect(stripRetiredGlobalSettings(own)).toEqual(own)
+  }
+})
+
+it('drops the retired first-bot card skip flag and keeps Enable bots as saved', () => {
+  for (const botsEnabled of [true, false]) {
+    const stored = { botsEnabled, botsOnboardingCardHidden: true }
+    expect(stripRetiredGlobalSettings(stored)).toEqual({ botsEnabled })
+  }
+})
+
+it('preserves Threads visibility when retiring the experiment and on subsequent loads', () => {
+  for (const [experimentalThreadsView, showThreadsSection, expected] of [
+    [true, undefined, true],
+    [true, false, false],
+    [false, true, false],
+    [false, undefined, undefined]
+  ] as const) {
+    const stored = { experimentalThreadsView, showThreadsSection }
+    const migrated = stripRetiredGlobalSettings(stored)
+    expect(migrated).toEqual({ showThreadsSection: expected })
+    expect(stripRetiredGlobalSettings(migrated)).toEqual(migrated)
   }
 })

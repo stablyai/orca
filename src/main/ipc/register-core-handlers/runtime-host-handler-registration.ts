@@ -8,9 +8,18 @@ import { canCreateWslHostService } from '../wsl/wsl-host-service-availability'
 
 export async function registerRuntimeHostHandlers(
   store: Store,
-  hostInitialization?: Promise<void>
+  readDesktopConnectorAccount: () => string | null,
+  hostInitialization?: Promise<void>,
+  shouldSkipRemoteLayoutFrame?: (environmentId: string) => boolean
 ): Promise<void> {
-  const tasks: Promise<void>[] = [registerRuntimeEnvironmentHandlers(store, hostInitialization)]
+  const tasks: Promise<void>[] = [
+    registerRuntimeEnvironmentHandlers(
+      store,
+      readDesktopConnectorAccount,
+      hostInitialization,
+      shouldSkipRemoteLayoutFrame
+    )
+  ]
   if (process.platform === 'win32' || canCreateWslHostService()) {
     tasks.push(
       import('../wsl/wsl-host-handlers').then(({ registerWslHostHandlers }) =>

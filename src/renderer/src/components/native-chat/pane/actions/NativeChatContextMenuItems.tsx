@@ -1,16 +1,44 @@
-import { Copy, ExternalLink, FileText, Globe, Quote, Search, Trash2, Undo2 } from 'lucide-react'
+import {
+  Copy,
+  ExternalLink,
+  FileText,
+  Globe,
+  History,
+  Quote,
+  Reply,
+  Search,
+  Trash2
+} from 'lucide-react'
 import {
   useNativeChatRewindConfirm,
   useNativeChatSlackMirrorContext
 } from '../../slack-mirror/native-chat-slack-mirror'
+import { startNativeChatReply } from '../../composer/reply/native-chat-reply-context'
 import { DropdownMenuItem, DropdownMenuShortcut } from '@/components/ui/dropdown-menu'
 import { formatOptionalPrimaryShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { LinkAction } from '@/components/link-actions/link-action-request'
 import { useTranslate } from '@/i18n/use-translate'
+import { formatKeybindingList } from '../../../../../../shared/keybindings/formatting'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import { toCodeClipboardText } from '@/lib/clipboard/clipboard-line-endings'
 import type { NativeChatContextMenuTarget } from './native-chat-context-menu-target'
 import type { NativeChatRewindSurface } from '../../messages/actions/use-native-chat-rewind-host'
+
+export function NativeChatSelectionCopyMenuItem({ text }: { text: string }): React.JSX.Element {
+  const t = useTranslate()
+  const failureMessage = t('components.native-chat.composerWorkspace.copyFailed', 'Failed to copy')
+  return (
+    <DropdownMenuItem onSelect={() => void copyClipboardText({ text, failureMessage })}>
+      <Copy />
+      {t('auto.components.nativeChat.contextMenu.copy', 'Copy')}
+      <DropdownMenuShortcut>
+        {formatKeybindingList(['Mod+C'], getShortcutPlatform())}
+      </DropdownMenuShortcut>
+    </DropdownMenuItem>
+  )
+}
 
 function copyText(text: string): void {
   // Best-effort, as the row Copy buttons are: the clipboard can reject when unfocused.
@@ -28,7 +56,8 @@ export function NativeChatContextMenuTargetItems({
   rewind: NativeChatRewindSurface | undefined
 }): React.JSX.Element {
   const t = useTranslate()
-  const { quoteText, link, codeText, messageText, rewindItemId, slackPostedItemId } = target
+  const { quoteText, link, codeText, messageText, rewindItemId, slackPostedItemId, replyTo } =
+    target
   const slackMirror = useNativeChatSlackMirrorContext()
   const linkRows = link ? [link.primary, link.alternate, ...(link.secondaryActions ?? [])] : []
   return (
@@ -67,6 +96,12 @@ export function NativeChatContextMenuTargetItems({
           {t('components.native-chat.copyMessage.copy', 'Copy message')}
         </DropdownMenuItem>
       ) : null}
+      {replyTo ? (
+        <DropdownMenuItem onSelect={() => startNativeChatReply(replyTo.from, replyTo.source)}>
+          <Reply />
+          {t('components.native-chat.reply.action', 'Reply')}
+        </DropdownMenuItem>
+      ) : null}
       {rewindItemId && rewind ? (
         <NativeChatRewindMenuItem itemId={rewindItemId} rewind={rewind} />
       ) : null}
@@ -82,7 +117,7 @@ export function NativeChatContextMenuTargetItems({
 
 export function NativeChatFindMenuItem({ onSelect }: { onSelect: () => void }): React.JSX.Element {
   const t = useTranslate()
-  const keybindings = useAppStore((state) => state.keybindings)
+  const keybindings = useAppStoreKey('keybindings')
   const shortcut = formatOptionalPrimaryShortcutLabel('chat.find', keybindings)
   return (
     <DropdownMenuItem onSelect={onSelect}>
@@ -108,7 +143,7 @@ function NativeChatRewindMenuItem({
       disabled={Boolean(rewind.disabledReason)}
       onSelect={() => void rewind.request(itemId, confirm)}
     >
-      <Undo2 />
+      <History />
       <span className="grid min-w-0 flex-1">
         {t('components.native-chat.rewind.action', 'Rewind to here')}
         {/* A disabled row cannot show the button's tooltip, so its reason sits under the label,
