@@ -95,12 +95,19 @@ function emphasizeCutUrl(
   split: MarkdownNode[],
   urlPiece: string,
   source: string,
-  urlStart: number
+  urlStart: number,
+  strikesSingleTilde: () => boolean
 ): void {
   const previous = children.at(-1)
   const [link, closer] = split
   const run = closer?.type === 'text' ? closer.value : undefined
-  if (link?.type !== 'link' || !run || !EMPHASIS_RUN.test(run) || !urlPiece.endsWith(run)) {
+  const strike = run === '~~' || (run === '~' && strikesSingleTilde())
+  if (
+    link?.type !== 'link' ||
+    !run ||
+    (!EMPHASIS_RUN.test(run) && !strike) ||
+    !urlPiece.endsWith(run)
+  ) {
     return
   }
   if (previous?.type !== 'text') {
@@ -109,6 +116,9 @@ function emphasizeCutUrl(
   const runStart = urlStart - run.length
   const before = source.slice(Math.max(0, runStart - 2), runStart)
   if (source.slice(runStart, urlStart) !== run || /[\\*_]$/.test(before)) {
+    return
+  }
+  if (strike && before.endsWith('~')) {
     return
   }
   // A bare url starts alphanumeric, so the run opens; `_` cannot also follow a word character.
@@ -121,6 +131,10 @@ function emphasizeCutUrl(
   previous.value = previous.value.slice(0, -run.length)
   if (!previous.value) {
     children.pop()
+  }
+  if (strike) {
+    split.splice(0, 2, { type: 'delete', children: [link] })
+    return
   }
   split.splice(0, 2, emphasized(link, run.length))
 }
@@ -138,6 +152,11 @@ export function remarkAutolinkLiteralProseBoundary(
     paragraph.children.forEach(removePositions)
     return paragraph.children
   }
+
+  // Agent text turns single-tilde strikethrough off, since `~` also marks ranges.
+  let singleTildeStrikes: boolean | undefined
+  const strikesSingleTilde = (): boolean =>
+    (singleTildeStrikes ??= parseInline('~a~')[0]?.type === 'delete')
 
   const splitAutolinkLiterals = (
     node: MarkdownNode,
@@ -163,7 +182,7 @@ export function remarkAutolinkLiteralProseBoundary(
       remaining.boldCutParses -= parses
       const split = pieces.flatMap((piece, index) => plain[index] ?? parseInline(piece))
       if (literal) {
-        emphasizeCutUrl(children, split, pieces[0], source, literal.start)
+        emphasizeCutUrl(children, split, pieces[0], source, literal.start, strikesSingleTilde)
       }
       for (const part of split) {
         children.push(part)

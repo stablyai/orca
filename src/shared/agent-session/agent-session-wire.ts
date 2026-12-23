@@ -35,12 +35,13 @@ import type { AgentSessionStatusPermissionFields } from './options/permissions/a
 import type { StructuredAgentSessionStagedTargetSelection } from './lifecycle/provider-switch/agent-session-provider-switch'
 import type { StructuredAgentSessionProjectedStatus } from './view/structured-agent-session-projection'
 
-import type {
+import type { AgentSessionTurnActivity } from './agent-session-turn-activity-wire'
+export type {
   AgentSessionTurnActivity,
   AgentSessionTurnRetryActivity,
-  AgentSessionTurnRetryKind
+  AgentSessionTurnRetryKind,
+  AgentSessionTurnRetryReason
 } from './agent-session-turn-activity-wire'
-export type { AgentSessionTurnActivity, AgentSessionTurnRetryActivity, AgentSessionTurnRetryKind }
 export type { AgentSessionNamingError }
 
 /** The agent's guess at the user's next prompt; never journaled, replaced when a turn opens. */
@@ -439,6 +440,8 @@ export type AgentSessionSlashCommand = {
   kindUnspecified?: true
   /** Provider-authored row text; absent when the report carried names only. */
   description?: string
+  /** Provider-authored label for display (a localized title), when it differs from the name. */
+  displayName?: string
   /** Provider-authored argument sketch, e.g. `<issue-url>`. */
   argumentHint?: string
   /** The provider's own built-in command, not a user command or skill of the same name. */

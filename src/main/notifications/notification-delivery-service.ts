@@ -11,6 +11,8 @@ import {
   notificationNeedsSlackReplyCheck
 } from '../ipc/notifications/notification-options'
 import { translateMain } from '../i18n/main-i18n'
+import { agentPushTurnId } from '../runtime/push/mobile-push-delivery-policy'
+import { isAgentNeedsInputAlert } from '../../shared/notifications/mobile-push-alert'
 import { reserveNotificationCooldown } from '../../shared/notifications/notification-burst-cooldown'
 import { toHostSessionPaneKey } from '../../shared/workspace-layout/terminal-surface-id'
 import { isQuietBotResult } from '../../shared/bot-quiet-result'
@@ -30,6 +32,7 @@ export type NotificationDeliveryDependencies = {
   readNotificationSettings: () => NotificationSettings
   findActiveWindow: (request?: NotificationDispatchRequest) => BrowserWindow | null
   isWindowVisible: (window: BrowserWindow | null) => boolean
+  isAppFocused: () => boolean
   setTrayAttention: (attention: boolean) => void
   isNotificationSupported: () => boolean
   dispatchMobileNotification: OrcaRuntimeService['dispatchMobileNotification'] | null
@@ -76,6 +79,27 @@ export function createNotificationDeliveryService(
       request.executionHost,
       request.attentionKey ?? request.worktreeId ?? request.worktreeLabel ?? 'global'
     ])
+
+  // Unkeyed worktree events collapse across sources, but a pane waiting for input yields only to its own alerts.
+  const reserveDesktopCooldown = (request: NotificationDispatchRequest): boolean => {
+    const now = deps.now()
+    const workspaceKey = dedupeKeyFor(request)
+    if (request.attentionKey || !request.paneKey) {
+      return reserveNotificationCooldown(recentDesktopNotifications, workspaceKey, now)
+    }
+    const paneKey = JSON.stringify([workspaceKey, request.paneKey])
+    const needsInput = isAgentNeedsInputAlert(request.source, request.agentState)
+    const cooldownKey = needsInput ? paneKey : workspaceKey
+    if (!reserveNotificationCooldown(recentDesktopNotifications, cooldownKey, now)) {
+      return false
+    }
+    // Restart both windows so this pane's bell cannot repeat the alert.
+    for (const key of [workspaceKey, paneKey]) {
+      recentDesktopNotifications.delete(key)
+      recentDesktopNotifications.set(key, now)
+    }
+    return true
+  }
 
   const deliverNativeAndRecord = (
     request: NotificationDispatchRequest,
@@ -131,7 +155,9 @@ export function createNotificationDeliveryService(
       }
       // Desktop gates must not suppress tray attention.
       if (request.source === 'agent-task-complete' || request.source === 'terminal-bell') {
-        if (!deps.isWindowVisible(deps.findActiveWindow(request))) {
+        // Linux reports a window on another virtual desktop as visible, so focus decides there.
+        const awayFromApp = deps.platform === 'linux' && !deps.isAppFocused()
+        if (awayFromApp || !deps.isWindowVisible(deps.findActiveWindow(request))) {
           deps.setTrayAttention(true)
         }
       }
@@ -222,6 +248,7 @@ export function createNotificationDeliveryService(
             ...(request.notificationId ? { notificationId: request.notificationId } : {}),
             // Push needs real agent state to distinguish input/completion and silence running agents.
             ...(request.agentState ? { agentState: request.agentState } : {}),
+            ...(request.agentAttentionAt ? { agentTurnId: agentPushTurnId(request) } : {}),
             ...(request.attentionKey ? { attentionKey: request.attentionKey } : {}),
             ...(mobileStructuredOrigin ? { structuredOrigin: mobileStructuredOrigin } : {})
           })
@@ -251,14 +278,7 @@ export function createNotificationDeliveryService(
 
       // Explicit Settings tests bypass burst deduplication.
       if (request.source !== 'test') {
-        // Collapse unkeyed worktree events across sources; attention keys isolate their own repeats.
-        if (
-          !reserveNotificationCooldown(
-            recentDesktopNotifications,
-            dedupeKeyFor(request),
-            deps.now()
-          )
-        ) {
+        if (!reserveDesktopCooldown(request)) {
           return { delivered: false, reason: 'cooldown' }
         }
       }

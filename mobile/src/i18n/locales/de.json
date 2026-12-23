@@ -959,7 +959,8 @@
       "temporaryErrorWithHttpStatusRetryingInAttempts": "Vorübergehender Fehler · neuer Versuch in {{duration}} ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
       "temporaryErrorWithHttpStatusRetryingIn": "Vorübergehender Fehler · neuer Versuch in {{duration}} (HTTP {{httpStatus}})",
       "temporaryErrorWithHttpStatusRetryingAttempts": "Vorübergehender Fehler · neuer Versuch ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
-      "temporaryErrorWithHttpStatusRetrying": "Vorübergehender Fehler · neuer Versuch (HTTP {{httpStatus}})"
+      "temporaryErrorWithHttpStatusRetrying": "Vorübergehender Fehler · neuer Versuch (HTTP {{httpStatus}})",
+      "retryWithAttemptNumber": "{{label}} (#{{attempt}})"
     },
     "usageLimit": {
       "reached": "{{agent}} hat das Nutzungslimit erreicht.",
@@ -981,7 +982,6 @@
       "metaResets": "Zurücksetzung: {{time}}",
       "metaLimitedAccount": "{{account}} · {{time}}",
       "autoContinue": "Automatisch fortsetzen",
-      "autoContinueAt": "Automatische Fortsetzung: {{time}}",
       "autoContinueFailed": "Die Einstellung für die automatische Fortsetzung konnte nicht geändert werden. Versuche es erneut.",
       "providerAccounts": "{{agent}}-Konto",
       "providerAccountsNote": "Ändert das Konto für alle Chats mit {{agent}} auf diesem Computer.",
@@ -2362,7 +2362,6 @@
         "via": "{{name}} über {{bot}}"
       },
       "slackMirror": {
-        "retry": "Erneut versuchen",
         "switch": "Diesen Chat in Slack posten",
         "delete": "Aus Slack löschen",
         "channel": "Wird auch im Thread in {{channel}} gepostet",
@@ -8084,8 +8083,6 @@
     "items": {
       "chat": {
         "opensInItems": "Wird unter „Einträge“ geöffnet",
-        "moreItems": "+{{count}} weitere",
-        "commentOn": "Zu",
         "marked": "{{items}} als erledigt markiert",
         "canceled": "{{items}} abgebrochen",
         "added": "{{items}} hinzugefügt",
@@ -8104,12 +8101,10 @@
         "youMoved": "Du hast {{items}} auf „{{status}}“ gesetzt",
         "youChanged": "Du hast {{items}} geändert",
         "changes": "{{from}} → {{to}} · {{count}} Änderungen",
-        "chipLabel": "{{title}}, {{status}}",
         "addedAndMoved": "{{items}} hinzugefügt und auf „{{status}}“ gesetzt",
         "addedAndAsked": "{{items}} hinzugefügt und dich dazu gefragt",
         "addedAndDone": "{{items}} hinzugefügt und als erledigt markiert",
         "addedAndCanceled": "{{items}} hinzugefügt und abgebrochen",
-        "openChat": "{{chat}} öffnen",
         "byChat": {
           "moved": "{{chat}} hat {{items}} auf „{{status}}“ gesetzt",
           "askedYou": "{{chat}} hat dich zu {{items}} gefragt",
@@ -8640,8 +8635,6 @@
       "stepCreate": "Bot erstellen",
       "stepReply": "Erste Nachricht",
       "retryFailed": "Erneuter Versuch nicht möglich. Versuche es gleich noch einmal.",
-      "subtitle": "Dein neuer Bot · nutzt dein {{agent}}",
-      "setup": "Einrichtung",
       "failed": "Einrichtung konnte nicht abgeschlossen werden",
       "tryAgain": "Erneut versuchen",
       "reading": "Lerne dein Setup kennen…",
@@ -8982,6 +8975,8 @@
       "showMoreWorkers_other": "{{count}} weitere Worker anzeigen",
       "moreMatches_one": "{{count}} weiterer Treffer. Gib einen längeren Teil des Namens ein, um die Suche einzugrenzen.",
       "moreMatches_other": "{{count}} weitere Treffer. Gib einen längeren Teil des Namens ein, um die Suche einzugrenzen.",
+      "moreRuns_one": "{{count}} weiterer Lauf",
+      "moreRuns_other": "{{count}} weitere Läufe",
       "readFailedTitle": "Chats konnten nicht geladen werden",
       "runningCount": "{{count}} laufend",
       "needsYouCount": "{{count}} mit Rückfrage",
