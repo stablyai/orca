@@ -1,3 +1,4 @@
+import { endWindowDrag } from '@/lib/workspace/ownership/window-drag-log'
 import { useCallback, useEffect, useRef } from 'react'
 import type React from 'react'
 import type { WindowDrop } from '@/lib/workspace/ownership/window-drop-answer'
@@ -232,6 +233,7 @@ export function useWorkspaceKanbanCardPointerDrag({
 
     const handlePointerCancel = (event: PointerEvent): void => {
       if (event.pointerId === dragRef.current?.pointerId) {
+        endWindowDrag('pointercancel')
         stopPointerDrag(false)
       }
     }
@@ -245,7 +247,10 @@ export function useWorkspaceKanbanCardPointerDrag({
       event.stopImmediatePropagation()
     }
 
-    const handleBlur = (): void => stopPointerDrag(false)
+    const handleBlur = (): void => {
+      endWindowDrag('blur')
+      stopPointerDrag(false)
+    }
 
     document.addEventListener('pointermove', handlePointerMove, true)
     document.addEventListener('pointerup', handlePointerUp, true)

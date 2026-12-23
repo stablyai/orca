@@ -2,9 +2,9 @@ import { findMovableTabOrGroup } from '@/components/tab-bar/pane-actions/tab-win
 import { moveTabToNewWindow, moveTabsToWindow } from '@/lib/workspace/ownership/tab-window-moves'
 import {
   dropOutsideWindow,
-  windowDropLabel,
   type WindowDropHighlightSource
 } from '@/lib/workspace/ownership/window-drop'
+import { windowDropLabel } from '@/lib/workspace/ownership/window-drop-label'
 import type { WindowDrop } from '@/lib/workspace/ownership/window-drop-answer'
 import {
   currentWindowKey,

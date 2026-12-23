@@ -7,6 +7,7 @@ import type {
   SensorInstance,
   SensorProps
 } from '@dnd-kit/core'
+import { endWindowDrag } from '@/lib/workspace/ownership/window-drag-log'
 import { recordTabDragPointer } from './tab-drag-pointer'
 import { createEmbedderWindowFocusGuard } from '../../tab-bar/strip/tab-strip-pointer-gesture'
 import {
@@ -237,9 +238,12 @@ export class TabDragPointerSensor implements SensorInstance {
     this.props.onEnd()
   }
 
-  private handleCancel(): void {
+  private handleCancel(event?: Event): void {
     if (this.ended) {
       return
+    }
+    if (event) {
+      endWindowDrag(event.type === 'keydown' ? 'escape' : event.type)
     }
     this.detach()
     if (!this.activated) {
@@ -252,19 +256,19 @@ export class TabDragPointerSensor implements SensorInstance {
     if (this.focusGuard.onWindowBlur(event)) {
       return
     }
-    this.handleCancel()
+    this.handleCancel(event)
   }
 
   private handleWindowFocus(event: FocusEvent): void {
     if (this.focusGuard.onWindowFocus(event)) {
       return
     }
-    this.handleCancel()
+    this.handleCancel(event)
   }
 
   private handleKeydown(event: KeyboardEvent): void {
     if (event.code === 'Escape') {
-      this.handleCancel()
+      this.handleCancel(event)
     }
   }
 
