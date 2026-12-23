@@ -7,6 +7,7 @@ import {
 } from '../../../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { oversizedHistoryItem } from '../../../../../native-chat/agent-session-wire/publication/history/agent-session-history-page-bounds'
 import { boundStructuredJournalTail } from '../../../../orchestration/workers/archives/structured-worker-journal-archive'
 import {
   decodeWorkerOutputCursor,
@@ -121,23 +122,67 @@ describe('structured worker journal tailing and cursor continuation', () => {
     expect(redacted.clipping).toEqual(['journal_window'])
   })
 
-  it('reports clipped text without claiming that a message was skipped', async () => {
-    const state = { items: [journalMessage(0)] }
-    installJournalHost(state)
-    const args = {
+  function readLive(cursor?: string) {
+    return readStructuredWorkerJournal({
       identity: IDENTITY,
       dispatchId: DISPATCH_ID,
       workerState: 'ready',
       liveness: 'live',
-      agent: 'antigravity'
-    } as const
-    const start = await readStructuredWorkerJournal(args)
+      agent: 'antigravity',
+      ...(cursor ? { cursor } : {})
+    })
+  }
+
+  it('reports replaced history across cursors without matching ordinary status text', async () => {
+    const marker = oversizedHistoryItem(journalMessage(1))
+    const status: AgentJournalRenderItem = {
+      ...journalMessage(0),
+      body: { kind: 'status', text: 'This part of the chat was too large to show.' }
+    }
+    const state = { items: [status] }
+    installJournalHost(state)
+    const start = await readLive()
+    expect(start.contentComplete).toBe(true)
+    state.items.push(marker)
+    const next = await readLive(start.cursor)
+    const idle = await readLive(next.cursor)
+    expect(next.transcript.returnedMessageCount).toBe(1)
+    expect(idle.transcript.messages).toEqual([])
+    for (const page of [next, idle]) {
+      expect(page.contentComplete).toBe(false)
+      expect(page.clipping).toEqual(['transcript_payload'])
+      expect(page.transcript.limited).toBe(false)
+    }
+    expect(idle.cursor).toBe(next.cursor)
+    state.items.push(journalMessage(2, 'x'.repeat(1_500)))
+    expect((await readLive(idle.cursor)).clipping).toEqual(['transcript_payload'])
+  })
+
+  it('reports a saved history placeholder outside the selected archive page', () => {
+    const saved = boundStructuredJournalTail([
+      oversizedHistoryItem(journalMessage(0)),
+      journalMessage(1)
+    ])
+    expect(saved.warnings).toEqual([])
+    const tail = readSaved(saved)
+    expect(tail.clipping).toEqual(['message_limit', 'transcript_payload'])
+    const idle = readSaved(saved, tail.cursor)
+    expect(idle.clipping).toEqual(['transcript_payload'])
+    expect(idle.contentComplete).toBe(false)
+    expect(idle.transcript.limited).toBe(false)
+    expect(idle.cursor).toBe(tail.cursor)
+  })
+
+  it('reports clipped text without claiming that a message was skipped', async () => {
+    const state = { items: [journalMessage(0)] }
+    installJournalHost(state)
+    const start = await readLive()
     state.items.push(journalMessage(1, 'x'.repeat(1_500)))
-    const next = await readStructuredWorkerJournal({ ...args, cursor: start.cursor })
+    const next = await readLive(start.cursor)
     expect(next.transcript.returnedMessageCount).toBe(1)
     expect(next.contentComplete).toBe(false)
     expect(next.clipping).toEqual(['transcript_payload'])
-    const idle = await readStructuredWorkerJournal({ ...args, cursor: next.cursor })
+    const idle = await readLive(next.cursor)
     expect(idle.transcript.messages).toEqual([])
     expect(idle.contentComplete).toBe(true)
   })

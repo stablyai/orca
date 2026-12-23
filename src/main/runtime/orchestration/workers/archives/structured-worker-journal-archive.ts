@@ -35,10 +35,24 @@ function journalUnavailable(warning: string): boolean {
   )
 }
 
-export function savedJournalClipping(warnings: readonly string[]): string[] {
+/** History replaces oversized rows before projection. Their markers survive in v1 copies too. */
+export function journalSourceClipping(
+  messages: readonly NativeChatMessage[],
+  warnings: readonly string[]
+): string[] {
+  const replaced = messages.some((message) => {
+    const block = message.blocks[0]
+    return (
+      message.role === 'system' &&
+      block?.type === 'text' &&
+      block.presentation === 'history-item-too-large'
+    )
+  })
   return [
     ...(warnings.some(journalUnavailable) ? ['journal_unavailable'] : []),
-    ...(warnings.some((warning) => PAYLOAD_WARNINGS.has(warning)) ? ['transcript_payload'] : [])
+    ...(replaced || warnings.some((warning) => PAYLOAD_WARNINGS.has(warning))
+      ? ['transcript_payload']
+      : [])
   ]
 }
 

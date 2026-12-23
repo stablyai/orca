@@ -305,10 +305,9 @@ function pageMessages(input: {
   liveness: StructuredWorkerObservation['status']
 }): OrchestrationWorkerReadTranscriptResult {
   const { end, ...page } = transcript.pageWorkerTranscriptMessages(input)
-  const clipping = [...input.clipping, ...page.clipping]
-  if (input.alreadyBounded) {
-    clipping.push(...archive.savedJournalClipping(input.warnings))
-  }
+  const savedWarnings = input.alreadyBounded ? input.warnings : []
+  const source = archive.journalSourceClipping(input.messages, savedWarnings)
+  const clipping = [...new Set([...input.clipping, ...page.clipping, ...source])]
   // Stamp the prefix through end so later revisions below it invalidate the next cursor.
   const sourceIdentity = input.identityAt(end)
   const nextCursor = encodeWorkerOutputCursor(input.dispatchId, 'transcript', sourceIdentity, end)
