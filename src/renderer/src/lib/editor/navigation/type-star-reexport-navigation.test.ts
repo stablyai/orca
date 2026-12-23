@@ -58,4 +58,37 @@ describe('type-only star re-export barrels', () => {
     expect(hover?.locationLabel).toBe('types.ts:2')
     expect(hover?.signature).toContain('interface Invoice')
   })
+
+  it('hovers a function behind a plain star that follows type-only stars', async () => {
+    const typeStars = Array.from(
+      { length: 8 },
+      (_, index) => `export type * from './types${index}'\n`
+    ).join('')
+    const files: Record<string, string> = {
+      '/repo/index.ts': `${typeStars}export * from './utils'\n`,
+      '/repo/utils.ts':
+        'export function formatTotal(total: number): string {\n  return `${total}`\n}\n'
+    }
+    for (let index = 0; index < 8; index += 1) {
+      files[`/repo/types${index}.ts`] = `export interface Shape${index} {}\n`
+    }
+    const lineText = 'formatTotal(1)'
+    const hover = await resolveSymbolHoverPreview(
+      {
+        worktreePath: '/repo',
+        filePath: '/repo/app.ts',
+        relativePath: 'app.ts',
+        languageId: 'typescript',
+        sourceText: `import { formatTotal } from './index'\n${lineText}\n`,
+        lineText,
+        lineNumber: 2,
+        column: 1,
+        symbolName: 'formatTotal',
+        disableWorkspaceSearch: true
+      },
+      createInMemoryHost(files),
+      () => 'typescript'
+    )
+    expect(hover?.locationLabel).toBe('utils.ts:1')
+  })
 })
