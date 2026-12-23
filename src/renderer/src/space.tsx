@@ -10,6 +10,7 @@ import WorkspaceSpacePage from './components/workspace-space/WorkspaceSpacePage'
 import {
   fromSpaceWindowMessage,
   isSpaceWindowMessage,
+  mergeSpaceWindowDeleteStates,
   selectSpaceWindowAnalysis
 } from './components/workspace-space/space-window-state'
 import { RecoverableRenderErrorBoundary } from './components/error-boundaries/RecoverableRenderErrorBoundary'
@@ -49,11 +50,16 @@ function SpaceWindowRoot(): React.JSX.Element {
         ? sanitizeDesktopWorkspaceSpaceAnalysis(rawCurrentAnalysis, value)
         : null
       const currentScanning = useAppStore.getState().workspaceSpaceScanning
+      const currentDeleteStates = useAppStore.getState().deleteStateByWorktreeId
       const incomingAnalysis = value.workspaceSpaceAnalysis
         ? sanitizeDesktopWorkspaceSpaceAnalysis(value.workspaceSpaceAnalysis, value)
         : null
       useAppStore.setState({
         ...value,
+        deleteStateByWorktreeId: mergeSpaceWindowDeleteStates(
+          currentDeleteStates,
+          value.deleteStateByWorktreeId
+        ),
         workspaceSpaceAnalysis: selectSpaceWindowAnalysis(currentAnalysis, incomingAnalysis),
         workspaceSpaceScanning: currentScanning || value.workspaceSpaceScanning,
         workspaceSpaceScanProgress: currentScanning

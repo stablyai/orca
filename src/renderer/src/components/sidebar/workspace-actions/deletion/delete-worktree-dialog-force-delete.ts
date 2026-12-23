@@ -12,7 +12,7 @@ import { showWorkspaceListChangedToast } from '../../worktree-list/listing/stale
 import type { ConfirmedUnsavedDiscards } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
 import { leaveActiveWorktreeBeingDeleted } from '@/lib/workspace/activation/active-worktree-removal-successor'
 import { useAppStore } from '@/store'
-import { getDeleteStateForWorktreeHost } from './worktree-delete-state-host-match'
+import { isSupersededRemovalSuppressed } from '@/store/slices/worktrees/teardown/worktree-delete-state-host-match'
 
 export function runDialogForceDelete(args: {
   worktreeId: string
@@ -47,8 +47,11 @@ export function runDialogForceDelete(args: {
       if (!result.ok) {
         // A superseded refusal belongs to an earlier attempt; a newer attempt owns the row's status.
         if (
-          result.superseded &&
-          getDeleteStateForWorktreeHost(forceTarget, useAppStore.getState().deleteStateByWorktreeId)
+          isSupersededRemovalSuppressed(
+            result,
+            forceTarget,
+            useAppStore.getState().deleteStateByWorktreeId
+          )
         ) {
           return
         }

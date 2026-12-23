@@ -9,6 +9,8 @@ import type { Worktree } from '../../../../../../shared/worktree/types'
 import { getWorkspaceDeleteLineage } from './workspace-delete-lineage'
 import { runWorktreeDeletesInParallel } from './worktree-delete-execution'
 import { runDialogForceDelete } from './delete-worktree-dialog-force-delete'
+import { createRemoveWorktree } from '@/store/slices/worktrees/teardown/remove-worktree'
+import { mergeSpaceWindowDeleteStates } from '@/components/workspace-space/space-window-state'
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), info: vi.fn() } }))
 
@@ -166,6 +168,25 @@ describe('deleting the active workspace', () => {
       onDeleted: null,
       confirmedDiscards: new Map()
     })
+  const realForceDelete = (completeRemoval: Parameters<typeof createRemoveWorktree>[2]): void => {
+    useAppStore.setState({
+      activeView: 'terminal',
+      activeRepoId: 'repo',
+      activeWorktreeId: sibling.id,
+      showSleepingWorkspaces: true,
+      repos: [{ id: 'repo', path: '/ws/repo', displayName: 'repo', badgeColor: '', addedAt: 0 }],
+      worktreesByRepo: { repo: [doomed, sibling] },
+      removeWorktree: createRemoveWorktree(
+        useAppStore.setState,
+        useAppStore.getState,
+        completeRemoval
+      )
+    })
+  }
+  const flush = async (): Promise<void> => {
+    await Promise.resolve()
+    await Promise.resolve()
+  }
 
   it('switches to the successor before the delete completes', async () => {
     const removal = Promise.withResolvers<void>()
@@ -203,27 +224,61 @@ describe('deleting the active workspace', () => {
   })
 
   it('keeps a superseded force-delete refusal off the newer attempt', async () => {
-    openDoomed(async () => {
-      useAppStore.getState().markWorktreesDeleting([doomed])
-      return { ok: false as const, error: 'refused', superseded: true as const }
+    const firstRefusal = Promise.withResolvers<void>()
+    const secondRemoval = Promise.withResolvers<void>()
+    let attempt = 0
+    realForceDelete(async () => {
+      attempt += 1
+      if (attempt === 1) {
+        await firstRefusal.promise
+        throw new Error('older refusal')
+      }
+      await secondRemoval.promise
+      throw new Error('newer refusal')
     })
 
     forceDelete()
-    await Promise.resolve()
+    forceDelete()
+    firstRefusal.resolve()
+    await flush()
 
     expect(toast.error).not.toHaveBeenCalled()
-  })
 
-  it('reports a force-delete refusal when no newer attempt owns the row', async () => {
-    openDoomed(async () => ({
-      ok: false as const,
-      error: 'refused',
-      superseded: true as const
-    }))
-
-    forceDelete()
-    await Promise.resolve()
+    secondRemoval.resolve()
+    await flush()
 
     expect(toast.error).toHaveBeenCalledTimes(1)
+    expect(toast.error).toHaveBeenCalledWith(expect.anything(), {
+      description: 'newer refusal'
+    })
+  })
+
+  it('reports the current force-delete refusal when a Space snapshot replays an older row error', async () => {
+    const refusal = Promise.withResolvers<void>()
+    realForceDelete(async () => {
+      await refusal.promise
+      throw new Error('current refusal')
+    })
+
+    forceDelete()
+    const olderError = {
+      isDeleting: false,
+      error: 'older refusal',
+      canForceDelete: false,
+      forceDeleteReason: null
+    }
+    useAppStore.setState({
+      deleteStateByWorktreeId: mergeSpaceWindowDeleteStates(
+        useAppStore.getState().deleteStateByWorktreeId,
+        { [doomed.id]: olderError }
+      )
+    })
+    refusal.resolve()
+    await flush()
+
+    expect(toast.error).toHaveBeenCalledTimes(1)
+    expect(toast.error).toHaveBeenCalledWith(expect.anything(), {
+      description: 'current refusal'
+    })
   })
 })
