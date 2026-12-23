@@ -158,7 +158,7 @@ function stubDesktopOwnershipBridge(): void {
 const FOLD = {
   folded: true,
   total: 3,
-  counts: { permission: 0, working: 3, failed: 0 },
+  counts: { permission: 0, working: 3 },
   onToggle: () => {}
 }
 
@@ -189,7 +189,7 @@ export const markerRowBeforeAfter = defineFixture({
               bot={botBuilder}
               home={makeHome(botBuilder, true)}
               isActive={false}
-              fold={{ ...FOLD, counts: { permission: 1, working: 0, failed: 0 } }}
+              fold={{ ...FOLD, counts: { permission: 1, working: 0 } }}
               onOpen={() => {}}
             />
             <BotRow
@@ -203,7 +203,7 @@ export const markerRowBeforeAfter = defineFixture({
               bot={releaseBot}
               home={makeHome(releaseBot)}
               isActive={false}
-              fold={{ ...FOLD, counts: { permission: 0, working: 0, failed: 0 } }}
+              fold={{ ...FOLD, counts: { permission: 0, working: 0 } }}
               onOpen={() => {}}
             />
           </div>
@@ -217,7 +217,7 @@ export const markerRowBeforeAfter = defineFixture({
               bot={botBuilder}
               home={makeHome(botBuilder, true)}
               isActive={false}
-              fold={{ ...FOLD, counts: { permission: 1, working: 0, failed: 0 } }}
+              fold={{ ...FOLD, counts: { permission: 1, working: 0 } }}
               onOpen={() => {}}
             />
             <BotRow
@@ -232,7 +232,7 @@ export const markerRowBeforeAfter = defineFixture({
               bot={releaseBot}
               home={makeHome(releaseBot)}
               isActive={false}
-              fold={{ ...FOLD, counts: { permission: 0, working: 0, failed: 0 } }}
+              fold={{ ...FOLD, counts: { permission: 0, working: 0 } }}
               onOpen={() => {}}
             />
           </div>
@@ -270,7 +270,7 @@ function contextMenuFixture(poppedOut: boolean) {
               bot={botBuilder}
               home={makeHome(botBuilder, true)}
               isActive={false}
-              fold={{ ...FOLD, counts: { permission: 1, working: 0, failed: 0 } }}
+              fold={{ ...FOLD, counts: { permission: 1, working: 0 } }}
               onOpen={() => {}}
             />
             <div data-target-bot-row="">
@@ -287,7 +287,7 @@ function contextMenuFixture(poppedOut: boolean) {
               bot={releaseBot}
               home={makeHome(releaseBot)}
               isActive={false}
-              fold={{ ...FOLD, counts: { permission: 0, working: 0, failed: 0 } }}
+              fold={{ ...FOLD, counts: { permission: 0, working: 0 } }}
               onOpen={() => {}}
             />
           </div>
