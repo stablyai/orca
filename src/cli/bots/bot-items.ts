@@ -4,7 +4,10 @@ import { access } from 'node:fs/promises'
 import { z } from 'zod'
 import type { BotItemStatus } from '../../shared/bots/bot-items'
 import { terminalWorkerTargetOfRef } from '../../shared/bots/bot-item-terminal-ref'
-import { BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY } from '../../shared/bots/bot-item-version-capability'
+import {
+  BOTS_ITEM_KEEP_UNANSWERED_RUNTIME_CAPABILITY,
+  BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY
+} from '../../shared/bots/bot-item-version-capability'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import {
@@ -62,14 +65,29 @@ function print<T extends BotItemsView>(
   printResult(response, false, format)
 }
 
+/** What an older host would drop from the request, and why the write must not go there. */
+const GUARDED_PARAMS = [
+  [
+    'expectedVersion',
+    BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY,
+    'This Orca host cannot check an item version before writing. Update Orca on that host.'
+  ],
+  [
+    'keepUnanswered',
+    BOTS_ITEM_KEEP_UNANSWERED_RUNTIME_CAPABILITY,
+    'This Orca host cannot keep unanswered questions. Update Orca on that host.'
+  ]
+] as const
+
 async function write(
   { client, json, flags }: HandlerContext,
   method: string,
-  params: Record<string, unknown> & { expectedVersion?: number }
+  params: Record<string, unknown> & { expectedVersion?: number; keepUnanswered?: true }
 ): Promise<void> {
   const request = { ...callerChat(), ...params }
+  const guarded = GUARDED_PARAMS.filter(([name]) => params[name] !== undefined)
   const result =
-    params.expectedVersion === undefined
+    guarded.length === 0
       ? await callBots<BotItemWriteView>(client, method, request)
       : await client.call<BotItemWriteView>(method, request, {
           requestSelection: {
@@ -81,11 +99,10 @@ async function write(
                   'The Orca host returned an invalid status response.'
                 )
               }
-              if (!status.data.capabilities?.includes(BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY)) {
-                throw new RuntimeClientError(
-                  'incompatible_runtime',
-                  'This Orca host cannot check an item version before writing. Update Orca on that host.'
-                )
+              for (const [, capability, refusal] of guarded) {
+                if (!status.data.capabilities?.includes(capability)) {
+                  throw new RuntimeClientError('incompatible_runtime', refusal)
+                }
               }
               return request
             }
@@ -168,6 +185,7 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
       ...optional('reason', await readTextOrFileFlag(flags, cwd, 'reason', false)),
       ...(flags.has('force') ? { force: true } : {}),
       ...(ask ? botItemAskParams(ask, comment) : optional('comment', comment)),
+      ...(flags.has('keep-unanswered') ? { keepUnanswered: true as const } : {}),
       ...files(flags, cwd)
     })
   },

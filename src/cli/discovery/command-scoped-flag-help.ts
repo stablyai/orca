@@ -25,6 +25,8 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     title: BOT_ITEM_TITLE_HELP,
     comment: '--comment <text>       Add a comment with this change',
     'expected-version': '--expected-version <n> Only write if the item is still at this version',
+    'keep-unanswered':
+      "--keep-unanswered      Keep the item's unanswered questions ahead of the new --ask ones",
     force:
       '--force                Close the item even if open work is linked (with --status done or canceled)'
   },

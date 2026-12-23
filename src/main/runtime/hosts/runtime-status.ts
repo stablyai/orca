@@ -82,7 +82,10 @@ import { DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY } from '../../../shared/brows
 import { darkSwitchRuntimeCapabilities } from '../construction/dark-switch-runtime-capabilities'
 import { supportsDurableTerminalPromptDelivery } from '../terminal/input/durable-terminal-prompt-delivery-support'
 import { RuntimeWorkspaceChangeEvents } from '../workspaces/catalog/runtime-workspace-change-events'
-import { BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY } from '../../../shared/bots/bot-item-version-capability'
+import {
+  BOTS_ITEM_KEEP_UNANSWERED_RUNTIME_CAPABILITY,
+  BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY
+} from '../../../shared/bots/bot-item-version-capability'
 import { resolveAvailableWindowsTerminalShell } from '../../../shared/shell/launch/windows-terminal-shell'
 import { readCachedGitBashAvailability } from '../../pty/shell-startup/git-bash'
 import { buildRuntimeStatusDegradations } from './runtime-status-degradations'
@@ -219,6 +222,7 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
         ...(consent ? [host.AGENT_CLI_CONSENT_CAPABILITY] : []),
         ...(autoUpdate ? [host.AGENT_CLI_AUTO_UPDATE_CAPABILITY] : []),
         BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY,
+        BOTS_ITEM_KEEP_UNANSWERED_RUNTIME_CAPABILITY,
         ...(hasOffscreen || hasHeadlessCommands ? [BROWSER_HEADLESS_RUNTIME_CAPABILITY] : []),
         // Only initialized identity stores can serve this process-wide, pre-ready mode; orcad serves its engine's.
         ...(hasBrowserIdentity ? [BROWSER_IDENTITY_RUNTIME_CAPABILITY] : []),

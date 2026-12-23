@@ -8,8 +8,15 @@ import {
   botItemQuestionPairing,
   botItemWaitingAsk
 } from '../../shared/bots/bot-item-question-answers'
-import { botItemQuestionLine, botItemQuestionShape } from '../../shared/bots/bot-item-ask'
+import {
+  BOT_ITEM_ASK_LIMITS,
+  botItemAskOf,
+  botItemQuestionLine,
+  botItemQuestionShape,
+  type BotItemAsk
+} from '../../shared/bots/bot-item-ask'
 import { botItemEventId, parseBotItemEventId, type BotItemActor } from '../../shared/bots/bot-items'
+import { BotItemError } from './bot-item-error'
 import { eventRecordOf, eventViewOf, optionalInteger } from './bot-items-rows'
 
 /** The pairing rules a kept ask was worked out by; bump it with any change to what
@@ -90,6 +97,25 @@ function itemEventRecords(db: SyncDatabase, uid: string, upToId?: number) {
           .prepare('SELECT * FROM item_events WHERE item_uid = ? AND id <= ? ORDER BY id')
           .all(uid, upToId)
   return rows.map(eventRecordOf)
+}
+
+/** `ask` led by the waiting ask's unanswered questions, as they were asked; one it asks again is asked once. */
+export function askWithUnanswered(db: SyncDatabase, uid: string, ask: BotItemAsk): BotItemAsk {
+  const events = itemEventRecords(db, uid).map(eventViewOf)
+  const waiting = botItemWaitingAsk({ status: 'working' }, events)
+  const earlier = botItemAskOf(events.find((event) => event.id === waiting?.askId)?.data ?? {})
+  const asked = new Set(ask.questions.map((question) => question.prompt))
+  const kept = (earlier?.questions ?? []).filter(
+    (question, index) => waiting?.answers[index] === null && !asked.has(question.prompt)
+  )
+  const questions = [...kept, ...ask.questions]
+  if (questions.length > BOT_ITEM_ASK_LIMITS.questions) {
+    throw new BotItemError(
+      'invalid_argument',
+      `Unanswered questions kept: ${kept.length}; new: ${ask.questions.length}. An ask takes up to ${BOT_ITEM_ASK_LIMITS.questions}. Nothing was changed.`
+    )
+  }
+  return { ...ask, questions }
 }
 
 /** The ask's questions, by their first line, at the skipped indices still open once the owner's

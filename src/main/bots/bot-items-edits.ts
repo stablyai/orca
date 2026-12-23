@@ -19,6 +19,7 @@ import {
   type BotItemSetInput,
   type BotItemWriteOutcome
 } from './bot-items-input'
+import { askWithUnanswered } from './bot-item-waiting-ask-keep'
 import { BotItemsReads } from './bot-items-reads'
 import type { BotItemRecord } from './bot-items-schema'
 
@@ -130,15 +131,19 @@ export class BotItemsEdits extends BotItemsReads {
     const edited = Object.keys(fields).length > 0
     const commentText = changes.comment?.trim() ? changes.comment : undefined
     const images = changes.images?.length ? { images: changes.images } : {}
+    const ask =
+      changes.ask && changes.keepUnanswered
+        ? askWithUnanswered(this.db, uid, changes.ask)
+        : changes.ask
     const commentData =
-      commentText !== undefined || changes.ask
+      commentText !== undefined || ask
         ? {
-            ...botItemCommentData(commentText, changes.ask),
+            ...botItemCommentData(commentText, ask),
             ...images,
-            ...(changes.ask && changes.askedInConversation
+            ...(ask && changes.askedInConversation
               ? { askedInConversation: changes.askedInConversation }
               : {}),
-            ...(changes.ask && changes.chatQuestion ? { chatQuestion: changes.chatQuestion } : {}),
+            ...(ask && changes.chatQuestion ? { chatQuestion: changes.chatQuestion } : {}),
             ...(changes.suppressSlackOriginCard ? { suppressSlackOriginCard: true as const } : {})
           }
         : undefined
@@ -264,6 +269,9 @@ export function assertBotItemSetInput(changes: BotItemSetInput): void {
   }
   if (changes.ask !== undefined && changes.status !== 'needs_you') {
     throw new BotItemError('invalid_argument', '--ask goes with --status needs-you.')
+  }
+  if (changes.keepUnanswered && changes.ask === undefined) {
+    throw new BotItemError('invalid_argument', '--keep-unanswered goes with --ask.')
   }
   if (changes.comment !== undefined && changes.status === undefined) {
     throw new BotItemError(

@@ -1333,7 +1333,7 @@ const ORCA_CLI_ITEMS_REFERENCE_MARKDOWN = [
   "- Use plain words, not hashes, IDs, or review labels like `D4` or `P2`; link those instead.",
   "- Orca may print a Tip after the write; the ask is already posted, so set Needs you again only if the tip fits.",
   "- Answers arrive in item mail and move the item to In progress.",
-  "- New questions replace unanswered ones; if any still matter, re-ask only those with one short `--comment` line of what you took (never re-ask answered ones).",
+  "- New questions replace unanswered ones; if any still matter, re-ask only those with one short `--comment` line of what you took (never re-ask answered ones). If all of them still matter, `--keep-unanswered` beside `--ask` keeps them as asked, up to 5 questions together.",
   "- `--status needs-you` with only `--comment`, or nothing, is fine when you just need them to look.",
   "",
   "## Waiting & status transitions",

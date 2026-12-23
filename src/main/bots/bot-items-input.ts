@@ -144,6 +144,8 @@ export type BotItemSetInput = {
   comment?: string
   /** With Needs you: the question line (`--ask`), its quick replies (`--option`) and its context. */
   ask?: BotItemAsk
+  /** With `ask`: the item's unanswered questions stay, ahead of the new ones. */
+  keepUnanswered?: boolean
   /** On the comment `comment` or `ask` writes; admitted and claimed on the host first. */
   images?: readonly BotItemCommentImage[]
   /** Set by the host, never a client: the chat whose conversation's turn asked `ask`, so the

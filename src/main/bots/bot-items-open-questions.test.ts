@@ -128,6 +128,57 @@ it('replaces an earlier set of questions when a later set is asked', () => {
   expect(view().asks.get(botItemEventId(second))?.answers.every(Boolean)).toBe(true)
 })
 
+it('carries the unanswered questions, as asked, into a later set that keeps them', () => {
+  const { store, uid, ask, comment, view, lastComment } = item()
+  const go = {
+    prompt: GO,
+    options: [{ label: 'Go', detail: 'Tonight' }, { label: 'Wait' }],
+    recommended: 1,
+    multi: true
+  }
+  const merge = { prompt: MERGE, options: [{ label: 'Yes' }] }
+  const hosts = { prompt: HOSTS, options: [] }
+  store.set(uid, { status: 'needs_you', ask: { questions: [hosts, go] } }, AGENT, NOW)
+  const first = store.get(uid)!.questionEvent!
+  comment(`${HOSTS} → Yes`, first)
+  const askMergeToo = () =>
+    store.set(
+      uid,
+      { status: 'needs_you', ask: { questions: [merge] }, keepUnanswered: true },
+      AGENT,
+      NOW
+    )
+  askMergeToo()
+  expect(lastComment().data.ask).toEqual({ questions: [go, merge] })
+  const second = store.get(uid)!.questionEvent!
+  comment(`${GO} → Wait`, second)
+  expect(view().replyingTo).toMatchObject({ eventId: botItemEventId(second), line: MERGE })
+  // Asked again in the later set, a question is asked once, by its new options.
+  askMergeToo()
+  expect(lastComment().data.ask).toEqual({ questions: [merge] })
+  // Without the flag a later set still replaces it.
+  ask([HOSTS])
+  expect(lastComment().data.ask).toMatchObject({ questions: [{ prompt: HOSTS }] })
+})
+
+it('writes nothing when the unanswered and the new questions together pass the limit', () => {
+  const { store, uid, ask, view } = item()
+  const first = ask([HOSTS, GO, MERGE])
+  const before = store.events(uid, 0, 200)
+  const questions = ['A?', 'B?', 'C?'].map((prompt) => ({ prompt, options: [] }))
+  expect(() =>
+    store.set(
+      uid,
+      { title: 'New title', status: 'needs_you', ask: { questions }, keepUnanswered: true },
+      AGENT,
+      NOW
+    )
+  ).toThrow(/up to 5/)
+  expect(store.events(uid, 0, 200)).toEqual(before)
+  expect(store.get(uid)?.title).toBe('Ship it')
+  expect(view().replyingTo).toMatchObject({ eventId: botItemEventId(first), line: HOSTS })
+})
+
 it('keeps a reply naming a replaced set off the later set, even with that set on an earlier page', () => {
   const { store, uid, ask } = item()
   const first = ask([HOSTS, GO])
