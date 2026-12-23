@@ -44,6 +44,11 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithWi
     return registered
   }
 
+  /** Boot restores PTYs without registerPty, so a headless host watches its restored chats before any client asks. */
+  startChatAgentWatchdogAtBoot(): void {
+    this.kickChatAgentHeartbeat()
+  }
+
   protected override onShellCommandFinished(ptyId: string, exitCode: number | null): void {
     super.onShellCommandFinished(ptyId, exitCode)
     this.chatAgentWatchdogInstance?.noteCommandFinished(ptyId, exitCode)
