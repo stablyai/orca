@@ -56,4 +56,11 @@ export type HelloResponse = {
   resizeModel?: string
   /** Opt-in screen projection support, advertised on the authenticated control connection. */
   visibleProjectionSnapshots?: true
+  /** Empty `write` requests with `claimFocus: true` wait for `?1004` focus recovery without recording input. */
+  inputFocusClaim?: true
 }
+
+export const CONTROL_HELLO_CAPABILITIES = {
+  visibleProjectionSnapshots: true,
+  inputFocusClaim: true
+} as const

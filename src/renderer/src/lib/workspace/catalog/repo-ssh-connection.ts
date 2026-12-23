@@ -23,7 +23,8 @@ export function getRepoSshConnection(repo: RepoSshFields): RepoSshConnection | n
     const targetId = getRepoSshConnectionId(repo)
     return targetId ? { environmentId: host.environmentId, targetId } : null
   }
-  return repo.connectionId ? { environmentId: null, targetId: repo.connectionId } : null
+  const targetId = host?.kind === 'ssh' ? host.targetId : repo.connectionId
+  return targetId ? { environmentId: null, targetId } : null
 }
 
 /** Gate workspace creation with the repo owner’s SSH state, never this client’s map (#25887). Unreachable/unhydrated server state cannot prove a gate; let that server decide. */
