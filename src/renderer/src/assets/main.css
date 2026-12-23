@@ -373,6 +373,7 @@
   --chat-inline-code-mix: 4%;
   --chat-inline-code-base: var(--chat-canvas);
   --chat-inline-code-border-mix: 9%;
+  --chat-inline-code-fill-mix: 6%;
   --chat-composer-mix: 0%;
   --chat-composer-base: var(--chat-canvas);
   --chat-composer-border-mix: 11%;
@@ -578,6 +579,7 @@
   --chat-inline-code-mix: 6%;
   --chat-inline-code-base: transparent;
   --chat-inline-code-border-mix: 8%;
+  --chat-inline-code-fill-mix: 10%;
   --chat-composer-mix: 4%;
   --chat-composer-base: transparent;
   --chat-composer-border-mix: 9%;
@@ -1227,6 +1229,11 @@ body[data-modal-overlay-open]
     color-mix(in srgb, var(--chat-source-foreground) var(--chat-code-mix), var(--chat-code-base))
   );
   --chat-code-border: color-mix(in srgb, var(--chat-source-foreground) 7%, transparent);
+  /* Inline code in message text; translucent, so it also shows on a user bubble. */
+  --chat-inline-code-fill: var(
+    --chat-inline-code,
+    color-mix(in srgb, var(--chat-source-foreground) var(--chat-inline-code-fill-mix), transparent)
+  );
   --chat-inline-code-surface: var(
     --chat-inline-code,
     color-mix(
