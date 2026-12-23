@@ -1,6 +1,6 @@
 // Where a group's Items rows lead: a member's chat (this group's room in place, its Home, or that chat
 // once its host has the tab ready, else Home, as a card's link does) and a worker where its host finds it.
-import { useCallback, useEffect, useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { chatPaneKey } from '../../../src/shared/agent-session/view/structured-agent-session-projection'
 import { findBotGroupRoomOfSession, type BotGroup } from '../../../src/shared/bots/bot-group'
 import type { BotChatTreeWorker } from '../../../src/shared/bots/bot-chat-tree'
@@ -49,6 +49,11 @@ export function useMobileBotGroupItemOpeners({
       router.push(botGroupRouteHref(hostId, groupId, executionHost, threadId)),
     [router, hostId, executionHost]
   )
+  // Read when the host answers, so a new render's callback never restarts an open still waiting.
+  const here = useRef({ groupId: group?.id, open: onOpenRoom })
+  useEffect(() => {
+    here.current = { groupId: group?.id, open: onOpenRoom }
+  })
   const chatOpener = useMemo(
     () =>
       botCardChatOpener({
@@ -71,7 +76,9 @@ export function useMobileBotGroupItemOpeners({
             paneKey: chatPaneKey(chatId),
             name: bot.name
           }),
-        room: pushRoom,
+        // Group info that predates this member finds the room only on its host: this room opens in place.
+        room: (room) =>
+          room.groupId === here.current.groupId ? here.current.open(room.threadId) : pushRoom(room),
         home: (bot, current) =>
           openBotHome(
             { pairedHostId: hostId, executionHost: executionHost ?? LOCAL_EXECUTION_HOST_ID },
