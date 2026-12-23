@@ -2,6 +2,16 @@ import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { PluginContribution } from './plugin-contributions'
 
+/** "recipes/ubuntu-dev.json" → "Ubuntu dev"; manifests name these files by path only. */
+export function nameFromContributionPath(path: string): string {
+  const file = path.split('/').pop() ?? path
+  const words = file
+    .replace(/\.json$/i, '')
+    .replace(/[-_.]+/g, ' ')
+    .trim()
+  return words ? words.charAt(0).toUpperCase() + words.slice(1) : path
+}
+
 export function withMode(
   kindLabel: string,
   mode: 'light' | 'dark' | 'unknown' | undefined,
@@ -31,6 +41,29 @@ export function statusBarContributionRows(
   return titles.map((title, index) => ({
     key: `statusBarItems:${index}`,
     kind: 'statusBarItems',
+    title,
+    detail,
+    tone: 'default'
+  }))
+}
+
+export function workspaceItemTitles(
+  items: readonly { id: string; title?: string }[] | undefined
+): string[] {
+  return (items ?? []).map((item) => item.title || item.id)
+}
+
+export function workspaceItemContributionRows(
+  titles: readonly string[],
+  t: Translate = translate
+): PluginContribution[] {
+  const detail = t(
+    'auto.components.settings.pluginContributions.workspaceItem',
+    'Workspace sidebar item'
+  )
+  return titles.map((title, index) => ({
+    key: `workspaceItems:${index}`,
+    kind: 'workspaceItems',
     title,
     detail,
     tone: 'default'

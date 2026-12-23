@@ -15,6 +15,7 @@ import { DEFAULT_WORKSPACE_CARD_TEMPLATE } from '../template/default-workspace-c
 import { renderWorkspaceCardTemplate } from '../template/render-workspace-card-template'
 import { WorktreeCardTitleStatusProvider } from './worktree-card-title-status'
 import { WORKTREE_CARD_SURFACE_LEFT_INSET } from '../../worktree-list/rows/indentation'
+import { WorktreeCardPluginItems } from './WorktreeCardPluginItems'
 
 let contentObserver: ResizeObserver | undefined
 
@@ -191,6 +192,9 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
       >
         {parentCardContent}
       </div>
+      {!isWindowMarker && !affiliateListMode && !card.compactLine ? (
+        <WorktreeCardPluginItems worktree={worktree} />
+      ) : null}
     </div>
   )
 

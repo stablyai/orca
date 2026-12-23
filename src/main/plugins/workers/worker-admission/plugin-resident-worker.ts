@@ -11,7 +11,9 @@ import type { PluginService } from '../../plugin-service'
 export function pluginNeedsResidentWorker(manifest: PluginManifest): boolean {
   return (
     manifest.main !== undefined &&
-    (manifest.contributes.hooks.length > 0 || manifest.contributes.statusBarItems.length > 0)
+    (manifest.contributes.hooks.length > 0 ||
+      manifest.contributes.statusBarItems.length > 0 ||
+      manifest.contributes.workspaceItems.length > 0)
   )
 }
 

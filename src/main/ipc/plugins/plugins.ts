@@ -9,6 +9,7 @@ import type { PluginService } from '../../plugins/plugin-service'
 import { rendererPanelOwner } from './plugin-panel-owner-key'
 import { registerPluginPanelPushHandlers } from './plugin-panel-push-ipc'
 import { registerPluginStatusBarHandlers } from './plugin-status-bar-ipc'
+import { registerPluginWorkspaceItemsHandlers } from './plugin-workspace-items-ipc'
 import { isQualifiedPluginKey } from '../../../shared/plugins/frames/plugin-tab-key'
 import { pluginConsentRequestSchema } from '../../../shared/plugins/approval/plugin-consent-request'
 import {
@@ -171,6 +172,7 @@ export function registerPluginHandlers(
   )
   registerPluginPanelPushHandlers(pluginService, ipc)
   registerPluginStatusBarHandlers(pluginService, ipc)
+  registerPluginWorkspaceItemsHandlers(pluginService, ipc)
 
   registerLazyIpcHandleGroup(
     PLUGIN_EDITOR_SAVE_HOOK_IPC_CHANNELS,
