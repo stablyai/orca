@@ -4,6 +4,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type ReactNode,
   type RefCallback
 } from 'react'
@@ -20,6 +21,13 @@ import {
   getBotSidebarVirtualIndexes
 } from './bot-sidebar-virtual-scroll'
 import { findBotsRevealElement } from './bots-sidebar-reveal-dom'
+import {
+  BotSidebarTreeContext,
+  useBotSidebarTree,
+  type BotSidebarTreeInputs
+} from './use-bot-sidebar-tree'
+import { BotSidebarTreeRails } from './BotSidebarTreeRails'
+import './bot-sidebar-tree.css'
 
 const ESTIMATED_ENTRY_HEIGHT = 48
 
@@ -103,7 +111,8 @@ export function BotSidebarVirtualRows<
   draggingId,
   revealId,
   previewId,
-  renderEntry
+  renderEntry,
+  appearance
 }: {
   entries: readonly Entry[]
   getPendingEntry?: () => Promise<unknown> | null
@@ -111,6 +120,7 @@ export function BotSidebarVirtualRows<
   revealId: string | undefined
   previewId?: string
   renderEntry: RenderEntry<Entry>
+  appearance?: BotSidebarTreeInputs
 }): React.JSX.Element {
   const placeholderRef = useLoadingPlaceholder(getPendingEntry)
   const [focusedId, setFocusedId] = useState<string | null>(null)
@@ -118,6 +128,7 @@ export function BotSidebarVirtualRows<
   // mount with bots already loaded), it attaches after these layout effects, so nothing is measured.
   const rowsRef = useRef<HTMLDivElement>(null)
   const getList = useCallback(() => sidebarList(rowsRef.current), [])
+  const tree = useBotSidebarTree(appearance, previewId, getList)
   const indexById = useMemo(() => new Map(entries.map(({ id }, index) => [id, index])), [entries])
   const rangeExtractor = useCallback(
     (range: Range) =>
@@ -190,41 +201,58 @@ export function BotSidebarVirtualRows<
   // offset, a stale measure drew the next entry over those lines. In flow, the next entry always
   // starts below it, and a stale measure can only misjudge the spacers.
   const { gaps, tail } = flowSpacers(virtualRows, totalSize)
+  const treeStyle: (CSSProperties & { '--bot-tree-max-depth': number }) | undefined = tree
+    ? { '--bot-tree-max-depth': tree.maxDepth }
+    : undefined
   return (
-    <div ref={rowsRef} className="shrink-0">
-      {/* flatMap, not map: nested arrays would key rows by window position and remount them on scroll. */}
-      {virtualRows.flatMap(({ key, index }, position) => {
-        const entry = entries[index]!
-        const gap = gaps[position]!
-        return [
-          gap > 0 ? <div key={`gap:${key}`} aria-hidden style={{ height: gap }} /> : null,
-          <div
-            key={key}
-            ref={virtualizer.measureElement}
-            data-index={index}
-            onFocus={(event) => {
-              if (event.currentTarget.contains(event.target)) {
-                setFocusedId(entry.id)
-              }
-            }}
-            onBlur={(event) => {
-              if (!event.currentTarget.contains(event.relatedTarget)) {
-                setFocusedId((current) => (current === entry.id ? null : current))
-              }
-            }}
-          >
-            <VirtualEntry
-              entry={entry}
-              index={index}
-              renderEntry={renderEntry}
-              placeholderRef={placeholderRef}
-              previewRef={entry.id === previewId ? revealOnMount : undefined}
-            />
-          </div>
-        ]
-      })}
-      {tail > 0 ? <div aria-hidden style={{ height: tail }} /> : null}
-    </div>
+    <BotSidebarTreeContext value={tree}>
+      <div
+        ref={rowsRef}
+        className="shrink-0"
+        data-bot-sidebar-tree={tree ? '' : undefined}
+        style={treeStyle}
+      >
+        {/* flatMap, not map: nested arrays would key rows by window position and remount them on scroll. */}
+        {virtualRows.flatMap(({ key, index }, position) => {
+          const entry = entries[index]!
+          const gap = gaps[position]!
+          const branch = tree?.branches.get(entry.id)
+          const branchStyle: (CSSProperties & { '--bot-tree-depth': number }) | undefined = branch
+            ? { '--bot-tree-depth': branch.depth }
+            : undefined
+          return [
+            gap > 0 ? <div key={`gap:${key}`} aria-hidden style={{ height: gap }} /> : null,
+            <div
+              key={key}
+              ref={virtualizer.measureElement}
+              data-index={index}
+              data-bot-tree-branch={branch ? entry.kind : undefined}
+              style={branchStyle}
+              onFocus={(event) => {
+                if (event.currentTarget.contains(event.target)) {
+                  setFocusedId(entry.id)
+                }
+              }}
+              onBlur={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget)) {
+                  setFocusedId((current) => (current === entry.id ? null : current))
+                }
+              }}
+            >
+              {branch && <BotSidebarTreeRails branch={branch} />}
+              <VirtualEntry
+                entry={entry}
+                index={index}
+                renderEntry={renderEntry}
+                placeholderRef={placeholderRef}
+                previewRef={entry.id === previewId ? revealOnMount : undefined}
+              />
+            </div>
+          ]
+        })}
+        {tail > 0 ? <div aria-hidden style={{ height: tail }} /> : null}
+      </div>
+    </BotSidebarTreeContext>
   )
 }
 

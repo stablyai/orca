@@ -279,6 +279,7 @@ export function SidebarBotsSectionContent({
                   )}
                   {rows.length > 0 ? (
                     <BotSidebarVirtualRows
+                      appearance={{ list, activeGroupId, isActiveHome, botWorkspaceId }}
                       getPendingEntry={
                         recoveryEnabled ? BotEntry.WithFallback.getPending : undefined
                       }

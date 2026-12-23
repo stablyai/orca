@@ -30964,6 +30964,13 @@
     "openDiff": "打开差异"
   },
   "bots": {
+    "appearance": {
+      "label": "外观",
+      "classic": "经典",
+      "tree": "树形",
+      "saveFailed": "无法在此设备上保存 Bot 侧边栏外观。",
+      "revealBot": "在侧边栏中定位 {{name}}"
+    },
     "connectorBrowser": {
       "openIn": "打开方式…",
       "regularBrowser": "此电脑的默认浏览器",

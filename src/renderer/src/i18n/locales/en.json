@@ -31083,6 +31083,13 @@
     }
   },
   "bots": {
+    "appearance": {
+      "label": "Appearance",
+      "classic": "Classic",
+      "tree": "Tree",
+      "saveFailed": "Could not save the bot sidebar appearance on this device.",
+      "revealBot": "Reveal {{name}} in sidebar"
+    },
     "sharedAgents": {
       "ownerOffline": "{{ownerName}}’s computer is offline",
       "unshared": "This agent is no longer shared."

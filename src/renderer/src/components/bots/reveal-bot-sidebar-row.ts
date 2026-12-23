@@ -111,7 +111,9 @@ export function revealBotSidebarRow({
     scrollListToRow(found.list, card ?? found.row)
     if (focusName) {
       found.row
-        .querySelector<HTMLElement>('[data-worktree-title-inline-rename]')
+        .querySelector<HTMLElement>(
+          '[data-worktree-title-inline-rename], [data-bot-sidebar-tree] [data-bot-sidebar-row-focus]'
+        )
         ?.focus({ preventScroll: true })
     }
   }

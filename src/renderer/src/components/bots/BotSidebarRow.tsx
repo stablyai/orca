@@ -171,6 +171,7 @@ export function BotSidebarRow({
     >
       <ContextMenuTrigger asChild>
         <div
+          data-bot-sidebar-card=""
           data-worktree-card-surface="true"
           data-worktree-card-active={isActive ? 'primary' : undefined}
           data-worktree-card-v2-active-paint={v2ActivePaint ? '' : undefined}
@@ -243,6 +244,7 @@ export function BotSidebarRow({
                 )}
                 // The name takes focus only while it can be renamed; otherwise the row still can.
                 tabIndex={actionsDisabled ? 0 : undefined}
+                data-bot-sidebar-row-focus={actionsDisabled ? '' : undefined}
                 onFocus={(event) => setKeyboardFocus(event.target.matches(':focus-visible'))}
                 onBlur={() => setKeyboardFocus(false)}
               >
