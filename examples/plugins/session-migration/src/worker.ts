@@ -97,7 +97,7 @@ export default function activate(orca: OrcaWorkerApi) {
           if (!(await stat(source.path)).isDirectory()) throw Error('找不到项目目录')
           let kind = 'folder'
           try { await access(join(source.path,'.git')); kind='git' } catch {}
-          const cli = process.platform==='win32' ? 'E:/Apps/Orca/resources/bin/orca.exe' : 'orca'
+          const cli = process.env.ORCA_CLI || (process.platform==='win32' ? 'orca.exe' : 'orca')
           await run(cli,['repo','add','--environment','local','--path',source.path,'--kind',kind,'--json'],{windowsHide:true,timeout:15000})
           w = await match()
         }
