@@ -25,8 +25,7 @@ vi.mock('../../../../../providers/execution-host-provider-dispatch', async (impo
 }))
 
 import { GIT_METHODS } from './git'
-import { RuntimeGitStagingCommands } from '../../../../integrations/git/runtime-git-staging-commands'
-import { RuntimeGitStatusCommands } from '../../../../integrations/git/runtime-git-status-commands'
+import { RuntimeGitCommands } from '../../../../integrations/git/orca-runtime-git'
 import { resetWslStoppedDistroHoldsForTests } from '../../../../../wsl/filesystem/wsl-stopped-distro-hold'
 
 const platform = process.platform
@@ -64,13 +63,7 @@ afterEach(() => {
 })
 
 const host = { resolveRuntimeGitTarget: async () => target, getRuntimeSettings: () => ({}) }
-const status = new RuntimeGitStatusCommands(host)
-const staging = new RuntimeGitStagingCommands(host)
-const runtime = {
-  runRuntimeGitUserAct: status.runRuntimeGitUserAct.bind(status),
-  getRuntimeGitConflictOperation: status.getRuntimeGitConflictOperation.bind(status),
-  stageRuntimeGitPath: staging.stageRuntimeGitPath.bind(staging)
-}
+const runtime = new RuntimeGitCommands(host)
 
 function call(name: string, params: Record<string, unknown> = {}): Promise<unknown> {
   const method = GIT_METHODS.find((entry) => entry.name === name)!

@@ -21,7 +21,10 @@ function lazyInstance<T>(factory: () => Promise<T>): () => Promise<T> {
 export class RuntimeGitCommands {
   readonly getRuntimeGitStatus: RuntimeGitStatusCommands['getRuntimeGitStatus']
   readonly getRuntimeGitSubmoduleStatus: RuntimeGitStatusCommands['getRuntimeGitSubmoduleStatus']
-  readonly runRuntimeGitUserAct: RuntimeGitStatusCommands['runRuntimeGitUserAct']
+  readonly runRuntimeGitUserAct: <T>(
+    selector: string,
+    act: (commands: RuntimeGitCommands) => Promise<T>
+  ) => Promise<T>
   readonly checkRuntimeGitIgnoredPaths: RuntimeGitStatusCommands['checkRuntimeGitIgnoredPaths']
   readonly getRuntimeGitRefs: RuntimeGitStatusCommands['getRuntimeGitRefs']
   readonly getRuntimeGitHistory: RuntimeGitStatusCommands['getRuntimeGitHistory']
@@ -103,8 +106,22 @@ export class RuntimeGitCommands {
     this.getRuntimeGitStatus = async (...args) => (await getStatus()).getRuntimeGitStatus(...args)
     this.getRuntimeGitSubmoduleStatus = async (...args) =>
       (await getStatus()).getRuntimeGitSubmoduleStatus(...args)
-    this.runRuntimeGitUserAct = async <T>(selector: string, act: () => Promise<T>) =>
-      (await getStatus()).runRuntimeGitUserAct(selector, act)
+    this.runRuntimeGitUserAct = async (selector, act) => {
+      const { readRuntimeGitUnlessWslStopped } = await import('./runtime-wsl-background-read-gate')
+      const target = await host.resolveRuntimeGitTarget(selector)
+      // Keep the wake and write on the same host even if the selector changes mid-action.
+      const commands = new RuntimeGitCommands({
+        ...host,
+        resolveRuntimeGitTarget: async (requested) => {
+          if (requested !== selector) {
+            throw new Error('Git user action changed its worktree selector')
+          }
+          host.assertGitTargetStillRegistered?.(requested, target)
+          return target
+        }
+      })
+      return readRuntimeGitUnlessWslStopped(target, () => act(commands), true)
+    }
     this.checkRuntimeGitIgnoredPaths = async (...args) =>
       (await getStatus()).checkRuntimeGitIgnoredPaths(...args)
     this.getRuntimeGitRefs = async (...args) => (await getStatus()).getRuntimeGitRefs(...args)
