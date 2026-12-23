@@ -43,7 +43,10 @@ export function filterFontSuggestions(
     const composedFont = composeQuickOpenText(normalizedFont)
     if (composedFont.startsWith(composed)) {
       startsWith.push(font)
-    } else if (normalizedFont.includes(lower) || composedFont.includes(composed)) {
+    } else if (
+      normalizedFont.includes(lower) ||
+      ((composed !== lower || composedFont !== normalizedFont) && composedFont.includes(composed))
+    ) {
       includes.push(font)
     }
   }

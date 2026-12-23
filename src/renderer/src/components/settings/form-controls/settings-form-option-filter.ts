@@ -48,7 +48,7 @@ export function filterSearchableSelectGroups<
           return false
         }
         composedText ??= composeQuickOpenText(text)
-        return composedText.includes(composed)
+        return (composed !== lower || composedText !== text) && composedText.includes(composed)
       })
     })
     return options.length > 0 ? [{ ...group, options }] : []
