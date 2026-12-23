@@ -31645,15 +31645,11 @@
     "workspaces": {
       "showMore": "Mostrar {{count}} más",
       "showFewer": "Mostrar menos",
-      "moreAgents_one": "{{count}} agente más",
-      "moreAgents_other": "{{count}} agentes más",
-      "moreAgents_many": "{{count}} agentes más",
       "hideBotWorkspaces": "Ocultar espacios de trabajo de bots",
       "hideBotWorkspacesAria": "Mostrar los espacios de trabajo de un bot, creados o asumidos por él, solo bajo el bot y no en su proyecto",
       "madeBy": "Creado por {{name}}",
       "botHeader": "Bot",
       "moveToProject": "Mover al proyecto",
-      "moreAgents": "{{count}} agentes más",
       "heading": "Espacios de trabajo · {{total}}"
     },
     "connectorSetup": {
@@ -33575,7 +33571,8 @@
         "unreachable": "No se pudo conectar con Orca Cloud. Revisa tu conexión y vuelve a intentarlo.",
         "handOffExpired": "Ese traspaso caducó o ya se usó. Vuelve a intentarlo.",
         "tripExpired": "Slack no terminó. Es posible que un inicio de sesión más reciente lo haya reemplazado. Empieza de nuevo.",
-        "wrongAccount": "Este inicio de sesión se inició desde otra cuenta de Orca. Vuelve a iniciar sesión con Slack desde esta cuenta."
+        "wrongAccount": "Este inicio de sesión se inició desde otra cuenta de Orca. Vuelve a iniciar sesión con Slack desde esta cuenta.",
+        "orcaLimit": "Orca no puede añadir más bots a este espacio de trabajo de Slack ahora mismo. Aun así, puedes conectar solo este."
       },
       "howToAsk": "Menciona a <code>@{{name}}</code> en un canal o envíale un mensaje directo.",
       "handOff": {
@@ -33652,7 +33649,15 @@
       "connect": {
         "linked": "Slack vinculado."
       },
-      "setupTitle": "Configurar Slack"
+      "setupTitle": "Configurar Slack",
+      "orca": {
+        "only": "Conectar solo {{name}}",
+        "already": "{{workspace}} ya tiene Orca en Slack. Pulsa Permitir allí para añadir {{name}}.",
+        "waitingDetail": "Termina en Slack. Si un administrador tiene que aprobar Orca, vuelve aquí cuando lo haga.",
+        "continue": "Continuar en Slack",
+        "adding": "Añadiendo {{name}} a Slack…",
+        "ownApproval": "Slack pide aprobar {{name}} por separado."
+      }
     },
     "whoCanAsk": {
       "searching": "Buscando…",

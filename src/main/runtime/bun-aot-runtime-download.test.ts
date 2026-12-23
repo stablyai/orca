@@ -9,7 +9,8 @@ import {
   BunAotDownloadError,
   bunAotCliEnabledMarkerPath,
   createBunAotCliMarkerSync,
-  downloadAndVerifyBunAotBinary
+  downloadAndVerifyBunAotBinary,
+  resolveBunAotTarget
 } from './bun-aot-runtime-download'
 
 const PAYLOAD = Buffer.from('#!/bin/sh\necho ok\n')
@@ -291,4 +292,18 @@ it('does not write the CLI marker for an update queued before the runtime was sw
   } finally {
     await rm(userDataPath, { recursive: true, force: true })
   }
+})
+
+describe('resolveBunAotTarget', () => {
+  it('keeps Electron on macOS versions whose own SQLite cannot read chats', () => {
+    expect(resolveBunAotTarget('darwin', 'x64', '22.6.0')).toBeNull()
+    expect(resolveBunAotTarget('darwin', 'arm64', '23.1.0')).toBeNull()
+    expect(resolveBunAotTarget('darwin', 'arm64', '23.6.0')).toEqual({
+      platform: 'darwin',
+      arch: 'arm64'
+    })
+    expect(resolveBunAotTarget('darwin', 'arm64', '24.0.0')).not.toBeNull()
+    expect(resolveBunAotTarget('linux', 'x64', '5.15.0-91-generic')).not.toBeNull()
+    expect(resolveBunAotTarget('win32', 'x64', '10.0.19045')).not.toBeNull()
+  })
 })
