@@ -169,7 +169,12 @@ export class PRWatchService {
       return
     }
     for (const { action, candidate } of verified) {
-      this.renewWatch(pullRequestKey(action), action, candidate, this.now())
+      const prKey = pullRequestKey(action)
+      const watch = this.chatWatches.get(prKey)
+      if (watch && action.observedAt < watch.lastActionAt) {
+        continue
+      }
+      this.renewWatch(prKey, action, candidate, this.now())
     }
   }
 

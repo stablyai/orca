@@ -234,7 +234,9 @@ export class PRWatchJobRunner {
     if (!job || dueAt === null || !(this.hooks?.isWatched(job) ?? false)) {
       return
     }
-    schedulePRWatchEntry(this.queue, job, entry.candidate, dueAt, false, plan ?? undefined)
+    // A renewal can queue a newer checkout while this read is still in flight.
+    const candidate = this.queue.get(entry.key)?.candidate ?? entry.candidate
+    schedulePRWatchEntry(this.queue, job, candidate, dueAt, false, plan ?? undefined)
     this.drainer.schedule(Math.max(0, dueAt - Date.now()))
   }
 }
