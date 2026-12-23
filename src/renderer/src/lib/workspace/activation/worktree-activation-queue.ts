@@ -1,43 +1,89 @@
 import { useAppStore } from '@/store/index'
+import type { ResumeSleepingAgentSessionsOptions } from '../../agent-session/resume/sleeping-agent-session-launch'
 import type { WorktreeAgentActivationOutcome } from './worktree-agent-activation-gate'
 import { resolveActivationPtyListScope } from './worktree-activation-pty-inventory'
 
-const inFlightByWorktreeId = new Map<
-  string,
-  { connectionId: string | null; gate: Promise<WorktreeAgentActivationOutcome> }
->()
+type Activation = {
+  gate: Promise<WorktreeAgentActivationOutcome>
+  superseded: boolean
+  wake?: ResumeSleepingAgentSessionsOptions
+}
+
+const inFlightByWorktreeId = new Map<string, Map<string | null, Activation>>()
 
 export function queueWorktreeActivation(
   worktreeId: string,
-  run: (isCurrent: () => boolean) => Promise<WorktreeAgentActivationOutcome>
+  run: (
+    isCurrent: () => boolean,
+    getWake: () => ResumeSleepingAgentSessionsOptions | undefined
+  ) => Promise<WorktreeAgentActivationOutcome>,
+  wake?: ResumeSleepingAgentSessionsOptions
 ): Promise<WorktreeAgentActivationOutcome> {
-  // A mobile wake can outlive desktop selection. Only the owner of the PTY inventory matters.
   const inventoryConnection = () =>
     resolveActivationPtyListScope(useAppStore.getState(), worktreeId)?.connectionId
   const connectionId = inventoryConnection()
+  const requests = inFlightByWorktreeId.get(worktreeId) ?? new Map<string | null, Activation>()
+  // Keep a pending phone wake with its owner, never its stale inventory.
+  const supersedeOtherHosts = () => {
+    for (const [id, request] of requests) {
+      if (id !== connectionId) {
+        request.superseded = true
+        if (!request.wake) {
+          requests.delete(id)
+        }
+      }
+    }
+  }
+  supersedeOtherHosts()
   if (connectionId === undefined) {
-    // A paired host still supersedes the previous inventory, even on a round trip.
-    inFlightByWorktreeId.delete(worktreeId)
+    if (requests.size === 0) {
+      inFlightByWorktreeId.delete(worktreeId)
+    }
     return Promise.resolve('blocked')
   }
-  const existing = inFlightByWorktreeId.get(worktreeId)
-  if (existing?.connectionId === connectionId) {
+  const existing = requests.get(connectionId)
+  if (existing && !existing.superseded) {
+    existing.wake ??= wake
     return existing.gate
   }
-  // Supersede a different host immediately, even when its inventory request is stalled.
+
   const isCurrent = (): boolean =>
-    inFlightByWorktreeId.get(worktreeId)?.gate === gate && inventoryConnection() === connectionId
-  const gate: Promise<WorktreeAgentActivationOutcome> = Promise.resolve()
-    .then<WorktreeAgentActivationOutcome>(() => (isCurrent() ? run(isCurrent) : 'blocked'))
+    !request.superseded &&
+    requests.get(connectionId) === request &&
+    inventoryConnection() === connectionId
+  const attempt = (): Promise<WorktreeAgentActivationOutcome> =>
+    isCurrent() ? run(isCurrent, () => request.wake) : Promise.resolve('blocked')
+  const gate = Promise.resolve()
+    .then(attempt)
+    .then((outcome) => {
+      // A returning desktop activation may already have taken over this one-shot wake.
+      if (
+        outcome === 'blocked' &&
+        request.wake &&
+        request.superseded &&
+        requests.get(connectionId) === request &&
+        inventoryConnection() === connectionId
+      ) {
+        supersedeOtherHosts()
+        request.superseded = false
+        return attempt()
+      }
+      return outcome
+    })
     .catch((error: unknown) => {
       console.warn('[worktree-activation] recovery failed', error)
       return 'blocked' as const
     })
     .finally(() => {
-      if (inFlightByWorktreeId.get(worktreeId)?.gate === gate) {
-        inFlightByWorktreeId.delete(worktreeId)
+      if (requests.get(connectionId) === request) {
+        requests.delete(connectionId)
+        if (!requests.size) {
+          inFlightByWorktreeId.delete(worktreeId)
+        }
       }
     })
-  inFlightByWorktreeId.set(worktreeId, { connectionId, gate })
+  const request: Activation = { gate, superseded: false, wake: wake ?? existing?.wake }
+  requests.set(connectionId, request)
+  inFlightByWorktreeId.set(worktreeId, requests)
   return gate
 }

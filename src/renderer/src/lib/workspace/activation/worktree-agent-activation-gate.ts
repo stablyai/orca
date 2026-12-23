@@ -294,30 +294,29 @@ export async function runWorktreeAgentActivationGate(
 
 export function gateWorktreeAgentActivation(
   worktreeId: string,
-  resumeOptions?: ResumeSleepingAgentSessionsOptions
+  wake?: ResumeSleepingAgentSessionsOptions
 ): Promise<WorktreeAgentActivationOutcome> {
-  const resume = (id: string, options?: ResumeSleepingAgentSessionsOptions): number => {
-    if (!resumeOptions) {
-      return resumeSleepingAgentSessionsForWorktree(id, options)
-    }
-    const skipClaimKeys = new Set([
-      ...(resumeOptions.skipClaimKeys ?? []),
-      ...(options?.skipClaimKeys ?? [])
-    ])
-    return resumeSleepingAgentSessionsForWorktree(id, { ...resumeOptions, skipClaimKeys })
-  }
-  return queueWorktreeActivation(worktreeId, (isCurrent) =>
-    runWorktreeAgentActivationGate(worktreeId, {
-      isCurrent,
-      getState: () => useAppStore.getState(),
-      awaitReady: waitForWorkspaceSessionReady,
-      listSessions: () =>
-        typeof window === 'undefined'
-          ? Promise.resolve([])
-          : listActivationPtySessions(useAppStore.getState(), worktreeId),
-      listSurfaceOwners: readWorktreeLiveTerminalSurfaceOwners,
-      hasStructuredSession: readWorktreeStructuredActivationInventory,
-      resume
-    })
+  return queueWorktreeActivation(
+    worktreeId,
+    (isCurrent, getWake) =>
+      runWorktreeAgentActivationGate(worktreeId, {
+        isCurrent,
+        getState: () => useAppStore.getState(),
+        awaitReady: waitForWorkspaceSessionReady,
+        listSessions: () =>
+          typeof window === 'undefined'
+            ? Promise.resolve([])
+            : listActivationPtySessions(useAppStore.getState(), worktreeId),
+        listSurfaceOwners: readWorktreeLiveTerminalSurfaceOwners,
+        hasStructuredSession: readWorktreeStructuredActivationInventory,
+        resume: (id, options) => {
+          const mobile = getWake()
+          const skipClaimKeys = mobile?.skipClaimKeys
+            ? new Set([...mobile.skipClaimKeys, ...(options?.skipClaimKeys ?? [])])
+            : options?.skipClaimKeys
+          return resumeSleepingAgentSessionsForWorktree(id, { ...mobile, skipClaimKeys })
+        }
+      }),
+    wake
   )
 }
