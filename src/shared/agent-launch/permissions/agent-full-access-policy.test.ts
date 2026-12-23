@@ -102,6 +102,23 @@ describe('a team that blocks full access', () => {
     expect(JSON.stringify(plan?.launchConfig)).not.toContain('dangerously')
   })
 
+  it.each([
+    ['--dangerously-bypass-approvals-and-sandbox', '-a on-request'],
+    ['-a never -s danger-full-access', '-a never']
+  ])('names Ask when resuming Codex from %s, which would restore full access', (args, asks) => {
+    const plan = buildAgentResumeStartupPlan({
+      agent: 'codex',
+      providerSession: { key: 'session_id', id: 'abc' },
+      cmdOverrides: {},
+      platform: 'darwin',
+      agentCommand: `codex ${args}`,
+      agentArgs: args
+    })
+    const command = unquoted(plan?.launchCommand)
+    expect(command.match(/ -[as] \S+/g)).toEqual([` ${asks}`, ' -s read-only'])
+    expect(command).not.toMatch(/dangerously-bypass|danger-full-access/)
+  })
+
   it('cleans a command composed before the rule was known', () => {
     const spawn = withoutBlockedFullAccessSpawn(
       { command: "claude --dangerously-skip-permissions 'fix it'", env: { A: '1' } },
