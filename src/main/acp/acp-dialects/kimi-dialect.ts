@@ -101,6 +101,7 @@ export const KIMI_ACP_DIALECT: AcpDialect = {
       : undefined,
   request: approvalRequest,
   // A background task's completion starts an internal turn that refuses prompts until it ends.
+  reactiveWakeups: true,
   promptBusy: (error) => error.code === -32600 && busyDataSchema.safeParse(error.data).success,
   // User and project skills arrive as `skill:<name>`; built-in skills keep bare command names.
   skillDescription: ({ name, description }) => (name.startsWith('skill:') ? description : null)
