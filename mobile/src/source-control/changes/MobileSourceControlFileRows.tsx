@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { ActivityIndicator, Pressable, Text, View } from 'react-native'
 import { SwipeRowActions } from '../../components/list/SwipeRowActions'
+import { PressWash } from '../../components/list/PressWash'
 import { Minus, Plus, Undo2 } from 'lucide-react-native'
 import { STATUS_LABELS } from '../../../../src/shared/git/status/git-status-labels'
 import type {
@@ -383,10 +384,4 @@ export function GitFileRow({
       )}
     </Pressable>
   )
-}
-
-// The row stays opaque (Discard waits behind it), so the press is a translucent layer over it.
-function PressWash() {
-  const styles = useThemedStyles(stylesSheet)
-  return <View pointerEvents="none" style={styles.fileRowPressed} />
 }

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { constants, closeSync, mkdtempSync, open, openSync, rmSync, stat, writeSync } from 'node:fs'
+import { constants, closeSync, mkdtempSync, open, openSync, rmSync, stat } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -75,7 +75,7 @@ try {
   stat(dir, () => {
     cwdCheckCompleted = true
   })
-  terminal.write('QUEUED_INPUT\r')
+  terminal.write('FIRST_TERMINAL_ONLY\r')
 
   // Native spawn/exit and PTY output do not require the blocked filesystem worker.
   healthTerminal = spawn('/bin/sh', ['-c', 'exit 0'], { cwd: dir, env: process.env })
@@ -86,35 +86,44 @@ try {
   const health = await pending
   assert.equal(health.state, 'stalled')
   assert.equal(cwdCheckCompleted, false)
-  assert.equal(output.includes('QUEUED_INPUT'), false)
-  writeSync(terminal._fd, 'SYNCHRONOUS_INPUT\r')
-  for (let attempt = 0; !output.includes('SYNCHRONOUS_INPUT') && attempt < 100; attempt++) {
-    await delay(10)
-  }
-  assert.ok(output.includes('SYNCHRONOUS_INPUT'), 'The real PTY still accepts synchronous input')
+  const inputDuringStall = output.includes('FIRST_TERMINAL_ONLY')
+
+  // Retire the owner before releasing the worker. A queued fs.write can target the next master.
+  const firstMaster = terminal.fd
+  const exited = new Promise((resolveExit) => terminal.onExit(resolveExit))
+  terminal.kill()
+  await exited
+  terminal = spawn('/bin/cat', [], { cwd: dir, cols: 80, rows: 24, env: process.env })
+  let replacement = ''
+  terminal.onData((chunk) => {
+    replacement += chunk
+  })
   console.log(
     JSON.stringify({
       nativeSpawnHealthy: true,
       asyncCwdBlocked: true,
-      asyncInputBlocked: true,
-      syncInputDelivered: true,
+      inputDuringStall,
+      masterReused: terminal.fd === firstMaster,
       detector: health
     })
   )
 
   releaseWorker()
   await blockedOpen
+  terminal.write('REPLACEMENT_INPUT\r')
   for (
     let attempt = 0;
-    (!cwdCheckCompleted || !output.includes('QUEUED_INPUT')) && attempt < 100;
+    (!cwdCheckCompleted || !replacement.includes('REPLACEMENT_INPUT')) && attempt < 100;
     attempt++
   ) {
     await delay(10)
   }
   assert.ok(cwdCheckCompleted)
-  assert.ok(output.includes('QUEUED_INPUT'))
+  assert.ok(replacement.includes('REPLACEMENT_INPUT'))
+  assert.ok(!replacement.includes('FIRST_TERMINAL_ONLY'), 'Input crossed into the next terminal')
+  assert.ok(inputDuringStall, 'Terminal input must not wait for a filesystem worker')
   assert.equal((await probe.check()).state, 'healthy')
-  console.log(JSON.stringify({ recovery: 'healthy', queuedInputDelivered: true }))
+  console.log(JSON.stringify({ recovery: 'healthy', inputStayedWithOwner: true }))
 } finally {
   releaseWorker()
   await blockedOpen

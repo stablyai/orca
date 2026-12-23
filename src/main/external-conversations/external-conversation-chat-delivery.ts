@@ -4,14 +4,31 @@ import type {
   ConnectorTurnOrigin
 } from '../../shared/connectors/connector-cloud-contract'
 import type { NativeChatAgent } from '../../shared/agent-launch/permissions/agent-chat-permission-support'
+import type { StructuredAgentSessionTargetSelection } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type {
   ExternalConversationBot,
-  ExternalConversationLink
+  ExternalConversationLink,
+  SlackPlace
 } from '../../shared/connectors/external-conversation-link'
-import { chatPaneKey, watchChatNews, type ConversationChatHost } from './external-conversation-chat'
+import {
+  isValidSlackPlace,
+  opaqueSlackPlaceFromRef,
+  parseSlackPlace
+} from '../../shared/connectors/slack-mirror-state'
+import {
+  chatPaneKey,
+  watchChatNews,
+  type ChatNews,
+  type ConversationChatHost,
+  type ConversationSwitchRecord
+} from './external-conversation-chat'
 import { deliverToChat } from './external-conversation-chat-send'
 import { HOST_CLOCK } from './external-conversation-host'
 import type { ConnectorMessage, ConversationKey, Delivery } from './external-conversation-types'
+
+export type BotThreadSwitch = {
+  resolve: (record: ConversationSwitchRecord) => StructuredAgentSessionTargetSelection | null
+}
 
 /** A native chat a conversation links to; chats run only on this host. */
 export type LinkableChat = {
@@ -19,23 +36,40 @@ export type LinkableChat = {
   sessionId: string
   agent: NativeChatAgent
   bot?: ExternalConversationBot
+  botSwitch?: BotThreadSwitch
+  slackPlace?: SlackPlace
 }
 
 export function chatLink(key: ConversationKey, chat: LinkableChat): ExternalConversationLink {
-  const { sessionId, agent, bot } = chat
+  const { sessionId, agent, bot, slackPlace } = chat
+  const opaqueSlackPlace =
+    slackPlace &&
+    key.source === 'slack' &&
+    parseSlackPlace(key.externalId) === null &&
+    isValidSlackPlace(slackPlace)
+      ? slackPlace
+      : undefined
   return {
     ...key,
     paneKey: chatPaneKey(sessionId),
     sessionId,
     agent,
+    ...(bot?.kind === 'bot' ? { agentSwitchFence: 0 } : {}),
     ...(bot ? { bot } : {}),
+    ...(opaqueSlackPlace ? { slackPlace: opaqueSlackPlace } : {}),
     createdAt: Date.now()
   }
 }
 
 export function linkedChat(worktreeId: string, link: ExternalConversationLink): LinkableChat {
-  const { sessionId, agent, bot } = link
-  return { worktreeId, sessionId, agent, ...(bot ? { bot } : {}) }
+  const { sessionId, agent, bot, slackPlace } = link
+  return {
+    worktreeId,
+    sessionId,
+    agent,
+    ...(bot ? { bot } : {}),
+    ...(slackPlace ? { slackPlace } : {})
+  }
 }
 
 export class ChatDeliveries {
@@ -69,7 +103,13 @@ export class ChatDeliveries {
   }
 
   /** Unwatched, a delivered turn keeps its thread until it ends; an end or close no watch hears still ends it. */
-  followUnwatched(chats: ConversationChatHost | undefined): void {
+  followUnwatched(
+    chats: ConversationChatHost | undefined,
+    onTurnEnded?: (
+      news: Extract<ChatNews, { kind: 'turn-ended' }>,
+      origin: ConnectorTurnOrigin
+    ) => void
+  ): void {
     this.stopFollowing()
     if (!chats) {
       this.clear()
@@ -79,10 +119,13 @@ export class ChatDeliveries {
       chats,
       (news) => {
         if (news.kind !== 'prompt') {
-          this.origin(news.sessionId, null)
+          const origin = this.origin(news.sessionId, null)
+          if (news.kind === 'turn-ended') {
+            onTurnEnded?.(news, origin)
+          }
         }
       },
-      'external-conversations-unwatched',
+      undefined,
       // Unwatched, a held end isn't taken: the watch that comes back hears that turn's end.
       false
     )
@@ -208,8 +251,11 @@ export class ChatDeliveries {
         sent = undefined
       }
     }
-    const outcome = await deliverToChat((await chats?.ensure()) ?? null, chatLink(key, chat), {
+    const place = chat.slackPlace ? null : opaqueSlackPlaceFromRef(key, delivery.asker?.messageRef)
+    const target = place ? { ...chat, slackPlace: place } : chat
+    const outcome = await deliverToChat((await chats?.ensure()) ?? null, chatLink(key, target), {
       ...delivery,
+      ...(target.botSwitch ? { resolveSwitch: target.botSwitch.resolve } : {}),
       admitted
     }).finally(() => {
       sending.delete(attempt)
@@ -228,7 +274,7 @@ export class ChatDeliveries {
     } else {
       // Marked first, so a turn the link joins is the delivery's.
       this.delivered.add(chat.sessionId)
-      this.link(key, chat, delivery.asker?.text ?? delivery.text, delivery.asker)
+      this.link(key, target, delivery.asker?.text ?? delivery.text, delivery.asker)
     }
     return outcome
   }
