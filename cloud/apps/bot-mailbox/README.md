@@ -81,7 +81,9 @@ volume together. A fresh volume requires re-enrollment.
   re-enroll devices, and republish bots (queued mail is not carried over). Because a
   fresh volume restarts `serverSeq` and `stopSeq`, have clients discard pending old ACKs
   and reset `afterStopSeq` cursors before using it (or reset them automatically on
-  `instanceId` change).
+  `instanceId` change). Before reopening the proxy, clients should also cancel
+  outstanding work accepted from the old instance or verify its status independently,
+  because the fresh volume cannot deliver stops for prior chains.
 - If you must salvage an older snapshot, manual replay cannot guarantee complete parity
   with lost post-snapshot state. Before reopening the reverse proxy, complete all of:
   1. Run `revoke-invite` for every invitation still unused in the snapshot that may
@@ -93,13 +95,17 @@ volume together. A fresh volume requires re-enrollment.
      an owner is unavailable while the proxy is offline, `revoke` that device locally
      before reopening the proxy, then re-enroll and republish it.
   3. Replay every post-snapshot chain stop (including HTTP stops by participants, not
-     only local CLI `stop-chain`). For chains created and stopped after the snapshot,
-     `stop-chain` returns `not_found`; cancel already delivered work and discard
-     pending sends for those stopped roots on the affected clients before reopening
-     the proxy, since the restored database lacks their chains and deduplication
-     records.
+     only local CLI `stop-chain`). Separate out-of-band cancellation is required both
+     for participants that joined a restored chain after the snapshot (replayed stops
+     only notify participants present in restored deliveries) and for chains returning
+     `not_found`; for stopped post-snapshot roots, also discard pending sends on the
+     affected clients before reopening the proxy, since the restored database lacks
+     their chains and deduplication records.
   4. Have clients discard pre-restore ACKs and reset `afterStopSeq` cursors, because
      `serverSeq` and `stopSeq` rewind to the snapshot point.
+
+  Snapshot salvage is best-effort and bounded: if full post-snapshot history cannot be
+  verified, initialize a fresh volume and cancel all old-instance work out-of-band.
 - Logical clearing of message subjects and bodies does not erase historical backups or
   old WAL pages.
 - v1 keeps the `POST /v1/ack { serverSeq }` contract unchanged; snapshot-rollback epoch
