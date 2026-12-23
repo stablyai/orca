@@ -24835,11 +24835,11 @@
         "usageLimitContinueSearchReset": "リセット",
         "usageLimitContinueToggleLabel": "使用量の上限リセット時にチャットを続けるかを切り替える",
         "idleStopTitle": "アイドル状態の Agent を停止するまでの時間",
-        "idleStopCopy": "メモリを解放し、次のメッセージで Agent を再起動します。ターンの合間も作業する Agent には「しない」を選択してください。",
+        "idleStopCopy": "一時的にメモリを解放し、次のメッセージで Agent を再起動します。ターンの合間も作業する Agent には「停止しない」を選択してください。",
         "idleStopSearchIdle": "idle",
         "idleStopSearchTimeout": "タイムアウト",
         "idleStopSearchKeepAlive": "キープアライブ",
-        "idleStopNever": "しない",
+        "idleStopNever": "停止しない",
         "openedPullRequestsTitle": "開いたプルリクエスト",
         "openedPullRequestsCopy": "各ターンで作成した PR を、タイトルと行数とともに表示します。",
         "openedPullRequestsSearchPr": "PR",
@@ -24930,8 +24930,8 @@
           "title": "入力",
           "shortcut": "ショートカット",
           "changeShortcut": "変更",
-          "description": "選ばない限り、システムの設定に従います。",
-          "missing": "{{microphone}} が接続されていません。戻るまでシステムの既定を使います。"
+          "description": "マイクを選ばない限り、システムの設定に従います。",
+          "missing": "{{microphone}} が接続されていません。再接続されるまでシステムのデフォルトを使います。"
         },
         "language": {
           "title": "言語"
@@ -25074,7 +25074,7 @@
           },
           "saveFailed": "AI クリーンアップを保存できませんでした。",
           "noAgent": "以下から利用可能な Agent を選択してください。",
-          "defaultUnavailable": "既定の Agent は利用できません。選択は変更されていません。",
+          "defaultUnavailable": "デフォルトの Agent は利用できません。選択は変更されていません。",
           "missingCommand": "カスタムコマンドを入力するか、別の Agent を選択してください。",
           "title": "クリーンアップ",
           "label": "AI クリーンアップ",
@@ -25090,12 +25090,12 @@
           "label": "モデルを読み込んだままにする",
           "description": "読み込まれている間は、音声入力がすぐに始まります。",
           "always": "常に",
-          "never": "しない"
+          "never": "保持しない"
         },
         "localOnlyNotice": "このコンピュータのどのペインでも音声入力できます。{{host}} は独自の設定を保持します。"
       },
       "advanced": {
-        "localOnlyNotice": "互換性設定はこのコンピュータにのみ適用します。{{host}} は独自の設定を保持します。"
+        "localOnlyNotice": "互換性設定はこのコンピュータにのみ適用されます。{{host}} は独自の設定を保持します。"
       },
       "repositoryHooks": {
         "availableEnvVars": "利用可能な環境変数"
@@ -25182,8 +25182,8 @@
           "fallbackHost": "このサーバー",
           "updateFailed": "{{host}} の通知を更新できませんでした。",
           "unsupported": "ここで通知を変更するには、{{host}} の Orca を更新してください。",
-          "enabledDescription": "{{host}} がその Agent とターミナルについて送信する通知です（スマートフォンへのプッシュ通知を含む）。",
-          "sectionDescription": "{{host}} がその Agent とターミナルについて送信する通知です。",
+          "enabledDescription": "{{host}} 上の Agent とターミナルについて送信される通知です（スマートフォンへのプッシュ通知を含む）。",
+          "sectionDescription": "{{host}} 上の Agent とターミナルについて送信される通知です。",
           "loadFailed": "{{host}} の通知を読み込めませんでした。",
           "retry": "再試行"
         }
@@ -25228,7 +25228,7 @@
           "workspaceCountHide_other": "{{count}} 件のワークスペース · 非表示",
           "previewMatches": "対象をプレビュー",
           "previewEmpty": "現在、このルールに該当するワークスペースはありません。",
-          "dryRunNote": "プレビューのみ。このルールによる削除は、ルールをオンにしてから行われます。",
+          "dryRunNote": "プレビューのみ。このルールをオンにするまでは、このルールによる削除は行われません。",
           "nextRunNote": "次回のクリーンアップで削除されます。",
           "branchNote": "マージ済みのブランチはワークスペースと一緒に削除されます。未マージのブランチは保持されます。",
           "recommended": "推奨",
@@ -25276,7 +25276,7 @@
           "archiveScript": "アーカイブスクリプトあり",
           "archiveUnavailable": "アーカイブを利用できません",
           "gitUnknown": "Git の状態を読み取れませんでした",
-          "ignoredFiles": "無視されたファイル",
+          "ignoredFiles": "Git の無視対象ファイル",
           "noRuleMatched": "一致するルールなし",
           "notRemovable": "メインワークスペースまたはフォルダープロジェクト",
           "pinned": "ピン留め済み",
@@ -25330,8 +25330,8 @@
         "status": {
           "lastRunFailed": "前回の実行（{{when}}）を完了できませんでした: {{error}}",
           "lastRunNothing": "前回の実行（{{when}}）では何も削除されませんでした。",
-          "lastRunFreed_other": "前回の実行（{{when}}）で {{count}} 個のワークスペースを削除し、{{size}} を解放しました。",
-          "lastRunRemoved_other": "前回の実行（{{when}}）で {{count}} 個のワークスペースを削除しました。",
+          "lastRunFreed_other": "前回の実行（{{when}}）で {{count}} 件のワークスペースを削除し、{{size}} を解放しました。",
+          "lastRunRemoved_other": "前回の実行（{{when}}）で {{count}} 件のワークスペースを削除しました。",
           "nextRun": "次回の実行: {{when}}。",
           "justNow": "たった今",
           "inUnderAMinute": "1 分以内",
@@ -25409,7 +25409,7 @@
           "showFewer": "表示数を減らす",
           "waiting": "非アクティブ: {{elapsed}} / {{after}} 日",
           "title": "アクティビティ",
-          "notListed_other": "保持された他の {{count}} 個のワークスペースは一覧に表示されていません。",
+          "notListed_other": "保持された他の {{count}} 件のワークスペースは一覧に表示されていません。",
           "chatsDeletedCount_other": "{{count}} 件のチャットを削除",
           "chatsDeleted_other": "削除されたワークスペースのチャット {{count}} 件を削除しました",
           "chatsFailed_other": "{{count}} 件のチャットを削除できませんでした",
@@ -25493,7 +25493,7 @@
           "confirmCode": "ブラウザで <userCode>{{code}}</userCode> を確認してください。",
           "signIn": "サインイン",
           "signInAgain": "再サインイン",
-          "mobileGroupHeader": "スマートフォンから直接アクセスするには WSL ホストにサインインしてください。",
+          "mobileGroupHeader": "スマートフォンから直接アクセスするには、各 WSL ホストで Orca にサインインしてください。",
           "mobileSignedOutShort": "サインアウト済み",
           "mobileExpiredShort": "サインイン期限切れ",
           "mobileUpdateFirstShort": "先に Orca を更新",
@@ -25507,7 +25507,7 @@
         "allRemoteHosts": "すべてのリモートホスト",
         "modeOffDescription": "無効です。すべてのキー入力はリモートホストからのエコーバックを待ちます。",
         "modeAlwaysDescription": "プロンプトでエコーが確認できたら入力を予測表示します。パスワードやカーソルが非表示の画面では表示しません。",
-        "modeAutoDescription": "遅い接続でのみ入力を予測表示します。パスワードやモーダルは表示しません。",
+        "modeAutoDescription": "遅い接続でのみ入力を予測表示します。パスワードやモーダルでは表示しません。",
         "title": "リモートターミナルの入力を予測表示",
         "searchDescription": "リモートホストが各キー入力を確認する前に文字を表示し、入力の遅延を減らします。",
         "applyTo": "適用対象",
@@ -27938,7 +27938,7 @@
   "accounts": {
     "wslAccountNotApplied": {
       "title": "{{distro}} ではアカウントの選択が適用されていません",
-      "description": "WSL 内の Orca が更新されるまで、そこの Agent はディストリビューションの既定の Claude と Codex アカウントを使用します。"
+      "description": "WSL 内の Orca が更新されるまで、そのディストリビューションの Agent は既定の Claude と Codex アカウントを使用します。"
     },
     "managedData": {
       "description": "Orca ホストでこのコマンドを実行してください。選択内容は、そのホストで今後明示的に起動するものに適用されます。直接の SSH リレーや Windows 上の WSL からの起動には、それぞれの認証情報を使います。",
@@ -28120,7 +28120,7 @@
       "systemDefaultNamed": "システムのデフォルト: {{value0}}",
       "systemDefaultMissingSignIn": "{{value0}} の Claude サインインが見つかりません。",
       "systemDefaultExpiredSignIn": "{{value0}} の Claude ログインは再サインインが必要です。",
-      "systemDefaultIsSaved": "システムのデフォルトは {{value0}} としてサインインしており、これは保存済みのアカウントでもあります。以前のバージョンの Orca がそのログインをここにコピーした可能性があります。自分のログインでない場合は、システムのデフォルトを選択して claude /login を実行してください。",
+      "systemDefaultIsSaved": "システムのデフォルトは {{value0}} としてサインインしており、これは保存済みのアカウントでもあります。以前のバージョンの Orca が、そのログイン情報をシステムのデフォルトにコピーした可能性があります。自分のログインでない場合は、システムのデフォルトを選択して claude /login を実行してください。",
       "systemDefaultIsSavedDismiss": "閉じる",
       "signInRequired": "このアカウントを使用するにはもう一度サインインしてください",
       "signInAgain": "もう一度サインイン",
@@ -28162,8 +28162,8 @@
         "notMovedOne": "他の 1 件のセッションは移動されませんでした。",
         "notMovedOther": "他の {{count}} 件のセッションは移動されませんでした。",
         "review": "確認",
-        "uncheckedOne": "1 つのターミナルで Claude を確認できませんでした。そこで Claude が実行中の場合、再起動するまで {{previous}} のままになります。",
-        "uncheckedOther": "{{count}} 個のターミナルで Claude を確認できませんでした。そこで実行中の Claude は、再起動するまで {{previous}} のままになります。",
+        "uncheckedOne": "1 件のターミナルで Claude を確認できませんでした。そこで Claude が実行中の場合、再起動するまで {{previous}} のままになります。",
+        "uncheckedOther": "{{count}} 件のターミナルで Claude を確認できませんでした。そこで実行中の Claude は、再起動するまで {{previous}} のままになります。",
         "restartCount_other": "{{count}} 件のセッションを再起動",
         "reviewBody_other": "{{count}} 件の Claude セッションは {{next}} に移動されませんでした。",
         "body_other": "{{count}} 件の Claude セッションがまだ {{previous}} で実行中です。再起動すると、各会話が {{next}} で続行されます。処理中のセッションは現在の作業を中断してすぐに再起動します。",
@@ -28226,7 +28226,7 @@
     },
     "remoteCodexAddFailed": "{{value0}} に Codex アカウントを追加できませんでした。",
     "selection": {
-      "claudeRemoteWslDefaultUnavailable": "このホストの WSL レーンをシステムデフォルトに戻す操作は、まだここからは行えません。",
+      "claudeRemoteWslDefaultUnavailable": "このホストの WSL レーンをシステムのデフォルトに戻す操作は、まだここからは行えません。",
       "claudeSwitchesHostOnly": "ホストのみ切り替えます。WSL は現在の Claude アカウントを維持します。",
       "claudeWslLanesNotReset": "WSL の Claude アカウントは、まだここからリセットできません。",
       "codexSystemDefaultIncludingWsl": "{{value0}} の Codex ログインを使用します（WSL を含む）。",
@@ -28310,7 +28310,7 @@
       "reapply": "アカウントを再適用",
       "refresh": "Claude と Codex の使用量を更新",
       "restart": "対象のセッションは新しいアカウントで再起動され、進行中の作業は中断されます。",
-      "restartAgy": "処理中のセッションは作業を停止して再起動します。保存済みチャットがないセッションは新しく開始されます。",
+      "restartAgy": "処理中のセッションは作業を停止して再起動します。保存済みチャットがないセッションでは、新規チャットが開始されます。",
       "retry": "再試行",
       "search": "すべてのプロバイダーとアカウントを検索",
       "searchShort": "アカウントを検索",
