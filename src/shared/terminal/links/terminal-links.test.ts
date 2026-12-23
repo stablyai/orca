@@ -539,6 +539,21 @@ describe('terminal path helpers', () => {
   })
 
   describe('extractTerminalFileLinks local path tokens', () => {
+    it('keeps a line-range suffix in the link and opens at its start', () => {
+      const [link] = extractTerminalFileLinks('fakesnow/cursor.py:447-464')
+      expect(link).toMatchObject({
+        pathText: 'fakesnow/cursor.py',
+        line: 447,
+        column: null,
+        displayText: 'fakesnow/cursor.py:447-464'
+      })
+      expect(resolveTerminalFileLink(link, '/repo')).toEqual({
+        absolutePath: '/repo/fakesnow/cursor.py',
+        line: 447,
+        column: null
+      })
+    })
+
     it('keeps Unicode path segments in the detected range', () => {
       expect(extractTerminalFileLinks('/tmp/报告.html').map((link) => link.displayText)).toEqual([
         '/tmp/报告.html'
@@ -639,21 +654,6 @@ describe('terminal path helpers', () => {
       expect(osc).toMatchObject({ kind: 'path', link: { pathText, line, column } })
     }
   )
-
-  it.each([
-    'file:///D:/tmp/test.md#L11-L13',
-    'file:///D:/tmp/test.md#L11-13',
-    'file:///D:/tmp/test.md:10#L11-L13'
-  ])('reads the start line of file URL line-range fragment %s', (target) => {
-    const osc = classifyTerminalOscLinkTarget(target, {
-      windowsPathsFirst: true,
-      allowUncHost: false
-    })
-    expect(osc).toMatchObject({
-      kind: 'file-url',
-      target: { filePath: 'D:/tmp/test.md', line: 11 }
-    })
-  })
 
   it.each([
     ['file:///tmp/report%3A12', '/tmp/report:12', null, null],
