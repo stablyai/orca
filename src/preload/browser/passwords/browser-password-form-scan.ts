@@ -40,9 +40,9 @@ export type BrowserPasswordFormScanner = {
 const FORM_TEXT_LIMIT = 2000
 const BUTTON_SELECTOR = 'button, input[type="submit"], input[type="button"], [role="button"]'
 const FORMLESS_BUTTON_LIMIT = 30
-// Only submit buttons: a type="button" control (date picker, Subscribe helper) says nothing about the sign-in step.
+// Only submit buttons (a missing, empty or unknown type submits): a type="button" control (date picker, Subscribe helper) says nothing about the sign-in step.
 const FORM_BUTTON_LABEL_SELECTOR =
-  'input[type="submit"], input[type="button"], button[aria-label]:not([type]), button[aria-label][type="submit" i]'
+  'input[type="submit"], input[type="button"], button[aria-label]:not([type="button" i]):not([type="reset" i])'
 
 /** True when laid out with a box and not hidden by style; ancestors' display:none collapses the box. */
 export function isRenderedElement(element: Element): boolean {
