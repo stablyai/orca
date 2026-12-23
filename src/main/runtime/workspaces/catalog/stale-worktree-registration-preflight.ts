@@ -119,7 +119,10 @@ export async function tryRemoveRuntimeStaleWorktreeRegistration(args: {
   await cleanupUnusedWorktreePushTargetRemote(
     args.repo.path,
     args.removalTarget.id,
-    args.removedPushTarget,
+    {
+      pushTarget: args.removedPushTarget,
+      instanceId: args.removalTarget.instanceId ?? args.removedMeta?.instanceId
+    },
     args.store,
     args.localWorktreeGitOptions
   )

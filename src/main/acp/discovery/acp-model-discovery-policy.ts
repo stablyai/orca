@@ -39,14 +39,16 @@ export async function applyLazyCommandConfigModelEfforts(
   )
 }
 
-export function acpModelCatalogProbeResult(
+export function acpCatalogProbeResult(
   models: AgentSessionModelOption[],
   attemptedModels?: string[],
-  configured?: { model?: string; effort?: string }
+  configured?: { model?: string; effort?: string },
+  coverage?: AcpListingCoverage
 ) {
   return {
     models,
     origin: 'probe' as const,
+    ...coverage,
     ...(models.some((m) => m.supportsFastMode === true) && {
       fastModeSupport: { supported: true as const }
     }),
@@ -55,11 +57,15 @@ export function acpModelCatalogProbeResult(
   }
 }
 
-export function acpSessionPublishHooks(publish?: AgentModelCatalogProgress) {
+export function acpSessionPublishHooks(
+  publish?: AgentModelCatalogProgress,
+  coverage?: AcpListingCoverage
+) {
+  const progress = { origin: 'probe', complete: false, ...coverage } as const
   return {
     onProgress: publish
       ? (result: { models: AgentSessionModelOption[]; attemptedModels: string[] }) =>
-          publish({ ...result, origin: 'probe', complete: false }, true)
+          publish({ ...result, ...progress }, true)
       : undefined,
     deferred:
       publish?.defer && publish.demanded
@@ -67,7 +73,7 @@ export function acpSessionPublishHooks(publish?: AgentModelCatalogProgress) {
             defer: (
               read: () => { models: AgentSessionModelOption[]; attemptedModels: string[] },
               known: (model: string) => boolean
-            ) => publish.defer?.(() => ({ ...read(), origin: 'probe', complete: false }), known),
+            ) => publish.defer?.(() => ({ ...read(), ...progress }), known),
             demanded: publish.demanded
           }
         : undefined
@@ -150,6 +156,8 @@ export type AcpSessionModelDiscovery = {
   /** Lists even when none of the above can remove the listing session, which the agent may keep
    *  in its history; pair with `inPrivateFolder` and `listsOnDemand` so it only runs on request. */
   keepsListingSession?: true
+  /** Whether this release answers a new session only after every provider listed its models. */
+  waitsForEveryProvider?(version: string): boolean
 }
 
 /** Whether listing can run when the agent can't delete the session over ACP. */
@@ -207,6 +215,19 @@ export function acpModelListingForRelease(
   return discovery.otherReleasesListInSession
     ? { kind: 'session', listingNamesConfiguredModel: discovery.listingNamesConfiguredModel }
     : null
+}
+
+export type AcpListingCoverage = { listsEveryModel?: true }
+
+export function acpListingCoverage(
+  listing: AcpModelListing,
+  version: string | null
+): AcpListingCoverage {
+  return listing.kind === 'session' &&
+    version !== null &&
+    listing.waitsForEveryProvider?.(version) === true
+    ? { listsEveryModel: true }
+    : {}
 }
 
 export function requireAcpModelListingForRelease(

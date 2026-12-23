@@ -16,6 +16,7 @@ import { getRepoBadgeColor } from '../repositories/mobile-tasks-repository-prese
 import { PROVIDER_LABELS } from '../task-list/mobile-task-view-options'
 import type { RepoSummary, LinearTeam } from '../mobile-tasks-provider-detail-types'
 import {
+  gitHubOriginSource,
   hasGitHubIssueSourceChoice,
   issueSourceSlug
 } from '../item-detail/mobile-tasks-reviewer-linear'
@@ -63,7 +64,10 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
       ? selectedCreateGitHubSources
       : null
   const fileInSlug = (preference: 'upstream' | 'origin') =>
-    issueSourceSlug(t, preference === 'origin' ? sources?.prs : sources?.upstreamCandidate)
+    issueSourceSlug(
+      t,
+      preference === 'origin' ? gitHubOriginSource(sources) : sources?.upstreamCandidate
+    )
   const close = () => {
     setShowCreateTargetPicker(false)
     setShowCreateTask(false)
