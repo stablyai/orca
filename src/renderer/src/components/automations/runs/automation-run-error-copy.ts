@@ -2,6 +2,7 @@ import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import {
   AUTOMATION_RUN_FAILURE_COPY as EN,
+  automationRunBlockedPrompt,
   type AutomationRunFailureCode
 } from '../../../../../shared/automations/history/automation-run-failure-copy'
 import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
@@ -246,13 +247,9 @@ function isAutomationRunFailureCode(code: unknown): code is AutomationRunFailure
   return typeof code === 'string' && Object.hasOwn(COPY, code)
 }
 
-// Main records a blocked agent as "Automation agent is blocked: <reason>." with no code.
-const BLOCKED_AGENT_ERROR = /^Automation agent is blocked: ([a-z0-9-]+)\.?$/
-
-// Why: the reason is an internal detector id; people need to know what the agent is waiting for.
-function blockedAgentText(reason: string, agentLabel: string | undefined): string {
-  const kind = reason.replace(/^(agent|codex)-/, '')
-  switch (kind) {
+// Why: the prompt is an internal detector id; people need to know what the agent is waiting for.
+function blockedAgentText(prompt: string, agentLabel: string | undefined): string {
+  switch (prompt) {
     case 'trust-workspace':
       return agentLabel
         ? translate(
@@ -309,8 +306,8 @@ export function automationRunErrorText(
     return null
   }
   if (!isAutomationRunFailureCode(run.errorCode)) {
-    const blocked = BLOCKED_AGENT_ERROR.exec(run.error)
-    return blocked ? blockedAgentText(blocked[1], agentLabel) : run.error
+    const blocked = automationRunBlockedPrompt(run.error)
+    return blocked ? blockedAgentText(blocked, agentLabel) : run.error
   }
   return COPY[run.errorCode](run.errorParams) ?? run.error
 }

@@ -114,6 +114,16 @@ const COMMANDS: { [T in CommandType]?: { type: T } & Record<string, unknown> } =
     renames: [{ workspace: WS, tabId: TAB_ID, title: 'generated' }]
   },
   setTabProps: { type: 'setTabProps', workspace: WS, tabId: TAB_ID, isPinned: true },
+  movePaneToTab: {
+    type: 'movePaneToTab',
+    workspace: WS,
+    tabId: TAB_ID,
+    leafId: LEAF_A,
+    targetTabId: 'tab-missing',
+    targetLeafId: LEAF_B,
+    expectedPtyId: 'pty-a',
+    side: 'right'
+  },
   movePaneToNewTab: {
     type: 'movePaneToNewTab',
     workspace: WS,

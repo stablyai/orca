@@ -1,6 +1,7 @@
 import { JOURNAL_STOP_EVENT_ITEM_ID } from './context-epochs/journal-stop-and-resume-rows'
 import type Database from '../../sqlite/sync-database'
 import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
 import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import { agentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
@@ -28,7 +29,7 @@ import { applyJournalDomainInputRecovery } from './journal-domain-input-recovery
 import { withdrawStopTakenBackReplies } from './connector-replies/journal-connector-stop-withdrawal'
 import { applyJournalDomainItem } from './journal-domain-item'
 import { observeJournalDomainInputStop } from './journal-domain-input-ends'
-import { writeJournalDomainQueueReopenMark } from './journal-domain-queue-pauses'
+import { writeJournalDomainQueueReopenMark } from './journal-domain-queue-reopen-mark'
 import {
   journalDomainQueueAwaitsReopen,
   readJournalDomainQueuePauses
@@ -124,7 +125,9 @@ export function applyJournalDomainControlCommand(
     case 'queue-resume':
       if (operation.onlyRestarted) {
         const pauses = readJournalDomainQueuePauses(db, target, facts.reopenFloor ?? null)
-        if (pauses.length === 0 || pauses.some((pause) => pause.reason !== 'restarted')) {
+        // A group's other pauses stand on their own; one chat's keep the restart with them.
+        const held = pauses.filter((pause) => pause.reason === 'restarted').length
+        if (!held || (held < pauses.length && !isBotGroupMemberSession(target.sessionId))) {
           return result
         }
       }

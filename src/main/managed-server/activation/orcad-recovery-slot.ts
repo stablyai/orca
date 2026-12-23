@@ -204,7 +204,9 @@ export async function quiesceInterruptedOrcadSlot(
     }
   }
   if (!exited && stopped === 'no-pid' && remoteDir !== null) {
-    exited = (await dataRootOwnerAdmission(options, remoteDir)).decision === 'proceed'
+    // The launched slot's own runtime may be what broke, so the other slot's can answer instead.
+    const runtimeDirs = [remoteDir, ...(otherSlot ? [otherSlot.remoteDir] : [])]
+    exited = await dataRootOwnersClear(options, runtimeDirs)
   }
   if (!exited) {
     throw new OrcadActiveReadinessError(
@@ -242,7 +244,14 @@ export async function slotProvenStopped(
   if (!orcadLivenessProvenExited(await slotLiveness(options, remoteDir))) {
     return false
   }
-  for (const dir of [remoteDir, ...fallbackRuntimeDirs]) {
+  return dataRootOwnersClear(options, [remoteDir, ...fallbackRuntimeDirs])
+}
+
+async function dataRootOwnersClear(
+  options: OrcadSlotOptions,
+  runtimeDirs: readonly string[]
+): Promise<boolean> {
+  for (const dir of runtimeDirs) {
     const output = await execOrcadRemote(
       options,
       initialOrcadActivationAdmissionCommand(
