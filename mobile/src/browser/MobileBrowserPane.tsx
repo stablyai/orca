@@ -25,7 +25,7 @@ import {
   makeBrowserFrameCacheKey,
   peekCachedBrowserFrame
 } from './screencast/mobile-browser-frame-state'
-import { displayBrowserUrl, isBlankBrowserUrl, normalizeBrowserUrl } from './pane-view/browser-url'
+import { displayBrowserUrl, normalizeBrowserUrl } from './pane-view/browser-url'
 import { useMobileBrowserCertificateProceed } from './certificate/mobile-browser-certificate-proceed'
 import type { BrowserDialogState } from './screencast/mobile-browser-stream-events'
 import {
@@ -44,6 +44,11 @@ import { useMobileBrowserStream } from './screencast/use-mobile-browser-stream'
 import { useMobileBrowserPagePrompts } from './page-interaction/use-mobile-browser-page-prompts'
 import { useBrowserBinaryScreencastGrant } from './screencast/use-browser-binary-screencast-grant'
 import type { MobileBrowserHostSupport } from './mobile-browser-host-support'
+import {
+  failedNavigationOutcome,
+  useResumedDrawnPage,
+  type BrowserNavigationOutcome
+} from './use-resumed-drawn-page'
 import { useRouteRelaysCapability } from '../worktree/execution-hosts/workspace-server-context'
 import {
   BROWSER_MOBILE_STOP_RUNTIME_CAPABILITY,
@@ -63,7 +68,7 @@ type MobileBrowserPaneProps = {
   pageOverlay?: ReactNode
   // Offered when this phone can draw the page itself instead of streaming it.
   drawing?: MobileBrowserStreamedDrawing
-  // The page the user left the phone-drawn tab on; the host page goes there before it streams.
+  // The page the user left the phone-drawn tab on; the host page goes there, and onResumed clears it once the host knows.
   resumeUrl?: string
   onResumed?: () => void
 }
@@ -233,11 +238,20 @@ export function MobileBrowserPane({
   })
 
   const navigateTo = useCallback(
-    async (url: string) => {
+    async (url: string): Promise<BrowserNavigationOutcome> => {
       cancelGestureRef.current()
+      let outcome: BrowserNavigationOutcome = 'unsent'
       const settled = await sendBrowserRequest(
-        async (rpc, page, options) =>
-          browserNavigate.interpret(await browserNavigate.request(rpc, { ...page, url }, options)),
+        async (rpc, page, options) => {
+          try {
+            const reply = await browserNavigate.request(rpc, { ...page, url }, options)
+            outcome = 'answered'
+            return browserNavigate.interpret(reply)
+          } catch (error) {
+            outcome = outcome === 'answered' ? outcome : failedNavigationOutcome(error)
+            throw error
+          }
+        },
         { showBusy: true, timeoutMs: 30_000 }
       )
       if (settled?.url !== undefined) {
@@ -245,19 +259,19 @@ export function MobileBrowserPane({
         lastZoomResetUrlRef.current = settled.url
         resetBrowserZoomState()
       }
+      return outcome
     },
     [resetBrowserZoomState, sendBrowserRequest]
   )
 
-  useEffect(() => {
-    if (!resumeUrl) {
-      return
-    }
-    onResumed?.()
-    if (resumeUrl !== tab.url && !isBlankBrowserUrl(resumeUrl)) {
-      void navigateTo(resumeUrl)
-    }
-  }, [navigateTo, onResumed, resumeUrl, tab.url])
+  useResumedDrawnPage({
+    client,
+    pageId: tab.browserPageId,
+    hostUrl: tab.url,
+    resumeUrl,
+    onResumed,
+    navigateTo
+  })
 
   const navigateToAddress = useCallback(async () => {
     const url = normalizeBrowserUrl(addressValue)
@@ -265,8 +279,10 @@ export function MobileBrowserPane({
       setError(translate('browser.pane.invalidUrl', 'Enter a valid URL.'))
       return
     }
+    // The user is going somewhere else, so a handoff still waiting for the host must not pull the page back.
+    onResumed?.()
     await navigateTo(url)
-  }, [addressValue, navigateTo])
+  }, [addressValue, navigateTo, onResumed])
 
   const { setViewportSurfaceNode, cancelGesture, pageInput, sendDialogCommand } =
     useMobileBrowserInteractions({

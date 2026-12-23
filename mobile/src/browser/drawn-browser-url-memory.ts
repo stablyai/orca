@@ -3,38 +3,48 @@
 // In memory only: after a restart the tab opens at the host's address, as it always did.
 
 const LIMIT = 40
-const drawnUrlByTab = new Map<string, string>()
+
+export type DrawnBrowserPage = {
+  url: string
+  // The host's address for the tab at that moment. Once the host's page moves, the drawn page is out of date.
+  hostUrl: string
+}
+
+const drawnPageByTab = new Map<string, DrawnBrowserPage>()
 
 function tabKey(hostId: string, worktreeId: string, tabId: string): string {
   return JSON.stringify([hostId, worktreeId, tabId])
 }
 
+/** The page the drawn tab was on, or null when there is none or the host's page has moved since. */
 export function rememberedDrawnBrowserUrl(
   hostId: string,
   worktreeId: string,
-  tabId: string
+  tabId: string,
+  hostUrl: string
 ): string | null {
-  return drawnUrlByTab.get(tabKey(hostId, worktreeId, tabId)) ?? null
+  const page = drawnPageByTab.get(tabKey(hostId, worktreeId, tabId))
+  return page?.hostUrl === hostUrl ? page.url : null
 }
 
 export function rememberDrawnBrowserUrl(
   hostId: string,
   worktreeId: string,
   tabId: string,
-  url: string
+  page: DrawnBrowserPage
 ): void {
   const key = tabKey(hostId, worktreeId, tabId)
-  drawnUrlByTab.delete(key)
-  drawnUrlByTab.set(key, url)
-  if (drawnUrlByTab.size > LIMIT) {
-    const oldest = drawnUrlByTab.keys().next().value
+  drawnPageByTab.delete(key)
+  drawnPageByTab.set(key, page)
+  if (drawnPageByTab.size > LIMIT) {
+    const oldest = drawnPageByTab.keys().next().value
     if (oldest !== undefined) {
-      drawnUrlByTab.delete(oldest)
+      drawnPageByTab.delete(oldest)
     }
   }
 }
 
 /** Streaming moves the host's page itself, so its address is current again. */
 export function forgetDrawnBrowserUrl(hostId: string, worktreeId: string, tabId: string): void {
-  drawnUrlByTab.delete(tabKey(hostId, worktreeId, tabId))
+  drawnPageByTab.delete(tabKey(hostId, worktreeId, tabId))
 }

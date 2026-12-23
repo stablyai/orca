@@ -18,20 +18,13 @@ import { MobileBrowserFullScreenFrame } from './MobileBrowserFullScreenFrame'
 import { MobileBrowserPane } from './MobileBrowserPane'
 import { MobileBrowserPlacedLocal } from './MobileBrowserPlacedLocal'
 import { MobileLocalBrowser } from './MobileLocalBrowser'
-import {
-  forgetDrawnBrowserUrl,
-  rememberDrawnBrowserUrl,
-  rememberedDrawnBrowserUrl
-} from './drawn-browser-url-memory'
+import { useDrawnTabPage, useRememberDrawnTabPage } from './use-drawn-tab-page'
 import {
   useCanRenderBrowserLocally,
   useMobileBrowserLocalTunnel
 } from './use-mobile-browser-local-tunnel'
 
 type Props = ComponentProps<typeof MobileBrowserPane> & { hostId: string }
-
-// How long after the tab opens the host's first address still counts as the page it opened with.
-const FIRST_ADDRESS_WAIT_MS = 10_000
 
 function failureMessage(error: unknown): string {
   return translate('browser.surface.localFailed', 'Streaming from the host: {{reason}}', {
@@ -52,13 +45,16 @@ export function MobileBrowserSurface({ hostId, ...paneProps }: Props): React.JSX
   const [fullScreen, setFullScreen] = useState(false)
   // A served page's drawn tab opens in the shell's full screen when the user picked drawing from full screen.
   const [shellFullScreen, setShellFullScreen] = useState(false)
-  // Bumped when the drawn tab must reopen: full screen came or went, or the tab came back from streaming.
-  // A tab switch remounts this surface; the drawn tab reopens on the page it had reached, not the host's address.
-  const [resume, setResume] = useState(() => ({
-    url: rememberedDrawnBrowserUrl(hostId, worktreeId, tab.id) ?? tab.url,
-    generation: 0
-  }))
-  // The drawn tab's page when the user switched to streaming; the streamed pane sends the host page there first.
+  const drawnTab = {
+    hostId,
+    worktreeId,
+    tabId: tab.id,
+    hostUrl: tab.url,
+    localPossible,
+    placesViews: shell.placed !== null
+  }
+  const { page: resume, setPage: setResume, forget: forgetDrawnPage } = useDrawnTabPage(drawnTab)
+  // The drawn tab's page when the tab switched to streaming; the streamed pane sends the host page there.
   const [handoffUrl, setHandoffUrl] = useState<string | null>(null)
   // Host files, custom schemes and local addresses (which WebKit loads past the proxy) stay streamed.
   const drawable = isPhoneDrawableBrowserUrl(tab.url) && !isProxyBypassedBrowserUrl(tab.url)
@@ -69,23 +65,12 @@ export function MobileBrowserSurface({ hostId, ...paneProps }: Props): React.JSX
       setFullScreen(false)
     }
   }, [drawable])
-  // A new tab opens blank and learns its address from the host a moment later; reopen the drawn tab there. The drawn
-  // tab does not report where it went, so later addresses are the host's page moving, not the tab's first page. The
-  // shell keeps a placed view open and decides itself, so the placed view is not reopened here.
-  const [openedAt] = useState(() => Date.now())
-  const placesViews = shell.placed !== null
-  useEffect(() => {
-    if (isBlankBrowserUrl(tab.url) || Date.now() - openedAt > FIRST_ADDRESS_WAIT_MS) {
-      return
-    }
-    // oxlint-disable-next-line react-doctor/no-adjust-state-on-prop-change -- Why: the host reports a new tab's first address asynchronously, and whether it still counts as the tab's first page depends on the clock, so this cannot be derived during render. The one stale frame shows the blank page the user is already looking at.
-    setResume((current) =>
-      isBlankBrowserUrl(current.url)
-        ? { url: tab.url, generation: current.generation + (placesViews ? 0 : 1) }
-        : current
-    )
-  }, [openedAt, placesViews, tab.url])
   const mode = drawable ? (picked ?? (localPossible ? drawing : null)) : 'stream'
+  useRememberDrawnTabPage(
+    localPossible && (mode === 'host' || mode === 'phone'),
+    drawnTab,
+    resume.url
+  )
   // The host serves one tunnel per connection, so it outlives the drawn tab moving in and out of full screen.
   const tunnel = useMobileBrowserLocalTunnel(client, hostId, worktreeId, mode === 'host')
   // The streamed pane and the drawn tab share the page's desktop or mobile layout.
@@ -95,7 +80,7 @@ export function MobileBrowserSurface({ hostId, ...paneProps }: Props): React.JSX
   const choose = (next: MobileBrowserDrawing): void => {
     if (next === 'stream' && mode !== 'stream') {
       setHandoffUrl(resume.url)
-      forgetDrawnBrowserUrl(hostId, worktreeId, tab.id)
+      forgetDrawnPage()
     }
     if (next !== 'stream' && (picked ?? mode) === 'stream') {
       // The streamed page is where the drawn tab picks up.
@@ -109,7 +94,7 @@ export function MobileBrowserSurface({ hostId, ...paneProps }: Props): React.JSX
   // The drawn tab refused a local address; the host's page opens there instead. That page cannot be drawn, so the
   // stream has no drawing menu and with it no full-screen toggle: leave full screen rather than strand the user.
   const streamAt = (url: string): void => {
-    forgetDrawnBrowserUrl(hostId, worktreeId, tab.id)
+    forgetDrawnPage()
     setResume((current) => ({ ...current, url }))
     setHandoffUrl(url)
     setPicked('stream')
@@ -126,12 +111,12 @@ export function MobileBrowserSurface({ hostId, ...paneProps }: Props): React.JSX
   const drawnUrl = resume.url
   const onHostTunnelFailed = useCallback(
     (reason: string) => {
-      forgetDrawnBrowserUrl(hostId, worktreeId, tab.id)
+      forgetDrawnPage()
       setHandoffUrl(drawnUrl)
       setPicked('stream')
       onToast(failureMessage(reason))
     },
-    [drawnUrl, hostId, onToast, tab.id, worktreeId]
+    [drawnUrl, forgetDrawnPage, onToast]
   )
   const inFullScreen = (content: React.JSX.Element): React.JSX.Element =>
     fullScreen ? (
@@ -174,10 +159,7 @@ export function MobileBrowserSurface({ hostId, ...paneProps }: Props): React.JSX
         onNetworkChange={choose}
         initialViewMode={viewMode()}
         onViewModeChange={(next) => saveMobileBrowserViewMode(worktreeId, tab.browserPageId, next)}
-        onUrlChange={(url) => {
-          rememberDrawnBrowserUrl(hostId, worktreeId, tab.id, url)
-          setResume((current) => ({ ...current, url }))
-        }}
+        onUrlChange={(url) => setResume((current) => ({ ...current, url }))}
         fullScreen={toggleFullScreen}
         // The proxy starts in milliseconds; streaming meanwhile would open a screencast only to drop it.
         pending={<View style={mobileBrowserPaneStyles.root} />}
@@ -203,7 +185,8 @@ export function MobileBrowserSurface({ hostId, ...paneProps }: Props): React.JSX
         if (leftIn) {
           saveMobileBrowserViewMode(worktreeId, tab.browserPageId, leftIn)
         }
-        if (leftOn && ending !== 'hidden') {
+        // Older shells also report the page when the view was only hidden.
+        if (leftOn && ending !== 'hidden' && ending !== 'replaced') {
           setResume((current) => ({ ...current, url: leftOn }))
           setHandoffUrl(leftOn)
         }
@@ -244,6 +227,8 @@ export function MobileBrowserSurface({ hostId, ...paneProps }: Props): React.JSX
   return (
     <MobileBrowserPane
       {...paneProps}
+      resumeUrl={handoffUrl ?? undefined}
+      onResumed={() => setHandoffUrl(null)}
       drawing={
         openFullScreen && drawable
           ? {
