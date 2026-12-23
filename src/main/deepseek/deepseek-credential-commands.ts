@@ -53,7 +53,6 @@ export async function saveDeepSeekApiKeyCredential(
   if (typeof key !== 'string') {
     throw new Error('DeepSeek API key must be a string')
   }
-  await assertDeepSeekApiKeyOpensHere()
   await saveDeepSeekApiKey(key)
   refreshAfterChange(rateLimits, 'save')
   return getDeepSeekCredentialsStatus()

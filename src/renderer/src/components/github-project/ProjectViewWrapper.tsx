@@ -14,6 +14,7 @@ import {
   ProjectViewErrorState,
   ProjectViewTabStrip
 } from './view/ProjectViewStates'
+import { projectDialogRepoLabel } from './row-actions/project-dialog-state'
 import { useProjectRowActions } from './row-actions/useProjectRowActions'
 import { useProjectViewTable } from './view/useProjectViewTable'
 import type {
@@ -64,7 +65,11 @@ export default function ProjectViewWrapper({
           onPick={(viewId) => void tableState.switchView(viewId)}
         />
       ) : null}
-      <ProjectViewBody tableState={tableState} rowActions={rowActions} />
+      <ProjectViewBody
+        tableState={tableState}
+        rowActions={rowActions}
+        selectedRepoIds={selectedRepoIds}
+      />
       <ProjectItemSlugDialog
         projectOrigin={slugOrigin}
         sourceTarget={slugSourceTarget ?? tableState.sourceTarget}
@@ -81,10 +86,12 @@ export default function ProjectViewWrapper({
 
 function ProjectViewBody({
   tableState,
-  rowActions
+  rowActions,
+  selectedRepoIds
 }: {
   tableState: ReturnType<typeof useProjectViewTable>
   rowActions: ReturnType<typeof useProjectRowActions>
+  selectedRepoIds: ReadonlySet<string>
 }): React.JSX.Element | null {
   const t = useTranslate()
   const { activeProject, error, loading, table, visibleTable } = tableState
@@ -131,6 +138,8 @@ function ProjectViewBody({
         repoId={dialogItem.repoId}
         sourceContext={rowActions.dialogSourceContext}
         projectOrigin={dialogItem.origin}
+        openAct={dialogItem.openAct}
+        repoLabel={projectDialogRepoLabel(dialogItem.origin, selectedRepoIds)}
         backLabel={t(
           'auto.components.github.project.ProjectViewWrapper.1aa7c952b9',
           'Project view'

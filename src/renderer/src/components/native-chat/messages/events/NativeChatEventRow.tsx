@@ -1,5 +1,5 @@
 import { Children, useContext, useId, useLayoutEffect, useRef, useState, type Ref } from 'react'
-import { Check, ChevronRight, X } from 'lucide-react'
+import { Check, X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { observeElementsResize } from '@/lib/dom/shared-resize-observer'
@@ -205,6 +205,7 @@ export function NativeChatEventRow({
   chevronInline = false,
   staticWorkingBadge = false,
   onOpen,
+  hoverFill = true,
   className
 }: {
   icon: React.ReactNode
@@ -234,6 +235,8 @@ export function NativeChatEventRow({
   chevronInline?: boolean
   /** Makes the full row a navigation button with an aligned trailing ↗ when there are no details. */
   onOpen?: () => void
+  /** False keeps a clickable row from filling on hover; focus ring and click stay. */
+  hoverFill?: boolean
   className?: string
 }): React.JSX.Element {
   const disclosure = useNativeChatDisclosure(disclosureKey, defaultOpen)
@@ -263,7 +266,7 @@ export function NativeChatEventRow({
         className={cn(
           NATIVE_CHAT_TIMELINE_ROW_CLASS,
           'group/event-row @container/event-row',
-          clickable && NATIVE_CHAT_TIMELINE_ROW_INTERACTIVE_CLASS
+          clickable && hoverFill && NATIVE_CHAT_TIMELINE_ROW_INTERACTIVE_CLASS
         )}
       >
         {clickable ? (
@@ -315,12 +318,10 @@ export function NativeChatEventRow({
           {rowParts(children)}
         </span>
         {toggles && chevronInline ? (
-          <ChevronRight
-            aria-hidden
-            className={cn(
-              'pointer-events-none relative -ml-0.5 size-3.5 shrink-0 transition-transform motion-reduce:transition-none',
-              shown && 'rotate-90'
-            )}
+          <NativeChatTimelineRightSlot
+            kind="chevron"
+            open={shown}
+            className="ms-0 -ml-0.5 size-3.5"
           />
         ) : null}
         {/* Hover-only action and timestamp overlay: takes 0px at rest and never shifts the right slot. */}

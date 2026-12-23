@@ -41,6 +41,9 @@ import {
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { GeneralConfirmationsSection } from './GeneralConfirmationsSection'
 import { GeneralSearchResults } from './GeneralSearchResults'
+import { isSettingsFileActive } from '../../../../../shared/settings/settings-file/settings-file-types'
+import { getSettingsFileSearchEntry } from './settings-file-search'
+import { SettingsFileSetting } from './SettingsFileSetting'
 import { getGeneralSubPageTitle, type GeneralSubPage } from './general-sub-pages'
 import { useOpenInMenuDraft } from './OpenInMenuSetting'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
@@ -212,6 +215,9 @@ function GeneralRootSettings({
   }
   return (
     <>
+      {aboutMatches ? (
+        <GeneralUpdateSettingsSection headerAction={<GeneralSupportStarAction />} />
+      ) : null}
       {showNavigation || showRuntime || showDefaultWorktreeHost ? (
         <SettingsGroup title={t('settings.general.workspaces.title', 'Workspaces')}>
           {showNavigation ? (
@@ -282,7 +288,7 @@ function GeneralRootSettings({
             title={t('settings.general.previewTabs.title', 'Preview tabs')}
             description={t(
               'settings.general.previewTabs.description',
-              'Single-clicking a file reuses one preview tab until you edit or pin it.'
+              'Single-click to reuse a preview tab until you edit or pin it.'
             )}
             keywords={getGeneralPreviewTabsSearchEntry().keywords}
           >
@@ -290,7 +296,7 @@ function GeneralRootSettings({
               label={t('settings.general.previewTabs.title', 'Preview tabs')}
               description={t(
                 'settings.general.previewTabs.description',
-                'Single-clicking a file reuses one preview tab until you edit or pin it.'
+                'Single-click to reuse a preview tab until you edit or pin it.'
               )}
               checked={settings.editorPreviewTabsEnabled ?? true}
               onChange={() =>
@@ -334,8 +340,10 @@ function GeneralRootSettings({
           wslCapabilitiesLoading={wslCapabilitiesLoading}
         />
       ) : null}
-      {aboutMatches ? (
-        <GeneralUpdateSettingsSection headerAction={<GeneralSupportStarAction />} />
+      {window.api.settings.getFileStatus &&
+      isSettingsFileActive(settings.settingsFileState) &&
+      matchesSettingsSearch(query, getSettingsFileSearchEntry()) ? (
+        <SettingsFileSetting />
       ) : null}
     </>
   )

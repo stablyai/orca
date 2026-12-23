@@ -3,31 +3,16 @@ import {
   type WsOutboundBackpressureQueue
 } from '../../../network/websocket/ws-outbound-backpressure-queue'
 import { WsInboundMessageQueue } from '../../../network/websocket/ws-inbound-message-queue'
-import type {
-  PairedE2EEAuthCredential,
-  PairedE2EEClientHandshake,
-  PairedE2EEDeviceKeyCredential
+import {
+  PAIRED_E2EE_HOST_KEY_MISMATCH_MESSAGE,
+  type PairedE2EEAuthCredential,
+  type PairedE2EEClientHandshake,
+  type PairedE2EEDeviceKeyCredential
 } from '../../e2ee/paired-e2ee-client-handshake'
 import type { InflatedFrame } from '../../e2ee/paired-e2ee-compressed-frame'
 import type { RelayClientSocket } from './relay-client-platform'
 
-function utf8ByteLengthFast(value: string): number {
-  let bytes = 0
-  for (let index = 0; index < value.length; index++) {
-    const code = value.charCodeAt(index)
-    if (code < 0x80) {
-      bytes += 1
-    } else if (code < 0x800) {
-      bytes += 2
-    } else if (code >= 0xd800 && code <= 0xdbff && index + 1 < value.length) {
-      bytes += 4
-      index += 1
-    } else {
-      bytes += 3
-    }
-  }
-  return bytes
-}
+const UTF8_ENCODER = new TextEncoder()
 
 type ChannelState = 'awaiting-ready' | 'awaiting-authenticated' | 'ready'
 type OutboundItem = { kind: 'text'; plaintext: string } | { kind: 'binary'; plaintext: Uint8Array }
@@ -36,6 +21,13 @@ type OutboundItem = { kind: 'text'; plaintext: string } | { kind: 'binary'; plai
 const MAX_CONSECUTIVE_DECRYPT_FAILURES = 5
 
 export type PairedE2EEClientCredential = PairedE2EEAuthCredential | PairedE2EEDeviceKeyCredential
+
+export class PairedE2EEHostKeyMismatchError extends Error {
+  constructor() {
+    super(PAIRED_E2EE_HOST_KEY_MISMATCH_MESSAGE)
+    this.name = 'PairedE2EEHostKeyMismatchError'
+  }
+}
 
 export class PairedE2EEAuthenticationError extends Error {
   constructor(
@@ -91,8 +83,9 @@ export class PairedE2EEV2PhysicalChannel {
             : channel.sealBinary(item.plaintext)
         )
       },
+      // Encode natively: Hermes interprets a per-unit loop, which held the phone's thread for each attachment chunk.
       byteLengthOf: (item) =>
-        (item.kind === 'text' ? utf8ByteLengthFast(item.plaintext) : item.plaintext.length) + 82,
+        (item.kind === 'text' ? UTF8_ENCODER.encode(item.plaintext) : item.plaintext).length + 82,
       getBufferedAmount: () => args.socket.bufferedAmount,
       isWritable: () => args.socket.readyState === args.socket.OPEN,
       onOverflow: () => args.onError(new Error('E2EE v2 outbound buffer overflow'))
@@ -122,6 +115,10 @@ export class PairedE2EEV2PhysicalChannel {
 
   sendBinary(plaintext: Uint8Array): boolean {
     return this.enqueueReady({ kind: 'binary', plaintext })
+  }
+
+  queuedBytes(): number {
+    return this.outboundQueue.queuedBytes()
   }
 
   getTranscriptHashB64(): string | null {
@@ -207,7 +204,11 @@ export class PairedE2EEV2PhysicalChannel {
     if (typeof raw !== 'string') {
       throw new Error('Expected plaintext E2EE v2 ready')
     }
-    if (this.args.handshake.acceptReadyText(raw) !== 'accepted') {
+    const verdict = this.args.handshake.acceptReadyText(raw)
+    if (verdict !== 'accepted') {
+      if (verdict === 'host_key_mismatch') {
+        throw new PairedE2EEHostKeyMismatchError()
+      }
       throw new Error('Invalid E2EE v2 ready')
     }
     this.state = 'awaiting-authenticated'
