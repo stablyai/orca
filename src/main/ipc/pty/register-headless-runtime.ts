@@ -36,6 +36,13 @@ export function registerHeadlessPtyRuntime(
     }
   })
   lifecycle?.onInstalled?.(session)
-  const hydrated = store ? hydrateLocalPtyRegistryAtBoot(store) : Promise.resolve()
-  return hydrated.finally(() => runtime.startChatAgentWatchdogAtBoot())
+  if (!store) {
+    return Promise.resolve()
+  }
+  // Only a complete census lists every restored chat; on a partial one, missing panes would sweep their saved records.
+  return hydrateLocalPtyRegistryAtBoot(store).then((complete) => {
+    if (complete) {
+      runtime.startChatAgentWatchdogAtBoot()
+    }
+  })
 }

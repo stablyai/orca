@@ -161,7 +161,7 @@ export async function attachMainWindowServices(
     openCodeGcTimer.unref()
   }
   const localPtyProviderStartupReady = options?.awaitLocalPtyProviderStartup?.()
-  const hydrateLocalPty = (): Promise<void> =>
+  const hydrateLocalPty = (): Promise<boolean> =>
     import('../memory/hydrate-local-pty-registry').then(({ hydrateLocalPtyRegistryAtBoot }) =>
       hydrateLocalPtyRegistryAtBoot(store, (ptyId, worktreeId) =>
         runtime.windowOwnership.bindPty(

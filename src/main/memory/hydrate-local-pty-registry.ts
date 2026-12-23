@@ -48,14 +48,14 @@ export const LOCAL_PTY_REGISTRY_BOOT_HYDRATION_DEADLINE_MS = 5_000
 export const LOCAL_PTY_REGISTRY_GIT_ENUMERATION_CONCURRENCY = 4
 
 let hasHydrated = false
-let hydrationInFlight: Promise<void> | null = null
+let hydrationInFlight: Promise<boolean> | null = null
 
 export function hydrateLocalPtyRegistryAtBoot(
   store: HydrationStore,
   onHydratedPty?: (ptyId: string, worktreeId: string) => void
-): Promise<void> {
+): Promise<boolean> {
   if (hasHydrated) {
-    return Promise.resolve()
+    return Promise.resolve(true)
   }
   if (hydrationInFlight) {
     return hydrationInFlight
@@ -65,7 +65,7 @@ export function hydrateLocalPtyRegistryAtBoot(
   const deadline = setTimeout(() => {
     controller.abort(new Error('Boot-time pty-registry hydration deadline expired'))
   }, LOCAL_PTY_REGISTRY_BOOT_HYDRATION_DEADLINE_MS)
-  let attempt!: Promise<void>
+  let attempt!: Promise<boolean>
   attempt = waitForPromiseWithSignal(
     hydrateLocalPtyRegistry(store, controller.signal, onHydratedPty),
     controller.signal
@@ -74,9 +74,11 @@ export function hydrateLocalPtyRegistryAtBoot(
       if (complete) {
         hasHydrated = true
       }
+      return complete
     })
     .catch((error) => {
       console.warn('[memory] Boot-time pty-registry hydration failed:', errorMessage(error))
+      return false
     })
     .finally(() => {
       clearTimeout(deadline)
