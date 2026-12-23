@@ -2,7 +2,11 @@ import type { RemoteRuntimeClientError } from '../remote-runtime-client-error'
 import { channelRefusalEndsRetry } from './remote-runtime-authenticated-channel'
 import { remoteRuntimeUnavailableError } from '../requests/remote-runtime-request-frames'
 import type { SharedControlSocketGeneration } from './remote-runtime-shared-control-socket-generation'
-import type { SharedControlLogicalSubscription } from './remote-runtime-shared-control-types'
+import type {
+  SharedControlLogicalSubscription,
+  SharedControlReadyWaiter
+} from './remote-runtime-shared-control-types'
+import { rejectSharedControlReadyWaiters } from './remote-runtime-shared-control-state'
 
 /** After token refusal, a pairing-capable owner takes recovery; waiting callers see a reconnecting connection. */
 export function closeSharedControlAfterError(args: {
@@ -15,6 +19,7 @@ export function closeSharedControlAfterError(args: {
   closeSocket: (error: RemoteRuntimeClientError) => void
   markError: (message: string) => void
   isClosed: () => boolean
+  readyWaiters: SharedControlReadyWaiter[]
   retry: (terminal?: boolean) => void
   publishDiagnostics: () => void
 }): void {
@@ -30,17 +35,23 @@ export function closeSharedControlAfterError(args: {
     !recovery &&
     channelRefusalEndsRetry(args.refused) &&
     args.generation.isCurrent(args.socketGeneration)
-  // Reset before subscriber demand: its call opens now instead of waiting on a cancelled timer.
-  if (terminal) {
-    args.retry(true)
-  }
+  const closedGeneration = args.socketGeneration + 1
   if (
     !args.generation.acceptClose({
       generation: args.socketGeneration,
       error,
       everReady: args.everReady,
       subscriptions: args.subscriptions,
-      closeSocket: () => args.closeSocket(error)
+      closeSocket: () => args.closeSocket(error),
+      // Keep close diagnostics' attempt, then settle early callbacks and reset subscriber demand.
+      beforeSubscriberNotification: terminal
+        ? () => {
+            if (args.generation.isCurrent(closedGeneration)) {
+              args.retry(true)
+              rejectSharedControlReadyWaiters(args.readyWaiters, args.refused)
+            }
+          }
+        : undefined
     })
   ) {
     return
@@ -58,11 +69,18 @@ export function closeSharedControlAfterError(args: {
     .catch(() => 'retry' as const)
     .then((next) => {
       if (next === 'stop') {
-        args.retry(true)
+        if (args.generation.isCurrent(closedGeneration)) {
+          args.retry(true)
+          rejectSharedControlReadyWaiters(args.readyWaiters, args.refused)
+        }
         args.publishDiagnostics()
         return
       }
-      if ((next === 'retry' || next === null) && args.isClosed()) {
+      if (
+        (next === 'retry' || next === null) &&
+        args.isClosed() &&
+        args.generation.isCurrent(closedGeneration)
+      ) {
         args.retry()
         args.publishDiagnostics()
       }

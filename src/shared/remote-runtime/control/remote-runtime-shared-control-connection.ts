@@ -153,8 +153,7 @@ export class RemoteRuntimeSharedControlConnection {
     }
     // Only an explicit refresh starts a dial over an armed retry: demand waits for it (openOnDemand).
     this.reconnect.beginDial()
-    const generation = this.socketGeneration.begin()
-    this.opening = generation
+    const generation = (this.opening = this.socketGeneration.begin())
     const demand = this.readyWaiters.length > 0
     const current = (): boolean => this.socketGeneration.isCurrent(generation)
     const read = (frame: string | Uint8Array<ArrayBufferLike>): false | void =>
@@ -274,6 +273,7 @@ export class RemoteRuntimeSharedControlConnection {
         this.closeSocket(error, { close: socketClose.failedClose(cause, refused) }),
       markError: (message) => this.diagnostics.markError(message),
       isClosed: () => this.state === 'closed',
+      readyWaiters: this.readyWaiters,
       retry: (terminal) => (terminal ? this.reconnect.reset() : this.scheduleRetry()),
       publishDiagnostics: () => this.publishDiagnostics()
     })

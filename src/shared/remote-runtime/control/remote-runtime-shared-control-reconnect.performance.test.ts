@@ -4,13 +4,17 @@ import { RemoteRuntimeSharedControlConnection } from './remote-runtime-shared-co
 import { SharedControlReconnectScheduler } from './remote-runtime-shared-control-reconnect'
 import { SharedControlSocketGeneration } from './remote-runtime-shared-control-socket-generation'
 import { closeSharedControlAfterError } from './remote-runtime-shared-control-refusal'
+import { waitForSharedControlReadyWithTimeout } from './remote-runtime-shared-control-ready'
 import type {
   AuthenticatedRuntimeChannelEvents,
   AuthenticatedRuntimeChannelOpener
 } from './remote-runtime-authenticated-channel'
 import { remoteRuntimeUnavailableError } from '../requests/remote-runtime-request-frames'
 import { RemoteRuntimeClientError } from '../remote-runtime-client-error'
-import type { RemoteRuntimeSharedControlConnectionOptions } from './remote-runtime-shared-control-types'
+import type {
+  RemoteRuntimeSharedControlConnectionOptions,
+  SharedControlReadyWaiter
+} from './remote-runtime-shared-control-types'
 
 const pairing = {
   endpoint: 'ws://127.0.0.1:9',
@@ -47,12 +51,6 @@ function refusingHost() {
   }
   const opener: AuthenticatedRuntimeChannelOpener = (events) => {
     dials.push(performance.now())
-    if (host.terminal) {
-      return {
-        ok: false,
-        error: new RemoteRuntimeClientError('relay_one_link_off', 'Relay one-link is off')
-      }
-    }
     let state: 'connecting' | 'open' | 'closed' = 'connecting'
     const end = (): void => {
       if (state !== 'closed') {
@@ -63,6 +61,15 @@ function refusingHost() {
         })
       }
     }
+    const terminalEnd = (): void => {
+      if (state !== 'closed') {
+        state = 'closed'
+        events.onClosed(
+          new RemoteRuntimeClientError('relay_one_link_off', 'Relay one-link is off'),
+          'socket_error'
+        )
+      }
+    }
     setTimeout(() => {
       if (state === 'closed') {
         return
@@ -70,6 +77,10 @@ function refusingHost() {
       state = 'open'
       events.onTransportOpen()
       events.onAuthenticating()
+      if (host.terminal) {
+        terminalEnd()
+        return
+      }
       if (host.refuse) {
         end()
         return
@@ -312,10 +323,22 @@ it('a subscriber redialing from every onError still counts each failure, and the
 
 it('a terminal Relay refusal ends an open circuit so the next call opens at once', async () => {
   const { host, opener } = refusingHost()
+  const closedAttempts: number[] = []
+  const earlyCloseErrors: unknown[] = []
+  let earlyCloseRequest = false
   const connection = new RemoteRuntimeSharedControlConnection(pairing, {
     environmentId: 'env-terminal-refusal',
     binaryChannels: false,
-    openChannel: () => opener
+    openChannel: () => opener,
+    onSocketClosed: (record) => {
+      closedAttempts.push(record.reconnectAttempt)
+      if (host.terminal && !earlyCloseRequest) {
+        earlyCloseRequest = true
+        void connection.request('session.ping', {}, 1_000).catch((error: unknown) => {
+          earlyCloseErrors.push(error)
+        })
+      }
+    }
   })
   let redialOnTerminal = true
   const subscribed = connection.subscribe('session.watch', {}, 1_000, {
@@ -338,6 +361,9 @@ it('a terminal Relay refusal ends an open circuit so the next call opens at once
   const beforeTerminal = host.dials.length
   await vi.advanceTimersByTimeAsync(300_004)
   await vi.advanceTimersByTimeAsync(0)
+  expect(earlyCloseErrors).toHaveLength(1)
+  expect(earlyCloseErrors[0]).toMatchObject({ code: 'relay_one_link_off' })
+  expect(closedAttempts).toContain(60)
   // Reset precedes onError, so its synchronous request opens instead of stranding its waiter.
   expect(host.dials).toHaveLength(beforeTerminal + 2)
   expect(connection.getDiagnostics().reconnectAttempt).toBe(0)
@@ -394,6 +420,13 @@ it('authentication recovery stop cancels an already-armed demand retry', async (
   reconnect.startBackoff(1)
   expect(reconnect.deferDemandOpen(open)).toBe(true)
   const generation = new SharedControlSocketGeneration()
+  const readyWaiters: SharedControlReadyWaiter[] = []
+  const waiting = waitForSharedControlReadyWithTimeout({
+    readyWaiters,
+    timeoutMs: 1_000,
+    open: () => {}
+  })
+  const waitingRejection = expect(waiting).rejects.toMatchObject({ code: 'unauthorized' })
 
   closeSharedControlAfterError({
     refused: new RemoteRuntimeClientError('unauthorized', 'pairing rejected'),
@@ -405,6 +438,7 @@ it('authentication recovery stop cancels an already-armed demand retry', async (
     closeSocket: () => {},
     markError: () => {},
     isClosed: () => true,
+    readyWaiters,
     retry: (terminal) => {
       if (terminal) {
         reconnect.reset()
@@ -414,7 +448,55 @@ it('authentication recovery stop cancels an already-armed demand retry', async (
   })
 
   await vi.advanceTimersByTimeAsync(0)
+  await waitingRejection
   expect(reconnect.isScheduled).toBe(false)
   await vi.advanceTimersByTimeAsync(300_000)
   expect(open).not.toHaveBeenCalled()
 })
+
+it.each(['stop', 'retry', null] as const)(
+  'a superseded authentication %s leaves newer demand intact',
+  async (outcome) => {
+    const reconnect = new SharedControlReconnectScheduler()
+    const open = vi.fn()
+    reconnect.startBackoff(1)
+    expect(reconnect.deferDemandOpen(open)).toBe(true)
+    const generation = new SharedControlSocketGeneration()
+    const readyWaiters: SharedControlReadyWaiter[] = []
+    const waiting = waitForSharedControlReadyWithTimeout({
+      readyWaiters,
+      timeoutMs: 1_000,
+      open: () => {}
+    })
+    const waitingSettled = waiting.catch(() => {})
+    const recovery = Promise.withResolvers<'stop' | 'retry' | null>()
+    const retry = vi.fn((terminal?: boolean) => {
+      if (terminal) {
+        reconnect.reset()
+      }
+    })
+
+    closeSharedControlAfterError({
+      refused: new RemoteRuntimeClientError('unauthorized', 'pairing rejected'),
+      socketGeneration: generation.begin(),
+      generation,
+      onAuthenticationRejected: () => recovery.promise,
+      everReady: false,
+      subscriptions: new Map(),
+      closeSocket: () => {},
+      markError: () => {},
+      isClosed: () => true,
+      readyWaiters,
+      retry,
+      publishDiagnostics: () => {}
+    })
+
+    generation.begin() // A newer socket owns everything created after this point.
+    recovery.resolve(outcome)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(retry).not.toHaveBeenCalled()
+    expect(readyWaiters).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(1_000)
+    await waitingSettled
+  }
+)
