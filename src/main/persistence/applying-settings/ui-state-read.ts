@@ -31,6 +31,8 @@ import {
   normalizeProjectOrderBy,
   normalizeNotificationsMutedByWorktree,
   normalizeRightSidebarExplorerView,
+  normalizeRightSidebarSecondaryTab,
+  normalizeRightSidebarSplitRatio,
   normalizeRightSidebarTab,
   normalizeShowDotfilesByWorktree,
   normalizeSortBy
@@ -49,6 +51,8 @@ export function getPersistedUI(
     sortBy: normalizeSortBy(state.ui?.sortBy),
     projectOrderBy: normalizeProjectOrderBy(state.ui?.projectOrderBy),
     rightSidebarTab: normalizeRightSidebarTab(state.ui?.rightSidebarTab),
+    rightSidebarSecondaryTab: normalizeRightSidebarSecondaryTab(state.ui?.rightSidebarSecondaryTab),
+    rightSidebarSplitRatio: normalizeRightSidebarSplitRatio(state.ui?.rightSidebarSplitRatio),
     rightSidebarExplorerView: normalizeRightSidebarExplorerView(
       state.ui?.rightSidebarExplorerView,
       state.ui?.rightSidebarTab

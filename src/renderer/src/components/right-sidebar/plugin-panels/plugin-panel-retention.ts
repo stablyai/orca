@@ -16,13 +16,21 @@ export type RetainedPluginPanel = {
   hiddenAt: number | null
 }
 
+export type PluginPanelHostSlot = 'primary' | 'secondary'
+
+export type RetainedPluginPanelInSlot = RetainedPluginPanel & {
+  slot: PluginPanelHostSlot
+}
+
 /**
  * Mount order, never recency order: React moves a keyed node to reorder it, and Electron destroys
  * a `<webview>` guest whose element leaves the document, so entries only append or drop out.
  */
 export type PluginPanelRetention = readonly RetainedPluginPanel[]
+export type SplitPluginPanelRetention = readonly RetainedPluginPanelInSlot[]
 
 export const NO_RETAINED_PLUGIN_PANELS: PluginPanelRetention = []
+export const NO_SPLIT_RETAINED_PLUGIN_PANELS: SplitPluginPanelRetention = []
 
 /** The plugin panel tab to show, or null when the sidebar shows no panel or another tab. */
 export function shownPluginPanelTab(sidebarShowsPanels: boolean, tab: string): string | null {
@@ -40,12 +48,35 @@ export type PluginPanelRetentionInput = {
   ttlMs?: number
 }
 
+export type SplitPluginPanelRetentionInput = {
+  primaryShown: string | null
+  secondaryShown: string | null
+  retainable: (tabKey: string) => boolean
+  now: number
+  limit?: number
+  ttlMs?: number
+}
+
 function sameRetention(a: PluginPanelRetention, b: PluginPanelRetention): boolean {
   return (
     a.length === b.length &&
     a.every((entry, index) => {
       const other = b[index]
       return other?.tabKey === entry.tabKey && other.hiddenAt === entry.hiddenAt
+    })
+  )
+}
+
+function sameSplitRetention(a: SplitPluginPanelRetention, b: SplitPluginPanelRetention): boolean {
+  return (
+    a.length === b.length &&
+    a.every((entry, index) => {
+      const other = b[index]
+      return (
+        other?.tabKey === entry.tabKey &&
+        other.hiddenAt === entry.hiddenAt &&
+        other.slot === entry.slot
+      )
     })
   )
 }
@@ -80,18 +111,70 @@ export function reconcilePluginPanelRetention(
   return sameRetention(kept, state) ? state : kept
 }
 
+/**
+ * Reconciles retention across both split hosts under one window-wide hidden-panel budget and
+ * deduplicates panels moved between slots so one plugin binding never mounts twice.
+ */
+export function reconcileSplitPluginPanelRetention(
+  state: SplitPluginPanelRetention,
+  input: SplitPluginPanelRetentionInput
+): SplitPluginPanelRetention {
+  const limit = input.limit ?? PLUGIN_PANEL_RETAIN_LIMIT
+  const ttlMs = input.ttlMs ?? PLUGIN_PANEL_RETAIN_HIDDEN_TTL_MS
+  const primaryShown = input.primaryShown
+  const secondaryShown =
+    input.secondaryShown !== null && input.secondaryShown !== primaryShown
+      ? input.secondaryShown
+      : null
+  const next: RetainedPluginPanelInSlot[] = []
+  for (const entry of state) {
+    const shownInSlot = entry.slot === 'primary' ? primaryShown : secondaryShown
+    if (entry.tabKey === shownInSlot) {
+      next.push(entry.hiddenAt === null ? entry : { ...entry, hiddenAt: null })
+      continue
+    }
+    if (entry.tabKey === primaryShown || entry.tabKey === secondaryShown) {
+      continue
+    }
+    const hiddenAt = entry.hiddenAt ?? input.now
+    if (limit > 0 && input.retainable(entry.tabKey) && input.now - hiddenAt < ttlMs) {
+      next.push(entry.hiddenAt === hiddenAt ? entry : { ...entry, hiddenAt })
+    }
+  }
+  const shownBySlot: readonly (readonly [PluginPanelHostSlot, string | null])[] = [
+    ['primary', primaryShown],
+    ['secondary', secondaryShown]
+  ]
+  for (const [slot, shown] of shownBySlot) {
+    if (shown !== null && !next.some((entry) => entry.slot === slot && entry.tabKey === shown)) {
+      next.push({ tabKey: shown, hiddenAt: null, slot })
+    }
+  }
+  // Over the shared cap: evict oldest hidden first; on simultaneous hide (e.g. sidebar close), keep primary.
+  const hidden = next
+    .filter((entry) => entry.hiddenAt !== null)
+    .sort(
+      (a, b) =>
+        (a.hiddenAt ?? 0) - (b.hiddenAt ?? 0) ||
+        (a.slot === b.slot ? 0 : a.slot === 'secondary' ? -1 : 1)
+    )
+  const evicted = new Set(hidden.slice(0, Math.max(0, hidden.length - limit)))
+  const kept = evicted.size > 0 ? next.filter((entry) => !evicted.has(entry)) : next
+  return sameSplitRetention(kept, state) ? state : kept
+}
+
 /** Closes a hidden panel now (not ready, or its document or guest changed while hidden). */
-export function evictHiddenPluginPanel(
-  state: PluginPanelRetention,
+export function evictHiddenPluginPanel<T extends RetainedPluginPanel>(
+  state: readonly T[],
   tabKey: string
-): PluginPanelRetention {
+): readonly T[] {
   const index = state.findIndex((entry) => entry.tabKey === tabKey && entry.hiddenAt !== null)
   return index === -1 ? state : state.filter((_, entryIndex) => entryIndex !== index)
 }
 
 /** When the next hidden panel expires, or null when none is hidden. */
 export function nextPluginPanelRetentionExpiry(
-  state: PluginPanelRetention,
+  state: readonly RetainedPluginPanel[],
   ttlMs: number = PLUGIN_PANEL_RETAIN_HIDDEN_TTL_MS
 ): number | null {
   let earliest: number | null = null

@@ -9,6 +9,8 @@ export type PersistedUIWriteBaseline = {
   sidebarOpen: boolean
   rightSidebarOpen: boolean
   rightSidebarTab: PersistedUIState['rightSidebarTab']
+  rightSidebarSecondaryTab: PersistedUIState['rightSidebarSecondaryTab']
+  rightSidebarSplitRatio: number
   rightSidebarExplorerView: PersistedUIState['rightSidebarExplorerView']
   rightSidebarWidth: number
   activityBarOrder: string[]
@@ -46,6 +48,8 @@ const PERSISTED_UI_WRITE_BASELINE_FIELD_SET = {
   sidebarOpen: true,
   rightSidebarOpen: true,
   rightSidebarTab: true,
+  rightSidebarSecondaryTab: true,
+  rightSidebarSplitRatio: true,
   rightSidebarExplorerView: true,
   rightSidebarWidth: true,
   activityBarPosition: true,
@@ -85,6 +89,7 @@ type PersistedUIWriteSource = PersistedUIWriteBaseline & {
   appRailPreview?: { sidebarOpen: boolean } | null
   rightSidebarOpenBeforeBots?: boolean | null
   rightSidebarTabBeforeBots?: PersistedUIState['rightSidebarTab'] | null
+  rightSidebarSecondaryTabBeforeBots?: PersistedUIState['rightSidebarSecondaryTab'] | null
 }
 
 /** A bot page's panel and tab are not the workspace choice; persist the choice they stand in for. */
@@ -100,6 +105,11 @@ function persistedFieldValue(
   }
   if (field === 'rightSidebarTab') {
     return source.rightSidebarTabBeforeBots ?? source.rightSidebarTab
+  }
+  if (field === 'rightSidebarSecondaryTab') {
+    return source.rightSidebarSecondaryTabBeforeBots !== undefined
+      ? source.rightSidebarSecondaryTabBeforeBots
+      : source.rightSidebarSecondaryTab
   }
   return source[field]
 }

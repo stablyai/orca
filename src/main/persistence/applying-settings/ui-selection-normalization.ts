@@ -4,6 +4,11 @@ import {
   parseRightSidebarExplorerView,
   parseRightSidebarTab
 } from '../../../shared/ui-chrome/window-chrome-ui-state'
+import {
+  clampRightSidebarSplitRatio,
+  DEFAULT_RIGHT_SIDEBAR_SPLIT_RATIO,
+  parseRightSidebarSecondaryTab
+} from '../../../shared/ui-chrome/right-sidebar-split'
 
 export function normalizeGroupBy(groupBy: unknown): PersistedState['ui']['groupBy'] {
   if (
@@ -75,6 +80,16 @@ export function normalizeProjectOrderBy(
 
 export function normalizeRightSidebarTab(tab: unknown): PersistedState['ui']['rightSidebarTab'] {
   return parseRightSidebarTab(tab) ?? getDefaultUIState().rightSidebarTab
+}
+
+export function normalizeRightSidebarSecondaryTab(
+  tab: unknown
+): NonNullable<PersistedState['ui']['rightSidebarSecondaryTab']> | null {
+  return parseRightSidebarSecondaryTab(tab) ?? null
+}
+
+export function normalizeRightSidebarSplitRatio(ratio: unknown): number {
+  return clampRightSidebarSplitRatio(ratio) ?? DEFAULT_RIGHT_SIDEBAR_SPLIT_RATIO
 }
 
 export function normalizeRightSidebarExplorerView(

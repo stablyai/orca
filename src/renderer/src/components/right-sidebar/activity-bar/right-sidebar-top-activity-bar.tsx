@@ -28,6 +28,7 @@ export function RightSidebarTopActivityBar({
   effectiveTab,
   onSelectTab,
   checksStatus,
+  splitButton,
   closeButton,
   activityBarPosition,
   onChangeActivityBarPosition,
@@ -47,6 +48,7 @@ export function RightSidebarTopActivityBar({
   effectiveTab: ActiveRightSidebarTab
   onSelectTab: (tab: ActiveRightSidebarTab, fromKeyboard: boolean) => void
   checksStatus: CheckStatus | null
+  splitButton?: React.ReactNode
   closeButton: React.ReactNode
   activityBarPosition: ActivityBarPosition
   onChangeActivityBarPosition: (pos: ActivityBarPosition) => void
@@ -100,6 +102,7 @@ export function RightSidebarTopActivityBar({
               RIGHT_SIDEBAR_HEADER_NO_DRAG_CLASS_NAME
             )}
           >
+            {splitButton}
             {closeButton}
           </div>
         </TooltipProvider>
@@ -150,6 +153,7 @@ export function RightSidebarTopActivityBar({
                 RIGHT_SIDEBAR_HEADER_NO_DRAG_CLASS_NAME
               )}
             >
+              {splitButton}
               {closeButton}
             </div>
           </TooltipProvider>

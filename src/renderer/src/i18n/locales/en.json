@@ -18569,6 +18569,21 @@
             "createInProgress": "Create PR in progress...",
             "workspaceHostUnresolved": "The workspace host is unresolved. Refresh the workspace and retry.",
             "branchDiscoveryFailed": "Branch discovery failed."
+          },
+          "split": {
+            "openInLowerSplit": "Open in lower split",
+            "closeLowerSplit": "Close lower split",
+            "swapPanels": "Swap upper and lower panels",
+            "closeLowerPanel": "Close lower panel",
+            "lowerPanelTabs": "Lower sidebar panel tabs",
+            "swapWithTab": "{{name}} (click to swap with upper panel)",
+            "splitDown": "Split panel down",
+            "dropToSwapTop": "Drop to swap with top",
+            "dropToOpenTop": "Drop to open on top",
+            "dropToSwapBottom": "Drop to swap with bottom",
+            "dropToOpenBottom": "Drop to open on bottom",
+            "dropToSplitBelow": "Drop to split below",
+            "resizePanels": "Resize stacked sidebar panels"
           }
         }
       },

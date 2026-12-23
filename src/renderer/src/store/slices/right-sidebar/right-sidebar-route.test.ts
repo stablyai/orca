@@ -91,4 +91,35 @@ describe('Files search routing', () => {
       second?.searchRevision
     )
   })
+
+  it('swaps split slots against the displayed effective primary tab when the stored primary is hidden', () => {
+    useAppStore.setState({
+      rightSidebarOpen: true,
+      rightSidebarTab: 'checks',
+      rightSidebarEffectiveTab: 'workspaces',
+      rightSidebarSecondaryTab: 'explorer'
+    })
+
+    useAppStore.getState().swapRightSidebarSplitTabs()
+    expect(useAppStore.getState().rightSidebarTab).toBe('explorer')
+    expect(useAppStore.getState().rightSidebarSecondaryTab).toBe('workspaces')
+
+    useAppStore.setState({
+      rightSidebarTab: 'checks',
+      rightSidebarEffectiveTab: 'workspaces',
+      rightSidebarSecondaryTab: 'explorer'
+    })
+    useAppStore.getState().setRightSidebarTab('explorer')
+    expect(useAppStore.getState().rightSidebarTab).toBe('explorer')
+    expect(useAppStore.getState().rightSidebarSecondaryTab).toBe('workspaces')
+
+    useAppStore.setState({
+      rightSidebarTab: 'checks',
+      rightSidebarEffectiveTab: 'workspaces',
+      rightSidebarSecondaryTab: 'explorer'
+    })
+    useAppStore.getState().setRightSidebarSecondaryTab('workspaces')
+    expect(useAppStore.getState().rightSidebarTab).toBe('explorer')
+    expect(useAppStore.getState().rightSidebarSecondaryTab).toBe('workspaces')
+  })
 })

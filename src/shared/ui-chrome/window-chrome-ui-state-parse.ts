@@ -13,6 +13,7 @@ import {
   type RightSidebarExplorerView,
   type RightSidebarTab
 } from './ui-chrome-types'
+import { clampRightSidebarSplitRatio, parseRightSidebarSecondaryTab } from './right-sidebar-split'
 import type { WindowChromeUIState } from './window-chrome-ui-state'
 
 export const MIN_SIDEBAR_WIDTH = 220
@@ -113,6 +114,14 @@ export function parseWindowChromeUIState(raw: unknown): WindowChromeUIState | un
   const rightSidebarTab = parseRightSidebarTab(raw.rightSidebarTab)
   if (rightSidebarTab !== undefined) {
     out.rightSidebarTab = rightSidebarTab
+  }
+  const rightSidebarSecondaryTab = parseRightSidebarSecondaryTab(raw.rightSidebarSecondaryTab)
+  if (rightSidebarSecondaryTab !== undefined) {
+    out.rightSidebarSecondaryTab = rightSidebarSecondaryTab
+  }
+  const rightSidebarSplitRatio = clampRightSidebarSplitRatio(raw.rightSidebarSplitRatio)
+  if (rightSidebarSplitRatio !== undefined) {
+    out.rightSidebarSplitRatio = rightSidebarSplitRatio
   }
   const explorerView = parseRightSidebarExplorerView(raw.rightSidebarExplorerView, rightSidebarTab)
   if (explorerView !== undefined) {

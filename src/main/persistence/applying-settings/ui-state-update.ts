@@ -38,6 +38,8 @@ import {
   normalizeProjectOrderBy,
   normalizeNotificationsMutedByWorktree,
   normalizeRightSidebarExplorerView,
+  normalizeRightSidebarSecondaryTab,
+  normalizeRightSidebarSplitRatio,
   normalizeRightSidebarTab,
   normalizeShowDotfilesByWorktree,
   normalizeSortBy
@@ -105,6 +107,14 @@ export function updatePersistedUI(
     sanitizedUpdates.rightSidebarTab !== undefined
       ? normalizeRightSidebarTab(sanitizedUpdates.rightSidebarTab)
       : normalizeRightSidebarTab(operations.state.ui?.rightSidebarTab)
+  const nextRightSidebarSecondaryTab =
+    sanitizedUpdates.rightSidebarSecondaryTab !== undefined
+      ? normalizeRightSidebarSecondaryTab(sanitizedUpdates.rightSidebarSecondaryTab)
+      : normalizeRightSidebarSecondaryTab(operations.state.ui?.rightSidebarSecondaryTab)
+  const nextRightSidebarSplitRatio =
+    sanitizedUpdates.rightSidebarSplitRatio !== undefined
+      ? normalizeRightSidebarSplitRatio(sanitizedUpdates.rightSidebarSplitRatio)
+      : normalizeRightSidebarSplitRatio(operations.state.ui?.rightSidebarSplitRatio)
   const nextRightSidebarExplorerView =
     sanitizedUpdates.rightSidebarExplorerView !== undefined
       ? normalizeRightSidebarExplorerView(
@@ -141,6 +151,8 @@ export function updatePersistedUI(
       : normalizeProjectOrderBy(operations.state.ui?.projectOrderBy),
     activeView: currentUI.activeView,
     rightSidebarTab: nextRightSidebarTab,
+    rightSidebarSecondaryTab: nextRightSidebarSecondaryTab,
+    rightSidebarSplitRatio: nextRightSidebarSplitRatio,
     rightSidebarExplorerView: nextRightSidebarExplorerView,
     worktreeCardProperties:
       sanitizedUpdates.worktreeCardProperties !== undefined

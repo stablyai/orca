@@ -51,6 +51,7 @@ export function shouldSubscribeGitStatusFileWatchRefresh(args: {
   huge: boolean
   rightSidebarOpen: boolean
   shownTab: ActiveRightSidebarTab
+  shownSecondaryTab?: ActiveRightSidebarTab | null
   rightSidebarExplorerView?: RightSidebarExplorerView
   openFiles: OpenFile[]
 }): boolean {
@@ -67,6 +68,7 @@ export function shouldSubscribeGitStatusFileWatchRefresh(args: {
         worktreePath: args.worktreePath,
         rightSidebarOpen: args.rightSidebarOpen,
         rightSidebarTab: args.shownTab,
+        rightSidebarSecondaryTab: args.shownSecondaryTab,
         rightSidebarExplorerView: args.rightSidebarExplorerView,
         openFiles: args.openFiles
       }))
@@ -117,6 +119,9 @@ export function useGitStatusFileWatchRefresh({
       ? null
       : (state.rightSidebarEffectiveTab ?? state.rightSidebarTab)
   )
+  const shownSecondaryTab = useAppStoreFields(['rightSidebarSecondaryEffectiveTab'], (state) =>
+    interactiveConsumerVisible !== undefined ? null : state.rightSidebarSecondaryEffectiveTab
+  )
   const activeRuntimeEnvironmentId = useAppStore((state) =>
     runtimeEnvironmentId !== undefined
       ? runtimeEnvironmentId
@@ -143,6 +148,7 @@ export function useGitStatusFileWatchRefresh({
           huge: !!activeWorktreeId && !!gitStatusHugeByWorktree?.[activeWorktreeId],
           rightSidebarOpen: rightSidebarOpen ?? false,
           shownTab,
+          shownSecondaryTab,
           rightSidebarExplorerView,
           openFiles
         })

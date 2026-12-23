@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { Power } from 'lucide-react'
+import { Power, SplitSquareVertical } from 'lucide-react'
 import { toast } from 'sonner'
 import type { ActivityBarPosition } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import {
@@ -73,7 +73,10 @@ export function ActivityBarPositionMenu({
   const showMoves = !stripItemIds || index !== -1
   const selected = items.find((item) => item.id === itemId)
   const activeTab = useAppStoreKey('rightSidebarEffectiveTab')
+  const secondaryTab = useAppStoreKey('rightSidebarSecondaryEffectiveTab')
   const selectTab = appStoreActions.setRightSidebarTab
+  const setSecondaryTab = appStoreActions.setRightSidebarSecondaryTab
+  const setSplitTabs = appStoreActions.setRightSidebarSplitTabs
   const move = (offset: number): void => {
     const neighbour = strip[index + offset]
     if (!itemId || index === -1 || !neighbour) {
@@ -97,10 +100,32 @@ export function ActivityBarPositionMenu({
   }
   const [disabling, setDisabling] = useState(false)
   const canHide = Boolean(selected?.pluginKey && !hidden.includes(selected.id))
+  const canOpenInLowerSplit = Boolean(
+    selected && shown.length >= 2 && selected.id !== activeTab && selected.id !== secondaryTab
+  )
+  const canCloseLowerSplit = secondaryTab !== null
   return (
     <ContextMenuContent data-activity-bar-menu="">
-      {selected && (showMoves || canHide) && (
+      {selected && (showMoves || canHide || canOpenInLowerSplit || canCloseLowerSplit) && (
         <>
+          {canOpenInLowerSplit && (
+            <ContextMenuItem
+              onSelect={() =>
+                activeTab ? setSplitTabs(activeTab, selected.id) : setSecondaryTab(selected.id)
+              }
+            >
+              <SplitSquareVertical className="size-4" />
+              {t('auto.components.right.sidebar.split.openInLowerSplit', 'Open in lower split')}
+            </ContextMenuItem>
+          )}
+          {canCloseLowerSplit && (
+            <ContextMenuItem onSelect={() => setSecondaryTab(null)}>
+              {t('auto.components.right.sidebar.split.closeLowerSplit', 'Close lower split')}
+            </ContextMenuItem>
+          )}
+          {(canOpenInLowerSplit || canCloseLowerSplit) && (showMoves || canHide) && (
+            <ContextMenuSeparator />
+          )}
           {showMoves && (
             <>
               <ContextMenuItem disabled={index <= 0} onSelect={() => move(-1)}>
@@ -126,6 +151,9 @@ export function ActivityBarPositionMenu({
                   if (neighbour) {
                     selectTab(neighbour.id)
                   }
+                }
+                if (secondaryTab === selected.id) {
+                  setSecondaryTab(null)
                 }
                 setHidden([...hidden, selected.id])
                 scheduleActivityBarFocusHandoff(neighbour?.id)
