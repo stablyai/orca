@@ -37,7 +37,7 @@ const getAllGeneralWorkspaceSearchDescriptors = createLocalizedCatalog(() => [
     title: translate('settings.general.folder.projectsDir', 'Projects directory'),
     description: translate(
       'settings.general.folder.projectsDirDescription',
-      'Default location for Create project. Leave empty to use the workspace directory.'
+      'Default location for Create project on this computer. Leave empty to use the workspace directory.'
     ),
     keywords: [
       ...translateSearchKeyword('settings.general.search.keywords.location', 'location'),

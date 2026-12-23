@@ -92,7 +92,7 @@ export function ProjectsDirectorySetting({
   const title = t('settings.general.folder.projectsDir', 'Projects directory')
   const description = t(
     'settings.general.folder.projectsDirDescription',
-    'Default location for Create project. Leave empty to use the workspace directory.'
+    'Default location for Create project on this computer. Leave empty to use the workspace directory.'
   )
 
   return (

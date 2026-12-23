@@ -28,6 +28,11 @@ afterEach(() => {
 })
 
 describe('ProjectsDirectorySetting', () => {
+  it('identifies the computer that uses the default', () => {
+    setup(async () => null)
+    expect(screen.getByText(/Create project on this computer/)).toBeTruthy()
+  })
+
   it('saves the typed path when the Browse picker is cancelled', async () => {
     const { input, browse, updateSettings } = setup(async () => null)
     input.focus()
