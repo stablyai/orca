@@ -60,6 +60,7 @@ function rowFacts(hiddenProjects: HiddenProjects): WorkspaceRowFactReader<Worktr
   return {
     isArchived: () => false,
     ...hiddenProjectRowFacts(hiddenProjects),
+    isHiddenWorktree: () => false,
     isFolderWorkspace: () => false,
     repoId: (row) => row.repoId,
     hostId: (row) => row.hostId ?? 'local',

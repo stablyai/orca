@@ -30,6 +30,7 @@ import { folderLineageEdgeOf } from '../../worktree/lineage/folder-lineage-paren
 import { isCrossStoreWorkspaceLineage } from '../../worktree/lineage/cross-store-lineage-records'
 import type { Worktree } from '../../worktree/types'
 import { getWorkspaceRowKindFacts } from '../../worktree/visibility/workspace-kinds'
+import { isWorktreeHidden } from '../../worktree/visibility/hidden-worktrees'
 import { SMART_TIERS } from '../sorting/sort-stamps'
 
 /** A row's parent in another Orca store; a missing or unreadable record leaves the row standalone. */
@@ -78,6 +79,8 @@ export const WorkspaceRowSchema = lazyZodSchema(() =>
     workspaceLineage: WorkspaceLineageEdgeSchema,
     isPinned: z.boolean(),
     isArchived: z.boolean(),
+    /** When the user hid it from the sidebar; null (a pending show) or absent lists it. */
+    hiddenAt: z.number().nullable().optional(),
     removing: z.literal(true).optional(),
     removalRecorded: z.literal(true).optional(),
     removalError: z.string().optional(),
@@ -157,6 +160,7 @@ function toWorkspaceRow(
     ...(workspaceLineage !== undefined ? { workspaceLineage } : {}),
     isPinned: worktree.isPinned,
     isArchived: worktree.isArchived,
+    ...(isWorktreeHidden(worktree) ? { hiddenAt: worktree.hiddenAt } : {}),
     ...(worktree.removing ? { removing: true } : {}),
     ...(worktree.removalRecorded ? { removalRecorded: true } : {}),
     ...(worktree.removalError ? { removalError: worktree.removalError } : {}),

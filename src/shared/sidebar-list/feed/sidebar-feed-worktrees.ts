@@ -13,6 +13,7 @@ import type {
   WorktreeLineage
 } from '../../worktree/lineage-types'
 import type { Worktree } from '../../worktree/types'
+import { isWorktreeHidden } from '../../worktree/visibility/hidden-worktrees'
 import type { PairedServerWorkspaceRow } from '../feed-facts/paired-server-rows'
 import type { WorkspaceRow } from '../feed-facts/workspace-rows'
 
@@ -49,6 +50,7 @@ type FeedRowFields = Pick<
     Pick<
       WorkspaceRow,
       | 'isMainWorktree'
+      | 'hiddenAt'
       | 'removing'
       | 'removalRecorded'
       | 'removalError'
@@ -109,6 +111,7 @@ function readFeedRow(
     linkedLinearIssue: null,
     isMainWorktree: row.isMainWorktree ?? false,
     isArchived: row.isArchived,
+    ...(isWorktreeHidden(row) ? { hiddenAt: row.hiddenAt } : {}),
     ...(row.removing ? { removing: true } : {}),
     ...(row.removalRecorded ? { removalRecorded: true } : {}),
     ...(row.removalError ? { removalError: row.removalError } : {}),

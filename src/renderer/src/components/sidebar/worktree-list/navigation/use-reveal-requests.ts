@@ -20,6 +20,7 @@ import { readSidebarRevealTarget } from '../../sidebar-reveal-target-state'
 import { readBotHiddenWorktreeIdentities } from '@/components/bots/use-bot-listed-worktree-identities'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { isWorktreeHidden } from '../../../../../../shared/worktree/visibility/hidden-worktrees'
 
 const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
 
@@ -150,7 +151,8 @@ export function useSidebarRevealRequests(args: {
         worktrees,
         currentSidebarExecutionHostId
       )
-      if (!activeWorktree || activeWorktree.isArchived) {
+      // A hidden workspace stays hidden: no filter dialog for a card that never renders.
+      if (!activeWorktree || activeWorktree.isArchived || isWorktreeHidden(activeWorktree)) {
         return
       }
       // Collapsed groups hide rows without excluding their workspaces from the filter results.

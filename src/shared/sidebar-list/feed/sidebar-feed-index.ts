@@ -14,6 +14,7 @@ import {
   type HostScopedWorktreeKey
 } from '../../worktree/host-qualified-identity'
 import type { Worktree } from '../../worktree/types'
+import { isWorktreeHidden } from '../../worktree/visibility/hidden-worktrees'
 import type { HostSectionOption } from '../hosts/host-section-rows'
 import type { SidebarFeedDomains } from './sidebar-feed-domains'
 import type { SidebarFeedView } from './sidebar-feed-rows'
@@ -190,6 +191,33 @@ export function indexSidebarFeed(
     repoOf: createHostScopedRepoOf(repos, repoMap),
     lineageParentIdentities: resolveFeedLineageParentIdentities(domains, workspaces, lineagePolicy)
   }
+}
+
+/** The feed's worktrees by id (first copy wins), by repo, and by host identity as lineage ancestors,
+ *  which an archived or hidden worktree never is. */
+export function groupFeedWorktrees(worktrees: readonly Worktree[]): {
+  worktreeMap: Map<string, Worktree>
+  ancestorByIdentity: Map<string, Worktree>
+  worktreesByRepo: Record<string, Worktree[]>
+} {
+  const worktreeMap = new Map<string, Worktree>()
+  const ancestorByIdentity = new Map<string, Worktree>()
+  const worktreesByRepo: Record<string, Worktree[]> = {}
+  for (const worktree of worktrees) {
+    if (!worktreeMap.has(worktree.id)) {
+      worktreeMap.set(worktree.id, worktree)
+    }
+    if (!worktree.isArchived && !isWorktreeHidden(worktree)) {
+      ancestorByIdentity.set(getWorktreeHostIdentity(worktree), worktree)
+    }
+    const repoWorktrees = worktreesByRepo[worktree.repoId]
+    if (repoWorktrees) {
+      repoWorktrees.push(worktree)
+    } else {
+      worktreesByRepo[worktree.repoId] = [worktree]
+    }
+  }
+  return { worktreeMap, ancestorByIdentity, worktreesByRepo }
 }
 
 /** Host identities in the owning hosts' stamp order for the sort mode; reads no clock. */
