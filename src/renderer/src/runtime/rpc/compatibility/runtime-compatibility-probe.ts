@@ -4,6 +4,7 @@ import { assertRuntimeStatusCompatible } from './runtime-protocol-compat'
 import { callRuntimeEnvironmentWithRevision } from '../calls/runtime-rpc-environment-call'
 import { unwrapRuntimeRpcResult } from '../calls/runtime-rpc-result'
 import {
+  canJoinCompatibilityCheck,
   compatibilityEntry,
   getCachedRuntimeCompatibilityCheck,
   notifyRuntimeCompatibilityStatusChanged,
@@ -33,14 +34,19 @@ export async function ensureRuntimeEnvironmentCompatible(
     wake?: boolean
     /** The caller's own explicit act: the probe is also what first meets a host that is down. */
     personAsked?: boolean
+    directSendQueuedAt?: number
     /** An automatic caller (a poll, a catalog load): its probe is tagged so too, and never wakes
      *  a WSL host its machine stopped idle (E9). A person's call probes untagged. */
     background?: boolean
   } = {}
 ): Promise<RuntimeStatus | null> {
   const background = options.background === true
+  const queuedAt =
+    !background && Number.isFinite(options.directSendQueuedAt)
+      ? options.directSendQueuedAt
+      : undefined
   const cached = getCachedRuntimeCompatibilityCheck(environmentId, options)
-  if (cached) {
+  if (cached && canJoinCompatibilityCheck(cached, queuedAt)) {
     try {
       await waitForPromiseWithSignal(cached.check, options.admissionSignal)
       return cached.status
@@ -53,6 +59,7 @@ export async function ensureRuntimeEnvironmentCompatible(
     }
   }
   const entry = compatibilityEntry()
+  entry.directSendQueuedAt = queuedAt
   if (background) {
     entry.background = true
   }
@@ -65,6 +72,7 @@ export async function ensureRuntimeEnvironmentCompatible(
       expectedEnvironmentPairingRevision: options.expectedEnvironmentPairingRevision,
       wake: options.wake,
       personAsked: options.personAsked,
+      directSendQueuedAt: queuedAt,
       ...(background ? { background: true } : {})
     })
     const status = unwrapRuntimeRpcResult<RuntimeStatus>(
@@ -95,6 +103,8 @@ export async function ensureRuntimeEnvironmentCompatible(
       }
     }
     throw error
+  } finally {
+    entry.previousFailure = undefined
   }
 }
 
