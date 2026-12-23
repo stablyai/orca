@@ -90,16 +90,10 @@ export function buildHostBotSections(
       hid = true
     }
     if (listings.length === 1 || botsOff) {
-      for (const row of inputs.rows) {
-        if (row.botHome === true && hostOf(row) === hostId) {
-          hide(row)
-        }
-      }
+      inputs.rows.filter((row) => row.botHome === true && hostOf(row) === hostId).forEach(hide)
     } else {
-      markedHomesByHost ??= groupedBy(
-        inputs.rows.filter((row) => row.botHome === true),
-        hostOf
-      )
+      const botHomes = inputs.rows.filter((row) => row.botHome === true)
+      markedHomesByHost ??= groupedBy(botHomes, hostOf)
       markedHomesByHost.get(hostId)?.forEach(hide)
     }
     if (hid || always) {
@@ -267,9 +261,7 @@ export function buildHostBotSections(
 }
 
 /** Each bot or group after the first draws the divider above it. */
-function withBotDividers(
-  entries: readonly DrawnBotEntry[]
-): { entry: DrawnBotEntry; items: WorkspaceListItem[] }[] {
+function withBotDividers(entries: readonly DrawnBotEntry[]) {
   return entries.map((entry, index) => ({
     entry,
     items: entry.items.map((item, at) =>
