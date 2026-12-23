@@ -130,6 +130,35 @@ async function fill(host: Host, mine = 1) {
   return slots
 }
 
+// The desktop's control again, on a new socket, keeping its generation and splices.
+async function rebind(host: Host): Promise<Socket> {
+  const ack = host.control.sent.find((frame) => frame.type === 'host-hello-ack')!
+  const ws = await host.open()
+  await host.relay.webSocketMessage(
+    ws as never,
+    JSON.stringify({
+      type: 'host-hello',
+      v: 1,
+      relayHostId: host.key.relayHostId,
+      assignmentEpoch: host.assignmentEpoch,
+      hostPublicKeyB64: host.key.publicKeyB64,
+      appVersion: '1.0.0',
+      previousGeneration: ack.generation,
+      controlResumeSecret: ack.controlResumeSecret
+    })
+  )
+  await host.prove(ws)
+  return ws
+}
+
+const opens = (ws: Socket) => ws.sent.filter((frame) => frame.type === 'conn-open').map((frame) => frame.connId)
+const refusedData = (host: Host) => host.metrics.filter((m) => m.blobs[0] === 'data_refused').map((m) => [m.blobs[1], m.blobs[3]])
+function gate() {
+  let open = () => {}
+  const passed = new Promise<void>((resolve) => { open = resolve })
+  return { open: () => open(), passed }
+}
+
 const elapse = (ms: number) => vi.setSystemTime(Date.now() + ms)
 const slotsFull = (host: Host) => host.metrics.filter((m) => m.blobs[0] === 'slots_full')
 
@@ -255,23 +284,8 @@ describe('a full host', () => {
     await slots[0].hostSays()
     vi.advanceTimersByTime(1_000)
     for (const { object } of slots) { object().object = object().start() }
-    const ack = host.control.sent.find((frame) => frame.type === 'host-hello-ack')!
     await host.relay.webSocketClose(host.control as never, 1006, '')
-    const rebound = await host.open()
-    await host.relay.webSocketMessage(
-      rebound as never,
-      JSON.stringify({
-        type: 'host-hello',
-        v: 1,
-        relayHostId: host.key.relayHostId,
-        assignmentEpoch: host.assignmentEpoch,
-        hostPublicKeyB64: host.key.publicKeyB64,
-        appVersion: '1.0.0',
-        previousGeneration: ack.generation,
-        controlResumeSecret: ack.controlResumeSecret
-      })
-    )
-    await host.prove(rebound)
+    const rebound = await rebind(host)
     expect(Object.keys(await host.conns())).toHaveLength(8)
     elapse(SILENT_MS - 1_001)
     await host.resume('a')
@@ -308,6 +322,134 @@ describe('pruning a full host', () => {
     const after = Object.keys(await host.conns())
     expect(after).toContain(meanwhile.connId)
     expect(after).not.toContain(slots[2].connId)
+  })
+})
+
+describe('a splice object that fails to answer', () => {
+  const failing = (host: Host, connId: string) =>
+    host.useStub((object) => ({
+      isAlive: async (id: string, detail?: boolean) => {
+        if (id === connId) { throw new Error('overloaded') }
+        return object.isAlive(id, detail)
+      },
+      closeSplice: async () => {}
+    }))
+
+  it('keeps its live splice: no ninth phone gets in', async () => {
+    const host = await fullHost({})
+    const [mine] = await fill(host)
+    failing(host, mine.connId)
+    expect((await host.resume('b')).code).toBe(4429)
+    elapse(74_999)
+    expect((await host.resume('b')).code).toBe(4429)
+    expect(Object.keys(await host.conns())).toContain(mine.connId)
+  })
+
+  it('gives up its slot when it still fails a silence timeout later', async () => {
+    const host = await fullHost({})
+    const [mine] = await fill(host)
+    failing(host, mine.connId)
+    expect((await host.resume('b')).code).toBe(4429)
+    elapse(75_000)
+    expect((await host.resume('b')).code).toBe('admitted')
+    expect(Object.keys(await host.conns())).not.toContain(mine.connId)
+  })
+
+  it('starts over once it has answered', async () => {
+    const host = await fullHost({})
+    const [mine] = await fill(host)
+    failing(host, mine.connId)
+    await host.resume('b')
+    host.useStub((object) => object)
+    await host.resume('b')
+    elapse(75_000)
+    failing(host, mine.connId)
+    expect((await host.resume('b')).code).toBe(4429)
+    expect(Object.keys(await host.conns())).toContain(mine.connId)
+  })
+})
+
+describe('a control that changes during the calls', () => {
+  it('opens the phone on the control that rebound while a full host was pruned', async () => {
+    const host = await fullHost({})
+    const slots = await fill(host)
+    await slots[1].object().object.closeSplice(slots[1].connId, 4408, '')
+    const { open, passed } = gate()
+    host.useStub((object) => ({
+      isAlive: async (id: string, detail?: boolean) => {
+        await passed
+        return object.isAlive(id, detail)
+      }
+    }))
+    const before = opens(host.control).length
+    const dialed = host.resume('a')
+    await vi.advanceTimersByTimeAsync(0)
+    const rebound = await rebind(host)
+    open()
+    const { connId } = await dialed
+    expect(opens(rebound)).toEqual([connId])
+    expect(opens(host.control)).toHaveLength(before)
+  })
+
+  it('answers 4404 when the control left meanwhile', async () => {
+    const host = await fullHost({})
+    const slots = await fill(host)
+    await slots[1].object().object.closeSplice(slots[1].connId, 4408, '')
+    const { open, passed } = gate()
+    host.useStub((object) => ({
+      isAlive: async (id: string, detail?: boolean) => {
+        await passed
+        return object.isAlive(id, detail)
+      }
+    }))
+    const dialed = host.resume('a')
+    await vi.advanceTimersByTimeAsync(0)
+    await host.relay.webSocketClose(host.control as never, 1006, '')
+    open()
+    expect((await dialed).code).toBe(4404)
+    expect(Object.keys(await host.conns())).toHaveLength(7)
+  })
+
+  it('keeps a phone admitted while the old control\'s waiting phones are closed', async () => {
+    const host = await fullHost({})
+    await host.pair('a')
+    const send = host.control.send.bind(host.control)
+    host.control.send = (text) => { if (!text.includes('conn-open')) { send(text) } }
+    const waiting = await host.resume('a')
+    const { open, passed } = gate()
+    host.useStub((object) => ({
+      closeSplice: async (id: string, code: number, reason: string) => {
+        await passed
+        return object.closeSplice(id, code, reason)
+      }
+    }))
+    const gone = host.relay.webSocketClose(host.control as never, 1006, '')
+    await vi.advanceTimersByTimeAsync(0)
+    await rebind(host)
+    const meanwhile = await host.resume('a')
+    open()
+    await gone
+    expect(Object.keys(await host.conns())).toEqual([meanwhile.connId])
+    expect(waiting.phone.closed).toMatchObject({ code: 4404 })
+  })
+})
+
+describe('a lost answer to the close', () => {
+  it('closes no second splice, and the next dial takes the slot', async () => {
+    const host = await fullHost()
+    const [first, second] = await fill(host, 2)
+    elapse(SILENT_MS)
+    host.useStub((object) => ({
+      isAlive: (id: string, detail?: boolean) => object.isAlive(id, detail),
+      closeIfSilent: async (id: string, ms: number) => {
+        await object.closeIfSilent(id, ms)
+        throw new Error('connection lost')
+      }
+    }))
+    expect((await host.resume('a')).code).toBe(4429)
+    expect([first, second].filter((slot) => slot.phone.closed)).toHaveLength(1)
+    expect((await host.resume('a')).code).toBe('admitted')
+    expect([first, second].filter((slot) => slot.phone.closed)).toHaveLength(1)
   })
 })
 
@@ -354,13 +496,11 @@ describe('slot settings', () => {
     expect(slots.every((slot) => slot.phone.closed === null)).toBe(true)
   })
 
-  it('never judges silence below the silence timeout', async () => {
-    const host = await fullHost({ SLOT_RECLAIM_SILENT_MS: '1' })
+  it.each([['74999', 4429], ['75000', 'admitted']])('takes %s ms, against a 75 s silence timeout: %s', async (ms, code) => {
+    const host = await fullHost({ SLOT_RECLAIM_SILENT_MS: ms })
     await fill(host)
-    elapse(74_999)
-    expect((await host.resume('a')).code).toBe(4429)
-    elapse(1)
-    expect((await host.resume('a')).code).toBe('admitted')
+    elapse(4 * MINUTE)
+    expect((await host.resume('a')).code).toBe(code)
   })
 })
 
@@ -399,6 +539,68 @@ describe('slot metrics', () => {
     expect(data.closed).toMatchObject({ code: 4401 })
     expect(host.metrics.find((m) => m.blobs[0] === 'attach_timeout')?.blobs[1]).toBe('no_data')
     expect(host.metrics.find((m) => m.blobs[0] === 'data_refused')).toMatchObject({ blobs: ['data_refused', 'late:timeout', 'dev', '', 'AS/data'], doubles: [1_500] })
+  })
+
+  it('shows a desktop whose good ticket the host object no longer honours', async () => {
+    const host = await fullHost({})
+    await host.pair('a')
+    const saveConns = Reflect.get(host.relay, 'saveConns') as (conns: unknown) => Promise<void>
+    const send = host.control.send.bind(host.control)
+    host.control.send = (text) => {
+      send(text)
+      if (text.includes('conn-open')) { void saveConns.call(host.relay, {}) }
+    }
+    const lost = await host.resume('a')
+    expect(lost.data!.closed).toMatchObject({ code: 4401 })
+    expect(refusedData(host)).toEqual([['host_refused', '4401']])
+  })
+
+  it.each<[string, (slot: Awaited<ReturnType<Host['resume']>>) => Promise<unknown>]>([
+    ['late:phone_gone', ({ object, phone }) => object().object.webSocketClose(phone as never, 1006)],
+    ['late:data_gone', async ({ object, connId }) => {
+      await object().object.fetch(new Request('https://edge.internal/', { headers: { 'x-edge-kind': 'data', 'x-edge-conn-id': connId } }))
+      await object().object.webSocketClose(object().sockets.at(-1) as never, 1006)
+    }],
+    // The close is what wakes the object, so nothing is cached yet.
+    ['late:closed', async ({ object, connId }) => {
+      object().object = object().start()
+      await object().object.closeSplice(connId, 4404, '')
+    }]
+  ])('says why the connection a desktop came late for had ended: %s', async (label, end) => {
+    const host = await fullHost({})
+    await host.pair('a')
+    const send = host.control.send.bind(host.control)
+    host.control.send = (text) => { if (!text.includes('conn-open')) { send(text) } }
+    const waiting = await host.resume('a')
+    await end(waiting)
+    await waiting.attach()
+    expect(refusedData(host)).toEqual([[label, '']])
+  })
+
+  it('counts a slot as reclaimed only when the phone gets it', async () => {
+    const host = await fullHost()
+    await fill(host)
+    elapse(SILENT_MS)
+    host.useStub((object) => ({
+      isAlive: (id: string, detail?: boolean) => object.isAlive(id, detail),
+      closeIfSilent: async (id: string, ms: number) => {
+        const closed = await object.closeIfSilent(id, ms)
+        // Another phone is admitted in its place while the answer is on its way.
+        const conns = (await host.conns()) as Record<string, unknown>
+        const saveConns = Reflect.get(host.relay, 'saveConns') as (conns: unknown) => Promise<void>
+        await saveConns.call(host.relay, { ...conns, [`${host.key.relayHostId}.0.${'9'.repeat(22)}`]: conns[id] })
+        return closed
+      }
+    }))
+    expect((await host.resume('a')).code).toBe(4429)
+    expect(slotsFull(host).map((m) => m.blobs[1])).toEqual(['refused'])
+  })
+
+  it('never lets a failure to count decide an admission', async () => {
+    const host = await fullHost({})
+    await fill(host)
+    host.useStub(() => ({ isAlive: async () => Object.defineProperty({}, 'ageMs', { get: () => { throw new Error('census') } }) }))
+    expect((await host.resume('a')).code).toBe(4429)
   })
 
   it('writes none with SLOT_METRICS=0', async () => {

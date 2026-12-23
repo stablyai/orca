@@ -42,7 +42,7 @@ export type Env = {
   // '0' turns off the slot metrics (slots_full, data_refused, attach_timeout). Default: on.
   SLOT_METRICS?: string
   // At the 8-connection cap, a device may replace its own splice once both sides of it have been
-  // silent this long. Never below SILENCE_TIMEOUT_MS. Unset, '0' or malformed: off, refused 4429.
+  // silent this long. Unset, malformed or below SILENCE_TIMEOUT_MS: off, refused 4429.
   SLOT_RECLAIM_SILENT_MS?: string
   // Share (0..1) of splice object wakes that look up their own colo once, after a splice attaches
   // (one outbound request each; metric splice_colo). Unset or malformed: off.
@@ -178,7 +178,7 @@ export function edgeConfig(env: Env): EdgeConfig {
   if (config.pingIntervalMs >= config.silenceTimeoutMs) { throw new Error('relay_edge_config_ping_interval') }
   // Optional behavior: a malformed value leaves it off rather than failing every request.
   const reclaimMs = Number(env.SLOT_RECLAIM_SILENT_MS)
-  if (Number.isSafeInteger(reclaimMs) && reclaimMs > 0) { config.slotReclaimSilentMs = Math.max(reclaimMs, config.silenceTimeoutMs) }
+  if (Number.isSafeInteger(reclaimMs) && reclaimMs >= config.silenceTimeoutMs) { config.slotReclaimSilentMs = reclaimMs }
   const coloSample = Number(env.SPLICE_COLO_SAMPLE)
   if (coloSample > 0 && coloSample <= 1) { config.spliceColoSample = coloSample }
   configs.set(env, config)

@@ -14,7 +14,9 @@ import { b64url } from './bytes'
 import { metric } from './metrics'
 import { reclaimable, slotCensus, type SlotDetail } from './slot-census'
 import { HostRelayControl } from './host-relay-control'
-import { GENERIC_REJECT_REASON, type Conn, type AuthorizeResult, type ConfirmResult } from './host-relay-base'
+import { GENERIC_REJECT_REASON, type Conn, type ControlAttachment, type AuthorizeResult, type ConfirmResult } from './host-relay-base'
+
+type Seat = { ws: WebSocket; a: ControlAttachment }
 
 const hostFull = (conns: Record<string, Conn>) => Object.keys(conns).length >= RELAY_PROTOCOL_LIMITS.maxConnectionsPerHost
 
@@ -78,38 +80,26 @@ export abstract class HostRelayPhones extends HostRelayControl {
     if (reservation === INVITE_BUSY) { return { ok: false, code: RELAY_CLOSE_CODE.LIMIT_EXCEEDED } }
     // A keepalive host may have died unnoticed (no alarm watches an idle one): probe it first.
     await this.probeSilentControls()
-    const control = this.activeControl()
-    const seated =
-      control !== null &&
-      control.a.generation !== undefined &&
-      this.authActive(control.a) &&
-      // The spike backend has no user binding; the database path must match the seated user.
-      (reservation.userId === '' || reservation.userId === control.a.claims.userId)
-    if (!seated || !control) {
-      const why = !control || control.a.generation === undefined ? 'no_control' : !this.authActive(control.a) ? 'auth_expired' : 'user_mismatch'
-      metric(this.env, 'phone_unseated', 1, why, [], '', control?.a.place)
-      await this.backend.failReservation(reservation).catch(() => {})
-      return this.missedSeat(reservation)
-    }
+    let control = this.activeControl()
+    if (!this.seats(control, reservation)) { return this.refuseUnseated(control, reservation) }
     let conns = await this.conns()
-    let replaced: [string, Conn] | null = null
     if (hostFull(conns)) {
       const slots = await this.pruneDeadConns(Object.keys(conns))
       conns = await this.conns()
       if (hostFull(conns)) {
-        const freed = await this.reclaimOwnSlot(reservation, conns, slots)
-        this.slotsFullMetric(freed === null ? 'refused' : 'reclaimed', reservation, conns, slots, control.a.place)
-        if (freed !== null) {
-          // Re-read: other phones came and went during the calls above. The swap is one write.
-          conns = await this.conns()
-          if (conns[freed]) { replaced = [freed, conns[freed]] }
-          delete conns[freed]
-        }
-        if (hostFull(conns)) {
+        const full = conns
+        // Re-read after it: another phone may have taken the freed slot meanwhile.
+        if (await this.reclaimOwnSlot(reservation, conns, slots)) { conns = await this.conns() }
+        const refused = hostFull(conns)
+        this.slotsFullMetric(refused ? 'refused' : 'reclaimed', reservation, full, slots, control.a.place)
+        if (refused) {
           await this.backend.failReservation(reservation).catch(() => {})
           return { ok: false, code: RELAY_CLOSE_CODE.LIMIT_EXCEEDED }
         }
       }
+      // The control may have closed, rebound or been replaced during the calls above.
+      control = this.activeControl()
+      if (!this.seats(control, reservation)) { return this.refuseUnseated(control, reservation) }
     }
     const picked = parseConnId(connId)
     const pickIndex = this.recentPicks.findIndex((p) => p.slot === picked?.slot)
@@ -132,7 +122,6 @@ export abstract class HostRelayPhones extends HostRelayControl {
       attachDeadlineMs: RELAY_PROTOCOL_LIMITS.hostAttachDeadlineMs,
       ...(e2eeHelloSent ? { e2eeHello } : {})
     })
-    if (replaced) { await this.releaseConn(...replaced) }
     // The first phone of a keepalive host arms its silence check (reschedule).
     if (this.keepalive(control.a)) { await this.reschedule() }
     return {
@@ -142,6 +131,23 @@ export abstract class HostRelayPhones extends HostRelayControl {
       ...(e2eeHelloSent ? { e2eeHelloSent: true } : {}),
       ...(this.config.slotMetrics && control.a.place ? { hostPlace: control.a.place } : {})
     }
+  }
+
+  private seats(control: Seat | null, reservation: CredentialReservation): control is Seat {
+    return (
+      control !== null &&
+      control.a.generation !== undefined &&
+      this.authActive(control.a) &&
+      // The spike backend has no user binding; the database path must match the seated user.
+      (reservation.userId === '' || reservation.userId === control.a.claims.userId)
+    )
+  }
+
+  private async refuseUnseated(control: Seat | null, reservation: CredentialReservation): Promise<AuthorizeResult> {
+    const why = !control || control.a.generation === undefined ? 'no_control' : !this.authActive(control.a) ? 'auth_expired' : 'user_mismatch'
+    metric(this.env, 'phone_unseated', 1, why, [], '', control?.a.place)
+    await this.backend.failReservation(reservation).catch(() => {})
+    return this.missedSeat(reservation)
   }
 
   // A conn-open the seat cannot take (its socket is closing) is otherwise silent until the phone's attach deadline.
@@ -225,37 +231,58 @@ export abstract class HostRelayPhones extends HostRelayControl {
   // A splice object that was reset never reports its close. Ask before refusing on the budget.
   // The same call brings back what each live slot is doing; a splice object on an older version
   // ignores the argument and answers only true.
+  // A failed call says nothing about the splice, so its entry stays; one still failing at a check a
+  // silence timeout or more after the first goes, so a broken object cannot hold a slot for good.
   protected async pruneDeadConns(ids: string[]): Promise<Map<string, SlotDetail>> {
     const detail = this.config.slotMetrics || this.config.slotReclaimSilentMs > 0
-    const alive = await Promise.all(ids.map((id) => this.splice(id).isAlive(id, detail).catch(() => false as const)))
-    // Other phones came and went during the calls: remove only the dead from what is stored now.
+    const alive = await Promise.all(ids.map((id) => this.splice(id).isAlive(id, detail).catch(() => null)))
+    // Other phones came and went during the calls: change only these entries in what is stored now.
     const conns = await this.conns()
+    const now = Date.now()
     const dead: [string, Conn][] = []
+    let changed = false
     ids.forEach((id, i) => {
-      if (!alive[i] && conns[id]) {
-        dead.push([id, conns[id]])
+      const conn = conns[id]
+      if (!conn) { return }
+      const failing = alive[i] === null
+      if (alive[i] || (failing && now - (conn.unansweredSince ?? now) < this.config.silenceTimeoutMs)) {
+        if (failing === (conn.unansweredSince !== undefined)) { return }
+        conns[id] = { ...conn, unansweredSince: failing ? now : undefined }
+      } else {
+        dead.push([id, conn])
         delete conns[id]
       }
+      changed = true
     })
-    if (dead.length > 0) { await this.saveConns(conns) }
+    if (changed) { await this.saveConns(conns) }
     await Promise.all(dead.map(([id, conn]) => this.releaseConn(id, conn)))
-    return new Map(ids.flatMap((id, i) => (typeof alive[i] === 'object' ? [[id, alive[i]] as const] : [])))
+    return new Map(ids.flatMap((id, i) => {
+      const answer = alive[i]
+      return typeof answer === 'object' && answer !== null ? [[id, answer] as const] : []
+    }))
   }
 
   // Off by default. Closes the dialing device's own most silent splice, never another device's. The
   // splice object judges the silence again as it closes, so a phone that just spoke keeps its slot;
-  // one on an older version lacks the method and the phone is refused as before.
+  // one on an older version lacks the method and the phone is refused as before. A lost answer may
+  // hide a close that happened: stop there rather than close a second one. The phone is refused once,
+  // and its next dial finds the closed splice dead and takes the slot.
   private async reclaimOwnSlot(
     reservation: CredentialReservation,
     conns: Record<string, Conn>,
     slots: Map<string, SlotDetail>
-  ): Promise<string | null> {
+  ): Promise<boolean> {
     const silentForMs = this.config.slotReclaimSilentMs
-    if (silentForMs === 0) { return null }
+    if (silentForMs === 0) { return false }
     for (const id of reclaimable(reservation, conns, slots, silentForMs)) {
-      if (await this.splice(id).closeIfSilent(id, silentForMs).catch(() => false)) { return id }
+      const closed = await this.splice(id).closeIfSilent(id, silentForMs).catch(() => null)
+      if (closed === null) { return false }
+      if (closed) {
+        await this.spliceClosed(id)
+        return true
+      }
     }
-    return null
+    return false
   }
 
   private slotsFullMetric(
@@ -266,7 +293,11 @@ export abstract class HostRelayPhones extends HostRelayControl {
     place: string | undefined
   ): void {
     if (!this.config.slotMetrics) { return }
-    const { devices, extra } = slotCensus(reservation, conns, slots, this.config.slotReclaimSilentMs || this.config.silenceTimeoutMs)
-    metric(this.env, 'slots_full', devices, outcome, extra, reservation.credentialKind, place)
+    try {
+      const { devices, extra } = slotCensus(reservation, conns, slots, this.config.slotReclaimSilentMs || this.config.silenceTimeoutMs)
+      metric(this.env, 'slots_full', devices, outcome, extra, reservation.credentialKind, place)
+    } catch {
+      // Counting must never decide a phone's admission.
+    }
   }
 }

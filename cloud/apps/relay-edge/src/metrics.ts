@@ -95,12 +95,14 @@ export type MetricEvent =
   // silent both ways past the threshold (the reclaim one, else SILENCE_TIMEOUT_MS); double10 = those
   // of the dialing device; double11 = slots still waiting for the desktop.
   | 'slots_full'
-  // A desktop's data socket refused 4401 before it could attach: label 'late:timeout' |
-  // 'late:phone_gone' | 'late:closed' (value = ms since that connection ended) | 'duplicate' |
-  // 'not_pending' | 'bad_ticket' | 'unknown' (value -1; includes a late one after the object slept).
+  // A desktop's data socket refused before it could attach: label 'late:timeout' | 'late:phone_gone' |
+  // 'late:data_gone' | 'late:closed' (value = ms since that connection ended) | 'duplicate' |
+  // 'not_pending' | 'bad_ticket' | 'unknown' (value -1; includes a late one after the object slept) |
+  // 'host_refused' (value -1): its ticket was good but the host object did not confirm it; reason
+  // '4401' (the host no longer holds that connection) | '4429' (the call or its write failed).
   | 'data_refused'
-  // A phone closed 4404 attach-timeout: label 'no_data' | 'data_unproven' (a data socket opened but
-  // sent no valid ticket), reason = the desktop control's place, double2 = alarm lag in ms.
+  // A phone closed 4404 attach-timeout: label 'no_data' | 'data_unproven' (a data socket was
+  // open but had not attached), reason = the desktop control's place, double2 = alarm lag in ms.
   | 'attach_timeout'
   // SPLICE_COLO_SAMPLE: label = the splice object's own colo, reason = the desktop's place.
   | 'splice_colo'

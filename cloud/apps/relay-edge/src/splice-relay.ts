@@ -54,7 +54,7 @@ export class SpliceRelay extends DurableObject<Env> {
   private readonly guardCache = new WeakMap<WebSocket, CachedGuard>()
   // Connections that ended before their desktop attached, to time a late one. In memory only: a late
   // desktop comes within seconds, before the object sleeps.
-  private readonly endedPending = new Map<string, { at: number; why: 'timeout' | 'phone_gone' | 'closed' }>()
+  private readonly endedPending = new Map<string, { at: number; why: 'timeout' | 'phone_gone' | 'data_gone' | 'closed' }>()
   private coloReported = false
 
   async fetch(request: Request): Promise<Response> {
@@ -245,8 +245,9 @@ export class SpliceRelay extends DurableObject<Env> {
     if (this.authInFlight.has(connId)) {
       this.closedDuringAuth.set(connId, { code, reason })
     }
-    if (this.stateCache.get(connId)?.phase === 'pending') { this.noteEndedPending(connId, 'closed') }
     for (const ws of this.ctx.getWebSockets(connId)) { this.close(ws, code, reason) }
+    const state = await this.state(connId).catch(() => undefined)
+    if (state?.phase === 'pending') { this.noteEndedPending(connId, 'closed') }
     await this.forget(connId)
     await this.reschedule()
   }
@@ -397,6 +398,7 @@ export class SpliceRelay extends DurableObject<Env> {
       .confirmSplice(state.connId, state.generation ?? -1, earlyE2eeReady !== null)
       .catch(() => ({ ok: false as const, code: RELAY_CLOSE_CODE.LIMIT_EXCEEDED }))
     if (!confirmed.ok) {
+      this.hostRefusedMetric(server, confirmed.code)
       const livePhone = this.socket(state.connId, 'phone')
       if (confirmed.code === RELAY_CLOSE_CODE.LIMIT_EXCEEDED) {
         if (livePhone) {
@@ -466,6 +468,7 @@ export class SpliceRelay extends DurableObject<Env> {
     }
     const phone = this.socket(state.connId, 'phone')
     if (!ok || !phone) {
+      if (edgeConfig(this.env).slotMetrics) { metric(this.env, 'data_refused', -1, 'bad_ticket', [], '', this.place(ws)) }
       this.close(ws, RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL, 'invalid host data ticket')
       return
     }
@@ -476,6 +479,7 @@ export class SpliceRelay extends DurableObject<Env> {
         .confirmSplice(state.connId, state.generation ?? -1)
         .catch(() => ({ ok: false as const, code: RELAY_CLOSE_CODE.LIMIT_EXCEEDED }))
       if (!confirmed.ok) {
+        this.hostRefusedMetric(ws, confirmed.code)
         if (confirmed.code === RELAY_CLOSE_CODE.LIMIT_EXCEEDED) {
           // As the cells when the basis write fails: both legs 4429.
           this.phoneFail(phone, RELAY_CLOSE_CODE.LIMIT_EXCEEDED)
@@ -603,7 +607,7 @@ export class SpliceRelay extends DurableObject<Env> {
     }
     metric(this.env, 'phone_close', 1, `${id.kind}:${code}`, [], state.phase, place)
     metric(this.env, 'splice_bytes', counters[0] + counters[2], '', counters, '', place)
-    if (state.phase === 'pending') { this.noteEndedPending(id.connId, 'phone_gone') }
+    if (state.phase === 'pending') { this.noteEndedPending(id.connId, id.kind === 'phone' ? 'phone_gone' : 'data_gone') }
     const reason = code === 1000 ? '' : 'peer dropped'
     for (const other of this.ctx.getWebSockets(id.connId)) {
       if (other !== ws) { this.close(other, RELAY_CLOSE_CODE.PEER_DROPPED, reason) }
@@ -659,7 +663,7 @@ export class SpliceRelay extends DurableObject<Env> {
 
   // ---------------- slot metrics ----------------
 
-  private noteEndedPending(connId: string, why: 'timeout' | 'phone_gone' | 'closed'): void {
+  private noteEndedPending(connId: string, why: 'timeout' | 'phone_gone' | 'data_gone' | 'closed'): void {
     this.endedPending.set(connId, { at: Date.now(), why })
     if (this.endedPending.size > ENDED_PENDING_MAX) { this.endedPending.delete(this.endedPending.keys().next().value!) }
   }
@@ -675,6 +679,10 @@ export class SpliceRelay extends DurableObject<Env> {
           ? 'duplicate'
           : state.phase === 'pending' ? 'bad_ticket' : 'not_pending'
     metric(this.env, 'data_refused', ended ? Date.now() - ended.at : -1, label, [], '', request.headers.get('x-edge-place') ?? undefined)
+  }
+
+  private hostRefusedMetric(data: WebSocket, code: number): void {
+    if (edgeConfig(this.env).slotMetrics) { metric(this.env, 'data_refused', -1, 'host_refused', [], String(code), this.place(data)) }
   }
 
   // At most once per wake, after the phone has its answer; wakes that only forward frames never ask.
