@@ -36,6 +36,17 @@ const useNativeChatAnswerGivenBack = createNativeChatAnswerGivenBackHook({ useEf
 
 type PromptAnswerOperation = NativeChatAnswerOperation & { promptKey: string }
 
+/** Reads a new question out. Mounted before any question, so a screen reader hears the words arrive. */
+export function NativeChatAsyncQuestionAnnouncement({
+  announcement
+}: Pick<ReturnType<typeof useNativeChatAsyncQuestions>, 'announcement'>): React.JSX.Element {
+  return (
+    <span className="sr-only" role="status" aria-live="polite">
+      <span key={announcement.id}>{announcement.text}</span>
+    </span>
+  )
+}
+
 /** Async questions leave the composer usable; the next ordinary send answers them, and Skip hides
  *  them on every device where the host saves it, else on this screen only. */
 export function NativeChatStructuredAsyncQuestion({
@@ -114,12 +125,7 @@ export function NativeChatStructuredAsyncQuestion({
       focusPromptCard(card)
     }
   }, [collapsed])
-  // Mounted before any question, so a screen reader hears the words arrive.
-  const status = (
-    <span className="sr-only" role="status" aria-live="polite">
-      <span key={announcement.id}>{announcement.text}</span>
-    </span>
-  )
+  const status = <NativeChatAsyncQuestionAnnouncement announcement={announcement} />
   if (!prompt || !keys) {
     return status
   }

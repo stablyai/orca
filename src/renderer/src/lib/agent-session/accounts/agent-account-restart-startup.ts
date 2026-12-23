@@ -1,3 +1,4 @@
+import { withoutBlockedFullAccess } from '../../../../../shared/agent-launch/permissions/agent-full-access-args'
 import { useAppStore } from '@/store/index'
 import { buildAgentResumeStartupPlan } from '../../../../../shared/agent-launch/startup/tui-agent-resume-startup'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
@@ -269,21 +270,31 @@ export function buildPaneAgentFreshStartup(
     args,
     getLocalProjectExecutionRuntimeContext(state, args.worktreeId)
   )
+  const shell = resolveStartupShell(target.platform, target.shell)
+  // The recorded launch passes the team's full-access rule with the user's own overrides.
+  const allowed = withoutBlockedFullAccess(
+    {
+      cmdOverrides: launchConfig?.agentCommand
+        ? { ...overrides, [agent]: launchConfig.agentCommand }
+        : overrides,
+      // A recorded command already carries its arguments; pass them through one field only.
+      agentArgs: launchConfig?.agentCommand ? null : launchConfig?.agentArgs || null,
+      agentEnv: launchConfig?.agentEnv
+    },
+    { agent, platform: target.platform, shell }
+  )
   const command = resolveAgentLaunchCommand({
     agent,
-    cmdOverrides: launchConfig?.agentCommand
-      ? { ...overrides, [agent]: launchConfig.agentCommand }
-      : overrides,
-    // A recorded command already carries its arguments; pass them through one field only.
-    agentArgs: launchConfig?.agentCommand ? null : launchConfig?.agentArgs || null,
+    cmdOverrides: allowed.cmdOverrides,
+    agentArgs: allowed.agentArgs,
     platform: target.platform,
     agentHostPlatform: target.agentHostPlatform,
-    shell: resolveStartupShell(target.platform, target.shell)
+    shell
   })
   if (!command.ok) {
     throw new Error(command.error)
   }
-  const env = launchConfig?.agentEnv
+  const env = allowed.agentEnv
   return {
     command: withPowerShellCallOperator(command.command, target.shell),
     startupCommandDelivery: 'shell-ready',
