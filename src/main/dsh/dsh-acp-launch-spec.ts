@@ -16,6 +16,7 @@ import {
 } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 import { DSH_TRANSCRIPT_IMPORT } from './dsh-transcript-import'
 import { readDshConfiguredModel, resolveDshHomeForEnv } from './dsh-configured-model'
+import { readDshLaunchArgsSelection, resolveDshUserLaunchArgs } from './dsh-acp-user-launch-args'
 
 // Chats and terminals share DSH's session store under `$DSH_HOME/sessions`; `--resume` reopens by id.
 const DSH_SESSION_HISTORY: StructuredAgentSessionHistory = {
@@ -205,7 +206,11 @@ export const DSH_LAUNCH_SPEC: AcpLaunchSpec = {
   command: ACP_CHAT_COMMAND_IGNORING_TERMINAL.dsh.command,
   // The terminal agent's Command setting runs `dsh-tui`, not the official `dsh` ACP server.
   ignoreAgentCommandSetting: true,
-  args: () => [...ACP_CHAT_COMMAND_IGNORING_TERMINAL.dsh.args],
+  args: ({ userArgs } = { fullAccess: false, pluginDirs: [] }) =>
+    readDshLaunchArgsSelection(userArgs).hasExplicitProfile
+      ? []
+      : [...ACP_CHAT_COMMAND_IGNORING_TERMINAL.dsh.args],
+  userLaunchArgs: (tokens, env) => resolveDshUserLaunchArgs(tokens, env),
   env: {},
   fullAccessEnv: { [DSH_PERMISSION_MODE_ENV]: 'danger-full-access' },
   scrubEnvironment: (env, inherited) => scrubDshAcpEnvironment(env, inherited),
@@ -214,28 +219,34 @@ export const DSH_LAUNCH_SPEC: AcpLaunchSpec = {
   account: directoryAccountBinding('DSH_HOME', (homePath) => join(homePath, '.dsh')),
   installDirectories: dshInstallDirectories,
   minimumVersions: ['0.2.0'],
-  configuredModel: (env) => readDshConfiguredModel(env),
+  configuredModel: (env, _auth, launchArgs) =>
+    readDshConfiguredModel(env, process.platform, launchArgs),
   modelDiscovery: {
     kind: 'session',
     listingNamesConfiguredModel: false,
     inPrivateFolder: true,
     listsOnDemand: true,
+    forwardsUserLaunchArgs: true,
     argsInSessionFolder: dshSessionFolderArgs
   },
-  modelConfigFiles: ({ env, homePath }) => {
+  modelConfigFiles: ({ env, homePath, userArgs }) => {
     const dshHome = resolveDshHomeForEnv(env, homePath)
+    const { profile, patches } = readDshLaunchArgsSelection(userArgs)
     // The listing runs in homePath, and DSH loads that directory's .env as well as $DSH_HOME/.env.
     return [
-      join(homePath, '.env'),
-      join(dshHome, '.env'),
-      join(dshHome, 'cordis.patch.yml'),
-      join(dshHome, '.credentials.yaml'),
-      join(dshHome, 'settings.yml'),
-      join(dshHome, 'settings.yaml'),
-      join(dshHome, 'storages', 'settings.json'),
-      join(dshHome, 'profiles', 'acp', 'cordis.patch.yml'),
-      join(dshHome, 'profiles', 'acp', 'package.json'),
-      join(dshHome, 'profiles', 'desktop', 'cordis.patch.yml')
+      ...new Set([
+        join(homePath, '.env'),
+        join(dshHome, '.env'),
+        join(dshHome, 'cordis.patch.yml'),
+        join(dshHome, '.credentials.yaml'),
+        join(dshHome, 'settings.yml'),
+        join(dshHome, 'settings.yaml'),
+        join(dshHome, 'storages', 'settings.json'),
+        join(dshHome, 'profiles', profile, 'cordis.patch.yml'),
+        join(dshHome, 'profiles', profile, 'package.json'),
+        ...(profile === 'acp' ? [join(dshHome, 'profiles', 'desktop', 'cordis.patch.yml')] : []),
+        ...patches
+      ])
     ]
   },
   instructions: deliverDshInstructions,

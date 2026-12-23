@@ -8,6 +8,8 @@ export type AcpModelConfigInput = {
   env: Readonly<Record<string, string>>
   homePath: string
   directory: string
+  /** Filtered user launch arguments forwarded to the probe when supported by the spec. */
+  userArgs?: readonly string[]
   /** Bytes already read while stamping inputs; absent keys did not exist or exceeded the cap. */
   configFiles?: ReadonlyMap<string, Buffer>
 }
@@ -147,6 +149,8 @@ export type AcpSessionModelDiscovery = {
   inPrivateFolder?: true
   /** Starting the agent is heavy, so it lists only when a picker asks, never in warm-up. */
   listsOnDemand?: true
+  /** Forwards `spec.userLaunchArgs` into model discovery probes and input stamping. */
+  forwardsUserLaunchArgs?: true
   /** Removes a listing session, after its process exits, from an agent that can't delete sessions
    *  over ACP. */
   discardSession?(session: AcpListingSession): Promise<void>

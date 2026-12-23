@@ -14,7 +14,11 @@ import type {
   AgentModelCatalogProbe,
   AgentModelCatalogLookup
 } from '../../native-chat/agent-model-catalog/agent-model-catalog-discovery'
-import { acpModelCatalogStampWithConfig } from './acp-model-catalog-input-stamp'
+import {
+  acpModelCatalogProbeStamp,
+  acpProbeProcessLaunch,
+  acpProbeSpecArgs
+} from './acp-model-catalog-input-stamp'
 import { withoutLeadingTerminalEscapes } from '../../../shared/json-stream/terminal-escape-prefix'
 import {
   runAgentModelCatalogListing,
@@ -36,7 +40,6 @@ import { checkAcpLaunchVersion } from '../launch/acp-launch-version'
 import { prepareAcpListingLaunchAccount, resolveAcpListingInvocation } from './acp-listing-account'
 import { acpLaunchSpecForAccount } from '../launch/acp-launch-command'
 import {
-  acpProcessCwd,
   notifyAcpAuthObserved,
   type AcpLaunchInvocationDeps
 } from '../launch/acp-launch-invocation'
@@ -49,7 +52,6 @@ import {
 import { AcpAgentExitedError } from '../transport/acp-errors'
 import { signedOutAsUnavailable } from './acp-listing-signed-out'
 import { cleanupAcpListingSession } from './acp-listing-session-discard'
-import { sealSharedToolProcessChild } from '../../runtime/agent-session/environment/structured-session-child-env'
 import { usesModelSpecificAcpEfforts } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 
 type AcpListingConnect<C> = (
@@ -59,6 +61,7 @@ type AcpListingConnect<C> = (
 
 export type AcpModelCatalogProbeDeps = AcpLaunchInvocationDeps & {
   resolveSavedEnvironment?: () => Promise<Record<string, string>>
+  resolveLaunchArgs?: () => Promise<string[]> | string[]
   probeVersion?: AgentCliVersionReader
   connect?: AcpListingConnect<AcpModelCatalogConnection>
   connectSession?: AcpListingConnect<AcpModelCatalogSessionConnection>
@@ -93,16 +96,18 @@ export function createAcpModelCatalogProbe(
     })
     const { command, prefixArgs, env, envToDelete, spec } = resolved
     assertStructuredAgentResolutionCurrent(operation)
-    const { inputStamp, configEffortsInput } = await acpModelCatalogStampWithConfig(spec, {
-      command,
-      prefixArgs,
-      env,
-      homePath: cwd,
-      workspace
-    })
+    const { userArgs, identity, inputStamp, configEffortsInput } = await acpModelCatalogProbeStamp(
+      resolved,
+      {
+        homePath: cwd,
+        workspace,
+        resolveLaunchArgs: deps.resolveLaunchArgs,
+        operation
+      }
+    )
     return {
       answerSignIn: spec.signIn?.answered,
-      identity: { command, prefixArgs, cwd, workspace },
+      identity,
       inputStamp,
       run: async (
         signal?: AbortSignal,
@@ -133,15 +138,7 @@ export function createAcpModelCatalogProbe(
         try {
           const current = () => assertStructuredAgentResolutionCurrent(operation)
           await prepareAcpListingLaunchAccount(resolved, current)
-          const launch = {
-            command,
-            args: [...prefixArgs, ...spec.args({ fullAccess: false, pluginDirs: [] })],
-            cwd: await acpProcessCwd({ spec, cwd, env }),
-            // A shared tool process started by this listing keeps its environment for later chats.
-            ...(spec.sharedToolProcess
-              ? sealSharedToolProcessChild(env, envToDelete)
-              : { env, envToDelete })
-          }
+          const launch = await acpProbeProcessLaunch(resolved, userArgs, cwd)
           // Chats send this identity, and some servers list models only to clients they allowlist.
           const connectionOptions = acpConnectionProtocolOptions(spec)
           const run = { label: spec.agent, signal: gate.signal, timeoutMs: null }
@@ -190,7 +187,7 @@ export function createAcpModelCatalogProbe(
               let listingProcess: ProviderAcquisitionConnection | undefined
               try {
                 assertStructuredAgentResolutionCurrent(operation)
-                const base = spec.args({ fullAccess: false, pluginDirs: [], model })
+                const base = acpProbeSpecArgs(spec, userArgs, model)
                 const listed =
                   folderArgs && folder ? await folderArgs(folder.path, base, env, resolved) : base
                 const args = [...prefixArgs, ...listed]

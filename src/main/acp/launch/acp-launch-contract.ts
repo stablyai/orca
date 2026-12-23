@@ -18,6 +18,7 @@ import type { SharedToolProcessConfig } from '../../runtime/agent-session/enviro
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type * as discoveryPolicy from '../discovery/acp-model-discovery-policy'
 import type { AcpStructuredLaunch, AcpToolFreeStore } from './acp-structured-launch-resolution'
+import type { AcpLaunchArgsInput } from './acp-launch-invocation'
 import type * as acpProtocol from '../generated/acp-protocol.generated'
 import type { AcpAuthErrorClassifier } from './acp-auth-error-classifier'
 import type { AcpConversationBackend } from './acp-conversation-backend-contract'
@@ -136,12 +137,7 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
   commandSettingArgs?(prefixArgs: readonly string[]): string[]
   /** `model` is the chat's saved model, passed only to specs that launch with it; `additionalDirs`
    *  are per-chat directories (such as the visuals scratch folder) granted on per-chat processes. */
-  args(input: {
-    fullAccess: boolean
-    pluginDirs: readonly string[]
-    additionalDirs?: readonly string[]
-    model?: string
-  }): string[]
+  args(input: AcpLaunchArgsInput): string[]
   /** Filters user `agentDefaultArgs` down to flags compatible with this ACP server subcommand. */
   userLaunchArgs?(
     tokens: readonly string[],
@@ -154,7 +150,8 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
    *  apply to a new session. */
   configuredModel?(
     env: Readonly<Record<string, string>>,
-    antigravityChatAuth?: AntigravityChatAuthConfig
+    antigravityChatAuth?: AntigravityChatAuthConfig,
+    launchArgs?: readonly string[]
   ): Promise<string | undefined>
   /** The ACP model option cannot name every selection the CLI resolves, so the launch line carries it. */
   launchesWithModel?: true

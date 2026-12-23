@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -14,6 +14,7 @@ import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/ag
 import type { ReadOnlySessionMode } from '../bots/bot-look-around-policy'
 import { acpLaunchPermission } from '../acp/launch/acp-launch-permission-modes'
 import { acpStructuredLaunchPart } from '../acp/launch/acp-structured-launch-resolution'
+import { createAcpModelCatalogProbe } from '../acp/discovery/acp-model-catalog-probe'
 import {
   acpPermissionModeRequiresAcquisition,
   applyAcpPermissionModeWithDeferral
@@ -25,6 +26,7 @@ import {
 } from '../acp/options/acp-live-permission-mode'
 import { AcpStructuredOptions } from '../acp/options/acp-structured-options'
 import { acpStructuredAgentDefinition } from '../acp/session/acp-structured-agent-definitions'
+import { COPILOT_LAUNCH_SPEC } from '../copilot/copilot-acp-launch-spec'
 import { resolveProviderChildEnv } from '../provider-process/provider-process-launch'
 import { structuredAgentLaunchEnv } from '../runtime/agent-session/environment/structured-agent-launch-env'
 import { mergeSessionEnvironment } from '../runtime/agent-session/environment/structured-session-child-env'
@@ -150,6 +152,171 @@ describe('DSH tool-free session store (#67933)', () => {
     expect(chat.toolFree).toBeUndefined()
     await chat.release?.()
     expect(resolveProviderChildEnv(chat, inheritedEnv).DSH_HOME).toBe(dshHome)
+  })
+})
+
+describe('DSH configurable --profile and --patch launch args (#57788)', () => {
+  it('replaces the default acp profile without duplicating --profile and keeps tool-free runs isolated', async () => {
+    const root = tempDir('dsh-acp-profile-args-')
+    const inheritedEnv: NodeJS.ProcessEnv = {}
+
+    const customProfileChat = await resolveDshLaunch({
+      root,
+      inheritedEnv,
+      sessionId: 'dsh-custom-1',
+      launchArgs: ['--profile', 'web', '--patch', './acp-overlay.yml']
+    })
+    // Global relative --patch paths resolve against user home so chats and account-wide probes agree.
+    // Orca's per-launch instructions/permissions patch remains last.
+    expect(customProfileChat.args.slice(0, 4)).toEqual([
+      '--profile',
+      'web',
+      '--patch',
+      join(root, 'acp-overlay.yml')
+    ])
+    expect(customProfileChat.args[4]).toBe('--patch')
+    expect(customProfileChat.args[5]).toContain('orca-instructions.patch.json')
+    expect(customProfileChat.args).toHaveLength(6)
+    await customProfileChat.release?.()
+
+    const patchOnlyChat = await resolveDshLaunch({
+      root,
+      inheritedEnv,
+      sessionId: 'dsh-patch-only-1',
+      launchArgs: ['--patch', '~/providers.yml']
+    })
+    expect(patchOnlyChat.args.slice(0, 4)).toEqual([
+      '--profile',
+      'acp',
+      '--patch',
+      join(root, 'providers.yml')
+    ])
+    expect(patchOnlyChat.args[4]).toBe('--patch')
+    expect(patchOnlyChat.args[5]).toContain('orca-instructions.patch.json')
+    expect(patchOnlyChat.args).toHaveLength(6)
+    await patchOnlyChat.release?.()
+
+    const toolFree = await resolveDshLaunch({
+      root,
+      inheritedEnv,
+      sessionId: 'dsh-tool-free-1',
+      readOnly: 'reply-only',
+      launchArgs: ['--profile', 'web', '--patch', './acp-overlay.yml']
+    })
+    expect(toolFree.args.slice(0, 2)).toEqual(['--profile', 'acp'])
+    expect(toolFree.args).not.toContain('web')
+    expect(toolFree.args).not.toContain(join(root, 'acp-overlay.yml'))
+    expect(toolFree.args.some((arg) => arg.endsWith('session-persistence.patch.json'))).toBe(true)
+    await toolFree.release?.()
+  })
+
+  it('forwards --profile/--patch to model catalog probes and invalidates inputStamp on overlay edits', async () => {
+    const root = tempDir('dsh-acp-probe-args-')
+    const dshHome = join(root, '.dsh')
+    const profilePatch = join(dshHome, 'profiles', 'custom-acp', 'cordis.patch.yml')
+    const extraPatch = join(root, 'providers.yml')
+    mkdirSync(join(dshHome, 'profiles', 'custom-acp'), { recursive: true })
+    writeFileSync(profilePatch, '[]\n')
+    writeFileSync(extraPatch, '[]\n')
+
+    const seenLaunchArgs: string[][] = []
+    const probe = createAcpModelCatalogProbe(DSH_LAUNCH_SPEC, {
+      resolveEnvironment: async () => ({ HOME: root, PATH: '/usr/bin:/bin' }),
+      resolveCommand: () => '/usr/local/bin/dsh',
+      resolveLaunchArgs: () => ['--profile', 'custom-acp', '--patch', './providers.yml'],
+      probeVersion: async () => ({ version: '0.2.2' }),
+      homePath: root,
+      dataDirectory: join(root, 'data'),
+      connectSession: (launch) => {
+        seenLaunchArgs.push([...launch.args])
+        const exitHandlers = new Set<() => void>()
+        let exited = false
+        return {
+          initialize: async () => ({
+            protocolVersion: 1,
+            agentCapabilities: { sessionCapabilities: {} }
+          }),
+          start: async () => ({
+            kind: 'new' as const,
+            sessionId: 'probe-1',
+            response: {
+              sessionId: 'probe-1',
+              configOptions: [
+                {
+                  id: 'model',
+                  name: 'Model',
+                  category: 'model',
+                  type: 'select',
+                  currentValue: '["custom","model-a"]',
+                  options: [{ value: '["custom","model-a"]', name: 'Model A' }]
+                }
+              ]
+            }
+          }),
+          setConfigOption: async () => ({ configOptions: [] }),
+          deleteSession: async () => ({}),
+          close: async () => {
+            if (!exited) {
+              exited = true
+              exitHandlers.forEach((handler) => handler())
+            }
+            return true
+          },
+          onExit: (handler) => {
+            if (exited) {
+              handler()
+              return
+            }
+            exitHandlers.add(handler)
+          }
+        }
+      }
+    })
+
+    const accountHome = { variable: 'DSH_HOME' as const, path: dshHome }
+    const resolvedBefore = await probe.resolve!(accountHome, '', 'recover')
+    await resolvedBefore.run()
+
+    expect(seenLaunchArgs).toHaveLength(1)
+    expect(seenLaunchArgs[0]!.slice(0, 4)).toEqual([
+      '--profile',
+      'custom-acp',
+      '--patch',
+      extraPatch
+    ])
+    // Orca's isolation patch must remain last so probes never write to user history.
+    expect(seenLaunchArgs[0]![4]).toBe('--patch')
+    expect(seenLaunchArgs[0]![5]).toContain('session-persistence.patch.json')
+
+    writeFileSync(extraPatch, '- id: custom-provider\n')
+    const resolvedAfterExtraEdit = await probe.resolve!(accountHome, '', 'recover')
+    expect(resolvedAfterExtraEdit.inputStamp).not.toBe(resolvedBefore.inputStamp)
+
+    writeFileSync(profilePatch, '- id: custom-profile-change\n')
+    const resolvedAfterProfileEdit = await probe.resolve!(accountHome, '', 'recover')
+    expect(resolvedAfterProfileEdit.inputStamp).not.toBe(resolvedAfterExtraEdit.inputStamp)
+  })
+
+  it('does not forward userLaunchArgs into model probes for specs that do not opt in', async () => {
+    const root = tempDir('copilot-probe-no-user-args-')
+    let called = false
+    const probe = createAcpModelCatalogProbe(COPILOT_LAUNCH_SPEC, {
+      resolveEnvironment: async () => ({ HOME: root, PATH: '/usr/bin:/bin' }),
+      resolveCommand: () => '/usr/local/bin/copilot',
+      resolveLaunchArgs: () => {
+        called = true
+        return ['--add-dir', './nonexistent-workspace-dir']
+      },
+      homePath: root,
+      dataDirectory: join(root, 'data')
+    })
+
+    const resolved = await probe.resolve!(
+      { variable: 'COPILOT_HOME', path: join(root, '.copilot') },
+      ''
+    )
+    expect(called).toBe(false)
+    expect(resolved.identity).not.toHaveProperty('userArgs')
   })
 })
 
@@ -397,6 +564,7 @@ function resolveDshLaunch(input: {
   permissionMode?: AgentChatPermissionChoice
   baseEnv?: Record<string, string>
   launchEnv?: Record<string, string>
+  launchArgs?: string[]
   sessionEnv?: Record<string, string>
   readOnly?: ReadOnlySessionMode
 }) {
@@ -407,6 +575,7 @@ function resolveDshLaunch(input: {
     permissionMode = 'ask',
     baseEnv,
     launchEnv,
+    launchArgs,
     sessionEnv,
     readOnly
   } = input
@@ -467,7 +636,7 @@ function resolveDshLaunch(input: {
     acpStructuredLaunchPart(DSH_LAUNCH_SPEC, {
       savedSession: { hasProviderTurn: async () => false },
       resolveCommand: () => '/usr/local/bin/dsh',
-      resolveLaunchArgs: () => [],
+      resolveLaunchArgs: () => launchArgs ?? [],
       probeVersion: async () => ({ version: '0.2.2' }),
       inheritedEnv,
       dataDirectory: join(root, 'data')

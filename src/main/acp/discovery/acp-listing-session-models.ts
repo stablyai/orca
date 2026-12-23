@@ -292,15 +292,13 @@ export async function readSessionModels(
     // Chats start on the settings model when the session lists it, else where the session opened
     // (the built-in default, or the configured model for listings that name it), so a removed
     // model cannot stay the default.
-    const settings =
-      authContext && spec.configuredModel
-        ? acpConfiguredSelection(
-            spec.dialect,
-            await spec.configuredModel(authContext.env, authContext.antigravityChatAuth),
-            started.response.models?.availableModels,
-            models
-          )
-        : undefined
+    let settings: ReturnType<typeof acpConfiguredSelection>
+    if (authContext && spec.configuredModel) {
+      const { env, antigravityChatAuth, launchArgs } = authContext
+      const found = await spec.configuredModel(env, antigravityChatAuth, launchArgs)
+      const listed = started.response.models?.availableModels
+      settings = acpConfiguredSelection(spec.dialect, found, listed, models)
+    }
     const model = settings?.model ?? openedOn?.modelId
     const effort = settings?.model ? settings.effort : openedOn?.effort
     return {
