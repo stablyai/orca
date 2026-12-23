@@ -36,7 +36,6 @@ import { revealBotHome } from './BotHoverNeedsYou'
 import { BotHoverDetails, useBotRowDetails } from './BotHoverDetails'
 import { usageLimitStopBadgeTip } from './BotUsageLimitMark'
 import { BotUpNextCount } from './BotUpNextCount'
-import { revealBotUpNext } from './bot-up-next-reveal'
 import { setBotPurpose } from './bot-purpose-cache'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import { BotShareMark, useBotShareLine } from './sharing/BotShareMark'
@@ -69,7 +68,7 @@ type BotRowProps = {
   selection?: BotSidebarRowSelection
 }
 
-const NO_LIVE_WORKSPACES: BotWorkspaceLiveCounts = { permission: 0, working: 0, failed: 0 }
+const NO_LIVE_WORKSPACES: BotWorkspaceLiveCounts = { permission: 0, working: 0 }
 
 /** One mark: a folded workspace's ask outranks the bot's own work, which outranks the rest. The
  *  picture already shows the bot's own ask. */
@@ -177,23 +176,10 @@ export function BotRow({
               now={now}
               down={down}
               leading={hostPill}
-              trailing={
-                showsUpNext ? (
-                  <BotUpNextCount
-                    count={upNextNew}
-                    onReveal={() => {
-                      openBotFromSidebar(bot, () => {
-                        onOpen()
-                        revealBotUpNext(bot.id)
-                      })
-                    }}
-                  />
-                ) : null
-              }
             />
           ) : null
         }
-        lineHasButton={showsUpNext}
+        lineEnd={showsUpNext ? <BotUpNextCount count={upNextNew} /> : null}
         mark={
           isMarker
             ? null
