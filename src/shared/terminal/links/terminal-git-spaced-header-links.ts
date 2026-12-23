@@ -5,6 +5,7 @@ import type { ParsedTerminalFileLink } from './terminal-links'
 const SINGLE_PATH_HEADER = /^(?:(?:---|\+\+\+) [abciow12]\/|(?:rename|copy) (?:from|to) (?!"))/
 const DIFF_COMMAND = 'diff --git '
 const DIFF_PREFIX = /^[abciow12]\//
+const PARENT_SEGMENT = /(?:^|[\\/])\.\.(?:[\\/]|$)/
 
 function readPathStarts(line: string): { starts: number[]; length: number } | null {
   const header = SINGLE_PATH_HEADER.exec(line)
@@ -39,8 +40,12 @@ export function detectGitSpacedHeaderLinks(lineText: string): ParsedTerminalFile
     return []
   }
   const pathText = line.slice(paths.starts[0], paths.starts[0] + paths.length)
-  // Why: git's names are repo-relative, so a rooted reading (`b/~/my file`) would open a file elsewhere.
-  if (!pathText.includes(' ') || ROOTED_PATH_START_PATTERN.test(pathText)) {
+  // Why: git's names stay in the repo, so a rooted or climbing reading (`b/~/my file`, `b/x/../../my file`) would open a file elsewhere.
+  if (
+    !pathText.includes(' ') ||
+    ROOTED_PATH_START_PATTERN.test(pathText) ||
+    PARENT_SEGMENT.test(pathText)
+  ) {
     return []
   }
   return paths.starts.map((startIndex) => ({

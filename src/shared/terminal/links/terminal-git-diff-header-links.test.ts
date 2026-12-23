@@ -31,6 +31,9 @@ describe('terminal git diff header paths', () => {
       ['Release Draft.md AGENTS.md', null, 6, 32]
     ])
     expect(spaced('rename to Release Notes')).toEqual([['Release Notes', null, 10, 23]])
+    expect(spaced('rename to notes../v1..v2 log.md')).toEqual([
+      ['notes../v1..v2 log.md', null, 10, 31]
+    ])
     expect(spaced('diff --git a/my dir/a b.txt b/my dir/a b.txt')).toEqual([
       ['my dir/a b.txt', null, 13, 27],
       ['my dir/a b.txt', null, 30, 44]
@@ -38,6 +41,9 @@ describe('terminal git diff header paths', () => {
     for (const lineText of [
       'diff --git a/old top.md b/new top.md',
       '+++ b/~/my file.md',
+      '+++ b/docs/../../my file.md',
+      'rename to my docs/../../file.md',
+      'diff --git a/my dir/../../b.txt b/my dir/../../b.txt',
       '--- see docs/Release Notes.md',
       'see +++ b/docs/Release Notes.md'
     ]) {
