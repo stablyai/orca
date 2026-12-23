@@ -3,35 +3,110 @@ import type {
   AiVaultSession
 } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { aiVaultScanIssueText } from '../../../shared/ai-vault/scanning/ai-vault-scan-issue-copy'
+import {
+  aiVaultSessionDepthCovers,
+  type AiVaultSessionDepth
+} from '../../../shared/ai-vault/scanning/ai-vault-session-depth'
 import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
 
 // The WSL rows of the last scan whose WSL roots a confirmed running list named, per scope key.
 // Map order is recency: the oldest scope is evicted past the cap, so retired scopes don't pile up.
 const lastConfirmedWslSessions = new Map<string, AiVaultSession[]>()
 
-// A newer confirmation supersedes older scans of this scope even if it was empty or later evicted.
-const activeScopes = new Map<string, { started: number; confirmed: number; pending: number }>()
+type ActiveScope = {
+  started: number
+  confirmed: number
+  pending: number
+  coverage?: { depth: AiVaultSessionDepth; count: number; homes: readonly string[] }
+  rows: AiVaultSession[]
+}
 
-export function beginAiVaultWslSessionScan(scopeKey: string) {
-  const scope = activeScopes.get(scopeKey) ?? { started: 0, confirmed: 0, pending: 0 }
+// Keep one shared snapshot per in-flight scope so eviction cannot shrink a pending reply.
+const activeScopes = new Map<string, ActiveScope>()
+
+export function beginAiVaultWslSessionScan(scopeKey: string, depth: AiVaultSessionDepth) {
+  const scope: ActiveScope = activeScopes.get(scopeKey) ?? {
+    started: 0,
+    confirmed: 0,
+    pending: 0,
+    rows: lastConfirmedWslSessions.get(scopeKey) ?? []
+  }
   activeScopes.set(scopeKey, scope)
   const order = ++scope.started
+  const confirmedAtStart = scope.confirmed
+  const hadFallback = lastConfirmedWslSessions.has(scopeKey)
   scope.pending++
   return {
-    accept(wslConfirmed: boolean) {
-      if (order < scope.confirmed) {
-        return false
+    get superseded() {
+      return order < scope.confirmed
+    },
+    apply(result: AiVaultListResult, wslHomes: readonly string[] | null, canPromote: boolean) {
+      if (wslHomes !== null) {
+        recordConfirmation(scopeKey, scope, order, depth, result.sessions, wslHomes)
+        return result
       }
-      if (wslConfirmed) {
-        scope.confirmed = order
+      const cached = lastConfirmedWslSessions.has(scopeKey)
+      if (!cached && !hadFallback && confirmedAtStart === scope.confirmed) {
+        return result
       }
-      return true
+      if (cached && canPromote && order >= scope.confirmed) {
+        rememberConfirmedWslSessions(scopeKey, scope.rows)
+      }
+      return carryOverUnconfirmedWslSessions(result, scope.rows)
     },
     finish() {
-      if (--scope.pending === 0) {
+      if (--scope.pending === 0 && activeScopes.get(scopeKey) === scope) {
         activeScopes.delete(scopeKey)
       }
     }
+  }
+}
+
+function recordConfirmation(
+  scopeKey: string,
+  scope: ActiveScope,
+  order: number,
+  depth: AiVaultSessionDepth,
+  sessions: AiVaultSession[],
+  homes: readonly string[]
+): void {
+  const coverage = { depth, count: sessions.length, homes }
+  if (order >= scope.confirmed) {
+    scope.confirmed = order
+    scope.coverage = coverage
+    scope.rows = sessions.filter(isWslSession)
+    rememberConfirmedWslSessions(scopeKey, scope.rows)
+    return
+  }
+
+  // Scoped scans have separate budgets. Extend by identity, never by a position in the list.
+  const current = scope.coverage
+  if (
+    !current ||
+    current.count === 0 ||
+    current.homes.length === 0 ||
+    current.count >= sessions.length ||
+    aiVaultSessionDepthCovers(current.depth, depth) ||
+    homes.some((home) => !current.homes.includes(home))
+  ) {
+    return
+  }
+  const extra = new Map(sessions.filter(isWslSession).map((row) => [row.id, row]))
+  for (const row of scope.rows) {
+    if (!extra.delete(row.id)) {
+      return
+    }
+  }
+  if (extra.size === 0) {
+    return
+  }
+  scope.coverage = coverage
+  const hadRows = scope.rows.length > 0
+  scope.rows = [...scope.rows, ...extra.values()]
+  if (lastConfirmedWslSessions.has(scopeKey)) {
+    lastConfirmedWslSessions.set(scopeKey, scope.rows)
+  } else if (!hadRows) {
+    rememberConfirmedWslSessions(scopeKey, scope.rows)
   }
 }
 
@@ -59,24 +134,12 @@ const isWslSession = (session: AiVaultSession): boolean => isWslUncPath(session.
  * A failed running-list probe says nothing about WSL: keep the last confirmed WSL rows, marked
  * partial, rather than letting every WSL session vanish until the probe recovers.
  */
-export function carryOverUnconfirmedWslSessions(
-  scopeKey: string,
+function carryOverUnconfirmedWslSessions(
   result: AiVaultListResult,
-  { wslConfirmed, canWrite }: { wslConfirmed: boolean; canWrite: boolean }
+  confirmed: AiVaultSession[]
 ): AiVaultListResult {
-  if (wslConfirmed) {
-    if (canWrite) {
-      rememberConfirmedWslSessions(scopeKey, result.sessions.filter(isWslSession))
-    }
-    return result
-  }
-  const confirmed = lastConfirmedWslSessions.get(scopeKey)
-  if (confirmed && canWrite) {
-    // Carrying a scope over is using it: keep the active scope ahead of retired ones.
-    rememberConfirmedWslSessions(scopeKey, confirmed)
-  }
   const present = new Set(result.sessions.map((session) => session.id))
-  const carried = (confirmed ?? []).filter((session) => !present.has(session.id))
+  const carried = confirmed.filter((session) => !present.has(session.id))
   if (carried.length === 0) {
     return result
   }
@@ -98,5 +161,6 @@ export function carryOverUnconfirmedWslSessions(
 }
 
 export function resetAiVaultWslSessionCarryover(): void {
+  activeScopes.clear()
   lastConfirmedWslSessions.clear()
 }

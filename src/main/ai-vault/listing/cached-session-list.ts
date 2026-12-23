@@ -5,7 +5,6 @@ import {
 } from '../scan-service/session-scanner-background'
 import {
   beginAiVaultWslSessionScan,
-  carryOverUnconfirmedWslSessions,
   resetAiVaultWslSessionCarryover
 } from './ai-vault-wsl-session-carryover'
 import {
@@ -107,7 +106,7 @@ export async function listAiVaultSessions(
       if (!scanProgress) {
         throw new Error('Local scan progress was not created.')
       }
-      const wslScan = beginAiVaultWslSessionScan(key)
+      const wslScan = beginAiVaultWslSessionScan(key, depth)
       try {
         const scope = await resolveAiVaultScopeRealPaths(args?.scopePaths ?? [])
         const { roots, wslConfirmed } = await resolveLocalAiVaultScanRoots({
@@ -138,40 +137,34 @@ export async function listAiVaultSessions(
           scanSignal,
           scanProgressWithAliases
         )
-        const scopeIsCurrent =
-          !scanSignal.aborted && startGeneration === cacheGeneration && wslScan.accept(wslConfirmed)
-        // Only confirmed WSL rows survive a concurrent refresh of another scope.
-        const canCacheList = scopeIsCurrent && startForcedRefresh === forcedRefreshEpoch
-        const result = carryOverUnconfirmedWslSessions(
-          key,
-          { ...attachAiVaultScopeCwdAliases(scanned, scope), scanId },
-          { wslConfirmed, canWrite: wslConfirmed ? scopeIsCurrent : canCacheList }
-        )
+        const live =
+          !scanSignal.aborted && !scanned.cancelled && startGeneration === cacheGeneration
+        const canCacheList = live && startForcedRefresh === forcedRefreshEpoch
+        const local = { ...attachAiVaultScopeCwdAliases(scanned, scope), scanId }
+        const result = live
+          ? wslScan.apply(local, wslConfirmed ? roots.wslHomeDirs : null, canCacheList)
+          : local
+        // A newer scan at another depth can supersede the rows but not the requested refresh.
+        if (canCacheList && args?.force === true) {
+          forgetAllCachedLists()
+          forcedRefreshEpoch++
+        }
         const preparingWslReader =
           result.wslReaderPreparing === true ||
           result.issues.some((issue) => issue.messageCode === 'openCodeWslReaderPreparing')
-        if (canCacheList) {
+        if (canCacheList && !wslScan.superseded && !preparingWslReader) {
           const current = cachedLists.get(key)
           if (
-            args?.force === true ||
             !current ||
             current.expiresAt <= Date.now() ||
             !aiVaultCachedDepthServes(current.depth, depth, args?.scopePaths)
           ) {
-            // A forced refresh supersedes every list: an older one for another scope (the
-            // scope-only view a full list also serves) must not be served after it.
-            if (args?.force === true) {
-              forgetAllCachedLists()
-              forcedRefreshEpoch++
-            }
-            if (!preparingWslReader) {
-              rememberCachedList({
-                key,
-                depth,
-                result,
-                expiresAt: Date.now() + AI_VAULT_CACHE_TTL_MS
-              })
-            }
+            rememberCachedList({
+              key,
+              depth,
+              result,
+              expiresAt: Date.now() + AI_VAULT_CACHE_TTL_MS
+            })
           }
         }
         return result
