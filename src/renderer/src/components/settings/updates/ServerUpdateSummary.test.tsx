@@ -47,3 +47,19 @@ it('counts a server at rest that is behind this app apart from "up to date"', ()
 
   expect(screen.getByText('1 older than this app · 2 up to date')).toBeTruthy()
 })
+
+it('counts as ready only the servers Update all runs', () => {
+  const held = {
+    ...server('1.4.270', 'available'),
+    environmentId: 'env-held',
+    updateAnyway: { incumbentVersion: '1.4.270' }
+  }
+  render(
+    <ServerUpdateSummary
+      armed={false}
+      entries={[server('1.4.270', 'available'), held, server('1.4.281')]}
+    />
+  )
+
+  expect(screen.getByText('1 ready · 1 up to date')).toBeTruthy()
+})

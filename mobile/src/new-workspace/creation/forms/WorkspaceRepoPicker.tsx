@@ -1,7 +1,8 @@
 import type { MobileComposerCreateSelection } from '../../source-selection/mobile-composer-source-types'
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ActivityIndicator, View, Text, TextInput } from 'react-native'
 import { useQuery } from '@tanstack/react-query'
+import { createOrcaQueryClient } from '../../../query/orca-query-client'
 import * as z from 'zod'
 import {
   getRepoExecutionHostId,
@@ -67,64 +68,74 @@ export function useWorkspaceRepos(
       (!!source.baseBranch ||
         (source.item.provider !== 'linear' &&
           (source.item.type === 'pr' || source.item.type === 'mr'))))
-  const [edits, setEdits] = useState<{ scope: string; choices: Choices }>()
+  // The form remounts on each opening. Keep visited hosts and edits until then, even across group switches.
+  const [catalogs] = useState(createOrcaQueryClient)
+  useEffect(() => () => catalogs.clear(), [catalogs])
+  const [edits, setEdits] = useState(() => new Map<string, Choices>())
   const exec = repo ? getRepoExecutionHostId(repo) : null
-  const queryKey = ['create-repos', hostId, exec, repo?.id]
-  const query = useQuery({
-    queryKey,
-    enabled: !!client && !!repo && supported === true,
-    retry: false,
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
-    gcTime: 0,
-    queryFn: async () => {
-      if (!client || !repo) {
-        return []
+  const queryKey = ['create-repos', hostId, exec]
+  const query = useQuery(
+    {
+      queryKey,
+      enabled: false,
+      retry: false,
+      gcTime: Infinity,
+      queryFn: async () => {
+        if (!client) {
+          return null
+        }
+        const [reply, host] = await Promise.all([
+          client.sendRequest('project.list', { deferInlineIcons: true }),
+          client.sendRequest('projectHostSetup.list', {})
+        ])
+        if (!host.ok) {
+          throw new Error(host.error.message)
+        }
+        if (!reply.ok) {
+          throw new Error(reply.error.message)
+        }
+        return {
+          projects: catalog.parse(reply.result).projects,
+          setups: setups.parse(host.result).setups
+        }
       }
-      const [reply, host] = await Promise.all([
-        client.sendRequest('project.list', { deferInlineIcons: true }),
-        client.sendRequest('projectHostSetup.list', {})
-      ])
-      if (!host.ok) {
-        throw new Error(host.error.message)
-      }
-      const matches = setups
-        .parse(host.result)
-        .setups.filter(
-          (row) => row.repoId === repo.id && (!row.hostId || row.hostId === LOCAL_EXECUTION_HOST_ID)
-        )
-      const setup = matches.find((row) => row.hostId === LOCAL_EXECUTION_HOST_ID) ?? matches[0]
-      if (!reply.ok) {
-        throw new Error(reply.error.message)
-      }
-      const project = catalog.parse(reply.result).projects.find((p) => p.id === setup?.projectId)
-      const git = project?.members?.filter((m) => m.kind === 'git') ?? []
-      if (!git.length || (repo.kind !== 'folder' && git.length === 1)) {
-        return []
-      }
-      const sorted = git
-        .map((m) => ({
-          ...m,
-          anchor:
-            m.repoId === repo.id ||
-            (!!m.sourcePath &&
-              normalizeRuntimePathForComparison(m.sourcePath) ===
-                normalizeRuntimePathForComparison(repo.path))
-        }))
-        .sort((a, b) => Number(b.anchor) - Number(a.anchor))
-      return repo.kind === 'folder' || sorted[0]?.anchor ? sorted : []
+    },
+    catalogs
+  )
+  const members = useMemo(() => {
+    if (!repo || supported === false || !query.data) {
+      return []
     }
-  })
-  // Keep the last confirmed choices while a reconnect rechecks host capabilities.
-  const members = repo && supported !== false ? (query.data ?? []) : []
-  const scope = JSON.stringify([queryKey, members.map((m) => [m.id, m.anchor])])
-  const choices = scope === edits?.scope ? edits.choices : new Map<string, Choice>()
+    const matches = query.data.setups.filter(
+      (row) => row.repoId === repo.id && (!row.hostId || row.hostId === LOCAL_EXECUTION_HOST_ID)
+    )
+    const setup = matches.find((row) => row.hostId === LOCAL_EXECUTION_HOST_ID) ?? matches[0]
+    const project = query.data.projects.find((p) => p.id === setup?.projectId)
+    const git = project?.members?.filter((m) => m.kind === 'git') ?? []
+    if (!git.length || (repo.kind !== 'folder' && git.length === 1)) {
+      return []
+    }
+    const sorted = git
+      .map((m) => ({
+        ...m,
+        anchor:
+          m.repoId === repo.id ||
+          (!!m.sourcePath &&
+            normalizeRuntimePathForComparison(m.sourcePath) ===
+              normalizeRuntimePathForComparison(repo.path))
+      }))
+      .sort((a, b) => Number(b.anchor) - Number(a.anchor))
+    return repo.kind === 'folder' || sorted[0]?.anchor ? sorted : []
+  }, [query.data, repo, supported])
+  const pickerKey = JSON.stringify([queryKey, repo?.id])
+  const scope = JSON.stringify([pickerKey, members.map((m) => [m.id, m.anchor])])
+  const choices = edits.get(scope) ?? new Map<string, Choice>()
   const rows = members.map((m) => ({
     ...m,
     ...(choices.get(m.id) ?? { included: true, base: '' })
   }))
   const picked = rows.filter((m) => m.included)
-  const params: RepoChoices | undefined = rows.length
+  const params: RepoChoices | undefined = choices.size
     ? {
         selectedGitMemberIds: picked.map((m) => m.id),
         memberBaseBranches: Object.fromEntries(
@@ -136,17 +147,22 @@ export function useWorkspaceRepos(
     : undefined
   function edit(id: string, choice: Choice) {
     lockAutoSelection()
-    setEdits({ scope, choices: new Map(choices).set(id, choice) })
+    setEdits((previous) =>
+      new Map(previous).set(scope, new Map(previous.get(scope)).set(id, choice))
+    )
   }
   return {
-    scope,
+    scope: pickerKey,
+    available: !!client && !!repo && supported === true,
+    loaded: !!query.data,
     hasSource,
     rows,
     params,
+    count: picked.length,
     edit,
     pending: query.isLoading,
     error: query.isError && !query.data,
-    retry: query.refetch
+    load: query.refetch
   }
 }
 
@@ -160,7 +176,7 @@ export function WorkspaceRepoPicker({
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const [expanded, setExpanded] = useState(false)
-  const { rows, edit, params, hasSource } = selection
+  const { rows, edit, count, hasSource } = selection
   const title = t('workspaceRepos.title', 'Repos')
   const leading = <GitFork size={18} color={colors.textSecondary} />
   if (selection.pending) {
@@ -174,11 +190,33 @@ export function WorkspaceRepoPicker({
         title={t('workspaceRepos.load', 'Could not load repos. Creating uses project defaults.')}
         value={t('workspaceRepos.retry', 'Retry')}
         disabled={disabled}
-        onPress={() => void selection.retry()}
+        onPress={() => void selection.load()}
       />
     )
   }
-  const count = params?.selectedGitMemberIds?.length ?? 0
+  if (!selection.loaded) {
+    return (
+      <ListRow
+        title={title}
+        leading={leading}
+        picker
+        disabled={disabled}
+        onPress={() => {
+          setExpanded(true)
+          void selection.load()
+        }}
+      />
+    )
+  }
+  if (!rows.length) {
+    return (
+      <ListRow
+        title={title}
+        leading={leading}
+        value={t('workspaceRepos.defaults', 'Project defaults')}
+      />
+    )
+  }
   return (
     <>
       <ListRow
@@ -197,7 +235,7 @@ export function WorkspaceRepoPicker({
       <AutoHeight open={expanded}>
         <ListGroup style={{ marginLeft: LIST_LEADING_INSET - LIST_ROW_PADDING }}>
           {rows.map((m) => {
-            const required = m.anchor || (m.included && params?.selectedGitMemberIds?.length === 1)
+            const required = m.anchor || (m.included && count === 1)
             return (
               <View key={m.id}>
                 <ListRow

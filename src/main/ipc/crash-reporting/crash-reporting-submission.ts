@@ -22,11 +22,12 @@ import {
 import { translateMain } from '../../i18n/main-i18n'
 
 export function buildUncapturedCrashReportText(
-  notes: string | undefined,
+  args?: Pick<CrashReportSubmitArgs, 'reportId' | 'notes'>,
   diagnosticBundle?: CrashReportDiagnosticBundle
 ): string {
   return formatUncapturedCrashReportText(
     {
+      reportSource: args?.reportId ? 'requested_report_unavailable' : 'help_menu',
       createdAt: new Date().toISOString(),
       appVersion: app.getVersion(),
       platform: os.platform(),
@@ -35,7 +36,7 @@ export function buildUncapturedCrashReportText(
       electronVersion: process.versions.electron ?? 'unknown',
       chromeVersion: process.versions.chrome ?? 'unknown'
     },
-    notes,
+    args?.notes,
     diagnosticBundle
   )
 }
@@ -54,7 +55,7 @@ export async function submitCrashReport(
     const diagnosticBundle = diagnosticUpload.diagnosticBundle
     const reportOnlyDiagnosticBundle = diagnosticBundleForReportOnlyRetry(diagnosticUpload)
     const result = await submitFeedback({
-      feedback: buildUncapturedCrashReportText(args.notes, diagnosticBundle),
+      feedback: buildUncapturedCrashReportText(args, diagnosticBundle),
       submissionType: 'crash',
       submitAnonymously: args.submitAnonymously,
       githubLogin: args.githubLogin,
@@ -63,7 +64,7 @@ export async function submitCrashReport(
         ? {
             diagnosticBundle: diagnosticUpload.feedbackDiagnosticBundle,
             feedbackWithoutDiagnosticBundle: buildUncapturedCrashReportText(
-              args.notes,
+              args,
               reportOnlyDiagnosticBundle
             )
           }

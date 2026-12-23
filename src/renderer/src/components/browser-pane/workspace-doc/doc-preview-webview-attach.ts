@@ -7,6 +7,7 @@ import {
   unregisterPersistentWebview,
   webviewRegistry
 } from '@/components/browser-pane/host-guest/webview-registry'
+import { enableBrowserPinchZoom } from '@/components/browser-pane/host-guest/viewport/browser-pinch-zoom'
 import { isPageDocumentNavigationStart } from '@/components/browser-pane/host-guest/lifecycle/browser-page-webview-navigation-handlers'
 
 export function attachDocPreviewWebview({
@@ -57,6 +58,7 @@ export function attachDocPreviewWebview({
   // Let document titles name the tab while keeping the internal grant origin hidden.
   webview.addEventListener('page-title-updated', onTitleUpdated)
   webview.addEventListener('console-message', onViewportMessage)
+  enableBrowserPinchZoom(webview)
   // Register before append so a guest attached mid-drag cannot swallow the pointer stream.
   registerPersistentWebview(previewId, webview)
   publishNativeChatVisualGuestTheme()

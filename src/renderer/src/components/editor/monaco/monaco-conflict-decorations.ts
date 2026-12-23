@@ -107,6 +107,7 @@ export function getGitConflictMarkerLineLength(content: string, lineNumber: numb
 function parseGitConflictBlocks(content: string): ParsedConflictBlock[] {
   const blocks: ParsedConflictBlock[] = []
   let current: {
+    markerSize: number
     startLine: number
     startText: string
     baseLine?: number
@@ -116,28 +117,38 @@ function parseGitConflictBlocks(content: string): ParsedConflictBlock[] {
   } | null = null
 
   forEachLine(content, (lineStart, lineEnd, lineNumber) => {
-    if (lineStartsWith(content, lineStart, lineEnd, '<<<<<<<')) {
-      current = { startLine: lineNumber, startText: content.slice(lineStart, lineEnd) }
+    // Why: git widens markers per path or for nested merges; wider runs inside a block are content.
+    const openingSize = markerRunLength(content, lineStart, lineEnd, '<')
+    if (openingSize >= 7 && (!current || openingSize <= current.markerSize)) {
+      current = {
+        markerSize: openingSize,
+        startLine: lineNumber,
+        startText: content.slice(lineStart, lineEnd)
+      }
       return
     }
 
     if (!current) {
       return
     }
+    const size = current.markerSize
 
-    if (lineStartsWith(content, lineStart, lineEnd, '|||||||')) {
+    if (markerRunLength(content, lineStart, lineEnd, '|') === size) {
       current.baseLine = lineNumber
       current.baseText = content.slice(lineStart, lineEnd)
       return
     }
 
-    if (lineEquals(content, lineStart, lineEnd, '=======')) {
+    if (
+      lineEnd - lineStart === size &&
+      markerRunLength(content, lineStart, lineEnd, '=') === size
+    ) {
       current.separatorLine = lineNumber
-      current.separatorText = '======='
+      current.separatorText = content.slice(lineStart, lineEnd)
       return
     }
 
-    if (lineStartsWith(content, lineStart, lineEnd, '>>>>>>>')) {
+    if (markerRunLength(content, lineStart, lineEnd, '>') === size) {
       if (current.separatorLine && current.separatorText) {
         blocks.push({
           startLine: current.startLine,
@@ -230,4 +241,17 @@ function lineStartsWith(
 
 function lineEquals(content: string, lineStart: number, lineEnd: number, value: string): boolean {
   return lineEnd - lineStart === value.length && content.startsWith(value, lineStart)
+}
+
+function markerRunLength(
+  content: string,
+  lineStart: number,
+  lineEnd: number,
+  marker: string
+): number {
+  let end = lineStart
+  while (end < lineEnd && content[end] === marker) {
+    end += 1
+  }
+  return end - lineStart
 }
