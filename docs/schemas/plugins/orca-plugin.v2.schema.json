@@ -767,6 +767,12 @@
           "minLength": 1,
           "maxLength": 256,
           "pattern": "^[A-Za-z0-9]+(?:[._-][A-Za-z0-9]+)*$"
+        },
+        "sessionHistory": {
+          "description": "Also show this global worker command in the Agent Session History row menu. Requires `history:selection` and cannot be combined with `action` or `replaces`. Only a menu invocation supplies the selected session.",
+          "x-orca-since": "1.4.321",
+          "type": "boolean",
+          "const": true
         }
       },
       "required": [
@@ -1712,7 +1718,8 @@
             "workspace:create",
             "automation:read",
             "automation:write",
-            "history:read"
+            "history:read",
+            "history:selection"
           ],
           "description": "Capability granted on user consent.",
           "x-orca-since": "1.4.160",
@@ -1731,7 +1738,8 @@
             "workspace:create": "1.4.259",
             "automation:read": "1.4.259",
             "automation:write": "1.4.259",
-            "history:read": "1.4.259"
+            "history:read": "1.4.259",
+            "history:selection": "1.4.321"
           }
         }
       },

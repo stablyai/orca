@@ -268,6 +268,7 @@ export async function buildPluginList(
           context: command.context,
           handler: command.handler,
           keybindings: command.keybindings,
+          ...(command.sessionHistory ? { sessionHistory: true as const } : {}),
           ...(command.replaces ? { replaces: command.replaces } : {})
         })),
         statusBarItems: plugin.manifest.contributes.statusBarItems,

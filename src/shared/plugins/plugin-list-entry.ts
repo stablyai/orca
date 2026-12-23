@@ -110,6 +110,8 @@ export type PluginHostListEntry = {
     context: 'global' | 'workspace' | 'worktree'
     handler: { type: 'built-in'; action: string } | { type: 'worker' }
     keybindings: { key: string; when: 'global' | 'workspace' | 'worktree' }[]
+    /** Also offered in the Agent Session History row menu. Absent on older hosts. */
+    sessionHistory?: true
     /** The built-in action it runs in place of; absent on older hosts. */
     replaces?: string
     /** Another plugin, installed earlier, replaces the same action, so this one does not. */

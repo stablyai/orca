@@ -9,7 +9,8 @@ import { pluginCommandIdSchema } from '../manifest/plugin-manifest-fields'
 import {
   pluginFieldDoc,
   PLUGIN_MANIFEST_V2_SINCE,
-  PLUGIN_SCHEMA_SINCE_V1
+  PLUGIN_SCHEMA_SINCE_V1,
+  PLUGIN_SESSION_HISTORY_ACTION_SINCE
 } from '../manifest/plugin-schema-field-docs'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
@@ -68,7 +69,16 @@ export const pluginCommandContributionSchema = z
         ['view.tasks']
       ),
       enum: [...PLUGIN_COMMAND_ALIAS_ACTION_IDS]
-    })
+    }),
+    sessionHistory: z
+      .literal(true)
+      .optional()
+      .meta(
+        pluginFieldDoc(
+          'Also show this global worker command in the Agent Session History row menu. Requires `history:selection` and cannot be combined with `action` or `replaces`. Only a menu invocation supplies the selected session.',
+          PLUGIN_SESSION_HISTORY_ACTION_SINCE
+        )
+      )
   })
   .strict()
   .meta({

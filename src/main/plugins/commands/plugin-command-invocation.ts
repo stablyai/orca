@@ -1,10 +1,14 @@
+import type { PluginSessionHistoryInvocation } from '../../../shared/plugins/commands/plugin-session-history'
+import { isPluginJsonObject } from '../../../shared/plugins/manifest/plugin-json-object'
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 import type { PluginWorkerController } from '../workers/plugin-worker-controller'
+import { pluginApprovedRevision } from '../workers/worker-admission/plugin-resident-worker'
 import { runPluginReplacementWithinDeadline } from './plugin-command-replacement-deadline'
 
 export function assertPluginWorkerCommand(
   plugin: ValidDiscoveredPlugin,
-  commandId: string
+  commandId: string,
+  sessionHistory?: PluginSessionHistoryInvocation
 ): ValidDiscoveredPlugin['manifest']['contributes']['commands'][number] {
   const command = plugin.manifest.contributes.commands.find((entry) => entry.id === commandId)
   if (!command) {
@@ -14,36 +18,63 @@ export function assertPluginWorkerCommand(
   if (command.action !== undefined) {
     throw new Error(`plugin ${plugin.pluginKey} command ${commandId} is a built-in action alias`)
   }
+  if (
+    sessionHistory &&
+    (!command.sessionHistory ||
+      plugin.consentFingerprint !== sessionHistory.consentFingerprint ||
+      plugin.devChangeCount !== sessionHistory.devChangeCount ||
+      !plugin.manifest.capabilities.some(({ kind }) => kind === 'history:selection'))
+  ) {
+    throw new Error(`plugin ${plugin.pluginKey} command ${commandId} cannot receive this selection`)
+  }
   return command
 }
 
-/** `plugin` is the approved plugin (null when it is not): a palette or CLI run of its command. */
-export async function invokePluginWorkerCommand(
-  pluginKey: string,
-  plugin: ValidDiscoveredPlugin | null,
-  workers: Pick<PluginWorkerController, 'ensure'>,
-  commandId: string,
-  args?: unknown,
-  /** Epoch ms past which the caller stopped waiting, so a slow start must not run it late. */
-  startBy?: number
-): Promise<unknown> {
-  if (!plugin) {
-    throw new Error(`plugin ${pluginKey} is not enabled`)
+export function createPluginCommandInvoker(
+  findApproved: (pluginKey: string) => ValidDiscoveredPlugin | null,
+  workers: Pick<PluginWorkerController, 'ensure'>
+) {
+  return async function invokeCommand(
+    pluginKey: string,
+    commandId: string,
+    args?: unknown,
+    /** Epoch ms past which the caller stopped waiting, so a slow start must not run it late. */
+    startBy?: number,
+    sessionHistory?: PluginSessionHistoryInvocation
+  ): Promise<unknown> {
+    const plugin = findApproved(pluginKey)
+    if (!plugin) {
+      throw new Error(`plugin ${pluginKey} is not enabled`)
+    }
+    const command = assertPluginWorkerCommand(plugin, commandId, sessionHistory)
+    // An ordinary invocation (including host-admin RPC) cannot impersonate a menu click.
+    if (command.sessionHistory && isPluginJsonObject(args) && 'sessionHistory' in args) {
+      throw new Error('sessionHistory is reserved for the Session History menu')
+    }
+    const revision = sessionHistory && pluginApprovedRevision(plugin)
+    const handle = await workers.ensure(plugin)
+    if (!handle.commands.includes(commandId)) {
+      throw new Error(`plugin ${pluginKey} registered no handler for ${commandId}`)
+    }
+    if (sessionHistory) {
+      // Activation may outlive the approval under which the menu was opened.
+      const current = findApproved(pluginKey)
+      if (!current || pluginApprovedRevision(current) !== revision) {
+        throw new Error(`plugin ${pluginKey} changed or was disabled during activation`)
+      }
+      assertPluginWorkerCommand(current, commandId, sessionHistory)
+      return handle.invokeCommand(commandId, { sessionHistory: sessionHistory.session })
+    }
+    if (startBy !== undefined && Date.now() > startBy) {
+      throw new Error(`plugin ${pluginKey} started too late to run ${commandId}`)
+    }
+    if (startBy !== undefined && command.replaces !== undefined) {
+      // Why: past startBy the renderer runs Orca's own action, so a handler that finishes later
+      // must not run it again through commands.run.
+      return runPluginReplacementWithinDeadline(pluginKey, command.replaces, startBy, () =>
+        handle.invokeCommand(commandId, args)
+      )
+    }
+    return handle.invokeCommand(commandId, args)
   }
-  const command = assertPluginWorkerCommand(plugin, commandId)
-  const handle = await workers.ensure(plugin)
-  if (!handle.commands.includes(commandId)) {
-    throw new Error(`plugin ${pluginKey} registered no handler for ${commandId}`)
-  }
-  if (startBy !== undefined && Date.now() > startBy) {
-    throw new Error(`plugin ${pluginKey} started too late to run ${commandId}`)
-  }
-  if (startBy !== undefined && command.replaces !== undefined) {
-    // Why: past startBy the renderer runs Orca's own action, so a handler that finishes later
-    // must not run it again through commands.run.
-    return runPluginReplacementWithinDeadline(pluginKey, command.replaces, startBy, () =>
-      handle.invokeCommand(commandId, args)
-    )
-  }
-  return handle.invokeCommand(commandId, args)
 }

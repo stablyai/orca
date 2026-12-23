@@ -46,7 +46,7 @@ import {
   waitForPluginRefreshSettlement
 } from './activation/plugin-refresh-settlement'
 import { PluginReconciledRevisions } from './activation/plugin-reconciled-revisions'
-import { invokePluginWorkerCommand } from './commands/plugin-command-invocation'
+import { createPluginCommandInvoker } from './commands/plugin-command-invocation'
 import { deliverPluginEvent, pluginWorkersWantEvent } from './events/plugin-event-delivery'
 import type { PluginEventDeliveryContext } from './events/plugin-event-delivery'
 import { PluginInstallationState } from './installation/plugin-installation-state'
@@ -55,6 +55,7 @@ export class PluginService {
   readonly options: PluginServiceOptions
   private readonly audit: PluginAuditLog
   private readonly workerController: LazyPluginWorkerController
+  readonly invokeCommand: ReturnType<typeof createPluginCommandInvoker>
   private readonly contentVerifier = new PluginContentVerifier()
   readonly contentPacks: ReturnType<typeof createPluginContentPacks>
   readonly panels: LazyPluginPanelController
@@ -127,6 +128,7 @@ export class PluginService {
       log: (pluginKey) => this.installed.logs.capture(pluginKey),
       onStateChanged: () => this.notifyChanged(false)
     })
+    this.invokeCommand = createPluginCommandInvoker(resolveApproved, this.workerController)
   }
 
   setRuntimeDelegate(delegate: PluginRuntimeDelegate | null): void {
@@ -285,11 +287,6 @@ export class PluginService {
   readonly executeHostCall = (
     ...args: Parameters<PluginServiceHostCall>
   ): ReturnType<PluginServiceHostCall> => this.hostCall(...args)
-
-  invokeCommand(pluginKey: string, commandId: string, args?: unknown, startBy?: number) {
-    const [plugin, workers] = [this.findApprovedPlugin(pluginKey), this.workerController]
-    return invokePluginWorkerCommand(pluginKey, plugin, workers, commandId, args, startBy)
-  }
 
   wantsEvent(event: PluginEventName): boolean {
     return (

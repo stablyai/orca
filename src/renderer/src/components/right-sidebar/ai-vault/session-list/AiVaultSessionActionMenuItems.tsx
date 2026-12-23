@@ -12,11 +12,14 @@ import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdow
 import { ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-menu'
 import { MenuItemBlockedReason } from '@/components/ui/menu-item-blocked-reason'
 import { useTranslate } from '@/i18n/use-translate'
+import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import { SessionHistoryPluginActions } from './SessionHistoryPluginActions'
 import { AiVaultSessionSurfaceSwitchMenuItems } from './AiVaultSessionSurfaceSwitchMenuItems'
 import { isAiVaultFolderWorkspaceId } from './ai-vault-session-worktree-affordances'
 
 export function SessionActionMenuItems({
   menuKind = 'dropdown',
+  pluginSession,
   resumeDisabled,
   resumeLabel,
   resumeHidden = false,
@@ -39,6 +42,7 @@ export function SessionActionMenuItems({
   onDelete
 }: {
   menuKind?: 'dropdown' | 'context'
+  pluginSession?: AiVaultSession
   resumeDisabled: boolean
   resumeLabel: string
   resumeHidden?: boolean
@@ -176,6 +180,13 @@ export function SessionActionMenuItems({
         <Item onSelect={onCopyPath}>
           {t('auto.components.right.sidebar.AiVaultSessionRow.copyLogPath', 'Copy Log Path')}
         </Item>
+      ) : null}
+      {pluginSession ? (
+        <SessionHistoryPluginActions
+          menuKind={menuKind}
+          session={pluginSession}
+          workspaceId={jumpWorkspaceId}
+        />
       ) : null}
       {onDelete ? (
         <>

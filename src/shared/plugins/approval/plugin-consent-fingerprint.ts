@@ -66,19 +66,29 @@ export function canonicalizePluginConsent(
   const declarativeIdentity = hasDeclarativePluginContributions(manifest)
     ? `\0instructional-content:${contentIdentity ?? 'unresolved'}`
     : ''
-  return `${capabilities}${executionIdentity}${workerIdentity}${executableIdentity}${declarativeIdentity}${replacementIdentity(manifest)}`
+  return `${capabilities}${executionIdentity}${workerIdentity}${executableIdentity}${declarativeIdentity}${commandIdentity(manifest)}`
 }
 
-/** Taking over a built-in action needs its own approval, also for a dev folder whose code may
- *  change freely; empty for every plugin that replaces nothing, so their consent is unchanged. */
-function replacementIdentity(manifest: PluginConsentSubject): string {
-  const actions = (manifest.contributes?.commands ?? [])
-    .flatMap((command) =>
-      isPluginJsonObject(command) && typeof command.replaces === 'string' ? [command.replaces] : []
-    )
-    // flatMap already copied; the phone's Hermes engine lacks toSorted.
-    .sort()
-  return actions.length > 0 ? `\0replaces:${actions.join(',')}` : ''
+/** Dev folders can change code freely, but need approval for each built-in they replace and
+ *  each command that can receive a selected session. Keep older fingerprints unchanged. */
+function commandIdentity(manifest: PluginConsentSubject): string {
+  const actions: string[] = []
+  const historyCommands: string[] = []
+  for (const command of manifest.contributes?.commands ?? []) {
+    if (!isPluginJsonObject(command)) {
+      continue
+    }
+    if (typeof command.replaces === 'string') {
+      actions.push(command.replaces)
+    }
+    if (command.sessionHistory === true && typeof command.id === 'string') {
+      historyCommands.push(command.id)
+    }
+  }
+  const replacements = actions.length > 0 ? `\0replaces:${actions.sort().join(',')}` : ''
+  const history =
+    historyCommands.length > 0 ? `\0sessionHistory:${historyCommands.sort().join(',')}` : ''
+  return replacements + history
 }
 
 export function fingerprintPluginConsent(

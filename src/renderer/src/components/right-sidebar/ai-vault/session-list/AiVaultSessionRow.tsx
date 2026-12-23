@@ -22,6 +22,7 @@ import type { AiVaultResumeStartup } from '../../../../../../shared/ai-vault/res
 import { useTranslate } from '@/i18n/use-translate'
 import { SessionInlineDetails } from './AiVaultSessionDetails'
 import { latestSessionConversationTurn } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-display'
+import { hasAiVaultSearchHitPath } from '../search/ai-vault-search-session'
 import { SessionActionMenuItems } from './AiVaultSessionActionMenuItems'
 import { SessionRowTrailingActions } from './SessionRowTrailingActions'
 import { aiVaultSessionDeleteBlockedReason } from '../session-actions/ai-vault-session-deletability'
@@ -140,6 +141,7 @@ export function VaultSessionRow({
           'The transcript source is unavailable.'
         )
   const requestDelete = (): void => onRequestDelete?.(session)
+  const allowPluginActions = !searchHit || hasAiVaultSearchHitPath(searchHit)
   const draggable = !resumeDisabled && !onPick
   const detailsTooltip = detailsExpanded
     ? t('auto.components.right.sidebar.AiVaultSessionRow.hideDetails', 'Hide Details')
@@ -249,6 +251,7 @@ export function VaultSessionRow({
           onRevealArtifacts={onRevealArtifacts}
           deleteBlockedReason={deleteBlockedReason}
           onRequestDelete={requestDelete}
+          allowPluginActions={allowPluginActions}
           actionsHidden={Boolean(onPick)}
         />
       </div>
@@ -309,6 +312,7 @@ export function VaultSessionRow({
       <ContextMenuContent>
         <SessionActionMenuItems
           menuKind="context"
+          pluginSession={allowPluginActions ? session : undefined}
           resumeDisabled={resumeDisabled}
           resumeHidden={resumeHidden}
           resumeLabel={resumeLabel}

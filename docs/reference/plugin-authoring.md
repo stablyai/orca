@@ -190,6 +190,30 @@ person sees each replacement before approving the plugin and can switch it back 
 page. When two plugins replace the same action, the one installed first does, and the other's log
 says so.
 
+A global worker command can also appear on local **Agent Session History** rows on desktop
+(`engines.orca` of at least `>=1.4.321`). For example, a collection plugin can add this to its
+`trusted-worker` manifest and register `collect` in its worker.
+
+```json
+{
+  "capabilities": [{ "kind": "history:selection" }],
+  "contributes": {
+    "commands": [{ "id": "collect", "title": "Move to group…", "sessionHistory": true }]
+  }
+}
+```
+
+Opening the menu sends nothing. Choosing the command in the row's **…** or right-click menu
+passes `{ sessionHistory: { hostId: 'local', agent, sessionId, workspaceId, chatId? } }`.
+See `SessionHistorySelection` in `orca/worker`. The provider's `sessionId` can repeat across
+accounts. Only an identified native chat has a `chatId`. The workspace ID matches
+`workspace.list` or is `null` when unknown or path-based. Never substitute the focused workspace.
+The selection excludes titles, paths and messages and needs no `history:read` grant.
+
+The palette and shortcuts still run the same command without a selection. Check
+`args?.sessionHistory` before using the row. That argument is reserved for the menu on opted-in
+commands, which cannot specify `action`, `replaces` or `"when": "workspace"`.
+
 To test a handler without reproducing the real trigger, fire the event at a development plugin:
 
 ```sh

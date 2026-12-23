@@ -1,4 +1,5 @@
 import type { PluginBlockNotice } from '../../../shared/plugins/catalog/plugin-kill-list'
+import type { PluginSessionHistoryInvocation } from '../../../shared/plugins/commands/plugin-session-history'
 import type { PluginHostImages } from '../../../shared/plugins/images/plugin-image-url'
 import type { EditorSaveHookDecision } from '../../../shared/plugins/events/plugin-editor-save-hook'
 import type { PluginUpdateAccessGrowth } from '../../../shared/plugins/approval/plugin-update-access-growth'
@@ -187,6 +188,8 @@ export type PluginsApi = {
     pluginKey: string
     commandId: string
     args?: unknown
+    /** Only from a Session History menu, instead of args and timeoutMs. */
+    sessionHistory?: PluginSessionHistoryInvocation
     /** Refused unless the worker can start it within this many ms; older hosts ignore it. */
     timeoutMs?: number
   }) => Promise<unknown>

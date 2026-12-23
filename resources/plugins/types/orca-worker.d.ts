@@ -35,6 +35,17 @@ declare module 'orca/worker' {
 
   /** `signal` aborts when Orca stops waiting for the command. */
   export type CommandContext = { signal: AbortSignal }
+  /** The reference in `args.sessionHistory` when the user chooses a command on a local history row. */
+  export type SessionHistorySelection = {
+    hostId: 'local'
+    agent: string
+    /** The provider's session ID. */
+    sessionId: string
+    /** Present only when Orca has identified the native chat that owns this row. */
+    chatId?: string
+    /** As in workspace.list, or null when unavailable or path-based. */
+    workspaceId: string | null
+  }
   /** The open panel or editor that asked; `id` stays the same while it stays open. */
   export type PanelCaller = { id: string; surface: 'panel' | 'editor'; contributionId: string }
   /** `signal` aborts when the request times out or its panel closes. */

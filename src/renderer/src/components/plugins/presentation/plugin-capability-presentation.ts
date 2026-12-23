@@ -96,6 +96,11 @@ export function pluginCapabilityDescription(
         'auto.components.settings.PluginConsentDialog.capability.historyRead',
         PLUGIN_CAPABILITY_DESCRIPTIONS['history:read']
       )
+    case 'history:selection':
+      return t(
+        'auto.components.settings.PluginConsentDialog.capability.historySelection',
+        PLUGIN_CAPABILITY_DESCRIPTIONS['history:selection']
+      )
     default:
       return fallback
   }
