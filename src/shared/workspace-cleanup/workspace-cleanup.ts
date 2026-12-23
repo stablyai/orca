@@ -148,6 +148,7 @@ export type WorkspaceCleanupSnapshotPruneBatchArgs = {
 }
 
 export type WorkspaceCleanupSnapshotPruneRecordArgs = WorkspaceCleanupSnapshotPruneBatchArgs & {
+  pairing?: { environmentId: string; revision: number }
   worktreeId: string
   executionHostId?: ExecutionHostId
 }

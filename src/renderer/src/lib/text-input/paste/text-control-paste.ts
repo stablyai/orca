@@ -1,4 +1,5 @@
 import { yieldToEventLoop } from '../../../../../shared/concurrency/event-loop-yield'
+import { runKeyedSerializedOperation } from '../../../../../shared/concurrency/keyed-serialized-operations'
 import { getUtf8ChunkEndIndex } from '../../../../../shared/text/utf8-byte-limits'
 import {
   createTextControlCancelledResult,
@@ -20,6 +21,11 @@ import {
   type TextControlPastePayloadMeasurement,
   type TextControlPasteResult
 } from './text-control-paste-model'
+
+const pendingTextControlPastes = new WeakMap<
+  HTMLInputElement | HTMLTextAreaElement,
+  Promise<void>
+>()
 
 export function measureTextControlPasteByteLength(
   text: string,
@@ -137,14 +143,29 @@ function getSelectionRange(target: HTMLInputElement | HTMLTextAreaElement): {
   }
 }
 
+// setRangeText places the caret by the raw replacement length, not by the line breaks the control stores.
+function toStoredLineBreaks(target: HTMLInputElement | HTMLTextAreaElement, text: string): string {
+  return text.replace(/\r\n?|\n/g, target.type === 'textarea' ? '\n' : '')
+}
+
 function defaultNow(): number {
   return globalThis.performance?.now?.() ?? Date.now()
 }
 
-export async function pasteTextIntoTextControl(
+export function pasteTextIntoTextControl(
   target: HTMLInputElement | HTMLTextAreaElement,
   text: string,
   options: TextControlPasteOptions = {}
+): Promise<TextControlPasteResult> {
+  return runKeyedSerializedOperation(pendingTextControlPastes, target, () =>
+    executeTextControlPaste(target, text, options)
+  )
+}
+
+async function executeTextControlPaste(
+  target: HTMLInputElement | HTMLTextAreaElement,
+  text: string,
+  options: TextControlPasteOptions
 ): Promise<TextControlPasteResult> {
   const source = getTextControlPasteSource(options.source)
   const now = options.now ?? defaultNow
@@ -212,7 +233,7 @@ export async function pasteTextIntoTextControl(
         }
       } else {
         const { start, end } = getSelectionRange(target)
-        target.setRangeText(text, start, end, 'end')
+        target.setRangeText(toStoredLineBreaks(target, text), start, end, 'end')
         dispatchTextControlInputEvent(target, text, inputType)
       }
       return createTextControlPastedResult({
@@ -249,8 +270,11 @@ export async function pasteTextIntoTextControl(
         })
       }
 
-      const nextIndex = getUtf8ChunkEndIndex(text, textIndex, chunkMaxBytes)
-      const chunk = text.slice(textIndex, nextIndex)
+      let nextIndex = getUtf8ChunkEndIndex(text, textIndex, chunkMaxBytes)
+      if (text[nextIndex - 1] === '\r' && text[nextIndex] === '\n') {
+        nextIndex += 1
+      }
+      const chunk = toStoredLineBreaks(target, text.slice(textIndex, nextIndex))
       const caret = target.selectionStart ?? target.value.length
       target.setRangeText(chunk, caret, caret, 'end')
       textIndex = nextIndex

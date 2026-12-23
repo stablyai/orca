@@ -1131,11 +1131,11 @@
     },
     "groupHooks": {
       "invalidSetup": "ファイルは存在しますが、Orca は有効なセットアップスクリプトを見つけられませんでした。",
-      "supportedKeys": "サポートされているキーのみを定義してください: `scripts` と `setup`。",
+      "supportedKeys": "最上位のキーとして {{keys}} を使用できます。`setup` は `scripts` の下に記述してください。",
       "example": "例: 各リポジトリにワークツリーを作成する（このマシンのみ）",
       "useExample": "この例を使用",
       "description": "ワークスペース作成時に共有フォルダーで実行します。ローカルスクリプトはここに保存され、`orca.yaml` はチームで共有します。",
-      "supportedArchiveKeys": "サポートされているキーのみを定義してください: `scripts`、`setup`、`archive`。",
+      "supportedArchiveKeys": "最上位のキーとして {{keys}} を使用できます。`setup` と `archive` は `scripts` の下に記述してください。",
       "invalidArchive": "ファイルは存在しますが、Orca は有効なセットアップスクリプトまたはアーカイブスクリプトを見つけられませんでした。"
     },
     "uninstall": {
@@ -10532,7 +10532,7 @@
           "175daba180": "例",
           "623e0c9f31": "`orca.yaml` を解析できませんでした",
           "07ba35bc68": "`scripts:` の下のインデントを確認してください。フックキーは2スペース、コマンド行は4スペースにします。",
-          "787ca433ef": "サポートされているキーのみを定義してください: `scripts`、`setup`、`archive`、`issueCommand`。",
+          "787ca433ef": "最上位のキーとして {{keys}} を使用できます。`setup` と `archive` は `scripts` の下に記述してください。",
           "ecc73d9125": "下の動作するテンプレートと比較し、必要に応じてその形式をコピーしてください。",
           "0cc712b823": "コア構成ファイルはリポジトリルートに存在しますが、Orca はサポートされているフック定義をまだ解析できませんでした。",
           "aba825233f": "このファイルには、このバージョンの Orca が認識しない構成キーが含まれています。 Orca を更新するか、ファイルにタイプミスがないか確認する必要がある場合があります。",
@@ -14773,6 +14773,7 @@
             "updateAnyway": "それでも更新",
             "notNow": "後で",
             "forceUpdate": "ターミナルは動作を続け、サーバーの再起動後に再接続します。",
+            "forceUpdateLegacyChats": "現在のチャットとターミナルは実行を継続できます。このサーバーは古いバージョンのため、更新中に送信したメッセージの配信が中断される可能性があります。次のメッセージは更新が完了してから送信してください。",
             "forceUpdateUncounted": "Orca はこのホスト上のターミナルを数えられませんでした。更新は、そこでターミナルデーモンが動作していない場合にのみ実行され、Orca のサーバー自体が実行しているターミナルは終了します。"
           },
           "description": "Orca は空の SSH ホストに自身をインストールし、常に最新の状態を保ちます。",
@@ -14855,8 +14856,9 @@
             "hostNewer": "未完了: このホストのサーバーを最後に実行したのは、より新しい Orca です。Orca を更新してから、もう一度お試しください。",
             "preflightFailed": "未完了: 新しい Orca サーバーがこのホストで起動チェックに失敗したため、Orca はホストを元の状態のままにしました。",
             "defaultServerRowMenu": "実行されませんでした: このサーバーは新しいプロジェクトの既定のホストです。停止する前に、サーバーの ⋯ メニューから既定のホストを変更してください。",
-            "chatsRunning": "未完了：このホストでチャットが実行中です。完了してから更新してください。",
-            "chatsUncounted": "未完了：このホストのサーバーではチャットが実行中かどうか判定できず、更新するとチャットが終了します。ホストが待機状態のときに更新してください。"
+            "chatInterrupted": "更新すると「{{title}}」が中断される可能性があります。チャットが待機状態になったら再試行してください。古いサーバーでは Agent の停止を待つ必要がある場合があります。",
+            "chatsRunning": "更新時にサーバーが再起動し、チャットが中断される可能性があります。Agent の作業が終わってから再試行してください。古いサーバーでは待機中のチャットも数える場合があります。",
+            "chatsUncounted": "再起動でチャットが中断されるかどうかを Orca が確認できませんでした。このホストが待機状態になってから更新を再試行してください。"
           },
           "reassurance": "SSH で接続します。ホストに移るのは Orca のプロジェクト、タブ、ターミナルの一覧のみです。コードとファイルは元の場所に残ります。"
         },
@@ -22268,6 +22270,7 @@
       "composer": {
         "planMode": "計画",
         "send": "送信",
+        "sendShortcutHint": "{{shortcut}} で送信",
         "alternateSteerHint": "{{shortcut}} で今すぐ送信",
         "alternateInterruptHint": "{{shortcut}} で中断して送信",
         "previewQueue": "キューに入れる",
@@ -24804,6 +24807,11 @@
         "markNewMessagesTitle": "新着メッセージに印を表示",
         "markNewMessagesCopy": "戻ったときに新着メッセージの開始位置を示します。最新のメッセージを表示していた場合は、その印までスクロールします。",
         "markNewMessagesSearchUnread": "未読",
+        "followUpBehaviorShortcutCopy": "ターンの終了までメッセージと画像を待機させます。{{shortcut}} で 1 件だけ逆の動作にします。入力欄が空の場合は、最初の待機メッセージをすぐに送信します。",
+        "sendShortcutTitle": "メッセージの送信キー",
+        "sendShortcutCopy": "{{shortcut}} を選ぶと、Enter で改行できます。",
+        "sendShortcutSearchNewLine": "改行",
+        "sendShortcutSearchShortcut": "キーボードショートカット",
         "followUpBehaviorCopy": "ターンの終了までメッセージと画像を待機させます。Cmd/Ctrl+Enter で 1 件だけ逆の動作にします。入力欄が空の場合は、最初の待機メッセージをすぐに送信します。",
         "inlineVisualsTitle": "インライン表示",
         "inlineVisualsCopy": "新規チャットで、Agent がグラフ、図、モックアップを含められるようにします。",
@@ -27026,6 +27034,7 @@
     },
     "botWindow": {
       "offlineNotice": "ホストがオフラインです。再接続されるまで操作できません。",
+      "hostFullNotice": "{{bot}} のコンピュータは接続数の上限に達しています。Orca が引き続き接続を試みます。",
       "offlineBot": "オフラインのボット"
     },
     "tabWindow": {
@@ -27550,6 +27559,7 @@
       "savedBranchRecipeGlobal": "ブランチ名レシピをグローバルの既定値として保存しました。"
     },
     "remoteError": {
+      "trackingIncomplete": "プッシュは成功しました。次にプッシュする前に、このブランチの追跡先の設定を確認してください。",
       "submodule": {
         "namedRemoteChanged": "サブモジュール「{{name}}」にリモートの変更があります。サブモジュール内でプルしてから、もう一度お試しください。",
         "remoteChanged": "サブモジュールにリモートの変更があります。サブモジュール内でプルしてから、もう一度お試しください。",
@@ -28295,7 +28305,7 @@
       "more": "その他のプロバイダー",
       "multiple": "{{value0}} 件アクティブ",
       "noWsl": "このホストでは WSL を利用できません。",
-      "order": "ドラッグで優先順位を設定します。一時停止中のアカウントにも手動で切り替えられます。",
+      "order": "Claude、Codex、Antigravity のいずれかに保存済みアカウントが 2 つ以上ある場合、ドラッグで優先順位を設定できます。一時停止中のアカウントにも手動で切り替えられます。",
       "pending": "現在のサインインを完了またはキャンセルしてください。",
       "reapply": "アカウントを再適用",
       "refresh": "Claude と Codex の使用量を更新",
@@ -32442,6 +32452,7 @@
       "delete": "ボットを削除",
       "runsOn": "{{host}} で実行中",
       "disconnected": "切断済み",
+      "hostFull": "接続数の上限に達しました",
       "idle": "アイドル",
       "paused": "一時停止中",
       "reading": "メッセージを読んでいます",
@@ -33545,11 +33556,8 @@
       "lookNowPaused": "見回りを実行するには、ボットをオンにしてください。",
       "lookNowFailed": "見回りを開始できませんでした。もう一度お試しください。",
       "startFailed": "その提案はもう一覧にありません。",
-      "newSuggestions_other": "新規提案 {{count}} 件 · クリックして表示",
       "newCount": "新規 {{count}} 件",
-      "newSuggestions": "新規提案 {{count}} 件 · クリックして表示",
-      "lookingShort": "見回り中",
-      "newSuggestions_one": "新しい提案が {{count}} 件 · クリックして確認"
+      "lookingShort": "見回り中"
     },
     "firstScreen": {
       "namesMore": "{{names}} ほか {{count}} 件",

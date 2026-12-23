@@ -4,6 +4,7 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { taskStreamKey } from '../screen-state/task-query-storage'
+import { beginStreamInFlightSource, readStreamInFlightSource } from './stream-snapshot-sources'
 import {
   readStreamSnapshotSource,
   recordStreamSnapshotSource,
@@ -157,6 +158,63 @@ describe('streamSnapshotSources cache lifecycle (STA-32919)', () => {
       expect(syncApi.getStreamInvalidationEpoch('gitlab', 'project', orphanHash)).toBe(0)
     } finally {
       act(() => root?.unmount())
+      queryClient.clear()
+    }
+  })
+
+  it('tracks active in-flight sources safely across overlapping reads, settles to empty, and clears on QueryCache removal (STA-33049)', async () => {
+    vi.useFakeTimers()
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false, gcTime: 5_000 } }
+    })
+    try {
+      const queryKey = taskStreamKey('host-1', {
+        provider: 'github',
+        query: 'is:issue is:open',
+        repos: ''
+      })
+      const queryHash = hashKey(queryKey)
+      queryClient.getQueryCache().build(queryClient, { queryKey, gcTime: 5_000 })
+
+      // Overlapping read supersedes the older handle without letting the older handle clear or overwrite the newer one.
+      const first = beginStreamInFlightSource(queryClient, queryHash, 'repo-a\nrepo-b')
+      expect(readStreamInFlightSource(queryClient, queryHash)).toBe('repo-a\nrepo-b')
+      const second = beginStreamInFlightSource(queryClient, queryHash, 'repo-a')
+      expect(readStreamInFlightSource(queryClient, queryHash)).toBe('repo-a')
+
+      first.setSource('stale-overwrite')
+      expect(readStreamInFlightSource(queryClient, queryHash)).toBe('repo-a')
+      first.clear()
+      expect(readStreamInFlightSource(queryClient, queryHash)).toBe('repo-a')
+
+      // Settling the newer read clears the entry completely; late calls on the superseded handle stay no-ops.
+      second.clear()
+      expect(readStreamInFlightSource(queryClient, queryHash)).toBeUndefined()
+      first.setSource('late-orphan')
+      expect(readStreamInFlightSource(queryClient, queryHash)).toBeUndefined()
+
+      // QueryCache removal and timer-driven GC expiry both drop lingering in-flight sources and block late re-insertion.
+      const leaked = beginStreamInFlightSource(queryClient, queryHash, 'repo-a')
+      expect(readStreamInFlightSource(queryClient, queryHash)).toBe('repo-a')
+      queryClient.removeQueries({ queryKey, exact: true })
+      expect(readStreamInFlightSource(queryClient, queryHash)).toBeUndefined()
+      leaked.setSource('post-remove-orphan')
+      expect(readStreamInFlightSource(queryClient, queryHash)).toBeUndefined()
+
+      const gcKey = taskStreamKey('host-1', {
+        provider: 'github',
+        query: 'is:issue is:open label:gc',
+        repos: ''
+      })
+      const gcHash = hashKey(gcKey)
+      queryClient.getQueryCache().build(queryClient, { queryKey: gcKey, gcTime: 5_000 })
+      const gcLeaked = beginStreamInFlightSource(queryClient, gcHash, 'repo-a')
+      expect(readStreamInFlightSource(queryClient, gcHash)).toBe('repo-a')
+      await vi.advanceTimersByTimeAsync(5_500)
+      expect(readStreamInFlightSource(queryClient, gcHash)).toBeUndefined()
+      gcLeaked.setSource('post-gc-orphan')
+      expect(readStreamInFlightSource(queryClient, gcHash)).toBeUndefined()
+    } finally {
       queryClient.clear()
     }
   })
