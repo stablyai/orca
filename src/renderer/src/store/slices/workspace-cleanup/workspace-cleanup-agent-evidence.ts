@@ -1,14 +1,18 @@
 import { getStructuredAgentSessionTabsByPaneKey } from '@/components/native-chat/session/status/structured-agent-session-tabs'
 import type { AppState } from '../../types'
 import type { WorkspaceCleanupCandidate } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
-import { remoteRowContextsFor } from '@/runtime/agent-orchestration/remote-row-orchestration'
 import {
-  parseExecutionHostId,
+  canonicalExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
-import { getPtyExecutionHost } from '../../../../../shared/terminal/pty/lifecycle/terminal-execution-host'
+import {
+  activeDispatchesByTab,
+  mergeDispatchOwner,
+  resolveDispatchOwner,
+  type DispatchOwner
+} from './workspace-cleanup-dispatches'
 import { collectLeafIds } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
-import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { makePaneKey, parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import {
   getWorkspaceCleanupCandidateIdentity,
   resolveWorkspaceCleanupRemovalHostId
@@ -25,6 +29,7 @@ import {
   findIndexedWorktreeOwnerForHost
 } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { translate } from '@/i18n/i18n'
+import { collectCleanupOwnerHosts } from './workspace-cleanup-host-local-context'
 import { getWorkspaceCleanupAgentStartedFailure } from './workspace-cleanup-preflight-failures'
 import {
   selectDetectedWorktreesByRepo,
@@ -34,9 +39,10 @@ import {
 export function assertWorkspaceCleanupAgentStopApproved(
   state: AppState,
   candidate: WorkspaceCleanupCandidate,
-  approvedCandidate: WorkspaceCleanupCandidate | undefined
+  approvedCandidate: WorkspaceCleanupCandidate | undefined,
+  scannedHosts?: ReadonlySet<ExecutionHostId>
 ): void {
-  const evidence = getWorkspaceCleanupAgentEvidence(state, [candidate]).get(
+  const evidence = getWorkspaceCleanupAgentEvidence(state, [candidate], scannedHosts).get(
     getWorkspaceCleanupCandidateIdentity(candidate)
   )
   if (evidence?.status === 'unknown') {
@@ -62,48 +68,20 @@ export function assertWorkspaceCleanupAgentStopApproved(
 
 export type WorkspaceCleanupAgentEvidence = {
   status?: 'live' | 'unknown'
+  unresolvedDispatch?: true
   finishedAgentCount: number | null
-}
-
-type DispatchesByTab = Map<string, { key: string; leafId: string }[]>
-type Contexts = AppState['runtimeAgentOrchestrationByPaneKey']
-const dispatchCache = new WeakMap<Contexts, DispatchesByTab>()
-
-function activeDispatchesByTab(contexts: Contexts | undefined): DispatchesByTab | undefined {
-  if (!contexts) {
-    return undefined
-  }
-  const cached = dispatchCache.get(contexts)
-  if (cached) {
-    return cached
-  }
-  const result: DispatchesByTab = new Map()
-  for (const [key, context] of Object.entries(contexts)) {
-    if (context.dispatchStatus !== 'pending' && context.dispatchStatus !== 'dispatched') {
-      continue
-    }
-    const pane = parsePaneKey(key)
-    if (pane) {
-      const list = result.get(pane.tabId) ?? []
-      list.push({ key, leafId: pane.leafId })
-      result.set(pane.tabId, list)
-    }
-  }
-  dispatchCache.set(contexts, result)
-  return result
 }
 
 /** Missing ownership remains a refusal, rather than becoming another host's agent or idle. */
 export function getWorkspaceCleanupAgentEvidence(
   state: AppState,
-  candidates: readonly WorkspaceCleanupCandidate[]
+  candidates: readonly WorkspaceCleanupCandidate[],
+  scannedHosts?: ReadonlySet<ExecutionHostId>
 ): Map<string, WorkspaceCleanupAgentEvidence> {
   const evidence = new Map<string, WorkspaceCleanupAgentEvidence>()
   let hostIndex: ReturnType<typeof buildActivityTabHostIndex> | undefined
   const hosts = () => (hostIndex ??= buildActivityTabHostIndex(state.unifiedTabsByWorktree))
-  const local = activeDispatchesByTab(state.runtimeAgentOrchestrationByPaneKey)
-  const remote = activeDispatchesByTab(remoteRowContextsFor(state))
-  const sources = [local, remote].filter((source) => source?.size)
+  const { byTab: jobsByTab, server } = activeDispatchesByTab(state)
   const representedTabs = state.unifiedTabsByWorktree
     ? getStructuredAgentSessionTabsByPaneKey(state.unifiedTabsByWorktree)
     : undefined
@@ -118,40 +96,6 @@ export function getWorkspaceCleanupAgentEvidence(
   }
   for (const [worktreeId, worktreeCandidates] of candidatesByWorktreeId) {
     const tabs = state.tabsByWorktree[worktreeId] ?? []
-    const panes = new Map<string, ExecutionHostId | undefined>()
-    // A live Dispatch outlasts a dropped status row. A sibling's PTY cannot keep a dead worker live.
-    for (const source of sources) {
-      for (const tab of tabs) {
-        const jobs = source?.get(tab.id)
-        if (!jobs) {
-          continue
-        }
-        const ptys = state.ptyIdsByTabId[tab.id] ?? (tab.ptyId ? [tab.ptyId] : [])
-        const layout = state.terminalLayoutsByTabId?.[tab.id]
-        const leaves = new Set(collectLeafIds(layout?.root))
-        const live = new Set(ptys)
-        const tabHost = hosts().get(worktreeId)?.get(tab.id)
-        for (const { key, leafId } of jobs) {
-          const ptyId =
-            layout?.ptyIdsByLeafId?.[leafId] ??
-            (leaves.size === 1 && ptys.length === 1 ? ptys[0] : undefined)
-          if (!leaves.has(leafId) || !ptyId || !live.has(ptyId)) {
-            continue
-          }
-          const ptyHost = getPtyExecutionHost(ptyId)
-          const hostId =
-            ptyHost === 'foreign' || (tabHost && ptyHost && tabHost !== ptyHost)
-              ? undefined
-              : (tabHost ?? ptyHost ?? undefined)
-          if (
-            !hostId ||
-            (parseExecutionHostId(hostId)?.kind === 'runtime') === (source === remote)
-          ) {
-            panes.set(key, hostId)
-          }
-        }
-      }
-    }
     const rows = buildWorktreeAgentRows({
       tabs,
       representedTabs,
@@ -166,10 +110,57 @@ export function getWorkspaceCleanupAgentEvidence(
     const owners = new Map(
       rows.filter((row) => row.rowSource !== 'subagent').map((row) => [row.paneKey, row])
     )
+    const panes = new Map<string, DispatchOwner>()
+    // A live Dispatch outlasts a dropped status row. A sibling's PTY cannot keep a dead worker live.
+    if (jobsByTab.size) {
+      let ownerHosts: ReadonlySet<ExecutionHostId> | undefined
+      for (const tab of tabs) {
+        const jobs = jobsByTab.get(tab.id)
+        if (!jobs) {
+          continue
+        }
+        const ptys = state.ptyIdsByTabId[tab.id] ?? (tab.ptyId ? [tab.ptyId] : [])
+        const layout = state.terminalLayoutsByTabId?.[tab.id]
+        const leaves = new Set(collectLeafIds(layout?.root))
+        const live = new Set(ptys)
+        const tabHost = hosts().get(worktreeId)?.get(tab.id)
+        for (const { leafId, producer } of jobs) {
+          const ptyId =
+            layout?.ptyIdsByLeafId?.[leafId] ??
+            (leaves.size === 1 && ptys.length === 1 ? ptys[0] : undefined)
+          if (!leaves.has(leafId) || !ptyId || !live.has(ptyId)) {
+            continue
+          }
+          ownerHosts ??= collectCleanupOwnerHosts(state, worktreeId, [
+            ...(scannedHosts ?? []),
+            ...worktreeCandidates
+              .map(resolveWorkspaceCleanupRemovalHostId)
+              .filter((host) => host !== null)
+          ])
+          const key = makePaneKey(tab.id, leafId)
+          const owner = resolveDispatchOwner(
+            state,
+            worktreeId,
+            ownerHosts,
+            tab.id,
+            tabHost,
+            ptyId,
+            producer,
+            server,
+            owners.get(key)?.entry.connectionId
+          )
+          if (owner) {
+            panes.set(key, mergeDispatchOwner(panes.get(key), owner))
+          }
+        }
+      }
+    }
     for (const row of rows) {
-      const dispatched = row.rowSource !== 'subagent' && panes.has(row.paneKey)
-      const isLive =
-        dispatched || row.state === 'working' || row.state === 'blocked' || row.state === 'waiting'
+      const dispatchHost = row.rowSource !== 'subagent' ? panes.get(row.paneKey) : undefined
+      if (dispatchHost) {
+        continue
+      }
+      const isLive = row.state === 'working' || row.state === 'blocked' || row.state === 'waiting'
       if (!isLive && (row.state !== 'done' || row.rowSource === 'subagent')) {
         continue
       }
@@ -192,16 +183,26 @@ export function getWorkspaceCleanupAgentEvidence(
             hosts()
           )
         : undefined
-      recordAgent(hostId ?? (dispatched ? panes.get(row.paneKey) : undefined), isLive)
-      if (dispatched) {
-        panes.delete(row.paneKey)
+      recordAgent(hostId, isLive)
+    }
+    for (const owner of panes.values()) {
+      if (owner instanceof Set) {
+        if (!owner.size) {
+          recordAgent(undefined, true, true)
+        }
+        for (const possible of owner) {
+          recordAgent(possible, true, true)
+        }
+      } else {
+        recordAgent(owner, true)
       }
     }
-    for (const hostId of panes.values()) {
-      recordAgent(hostId, true)
-    }
 
-    function recordAgent(hostId: ExecutionHostId | undefined, isLive: boolean): void {
+    function recordAgent(
+      hostId: ExecutionHostId | undefined,
+      isLive: boolean,
+      unresolvedDispatch = false
+    ): void {
       for (const candidate of worktreeCandidates) {
         const identity = getWorkspaceCleanupCandidateIdentity(candidate)
         const candidateHost = resolveWorkspaceCleanupRemovalHostId(candidate)
@@ -209,6 +210,9 @@ export function getWorkspaceCleanupAgentEvidence(
         if (!hostId || !candidateHost) {
           if (isLive) {
             facts.status = 'unknown'
+            if (unresolvedDispatch) {
+              facts.unresolvedDispatch = true
+            }
           }
           facts.finishedAgentCount = null
         } else {
@@ -221,8 +225,15 @@ export function getWorkspaceCleanupAgentEvidence(
             findIndexedDetectedWorktrees(selectDetectedWorktreesByRepo(state), worktreeId).find(
               (worktree) => isExecutionHostAliasForWorktree(candidateHost, worktree)
             )
-          if (isExecutionHostAliasForWorktree(hostId, owner ?? { hostId: candidateHost })) {
-            if (isLive && facts.status !== 'unknown') {
+          if (
+            isExecutionHostAliasForWorktree(hostId, owner ?? { hostId: candidateHost }) ||
+            canonicalExecutionHostId(hostId) === canonicalExecutionHostId(candidateHost)
+          ) {
+            if (unresolvedDispatch) {
+              facts.status = 'unknown'
+              facts.unresolvedDispatch = true
+              facts.finishedAgentCount = null
+            } else if (isLive && facts.status !== 'unknown') {
               facts.status = 'live'
             } else if (!isLive && facts.finishedAgentCount !== null) {
               facts.finishedAgentCount += 1

@@ -165,6 +165,27 @@ describe('remote-host workspace cleanup invariants', () => {
     expect(() =>
       assertWorkspaceCleanupAgentStopApproved(state, local, { ...local, blockers: ['live-agent'] })
     ).not.toThrow()
+    const remotePty = toRemoteRuntimePtyId('worker', 'env-1')
+    store.setState({
+      ptyIdsByTabId: { [tab.id]: [remotePty] },
+      terminalLayoutsByTabId: {
+        [tab.id]: {
+          ...state.terminalLayoutsByTabId[tab.id],
+          ptyIdsByLeafId: { [leafId]: remotePty }
+        }
+      }
+    })
+    for (const candidate of [local, remote]) {
+      expect(() =>
+        assertWorkspaceCleanupAgentStopApproved(store.getState(), candidate, {
+          ...candidate,
+          blockers: ['live-agent']
+        })
+      ).toThrow()
+    }
+    expect(() =>
+      assertWorkspaceCleanupAgentStopApproved(store.getState(), makeCandidate(SSH), undefined)
+    ).not.toThrow()
     store.setState({ ptyIdsByTabId: { [tab.id]: [] } })
     expect(() =>
       assertWorkspaceCleanupAgentStopApproved(store.getState(), local, undefined)
