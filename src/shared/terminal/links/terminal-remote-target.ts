@@ -10,9 +10,9 @@ const QUOTED_TARGET = String.raw`(["'])[^\s"'\x60/\\@]+${HOST}[^"'\r\n]*\1`
 // Why: like scp, a slash before the colon means a local path.
 const UNQUOTED_TARGET = String.raw`(?<=(?:^|[\s"'\x60()[\]{}<>|,;])[^\s"'\x60()[\]{}<>|,;/\\@]+)${HOST}${TARGET_CHAR}*(?:${SHELL_PROMPT_END}(?<shellPrompt>)|)`
 
-// Why: a rooted folder at the line start is a prompt whatever follows it (`user@host:~/proj main $`, or a two-line prompt).
+// Why: a rooted folder at the line start is a prompt whatever follows it (`user@host:~/proj main $`, or a two-line prompt); a time, symbol or `(venv)` may come first.
 const LINE_START_PROMPT_REGEX = new RegExp(
-  String.raw`^\s*(?:\([^()]*\) )?\[?[^\s"'\x60/\\@[]+${HOST}[~/]`,
+  String.raw`^\s*(?:(?:\([^()]*\)|[^\s\p{L}(]+)\s+)*\[?[^\s"'\x60/\\@[]+${HOST}[~/]`,
   'u'
 )
 
