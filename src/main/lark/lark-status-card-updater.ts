@@ -3,7 +3,12 @@ import type { ConnectorAckReactions } from '../external-conversations/connector-
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
-import { deliverLarkAnswer } from './lark-answer-delivery'
+import {
+  deliverLarkAnswer,
+  deliverLarkAnswerWithMainChatDurability,
+  flushMainChatDelivery,
+  resumeMainChatDeliveryFlush
+} from './lark-answer-delivery'
 import {
   deliverLarkCard,
   resolveLarkDeliveryTarget,
@@ -82,11 +87,13 @@ export async function deliverLarkTurnReply(params: {
   const replyOpts = { replyInThreadDisabled, uuid: answerDeliveryId }
   const updater = (folded = false) =>
     buildLarkStatusCardUpdater(client, stateStore, appId, patchId, claimed, folded)
-  const flushMainChatReplyBinding = async (): Promise<void> => {
-    if (target.isGroup && target.replyMode === 'main_chat') {
-      await stateStore.flush()
-    }
+  const isMainChat = target.isGroup && target.replyMode === 'main_chat'
+  const progressKey = isMainChat && patchId ? `${appId}\0${patchId}` : undefined
+  if (progressKey && (await resumeMainChatDeliveryFlush(stateStore, progressKey))) {
+    return
   }
+  const flushMainChatReplyBinding = () =>
+    isMainChat ? flushMainChatDelivery(stateStore, progressKey) : Promise.resolve()
   if (outcome === 'cancelled' || outcome === 'withdrawn') {
     const settled = resolveLarkSettledTurnFields(fill, claimed)
     const update = updater()
@@ -127,8 +134,19 @@ export async function deliverLarkTurnReply(params: {
   }
   const footerText = resolveLarkAnswerFooter(target.botName, fill, folded)
   const written = { appId, botName: target.botName, requests: params.requests ?? [] }
-  const sentId = await sendOwnLarkAnswer(written, () =>
-    deliverLarkAnswer(client, target, { ...answer, footerText }, { ...replyOpts, ...legacyInPlace })
+  const sentId = await deliverLarkAnswerWithMainChatDurability(
+    stateStore,
+    progressKey,
+    isMainChat,
+    (durabilityOpts) =>
+      sendOwnLarkAnswer(written, () =>
+        deliverLarkAnswer(
+          client,
+          target,
+          { ...answer, footerText },
+          { ...replyOpts, ...legacyInPlace, ...durabilityOpts }
+        )
+      )
   )
   recordLarkSentReply(sentId, answer.plain)
   await flushMainChatReplyBinding()
