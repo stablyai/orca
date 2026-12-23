@@ -75,6 +75,7 @@ export function useNativeChatForkWindowState(
         )?.id ?? null)
       : null
   const { agents, chatAgents, cliAgents, detecting } = useNativeChatForkAgents(
+    hostPick,
     pickedExisting ?? (hostPick === sourceHostId ? source.worktreeId : null),
     source.agent
   )

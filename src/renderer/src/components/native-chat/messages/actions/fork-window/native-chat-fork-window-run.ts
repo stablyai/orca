@@ -16,6 +16,7 @@ import type {
 } from './native-chat-fork-window-choices'
 import type { NativeChatForkWindowSource } from './native-chat-fork-window-source'
 import { runNativeChatHostFork } from './native-chat-host-fork'
+import type { NativeChatForkOutcome } from '../native-chat-fork-launch'
 import { nativeChatForkRecapPrompt, runNativeChatRecapFork } from './native-chat-recap-fork'
 
 /** What the Fork window was confirmed with. */
@@ -37,7 +38,8 @@ export type NativeChatForkWindowSelection = {
   chatName: string
 }
 
-/** The exact copy on the chat's own host: the paths the fork menu always took. */
+/** The exact copy on the chat's own host: the paths the fork menu always took. A request that was
+ *  refused or failed keeps the window open, its choices kept for another try. */
 async function runSameHostFork(
   source: NativeChatForkWindowSource,
   selection: NativeChatForkWindowSelection
@@ -45,9 +47,9 @@ async function runSameHostFork(
   const { throughItemId, draft, workspace, chatName } = selection
   const report = { target: source.target, sessionId: source.sessionId, label: source.label }
   const subagent = selection.runAs === 'subagent'
+  const started = (outcome: NativeChatForkOutcome | undefined) => outcome?.started === true
   if (workspace.kind === 'this') {
-    void source.request(throughItemId, undefined, undefined, draft, chatName)
-    return true
+    return started(await source.request(throughItemId, undefined, undefined, draft, chatName))
   }
   if (workspace.kind === 'new-worktree') {
     return runNativeChatWorktreeFork({
@@ -70,12 +72,17 @@ async function runSameHostFork(
     if (question === null) {
       return false
     }
-    void source.request(throughItemId, { question }, destination, undefined, chatName)
-    return true
+    return started(
+      await source.request(throughItemId, { question }, destination, undefined, chatName)
+    )
   }
-  activateAndRevealWorktree(workspace.worktreeId, { sidebarRevealBehavior: 'auto' })
-  void source.request(throughItemId, undefined, destination, draft, chatName)
-  return true
+  const opened = started(
+    await source.request(throughItemId, undefined, destination, draft, chatName)
+  )
+  if (opened) {
+    activateAndRevealWorktree(workspace.worktreeId, { sidebarRevealBehavior: 'auto' })
+  }
+  return opened
 }
 
 /** The workspace a relayed copy or a recap opens in; a new worktree is created for it here. */

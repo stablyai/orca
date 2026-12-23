@@ -73,6 +73,8 @@ export type NativeChatSideQuestionDelivery = 'sent' | 'failed' | 'unconfirmed'
 
 /** The chat a fork opened (or may have opened), and, for a side question, whether it went out. */
 export type NativeChatForkOutcome = {
+  /** The copy started, or may have; absent when it failed, so the Fork window keeps its choices. */
+  started?: true
   chat?: { sessionId: string; executionHostId: ExecutionHostId }
   question?: NativeChatSideQuestionDelivery
 }
@@ -117,18 +119,24 @@ export async function launchNativeChatFork(
   }
   if (delivery === 'unconfirmed') {
     reportSideQuestion(request.agent, delivery)
-    return { chat, question: delivery }
+    return { started: true, chat, question: delivery }
   }
   if (failure && !(failure.error instanceof StructuredAgentSessionCreateAbandonedError)) {
     const unconfirmed = launch.isVisibilityUnknown()
     reportNativeChatForkFailure(request.agent, failure.error, unconfirmed)
-    return { ...(unconfirmed ? { chat } : {}), ...(delivery ? { question: delivery } : {}) }
+    return {
+      ...(unconfirmed ? { started: true, chat } : {}),
+      ...(delivery ? { question: delivery } : {})
+    }
   }
   // The fork may have said so too, but it stays in the background.
   if (delivery === 'failed') {
     reportSideQuestion(request.agent, delivery)
   }
-  return { ...(failure ? {} : { chat }), ...(delivery ? { question: delivery } : {}) }
+  return {
+    ...(failure ? {} : { started: true, chat }),
+    ...(delivery ? { question: delivery } : {})
+  }
 }
 
 function forkChat(launch: ReturnType<typeof startStructuredAgentLaunch>) {

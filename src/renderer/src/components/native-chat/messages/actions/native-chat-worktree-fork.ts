@@ -11,6 +11,7 @@ import {
   forkDisplayName,
   forkWorkspaceName
 } from '@/lib/workspace/creation/fork-worktree'
+import { WORKSPACE_NAME_MAX_LENGTH } from '../../../../../../shared/workspace/naming/workspace-name'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import type { NativeChatForkRowAction } from './use-native-chat-fork'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -88,12 +89,17 @@ export function nativeChatWorktreeForkPlan(
     ])
   )
   const base = forkWorkspaceName(sourceTitle)
+  // Within the slug limit, so the window's re-slugified name keeps its number and planned title.
+  const candidate = (index: number): string =>
+    index === 1
+      ? base
+      : `${base.slice(0, WORKSPACE_NAME_MAX_LENGTH - `-${index}`.length).replace(/[-._]+$/, '')}-${index}`
   let index = 1
-  while (taken.has(index === 1 ? base : `${base}-${index}`)) {
+  while (taken.has(candidate(index))) {
     index += 1
   }
   return {
-    name: index === 1 ? base : `${base}-${index}`,
+    name: candidate(index),
     displayName:
       index === 1
         ? forkDisplayName(sourceTitle)

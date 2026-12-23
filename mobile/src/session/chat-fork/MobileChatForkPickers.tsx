@@ -79,6 +79,7 @@ export function MobileChatForkPickers(props: {
   selection: ChatForkSelection
   onPick: (picks: ChatForkPicks) => void
   onClose: () => void
+  onAfterClose: () => void
 }): React.JSX.Element {
   const t = useMobileTranslation()
   const { selection, view } = props
@@ -146,6 +147,7 @@ export function MobileChatForkPickers(props: {
         selected={selection.hostId}
         onSelect={(hostId) => props.onPick({ hostId })}
         onClose={props.onClose}
+        onAfterClose={props.onAfterClose}
       />
       <PickerModal
         visible={view === 'workspace'}
@@ -155,6 +157,7 @@ export function MobileChatForkPickers(props: {
         searchable
         onSelect={(value) => props.onPick({ workspace: workspaceFromValue(value, props) })}
         onClose={props.onClose}
+        onAfterClose={props.onAfterClose}
       />
       <PickerModal
         visible={view === 'agent'}
@@ -168,6 +171,7 @@ export function MobileChatForkPickers(props: {
           }
         }}
         onClose={props.onClose}
+        onAfterClose={props.onAfterClose}
       />
       <PickerModal
         visible={view === 'runAs'}
@@ -176,6 +180,7 @@ export function MobileChatForkPickers(props: {
         selected={selection.runAs}
         onSelect={(runAs) => props.onPick({ runAs })}
         onClose={props.onClose}
+        onAfterClose={props.onAfterClose}
       />
       <PickerModal
         visible={view === 'openAs'}
@@ -189,6 +194,7 @@ export function MobileChatForkPickers(props: {
           }
         }}
         onClose={props.onClose}
+        onAfterClose={props.onAfterClose}
       />
       <PickerModal
         visible={view === 'context'}
@@ -197,6 +203,7 @@ export function MobileChatForkPickers(props: {
         selected={selection.recapScope}
         onSelect={(recapScope) => props.onPick({ recapScope })}
         onClose={props.onClose}
+        onAfterClose={props.onAfterClose}
       />
     </>
   )

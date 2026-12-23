@@ -19,6 +19,8 @@ import {
   type ExecutionHostId
 } from '../../../../../../../shared/execution-host/execution-host'
 import type { Worktree } from '../../../../../../../shared/worktree/types'
+import type { FolderWorkspace } from '../../../../../../../shared/folder-workspaces/folder-workspace-types'
+import { getFolderWorkspaceWorktree } from '../../../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import type { NativeChatForkHostInput } from './native-chat-fork-window-choices'
 
 /** This computer and every paired host, with what each advertises while it is connected. */
@@ -68,9 +70,10 @@ export function useNativeChatForkHosts(): NativeChatForkHostInput[] {
   }, [advertised, environments, local, t])
 }
 
-/** The worktrees whose owner is `hostId`, by name, leaving out the chat's own. */
+/** The worktrees and folder workspaces whose owner is `hostId`, by name, leaving out the chat's own. */
 function worktreesOnHost(
   worktreesByRepo: Readonly<Record<string, readonly Worktree[]>>,
+  folderWorkspaces: readonly FolderWorkspace[],
   repos: readonly { id: string }[],
   hostId: ExecutionHostId,
   source: { hostId: ExecutionHostId; worktreeId: string }
@@ -80,33 +83,35 @@ function worktreesOnHost(
   const ownerOf = (worktree: Worktree): ExecutionHostId =>
     parseExecutionHostId(worktree.hostId)?.id ??
     getResourceExecutionHostIdForWorktree(state, worktree.id)
-  return Object.values(worktreesByRepo)
-    .flat()
+  const listed = [
+    ...Object.values(worktreesByRepo)
+      .flat()
+      .filter((worktree) => repos.some((repo) => repo.id === worktree.repoId)),
+    ...folderWorkspaces.map((workspace) => getFolderWorkspaceWorktree(workspace))
+  ]
+  return listed
     .filter((worktree) => {
       const owner = ownerOf(worktree)
-      return (
-        owner === hostId &&
-        !(owner === source.hostId && worktree.id === source.worktreeId) &&
-        repos.some((repo) => repo.id === worktree.repoId)
-      )
+      return owner === hostId && !(owner === source.hostId && worktree.id === source.worktreeId)
     })
     .sort((left, right) => left.displayName.localeCompare(right.displayName))
 }
 
-/** The worktrees that run on `hostId`, by name, leaving out the chat's own. */
+/** The workspaces that run on `hostId`, by name, leaving out the chat's own. */
 export function useNativeChatForkHostWorktrees(
   hostId: ExecutionHostId,
   sourceHostId: ExecutionHostId,
   sourceWorktreeId: string
 ): Worktree[] {
   const worktreesByRepo = useAppStoreKey('worktreesByRepo')
+  const folderWorkspaces = useAppStoreKey('folderWorkspaces')
   const repos = useAppStoreKey('repos')
   return useMemo(
     () =>
-      worktreesOnHost(worktreesByRepo, repos, hostId, {
+      worktreesOnHost(worktreesByRepo, folderWorkspaces, repos, hostId, {
         hostId: sourceHostId,
         worktreeId: sourceWorktreeId
       }),
-    [hostId, repos, sourceHostId, sourceWorktreeId, worktreesByRepo]
+    [folderWorkspaces, hostId, repos, sourceHostId, sourceWorktreeId, worktreesByRepo]
   )
 }

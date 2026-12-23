@@ -126,10 +126,11 @@ export async function launchNativeChatTerminalFork(input: {
       ...(input.draft ? { draft: input.draft } : {}),
       ...(input.name ? { name: input.name } : {})
     })
+    return { started: true }
   } catch (error) {
     failure(error)
+    return {}
   }
-  return {}
 }
 
 /** Resumes a copied Claude conversation, already placed on `executionHostId`, in a new terminal tab;

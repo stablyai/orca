@@ -266,18 +266,20 @@ export async function launchAgentSessionContinuation({
   return true
 }
 
-/** A terminal tab this window opened takes the name; a chat saves it as its own name once created. */
+/** A terminal tab this window or its host opened takes the name; a chat saves it as its own name once created. */
 function nameContinuation(
   result: NonNullable<LaunchAgentInNewTabResult>,
   name: string,
   executionHostId: string | undefined
 ): void {
+  const nameTab = (tabId: string | undefined) =>
+    tabId && useAppStore.getState().setTabCustomTitle(tabId, name, { recordInteraction: false })
   if (result.surface.kind === 'local-terminal') {
-    useAppStore
-      .getState()
-      .setTabCustomTitle(result.surface.tabId, name, { recordInteraction: false })
+    nameTab(result.surface.tabId)
     return
   }
+  // A host-run terminal is named once its tab exists, through the host; a failed launch reported itself.
+  void result.terminalCompletion?.then((completion) => nameTab(completion.tabId)).catch(() => {})
   void result.structuredSettlement?.then((settled) => {
     if (settled.kind === 'structured' && executionHostId) {
       void nameForkedStructuredChat(executionHostId, settled.sessionId, name)
