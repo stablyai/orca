@@ -164,12 +164,15 @@ export async function getCompanionFileDiff(args: {
         : stat.isFile()
           ? await readUntrackedTextPreview(fileReal, MAX_DIFF_PREVIEW_BYTES, truncated, stat)
           : null
-      if (text === null) {
+      if (!text) {
         return { diff: '' }
       }
       const suffix = truncated ? '\n... (file preview truncated)' : ''
       // As in Git, a final newline ends the last line; it must not render as one more empty row.
-      const lines = (text ? text.replace(/\n$/, '').split('\n') : []).map((line) => `+${line}`)
+      const lines = text
+        .replace(/\n$/, '')
+        .split('\n')
+        .map((line) => `+${line}`)
       return { diff: `--- /dev/null\n+++ b/${normalizedRel}\n${lines.join('\n')}${suffix}` }
     }
 
