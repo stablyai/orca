@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   detectConflictOperation,
+  isSequencerStepUnapplied,
   pathExists,
   readOperationInProgress
 } from '../../source-control/mutations/git-conflict-operation'
@@ -63,20 +64,26 @@ async function commitActionDiffRefs(
 // git commit's status trailer for an empty commit; Orca pins Git output to English.
 const NOTHING_TO_COMMIT = /^(?:nothing (?:added )?to commit|no changes added to commit)\b/m
 
+// `git ls-files -u` records contain `<mode> <oid> <stage>\t`; unanchored matching ignores WSL login-shell noise even without a trailing newline.
+const UNMERGED_STAGE_RECORD = /[0-7]{6} [0-9a-f]{40,64} [1-3]\t/
+
 async function hasUnmergedEntries(
   execution: ReturnType<typeof gitOptionsForWorktree>
 ): Promise<boolean> {
   let found = false
-  await gitStreamStdout(['ls-files', '-u'], {
+  let tail = ''
+  await gitStreamStdout(['ls-files', '-u', '--', ':/'], {
     cwd: execution.cwd,
     ...(execution.wslDistro ? { wslDistro: execution.wslDistro } : {}),
     ...(execution.signal ? { signal: execution.signal } : {}),
     ...(execution.admissionTier ? { admissionTier: execution.admissionTier } : {}),
     onStdout: (chunk) => {
-      if (chunk.trim().length > 0) {
+      const window = tail + chunk
+      if (UNMERGED_STAGE_RECORD.test(window)) {
         found = true
         return true
       }
+      tail = window.length > 80 ? window.slice(-80) : window
       return undefined
     }
   })
@@ -256,6 +263,14 @@ export async function recoverSequencer(
     )
     if (inProgress !== operation) {
       throw new Error(`There is no ${operation} in progress. Refresh Source Control and try again.`)
+    }
+    if (
+      action === 'continue' &&
+      (await isSequencerStepUnapplied(worktreePath, operation, options))
+    ) {
+      throw new Error(
+        `Git stopped this ${operation} before applying its next step (for example, local changes were in the way), so continuing would skip it. Abort, or finish it in a terminal.`
+      )
     }
     if (action === 'abort') {
       await assertOperationRunIdentity(

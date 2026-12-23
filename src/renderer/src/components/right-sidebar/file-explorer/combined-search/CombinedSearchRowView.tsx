@@ -19,6 +19,7 @@ import { isFileExplorerSecondaryClick } from '../selection/file-explorer-selecti
 import type { TreeNode } from '../tree/file-explorer-types'
 import type { NameMatchRowActions } from './use-name-match-row-actions'
 import type { NameMatch } from './name-match-results'
+import { HighlightedName } from './HighlightedName'
 import { formatFileOptionAriaLabel } from './combined-search-announcement'
 import {
   formatScopeHeadingPath,
@@ -68,26 +69,6 @@ function CopyPathMenu({
       </ContextMenuContent>
     </ContextMenu>
   )
-}
-
-function HighlightedName({ match }: { match: NameMatch }): React.JSX.Element {
-  const parts: React.ReactNode[] = []
-  let cursor = 0
-  for (const [start, end] of match.ranges) {
-    if (start > cursor) {
-      parts.push(match.name.slice(cursor, start))
-    }
-    parts.push(
-      <mark key={start} className="rounded-[2px] bg-annotation-highlight/30 px-0 text-foreground">
-        {match.name.slice(start, end)}
-      </mark>
-    )
-    cursor = end
-  }
-  if (cursor < match.name.length) {
-    parts.push(match.name.slice(cursor))
-  }
-  return <>{parts}</>
 }
 
 export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
@@ -182,7 +163,7 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
               row.match.ignored ? 'pr-0.5 italic text-muted-foreground' : 'text-foreground'
             )}
           >
-            <HighlightedName match={row.match} />
+            <HighlightedName name={row.match.name} query={query} />
           </span>
           {row.match.dir ? (
             <span className="min-w-0 flex-1 basis-0 truncate text-2xs text-muted-foreground">

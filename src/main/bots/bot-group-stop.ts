@@ -5,8 +5,7 @@ import { mintAgentSessionOperationId } from '../runtime/orchestration/mailbox/st
 import { requireStructuredHost } from './bot-chat-session'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { BotFailureError } from '../../shared/bots/bot-failure-copy'
-import { recordTurnError } from './bot-group-delivery'
-import { stoppedGroupQueuedMessage } from './bot-group-stopped-turn'
+import { recordTurnError, stoppedGroupQueuedMessage } from './bot-group-stopped-turn'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 
 /** The cutoff and the cancels are one room operation, so a send at the new revision cannot start
@@ -97,12 +96,16 @@ async function returnStoppedQueuedCards(
         card.state === 'waiting'
           ? stoppedGroupQueuedMessage(groups, sessionId, card.messageId)
           : undefined
-      return message ? [{ message, operationId: card.messageId }] : []
+      return message ? [{ message, operationId: card.messageId, command: card.body.command }] : []
     })
     if (stopped.length === 0) {
       continue
     }
-    await journal.queuedMessages.returnStopped(stopped.map(({ operationId }) => operationId))
+    const { posts = [], commands = [] } = Object.groupBy(stopped, ({ command }) =>
+      command ? 'commands' : 'posts'
+    )
+    await journal.queuedMessages.returnStopped(posts.map(({ operationId }) => operationId))
+    await journal.queuedMessages.withdraw(commands.map(({ operationId }) => operationId))
     for (const { message, operationId } of stopped) {
       recordTurnError(groups, message.id, operationId, new BotFailureError('groupTurnInactive'))
     }

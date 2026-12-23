@@ -606,6 +606,7 @@ function createTabApplicationStubRefs(client: RpcClient, initialMarker?: Applied
     terminalRowHandlesRef: { current: new Map() },
     activeSessionTabIdRef: { current: null },
     selectedSessionTabIdRef: { current: null },
+    tabSwitchSeqRef: { current: 0 },
     markdownDocsRef: { current: new Map() },
     terminalDiagnosticsRef: { current: { tabsApplied: () => {} } },
     activeHandleRef: { current: null },
