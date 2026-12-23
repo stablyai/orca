@@ -50,7 +50,7 @@ export async function reviewTerminalAwaitsAnswer(
   try {
     const response = await reviewTerminalAwaitsAnswerRead.request(
       client,
-      { terminal },
+      { terminal, retryForegroundWrappers: false },
       { timeoutMs: AWAITS_ANSWER_TIMEOUT_MS, budgetSpansConnect: true }
     )
     const read = reviewTerminalAwaitsAnswerRead.interpret(response)
