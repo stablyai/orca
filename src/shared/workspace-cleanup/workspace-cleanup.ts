@@ -1,5 +1,3 @@
-// Type-only, so the cycle back through workspace-cleanup-filter-model erases at build.
-import type { WorkspaceCleanupBrowseState } from './workspace-cleanup-browse-state'
 import type { ExecutionHostId } from '../execution-host/execution-host'
 import type { HostedReviewProvider } from '../source-control/hosted-review/hosted-review-contracts'
 import { getWorkspaceCleanupCandidateHostId } from './workspace-cleanup-host-identity'
@@ -30,6 +28,8 @@ export type WorkspaceCleanupMergeEvidence = {
     number: number
     provider: Exclude<HostedReviewProvider, 'unsupported'>
     containsHead: boolean
+    /** Exact commit OID verified against the merged review when `containsHead` is true. */
+    headOid?: string
   }
   /** Closed (unmerged) review for the branch; used for dedicated bot cleanup when HEAD is pushed. */
   closedReview?: {
@@ -51,6 +51,7 @@ export type WorkspaceCleanupInactivityInput = {
 
 export type WorkspaceCleanupBlocker =
   | 'main-worktree'
+  | 'locked-by-git'
   | 'folder-repo'
   | 'pinned'
   | 'active-workspace'
@@ -64,6 +65,8 @@ export type WorkspaceCleanupBlocker =
   | 'bot-storage-unverified'
   | 'open-pr'
   | 'ssh-disconnected'
+  /** A refused repo's last-known row: its distro is stopped, so its Git state is unverified (E9). */
+  | 'wsl-stopped'
   | 'git-status-error'
   | 'dirty-files'
   | 'ignored-files'
@@ -82,8 +85,6 @@ export type WorkspaceCleanupDismissal = {
 
 export type WorkspaceCleanupUIState = {
   dismissals: Record<string, WorkspaceCleanupDismissal>
-  // Optional for older hosts that publish dismissals only.
-  browse?: WorkspaceCleanupBrowseState
 }
 
 export type WorkspaceCleanupCandidate = {
@@ -120,6 +121,8 @@ export type WorkspaceCleanupCandidate = {
     merge?: WorkspaceCleanupMergeEvidence
     /** Absent from older hosts, which never checked ignored files. */
     atRiskLocalFiles?: WorktreeAtRiskLocalFiles | null
+    /** Verified absent unlocked prunable checkout directory on the owning host; absent from older hosts. */
+    missingCheckout?: boolean
   }
   fingerprint: string
 }
@@ -130,6 +133,8 @@ export type WorkspaceCleanupScanArgs = {
   worktreeIds?: string[]
   skipGitWorktreeIds?: string[]
   scanId?: string
+  /** Only sequential target batches from one scan share a verified catalog. */
+  catalogPassId?: string
   // Old clients retain suggestion-only broad scans; full-list clients explicitly opt into every row.
   includeAllWorkspaces?: boolean
   /** Re-stat activity for targeted rows; removal preflight needs fresh, batched evidence scans do not. */
@@ -143,6 +148,7 @@ export type WorkspaceCleanupSnapshotPruneBatchArgs = {
 }
 
 export type WorkspaceCleanupSnapshotPruneRecordArgs = WorkspaceCleanupSnapshotPruneBatchArgs & {
+  pairing?: { environmentId: string; revision: number }
   worktreeId: string
   executionHostId?: ExecutionHostId
 }
@@ -186,16 +192,19 @@ export type WorkspaceCleanupDismissArgs = {
 
 const WORKSPACE_CLEANUP_QUEUE_BLOCKERS: ReadonlySet<WorkspaceCleanupBlocker> = new Set([
   'main-worktree',
+  'locked-by-git',
   'folder-repo',
-  'ssh-disconnected'
+  'ssh-disconnected',
+  'wsl-stopped'
 ])
 
 export const WORKSPACE_CLEANUP_FORCE_REMOVE_BLOCKERS: ReadonlySet<WorkspaceCleanupBlocker> =
   new Set(['dirty-files', 'unpushed-commits', 'unknown-base'])
 
 // Active deletion uses sidebar-style focus handoff; live agents require stop confirmation at deletion, so neither blocks bulk selection (STA-4686).
+// Bot-held rows stay individually removable, but bulk "Select all" never sweeps active, shared, or unverified bot workspaces.
 export const WORKSPACE_CLEANUP_BULK_SELECT_EXCLUSIONS: ReadonlySet<WorkspaceCleanupBlocker> =
-  new Set(['dismissed'])
+  new Set(['dismissed', 'bot-work-active', 'bot-workspace-shared', 'bot-storage-unverified'])
 
 export function canQueueWorkspaceCleanupCandidate(
   candidate: Pick<WorkspaceCleanupCandidate, 'blockers'>
@@ -218,7 +227,9 @@ export function needsWorkspaceCleanupRemovalApproval(
   candidate: Pick<WorkspaceCleanupCandidate, 'blockers' | 'git'>
 ): boolean {
   return (
-    shouldForceWorkspaceCleanupRemoval(candidate) || candidate.blockers.includes('ignored-files')
+    shouldForceWorkspaceCleanupRemoval(candidate) ||
+    candidate.blockers.includes('ignored-files') ||
+    candidate.blockers.includes('dirty-editor-buffer')
   )
 }
 
@@ -269,12 +280,15 @@ export function isWorkspaceCleanupHeadLanded(
   )
 }
 
-/** A workspace a worker start created, whose worker was released, and whose work already landed. */
+/** A workspace a worker start created, whose worker was released, and whose commits already landed or live on a remote. */
 export function getWorkspaceCleanupOrchestrationWorkerReasons(
   releasedWorker: boolean,
-  merge: WorkspaceCleanupMergeEvidence | undefined
+  merge: WorkspaceCleanupMergeEvidence | undefined,
+  headOnRemote = false
 ): WorkspaceCleanupReason[] {
-  return releasedWorker && isWorkspaceCleanupHeadLanded(merge) ? ['orchestration-worker'] : []
+  return releasedWorker && (isWorkspaceCleanupHeadLanded(merge) || headOnRemote)
+    ? ['orchestration-worker']
+    : []
 }
 
 export function getWorkspaceCleanupMergeReasons(

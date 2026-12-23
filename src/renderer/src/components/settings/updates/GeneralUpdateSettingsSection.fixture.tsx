@@ -1,6 +1,12 @@
 import { defineFixture, type ComponentFixture } from '../../../component-fixtures/component-fixture'
 import { updaterCodedMessage } from '../../../../../shared/updater/updater-failure-copy'
 import type { RemoteServerUpdateEntry } from '../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
+import {
+  ORCAD_UPDATE_CHATS_RUNNING_CODE,
+  ORCAD_UPDATE_LEGACY_CHATS_CODE,
+  orcadUpdateConsent
+} from '../../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import { managedServerOutcomeLabel } from '../runtime-environments/managed-servers/managed-server-copy'
 import { useAppStore } from '@/store'
 import {
   CARD_340_FRAME,
@@ -264,6 +270,31 @@ export const serversFailed = serversIn(
   false
 )
 export const serversFailedNarrow = narrow(serversFailed)
+function chatHold(legacy: boolean): ComponentFixture {
+  const version = '1.4.270-reboot.abcdef123456'
+  return serversIn(
+    new Map([
+      [
+        'env-1',
+        server('env-1', 'build-box', 'available', version, {
+          managedOverSsh: true,
+          targetVersion: NEXT,
+          updateAnyway: legacy ? orcadUpdateConsent(version, 'legacy-chats') : undefined,
+          error: managedServerOutcomeLabel({
+            outcome: 'deferred',
+            code: legacy ? ORCAD_UPDATE_LEGACY_CHATS_CODE : ORCAD_UPDATE_CHATS_RUNNING_CODE,
+            firstBlockingChatTitle: legacy ? undefined : 'Review the release checklist'
+          })
+        })
+      ]
+    ]),
+    false
+  )
+}
+export const chatDeferred = chatHold(false)
+export const chatDeferredNarrow = narrow(chatDeferred)
+export const legacyChatHandoff = chatHold(true)
+export const legacyChatHandoffNarrow = narrow(legacyChatHandoff)
 export const serversDone = serversIn(
   new Map(
     [...UPDATING_SERVERS.values()].map((entry) => [
@@ -365,35 +396,15 @@ export const serversSamePrefixNarrow = narrow(
   )
 )
 
-/** What the chosen update mode does, opened by keyboard focus on the selected mode. */
-export const automaticUpdatesTooltip = about(
-  { state: 'not-available' },
-  {
-    interact: async (frame) => {
-      // A Tab press first, as a keyboard user would: the tooltip only opens for keyboard focus.
-      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }))
-      const mode = frame.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')
-      mode?.focus()
-      // A headless page without window focus moves focus silently; announce it as the browser would.
-      mode?.dispatchEvent(new FocusEvent('focusin', { bubbles: true }))
-      await wait(700)
-    }
-  }
-)
-export const automaticUpdatesTooltipNarrow = narrow(automaticUpdatesTooltip)
+async function openManualHelp(frame: HTMLElement): Promise<void> {
+  expand(frame, 'Servers')
+  await nextFrame()
+  frame.querySelector<HTMLButtonElement>('button[aria-label="About manual update"]')?.click()
+  await nextFrame()
+}
 
-/** A manual server's install procedure opens from its status. */
-export const serversManualHelp = about(
-  { state: 'not-available' },
-  {
-    interact: async (frame) => {
-      expand(frame, 'Servers')
-      await nextFrame()
-      clickButton(frame, 'Manual update')
-      await nextFrame()
-    }
-  }
-)
+/** A manual server's install procedure opens from the (?) beside its status. */
+export const serversManualHelp = about({ state: 'not-available' }, { interact: openManualHelp })
 export const serversManualHelpNarrow = narrow(serversManualHelp)
 
 /** A browser helper blocks the install; About names its process inline. */

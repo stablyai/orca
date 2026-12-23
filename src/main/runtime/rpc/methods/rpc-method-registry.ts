@@ -34,6 +34,7 @@ import { AI_VAULT_METHODS } from './history/ai-vault'
 import { MANAGED_RUNTIME_INSTALL_METHODS } from './host-management/managed-runtime-install'
 import { AGENT_CLI_UPDATE_METHODS } from './host-management/agent-cli-update'
 import { SSH_METHODS } from './ssh/ssh'
+import { PLUGIN_LIST_METHODS } from './plugins/plugin-list-rpc'
 import { PLUGIN_METHODS } from './plugins/plugins'
 import { PLUGIN_VIEW_METHODS } from './plugins/plugin-view'
 import { PLUGIN_DEV_EMIT_METHODS } from './plugins/plugin-dev-emit'
@@ -44,6 +45,7 @@ import { PREFLIGHT_METHODS } from './preflight/preflight'
 import { WORKSPACE_PORT_METHODS } from './workspace-ports/workspace-ports'
 import { NETWORK_PORT_FORWARD_METHODS } from './workspace-ports/network-port-forward'
 import { RECIPE_VM_WAKE_METHODS } from './host-management/recipe-vm-wake'
+import { WSL_HOST_RECONNECT_METHODS } from './host-management/wsl-host-reconnect'
 import { ENVIRONMENT_DOCTOR_METHODS } from './host-management/environment-doctor'
 import { PAIRING_METHODS } from './pairing/pairing'
 import { MOBILE_RELAY_HOSTS_METHODS } from './pairing/mobile-relay-hosts'
@@ -71,9 +73,11 @@ import { GITHUB_METHODS } from './source-control/github/github'
 import { ORCAD_MIGRATION_METHODS } from './orcad/orcad-migration'
 import { WORKSPACE_CLEANUP_RUNNER_METHODS } from './workspaces/workspace-cleanup-runner-methods'
 import { WORKSPACE_CLEANUP_SCAN_METHODS } from './workspaces/workspace-cleanup-scan-method'
+import { WORKSPACE_SPACE_METHODS } from './workspaces/workspace-space-methods'
 import { WORKTREE_ARCHIVE_METHODS } from './workspaces/worktree-archive-methods'
 import { AGENT_CONVERSATION_METHODS } from './agent-conversations/agent-conversation-methods'
 import { NOTIFICATION_METHODS } from './notifications/notifications'
+import { SESSION_TAB_OPEN_FILE_METHOD } from './session-tabs/session-tab-open-file-method'
 import { FILE_METHODS } from './files/files'
 import { GIT_METHODS } from './source-control/git/git'
 import { CLIPBOARD_METHODS } from './clipboard/clipboard'
@@ -90,6 +94,7 @@ import { STRUCTURED_AGENT_SESSION_METHODS } from './structured-sessions/structur
 import { AGENT_ACTIVITY_METHODS } from './workspaces/agent-activity-methods'
 import { TERMINAL_DAEMON_METHODS } from './terminal/terminal-daemon'
 import { CLIENT_UI_METHODS } from './client-state/client-ui'
+import { WINDOW_OWNERSHIP_METHODS } from './window-ownership/window-ownership'
 import { AGENT_LAUNCH_METHODS } from './agent-launch/agent-launch'
 import { NATIVE_CHAT_METHODS } from './native-chat/native-chat'
 
@@ -111,6 +116,7 @@ const CORE_RPC_METHODS = [
   ...ORCAD_MIGRATION_METHODS,
   ...WORKSPACE_CLEANUP_RUNNER_METHODS,
   ...WORKSPACE_CLEANUP_SCAN_METHODS,
+  ...WORKSPACE_SPACE_METHODS,
   ...WORKTREE_ARCHIVE_METHODS,
   ...AGENT_CONVERSATION_METHODS,
   ...ORCAD_TERMINAL_CENSUS_METHODS,
@@ -150,6 +156,7 @@ const SERVICE_RPC_METHODS = [
   ...DIAGNOSTICS_METHODS,
   ...MANAGED_SERVER_METHODS,
   ...SSH_METHODS,
+  ...PLUGIN_LIST_METHODS,
   ...PLUGIN_METHODS,
   ...PLUGIN_VIEW_METHODS,
   ...PLUGIN_DEV_EMIT_METHODS,
@@ -160,6 +167,7 @@ const SERVICE_RPC_METHODS = [
   ...WORKSPACE_PORT_METHODS,
   ...NETWORK_PORT_FORWARD_METHODS,
   ...RECIPE_VM_WAKE_METHODS,
+  ...WSL_HOST_RECONNECT_METHODS,
   ...ENVIRONMENT_DOCTOR_METHODS,
   ...PAIRING_METHODS,
   ...MOBILE_RELAY_HOSTS_METHODS,
@@ -181,6 +189,7 @@ const SERVICE_RPC_METHODS = [
   ...ANTIGRAVITY_ACCOUNT_METHODS,
   ...ORCA_ACCOUNT_METHODS,
   ...USAGE_CREDENTIAL_METHODS,
+  SESSION_TAB_OPEN_FILE_METHOD,
   ...GITHUB_METHODS,
   ...NOTIFICATION_METHODS,
   ...FILE_METHODS,
@@ -190,6 +199,7 @@ const SERVICE_RPC_METHODS = [
   ...TERMINAL_METHODS,
   ...TERMINAL_DAEMON_METHODS,
   ...CLIENT_UI_METHODS,
+  ...WINDOW_OWNERSHIP_METHODS,
   ...NATIVE_CHAT_METHODS
 ] as const
 

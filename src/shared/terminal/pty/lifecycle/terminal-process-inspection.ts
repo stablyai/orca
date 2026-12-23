@@ -29,6 +29,7 @@ export type ClientOnlyUnverifiableInspection = {
   ptyIncarnationId?: never
   foregroundExitWatched?: never
   idleShellProven?: never
+  foregroundCommandLines?: never
 }
 
 /** Compatibility-shaped host/local inspection returned by the inspect RPC. */
@@ -46,6 +47,8 @@ export type HostProcessInspection = {
   foregroundExitWatched?: true
   /** The host proved the shell alone in front with nothing running; absent means it could not (older hosts too). */
   idleShellProven?: true
+  /** Observed argv strings of live foreground process(es) when the host read them; absent on older hosts or when unreadable. */
+  foregroundCommandLines?: readonly string[]
   verdict?: never
   reason?: never
 }

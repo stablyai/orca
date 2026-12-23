@@ -24,6 +24,7 @@ import { settleOrcadDecommissionStop } from '../lifecycle/orcad-decommission-sto
 import type { OrcadSlotOptions } from '../activation/orcad-recovery-slot'
 import type { OrcadDecommissionResult } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-decommission'
 import {
+  describeOrcadLiveWork,
   ORCAD_UPDATE_ADMISSION_FENCE_MS,
   type OrcadTerminalCensus
 } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
@@ -57,8 +58,8 @@ function censusRefusal(census: OrcadTerminalCensus): Refusal | null {
     return refuse(
       'live',
       'orcad_decommission_terminals_running',
-      `${census.liveSessions} terminal${census.liveSessions === 1 ? ' is' : 's are'} still ` +
-        'running on this host. Close them before decommissioning the server.'
+      `This host still has ${describeOrcadLiveWork(census.liveSessions, census.liveRelays)}. ` +
+        'Close them before decommissioning the server.'
     )
   }
   return null

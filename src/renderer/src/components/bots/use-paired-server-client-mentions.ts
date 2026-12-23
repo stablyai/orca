@@ -1,72 +1,139 @@
-import { useEffect, useState } from 'react'
+// What each connected agent host says about its pairings, read once per host and shared: a paired
+// server's chat lists the agents of every host paired to that server, an ask card finds the host
+// it waits on, and Settings shows each host's switches.
+import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { z } from 'zod'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { ORCHESTRATION_CLIENT_AGENT_ASKS_RUNTIME_CAPABILITY } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
-import { ownBotHost } from '@/lib/bot-hosts'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
+import {
+  PairedServerServersResult,
+  type PairedServerListItem
+} from '../../../../shared/rpc-contract/paired-server-asks-params'
+import { botHostTarget } from '@/lib/bot-hosts'
+import { useLiveBotHostIds } from '@/lib/bot-host-views'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
+import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
+import { createPairedServerHostStore } from '../../../../shared/bots/paired-server-host-store'
 import { botMentionServer } from './bot-mention-server'
+import { resolvePairedServerClients, type PairedServerHostRead } from './paired-server-host-match'
+import { readsPairedServerAsks } from './paired-server-read-hosts'
 
-const OwnStatus = z.object({
+const HostStatus = z.object({
   hostDescriptor: z.looseObject({ installationId: z.string() }).nullish()
 })
 
-// This computer's installation id, read once: a server chat's mentions of agents here name it.
-let ownInstallation: Promise<string | null> | null = null
+const store = createPairedServerHostStore<ExecutionHostId>({
+  canRead: readsPairedServerAsks,
+  onError: (_hostId, error) => console.error('Failed to read an agent host’s pairings:', error)
+})
 
-export function readOwnInstallation(): Promise<string | null> {
-  ownInstallation ??= callRuntimeRpc(ownBotHost().target, 'status.get', {})
-    .then((status) => OwnStatus.safeParse(status).data?.hostDescriptor?.installationId ?? null)
-    .catch(() => {
-      ownInstallation = null
-      return null
-    })
-  return ownInstallation
+// Each half is read on its own, so a failing one keeps its last value and never hides the other.
+async function readHost(
+  hostId: ExecutionHostId,
+  kept: PairedServerHostRead | undefined
+): Promise<PairedServerHostRead> {
+  const target = botHostTarget(hostId)
+  const [status, servers] = await Promise.allSettled([
+    callRuntimeRpc(target, 'status.get', {}).then(
+      (result) => HostStatus.safeParse(result).data?.hostDescriptor?.installationId ?? null
+    ),
+    callRuntimeRpc(target, 'pairedServerAsks.servers', {}).then(
+      (result) => PairedServerServersResult.parse(result).servers,
+      (error: unknown) => {
+        // An older host keeps no switch, so it lists no servers.
+        if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
+          return []
+        }
+        throw error
+      }
+    )
+  ])
+  if (status.status === 'rejected' && servers.status === 'rejected') {
+    throw status.reason
+  }
+  for (const half of [status, servers]) {
+    if (half.status === 'rejected') {
+      console.error('Failed to read an agent host’s pairings:', half.reason)
+    }
+  }
+  return {
+    installationId: status.status === 'fulfilled' ? status.value : (kept?.installationId ?? null),
+    servers: servers.status === 'fulfilled' ? servers.value : (kept?.servers ?? [])
+  }
 }
 
-/** This computer's installation id when the chat runs on a paired server whose agents can message
- *  agents here; null otherwise (a chat here, or a server that can't). */
-export function usePairedServerClientInstallation(hostId: ExecutionHostId | null): string | null {
-  const environmentId = hostId ? botMentionServer(hostId) : null
-  const [read, setRead] = useState<{ environmentId: string; installationId: string | null }>()
+/** Shows a server's switch as just set on `hostId` until the host's next read answers, or as it
+ *  was when the host refused the change. */
+export function showPairedServerAccess(
+  hostId: ExecutionHostId,
+  environmentId: string,
+  access: PairedServerListItem['access']
+): void {
+  store.updateServerAccess(hostId, environmentId, access)
+}
+
+/** Reads `hostId`'s pairings unless a recent read stands; `fresh` re-reads after a change made here. */
+export function requestPairedServerHost(hostId: ExecutionHostId, fresh = false): void {
+  void store.request(hostId, (kept) => readHost(hostId, kept?.read).then((read) => ({ read })), {
+    fresh
+  })
+}
+
+const NO_READS: ReadonlyMap<ExecutionHostId, PairedServerHostRead> = new Map()
+const readNoPairings = () => NO_READS
+const subscribeToNothing = (): (() => void) => () => {}
+
+/** Each connected agent host's pairings, read when `wanted`; a host not read yet is absent. */
+export function usePairedServerHosts(
+  wanted: boolean
+): ReadonlyMap<ExecutionHostId, PairedServerHostRead> {
+  const live = useLiveBotHostIds(wanted)
+  const read = wanted ? store.getSnapshot : readNoPairings
+  const reads = useSyncExternalStore(wanted ? store.subscribe : subscribeToNothing, read, read)
   useEffect(() => {
-    if (!environmentId) {
-      return
+    live.forEach((hostId) => requestPairedServerHost(hostId))
+  }, [live])
+  return useMemo(() => {
+    if (!wanted) {
+      return NO_READS
     }
-    let live = true
-    void Promise.all([
-      runtimeEnvironmentSupportsCapability(
-        environmentId,
-        ORCHESTRATION_CLIENT_AGENT_ASKS_RUNTIME_CAPABILITY
-      ),
-      readOwnInstallation()
-    ])
-      .then(([supported, installationId]) => {
-        if (live) {
-          setRead({ environmentId, installationId: supported ? installationId : null })
-        }
-      })
-      .catch(() => undefined)
-    return () => {
-      live = false
+    const shown = new Map<ExecutionHostId, PairedServerHostRead>()
+    for (const hostId of live) {
+      const read = reads.get(hostId)
+      if (read) {
+        shown.set(hostId, read)
+      }
     }
-  }, [environmentId])
-  return read && read.environmentId === environmentId ? read.installationId : null
+    return shown
+  }, [wanted, live, reads])
 }
 
 /** This computer's installation id once read; null until then. */
 export function useOwnInstallation(): string | null {
-  const [own, setOwn] = useState<string | null>(null)
-  useEffect(() => {
-    let live = true
-    void readOwnInstallation().then((id) => {
-      if (live) {
-        setOwn(id)
-      }
-    })
-    return () => {
-      live = false
+  return usePairedServerHosts(true).get(LOCAL_EXECUTION_HOST_ID)?.installationId ?? null
+}
+
+const NO_CLIENTS: ReadonlyMap<ExecutionHostId, string> = new Map()
+
+/** For a chat on a paired server: the other agent hosts paired to that server, each with the
+ *  installation id its agents are named by there. Empty for a chat on this computer. */
+export function usePairedServerClientHosts(
+  hostId: ExecutionHostId | null
+): ReadonlyMap<ExecutionHostId, string> {
+  const environmentId = hostId ? botMentionServer(hostId) : null
+  const reads = usePairedServerHosts(environmentId !== null)
+  return useMemo(() => {
+    if (!hostId || !environmentId) {
+      return NO_CLIENTS
     }
-  }, [])
-  return own
+    // This app reaches the chat's server under its own pairing, which names the server's host key.
+    return resolvePairedServerClients({
+      reads,
+      serverHostId: hostId,
+      localHostId: LOCAL_EXECUTION_HOST_ID,
+      environmentId
+    })
+  }, [reads, hostId, environmentId])
 }

@@ -6,14 +6,11 @@ import {
 } from '../../ssh/legacy-relay/endpoints/relay-install-artifacts'
 import {
   orcadArtifactFilenames,
-  ORCAD_CLI_ENTRY_FILENAME,
-  ORCAD_CLI_PACKAGE_FILENAME,
   ORCAD_INSTALL_COMPLETE_FILENAME,
   ORCAD_RUNTIMES_DIRNAME,
-  ORCAD_SERVER_TARGET_FILENAME,
   ORCAD_VERSION_FILENAME
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
-import { orcadStandaloneTargetNativeArtifacts } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-artifacts'
+import { orcadStandaloneArtifactFilenames } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-artifacts'
 import {
   isWindowsRemoteHost,
   type RemoteHostPlatform
@@ -30,7 +27,7 @@ export type RemoteInstallModel = {
   readonly versionFilename: string
   readonly installCompleteFilename: string
   /** Files whose absence means a torn install, so the probe forces a re-deploy. */
-  requiredArtifacts(host: RemoteHostPlatform): string[]
+  requiredArtifacts(host: RemoteHostPlatform, target?: string): string[]
 }
 
 export const RELAY_INSTALL_MODEL: RemoteInstallModel = {
@@ -48,18 +45,15 @@ export const ORCAD_INSTALL_MODEL: RemoteInstallModel = {
   nativeDepsPackageName: 'orca-orcad',
   versionFilename: ORCAD_VERSION_FILENAME,
   installCompleteFilename: ORCAD_INSTALL_COMPLETE_FILENAME,
-  // libc does not change slot filenames; require the manifest for hashed page assets.
-  requiredArtifacts: (host) => orcadArtifactFilenames(`${host.os}-${host.arch}`, [])
+  // Pass the full target when known so non-compat Linux glibc slots require bin/orca-terminal-host.
+  requiredArtifacts: (host, target) =>
+    orcadArtifactFilenames(target ?? `${host.os}-${host.arch}`, [])
 }
 
 export const ORCAD_STANDALONE_INSTALL_MODEL: RemoteInstallModel = {
   ...ORCAD_INSTALL_MODEL,
-  requiredArtifacts: (host) => [
-    ...orcadStandaloneTargetNativeArtifacts(`${host.os}-${host.arch}`),
-    ORCAD_CLI_ENTRY_FILENAME,
-    ORCAD_CLI_PACKAGE_FILENAME,
-    ORCAD_SERVER_TARGET_FILENAME
-  ]
+  requiredArtifacts: (host, target) =>
+    orcadStandaloneArtifactFilenames(target ?? `${host.os}-${host.arch}`, [])
 }
 
 export const REMOTE_INSTALL_MODELS: readonly RemoteInstallModel[] = [

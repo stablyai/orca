@@ -1,14 +1,11 @@
-// A new bot's first-run rules ride along in the user turn; keep the whole block fenced off.
-import { describe, expect, it } from 'vitest'
-import { BOT_FIRST_RUN_RULES } from './bot-preamble'
+import { expect, it } from 'vitest'
+import { stripAntigravityOrcaContextPrefix } from '../../shared/agent-session/view/messages/antigravity-orca-context-prefix'
+import { botFirstRunRules } from './bot-preamble'
 
-describe('first-run rules', () => {
-  it('closes the injected block so the user prompt is not swallowed by it', () => {
-    expect(BOT_FIRST_RUN_RULES.startsWith('<orca-first-run>\n\n')).toBe(true)
-    expect(BOT_FIRST_RUN_RULES.endsWith('\n\n</orca-first-run>')).toBe(true)
-    expect(BOT_FIRST_RUN_RULES.match(/<orca-first-run>/g)).toHaveLength(1)
-    expect(BOT_FIRST_RUN_RULES.match(/<\/orca-first-run>/g)).toHaveLength(1)
-    expect(BOT_FIRST_RUN_RULES).toContain('[Orca: you are in your first run')
-    expect(BOT_FIRST_RUN_RULES).toContain('## First run')
-  })
+it("ends the first-run rules where the owner's words begin", () => {
+  for (const rules of [botFirstRunRules(true), botFirstRunRules(false)]) {
+    expect(stripAntigravityOrcaContextPrefix(`${rules}\n\nFix the login bug`)).toBe(
+      'Fix the login bug'
+    )
+  }
 })

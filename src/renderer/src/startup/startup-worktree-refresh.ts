@@ -1,10 +1,12 @@
 import type { StartupActions } from '../app-shell/startup/startup-actions-selector'
 import { useAppStore } from '../store'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { showKnownLocalWorktrees } from '../store/slices/worktrees/listing/known-local-worktree-fetch'
 import { purgeHydratedWorktrees } from '../store/slices/worktrees/listing/hydrated-worktree-purge'
 import { refreshChangedNonRuntimeRepoWorktrees } from '../store/slices/worktrees/listing/changed-repo-worktree-listing'
 import type { WorktreeRefreshResult } from '../store/slices/worktrees/listing/worktree-refresh-result'
 import { timeRendererStartupStep } from './startup-diagnostics'
+import { watchRelayVouchingMachines } from '../runtime/hosts/relayed-wsl-hosts/relayed-wsl-host-vouch-reload'
 
 type WorktreeRefreshActions = Pick<
   StartupActions,
@@ -46,9 +48,11 @@ export async function refreshStartupWorktrees(
       console.warn(`Startup worktree refresh failed for host ${hostId}:`, err)
     }
   }
-  // The local scan reads this same list synchronously below.
   const scanRepos = useAppStore.getState().repos
-  const localRefresh = refreshHost('local')
+  // The scan starts after the known rows land, so it compares against them like any later refresh.
+  const localRefresh = showKnownLocalWorktrees(useAppStore.setState, useAppStore.getState).then(
+    () => refreshHost('local')
+  )
   let catalogsSucceeded = true
   try {
     const outcomes = await Promise.allSettled([
@@ -86,6 +90,13 @@ export async function refreshStartupWorktrees(
     }
   }
   if (!isCancelled()) {
+    // A paired machine that vouches for its WSL hosts only after this load lists them then.
+    watchRelayVouchingMachines(() => {
+      void actions.fetchReposForAllHosts()
+      void actions
+        .fetchProjectGroupsForAllHosts()
+        .then(() => actions.fetchFolderWorkspacesForAllHosts())
+    })
     // Lineage decorates rows; it must not keep discovery feedback pending.
     // One lineage list per store: the focused store's full list, every other store's cross-machine links.
     void actions

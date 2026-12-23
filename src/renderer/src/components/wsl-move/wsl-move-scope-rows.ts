@@ -91,7 +91,7 @@ function projectOfWorkspaceKey(key: string): WslMoveRowRef {
 
 /**
  * The projects a blocker names, for "Skip project". Pane keys resolve through the tab that holds
- * them; automation runs and dispatches name no tab, so they resolve to nothing here.
+ * them, chats through their workspace; automation runs and dispatches name no tab, so they resolve to nothing here.
  */
 export function wslMoveBlockerProjects(
   catalog: WslMoveCatalog,
@@ -99,6 +99,13 @@ export function wslMoveBlockerProjects(
   candidates: readonly WslMoveRowRef[]
 ): WslMoveRowRef[] {
   const found = new Map<string, WslMoveRowRef>()
+  const add = (workspaceKey: string): void => {
+    const ref = projectOfWorkspaceKey(workspaceKey)
+    if (candidates.some((c) => c.kind === ref.kind && c.id === ref.id)) {
+      found.set(`${ref.kind}:${ref.id}`, ref)
+    }
+  }
+  blocker.chats?.forEach((chat) => add(chat.workspaceId))
   for (const id of blocker.ids) {
     const tabId = parsePaneKey(id)?.tabId
     if (!tabId) {
@@ -106,10 +113,7 @@ export function wslMoveBlockerProjects(
     }
     for (const [key, tabs] of Object.entries(catalog.unifiedTabsByWorktree)) {
       if (tabs.some((tab) => tab.entityId === tabId || tab.id === tabId)) {
-        const ref = projectOfWorkspaceKey(key)
-        if (candidates.some((c) => c.kind === ref.kind && c.id === ref.id)) {
-          found.set(`${ref.kind}:${ref.id}`, ref)
-        }
+        add(key)
       }
     }
   }
@@ -121,7 +125,13 @@ export function wslMoveBlockerProjects(
  * checkboxes when main refused the whole-distro preview for a reason a smaller selection may fix.
  */
 export function wslMoveCatalogCandidates(
-  catalog: Pick<WslMoveCatalog, 'repos' | 'folders'>,
+  catalog: {
+    repos: readonly Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'>[]
+    folders: readonly Pick<
+      FolderWorkspace,
+      'id' | 'folderPath' | 'connectionId' | 'executionHostId'
+    >[]
+  },
   distro: string
 ): { repoIds: string[]; folderWorkspaceIds: string[] } {
   const inDistro = (path: string): boolean =>
@@ -134,6 +144,17 @@ export function wslMoveCatalogCandidates(
       .filter((folder) => isLocalFolder(folder) && inDistro(folder.folderPath))
       .map((folder) => folder.id)
   }
+}
+
+/** The folder of every local project, in either catalog: what a move from Windows could take. */
+export function wslMoveLocalProjectPaths(catalog: {
+  repos: readonly Pick<Repo, 'path' | 'connectionId' | 'executionHostId'>[]
+  folders: readonly Pick<FolderWorkspace, 'folderPath' | 'connectionId' | 'executionHostId'>[]
+}): string[] {
+  return [
+    ...catalog.repos.filter(isLocalRepo).map((repo) => repo.path),
+    ...catalog.folders.filter(isLocalFolder).map((folder) => folder.folderPath)
+  ]
 }
 
 /** The local project holding a workspace, and the distro whose host it could move to. */

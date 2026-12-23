@@ -1,4 +1,5 @@
 import type { BrowserClientHostLeaseAuthority } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
+import { BrowserClientHostIdleRelease } from './browser-client-host-idle-release'
 
 export type PairedRuntimeBrowserClientHostStart = {
   environmentId: string
@@ -11,6 +12,9 @@ type RegisteredBrowserClientHost<Start> = {
   replaceAuthority(input: Start): Promise<BrowserClientHostLeaseAuthority>
   retirePage(browserPageId: string, pageHostGeneration: number): Promise<boolean>
   hostsPage(browserPageId: string): boolean
+  /** Hosts no page and runs no command: its lease is held while it hosts pages and released two
+   *  minutes after the last one. On a WSL host the lease is idle-passive and never holds it awake. */
+  isIdle(): boolean
   close(error?: Error): Promise<boolean>
   whenClosed(): Promise<void>
 }
@@ -18,7 +22,12 @@ type RegisteredBrowserClientHost<Start> = {
 type PairedRuntimeBrowserClientHostRegistryOptions<
   Start extends PairedRuntimeBrowserClientHostStart
 > = {
-  createComposition(input: Start): RegisteredBrowserClientHost<Start>
+  /** onActivitySettled must fire whenever a command or inventory refresh settles. */
+  createComposition(
+    input: Start,
+    hooks: { onActivitySettled(): void }
+  ): RegisteredBrowserClientHost<Start>
+  idleReleaseMs?: number
 }
 
 type EnvironmentHostRecord<Start> = {
@@ -36,8 +45,14 @@ export class PairedRuntimeBrowserClientHostRegistry<
   private readonly operations = new Map<string, Promise<void>>()
   private closePromise: Promise<void> | null = null
   private closed = false
+  private readonly idleRelease: BrowserClientHostIdleRelease
 
-  constructor(private readonly options: PairedRuntimeBrowserClientHostRegistryOptions<Start>) {}
+  constructor(private readonly options: PairedRuntimeBrowserClientHostRegistryOptions<Start>) {
+    this.idleRelease = new BrowserClientHostIdleRelease({
+      idleMs: options.idleReleaseMs,
+      release: (environmentId, token) => this.releaseIdleEnvironment(environmentId, token)
+    })
+  }
 
   start(input: Start): Promise<BrowserClientHostLeaseAuthority> {
     if (this.closed) {
@@ -47,6 +62,8 @@ export class PairedRuntimeBrowserClientHostRegistry<
       if (this.closed) {
         throw new Error('paired_runtime_browser_client_host_registry_closed')
       }
+      // Every start is a caller about to place or recover pages.
+      this.idleRelease.arm(input.environmentId)
       const existing = this.hosts.get(input.environmentId)
       if (existing?.cleanupPending) {
         throw new Error('paired_runtime_browser_client_host_cleanup_pending')
@@ -83,7 +100,9 @@ export class PairedRuntimeBrowserClientHostRegistry<
         }
         this.hosts.delete(input.environmentId)
       }
-      const composition = this.options.createComposition(input)
+      const composition = this.options.createComposition(input, {
+        onActivitySettled: () => this.idleRelease.arm(input.environmentId)
+      })
       const authority = composition.start()
       const record = {
         pairingRevision: input.pairingRevision,
@@ -102,7 +121,15 @@ export class PairedRuntimeBrowserClientHostRegistry<
     })
   }
 
-  hostsPage(environmentId: string, browserPageId: string): boolean {
+  hostsPage(environmentId: string | null, browserPageId: string): boolean {
+    if (environmentId === null) {
+      for (const record of this.hosts.values()) {
+        if (!record.cleanupPending && record.composition.hostsPage(browserPageId)) {
+          return true
+        }
+      }
+      return false
+    }
     const record = this.hosts.get(environmentId)
     return (
       record !== undefined && !record.cleanupPending && record.composition.hostsPage(browserPageId)
@@ -120,7 +147,11 @@ export class PairedRuntimeBrowserClientHostRegistry<
         return false
       }
       await record.authority
-      return record.composition.retirePage(browserPageId, pageHostGeneration)
+      try {
+        return await record.composition.retirePage(browserPageId, pageHostGeneration)
+      } finally {
+        this.idleRelease.arm(environmentId)
+      }
     })
   }
 
@@ -174,8 +205,31 @@ export class PairedRuntimeBrowserClientHostRegistry<
 
   close(): Promise<void> {
     this.closed = true
+    this.idleRelease.dispose()
     this.closePromise ??= this.closeAllEnvironments()
     return this.closePromise
+  }
+
+  /** Closes only the composition; the caller keeps its route identity, so a reopened lease resumes it. */
+  private releaseIdleEnvironment(environmentId: string, token: symbol): void {
+    void this.enqueue(environmentId, async () => {
+      const record = this.hosts.get(environmentId)
+      // Re-checked in the queue: a start or page that landed since the timer fired keeps the lease.
+      if (
+        this.closed ||
+        !record ||
+        record.cleanupPending ||
+        !this.idleRelease.isDue(environmentId, token) ||
+        !record.composition.isIdle()
+      ) {
+        return
+      }
+      this.idleRelease.cancel(environmentId)
+      await this.closeEnvironmentRecord(
+        environmentId,
+        new Error('Browser client host released after hosting no pages')
+      )
+    }).catch(() => undefined)
   }
 
   private enqueue<T>(environmentId: string, operation: () => Promise<T>): Promise<T> {

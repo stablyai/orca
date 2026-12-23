@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useReducer, useRef } from 'react'
 import type React from 'react'
+import { flushSync } from 'react-dom'
 import {
   measureElement as measureVirtualElementSize,
   useVirtualizer
@@ -9,6 +10,7 @@ import {
   estimateRenderRowSize,
   extractWorktreeVirtualRowIndexes,
   getStickyHeaderIndexes,
+  type ActiveStickyIndexes,
   getVirtualRowIndex,
   WORKTREE_SIDEBAR_VIRTUAL_ROW_GAP
 } from './virtual-rows'
@@ -47,9 +49,15 @@ export function useWorktreeListVirtualizer(args: {
   const hasHostHeaders = stickyHeaderIndexes.some(
     (index) => renderRows[index]?.type === 'host-header'
   )
-  const activeStickyHeaderIndexRef = useRef<number | null>(null)
-  const activeStickyHostIndexRef = useRef<number | null>(null)
+  const activeStickyRef = useRef<ActiveStickyIndexes>({
+    hostIndex: null,
+    groupIndex: null,
+    hostPush: null,
+    groupPush: null
+  })
   const stickyRangeStartIndexRef = useRef(0)
+  const pendingCardResize = useRef(false)
+  const [, commitRowPositions] = useReducer((revision: number) => revision + 1, 0)
 
   const getVirtualItemKey = useCallback(
     (index: number) => {
@@ -86,6 +94,10 @@ export function useWorktreeListVirtualizer(args: {
       entry: ResizeObserverEntry | undefined,
       instance: Parameters<typeof measureVirtualElementSize<HTMLDivElement>>[2]
     ) => {
+      // A sync scroll correction can mount refs before TanStack delivers the outer resize notification.
+      if (!entry) {
+        pendingCardResize.current = false
+      }
       if (!isCurrentVirtualRowElement(element)) {
         const index = getVirtualRowIndex(element)
         const measured = instance.getVirtualItems().find((item) => item.index === index)
@@ -96,7 +108,7 @@ export function useWorktreeListVirtualizer(args: {
             renderRows,
             index ?? -1,
             firstHeaderIndex,
-            activeStickyHeaderIndexRef.current
+            activeStickyRef.current.groupIndex
           )
         )
       }
@@ -109,7 +121,7 @@ export function useWorktreeListVirtualizer(args: {
           renderRows,
           index,
           firstHeaderIndex,
-          activeStickyHeaderIndexRef.current
+          activeStickyRef.current.groupIndex
         )
       }
       const row = index === null ? undefined : renderRows[index]
@@ -117,7 +129,12 @@ export function useWorktreeListVirtualizer(args: {
         const box = entry?.borderBoxSize?.[0]
         // Why: Math.round in TanStack's default measureElement rounds fractional card heights down, overlapping rows.
         if (box) {
-          return Math.ceil(box.blockSize)
+          const height = Math.ceil(box.blockSize)
+          const previous = instance.itemSizeCache.get(getRenderRowKey(row))
+          if (previous !== undefined && previous !== height) {
+            pendingCardResize.current = true
+          }
+          return height
         }
         return measureVirtualElementSize(element, entry, instance)
       }
@@ -143,7 +160,7 @@ export function useWorktreeListVirtualizer(args: {
           renderRows,
           index,
           firstHeaderIndex,
-          activeStickyHeaderIndexRef.current
+          activeStickyRef.current.groupIndex
         ) +
         (renderRows[index]?.type === 'item' || renderRows[index]?.type === 'folder-workspace'
           ? frame.before + frame.closing + frame.after
@@ -151,6 +168,15 @@ export function useWorktreeListVirtualizer(args: {
       )
     },
     measureElement: measureCurrentVirtualRowElement,
+    onChange: (_, sync) => {
+      if (pendingCardResize.current) {
+        pendingCardResize.current = false
+        // TanStack already flushes scroll corrections. In-view resizes also need offsets before paint.
+        if (!sync) {
+          flushSync(commitRowPositions)
+        }
+      }
+    },
     // Why: TanStack memoizes rangeExtractor by identity; header indexes must be deps or sticky slots go stale.
     rangeExtractor: useCallback(
       (range: Range) => {
@@ -182,8 +208,7 @@ export function useWorktreeListVirtualizer(args: {
     restoreSignal: args.projection.restoreSignal,
     isCurrentVirtualRowElement,
     stickyHeaderIndexes,
-    activeStickyHeaderIndexRef,
-    activeStickyHostIndexRef,
+    activeStickyRef,
     stickyRangeStartIndexRef
   }
 }

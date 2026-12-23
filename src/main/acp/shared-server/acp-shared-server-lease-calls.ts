@@ -1,5 +1,6 @@
 // Ordered per-lease RPC dispatch and in-flight session/new orphan cleanup for AcpSharedServerLease.
 import type { z } from 'zod'
+import type { AcpAgentConnectionOptions } from '../process/acp-agent-connection'
 import type { AcpSessionCallOptions } from '../protocol/acp-session-call'
 import {
   AcpAgentError,
@@ -59,6 +60,8 @@ export function createInFlightSessionCreate(input: {
           void input.closeOrphanSession(sid).then((closed) => {
             if (closed) {
               input.onOrphanSettled()
+            } else if (!input.host.exited) {
+              input.host.drain()
             }
           })
         } else if (!owned) {
@@ -79,7 +82,7 @@ export function invokeOrderedLeaseCall<T>(input: {
   events: AcpLeaseEventDispatcher
   isClosed: () => boolean
   onOverflow: (err: Error) => void
-  onAuthAnswered: ((signedIn: boolean) => void) | undefined
+  connectionOptions: Pick<AcpAgentConnectionOptions, 'onAuthAnswered' | 'nonAuthServerError'>
   beginCreate: () => ReturnType<typeof createInFlightSessionCreate>
   onCreatedSessionId: (id: string) => boolean
   closeOrphanSession: (id: string) => void
@@ -188,10 +191,17 @@ export function invokeOrderedLeaseCall<T>(input: {
       input.method,
       input.params,
       input.schema,
-      input.onAuthAnswered,
+      input.connectionOptions.onAuthAnswered,
       onWireReceived,
       input.timeoutMs,
-      { ...input.options, rejected: onWireRejected, onId }
+      {
+        ...input.options,
+        ...(input.connectionOptions.nonAuthServerError
+          ? { nonAuthServerError: input.connectionOptions.nonAuthServerError }
+          : {}),
+        rejected: onWireRejected,
+        onId
+      }
     )
     raw.then(
       () => untrack?.(),
@@ -224,6 +234,17 @@ export function sendTrackedRawLeaseRequest(input: {
   return input.pending.track(req)
 }
 
+async function proveViaRetiredRoot(host: AcpSharedServerHost): Promise<boolean> {
+  if (host.exited) {
+    return true
+  }
+  // Never hang lease.close() on a stuck transport-loss stop; retirement-driven stops settle via waitForStop.
+  if (host.closed) {
+    return host.lostBeforeExit ? false : host.waitForStop()
+  }
+  return host.retireForUnprovenClose()
+}
+
 export async function closeSharedLease(input: {
   host: AcpSharedServerHost
   closeTimeoutMs: number
@@ -231,24 +252,32 @@ export async function closeSharedLease(input: {
   sessions: AcpLeaseSessionTracker
   onProven: () => void
 }): Promise<boolean> {
+  let createsSettled = true
   for (const create of Array.from(input.unresolvedCreates)) {
     if (input.host.exited) {
       break
     }
     if (input.host.closed) {
-      return false
+      createsSettled = false
+      break
     }
     const settled = await awaitBounded(create.done, input.closeTimeoutMs)
     if (!settled && !input.host.exited) {
-      return false
+      createsSettled = false
+      break
     }
   }
   if (input.unresolvedCreates.size > 0 && !input.host.exited) {
-    return false
+    createsSettled = false
   }
-  const proven = await input.sessions.closeAll(input.host, input.closeTimeoutMs)
+  const proven = createsSettled
+    ? await input.sessions.closeAll(input.host, input.closeTimeoutMs)
+    : false
   if (!proven && !input.host.exited) {
-    return false
+    const exited = await proveViaRetiredRoot(input.host)
+    if (!exited && !input.host.exited) {
+      return false
+    }
   }
   input.onProven()
   return true

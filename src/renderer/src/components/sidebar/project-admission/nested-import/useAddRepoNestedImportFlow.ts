@@ -15,6 +15,7 @@ import type {
   ProjectGroupImportResult
 } from '../../../../../../shared/project/groups/project-group-types'
 import type { WorktreeFetchOptions } from '@/store/slices/worktrees/listing/worktree-fetch-options'
+import type { RepoSlice } from '@/store/repos/repo-state'
 import { worktreeRefreshOptions } from '../host-selection/add-repo-runtime-owner'
 import { completeNestedFolderOpen } from './complete-nested-folder-open'
 import {
@@ -56,21 +57,13 @@ export function useAddRepoNestedImportFlow({
   activeRuntimeEnvironmentId: string | null | undefined
   closeModal: () => void
   fetchWorktrees: (repoId: string, options?: WorktreeFetchOptions) => Promise<unknown>
-  importNestedRepos: (args: {
-    parentPath: string
-    groupName: string
-    projectPaths: string[]
-    connectionId?: string
-    scanId?: string
-    runtimeEnvironmentId: string | null
-    mode: 'group' | 'separate'
-  }) => Promise<ProjectGroupImportResult | null>
+  importNestedRepos: RepoSlice['importNestedRepos']
   getNestedRepoRuntimeKind: (connectionId: string | null) => NestedRepoTelemetryRuntimeKind
   onGitRepoReady: CompleteGitRepoAdd
   setIsAdding: (isAdding: boolean) => void
   takeNestedProjectReporter: () => NestedProjectReporter | null
 }): {
-  handleImportNestedRepos: (mode: 'group' | 'separate') => Promise<void>
+  handleImportNestedRepos: (mode: 'project' | 'group' | 'separate') => Promise<void>
   handleOpenNestedRootFolder: () => Promise<void>
   resetNestedImportFlow: () => void
   trackNestedBackAction: () => void
@@ -104,7 +97,7 @@ export function useAddRepoNestedImportFlow({
   ])
 
   const handleImportNestedRepos = useCallback(
-    async (mode: 'group' | 'separate'): Promise<void> => {
+    async (mode: 'project' | 'group' | 'separate'): Promise<void> => {
       const attemptId = nestedAttemptId
       if (
         !nestedScan ||
@@ -125,13 +118,19 @@ export function useAddRepoNestedImportFlow({
       const runtimeKind = nestedRuntimeKind ?? getNestedRepoRuntimeKind(nestedConnectionId)
       const gen = ++nestedImportGenRef.current
       setIsAdding(true)
+      const action =
+        mode === 'project'
+          ? 'import_project'
+          : mode === 'group'
+            ? 'import_group'
+            : 'import_separate'
       track(
         'add_repo_nested_import_action',
         buildNestedRepoImportActionTelemetry({
           attemptId,
           surface: 'sidebar',
           runtimeKind,
-          action: mode === 'group' ? 'import_group' : 'import_separate',
+          action,
           foundCount,
           selectedCount
         })
@@ -196,7 +195,11 @@ export function useAddRepoNestedImportFlow({
               toastSomeNestedRepositoriesFailed(result.failedCount)
             }
             const repo = useAppStore.getState().repos.find((entry) => entry.id === firstRepoId)
-            if (repo) {
+            if (repo && mode === 'project') {
+              const reporter = takeNestedProjectReporter()
+              closeModal()
+              reporter?.({ repo })
+            } else if (repo) {
               const source: AddRepoExistingWorkspaceSource = nestedConnectionId
                 ? 'ssh_remote_path'
                 : activeRuntimeEnvironmentId?.trim()
@@ -237,6 +240,7 @@ export function useAddRepoNestedImportFlow({
     },
     [
       activeRuntimeEnvironmentId,
+      closeModal,
       fetchWorktrees,
       importNestedRepos,
       nestedAttemptId,

@@ -1,4 +1,7 @@
-import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import {
+  readRuntimeHostStatusEntry,
+  readRuntimeStatuses
+} from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { runtimeHostContactForEntry } from '../../../../../../shared/remote-runtime/host-status/runtime-host-contact'
 import {
   hostCapabilitiesFrom,
@@ -21,10 +24,10 @@ import {
 import { HOST_ANSWER_WAIT_MS } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab-host-agents'
 import {
   adoptsCliConversations,
-  CLI_CONVERSATION_ADOPTING_AGENTS
+  CLI_CONVERSATION_ADOPTING_AGENTS,
+  hostSupportsCliConversationResume
 } from '../../../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
 import {
-  STRUCTURED_AGENT_SESSION_RESUME_HISTORY_RUNTIME_CAPABILITY,
   STRUCTURED_AGENT_SESSION_RESUME_LINKED_CWD_RUNTIME_CAPABILITY,
   STRUCTURED_AGENT_SESSION_RESUME_SUBFOLDER_CWD_RUNTIME_CAPABILITY
 } from '../../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
@@ -82,7 +85,7 @@ export function resolveAiVaultSessionResumeInChatForWorkspace(args: {
       (!subfolderDependent ||
         capabilities?.includes(STRUCTURED_AGENT_SESSION_RESUME_SUBFOLDER_CWD_RUNTIME_CAPABILITY) ===
           true) &&
-      capabilities?.includes(STRUCTURED_AGENT_SESSION_RESUME_HISTORY_RUNTIME_CAPABILITY) === true
+      hostSupportsCliConversationResume(args.session.agent, capabilities)
   })
   if (!eligibility.available || !targetOwner || !adoptsCliConversations(args.session.agent)) {
     return eligibility
@@ -111,7 +114,7 @@ function waitForResumeCatalog(
   const host = parseExecutionHostId(owner)
   if (
     host?.kind === 'runtime' &&
-    runtimeHostContactForEntry(readRuntimeStatuses().get(host.environmentId)).verdict !== 'live'
+    runtimeHostContactForEntry(readRuntimeHostStatusEntry(host.environmentId)).verdict !== 'live'
   ) {
     return null
   }

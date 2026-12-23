@@ -1,27 +1,32 @@
 // Tie the workspaces one partition's Loader reads together, and load a slice holding exactly those: the Loader ties
 // workspaces only through shared rows, pane ids, terminals, worktree ids (and commands through tab and group ids).
 
-import type { ExecutionHostId } from '../../execution-host/execution-host'
+import type { WorkspaceSessionPartitionId } from '../../workspace-session/teammate-homes-session-partition'
 import { ReverseIndexedMap } from '../../collections/reverse-indexed-map'
 import { loadWorkspaceLayoutWithoutReport, workspaceKeys } from './workspace-layout-load'
 import {
-  loadedShareRefs,
+  addLoadedShareRefs,
   sliceWorkspaceSession,
   storedShareRefs
 } from './workspace-layout-load-slice'
+import {
+  buildFreshSessionRefs,
+  cachedSessionRefs,
+  MAX_SLICED_WORKSPACES,
+  type CachedSessionRefs,
+  type SessionRefsIndex
+} from './workspace-layout-session-refs-cache'
 import type {
   LoadedWorkspaceLayout,
   WorkspaceLayoutLoadContext
 } from './workspace-layout-load-types'
 import type { WorkspaceSessionState } from '../../workspace-session/workspace-session-state-types'
 
-/** Past this many tied workspaces a whole load is as cheap and simpler to trust. */
-const MAX_SLICED_WORKSPACES = 64
-
 export const tabShareRef = (tabId: string): string => `tab:${tabId}`
 export const groupShareRef = (groupId: string): string => `group:${groupId}`
+export const pageShareRef = (pageId: string): string => `page:${pageId}`
 
-/** Loader refs plus the tab and group ids commands check across workspaces. */
+/** Loader refs plus the tab, group and browser page ids commands check across workspaces. */
 function workspaceRefs(session: WorkspaceSessionState, key: string): Set<string> | null {
   const stored = storedShareRefs(session, key)
   if (!stored) {
@@ -34,15 +39,24 @@ function workspaceRefs(session: WorkspaceSessionState, key: string): Set<string>
   for (const group of session.tabGroups?.[key] ?? []) {
     stored.refs.add(groupShareRef(group.id))
   }
+  for (const browserTab of session.browserTabsByWorktree?.[key] ?? []) {
+    stored.refs.add(tabShareRef(browserTab.id))
+    for (const pageId of browserTab.pageIds ?? []) {
+      stored.refs.add(pageShareRef(pageId))
+    }
+  }
   return stored.refs
 }
 
 /** A workspace's refs, kept while the records they came from are the same objects (writes replace what they change). */
 type RefsMemo = { inputs: readonly unknown[]; refs: Set<string> | null }
 /** Keyed on a workspace's own records, so a deleted workspace's entry goes with them. */
-const refsMemo = new WeakMap<object, RefsMemo>()
+const refsMemo = /* @__PURE__ */ new WeakMap<object, RefsMemo>()
 
-function memoizedWorkspaceRefs(session: WorkspaceSessionState, key: string): Set<string> | null {
+export function memoizedWorkspaceRefs(
+  session: WorkspaceSessionState,
+  key: string
+): Set<string> | null {
   const rows = session.tabsByWorktree?.[key]
   const inputs: readonly unknown[] = [
     key,
@@ -70,43 +84,28 @@ function memoizedWorkspaceRefs(session: WorkspaceSessionState, key: string): Set
   return refs
 }
 
-type RefsIndex = ReverseIndexedMap<string, ReadonlySet<string>, string>
+export function cachedSessionRefsForSession(
+  session: WorkspaceSessionState,
+  partitionId: WorkspaceSessionPartitionId
+): CachedSessionRefs | null {
+  return cachedSessionRefs(session, memoizedWorkspaceRefs, partitionId)
+}
+
+/** Fresh full-partition refs index for cache-oracle verification against cachedSessionRefsForSession. */
+export function buildFreshSessionRefsForSession(
+  session: WorkspaceSessionState
+): SessionRefsIndex | null {
+  if (hasLegacyTombstones(session)) {
+    return null
+  }
+  return buildFreshSessionRefs(session, workspaceKeys(session), workspaceRefs)
+}
 
 const hasLegacyTombstones = (session: WorkspaceSessionState): boolean =>
   Object.keys(session.terminalSurfaceTombstonesByPaneKey ?? {}).length > 0
 
-/** One session's index, updated in place from the last one: a write replaces only the records it
- *  changes, so only those workspaces' refs are new objects. Each command's load reads it at once. */
-let lastSessionRefs: RefsIndex | null = null
-
-function sessionRefs(session: WorkspaceSessionState): RefsIndex | null {
-  if (hasLegacyTombstones(session)) {
-    return null
-  }
-  const refs: RefsIndex = (lastSessionRefs ??= new ReverseIndexedMap((value) => value))
-  const keys = workspaceKeys(session)
-  for (const key of keys) {
-    const held = memoizedWorkspaceRefs(session, key)
-    if (!held) {
-      return null
-    }
-    if (refs.get(key) !== held) {
-      refs.set(key, held)
-    }
-  }
-  if (refs.size > keys.length) {
-    const kept = new Set(keys)
-    for (const key of refs.keys()) {
-      if (!kept.has(key)) {
-        refs.delete(key)
-      }
-    }
-  }
-  return refs
-}
-
-function combinedRefs(sessions: readonly WorkspaceSessionState[]): RefsIndex | null {
-  const refs: RefsIndex = new ReverseIndexedMap((value) => value)
+function combinedRefs(sessions: readonly WorkspaceSessionState[]): SessionRefsIndex | null {
+  const refs: SessionRefsIndex = new ReverseIndexedMap((value) => value)
   for (const session of sessions) {
     if (hasLegacyTombstones(session)) {
       return null
@@ -129,6 +128,8 @@ export type TiedWorkspaces = {
   worktreeIds: ReadonlySet<string>
   /** Read before the next tie: a one-session index is reused by it. */
   refs: ReverseIndexedMap<string, ReadonlySet<string>, string>
+  /** Partition-ordered keys of the single tied session when already computed. */
+  orderedKeys?: readonly string[]
 }
 
 /**
@@ -136,15 +137,23 @@ export type TiedWorkspaces = {
  * copies, e.g. main's and a window's). Null past the cap, with legacy surface tombstones, or for a row saved
  * before pane layouts, whose pane id comes from partition-wide records.
  */
-export function tieWorkspaces(
-  sessions: readonly WorkspaceSessionState[],
+/** Adaptive slice cap for window-view writes: up to 512 workspaces when at most 1/4 of a large partition. */
+export const MAX_ADAPTIVE_SLICED_WORKSPACES = 512
+
+/** Tie seed workspaces and refs using a caller-owned `SessionRefsIndex` (e.g. a batch working index). */
+export function tieWorkspacesWithRefs(
+  refs: SessionRefsIndex,
+  resolveOrderedKeys: (() => readonly string[]) | null,
   seedKeys: readonly string[],
-  seedRefs: readonly string[]
+  seedRefs: readonly string[],
+  options?: { adaptiveCap?: boolean }
 ): TiedWorkspaces | null {
-  const refs = sessions.length === 1 ? sessionRefs(sessions[0]!) : combinedRefs(sessions)
-  if (!refs) {
-    return null
-  }
+  const maxWorkspaces = options?.adaptiveCap
+    ? Math.max(
+        MAX_SLICED_WORKSPACES,
+        Math.min(MAX_ADAPTIVE_SLICED_WORKSPACES, Math.floor(refs.size / 4))
+      )
+    : MAX_SLICED_WORKSPACES
   const tied = new Set<string>()
   const queue = [...seedRefs]
   const seen = new Set(queue)
@@ -152,7 +161,7 @@ export function tieWorkspaces(
     if (tied.has(key)) {
       return true
     }
-    if (tied.size === MAX_SLICED_WORKSPACES) {
+    if (tied.size === maxWorkspaces) {
       return false
     }
     tied.add(key)
@@ -179,25 +188,50 @@ export function tieWorkspaces(
   const worktreeIds = new Set(
     [...seen].flatMap((ref) => (ref.startsWith('worktree:') ? [ref.slice('worktree:'.length)] : []))
   )
-  return { tied, worktreeIds, refs }
+  const orderedKeys =
+    resolveOrderedKeys && tied.size <= 1
+      ? [...tied]
+      : resolveOrderedKeys
+        ? resolveOrderedKeys().filter((key) => tied.has(key))
+        : undefined
+  return { tied, worktreeIds, refs, ...(orderedKeys ? { orderedKeys } : {}) }
+}
+
+export function tieWorkspaces(
+  sessions: readonly WorkspaceSessionState[],
+  seedKeys: readonly string[],
+  seedRefs: readonly string[],
+  partitionId: WorkspaceSessionPartitionId,
+  options?: { adaptiveCap?: boolean }
+): TiedWorkspaces | null {
+  const single =
+    sessions.length === 1
+      ? cachedSessionRefs(sessions[0]!, memoizedWorkspaceRefs, partitionId)
+      : null
+  const refs = sessions.length === 1 ? (single?.refs ?? null) : combinedRefs(sessions)
+  if (!refs) {
+    return null
+  }
+  return tieWorkspacesWithRefs(refs, single ? single.keys : null, seedKeys, seedRefs, options)
 }
 
 /** Load the tied workspaces of one session; null when a minted pane id or newly resolved worktree id ties one the slice left out. */
 export function loadTiedSlice(
-  hostId: ExecutionHostId,
+  hostId: WorkspaceSessionPartitionId,
   session: WorkspaceSessionState,
-  { tied, worktreeIds, refs }: TiedWorkspaces,
-  context: WorkspaceLayoutLoadContext
+  { tied, worktreeIds, refs, orderedKeys }: TiedWorkspaces,
+  context: WorkspaceLayoutLoadContext,
+  options?: { forRead?: boolean }
 ): { loaded: LoadedWorkspaceLayout; slice: WorkspaceSessionState } | null {
-  const keys = workspaceKeys(session).filter((key) => tied.has(key))
-  const slice = sliceWorkspaceSession(session, keys, worktreeIds)
+  const keys = orderedKeys ?? workspaceKeys(session).filter((key) => tied.has(key))
+  const slice = sliceWorkspaceSession(session, keys, worktreeIds, options)
   const loaded = loadWorkspaceLayoutWithoutReport(hostId, slice, context)
   for (const key of keys) {
     const workspace = loaded.layout.workspaces[key]
     if (!workspace) {
       return null
     }
-    for (const ref of loadedShareRefs(workspace)) {
+    for (const ref of addLoadedShareRefs(workspace, new Set())) {
       for (const sharer of refs.keysFor(ref)) {
         if (!tied.has(sharer)) {
           return null

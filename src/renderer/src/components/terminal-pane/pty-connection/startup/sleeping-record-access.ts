@@ -25,17 +25,26 @@ export function installSleepingRecordAccess(session: ConnectPanePtySession): voi
   session.getSleepingRecordForPane = (
     state: ReturnType<typeof useAppStore.getState>
   ): { paneKey: string; record: SleepingAgentSessionRecord } | null => {
-    const stableRecord = state.sleepingAgentSessionsByPaneKey[session.cacheKey]
+    const records = state.sleepingAgentSessionsByPaneKey
+    const stableRecord = records[session.cacheKey]
     if (stableRecord) {
       return { paneKey: session.cacheKey, record: stableRecord }
     }
+    const directLegacyKey = `${session.deps.tabId}:${session.pane.id}`
+    const directLegacyRecord = records[directLegacyKey]
+    if (
+      directLegacyRecord &&
+      directLegacyRecord.worktreeId === session.deps.worktreeId &&
+      (!directLegacyRecord.tabId || directLegacyRecord.tabId === session.deps.tabId)
+    ) {
+      return { paneKey: directLegacyKey, record: directLegacyRecord }
+    }
+    const tabEntries = sleepingAgentRecordIndex.tabEntries(records, session.deps.tabId)
+    if (tabEntries.length === 0) {
+      return null
+    }
     const legacy = findLegacyNumericSleepingRecord(
-      Object.fromEntries(
-        sleepingAgentRecordIndex.entries(
-          state.sleepingAgentSessionsByPaneKey,
-          session.deps.worktreeId
-        )
-      ),
+      Object.fromEntries(tabEntries),
       { tabId: session.deps.tabId, numericPaneId: String(session.pane.id) },
       (record) => record.worktreeId === session.deps.worktreeId
     )
@@ -163,15 +172,14 @@ export function installSleepingRecordAccess(session: ConnectPanePtySession): voi
         // Daemon launch metadata can outlive its process; it requests confirmation without authorizing bytes.
         const state = useAppStore.getState()
         const current = state.paneForegroundAgentByPaneKey[session.cacheKey]
-        // Why: re-mounting a parked pane must not demote this session's own read of the same agent.
-        const keepsRead =
-          current?.agent === metadata.launchAgent && current.agentEvidence === 'process-read'
+        // Why: a live process read outranks launch metadata that may name an exited agent.
+        const keptReadAgent = current?.agentEvidence === 'process-read' ? current.agent : null
         const preserveRoutingRevoked =
           current?.routingRevoked === true ||
           (current?.agent === null && current?.shellForeground === true)
         state.setPaneForegroundAgent(session.cacheKey, {
-          agent: metadata.launchAgent,
-          agentEvidence: keepsRead ? 'process-read' : 'launch-record',
+          agent: keptReadAgent ?? metadata.launchAgent,
+          agentEvidence: keptReadAgent ? 'process-read' : 'launch-record',
           ...(preserveRoutingRevoked ? { routingRevoked: true } : {}),
           shellForeground: false
         })

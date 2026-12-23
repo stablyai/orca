@@ -1,3 +1,4 @@
+import { getLaunchEnvValue } from '../../configuration/homes/codex-real-home-path'
 import { join } from 'node:path'
 import { WorkerThreadRequestQueue } from '../../../worker-threads/worker-thread-request-queue'
 import { getOrcaUserDataPath } from '../../configuration/homes/codex-home-paths'
@@ -9,16 +10,9 @@ import type {
   CodexHookPassWorkerResult
 } from '../../hooks/installation/codex-hook-pass-worker'
 import type { CodexHookPassEffects } from '../../hooks/installation/codex-hook-install-effects'
-import { prepareCodexHookStatus } from '../../hooks/reconciliation/codex-hook-status'
-import { readKnownCodexHookAnswerAsync } from '../hooks/codex-hook-hash-lookup'
-import type {
-  AgentHookInstallStatus,
-  AgentHookTarget
-} from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import type { ObservedFileContent } from '../../../filesystem/file-content-observation'
-import type { AgentHookFootprint } from '../../../agent-hooks/installation/agent-hook-footprint-file'
-import type { LocalAgentHookAccountPaths } from '../../../agent-hooks/installation/local-agent-hook-footprint'
 import type {
+  NamedCodexHomeGuard,
   CodexProjectTrustWorkerFailure,
   CodexProjectTrustWorkerRequest,
   CodexProjectTrustWorkerResponse
@@ -30,6 +24,29 @@ const REQUEST_TIMEOUT_MS = 60_000
 // Grants come in launch bursts; release the idle V8 isolate promptly.
 const IDLE_TEARDOWN_MS = 10_000
 
+// The callback stays on the host. Only the account and home evidence cross the worker boundary.
+const homeChecks = new WeakMap<NamedCodexHomeGuard, () => void>()
+
+export function guardCodexHomeWrites(
+  guard: NamedCodexHomeGuard,
+  check: () => void
+): NamedCodexHomeGuard {
+  homeChecks.set(guard, check)
+  return guard
+}
+
+function stillWanted(request: CodexProjectTrustWorkerRequest): boolean {
+  if (!('guard' in request) || !request.guard) {
+    return true
+  }
+  try {
+    homeChecks.get(request.guard)?.()
+    return true
+  } catch {
+    return false
+  }
+}
+
 let queue: WorkerThreadRequestQueue<
   CodexProjectTrustWorkerRequest,
   CodexProjectTrustWorkerResponse
@@ -38,6 +55,7 @@ let queue: WorkerThreadRequestQueue<
 function getQueue(): NonNullable<typeof queue> {
   queue ??= new WorkerThreadRequestQueue({
     factory: spawnCodexProjectTrustWorker,
+    stillWanted,
     idleTeardownMs: IDLE_TEARDOWN_MS,
     maxConsecutiveDeaths: 2,
     // A timed-out worker can still be mid-write; never start a second ledger writer beside it.
@@ -54,12 +72,7 @@ function getQueue(): NonNullable<typeof queue> {
 }
 
 function toError(failure: CodexProjectTrustWorkerFailure): Error {
-  const error: Error & { code?: string } = new Error(failure.message)
-  error.name = failure.name
-  if (failure.code) {
-    error.code = failure.code
-  }
-  return error
+  return Object.assign(new Error(failure.message), failure)
 }
 
 async function request(
@@ -107,54 +120,6 @@ export async function runCodexHookPassOnTrustWorker(
         }
       : {})
   }
-}
-
-/**
- * Codex's hook status with its config parsing on the worker, queued behind any hook pass writing it.
- * Rejects when the worker can't answer: unknown, not absent.
- */
-export async function readCodexHookStatusOffMain(): Promise<AgentHookInstallStatus> {
-  const answer = await readKnownCodexHookAnswerAsync()
-  const target = prepareCodexHookStatus(answer)
-  if ('agent' in target) {
-    return target
-  }
-  // Twice: a worker retiring after its idle teardown refuses one request; `request` waits it out.
-  const response = await request((id) => ({ id, kind: 'hookStatus', target })).catch(() =>
-    request((id) => ({ id, kind: 'hookStatus', target }))
-  )
-  if (!response.hookStatus) {
-    throw new Error('Codex project trust worker returned no hook status')
-  }
-  return response.hookStatus
-}
-
-/** Agent hook statuses read on this worker (every agent but Codex, whose read main prepares). */
-export async function readAgentHookStatusesOffMain(
-  agents: readonly AgentHookTarget[]
-): Promise<AgentHookInstallStatus[]> {
-  const build = (id: number): CodexProjectTrustWorkerRequest => ({
-    id,
-    kind: 'agentHookStatuses',
-    agents: [...agents]
-  })
-  const response = await request(build).catch(() => request(build))
-  if (!response.hookStatuses) {
-    throw new Error('Agent hook status worker returned no statuses')
-  }
-  return response.hookStatuses
-}
-
-export async function readLocalAgentHookFootprintOffMain(
-  paths: LocalAgentHookAccountPaths
-): Promise<AgentHookFootprint> {
-  const build = (id: number): CodexProjectTrustWorkerRequest => ({
-    id,
-    kind: 'agentHookFootprint',
-    paths
-  })
-  const response = await request(build).catch(() => request(build))
-  return response.hookFootprint ?? 'unknown'
 }
 
 /** Call with every config's mutation lock held, in hook-installer order. */
@@ -222,4 +187,26 @@ export function removeOrcaCreatedAntigravityTrustOffMain(workspacePath: string):
       console.warn('[antigravity-trust] Failed to remove an Orca-created trust entry:', error)
     }
   })
+}
+
+export async function codexHomeOverrideOffMain(
+  launchEnv: NodeJS.ProcessEnv = {}
+): Promise<boolean> {
+  const env: NodeJS.ProcessEnv = {}
+  for (const key of [
+    'CODEX_HOME',
+    'ORCA_CODEX_HOME',
+    'HOME',
+    'USERPROFILE',
+    'SHELL',
+    'XDG_CONFIG_HOME'
+  ] as const) {
+    env[key] = getLaunchEnvValue(launchEnv, key, process.platform)
+  }
+  const response = await request((id) => ({ id, kind: 'homeOverride', env }))
+  return response.homeOverride !== false
+}
+
+export async function mirrorCodexResourcesOffMain(guard: NamedCodexHomeGuard): Promise<void> {
+  await request((id) => ({ id, kind: 'mirrorResources', guard }))
 }

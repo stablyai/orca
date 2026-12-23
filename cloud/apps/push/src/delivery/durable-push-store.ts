@@ -2,7 +2,7 @@ import { isDismissedAlert, reconcileQueuedDismissal } from './push-queued-dismis
 import { parsePushDeliveryPayload } from './push-delivery-payload.js'
 import { createHash, randomUUID } from 'node:crypto'
 import { PUSH_LIMITS } from '@orca-cloud/push-contract/push-limits'
-import type { PushNotification } from '@orca-cloud/push-contract/send-messages'
+import type { PushNotification, PushSendResult } from '@orca-cloud/push-contract/send-messages'
 import { WORKER_DRAINS } from './push-worker-concurrency.js'
 import type {
   CloudDatabase as PushDatabase,
@@ -24,7 +24,7 @@ export type QueuedPushDelivery = {
   id: string
   registrationId: string
   hostFingerprint: string
-  notification: PushNotification
+  notification: PushNotification & { receipt?: string }
   expiresAt: number
   lease: string
   attempts: number
@@ -46,8 +46,9 @@ export class DurablePushStore {
   async accept(
     host: string,
     registrationId: string,
-    notification: PushNotification
-  ): Promise<'queued' | 'rate_limited' | 'error'> {
+    notification: PushNotification,
+    hint?: string
+  ): Promise<PushSendResult> {
     const now = this.now()
     const kind = notification.kind ?? 'alert'
     const eventId = createHash('sha256')
@@ -59,65 +60,75 @@ export class DurablePushStore {
     const fingerprint = createHash('sha256')
       .update(JSON.stringify({ kind, ...content }))
       .digest('hex')
-    return this.database.transaction(async (tx) => {
+    return this.database.transaction<PushSendResult>(async (tx) => {
       await tx.lockQuotaScope(`push-events:${host}`)
       const [existing] = await tx.query('SELECT * FROM push_events WHERE event_id = ?', [eventId])
-      if (existing && existing.fingerprint !== fingerprint) return 'error'
+      if (existing && existing.fingerprint !== fingerprint) {
+        return { registrationId, status: 'error' }
+      }
       const expiresAt = existing
         ? Number(existing.expires_at)
         : Math.min(
             notification.expiresAt ?? Infinity,
             now + PUSH_LIMITS.notificationTtlSeconds * 1000
           )
-      if (expiresAt <= now) return 'error'
-      if (
-        !existing &&
-        !(await chargeHostEvent(tx, { eventId, host, kind, fingerprint, now, expiresAt }))
-      ) {
-        return 'rate_limited'
+      if (expiresAt <= now) {
+        return { registrationId, status: 'error' }
+      }
+      if (!existing) {
+        const [count] = await tx.query(
+          'SELECT COUNT(*) AS total FROM push_events WHERE host_fingerprint = ? AND kind = ? AND created_at > ?',
+          [host, kind, now - PUSH_LIMITS.eventQuotaWindowMs]
+        )
+        if (Number(count?.total ?? 0) >= PUSH_LIMITS.hostEventsPerWindow) {
+          return { registrationId, status: 'rate_limited' }
+        }
+        await tx.query(
+          'INSERT INTO push_events(event_id, host_fingerprint, kind, fingerprint, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)',
+          [eventId, host, kind, fingerprint, now, expiresAt]
+        )
       }
       const [recipient] = await tx.query(
-        'SELECT event_id FROM push_event_recipients WHERE event_id = ? AND registration_id = ?',
+        'SELECT receipt_id FROM push_event_recipients WHERE event_id = ? AND registration_id = ?',
         [eventId, registrationId]
       )
-      if (recipient) return 'queued'
-      if (await reconcileQueuedDismissal(tx, host, registrationId, notification, now))
-        return 'queued'
+      if (recipient) {
+        const receiptId = hint === 'request' ? recipient.receipt_id : null
+        return {
+          registrationId,
+          status: 'queued',
+          ...(typeof receiptId === 'string' && { receiptId })
+        }
+      }
+      if (await reconcileQueuedDismissal(tx, host, registrationId, notification, now)) {
+        return { registrationId, status: 'queued' }
+      }
+      const batchId = randomUUID()
+      const receipt =
+        kind === 'alert' && notification.source === 'agent-task-complete' ? hint : undefined
       await tx.query(
         `INSERT INTO push_delivery_batches(batch_id, host_fingerprint, registration_id, kind, payload_json, state, due_at, expires_at, lease_until, attempts, created_at)
         VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, 0, 0, ?)`,
         [
-          randomUUID(),
+          batchId,
           host,
           registrationId,
           kind,
-          JSON.stringify(notification),
+          JSON.stringify(receipt ? { ...notification, receipt } : notification),
           now,
           expiresAt,
           now
         ]
       )
       await tx.query(
-        'INSERT INTO push_event_recipients(event_id, registration_id, created_at) VALUES (?, ?, ?)',
-        [eventId, registrationId, now]
+        'INSERT INTO push_event_recipients(event_id, registration_id, created_at, receipt_id) VALUES (?, ?, ?, ?)',
+        [eventId, registrationId, now, receipt === 'request' ? batchId : null]
       )
-      return 'queued'
-    })
-  }
-
-  /** Charges a badge update to the host's event quota; badge pushes bypass the queue. */
-  async admitBadge(host: string): Promise<boolean> {
-    const now = this.now()
-    return this.database.transaction(async (tx) => {
-      await tx.lockQuotaScope(`push-events:${host}`)
-      return chargeHostEvent(tx, {
-        eventId: randomUUID(),
-        host,
-        kind: 'badge',
-        fingerprint: '',
-        now,
-        expiresAt: now
-      })
+      return {
+        registrationId,
+        status: 'queued',
+        ...(receipt === 'request' && { receiptId: batchId })
+      }
     })
   }
 
@@ -198,9 +209,36 @@ export class DurablePushStore {
     )
   }
 
-  // A finished batch is deleted: accept() dedups on push_event_recipients, never on this row.
-  async finish(delivery: QueuedPushDelivery, retryAfterMs?: number): Promise<void> {
+  async covers(id: string, recipient: string, sound?: boolean): Promise<boolean> {
+    const [row] = await this.background.query(
+      `SELECT b.state FROM push_delivery_batches b
+       JOIN push_devices d ON d.registration_id = b.registration_id AND d.host_fingerprint = b.host_fingerprint
+       WHERE b.batch_id = ? AND b.expires_at > ? AND b.payload_json = ? AND d.dead_at IS NULL`,
+      [id, this.now(), JSON.stringify(recipient)]
+    )
+    return row?.state === 'sent' || (sound === false && row?.state === 'sent_silent')
+  }
+
+  async finish(
+    delivery: QueuedPushDelivery,
+    retryAfterMs?: number,
+    recipient?: string
+  ): Promise<void> {
     const now = this.now()
+    // Keep only a per-batch recipient hash in place of the payload until the original alert expires.
+    if (recipient && delivery.expiresAt > now) {
+      await this.background.query(
+        `UPDATE push_delivery_batches SET state = ?, payload_json = ?, lease_until = 0, lease_token = NULL
+        WHERE batch_id = ? AND lease_token = ? AND state = 'pending'`,
+        [
+          delivery.notification.sound === false ? 'sent_silent' : 'sent',
+          JSON.stringify(recipient),
+          delivery.id,
+          delivery.lease
+        ]
+      )
+      return
+    }
     const retryAt = retryAfterMs === undefined ? Infinity : now + Math.max(1000, retryAfterMs)
     if (retryAt >= delivery.expiresAt) {
       await this.background.query(
@@ -275,30 +313,4 @@ export class DurablePushStore {
     }
     return { deleted: total, saturated: true }
   }
-}
-
-/** Records a host event unless the host has used its quota for that kind; the caller holds the quota lock. */
-async function chargeHostEvent(
-  tx: PushDatabase,
-  event: {
-    eventId: string
-    host: string
-    kind: string
-    fingerprint: string
-    now: number
-    expiresAt: number
-  }
-): Promise<boolean> {
-  const [count] = await tx.query(
-    'SELECT COUNT(*) AS total FROM push_events WHERE host_fingerprint = ? AND kind = ? AND created_at > ?',
-    [event.host, event.kind, event.now - PUSH_LIMITS.eventQuotaWindowMs]
-  )
-  if (Number(count?.total ?? 0) >= PUSH_LIMITS.hostEventsPerWindow) {
-    return false
-  }
-  await tx.query(
-    'INSERT INTO push_events(event_id, host_fingerprint, kind, fingerprint, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)',
-    [event.eventId, event.host, event.kind, event.fingerprint, event.now, event.expiresAt]
-  )
-  return true
 }

@@ -1,7 +1,13 @@
 import type { AgentSessionSendResult } from '../../../../shared/agent-session/agent-session-wire'
-import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalMessageItem,
+  AgentJournalSubmission
+} from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
+import type {
+  AgentSessionHandoverContext,
+  StructuredAgentSessionHostDeps
+} from '../host/structured-agent-session-host-types'
 import { readContextStructuredAgentSessionTurn } from '../observations/structured-agent-session-read-work'
 import type { AgentSessionTurnContext, TurnOutcome } from './structured-agent-session-turns'
 
@@ -22,7 +28,7 @@ export async function sendTellingAdmitted(
 }
 
 /** Tells the host's listener of a message a send handed over. The drain tells a queued one when it
- *  hands it over; a recovery send brings no new message. */
+ *  hands it over, handover tells a picked one; a recovery send brings no new message. */
 function tellSentMessageAdmitted(
   deps: Pick<StructuredAgentSessionHostDeps, 'onMessageAdmitted'>,
   record: AgentSessionRecord | null,
@@ -38,6 +44,7 @@ function tellSentMessageAdmitted(
   if (
     record &&
     !('queued' in sent) &&
+    !sent.submission?.targetSelection &&
     !params.continuation &&
     params.usageLimitContinuationOfTurnItemId === undefined
   ) {
@@ -46,6 +53,33 @@ function tellSentMessageAdmitted(
       workspaceId: record.location.workspaceId,
       clientMessageId: sent.clientMessageId,
       body: params.body,
+      joinsRunningTurn
+    })
+  }
+}
+
+/** A picked message's one admission notice: claim and send leave it to its first handover. */
+export function tellPickedMessageAdmitted(
+  ctx: Pick<AgentSessionHandoverContext, 'sessionId' | 'record' | 'onMessageAdmitted'>,
+  submission: AgentJournalSubmission,
+  body: AgentJournalMessageItem,
+  joinsRunningTurn: boolean
+): void {
+  const workspaceId = ctx.record?.()?.location.workspaceId
+  // Direct Send now and Retry submissions skip the notice, matching unpicked cards.
+  const directQueuedSend =
+    submission.queuedMessageId !== undefined && submission.origin === 'client'
+  if (
+    submission.targetSelection &&
+    submission.handedOverAt === undefined &&
+    !directQueuedSend &&
+    workspaceId
+  ) {
+    ctx.onMessageAdmitted?.({
+      sessionId: ctx.sessionId,
+      workspaceId,
+      clientMessageId: submission.clientMessageId,
+      body,
       joinsRunningTurn
     })
   }

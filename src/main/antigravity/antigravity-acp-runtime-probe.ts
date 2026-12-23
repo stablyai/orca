@@ -9,6 +9,7 @@ import { ORCA_ACP_CLIENT_INFO } from '../acp/launch/acp-client-info'
 import type { InitializeResponse } from '../acp/generated/acp-protocol.generated'
 import { runAgentModelCatalogSession } from '../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
 import { waitForProviderExitUntil } from '../provider-process/provider-process-exit-deadline'
+import { resolveProviderChildEnv } from '../provider-process/provider-process-launch'
 
 // A close can return before agy's exit is seen; a check that answered still waits for that proof.
 const EXIT_PROOF_WAIT_MS = 5_000
@@ -27,12 +28,17 @@ type InitializeOutcome = {
   failure: unknown
 }
 
-type ProbeHome = { stateDirectory: string; sourceHome?: string }
+type ProbeHome = {
+  stateDirectory: string
+  sourceHome?: string
+  includeUserGatewayConfig?: boolean
+}
 
 type InitializeCheck = (
   connection: AcpAgentConnection,
   initialized: InitializeResponse,
-  folder: string
+  folder: string,
+  launchContext?: { args: readonly string[]; launchedAtMs: number; signal?: AbortSignal }
 ) => Promise<void>
 
 async function initializeFromDisposableFolder(
@@ -45,7 +51,15 @@ async function initializeFromDisposableFolder(
   let connection: AcpAgentConnection | undefined
   const outcome: InitializeOutcome = { initialized: null, failed: false, failure: null }
   try {
-    const args = [...launch.args, ...(await agyDiscoveryHomeArgs(folder.path, home.sourceHome))]
+    const args = [
+      ...launch.args,
+      ...(await agyDiscoveryHomeArgs(folder.path, home.sourceHome, {
+        includeUserGatewayConfig: home.includeUserGatewayConfig,
+        env: resolveProviderChildEnv(launch, process.env)
+      }))
+    ]
+    const probeAbort = new AbortController()
+    const launchedAtMs = Date.now()
     outcome.initialized = await runAgentModelCatalogSession(
       () => {
         connection = createAcpAgentConnection(
@@ -54,9 +68,16 @@ async function initializeFromDisposableFolder(
         )
         return connection
       },
-      async (started) => {
+      async (started, ready) => {
+        ready(async () => {
+          probeAbort.abort()
+        })
         const response = await started.initialize()
-        await check(started, response, folder.path)
+        await check(started, response, folder.path, {
+          args,
+          launchedAtMs,
+          signal: probeAbort.signal
+        })
         return response
       },
       { label: 'Antigravity', timeoutMs }

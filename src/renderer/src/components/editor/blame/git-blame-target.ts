@@ -5,18 +5,7 @@ import { getEditorFileReadContext } from '@/lib/editor/file-operations/editor-fi
 import { getFolderFileConnectionOwnerFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-
-const openFileIndexes = new WeakMap<readonly OpenFile[], Map<string, OpenFile>>()
-
-/** O(1) per store write: the index is rebuilt only when `openFiles` changes identity. */
-export function openFileById(openFiles: readonly OpenFile[], fileId: string): OpenFile | undefined {
-  let index = openFileIndexes.get(openFiles)
-  if (!index) {
-    index = new Map(openFiles.map((file) => [file.id, file]))
-    openFileIndexes.set(openFiles, index)
-  }
-  return index.get(fileId)
-}
+import { relativePathInsideRoot } from '../../../../../shared/file-access/cross-platform-path'
 
 export type GitBlameTarget = { git: RuntimeGitContext; relativePath: string }
 
@@ -43,7 +32,9 @@ export function resolveGitBlameTarget(state: AppState, file: OpenFile): GitBlame
       scope.folderWorkspaceId,
       file.filePath
     )?.repo
-    if (!repo || file.filePath.length <= repo.path.length) {
+    // Why: the root can be spelled differently from the file path, so compare segments, not length.
+    const relativePath = repo && relativePathInsideRoot(repo.path, file.filePath)
+    if (!repo || !relativePath) {
       return null
     }
     const { target, connectionId } = getEditorFileReadContext(state, file, repo.path)
@@ -56,7 +47,7 @@ export function resolveGitBlameTarget(state: AppState, file: OpenFile): GitBlame
     }
     return {
       git: { target, worktreeId, worktreePath: repo.path, connectionId },
-      relativePath: file.filePath.slice(repo.path.length + 1)
+      relativePath
     }
   } catch {
     // The file's owner is unresolved or changed; blame stays hidden.

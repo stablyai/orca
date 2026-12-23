@@ -54,7 +54,74 @@ export const wslUsageSnapshotSchema = lazyZodSchema(() =>
       /** The cached remote WSL hosts policy applied at launch. Optional, for older builds. */
       wsl_hosts_policy: z.enum(['allow', 'block', 'missing']).optional(),
       /** With a block only: whether it asks for moved projects back. Optional, for older builds. */
-      wsl_hosts_moved_projects: z.enum(['keep', 'bring-back']).optional()
+      wsl_hosts_moved_projects: z.enum(['keep', 'bring-back']).optional(),
+      /** Stage 2 auto-move for this run; a percent rollout says whether it reaches this install. */
+      wsl_move_auto_move: z.enum(['off', 'on', 'rollout_in', 'rollout_out']).optional(),
+      /** The bridge offline for this run; a percent rollout says whether it reaches this install. */
+      wsl_bridge_offline: z.enum(['off', 'on', 'rollout_in', 'rollout_out']).optional(),
+      /**
+       * Movable bridge projects (`\\wsl.localhost` paths run from Windows, not on `/mnt/<x>`).
+       * `bridge_projects` and the version and move-state buckets count unmoved ones only;
+       * `bridge_projects_moved` counts those a move took (by the move journal). Move state `none`
+       * is the set the move prompt is offered for. The move states are omitted while the move
+       * orchestrator isn't running. All optional, so older builds' payloads still validate.
+       */
+      bridge_projects: countBucketSchema.optional(),
+      bridge_projects_moved: countBucketSchema.optional(),
+      bridge_projects_wsl1: countBucketSchema.optional(),
+      bridge_projects_wsl2: countBucketSchema.optional(),
+      bridge_projects_move_none: countBucketSchema.optional(),
+      bridge_projects_move_in_progress: countBucketSchema.optional(),
+      bridge_projects_move_parked: countBucketSchema.optional(),
+      bridge_projects_move_declined: countBucketSchema.optional(),
+      bridge_projects_move_failed: countBucketSchema.optional(),
+      /**
+       * What finished moves left here, for retiring the mover. Retained local rows (kept for
+       * downgrade until the purge) and, from a dry run of the purge planner, why each stays:
+       * inside the grace, a folder or mapped-drive move (held until the downgrade floor), no
+       * recorded distro GUID, no fresh answer from the move's host, `other` (unrecorded, unsettled
+       * distro, or no longer held), or `eligible`; omitted while the record is unprovable.
+       * `eligible` is an upper bound: the dry run skips the registry and sidecar checks, so it is no
+       * purge forecast. Moves the journal holds before commit (startup resets them) and committed
+       * ones not yet `retained`, both omitted while the journal is unreadable. The moved-chat record's health,
+       * and this run's last purge pass (omitted before one ran). All optional, so older builds'
+       * payloads still validate.
+       */
+      moved_rows_retained: countBucketSchema.optional(),
+      moved_rows_retained_grace: countBucketSchema.optional(),
+      moved_rows_retained_folder: countBucketSchema.optional(),
+      moved_rows_retained_mapped_drive: countBucketSchema.optional(),
+      moved_rows_retained_no_guid: countBucketSchema.optional(),
+      moved_rows_retained_no_fresh_answer: countBucketSchema.optional(),
+      moved_rows_retained_other: countBucketSchema.optional(),
+      moved_rows_retained_eligible: countBucketSchema.optional(),
+      move_journal_readable: z.boolean().optional(),
+      move_journals_precommit: countBucketSchema.optional(),
+      move_journals_committed_unretained: countBucketSchema.optional(),
+      moved_chat_record: z.enum(['ok', 'missing', 'damaged', 'version', 'entry', 'io']).optional(),
+      moved_row_purge: z
+        .enum([
+          'off',
+          'unprovable',
+          'nothing_retained',
+          'state_unreadable',
+          'registry_unreadable',
+          'none',
+          'purged',
+          'failed'
+        ])
+        .optional(),
+      /**
+       * Distros by how their last legacy Codex auth drain this run ended; tells when the drain can
+       * go. `nothing`: no legacy auth to move, already drained, or waiting on a legacy pane.
+       * `drained`: the apply ran and exited 0 (or recovery found its marker), not proof auth moved.
+       * `deferred`: inspect unavailable or unreadable, or no destination yet. `failed`: a step
+       * failed. Omitted before any drain ran this launch. Optional, for older builds.
+       */
+      codex_auth_drain_nothing: countBucketSchema.optional(),
+      codex_auth_drain_drained: countBucketSchema.optional(),
+      codex_auth_drain_deferred: countBucketSchema.optional(),
+      codex_auth_drain_failed: countBucketSchema.optional()
     })
     .strict()
 )

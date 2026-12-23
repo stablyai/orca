@@ -1,9 +1,14 @@
-import { buildPosixFormHookPostCommand } from '../agent-hooks/installation/scripts/hook-post-command'
+import { readFile } from 'node:fs/promises'
+import {
+  buildPosixFormHookPostCommand,
+  buildPosixHookMetadataCacheLines
+} from '../agent-hooks/installation/scripts/hook-post-command'
 import { buildHookProcessCapture } from '../agent-hooks/installation/scripts/hook-process-capture'
+import { refreshManagedScriptIfPresent } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
 import {
   WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
   buildPosixHookPayloadCapture,
-  POSIX_HOOK_JSON_STDIN,
+  POSIX_HOOK_BOUNDED_STDIN,
   buildPosixHookSpoolLines,
   buildWindowsHookEnvironmentGuardLines
 } from '../agent-hooks/installation/scripts/hook-stdin-contract'
@@ -11,6 +16,37 @@ import { WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME } from '../agent-hooks/installation
 
 // Matches ANTIGRAVITY_HANDLED_EXIT_CODE in native/windows-agent-hook/src/main.rs.
 const ANTIGRAVITY_NATIVE_HANDLED_EXIT_CODE = 17
+const WINDOWS_RUNTIME_PATH_LINE =
+  /^if not defined ORCA_AGENT_HOOK_NODE set "ORCA_AGENT_HOOK_NODE=([^\r\n"]+)"\r?$/m
+
+function extractWindowsRuntimePath(scriptContent: string): string | undefined {
+  const match = WINDOWS_RUNTIME_PATH_LINE.exec(scriptContent)
+  return match ? match[1].replaceAll('%%', '%') : undefined
+}
+
+async function resolvePreservedWindowsRuntimePath(
+  scriptPath: string,
+  buildScript: (runtimePath: string | undefined) => string
+): Promise<string> {
+  const existing = await readFile(scriptPath, 'utf8').catch(() => null)
+  const embedded = existing === null ? undefined : extractWindowsRuntimePath(existing)
+  return embedded !== undefined && existing === buildScript(embedded) ? embedded : process.execPath
+}
+
+export async function refreshAntigravityScriptsIfPresent(
+  entries: readonly (readonly [string, (runtimePath: string | undefined) => string])[],
+  resolveRuntimePath: (() => Promise<string>) | null
+): Promise<void> {
+  const runtimePath =
+    process.platform === 'win32' && resolveRuntimePath ? await resolveRuntimePath() : undefined
+  for (const [scriptPath, buildScript] of entries) {
+    const effectiveRuntimePath =
+      process.platform === 'win32' && !resolveRuntimePath
+        ? await resolvePreservedWindowsRuntimePath(scriptPath, buildScript)
+        : runtimePath
+    await refreshManagedScriptIfPresent(scriptPath, buildScript(effectiveRuntimePath))
+  }
+}
 
 export function getManagedScript(
   target: 'local' | 'posix' = 'local',
@@ -38,8 +74,13 @@ export function getManagedScript(
       '  if not errorlevel 0 exit /b 0',
       ')',
       'set "ELECTRON_RUN_AS_NODE=1"',
+      'set "BUN_BE_BUN=1"',
+      'set "BUN_OPTIONS="',
       `if not defined ORCA_AGENT_HOOK_NODE set "ORCA_AGENT_HOOK_NODE=${windowsRuntimePath.replaceAll('%', '%%')}"`,
+      // Run from Orca's own hooks directory so BUN_BE_BUN cannot autoload untrusted repo bunfig.toml/.env; fail closed if pushd fails.
+      'pushd "%~dp0" >nul 2>nul || exit /b 0',
       '"%ORCA_AGENT_HOOK_NODE%" "%~dp0antigravity-hook-post.cjs" >nul 2>nul',
+      'popd >nul 2>nul',
       'exit /b 0',
       ''
     ].join('\r\n')
@@ -58,8 +99,11 @@ export function getManagedScript(
     '    ;;',
     'esac',
     // Events without stdin still need a status post.
-    ...buildPosixHookPayloadCapture('empty-object', POSIX_HOOK_JSON_STDIN),
-    ...buildHookProcessCapture(),
+    ...buildPosixHookPayloadCapture('empty-object', POSIX_HOOK_BOUNDED_STDIN),
+    'orca_hook_tool_event=',
+    'case "${ORCA_ANTIGRAVITY_EVENT:-}" in PreToolUse|PostToolUse|PostToolUseFailure|PostToolBatch) orca_hook_tool_event=1 ;; esac',
+    ...buildPosixHookMetadataCacheLines(),
+    ...buildHookProcessCapture({ reuseOnToolEvents: true, createCacheFile: true }),
     ...buildPosixHookSpoolLines('antigravity', 'ORCA_ANTIGRAVITY_EVENT'),
     'if [ -n "$ORCA_AGENT_HOOK_ENDPOINT" ] && [ -r "$ORCA_AGENT_HOOK_ENDPOINT" ]; then',
     '  . "$ORCA_AGENT_HOOK_ENDPOINT" 2>/dev/null || :',

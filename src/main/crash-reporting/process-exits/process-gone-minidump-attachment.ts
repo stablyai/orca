@@ -1,5 +1,6 @@
 import { sanitizeCrashReportDetails } from '../../../shared/crash-reporting/crash-report-redaction'
-import { flushActiveSink, startSpan } from '../../observability/tracer'
+import { drainActiveSinkAsync, startSpan } from '../../observability/tracer'
+import { readCrashpadPipeState } from '../../windows/crashpad-pipe-state'
 import type { CrashReportStore } from '../reports/crash-report-store'
 import { minidumpSignatureDetails } from '../minidumps/minidump-crash-signature'
 import type { CapturedMinidump } from '../capture/crashpad-capture'
@@ -16,8 +17,19 @@ export async function attachProcessGoneMinidumpSignature(
   reportId: string,
   crashedAtMs: number,
   expectedProcessType: string | null,
-  capture: MinidumpCapture
+  capture: MinidumpCapture,
+  exitCode: number | null = null
 ): Promise<void> {
+  if (
+    process.platform === 'win32' &&
+    expectedProcessType === 'renderer' &&
+    exitCode !== null &&
+    exitCode >>> 0 === 0xffff7001
+  ) {
+    void readCrashpadPipeState()
+      .then((crashpadPipeState) => store.attachDetails(reportId, { crashpadPipeState }))
+      .catch(() => {})
+  }
   const captured = expectedProcessType ? await capture(crashedAtMs, expectedProcessType) : null
   if (!captured) {
     await store.attachDetails(reportId, { minidumpStatus: 'absent' })
@@ -38,5 +50,5 @@ export async function attachProcessGoneMinidumpSignature(
     }
   })
   span.end()
-  flushActiveSink()
+  drainActiveSinkAsync()
 }

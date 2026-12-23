@@ -18,6 +18,8 @@ export type BotTidyUpRunnerDeps = {
   /** The bot's chats with lines from its owner since `since`, newest first and only as many as the
    *  prompt reads; never its looks or tidy-ups. */
   newChats: (bot: Bot, since: number) => Promise<TidyUpChat[]>
+  /** Cuts expired chat-attachment store paths in the formatted prompt down to their file names. */
+  stripExpiredAttachments?: (text: string) => Promise<string>
   /** Whether any of the bot's conversations is running a turn. */
   busy: (bot: Bot) => boolean
   memory: Pick<BotMemoryRecord, 'change' | 'history'>
@@ -35,8 +37,9 @@ export type BotTidyUpRunnerDeps = {
   turnRunning: (sessionId: string) => boolean
   /** A line in the bot's Home Chat: this tidy-up changed something. */
   noteTidied: (bot: Bot, note: BotTidyUpNote) => void
-  /** Turns the bot's Tidy-up off after too many failed runs in a row, saying why. */
-  turnOff: (bot: Bot, lastError: string) => Promise<void>
+  /** Turns the bot's Tidy-up off after too many failed runs in a row, saying why.
+   *  `stillNeeded` rechecks inside the bot update queue so a later owner edit wins. */
+  turnOff: (bot: Bot, lastError: string, stillNeeded: (bot: Bot) => boolean) => Promise<void>
   power: BackgroundRunPower
   /** The bot's Tidy now began waiting for a slot, or its run ended, so its view reads again. */
   changed?: (botId: string) => void

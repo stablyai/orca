@@ -4,11 +4,15 @@ import {
   type GuestSessionCdpSender
 } from '../input/guest-frame-input-sessions'
 import type { BrowserScreencastFrameMetadata } from '../../../../shared/browser/screencast/browser-screencast-protocol'
+import { holdBrowserPinchZoom } from '../../guest-lifecycle/input/browser-pinch-zoom'
 import { runDebuggerCommandWithTimeout } from './browser-screencast-debugger-command'
 import { createBrowserScreencastFrameHandler } from './browser-screencast-cdp-events'
 import { createBrowserScreencastFramePacer } from './browser-screencast-frame-pacer'
 import { createBrowserScreencastMotionQuality } from './browser-screencast-motion-quality'
-import { createBrowserScreencastSnapshotCapture } from './browser-screencast-snapshot-capture'
+import {
+  createBrowserScreencastSnapshotCapture,
+  type CleanSnapshotOptions
+} from './browser-screencast-snapshot-capture'
 import type {
   BrowserScreencastFrameBudget,
   BrowserScreencastLane,
@@ -30,7 +34,8 @@ type BrowserScreencastLaneDeps = {
   enqueue: (work: () => Promise<void>) => Promise<void>
   readZoomFactor: () => number
   applyDeviceMetricsOverride: () => Promise<boolean>
-  invalidateDeviceMetrics?: () => void
+  isDeviceMetricsApplied: (viewport: BrowserScreencastViewport) => boolean
+  invalidateDeviceMetrics: () => void
   runExclusiveCapture: <T>(capture: () => Promise<T>) => Promise<T>
   observeGuestViewSize: (metadata: BrowserScreencastFrameMetadata) => boolean
   sendPageCommand: GuestSessionCdpSender
@@ -43,8 +48,8 @@ export type BrowserScreencastLaneController = {
   start: () => Promise<void>
   handleFrame: (params: unknown) => void
   scheduleNavigationFrameCapture: () => void
-  /** Sends a frame captured from now on, tagged with the mark. */
-  emitCleanFrame: (cleanMark: number) => Promise<void>
+  /** Sends a frame captured from now on, tagged with the mark. Resolves true once emitted. */
+  emitCleanFrame: (cleanMark: number, cleanOptions?: CleanSnapshotOptions) => Promise<boolean>
   /** The viewport changed: drop frames of the old layout and send the new one. */
   reemulate: () => Promise<void>
   setViewport: (viewport: BrowserScreencastViewport) => void
@@ -58,6 +63,7 @@ export function createBrowserScreencastLane(
   deps: BrowserScreencastLaneDeps
 ): BrowserScreencastLaneController {
   const { webContents, dbg, cdpSessionId, options, enqueue } = deps
+  const releasePinchZoom = holdBrowserPinchZoom(webContents)
   let stopping = false
   let closed = false
   const stopRequested = new AbortController()
@@ -97,6 +103,8 @@ export function createBrowserScreencastLane(
     getSeq: framePacer.getSeq,
     queueFrame: framePacer.queueFrame,
     applyDeviceMetricsOverride: deps.applyDeviceMetricsOverride,
+    isDeviceMetricsApplied: () => deps.isDeviceMetricsApplied(options),
+    invalidateDeviceMetrics: deps.invalidateDeviceMetrics,
     runExclusive: deps.runExclusiveCapture
   })
   const restartScreencast = (): Promise<void> =>
@@ -124,6 +132,7 @@ export function createBrowserScreencastLane(
     },
     isDuplicateRawLiveFrame: framePacer.isDuplicateRawLiveFrame,
     ackScreencastFrame: framePacer.ackFrame,
+    ackDuplicateScreencastFrame: framePacer.paceDuplicateAck,
     scheduleNavigationFrameCapture: (reason) => {
       if (reason === 'viewport-recovery') {
         deps.invalidateDeviceMetrics?.()
@@ -140,6 +149,7 @@ export function createBrowserScreencastLane(
       return
     }
     closed = true
+    releasePinchZoom()
     motionQuality.dispose()
     snapshotCapture.clearNavigationCaptureTimer()
     framePacer.clearPending()
@@ -184,12 +194,28 @@ export function createBrowserScreencastLane(
     cdpSessionId,
     start: async () => {
       await startScreencast()
-      void enqueue(() => snapshotCapture.emitSnapshotFrame(true))
+      void enqueue(async () => {
+        await snapshotCapture.emitSnapshotFrame(true)
+      })
     },
     handleFrame,
     scheduleNavigationFrameCapture: () => snapshotCapture.scheduleNavigationFrameCapture(),
-    emitCleanFrame: (cleanMark) =>
-      enqueue(() => snapshotCapture.emitSnapshotFrame(false, undefined, cleanMark)),
+    emitCleanFrame: async (cleanMark, cleanOptions) => {
+      if (isClosed() || isStopping() || cleanOptions?.signal?.aborted) {
+        return false
+      }
+      let queued = false
+      await enqueue(async () => {
+        if (isClosed() || isStopping() || cleanOptions?.signal?.aborted) {
+          return
+        }
+        queued = await snapshotCapture.emitSnapshotFrame(false, undefined, cleanMark, cleanOptions)
+      })
+      if (!queued || isClosed() || isStopping() || cleanOptions?.signal?.aborted) {
+        return false
+      }
+      return framePacer.waitForCleanMark(cleanMark, cleanOptions?.signal)
+    },
     reemulate: async () => {
       if (isClosed() || isStopping()) {
         return

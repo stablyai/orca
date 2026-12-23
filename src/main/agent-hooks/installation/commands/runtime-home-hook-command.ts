@@ -1,5 +1,6 @@
 import { HOOK_PARENT_CAPTURE } from '../scripts/hook-process-capture'
 import {
+  POSIX_HOOK_NEUTRAL_JSON_EXEC_DRAIN_COMMAND,
   POSIX_HOOK_STDIN_DRAIN_COMMAND,
   WINDOWS_GIT_BASH_HOOK_ENVIRONMENT_GUARD,
   WINDOWS_POWERSHELL_HOOK_ENVIRONMENT_GUARD
@@ -40,17 +41,28 @@ export function wrapRuntimeHomePosixHookCommand(scriptBaseName: string): string 
   return buildPosixBranch(scriptBaseName, POSIX_HOOK_STDIN_DRAIN_COMMAND, { requireHome: true })
 }
 
+export function usesPosixExecHookDrain(scriptBaseName: string): boolean {
+  return scriptBaseName === 'claude-hook' || scriptBaseName === 'openclaude-hook'
+}
+
 export function wrapRuntimeHomeHookCommand(
   scriptBaseName: string,
-  options: { neutralJsonWhenMissing?: boolean } = {}
+  options: { neutralJsonWhenMissing?: boolean; posixExecDrain?: boolean } = {}
 ): string {
   assertManagedScriptBaseName(scriptBaseName)
   // Grok rejects unresolved bare variables even in untaken platform branches.
   const windowsScript = `"\${HOME-}/.orca/agent-hooks/${scriptBaseName}.cmd"`
   const drain = POSIX_HOOK_STDIN_DRAIN_COMMAND
   const neutralJson = options.neutralJsonWhenMissing ? `printf '{}\\n'` : ''
-  // POSIX drains before answering; Windows answers and checks Orca context before reading abandoned stdin.
-  const posixMissingScriptFallback = neutralJson ? `${drain}; ${neutralJson}` : drain
+  const useExecDrain =
+    options.posixExecDrain ?? (Boolean(neutralJson) && usesPosixExecHookDrain(scriptBaseName))
+  // Answer before tail-exec draining on POSIX so /bin/cat replaces /bin/sh instead of forking; Windows guards before reading abandoned stdin.
+  const posixMissingScriptFallback =
+    neutralJson && useExecDrain
+      ? POSIX_HOOK_NEUTRAL_JSON_EXEC_DRAIN_COMMAND
+      : neutralJson
+        ? `${drain}; ${neutralJson}`
+        : drain
   const windowsMissingScriptFallback = [
     ...(neutralJson ? [neutralJson] : []),
     WINDOWS_GIT_BASH_HOOK_ENVIRONMENT_GUARD,
@@ -71,4 +83,68 @@ export function wrapRuntimeHomeHookCommand(
   })
   // Shell-owned OSTYPE avoids spawning a process for each platform check.
   return `if [ -z "\${HOME-}" ]; then ${missingScriptFallback}; else case "\${OSTYPE-}" in msys*|cygwin*|win32*) ${windowsBranch} ;; *) ${posixBranch} ;; esac; fi`
+}
+
+const WINDOWS_BRANCH_MARKERS = [
+  ' ]; then case "${HOME-}" in ',
+  ') if [ -f "${SYSTEMROOT-}/System32/WindowsPowerShell/v1.0/powershell.exe" ]; then ',
+  '; else ',
+  '; fi ;; *) ',
+  ' ;; esac; else '
+] as const
+const WINDOWS_SCRIPT_OPERAND = /^"\$\{HOME-\}\/\.orca\/agent-hooks\/([A-Za-z0-9_-]+)\.cmd"$/
+
+/** Monotonic O(N) parser for Orca's runtime-home shell wrapper; avoids backtracking on malformed input. */
+export function parseOrcaRuntimeHomeCommand(
+  command: string
+): [string, string, string, string, string, string, string] | null {
+  const pre = 'if [ -z "${HOME-}" ]; then '
+  const mid = '; else case "${OSTYPE-}" in msys*|cygwin*|win32*) '
+  const suf = ' ;; esac; fi'
+  if (!command.startsWith(pre) || !command.endsWith(suf)) {
+    return null
+  }
+  const ostypeIdx = command.indexOf(mid, pre.length)
+  const end = command.length - suf.length
+  const posixIdx = ostypeIdx === -1 ? -1 : command.lastIndexOf(' ;; *) ', end)
+  if (ostypeIdx === -1 || posixIdx <= ostypeIdx + mid.length) {
+    return null
+  }
+  const win = command.slice(ostypeIdx + mid.length, posixIdx).trim()
+  const guard = '[ -n "${ORCA_PANE_KEY-}${ORCA_AGENT_PANE-}" ] && '
+  let pos = 3 + (win.startsWith(guard, 3) ? guard.length : 0)
+  if (!win.startsWith('if ') || !win.endsWith('; fi') || !win.startsWith('[ -f ', pos)) {
+    return null
+  }
+  pos += 5
+  const body = win.slice(0, -4)
+  const parts: string[] = []
+  for (const marker of WINDOWS_BRANCH_MARKERS) {
+    const idx = body.indexOf(marker, pos)
+    if (idx === -1) {
+      return null
+    }
+    parts.push(body.slice(pos, idx))
+    pos = idx + marker.length
+  }
+  parts.push(body.slice(pos))
+  const scriptMatch = parts[0].match(WINDOWS_SCRIPT_OPERAND)
+  if (
+    parts[0] !== parts[4] ||
+    parts[1] !== WINDOWS_GIT_BASH_RUNTIME_HOME_UNSAFE ||
+    !parts[3].trim() ||
+    !scriptMatch
+  ) {
+    return null
+  }
+  const missing = command.slice(pre.length, ostypeIdx)
+  return [
+    missing,
+    parts[0],
+    parts[2],
+    parts[3],
+    parts[5],
+    command.slice(posixIdx + 7, end),
+    scriptMatch[1]
+  ]
 }
