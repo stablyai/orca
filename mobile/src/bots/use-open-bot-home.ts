@@ -10,9 +10,7 @@ import {
 } from '../session/mobile-session-item-target'
 import { useOpenMobileSession } from '../session/use-open-mobile-session'
 import { useRpcClientContext } from '../transport/connection/client-context'
-import { knownPageVersion } from '../transport/connection/mobile-page-client-capabilities'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { MOBILE_WEB_PAGE_VERSION_CONFIRMS_HOME_CHAT } from '../transport/web-bundle/mobile-web-bundle-compat'
 import { scopeRpcClientToExecutionHost } from '../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import type { PhoneBot } from './host-bots-operations'
 import { botHomeWorktreeId, ensureBotHomeChat, type HostBot } from './host-bots-read'
@@ -57,7 +55,7 @@ type OpenedBot = HostBot & Partial<Pick<PhoneBot, 'chatSessionId'>>
  *  `homeDraft` lands in Home Chat's composer. `item`: the bot's item with that number opens on its
  *  page instead. `current` false by the time the host answers drops the open. `standalone` opens
  *  it in place of that computer's list, for Home, whose bot lists span computers; a Home Chat Home
- *  already lists opens at once there, and its page sends nothing until the host confirms it. */
+ *  already lists opens at once there, and nothing is sent until the host confirms it. */
 export function useOpenBotHome({ standalone = false } = {}): (
   place: BotHomePlace,
   bot: OpenedBot,
@@ -140,11 +138,7 @@ export function useOpenBotHome({ standalone = false } = {}): (
         return
       }
       const listed = standalone && !homeDraft ? bot.chatSessionId : null
-      // An older page would let a message go to a chat that is no longer the Home Chat.
-      if (
-        listed &&
-        knownPageVersion(place.pairedHostId) >= MOBILE_WEB_PAGE_VERSION_CONFIRMS_HOME_CHAT
-      ) {
+      if (listed) {
         if (current?.() !== false) {
           openHome(chatPaneKey(listed), undefined, bot, listed)
         }

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { chatPaneKey } from '../../../src/shared/agent-session/view/chat-pane-address'
 import type { ConnectionState } from '../transport/connection/connection-state'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import { callAgentSession } from './native-chat/agent-session/mobile-structured-agent-session-rpc'
 import { sendMobileStructuredAgentSessionMessage } from './native-chat/agent-session/mobile-structured-agent-session-send'
 import {
   readMobileNativeChatDraftInputs,
@@ -20,7 +21,13 @@ import { useHomeChatConfirmation } from './use-home-chat-confirmation'
 const url = vi.hoisted((): { params: Record<string, string> } => ({ params: {} }))
 vi.mock('expo-router', () => ({
   useLocalSearchParams: () => url.params,
-  useNavigation: () => ({ setParams: () => undefined })
+  useNavigation: () => ({
+    setParams: (params: Record<string, undefined>) => {
+      for (const name of Object.keys(params)) {
+        delete url.params[name]
+      }
+    }
+  })
 }))
 vi.mock('../transport/connection/client-context.web', () => ({
   usePageBridgeClient: () => ({
@@ -56,11 +63,14 @@ let delivered: string[]
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hook and the send path call only these two.
 const client = {
   getState: () => 'connected',
-  sendRequest: (method: string, params: { envelope?: { sessionId: string } }) => {
+  sendRequest: (
+    method: string,
+    params: { envelope?: { sessionId: string }; sessionId?: string }
+  ) => {
     if (method === 'bots.chat.open') {
       return new Promise<Reply>((resolve, reject) => opens.push({ resolve, reject }))
     }
-    delivered.push(`${method} ${params.envelope?.sessionId}`)
+    delivered.push(`${method} ${params.envelope?.sessionId ?? params.sessionId}`)
     return Promise.resolve({ ok: true, result: { ok: true, value: {}, cursor: null } })
   }
 } as unknown as RpcClient
@@ -119,7 +129,11 @@ beforeEach(() => {
   delivered = []
   for (const { sessionId } of tabs) {
     setMobileNativeChatDraftText(draftOf(sessionId), '')
-    updateMobileNativeChatDraftInputs(draftOf(sessionId), (inputs) => ({ ...inputs, images: [] }))
+    updateMobileNativeChatDraftInputs(draftOf(sessionId), () => ({
+      images: [],
+      files: [],
+      skills: []
+    }))
   }
   url.params = { homeChat: 'bot-1/old-home', paneIntent: 'tap-1' }
 })
@@ -212,4 +226,69 @@ it('sends at once in a chat opened any other way', async () => {
   await send('old-home')
   expect(delivered).toEqual(['agentSession.send old-home'])
   expect(opens).toHaveLength(0)
+})
+
+it('takes a staged agent choice along, and keeps the one made there when none was made here', async () => {
+  const here = { agent: 'codex', permissionMode: 'plan', pickedFromAgent: 'claude' }
+  const there = { agent: 'gemini', pickedFromAgent: 'claude' }
+  const stage = (sessionId: string, targetSelection: typeof there) =>
+    updateMobileNativeChatDraftInputs(draftOf(sessionId), (inputs) => ({
+      ...inputs,
+      targetSelection
+    }))
+  const stagedThere = () => readMobileNativeChatDraftInputs(draftOf('new-home')).targetSelection
+
+  await show('old-home')
+  stage('old-home', here)
+  stage('new-home', there)
+  await answer('new-home')
+  await show('new-home')
+  expect(stagedThere()).toEqual(here)
+
+  url.params = { homeChat: 'bot-1/old-home', paneIntent: 'tap-2' }
+  stage('new-home', there)
+  await show('old-home')
+  await answer('new-home')
+  await show('new-home')
+  expect(stagedThere()).toEqual(there)
+})
+
+it('asks again on reconnect when the connection dropped while the new chat was opening', async () => {
+  await show('old-home')
+  await answer('new-home')
+  const first = pane
+  await show('old-home', 'reconnecting')
+  await send('old-home')
+  expect(delivered).toEqual([])
+
+  await show('old-home')
+  expect(opens).toHaveLength(2)
+  await answer('new-home')
+  expect(pane?.value).toBe(chatPaneKey('new-home'))
+  // Pane navigation applies each request object once, so the retry must be a new one.
+  expect(pane).not.toBe(first)
+})
+
+it('still holds after its page reloads before the answer', async () => {
+  await show('old-home')
+  await act(async () => renderer?.unmount())
+  renderer = undefined
+  await show('old-home')
+  await send('old-home')
+  expect(delivered).toEqual([])
+
+  await answer('old-home')
+  await send('old-home')
+  expect(delivered).toEqual(['agentSession.send old-home'])
+})
+
+it('still reports whether the chat is on screen while held', async () => {
+  await show('old-home')
+  await callAgentSession(client, 'agentSession.liveTextShown', {
+    sessionId: 'old-home',
+    viewerId: 'viewer-1',
+    shown: false,
+    seq: 1
+  })
+  expect(delivered).toEqual(['agentSession.liveTextShown old-home'])
 })

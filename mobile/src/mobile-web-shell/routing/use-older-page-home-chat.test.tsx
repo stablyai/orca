@@ -1,0 +1,121 @@
+import { createElement } from 'react'
+import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { chatPaneKey } from '../../../../src/shared/agent-session/view/chat-pane-address'
+import type { BridgeInitRoute } from '../bridge/protocol/bridge-init-route'
+import { useOlderPageHomeChat } from './use-older-page-home-chat'
+
+type Reply = { ok: boolean; result?: unknown; error?: { code: string; message: string } }
+const host = vi.hoisted((): { answer: ((reply: Reply) => void)[]; client: unknown } => {
+  const answer: ((reply: Reply) => void)[] = []
+  return {
+    answer,
+    client: { sendRequest: () => new Promise<Reply>((resolve) => answer.push(resolve)) }
+  }
+})
+vi.mock('../../transport/connection/host-client-hooks', () => ({
+  useHostClient: () => ({ client: host.client })
+}))
+vi.mock('react-native', () => ({
+  AppState: { addEventListener: () => ({ remove: () => {} }) },
+  Platform: { OS: 'ios', select: (options: Record<string, unknown>) => options.ios }
+}))
+vi.mock('@react-native-async-storage/async-storage', () => ({
+  default: { getItem: async () => null, setItem: async () => {}, removeItem: async () => {} }
+}))
+
+const query = {
+  name: 'Bot',
+  standalone: '1',
+  paneIntent: 'tap-1',
+  paneKey: chatPaneKey('old-home'),
+  homeChat: 'bot-1/old-home'
+}
+const session = '/h/host-1/session/folder-1'
+const inOwnScreen: BridgeInitRoute = { pathname: session, params: query }
+const inHostDocument: BridgeInitRoute = {
+  pathname: '/h/host-1',
+  params: { open: `${session}?${new URLSearchParams(query).toString()}` }
+}
+
+let renderer: ReactTestRenderer | undefined
+let page: ReturnType<typeof useOlderPageHomeChat>
+let cleared: Record<string, string>
+
+function Shell(props: { route: BridgeInitRoute; pageVersion: number | null }): null {
+  page = useOlderPageHomeChat({
+    ...props,
+    hostId: 'host-1',
+    onRouteParamClear: (param, value) => {
+      cleared[param] = value
+    }
+  })
+  return null
+}
+
+const load = (route: BridgeInitRoute, pageVersion: number | null) =>
+  act(async () => {
+    const element = createElement(Shell, { route, pageVersion })
+    if (renderer) {
+      renderer.update(element)
+    } else {
+      renderer = create(element)
+    }
+  })
+
+const answer = (reply: Reply) => act(async () => host.answer.at(-1)!(reply))
+
+/** The session params the page is handed, whichever way it opens the session. */
+function handed(): Record<string, string> {
+  const { open, ...own } = page.route.params ?? {}
+  return open ? Object.fromEntries(new URLSearchParams(open.split('?')[1])) : own
+}
+
+beforeEach(() => {
+  host.answer.length = 0
+  cleared = {}
+})
+afterEach(() => {
+  act(() => renderer?.unmount())
+  renderer = undefined
+})
+
+it.each([
+  ['its own screen', inOwnScreen],
+  ['the host document', inHostDocument]
+])('never hands a page that cannot hold sends an unconfirmed chat in %s', async (_name, route) => {
+  // The tap happens before anyone knows which page loads; then an older one does.
+  await load(route, null)
+  await load(route, 7)
+  expect(page.held).toBe(true)
+  expect(JSON.stringify(page.route)).not.toContain('old-home')
+
+  await answer({ ok: true, result: { sessionId: 'new-home' } })
+  expect(page.held).toBe(false)
+  expect(handed()).toEqual({
+    name: 'Bot',
+    standalone: '1',
+    paneIntent: 'tap-1',
+    paneKey: chatPaneKey('new-home')
+  })
+})
+
+it('names no chat when the host cannot confirm one', async () => {
+  await load(inOwnScreen, 7)
+  await answer({ ok: false, error: { code: 'bots_disabled', message: 'off' } })
+  expect(page.held).toBe(false)
+  expect(JSON.stringify(page.route)).not.toContain('old-home')
+})
+
+it('ends the tap it was asked for once the page took the confirmed chat', async () => {
+  await load(inOwnScreen, 7)
+  await answer({ ok: true, result: { sessionId: 'new-home' } })
+  page.onRouteParamClear('paneKey', chatPaneKey('new-home'))
+  expect(cleared).toEqual({ paneKey: chatPaneKey('old-home'), homeChat: 'bot-1/old-home' })
+})
+
+it('leaves the request to a page that holds sends itself', async () => {
+  await load(inHostDocument, 8)
+  expect(page.held).toBe(false)
+  expect(page.route).toBe(inHostDocument)
+})

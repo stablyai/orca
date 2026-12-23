@@ -25,7 +25,6 @@ const PAGE_DRAWN_CAPABILITIES = [
 
 const capabilitiesByHost = new Map<string, readonly string[]>()
 const listenersByHost = new Map<string, Set<() => void>>()
-const pageVersions = new Map<string, number>()
 
 /** What the page loaded for this host can draw; none until a page has loaded. */
 export function pageClientCapabilities(hostId: string | undefined): readonly string[] {
@@ -36,18 +35,7 @@ export function sameClientCapabilities(a: readonly string[], b: readonly string[
   return a.length === b.length && a.every((capability, i) => capability === b[i])
 }
 
-/** The page build this host's next screen opens with; 0 until one was loaded or found cached. */
-export function knownPageVersion(hostId: string): number {
-  return pageVersions.get(hostId) ?? 0
-}
-
-/** A cached build no page has loaded yet: known, but it advertises nothing. */
-export function noteCachedPageVersion(hostId: string, pageVersion: number): void {
-  pageVersions.set(hostId, pageVersion)
-}
-
 export function notePageVersion(hostId: string, pageVersion: number): void {
-  pageVersions.set(hostId, pageVersion)
   const next = PAGE_DRAWN_CAPABILITIES.filter((entry) => pageVersion >= entry.sincePageVersion).map(
     (entry) => entry.capability
   )

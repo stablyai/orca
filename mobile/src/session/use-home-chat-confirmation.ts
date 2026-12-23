@@ -3,12 +3,22 @@ import { chatPaneKey } from '../../../src/shared/agent-session/view/chat-pane-ad
 import { openBotHomeChat } from '../bots/host-bots-read'
 import type { ConnectionState } from '../transport/connection/connection-state'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { moveMobileNativeChatDraft } from './native-chat/composer/drafts/mobile-native-chat-draft-move'
+import { appendReturnedDraftText } from '../../../src/shared/native-chat/input/drafts/returned-draft-text'
+import {
+  closeMobileNativeChatEditInputs,
+  readMobileNativeChatDraftInputs,
+  updateMobileNativeChatDraftInputs
+} from './native-chat/composer/drafts/mobile-native-chat-draft-inputs'
+import { saveMobileNativeChatDraft } from './native-chat/composer/drafts/mobile-native-chat-draft-persistence'
+import {
+  readMobileNativeChatDraftText,
+  setMobileNativeChatDraftText
+} from './native-chat/composer/drafts/mobile-native-chat-draft-store'
 import { mobileNativeChatScopeKey } from './native-chat/conversation/mobile-native-chat-scope-key'
 import { setHomeChatCheck } from './native-chat/home-chat-confirmation-store'
 import { SESSION_PANE_INTENT_PARAM } from './session-pane-intent'
 import type { MobileSessionTab } from './tabs/mobile-session-tabs'
-import { useSessionRouteRequest } from './use-session-route-request'
+import { useForgetSessionRouteRequest, useSessionRouteRequest } from './use-session-route-request'
 
 const CONFIRM_TIMEOUT_MS = 15_000
 // Longer than opening a chat may take (its own deadline is 15 s).
@@ -19,6 +29,24 @@ type Target = { botId: string; sessionId: string }
 function targetOf(value: string | undefined): Target | null {
   const at = value?.indexOf('/') ?? -1
   return value && at > 0 ? { botId: value.slice(0, at), sessionId: value.slice(at + 1) } : null
+}
+
+/** Hands everything waiting in one chat's composer to another's, uploads still on their way included. */
+function moveDraft(from: string, to: string): void {
+  const text = readMobileNativeChatDraftText(from)
+  const { targetSelection, targetSelectionTouched } = readMobileNativeChatDraftInputs(from)
+  setMobileNativeChatDraftText(to, (current) => appendReturnedDraftText(current, text))
+  closeMobileNativeChatEditInputs(from, to)
+  // The latest pick is the one made here; with none made, the other chat keeps its own.
+  if (targetSelection || targetSelectionTouched) {
+    updateMobileNativeChatDraftInputs(to, (current) => ({
+      ...current,
+      targetSelection,
+      targetSelectionTouched
+    }))
+  }
+  setMobileNativeChatDraftText(from, '')
+  saveMobileNativeChatDraft(from, 'immediate')
 }
 
 /** Confirms a Home Chat opened from a list before anything is sent to it. A replaced one hands its
@@ -33,7 +61,8 @@ export function useHomeChatConfirmation(scope: {
   activeSessionTabId: string | null
 }): { value: string } | null {
   const { client, connState, hostId, worktreeId, sessionTabs, activeSessionTabId } = scope
-  const request = useSessionRouteRequest('homeChat', SESSION_PANE_INTENT_PARAM)
+  const request = useSessionRouteRequest('homeChat', SESSION_PANE_INTENT_PARAM, undefined, true)
+  const forget = useForgetSessionRouteRequest('homeChat')
   const target = useMemo(() => targetOf(request?.value), [request])
   const [attempt, setAttempt] = useState(0)
   const [replacement, setReplacement] = useState<{
@@ -76,12 +105,13 @@ export function useHomeChatConfirmation(scope: {
   const settle = useEffectEvent((checked: Target, draftTo?: MobileSessionTab) => {
     const from = shown.current?.target === checked ? shown.current.tabId : null
     if (hostId && from && draftTo) {
-      moveMobileNativeChatDraft(
+      moveDraft(
         mobileNativeChatScopeKey(hostId, worktreeId, from)!,
         mobileNativeChatScopeKey(hostId, worktreeId, draftTo.id)!
       )
     }
     settled.current = checked
+    forget(`${checked.botId}/${checked.sessionId}`)
     setHomeChatCheck(checked.sessionId, null)
   })
   const answer = useEffectEvent((checked: Target, sessionId: string) => {
@@ -141,9 +171,14 @@ export function useHomeChatConfirmation(scope: {
     if (away) {
       return
     }
+    // A dropped connection ends the opening, so the host is asked afresh once it is back.
+    if (connState !== 'connected') {
+      setAttempt((current) => current + 1)
+      return
+    }
     const timer = setTimeout(() => fail(target, null), REPLACEMENT_OPEN_TIMEOUT_MS)
     return () => clearTimeout(timer)
-  }, [active, arrived, away, movingTo, target])
+  }, [active, arrived, away, connState, movingTo, target])
 
   return replacement?.target === target && !replacement?.away ? (replacement?.pane ?? null) : null
 }

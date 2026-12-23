@@ -4840,8 +4840,6 @@
       "folderWorkspaceRemoved": "資料夾工作區已移除。"
     },
     "nativeChatView": {
-      "homeChatChecking": "Orca 確認這是機器人的目前聊天後即可傳送。",
-      "homeChatUnconfirmed": "無法確認這是機器人的目前聊天，因此未傳送任何內容。",
       "loading": "正在載入對話…",
       "linkedMessageMissing": "找不到該訊息。"
     },

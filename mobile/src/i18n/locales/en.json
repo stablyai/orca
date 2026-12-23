@@ -3866,8 +3866,6 @@
       "folderWorkspaceRemoved": "The folder workspace was removed."
     },
     "nativeChatView": {
-      "homeChatChecking": "You can send once Orca confirms this is the bot’s current chat.",
-      "homeChatUnconfirmed": "Couldn’t confirm this is the bot’s current chat, so nothing was sent.",
       "loading": "Loading conversation…",
       "linkedMessageMissing": "Couldn’t find that message.",
       "sendInRoom": "Send messages in the group chat."

@@ -4844,8 +4844,6 @@
       "paneUnavailable": "Ajanın bölmesi artık kullanılamıyor."
     },
     "nativeChatView": {
-      "homeChatChecking": "Orca bunun botun geçerli sohbeti olduğunu doğrulayınca gönderebilirsiniz.",
-      "homeChatUnconfirmed": "Bunun botun geçerli sohbeti olduğu doğrulanamadı, bu yüzden hiçbir şey gönderilmedi.",
       "linkedMessageMissing": "Bu mesaj bulunamadı.",
       "loading": "Konuşma yükleniyor…"
     },

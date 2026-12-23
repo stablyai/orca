@@ -36,14 +36,11 @@ export function HomeChatCheckStatus({
     <View style={styles.inputLockStatusRow}>
       <Text style={styles.inputLockStatus} accessibilityLiveRegion="polite">
         {check.status === 'checking'
-          ? t(
-              'session.nativeChatView.homeChatChecking',
-              'You can send once Orca confirms this is the bot’s current chat.'
-            )
+          ? t('chat.rewind.unavailable', 'Wait for the chat to finish connecting.')
           : (check.reason ??
             t(
-              'session.nativeChatView.homeChatUnconfirmed',
-              'Couldn’t confirm this is the bot’s current chat, so nothing was sent.'
+              'session.writeNotice.mailOwnerUnconfirmed',
+              "Orca couldn't confirm this message is still meant for this chat."
             ))}
       </Text>
       {check.status === 'failed' ? (

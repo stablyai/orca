@@ -4972,8 +4972,6 @@
       "folderWorkspaceRemoved": "L’espace de travail de type dossier a été retiré."
     },
     "nativeChatView": {
-      "homeChatChecking": "Vous pourrez envoyer dès qu’Orca aura confirmé qu’il s’agit du chat actuel du bot.",
-      "homeChatUnconfirmed": "Impossible de confirmer qu’il s’agit du chat actuel du bot : rien n’a été envoyé.",
       "loading": "Chargement de la conversation…",
       "linkedMessageMissing": "Ce message est introuvable."
     },

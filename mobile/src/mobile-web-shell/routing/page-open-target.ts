@@ -6,6 +6,7 @@ import {
 import { acceptsWorkspacePeerHref } from '../bridge/page-lifecycle/workspace-peer-route-support'
 import { BRIDGE_MAX_ROUTE_PARAM_CHARS } from '../bridge/protocol/bridge-caps'
 import type { BridgeInitRoute } from '../bridge/protocol/bridge-init-route'
+import { useOlderPageHomeChat } from './use-older-page-home-chat'
 import {
   BRIDGE_OPEN_INTENT_ROUTE_PARAM,
   BRIDGE_OPEN_ROUTE_PARAM,
@@ -31,6 +32,7 @@ export function stripOpenIntentParam(href: string): string {
 // as it would hand back a route it doesn't serve. A document that replaces a lost one (renderer loss, retry) reopens where its page last was.
 export function usePageOpenTarget(args: {
   route: BridgeInitRoute
+  hostId: string
   sessionId: string | null
   pageVersion: number | null
   isFocused: () => boolean
@@ -38,6 +40,8 @@ export function usePageOpenTarget(args: {
   onRouteParamClear?: (param: BridgeClearableRouteParam, value: string) => void
 }): {
   pageRoute: BridgeInitRoute
+  /** The shell is confirming the Home Chat for an older page: nobody may use the page until then. */
+  held: boolean
   recordLocation: (href: string) => void
   onRouteParamClear: (param: BridgeClearableRouteParam, value: string) => void
 } {
@@ -105,8 +109,22 @@ export function usePageOpenTarget(args: {
     }
   }, [dropOpenIntent, requestedOpenIntent])
 
+  const homeChat = useOlderPageHomeChat({
+    route: pageRoute,
+    hostId: args.hostId,
+    pageVersion,
+    onRouteParamClear: (param, value) => {
+      // Any `open` the page took, restored or tapped since, is newer than the place to restore.
+      if (param === BRIDGE_OPEN_ROUTE_PARAM) {
+        setRestore(null)
+      }
+      args.onRouteParamClear?.(param, value)
+    }
+  })
+
   return {
-    pageRoute,
+    pageRoute: homeChat.route,
+    held: homeChat.held,
     recordLocation: (rawHref) => {
       const href = stripOpenIntentParam(rawHref)
       if (sessionId !== null) {
@@ -115,12 +133,6 @@ export function usePageOpenTarget(args: {
         )
       }
     },
-    onRouteParamClear: (param, value) => {
-      // Any `open` the page took, restored or tapped since, is newer than the place to restore.
-      if (param === BRIDGE_OPEN_ROUTE_PARAM) {
-        setRestore(null)
-      }
-      args.onRouteParamClear?.(param, value)
-    }
+    onRouteParamClear: homeChat.onRouteParamClear
   }
 }

@@ -105,7 +105,8 @@ const TRACKED_AGENT_SESSION_READS = new Set([
 const UNCONFIRMED_CHAT_READS = new Set([
   ...TRACKED_AGENT_SESSION_READS,
   'agentSession.hold',
-  'agentSession.release'
+  'agentSession.release',
+  'agentSession.liveTextShown'
 ])
 
 function sessionIdOf(params: unknown): string | null {

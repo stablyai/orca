@@ -4840,8 +4840,6 @@
       "folderWorkspaceRemoved": "フォルダーワークスペースは削除されました。"
     },
     "nativeChatView": {
-      "homeChatChecking": "これがボットの現在のチャットだと Orca が確認すると送信できます。",
-      "homeChatUnconfirmed": "ボットの現在のチャットか確認できなかったため、何も送信されていません。",
       "loading": "会話を読み込んでいます…",
       "linkedMessageMissing": "そのメッセージが見つかりませんでした。"
     },

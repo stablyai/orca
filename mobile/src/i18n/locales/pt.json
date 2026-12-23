@@ -4972,8 +4972,6 @@
       "paneUnavailable": "O painel do agente não está mais disponível."
     },
     "nativeChatView": {
-      "homeChatChecking": "Você poderá enviar quando o Orca confirmar que este é o chat atual do bot.",
-      "homeChatUnconfirmed": "Não foi possível confirmar que este é o chat atual do bot, então nada foi enviado.",
       "loading": "Carregando conversa…",
       "linkedMessageMissing": "Não foi possível encontrar essa mensagem."
     },

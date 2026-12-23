@@ -205,12 +205,7 @@ export function MobileWebShellScreen({
       if (count > 0) {
         navigation.dispatch({ type: 'POP', payload: { count }, target, source })
       }
-      navigation.dispatch({
-        type: 'SET_PARAMS',
-        target,
-        source: routeKey,
-        payload: { params }
-      })
+      navigation.dispatch({ type: 'SET_PARAMS', target, source: routeKey, payload: { params } })
       return
     }
     const onStack = rootState ? nativeStackReturn(rootState, href) : null
@@ -239,6 +234,7 @@ export function MobileWebShellScreen({
   useOfferPageCrashOnFailure(state)
   const openTarget = usePageOpenTarget({
     route,
+    hostId,
     sessionId: readySessionId,
     pageVersion: state.kind === 'ready' ? (state.compat.pageVersion ?? 0) : null,
     isFocused: () => navigation.isFocused(),
@@ -363,6 +359,7 @@ export function MobileWebShellScreen({
   }, [hostId, unreadable])
 
   const openingLabel = shellOpeningLabel(route, t)
+  const covered = pageFrame === 'unpainted' || openTarget.held
   if (overlay && state.kind !== 'ready') {
     return null
   }
@@ -392,6 +389,7 @@ export function MobileWebShellScreen({
     <View
       ref={pageFold.rootRef}
       onLayout={pageFold.onRootLayout}
+      pointerEvents={openTarget.held ? 'none' : 'auto'}
       style={[
         styles.shellRoot,
         // The page pads system bars from init insets; a visible banner owns the status-bar strip.
@@ -434,7 +432,7 @@ export function MobileWebShellScreen({
           }
         }}
       />
-      {overlay ? null : <ShellPageCover label={openingLabel} visible={pageFrame === 'unpainted'} />}
+      {overlay ? null : <ShellPageCover label={openingLabel} visible={covered} />}
       <ShellDevFacts state={state} droppedBinaryFrames={droppedBinaryFrames} />
     </View>
   )
