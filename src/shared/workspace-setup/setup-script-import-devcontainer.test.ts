@@ -21,7 +21,35 @@ it('isolates Dev Container object commands in subshells so cd does not leak betw
       provider: 'devcontainer',
       label: 'Dev Container',
       files: ['.devcontainer/devcontainer.json'],
-      setup: '(\ncd frontend && npm ci\n)\n(\ncd backend && npm ci\n)',
+      setup: '(\n:\ncd frontend && npm ci\n)\n(\n:\ncd backend && npm ci\n)',
+      unsupportedFields: []
+    }
+  ])
+})
+
+it('preserves a leading shebang outside subshell groups and allows comment-only entries', async () => {
+  const files = new Map([
+    [
+      '.devcontainer/devcontainer.json',
+      JSON.stringify({
+        postCreateCommand: {
+          first: '#!/usr/bin/env bash\ncd frontend && npm ci',
+          disabled: '# already installed',
+          second: 'cd backend && npm ci'
+        }
+      })
+    ]
+  ])
+
+  const candidates = await inspectSetupScriptImportCandidates(async (path) => files.get(path) ?? null)
+
+  expect(candidates).toEqual([
+    {
+      provider: 'devcontainer',
+      label: 'Dev Container',
+      files: ['.devcontainer/devcontainer.json'],
+      setup:
+        '#!/usr/bin/env bash\n(\n:\ncd frontend && npm ci\n)\n(\n:\n# already installed\n)\n(\n:\ncd backend && npm ci\n)',
       unsupportedFields: []
     }
   ])

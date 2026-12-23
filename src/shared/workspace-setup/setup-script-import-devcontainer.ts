@@ -55,9 +55,7 @@ function buildDevcontainerCandidate(
   for (const field of SETUP_LIFECYCLE_COMMANDS) {
     commands.push(...lifecycleCommandToShell(config[field], field, unsupportedFields))
   }
-  const isolatedCommands =
-    commands.length > 1 ? commands.map((command) => `(\n${command}\n)`) : commands
-  const setup = joinSetupScriptImportCommands(isolatedCommands)
+  const setup = joinSetupScriptImportCommands(isolateDevcontainerCommands(commands))
   if (!setup) {
     return null
   }
@@ -133,4 +131,29 @@ function rewriteDevcontainerVariables(command: string): string {
     rewritten = rewritten.replace(pattern, replacement)
   }
   return rewritten
+}
+
+function isolateDevcontainerCommands(commands: string[]): string[] {
+  if (commands.length <= 1) {
+    return commands
+  }
+  const isolated: string[] = []
+  let firstShebang: string | null = null
+  for (let index = 0; index < commands.length; index += 1) {
+    let body = commands[index]
+    if (index === 0 && body.startsWith('#!')) {
+      const newlineIndex = body.indexOf('\n')
+      if (newlineIndex === -1) {
+        firstShebang = body
+        continue
+      }
+      firstShebang = body.slice(0, newlineIndex)
+      body = body.slice(newlineIndex + 1).trim()
+      if (!body) {
+        continue
+      }
+    }
+    isolated.push(`(\n:\n${body}\n)`)
+  }
+  return firstShebang ? [firstShebang, ...isolated] : isolated
 }
