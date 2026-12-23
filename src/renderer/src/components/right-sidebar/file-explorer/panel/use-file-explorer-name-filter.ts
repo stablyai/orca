@@ -11,6 +11,7 @@ import {
   type NameMatchCandidates,
   type NameMatchResults
 } from '../combined-search/name-match-results'
+import { isWindowsAbsolutePathLike } from '../../../../../../shared/file-access/cross-platform-path'
 
 const NO_NAME_MATCHES: NameMatchResults = { total: 0, matches: [] }
 const NO_CANDIDATES: NameMatchCandidates = []
@@ -48,10 +49,15 @@ export function useFileExplorerNameFilter({
 }): UseFileExplorerNameFilterResult {
   const hasNameFilterQuery = query.trim().length > 0
   const queryTooLarge = useMemo(() => isNameFilterQueryTooLarge(query), [query])
+  // Why: listed paths use `/`, so a pasted Windows path like `src\app.ts` matched nothing.
+  const nameQuery =
+    !queryTooLarge && worktreePath && isWindowsAbsolutePathLike(worktreePath)
+      ? query.replaceAll('\\', '/')
+      : query
   const nameFilterFiles = useRuntimeFileListForWorktree({
     enabled: hasNameFilterQuery && !queryTooLarge,
     worktreeId: activeWorktreeId,
-    query,
+    query: nameQuery,
     hostFilterWhenCapped: true,
     refreshNonce
   })
@@ -79,7 +85,7 @@ export function useFileExplorerNameFilter({
     }
     return findNameMatches({
       candidates,
-      query,
+      query: nameQuery,
       worktreePath,
       displayRootPath: displayRootPath ?? worktreePath,
       showDotfiles,
@@ -90,8 +96,8 @@ export function useFileExplorerNameFilter({
     displayRootPath,
     hasNameFilterQuery,
     loading,
+    nameQuery,
     previewLimit,
-    query,
     queryTooLarge,
     showAll,
     showDotfiles,
