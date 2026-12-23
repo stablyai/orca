@@ -157,7 +157,7 @@ export function structuredWorkerAddressable(
   return owned && custody !== 'released'
 }
 
-/** Any pending/dispatched task on this worker incarnation keeps it working, including supervised stops in doubt and later tasks. Clear successors inherit root obligations; reclaimable workers may rest, as may a persistent worker once its declared pause is recorded. */
+/** Any pending/dispatched task on this worker incarnation keeps it working, including supervised stops in doubt and later tasks. Clear successors inherit root obligations; reclaimable workers may rest. */
 export function structuredWorkerOwesWork(
   db: OrchestrationDb | null,
   record: Pick<AgentSessionConversationView, 'sessionId' | 'location'>
@@ -169,17 +169,35 @@ export function structuredWorkerOwesWork(
     db.db
       .prepare(
         `SELECT 1 FROM dispatch_contexts
-          WHERE process_incarnation = ? AND status IN ('pending', 'dispatched')
+          WHERE process_incarnation = ? AND status IN ('pending', 'dispatched') LIMIT 1`
+      )
+      .get(incarnation) !== undefined
+  )
+}
+
+/** Whether every open task on this worker rests in an accepted pause. Only its idle process may stop;
+ *  the tasks stay owed, so deletion and provider switching still see them. */
+export function structuredWorkerPaused(
+  db: OrchestrationDb | null,
+  record: Pick<AgentSessionConversationView, 'sessionId' | 'location'>
+): boolean {
+  const incarnation = db && ownedWorkerIncarnation(db, record)
+  return (
+    !!db &&
+    !!incarnation &&
+    db.db
+      .prepare(
+        `SELECT 1 FROM dispatch_contexts d
+          WHERE d.process_incarnation = ? AND d.status IN ('pending', 'dispatched')
             AND NOT EXISTS (
-              SELECT 1 FROM dispatch_contexts paused
-                JOIN persistent_workers p ON p.dispatch_id = paused.id
-                JOIN worker_presence w ON w.dispatch_id = paused.id
-               WHERE paused.rowid = dispatch_contexts.rowid AND p.idle_declared_at_ms IS NOT NULL
-                 AND w.presence = 'resting' AND w.report IS NULL
+              SELECT 1 FROM persistent_worker_pauses p
+                JOIN worker_presence w ON w.dispatch_id = p.dispatch_id
+               WHERE p.dispatch_id = d.id AND w.presence = 'resting'
+                 AND w.generation = p.generation
             )
           LIMIT 1`
       )
-      .get(incarnation) !== undefined
+      .get(incarnation) === undefined
   )
 }
 

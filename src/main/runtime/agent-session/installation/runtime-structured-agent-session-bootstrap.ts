@@ -20,7 +20,8 @@ import {
   isStructuredWorkerChat,
   structuredChatHasActiveDispatch,
   structuredWorkerOpenTaskTitle,
-  structuredWorkerOwesWork
+  structuredWorkerOwesWork,
+  structuredWorkerPaused
 } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-custody'
 import { resolveStructuredWorkerIdentityForRoot } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import { structuredAgentSettingGates } from '../launch/structured-agent-setting-gates'
@@ -242,6 +243,8 @@ export async function ensureRuntimeStructuredAgentSessionHost(
         }
         return true
       },
+      isDispatchPaused: (record) =>
+        structuredWorkerPaused(context.getOrchestrationDbIfAvailable(), record),
       hasActiveWorkerDispatch: (sessionId) =>
         structuredChatHasActiveDispatch(context.getExistingOrchestrationDb(), sessionId),
       // Workers fall back to Ask when a CLI meets its launch floor and only predates Auto; regular chats keep the upgrade prompt.

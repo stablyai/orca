@@ -59,3 +59,17 @@ export function isDeclaredIdleRest(
     (rest.latestCoordinatorSequence ?? 0) <= Number(row.idle_after_mail ?? 0)
   )
 }
+
+/** The rest, by presence generation, that was accepted as a pause. */
+export function recordPersistentWorkerPause(
+  db: OrchestrationDb,
+  dispatchId: string,
+  generation: number
+): void {
+  db.db
+    .prepare(
+      `INSERT INTO persistent_worker_pauses (dispatch_id, generation) VALUES (?, ?)
+         ON CONFLICT(dispatch_id) DO UPDATE SET generation = excluded.generation`
+    )
+    .run(dispatchId, generation)
+}

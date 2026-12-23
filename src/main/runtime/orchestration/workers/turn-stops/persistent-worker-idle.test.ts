@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { OrchestrationDb } from '../../db/orchestration-db'
-import { structuredWorkerOwesWork } from '../../terminal-authority/structured-sessions/structured-worker-custody'
+import {
+  structuredWorkerOwesWork,
+  structuredWorkerPaused
+} from '../../terminal-authority/structured-sessions/structured-worker-custody'
 import '../../db/dispatch-row-writer'
 import {
   declarePersistentWorkerIdle,
@@ -39,6 +42,7 @@ function runTurn(
     reason?: WorkerRest['reason']
     mailAfter?: boolean
     replayWorking?: boolean
+    quiet?: boolean
   } = {}
 ): boolean {
   const deps = { getDb: () => db, isWaitingForMail: () => false, notify: () => {} }
@@ -70,6 +74,7 @@ function runTurn(
       presence: 'at-rest',
       fence: `turn-${turn}`,
       legacyStopKey: `turn-${turn}`,
+      ...(options.quiet ? { unreported: true as const } : {}),
       rest: {
         from: 'term_worker',
         reason: options.reason ?? 'finished',
@@ -110,20 +115,28 @@ it('lets a chat worker process stop only while its pause holds', () => {
          '{"kind":"local","hostId":"local"}', 'owned', 'not_requested')`
     )
     .run(dispatchId, dispatchId)
-  const owesWork = () =>
-    structuredWorkerOwesWork(db, {
-      sessionId: 'sess_worker',
-      location: {
-        executionHostId: LOCAL_EXECUTION_HOST_ID,
-        workspaceId: 'ws',
-        wslDistro: null,
-        workspaceKind: 'git-worktree'
-      }
-    })
+  const record: Parameters<typeof structuredWorkerPaused>[1] = {
+    sessionId: 'sess_worker',
+    location: {
+      executionHostId: LOCAL_EXECUTION_HOST_ID,
+      workspaceId: 'ws',
+      wslDistro: null,
+      workspaceKind: 'git-worktree'
+    }
+  }
+  const paused = () => structuredWorkerPaused(db, record)
   runTurn({ declare: true })
-  expect(owesWork()).toBe(false)
+  expect(paused()).toBe(true)
+  // The task stays owed, so the chat cannot be deleted or switched away under it.
+  expect(structuredWorkerOwesWork(db, record)).toBe(true)
   runTurn()
-  expect(owesWork()).toBe(true)
+  expect(paused()).toBe(false)
   runTurn({ declare: true, mailAfter: true })
-  expect(owesWork()).toBe(true)
+  expect(paused()).toBe(false)
+  runTurn({ declare: true, reason: 'errored', quiet: true })
+  expect(paused()).toBe(false)
+  // Declared after its rest was already decided: that rest was never accepted as a pause.
+  runTurn()
+  declarePersistentWorkerIdle(db, dispatchId)
+  expect(paused()).toBe(false)
 })

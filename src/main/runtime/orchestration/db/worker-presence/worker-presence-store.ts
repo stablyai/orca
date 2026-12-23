@@ -43,6 +43,16 @@ CREATE TRIGGER IF NOT EXISTS trg_dispatch_contexts_delete_persistent_worker
 BEGIN
   DELETE FROM persistent_workers WHERE dispatch_id = OLD.id;
 END;
+-- The presence generation of the rest last accepted as a pause.
+CREATE TABLE IF NOT EXISTS persistent_worker_pauses (
+  dispatch_id  TEXT PRIMARY KEY,
+  generation   INTEGER NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS trg_dispatch_contexts_delete_persistent_worker_pause
+  AFTER DELETE ON dispatch_contexts
+BEGIN
+  DELETE FROM persistent_worker_pauses WHERE dispatch_id = OLD.id;
+END;
 `
 
 export type WorkerPresence = 'working' | 'resting' | 'prompt' | 'gone'

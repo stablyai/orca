@@ -12,8 +12,8 @@ import {
   type WorkerPresenceRow
 } from '../../db/worker-presence/worker-presence-store'
 import {
-  clearPersistentWorkerIdle,
-  isDeclaredIdleRest
+  isDeclaredIdleRest,
+  recordPersistentWorkerPause
 } from '../../db/worker-presence/persistent-worker-store'
 import {
   approvalReportId,
@@ -249,11 +249,8 @@ function reconcileWorkerReport(
   // A declared pause is no news. Mail counts are left alone, so a later undeclared finish still is.
   if (rest.reason === 'finished' && isDeclaredIdleRest(db, dispatchId, rest)) {
     writeWorkerPresence(db, dispatchId, decided(undefined))
+    recordPersistentWorkerPause(db, dispatchId, row.generation)
     return false
-  }
-  // A rest the pause does not cover ends it, so it cannot later let the process idle stop.
-  if (rest.reason !== 'background-wait') {
-    clearPersistentWorkerIdle(db, dispatchId)
   }
   const finishedMail =
     rest.reason === 'finished'
