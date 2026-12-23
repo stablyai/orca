@@ -117,11 +117,14 @@ export function useMobileBrowserLocalTunnel(
     // A web view may load only once this proxy runs and the host holds this tunnel: a busy host is not ready.
     let proxyUp = false
     let hostReady = false
+    // Only a host-closed tunnel can come back: a replayed subscription reopens it; other failures stay.
+    let hostClosedFailure: MobileBrowserLocalTunnel | null = null
     const markReady = (): void => {
       if (!disposed && proxyUp && hostReady) {
         setState((current) =>
           current.scope === effectScope &&
-          (current.tunnel.status === 'failed' || current.tunnel.status === 'ready')
+          ((current.tunnel.status === 'failed' && current.tunnel !== hostClosedFailure) ||
+            current.tunnel.status === 'ready')
             ? current
             : {
                 scope: effectScope,
@@ -155,11 +158,13 @@ export function useMobileBrowserLocalTunnel(
             }
           }
         }),
-      onClosed: () =>
-        set({
+      onClosed: () => {
+        hostClosedFailure = {
           status: 'failed',
           message: translate('browser.localTunnel.hostClosed', 'the host closed the tunnel')
-        })
+        }
+        set(hostClosedFailure)
+      }
     })
     native
       .startProxy(proxyKey)
