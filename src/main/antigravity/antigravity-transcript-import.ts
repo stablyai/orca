@@ -1,3 +1,4 @@
+import { lstat, realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import {
@@ -9,9 +10,22 @@ import {
   agentSessionAccountHomePath,
   type AgentSessionAccountHome
 } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { ANTIGRAVITY_ACP_HOME } from '../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
+import { hasAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { isDiscoverableSessionFile } from '../ai-vault/discovery/session-file-discovery'
+import { isAntigravitySessionSlotTranscriptPath } from '../ai-vault/scanners/antigravity/session-scanner-antigravity-paths'
+import { ANTIGRAVITY_SESSION_SLOT_SOURCE } from '../ai-vault/scanners/antigravity/session-scanner-antigravity-sources'
 import { isTranscriptFile } from '../native-chat/transcript-discovery/transcript-file-presence'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
+import {
+  ANTIGRAVITY_AGY_CHAT_HOME_FOLDER,
+  antigravityOrcaHomeFolder
+} from './antigravity-agy-orca-home'
 import { agyUsesApiKey, isAntigravityHostAccountHome } from './antigravity-host-acp'
+import {
+  antigravitySessionSlotRoots,
+  findInAntigravitySlots
+} from './antigravity-session-slot-lookup'
 import {
   antigravitySessionSlotDir,
   resolveAntigravitySessionSlot
@@ -24,14 +38,49 @@ const FULL_TRANSCRIPT = 'transcript_full.jsonl'
 const COMPACT_TRANSCRIPT = 'transcript.jsonl'
 const CONVERSATION_ID = /^[A-Za-z0-9][A-Za-z0-9-]{0,127}$/
 
-function isAgyHome(path: string): boolean {
-  return isAntigravityHostAccountHome({ variable: 'GEMINI_HOME', path })
+const isAgyHome = (path: string) => isAntigravityHostAccountHome({ variable: 'GEMINI_HOME', path })
+const isAgyOrcaChatHome = (path: string) =>
+  antigravityOrcaHomeFolder({ variable: 'GEMINI_HOME', path }) === ANTIGRAVITY_AGY_CHAT_HOME_FOLDER
+
+async function findTranscriptInStore(store: string, id: string): Promise<string | null> {
+  if (!CONVERSATION_ID.test(id)) {
+    return null
+  }
+  const logs = join(store, 'brain', id, '.system_generated', 'logs')
+  for (const name of [FULL_TRANSCRIPT, COMPACT_TRANSCRIPT]) {
+    if (await isTranscriptFile(join(logs, name))) {
+      return join(logs, name)
+    }
+  }
+  return null
+}
+
+async function findAntigravitySlotTranscript(dataDir: string, id: string): Promise<string | null> {
+  if (!CONVERSATION_ID.test(id)) {
+    return null
+  }
+  let fallback: string | null = null
+  const hit = await findInAntigravitySlots(dataDir, async (dir) => {
+    const transcript = await findTranscriptInStore(dir, id)
+    if (!transcript) {
+      return null
+    }
+    const migrating = await lstat(join(dir, 'conversations', `${id}.db.migrating`)).then(
+      () => true,
+      () => false
+    )
+    return migrating ? ((fallback ??= transcript), null) : transcript
+  })
+  return hit ?? fallback
 }
 
 const directories = directoryTranscriptImport({
-  // Orca's managed Antigravity server keeps a separate home that never holds these conversations.
   conversationStore: ({ accountHomePath }) =>
-    isAgyHome(accountHomePath) ? join(accountHomePath, AGY_CONVERSATION_FOLDER) : null,
+    isAgyHome(accountHomePath)
+      ? join(accountHomePath, AGY_CONVERSATION_FOLDER)
+      : isAgyOrcaChatHome(accountHomePath)
+        ? join(accountHomePath, ANTIGRAVITY_ACP_HOME)
+        : null,
   // Only the host's own agy can open them, so an adopted chat pins agy's home and runs `agy acp`;
   // a missing, outdated or signed-out agy then fails the chat's start like any host chat.
   // HOME (Git Bash, MSYS) can differ from the USERPROFILE home agy itself uses on Windows.
@@ -41,24 +90,59 @@ const directories = directoryTranscriptImport({
       join(homedir(), '.gemini')
     ])
   ],
-  findTranscript: async ({ providerSessionId, store }) => {
-    if (!CONVERSATION_ID.test(providerSessionId)) {
-      return null
-    }
-    const logs = join(store, 'brain', providerSessionId, '.system_generated', 'logs')
-    for (const name of [FULL_TRANSCRIPT, COMPACT_TRANSCRIPT]) {
-      if (await isTranscriptFile(join(logs, name))) {
-        return join(logs, name)
-      }
-    }
-    return null
-  }
+  findTranscript: async ({ providerSessionId, store }) =>
+    (await findTranscriptInStore(store, providerSessionId)) ??
+    (hasAppEnvironment()
+      ? findAntigravitySlotTranscript(getProfileUserDataPath(), providerSessionId)
+      : null)
 })
+
+async function admitInStoreOrSlot(store: string, transcriptPath: string): Promise<string | null> {
+  const direct = await directories.admitTranscriptPath({ store, transcriptPath })
+  const name = basename(transcriptPath)
+  if (direct || !hasAppEnvironment() || (name !== FULL_TRANSCRIPT && name !== COMPACT_TRANSCRIPT)) {
+    return direct
+  }
+  for (const root of antigravitySessionSlotRoots(getProfileUserDataPath())) {
+    const [admitted, realRoot] = await Promise.all([
+      directories.admitTranscriptPath({ store: root, transcriptPath }),
+      realpath(root).catch(() => null)
+    ])
+    if (
+      admitted &&
+      realRoot &&
+      isDiscoverableSessionFile(ANTIGRAVITY_SESSION_SLOT_SOURCE, realRoot, admitted)
+    ) {
+      return admitted
+    }
+  }
+  return null
+}
 
 export const ANTIGRAVITY_TRANSCRIPT_IMPORT: StructuredAgentTranscriptImport = {
   ...directories,
-  // A host chat drops inherited API keys, so an agy set up for one would fail every prompt.
+  // A host chat drops inherited API keys, so an agy set up for one would fail every prompt;
+  // Orca's managed antigravity-agy-chat home runs non-Google auth for slot conversations only.
   accountHomeCandidates: async (input) => {
+    const selectedPath = agentSessionAccountHomePath(input.selectedAccountHome) ?? ''
+    if (isAgyOrcaChatHome(selectedPath)) {
+      const tp = input.transcriptPath
+      if (tp && isAntigravitySessionSlotTranscriptPath(tp)) {
+        return [input.selectedAccountHome]
+      }
+      const id = input.providerSessionId
+      const cliStore = join(homedir(), '.gemini', AGY_CONVERSATION_FOLDER)
+      if (
+        !tp &&
+        !(id && (await findTranscriptInStore(cliStore, id))) &&
+        (!(await agyUsesApiKey(homedir())) ||
+          (hasAppEnvironment() &&
+            id &&
+            (await findAntigravitySlotTranscript(getProfileUserDataPath(), id))))
+      ) {
+        return [input.selectedAccountHome]
+      }
+    }
     const homes = await directories.accountHomeCandidates(input)
     const usable = await Promise.all(
       homes.map(
@@ -77,15 +161,14 @@ export const ANTIGRAVITY_TRANSCRIPT_IMPORT: StructuredAgentTranscriptImport = {
   },
   // A hook may name the compact transcript; import the full one beside it when it exists.
   admitTranscriptPath: async (input) => {
-    const admitted = await directories.admitTranscriptPath(input)
+    const admitted = await admitInStoreOrSlot(input.store, input.transcriptPath)
     if (!admitted || basename(admitted) !== COMPACT_TRANSCRIPT) {
       return admitted
     }
     const full = join(dirname(admitted), FULL_TRANSCRIPT)
     // An unreadable full transcript leaves the admitted compact one.
     return (await isTranscriptFile(full).catch(() => false))
-      ? ((await directories.admitTranscriptPath({ store: input.store, transcriptPath: full })) ??
-          admitted)
+      ? ((await admitInStoreOrSlot(input.store, full)) ?? admitted)
       : admitted
   }
 }
@@ -114,12 +197,7 @@ export async function findAntigravitySessionTranscript(input: {
     ])
   ]
   for (const store of stores) {
-    const found = await ANTIGRAVITY_TRANSCRIPT_IMPORT.findTranscript({
-      providerSessionId: input.providerSessionId,
-      store,
-      launchEnv: input.launchEnv,
-      workspaceCwd: ''
-    })
+    const found = await findTranscriptInStore(store, input.providerSessionId)
     if (found) {
       return found
     }

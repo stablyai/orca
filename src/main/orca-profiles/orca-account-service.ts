@@ -121,6 +121,8 @@ export class OrcaAccountService {
     if (result.status === 'connected') {
       this.hooks.onAuthMutation?.()
       this.hooks.onSignedIn?.()
+    } else if (result.status === 'failed') {
+      console.warn('[orca-account] Sign-in failed:', result.error)
     }
     return result
   }
@@ -145,14 +147,12 @@ export class OrcaAccountService {
     return result
   }
 
-  /** `onCreated` runs before the account hooks, for per-profile setup the caller owns. */
   async createCloudLinked(
     args: CreateCloudLinkedOrcaProfileArgs,
-    onCreated?: (profileId: string) => void
+    initialize?: (profileId: string) => void | Promise<void>
   ): Promise<CreateCloudLinkedOrcaProfileResult> {
-    const result = await createCloudLinkedOrcaProfile(this.userDataPath(), args)
+    const result = await createCloudLinkedOrcaProfile(this.userDataPath(), args, initialize)
     if (result.status === 'created') {
-      onCreated?.(result.profile.id)
       this.hooks.onAuthMutation?.()
     }
     return result

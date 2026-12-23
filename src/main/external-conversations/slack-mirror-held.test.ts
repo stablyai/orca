@@ -6,7 +6,7 @@ import type { ExternalConversationLink } from '../../shared/connectors/external-
 import { toConnectorEvent } from '../connector-cloud/connector-event-wire'
 import { releaseHeldTurnEnds, withHeldTurnEnd, type ConversationTurnEnd } from './slack-mirror-held'
 
-const end = (turnFor?: ConnectorTurnFor): ConversationTurnEnd => ({
+const end = (turnFor?: ConnectorTurnFor, answerDeliveryId?: string): ConversationTurnEnd => ({
   kind: 'turn-ended',
   conversation: { source: 'slack', externalId: 'T1:C1:1712.1:UBOT' },
   worktreeId: 'w',
@@ -17,7 +17,8 @@ const end = (turnFor?: ConnectorTurnFor): ConversationTurnEnd => ({
   lastAssistantMessage: 'done',
   origin: 'local',
   mirror: true,
-  ...(turnFor ? { turnFor } : {})
+  ...(turnFor ? { turnFor } : {}),
+  ...(answerDeliveryId ? { answerDeliveryId } : {})
 })
 
 /** Held behind the owner's post, saved and read back as the link is, then released when it lands. */
@@ -33,11 +34,14 @@ function heldThenReleased(event: ConversationTurnEnd) {
 }
 
 describe('a held mirrored turn end', () => {
-  it('goes out saying whom it acts for, as an end sent right away does', () => {
+  it('goes out saying whom it acts for and which delivery it finishes, as an end sent right away does', () => {
     for (const turnFor of ['owner', 'someone_else'] as const) {
-      const now = toConnectorEvent(end(turnFor), new Set())
-      expect(now).toMatchObject({ turnFor })
-      expect(heldThenReleased(end(turnFor))).toMatchObject({ turnFor })
+      const now = toConnectorEvent(end(turnFor, 'delivery-1'), new Set())
+      expect(now).toMatchObject({ turnFor, answerDeliveryId: 'delivery-1' })
+      expect(heldThenReleased(end(turnFor, 'delivery-1'))).toMatchObject({
+        turnFor,
+        answerDeliveryId: 'delivery-1'
+      })
     }
   })
 
@@ -45,5 +49,6 @@ describe('a held mirrored turn end', () => {
     const released = heldThenReleased(end())
     expect(released).not.toBeNull()
     expect(released).not.toHaveProperty('turnFor')
+    expect(released).not.toHaveProperty('answerDeliveryId')
   })
 })

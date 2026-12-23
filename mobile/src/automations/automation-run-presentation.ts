@@ -1,8 +1,10 @@
 import {
   AUTOMATION_RUN_FAILURE_COPY as EN,
+  automationRunBlockedPrompt,
   type AutomationRunFailureCode
 } from '../../../src/shared/automations/history/automation-run-failure-copy'
 import type { Translate } from '../i18n/mobile-i18n'
+import { blockedAgentText } from './automation-blocked-agent-text'
 import type { MobileAutomationRun } from './automation-reply-schema'
 
 export function automationRunStatusLabel(status: string, t: Translate): string {
@@ -218,6 +220,12 @@ const COPY: Record<
       ? t('automations.runFailures.wslBridgeOffline', EN.wslBridgeOffline, { distro })
       : null
   },
+  wslBridgeOfflineDrive: (params, t) => {
+    const distro = params?.distro
+    return typeof distro === 'string'
+      ? t('automations.runFailures.wslBridgeOfflineDrive', EN.wslBridgeOfflineDrive, { distro })
+      : null
+  },
   botsOff: (_params, t) => t('automations.runFailures.botsOff', EN.botsOff),
   botsOffByTeam: (_params, t) => t('automations.runFailures.botsOffByTeam', EN.botsOffByTeam),
   botMissing: (_params, t) => t('automations.runFailures.botMissing', EN.botMissing),
@@ -279,8 +287,12 @@ export function automationRunErrorText(
   run: Pick<MobileAutomationRun, 'error' | 'errorCode' | 'errorParams'>,
   t: Translate
 ): string | null {
-  if (run.error === null || !isAutomationRunFailureCode(run.errorCode)) {
-    return run.error
+  if (run.error === null) {
+    return null
+  }
+  if (!isAutomationRunFailureCode(run.errorCode)) {
+    const blocked = automationRunBlockedPrompt(run.error)
+    return blocked ? blockedAgentText(blocked, t) : run.error
   }
   return COPY[run.errorCode](run.errorParams, t) ?? run.error
 }

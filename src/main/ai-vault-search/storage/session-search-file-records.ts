@@ -11,7 +11,11 @@ import type SyncDatabase from '../../sqlite/sync-database'
 import { EMPTY_CONTENT_HASH, type SessionContentHash } from './session-search-content-hash'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import { bumpIndexGeneration } from './session-search-index-generation'
-import type { SessionSearchFileRow, SessionSearchStateCounts } from './session-search-store-types'
+import type {
+  AntigravityColumnUpdate,
+  SessionSearchFileRow,
+  SessionSearchStateCounts
+} from './session-search-store-types'
 
 /** Use the sidebar’s path normalization so indexed cwd keys join its folder groups. */
 export function cwdKey(cwd: string | null): string | null {
@@ -42,6 +46,7 @@ export class SessionSearchFileRecords {
   private deleteSessionStmt: ReturnType<SyncDatabase['prepare']> | null = null
   private sessionWorkspaceStmt: ReturnType<SyncDatabase['prepare']> | null = null
   private updateCwdStmt: ReturnType<SyncDatabase['prepare']> | null = null
+  private updateTitleStmt: ReturnType<SyncDatabase['prepare']> | null = null
 
   constructor(private readonly db: SyncDatabase) {}
 
@@ -57,6 +62,7 @@ export class SessionSearchFileRecords {
     this.deleteSessionStmt = null
     this.sessionWorkspaceStmt = null
     this.updateCwdStmt = null
+    this.updateTitleStmt = null
   }
 
   indexedFile(path: string, identity: SessionSearchFileIdentity): SessionSearchIndexedFile | null {
@@ -214,7 +220,7 @@ export class SessionSearchFileRecords {
     )
   }
 
-  /** List indexed file metadata rows with cwd presence for backfill detection. */
+  /** List indexed file metadata rows with the cwd presence and title that backfills compare. */
   files(): SessionSearchFileRow[] {
     return this.db
       .prepare(
@@ -223,7 +229,8 @@ export class SessionSearchFileRecords {
                 f.mtime_ms AS mtimeMs, f.size_bytes AS sizeBytes,
                 f.state, f.fail_count AS failCount, f.failed_mtime_ms AS failedMtimeMs,
                 f.session_row_id AS sessionRowId,
-                (s.id IS NOT NULL AND s.cwd IS NULL) AS cwdMissing
+                (s.id IS NOT NULL AND s.cwd IS NULL) AS cwdMissing,
+                CASE WHEN s.agent = 'antigravity' THEN s.title END AS title
          FROM files f LEFT JOIN sessions s ON s.id = f.session_row_id`
       )
       .all()
@@ -239,30 +246,41 @@ export class SessionSearchFileRecords {
         failCount: Number(row.failCount),
         failedMtimeMs: row.failedMtimeMs === null ? null : Number(row.failedMtimeMs),
         sessionRowId: row.sessionRowId === null ? null : Number(row.sessionRowId),
-        cwdMissing: Number(row.cwdMissing ?? 0) !== 0
+        cwdMissing: Number(row.cwdMissing ?? 0) !== 0,
+        title: typeof row.title === 'string' ? row.title : null
       }))
   }
 
-  /** Backfill NULL Antigravity cwds without rewriting messages; bumps generation when rows change. */
-  updateSessionCwds(updates: readonly (readonly [path: string, cwd: string])[]): string[] {
-    if (updates.length === 0) {
+  /** Fill NULL cwds or refresh titles without rewriting messages; bumps generation when rows change. */
+  updateAntigravitySessions({ column, values }: AntigravityColumnUpdate): string[] {
+    if (values.length === 0) {
       return []
     }
-    this.updateCwdStmt ??= this.db.prepare(
+    const updateCwd = (this.updateCwdStmt ??= this.db.prepare(
       `UPDATE sessions
          SET cwd = ?, cwd_key = ?
          WHERE id = (SELECT session_row_id FROM files WHERE path = ? AND state = 'current')
            AND agent = 'antigravity'
            AND cwd IS NULL`
-    )
+    ))
+    const updateTitle = (this.updateTitleStmt ??= this.db.prepare(
+      `UPDATE sessions
+         SET title = ?
+         WHERE id = (SELECT session_row_id FROM files WHERE path = ? AND state = 'current')
+           AND agent = 'antigravity'
+           AND title IS NOT ?`
+    ))
     const updated: string[] = []
     this.db.exec('BEGIN IMMEDIATE')
     try {
-      for (const [path, cwd] of updates) {
-        if (!cwd) {
+      for (const [path, value] of values) {
+        if (!value) {
           continue
         }
-        const result = this.updateCwdStmt.run(cwd, cwdKey(cwd), path)
+        const result =
+          column === 'cwd'
+            ? updateCwd.run(value, cwdKey(value), path)
+            : updateTitle.run(value, path, value)
         if (result.changes > 0) {
           updated.push(path)
         }

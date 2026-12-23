@@ -1,5 +1,8 @@
-import '../memory/host-malloc-tunables-claim'
-import '../ipc/pty/host-env/inherited-orca-identity-claim'
+import {
+  claimHostMallocTunables,
+  dropInheritedOrcaIdentityEnv,
+  withHostProcessBootstrap
+} from '../ipc/pty/host-env/host-process-bootstrap'
 import { leaseAppImageGenerationForCurrentProcess } from '../cli/appimage/appimage-generation-lease'
 import { readCurrentProcessMacSystemResolverHealth } from '../network/macos-system-resolver-health'
 import { probeMacosLoginSessionAlive } from '../providers/shell-launch/macos/tcc-login-shell'
@@ -9,7 +12,7 @@ import {
   reportDaemonReady
 } from './endpoint/identity/daemon-ready-identity'
 import {
-  DAEMON_EXIT_ENDPOINT_OCCUPIED,
+  daemonEndpointUnavailableExitCode,
   DaemonEndpointUnavailableError
 } from './endpoint/publication/daemon-endpoint-ownership'
 import { parseArgs } from './launch/daemon-command-arguments'
@@ -36,6 +39,10 @@ function canHostProviderSpawn(): boolean {
 }
 
 export async function runRelayDaemonEntry(argv = process.argv.slice(2)): Promise<void> {
+  withHostProcessBootstrap('daemon-relay-entry', (host) => {
+    claimHostMallocTunables(host)
+    dropInheritedOrcaIdentityEnv(host)
+  })
   process.stderr.on('error', () => {})
   setDaemonProcessName()
 
@@ -177,8 +184,9 @@ const isDirectExecution =
   process.env.ORCA_RELAY_ENTRY_NO_AUTOSTART !== '1'
 if (isDirectExecution) {
   runRelayDaemonEntry().catch((error: unknown) => {
-    if (error instanceof DaemonEndpointUnavailableError && error.reason === 'occupied') {
-      process.exit(DAEMON_EXIT_ENDPOINT_OCCUPIED)
+    if (error instanceof DaemonEndpointUnavailableError) {
+      process.send?.({ type: 'endpoint-unavailable', reason: error.reason })
+      process.exit(daemonEndpointUnavailableExitCode(error.reason))
     }
     console.error('[daemon-relay] Fatal startup error:', error)
     process.exit(1)

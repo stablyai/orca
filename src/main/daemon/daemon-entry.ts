@@ -1,5 +1,8 @@
-import '../memory/host-malloc-tunables-claim'
-import '../ipc/pty/host-env/inherited-orca-identity-claim'
+import {
+  claimHostMallocTunables,
+  dropInheritedOrcaIdentityEnv,
+  withHostProcessBootstrap
+} from '../ipc/pty/host-env/host-process-bootstrap'
 import { parseArgs } from './launch/daemon-command-arguments'
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -21,7 +24,7 @@ import {
   terminalHostOwnerFilePath
 } from './process-scopes/terminal-host-scope'
 import {
-  DAEMON_EXIT_ENDPOINT_OCCUPIED,
+  daemonEndpointUnavailableExitCode,
   DaemonEndpointUnavailableError
 } from './endpoint/publication/daemon-endpoint-ownership'
 import {
@@ -53,6 +56,10 @@ import { createDaemonShutdownDeadline } from './launch/daemon-shutdown-deadline'
 import { setDaemonProcessName } from './daemon-process-name'
 
 async function main(): Promise<void> {
+  withHostProcessBootstrap('daemon-entry', (host) => {
+    claimHostMallocTunables(host)
+    dropInheritedOrcaIdentityEnv(host)
+  })
   // The parent closes startup stderr after readiness; later EPIPE errors must not kill the daemon.
   process.stderr.on('error', () => {})
   setDaemonProcessName()
@@ -313,10 +320,10 @@ const isDirectExecution = !process.env.VITEST && !process.env.ORCA_DAEMON_ENTRY_
 if (isDirectExecution) {
   main().catch((err) => {
     console.error('[daemon] Fatal:', err)
-    if (err instanceof DaemonEndpointUnavailableError && err.reason === 'occupied') {
-      // The launcher settles on exit, which can precede IPC delivery; carry occupied status in the exit code.
+    if (err instanceof DaemonEndpointUnavailableError) {
+      // The launcher settles on exit, which can precede IPC delivery; carry endpoint-race status in the exit code.
       process.send?.({ type: 'endpoint-unavailable', reason: err.reason })
-      process.exit(DAEMON_EXIT_ENDPOINT_OCCUPIED)
+      process.exit(daemonEndpointUnavailableExitCode(err.reason))
     }
     process.exit(1)
   })

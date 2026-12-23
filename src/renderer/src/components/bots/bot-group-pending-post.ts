@@ -20,3 +20,21 @@ export const botGroupPendingPostMessage = (post: BotGroupPendingPost): NativeCha
   timestamp: null,
   source: 'transcript'
 })
+
+export type PendingUploadControl = {
+  id: string
+  decide: ((choice: 'retry' | 'discard') => void) | null
+}
+
+export function settlePendingDecision(
+  active: PendingUploadControl | null,
+  choice: 'retry' | 'discard'
+): boolean {
+  if (!active?.decide) {
+    return false
+  }
+  const decide = active.decide
+  active.decide = null
+  decide(choice)
+  return true
+}
