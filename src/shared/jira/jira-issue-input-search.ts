@@ -2,6 +2,7 @@ import type { JiraIssue } from './jira-types'
 import {
   buildJiraIssueKeysJql,
   buildJiraTextMatchJql,
+  isBareJiraIssueNumber,
   listJiraIssueKeyCandidates,
   mayBeJql
 } from './jira-search-input-jql'
@@ -33,14 +34,21 @@ export async function searchJiraIssuesByKeyOrText(
   search: (jql: string) => Promise<JiraIssue[]>,
   projectKeys?: readonly string[]
 ): Promise<JiraIssue[]> {
+  const textJql = buildJiraTextMatchJql(input)
   let keys = listJiraIssueKeyCandidates(input, projectKeys)
   for (let lookup = 0; lookup < MAX_KEY_LOOKUPS && keys.length > 0; lookup += 1) {
     try {
       const issues = await search(buildJiraIssueKeysJql(keys))
-      if (issues.length > 0) {
+      if (issues.length === 0) {
+        break
+      }
+      if (!isBareJiraIssueNumber(input)) {
         return issues
       }
-      break
+      // A bare number may also be text the user wants, such as an error code; a failure keeps the key matches.
+      const textIssues = await search(textJql).catch(() => [])
+      const found = new Set(issues.map((issue) => issue.url))
+      return [...issues, ...textIssues.filter((issue) => !found.has(issue.url))]
     } catch (error) {
       // Key-shaped text such as utf-8 can yield a 400; it doesn't rule out a text match.
       const reason = getJiraBadRequestReason(error)
@@ -55,7 +63,6 @@ export async function searchJiraIssuesByKeyOrText(
       keys = remaining
     }
   }
-  const textJql = buildJiraTextMatchJql(input)
   // Why: the runtime RPC rejects empty JQL.
   return textJql ? search(textJql) : []
 }

@@ -87,6 +87,7 @@ export function useTaskPageJiraListEffects(model: TaskPageLinearCollectionEffect
   // Why: only bare-number searches use the project list, so its reloads don't refetch other searches.
   const jiraKeyLookupProjects =
     !jiraProjectFilter && isBareJiraIssueNumber(jiraRemoteSearch) ? availableJiraProjects : null
+  const waitingForJiraProjects = jiraKeyLookupProjects !== null && jiraProjectsLoading
   const previousJiraRefreshNonceRef = useRef(jiraRefreshNonce)
   useEffect(() => {
     if (!taskResumeApplied) {
@@ -102,7 +103,7 @@ export function useTaskPageJiraListEffects(model: TaskPageLinearCollectionEffect
     setJiraError(null)
     setJiraJqlRejection(null)
     setJiraErrorDetailsOpen(false)
-    if (jiraKeyLookupProjects && jiraProjectsLoading) {
+    if (waitingForJiraProjects) {
       return
     }
     const force = previousJiraRefreshNonceRef.current !== jiraRefreshNonce
@@ -247,7 +248,7 @@ export function useTaskPageJiraListEffects(model: TaskPageLinearCollectionEffect
     jiraCurrentSprint,
     jiraProjectFilter,
     jiraKeyLookupProjects,
-    jiraProjectsLoading,
+    waitingForJiraProjects,
     jiraRefreshNonce,
     jiraActiveSavedFilterId,
     jiraSavedFilters,
