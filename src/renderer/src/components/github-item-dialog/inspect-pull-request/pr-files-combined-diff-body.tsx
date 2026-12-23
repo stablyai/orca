@@ -10,6 +10,7 @@ import { DiffSectionItem } from '@/components/editor/diff/sections/DiffSectionIt
 import { useTranslate } from '@/i18n/use-translate'
 import type { DecoratedDiffComment } from '@/components/diff-comments/decorated-diff-comment'
 import { CombinedDiffFileTree } from '../../editor/combined-diff/browse-files/combined-diff-file-tree'
+import type { CombinedDiffViewedCheckboxes } from '../../editor/combined-diff/browse-files/use-combined-diff-viewed-marks'
 import type { DiffSection } from '@/components/editor/diff/sections/diff-section-types'
 import type { CombinedDiffFileTreeEntry } from '../../editor/combined-diff/resolve-changes/combined-diff-section-identity'
 import type { GitHubPRFile } from '../../../../../shared/github/pull-requests/pull-request-types'
@@ -32,6 +33,7 @@ export function PRFilesCombinedDiffBody({
   sectionIndexByKey,
   activeTreeSectionKey,
   viewedSectionKeys,
+  viewedCheckboxes,
   handleTreeNavigate,
   scrollContainerRef,
   virtualizer,
@@ -66,6 +68,7 @@ export function PRFilesCombinedDiffBody({
   sectionIndexByKey: Map<string, number>
   activeTreeSectionKey: string | null
   viewedSectionKeys: Set<string>
+  viewedCheckboxes: CombinedDiffViewedCheckboxes
   handleTreeNavigate: (entry: CombinedDiffFileTreeEntry) => void
   scrollContainerRef: React.RefObject<HTMLDivElement | null>
   virtualizer: Virtualizer<HTMLDivElement, Element>
@@ -109,6 +112,7 @@ export function PRFilesCombinedDiffBody({
           sectionIndexByKey={sectionIndexByKey}
           activeSectionKey={activeTreeSectionKey}
           viewedSectionKeys={viewedSectionKeys}
+          viewedCheckboxes={viewedCheckboxes}
           collapsed={fileTreeCollapsed}
           onCollapsedChange={setFileTreeCollapsed}
           onNavigate={handleTreeNavigate}

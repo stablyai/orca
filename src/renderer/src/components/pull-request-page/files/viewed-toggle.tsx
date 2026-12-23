@@ -20,7 +20,7 @@ export function usePRViewedFold({
 }: {
   fileByPath: ReadonlyMap<string, GitHubPRFile>
   pendingViewedPaths: ReadonlySet<string>
-  onViewedChange: (path: string, viewed: boolean) => Promise<boolean>
+  onViewedChange: (paths: readonly string[], viewed: boolean) => Promise<boolean>
   sectionsRef: React.RefObject<DiffSection[]>
   generationRef: React.RefObject<number>
   toggleSection: (index: number) => void
@@ -129,7 +129,7 @@ export function usePRViewedFold({
                 setFocusRequest((request) => request + 1)
               }
             }
-            void onViewedChange(file.path, nextViewed).then(settle, () => settle(false))
+            void onViewedChange([file.path], nextViewed).then(settle, () => settle(false))
           }}
         />
       )

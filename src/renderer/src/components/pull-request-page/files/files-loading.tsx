@@ -15,7 +15,7 @@ const bar = 'block shrink-0 rounded bg-muted-foreground/15'
 const fade = 'animate-in fade-in-0 fill-mode-backwards delay-150 motion-reduce:animate-none'
 
 // Fixed shapes: never sized to the PR and never fake file names.
-// Why: row columns mirror combined-diff-file-tree-row (directory: 8 px pad, chevron + folder; file: 32 px pad, icon).
+// Why: row columns mirror combined-diff-file-tree-row (directory: 8 px pad, chevron + Viewed box + folder; file: 32 px pad, Viewed box + icon).
 const TREE_ROWS = [
   { directory: true, width: 'w-12' },
   { directory: false, width: 'w-24' },
@@ -74,10 +74,12 @@ export function PRFilesLoading(): React.JSX.Element {
                 <div key={index} className="flex h-6 items-center gap-1 pr-3 pl-2">
                   <span className={cn(bar, 'size-3')} />
                   <span className={cn(bar, 'size-3')} />
+                  <span className={cn(bar, 'size-3')} />
                   <span className={cn(bar, 'h-2', row.width)} />
                 </div>
               ) : (
                 <div key={index} className="flex h-6 items-center gap-1 pr-3 pl-8">
+                  <span className={cn(bar, 'size-3')} />
                   <span className={cn(bar, 'size-3.5')} />
                   <span className={cn(bar, 'h-2', row.width)} />
                 </div>

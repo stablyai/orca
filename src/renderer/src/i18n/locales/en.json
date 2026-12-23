@@ -30507,7 +30507,11 @@
   "github": {
     "viewed": {
       "markFile": "Mark {{path}} as viewed",
-      "unmarkFile": "Unmark {{path}} as viewed"
+      "unmarkFile": "Unmark {{path}} as viewed",
+      "markFolder": "Mark files in {{path}} as viewed",
+      "unmarkFolder": "Unmark files in {{path}} as viewed",
+      "syncFailed_one": "Failed to sync viewed state with GitHub for {{count}} file.",
+      "syncFailed_other": "Failed to sync viewed state with GitHub for {{count}} files."
     },
     "pasteImageFile": "Paste the image as a file to attach it to GitHub.",
     "imageUploadFailed": "Could not attach image: {{message}}",

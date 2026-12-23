@@ -30660,7 +30660,12 @@
   "github": {
     "viewed": {
       "markFile": "Marquer {{path}} comme consulté",
-      "unmarkFile": "Ne plus marquer {{path}} comme consulté"
+      "unmarkFile": "Ne plus marquer {{path}} comme consulté",
+      "markFolder": "Marquer les fichiers de {{path}} comme consultés",
+      "unmarkFolder": "Ne plus marquer les fichiers de {{path}} comme consultés",
+      "syncFailed_one": "Échec de la synchronisation de l'état consulté de {{count}} fichier avec GitHub.",
+      "syncFailed_other": "Échec de la synchronisation de l'état consulté de {{count}} fichiers avec GitHub.",
+      "syncFailed_many": "Échec de la synchronisation de l'état consulté de {{count}} fichiers avec GitHub."
     },
     "pasteImageFile": "Collez l'image en tant que fichier pour la joindre sur GitHub.",
     "imageUploadFailed": "Impossible de joindre l'image : {{message}}",

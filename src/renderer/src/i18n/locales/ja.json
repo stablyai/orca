@@ -30070,7 +30070,11 @@
   "github": {
     "viewed": {
       "markFile": "{{path}} を閲覧済みとしてマークする",
-      "unmarkFile": "{{path}} の閲覧済みのマークを外す"
+      "unmarkFile": "{{path}} の閲覧済みのマークを外す",
+      "markFolder": "{{path}} 内のファイルを閲覧済みとしてマークする",
+      "unmarkFolder": "{{path}} 内のファイルの閲覧済みのマークを外す",
+      "syncFailed_one": "{{count}} 個のファイルの閲覧済み状態を GitHub と同期できませんでした。",
+      "syncFailed_other": "{{count}} 個のファイルの閲覧済み状態を GitHub と同期できませんでした。"
     },
     "pasteImageFile": "GitHub に添付するには、画像をファイルとして貼り付けてください。",
     "imageUploadFailed": "画像を添付できませんでした: {{message}}",

@@ -29994,7 +29994,11 @@
   "github": {
     "viewed": {
       "markFile": "将 {{path}} 标记为已查看",
-      "unmarkFile": "取消 {{path}} 的已查看标记"
+      "unmarkFile": "取消 {{path}} 的已查看标记",
+      "markFolder": "将 {{path}} 中的文件标记为已查看",
+      "unmarkFolder": "取消 {{path}} 中文件的已查看标记",
+      "syncFailed_one": "无法将 {{count}} 个文件的查看状态与 GitHub 同步",
+      "syncFailed_other": "无法将 {{count}} 个文件的查看状态与 GitHub 同步"
     },
     "pasteImageFile": "请将图片作为文件粘贴，才能将其附加到 GitHub",
     "imageUploadFailed": "无法附加图片：{{message}}",

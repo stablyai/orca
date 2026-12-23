@@ -30070,7 +30070,11 @@
   "github": {
     "viewed": {
       "markFile": "{{path}}을(를) 본 것으로 표시",
-      "unmarkFile": "{{path}}을(를) 본 것으로 표시 해제"
+      "unmarkFile": "{{path}}을(를) 본 것으로 표시 해제",
+      "markFolder": "{{path}}의 파일을 본 것으로 표시",
+      "unmarkFolder": "{{path}}의 파일을 본 것으로 표시 해제",
+      "syncFailed_one": "파일 {{count}}개의 본 상태를 GitHub와 동기화하지 못했습니다.",
+      "syncFailed_other": "파일 {{count}}개의 본 상태를 GitHub와 동기화하지 못했습니다."
     },
     "pasteImageFile": "이미지를 파일로 붙여넣어 GitHub에 첨부하세요.",
     "imageUploadFailed": "이미지를 첨부할 수 없습니다: {{message}}",

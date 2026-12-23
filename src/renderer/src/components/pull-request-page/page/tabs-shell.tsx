@@ -81,7 +81,7 @@ export function PullRequestPageTabs({
   pendingViewedPaths: ReadonlySet<string>
   invalidateCurrentDetailsCache: () => void
   appendOptimisticComment: (comment: PRComment) => void
-  handlePRFileViewedChange: (path: string, viewed: boolean) => Promise<boolean>
+  handlePRFileViewedChange: (paths: readonly string[], viewed: boolean) => Promise<boolean>
   onReviewRequestsChange?: (
     itemKey: { id: string; repoId: string },
     reviewRequests: GitHubAssignableUser[]

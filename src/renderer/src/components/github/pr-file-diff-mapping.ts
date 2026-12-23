@@ -134,5 +134,5 @@ export type PRFilesCombinedDiffViewerProps = {
   baseSha: string | undefined
   pendingViewedPaths: ReadonlySet<string>
   onCommentAdded: (comment: PRComment) => void
-  onViewedChange: (path: string, viewed: boolean) => Promise<boolean>
+  onViewedChange: (paths: readonly string[], viewed: boolean) => Promise<boolean>
 }

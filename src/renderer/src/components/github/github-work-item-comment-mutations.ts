@@ -244,20 +244,6 @@ export function setPRFileViewedForRepo(args: {
             }
           }
         : {})
-    }).then((ok) => {
-      if (ok) {
-        notifyWorkItemDetailsMutation(
-          {
-            repoPath: args.repoPath,
-            repoId: args.repoId,
-            sourceContext: args.sourceContext,
-            type: 'pr',
-            number: args.prNumber
-          },
-          { local: false }
-        )
-      }
-      return ok
     })
   }
   return window.api.gh.setPRFileViewed({

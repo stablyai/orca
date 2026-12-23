@@ -68,7 +68,7 @@ export function GitHubItemDialogPRTabs({
   tab: ItemDialogTab
   setTab: (tab: ItemDialogTab) => void
   pendingViewedPaths: ReadonlySet<string>
-  onViewedChange: (path: string, viewed: boolean) => Promise<boolean>
+  onViewedChange: (paths: readonly string[], viewed: boolean) => Promise<boolean>
 }): React.JSX.Element {
   const t = useTranslate()
   const body = details?.body ?? ''

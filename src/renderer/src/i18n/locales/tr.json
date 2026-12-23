@@ -29988,7 +29988,11 @@
   "github": {
     "viewed": {
       "markFile": "{{path}} dosyasını görüldü olarak işaretle",
-      "unmarkFile": "{{path}} dosyasının görüldü işaretini kaldır"
+      "unmarkFile": "{{path}} dosyasının görüldü işaretini kaldır",
+      "markFolder": "{{path}} içindeki dosyaları görüldü olarak işaretle",
+      "unmarkFolder": "{{path}} içindeki dosyaların görüldü işaretini kaldır",
+      "syncFailed_one": "{{count}} dosyanın görülme durumu GitHub ile eşitlenemedi.",
+      "syncFailed_other": "{{count}} dosyanın görülme durumu GitHub ile eşitlenemedi."
     },
     "pasteImageFile": "GitHub’a eklemek için görseli dosya olarak yapıştırın.",
     "imageUploadFailed": "Görsel eklenemedi: {{message}}",
