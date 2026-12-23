@@ -73,7 +73,7 @@ import {
 } from './worker-approvals/NativeChatWorkerApprovals'
 
 export function NativeChatStructuredSession(props: Omit<NativeChatStructuredViewProps, 'mode'>) {
-  const { ownerWorktreeId, turnBot, bot: chatBot } = useBotChatOwner(props)
+  const { ownerWorktreeId, turnBot, bot: chatBot, replyBot } = useBotChatOwner(props)
   const slackMirror = useNativeChatSlackMirror(chatBot, props.sessionId, props.isVisible)
   const imageOwner = useContext(NativeChatMarkdownImageOwnerContext)
   const fileLinkContext = imageOwner?.fileLinkContext ?? null
@@ -315,7 +315,13 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                                   structuredAttachments
                                   runtimeContext={imageRuntimeContext}
                                   deliveryNotices={deliveryNotices}
-                                  {...{ turnBot, botHome: bot.kickoff, timedRows, transport }}
+                                  {...{
+                                    turnBot,
+                                    replyBot,
+                                    botHome: bot.kickoff,
+                                    timedRows,
+                                    transport
+                                  }}
                                   workerChip={<NativeChatWorkerChipSlot />}
                                 />
                               )}

@@ -9,11 +9,17 @@ export type NativeChatReplySource = {
   /** A group member's answer: the reply addresses that bot and quotes it by name. */
   botId?: string
   botName?: string
+  /** An automation result: a later committed /clear can leave it unread, revoking the quote. */
+  automationResult?: true
 }
 
-export type NativeChatReplyBot = Required<Pick<NativeChatReplySource, 'botId' | 'botName'>>
+/** A Reply's bot: `botId` is absent until the catalog resolves the chat's bot (an automation result still quotes its recorded name). */
+export type NativeChatReplyBot = {
+  botId?: string
+  botName: string
+}
 
-/** The group member whose turn the agent rows below belong to. */
+/** Whom a Reply to the agent rows below names: a group member whose turn they belong to, or this chat's own bot. */
 export const NativeChatReplyBotContext = createContext<NativeChatReplyBot | null>(null)
 
 /** Points the chat's message box at `source` and hands the user back to typing there. Does nothing

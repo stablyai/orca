@@ -19,6 +19,7 @@ import type {
 import type { StructuredAgentContextUsage } from '../../../../../../shared/agent-session/conversation-context/structured-agent-session-context-usage'
 import type { NativeChatComposerErrorDetail } from '../controls/native-chat-composer-error-detail'
 import type { NativeChatSideChat } from '../../messages/actions/use-native-chat-side-chat'
+import type { NativeChatReplyTarget } from '../reply/native-chat-reply-target'
 
 export type NativeChatStructuredComposerTransport = {
   capturePresentation: CaptureStructuredAgentSessionPresentation
@@ -27,6 +28,8 @@ export type NativeChatStructuredComposerTransport = {
     text: string,
     botId?: string
   ) => { text: string; command?: true } | { error: string }
+  /** Whether a staged automation-result quote a later committed /clear left unread. */
+  automationCleared?: (target: NativeChatReplyTarget) => boolean
   conversationCommands?: readonly AgentSessionConversationCommand[]
   compactInstructions?: boolean
   send: (

@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useNativeChatComposerKeyDown } from '../editor/use-native-chat-composer-keydown'
 import {
   NATIVE_CHAT_REPLY_TARGETS_MAX,
+  clearNativeChatAutomationResultReplyTarget,
+  createNativeChatReplyTarget,
   readNativeChatReplyTarget,
   releaseNativeChatReplyScope,
   resetNativeChatReplyTargetsForTests,
@@ -12,6 +14,7 @@ import {
   cancelNativeChatReplyTarget,
   restoreNativeChatReplyTarget,
   nativeChatReplyCustody,
+  retainNativeChatAutomationResultEvidence,
   settleNativeChatReplySend,
   setNativeChatReplyTarget,
   useNativeChatReplyTarget
@@ -82,6 +85,50 @@ describe('reply targets', () => {
     expect(readNativeChatReplyTarget('chat-0')?.id).toBe('r0')
     releaseNativeChatReplyScope('queued-edit:card')
     expect(readNativeChatReplyTarget('chat-0')?.id).toBe('r0')
+  })
+
+  it('revokes only the staged automation quote for the cleared message', () => {
+    setNativeChatReplyTarget('scope', { ...reply('a', 'automation-1'), automationResult: true })
+    // Another message's clearance, or a plain (non-automation) quote, is not this revocation.
+    expect(clearNativeChatAutomationResultReplyTarget('scope', 'automation-2')).toBe(false)
+    expect(readNativeChatReplyTarget('scope')?.id).toBe('a')
+    expect(clearNativeChatAutomationResultReplyTarget('scope', 'automation-1')).toBe(true)
+    expect(readNativeChatReplyTarget('scope')).toBeNull()
+    setNativeChatReplyTarget('scope', reply('b', 'automation-1'))
+    expect(clearNativeChatAutomationResultReplyTarget('scope', 'automation-1')).toBe(false)
+    expect(readNativeChatReplyTarget('scope')?.id).toBe('b')
+  })
+
+  it('retains automation evidence on the staged quote, with a read note staying read', () => {
+    const evidence = { sequence: 4, read: false, epoch: 'epoch-1' }
+    // A plain quote carries no automation evidence to retain.
+    setNativeChatReplyTarget('scope', reply('b', 'automation-1'))
+    expect(retainNativeChatAutomationResultEvidence('scope', 'automation-1', evidence)).toBe(false)
+    setNativeChatReplyTarget('scope', { ...reply('a', 'automation-1'), automationResult: true })
+    const custody = nativeChatReplyCustody('scope')
+    expect(retainNativeChatAutomationResultEvidence('scope', 'automation-2', evidence)).toBe(false)
+    expect(retainNativeChatAutomationResultEvidence('scope', 'automation-1', evidence)).toBe(true)
+    expect(readNativeChatReplyTarget('scope')?.automationEvidence).toEqual(evidence)
+    // Recording evidence is not a user decision, and re-recording the same is a no-op.
+    expect(nativeChatReplyCustody('scope')).toBe(custody)
+    expect(retainNativeChatAutomationResultEvidence('scope', 'automation-1', evidence)).toBe(false)
+    expect(
+      retainNativeChatAutomationResultEvidence('scope', 'automation-1', {
+        ...evidence,
+        read: true
+      })
+    ).toBe(true)
+    expect(retainNativeChatAutomationResultEvidence('scope', 'automation-1', evidence)).toBe(false)
+    expect(readNativeChatReplyTarget('scope')?.automationEvidence?.read).toBe(true)
+  })
+
+  it('a revoked automation quote stays revoked when a refused send would restore it', () => {
+    const staged = { ...reply('a', 'automation-1'), automationResult: true as const }
+    setNativeChatReplyTarget('scope', staged)
+    const takenAt = nativeChatReplyCustody('scope')
+    expect(clearNativeChatAutomationResultReplyTarget('scope', 'automation-1')).toBe(true)
+    expect(restoreNativeChatReplyTarget('scope', staged, takenAt)).toBe(false)
+    expect(readNativeChatReplyTarget('scope')).toBeNull()
   })
 
   it('forgets a reply when its chat draft is deleted', () => {
@@ -406,6 +453,32 @@ describe('reply quotes', () => {
       botName: 'Sage'
     })
     row.remove()
+  })
+
+  it('a menu Reply on an automation result carries its revocable tag into the staged target', () => {
+    const view = document.createElement('div')
+    const row = document.createElement('div')
+    row.setAttribute('data-native-chat-message-id', 'automation-1')
+    row.setAttribute('data-native-chat-message-author', 'agent')
+    row.setAttribute('data-native-chat-automation-result', '')
+    view.append(row)
+    document.body.append(view)
+    const target = readNativeChatContextMenuTarget(row, {
+      root: view,
+      composer: null,
+      messageList: { messageCopyText: () => 'Digest ready.' },
+      linkContext: null
+    })
+    expect(target.replyTo?.source).toMatchObject({
+      messageId: 'automation-1',
+      automationResult: true
+    })
+    expect(createNativeChatReplyTarget(target.replyTo!.source)).toMatchObject({
+      messageId: 'automation-1',
+      automationResult: true
+    })
+    row.remove()
+    view.remove()
   })
 
   it('splits a sent reply back into the words and a reply that keeps its quote but names no message', () => {

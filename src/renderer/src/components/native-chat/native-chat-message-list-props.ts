@@ -13,6 +13,7 @@ import type { NativeChatSettledTurns } from '../../../../shared/native-chat/tran
 import type { NativeChatAwaitingInput } from '../../../../shared/native-chat/transcript/turns/native-chat-terminal-turn'
 import type { NativeChatBotKickoffView } from './native-chat-bot-kickoff-view'
 import type { NativeChatMessageListHandle } from './messages/actions/use-native-chat-reveal-latest'
+import type { NativeChatReplyBot } from './composer/reply/native-chat-reply-context'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
@@ -22,6 +23,9 @@ export type NativeChatMessageListProps = {
   /** The worker chip, drawn at the transcript's end over it, above the docked task list. */
   workerChip?: React.ReactNode
   turnBot?: BotChatIdentity | null
+  /** This chat's bot, whom a Reply to its agent rows names — right-click (the handle) and inline
+   *  (the context the list provides its own rows, never a subagent view's); absent outside a bot's Chat. */
+  replyBot?: NativeChatReplyBot | null
   ref?: React.Ref<NativeChatMessageListHandle>
   session: NativeChatLiveSession
   structuredAttachments?: boolean

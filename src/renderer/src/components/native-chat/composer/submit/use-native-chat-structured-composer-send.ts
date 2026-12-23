@@ -1,6 +1,5 @@
 import { serializeNativeChatAgentReferences } from '../pickers/native-chat-agent-reference-send'
 import {
-  readNativeChatReplyTarget,
   nativeChatReplyCustody,
   restoreNativeChatReplyTarget,
   settleNativeChatReplySend
@@ -152,9 +151,11 @@ export function useNativeChatStructuredComposerSend({
       // A reply is part of the message, quoted once here. Only a listed command (the chat's own or
       // the agent's, such as /review) and a picked mode skill go without it, keeping it for the next
       // message: words that merely start like one, such as a path or $HOME, are a message.
+      // Rechecked at this read, not only when its row cleared: the row may never re-render
+      // cleared (swapped out, unmounted). A refused /clear lands no divider, staying eligible.
       const quoted = addressNativeChatReply(structuredTransport, {
         text,
-        target: pickedModeSkill ? null : readNativeChatReplyTarget(draftScopeKey),
+        scopeKey: pickedModeSkill ? null : draftScopeKey,
         command: hostCommand || classifySend(text) === 'command',
         hasAttachments: attachments.length > 0,
         agent
