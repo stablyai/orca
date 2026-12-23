@@ -22,11 +22,15 @@ it('brings a pet saved on an unplugged display back onto a remaining one', () =>
   })
 })
 
-it('keeps a pet standing on the bottom edge of the upper of two stacked displays', () => {
+it('assigns a pet at the seam of two stacked displays by its feet, in any display order', () => {
   const lower = { workArea: { x: 0, y: 0, width: 1920, height: 1080 } }
   const upper = { workArea: { x: 0, y: -1080, width: 1920, height: 1080 } }
-  const dropped = { x: 500, y: -184, width: 167, height: 184 }
-  expect(
-    petWindowBounds(petWindowAnchorOf(dropped), { width: 167, height: 184 }, [lower, upper])
-  ).toEqual(dropped)
+  const size = { width: 167, height: 184 }
+  for (const displays of [
+    [lower, upper],
+    [upper, lower]
+  ]) {
+    expect(petWindowBounds({ x: 583, y: 0 }, size, displays)).toEqual({ x: 500, y: -184, ...size })
+    expect(petWindowBounds({ x: 583, y: 1 }, size, displays)).toEqual({ x: 500, y: 0, ...size })
+  }
 })
