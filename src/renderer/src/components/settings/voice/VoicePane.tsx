@@ -10,6 +10,11 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { OpenAiTranscriptionKeyDialog } from './OpenAiTranscriptionKeyDialog'
 import { OpenAiCompatibleProviderDialog } from './OpenAiCompatibleProviderDialog'
 import { OpenAiTranscriptionSettingsRow } from './OpenAiTranscriptionSettingsRow'
+import { useGeminiTranscriptionKey } from './use-gemini-transcription-key'
+import {
+  GeminiTranscriptionKeyDialog,
+  GeminiTranscriptionKeyRow
+} from './GeminiTranscriptionKeySettings'
 import {
   handleVoiceDictationToggle,
   voiceDictationPermissionToasts
@@ -145,6 +150,19 @@ export function VoicePane({
   }
 
   const selectedModel = catalog.find((m) => m.id === voiceSettings.sttModel)
+  const gemini = useGeminiTranscriptionKey({
+    readSelectedModel: () => catalog.find((m) => m.id === voiceSettingsRef.current.sttModel),
+    updateVoiceSettings,
+    refreshModelStates
+  })
+
+  // Every user model choice supersedes a Gemini selection still waiting on its key save.
+  const selectVoiceSettings = (updates: Partial<VoiceSettings>): void => {
+    if ('sttModel' in updates) {
+      gemini.cancelSelection()
+    }
+    updateVoiceSettings(updates)
+  }
 
   const compatibleModel = catalog.find((m) => m.provider === 'openai-compatible')
   const compatibleConfigured =
@@ -163,8 +181,14 @@ export function VoicePane({
   }
 
   const openCloudSetup = (modelId: string): void => {
-    if (catalog.find((m) => m.id === modelId)?.provider === 'openai-compatible') {
+    const provider = catalog.find((m) => m.id === modelId)?.provider
+    if (provider !== 'gemini') {
+      gemini.cancelSelection()
+    }
+    if (provider === 'openai-compatible') {
       openCompatibleDialog(modelId)
+    } else if (provider === 'gemini') {
+      gemini.open(modelId)
     } else {
       openOpenAiDialog(modelId)
     }
@@ -265,7 +289,7 @@ export function VoicePane({
     }
     // Select and download first, so the download runs while the OS asks for the microphone.
     const selection = { sttModel: suggestedModel.id }
-    updateVoiceSettings(selection)
+    selectVoiceSettings(selection)
     startSpeechModelDownload(suggestedModel.id, refreshModelStates)
     if (!voiceSettings.enabled) {
       // The enable write repeats the selection: it can land before the first write's reply refreshes the ref.
@@ -291,7 +315,7 @@ export function VoicePane({
         permissionStatus={permission.statusRegion}
         permissionPending={permissionPending}
         onToggleVoiceDictation={() => void toggleVoiceDictation()}
-        onUpdateVoiceSettings={updateVoiceSettings}
+        onUpdateVoiceSettings={selectVoiceSettings}
       />
 
       {loadedCatalog ? (
@@ -303,7 +327,7 @@ export function VoicePane({
           setUpModelId={setUpModelId}
           setUpPending={permissionPending}
           onSetUp={setUpDictation}
-          onUpdateVoiceSettings={updateVoiceSettings}
+          onUpdateVoiceSettings={selectVoiceSettings}
           onOpenCloudSetup={openCloudSetup}
           onRefreshModelStates={refreshModelStates}
           cloudSettings={
@@ -327,6 +351,7 @@ export function VoicePane({
                   />
                 </>
               ) : null}
+              <GeminiTranscriptionKeyRow gemini={gemini} />
               {compatibleConfigured ? (
                 <OpenAiTranscriptionSettingsRow
                   variant="compatible"
@@ -376,6 +401,8 @@ export function VoicePane({
         onOpenChange={setCompatibleDialogOpen}
         onSaved={handleCompatibleSaved}
       />
+
+      <GeminiTranscriptionKeyDialog gemini={gemini} />
 
       <OpenAiTranscriptionKeyDialog
         open={openAiDialogOpen}
