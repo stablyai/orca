@@ -40,6 +40,8 @@ export type SharedBotHostsDeps = Partial<Pick<SharedBotReadPaceDeps, 'invites' |
   account: () => string | null
   /** Orca Cloud's connector origin, for this computer's phones; null without a cloud. */
   connectorOrigin?: () => string | null
+  /** Whether this computer runs the share's agent itself: never listed here, the agent already is. */
+  runsHere?: (share: MineShare) => boolean
   publish: (state: SharedBotHostsState) => void
   failures?: SharedBotHostFailures
   now?: () => number
@@ -188,7 +190,7 @@ export class SharedBotHosts {
       return
     }
     // Signed out: the account's shares, keys and links go with it. Any other failure keeps them.
-    const shares = this.sharing.sharesIn(answer)
+    const shares = this.sharing.sharesIn(answer)?.filter((share) => !this.deps.runsHere?.(share))
     if (shares) {
       this.applyMine(shares, read)
     }

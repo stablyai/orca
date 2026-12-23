@@ -194,7 +194,8 @@ describe('the agents shared with this account', () => {
       cloud: () => cloud,
       isFenced: () => fenced,
       homes: { folderWorkspaceIds: () => [], deleteFolderWorkspace: async () => {} },
-      phoneSharesChanged: () => {}
+      phoneSharesChanged: () => {},
+      ownAgents: () => ({ bots: [], hostKey: null })
     })
     const list = async (): Promise<SharedBotHostsState> =>
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the list handler answers SharedBotHostsState.
@@ -244,7 +245,8 @@ it('offers sharing in a rig forced on with no Orca Cloud to answer, signed out',
     cloud: () => null,
     isFenced: () => false,
     homes: { folderWorkspaceIds: () => [], deleteFolderWorkspace: async () => {} },
-    phoneSharesChanged: () => {}
+    phoneSharesChanged: () => {},
+    ownAgents: () => ({ bots: [], hostKey: null })
   })
   try {
     await hosts.refresh()
