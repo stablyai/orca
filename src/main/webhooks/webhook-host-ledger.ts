@@ -3,7 +3,12 @@
 import { readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { isMissingFileError } from '../runtime/rpc/server/pairing/device-registry-corruption'
-import { NewerAgentHooks } from './webhook-host-newer-agent-hooks'
+import {
+  NewerAgentHooks,
+  WEBHOOK_LEDGER_FILE,
+  type HookFilesByBot,
+  type HookPartition
+} from './webhook-host-newer-agent-hooks'
 import {
   LedgerHook,
   StoredLedger,
@@ -14,7 +19,6 @@ import {
 
 export type { LedgerCall, LedgerCallState, LedgerHook, LedgerIntent }
 
-const LEDGER_FILE = 'webhook-host.json'
 // Kept as long as the cloud keeps call rows.
 export const WEBHOOK_LEDGER_RETENTION_MS = 7 * 24 * 60 * 60 * 1000
 
@@ -30,17 +34,15 @@ export class WebhookHostLedger {
   // The last write failed: memory holds what disk lacks, so the next save writes even if unchanged.
   private unsaved = false
   private readonly newerAgentHooks: NewerAgentHooks<LedgerHook>
+  private readonly path: string
 
   constructor(
-    private readonly userDataPath: string,
+    userDataPath: string,
     private readonly account: () => string | null,
-    newerAgentBotIds: () => ReadonlySet<string>
+    hookFilesByBot: HookFilesByBot
   ) {
-    this.newerAgentHooks = new NewerAgentHooks(userDataPath, newerAgentBotIds, LedgerHook)
-  }
-
-  private get path(): string {
-    return join(this.userDataPath, LEDGER_FILE)
+    this.newerAgentHooks = new NewerAgentHooks(userDataPath, hookFilesByBot, LedgerHook)
+    this.path = join(userDataPath, WEBHOOK_LEDGER_FILE)
   }
 
   /** The signed-in account's ledger; another account's is dropped, since its cloud owns those calls. */
@@ -58,10 +60,18 @@ export class WebhookHostLedger {
     return this.stored
   }
 
+  moveBotHooks(botId: string, destination: HookPartition, checkOnly = false): Promise<void> {
+    return this.newerAgentHooks.moveBotHooks(botId, this.account, destination, checkOnly)
+  }
+
   /** Bots were written: a hook whose bot changed agents moves into the file older builds read, or out of it. */
   refile(): void {
     const ledger = this.ledger()
-    if (ledger && this.newerAgentHooks.unfiled(ledger.hooks)) {
+    if (!ledger) {
+      return
+    }
+    this.newerAgentHooks.recoverDaybreak(ledger.account, ledger.hooks)
+    if (this.newerAgentHooks.unfiled(ledger.hooks)) {
       this.write()
     }
   }

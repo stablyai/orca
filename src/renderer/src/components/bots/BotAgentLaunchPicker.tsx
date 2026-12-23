@@ -6,7 +6,6 @@ import { useTranslate } from '@/i18n/use-translate'
 import { Check } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { AgentLaunchPicker } from '@/components/agent/AgentLaunchPicker'
-import type { AgentPickerRailVariant } from '@/components/agent/AgentPickerAgentRail'
 import { agentLaunchSetupState } from '@/components/agent/agent-launch-setup-state'
 import { useAgentPickerDraftScope } from '@/components/agent/AgentLaunchSetupButton'
 import { useAgentLaunchPickerInventory } from '@/components/agent/use-agent-launch-picker-inventory'
@@ -207,7 +206,6 @@ type BotAgentLaunchPickerProps = {
   /** The agents the host has. */
   choices: readonly BotAgent[]
   value: BotAgentSetup
-  variant?: AgentPickerRailVariant
   /** The bot's folder workspace, where agents such as OMP list their models; none before the bot exists. */
   worktreeId?: string
   defaultModelHint?: { model?: { id: string; label: string }; observeModel: (id: string) => void }
@@ -272,7 +270,6 @@ function BotAgentLaunchPickerInner({
   model,
   choices,
   value,
-  variant,
   worktreeId,
   defaultModelHint,
   withPermission,
@@ -306,10 +303,25 @@ function BotAgentLaunchPickerInner({
   const menuOpen = controlledMenuOpen ?? uncontrolledMenuOpen
   const setMenuOpen = onMenuOpenChange ?? setUncontrolledMenuOpen
   const [catalogAgent, setCatalogAgent] = useState<AgentPickerEntry['agent']>()
+  // Closed pickers normally have no listing. A saved Blue choice needs just Codex's
+  // current catalog to show the sunrise, including after an account or host change.
+  const showBlueChoice =
+    !menuOpen &&
+    !chatDefault?.chosen &&
+    !inherit?.chosen &&
+    value.agent === 'codex' &&
+    value.launch?.options?.cyberAccessProgram === 'daybreakBlue'
+  const inventory = useMemo(
+    () =>
+      showBlueChoice && model.state === 'settled'
+        ? { ...model, rows: model.rows.filter((row) => row.agent === 'codex') }
+        : model,
+    [model, showBlueChoice]
+  )
   const observed = useAgentLaunchPickerInventory(
     worktreeId,
-    model,
-    menuOpen,
+    inventory,
+    menuOpen || showBlueChoice,
     catalogAgent ?? value.agent
   )
   const { entries, draftForEntry } = useBotAgentPickerEntries(
@@ -376,7 +388,7 @@ function BotAgentLaunchPickerInner({
     <div className="flex min-w-0 flex-col gap-1">
       <AgentLaunchPicker
         model={model}
-        variant={variant}
+        variant="switcher"
         entries={entries}
         defaultModelLabel={hintedModel?.label}
         agent={inherit?.chosen ? (inherit.agent ?? null) : value.agent}

@@ -7,11 +7,17 @@ import {
 
 /** Canonical values seed through the existing durable string record; the codec
  *  is the only boundary that represents the boolean Fast preference as text. */
-export const STRUCTURED_LAUNCH_SEED_OPTION_IDS = [
+export const STRUCTURED_REMEMBERED_OPTION_IDS = [
   'model',
   'effort',
   'fastMode',
   'serviceTier'
+] as const
+
+/** A bot can explicitly seed Daybreak, but one chat must never turn it on for the next. */
+export const STRUCTURED_LAUNCH_SEED_OPTION_IDS = [
+  ...STRUCTURED_REMEMBERED_OPTION_IDS,
+  'cyberAccessProgram'
 ] as const
 
 /** What a launch may hold and a create may seed; the permission mode never rewrites the selection. */

@@ -1,5 +1,6 @@
 import { lazyZodSchema } from '../../../schema/lazy-zod-schema'
 import * as z from 'zod'
+import { CODEX_CYBER_ACCESS_PROGRAMS } from '../codex-cyber-access-program'
 
 /** Freeze choices on acceptance; permission stays a launch setting. Strip unknown keys from free-form send/saved options. */
 export const AgentSessionExecutionOptionsSchema = lazyZodSchema(() =>
@@ -9,6 +10,7 @@ export const AgentSessionExecutionOptionsSchema = lazyZodSchema(() =>
     personality: z.string().min(1).max(64).optional(),
     fastMode: z.enum(['true', 'false']).optional(),
     serviceTier: z.string().min(1).max(64).optional(),
+    cyberAccessProgram: z.enum(CODEX_CYBER_ACCESS_PROGRAMS).optional(),
     interactionMode: z.enum(['default', 'plan']).optional()
   })
 )

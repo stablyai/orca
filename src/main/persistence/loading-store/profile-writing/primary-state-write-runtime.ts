@@ -25,6 +25,7 @@ export type PrimaryStateWriteOperationsRuntime = Pick<
   | 'lastNonLayoutSessionWriteGeneration'
   | 'lastWrittenStateHash'
   | 'pendingSnapshotFileWork'
+  | 'pendingDurabilityCallbacks'
   | 'automationRunsChanges'
   | 'pendingWrite'
   | 'profileMaintenancePending'
@@ -42,11 +43,31 @@ export type PrimaryStateWriteOperationsRuntime = Pick<
   | 'heldLayouts'
 >
 
-export function markPrimaryStateWriteDurable(
-  runtime: Pick<StoreRuntimeState, 'lastDurableWriteGeneration'>,
-  generation: number
+type Durability = Pick<
+  StoreRuntimeState,
+  'lastDurableWriteGeneration' | 'pendingDurabilityCallbacks'
+>
+
+/** Wait for this write, including a retry or a later write that supersedes it. */
+export function afterPrimaryStateWrite(
+  runtime: Durability & Pick<StoreRuntimeState, 'writeGeneration'>,
+  done: () => void
 ): void {
+  if (runtime.lastDurableWriteGeneration >= runtime.writeGeneration) {
+    done()
+  } else {
+    runtime.pendingDurabilityCallbacks.set(done, runtime.writeGeneration)
+  }
+}
+
+export function markPrimaryStateWriteDurable(runtime: Durability, generation: number): void {
   runtime.lastDurableWriteGeneration = Math.max(runtime.lastDurableWriteGeneration, generation)
+  for (const [done, required] of runtime.pendingDurabilityCallbacks) {
+    if (required <= runtime.lastDurableWriteGeneration) {
+      runtime.pendingDurabilityCallbacks.delete(done)
+      queueMicrotask(done)
+    }
+  }
 }
 
 export function markSessionDomainsDurable(

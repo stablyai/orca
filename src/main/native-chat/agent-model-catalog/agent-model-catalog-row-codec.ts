@@ -110,6 +110,7 @@ function parseModel(value: unknown): AgentSessionModelOption | null {
     ...(typeof row.supportsAutoMode === 'boolean'
       ? { supportsAutoMode: row.supportsAutoMode }
       : {}),
+    ...(row.supportsDaybreakBlue === true ? { supportsDaybreakBlue: true as const } : {}),
     ...(serviceTiers ? { serviceTiers } : {}),
     ...(Array.isArray(row.chatEfforts)
       ? {

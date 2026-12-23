@@ -114,8 +114,9 @@ export function resolvePickerPillCopy(
   permissionDeferred: string | null | undefined,
   permissionReported: string | undefined,
   say: NativeChatSessionOptionSay,
-  t: Translate
-): { primary: string; accessibleName: string } {
+  t: Translate,
+  modelPending = false
+): { primary: string; accessibleName: string; daybreak?: boolean } {
   const {
     switchingTarget,
     pendingSwitch,
@@ -157,15 +158,25 @@ export function resolvePickerPillCopy(
       ? mobileSessionOptionSummaryValue((permission ?? liveOptions[0])!, t)
       : mobileTuiAgentLabel(activeAgent!)
   const modelPermission = permissionDeferred ?? (permissionColor ? permissionReported : undefined)
+  const daybreak = modelPending
+    ? undefined
+    : liveOptions.find(
+        (option) =>
+          option.id === 'cyberAccessProgram' &&
+          option.valueSource !== 'unknown' &&
+          option.kind.currentValue === 'daybreakBlue'
+      )
   const modelValue = [
     primary,
     (liveModel && nativeChatOptionValuesLabel(liveOptions, say)) || null,
+    daybreak?.label,
     liveModel && modelPermission
   ]
     .filter(Boolean)
     .join(' ')
   return {
     primary,
+    daybreak: Boolean(daybreak),
     accessibleName: liveModel
       ? permissionColor && !modelPermission
         ? t('chat.sessionOptionPickers.modelFullAccessLabel', 'Model, {{value}}, full access', {

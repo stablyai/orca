@@ -1,3 +1,4 @@
+import { codexCyberAccessProgram } from '../../../../shared/agent-session/options/codex-cyber-access-program'
 import { readAcpForkSupport } from '../../../acp/capabilities/acp-fork-support'
 import { supportsSessionAccountUsage } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-usage'
 import { structuredAgentSessionCatalogScopeOwned } from './structured-agent-session-catalog-reads'
@@ -16,9 +17,10 @@ import {
 import { structuredAgentSessionThreadGoalReport } from '../operations/structured-agent-session-thread-goal'
 // Saved choices, catalog defaults and actual execution reports remain separate facts.
 
-import type {
-  AgentSessionOptionsResult,
-  AgentSessionAcceptedInputSources
+import {
+  AGENT_SESSION_INPUT_OPTION_IDS,
+  type AgentSessionOptionsResult,
+  type AgentSessionAcceptedInputSources
 } from '../../../../shared/agent-session/options/protocol/agent-session-options-result'
 import { journalOpenReadRefusal } from '../../agent-session-journal/replay/journal-open-failure'
 import {
@@ -171,7 +173,7 @@ export async function readStructuredAgentSessionOptions(
   const saved: Readonly<Record<string, string>> = effort ? { ...choices, effort } : choices
   const projected = live?.projectCurrent?.({ ...saved, ...(model ? { model } : {}) })
   const reportedEffort = projected?.confirmed?.includes('effort') ? projected.effort : undefined
-  const current = {
+  const current: AgentSessionOptionsResult['current'] = {
     ...selected.current,
     ...options.current,
     ...(model !== undefined ? { model } : {}),
@@ -185,13 +187,13 @@ export async function readStructuredAgentSessionOptions(
     fastMode:
       selected.current.fastMode ??
       (model === options.current.model ? options.current.fastMode : undefined),
-    // The saved tier as the shared speed rule runs it under the saved model.
-    ...(context.deps.agents.definition(agent)?.restingOptions.acceptsKey('interactionMode')
-      ? {
-          interactionMode:
-            saved.interactionMode === 'plan' ? ('plan' as const) : ('default' as const)
-        }
+    ...(agents.definition(agent)?.restingOptions.acceptsKey('interactionMode')
+      ? { interactionMode: saved.interactionMode === 'plan' ? 'plan' : 'default' }
       : {}),
+    ...(agent === 'codex'
+      ? { cyberAccessProgram: codexCyberAccessProgram(saved.cyberAccessProgram) }
+      : {}),
+    // The saved tier as the shared speed rule runs it under the saved model.
     serviceTier:
       saved.serviceTier !== undefined
         ? selected.current.serviceTier
@@ -206,7 +208,7 @@ export async function readStructuredAgentSessionOptions(
     (key) => saved[key] === undefined && defaultedBy(key)
   )
   const acceptedInputSources: AgentSessionAcceptedInputSources = {}
-  for (const key of ['model', 'effort', 'fastMode', 'serviceTier', 'interactionMode'] as const) {
+  for (const key of AGENT_SESSION_INPUT_OPTION_IDS) {
     if (current[key] !== undefined && saved[key] !== undefined) {
       acceptedInputSources[key] = 'saved'
     }

@@ -9,6 +9,7 @@ import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/Re
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
+import { DaybreakIcon } from './icons/DaybreakIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentMenuLoadingRows } from './launch-menu/AgentMenuLoadingRows'
 import { rowLabel } from './launch-menu/agent-menu-row-presentation'
@@ -24,6 +25,7 @@ import type { AgentPickerChoice } from './agent-picker-search-rows'
 import { agentPickerBlankTerminalMatches } from '@/lib/agent-catalog/agent-picker-search'
 import {
   agentLaunchSetupSummary,
+  agentLaunchDaybreakActive,
   rememberPickedAgentModel,
   usePickedAgentModel
 } from './agent-launch-setup-state'
@@ -168,18 +170,19 @@ export const AgentLaunchPicker = memo(
     const [placement, setPlacement] = useState<AgentLaunchPickerPlacement>()
     const setOpen = useCallback(
       (next: boolean) => {
+        const field = trigger.current
         if (!next) {
           popupFocusReady.current = false
           setInitialQuery('')
-        } else if (trigger.current) {
+        } else if (field) {
           setPlacement(
-            readAgentLaunchPickerPlacement(trigger.current, PLACEMENT_GAP, inline, leading)
+            readAgentLaunchPickerPlacement(field, PLACEMENT_GAP, inline, leading, isSwitcher)
           )
         }
         setMenu(!next ? 'closed' : getPendingEntries ? 'pending' : 'open')
         onOpenChange?.(next)
       },
-      [inline, onOpenChange, leading, getPendingEntries]
+      [inline, onOpenChange, leading, getPendingEntries, isSwitcher]
     )
     const [selected, setSelected] = useState<AgentPickerEntry['agent']>()
     const observedEntries = useAgentLaunchPickerInventory(
@@ -270,6 +273,7 @@ export const AgentLaunchPicker = memo(
             : (entry?.label ?? getAgentLabel(agent))
       : (emptyLabel ?? selectLabel)
     const shownLabel = triggerLabel ?? agentLabel
+    const daybreak = !triggerLabel && agentLaunchDaybreakActive(entry, draft)
     const triggerName =
       shownLabel === selectLabel
         ? selectLabel
@@ -298,11 +302,23 @@ export const AgentLaunchPicker = memo(
           <AgentLaunchPickerTrigger
             triggerRef={trigger}
             inline={inline}
-            triggerName={triggerName}
+            triggerName={
+              daybreak
+                ? `${triggerName}, ${t('components.native-chat.daybreak.on', 'Daybreak Blue is on')}`
+                : triggerName
+            }
             disabled={disabled}
             open={open}
             settled={settled || !!getPendingEntries}
-            icon={triggerIcon ?? (agent ? <AgentVariantIcon agent={agent} size={14} /> : null)}
+            icon={
+              triggerIcon ??
+              (agent ? (
+                <>
+                  <AgentVariantIcon agent={agent} size={14} />
+                  {daybreak ? <DaybreakIcon aria-hidden className="size-3.5 shrink-0" /> : null}
+                </>
+              ) : null)
+            }
             label={shownLabel}
             detail={triggerLabel ? triggerDetail : agent ? summary : undefined}
             muted={Boolean(triggerIcon)}

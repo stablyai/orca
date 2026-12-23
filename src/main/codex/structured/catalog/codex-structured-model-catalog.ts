@@ -71,6 +71,7 @@ function modelOption(value: unknown): AgentSessionModelOption | null {
         .filter((choice): choice is AgentSessionOptionChoice => choice !== null)
     : []
   const serviceTiers = readCodexServiceTiers(row)
+  const cyber = record(row.availableAccessPrograms)?.cyber
   return {
     id,
     label,
@@ -78,6 +79,9 @@ function modelOption(value: unknown): AgentSessionModelOption | null {
     isDefault: row.isDefault === true,
     ...(defaultEffort ? { defaultEffort } : {}),
     declaredDefaultEffort: defaultEffort ?? null,
+    ...(Array.isArray(cyber) && cyber.includes('daybreakBlue')
+      ? { supportsDaybreakBlue: true as const }
+      : {}),
     efforts,
     ...(!Array.isArray(row.supportedReasoningEfforts) ||
     efforts.length !== row.supportedReasoningEfforts.length

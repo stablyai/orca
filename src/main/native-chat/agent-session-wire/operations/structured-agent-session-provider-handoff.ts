@@ -21,7 +21,6 @@ import {
   type StructuredAgentId
 } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { isAgentSessionInteractionMode } from '../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
 import {
   switchedChatPermissionMode,
@@ -111,10 +110,10 @@ export function filterSupportedSwitchOptions(
     if (!value || key === AGENT_CHAT_PERMISSION_MODE_OPTION_ID) {
       continue
     }
-    if (!definition.restingOptions.acceptsKey(key)) {
+    if (key === 'cyberAccessProgram' && provider !== 'codex') {
       continue
     }
-    if (key === 'interactionMode' && !isAgentSessionInteractionMode(value)) {
+    if (!definition.restingOptions.acceptsKey(key)) {
       continue
     }
     // One bad value drops only itself, never the valid choices the queue would reject with it.

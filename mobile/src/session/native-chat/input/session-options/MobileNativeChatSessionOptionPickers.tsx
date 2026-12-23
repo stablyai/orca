@@ -199,14 +199,15 @@ function PickersBody(
   const deferredPermission = permission ? mobileDeferredPermissionSummary(permission, t) : null
   const permissionDeferred = deferredPermission?.full
   const permissionReported = mobileReportedPermissionAccessibleValue(permission, t)
-  const { primary, accessibleName: pillAccessibleName } = resolvePickerPillCopy(
+  const pill = resolvePickerPillCopy(
     v,
     pickerData?.targetModelLabel,
     permissionColor,
     permissionDeferred,
     permissionReported,
     say,
-    t
+    t,
+    pendingId === 'model'
   )
 
   const closePicker = (): void => onNavigate(null)
@@ -224,7 +225,7 @@ function PickersBody(
     if (
       descriptor !== permission &&
       descriptor.valueSource !== 'unknown' &&
-      descriptor.valueSource !== 'default' &&
+      (descriptor.valueSource !== 'default' || (descriptor.id === 'model' && pill.daybreak)) &&
       descriptor.kind.type === 'select' &&
       (descriptor.fallbackModel ?? descriptor.kind.currentValue) === value
     ) {
@@ -248,7 +249,8 @@ function PickersBody(
   return (
     <View style={styles.pillSlot}>
       <ModelPill
-        primary={primary}
+        primary={pill.primary}
+        daybreak={pill.daybreak}
         warning={permissionColor !== undefined}
         icon={permissionIcon}
         leading={controller.heldPick ? Clock : undefined}
@@ -257,7 +259,7 @@ function PickersBody(
             <MobileAgentIcon agentId={v.pendingSwitch.agent} size={15} />
           ) : undefined
         }
-        accessibleName={pillAccessibleName}
+        accessibleName={pill.accessibleName}
         disabled={!canOpen}
         onPress={() => {
           if (!canOpen) {

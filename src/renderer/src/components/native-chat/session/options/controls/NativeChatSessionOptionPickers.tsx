@@ -3,7 +3,12 @@ import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent } from '@/components/ui/popover'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-import { sortNativeChatSessionOptions } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-snapshot'
+import {
+  nativeChatPickerOptions,
+  NO_PENDING_PICKS,
+  type PendingPick,
+  withPendingValue
+} from './native-chat-session-option-picks'
 import {
   sessionOptionDispatchUnconfirmed,
   type SessionOptionDescriptor,
@@ -52,36 +57,6 @@ export type NativeChatSessionOptionPickersProps = {
   agent?: string
   /** Fixtures only: open the popover on initial mount. */
   defaultOpen?: boolean
-}
-
-/** A descriptor write in flight; its value shows until it settles. */
-type PendingPick = { id: string; value?: SessionOptionValue }
-const NO_PENDING_PICKS: ReadonlyMap<string, PendingPick> = new Map()
-
-// Show pending picks in place while open; refusal restores the host snapshot.
-function withPendingValue(
-  descriptor: SessionOptionDescriptor,
-  pending: PendingPick | null
-): SessionOptionDescriptor {
-  if (pending?.id !== descriptor.id) {
-    return descriptor
-  }
-  const { kind } = descriptor
-  if (kind.type === 'select' && typeof pending.value === 'string') {
-    return {
-      ...descriptor,
-      valueSource: 'dispatched',
-      kind: { ...kind, currentValue: pending.value }
-    }
-  }
-  if (kind.type === 'boolean' && typeof pending.value === 'boolean') {
-    return {
-      ...descriptor,
-      valueSource: 'dispatched',
-      kind: { ...kind, currentValue: pending.value }
-    }
-  }
-  return descriptor
 }
 
 function SessionOptionPopover(props: {
@@ -152,6 +127,12 @@ function SessionOptionPopover(props: {
     harnessSwitch?.targetModelLabel ??
     targetSelection?.options?.model ??
     (pendingSwitch ? (pendingSwitch.model ?? shownAgentLabel ?? liveModelLabel) : liveModelLabel)
+  const program = options.find((row) => row.id === 'cyberAccessProgram')
+  const blue =
+    !pendingSwitch &&
+    !pendingIds.has(model.id) &&
+    program?.valueSource !== 'unknown' &&
+    program?.kind.currentValue === 'daybreakBlue'
   const liveOptionsLabel = nativeChatOptionValuesLabel(options, say)
   const optionsLabel = harnessSwitch
     ? harnessSwitchOptionsLabel(pendingSwitch, liveOptionsLabel, say)
@@ -199,6 +180,11 @@ function SessionOptionPopover(props: {
       return
     }
     focusReturn.notePick()
+    // A fresh chat can show the catalog default before it owns a model. Clicking that same
+    // row while Blue is active is not a switch and must not reset its access program.
+    if (blue && descriptor.id === 'model' && model.kind.currentValue === value) {
+      return
+    }
     if (
       descriptor.valueSource === 'unknown' ||
       descriptor.valueSource === 'default' ||
@@ -227,7 +213,8 @@ function SessionOptionPopover(props: {
         optionsLabel={optionsLabel}
         tooltipLabel={baseTooltipLabel}
         pendingSwitchHint={pendingSwitchHint}
-        accessibleName={accessibleName}
+        daybreak={blue}
+        accessibleName={blue ? `${accessibleName}, ${program.label}` : accessibleName}
         ariaDescription={ariaDescription}
         disabled={!canOpen}
         disabledReason={harnessSwitch ? null : (modelReason ?? optionsReason)}
@@ -246,12 +233,13 @@ function SessionOptionPopover(props: {
         }}
       />
       <PopoverContent
+        tone={program ? 'picker' : 'default'}
         // Why end: the pill's label changes under an open picker; only its right edge stays put.
         align="end"
         side="top"
         collisionPadding={8}
         className={
-          harnessSwitch
+          harnessSwitch || program
             ? 'flex w-[min(26rem,var(--radix-popover-content-available-width))] max-w-(--radix-popover-content-available-width) flex-col'
             : 'flex w-96 max-w-(--radix-popover-content-available-width) flex-col'
         }
@@ -375,9 +363,7 @@ function NativeChatSessionOptionPickersInner({
     return null
   }
   const model = withPendingValue(reportedModel, pending.get(reportedModel.id) ?? null)
-  const options = sortNativeChatSessionOptions(snapshot)
-    .filter((descriptor) => descriptor.id !== 'interactionMode')
-    .map((descriptor) => withPendingValue(descriptor, pending.get(descriptor.id) ?? null))
+  const options = nativeChatPickerOptions(snapshot, pending, popover.agent, popover.harnessSwitch)
 
   const markPending = (id: string) => (pick: PendingPick | null) =>
     setPending((current) => {

@@ -122,6 +122,13 @@ export const CODEX_SLASH_COMMAND_DESCRIPTIONS: SlashCommandDescriptionCopy = {
     'Continue in Codex Desktop': () =>
       translate('components.native-chat.slashCommandDescriptions.app', 'Continue in Codex Desktop')
   },
+  daybreak: {
+    'Toggle Daybreak Blue for new turns': () =>
+      translate(
+        'components.native-chat.slashCommandDescriptions.daybreak',
+        'Toggle Daybreak Blue for new turns'
+      )
+  },
   plan: {
     'Switch to Plan mode': () =>
       translate('components.native-chat.slashCommandDescriptions.planSwitch', 'Switch to Plan mode')

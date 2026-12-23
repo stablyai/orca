@@ -1,3 +1,4 @@
+import { codexCyberAccessProgram } from './codex-cyber-access-program'
 import type { AgentSessionExecutionOptions } from './protocol/agent-session-execution-options'
 import { decodeStructuredAgentSessionOptionValue } from './selection/structured-agent-session-option-codec'
 import {
@@ -9,6 +10,7 @@ export const CODEX_MESSAGE_CONTROL_KEYS = [
   'model',
   'effort',
   'serviceTier',
+  'cyberAccessProgram',
   'personality',
   'interactionMode'
 ] as const
@@ -26,6 +28,7 @@ export type CodexMessageCompilerInputs = {
 export type StructuredMessageSteeringInputs =
   | { kind: 'other' }
   | { kind: 'codex-unavailable' }
+  | { kind: 'codex-unknown-program' }
   | {
       kind: 'codex'
       compiler: Pick<CodexMessageCompilerInputs, 'active' | 'activeInput' | 'defaults'>
@@ -75,6 +78,7 @@ export function compileCodexMessageOptions(
     const model = input.models.find((entry) => entry.id === (compiled.model ?? input.active.model))
     compiled.serviceTier = codexServiceTierForFastMode(choices.fastMode, model?.fastServiceTier)
   }
+  compiled.cyberAccessProgram = codexCyberAccessProgram(choices.cyberAccessProgram)
   return normalizeCodexMessageOptions(input, compiled)
 }
 
@@ -85,7 +89,7 @@ export function codexMessageInputOptions(
   applied: Readonly<Record<string, string>> = {}
 ): Readonly<Record<string, string>> {
   const next = { ...inherited }
-  for (const key of ['model', 'effort', 'personality', 'serviceTier', 'interactionMode'] as const) {
+  for (const key of CODEX_MESSAGE_CONTROL_KEYS) {
     if (choices[key] !== undefined) {
       next[key] = choices[key]
     }
@@ -97,6 +101,7 @@ export function codexMessageInputOptions(
       inheritedTier === 'priority' || inheritedTier === 'fast' ? inheritedTier : applied.serviceTier
     next.serviceTier = legacy === 'fast' && (tier === 'priority' || tier === 'fast') ? tier : legacy
   }
+  next.cyberAccessProgram = codexCyberAccessProgram(choices.cyberAccessProgram)
   return next
 }
 
@@ -110,13 +115,18 @@ export function structuredMessageSteeringOptionsDiffer(
   if (input.kind === 'codex-unavailable') {
     return false
   }
+  if (input.kind === 'codex-unknown-program') {
+    return true
+  }
   const active = input.compiler.activeInput
   const next = codexMessageInputOptions(
     options ?? input.compiler.defaults,
     active,
     input.compiler.active
   )
-  return CODEX_MESSAGE_CONTROL_KEYS.some(
-    (key) => active[key] !== undefined && next[key] !== undefined && next[key] !== active[key]
+  return CODEX_MESSAGE_CONTROL_KEYS.some((key) =>
+    key === 'cyberAccessProgram'
+      ? codexCyberAccessProgram(active[key]) !== next[key]
+      : active[key] !== undefined && next[key] !== undefined && next[key] !== active[key]
   )
 }

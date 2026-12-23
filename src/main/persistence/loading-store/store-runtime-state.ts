@@ -155,6 +155,8 @@ export class StoreRuntimeState {
   quitFlushPromise: Promise<void> | null = null
   lastWrittenStateHash: string | null = null
   lastDurableWriteGeneration = -1
+  /** One-shot observers of a specific profile generation, retained across failed flushes. */
+  readonly pendingDurabilityCallbacks = new Map<() => void, number>()
   /** Highest writeGeneration touched by a non-layout-write-behind session edit. */
   lastNonLayoutSessionWriteGeneration = -1
   /** Required durable generation for locally committed migrations; disk-loaded receipts have no entry. */

@@ -189,6 +189,7 @@ export function createCodexModelCatalogProbe(
             ...(listIn ? { cwd: listIn } : {}),
             cliPath: command,
             env,
+            experimentalApi: true,
             timeoutMs: null,
             ...(signal ? { signal } : {})
           },

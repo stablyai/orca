@@ -39,6 +39,7 @@ export type BotStore = Required<
     | 'updateFolderWorkspace'
   >
 > &
+  Pick<RuntimeStore, 'prepareBotUpdate'> &
   OfferStorage
 
 export type BotOfferStore = BotStore & Required<OfferStorage>
@@ -81,6 +82,61 @@ export function requireBotStore(store: RuntimeStore | null): BotStore {
 }
 
 export type BotHomeAgentUpdate = BotAgent | { agent: BotAgent; launch?: BotLaunch | null }
+
+/** Both Home and Settings can change an existing agent launch. Guard the home file too. */
+export async function saveBotUpdate(
+  store: BotStore,
+  previous: Bot,
+  next: Bot,
+  writeHome: (value: Bot) => Promise<void>,
+  durable = false
+): Promise<void> {
+  // A refused registration change must leave Home untouched, even on a read-only disk.
+  const preparing = store.prepareBotUpdate?.(previous, next)
+  const release = preparing && (await preparing)
+  let renamed = false
+  let saved = false
+  let committed = true
+  try {
+    await writeHome(next)
+    if (next.name !== previous.name) {
+      store.updateFolderWorkspace(previous.folderWorkspaceId, { name: next.name })
+      renamed = true
+    }
+    store.saveBot(next)
+    saved = true
+    if (release || durable) {
+      committed = false
+      await persistBotStore(store)
+      committed = true
+    }
+  } catch (error) {
+    // Home writes are idempotent. Retry a transient failure before rolling the profile back.
+    // A second failure must surface before any older profile replaces a saved edit.
+    await writeHome(previous).catch(() => writeHome(previous))
+    if (renamed) {
+      store.updateFolderWorkspace(previous.folderWorkspaceId, { name: previous.name })
+    }
+    if (saved) {
+      store.saveBot(previous)
+      try {
+        await persistBotStore(store)
+        committed = true
+      } catch {
+        // Keep hooks protected until the next successful profile write.
+      }
+    }
+    throw error
+  } finally {
+    // The connector retries failed transfers. A later refresh must not suppress the
+    // saved-bot notification or replace the original error when the save failed.
+    try {
+      await release?.(committed)
+    } catch {
+      console.warn('[bots] could not refresh registrations after a bot update')
+    }
+  }
+}
 
 export async function saveBotHomeChange(
   deps: { filesystem: BotHomeFilesystem; botsRoot: () => string },
@@ -128,29 +184,26 @@ export async function saveBotHomeChange(
     ),
     updatedAt: now
   }
-  if (home?.known) {
-    await writeBotHome(deps.filesystem, botHomeFolder(next, deps.botsRoot()), next)
-  }
-  store.saveBot(next)
   // Recovery and Run handover require any new or replacement Home pointer to be durable on disk first.
-  if (
+  const durable = Boolean(
     (bot.remoteOfferKickoff && bot.firstRun) ||
     previousHome !== pointer.sessionId ||
     homeAgentChanged ||
     agentChanged ||
     launchChanged
-  ) {
-    await persistBotStore(store).catch(async (error: unknown) => {
-      store.saveBot(bot)
+  )
+  await saveBotUpdate(
+    store,
+    bot,
+    next,
+    async (value) => {
       if (home?.known) {
-        await writeBotHome(deps.filesystem, botHomeFolder(base, deps.botsRoot()), base).catch(
-          () => undefined
-        )
+        const record = value === bot ? base : value
+        await writeBotHome(deps.filesystem, botHomeFolder(record, deps.botsRoot()), record)
       }
-      await persistBotStore(store).catch(() => undefined)
-      throw error
-    })
-  }
+    },
+    durable
+  )
   return { previous: bot, next }
 }
 

@@ -2,7 +2,9 @@ import type { Store } from '../../persistence/loading-store/store'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { VoiceSettings } from '../../../shared/speech/speech-types'
 
-export type RuntimeStore = {
+type BotWrites = Partial<Pick<Store, 'saveBot' | 'prepareBotUpdate' | 'removeBot'>>
+
+export type RuntimeStore = BotWrites & {
   getRepos: Store['getRepos']
   getSshTargets?: Store['getSshTargets']
   getSshTarget?: Store['getSshTarget']
@@ -138,8 +140,6 @@ export type RuntimeStore = {
   saveSparsePreset?: Store['saveSparsePreset']
   getBots?: Store['getBots']
   getBotsIncludingPending?: Store['getBotsIncludingPending']
-  saveBot?: Store['saveBot']
-  removeBot?: Store['removeBot']
   getBotOfferRow?: Store['getBotOfferRow']
   saveBotOfferRow?: Store['saveBotOfferRow']
   saveBotOfferDraft?: Store['saveBotOfferDraft']

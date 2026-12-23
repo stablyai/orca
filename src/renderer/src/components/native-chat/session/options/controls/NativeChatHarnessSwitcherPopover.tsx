@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { NativeChatDaybreakControl } from './NativeChatDaybreakControl'
 import { useTranslate } from '@/i18n/use-translate'
 import { runtimeEnvironmentById } from '@/runtime/hosts/runtime-environment-catalog-index'
 import { forgetHostModelCatalogSnapshots } from '@/runtime/native-chat/model-catalogs/host-model-catalog-snapshots'
@@ -249,6 +250,7 @@ function HarnessSwitcherBody({
   // A pick resolves as a chat, never as the agent's preferred Terminal setup.
   // A live write in flight holds further picks, rail ones too, which it would drop.
   const writing = live.some((row) => pendingIds.has(row.id))
+  const program = options.find((row) => row.id === 'cyberAccessProgram')
   const pick: AgentLaunchPickerDropdownPick = (
     agent,
     draft,
@@ -326,6 +328,18 @@ function HarnessSwitcherBody({
       variant="switcher"
       inPopover
       effortDefault={false}
+      effortAction={
+        program &&
+        displayedAgent === 'codex' &&
+        selectedAgent === activeAgent &&
+        activeAgent === 'codex' ? (
+          <NativeChatDaybreakControl
+            program={program}
+            pending={writing || harnessSwitch.switching}
+            onSet={onSetOption}
+          />
+        ) : null
+      }
       agentDisabledReason={agentDisabledReason}
       loadingAgents={loadingAgents}
       onPaneChange={onPaneChange}

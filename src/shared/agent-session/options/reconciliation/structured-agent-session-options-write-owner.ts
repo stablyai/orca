@@ -195,10 +195,14 @@ export function createStructuredAgentSessionOptionsWriteOwner(read: () => WriteC
         { [id]: encoded },
         context.existingChat
       )[0]
+      const model =
+        id === 'cyberAccessProgram'
+          ? context.snapshot.find((row) => row.id === 'model')?.kind.currentValue
+          : pick?.modelId
       const operation = controller.issue(
         id,
         encoded,
-        pick?.modelId ?? null,
+        typeof model === 'string' ? model : null,
         undefined,
         (operation) => {
           receipt = {

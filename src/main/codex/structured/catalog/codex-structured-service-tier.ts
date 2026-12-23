@@ -1,4 +1,5 @@
 import {
+  CODEX_MESSAGE_CONTROL_KEYS,
   normalizeCodexMessageOptions,
   type CodexMessageCompilerInputs
 } from '../../../../shared/agent-session/options/codex-message-compiler'
@@ -155,14 +156,7 @@ export function captureCodexMessageCompilerInputs(
 ): CodexMessageCompilerInputs {
   const capabilities = codexSessionCapabilities(session)
   const defaults: Record<string, string> = {}
-  for (const key of [
-    'model',
-    'effort',
-    'personality',
-    'serviceTier',
-    'interactionMode',
-    'fastMode'
-  ]) {
+  for (const key of [...CODEX_MESSAGE_CONTROL_KEYS, 'fastMode']) {
     const value = session.options.get(key)
     if (value !== undefined) {
       defaults[key] = value

@@ -69,6 +69,7 @@ export type AgentLaunchSetupPanelProps = {
   searchSlot?: HTMLElement | null
   /** A column right of the models that takes effort and speed out of the footer. */
   effortSlot?: HTMLElement | null
+  effortAction?: ReactNode
   effortDefault?: boolean
   /** Row and search bar density; `switcher` matches the in-chat switcher mock. */
   density?: 'model' | 'switcher'
@@ -362,6 +363,7 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
         {...{ entry, draft, optionRows, currentModel, installed, searching, disabled }}
         {...{ density, onEdit: editDraft, optionWriteInFlight: props.optionWriteInFlight }}
         effortSlot={isSwitcher ? null : props.effortSlot}
+        effortAction={props.effortAction}
       >
         {props.children}
       </AgentLaunchSetupSelectFooter>

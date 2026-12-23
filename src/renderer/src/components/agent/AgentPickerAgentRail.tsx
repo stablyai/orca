@@ -158,13 +158,13 @@ export function AgentPickerAgentRail({
   /** A column docked right of the models (the effort levels); hidden while searching all agents. */
   sideRef?: (node: HTMLElement | null) => void
   searching?: boolean
-  /** The model list's exact height; the body then hugs it instead of holding one height. */
+  /** The preferred list height. A short switcher gives up list space before clipping its footer. */
   listPx?: number
 }) {
   const isSwitcher = variant === 'switcher'
   return (
     // The picker body holds one height (agentPickerBodyHeight); this row takes what its footers leave.
-    <div className={isSwitcher ? 'flex shrink-0 flex-col' : 'flex min-h-28 flex-1 flex-col'}>
+    <div className={cn('flex min-h-28 flex-col', !isSwitcher && 'flex-1')}>
       {searchRef ? (
         <div ref={searchRef} className={isSwitcher ? 'shrink-0' : 'shrink-0 px-2 pt-2 pb-1.5'} />
       ) : null}
@@ -176,7 +176,9 @@ export function AgentPickerAgentRail({
         }
         style={
           listPx
-            ? { height: isSwitcher ? `${listPx}px` : `calc(${listPx}px + 0.375rem)`, flex: 'none' }
+            ? isSwitcher
+              ? { height: listPx, flex: '0 1 auto' }
+              : { height: `calc(${listPx}px + 0.375rem)`, flex: 'none' }
             : undefined
         }
       >

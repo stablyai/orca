@@ -14,11 +14,15 @@ import {
 import type { StoreRuntimeState } from '../store-runtime-state'
 import { isRecord } from '../../../../shared/orcad-migration/orcad-migration-manifest-fields'
 import type { WriteSchedulingOperations } from '../profile-writing/write-scheduling'
+import { afterPrimaryStateWrite } from '../profile-writing/primary-state-write-runtime'
 import { scheduleSave } from '../profile-writing/write-scheduling'
 import { revokeAgentSessionPublicationFences } from '../../../runtime/agent-session/agent-session-publication-fence'
 import type { BotOfferRows } from '../../../../shared/rpc-contract/bot-remote-offer-params'
 
-type BotRuntime = Pick<StoreRuntimeState, 'state'>
+type BotRuntime = Pick<
+  StoreRuntimeState,
+  'state' | 'lastDurableWriteGeneration' | 'writeGeneration' | 'pendingDurabilityCallbacks'
+>
 
 /** The profile domains a bot write changes. */
 const BOT_SAVE_DOMAINS = [
@@ -69,10 +73,12 @@ function sameSnapshot<T>(
 }
 
 const botPersistenceContext = Symbol('BotPersistence')
+type PrepareBotUpdate = (previous: Bot, next: Bot) => Promise<() => Promise<void>> | undefined
 type BotPersistenceContext = {
   runtime: BotRuntime
   scheduling: WriteSchedulingOperations
   cached: CachedBots | null
+  beforeUpdate?: PrepareBotUpdate
 }
 
 export class BotPersistence {
@@ -219,6 +225,33 @@ export class BotPersistence {
         ordered
       }
     }
+  }
+
+  /** A host may need to protect a related record before changing a bot's saved launch. */
+  beforeBotUpdate(prepare: PrepareBotUpdate): () => void {
+    const context = this[botPersistenceContext]
+    context.beforeUpdate = prepare
+    return () => {
+      if (context.beforeUpdate === prepare) {
+        delete context.beforeUpdate
+      }
+    }
+  }
+
+  prepareBotUpdate(
+    previous: Bot,
+    next: Bot
+  ): Promise<(durable: boolean) => Promise<void>> | undefined {
+    const { beforeUpdate, runtime } = this[botPersistenceContext]
+    return beforeUpdate?.(previous, next)?.then((release) => async (durable) => {
+      if (durable) {
+        await release()
+      } else {
+        afterPrimaryStateWrite(runtime, () => {
+          void release().catch(() => console.warn('[bots] could not finish a deferred bot update'))
+        })
+      }
+    })
   }
 
   /** Replaces each by id in place, or appends, in one write: the cloud's older hello takes the

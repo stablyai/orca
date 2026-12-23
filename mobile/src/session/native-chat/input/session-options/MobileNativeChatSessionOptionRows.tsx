@@ -1,6 +1,7 @@
 import type { ReactElement, ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { ChevronDown, ShieldAlert, type LucideIcon } from 'lucide-react-native'
+import { ChevronDown, ShieldAlert, createLucideIcon, type LucideIcon } from 'lucide-react-native'
+import { DAYBREAK_ICON_PATHS } from '../../../../../../src/shared/native-chat/input/session-options/daybreak-icon'
 import { pressedStyle, radii, spacing, typography } from '../../../../theme/mobile-theme'
 import { COMPOSER_CONTROL_SIZE } from '../../../../components/composer-input/composer-input-styles'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
@@ -48,9 +49,12 @@ export function SessionOptionLockCaption(): React.JSX.Element {
   )
 }
 
+const DaybreakIcon = createLucideIcon('Daybreak', DAYBREAK_ICON_PATHS)
+
 /** One target for the chat's options: the model's name (or a value), with Full access's shield. */
 export function ModelPill({
   primary,
+  daybreak,
   warning,
   icon: Icon,
   leading,
@@ -60,6 +64,7 @@ export function ModelPill({
   onPress
 }: {
   primary: string
+  daybreak?: boolean
   warning: boolean
   icon?: LucideIcon
   /** Shown before the label, unlike `icon`, which replaces it. */
@@ -98,6 +103,7 @@ export function ModelPill({
           strokeWidth={2.2}
         />
       ) : null}
+      {daybreak ? <DaybreakIcon size={15} color={colors.textSecondary} /> : null}
       {!Icon ? (
         <Text
           style={[styles.pillText, disabled && styles.pillTextDisabled]}
@@ -184,17 +190,19 @@ type DescriptorRowsProps = SelectRowProps & {
   onInvokeAction: () => void
 }
 
-/** A Fast-only speed, which toggles on one row like Claude's Fast mode. */
-function fastSpeedSwitch(descriptor: SessionOptionDescriptor) {
+/** Present two-state choices beside Fast mode without a second sheet. */
+function switchValues(descriptor: SessionOptionDescriptor) {
+  if (descriptor.id === 'cyberAccessProgram' && descriptor.kind.type === 'select') {
+    return { off: 'standard', on: 'daybreakBlue' }
+  }
   const speed = speedButtonTiers(descriptor)
   const fast = speed ? loneFastTier(speed.tiers) : undefined
-  return speed && fast ? { standard: speed.standard, fast } : null
+  return speed && fast ? { off: speed.standard.value, on: fast.value } : null
 }
 
 export function showsSessionOptionAsSwitch(descriptor: SessionOptionDescriptor): boolean {
   return (
-    !descriptor.action &&
-    (descriptor.kind.type === 'boolean' || fastSpeedSwitch(descriptor) !== null)
+    !descriptor.action && (descriptor.kind.type === 'boolean' || switchValues(descriptor) !== null)
   )
 }
 
@@ -224,15 +232,22 @@ export function descriptorRowElements(
     ]
   }
   // An unknown baseline still renders a switch; the source marker prevents implying the value was confirmed.
-  const fastSpeed = fastSpeedSwitch(descriptor)
-  if (descriptor.kind.type === 'boolean' || fastSpeed) {
+  const values = switchValues(descriptor)
+  if (descriptor.kind.type === 'boolean' || values) {
     const { kind } = descriptor
-    const label = fastSpeed ? say('fastMode') : nativeChatSessionOptionLabel(descriptor, say)
-    const marker = sessionOptionValueMarker(descriptor)
+    const daybreak = descriptor.id === 'cyberAccessProgram'
+    const label =
+      values && !daybreak ? say('fastMode') : nativeChatSessionOptionLabel(descriptor, say)
+    const marker = daybreak ? null : sessionOptionValueMarker(descriptor)
     return [
       <ListRow
         key={descriptor.id}
         title={label}
+        subtitle={
+          daybreak && descriptor.valueSource === 'unknown'
+            ? t('chat.sessionOptionRows.notReportedMarker', 'Not reported')
+            : undefined
+        }
         value={
           marker === null
             ? undefined
@@ -243,16 +258,8 @@ export function descriptorRowElements(
         accessory={
           <MobileSwitch
             accessibilityLabel={label}
-            value={
-              kind.type === 'boolean'
-                ? kind.currentValue
-                : kind.currentValue === fastSpeed?.fast.value
-            }
-            onValueChange={(next) =>
-              onSetOption(
-                fastSpeed ? (next ? fastSpeed.fast.value : fastSpeed.standard.value) : next
-              )
-            }
+            value={kind.type === 'boolean' ? kind.currentValue : kind.currentValue === values?.on}
+            onValueChange={(next) => onSetOption(values ? (next ? values.on : values.off) : next)}
             disabled={locked}
           />
         }

@@ -209,6 +209,9 @@ export function nativeChatOptionValuesLabel(
 ): string {
   const labels: string[] = []
   for (const descriptor of descriptors) {
+    if (descriptor.id === 'cyberAccessProgram') {
+      continue
+    }
     if (descriptor.valueSource === 'unknown' || isDefaultServiceTier(descriptor)) {
       continue
     }

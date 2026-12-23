@@ -10,7 +10,7 @@ import {
 } from './reconciliation/structured-agent-session-option-state'
 import {
   STRUCTURED_LAUNCH_OPTION_IDS,
-  STRUCTURED_LAUNCH_SEED_OPTION_IDS
+  STRUCTURED_REMEMBERED_OPTION_IDS
 } from '../../native-chat/input/session-options/native-chat-session-option-defaults'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../agent-launch/permissions/agent-chat-permission-mode-option-id'
 import {
@@ -22,7 +22,10 @@ import {
   fillUnknownCatalogEfforts,
   enrichStructuredAgentEfforts
 } from './model-catalog/agent-session-model-efforts'
-import { structuredAgentSessionRememberedPickModel } from './selection/structured-agent-session-remembered-pick-model'
+import {
+  dropStaleDaybreak,
+  structuredAgentSessionRememberedPickModel
+} from './selection/structured-agent-session-remembered-pick-model'
 import type { SessionOptionValue } from '../../native-chat/input/native-chat-session-options'
 import type {
   AgentSessionAcceptedInputSources,
@@ -195,6 +198,9 @@ export function applyStructuredAgentSessionOptions(
       ...(!policyEffort && current.effort ? { effort: current.effort } : {}),
       ...(current.fastMode !== undefined ? { fastMode: current.fastMode } : {}),
       ...(current.serviceTier ? { serviceTier: current.serviceTier } : {}),
+      ...(state.record.agent === 'codex' && current.cyberAccessProgram
+        ? { cyberAccessProgram: current.cyberAccessProgram }
+        : {}),
       ...(current.interactionMode ? { interactionMode: current.interactionMode } : {})
     },
     (id) =>
@@ -248,9 +254,9 @@ export function commitStructuredAgentSessionOption(
   origin: 'picked' | 'seeded' = 'picked'
 ): StructuredAgentSessionOptionState {
   if (id === 'model') {
-    state = { ...state, fallbackModel: undefined }
-  }
-  if (id === 'model' || id === 'effort') {
+    dropStaleDaybreak(state, value)
+    state = { ...state, fallbackModel: undefined, reportedEffort: undefined }
+  } else if (id === 'effort') {
     state = { ...state, reportedEffort: undefined }
   }
   if (id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID) {
@@ -263,7 +269,6 @@ export function commitStructuredAgentSessionOption(
   if (decoded === null) {
     return state
   }
-  // Keep other picks after a model change; the host reconciles independent values.
   state.record.values[id] = { value: decoded, source: 'dispatched' }
   dropStaleReportedFast(state, id)
   return {
@@ -311,7 +316,7 @@ export function structuredAgentSessionOptionPicks(
   if (!remembered) {
     return []
   }
-  return STRUCTURED_LAUNCH_SEED_OPTION_IDS.flatMap((optionId) => {
+  return STRUCTURED_REMEMBERED_OPTION_IDS.flatMap((optionId) => {
     const value = committed[optionId]
     if (value === undefined) {
       return []

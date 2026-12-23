@@ -46,6 +46,7 @@ export function structuredStatusSummariesEqual(
     a.effort === b.effort &&
     a.fastMode === b.fastMode &&
     a.serviceTier === b.serviceTier &&
+    a.cyberAccessProgram === b.cyberAccessProgram &&
     a.interactionMode === b.interactionMode &&
     stagedTargetSelectionsEqual(a.stagedTargetSelection, b.stagedTargetSelection) &&
     a.toolName === b.toolName &&

@@ -1,4 +1,5 @@
 import type Database from '../../sqlite/sync-database'
+import { BLUE_HOLD, requiresBlue, storedHold } from './database/journal-daybreak-queue-guard'
 import type { SqliteRow } from '../../sqlite/sqlite-statement'
 import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
@@ -27,6 +28,7 @@ export function readJournalDomainQueueRow(
   return {
     card: {
       ...card,
+      holdReason: card.holdReason === BLUE_HOLD && requiresBlue(card) ? null : card.holdReason,
       messageId: String(row.message_id),
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the state column is only ever written from a QueuedMessageRow state.
       state: String(row.state) as QueuedMessageState,
@@ -65,6 +67,7 @@ function payloadAndOwner(card: QueuedMessageRow): { payload: string; ownerJson: 
     fingerprint: _derived,
     ...rest
   } = extracted.card
+  rest.holdReason = storedHold(card, card.holdReason)
   return { payload: JSON.stringify(rest), ownerJson: extracted.ownerJson }
 }
 
@@ -74,12 +77,13 @@ export function insertJournalDomainQueueRow(
   card: QueuedMessageRow
 ): void {
   const stored = payloadAndOwner(card)
-  db.prepare(`INSERT INTO journal_queue_cards(session_id,epoch,message_id,revision,state,position,
-      command_turn_item_id,payload_json,item_owner_json) VALUES(?,?,?,1,?,?,?,?,?)`).run(
+  db.prepare(`INSERT INTO journal_queue_cards(session_id,epoch,message_id,revision,state,daybreak_revision,position,
+      command_turn_item_id,payload_json,item_owner_json) VALUES(?,?,?,1,?,?,?,?,?,?)`).run(
     target.sessionId,
     target.epoch,
     card.messageId,
     card.state,
+    requiresBlue(card) ? 1 : null,
     card.position,
     commandTurnItemId(card),
     stored.payload,
@@ -99,10 +103,11 @@ export function replaceJournalDomainQueueRow(
   }
   const stored = payloadAndOwner(card)
   const replaced = db
-    .prepare(`UPDATE journal_queue_cards SET revision=revision+1, state=?, command_turn_item_id=?,
+    .prepare(`UPDATE journal_queue_cards SET revision=revision+1, state=?, daybreak_revision=?, command_turn_item_id=?,
       payload_json=?, item_owner_json=? WHERE session_id=? AND epoch=? AND message_id=? AND revision=?`)
     .run(
       card.state,
+      requiresBlue(card) ? prior.revision + 1 : null,
       commandTurnItemId(card),
       stored.payload,
       stored.ownerJson,
@@ -125,7 +130,7 @@ export function holdJournalDomainQueueRow(
 ): void {
   db.prepare(`UPDATE journal_queue_cards SET payload_json=json_set(payload_json,'$.holdReason',?)
     WHERE session_id=? AND epoch=? AND message_id=? AND revision=?`).run(
-    holdReason,
+    storedHold(prior.card, holdReason),
     target.sessionId,
     target.epoch,
     prior.card.messageId,

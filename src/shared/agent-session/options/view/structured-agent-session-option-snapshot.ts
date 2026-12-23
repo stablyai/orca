@@ -29,6 +29,7 @@ import { listedModelDescribing } from '../model-catalog/structured-agent-session
 import { structuredAgentSessionPermissionDescriptor } from '../permissions/structured-agent-session-permission-option'
 import { structuredAgentSessionInteractionDescriptor } from '../permissions/agent-session-interaction-mode'
 import type { StructuredAgentSessionOptionState } from '../structured-agent-session-options'
+import { codexDaybreakDescriptor } from '../codex-cyber-access-program'
 import { modelPlaceholder } from './structured-agent-session-model-placeholder'
 
 /** A session that lists no models picks one itself; display-only, so Send never captures it. */
@@ -270,6 +271,10 @@ export function structuredAgentSessionOptionSnapshot(
         ? withFallbackModel(option, state.fallbackModel, state.record.agent)
         : option
   )
+  const daybreak = codexDaybreakDescriptor(state, options)
+  if (daybreak) {
+    options.push(daybreak)
+  }
   const interaction = structuredAgentSessionInteractionDescriptor(state)
   return [...options, ...(permission ? [permission] : []), ...(interaction ? [interaction] : [])]
 }
@@ -280,7 +285,8 @@ export function lockedStructuredAgentSessionOptionSnapshot(
   capabilitiesOnly = false
 ): SessionOptionDescriptor[] {
   return snapshot.map((descriptor) =>
-    capabilitiesOnly && !['effort', 'serviceTier', 'fastMode'].includes(descriptor.id)
+    capabilitiesOnly &&
+    !['effort', 'serviceTier', 'fastMode', 'cyberAccessProgram'].includes(descriptor.id)
       ? descriptor
       : { ...descriptor, settable: false, disabledReason: 'available-after-session-start' }
   )
@@ -297,13 +303,13 @@ export function canSetStructuredAgentSessionOption(
   if (!interactionReady || pending || (id === 'fastMode' && state.fastModeRestricted)) {
     return false
   }
-  if (id === 'permissionMode' || id === 'interactionMode') {
+  if (id === 'permissionMode' || id === 'interactionMode' || id === 'cyberAccessProgram') {
     const descriptor = snapshot.find((entry) => entry.id === id)
     return (
       descriptor?.settable === true &&
       descriptor.kind.type === 'select' &&
       (value === 'own'
-        ? state.permissionOwnSupported === true
+        ? id === 'permissionMode' && state.permissionOwnSupported === true
         : descriptor.kind.choices.some((choice) => choice.value === value))
     )
   }

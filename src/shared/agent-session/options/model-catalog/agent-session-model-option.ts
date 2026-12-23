@@ -23,6 +23,8 @@ export type AgentSessionModelOption = {
   defaultFastMode?: boolean
   /** Whether the model runs Approve for me; absent is unknown, which neither offers nor launches it. */
   supportsAutoMode?: boolean
+  /** Codex model/list explicitly offers Blue for this account and model. */
+  supportsDaybreakBlue?: true
   /** Provider tier IDs beyond standard; capable clients replace Fast with one speed choice including default. Absence means unknown. */
   serviceTiers?: AgentSessionOptionChoice[]
 }
