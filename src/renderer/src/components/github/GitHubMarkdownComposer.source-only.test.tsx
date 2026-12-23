@@ -42,6 +42,18 @@ it('keeps footnotes intact when a description with them is edited', async () => 
   expect(value).toBe(`Now ${body}`)
 })
 
+it.each([
+  [
+    'with an inline-code label and the URL on the next line',
+    'Adds [`parse`].\n\n[`parse`]:\n  https://example.com/parse'
+  ],
+  ['with no space after the colon', 'Adds [parse].\n\n[parse]:https://example.com/parse']
+])('keeps a link definition %s when a description is edited', async (_name, body) => {
+  const { value } = await typeAtStart(body, 'Now ')
+
+  expect(value).toBe(`Now ${body}`)
+})
+
 // GitHub has no front matter: the rich editor would rewrite a footnote inside a leading `---` block too.
 it('keeps footnotes intact inside a leading --- block', async () => {
   const body = '---\nText[^1].\n\n[^1]: note\n---\nBody'

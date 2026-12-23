@@ -28738,9 +28738,6 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
-    "empty": {
-      "repoSelection": "GitHub에서 가져온 항목 중 Orca에서 선택한 저장소와 일치하는 항목이 없습니다."
-    },
     "layout": {
       "board": "보드",
       "roadmap": "로드맵",
