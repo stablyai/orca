@@ -794,13 +794,16 @@ it('starts no sign-in for a CLI that left the socket while agy’s current login
   await server.start()
   const dispatch = vi.spyOn(RpcDispatcher.prototype, 'dispatch')
   let cli: Socket | undefined
+  let saved = false
   const save = host.service.addCurrentAccount.bind(host.service)
   vi.spyOn(host.service, 'addCurrentAccount').mockImplementation(async (options) => {
     // Ctrl+C: the save ends only after the host has seen the CLI's socket close.
     cli?.destroy()
     const hostSawClose = dispatch.mock.calls[0]![1]!.connectionSignal!
     await vi.waitFor(() => expect(hostSawClose.aborted).toBe(true))
-    return save(options)
+    const account = await save(options)
+    saved = true
+    return account
   })
   try {
     const { authToken, transports } = readRuntimeMetadata(userDataPath)!
@@ -815,6 +818,7 @@ it('starts no sign-in for a CLI that left the socket while agy’s current login
     })
     await vi.waitFor(() => expect(dispatch).toHaveBeenCalledOnce())
     await dispatch.mock.results[0]!.value
+    expect(saved).toBe(true)
     expect(antigravityChatSignIn.get().value.flow).toBeNull()
     expect(antigravitySignInHoldsNativeLogin()).toBe(false)
   } finally {
