@@ -293,11 +293,14 @@ Keep the phone on the same tailnet, open Orca Mobile, choose **Pair**, and scan 
 ```bash
 orca pair --mobile --address 100.64.1.20   # QR code and link for Orca Mobile
 orca pair --address 100.64.1.20            # access link for another Orca
+orca pair --this-computer                  # access link for a client on this computer
 # Linux
 orca-ide pair --mobile --address 100.64.1.20
 ```
 
 It works the same against the desktop app, a foreground `orca serve`, or `orca serve service install`. Only the machine's own user can run it; paired clients and phones cannot create pairings.
+
+Use `--this-computer` to pair a client on the same computer without making Orca listen on additional network interfaces. It advertises `127.0.0.1` by default and accepts only loopback addresses. It leaves existing network access in place. Using `--address 127.0.0.1` alone still requests network access because the address may be the end of an SSH tunnel.
 
 A browser paired with the server can show the phone QR code itself: turn on **Orca Mobile** in the rail's **Customize** menu and open it. The server advertises the address it listens on, so use `orca pair --mobile --address` when the phone needs a different one.
 

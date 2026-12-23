@@ -86,13 +86,10 @@ export class DeviceRegistry extends DeviceRegistrySightings {
     if (live !== this.devices) {
       this.saveOrLog({}, 'prune expired pairing offers', this.devices, live)
     }
-    // Reuse only identical grants so re-advertisement cannot expand permissions.
-    const existing = this.getPendingDevice(
-      scope,
-      options.offerTtlMs,
-      grants,
-      options.createdByDeviceId
-    )
+    // An unused CLI network link must never turn a local pairing into network access on restart.
+    const { offerTtlMs, createdByDeviceId } = options
+    const reach = scope === 'runtime' && offerTtlMs === undefined ? pairingReach : undefined
+    const existing = this.getPendingDevice(scope, offerTtlMs, grants, createdByDeviceId, reach)
     if (existing) {
       // Widen advertised reach, never narrow it and break an off-host link already handed out.
       const widen = pairingReach === 'network' && existing.pairingReach !== 'network'
@@ -105,9 +102,10 @@ export class DeviceRegistry extends DeviceRegistrySightings {
       scope,
       this.seenDeviceIds,
       validGrants(grants, scope) ?? [],
-      options.offerTtlMs,
-      options.createdByDeviceId,
-      (device) => this.sessionTokens.has(device.deviceId) || device.token !== undefined
+      offerTtlMs,
+      createdByDeviceId,
+      (device) => this.sessionTokens.has(device.deviceId) || device.token !== undefined,
+      reach
     )
     return this.createAndPersistDevice(retained, name, scope, pairingReach, grants, options)
   }
@@ -185,15 +183,13 @@ export class DeviceRegistry extends DeviceRegistrySightings {
     scope: DeviceScope = 'mobile',
     offerTtlMs?: number,
     grants: readonly RuntimeDeviceGrant[] = [],
-    createdByDeviceId?: string
+    createdByDeviceId?: string,
+    requiredReach?: RuntimePairingReach
   ): TokenDeviceEntry | null {
     this.adoptExternalEdits({ fresh: true })
-    return reusablePairingOffer(
-      this.pendingOffersWithSessionTokens(this.listPendingDevices(scope)),
-      validGrants(grants, scope) ?? [],
-      offerTtlMs,
-      createdByDeviceId
-    )
+    const offers = this.pendingOffersWithSessionTokens(this.listPendingDevices(scope))
+    const allowed = validGrants(grants, scope) ?? []
+    return reusablePairingOffer(offers, allowed, offerTtlMs, createdByDeviceId, requiredReach)
   }
 
   setRelayBinding(deviceId: string, binding: RelayDeviceBinding): boolean {

@@ -9,6 +9,7 @@ export const PairingCreateOfferParamsSchema = lazyZodSchema(() =>
   z
     .object({
       scope: z.enum(['mobile', 'runtime']),
+      reach: z.literal('this-computer').optional(),
       address: z.string().min(1).max(512).optional(),
       relay: z.boolean().optional(),
       grantDesktopControl: z.boolean().optional(),
@@ -17,6 +18,9 @@ export const PairingCreateOfferParamsSchema = lazyZodSchema(() =>
       callerTerminalHandle: z.string().min(1).max(256).optional()
     })
     .strict()
+    .refine((params) => params.scope === 'runtime' || params.reach === undefined, {
+      message: 'this-computer applies only to runtime pairing'
+    })
     .refine((params) => params.scope === 'mobile' || params.relay !== true, {
       message: 'relay applies only to mobile pairing'
     })

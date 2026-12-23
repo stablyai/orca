@@ -88,6 +88,13 @@ function requirePairingOwner(client: RuntimeClient): void {
 export const PAIR_HANDLERS: Record<string, CommandHandler> = {
   pair: async ({ client, flags, json }) => {
     const mobile = flags.get('mobile') === true
+    const thisComputer = flags.get('this-computer') === true
+    if (thisComputer && mobile) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        '--this-computer cannot be used with --mobile'
+      )
+    }
     if (flags.get('relay') === true && !mobile) {
       throw new RuntimeClientError('invalid_argument', '--relay applies only with --mobile')
     }
@@ -99,6 +106,7 @@ export const PAIR_HANDLERS: Record<string, CommandHandler> = {
     }
     const params: PairingCreateOfferParams = {
       scope: mobile ? 'mobile' : 'runtime',
+      ...(thisComputer ? { reach: 'this-computer' } : {}),
       address: getOptionalStringFlag(flags, 'address'),
       relay: flags.get('relay') === true,
       grantDesktopControl: flags.get('grant-desktop-control') === true,

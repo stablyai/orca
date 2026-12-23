@@ -21,6 +21,7 @@ import type { RuntimeDeviceGrant } from '../../callers/rpc-method-permission'
 import type { RuntimeRpcPairing } from '../runtime-rpc-pairing'
 import {
   pairingUnavailable,
+  WS_BIND_HOST_LOOPBACK,
   type MobilePairingOffer,
   type MobilePairingOfferArgs,
   type MobilePairingOfferAvailable,
@@ -221,10 +222,21 @@ export async function createOwnerPairingOffer(
       qr: await renderServePairingQr(offer.pairingUrl)
     }
   }
+  let address = params.address
+  if (params.reach === 'this-computer') {
+    address ??= WS_BIND_HOST_LOOPBACK
+    if (!servesThisComputerOnly(params.reach, address)) {
+      return pairingUnavailable(
+        'invalid_advertised_endpoint',
+        'Use a loopback address such as 127.0.0.1 with --this-computer.'
+      )
+    }
+  }
   const offer = await requestRuntimePairingOffer(
     server,
     {
-      address: params.address,
+      address,
+      reach: params.reach,
       rotate: params.rotate,
       grants: params.grantDesktopControl ? ['desktop-control'] : [],
       createdByDeviceId
