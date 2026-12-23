@@ -2,7 +2,10 @@
 
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
-import { leafShareRef } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-slice'
+import {
+  leafShareRef,
+  sharedLeafOf
+} from '../../../../shared/workspace-layout/persistence/workspace-layout-load-slice'
 import { collectLayoutLeafIdsInOrder } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import {
   tabsInOrder,
@@ -10,6 +13,7 @@ import {
   type WorkspaceLayout
 } from '../../../../shared/workspace-layout/workspace-layout-model'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { PartitionRefs } from './deferred-partition-merge'
 import type { PartitionLoad } from './workspace-layout-partition-reload'
 import type { RuntimeOverlayStore } from './workspace-layout-runtime-overlay'
 
@@ -57,6 +61,17 @@ export function applyPtyGenerations(
   return nextLeaves ? { ...workspace, leaves: nextLeaves } : workspace
 }
 
+function hasFewerRefsThan(byKey: PartitionRefs['byKey'], limit: number): boolean {
+  let count = 0
+  for (const refs of byKey.values()) {
+    count += refs.size
+    if (count >= limit) {
+      return false
+    }
+  }
+  return true
+}
+
 export function collectGenerationOverlayKeys(
   hostId: WorkspaceSessionPartitionId,
   baseLoad: PartitionLoad,
@@ -65,6 +80,19 @@ export function collectGenerationOverlayKeys(
   overlaidKeys: Set<string>
 ): void {
   if (hostGenerations !== undefined && baseLoad.refs) {
+    // Closed panes keep their generation entry, so that map can far outgrow the live panes.
+    if (hasFewerRefsThan(baseLoad.refs.byKey, hostGenerations.size)) {
+      for (const [wsKey, refs] of baseLoad.refs.byKey) {
+        for (const ref of refs) {
+          const leafId = sharedLeafOf(ref)
+          if (leafId !== null && hostGenerations.has(leafId)) {
+            overlaidKeys.add(wsKey)
+            break
+          }
+        }
+      }
+      return
+    }
     for (const leafId of hostGenerations.keys()) {
       for (const wsKey of baseLoad.refs.byKey.keysFor(leafShareRef(leafId))) {
         overlaidKeys.add(wsKey)
