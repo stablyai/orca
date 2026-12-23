@@ -162,6 +162,8 @@ it('keeps a moved chat through the host’s first full worktree list, owned by t
 
 it('draws the host’s own chat but not its dead copy of a chat kept here', async () => {
   await hydrateMovedProject()
+  // The first listing of moved projects can come back without the chats' ids.
+  useAppStore.setState({ wslMovedProjects: [{ ...moved, localChatIds: undefined }] })
   const streams = createFakeLayoutStreams()
   mocks.streams = streams
   const uninstall = installServerLayoutFrames(useAppStore)
@@ -190,7 +192,10 @@ it('draws the host’s own chat but not its dead copy of a chat kept here', asyn
     ]
   })
   await settle()
+  expect(chatsIn(HOST_KEY)).toContain('kept-chat')
 
+  useAppStore.setState({ wslMovedProjects: [moved] })
+  await settle()
   expect(chatsIn(HOST_KEY)).toEqual(['host-chat', 'new-host-chat'])
   uninstall()
 })

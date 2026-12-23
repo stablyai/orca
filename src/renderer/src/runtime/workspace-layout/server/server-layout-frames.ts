@@ -38,6 +38,7 @@ import { createPureClientFreezeController } from './pure-client-desktop-overlay-
 import { createServerEditorHandover } from './server-layout-editor-handover'
 import { applyPendingBrowserActivity } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-browser-activity'
 import { mirroredRuntimeEnvironmentIdForWorkspace } from '../../web-session-tabs-sync/workspace-selection/mirrored-workspace-owner'
+import { createMovedChatRebinder } from './server-layout-moved-chats'
 import { createOrphanedDesktopOnlyTabPruner } from './prune-orphaned-desktop-only-tabs'
 import {
   isFrameDrawnServerWorkspace,
@@ -229,6 +230,7 @@ function openServerFrames(
   }
   // Late pairing can establish ownership after snapshot; gate then redraw when routing arrives.
   let routing: unknown[] = []
+  const rebindMovedChats = createMovedChatRebinder(translator, store.getState().wslMovedProjects)
   const stopRouting = subscribeStoreWithStatuses(store, (state, _previous, statuses) => {
     if (live) {
       viewReport.update(state, gated, applyingFrames)
@@ -244,6 +246,7 @@ function openServerFrames(
     }
     routing = next
     admitNew()
+    rebindMovedChats(state.wslMovedProjects, sync.receive)
   })
   const stopOwnershipWatch = watchPairedServerOwnershipChanges(environmentId, () => {
     admitNew()

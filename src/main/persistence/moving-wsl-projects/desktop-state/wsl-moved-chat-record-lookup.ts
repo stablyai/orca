@@ -1,7 +1,11 @@
 // Synchronous reads of the moved-chat record for runtime paths that once found a moved project by its retained row.
 import type { WslMovedProject } from '../../../../shared/wsl-move/wsl-moved-project'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
-import { toWslDistroUncPath } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
+import {
+  toWslDistroUncPath,
+  type WslMappedDrive
+} from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
+import { wslMappedDriveLastKnownShare } from '../../../wsl/filesystem/wsl-mapped-drive-last-known-read'
 import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
 import {
   isLocalWslMoveRow,
@@ -159,7 +163,23 @@ export function rowlessWslMovedWorkspacePath(
   }
   return project.kind === 'folder'
     ? project.path
-    : (splitWorktreeIdForFilesystem(workspaceId)?.worktreePath ?? project.path)
+    : pathWhileDriveUnchanged(
+        splitWorktreeIdForFilesystem(workspaceId)?.worktreePath ?? project.path,
+        readableWslMoveFence()?.hostMappedDrives.get(project.id) ?? []
+      )
+}
+
+/** A drive letter may lead elsewhere since the move; the share it named then still does not. */
+function pathWhileDriveUnchanged(path: string, movedDrives: readonly WslMappedDrive[]): string {
+  const uncPath = toWslDistroUncPath(path, movedDrives)
+  const now = uncPath === path ? null : wslMappedDriveLastKnownShare(path[0])
+  if (!now) {
+    return path
+  }
+  const pathNow = now.share
+    ? toWslDistroUncPath(path, [{ letter: path[0].toUpperCase(), share: now.share }])
+    : null
+  return pathNow?.toLowerCase() === uncPath.toLowerCase() ? path : uncPath
 }
 
 /**

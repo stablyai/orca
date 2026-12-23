@@ -7,10 +7,13 @@ import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folde
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import { WorktreeSet } from '../../../../shared/rpc-contract/workspaces/worktree-params'
 import {
+  MOVED_REPO,
   MOVED_REPO_PATH,
   MOVED_REPO_WORKTREE_ID,
   seedRecordedWslMove
 } from '../../../persistence/__fixtures__/wsl-mover/wsl-moved-chat-record-seeding'
+import { rowlessWslMovedWorkspacePath } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
+import { lastKnownWslMappedDrives } from '../../../wsl/filesystem/wsl-mapped-drive-last-known-read'
 import { repo } from '../../../persistence/__fixtures__/wsl-mover/wsl-mover-profile-rows'
 import {
   closeTrackedTopologyStores,
@@ -70,6 +73,21 @@ it("gives a moved chat the same location with its retained row and after that ro
 it('continues a moved chat in its old folder once its row is gone', async () => {
   const { runtime } = await movedRuntime()
   await expect(runtime.launchFolder(MOVED_REPO_WORKTREE_ID)).resolves.toBe(MOVED_REPO_PATH)
+})
+
+it('continues a moved chat on the share its drive named, once the letter leads elsewhere', async () => {
+  const share = '\\\\wsl.localhost\\Ubuntu\\home\\dev'
+  const seeded = await seedRecordedWslMove(
+    { ...MOVED_REPO, path: 'Z:\\repo-1' },
+    { mappedDrives: [{ letter: 'Z', share }] }
+  )
+  cleanups.push(seeded.cleanup)
+  lastKnownWslMappedDrives.set('Z', { share, at: 0 })
+  cleanups.push(() => void lastKnownWslMappedDrives.delete('Z'))
+  expect(rowlessWslMovedWorkspacePath(null, 'repo-1::Z:\\repo-1')).toBe('Z:\\repo-1')
+
+  lastKnownWslMappedDrives.set('Z', { share: null, at: 0 })
+  expect(rowlessWslMovedWorkspacePath(null, 'repo-1::Z:\\repo-1')).toBe(MOVED_REPO_PATH)
 })
 
 it("never resolves the host's own workspaces, or any other path, to the moved local chat", async () => {
