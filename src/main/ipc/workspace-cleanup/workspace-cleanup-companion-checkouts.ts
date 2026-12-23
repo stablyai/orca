@@ -46,10 +46,7 @@ export function createCompanionCheckoutFilter(
   // Null when the repo cannot be checked: its workspaces keep their companions out of reach.
   const listPaths = async (repoId: string): Promise<ReadonlyMap<string, unknown> | null> => {
     const repo = store.getRepoForHost?.(repoId, LOCAL_EXECUTION_HOST_ID)
-    if (!repo) {
-      return new Map()
-    }
-    if (isFolderRepo(repo)) {
+    if (!repo || isFolderRepo(repo)) {
       return null
     }
     try {

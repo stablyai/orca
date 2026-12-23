@@ -9,7 +9,6 @@ import {
   getWorkspaceCleanupAutomationRunReasons,
   getWorkspaceCleanupInactivityReasons,
   getWorkspaceCleanupMergeReasons,
-  getWorkspaceCleanupOrchestrationWorkerReasons,
   isWorkspaceOldForCleanup,
   type WorkspaceCleanupAutomationRunLookup,
   type WorkspaceCleanupBlocker,
@@ -27,7 +26,10 @@ import {
 } from '../../../shared/workspace-cleanup/workspace-cleanup-candidate-fields'
 import type { WorkspaceCleanupGitRoute } from './workspace-cleanup-git-route'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
-import type { WorkspaceCleanupReleasedWorker } from './workspace-cleanup-orchestration-workers'
+import {
+  getWorkspaceCleanupOrchestrationWorkerReasons,
+  type WorkspaceCleanupReleasedWorker
+} from './workspace-cleanup-orchestration-workers'
 import { hasOpenCachedGitHubPR } from './workspace-cleanup-merge-evidence'
 import {
   withCompanionGitEvidence,
@@ -146,7 +148,8 @@ export async function buildWorkspaceCleanupCandidate(args: {
         : {}),
       ...(gitEvidence.merge ? { merge: gitEvidence.merge } : {}),
       atRiskLocalFiles: gitEvidence.atRiskLocalFiles,
-      ...(gitEvidence.missingCheckout ? { missingCheckout: true } : {})
+      ...(gitEvidence.missingCheckout ? { missingCheckout: true } : {}),
+      ...(gitEvidence.blockersByRepo ? { blockersByRepo: gitEvidence.blockersByRepo } : {})
     },
     fingerprint: ''
   }

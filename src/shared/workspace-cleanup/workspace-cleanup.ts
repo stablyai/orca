@@ -125,6 +125,8 @@ export type WorkspaceCleanupCandidate = {
     atRiskLocalFiles?: WorktreeAtRiskLocalFiles | null
     /** Verified absent unlocked prunable checkout directory on the owning host; absent from older hosts. */
     missingCheckout?: boolean
+    /** Multi-repo workspaces only, keyed by repo folder: approving one repo's risk does not cover another's. */
+    blockersByRepo?: Record<string, WorkspaceCleanupBlocker[]>
   }
   fingerprint: string
 }
@@ -280,17 +282,6 @@ export function isWorkspaceCleanupHeadLanded(
       merge.mergedReview?.containsHead === true ||
       merge.headInCoordinatorBranch === true)
   )
-}
-
-/** A workspace a worker start created, whose worker was released, and whose commits already landed or live on a remote. */
-export function getWorkspaceCleanupOrchestrationWorkerReasons(
-  releasedWorker: boolean,
-  merge: WorkspaceCleanupMergeEvidence | undefined,
-  headOnRemote = false
-): WorkspaceCleanupReason[] {
-  return releasedWorker && (isWorkspaceCleanupHeadLanded(merge) || headOnRemote)
-    ? ['orchestration-worker']
-    : []
 }
 
 export function getWorkspaceCleanupMergeReasons(

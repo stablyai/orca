@@ -4,21 +4,16 @@ import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-t
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { TaskFolderMemberCheckout } from '../../../shared/project/task-folder/task-folder-types'
 import type { PRCacheView } from '../../../shared/sidebar-list/feed-facts/workspace-review-facts'
-import {
-  getWorkspaceCleanupMergeReasons,
-  isWorkspaceCleanupHeadLanded,
-  type WorkspaceCleanupMergeEvidence
-} from '../../../shared/workspace-cleanup/workspace-cleanup'
-import type { WorktreeAtRiskLocalFiles } from '../../../shared/worktree/removal/at-risk-local-files'
 import type { GitWorktreeInfo, Worktree } from '../../../shared/worktree/types'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
-import { qualifyRefWithRemote } from '../../runtime/workspaces/task-folder/task-folder-git'
 import { mergeWorktree } from '../worktrees/metadata/worktree-metadata-merge'
 import {
   resolvePersistedWorkspaceCleanupActivityWorktree,
   resolveWorkspaceCleanupActivityWithTimeout,
   type WorkspaceCleanupFsActivityCache
 } from './workspace-cleanup-activity'
+import { resolveProjectMemberBase } from './workspace-cleanup-companion-base'
+import { combineCompanionEvidence } from './workspace-cleanup-companion-evidence-merge'
 import { listCompanionCheckouts } from './workspace-cleanup-companion-checkouts'
 import { companionEvidenceId } from './workspace-cleanup-evidence-entry'
 import {
@@ -66,7 +61,7 @@ export type CleanupRepoReads = {
   /** Read timeouts include the wait for Git, so companions must not add to the checkouts read at once. */
   inCheckoutSlot: <T>(read: () => Promise<T>) => Promise<T>
   companionsOf: (workspace: Worktree) => Promise<CleanupCompanion[]>
-  baseRefOf: (member: TaskFolderMemberCheckout, workspace: Worktree) => string | undefined
+  baseRefOf: (companion: CleanupCompanion, workspace: Worktree) => Promise<string | undefined>
 }
 
 export function createCleanupRepoReads(
@@ -129,8 +124,9 @@ export function createCleanupRepoReads(
       }
     },
     companionsOf: (workspace) => Promise.all(listCompanionCheckouts(workspace).map(readCompanion)),
-    baseRefOf: (member, workspace) =>
-      member.baseRef ?? readProjectMemberBase(store, member, workspace)
+    baseRefOf: async ({ member, repo }, workspace) =>
+      member.baseRef ??
+      resolveProjectMemberBase(store, member, workspace, forRepo(repo).repoRefs, signal)
   }
 }
 
@@ -156,23 +152,6 @@ function createActivityReader(
         )
 }
 
-/** For workspaces made before each member recorded its base. */
-function readProjectMemberBase(
-  store: Pick<RuntimeStore, 'getProjects'>,
-  { memberId }: TaskFolderMemberCheckout,
-  { projectId }: Worktree
-): string | undefined {
-  const project = projectId ? store.getProjects?.().find(({ id }) => id === projectId) : undefined
-  const member = project?.members?.find(({ id }) => id === memberId)
-  return qualifyRefWithRemote(member?.defaultBaseBranch, member?.defaultRemote ?? 'origin')
-}
-
-const UNCHECKED_LOCAL_FILES: WorktreeAtRiskLocalFiles = {
-  count: 0,
-  samplePaths: [],
-  complete: false
-}
-
 type CompanionEvidenceArgs = {
   repoReads: CleanupRepoReads
   worktree: Worktree
@@ -194,17 +173,27 @@ export async function withCompanionGitEvidence(
       repoReads.inCheckoutSlot(() => readCompanionEvidence(companion, args))
     )
   ])
-  return others.reduce(
-    (combined, evidence, index) =>
-      combineEvidence(combined, evidence, companions[index].member.relativePath),
-    row
-  )
+  if (others.length === 0) {
+    return row
+  }
+  const folders = companions.map(({ member }) => member.relativePath)
+  return {
+    ...others.reduce(
+      (combined, evidence, index) => combineCompanionEvidence(combined, evidence, folders[index]),
+      row
+    ),
+    blockersByRepo: Object.fromEntries([
+      ['.', row.blockers],
+      ...others.map(({ blockers }, index) => [folders[index], blockers])
+    ])
+  }
 }
 
 async function readCompanionEvidence(
-  { member, repo, listed, lockedByGit }: CleanupCompanion,
+  companion: CleanupCompanion,
   { repoReads, worktree, route, prCache, coordinatorBranch, signal }: CompanionEvidenceArgs
 ): Promise<WorkspaceCleanupGitEvidence> {
+  const { member, repo, listed, lockedByGit } = companion
   const { repoRefs, reuse, readActivity } = repoReads.forRepo(repo)
   const checkout: Worktree = {
     ...mergeWorktree(
@@ -219,23 +208,23 @@ async function readCompanionEvidence(
       undefined
     ),
     id: companionEvidenceId(worktree.id, member.relativePath),
-    baseRef: repoReads.baseRefOf(member, worktree),
+    baseRef: await repoReads.baseRefOf(companion, worktree),
     // Orca records activity once for the whole workspace.
     lastActivityAt: worktree.lastActivityAt
   }
   // Only the reuse key compares activity.
-  const companion = reuse ? await readActivity(route, checkout) : checkout
+  const current = reuse ? await readActivity(route, checkout) : checkout
   const evidence = await readWorkspaceCleanupGitEvidence(
-    companion,
+    current,
     repo,
     route,
     prCache,
     repoRefs,
     signal,
     coordinatorBranch,
-    reuse ? (parts) => reuse.read(companion, coordinatorBranch, parts) : undefined
+    reuse ? (parts) => reuse.read(current, coordinatorBranch, parts) : undefined
   )
-  const live = { ...companion, branch: evidence.branch ?? companion.branch }
+  const live = { ...current, branch: evidence.branch ?? current.branch }
   if (hasOpenCachedGitHubPR(live, repo, prCache)) {
     evidence.blockers.push('open-pr')
   }
@@ -243,83 +232,4 @@ async function readCompanionEvidence(
     evidence.blockers.push('git-status-error')
   }
   return evidence
-}
-
-/** Keeps the row's own branch and missing-checkout state; everything else is the more careful of both. */
-function combineEvidence(
-  row: WorkspaceCleanupGitEvidence,
-  companion: WorkspaceCleanupGitEvidence,
-  folder: string
-): WorkspaceCleanupGitEvidence {
-  const cleans = [row.clean, companion.clean]
-  return {
-    ...row,
-    merge: moreCarefulMerge(row.merge, companion.merge),
-    clean: cleans.includes(false) ? false : cleans.includes(null) ? null : true,
-    upstreamAhead: sumKnown(unpushedCount(row), unpushedCount(companion)),
-    upstreamBehind: sumKnown(row.upstreamBehind, companion.upstreamBehind),
-    checkedAt:
-      row.checkedAt === null || companion.checkedAt === null
-        ? null
-        : Math.min(row.checkedAt, companion.checkedAt),
-    dirtyFileCount: sumKnown(row.dirtyFileCount, companion.dirtyFileCount),
-    headOnRemote: isPublished(row) && isPublished(companion),
-    atRiskLocalFiles: combineLocalFiles(row.atRiskLocalFiles, companion.atRiskLocalFiles, folder),
-    blockers: [...row.blockers, ...companion.blockers]
-  }
-}
-
-function sumKnown(a: number | null | undefined, b: number | null | undefined): number | null {
-  return typeof a === 'number' && typeof b === 'number' ? a + b : null
-}
-
-/** Null when commits are at risk but Git could not count them against an upstream. */
-function unpushedCount({ blockers, upstreamAhead }: WorkspaceCleanupGitEvidence): number | null {
-  return blockers.includes('unpushed-commits') ? upstreamAhead || null : 0
-}
-
-function isPublished({ merge, headOnRemote }: WorkspaceCleanupGitEvidence): boolean {
-  return isWorkspaceCleanupHeadLanded(merge) || headOnRemote === true
-}
-
-function moreCarefulMerge(
-  row: WorkspaceCleanupMergeEvidence | undefined,
-  companion: WorkspaceCleanupMergeEvidence | undefined
-): WorkspaceCleanupMergeEvidence | undefined {
-  if (!row || !companion) {
-    return undefined
-  }
-  if (landingRank(companion) >= landingRank(row)) {
-    return row
-  }
-  return {
-    headInDefaultBranch:
-      companion.headInDefaultBranch || companion.mergedReview?.containsHead === true,
-    aheadOfDefault: companion.aheadOfDefault,
-    headInCoordinatorBranch: companion.headInCoordinatorBranch,
-    companionMerged: getWorkspaceCleanupMergeReasons(companion).includes('merged')
-  }
-}
-
-/** Unlanded, only in the coordinator's branch, merged, unchanged: a workspace claims no more than its lowest repo. */
-function landingRank(merge: WorkspaceCleanupMergeEvidence): number {
-  const reasons = getWorkspaceCleanupMergeReasons(merge)
-  if (reasons.length === 0) {
-    return isWorkspaceCleanupHeadLanded(merge) ? 1 : 0
-  }
-  return reasons.includes('merged') ? 2 : 3
-}
-
-function combineLocalFiles(
-  row: WorktreeAtRiskLocalFiles | null,
-  companion: WorktreeAtRiskLocalFiles | null,
-  folder: string
-): WorktreeAtRiskLocalFiles {
-  const own = row ?? UNCHECKED_LOCAL_FILES
-  const other = companion ?? UNCHECKED_LOCAL_FILES
-  return {
-    count: own.count + other.count,
-    samplePaths: [...own.samplePaths, ...other.samplePaths.map((file) => `${folder}/${file}`)],
-    complete: own.complete && other.complete
-  }
 }

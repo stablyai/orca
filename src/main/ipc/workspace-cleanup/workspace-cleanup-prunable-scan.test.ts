@@ -6,6 +6,7 @@ import { join, relative } from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { installRealWorkerThreadChildProcesses } from '../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
+import type { Project } from '../../../shared/project/project-types'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import {
@@ -186,6 +187,7 @@ async function createMultiRepoWorkspaces(names: readonly string[]) {
         relativePath: repo.id,
         branch: name
       })),
+      projectId: 'project',
       displayName: name,
       comment: '',
       linkedIssue: null,
@@ -265,6 +267,34 @@ it('keeps a companion checkout hidden while its workspace repo cannot be read', 
   await writeFile(config, savedConfig)
   await unlink(join(web.path, '.git', 'HEAD'))
   expect(await scan()).toEqual([])
+})
+
+it('keeps a companion checkout hidden while its workspace repo is not registered', async () => {
+  const { api, store } = await createMultiRepoWorkspaces(['alpha'])
+  const withoutWeb: typeof store = {
+    ...store,
+    getRepos: () => [api],
+    getRepoForHost: (id) => (id === api.id ? api : undefined)
+  }
+  const { candidates } = await scanWorkspaceCleanup(withoutWeb, { includeAllWorkspaces: true })
+  expect(candidates.map(({ path }) => path)).toEqual([api.path])
+})
+
+it('compares an older companion with a slashed project base that only its remote has', async () => {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the scan reads only the project's id and members.
+  const project = {
+    id: 'project',
+    sourceRepoIds: ['web', 'api'],
+    members: [{ id: 'api', defaultBaseBranch: 'release/v1', defaultRemote: 'upstream' }]
+  } as Project
+  const { api, store } = await createMultiRepoWorkspaces(['alpha'])
+  const release = await commitFile(join(scratchDir, 'alpha', 'api'), 'release.txt', 'v1\n')
+  await git(['update-ref', 'refs/remotes/upstream/release/v1', release], api.path)
+  const { candidates } = await scanWorkspaceCleanup(
+    { ...store, getProjects: () => [project] },
+    { worktreeIds: [`web::${join(scratchDir, 'alpha', 'web')}`] }
+  )
+  expect(candidates[0].reasons).toContain('unchanged')
 })
 
 it('re-reads a companion whose HEAD moved between passes that reuse evidence', async () => {

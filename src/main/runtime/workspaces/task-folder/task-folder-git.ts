@@ -92,7 +92,7 @@ export function taskFolderAnchorBases(
   }
 }
 
-export function qualifyRefWithRemote(
+function qualifyRefWithRemote(
   ref: string | undefined,
   remote: string | undefined
 ): string | undefined {
@@ -151,21 +151,24 @@ type MemberBase = {
   onWarning?: (warning: string) => void
 }
 
+/** The refs a member's base name can mean, in the order they are tried. */
+export function taskFolderBaseCandidates(ref: string | undefined, remote: string): string[] {
+  const trimmed = ref?.trim()
+  if (!trimmed || trimmed.startsWith('-') || trimmed.includes('\0')) {
+    return []
+  }
+  if (trimmed.startsWith('refs/') || trimmed.startsWith(`${remote}/`)) {
+    return [trimmed]
+  }
+  return trimmed.includes('/')
+    ? [trimmed, `${remote}/${trimmed}`]
+    : [`${remote}/${trimmed}`, trimmed]
+}
+
 async function resolveTaskFolderMemberBaseRef(args: MemberBase): Promise<string | undefined> {
   const rawRemote = args.memberDefaultRemote?.trim()
   const remote = assertSafeGitArg(rawRemote || 'origin', 'remote')
-  const expand = (ref: string | undefined): string[] => {
-    const trimmed = ref?.trim()
-    if (!trimmed || trimmed.startsWith('-') || trimmed.includes('\0')) {
-      return []
-    }
-    if (trimmed.startsWith('refs/') || trimmed.startsWith(`${remote}/`)) {
-      return [trimmed]
-    }
-    return trimmed.includes('/')
-      ? [trimmed, `${remote}/${trimmed}`]
-      : [`${remote}/${trimmed}`, trimmed]
-  }
+  const expand = (ref: string | undefined): string[] => taskFolderBaseCandidates(ref, remote)
   const override = args.memberOverrideBase?.trim()
   const projectBase = args.memberDefaultBase?.trim() || (rawRemote && `${remote}/HEAD`)
   const candidates = override

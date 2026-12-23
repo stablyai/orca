@@ -132,7 +132,9 @@ function isLosslessBotGitState(
   const mayAwaitUser =
     agentOpen &&
     merge?.closedReview === undefined &&
-    getWorkspaceCleanupMergeReasons(merge).includes('unchanged')
+    // A merged companion outranks this repo's own "unchanged", but the agent may still be waiting.
+    (merge?.companionMerged === true ||
+      getWorkspaceCleanupMergeReasons(merge).includes('unchanged'))
   if (
     merge &&
     !mayAwaitUser &&
