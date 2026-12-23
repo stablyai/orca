@@ -977,7 +977,6 @@
       "metaResets": "{{time}} 重置",
       "metaLimitedAccount": "{{account}} · {{time}}",
       "autoContinue": "自动继续",
-      "autoContinueAt": "{{time}} 自动继续",
       "autoContinueFailed": "无法更改自动继续设置。请重试。",
       "providerAccounts": "{{agent}} 账户",
       "providerAccountsNote": "这会更改此电脑上所有 {{agent}} 聊天使用的账户。",

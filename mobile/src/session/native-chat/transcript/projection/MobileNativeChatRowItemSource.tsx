@@ -4,6 +4,7 @@ import {
   type NativeChatTurnDiff
 } from '../../../../../../src/shared/native-chat/tools/native-chat-turn-diffs'
 import { MobileNativeChatTurnDiffRollup } from '../tool-results/MobileNativeChatTurnDiffRollup'
+import { MobileNativeChatRowAtContext } from '../kit/mobile-native-chat-open-cards'
 import { memo, useContext, useMemo, type ComponentProps } from 'react'
 import { View, type ViewStyle } from 'react-native'
 import {
@@ -121,18 +122,20 @@ export const MobileNativeChatRowContent = memo(function MobileNativeChatRowConte
         <MobileNativeChatTimeStamp fontScale={props.fontScale ?? 1} />
         <MobileNativeChatQuietTurnContext.Provider value={quietTurn}>
           <MobileNativeChatImageRowContext.Provider value={props.rowKey ?? props.message.id}>
-            <MobileNativeChatMessage
-              {...props}
-              foldedIntoRequest={folded}
-              beforeActions={
-                diffBeforeActions ? (
-                  // A card under the reply's words, a card's gap from them; copy and ⋯ keep their own.
-                  <View style={{ paddingTop: MOBILE_NATIVE_CHAT_GAP.card }}>
-                    <TurnDiffOutcome diff={turnDiff} fontScale={props.fontScale ?? 1} inRow />
-                  </View>
-                ) : undefined
-              }
-            />
+            <MobileNativeChatRowAtContext value={message.timestamp ?? 0}>
+              <MobileNativeChatMessage
+                {...props}
+                foldedIntoRequest={folded}
+                beforeActions={
+                  diffBeforeActions ? (
+                    // A card under the reply's words, a card's gap from them; copy and ⋯ keep their own.
+                    <View style={{ paddingTop: MOBILE_NATIVE_CHAT_GAP.card }}>
+                      <TurnDiffOutcome diff={turnDiff} fontScale={props.fontScale ?? 1} inRow />
+                    </View>
+                  ) : undefined
+                }
+              />
+            </MobileNativeChatRowAtContext>
           </MobileNativeChatImageRowContext.Provider>
         </MobileNativeChatQuietTurnContext.Provider>
       </View>
