@@ -7,6 +7,10 @@ import {
   deriveWorktreeCardPrDisplay,
   getWorktreeReviewCacheKeys
 } from './worktree-card-pr-derivation'
+import {
+  getCardReviewReferenceRequest,
+  pickCurrentCardReview
+} from './worktree-card-current-review'
 
 export const getWorktreeCardReviewCacheKeys = getWorktreeReviewCacheKeys
 
@@ -37,11 +41,18 @@ export function selectWorktreeCardReviewState(
     repo,
     state.settings
   )
+  const { prDisplay, prDisplayFetchedAt } = resolveWorktreeCardReview(
+    worktree,
+    hostedReviewCacheKey ? state.hostedReviewCache[hostedReviewCacheKey] : undefined,
+    prCacheKey ? state.prCache?.[prCacheKey] : undefined
+  )
+  const request = getCardReviewReferenceRequest(worktree, repo, prDisplay)
   return (
-    resolveWorktreeCardReview(
-      worktree,
-      hostedReviewCacheKey ? state.hostedReviewCache[hostedReviewCacheKey] : undefined,
-      prCacheKey ? state.prCache?.[prCacheKey] : undefined
-    ).prDisplay?.state ?? null
+    pickCurrentCardReview(
+      prDisplay,
+      prDisplayFetchedAt,
+      request,
+      request ? state.hostedReviewCache[request.key] : undefined
+    )?.state ?? null
   )
 }

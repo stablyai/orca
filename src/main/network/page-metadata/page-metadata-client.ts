@@ -1,8 +1,5 @@
 import type { LinkPreviewPageMetadata } from '../../link-preview/link-preview-page-metadata'
-import {
-  currentWorkerEntryLayout,
-  resolveWorkerThreadEntryPath
-} from '../../worker-threads/worker-thread-entry-path'
+import * as paths from '../../worker-threads/worker-thread-entry-path'
 import { WorkerThreadRequestQueue } from '../../worker-threads/worker-thread-request-queue'
 import { spawnWorkerThread } from '../../worker-threads/worker-thread-spawn'
 
@@ -31,8 +28,8 @@ function createPageReader(): ReadPage {
   const queue = new WorkerThreadRequestQueue<PageMetadataRequest, PageMetadataResponse>({
     factory: () =>
       spawnWorkerThread(
-        resolveWorkerThreadEntryPath(
-          currentWorkerEntryLayout(__dirname),
+        paths.resolveWorkerThreadEntryPath(
+          paths.currentWorkerEntryLayout(__dirname),
           'page-metadata-worker-entry.js'
         ),
         { name: 'orca-page-metadata' }

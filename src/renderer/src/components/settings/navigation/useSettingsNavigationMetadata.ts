@@ -1,3 +1,4 @@
+import { isSettingsFileActive } from '../../../../../shared/settings/settings-file/settings-file-types'
 import { shallow } from '@/store/shallow'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -173,6 +174,7 @@ export function useSettingsNavigationMetadata(
       getOrcaCloudTeamCapabilities(state.orcaProfileAuthStatus)?.teamPolicy
     )
   )
+  const showSettingsFile = isSettingsFileActive(settings?.settingsFileState)
   const showRemoteServerUpdates = useAppStoreKey(
     'remoteServerUpdates',
     (remoteServerUpdates) => remoteServerUpdates.size > 0
@@ -223,6 +225,7 @@ export function useSettingsNavigationMetadata(
               showLocalNotifications,
               showLocalBrowserSettings,
               showUpdateDelay,
+              showSettingsFile,
               showRemoteServerUpdates,
               repos,
               bots,
@@ -265,6 +268,7 @@ export function useSettingsNavigationMetadata(
       showLocalNotifications,
       showLocalBrowserSettings,
       showUpdateDelay,
+      showSettingsFile,
       showRemoteServerUpdates,
       repos,
       bots,

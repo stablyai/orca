@@ -12,11 +12,15 @@ import type {
   WorkspacePortPageProbeResult
 } from '../../shared/workspace/ports/workspace-ports'
 
-const PROBE_TIMEOUT_MS = 1500
+const PROBE_TIMEOUT_MS = 3000
+const PROBE_IDLE_MS = 1500
 const MAX_PAGE_BYTES = 256 * 1024
 const MAX_FAVICON_BYTES = 64 * 1024
 const MAX_REDIRECTS = 3
 const NOT_PAGE: WorkspacePortPageProbeResult = { kind: 'not-page' }
+
+// Reserve the end of the 15 second RPC deadline for parsing and the reply.
+type ProbeConnection = { agent: http.Agent; budget: AbortSignal }
 
 type ProbeResponse = {
   status: number
@@ -37,7 +41,7 @@ export async function probeWorkspacePortPage(
   const client = request.protocol === 'https' ? https : http
   const agent = new client.Agent({ keepAlive: true, maxSockets: 1, agentKeepAliveTimeoutBuffer: 0 })
   try {
-    return await probePage(new URL('/', origin), agent)
+    return await probePage(new URL('/', origin), { agent, budget: AbortSignal.timeout(12_000) })
   } finally {
     agent.destroy()
   }
@@ -45,12 +49,14 @@ export async function probeWorkspacePortPage(
 
 async function probePage(
   initialUrl: URL,
-  agent: http.Agent
+  connection: ProbeConnection
 ): Promise<WorkspacePortPageProbeResult> {
   let url = initialUrl
   for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects++) {
-    const response = await fetchLoopback(url, MAX_PAGE_BYTES, agent)
-    if (!response) {
+    // A redirect may close the previously reusable socket as the next GET starts.
+    const read = () => fetchLoopback(url, MAX_PAGE_BYTES, connection)
+    const response = (await read()) ?? (redirects ? await read() : null)
+    if (!response || response === 'timeout') {
       return NOT_PAGE
     }
     if (response.status >= 300 && response.status < 400 && response.location) {
@@ -72,14 +78,19 @@ async function probePage(
     const favicon = await fetchFaviconDataUrl(
       metadata?.iconHref ?? '/favicon.ico',
       url,
-      agent,
+      connection,
       response,
       metadata?.title
     )
+    const verifyListener =
+      favicon.faviconDataUrl &&
+      !metadata?.iconHref?.startsWith('data:') &&
+      (!response.socket || response.socket.destroyed)
     return {
       kind: 'page',
       title: metadata?.title ?? null,
       ...favicon,
+      ...(verifyListener ? { verifyListener: true as const } : {}),
       ...(!metadata || response.timedOut ? { metadataUnavailable: true as const } : {})
     }
   }
@@ -99,17 +110,19 @@ function loopbackOrigin({ host, port, protocol }: WorkspacePortPageProbeRequest)
 function fetchLoopback(
   url: URL,
   maxBytes: number,
-  agent: http.Agent,
-  pageSocket?: Socket | null,
-  signal = AbortSignal.timeout(PROBE_TIMEOUT_MS)
-): Promise<ProbeResponse | null> {
-  if (pageSocket?.destroyed) {
+  { agent, budget }: ProbeConnection,
+  pageSocket?: Socket | null
+): Promise<ProbeResponse | null | 'timeout'> {
+  if (budget.aborted || pageSocket?.destroyed) {
     return Promise.resolve(null)
   }
   return new Promise((resolve) => {
+    const idle = new AbortController()
+    const signal = AbortSignal.any([budget, idle.signal, AbortSignal.timeout(PROBE_TIMEOUT_MS)])
     const client = url.protocol === 'https:' ? https : http
     let finishPage: (() => void) | undefined
-    const fail = (): void => (signal.aborted && finishPage ? finishPage() : resolve(null))
+    const fail = (): void =>
+      signal.aborted && finishPage ? finishPage() : resolve(signal.aborted ? 'timeout' : null)
     const request = client.get(
       url,
       {
@@ -160,6 +173,7 @@ function fetchLoopback(
         request.destroy()
       }
     })
+    request.setTimeout(PROBE_IDLE_MS, () => idle.abort())
     request.on('error', fail)
   })
 }
@@ -171,7 +185,7 @@ const RETRY_ICON: Favicon = { faviconDataUrl: null, metadataUnavailable: true }
 async function fetchFaviconDataUrl(
   href: string,
   pageUrl: URL,
-  agent: http.Agent,
+  connection: ProbeConnection,
   page: ProbeResponse,
   title: string | null | undefined
 ): Promise<Favicon> {
@@ -187,21 +201,18 @@ async function fetchFaviconDataUrl(
   if (iconUrl.origin !== pageUrl.origin) {
     return NO_ICON
   }
-  const fetchIcon = (socket: Socket | null, signal?: AbortSignal) =>
-    fetchLoopback(iconUrl, MAX_FAVICON_BYTES + 1, agent, socket, signal)
-  const first = AbortSignal.timeout(PROBE_TIMEOUT_MS)
+  const fetchIcon = (socket: Socket | null) =>
+    fetchLoopback(iconUrl, MAX_FAVICON_BYTES + 1, connection, socket)
   let unverified = false
-  let response = await fetchIcon(page.socket, first)
-  if (!response && first.aborted) {
-    return RETRY_ICON
-  }
+  let response = await fetchIcon(page.socket)
   if (!response && page.socket) {
     if (!page.socket.destroyed) {
       return RETRY_ICON
     }
     // A short-lived server may close during parsing or as we send the icon request.
-    const current = await fetchLoopback(pageUrl, MAX_PAGE_BYTES, agent)
+    const current = await fetchLoopback(pageUrl, MAX_PAGE_BYTES, connection)
     if (
+      current === 'timeout' ||
       !current?.socket ||
       current.status !== page.status ||
       current.contentType !== page.contentType
@@ -214,16 +225,15 @@ async function fetchFaviconDataUrl(
         return RETRY_ICON
       }
     }
-    const retry = AbortSignal.timeout(PROBE_TIMEOUT_MS)
-    response = await fetchIcon(current.socket, retry)
+    response = await fetchIcon(current.socket)
     // Two immediate closes despite keep-alive have the same effect as an explicit close.
-    if (!response && current.socket.destroyed && !retry.aborted) {
+    if (!response && current.socket.destroyed) {
       unverified = true
       response = await fetchIcon(null)
     }
-    if (!response) {
-      return RETRY_ICON
-    }
+  }
+  if (response === 'timeout' || (!response && page.socket)) {
+    return RETRY_ICON
   }
   if (
     !response ||

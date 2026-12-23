@@ -1,120 +1,16 @@
-import { html, Parser, type DefaultTreeAdapterMap, type Token } from 'parse5'
-import { parser as xmlParser } from 'sax'
+// Names start after whitespace so a long unquoted run cannot backtrack from every offset.
+const ATTRIBUTE = /(?:^|\s)([^\s"'<>/=]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g
 
-type HeadTags = {
-  title: string | null
-  iconHref: string | null
-  meta: Map<string, string>[]
-  closed: boolean
-}
-
-function addTag(tags: HeadTags, name: string, attrs: Map<string, string>): void {
-  if (name === 'meta') {
-    tags.meta.push(attrs)
-  } else if (attrs.get('rel')?.toLowerCase().split(/\s+/).includes('icon')) {
-    tags.iconHref ||= attrs.get('href') || null
-  }
-}
-
-function normalizedTitle(text: string): string {
-  return text.replace(/\s+/g, ' ').trim()
-}
-
-class HeadParser extends Parser<DefaultTreeAdapterMap> {
-  closed = false
-
-  override onEndTag(token: Token.TagToken): void {
-    // Stray text can already have popped the head before its closing token arrives.
-    if (
-      token.tagName === 'head' &&
-      !this.currentNotInHTML &&
-      !this.openElements.tmplCount &&
-      !this.openElements.hasInSelectScope(html.TAG_ID.SELECT)
-    ) {
-      this.closed = true
-    }
-    super.onEndTag(token)
-  }
-}
-
-export function readHeadTags(source: string, xhtml = false): HeadTags {
-  const tags: HeadTags = { title: null, iconHref: null, meta: [], closed: false }
-  if (xhtml) {
-    readXml(source, tags)
-    tags.title ||= null
-    return tags
-  }
-
-  const parser = new HeadParser()
-  // The response can be a prefix. EOF would close an open head and title for us.
-  parser.tokenizer.write(source, false)
-  tags.closed = parser.closed
-  const pending = parser.document.childNodes.toReversed()
-  while (pending.length) {
-    const node = pending.pop()
-    if (!node || !('tagName' in node)) {
-      continue
-    }
-    // HTML template contents live in a separate fragment. SVG can contain HTML descendants.
-    for (let i = node.childNodes.length - 1; i >= 0; i--) {
-      pending.push(node.childNodes[i])
-    }
-    if (node.namespaceURI !== html.NS.HTML) {
-      continue
-    }
-    if (node.tagName === 'meta' || node.tagName === 'link') {
-      addTag(tags, node.tagName, new Map(node.attrs.map(({ name, value }) => [name, value])))
-    } else if (
-      node.tagName === 'title' &&
-      tags.title === null &&
-      node !== parser.openElements.current
-    ) {
-      const text = node.childNodes.map((child) => ('value' in child ? child.value : '')).join('')
-      tags.title = normalizedTitle(text)
+/** Attributes in the text between a start tag's name and its closing bracket. */
+export function parseHtmlAttributes(attributeText: string): Map<string, string> {
+  const attributes = new Map<string, string>()
+  for (let match = ATTRIBUTE.exec(attributeText); match; match = ATTRIBUTE.exec(attributeText)) {
+    const [, name, double, single, bare] = match
+    const key = name.toLowerCase()
+    // HTML keeps the first of a repeated attribute.
+    if (!attributes.has(key)) {
+      attributes.set(key, double ?? single ?? bare ?? '')
     }
   }
-  tags.title ||= null
-  return tags
-}
-
-// XML self-closing tags and CDATA have different meanings from their HTML counterparts.
-function readXml(source: string, tags: HeadTags): void {
-  const parser = xmlParser(true, { xmlns: true })
-  const stack: string[] = []
-  let templates = 0
-  let title: string[] | undefined
-  parser.onopentag = (tag) => {
-    const name = 'uri' in tag && (!tag.uri || tag.uri === html.NS.HTML) ? tag.local : ''
-    stack.push(name)
-    if (name === 'template') {
-      templates++
-    }
-    if (!templates && 'uri' in tag) {
-      if (name === 'title' && tags.title === null) {
-        title = []
-      } else if (name === 'meta' || name === 'link') {
-        addTag(
-          tags,
-          name,
-          new Map(Object.values(tag.attributes).map((attr) => [attr.name, attr.value]))
-        )
-      }
-    }
-  }
-  parser.onclosetag = () => {
-    const name = stack.pop()
-    if (name === 'template') {
-      templates--
-    } else if (!templates && name === 'head') {
-      tags.closed = true
-    } else if (!templates && name === 'title' && title) {
-      tags.title = normalizedTitle(title.join(''))
-      title = undefined
-    }
-  }
-  parser.ontext = parser.oncdata = (text) => {
-    title?.push(text)
-  }
-  parser.onerror = () => parser.resume()
-  parser.write(source)
+  return attributes
 }

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { readHeadTags } from './html-head-tags'
+import { readHeadTags } from './head-parser'
 
 it('uses HTML numeric character-reference replacements in page titles', () => {
   expect(

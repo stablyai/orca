@@ -68,6 +68,7 @@ export type WorkspacePortPageProbeResult =
       title: string | null
       faviconDataUrl: string | null
       metadataUnavailable?: true
+      verifyListener?: true
     }
   | { kind: 'not-page' }
 

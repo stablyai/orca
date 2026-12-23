@@ -118,12 +118,14 @@ export function createHoverPreviewCache<T>({
             forget()
             // A failed image refresh can keep the last title, but cannot extend its lifetime.
             if (
-              entry.retryable &&
               cached?.retryable &&
+              !cached.expired &&
+              !entry.expired &&
               cached.settledAt !== null &&
               Date.now() - cached.settledAt < freshMs &&
               entries.get(key) === entry
             ) {
+              entry.retryable = true
               entry.settledAt = cached.settledAt
               return entry.value ?? null
             }

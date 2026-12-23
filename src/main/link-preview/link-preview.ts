@@ -7,7 +7,8 @@ import { MAX_TIMER_DELAY_MS } from '../../shared/concurrency/timer-delay'
 import { unrefTimer } from '../../shared/timers/unref-timer'
 import { readNetworkProxySettings } from '../browser/network/execution-routes/browser-network-proxy-settings-source'
 import { REMOTE_RPC_MAX_CONTENT_BYTES } from '../../shared/remote-runtime/rpc/remote-rpc-content-budget'
-import { withImageFetchSlot, withPageFetchSlot } from './link-preview-fetch-slots'
+import { withImageFetchSlot } from './link-preview-image-fetch-slots'
+import { withPageFetchSlot } from './link-preview-fetch-slots'
 import { fetchLinkPreviewResource } from './link-preview-page-fetch'
 import { PAGE_METADATA_TIMEOUT_MS } from '../network/page-metadata/page-metadata-client'
 
@@ -143,12 +144,12 @@ function evictOldest<T>(cache: Cache<T>, keep: string): void {
 }
 
 /** One load per key while it is fresh. `size` is what a loaded value holds against the byte
- *  budget, or null when it is unavailable, which is kept only briefly. */
+ *  budget. Cache unavailable (null) briefly and skip retryable results (undefined). */
 function cachedLoad<T>(
   cache: Cache<T>,
   key: string,
-  load: (skipCache: () => void) => Promise<T>,
-  size: (value: T) => number | null,
+  load: () => Promise<T>,
+  size: (value: T) => number | null | undefined,
   unavailableTtlMs = UNAVAILABLE_TTL_MS
 ): Promise<T> {
   const cached = cache.entries.get(key)
@@ -156,19 +157,15 @@ function cachedLoad<T>(
     return cached.promise
   }
   removeCacheEntry(cache, key)
-  let cacheable = true
-  const skipCache = (): void => {
-    cacheable = false
-  }
   const entry: CacheEntry<T> = {
-    promise: load(skipCache).then((value) => {
-      if (!cacheable) {
+    promise: load().then((value) => {
+      const bytes = size(value)
+      if (bytes === undefined) {
         if (cache.entries.get(key) === entry) {
           removeCacheEntry(cache, key)
         }
         return value
       }
-      const bytes = size(value)
       entry.expiresAt = Date.now() + (bytes === null ? unavailableTtlMs : PAGE_TTL_MS)
       if (cache.entries.get(key) === entry) {
         if (bytes !== null) {
@@ -201,8 +198,13 @@ export function getLinkPreview(request: LinkPreviewRequest): Promise<LinkPreview
   return cachedLoad(
     pageCache,
     key,
-    (skipCache) => loadLinkPreview(key, skipCache).catch(() => UNAVAILABLE),
-    (result) => (result.kind === 'page' ? linkPreviewSize(result.preview) : null)
+    () => loadLinkPreview(key).catch(() => UNAVAILABLE),
+    (result) => {
+      if (result.retryable) {
+        return undefined
+      }
+      return result.kind === 'page' ? linkPreviewSize(result.preview) : null
+    }
   )
 }
 
@@ -241,7 +243,7 @@ function cacheKey(raw: string): string | null {
   }
 }
 
-async function loadLinkPreview(url: string, skipCache: () => void): Promise<LinkPreviewResult> {
+async function loadLinkPreview(url: string): Promise<LinkPreviewResult> {
   // A full wave of pages can still be parsing after its network deadline.
   const budget = DEADLINE_MS + PAGE_METADATA_TIMEOUT_MS
   const load = await withPageFetchSlot(AbortSignal.timeout(budget), async () => {
@@ -260,7 +262,6 @@ async function loadLinkPreview(url: string, skipCache: () => void): Promise<Link
   })
   if (!load?.page?.metadata) {
     if (!load || load.page || load.timedOut) {
-      skipCache()
       return { kind: 'unavailable', retryable: true }
     }
     return UNAVAILABLE
@@ -276,9 +277,6 @@ async function loadLinkPreview(url: string, skipCache: () => void): Promise<Link
       : null,
     fetchFaviconDataUrl(metadata.iconHref, page.url, signal)
   ])
-  if (signal.aborted) {
-    skipCache()
-  }
   return {
     kind: 'page',
     ...(signal.aborted ? { retryable: true as const } : {}),
