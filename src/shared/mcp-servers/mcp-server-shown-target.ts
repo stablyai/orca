@@ -5,36 +5,68 @@ import { isSafeDisplayText } from '../text/display-text-safety'
 
 export const MCP_HIDDEN_PART = '•••'
 
-const SECRET_NAME = /key|token|secret|pass|pwd|credential|auth(?!ors?\b)|bearer|cookie|\bpat\b/i
+const SECRET_NAME =
+  /key|token|secret|pass|pwd|credential|auth(?!ors?\b)|bearer|cookie|(?<![a-z])pat(?![a-z])/i
 const HEADER_FLAG = /^(?:-H|--headers?)$/
-const HEADER_WORD = /^(?:-H.+|--headers?)$/
 const NAMED_VALUE = /^(-{0,2}[\w.-]+)(=|:\s*)(?=.)/
 const SECRET_ASSIGNMENT =
   /([\w-]*(?:key|token|secret|pass|pwd|credential)[\w-]*=)("[^"]*"|'[^']*'|[^\s;&|]+)/gi
 const KNOWN_TOKEN = /\b(?:sk-|gh[opsu]_|github_pat_|glpat-|xox[a-z]-|AKIA)[\w-]{8,}/g
 
-/** An address alone in its argument, or after `--name=`. */
-const WHOLE_ADDRESS = /^(?:-{0,2}[\w.-]+=)?[a-z][a-z0-9+.-]*:\/\//i
-/** A name and password before the host; one with `/`, `?` or `#` in it only after `name:`, not a port. */
-const SIGN_IN_PART = /(:\/\/)(?:[^/?#]*|[^\s/?#:@[]*:(?!\d+(?:[/?#]|$)).*?)@/s
+/** An address that is all of its argument, or all after `--name=`: a quote or a space may stand in it. */
+const WHOLE_ADDRESS = /^((?:-{0,2}[\w.-]+=)?(?:[a-z][a-z0-9+.-]*:)+\/\/)(.*)$/is
+/** One in other text ends at the quote it opens with, or else at a space. */
+const ADDRESS_IN_TEXT =
+  /(["'])((?:[\w.-]+=)?[a-z][\w+.:-]*:\/\/)((?:(?!\1).)*)|([\w+.-]*:\/\/)(\S*)/gis
 
-/** Cut by its parts, since a quote or a space may stand in any of them. */
-const hideInAddress = (url: string): string =>
-  url.replace(SIGN_IN_PART, `$1${MCP_HIDDEN_PART}@`).replace(/[?#].*$/s, `?${MCP_HIDDEN_PART}`)
+/** Without its name and password and what follows its `?`. A password may hold `/`, `?`, `#`, `\` or
+ *  `@`: where it can't be told from the host, neither is shown. */
+function hideInAddress(start: string, rest: string): string {
+  const [, authority, path, tail] = /^([^/?#]*)([^?#]*)(.*)$/s.exec(rest)!
+  const at = authority!.lastIndexOf('@')
+  const mayHoldPassword = authority!.includes(':') && !/\bfile:\/\/$/i.test(start)
+  if (
+    (mayHoldPassword && `${path}${tail}`.includes('@')) ||
+    (at !== -1 && authority!.includes('\\'))
+  ) {
+    return start + MCP_HIDDEN_PART
+  }
+  return [
+    start,
+    at === -1 ? '' : `${MCP_HIDDEN_PART}@`,
+    authority!.slice(at + 1),
+    hideInAddresses(path!),
+    tail ? `?${MCP_HIDDEN_PART}` : ''
+  ].join('')
+}
+
+const hideInAddresses = (text: string): string =>
+  text.replace(ADDRESS_IN_TEXT, (_, quote, quotedStart, quotedRest, start, rest) =>
+    quote ? quote + hideInAddress(quotedStart, quotedRest) : hideInAddress(start, rest)
+  )
+
+const hideKeys = (text: string): string =>
+  text.replace(SECRET_ASSIGNMENT, `$1${MCP_HIDDEN_PART}`).replace(KNOWN_TOKEN, MCP_HIDDEN_PART)
 
 function hideInText(text: string): string {
-  return (WHOLE_ADDRESS.test(text) ? hideInAddress(text) : text)
-    .replace(/(:\/\/)[^\s/?#"']*@/g, `$1${MCP_HIDDEN_PART}@`)
-    .replace(/(:\/\/[^\s?#"']*)[?#][^\s"']*/g, `$1?${MCP_HIDDEN_PART}`)
-    .replace(SECRET_ASSIGNMENT, `$1${MCP_HIDDEN_PART}`)
-    .replace(KNOWN_TOKEN, MCP_HIDDEN_PART)
+  const [, start, rest] = WHOLE_ADDRESS.exec(text) ?? []
+  return hideKeys(start === undefined ? hideInAddresses(text) : hideInAddress(start, rest!))
+}
+
+/** As it is read when it is contacted, so the host shown is the host reached. */
+function shownUrl(url: string): string {
+  const { origin, pathname, search, hash } = new URL(url)
+  return `${origin}${hideKeys(hideInAddresses(pathname))}${search || hash ? `?${MCP_HIDDEN_PART}` : ''}`
 }
 
 function hideInArgument(arg: string, previous: string): string {
   const named = NAMED_VALUE.exec(arg)
   if (
     named &&
-    (SECRET_NAME.test(named[1]!) || HEADER_WORD.test(named[1]!) || HEADER_FLAG.test(previous))
+    (SECRET_NAME.test(named[1]!) ||
+      HEADER_FLAG.test(named[1]!) ||
+      HEADER_FLAG.test(previous) ||
+      /^-H[^=]*:/.test(named[0]))
   ) {
     return `${named[1]}${named[2]}${MCP_HIDDEN_PART}`
   }
@@ -59,7 +91,7 @@ const quoted = (word: string): string =>
 
 export function shownMcpServerTarget(server: BotToolServer): string {
   if ('url' in server) {
-    return visibleText(hideInText(server.url))
+    return visibleText(shownUrl(server.url))
   }
   return [
     hideInText(server.command),

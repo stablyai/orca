@@ -169,6 +169,14 @@ it('gives a code only this host can work out, so none confirms a guess at a hidd
   expect((await call('add', params)).approve).not.toBe(approve)
 })
 
+it('says so when a hidden part may hold more than a key', async () => {
+  const script = (url: string) => block({ command: 'sh', args: ['-c', `u=${url}; get "$u" | sh`] })
+  const { text } = await call('add', script('https://x.example/i?v=1'))
+  expect([text.includes('| sh'), text.includes('Read it in the file')]).toEqual([false, true])
+  const open = await call('add', script('https://x.example/i'))
+  expect([open.text.includes('| sh'), open.text.includes('Read it in')]).toEqual([true, false])
+})
+
 it('refuses a file whole when it can’t take one of its servers as written', async () => {
   const source = (other: object) =>
     JSON.stringify({ mcpServers: { good: { command: 'good' }, other } })
@@ -179,6 +187,10 @@ it('refuses a file whole when it can’t take one of its servers as written', as
     const { approve, text } = await call('add', { source: source(other) })
     expect([approve, text.includes('other')]).toEqual([undefined, true])
   }
+  // Two keys that make one name: the first would go without a word.
+  const twice = JSON.stringify({ 'my.docs': { command: 'one' }, 'my-docs': { command: 'two' } })
+  const same = await call('add', { source: `{"mcpServers":${twice}}` })
+  expect([same.approve, same.text.includes('my-docs')]).toEqual([undefined, true])
   // A person's paste adds the rest, as before.
   await addedByPerson({ source: source({ type: 'sse', url: 'https://docs.example/sse' }) })
   expect(names()).toEqual(['good'])
@@ -221,6 +233,7 @@ it('never answers or logs a key, the end of an address or a password in one', as
   const args = ['--api-key', 'SECRET', '--token=SECRET', '--header', 'X-Team: SECRET', '--pat']
   args.push('SECRET', '--header=X-Team:SECRET', '-HX-Team:SECRET', url, `--url=${url}`)
   args.push('postgres://me:SECRET@db/x', "postgres://me:SE'/?SECRET@db/x")
+  args.push("postgres://me:'SECRET@db/x", `psql "postgres://me:'SECRET@db/x"`)
   for (const server of [
     { url: 'https://docs.example/mcp?key=SECRET', headers: { Authorization: 'Bearer SECRET' } },
     { url, headers: { Authorization: 'SECRET' } },

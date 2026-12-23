@@ -41,7 +41,7 @@ export function addForCommandLine(
   // Settings lists what it found before it adds; here nobody would notice one missing.
   if (leftOut.length > 0) {
     throw new Error(
-      `Nothing was changed: Orca can’t add ${leftOut.join(', ')} as written. It takes no SSE server, own OAuth client, tool filter, working folder or \${VAR}, and none marked disabled. Take it out and run the command again.`
+      `Nothing was changed: Orca can’t add ${leftOut.join(', ')} as written. It takes no SSE server, own OAuth client, tool filter, working folder or \${VAR}, none marked disabled and no two of one name. Take it out and run the command again.`
     )
   }
   if ('source' in params && params.name !== undefined && given.length > 1) {

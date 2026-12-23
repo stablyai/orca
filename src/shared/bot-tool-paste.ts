@@ -294,12 +294,8 @@ export function parseMcpServersPaste(
       .filter((line) => line !== '' && !line.startsWith('#'))
       .map((line) => readPastedServer(line, platform, t))
   }
-  const chosen = new Map<string, BotToolServer>()
-  for (const { server, namedByPaste } of servers) {
-    if (namedByPaste) {
-      chosen.set(server.name, server)
-    }
-  }
+  const named = servers.filter(({ namedByPaste }) => namedByPaste)
+  const chosen = new Map(named.map(({ server }) => [server.name, server]))
   const taken = new Set(chosen.keys())
   const seen = new Set([...chosen.values()].map((server) => agentMcpServerMergeKey('', server)))
   const kept: BotToolServer[] = []
@@ -307,6 +303,8 @@ export function parseMcpServersPaste(
     if (namedByPaste) {
       if (chosen.get(server.name) === server) {
         kept.push(server)
+      } else {
+        onLeftOut(server.name)
       }
       continue
     }

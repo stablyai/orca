@@ -50,12 +50,17 @@ A code works only on the host that gave it. A script makes both calls once for e
 
 ```bash
 for host in laptop build-box; do
-  code=$(orca mcp add --file server.json --environment "$host" --json | jq -r '.error.data.approvalFingerprint // empty')
-  [ -n "$code" ] && orca mcp add --file server.json --environment "$host" --approve "$code"
+  answer=$(orca mcp add --file server.json --environment "$host" --json)
+  code=$(jq -r '.error.data.approvalFingerprint // empty' <<< "$answer")
+  if [ -n "$code" ]; then
+    orca mcp add --file server.json --environment "$host" --approve "$code"
+  else
+    echo "$host: $answer"
+  fi
 done
 ```
 
-Keys come only from a file or standard input: `orca mcp add --file server.json`, or `--file -`, with an `mcpServers` block. The commands never print their values. To edit a server or sign in to it, use Settings.
+Keys come only from a file or standard input: `orca mcp add --file server.json`, or `--file -`, with an `mcpServers` block. The commands never print their values: `•••` stands for what may hold one, and in an argument that can be more than the key. To edit a server or sign in to it, use Settings.
 
 ## Sign in once
 

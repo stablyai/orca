@@ -166,6 +166,11 @@ export async function addMcpServersFromCli(
     ),
     `Projects: ${projectsLine({ later, on, off }, call.projectName)}`,
     `Agents: all${agentsOff.length > 0 ? ` except ${listed(agentsOff)}` : ''}`,
+    ...(servers.some(({ target }) => target.includes(MCP_HIDDEN_PART))
+      ? [
+          `${MCP_HIDDEN_PART} hides what may hold a key, and in an argument that can be more than the key. Read it in the file.`
+        ]
+      : []),
     'Later sessions of these agents in these projects start or contact it; running chats get it on their next turn.',
     `The code covers all of this and what ${MCP_HIDDEN_PART} hides, but not the values of named keys. It stops mistakes and is no lock.`
   ])
