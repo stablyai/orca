@@ -1,8 +1,10 @@
 import type { GhAccountBinding } from '../../../shared/github/accounts/account-binding'
 import { ipcRenderer } from 'electron'
+import { subscribeToIpc } from '../subscribe-to-ipc'
 import type { GitHubCommentResult } from '../../../shared/github/comments/comment-types'
 import type { GitHubAssignableUser } from '../../../shared/github/pull-requests/pull-request-types'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../shared/github/repositories/repository-identity'
+import type { GitHubLabelListItem } from '../../../shared/github/work-items/label-colors'
 import type { GetRateLimitResult } from '../../../shared/github/api/rate-limit-types'
 import type {
   GhAccountBindingInventory,
@@ -137,13 +139,16 @@ export const ghMutationsAndProjectsApi = {
     repoPath: string
     repoId?: string | null
     sourceContext?: TaskSourceContext | null
-  }): Promise<string[]> => ipcRenderer.invoke('gh:listLabels', args),
+    includeColors?: boolean
+    wakeWslDistro?: boolean
+  }): Promise<GitHubLabelListItem[]> => ipcRenderer.invoke('gh:listLabels', args),
   listAssignableUsers: (args: {
     ownerRepo?: GitHubOwnerRepo
     expectedGhAccount?: GhAccountBinding | null
     repoPath: string
     repoId?: string | null
     sourceContext?: TaskSourceContext | null
+    wakeWslDistro?: boolean
   }): Promise<GitHubAssignableUser[]> => ipcRenderer.invoke('gh:listAssignableUsers', args),
   onWorkItemMutated: (
     callback: (payload: {
@@ -157,8 +162,7 @@ export const ghMutationsAndProjectsApi = {
       _event: Electron.IpcRendererEvent,
       payload: { repoPath: string; repoId?: string; type: 'issue' | 'pr'; number: number }
     ): void => callback(payload)
-    ipcRenderer.on('gh:workItemMutated', listener)
-    return () => ipcRenderer.removeListener('gh:workItemMutated', listener)
+    return subscribeToIpc('gh:workItemMutated', listener)
   },
   checkOrcaStarred: (): Promise<boolean | null> => ipcRenderer.invoke('gh:checkOrcaStarred'),
   starOrca: (source: AppStarSource): Promise<boolean> => ipcRenderer.invoke('gh:starOrca', source),

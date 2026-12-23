@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useReducer, useRef } from 'react'
 import type React from 'react'
+import { flushSync } from 'react-dom'
 import {
   measureElement as measureVirtualElementSize,
   useVirtualizer
@@ -55,6 +56,8 @@ export function useWorktreeListVirtualizer(args: {
     groupPush: null
   })
   const stickyRangeStartIndexRef = useRef(0)
+  const pendingCardResize = useRef(false)
+  const [, commitRowPositions] = useReducer((revision: number) => revision + 1, 0)
 
   const getVirtualItemKey = useCallback(
     (index: number) => {
@@ -91,6 +94,10 @@ export function useWorktreeListVirtualizer(args: {
       entry: ResizeObserverEntry | undefined,
       instance: Parameters<typeof measureVirtualElementSize<HTMLDivElement>>[2]
     ) => {
+      // A sync scroll correction can mount refs before TanStack delivers the outer resize notification.
+      if (!entry) {
+        pendingCardResize.current = false
+      }
       if (!isCurrentVirtualRowElement(element)) {
         const index = getVirtualRowIndex(element)
         const measured = instance.getVirtualItems().find((item) => item.index === index)
@@ -122,7 +129,12 @@ export function useWorktreeListVirtualizer(args: {
         const box = entry?.borderBoxSize?.[0]
         // Why: Math.round in TanStack's default measureElement rounds fractional card heights down, overlapping rows.
         if (box) {
-          return Math.ceil(box.blockSize)
+          const height = Math.ceil(box.blockSize)
+          const previous = instance.itemSizeCache.get(getRenderRowKey(row))
+          if (previous !== undefined && previous !== height) {
+            pendingCardResize.current = true
+          }
+          return height
         }
         return measureVirtualElementSize(element, entry, instance)
       }
@@ -156,6 +168,15 @@ export function useWorktreeListVirtualizer(args: {
       )
     },
     measureElement: measureCurrentVirtualRowElement,
+    onChange: (_, sync) => {
+      if (pendingCardResize.current) {
+        pendingCardResize.current = false
+        // TanStack already flushes scroll corrections. In-view resizes also need offsets before paint.
+        if (!sync) {
+          flushSync(commitRowPositions)
+        }
+      }
+    },
     // Why: TanStack memoizes rangeExtractor by identity; header indexes must be deps or sticky slots go stale.
     rangeExtractor: useCallback(
       (range: Range) => {
