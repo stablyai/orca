@@ -130,22 +130,26 @@ export function isInterceptRecovery(args: readonly string[]): Promise<boolean> {
 }
 
 // A lost reply can hide a successful unroute. Keep the saved patterns for replay.
-export async function forgetUnconfirmedUnroutes(
+export async function forgetLostUnroutes(
   args: readonly string[],
-  active: Set<string>
+  active: Set<string>,
+  raw?: Set<string>
 ): Promise<void> {
-  if (!active.size) {
+  if (!active.size && !raw?.size) {
     return
   }
-  await visitSteps(args, ([verb, action, pattern]) => {
+  await visitSteps(args, ([verb, action, operand]) => {
     if (verb === 'network' && action === 'unroute') {
+      const pattern = operand?.toWellFormed()
       if (pattern === undefined) {
         active.clear()
+        raw?.clear()
       } else {
-        active.delete(pattern.toWellFormed())
+        active.delete(pattern)
+        raw?.delete(pattern)
       }
     }
-    return active.size > 0
+    return !!(active.size || raw?.size)
   })
 }
 
@@ -197,26 +201,20 @@ export async function updateRoutesFromExec(
         continue
       }
       const pattern = operand?.toWellFormed()
-      if (removed.has(pattern)) {
+      if (removed.has(pattern) || (uncertain && reinstalled.has(pattern))) {
         continue
       }
       if (uncertain) {
         if (action === 'route') {
-          if (
-            pattern &&
-            (enabled.has(pattern) || pending?.has(pattern)) &&
-            !reinstalled.has(pattern)
-          ) {
+          if (pattern && (enabled.has(pattern) || pending?.has(pattern))) {
             uncertainRoutes.add(pattern)
           }
-        } else {
-          if (pattern === undefined) {
-            unconfirmedAll = true
-            active.clear()
-          } else if (enabled.has(pattern) && !reinstalled.has(pattern)) {
-            unconfirmed.add(pattern)
-            active.delete(pattern)
-          }
+        } else if (pattern === undefined) {
+          unconfirmedAll = true
+          active.clear()
+        } else if (enabled.has(pattern)) {
+          unconfirmed.add(pattern)
+          active.delete(pattern)
         }
         continue
       }

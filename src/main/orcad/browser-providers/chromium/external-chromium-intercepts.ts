@@ -3,7 +3,7 @@ import { unconfirmedAgentBrowserReply } from '../../../browser/agent-browser/pro
 import { recordRawRoutes } from '../../../browser/agent-browser/protocol/agent-browser-raw-routes'
 import {
   interceptPatterns,
-  forgetUnconfirmedUnroutes,
+  forgetLostUnroutes,
   applyInterceptPatterns as apply
 } from '../../../browser/agent-browser/protocol/agent-browser-intercept'
 import { agentBrowserError } from './external-chromium-browser-session'
@@ -86,7 +86,7 @@ export class ExternalChromiumIntercepts {
 
   async onFailure(command: readonly string[], error: unknown): Promise<void> {
     if (unconfirmedAgentBrowserReply(error)) {
-      await forgetUnconfirmedUnroutes(command, this.installed)
+      await forgetLostUnroutes(command, this.installed)
     }
   }
 

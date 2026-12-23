@@ -1,6 +1,6 @@
-import { recordRawRoutes } from '../protocol/agent-browser-raw-routes'
 import { execFile } from 'node:child_process'
-import { forgetUnconfirmedUnroutes, isInterceptRecovery } from '../protocol/agent-browser-intercept'
+import { recordRawRoutes } from '../protocol/agent-browser-raw-routes'
+import { forgetLostUnroutes, isInterceptRecovery } from '../protocol/agent-browser-intercept'
 import type { WebContents } from 'electron'
 import { BrowserError } from '../../browser-error'
 import { assertTeamAllowsBrowserUse } from '../../browser-team-policy'
@@ -19,6 +19,7 @@ import { translateResult } from '../protocol/agent-browser-bridge-result'
 import {
   AGENT_BROWSER_BATCH_ARGS,
   agentBrowserBatchInput,
+  unconfirmedAgentBrowserReply,
   agentBrowserResultMintsRefs
 } from '../protocol/agent-browser-batch-command'
 import { AgentBrowserBridgeTabs } from '../session-routing/agent-browser-bridge-tabs'
@@ -140,7 +141,9 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
       )
       translated = translateResult(stdout, execOptions)
     } catch (error) {
-      await forgetUnconfirmedUnroutes(commandArgs, session.activeInterceptPatterns)
+      if (execOptions?.signal?.aborted || unconfirmedAgentBrowserReply(error)) {
+        await forgetLostUnroutes(commandArgs, session.activeInterceptPatterns, session.rawRoutes)
+      }
       if (await unconfirmedOfflineWrite(commandArgs, error)) {
         session.offline = 'unknown'
       }
