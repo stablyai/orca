@@ -305,6 +305,46 @@ describe('orchestration.send --interrupt (chat workers)', () => {
     expect(rig.cancelTurn).not.toHaveBeenCalled()
   })
 
+  it('preserves a nested coordinator turn when mail is redirected from its worker Dispatch', async () => {
+    rig = await createQueuedMessageTestRig()
+    setStructuredAgentSessionHost(rig.host)
+    const { db, runtime, ctx } = harness.setup()
+    const notify = vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
+    const task = db.createTask({ spec: 'Review the change' })
+    const dispatch = createRootDispatch(db, task.id, CHAT_ASSIGNEE)
+    const run = db.createRun({
+      objective: 'Coordinate the review',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null,
+      coordinatorOrcaSessionId: parseOrcaSessionAddress(CHAT_ASSIGNEE)
+    })
+    const working = await rig.workingSend()
+    await rig.settleAccepted(working, 'working')
+    await providerTurn(rig, working, 'running')
+    await eventually(() =>
+      expect(rig!.host.readStatusSummary(HOST_TEST_SESSION)?.status).toBe('working')
+    )
+
+    await expect(
+      harness.call(
+        'orchestration.send',
+        {
+          from: 'term_coord',
+          to: `dispatch:${dispatch.id}`,
+          subject: 'Review update',
+          body: 'The draft is ready.',
+          interrupt: true
+        },
+        ctx
+      )
+    ).resolves.toMatchObject({
+      message: { to_handle: `run:${run.id}` },
+      interrupt: 'not available for this agent (delivered as normal mail)'
+    })
+    expect(notify).toHaveBeenCalledWith(`run:${run.id}`, 'status')
+    expect(rig.host.readStatusSummary(HOST_TEST_SESSION)?.status).toBe('working')
+  })
+
   it('does not cold-open an unopened chat worker', async () => {
     rig = await createQueuedMessageTestRig()
     await rig.host.close(HOST_TEST_SESSION, 'evict')

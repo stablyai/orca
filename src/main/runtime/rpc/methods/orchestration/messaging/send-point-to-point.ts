@@ -228,7 +228,7 @@ export function sendPointToPointMessage(args: {
     // The Stop binds to the Dispatch the sender named; routing may have moved the mail elsewhere.
     const interrupt = interruptWorkerTurnAndNudge(
       db,
-      to,
+      { addressed: params.to ?? to, mailbox: to },
       committed.nudge,
       (nudge) =>
         runtime.interruptTerminalWorkerAndNudge(

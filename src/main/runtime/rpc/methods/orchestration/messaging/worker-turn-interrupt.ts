@@ -76,14 +76,18 @@ export function sendWorkerControlMail(
  */
 export function interruptWorkerTurnAndNudge(
   db: OrchestrationDb,
-  to: string,
+  { addressed, mailbox }: { addressed: string; mailbox: string },
   nudge: () => void,
   interruptTerminal: (nudge: () => void) => SendInterruptStatus,
   messageId?: string
 ): SendInterruptStatus {
-  const custody = structuredMailboxCustody(to, db)
+  const custody = structuredMailboxCustody(mailbox, db)
   if (typeof custody !== 'object') {
     return interruptTerminal(nudge)
+  }
+  if (custody.dispatchId === null || addressed !== `dispatch:${custody.dispatchId}`) {
+    nudge()
+    return INTERRUPT_UNAVAILABLE
   }
   const host = getStructuredAgentSessionHost()
   const sessionId = custody.sessionId
