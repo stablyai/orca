@@ -13,8 +13,6 @@ import { createTerminalShutdownGuardController } from './terminal-shutdown-guard
 import { commitTerminalShutdownState } from './terminal-shutdown-state'
 import { recordPaneSleepThroughLayoutOwner } from './terminal-sleep-layout-owner'
 
-export const TERMINAL_STOP_TIMEOUT_MS = 15_000
-
 type ExactTerminalStopResult = {
   stoppedPtyIds?: string[]
   livePtyIds?: string[]
@@ -115,7 +113,7 @@ export function createTerminalShutdownActions(
                 { kind: 'environment', environmentId: runtimeEnvironmentId },
                 'terminal.stop',
                 { worktree: toRuntimeWorktreeSelector(worktreeId) },
-                { timeoutMs: TERMINAL_STOP_TIMEOUT_MS }
+                { timeoutMs: 15_000 }
               )
             }
             // Renderer teardown waits for the owner RPC so failures leave bindings retryable.
@@ -151,7 +149,7 @@ export function createTerminalShutdownActions(
               expectedPtyIds: expectedRuntimePtyIds,
               keepHistory: keepIdentifiers
             },
-            { timeoutMs: TERMINAL_STOP_TIMEOUT_MS }
+            { timeoutMs: 15_000 }
           )
         } catch (error) {
           guards.rollbackShutdown()

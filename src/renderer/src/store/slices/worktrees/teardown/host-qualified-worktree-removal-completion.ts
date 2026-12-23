@@ -3,12 +3,13 @@ import {
   getRuntimeEnvironmentRevision,
   resolveContinuedRuntimeEnvironmentRevision
 } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import { runtimeEnvironmentPairingId } from '@/runtime/hosts/teammate-views/teammate-view-environment'
 import { captureRuntimeTargetPairing } from '@/runtime/rpc/environment-revisions/runtime-target-pairing'
 import { runtimeEnvironmentCapabilityProof } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { WORKTREE_REMOVE_HOST_QUALIFIED_RUNTIME_CAPABILITY } from '../../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
 import type { RemoveWorktreeResult } from '../../../../../../shared/worktree/create-types'
-import type { WorktreeSlice } from '../worktree-slice-contract'
+import type { RendererRemoveWorktreeResult } from './renderer-remove-worktree-result'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
@@ -23,12 +24,12 @@ import {
 } from '@/runtime/ephemeral-vm/ephemeral-vm-runtime-cleanup'
 import { purgeOrphanedRuntimeSshProjects } from './orphaned-runtime-ssh-project-purge'
 import { completePreservedBranchCleanup } from './complete-preserved-branch-cleanup'
-import { preservedBranchCleanupKey } from '../../../../../../shared/git/branches/preserved-branch-cleanup'
-import { preservedBranchRuntimeTargetByCleanupKey } from './preserved-branch-cleanup-target'
+import { rememberPreservedBranchCleanup } from './preserved-branch-cleanup-target'
+import { selectWorktreesByRepo } from '../../../workspaces/catalog/workspace-record-fields'
+import { getIndexedWorktreesById } from '../listing/worktree-catalog-index'
 import { worktreeHostMatchOptions, worktreeMatchesHost } from '../listing/worktree-host-ownership'
 
 type PreservedBranchWorktree = Pick<Worktree, 'displayName' | 'isMainWorktree'> | undefined
-type RemoveWorktreeSliceResult = Awaited<ReturnType<WorktreeSlice['removeWorktree']>>
 
 export function remoteHostCollisionError(): Error {
   return new Error(
@@ -42,25 +43,36 @@ export function remoteHostCollisionError(): Error {
 export async function capturePairedRemoval(
   target: Extract<RuntimeClientTarget, { kind: 'environment' }>,
   hostId: ExecutionHostId | null,
-  worktreeId: string
+  worktreeId: string,
+  hasTwin: boolean
 ) {
-  const id = target.environmentId
+  const id = runtimeEnvironmentPairingId(target.environmentId)
+  const pairingRevision = id && getRuntimeEnvironmentRevision(id)
+  if (!id || typeof pairingRevision !== 'number') {
+    if (hasTwin) {
+      throw remoteHostCollisionError()
+    }
+    return undefined
+  }
   const registration = getRuntimeEnvironmentRegistration(id)
-  const proof = await runtimeEnvironmentCapabilityProof(
-    id,
-    WORKTREE_REMOVE_HOST_QUALIFIED_RUNTIME_CAPABILITY,
-    undefined,
-    { wake: true }
-  )
-  const { pairingRevision } = proof
-  if (
-    !hostId ||
-    !proof.supported ||
-    pairingRevision === undefined ||
-    typeof proof.runtimeId !== 'string' ||
-    !proof.runtimeId.trim()
-  ) {
-    throw remoteHostCollisionError()
+  let runtimeId: string | undefined
+  if (hasTwin) {
+    const proof = await runtimeEnvironmentCapabilityProof(
+      target.environmentId,
+      WORKTREE_REMOVE_HOST_QUALIFIED_RUNTIME_CAPABILITY,
+      undefined,
+      { wake: true }
+    )
+    if (
+      !hostId ||
+      !proof.supported ||
+      proof.pairingRevision !== pairingRevision ||
+      typeof proof.runtimeId !== 'string' ||
+      !proof.runtimeId.trim()
+    ) {
+      throw remoteHostCollisionError()
+    }
+    runtimeId = proof.runtimeId
   }
   const revision = () =>
     resolveContinuedRuntimeEnvironmentRevision(id, pairingRevision) ?? pairingRevision
@@ -69,7 +81,8 @@ export async function capturePairedRemoval(
     (revision() !== pairingRevision || getRuntimeEnvironmentRegistration(id) === registration)
   const owners = await captureWorkspaceVmOwners(worktreeId)
   return {
-    proof: { runtimeId: proof.runtimeId, revision, samePairing },
+    revision,
+    proof: runtimeId ? { runtimeId, revision, samePairing } : undefined,
     samePairing,
     canPruneScan: () => getRuntimeEnvironmentRevision(id) === undefined || samePairing(),
     vmCleanup: {
@@ -82,51 +95,52 @@ export async function capturePairedRemoval(
 }
 
 /** The row on the confirmed host only — a same-id row elsewhere must not stand in for it. */
-export function findWorktreeOnConfirmedHost(
+export function captureRemovalCheckout(
   get: WorktreeSliceGet,
   worktreeId: string,
   requiredExecutionHostId: ExecutionHostId | null
-): PreservedBranchWorktree {
-  const repoId = getRepoIdFromWorktreeId(worktreeId)
-  return get()
-    .allWorktrees()
-    .find(
-      (entry) =>
-        entry.id === worktreeId &&
-        (!requiredExecutionHostId ||
-          worktreeMatchesHost(
-            entry,
-            requiredExecutionHostId,
-            worktreeHostMatchOptions(get(), repoId, requiredExecutionHostId)
-          ))
+) {
+  const currentRow = () => {
+    const state = get()
+    const rows = getIndexedWorktreesById(selectWorktreesByRepo(state), worktreeId)
+    if (!requiredExecutionHostId) {
+      return rows.length === 1 ? rows[0] : undefined
+    }
+    const options = worktreeHostMatchOptions(
+      state,
+      getRepoIdFromWorktreeId(worktreeId),
+      requiredExecutionHostId
     )
+    return rows.find((entry) => worktreeMatchesHost(entry, requiredExecutionHostId, options))
+  }
+  const worktreeBeforeRemoval = currentRow()
+  const instanceId =
+    worktreeBeforeRemoval?.instanceId ?? worktreeBeforeRemoval?.identity?.instanceId
+  // A new checkout can take this host and path during any teardown wait.
+  let replaced = false
+  const checkoutReplaced = () => {
+    if (replaced || !instanceId) {
+      return replaced
+    }
+    const row = currentRow()
+    const current = row?.instanceId ?? row?.identity?.instanceId
+    replaced = Boolean(current && current !== instanceId)
+    return replaced
+  }
+  return { worktreeBeforeRemoval, checkoutReplaced }
 }
 
-/** Prune only confirmed host row when a twin survives, retaining its branch follow-up. Still destroy the deleted workspace’s unshared VM or billing continues; no terminal teardown here races relay disposal. */
+// The old VM still needs cleanup when a new pairing owns the same workspace ID.
 export async function completeSameIdHostScopedRemoval(args: {
   set: WorktreeSliceSet
   get: WorktreeSliceGet
   worktreeId: string
   requiredExecutionHostId: ExecutionHostId
   removalResult: RemoveWorktreeResult | undefined
-  removalRoute: WorktreeOperationRoute | null
-  target: RuntimeClientTarget
-  worktreeBeforeRemoval: PreservedBranchWorktree
-  suppressPreservedBranchToast: boolean
   paired?: PairedWorkspaceVmCleanup
   samePairing: () => boolean
-}): Promise<Awaited<RemoveWorktreeSliceResult>> {
-  const {
-    set,
-    get,
-    worktreeId,
-    requiredExecutionHostId,
-    removalResult,
-    removalRoute,
-    target,
-    worktreeBeforeRemoval,
-    suppressPreservedBranchToast
-  } = args
+}): Promise<void> {
+  const { set, get, worktreeId, requiredExecutionHostId, removalResult } = args
   // Why first: a listing scanned before this removal must not restore the dropped host row.
   const catalogVersion = removalResult?.catalogVersion
   if (catalogVersion && args.samePairing()) {
@@ -144,49 +158,53 @@ export async function completeSameIdHostScopedRemoval(args: {
     hostScopedWorkspaces: [{ workspaceId: worktreeId, executionHostId: requiredExecutionHostId }]
   })
   await purgeOrphanedRuntimeSshProjects(get, runtimeCleanup.destroyedSshTargetIds)
-  // No force-delete action can safely target a different pairing.
-  const preservedBranch =
-    args.samePairing() || !removalResult?.preservedBranch
-      ? removalResult?.preservedBranch
-      : { ...removalResult.preservedBranch, head: undefined }
-  if (!preservedBranch) {
-    return { ok: true as const }
+}
+
+// Report the previous checkout's branch, but never offer a deletion against a successor.
+export async function completeRemovalBranch(args: {
+  get: WorktreeSliceGet
+  worktreeId: string
+  hostId: ExecutionHostId | undefined
+  removalResult: RemoveWorktreeResult
+  removalRoute: WorktreeOperationRoute | null
+  target: RuntimeClientTarget
+  worktreeBeforeRemoval: PreservedBranchWorktree
+  suppressPreservedBranchToast: boolean
+  canDelete: () => boolean
+}): Promise<RendererRemoveWorktreeResult['preservedBranch']> {
+  const { get, worktreeId, hostId, removalRoute, target, worktreeBeforeRemoval, removalResult } =
+    args
+  if (!removalResult?.preservedBranch) {
+    return undefined
   }
-  const runtimeEnvironment = removalRoute?.runtimeEnvironmentId
-    ? { runtimeEnvironmentId: removalRoute.runtimeEnvironmentId }
-    : {}
-  const cleanup = {
-    worktreeId,
-    branchName: preservedBranch.branchName,
-    expectedHead: preservedBranch.head,
-    hostId: requiredExecutionHostId,
-    ...runtimeEnvironment
+  const canDelete = args.canDelete()
+  const preservedBranch = canDelete
+    ? removalResult.preservedBranch
+    : { ...removalResult.preservedBranch, head: undefined }
+  const release = canDelete
+    ? rememberPreservedBranchCleanup(worktreeId, preservedBranch, hostId, removalRoute, target)
+    : undefined
+  const branchCleanupOptions = {
+    ...(hostId ? { hostId } : {}),
+    ...(removalRoute?.runtimeEnvironmentId
+      ? { runtimeEnvironmentId: removalRoute.runtimeEnvironmentId }
+      : {})
   }
-  if (preservedBranch.head) {
-    preservedBranchRuntimeTargetByCleanupKey.set(preservedBranchCleanupKey(cleanup), {
-      cleanup,
-      target
-    })
-  }
-  const branchCleanupOptions = { hostId: requiredExecutionHostId, ...runtimeEnvironment }
-  const autoDeletedBranch = await completePreservedBranchCleanup({
+  const autoDeleted = await completePreservedBranchCleanup({
     get,
     worktreeId,
     removalResult: { ...removalResult, preservedBranch },
     worktreeBeforeRemoval,
     branchCleanupOptions,
-    suppressToast: suppressPreservedBranchToast
+    suppressToast: args.suppressPreservedBranchToast,
+    canDelete: args.canDelete
   })
-  return {
-    ok: true as const,
-    ...(!autoDeletedBranch
-      ? {
-          preservedBranch: {
-            ...preservedBranch,
-            hostId: requiredExecutionHostId,
-            ...runtimeEnvironment
-          }
-        }
-      : {})
+  if (autoDeleted) {
+    return undefined
   }
+  if (!args.canDelete()) {
+    release?.()
+    return { ...preservedBranch, ...branchCleanupOptions, head: undefined }
+  }
+  return { ...preservedBranch, ...branchCleanupOptions }
 }

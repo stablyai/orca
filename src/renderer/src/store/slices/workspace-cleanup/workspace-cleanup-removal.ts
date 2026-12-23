@@ -172,21 +172,21 @@ export async function removeWorkspaceCleanupCandidates(
         ...(candidate.git.missingCheckout ? { requireMissingCheckout: true } : {})
       }
     )
+    if (result.ok && result.preservedBranch) {
+      preservedBranches.push({
+        worktreeId: candidate.worktreeId,
+        branchName: result.preservedBranch.branchName,
+        expectedHead: result.preservedBranch.head,
+        ...(result.preservedBranch.hostId ? { hostId: result.preservedBranch.hostId } : {}),
+        ...(result.preservedBranch.runtimeEnvironmentId
+          ? { runtimeEnvironmentId: result.preservedBranch.runtimeEnvironmentId }
+          : {})
+      })
+    }
     if (result.ok && !result.replacementCheckoutAtPath) {
       removedIds.push(candidate.worktreeId)
       removed.set(getWorkspaceCleanupCandidateIdentity(candidate), result.canPruneScan)
       hasRemovalGuards ||= result.canPruneScan !== undefined
-      if (result.preservedBranch) {
-        preservedBranches.push({
-          worktreeId: candidate.worktreeId,
-          branchName: result.preservedBranch.branchName,
-          expectedHead: result.preservedBranch.head,
-          ...(result.preservedBranch.hostId ? { hostId: result.preservedBranch.hostId } : {}),
-          ...(result.preservedBranch.runtimeEnvironmentId
-            ? { runtimeEnvironmentId: result.preservedBranch.runtimeEnvironmentId }
-            : {})
-        })
-      }
     } else if (
       result.ok &&
       result.replacementCheckoutAtPath &&

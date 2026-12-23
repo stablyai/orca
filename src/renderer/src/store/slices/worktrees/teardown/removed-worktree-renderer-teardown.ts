@@ -1,11 +1,6 @@
 import { collectPtyIdsForTab } from '../../../terminals/retirement/terminal-tab-retirement'
 import { retireRemovedWorktreeTerminalNotices } from '../../../terminals/retirement/terminal-notice-removal'
-import { TERMINAL_STOP_TIMEOUT_MS } from '../../../terminals/sleep/terminal-shutdown'
-import { isManagedBrowserProfileOf } from '../../../../../../shared/browser/profiles/browser-profile-scope'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
 import type { WorktreeCatalogVersion } from '../../../../../../shared/worktree/catalog/catalog-version'
 import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
@@ -20,7 +15,6 @@ import { forgetNativeChatCliForkOriginsForWorktree } from '@/lib/agent-session/r
 import { requestVirtualizedScrollAnchorRecord } from '@/lib/list-interaction/virtualized-scrolling/requestVirtualizedScrollAnchorRecord'
 import { disposeRemovedWorktreeParkedTerminalWatchers } from '../../../../components/terminal-pane/parking/output-watchers/terminal-parked-watcher-registry'
 import { detachedHeadAutoDerivedDisplayNames } from '../metadata/detached-head-display-name'
-import { resolveSameIdSurvivingHostId } from './host-qualified-worktree-row-removal'
 import { applyRemoveWorktreeSuccessState } from './remove-worktree-store-cleanup'
 import { purgeOrphanedRuntimeSshProjects } from './orphaned-runtime-ssh-project-purge'
 import { deleteWorkspaceChatDrafts } from './removed-worktree-chat-drafts'
@@ -40,28 +34,31 @@ export async function tearDownRemovedWorktreeRendererState(args: {
   requiredExecutionHostId: ExecutionHostId | null
   beforeRemoval: WorktreeStateBeforeRemoval
   preserveTwin: () => boolean
-  ignoreScan: boolean
+  checkoutReplaced: () => boolean
+  canFinish: () => boolean
   paired?: PairedWorkspaceVmCleanup
   /** The catalog the host's removal produced, when the host stamps it. */
   catalogVersion?: WorktreeCatalogVersion
   confirmedDiscards?: ConfirmedUnsavedDiscards
 }): Promise<void> {
   const { set, get, worktreeId, hostId, requiredExecutionHostId, beforeRemoval } = args
-  const cleanupVm = () =>
-    cleanupEphemeralVmRuntimesForDeleted(
-      requiredExecutionHostId
-        ? {
-            paired: args.paired,
-            hostScopedWorkspaces: [
-              { workspaceId: worktreeId, executionHostId: requiredExecutionHostId }
-            ]
-          }
-        : { workspaceIds: [worktreeId] }
-    )
-  const current = () => args.paired?.pairingRevision() !== null
+  const cleanupVm = (scope = requiredExecutionHostId) =>
+    cleanupEphemeralVmRuntimesForDeleted({
+      paired: args.paired,
+      ...(scope
+        ? { hostScopedWorkspaces: [{ workspaceId: worktreeId, executionHostId: scope }] }
+        : { workspaceIds: [worktreeId] })
+    })
+  const current = () => args.paired?.pairingRevision() !== null && !args.checkoutReplaced()
   const canClearWorkspace = () => current() && !args.preserveTwin()
-  const finishDetached = async () =>
-    purgeOrphanedRuntimeSshProjects(get, (await cleanupVm()).destroyedSshTargetIds)
+  const finishDetached = async () => {
+    if (!args.checkoutReplaced()) {
+      await purgeOrphanedRuntimeSshProjects(
+        get,
+        (await cleanupVm(requiredExecutionHostId ?? hostId)).destroyedSshTargetIds
+      )
+    }
+  }
   if (!current()) {
     return finishDetached()
   }
@@ -100,48 +97,19 @@ export async function tearDownRemovedWorktreeRendererState(args: {
   if (!canClearWorkspace()) {
     return finishDetached()
   }
-  // SSH and paired hosts cannot delete the desktop profile left behind by their checkout.
-  const owner = { kind: 'worktree', id: worktreeId } as const
-  let retiringProfileId: string | undefined
-  const deleteBrowserProfile = () => {
-    const state = get()
-    const profiles = state.browserSessionProfilesByHostId[LOCAL_EXECUTION_HOST_ID]
-    const profile = profiles?.find((entry) => isManagedBrowserProfileOf(entry, owner))
-    // A returning twin can create a different profile before the stop settles.
-    if (profile && profile.id === retiringProfileId) {
-      return
-    }
-    retiringProfileId = profile?.id
-    void state.deleteManagedBrowserSessionProfile(owner)
-  }
-  const deleteIfUnowned = () => {
-    if (
-      current() &&
-      !resolveSameIdSurvivingHostId(get(), worktreeId, requiredExecutionHostId, args.ignoreScan)
-    ) {
-      deleteBrowserProfile()
-    }
-  }
-  // Give returning owners the terminal stop budget, but don't strand the profile on a hung PTY.
-  const profileTimer = setTimeout(deleteIfUnowned, TERMINAL_STOP_TIMEOUT_MS)
-  try {
-    await get().shutdownWorktreeTerminals(worktreeId, {
-      shutdownReason: 'remove-worktree',
-      // The backend removal above already killed the workspace's PTYs.
-      backendOwnsPtyTeardown: true,
-      preserveWorkspace: () => {
-        if (!current()) {
-          return 'replaced'
-        }
-        return args.preserveTwin() ? 'shared' : undefined
+  // Retire the desktop profile before a stalled PTY can hand its owner ID to a new checkout.
+  void get().deleteManagedBrowserSessionProfile({ kind: 'worktree', id: worktreeId })
+  await get().shutdownWorktreeTerminals(worktreeId, {
+    shutdownReason: 'remove-worktree',
+    // The backend removal above already killed the workspace's PTYs.
+    backendOwnsPtyTeardown: true,
+    preserveWorkspace: () => {
+      if (args.paired?.pairingRevision() === null) {
+        return 'replaced'
       }
-    })
-  } catch (error) {
-    deleteIfUnowned()
-    throw error
-  } finally {
-    clearTimeout(profileTimer)
-  }
+      return args.checkoutReplaced() || args.preserveTwin() ? 'shared' : undefined
+    }
+  })
   if (current()) {
     if (args.preserveTwin()) {
       const state = get()
@@ -159,11 +127,19 @@ export async function tearDownRemovedWorktreeRendererState(args: {
     }
   }
   // Why: dispose the SSH relay AFTER terminal teardown so a still-mounted pane can't hit a gone relay and toast "SSH not active".
-  const runtimeCleanup = await cleanupVm()
-  if (!canClearWorkspace()) {
+  if (args.checkoutReplaced()) {
+    return
+  }
+  // Destroying our own VM can remove its pairing, but a new registration still owns its rows.
+  const retiring = canClearWorkspace()
+  const runtimeCleanup = await cleanupVm(
+    retiring ? requiredExecutionHostId : (requiredExecutionHostId ?? hostId)
+  )
+  const canFinish = () =>
+    retiring && args.canFinish() && !args.checkoutReplaced() && !args.preserveTwin()
+  if (!canFinish()) {
     return purgeOrphanedRuntimeSshProjects(get, runtimeCleanup.destroyedSshTargetIds)
   }
-  deleteBrowserProfile()
   const tabs = get().tabsByWorktree[worktreeId] ?? []
   const tabIds = new Set(tabs.map((t) => t.id))
 
@@ -187,7 +163,7 @@ export async function tearDownRemovedWorktreeRendererState(args: {
   )
   // Purge destroyed-target projects after row removal so selection clears with the row, not earlier.
   await purgeOrphanedRuntimeSshProjects(get, runtimeCleanup.destroyedSshTargetIds)
-  if (!current()) {
+  if (!canFinish()) {
     return
   }
   get().removeWorkspaceSpaceWorktrees?.(
