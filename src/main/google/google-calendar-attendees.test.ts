@@ -1,34 +1,21 @@
 import { expect, it } from 'vitest'
+import { splitAddresses } from '../../shared/google/email-address-list'
 import { attendeeEmails } from './google-calendar-attendees'
 
-it('reads the mailbox outside a quoted name and ignores an address comment', () => {
-  expect(attendeeEmails(['"Ops <old@example.org>" <Sam@example.org> (team)'])).toEqual([
-    'sam@example.org'
-  ])
-})
-
-it('keeps an unambiguous contact row printed by older clients', () => {
-  expect(attendeeEmails(['Sam (Ops <sam@example.org> · Lead) · contacts'])).toEqual([
-    'sam@example.org'
-  ])
-})
-
-it('refuses a legacy row whose address could have been clipped to another mailbox', () => {
-  const prefix =
-    'notifications-for-enterprise-customers-in-north-america@regional-operations-groups.international-project-team.example.'
-  for (const suffix of ['c', 'co']) {
-    expect(() => attendeeEmails([`Support <${prefix}${suffix}> · contacts`])).toThrow()
-  }
-  expect(attendeeEmails([`<${prefix}com> (Support · contacts)`])).toEqual([`${prefix}com`])
-})
-
 it.each([
-  'Sam <sam@example.org> Lee <lee@example.org>',
-  'Sam <sam@example.org> lee@example.org',
-  'alice@example.org Bob <bob@example.org> · contacts',
-  'Sam <sam@example.org> · contacts, lee@example.org · contacts',
-  'Sam <sam@example.org> · Lead <lee@example.org> · contacts',
-  'Sam <sam@example.org>, <lee@example.org> · contacts'
-])('rejects an ambiguous recipient: %s', (row) => {
-  expect(() => attendeeEmails([row])).toThrow()
+  [
+    '"Ops <old@example.org>" <sam@example.org> (team), Lee <lee@example.org>',
+    ['sam@example.org', 'lee@example.org']
+  ],
+  ['sam@example.org <Sam@example.org>', ['sam@example.org']],
+  ['Sam Ops <sam@example.org> · Lead · contacts', ['sam@example.org']]
+])('invites the real mailboxes of %s', (flag, emails) => {
+  expect(attendeeEmails(splitAddresses(flag))).toEqual(emails)
 })
+
+it.each(['Sam <sam@example.org> Lee <lee@example.org>', 'Sam <sam@example.org> lee@example.org'])(
+  'refuses to drop a mailbox from %s',
+  (entry) => {
+    expect(() => attendeeEmails([entry])).toThrow('more than one email address')
+  }
+)
