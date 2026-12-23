@@ -1,7 +1,8 @@
 // OpenCode 1.x and 2.x launch-order MCP config file resolution.
-import { stat } from 'node:fs/promises'
-import { dirname, isAbsolute, join, resolve } from 'node:path'
+import { realpath, stat } from 'node:fs/promises'
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
+import { publishedPath } from './agent-config-published-path'
 import type {
   AgentMcpConfigContext,
   AgentMcpConfigLocation,
@@ -101,11 +102,26 @@ function openCodeInlineLocation(context: AgentMcpConfigContext): AgentMcpConfigL
     : []
 }
 
-export function openCodeDiscoveryConfigLocations(
+async function discoveryFileKey(path: string, platform: NodeJS.Platform): Promise<string> {
+  const info = await stat(path, { bigint: true }).catch(() => null)
+  // Some network mounts report inode zero for unrelated files.
+  if (info?.ino) {
+    return `${info.dev}:${info.ino}`
+  }
+  try {
+    // A symlink still aliases its target while a publish holds the file aside.
+    const target = await publishedPath(path)
+    return configPathKey(join(await realpath(dirname(target)), basename(target)), platform)
+  } catch {
+    return configPathKey(path, platform)
+  }
+}
+
+export async function openCodeDiscoveryConfigLocations(
   context: AgentMcpConfigContext,
   projectPath: string | undefined,
   project: AgentMcpConfigLocation[]
-): AgentMcpConfigLocation[] {
+): Promise<AgentMcpConfigLocation[]> {
   const custom = envValue(context, 'OPENCODE_CONFIG_DIR')
   const explicit = envValue(context, 'OPENCODE_CONFIG')
   const override = (value: string, kind: 'file' | 'directory'): AgentMcpConfigLocation[] => {
@@ -121,7 +137,11 @@ export function openCodeDiscoveryConfigLocations(
     return locations
   }
   // A project file must never also appear as an editable user override.
-  const key = (file: AgentMcpConfigLocation) => configPathKey(file.path, context.platform)
+  const pathKey = (file: AgentMcpConfigLocation) => configPathKey(file.path, context.platform)
+  const identify = async (file: AgentMcpConfigLocation) =>
+    [pathKey(file), await discoveryFileKey(file.path, context.platform)] as const
+  const keys = new Map(await Promise.all([...locations, ...project].map(identify)))
+  const key = (file: AgentMcpConfigLocation) => keys.get(pathKey(file))!
   const overrides = new Map<string, AgentMcpConfigLocation>()
   for (const file of locations) {
     const path = key(file)

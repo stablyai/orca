@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -111,13 +111,14 @@ describe('agent MCP config discovery and move', () => {
       JSON.stringify({ mcp: { local: { type: 'local', command: ['echo'], enabled } } })
     write('project/cfg/opencode.json', config(true))
     write('project/cfg/opencode.jsonc', config(false))
+    symlinkSync(join(projectPath, 'cfg'), join(home, 'alias'), 'junction')
     const servers = await readAgentMcpServers(
       'opencode',
       {
         ...context(),
         env: {
           OPENCODE_CONFIG_DIR: './cfg',
-          OPENCODE_CONFIG: join(projectPath, 'cfg', 'opencode.json')
+          OPENCODE_CONFIG: join(home, 'alias', 'opencode.json')
         }
       },
       { projectPath }
