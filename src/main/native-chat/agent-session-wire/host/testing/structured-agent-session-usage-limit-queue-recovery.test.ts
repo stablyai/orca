@@ -269,7 +269,7 @@ it('never hands over a held brief whose Dispatch was stopped or abandoned', asyn
       startOptions: {},
       runtimeEpoch: 'epoch'
     })
-    db.markWorkerStartUnknown(dispatch.id, 'turn_start_unobserved', 'held')
+    db.markWorkerStartUnknown(dispatch.id, 'task_held', 'held')
     const sent = await current.send('follow up', 'queue-if-active', taskBrief(dispatch.id)).result
     if (!sent.ok || !('queued' in sent.value)) {
       throw new Error('Expected the brief to queue behind the limited request')

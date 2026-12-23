@@ -9,11 +9,7 @@ import { observeWorker } from './worker-presence-report'
 import { START_BLOCKED_FENCE } from './awaiting-worker-start-report'
 import { WORKER_AGENT_STARTING_STAGE } from '../../db/worker-dispatch/worker-awaiting-agent-stage'
 import { RETAINED_CHAT_BEFORE_BRIEF_STAGE } from '../../db/worker-dispatch/restart-cut-worker-start'
-import {
-  SUBMIT_WITHHELD_STAGE,
-  TURN_START_UNOBSERVED_STAGE,
-  type UnconfirmedStartEvidence
-} from './unconfirmed-start-evidence'
+import { SUBMIT_WITHHELD_STAGE, type UnconfirmedStartEvidence } from './unconfirmed-start-evidence'
 import { confirmUnknownWorkerStart } from './worker-working-observation'
 import {
   workerTurnStopDispatchId,
@@ -30,11 +26,12 @@ const RESTART_CONTINUE_WITHHELD_FENCE = 'restart-continue-withheld'
 /** One fence per held notice, named by its newest message: a later held notice is new news. */
 const MAIL_NOTICE_HELD_FENCE_PREFIX = 'mail-notice-held:'
 
-/** Stages from which the worker may hold the brief: delivery began, or its turn went unseen. */
+/** Stages from which the worker may hold the brief: delivery began, or its turn went unseen. Not a held
+ *  Task: Orca knows where that is, and its receipt said why. */
 const BRIEF_HANDED_OVER_STAGES: ReadonlySet<string> = new Set([
   'dispatch_input',
   'turn_observation',
-  TURN_START_UNOBSERVED_STAGE,
+  'turn_start_unobserved',
   SUBMIT_WITHHELD_STAGE,
   // Reported only from the restart pass: a live slow start sends no alert.
   WORKER_AGENT_STARTING_STAGE

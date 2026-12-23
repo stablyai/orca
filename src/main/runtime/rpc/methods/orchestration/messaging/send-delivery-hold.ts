@@ -1,6 +1,9 @@
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
-import { structuredMailboxCustody } from '../../../../orchestration/mailbox/routing/structured-session-mail-target'
+import {
+  dispatchTakesMail,
+  structuredMailboxCustody
+} from '../../../../orchestration/mailbox/routing/structured-session-mail-target'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { structuredAgentSessionSendBlock } from '../../../../../native-chat/agent-session-wire/operations/structured-agent-session-send-preparation'
 import { readStructuredMailAdmitFacts } from '../../../../orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host'
@@ -55,7 +58,7 @@ async function readDeliveryHoldWithWarning(
   if (recipient.startsWith('dispatch:')) {
     const dispatch = db.getDispatchContextById(recipient.slice('dispatch:'.length))
     // Mail to a Dispatch not running now follows its Task, not a terminal's note.
-    if (dispatch?.status !== 'dispatched') {
+    if (!dispatch || !dispatchTakesMail(dispatch, db)) {
       return null
     }
   }

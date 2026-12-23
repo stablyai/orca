@@ -19,3 +19,10 @@ export function isWorkerStoppable(worker: { state: string; stage: string }): boo
 /** A structured worker whose agent was still starting at its caller's budget. The host holds its brief
  *  and hands it over when the agent attaches; durably start_unknown, so that turn makes it ready. */
 export const WORKER_AGENT_STARTING_STAGE = 'agent_starting'
+
+/** A start whose Task waits in its chat's paused queue; durably start_unknown, so its turn makes it ready. */
+export const WORKER_TASK_HELD_STAGE = 'task_held'
+
+export function isWorkerTaskHeld(worker: { state: string; stage: string } | undefined): boolean {
+  return worker?.state === 'start_unknown' && worker.stage === WORKER_TASK_HELD_STAGE
+}

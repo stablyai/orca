@@ -20,6 +20,7 @@ import { readStructuredAgentSessionRecord } from '../../../../orchestration/term
 import { createHash } from 'node:crypto'
 import { escalateWorkerFailure } from '../../../../orchestration/workers/reports/worker-failure-escalation'
 import { bounceStoppedWorkerUnreadMail } from '../../../../orchestration/workers/reports/unread-worker-mail-bounce'
+import { isWorkerTaskHeld } from '../../../../orchestration/db/worker-dispatch/worker-awaiting-agent-stage'
 import { armRestoredHeldDispatchMail } from './send-delivery-hold'
 import { dispatchReportMailbox } from '../../../../orchestration/workers/reports/dispatch-report-mailbox'
 import {
@@ -161,16 +162,15 @@ async function continueUnreadMail(
   passHeldWorkerMail(runtime, db, followUpId)
 }
 
-/** Whether a follow-up took over its worker: ready or already reported, failed, or still starting. */
-function custodyOf(
-  db: OrchestrationDb,
-  dispatchId: string
-): 'ready' | 'reported' | 'starting' | 'failed' {
+/** Whether a follow-up took over its worker: ready (or its chat holds the Task) or already reported,
+ *  failed, or still starting. */
+function custodyOf(db: OrchestrationDb, dispatchId: string) {
   const worker = db.getWorkerDispatch(dispatchId)
   if (reportedWorkerOutcome(worker)) {
     return 'reported'
   }
-  return worker?.state === 'ready' || worker?.state === 'starting' ? worker.state : 'failed'
+  const state = isWorkerTaskHeld(worker) ? 'ready' : worker?.state
+  return state === 'ready' || state === 'starting' ? state : 'failed'
 }
 
 /** Mail held anywhere in a worker's lineage follows its newest follow-up: delivered once that one is ready or

@@ -9,6 +9,8 @@ import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session
 import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
 
 import type { OrchestrationDb } from '../../db/orchestration-db'
+import type { DispatchContextRow } from '../../db/orchestration-records'
+import { isWorkerTaskHeld } from '../../db/worker-dispatch/worker-awaiting-agent-stage'
 import { currentRunCoordinatorOrcaSessionId } from '../../db/runs/run-coordinator-orca-session'
 import type { StructuredPointerTarget } from '../structured-pointer/structured-mailbox-pointer-delivery'
 import {
@@ -90,6 +92,18 @@ function isReleasedStructuredWorker(
   )
 }
 
+/** A Dispatch's mail follows its Task, in a chat's paused queue too: none reaches the worker before it
+ *  took the Task, or after it ended. */
+export function dispatchTakesMail(
+  dispatch: Pick<DispatchContextRow, 'id' | 'status'>,
+  db: OrchestrationDb | null | undefined
+): boolean {
+  return (
+    dispatch.status === 'dispatched' ||
+    (dispatch.status === 'pending' && isWorkerTaskHeld(db?.getWorkerDispatch?.(dispatch.id)))
+  )
+}
+
 /** Every structured-owned mailbox: Run, session address, Dispatch and direct worker handle. Only a
  *  readable fact naming someone else is `elsewhere`; a fact that cannot be read is `unverifiable`. */
 export function structuredMailboxCustody(
@@ -121,8 +135,7 @@ export function structuredMailboxCustody(
     return workerMailCustody(mailboxHandle, db)
   }
   const dispatch = db?.getDispatchContextById?.(mailboxHandle.slice('dispatch:'.length))
-  // A Dispatch's mail follows its Task: none reaches the chat before it took the Task, or after it ended.
-  if (!dispatch?.assignee_handle || dispatch.status !== 'dispatched') {
+  if (!dispatch?.assignee_handle || !dispatchTakesMail(dispatch, db)) {
     return 'elsewhere'
   }
   const chat = chatAssigneeSessionId(dispatch.assignee_handle)

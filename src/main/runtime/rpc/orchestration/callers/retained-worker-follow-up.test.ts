@@ -6,7 +6,9 @@ import type { StructuredAgentSessionHost } from '../../../../native-chat/agent-s
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { formatOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { dispatchReportMailbox } from '../../../orchestration/workers/reports/dispatch-report-mailbox'
+import { markUnreadFollowUpMail } from '../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import { OrchestrationDb } from '../../../orchestration/db/orchestration-db'
+import { structuredMailboxCustody } from '../../../orchestration/mailbox/routing/structured-session-mail-target'
 import { observeWorkerWorking } from '../../../orchestration/workers/turn-stops/worker-working-observation'
 import { OrcaRuntimeService } from '../../../orca-runtime'
 import {
@@ -129,13 +131,13 @@ describe('follow-up custody for retained worker chats', () => {
     return dispatch
   }
 
-  function send(body = 'Continue here') {
+  function send(body = 'Continue here', to = owner.id) {
     return h.dispatch(
       orchestrationRequest(
         'orchestration.send',
         {
           from: ADDRESS_X,
-          to: `dispatch:${owner.id}`,
+          to: `dispatch:${to}`,
           subject: 'Next work',
           body
         },
@@ -317,10 +319,31 @@ describe('follow-up custody for retained worker chats', () => {
     const pause = { reason: 'failed', since: { epoch: 'test', sequence: 1 }, usageLimit: true }
     const queuedMessages = { get: async () => card, pauses: async () => [pause] }
     Object.assign(hostRef.current!, { conversation: async () => ({ journal: { queuedMessages } }) })
+    const unread = h.db.insertMessage({
+      from: ADDRESS_X,
+      to: `dispatch:${owner.id}`,
+      subject: 'Sent before the stop',
+      runId
+    })
+    markUnreadFollowUpMail(h.db, owner.id)
     const held = resultOf(await send())
     const dispatchId = String(held.dispatchId)
-    expect(held).toMatchObject({ state: 'outcome_unknown', turnStart: 'held' })
+    expect(held).toMatchObject({ state: 'outcome_unknown', stage: 'task_held' })
     expect(h.db.getWorkerDispatch(dispatchId)?.state).toBe('start_unknown')
+    await h.runtime.reportUnconfirmedWorkerStart(dispatchId)
+    const reports = () =>
+      h.db
+        .getAllMessagesForHandle(
+          dispatchReportMailbox(h.db, h.db.getDispatchContextById(dispatchId)!)
+        )
+        .map(({ subject }) => subject)
+    expect(reports()).toEqual([])
+    expect(h.db.getMessageById(unread.id)?.to_handle).toBe(`dispatch:${dispatchId}`)
+    for (const id of [owner.id, dispatchId]) {
+      expect(h.db.getDispatchContextById(id)?.follow_up_mail_at).toBeNull()
+    }
+    h.records.set(SESSION_Y, sessionRecord(SESSION_Y))
+    expect(structuredMailboxCustody(`dispatch:${dispatchId}`, h.db)).toMatchObject({ dispatchId })
 
     const deathEvidence = { kind: 'exit-observed', detail: 'closed', observedAt: 1 } as const
     h.records.set(
@@ -332,29 +355,15 @@ describe('follow-up custody for retained worker chats', () => {
     const dispatch = h.db.getDispatchContextById(dispatchId)!
     expect(dispatch.status).toBe('failed')
     expect(h.db.getTask(String(held.taskId))?.status).toBe('ready')
-    expect(
-      h.db
-        .getAllMessagesForHandle(dispatchReportMailbox(h.db, dispatch))
-        .filter(({ subject }) => subject === 'Worker lost without reporting')
-    ).toHaveLength(1)
+    expect(reports()).toEqual([
+      'Mail did not reach the ended worker',
+      'Worker lost without reporting'
+    ])
   })
 
   it('continues an existing native chat without taking ownership or creating a new chat', async () => {
     const { dispatchId, taskId } = await settledNativeChat()
-    const continued = resultOf(
-      await h.dispatch(
-        orchestrationRequest(
-          'orchestration.send',
-          {
-            from: ADDRESS_X,
-            to: `dispatch:${dispatchId}`,
-            subject: 'Review follow-up',
-            body: 'Continue in the existing engineer chat'
-          },
-          { sessionId: SESSION_X }
-        )
-      )
-    )
+    const continued = resultOf(await send('Continue in the existing engineer chat', dispatchId))
     expect(continued).toMatchObject({ delivery: 'follow_up', followUpOf: dispatchId })
     const successor = String(continued.dispatchId)
     expect(h.db.getDispatchContextById(dispatchId)).toMatchObject({ status: 'completed' })
@@ -451,18 +460,7 @@ describe('follow-up custody for retained worker chats', () => {
       h.db.db.prepare('SELECT * FROM worker_terminal_resources ORDER BY id').all()
     ]
     apply()
-    const refused = await h.dispatch(
-      orchestrationRequest(
-        'orchestration.send',
-        {
-          from: ADDRESS_X,
-          to: `dispatch:${dispatchId}`,
-          subject: 'Follow up after the chat moved',
-          body: 'Keep the original workspace'
-        },
-        { sessionId: SESSION_X }
-      )
-    )
+    const refused = await send('Keep the original workspace', dispatchId)
     expect(refused).toMatchObject({ ok: false, error: error(dispatchId) })
     expect([
       h.db.db.prepare('SELECT id, status FROM tasks ORDER BY id').all(),

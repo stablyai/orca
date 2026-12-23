@@ -22,7 +22,6 @@ export type WorkerStartAgentReceipt = WorkerStartReceipt & {
   launch?: { requested?: LaunchChoice; effective?: LaunchChoice }
   recovery?: string
   stage?: string
-  /** `held`: `lastError` says why; stage and state still read as an unseen start to an older CLI. */
   turnStart?: string
   next?: string
   keptOpen?: true
@@ -46,7 +45,7 @@ export function isUnobservedTurnStart(value: WorkerStartAgentReceipt): boolean {
 
 /** The chat's paused queue holds the task: nothing runs it until the queue resumes. */
 function isHeldTurnStart(value: WorkerStartAgentReceipt): boolean {
-  return value.turnStart === 'held'
+  return value.stage === 'task_held'
 }
 
 /** Its agent wasn't ready at the budget; Orca still waits on it and types the task in once it is. */
