@@ -5,7 +5,6 @@ import {
   PROVIDER_SUPERVISOR_MAX_STOP_MS,
   PROVIDER_SUPERVISOR_REAP_NOW_SIGNAL
 } from './provider-process-supervisor'
-import { CLAUDE_REFRESH_WAIT_MS } from '../claude-accounts/runtime-auth/claude-refresh-lock'
 import type { ProviderProcessTeardownVerdict } from './provider-process-teardown'
 
 export type ProviderProcessTree = {
@@ -29,10 +28,7 @@ export type ProviderProcessClosePolicy = {
 }
 
 export type ProviderProcessCloseInput = {
-  child: Pick<
-    ProviderChild,
-    'pid' | 'kill' | 'refreshProtected' | 'cancelPendingLaunch' | 'requestNativeClose'
-  > & { stdin?: ProviderChild['stdin'] | null }
+  child: Pick<ProviderChild, 'pid' | 'kill'> & { stdin?: ProviderChild['stdin'] | null }
   exitPromise: Promise<void>
   rootVerdict: () => DescendantTreeVerdict
   supervised?: boolean
@@ -73,12 +69,10 @@ export function acceptProviderWriterClose(result: ProviderProcessCloseResult): b
 // A supervised close without its SIGTERM has no ladder to shorten, so it keeps the full wait.
 async function waitForGracefulExit(
   input: ProviderProcessCloseInput,
-  signalled: boolean,
-  nativeBrief: boolean
+  signalled: boolean
 ): Promise<void> {
-  const gracefulExitMs =
-    input.policy.gracefulExitMs + (input.child.refreshProtected ? CLAUDE_REFRESH_WAIT_MS : 0)
-  if (nativeBrief || input.briefGraceMs === undefined || (input.supervised && !signalled)) {
+  const { gracefulExitMs } = input.policy
+  if (input.briefGraceMs === undefined || (input.supervised && !signalled)) {
     return waitForProcessExitUntil(input.exitPromise, gracefulExitMs)
   }
   const briefMs = Math.min(input.briefGraceMs, gracefulExitMs)
@@ -96,8 +90,6 @@ export async function closeProviderProcess(
   input: ProviderProcessCloseInput
 ): Promise<ProviderProcessCloseResult> {
   const { child, policy, tree } = input
-  // Synchronously cancel an unreleased gated launch before any async capture can race GO.
-  child.cancelPendingLaunch?.()
   if (tree) {
     await tree.capture()
   }
@@ -110,21 +102,14 @@ export async function closeProviderProcess(
     input.supervised === true &&
     policy.signalSupervisorOnClose === true &&
     input.rootVerdict() !== 'exited'
-  const nativeBrief =
-    signalled &&
-    child.refreshProtected === true &&
-    input.briefGraceMs !== undefined &&
-    child.requestNativeClose !== undefined
-  if (nativeBrief) {
-    child.requestNativeClose!('term-brief')
-  } else if (signalled) {
+  if (signalled) {
     child.kill('SIGTERM')
   }
   let reaped = false
   let fallbackTree: DescendantTreeVerdict | null = null
   let killDelivered = false
   if (input.rootVerdict() !== 'exited') {
-    await waitForGracefulExit(input, signalled, nativeBrief)
+    await waitForGracefulExit(input, signalled)
     if (input.rootVerdict() !== 'exited') {
       reaped = true
       await tree?.refresh?.()

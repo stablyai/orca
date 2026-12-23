@@ -335,7 +335,6 @@ describe('SharedMcpProcesses', () => {
         execFileSync('cc', [
           '-std=c11',
           '-O2',
-          '-pthread',
           resolve(import.meta.dirname, '../../../../native/provider-exec/provider-exec.c'),
           '-o',
           stagedPath
