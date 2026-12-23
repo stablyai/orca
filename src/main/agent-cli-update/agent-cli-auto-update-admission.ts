@@ -139,6 +139,7 @@ export async function isAgentCliAutoUpdateEligible({
     }
     const managed = claudeManagedSettingsFile()
     return (
+      managed === claudeManagedSettingsFile(env) &&
       (await absent(managed)) &&
       (await absent(join(dirname(managed), 'managed-settings.d'))) &&
       (await permitsUpdates(join(home, '.claude/settings.json'), explicitAuto)) &&

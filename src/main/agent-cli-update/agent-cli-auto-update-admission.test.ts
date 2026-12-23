@@ -6,10 +6,6 @@ import { getDefaultSettings } from '../../shared/orca-profiles/constants'
 import { agentCliAutoUpdateOffer } from './agent-cli-auto-update-offer'
 import { isAgentCliAutoUpdateEligible } from './agent-cli-auto-update-admission'
 
-vi.mock('../claude/configuration/claude-managed-settings-file', () => ({
-  claudeManagedSettingsFile: () => join(root, 'managed-settings.json')
-}))
-
 const find = vi.hoisted(() => vi.fn())
 let policy: 'member' | 'auto' | 'remind' = 'member'
 vi.mock('../orca-profiles/cloud-auth/active-team-capabilities', () => ({
@@ -30,6 +26,7 @@ describe.skipIf(process.platform === 'win32')('native CLI admission', () => {
   beforeEach(async () => {
     root = await realpath(await mkdtemp(join(tmpdir(), 'native-cli-')))
     vi.stubEnv('HOME', root)
+    vi.stubEnv('CLAUDE_CODE_MANAGED_SETTINGS_PATH', root)
     vi.stubEnv('ORCA_DESKTOP_CORE_OWNER', 'main')
     const { cli } = candidate()
     find.mockResolvedValue(cli)
@@ -54,7 +51,7 @@ describe.skipIf(process.platform === 'win32')('native CLI admission', () => {
       cli: {
         program: join(root, '.local/bin/claude'),
         realPath: join(root, '.local/share/claude/versions/2.1.7'),
-        env: { HOME: root, DISABLE_AUTOUPDATER: '1' }
+        env: { HOME: root, DISABLE_AUTOUPDATER: '1', CLAUDE_CODE_MANAGED_SETTINGS_PATH: root }
       },
       userEnv: {},
       settings: { agentCliUpdateMode: 'auto', checkAgentCliUpdates: true }
@@ -71,7 +68,7 @@ describe.skipIf(process.platform === 'win32')('native CLI admission', () => {
     expect(await agentCliAutoUpdateOffer(settings)).toBeUndefined()
     delete settings.agentCliAutoUpdateDefault
     expect(await agentCliAutoUpdateOffer(settings)).toBeDefined()
-    expect(await readFile(file)).toEqual(bytes)
+    expect((await readFile(file)).equals(bytes)).toBe(true)
     settings.checkAgentCliUpdates = false
     expect(await agentCliAutoUpdateOffer(settings)).toBeUndefined()
     settings.checkAgentCliUpdates = true
@@ -103,6 +100,10 @@ describe.skipIf(process.platform === 'win32')('native CLI admission', () => {
       expect(await isAgentCliAutoUpdateEligible(input)).toBe(false)
     }
     await rm(file)
+    const managed = join(root, 'custom.json')
+    await writeFile(managed, '{}')
+    const env = { ...input.cli.env, CLAUDE_CODE_MANAGED_SETTINGS_PATH: managed }
+    expect(await isAgentCliAutoUpdateEligible({ ...input, cli: { ...input.cli, env } })).toBe(false)
     await writeFile(join(root, 'managed-settings.json'), '{}')
     expect(await isAgentCliAutoUpdateEligible(input)).toBe(false)
   })

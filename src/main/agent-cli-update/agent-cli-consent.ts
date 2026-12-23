@@ -181,10 +181,6 @@ export function prepareAgentCliConsent(
   if (denied) {
     throw new AgentCliConsentRefused(denied)
   }
-  // Closing the default-on notice also saves Auto. Only a settings choice opts into overriding Claude.
-  if (mode === 'auto' && !stillWanted) {
-    updates.agentCliAutoUpdateDefault = undefined
-  }
   Object.assign(updates, agentCliUpdateSettingsForMode(mode))
   return async (
     originWebContentsId?: number,
@@ -208,6 +204,10 @@ export function prepareAgentCliConsent(
           refused = refusal(current)
           if (!refused) {
             prior = consentKeys(current)
+            // Neither dismissing the notice nor replaying its Auto value grants new consent.
+            if (mode === 'auto' && !stillWanted && current.agentCliUpdateMode !== 'auto') {
+              updates.agentCliAutoUpdateDefault = undefined
+            }
           }
           return !refused
         }
