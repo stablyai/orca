@@ -1,6 +1,7 @@
 import { toast } from 'sonner'
 import type { BrowserCookieImportSummary } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import { isHandledWireDiscriminant } from '../../../../../shared/rpc-contract/handled-wire-discriminant'
+import { joinSentences } from '../../../../../shared/text/sentence-joining'
 import { translate } from '@/i18n/i18n'
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 
@@ -87,15 +88,18 @@ function formatCookieImportWarning(warning: CookieImportWarning): string {
             }
             if (message) {
               return warning.otherFailedCookies
-                ? `${message} ${translate(
-                    'auto.lib.browser.cookie.import.toast.otherUndecryptableCookies',
-                    '{{count}} more cookies could not be decrypted for another reason.',
-                    {
-                      count: warning.otherFailedCookies,
-                      defaultValue_one:
-                        '{{count}} more cookie could not be decrypted for another reason.'
-                    }
-                  )}`
+                ? joinSentences([
+                    message,
+                    translate(
+                      'auto.lib.browser.cookie.import.toast.otherUndecryptableCookies',
+                      '{{count}} more cookies could not be decrypted for another reason.',
+                      {
+                        count: warning.otherFailedCookies,
+                        defaultValue_one:
+                          '{{count}} more cookie could not be decrypted for another reason.'
+                      }
+                    )
+                  ])
                 : message
             }
           }
@@ -276,11 +280,15 @@ export function emitBrowserCookieImportToast(
           (summary.googleCookiesSkipped ?? 0) -
           (summary.partitionSkippedCookies ?? 0)
       )
-  const skippedSuffix =
+  const skippedNote =
     skipped > 0
-      ? ` ${translate('auto.lib.browser.cookie.import.toast.cookiesSkipped', '{{value0}} cookies skipped.', { value0: skipped, count: skipped, defaultValue_one: '{{value0}} cookie skipped.' })}`
+      ? translate(
+          'auto.lib.browser.cookie.import.toast.cookiesSkipped',
+          '{{value0}} cookies skipped.',
+          { value0: skipped, count: skipped, defaultValue_one: '{{value0}} cookie skipped.' }
+        )
       : ''
-  const title = warningIsTitle ? warningNote : `${successMessage}${skippedSuffix}`
+  const title = warningIsTitle ? warningNote : joinSentences([successMessage, skippedNote])
   const notes = [
     locationNote,
     warningIsTitle ? null : warningNote,

@@ -23,6 +23,7 @@ import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
+import { sentenceSeparatorAfter } from '../../../../../shared/text/sentence-joining'
 
 type TerminalAdvancedSectionProps = {
   hostScope?: SettingsHostScope
@@ -104,6 +105,11 @@ export function TerminalAdvancedSection({
     updateSettings({ terminalScrollbackRows: next })
     setScrollbackRowsDraft(String(next))
   }
+
+  const autoPowerShell = t(
+    'auto.components.settings.TerminalPane.a016ffbeed',
+    'Auto uses PowerShell 7+ if installed, otherwise Windows PowerShell.'
+  )
 
   return (
     <SettingsGroup
@@ -293,10 +299,8 @@ export function TerminalAdvancedSection({
                 )
               ) : (
                 <>
-                  {t(
-                    'auto.components.settings.TerminalPane.a016ffbeed',
-                    'Auto uses PowerShell 7+ if installed, otherwise Windows PowerShell.'
-                  )}{' '}
+                  {autoPowerShell}
+                  {sentenceSeparatorAfter(autoPowerShell)}
                   <a
                     href="https://github.com/PowerShell/PowerShell/releases/latest"
                     target="_blank"

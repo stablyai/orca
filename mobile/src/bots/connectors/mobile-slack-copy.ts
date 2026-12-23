@@ -8,6 +8,7 @@ import {
   type SlackErrorSource
 } from '../../../../src/shared/connector-bot-slack-contract'
 import { slackOrcaLimit, slackOrcaWorkspace } from '../../../../src/shared/bots/slack-orca-setup'
+import { joinSentences } from '../../../../src/shared/text/sentence-joining'
 import type { PhoneSlackView } from './use-phone-bot-slack'
 
 export type SlackRowFace = {
@@ -173,4 +174,19 @@ export function slackRowFace(
         next: 'finish'
       }
   }
+}
+
+/** The note above Slack's prepare step; `ownApproval` when Slack approves this bot on its own. */
+export function slackPrepareNote(t: Translate, botName: string, ownApproval?: boolean): string {
+  return joinSentences([
+    ownApproval
+      ? t('bots.slack.orca.ownApproval', 'Slack wants {{name}} approved separately.', {
+          name: botName
+        })
+      : '',
+    t(
+      'bots.slack.setup.prepare',
+      'Continue to set up this bot’s Slack app, then approve it in Slack.'
+    )
+  ])
 }

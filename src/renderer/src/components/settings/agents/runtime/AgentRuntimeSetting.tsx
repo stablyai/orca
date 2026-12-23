@@ -17,6 +17,7 @@ import { useWslRuntimeRetired } from '../../general/project-runtime/use-wsl-runt
 import { RuntimeChangeConfirm } from '../../general/project-runtime/RuntimeChangeConfirm'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { joinSentences } from '../../../../../../shared/text/sentence-joining'
 
 type AgentRuntimeSegment = GlobalWindowsRuntimeDefault['kind']
 
@@ -208,7 +209,7 @@ function getDescription(
       'auto.components.settings.AgentRuntimeSetting.windowsDescription',
       'Use Windows unless a project specifies another runtime.'
     )
-    return retired ? `${windows} ${wslRuntimeRetiredHint(t)}` : windows
+    return retired ? joinSentences([windows, wslRuntimeRetiredHint(t)]) : windows
   }
   if (!wslAvailable && !wslCapabilitiesLoading) {
     return t(

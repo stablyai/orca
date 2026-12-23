@@ -28,6 +28,7 @@ import {
   getRemoteServerVersionDescription as versionDescription
 } from './remote-server-update-entry-copy'
 import { appStoreActions } from '@/store/actions'
+import { sentenceSeparatorAfter } from '../../../../../../shared/text/sentence-joining'
 
 let getUpdateDialogTrigger: (() => HTMLElement | null) | undefined
 // A modifier-click's release track, for the checks of the opening it started.
@@ -61,16 +62,17 @@ function restoreUpdateDialogFocus(event: Event): void {
 function OfflineServerHelp({ details }: { details: string | null }): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
+  const offlineHelp = t(
+    'auto.components.settings.RemoteServerUpdateDialog.offlineHelp',
+    'Orca couldn’t reach this server.'
+  )
   return (
     <div className="space-y-1.5 text-xs text-muted-foreground">
       <p className="break-words">
-        {t(
-          'auto.components.settings.RemoteServerUpdateDialog.offlineHelp',
-          'Orca couldn’t reach this server.'
-        )}
+        {offlineHelp}
         {details ? (
           <>
-            {' '}
+            {sentenceSeparatorAfter(offlineHelp)}
             <Button
               type="button"
               variant="link-muted"
@@ -229,6 +231,10 @@ export function RemoteServerUpdateDialog(): React.JSX.Element {
   // dialog tracks its own refresh until it settles; otherwise that gap starts another check.
   const [refreshingIn, setRefreshingIn] = useState<number | null>(null)
   const refreshFailed = failedIn === openingId
+  const refreshFailedText = t(
+    'auto.components.settings.RemoteServerUpdateDialog.refreshFailed',
+    'Could not check paired servers.'
+  )
   const currentCheck =
     owned?.openingId === openingId && owned.check.revision === revision ? owned.check : null
   const runRefresh = useCallback((): void => {
@@ -381,10 +387,8 @@ export function RemoteServerUpdateDialog(): React.JSX.Element {
           </div>
         ) : refreshFailed ? (
           <p className="text-xs text-destructive">
-            {t(
-              'auto.components.settings.RemoteServerUpdateDialog.refreshFailed',
-              'Could not check paired servers.'
-            )}{' '}
+            {refreshFailedText}
+            {sentenceSeparatorAfter(refreshFailedText)}
             <Button
               type="button"
               variant="link"

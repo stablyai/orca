@@ -10,6 +10,7 @@ import {
 } from '../../../../../../shared/native-chat/input/composer/agent-inline-image-types'
 import type { NativeChatReservedAttachment } from './native-chat-session-attachment-drop'
 import type { AgentImageConvertResponse } from './conversion/agent-image-convert.worker'
+import { joinSentences } from '../../../../../../shared/text/sentence-joining'
 
 // Phone photos are a few MB; large scans stay well under this.
 const CONVERTIBLE_IMAGE_MAX_BYTES = 64 * 1024 * 1024
@@ -126,7 +127,7 @@ export async function attachConvertingImages(
     }
   }
   const { pages, failed } = refused
-  const notice = [
+  const notice = joinSentences([
     pages.length
       ? translate(
           'components.native-chat.composer.imageConversionPages',
@@ -141,9 +142,7 @@ export async function attachConvertingImages(
           { files: failed.join(', ') }
         )
       : ''
-  ]
-    .filter(Boolean)
-    .join(' ')
+  ])
   // Last, since attaching clears notices; an attach failure's own notice wins.
   if (notice && !noticed) {
     args.setNotice(notice)

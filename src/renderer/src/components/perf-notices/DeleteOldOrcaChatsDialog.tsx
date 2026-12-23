@@ -19,6 +19,7 @@ import {
 } from '@/components/ui/dialog'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { formatBytes } from '../../../../shared/text/format-bytes'
+import { joinSentences } from '../../../../shared/text/sentence-joining'
 import {
   DELETE_OLD_ORCA_CHATS_REPLY_MS,
   type OldOrcaChatsDeletion
@@ -127,7 +128,13 @@ async function deleteOldChats(previewId: string): Promise<void> {
     toast.info(translate('perfNotices.orcaChatHistory.stillDeleting', 'Still deleting old chats'), {
       ...changeSetting,
       icon: <Clock className="size-4" />,
-      description: `${translate('perfNotices.orcaChatHistory.takingLonger', 'This is taking longer than expected and continues in the background.')} ${automatic}`
+      description: joinSentences([
+        translate(
+          'perfNotices.orcaChatHistory.takingLonger',
+          'This is taking longer than expected and continues in the background.'
+        ),
+        automatic
+      ])
     })
     return
   }
@@ -138,7 +145,13 @@ async function deleteOldChats(previewId: string): Promise<void> {
   if (result.status === 'not-checked') {
     toast.info(noneDeleted, {
       ...changeSetting,
-      description: `${translate('perfNotices.orcaChatHistory.notChecked', "Some of your workspace folders couldn't be checked right now, so nothing was deleted yet.")} ${automatic}`
+      description: joinSentences([
+        translate(
+          'perfNotices.orcaChatHistory.notChecked',
+          "Some of your workspace folders couldn't be checked right now, so nothing was deleted yet."
+        ),
+        automatic
+      ])
     })
     return
   }
@@ -162,7 +175,7 @@ async function deleteOldChats(previewId: string): Promise<void> {
           size: formatBytes(result.bytes)
         }
       )
-    const description = [reclaimed, left, automatic].filter(Boolean).join(' ')
+    const description = joinSentences([reclaimed || '', left || '', automatic])
     if (result.deleted === 0) {
       toast.info(noneDeleted, { ...changeSetting, description })
     } else {

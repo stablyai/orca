@@ -14,6 +14,7 @@ import { DaemonActionDialog } from '../../../shared/useDaemonActions'
 import type { ResourcePtyEndAllConfirmation } from '../pty/ResourcePtyPanel'
 import type { useResourceUsageStatusController } from '../use-resource-usage-status-controller'
 import { renderResourceUsageKillDialog } from './resource-usage-kill-dialog'
+import { joinSentences } from '../../../../../../shared/text/sentence-joining'
 
 /** The Resource Manager's confirmations; mounted once the popover first opens, so each keeps its close animation and focus return. */
 export function ResourceUsageDialogs({
@@ -66,34 +67,33 @@ export function ResourceUsageDialogs({
               {t('resourceManager.pty.endAllConfirmTitle', 'End all terminals?')}
             </DialogTitle>
             <DialogDescription>
-              {!!endAllConfirmation?.runningCount && (
-                <>
-                  {t(
-                    'resourceManager.pty.endAllRunningCount',
-                    '{{count}} sessions are running agents or other programs.',
-                    {
-                      count: endAllConfirmation.runningCount,
-                      defaultValue_one: '{{count}} session is running an agent or another program.'
-                    }
-                  )}{' '}
-                </>
-              )}
-              {!!endAllConfirmation?.unverifiableCount && (
-                <>
-                  {t(
-                    'resourceManager.pty.endAllUnverifiableCount',
-                    "Couldn't check for running work in {{count}} terminals.",
-                    {
-                      count: endAllConfirmation.unverifiableCount,
-                      defaultValue_one: "Couldn't check for running work in {{count}} terminal."
-                    }
-                  )}{' '}
-                </>
-              )}
-              {t(
-                'resourceManager.pty.endAllConfirmWarning',
-                'Ending these terminals stops their processes and can lose unsaved work.'
-              )}
+              {joinSentences([
+                endAllConfirmation?.runningCount
+                  ? t(
+                      'resourceManager.pty.endAllRunningCount',
+                      '{{count}} sessions are running agents or other programs.',
+                      {
+                        count: endAllConfirmation.runningCount,
+                        defaultValue_one:
+                          '{{count}} session is running an agent or another program.'
+                      }
+                    )
+                  : '',
+                endAllConfirmation?.unverifiableCount
+                  ? t(
+                      'resourceManager.pty.endAllUnverifiableCount',
+                      "Couldn't check for running work in {{count}} terminals.",
+                      {
+                        count: endAllConfirmation.unverifiableCount,
+                        defaultValue_one: "Couldn't check for running work in {{count}} terminal."
+                      }
+                    )
+                  : '',
+                t(
+                  'resourceManager.pty.endAllConfirmWarning',
+                  'Ending these terminals stops their processes and can lose unsaved work.'
+                )
+              ])}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

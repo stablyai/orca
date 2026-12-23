@@ -33,6 +33,7 @@ import {
   larkAppPermissionsUrl,
   larkAppSettingsUrl
 } from './lark-setup-step'
+import { sentenceSeparatorAfter } from '../../../../../shared/text/sentence-joining'
 
 const BotLarkSetupDialog = lazyWithRetry(() =>
   import('./BotLarkSetupDialog').then((module) => ({ default: module.BotLarkSetupDialog }))
@@ -169,6 +170,11 @@ export function BotLarkCard(p: {
   }
 
   const appName = larkAppDisplayName(app.botName, bot.name, face.live?.botName)
+  const cantSendRepliesDetail = t(
+    'bots.lark.connection.cantSendRepliesDetail',
+    '{{name}} can’t reply in {{service}} until “Send messages as an app” is turned on and published.',
+    { name: appName, service }
+  )
   const isPendingAdmin = face.kind === 'pending-admin'
   const howToAsk = isPendingAdmin
     ? t(
@@ -256,11 +262,8 @@ export function BotLarkCard(p: {
         title={t('bots.lark.connection.cantSendReplies', 'Can’t send replies')}
         detail={
           <>
-            {t(
-              'bots.lark.connection.cantSendRepliesDetail',
-              '{{name}} can’t reply in {{service}} until “Send messages as an app” is turned on and published.',
-              { name: appName, service }
-            )}{' '}
+            {cantSendRepliesDetail}
+            {sentenceSeparatorAfter(cantSendRepliesDetail)}
             <Button
               type="button"
               variant="link"

@@ -2,6 +2,7 @@
 import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
+import { joinSentences } from '../../../../../shared/text/sentence-joining'
 
 export function SlackSetupPrepare({
   update,
@@ -19,13 +20,17 @@ export function SlackSetupPrepare({
   return (
     <div className="space-y-4">
       <p className="text-sm">
-        {ownApproval
-          ? `${t('bots.slack.orca.ownApproval', 'Slack wants {{name}} approved separately.', { name: ownApproval })} `
-          : null}
-        {t(
-          'bots.slack.setup.prepare',
-          'Continue to set up this bot’s Slack app, then approve it in Slack.'
-        )}
+        {joinSentences([
+          ownApproval
+            ? t('bots.slack.orca.ownApproval', 'Slack wants {{name}} approved separately.', {
+                name: ownApproval
+              })
+            : '',
+          t(
+            'bots.slack.setup.prepare',
+            'Continue to set up this bot’s Slack app, then approve it in Slack.'
+          )
+        ])}
       </p>
       <DialogFooter>
         <Button variant="ghost" onClick={onClose}>

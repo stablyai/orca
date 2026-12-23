@@ -21,6 +21,7 @@ import {
   type LarkSetupError,
   type LarkSetupStep
 } from './lark-setup-step'
+import { sentenceSeparatorAfter } from '../../../../../shared/text/sentence-joining'
 
 export type LarkStepCommon = {
   botName: string
@@ -210,11 +211,14 @@ export function LarkRegionAndQrSteps(
           time: countdown
         })
       : t('bots.lark.setup.waitingShort', 'Waiting for scan…')
+    const error =
+      p.step.error === LARK_SETUP_ERR.denied
+        ? t('bots.lark.error.qrDenied', 'Sign-in was cancelled in {{service}}.', p)
+        : t('bots.lark.error.qrGeneric', 'Could not connect to {{service}}.', p)
     const status = p.step.error ? (
       <p role="alert" className="text-xs text-destructive">
-        {p.step.error === LARK_SETUP_ERR.denied
-          ? t('bots.lark.error.qrDenied', 'Sign-in was cancelled in {{service}}.', p)
-          : t('bots.lark.error.qrGeneric', 'Could not connect to {{service}}.', p)}{' '}
+        {error}
+        {sentenceSeparatorAfter(error)}
         {retry}
       </p>
     ) : expired ? (

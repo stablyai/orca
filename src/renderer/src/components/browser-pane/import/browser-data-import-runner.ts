@@ -10,6 +10,7 @@ import type {
 } from '../../../../../shared/browser/import/browser-data-import-types'
 import type { BrowserCookieImportSummary } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import type { BrowserImportSourceOption } from './browser-data-import-model'
+import { joinSentences } from '../../../../../shared/text/sentence-joining'
 
 export type RunBrowserDataImportResult = {
   results: BrowserDataImportCategoryResults
@@ -55,7 +56,7 @@ function summarizeCookieWarning(summary: BrowserCookieImportSummary): string | u
       )
     )
   }
-  return parts.length > 0 ? parts.join(' ') : undefined
+  return parts.length > 0 ? joinSentences(parts) : undefined
 }
 
 /** Runs selected import categories; paired remote runtime hosts route cookies through the store. */

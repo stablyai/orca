@@ -13,6 +13,7 @@ import type {
 } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import { wslMoveVisibleNotice } from '../../../../shared/wsl-move/wsl-move-orchestrator-notice'
 import { wslMoveOrchestratorLine } from './wsl-move-orchestrator-copy'
+import { joinSentences } from '../../../../shared/text/sentence-joining'
 
 const NOTICE_ID = 'wsl-move-auto-notice:'
 /** The notices this window shows, by toast id, so one main cleared is taken down too. */
@@ -111,7 +112,7 @@ function noticeText(
         'Orca moved your {{distro}} projects to its WSL host while you were away.',
         { distro }
       ),
-      description: skipped ? `${moved} ${skipped}` : moved
+      description: joinSentences([moved, skipped ?? ''])
     }
   }
   if (notice.kind === 'left-behind') {
