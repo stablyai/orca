@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
-import { recordRawRoutes } from '../protocol/agent-browser-raw-routes'
-import { forgetLostUnroutes, isInterceptRecovery } from '../protocol/agent-browser-intercept'
+import { InstalledRoutes } from '../protocol/agent-browser-raw-routes'
+import { markLostRoutes, isInterceptRecovery } from '../protocol/agent-browser-intercept'
 import type { WebContents } from 'electron'
 import { BrowserError } from '../../browser-error'
 import { assertTeamAllowsBrowserUse } from '../../browser-team-policy'
@@ -13,13 +13,13 @@ import {
 } from './agent-browser-command-errors'
 import {
   agentBrowserOfflineChange,
+  unconfirmedAgentBrowserReply,
   unconfirmedOfflineWrite
 } from '../protocol/agent-browser-offline'
 import { translateResult } from '../protocol/agent-browser-bridge-result'
 import {
   AGENT_BROWSER_BATCH_ARGS,
   agentBrowserBatchInput,
-  unconfirmedAgentBrowserReply,
   agentBrowserResultMintsRefs
 } from '../protocol/agent-browser-batch-command'
 import { AgentBrowserBridgeTabs } from '../session-routing/agent-browser-bridge-tabs'
@@ -127,9 +127,10 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
     if (pointAtTarget) {
       session.proxy.pointAtNextNode(true)
     }
+    const active = session.activeInterceptPatterns
     const rawRoutes =
       !execOptions?.interceptStep && (commandArgs[0] === 'batch' || commandArgs[0] === 'network')
-        ? (session.rawRoutes ??= new Set<string>())
+        ? (session.rawRoutes ??= new InstalledRoutes())
         : undefined
     let translated: ReturnType<typeof translateResult>
     try {
@@ -141,8 +142,8 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
       )
       translated = translateResult(stdout, execOptions)
     } catch (error) {
-      if (execOptions?.signal?.aborted || unconfirmedAgentBrowserReply(error)) {
-        await forgetLostUnroutes(commandArgs, session.activeInterceptPatterns, session.rawRoutes)
+      if (rawRoutes && (execOptions?.signal?.aborted || unconfirmedAgentBrowserReply(error))) {
+        await markLostRoutes(commandArgs, rawRoutes, session.activeInterceptPatterns)
       }
       if (await unconfirmedOfflineWrite(commandArgs, error)) {
         session.offline = 'unknown'
@@ -164,7 +165,10 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
     }
 
     if (rawRoutes) {
-      await recordRawRoutes(commandArgs, translated.result, rawRoutes)
+      await rawRoutes.record(commandArgs, translated.result)
+      if (active !== session.activeInterceptPatterns) {
+        rawRoutes.invalidate()
+      }
     }
     session.offline =
       (await agentBrowserOfflineChange(commandArgs, translated.result)) ?? session.offline

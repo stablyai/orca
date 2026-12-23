@@ -153,10 +153,10 @@ export class AgentBrowserBridge extends AgentBrowserBridgeInteractionCommands {
   ): Promise<BrowserInterceptEnableResult> {
     return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
       const session = this.requireLiveSession(sessionName)
-      const { patterns: routes, unique } = await interceptPatterns(patterns)
+      const globs = await interceptPatterns(patterns, session.rawRoutes, session.unconfirmedRoutes)
       this.requireLiveSession(sessionName, session)
-      await this.syncRoutes(sessionName, unique)
-      return { enabled: true, patterns: routes }
+      await this.syncRoutes(sessionName, globs.unique)
+      return { enabled: true, patterns: globs.patterns }
     })
   }
 

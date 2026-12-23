@@ -8,10 +8,11 @@ export async function syncPageRoutes(
   run: (commands: string[][], rollback?: boolean) => Promise<unknown>,
   failure: (message: string) => Error
 ): Promise<void> {
-  const active = session.activeInterceptPatterns
+  const { activeInterceptPatterns: active, rawRoutes: raw } = session
+  const recover = (batch: string[][]): Promise<unknown> => run(batch, true)
   const cleanup = async (): Promise<void> => {
     if (session.unconfirmedRoutes?.size) {
-      await apply('unroute', session.unconfirmedRoutes, (batch) => run(batch, true), failure)
+      await apply('unroute', session.unconfirmedRoutes, recover, failure, raw?.delete.bind(raw))
       session.unconfirmedRoutes = undefined
     }
   }
@@ -20,7 +21,7 @@ export async function syncPageRoutes(
   const confirmed = next ? new Set<string>() : active
   const additions = new Set<string>()
   const remember = (pattern: string): void => {
-    if (!enabled.has(pattern) && !session.rawRoutes?.has(pattern)) {
+    if (!enabled.has(pattern) && !raw?.has(pattern)) {
       additions.add(pattern)
     }
   }
@@ -28,22 +29,26 @@ export async function syncPageRoutes(
     confirmed.add(pattern)
     remember(pattern)
   }
-  const forget = (pattern: string): void => {
-    active.delete(pattern)
-    session.rawRoutes?.delete(pattern)
-  }
+  const isActive = active.has.bind(active)
   try {
     const unknown = (batch: string[]): void => batch.forEach(remember)
-    await apply('route', next ?? enabled, run, failure, confirm, active, unknown)
+    await apply('route', next ?? enabled, run, failure, confirm, isActive, unknown)
     if (next && enabled.size) {
-      const lost = (batch: string[]): void => batch.forEach((pattern) => active.delete(pattern))
-      await apply('unroute', enabled, run, failure, forget, next, lost)
+      // Unroute removes every registration of this glob, including the user's raw rules.
+      const keep = (p: string) => next.has(p) || raw?.confirmed(p) === true
+      const forget = active.delete.bind(active)
+      const lost = (batch: string[]): void => batch.forEach(forget)
+      await apply('unroute', enabled, run, failure, forget, keep, lost)
     }
     if (session.activeInterceptPatterns !== active) {
       throw failure('The browser helper restarted while installing routes.')
     }
     session.activeInterceptPatterns = confirmed
   } catch (error) {
+    if (next && active.size < enabled.size && session.activeInterceptPatterns === active) {
+      const add = active.add.bind(active)
+      await apply('route', enabled, recover, failure, add, isActive).catch(() => {})
+    }
     if (additions.size) {
       session.unconfirmedRoutes = additions
       await cleanup().catch(() => {})

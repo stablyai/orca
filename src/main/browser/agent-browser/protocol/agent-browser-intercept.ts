@@ -5,12 +5,14 @@ import {
   BATCH_OPTIONS,
   parseBatchStepTokens
 } from '../observation/agent-browser-passthrough-frame-scope'
-import { batchRouteReader } from './agent-browser-raw-routes'
-import { unconfirmedBatchStep } from './agent-browser-batch-command'
+import { readRouteSteps, type InstalledRoutes } from './agent-browser-raw-routes'
+import { unconfirmedBatchStep } from './agent-browser-offline'
 import { assertAgentBrowserOperands } from './agent-browser-operands'
 
 export async function interceptPatterns(
-  patterns: unknown
+  patterns: unknown,
+  installed?: InstalledRoutes,
+  pending?: Set<string>
 ): Promise<{ patterns: string[]; unique: Set<string> }> {
   const routes: string[] = Array.isArray(patterns) && patterns.length ? patterns : ['**/*']
   const unique = new Set<string>()
@@ -25,6 +27,7 @@ export async function interceptPatterns(
       if (!pattern.isWellFormed()) {
         throw new BrowserError('invalid_argument', 'Intercept patterns must be valid Unicode.')
       }
+      installed?.confirmed(pattern, pending)
       unique.add(pattern)
     }
   }
@@ -40,7 +43,7 @@ export async function applyInterceptPatterns(
   run: (commands: string[][]) => Promise<unknown>,
   commandError: (message: string) => Error,
   onConfirmed?: (pattern: string) => void,
-  installed?: ReadonlySet<string>,
+  skip?: (pattern: string) => boolean,
   unconfirmed?: (patterns: string[]) => void
 ): Promise<void> {
   const batch: string[] = []
@@ -52,17 +55,16 @@ export async function applyInterceptPatterns(
       throw error
     })
     for (const [index, pattern] of batch.entries()) {
-      const step: unknown = Array.isArray(steps) ? steps[index] : undefined
-      if (!isRecord(step) || step.success !== true) {
-        if (!isRecord(step) || step.success !== false) {
+      const entry: unknown = Array.isArray(steps) ? steps[index] : undefined
+      const step = isRecord(entry) ? entry : undefined
+      if (step?.success !== true) {
+        if (step?.success !== false) {
           unconfirmed?.(batch.slice(index))
         } else if (unconfirmedBatchStep(step)) {
           unconfirmed?.([pattern])
         }
         throw commandError(
-          isRecord(step) && typeof step.error === 'string'
-            ? step.error
-            : `Could not ${action} request pattern.`
+          typeof step?.error === 'string' ? step.error : `Could not ${action} request pattern.`
         )
       }
       onConfirmed?.(pattern)
@@ -71,7 +73,7 @@ export async function applyInterceptPatterns(
   }
   let skipped = 0
   for (const pattern of patterns) {
-    if (installed?.has(pattern)) {
+    if (skip?.(pattern)) {
       if (action === 'route') {
         onConfirmed?.(pattern)
       }
@@ -129,27 +131,25 @@ export function isInterceptRecovery(args: readonly string[]): Promise<boolean> {
   )
 }
 
-// A lost reply can hide a successful unroute. Keep the saved patterns for replay.
-export async function forgetLostUnroutes(
+// Keep saved routes for replay without removing a raw route that might have landed.
+export async function markLostRoutes(
   args: readonly string[],
-  active: Set<string>,
-  raw?: Set<string>
+  raw: InstalledRoutes,
+  active?: Set<string>
 ): Promise<void> {
-  if (!active.size && !raw?.size) {
-    return
-  }
   await visitSteps(args, ([verb, action, operand]) => {
+    const pattern = verb === 'network' ? operand?.toWellFormed() : undefined
     if (verb === 'network' && action === 'unroute') {
-      const pattern = operand?.toWellFormed()
+      raw.invalidate(pattern)
       if (pattern === undefined) {
-        active.clear()
-        raw?.clear()
+        active?.clear()
       } else {
-        active.delete(pattern)
-        raw?.delete(pattern)
+        active?.delete(pattern)
       }
+    } else if (action === 'route' && pattern && !raw.has(pattern)) {
+      raw.set(pattern, 0)
     }
-    return !!(active.size || raw?.size)
+    return true
   })
 }
 
@@ -162,88 +162,76 @@ export async function updateRoutesFromExec(
 ): Promise<{ enabled: Set<string>; active?: Set<string> } | undefined> {
   const session = assertCurrent()
   const pending = session.unconfirmedRoutes
-  const operand = args[0] === 'network' ? args[2]?.toWellFormed() : undefined
-  if (args[0] === 'network' && args[1] === 'route' && operand) {
-    pending?.delete(operand)
-    if (args.length === 3 && enabled.has(operand)) {
-      active.add(operand)
-    }
+  if (args[0] !== 'network' && args[0] !== 'batch') {
     return
   }
   let cleared = false
   const removed = new Set<string>()
   const reinstalled = new Set<string>()
-  if (args[0] === 'network' && args[1] === 'unroute') {
-    if (operand === undefined) {
-      pending?.clear()
-      return { enabled: reinstalled }
+  const unconfirmed = new Set<string | undefined>()
+  const uncertainRoutes = new Set<string>()
+  // Read backwards so a later plain route protects its earlier unroute in the same batch.
+  const steps = readRouteSteps(args, result)
+  for (let i = steps.length - 1; i >= 0 && (enabled.size || pending?.size); i--) {
+    if ((steps.length - i) % 1024 === 0) {
+      await setImmediate()
+      assertCurrent()
     }
-    pending?.delete(operand)
-    removed.add(operand)
-  } else if (args[0] === 'batch' && Array.isArray(result)) {
-    const unconfirmed = new Set<string>()
-    const uncertainRoutes = new Set<string>()
-    let unconfirmedAll = false
-    // Read backwards so a later plain route protects its earlier unroute in the same batch.
-    const readRoute = batchRouteReader(args)
-    for (let i = result.length - 1; i >= 0 && (enabled.size || pending?.size); i--) {
-      if ((result.length - i) % 1024 === 0) {
-        await setImmediate()
-        assertCurrent()
+    const route = steps.at(i)
+    if (!route) {
+      continue
+    }
+    const { command, uncertain } = route
+    const [verb, action, operand] = command
+    if (verb !== 'network' || (action !== 'route' && action !== 'unroute')) {
+      continue
+    }
+    const pattern = operand?.toWellFormed()
+    if (removed.has(pattern) || (uncertain && reinstalled.has(pattern))) {
+      continue
+    }
+    if (uncertain) {
+      if (action === 'route') {
+        if (pattern && (enabled.has(pattern) || pending?.has(pattern))) {
+          uncertainRoutes.add(pattern)
+        }
+      } else if (pattern === undefined) {
+        unconfirmed.add(undefined)
+        active.clear()
+      } else if (enabled.has(pattern)) {
+        unconfirmed.add(pattern)
+        active.delete(pattern)
       }
-      const route = readRoute(result[i], i)
-      if (!route) {
+      continue
+    }
+    pending?.delete(pattern)
+    if (action === 'route' && pattern) {
+      uncertainRoutes.delete(pattern)
+      if (command.length !== 3 || !enabled.has(pattern)) {
         continue
       }
-      const { command, uncertain } = route
-      const [verb, action, operand] = command
-      if (verb !== 'network' || (action !== 'route' && action !== 'unroute')) {
-        continue
+      reinstalled.add(pattern)
+      if (!unconfirmed.has(undefined) && !unconfirmed.has(pattern)) {
+        active.add(pattern)
       }
-      const pattern = operand?.toWellFormed()
-      if (removed.has(pattern) || (uncertain && reinstalled.has(pattern))) {
-        continue
+    } else if (action === 'unroute') {
+      if (pattern === undefined) {
+        // A later route may have landed even though its reply was lost.
+        session.unconfirmedRoutes = uncertainRoutes
+        cleared = true
+        break
       }
-      if (uncertain) {
-        if (action === 'route') {
-          if (pattern && (enabled.has(pattern) || pending?.has(pattern))) {
-            uncertainRoutes.add(pattern)
-          }
-        } else if (pattern === undefined) {
-          unconfirmedAll = true
-          active.clear()
-        } else if (enabled.has(pattern)) {
-          unconfirmed.add(pattern)
-          active.delete(pattern)
-        }
-        continue
+      if (uncertainRoutes.has(pattern)) {
+        session.unconfirmedRoutes ??= new Set()
+        session.unconfirmedRoutes.add(pattern)
       }
-      pending?.delete(pattern)
-      if (action === 'route' && pattern) {
-        uncertainRoutes.delete(pattern)
-        if (command.length !== 3 || !enabled.has(pattern)) {
-          continue
-        }
-        reinstalled.add(pattern)
-        if (!unconfirmedAll && !unconfirmed.has(pattern)) {
-          active.add(pattern)
-        }
-      } else if (action === 'unroute') {
-        if (pattern === undefined) {
-          // A later route may have landed even though its reply was lost.
-          session.unconfirmedRoutes = uncertainRoutes
-          cleared = true
-          break
-        }
-        if (uncertainRoutes.has(pattern)) {
-          session.unconfirmedRoutes ??= new Set()
-          session.unconfirmedRoutes.add(pattern)
-        }
-        if (enabled.has(pattern) && !reinstalled.has(pattern)) {
-          removed.add(pattern)
-        }
+      if (enabled.has(pattern) && !reinstalled.has(pattern)) {
+        removed.add(pattern)
       }
     }
+  }
+  if (cleared && !reinstalled.size) {
+    return { enabled: reinstalled }
   }
   // Do not yield with a half-pruned page. A guest swap can replay the saved routes at any yield.
   if (!cleared && removed.size <= 1024) {

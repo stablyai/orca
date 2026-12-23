@@ -42,7 +42,9 @@ export class ExternalChromiumBrowserProcess {
   constructor(agentBrowserPath: string, launch: ExternalChromiumLaunch, statePath: string) {
     const onLaunch = (relaunched: boolean): void => {
       this.tabs.resetOffline(relaunched)
-      this.intercepts.clear()
+      if (!relaunched) {
+        this.intercepts.clear()
+      }
     }
     this.session = new ExternalChromiumBrowserSession(agentBrowserPath, launch, statePath, onLaunch)
     this.tabs = new ExternalChromiumTabRegistry(

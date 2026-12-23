@@ -1,7 +1,7 @@
 import { setImmediate } from 'node:timers/promises'
 import { isRecord } from '../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import { BrowserError } from '../../browser-error'
-import { unconfirmedAgentBrowserReply, unconfirmedBatchStep } from './agent-browser-batch-command'
+import { UnreadableAgentBrowserReply } from './agent-browser-batch-command'
 import {
   BATCH_OPTIONS,
   parseBatchStepTokens
@@ -24,6 +24,28 @@ export function agentBrowserOfflineCommand(
 
 function isOfflineWrite(tokens: readonly unknown[]): boolean {
   return tokens[0] === 'set' && tokens[1] === 'offline'
+}
+
+function lostReply(message: unknown): boolean {
+  return (
+    typeof message === 'string' &&
+    (message.startsWith('Browser command timed out') ||
+      message.startsWith('CDP command timed out:') ||
+      message.includes('the command reached the daemon but no response came back'))
+  )
+}
+
+export function unconfirmedAgentBrowserReply(error: unknown): boolean {
+  return (
+    error instanceof BrowserError &&
+    (error instanceof UnreadableAgentBrowserReply ||
+      error.code === 'browser_timeout' ||
+      lostReply(error.message))
+  )
+}
+
+export function unconfirmedBatchStep(step: Record<string, unknown>): boolean {
+  return step.code === 'outcome_unknown' || lostReply(step.error)
 }
 
 async function containsOfflineWrite(
