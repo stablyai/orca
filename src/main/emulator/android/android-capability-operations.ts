@@ -94,11 +94,11 @@ export async function dumpAndroidAccessibilityTree(
   const [xml, wmSize] = await Promise.all([
     runner(sdk.adb, ['-s', serial, 'shell', 'cat', UIAUTOMATOR_DUMP_PATH]),
     // A device that cannot report its size still returns the tree, only without frames.
-    runner(sdk.adb, wmSizeArgs(serial)).catch(() => null)
+    runner(sdk.adb, wmSizeArgs(serial), { timeoutMs: 5_000 }).catch(() => null)
   ])
   return parseUiAutomatorXml(
     ensureAdbOk(xml, 'read ui dump').stdout,
-    wmSize && parseWmSize(wmSize.stdout)
+    wmSize?.code === 0 ? parseWmSize(wmSize.stdout) : null
   )
 }
 
