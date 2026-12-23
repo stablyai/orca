@@ -43,6 +43,7 @@ import {
 } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-agent-browser-name.ts'
 import { computeOrcadFullVersion } from './orcad-artifact-version.mjs'
 import { assertSafeOrcadBunOutDir } from './orcad-bun-out-dir-guard.mjs'
+import { stageOrcadMacosSqlite, verifyOrcadSqlite } from './orcad-bundled-sqlite.mjs'
 import { stageOrcadMobileWebBundle } from './orcad-mobile-web-bundle.mjs'
 import { stageOrcadWindowsCliLauncher } from './orcad-windows-cli-launcher.mjs'
 import { stageOrcadWindowsProcessTree } from './orcad-windows-process-tree.mjs'
@@ -315,6 +316,15 @@ for (const [crateName, binName, required] of [
   verifyNativeBinaryFormat(dest, targetPlatform, targetArch, formatOptions)
 }
 
+if (targetPlatform === 'darwin') {
+  await stageOrcadMacosSqlite({
+    orcadBinPath,
+    serverTarget,
+    targetArch,
+    binDir: process.env.ORCAD_RUST_BIN_DIR ?? join(ROOT, 'out', 'orcad-rust-bins')
+  })
+}
+
 // 3. Build child worker scripts flat beside `orcad` and the bundled `orca` CLI entry.
 await Promise.all([
   ...Object.values(ORCAD_CHILD_ENTRY_POINTS).map((entry) =>
@@ -491,6 +501,10 @@ if (shouldSmoke) {
         `Internal CLI version check failed (expected ${rootPackageVersion}): status=${cliVersionCheck.status} signal=${cliVersionCheck.signal} error=${cliVersionCheck.error?.message ?? 'none'} stdout=${cliVersionCheck.stdout} stderr=${cliVersionCheck.stderr}`
       )
     }
+    const sqliteVersion = verifyOrcadSqlite(orcadBinPath, {
+      cwd: isolatedCwd,
+      timeout: SMOKE_PROBE_TIMEOUT_MS
+    })
     const ownerAdmissionCheck = spawnSync(
       orcadBinPath,
       ['--orca-internal-child', 'owner-admission', '[]'],
@@ -606,7 +620,7 @@ if (shouldSmoke) {
       })
     })
     console.log(
-      '[build-orcad-bun] Smoke test PASSED (preflight + load-check + live `orcad serve`).'
+      `[build-orcad-bun] Smoke test PASSED (sqlite ${sqliteVersion} + preflight + load-check + live \`orcad serve\`).`
     )
   } finally {
     rmSync(isolatedCwd, { recursive: true, force: true })
