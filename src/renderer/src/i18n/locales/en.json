@@ -1123,6 +1123,69 @@
       }
     }
   },
+  "bitbucket": {
+    "mergeability": {
+      "blocked": "Bitbucket reports merge blockers",
+      "clear": "No merge blockers reported by Bitbucket",
+      "unknown": "Merge readiness unknown",
+      "conflicts": "Merge conflicts",
+      "conflictBlocker": "Blocking · conflicts",
+      "advisory": "Advisory · failed, does not block merging",
+      "unevaluated": "Not blocking · not yet evaluated",
+      "incomplete": "Mergeability checks are incomplete or unavailable. Use Refresh mergeability to try again.",
+      "caveat": "Bitbucket may evaluate additional conditions when merging.",
+      "stateBlocker": "Blocking · pull request state",
+      "queueBlocker": "Blocking · merge queue",
+      "gitBlocker": "Blocking · Git merge eligibility",
+      "permissionBlocker": "Blocking · merge permissions",
+      "ruleBlocker": "Blocking · repository policy",
+      "otherBlocker": "Blocking · Bitbucket check",
+      "refreshing": "Refreshing mergeability…",
+      "refresh": "Refresh mergeability",
+      "labels": {
+        "state": "Pull request state",
+        "permission": "Merge permissions",
+        "git": "Git mergeability",
+        "rule": "Repository rule",
+        "custom": "Custom merge check",
+        "onMerge": "Custom on-merge check",
+        "queue": "Merge queue",
+        "unknown": "Bitbucket merge check"
+      },
+      "facts": {
+        "minimumApprovals": "minimum approvals",
+        "approvalCount": "approval count",
+        "minimumDefaultApprovals": "minimum default reviewer approvals",
+        "defaultApprovalCount": "default reviewer approval count",
+        "minimumBuilds": "minimum successful builds",
+        "buildCount": "successful build count",
+        "resolvedTasks": "resolved tasks",
+        "unresolvedTasks": "unresolved task count",
+        "noChangesRequested": "no changes requested",
+        "changesRequested": "changes requested count"
+      },
+      "fact": "{{name}}: {{value}}",
+      "yes": "Yes",
+      "no": "No",
+      "factSeparator": ", ",
+      "states": {
+        "open": "Open",
+        "draft": "Draft",
+        "merged": "Merged",
+        "declined": "Declined",
+        "superseded": "Superseded",
+        "active": "Active",
+        "draining": "Draining",
+        "inactive": "Inactive",
+        "unknown": "Unknown"
+      },
+      "requiredFacts": "Required {{facts}}.",
+      "observedFacts": "Current {{facts}}.",
+      "alreadyQueued": "Already queued",
+      "conflictExplanation": "Source and destination branches have merge conflicts.",
+      "impossibleExplanation": "Bitbucket cannot merge these branches."
+    }
+  },
   "githubChecks": {
     "retrying": "Retrying…",
     "logsNotYetAvailable": "Log output is not available yet.",

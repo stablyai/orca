@@ -43,6 +43,7 @@
     "../src/packages/process-host/src/__fixtures__/**/*",
     "../src/main/gitlab/requests/gitlab-response-mapping.ts",
     "../src/main/source-control/hosted-review-branch-cache.ts",
+    "../src/main/source-control/hosted-review-branch-cache-entries.ts",
     "../src/main/source-control/hosted-review-branch-cache-types.ts",
     "../src/main/source-control/hosted-review-active-branch-claims.ts",
     "../src/main/source-control/hosted-review-unsettled-lookups.ts",

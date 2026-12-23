@@ -1,3 +1,4 @@
+import { invalidateBitbucketHostedReviewCache } from '../source-control/hosted-review-branch-cache-entries'
 import {
   DEFAULT_API_BASE_URL,
   envValue,
@@ -60,11 +61,16 @@ export async function connectBitbucket(
     accessToken: config.accessToken,
     apiToken: config.apiToken
   })
+  invalidateBitbucketHostedReviewCache()
   return { ok: true, account }
 }
 
 export async function disconnectBitbucket(): Promise<void> {
-  await clearStoredBitbucketCredential()
+  try {
+    await clearStoredBitbucketCredential()
+  } finally {
+    invalidateBitbucketHostedReviewCache()
+  }
 }
 
 // Status reads must avoid keychain prompts.
