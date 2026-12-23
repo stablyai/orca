@@ -36242,5 +36242,8 @@
     "noticeSettingsLink": "Settings › Agents",
     "turnOff": "Turn off",
     "gotIt": "Got it"
+  },
+  "fileDeepLink": {
+    "notOpened": "That link doesn't point to a file in a workspace on this computer."
   }
 }

@@ -13,6 +13,7 @@ import {
   skillShareIdFromArguments
 } from '../../shared/skills/sharing/skill-share-link'
 import { formatConnectorLinkDeepLink, parseConnectorLinkDeepLink } from './connector-link-deep-link'
+import { parseFileDeepLink, type FileDeepLink } from './open-routing/file-deep-link'
 import { PendingDeepLinkState } from './open-routing/skill-share-deep-link-state'
 
 export type DeepLink =
@@ -21,8 +22,12 @@ export type DeepLink =
   | { kind: 'bot'; link: BotDeepLink }
   | { kind: 'connector-link'; link: ConnectorLinkDeepLink }
   | { kind: 'access-request'; link: BotAccessRequestDeepLink }
+  | { kind: 'file'; url: string }
 
 function deepLinkOf(value: string): DeepLink | null {
+  if (parseFileDeepLink(value)) {
+    return { kind: 'file', url: value }
+  }
   const accessRequest = parseBotAccessRequestDeepLink(value)
   if (accessRequest) {
     return { kind: 'access-request', link: accessRequest }
@@ -45,9 +50,10 @@ function deepLinkOf(value: string): DeepLink | null {
 
 /** Holds the latest link of each kind until the renderer pulls it. */
 export class DeepLinkState {
-  // Skill and bot shares keep the shared repeat-click and burst guard.
+  // Skill shares, bot shares and files keep the shared repeat-click and burst guard.
   private readonly skillShares: PendingDeepLinkState
   private readonly botShares: PendingDeepLinkState
+  private readonly files: PendingDeepLinkState
   private pendingBotLink: BotDeepLink | null = null
   // The latest link of each service, so a GitHub link never replaces a Linear one.
   private readonly pendingConnectorLinks = new Map<ConnectorLinkSource, ConnectorLinkDeepLink>()
@@ -56,6 +62,7 @@ export class DeepLinkState {
   constructor(now?: () => number) {
     this.skillShares = new PendingDeepLinkState(([shareId]) => shareId ?? null, now)
     this.botShares = new PendingDeepLinkState(([shareId]) => shareId ?? null, now)
+    this.files = new PendingDeepLinkState(([url]) => url ?? null, now)
   }
 
   /** Whether macOS `open-url` should claim this URL. */
@@ -73,6 +80,10 @@ export class DeepLinkState {
       }
       if (link.kind === 'bot-share') {
         this.botShares.capture([link.shareId], () => publish?.(link))
+        continue
+      }
+      if (link.kind === 'file') {
+        this.files.capture([link.url], () => publish?.(link))
         continue
       }
       if (link.kind === 'bot') {
@@ -93,6 +104,11 @@ export class DeepLinkState {
 
   consumeBotShare(): string | null {
     return this.botShares.consume()
+  }
+
+  consumeFileLink(): FileDeepLink | null {
+    const url = this.files.consume()
+    return url ? parseFileDeepLink(url) : null
   }
 
   consumeBotLink(): BotDeepLink | null {
@@ -132,12 +148,14 @@ export class DeepLinkState {
     this.pendingConnectorLinks.clear()
     const accessRequest = this.consumeAccessRequest()
     const botShareId = this.consumeBotShare()
+    const fileUrl = this.files.consume()
     return [
       ...(shareId ? [`orca://skills/share/${shareId}`] : []),
       ...(bot ? [formatBotDeepLink(bot)] : []),
       ...connectorLinks.map(formatConnectorLinkDeepLink),
       ...(accessRequest ? [formatBotAccessRequestDeepLink(accessRequest)] : []),
-      ...(botShareId ? [`orca://bots/share/${botShareId}`] : [])
+      ...(botShareId ? [`orca://bots/share/${botShareId}`] : []),
+      ...(fileUrl ? [fileUrl] : [])
     ]
   }
 }

@@ -100,6 +100,19 @@ export function registerMainProcessIpcHandlers(): void {
   })
   ipcMain.handle('ui:consumePendingSkillShare', () => state.deepLinks.consumeSkillShare())
   ipcMain.handle('ui:consumePendingBotLink', async () => {
+    // Main opens the file itself, with bots off too; the renderer only hears of a refusal.
+    const fileLink = state.deepLinks.consumeFileLink()
+    if (fileLink) {
+      try {
+        if (!state.core.runtime) {
+          throw new Error('runtime_unavailable')
+        }
+        await state.core.runtime.openKnownWorkspaceFile(fileLink.path, fileLink.position)
+      } catch (error) {
+        console.warn('[deep-link] Did not open the linked file:', error)
+        return { kind: 'file-not-opened' }
+      }
+    }
     const { areHostBotsEnabled } = await import('../bots/bot-team-policy')
     // Bots off: the link only brings Orca forward.
     if (!areHostBotsEnabled(state.store?.getSettings())) {

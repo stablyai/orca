@@ -16,6 +16,7 @@ export type RuntimeFileSearchSurface = Pick<
 export type RuntimeFileAccessSurface = Pick<
   RuntimeFileAccess,
   | 'openMobileFile'
+  | 'openKnownWorkspaceFile'
   | 'openMobileDiff'
   | 'listRuntimeMarkdownDocuments'
   | 'pathsExistRuntimeFiles'
@@ -97,6 +98,9 @@ export class LazyRuntimeFileAccess implements RuntimeFileAccessSurface {
 
   openMobileFile: RuntimeFileAccessSurface['openMobileFile'] = async (...args) =>
     (await this.load()).openMobileFile(...args)
+
+  openKnownWorkspaceFile: RuntimeFileAccessSurface['openKnownWorkspaceFile'] = async (...args) =>
+    (await this.load()).openKnownWorkspaceFile(...args)
 
   openMobileDiff: RuntimeFileAccessSurface['openMobileDiff'] = async (...args) =>
     (await this.load()).openMobileDiff(...args)

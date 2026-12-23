@@ -23,7 +23,11 @@ import type { Worktree } from '../../../shared/worktree/types'
 import type { RuntimeFileCommandHost } from './file-command-host'
 import type { RuntimeNavigationTarget } from '../../../shared/remote-runtime/session-graph/runtime-navigation'
 import { joinWorktreeRelativePath } from './paths/runtime-relative-paths'
-import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
+import {
+  isDescendantOrEqualAsync,
+  isENOENT,
+  normalizeExistingPath
+} from '../../filesystem/local-file-io/filesystem-path-containment'
 import {
   requireRuntimeFileProvider,
   requireRuntimeReadFileProvider,
@@ -32,6 +36,7 @@ import {
   runtimeFileRouteForTarget
 } from './file-target'
 import {
+  LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
@@ -40,7 +45,11 @@ import { assertRuntimeReadWslDistroRunning } from '../integrations/git/runtime-w
 
 type RuntimeFileAccessHost = Pick<
   RuntimeFileCommandHost,
-  'requireStore' | 'resolveRuntimeFileTarget' | 'openFile' | 'openDiff'
+  | 'requireStore'
+  | 'resolveRuntimeFileTarget'
+  | 'resolveKnownWorkspaceFileTarget'
+  | 'openFile'
+  | 'openDiff'
 >
 
 // Keep existing anchor-relative callers working while accepting member-qualified task paths.
@@ -93,6 +102,31 @@ export class RuntimeFileAccess {
       ...(position ? [position] : [])
     )
     return { worktree: worktree.id, relativePath, kind, opened: true }
+  }
+
+  /** Opens and focuses a file by absolute path, which a web page may have chosen. */
+  async openKnownWorkspaceFile(
+    absolutePath: string,
+    position?: RuntimeFileOpenPosition
+  ): Promise<RuntimeFileOpenResult> {
+    const target = await this.host.resolveKnownWorkspaceFileTarget?.(
+      absolutePath,
+      LOCAL_EXECUTION_HOST_ID
+    )
+    // Checked before any disk access: a `..` must not reach another folder or network share.
+    if (!target || !isSafeMobileRelativePath(target.relativePath)) {
+      throw new Error('file_outside_known_workspaces')
+    }
+    const { worktree, relativePath } = target
+    const [realRoot, realFile] = await Promise.all([
+      normalizeExistingPath(worktree.path),
+      normalizeExistingPath(joinWorktreeRelativePath(worktree.path, relativePath))
+    ])
+    // The shared authorization also allows links into other workspaces and Orca's own folders.
+    if (!(await isDescendantOrEqualAsync(realFile, realRoot))) {
+      throw new Error('file_outside_known_workspaces')
+    }
+    return this.openMobileFile(`id:${worktree.id}`, relativePath, 'all', position)
   }
 
   private async assertOpenTargetIsFile(
