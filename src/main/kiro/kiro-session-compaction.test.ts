@@ -90,21 +90,28 @@ describe('Kiro session compaction', () => {
   })
 
   it('does not fail this compaction on a failure reported for an earlier one', () => {
-    expect(
-      compact([
-        compactionFrame('in_progress'),
-        {
-          sessionId: SESSION,
-          update: { ...compactionFrame('failed').update, compactionId: 'older' }
-        },
-        kiroUsageFrame(2),
-        compactionFrame('completed', { summary: [{ type: 'text', text: '## Overview\n…' }] })
-      ])
-    ).toEqual([
+    const succeeded = [
       { used: { kind: 'percentage', percentage: 2, capturedAt: 5 } },
       { row: { kind: 'status', text: 'Context compacted', presentation: 'compaction' } },
       { end: 'success' }
-    ])
+    ]
+    const staleFailure = {
+      sessionId: SESSION,
+      update: { ...compactionFrame('failed').update, compactionId: 'older' }
+    }
+    const started = compactionFrame('in_progress')
+    const completed = compactionFrame('completed', {
+      summary: [{ type: 'text', text: '## Overview\n…' }]
+    })
+    // Either side of this turn's own start: the stale report names a compaction this turn replaced.
+    expect(compact([started, staleFailure, kiroUsageFrame(2), completed])).toEqual(succeeded)
+    expect(compact([staleFailure, started, kiroUsageFrame(2), completed])).toEqual(succeeded)
+  })
+
+  it('fails the turn on a failure reported before the agent reports any start', () => {
+    expect(
+      compact([compactionFrame('failed', { error: 'summarization request failed' })])
+    ).toContainEqual({ end: 'failure' })
   })
 
   it('requests compaction only from an engine that advertises the method', () => {

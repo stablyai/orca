@@ -33,6 +33,9 @@ export type AcpCompaction = {
   failure?: AcpTurnFailureEvidence
   startedId?: string
   cancelledId?: string
+  /** A failure reported before any start: which compaction it belongs to is known only once one
+   *  starts, so it waits here rather than failing a turn it may not be about. */
+  unstartedFailure?: { compactionId: string; failureDetail?: string }
   /** The agent restated context usage during the compaction. */
   usageReported?: true
 }
@@ -44,10 +47,21 @@ export type AcpCompactionFrame = {
   usage?: AgentSessionContextUsage
 }
 
-/** Whether a report names this turn's compaction; an agent that reports a failure before it
- *  reports a start names no other. */
-function ownAcpCompactionReport(compaction: AcpCompaction, compactionId: string): boolean {
-  return compaction.startedId === undefined || compaction.startedId === compactionId
+/** Records a reported failure as this compaction's. */
+function failAcpCompaction(compaction: AcpCompaction, failureDetail?: string): void {
+  compaction.failure = mergeAcpTurnFailureEvidence(compaction.failure, {
+    stopReason: 'error',
+    failureDetail
+  })
+}
+
+/** Commits or discards a failure held from before the start, now that `compactionId` has started. */
+function settleAcpUnstartedFailure(compaction: AcpCompaction, compactionId: string): void {
+  const held = compaction.unstartedFailure
+  compaction.unstartedFailure = undefined
+  if (held?.compactionId === compactionId) {
+    failAcpCompaction(compaction, held.failureDetail)
+  }
 }
 
 /** Returns true when the update belongs to the compaction. */
@@ -61,17 +75,24 @@ export function readAcpCompactionUpdate(
   if (report) {
     if (report.status === 'in_progress') {
       compaction.startedId = report.compactionId
+      settleAcpUnstartedFailure(compaction, report.compactionId)
     }
     if (report.status === 'cancelled') {
       compaction.cancelledId = report.compactionId
     }
     // Agents report a failed compaction here and still end the prompt normally. A report for an
     // earlier compaction, such as one this turn replaced, does not fail this one.
-    if (report.status === 'failed' && ownAcpCompactionReport(compaction, report.compactionId)) {
-      compaction.failure = mergeAcpTurnFailureEvidence(compaction.failure, {
-        stopReason: 'error',
-        failureDetail: report.error ?? undefined
-      })
+    if (report.status === 'failed') {
+      if (compaction.startedId === undefined) {
+        compaction.unstartedFailure = {
+          compactionId: report.compactionId,
+          ...(report.error === null || report.error === undefined
+            ? {}
+            : { failureDetail: report.error })
+        }
+      } else if (compaction.startedId === report.compactionId) {
+        failAcpCompaction(compaction, report.error ?? undefined)
+      }
     }
     return true
   }
@@ -133,6 +154,12 @@ export function acpCompactionEnd(
   }
 ): ProviderTimelineEvent[] {
   const { compaction, turn, stopReason } = input
+  // No start ever named a compaction, so a failure held for one belongs to this turn after all.
+  if (compaction.unstartedFailure) {
+    const held = compaction.unstartedFailure
+    compaction.unstartedFailure = undefined
+    failAcpCompaction(compaction, held.failureDetail)
+  }
   // The host's command turn has no provider key.
   const join = { thread: input.thread }
   const end = (outcome?: 'success' | 'failure' | 'cancellation'): ProviderTimelineEvent => ({
