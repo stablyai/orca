@@ -108,19 +108,16 @@ async function startUploadsForOwner(
   paths: readonly string[]
 ) {
   const uploader = await import('../attachments/uploads/native-chat-session-attachment-upload')
-  const { resolveNativeChatRuntimeSessionAttachmentOwner } =
+  const { continuedNativeChatRuntimeSessionAttachmentOwner } =
     await import('../attachments/uploads/native-chat-attachment-owner')
   await failure.loadNativeChatStagedUploadHostWait()
   // Why: a retry carries the owner captured when the upload failed; after a reconnect and port
   // change, only the current pairing revision reaches the active endpoint instead of the old one.
-  const resolved = resolveNativeChatRuntimeSessionAttachmentOwner({
-    sessionId: owner.sessionId,
-    runtimeEnvironmentId: owner.environmentId
-  })
-  const currentOwner = resolved.kind === 'runtime-session' ? resolved : owner
+  // A re-pair to another machine is not followed: its upload is refused, not delivered there.
+  const currentOwner = continuedNativeChatRuntimeSessionAttachmentOwner(owner)
   const prepared = await uploader.prepareNativeChatSessionAttachmentUpload(currentOwner)
   if (!prepared.ok) {
-    return prepared
+    return { ...prepared, owner: currentOwner }
   }
   ensureProgressSubscription()
   const ownerFiles = current()
@@ -180,7 +177,7 @@ async function startUploadsForOwner(
       )
     })
   }
-  return { ok: true as const, key, uploads }
+  return { ok: true as const, key, uploads, owner: currentOwner }
 }
 
 const failPaths = (
@@ -206,7 +203,8 @@ export async function runStagedUploadsForOwner(
   try {
     const started = await startUploadsForOwner(current, owner, paths)
     if (!started.ok) {
-      failPaths(current, owner, paths, started.notice, failure.oldHostUploadError(started.notice))
+      const notice = started.notice
+      failPaths(current, started.owner, paths, notice, failure.oldHostUploadError(notice))
     }
   } catch (err) {
     failPaths(current, owner, paths, extractIpcErrorMessage(err, 'Upload failed.'), err)
@@ -244,7 +242,7 @@ export async function prepareStagedInputUploads<
   const started = await startUploadsForOwner(current, owner, paths)
   if (!started.ok) {
     const err = failure.oldHostUploadError(started.notice)
-    failPaths(current, owner, paths, started.notice, err)
+    failPaths(current, started.owner, paths, started.notice, err)
     throw err
   }
   const settled = new Set<string>()
@@ -258,7 +256,7 @@ export async function prepareStagedInputUploads<
       setNativeChatStagedUploadState(
         p,
         isStalled && store.paths.has(p)
-          ? failure.failedState('Upload stalled', store.scope, owner)
+          ? failure.failedState('Upload stalled', store.scope, started.owner)
           : undefined
       )
     })
@@ -305,7 +303,7 @@ export async function prepareStagedInputUploads<
           })
         : uploadsPromise
     ).catch((err) => {
-      throw failure.enrichPrepareFailure(err, uploadStates, current().scope, owner, paths)
+      throw failure.enrichPrepareFailure(err, uploadStates, current().scope, started.owner, paths)
     })
     return failure.rewriteUploadedStagedInput(input, new Map(entries))
   } finally {

@@ -18,7 +18,10 @@ import {
 } from '../../../../../../shared/execution-host/execution-host'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { findKnownWorktreeById } from '../../../../store/slices/worktrees/listing/detected-worktree-meta'
-import { getRuntimeEnvironmentRevision } from '../../../../runtime/rpc/environment-revisions/runtime-environment-revision'
+import {
+  getRuntimeEnvironmentRevision,
+  resolveContinuedRuntimeEnvironmentRevision
+} from '../../../../runtime/rpc/environment-revisions/runtime-environment-revision'
 import { parseRelayedWslHostEnvironmentId } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import type { AppState } from '../../../../store/types'
 import { useAppStore } from '../../../../store/index'
@@ -211,6 +214,29 @@ export function resolveNativeChatRuntimeSessionAttachmentOwner(session: {
     pairingRevision,
     sessionId: session.sessionId
   }
+}
+
+/**
+ * The owner a retry may upload as: the newest pairing revision only when it is proven to be the
+ * same machine as `owner`'s, else `owner` itself, whose upload the current host refuses.
+ *
+ * A retry may follow a reconnect that rotated the pairing revision, but never a re-pair to a
+ * different or unresolved host: following that would send bytes staged for one machine to its
+ * replacement. `resolveContinuedRuntimeEnvironmentRevision` follows only proven same-host rotations.
+ */
+export function continuedNativeChatRuntimeSessionAttachmentOwner(
+  owner: NativeChatRuntimeSessionAttachmentOwner
+): NativeChatRuntimeSessionAttachmentOwner {
+  // Why: a relayed WSL host has no pairing of its own; its calls are pinned to its paired machine's.
+  const pairedEnvironmentId =
+    parseRelayedWslHostEnvironmentId(owner.environmentId)?.pairedEnvironmentId ??
+    owner.environmentId
+  const current = getRuntimeEnvironmentRevision(pairedEnvironmentId)
+  return current !== undefined &&
+    resolveContinuedRuntimeEnvironmentRevision(pairedEnvironmentId, owner.pairingRevision) ===
+      current
+    ? { ...owner, pairingRevision: current }
+    : owner
 }
 
 /** Resolve the chat named by a draft even when the composer that started a paste has gone. */
