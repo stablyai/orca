@@ -3,7 +3,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/e
 import type { BotGroup } from '../../../../src/shared/bots/bot-group'
 import type { BotComputerAnswer } from '../../bots/bot-link-host-reads'
 import type { PhoneBot } from '../../bots/host-bots-operations'
-import { botHomeWorktreeId, hostBotsKey } from '../../bots/host-bots-read'
+import { hostBotsKey } from '../../bots/host-bots-read'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { pairedNewBotComputers, type NewBotComputer } from '../../bots/new-bot-computers'
 import type { KeptComputerBots } from '../../bots/kept-computer-bots'
@@ -21,21 +21,11 @@ import {
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { HomeAgentEntry, HostWorktreeInfo } from '../../worktree/catalog/home-worktree-info'
 import type { HomeComputerBots } from './home-bots-query'
-import {
-  agentsByHome,
-  homeAgentsKey,
-  ownAgentsByPane,
-  botRow,
-  workersByHome,
-  groupRow,
-  keptRows,
-  NO_AGENTS,
-  placeKey,
-  type HomeBotRow,
-  type Place
-} from './home-bot-row-views'
+import { liveComputerRows, nextRowsAgeChangeAt } from './home-bot-row-time'
+import { agentsByHome, keptRows, placeKey, type HomeBotRow, type Place } from './home-bot-row-views'
 
 export type { HomeBotRow } from './home-bot-row-views'
+export { reuseUnchangedHomeBotRows } from './home-bot-row-stability'
 
 export type HomeBots = {
   rows: readonly HomeBotRow[]
@@ -53,6 +43,8 @@ export type HomeBots = {
   awaiting: boolean
   /** Each live computer's rows' last activity, by row key: what its kept copy dates dimmed rows by. */
   activityByHost: ReadonlyMap<string, Readonly<Record<string, number>>>
+  /** Earliest timestamp `> input.now` at which any row could change solely from time passing. */
+  nextTimeChangeAt: number
 }
 
 export type HomeBotRowsInput = {
@@ -195,6 +187,7 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
   const rows: HomeBotRow[] = []
   const activityByHost = new Map<string, Record<string, number>>()
   let listable = false
+  let nextTimeChangeAt = Infinity
   for (const entry of entries) {
     const { pairedHostId, answer } = entry
     const own = entry.executionHost === LOCAL_EXECUTION_HOST_ID
@@ -245,54 +238,27 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
     if (entry.mode !== 'live') {
       const lastActivity = input.kept[pairedHostId]?.lastActivity ?? {}
       rows.push(...keptRows(place, answer, entry.mode, groups, lastActivity, input.now, input.t))
+      if (entry.mode === 'offline') {
+        nextTimeChangeAt = Math.min(nextTimeChangeAt, nextRowsAgeChangeAt(rows, first, input.now))
+      }
     } else {
-      const homes = homesOf(pairedHostId)
-      const workersOf = own
-        ? workersByHome(input.worktreeInfo[pairedHostId], entry.installationId)
-        : null
-      const access = input.botsByHost[pairedHostId]?.accessRequests[entry.key] ?? []
-      // Only the paired computer's own agents answered its own-work read.
-      const ownWork = own ? input.ownWorkByHost?.[pairedHostId] : undefined
-      for (const bot of answer.bots) {
-        const home = botHomeWorktreeId(bot)
-        rows.push(
-          botRow(
-            place,
-            answer,
-            bot,
-            homes.get(homeAgentsKey(entry.executionHost, home)) ?? NO_AGENTS,
-            input.now,
-            {
-              workers: workersOf?.(home, bot, ownWork?.othersWork?.[bot.id]),
-              access,
-              ...(ownWork
-                ? { own: { chats: ownWork.chats[bot.id], others: ownWork.othersWork?.[bot.id] } }
-                : {})
-            },
-            input.t
-          )
-        )
-      }
-      if (groups.length > 0) {
-        const byPane = own ? ownAgentsByPane(homes) : null
-        // A member's finished reply marks the room's hidden home unread, as on the computer's list.
-        const unread = own
-          ? new Set(input.worktreeInfo[pairedHostId]?.unreadWorktreeIds ?? [])
-          : null
-        for (const group of groups) {
-          rows.push(
-            groupRow(
-              place,
-              group,
-              groupBots,
-              (paneKey) => byPane?.get(paneKey),
-              unread?.has(botHomeWorktreeId(group)) ?? false,
-              input.now,
-              input.t
-            )
-          )
-        }
-      }
+      const built = liveComputerRows({
+        place,
+        answer,
+        own,
+        installationId: entry.installationId,
+        groups,
+        groupBots,
+        homes: homesOf(pairedHostId),
+        worktreeInfo: input.worktreeInfo[pairedHostId],
+        accessRequests: input.botsByHost[pairedHostId]?.accessRequests[entry.key],
+        // Only the paired computer's own agents answered its own-work read.
+        ownWork: own ? input.ownWorkByHost?.[pairedHostId] : undefined,
+        now: input.now,
+        t: input.t
+      })
+      rows.push(...built.rows)
+      nextTimeChangeAt = Math.min(nextTimeChangeAt, built.nextTimeChangeAt)
     }
     // Kept rows too: a computer's next kept copy dates its offline servers' bots as they were.
     let activity = activityByHost.get(pairedHostId)
@@ -315,7 +281,8 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
     unavailable,
     listable,
     awaiting,
-    activityByHost
+    activityByHost,
+    nextTimeChangeAt
   }
 }
 

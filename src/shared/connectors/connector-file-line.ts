@@ -1,4 +1,6 @@
 // Shared placeholder line for files in earlier thread/topic messages across connectors.
+import { sliceAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
+
 const MAX_NAME_LENGTH = 64
 const SAFE_MESSAGE_REF = /^[A-Za-z0-9:._/%-]+$/
 const FILE_ID = /^[A-Za-z0-9_-]{1,64}$/
@@ -12,14 +14,12 @@ export type ConnectorHistoryFile = { id?: string; name?: string; type?: string; 
 
 // A name keeps letters, digits and a few separators, so it can't end the line or bracket a role.
 export function shownConnectorName(name: string | undefined): string | null {
-  const shown = name
-    ?.normalize('NFKC')
+  const cleaned = (name ?? '')
+    .normalize('NFKC')
     .replace(/[^\p{L}\p{M}\p{N} .'_-]/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim()
-    .slice(0, MAX_NAME_LENGTH)
-    .trim()
-  return shown ? shown : null
+  return sliceAtCodeUnitLimit(cleaned, MAX_NAME_LENGTH).trim() || null
 }
 
 /** Formats one earlier-message file line for any connector CLI command. */

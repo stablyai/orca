@@ -14,6 +14,7 @@ import {
   isAntigravityScreenInputVeto
 } from '../wait/antigravity-readiness-screen'
 import { readCopilotBarPasteDraft } from '../../../../shared/terminal/input/copilot-composer-draft'
+import { readCursorAgentPasteDraft } from '../../../../shared/terminal/input/cursor-agent-composer-draft'
 import { readOmpComposerDraft } from '../../../../shared/terminal/input/omp-composer'
 import { readOpenCodeComposerDraft } from '../../../../shared/terminal/input/opencode-composer'
 import { readPiComposerDraft } from '../../../../shared/terminal/input/pi-composer'
@@ -181,10 +182,13 @@ export function readAgentComposerDraftFromScreen(
   if (agentDraft !== null) {
     return agentDraft || undefined
   }
-  if (screen.draft !== undefined || agent !== 'copilot') {
+  if (screen.draft !== undefined) {
     return screen.draft
   }
-  return readCopilotBarPasteDraft(context) ?? undefined
+  if (agent === 'cursor') {
+    return readCursorAgentPasteDraft(screen.lines) ?? undefined
+  }
+  return agent === 'copilot' ? (readCopilotBarPasteDraft(context) ?? undefined) : undefined
 }
 
 /** Classifies a deferred pointer on a provider-preferred snapshot (no live cursor context). */
