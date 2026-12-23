@@ -105,6 +105,22 @@ export function MobileDiffReviewBody({
     )
   }
   if (filteredCount === 0) {
+    const branchError =
+      filter === 'branch' || filter === 'all' ? screenState.branchError : undefined
+    if (branchError || (filter === 'branch' && !screenState.branchCompare)) {
+      return offline ? (
+        <MobileOfflineState onReconnect={onRetry} />
+      ) : (
+        <MobileLoadErrorState
+          title={t('components.diffReviewBody.loadFailed', 'Unable to Load Review')}
+          error={
+            branchError ??
+            t('sourceControl.fileRows.committedUnavailable', 'Committed changes unavailable.')
+          }
+          onRetry={onRetry}
+        />
+      )
+    }
     return (
       <MobileStateView
         icon={ListChecks}

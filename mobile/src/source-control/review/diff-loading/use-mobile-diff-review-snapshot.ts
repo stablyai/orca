@@ -205,9 +205,6 @@ export function useMobileDiffReviewSnapshot(input: SnapshotInput) {
           const base = onShown && prev.kind === 'ready' ? prev : state
           return compare ? withMobileDiffReviewBranch(base, compare, worktreeId) : base
         })
-        if (loaded) {
-          setActionError(loaded.error ?? null)
-        }
         settleWaiters()
       }
       // A compare a git change marked as it landed is newer than the shown one, so it shows while read again.
