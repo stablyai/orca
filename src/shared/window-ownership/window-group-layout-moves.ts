@@ -209,12 +209,35 @@ export function landingCommand(
   if (!strip) {
     return null
   }
-  const before = returnTo?.beforeTabId ? strip.tabOrder.indexOf(returnTo.beforeTabId) : -1
-  const base = before === -1 ? strip.tabOrder.length : before
   return {
     type: 'moveTabs',
     workspace: workspace.worktreeId,
     toGroupId: strip.id,
-    moves: tabIds.map((tabId, index) => ({ tabId, index: base + index }))
+    moves: landingMoves(workspace.tabs, strip.tabOrder, returnTo?.beforeTabId ?? null, tabIds)
   }
+}
+
+/** Unpinned tabs land after the pinned tabs they would precede, since a strip keeps its pinned tabs first. */
+function landingMoves(
+  tabs: WorkspaceLayout['tabs'],
+  tabOrder: readonly string[],
+  beforeTabId: string | null,
+  tabIds: readonly string[]
+): CommandOf<'moveTabs'>['moves'] {
+  const order = [...tabOrder]
+  const before = beforeTabId === null ? -1 : order.indexOf(beforeTabId)
+  let index = before === -1 ? order.length : before
+  const pinned = new Set(tabs.filter((tab) => tab.isPinned).map((tab) => tab.id))
+  return tabIds.map((tabId) => {
+    if (!pinned.has(tabId)) {
+      // The pinned run can start after an unpinned bot Home tab.
+      while (pinned.has(order[index]!)) {
+        index++
+      }
+    }
+    order.splice(index, 0, tabId)
+    const move = { tabId, index }
+    index++
+    return move
+  })
 }
