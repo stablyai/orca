@@ -2,6 +2,7 @@ import type { Dirent } from 'node:fs'
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
+import { readNodeFileWithinLimit } from '../../../shared/file-content/node-bounded-file-reader'
 import { independentAgentModelCatalog } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import {
   copilotSettingsMayPickModel,
@@ -54,6 +55,7 @@ type ProjectModelFile = {
 
 type ProjectModelLayers = {
   files: readonly ProjectModelFile[]
+  maxFileBytes?: number
   /** Account-owned file relative to a home that can also be the workspace. */
   accountFile?: string
   agentFolders?: readonly { path: string; recursive: boolean }[]
@@ -111,6 +113,8 @@ const PROJECT_MODEL_LAYERS: Readonly<Record<string, ProjectModelLayers>> = {
   // Cursor merges .cursor/cli.json from the project root down to the folder it runs in.
   cursor: { files: files(['.cursor/cli.json'], cursorCliConfigMayPickModel) },
   droid: {
+    // Startup probes must not open a pipe or parse an unbounded settings file.
+    maxFileBytes: 1024 * 1024,
     accountFile: '.factory/settings.json',
     files: files(
       ['.factory/settings.json', '.factory/settings.local.json'],
@@ -134,11 +138,19 @@ function isMissing(error: unknown): boolean {
 /** Unreadable files may override defaults; absent files cannot. */
 async function fileMayPickModel(
   path: string,
-  mayPickModel: (text: string) => boolean
+  mayPickModel: (text: string) => boolean,
+  maxFileBytes?: number
 ): Promise<boolean> {
   let text: string
   try {
-    text = await readFile(path, 'utf8')
+    if (maxFileBytes === undefined) {
+      text = await readFile(path, 'utf8')
+    } else {
+      const { buffer } = await readNodeFileWithinLimit(path, maxFileBytes, {
+        regularFileOnly: true
+      })
+      text = buffer.toString('utf8')
+    }
   } catch (error) {
     return !isMissing(error)
   }
@@ -187,7 +199,9 @@ async function directoryMayOverride(
     ...layers.files
       .filter((file) => !(dir === home && file.path === layers.accountFile))
       .filter((file) => dirname(join(dir, file.path)) !== home)
-      .map((file) => fileMayPickModel(join(dir, file.path), file.mayPickModel)),
+      .map((file) =>
+        fileMayPickModel(join(dir, file.path), file.mayPickModel, layers.maxFileBytes)
+      ),
     ...(layers.agentFolders ?? []).map((folder) =>
       agentFolderMayPickModel(join(dir, folder.path), folder.recursive)
     ),

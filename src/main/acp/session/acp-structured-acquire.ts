@@ -80,7 +80,7 @@ export async function acquireAcpStructuredSession(input: {
   let session: childState.AcpStructuredChild | null = null
   // Use a slot so closure writes do not conflict with control-flow narrowing.
   const slot = new AcpSessionLaneSlot()
-  const options = await acpOptionsForLaunch(launch)
+  const options = await acpOptionsForLaunch(launch, acquire.signal)
   const titleTracker = new AcpSessionTitleTracker()
   const prompts = new AcpStructuredPrompts(
     () => slot.lane,
