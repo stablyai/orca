@@ -53,7 +53,7 @@ describe('an invite after a failed try', () => {
   // Each ends the first try as the relay does; `freeAfter` is when the invite may be tried again.
   const failures: [string, number, (edge: Edge) => Promise<void>][] = [
     ['the owner has no free place', 2 * SECOND, async ({ h, dial }) => {
-      const full = Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`${h.key.relayHostId}.${i}.${'f'.repeat(22)}`, { phase: 'active', generation: 1, reservation: { credentialKind: 'resume' } }]))
+      const full = Object.fromEntries(Array.from({ length: 32 }, (_, i) => [`${h.key.relayHostId}.${i % 8}.${String(i).padStart(22, 'f')}`, { phase: 'active', generation: 1, reservation: { credentialKind: 'resume' } }]))
       Reflect.set(h.relay, 'splice', () => ({ isAlive: async () => true }))
       const saveConns = Reflect.get(h.relay, 'saveConns') as (conns: unknown) => Promise<void>
       await saveConns.call(h.relay, full)

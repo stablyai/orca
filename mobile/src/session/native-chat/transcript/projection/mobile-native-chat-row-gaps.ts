@@ -22,18 +22,14 @@ import { nativeChatNoticeBlock } from '../../../../../../src/shared/native-chat/
 import { rowDrawsNothing } from '../../../../../../src/shared/bots/bot-item-note-runs'
 import type { MobileNativeChatTurnLineSide } from '../turn-state/mobile-native-chat-turn-line-sides'
 import { spacing } from '../../../../theme/mobile-theme'
-import { mobileNativeChatNoticeDrawsBoundary } from '../notices/mobile-native-chat-boundary-notice'
+import {
+  mobileNativeChatNoticeDrawsBoundary,
+  mobileNativeChatNoticeDrawsLine
+} from '../notices/mobile-native-chat-boundary-notice'
 
 /** What a row draws at one of its edges: a one-line row, the agent's words, the Copy and ⋯ that close
- *  them, a boxed card, a centred capsule, your message, or a divider across the conversation. */
-export type MobileNativeChatEdge =
-  | 'line'
-  | 'prose'
-  | 'actions'
-  | 'card'
-  | 'capsule'
-  | 'you'
-  | 'boundary'
+ *  them, a card, your message, or a boundary in the conversation. */
+export type MobileNativeChatEdge = 'line' | 'prose' | 'actions' | 'card' | 'you' | 'boundary'
 export type MobileNativeChatEdges = { top: MobileNativeChatEdge; bottom: MobileNativeChatEdge }
 
 export const MOBILE_NATIVE_CHAT_GAP = {
@@ -43,7 +39,7 @@ export const MOBILE_NATIVE_CHAT_GAP = {
   /** Two runs of the agent's words read as paragraphs. */
   paragraph: spacing.md,
   afterYou: spacing.lg,
-  /** Around a card, a capsule or a divider. */
+  /** Around a card or a boundary. */
   card: spacing.lg,
   newTurn: spacing.xxl
 } as const
@@ -68,10 +64,7 @@ export function mobileNativeChatGap(
   if (above === 'line' && below === 'line') {
     return MOBILE_NATIVE_CHAT_GAP.stack
   }
-  if (above === 'capsule' && below === 'capsule') {
-    return MOBILE_NATIVE_CHAT_GAP.inTurn
-  }
-  if (above === 'card' || below === 'card' || above === 'capsule' || below === 'capsule') {
+  if (above === 'card' || below === 'card') {
     return MOBILE_NATIVE_CHAT_GAP.card
   }
   return (above === 'prose' || above === 'actions') && below === 'prose'
@@ -122,7 +115,11 @@ export function mobileNativeChatRowParts(
     return { lead: 'prose', lines }
   }
   return {
-    lead: mobileNativeChatNoticeDrawsBoundary(drawnProse, message.id) ? 'boundary' : 'card',
+    lead: mobileNativeChatNoticeDrawsBoundary(drawnProse, message.id)
+      ? 'boundary'
+      : mobileNativeChatNoticeDrawsLine(drawnProse, message.id)
+        ? 'line'
+        : 'card',
     lines
   }
 }
@@ -153,19 +150,14 @@ export type MobileNativeChatRowShape = {
   liveReasoning: boolean
 }
 
-/** A tool the bot added: a capsule, whatever the shared table calls it. */
-function drawsCapsule(message: Chat.NativeChatMessage): boolean {
-  return nativeChatBotMessageCardOf(message)?.kind === 'toolAdded'
-}
-
-/** An automation's result and a bot's own reports, a line each. */
-function drawsNoticeLine(notice: Chat.NativeChatTextBlock): boolean {
+/** A bot's notes and its reports of something done: a line each, whatever the shared table calls them. */
+function drawsBotLine(notice: Chat.NativeChatTextBlock): boolean {
   const kind = nativeChatBotCardOf(notice)?.kind
   return (
-    notice.automationResult !== undefined ||
     kind === 'memoryUpdated' ||
     kind === 'botRequest' ||
-    kind === 'sentSessionRequest'
+    kind === 'sentSessionRequest' ||
+    [notice.botContext, notice.tidyUp, notice.lookAroundOff, notice.tidyUpOff].some(Boolean)
   )
 }
 
@@ -193,21 +185,15 @@ export function mobileNativeChatContentEdges(
     return { top: 'boundary', bottom: 'boundary' }
   }
   const notice = message.role === 'system' ? nativeChatNoticeBlock(message.blocks) : undefined
-  if (notice?.botContext || notice?.tidyUp) {
-    return { top: 'capsule', bottom: 'capsule' }
+  if (notice && drawsBotLine(notice)) {
+    return { top: 'line', bottom: 'line' }
   }
-  // An item note is an Items card.
   if (message.botItemNote) {
     return { top: 'card', bottom: 'card' }
   }
-  if (drawsCapsule(message)) {
-    return { top: 'capsule', bottom: 'capsule' }
-  }
-  if (notice && drawsNoticeLine(notice)) {
-    return { top: 'line', bottom: 'line' }
-  }
-  if (nativeChatBotMessageCardOf(message)) {
-    return nativeChatMessageDrawsOneLineRow(message)
+  const card = nativeChatBotMessageCardOf(message)
+  if (card) {
+    return card.kind === 'toolAdded' || nativeChatMessageDrawsOneLineRow(message)
       ? { top: 'line', bottom: 'line' }
       : { top: 'card', bottom: 'card' }
   }

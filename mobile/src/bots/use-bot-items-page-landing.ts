@@ -9,8 +9,8 @@ export type BotPanelOpen =
    *  `fromChat`: opened from the bot's own chat, so the item's Back returns there, not to the list. */
   | { item: string; only?: true; fromChat?: true }
   | { access: string; only?: true }
-  /** Settings, on one of its pages. */
-  | { settings: BotSettingsTarget }
+  /** Settings, on one of its pages. `only`: opened from a chat, so Back on that page returns there. */
+  | { settings: BotSettingsTarget; only?: true }
   | { automation: string }
 
 type LandingPage = 'access' | 'settings' | `item:${string}` | `automation:${string}`

@@ -40,6 +40,11 @@ function selectTab(name: string): void {
   fireEvent.mouseDown(screen.getByRole('tab', { name }), { button: 0 })
 }
 
+it('names the icon-style tab bar for screen readers', () => {
+  renderEditor(null)
+  expect(screen.getByRole('tablist', { name: 'Project icon' })).toBeTruthy()
+})
+
 it('shows the Color row for Letters and Icon but never for Image, whatever icon is saved', () => {
   const savedImage: RepoIcon = {
     type: 'image',
