@@ -5100,7 +5100,7 @@
         "changeAccount": "Use another Google account",
         "changePath": "Set it up another way",
         "connectTitle": "Connect Google",
-        "connectWhy": "So {{bot}} can use your mail and calendar.",
+        "connectHow": "{{bot}} sets it up for you in Google Cloud.",
         "dontSetUp": "Don’t set up Google",
         "account": {
           "which": "Which Google account?"

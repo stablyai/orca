@@ -28,9 +28,10 @@ it('asks for the step that waits on the owner, whichever row was written last', 
   const waitsAgain = run({
     steps: { client: { status: 'done' }, project: { status: 'needs-user' } }
   })
-  expect(mobileGoogleSetupFace(waitsAgain, null, { ...ref, card: 'connect' }, null).kind).toBe(
-    'step'
-  )
+  expect(mobileGoogleSetupFace(waitsAgain, null, { ...ref, card: 'connect' }, null)).toEqual({
+    kind: 'step',
+    step: 'project'
+  })
 
   const signIn = run({
     steps: { client: { status: 'done' }, connect: { status: 'needs-user' } }

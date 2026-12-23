@@ -114,6 +114,27 @@ export function MobileGoogleSetupRunCard({
       asks: status === 'needs-user'
     }
   })
+  /** What the owner can take over while the bot works, stuck or not. */
+  const handoffs: MobileSetupSheetChoice[] = [
+    ...(view.letMe && !blocker?.actions.some((action) => action.id === 'let-me')
+      ? [
+          {
+            label: t('chat.botCards.google.letMe', 'Let me do this one'),
+            disabled: busy,
+            onPress: send('step', ['let-me', view.letMe])
+          }
+        ]
+      : []),
+    ...(view.switchAccount
+      ? [
+          {
+            label: t('chat.botCards.google.otherAccount', 'Switch account'),
+            disabled: busy,
+            onPress: send('account', ['other'])
+          }
+        ]
+      : [])
+  ]
   /** What can still change, before the bot starts in Google Cloud. */
   const changes: MobileSetupSheetChoice[] = googleSetupChoiceChangeable(run)
     ? [
@@ -158,9 +179,13 @@ export function MobileGoogleSetupRunCard({
       case 'path':
         return {
           title: t('chat.botCards.google.connectTitle', 'Connect Google'),
-          text: t('chat.botCards.google.connectWhy', 'So {{bot}} can use your mail and calendar.', {
-            bot: botName
-          }),
+          text: t(
+            'chat.botCards.google.connectHow',
+            '{{bot}} sets it up for you in Google Cloud.',
+            {
+              bot: botName
+            }
+          ),
           actions: [
             {
               label: t('tasks.tasksCreateDrawers.connect', 'Connect'),
@@ -226,27 +251,7 @@ export function MobileGoogleSetupRunCard({
           sheet: {
             title: settingUp,
             steps,
-            choices: [
-              ...(view.letMe
-                ? [
-                    {
-                      label: t('chat.botCards.google.letMe', 'Let me do this one'),
-                      disabled: busy,
-                      onPress: send('step', ['let-me', view.letMe])
-                    }
-                  ]
-                : []),
-              ...(view.switchAccount
-                ? [
-                    {
-                      label: t('chat.botCards.google.otherAccount', 'Switch account'),
-                      disabled: busy,
-                      onPress: send('account', ['other'])
-                    }
-                  ]
-                : []),
-              ...changes
-            ]
+            choices: [...handoffs, ...changes]
           }
         }
       }
@@ -264,7 +269,7 @@ export function MobileGoogleSetupRunCard({
           sheet: {
             title: settingUp,
             steps,
-            choices: [...(stuck?.actions.slice(2) ?? []), ...changes]
+            choices: [...(stuck?.actions.slice(2) ?? []), ...handoffs, ...changes]
           }
         }
       }
