@@ -1841,6 +1841,8 @@
     "chats": {
       "moreMatches_one": "{{count}} more match. Search for more of a name to narrow it.",
       "moreMatches_other": "{{count}} more matches. Search for more of a name to narrow it.",
+      "moreRuns_one": "{{count}} more run",
+      "moreRuns_other": "{{count}} more runs",
       "showMoreWorkers_one": "Show {{count}} more worker",
       "showMoreWorkers_other": "Show {{count}} more workers"
     },
@@ -4042,6 +4044,8 @@
       }
     },
     "windowMenu": {
+      "andMore_one": "and {{count}} more",
+      "andMore_other": "and {{count}} more",
       "openCountInNewWindow_one": "Open {{count}} Workspace in New Window",
       "openCountInNewWindow_other": "Open {{count}} Workspaces in New Window"
     },
