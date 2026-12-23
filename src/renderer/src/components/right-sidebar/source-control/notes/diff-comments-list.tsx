@@ -77,9 +77,8 @@ export function DiffCommentsInlineList({
       const copied = await copyClipboardText({
         text: formatDiffComment(c),
         failureMessage: translate(
-          'auto.components.right.sidebar.SourceControl.c06193ef57',
-          'Failed to copy {{value0}}',
-          { value0: 'note' }
+          'auto.components.right.sidebar.SourceControl.diffCommentNotesCopyFailed',
+          'Failed to copy notes'
         )
       })
       if (copied) {

@@ -59,9 +59,8 @@ export function PullPolicyRemoteActionNotice({
     const copied = await copyClipboardText({
       text: command,
       failureMessage: translate(
-        'auto.components.right.sidebar.SourceControl.c06193ef57',
-        'Failed to copy {{value0}}',
-        { value0: 'command' }
+        'auto.components.settings.AgentSkillSetupPanel.failedToCopyCommand',
+        'Failed to copy command.'
       )
     })
     if (copied) {
