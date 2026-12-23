@@ -7,6 +7,7 @@ afterEach(() => {
   setAgentFullAccessPolicy(() => false)
 })
 
+// #78808 rescanned the entire command for every argument under team policy.
 it.each(['resume', 'fork'])('bounds Codex %s scans under team policy', (action) => {
   setAgentFullAccessPolicy(() => true)
   const command = [
