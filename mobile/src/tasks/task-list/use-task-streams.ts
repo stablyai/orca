@@ -9,7 +9,7 @@ import { taskStreamKey, taskStreamStorage } from '../screen-state/task-query-sto
 import type { TasksWslWake } from './github-work-item-list-fetch'
 import { planStreamReads } from './task-stream-batch-read'
 import { readSingleTaskStream } from './task-stream-single-read'
-import { useTaskStreamCacheSync } from './task-stream-cache-sync'
+import { type ActiveTaskStreamEntry, useTaskStreamCacheSync } from './task-stream-cache-sync'
 import { githubQueryStateBucket, type HostedTaskStateBucket } from './task-stream-state-match'
 import { useStreamFailures } from './task-stream-failures'
 import { useTabSettled } from './use-tab-settled'
@@ -125,8 +125,39 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
   useLayoutEffect(() => {
     activeListStateRef.current = activeListState
   }, [activeListState])
+  const activeStreams = useMemo<ActiveTaskStreamEntry[]>(
+    () =>
+      streams.map((stream) => {
+        const queryKey = taskStreamKey(hostId, stream.params)
+        return { queryKey, queryHash: hashKey(queryKey) }
+      }),
+    [hostId, streams]
+  )
+  const activeStreamsRef = useRef<readonly ActiveTaskStreamEntry[]>(activeStreams)
+  useLayoutEffect(() => {
+    activeStreamsRef.current = activeStreams
+    return () => {
+      activeStreamsRef.current = []
+    }
+  }, [activeStreams])
+  // Stable, so a source connecting does not restart GitHub's list, which refreshes through this.
+  const readStreamsRef = useRef<
+    ((options: { wakeWslDistro?: TasksWslWake; join?: boolean }) => Promise<void>) | null
+  >(null)
+  const refreshCanceledStreams = useCallback(() => {
+    void readStreamsRef.current?.({ join: true })
+  }, [])
   const { getStreamInvalidationEpoch, invalidateTaskStreams, patchTaskItems } =
-    useTaskStreamCacheSync(queryClient, hostId, clientRef, inFlight, setItems, activeListStateRef)
+    useTaskStreamCacheSync(
+      queryClient,
+      hostId,
+      clientRef,
+      inFlight,
+      setItems,
+      activeListStateRef,
+      activeStreamsRef,
+      refreshCanceledStreams
+    )
 
   /** Reads one stream; resolves to what went wrong, or nothing. */
   const readStream = useCallback(
@@ -191,14 +222,14 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
           const read = entry.start()
           reads.set(entry.key, read)
           const failure = await read
-          // A read that a newer one or a mutation replaced has nothing to say.
-          if (
-            reads.get(entry.key) === read &&
-            getStreamInvalidationEpoch(entry.provider, entry.gitlabView, entry.key) ===
-              entry.startedEpoch
-          ) {
+          if (reads.get(entry.key) === read) {
             reads.delete(entry.key)
-            if (clientRef.current === client) {
+            // A read that a newer one or a mutation replaced has nothing to say.
+            if (
+              getStreamInvalidationEpoch(entry.provider, entry.gitlabView, entry.key) ===
+                entry.startedEpoch &&
+              clientRef.current === client
+            ) {
               noteFailure(entry.key, failure, {
                 provider: entry.provider,
                 gitlabView: entry.gitlabView,
@@ -229,14 +260,15 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
       tasksSupported
     ]
   )
-  // Stable, so a source connecting does not restart GitHub's list, which refreshes through this.
-  const readStreamsRef = useRef(readStreams)
   useLayoutEffect(() => {
     readStreamsRef.current = readStreams
+    return () => {
+      readStreamsRef.current = null
+    }
   }, [readStreams])
   const refreshTaskStreams = useCallback(
     (options: { wakeWslDistro?: TasksWslWake; join?: boolean } = {}) =>
-      readStreamsRef.current(options),
+      readStreamsRef.current ? readStreamsRef.current(options) : Promise.resolve(),
     []
   )
   const effectiveRepoKey = useTaskStreamServerReposSync(
