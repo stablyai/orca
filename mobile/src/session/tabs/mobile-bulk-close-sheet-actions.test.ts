@@ -31,7 +31,7 @@ describe('createBulkCloseSheetActions', () => {
 
     const actions = createBulkCloseSheetActions({
       sessionTabsRef,
-      markdownDocs: new Map(),
+      markdownDocsRef: { current: new Map() },
       activeSessionTabIdRef: { current: 'A' },
       switchSessionTab: () => {},
       confirmBulkClose: async () => true,
