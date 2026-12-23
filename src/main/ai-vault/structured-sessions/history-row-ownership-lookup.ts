@@ -25,6 +25,7 @@ import {
   conversationFamily,
   recordConversationKey
 } from '../../native-chat/conversation-adoption/structured-conversation-key'
+import type { DeletedChats } from '../../native-chat/chat-deletion/deleted-chats'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   agentSessionLeasePossiblyWriting,
@@ -155,18 +156,29 @@ function journalConversationOwnership(
 }
 
 /** Whether a deleted chat held the row's conversation: Orca never lists or resumes it again. */
-export function historyRowOfDeletedChat(
-  deleted = getStructuredAgentSessionHost()?.deps.store.deletedChats
-): ((row: { agent: string; sessionId: string; chatId?: string }) => boolean) | null {
+export function historyRowOfDeletedChat():
+  | ((row: { agent: string; sessionId: string }) => boolean)
+  | null {
+  // Absent on a store opened before any delete could be read.
+  const deleted = getStructuredAgentSessionHost()?.deps.store.deletedChats
   if (!deleted) {
     return null
   }
   return (row) =>
     historyRowOwners(row.agent).some((provider) =>
-      // An explicit native owner must never fall through to another account's provider id.
-      row.chatId !== undefined
-        ? deleted.hasLocalSession({ provider, sessionId: row.chatId })
-        : deleted.hasConversation({ provider, providerSessionId: row.sessionId })
+      deleted.hasConversation({ provider, providerSessionId: row.sessionId })
+    )
+}
+
+// A provider id can identify several accounts or WSL copies. Only a native owner proves deletion.
+export function deletedLocalChatOwner(deleted: DeletedChats | undefined) {
+  if (!deleted) {
+    return null
+  }
+  return ({ agent, chatId }: { agent: string; chatId?: string }) =>
+    chatId !== undefined &&
+    historyRowOwners(agent).some((provider) =>
+      deleted.hasLocalSession({ provider, sessionId: chatId })
     )
 }
 

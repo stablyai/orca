@@ -100,7 +100,7 @@ export const PLUGIN_CAPABILITY_DESCRIPTIONS: Record<PluginCapabilityKind, string
   'automation:write':
     'Create automations that start agents in your projects on a schedule, even when the plugin is not running, and change or delete them (Orca asks you first for ones the plugin did not create, and before it changes what one with extra agent settings runs)',
   'history:check-deletions':
-    'Check whether agent and session IDs supplied by the plugin match Orca’s records of deleted native chats on this computer, without reading chat content',
+    'Check whether local native chats have been deleted. With history access, also receive the chat IDs of listed sessions. No messages are shared.',
   'history:read':
     "Read the list of your past agent sessions on this computer, from the history files of the coding agents Orca supports, including running WSL distributions on Windows (not SSH or other machines, Antigravity IDE conversations or subagent transcripts): each session's title, which is often the start of its first message, agent, workspace, branch, times, and message and token counts; never the conversation itself"
 }

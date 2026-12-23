@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { historyRowOfDeletedChat } from '../../../ai-vault/structured-sessions/history-row-ownership-lookup'
+import { deletedLocalChatOwner } from '../../../ai-vault/structured-sessions/history-row-ownership-lookup'
 import { DeletedChats } from '../../../native-chat/chat-deletion/deleted-chats'
 import { executePluginHostCall } from './plugin-host-methods'
 import { bindPluginHostServices } from './plugin-host-service-bindings'
@@ -19,7 +19,7 @@ it('confirms only saved references belonging to a deleted chat on this host and 
   const services = bindPluginHostServices({
     pluginsDataDir: '',
     delegate: {
-      historyDeletionCheck: async () => historyRowOfDeletedChat(deleted),
+      historyDeletionCheck: async () => deletedLocalChatOwner(deleted),
       resolveActiveWorktreeContext: async () => null,
       listTerminals: async () => ({ terminals: [] }),
       sendTerminal: async () => ({ accepted: false }),
@@ -37,25 +37,36 @@ it('confirms only saved references belonging to a deleted chat on this host and 
       services
     })
 
-  expect(await check([row], 'history:read')).toMatchObject({ ok: false, code: 'capability_denied' })
-  expect(
-    await check(
-      [row, { ...row, agent: 'claude' }, { ...row, sessionId: 'chat-1' }],
-      'history:check-deletions'
-    )
-  ).toEqual({
-    ok: true,
-    value: { deleted: [row] }
-  })
+  const owned = { ...row, chatId: 'chat-1' }
+  const otherAccount = { ...row, workspaceId: 'folder:other' }
   const journal = { ...row, sessionId: 'chat-2', chatId: 'chat-2', workspaceId: null }
   const stillLive = { ...row, chatId: 'other-chat' }
+  expect(await check([owned], 'history:read')).toMatchObject({
+    ok: false,
+    code: 'capability_denied'
+  })
   expect(
-    await check([journal, { ...journal, agent: 'claude' }, stillLive], 'history:check-deletions')
-  ).toEqual({ ok: true, value: { deleted: [journal] } })
+    await check(
+      [row, otherAccount, owned, { ...journal, agent: 'claude' }, stillLive, journal],
+      'history:check-deletions'
+    )
+  ).toEqual({ ok: true, value: { deleted: [owned, journal] } })
   expect(
     await check([{ ...row, hostId: 'runtime:other' }], 'history:check-deletions')
   ).toMatchObject({
     ok: false,
     code: 'invalid_params'
   })
+})
+
+it('does not extend an existing history approval to native chat ids', async () => {
+  const result = await executePluginHostCall({
+    pluginId: 'test.bookmarks',
+    surface: 'worker',
+    grantedCapabilities: ['history:read'],
+    method: 'agent.listSessions',
+    params: { includeChatIds: true },
+    services: null
+  })
+  expect(result).toMatchObject({ ok: false, code: 'capability_denied' })
 })

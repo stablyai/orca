@@ -92,9 +92,9 @@ export function pluginRuntimeDelegate(
       // Startup opens existing journals. A plugin read must not create one or start a chat host.
       const { peekOpenedAgentSessionRecordStore } =
         await import('../../runtime/agent-session/records/agent-session-record-store-slot')
-      const { historyRowOfDeletedChat } =
+      const { deletedLocalChatOwner } =
         await import('../../ai-vault/structured-sessions/history-row-ownership-lookup')
-      return historyRowOfDeletedChat(peekOpenedAgentSessionRecordStore()?.deletedChats)
+      return deletedLocalChatOwner(peekOpenedAgentSessionRecordStore()?.deletedChats)
     },
     listAgentStatuses: agentStatuses,
     listAgentTaskTitles: pluginAgentTaskTitles(() => runtime.listAgentTasksByPaneKey())

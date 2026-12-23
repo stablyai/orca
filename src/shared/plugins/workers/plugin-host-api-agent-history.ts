@@ -17,6 +17,8 @@ export const PLUGIN_AGENT_SESSION_TITLE_MAX = 512
 const agentListSessionsParams = lazyZodSchema(() =>
   z
     .strictObject({
+      /** Include the native owner if known. Requires history:check-deletions (host API 1.11). */
+      includeChatIds: z.literal(true).optional(),
       /** Only this workspace's sessions, as `workspace.list` gives its id. */
       workspaceId: pluginWorkspaceIdSchema.optional(),
       /** At most this many, newest first; default 50. */
@@ -31,7 +33,7 @@ const agentListSessionsResult = lazyZodSchema(() =>
         z.object({
           /** The history row id. For journal-only rows it can be an Orca session id. */
           sessionId: pluginAgentSessionIdSchema,
-          /** Repeats sessionId only when that id is an Orca journal fallback (host API 1.11). */
+          /** Verified local owner, when requested and available (host API 1.11). */
           chatId: pluginAgentSessionIdSchema.optional(),
           /** Which agent ran it (`claude`, `codex`, ...). */
           agent: z.string().max(128),
@@ -65,10 +67,11 @@ const agentListSessionsResult = lazyZodSchema(() =>
 export const PLUGIN_AGENT_HISTORY_API = {
   'agent.listSessions': spec({
     summary:
-      "Past agent sessions in Orca's Agent Session History on this computer (WSL distributions included on Windows), newest first: title, agent, workspace, branch, times, message and token counts, and whether an Orca terminal here runs it. Leaves out Antigravity IDE conversations and subagent transcripts, and never gives the conversation or file paths, though a title can be the start of its first message. `agent.resume` resumes one by its `sessionId`, for agents that resume by id.",
+      "Past agent sessions in Orca's Agent Session History on this computer (WSL distributions included on Windows), newest first: title, agent, workspace, branch, times, message and token counts, and whether an Orca terminal here runs it. Leaves out Antigravity IDE conversations and subagent transcripts, and never gives the conversation or file paths, though a title can be the start of its first message. `agent.resume` resumes one by its `sessionId`, for agents that resume by id. From 1.11, pass `includeChatIds: true` with `history:check-deletions` to also receive native chat IDs where known.",
     since: 9,
     scope: 'any-workspace',
     capability: 'history:read',
+    paramCapabilities: { includeChatIds: 'history:check-deletions' },
     mutation: false,
     surfaces: WORKER_ONLY,
     params: agentListSessionsParams,
@@ -76,7 +79,7 @@ export const PLUGIN_AGENT_HISTORY_API = {
   }),
   'agent.checkSessionDeletions': spec({
     summary:
-      'Checks 1–200 saved local history references against native chat deletions. Pass hostId, agent, sessionId and, if available, chatId. A supplied chatId must match a recorded local owner for that agent. Older deletions may lack that evidence. Without chatId, provider IDs cannot distinguish copies across accounts or WSL distributions. The optional opaque workspaceId is echoed, never used as proof. Only confirmed keys return, in input order. Keep unmatched bookmarks and retry on `unavailable`. Closing tabs or deleting transcript files does not count.',
+      'Checks 1–200 local references for deleted native chats. Only returns references with a chatId confirmed as deleted on this host for this agent, in input order. A provider sessionId or workspaceId alone cannot distinguish accounts or WSL copies. Keep unconfirmed references, including old records without ownership evidence. Retry on `unavailable`. Tab closures and deleted transcript files do not count.',
     since: 11,
     scope: 'any-workspace',
     capability: 'history:check-deletions',

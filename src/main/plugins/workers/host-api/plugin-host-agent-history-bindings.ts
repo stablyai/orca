@@ -89,11 +89,12 @@ function isRunning(session: PluginHistorySession, running: ReadonlySet<string>):
 function publicSession(
   session: PluginHistorySession,
   workspaceId: string | null,
-  running: ReadonlySet<string>
+  running: ReadonlySet<string>,
+  includeChatIds: boolean
 ) {
   return {
     sessionId: session.sessionId,
-    ...(session.chatId ? { chatId: session.chatId } : {}),
+    ...(includeChatIds && session.chatId ? { chatId: session.chatId } : {}),
     agent: sliceAtCodeUnitLimit(session.agent, 128),
     title: sessionTitle(session.title),
     workspaceId,
@@ -142,7 +143,9 @@ export const PLUGIN_AGENT_HISTORY_HANDLERS = {
     return {
       sessions: matching
         .slice(0, limit)
-        .map(({ session, workspaceId }) => publicSession(session, workspaceId, running)),
+        .map(({ session, workspaceId }) =>
+          publicSession(session, workspaceId, running, params?.includeChatIds === true)
+        ),
       truncated: matching.length > limit || history.depthReached
     }
   })

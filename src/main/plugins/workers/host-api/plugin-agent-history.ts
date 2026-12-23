@@ -88,8 +88,7 @@ function toHistorySession(raw: unknown): PluginHistorySession | null {
   return {
     agent: row.agent,
     sessionId: row.sessionId,
-    // Mark a journal fallback without disclosing any additional native ids to history:read.
-    ...(row.structuredSession?.sessionId === row.sessionId ? { chatId: row.sessionId } : {}),
+    ...(row.structuredSession ? { chatId: row.structuredSession.sessionId } : {}),
     title: row.title,
     cwd: row.cwd,
     ...(row.cwdAliases ? { cwdAliases: row.cwdAliases } : {}),
