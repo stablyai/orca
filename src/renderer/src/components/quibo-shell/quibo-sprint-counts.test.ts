@@ -1,19 +1,67 @@
 import { expect, it } from 'vitest'
+import type { NotionTask } from '../../../../shared/notion/notion-tasks'
+import type { QuiboEngineTicket } from '../../../../shared/quibo/control-room-types'
+import { computeTabCounts } from '../task-page/split-list/task-split-list-model'
 import { countSprintTasks } from './quibo-sprint-counts'
+import { buildTaskItems } from './quibo-task-items'
 
-it('counts review statuses by name and every other status by its group', () => {
+const card = (status: string | null, bucket: NotionTask['bucket'], index: number): NotionTask => ({
+  id: `page-${index}`,
+  title: `Card ${index}`,
+  url: '',
+  status,
+  bucket,
+  assignees: [],
+  priority: null,
+  lastEditedTime: null
+})
+const ticket = (status: string, index: number): QuiboEngineTicket => ({
+  id: `ticket-${index}`,
+  number: index,
+  cardId: `T-${index}`,
+  title: `Ticket ${index}`,
+  body: '',
+  status,
+  reason: null,
+  workflowName: 'feature',
+  updatedAt: '2026-01-01T00:00:00.000Z'
+})
+
+it('leaves cancelled work out of every row and agrees with the Open count of Tasks', () => {
+  const cards = [
+    card('In progress', 'in_progress', 1),
+    card('In review', 'in_progress', 2),
+    card('Backlog', null, 3),
+    card(null, null, 4),
+    card('Done', 'done', 5),
+    // Notion keeps a cancelled status inside its Complete group.
+    card('Cancelled', 'done', 6),
+    card("Won't do", 'done', 7)
+  ]
+  const tickets = [
+    'open',
+    'waiting',
+    'running',
+    'stopping',
+    'needs-approval',
+    'needs-owner',
+    'done',
+    'cancelled'
+  ].map(ticket)
+  const items = buildTaskItems(cards, tickets)
+
+  expect(countSprintTasks(items)).toEqual({
+    inProgress: 3,
+    review: 3,
+    notStarted: 4,
+    done: 2,
+    open: 10,
+    total: 12,
+    fromNotion: true,
+    fromEngine: true
+  })
+  expect(computeTabCounts(items).open).toBe(10)
   expect(
-    countSprintTasks([
-      { status: 'In review', bucket: 'in_progress' },
-      { status: 'REVIEW', bucket: 'in_progress' },
-      { status: 'Needs review', bucket: 'todo' },
-      { status: 'Review', bucket: null },
-      { status: 'In progress', bucket: 'in_progress' },
-      { status: 'To test', bucket: 'in_progress' },
-      { status: 'Done', bucket: 'done' },
-      { status: 'Not started', bucket: 'todo' },
-      { status: 'Backlog', bucket: null },
-      { status: null, bucket: null }
-    ])
-  ).toEqual({ total: 10, inProgress: 2, review: 4, notStarted: 3, done: 1 })
+    countSprintTasks(buildTaskItems([], ['cancelled', 'cancelled'].map(ticket)))
+  ).toMatchObject({ open: 0, total: 0, done: 0 })
 })

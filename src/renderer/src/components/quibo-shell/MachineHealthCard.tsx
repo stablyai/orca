@@ -8,7 +8,7 @@ import {
 } from './quibo-computer-connection'
 import type { QuiboClaudeLimits, QuiboComputerOption } from './quibo-shell-types'
 import { HealthPlaceholder, WorkersPlaceholder } from './HealthPlaceholder'
-import { formatComputerName } from './QuiboTopBar'
+import { computerNameAndAddress } from './quibo-computer-name-address'
 
 function HealthBar({
   label,
@@ -80,11 +80,9 @@ export function MachineHealthCard({
   const memPct = health
     ? Math.round((health.memoryUsedGb / Math.max(1, health.memoryTotalGb)) * 100)
     : 0
-  const machineName = formatComputerName(health?.hostname || computer.label)
+  const { name: machineName, address } = computerNameAndAddress(computer, health)
   const addressLabel =
-    health?.address ??
-    computer.address ??
-    (computer.isLocal ? t('quibo.shell.computers.local', 'Local') : '')
+    address ?? (computer.isLocal ? t('quibo.shell.computers.local', 'Local') : '')
 
   return (
     <section

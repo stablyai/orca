@@ -40,6 +40,10 @@ export function computerTransport(environment: PublicKnownRuntimeEnvironment): {
   } catch {
     hostname = null
   }
+  // A tunnel ends on this computer, so its loopback address is not the other one's.
+  if (hostname && classifyRemotePairingHostname(hostname) === 'loopback') {
+    hostname = null
+  }
   if (host.kind !== 'network') {
     return { transport: host.kind, address: hostname }
   }

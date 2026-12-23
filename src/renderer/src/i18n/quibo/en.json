@@ -4359,6 +4359,7 @@
         "notStarted": "Not started",
         "done": "Done",
         "sourceNotion": "Source: Notion",
+        "sourceBoth": "Sources: Notion, Quibo Engine",
         "sourceEngine": "Source: Quibo Engine",
         "openTasks": "{{count}} open",
         "recentAutomations": "Recent automations",

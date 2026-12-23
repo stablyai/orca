@@ -8,6 +8,7 @@ import type {
   QuiboOrgSummary
 } from '../../../../shared/quibo/control-room-types'
 import { ControlRoomBottomCards } from './ControlRoomBottomCards'
+import { computerNameAndAddress } from './quibo-computer-name-address'
 import { QuiboAgentWaitingBadge } from './QuiboAgentWaitingBadge'
 import { QuiboSourceActionButton } from './QuiboSourceActionButton'
 import { relativeAge } from './quibo-relative-age'
@@ -35,7 +36,7 @@ type QuiboControlRoomHomeProps = {
   activeOrg: QuiboOrgSummary | null
   snapshot: QuiboOrgSnapshot | null
   workItems: QuiboWorkItems
-  sprintCounts?: QuiboSprintCounts | null
+  sprintCounts: QuiboSprintCounts
   health: QuiboMachineHealth | null
   healthChecking?: boolean
   fleet?: readonly QuiboMachineOverview[]
@@ -76,7 +77,7 @@ export function QuiboControlRoomHome({
   onRefresh
 }: QuiboControlRoomHomeProps): React.JSX.Element {
   const t = useTranslate()
-  const { tickets, approvals, needsHumanTickets, gateTickets } = workItems
+  const { approvals, needsHumanTickets, gateTickets } = workItems
   const showComputer = Boolean(activeComputer.isAllMachines) && (fleet?.length ?? 0) > 1
   const needsYouCount = activeComputer.isAllMachines
     ? countNeedsYou(workItems)
@@ -84,15 +85,14 @@ export function QuiboControlRoomHome({
   const shownApprovals = approvals.slice(0, 3)
   const shownGateTickets = gateTickets.slice(0, 3 - shownApprovals.length)
   const shownSessions = runningSessions.slice(0, 3)
+  const { name, address } = computerNameAndAddress(activeComputer, health)
   const hostDisplay = activeComputer.isAllMachines
     ? t('quibo.shell.computers.allMachinesCount', 'All Machines ({{value}})', {
         value: fleet?.length ?? 1
       })
-    : health?.address
-      ? `${formatComputerName(health.hostname) || activeComputer.label} (${health.address})`
-      : health?.hostname
-        ? formatComputerName(health.hostname)
-        : activeComputer.label
+    : address
+      ? `${name} (${address})`
+      : name
 
   return (
     <div
@@ -321,8 +321,6 @@ export function QuiboControlRoomHome({
 
       <ControlRoomBottomCards
         sprintCounts={sprintCounts}
-        tickets={tickets}
-        notionConnected={Boolean(snapshot?.notionConnected)}
         automations={automations}
         health={health}
         healthChecking={healthChecking}

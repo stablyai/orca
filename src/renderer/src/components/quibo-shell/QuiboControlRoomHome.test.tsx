@@ -2,6 +2,7 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { QuiboControlRoomHome } from './QuiboControlRoomHome'
+import { countSprintTasks } from './quibo-sprint-counts'
 import type { QuiboWorkItems } from './quibo-work-items'
 import type { QuiboComputerOption } from './quibo-shell-types'
 
@@ -55,6 +56,7 @@ describe('QuiboControlRoomHome agent counts', () => {
         activeOrg={null}
         snapshot={null}
         workItems={emptyWorkItems}
+        sprintCounts={countSprintTasks([])}
         health={health}
         automations={[]}
         claudeLimits={EMPTY_LIMITS}

@@ -105,10 +105,11 @@ export const NOTION_STEPS = [
     name: 'Notion computer',
     kind: 'machine',
     label: 'smoke-mini',
-    subtitle: '127.0.0.1',
+    // Its loopback address is a tunnel on this computer, so it is not shown as the other one's.
+    subtitle: 'connected via network',
     view: HOME_VIEW,
-    // Notion's five tasks, not the engine's four tickets.
-    lines: ['5 total', 'Source: Notion', 'Not started\n2', 'Done\n1']
+    // Notion's five tasks and the engine's four tickets, like the Tasks screen.
+    lines: ['9 total', 'Sources: Notion, Quibo Engine', 'Not started\n3', 'Done\n2', '7 open']
   },
   {
     name: 'Tasks Notion task',

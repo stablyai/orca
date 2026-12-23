@@ -139,7 +139,8 @@ export function QuiboShell({
   const { counts: sprintCounts, cardTitles } = useNotionSprintCounts(
     state.target,
     orgNotion,
-    state.lastSyncedAt
+    state.lastSyncedAt,
+    state.workItems.tickets
   )
 
   const { sessionTabs, cloudSessions: placedCloudSessions } = useQuiboAgentScope(

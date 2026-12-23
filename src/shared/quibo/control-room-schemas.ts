@@ -148,6 +148,7 @@ export const QuiboTopProcessSchema = lazyZodSchema(() =>
 export const QuiboMachineHealthSchema = lazyZodSchema(() =>
   z.object({
     hostname: z.string(),
+    /** Host of the first organisation's engine, which is not always this computer. */
     address: z.string().nullable(),
     cpuPercent: z.number(),
     memoryUsedGb: z.number(),

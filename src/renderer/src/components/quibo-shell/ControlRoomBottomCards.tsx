@@ -1,10 +1,7 @@
 import type React from 'react'
 import { CheckSquare, Zap } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
-import type {
-  QuiboEngineTicket,
-  QuiboMachineHealth
-} from '../../../../shared/quibo/control-room-types'
+import type { QuiboMachineHealth } from '../../../../shared/quibo/control-room-types'
 import { MachineHealthCard } from './MachineHealthCard'
 import type {
   QuiboAutomationSummary,
@@ -16,9 +13,7 @@ import type {
 } from './quibo-shell-types'
 
 export function ControlRoomBottomCards({
-  tickets,
   sprintCounts,
-  notionConnected,
   automations,
   health,
   healthChecking,
@@ -30,9 +25,7 @@ export function ControlRoomBottomCards({
   onSelectComputer,
   onNavigate
 }: {
-  tickets: readonly QuiboEngineTicket[]
-  sprintCounts?: QuiboSprintCounts | null
-  notionConnected: boolean
+  sprintCounts: QuiboSprintCounts
   automations: readonly QuiboAutomationSummary[]
   health: QuiboMachineHealth | null
   healthChecking?: boolean
@@ -45,17 +38,13 @@ export function ControlRoomBottomCards({
   onNavigate: (section: QuiboSectionId) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const inProgressCount =
-    sprintCounts?.inProgress ??
-    tickets.filter((t) => t.status === 'running' || t.status === 'stopping').length
-  const reviewCount =
-    sprintCounts?.review ??
-    tickets.filter((t) => t.status === 'needs-approval' || t.status === 'needs-owner').length
-  const notStartedCount =
-    sprintCounts?.notStarted ??
-    tickets.filter((t) => t.status === 'open' || t.status === 'waiting').length
-  const doneCount = sprintCounts?.done ?? tickets.filter((t) => t.status === 'done').length
-  const totalTasks = sprintCounts?.total ?? tickets.length
+  const {
+    inProgress: inProgressCount,
+    review: reviewCount,
+    notStarted: notStartedCount,
+    done: doneCount,
+    total: totalTasks
+  } = sprintCounts
   const pct = (n: number): string =>
     totalTasks > 0 ? `${Math.round((n / totalTasks) * 100)}%` : '0%'
 
@@ -128,12 +117,14 @@ export function ControlRoomBottomCards({
 
           <div className="mt-auto flex items-center justify-between border-t border-[#1c1c20] pt-3 font-mono text-[11px] text-[#6e6e77]">
             <span>
-              {notionConnected
-                ? t('quibo.shell.home.sourceNotion', 'Source: Notion')
+              {sprintCounts.fromNotion
+                ? sprintCounts.fromEngine
+                  ? t('quibo.shell.home.sourceBoth', 'Sources: Notion, Quibo Engine')
+                  : t('quibo.shell.home.sourceNotion', 'Source: Notion')
                 : t('quibo.shell.home.sourceEngine', 'Source: Quibo Engine')}
             </span>
             <span>
-              {t('quibo.shell.home.openTasks', '{{count}} open', { count: totalTasks - doneCount })}
+              {t('quibo.shell.home.openTasks', '{{count}} open', { count: sprintCounts.open })}
             </span>
           </div>
         </section>

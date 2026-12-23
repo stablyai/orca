@@ -59,6 +59,9 @@ export type QuiboSprintCounts = {
   review: number
   notStarted: number
   done: number
+  open: number
+  fromNotion: boolean
+  fromEngine: boolean
 }
 
 export type QuiboMachineOverview = {
