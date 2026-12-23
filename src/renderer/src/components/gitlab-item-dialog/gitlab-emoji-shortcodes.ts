@@ -2,6 +2,7 @@ import type { Nodes, Root } from 'mdast'
 import type { CommentMarkdownExtension } from '@/components/comment-markdown/CommentMarkdown'
 import { stripHtmlComments } from '../../../../shared/text/html-comments'
 import { decodeGitLabEmojiNames } from './gitlab-emoji-names'
+import { remarkGitLabImageAttributes } from './gitlab-image-attributes'
 import emojiNameData from './gitlab-emoji-names.json'
 
 // GitLab's rule: no [:alnum:] (Alphabetic, Nd) or colon either side, so `10:30:45` and `:a::b:` stay text.
@@ -59,7 +60,7 @@ export function remarkGitLabEmojiShortcodes(): (tree: Root) => void {
 
 /** Markdown for GitLab issue and MR text. */
 export const gitLabEmojiMarkdown: CommentMarkdownExtension = {
-  remarkPlugins: [remarkGitLabEmojiShortcodes],
+  remarkPlugins: [remarkGitLabEmojiShortcodes, remarkGitLabImageAttributes],
   sanitizeAttributes: {},
   components: {}
 }
