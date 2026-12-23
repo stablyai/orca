@@ -39,6 +39,25 @@ test('zh keeps 代理 for SSH and authentication agents and 智能体 only for A
   )
 })
 
+test('zh keeps 智能体 for the remote AI agent that "SSH agent" names in SSH-workspace browser routing', () => {
+  assert.equal(
+    repairZh(
+      'settings.browser.sshWorkspaceRouting.optionDeviceTooltip',
+      "Use this device's network (pauses SSH agent control).",
+      '使用此设备的网络（暂停 SSH 代理控制）'
+    ),
+    '使用此设备的网络（暂停 SSH 智能体控制）'
+  )
+  assert.equal(
+    repairZh(
+      'settings.browser.sshWorkspaceRouting.deviceAgentControlPausedNote',
+      'SSH agent browser control paused while using this device.',
+      '使用此设备时，SSH 代理浏览器控制已暂停'
+    ),
+    '使用此设备时，SSH 智能体浏览器控制已暂停'
+  )
+})
+
 test('zh 检测到 repair does not double the 已 the value already carries', () => {
   assert.equal(
     repairZh(

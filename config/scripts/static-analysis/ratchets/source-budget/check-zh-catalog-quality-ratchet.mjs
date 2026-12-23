@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url'
 import { runEntryRatchet } from '../../ratchet-baseline/ratchet-baseline.mjs'
 import {
   collectStringLeaves,
-  repairTranslatedValue
+  repairCatalog
 } from '../../../locale-catalog/locale-translation-policy.mjs'
 import { findZhResidue } from '../../../locale-catalog/locale-zh-mechanical-residue.mjs'
 
@@ -14,29 +14,35 @@ import { findZhResidue } from '../../../locale-catalog/locale-zh-mechanical-resi
 const BASELINE_PATH = 'config/zh-catalog-quality-baseline.txt'
 const LOCALES_DIR = path.join('src', 'renderer', 'src', 'i18n', 'locales')
 
+// repairCatalog pins values outside its leaf loop (native picker labels, menu items) that repairTranslatedValue
+// leaves alone, so the gate compares against its whole output.
 function readCatalogs(root) {
   const read = (name) => JSON.parse(fs.readFileSync(path.join(root, LOCALES_DIR, name), 'utf8'))
-  return { en: read('en.json'), zh: read('zh.json') }
+  const en = read('en.json')
+  const zh = read('zh.json')
+  const repaired = structuredClone(zh)
+  repairCatalog(en, repaired, 'zh')
+  return { en, zh, repaired }
 }
 
-// The runner explains one entry at a time; read the catalogs once per process.
-let catalogsCache = null
+// The runner explains one entry at a time; read the catalogs once per root.
+const catalogsByRoot = new Map()
 function cachedCatalogs(root) {
-  catalogsCache ??= readCatalogs(root)
-  return catalogsCache
+  let catalogs = catalogsByRoot.get(root)
+  if (!catalogs) {
+    catalogs = readCatalogs(root)
+    catalogsByRoot.set(root, catalogs)
+  }
+  return catalogs
 }
 
 function lookup(catalog, key) {
   return key.split('.').reduce((cursor, part) => cursor?.[part], catalog)
 }
 
-function policyWouldWrite(key, enValue, zhValue) {
-  return repairTranslatedValue({ key, enValue, localeValue: zhValue, locale: 'zh' })
-}
-
-/** `<kind>:<key>` for every zh value the repair policy would rewrite or that carries residue. */
+/** `<kind>:<key>` for every zh value a repair would rewrite or that carries residue. */
 export function collectZhCatalogQualityEntries(root = process.cwd()) {
-  const { en, zh } = readCatalogs(root)
+  const { en, zh, repaired } = readCatalogs(root)
   const entries = new Set()
 
   for (const leaf of collectStringLeaves(en)) {
@@ -44,7 +50,7 @@ export function collectZhCatalogQualityEntries(root = process.cwd()) {
     if (typeof value !== 'string') {
       continue
     }
-    if (policyWouldWrite(leaf.key, leaf.value, value) !== value) {
+    if (lookup(repaired, leaf.key) !== value) {
       entries.add(`policy-drift:${leaf.key}`)
     }
     if (findZhResidue(value).length > 0) {
@@ -54,15 +60,14 @@ export function collectZhCatalogQualityEntries(root = process.cwd()) {
   return [...entries].sort()
 }
 
-/** Why a `kind:key` entry exists: the value the policy would write, or the residue it carries. */
-export function explainZhCatalogQualityEntry({ en, zh }, entry) {
+/** Why a `kind:key` entry exists: the value a repair would write, or the residue it carries. */
+export function explainZhCatalogQualityEntry(root, entry) {
+  const { en, zh, repaired } = cachedCatalogs(root)
   const [kind, key] = entry.split(/:(.+)/)
   const enValue = lookup(en, key)
   const zhValue = lookup(zh, key)
   if (kind === 'policy-drift') {
-    return `policy would write ${JSON.stringify(
-      policyWouldWrite(key, enValue, zhValue)
-    )} (en: ${JSON.stringify(enValue)})`
+    return `policy would write ${JSON.stringify(lookup(repaired, key))} (en: ${JSON.stringify(enValue)})`
   }
   return `${findZhResidue(zhValue)
     .map((hit) => `${hit.rule} "${hit.evidence}"`)
@@ -79,7 +84,7 @@ const RATCHET = {
     '# Regenerate/prune: pnpm check:zh-catalog-quality-ratchet --prune   (removes stale entries only)'
   ],
   collect: collectZhCatalogQualityEntries,
-  explain: (entry, root) => explainZhCatalogQualityEntry(cachedCatalogs(root), entry),
+  explain: (entry, root) => explainZhCatalogQualityEntry(root, entry),
   fix: [
     'This zh.json value contradicts the locale policy or carries translation residue.',
     'Policy drift: the line under each entry shows what the policy would write. If that is the better zh, edit the value to it.',

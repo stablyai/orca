@@ -547,6 +547,14 @@ const BASE_LOCALE_KEY_OVERRIDES = {
   'auto.components.skills.install.rowNew': { zh: '新增' },
   'components.contextualTours.badgeNew': { zh: '新功能' },
   'featureTips.eyebrowNew': { zh: '新功能' },
+  // "SSH agent" in SSH-workspace browser routing is the remote AI agent, not the OpenSSH one the
+  // `agent → 智能体` rule skips; the English cannot tell the two apart, so the sense is pinned by key.
+  'settings.browser.sshWorkspaceRouting.optionDeviceTooltip': {
+    zh: '使用此设备的网络（暂停 SSH 智能体控制）'
+  },
+  'settings.browser.sshWorkspaceRouting.deviceAgentControlPausedNote': {
+    zh: '使用此设备时，SSH 智能体浏览器控制已暂停'
+  },
   // Bot statuses read as states (已完成), not the imperative button word 完成.
   'bots.items.status.done': { zh: '已完成' },
   'bots.webhooks.calls.completed': { zh: '已完成' },

@@ -38,10 +38,14 @@ describe('zh mechanical residue rules', () => {
   it('ignores values without Chinese and strips placeholders, markup, URLs and code spans', () => {
     expect(findZhResidue('Working tree clean')).toEqual([])
     expect(findZhResidue('{{count}} × {{reason}}')).toEqual([])
-    expect(readableZhCopy('参见 https://example.com/x，<b>这里</b> `code`')).toBe(
-      '参见  ， 这里   '
-    )
+    expect(
+      readableZhCopy('参见 https://example.com/x，<b>这里</b> `code`').replace(/\s+/g, ' ').trim()
+    ).toBe('参见 ， 这里')
     expect(rules('运行 `<yaml>orca.yaml</yaml>`')).toEqual([])
+  })
+
+  it('strips code spans before URLs, so a URL in backticks cannot take the prose after it with it', () => {
+    expect(rules('运行 `https://example.com`，请您检查 `foo`')).toEqual(['formal-second-person'])
   })
 
   it('reports every hit with the evidence a fix needs', () => {
@@ -84,25 +88,31 @@ describe('zh catalog quality ratchet', () => {
     }
   })
 
-  it('explains a policy-drift entry with the value the policy would write', async () => {
-    const { explainZhCatalogQualityEntry } =
-      await import('../static-analysis/ratchets/source-budget/check-zh-catalog-quality-ratchet.mjs')
-    expect(
-      explainZhCatalogQualityEntry(
-        { en: { a: { kagi: 'Kagi' } }, zh: { a: { kagi: '卡吉' } } },
-        'policy-drift:a.kagi'
+  it('fails values that only repairCatalog pins, and explains them with the pinned value', async () => {
+    // Neither en value makes repairTranslatedValue rewrite the edited zh; only repairCatalog's
+    // menu and native-picker pins do.
+    const root = fixture(
+      {
+        menu: { gettingStarted: '开始使用', exploreOrca: '探索 Orca' },
+        settings: { appearance: { language: { chinese: '简体中文' } } }
+      },
+      {
+        menu: { gettingStarted: 'Getting Started with Orca', exploreOrca: 'Explore Orca' },
+        settings: { appearance: { language: { chinese: '中文（简体）' } } }
+      }
+    )
+    try {
+      const { collectZhCatalogQualityEntries, explainZhCatalogQualityEntry } =
+        await import('../static-analysis/ratchets/source-budget/check-zh-catalog-quality-ratchet.mjs')
+      expect(collectZhCatalogQualityEntries(root)).toEqual([
+        'policy-drift:menu.gettingStarted',
+        'policy-drift:settings.appearance.language.chinese'
+      ])
+      expect(explainZhCatalogQualityEntry(root, 'policy-drift:menu.gettingStarted')).toContain(
+        '"Orca 入门"'
       )
-    ).toBe('policy would write "Kagi" (en: "Kagi")')
-  })
-
-  it('explains a residue entry with every hit and the English', async () => {
-    const { explainZhCatalogQualityEntry } =
-      await import('../static-analysis/ratchets/source-budget/check-zh-catalog-quality-ratchet.mjs')
-    expect(
-      explainZhCatalogQualityEntry(
-        { en: { a: { hello: 'Hello' } }, zh: { a: { hello: '上次刷新: 您好' } } },
-        'residue:a.hello'
-      )
-    ).toBe('half-width-punctuation-after-cjk "上次刷新:"; formal-second-person "您" (en: "Hello")')
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 })

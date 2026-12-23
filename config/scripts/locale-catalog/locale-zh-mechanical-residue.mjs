@@ -32,13 +32,15 @@ const MARKUP_RE = /<[^>]+>/g
 const URL_RE = /(?:https?|orca):\/\/[^\s\u3000-\u303f\u3400-\u9fff\uff00-\uffef]+/g
 const CODE_SPAN_RE = /`[^`]*`/g
 
+// Code spans and markup go before URLs: a URL pass first swallows a closing backtick or quote, and the
+// span then takes the prose after it, residue included.
 /** Strips what is never prose, so rules only see the Chinese copy. */
 export function readableZhCopy(value) {
   return value
-    .replace(URL_RE, ' ')
-    .replace(PLACEHOLDER_RE, ' ')
-    .replace(MARKUP_RE, ' ')
     .replace(CODE_SPAN_RE, ' ')
+    .replace(MARKUP_RE, ' ')
+    .replace(PLACEHOLDER_RE, ' ')
+    .replace(URL_RE, ' ')
 }
 
 function hasHan(copy) {
