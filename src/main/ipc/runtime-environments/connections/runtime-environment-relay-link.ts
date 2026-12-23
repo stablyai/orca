@@ -126,7 +126,9 @@ export function relayDialing(
   connection: PairedRuntimeConnection,
   relay: RuntimeRelayCredentialStore | undefined,
   platform = NODE_RELAY_CLIENT_PLATFORM,
-  links = sharedHostLinks
+  links = sharedHostLinks,
+  // Another share of the host brought their link up: opens this one's connection onto it.
+  reopen?: () => void
 ): { memory: RelayRuntimeDialMemory; member?: SharedHostLinkMember } {
   const reach = parseRuntimeRelayEndpoint(connection.endpoint)
   // A host paired with directly is no share: it has its link to itself.
@@ -138,7 +140,8 @@ export function relayDialing(
     relayHostId: reach.relayHostId,
     platform,
     entry: relay.entry,
-    noteDialFailed: (error) => memory.noteDialFailed(error)
+    noteDialFailed: (error) => memory.noteDialFailed(error),
+    reopen
   })
   const memory = new RelayRuntimeDialMemory(Date.now, Math.random, member.full)
   return { memory, member }
@@ -149,13 +152,14 @@ export function controlLinkOptions(
   environmentId: string,
   connection: PairedRuntimeConnection,
   // Tests reach a stand-in cell; the app dials the real one.
-  platform = NODE_RELAY_CLIENT_PLATFORM
+  platform = NODE_RELAY_CLIENT_PLATFORM,
+  reopen?: () => void
 ): Pick<
   RemoteRuntimeSharedControlConnectionOptions,
   'binaryChannels' | 'openChannel' | 'retryNotBeforeMs'
 > {
   const relay = sharedHostKey(environmentId)?.relay
-  const { memory, member } = relayDialing(connection, relay, platform)
+  const { memory, member } = relayDialing(connection, relay, platform, sharedHostLinks, reopen)
   const openChannel = relayControlChannelOpener(
     connection,
     () => remoteRuntimeOneLinkAllowed(environmentId, connection),

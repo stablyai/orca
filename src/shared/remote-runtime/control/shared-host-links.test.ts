@@ -1,5 +1,5 @@
 // How the shares of one computer dial it between them, with their own links stood in.
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { PairedRuntimeConnection } from '../pairing/paired-runtime-connection'
 import type { RelayClientPlatform } from '../relay/client/relay-client-platform'
 import type { SharedHostLinkEntry } from '../relay/client/shared-host-relay-link'
@@ -27,7 +27,10 @@ function computerWithShares(names: readonly string[], on = true, invited: readon
     share: string
     events: AuthenticatedRuntimeChannelEvents
     end: (error: RelayOuterError) => void
+    /** Signs in, on a host that says it takes lanes. */
+    letIn: () => void
   }[] = []
+  const reopened: string[] = []
   // Half of the jitter's range: each wait is exactly its nominal length.
   const random = () => 0.5
   const links = new SharedHostLinks({ on: () => on, now: () => clock.now, random })
@@ -45,7 +48,8 @@ function computerWithShares(names: readonly string[], on = true, invited: readon
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: no lane opens here, so no platform call is made.
       platform: {} as RelayClientPlatform,
       entry: () => (invited.includes(share) ? {} : RESUME),
-      noteDialFailed: (error) => memory.noteDialFailed(error)
+      noteDialFailed: (error) => memory.noteDialFailed(error),
+      reopen: () => void reopened.push(share)
     })
     const memory = new RelayRuntimeDialMemory(() => clock.now, random, member.full)
     // As the share's own Relay link keeps its memory.
@@ -53,9 +57,16 @@ function computerWithShares(names: readonly string[], on = true, invited: readon
       if (memory.hostFull.remainingMs() > 0) {
         return { ok: false, error: memory.hostFull.error() }
       }
+      const sent: string[] = []
       dials.push({
         share,
         events,
+        letIn: () => {
+          events.onAuthenticated()
+          const { id } = JSON.parse(sent.at(-1)!)
+          const result = { capabilities: ['relay.link-lanes.v1'] }
+          events.onText(JSON.stringify({ id, ok: true, result, _meta: { runtimeId: 'r' } }))
+        },
         end: (error) => {
           memory.noteDialFailed(error, invited.includes(share) ? 'invite' : 'resume')
           const { clientError, close } = classifyRelayChannelError(error)
@@ -66,7 +77,7 @@ function computerWithShares(names: readonly string[], on = true, invited: readon
         ok: true,
         channel: {
           state: () => 'connecting',
-          sendText: () => true,
+          sendText: (text) => sent.push(text) > 0,
           sendBinary: () => true,
           close: () => {}
         }
@@ -87,7 +98,7 @@ function computerWithShares(names: readonly string[], on = true, invited: readon
       })
     return { memory, open }
   })
-  return { clock, dials, shares, closed }
+  return { clock, dials, shares, closed, reopened }
 }
 
 describe('the shares of one computer', () => {
@@ -134,6 +145,16 @@ describe('the shares of one computer', () => {
     refused()
     expect(dials).toHaveLength(3)
     expect(shares[2]!.memory.hostFull.remainingMs()).toBe(20 * SECOND)
+  })
+
+  it('has the idle ones reopen when their link is up, but not one that must dial first', async () => {
+    const { dials, shares, reopened } = computerWithShares(['a', 'b', 'new'], true, ['new'])
+    shares.forEach((share) => share.open())
+    dials[0]!.end(new RelayOuterError(4404, true))
+    shares[0]!.open()
+    dials[1]!.letIn()
+    await vi.waitFor(() => expect(reopened).toEqual(['b']))
+    expect(dials).toHaveLength(2)
   })
 
   it('a refused invite holds back only its own share: the next one dials', () => {

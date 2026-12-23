@@ -26,6 +26,8 @@ export type SharedHostLinkArgs = {
   entry: () => SharedHostLinkEntry | undefined
   /** The host went away behind another share's link: paces this one's next dial too. */
   noteDialFailed: (error: Error) => void
+  /** Opens this share's connection now, unless it is open or its user closed it. */
+  reopen?: () => void
 }
 
 /** A share's opening that waits to hear whether the host's link carries it. */
@@ -47,6 +49,8 @@ export class LinkGroup {
   /** What the host last said; null until it did. */
   takesLanes: boolean | null = null
   readonly full: RelayHostFullBackoff
+  /** Shares whose last opening failed: each waits out a retry of its own. */
+  private readonly idle = new Set<LinkMember>()
   // Shares about to dial on their own only to keep their credential: the first has its turn.
   private readonly renewals: { renew: () => void }[] = []
 
@@ -90,6 +94,23 @@ export class LinkGroup {
         turn.renew()
       }
     })
+  }
+
+  noteOpening(member: LinkMember): void {
+    this.idle.delete(member)
+  }
+
+  noteOpeningFailed(member: LinkMember): void {
+    this.idle.add(member)
+  }
+
+  /** The link takes lanes: a share waiting out its own retry can ride it now, for no dial. */
+  reopenIdle(): void {
+    // One the host refused, or that must dial first, keeps to its own retry.
+    const riding = Array.from(this.idle).filter(
+      (member) => member.ridesCarrier() && !member.needsOwnLink()
+    )
+    riding.forEach((member) => member.args.reopen?.())
   }
 
   /** The host turned lanes off: its link stays its own share's, and the others dial their own. */

@@ -50,6 +50,7 @@ export class LinkOpening {
 
   start(): Opened {
     const { member } = this
+    member.group.noteOpening(member)
     const { carrier } = member.group
     if (!member.ridesCarrier() || !carrier) {
       return this.dialOwn()
@@ -146,6 +147,7 @@ export class LinkOpening {
     })
     if (!opened.ok) {
       this.releaseCarrier(null)
+      group.noteOpeningFailed(member)
       return opened
     }
     this.inner = opened.channel
@@ -187,6 +189,9 @@ export class LinkOpening {
     const waiters = Array.from(carrier.waiters)
     carrier.waiters.clear()
     waiters.forEach((waiter) => waiter.proceed())
+    if (takesLanes) {
+      group.reopenIdle()
+    }
   }
 
   /** A new share, or one whose Relay credential ages, dials once on its own to keep one, then rides. */
@@ -293,6 +298,7 @@ export class LinkOpening {
       return
     }
     this.shut()
+    this.member.group.noteOpeningFailed(this.member)
     this.releaseCarrier(isHostWide(closed) ? closed : null)
     this.events.onClosed(...closed)
   }
