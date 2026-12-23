@@ -181,10 +181,11 @@ async function mapWithConcurrencyLimit<T, R>(
 
 export async function fetchPipelineJobs(
   repoPath: string,
-  projectRef: ProjectRef,
+  mrProjectRef: ProjectRef,
   pipelineId: number,
   connectionId?: string | null,
-  localGitOptions: LocalGitExecOptions = {}
+  localGitOptions: LocalGitExecOptions = {},
+  pipelineProjectRef = mrProjectRef
 ): Promise<GitLabPipelineJob[]> {
   // Once the graph has failed, stop sibling page walks nobody will read.
   const graphFailed = new AbortController()
@@ -201,15 +202,16 @@ export async function fetchPipelineJobs(
   const [parentJobs, bridges] = await Promise.all([
     fetchPipelineJobList(
       repoPath,
-      projectRef,
+      pipelineProjectRef,
       pipelineId,
       connectionId,
       localGitOptions,
-      graphFailed.signal
+      graphFailed.signal,
+      isSameGitLabProjectRef(pipelineProjectRef, mrProjectRef) ? undefined : pipelineProjectRef
     ).catch(failGraph),
     fetchPipelineBridges(
       repoPath,
-      projectRef,
+      pipelineProjectRef,
       pipelineId,
       connectionId,
       localGitOptions,
@@ -220,7 +222,7 @@ export async function fetchPipelineJobs(
   const childTargets: { projectRef: ProjectRef; pipelineId: number }[] = []
   const seenChildIds = new Set<number>()
   for (const bridge of bridges) {
-    const target = childPipelineTarget(bridge, projectRef, connectionId, localGitOptions)
+    const target = childPipelineTarget(bridge, pipelineProjectRef, connectionId, localGitOptions)
     if (!target || seenChildIds.has(target.pipelineId)) {
       continue
     }
@@ -242,7 +244,7 @@ export async function fetchPipelineJobs(
         connectionId,
         localGitOptions,
         graphFailed.signal,
-        isSameGitLabProjectRef(target.projectRef, projectRef) ? undefined : target.projectRef
+        isSameGitLabProjectRef(target.projectRef, mrProjectRef) ? undefined : target.projectRef
       ).catch(tolerateUnreadable([] as GitLabPipelineJob[]))
   )
 
