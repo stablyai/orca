@@ -55,7 +55,7 @@ export function buildPtyHostEnv(
   const openCode = captureOpenCodeSourceConfig(baseEnv, opts.userDataPath, allowLocalHook)
   const command = resolveSetupAgentSequenceLaunchCommand(baseEnv, opts.launchCommand)
   applyManagedDataAccountEnvironment(baseEnv, { ...opts, launchCommand: command })
-  const claudeAllowed = allowLocalHook?.('claude') !== false
+  const claudeAllowed = allowLocalHook?.('claude') !== false || opts.awaitingHookDecision
   const viewOptions = claudeAllowed ? opts : { ...opts, agentStatusHooksEnabled: false }
   claude.applyClaudeAgentViewEnv(baseEnv, viewOptions)
   const explicitPiAgentKind = isPiCompatibleAgentType(opts.launchAgent)
@@ -123,8 +123,8 @@ export function buildPtyHostEnv(
     opts.isWsl && opts.agentStatusHooksEnabled
       ? (opts.wslHookRelay ?? getLoadedWslHookRelayManager())
       : null
-  if (opts.agentStatusHooksEnabled) {
-    Object.assign(baseEnv, agentHookServer.buildPtyEnv())
+  if (opts.agentStatusHooksEnabled || opts.awaitingHookDecision) {
+    Object.assign(baseEnv, agentHookServer.buildPtyEnv(opts.awaitingHookDecision))
     if (claudeAllowed) {
       claude.applyClaudeHookPluginEnv(baseEnv, opts)
     }
@@ -160,16 +160,18 @@ export function buildPtyHostEnv(
   }
 
   // Preserve the user's Pi config/session root; install only Orca-owned extension files.
-  if (opts.agentStatusHooksEnabled) {
+  const locate = (agent: 'pi' | 'omp') => opts.awaitingHookDecision && !allowLocalHook?.(agent)
+  if (opts.agentStatusHooksEnabled || opts.awaitingHookDecision) {
     clearPiAgentShadowEnv(baseEnv, 'pi')
     clearPiAgentShadowEnv(baseEnv, 'omp')
     clearPiAgentShadowEnv(baseEnv, 'prime-agent')
     // Bare shells must not create agent homes; use existing Pi/OMP directories or userData for OMP status (#10196).
     if (piAgentKind === 'pi' && isTuiAgentEnabled('pi', disabledTuiAgents)) {
       const piEnv = piTitlebarExtensionService.buildPtyEnv(id, preexistingPiAgentDir, 'pi', {
+        waiting: opts.pendingPlugins || locate('pi'),
         materializeDefaultHome: explicitPiAgentKind === 'pi',
         includeStatusExtension: allowLocalHook?.('pi'),
-        cliOnPath: opts.agentsOnPath?.has('pi') === true
+        cliOnPath: opts.pendingPlugins || opts.agentsOnPath?.has('pi') === true
       })
       Object.assign(baseEnv, piEnv)
       exposePiManagedExtensionEnv(baseEnv, 'pi', piEnv)
@@ -177,6 +179,7 @@ export function buildPtyHostEnv(
 
     if (shouldPrepareOmpShadow && isTuiAgentEnabled('omp', disabledTuiAgents)) {
       const ompEnv = piTitlebarExtensionService.buildPtyEnv(id, preexistingOmpAgentDir, 'omp', {
+        waiting: locate('omp'),
         materializeDefaultHome: explicitPiAgentKind === 'omp',
         includeStatusExtension: allowLocalHook?.('omp'),
         bareWslShell: opts.isWsl && explicitPiAgentKind !== 'omp',
@@ -212,17 +215,13 @@ export function buildPtyHostEnv(
       exposePiManagedExtensionEnv(baseEnv, 'prime-agent', primeEnv)
     }
   } else {
-    // Nested PTYs must not inherit another agent's source/overlay state.
-    restoreOrStripOverlayEnv(baseEnv, {
-      primary: 'PI_CODING_AGENT_DIR',
-      overlay: 'ORCA_PI_CODING_AGENT_DIR',
-      source: 'ORCA_PI_SOURCE_AGENT_DIR'
-    })
-    restoreOrStripOverlayEnv(baseEnv, {
-      primary: 'PI_CODING_AGENT_DIR',
-      overlay: 'ORCA_OMP_CODING_AGENT_DIR',
-      source: 'ORCA_OMP_SOURCE_AGENT_DIR'
-    })
+    for (const name of ['PI', 'OMP']) {
+      restoreOrStripOverlayEnv(baseEnv, {
+        primary: 'PI_CODING_AGENT_DIR',
+        overlay: `ORCA_${name}_CODING_AGENT_DIR`,
+        source: `ORCA_${name}_SOURCE_AGENT_DIR`
+      })
+    }
     if (shouldPrepareOmpShadow) {
       Object.assign(baseEnv, piTitlebarExtensionService.buildFreshOmpEnv())
     }
