@@ -73,6 +73,75 @@ describe('useBotPanelMemory', () => {
     vi.unstubAllGlobals()
   })
 
+  it.each([
+    { initial: false, chosen: true },
+    { initial: true, chosen: false }
+  ])(
+    'keeps the workspace toggle to $chosen when a bot plugin writes before render',
+    ({ initial, chosen }) => {
+      const persisted = makePersistedUI({
+        rightSidebarOpen: initial,
+        rightSidebarTab: 'source-control'
+      })
+      // The bot's own preference also opposes the plugin write.
+      if (initial) {
+        launch(persisted, BOT_HOME)
+        act(() => useAppStore.getState().toggleRightSidebar())
+        cleanup()
+      }
+
+      for (const batched of [false, true]) {
+        launch(persisted, 'ws')
+        const { toggleRightSidebar, setRightSidebarOpenFromPlugin } = useAppStore.getState()
+        if (!batched) {
+          act(() => toggleRightSidebar())
+        }
+        act(() => {
+          if (batched) {
+            toggleRightSidebar()
+          }
+          useAppStore.setState({ activeWorktreeId: BOT_HOME })
+          expect(setRightSidebarOpenFromPlugin(initial)).toBe(true)
+          if (batched) {
+            expect(pendingWrite()).toEqual({ rightSidebarOpen: chosen })
+          }
+        })
+        expect(useAppStore.getState().rightSidebarOpen).toBe(initial)
+        act(() => useAppStore.getState().setRightSidebarTab('bot-connectors'))
+        const write = pendingWrite()
+        expect(write).toEqual({ rightSidebarOpen: chosen })
+        navigate('ws')
+        expect(useAppStore.getState().rightSidebarOpen).toBe(chosen)
+        expect(useAppStore.getState().rightSidebarTab).toBe('source-control')
+        expect(pendingWrite()).toEqual(write)
+
+        cleanup()
+        launch({ ...persisted, ...write }, BOT_HOME)
+        expect(useAppStore.getState().rightSidebarOpen).toBe(chosen)
+        navigate('ws')
+        expect(useAppStore.getState().rightSidebarOpen).toBe(chosen)
+        expect(pendingWrite()).toEqual({})
+        cleanup()
+      }
+    }
+  )
+
+  it('keeps the workspace close when the bot reveals a tab before a plugin closes it', () => {
+    launch(makePersistedUI({ rightSidebarOpen: true, rightSidebarTab: 'checks' }), 'ws')
+    act(() => {
+      const state = useAppStore.getState()
+      state.toggleRightSidebar()
+      useAppStore.setState({ activeWorktreeId: BOT_HOME })
+      state.setRightSidebarTab('bot-activity')
+      state.setRightSidebarOpen(true)
+      expect(state.setRightSidebarOpenFromPlugin(false)).toBe(true)
+    })
+    expect(pendingWrite()).toEqual({ rightSidebarOpen: false })
+    navigate('ws')
+    expect(useAppStore.getState().rightSidebarOpen).toBe(false)
+    expect(useAppStore.getState().rightSidebarTab).toBe('checks')
+  })
+
   it('remembers a manual close after a plugin opens the same bot in the same batch', () => {
     launch(makePersistedUI({ rightSidebarOpen: false }), 'ws')
     navigate(BOT_HOME)
