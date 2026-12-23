@@ -2,6 +2,7 @@ import * as rightSidebarVisibility from '@/components/right-sidebar/visibility/r
 import { runBuiltInOrReplacement } from '@/lib/plugins/commands/plugin-command-replacements'
 import { isFloatingWorkspacePanelFocused } from '@/components/floating-terminal/workspace/floating-workspace-terminal-actions'
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
+import { hasOpenFindBar } from '@/lib/text-search/find-navigation-shortcut'
 import { requestScrollToCurrentWorkspaceRevealAndRename } from '@/lib/workspace/navigation/scroll-to-current-workspace-status'
 import { toast } from 'sonner'
 import { readSidebarRevealTarget } from '@/components/sidebar/sidebar-reveal-target-state'
@@ -306,8 +307,8 @@ export function createAppCommandHandlers(
     [
       'sidebar.sourceControl.toggle',
       () =>
-        // Why: the terminal's own find bar owns this chord while it is open.
-        document.querySelector('[data-terminal-search-root]')
+        // Why: an open in-app find bar (terminal, Markdown preview, rich Markdown) owns this chord as "previous match".
+        hasOpenFindBar()
           ? false
           : revealRightSidebarTab('sidebar.sourceControl.toggle', 'source-control')
     ],

@@ -16,6 +16,7 @@ import { createRichMarkdownSearchMatchesCache } from './rich-markdown-search-mat
 import { useRichMarkdownSearchHighlights } from './useRichMarkdownSearchHighlights'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+import { handleOpenFindBarKeyDown } from '@/lib/text-search/find-navigation-shortcut'
 
 export function useRichMarkdownSearch({
   editor,
@@ -293,20 +294,14 @@ export function useRichMarkdownSearch({
         return
       }
 
-      if (
-        event.key === 'Escape' &&
-        isSearchOpen &&
-        (targetInsideEditor || target === searchInputRef.current)
-      ) {
-        event.preventDefault()
-        event.stopPropagation()
-        closeSearch()
+      if (isSearchOpen && (targetInsideEditor || target === searchInputRef.current)) {
+        handleOpenFindBarKeyDown(event, platform, { close: closeSearch, moveToMatch })
       }
     }
 
     addAppKeyListener('keydown', handleKeyDown)
     return () => removeAppKeyListener('keydown', handleKeyDown)
-  }, [closeSearch, isSearchOpen, keybindings, openReplace, openSearch, rootRef])
+  }, [closeSearch, isSearchOpen, keybindings, moveToMatch, openReplace, openSearch, rootRef])
 
   return {
     openSearch,

@@ -203,6 +203,7 @@ export default function TerminalSearch({
     <div
       ref={ref}
       data-terminal-search-root
+      data-find-bar-open=""
       role="search"
       className="pointer-events-none absolute top-[var(--orca-pane-top-banner-offset,0px)] right-0 z-50 w-[calc(372px+1rem)] max-w-full p-2"
       onKeyDown={handleKeyDown}

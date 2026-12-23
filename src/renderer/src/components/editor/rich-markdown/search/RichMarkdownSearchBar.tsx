@@ -85,7 +85,11 @@ export function RichMarkdownSearchBar({
     : toggleReplaceLabel
 
   return (
-    <div className="rich-markdown-search" onKeyDown={(event) => event.stopPropagation()}>
+    <div
+      className="rich-markdown-search"
+      data-find-bar-open=""
+      onKeyDown={(event) => event.stopPropagation()}
+    >
       <Button
         type="button"
         variant="ghost"
