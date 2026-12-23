@@ -48,6 +48,10 @@ export function jiraOAuthBackendEnvironment(): NodeJS.ProcessEnv {
   return backendEnvironment
 }
 
+export function readMainJiraOAuthConfig() {
+  return readJiraOAuthConfig(backendEnvironment)
+}
+
 export function readDesktopJiraOAuthConfig(isPackaged: boolean) {
   return readJiraOAuthConfig(takeJiraOAuthEnvironment(isPackaged))
 }

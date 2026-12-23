@@ -11,6 +11,7 @@ import { applySavedProxySettings } from '../../host/desktop-http-relay'
 import { electronPRRefreshRenderer } from '../../host/electron-pr-refresh-renderer'
 import { reportProfileStateSaveDelay } from '../../startup/profile-startup/profile-state-save-delay'
 import { sendToAllFullWindows, sendToSenderWindow } from '../../window/app-window-routing'
+import { openJiraAuthorizationUrl } from '../../jira/oauth-open'
 import { broadcastWhenWslDistroRunning } from '../preflight/preflight-wsl-refusal-retry'
 import {
   broadcastGitHubWorkItemMutation,
@@ -81,16 +82,7 @@ export async function handleDesktopHostAction(
     return null
   }
   if (parsed.op === 'jiraOAuthOpen') {
-    const url = new URL(parsed.url)
-    if (
-      url.origin !== 'https://auth.atlassian.com' ||
-      url.pathname !== '/authorize' ||
-      url.username ||
-      url.password
-    ) {
-      throw new Error('Invalid Jira authorization URL.')
-    }
-    await shell.openExternal(url.href)
+    await openJiraAuthorizationUrl(parsed.url)
     return null
   }
   if (parsed.op === 'jiraGrant') {
