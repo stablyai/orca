@@ -253,4 +253,49 @@ describe('phone adds an Antigravity account over real RPC', { timeout: 60_000 },
     })
     expect(vault.saves).toEqual([{ keepUnidentified: true }])
   })
+
+  it("joins a phone's repeated add to the sign-in its first add starts", async () => {
+    const app = await pairPhone()
+    let saveEnds = (): void => {}
+    vault.hold = new Promise((resolve) => (saveEnds = resolve))
+    const add = { intent: 'changeAccount' }
+
+    const firstAnswer = app.sendRequest('accounts.antigravityChatSignInStart', add)
+    await vi.waitFor(() => expect(vault.saves).toHaveLength(1))
+    const againAnswer = app.sendRequest('accounts.antigravityChatSignInStart', add)
+    await app.sendRequest('status.get', { probe: true })
+    saveEnds()
+
+    const answers = await Promise.all([firstAnswer, againAnswer])
+    const [first, again] = answers.map(
+      (answer) => (answer as { result: { flowId: string } }).result
+    )
+    await app.sendRequest('accounts.antigravityChatSignInCancel', { flowId: first!.flowId })
+    expect(again!.flowId).toBe(first!.flowId)
+    expect(vault.saves).toEqual([{ keepUnidentified: true }])
+  })
+
+  it("starts a phone's add after one whose save of agy's login failed", async () => {
+    const app = await pairPhone()
+    let saveFails = (): void => {}
+    vault.hold = new Promise(
+      (_, reject) => (saveFails = () => reject(new Error('Keychain locked.')))
+    )
+
+    const failed = app.sendRequest('accounts.antigravityChatSignInStart', {
+      intent: 'changeAccount'
+    })
+    await vi.waitFor(() => expect(vault.saves).toHaveLength(1))
+    saveFails()
+    await expect(failed).resolves.toMatchObject({
+      ok: false,
+      error: { message: 'Keychain locked.' }
+    })
+    expect(agy.spawned).toEqual([])
+
+    vault.hold = undefined
+    const { run, done } = await startAdd(app)
+    await run.cancel()
+    await expect(done).rejects.toThrow('Antigravity sign-in was cancelled.')
+  })
 })
