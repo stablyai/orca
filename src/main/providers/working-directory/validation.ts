@@ -4,6 +4,7 @@ import { release } from 'node:os'
 import { isWslUncPath, uncRouteKey } from '../../../shared/file-access/wsl-paths'
 import { wslUncDirectoryExistsAsync } from '../../wsl/filesystem/unc-path-access'
 import { PrioritySemaphore } from '../../../shared/concurrency/priority-semaphore'
+import { isMissingWorkingDirectoryMessage } from '../../../shared/terminal/pty/lifecycle/missing-working-directory-message'
 
 const pendingWorkingDirectoryValidations = new Map<string, Promise<void>>()
 // Per-route limits keep dead UNC shares from consuming the default four-thread libuv fs pool.
@@ -66,10 +67,7 @@ export function formatLocalPtyEnvironmentDiag(extra: Record<string, string> = {}
 /** A spawn refused because its folder is gone, as the daemon reports it back across its wire. */
 export function isMissingWorkingDirectoryError(error: unknown): boolean {
   const message = error instanceof Error ? error.message : ''
-  return (
-    message.startsWith('Working directory "') &&
-    (message.includes('" does not exist.') || message.endsWith('" is not a directory.'))
-  )
+  return isMissingWorkingDirectoryMessage(message)
 }
 
 function throwMissingWorkingDirectory(cwd: string): never {

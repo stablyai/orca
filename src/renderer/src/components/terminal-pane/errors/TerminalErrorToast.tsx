@@ -25,6 +25,7 @@ import { isSshSignInRequiredTerminalError } from './terminal-ssh-sign-in-error'
 import { runWithFinally } from '@/lib/run-with-finally'
 import type { PaneOwnerRetryOutcome } from '../pty-transport/pty-transport-types'
 import { withReleasedPaneOwnerCode } from '../../../../../shared/terminal/pty/lifecycle/pane-owner-unasked-daemon'
+import { isMissingWorkingDirectoryOnlyError } from '../../../../../shared/terminal/pty/lifecycle/missing-working-directory-message'
 
 export function TerminalErrorToast({
   error,
@@ -70,10 +71,12 @@ export function TerminalErrorToast({
   const showClientEnvironment = paneOnClient && !hostState
   const paneOwnerUnverified = isPaneOwnerRecoveryError(error)
   const showDaemonRestart = !hostState && onRestartDaemon && shouldOfferDaemonRestart(error)
+  const missingWorkingDirectoryOnly = isMissingWorkingDirectoryOnlyError(error)
   // Restart cannot recover a session after its owning daemon exits.
   const showIssueLink =
     !hostState &&
     !paneOwnerUnverified &&
+    !missingWorkingDirectoryOnly &&
     !showDaemonRestart &&
     !isAgentLaunchOnlyError(error) &&
     !isExplainedTerminalError(error) &&
@@ -197,6 +200,13 @@ export function TerminalErrorToast({
             {t(
               'auto.components.terminal.pane.TerminalErrorToast.cc6d997c65',
               'Restart the terminal daemon from here to clear stale daemon state.'
+            )}
+          </p>
+        ) : missingWorkingDirectoryOnly ? (
+          <p className="mt-3 text-xs text-muted-foreground">
+            {t(
+              'auto.components.terminal.pane.TerminalErrorToast.waitingForFolder',
+              'Orca will reopen this terminal automatically when the folder or drive becomes available.'
             )}
           </p>
         ) : showIssueLink ? (
