@@ -48,6 +48,9 @@ export function describeWithheldContinue(
   }
 }
 
+/** The stage of a start that handed its brief over but never saw its turn begin. */
+export const TURN_START_UNOBSERVED_STAGE = 'turn_start_unobserved'
+
 /** The stage of a start whose Enter Orca withheld, so a restart's report still knows it. */
 export const SUBMIT_WITHHELD_STAGE = 'submit_withheld'
 

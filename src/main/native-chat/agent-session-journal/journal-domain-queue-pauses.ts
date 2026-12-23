@@ -178,7 +178,7 @@ function failedTurnLimitFacts(
 }
 
 /** An accepted mail or Task turn lifts the failure. Keep earlier personal drafts held until a person continues. */
-export function protectDraftsOnMailRelease(
+export function protectDraftsOnOrchestrationRelease(
   db: Database.Database,
   target: Target,
   sequence: number,
@@ -236,19 +236,19 @@ export function extendDraftMailHold(
   }
 }
 
-/** Whether the failed turn holds `message`, or mail when none is named. */
-export function journalFailureHoldsMail(
+/** `orchestration`: mail or a Task, which the host's release lets past a usage-limited turn. */
+export function journalFailedTurnHoldsSend(
   db: Database.Database,
   target: Target,
   facts: { reopenFloor?: JournalReopenFloor | null; releasedMailTurn?: string },
-  message?: { from?: AgentMessageSource }
+  orchestration: boolean
 ): boolean {
   return readJournalDomainQueuePauseContext(
     db,
     target,
     facts.reopenFloor ?? null,
     [],
-    !message || isOrchestrationMessage(message.from) ? facts.releasedMailTurn : undefined
+    orchestration ? facts.releasedMailTurn : undefined
   ).pauses.some(failureHoldsMail)
 }
 

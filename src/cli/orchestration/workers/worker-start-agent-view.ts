@@ -22,6 +22,7 @@ export type WorkerStartAgentReceipt = WorkerStartReceipt & {
   launch?: { requested?: LaunchChoice; effective?: LaunchChoice }
   recovery?: string
   stage?: string
+  /** `held`: `lastError` says why; stage and state still read as an unseen start to an older CLI. */
   turnStart?: string
   next?: string
   keptOpen?: true
@@ -41,6 +42,11 @@ export function isUnobservedTurnStart(value: WorkerStartAgentReceipt): boolean {
     value.state === 'outcome_unknown' &&
     (value.turnStart === 'unobserved' || value.stage === 'turn_start_unobserved')
   )
+}
+
+/** The chat's paused queue holds the task: nothing runs it until the queue resumes. */
+function isHeldTurnStart(value: WorkerStartAgentReceipt): boolean {
+  return value.turnStart === 'held'
 }
 
 /** Its agent wasn't ready at the budget; Orca still waits on it and types the task in once it is. */
@@ -122,11 +128,13 @@ export const WORKER_START_VIEW: OrchestrationAgentView<WorkerStartAgentReceipt, 
             : undefined,
         reminder: value.openQuestion,
         terminals: value.terminals,
-        next: unobserved
-          ? `Task typed in but the worker hasn't been seen starting; don't resend or abandon it. End your turn; Orca wakes you when it reports. If nothing arrives, run ${renderOrchestrationArgv(['orca', 'orchestration', 'worker-show', '--dispatch', value.dispatchId])}.`
-          : value.recovery
-            ? value.recovery
-            : value.next
+        next: isHeldTurnStart(value)
+          ? `${value.lastError} Don't resend it; Orca wakes you when the worker reports.`
+          : unobserved
+            ? `Task typed in but the worker hasn't been seen starting; don't resend or abandon it. End your turn; Orca wakes you when it reports. If nothing arrives, run ${renderOrchestrationArgv(['orca', 'orchestration', 'worker-show', '--dispatch', value.dispatchId])}.`
+            : value.recovery
+              ? value.recovery
+              : value.next
       }
     },
     text: ({ linkedItem, ...fields }) =>
@@ -149,7 +157,9 @@ export const WORKER_START_VIEW: OrchestrationAgentView<WorkerStartAgentReceipt, 
                 level: 'warning',
                 exitCode: 0,
                 code: 'turn_start_unobserved',
-                message: "task typed in; the worker may still be starting. Don't resend."
+                message: isHeldTurnStart(value)
+                  ? "task held in the chat's queue; it has not started. Don't resend."
+                  : "task typed in; the worker may still be starting. Don't resend."
               }
             : {
                 code: value.state === 'outcome_unknown' ? 'start_outcome_unknown' : 'start_failed',

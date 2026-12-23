@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
-import type { DerivedQueuePause } from '../../../../native-chat/agent-session-journal/queued-messages/queued-message-pause'
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { formatOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { dispatchReportMailbox } from '../../../orchestration/workers/reports/dispatch-report-mailbox'
@@ -313,27 +312,31 @@ describe('follow-up custody for retained worker chats', () => {
     })
   })
 
-  it('does not claim a brief its paused chat holds is ready to run', async () => {
+  it('settles a brief its paused chat holds when that chat is closed', async () => {
     const card = { messageId: 'held-brief', state: 'waiting', holdReason: null, queuedAt: null }
-    const pause: DerivedQueuePause = {
-      reason: 'failed',
-      since: { epoch: 'test', sequence: 1 },
-      usageLimit: true
-    }
-    Object.assign(hostRef.current!, {
-      conversation: async () => ({
-        journal: { queuedMessages: { get: async () => card, pauses: async () => [pause] } }
-      })
-    })
+    const pause = { reason: 'failed', since: { epoch: 'test', sequence: 1 }, usageLimit: true }
+    const queuedMessages = { get: async () => card, pauses: async () => [pause] }
+    Object.assign(hostRef.current!, { conversation: async () => ({ journal: { queuedMessages } }) })
     const held = resultOf(await send())
-    expect(held).toMatchObject({
-      delivery: 'reopened',
-      state: 'outcome_unknown',
-      turnStart: 'unobserved',
-      warning: expect.stringContaining('usage limit')
-    })
-    expect(held.next).toBeUndefined()
-    expect(h.db.getWorkerDispatch(String(held.dispatchId))?.state).toBe('start_unknown')
+    const dispatchId = String(held.dispatchId)
+    expect(held).toMatchObject({ state: 'outcome_unknown', turnStart: 'held' })
+    expect(h.db.getWorkerDispatch(dispatchId)?.state).toBe('start_unknown')
+
+    const deathEvidence = { kind: 'exit-observed', detail: 'closed', observedAt: 1 } as const
+    h.records.set(
+      SESSION_Y,
+      sessionRecord(SESSION_Y, { lease: { claimStatus: 'released', deathEvidence } })
+    )
+    h.runtime.onStructuredSessionTabHidden(SESSION_Y)
+    h.runtime.onStructuredSessionTabHidden(SESSION_Y)
+    const dispatch = h.db.getDispatchContextById(dispatchId)!
+    expect(dispatch.status).toBe('failed')
+    expect(h.db.getTask(String(held.taskId))?.status).toBe('ready')
+    expect(
+      h.db
+        .getAllMessagesForHandle(dispatchReportMailbox(h.db, dispatch))
+        .filter(({ subject }) => subject === 'Worker lost without reporting')
+    ).toHaveLength(1)
   })
 
   it('continues an existing native chat without taking ownership or creating a new chat', async () => {

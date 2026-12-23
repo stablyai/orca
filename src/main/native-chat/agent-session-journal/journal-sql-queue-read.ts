@@ -10,7 +10,7 @@ import { sameJournalCursor } from './replay/journal-cursor'
 import { copyJournalCurrentWorkAuthority } from './journal-observer-read'
 import type { JournalSqlWorkResult, JournalWorkRead } from './journal-work-read'
 import type { JournalMailCustody } from './journal-writer-host-facts'
-import { journalFailureHoldsMail } from './journal-domain-queue-pauses'
+import { journalFailedTurnHoldsSend } from './journal-domain-queue-pauses'
 import type { JournalLatestStop } from './context-epochs/journal-stop-turn-end'
 import type { DerivedQueuePause } from './queued-messages/queued-message-pause'
 import type { QueuedMessageRow } from './queued-messages/queued-message-table'
@@ -156,7 +156,7 @@ export function readJournalSqlQueue(
     case 'failure-holds':
       return {
         kind: 'failure-holds',
-        held: journalFailureHoldsMail(db, target, facts)
+        held: journalFailedTurnHoldsSend(db, target, facts, true)
       }
     case 'edit-held':
       return {

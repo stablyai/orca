@@ -12,7 +12,7 @@ export type {
 import type { JournalCurrentWorkAuthority } from './journal-observer-read'
 import type { JournalLatestStop } from './context-epochs/journal-stop-turn-end'
 import {
-  orchestrationMailNotice,
+  isOrchestrationMessage,
   type AgentMessageSource
 } from '../../../shared/agent-session/journal/agent-session-message-source'
 import type { QueuedMessageOwed } from './queued-messages/queued-message-consume-error'
@@ -78,7 +78,7 @@ export type JournalSqlQueueWrite =
  * every change is the writer's queue command. Nothing about the cards is retained here.
  */
 export class SqlJournalQueuedMessages {
-  /** Read-only custody for each sender; the host installs its orchestration owner once. */
+  /** Read-only custody for each sender's mail or Task; the host installs its orchestration owner once. */
   mailOwed: ((source: AgentMessageSource) => QueuedMessageOwed) | undefined
   mailRelease?: { turnItemId: string; current: () => boolean }
 
@@ -119,7 +119,7 @@ export class SqlJournalQueuedMessages {
     const mail = new Map<string, QueuedMessageOwed>()
     for (const card of cards) {
       const source = card.body.from
-      if (card.state !== 'waiting' || !source || !orchestrationMailNotice(source)) {
+      if (card.state !== 'waiting' || !isOrchestrationMessage(source)) {
         continue
       }
       const sender = journalMailSenderKey(source)

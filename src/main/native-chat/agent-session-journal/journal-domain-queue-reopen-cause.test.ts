@@ -154,7 +154,7 @@ describe('a lost conversation hold', () => {
     expect(pauses()).toEqual([lost(11)])
     mark(12, 'mail')
     expect(pauses()).toEqual([
-      { reason: 'restarted', since: { epoch: 'e', sequence: 12 }, mailRuns: true },
+      { reason: 'restarted', since: { epoch: 'e', sequence: 12 }, orchestrationRuns: true },
       lost(11)
     ])
   })

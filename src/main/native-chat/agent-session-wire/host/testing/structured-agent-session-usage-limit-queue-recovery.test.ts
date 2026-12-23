@@ -10,6 +10,10 @@ import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/j
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS } from '../../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import { OrcaRuntimeService } from '../../../../runtime/orca-runtime'
+import { OrchestrationDb } from '../../../../runtime/orchestration/db/orchestration-db'
+import '../../../../runtime/orchestration/db/contract-constants'
+import '../../../../runtime/orchestration/db/dispatch-row-writer'
 import { usageLimitAccountSources } from '../../../../runtime/agent-session/installation/usage-limit-account-usage'
 import {
   HOST_TEST_NOW as NOW,
@@ -174,36 +178,27 @@ async function completeContinue(
   )
 }
 
-it.each([
-  { name: 'agent message', orchestration: null },
-  {
-    name: 'task brief',
-    orchestration: { message: 'task', runId: 'run', taskId: 'task', dispatchId: 'dispatch' }
+it('resumes on fresh quota after a relaunch and delivers the mail held behind the failed turn', async () => {
+  const { current, fence, journal, pass, rest } = await relaunchedChat()
+  const mail = await current.send('check the build', 'queue-if-active', {
+    internal: true,
+    from: { kind: 'agent', senders: [], orchestration: null }
+  }).result
+  if (!mail.ok || !('queued' in mail.value)) {
+    throw new Error('Expected mail to queue behind the failed turn')
   }
-] as const)(
-  'resumes on fresh quota after a relaunch, then delivers the held $name',
-  async ({ orchestration }) => {
-    const { current, fence, journal, pass, rest } = await relaunchedChat()
-    const mail = await current.send('check the build', 'queue-if-active', {
-      internal: true,
-      from: { kind: 'agent', senders: [], orchestration }
-    }).result
-    if (!mail.ok || !('queued' in mail.value)) {
-      throw new Error('Expected mail to queue behind the failed turn')
-    }
-    const card = mail.value.queued.messageId
-    expect(await current.queuePause()).toEqual({ reason: 'failed' })
-    await rest()
-    expect(await pass(5_000, reading(0, NOW + 5_000))).toEqual([])
-    const sent = await pass(20_000, reading(0, NOW + 20_000))
-    expect(sent).toHaveLength(1)
-    const id = sent[0]!.clientMessageId
-    await eventually(async () => expect((await current.submission(id))?.handedOverAt).toBeDefined())
-    expect(await current.handoff(card)).toBeUndefined()
-    await completeContinue({ current, journal, fence }, id, NOW + 20_000)
-    await eventually(async () => expect((await current.handoff(card))?.handedOverAt).toBeDefined())
-  }
-)
+  const card = mail.value.queued.messageId
+  expect(await current.queuePause()).toEqual({ reason: 'failed' })
+  await rest()
+  expect(await pass(5_000, reading(0, NOW + 5_000))).toEqual([])
+  const sent = await pass(20_000, reading(0, NOW + 20_000))
+  expect(sent).toHaveLength(1)
+  const id = sent[0]!.clientMessageId
+  await eventually(async () => expect((await current.submission(id))?.handedOverAt).toBeDefined())
+  expect(await current.handoff(card)).toBeUndefined()
+  await completeContinue({ current, journal, fence }, id, NOW + 20_000)
+  await eventually(async () => expect((await current.handoff(card))?.handedOverAt).toBeDefined())
+})
 
 const AGENT_MAIL: RigSendOptions = {
   internal: true,
@@ -214,12 +209,14 @@ const AGENT_MAIL: RigSendOptions = {
   }
 }
 
-const TASK_BRIEF: RigSendOptions = {
-  internal: true,
-  from: {
-    kind: 'agent',
-    senders: [],
-    orchestration: { message: 'task', runId: 'run', taskId: 'task', dispatchId: 'dispatch' }
+function taskBrief(dispatchId = 'dispatch'): RigSendOptions {
+  return {
+    internal: true,
+    from: {
+      kind: 'agent',
+      senders: [],
+      orchestration: { message: 'task', runId: 'run', taskId: 'task', dispatchId }
+    }
   }
 }
 
@@ -229,7 +226,7 @@ it('hands over a task brief sent after a limit nobody continues resets', async (
   await pass(65_000, reading(0, NOW + 65_000))
   await pass(80_000, reading(0, NOW + 80_000))
   expect(await journal.queuedMessages.failureHolds()).toBe(false)
-  const brief = current.send('follow up', 'queue-if-active', TASK_BRIEF)
+  const brief = current.send('follow up', 'queue-if-active', taskBrief())
   expect(await brief.result).toMatchObject({ ok: true, value: { submission: expect.anything() } })
   await eventually(async () =>
     expect((await current.submission(brief.id))?.handedOverAt).toBeDefined()
@@ -240,7 +237,7 @@ it('releases a waiting task brief but not a queued draft once the limit resets',
   const { current, fence, journal, pass, setEnabled } = await relaunchedChat()
   setEnabled(false)
   await journal.queuedMessages.insert({ messageId: 'draft', body: hostTestMessage('my draft') })
-  const brief = await current.send('follow up', 'queue-if-active', TASK_BRIEF).result
+  const brief = await current.send('follow up', 'queue-if-active', taskBrief()).result
   if (!brief.ok || !('queued' in brief.value)) {
     throw new Error('Expected the brief to queue behind the limited request')
   }
@@ -253,6 +250,51 @@ it('releases a waiting task brief but not a queued draft once the limit resets',
   await completeContinue({ current, journal, fence }, await current.handoffId(card), NOW + 80_001)
   expect(await journal.queuedMessages.pauses()).toMatchObject([{ messageIds: ['draft'] }])
   expect(await journal.queuedMessages.get('draft')).toMatchObject({ state: 'waiting' })
+})
+
+it('never hands over a held brief whose Dispatch was stopped or abandoned', async () => {
+  const { current, journal, pass, setEnabled } = await relaunchedChat()
+  setEnabled(false)
+  const db = new OrchestrationDb(':memory:')
+  const runtime = new OrcaRuntimeService()
+  runtime.setOrchestrationDb(db)
+  current.host.deps.queuedAgentMessageOwed = (id, from) => runtime.structuredChatMailOwed(id, from)
+  const run = db.createRun({ objective: 'x', coordinatorHandle: null, coordinatorPaneKey: null })
+  const heldBrief = async () => {
+    const { dispatch } = db.createStartingWorkerDispatch({
+      taskSpec: 'follow up',
+      taskRunId: run.id,
+      creator: { kind: 'terminal', handle: 'term_coordinator' },
+      maxDepth: 3,
+      startOptions: {},
+      runtimeEpoch: 'epoch'
+    })
+    db.markWorkerStartUnknown(dispatch.id, 'turn_start_unobserved', 'held')
+    const sent = await current.send('follow up', 'queue-if-active', taskBrief(dispatch.id)).result
+    if (!sent.ok || !('queued' in sent.value)) {
+      throw new Error('Expected the brief to queue behind the limited request')
+    }
+    return { dispatchId: dispatch.id, card: sent.value.queued.messageId }
+  }
+  try {
+    const abandoned = await heldBrief()
+    const stopped = await heldBrief()
+    const live = await heldBrief()
+    db.abandonWorkerDispatch(abandoned.dispatchId, 'epoch')
+    db.beginWorkerStop(stopped.dispatchId, 'epoch')
+    await pass(65_000, reading(0, NOW + 65_000))
+    await pass(80_000, reading(0, NOW + 80_000))
+    await eventually(async () =>
+      expect((await current.handoff(live.card))?.handedOverAt).toBeDefined()
+    )
+    for (const { card } of [abandoned, stopped]) {
+      expect(await journal.queuedMessages.get(card)).toMatchObject({ state: 'withdrawn' })
+      expect(await current.handoff(card)).toBeUndefined()
+    }
+  } finally {
+    await Promise.resolve()
+    db.close()
+  }
 })
 
 /** A ready, visible chat with automatic continue on, whose journal a case writes turns into. */
@@ -319,7 +361,7 @@ it.each([
   expect(await journal.reads.usageLimitCut()).toBeNull()
   // Mail runs past the limited /compact's pause, which still records its own usage limit.
   expect(await journal.queuedMessages.pauses()).toMatchObject([
-    { reason: 'failed', mailRuns: true, usageLimit: true }
+    { reason: 'failed', orchestrationRuns: true, usageLimit: true }
   ])
   await tick(RESET + 1)
   const mail = current.send('new work', 'queue-if-active', AGENT_MAIL)
@@ -370,7 +412,7 @@ it.each<AgentSessionFailureKind>(['providerResponseFailed', 'contextFull'])(
     expect(await journal.reads.usageLimitCut()).not.toBeNull()
     const [pause, ...rest] = await journal.queuedMessages.pauses()
     expect(rest).toEqual([])
-    expect(pause).toMatchObject({ reason: 'failed', mailRuns: true })
+    expect(pause).toMatchObject({ reason: 'failed', orchestrationRuns: true })
     expect(pause?.usageLimit).toBeUndefined()
     const mail = current.send('new work', 'queue-if-active', AGENT_MAIL)
     expect(await mail.result).toMatchObject({ ok: true })

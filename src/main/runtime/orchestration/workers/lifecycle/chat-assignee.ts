@@ -14,6 +14,7 @@ import {
   resolveLineageRunningSession,
   type AgentSessionRecordReader
 } from '../../addressing/session-lineage/structured-session-lineage'
+import { TURN_START_UNOBSERVED_STAGE } from '../turn-stops/unconfirmed-start-evidence'
 import {
   observeStructuredWorker,
   resolveStructuredWorkerIdentityForSession
@@ -109,12 +110,13 @@ export function closedChatWorkersForSession(
   }
   const worker = resolveStructuredWorkerIdentityForSession(hiddenSessionId, db)
   const dispatch = worker && db.getActiveDispatchForTerminal(worker.handle, worker.paneKey)
-  const state = dispatch ? db.getWorkerDispatch(dispatch.id)?.state : undefined
+  const start = dispatch ? db.getWorkerDispatch(dispatch.id) : undefined
   if (
     worker &&
-    // A start still being decided reports its own outcome, and its teardown closes the chat.
-    state !== 'starting' &&
-    state !== 'start_unknown' &&
+    // A start still being decided reports its own outcome, and its teardown closes the chat; one that
+    // handed its brief over unseen has ended.
+    start?.state !== 'starting' &&
+    (start?.state !== 'start_unknown' || start.stage === TURN_START_UNOBSERVED_STAGE) &&
     lineageLiveSession(store, worker.sessionId)?.sessionId === hiddenSessionId &&
     observeStructuredWorker(worker, {
       resolveSession: (id) => resolveLineageRunningSession(store, id)

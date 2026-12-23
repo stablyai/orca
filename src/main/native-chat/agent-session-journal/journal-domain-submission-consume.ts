@@ -5,7 +5,10 @@ import type Database from '../../sqlite/sync-database'
 import { journalMailSenderKey, type JournalMailCustody } from './journal-writer-host-facts'
 import type { AgentMessageSource } from '../../../shared/agent-session/journal/agent-session-message-source'
 import type { QueuedMessageOwed } from './queued-messages/queued-message-consume-error'
-import { orchestrationMailNotice } from '../../../shared/agent-session/journal/agent-session-message-source'
+import {
+  isOrchestrationMessage,
+  orchestrationMailNotice
+} from '../../../shared/agent-session/journal/agent-session-message-source'
 import type { JournalWriterOperation } from './journal-writer-command'
 import type {
   JournalDomainSubmissionFacts,
@@ -197,12 +200,11 @@ export function nextJournalDomainQueueCard(
         continue
       }
       let owed: QueuedMessageOwed | undefined
-      if (mail && card.body.from) {
-        owed = selection.mail?.find(
-          ([sender]) => sender === journalMailSenderKey(card.body.from!)
-        )?.[1]
+      const { from } = card.body
+      if (isOrchestrationMessage(from)) {
+        owed = selection.mail?.find(([sender]) => sender === journalMailSenderKey(from))?.[1]
         if (owed === undefined) {
-          return { kind: 'needs-custody', source: card.body.from }
+          return { kind: 'needs-custody', source: from }
         }
         if (owed === 'unavailable') {
           pastUnavailableMail = true

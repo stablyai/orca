@@ -1,4 +1,7 @@
-import { orchestrationMailNotice } from '../../../shared/agent-session/journal/agent-session-message-source'
+import {
+  isOrchestrationMessage,
+  orchestrationMailNotice
+} from '../../../shared/agent-session/journal/agent-session-message-source'
 import type Database from '../../sqlite/sync-database'
 import { pendingPromptsAllUnanswerableHere } from '../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
 import { refuse } from '../../../shared/agent-session/failures/agent-session-wire-refusals'
@@ -9,7 +12,7 @@ import { journalDomainLinkedInputs } from './journal-domain-input-populations'
 import { journalDomainQueueRow } from './journal-domain-queue-rows'
 import { nextJournalDomainQueueCard } from './journal-domain-submission-consume'
 import {
-  journalFailureHoldsMail,
+  journalFailedTurnHoldsSend,
   journalRoomPostWaits,
   readJournalDomainQueueStopState
 } from './journal-domain-queue-pauses'
@@ -171,9 +174,8 @@ export function applyJournalSqlSendAdmission(
   let staleMail = false
   if (operation.fromAgent || !pendingPromptsAllUnanswerableHere(eligibility.prompts)) {
     queue = eligibility.prompts.length > 0 || eligibility.work.working() || !!eligibility.pending
-    if (!queue && operation.fromAgent) {
-      queue = journalFailureHoldsMail(db, scope, facts, input.body)
-    }
+    const orchestration = isOrchestrationMessage(input.body.from)
+    queue ||= operation.fromAgent && journalFailedTurnHoldsSend(db, scope, facts, orchestration)
     if (!queue) {
       const next = nextJournalDomainQueueCard(db, scope, {
         reopenFloor: facts.reopenFloor ?? null,

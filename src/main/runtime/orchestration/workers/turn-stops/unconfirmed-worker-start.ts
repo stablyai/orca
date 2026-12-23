@@ -9,7 +9,11 @@ import { observeWorker } from './worker-presence-report'
 import { START_BLOCKED_FENCE } from './awaiting-worker-start-report'
 import { WORKER_AGENT_STARTING_STAGE } from '../../db/worker-dispatch/worker-awaiting-agent-stage'
 import { RETAINED_CHAT_BEFORE_BRIEF_STAGE } from '../../db/worker-dispatch/restart-cut-worker-start'
-import { SUBMIT_WITHHELD_STAGE, type UnconfirmedStartEvidence } from './unconfirmed-start-evidence'
+import {
+  SUBMIT_WITHHELD_STAGE,
+  TURN_START_UNOBSERVED_STAGE,
+  type UnconfirmedStartEvidence
+} from './unconfirmed-start-evidence'
 import { confirmUnknownWorkerStart } from './worker-working-observation'
 import {
   workerTurnStopDispatchId,
@@ -30,7 +34,7 @@ const MAIL_NOTICE_HELD_FENCE_PREFIX = 'mail-notice-held:'
 const BRIEF_HANDED_OVER_STAGES: ReadonlySet<string> = new Set([
   'dispatch_input',
   'turn_observation',
-  'turn_start_unobserved',
+  TURN_START_UNOBSERVED_STAGE,
   SUBMIT_WITHHELD_STAGE,
   // Reported only from the restart pass: a live slow start sends no alert.
   WORKER_AGENT_STARTING_STAGE

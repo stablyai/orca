@@ -238,7 +238,8 @@ it('keeps queued tasks and unattended/automation turns as queue barriers at mode
       orchestration: { message: 'task', runId: 'run-1', taskId: 'task-1', dispatchId: 'disp-1' }
     }
     const mailCustody: readonly (readonly [string, 'owed'])[] = [
-      [journalMailSenderKey(mailSource), 'owed']
+      [journalMailSenderKey(mailSource), 'owed'],
+      [journalMailSenderKey(taskSource), 'owed']
     ]
     const next = (queueBoundary?: 'drain' | 'hold', steer = true) =>
       nextJournalDomainQueueCard(

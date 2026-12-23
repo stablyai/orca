@@ -25,7 +25,7 @@ export type DerivedQueuePause = {
   since: AgentJournalCursor | null
   messageIds?: readonly string[]
   /** Other agents' mail and Task briefs run as the next turn: no usage-limited request waits on automatic continue. */
-  mailRuns?: true
+  orchestrationRuns?: true
   /** A restart lost the conversation: only what a person typed in Orca waits for them. */
   lostConversation?: true
   /** The failed turn itself stopped at a usage limit. */
@@ -129,7 +129,7 @@ export function createQueuePauseContext(
     pauses.push({
       reason: 'failed',
       since: { epoch, sequence: failed },
-      ...(input.limitAwaitsContinue === false ? { mailRuns: true as const } : {}),
+      ...(input.limitAwaitsContinue === false ? { orchestrationRuns: true as const } : {}),
       ...roomPause(input, !!input.limitAwaitsContinue && !!input.limitCarriesOn && !stop),
       ...(input.failedAtUsageLimit ? { usageLimit: true as const } : {})
     })
@@ -146,7 +146,7 @@ export function createQueuePauseContext(
     pauses.push({
       reason: 'restarted',
       since: { epoch, sequence },
-      ...(sequence === input.mailHeldSequence ? { mailRuns: true as const } : {}),
+      ...(sequence === input.mailHeldSequence ? { orchestrationRuns: true as const } : {}),
       ...roomPause(input, sequence > closed)
     })
   }
@@ -227,7 +227,7 @@ export function queuedBefore(pause: DerivedQueuePause, card: QueueCard): boolean
   if (
     pause.reason === 'stopped'
       ? orchestrationMailNotice(from)
-      : pause.mailRuns && isOrchestrationMessage(from)
+      : pause.orchestrationRuns && isOrchestrationMessage(from)
   ) {
     return false
   }
@@ -269,7 +269,7 @@ export function queuedBefore(pause: DerivedQueuePause, card: QueueCard): boolean
 
 /** A failed-turn pause keeping other agents' mail until automatic continue resumes the request. */
 export function failureHoldsMail(pause: DerivedQueuePause): boolean {
-  return pause.reason === 'failed' && !pause.mailRuns
+  return pause.reason === 'failed' && !pause.orchestrationRuns
 }
 
 /** Share pause selection across drain, consume and publication; an empty Stop cannot hide a restart. */

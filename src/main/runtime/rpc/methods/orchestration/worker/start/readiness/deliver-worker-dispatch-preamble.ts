@@ -196,6 +196,8 @@ export function agentStartCeilingText(): string {
     : `${Math.round(STRUCTURED_AGENT_SESSION_STARTUP_CEILING_MS / 1000)} seconds`
 }
 
+const DROPPED_WHEN_ENDED = 'After worker-stop or worker-abandon it is dropped, never sent.'
+
 function chatTaskTurnStart(delivery: ChatTaskDelivery): WorkerTurnStartObservation {
   if (typeof delivery === 'object') {
     const cause = delivery.heldBy.usageLimit
@@ -205,7 +207,7 @@ function chatTaskTurnStart(delivery: ChatTaskDelivery): WorkerTurnStartObservati
     return {
       verdict: 'unobserved',
       held: true,
-      reason: `The task is held in the chat's queue and has not started: ${cause}`
+      reason: `The task is held in the chat's queue and has not started: ${cause} ${DROPPED_WHEN_ENDED}`
     }
   }
   switch (delivery) {
@@ -224,8 +226,7 @@ function chatTaskTurnStart(delivery: ChatTaskDelivery): WorkerTurnStartObservati
         queued: true,
         reason:
           "The task is waiting as a card in the chat's queue and is sent when the queue reaches " +
-          'it. If the worker then reports, this Dispatch settles normally. worker-abandon ' +
-          'settles the Dispatch but does not remove the card from the chat.'
+          `it. If the worker then reports, this Dispatch settles normally. ${DROPPED_WHEN_ENDED}`
       }
   }
 }

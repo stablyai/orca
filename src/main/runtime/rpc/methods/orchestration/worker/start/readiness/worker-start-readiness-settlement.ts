@@ -12,7 +12,10 @@ import {
   agentStartCeilingText,
   deliverWorkerDispatchPreamble
 } from './deliver-worker-dispatch-preamble'
-import { SUBMIT_WITHHELD_STAGE } from '../../../../../../orchestration/workers/turn-stops/unconfirmed-start-evidence'
+import {
+  SUBMIT_WITHHELD_STAGE,
+  TURN_START_UNOBSERVED_STAGE
+} from '../../../../../../orchestration/workers/turn-stops/unconfirmed-start-evidence'
 import { WORKER_AGENT_STARTING_STAGE } from '../../../../../../orchestration/db/worker-dispatch/worker-awaiting-agent-stage'
 import { reportedWorkerOutcome } from '../worker-start-receipt'
 import { chatAssigneeSessionId } from '../../../../../../orchestration/workers/lifecycle/chat-assignee'
@@ -174,13 +177,11 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
       state: 'turn_unobserved'
     })
     const reason = turnStart.reason ?? describeUnobservedWorkerTurnStart(args.agent)
-    // The CLI hides `lastError` on an unseen start, so a held brief says why in the warning.
-    const unobservedWarning = joinWorkerStartWarnings(warning, turnStart.held ? reason : undefined)
     const submit = deliveredPrompt?.submit
     const worker = db.markWorkerStartUnknown(
       args.dispatchId,
       // Durable, so a report a restart sends still warns that Enter would answer the dialog.
-      submit && 'withheldFor' in submit ? SUBMIT_WITHHELD_STAGE : 'turn_start_unobserved',
+      submit && 'withheldFor' in submit ? SUBMIT_WITHHELD_STAGE : TURN_START_UNOBSERVED_STAGE,
       reason,
       effects
     )
@@ -199,7 +200,7 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
       dispatchId: args.dispatchId,
       state: 'outcome_unknown',
       stage: worker.stage,
-      turnStart: turnStart.verdict,
+      turnStart: turnStart.held ? 'held' : turnStart.verdict,
       lastError: reason,
       setup: args.setupReceipt,
       launch: args.launchReceipt,
@@ -216,7 +217,7 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
           : [`orca terminal read --terminal ${terminalHandle} --screen`]),
         `orca orchestration worker-abandon --dispatch ${args.dispatchId} --json`
       ],
-      ...(unobservedWarning ? { warning: unobservedWarning } : {})
+      ...(warning ? { warning } : {})
     }
   }
   const worker = alreadySettled
