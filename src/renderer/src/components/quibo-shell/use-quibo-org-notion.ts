@@ -9,7 +9,11 @@ export function useQuiboOrgNotion(
   org: QuiboOrgSummary | null,
   snapshot: QuiboOrgSnapshot | null,
   lastSyncedAt: number | null
-): QuiboOrgNotion & { checking: boolean } {
+): QuiboOrgNotion & {
+  checking: boolean
+  /** Whether Notion is connected could not be read. */
+  unknown: boolean
+} {
   const { checking, failed, status, reload } = useNotionConnection(
     target,
     org?.stableId ?? undefined
@@ -23,7 +27,11 @@ export function useQuiboOrgNotion(
   })
   useEffect(() => reloadWhenOutdated(), [lastSyncedAt])
   return useMemo(
-    () => ({ ...resolveQuiboOrgNotion(org, status), checking }),
-    [org, status, checking]
+    () => ({
+      ...resolveQuiboOrgNotion(org, status),
+      checking,
+      unknown: failed || org?.stableId === null
+    }),
+    [org, status, checking, failed]
   )
 }

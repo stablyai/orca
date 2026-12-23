@@ -37,7 +37,8 @@ export const list = defineFixture({
         dataSourceName: 'Sample tasks',
         nextCursor: 'more',
         error: 'Notion is rate limiting requests. Try again in a moment.',
-        unmapped: false
+        unmapped: false,
+        syncedAt: null
       }}
       query=""
       onQueryChange={() => {}}

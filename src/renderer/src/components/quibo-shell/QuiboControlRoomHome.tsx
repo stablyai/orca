@@ -1,7 +1,7 @@
 import { formatComputerName } from './QuiboTopBar'
 import type React from 'react'
 import { RefreshCw } from 'lucide-react'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
 import type {
   QuiboMachineHealth,
   QuiboOrgSnapshot,
@@ -10,6 +10,7 @@ import type {
 import { ControlRoomBottomCards } from './ControlRoomBottomCards'
 import { QuiboAgentWaitingBadge } from './QuiboAgentWaitingBadge'
 import { QuiboSourceActionButton } from './QuiboSourceActionButton'
+import { relativeAge } from './quibo-relative-age'
 import { countNeedsYou, type QuiboSourcedApproval, type QuiboWorkItems } from './quibo-work-items'
 import type {
   QuiboAutomationSummary,
@@ -51,22 +52,6 @@ type QuiboControlRoomHomeProps = {
   onNavigate: (section: QuiboSectionId) => void
   onApprove: (approval: QuiboSourcedApproval) => void
   onRefresh: () => void
-}
-
-function relativeAge(t: Translate, iso: string): string {
-  const ms = Date.now() - Date.parse(iso)
-  if (!Number.isFinite(ms) || ms < 60_000) {
-    return t('quibo.shell.age.justNow', 'just now')
-  }
-  const mins = Math.round(ms / 60_000)
-  if (mins < 60) {
-    return t('quibo.shell.age.minutes', '{{value}}m ago', { value: mins })
-  }
-  const hrs = Math.round(mins / 60)
-  if (hrs < 24) {
-    return t('quibo.shell.age.hours', '{{value}}h ago', { value: hrs })
-  }
-  return t('quibo.shell.age.days', '{{value}}d ago', { value: Math.round(hrs / 24) })
 }
 
 export function QuiboControlRoomHome({

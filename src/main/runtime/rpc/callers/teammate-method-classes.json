@@ -1261,6 +1261,7 @@
     "projectHostSetup.list",
     "projectHostSetup.setupExistingFolder",
     "projectHostSetup.update",
+    "quibo.createTicket",
     "quibo.decideApproval",
     "quibo.getEvals",
     "quibo.getMachineHealth",

@@ -1,0 +1,150 @@
+import type React from 'react'
+import { memo } from 'react'
+import { CircleAlert } from 'lucide-react'
+import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
+import { formatCompactRelativeTime } from '../task-page/split-list/task-split-list-model'
+import { priorityBadgeClass, statusDotClass } from '../task-page/split-list/TaskPreviewPane'
+import type { NormalizedTaskItem } from '../task-page/split-list/types'
+import type { QuiboTaskAttention } from './quibo-task-attention'
+
+export const TASK_COLUMNS =
+  'grid grid-cols-[minmax(0,1fr)_56px] items-center gap-3 px-4 @lg:grid-cols-[minmax(0,1fr)_88px_132px_56px]'
+/** The columns a narrow list has no room for. */
+export const WIDE_COLUMN = 'hidden @lg:block'
+
+export type QuiboTaskButtonProps = {
+  item: NormalizedTaskItem
+  attention: QuiboTaskAttention | null
+  selected: boolean
+  /** The one row Tab reaches; the arrows reach the others. */
+  tabbable: boolean
+  compact: boolean
+  onOpen: (id: string) => void
+}
+
+function AttentionMark({ attention }: { attention: QuiboTaskAttention }): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1 text-2xs font-medium text-destructive">
+      <CircleAlert className="size-3" aria-hidden />
+      {attention === 'person'
+        ? t('quibo.shell.tasks.needsYou', 'Needs you')
+        : t('quibo.shell.tasks.ciFailed', 'CI failed')}
+    </span>
+  )
+}
+
+function Priority({ value }: { value: string }): React.JSX.Element {
+  return (
+    <span
+      className={cn(
+        'inline-flex max-w-full items-center rounded-full border px-1.5 py-0.5 text-2xs font-medium',
+        priorityBadgeClass(value)
+      )}
+    >
+      <span className="truncate">{value}</span>
+    </span>
+  )
+}
+
+const BUTTON =
+  'w-full text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
+
+export const QuiboTaskRow = memo(function QuiboTaskRow({
+  item,
+  attention,
+  selected,
+  tabbable,
+  compact,
+  onOpen
+}: QuiboTaskButtonProps): React.JSX.Element {
+  return (
+    // Rows out of view are not laid out, which keeps several hundred of them fast.
+    <div
+      data-activity-inbox-key={item.id}
+      className={cn(
+        '[content-visibility:auto]',
+        compact ? '[contain-intrinsic-size:auto_31px]' : '[contain-intrinsic-size:auto_41px]'
+      )}
+    >
+      <button
+        type="button"
+        data-activity-inbox-row-button=""
+        data-attention={attention ?? undefined}
+        aria-selected={selected}
+        tabIndex={tabbable ? 0 : -1}
+        onClick={() => onOpen(item.id)}
+        className={cn(
+          BUTTON,
+          TASK_COLUMNS,
+          'border-b border-border/35',
+          compact ? 'py-1.5 text-xs' : 'py-2.5 text-sm',
+          attention && 'shadow-[inset_2px_0_0_var(--destructive)]',
+          selected ? 'bg-accent/70' : 'hover:bg-muted/40'
+        )}
+      >
+        <span className="flex min-w-0 items-center gap-2">
+          <span className={cn('size-1.5 shrink-0 rounded-full', statusDotClass(item.category))} />
+          <span className="truncate font-medium text-foreground">{item.title}</span>
+          {attention ? <AttentionMark attention={attention} /> : null}
+        </span>
+        <span className={cn(WIDE_COLUMN, 'min-w-0')}>
+          {item.priority ? (
+            <Priority value={item.priority} />
+          ) : (
+            <span className="text-2xs text-muted-foreground">—</span>
+          )}
+        </span>
+        <span className={cn(WIDE_COLUMN, 'truncate text-xs text-muted-foreground')}>
+          {item.assignees[0] ?? '—'}
+        </span>
+        <span className="text-right text-2xs text-muted-foreground tabular-nums">
+          {formatCompactRelativeTime(item.editedAt)}
+        </span>
+      </button>
+    </div>
+  )
+})
+
+export const QuiboTaskCard = memo(function QuiboTaskCard({
+  item,
+  attention,
+  selected,
+  tabbable,
+  compact,
+  onOpen
+}: QuiboTaskButtonProps): React.JSX.Element {
+  return (
+    <li
+      data-activity-inbox-key={item.id}
+      className="[contain-intrinsic-size:auto_76px] [content-visibility:auto]"
+    >
+      <button
+        type="button"
+        data-activity-inbox-row-button=""
+        data-attention={attention ?? undefined}
+        aria-selected={selected}
+        tabIndex={tabbable ? 0 : -1}
+        onClick={() => onOpen(item.id)}
+        className={cn(
+          BUTTON,
+          'flex flex-col gap-1.5 rounded-md border bg-card px-2.5 text-sm',
+          compact ? 'py-1.5' : 'py-2.5',
+          attention ? 'border-destructive/60' : 'border-border',
+          selected ? 'bg-accent' : 'hover:bg-accent/50'
+        )}
+      >
+        <span className="line-clamp-2 font-medium text-foreground">{item.title}</span>
+        <span className="flex w-full min-w-0 items-center gap-2 text-2xs text-muted-foreground">
+          {attention ? <AttentionMark attention={attention} /> : null}
+          {item.priority ? <Priority value={item.priority} /> : null}
+          <span className="truncate">{item.assignees[0]}</span>
+          <span className="ml-auto shrink-0 tabular-nums">
+            {formatCompactRelativeTime(item.editedAt)}
+          </span>
+        </span>
+      </button>
+    </li>
+  )
+})

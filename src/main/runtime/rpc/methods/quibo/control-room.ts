@@ -1,4 +1,5 @@
 import {
+  QuiboCreateTicketParams,
   QuiboDecideApprovalParams,
   QuiboGetOrgDirectoryParams,
   QuiboGetOrgSnapshotParams,
@@ -20,6 +21,7 @@ import {
 } from '../../../../quibo-control-room/control-room-service'
 import { listQuiboCloudSessions } from '../../../../quibo-control-room/cloud-sessions/cloud-session-service'
 import { listQuiboGithubRepositories } from '../../../../quibo-control-room/github-repositories'
+import { createQuiboTicket } from '../../../../quibo-control-room/org-create-ticket'
 import { getQuiboOrgDirectory } from '../../../../quibo-control-room/org-directory'
 import { startQuiboEvaluation } from '../../../../quibo-control-room/org-evaluation'
 import { getQuiboRepeatedFailures } from '../../../../quibo-control-room/org-failures'
@@ -95,6 +97,13 @@ export const QUIBO_CONTROL_ROOM_METHODS = [
     share: 'not-shared',
     params: QuiboLaunchTicketParams,
     handler: async (params) => launchQuiboTicket(params)
+  }),
+  defineMethod({
+    name: 'quibo.createTicket',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: QuiboCreateTicketParams,
+    handler: async (params) => createQuiboTicket(params)
   }),
   defineMethod({
     name: 'quibo.getTicketChanges',

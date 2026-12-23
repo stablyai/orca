@@ -1,5 +1,5 @@
-// The CDP smoke steps (--notion) for the Notion task board. Only the legacy shell's Tasks page has it,
-// so they turn that shell on, focus the fake computer there, and put both back at the end.
+// The CDP smoke steps (--notion) for the task boards: Layout B's own, then the legacy shell's Notion
+// board, for which they turn that shell on, focus the fake computer there, and put both back at the end.
 const COMPUTER_ID = 'smoke-mini'
 const LEGACY_SHELL_KEY = 'quibo.legacyShell'
 
@@ -21,6 +21,48 @@ const inPage = (body) => `(() => { ${PAGE} ${body} })()`
 
 const focusComputer = (id) =>
   `window.__store.getState().setActiveRuntimeEnvironmentPreference(${JSON.stringify(id)})`
+
+/** Shows Layout B's board, checks each card's column, opens one in the drawer and goes back to the list. */
+async function toggleTasksBoard({ evaluate, waitUntilReady, timeoutMs }, tasksView, wanted, item) {
+  const inView = (body) =>
+    evaluate(
+      inPage(`
+        const view = document.querySelector(${JSON.stringify(tasksView)})
+        if (!view) return 'Tasks is not open'
+        const cards = [...view.querySelectorAll('[data-testid="quibo-tasks-board"] li button')]
+        const titleOf = (card) => card.firstElementChild.textContent.trim()
+        ${body}
+      `)
+    )
+  const press = (label) =>
+    inView(`
+      const toggle = button('${label}', view)
+      toggle?.click()
+      return toggle ? null : 'no ${label} button'
+    `)
+  const settle = (body) => waitUntilReady(() => inView(body), timeoutMs)
+  return (
+    (await press('Board')) ??
+    (await settle(`
+      for (const [title, column] of ${JSON.stringify(wanted)}) {
+        const card = cards.find((found) => titleOf(found) === title)
+        const shown = card?.closest('section').getAttribute('aria-label') ?? 'no column'
+        if (shown !== column) return title + ' is in ' + shown + ', not in ' + column
+      }
+      return null
+    `)) ??
+    (await inView(`
+      cards.find((found) => titleOf(found) === ${JSON.stringify(item)}).click()
+      return null
+    `)) ??
+    (await settle(`
+      const open = document.querySelector('[data-testid="quibo-ticket-drawer"] h2')?.textContent
+      return open === ${JSON.stringify(item)} ? null : 'the card did not open in the drawer'
+    `)) ??
+    (await press('List')) ??
+    (await settle(`return cards.length ? 'board still on screen' : null`))
+  )
+}
 
 /** Reloads into the legacy shell (`legacy`) or Layout B, and waits until it is up. */
 async function switchShell({ evaluate, reload, waitUntilReady, timeoutMs }, legacy) {
@@ -125,21 +167,13 @@ async function backToList(page, titles) {
   return listFailure ?? shellFailure ?? (unfocused ? null : 'could not focus this computer again')
 }
 
-/** `columns` maps every board column to its titles, `listed` is the list's first page. */
-export function buildBoardSteps({ tasksView, columns, listed, item, itemBody }) {
+/** `columns` maps every legacy board column to its titles, `layoutColumns` those of Layout B, `listed` is the list's first page. */
+export function buildBoardSteps({ tasksView, layoutColumns, columns, listed, item, itemBody }) {
   return [
     {
       // Runs right after a step that leaves Tasks open.
       name: 'Tasks board toggle',
-      expectedFailure: 'Layout B Tasks has no board view, only the legacy Tasks page does',
-      run: ({ evaluate }) =>
-        evaluate(
-          inPage(`
-            const view = document.querySelector(${JSON.stringify(tasksView)})
-            if (!view) return 'Tasks is not open'
-            return button('Board', view) ? null : 'no Board button'
-          `)
-        )
+      run: (page) => toggleTasksBoard(page, tasksView, layoutColumns, item)
     },
     { name: 'Notion board', run: (page) => openBoard(page, columns) },
     {

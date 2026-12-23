@@ -44,7 +44,8 @@ export function TaskSplitListToolbar({
   onQueryChange: (query: string) => void
   searchRef: RefObject<HTMLInputElement | null>
   grouped: boolean
-  onToggleGrouped: () => void
+  /** Left out where every layout is grouped, such as a board. */
+  onToggleGrouped?: () => void
   compact: boolean
   onToggleCompact: () => void
   loading: boolean
@@ -86,7 +87,7 @@ export function TaskSplitListToolbar({
           })}
         </div>
 
-        <div className="flex items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1">
           <div className="relative">
             <Search className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
             <Input
@@ -104,19 +105,21 @@ export function TaskSplitListToolbar({
               className="w-48"
             />
           </div>
-          <Button
-            variant={grouped ? 'secondary' : 'ghost'}
-            size="sm"
-            className="h-7 px-2 text-xs"
-            onClick={onToggleGrouped}
-            aria-pressed={grouped}
-            title={t('auto.components.TaskPage.splitGroupByStatus', 'Group by status')}
-          >
-            <Layers className="size-3.5" />
-            <span className="hidden md:inline">
-              {t('auto.components.TaskPage.splitGroup', 'Group')}
-            </span>
-          </Button>
+          {onToggleGrouped ? (
+            <Button
+              variant={grouped ? 'secondary' : 'ghost'}
+              size="sm"
+              className="h-7 px-2 text-xs"
+              onClick={onToggleGrouped}
+              aria-pressed={grouped}
+              title={t('auto.components.TaskPage.splitGroupByStatus', 'Group by status')}
+            >
+              <Layers className="size-3.5" />
+              <span className="hidden md:inline">
+                {t('auto.components.TaskPage.splitGroup', 'Group')}
+              </span>
+            </Button>
+          ) : null}
           <Button
             variant={compact ? 'secondary' : 'ghost'}
             size="icon-sm"

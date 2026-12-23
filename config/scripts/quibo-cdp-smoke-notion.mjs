@@ -130,6 +130,7 @@ export const NOTION_STEPS = [
   },
   ...buildBoardSteps({
     tasksView: TASKS_VIEW,
+    layoutColumns: TASKS.map(([title, status]) => [title, status]),
     columns: BOARD,
     listed: TASKS.slice(0, PAGE_SIZE).map(([title]) => title),
     item: NOTION_TASK,

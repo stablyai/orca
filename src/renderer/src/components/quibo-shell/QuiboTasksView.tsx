@@ -1,75 +1,38 @@
 import type React from 'react'
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { useTranslate } from '@/i18n/use-translate'
-import type {
-  QuiboEngineTicket,
-  QuiboOrgSnapshot,
-  QuiboOrgSummary
-} from '../../../../shared/quibo/control-room-types'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { notionTaskToNormalized } from '../task-page/notion/notion-task-adapter'
-import { useNotionTaskList } from '../task-page/notion/use-notion-tasks'
-import { TaskSplitList } from '../task-page/split-list/TaskSplitList'
-import type { NormalizedStatusCategory, NormalizedTaskItem } from '../task-page/split-list/types'
-import { NotionIcon } from '@/components/icons/NotionIcon'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
+import { useTranslate } from '@/i18n/use-translate'
+import type { QuiboOrgSnapshot, QuiboOrgSummary } from '../../../../shared/quibo/control-room-types'
+import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { TaskSplitListToolbar } from '../task-page/split-list/TaskSplitListToolbar'
+import type { QuiboAttentionItem } from './quibo-attention-items'
+import { collectTaskAttention } from './quibo-task-attention'
+import { engineTaskId, engineTicketId } from './quibo-task-items'
+import type { QuiboWorkItems } from './quibo-work-items'
+import { newTicketBlocker, QuiboNewTicketDialog } from './QuiboNewTicketDialog'
 import { QuiboNotionBar } from './QuiboNotionBars'
 import { QuiboNotionSetupDialog } from './QuiboNotionSetup'
-import type { QuiboOrgNotion } from './quibo-org-notion'
+import { QuiboTaskBoard, QuiboTaskColumns, QuiboTaskRows } from './QuiboTaskCollection'
+import { QuiboTaskSourceBar } from './QuiboTaskSourceBar'
+import { QuiboTasksToolbarActions } from './QuiboTasksToolbarActions'
+import type { useQuiboOrgNotion } from './use-quibo-org-notion'
+import { useQuiboTaskFilters } from './use-quibo-task-filters'
+import { taskRowButton, useQuiboTaskKeyboard } from './use-quibo-task-keyboard'
+import { useQuiboTaskLayout } from './use-quibo-task-layout'
+import { useQuiboTaskList } from './use-quibo-task-list'
 import type { QuiboTicketDrawer } from './use-quibo-ticket-drawer'
 
 type QuiboTasksViewProps = {
   target: RuntimeClientTarget
   activeOrg: QuiboOrgSummary | null
-  notion: QuiboOrgNotion
+  notion: ReturnType<typeof useQuiboOrgNotion>
   snapshot: QuiboOrgSnapshot | null
+  workItems: QuiboWorkItems
+  attention: readonly QuiboAttentionItem[]
   drawer: QuiboTicketDrawer
-  onOpenExternal: (url: string) => void
-  onRefreshEngine: () => void
-}
-
-function engineStatusCategory(status: string): NormalizedStatusCategory {
-  if (status === 'running' || status === 'stopping') {
-    return 'in_progress'
-  }
-  if (status === 'needs-approval' || status === 'needs-owner') {
-    return 'in_review'
-  }
-  if (status === 'done') {
-    return 'done'
-  }
-  if (status === 'cancelled') {
-    return 'cancelled'
-  }
-  return 'todo'
-}
-
-function engineStatusLabel(status: string): string {
-  const map: Record<string, string> = {
-    open: 'Not started',
-    waiting: 'Not started',
-    running: 'In progress',
-    stopping: 'In progress',
-    'needs-approval': 'Needs approval',
-    'needs-owner': 'Needs owner',
-    done: 'Done',
-    cancelled: 'Cancelled'
-  }
-  return map[status] ?? status
-}
-
-function engineTicketToNormalized(ticket: QuiboEngineTicket): NormalizedTaskItem {
-  return {
-    id: `engine:${ticket.id}`,
-    source: 'native',
-    title: `${ticket.cardId} · ${ticket.title}`,
-    url: '',
-    status: engineStatusLabel(ticket.status),
-    category: engineStatusCategory(ticket.status),
-    priority: ticket.workflowName,
-    assignees: [],
-    editedAt: ticket.updatedAt
-  }
+  onRefreshEngine: () => Promise<void>
+  onOpenIntegrations: () => void
 }
 
 export function QuiboTasksView({
@@ -77,154 +40,204 @@ export function QuiboTasksView({
   activeOrg,
   notion,
   snapshot,
+  workItems,
+  attention: attentionItems,
   drawer,
-  onOpenExternal,
-  onRefreshEngine
+  onRefreshEngine,
+  onOpenIntegrations
 }: QuiboTasksViewProps): React.JSX.Element {
   const t = useTranslate()
-  const [query, setQuery] = useState('')
+  const orgName = activeOrg?.name ?? ''
+  const list = useQuiboTaskList(target, notion, snapshot)
+  const { cards, fromNotion, items, loading } = list
+  const [layout, setLayout] = useQuiboTaskLayout()
+  const filters = useQuiboTaskFilters(items, list.query, layout)
   // The last opened row keeps its mark after the drawer closes.
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  const viewRef = useRef<HTMLDivElement>(null)
-
-  const { organisationId } = notion
-
-  // Fetch Notion tasks directly from the selected computer's runtime RPC.
-  const notionList = useNotionTaskList(target, null, query, {
-    organisationId,
-    enabled: notion.showsTasks
-  })
-  const { loadMore: loadMoreNotion } = notionList
-  const useNotionSource = notion.showsTasks && !notionList.unmapped && !notionList.error
-  const [settingUp, setSettingUp] = useState(false)
-
-  // Auto-fetch page 2 when browsing the full board so ~87 tickets load immediately.
-  useEffect(() => {
-    if (
-      useNotionSource &&
-      !query.trim() &&
-      notionList.tasks.length > 0 &&
-      notionList.tasks.length < 100 &&
-      Boolean(notionList.nextCursor) &&
-      !notionList.loading &&
-      !notionList.loadingMore
-    ) {
-      loadMoreNotion()
-    }
-  }, [
-    useNotionSource,
-    query,
-    notionList.tasks.length,
-    notionList.nextCursor,
-    notionList.loading,
-    notionList.loadingMore,
-    loadMoreNotion
-  ])
-
-  const items = useMemo<NormalizedTaskItem[]>(() => {
-    const q = query.trim().toLowerCase()
-    const engineTickets = (snapshot?.tickets ?? []).filter(
-      (ticket) =>
-        !q || ticket.title.toLowerCase().includes(q) || ticket.cardId.toLowerCase().includes(q)
-    )
-    const normalizedEngine = engineTickets.map(engineTicketToNormalized)
-
-    if (!useNotionSource) {
-      return normalizedEngine
-    }
-    const normalizedNotion = notionList.tasks.map(notionTaskToNormalized)
-    const seenTitles = new Set(normalizedNotion.map((task) => task.title.trim().toLowerCase()))
-    const extraEngine = normalizedEngine.filter((item) => {
-      const bare = item.title
-        .replace(/^[^·]+·\s*/, '')
-        .trim()
-        .toLowerCase()
-      return !seenTitles.has(item.title.trim().toLowerCase()) && !seenTitles.has(bare)
-    })
-    return [...normalizedNotion, ...extraEngine]
-  }, [useNotionSource, notionList.tasks, snapshot?.tickets, query])
-
-  const sourceLabel = useNotionSource
-    ? notionList.dataSourceName ||
-      `Notion · ${activeOrg?.name ?? t('quibo.shell.nav.tasks', 'Tasks')}`
-    : `Quibo Engine · ${activeOrg?.name ?? t('quibo.shell.nav.tasks', 'Tasks')}`
-
-  const listLoading = useNotionSource ? notionList.loading : !snapshot
-
-  // An organisation's own connection that fails must not look like an empty Notion board.
-  const notionError =
-    notion.status?.scope === 'own' && !notionList.unmapped ? notionList.error : null
-  const friendlyError =
-    notionError ??
-    (!useNotionSource && items.length === 0 && snapshot?.error ? snapshot.error : null)
+  const [dialog, setDialog] = useState<'notion' | 'new-ticket' | null>(null)
+  const listRef = useRef<HTMLDivElement>(null)
+  const searchRef = useRef<HTMLInputElement>(null)
+  const attention = useMemo(
+    () => collectTaskAttention(attentionItems, workItems, orgName),
+    [attentionItems, workItems, orgName]
+  )
 
   const openTask = (id: string): void => {
-    const card = useNotionSource ? notionList.tasks.find((task) => task.id === id) : undefined
+    const card = fromNotion ? cards.tasks.find((task) => task.id === id) : undefined
     setSelectedId(id)
     drawer.open(
       card
-        ? { kind: 'notion', task: card, boardName: sourceLabel }
-        : { kind: 'engine-id', id: id.replace(/^engine:/, '') },
-      () => viewRef.current?.querySelector('button[aria-selected="true"]:not([role="tab"])') ?? null
+        ? { kind: 'notion', task: card, boardName: cards.dataSourceName || `Notion · ${orgName}` }
+        : { kind: 'engine-id', id: engineTicketId(id) },
+      () => taskRowButton(listRef.current, id),
+      (event) => latest.current?.onPanelKey(event)
     )
+  }
+  const keyboard = useQuiboTaskKeyboard({
+    listRef,
+    searchRef,
+    orderedIds: filters.orderedIds,
+    selectedId,
+    onOpen: openTask
+  })
+  // Rows and the open drawer keep one callback, so a poll does not draw every row again.
+  const latest = useRef<{
+    openTask: typeof openTask
+    onPanelKey: typeof keyboard.onPanelKey
+  } | null>(null)
+  useEffect(() => {
+    latest.current = { openTask, onPanelKey: keyboard.onPanelKey }
+  })
+  const openRow = useCallback((id: string) => latest.current?.openTask(id), [])
+
+  const reload = (): void => {
+    if (notion.showsTasks) {
+      cards.reload()
+      drawer.reload()
+    }
+    void onRefreshEngine()
+  }
+
+  const engineProblem = list.engineFailed
+    ? (list.engineError ??
+      t('quibo.shell.tasks.engineUnread', 'Could not read the tickets of this organisation.'))
+    : null
+  const problems = [list.notionError, engineProblem].filter((problem) => problem !== null)
+  const waiting = loading && (items.length === 0 || (fromNotion && cards.tasks.length === 0))
+  const collection = {
+    filters,
+    attention,
+    selectedId,
+    tabStop: keyboard.tabStop,
+    onOpen: openRow
   }
 
   return (
     <div
-      ref={viewRef}
       data-testid="quibo-tasks-view"
-      aria-busy={listLoading || undefined}
-      className="dark flex min-h-0 flex-1 flex-col overflow-hidden bg-[#0b0b0c] text-[#ececef]"
+      aria-busy={loading || undefined}
+      tabIndex={-1}
+      onKeyDown={keyboard.onKeyDown}
+      onFocus={keyboard.onFocus}
+      className="@container flex min-h-0 flex-1 flex-col overflow-hidden bg-background text-foreground outline-none"
     >
       <QuiboNotionBar
         target={target}
-        organisationName={activeOrg?.name ?? ''}
+        organisationName={orgName}
         notion={notion}
-        unmapped={notionList.unmapped}
-        onSetUp={() => setSettingUp(true)}
+        unmapped={cards.unmapped}
+        onSetUp={() => setDialog('notion')}
       />
-      <TaskSplitList
+      <QuiboTaskSourceBar
+        organisationName={orgName}
+        sources={list.sources}
+        onOpenIntegrations={onOpenIntegrations}
+      />
+      <TaskSplitListToolbar
         title={t('quibo.shell.nav.tasks', 'Tasks')}
-        sourceLabel={sourceLabel}
-        items={items}
-        toolbarAction={
-          organisationId && notion.status ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-7 px-2 text-xs"
-              onClick={() => setSettingUp(true)}
-            >
-              <NotionIcon className="size-3.5" />
-              {t('quibo.shell.notion.open', 'Notion')}
-            </Button>
-          ) : null
+        activeTab={filters.tab}
+        onTabChange={filters.setTab}
+        tabCounts={filters.tabCounts}
+        statusChips={filters.statusChips}
+        effectiveStatus={filters.status}
+        onStatusChange={filters.setStatus}
+        query={list.query}
+        onQueryChange={list.setQuery}
+        searchRef={searchRef}
+        grouped={filters.grouped}
+        onToggleGrouped={layout === 'list' ? filters.toggleGrouped : undefined}
+        compact={filters.compact}
+        onToggleCompact={filters.toggleCompact}
+        loading={loading}
+        onReload={reload}
+        action={
+          <QuiboTasksToolbarActions
+            layout={layout}
+            onLayoutChange={setLayout}
+            onOpenNotion={notion.organisationId && notion.status ? () => setDialog('notion') : null}
+            onNewTicket={() => setDialog('new-ticket')}
+            newTicketBlocked={newTicketBlocker(snapshot, t)}
+          />
         }
-        loading={listLoading}
-        loadingMore={useNotionSource ? notionList.loadingMore : false}
-        hasMore={useNotionSource ? Boolean(notionList.nextCursor) : false}
-        error={friendlyError}
-        query={query}
-        onQueryChange={setQuery}
-        selectedId={selectedId}
-        onSelect={openTask}
-        onReload={() => {
-          if (notion.showsTasks) {
-            notionList.reload()
-            drawer.reload()
-          }
-          onRefreshEngine()
-        }}
-        onLoadMore={useNotionSource ? notionList.loadMore : undefined}
-        onOpenExternal={onOpenExternal}
       />
-      {settingUp && activeOrg && organisationId && notion.status ? (
+
+      {problems.length > 0 ? (
+        <div
+          role="alert"
+          className="flex flex-none items-center justify-between gap-3 border-b border-border/50 px-4 py-2 text-xs text-destructive"
+        >
+          <span>{problems.join(' ')}</span>
+          <Button variant="outline" size="sm" onClick={reload}>
+            {t('auto.components.TaskPage.notionRetry', 'Retry')}
+          </Button>
+        </div>
+      ) : null}
+
+      {layout === 'list' ? <QuiboTaskColumns sort={filters.sort} sortBy={filters.sortBy} /> : null}
+      <div ref={listRef} className="min-h-0 flex-1 overflow-auto scrollbar-sleek">
+        {waiting ? (
+          <div className="divide-y divide-border/40">
+            {[0, 1, 2, 3, 4].map((row) => (
+              <div key={row} className="px-4 py-3">
+                <div className="h-4 w-2/3 animate-pulse rounded bg-muted/70" />
+              </div>
+            ))}
+          </div>
+        ) : filters.visible.length === 0 ? (
+          problems.length > 0 ? null : (
+            <p className="px-4 py-10 text-center text-sm text-muted-foreground">
+              {items.length === 0 && !list.query.trim()
+                ? t('quibo.shell.tasks.empty', 'This organisation has no tickets yet.')
+                : t(
+                    'auto.components.TaskPage.splitNoMatches',
+                    'No tasks match the current filters.'
+                  )}
+            </p>
+          )
+        ) : layout === 'board' ? (
+          <QuiboTaskBoard {...collection} />
+        ) : (
+          <QuiboTaskRows {...collection} />
+        )}
+      </div>
+
+      <div className="flex min-h-8 flex-none items-center justify-between gap-3 border-t border-border/40 bg-muted/20 px-3 py-1 text-2xs text-muted-foreground">
+        <span>
+          {t('auto.components.TaskPage.splitShownCount', '{{value0}} of {{value1}} tasks', {
+            value0: filters.visible.length,
+            value1: items.length
+          })}
+        </span>
+        {fromNotion && cards.nextCursor ? (
+          <Button variant="outline" size="xs" onClick={cards.loadMore} disabled={cards.loadingMore}>
+            {cards.loadingMore ? <LoadingSpinner className="size-3" /> : null}
+            {t('auto.components.TaskPage.splitLoadMore', 'Load more')}
+          </Button>
+        ) : null}
+        <span className="hidden @lg:inline">
+          {t('quibo.shell.tasks.keyboardHint', '↑/↓ move · / search · Enter open · Esc close')}
+        </span>
+      </div>
+
+      {dialog === 'notion' && activeOrg && notion.organisationId && notion.status ? (
         <QuiboNotionSetupDialog
           target={target}
-          organisationId={organisationId}
+          organisationId={notion.organisationId}
           organisationName={activeOrg.name}
           status={notion.status}
-          onClose={() => setSettingUp(false)}
+          onClose={() => setDialog(null)}
+        />
+      ) : null}
+      {dialog === 'new-ticket' && snapshot ? (
+        <QuiboNewTicketDialog
+          target={target}
+          snapshot={snapshot}
+          onRefresh={onRefreshEngine}
+          onCreated={(ticketId) => {
+            setDialog(null)
+            openRow(engineTaskId(ticketId))
+          }}
+          onClose={() => setDialog(null)}
         />
       ) : null}
     </div>

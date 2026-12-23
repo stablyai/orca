@@ -23,6 +23,15 @@ export const QuiboLaunchTicketParams = lazyZodSchema(() =>
   })
 )
 
+export const QuiboCreateTicketParams = lazyZodSchema(() =>
+  z.object({
+    orgName: z.string().min(1),
+    projectId: z.string().min(1),
+    title: z.string().trim().min(1).max(300),
+    body: z.string().max(20_000)
+  })
+)
+
 /** For `quibo.getUsage` and `quibo.getEvals`. */
 export const QuiboGetUsageParams = lazyZodSchema(() =>
   z.object({
@@ -53,6 +62,7 @@ export const QuiboGetOrgDirectoryParams = lazyZodSchema(() =>
 
 export type QuiboGetOrgSnapshotArgs = z.infer<typeof QuiboGetOrgSnapshotParams>
 export type QuiboDecideApprovalArgs = z.infer<typeof QuiboDecideApprovalParams>
+export type QuiboCreateTicketArgs = z.infer<typeof QuiboCreateTicketParams>
 export type QuiboLaunchTicketArgs = z.infer<typeof QuiboLaunchTicketParams>
 export type QuiboStartEvaluationArgs = z.infer<typeof QuiboStartEvaluationParams>
 export type QuiboGetUsageArgs = z.infer<typeof QuiboGetUsageParams>

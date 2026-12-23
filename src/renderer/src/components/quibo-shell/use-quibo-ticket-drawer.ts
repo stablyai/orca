@@ -19,7 +19,12 @@ export type QuiboTicketDrawer = {
   /** What the drawer or its full view shows; null while it is closed. */
   current: QuiboTicketRef | null
   /** `findRow` gives the element that takes the focus back when the drawer closes. */
-  open: (ticket: QuiboTicketRef, findRow: () => HTMLElement | null) => void
+  open: (
+    ticket: QuiboTicketRef,
+    findRow: () => HTMLElement | null,
+    /** The list's own keys while the panel itself has the focus, such as the arrows. */
+    onPanelKey?: (event: React.KeyboardEvent) => void
+  ) => void
   close: () => void
   /** Reads the Notion card again; engine tickets follow the shell's own refresh. */
   reload: () => void
@@ -28,6 +33,7 @@ export type QuiboTicketDrawer = {
 type Opened = {
   ticket: QuiboTicketRef
   findRow: () => HTMLElement | null
+  onPanelKey?: (event: React.KeyboardEvent) => void
   scope: string
   /** Changes with each request, also for the same ticket. */
   id: number
@@ -57,13 +63,15 @@ export function useQuiboTicketDrawer(at: DrawerScope) {
   const openIn = (
     section: QuiboSectionId,
     ticket: QuiboTicketRef,
-    findRow: () => HTMLElement | null
+    findRow: () => HTMLElement | null,
+    onPanelKey?: (event: React.KeyboardEvent) => void
   ): void => {
     requests.current += 1
     const id = requests.current
     setOpened((last) => ({
       ticket,
       findRow,
+      onPanelKey,
       scope: scopeKey({ ...at, section }),
       id,
       expanded: last?.expanded ?? false,
@@ -88,12 +96,11 @@ export function useQuiboTicketDrawer(at: DrawerScope) {
       return
     }
     if (event.key !== 'Escape') {
-      // Why: the task list listens for these on the window; here they scroll, or it is out of sight.
+      // Inside the panel these keys scroll, and in the full view the list is out of sight.
       const target = event.target instanceof Element ? event.target : null
-      if (
-        LIST_KEYS.has(event.key) &&
-        (opened.full || (target?.closest(PANEL) && !target.matches(PANEL)))
-      ) {
+      if (!opened.full && target?.matches(PANEL)) {
+        opened.onPanelKey?.(event)
+      } else if (LIST_KEYS.has(event.key) && (opened.full || target?.closest(PANEL))) {
         event.stopPropagation()
       }
       return
@@ -117,7 +124,8 @@ export function useQuiboTicketDrawer(at: DrawerScope) {
   const list: QuiboTicketDrawer = {
     current: opened?.ticket ?? null,
     // The list stays mounted under the full view, where its keys must not change the page.
-    open: (ticket, findRow) => (opened?.full ? undefined : openIn(at.section, ticket, findRow)),
+    open: (ticket, findRow, onPanelKey) =>
+      opened?.full ? undefined : openIn(at.section, ticket, findRow, onPanelKey),
     close,
     reload: () => setOpened((last) => last && { ...last, reloads: last.reloads + 1 })
   }

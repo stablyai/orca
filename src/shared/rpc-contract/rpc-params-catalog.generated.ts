@@ -953,6 +953,7 @@ import {
   RepoUpdate
 } from './projects/repo-params'
 import {
+  QuiboCreateTicketParams,
   QuiboDecideApprovalParams,
   QuiboGetOrgDirectoryParams,
   QuiboGetOrgSnapshotParams,
@@ -2456,6 +2457,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'projectHostSetup.list': null,
   'projectHostSetup.setupExistingFolder': ProjectHostSetupExistingFolder,
   'projectHostSetup.update': ProjectHostSetupUpdate,
+  'quibo.createTicket': QuiboCreateTicketParams,
   'quibo.decideApproval': QuiboDecideApprovalParams,
   'quibo.getEvals': QuiboGetUsageParams,
   'quibo.getMachineHealth': null,

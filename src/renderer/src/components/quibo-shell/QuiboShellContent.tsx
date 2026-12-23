@@ -1,10 +1,10 @@
 import type React from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { QuiboControlRoomHome } from './QuiboControlRoomHome'
 import { QuiboNeedsYouView, type QuiboNeedsYouRequest } from './QuiboNeedsYouView'
 import { QuiboNoOrgWelcome } from './QuiboNoOrgWelcome'
 import { QuiboTasksView } from './QuiboTasksView'
+import type { QuiboAttention } from './quibo-attention-items'
 import type { useQuiboOrgNotion } from './use-quibo-org-notion'
 import type { QuiboSectionId } from './quibo-shell-types'
 import type { QuiboAddActions } from './use-quibo-add-organisation'
@@ -18,7 +18,9 @@ type QuiboShellContentProps = {
   needsYouRequest: QuiboNeedsYouRequest | null
   addActions: QuiboAddActions
   notion: ReturnType<typeof useQuiboOrgNotion>
+  attention: QuiboAttention
   drawer: QuiboTicketDrawer
+  onOpenIntegrations: () => void
   sprintCounts: HomeProps['sprintCounts']
   runningSessions: HomeProps['runningSessions']
   liveAgentCount: HomeProps['liveAgentCount']
@@ -36,18 +38,15 @@ const ORGANISATION_SECTIONS: ReadonlySet<QuiboSectionId> = new Set([
   'factory'
 ])
 
-// The workspace browser is hidden while Tasks is open, so a link opened there would not be seen.
-const openExternal = (url: string): void => {
-  openAppHttpLink(url, { destination: 'system' })
-}
-
 /** The active section's view. Agents renders nothing here: QuiboShell keeps its terminal mounted. */
 export function QuiboShellContent({
   state,
   needsYouRequest,
   addActions,
   notion,
+  attention,
   drawer,
+  onOpenIntegrations,
   sprintCounts,
   runningSessions,
   liveAgentCount,
@@ -122,9 +121,11 @@ export function QuiboShellContent({
       target={state.target}
       activeOrg={state.activeOrg}
       snapshot={state.snapshot}
+      workItems={state.workItems}
+      attention={attention.items}
       drawer={drawer}
-      onOpenExternal={openExternal}
-      onRefreshEngine={() => void state.refreshAll()}
+      onRefreshEngine={state.refreshAll}
+      onOpenIntegrations={onOpenIntegrations}
     />
   ) : state.section === 'agents' ? null : state.section === 'factory' ? (
     factorySlot

@@ -76,6 +76,21 @@ export function buildSmokeEngineData(now = Date.now()) {
 }
 
 const ACTIONS = {
+  'tickets.create': (state, [{ title, body = '' }]) => {
+    const number = 107 + state.created.length
+    const created = {
+      id: `t${number}`,
+      number,
+      title,
+      body,
+      status: 'open',
+      reason: null,
+      workflowName: 'build',
+      updatedAt: new Date().toISOString()
+    }
+    state.created.push(created)
+    return created
+  },
   'dispatcher.launch': (state, [ticketId]) => {
     state.tickets.set(ticketId, { status: 'running', reason: null })
   },
@@ -100,13 +115,13 @@ function readSmokeEngineData(state) {
   const patch = (records, changes) => records.map((r) => ({ ...r, ...changes.get(r.id) }))
   return {
     ...data,
-    'tickets.list': patch(data['tickets.list'], state.tickets),
+    'tickets.list': patch([...data['tickets.list'], ...state.created], state.tickets),
     'approvals.list': patch(data['approvals.list'], state.approvals)
   }
 }
 
 export function startSmokeEngine(port) {
-  const state = { tickets: new Map(), approvals: new Map() }
+  const state = { tickets: new Map(), approvals: new Map(), created: [] }
   const server = createServer((req, res) => {
     const send = (status, body) => {
       res.writeHead(status, { 'Content-Type': 'application/json' })
@@ -123,9 +138,9 @@ export function startSmokeEngine(port) {
       req.on('data', (chunk) => (raw += chunk))
       req.on('end', () => {
         const { method, args = [] } = JSON.parse(raw || '{}')
-        ACTIONS[method]?.(state, args)
+        const done = ACTIONS[method]?.(state, args)
         const data = readSmokeEngineData(state)
-        send(200, { result: method in data ? data[method] : { ok: true } })
+        send(200, { result: method in data ? data[method] : (done ?? { ok: true }) })
       })
       return
     }

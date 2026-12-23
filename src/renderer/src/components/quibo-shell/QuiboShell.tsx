@@ -247,7 +247,9 @@ export function QuiboShell({
               needsYouRequest={needsYouRequest}
               addActions={addOrganisation.actions}
               notion={orgNotion}
+              attention={attention}
               drawer={drawer.list}
+              onOpenIntegrations={() => openOrgPage('integrations')}
               sprintCounts={sprintCounts}
               runningSessions={runningSessionsForHome}
               liveAgentCount={runningAgentsCount}

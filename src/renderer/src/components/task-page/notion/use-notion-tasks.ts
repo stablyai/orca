@@ -23,6 +23,8 @@ export type NotionTaskListState = {
   nextCursor: string | null
   error: string | null
   unmapped: boolean
+  /** When these tasks were last read; null before the first answer and after a failure. */
+  syncedAt: string | null
 }
 
 const EMPTY: NotionTaskListState = {
@@ -32,7 +34,8 @@ const EMPTY: NotionTaskListState = {
   dataSourceName: '',
   nextCursor: null,
   error: null,
-  unmapped: false
+  unmapped: false,
+  syncedAt: null
 }
 
 const IDLE: NotionTaskListState = { ...EMPTY, loading: false }
@@ -111,6 +114,7 @@ export function useNotionTaskList(
           loading: false,
           dataSourceName: result.dataSourceName,
           nextCursor: result.nextCursor,
+          syncedAt: new Date().toISOString(),
           tasks: cursor ? [...previous.tasks, ...result.tasks] : result.tasks
         }
       })
