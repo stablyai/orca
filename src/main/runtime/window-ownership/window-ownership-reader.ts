@@ -1,20 +1,7 @@
-import type {
-  WindowOwnershipSnapshot,
-  WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
+import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
+import type { WindowOwnershipReader } from '../../../shared/window-ownership/window-ownership-snapshot-reader'
 
-/** Read slice of the §9 WindowOwnership service used by routing. */
-export type WindowOwnershipReader = {
-  ownerOf(ws: WorkspaceIdentity): string
-  claimsSnapshot(): WindowOwnershipSnapshot
-  hasNonMainOwners?(): boolean
-  /** Stage 2: a split workspace's tabs, PTYs and browser pages may be drawn by a tab window. */
-  readonly groups?: {
-    ownerOfTab(ws: WorkspaceIdentity, tabId: string): string
-    ownerOfPty(ptyId: string): string | undefined
-    ownerOfBrowserPage(ws: WorkspaceIdentity, browserPageId: string): string
-  }
-}
+export type { WindowOwnershipReader }
 
 let activeReader: WindowOwnershipReader | null = null
 

@@ -5,11 +5,9 @@ import {
   filterWindowClaims,
   type WindowClaimMutationResult
 } from '../../../shared/window-ownership/window-claim-mutations'
-import { parentWindowKeyOfClaim } from '../../../shared/window-ownership/window-owner-resolution'
 import {
   MAIN_WINDOW_KEY,
   workspaceIdentityOf,
-  type WindowClaim,
   type WindowClaims,
   type WorkspaceIdentity,
   type WorkspaceSplitWindow
@@ -25,7 +23,6 @@ import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace
 import { groupOfTab } from '../../../shared/workspace-layout/client-views/workspace-layout-cross-owner-moves'
 
 export { groupOfTab }
-import type { ProjectRootLookup } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'
 
 export type WorkspaceLayoutReader = (ws: WorkspaceIdentity) => WorkspaceLayout | undefined
@@ -223,12 +220,18 @@ export function splitByWorkspaceOf(
   for (const [ws, groups] of state.appliedGroups) {
     const layout = read(ws)
     const tabById = layout ? new Map(layout.tabs.map((tab) => [tab.id, tab])) : null
-    const byWindow = new Map<string, { tabIds: string[]; agentSessionIds: string[] }>()
+    const browserTabById = layout?.browserTabs
+      ? new Map(layout.browserTabs.map((tab) => [tab.id, tab]))
+      : null
+    const byWindow = new Map<
+      string,
+      { tabIds: string[]; agentSessionIds: string[]; browserPageIds: string[] }
+    >()
     for (const [groupId, windowKey] of groups) {
       const tabIds = layout?.groups.find((group) => group.id === groupId)?.tabOrder ?? []
       let bucket = byWindow.get(windowKey)
       if (!bucket) {
-        bucket = { tabIds: [], agentSessionIds: [] }
+        bucket = { tabIds: [], agentSessionIds: [], browserPageIds: [] }
         byWindow.set(windowKey, bucket)
       }
       for (const tabId of tabIds) {
@@ -237,25 +240,23 @@ export function splitByWorkspaceOf(
         if (tab?.kind === 'agent-session' && tab.entityId) {
           bucket.agentSessionIds.push(tab.entityId)
         }
+        const browserTab = tab?.entityId ? browserTabById?.get(tab.entityId) : undefined
+        if (browserTab) {
+          bucket.browserPageIds.push(browserTab.id)
+          for (const pageId of browserTab.pageIds ?? []) {
+            if (pageId !== browserTab.id) {
+              bucket.browserPageIds.push(pageId)
+            }
+          }
+        }
       }
     }
-    split[ws] = [...byWindow].map(([windowKey, { tabIds, agentSessionIds }]) => ({
+    split[ws] = [...byWindow].map(([windowKey, { tabIds, agentSessionIds, browserPageIds }]) => ({
       windowKey,
       tabIds,
-      ...(agentSessionIds.length > 0 ? { agentSessionIds } : {})
+      ...(agentSessionIds.length > 0 ? { agentSessionIds } : {}),
+      ...(browserPageIds.length > 0 ? { browserPageIds } : {})
     }))
   }
   return split
-}
-
-/** P4's ordering hint: a tab window restores after the window drawing its workspace (§8 step 5). */
-export function persistedParentOf(
-  state: WindowOwnershipState,
-  primary: WindowClaim,
-  roots: ProjectRootLookup,
-  windowKey: string
-): string | undefined {
-  return primary.kind === 'group'
-    ? state.applied.get(workspaceIdentityOf(primary.hostId, primary.workspaceKey))
-    : parentWindowKeyOfClaim(primary, state.currentWindowClaims(), roots, windowKey)
 }
