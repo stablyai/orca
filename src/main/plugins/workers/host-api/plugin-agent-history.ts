@@ -6,6 +6,7 @@ import {
 } from '../../../../shared/ai-vault/scanning/ai-vault-scope-cwd-match'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { pluginHistoryChatId } from '../../../../shared/plugins/workers/plugin-history-chat-id'
 import { PLUGIN_AGENT_SESSION_LIST_LIMIT } from '../../../../shared/plugins/workers/plugin-host-api-agent-history'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { aiVaultSessionListCacheGeneration } from '../../../ai-vault/listing/cached-session-list'
@@ -85,10 +86,11 @@ function toHistorySession(raw: unknown): PluginHistorySession | null {
     return null
   }
   const row = parsed.data
+  const chatId = pluginHistoryChatId(row)
   return {
     agent: row.agent,
     sessionId: row.sessionId,
-    ...(row.structuredSession ? { chatId: row.structuredSession.sessionId } : {}),
+    ...(chatId ? { chatId } : {}),
     title: row.title,
     cwd: row.cwd,
     ...(row.cwdAliases ? { cwdAliases: row.cwdAliases } : {}),

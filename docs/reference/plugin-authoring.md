@@ -187,7 +187,9 @@ The check itself needs only `history:check-deletions`. Pass up to 200 saved refe
 `agent.checkSessionDeletions` and remove only the returned references. A workspace or a
 provider session ID alone cannot distinguish copies in different accounts or WSL distributions.
 
-Keep bookmarks that lack a native owner. A missing row or a deleted file cannot confirm chat
+Only local journal rows that identify the same chat as the native owner supply `chatId`.
+A provider transcript can share an ID with a chat in a different account or WSL distribution.
+Keep bookmarks that lack a verified native owner. A missing row or a deleted file cannot confirm chat
 deletion. For an older Pi bookmark that stored a transcript path, let the user select the row
 again to save its current ID. Never send paths to the deletion check or infer an owner from a
 filename.
