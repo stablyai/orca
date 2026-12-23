@@ -55,6 +55,7 @@ import { attachMigrateLegacyContractStorage } from './schema/migrate-legacy-cont
 import { attachSchemaMigrate } from './schema/migrate'
 import { attachSchemaColumnProbes } from './schema/schema-column-probes'
 import { attachTaskStore } from './tasks/task-store'
+import { attachTaskTopicPolicy } from './tasks/task-topic-policy'
 import { attachTaskStatusTransition } from './tasks/task-status-transition'
 import { attachWorkerDispatchAbandon } from './worker-dispatch/worker-dispatch-abandon'
 import { attachWorkerDispatchAuthority } from './worker-dispatch/worker-dispatch-authority'
@@ -112,6 +113,7 @@ export function attachOrchestrationDbMethods(ctor: { prototype: object }): void 
   attachForeignDirectMailboxRouting(ctor)
   attachQuestionThreads(ctor)
   attachTaskStore(ctor)
+  attachTaskTopicPolicy(ctor)
   attachTaskStatusTransition(ctor)
   attachWorkerDispatchStart(ctor)
   attachWorkerDispatchStage(ctor)

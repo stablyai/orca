@@ -197,6 +197,8 @@ export const ROOT_HELP_TEXT_PRIMARY = [
   '  orchestration task-create Create an orchestration task',
   '  orchestration task-list   List orchestration tasks',
   '  orchestration task-update Update a task status or passive worker note',
+  '  orchestration topic-set   Set a task topic publish/subscribe policy',
+  '  orchestration topic-show  Show a task topic publish/subscribe policy',
   '  orchestration dispatch    Dispatch a task to a terminal',
   '  orchestration dispatch-show Show dispatch context for a task',
   '  orchestration brief       Print the full dispatch brief for a Dispatch',

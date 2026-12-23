@@ -6,6 +6,7 @@ import {
   ORCHESTRATION_STATUS_RULE
 } from '../../shared/orchestration/mailbox/agent-status-rule'
 import { ORCHESTRATION_GATE_COMMAND_SPECS } from './orchestration-gate-specs'
+import { ORCHESTRATION_TOPIC_COMMAND_SPECS } from './orchestration-topic-specs'
 import { ORCHESTRATION_WORKER_COMMAND_SPECS } from './orchestration-worker-specs'
 
 const REPLY_FLAGS = ['id', 'body', 'body-file', 'run', 'from', 'on', 'retry-request']
@@ -174,6 +175,7 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
       'To cancel a Task, stop or abandon its worker, then set --status failed --result cancelled; a later worker-start --retry-of reopens it.'
     ]
   },
+  ...ORCHESTRATION_TOPIC_COMMAND_SPECS,
   ...ORCHESTRATION_WORKER_COMMAND_SPECS,
   {
     path: ['orchestration', 'dispatch'],

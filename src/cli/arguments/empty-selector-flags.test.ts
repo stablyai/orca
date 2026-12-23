@@ -72,6 +72,17 @@ describe('empty selector flags', () => {
     ['orchestration task-list', 'run', ['orchestration', 'task-list'], []],
     ['orchestration task-list', 'status', ['orchestration', 'task-list'], []],
     ['orchestration task-update', 'id', ['orchestration', 'task-update'], [['note', 'x']]],
+    [
+      'orchestration topic-set',
+      'run',
+      ['orchestration', 'topic-set'],
+      [
+        ['task', 'task_1'],
+        ['publishes', '[]'],
+        ['subscribes', '[]']
+      ]
+    ],
+    ['orchestration topic-show', 'run', ['orchestration', 'topic-show'], [['task', 'task_1']]],
     ['orchestration check', 'run', ['orchestration', 'check'], []],
     ['orchestration check', 'run', ['orchestration', 'check'], [], '   '],
     ['orchestration check', 'ack', ['orchestration', 'check'], []],

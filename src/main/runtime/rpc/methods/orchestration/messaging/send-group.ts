@@ -6,16 +6,19 @@ import type { OrchestrationDb } from '../../../../orchestration/db/orchestration
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { resolveGroupAddress } from '../../../../orchestration/addressing/groups/group-addressing'
-import { isEquivalentPaneKey } from '../../../../orchestration/db/pane-key-match'
+import { parseTopicGroupAddress } from '../../../../orchestration/addressing/groups/topic-protocol'
 import {
   resolveBareOrchestrationRecipient,
   type BareRecipientResolution
 } from './recipient-routing'
 import type { SendReceipt, SendRecipientWarning } from './send-recipient-warning'
+import { listAddressableStructuredWorkers } from '../../../../orchestration/addressing/groups/structured-worker-group-addressing'
 import {
-  listAddressableStructuredWorkers,
-  type OrchestrationAddressableAgent
-} from '../../../../orchestration/addressing/groups/structured-worker-group-addressing'
+  assertTopicPublisherAuthorized,
+  listRunGroupCandidates,
+  type GroupAgentSnapshot,
+  type GroupCandidate
+} from './send-group-candidates'
 import { legacyWorkerDeliveryContract } from '../routing'
 import { exposeMessages } from './mailbox-message-receipt'
 import { recordReceiptBeforeNudge } from './mutation-replay-nudge'
@@ -35,77 +38,8 @@ import type { z } from 'zod'
 
 type SendParamsInput = z.infer<typeof SendParams>
 
-type GroupAgentSnapshot = OrchestrationAddressableAgent & { tabId?: string; leafId?: string }
-
-type GroupCandidate = OrchestrationAddressableAgent & { mailbox?: { to: string; runId: string } }
-
 // Status reads for a candidate set that keeps changing during them, at most this many.
 const MAX_STATUS_READS = 3
-
-function listRunGroupCandidates(args: {
-  db: OrchestrationDb
-  runtime: OrcaRuntimeService
-  senderRunId: string
-  groupAddress: string
-  agents: readonly GroupAgentSnapshot[]
-  warnings: SendRecipientWarning[]
-}): GroupCandidate[] {
-  const { db, runtime, senderRunId, groupAddress, agents, warnings } = args
-  const live = db
-    .listWorkerTerminalResources({ runId: senderRunId })
-    .filter((row) => row.dispatchStatus === 'pending' || row.dispatchStatus === 'dispatched')
-  // A federated worker reads relayed control mail, not this database's Dispatch mailbox.
-  const federated = new Set(
-    db.listFederatedDispatchesByIds(live.map((row) => row.dispatchId)).map((row) => row.dispatch_id)
-  )
-  const identityByHandle = new Map(agents.map((agent) => [agent.handle, agent.agentIdentity]))
-  return live.flatMap((row) => {
-    const to = `dispatch:${row.dispatchId}`
-    if (federated.has(row.dispatchId)) {
-      // Remote identity and status are unknown, so only @all establishes membership.
-      if (groupAddress.toLowerCase() === '@all') {
-        warnings.push({
-          code: 'recipient_unreachable',
-          recipient: to,
-          message: `${to} runs on a remote Orca server; group fan-out does not relay there. Send --to ${to} instead.`
-        })
-      }
-      return []
-    }
-    const paneKey =
-      row.paneKey ??
-      (row.agentTerminalHandle ? runtime.getLiveTerminalPaneKey(row.agentTerminalHandle) : null)
-    const handle =
-      (paneKey ? runtime.getTerminalHandleForPaneKey(paneKey) : null) ??
-      row.agentTerminalHandle ??
-      to
-    // Nested coordinators consume their child Run mailbox, not their parent Dispatch mailbox.
-    const coordinated = paneKey ? db.getCurrentRunForPane(paneKey) : undefined
-    if (coordinated?.id === row.runId) {
-      return []
-    }
-    // Discovery can precede a handle remint; the pane still owns the captured identity.
-    const agentIdentity =
-      identityByHandle.get(handle) ??
-      agents.find(
-        (agent) =>
-          paneKey &&
-          agent.tabId &&
-          agent.leafId &&
-          isEquivalentPaneKey(`${agent.tabId}:${agent.leafId}`, paneKey)
-      )?.agentIdentity
-    return [
-      {
-        handle,
-        worktreeId: row.worktreeId ?? '',
-        ...(agentIdentity ? { agentIdentity } : {}),
-        mailbox: coordinated
-          ? { to: `run:${coordinated.id}`, runId: coordinated.id }
-          : { to, runId: row.runId }
-      }
-    ]
-  })
-}
 
 export async function sendGroupMessage(args: {
   params: SendParamsInput
@@ -162,9 +96,13 @@ export async function sendGroupMessage(args: {
 
   // `@worktree:<id>` names one workspace explicitly; every other group means the sender's Run.
   const worktreeGroup = groupAddress.toLowerCase().startsWith('@worktree:')
+  const topic = parseTopicGroupAddress(groupAddress)
   let audienceRunId = worktreeGroup ? undefined : resolveAudienceRunId()
+  if (topic && audienceRunId) {
+    assertTopicPublisherAuthorized({ db, from, senderPaneKey, runId: audienceRunId, topic })
+  }
   let agents: GroupAgentSnapshot[] = []
-  if (worktreeGroup || !['@all', '@idle'].includes(groupAddress.toLowerCase())) {
+  if (worktreeGroup || (!topic && !['@all', '@idle'].includes(groupAddress.toLowerCase()))) {
     const { terminals } = await runtime.listTerminals(undefined, undefined, {
       includeVisualLayouts: false
     })
@@ -178,6 +116,9 @@ export async function sendGroupMessage(args: {
     revalidateLegacyCoordinator?.()
     if (!worktreeGroup) {
       audienceRunId = resolveAudienceRunId()
+      if (topic) {
+        assertTopicPublisherAuthorized({ db, from, senderPaneKey, runId: audienceRunId, topic })
+      }
     }
     const groupWarnings: SendRecipientWarning[] = []
     const candidates: GroupCandidate[] =

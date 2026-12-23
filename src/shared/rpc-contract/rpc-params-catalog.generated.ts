@@ -833,6 +833,8 @@ import {
   SessionAddressParams,
   TaskCreateParams,
   TaskListParams,
+  TopicSetParams,
+  TopicShowParams,
   WorkerTranscriptParams
 } from './orchestration/orchestration-params'
 import {
@@ -2329,6 +2331,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'orchestration.sessionWorkers': SessionWorkersParams,
   'orchestration.taskCreate': TaskCreateParams,
   'orchestration.taskList': TaskListParams,
+  'orchestration.topicSet': TopicSetParams,
+  'orchestration.topicShow': TopicShowParams,
   'orchestration.workerAbandon': WorkerDispatchParams,
   'orchestration.workerApprovalsSubscribe': WorkerApprovalsSubscribeParams,
   'orchestration.workerApprovalsUnsubscribe': WorkerApprovalsUnsubscribeParams,

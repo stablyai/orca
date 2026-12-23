@@ -1178,6 +1178,8 @@
     "orchestration.taskCreate",
     "orchestration.taskList",
     "orchestration.taskUpdate",
+    "orchestration.topicSet",
+    "orchestration.topicShow",
     "orchestration.workerAbandon",
     "orchestration.workerList",
     "orchestration.workerRead",

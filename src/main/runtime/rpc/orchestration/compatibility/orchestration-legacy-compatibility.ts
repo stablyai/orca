@@ -24,6 +24,8 @@ const COORDINATOR_PREFLIGHT_METHODS = new Set([
   'orchestration.taskCreate',
   'orchestration.taskList',
   'orchestration.taskUpdate',
+  'orchestration.topicSet',
+  'orchestration.topicShow',
   'orchestration.dispatch',
   'orchestration.gateCreate',
   'orchestration.gateResolve',
@@ -101,7 +103,11 @@ export class OrchestrationLegacyCompatibility {
     }
     const requestedRunId =
       request.method === 'orchestration.runUse' ? stringValue(values.id) : stringValue(values.run)
-    if (request.method === 'orchestration.taskList' && requestedRunId) {
+    if (
+      (request.method === 'orchestration.taskList' ||
+        request.method === 'orchestration.topicShow') &&
+      requestedRunId
+    ) {
       return { handled: false }
     }
     const authority = this.coordinatorAuthority.resolve(request, requestedRunId)
@@ -271,7 +277,9 @@ function currentCallerHandle(method: string, params: Record<string, unknown>): s
   if (
     method === 'orchestration.taskCreate' ||
     method === 'orchestration.taskList' ||
-    method === 'orchestration.taskUpdate'
+    method === 'orchestration.taskUpdate' ||
+    method === 'orchestration.topicSet' ||
+    method === 'orchestration.topicShow'
   ) {
     return stringValue(params.callerTerminalHandle)
   }

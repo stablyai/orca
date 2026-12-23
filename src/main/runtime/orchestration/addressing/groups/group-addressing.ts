@@ -1,5 +1,6 @@
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { OrchestrationAddressableAgent } from './structured-worker-group-addressing'
+import { parseTopicGroupAddress } from './topic-protocol'
 
 // Resolve per-recipient mail at send-time; candidates are Run-scoped except explicit @worktree addresses, never host-wide.
 
@@ -54,6 +55,11 @@ export function resolveGroupAddress(
   const group = to.toLowerCase()
 
   if (group === '@all') {
+    return terminals.map((t) => t.handle).filter((h) => h !== senderHandle)
+  }
+
+  if (parseTopicGroupAddress(to) !== undefined) {
+    // Topic candidates are prefiltered by the Run-owned topic policy before this generic group step.
     return terminals.map((t) => t.handle).filter((h) => h !== senderHandle)
   }
 
