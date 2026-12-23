@@ -94,12 +94,20 @@ export async function reconcileOrphanedPrRemotesWithExec(
     ) {
       continue
     }
-    // Only the stale owners from before the Git reads may be discarded.
+    // A locator migration can move an owner without replacing the metadata object.
     const current = listRepoPushTargets(store, repoId, hostId).filter(references)
-    const stale = new Set(initial.map(({ meta }) => meta))
+    const stale = new Map<PushTargetRow['meta'], Set<string>>()
+    for (const { meta, worktreeId } of initial) {
+      const locators = stale.get(meta) ?? new Set<string>()
+      locators.add(worktreeId)
+      stale.set(meta, locators)
+    }
     if (
       !current.some((entry) => createdOnHost(entry, hostId)) ||
-      current.some(({ meta }) => (!meta.hostId || meta.hostId === hostId) && !stale.has(meta))
+      current.some(
+        ({ meta, worktreeId }) =>
+          (!meta.hostId || meta.hostId === hostId) && !stale.get(meta)?.has(worktreeId)
+      )
     ) {
       continue
     }

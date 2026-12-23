@@ -113,7 +113,8 @@ it('keeps tracking refs when a new workspace claims the path before branch clean
   git('update-ref', 'refs/remotes/pr-alice/next', 'HEAD')
   const store = new Store({ serializedState: '{}' })
   store.setWorktreeMeta(hostWorktreeTarget({ id, hostId: 'ssh:other' }), {})
-  store.setWorktreeMeta(hostWorktreeTarget({ id, hostId: 'local' }), {
+  const successor = hostWorktreeTarget({ id, hostId: 'local' })
+  store.setWorktreeMeta(successor, {
     pushTarget: { ...remote, branchName: 'next' }
   })
 
@@ -135,6 +136,11 @@ it('keeps tracking refs when a new workspace claims the path before branch clean
   await reconcileOrphanedPrRemotesWithExec(repoPath, 'repo', store, execGit, [
     join(repoPath, 'slot')
   ])
+  await reconcileOrphanedPrRemotesWithExec(repoPath, 'repo', store, execGit, async () => {
+    const moved = join(repoPath, 'moved')
+    store.migrateWorktreeIdentity(successor, composeWorktreeId('repo', moved))
+    return [moved]
+  })
 
   const refs = await execGit(['for-each-ref', '--format=%(refname)', 'refs/remotes'], repoPath)
   expect(refs.stdout.trim()).toBe('refs/remotes/pr-alice/next')
