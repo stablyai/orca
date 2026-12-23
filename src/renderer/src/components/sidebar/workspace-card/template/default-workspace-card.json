@@ -66,6 +66,7 @@
                 "marker": "=!place.deleteQuickAction ? null : vars.newStyle ? 'delete-covers-status' : 'delete-covers-end'"
               },
               "children": [
+                { "el": "LineAgent", "when": "place.compactLine" },
                 {
                   "el": "RepoChip",
                   "when": "(!vars.newStyle || options.projectBadge != false) && (vars.pinnedRepo || vars.inlineRepo)",
@@ -87,7 +88,7 @@
                 },
                 {
                   "el": "RenameError",
-                  "when": "!vars.hasWindowMarker && ws.hasRenameError && !ws.isRenaming"
+                  "when": "!vars.hasWindowMarker && !place.compactLine && ws.hasRenameError && !ws.isRenaming"
                 },
                 {
                   "el": "HostBadge",
@@ -101,12 +102,12 @@
                 },
                 {
                   "el": "SparseBadge",
-                  "when": "!vars.hasWindowMarker && ws.isSparse",
+                  "when": "!vars.hasWindowMarker && !place.compactLine && ws.isSparse",
                   "props": { "hasHoverDetails": "=vars.hoverDetails && !ws.isRenaming" }
                 },
                 {
                   "el": "DetachedHead",
-                  "when": "!vars.hasWindowMarker && vars.newStyle && !vars.folder && ws.detachedHead",
+                  "when": "!vars.hasWindowMarker && !place.compactLine && vars.newStyle && !vars.folder && ws.detachedHead",
                   "props": { "hasHoverDetails": "=vars.hoverDetails && !ws.isRenaming" }
                 },
                 { "el": "NotificationsMuted", "when": "!vars.hasWindowMarker" },
@@ -168,8 +169,8 @@
                 {
                   "el": "Row",
                   "when": "vars.hasWindowMarker",
-                  "props": { "push": true, "keep": true, "align": "center" },
-                  "children": [{ "el": "WindowMarkerIcon" }]
+                  "props": { "push": true, "keep": true, "align": "center", "gap": "md" },
+                  "children": [{ "el": "TitleStatus" }, { "el": "WindowMarkerIcon" }]
                 }
               ]
             },
@@ -307,7 +308,6 @@
         "props": {
           "grow": true,
           "gap": "md",
-          "inset": "=place.compactLine ? 'start' : 'none'",
           "overflow": "=vars.inlineAgents || links.count > 1 ? 'visible' : 'clip'"
         },
         "children": [

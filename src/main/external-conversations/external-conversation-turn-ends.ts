@@ -159,7 +159,7 @@ export async function endRepliedTurn(
   }
   let threw = false
   const stamps = turn.stamps ?? []
-  const { covered, resumesAt } = await fill({
+  const { covered, paused, resumesAt } = await fill({
     sessionId: end.news.sessionId,
     turnItemId: turn.turnItemId,
     stamps,
@@ -215,6 +215,7 @@ export async function endRepliedTurn(
       ...end.ended,
       ...end.turnFor(turn),
       stateOnly: true,
+      ...(paused ? { paused } : {}),
       ...failure,
       ...(resumesAt !== undefined && failure.failure
         ? {

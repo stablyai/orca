@@ -10,10 +10,16 @@ export function parseGitBlameIncremental(output: string): ParsedBlame {
   const commitIndexByOid = new Map<string, number>()
   const records: [start: number, count: number, commitIndex: number][] = []
   let current: GitBlameCommit | undefined
+  let currentIndex = 0
   let currentStart = 0
   let currentCount = 0
 
-  for (const line of output.split('\n')) {
+  let offset = 0
+  while (offset < output.length) {
+    const newline = output.indexOf('\n', offset)
+    const end = newline === -1 ? output.length : newline
+    const line = output.slice(offset, end)
+    offset = end + 1
     if (!current) {
       const header = RECORD_HEADER.exec(line)
       if (!header) {
@@ -21,6 +27,7 @@ export function parseGitBlameIncremental(output: string): ParsedBlame {
       }
       const oid = header[1]
       const index = commitIndexByOid.get(oid)
+      currentIndex = index ?? commits.length
       current =
         index === undefined
           ? { oid, author: '', authorEmail: '', authorTime: 0, summary: '' }
@@ -33,23 +40,24 @@ export function parseGitBlameIncremental(output: string): ParsedBlame {
       currentCount = Number(header[3])
       continue
     }
-    const space = line.indexOf(' ')
-    const key = space === -1 ? line : line.slice(0, space)
-    const value = space === -1 ? '' : line.slice(space + 1)
-    if (key === 'author') {
-      current.author = value
-    } else if (key === 'author-mail') {
-      current.authorEmail = value.replace(/^<|>$/g, '')
-    } else if (key === 'author-time') {
-      current.authorTime = Number(value) * 1000
-    } else if (key === 'summary') {
-      current.summary = value
-    } else if (key === 'filename') {
-      records.push([currentStart, currentCount, commitIndexByOid.get(current.oid)!])
+    if (line.startsWith('filename ') || line === 'filename') {
+      records.push([currentStart, currentCount, currentIndex])
       current = undefined
+    } else if (line.startsWith('author ') || line === 'author') {
+      current.author = line.slice('author '.length)
+    } else if (line.startsWith('author-mail ') || line === 'author-mail') {
+      current.authorEmail = line.slice('author-mail '.length).replace(/^<|>$/g, '')
+    } else if (line.startsWith('author-time ') || line === 'author-time') {
+      current.authorTime = Number(line.slice('author-time '.length)) * 1000
+    } else if (line.startsWith('summary ') || line === 'summary') {
+      current.summary = line.slice('summary '.length)
     }
   }
 
   records.sort((a, b) => a[0] - b[0])
-  return { commits, ranges: records.flat() }
+  const ranges: number[] = []
+  for (const [start, count, commitIndex] of records) {
+    ranges.push(start, count, commitIndex)
+  }
+  return { commits, ranges }
 }
