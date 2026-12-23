@@ -1,3 +1,4 @@
+import { PiRpcSubagentOrigins } from './rpc-subagent-origins'
 import type {
   AgentSessionDispatchOutcome,
   StructuredAgentSessionCommandRun
@@ -33,8 +34,10 @@ export class PiRpcTurns {
   private adopted?: 'idle' | 'ended'
   private readonly failure = new PiRpcTurnFailure()
   private opening = false
+  private readonly origins: PiRpcSubagentOrigins
 
   constructor(private readonly deps: PiRpcTurnDeps) {
+    this.origins = new PiRpcSubagentOrigins(deps)
     const context = new PiRpcContextUsage(deps, () => (this.stopped ? undefined : this.active))
     this.compaction = new PiRpcCompaction(context, deps)
     this.messages = new PiRpcMessages(deps.generation, context)
@@ -53,11 +56,11 @@ export class PiRpcTurns {
       failed: deps.failed
     })
     this.delivery = new PiRpcPromptDelivery({
-      send: (frame) =>
-        deps.send({ ...frame, streamingBehavior: this.working ? 'steer' : 'followUp' }),
+      send: (frame) => this.origins.send(frame, this.working),
       settled: deps.settled,
       failed: deps.failed,
       accepted: (id, at, held) => {
+        this.origins.accepting(this.opening)
         deps.accepting?.(id, this.opening)
         this.open(at)
         this.deps.lane.apply([{ type: 'input.accepted', clientMessageId: id, requestedAt: at }])
@@ -113,6 +116,7 @@ export class PiRpcTurns {
       return
     }
     const at = Date.now()
+    this.origins.receive(frame, this.active, this.delivery, this.stopped)
     switch (frame.type) {
       case 'response':
         if (frame.command === 'prompt') {
@@ -209,11 +213,13 @@ export class PiRpcTurns {
       this.receive(head)
     }
     if (contentLost && this.active && !this.ended) {
+      this.origins.clear()
       this.deps.lane.apply([piRpcSkippedEventNotice(this.active)])
     }
   }
 
   stop(): void {
+    this.origins.clear()
     this.stopped = true
     this.deps.onInterrupt?.()
   }
@@ -227,6 +233,7 @@ export class PiRpcTurns {
   }
 
   markAdopted(turnId: string, mode?: 'idle' | 'ended'): string {
+    this.origins.clear()
     this.active = turnId
     this.failure.clear()
     this.stopped = false
@@ -286,7 +293,7 @@ export class PiRpcTurns {
     this.deps.lane.apply(
       interruptedUnknown
         ? [{ type: 'turn.end', at: Date.now(), state: 'interrupted' }]
-        : piTurnEndEvents(this.active, this.stopped, this.failure.current)
+        : piTurnEndEvents(this.active, this.stopped, this.failure.current, this.origins.take())
     )
     this.active = this.adopted = undefined
     this.failure.clear()

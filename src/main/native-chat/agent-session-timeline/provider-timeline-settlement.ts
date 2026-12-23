@@ -33,6 +33,7 @@ export type ProviderTimelineTurnEnd =
       outcome?: AgentJournalTurnLifecycle['outcome']
       steered?: true
       durationMs?: number
+      originTurnItemId?: string
     }
   | { state: 'unverifiable' }
 
@@ -136,8 +137,19 @@ function endedTurnRow(
     return null
   }
   const target = { identity: turn.identity }
+  const origin = end.state === 'completed' && end.originTurnItemId
+  const originTurn = origin ? readAgentJournalTurn(view.itemBody(origin) ?? undefined) : undefined
+  const opener = originTurn?.userItemId ? view.itemBody(originTurn.userItemId) : null
   const write = {
-    lifecycle: agentJournalTurnBody(endedProviderTimelineTurn(running, end)),
+    lifecycle: agentJournalTurnBody({
+      ...endedProviderTimelineTurn(running, end),
+      ...(origin &&
+      running.userItemId === turn.itemId &&
+      opener?.kind === 'message' &&
+      (opener.connectorDelivery || opener.connectorConversation || opener.connectorClaim)
+        ? { originTurnItemId: origin }
+        : {})
+    }),
     // Recheck in revision even though the snapshot already showed running.
     onlyWhileRunning: true as const
   }

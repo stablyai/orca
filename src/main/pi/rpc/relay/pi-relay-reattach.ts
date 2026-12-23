@@ -44,7 +44,8 @@ export function isPiRelayReplay(relayed: PiRelayedProcess | undefined): boolean 
 export function piTurnEndEvents(
   active: string,
   stopped: boolean,
-  failure?: AgentSessionFailureFact
+  failure?: AgentSessionFailureFact,
+  originTurnItemId?: string
 ): ProviderTimelineEvent[] {
   const out: ProviderTimelineEvent[] = []
   if (!stopped && failure) {
@@ -58,7 +59,13 @@ export function piTurnEndEvents(
   }
   const outcome = stopped ? 'cancellation' : failure ? 'failure' : 'success'
   const state = stopped ? 'interrupted' : 'completed'
-  out.push({ type: 'turn.end', at: Date.now(), state, outcome })
+  out.push({
+    type: 'turn.end',
+    at: Date.now(),
+    state,
+    outcome,
+    ...(originTurnItemId ? { originTurnItemId } : {})
+  })
   return out
 }
 
