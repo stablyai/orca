@@ -24,9 +24,7 @@ const LOAD_TIMEOUT = 30_000
 const TRANSITION_MS = 600
 
 async function openScene(page: Page, theme: string): Promise<void> {
-  await page.goto(
-    `/fixtures.html?id=plugins/review/PluginUpdateReview:toastHoverStacked&theme=${theme}`
-  )
+  await page.goto(`/fixtures.html?id=plugins/review/PluginUpdateToastHover:stacked&theme=${theme}`)
   await expect(page.locator('html')).toHaveAttribute('data-fixture-state', 'ready', {
     timeout: LOAD_TIMEOUT
   })

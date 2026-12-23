@@ -239,9 +239,8 @@ export function useNativeChatComposerPaste({
       return
     }
     setNotice(null)
-    const insertText = insertCapturedText
-    const attachFiles =
-      captureExternalPaths?.() ?? ((paths: string[]) => attachCopiedFiles(paths, { focus: false }))
+    const attachFiles = captureExternalPaths?.()
+    const gesture = attachFiles?.insertion
     const owner = resolveAttachmentOwner()
     void (async () => {
       // Desktop answers from the same snapshot; a browser read can prompt, so web probes beside text only after typing it.
@@ -258,12 +257,17 @@ export function useNativeChatComposerPaste({
       })
       if (read && read.copiedFilePaths.length > 0) {
         if (canComplete()) {
-          void attachFiles(read.copiedFilePaths)
+          if (attachFiles) {
+            await attachFiles(read.copiedFilePaths)
+          } else {
+            attachCopiedFiles(read.copiedFilePaths, { focus: false })
+          }
         }
         return
       }
       // Text belongs to the editor even when the attachment host is unavailable.
-      insertText(read?.text ?? '')
+      const besideText = gesture?.besideText ?? ((insert: () => void) => insert())
+      besideText(() => insertCapturedText(read?.text ?? ''))
       if (!ownerAcceptsClipboardImage(owner)) {
         if (read?.hasImage && canPaste()) {
           setNotice(
@@ -289,10 +293,11 @@ export function useNativeChatComposerPaste({
         return
       }
       // Ownership starts before saving; a thumbnail only supplies its preview.
-      const { id: pendingId, reveal } = startClipboardImageChip(owner)
+      const { id: pendingId, reveal } = startClipboardImageChip(owner, undefined, gesture)
+      gesture?.dispose()
       reveal()
       await saveClipboardImage(owner, pendingId, Boolean(read?.text))
-    })()
+    })().finally(() => gesture?.dispose())
   }, [
     attachCopiedFiles,
     captureExternalPaths,

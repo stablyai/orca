@@ -1,7 +1,7 @@
 import type { PiAgentKind } from '../../../../shared/agent-launch/catalog/pi-agent-kind'
 
 // OMP task sessions and Pi subagents load the same extension in-process with their own SessionManager.
-export function getOmpSessionOwnerHandlerSourceLines(kind: PiAgentKind): string[] {
+export function getOmpSessionOwnerHandlerSourceLines(kind: PiAgentKind, managed = true): string[] {
   return [
     '  // SessionManager survives reload/new/resume; task children own a different instance.',
     '  function sessionProvenance(ctx): { manager: unknown; id?: string; file?: string; parent?: string } | undefined {',
@@ -42,6 +42,7 @@ export function getOmpSessionOwnerHandlerSourceLines(kind: PiAgentKind): string[
     '',
     '  function onStatus(name, handler): void {',
     '    pi.on(name, (event, ctx) => {',
+    ...(managed ? [] : ['      if (lifecycleState.onEvent !== owner) return']),
     '      if (!ownsSessionStatus(ctx, event, name)) return',
     '      lifecycleState.ownsPane = true',
     '      return handler(event, ctx)',
