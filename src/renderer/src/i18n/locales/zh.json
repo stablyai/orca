@@ -27062,7 +27062,6 @@
       "resize": "调整对话区域的高度"
     },
     "hoverCard": {
-      "addLink": "关联 PR 或议题",
       "pullRequest": "PR {{reference}}",
       "mergeRequest": "合并请求 {{reference}}",
       "issue": "议题 {{reference}}",

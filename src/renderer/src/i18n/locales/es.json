@@ -28345,7 +28345,6 @@
       "resize": "Ajustar la altura de la sección de hilos"
     },
     "hoverCard": {
-      "addLink": "Vincular un pull request o un issue",
       "pullRequest": "Pull request {{reference}}",
       "mergeRequest": "Merge request {{reference}}",
       "issue": "Issue {{reference}}",

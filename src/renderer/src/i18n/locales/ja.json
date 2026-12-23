@@ -27049,7 +27049,6 @@
       "resize": "スレッド欄の高さを調整"
     },
     "hoverCard": {
-      "addLink": "PR または Issue をリンク",
       "pullRequest": "PR {{reference}}",
       "mergeRequest": "MR {{reference}}",
       "issue": "Issue {{reference}}",

@@ -27768,7 +27768,6 @@
       "resize": "Redimensionner la section des fils"
     },
     "hoverCard": {
-      "addLink": "Lier une pull request ou une issue",
       "pullRequest": "Pull request {{reference}}",
       "mergeRequest": "Merge request {{reference}}",
       "issue": "Issue {{reference}}",

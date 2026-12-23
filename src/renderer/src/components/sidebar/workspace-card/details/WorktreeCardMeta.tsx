@@ -89,7 +89,6 @@ export function WorktreeCardDetailsHover({
     !content.branchName &&
     !content.workspaceTitle &&
     attachments.length === 0 &&
-    !content.onManageLinks &&
     !hasWorktreeCardDetails(content) &&
     !content.autoNameFailure &&
     !content.ports?.length

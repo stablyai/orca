@@ -1,5 +1,5 @@
 import React from 'react'
-import { Pencil, Plus, StickyNote } from 'lucide-react'
+import { Pencil, StickyNote } from 'lucide-react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
 import { useTranslate } from '@/i18n/use-translate'
@@ -95,21 +95,9 @@ export function HoverCardBody({
     )
   }
 
-  const addLink = manageLinks ? (
-    <span className="shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover/card:opacity-100 focus-within:opacity-100 not-can-hover:opacity-100">
-      <MetadataActionIcon
-        label={t('sidebar.hoverCard.addLink', 'Link a pull request or issue')}
-        className="size-5"
-        onClick={manageLinks}
-      >
-        <Plus className="size-3" />
-      </MetadataActionIcon>
-    </span>
-  ) : null
-
   const lines = (
     <div
-      className="flex min-w-0 flex-1 flex-col empty:hidden"
+      className="flex min-w-0 flex-col empty:hidden"
       {...{ [WORKTREE_CONTEXT_MENU_PORTAL_SCOPE_ATTR]: menuScope ?? undefined }}
     >
       {props.autoNameFailure ? (
@@ -173,34 +161,26 @@ export function HoverCardBody({
   )
 
   if (!title) {
-    return (
-      <div className="-my-1 flex gap-2 leading-4">
-        {lines}
-        {addLink}
-      </div>
-    )
+    return <div className="-my-1 leading-4">{lines}</div>
   }
   return (
     <div className="flex flex-col gap-1 leading-4">
       <div>
-        <div className="flex items-start gap-2">
-          {props.workspaceTitle && props.onRenameWorkspaceTitle ? (
-            <WorktreeTitleInlineRename
-              displayName={title}
-              renameFrom={props.renameFrom}
-              disabled={props.workspaceTitleRenameDisabled}
-              editingPresentation="field"
-              wrapTitle
-              className={cn('min-w-0 flex-1 cursor-text', TITLE)}
-              editingClassName="-mx-1.5 min-w-0 flex-1 cursor-text text-[13px] leading-5"
-              onEditingChange={props.onWorkspaceTitleEditingChange}
-              onRename={props.onRenameWorkspaceTitle}
-            />
-          ) : (
-            <div className={cn('min-w-0 flex-1 break-words', TITLE)}>{title}</div>
-          )}
-          {addLink}
-        </div>
+        {props.workspaceTitle && props.onRenameWorkspaceTitle ? (
+          <WorktreeTitleInlineRename
+            displayName={title}
+            renameFrom={props.renameFrom}
+            disabled={props.workspaceTitleRenameDisabled}
+            editingPresentation="field"
+            wrapTitle
+            className={cn('min-w-0 flex-1 cursor-text', TITLE)}
+            editingClassName="-mx-1.5 min-w-0 flex-1 cursor-text text-[13px] leading-5"
+            onEditingChange={props.onWorkspaceTitleEditingChange}
+            onRename={props.onRenameWorkspaceTitle}
+          />
+        ) : (
+          <div className={cn('min-w-0 flex-1 break-words', TITLE)}>{title}</div>
+        )}
         <PlaceLine
           project={repo?.displayName}
           name={workspace?.displayName}

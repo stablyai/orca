@@ -407,7 +407,6 @@
       "resize": "Resize threads"
     },
     "hoverCard": {
-      "addLink": "Link a pull request or issue",
       "pullRequest": "Pull request {{reference}}",
       "mergeRequest": "Merge request {{reference}}",
       "issue": "Issue {{reference}}",

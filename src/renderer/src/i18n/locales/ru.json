@@ -446,7 +446,6 @@
       "resize": "Изменить высоту раздела обсуждений"
     },
     "hoverCard": {
-      "addLink": "Привязать пул-реквест или задачу",
       "pullRequest": "Пул-реквест {{reference}}",
       "mergeRequest": "Запрос на слияние {{reference}}",
       "issue": "Задача {{reference}}",

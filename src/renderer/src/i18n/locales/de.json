@@ -392,7 +392,6 @@
       "resize": "Höhe des Thread-Bereichs ändern"
     },
     "hoverCard": {
-      "addLink": "Pull Request oder Issue verknüpfen",
       "pullRequest": "Pull Request {{reference}}",
       "mergeRequest": "Merge Request {{reference}}",
       "issue": "Issue {{reference}}",

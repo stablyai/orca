@@ -27049,7 +27049,6 @@
       "resize": "스레드 영역 높이 조절"
     },
     "hoverCard": {
-      "addLink": "PR 또는 이슈 연결",
       "pullRequest": "PR {{reference}}",
       "mergeRequest": "MR {{reference}}",
       "issue": "이슈 {{reference}}",

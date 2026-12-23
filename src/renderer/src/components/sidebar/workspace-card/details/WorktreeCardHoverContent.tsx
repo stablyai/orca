@@ -20,7 +20,7 @@ export function WorktreeCardHoverContent(props: HoverCardBodyProps): React.JSX.E
         align="start"
         sideOffset={8}
         variant="workspace-details"
-        className="group/card w-80"
+        className="w-80"
         {...{ [WORKTREE_NATIVE_CONTEXT_MENU_ATTR]: '' }}
         onClick={(event) => event.stopPropagation()}
         onDoubleClick={(event) => event.stopPropagation()}

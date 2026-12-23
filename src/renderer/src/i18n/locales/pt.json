@@ -914,7 +914,6 @@
       "resize": "Ajustar a altura da seção de threads"
     },
     "hoverCard": {
-      "addLink": "Vincular um pull request ou uma issue",
       "pullRequest": "Pull request {{reference}}",
       "mergeRequest": "Merge request {{reference}}",
       "issue": "Issue {{reference}}",

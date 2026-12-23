@@ -393,7 +393,6 @@
       "resize": "調整討論串區域的高度"
     },
     "hoverCard": {
-      "addLink": "連結 PR 或議題",
       "pullRequest": "PR {{reference}}",
       "mergeRequest": "合併請求 {{reference}}",
       "issue": "議題 {{reference}}",

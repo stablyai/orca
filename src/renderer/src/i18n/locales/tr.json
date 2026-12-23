@@ -392,7 +392,6 @@
       "resize": "İleti dizileri bölümünün yüksekliğini ayarla"
     },
     "hoverCard": {
-      "addLink": "Pull request veya sorun bağla",
       "pullRequest": "Pull request {{reference}}",
       "mergeRequest": "Merge request {{reference}}",
       "issue": "Sorun {{reference}}",

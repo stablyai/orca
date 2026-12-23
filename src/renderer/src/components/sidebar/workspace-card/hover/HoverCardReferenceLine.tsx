@@ -68,7 +68,7 @@ export function HoverCardReferenceLine({
           />
         </span>
       </HoverCardGlyph>
-      <div className={cn('min-w-0 flex-1', short && 'flex gap-1')}>
+      <div className={cn('min-w-0 flex-1 not-can-hover:pr-6', short && 'flex gap-1')}>
         {url ? (
           <a
             href={url}
@@ -99,21 +99,24 @@ export function HoverCardReferenceLine({
             {name}
           </button>
         )}
-        <div className="flex min-w-0 flex-1 items-end gap-2 text-muted-foreground">
-          <span className="flex min-h-lh min-w-0 flex-1 flex-wrap items-center gap-x-1">
-            {!short ? <span className={cn(stale && STALE_REVIEW_SHIMMER)}>{number}</span> : null}
-            {live?.status ? (
-              <span className="relative inline-flex">
-                <ReviewChecksIndicator status={live.status} checksSummary={live.checksSummary} />
-              </span>
-            ) : null}
-            {facts.length > 0 ? (
-              <span className="[overflow-wrap:anywhere]">· {facts.join(' · ')}</span>
-            ) : null}
-          </span>
-          <HoverCardLineAction>{actions}</HoverCardLineAction>
-        </div>
+        <span className="flex min-h-lh min-w-0 flex-1 flex-wrap items-center gap-x-1 text-muted-foreground">
+          {!short ? <span className={cn(stale && STALE_REVIEW_SHIMMER)}>{number}</span> : null}
+          {live?.status ? (
+            <span className="relative inline-flex">
+              <ReviewChecksIndicator status={live.status} checksSummary={live.checksSummary} />
+            </span>
+          ) : null}
+          {facts.length > 0 ? (
+            <span className="[overflow-wrap:anywhere]">· {facts.join(' · ')}</span>
+          ) : null}
+        </span>
       </div>
+      {/* Over the end of the first line, so the title keeps its whole width. */}
+      <span className="absolute top-1 right-1.5 z-10 flex h-4 items-center">
+        <HoverCardLineAction>
+          <span className="rounded-sm bg-accent">{actions}</span>
+        </HoverCardLineAction>
+      </span>
     </div>
   )
 }
