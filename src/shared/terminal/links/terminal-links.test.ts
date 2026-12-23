@@ -844,7 +844,9 @@ describe('terminal path helpers', () => {
     [['(src/components/Butt', 'on.tsx#L10-L20', ')'], 10, null],
     [['(src/components/Butt', 'on.tsx#anchor', ')'], null, null],
     [['(src/components/Butt', 'on.tsx#L10abc', ')'], null, null],
-    [['(src/components/Butt', `${' '.repeat(14)}on.tsx#L10abc)`], null, null]
+    [['(src/components/Butt', `${' '.repeat(14)}on.tsx#L10abc)`], null, null],
+    [['see src/components/Butt', `${' '.repeat(11)}on.tsx:2`, '     3  src/a.ts:4'], 2, null],
+    [['→src/components/Butt', `${' '.repeat(11)}on.tsx:1`, '23', '4 errors'], 123, null]
   ])('links the whole path hard-wrapped as %j', async (rows, line, column) => {
     const terminal = new Terminal({ cols: 24, rows: 3, allowProposedApi: true })
     await new Promise<void>((resolve) => terminal.write(rows.join('\r\n'), resolve))
