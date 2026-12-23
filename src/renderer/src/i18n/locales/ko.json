@@ -24021,9 +24021,12 @@
         "alwaysAllow": "항상 허용",
         "thisServer": "이 서버",
         "title": "{{from}}이(가) 이 컴퓨터의 {{to}}에게 메시지를 보내려고 합니다",
-        "notNow": "나중에",
-        "serverTitle": "{{server}}의 에이전트가 여기 있는 봇에게 메시지를 보내도록 허용할까요?",
-        "serverTitlePills": "<server>{{server}}</server>의 에이전트가 여기 있는 봇에게 메시지를 보내도록 허용할까요?"
+        "accessTitle": "{{server}}에서 내 봇에게 메시지를 보내도록 허용할까요?",
+        "about": "이 요청 정보",
+        "aboutBody": "{{server}}의 에이전트가 내 봇 중 하나에게 메시지를 보냈습니다. 회원님의 결정을 기다리고 있습니다.",
+        "onceEffect": "이 메시지 전달",
+        "alwaysAllowEffect": "{{server}}에서 오는 메시지 모두 전달",
+        "denyEffect": "이 메시지 삭제"
       },
       "clientAsk": {
         "declined": "거절됨",
@@ -30397,7 +30400,7 @@
       "distroReplacedFoldersUnreadable": "{{distro}}에 어떤 프로젝트 폴더가 있는지 확인하지 못해 아무것도 이동하지 않았습니다. 호스트로 이동을 다시 선택하세요.",
       "distroReplacedRegistryUnreadable": "Windows의 WSL 배포판 목록을 읽지 못해 아무것도 이동하지 않았습니다. 호스트로 이동을 다시 선택하세요.",
       "distroReplacedMoveRunning": "{{distro}} 호스트로의 이동이 이미 진행 중입니다. 완료되면 호스트로 이동을 다시 선택하세요.",
-      "deferred": "{{distro}} 호스트로의 이동을 마무리하는 중입니다. 일부 터미널이 아직 사용 중입니다.",
+      "deferred": "{{distro}} 호스트로의 이동을 마무리하는 중입니다. 일부 터미널 또는 채팅이 아직 사용 중입니다.",
       "stuck": "{{distro}} 호스트로의 이전 이동이 아직 마무리되지 않았습니다.",
       "declined": "이 프로젝트를 이 컴퓨터로 되돌렸기 때문에 이동이 일시 중지되었습니다.",
       "stateLost": "{{distro}}에 대한 이전 선택 내용이 유실되어 Orca가 이 프로젝트를 자동으로 이동하지 않습니다.",
@@ -32858,6 +32861,8 @@
       "needsYouCount": "확인 필요 {{count}}개",
       "older": "이전 항목 {{count}}개 보기",
       "moreMatches_other": "{{count}}개 더 일치합니다. 범위를 좁히려면 이름을 더 입력해 검색하세요.",
+      "moreRuns_one": "실행 {{count}}개 더",
+      "moreRuns_other": "실행 {{count}}개 더",
       "searchFailed": "이 봇의 채팅을 검색하지 못했습니다.",
       "hideOlder": "이전 항목 숨기기",
       "personHome": "{{name}}의 홈",

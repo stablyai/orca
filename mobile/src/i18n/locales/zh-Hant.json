@@ -9239,6 +9239,8 @@
       "replyingState": "正在回覆",
       "showMoreWorkers_other": "再顯示 {{count}} 個工作者",
       "moreMatches_other": "還有 {{count}} 個符合項目。請輸入更完整的名稱來縮小搜尋範圍。",
+      "moreRuns_one": "另外 {{count}} 次執行",
+      "moreRuns_other": "另外 {{count}} 次執行",
       "readFailedTitle": "無法載入聊天",
       "runningCount": "{{count}} 個執行中",
       "needsYouCount": "{{count}} 個需要你",

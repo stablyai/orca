@@ -21,6 +21,7 @@ import {
   type StopMoment
 } from './agent-process-start-order'
 type Runtime = OrcaRuntimeWithWindowOwnership
+export type StatusArgs = Parameters<Runtime['getTerminalAgentStatus']>
 
 /** `fg`'s start mark comes before the job takes the terminal, so a read that misses it looks once more. */
 const FG_REREAD_MS = 1_000
@@ -242,9 +243,9 @@ export abstract class OrcaRuntimeWithAgentSuspension extends OrcaRuntimeWithWind
     return this.judgeStoppedProcess(ptyId)
   }
 
-  override async getTerminalAgentStatus(handle: string): Promise<RuntimeTerminalAgentStatus> {
-    const status = await super.getTerminalAgentStatus(handle)
-    const ptyId = this.resolveLiveLeafForHandle(handle)?.ptyId
+  override async getTerminalAgentStatus(...args: StatusArgs): Promise<RuntimeTerminalAgentStatus> {
+    const status = await super.getTerminalAgentStatus(...args)
+    const ptyId = this.resolveLiveLeafForHandle(args[0])?.ptyId
     return ptyId && (await this.judgeStoppedProcess(ptyId))
       ? { ...status, suspended: true }
       : status

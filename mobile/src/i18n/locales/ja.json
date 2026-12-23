@@ -9011,6 +9011,8 @@
       "replyingState": "返信中",
       "showMoreWorkers_other": "さらに {{count}} 件のワーカーを表示",
       "moreMatches_other": "ほかに {{count}} 件が一致しています。名前をもう少し長く入力すると絞り込めます。",
+      "moreRuns_one": "他 {{count}} 件の実行",
+      "moreRuns_other": "他 {{count}} 件の実行",
       "readFailedTitle": "チャットを読み込めませんでした",
       "runningCount": "実行中 {{count}} 件",
       "needsYouCount": "{{count}} 件が対応待ち",

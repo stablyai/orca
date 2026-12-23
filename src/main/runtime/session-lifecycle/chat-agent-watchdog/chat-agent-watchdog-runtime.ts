@@ -1,5 +1,5 @@
 import { HOST_RESTART_REFUSALS } from '../projection/pane-agent-restart-for-client'
-import { OrcaRuntimeWithAgentSuspension } from './agent-suspension-runtime'
+import { OrcaRuntimeWithAgentSuspension, type StatusArgs } from './agent-suspension-runtime'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { isResumableTuiAgent } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
@@ -56,9 +56,9 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithAg
     this.chatAgentWatchdogInstance?.noteCommandFinished(finish[0], finish[1])
   }
 
-  override async getTerminalAgentStatus(handle: string): Promise<RuntimeTerminalAgentStatus> {
-    const status = await super.getTerminalAgentStatus(handle)
-    const chatAgent = await this.chatAgentStateForHandle(handle)
+  override async getTerminalAgentStatus(...args: StatusArgs): Promise<RuntimeTerminalAgentStatus> {
+    const status = await super.getTerminalAgentStatus(...args)
+    const chatAgent = await this.chatAgentStateForHandle(args[0])
     return chatAgent ? { ...status, chatAgent } : status
   }
 
