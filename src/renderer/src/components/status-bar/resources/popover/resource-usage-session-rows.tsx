@@ -21,6 +21,7 @@ import { isResourceSessionActivationKey } from '../session-actions/resource-sess
 import { ChatRows } from './resource-usage-chat-row'
 import { firstRuntimePaneTitle } from '../workspace-attribution/resource-session-labels'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { ConnectorAvatar } from '@/components/ConnectorAvatar'
 import { readLiveRuntimePaneTitles } from '@/store/keyed-subscriptions/live-tab-title-store'
 import { useLiveRuntimePaneTitles } from '@/store/keyed-subscriptions/use-keyed-store-hooks'
@@ -43,7 +44,7 @@ export function RuntimePaneTitlesProvider({
   children: React.ReactNode
 }): React.JSX.Element {
   // oxlint-disable-next-line app-store-performance/no-whole-hot-map-selector -- one selection serves every live-titled label in the open panel; a change re-renders only those labels.
-  const titles = useAppStore((s) => s.runtimePaneTitlesByTabId)
+  const titles = useAppStoreKey('runtimePaneTitlesByTabId')
   return (
     <RuntimePaneTitlesContext.Provider value={titles}>{children}</RuntimePaneTitlesContext.Provider>
   )
