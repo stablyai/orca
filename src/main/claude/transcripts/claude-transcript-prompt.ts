@@ -3,7 +3,10 @@ import { isClaudeToolResultContent } from '../../../shared/agent-hook-listener/p
 import { isLocalCommandOutputText } from '../../../shared/native-chat/tools/native-chat-command-output'
 import { decodeClaudeTranscriptLine } from '../../native-chat/transcript-decoding/transcript-line-decoders-claude'
 import { claudeEnvelopeStopHookFeedbackRow } from '../structured/journal/claude-stop-hook-feedback'
-import { isClaudeTaskNotificationTurnStart } from '../structured/journal/claude-internal-message-content'
+import {
+  isClaudePeerMessageTurnStart,
+  isClaudeTaskNotificationTurnStart
+} from '../structured/journal/claude-internal-message-content'
 import {
   claudeOutputEnvelope,
   claudeRecord,
@@ -61,7 +64,8 @@ export function claudeTranscriptPrompt(
   return {
     decoded,
     ignored: prompt && (!decoded || decoded.role === 'system' || isCommandOutput(row)),
-    internalTurnStart: candidate && isClaudeTaskNotificationTurnStart(row),
+    internalTurnStart:
+      candidate && (isClaudeTaskNotificationTurnStart(row) || isClaudePeerMessageTurnStart(row)),
     hasWork: Boolean(envelope && (claudeOutputEnvelope(envelope).content.length || feedback))
   }
 }

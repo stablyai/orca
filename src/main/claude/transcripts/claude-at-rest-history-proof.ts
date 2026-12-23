@@ -2,7 +2,11 @@ import { isCompletedClaudeLocalCommand } from './claude-transcript-prompt'
 import { isLocalCommandCaveatRow } from './claude-rewind-fork'
 import type { AtRestHistoryFileProof } from '../../native-chat/agent-session-wire/host/structured-agent-session-at-rest-history-source'
 import type { StructuredAgentSessionExternalHistoryAdvanceInput } from '../../native-chat/agent-session-wire/host/structured-agent-session-idle-child-history-refresh'
-import { isClaudeTaskNotificationTurnStart } from '../structured/journal/claude-internal-message-content'
+import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import {
+  isClaudePeerMessageTurnStart,
+  isClaudeTaskNotificationTurnStart
+} from '../structured/journal/claude-internal-message-content'
 import { claudeTranscriptItemKeys } from './claude-transcript-item-reader'
 import { isClaudeTranscriptRootPrompt } from './claude-transcript-root-prompt'
 import { readClaudeTranscriptTail, type ClaudeTranscriptTail } from './claude-transcript-tail'
@@ -78,10 +82,22 @@ export async function proveClaudeExternalHistoryAdvance(
       reply = undefined
     }
   }
-  if (!prompt || !reply || typeof prompt.uuid !== 'string') {
+  if (!prompt || !reply || typeof prompt.uuid !== 'string' || !prompt.uuid.trim()) {
     return false
   }
-  const promptKeys = claudeTranscriptItemKeys(prompt, providerSessionId)
+  const basePromptKeys = claudeTranscriptItemKeys(prompt, providerSessionId)
+  const promptKeys = isClaudePeerMessageTurnStart(prompt)
+    ? [
+        ...new Set([
+          ...basePromptKeys,
+          agentJournalItemKey({
+            provider: 'claude',
+            sessionId: providerSessionId,
+            uuid: prompt.uuid
+          })
+        ])
+      ]
+    : basePromptKeys
   const replyKeys = claudeTranscriptItemKeys(reply, providerSessionId)
   if (
     !promptKeys.length ||

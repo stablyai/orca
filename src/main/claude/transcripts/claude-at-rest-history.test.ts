@@ -246,3 +246,117 @@ it('never repairs a running turn and retries transient write failures without ca
   await reconciler.reconcile({ record: view, journal, logger })
   expect(await readTexts(journal)).toContain('Recovered reply')
 })
+
+it('proves external advance for a completed peer SendMessage turn without leaking raw XML (#78746)', async () => {
+  const peerRow = (overrides: Record<string, unknown> = {}) =>
+    claudeRow('u-peer', 'd0', 10, {
+      type: 'user',
+      isMeta: true,
+      origin: { kind: 'peer' },
+      message: {
+        role: 'user',
+        content: '<cross-session-message>from peer</cross-session-message>'
+      },
+      ...overrides
+    })
+  const peerEnd = [
+    claudeReply('a-peer', 'u-peer', 11, 'Peer reply'),
+    claudeRow('d-peer', 'a-peer', 12, {
+      type: 'system',
+      subtype: 'turn_duration',
+      durationMs: 1200
+    })
+  ]
+  const settlement = {
+    epoch: 'epoch-1',
+    turns: [],
+    committedAt: TEST_NOW,
+    fence: 1,
+    generation: null
+  }
+  const reconciler = createClaudeAtRestHistoryReconciler()
+
+  const valid = await setup({
+    sessionId: 'peer-valid-chat',
+    rows: [...BASE_CLAUDE_ROWS, peerRow(), ...peerEnd]
+  })
+  const apply = await reconciler.proveAdvance({
+    ...input(valid),
+    settlement,
+    signal: new AbortController().signal
+  })
+  expect(apply).toBeTypeOf('function')
+  expect(await apply?.(new AbortController().signal)).toBe(true)
+  await reconciler.reconcile(input(valid))
+  const texts = await readTexts(valid.journal)
+  expect(texts).toContain('Peer reply')
+  expect(texts.some((text) => text.includes('cross-session-message'))).toBe(false)
+  expect(await countStatuses(valid.journal)).toBe(1)
+  expect(
+    await reconciler.proveAdvance({
+      ...input(valid),
+      settlement,
+      signal: new AbortController().signal
+    })
+  ).toBeUndefined()
+
+  for (const [label, rows] of [
+    ['missing-origin', [peerRow({ origin: undefined }), ...peerEnd]],
+    ['other-origin', [peerRow({ origin: { kind: 'other' } }), ...peerEnd]],
+    ['string-origin', [peerRow({ origin: 'peer' }), ...peerEnd]],
+    ['synthetic-peer', [peerRow({ isSynthetic: true }), ...peerEnd]],
+    ['compact-summary-peer', [peerRow({ isCompactSummary: true }), ...peerEnd]],
+    [
+      'tool-result-only-peer',
+      [
+        peerRow({
+          message: {
+            role: 'user',
+            content: [{ type: 'tool_result', tool_use_id: 'tu-1', content: 'ok' }]
+          }
+        }),
+        ...peerEnd
+      ]
+    ],
+    ['unanswered-peer', [peerRow()]],
+    ['partial-peer-reply', [peerRow(), claudeReply('a-peer', 'u-peer', 11, 'Partial', null)]],
+    [
+      'error-peer-reply',
+      [
+        peerRow(),
+        claudeRow('a-peer', 'u-peer', 11, {
+          type: 'assistant',
+          isApiErrorMessage: true,
+          message: {
+            id: 'msg-err',
+            role: 'assistant',
+            content: [{ type: 'text', text: 'Failed' }],
+            stop_reason: 'end_turn'
+          }
+        })
+      ]
+    ],
+    [
+      'task-notification',
+      [
+        claudeRow('u-peer', 'd0', 10, {
+          type: 'user',
+          origin: { kind: 'task-notification' },
+          message: { role: 'user', content: '<task-notification>done</task-notification>' }
+        }),
+        ...peerEnd
+      ]
+    ]
+  ] as const) {
+    const rejected = await setup({
+      sessionId: `peer-reject-${label}`,
+      rows: [...BASE_CLAUDE_ROWS, ...rows]
+    })
+    const result = await reconciler.proveAdvance({
+      ...input(rejected),
+      settlement,
+      signal: new AbortController().signal
+    })
+    expect(result, label).toBeUndefined()
+  }
+})
