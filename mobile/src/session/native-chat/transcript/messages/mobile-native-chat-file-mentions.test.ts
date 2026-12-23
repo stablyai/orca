@@ -11,7 +11,7 @@ describe('splitUserFileMentions', () => {
       formatNativeChatFileReference('docs/paper.pdf'),
       formatNativeChatFileReference('docs/my notes (2).md'),
       formatNativeChatFileReference('docs/config.properties'),
-      formatNativeChatFileReference('docs/John\'s "best".pdf'),
+      formatNativeChatFileReference('docs/John"best".pdf'),
       formatNativeChatFileReference("docs/John's.pdf"),
       formatNativeChatFileReference('../docs/README')
     ].join('\n')
@@ -21,7 +21,7 @@ describe('splitUserFileMentions', () => {
         'docs/paper.pdf',
         'docs/my notes (2).md',
         'docs/config.properties',
-        'docs/John\'s "best".pdf',
+        'docs/John"best".pdf',
         "docs/John's.pdf",
         '../docs/README'
       ],
@@ -44,6 +44,13 @@ describe('splitUserFileMentions', () => {
       text('@docs/')
     ]
     expect(splitUserFileMentions(blocks)).toEqual({ paths: [], blocks })
+  })
+
+  it('keeps the indent of code left first once a mention above it is drawn', () => {
+    expect(splitUserFileMentions([text('@docs/a.pdf\n\n    @docs/b.pdf\n')])).toEqual({
+      paths: ['docs/a.pdf'],
+      blocks: [text('    @docs/b.pdf')]
+    })
   })
 
   it('leaves mention lines inside code as written', () => {

@@ -43,7 +43,11 @@ export function splitUserFileMentions(blocks: readonly NativeChatBlock[]): {
     if (rest.length === lines.length) {
       return [block]
     }
-    const text = rest.join('\n').trim()
+    // Drop blank edges but keep the first line's indent, which may mark it as code.
+    const text = rest
+      .join('\n')
+      .trimEnd()
+      .replace(/^\s*\n/, '')
     return text ? [{ ...block, text }] : []
   })
   return { paths, blocks: kept }
