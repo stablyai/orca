@@ -116,7 +116,7 @@ export async function snapshotModels(
       return { id, status: 'downloading', progress: 0 }
     }
     const status = restoring[index]
-    return status && current.status === 'not-downloaded'
+    return status && (current.status === 'not-downloaded' || current.status === 'error')
       ? { ...current, status, restoring: true }
       : current
   })
