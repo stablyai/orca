@@ -18,7 +18,7 @@ it('reads and pages structured JSON/XML uploads while refusing binary suffixes',
     const api: GoogleApi = {
       email: 'structured-text@example.test',
       find: async (_service, _url, read) => read({ id, name: 'upload', mimeType: type }),
-      bytes: async (_service, url, maxBytes) => {
+      bytes: async (_service, url, { maxBytes } = {}) => {
         expect(new URL(url).searchParams.get('alt')).toBe('media')
         expect(maxBytes).toBe(10 * 1024 * 1024)
         return Buffer.from(`\ufeff${text}`, type.endsWith('+xml') ? 'utf16le' : 'utf8')
