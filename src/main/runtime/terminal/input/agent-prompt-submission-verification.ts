@@ -216,7 +216,12 @@ function assertSamePromptGeneration(
 }
 
 function assertPromptNotBlocked(baseline: AgentPromptActivity, current: AgentPromptActivity): void {
-  if (current.status === 'permission' || current.permissionSequence > baseline.permissionSequence) {
+  // Mirror of isAgentPromptPermissionBlocked: a counter-only rise with no live
+  // permission status is a stale alarm, not a dialog (#79369).
+  if (
+    current.status === 'permission' ||
+    (current.permissionSequence > baseline.permissionSequence && current.status !== 'idle')
+  ) {
     throw new Error('agent_prompt_blocked')
   }
 }
