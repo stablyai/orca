@@ -42,7 +42,6 @@ import { replaceRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-re
 import { RUNTIME_PROTOCOL_VERSION } from '../../../../../shared/remote-runtime/protocol/protocol-version'
 import type { AppState } from '../../types'
 import type {
-  WorkspaceCleanupBlocker,
   WorkspaceCleanupCandidate,
   WorkspaceCleanupScanResult
 } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
@@ -305,35 +304,6 @@ describe('STA-4343: cleanup deletes on the confirmed host, never the active one'
     expect(await removeApproved(withDirtyRepo('api'))).toEqual(['changed-since-confirmation'])
     expect(removeWorktree).not.toHaveBeenCalled()
     expect(await removeApproved(withDirtyRepo('web'))).toEqual([])
-  })
-
-  it('rechecks a multi-repo workspace that waited behind another delete before forcing it', async () => {
-    const first = makeHostCandidate(HOST_A_HOST_ID, null, FIRST_WORKTREE_ID)
-    const dirty = makeHostCandidate(HOST_A_HOST_ID, null, WORKTREE_ID, true)
-    const waiting = (web: WorkspaceCleanupBlocker[], api: WorkspaceCleanupBlocker[]) => ({
-      ...dirty,
-      git: { ...dirty.git, blockersByRepo: { web, api } }
-    })
-    const approved = [first, waiting(['dirty-files'], [])]
-    const scanOf = (candidates: WorkspaceCleanupCandidate[]) => ({
-      scannedAt: NOW,
-      candidates,
-      errors: []
-    })
-    const store = createTestStore()
-    store.setState({ removeWorktree: vi.fn().mockResolvedValue({ ok: true }) })
-    mockApi.workspaceCleanup.scan
-      .mockResolvedValueOnce(scanOf(approved))
-      .mockResolvedValueOnce(scanOf([waiting(['dirty-files'], ['dirty-files'])]))
-    const result = await store
-      .getState()
-      .removeWorkspaceCleanupCandidates([FIRST_WORKTREE_ID, WORKTREE_ID], {
-        approvedCandidates: approved
-      })
-    expect(result.removedIds).toEqual([FIRST_WORKTREE_ID])
-    expect(result.failures.map(({ reasonCode }) => reasonCode)).toEqual([
-      'changed-since-confirmation'
-    ])
   })
 
   it('allows verified absent prunable rows through preflight and rejects reappeared checkouts on preflight', async () => {

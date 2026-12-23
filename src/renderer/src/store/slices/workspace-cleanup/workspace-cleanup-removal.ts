@@ -3,6 +3,7 @@ import type { ExecutionHostId } from '../../../../../shared/execution-host/execu
 
 import {
   type WorkspaceCleanupCandidate,
+  type WorkspaceCleanupDismissal,
   type WorkspaceCleanupUnverifiedRemovalConsent,
   shouldForceWorkspaceCleanupRemoval
 } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
@@ -22,10 +23,6 @@ import { enrichWorkspaceCleanupCandidates } from './workspace-cleanup-candidate-
 import { translate } from '@/i18n/i18n'
 import { invalidateWorkspaceCleanupScanProgress } from './workspace-cleanup-scan-progress'
 import { indexCleanupCandidateHosts } from './workspace-cleanup-host-local-context'
-import {
-  pruneWorkspaceCleanupDismissals,
-  pruneWorkspaceCleanupRecord
-} from './workspace-cleanup-removed-record-pruning'
 import { assertWorkspaceCleanupAgentStopApproved } from './workspace-cleanup-agent-evidence'
 
 export type WorkspaceCleanupFailureReasonCode =
@@ -105,20 +102,18 @@ export async function removeWorkspaceCleanupCandidates(
 
   // A scan can see an unlisted twin that the catalog alone cannot resolve at dispatch.
   const scannedHosts = new Map<string, Set<ExecutionHostId>>()
-  const preflight = (targets: readonly WorkspaceCleanupRemovalTarget[]) =>
-    preflightWorkspaceCleanupCandidates(
-      targets,
-      get,
-      (candidates, state) => {
-        indexCleanupCandidateHosts(candidates, scannedHosts)
-        return enrichWorkspaceCleanupCandidates(candidates, state, { applyDismissals: false })
-      },
-      {
-        unverifiedRemovalConsent: options?.unverifiedRemovalConsent,
-        getConsentAttemptId: options?.getConsentAttemptId
-      }
-    )
-  const preflights = await preflight(removableTargets)
+  const preflights = await preflightWorkspaceCleanupCandidates(
+    removableTargets,
+    get,
+    (candidates, state) => {
+      indexCleanupCandidateHosts(candidates, scannedHosts)
+      return enrichWorkspaceCleanupCandidates(candidates, state, { applyDismissals: false })
+    },
+    {
+      unverifiedRemovalConsent: options?.unverifiedRemovalConsent,
+      getConsentAttemptId: options?.getConsentAttemptId
+    }
+  )
   const targetsToRemove: {
     target: WorkspaceCleanupRemovalTarget
     candidate: WorkspaceCleanupCandidate
@@ -126,16 +121,16 @@ export async function removeWorkspaceCleanupCandidates(
     ignoreWorkspaceCleanupScanSurvivors?: boolean
   }[] = []
 
-  for (const checked of preflights) {
-    if (!checked.ok) {
-      failures.push(checked.failure)
+  for (const preflight of preflights) {
+    if (!preflight.ok) {
+      failures.push(preflight.failure)
       continue
     }
     targetsToRemove.push({
-      target: checked.target,
-      candidate: checked.candidate,
-      ...(checked.sameIdSurvivingHostId
-        ? { sameIdSurvivingHostId: checked.sameIdSurvivingHostId }
+      target: preflight.target,
+      candidate: preflight.candidate,
+      ...(preflight.sameIdSurvivingHostId
+        ? { sameIdSurvivingHostId: preflight.sameIdSurvivingHostId }
         : {})
     })
   }
@@ -159,24 +154,9 @@ export async function removeWorkspaceCleanupCandidates(
 
   // Why: nested workspaces can belong to different repos; parent removal must
   // not race child cleanup hooks, PTY teardown, or metadata deletion.
-  for (const [index, pending] of [...targetsToRemove]
-    .sort((a, b) => b.candidate.path.length - a.candidate.path.length)
-    .entries()) {
-    const { target, sameIdSurvivingHostId, ignoreWorkspaceCleanupScanSurvivors } = pending
-    let { candidate } = pending
-    // Force covers every repo of a workspace, and one may have gained work while earlier rows were deleted.
-    if (
-      index > 0 &&
-      candidate.git.blockersByRepo &&
-      shouldForceWorkspaceCleanupRemoval(candidate)
-    ) {
-      const [rechecked] = await preflight([target])
-      if (!rechecked.ok) {
-        failures.push(rechecked.failure)
-        continue
-      }
-      candidate = rechecked.candidate
-    }
+  for (const { target, candidate, sameIdSurvivingHostId, ignoreWorkspaceCleanupScanSurvivors } of [
+    ...targetsToRemove
+  ].sort((a, b) => b.candidate.path.length - a.candidate.path.length)) {
     const result = await get().removeWorktree(
       { id: candidate.worktreeId, executionHostId: target.executionHostId },
       shouldForceWorkspaceCleanupRemoval(candidate),
@@ -318,4 +298,26 @@ export async function removeWorkspaceCleanupCandidates(
     ...(keptReplacementFolders.length > 0 ? { keptReplacementFolders } : {}),
     ...(preservedBranches.length > 0 ? { preservedBranches } : {})
   }
+}
+
+function pruneWorkspaceCleanupDismissals(
+  dismissals: Record<string, WorkspaceCleanupDismissal>,
+  removedIds: ReadonlySet<string>
+): Record<string, WorkspaceCleanupDismissal> {
+  if (!Object.values(dismissals).some((dismissal) => removedIds.has(dismissal.worktreeId))) {
+    return dismissals
+  }
+  return Object.fromEntries(
+    Object.entries(dismissals).filter(([, dismissal]) => !removedIds.has(dismissal.worktreeId))
+  )
+}
+
+function pruneWorkspaceCleanupRecord<T>(
+  record: Record<string, T>,
+  removedIds: ReadonlySet<string>
+) {
+  if (!Object.keys(record).some((id) => removedIds.has(id))) {
+    return record
+  }
+  return Object.fromEntries(Object.entries(record).filter(([id]) => !removedIds.has(id)))
 }
