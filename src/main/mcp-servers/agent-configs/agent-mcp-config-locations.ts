@@ -35,6 +35,8 @@ export type AgentMcpConfigLocation = {
   scope: 'user' | 'project'
   /** In-memory config text read from env (e.g. `OPENCODE_CONFIG_CONTENT`) instead of disk. */
   inlineText?: string
+  /** Only valid for the immediate read following discovery. */
+  directRead?: boolean
 }
 
 export type AgentMcpConfigContext = {

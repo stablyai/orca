@@ -143,15 +143,15 @@ function serversInBlocks(
 }
 
 async function readLocationText(
-  location: AgentMcpConfigLocation,
+  { path, scope, inlineText, directRead }: AgentMcpConfigLocation,
   allowHeldRecovery = true
 ): Promise<string | null> {
-  const recoverHeld = allowHeldRecovery && location.scope === 'user'
+  const recoverHeld = allowHeldRecovery && scope === 'user'
   try {
     // Orca only publishes writable user configs, never project, managed, or read-only launch probes.
-    return location.inlineText ?? (await readAgentConfigText(location.path, { recoverHeld }))
+    return inlineText ?? (await readAgentConfigText(path, { recoverHeld, directRead }))
   } catch (error) {
-    console.warn(`[mcp-servers] Couldn't read ${location.path}:`, error)
+    console.warn(`[mcp-servers] Couldn't read ${path}:`, error)
     return null
   }
 }
@@ -160,11 +160,11 @@ const warnUnparsed = (location: AgentMcpConfigLocation): void =>
   console.warn(`[mcp-servers] ${location.path} doesn't parse; its servers aren't listed`)
 
 async function readLocation(
-  location: AgentMcpConfigLocation,
+  { directRead, ...location }: AgentMcpConfigLocation,
   skipProject?: (projectPath: string) => boolean,
   withOrcaOwned?: boolean
 ): Promise<AgentMcpConfigServer[]> {
-  const text = await readLocationText(location)
+  const text = await readLocationText({ ...location, directRead })
   if (text === null) {
     return []
   }

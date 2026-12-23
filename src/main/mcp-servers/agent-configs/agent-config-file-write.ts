@@ -83,9 +83,9 @@ const lastPublished = new Map<string, string>()
 /** The file's text (BOM kept), or null when it is definitely absent. */
 export async function readAgentConfigText(
   path: string,
-  { recoverHeld = true }: { recoverHeld?: boolean } = {}
+  { recoverHeld = true, directRead = false }: { recoverHeld?: boolean; directRead?: boolean } = {}
 ): Promise<string | null> {
-  const target = await publishedPath(path)
+  const target = directRead ? path : await publishedPath(path)
   return oneAtATime(target, async () => {
     for (let attempt = 0; ; attempt++) {
       try {
