@@ -259,7 +259,7 @@ describe('an answer whose words Lark refuses', () => {
   })
 
   it.each<[string, Parameters<typeof run>[0], string]>([
-    ['the token request', { refuses: ({ path }) => path.includes('/auth/') }, 'omt_1'],
+    ['the token request', { refuses: ({ path }) => path.includes('/auth/') }, 'oc_dm'],
     ['a new message, which holds no such filter', { refuses: () => true }, 'oc_dm'],
     [
       "a proxy's page",
@@ -269,11 +269,11 @@ describe('an answer whose words Lark refuses', () => {
   ])('keeps the answer for a retry when %s gets the 403', async (_what, options, place) => {
     owe('Wait with `sleep 70`')
     rows[0]!.conversation = { source: 'lark', externalId: `${APP}:${place}` }
-    let first = true
-    const blip = run({ ...options, refuses: (post) => first && options!.refuses!(post) })
+    // As a blip does: the thread reply and its plain second try, then nothing.
+    let left = place === 'omt_1' ? 2 : 1
+    const blip = run({ ...options, refuses: (post) => options!.refuses!(post) && left-- > 0 })
     const { posts } = blip
     await blip.drain()
-    first = false
     expect(posts.some((post) => post.body.includes('refused this answer'))).toBe(false)
     expect(rows).toHaveLength(1)
     await blip.drain()
@@ -285,10 +285,10 @@ describe('an answer whose words Lark refuses', () => {
 
   it('retries a file message that fails for another reason, without a second preview', async () => {
     owe(long)
-    let failed = false
+    let left = 2
     const { posts, drain } = run({
-      refuses: ({ body }) => body.includes('"msg_type":"file"') && !failed,
-      refusal: () => ((failed = true), new Response('<html>403</html>', { status: 503 }))
+      refuses: ({ body }) => body.includes('"msg_type":"file"') && left-- > 0,
+      refusal: () => new Response('<html>403</html>', { status: 403 })
     })
     await drain()
     expect(rows).toHaveLength(1)
