@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useBotSidebarChatFolds } from './use-bot-sidebar-chat-folds'
 import { WorktreeTitleEditingContext } from '@/components/sidebar/workspace-card/identity/WorktreeTitleInlineRename'
 import { AttachedWorktreeCards } from '@/components/sidebar/AttachedWorktreeCards'
@@ -24,11 +24,7 @@ import type { BotChatTree } from './use-bot-chat-tree'
 import { BotChatContextMenu, BotChatMoreButton, botChatHasMenu } from './BotChatRowMenu'
 import { openBotSession } from './bot-session-open'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
-import {
-  findFoldedRevealChatId,
-  toRevealHeld,
-  useBotsRevealRequest
-} from './bots-sidebar-reveal-context'
+import { findRevealChat, toRevealHeld, useBotsRevealRequest } from './bots-sidebar-reveal-context'
 import { BotSidebarOlderToggle } from './BotSidebarOlderChats'
 import {
   useBotHomeFrontTab,
@@ -80,12 +76,7 @@ export function BotSidebarChats({
   onShortcutWorkersChange?: BotWindowEntryWorkersHandler
 }): React.JSX.Element | null {
   const { chats, workspaceChats, workspaceChatsByHost: byHost } = tree
-  const [pendingHomeRename, setPendingHomeRename] = useState<number | null>(null)
-  const { foldById, reportHomeEditing } = useBotSidebarChatFolds(
-    bot,
-    chats,
-    pendingHomeRename !== null
-  )
+  const { foldById, reportHomeHold } = useBotSidebarChatFolds(bot, chats)
   const { hostId } = bot
   const view = useMemo(() => {
     return buildBotSidebarTree({
@@ -103,24 +94,22 @@ export function BotSidebarChats({
   // A reveal of a worker line under a folded chat opens that chat, once per request.
   const reveal = useBotsRevealRequest(botSidebarEntryKey(bot))
   const revealWorker = reveal?.target.hostDown ? undefined : reveal?.target.worker
-  const setBotChatFold = appStoreActions.setBotChatFold
-  const foldedHolder = findFoldedRevealChatId(view.chats, revealWorker)
+  const holder = findRevealChat(view.chats, revealWorker)
+  const renamingHomeWorker = reveal?.beginRename && holder?.chat.origin === 'home'
   useEffect(() => {
-    if (pendingHomeRename !== null && reveal?.nonce !== pendingHomeRename) {
-      setPendingHomeRename(null)
+    if (!renamingHomeWorker) {
+      return undefined
     }
-    if (!reveal || foldedHolder === undefined) {
-      return
+    reportHomeHold(true)
+    return () => reportHomeHold(false)
+  }, [renamingHomeWorker, reportHomeHold])
+  const foldedHolder =
+    !renamingHomeWorker && holder && !holder.open ? holder.chat.chatId : undefined
+  useEffect(() => {
+    if (foldedHolder) {
+      appStoreActions.setBotChatFold(bot.hostId, bot.id, foldedHolder, 'open')
     }
-    if (
-      reveal.beginRename &&
-      view.chats.some(({ chat }) => chat.origin === 'home' && chat.chatId === foldedHolder)
-    ) {
-      setPendingHomeRename(reveal.nonce)
-    } else if (foldedHolder) {
-      setBotChatFold(bot.hostId, bot.id, foldedHolder, 'open')
-    }
-  }, [reveal, foldedHolder, pendingHomeRename, view.chats, setBotChatFold, bot.hostId, bot.id])
+  }, [foldedHolder, bot.hostId, bot.id])
   const { held, ref: holdRef, handlers: holdHandlers } = useListHold()
   const front = useBotHomeFrontTab(bot.folderWorkspaceId)
   // The older chat whose row (or portaled menu, through React's tree) holds focus, so Hide can take
@@ -216,7 +205,7 @@ export function BotSidebarChats({
       // The list's one front-tab read marks the current row, so no row subscribes to the tabs itself.
       active={front?.entityId === chatView.chat.chatId}
       onOlderFocus={setOlderFocused}
-      onWorkerEditingChange={chatView.chat.origin === 'home' ? reportHomeEditing : null}
+      onWorkerEditingChange={chatView.chat.origin === 'home' ? reportHomeHold : null}
       workerLines={workerLines}
       lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
       onStep={(next) => onStep(chatView.chat.chatId, next)}

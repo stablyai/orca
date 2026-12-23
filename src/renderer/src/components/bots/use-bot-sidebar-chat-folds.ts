@@ -5,11 +5,7 @@ import type { Bot } from '../../../../shared/bot-types'
 import { botChatFoldKey, type BotChatTreeChat } from '../../../../shared/bots/bot-chat-tree'
 import { botSidebarListedChats } from '../../../../shared/bots/bot-sidebar-chat-groups'
 
-export function useBotSidebarChatFolds(
-  bot: Bot,
-  chats: readonly BotChatTreeChat[],
-  pendingHomeRename: boolean
-) {
+export function useBotSidebarChatFolds(bot: Bot, chats: readonly BotChatTreeChat[]) {
   // Only this bot's chats' folds, so a fold anywhere else re-renders nothing here.
   // Only the chats it lists, keyed once per chat list, not on every store write the selector runs for.
   const listed = useMemo(() => botSidebarListedChats(chats), [chats])
@@ -30,20 +26,20 @@ export function useBotSidebarChatFolds(
     )
   )
   // The reveal ends as the editor takes over. Neither should overwrite a saved Home fold.
-  const [homeEditors, setHomeEditors] = useState(0)
-  const editingHome = pendingHomeRename || homeEditors > 0
-  const reportHomeEditing = useCallback((editing: boolean) => {
-    setHomeEditors((count) => count + (editing ? 1 : -1))
+  const [homeHolds, setHomeHolds] = useState(0)
+  const holdHomeOpen = homeHolds > 0
+  const reportHomeHold = useCallback((held: boolean) => {
+    setHomeHolds((count) => count + (held ? 1 : -1))
   }, [])
   const foldById = useMemo(
     () =>
       new Map(
         listed.map((chat, index) => [
           chat.chatId,
-          editingHome && chat.origin === 'home' ? ('open' as const) : folds[index]
+          holdHomeOpen && chat.origin === 'home' ? ('open' as const) : folds[index]
         ])
       ),
-    [listed, folds, editingHome]
+    [listed, folds, holdHomeOpen]
   )
-  return { foldById, reportHomeEditing }
+  return { foldById, reportHomeHold }
 }
