@@ -25,6 +25,22 @@ describe('diffFromToolCall', () => {
     ])
   })
 
+  // Why: Codex sends whole-file bodies raw, so a Markdown bullet is content, not a deletion marker.
+  it('keeps bullets in an added file literal instead of reading them as deletions', () => {
+    const lines = diffFromToolCall('apply_patch', {
+      changes: [
+        { path: 'README.md', kind: { type: 'update' }, diff: '@@ -1 +1 @@\n-Setup\n+Quick start' },
+        { path: 'TODO.md', kind: { type: 'add' }, diff: '- Build\n- Test\n' }
+      ]
+    })
+    expect(lines?.slice(5)).toEqual([
+      { kind: 'meta', text: '--- TODO.md' },
+      { kind: 'meta', text: '+++ TODO.md' },
+      { kind: 'context', text: '- Build' },
+      { kind: 'context', text: '- Test' }
+    ])
+  })
+
   it('shows the header of an added file with raw content after an update as a header', () => {
     const lines = diffFromToolCall('apply_patch', {
       changes: [

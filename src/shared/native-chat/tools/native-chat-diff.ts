@@ -118,25 +118,31 @@ type PatchText = {
   text: string
   /** Line indices of the ---/+++ headers written for each change, known to be headers rather than content. */
   headerLineIndices: ReadonlySet<number>
+  rawLineIndices: ReadonlySet<number>
 }
 
-const NO_HEADER_LINES: ReadonlySet<number> = new Set()
+const NO_LINE_INDICES: ReadonlySet<number> = new Set()
 
 function patchTextFromToolInput(
   value: Record<string, unknown>,
   maxLines: number
 ): PatchText | null {
   if (typeof value.patch === 'string') {
-    return { text: value.patch, headerLineIndices: NO_HEADER_LINES }
+    return {
+      text: value.patch,
+      headerLineIndices: NO_LINE_INDICES,
+      rawLineIndices: NO_LINE_INDICES
+    }
   }
   if (typeof value.diff === 'string') {
-    return { text: value.diff, headerLineIndices: NO_HEADER_LINES }
+    return { text: value.diff, headerLineIndices: NO_LINE_INDICES, rawLineIndices: NO_LINE_INDICES }
   }
   if (!Array.isArray(value.changes)) {
     return null
   }
   const sections: string[] = []
   const headerLineIndices = new Set<number>()
+  const rawLineIndices = new Set<number>()
   let length = 0
   let sectionStartLine = 0
   for (const entry of value.changes) {
@@ -161,15 +167,29 @@ function patchTextFromToolInput(
     }
     length += section.length + (sections.length > 0 ? 1 : 0)
     sections.push(section)
+    const isRawBody = kind?.type === 'add' || kind?.type === 'delete'
+    const overCharLimit = length > MAX_DIFF_CHARS
+    if (showsHeader && (!overCharLimit || isRawBody)) {
+      const bodyStartLine = sectionStartLine + 2
+      const visibleBody = overCharLimit
+        ? sliceAtCodeUnitLimit(change.diff, MAX_DIFF_CHARS - (length - change.diff.length))
+        : change.diff
+      sectionStartLine = bodyStartLine + countLinesLikeSplit(visibleBody)
+      if (isRawBody) {
+        const end = Math.min(sectionStartLine, maxLines)
+        for (let index = bodyStartLine; index < end; index += 1) {
+          rawLineIndices.add(index)
+        }
+      }
+    }
     // Keep the extra character that tells toLines the diff was truncated.
-    if (length > MAX_DIFF_CHARS) {
+    if (overCharLimit) {
       break
     }
-    if (showsHeader) {
-      sectionStartLine += 2 + countLinesLikeSplit(change.diff)
-    }
   }
-  return sections.length > 0 ? { text: sections.join('\n'), headerLineIndices } : null
+  return sections.length > 0
+    ? { text: sections.join('\n'), headerLineIndices, rawLineIndices }
+    : null
 }
 
 export function diffFromToolCall(
@@ -182,7 +202,12 @@ export function diffFromToolCall(
   }
   const patchText = patchTextFromToolInput(input, maxLines)
   if (patchText !== null) {
-    return diffFromText(patchText.text, maxLines, patchText.headerLineIndices)
+    return diffFromText(
+      patchText.text,
+      maxLines,
+      patchText.headerLineIndices,
+      patchText.rawLineIndices
+    )
   }
   const changed: NativeChatDiffLine[] = []
   let truncated = false
@@ -228,7 +253,8 @@ export function diffFromToolCall(
 export function diffFromText(
   text: string,
   maxLines = DEFAULT_MAX_DIFF_LINES,
-  headerLineIndices: ReadonlySet<number> = NO_HEADER_LINES
+  headerLineIndices: ReadonlySet<number> = NO_LINE_INDICES,
+  rawLineIndices: ReadonlySet<number> = NO_LINE_INDICES
 ): NativeChatDiffLine[] | null {
   if (text.length === 0) {
     return null
@@ -238,27 +264,28 @@ export function diffFromText(
   let added = 0
   let removed = 0
   const lines = bounded.lines.map((line, index): NativeChatDiffLine => {
-    if (
-      metaIndices.has(index) ||
-      line.startsWith('@@') ||
-      line.startsWith('diff ') ||
-      line.startsWith('index ')
-    ) {
-      return { kind: 'meta', text: line }
-    }
-    if (line.startsWith('+')) {
-      added += 1
-      return { kind: 'add', text: line.slice(1) }
-    }
-    if (line.startsWith('-')) {
-      removed += 1
-      return { kind: 'del', text: line.slice(1) }
-    }
-    return { kind: 'context', text: line }
+    const row = classifyDiffLine(line, metaIndices.has(index))
+    added += row.kind === 'add' ? 1 : 0
+    removed += row.kind === 'del' ? 1 : 0
+    // Why: whole-file add/delete bodies are raw content, so `- Build` stays a bullet; availability is unchanged.
+    return rawLineIndices.has(index) ? { kind: 'context', text: line } : row
   })
   // Structured diffs can contain one change; otherwise require two markers to avoid coloring ordinary dash-led prose.
   if (added + removed < (isStructuredDiff ? 1 : 2)) {
     return null
   }
   return bounded.truncated ? [...lines.slice(0, maxLines - 1), DIFF_TRUNCATED_LINE] : lines
+}
+
+function classifyDiffLine(line: string, isMeta: boolean): NativeChatDiffLine {
+  if (isMeta || line.startsWith('@@') || line.startsWith('diff ') || line.startsWith('index ')) {
+    return { kind: 'meta', text: line }
+  }
+  if (line.startsWith('+')) {
+    return { kind: 'add', text: line.slice(1) }
+  }
+  if (line.startsWith('-')) {
+    return { kind: 'del', text: line.slice(1) }
+  }
+  return { kind: 'context', text: line }
 }
