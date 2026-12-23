@@ -16,7 +16,13 @@ import {
   type AgentStartupShell
 } from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { withClaudeResumeFolderEnv } from '../../../shared/agent-launch/startup/claude-resume-folder'
+import {
+  buildConfiguredProxyEnv,
+  type NetworkProxySettings
+} from '../../../shared/network/network-proxy'
+import { MCP_TOKEN_ENV } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { overlayEnvironmentVariables } from '../../../shared/shell/launch/environment-overlay'
+import { type SessionMcpTools, withSessionMcpToolsEnv } from '../session-mcp-tools'
 import { cmdShimmedCommand } from '../../bots/bot-tools-claude'
 import {
   CLAUDE_CACHED_FLAG_CHECK_BUDGET_MS,
@@ -194,7 +200,8 @@ export const NOT_PLAIN = 'its launch command isn’t a plain call of the CLI'
 /** The env the CLI will run with: process env overlaid by launch env, with `envToDelete` removed,
  *  then the resume folder its command gives `claude`. */
 export function effectiveLaunchEnv(
-  launch: Pick<TerminalMcpLaunch, 'env' | 'envToDelete' | 'command' | 'shell'>
+  launch: Pick<TerminalMcpLaunch, 'env' | 'envToDelete' | 'command' | 'shell'>,
+  platform: NodeJS.Platform = process.platform
 ): Record<string, string> {
   const base: Record<string, string> = {}
   for (const [key, value] of Object.entries(process.env)) {
@@ -202,22 +209,63 @@ export function effectiveLaunchEnv(
       base[key] = value
     }
   }
-  const merged = overlayEnvironmentVariables(base, launch.env, process.platform)
-  if (launch.envToDelete?.length) {
-    if (process.platform === 'win32') {
-      const deleted = new Set(launch.envToDelete.map((key) => key.toUpperCase()))
-      for (const key of Object.keys(merged)) {
+  const deletions = launch.envToDelete
+  if (deletions?.length) {
+    if (platform === 'win32') {
+      const deleted = new Set(deletions.map((key) => key.toUpperCase()))
+      for (const key of Object.keys(base)) {
         if (deleted.has(key.toUpperCase())) {
-          delete merged[key]
+          delete base[key]
         }
       }
     } else {
-      for (const key of launch.envToDelete) {
-        delete merged[key]
+      for (const key of deletions) {
+        delete base[key]
       }
     }
   }
+  // Keep explicit launch vars when `envToDelete` only names an opposite-case inherited alias.
+  const explicit = deletions?.length
+    ? Object.fromEntries(Object.entries(launch.env).filter(([key]) => !deletions.includes(key)))
+    : launch.env
+  const merged = overlayEnvironmentVariables(base, explicit, platform)
   return withClaudeResumeFolderEnv(merged, launch.command, launch.shell)
+}
+
+/** Loopback bypass (both spellings, preserving explicit or configured global bypass rules) plus optional relay token. */
+export function terminalMcpRelayEnv(
+  env: Readonly<Record<string, string>>,
+  envToDelete: readonly string[],
+  tools: SessionMcpTools,
+  tokenInEnv: boolean,
+  networkProxySettings?: NetworkProxySettings
+): Record<string, string> {
+  if (!tools.relayed) {
+    return {}
+  }
+  const explicitNoProxy = Object.entries(env).filter(
+    ([key, value]) =>
+      value !== undefined && key.toUpperCase() === 'NO_PROXY' && !envToDelete.includes(key)
+  )
+  const configuredNoProxy = buildConfiguredProxyEnv(networkProxySettings).NO_PROXY
+  const given = (key: 'NO_PROXY' | 'no_proxy'): Record<string, string> => {
+    const value = envToDelete.includes(key) ? undefined : process.env[key]
+    return value === undefined ? {} : { [key]: value }
+  }
+  // Seed global bypass rules before local-PTY buildPtyHostEnv runs so both global and loopback rules survive.
+  const seed =
+    explicitNoProxy.length > 0
+      ? { NO_PROXY: explicitNoProxy.map(([, value]) => value).join(',') }
+      : configuredNoProxy !== undefined
+        ? { NO_PROXY: configuredNoProxy }
+        : { ...given('NO_PROXY'), ...given('no_proxy') }
+  const merged = withSessionMcpToolsEnv(seed, tools)
+  const token = tools.env[MCP_TOKEN_ENV]
+  return {
+    NO_PROXY: merged.NO_PROXY!,
+    no_proxy: merged.no_proxy!,
+    ...(tokenInEnv && token ? { [MCP_TOKEN_ENV]: token } : {})
+  }
 }
 
 /** A skip unless the CLI meets `requirement`; agent-wide only when it's proven too old. */

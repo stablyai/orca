@@ -1,4 +1,5 @@
 // The spawn assembly's MCP step, for both spawn lanes (window and runtime).
+import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentStartupShell } from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV } from '../../../shared/agent-launch/startup/setup-agent-sequencing'
@@ -19,6 +20,7 @@ export async function withSpawnTerminalMcpServers(
     codexRuntime: 'host' | 'wsl' | undefined
     expectedWslDistro: string | null
     selectedCodexHomePath: string | null
+    getSettings?: () => NetworkProxySettings | undefined
   },
   launch: {
     launchAgent: TuiAgent | undefined
@@ -40,19 +42,9 @@ export async function withSpawnTerminalMcpServers(
     connectionId: launch.connectionId,
     isFreshLaunch: !spawn.preAdoptedStablePane && spawn.launchCommand !== undefined,
     ...(spawn.codexRuntime === 'wsl' ? { wsl: { distro: spawn.expectedWslDistro } } : {}),
-    codexHome: spawn.selectedCodexHomePath
+    codexHome: spawn.selectedCodexHomePath,
+    networkProxySettings: spawn.getSettings?.()
   })
-  // Drop opposite-case NO_PROXY deletions once the MCP relay explicitly sets both spellings for loopback bypass.
-  for (const key of ['NO_PROXY', 'no_proxy'] as const) {
-    if (!Object.hasOwn(launch.env, key)) {
-      continue
-    }
-    for (let index = spawn.envToDelete.length - 1; index >= 0; index -= 1) {
-      if (spawn.envToDelete[index] === key) {
-        spawn.envToDelete.splice(index, 1)
-      }
-    }
-  }
   if (sequenced === undefined) {
     return result
   }

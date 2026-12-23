@@ -12,6 +12,7 @@ import {
 } from '../../../shared/agent-accounts/claude/claude-profile-routing'
 import { MCP_TOKEN_ENV } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { mcpServerWorkspaceKeyOf } from '../../../shared/mcp-servers/mcp-servers'
+import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
 import { addWslEnvKeys } from '../../../shared/shell/wsl/wsl-env'
 import { botToolRelay, type BotToolRelay } from '../../bots/tool-relay/bot-tool-relay'
 import {
@@ -25,7 +26,7 @@ import type { McpHostListRead } from '../mcp-host-list-launch'
 import { mcpHostListFolder } from '../mcp-host-list-folder'
 import { agentOwnMcpConfig } from '../agent-own-mcp-server-names'
 import { codexArgsMcpServerNames } from '../../codex/structured/launch/codex-structured-launch-args'
-import { SessionMcpTools, withSessionMcpToolsEnv } from '../session-mcp-tools'
+import { SessionMcpTools } from '../session-mcp-tools'
 import { noteTerminalMcpDelivery } from '../mcp-agent-problems'
 import {
   terminalMcpAdapterFor,
@@ -33,7 +34,11 @@ import {
   type TerminalMcpAdapter,
   type TerminalMcpDelivery
 } from './terminal-mcp-adapters'
-import { effectiveLaunchEnv, resolveAgentCommandCwd } from './terminal-mcp-delivery'
+import {
+  effectiveLaunchEnv,
+  resolveAgentCommandCwd,
+  terminalMcpRelayEnv
+} from './terminal-mcp-delivery'
 
 /** What a pane got, so a later change to the list can tell whether it still matches. */
 export type TerminalMcpPaneLaunch = {
@@ -67,6 +72,7 @@ export type TerminalMcpLaunchInput = {
   /** Set for a launch in a WSL distro. */
   wsl?: { distro: string | null }
   codexHome: string | null
+  networkProxySettings?: NetworkProxySettings
 }
 
 type Deps = {
@@ -289,7 +295,13 @@ export async function withTerminalMcpServers(
     return { command: input.command, pane: pane(null) }
   }
   const added = {
-    ...relayEnv(input.env, input.envToDelete, tools, delivery.tokenInEnv),
+    ...terminalMcpRelayEnv(
+      input.env,
+      input.envToDelete,
+      tools,
+      delivery.tokenInEnv,
+      input.networkProxySettings
+    ),
     ...delivery.env
   }
   Object.assign(input.env, added)
@@ -310,31 +322,5 @@ export async function withTerminalMcpServers(
   return {
     command: delivery.command ?? input.command,
     pane: pane(terminalMcpFingerprint(offered, skipped), delivery.launchFile, skipped)
-  }
-}
-
-/**
- * What the relay needs in the CLI's env: loopback past any proxy (both spellings, the user's own
- * entries kept), and the token for a CLI that reads it from `ORCA_MCP_TOKEN`.
- */
-function relayEnv(
-  env: Readonly<Record<string, string>>,
-  envToDelete: readonly string[],
-  tools: SessionMcpTools,
-  tokenInEnv: boolean
-): Record<string, string> {
-  if (!tools.relayed) {
-    return {}
-  }
-  const given = (key: 'NO_PROXY' | 'no_proxy'): Record<string, string> => {
-    const value = env[key] ?? (envToDelete.includes(key) ? undefined : process.env[key])
-    return value === undefined ? {} : { [key]: value }
-  }
-  const merged = withSessionMcpToolsEnv({ ...given('NO_PROXY'), ...given('no_proxy') }, tools)
-  const token = tools.env[MCP_TOKEN_ENV]
-  return {
-    NO_PROXY: merged.NO_PROXY!,
-    no_proxy: merged.no_proxy!,
-    ...(tokenInEnv && token ? { [MCP_TOKEN_ENV]: token } : {})
   }
 }
