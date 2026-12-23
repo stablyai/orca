@@ -30,6 +30,8 @@ const roots: string[] = []
 
 beforeEach(() => {
   vi.stubEnv('CLAUDE_CONFIG_DIR', '')
+  vi.stubEnv('PI_CODING_AGENT_DIR', '')
+  vi.stubEnv('ORCA_PI_SOURCE_AGENT_DIR', '')
 })
 
 afterEach(async () => {
@@ -321,6 +323,25 @@ describe('deleteSkills', () => {
     expect(result.skills[0]).toMatchObject({ status: 'skipped', blocked: 'plugin' })
     expect(await exists(link)).toBe(true)
   })
+
+  it.skipIf(process.platform === 'win32')(
+    'keeps a shared skill whose SKILL.md a Pi package links to',
+    async () => {
+      const { home, stateDirectory, file } = await fixture()
+      const packageRoot = join(home, 'pi-package')
+      await mkdir(join(packageRoot, 'skills', 'linked'), { recursive: true })
+      await symlink(file, join(packageRoot, 'skills', 'linked', 'SKILL.md'))
+      await mkdir(join(home, '.pi', 'agent'), { recursive: true })
+      await writeFile(
+        join(home, '.pi', 'agent', 'settings.json'),
+        JSON.stringify({ packages: [packageRoot] })
+      )
+
+      const result = await run(home, stateDirectory, await request(file))
+      expect(result.skills[0]).toMatchObject({ status: 'skipped', blocked: 'plugin' })
+      expect(await exists(file)).toBe(true)
+    }
+  )
 
   it('skips a blocked skill without touching disk', async () => {
     const { home, stateDirectory, file } = await fixture()

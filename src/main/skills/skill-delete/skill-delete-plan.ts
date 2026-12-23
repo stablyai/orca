@@ -9,6 +9,7 @@ import type {
 } from '../../../shared/skills/deletion/skill-delete-contract'
 import {
   normalizedSkillPath,
+  skillPathInside,
   type SkillPathSemantics
 } from '../../../shared/skills/paths/skill-path-containment'
 import {
@@ -25,10 +26,11 @@ import {
   type SkillDeleteGuardContext
 } from './skill-delete-placement-guards'
 import { buildSkillDeleteRootSet } from './skill-delete-roots'
+import type { SkillScanRoot } from '../discovery/skill-discovery-sources'
+import { SKILL_FILE_NAME } from '../discovery/skill-root-file-walk'
 import type { ResolvedSkillDiscoveryTarget } from '../discovery/skill-discovery-target'
 import type { SkillInstallFilesystem } from '../filesystem/skill-install-filesystem'
 import type { SkillProviderRootOverrides } from '../providers/skill-provider-destinations'
-import type { SkillScanRoot } from '../discovery/skill-discovery-sources'
 
 type IndexedSkillPlacement = { candidate: SkillPlacementCandidate; ordinal: number }
 
@@ -79,12 +81,15 @@ export type ResolvedSkillDeletePlan = {
 export async function buildSkillDeletePlan(
   input: SkillDeletePlanInput
 ): Promise<ResolvedSkillDeletePlan> {
-  const { roots, semantics, toFilesystemPath } = await buildSkillDeleteRootSet({
-    target: input.target,
-    repos: input.repos,
-    ...(input.providerRootOverrides ? { providerRootOverrides: input.providerRootOverrides } : {}),
-    ...(input.homeDir ? { homeDir: input.homeDir } : {})
-  })
+  const { roots, semantics, toFilesystemPath, unverifiedPackageRoots, packageProtectionFailed } =
+    await buildSkillDeleteRootSet({
+      target: input.target,
+      repos: input.repos,
+      ...(input.providerRootOverrides
+        ? { providerRootOverrides: input.providerRootOverrides }
+        : {}),
+      ...(input.homeDir ? { homeDir: input.homeDir } : {})
+    })
   const rootPaths = roots.map((root) => root.path)
   // Authorize all discovery roots before inspection; WSL install-provider roots are narrower. This independent containment check does not replace the shared path guard.
   input.filesystem.authorizeRoots?.(rootPaths.map(toFilesystemPath))
@@ -96,6 +101,25 @@ export async function buildSkillDeletePlan(
     semantics,
     roots: await resolvedRoots(roots, input.filesystem, toFilesystemPath)
   }
+  // Keep literal and realpath spellings: a symlinked package root must still contain canonical skill paths.
+  const unverifiedRoots = unverifiedPackageRoots?.length
+    ? [
+        ...unverifiedPackageRoots,
+        ...(
+          await resolvedRoots(
+            unverifiedPackageRoots.map((path) => ({ path })),
+            input.filesystem,
+            toFilesystemPath
+          )
+        ).map((root) => root.path)
+      ]
+    : []
+  const packageSkillFiles = await resolvedPackageSkillFiles(
+    roots,
+    input.filesystem,
+    semantics,
+    toFilesystemPath
+  )
   const requested = input.request.skills
   // Inspect only owned paths; asking the guest about outside paths would throw before returning unowned.
   const inspectable = requested.filter(
@@ -141,6 +165,14 @@ export async function buildSkillDeletePlan(
     if (!isSkillDeleteFresh(skill.updatedAt, inspection.mtimeMs)) {
       return blockedEntry(skill, canonicalPath, 'stale')
     }
+    // Fail closed: an unreadable Pi package config must not turn a package skill into a deletable one.
+    if (
+      packageProtectionFailed ||
+      packageSkillFiles.has(normalizedSkillPath(canonicalPath, semantics)) ||
+      unverifiedRoots.some((root) => skillPathInside(root, canonicalPath, semantics))
+    ) {
+      return blockedEntry(skill, canonicalPath, 'plugin')
+    }
     const blocked = blockedCanonicalReason(api.dirname(canonicalPath), canonicalContext)
     if (blocked) {
       return blockedEntry(skill, canonicalPath, blocked)
@@ -177,11 +209,31 @@ export async function buildSkillDeletePlan(
   }
 }
 
-async function resolvedRoots(
+/** A package's SKILL.md may itself link to a shared skill, which its folder's realpath does not reveal. */
+async function resolvedPackageSkillFiles(
   roots: readonly SkillScanRoot[],
   filesystem: SkillInstallFilesystem,
+  semantics: SkillPathSemantics,
   toFilesystemPath: (path: string) => string
-): Promise<SkillScanRoot[]> {
+): Promise<Set<string>> {
+  const { inspectPaths } = requireEnumerableFilesystem(filesystem)
+  const api = semantics.sep === '\\' ? pathWin32 : pathPosix
+  const paths = roots
+    .filter((root) => root.sourceKind === 'plugin')
+    .map((root) => toFilesystemPath(api.join(root.path, SKILL_FILE_NAME)))
+  const inspections = paths.length ? await inspectPaths(paths) : new Map()
+  return new Set(
+    [...inspections.values()].flatMap(({ realpath }) =>
+      realpath ? [normalizedSkillPath(realpath, semantics)] : []
+    )
+  )
+}
+
+async function resolvedRoots<T extends { path: string }>(
+  roots: readonly T[],
+  filesystem: SkillInstallFilesystem,
+  toFilesystemPath: (path: string) => string
+): Promise<T[]> {
   const inspections = await filesystem
     .inspectPaths?.(roots.map((root) => toFilesystemPath(root.path)))
     .catch(() => null)

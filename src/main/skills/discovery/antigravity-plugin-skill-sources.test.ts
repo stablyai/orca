@@ -13,6 +13,8 @@ let directory: string
 
 beforeEach(async () => {
   directory = await mkdtemp(join(tmpdir(), 'orca-antigravity-plugins-'))
+  vi.stubEnv('PI_CODING_AGENT_DIR', '')
+  vi.stubEnv('ORCA_PI_SOURCE_AGENT_DIR', '')
   vi.stubEnv('CLAUDE_CONFIG_DIR', '')
 })
 

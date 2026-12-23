@@ -97,7 +97,7 @@ export function stoppedRootReader(
 }
 
 /** Whether reading `path` would start a stopped (or unverifiable) WSL distro. */
-async function isOnStoppedWslDistro(path: string): Promise<boolean> {
+export async function isOnStoppedWslDistro(path: string): Promise<boolean> {
   return wslDistroForPath(path) !== null && (await blockedWslDistroForPath(path)) !== null
 }
 
