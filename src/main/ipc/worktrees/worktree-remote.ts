@@ -1,5 +1,6 @@
 import { readableWslDistroHoldText } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { canCheckoutExistingLocalBranch } from '../../runtime/workspaces/creation/runtime-worktree-create-git'
+import { resolveTaskFolderForCheckout } from '../../runtime/workspaces/task-folder/task-folder-initial-commits'
 import { assertTaskFolderGitMembersShareRootFilesystem } from '../../runtime/workspaces/task-folder/task-folder-wsl-member-placement'
 /* eslint-disable max-lines */
 
@@ -1243,11 +1244,17 @@ async function performLocalWorktreeCreate(
             base,
             ...localWorktreeGitOptionArgs
           )
+        const originFetch = runtime
+          .fetchRemoteWithCache(repo.path, 'origin', ...localWorktreeGitOptionArgs)
+          .then(() => undefined)
+          .catch(() => undefined)
+        legacyFetchPromise = originFetch
         remoteTrackingBase = await resolveRemoteOnlyBase(
           repo.path,
           baseBranch,
           localGitExecOptions,
-          refreshBase
+          refreshBase,
+          () => originFetch
         )
         if (remoteTrackingBase) {
           baseBranch = remoteTrackingBase.base
@@ -1256,12 +1263,6 @@ async function performLocalWorktreeCreate(
             hadLocalBaseRef: true,
             promise: refreshBase(remoteTrackingBase)
           }
-        } else {
-          // Local bases retain best-effort origin refresh; verified review SHAs already have their objects.
-          legacyFetchPromise = runtime
-            .fetchRemoteWithCache(repo.path, 'origin', ...localWorktreeGitOptionArgs)
-            .then(() => undefined)
-            .catch(() => undefined)
         }
       }
     }
@@ -1746,8 +1747,7 @@ async function performLocalWorktreeCreate(
       await legacyFetchPromise
     })
   }
-  const materializationPlan = resolveProjectPrimaryMembersForWorktree(store, repo, args)
-  const multiMemberPlan = materializationPlan?.companions.length ? materializationPlan : null
+  const multiMemberPlan = await resolveTaskFolderForCheckout(store, repo, args)
   const taskFolderRootPath = multiMemberPlan ? worktreePath : undefined
   if (multiMemberPlan && taskFolderRootPath) {
     worktreePath = joinPath(taskFolderRootPath, multiMemberPlan.anchor.segment)
@@ -2181,7 +2181,7 @@ async function performLocalWorktreeCreate(
         setup = await createSetupRunnerScript(
           repo,
           worktreePath,
-          setupScript,
+          anchorSetupScript ? { script: setupScript, anchor: anchorSetupScript } : setupScript,
           localWorktreeGitOptionArgs[0],
           await resolveSetupRunnerShellAsync(settings),
           createdYamlHooks?.setupAgentStartupPolicy
