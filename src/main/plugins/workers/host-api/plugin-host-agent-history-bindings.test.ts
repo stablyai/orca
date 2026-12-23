@@ -6,7 +6,7 @@ import { pluginAgentHistory, pluginHistoryListIdentity } from './plugin-agent-hi
 import { executePluginHostCall } from './plugin-host-methods'
 import { bindPluginHostServices } from './plugin-host-service-bindings'
 
-it('keeps Pi transcript paths out of plugin IDs and generated titles', async () => {
+it('preserves literal Pi header IDs without exposing paths in IDs or generated titles', async () => {
   const row = {
     ...aiVaultSessionAt('/project'),
     agent: 'pi',
@@ -17,6 +17,7 @@ it('keeps Pi transcript paths out of plugin IDs and generated titles', async () 
   const read = async () => ({
     sessions: [
       row,
+      { ...row, filePath: '/sessions/pi.jsonl', sessionId: 'pi%42', title: 'Example' },
       { ...row, filePath: '/sessions/pi.jsonl' },
       { ...row, sessionId: '../relative.jsonl' }
     ]
@@ -27,6 +28,7 @@ it('keeps Pi transcript paths out of plugin IDs and generated titles', async () 
       sessionId: '4233556310c5bb1ec7832659366717575efe4b0e6c0db2ab4ae2959402c5ce00',
       title: 'Pi 42335563'
     },
+    { sessionId: 'pi%42', title: 'Example' },
     null,
     null
   ])
