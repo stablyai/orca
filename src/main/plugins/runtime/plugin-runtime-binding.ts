@@ -35,7 +35,7 @@ type PluginEvents = {
 
 type RuntimeDelegateSource = Omit<
   PluginRuntimeDelegate,
-  'listAgentStatuses' | 'listAgentTaskTitles' | 'callRuntime'
+  'listAgentStatuses' | 'listAgentTaskTitles' | 'callRuntime' | 'historyDeletionCheck'
 > & {
   listAgentTasksByPaneKey(): Readonly<Record<string, PluginAgentTask>>
 }
@@ -88,6 +88,14 @@ export function pluginRuntimeDelegate(
     listTerminals: (...args) => runtime.listTerminals(...args),
     sendTerminal: (...args) => runtime.sendTerminal(...args),
     dispatchPluginNotification: (input) => runtime.dispatchPluginNotification(input),
+    async historyDeletionCheck() {
+      // Startup opens existing journals. A plugin read must not create one or start a chat host.
+      const { peekOpenedAgentSessionRecordStore } =
+        await import('../../runtime/agent-session/records/agent-session-record-store-slot')
+      const { historyRowOfDeletedChat } =
+        await import('../../ai-vault/structured-sessions/history-row-ownership-lookup')
+      return historyRowOfDeletedChat(peekOpenedAgentSessionRecordStore()?.deletedChats)
+    },
     listAgentStatuses: agentStatuses,
     listAgentTaskTitles: pluginAgentTaskTitles(() => runtime.listAgentTasksByPaneKey())
   }

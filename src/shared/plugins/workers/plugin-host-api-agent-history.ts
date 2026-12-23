@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { LOCAL_EXECUTION_HOST_ID } from '../../execution-host/execution-host'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { pluginAgentSessionIdSchema } from './plugin-host-api-panel-methods'
 import {
@@ -59,6 +60,14 @@ const agentListSessionsResult = lazyZodSchema(() =>
   })
 )
 
+const localHistoryReference = lazyZodSchema(() =>
+  z.strictObject({
+    hostId: z.literal(LOCAL_EXECUTION_HOST_ID),
+    agent: z.string().min(1).max(128),
+    sessionId: pluginAgentSessionIdSchema
+  })
+)
+
 export const PLUGIN_AGENT_HISTORY_API = {
   'agent.listSessions': spec({
     summary:
@@ -70,5 +79,22 @@ export const PLUGIN_AGENT_HISTORY_API = {
     surfaces: WORKER_ONLY,
     params: agentListSessionsParams,
     result: agentListSessionsResult
+  }),
+  'agent.checkSessionDeletions': spec({
+    summary:
+      'Checks 1–200 local keys from `agent.listSessions` against native chat deletions. Returns only matching keys in input order. Like Session History, this matches by agent and provider session ID and cannot distinguish copies across accounts or WSL distributions. Use it to clean up bookmarks only. Keep unmatched keys and retry later on `unavailable`. Closing tabs and deleting transcript files do not count.',
+    since: 11,
+    scope: 'any-workspace',
+    capability: 'history:read',
+    mutation: false,
+    surfaces: WORKER_ONLY,
+    params: lazyZodSchema(() =>
+      z.strictObject({
+        sessions: z.array(localHistoryReference).min(1).max(PLUGIN_AGENT_SESSION_LIST_LIMIT)
+      })
+    ),
+    result: lazyZodSchema(() =>
+      z.object({ deleted: z.array(localHistoryReference).max(PLUGIN_AGENT_SESSION_LIST_LIMIT) })
+    )
   })
 }

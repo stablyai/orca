@@ -155,11 +155,9 @@ function journalConversationOwnership(
 }
 
 /** Whether a deleted chat held the row's conversation: Orca never lists or resumes it again. */
-export function historyRowOfDeletedChat():
-  | ((row: { agent: string; sessionId: string }) => boolean)
-  | null {
-  // Absent on a store opened before any delete could be read.
-  const deleted = getStructuredAgentSessionHost()?.deps.store.deletedChats
+export function historyRowOfDeletedChat(
+  deleted = getStructuredAgentSessionHost()?.deps.store.deletedChats
+): ((row: { agent: string; sessionId: string }) => boolean) | null {
   if (!deleted) {
     return null
   }

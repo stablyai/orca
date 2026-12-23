@@ -107,6 +107,17 @@ function publicSession(
 }
 
 export const PLUGIN_AGENT_HISTORY_HANDLERS = {
+  'agent.checkSessionDeletions': bind(
+    PLUGIN_HOST_API['agent.checkSessionDeletions'],
+    async ({ sessions }, { services, scope }) => {
+      const deleted = await services.historyDeletionCheck?.().catch(() => null)
+      scope.assertActive()
+      if (!deleted) {
+        throw new PluginHostCallError('unavailable', 'Chat deletion records are unavailable')
+      }
+      return { deleted: sessions.filter(deleted) }
+    }
+  ),
   'agent.listSessions': bind(PLUGIN_HOST_API['agent.listSessions'], async (params, ctx) => {
     const call = rpc(ctx.services)
     const limit = params?.limit ?? PLUGIN_AGENT_SESSION_LIST_DEFAULT
