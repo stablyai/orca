@@ -3,10 +3,7 @@ import { ChevronDown, Server } from 'lucide-react'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { openBotWorkspace, updateBot } from '@/lib/bot-catalog'
-import {
-  focusWindowByKey,
-  routeWorkspaceSelectionToOwner
-} from '@/lib/workspace/ownership/window-ownership-client'
+import { routeWorkspaceSelectionToOwner } from '@/lib/workspace/ownership/window-ownership-client'
 import { WindowMarkerBadge } from '@/components/window-ownership/WindowMarkerBadge'
 import {
   endSharedBotPendingOpen,
@@ -113,12 +110,6 @@ export function BotRow({
     if (event.detail > 1 || event.repeat) {
       return
     }
-    if (windowMarkerKey) {
-      void focusWindowByKey(windowMarkerKey).catch((error: unknown) => {
-        console.warn('[ownership] Focus bot window failed:', error)
-      })
-      return
-    }
     openBotFromSidebar(bot, onOpen)
   }
   const { sharing, setSharing, sharingOffered } = useBotPanelSharing()
@@ -202,15 +193,7 @@ export function BotRow({
             details={details}
             windowKey={windowMarkerKey}
             showHostOnFocus={keyboardFocus}
-            onOpenHome={() => {
-              if (windowMarkerKey) {
-                void focusWindowByKey(windowMarkerKey).catch((error: unknown) => {
-                  console.warn('[ownership] Focus bot window failed:', error)
-                })
-                return
-              }
-              openBotHomePanelFromSidebar(bot, onOpen)
-            }}
+            onOpenHome={() => openBotHomePanelFromSidebar(bot, onOpen)}
           />
         )}
         menuHeader={

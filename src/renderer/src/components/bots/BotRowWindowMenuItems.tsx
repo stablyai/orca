@@ -15,8 +15,8 @@ import {
   claimWindowItem,
   currentWindowKey,
   executeWindowMoveDestination,
-  focusWindowByKey,
   getWindowMoveDestinations,
+  routeWorkspaceSelectionToOwner,
   useWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { formatBotClaimRefusal } from '@/runtime/window-ownership/window-ownership-toast-labels'
@@ -90,9 +90,7 @@ export function BotRowWindowMenuItems({
   }
 
   const handleShowWindow = (): void => {
-    void focusWindowByKey(ownerKey).catch((error: unknown) => {
-      console.warn('[ownership] Focus bot window failed:', error)
-    })
+    routeWorkspaceSelectionToOwner(claim.homeWorkspaceKey, bot.hostId)
   }
 
   const handleOpenInNewWindow = (): void => {

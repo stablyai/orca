@@ -18,7 +18,11 @@ import {
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { useHostHeaderDrag } from './host-header-drag'
 import { useProjectGroupHeaderDrag } from './project-group-header-drag'
-import { dropWorkspacesOutsideWindow, projectGroupWindowDrop } from './sidebar-window-drop'
+import {
+  dropWorkspacesOutsideWindow,
+  projectGroupWindowDrop,
+  projectWindowDrop
+} from './sidebar-window-drop'
 
 const initial = useAppStore.getState()
 const claimed: string[][] = []
@@ -209,7 +213,8 @@ async function dragFirstHeader(of: 'groups' | 'hosts', x: number) {
   return onReorder.mock.calls.length
 }
 
-it('scrolls the list at its edge only while the pointer is inside the window', async () => {
+/** A list scrolled halfway; `scrolledAt` holds the pointer at a point and returns how far the list went. */
+function renderScrolledList() {
   const frames: ((time: number) => void)[] = []
   vi.stubGlobal('requestAnimationFrame', (run: (time: number) => void) => frames.push(run))
   const view = render(<Headers of="groups" onReorder={() => {}} />)
@@ -217,19 +222,40 @@ it('scrolls the list at its edge only while the pointer is inside the window', a
   list.getBoundingClientRect = () => new DOMRect(0, 0, 240, 200)
   Object.defineProperty(list, 'scrollHeight', { value: 900 })
   Object.defineProperty(list, 'clientHeight', { value: 200 })
-  const scrolledAt = async (x: number) => {
-    await send(window, 'pointermove', x, 198)
+  list.scrollTop = 300
+  const scrolledAt = async (x: number, y: number) => {
+    await send(window, 'pointermove', x, y)
     const before = list.scrollTop
     for (const time of [0, 16, 32]) {
       frames.splice(0).forEach((run) => run(time))
     }
     return list.scrollTop - before
   }
-  await send(view.getByTestId('outer'), 'pointerdown', 100, 15)
+  return { grab: (y: number) => send(view.getByTestId('outer'), 'pointerdown', 100, y), scrolledAt }
+}
 
-  expect(await scrolledAt(100)).toBeGreaterThan(0)
-  expect(await scrolledAt(-300)).toBe(0)
+it('scrolls the list at its edge only while the pointer is inside the window', async () => {
+  const { grab, scrolledAt } = renderScrolledList()
+  await grab(15)
+
+  expect(await scrolledAt(100, 198)).toBeGreaterThan(0)
+  expect(await scrolledAt(-300, 198)).toBe(0)
 })
+
+it.each([
+  { edge: 'top', start: 20, further: 2, direction: -1 },
+  { edge: 'bottom', start: 180, further: 198, direction: 1 }
+])(
+  'stays where it is when the pointer comes back to a start near the $edge',
+  async ({ start, further, direction }) => {
+    const { grab, scrolledAt } = renderScrolledList()
+    await grab(start)
+    await scrolledAt(-300, 100)
+
+    expect(await scrolledAt(100, start)).toBe(0)
+    expect(Math.sign(await scrolledAt(100, further))).toBe(direction)
+  }
+)
 
 it.each(['groups', 'hosts'] as const)(
   'reorders %s only when let go inside the window',
@@ -321,4 +347,54 @@ it.each([
 
   expect(outline?.label ?? null).toEqual(moved && { kind: 'name', name: groupId })
   expect(claimed).toEqual(moved ? [moved] : [])
+})
+
+it.each([
+  { from: 'main', claims: [], moved: ['project other'] },
+  { from: 'a window of the project', claims: ['project'], moved: ['project other'] },
+  { from: 'a window with some of it', claims: ['workspace'], moved: ['workspace other::/here'] }
+])('a project header dragged from $from moves $moved', ({ from, claims, moved }) => {
+  const project = repo('other', null)
+  useAppStore.setState({
+    worktreesByRepo: { other: [worktree('other', 'here'), worktree('other', 'away')] }
+  })
+  if (from !== 'main') {
+    setOwned(['other::/here'], ['other::/here'])
+    inSecondWindow(null)
+  }
+  if (claims[0] === 'project') {
+    const claim = { kind: 'project', hostId: LOCAL_EXECUTION_HOST_ID, repoId: 'other' } as const
+    setWindowOwnershipSnapshot(
+      { claims: [{ windowKey: 'win-2', claims: [claim] }], ownerByWorkspace: {} },
+      { hydrated: true }
+    )
+  }
+
+  const items = projectWindowDrop.getWindowDropSource(project).build()?.items
+  const names =
+    Array.isArray(items) &&
+    items.map(({ claim }) => [claim.kind, claim.workspaceKey ?? claim.repoId].join(' '))
+  expect(names).toEqual(moved)
+})
+
+it('moves a nested workspace under its own header when its parent is in another window', () => {
+  const child = worktree('other', 'child', { instanceId: 'child' })
+  useAppStore.setState({
+    worktreesByRepo: { api: nested, other: [child] },
+    worktreeLineageById: {
+      [child.id]: {
+        worktreeId: child.id,
+        worktreeInstanceId: 'child',
+        parentWorktreeId: 'api::/main',
+        parentWorktreeInstanceId: 'parent',
+        origin: 'manual',
+        capture: { source: 'manual-action', confidence: 'explicit' },
+        createdAt: 1
+      }
+    }
+  })
+  setOwned([child.id], [child.id])
+  inSecondWindow(null)
+
+  expect(projectWindowDrop.getWindowDropSource(repo('other', null)).build()?.items).toHaveLength(1)
 })

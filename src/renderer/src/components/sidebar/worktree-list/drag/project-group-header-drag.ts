@@ -1,4 +1,3 @@
-import { endWindowDrag } from '@/lib/workspace/ownership/window-drag-log'
 import type { WindowDrop } from '@/lib/workspace/ownership/window-drop-answer'
 import {
   requestVirtualizedScrollAnchorRecord,
@@ -197,6 +196,7 @@ export function useProjectGroupHeaderDrag({
       keepListRect(getLiftedRow?.(), containerRect)
       const autoscroll = getWorktreeSidebarDragAutoscroll({
         point: headerScrollPoint(session.latestPoint, containerRect.left),
+        startY: session.startY,
         containerRect,
         scrollTop: container.scrollTop,
         scrollHeight: container.scrollHeight,
@@ -267,10 +267,7 @@ export function useProjectGroupHeaderDrag({
     })
     const stopWatchingCapture = watchLostDragCapture(
       () => dragSessionRef.current,
-      () => {
-        endWindowDrag('lost_capture')
-        dropHighlight.clear()
-      }
+      () => dropHighlight.clear()
     )
     return () => {
       detachListeners()

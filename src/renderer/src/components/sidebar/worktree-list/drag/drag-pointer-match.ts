@@ -1,3 +1,5 @@
+import { endWindowDrag } from '@/lib/workspace/ownership/window-drag-log'
+
 const PRIMARY_POINTER_BUTTON_MASK = 1
 
 export type DragPointerSession = {
@@ -76,6 +78,7 @@ export function watchLostDragCapture(
   const onLostCapture = (event: PointerEvent): void => {
     const session = getSession()
     if (session?.handleEl === event.target && matchesDragPointerEnd(session, event)) {
+      endWindowDrag('lost_capture')
       onLost()
     }
   }
