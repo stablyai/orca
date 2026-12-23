@@ -7,7 +7,6 @@ import {
   InFlightPromiseDedupe,
   stableInFlightKey
 } from '../../../shared/concurrency/in-flight-promise-dedupe'
-import { PrioritySemaphore } from '../../../shared/concurrency/priority-semaphore'
 import { parsePluginImageUrl } from '../../../shared/plugins/images/plugin-image-url'
 import type { PluginMarketplaceListing } from './plugin-marketplace-service'
 import type { PluginMarketplaceInstallPreview } from './plugin-marketplace-installer-types'
@@ -25,7 +24,6 @@ type PreviewFiles = Pick<
 >
 
 export class PluginPreviewLoads {
-  private readonly slots = new PrioritySemaphore(2)
   private readonly pending = new InFlightPromiseDedupe<PreviewFiles>(0)
   private readonly cached = new BoundedMap<string, { files: PreviewFiles; expiresAt: number }>({
     maxEntries: 16
@@ -83,17 +81,12 @@ export class PluginPreviewLoads {
       if (hit && hit.expiresAt > Date.now() && (await this.imagesAvailable(hit.files.images))) {
         return hit.files
       }
-      const free = await this.slots.acquire(0)
-      try {
-        const files = await inspect()
-        // An unpinned branch or tag may move without a catalog change.
-        if (release && this.complete(files)) {
-          this.cached.set(key, { files, expiresAt: Date.now() + MAX_AGE_MS })
-        }
-        return files
-      } finally {
-        free()
+      const files = await inspect()
+      // An unpinned branch or tag may move without a catalog change.
+      if (release && this.complete(files)) {
+        this.cached.set(key, { files, expiresAt: Date.now() + MAX_AGE_MS })
       }
+      return files
     })
   }
 }
