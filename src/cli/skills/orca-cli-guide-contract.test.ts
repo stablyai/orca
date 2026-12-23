@@ -16,20 +16,22 @@ const BOTH_ON = { artifactSharingEnabled: true, agentSkillSharingEnabled: true }
 async function served(settings: Settings | null, flags: [string, string | boolean][] = []) {
   vi.stubEnv('ORCA_CLI_CWD', '')
   const stdout = vi.spyOn(process.stdout, 'write').mockReturnValue(true)
-  try {
-    await SKILL_GUIDE_GET_HANDLER['skills get']!({
-      flags: new Map<string, string | boolean>([['topic', 'orca-cli'], ...flags]),
-      json: false,
-      client: {
-        isRemote: false,
-        call: async () => {
-          if (!settings) {
-            throw new Error('settings unreadable')
-          }
-          return { result: { settings } }
+  const context = {
+    flags: new Map<string, string | boolean>([['topic', 'orca-cli'], ...flags]),
+    json: false,
+    client: {
+      isRemote: false,
+      call: async () => {
+        if (!settings) {
+          throw new Error('settings unreadable')
         }
+        return { result: { settings } }
       }
-    } as unknown as HandlerContext)
+    }
+  }
+  try {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: skills get reads only the flags, json and these two client members
+    await SKILL_GUIDE_GET_HANDLER['skills get']!(context as unknown as HandlerContext)
     return stdout.mock.calls.map(([chunk]) => String(chunk)).join('')
   } finally {
     stdout.mockRestore()
