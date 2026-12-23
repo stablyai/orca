@@ -25906,7 +25906,7 @@
         "markNewMessagesTitle": "Marquer les nouveaux messages",
         "markNewMessagesCopy": "Marquez le début des nouveaux messages à votre retour. Si vous étiez au dernier message, faites défiler jusqu’au repère.",
         "markNewMessagesSearchUnread": "non lu",
-        "followUpBehaviorCopy": "Dans les discussions de projet, gardez les messages et les images en attente jusqu’à la fin du tour. Cmd/Ctrl+Entrée inverse ce comportement pour un message. Si la zone est vide, le premier message en attente est envoyé immédiatement. Pour les discussions avec les bots, ouvrez Paramètres → Bots dans l’application de bureau.",
+        "followUpBehaviorCopy": "Dans les discussions de projet, gardez les messages et les images en attente jusqu’à la fin du tour. Cmd/Ctrl+Entrée inverse ce comportement pour un message. Si le champ est vide, ce raccourci envoie immédiatement le premier message en attente. Pour les discussions avec les bots, ouvrez Paramètres → Bots dans l’application de bureau.",
         "inlineVisualsTitle": "Visuels intégrés",
         "inlineVisualsCopy": "Autorisez les agents à inclure des graphiques, diagrammes et maquettes dans les nouveaux chats.",
         "inlineVisualsToggleLabel": "Activer/désactiver les visuels intégrés",
