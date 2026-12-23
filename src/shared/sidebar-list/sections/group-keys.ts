@@ -34,6 +34,11 @@ export const ALL_GROUP_KEY = 'all'
 
 export const OTHER_WINDOWS_GROUP_KEY = 'other-windows'
 
+/** Headings that hold a window's whole list. */
+export function isWholeListGroupKey(key: string): boolean {
+  return [BOTS_GROUP_KEY, PROJECTS_SECTION_GROUP_KEY, ALL_GROUP_KEY].includes(key)
+}
+
 export const LINEAGE_GROUP_PREFIX = 'lineage:'
 
 export function getLineageGroupKey(worktreeId: string): string {

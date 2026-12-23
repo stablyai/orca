@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { renameFileWithWindowsRetryAsync } from '../../../../shared/file-write/windows-retry-file-operations'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { unboundSplitLeafIds } from '../../../../shared/workspace-session/workspace-session-terminal-buffers'
 import { coldRestorePayloadFromInfo } from '../../../daemon/history/restoration/cold-restore-payload-cache'
 import { HistoryReader } from '../../../daemon/history/restoration/history-reader'
 import { legacyScrollbackIsAltScreenOnly } from '../../../daemon/history/restoration/terminal-history-legacy-scrollback-restore'
@@ -19,6 +20,7 @@ import {
   paneHistorySessionDir,
   paneHistorySessionId
 } from '../../../persistence/migrating-orcad-catalog/terminal-history/orcad-terminal-history-installer'
+import { savedLeafScrollback } from './saved-leaf-scrollback'
 
 const installingByDir = new Map<string, Promise<string | null>>()
 
@@ -37,11 +39,15 @@ type LeafInstallPlan = {
   readRefPaths: (ref: string) => string[]
 }
 
-/** Installs every unbound parked leaf of `tabId` as an interrupted daemon history session. */
+/**
+ * Installs every unbound parked leaf of `tabId` as an interrupted daemon history session. A split
+ * sibling's refused history leaves it unbound and surfaces on that sibling's own start.
+ */
 export async function installParkedTabHistory(input: {
   historyRoot: string
   worktreeId: string
   tabId: string
+  leafId: string
   session: WorkspaceSessionState | null | undefined
   resolveLocalCwd: () => Promise<string | null>
   readRefPaths: (ref: string) => string[]
@@ -58,8 +64,7 @@ export async function installParkedTabHistory(input: {
     if (layout?.ptyIdsByLeafId?.[leafId]) {
       continue
     }
-    const inline = localOnly?.[leafId] || layout?.buffersByLeafId?.[leafId] || null
-    const ref = inline ? null : layout?.scrollbackRefsByLeafId?.[leafId] || null
+    const { inline, ref } = savedLeafScrollback(input.session, input.tabId, leafId)
     if (inline || ref) {
       candidates.push({ leafId, inline, ref })
     }
@@ -71,6 +76,7 @@ export async function installParkedTabHistory(input: {
   if (cwd === null) {
     return installed
   }
+  const keptWhileUnbound = unboundSplitLeafIds(layout)
   for (const candidate of candidates) {
     const grid = layout?.lastGridsByLeafId?.[candidate.leafId]
     const validGrid = grid && isValidTerminalHistorySize(grid.cols, grid.rows)
@@ -79,7 +85,7 @@ export async function installParkedTabHistory(input: {
       makePaneKey(input.tabId, candidate.leafId)
     )
     const dir = paneHistorySessionDir(input.historyRoot, sessionId)
-    const result = await runSerialized(dir, () =>
+    const install = runSerialized(dir, () =>
       installLeaf({
         historyRoot: input.historyRoot,
         sessionId,
@@ -92,6 +98,14 @@ export async function installParkedTabHistory(input: {
         readRefPaths: input.readRefPaths
       })
     )
+    // Why: once this start binds, saves drop parked records of leaves outside the split, so those still refuse.
+    const result =
+      candidate.leafId !== input.leafId && keptWhileUnbound?.has(candidate.leafId)
+        ? await install.catch((err: unknown) => {
+            console.warn('[terminal] parked split sibling history not installed', err)
+            return null
+          })
+        : await install
     if (result) {
       installed.set(candidate.leafId, result)
     }
