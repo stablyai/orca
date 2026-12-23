@@ -72,6 +72,7 @@ export const AGENT_CONVERSATION_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       '<text> joins the turn the agent is running, the way that agent takes mid-turn input: Codex reads it at its next step, so a long tool call delays it; Claude stops the step in progress to read it, then carries on. <id> and `--environment` work as for `agent send`.',
       'Refused, with nothing sent, when no turn is running, the agent is waiting for a person, or it can only take a message by cancelling its turn. It never starts a turn or queues a follow-up.',
+      'Run from an Orca chat on the same host, the message is shown as from that chat; from a shell, a terminal agent or a paired client it is shown as yours.',
       '"Accepted" means the chat took the message, not that the agent read it. If the turn ends before the message can join it, `orca agent wait <request-id>` reports refused.',
       'If the reply is lost, rerun the exact command with `--retry-request <request-id>`: it only replays the earlier steer and never sends twice.'
     ],

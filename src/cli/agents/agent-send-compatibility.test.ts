@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { ORCHESTRATION_REPLAY_ONLY_CONTRACT_VERSION } from '../../shared/orchestration/orchestration-runtime-capabilities'
 import { buildRuntimeRequestEnvelope } from '../runtime/connection/runtime-request-envelope'
+import { OrchestrationRequestEvidence } from '../orchestration/identity/orchestration-compatibility-envelope'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { AGENT_SEND_WAIT_HANDLERS } from './agent-send-wait'
 
@@ -110,6 +111,16 @@ it('a steer on an older host is refused by name, never retried as a send', async
     "This Orca host doesn't have `orca agent steer` yet. Update Orca on build-box. Nothing was sent."
   )
   expect(call.mock.calls.map(([method]) => method)).toEqual(['agent.steer'])
+})
+
+it('only a steer names the calling chat, and only to this host', () => {
+  const evidence = new OrchestrationRequestEvidence({ ORCA_AGENT_SESSION_ID: SESSION })
+  const named = (method: string, remote: boolean) =>
+    evidence.envelopeFor(method, { remote, mutation: true, requestId: undefined })
+      .orchestrationCompatibilityEvidence
+  expect(named('agent.steer', false)).toEqual({ agentSessionId: SESSION })
+  expect(named('agent.steer', true)).toBeUndefined()
+  expect(named('agent.send', false)).toBeUndefined()
 })
 
 it('a retried send carries the replay-only contract; a fresh one carries none', () => {

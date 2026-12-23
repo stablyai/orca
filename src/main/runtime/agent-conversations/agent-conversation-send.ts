@@ -8,6 +8,7 @@ import {
   agentSendCheckpointSchema,
   type AgentSendCheckpoint
 } from '../../../shared/agent-conversations/agent-send-receipt-schema'
+import type { AgentMessageSource } from '../../../shared/agent-session/journal/agent-session-message-source'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
@@ -25,6 +26,7 @@ import {
 } from '../rpc/methods/structured-sessions/creation/structured-agent-session-gate'
 import { resolveLineageRunningSession } from '../orchestration/addressing/session-lineage/structured-session-lineage'
 import { mintAgentSessionOperationId } from '../orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
+import { agentMessageSender } from '../orchestration/mailbox/senders/agent-message-sender'
 import { sendAgentTurn } from '../orchestration/turn-delivery/send-agent-turn'
 import { OrchestrationError } from '../orchestration/orchestration-error'
 import { resolveAgentConversation } from './agent-conversation-address'
@@ -66,6 +68,7 @@ export async function sendToAgentConversation(
     checkpoint(target)
   }
   ctx.markMutationEffectPossible?.()
+  const from = request.steer ? callingChatSource(ctx) : undefined
   const outcome = await sendAgentTurn({
     kind: 'structured-session',
     host,
@@ -73,13 +76,14 @@ export async function sendToAgentConversation(
     callerKey: agentSendCallerKey(mutation.callerFingerprint),
     admissionOnly: true,
     turn: {
-      body,
+      // Outside the fingerprint, so a resumed send adds it again.
+      body: from ? { ...body, from } : body,
       operationId: target.chat.operationId,
       expectedRuntimeFence: target.chat.fence,
       expectedEpoch: target.chat.epoch,
       delivery: request.now || request.steer ? 'now' : 'queue',
       ...(target.chat.liveTurnId ? { liveTurnId: target.chat.liveTurnId } : {}),
-      personsMessage: true
+      ...(from ? {} : { personsMessage: true as const })
     }
   })
   if (outcome.kind === 'refused' && OUTCOME_UNKNOWN_REFUSALS.has(outcome.refusal.code)) {
@@ -221,6 +225,23 @@ async function admitTarget(
     },
     body
   }
+}
+
+/** A chat's own steer, named by the session the host verified for this request; a shell, a terminal
+ *  agent and a paired client name none, so theirs stays the person's. `send` is left as it was. */
+function callingChatSource(ctx: RpcContext): AgentMessageSource | undefined {
+  const caller = ctx.orchestrationCaller
+  if (!caller || caller.kind === 'peer') {
+    return undefined
+  }
+  const { runtime } = ctx
+  const sender = agentMessageSender(
+    caller.address,
+    runtime.getOrchestrationDb(),
+    (party, reported) => runtime.orchestrationSenderNames.snapshotOf(party, reported)
+  )
+  // No orchestration record: a steer is not mail or a Task.
+  return { kind: 'agent', senders: [sender], orchestration: null }
 }
 
 /** The running turn `agent steer` may join, refused before anything could start or cancel one. */

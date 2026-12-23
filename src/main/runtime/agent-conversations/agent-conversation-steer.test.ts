@@ -47,13 +47,14 @@ async function start(agent: 'codex' | 'claude' = 'codex') {
     runtime: state.runtime,
     methods: AGENT_CONVERSATION_METHODS
   })
-  const call = async (method: string, requestId: string, text: string) => {
+  const call = async (method: string, requestId: string, text: string, callerId?: string) => {
     const response = await dispatcher.dispatch({
       id: `rpc-${requestId}-${text}`,
       authToken: 'test-token',
       method,
       params: { id: `orca_session_id:${CHAT}`, text },
-      orchestrationRequestId: requestId
+      orchestrationRequestId: requestId,
+      ...(callerId ? { orchestrationCompatibilityEvidence: { agentSessionId: callerId } } : {})
     })
     if (!response.ok) {
       return { status: 'error' as const, code: response.error.code }
@@ -62,7 +63,7 @@ async function start(agent: 'codex' | 'claude' = 'codex') {
     return response.result as AgentSendResult
   }
   const inputs = async () => (await readTestHostJournal(current.host, CHAT)).submissions.length
-  return { rig: current, call, inputs }
+  return { rig: current, call, inputs, db: state.db }
 }
 
 const REQUEST_A = '0d6f3f0e-6b0d-4b8e-9d4c-3f2a1b0c9d8e'
@@ -113,6 +114,29 @@ it('starts no turn when the steered one ends before the message is admitted', as
   expect(await inputs()).toBe(1)
   expect(await current.drafts()).toEqual([])
   expect(current.dispatch).toHaveBeenCalledTimes(1)
+})
+
+it("shows a chat's steer as that chat's and a shell's as the person's, with no Task", async () => {
+  const { rig: current, call, db } = await start()
+  await liveTurn(current, 'live-turn')
+
+  await call('agent.steer', REQUEST_A, 'from a chat', CHAT)
+  await call('agent.steer', REQUEST_B, 'from a shell')
+  await call('agent.send', REQUEST_C, 'sent from a chat', CHAT)
+
+  // A steer takes its place in the transcript at delivery, after its call has answered.
+  await vi.waitFor(async () => {
+    const journal = await readTestHostJournal(current.host, CHAT)
+    const senders = journal.items.flatMap(({ body }) =>
+      body.kind === 'message' && body.role === 'user'
+        ? [body.from?.senders.map((sender) => sender.party.orcaSessionId) ?? 'person']
+        : []
+    )
+    expect(senders).toEqual(['person', [CHAT], 'person'])
+  })
+  expect((await current.drafts()).length).toBe(1)
+  expect(db.listTasks()).toEqual([])
+  expect(db.db.prepare('SELECT COUNT(*) AS n FROM dispatch_contexts').get()).toEqual({ n: 0 })
 })
 
 it('refuses an agent that could only take the message by cancelling its prompt', async () => {
