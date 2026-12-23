@@ -14,6 +14,7 @@ import {
   listInProcessFallbackTerminals,
   listLiveDaemonSessions
 } from '../../daemon/providers/lifecycle/daemon-provider-state'
+import { findUnlistedLiveDaemon } from '../../daemon/providers/lifecycle/unlisted-live-daemon'
 import type { Store } from '../../persistence/loading-store/store'
 import {
   proveWslMoveTerminalsExited,
@@ -35,6 +36,7 @@ export async function proveWslMoveExitedInApp(
     {
       listSessions: listLiveDaemonSessions,
       listFallbackSessions: listInProcessFallbackTerminals,
+      findUnlistedDaemon: findUnlistedLiveDaemon,
       savedFolders: (sessionId) => savedTerminalFolders(getDaemonHistoryDirPath(), sessionId),
       folderPath: (key) =>
         store.getFolderWorkspaces().find(({ id }) => folderWorkspaceKey(id) === key)?.folderPath ??

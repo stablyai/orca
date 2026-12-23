@@ -1,5 +1,6 @@
 // Fence, Sleep, then prove exit; refusal lifts the fence but leaves already-slept workspaces restorable.
 import type { WslMoveCutover } from '../../../../shared/wsl-move/wsl-move-cutover'
+import type { WslMoveOtherDaemon } from '../../../../shared/wsl-move/wsl-move-other-daemon'
 import type { WslMovePauseReason } from '../../../../shared/wsl-move/wsl-move-pause-reason'
 import type { WslMoveExitProof, WslMoveExitProofScope } from './wsl-move-exit-proof'
 import type { WslMappedDrive } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
@@ -103,6 +104,7 @@ export type WslMoveQuiesceResult =
       pauseReason?: WslMovePauseReason
       liveSessionIds?: string[]
       terminalNames?: string[]
+      otherDaemon?: WslMoveOtherDaemon
       detail?: string
       /** False if journal removal failed and the fence remains. */
       fenceLifted: boolean
@@ -238,6 +240,7 @@ async function proveAndRecord(
       reason: 'exit-unverifiable',
       detail: proof.reason,
       pauseReason: proof.pauseReason,
+      otherDaemon: proof.otherDaemon,
       terminalNames: proof.terminalNames
     })
   }

@@ -352,6 +352,7 @@ function quiesce(
             listSessions: async () => running,
             listFallbackSessions: async () => [],
             savedFolders: async () => ({ folders: [], complete: true }),
+            findUnlistedDaemon: async () => null,
             folderPath: () => null,
             terminalName: () => null,
             isScopeFenced: () => true

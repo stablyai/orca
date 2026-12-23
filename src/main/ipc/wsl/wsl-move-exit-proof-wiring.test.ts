@@ -5,7 +5,13 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Store } from '../../persistence/loading-store/store'
 
 const app = vi.hoisted(() => {
-  const state: { daemon: object[] | null; inProcess: object[]; historyDir: string } = {
+  const state: {
+    daemon: object[] | null
+    inProcess: object[]
+    other: string | null
+    historyDir: string
+  } = {
+    other: null,
     daemon: [],
     inProcess: [],
     historyDir: ''
@@ -20,6 +26,9 @@ vi.mock('../../daemon/providers/lifecycle/daemon-provider-state', () => ({
   listLiveDaemonSessions: async () => app.daemon,
   listInProcessFallbackTerminals: async () => app.inProcess
 }))
+vi.mock('../../daemon/providers/lifecycle/unlisted-live-daemon', () => ({
+  findUnlistedLiveDaemon: async () => app.other
+}))
 const { proveWslMoveExitedInApp } = await import('./wsl-move-exit-proof-wiring')
 
 const FLOATING = 'global-floating-terminal@@a1'
@@ -31,6 +40,7 @@ beforeEach(() => {
   Object.assign(app, {
     daemon: [],
     inProcess: [],
+    other: null,
     historyDir: mkdtempSync(join(tmpdir(), 'wsl-move-exit-proof-'))
   })
 })
@@ -149,5 +159,14 @@ it('never takes a daemon that did not answer for closed terminals', async () => 
   await expect(prove()).resolves.toMatchObject({
     verdict: 'unverifiable',
     pauseReason: 'exit_daemon_silent'
+  })
+})
+
+it('refuses while a daemon the listing leaves out is running', async () => {
+  app.other = 'newer'
+  await expect(prove()).resolves.toMatchObject({
+    verdict: 'unverifiable',
+    pauseReason: 'exit_other_daemon',
+    otherDaemon: 'newer'
   })
 })

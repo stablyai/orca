@@ -10,6 +10,7 @@ import {
 } from '../manifest-scope/wsl-move-comparable-path'
 import type { SessionInfo } from '../../../daemon/protocol/daemon-session-info'
 import type { WslMappedDrive } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
+import type { WslMoveOtherDaemon } from '../../../../shared/wsl-move/wsl-move-other-daemon'
 import type { WslMovePauseReason } from '../../../../shared/wsl-move/wsl-move-pause-reason'
 
 export type WslMoveExitProof =
@@ -21,6 +22,7 @@ export type WslMoveExitProof =
       pauseReason: Extract<WslMovePauseReason, `exit_${string}`>
       /** The terminals in the way that have a tab to name. */
       terminalNames?: string[]
+      otherDaemon?: WslMoveOtherDaemon
     }
 
 /** Folders a terminal was last known in; `complete` is false when a saved record can't be read. */
@@ -41,6 +43,8 @@ export type WslMoveExitProofSources = {
   listSessions: () => Promise<readonly CensusSession[] | null>
   /** Degraded-mode PTYs absent from daemon censuses. */
   listFallbackSessions: () => Promise<readonly WslMoveFallbackSession[]>
+  /** A running daemon the listing above leaves out, so its terminals are unseen. */
+  findUnlistedDaemon: () => Promise<WslMoveOtherDaemon | null>
   /** Asked only for a shell that never reports its folder, such as cmd.exe. */
   savedFolders: (sessionId: string) => Promise<WslMoveSavedFolders>
   /** A `folder:<id>` key names no path of its own. */
@@ -137,12 +141,21 @@ async function proveFromCensus(
     }
   }
   const outside = idsOf(fallbackTerminals, 'unknown')
-  return outside.length > 0
+  if (outside.length > 0) {
+    return {
+      verdict: 'unverifiable',
+      reason: `terminals outside the daemon with no known workspace: ${outside.join(', ')}`,
+      pauseReason: 'exit_outside_daemon',
+      terminalNames: namesOf(outside)
+    }
+  }
+  const otherDaemon = await sources.findUnlistedDaemon()
+  return otherDaemon
     ? {
         verdict: 'unverifiable',
-        reason: `terminals outside the daemon with no known workspace: ${outside.join(', ')}`,
-        pauseReason: 'exit_outside_daemon',
-        terminalNames: namesOf(outside)
+        reason: `a daemon outside the census may hold terminals: ${otherDaemon}`,
+        pauseReason: 'exit_other_daemon',
+        otherDaemon
       }
     : { verdict: 'exited' }
 }

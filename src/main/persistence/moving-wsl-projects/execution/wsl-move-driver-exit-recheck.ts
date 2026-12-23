@@ -7,7 +7,7 @@ import type { WslMovePrepared } from './wsl-move-driver-plan'
 export class WslMoveStop extends Error {
   constructor(
     message: string,
-    readonly refusal?: Pick<WslMoveRefusal, 'pauseReason' | 'terminalNames'>
+    readonly refusal?: Pick<WslMoveRefusal, 'pauseReason' | 'terminalNames' | 'otherDaemon'>
   ) {
     super(message)
   }
@@ -38,6 +38,7 @@ export async function proveStillExited(
     // The quiesce's own wording, so both proofs read alike in the result.
     throw new WslMoveStop(`exit-unverifiable: ${proof.reason}`, {
       pauseReason: proof.pauseReason,
+      otherDaemon: proof.otherDaemon,
       terminalNames: proof.terminalNames
     })
   }
