@@ -1,5 +1,5 @@
 import './native-chat-appearance.css'
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import type { CSSProperties } from 'react'
 import { useShallow } from '@/store/shallow'
 import {
@@ -18,6 +18,7 @@ import { resolveEditorFontStack } from '../../../../../shared/editor/editor-typo
 import { getSystemPrefersDark } from '@/lib/terminal/appearance/terminal-theme'
 import { isTerminalBackgroundLight } from '../../../../../shared/terminal-themes/terminal-title-contrast'
 import { useSystemPrefersDark } from '../../../hooks/theme/use-system-prefers-dark'
+import { ensureEmojiFallbackFont, preferEmojiFallback } from './native-chat-emoji-fallback-font'
 import { terminalChatSelectionMix } from '@/app-shell/appearance/chat-selection-mix'
 import {
   CHAT_FAINT_MIX,
@@ -274,11 +275,10 @@ export function nativeChatAppearanceStyle(
     ),
     '--chat-estimated-spacing-scale': uiFontSize / 14,
     '--chat-code-font-family': codeFont,
-    ...(appearance.fontFamily
-      ? { '--chat-font-family': buildAppFontFamily(appearance.fontFamily) }
-      : usesNativeChatSystemFont(settings)
-        ? { '--chat-font-family': NATIVE_CHAT_SYSTEM_FONT_FAMILY }
-        : {})
+    '--chat-font-family':
+      appearance.fontFamily || !usesNativeChatSystemFont(settings)
+        ? buildAppFontFamily(appearance.fontFamily || settings?.appFontFamily)
+        : NATIVE_CHAT_SYSTEM_FONT_FAMILY
   }
   let light = settings?.theme === 'light' || (settings?.theme === 'system' && !systemPrefersDark)
   const appMatchesTerminal =
@@ -314,13 +314,14 @@ export function nativeChatAppearanceStyle(
   style['--chat-foreground-mix'] = `${bodyMix}%`
   // The lift hover, in-progress and the user bubble brighten to; chat bold text stays body-colored.
   style['--chat-strong-mix'] = `${Math.min(100, bodyMix + 10)}%`
-  return style
+  return preferEmojiFallback(style)
 }
 
 export function useNativeChatAppearanceStyle(
   settings: NativeChatAppearanceStyleSettings | null | undefined,
   measuredColumnWidthPx?: number | null
 ): NativeChatAppearanceStyle {
+  useEffect(ensureEmojiFallbackFont, [])
   const selectInputs = useShallow(selectNativeChatAppearanceSettings)
   const inputs = selectInputs(settings)
   const systemPrefersDark = useSystemPrefersDark()
