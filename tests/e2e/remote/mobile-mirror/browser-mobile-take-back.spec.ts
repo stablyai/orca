@@ -77,7 +77,7 @@ test('browser Take back releases its retained driver state', async ({ orcaPage }
 
     const overlay = orcaPage.locator('.mobile-browser-driver-banner')
     await expect(overlay).toBeVisible({ timeout: 15_000 })
-    await overlay.getByRole('button').click()
+    await overlay.getByRole('button', { name: 'Take back', exact: true }).click()
     await expect(overlay).toBeHidden({ timeout: 15_000 })
     await expect
       .poll(() =>
