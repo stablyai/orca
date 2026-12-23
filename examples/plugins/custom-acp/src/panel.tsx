@@ -16,6 +16,7 @@ import {
 const command = atom('custom-acp.command', '')
 const status = atom('custom-acp.status', '正在读取 Custom ACP 配置…')
 const configured = atom('custom-acp.configured', false)
+const draftRevision = atom('custom-acp.draft-revision', 0)
 
 type CommandResult = { command: string | null }
 
@@ -37,10 +38,13 @@ async function requestCommandResult(name: string, input: unknown): Promise<Comma
 }
 
 async function loadCommand(): Promise<void> {
+  const revision = read(draftRevision)
   try {
     const result = await requestCommandResult('custom-acp.read', {})
-    set(command, result.command ?? '')
-    set(configured, Boolean(result.command))
+    if (read(draftRevision) === revision) {
+      set(command, result.command ?? '')
+      set(configured, Boolean(result.command))
+    }
     set(status, result.command ? '已读取当前命令。' : '尚未配置命令。')
   } catch (error) {
     set(status, error instanceof Error ? error.message : '读取配置失败。')
@@ -48,6 +52,7 @@ async function loadCommand(): Promise<void> {
 }
 
 async function saveCommand(): Promise<void> {
+  const revision = read(draftRevision)
   const value = read(command).trim()
   if (!value) {
     set(status, '请输入 CLI 可执行文件路径。')
@@ -56,8 +61,10 @@ async function saveCommand(): Promise<void> {
   set(status, '正在保存…')
   try {
     const result = await requestCommandResult('custom-acp.write', { command: value })
-    set(command, result.command ?? '')
-    set(configured, Boolean(result.command))
+    if (read(draftRevision) === revision) {
+      set(command, result.command ?? '')
+      set(configured, Boolean(result.command))
+    }
     set(status, '已保存。现在可在聊天中选择 Custom ACP。')
   } catch (error) {
     set(status, error instanceof Error ? error.message : '保存失败。')
@@ -65,11 +72,14 @@ async function saveCommand(): Promise<void> {
 }
 
 async function clearCommand(): Promise<void> {
+  const revision = read(draftRevision)
   set(status, '正在清除…')
   try {
     await plugin.request('custom-acp.clear', {})
-    set(command, '')
-    set(configured, false)
+    if (read(draftRevision) === revision) {
+      set(command, '')
+      set(configured, false)
+    }
     set(status, '已清除命令。')
   } catch (error) {
     set(status, error instanceof Error ? error.message : '清除失败。')
@@ -97,7 +107,10 @@ export default function Panel() {
         label="CLI 可执行文件"
         placeholder="例如 /Users/leo/.local/bin/star"
         value={read(command)}
-        onChange={(value) => set(command, value)}
+        onChange={(value) => {
+          set(draftRevision, read(draftRevision) + 1)
+          set(command, value)
+        }}
       />
       <Row gap="sm">
         <Button onPress={() => void saveCommand()}>保存</Button>

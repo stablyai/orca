@@ -56,17 +56,17 @@ export async function writeFolderContextFile(
   path: string,
   agentName: string,
   text: string
-): Promise<void> {
+): Promise<boolean> {
   const realCwd = await realpath(cwd).catch(() => cwd)
   const folders = dirname(path)
     .split(/[\\/]/)
     .filter((segment) => segment && segment !== '.')
   // A linked folder on the way would carry the bot's instructions somewhere else.
   if ((await realFolderUnderRoot(cwd, realCwd, folders)) === 'other') {
-    return
+    return false
   }
   const target = join(realCwd, path)
-  await replaceWhileUnchanged(
+  return replaceWhileUnchanged(
     target,
     async () => {
       const info = await lstat(target).catch(() => null)
@@ -132,21 +132,22 @@ async function replaceWhileUnchanged(
   target: string,
   read: () => Promise<string | null | undefined>,
   next: (current: string | null) => string | null | undefined
-): Promise<void> {
+): Promise<boolean> {
   for (let pass = 0; pass < UPDATE_PASSES; pass++) {
     const current = await read()
     if (current === undefined) {
-      return
+      return false
     }
     // Rewritten even when equal, so a file made readable by others again goes back to 0600.
     const content = next(current)
     if (content === undefined) {
-      return
+      return false
     }
     if (await publishIfUnchanged(target, current, content)) {
-      return
+      return true
     }
   }
+  return false
 }
 
 /** False, changing nothing, when `target` no longer holds `expected`. The file never goes missing

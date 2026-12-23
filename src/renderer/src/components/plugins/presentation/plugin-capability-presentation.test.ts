@@ -26,6 +26,7 @@ function englishCatalogValue(key: string): string {
 describe('pluginCapabilityDescription', () => {
   it.each<PluginCapabilityKind>([
     'appearance:write',
+    'agent:configure',
     'workspace:create',
     'automation:read',
     'automation:write',

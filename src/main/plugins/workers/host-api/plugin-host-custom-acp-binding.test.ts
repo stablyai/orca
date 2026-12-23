@@ -24,7 +24,9 @@ it('reads and updates only the Custom ACP command override', async () => {
           ) {
             throw new Error('invalid agent launch mutation')
           }
-          command = params.value || undefined
+          command = params.value
+            ? params.value.replace(/^"|"$/g, '').replaceAll('\\"', '"')
+            : undefined
           return { settings: { agentCmdOverrides: command ? { 'custom-acp': command } : {} } }
         }
         throw new Error(`unexpected runtime method: ${method}`)
@@ -54,5 +56,46 @@ it('reads and updates only the Custom ACP command override', async () => {
   ).resolves.toEqual({
     ok: true,
     value: { command: '/Users/leo/.local/bin/star' }
+  })
+})
+
+it('keeps spaces in an executable path within one command token', async () => {
+  let command: string | undefined
+  const services = bindPluginHostServices({
+    pluginsDataDir: '',
+    delegate: {
+      resolveActiveWorktreeContext: async () => null,
+      listTerminals: async () => ({ terminals: [] }),
+      sendTerminal: async () => ({ accepted: false }),
+      dispatchPluginNotification: async () => ({ delivered: false }),
+      callRuntime: async (method, params) => {
+        if (method === 'settings.getAgentLaunch') {
+          return { settings: { agentCmdOverrides: command ? { 'custom-acp': command } : {} } }
+        }
+        if (method === 'settings.mutateAgentLaunch') {
+          command = (params as { value: string }).value
+          return { settings: { agentCmdOverrides: { 'custom-acp': command } } }
+        }
+        throw new Error(`unexpected runtime method: ${method}`)
+      }
+    }
+  })
+  const hostCall = createPluginServiceHostCall(() => ({
+    grantedCapabilities: ['agent:configure'],
+    services,
+    audit: { record: async () => undefined },
+    scope: { assertActive() {} }
+  }))
+
+  await expect(
+    hostCall(
+      'local.custom-acp',
+      'agent.configureCustomAcp',
+      { command: '/opt/Custom Agent/bin/acp' },
+      'worker'
+    )
+  ).resolves.toEqual({
+    ok: true,
+    value: { command: '/opt/Custom Agent/bin/acp' }
   })
 })

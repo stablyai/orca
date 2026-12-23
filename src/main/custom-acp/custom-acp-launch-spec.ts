@@ -7,7 +7,11 @@ import type { StructuredAgentCommand } from '../native-chat/agent-launch/structu
 export function customAcpInvocation(invocation: StructuredAgentCommand): StructuredAgentCommand {
   const program = invocation.configuredProgram?.toLowerCase()
   // StarFactory starts its terminal UI unless ACP is the first argument.
-  if ((program === 'star' || program === 'star.exe') && invocation.prefixArgs.length === 0) {
+  if (
+    program &&
+    /^star(?:\.(?:exe|cmd|bat|com))?$/.test(program) &&
+    invocation.prefixArgs.length === 0
+  ) {
     return { ...invocation, prefixArgs: ['acp'] }
   }
   return invocation
@@ -26,8 +30,7 @@ export const CUSTOM_ACP_LAUNCH_SPEC: AcpLaunchSpec = {
   instructions: {
     eachStart: true,
     launch: async ({ cwd, text }) => {
-      await writeFolderContextFile(cwd, 'AGENTS.local.md', 'Custom ACP', text)
-      return {}
+      return (await writeFolderContextFile(cwd, 'AGENTS.local.md', 'Custom ACP', text)) ? {} : null
     }
   },
   instructionsInWorkspace: true,
