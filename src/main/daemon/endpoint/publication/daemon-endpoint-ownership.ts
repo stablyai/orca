@@ -25,6 +25,30 @@ export class DaemonEndpointUnavailableError extends Error {
 
 /** Exit code 20 avoids Node's reserved codes and the race between IPC delivery and launcher exit. */
 export const DAEMON_EXIT_ENDPOINT_OCCUPIED = 20
+/** Exit code 21 distinguishes lost/inconclusive endpoint publication races from runtime crashes. */
+export const DAEMON_EXIT_ENDPOINT_UNAVAILABLE = 21
+
+export function daemonEndpointUnavailableExitCode(
+  reason: 'occupied' | 'lost' | 'inconclusive'
+): number {
+  return reason === 'occupied' ? DAEMON_EXIT_ENDPOINT_OCCUPIED : DAEMON_EXIT_ENDPOINT_UNAVAILABLE
+}
+
+export function parseDaemonEndpointUnavailableReason(
+  value: unknown
+): 'occupied' | 'lost' | 'inconclusive' | null {
+  return value === 'occupied' || value === 'lost' || value === 'inconclusive' ? value : null
+}
+
+export function daemonEndpointUnavailableReasonForExit(
+  code: number | null,
+  current: 'occupied' | 'lost' | 'inconclusive' | null
+): 'occupied' | 'lost' | 'inconclusive' | null {
+  if (code === DAEMON_EXIT_ENDPOINT_OCCUPIED) {
+    return 'occupied'
+  }
+  return code === DAEMON_EXIT_ENDPOINT_UNAVAILABLE ? (current ?? 'lost') : current
+}
 
 /** Shared so the client's retry allowlist cannot drift from the server's refusal wording. */
 export const DAEMON_ENDPOINT_LOST_MESSAGE = 'Daemon no longer owns its endpoint; reconnect'

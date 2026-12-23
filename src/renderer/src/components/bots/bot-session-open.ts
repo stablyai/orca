@@ -1,3 +1,4 @@
+import { sessionOpenDeps } from '@/lib/agent-session/open/session-open-deps'
 import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import { focusOpenSessionInTwinRow } from '@/lib/agent-session/open/twin-row-session-focus'
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
@@ -97,9 +98,14 @@ function clickBotOpen(): ChatOpenIntent {
 export async function openBotChatTab(
   bot: BotHome,
   sessionId: string,
-  intent: ChatOpenIntent = clickBotOpen()
+  intent: ChatOpenIntent = clickBotOpen(),
+  signal?: AbortSignal
 ): Promise<boolean> {
   const retry = (): Promise<boolean> => openBotChatTab(bot, sessionId)
+  if (signal?.aborted) {
+    intent.stop()
+    return false
+  }
   if (!isBotGroupMemberSession(sessionId)) {
     const botId =
       'id' in bot && typeof bot.id === 'string'
@@ -133,12 +139,15 @@ export async function openBotChatTab(
     }
     return activateAiVaultStructuredSession(
       { structuredSession: { sessionId, workspaceId: folderWorkspaceKey(bot.folderWorkspaceId) } },
-      { retry },
+      { retry, deps: sessionOpenDeps(signal) },
       botTarget(bot)
     )
   }
   // The home switch below is this open's own move; nothing past it is watched.
-  const home = await admitServerBotHome(bot, intent).finally(intent.stop)
+  const home = await admitServerBotHome(
+    bot,
+    signal ? { ...intent, moved: () => signal.aborted || intent.moved() } : intent
+  ).finally(intent.stop)
   if (home !== 'opened') {
     if (home === 'refused') {
       showChatOpenUnavailable({
@@ -149,16 +158,28 @@ export async function openBotChatTab(
     return false
   }
   // A thread link opened since the click is newer; this open would cancel it, so it yields.
-  if (intent.linkOpened()) {
+  if (signal?.aborted || intent.linkOpened()) {
     return false
   }
   const target = botTarget(bot)
   const workspaceId = folderWorkspaceKey(bot.folderWorkspaceId)
   return activateAiVaultStructuredSession(
     { structuredSession: { sessionId, workspaceId } },
-    { retry },
+    { retry, deps: sessionOpenDeps(signal) },
     target
   )
+}
+
+export async function openReviewedBotChat(
+  bot: Bot,
+  sessionId: string,
+  signal?: AbortSignal
+): Promise<boolean> {
+  const opened = await openBotChatTab(bot, sessionId, undefined, signal)
+  if (opened && !signal?.aborted) {
+    void markSeen(bot, [sessionId])
+  }
+  return opened
 }
 
 /** Starts a bot chat on its host from the user's click, then opens it here. A move to another
@@ -177,7 +198,7 @@ export function startAndOpenBotChat(
 
 /** Opening a chat without a tab reveals it, which marks its thread seen; activating its open tab here
  *  doesn't, so this says so. An older host has no such method and keeps the thread new. */
-async function markSeen(bot: BotRef, sessionIds: string[]): Promise<void> {
+export async function markSeen(bot: BotRef, sessionIds: string[]): Promise<void> {
   if (sessionIds.length > 0) {
     await callBotRpc(bot, 'bots.chats.seen', { sessionIds }).catch(() => undefined)
   }
