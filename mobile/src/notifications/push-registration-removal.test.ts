@@ -67,11 +67,11 @@ describe('unregisterPushForRemovedHost', () => {
     const pushRegistration = await import('./push-registration')
     const { loadRemotePushHostRegistrations } = await import('../storage/preferences')
 
-    const registerCalls: Array<Deferred<RpcResponse>> = []
-    const unregisterCalls: Array<{
+    const registerCalls: Deferred<RpcResponse>[] = []
+    const unregisterCalls: {
       options: SendRequestOptions | undefined
       reply: Deferred<RpcResponse>
-    }> = []
+    }[] = []
     let notifyRegister: (() => void) | null = null
     const waitForRegister = () =>
       new Promise<void>((resolve) => {
@@ -145,11 +145,11 @@ describe('unregisterPushForRemovedHost', () => {
   it('shares the single 2s budget across queue wait and unregisterPush', async () => {
     const pushRegistration = await import('./push-registration')
 
-    const registerCalls: Array<Deferred<RpcResponse>> = []
-    const unregisterCalls: Array<{
+    const registerCalls: Deferred<RpcResponse>[] = []
+    const unregisterCalls: {
       options: SendRequestOptions | undefined
       reply: Deferred<RpcResponse>
-    }> = []
+    }[] = []
     let notifyRegister: (() => void) | null = null
     const waitForRegister = () =>
       new Promise<void>((resolve) => {
