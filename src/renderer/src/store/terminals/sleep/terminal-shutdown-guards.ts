@@ -1,3 +1,4 @@
+import { trackTabOwner } from '../ownership/terminal-tab-bucket-index'
 import {
   getFirstTerminalTab,
   terminalTabHasOwnerOutside
@@ -34,10 +35,7 @@ export type TerminalShutdownGuardController = {
   commitHandlerSnapshots: () => void
   markShutdownPending: () => void
   rollbackShutdown: () => void
-  settlePartialRendererStop: (
-    stoppedPtyIds: readonly string[],
-    preserve?: RetainedTerminalWorkspace
-  ) => void
+  settlePartialRendererStop: (ids: readonly string[], preserve?: boolean) => void
   stopRendererPtys: () => Promise<{
     stoppedPtyIds: string[]
     failure?: PromiseRejectedResult
@@ -70,6 +68,7 @@ export function createTerminalShutdownGuardController({
 }): TerminalShutdownGuardController {
   let handlerSnapshots: PtyDataHandlerShutdownSnapshot[] = []
   let partialRendererStopSettled = false
+  const owners = preserveWorkspace ? tabs.map(trackTabOwner) : undefined
   const notices =
     preserveWorkspace || exitGuardPtyIds.some(get().isPtyShutdownPending)
       ? new Map(exitGuardPtyIds.map((id) => [id, getTerminalNoticeLifetime(id)]))
@@ -168,10 +167,7 @@ export function createTerminalShutdownGuardController({
     }
   }
 
-  const settlePartialRendererStop = (
-    stoppedPtyIds: readonly string[],
-    preserve?: RetainedTerminalWorkspace
-  ): void => {
+  const settlePartialRendererStop = (stoppedPtyIds: readonly string[], preserve = false) => {
     partialRendererStopSettled = true
     const stopped = new Set(stoppedPtyIds)
     const stoppedSnapshots = handlerSnapshots.filter((snapshot) => stopped.has(snapshot.ptyId))
@@ -181,42 +177,60 @@ export function createTerminalShutdownGuardController({
     }
     restorePtyDataHandlersAfterFailedShutdown(failedSnapshots)
     // A concurrent sleep can roll back after this confirmed stop. Release on the last guard.
-    noteCommittedPtyShutdownSettlements(
-      stoppedPtyIds,
-      preserve ? { captured, release: releaseShared } : lifetime
-    )
-    settleGuards(stopped, preserve !== undefined)
+    const owner = preserve ? { captured, release: releaseShared } : lifetime
+    noteCommittedPtyShutdownSettlements(stoppedPtyIds, owner)
+    settleGuards(stopped, preserve)
     // A host sleep can also report stops this window never guarded.
     settleExits([...new Set([...exitGuardPtyIds, ...stoppedPtyIds])])
   }
 
-  const captured = (id: string): boolean => {
-    const current = getTerminalNoticeLifetime(id)
-    return !current || current === notices?.get(id)
-  }
-
+  const captured = (id: string, current = getTerminalNoticeLifetime(id)) =>
+    !current || current === notices?.get(id)
   const lifetime = notices ? { captured } : undefined
 
-  const releaseShared = (ids: Set<string>) => {
+  const releaseShared = (stopped: Set<string>) => {
     const replaced = preserveWorkspace?.() === 'replaced'
-    for (const id of ids) {
+    for (const id of stopped) {
       const current = getTerminalNoticeLifetime(id)
-      if (current && current !== notices?.get(id)) {
+      if (!captured(id, current)) {
         // A fresh process must handle its own exit even if the old one never arrived.
         consumeCommittedPtyShutdownExit(id)
         get().consumeSuppressedPtyExit(id)
-        ids.delete(id)
-        continue
-      }
-      if (replaced) {
-        continue
-      }
-      discardPreHandlerPtyState(id)
-      if (current) {
-        retireTerminalNoticeLifetime(current)
+        stopped.delete(id)
+      } else if (!replaced) {
+        discardPreHandlerPtyState(id)
+        if (current) {
+          retireTerminalNoticeLifetime(current)
+        }
       }
     }
-    releaseStoppedPtys(get, worktreeId, tabs, ids, replaced)
+    const options = { skipActivityBump: true, preserveSharedPtyState: replaced }
+    for (const [index, { id }] of tabs.entries()) {
+      const state = get()
+      if (terminalTabHasOwnerOutside(state.tabsByWorktree, id, worktreeId)) {
+        continue
+      }
+      const current = getFirstTerminalTab(state.tabsByWorktree, id)
+      if (replaced && (!current || !owners?.[index](current))) {
+        continue
+      }
+      const ids = new Set(state.ptyIdsByTabId[id])
+      if (current?.ptyId) {
+        ids.add(current.ptyId)
+      }
+      for (const ptyId of ids) {
+        if (stopped.has(ptyId)) {
+          state.clearTabPtyId(id, ptyId, options)
+        }
+      }
+      const layout = get().terminalLayoutsByTabId[id]
+      if (layout) {
+        const released = releaseTerminalLayoutPtyIds(layout, stopped)
+        if (released !== layout) {
+          state.setTabLayout(id, released)
+        }
+      }
+    }
   }
 
   return {
@@ -234,44 +248,5 @@ export function createTerminalShutdownGuardController({
       handlerSnapshots = unregisterPtyDataHandlers([...rendererShutdownPtyIds]) ?? []
     },
     wasPartialRendererStopSettled: () => partialRendererStopSettled
-  }
-}
-
-// A second host appeared while the old PTYs stopped. Retire only the old connections.
-function releaseStoppedPtys(
-  get: TerminalStoreGet,
-  worktreeId: string,
-  original: readonly TerminalTab[],
-  stopped: ReadonlySet<string>,
-  replaced: boolean
-): void {
-  for (const tab of original) {
-    const { id } = tab
-    const state = get()
-    if (terminalTabHasOwnerOutside(state.tabsByWorktree, id, worktreeId)) {
-      continue
-    }
-    const ids = new Set(state.ptyIdsByTabId[id])
-    const current = getFirstTerminalTab(state.tabsByWorktree, id)
-    // A re-pair can reuse even a tab ID. Only detach the exact captured tab.
-    if (replaced && current !== tab) {
-      continue
-    }
-    const anchor = current?.ptyId
-    if (anchor) {
-      ids.add(anchor)
-    }
-    for (const ptyId of ids) {
-      if (stopped.has(ptyId)) {
-        state.clearTabPtyId(id, ptyId, { skipActivityBump: true, preserveSharedPtyState: replaced })
-      }
-    }
-    const layout = get().terminalLayoutsByTabId[id]
-    if (layout) {
-      const released = releaseTerminalLayoutPtyIds(layout, stopped)
-      if (released !== layout) {
-        state.setTabLayout(id, released)
-      }
-    }
   }
 }

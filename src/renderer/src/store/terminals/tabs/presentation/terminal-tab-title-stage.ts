@@ -1,3 +1,4 @@
+import { carryTabOwner } from '../../ownership/terminal-tab-bucket-index'
 import { deriveGeneratedTabTitle } from '../../../../../../shared/agent-status/presentation/agent-tab-title'
 import { tabHasProtectedTitle } from '../../../../../../shared/agent-status/presentation/agent-generated-tab-title-rules'
 import {
@@ -143,7 +144,8 @@ export function updateStageTabs(
     stage.tabsChanged = true
   }
   for (const index of indexes) {
-    stage.tabs[index] = update(stage.tabs[index])
+    const tab = stage.tabs[index]
+    stage.tabs[index] = carryTabOwner(tab, update(tab))
   }
 }
 

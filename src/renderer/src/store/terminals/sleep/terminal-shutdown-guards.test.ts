@@ -33,7 +33,7 @@ it('releases a stopped split when the last concurrent shutdown rolls back', () =
     }
   })
 
-  cleanup.settlePartialRendererStop(['stopped'], 'shared')
+  cleanup.settlePartialRendererStop(['stopped'], true)
   expect(store.getState().terminalLayoutsByTabId.tab?.ptyIdsByLeafId?.left).toBe('stopped')
   sleep.rollbackShutdown()
 

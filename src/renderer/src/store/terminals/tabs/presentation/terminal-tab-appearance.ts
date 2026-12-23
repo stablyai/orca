@@ -1,3 +1,4 @@
+import { carryTabOwner } from '../../ownership/terminal-tab-bucket-index'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
@@ -28,7 +29,9 @@ function patchTerminalTabAppearance(
           (wId) =>
             [
               wId,
-              s.tabsByWorktree[wId].map((t) => (t.id === tabId ? { ...t, ...patch } : t))
+              s.tabsByWorktree[wId].map((t) =>
+                t.id === tabId ? carryTabOwner(t, { ...t, ...patch }) : t
+              )
             ] as const
         )
       )

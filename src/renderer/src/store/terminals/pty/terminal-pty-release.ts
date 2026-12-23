@@ -1,3 +1,4 @@
+import { carryTabOwner } from '../ownership/terminal-tab-bucket-index'
 import {
   replaceTabBuckets,
   replaceRecordEntries
@@ -67,6 +68,9 @@ export function createTerminalPtyReleaseActions(
                 ? { pendingActivationSpawn: nextPendingActivationSpawn }
                 : {}),
               ptyId: nextTabPtyId
+            }
+            if (preserveSharedPtyState) {
+              carryTabOwner(tab, nextTabs[index])
             }
             nextTabsByWorktree = replaceTabBuckets(s.tabsByWorktree, [[wId, nextTabs]])
           }
