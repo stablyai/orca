@@ -46,3 +46,17 @@ export const smallSplit = defineFixture({
     </div>
   )
 })
+
+export const parkedHistoryFailure = defineFixture({
+  width: 520,
+  render: () => (
+    <div className="relative h-80 bg-background">
+      <TerminalErrorToast
+        error="Unable to start terminal: parked_pane_history_not_restorable"
+        paneOnClient={false}
+        onDismiss={() => {}}
+        onOpenNewTerminal={() => {}}
+      />
+    </div>
+  )
+})

@@ -72,6 +72,9 @@ const SOURCE_RESTORE_REQUIRED = tokenPattern(
 // The pane's saved session is owned by another host connection, e.g. an older build's relay tab.
 const OWNER_HOST_MISMATCH = tokenPattern('terminal_pane_owner_host_mismatch')
 
+const PARKED_PANE_HISTORY_ERROR_PATTERN =
+  /\bparked_pane_history_(?:not_restorable|destination_(?:protected|unreadable|ended|conflict))\b/
+
 export type TerminalPaneErrorCode = 'ssh-connect-failed'
 export type TerminalPaneErrorOptions = {
   code?: TerminalPaneErrorCode
@@ -151,6 +154,11 @@ export function isPaneOwnerRecoveryError(error: string): boolean {
         line.includes(PANE_OWNER_UNVERIFIED_MARKER) || line.includes(PANE_OWNER_CHANGED_MARKER)
     )
   )
+}
+
+/** Parked history refused to bind or overwrite an unverified destination; a separate terminal unblocks the user without modifying saved state. */
+export function isParkedPaneHistoryError(error: string): boolean {
+  return PARKED_PANE_HISTORY_ERROR_PATTERN.test(error)
 }
 
 function humanizeUnreattachableSession(error: string, t: Translate = translate): string {
