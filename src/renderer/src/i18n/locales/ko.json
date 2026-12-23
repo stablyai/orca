@@ -251,7 +251,7 @@
         "textSize": "텍스트 크기",
         "textSizeDescription": "메시지, 활동 및 입력에 적용됩니다. 채팅에서 {{increase}} 또는 {{decrease}}로 조절하세요.",
         "codeTextSize": "코드 텍스트 크기",
-        "codeTextSizeDescription": "코드 블록, 인라인 코드, 명령 및 도구 출력.",
+        "codeTextSizeDescription": "코드 블록, 명령 및 도구 출력.",
         "lineHeight": "줄 높이",
         "lineHeightDescription": "메시지 단락과 목록의 줄 간격입니다.",
         "lineHeightKeywordLineHeight": "줄 높이",
@@ -332,7 +332,10 @@
       },
       "worktreeCardStyle": {
         "prFocused": "PR 중심",
-        "minimal": "미니멀"
+        "minimal": "미니멀",
+        "preview": "미리보기",
+        "sampleTitle": "결제 합계 수정",
+        "sampleAgentMessage": "이제 합계에 세금이 포함됩니다"
       },
       "warpThemes": {
         "couldNotReadFile": "파일을 읽을 수 없습니다.",
@@ -2425,7 +2428,7 @@
     "mainWindow": "기본 창",
     "moveWorkspaceToNewWindow": "워크스페이스를 새 창으로 이동",
     "moveTabToNewWindow": "탭을 새 창으로 이동",
-    "moveBackToMainWindow": "기본 창으로 되돌리기",
+    "moveBackToMainWindow": "기본 창으로 이동",
     "windowTitleFormat": "{{title}} — Orca"
   },
   "tray": {
@@ -12116,7 +12119,7 @@
             },
             "worktreeCardStyle": {
               "title": "카드 스타일",
-              "description": "사이드바에서 워크스페이스 카드가 보이는 방식을 선택합니다."
+              "description": "워크스페이스 카드가 보이는 방식입니다."
             },
             "appRail": {
               "title": "앱 레일",
@@ -27005,10 +27008,11 @@
       "moveToWindow": "창으로 이동",
       "showWindow": "창 표시",
       "mainWindow": "기본 창",
-      "moveBackToMainWindow": "기본 창으로 되돌리기",
-      "moveCountBackToMainWindow": "{{count}}개를 기본 창으로 되돌리기",
+      "moveBackToMainWindow": "기본 창으로 이동",
+      "moveAllBackToMainWindow": "{{count}}개 모두 기본 창으로 이동",
+      "moveCountBackToMainWindow": "{{count}}개를 기본 창으로 이동",
       "showHostWindow": "{{host}} (창 표시)",
-      "moveHostBackToMain": "{{host}} (기본 창으로 되돌리기)",
+      "moveHostBackToMain": "{{host}} (기본 창으로 이동)",
       "floatingTerminal": "플로팅 터미널",
       "busy": "워크스페이스가 이미 창 간에 이동 중입니다.",
       "archived": "보관된 워크스페이스는 새 창에서 열 수 없습니다.",
@@ -28738,9 +28742,6 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
-    "empty": {
-      "repoSelection": "GitHub에서 가져온 항목 중 Orca에서 선택한 저장소와 일치하는 항목이 없습니다."
-    },
     "layout": {
       "board": "보드",
       "roadmap": "로드맵",
@@ -30332,7 +30333,7 @@
       "distroReplacedFoldersUnreadable": "{{distro}}에 어떤 프로젝트 폴더가 있는지 확인하지 못해 아무것도 이동하지 않았습니다. 호스트로 이동을 다시 선택하세요.",
       "distroReplacedRegistryUnreadable": "Windows의 WSL 배포판 목록을 읽지 못해 아무것도 이동하지 않았습니다. 호스트로 이동을 다시 선택하세요.",
       "distroReplacedMoveRunning": "{{distro}} 호스트로의 이동이 이미 진행 중입니다. 완료되면 호스트로 이동을 다시 선택하세요.",
-      "deferred": "{{distro}} 호스트로의 이동을 마무리하는 중입니다. 일부 터미널이 아직 사용 중입니다.",
+      "deferred": "{{distro}} 호스트로의 이동을 마무리하는 중입니다. 일부 터미널 또는 채팅이 아직 사용 중입니다.",
       "stuck": "{{distro}} 호스트로의 이전 이동이 아직 마무리되지 않았습니다.",
       "declined": "이 프로젝트를 이 컴퓨터로 되돌렸기 때문에 이동이 일시 중지되었습니다.",
       "stateLost": "{{distro}}에 대한 이전 선택 내용이 유실되어 Orca가 이 프로젝트를 자동으로 이동하지 않습니다.",
@@ -34966,7 +34967,6 @@
       "notFound": "봇을 더 이상 사용할 수 없습니다.",
       "failed": "새 창에서 봇을 열 수 없습니다.",
       "moveBackFailed": "봇을 기본 창으로 되돌릴 수 없습니다.",
-      "moveBackToMainWindow": "기본 창으로 되돌리기",
       "openCountInNewWindow_one": "봇 {{count}}개를 새 창에서 열기",
       "openCountInNewWindow_other": "봇 {{count}}개를 새 창에서 열기"
     },
@@ -35915,7 +35915,6 @@
   "window": {
     "workspaceHeader": {
       "moveBack": "되돌리기",
-      "moveBackToMain": "기본 창으로 되돌리기",
       "moveBackToProject": "프로젝트 창으로 되돌리기",
       "moveBackToBot": "봇 창으로 되돌리기"
     },
@@ -35932,6 +35931,14 @@
       "reparentedTitle": "{{name}}이(가) 상위 항목과 함께 {{window}}(으)로 이동했습니다",
       "moveFailedNoActiveWorkspace": "새 창으로 이동하기 전에 워크스페이스를 선택하세요",
       "moveFailedArchived": "보관된 워크스페이스는 새 창에서 열 수 없습니다"
+    },
+    "dropHighlight": {
+      "dropHere": "여기에 놓기",
+      "dropNamed": "여기에 {{name}} 놓기",
+      "dropBots": "여기에 봇 {{count}}개 놓기",
+      "dropWorkspaces": "여기에 워크스페이스 {{count}}개 놓기",
+      "dropItems": "여기에 항목 {{count}}개 놓기",
+      "cannotDropHere": "여기에 놓을 수 없음"
     }
   },
   "ownership": {

@@ -5,7 +5,7 @@ import { botGroupRoomLabel } from '@/lib/bot-group-room-label'
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { cancelPendingChatOpen } from '@/lib/agent-session/open/chat-open-intent'
 import { isSharedBotPlaceholder } from '@/lib/shared-bot-placeholder'
-import { botGroupStatus } from '../../../../shared/bots/bot-group-status'
+import { movedRoomFeed, readBotRoomStatus } from './bot-feed-home-status'
 import type { FolderReview } from './bot-folder-attention'
 import { isBotHomeTabOwnedLocally } from '@/lib/workspace/ownership/route-bot-open'
 import { deliver } from '@/lib/workspace/ownership/review-bot-open'
@@ -153,12 +153,11 @@ export async function folderDecisions(
     return decisions
   })
   const { agentStatusByPaneKey } = view.getState()
-  const now = Date.now()
   const chats = rooms
     .filter(
       ({ group, members }) =>
         readBotHostState(group.hostId) === 'live' &&
-        botGroupStatus({ members }, agentStatusByPaneKey, now) === 'permission'
+        readBotRoomStatus(movedRoomFeed(group), members, agentStatusByPaneKey) === 'permission'
     )
     .map(({ group, threadId }) => ({
       key: JSON.stringify([botRefKey(group), 'room', threadId]),

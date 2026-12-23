@@ -65,4 +65,11 @@ export const reviewTerminalSendAcceptedSchema = z
   })
   .transform((reply) => reply.send?.accepted !== false)
 
+// The host's word for an agent showing a question; no other state holds a send back.
+export const reviewTerminalAwaitsAnswerSchema = z
+  .looseObject({
+    agentStatus: salvagedOptional('agentStatus', z.looseObject({ status: z.unknown().optional() }))
+  })
+  .transform((reply) => reply.agentStatus?.status === 'permission')
+
 export type MobileReviewTerminalTab = z.output<typeof reviewTerminalTabSchema>
