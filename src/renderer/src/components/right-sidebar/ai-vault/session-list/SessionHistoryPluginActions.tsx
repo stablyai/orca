@@ -105,12 +105,16 @@ function HistoryCommands({ menuKind, session, workspaceId }: RowProps) {
         : localWorkspaceId(worktree, session.structuredSession?.workspaceId)
   }).data
   // A refresh while the menu is open must never retarget the click.
-  const [opened] = useState(() => ({
+  const [opened, setOpened] = useState(() => ({
     id: session.id,
     historyToken: session.historyToken,
     selection,
     commands: [...current.values()]
   }))
+  // The catalog can finish loading after this menu opens. Pin its first eligible commands.
+  if (opened.commands.length === 0 && current.size > 0) {
+    setOpened({ ...opened, commands: [...current.values()] })
+  }
   const { historyToken } = opened
   if (
     !current.size ||

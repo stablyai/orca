@@ -13,5 +13,7 @@ it('keeps Pi journal paths private without changing the native handle', () => {
       journal
     )
   ).toBe('legacy')
+  const posix = { agent: 'pi', sessionId: '/data/pi/foo\\bar.jsonl' }
+  expect(pluginHistorySessionId(posix, journal)).toBe('foo\\bar')
   expect(row.sessionId).toBe(sessionId)
 })

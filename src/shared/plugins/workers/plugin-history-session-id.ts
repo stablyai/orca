@@ -14,7 +14,7 @@ export function pluginHistorySessionId(
   if (agent !== 'pi' || !isRuntimePathAbsolute(sessionId) || !isOrcaJournalSessionPath(filePath)) {
     return sessionId
   }
-  const name = getRuntimePathBasename(sessionId, 'windows')
+  const name = getRuntimePathBasename(sessionId)
   const dot = name.lastIndexOf('.')
   return sessionIdFromFileStem(dot > 0 ? name.slice(0, dot) : name)
 }

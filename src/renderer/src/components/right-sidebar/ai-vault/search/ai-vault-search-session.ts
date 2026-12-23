@@ -120,6 +120,12 @@ export function useAiVaultPanelSearchSessions(
     (search.hits.length === 0 && (waitingForHits || search.replyEmpty)) ||
     (search.replyHasNoText && waitingForHits)
   const showHits = search.searching && !searchTitles
+  const stale = showHits && waitingForHits && search.hits.length > 0
+  // Previous hits stay visible without authorizing a plugin selection.
+  const displayedHits = useMemo(
+    () => (stale ? searchSessions.map(({ historyToken: _token, ...row }) => row) : searchSessions),
+    [searchSessions, stale]
+  )
   // Hits found by title alone lead, and the local title-or-details matches still follow them.
   const titlesToo = showHits && search.replyHasNoText
   const hitsAndHistory = useMemo(
@@ -133,8 +139,8 @@ export function useAiVaultPanelSearchSessions(
     : 'browse'
   return {
     listMode,
-    stale: showHits && waitingForHits && search.hits.length > 0,
-    sessions: showHits ? searchSessions : history,
+    stale,
+    sessions: showHits ? displayedHits : history,
     titleFallback: titlesToo ? history : null,
     // Project and worktree lookups scan sessions against every worktree. Keep them on history
     // unless hits are on screen, so an empty reply doesn't rebuild them on every pause in typing.

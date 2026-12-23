@@ -129,7 +129,7 @@ function resolveWorktreeInfoFromCandidates(
   }
 
   const info = worktreeInfoFromCandidate(best, paneOwnerWorkspaceId)
-  // Alias length breaks native jump ties but cannot establish ownership.
+  // Root length and path history break native jump ties but cannot establish ownership.
   if (
     best.status === 'active' &&
     !paneOwnerWorkspaceId &&
@@ -137,7 +137,6 @@ function resolveWorktreeInfoFromCandidates(
       (other) =>
         other.status === 'active' &&
         other.worktree.id !== best.worktree.id &&
-        other.source === best.source &&
         remainders.get(other) === remainders.get(best)
     )
   ) {

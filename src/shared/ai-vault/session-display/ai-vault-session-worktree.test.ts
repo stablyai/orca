@@ -33,15 +33,14 @@ it.each([
 )
 
 it.each([
-  { path: '/home/u/app', priorWorktreeIds: [], ambiguousWithoutPane: true },
+  { path: '/home/u/app', priorWorktreeIds: [] },
   {
     path: '/work/moved',
-    priorWorktreeIds: [composeWorktreeId('a', '/home/u/app')],
-    ambiguousWithoutPane: undefined
+    priorWorktreeIds: [composeWorktreeId('a', '/home/u/app')]
   }
 ])(
   'keeps the longer root for $path without attributing a conflicting pane to it',
-  ({ path, priorWorktreeIds, ambiguousWithoutPane }) => {
+  ({ path, priorWorktreeIds }) => {
     const session = { ...aiVaultSessionAt('/home/u/app/src'), cwdAliases: ['/m/app/src'] }
     const resolve = createAiVaultSessionWorktreeResolver({
       repos: [],
@@ -53,7 +52,7 @@ it.each([
 
     const closed = resolve(session)
     expect(closed).toMatchObject({ worktreeId: 'folder:a', path: '/home/u/app' })
-    expect(closed?.ambiguousOwner).toBe(ambiguousWithoutPane)
+    expect(closed?.ambiguousOwner).toBe(true)
     expect(resolve(session, 'folder:a')?.ambiguousOwner).toBeUndefined()
     expect(resolve(session, 'folder:b')).toMatchObject({
       worktreeId: 'folder:a',
