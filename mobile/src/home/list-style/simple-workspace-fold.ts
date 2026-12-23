@@ -1,3 +1,4 @@
+import { emptyChatAgents } from '../../worktree/row-presentation/worktree-host-row-identity'
 import type {
   Section,
   WorkspaceListItem,
@@ -31,7 +32,7 @@ function isFoldableWorkspace(row: Worktree, view: WorktreeRowView): boolean {
     row.unread ||
     row.liveTerminalCount > 0 ||
     (row.agents?.length ?? 0) > 0 ||
-    (row.emptyChatAgentTypes?.length ?? 0) > 0
+    (emptyChatAgents(row)?.length ?? 0) > 0
   )
 }
 

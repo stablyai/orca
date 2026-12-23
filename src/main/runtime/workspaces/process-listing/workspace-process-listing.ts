@@ -50,19 +50,17 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
     sourceDefaultsSupported = true,
     includeAgentWait = false,
     worktreeId?: string,
-    {
-      viewer = 'owner',
-      includeSidebarHidden = false,
-      hostReadMarks = false
-    }: {
+    options: {
       /** Whose terminals it counts: the owner's, and for a teammate their own too, in its Home's row. */
       viewer?: TabPerson
       /** Agent inventories keep worktrees the sidebar hides: hiding one never stops its agents. */
       includeSidebarHidden?: boolean
       /** Rows carry the host's own read state with no window: the owner's devices only (`ownsHostReadMarks`). */
       hostReadMarks?: boolean
+      includeEmptyChats?: boolean
     } = {}
   ): Promise<RuntimeWorktreePsResult> {
+    const { viewer = 'owner', includeSidebarHidden, hostReadMarks, includeEmptyChats } = options
     if (!Number.isInteger(limit) || limit <= 0) {
       throw new Error('invalid_limit')
     }
@@ -131,7 +129,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
       summaries,
       terminalTitleEvidenceByRow,
       rowSources,
-      chatHost,
+      chatHost: includeEmptyChats ? chatHost : null,
       orchestrationByPaneKey: this.agentOrchestrationByPaneKey(),
       getSummary,
       conversationName: this.orchestrationSenderNames.agentRowNamer(),

@@ -10,6 +10,7 @@ import {
   readStructuredAttentionWorkspaceLabels
 } from '../lifecycle/structured-agent-session-mobile-attention'
 import { createStructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
+import { botOwnerOf, indexWorkspaceBots } from '../../../bots/bot-workspace-place'
 import { maybeAutoRenameWorkspaceOnFirstStructuredTurn } from '../../../agent-hooks/first-work/first-work-structured-session-rename'
 import { firstWorkRenameDeps } from '../../../agent-hooks/first-work/first-work-rename-runtime'
 import { createStructuredChatNamingHandler } from '../../../native-chat/structured-chat-naming'
@@ -213,6 +214,11 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       }),
       conversationNaming: nameChat,
       onSessionTabsChanged: context.onSessionTabsChanged,
+      botWorkspaceCheck: () => {
+        const store = context.requireStore()
+        const botIndex = indexWorkspaceBots(store)
+        return (workspaceId) => botOwnerOf(store, { workspaceId }, { botIndex }) !== null
+      },
       onSessionTabHidden: (sessionId) => context.onStructuredSessionTabHidden(sessionId),
       queuedAgentMessageOwed: (sessionId, from) => context.structuredChatMailOwed(sessionId, from),
       assertNoTerminalWriter: (record) => context.assertStructuredChatAcquireAdmissible(record),

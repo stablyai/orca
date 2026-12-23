@@ -13,6 +13,30 @@ type QueryActivity = {
   errorUpdatedAt: number
 }
 
+// A newer read can finish while the new-workspace sheet still holds the previous rows.
+export function useAppliedChatRows(
+  hostId: string | undefined,
+  connectedAt: number | null,
+  query: { data?: unknown; dataUpdatedAt: number; isSuccess: boolean },
+  deferred = false
+) {
+  const [applied, setApplied] = useState<{ session: string; data: unknown } | null>(null)
+  const session = `${hostId}:${connectedAt}`
+  const { data, dataUpdatedAt } = query
+  if (deferred && applied && applied.data !== data) {
+    setApplied(null)
+  }
+  const live = query.isSuccess && applied?.session === session
+  function confirm() {
+    if (connectedAt === null || dataUpdatedAt < connectedAt) {
+      setApplied(null)
+    } else if (applied?.session !== session || applied.data !== data) {
+      setApplied({ session, data })
+    }
+  }
+  return { live, confirm }
+}
+
 /** Subscribes to announced relay hosts and derives initial catalog and relay discovery state without waiting on disabled queries. */
 export function useHostCatalogDiscovery(
   args: {

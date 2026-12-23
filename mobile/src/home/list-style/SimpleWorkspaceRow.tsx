@@ -18,6 +18,7 @@ import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { agentListTitle } from '../../agents/agent-list-row-text'
 import { formatAgentTypeLabel } from '../../../../src/shared/agent-status/presentation/agent-type-label'
+import { emptyChatAgents } from '../../worktree/row-presentation/worktree-host-row-identity'
 import { areStructurallyEqual } from '../../worktree/catalog/structural-equality'
 import { WorktreeUnsavedName } from '../../worktree/row-presentation/WorktreeUnsavedName'
 import { prStateColor } from '../../worktree/row-presentation/WorktreeMetaGlyphs'
@@ -78,7 +79,7 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
   const agentKinds = [
     ...new Set([
       ...agents.flatMap((agent) => (agent.agentType ? [agent.agentType] : [])),
-      ...(item.emptyChatAgentTypes ?? [])
+      ...(emptyChatAgents(item) ?? [])
     ])
   ]
   const latest = agents[0]

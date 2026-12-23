@@ -699,6 +699,7 @@ describe('phone reads during a floor', () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the refresh reads only these.
     const serverRows = {
       refresh,
+      rows: () => null,
       reads: { deferred: () => deferred }
     } as unknown as ServerWorktreeRows
     const refreshed = vi.fn()
@@ -728,7 +729,7 @@ describe('phone reads during a floor', () => {
         finish = resolve
       })
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the gate reads only these.
-    const serverRows = { reads, refresh } as unknown as ServerWorktreeRows
+    const serverRows = { reads, refresh, rows: () => null } as unknown as ServerWorktreeRows
     let rowsChanged: () => void = () => {}
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the announcer reads only these.
     const hosts = {

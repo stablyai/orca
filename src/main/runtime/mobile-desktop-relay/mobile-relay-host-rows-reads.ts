@@ -3,7 +3,11 @@ import type {
   MobileDesktopRelayHosts,
   MobileDesktopRelayListing
 } from './mobile-desktop-relay-hosts'
-import { describeRelayHosts, type DescribedRelayHost } from './mobile-relay-host-descriptions'
+import {
+  relayHostFence,
+  describeRelayHosts,
+  type DescribedRelayHost
+} from './mobile-relay-host-descriptions'
 import type { RowNoticeGate } from './mobile-relay-host-held-notices'
 import {
   RelayHostRowsAnnouncer,
@@ -53,11 +57,71 @@ function slotOf(serverRows: ServerWorktreeRows, mode: ServerRowsMode): string {
   return serverRows.separateModeSlots ? mode : ''
 }
 
-function publishedBy(refreshing: Promise<RowsRefresh | undefined>): Promise<boolean> {
-  return refreshing.then(
-    (done) => done?.published === true,
-    () => false
-  )
+type ServerRows = readonly MobileRelayServerWorktreeRow[]
+const unconfirmed = new WeakMap<ServerRows, ServerRows>()
+
+/** Leave the server's own delta base intact, including on a failed read in parts. */
+export function relayedChatRows(rows: ServerRows | null, available: boolean) {
+  if (!rows) {
+    return null
+  }
+  if (!available && !unconfirmed.has(rows)) {
+    const display = rows.some((row) => row.emptyChatAgentTypes)
+      ? rows.map((row) => {
+          if (!row.emptyChatAgentTypes) {
+            return row
+          }
+          const { emptyChatAgentTypes: _icons, ...rest } = row
+          return rest
+        })
+      : rows
+    unconfirmed.set(rows, display)
+  }
+  return unconfirmed.get(rows) ?? rows
+}
+
+function publishedBy(
+  serverRows: ServerWorktreeRows,
+  host: DescribedRelayHost,
+  mode: ServerRowsMode,
+  refreshing: Promise<RowsRefresh | undefined>
+): Promise<boolean> {
+  const id = host.environmentId
+  const fence = relayHostFence(host.identity)
+  // A snapshot poll may answer with the newer rows from either slot.
+  function atStart(slot: ServerRowsMode) {
+    const rows = serverRows.rows(id, fence, slot)
+    const sentAt = rows && serverRows.sentAt(id, fence, slot)
+    return () => {
+      if (
+        !rows ||
+        unconfirmed.has(rows) ||
+        serverRows.rows(id, fence, slot) !== rows ||
+        serverRows.sentAt(id, fence, slot) !== sentAt
+      ) {
+        return false
+      }
+      return relayedChatRows(rows, false) !== rows
+    }
+  }
+  const invalidate = atStart(mode)
+  const other = serverRows.separateModeSlots
+    ? atStart(mode === 'coarse' ? 'exact' : 'coarse')
+    : null
+  // A phone may have returned held rows before this read settles.
+  return refreshing
+    .catch(() => undefined)
+    .then((done) => {
+      if (!done?.published) {
+        const changed = invalidate()
+        return other?.() || changed
+      }
+      const current = serverRows.rows(id, fence, mode)
+      if (current) {
+        unconfirmed.delete(current)
+      }
+      return true
+    })
 }
 
 /**
@@ -73,7 +137,7 @@ export async function refreshRelayedRows(
 ): Promise<MobileDesktopRelayListing | void> {
   const deferred = serverRows.reads?.deferred(host.environmentId) === true
   const refreshing = serverRows.refresh(host.environmentId, host, mode, retryTooLarge)
-  const published = publishedBy(refreshing)
+  const published = publishedBy(serverRows, host, mode, refreshing)
   const notice = { slot: slotOf(serverRows, mode), read: () => published }
   if (deferred) {
     announcer?.announceAfterRead(host, notice)
@@ -129,14 +193,16 @@ export function announceRowChanges(
 }
 
 function floorNoticeGate(serverRows: ServerWorktreeRows): RowNoticeGate {
-  return (environmentId, exact) => {
+  return (host, exact) => {
+    const { environmentId } = host
     if (!serverRows.reads?.deferred(environmentId)) {
       return null
     }
     const mode: ServerRowsMode = exact ? 'exact' : 'coarse'
     return {
       slot: slotOf(serverRows, mode),
-      read: () => publishedBy(serverRows.refresh(environmentId, undefined, mode))
+      read: () =>
+        publishedBy(serverRows, host, mode, serverRows.refresh(environmentId, undefined, mode))
     }
   }
 }

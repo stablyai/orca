@@ -15,6 +15,7 @@ import { worktreeIdentityKey } from '../../../shared/worktree/id'
 import {
   announceRowChanges,
   refreshRelayedRows,
+  relayedChatRows,
   type ServerRowsMode,
   type ServerWorktreeRows
 } from './mobile-relay-host-rows-reads'
@@ -325,7 +326,7 @@ export class MobileRelayHostCatalog {
     return finalizeRelayedWorktreesResult(this.options, {
       environment: current,
       hostId: host.hostId,
-      cached,
+      cached: relayedChatRows(cached, postHost?.health === 'available'),
       tooLarge,
       availableCheckedAt,
       coarseActivity: snapshotPoll,

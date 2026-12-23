@@ -132,11 +132,11 @@ export function attachRuntimeWorktreeAgentRows(args: {
   const { rowSources } = args
   const now = Date.now()
   const rowsBySummary = new Map<RuntimeWorktreePsSummary, RuntimeWorktreeAgentRow[]>()
-  const listedChats = new Set<string>()
+  const listedChats = args.chatHost ? new Set<string>() : null
   const forked = runtimeWorktreeAgentRowForked()
   for (const source of rowSources.values()) {
     if (source.structuredHost && source.tabId) {
-      listedChats.add(source.tabId)
+      listedChats?.add(source.tabId)
     }
     const { worktreeId } = source
     if (!worktreeId) {
@@ -214,7 +214,7 @@ export function attachRuntimeWorktreeAgentRows(args: {
   }
   // A visible tab can precede its first turn. Keep it out of unread, completion and agent counts.
   const { chatHost } = args
-  if (chatHost) {
+  if (chatHost && listedChats) {
     const emptyByWorkspace = new Map<RuntimeWorktreePsSummary, Set<string>>()
     for (const sessionId of chatHost.deps.store.listVisibleSessionIds()) {
       const chat = chatHost.readStatusSummary(sessionId)
@@ -226,7 +226,12 @@ export function attachRuntimeWorktreeAgentRows(args: {
         continue
       }
       const summary = args.getSummary(chat.workspaceId, connectionEvidenceHostId(null))
-      if (!summary || summary.botHome || summary.botOwner || summary.bot) {
+      if (
+        !summary ||
+        summary.botHome ||
+        (summary.botOwner && !summary.botOwner.released) ||
+        summary.bot
+      ) {
         continue
       }
       const kinds = emptyByWorkspace.get(summary)
@@ -237,7 +242,7 @@ export function attachRuntimeWorktreeAgentRows(args: {
       }
     }
     for (const [summary, kinds] of emptyByWorkspace) {
-      summary.emptyChatAgentTypes = [...kinds]
+      summary.emptyChatAgentTypes = [...kinds].sort()
     }
   }
   for (const [summary, rows] of rowsBySummary) {

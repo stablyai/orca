@@ -130,6 +130,7 @@ export function toMobileRelayHost({
     ...(installationId ? { installationId } : {}),
     ...(runtimeId ? { runtimeId } : {}),
     ...(rowChanges ? { rowChanges } : {}),
+    sleepAwareEmptyChats: true,
     ...(managedOverSsh ? { managedOverSsh } : {}),
     ...(vmState ? { vmState } : {}),
     ...(wsl ? { wsl } : {})

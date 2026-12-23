@@ -81,7 +81,7 @@ export class RelayHostRowsAnnouncer {
         if (!server) {
           return
         }
-        const held = this.sources.noticeGate?.(environmentId, this.heldByPlainReader(server.host))
+        const held = this.sources.noticeGate?.(server.host, this.heldByPlainReader(server.host))
         if (held) {
           this.announceAfterRead(server.host, held, true)
         } else {

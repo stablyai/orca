@@ -30,7 +30,7 @@ import { hostScopeKey } from '../../query/host-query-key'
 import { isHostNotConnectedError } from '../../query/host-query-errors'
 import { refetchHostQueryAfterInFlight } from '../../query/host-event-router'
 import { useHostCatalogPollIntervals } from './host-list-poll-interval'
-import { useHostCatalogDiscovery } from './use-host-catalog-discovery'
+import { useAppliedChatRows, useHostCatalogDiscovery } from './use-host-catalog-discovery'
 import {
   isHostListQuery,
   HOST_LIST_TARGET,
@@ -136,13 +136,9 @@ export function useHostWorktreeCatalog(args: {
   const discovery = useHostCatalogDiscovery(args, subscribed, relays, refreshing, catalog, servers)
   const { relayHostsSnapshot } = discovery
 
-  // The query can finish before these rows are applied, especially with the new-workspace sheet open.
   const connectedAt = client?.getLastConnectedAt() ?? null
-  const session = `${hostId}:${connectedAt}`
-  const confirmedSession = (at: number) =>
-    connectedAt !== null && at >= connectedAt ? session : null
-  const [localSession, setLocalSession] = useState<string | null>(null)
-  const [serverSession, setServerSession] = useState<string | null>(null)
+  const localChats = useAppliedChatRows(hostId, connectedAt, catalog, showNewWorktree)
+  const serverChats = useAppliedChatRows(hostId, connectedAt, servers)
 
   // Set by a read the new-workspace sheet asked for; other reads wait for the sheet to close.
   const applyDuringModalRef = useRef(false)
@@ -158,7 +154,7 @@ export function useHostWorktreeCatalog(args: {
       return
     }
     applyDuringModalRef.current = false
-    setLocalSession(confirmedSession(catalog.dataUpdatedAt))
+    localChats.confirm()
     // A copy: screens may sort the list in place, and the cache's rows are the next delta's base.
     const confirmed = [...confirmedSnapshot.worktrees]
     // Confirmed rows may keep the first page's array; a later failed read must not clear them.
@@ -236,7 +232,7 @@ export function useHostWorktreeCatalog(args: {
     if (servers.data && !relaysRuledOut) {
       // The read just refreshed the feed, which knows which servers this phone pairs with directly.
       const listed = client ? relayHostsFeed(client).getSnapshot() : null
-      setServerSession(confirmedSession(servers.dataUpdatedAt))
+      serverChats.confirm()
       setServerWorkspaces(listedServerWorkspaces(servers.data, listed))
       const confirmed = servers.data.worktrees
       setSleptIds((prev) => retainLiveSleptWorktreeIdentities(prev, confirmed, true))
@@ -338,8 +334,8 @@ export function useHostWorktreeCatalog(args: {
     revalidating: catalog.isRefetching && !catalog.isFetchedAfterMount,
     // When the shown rows were read, possibly at an earlier launch.
     readAt: catalog.data ? catalog.dataUpdatedAt : null,
-    localChatsLive: localSession === session && catalog.isSuccess,
-    serverChatsLive: serverSession === session && servers.isSuccess,
+    localChatsLive: localChats.live,
+    serverChatsLive: serverChats.live,
     ...discovery
   }
 }

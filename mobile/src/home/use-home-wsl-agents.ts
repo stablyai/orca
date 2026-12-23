@@ -123,7 +123,8 @@ export function useHomeWslAgents(
         if (!result?.data || !isLive(pick.desktopHostId, result.dataUpdatedAt)) {
           return undefined
         }
-        return result.isError && result.data !== HOME_ROWS_TOO_LARGE
+        return (result.isError || !pick.host.sleepAwareEmptyChats) &&
+          result.data !== HOME_ROWS_TOO_LARGE
           ? result.data.map(withoutEmptyChats)
           : result.data
       }),

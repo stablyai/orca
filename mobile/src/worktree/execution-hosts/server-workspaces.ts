@@ -255,7 +255,7 @@ export function applyServerWorkspaces(
   }
   const worktrees = fetched.hosts.flatMap((host, index) => {
     const rows = fetched.rows[index]
-    return rows && host.relay === 'ready'
+    return rows && host.relay === 'ready' && host.sleepAwareEmptyChats
       ? rows
       : (rows ?? previousRows(host.hostId)).map(withoutEmptyChats)
   })
