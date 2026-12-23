@@ -202,7 +202,9 @@ export async function stopSingleWorker(
       dispatchId,
       db.markWorkerStopUnknown(
         dispatchId,
-        `The worker terminal is ${ownership}; no terminal was closed.`
+        ownership === 'external'
+          ? 'The worker terminal is external; worker-stop does not close it. Close the terminal and its exit settles the worker.'
+          : `The worker terminal is ${ownership}; no terminal was closed.`
       ),
       'none'
     )

@@ -59,7 +59,7 @@ function setup() {
       { dispatch: dispatch.id, to },
       { ...ctx, orchestrationCompatibilityEvidence: { terminalHandle } }
     )
-  return { db, ctx, dispatch, task, panes, rebind }
+  return { db, ctx, dispatch, task, panes, rebind, runtime }
 }
 
 it('fences the old terminal and lets the successor settle the original task', async () => {
@@ -97,6 +97,17 @@ it('keeps the original binding on failed handoffs', async () => {
     await expect(rebind(caller, to)).rejects.toMatchObject({ code })
   }
   expect(db.getDispatchContextById(dispatch.id)).toEqual(dispatch)
+})
+
+it('cancels the previous dispatch waiters before delivering pending mail to the successor', async () => {
+  const { runtime, dispatch, rebind } = setup()
+  const cancel = vi.spyOn(runtime, 'cancelMessageWaiters').mockImplementation(() => {})
+  const deliver = vi.mocked(runtime.deliverPendingMessagesForHandle)
+  await rebind('term_old')
+  expect(cancel).toHaveBeenCalledWith(`dispatch:${dispatch.id}`)
+  const deliverOrder = deliver.mock.invocationCallOrder.at(-1)
+  expect(deliverOrder).toBeDefined()
+  expect(cancel.mock.invocationCallOrder[0]).toBeLessThan(deliverOrder!) // SAFETY: toBeDefined above proves the delivery was recorded
 })
 
 it('moves the worker list and leaves an externally launched terminal outside automatic release', async () => {

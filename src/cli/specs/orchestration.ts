@@ -202,7 +202,7 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       'The successor sends reports and heartbeats, completes the task and appears in worker-list under its own handle.',
       'Run it from the current worker terminal while handing off, or from the Run coordinator terminal. Another terminal is refused.',
-      'Keep the old terminal open. Choose a fresh terminal in the same local worktree. It stays outside automatic release.',
+      'Keep the old terminal open. Choose a fresh Orca-launched agent terminal in the same local worktree; a plain shell is refused. It stays outside automatic release.',
       'Once the handoff succeeds, close the old terminal. Pending Dispatch mail follows the new assignment.'
     ]
   },

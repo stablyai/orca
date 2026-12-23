@@ -44,7 +44,11 @@ export const DISPATCH_REBIND_METHOD = defineOrchestrationMethod({
     if (!current && !coordinator) {
       throw new OrchestrationError(
         'consumer_fenced',
-        'Only the current worker or its Run coordinator can hand off this Dispatch.'
+        `Only the current worker or its Run coordinator can hand off this Dispatch.${
+          run?.id === dispatch.run_id
+            ? ` If this terminal is the Run coordinator after its process was replaced, rebind the Run first: orca orchestration run-use --id ${run.id}.`
+            : ''
+        }`
       )
     }
     const source =
@@ -66,7 +70,9 @@ export const DISPATCH_REBIND_METHOD = defineOrchestrationMethod({
     ) {
       throw new OrchestrationError(
         'stable_pane_required',
-        'Hand off before closing the old terminal. Both terminals must have a live pane and process.'
+        target && !target.launchTokenHash
+          ? 'The target terminal is not an agent terminal launched by Orca; a plain shell cannot receive the Dispatch. Start the successor with an agent launch in the same worktree.'
+          : 'Hand off before closing the old terminal. Both terminals must have a live pane and process.'
       )
     }
     if (
@@ -90,6 +96,8 @@ export const DISPATCH_REBIND_METHOD = defineOrchestrationMethod({
       worktreeId: target.worktreeId,
       hostScope: JSON.stringify(target.hostScope)
     })
+    // An unfiltered waiter parks the pointer-delivery pass; cancel it so the successor's pending mail delivers now.
+    runtime.cancelMessageWaiters(`dispatch:${id}`)
     runtime.deliverPendingMessagesForHandle(`dispatch:${id}`)
     return { dispatch: result, reboundBy: caller.terminalHandle }
   }
