@@ -7,6 +7,7 @@ import {
   hasRichMarkdownReferenceDefinition,
   preservesEmbeddedHtml
 } from './markdown-round-trip'
+import { hasMarkdownReferenceDefinitionLines } from '../source-scanning/markdown-reference-link-normalization'
 import { createMarkdownFenceTracker } from '../../../../../../shared/markdown/markdown-fence-scanner'
 import { replaceInlineCodeSpans } from '../../../../../../shared/markdown/markdown-inline-code-spans'
 import { extractFrontMatter } from '../../../../../../shared/markdown/markdown-front-matter'
@@ -77,8 +78,8 @@ const UNSUPPORTED_PATTERNS: UnsupportedMatch[] = [
         'Editable only in code mode because this file contains reference-style links.'
       )
     },
-    // Why: `[label]: ` also opens prose, so the rich parser confirms a real definition.
-    pattern: /^ {0,3}\[[^\]]+\]:\s+\S+/m
+    // Why: `[label]: ` also opens prose, so the rich parser confirms it. A code label is empty once code is stripped.
+    pattern: /^ {0,3}\[[^\]]*\]:\s+\S+/m
   }
 ]
 
@@ -118,7 +119,14 @@ export function getMarkdownRichModeUnsupportedReason(
     if (matcher.reason === 'html-or-jsx') {
       continue
     }
-    if (!mayHaveDefinition || !matcher.pattern.test(contentWithoutCode)) {
+    if (!mayHaveDefinition) {
+      continue
+    }
+    // Why: the encoder also removes definitions with no space after the colon, so ask it too.
+    const isCandidate =
+      matcher.pattern.test(contentWithoutCode) ||
+      (matcher.reason === 'reference-links' && hasMarkdownReferenceDefinitionLines(body))
+    if (!isCandidate) {
       continue
     }
     if (
