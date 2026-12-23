@@ -208,7 +208,7 @@ export const BROWSER_INTERACT_HANDLERS: Record<string, CommandHandler> = {
       selector: element,
       ...target
     })
-    printResult(result, json, (v) => String(v))
+    printResult(result, json, (v) => String(readElementState(v, what)))
   },
   inserttext: async ({ flags, client, cwd, json }) => {
     const text = getRequiredStringFlag(flags, 'text')
@@ -291,4 +291,10 @@ export const BROWSER_INTERACT_HANDLERS: Record<string, CommandHandler> = {
     const result = await client.call<unknown>('browser.highlight', { selector, ...target })
     printResult(result, json, () => `Highlighted ${selector}`)
   }
+}
+
+// Why: the helper answers `{ [what]: boolean, origin }`; printing the object showed `[object Object]`.
+function readElementState(result: unknown, what: string): unknown {
+  const state = typeof result === 'object' && result ? Reflect.get(result, what) : undefined
+  return typeof state === 'boolean' ? state : result
 }
