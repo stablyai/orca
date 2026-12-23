@@ -175,7 +175,7 @@ export class PiRpcSessionStartup {
     }
   }
 
-  private async readCommands(): Promise<void> {
+  async readCommands(): Promise<void> {
     try {
       const result = await readPiRpcCommands(this.connection)
       if (this.failedCause() || this.connection.closed || !this.isCurrent()) {

@@ -406,10 +406,11 @@
       "moveToWindow": "Переместить в окно",
       "showWindow": "Показать окно",
       "mainWindow": "Главное окно",
-      "moveBackToMainWindow": "Вернуть в главное окно",
-      "moveCountBackToMainWindow": "Вернуть {{count}} в главное окно",
+      "moveBackToMainWindow": "Переместить в главное окно",
+      "moveAllBackToMainWindow": "Переместить все {{count}} в главное окно",
+      "moveCountBackToMainWindow": "Переместить {{count}} в главное окно",
       "showHostWindow": "{{host}} (показать окно)",
-      "moveHostBackToMain": "{{host}} (вернуть в главное)",
+      "moveHostBackToMain": "{{host}} (в главное окно)",
       "floatingTerminal": "Плавающий терминал",
       "busy": "Рабочее пространство уже перемещается между окнами.",
       "archived": "Архивные рабочие пространства нельзя открыть в новом окне.",
@@ -1523,7 +1524,10 @@
       },
       "worktreeCardStyle": {
         "minimal": "Минимальный",
-        "prFocused": "С упором на PR"
+        "prFocused": "С упором на PR",
+        "preview": "Предпросмотр",
+        "sampleTitle": "Исправить итог заказа",
+        "sampleAgentMessage": "Итоги теперь включают налог"
       },
       "warpThemes": {
         "couldNotReadFile": "Не удалось прочитать файл.",
@@ -3722,7 +3726,7 @@
     "mainWindow": "Главное окно",
     "moveWorkspaceToNewWindow": "Переместить рабочее пространство в новое окно",
     "moveTabToNewWindow": "Переместить вкладку в новое окно",
-    "moveBackToMainWindow": "Вернуть в главное окно",
+    "moveBackToMainWindow": "Переместить в главное окно",
     "windowTitleFormat": "{{title}} — Orca"
   },
   "tray": {
@@ -13814,7 +13818,7 @@
             },
             "worktreeCardStyle": {
               "title": "Стиль карточек",
-              "description": "Выберите, как карточки рабочих пространств выглядят на боковой панели."
+              "description": "Как выглядят карточки рабочих пространств."
             },
             "appRail": {
               "title": "Панель приложения",
@@ -25958,9 +25962,12 @@
         "alwaysAllow": "Всегда разрешать",
         "thisServer": "этот сервер",
         "title": "Запрос на отправку сообщения на этом компьютере: {{from}} → {{to}}",
-        "notNow": "Не сейчас",
-        "serverTitle": "Разрешить агентам на {{server}} писать ботам здесь?",
-        "serverTitlePills": "Разрешить агентам на <server>{{server}}</server> писать ботам здесь?"
+        "accessTitle": "Разрешить агентам на {{server}} писать вашим ботам?",
+        "about": "Об этом запросе",
+        "aboutBody": "Агент на {{server}} отправил сообщение одному из ваших ботов. Оно ждёт вашего решения.",
+        "onceEffect": "Доставить это сообщение",
+        "alwaysAllowEffect": "Доставлять все сообщения от агентов на {{server}}",
+        "denyEffect": "Отбросить это сообщение"
       },
       "clientAsk": {
         "declined": "Отклонено",
@@ -29886,9 +29893,6 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
-    "empty": {
-      "repoSelection": "Orca не удалось сопоставить ни один из элементов, полученных от GitHub, с выбранными репозиториями."
-    },
     "layout": {
       "board": "Доска",
       "roadmap": "Дорожная карта",
@@ -31431,7 +31435,7 @@
       "distroReplacedFoldersUnreadable": "Не удалось проверить, какие папки проектов есть в {{distro}}, поэтому ничего не перенесено. Снова выберите «Перенести на сервер».",
       "distroReplacedRegistryUnreadable": "Не удалось прочитать список дистрибутивов WSL в Windows, поэтому ничего не перенесено. Снова выберите «Перенести на сервер».",
       "distroReplacedMoveRunning": "Перенос на сервер {{distro}} уже выполняется. Снова выберите «Перенести на сервер», когда он завершится.",
-      "deferred": "Завершение переноса на хост {{distro}}: некоторые терминалы ещё заняты.",
+      "deferred": "Завершение переноса на хост {{distro}}: некоторые терминалы или чаты ещё заняты.",
       "stuck": "Предыдущий перенос на хост {{distro}} ещё не завершился до конца.",
       "declined": "Перенос приостановлен, потому что вы вернули эти проекты на этот компьютер.",
       "stateLost": "Orca потеряла ваш прежний выбор для {{distro}}, поэтому не будет переносить эти проекты самостоятельно.",
@@ -33362,6 +33366,10 @@
       "moreMatches_other": "Ещё {{count}} совпадения. Уточните имя в поиске, чтобы сузить результаты.",
       "moreMatches_few": "Ещё {{count}} совпадения. Уточните имя в поиске, чтобы сузить результаты.",
       "moreMatches_many": "Ещё {{count}} совпадений. Уточните имя в поиске, чтобы сузить результаты.",
+      "moreRuns_one": "Ещё {{count}} запуск",
+      "moreRuns_few": "Ещё {{count}} запуска",
+      "moreRuns_many": "Ещё {{count}} запусков",
+      "moreRuns_other": "Ещё {{count}} запуска",
       "searchFailed": "Не удалось выполнить поиск по чатам этого бота.",
       "showMoreWorkers_one": "Показать ещё {{count}} исполнителя",
       "showMoreWorkers_other": "Показать ещё {{count}} исполнителя",
@@ -35684,7 +35692,6 @@
       "notFound": "Бот больше недоступен.",
       "failed": "Не удалось открыть бота в новом окне.",
       "moveBackFailed": "Не удалось вернуть бота в главное окно.",
-      "moveBackToMainWindow": "Вернуть в главное окно",
       "openCountInNewWindow_one": "Открыть {{count}} бота в новом окне",
       "openCountInNewWindow_few": "Открыть {{count}} бота в новом окне",
       "openCountInNewWindow_many": "Открыть {{count}} ботов в новом окне",
@@ -37099,7 +37106,6 @@
   "window": {
     "workspaceHeader": {
       "moveBack": "Вернуть",
-      "moveBackToMain": "Вернуть в главное окно",
       "moveBackToProject": "Вернуть в окно проекта",
       "moveBackToBot": "Вернуть в окно бота"
     },
@@ -37116,6 +37122,14 @@
       "reparentedTitle": "{{name}} перемещено в {{window}} вместе с родителем",
       "moveFailedNoActiveWorkspace": "Выберите рабочее пространство перед перемещением в новое окно",
       "moveFailedArchived": "Архивные рабочие пространства нельзя открыть в новом окне"
+    },
+    "dropHighlight": {
+      "dropHere": "Перетащите сюда",
+      "dropNamed": "Перетащите {{name}} сюда",
+      "dropBots": "Перетащите сюда ботов: {{count}}",
+      "dropWorkspaces": "Перетащите сюда рабочие пространства: {{count}}",
+      "dropItems": "Перетащите сюда элементы: {{count}}",
+      "cannotDropHere": "Нельзя перетащить сюда"
     }
   },
   "ownership": {
