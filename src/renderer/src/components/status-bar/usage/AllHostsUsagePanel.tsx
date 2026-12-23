@@ -36,7 +36,7 @@ import { isRuntimeHostContactRevoked } from '../../../../../shared/remote-runtim
 import { UsageRow } from './UsageRosterPanel'
 import { hostUsageClockTimes, hostUsageRows } from './host-usage-rows'
 import { hostUsageRowCaption } from './host-usage-row-caption'
-import { isOwnerNotSetUpPlaceholder } from './owner-usage-rate-limits'
+import { describeUnverifiableOwner, isOwnerNotSetUpPlaceholder } from './owner-usage-rate-limits'
 import { getUsageRosterRowState } from './usage-roster-row-state'
 import {
   getUsageOwnerHostScope,
@@ -126,11 +126,19 @@ function HostUsageSection({
     if (!environmentId || !refreshRemote) {
       return
     }
-    refreshers.set(environmentId, refreshRemote)
+    let registered = true
+    refreshers.set(environmentId, async () => {
+      await refreshRemote()
+      // Only an explicit Claude request reads saved logins. This desktop already reads WSL accounts.
+      if (registered && !distro && statusBarItems.includes('claude')) {
+        await refreshRemote(['claude'], 'claude', { fallbackToBroad: false })
+      }
+    })
     return () => {
+      registered = false
       refreshers.delete(environmentId)
     }
-  }, [environmentId, refreshRemote, refreshers])
+  }, [distro, environmentId, refreshRemote, refreshers, statusBarItems])
   const remote = usage.remoteOwner !== null
   const hostDetectedAgentIds = remote ? null : detectedAgentIds
   const providers = selectRosterProviders(
@@ -154,14 +162,6 @@ function HostUsageSection({
     )
     return {
       ...rows,
-      // Why: a WSL host's saved accounts are read by this desktop; scopeAccountRows drops readings stamped for another distro.
-      // An owner flagged unverifiable keeps the empty list getOwnerAccountRows gave it.
-      ...(remote && distro && !usage.rateLimits[provider]?.usageMetadata?.unverifiableOwner
-        ? {
-            inactiveAccounts:
-              provider === 'claude' ? local.inactiveClaudeAccounts : local.inactiveCodexAccounts
-          }
-        : {}),
       // Why: This computer lists native accounts; a reading for a picked WSL runtime belongs to that distro.
       ...(remote ? {} : { usageTarget: HOST_RUNTIME, liveTarget: rows.usageTarget }),
       rosterKnown:
@@ -173,9 +173,11 @@ function HostUsageSection({
   }
   const status = usage.remoteUnreachable
     ? t('usage.allHosts.offline', 'Offline')
-    : remote && !distro && usage.accounts === null
-      ? t('usage.allHosts.connecting', 'Connecting…')
-      : null
+    : usage.accountsManagedByDesktop
+      ? describeUnverifiableOwner(label, 'accounts-managed-by-desktop', t)
+      : remote && !distro && usage.accounts === null
+        ? t('usage.allHosts.connecting', 'Connecting…')
+        : null
   const claude = accountRows('claude')
   const codex = accountRows('codex')
   const liveTargets = { claude: claude.liveTarget, codex: codex.liveTarget }
@@ -210,7 +212,7 @@ function HostUsageSection({
         <span className="truncate text-2xs font-semibold uppercase tracking-wider text-muted-foreground">
           {label}
         </span>
-        {status ? <span className="truncate text-2xs text-muted-foreground">{status}</span> : null}
+        {status ? <span className="min-w-0 text-2xs text-muted-foreground">{status}</span> : null}
       </div>
       {rows.map((row) => {
         const provider = row.limits.provider
