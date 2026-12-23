@@ -5,8 +5,10 @@ import {
 import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import {
   failedAgentHooks,
+  isAgentStatusHooksEnabledForAgent,
   hasAgentHooksOnDisk
 } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { lastHookOutcome } from './managed-agent-hook-status-report'
 import { saveAgentHookEdit } from './agent-hook-settings-transition'
 import { getManagedAgentHookStatuses } from './managed-agent-hook-controls'
 
@@ -21,8 +23,11 @@ const targets = (names: unknown) =>
 export async function readAgentHookRows(store: HookStore, args: unknown) {
   const agents = readAgentHookAdmission(store.getSettings()) ? targets(args) : []
   const live = agents.length ? await getManagedAgentHookStatuses(agents) : []
+  const settings = store.getSettings()
   return agents.map((agent) => {
-    const status = live.find((entry) => entry.agent === agent)
+    const status =
+      live.find((entry) => entry.agent === agent) ??
+      (isAgentStatusHooksEnabledForAgent(settings, agent) ? lastHookOutcome(agent) : undefined)
     return { agent, present: status ? hasAgentHooksOnDisk(status) : null }
   })
 }

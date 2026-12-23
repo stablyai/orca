@@ -259,6 +259,8 @@ export function usageLimitAutoContinueSwitchDeps(
   const cache = new Map<string, CE>()
   return {
     isEnabled: () => continuesAfterUsageLimit(settings()),
+    manualSwitchAt: (provider: string) =>
+      isSwitchProvider(provider) ? (settings().automaticAccountSwitchFloors?.[provider] ?? 0) : 0,
     isAutomaticAccountSwitchingOn: () => settings().automaticAccountSwitching === true,
     ...createAccountRecoveryDeps(settings, rateLimits, updateSettings, recovery),
     allowSwitchForCut: (provider: string | undefined, turnEndedAt?: number) => {

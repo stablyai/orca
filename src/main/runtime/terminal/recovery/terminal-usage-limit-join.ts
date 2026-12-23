@@ -40,14 +40,14 @@ async function joinOrRunTerminalSwitch(
   const { inFlightMap, adapter, account, limit, resetAt, onward, deps, isCurrent, deadline } = args
   const { provider } = adapter
   const shared = provider !== 'antigravity' ? inFlightMap : undefined
-  const needsSwitch = () =>
+  const needsSwitch = (now: number) =>
     limit.cause === 'prediction-denied' ||
     onward !== undefined ||
-    resetAt > deps.now() ||
-    isTerminalAccountSpent(adapter, account, deps.readCooldowns(provider), deps.now(), limit.group)
+    resetAt > now ||
+    isTerminalAccountSpent(adapter, account, deps.readCooldowns(provider, now), now, limit.group)
   for (
     let attempt = 0;
-    attempt < 2 && adapter.terminal!.hostAccount() === account && needsSwitch();
+    attempt < 2 && adapter.terminal!.hostAccount() === account && needsSwitch(deps.now());
     attempt++
   ) {
     const inFlight = shared?.get(provider)
@@ -155,7 +155,8 @@ export async function continueLimitedTerminal(
   if (reason && !freshLimit) {
     return reason
   }
-  const root = automaticSwitchCutIdentity(`terminal:${paneKey}`, originalCut)
+  const originalId = onward?.originalId ?? `terminal:${paneKey}`
+  const root = automaticSwitchCutIdentity(originalId, originalCut)
   const ack =
     agy &&
     !!account &&
@@ -187,7 +188,8 @@ export async function continueLimitedTerminal(
     originalCut,
     outcome,
     deps.readHookRow(paneKey)?.stateStartedAt,
-    args.stateStartedAt()
+    args.stateStartedAt(),
+    originalId
   )
   trackTerminalSwitchContinued(adapter.provider, switched.value, outcome, deps.now() - turnEndedAt)
   return outcome

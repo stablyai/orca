@@ -1,3 +1,4 @@
+import { PANE_NOT_LIVE_ERROR } from '../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
 import type { PtySpawnOperationState } from './spawn-operation-state'
 import type { AdoptStablePaneResult } from '../ipc/spawn-types'
 import {
@@ -63,6 +64,25 @@ export async function beginPtySpawn(
     ctx.preAdoptedStablePane?.materialized
   ) {
     return null
+  }
+  if (
+    attachOnlyViewOf(args) &&
+    !args.connectionId &&
+    args.worktreeId &&
+    paneKey &&
+    args.sessionId
+  ) {
+    const replacement = ctx.deps.runtime?.pendingPaneReplacement?.(
+      args.worktreeId,
+      paneKey,
+      args.sessionId
+    )
+    if (replacement) {
+      if (!(await replacement)) {
+        throw new Error(PANE_NOT_LIVE_ERROR)
+      }
+      return null
+    }
   }
   const key = resolveEarlyPaneSpawnReservationKey(args)
   const pending = key ? pendingRuntimePaneCreatesByOwnerKey.get(key) : undefined
