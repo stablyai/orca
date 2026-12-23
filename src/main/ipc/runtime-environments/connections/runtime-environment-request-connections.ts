@@ -279,7 +279,7 @@ function getSharedControlConnection(
         // Ready for one link; a direct host uses it once its status lists binary channels.
         ...relayLink.controlLinkOptions(environmentId, pairedConnection, undefined, () =>
           // Only a retry it waits for: with a dial being prepared or in flight there is none to cut.
-          connection.retryNow()
+          connection.reconnect.endWait()
         ),
         // R39: every ready socket, including after a reconnect, re-declares this installation, and
         // the Orca account it is signed in to.

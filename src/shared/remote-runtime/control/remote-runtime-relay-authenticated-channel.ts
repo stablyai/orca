@@ -25,6 +25,7 @@ import type {
   ChannelClose
 } from './remote-runtime-authenticated-channel'
 import { relayRefusedForRoom } from './relay-host-full-backoff'
+import { RelayChannelSockets } from './relay-channel-sockets'
 import { createRelayCredentialCalls } from './remote-runtime-relay-credential-calls'
 import { pairedRuntimeConnectionToken } from '../pairing/paired-runtime-connection'
 
@@ -101,6 +102,11 @@ function openRelayRuntimeChannel(
     pairedRuntimeConnectionToken(connection),
     (payload) => link?.sendText(payload) ?? false
   )
+  const sockets = new RelayChannelSockets(
+    config.platform,
+    () => state === 'closed',
+    events.onReleased
+  )
   const takeDial = () => {
     const settle = settleDial
     settleDial = null
@@ -112,6 +118,7 @@ function openRelayRuntimeChannel(
     cancelHold()
     link?.close()
     takeDial()?.({ ok: false, error: new RelayDialAbortedError() })
+    sockets.releaseIfClosed()
   }
   const end = (error: RemoteRuntimeClientError, close?: ChannelClose): void => {
     if (state !== 'closed') {
@@ -155,7 +162,7 @@ function openRelayRuntimeChannel(
   }
   const openLink = (relay: { cellUrl: string; relayHostId: string }) =>
     new RelayE2eeLink({
-      platform: config.platform,
+      platform: sockets.platform,
       endpoint: { cellUrl: relay.cellUrl, relayHostId: relay.relayHostId },
       ...(dial.kind === 'invite'
         ? { credential: dial.inviteToken, expectedCredentialKind: 'invite' as const }

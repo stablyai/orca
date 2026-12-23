@@ -29,10 +29,19 @@ vi.mock(
 
 const { sharedHostFull } =
   await import('../../../ipc/runtime-environments/connections/runtime-environment-relay-link')
+const { getRemoteRuntimeSharedControlDiagnostics } =
+  await import('../../../ipc/runtime-environments/connections/runtime-environment-request-connections')
 const { sharedBotHostLink } = await import('../../../bots/shared-with-me/shared-bot-host-link')
 
 withTeamSharingOn()
 beforeEach(() => vi.stubEnv(SHARED_HOST_ONE_LINK_TEST_SWITCH, '1'))
+
+/** Lets the real sockets work, no simulated time passing, until `done`; not forever. */
+async function networkUntil(done: () => boolean): Promise<void> {
+  for (let turn = 0; turn < 40 || (turn < 20_000 && !done()); turn += 1) {
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+}
 
 const cleanups: (() => Promise<void> | void)[] = []
 afterEach(async () => {
@@ -131,4 +140,40 @@ it(
   },
   // A real host and cell: a few dials over loopback.
   30_000
+)
+
+it(
+  'a link cut each time all shares are back on it is dialed less and less often',
+  async () => {
+    // Unlike each other, so one share is back first while the others wait out their own retries.
+    let drawn = 0
+    vi.spyOn(Math, 'random').mockImplementation(() => [0.05, 0.95, 0.35, 0.65, 0.8][drawn++ % 5]!)
+    const { host, ids, links } = await sharesOfOneComputer()
+    const allLive = () => links.every((link) => link.current() === 'live')
+    await Promise.all(links.map((link) => link.connect()))
+    await vi.waitFor(() => expect(host.openLinks()).toBe(1))
+
+    // From here only the waits are simulated: the sockets are real.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'] })
+    cleanups.push(() => void vi.useRealTimers())
+    const before = host.dials.length
+    let cuts = 0
+    const isDialing = (id: string): boolean =>
+      ['awaiting_ready', 'awaiting_authenticated'].includes(
+        getRemoteRuntimeSharedControlDiagnostics(id)?.state ?? ''
+      )
+    for (let ms = 0; ms < 40_000; ms += 50) {
+      if (allLive() && host.openLinks() === 1) {
+        cuts += 1
+        host.cell.cut()
+        await networkUntil(() => links.every((link) => link.current() !== 'live'))
+      }
+      await networkUntil(() => !ids.some(isDialing))
+      await vi.advanceTimersByTimeAsync(50)
+    }
+    expect(cuts).toBeGreaterThan(3)
+    expect(host.dials.length - before).toBeLessThanOrEqual(12)
+  },
+  // Real sockets under 800 simulated steps.
+  60_000
 )

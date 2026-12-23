@@ -1,5 +1,5 @@
 // How the shares of one computer dial it between them, with their own links stood in.
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PairedRuntimeConnection } from '../pairing/paired-runtime-connection'
 import type { RelayClientPlatform } from '../relay/client/relay-client-platform'
 import type { SharedHostLinkEntry } from '../relay/client/shared-host-relay-link'
@@ -102,6 +102,8 @@ function computerWithShares(names: readonly string[], on = true, invited: readon
 }
 
 describe('the shares of one computer', () => {
+  afterEach(() => vi.useRealTimers())
+
   it('dials a full computer once for all of them, however many ask, on one growing wait', () => {
     const { clock, dials, shares, closed } = computerWithShares(['a', 'b', 'c'])
     const waits: number[] = []
@@ -165,6 +167,32 @@ describe('the shares of one computer', () => {
     shares[0]!.open()
     dials[1]!.letIn()
     await vi.waitFor(() => expect(reopened).toEqual(['b']))
+  })
+
+  it('passes the turn to dial for a credential on once that connection has closed, or after 5 s', async () => {
+    vi.useFakeTimers()
+    const names = ['a', 'new-1', 'new-2', 'new-3']
+    const { dials, shares } = computerWithShares(names, true, names.slice(1))
+    const dialed = async (ms: number) => {
+      await vi.advanceTimersByTimeAsync(ms)
+      return dials.map(({ share }) => share)
+    }
+    const opened = shares.map((share) => share.open())
+    const stop = (index: number) => {
+      const opening = opened[index]!
+      expect(opening.ok).toBe(true)
+      return opening.ok && opening.channel.close()
+    }
+    dials[0]!.letIn()
+    expect(await dialed(0)).toEqual(['a', 'new-1'])
+    stop(1)
+    expect(await dialed(1_000)).toEqual(['a', 'new-1'])
+    dials[1]!.events.onReleased?.()
+    expect(await dialed(0)).toEqual(['a', 'new-1', 'new-2'])
+    // This one's never closes.
+    stop(2)
+    expect(await dialed(4_999)).toHaveLength(3)
+    expect(await dialed(1)).toEqual(['a', 'new-1', 'new-2', 'new-3'])
   })
 
   it('a refused invite holds back only its own share: the next one dials', () => {

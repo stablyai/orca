@@ -86,11 +86,33 @@ describe('agents shared from one computer', () => {
       expect(await liveAll(opened)).toEqual(Array(9).fill(true))
       await vi.waitFor(() => expect(host.openLinks()).toBe(3))
       expect(host.dials.filter(({ code }) => code !== null)).toEqual([])
+      expect(host.peakLinks()).toBeLessThanOrEqual(6)
       for (const share of opened) {
         expect(await call(share, 'status.get')).toMatchObject({ ok: true })
       }
     },
     // A real host and cell: each case waits on a few dials over loopback.
+    TIMEOUT
+  )
+
+  it(
+    'one teammate setting up all its shares at once never holds more than the link and one more',
+    async () => {
+      const peaks: number[] = []
+      for (let round = 0; round < 12; round += 1) {
+        const host = await startShareHostBehindCappedCell(cleanups, {
+          bots: BOTS,
+          accounts: ['ann'],
+          capacity: 8
+        })
+        const desktop = teammateDesktop(host, cleanups)
+        const opened = sharesOf(host, 'ann').map((share) => desktop.shareLink(share).open())
+        expect(await liveAll(opened)).toEqual([true, true, true])
+        peaks.push(host.peakLinks())
+      }
+      expect(peaks).toEqual(Array(12).fill(2))
+    },
+    // Twelve real hosts and cells, a few dials each over loopback.
     TIMEOUT
   )
 

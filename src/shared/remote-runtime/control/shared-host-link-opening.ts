@@ -196,17 +196,12 @@ export class LinkOpening {
 
   /** A new share, or one whose Relay credential ages, dials once on its own to keep one, then rides. */
   private keepOwnCredential(): void {
-    let stopDial = (): void => {}
-    const endTurn = this.member.group.renewInTurn(() => {
-      stopDial = this.dialToKeepCredential()
-    })
-    this.stopStep = () => {
-      stopDial()
-      endTurn()
-    }
+    this.stopStep = this.member.group.renewInTurn((onReleased) =>
+      this.dialToKeepCredential(onReleased)
+    )
   }
 
-  private dialToKeepCredential(): () => void {
+  private dialToKeepCredential(onReleased: () => void): () => void {
     const { member } = this
     let settled = false
     member.dialingApart = true
@@ -231,6 +226,7 @@ export class LinkOpening {
       onBinary: () => {},
       onAnswer: () => {},
       onCredentialKept: ride,
+      onReleased,
       onClosed: (...closed) => {
         // Refused by Relay, or by the host, is this share's own answer; a full or unreached one isn't.
         if (closed[2] && !isCredentialRefused(closed[2])) {
@@ -242,6 +238,7 @@ export class LinkOpening {
     })
     if (!opened.ok) {
       member.dialingApart = false
+      onReleased()
       if (opened.error.closeCode === MOBILE_RELAY_CLOSE_CODE.LIMIT_EXCEEDED) {
         // Still waiting out a refusal of its own: the others' link carries it meanwhile.
         ride()

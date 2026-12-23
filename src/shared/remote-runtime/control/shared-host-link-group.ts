@@ -1,4 +1,5 @@
 // The shares of one computer, and the one Relay link between them.
+import { unrefTimer } from '../../timers/unref-timer'
 import type { PairedRuntimeConnection } from '../pairing/paired-runtime-connection'
 import type { RelayClientPlatform } from '../relay/client/relay-client-platform'
 import type { RelayLinkLanesClient } from '../relay/client/relay-link-lanes-client'
@@ -8,6 +9,9 @@ import type { AuthenticatedRuntimeChannelEvents } from './remote-runtime-authent
 
 // Relay ends a resume credential 30 days after its last renewal, and only its own link renews it.
 const RENEW_OWN_CREDENTIAL_AFTER_MS = 10 * 24 * 60 * 60 * 1000
+
+// A connection that never closes must not keep the other shares from theirs.
+const RELEASE_TIMEOUT_MS = 5_000
 
 export type ChannelClosed = Parameters<AuthenticatedRuntimeChannelEvents['onClosed']>
 
@@ -68,14 +72,14 @@ export class LinkGroup {
 
   /**
    * Runs `renew` once no other share of the host is dialing to keep its credential, so together they
-   * take one connection beyond the link's. The answer ends its turn, or its wait for one.
+   * take one connection beyond the link's. `renew` answers how to end its dial. The answer here ends
+   * that dial, or the wait for a turn; the turn passes on only when the dial's place is free again.
    */
-  renewInTurn(renew: () => void): () => void {
-    const turn = { renew }
-    if (this.renewals.push(turn) === 1) {
-      this.runFirstRenewal()
-    }
-    return () => {
+  renewInTurn(renew: (onReleased: () => void) => () => void): () => void {
+    let stopDial: (() => void) | null = null
+    let bound: ReturnType<typeof setTimeout> | undefined
+    const endTurn = (): void => {
+      clearTimeout(bound)
       const at = this.renewals.indexOf(turn)
       if (at !== -1) {
         this.renewals.splice(at, 1)
@@ -83,6 +87,20 @@ export class LinkGroup {
       if (at === 0) {
         this.runFirstRenewal()
       }
+    }
+    const turn = { renew: () => void (stopDial = renew(endTurn)) }
+    if (this.renewals.push(turn) === 1) {
+      this.runFirstRenewal()
+    }
+    return () => {
+      if (!stopDial) {
+        endTurn()
+        return
+      }
+      // First: a dial whose sockets are closed already ends the turn at once.
+      bound ??= setTimeout(endTurn, RELEASE_TIMEOUT_MS)
+      unrefTimer(bound)
+      stopDial()
     }
   }
 

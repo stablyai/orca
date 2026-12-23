@@ -154,8 +154,8 @@ export function controlLinkOptions(
   connection: PairedRuntimeConnection,
   // Tests reach a stand-in cell; the app dials the real one.
   platform = NODE_RELAY_CLIENT_PLATFORM,
-  // Ends the connection's wait for its next retry.
-  retryNow?: () => void
+  // Opens the connection now if a retry of its own is waiting.
+  endRetryWait?: () => void
 ): Pick<
   RemoteRuntimeSharedControlConnectionOptions,
   'binaryChannels' | 'openChannel' | 'retryNotBeforeMs' | 'onClosedForGood'
@@ -163,7 +163,7 @@ export function controlLinkOptions(
   const relay = sharedHostKey(environmentId)?.relay
   const reopen = (): void => {
     if (!isRuntimeEnvironmentManuallyDisconnected(environmentId)) {
-      retryNow?.()
+      endRetryWait?.()
     }
   }
   const { memory, member } = relayDialing(connection, relay, platform, sharedHostLinks, reopen)
