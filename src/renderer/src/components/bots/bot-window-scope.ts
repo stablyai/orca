@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { useBotHomeWorkspaces, useBots } from '@/lib/bot-catalog'
+import { readBotListsRead, subscribeToBotLists } from '@/lib/bot-lists-read'
 import { useBotGroups } from '@/lib/bot-group-list'
 import { useBotHostDown } from '@/lib/bot-host-views'
 import { useCurrentWindowBotClaims } from '@/lib/workspace/ownership/window-ownership-client'
@@ -137,7 +138,13 @@ export function useBotWindowScopedLists(
     const here = scoped && new Set([...scoped.bots, ...scoped.groups].map(botSidebarEntryKey))
     return here ? allEntries.filter(({ id }) => here.has(id)) : allEntries
   }, [scoped, allEntries])
-  const order = useMemo(() => allEntries.map(({ id }) => id), [allEntries])
+  const listsRead = useSyncExternalStore(subscribeToBotLists, readBotListsRead)
+  const incomplete = !listsRead || allEntries.length < allBots.length + allGroups.length
+  // Missing rows would come back above any others this wrote down, so then only the rows here are.
+  const order = useMemo(
+    () => (incomplete ? savedEntries : allEntries).map(({ id }) => id),
+    [incomplete, savedEntries, allEntries]
+  )
   const primaryClaim = windowScoped ? (windowClaims[0] ?? null) : null
   const primaryBotId = windowScoped ? (bots[0]?.id ?? primaryClaim?.botId) : undefined
   const primaryHostId = windowScoped
@@ -153,6 +160,7 @@ export function useBotWindowScopedLists(
     savedEntries,
     /** Also the entries in other windows, in saved order. */
     allEntries,
+    /** The entries a folder change may place. */
     order,
     primaryBotId,
     primaryHostId,

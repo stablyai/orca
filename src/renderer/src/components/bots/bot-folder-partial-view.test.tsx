@@ -51,9 +51,14 @@ const unseen = (layout: FolderLayout): string[] => {
   const open = { ...layout, folders: layout.folders.map((f) => ({ ...f, folded: false })) }
   const ids = arrangeFolders(EVERY.map(item), open, true).rows.map(({ id }) => id)
   expect(rows.length).toBeGreaterThan(0)
-  return ids
-    .filter((id) => id.startsWith('x') || id === 'folder:away')
-    .map((id) => `${byKey.get(id)?.id ?? '-'}/${id}`)
+  return (
+    ids
+      .filter((id) => id.startsWith('x') || id === 'folder:away')
+      .map((id) => ({ id, parent: byKey.get(id)?.id ?? '-' }))
+      // Folders shown here may move, and take their other members along.
+      .sort((left, right) => left.parent.localeCompare(right.parent))
+      .map(({ id, parent }) => `${parent}/${id}`)
+  )
 }
 
 const originalLocks = Object.getOwnPropertyDescriptor(navigator, 'locks')
@@ -85,12 +90,13 @@ const drop = (
   target: Parameters<typeof saveFolderDrop>[0],
   keys: readonly string[],
   manual: boolean,
-  shown = HERE
+  shown = HERE,
+  layout = LAYOUT
 ) =>
   saveFolderDrop(
     target,
     {
-      layout: LAYOUT,
+      layout: folderLayoutHere(layout, HERE_ENTRIES, new Set()),
       order: EVERY,
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the folder writers read only ids.
       visibleEntries: shown.map(item) as BotSidebarSelectionEntry[],
@@ -152,7 +158,7 @@ it.each([
   const { layout } = applyFolderReorderDrop(LAYOUT, 'folder:team', target, after, {
     manual,
     savedOrder: EVERY,
-    visibleOrder: reversed,
+    visibleOrder: ['folder:team', 'folder:ops', ...reversed],
     partial: true
   })
   const without = (rows: string[]) => rows.filter((row) => !row.startsWith('team/'))
@@ -192,4 +198,30 @@ it('lists folder places only for the folders here', () => {
   expect(arrangeFolders(HERE.map(item), here, true).rows.map(({ id }) => id)).toEqual(
     'folder:team h1 h2 h3 hNew hLoose1 folder:ops h4 hLoose2'.split(' ')
   )
+})
+
+it('keeps bots that are not loaded in order when a folder moves past the ones here', () => {
+  const layout = { folders: [folder('team', 'h1')], loose: [] }
+  const { layout: moved } = applyFolderReorderDrop(layout, 'folder:team', 'h2', true, {
+    manual: true,
+    savedOrder: ['h1', 'h2'],
+    visibleOrder: ['folder:team', 'h1', 'h2'],
+    partial: true
+  })
+
+  const main = arrangeFolders(['x1', 'x2', 'x3', 'h2', 'h1'].map(item), moved, true)
+  expect(main.rows.map(({ id }) => id)).toEqual(['x1', 'x2', 'x3', 'h2', 'folder:team', 'h1'])
+})
+
+it('keeps the folders here where they are shown when a drop switches to Manual', async () => {
+  const layout = {
+    folders: [folder('team', 'h1'), folder('ops', 'h4')],
+    loose: ['h2', 'folder:ops', 'h3', 'x3']
+  }
+  localStorage.setItem(BOT_FOLDER_KEY, JSON.stringify(layout))
+  drop({ relativeTo: 'h2', after: false }, ['h3'], false, ['h1', 'h4', 'h2', 'h3'], layout)
+
+  await vi.waitFor(() => expect(stored()).not.toEqual(layout))
+  const here = arrangeFolders(['h1', 'h4', 'h2', 'h3'].map(item), stored(), true)
+  expect(here.rows.map(({ id }) => id)).toEqual('folder:team h1 folder:ops h4 h3 h2'.split(' '))
 })

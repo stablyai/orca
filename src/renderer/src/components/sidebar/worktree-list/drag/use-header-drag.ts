@@ -26,6 +26,7 @@ import { useRepoHeaderDrag } from './project-header-drag'
 import { getSidebarOrderedRepoHeaderIdsByBucket } from './project-header-drop'
 import { useProjectGroupHeaderDrag } from './project-group-header-drag'
 import {
+  getProjectGroupsInSidebarOrder,
   getSidebarOrderedProjectGroupHeaderIdsByBucket,
   type ProjectGroupTabOrderUpdate
 } from './project-group-header-drop'
@@ -117,7 +118,7 @@ export function useWorktreeSidebarHeaderDrag(args: {
   // Other windows list only some groups, but order them among all.
   const everyGroup = useAppStoreKey('projectGroups', (s) => (isSecondaryAppWindow() ? s : null))
   const projectGroupByIdForHeaderDrag = useMemo(
-    () => new Map((everyGroup ?? projectGroups).map((group) => [group.id, group])),
+    () => getProjectGroupsInSidebarOrder(everyGroup ?? projectGroups),
     [everyGroup, projectGroups]
   )
   const rootProjectHeaderCountByOccurrenceKey = useMemo(

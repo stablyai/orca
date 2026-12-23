@@ -17,23 +17,31 @@ export function folderLayoutHere(
   return { folders, loose: layout.loose.filter((key) => !isFolderKey(key) || shown.has(key)) }
 }
 
-/** `snapshotVisibleOrder` for a window that sees only some of `every` entry: those are put in
+/** `snapshotVisibleOrder` for a window that shows only some rows and folders: those are put in
  *  order among their own places, and the rest stay where they are. */
 export function snapshotPartialOrder(
   layout: FolderLayout,
   visibleOrder: readonly string[],
   every: readonly string[]
 ): FolderLayout {
-  const rank = new Map(visibleOrder.map((key, index) => [key, index]))
+  const shown = new Set(visibleOrder)
   const inPlace = (keys: readonly string[]): string[] => {
-    const seen = keys.filter((key) => rank.has(key)).sort((a, b) => rank.get(a)! - rank.get(b)!)
+    const here = new Set(keys)
+    const seen = visibleOrder.filter((key) => here.has(key))
     let next = 0
-    return keys.map((key) => (rank.has(key) ? seen[next++]! : key))
+    return keys.map((key) => (shown.has(key) ? seen[next++]! : key))
   }
   const placed = new Set([...layout.loose, ...layout.folders.flatMap((folder) => folder.keys)])
-  const unplaced = every.filter((key) => !placed.has(key))
+  const root = inPlace(
+    rootOrder(
+      layout,
+      every.filter((key) => !placed.has(key))
+    )
+  )
+  const byKey = new Map(layout.folders.map((folder) => [`folder:${folder.id}`, folder]))
+  const folders = root.filter(isFolderKey).map((key) => byKey.get(key)!)
   return withFolderSlots(
-    layout.folders.map((folder) => ({ ...folder, keys: inPlace(folder.keys) })),
-    inPlace(rootOrder(layout, unplaced))
+    folders.map((folder) => ({ ...folder, keys: inPlace(folder.keys) })),
+    root
   )
 }

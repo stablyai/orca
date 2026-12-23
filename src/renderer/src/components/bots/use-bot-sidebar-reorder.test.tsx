@@ -372,7 +372,10 @@ describe('useBotSidebarReorder without folders (folders off / secondary bot wind
         call: vi.fn(async (req: { method: string; params: unknown }) => {
           rpcCalls.push(req)
           if (req.method === 'bots.list') {
-            return { ok: true, result: { bots: [], botsEnabled: true } }
+            return { ok: true, result: { bots: ENTRIES.map(({ bot }) => bot), botsEnabled: true } }
+          }
+          if (req.method === 'bots.groups.list') {
+            return { ok: true, result: { groups: [] } }
           }
           return { ok: true, result: { ok: true, bot: ENTRIES[0].bot } }
         })

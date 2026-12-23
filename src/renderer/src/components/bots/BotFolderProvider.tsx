@@ -43,7 +43,7 @@ export function BotFolderProvider({
   layout: FolderLayout
   /** The folders this window lists. */
   shownFolders: FolderLayout['folders']
-  /** Every entry's id, also of those in other windows, so a write keeps their places. */
+  /** The entries a write may place, also those in other windows, so it keeps their places. */
   order: readonly string[]
   savedEntries: readonly BotSidebarSelectionEntry[]
   selectionForEntry: (entry: BotSidebarSelectionEntry) => BotSidebarRowSelection

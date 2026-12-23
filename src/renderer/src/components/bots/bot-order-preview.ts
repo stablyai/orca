@@ -1,21 +1,19 @@
 import { toast } from 'sonner'
-import { settleAllOrThrowFirst } from '../../../../shared/concurrency/map-with-concurrency'
 import { switchBotSortToManualAfterDrop, type BotSortSwitchGuard } from './bot-manual-sort-switch'
 import { botErrorMessage } from './bot-presentation'
 
-export type BotOrderBatch = { writes: Promise<unknown>[]; ranks: Map<string, number> }
-
-/** Shows the dropped order while its writes settle. */
+/** Shows the dropped order while it is saved. */
 export async function previewBotOrder(
-  pending: BotOrderBatch,
+  order: readonly string[],
+  saved: Promise<void>,
   sortGuard: BotSortSwitchGuard,
   showOrder: (ids: readonly string[]) => void
 ): Promise<void> {
   try {
     if (sortGuard.shouldSwitch()) {
-      showOrder([...pending.ranks].sort((a, b) => a[1] - b[1]).map(([key]) => key))
+      showOrder(order)
     }
-    await settleAllOrThrowFirst(pending.writes)
+    await saved
     if (sortGuard.shouldSwitch()) {
       switchBotSortToManualAfterDrop()
     }

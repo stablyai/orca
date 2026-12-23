@@ -19,16 +19,11 @@ import {
   ROOT_PROJECT_GROUP_HEADER_BUCKET,
   type ProjectGroupHeaderDragItem
 } from '@/components/sidebar/worktree-list/drag/project-group-header-drop'
-import { updateBot } from '@/lib/bot-catalog'
 import { readBotHostState, readLiveBotHostIds } from '@/lib/bot-catalog-snapshot'
-import { callBotRpc } from '@/lib/bot-hosts'
-import {
-  isSharedBotHost,
-  setSharedBotSidebarOrder
-} from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { poppedOutBotEntryKeys } from './bot-sidebar-entry-keys'
 import { captureBotSortSwitchGuard } from './bot-manual-sort-switch'
-import { previewBotOrder, type BotOrderBatch } from './bot-order-preview'
+import { previewBotOrder } from './bot-order-preview'
+import { canSaveBotOrder, saveBotOrder } from './bot-order-save'
 import type { BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
 
 const NO_KEYS: readonly string[] = []
@@ -53,77 +48,29 @@ export function useBotSidebarReorder(
   const listedEntries = groupedDrag?.visibleEntries
   const dragItemById = useMemo(() => {
     const items = new Map<string, ProjectGroupHeaderDragItem>(
-      // Outside Manual, emit every entry on a real move so switching to Manual stays in sync even if old slots match.
-      everyEntry.map((entry) => [
-        entry.id,
-        {
-          parentGroupId: null,
-          tabOrder: manual
-            ? ((entry.kind === 'bot' ? entry.bot : entry.group).sidebarOrder ?? -1)
-            : -1
-        }
-      ])
+      // Without ranks here, a move reports each row from the first one it changes; the save works out the ranks.
+      entries.map(({ id }) => [id, { parentGroupId: null, tabOrder: -1 }])
     )
     for (const folder of folders ?? []) {
       items.set(`folder:${folder.id}`, { parentGroupId: null, tabOrder: -1 })
     }
     return items
-  }, [everyEntry, folders, manual])
+  }, [entries, folders])
   const draggedIdRef = useRef<string | null>(null)
   const restingHeightRef = useRef(0)
-  const pendingWritesRef = useRef<BotOrderBatch | null>(null)
   const commitOrder = useCallback(
-    (id: string, sidebarOrder: number) => {
-      const draggedId = draggedIdRef.current
-      if (draggedId) {
-        const dragged = entries.find((candidate) => candidate.id === draggedId)
-        if (!dragged) {
-          return
-        }
-        const draggedOwner = dragged.kind === 'bot' ? dragged.bot : dragged.group
-        const draggedShared = dragged.kind === 'bot' && isSharedBotHost(dragged.bot.hostId)
-        if (!draggedShared && readBotHostState(draggedOwner.hostId) !== 'live') {
-          return
-        }
-      }
-      const entry = everyEntry.find((candidate) => candidate.id === id)
-      if (!entry) {
+    (moved: readonly string[]) => {
+      const dragged = entries.find(({ id }) => id === draggedIdRef.current)
+      if (dragged && !canSaveBotOrder(dragged)) {
         return
       }
-      const owner = entry.kind === 'bot' ? entry.bot : entry.group
-      const isShared = entry.kind === 'bot' && isSharedBotHost(entry.bot.hostId)
-      // A disconnected server's rows keep their place; a first drop doesn't write to them.
-      if (!isShared && readBotHostState(owner.hostId) !== 'live') {
-        return
-      }
-      if (!pendingWritesRef.current) {
-        const pending: BotOrderBatch = {
-          writes: [],
-          ranks: new Map(everyEntry.map((entry, i) => [entry.id, i]))
-        }
-        pendingWritesRef.current = pending
-        const sortGuard = captureBotSortSwitchGuard()
-        queueMicrotask(() => {
-          pendingWritesRef.current = null
-          startTransition(() => previewBotOrder(pending, sortGuard, showOrder))
-        })
-      }
-      const { writes, ranks } = pendingWritesRef.current
-      ranks.set(id, sidebarOrder)
-      if (owner.sidebarOrder === sidebarOrder) {
-        return
-      }
-      const saved = isShared
-        ? setSharedBotSidebarOrder(entry.bot.hostId, sidebarOrder)
-        : entry.kind === 'group'
-          ? callBotRpc(entry.group, 'bots.groups.reorder', {
-              groupId: entry.group.id,
-              sidebarOrder
-            })
-          : updateBot(entry.bot, { sidebarOrder })
-      writes.push(saved)
+      // The rows above the first one that moved aren't reported.
+      const order = [...entries.map(({ id }) => id).filter((id) => !moved.includes(id)), ...moved]
+      const sortGuard = captureBotSortSwitchGuard()
+      const saved = saveBotOrder(order, everyEntry, manual ? dragged?.id : undefined)
+      startTransition(() => previewBotOrder(order, saved, sortGuard, showOrder))
     },
-    [entries, everyEntry, showOrder]
+    [entries, everyEntry, manual, showOrder]
   )
   const [draggedKeys, setDraggedKeys] = useState<string[]>([])
   // The list as it was let go over another window, held until that drop is answered.
@@ -226,7 +173,7 @@ export function useBotSidebarReorder(
     projectGroupById: dragItemById,
     onCommitProjectGroupTabOrder:
       canReorder && !folderDrag
-        ? (updates) => updates.forEach((update) => commitOrder(update.groupId, update.tabOrder))
+        ? (updates) => commitOrder(updates.map(({ groupId }) => groupId))
         : () => {},
     getWindowDropSource: getBotDropSource,
     placeDrag: (point) => {

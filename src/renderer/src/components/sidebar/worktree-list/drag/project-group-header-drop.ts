@@ -3,6 +3,8 @@ import {
   computeWorktreeSidebarHeaderDropPreview,
   type WorktreeSidebarHeaderDropPreview
 } from './worktree-sidebar-header-drop-preview'
+import { placeRanks } from '../../../../../../shared/sidebar-list/place-ranks'
+import { compareProjectGroups } from '../../../../../../shared/sidebar-list/sections/project-group-tree'
 import type { Row } from '../../../../../../shared/sidebar-list/row-types'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 
@@ -36,6 +38,13 @@ function isConcreteProjectGroup(
   projectGroup: SidebarProjectGroupHeader
 ): projectGroup is ProjectGroup {
   return typeof projectGroup?.id === 'string'
+}
+
+/** By id; the order settles equal ranks as the sidebar does. */
+export function getProjectGroupsInSidebarOrder(
+  groups: readonly ProjectGroup[]
+): Map<string, ProjectGroup> {
+  return new Map(groups.toSorted(compareProjectGroups).map((group) => [group.id, group]))
 }
 
 export function getProjectGroupHeaderDragBucketKey(
@@ -117,22 +126,11 @@ export function getProjectGroupTabOrderUpdatesForSidebarDrop(args: {
     const group = projectGroupById.get(id)
     return group && getProjectGroupHeaderDragBucketKey(group, projectGroupById)
   }
-  // Siblings listed only in other windows keep their places.
-  const listed = new Set(orderedIds)
-  const places = [...projectGroupById]
+  const siblings = [...projectGroupById]
     .filter(([id]) => bucketOf(id) === bucketOf(args.draggedGroupId))
-    .sort(([, left], [, right]) => left.tabOrder - right.tabOrder)
-
-  const updates: ProjectGroupTabOrderUpdate[] = []
-  let next = 0
-  for (const [index, [place]] of places.entries()) {
-    const groupId = listed.has(place) ? orderedIds[next++]! : place
-    // Equal legacy ranks require updating the full order to represent an interior insertion.
-    if (projectGroupById.get(groupId)?.tabOrder !== index) {
-      updates.push({ groupId, tabOrder: index })
-    }
-  }
-  return updates
+    .map(([id, { tabOrder }]) => ({ id, rank: tabOrder }))
+    .sort((left, right) => left.rank - right.rank)
+  return placeRanks(siblings, orderedIds).map(({ id, rank }) => ({ groupId: id, tabOrder: rank }))
 }
 
 export function measureProjectGroupHeaderDragRects(
