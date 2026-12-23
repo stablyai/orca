@@ -33,6 +33,7 @@ export type CodexHistoryRead = {
   signal: AbortSignal
   deadline: number
   check: () => void
+  onNewest?: (turn: Record<string, unknown>) => void
   onSavedTurn?: (turnId: string) => void
 }
 
@@ -51,7 +52,10 @@ async function readPage(
         { timeoutMs: Math.max(1, input.deadline - Date.now()) }
       ),
       input.signal
-    )
+    ).catch((error: unknown) => {
+      input.check()
+      throw error
+    })
   )
   input.check()
   if (
@@ -155,6 +159,9 @@ export async function discoverCodexHistory(
     let hitCovered = false
     for (const turn of page.turns) {
       const id = turnId(turn)
+      if (!seen.size) {
+        input.onNewest?.(turn)
+      }
       if (seen.has(id)) {
         throw new Error('repeated-turn')
       }

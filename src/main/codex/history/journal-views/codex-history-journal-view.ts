@@ -11,6 +11,7 @@ import {
 
 export type CodexHistoryJournalView = {
   epoch: string
+  limited?: string
   nativePromptKeys: ReadonlySet<string>
   physicalCursor?: AgentJournalCursor
   unresolvedIds?: ReadonlySet<string>
@@ -50,11 +51,16 @@ export async function readCodexHistoryJournalView(
   signal: AbortSignal,
   helper = false,
   helperCards = false,
-  savedSpawns = false
+  savedSpawns = false,
+  workingHelpers?: ReadonlyMap<string, string | null>
 ): Promise<CodexHistoryJournalView & HistoryCatchUpJournalView> {
   return captureHistoryCatchUpView(
     journal,
-    () => journal.reads.codexHistory({ threadId, helper, helperCards, savedSpawns }, signal),
+    () =>
+      journal.reads.codexHistory(
+        { threadId, helper, helperCards, savedSpawns, workingHelpers },
+        signal
+      ),
     signal
   )
 }

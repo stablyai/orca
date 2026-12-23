@@ -60,7 +60,7 @@ export function hasJournalDomainSettlement(
   )
 }
 
-function recordSettlement(
+export function recordJournalDomainSettlement(
   db: Database.Database,
   target: { sessionId: string; epoch: string },
   settlementId: string
@@ -232,7 +232,7 @@ export function applyJournalDomainLifecycle(
       { fence: input.fence, observedAt: savedAt }
     )
     if (!oversized) {
-      recordSettlement(db, target, id)
+      recordJournalDomainSettlement(db, target, id)
     }
     result.items.push(...changedItems)
     result.removedItemIds.push(...removedItemIds)

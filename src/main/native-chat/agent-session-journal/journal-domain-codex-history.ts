@@ -6,6 +6,7 @@ import {
 } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalPosition } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { compareAgentJournalPositions } from '../../../shared/agent-session/journal/agent-session-journal-position'
+import { codexHelperRecovery } from './journal-domain-codex-helpers'
 import { helperView } from '../../codex/history/journal-views/codex-history-helper-view'
 import type { CodexHistoryJournalView } from '../../codex/history/journal-views/codex-history-journal-view'
 import type { JournalSqlScope } from './journal-sql-scope'
@@ -16,6 +17,7 @@ export type CodexHistoryRead = {
   helper: boolean
   helperCards: boolean
   savedSpawns?: boolean
+  workingHelpers?: ReadonlyMap<string, string | null>
 }
 
 function cards({ db, prefix }: JournalSqlScope) {
@@ -59,7 +61,7 @@ const candidates = `SELECT rowid FROM journal_items INDEXED BY journal_items_cod
 
 export function readJournalDomainCodexHistory(
   scope: JournalSqlScope,
-  { threadId, helper, helperCards, savedSpawns }: CodexHistoryRead
+  { threadId, helper, helperCards, savedSpawns, workingHelpers }: CodexHistoryRead
 ): CodexHistoryJournalView {
   const { db, prefix, epoch } = scope
   const presence = readJournalDomainEntity(scope, { kind: 'has-items' })
@@ -93,11 +95,12 @@ export function readJournalDomainCodexHistory(
     }
   }
 
-  const claimed =
-    savedSpawns && !helper
-      ? db.prepare(`SELECT 1 FROM journal_items INDEXED BY journal_items_producer_attempt
-        WHERE ${visible} AND producer_agent_id=? LIMIT 1`)
+  const helperState = helperCards ? cards(scope) : undefined
+  const recovery =
+    helper || savedSpawns
+      ? codexHelperRecovery(scope, helperState?.workingHelpers, workingHelpers)
       : null
+  const claimed = !helper && recovery
   const source = helper
     ? `INDEXED BY journal_items_producer_attempt WHERE ${visible} AND producer_agent_id=?`
     : `WHERE rowid IN (${candidates}) AND root=1`
@@ -162,7 +165,10 @@ export function readJournalDomainCodexHistory(
       turnOfRow.set(itemId, turnId)
       if (claimed && typeof row.spawned === 'string') {
         const children: { id: string; label: string | null }[] = JSON.parse(row.spawned)
-        const missing = children.filter(({ id }) => !claimed.get(...prefix, id))
+        if (!children.length) {
+          refreshTurns.add(turnId)
+        }
+        const missing = children.filter(claimed.needsReplay)
         if (missing.length) {
           spawns.set(turnId, missing)
         }
@@ -184,6 +190,7 @@ export function readJournalDomainCodexHistory(
   if (helper) {
     return helperView({
       epoch,
+      limited: recovery?.limit(threadId)?.version,
       known,
       assistants,
       latest,
@@ -257,7 +264,7 @@ export function readJournalDomainCodexHistory(
       ? origin
       : null
   return {
-    ...(helperCards ? cards(scope) : {}),
+    ...helperState,
     ...(copy ? { covered: nativeCopyIds(copy) } : {}),
     origin: rawOrigin,
     epoch,

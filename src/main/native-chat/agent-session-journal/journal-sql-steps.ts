@@ -1,3 +1,4 @@
+import { recordCodexHelperSettlement } from './journal-domain-codex-helpers'
 import { checkpointJournalRequestEvents } from './journal-writer-request-events'
 import type { JournalSqlMessage } from './journal-sql-message-commit'
 import type Database from '../../sqlite/sync-database'
@@ -173,6 +174,9 @@ function writeStep(
           return { outcome: { kind: 'dropped' } }
         }
         seen.add(canonical)
+      }
+      if (recordCodexHelperSettlement(db, target, step.settlementId, historyMutations)) {
+        return { outcome: { kind: 'committed', wrote: false } }
       }
       mutations = historyMutations
     } else {

@@ -9,8 +9,6 @@ export const HISTORY_CATCH_UP_MAX_BYTES = 16 * 1024 * 1024
 // Reserve finish() JSON wrapper, settlementId, 512-byte reservation margin, and publication byte.
 const HISTORY_CATCH_UP_BATCH_ENVELOPE_BYTES = 1_024
 
-export class HistoryCatchUpImportFull extends Error {}
-
 export type ExpectedHistoryItem = {
   key: string
   canonicalItemId: string
@@ -35,6 +33,49 @@ export type HistoryCatchUpBatchEntry = {
   expected?: Omit<ExpectedHistoryItem, 'key'>
 }
 
+const measure = (serialized: string, expected?: ExpectedHistoryItem) => {
+  const expectedText = expected ? JSON.stringify(expected) : ''
+  const cost =
+    Buffer.byteLength(serialized, 'utf8') +
+    1 +
+    (expected ? Buffer.byteLength(expectedText, 'utf8') + 1 : 0)
+  return { expectedText, cost }
+}
+
+function prepareHistoryEntry(entry: HistoryCatchUpBatchEntry | ExpectedHistoryItem) {
+  if ('mutation' in entry) {
+    const key = agentJournalItemKey(entry.mutation.identity)
+    const serialized = JSON.stringify(entry.mutation)
+    const expected = entry.expected ? { ...entry.expected, key } : undefined
+    return { key, serialized, expected, ...measure(serialized, expected) }
+  }
+  const serialized = JSON.stringify(entry)
+  return { key: null, serialized, expected: entry, ...measure(serialized) }
+}
+
+/** Measure as rows are projected. A group can roll over to the next batch without encoding twice. */
+export function createHistoryCatchUpGroup() {
+  const entries: ReturnType<typeof prepareHistoryEntry>[] = []
+  let bytes = 0
+  return {
+    entries,
+    get bytes() {
+      return bytes
+    },
+    append(entry: HistoryCatchUpBatchEntry | ExpectedHistoryItem) {
+      if (entries.length >= HISTORY_CATCH_UP_MAX_OPERATIONS) {
+        throw new Error('too-large')
+      }
+      const prepared = prepareHistoryEntry(entry)
+      bytes += prepared.cost
+      if (bytes + HISTORY_CATCH_UP_BATCH_ENVELOPE_BYTES > HISTORY_CATCH_UP_MAX_BYTES) {
+        throw new Error('too-large')
+      }
+      entries.push(prepared)
+    }
+  }
+}
+
 /** Stage the whole bounded plan before any sink admission. */
 export function createHistoryCatchUpBatch() {
   const serializedMutations: string[] = []
@@ -44,14 +85,6 @@ export function createHistoryCatchUpBatch() {
   let admissions = 0
   // What this commit stages, hashed as it is admitted, so a split import names it without reserializing.
   const content = createHash('sha256')
-  const measure = (serialized: string, expected?: ExpectedHistoryItem) => {
-    const expectedText = expected ? JSON.stringify(expected) : ''
-    const cost =
-      Buffer.byteLength(serialized, 'utf8') +
-      1 +
-      (expected ? Buffer.byteLength(expectedText, 'utf8') + 1 : 0)
-    return { expectedText, cost }
-  }
   const fits = (addedAdmissions: number, addedBytes: number): boolean =>
     admissions + addedAdmissions <= HISTORY_CATCH_UP_MAX_OPERATIONS &&
     bytes + addedBytes + HISTORY_CATCH_UP_BATCH_ENVELOPE_BYTES <= HISTORY_CATCH_UP_MAX_BYTES
@@ -106,40 +139,16 @@ export function createHistoryCatchUpBatch() {
       })
     },
     /** Stage entries together so an interrupted multi-batch import never splits required pairs. */
-    pushGroup(
-      entries: readonly HistoryCatchUpBatchEntry[],
-      anchors: readonly ExpectedHistoryItem[] = [],
-      remainingBytes = Infinity
-    ) {
-      const prepared = entries.map((entry) => {
-        const key = agentJournalItemKey(entry.mutation.identity)
-        const serialized = JSON.stringify(entry.mutation)
-        const expected = entry.expected ? { ...entry.expected, key } : undefined
-        return {
-          key,
-          serialized,
-          expected,
-          ...measure(serialized, expected)
-        }
-      })
-      const checks = anchors.map((anchor) => JSON.stringify(anchor))
-      const addedBytes =
-        prepared.reduce((total, entry) => total + entry.cost, 0) +
-        checks.reduce((total, text) => total + measure(text).cost, 0)
-      if (addedBytes > remainingBytes) {
-        throw new HistoryCatchUpImportFull('history-import-full')
-      }
-      if (!fits(prepared.length + checks.length, addedBytes)) {
+    pushGroup(group: ReturnType<typeof createHistoryCatchUpGroup>) {
+      if (!fits(group.entries.length, group.bytes)) {
         throw new Error('too-large')
       }
-      for (const entry of prepared) {
+      for (const entry of group.entries) {
         record(entry.serialized, entry.expectedText, entry.cost, entry.expected)
-        serializedMutations.push(entry.serialized)
-        keys.push(entry.key)
-      }
-      for (const [i, check] of checks.entries()) {
-        admit(check)
-        expectedItems.push(anchors[i]!)
+        if (entry.key !== null) {
+          serializedMutations.push(entry.serialized)
+          keys.push(entry.key)
+        }
       }
     },
     expectItem(key: string, expected: Omit<ExpectedHistoryItem, 'key'>) {
