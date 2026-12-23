@@ -180,7 +180,7 @@ export function resolveAntigravityAcpLogTarget(input: {
   return { kind: 'dir', path: join(logBase, 'log') }
 }
 
-async function readRegularLogTail(
+export async function readRegularLogTail(
   filePath: string,
   minMtimeMs?: number
 ): Promise<{ text: string; mtimeMs: number } | null> {

@@ -1,3 +1,8 @@
+import type { ProviderTimelineSink } from '../../native-chat/agent-session-timeline/provider-timeline-plan'
+import type { AcpTurnRetryObserverFactory } from '../launch/acp-launch-observers'
+import { acpNotificationEnvelopeSchema } from '../protocol/acp-session-events'
+import type { SessionNotification } from '../generated/acp-protocol.generated'
+import { ACP_SUBSTANTIVE_UPDATES } from '../timeline/acp-session-update'
 import type { StructuredAgentSessionReadingControl } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import { AcpLoadHistory } from '../history/acp-history-replay'
 import type { AcpStructuredLane } from '../journal/acp-structured-lane'
@@ -24,8 +29,11 @@ export function createAcpReadingControl(
   }
 }
 
-type LaneSlotLaunch = Pick<AcpStructuredLaunch, 'args' | 'env'> & {
-  spec: Pick<AcpStructuredLaunch['spec'], 'observeChildSessions' | 'historyCatchUp'>
+type LaneSlotLaunch = Pick<AcpStructuredLaunch, 'args' | 'env' | 'sessionStoreArgs'> & {
+  spec: Pick<
+    AcpStructuredLaunch['spec'],
+    'observeChildSessions' | 'observeTurnRetries' | 'historyCatchUp'
+  >
 }
 
 /** Holds the active lane, its reattach history buffer, pre-lane queue, and optional child observer. */
@@ -33,6 +41,7 @@ export class AcpSessionLaneSlot {
   lane: AcpStructuredLane | null = null
   reattaching = false
   history: AcpLoadHistory | null = null
+  private retryObserver: ReturnType<AcpTurnRetryObserverFactory> = null
   private childObserver: AcpChildSessionObserver | null = null
   private unbindLaneBackpressure: (() => void) | null = null
   private readingPaused = false
@@ -50,6 +59,7 @@ export class AcpSessionLaneSlot {
   }
 
   open(input: {
+    setActivity?: ProviderTimelineSink['setActivity']
     launch: LaneSlotLaunch
     lane: AcpStructuredLane
     providerSessionId: string
@@ -83,6 +93,38 @@ export class AcpSessionLaneSlot {
         now: input.now,
         deferred: input.attaching
       }) ?? null
+    const { lane, launch, setActivity } = input
+    const observe = launch.spec.observeTurnRetries
+    if (observe && setActivity) {
+      lane.onTurnOpened(() => {
+        const turnId = lane.openTurnId
+        if (!turnId || this.lane !== lane || this.reattaching) {
+          return
+        }
+        this.retryObserver?.dispose()
+        const observer = observe({
+          launch,
+          publish: (activity) => {
+            if (
+              this.lane === lane &&
+              lane.openTurnId === turnId &&
+              this.retryObserver === observer
+            ) {
+              setActivity(activity ? { ...activity, turnId } : null)
+            }
+          }
+        })
+        this.retryObserver = observer
+        if (observer) {
+          void lane.whenTurnLeaves(turnId).then(() => {
+            if (this.retryObserver === observer) {
+              observer.dispose()
+              this.retryObserver = null
+            }
+          })
+        }
+      })
+    }
     this.observerPaused = this.readingPaused || this.laneBackpressured
     if (this.observerPaused) {
       this.childObserver?.pause?.()
@@ -101,6 +143,22 @@ export class AcpSessionLaneSlot {
   setReadingPaused(paused: boolean): void {
     this.readingPaused = paused
     this.syncChildObserverPause()
+  }
+
+  observeUpdate(notification: SessionNotification): boolean {
+    const isReplay =
+      acpNotificationEnvelopeSchema.safeParse(notification).data?._meta?.isReplay === true
+    if (!isReplay) {
+      this.observeChildUpdate(notification.update)
+      if (
+        this.retryObserver &&
+        notification.sessionId === this.lane?.translator.providerSessionId &&
+        ACP_SUBSTANTIVE_UPDATES.includes(notification.update.sessionUpdate)
+      ) {
+        this.retryObserver.progress()
+      }
+    }
+    return isReplay
   }
 
   observeChildUpdate(update: unknown, isReplay = false): void {
@@ -144,6 +202,8 @@ export class AcpSessionLaneSlot {
     this.laneBackpressured = false
     this.observerPaused = false
     this.deferredChildUpdates.length = 0
+    this.retryObserver?.dispose()
+    this.retryObserver = null
     this.childObserver?.dispose()
     this.childObserver = null
   }

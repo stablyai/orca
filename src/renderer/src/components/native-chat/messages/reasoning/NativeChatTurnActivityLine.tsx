@@ -46,6 +46,15 @@ function retryStatusLabel(
   remainingSeconds: number,
   t: Translate = translate
 ): string {
+  const label = localizedRetryStatus(retry, remainingSeconds, t)
+  return retry.attempt && !retry.maxAttempts ? `${label} (#${retry.attempt})` : label
+}
+
+function localizedRetryStatus(
+  retry: AgentSessionTurnRetryActivity,
+  remainingSeconds: number,
+  t: Translate
+): string {
   const { key, params } = describeNativeChatRetryStatus(retry, remainingSeconds, (seconds) =>
     formatNativeChatDuration(seconds, t)
   )
