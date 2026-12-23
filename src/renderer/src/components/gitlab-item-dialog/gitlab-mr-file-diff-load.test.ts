@@ -95,7 +95,7 @@ it('limits a side GitLab could not send in full instead of drawing it', async ()
   expect(loaded.largeDiffRenderLimit).toMatchObject({ limited: true })
 })
 
-it('shows the GitLab patch for a file over the size limit, and Retry only for read errors', async () => {
+it('picks the patch fallback for an over-limit file with a patch, and the read-error fallback when the read failed', async () => {
   const readContents = vi.fn(async () => ({
     ...textContents,
     modified: '',

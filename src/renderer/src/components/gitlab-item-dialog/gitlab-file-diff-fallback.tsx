@@ -5,7 +5,7 @@ import { cn } from '@/lib/class-names'
 import { diffLineClass } from '@/lib/diff-line-class'
 import type { DiffSection } from '@/components/editor/diff/sections/diff-section-types'
 
-/** The raw patch rows, shown when the viewer cannot read this file's contents. */
+/** The raw patch rows, shown when the viewer cannot read this file or the file is over the size limit. */
 export function GitLabFileDiffRows({ diff }: { diff: string }): React.JSX.Element {
   return (
     <pre className="overflow-auto whitespace-pre-wrap break-words py-2 font-mono text-[11px] leading-4 scrollbar-sleek">

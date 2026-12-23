@@ -46,7 +46,8 @@ Bitbucket Cloud connects in-app from the same pane — **Connect** with **Email 
   file in full, up to its normal size limit, including files GitLab marks as `too_large`. Files
   GitLab marks as binary show as binary without a read. GitLab fills in `diff_refs` shortly after it
   creates a merge request. Until then, every file shows its patch as colored rows. A file Orca
-  cannot read shows the same rows with a Retry button.
+  cannot read shows the same rows with a Retry button. A file over the size limit shows its GitLab
+  patch as the same rows without Retry, or a size notice when GitLab sent no patch.
 </Callout>
 
 ### Auto-merge

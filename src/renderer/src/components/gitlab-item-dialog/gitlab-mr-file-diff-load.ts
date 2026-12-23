@@ -20,7 +20,7 @@ export type GitLabMRFileContentsRequest = {
 export type GitLabMRFileDiffLoad = {
   result: GitDiffResult
   largeDiffRenderLimit: LargeDiffRenderLimit | null
-  /** Set when the viewer cannot draw this file; the Files tab then shows the raw diff rows. */
+  /** Set when the file could not be read; the Files tab then shows the raw diff rows with Retry. */
   error?: string
 }
 
