@@ -70,7 +70,8 @@ export {
 /** Frame methods that only run on a click or key press in the frame (`userActivation`). */
 export const PLUGIN_FRAME_USER_METHODS = {
   openExternal: 'shell.openExternal',
-  saveAs: 'files.saveAs'
+  saveAs: 'files.saveAs',
+  agentOpen: 'agent.open'
 } as const
 
 export const PLUGIN_EXTERNAL_URL_MAX_LENGTH = 8192

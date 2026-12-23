@@ -15,9 +15,11 @@ export abstract class OrcaRuntimeWithFocusTerminal extends OrcaRuntimeWithWaitFo
     ...args: Parameters<PtyTerminalSummaryMethods['getPtyManualTitle']>
   ): ReturnType<PtyTerminalSummaryMethods['getPtyManualTitle']>
 
+  /** `beforeNavigate` runs inside the queued navigation, right before the window is asked to move.
+   *  A caller whose permission can end while it waits behind another reveal throws from it to refuse. */
   async focusTerminal(
     handle: string,
-    options: { navigateHost?: boolean } = {}
+    options: { navigateHost?: boolean; beforeNavigate?: () => void } = {}
   ): Promise<RuntimeTerminalFocus> {
     const navigateHost = options.navigateHost !== false
     const livePtyIdentity = (): RuntimeTerminalFocus => {
@@ -83,6 +85,7 @@ export abstract class OrcaRuntimeWithFocusTerminal extends OrcaRuntimeWithWaitFo
               navigated: false
             }
           }
+          options.beforeNavigate?.()
           const recorded = this.paneOfPty(live.pty)
           const parsedPaneKey = parsePaneKey(recorded.paneKey ?? '')
           const revealed = await notifier.revealTerminalSession(this.tabWorkspaceOf(live.pty), {
@@ -158,6 +161,7 @@ export abstract class OrcaRuntimeWithFocusTerminal extends OrcaRuntimeWithWaitFo
             navigated: false
           }
         }
+        options.beforeNavigate?.()
         // Only a send the window took counts; a refused one, or a notifier that reports nothing,
         // is not a navigation, as with activateWorktree.
         const sent = notifier.focusTerminal(liveLeaf.tabId, liveLeaf.worktreeId, liveLeaf.leafId)

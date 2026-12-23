@@ -301,17 +301,19 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
   override ownerWindowKeyForBrowserTarget = (target: BrowserOwnerWindowTarget): string | null =>
     resolveBrowserTargetOwnerWindowKey(this, target, this.store)
 
+  /** Asks the host window as the base method does, then brings forward the secondary window that
+   *  owns the chat's tab. Returns whether either window was asked, which is what the base returns. */
   override focusLaunchedChatInHostWindow(
     worktreeId: string,
     sessionId: string,
     options: FocusEditorTabOptions = { userInitiated: true }
-  ): void {
+  ): boolean {
+    const asked = super.focusLaunchedChatInHostWindow(worktreeId, sessionId, options)
     const tabId = structuredAgentSessionHostTabId(sessionId)
-    const notifier = this.windowNotifierFor(worktreeId)
-    notifier?.focusEditorTab?.(tabId, worktreeId, options)
-    if (notifier && 'userInitiated' in options) {
+    const secondaryWindowFocused =
+      Boolean(this.windowNotifierFor(worktreeId) && 'userInitiated' in options) &&
       this.windowOwnership.focusSecondaryTabOwner(this.resolveWorkspaceIdentity(worktreeId), tabId)
-    }
+    return asked || secondaryWindowFocused
   }
 
   /** Read-only layout stream; layout.subscribe is not advertised yet. */

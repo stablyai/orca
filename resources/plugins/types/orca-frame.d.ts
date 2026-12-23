@@ -6,6 +6,7 @@ declare module 'orca/frame' {
     Disposable,
     HostApi,
     HostApiVersion,
+    HostResult,
     PluginBridgeApi,
     PluginEvents,
     SecretsApi,
@@ -100,6 +101,11 @@ declare module 'orca/frame' {
       openExternal(
         url: string
       ): Promise<{ opened: boolean; reason?: 'cancelled' | 'consent-unavailable' }>
+    }
+    /** Desktop isolated frames only; needs a click or key press in the frame (host API 1.11). */
+    readonly agent?: {
+      /** Shows an agent in Orca's window by its Orca session ID: a chat's tab, or a terminal agent's pane. */
+      open(orcaSessionId: string): Promise<HostResult<'agent.open'>>
     }
     /** Desktop isolated frames only; `cancelled` when the person closes the dialog. */
     readonly files?: {

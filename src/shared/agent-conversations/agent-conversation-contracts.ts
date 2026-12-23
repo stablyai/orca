@@ -36,6 +36,19 @@ export type AgentShowResult = {
   places: AgentConversationRow[]
 }
 
+/** What `orca agent open` did: gave a chat its tab, or brought a terminal agent's pane forward. */
+export type AgentOpenResult = {
+  orcaSessionId: string
+  kind: AgentConversationKind
+  /** The chat session whose tab was opened, a /clear successor's once the conversation was cleared; absent for a terminal agent. */
+  sessionId?: string
+  workspaceId: string
+  /** The chat's name; null when it has none, and for a terminal agent. */
+  title: string | null
+  /** The host window was asked to show the agent and nothing took the request over. A chat: the window was asked. A terminal agent: the window showed the pane and no newer focus of the same terminal took over the request. False without `--focus` and from a paired client, which never moves the host window. */
+  focused: boolean
+}
+
 export type AgentReadTool = { name: string; state?: string }
 
 /** Every entry may say `shortened`: its text was cut to fit one reply; the app keeps it whole. */

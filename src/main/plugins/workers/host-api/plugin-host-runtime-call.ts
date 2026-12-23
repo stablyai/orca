@@ -1,3 +1,4 @@
+import { AGENT_CONVERSATION_REFUSAL_CODES } from '../../../../shared/agent-conversations/agent-conversation-contracts'
 import type { PluginErrorCode } from '../../../../shared/plugins/frames/plugin-protocol'
 import type { PluginHostMethodContext } from './plugin-host-method-bind'
 import type { PluginHostServices } from './plugin-host-method-bindings'
@@ -42,6 +43,13 @@ const RUNTIME_FAILURES: ReadonlyMap<string, Failure> = new Map([
   ['Automation not found.', ['action_failed', 'no automation has this id']]
 ])
 const UNKNOWN_FAILURE: Failure = ['action_failed', 'Orca could not complete this action']
+// `orca agent` refusals are written for the person who ran the command ("runs on another host",
+// "reopen its workspace in Orca first"), so the plugin gets the sentence as it is, minus the CLI-only
+// `--environment` hint that ends the "runs on another host" ones.
+const AGENT_REFUSAL_CODES: ReadonlySet<string> = new Set(
+  Object.values(AGENT_CONVERSATION_REFUSAL_CODES)
+)
+const CLI_ENVIRONMENT_HINT = /,? or add `--environment <host>`/g
 
 /**
  * A runtime refusal as the plugin sees it: a fixed message, never the runtime's wording, which
@@ -60,6 +68,15 @@ export function pluginRuntimeFailure(error: unknown): unknown {
     error instanceof Error && 'code' in error && typeof error.code === 'string'
       ? error.code
       : undefined
+  if (code && AGENT_REFUSAL_CODES.has(code)) {
+    return new PluginRuntimeCallError(
+      'action_failed',
+      detail.replace(CLI_ENVIRONMENT_HINT, ''),
+      undefined,
+      undefined,
+      { cause: error }
+    )
+  }
   const [failureCode, message] =
     (code && RUNTIME_FAILURES.get(code)) || RUNTIME_FAILURES.get(detail) || UNKNOWN_FAILURE
   return new PluginRuntimeCallError(failureCode, message, undefined, detail, { cause: error })

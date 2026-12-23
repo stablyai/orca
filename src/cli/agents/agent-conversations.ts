@@ -16,6 +16,7 @@ import {
   AGENT_READ_MAX_LIMIT,
   type AgentConversationRow,
   type AgentListResult,
+  type AgentOpenResult,
   type AgentReadEntry,
   type AgentReadResult,
   type AgentReadTool,
@@ -61,6 +62,18 @@ export const AGENT_CONVERSATION_HANDLERS: Record<string, CommandHandler> = {
     })
     printResult(result, json, formatAgentShow)
   },
+  'agent open': async ({ flags, client, json }) => {
+    const result = await callAgentMethod<AgentOpenResult>(
+      client,
+      'agent.open',
+      {
+        id: normalizeAgentReference(getRequiredStringFlag(flags, 'id')),
+        ...(flags.get('focus') === true ? { focus: true } : {})
+      },
+      'This Orca host has no `orca agent open` yet. Update Orca on that host to use it.'
+    )
+    printResult(result, json, (opened) => formatAgentOpen(opened, flags.get('focus') === true))
+  },
   'agent read': async ({ flags, client, json }) => {
     const limit = getOptionalPositiveIntegerValueFlag(flags, 'limit')
     if (limit !== undefined && limit > AGENT_READ_MAX_LIMIT) {
@@ -77,16 +90,18 @@ export const AGENT_CONVERSATION_HANDLERS: Record<string, CommandHandler> = {
   }
 }
 
-async function callAgentMethod<TResult>(client: RuntimeClient, method: string, params: unknown) {
+async function callAgentMethod<TResult>(
+  client: RuntimeClient,
+  method: string,
+  params: unknown,
+  methodMissing = 'This Orca host has no agent commands yet. Update Orca on that host to use agent commands.'
+) {
   return client.call<TResult>(method, params).catch((error: unknown) => {
     if (!(error instanceof RuntimeClientError)) {
       throw error
     }
     if (error.code === 'method_not_found') {
-      throw new RuntimeClientError(
-        'incompatible_runtime',
-        'This Orca host has no agent commands yet. Update Orca on that host to use agent commands.'
-      )
+      throw new RuntimeClientError('incompatible_runtime', methodMissing)
     }
     // Chat reads answer with bare wire codes; say what they mean.
     if ([error.code, error.message].includes('structured_agent_session_unsupported')) {
@@ -148,6 +163,19 @@ function formatAgentShow(result: AgentShowResult): string {
     return `Agent ${id} (${result.kind}) isn't open in any workspace right now.`
   }
   return result.places.map(formatAgentRow).join('\n\n')
+}
+
+function formatAgentOpen(result: AgentOpenResult, asked: boolean): string {
+  const id = `${ORCA_SESSION_ADDRESS_PREFIX}${result.orcaSessionId}`
+  const name = result.title ? `${JSON.stringify(result.title)} (${id})` : id
+  const what = result.kind === 'chat' ? `Chat ${name}` : `Terminal agent ${name}`
+  if (result.focused) {
+    return `${what} is open, and Orca's window was asked to show it.`
+  }
+  if (!asked) {
+    return `${what} is open. Pass --focus to switch Orca's window to it.`
+  }
+  return `${what} is open, but Orca did not switch its window to it. Only a window on the host the command runs on can be switched.`
 }
 
 function formatTool(tool: AgentReadTool): string {
