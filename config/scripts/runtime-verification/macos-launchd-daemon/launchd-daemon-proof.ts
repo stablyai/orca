@@ -220,9 +220,20 @@ async function tcc(expected: string): Promise<void> {
   }
 }
 
+async function proveIntelKeepsNode(): Promise<void> {
+  freshProfile('intel')
+  selectRuntime('bun-aot')
+  const { session } = await launch()
+  await proveIdentity(session, 'node')
+  check(fallbacks.length === 0, 'Intel never tries Bun')
+  await stop(session)
+}
+
 async function main(): Promise<void> {
   check(existsSync(bunAotPath), 'the app ships the Bun runtime')
-  if (phase === 'lifecycle') {
+  if (process.arch !== 'arm64') {
+    await proveIntelKeepsNode()
+  } else if (phase === 'lifecycle') {
     await lifecycle()
     await proveFailOpen('exits')
     await proveFailOpen('hangs')

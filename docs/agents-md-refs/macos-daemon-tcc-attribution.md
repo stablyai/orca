@@ -72,6 +72,7 @@ on it instead of Node. Everything else on this page applies to both.
 - A new copy of either helper is run once with `--version` before launchd starts it. macOS scans new code
   on first run, for over a second; inside the daemon that would push its recorded start time past the
   identity tolerance, and a later update could not replace it.
+- Intel Macs stay on Node: on CI runners, verifying a new Bun copy outlasted its share of the budget.
 - A downloaded runtime is not signed as Orca, so it never runs under launchd.
 - `ORCA_APP_RESOURCES_PATH` and `ORCA_TERMINAL_HOST_BIN` name the userData copy, never the installed
   app, which an update replaces.

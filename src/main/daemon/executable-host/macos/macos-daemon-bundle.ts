@@ -40,6 +40,8 @@ const HELPER_PARENT: Record<MacDaemonRuntime, readonly string[]> = {
 /** True only for the signed runtime shipped in this app; a downloaded one has no app identity. */
 export function isMacBunAotDaemonBundled(): boolean {
   return (
+    // Intel Macs take seconds longer to verify a new copy, so their first launch would be slower.
+    process.arch === 'arm64' &&
     Boolean(process.resourcesPath) &&
     resolveDesktopBunAotRuntimePath() ===
       join(process.resourcesPath, 'runtime', 'bun-aot', 'orca-runtime')
