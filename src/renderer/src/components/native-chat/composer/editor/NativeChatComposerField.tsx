@@ -147,7 +147,8 @@ export function NativeChatComposerField({
     if (!(target instanceof Element) || !target.closest('[data-native-chat-prompt-editor]')) {
       return
     }
-    if (target instanceof HTMLButtonElement && (event.key === 'Enter' || event.key === ' ')) {
+    // Let Escape cancel a reply, but keep pill keystrokes away from the saved editor selection.
+    if (target instanceof HTMLButtonElement && event.key !== 'Escape') {
       return
     }
     if (
