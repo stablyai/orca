@@ -8449,8 +8449,6 @@
       },
       "chat": {
         "opensInItems": "Открывается в «Элементах»",
-        "moreItems": "ещё {{count}}",
-        "commentOn": "К",
         "marked": "Выполнено: {{items}}",
         "canceled": "Отменено: {{items}}",
         "added": "Добавлено: {{items}}",
@@ -8469,12 +8467,10 @@
         "youMoved": "Вы переместили {{items}} в «{{status}}»",
         "youChanged": "Вы изменили {{items}}",
         "changes": "{{from}} → {{to}} · изменений: {{count}}",
-        "chipLabel": "{{title}}, {{status}}",
         "addedAndMoved": "Добавлено и перемещено в «{{status}}»: {{items}}",
         "addedAndAsked": "Добавлено, и вас спросили про {{items}}",
         "addedAndDone": "Добавлено и отмечено выполненным: {{items}}",
         "addedAndCanceled": "Добавлено и отменено: {{items}}",
-        "openChat": "Открыть {{chat}}",
         "byChat": {
           "moved": "{{chat}} переместил {{items}} в «{{status}}»",
           "askedYou": "{{chat}} спросил вас про {{items}}",

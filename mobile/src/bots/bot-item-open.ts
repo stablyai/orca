@@ -14,12 +14,6 @@ export const BotItemOpenContext = createContext<((itemUid: string) => void) | nu
  *  provides it); null where nothing can open one, so the link stays words. */
 export const BotItemNumberOpenContext = createContext<((number: number) => void) | null>(null)
 
-/** Opens one of the chat's bot's chats by its chat id, Home Chat by its live tab (MobileSessionSurface
- *  provides it); null where nothing can open one, so a chat chip stays plain text. */
-export const BotChatOpenContext = createContext<
-  ((chat: { chatId: string; home?: true }) => void) | null
->(null)
-
 /** Opens the chat's bot's panel on a page, as Settings › Memory or an automation's editor (MobileSessionSurface
  *  provides it); null where nothing can (an older host), so a card keeps its plain line. */
 export type BotPanelOpener = {
