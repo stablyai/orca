@@ -25,6 +25,7 @@ export function HoverCardReferenceLine({
   repeatsCard,
   number,
   facts,
+  origin,
   stale,
   actions,
   onOpenLink,
@@ -40,7 +41,7 @@ export function HoverCardReferenceLine({
   // Alone on its line: the title is missing, or is the card's own.
   const short = !title || repeatsCard
   const name = short ? kind : title
-  const label = title ? `${kind}, ${title}` : kind
+  const label = [kind, title, origin].filter(Boolean).join(', ')
   // The link covers its whole line; the marks and the three dots sit above it.
   const nameClassName = cn(
     short ? 'shrink-0' : 'line-clamp-2 min-w-0 break-words',

@@ -19,14 +19,7 @@ import { useWorktreeCardDetailsHoverControl } from '../details/worktree-card-det
 import WorktreeContextMenu from '../../workspace-actions/context-menu/WorktreeContextMenu'
 import { HoverCardBody } from './HoverCardBody'
 
-const mocks = vi.hoisted(() => ({
-  open: vi.fn(() => false),
-  chats: new Map<string, unknown>()
-}))
-vi.mock('@/lib/workspace/activation/worktree-activation', async (original) => ({
-  ...(await original<object>()),
-  activateAndRevealWorkspace: mocks.open
-}))
+const mocks = vi.hoisted(() => ({ chats: new Map<string, unknown>() }))
 vi.mock('@/runtime/native-chat/status/structured-agent-session-status-feed', async (original) => ({
   ...(await original<object>()),
   getStructuredAgentSessionStatusFeed: () => ({
@@ -53,7 +46,6 @@ beforeAll(async () => {
   await import('../../workspace-actions/context-menu/WorktreeContextMenuPopup')
 })
 beforeEach(() => {
-  mocks.open.mockClear()
   vi.setSystemTime(NOW)
 })
 afterEach(() => {
@@ -132,21 +124,32 @@ function seedTerminals(
 const agentLines = (): string[] =>
   [...document.querySelectorAll('[data-workspace-agent-row]')].map((row) => row.textContent ?? '')
 
-it('shows and opens the agents of an SSH project whose workspace carries no host of its own', () => {
-  const repo: Repo = { ...TEST_REPO, connectionId: 'box' }
-  const worktree = makeWorktree({ id: WORKSPACE, repoId: repo.id })
-  seedTerminals(
-    repo,
-    [worktree],
-    [['far', toAppSshPtyId('box', 'pty'), { toolName: 'Edit', toolInput: 'src/a.ts' }]]
-  )
+/** The workspace, its host and the terminal that are on screen. */
+const opened = (): unknown[] => {
+  const state = useAppStore.getState()
+  return [state.activeWorktreeId, state.activeWorkspaceExecutionHostId, state.activeTabId]
+}
+
+it.each([
+  {
+    name: 'an SSH project whose workspace names no host',
+    repo: { ...TEST_REPO, connectionId: 'box' },
+    hostId: undefined,
+    pty: toAppSshPtyId('box', 'pty')
+  },
+  {
+    name: 'a WSL host whose name is not encoded',
+    repo: TEST_REPO,
+    hostId: 'runtime:wsl:Ubuntu' as const,
+    pty: 'remote:wsl:Ubuntu@@pty'
+  }
+])('shows and opens the agents of $name', ({ repo, hostId, pty }) => {
+  const worktree = makeWorktree({ id: WORKSPACE, repoId: repo.id, hostId })
+  seedTerminals(repo, [worktree], [['far', pty, { toolName: 'Edit', toolInput: 'src/a.ts' }]])
   render(<Card worktree={worktree} repo={repo} />)
 
   fireEvent.click(screen.getByRole('button', { name: /src\/a\.ts/ }))
-  expect(mocks.open).toHaveBeenCalledWith(
-    WORKSPACE,
-    expect.objectContaining({ executionHostId: 'ssh:box' })
-  )
+  expect(opened()).toEqual([WORKSPACE, hostId ?? null, 'far'])
 })
 
 it('says what a chat asks for instead of its last message', () => {
@@ -211,10 +214,10 @@ it('offers every agent as a recipient while a note is being sent, and opens none
   ])
   fireEvent.click(document.querySelector('[data-agent-send-target="eligible"]')!)
   expect(send).toHaveBeenCalledWith(`busy:${LEAF}`)
-  expect(mocks.open).not.toHaveBeenCalled()
+  expect(opened()).toEqual([null, null, null])
 })
 
-it('keeps the agents of two paired servers apart when both reach the same SSH host', () => {
+it('keeps the agents of two paired servers apart, and shows neither what only their shared SSH host proves', () => {
   const [one, two] = ['one', 'two'].map((environment) =>
     makeWorktree({
       id: WORKSPACE,
@@ -228,11 +231,30 @@ it('keeps the agents of two paired servers apart when both reach the same SSH ho
     [one, two],
     [
       ['a', 'remote:one@@pty', { toolName: 'Edit', toolInput: 'one.ts' }],
-      ['b', 'remote:two@@pty', { toolName: 'Edit', toolInput: 'two.ts' }]
+      ['b', 'remote:two@@pty', { toolName: 'Edit', toolInput: 'two.ts' }],
+      ['c', toAppSshPtyId('box', 'pty'), { toolName: 'Edit', toolInput: 'either.ts' }]
     ]
   )
   render(<Card worktree={two} repo={TEST_REPO} />)
   expect(agentLines()).toEqual([expect.stringContaining('two.ts')])
+})
+
+it('keeps the agents of this computer off the card of a paired one, and the other way around', () => {
+  const here = makeWorktree({ id: WORKSPACE, repoId: TEST_REPO.id })
+  const there = { ...here, runtimeOwnerEnvironmentId: 'server' }
+  seedTerminals(
+    TEST_REPO,
+    [here, there],
+    [
+      ['a', 'pty-1', { toolName: 'Edit', toolInput: 'here.ts' }],
+      ['b', 'remote:server@@pty', { toolName: 'Edit', toolInput: 'there.ts' }]
+    ]
+  )
+  render(<Card worktree={there} repo={TEST_REPO} />)
+  expect(agentLines()).toEqual([expect.stringContaining('there.ts')])
+  cleanup()
+  render(<Card worktree={here} repo={TEST_REPO} />)
+  expect(agentLines()).toEqual([expect.stringContaining('here.ts')])
 })
 
 it('dismisses a stuck agent from the right-click menu of its line', async () => {

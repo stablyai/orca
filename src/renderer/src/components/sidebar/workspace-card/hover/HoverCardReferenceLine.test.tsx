@@ -4,6 +4,8 @@ import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { translate } from '@/i18n/i18n'
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
+import type { WorkspaceAttachment } from '../../../../../../shared/worktree/types'
 import type { WorkspacePort } from '../../../../../../shared/workspace/ports/workspace-ports'
 import { HoverCardPortLine } from './HoverCardPortLine'
 import { HoverCardReferenceLine } from './HoverCardReferenceLine'
@@ -41,6 +43,44 @@ it('names a link by kind, number and title, whether or not the card title repeat
   // The number and the provider stay apart when the title is left out.
   expect(renderIssue('Release')).toBe('Issue ENG-1· Linear')
   expect(screen.getByRole('link', { name: 'Issue ENG-1, Release' })).toBeTruthy()
+})
+
+it('names the site of two issues with the same key', () => {
+  const linkedItems = ['alpha', 'beta'].map((site): WorkspaceAttachment => ({
+    provider: 'jira',
+    type: 'issue',
+    number: 0,
+    identifier: 'OPS-1',
+    jiraIdentifier: 'OPS-1',
+    title: 'Release',
+    url: `https://${site}.atlassian.net/browse/OPS-1`
+  }))
+  const references = getHoverReferences(
+    {
+      workspace: makeWorktree({ id: 'w', repoId: 'repo', linkedItems }),
+      review: null,
+      issue: null,
+      linearIssue: null,
+      showAttachmentCollection: true
+    },
+    { cardTitle: 'Something else', hostOff: false, t: translate }
+  )
+  render(
+    <TooltipProvider>
+      {references.map((reference) => (
+        <HoverCardReferenceLine
+          key={reference.row.key}
+          {...reference}
+          actions={null}
+          onOpenLink={vi.fn()}
+        />
+      ))}
+    </TooltipProvider>
+  )
+  for (const site of ['alpha', 'beta']) {
+    const name = `Issue OPS-1, Release, ${site}.atlassian.net`
+    expect(screen.getByRole('link', { name })).toBeTruthy()
+  }
 })
 
 it('names the port that each Stop would stop', () => {

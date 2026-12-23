@@ -90,6 +90,8 @@ export type HoverReference = {
   number: string
   /** What only some references need: another repository or provider, an unusual target branch. */
   facts: string[]
+  /** The site or organization among `facts`, only when references would otherwise read the same. */
+  origin: string | null
   /** Its state is the last known one, not a current one. */
   stale: boolean
 }
@@ -123,17 +125,17 @@ export function getHoverReferences(
         issue: (number) => `#${number}`
       }),
       facts: facts.filter((fact) => fact !== null),
+      origin: null,
       stale: hostOff || detail?.stale === true
     }
   })
-  // The site or organization, only for references that would otherwise read the same.
   const reads = ({ number, facts }: HoverReference): string => [number, ...facts].join('\0')
   return references.map((reference) => {
     const same = references.filter((other) => reads(other) === reads(reference))
     const origin =
       same.length > 1 &&
       getWorkspaceAttachmentSourceLabel({ ...reference.row.item, url: reference.row.url })
-    return origin ? { ...reference, facts: [...reference.facts, origin] } : reference
+    return origin ? { ...reference, origin, facts: [...reference.facts, origin] } : reference
   })
 }
 

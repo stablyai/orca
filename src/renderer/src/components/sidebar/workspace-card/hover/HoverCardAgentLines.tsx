@@ -7,17 +7,22 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { viewClaudeAgentFromRow } from '@/lib/agent-session/navigation/claude-agent-row-view'
 import { cn } from '@/lib/class-names'
 import { useNow } from '@/lib/window-activity/use-now'
+import { resolveIndexedWorktreeOwner } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { appStoreActions } from '@/store/actions'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { useAgentRowMenuTrigger } from '../../workspace-actions/context-menu/agent-row-menu-target'
 import WorktreeCardAgents from '../activity/WorktreeCardAgents'
 import { useWorktreeActivityStatus } from '../activity/use-worktree-activity-status'
 import { useWorktreeAgentActivation } from '../activity/use-worktree-agent-activation'
 import { useIsWorktreePickingSendTarget } from '../activity/use-worktree-agent-send-targets'
-import { getWorktreeActivityHostId } from '../activity/worktree-activity-host'
 import { useWorktreeAgentRows } from '../activity/useWorktreeAgentRows'
 import { HOVER_CARD_LINE, HoverCardGlyph } from './hover-card-line'
 import { getHoverAgentLines, isSameName, type HoverAgentLine } from './hover-agent-lines'
@@ -25,15 +30,23 @@ import { useChatRequest } from './use-chat-request'
 
 type AgentLinesProps = {
   workspace: Worktree
-  repo: Repo | undefined
   cardTitle: string
   closeHover: () => void
 }
 
 /** The workspace's agents; while a note picks a recipient, the rows that can be picked. */
 export function HoverCardAgentLines(props: AgentLinesProps): React.JSX.Element {
-  const { workspace, repo } = props
-  const hostId = getWorktreeActivityHostId(workspace, repo)
+  const { workspace } = props
+  const onSeveralHosts = useAppStoreFields(
+    ['worktreesByRepo'],
+    (state) =>
+      resolveIndexedWorktreeOwner(selectWorktreesByRepo(state), workspace.id).kind === 'ambiguous'
+  )
+  const server = workspace.runtimeOwnerEnvironmentId?.trim()
+  // Like the sidebar rows, a workspace that names no host stays unqualified, unless it has a copy.
+  const hostId = server
+    ? toRuntimeExecutionHostId(server)
+    : (workspace.hostId ?? (onSeveralHosts ? LOCAL_EXECUTION_HOST_ID : undefined))
   return useIsWorktreePickingSendTarget(workspace.id) ? (
     <WorktreeCardAgents worktreeId={workspace.id} executionHostId={hostId} />
   ) : (
@@ -47,7 +60,7 @@ function AgentLines({
   hostId,
   cardTitle,
   closeHover
-}: AgentLinesProps & { hostId: ExecutionHostId }): React.JSX.Element {
+}: AgentLinesProps & { hostId?: ExecutionHostId }): React.JSX.Element {
   const t = useTranslate()
   const now = useNow(30_000)
   const status = useWorktreeActivityStatus(workspace.id, hostId)
@@ -97,7 +110,7 @@ function HoverCardAgentLine({
   onOpen
 }: {
   line: HoverAgentLine
-  hostId: ExecutionHostId
+  hostId?: ExecutionHostId
   cardTitle: string
   now: number
   onOpen: () => void

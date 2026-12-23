@@ -120,12 +120,7 @@ export function HoverCardBody({
         </React.Suspense>
       ) : null}
       {title && workspace ? (
-        <HoverCardAgentLines
-          workspace={workspace}
-          repo={repo}
-          cardTitle={title}
-          closeHover={closeHover}
-        />
+        <HoverCardAgentLines workspace={workspace} cardTitle={title} closeHover={closeHover} />
       ) : null}
       {getHoverReferences(props, { cardTitle: title, hostOff, t }).map(({ row, ...reference }) => (
         <HoverCardReferenceLine

@@ -54,7 +54,7 @@ import {
   type ExecutionHostVmState
 } from '../../../../../../shared/execution-host/execution-host-health'
 import type { EphemeralVmFailure } from '../../../../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
-import { getWorktreeActivityHostId } from '../activity/worktree-activity-host'
+import { getWorktreeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { LineageChildRef } from '../../../../../../shared/sidebar-list/row-types'
 
 const NO_DESCENDANTS: readonly HostScopedWorktreeKey[] = []
@@ -288,7 +288,7 @@ export function WorktreeCardTitleStatusProvider({
   const trackOwnWorktreeStatus = v2 && showStatus
   const rollUpLineageLiveWork = trackOwnWorktreeStatus && lineageCollapsed
   const rollUpChildLiveWork = rollUpLineageLiveWork && !card.showLineageChildChip
-  const activityHostId = getWorktreeActivityHostId(worktree, card.repo)
+  const activityHostId = getWorktreeExecutionHostId(worktree, card.repo)
   const getOwnWorktreeStatusSnapshot = useCallback(
     () => selectWorktreeActivityStatus(getAppStoreState(), worktree.id, activityHostId),
     [activityHostId, worktree.id]
