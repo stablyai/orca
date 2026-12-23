@@ -45,11 +45,15 @@ export function begin(key: string): void {
   newestStart.set(key, Symbol(key))
   started.add(key)
   outcomes.delete(key)
+  unlisted.delete(key)
   failures.delete(key)
   hostAttempts.delete(key)
   connecting.add(key)
   changed()
 }
+
+// Finished sign-ins the bot's tool list doesn't show yet: its rows may still hold the list from before.
+export const unlisted = new Set<string>()
 
 // Sign-ins the bot's host runs for this window (`bots.tools.signIn.*`), by tool; the newest start
 // replaces the entry, which ends the older one's follow.
@@ -117,6 +121,9 @@ export function end(
   connecting.delete(key)
   hostAttempts.delete(key)
   outcomes.set(key, outcome)
+  if (outcome === 'done') {
+    unlisted.add(key)
+  }
   if (failure) {
     failures.set(key, failure)
   }
@@ -137,6 +144,7 @@ export function resetBotToolSignInState(): void {
   started.clear()
   connecting.clear()
   outcomes.clear()
+  unlisted.clear()
   failures.clear()
   hostAttempts.clear()
   newestStart.clear()

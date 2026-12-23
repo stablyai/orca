@@ -116,13 +116,19 @@ export function useBotToolSignInAction(
   problem: BotToolProblem | undefined
 ): BotToolSignInAction {
   const t = useTranslate()
-  const { active: started, failure, hostName } = useBotToolSignIn(bot, tool.name)
+  const { active: started, unlisted, failure, hostName } = useBotToolSignIn(bot, tool.name)
   // Kept with the chat tab when shown in a chat: a card released mid-connect returns still connecting.
   const [busy, setBusy] = useNativeChatViewGuard(`bot-tool-sign-in:${bot.id}:${tool.name}`, false)
   const host = useBotToolHostSignIn(bot, tool.name)
   const cliRelayed = useBotToolCliLoopbackRelayed(bot, tool.name)
   const hosted = started ? host : null
-  const face = botToolSignInFace(tool, problem, started, failure, hosted?.state === 'finishing')
+  const face = botToolSignInFace(
+    tool,
+    unlisted ? undefined : problem,
+    started || unlisted,
+    failure,
+    unlisted || hosted?.state === 'finishing'
+  )
   const owned = Boolean(tool.signIn)
   const run = (destination?: ConnectorBrowser): void => {
     setBusy(true)
