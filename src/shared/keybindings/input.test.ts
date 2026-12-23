@@ -9,6 +9,31 @@ it('records a Cmd+Ctrl chord with both modifiers named on every platform', () =>
   expect(keybindingFromInput(input, 'win32')).toEqual({ ok: true, value: 'Cmd+Ctrl+K' })
 })
 
+it('records and matches a macOS Cmd chord on an accented letter key', () => {
+  const cmdOe = { key: 'ö', code: 'Semicolon', meta: true }
+  expect(keybindingFromInput(cmdOe, 'darwin')).toEqual({ ok: true, value: 'Mod+Ö' })
+  expect(keybindingMatchesInput('Mod+Ö', cmdOe, 'darwin')).toBe(true)
+  expect(keybindingMatchesInput('Mod+Semicolon', cmdOe, 'darwin')).toBe(false)
+  const cmdSharpS = { key: 'ß', code: 'Minus', meta: true }
+  expect(keybindingFromInput(cmdSharpS, 'darwin')).toEqual({ ok: true, value: 'Mod+ß' })
+  expect(keybindingMatchesInput('Mod+ß', cmdSharpS, 'darwin')).toBe(true)
+  // Option composes å from A, so the chord stays Alt+A.
+  const optionA = { key: 'å', code: 'KeyA', alt: true }
+  expect(keybindingFromInput(optionA, 'darwin')).toEqual({ ok: true, value: 'Alt+A' })
+  expect(keybindingMatchesInput('Alt+A', optionA, 'darwin')).toBe(true)
+})
+
+it('keeps accented letters on Windows and Linux on their physical key', () => {
+  const ctrlOe = { key: 'ö', code: 'Semicolon', control: true }
+  expect(keybindingFromInput(ctrlOe, 'win32')).toEqual({ ok: true, value: 'Mod+Semicolon' })
+  expect(keybindingMatchesInput('Mod+Semicolon', ctrlOe, 'win32')).toBe(true)
+  // A keybindings.json shared with a Mac still works.
+  expect(keybindingMatchesInput('Mod+Ö', ctrlOe, 'win32')).toBe(true)
+  // US-International AltGr+P types ö.
+  const altGrOe = { key: 'ö', code: 'KeyP', control: true, alt: true }
+  expect(keybindingMatchesInput('Mod+Alt+Ö', altGrOe, 'win32')).toBe(false)
+})
+
 it('records Home and End chords like the other navigation keys', () => {
   const home = { key: 'Home', code: 'Home', control: true }
   const end = { key: 'End', code: 'End', control: true, shift: true }

@@ -1,6 +1,6 @@
 import type { KeybindingInput } from './types'
 import { getKeybindingPlatform } from './definitions-support'
-import { hasModifier, normalizeKeyToken } from './parser'
+import { accentedLetterKeyToken, hasModifier, normalizeKeyToken } from './parser'
 
 const MODIFIER_KEYS = new Set([
   'Alt',
@@ -184,6 +184,28 @@ export function shouldUseMacOptionComposedCaptureFallback(
   )
 }
 
+// Kept apart from logicalKeyTokenFromInput: Option and AltGr compose these letters as text (Option+A -> å).
+export function accentedLetterFromInput(
+  input: KeybindingInput,
+  platform: NodeJS.Platform
+): string | null {
+  const composesText =
+    hasModifier(input, 'alt') &&
+    (getKeybindingPlatform(platform) === 'darwin' || hasModifier(input, 'control'))
+  return composesText ? null : accentedLetterKeyToken(input.key ?? '')
+}
+
+function macAccentedLetterForCapture(
+  input: KeybindingInput,
+  platform: NodeJS.Platform
+): string | null {
+  // Windows/Linux already record these chords by physical key (Ctrl+Ö -> Semicolon); keep saved shortcuts stable.
+  const isMacChord =
+    getKeybindingPlatform(platform) === 'darwin' &&
+    (hasModifier(input, 'meta') || hasModifier(input, 'control'))
+  return isMacChord ? accentedLetterFromInput(input, platform) : null
+}
+
 export function keyTokenFromInput(
   input: KeybindingInput,
   platform: NodeJS.Platform
@@ -195,6 +217,10 @@ export function keyTokenFromInput(
   const logicalKey = logicalKeyTokenFromInput(input)
   if (logicalKey) {
     return logicalKey
+  }
+  const accentedLetter = macAccentedLetterForCapture(input, platform)
+  if (accentedLetter) {
+    return accentedLetter
   }
   if (
     !canFallBackToPhysicalCode(input, platform) &&

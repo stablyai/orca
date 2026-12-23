@@ -106,6 +106,17 @@ export function normalizeKeyToken(token: string): string | null {
   return SIMPLE_KEY_TOKENS.get(upper) ?? null
 }
 
+/** Key token for a Latin letter outside A–Z that some layouts give its own key (ö, é, ñ). */
+export function accentedLetterKeyToken(token: string): string | null {
+  const letter = token.trim().normalize('NFC')
+  if (normalizeKeyToken(letter) || !/^(?=\p{L})\p{Script=Latin}$/u.test(letter)) {
+    return null
+  }
+  const upper = letter.toUpperCase()
+  // ß has no single-character uppercase.
+  return upper.length === letter.length ? upper : letter
+}
+
 export function parseModifierToken(rawPart: string): ModifierToken | null {
   const part = rawPart.toLowerCase()
   if (part === 'mod' || part === 'cmdorctrl' || part === 'commandorcontrol') {
@@ -229,7 +240,7 @@ function parseKeybindingUncached(binding: string): ParsedKeybinding | null {
     if (parsed.key) {
       return null
     }
-    const key = normalizeKeyToken(rawPart)
+    const key = normalizeKeyToken(rawPart) ?? accentedLetterKeyToken(rawPart)
     if (!key) {
       return null
     }
