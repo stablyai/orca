@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { lstat, mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { lstat, mkdtemp, mkdir, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -15,6 +15,7 @@ import { updatePluginFromCli } from '../cli/plugin-cli-update'
 import { listPluginsForClients } from '../discovery/plugin-client-list'
 import { readPluginCurrentPointer } from './plugin-current-pointer'
 import { installStagedPluginTree } from './plugin-install-staging'
+import { stagePluginLocalInstall } from './plugin-staged-install'
 import { getRequiredTeamPlugins } from './plugin-team-install-policy'
 import { createDefaultLocalOrcaProfile } from '../../../shared/orca-profiles/orca-profiles'
 import { initializeActiveTeamProfile } from '../../orca-profiles/cloud-auth/active-team-capabilities'
@@ -195,6 +196,50 @@ describe('installPluginFromLocalPath', () => {
     await expect(readPluginCurrentPointer(join(pluginsDir, first.pluginKey))).resolves.toBe(
       first.contentHash
     )
+  })
+
+  it('refuses a local staged install modified after staging without publishing or pruning rollback', async () => {
+    const sourcePath = await tempRoot('orca-plugin-toctou-source-')
+    const pluginsDir = await tempRoot('orca-plugin-toctou-installs-')
+    await writePluginSource(sourcePath)
+    const first = await installPluginFromLocalPath({ pluginsDir, sourcePath, hostVersion: '1.4.0' })
+    expect(first.ok).toBe(true)
+    if (!first.ok) {
+      return
+    }
+    await writeFile(join(sourcePath, 'panel.html'), '<h1>v2</h1>')
+    const second = await installPluginFromLocalPath({
+      pluginsDir,
+      sourcePath,
+      hostVersion: '1.4.0'
+    })
+    expect(second.ok).toBe(true)
+    if (!second.ok) {
+      return
+    }
+
+    const pluginDir = join(pluginsDir, first.pluginKey)
+    const provenanceDir = join(pluginDir, '.install-provenance')
+    const pluginEntriesBefore = (await readdir(pluginDir)).sort()
+    const provenanceBefore = (await readdir(provenanceDir)).sort()
+    await writeFile(join(sourcePath, 'panel.html'), '<h1>v3-staged</h1>')
+    const staged = await stagePluginLocalInstall({
+      pluginsDir,
+      path: sourcePath,
+      hostVersion: '1.4.0'
+    })
+
+    await writeFile(join(sourcePath, 'panel.html'), '<h1>v4-changed</h1>')
+    await expect(staged.install()).resolves.toEqual({
+      ok: false,
+      error: 'the plugin folder changed while it was being installed; run again'
+    })
+    await expect(readPluginCurrentPointer(pluginDir)).resolves.toBe(second.contentHash)
+    expect((await readPluginLockfile(pluginsDir)).plugins[first.pluginKey]?.contentHash).toBe(
+      second.contentHash
+    )
+    expect((await readdir(pluginDir)).sort()).toEqual(pluginEntriesBefore)
+    expect((await readdir(provenanceDir)).sort()).toEqual(provenanceBefore)
   })
 
   it('preserves legacy lock provenance during a same-content reinstall', async () => {

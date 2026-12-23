@@ -1,5 +1,6 @@
 // Shared tool activity/copy for direct English mobile rows and desktop i18n fallbacks.
 
+import { nativeChatCommandRow } from './native-chat-command-row'
 import { describeToolInput } from './native-chat-tool-summary'
 import { isToolCallBlock, type NativeChatBlock } from '../native-chat-types'
 
@@ -78,7 +79,7 @@ export function formatActiveToolLabel(descriptor: NativeChatActiveToolDescriptor
 export function describeLatestToolCall(call: NativeChatToolCallBlock): string {
   const { toolName, preview, isCommand } = describeActiveToolCall(call)
   if (isCommand) {
-    return preview || toolName
+    return nativeChatCommandRow(toolName, call.input)?.text || preview || toolName
   }
   return preview ? `${toolName} ${preview}` : toolName
 }

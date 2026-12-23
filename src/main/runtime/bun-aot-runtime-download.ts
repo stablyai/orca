@@ -1,6 +1,7 @@
 import { access, chmod, constants as fsConstants, mkdir, rename, rm, stat } from 'node:fs/promises'
 import { dirname, isAbsolute, join } from 'node:path'
 import process from 'node:process'
+import { bunAotSqliteLibraryPath } from '../../shared/runtime/bun-aot-sqlite-library'
 import {
   getReleaseRepoForChannel,
   getVersionChannel,
@@ -86,7 +87,10 @@ export function bunAotDisabledAfterFailureMarkerPath(
   return join(userDataPath, 'runtime', 'bun-aot-failures', `${appVersion}.marker`)
 }
 
-async function isUsableBinaryFile(filePath: string, platform: NodeJS.Platform): Promise<boolean> {
+export async function isUsableBunAotBinary(
+  filePath: string,
+  platform: NodeJS.Platform = process.platform
+): Promise<boolean> {
   try {
     const info = await stat(filePath)
     if (!info.isFile()) {
@@ -94,6 +98,9 @@ async function isUsableBinaryFile(filePath: string, platform: NodeJS.Platform): 
     }
     if (platform !== 'win32') {
       await access(filePath, fsConstants.X_OK)
+    }
+    if (platform === 'darwin') {
+      await access(bunAotSqliteLibraryPath(filePath))
     }
     return true
   } catch {
@@ -106,7 +113,7 @@ export async function isUsableBundledBunAotBinary(
   platform: NodeJS.Platform = process.platform
 ): Promise<boolean> {
   const bundledPath = bunAotRuntimeBundledPath(resourcesPath, platform)
-  return bundledPath !== null && isUsableBinaryFile(bundledPath, platform)
+  return bundledPath !== null && isUsableBunAotBinary(bundledPath, platform)
 }
 
 export async function resolveAvailableBunAotBinary(options: {
@@ -117,11 +124,11 @@ export async function resolveAvailableBunAotBinary(options: {
 }): Promise<{ path: string; bundled: boolean } | null> {
   const platform = options.platform ?? process.platform
   const bundledPath = bunAotRuntimeBundledPath(options.resourcesPath, platform)
-  if (bundledPath && (await isUsableBinaryFile(bundledPath, platform))) {
+  if (bundledPath && (await isUsableBunAotBinary(bundledPath, platform))) {
     return { path: bundledPath, bundled: true }
   }
   const installPath = bunAotRuntimeInstallPath(options.userDataPath, options.appVersion, platform)
-  return (await isUsableBinaryFile(installPath, platform))
+  return (await isUsableBunAotBinary(installPath, platform))
     ? { path: installPath, bundled: false }
     : null
 }
@@ -164,7 +171,7 @@ export function bunAotRuntimeDownloadUrl(
   return `https://github.com/${repo}/releases/download/v${normalizedVersion}/orca-runtime-${platform}-${arch}${exeSuffix}`
 }
 
-export async function downloadAndVerifyBunAotBinary(options: {
+type BunAotFileDownload = {
   url: string
   installPath: string
   signal: AbortSignal
@@ -172,7 +179,27 @@ export async function downloadAndVerifyBunAotBinary(options: {
   onVerifying: (downloadedBytes: number, totalBytes: number | null) => void
   readIdleTimeoutMs?: number
   retryDelayMs?: number
-}): Promise<{ downloadedBytes: number; totalBytes: number }> {
+}
+
+export async function downloadAndVerifyBunAotBinary(
+  options: BunAotFileDownload & { platform: SupportedBunAotPlatform }
+): Promise<{ downloadedBytes: number; totalBytes: number }> {
+  if (options.platform === 'darwin') {
+    // First, so an installed binary always has its library.
+    await downloadAndVerifyFile({
+      ...options,
+      url: bunAotSqliteLibraryPath(options.url),
+      installPath: bunAotSqliteLibraryPath(options.installPath),
+      onProgress: () => options.onProgress(0, null),
+      onVerifying: () => {}
+    })
+  }
+  return downloadAndVerifyFile(options)
+}
+
+async function downloadAndVerifyFile(
+  options: BunAotFileDownload
+): Promise<{ downloadedBytes: number; totalBytes: number }> {
   const { url, installPath, signal, onProgress, onVerifying } = options
   const tmpPath = `${installPath}.download.tmp`
 

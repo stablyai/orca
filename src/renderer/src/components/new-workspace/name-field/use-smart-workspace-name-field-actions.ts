@@ -168,7 +168,8 @@ export function useSmartWorkspaceNameFieldActions(
           repo: crossRepoPrompt.link.slug.repo,
           ...(crossRepoPrompt.link.slug.host ? { host: crossRepoPrompt.link.slug.host } : {}),
           number: crossRepoPrompt.link.number,
-          type: crossRepoPrompt.link.type
+          type: crossRepoPrompt.link.type,
+          wakeWslDistro: true
         })
         if (!item) {
           return

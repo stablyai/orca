@@ -9,6 +9,7 @@ import {
   getWorktreeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import { isAgentStatusHeldOpenByChildWork } from '../../../../../shared/agent-status/lifecycle/agent-lead-status-fold'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import type { AgentPaneThread } from '../../activity/threads/activity-thread-types'
 import type { ActivityThreadSnapshot } from '../../activity/threads/activity-thread-projection'
@@ -38,7 +39,7 @@ export type SavedThread = {
   provider: string | null
   pane: string
 }
-export type SidebarThread = AgentPaneThread & { saved?: SavedThread }
+export type SidebarThread = AgentPaneThread & { saved?: SavedThread; untitledChat?: boolean }
 
 const STORE = 'threads'
 let connect: (() => Promise<IDBDatabase>) | undefined
@@ -95,7 +96,12 @@ export function describe(
     cwd: entry?.providerSession?.cwd,
     pane,
     title: thread.paneTitle,
-    turn: entry?.turnStartedAt ?? (entry?.state === 'working' ? entry.stateStartedAt : undefined),
+    turn:
+      entry?.turnStartedAt ??
+      // A conversation command or background child work keeps the row working without a request turn.
+      (entry?.state === 'working' && !entry.commandOnly && !isAgentStatusHeldOpenByChildWork(entry)
+        ? entry.stateStartedAt
+        : undefined),
     protectedFromCompletion: Boolean(
       thread.currentAgentState ||
       thread.unread ||

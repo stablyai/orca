@@ -46,6 +46,7 @@ const TOOL_INPUT_KEYS_BY_TOOL: ReadonlyMap<string, readonly string[]> = new Map(
     ask_user: ['question', 'prompt', 'message'],
     AskUserQuestion: ['questions', 'question', 'prompt', 'message'],
     ask_user_question: ['questions', 'question', 'prompt', 'message'],
+    request_user_input: ['questions'],
     bash: ['command'],
     powershell: ['command'],
     create: ['path', 'file_path'],
@@ -112,7 +113,7 @@ const FALLBACK_TOOL_INPUT_KEYS = [
   'Prompt'
 ] as const
 
-/** Claude AskUserQuestion and Grok ask_user_question send `questions: [{ question }]`, not a string. */
+/** Claude AskUserQuestion, Grok ask_user_question and Codex request_user_input send `questions: [{ question }]`, not a string. */
 function readQuestionsPreview(value: unknown): string | undefined {
   if (!Array.isArray(value)) {
     return undefined

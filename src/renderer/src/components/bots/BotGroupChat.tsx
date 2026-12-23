@@ -210,11 +210,11 @@ export function BotGroupChat({
       }
       writeNativeChatDraftCache(
         roomScope,
-        botGroupReplyDraft(botId, readNativeChatDraftCache(roomScope), group, bots)
+        botGroupReplyDraft(botId, readNativeChatDraftCache(roomScope), group, localBots)
       )
       composerRef.current?.focus()
     },
-    [roomScope, group, bots]
+    [roomScope, group, localBots]
   )
 
   const { jumpToLatest, scrollMessageToTop } = follow
@@ -225,7 +225,7 @@ export function BotGroupChat({
     },
     [apply, jumpToLatest]
   )
-  const { transport, pendingPost, retryPendingPost, discardPendingPost } =
+  const { transport, post, pendingPost, retryPendingPost, discardPendingPost } =
     useBotGroupComposerTransport({
       roomId,
       threadId,
@@ -246,6 +246,7 @@ export function BotGroupChat({
                 key={turn.sessionId}
                 target={botTarget(group)}
                 turn={turn}
+                chosen={turn.sessionId === chosenId}
                 visible={isVisible}
                 report={report}
               />
@@ -343,14 +344,28 @@ export function BotGroupChat({
           </NativeChatMentionNamesContext.Provider>
         </NativeChatDockTranscript>
         <NativeChatDock active={isVisible}>
-          {group ? <BotGroupApprovalDock group={group} sessions={sessions} /> : null}
+          {group ? (
+            <BotGroupApprovalDock
+              group={group}
+              messages={loaded}
+              sessions={sessions}
+              bots={localBots}
+              post={post}
+              isPosting={pendingPost !== null}
+              onError={setError}
+            />
+          ) : null}
           <GroupComposer
             ref={composerRef}
             terminalTabId={tabId}
             paneKey={roomScope}
             draftScopeKey={roomScope}
             targetPtyId={null}
-            agent={readers.find((reader) => reader.sessionId === chosenId)?.agent ?? 'claude'}
+            agent={
+              chosen?.agent ??
+              readers.find((reader) => reader.sessionId === chosenId)?.agent ??
+              'claude'
+            }
             structuredTransport={transport}
             room={room}
             isWorking={working}
