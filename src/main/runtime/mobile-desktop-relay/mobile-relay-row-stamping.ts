@@ -1,3 +1,5 @@
+import { isRecipeVmRuntimeEnvironment } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-environment-sleep'
+import { withoutRelayedChatIcons } from './mobile-relay-host-rows-reads'
 import type { RecipeEnvironmentDescription } from '../../../shared/remote-runtime/ephemeral-vm-recipes/recipe-host-removal'
 import type {
   MobileRelayHostWorktreesResult,
@@ -128,11 +130,14 @@ export async function finalizeRelayedWorktreesResult(
   }
 ): Promise<MobileRelayHostWorktreesResult> {
   const { environment, hostId, cached, tooLarge, availableCheckedAt } = args
-  const asleepRuntimes =
-    (await Promise.resolve()
-      .then(() => deps.asleepRuntimesFor?.(environment))
-      .catch(() => [])) ?? []
-  const resolved = resolveRelayedWorktreesForPhone(cached, environment.id, asleepRuntimes, {
+  const asleepRuntimes = await Promise.resolve()
+    .then(() => deps.asleepRuntimesFor?.(environment))
+    .catch(() => undefined)
+  const rows =
+    cached && !asleepRuntimes && isRecipeVmRuntimeEnvironment(environment)
+      ? withoutRelayedChatIcons(cached)
+      : cached
+  const resolved = resolveRelayedWorktreesForPhone(rows, environment.id, asleepRuntimes ?? [], {
     tooLarge,
     availableCheckedAt,
     repoNameFor: deps.repoNameFor

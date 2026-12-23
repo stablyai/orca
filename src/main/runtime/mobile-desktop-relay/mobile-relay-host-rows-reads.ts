@@ -48,6 +48,8 @@ export type ServerWorktreeRows = {
   receivedAt?: (environmentId: string, fence: string, mode?: ServerRowsMode) => number | null
   /** True when exact and coarse rows are separate slots, each with its own fetch. */
   readonly separateModeSlots?: boolean
+  /** A shared producer can restore withdrawn rows without a phone reading them. */
+  onRowsPublished?: (listener: ServerRowsListener) => () => void
   /** Floors and refusals of row reads in parts; absent where rows are never read in parts. */
   readonly reads?: ServerReadsInParts
 }
@@ -59,31 +61,58 @@ function slotOf(serverRows: ServerWorktreeRows, mode: ServerRowsMode): string {
 }
 
 type ServerRows = readonly MobileRelayServerWorktreeRow[]
-const unconfirmed = new WeakMap<ServerRows, ServerRows>()
+export type ServerRowsListener = (
+  environmentId: string,
+  fence: string,
+  previous: ServerRows,
+  current: ServerRows
+) => void
+const unconfirmed = new WeakSet<ServerRows>()
+const hiddenIcons = new WeakMap<ServerRows, ServerRows>()
 
 /** Leave the server's own delta base intact, including on a failed read in parts. */
+export function withoutRelayedChatIcons(rows: ServerRows) {
+  const held = hiddenIcons.get(rows)
+  if (held) {
+    return held
+  }
+  const display = rows.some((row) => row.emptyChatAgentTypes)
+    ? rows.map((row) => {
+        if (!row.emptyChatAgentTypes) {
+          return row
+        }
+        const { emptyChatAgentTypes: _icons, ...rest } = row
+        return rest
+      })
+    : rows
+  hiddenIcons.set(rows, display)
+  return display
+}
+
 export function relayedChatRows(rows: ServerRows | null, available: boolean) {
-  if (!rows) {
-    return null
+  if (rows && !available) {
+    unconfirmed.add(rows)
   }
-  if (!available && !unconfirmed.has(rows)) {
-    const display = rows.some((row) => row.emptyChatAgentTypes)
-      ? rows.map((row) => {
-          if (!row.emptyChatAgentTypes) {
-            return row
-          }
-          const { emptyChatAgentTypes: _icons, ...rest } = row
-          return rest
-        })
-      : rows
-    unconfirmed.set(rows, display)
-  }
-  return unconfirmed.get(rows) ?? rows
+  return rows && unconfirmed.has(rows) ? withoutRelayedChatIcons(rows) : rows
 }
 
 export function hasWithdrawnChatIcons(rows: ServerRows | null) {
-  const display = rows && unconfirmed.get(rows)
-  return !!display && display !== rows
+  return !!rows && unconfirmed.has(rows) && withoutRelayedChatIcons(rows) !== rows
+}
+
+function restoredChatIcons(
+  current: ServerRows,
+  previous: ServerRows | null,
+  snapshot: ServerRows | null = null
+) {
+  const restoring = hasWithdrawnChatIcons(previous) || hasWithdrawnChatIcons(snapshot)
+  unconfirmed.delete(current)
+  return (
+    restoring &&
+    current.some(
+      (row) => Array.isArray(row.emptyChatAgentTypes) && row.emptyChatAgentTypes.length > 0
+    )
+  )
 }
 
 function publishedBy(
@@ -124,16 +153,11 @@ function publishedBy(
         return other?.() || changed ? 'icons' : false
       }
       const current = serverRows.rows(id, fence, mode)
+      // A shared producer reports its own restorations, including when a phone joined the read.
       if (current) {
-        // The other slot can lose its icons while this read waits.
-        const restoring = hasWithdrawnChatIcons(previous) || hasWithdrawnChatIcons(snapshot)
-        unconfirmed.delete(current)
-        if (
-          restoring &&
-          current.some(
-            (row) => Array.isArray(row.emptyChatAgentTypes) && row.emptyChatAgentTypes.length > 0
-          )
-        ) {
+        if (serverRows.onRowsPublished) {
+          unconfirmed.delete(current)
+        } else if (restoredChatIcons(current, previous, snapshot)) {
           return 'icons'
         }
       }
@@ -209,7 +233,14 @@ export function announceRowChanges(
       }
     })
   ]
+  const stopRows = serverRows.onRowsPublished?.((id, fence, previous, current) => {
+    const host = announcer.watchedHost(id)
+    if (host && relayHostFence(host.identity) === fence && restoredChatIcons(current, previous)) {
+      announcer.announceAfterRead(host, { slot: '', read: async () => true })
+    }
+  })
   const dispose = (): void => {
+    stopRows?.()
     for (const stop of stops) {
       stop()
     }

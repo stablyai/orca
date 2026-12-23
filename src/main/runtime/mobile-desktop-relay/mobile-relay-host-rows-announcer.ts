@@ -198,6 +198,10 @@ export class RelayHostRowsAnnouncer {
     })
   }
 
+  watchedHost(environmentId: string): DescribedRelayHost | undefined {
+    return this.servers.get(environmentId)?.host
+  }
+
   private announce(server: WatchedServer): void {
     this.changed(toRuntimeExecutionHostId(server.host.environmentId))
     this.armUnacknowledgedRelease(server.host.environmentId, server)
