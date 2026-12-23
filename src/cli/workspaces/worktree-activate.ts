@@ -5,12 +5,12 @@ import { folderIdOfSelector } from '../../shared/workspace/identity/workspace-sc
 import { refuseFolderWorkspaceActivation } from './folder-workspace-mutations'
 import { refuseRelayedWslWindowCommand } from '../hosts/relayed-wsl-refusal'
 
-type WorktreeActivateResult = {
+export type WorktreeActivateResult = {
   worktreeId: string
   hostWindow?: 'requested' | 'none' | 'unavailable'
 }
 
-function formatWorktreeActivate(
+export function formatWorktreeActivate(
   { worktreeId, hostWindow }: WorktreeActivateResult,
   remote: boolean,
   environment: string | null
