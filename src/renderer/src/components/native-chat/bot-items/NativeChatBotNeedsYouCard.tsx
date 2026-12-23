@@ -69,9 +69,11 @@ function NeedsYouRow({
   )
   const rowClass = cn(
     NATIVE_CHAT_TIMELINE_ROW_CLASS,
+    waiting &&
+      'border border-agent-question/45 bg-agent-question/10 ps-2.5 pe-2 shadow-[inset_3px_0_0_var(--agent-question)]',
     openItem &&
       cn(
-        NATIVE_CHAT_TIMELINE_ROW_INTERACTIVE_CLASS,
+        waiting ? 'hover:bg-agent-question/16' : NATIVE_CHAT_TIMELINE_ROW_INTERACTIVE_CLASS,
         'cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
       )
   )

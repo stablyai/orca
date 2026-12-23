@@ -86,7 +86,8 @@ export function BotRow({
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const details = useBotRowDetails(bot, home, { skipHostReads: isMarker })
-  const { workspaceId, status, hostLabel, down, offline, description, line, limit, now } = details
+  const { workspaceId, status, hostLabel, down, offline, description, line, limit, now, needsYou } =
+    details
   const isUnread = home.isUnread && !offline
   const upNextNew = useBotUpNextUnseen(isMarker ? null : bot)
   const age =
@@ -173,6 +174,7 @@ export function BotRow({
               line={line}
               fallback={description}
               unread={isUnread}
+              needsYou={!offline && needsYou}
               now={now}
               down={down}
               leading={hostPill}
