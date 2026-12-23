@@ -10,12 +10,17 @@ import type { TaskListSnapshot } from '../screen-state/task-queries'
 import { taskListStorage, taskStreamStorage } from '../screen-state/task-query-storage'
 import {
   matchesRemovedTask,
-  matchesStreamProvider,
   queryMatchesRemovedState,
   taskItemProvider,
   taskItemStateBucket,
   type HostedTaskStateBucket
 } from './task-stream-state-match'
+import {
+  bumpStreamEpoch,
+  createStreamEpochTracker,
+  createTaskCacheMatchers,
+  readStreamEpoch
+} from './hosted-stream-cache-diff'
 
 // Records the resolved hosted repo signature behind each live stream snapshot so a reconnect
 // or remount within STREAM_FRESH_MS detects stale widened snapshots before skipping reads.
@@ -62,6 +67,10 @@ export function clearStreamSnapshotSource(queryClient: QueryClient, queryHash: s
 export type InvalidateTaskStreamsOptions = {
   provider?: TaskProvider
   gitlabView?: GitLabView
+  /** When set, scope stream invalidation/reset to only these exact query hashes. */
+  queryHashes?: ReadonlySet<string>
+  /** When set with resetData, scope GitHub tasks.list eviction/reset to only these saved `params.repos` keys. */
+  listRepoKeys?: ReadonlySet<string>
   removed?: TaskItem
   /** State bucket enforced by the active paged list (`null` for unfiltered/non-GitHub views). */
   activeListState?: HostedTaskStateBucket | null
@@ -69,12 +78,6 @@ export type InvalidateTaskStreamsOptions = {
   activeConnection?: boolean
   /** Reset cached snapshots whose rows came from repos no longer in the resolved selection. */
   resetData?: boolean
-}
-
-type ProviderEpochTracker = {
-  all: number
-  byProvider: Partial<Record<TaskProvider, number>>
-  byGitLabView: Partial<Record<GitLabView, number>>
 }
 
 export function useTaskStreamCacheSync(
@@ -85,13 +88,10 @@ export function useTaskStreamCacheSync(
   setItems: (update: SetStateAction<TaskItem[]>) => void,
   activeListStateRef?: RefObject<HostedTaskStateBucket | null>
 ) {
-  const epochRef = useRef<ProviderEpochTracker>({ all: 0, byProvider: {}, byGitLabView: {} })
-
+  const epochRef = useRef(createStreamEpochTracker())
   const getStreamInvalidationEpoch = useCallback(
-    (provider: TaskProvider, gitlabView?: GitLabView): number =>
-      epochRef.current.all +
-      (epochRef.current.byProvider[provider] ?? 0) +
-      (provider === 'gitlab' && gitlabView ? (epochRef.current.byGitLabView[gitlabView] ?? 0) : 0),
+    (provider: TaskProvider, gitlabView?: GitLabView, queryHash?: string): number =>
+      readStreamEpoch(epochRef.current, provider, gitlabView, queryHash),
     []
   )
 
@@ -100,24 +100,18 @@ export function useTaskStreamCacheSync(
       const targetProvider =
         options.provider ?? (options.removed ? taskItemProvider(options.removed) : undefined)
       if (options.activeConnection !== false) {
-        if (targetProvider === 'gitlab' && options.gitlabView) {
-          epochRef.current.byGitLabView[options.gitlabView] =
-            (epochRef.current.byGitLabView[options.gitlabView] ?? 0) + 1
-        } else if (targetProvider) {
-          epochRef.current.byProvider[targetProvider] =
-            (epochRef.current.byProvider[targetProvider] ?? 0) + 1
-        } else {
-          epochRef.current.all += 1
-        }
+        bumpStreamEpoch(epochRef.current, {
+          provider: targetProvider,
+          gitlabView: options.gitlabView,
+          queryHashes: options.queryHashes
+        })
       }
       invalidateCachedTaskStreams(
         queryClient,
         hostId,
-        options.activeConnection === false
+        options.activeConnection === false || !clientRef.current
           ? undefined
-          : clientRef.current
-            ? inFlight.get(clientRef.current)
-            : undefined,
+          : inFlight.get(clientRef.current),
         options.activeConnection === false ? undefined : setItems,
         activeListStateRef && options.activeListState === undefined
           ? { ...options, activeListState: activeListStateRef.current }
@@ -149,23 +143,21 @@ export function invalidateCachedTaskStreams(
   setItems: ((update: SetStateAction<TaskItem[]>) => void) | undefined,
   options: InvalidateTaskStreamsOptions = {}
 ): void {
-  const {
-    removed,
-    activeListState,
-    activeConnection = true,
-    resetData = false,
-    gitlabView
-  } = options
+  const { removed, activeListState, activeConnection = true, resetData = false } = options
   const targetProvider = options.provider ?? (removed ? taskItemProvider(removed) : undefined)
   const streamPrefix = [...hostScopeKey(hostId), taskStreamStorage.family]
   const listPrefix = [...hostScopeKey(hostId), taskListStorage.family]
-  const matches = (queryKey: readonly unknown[]) =>
-    matchesStreamProvider(queryKey, targetProvider, gitlabView)
+  const { matches, matchesStream, matchesList } = createTaskCacheMatchers({
+    provider: targetProvider,
+    gitlabView: options.gitlabView,
+    queryHashes: options.queryHashes,
+    listRepoKeys: options.listRepoKeys
+  })
   if (activeConnection) {
     const persistence = resetData ? hostQueryPersistenceOf(queryClient, hostId) : undefined
     const matchingStreams = queryClient
       .getQueryCache()
-      .findAll({ queryKey: streamPrefix, predicate: (entry) => matches(entry.queryKey) })
+      .findAll({ queryKey: streamPrefix, predicate: matchesStream })
     for (const query of matchingStreams) {
       reads?.delete(query.queryHash)
       if (query.state.fetchStatus === 'fetching') {
@@ -182,24 +174,26 @@ export function invalidateCachedTaskStreams(
       }
     }
     if (resetData) {
-      void queryClient.resetQueries({
-        queryKey: streamPrefix,
-        predicate: (entry) => matches(entry.queryKey)
-      })
+      if (matchingStreams.length > 0) {
+        void queryClient.resetQueries({ queryKey: streamPrefix, predicate: matchesStream })
+      }
       // Avoid cancelling an active tasks.list read that isCurrent() still owns; only evict/reset settled entries.
       const settledLists = queryClient.getQueryCache().findAll({
         queryKey: listPrefix,
-        predicate: (entry) => matches(entry.queryKey) && entry.state.fetchStatus !== 'fetching'
+        predicate: (e) => matchesList(e.queryKey) && e.state.fetchStatus !== 'fetching'
       })
       for (const query of settledLists) {
+        streamSnapshotSources.get(queryClient)?.delete(query.queryHash)
         if (taskListStorage.persist) {
           persistence?.evict(query.queryKey, taskListStorage.persist)
         }
       }
-      void queryClient.resetQueries({
-        queryKey: listPrefix,
-        predicate: (entry) => matches(entry.queryKey) && entry.state.fetchStatus !== 'fetching'
-      })
+      if (settledLists.length > 0) {
+        void queryClient.resetQueries({
+          queryKey: listPrefix,
+          predicate: (e) => matchesList(e.queryKey) && e.state.fetchStatus !== 'fetching'
+        })
+      }
     }
   }
   if (removed) {
@@ -229,18 +223,16 @@ export function invalidateCachedTaskStreams(
       activeConnection
     )
   }
-  const shouldInvalidateEntry = (entry: {
-    queryKey: readonly unknown[]
-    state: { fetchStatus: string }
-  }) => matches(entry.queryKey) && (activeConnection || entry.state.fetchStatus !== 'fetching')
+  const isLiveTarget = (entry: { state: { fetchStatus: string } }) =>
+    activeConnection || entry.state.fetchStatus !== 'fetching'
   void queryClient.invalidateQueries({
     queryKey: streamPrefix,
-    predicate: shouldInvalidateEntry,
+    predicate: (entry) => matchesStream(entry) && isLiveTarget(entry),
     refetchType: 'none'
   })
   void queryClient.invalidateQueries({
     queryKey: listPrefix,
-    predicate: shouldInvalidateEntry,
+    predicate: (entry) => matchesList(entry.queryKey) && isLiveTarget(entry),
     refetchType: 'none'
   })
 }
@@ -313,11 +305,12 @@ function withoutTaskItem(
   if (!snapshot) {
     return undefined
   }
+  const keep = (candidate: TaskItem) => !matchesRemovedTask(candidate, removed)
   if (snapshot.github) {
-    const items = snapshot.items.filter((candidate) => !matchesRemovedTask(candidate, removed))
+    const items = snapshot.items.filter(keep)
     return items.length === snapshot.items.length ? undefined : { ...snapshot, items }
   }
-  const items = snapshot.items.filter((candidate) => !matchesRemovedTask(candidate, removed))
+  const items = snapshot.items.filter(keep)
   return items.length === snapshot.items.length ? undefined : { ...snapshot, items }
 }
 
