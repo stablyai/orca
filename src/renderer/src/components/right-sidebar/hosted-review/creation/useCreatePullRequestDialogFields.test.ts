@@ -8,7 +8,9 @@ import {
   getPullRequestGenerationSeedRestoreKey,
   resolvePullRequestGenerationCancel
 } from '@/store/slices/hosted-review/generation/pull-request-generation'
+import type { HostedReviewCreationEligibility } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import type { PullRequestGenerationRecord } from '@/store/slices/hosted-review/generation/pull-request-generation-state'
+import { getWorktreeOperationStore } from '../../source-control/panel/worktree-operation-store'
 import { useCreatePullRequestDialogFields } from './useCreatePullRequestDialogFields'
 
 it('auto-generates once per workspace, seeded from that workspace, across A -> B -> A switches', () => {
@@ -45,6 +47,7 @@ it('auto-generates once per workspace, seeded from that workspace, across A -> B
             }
           : null,
         target,
+        operationStore: getWorktreeOperationStore(workspace.worktreeId, null, undefined),
         settings: { defaultTuiAgent: 'claude' },
         submitting: false,
         prCreationDefaults: { generateDetailsOnOpen: repoId === 'app' },
@@ -90,4 +93,52 @@ it('auto-generates once per workspace, seeded from that workspace, across A -> B
 
   expect(result.current.record?.status).toBe('canceled')
   expect(generatedFor).toEqual(['app'])
+})
+
+it('keeps typed text for its own workspace until that branch has a pull request', () => {
+  type Eligibility = Pick<HostedReviewCreationEligibility, 'canCreate' | 'blockedReason'>
+  const ready: Eligibility = { canCreate: true, blockedReason: null }
+  const open = () =>
+    renderHook(
+      ({ repoId, canCreate, blockedReason }) =>
+        useCreatePullRequestDialogFields({
+          repoId,
+          worktreeId: `${repoId}::/${repoId}`,
+          worktreePath: `/${repoId}`,
+          branch: `fix-${repoId}`,
+          open: canCreate,
+          eligibility: {
+            provider: 'github',
+            review: null,
+            canCreate,
+            blockedReason,
+            nextAction: null,
+            reviewLookupOutcome: 'not_found',
+            defaultBaseRef: 'origin/main',
+            body: 'Template'
+          },
+          target: { kind: 'local' },
+          operationStore: getWorktreeOperationStore(`${repoId}::/${repoId}`, null, undefined),
+          settings: { defaultTuiAgent: 'claude' },
+          submitting: false
+        }),
+      { initialProps: { repoId: 'one', ...ready } }
+    )
+  const shown = ({ result }: ReturnType<typeof open>) => [result.current.title, result.current.body]
+
+  const first = open()
+  act(() => first.result.current.setTitle('Typed title'))
+  act(() => first.result.current.setBody(''))
+  first.rerender({ repoId: 'one', canCreate: false, blockedReason: 'dirty' })
+  first.rerender({ repoId: 'two', ...ready })
+  expect(shown(first)).toEqual(['Fix two', 'Template'])
+  first.rerender({ repoId: 'one', ...ready })
+  expect(shown(first)).toEqual(['Typed title', ''])
+  first.unmount()
+
+  const second = open()
+  expect(shown(second)).toEqual(['Typed title', ''])
+  second.rerender({ repoId: 'one', canCreate: false, blockedReason: 'existing_review' })
+  second.rerender({ repoId: 'one', ...ready })
+  expect(shown(second)).toEqual(['Fix one', 'Template'])
 })

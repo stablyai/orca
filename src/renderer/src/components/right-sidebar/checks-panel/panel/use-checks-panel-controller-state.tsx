@@ -241,10 +241,12 @@ export function useChecksPanelControllerState(target: ChecksPanelHostTarget) {
   const ownerTarget = useWorktreeGitOwnerTarget(activeWorktreeId)
   const ownerCopyHostId = useWorktreeGitCopyHostId(activeWorktreeId)
   // Read-only view of Source Control's record for this copy; Source Control owns marker retirement.
-  const orcaRebase = useStore(
-    getWorktreeOperationStore(activeWorktreeId, ownerCopyHostId, activeWorktree?.instanceId),
-    (s) => s.orcaRebase
+  const operationStore = getWorktreeOperationStore(
+    activeWorktreeId,
+    ownerCopyHostId,
+    activeWorktree?.instanceId
   )
+  const orcaRebase = useStore(operationStore, (s) => s.orcaRebase)
   const repoConnectionId = repo?.connectionId?.trim() || null
   // Separate local host/WSL distros; remote IDs already scope SSH/runtime contexts.
   const localExecutionScope = useMemo<string | null>(() => {
@@ -405,6 +407,7 @@ export function useChecksPanelControllerState(target: ChecksPanelHostTarget) {
     ownerSettings,
     ownerTarget,
     ownerCopyHostId,
+    operationStore,
     orcaRebase,
     repoConnectionId,
     localExecutionScope,

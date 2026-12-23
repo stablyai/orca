@@ -11,6 +11,7 @@ import type {
   PullRequestFieldName,
   PullRequestFieldRevisions
 } from '@/store/slices/hosted-review/generation/pull-request-generation-state'
+import { keepCreateReviewFields } from '../../source-control/panel/worktree-operation-store'
 import { resolveCreateReviewDefaultBaseRef } from './create-pull-request-base-ref-normalization'
 import { resolveCreateReviewSeedText } from '../../../../../../shared/source-control/hosted-review/hosted-review-create-seed'
 import {
@@ -36,6 +37,7 @@ export function useCreatePullRequestDialogFields({
   repo,
   settings,
   target: targetInput,
+  operationStore,
   submitting,
   prCreationDefaults,
   sourceControlAiActionsVisible = true,
@@ -111,29 +113,33 @@ export function useCreatePullRequestDialogFields({
       baseEditedByUserRef.current = true
       markFieldDirty('base')
       setBase(value)
+      keepCreateReviewFields(operationStore, branch, { base: value }, { base: 1 })
     },
-    [markFieldDirty]
+    [branch, markFieldDirty, operationStore]
   )
   const setUserTitle = useCallback(
     (value: string): void => {
       markFieldDirty('title')
       setTitle(value)
+      keepCreateReviewFields(operationStore, branch, { title: value }, { title: 1 })
     },
-    [markFieldDirty]
+    [branch, markFieldDirty, operationStore]
   )
   const setUserBody = useCallback(
     (value: string): void => {
       markFieldDirty('body')
       setBody(value)
+      keepCreateReviewFields(operationStore, branch, { body: value }, { body: 1 })
     },
-    [markFieldDirty]
+    [branch, markFieldDirty, operationStore]
   )
   const setUserDraft = useCallback(
     (value: boolean): void => {
       markFieldDirty('draft')
       setDraft(value)
+      keepCreateReviewFields(operationStore, branch, { draft: value }, { draft: 1 })
     },
-    [markFieldDirty]
+    [branch, markFieldDirty, operationStore]
   )
 
   const applyGeneratedFields = useCallback(
@@ -168,9 +174,14 @@ export function useCreatePullRequestDialogFields({
         nextFields.draft = fields.draft
         setDraft(fields.draft)
       }
+      keepCreateReviewFields(operationStore, branch, {
+        ...(nextFields.title !== title ? { title: nextFields.title } : {}),
+        ...(nextFields.body !== body ? { body: nextFields.body } : {}),
+        ...(nextFields.draft !== draft ? { draft: nextFields.draft } : {})
+      })
       return nextFields
     },
-    [base, body, draft, jiraIssueKey, title]
+    [base, body, branch, draft, jiraIssueKey, operationStore, title]
   )
 
   useCreatePullRequestFieldSeeding({
@@ -187,6 +198,7 @@ export function useCreatePullRequestDialogFields({
     resolvedDefaultBaseRef,
     resolvedPrDefaults,
     generation,
+    operationStore,
     markFieldDirty,
     initializedFromEligibilityRef,
     syncedDefaultBaseRef,

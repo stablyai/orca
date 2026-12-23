@@ -41,6 +41,7 @@ type ChecksPanelComposerStateInput = Pick<
     | 'branch'
     | 'fetchHostedReviewForBranch'
     | 'isCreatingPr'
+    | 'operationStore'
     | 'repo'
     | 'setAgentComposerState'
     | 'setCreatePrError'
@@ -79,6 +80,7 @@ export function useChecksPanelComposerState(model: ChecksPanelComposerStateInput
     hostedReviewCreateProvider,
     hostedReviewCreation,
     isCreatingPr,
+    operationStore,
     pr,
     prCacheKey,
     prCreationDefaults,
@@ -136,6 +138,7 @@ export function useChecksPanelComposerState(model: ChecksPanelComposerStateInput
     repo,
     settings: ownerSettings,
     target: ownerTarget,
+    operationStore,
     submitting: isCreatingPr,
     prCreationDefaults,
     sourceControlAiActionsVisible,

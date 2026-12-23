@@ -1,6 +1,7 @@
 import { useCallback } from 'react'
 import { refreshHostedReviewCard } from '@/store/slices/hosted-review/hosted-review-card-refresh'
 import { resolveCreatedHostedReviewLink } from '../../source-control/review/source-control-created-review-link'
+import { forgetCreateReviewDraft } from '../../source-control/panel/worktree-operation-store'
 import type { HostedReviewProvider } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import type { ChecksPanelControllerState } from '../panel/use-checks-panel-controller-state'
 import type { ChecksPanelContextState } from '../review-state/use-checks-panel-context-state'
@@ -14,6 +15,7 @@ export type ChecksPanelCreatedReviewInput = Pick<
   | 'activeWorktreeId'
   | 'branch'
   | 'fetchHostedReviewForBranch'
+  | 'operationStore'
   | 'repo'
   | 'setRightSidebarOpen'
   | 'setRightSidebarTab'
@@ -44,6 +46,7 @@ export function useChecksPanelCreatedReview(model: ChecksPanelCreatedReviewInput
     linkedGiteaPR,
     linkedGitLabMR,
     linkedPR,
+    operationStore,
     refreshLinkedGitHubPullRequest,
     repo,
     setRightSidebarOpen,
@@ -65,6 +68,7 @@ export function useChecksPanelCreatedReview(model: ChecksPanelCreatedReviewInput
       if (!repo || !branch) {
         return
       }
+      forgetCreateReviewDraft(operationStore, branch)
       if (createdReviewIsForeground(activeWorktreeId, panelShowsReview)) {
         setRightSidebarOpen(true)
         setRightSidebarTab('checks')
@@ -131,6 +135,7 @@ export function useChecksPanelCreatedReview(model: ChecksPanelCreatedReviewInput
       linkedGiteaPR,
       linkedGitLabMR,
       linkedPR,
+      operationStore,
       refreshLinkedGitHubPullRequest,
       repo,
       setRightSidebarOpen,
