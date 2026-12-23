@@ -1547,7 +1547,8 @@
           "profileUnavailable": "Browser profile is not available for extensions",
           "alreadyAdded": "{{name}} is already added"
         },
-        "enabledToggleLabel": "Turn browser extensions on or off"
+        "enabledToggleLabel": "Turn browser extensions on or off",
+        "teamDisabled": "Browser extensions are turned off by your team."
       },
       "passwords": {
         "searchKeywords": {
@@ -2768,7 +2769,8 @@
     },
     "shareSkills": {
       "hostReadFailed": "Couldn’t load skill publishing settings from {{host}}.",
-      "hostUnsupported": "{{host}} needs a newer Orca to share skills. Update Orca on {{host}}."
+      "hostUnsupported": "{{host}} needs a newer Orca to share skills. Update Orca on {{host}}.",
+      "teamDisabled": "Skill sharing is turned off by your team."
     },
     "navigation": {
       "browse": "Browse settings",
@@ -26151,7 +26153,8 @@
             "whisperTurbo": "Most languages, about 100. Slow without a GPU.",
             "senseVoice": "Fast. For Chinese, Japanese and Korean.",
             "nemotron": "{{languages}} languages, including Arabic, Hindi and Japanese."
-          }
+          },
+          "teamLocalOnly": "Cloud speech models and AI cleanup are turned off by your team."
         },
         "vocabulary": {
           "title": "Vocabulary",

@@ -18,6 +18,10 @@ import {
   suggestSpeechModel
 } from '../../../shared/speech/models/speech-model-suggestion'
 import { getSpeechModelManager, getSpeechSttService } from '../../speech/speech-runtime-service'
+import {
+  assertTeamAllowsCloudVoice,
+  isCloudVoiceBlockedByTeam
+} from '../../speech/voice-team-policy'
 import { hasLocalSpeechRecognizer } from '../../speech/stt-worker-paths'
 import {
   deleteLocalSpeechModel,
@@ -65,11 +69,12 @@ export class RuntimeMobileSpeechCatalog {
     const voice = store.getSettings().voice ?? getDefaultVoiceSettings()
     const states = await getSpeechModelManager(store).getModelStates()
     const stateById = new Map(states.map((state) => [state.id, state]))
+    const cloudBlocked = isCloudVoiceBlockedByTeam()
     // Omit unsupported status variants; older phones could treat them as pickable models.
     const runnable = SPEECH_MODEL_CATALOG.filter(
       (manifest) =>
         isOfferedSpeechModel(manifest) &&
-        (!isLocalSpeechModel(manifest) || hasLocalSpeechRecognizer()) &&
+        (isLocalSpeechModel(manifest) ? hasLocalSpeechRecognizer() : !cloudBlocked) &&
         // Phones offer an unready cloud row as "add an OpenAI key", which can't set this one up.
         (manifest.provider !== 'openai-compatible' ||
           stateById.get(manifest.id)?.status === 'ready')
@@ -151,6 +156,9 @@ export class RuntimeMobileSpeechCatalog {
       const manifest = getCatalogModel(params.modelId)
       if (!manifest || !isOfferedSpeechModel(manifest)) {
         throw new Error('voice_model_unknown')
+      }
+      if (!isLocalSpeechModel(manifest)) {
+        assertTeamAllowsCloudVoice()
       }
     }
     const nextVoice: VoiceSettings = {

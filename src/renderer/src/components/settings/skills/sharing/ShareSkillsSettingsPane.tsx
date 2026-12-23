@@ -16,6 +16,8 @@ import {
 import { usePickedSettingsHostName } from '../../host-scope/setting-scope-label'
 import { getLocalExecutionHostLabel } from '../../../../../../shared/execution-host/execution-host'
 import { appStoreActions } from '@/store/actions'
+import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../../shared/orca-profiles/orca-cloud-team-policy'
 
 type HowToStep = { key: string; title: string; description: string }
 
@@ -46,11 +48,19 @@ export function ShareSkillsSettingsPane({
     updateLocalSettings: updateSettings,
     updateFailedMessage: getHostSettingUpdateFailedMessage(hostLabel, t)
   })
-  const agentSharingEnabled = agentSharing.state === 'ready' && agentSharing.value
+  const teamBlocked = useOrcaTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.skillSharing)
+  const agentSharingEnabled = !teamBlocked && agentSharing.state === 'ready' && agentSharing.value
   const canChangeAgentSharing =
-    !isWebClient && hostScope.available && agentSharing.state === 'ready' && !agentSharingReadOnly
+    !teamBlocked &&
+    !isWebClient &&
+    hostScope.available &&
+    agentSharing.state === 'ready' &&
+    !agentSharingReadOnly
 
   function agentSharingDescription(): string {
+    if (teamBlocked) {
+      return t('settings.shareSkills.teamDisabled', 'Skill sharing is turned off by your team.')
+    }
     if (isWebClient) {
       return t(
         'auto.components.settings.shareSkills.allowAgentPublishingWebDescription',
