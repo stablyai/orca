@@ -25,8 +25,7 @@ import {
 import { readEntries } from './codex-account-history-folder-listing'
 import {
   hasUnaccountedHistoryLinks,
-  previousHistoryStore,
-  recordHistoryStoreBeforeLinking
+  previousHistoryStore
 } from './codex-account-history-store-provenance'
 import {
   HISTORY_DIRECTORIES,
@@ -36,11 +35,13 @@ import {
   isSameDirectory,
   isSharedDirectoryName,
   markHomeLinked,
-  recordIndexPending
+  recordIndexPending,
+  sharedDirectoryNames
 } from './codex-account-history-fastpath'
 import {
   isCodexAccountHistoryLinked,
   publishHistoryLinks,
+  type HistoryLinkResult,
   type HistoryLinkPublication
 } from './codex-history-link-publication'
 import { setAsideCodexDatabases } from './codex-account-databases-set-aside'
@@ -168,44 +169,48 @@ export async function shareCodexAccountHistory(
         ? (path) => name !== WRITER_LOCKS || basename(path) === COORDINATION_LOCK
         : undefined
     })
-  // Once linked, both names are one folder: no twin can exist, so there is nothing to hold.
+  let publication: HistoryLinkResult | undefined
   if (!(await isLinkedDirectory(accountLocks, storeLocks))) {
     try {
       // A held lock file moves by hard link, so its inode keeps guarding the thread.
       const previous = await previousHistoryStore(args.accountHome, args.storeHome)
       const oldLocks = previous && join(previous, WRITER_LOCKS)
-      const moved = await moveIdleThreadLockFolder(args.accountHome, args.storeHome, async () => {
-        await args.assertStoreCurrent?.()
-        // Only detach links proven by the prior sharing manifest, while both lock folders are idle.
-        if (previous && oldLocks && (await isLinkedDirectory(accountLocks, oldLocks))) {
-          if (!(await detachFromStore({ ...args, storeHome: previous }))) {
-            throw new Error('Could not detach the previous Codex history store')
+      const moved = await moveIdleThreadLockFolder(
+        args.accountHome,
+        args.storeHome,
+        async (hold) => {
+          await args.assertStoreCurrent?.()
+          // Only detach links proven by the prior sharing manifest, while both lock folders are idle.
+          if (previous && oldLocks && (await isLinkedDirectory(accountLocks, oldLocks))) {
+            if (!(await detachFromStore({ ...args, storeHome: previous }))) {
+              throw new Error('Could not detach the previous Codex history store')
+            }
+            if (await isLinkedDirectory(accountLocks, oldLocks)) {
+              await removeDirectoryLink(accountLocks)
+            }
           }
-          if (await isLinkedDirectory(accountLocks, oldLocks)) {
-            await removeDirectoryLink(accountLocks)
+          await link(WRITER_LOCKS)
+          if (args.assertStoreCurrent) {
+            publication = await publishHistoryLinks(args, link, onWarning, hold)
           }
         }
-        await link(WRITER_LOCKS)
-      })
+      )
       if (moved !== 'moved') {
         const shared =
           moved === 'held' && (await isCodexAccountHistoryLinked(args.accountHome, args.storeHome))
         return shared ? 'shared' : moved === 'held' ? 'busy' : moved
       }
     } catch (error) {
+      await args.assertStoreCurrent?.()
       onWarning(error)
       return 'private'
     }
   }
-  // A user's own link elsewhere would split the lock namespace from the history's.
-  if (!(await isLinkedDirectory(accountLocks, storeLocks))) {
-    return 'private'
+  publication ??= await publishHistoryLinks(args, link, onWarning)
+  if (publication !== 'linked') {
+    return publication
   }
-  // A thread locked in both homes since the check: history stays apart until that lock is free.
-  if (await keepsThreadLock(keptLocks)) {
-    return 'busy'
-  }
-  await recordHistoryStoreBeforeLinking(args.accountHome, args.storeHome)
+  await args.assertStoreCurrent?.()
   if (
     !(await migrateStaleMemoriesLinks({
       accountHome: args.accountHome,
@@ -216,9 +221,11 @@ export async function shareCodexAccountHistory(
   ) {
     failed = true
   }
-  const publication = await publishHistoryLinks(args, link, onWarning)
-  if (publication !== 'linked') {
-    return publication
+  for (const name of await sharedDirectoryNames(args.storeHome, args.accountHome)) {
+    if (!HISTORY_DIRECTORIES.has(name)) {
+      await args.assertStoreCurrent?.()
+      await link(name).catch(onWarning)
+    }
   }
   await args.assertStoreCurrent?.()
   await writeSharedSqliteHome(args.accountHome, args.sqliteHome)

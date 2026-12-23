@@ -1,5 +1,14 @@
 import { getEventListeners, once } from 'node:events'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+  symlinkSync,
+  realpathSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type * as ProcessHost from '@orca/process-host'
@@ -45,6 +54,32 @@ afterEach(() => {
 })
 
 describe('holdThreadLockFolders', () => {
+  it('retracts an unconfirmed history link on EOF while keeping the committed one', async () => {
+    const account = join(locks, '..', 'account with spaces')
+    mkdirSync(account)
+    const hold = await startCodexThreadLockProbe([locks], true, [], undefined, [], {
+      history: { accountHome: account, storeHome: locks }
+    })
+    if (hold?.answer !== 'ready') {
+      throw new Error('Writer coordination unavailable')
+    }
+    try {
+      for (const name of ['sessions', 'archived_sessions']) {
+        mkdirSync(join(locks, name))
+        if (hold.stagePath) {
+          symlinkSync(join(locks, name), hold.stagePath, 'junction')
+        }
+        await hold.historyLink('publish', name)
+        expect(realpathSync(join(account, name))).toBe(realpathSync(join(locks, name)))
+      }
+      await hold.historyLink('commit', 'sessions')
+    } finally {
+      await hold.release()
+    }
+    expect(realpathSync(join(account, 'sessions'))).toBe(realpathSync(join(locks, 'sessions')))
+    expect(existsSync(join(account, 'archived_sessions'))).toBe(false)
+  })
+
   it('sweeps only the named threads, leaving every other stale lock untried', async () => {
     for (const id of [MINE, OTHER]) {
       writeFileSync(join(locks, `${id}.lock`), '')

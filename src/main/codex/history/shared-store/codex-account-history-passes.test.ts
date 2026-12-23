@@ -129,10 +129,10 @@ it('immediately retries the new store after a retarget during lock acquisition',
     vi.stubEnv('ORCA_USER_DATA_PATH', root)
     const moveIdle = writerLocks.moveIdleThreadLockFolder
     vi.spyOn(writerLocks, 'moveIdleThreadLockFolder').mockImplementationOnce((home, store, move) =>
-      moveIdle(home, store, async () => {
+      moveIdle(home, store, async (hold) => {
         await rm(alias)
         await symlink(second, alias, 'junction')
-        return move()
+        return move(hold)
       })
     )
     const passes = new CodexAccountHistoryPasses({

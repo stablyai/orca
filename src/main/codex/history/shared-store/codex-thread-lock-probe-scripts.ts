@@ -1,3 +1,9 @@
+import {
+  PERL_HISTORY_LINKS,
+  SH_HISTORY_LINKS,
+  POWERSHELL_HISTORY_LINKS
+} from './codex-history-link-probe-scripts'
+
 // The helper scripts that sweep and hold Codex's thread-writer-locks folders.
 export const COORDINATION_LOCK = '.coordination.lock'
 export const THREAD_LOCK_NAME =
@@ -51,7 +57,7 @@ for my $i (0 .. $#dirs) {
 answer('held') if $held;
 answer('idle') if $mode ne 'hold';
 print "ready\\n";
-if ((<STDIN> // '') =~ /^first/) { close($coordination[0]); print "released\\n"; <STDIN> }
+${PERL_HISTORY_LINKS}
 `
 
 const hex = (n: number): string => '[0-9a-fA-F]'.repeat(n)
@@ -122,8 +128,7 @@ done
 [ "$held" -eq 1 ] && answer held
 [ "$mode" = hold ] || answer idle
 echo ready
-IFS= read -r line
-case "$line" in first*) exec 3>&-; echo released; IFS= read -r line ;; esac
+${SH_HISTORY_LINKS}
 `
 
 // The same sweep with LockFileEx (FileStream.Lock), sharing everything Codex's own opens share, so
@@ -173,5 +178,5 @@ export const POWERSHELL_PROBE = [
   "if ($env:ORCA_CODEX_HOLD -ne '1') { Answer 'idle' }",
   "[Console]::Out.WriteLine('ready')",
   // `first`: let go of the first folder's coordination only (it's about to be renamed).
-  "if ([Console]::In.ReadLine() -eq 'first') { $coordination[0].Dispose(); [Console]::Out.WriteLine('released'); [void][Console]::In.ReadLine() }"
+  POWERSHELL_HISTORY_LINKS
 ].join('\n')

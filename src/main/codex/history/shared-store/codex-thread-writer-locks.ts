@@ -1,9 +1,8 @@
 import { constants } from 'node:fs'
+import { randomUUID } from 'node:crypto'
 import { access, mkdir, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { createInterface } from 'node:readline'
-import type { ChildProcessWithoutNullStreams } from 'node:child_process'
-import { spawnProcess } from '@orca/process-host'
+import { runProbe, type ProbeSpec, type LockHold } from './codex-thread-lock-probe-process'
 import { windowsPowerShellPath } from '@orca/process-host/windows-system-binary'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { DirectoryLinkError, lstatIfPresent } from '../../../filesystem/merged-directory-link'
@@ -16,21 +15,8 @@ import {
 } from './codex-thread-lock-probe-scripts'
 
 export const WRITER_LOCKS = 'thread-writer-locks'
-const PROBE_TIMEOUT_MS = 10_000
 
-// `unavailable`: no helper program could start (no perl, no flock(1), no PowerShell).
-type ProbeAnswer = 'held' | 'idle' | 'unknown' | 'unavailable'
-type LockHold =
-  | { answer: ProbeAnswer }
-  | {
-      answer: 'ready'
-      stillHeld: () => boolean
-      releaseFirst: () => Promise<boolean>
-      release: (killAfterMs?: number) => Promise<void>
-    }
-
-// `no-flock`: the sh helper found no flock(1) to run.
-const HELPER_ANSWERS = new Set(['held', 'idle', 'unknown', 'ready', 'released', 'no-flock'])
+export type CodexWriterHold = Extract<LockHold, { answer: 'ready' }>
 
 // Not every distro ships /usr/bin/perl (NixOS keeps it elsewhere); the spawn then searches PATH.
 const perlProgram = (): Promise<string> =>
@@ -38,8 +24,6 @@ const perlProgram = (): Promise<string> =>
     () => '/usr/bin/perl',
     () => 'perl'
   )
-
-type ProbeSpec = { program: string; args: string[]; env?: NodeJS.ProcessEnv; stdin?: string }
 
 // null when a helper started but gave no usable answer (a timeout, a crash, a spawn error that
 // may pass); `unavailable` only when no helper program exists here.
@@ -50,6 +34,7 @@ export async function startCodexThreadLockProbe(
   onSpawn?: (pid: number) => void,
   sweepIds: readonly string[] = [],
   options: {
+    history?: { accountHome: string; storeHome: string }
     allowShellFallback?: boolean
     signal?: AbortSignal
     perlPath?: string
@@ -62,6 +47,12 @@ export async function startCodexThreadLockProbe(
   const stdin = sweepViaStdin ? `${sweepIds.map((id) => id.toLowerCase()).join('\n')}\n` : undefined
   const env = {
     ...process.env,
+    ORCA_HISTORY_ACCOUNT: options.history?.accountHome ?? '',
+    ORCA_HISTORY_STORE: options.history?.storeHome ?? '',
+    ORCA_HISTORY_STAGE:
+      options.history && process.platform === 'win32'
+        ? join(options.history.accountHome, `.orca-link-${randomUUID()}`)
+        : '',
     ORCA_CODEX_THREAD_IDS: threadIds.join(',').toLowerCase(),
     ORCA_CODEX_SWEEP_IDS: sweepViaStdin ? '' : sweepIds.join(',').toLowerCase(),
     ...(sweepViaStdin ? { ORCA_CODEX_SWEEP_STDIN: '1' } : {})
@@ -90,116 +81,6 @@ export async function startCodexThreadLockProbe(
   return perl?.answer === 'unavailable' && options.allowShellFallback !== false
     ? run({ program: '/bin/sh', args: ['-c', SH_PROBE, 'sh', ...args], env, stdin })
     : perl
-}
-
-// A missing or unrunnable program; any other spawn error (EAGAIN, EMFILE) may pass, so stays busy.
-function isMissingProgram(error: unknown): boolean {
-  const code = (error as NodeJS.ErrnoException | null)?.code
-  return code === 'ENOENT' || code === 'EACCES'
-}
-
-async function runProbe(
-  spec: ProbeSpec,
-  hold: boolean,
-  onSpawn?: (pid: number) => void,
-  signal?: AbortSignal
-): Promise<LockHold | null> {
-  signal?.throwIfAborted()
-  let child: ChildProcessWithoutNullStreams
-  try {
-    child = spawnProcess({ program: spec.program, args: spec.args, env: spec.env, stdio: 'pipe' })
-  } catch (error) {
-    return isMissingProgram(error) ? { answer: 'unavailable' } : null
-  }
-  if (child.pid !== undefined) {
-    onSpawn?.(child.pid)
-  }
-  let failedToStart = false
-  const closed = new Promise<null>((resolve) => {
-    child.once('close', () => resolve(null))
-    child.once('error', (error) => {
-      failedToStart = child.pid === undefined && isMissingProgram(error)
-      resolve(null)
-    })
-  })
-  for (const stream of [child.stdin, child.stdout, child.stderr]) {
-    stream.on('error', () => {})
-  }
-  if (spec.stdin !== undefined) {
-    child.stdin.end(spec.stdin)
-  }
-  child.stderr.resume()
-  const rl = createInterface({ input: child.stdout })
-  const lines = rl[Symbol.asyncIterator]()
-  const nextLine = async (): Promise<string | null> => {
-    for (;;) {
-      const line = await Promise.race([lines.next(), closed])
-      if (!line || line.done) {
-        return null
-      }
-      const text = String(line.value).trim()
-      if (HELPER_ANSWERS.has(text)) {
-        return text
-      }
-    }
-  }
-  const stop = async (killAfterMs = PROBE_TIMEOUT_MS): Promise<void> => {
-    rl.close()
-    child.stdin.end()
-    const kill = setTimeout(() => child.kill(), killAfterMs)
-    kill.unref?.()
-    await closed
-    clearTimeout(kill)
-  }
-  let timedOut = false
-  const timer = setTimeout(() => {
-    timedOut = true
-    child.kill()
-  }, PROBE_TIMEOUT_MS)
-  timer.unref?.()
-  const onAbort = (): boolean => child.kill()
-  signal?.addEventListener('abort', onAbort, { once: true })
-  let answer: string | null
-  try {
-    answer = await nextLine()
-  } catch (error) {
-    child.kill()
-    await stop()
-    throw error
-  } finally {
-    clearTimeout(timer)
-    signal?.removeEventListener('abort', onAbort)
-  }
-  if (signal?.aborted) {
-    await stop()
-    signal.throwIfAborted()
-  }
-  const stillHeld = (): boolean =>
-    !timedOut && !child.killed && child.exitCode === null && child.signalCode === null
-  if (answer === 'ready' && hold && stillHeld()) {
-    return {
-      answer,
-      stillHeld,
-      releaseFirst: async () => {
-        child.stdin.write('first\n')
-        const ack = setTimeout(() => child.kill(), PROBE_TIMEOUT_MS)
-        ack.unref?.()
-        try {
-          return (await nextLine()) === 'released' && stillHeld()
-        } finally {
-          clearTimeout(ack)
-        }
-      },
-      release: stop
-    }
-  }
-  await stop()
-  if ((answer === null && failedToStart) || answer === 'no-flock') {
-    return { answer: 'unavailable' }
-  }
-  return !timedOut && (answer === 'held' || answer === 'idle' || answer === 'unknown')
-    ? { answer }
-    : null
 }
 
 export type ThreadLockSweepResult = 'swept' | 'unavailable' | 'unknown'
@@ -254,12 +135,19 @@ export type LockFolderBusy = 'busy' | 'no-helper'
 export async function moveIdleThreadLockFolder(
   accountHome: string,
   storeHome: string,
-  move: () => Promise<unknown>
+  move: (hold: CodexWriterHold) => Promise<unknown>
 ): Promise<'moved' | 'held' | LockFolderBusy> {
   const accountLocks = join(accountHome, WRITER_LOCKS)
   // A coordination file a Codex created mid-move would go unheld.
   await mkdir(accountLocks, { recursive: true })
-  const hold = await startCodexThreadLockProbe([accountLocks, join(storeHome, WRITER_LOCKS)], true)
+  const hold = await startCodexThreadLockProbe(
+    [accountLocks, join(storeHome, WRITER_LOCKS)],
+    true,
+    [],
+    undefined,
+    [],
+    { history: { accountHome, storeHome } }
+  )
   if (hold?.answer === 'held') {
     return 'held'
   }
@@ -281,7 +169,7 @@ export async function moveIdleThreadLockFolder(
       return 'busy'
     }
     try {
-      await move()
+      await move(hold)
     } catch (error) {
       if (isStartingCodexError(error)) {
         return 'busy'

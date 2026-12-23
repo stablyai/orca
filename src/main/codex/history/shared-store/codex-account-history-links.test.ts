@@ -68,8 +68,9 @@ function fixture(platform?: NodeJS.Platform) {
   }
   const pending = join(root, 'index-pending')
   const warnings: unknown[] = []
-  const share = () =>
+  const share = (assertStoreCurrent?: () => Promise<void>) =>
     shareCodexAccountHistory({
+      assertStoreCurrent,
       accountHome: account,
       storeHome: store,
       sqliteHome: store,
@@ -93,6 +94,59 @@ afterEach(() => {
 })
 
 describe('shareCodexAccountHistory', () => {
+  it('admits an unrelated store writer but refuses a writer in the private account', async () => {
+    const { account, store, share } = fixture()
+    const lock = '0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c.lock'
+    vi.stubEnv('CODEX_HOME', store)
+    const { assertCurrent } = historyStoreGuard(store)
+    for (const home of [account, store]) {
+      const folder = join(home, 'thread-writer-locks')
+      mkdirSync(folder)
+      writeFileSync(join(folder, lock), '')
+    }
+    const releaseAccount = await holdThreadLock(join(account, 'thread-writer-locks', lock))
+    try {
+      expect(await share(assertCurrent)).toBe('busy')
+      expect(lstatSync(join(account, 'sessions')).isDirectory()).toBe(true)
+    } finally {
+      await releaseAccount()
+    }
+    const releaseStore = await holdThreadLock(join(store, 'thread-writer-locks', lock))
+    try {
+      expect(await share(assertCurrent)).toBe('shared')
+      expect(realpathSync(join(account, 'sessions'))).toBe(join(store, 'sessions'))
+    } finally {
+      await releaseStore()
+    }
+  })
+
+  it('restores only the unfinished directory after a store switch during the second merge', async () => {
+    const { account, store, pending, share } = fixture()
+    const archived = join(account, 'archived_sessions')
+    const next = `${store}-next`
+    mkdirSync(next)
+    mkdirSync(archived)
+    writeFileSync(join(account, 'sessions', DAY, ROLLOUT), 'active')
+    writeFileSync(join(archived, OTHER), 'private')
+    vi.stubEnv('CODEX_HOME', store)
+    const guard = historyStoreGuard(store)
+    await expect(
+      share(async () => {
+        if (existsSync(join(pending, OTHER))) {
+          vi.stubEnv('CODEX_HOME', next)
+        }
+        await guard.assertCurrent()
+      })
+    ).rejects.toThrow('selected Codex history store changed')
+    expect(realpathSync(join(account, 'sessions'))).toBe(join(store, 'sessions'))
+    expect(readFileSync(join(store, 'sessions', DAY, ROLLOUT), 'utf8')).toBe('active')
+    expect(lstatSync(archived).isDirectory()).toBe(true)
+    expect(readFileSync(join(archived, OTHER), 'utf8')).toBe('private')
+    expect(existsSync(`${archived}.orca-profile-merge`)).toBe(false)
+    expect(existsSync(join(store, 'archived_sessions', OTHER))).toBe(false)
+    expect(readdirSync(next)).toEqual([])
+  })
+
   it('retracts both history links under writer coordination if publication loses the store', async () => {
     const { account, store, pending } = fixture()
     const alias = `${store}-selected`

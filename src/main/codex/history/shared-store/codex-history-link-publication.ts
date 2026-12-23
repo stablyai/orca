@@ -1,13 +1,23 @@
+import { recordHistoryStoreBeforeLinking } from './codex-account-history-store-provenance'
 import { join } from 'node:path'
 import {
+  MERGE_PENDING_SUFFIX,
   isLinkedDirectory,
   type MergedDirectoryLinkArgs,
   type PendingDirectoryLink
 } from '../../../filesystem/merged-directory-link'
-import { HISTORY_DIRECTORIES, sharedDirectoryNames } from './codex-account-history-fastpath'
-import { startCodexThreadLockProbe, WRITER_LOCKS } from './codex-thread-writer-locks'
+import { HISTORY_DIRECTORIES } from './codex-account-history-fastpath'
+import {
+  startCodexThreadLockProbe,
+  WRITER_LOCKS,
+  type CodexWriterHold,
+  keepsThreadLock
+} from './codex-thread-writer-locks'
 
-export type HistoryLinkPublication = Pick<MergedDirectoryLinkArgs, 'checkLink' | 'deferMerge'>
+export type HistoryLinkPublication = Pick<
+  MergedDirectoryLinkArgs,
+  'checkLink' | 'deferMerge' | 'stage'
+>
 
 export async function isCodexAccountHistoryLinked(accountHome: string, storeHome: string) {
   const linked = await Promise.all(
@@ -18,81 +28,98 @@ export async function isCodexAccountHistoryLinked(accountHome: string, storeHome
   return linked.every(Boolean)
 }
 
+type HistoryHomes = {
+  accountHome: string
+  storeHome: string
+  assertStoreCurrent?: () => Promise<void>
+}
+
+type Link = (name: string, publication?: HistoryLinkPublication) => Promise<unknown>
+export type HistoryLinkResult = 'busy' | 'no-helper' | 'private' | 'linked'
+
 export async function publishHistoryLinks(
-  {
-    accountHome,
-    storeHome,
-    assertStoreCurrent
-  }: {
-    accountHome: string
-    storeHome: string
-    assertStoreCurrent?: () => Promise<void>
-  },
-  link: (name: string, publication?: HistoryLinkPublication) => Promise<unknown>,
-  onWarning: (error: unknown) => void
-): Promise<'busy' | 'no-helper' | 'private' | 'linked'> {
-  const names = await sharedDirectoryNames(storeHome, accountHome)
-  const merge = async (name: string, publication?: HistoryLinkPublication) => {
-    await assertStoreCurrent?.()
-    try {
-      await link(name, publication)
-    } catch (error) {
-      onWarning(error)
-    }
-  }
-  // Both transcript directories must be checked or retracted before a writer can take a lock.
+  homes: HistoryHomes,
+  link: Link,
+  onWarning: (error: unknown) => void,
+  moving?: CodexWriterHold
+): Promise<HistoryLinkResult> {
+  const { accountHome, storeHome, assertStoreCurrent } = homes
+  const accountLocks = join(accountHome, WRITER_LOCKS)
   const locks = join(storeHome, WRITER_LOCKS)
-  const needsHold =
-    !!assertStoreCurrent && !(await isCodexAccountHistoryLinked(accountHome, storeHome))
-  const hold = needsHold ? await startCodexThreadLockProbe([locks], true) : null
-  if (needsHold && hold?.answer !== 'ready') {
-    await assertStoreCurrent?.()
-    return hold?.answer === 'unavailable' ? 'no-helper' : 'busy'
+  if (!(await isLinkedDirectory(accountLocks, locks))) {
+    return 'private'
   }
-  const pending: PendingDirectoryLink[] = []
-  const checkLink = async () => {
-    const coordinated = await isLinkedDirectory(join(accountHome, WRITER_LOCKS), locks)
+  if (await keepsThreadLock(accountLocks + MERGE_PENDING_SUFFIX)) {
+    return 'busy'
+  }
+  await assertStoreCurrent?.()
+  await recordHistoryStoreBeforeLinking(accountHome, storeHome)
+  // After an earlier interrupted move both paths name the same lock. Never lock it twice.
+  const recovering =
+    assertStoreCurrent && !moving && !(await isCodexAccountHistoryLinked(accountHome, storeHome))
+  const probe = recovering
+    ? await startCodexThreadLockProbe([accountLocks], true, [], undefined, [], {
+        history: { accountHome, storeHome }
+      })
+    : null
+  if (recovering && probe?.answer !== 'ready') {
     await assertStoreCurrent?.()
-    if (!coordinated || hold?.answer !== 'ready' || !hold.stillHeld()) {
+    return probe?.answer === 'unavailable' ? 'no-helper' : 'busy'
+  }
+  const hold = probe?.answer === 'ready' ? probe : moving
+  const requireHold = async () => {
+    const coordinated = await isLinkedDirectory(accountLocks, locks)
+    await assertStoreCurrent?.()
+    if (!coordinated || !hold?.stillHeld()) {
       throw new Error('Lost Codex writer coordination during history sharing')
     }
+    return hold
   }
-  const publication: HistoryLinkPublication | undefined = assertStoreCurrent
-    ? { checkLink, deferMerge: (entry) => pending.push(entry) }
-    : undefined
-  const rollback = async () => {
-    for (const entry of pending.toReversed()) {
-      await entry.rollback().catch(onWarning)
-    }
-  }
+  const pending = new Map<string, PendingDirectoryLink>()
   try {
     for (const name of HISTORY_DIRECTORIES) {
-      await merge(name, publication)
-    }
-    if (hold) {
-      const linked = await isCodexAccountHistoryLinked(accountHome, storeHome)
-      await checkLink()
-      if (!linked) {
-        await rollback()
-        return 'private'
+      await assertStoreCurrent?.()
+      const publication: HistoryLinkPublication | undefined = assertStoreCurrent
+        ? {
+            checkLink: async () => {
+              await requireHold()
+            },
+            stage: hold && {
+              path: hold.stagePath,
+              publish: () => hold.historyLink('publish', name)
+            },
+            deferMerge: (entry) => pending.set(name, entry)
+          }
+        : undefined
+      try {
+        await link(name, publication)
+      } catch (error) {
+        onWarning(error)
       }
     }
-  } catch (error) {
-    await rollback()
-    throw error
-  } finally {
-    if (hold?.answer === 'ready') {
-      await hold.release()
-    }
-  }
-  for (const entry of pending) {
+    const linked = await isCodexAccountHistoryLinked(accountHome, storeHome)
     await assertStoreCurrent?.()
-    await entry.merge().catch(onWarning)
-  }
-  for (const name of names) {
-    if (!HISTORY_DIRECTORIES.has(name)) {
-      await merge(name)
+    if (!linked) {
+      return 'private'
+    }
+    // A committed directory stays linked. All remaining directories are still reversible.
+    for (const [name, entry] of pending) {
+      await requireHold()
+      await entry.merge()
+      const owner = await requireHold()
+      await owner.historyLink('commit', name)
+      pending.delete(name)
+    }
+    return 'linked'
+  } finally {
+    try {
+      for (const entry of [...pending.values()].toReversed()) {
+        await entry.rollback().catch(onWarning)
+      }
+    } finally {
+      if (probe?.answer === 'ready') {
+        await probe.release()
+      }
     }
   }
-  return (await isCodexAccountHistoryLinked(accountHome, storeHome)) ? 'linked' : 'private'
 }

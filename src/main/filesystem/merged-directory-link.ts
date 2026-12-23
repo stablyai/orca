@@ -11,7 +11,8 @@ import {
   unlink
 } from 'node:fs/promises'
 import type { BigIntStats } from 'node:fs'
-import { dirname, join, toNamespacedPath } from 'node:path'
+import { dirname, join } from 'node:path'
+import { directoryLinkPublication, type DirectoryLinkStage } from './directory-link-publication'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import { renameFileWithWindowsRetryAsync } from '../../shared/file-write/windows-retry-file-operations'
 
@@ -50,6 +51,7 @@ export type MergedDirectoryLinkArgs = {
    */
   beforeShare?: (path: string) => void | Promise<void>
   checkLink?: () => Promise<void>
+  stage?: DirectoryLinkStage
   deferMerge?: (pending: PendingDirectoryLink) => void
   /** Whether an empty file colliding with a shared name is dropped (lock files hold no data). */
   dropEmptyConflicts?: (path: string) => boolean
@@ -206,6 +208,10 @@ export async function mergeDirectoryIntoLink(
   const destinationDevice = (await stat(destination, { bigint: true })).dev
   const sameDevice = async (file: string): Promise<boolean> =>
     (await stat(file, { bigint: true })).dev === destinationDevice
+  const original = await lstatIfPresent(source)
+  if (original?.isSymbolicLink() && !(await isLinkedDirectory(source, destination))) {
+    return 'user-owned'
+  }
   if ((await lstatIfPresent(pending))?.isDirectory()) {
     if (!(await sameDevice(pending))) {
       if (!(await lstatIfPresent(source))) {
@@ -213,11 +219,15 @@ export async function mergeDirectoryIntoLink(
       }
       throw crossFilesystem()
     }
-    try {
-      await drain(pending, destination, args)
-    } catch (error) {
-      // Preserve unreadable leftovers without preventing link publication.
-      args.onWarning(error)
+    if (!original && args.stage) {
+      await renameFileWithWindowsRetryAsync(pending, source)
+    } else {
+      try {
+        await drain(pending, destination, args)
+      } catch (error) {
+        // Preserve unreadable leftovers without preventing link publication.
+        args.onWarning(error)
+      }
     }
   }
   const current = await lstatIfPresent(source)
@@ -249,18 +259,9 @@ export async function mergeDirectoryIntoLink(
       await renameFileWithWindowsRetryAsync(source, pending)
     }
   }
-  let published: BigIntStats | undefined
+  const publication = directoryLinkPublication(source, destination, args.platform)
   const rollback = async () => {
-    const entry = await lstatIfPresent(source)
-    if (
-      published &&
-      entry?.isSymbolicLink() &&
-      entry.dev === published.dev &&
-      entry.ino === published.ino &&
-      toNamespacedPath(await readlink(source)) === toNamespacedPath(destination)
-    ) {
-      await removeDirectoryLink(source)
-    }
+    await publication.retract()
     if (!current) {
       return
     }
@@ -282,15 +283,15 @@ export async function mergeDirectoryIntoLink(
   }
   try {
     await args.checkLink?.()
-    // Junctions avoid Windows symlink privilege requirements.
-    await symlink(destination, source, args.platform === 'win32' ? 'junction' : 'dir')
-    if (args.checkLink || args.deferMerge) {
-      published = await lstat(source, { bigint: true })
+    if (args.checkLink || args.deferMerge || args.stage) {
+      await publication.publish(args.stage)
       await args.checkLink?.()
       if (args.deferMerge) {
         args.deferMerge({ rollback, merge })
         return 'linked'
       }
+    } else {
+      await symlink(destination, source, args.platform === 'win32' ? 'junction' : 'dir')
     }
   } catch (error) {
     await rollback()
