@@ -169,15 +169,15 @@ export function CommentLocationLabel({
 }: {
   comment: PRComment
   className: string
-  onOpenLocation?: (path: string, line: number) => void
+  onOpenLocation?: (path: string, line?: number) => void
 }): React.JSX.Element | null {
-  const { path, line } = comment
+  const { path } = comment
   if (!path) {
     return null
   }
   const lineRange = formatLineRange(comment)
   const label = `${basename(path)}${lineRange ? `:${lineRange}` : ''}`
-  if (!onOpenLocation || !line) {
+  if (!onOpenLocation) {
     return (
       <span className={className} title={path}>
         {label}
@@ -194,7 +194,7 @@ export function CommentLocationLabel({
       title={path}
       onClick={(event) => {
         event.stopPropagation()
-        onOpenLocation(path, comment.startLine ?? line)
+        onOpenLocation(path, comment.startLine ?? comment.line)
       }}
     >
       {label}

@@ -27026,6 +27026,7 @@
     },
     "botWindow": {
       "offlineNotice": "호스트가 오프라인 상태입니다. 다시 연결될 때까지 작업을 수행할 수 없습니다.",
+      "hostFullNotice": "{{bot}}의 컴퓨터가 연결 한도에 도달했습니다. Orca가 계속 연결을 시도합니다.",
       "offlineBot": "오프라인 봇"
     },
     "tabWindow": {
@@ -32382,6 +32383,7 @@
       "delete": "봇 삭제",
       "runsOn": "{{host}}에서 실행 중",
       "disconnected": "연결 끊김",
+      "hostFull": "연결 한도 도달",
       "idle": "유휴 상태",
       "paused": "일시 중지됨",
       "reading": "메시지를 읽는 중",
@@ -33485,11 +33487,8 @@
       "lookNowPaused": "둘러보려면 봇을 켜세요.",
       "lookNowFailed": "둘러보기를 시작하지 못했습니다. 다시 시도하세요.",
       "startFailed": "이 제안은 더 이상 목록에 없습니다.",
-      "newSuggestions_other": "새 제안 {{count}}개 · 클릭하여 보기",
       "newCount": "새 제안 {{count}}개",
-      "newSuggestions": "새 제안 {{count}}개 · 클릭하여 보기",
-      "lookingShort": "둘러보는 중",
-      "newSuggestions_one": "새 제안 {{count}}개 · 클릭하여 보기"
+      "lookingShort": "둘러보는 중"
     },
     "firstScreen": {
       "namesMore": "{{names}} 외 {{count}}개",

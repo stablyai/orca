@@ -1,4 +1,6 @@
 import { decodeHtmlEntities } from '../../shared/text/html-entities'
+import { ellipsizeCodeUnits } from '../../shared/text/surrogate-safe-text-slice'
+import { parseHtmlAttributes } from '../network/page-metadata/html-head-tags'
 
 // Attribute text up to the tag's closing bracket. A quote opens a value only right after `=`, and
 // only when its closing quote follows, so `it's` in an unquoted value is plain text and a quoted
@@ -41,11 +43,54 @@ function tagToText(tagName: string, isEndTag: boolean): string {
   return tagName === 'li' ? '- ' : ''
 }
 
+// A plain space, not U+00A0, so the line-end trim in htmlToText strips it.
+const decodeText = (text: string): string => decodeHtmlEntities(text.replace(/&nbsp;/gi, ' '))
+
+// Room for a long signed confirmation link; an address over it is cut and ends in `…`.
+const MAX_ADDRESS_LENGTH = 4096
+
+// Where an `<a>` tag leads outside the message, written as a browser would request it. Spaces,
+// controls and invisible or bidi characters are escaped, so an address cannot fake text around it.
+function linkAddress(tag: string): string | undefined {
+  const attributes = parseHtmlAttributes(tag.slice('<a'.length, -1))
+  const href = decodeHtmlEntities(attributes.get('href') ?? '')
+    .replace(/[\t\n\r]/g, '')
+    .trim()
+  if (!/^(?:https?:\/\/|mailto:)\S/i.test(href)) {
+    return undefined
+  }
+  // Escaping only lengthens, so one character over the limit is enough to tell that it is cut.
+  const address = href
+    .slice(0, MAX_ADDRESS_LENGTH + 1)
+    .replace(/[\p{Cc}\p{Cf}\p{Z}]+/gu, encodeURIComponent)
+  return ellipsizeCodeUnits(address, MAX_ADDRESS_LENGTH)
+}
+
+const bareAddress = (address: string): string =>
+  address.replace(/^(?:https?:\/\/|mailto:)|\/$/gi, '')
+
+// `label (address)`; a label that shows no words, such as a logo, or is the address stays alone.
+function linkText(label: string, address: string): string {
+  const words = label.replace(/(?<![\s\0])[\s\0]+$/, '')
+  if (!words || bareAddress(words.replaceAll('\0', '').trim()) === bareAddress(address)) {
+    return label
+  }
+  return `${words} (${address})${label.slice(words.length)}`
+}
+
 function markupToText(html: string): string {
   const markup = new RegExp(MARKUP)
+  let shown = ''
+  // Not decoded yet: the text since the last `<a>` or `</a>`, a label if that tag set an address.
+  let text = ''
+  let address: string | undefined
+  const showText = (): void => {
+    const decoded = decodeText(text)
+    shown += address ? linkText(decoded, address) : decoded
+    text = ''
+  }
   // A hidden element with no end tag left keeps its text, and later ones skip the search.
   const unclosed = new Set<string>()
-  let text = ''
   let last = 0
   for (let match = markup.exec(html); match; match = markup.exec(html)) {
     text += html.slice(last, match.index)
@@ -55,6 +100,10 @@ function markupToText(html: string): string {
       continue
     }
     const tagName = name.toLowerCase()
+    if (tagName === 'a') {
+      showText()
+      address = slash ? undefined : linkAddress(match[0])
+    }
     if (!slash && HIDDEN.has(tagName) && !unclosed.has(tagName)) {
       const endTag = new RegExp(`<\\/${tagName}\\s*>`, 'gi')
       endTag.lastIndex = last
@@ -67,17 +116,15 @@ function markupToText(html: string): string {
     }
     text += tagToText(tagName, Boolean(slash))
   }
-  return text + html.slice(last)
+  text += html.slice(last)
+  showText()
+  return shown
 }
 
 // An HTML email or file as plain text: block ends become line breaks, tags go, entities are decoded.
 export function htmlToText(html: string): string {
   return (
-    decodeHtmlEntities(
-      markupToText(html)
-        // A plain space, not U+00A0, so the line-end trim below strips it.
-        .replace(/&nbsp;/gi, ' ')
-    )
+    markupToText(html)
       // One space between cells' visible text; empty spacer cells and cells that end a line add none.
       .replace(/(?<=[^\s\0])\0+(?=[^\s\0])/g, ' ')
       .replaceAll('\0', '')

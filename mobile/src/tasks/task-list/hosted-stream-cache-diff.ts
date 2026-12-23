@@ -4,83 +4,47 @@ import { hostScopeKey } from '../../query/host-query-key'
 import type { RepoSummary } from '../mobile-tasks-provider-detail-types'
 import type { GitLabView } from '../mobile-tasks-view-state-types'
 import {
-  hasDroppedHostedRepo,
-  isWideningFromRecordedSelection,
+  createHostedRepoIndex,
+  createRecordedHostedRepoClassifier,
   parseTaskRepoKey,
-  taskStreamSourceSignature,
-  type HostedSourceRepoChange
+  resolveSourceSignatureWithIndex,
+  resolveTodoSignatureWithIndex,
+  type HostedRepoIndex,
+  type HostedSourceRepoChange,
+  type RecordedHostedSnapshotAction
 } from '../repositories/hosted-repo-selection'
 import { taskListStorage, taskStreamStorage } from '../screen-state/task-query-storage'
 import { matchesStreamProvider } from './task-stream-state-match'
 
-const EMPTY_REPO_SELECTION: ReadonlySet<string> = new Set()
+export {
+  resolveActiveGitHubListReload,
+  type ActiveGitHubListReloadPlan
+} from './active-github-list-reload'
 
 export function createTaskCacheMatchers(args: {
   provider?: TaskProvider
   gitlabView?: GitLabView
   queryHashes?: ReadonlySet<string>
-  listRepoKeys?: ReadonlySet<string>
+  listQueryHashes?: ReadonlySet<string>
 }) {
-  const { provider, gitlabView, queryHashes, listRepoKeys } = args
+  const { provider, gitlabView, queryHashes, listQueryHashes } = args
   const matches = (queryKey: readonly unknown[]) =>
     matchesStreamProvider(queryKey, provider, gitlabView)
   return {
     matches,
     matchesStream: (entry: { queryKey: readonly unknown[]; queryHash: string }) =>
       (!queryHashes || queryHashes.has(entry.queryHash)) && matches(entry.queryKey),
-    matchesList: (queryKey: readonly unknown[]) =>
-      listRepoKeys !== undefined
-        ? matchesGitHubListRepoKeys(queryKey, listRepoKeys)
-        : queryHashes === undefined && matches(queryKey)
-  }
-}
-
-export type StreamEpochTracker = {
-  all: number
-  byProvider: Partial<Record<TaskProvider, number>>
-  byGitLabView: Partial<Record<GitLabView, number>>
-  byQueryHash: Record<string, number>
-}
-
-export function createStreamEpochTracker(): StreamEpochTracker {
-  return { all: 0, byProvider: {}, byGitLabView: {}, byQueryHash: {} }
-}
-
-export function readStreamEpoch(
-  tracker: StreamEpochTracker,
-  provider: TaskProvider,
-  gitlabView?: GitLabView,
-  queryHash?: string
-): number {
-  return (
-    tracker.all +
-    (tracker.byProvider[provider] ?? 0) +
-    (provider === 'gitlab' && gitlabView ? (tracker.byGitLabView[gitlabView] ?? 0) : 0) +
-    (queryHash ? (tracker.byQueryHash[queryHash] ?? 0) : 0)
-  )
-}
-
-export function bumpStreamEpoch(
-  tracker: StreamEpochTracker,
-  target: { provider?: TaskProvider; gitlabView?: GitLabView; queryHashes?: ReadonlySet<string> }
-): void {
-  if (target.queryHashes) {
-    for (const hash of target.queryHashes) {
-      tracker.byQueryHash[hash] = (tracker.byQueryHash[hash] ?? 0) + 1
-    }
-  } else if (target.provider === 'gitlab' && target.gitlabView) {
-    tracker.byGitLabView[target.gitlabView] = (tracker.byGitLabView[target.gitlabView] ?? 0) + 1
-  } else if (target.provider) {
-    tracker.byProvider[target.provider] = (tracker.byProvider[target.provider] ?? 0) + 1
-  } else {
-    tracker.all += 1
+    matchesList: (entry: { queryKey: readonly unknown[]; queryHash: string }) =>
+      listQueryHashes !== undefined
+        ? listQueryHashes.has(entry.queryHash)
+        : queryHashes === undefined && matches(entry.queryKey)
   }
 }
 
 export type TargetedHostedSync = {
   resetStreamHashes: Set<string>
   invalidateStreamHashes: Set<string>
-  resetGitHubListRepoKeys: Set<string>
+  resetListHashes: Set<string>
 }
 
 type CachedHostedStreamParams =
@@ -97,25 +61,17 @@ function parseCachedHostedStreamParams(
   queryKey: readonly unknown[]
 ): CachedHostedStreamParams | null {
   const params = queryParams(queryKey)
-  if (!params) {
+  if (!params || (params.provider !== 'github' && params.provider !== 'gitlab')) {
     return null
   }
-  if (params.provider === 'github') {
-    return typeof params.repos === 'string'
-      ? { kind: 'repo', provider: 'github', repoKey: params.repos }
+  if (params.provider === 'gitlab' && params.view === 'todos') {
+    return typeof params.inboxSource === 'string'
+      ? { kind: 'gitlab-todos', inboxSource: params.inboxSource }
       : null
   }
-  if (params.provider === 'gitlab') {
-    if (params.view === 'todos') {
-      return typeof params.inboxSource === 'string'
-        ? { kind: 'gitlab-todos', inboxSource: params.inboxSource }
-        : null
-    }
-    return typeof params.repos === 'string'
-      ? { kind: 'repo', provider: 'gitlab', repoKey: params.repos }
-      : null
-  }
-  return null
+  return typeof params.repos === 'string'
+    ? { kind: 'repo', provider: params.provider, repoKey: params.repos }
+    : null
 }
 
 function parseGitHubListRepoKey(queryKey: readonly unknown[]): string | null {
@@ -123,98 +79,81 @@ function parseGitHubListRepoKey(queryKey: readonly unknown[]): string | null {
   return params?.provider === 'github' && typeof params.repos === 'string' ? params.repos : null
 }
 
-export function matchesGitHubListRepoKeys(
-  queryKey: readonly unknown[],
-  repoKeys: ReadonlySet<string>
-): boolean {
-  if (repoKeys.size === 0) {
-    return false
-  }
-  const repoKey = parseGitHubListRepoKey(queryKey)
-  return repoKey !== null && repoKeys.has(repoKey)
-}
-
 function emptySync(): TargetedHostedSync {
   return {
     resetStreamHashes: new Set(),
     invalidateStreamHashes: new Set(),
-    resetGitHubListRepoKeys: new Set()
+    resetListHashes: new Set()
   }
 }
 
-export function staleCachedHostedQueries(args: {
+function memoizeStringKey<T>(compute: (key: string) => T): (key: string) => T {
+  const cache = new Map<string, T>()
+  return (key) => {
+    if (cache.has(key)) {
+      return cache.get(key)!
+    }
+    const value = compute(key)
+    cache.set(key, value)
+    return value
+  }
+}
+
+function createSelectionSignatureCache(getIndex: () => HostedRepoIndex) {
+  const getParsedRepoKey = memoizeStringKey(parseTaskRepoKey)
+  const getRepoSig = memoizeStringKey((repoKey) =>
+    resolveSourceSignatureWithIndex(getIndex(), getParsedRepoKey(repoKey))
+  )
+  const getTodoSig = memoizeStringKey((inboxSource) =>
+    resolveTodoSignatureWithIndex(getIndex(), inboxSource || null)
+  )
+  const classifier = createRecordedHostedRepoClassifier(getIndex)
+  const classifyRepo = (recorded: string, repoKey: string): RecordedHostedSnapshotAction =>
+    classifier.classify({
+      recorded,
+      selectedRepoIds: getParsedRepoKey(repoKey),
+      nextSignature: getRepoSig(repoKey),
+      cacheKey: repoKey
+    })
+  const classifyTodo = (recorded: string, inboxSource: string): RecordedHostedSnapshotAction => {
+    const nextSig = getTodoSig(inboxSource)
+    return recorded === nextSig
+      ? 'keep'
+      : classifier.hasDropped(recorded, nextSig)
+        ? 'reset'
+        : 'invalidate'
+  }
+  return { classifyRepo, classifyTodo }
+}
+
+function combineHostedSyncAction(
+  recordedAction: RecordedHostedSnapshotAction,
+  inFlightAction: RecordedHostedSnapshotAction
+): RecordedHostedSnapshotAction {
+  if (recordedAction === 'reset') {
+    return 'reset'
+  }
+  if (recordedAction === 'invalidate' || inFlightAction !== 'keep') {
+    return 'invalidate'
+  }
+  return 'keep'
+}
+
+function collectHostedQuerySync(args: {
   queryClient: QueryClient
   hostId: string
-  repos: readonly RepoSummary[]
   readSnapshotSource: (queryClient: QueryClient, queryHash: string) => string | undefined
+  readInFlightSource?: (queryClient: QueryClient, queryHash: string) => string | undefined
+  classifyStream: (
+    parsed: CachedHostedStreamParams,
+    recorded: string | undefined,
+    inFlight: string | undefined
+  ) => RecordedHostedSnapshotAction
+  shouldResetList: (repoKey: string, recorded: string | undefined) => boolean
 }): TargetedHostedSync {
-  const { queryClient, hostId, repos, readSnapshotSource } = args
+  const { queryClient, hostId, readSnapshotSource, readInFlightSource } = args
   const sync = emptySync()
-  if (repos.length === 0) {
-    return sync
-  }
-  const repoSignatures = new Map<string, string>()
-  const todoSignatures = new Map<string, string>()
-  const getRepoSig = (repoKey: string) => {
-    let sig = repoSignatures.get(repoKey)
-    if (sig === undefined) {
-      sig = taskStreamSourceSignature(repos, parseTaskRepoKey(repoKey), null, false)
-      repoSignatures.set(repoKey, sig)
-    }
-    return sig
-  }
-  const getTodoSig = (inboxSource: string) => {
-    let sig = todoSignatures.get(inboxSource)
-    if (sig === undefined) {
-      sig = taskStreamSourceSignature(repos, EMPTY_REPO_SELECTION, inboxSource || null, true)
-      todoSignatures.set(inboxSource, sig)
-    }
-    return sig
-  }
-  const isStaleRepoSnapshot = (recorded: string, repoKey: string) =>
-    !isWideningFromRecordedSelection(recorded, repos, parseTaskRepoKey(repoKey)) &&
-    hasDroppedHostedRepo(recorded, getRepoSig(repoKey))
-
-  const cache = queryClient.getQueryCache()
-  for (const query of cache.findAll({
-    queryKey: [...hostScopeKey(hostId), taskStreamStorage.family]
-  })) {
-    const recorded = readSnapshotSource(queryClient, query.queryHash)
-    const parsed = recorded !== undefined ? parseCachedHostedStreamParams(query.queryKey) : null
-    if (!parsed || recorded === undefined) {
-      continue
-    }
-    if (parsed.kind === 'gitlab-todos') {
-      if (hasDroppedHostedRepo(recorded, getTodoSig(parsed.inboxSource))) {
-        sync.resetStreamHashes.add(query.queryHash)
-      }
-    } else if (isStaleRepoSnapshot(recorded, parsed.repoKey)) {
-      sync.resetStreamHashes.add(query.queryHash)
-      if (parsed.provider === 'github') {
-        sync.resetGitHubListRepoKeys.add(parsed.repoKey)
-      }
-    }
-  }
-  for (const query of cache.findAll({
-    queryKey: [...hostScopeKey(hostId), taskListStorage.family]
-  })) {
-    const recorded = readSnapshotSource(queryClient, query.queryHash)
-    const repoKey = recorded !== undefined ? parseGitHubListRepoKey(query.queryKey) : null
-    if (repoKey !== null && recorded !== undefined && isStaleRepoSnapshot(recorded, repoKey)) {
-      sync.resetGitHubListRepoKeys.add(repoKey)
-    }
-  }
-  return sync
-}
-
-export function diffCachedHostedQueries(args: {
-  queryClient: QueryClient
-  hostId: string
-  diffForRepoKey: (repoKey: string) => HostedSourceRepoChange
-  diffForInbox: (inboxSource: string) => HostedSourceRepoChange
-}): TargetedHostedSync {
-  const { queryClient, hostId, diffForRepoKey, diffForInbox } = args
-  const sync = emptySync()
+  const staleGitHubRepoKeys = new Set<string>()
   const cache = queryClient.getQueryCache()
   for (const query of cache.findAll({
     queryKey: [...hostScopeKey(hostId), taskStreamStorage.family]
@@ -223,25 +162,17 @@ export function diffCachedHostedQueries(args: {
     if (!parsed) {
       continue
     }
-    if (parsed.kind === 'gitlab-todos') {
-      const diff = diffForInbox(parsed.inboxSource)
-      if (diff.gitlabTodoSourceChanged) {
-        ;(diff.droppedGitlabTodoSource ? sync.resetStreamHashes : sync.invalidateStreamHashes).add(
-          query.queryHash
-        )
-      }
-      continue
-    }
-    const diff = diffForRepoKey(parsed.repoKey)
-    if (!diff.reposChanged || diff.widenedFromSelection) {
-      continue
-    }
-    if (diff.droppedRepos) {
+    const action = args.classifyStream(
+      parsed,
+      readSnapshotSource(queryClient, query.queryHash),
+      readInFlightSource?.(queryClient, query.queryHash)
+    )
+    if (action === 'reset') {
       sync.resetStreamHashes.add(query.queryHash)
-      if (parsed.provider === 'github') {
-        sync.resetGitHubListRepoKeys.add(parsed.repoKey)
+      if (parsed.kind === 'repo' && parsed.provider === 'github') {
+        staleGitHubRepoKeys.add(parsed.repoKey)
       }
-    } else {
+    } else if (action === 'invalidate') {
       sync.invalidateStreamHashes.add(query.queryHash)
     }
   }
@@ -252,10 +183,103 @@ export function diffCachedHostedQueries(args: {
     if (repoKey === null) {
       continue
     }
-    const diff = diffForRepoKey(repoKey)
-    if (diff.reposChanged && !diff.widenedFromSelection && diff.droppedRepos) {
-      sync.resetGitHubListRepoKeys.add(repoKey)
+    const recorded = readSnapshotSource(queryClient, query.queryHash)
+    if (
+      (recorded === undefined && staleGitHubRepoKeys.has(repoKey)) ||
+      args.shouldResetList(repoKey, recorded)
+    ) {
+      sync.resetListHashes.add(query.queryHash)
     }
   }
   return sync
+}
+
+export function staleCachedHostedQueries(args: {
+  queryClient: QueryClient
+  hostId: string
+  repos: readonly RepoSummary[]
+  readSnapshotSource: (queryClient: QueryClient, queryHash: string) => string | undefined
+  readInFlightSource?: (queryClient: QueryClient, queryHash: string) => string | undefined
+}): TargetedHostedSync {
+  if (args.repos.length === 0) {
+    return emptySync()
+  }
+  let repoIndex: HostedRepoIndex | null = null
+  const { classifyRepo, classifyTodo } = createSelectionSignatureCache(
+    () => (repoIndex ??= createHostedRepoIndex(args.repos))
+  )
+  const classifyParsed = (parsed: CachedHostedStreamParams, sig: string) =>
+    parsed.kind === 'gitlab-todos'
+      ? classifyTodo(sig, parsed.inboxSource)
+      : classifyRepo(sig, parsed.repoKey)
+  return collectHostedQuerySync({
+    ...args,
+    classifyStream: (parsed, recorded, inFlight) => {
+      if (recorded !== undefined && classifyParsed(parsed, recorded) === 'reset') {
+        return 'reset'
+      }
+      return inFlight !== undefined && classifyParsed(parsed, inFlight) !== 'keep'
+        ? 'invalidate'
+        : 'keep'
+    },
+    shouldResetList: (repoKey, recorded) =>
+      recorded !== undefined && classifyRepo(recorded, repoKey) === 'reset'
+  })
+}
+
+export function diffCachedHostedQueries(args: {
+  queryClient: QueryClient
+  hostId: string
+  nextIndex: HostedRepoIndex
+  readSnapshotSource: (queryClient: QueryClient, queryHash: string) => string | undefined
+  readInFlightSource?: (queryClient: QueryClient, queryHash: string) => string | undefined
+  diffForRepoKey: (repoKey: string) => HostedSourceRepoChange
+  diffForInbox: (inboxSource: string) => HostedSourceRepoChange
+}): TargetedHostedSync {
+  const { classifyRepo, classifyTodo } = createSelectionSignatureCache(() => args.nextIndex)
+  const actionForRepo = (
+    repoKey: string,
+    recorded: string | undefined
+  ): RecordedHostedSnapshotAction => {
+    if (recorded !== undefined) {
+      return classifyRepo(recorded, repoKey)
+    }
+    const diff = args.diffForRepoKey(repoKey)
+    return !diff.reposChanged || diff.widenedFromSelection
+      ? 'keep'
+      : diff.droppedRepos
+        ? 'reset'
+        : 'invalidate'
+  }
+  const actionForTodo = (
+    inboxSource: string,
+    recorded: string | undefined
+  ): RecordedHostedSnapshotAction => {
+    if (recorded !== undefined) {
+      return classifyTodo(recorded, inboxSource)
+    }
+    const diff = args.diffForInbox(inboxSource)
+    return !diff.gitlabTodoSourceChanged
+      ? 'keep'
+      : diff.droppedGitlabTodoSource
+        ? 'reset'
+        : 'invalidate'
+  }
+  return collectHostedQuerySync({
+    ...args,
+    classifyStream: (parsed, recorded, inFlight) => {
+      const recordedAction =
+        parsed.kind === 'gitlab-todos'
+          ? actionForTodo(parsed.inboxSource, recorded)
+          : actionForRepo(parsed.repoKey, recorded)
+      const inFlightAction =
+        inFlight === undefined
+          ? 'keep'
+          : parsed.kind === 'gitlab-todos'
+            ? classifyTodo(inFlight, parsed.inboxSource)
+            : classifyRepo(inFlight, parsed.repoKey)
+      return combineHostedSyncAction(recordedAction, inFlightAction)
+    },
+    shouldResetList: (repoKey, recorded) => actionForRepo(repoKey, recorded) === 'reset'
+  })
 }

@@ -18,7 +18,7 @@ import {
   repositoryCount,
   getTaskRepoDetail
 } from '../repositories/mobile-tasks-repository-presentation'
-import { issueSourceSlug } from '../item-detail/mobile-tasks-reviewer-linear'
+import { gitHubOriginSource, issueSourceSlug } from '../item-detail/mobile-tasks-reviewer-linear'
 import {
   renderMobileTasksGitHubProjectPickerBody,
   selectMobileTasksGitHubProjectView
@@ -174,7 +174,7 @@ function IssueSourcePage({ model }: { model: ConnectionPresentationModel }) {
               {
                 value: 'origin' as const,
                 label: t('tasks.providerPickers.originSource', 'Origin · {{slug}}', {
-                  slug: issueSourceSlug(t, sources.prs)
+                  slug: issueSourceSlug(t, gitHubOriginSource(sources))
                 })
               }
             ]}

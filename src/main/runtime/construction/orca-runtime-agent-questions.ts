@@ -17,6 +17,10 @@ import { mailTakerKey, sessionMailTaker } from '../orchestration/db/messages/mai
 import { isMailboxTerminalTakingInput } from '../orchestration/mailbox/routing/mailbox-owner'
 import { publishTerminalAgentAttention } from '../client/events/terminal-agent-attention-events'
 import { isOwnerWorkPane } from '../../bots/team-share/work-person'
+import { botIdsForAgentListPanes } from '../../bots/bot-change-notices'
+import { readAgentSessionRecordStore } from '../orchestration/addressing/session-lineage/structured-session-lineage'
+import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 
 const OrcaRuntimeSidebarBase: typeof OrcaRuntimeWithAgentTransitions = ORCA_SIDEBAR_INPUTS_IS_MAIN
   ? OrcaRuntimeWithSidebarTemporal
@@ -36,6 +40,42 @@ export abstract class OrcaRuntimeWithAgentQuestions extends OrcaRuntimeSidebarBa
       isOwnerWorkPane(this, paneKey, worktreeId)
     this.terminalAgentPhonePush.isHostListPane = this.agentTransitions.isHostListPane
     publishTerminalAgentAttention(this.agentTransitions, (event) => this.emitClientEvent(event))
+  }
+
+  protected override agentListChangedBotIds(
+    paneKeys: ReadonlySet<string> | null
+  ): string[] | undefined {
+    const bots = this.bots.list()
+    if (bots.length === 0) {
+      return []
+    }
+    if (paneKeys === null) {
+      return undefined
+    }
+    let homes: Map<string, string> | null = null
+    let store: ReturnType<typeof readAgentSessionRecordStore> | undefined
+    const getStore = () => (store === undefined ? (store = readAgentSessionRecordStore()) : store)
+    return botIdsForAgentListPanes(paneKeys, {
+      hasBots: () => true,
+      botOfHomeWorkspace: (worktreeId) => {
+        homes ??= new Map(bots.map((bot) => [folderWorkspaceKey(bot.folderWorkspaceId), bot.id]))
+        return homes.get(worktreeId) ?? null
+      },
+      workspaceOfSession: (sessionId) =>
+        getStore()?.getRecord(sessionId)?.location.workspaceId ?? null,
+      hasSessionRecords: () => getStore() !== null,
+      workspaceOfPane: (paneKey) => {
+        const rowWorktreeId =
+          this.agentTransitions.latestRow(paneKey)?.worktreeId ??
+          this.getAgentStatusSnapshotForPaneFn?.(paneKey)?.[0]?.worktreeId
+        if (rowWorktreeId) {
+          return rowWorktreeId
+        }
+        const tabId = parsePaneKey(paneKey)?.tabId
+        return tabId ? (this.tabs.get(tabId)?.worktreeId ?? null) : null
+      },
+      botOfSession: (sessionId) => this.botChatTreeIndex?.botOfSession(sessionId) ?? null
+    })
   }
 
   protected startQuestionReconciler(
