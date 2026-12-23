@@ -92,6 +92,47 @@ describe('PaneStarter spent-start invariant and launch status scoping', () => {
     expect(refusing.isSpent(refusedPane)).toBe(false)
   })
 
+  it('another start forgets closed panes but never an open one still connecting, which would start twice', async () => {
+    const live = new Set<string>()
+    const closed = new Set<string>()
+    const restarted: string[] = []
+    const starter = new PaneStarter({
+      // Open panes have no bind written yet.
+      boundPtyId: ({ tabId }) => (closed.has(tabId) ? null : undefined),
+      isLive: (id) => live.has(id),
+      start: async ({ tabId }) => {
+        restarted.push(tabId)
+        return { id: `pty-again-${tabId}` }
+      }
+    })
+    const paneOf = (tabId: string) => ({
+      worktreeId: 'wt',
+      tabId,
+      leafId: crypto.randomUUID()
+    })
+    const startWindowTab = async (target: ReturnType<typeof paneOf>): Promise<void> => {
+      await starter.startWith(
+        target,
+        async () => `pty-${target.tabId}`,
+        (id) => id
+      )
+      await starter.settled(target)
+    }
+    const connecting = paneOf('connecting')
+    await startWindowTab(connecting)
+    await startWindowTab(paneOf('closed'))
+    closed.add('closed')
+    await startWindowTab(paneOf('next'))
+
+    expect([...starter['started'].values()].map(({ pty }) => pty.id)).toEqual([
+      'pty-connecting',
+      'pty-next'
+    ])
+    live.add('pty-connecting')
+    await expect(starter.ensureStarted(connecting)).resolves.toEqual({ id: 'pty-connecting' })
+    expect(restarted).toEqual([])
+  })
+
   it('keeps launchStatus while the started terminal stays bound and drops it once rebound after restart', () => {
     const notifications: string[] = []
     const launchStatuses = new PaneLaunchStatuses((key) => notifications.push(key))

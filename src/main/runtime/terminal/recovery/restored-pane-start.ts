@@ -16,6 +16,7 @@ import { SPLIT_PANE_START_TIMEOUT_MS } from '../launch/terminal-split-wait-timeo
 import { makePaneKey, parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { PaneResumeHint } from '../../../../shared/agent-session/lifecycle/resume/pane-resume-hint'
 import { NEWER_DAEMON_HOLD_ERROR } from '../../../../shared/terminal/daemon/newer-daemon-hold'
+import { recordPaneStart, type RecordedPaneStart } from './record-pane-start'
 
 export type StartedPty = Pick<CreatedTerminal, 'startupCwdFallback'> & { id: string }
 export type RestoredPane = { worktreeId: string; tabId: string; leafId: string }
@@ -113,7 +114,7 @@ type PaneStart = { result: Promise<StartedPty | null>; replaces?: string }
 export class PaneStarter {
   private readonly inFlight = new Map<string, PaneStart>()
   /** Each pane's last started terminal: its bind write can land after the start resolves. */
-  private readonly started = new Map<string, StartedPty>()
+  private readonly started = new Map<string, RecordedPaneStart>()
   /** Each pane's window-tab start, by the terminal it ran: that terminal's own end spends it. */
   private readonly windowStarts = new Map<string, string>()
   /** Terminals whose process ended on its own: no close, kill, sleep, restart or daemon replacement. */
@@ -150,7 +151,7 @@ export class PaneStarter {
       this.ports.clearStatus?.(pane)
       return Promise.resolve({ id: bound })
     }
-    const started = this.started.get(key)
+    const started = this.started.get(key)?.pty
     // Why: until the started terminal's binding is written, the stored layout still names the old one.
     if (started && this.ports.isLive(started.id)) {
       this.ports.clearStatus?.(pane)
@@ -170,7 +171,7 @@ export class PaneStarter {
       .then(() => this.ports.start(pane, restoredPaneStartPlan(pane, bound), trigger))
       .then((pty) => {
         if (pty && !this.replaced.has(pty.id)) {
-          this.started.set(key, pty)
+          recordPaneStart(this.started, this.ports, key, { pane, pty })
           if (trigger.trackAsWindowStart) {
             remember(this.windowStarts, key, pty.id)
           } else if (this.windowStarts.get(key) === NO_TERMINAL) {
@@ -234,7 +235,7 @@ export class PaneStarter {
             return null
           }
           if (!this.replaced.has(id)) {
-            this.started.set(key, { id })
+            recordPaneStart(this.started, this.ports, key, { pane, pty: { id } })
             remember(this.windowStarts, key, id)
           }
           return { id }
@@ -298,7 +299,7 @@ export class PaneStarter {
 
   /** The terminal the pane's last start bound, while it lives: its binding write may still trail. */
   liveStart(paneKey: string): string | undefined {
-    const started = this.started.get(paneKey)
+    const started = this.started.get(paneKey)?.pty
     return started && this.ports.isLive(started.id) ? started.id : undefined
   }
 
@@ -329,8 +330,8 @@ export class PaneStarter {
   /** Main is stopping this terminal to replace it: a start it made no longer answers for the pane. */
   forget(ptyId: string): void {
     remember(this.replaced, ptyId, true)
-    for (const [key, started] of this.started) {
-      if (started.id === ptyId) {
+    for (const [key, { pty }] of this.started) {
+      if (pty.id === ptyId) {
         this.started.delete(key)
       }
     }
