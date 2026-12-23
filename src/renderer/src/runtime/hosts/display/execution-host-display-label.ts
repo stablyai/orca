@@ -21,9 +21,20 @@ import { runtimeHostStatusEntry } from '@/store/slices/runtime-status/views/runt
 import { runtimeEnvironmentById } from '@/runtime/hosts/runtime-environment-catalog-index'
 import type { SharedBotHostView } from '../../../../../shared/bots/shared-bot-hosts'
 
+export const EXECUTION_HOST_LABEL_FIELDS = [
+  'settings',
+  'runtimeEnvironments',
+  'runtimeStatusByEnvironmentId',
+  'sshTargetLabels',
+  'removedSshTargetLabels',
+  'sshStateByEnvironment'
+] as const
+
+export type ExecutionHostLabelState = Pick<AppState, (typeof EXECUTION_HOST_LABEL_FIELDS)[number]>
+
 /** Prefer the user rename, then published machine/SSH label, then raw host ID. */
 export function selectExecutionHostDisplayLabel(
-  state: AppState,
+  state: ExecutionHostLabelState,
   hostId: ExecutionHostId,
   // SSH labels are published per runtime environment when the target is reached through one.
   options: {

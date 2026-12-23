@@ -10,6 +10,7 @@ type SettingsHeaderProps = {
   navigationToggle?: ReactNode
   groupTitle?: string
   title: string
+  checkoutTitle?: string
   subPageTitle?: string
   hostPicker?: ReactNode
   /** The pane scroller; the header's hairline shows only once it scrolls under the header. */
@@ -27,6 +28,7 @@ export function SettingsHeader({
   navigationToggle,
   groupTitle,
   title,
+  checkoutTitle,
   subPageTitle,
   hostPicker,
   scrollElement,
@@ -84,16 +86,22 @@ export function SettingsHeader({
             {separator}
           </span>
         ) : null}
+        {checkoutTitle ? (
+          <span className="flex min-w-0 items-center gap-2 @max-2xl/header:hidden">
+            <span className="truncate text-muted-foreground">{title}</span>
+            {separator}
+          </span>
+        ) : null}
         {subPageTitle ? (
           <>
             <BreadcrumbButton className="max-w-[50%]" onClick={onParent}>
-              {title}
+              {checkoutTitle ?? title}
             </BreadcrumbButton>
             {separator}
           </>
         ) : null}
         <span aria-current="page" className="truncate font-medium">
-          {subPageTitle ?? title}
+          {subPageTitle ?? checkoutTitle ?? title}
         </span>
       </nav>
       <div className="ml-auto flex min-w-0 items-center gap-2">{hostPicker}</div>

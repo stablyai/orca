@@ -1,14 +1,14 @@
 import { useState } from 'react'
-import { ChevronRight, Laptop, Server, Terminal } from 'lucide-react'
+import { ChevronRight, FolderGit2, Laptop, Server, Terminal } from 'lucide-react'
 import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { GitHubRepositoryIdentity } from '../../../../../shared/github/repositories/repository-identity'
+import type { Repo } from '../../../../../shared/repository/repo-types'
+import { getRepoHostIdentityForParts } from '../../../../../shared/repository/repo-host-identity'
 import type { RepoIcon } from '../../../../../shared/repository/appearance/repo-icon'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '@/store'
-import type { AppState } from '@/store/types'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
+import { useTranslate } from '@/i18n/use-translate'
+import { useSettingsCheckoutLabels } from './use-settings-checkout-labels'
 import { RepoForkIndicator } from '../../repo/repo-fork-indicator'
 import { RepoIconGlyph } from '../../repo/repo-icon'
 import { Button } from '../../ui/button'
@@ -18,11 +18,7 @@ import {
   type SettingsProject,
   type SettingsProjectHostSelection
 } from './settings-project-list'
-import {
-  getSettingsCheckoutFolderName,
-  getSettingsCheckoutHostId,
-  groupSettingsCheckoutsByHost
-} from './settings-checkout-list'
+import { getSettingsCheckoutHostId, groupSettingsCheckoutsByHost } from './settings-checkout-list'
 import {
   getSettingsProjectNavPaddingStart,
   SETTINGS_CHECKOUT_EXTRA_INDENT
@@ -38,23 +34,6 @@ export function SettingsCheckoutHostIcon({
   return <Icon className="size-4 shrink-0" aria-hidden />
 }
 
-export function selectSettingsCheckoutHostLabel(
-  state: AppState,
-  setup: ProjectHostSetup,
-  t: Translate
-): string {
-  const hostId = getSettingsCheckoutHostId(setup)
-  const label = selectExecutionHostDisplayLabel(state, hostId, {
-    sshEnvironmentId: setup.runtimeOwnerEnvironmentId,
-    t
-  })
-  return parseExecutionHostId(hostId)?.kind === 'ssh' && hostId !== setup.hostId
-    ? t('auto.components.settings.RepositoryPane.nestedHostLabel', '{{value0}} via {{value1}}', {
-        value0: label,
-        value1: selectExecutionHostDisplayLabel(state, setup.hostId, { t })
-      })
-    : label
-}
 export type SettingsProjectNavSection = {
   id: string
   title: string
@@ -65,36 +44,58 @@ export type SettingsProjectNavSection = {
   upstream?: GitHubRepositoryIdentity | null
 }
 
-function CheckoutNavRow({
-  setup,
-  sharedHost,
-  active,
+function CheckoutNavRows({
+  project,
+  checkoutRepos,
+  selected,
   paddingInlineStart,
-  className,
+  navItemClassName,
   onSelect
 }: {
-  setup: ProjectHostSetup
-  sharedHost: boolean
-  active: boolean
+  project: SettingsProject
+  checkoutRepos?: ReadonlyMap<string, Repo>
+  selected?: ProjectHostSetup
   paddingInlineStart: number
-  className: string
-  onSelect: () => void
+  navItemClassName: (active: boolean) => string
+  onSelect: (setup: ProjectHostSetup) => void
 }): React.JSX.Element {
-  const t = useTranslate()
-  const host = useAppStore((state) => selectSettingsCheckoutHostLabel(state, setup, t))
+  const labels = useSettingsCheckoutLabels(project.setups)
+  const groups = groupSettingsCheckoutsByHost(project.setups)
   return (
-    <button
-      type="button"
-      aria-current={active ? 'page' : undefined}
-      data-current={active ? 'true' : undefined}
-      onClick={onSelect}
-      style={{ paddingInlineStart }}
-      className={className}
-      title={`${host} · ${setup.path}`}
-    >
-      <SettingsCheckoutHostIcon setup={setup} />
-      <span className="truncate">{sharedHost ? getSettingsCheckoutFolderName(setup) : host}</span>
-    </button>
+    <>
+      {groups.flat().map((setup) => {
+        const active = setup === selected
+        const repo = checkoutRepos?.get(getRepoHostIdentityForParts(setup.repoId, setup.hostId))
+        const { label, host, includesHost } = labels.get(setup)!
+        return (
+          <button
+            key={getSettingsSetupCheckoutKey(setup)}
+            type="button"
+            aria-current={active ? 'page' : undefined}
+            data-current={active ? 'true' : undefined}
+            onClick={() => onSelect(setup)}
+            style={{ paddingInlineStart }}
+            className={cn(navItemClassName(active), 'mt-1 first:mt-0')}
+            title={`${host} · ${setup.path}`}
+          >
+            {repo?.repoIcon ? (
+              <RepoIconGlyph
+                repoIcon={repo.repoIcon}
+                color={repo.badgeColor}
+                className="size-4 shrink-0"
+                iconClassName="size-3.5"
+              />
+            ) : (
+              <SettingsCheckoutHostIcon setup={setup} />
+            )}
+            <span className="truncate">{label}</span>
+            {groups.length > 1 && !includesHost ? (
+              <span className="truncate text-muted-foreground">{host}</span>
+            ) : null}
+          </button>
+        )
+      })}
+    </>
   )
 }
 
@@ -104,6 +105,8 @@ export function SettingsProjectNavRow({
   suffix,
   active,
   activeCheckout,
+  checkoutRepos,
+  revealRequestTick,
   navItemClassName,
   onSelectSection
 }: {
@@ -112,13 +115,26 @@ export function SettingsProjectNavRow({
   suffix?: string
   active: boolean
   activeCheckout?: ProjectHostSetup
+  checkoutRepos?: ReadonlyMap<string, Repo>
+  revealRequestTick: number
   navItemClassName: (active: boolean) => string
   onSelectSection: (sectionId: string, checkout?: SettingsProjectHostSelection) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const project = section.project
   const expandable = project && project.setups.length > 1
-  const [open, setOpen] = useState(false)
+  const selected = active && expandable ? (activeCheckout ?? section.activeCheckout) : undefined
+  const revealKey = selected
+    ? `${revealRequestTick}:${getSettingsSetupCheckoutKey(selected)}`
+    : null
+  const [lastReveal, setLastReveal] = useState(revealKey)
+  const [open, setOpen] = useState(Boolean(selected))
+  if (lastReveal !== revealKey) {
+    setLastReveal(revealKey)
+    if (selected) {
+      setOpen(true)
+    }
+  }
   const parentActive = active && !(expandable && open)
   const rowPaddingStart = getSettingsProjectNavPaddingStart(depth)
   const checkoutPaddingStart = getSettingsProjectNavPaddingStart(
@@ -137,12 +153,16 @@ export function SettingsProjectNavRow({
           className={cn(navItemClassName(parentActive), 'min-w-0 flex-1')}
           title={suffix ? `${section.title} · ${suffix}` : section.title}
         >
-          <RepoIconGlyph
-            repoIcon={section.repoIcon}
-            color={section.badgeColor}
-            className="size-4 shrink-0 text-muted-foreground"
-            iconClassName="size-3.5"
-          />
+          {expandable ? (
+            <FolderGit2 className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+          ) : (
+            <RepoIconGlyph
+              repoIcon={section.repoIcon}
+              color={section.badgeColor}
+              className="size-4 shrink-0 text-muted-foreground"
+              iconClassName="size-3.5"
+            />
+          )}
           <span className="min-w-0 truncate">
             {section.title}
             {suffix ? <span className="text-muted-foreground"> {suffix}</span> : null}
@@ -168,7 +188,7 @@ export function SettingsProjectNavRow({
               })}
             >
               <ChevronRight
-                className={cn('transition-transform duration-150', open && 'rotate-90')}
+                className={cn('motion-safe:transition-transform duration-150', open && 'rotate-90')}
               />
             </Button>
           </CollapsibleTrigger>
@@ -176,28 +196,20 @@ export function SettingsProjectNavRow({
       </div>
       {expandable && open ? (
         <CollapsibleContent className="mt-1">
-          {groupSettingsCheckoutsByHost(project.setups).flatMap((group) =>
-            group.map((setup) => {
-              const checkoutActive = active && setup === (activeCheckout ?? section.activeCheckout)
-              return (
-                <CheckoutNavRow
-                  key={getSettingsSetupCheckoutKey(setup)}
-                  setup={setup}
-                  sharedHost={group.length > 1}
-                  active={checkoutActive}
-                  paddingInlineStart={checkoutPaddingStart}
-                  className={cn(navItemClassName(checkoutActive), 'mt-1 first:mt-0')}
-                  onSelect={() =>
-                    onSelectSection(section.id, {
-                      selectionKey: project.selectionKey,
-                      hostId: setup.hostId,
-                      setupId: setup.id
-                    })
-                  }
-                />
-              )
-            })
-          )}
+          <CheckoutNavRows
+            project={project}
+            checkoutRepos={checkoutRepos}
+            selected={selected}
+            paddingInlineStart={checkoutPaddingStart}
+            navItemClassName={navItemClassName}
+            onSelect={(setup) =>
+              onSelectSection(section.id, {
+                selectionKey: project.selectionKey,
+                hostId: setup.hostId,
+                setupId: setup.id
+              })
+            }
+          />
         </CollapsibleContent>
       ) : null}
     </Collapsible>

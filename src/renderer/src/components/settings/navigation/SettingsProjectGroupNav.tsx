@@ -12,12 +12,12 @@ import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/executi
 import { useAppStore } from '@/store'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../../ui/collapsible'
 import { getSettingsProjectNameSuffixes } from './settings-checkout-list'
-import type { SettingsProjectHostSelection } from './settings-project-list'
 import {
-  selectSettingsCheckoutHostLabel,
-  SettingsProjectNavRow,
-  type SettingsProjectNavSection
-} from './SettingsProjectNavRow'
+  getSettingsSetupCheckoutKey,
+  type SettingsProjectHostSelection
+} from './settings-project-list'
+import { selectSettingsCheckoutHostLabel } from './use-settings-checkout-labels'
+import { SettingsProjectNavRow, type SettingsProjectNavSection } from './SettingsProjectNavRow'
 import {
   buildSettingsProjectGroupAncestors,
   getSettingsProjectNavPaddingStart,
@@ -30,12 +30,15 @@ import {
 export function useSettingsProjectGroupCollapse(
   projectTree: readonly SettingsProjectTreeNode[],
   activeSectionId: string,
-  revealRequestTick = 0
+  revealRequestTick: number,
+  activeCheckout?: ProjectHostSetup
 ) {
+  const checkoutKey = activeCheckout && getSettingsSetupCheckoutKey(activeCheckout)
   const [collapsedGroupIds, setCollapsedGroupIds] = useState<ReadonlySet<string>>(() => new Set())
   const [revealedTarget, setRevealedTarget] = useState({
     sectionId: activeSectionId,
-    tick: revealRequestTick
+    tick: revealRequestTick,
+    checkoutKey
   })
   const ancestorsBySectionId = useMemo(
     () => buildSettingsProjectGroupAncestors(projectTree),
@@ -56,8 +59,12 @@ export function useSettingsProjectGroupCollapse(
     })
   }
 
-  if (activeSectionId !== revealedTarget.sectionId || revealRequestTick !== revealedTarget.tick) {
-    setRevealedTarget({ sectionId: activeSectionId, tick: revealRequestTick })
+  if (
+    activeSectionId !== revealedTarget.sectionId ||
+    revealRequestTick !== revealedTarget.tick ||
+    checkoutKey !== revealedTarget.checkoutKey
+  ) {
+    setRevealedTarget({ sectionId: activeSectionId, tick: revealRequestTick, checkoutKey })
     revealSection(activeSectionId)
   }
 
@@ -113,6 +120,7 @@ type SettingsProjectGroupNavProps = {
   onToggleGroup: (groupId: string) => void
   activeSectionId: string
   activeCheckout?: ProjectHostSetup
+  revealRequestTick: number
   projectSuffixes: ReadonlyMap<string, string>
   navItemClassName: (active: boolean) => string
   onSelectSection: (sectionId: string, checkout?: SettingsProjectHostSelection) => void
@@ -265,6 +273,8 @@ export function SettingsProjectGroupNav({
             key={node.section.project?.selectionKey ?? node.section.id}
             section={node.section}
             depth={node.depth}
+            revealRequestTick={shared.revealRequestTick}
+            checkoutRepos={node.checkoutRepos}
             suffix={shared.projectSuffixes.get(node.section.id)}
             active={shared.activeSectionId === node.section.id}
             activeCheckout={

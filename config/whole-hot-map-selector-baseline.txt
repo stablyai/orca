@@ -285,7 +285,6 @@
 3 src/renderer/src/components/settings/mcp-servers/use-mcp-host-workspaces.ts:wildcard
 2 src/renderer/src/components/settings/mobile/pairing/mobile-qr-auto-generate.ts:wildcard
 3 src/renderer/src/components/settings/navigation/SettingsProjectGroupNav.tsx:wildcard
-1 src/renderer/src/components/settings/navigation/SettingsProjectNavRow.tsx:wildcard
 3 src/renderer/src/components/settings/navigation/useSettingsNavigationMetadata.ts:wildcard
 1 src/renderer/src/components/settings/notifications/ServerNotificationsPane.tsx:wildcard
 1 src/renderer/src/components/settings/notifications/use-notification-source-options.ts:runtimeStatusByEnvironmentId

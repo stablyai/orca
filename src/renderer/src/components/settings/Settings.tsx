@@ -6,7 +6,7 @@ import { useSettingsNavigationModel } from './navigation/use-settings-navigation
 import { isHostsSubPageUnavailable } from './page/settings-project-subpage-availability'
 import { useSettingsTerminalModel } from './page/use-settings-terminal-model'
 import { useSettingsRepoScrollEffects } from './navigation/use-settings-repo-scroll-effects'
-import { buildSettingsViewModel, useSettingsNavigationActions } from './page/settings-view-model'
+import { useSettingsViewModel, useSettingsNavigationActions } from './page/settings-view-model'
 import { renderSettingsLoading, renderSettingsPage } from './page/settings-page-renderer'
 import type {
   LoadedSettingsStoreModel,
@@ -25,11 +25,12 @@ function Settings(): React.JSX.Element {
   useSettingsRepoScrollEffects(model, interactions, navigation, terminal)
   const actions = useSettingsNavigationActions(model, interactions)
 
+  const view = useSettingsViewModel(model, navigation)
+
   if (!model.settings) {
     return renderSettingsLoading(interactions, t)
   }
 
-  const view = buildSettingsViewModel(model, navigation)
   if (
     isHostsSubPageUnavailable({
       projectSubPage: model.projectSubPage,

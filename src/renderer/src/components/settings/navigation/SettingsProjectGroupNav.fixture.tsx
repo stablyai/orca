@@ -65,6 +65,7 @@ const seededRepos: Repo[] = [
     path: '/code/acme/api',
     displayName: 'api',
     badgeColor: '#3b82f6',
+    repoIcon: { type: 'letters', text: 'A1' },
     upstream: { owner: 'acme', repo: 'api' },
     projectGroupId: 'services'
   }),
@@ -72,7 +73,8 @@ const seededRepos: Repo[] = [
     id: 'api-2',
     path: '/scratch/api-review',
     displayName: 'api',
-    badgeColor: '#3b82f6',
+    badgeColor: '#14b8a6',
+    repoIcon: { type: 'letters', text: 'A2' },
     upstream: { owner: 'acme', repo: 'api' }
   }),
   repo({
@@ -204,10 +206,7 @@ const seededStore = {
 export const groupedTree = defineFixture({
   width: 280,
   store: seededStore,
-  render: () => <SeededSettingsSidebar activeSectionId="repo-api-1" />,
-  interact: async (frame) => {
-    frame.querySelector<HTMLButtonElement>('button[aria-label="Show checkouts for api"]')?.click()
-  }
+  render: () => <SeededSettingsSidebar activeSectionId="repo-api-1" />
 })
 
 export const scriptsActiveAndCollapsedGroup = defineFixture({

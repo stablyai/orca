@@ -272,6 +272,7 @@ export function renderSettingsPage(
                 navigation.navSections.find((section) => section.id === model.activeSectionId)
                   ?.title)) ?? t('settings.breadcrumb.settings', 'Settings')
           }
+          checkoutTitle={view.activeCheckoutLabel?.label}
           subPageTitle={
             model.settingsSearchQuery.trim()
               ? undefined

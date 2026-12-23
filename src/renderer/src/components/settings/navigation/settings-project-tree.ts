@@ -7,6 +7,10 @@ import {
 import { isProjectsHiddenHost } from '../../../../../shared/project/catalog/hidden-projects'
 import type { ProjectGroup } from '../../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../../shared/repository/repo-types'
+import {
+  getRepoHostIdentity,
+  getRepoHostIdentityForParts
+} from '../../../../../shared/repository/repo-host-identity'
 import type { ProjectOrderBy } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import { walkProjectGroupTree } from '../../../../../shared/sidebar-list/sections/project-group-tree'
 import type { ProjectSectionEntry } from '../../../../../shared/sidebar-list/sections/project-section-grouping'
@@ -47,6 +51,7 @@ export type SettingsProjectGroupTreeNode = {
 export type SettingsProjectRepoTreeNode = {
   kind: 'repo'
   section: SettingsProjectNavSection
+  checkoutRepos?: ReadonlyMap<string, Repo>
   depth: number
 }
 
@@ -65,7 +70,7 @@ function indexRepos(repos: readonly Repo[]) {
   const reposByHostAndId = new Map<string, Repo>()
   const reposById = new Map<string, Repo>()
   for (const repo of repos) {
-    const hostKey = `${getRepoExecutionHostId(repo)}\0${repo.id}`
+    const hostKey = getRepoHostIdentity(repo)
     if (!reposByHostAndId.has(hostKey)) {
       reposByHostAndId.set(hostKey, repo)
     }
@@ -90,7 +95,8 @@ function selectHeaderRepoFromIndex(
 
   for (const setup of project.setups) {
     const repo =
-      reposByHostAndId.get(`${setup.hostId}\0${setup.repoId}`) ?? reposById.get(setup.repoId)
+      reposByHostAndId.get(getRepoHostIdentityForParts(setup.repoId, setup.hostId)) ??
+      reposById.get(setup.repoId)
     if (!repo) {
       continue
     }
@@ -220,7 +226,12 @@ export function buildSettingsProjectTree(args: {
       },
       projects: (projectEntries, depth) => {
         for (const [, entry] of projectEntries) {
-          appendAtDepth(depth, { kind: 'repo', section: entry.section, depth })
+          appendAtDepth(depth, {
+            kind: 'repo',
+            section: entry.section,
+            checkoutRepos: reposByHostAndId,
+            depth
+          })
         }
       }
     }
