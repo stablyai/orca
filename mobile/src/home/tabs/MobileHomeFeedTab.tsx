@@ -127,9 +127,6 @@ export function MobileHomeFeedTab(
     return (
       <>
         {header}
-        <FeedSection>
-          <MobileHomeShareCard />
-        </FeedSection>
         <MobileHomeEmptyState
           contentMaxWidth={contentMaxWidth}
           isWideLayout={isWideLayout}

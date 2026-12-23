@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
-import { formatNativeChatFileReference } from '../../../src/shared/native-chat/input/composer/agent-image-paste'
+import { UploadUnconfirmedError } from '../files/explorer/mobile-file-explorer-upload'
 import { translate } from '../i18n/mobile-i18n'
 import { useMediaPicker } from '../platform/media-picking/media-picker'
 import type {
@@ -8,33 +8,53 @@ import type {
   SharedMobileContent
 } from '../platform/media-picking/media-picker-contract'
 
+// The draft on screen when the claim starts; it stays the destination if the user switches chats.
+export type IncomingShareDraft = {
+  readonly isOpen: () => boolean
+  // False once the draft's chat was closed.
+  readonly append: (text: string) => boolean
+}
+
 export type IncomingShareClaimTarget = {
   // A chat composer for the open tab is on screen.
   readonly composerVisible: boolean
   // Uploads can start now, so attachments are not dropped while the session connects.
   readonly canAttach: boolean
   readonly acceptsImages: boolean
-  readonly appendText: (text: string) => boolean
+  readonly openDraft: () => IncomingShareDraft
   readonly attachImages: (picked: AsyncIterable<PickedMobileImage>) => Promise<void>
   // Writes a document into the workspace and resolves its workspace-relative path.
   readonly saveDocument: (file: PickedMobileFile) => Promise<string>
+  // The `@` mention of a workspace path, as the chat's agent resolves it.
+  readonly fileReference: (relativePath: string) => string
   readonly showToast: (message: string) => void
 }
 
 // Documents live in the project, so the agent and later sessions find them by a stable path.
 async function saveSharedDocuments(
   files: AsyncIterable<PickedMobileFile>,
-  target: IncomingShareClaimTarget
+  target: IncomingShareClaimTarget,
+  draft: IncomingShareDraft
 ): Promise<void> {
   try {
     for await (const file of files) {
       try {
-        target.appendText(formatNativeChatFileReference(await target.saveDocument(file)))
-      } catch {
+        const path = await target.saveDocument(file)
+        if (!draft.append(target.fileReference(path))) {
+          target.showToast(
+            translate('share.claim.savedWithoutChat', 'Chat closed. Saved as {{path}}', { path })
+          )
+        }
+      } catch (error) {
         target.showToast(
-          translate('share.claim.saveFailed', "Couldn't save {{name}} to the workspace", {
-            name: file.name
-          })
+          error instanceof UploadUnconfirmedError
+            ? translate(
+                'files.fileExplorerUpload.unconfirmed',
+                "Couldn't confirm the upload. Check the folder."
+              )
+            : translate('share.claim.saveFailed', "Couldn't save {{name}} to the workspace", {
+                name: file.name
+              })
         )
       }
     }
@@ -44,21 +64,29 @@ async function saveSharedDocuments(
 }
 
 // Shared content lands as an ordinary unsent draft through the composer's own text and upload paths.
-function applyIncomingShare(share: SharedMobileContent, target: IncomingShareClaimTarget): void {
+async function applyIncomingShare(
+  share: SharedMobileContent,
+  target: IncomingShareClaimTarget,
+  draft: IncomingShareDraft
+): Promise<void> {
+  if (!draft.isOpen()) {
+    target.showToast(
+      translate('share.claim.chatClosed', 'The chat closed before the share was added')
+    )
+    return
+  }
   if (share.text.length > 0) {
-    target.appendText(share.text)
-  }
-  if (share.images) {
-    void target.attachImages(share.images)
-  }
-  if (share.files) {
-    void saveSharedDocuments(share.files, target)
+    draft.append(share.text)
   }
   if (share.skipped > 0) {
     target.showToast(
       translate('share.claim.unsupportedFiles', "This session can't take some of the shared files")
     )
   }
+  await Promise.allSettled([
+    share.images ? target.attachImages(share.images) : null,
+    share.files ? saveSharedDocuments(share.files, target, draft) : null
+  ])
 }
 
 // A chat composer that opens ready takes the pending share once. One already open when a share
@@ -74,14 +102,16 @@ export function useMobileIncomingShareClaim(target: IncomingShareClaimTarget): v
     if (!ready) {
       return
     }
-    void takeShare({ images: targetRef.current.acceptsImages, files: true })
-      .then((share) => {
+    const claimed = targetRef.current
+    const draft = claimed.openDraft()
+    void takeShare({ images: claimed.acceptsImages, files: true })
+      .then(async (share) => {
         if (share) {
-          applyIncomingShare(share, targetRef.current)
+          await applyIncomingShare(share, claimed, draft).finally(share.release)
         }
       })
       .catch(() => {
-        targetRef.current.showToast(translate('chat.useImageUpload.attachFailed', 'Attach failed'))
+        claimed.showToast(translate('chat.useImageUpload.attachFailed', 'Attach failed'))
       })
   }, [ready, takeShare])
 }

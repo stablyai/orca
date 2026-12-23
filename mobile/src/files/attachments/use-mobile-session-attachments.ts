@@ -19,15 +19,18 @@ import {
 import { useMobileAttachmentInputLeaseGate } from './use-mobile-attachment-input-lease-gate'
 import { useMobileTerminalPaste } from '../../terminal/session/input-controls/use-mobile-terminal-paste'
 import { useMobileIncomingShareClaim } from '../../share/use-mobile-incoming-share-claim'
+import { SHARED_DOCUMENTS_DIRECTORY } from '../../share/incoming-share'
+import { mobileNativeChatDraftDestination } from '../../session/native-chat/composer/drafts/mobile-native-chat-draft-inputs'
+import { useMobileNativeChatPathBase } from '../../session/native-chat/links/use-mobile-native-chat-files'
+import { formatNativeChatFileReference } from '../../../../src/shared/native-chat/input/composer/agent-image-paste'
+import { chatFolderFileReference } from '../../../../src/shared/native-chat/input/composer/native-chat-mention-folder'
 import { saveMobileWorkspaceFile } from '../mobile-workspace-file-save'
 import type { MobileSessionAccessorySelectionModel } from '../../terminal/session/accessory-keys/use-mobile-session-accessory-selection'
-
-// Shared documents land here in the workspace, so the agent reads them by a project path.
-const SHARED_DOCUMENTS_DIRECTORY = 'docs'
 
 export function useMobileSessionAttachments(scope: MobileSessionAccessorySelectionModel) {
   const {
     worktreeId,
+    worktreePath,
     client,
     connState,
     hostCapabilities,
@@ -152,16 +155,23 @@ export function useMobileSessionAttachments(scope: MobileSessionAccessorySelecti
     onUploadStart: triggerSelection,
     onError: triggerError
   })
+  const { chatDraftKey, appendChatComposerText } = nativeChatController
+  const chatPathBase = useMobileNativeChatPathBase(nativeChatController, worktreePath)
   useMobileIncomingShareClaim({
-    composerVisible:
-      nativeChatController.showNativeChat && nativeChatController.chatDraftKey !== null,
+    composerVisible: nativeChatController.showNativeChat && chatDraftKey !== null,
     // Structured image support is known only once the host's capabilities load.
     canAttach:
       client !== null &&
       connState === 'connected' &&
       (structuredNativeChat ? agentSessionHostSupport != null : activeHandle !== null),
     acceptsImages: nativeChatController.nativeChatAcceptsImages,
-    appendText: nativeChatController.appendChatComposerText,
+    openDraft: () => {
+      const draft = chatDraftKey ? mobileNativeChatDraftDestination(chatDraftKey) : null
+      return {
+        isOpen: () => draft?.active === true,
+        append: (text) => draft !== null && appendChatComposerText(text, draft)
+      }
+    },
     attachImages: (picked) => nativeChatImages.attachImage('files', picked),
     saveDocument: (file) => {
       if (!client) {
@@ -174,6 +184,10 @@ export function useMobileSessionAttachments(scope: MobileSessionAccessorySelecti
         file
       )
     },
+    fileReference: (path) =>
+      (worktreePath && chatPathBase
+        ? chatFolderFileReference(path, worktreePath, chatPathBase)
+        : undefined) ?? formatNativeChatFileReference(path),
     showToast
   })
   const nativeChatStructuredComposer = useMobileNativeChatStructuredComposer({

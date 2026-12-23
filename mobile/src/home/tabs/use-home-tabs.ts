@@ -24,12 +24,12 @@ export function useHomeTabs() {
   useEffect(() => recordHomeTab(tab), [tab])
 
   // Feed holds the share card, so a share that lands on another tab still says why Home opened.
-  const sharePending = usePendingIncomingShare() !== null
+  const pendingShare = usePendingIncomingShare()
   useEffect(() => {
-    if (sharePending) {
+    if (pendingShare) {
       selectTab('feed')
     }
-  }, [selectTab, sharePending])
+  }, [selectTab, pendingShare])
 
   return { tab, visitedTabs, selectTab }
 }

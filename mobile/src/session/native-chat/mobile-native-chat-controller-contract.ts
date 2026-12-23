@@ -6,6 +6,7 @@ import type { AgentSessionRewindSurface } from '../../../../src/shared/agent-ses
 import type { MobileNativeChatRewindUnavailable } from './transcript/message-actions/mobile-native-chat-rewind-context'
 import type { NativeChatSendFollowUp } from '../../../../src/shared/native-chat/input/composer/native-chat-follow-up-behavior'
 import type { StructuredMobileSendAttachment } from './composer/delivery/use-mobile-structured-send-with-outcome'
+import type { MobileNativeChatDraftDestination } from './composer/drafts/mobile-native-chat-draft-destination'
 import type { MobileSessionView } from '../../storage/session-view-preferences'
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react'
 import type {
@@ -60,7 +61,8 @@ export type MobileNativeChatController = {
   chatDraftKey: string | null
   setChatComposerText: Dispatch<SetStateAction<string>>
   // Adds a line below any draft; false when no chat draft is active.
-  appendChatComposerText: (text: string) => boolean
+  /** Appends to the open chat's draft, or to `to` when an earlier one was captured; false once closed. */
+  appendChatComposerText: (text: string, to?: MobileNativeChatDraftDestination) => boolean
   getChatComposerEditGeneration: () => number
   chatPending: MobileNativeChatPendingMessage[]
   chatImagePreviewsByMessageId: Record<string, string[]>

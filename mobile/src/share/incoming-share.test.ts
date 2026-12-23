@@ -7,14 +7,38 @@ type NativeIntent = {
   resolve: () => Promise<IncomingSharePayload[]>
 }
 const native = vi.hoisted(() => {
-  const state: { intent: NativeIntent | null } = { intent: null }
+  const state: { intent: NativeIntent | null; files: Set<string> } = {
+    intent: null,
+    files: new Set()
+  }
   return state
 })
 vi.mock('expo-sharing', () => ({
   getSharedPayloads: () => native.intent?.raw ?? [],
   getResolvedSharedPayloadsAsync: () => native.intent?.resolve() ?? Promise.resolve([]),
+  // As in 58.0.24, clearing also deletes the copies the resolve step made.
   clearSharedPayloads: () => {
     native.intent = null
+    for (const uri of native.files) {
+      if (uri.includes('/cache/expo-sharing/')) {
+        native.files.delete(uri)
+      }
+    }
+  }
+}))
+vi.mock('expo-file-system', () => ({
+  Paths: { cache: 'file:///data/user/0/com.stably.orca.mobile/cache' },
+  File: class {
+    readonly uri: string
+    constructor(...parts: string[]) {
+      this.uri = parts.join('/')
+    }
+    moveSync(to: { uri: string }) {
+      if (!native.files.delete(this.uri)) {
+        throw new Error('no such file')
+      }
+      native.files.add(to.uri)
+    }
   }
 }))
 vi.mock('react-native', () => ({ Platform: { OS: 'android' } }))
@@ -36,7 +60,7 @@ const galleryPhoto: IncomingSharePayload = {
 }
 const galleryPhotoCopy: IncomingSharePayload = {
   ...galleryPhoto,
-  contentUri: 'file:/data/user/0/com.stably.orca.mobile/cache/PXL_0042.jpg',
+  contentUri: 'file:/data/user/0/com.stably.orca.mobile/cache/expo-sharing/1/PXL_0042.jpg',
   contentSize: 2048,
   contentMimeType: 'image/jpeg',
   originalName: 'PXL_0042.jpg'
@@ -44,6 +68,7 @@ const galleryPhotoCopy: IncomingSharePayload = {
 
 afterEach(() => {
   native.intent = null
+  native.files.clear()
   takeIncomingShare()
 })
 
@@ -65,7 +90,7 @@ describe('normalizeIncomingShare', () => {
       text: '',
       files: [
         {
-          uri: 'file:///data/user/0/com.stably.orca.mobile/cache/PXL_0042.jpg',
+          uri: 'file:///data/user/0/com.stably.orca.mobile/cache/expo-sharing/1/PXL_0042.jpg',
           mimeType: 'image/jpeg',
           name: 'PXL_0042.jpg',
           size: 2048
@@ -112,13 +137,14 @@ describe('incoming share intake', () => {
     expect(takeIncomingShare()).toBeNull()
   })
 
-  it('keeps the app-cache copy of a shared file, not the sender URI', async () => {
+  it('offers a copy of the shared file that outlives clearing the share', async () => {
+    native.files.add('file:///data/user/0/com.stably.orca.mobile/cache/expo-sharing/1/PXL_0042.jpg')
     native.intent = { raw: [galleryPhoto], resolve: async () => [galleryPhotoCopy] }
 
     expect(await receiveIncomingShare()).toBe(true)
-    expect(takeIncomingShare()?.files.map((file) => file.uri)).toEqual([
-      'file:///data/user/0/com.stably.orca.mobile/cache/PXL_0042.jpg'
-    ])
+    const [file] = takeIncomingShare()?.files ?? []
+    expect(file?.name).toBe('PXL_0042.jpg')
+    expect([...native.files]).toEqual([file?.uri])
     expect(native.intent).toBeNull()
   })
 

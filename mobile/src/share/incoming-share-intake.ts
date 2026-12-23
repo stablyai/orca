@@ -1,3 +1,4 @@
+import { File as FsFile, Paths } from 'expo-file-system'
 import { Platform } from 'react-native'
 import {
   clearSharedPayloads,
@@ -8,6 +9,7 @@ import {
   incomingShareNeedsFileCopies,
   normalizeIncomingShare,
   offerIncomingShare,
+  type IncomingShareFile,
   type IncomingSharePayload
 } from './incoming-share'
 
@@ -24,6 +26,22 @@ function sameShare(
   )
 }
 
+// clearSharedPayloads() also deletes expo-sharing's copies, so move each one out of its folder first.
+// ponytail: a cancelled share's copies stay in the cache for the OS to reclaim.
+function keepSharedCopy(file: IncomingShareFile): IncomingShareFile {
+  const kept = new FsFile(
+    Paths.cache,
+    `orca-share-${Date.now()}-${Math.random().toString(36).slice(2)}`
+  )
+  try {
+    new FsFile(file.uri).moveSync(kept)
+    return { ...file, uri: kept.uri }
+  } catch {
+    // The sender never let the copy be made; staging skips a missing file and says so.
+    return file
+  }
+}
+
 async function readNativeShare(): Promise<boolean> {
   for (;;) {
     const raw: readonly IncomingSharePayload[] = getSharedPayloads()
@@ -38,9 +56,12 @@ async function readNativeShare(): Promise<boolean> {
     if (!sameShare(getSharedPayloads(), raw) || !sameShare(payloads, raw)) {
       continue
     }
+    const read = normalizeIncomingShare(payloads)
+    // Raw payloads name the sender's own files, which are not ours to move.
+    const share =
+      read && payloads !== raw ? { ...read, files: read.files.map(keepSharedCopy) } : read
     // expo-sharing keeps the intent until cleared; clearing makes every share read once.
     clearSharedPayloads()
-    const share = normalizeIncomingShare(payloads)
     if (!share) {
       return false
     }

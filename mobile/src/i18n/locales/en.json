@@ -10559,7 +10559,9 @@
   "share": {
     "claim": {
       "unsupportedFiles": "This session can't take some of the shared files",
-      "saveFailed": "Couldn't save {{name}} to the workspace"
+      "saveFailed": "Couldn't save {{name}} to the workspace",
+      "savedWithoutChat": "Chat closed. Saved as {{path}}",
+      "chatClosed": "The chat closed before the share was added"
     }
   }
 }

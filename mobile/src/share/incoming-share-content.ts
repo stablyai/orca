@@ -45,6 +45,7 @@ export async function takeIncomingShareContent(accepts: {
     text: share.text,
     images: images.length > 0 ? readSharedImages(images) : null,
     files: files.length > 0 ? readSharedFiles(files) : null,
-    skipped: share.files.length - images.length - files.length
+    skipped: share.files.length - images.length - files.length,
+    release: async () => {}
   }
 }

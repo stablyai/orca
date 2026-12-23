@@ -2,7 +2,8 @@ import { useContext, useEffect, useLayoutEffect, useMemo, useState } from 'react
 import * as z from 'zod'
 import {
   normalizeRuntimePathForComparison,
-  relativePathInsideRoot
+  relativePathInsideRoot,
+  resolveRuntimePath
 } from '../../../../../src/shared/file-access/cross-platform-path'
 import { isWslUncPath } from '../../../../../src/shared/file-access/wsl-paths'
 import { parseRoutableExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
@@ -301,5 +302,16 @@ export function useMobileNativeChatMarkdownLinks({
   }, [client, asksGithub, worktreeId, worktreeHostId])
 
   const openItem = useContext(BotItemNumberOpenContext)
-  return useMemo(() => ({ fileLinks, githubRepo, openItem }), [fileLinks, githubRepo, openItem])
+  return useMemo(
+    () => ({
+      fileLinks,
+      githubRepo,
+      openItem,
+      workspaceRelativePath: (path) =>
+        worktreePath
+          ? relativePathInsideRoot(worktreePath, resolveRuntimePath(pathBase ?? worktreePath, path))
+          : path
+    }),
+    [fileLinks, githubRepo, openItem, pathBase, worktreePath]
+  )
 }

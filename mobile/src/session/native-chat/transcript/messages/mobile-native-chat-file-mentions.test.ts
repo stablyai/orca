@@ -10,11 +10,21 @@ describe('splitUserFileMentions', () => {
       'Read this and tell me whether we should cite it',
       formatNativeChatFileReference('docs/paper.pdf'),
       formatNativeChatFileReference('docs/my notes (2).md'),
-      formatNativeChatFileReference('docs/config.properties')
+      formatNativeChatFileReference('docs/config.properties'),
+      formatNativeChatFileReference('docs/John\'s "best".pdf'),
+      formatNativeChatFileReference("docs/John's.pdf"),
+      formatNativeChatFileReference('../docs/README')
     ].join('\n')
 
     expect(splitUserFileMentions([text(shared)])).toEqual({
-      paths: ['docs/paper.pdf', 'docs/my notes (2).md', 'docs/config.properties'],
+      paths: [
+        'docs/paper.pdf',
+        'docs/my notes (2).md',
+        'docs/config.properties',
+        'docs/John\'s "best".pdf',
+        "docs/John's.pdf",
+        '../docs/README'
+      ],
       blocks: [text('Read this and tell me whether we should cite it')]
     })
   })
@@ -27,7 +37,17 @@ describe('splitUserFileMentions', () => {
   })
 
   it('leaves mentions inside a sentence and non-file mentions as text', () => {
-    const blocks = [text('see @docs/paper.pdf first'), text('@someone'), text('@docs/')]
+    const blocks = [
+      text('see @docs/paper.pdf first'),
+      text('@someone'),
+      text('@org/repo'),
+      text('@docs/')
+    ]
+    expect(splitUserFileMentions(blocks)).toEqual({ paths: [], blocks })
+  })
+
+  it('leaves mention lines inside code as written', () => {
+    const blocks = [text('```\n@docs/paper.pdf\n```'), text('like so:\n\n    @docs/paper.pdf')]
     expect(splitUserFileMentions(blocks)).toEqual({ paths: [], blocks })
   })
 })

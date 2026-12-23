@@ -53,6 +53,7 @@ const paper = {
 }
 
 type Session = {
+  chat?: string
   composerVisible?: boolean
   canAttach?: boolean
   acceptsImages?: boolean
@@ -68,7 +69,9 @@ async function collect<T>(items: AsyncIterable<T>): Promise<T[]> {
 
 describe('useMobileIncomingShareClaim', () => {
   let renderer: ReactTestRenderer | null = null
-  let draft = ''
+  let drafts: Record<string, string> = {}
+  const openChats = new Set(['a', 'b'])
+  let saving: Promise<void> = Promise.resolve()
   const attachedImages: Promise<PickedMobileImage[]>[] = []
   const savedFiles: PickedMobileFile[] = []
   const toasts: string[] = []
@@ -76,7 +79,10 @@ describe('useMobileIncomingShareClaim', () => {
   afterEach(() => {
     act(() => renderer?.unmount())
     renderer = null
-    draft = ''
+    drafts = {}
+    openChats.clear()
+    openChats.add('a').add('b')
+    saving = Promise.resolve()
     takeIncomingShare()
     cacheFiles.clear()
     attachedImages.length = 0
@@ -85,6 +91,7 @@ describe('useMobileIncomingShareClaim', () => {
   })
 
   function ChatSession({
+    chat = 'a',
     composerVisible = true,
     canAttach = true,
     acceptsImages = true
@@ -93,17 +100,25 @@ describe('useMobileIncomingShareClaim', () => {
       composerVisible,
       canAttach,
       acceptsImages,
-      appendText: (text) => {
-        draft = draft ? `${draft}\n${text}` : text
-        return true
-      },
+      openDraft: () => ({
+        isOpen: () => openChats.has(chat),
+        append: (text) => {
+          if (!openChats.has(chat)) {
+            return false
+          }
+          drafts[chat] = drafts[chat] ? `${drafts[chat]}\n${text}` : text
+          return true
+        }
+      }),
       attachImages: async (picked) => {
         attachedImages.push(collect(picked))
       },
       saveDocument: async (file) => {
         savedFiles.push(file)
+        await saving
         return `docs/${file.name}`
       },
+      fileReference: (path) => `@${path}`,
       showToast: (message) => toasts.push(message)
     })
     return null
@@ -127,27 +142,27 @@ describe('useMobileIncomingShareClaim', () => {
 
   it('adds a shared URL below the existing draft exactly once across remounts', async () => {
     await render()
-    draft = 'Check this'
+    drafts.a = 'Check this'
     leave()
     offerIncomingShare({ text: 'https://example.com', files: [] })
     await render()
-    expect(draft).toBe('Check this\nhttps://example.com')
+    expect(drafts.a).toBe('Check this\nhttps://example.com')
 
     leave()
     await render()
     await render()
-    expect(draft).toBe('Check this\nhttps://example.com')
+    expect(drafts.a).toBe('Check this\nhttps://example.com')
   })
 
   it('leaves a share that arrives in an open chat for the destination picker', async () => {
     await render()
     await act(async () => offerIncomingShare({ text: 'https://example.com', files: [] }))
-    expect(draft).toBe('')
+    expect(drafts).toEqual({})
 
     // Home opens; the chat the user then picks takes it.
     leave()
     await render()
-    expect(draft).toBe('https://example.com')
+    expect(drafts.a).toBe('https://example.com')
   })
 
   it('waits until the chat is on screen and can upload, then takes text and photo together', async () => {
@@ -155,11 +170,11 @@ describe('useMobileIncomingShareClaim', () => {
     offerIncomingShare({ text: 'look', files: [photo] })
     await render({ composerVisible: false })
     await render({ canAttach: false })
-    expect(draft).toBe('')
+    expect(drafts).toEqual({})
     expect(attachedImages).toHaveLength(0)
 
     await render()
-    expect(draft).toBe('look')
+    expect(drafts.a).toBe('look')
     expect(await Promise.all(attachedImages)).toEqual([[{ base64: 'AQID', uri: photo.uri }]])
   })
 
@@ -171,7 +186,31 @@ describe('useMobileIncomingShareClaim', () => {
     expect(savedFiles).toEqual([
       { name: 'paper.pdf', mime: 'application/pdf', byteLength: 4, base64: 'JVBERg==' }
     ])
-    expect(draft).toBe('cite?\n@docs/paper.pdf')
+    expect(drafts.a).toBe('cite?\n@docs/paper.pdf')
+  })
+
+  it('delivers to the chat that claimed the share, and to none once that chat is closed', async () => {
+    cacheFiles.set(paper.uri, new Uint8Array([37, 80, 68, 70]))
+    for (const closes of [false, true]) {
+      let finish = () => {}
+      saving = new Promise((resolve) => {
+        finish = resolve
+      })
+      offerIncomingShare({ text: '', files: [paper] })
+      // Synchronous, so the user is on chat b before a's take resolves.
+      act(() => {
+        renderer = create(createElement(ChatSession, { chat: 'a' }))
+      })
+      act(() => renderer?.update(createElement(ChatSession, { chat: 'b' })))
+      await render({ chat: 'b' })
+      if (closes) {
+        openChats.delete('a')
+      }
+      await act(async () => finish())
+      expect(drafts).toEqual({ a: '@docs/paper.pdf' })
+      expect(toasts).toHaveLength(closes ? 1 : 0)
+      leave()
+    }
   })
 
   it('says so when the session cannot take a shared photo, keeping the rest', async () => {
@@ -179,7 +218,7 @@ describe('useMobileIncomingShareClaim', () => {
     offerIncomingShare({ text: 'look', files: [photo] })
     await render({ acceptsImages: false })
 
-    expect(draft).toBe('look')
+    expect(drafts.a).toBe('look')
     expect(attachedImages).toHaveLength(0)
     expect(toasts).toHaveLength(1)
   })

@@ -11,6 +11,8 @@ export type MobileMarkdownLinks = {
   githubRepo: GitHubRepoReference | null
   /** Opens an agent's `item:<n>` link; null where no item can open, so the link stays words. */
   openItem: ((number: number) => void) | null
+  /** A path in the chat's text as its workspace names it; null outside the workspace. */
+  workspaceRelativePath?: (path: string) => string | null
 }
 
 export const MobileMarkdownLinksContext = createContext<MobileMarkdownLinks | null>(null)

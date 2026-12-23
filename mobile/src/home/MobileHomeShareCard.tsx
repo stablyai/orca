@@ -15,7 +15,10 @@ export function MobileHomeShareCard() {
   if (!share) {
     return null
   }
-  const preview = [share.text.split('\n', 1)[0], ...share.files.map((file) => file.name)]
+  const preview = [
+    share.text.trimStart().split('\n', 1)[0],
+    ...share.files.map((file) => file.name)
+  ]
     .filter(Boolean)
     .join(', ')
   return (

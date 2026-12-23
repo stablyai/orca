@@ -208,12 +208,13 @@ describe('taking a share', () => {
 
   function shareServer(
     share: { text: string; files: SharedFile[] },
-    sizeOf: (uri: string) => number
+    sizeOf: (uri: string) => number,
+    registry = new MediaHandleRegistry({ now: () => 1_000, discard: () => {} }),
+    discard: (uri: string) => void = () => {}
   ) {
-    const discard = () => {}
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     return createNativeMediaVerbServer({
-      registry: new MediaHandleRegistry({ now: () => 1_000, discard }),
+      registry,
       launchLibrary: async () => ({ canceled: true }),
       launchFiles: async () => ({ canceled: true }),
       readClipboardImage: async () => null,
@@ -262,5 +263,36 @@ describe('taking a share', () => {
     const { share } = shareTakeResultSchema.parse(await server('native.share.take', {}))
     expect(share?.items).toHaveLength(BRIDGE_MEDIA_MAX_LIVE_HANDLES)
     expect(share?.skipped).toBe(2)
+  })
+
+  // Staging awaits, so the page can end or pick other files before the share's handles are made.
+  it('keeps the text when another pick takes the handles, and leaves nothing behind once the page ends', async () => {
+    const files = [{ uri: 'file:///a.jpg', mimeType: 'image/jpeg', name: 'a.jpg' }]
+    for (const pageEnds of [false, true]) {
+      const discarded: string[] = []
+      const registry = new MediaHandleRegistry({ now: () => 1_000, discard: () => {} })
+      const server = shareServer(
+        { text: 'look', files },
+        () => 3,
+        registry,
+        (uri) => discarded.push(uri)
+      )
+      const taking = server('native.share.take', {})
+      if (pageEnds) {
+        registry.releaseAll()
+      } else {
+        registry.mint(
+          Array.from({ length: BRIDGE_MEDIA_MAX_LIVE_HANDLES }, (_, index) => ({
+            uri: `file:///other-${index}`,
+            mime: 'image/png',
+            byteLength: 1
+          }))
+        )
+      }
+      const { share } = shareTakeResultSchema.parse(await taking)
+      expect(share).toEqual(pageEnds ? null : { text: 'look', items: [], skipped: 1 })
+      expect(discarded).toEqual(['file:///a.jpg'])
+      expect(registry.liveCount()).toBe(pageEnds ? 0 : BRIDGE_MEDIA_MAX_LIVE_HANDLES)
+    }
   })
 })

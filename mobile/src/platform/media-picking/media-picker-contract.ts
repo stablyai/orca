@@ -82,6 +82,8 @@ export type SharedMobileContent = {
   readonly files: AsyncIterable<PickedMobileFile> | null
   // Shared files the composer cannot take, already discarded.
   readonly skipped: number
+  // Frees whatever was never read; an iterator nobody started cannot clean up after itself.
+  readonly release: () => Promise<void>
 }
 
 // A hook supplies the page’s bridge context. Cancellation returns null/empty; refusal rejects so callers can show failure.

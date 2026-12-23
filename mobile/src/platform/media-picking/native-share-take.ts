@@ -7,7 +7,7 @@ import type { StagedMedia } from '../../mobile-web-shell/native-capabilities/med
 import type { NativeMediaDeps } from './native-media'
 import type { PickedAsset } from './native-picked-asset'
 
-type ShareDeps = Pick<NativeMediaDeps, 'registry' | 'openFile' | 'takeShare'>
+type ShareDeps = Pick<NativeMediaDeps, 'registry' | 'openFile' | 'takeShare' | 'discard'>
 type StageOne = (file: PickedAsset) => Promise<StagedMedia[]>
 
 // Stage each file alone until the free handles are used: one the page cannot hold drops that file,
@@ -46,7 +46,22 @@ export async function takeNativeShare(
   if (share === null) {
     return { share: null }
   }
-  const items = deps.registry.mint(await stageShared(deps, stageOne, share.files))
+  const { generation } = deps.registry
+  const staged = await stageShared(deps, stageOne, share.files)
+  // The page can end, or another pick can take handles, while files are staged.
+  const current = deps.registry.generation === generation
+  const room = current ? deps.registry.remainingCapacity() : 0
+  for (const extra of staged.slice(room)) {
+    try {
+      deps.discard(extra.uri)
+    } catch (error) {
+      console.warn('[web-shell-bridge] a shared file could not be deleted', error)
+    }
+  }
+  if (!current) {
+    return { share: null }
+  }
+  const items = deps.registry.mint(staged.slice(0, room))
   return {
     share: {
       text: share.text.slice(0, BRIDGE_SHARE_TEXT_MAX_CHARS),

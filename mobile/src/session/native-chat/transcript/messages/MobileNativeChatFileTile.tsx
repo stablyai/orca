@@ -3,6 +3,7 @@ import { useContext, useEffect, useState } from 'react'
 import { Image, Pressable, Text } from 'react-native'
 import { getRuntimePathBasename } from '../../../../../../src/shared/file-access/cross-platform-path'
 import type { NativeChatBlock } from '../../../../../../src/shared/native-chat/native-chat-types'
+import { MobileMarkdownLinksContext } from '../../../../components/markdown/links/mobile-markdown-links-context'
 import { usePdfThumbnailer } from '../../../../platform/document-viewing/pdf-thumbnail'
 import { pressedStyle } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
@@ -28,13 +29,15 @@ function MobileNativeChatFileTile({
   const worktreeId = useContext(MobileNativeChatRowOverlaysContext).imageSource?.worktreeId
   const thumbnailer = usePdfThumbnailer()
   const [page, setPage] = useState<{ path: string; uri: string } | null>(null)
-  const isPdf = /\.pdf$/i.test(path)
+  // The thumbnailer reads from the workspace; the mention is relative to the folder the chat runs in.
+  const links = useContext(MobileMarkdownLinksContext)
+  const pdfPath = /\.pdf$/i.test(path) ? (links?.workspaceRelativePath?.(path) ?? null) : null
   useEffect(() => {
-    if (!isPdf || !thumbnailer || !worktreeId) {
+    if (!pdfPath || !thumbnailer || !worktreeId) {
       return
     }
     let live = true
-    void thumbnailer(worktreeId, path).then((uri) => {
+    void thumbnailer(worktreeId, pdfPath).then((uri) => {
       if (live && uri) {
         setPage({ path, uri })
       }
@@ -42,7 +45,7 @@ function MobileNativeChatFileTile({
     return () => {
       live = false
     }
-  }, [isPdf, path, thumbnailer, worktreeId])
+  }, [path, pdfPath, thumbnailer, worktreeId])
   const name = getRuntimePathBasename(path)
   return (
     <Pressable
@@ -64,7 +67,7 @@ function MobileNativeChatFileTile({
   )
 }
 
-// One tile per file the user's message mentions on a line of its own.
+// One tile per file the user's message mentions on a line of its own, however often it does.
 export function MobileNativeChatFileTiles({
   blocks,
   onLongPress
@@ -72,7 +75,7 @@ export function MobileNativeChatFileTiles({
   blocks: readonly NativeChatBlock[]
   onLongPress?: () => void
 }): React.JSX.Element[] {
-  return splitUserFileMentions(blocks).paths.map((path) => (
+  return [...new Set(splitUserFileMentions(blocks).paths)].map((path) => (
     <MobileNativeChatFileTile key={path} path={path} onLongPress={onLongPress} />
   ))
 }

@@ -8,6 +8,22 @@ import type { MobileNativeChatImageSource } from '../visual/mobile-native-chat-i
 import { useCachedKnownWorkspaceRoots } from '../../tabs/use-cached-host-worktrees'
 import { useMobileNativeChatMarkdownLinks } from './use-mobile-native-chat-markdown-links'
 
+/** The workspace sub-folder a chat runs in, which its relative paths resolve from; null for the workspace itself. */
+export function useMobileNativeChatPathBase(
+  controller: Pick<MobileNativeChatController, 'nativeChatItemSource'>,
+  worktreePath: string | null
+): string | null {
+  // Set only for a structured chat on a host with item detail; hosts that pin sub-folders also have
+  // the status feed, and an older host's refusal leaves the workspace as the base.
+  const source = controller.nativeChatItemSource
+  const launchDirectory = useMobileStructuredSessionLaunchDirectory({
+    client: source?.client ?? null,
+    sessionId: source?.sessionId ?? null,
+    enabled: source !== null
+  })
+  return worktreePath ? nativeChatPathBase(worktreePath, launchDirectory) : null
+}
+
 /** A chat's file wiring: `@` picks, transcript links and taps, all read from the folder the host
  *  runs it in. Files stay addressed from the workspace, as desktop's path base does. */
 export function useMobileNativeChatFiles({
@@ -29,15 +45,7 @@ export function useMobileNativeChatFiles({
   connState: ConnectionState
   onOpenFile: (pathText: string, cwd?: string) => void
 }) {
-  // Set only for a structured chat on a host with item detail; hosts that pin sub-folders also have
-  // the status feed, and an older host's refusal leaves the workspace as the base.
-  const source = controller.nativeChatItemSource
-  const launchDirectory = useMobileStructuredSessionLaunchDirectory({
-    client: source?.client ?? null,
-    sessionId: source?.sessionId ?? null,
-    enabled: source !== null
-  })
-  const pathBase = worktreePath ? nativeChatPathBase(worktreePath, launchDirectory) : null
+  const pathBase = useMobileNativeChatPathBase(controller, worktreePath)
   const { nativeChatFilePaths: filePaths, loadNativeChatFiles: onNeedFiles } = controller
   const mentionFiles = useMemo(
     () => ({

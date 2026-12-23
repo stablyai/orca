@@ -91,6 +91,9 @@ export function normalizeIncomingShare(
   return text.length > 0 || files.length > 0 ? { text: text.join('\n'), files } : null
 }
 
+// Shared documents land here in the workspace, so the agent reads them by a project path.
+export const SHARED_DOCUMENTS_DIRECTORY = 'docs'
+
 // One pending share between the share sheet and the composer the user picks; a newer share replaces it.
 let pending: IncomingShare | null = null
 const listeners = new Set<() => void>()
