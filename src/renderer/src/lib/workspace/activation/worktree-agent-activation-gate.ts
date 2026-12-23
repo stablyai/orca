@@ -310,7 +310,7 @@ export function gateWorktreeAgentActivation(
         listSurfaceOwners: readWorktreeLiveTerminalSurfaceOwners,
         hasStructuredSession: readWorktreeStructuredActivationInventory,
         resume: (id, options) => {
-          const mobile = getWake()
+          const mobile = getWake(options?.skipClaimKeys)
           const skipClaimKeys = mobile?.skipClaimKeys
             ? new Set([...mobile.skipClaimKeys, ...(options?.skipClaimKeys ?? [])])
             : options?.skipClaimKeys

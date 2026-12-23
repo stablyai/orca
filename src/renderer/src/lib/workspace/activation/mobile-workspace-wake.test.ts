@@ -4,7 +4,7 @@ import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { useAppStore } from '@/store/index'
 import { registerHibernatedAgentWakeOwner } from '../../agent-session/resume/hibernated-agent-wake-owners'
 import { getProviderSessionClaimKey } from '../../../../../shared/agent-session/lifecycle/resume/sleeping-record-legacy-pane-key'
-import { createBackgroundSleepingAgentWakeDispatcher } from '../../agent-session/resume/wake-sleeping-agents-in-background'
+import { wakeSleepingAgentsForWorktreeInBackground } from '../../agent-session/resume/wake-sleeping-agents-in-background'
 import { gateWorktreeAgentActivation } from './worktree-agent-activation-gate'
 
 const worktreeId = 'repo::/workspace'
@@ -14,14 +14,12 @@ function setupWake(result?: 'repeated' | 'live session' | 'unavailable inventory
   const original = useAppStore.getState()
   const started = Promise.withResolvers<void>()
   const firstInventory = Promise.withResolvers<never[]>()
-  const dispatcher = createBackgroundSleepingAgentWakeDispatcher()
   let localInventoryReads = 0
   const secondStarted = Promise.withResolvers<void>()
   const secondInventory = Promise.withResolvers<never[]>()
   onTestFinished(() => {
     firstInventory.resolve([])
     secondInventory.resolve([])
-    dispatcher.dispose()
     vi.unstubAllGlobals()
     takePendingBackgroundTerminalWorktreeMount(worktreeId)
     useAppStore.setState(original)
@@ -81,7 +79,6 @@ function setupWake(result?: 'repeated' | 'live session' | 'unavailable inventory
   })
 
   return {
-    dispatcher,
     started,
     firstInventory,
     secondStarted,
@@ -110,10 +107,9 @@ function expectMountedTab() {
 it.each(['ssh:other', 'runtime:paired'] as const)(
   'rechecks inventory after a mobile wake via %s',
   async (via) => {
-    const { dispatcher, started, firstInventory, reads } = setupWake()
-    dispatcher.request(worktreeId)
+    const { started, firstInventory, reads } = setupWake()
+    const pending = wakeSleepingAgentsForWorktreeInBackground(worktreeId)
     await started.promise
-    const pending = gateWorktreeAgentActivation(worktreeId)
     await switchAway(via)
     returnHome()
     firstInventory.resolve([])
@@ -126,10 +122,9 @@ it.each(['ssh:other', 'runtime:paired'] as const)(
 it.each(['before', 'after'] as const)(
   'preserves a wake when its owner reactivates %s the original reply',
   async (order) => {
-    const { dispatcher, started, firstInventory } = setupWake()
-    dispatcher.request(worktreeId)
+    const { started, firstInventory } = setupWake()
+    const pending = wakeSleepingAgentsForWorktreeInBackground(worktreeId)
     await started.promise
-    const pending = gateWorktreeAgentActivation(worktreeId)
     await switchAway()
     if (order === 'after') {
       firstInventory.resolve([])
@@ -147,11 +142,9 @@ it.each(['before', 'after'] as const)(
 )
 
 it('recovers once if a second activation also loses its host before the first reply', async () => {
-  const { dispatcher, started, firstInventory, secondStarted, secondInventory } =
-    setupWake('repeated')
-  dispatcher.request(worktreeId)
+  const { started, firstInventory, secondStarted, secondInventory } = setupWake('repeated')
+  const first = wakeSleepingAgentsForWorktreeInBackground(worktreeId)
   await started.promise
-  const first = gateWorktreeAgentActivation(worktreeId)
   await switchAway()
   returnHome()
   const second = gateWorktreeAgentActivation(worktreeId)
@@ -168,11 +161,11 @@ it('recovers once if a second activation also loses its host before the first re
 it.each([true, false])(
   'remembers desktop selection when a phone joins (foreground %s)',
   async (foreground) => {
-    const { dispatcher, started, firstInventory } = setupWake()
+    const { started, firstInventory } = setupWake()
     useAppStore.setState({ activeTabTypeByWorktree: { [worktreeId]: 'editor' } })
     const desktop = gateWorktreeAgentActivation(worktreeId)
     await started.promise
-    dispatcher.request(worktreeId)
+    wakeSleepingAgentsForWorktreeInBackground(worktreeId)
     if (!foreground) {
       useAppStore.setState({
         activeWorktreeId: 'other::/other',
@@ -193,10 +186,10 @@ it.each([true, false])(
   }
 )
 
-it.each(['desktop', 'phone'] as const)(
-  'only mounts the surviving phone session during %s recovery',
+it.each(['desktop', 'phone', 'joined', 'refresh'] as const)(
+  'limits phone mounts to the requested conversations during %s recovery',
   async (caller) => {
-    const { dispatcher, started, firstInventory } = setupWake()
+    const { started, firstInventory } = setupWake()
     const original = useAppStore.getState().sleepingAgentSessionsByPaneKey[paneKey]!
     const secondKey = '7d0f3a52-6c1e-4b8a-9f2d-3e5b8c1a4d70:2298d567-252a-4291-8aa6-0284dd520d69'
     const replaceSecond = (id: string) =>
@@ -212,15 +205,18 @@ it.each(['desktop', 'phone'] as const)(
         }
       })
     replaceSecond('second')
-    dispatcher.request(worktreeId)
+    const pending = wakeSleepingAgentsForWorktreeInBackground(worktreeId)
     await started.promise
-    const pending = gateWorktreeAgentActivation(worktreeId)
-    await switchAway()
+    if (caller === 'joined') {
+      void gateWorktreeAgentActivation(worktreeId)
+    } else {
+      await switchAway()
+    }
     if (caller === 'desktop') {
       firstInventory.resolve([])
       await pending
     }
-    replaceSecond('replacement')
+    replaceSecond(caller === 'refresh' ? 'second' : 'replacement')
     returnHome()
     if (caller === 'desktop') {
       await gateWorktreeAgentActivation(worktreeId)
@@ -230,18 +226,19 @@ it.each(['desktop', 'phone'] as const)(
     }
     const state = useAppStore.getState()
     const tabs = state.tabsByWorktree[worktreeId] ?? []
-    expect(tabs).toHaveLength(caller === 'desktop' ? 2 : 1)
-    expect(takePendingBackgroundTerminalWorktreeMount(worktreeId)?.tabIds).toEqual([tabs[0]!.id])
-    expect(state.activeTabId).toBe(caller === 'desktop' ? tabs[1]!.id : null)
+    expect(tabs).toHaveLength(caller === 'phone' ? 1 : 2)
+    expect(takePendingBackgroundTerminalWorktreeMount(worktreeId)?.tabIds).toEqual(
+      caller === 'refresh' ? tabs.map((tab) => tab.id) : [tabs[0]!.id]
+    )
+    expect(state.activeTabId).toBe(caller === 'desktop' || caller === 'joined' ? tabs[1]!.id : null)
     expect(Boolean(state.sleepingAgentSessionsByPaneKey[secondKey])).toBe(caller === 'phone')
   }
 )
 
 it('does not attach an abandoned wake to a replacement session in the same pane', async () => {
-  const { dispatcher, started, firstInventory } = setupWake()
-  dispatcher.request(worktreeId)
+  const { started, firstInventory } = setupWake()
+  const pending = wakeSleepingAgentsForWorktreeInBackground(worktreeId)
   await started.promise
-  const pending = gateWorktreeAgentActivation(worktreeId)
   await switchAway()
   firstInventory.resolve([])
   await pending
@@ -257,36 +254,44 @@ it('does not attach an abandoned wake to a replacement session in the same pane'
   expect(useAppStore.getState().activeTabId).toBeTruthy()
 })
 
-it('keeps an in-place claim while the host is away', async () => {
-  const { dispatcher, started, firstInventory } = setupWake()
-  const record = useAppStore.getState().sleepingAgentSessionsByPaneKey[paneKey]!
-  const unregister = registerHibernatedAgentWakeOwner({
-    worktreeId,
-    tabId: paneKey.split(':')[0]!,
-    wake: (detail) => {
-      detail.wokenClaimKeys?.add(getProviderSessionClaimKey(record))
+it.each([true, false])(
+  'rechecks in-place ownership after host return (owner present %s)',
+  async (present) => {
+    const { started, firstInventory } = setupWake()
+    const record = useAppStore.getState().sleepingAgentSessionsByPaneKey[paneKey]!
+    const unregister = registerHibernatedAgentWakeOwner({
+      worktreeId,
+      tabId: paneKey.split(':')[0]!,
+      wake: (detail) => {
+        detail.wokenClaimKeys?.add(getProviderSessionClaimKey(record))
+      }
+    })
+    onTestFinished(unregister)
+    const pending = wakeSleepingAgentsForWorktreeInBackground(worktreeId)
+    await started.promise
+    await switchAway()
+    firstInventory.resolve([])
+    await pending
+    if (!present) {
+      unregister()
     }
-  })
-  onTestFinished(unregister)
-  dispatcher.request(worktreeId)
-  await started.promise
-  const pending = gateWorktreeAgentActivation(worktreeId)
-  await switchAway()
-  firstInventory.resolve([])
-  await pending
-  returnHome()
-  await gateWorktreeAgentActivation(worktreeId)
-  expect(useAppStore.getState().tabsByWorktree[worktreeId] ?? []).toHaveLength(0)
-  expect(useAppStore.getState().sleepingAgentSessionsByPaneKey[paneKey]).toBe(record)
-})
+    returnHome()
+    await gateWorktreeAgentActivation(worktreeId)
+    if (!present) {
+      expectMountedTab()
+      return
+    }
+    expect(useAppStore.getState().tabsByWorktree[worktreeId] ?? []).toHaveLength(0)
+    expect(useAppStore.getState().sleepingAgentSessionsByPaneKey[paneKey]).toBe(record)
+  }
+)
 
 it.each(['unavailable inventory', 'live session'] as const)(
   'retains the record on return with %s',
   async (result) => {
-    const { dispatcher, started, firstInventory, reads } = setupWake(result)
-    dispatcher.request(worktreeId)
+    const { started, firstInventory, reads } = setupWake(result)
+    const pending = wakeSleepingAgentsForWorktreeInBackground(worktreeId)
     await started.promise
-    const pending = gateWorktreeAgentActivation(worktreeId)
     await switchAway()
     returnHome()
     firstInventory.resolve([])
