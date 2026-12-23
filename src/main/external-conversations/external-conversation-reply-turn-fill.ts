@@ -15,7 +15,7 @@ import {
 } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { structuredAgentSessionTurnReply } from '../../shared/agent-session/requests/structured-agent-session-turn-reply'
 import { structuredAgentSessionTurnFailure } from '../../shared/agent-session/requests/structured-agent-session-turn-failure'
-import { connectorFailure } from './external-conversation-failure'
+import { claudeResultFailureFact, connectorFailure } from './external-conversation-failure'
 import type { ConversationReplyFill } from './external-conversation-reply-fill'
 import type { ReplyRecoveryChat } from './external-conversation-reply-recovery'
 import { turnVerdictOf } from './external-conversation-reply-evidence'
@@ -79,7 +79,8 @@ export async function fillRecoveredTurn(
       ...(outcome === 'failure'
         ? {
             failure: connectorFailure(
-              structuredAgentSessionTurnFailure(snapshot.items, turn.itemId),
+              structuredAgentSessionTurnFailure(snapshot.items, turn.itemId) ??
+                claudeResultFailureFact(snapshot.items, turn.itemId),
               deps.agentOf(sessionId),
               sessionId
             )

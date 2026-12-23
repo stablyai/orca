@@ -6,7 +6,7 @@ import {
   CONNECTOR_CLIENT_LIMITS,
   cloudConversation,
   type ConnectorEvent,
-  type ConnectorFailure
+  ConnectorFailure
 } from '../../shared/connectors/connector-cloud-contract'
 import type {
   JournalConnectorFilledReply,
@@ -118,8 +118,8 @@ export function replyEventsOf(rows: readonly Filled[]): ConnectorReplyEvent[] {
     if (!first || !conversation) {
       continue
     }
-    const { answerDeliveryId, outcome, prose, failure, links, tookMs, turnStartedAt, toolsRan } =
-      first.fill
+    const { answerDeliveryId, outcome, prose, links, tookMs, turnStartedAt, toolsRan } = first.fill
+    const failure = first.fill.failure && ConnectorFailure.safeParse(first.fill.failure).data
     // Each event names the answer's own delivery among its ids.
     const others = group.map((row) => row.deliveryId).filter((id) => id !== answerDeliveryId)
     const room = CONNECTOR_CLIENT_LIMITS.maxReplyDeliveryIds - 1

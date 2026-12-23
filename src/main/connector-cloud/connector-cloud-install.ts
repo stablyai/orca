@@ -179,7 +179,8 @@ export function createConnectorCloud({
       runtime: kind,
       orcaVersion: environment.getVersion(),
       hostName: () => runtime.readMachineName(),
-      replyBotName: (sessionId) => botOfSession(runtime.bots, sessionId)?.name,
+      replyBotName: (sessionId) =>
+        runtime.bots.enabled() ? botOfSession(runtime.bots, sessionId)?.name : undefined,
       ownerName: () => displayText(runtime.getConnectorCloud()?.orcaAccountName() ?? ''),
       seam: () => runtime.getExternalConversationSeam(),
       resetConversations: () => runtime.getExternalConversationSeam()?.resetAccount(),

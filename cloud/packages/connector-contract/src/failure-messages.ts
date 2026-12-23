@@ -20,8 +20,7 @@ export const CONNECTOR_PROVIDER_ERRORS = [
   'API Error: 500 Internal Server Error',
   'API Error: 502 Bad Gateway',
   'API Error: 503 Service Unavailable',
-  'API Error: 503 All accounts are temporarily unavailable',
-  'API Error: 503 All accounts are temporarily unavailable.',
+  'Service temporarily unavailable (503)',
   'API Error: 504 Gateway Timeout',
   'API Error: 529 Overloaded'
 ] as const

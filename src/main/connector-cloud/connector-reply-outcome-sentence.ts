@@ -37,6 +37,32 @@ export function outcomeSentence(
   }
 }
 
+function slackBotName(
+  client: Pick<ConnectorReplyClient, 'replyBotName'>,
+  sessionId: string
+): string {
+  try {
+    const value = client.replyBotName?.(sessionId)
+    const name = typeof value === 'string' ? value.trim() : ''
+    const words = name.split(' ')
+    const plain =
+      /^[\p{L}\p{N}\p{Extended_Pictographic}][\p{L}\p{M}\p{N}\p{Extended_Pictographic}’'-]*$/u
+    if (
+      name.length <= 40 &&
+      words.length <= 4 &&
+      words.every((word, i) => {
+        const part = i < words.length - 1 ? word.replace(/\.$/, '') : word
+        return part.split('_').every((piece) => plain.test(piece))
+      })
+    ) {
+      return name
+    }
+  } catch {
+    // The bot may be unavailable while a saved reply drains.
+  }
+  return 'The bot'
+}
+
 export function drainReplyText(
   {
     fill,
@@ -51,12 +77,15 @@ export function drainReplyText(
     return fill.prose
   }
   if (conversation.source === 'slack' && fill.outcome === 'failed') {
-    const name = client.replyBotName?.(sessionId)?.trim()
-    const actor = name && /^[\p{L}\p{N}][\p{L}\p{M}\p{N} -]{0,79}$/u.test(name) ? name : 'The bot'
-    const reason =
-      fill.failure?.category === 'agent_error' && publicProviderError(fill.failure.providerError)
+    const actor = slackBotName(client, sessionId)
+    if (fill.failure?.category !== 'agent_error') {
+      return fill.failure?.category === 'unconfirmed'
+        ? `${actor} may still finish. Check Orca before asking again.`
+        : `${actor} stopped.`
+    }
+    const reason = publicProviderError(fill.failure.providerError)
     return reason
-      ? `${actor} stopped. ${reason}\nSend again to retry.`
+      ? `${actor} stopped. ${reason}. Send again to retry.`
       : `${actor} stopped. Send again to retry.`
   }
   return outcomeSentence(fill.outcome, client.hostName(), fill.toolsRan)
