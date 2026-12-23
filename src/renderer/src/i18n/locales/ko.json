@@ -2374,18 +2374,6 @@
     "openIn": {
       "labelRequired": "이 앱을 저장하려면 메뉴 레이블을 입력하세요.",
       "commandRequired": "이 앱을 저장하려면 터미널 명령을 입력하세요."
-    },
-    "input": {
-      "swipeNavigation": {
-        "title": "스와이프로 뒤로 및 앞으로 이동",
-        "description": "트랙패드를 좌우로 스와이프하여 워크스페이스와 브라우저 기록을 이동합니다. macOS 트랙패드 설정도 계속 적용됩니다.",
-        "keywords": {
-          "swipe": "스와이프",
-          "trackpad": "트랙패드",
-          "gesture": "제스처",
-          "history": "기록"
-        }
-      }
     }
   },
   "menu": {

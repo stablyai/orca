@@ -2427,18 +2427,6 @@
     "openIn": {
       "labelRequired": "Introduce una etiqueta de menú para guardar esta aplicación.",
       "commandRequired": "Introduce un comando de terminal para guardar esta aplicación."
-    },
-    "input": {
-      "swipeNavigation": {
-        "title": "Deslizar para ir atrás y adelante",
-        "description": "Desliza hacia los lados en el trackpad para recorrer el historial de espacios de trabajo y del navegador. Se siguen aplicando los ajustes del trackpad de macOS.",
-        "keywords": {
-          "swipe": "deslizar",
-          "trackpad": "trackpad",
-          "gesture": "gesto",
-          "history": "historial"
-        }
-      }
     }
   },
   "menu": {

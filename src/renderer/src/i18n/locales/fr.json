@@ -3083,18 +3083,6 @@
     "openIn": {
       "labelRequired": "Saisissez un libellé de menu pour enregistrer cette application.",
       "commandRequired": "Saisissez une commande de terminal pour enregistrer cette application."
-    },
-    "input": {
-      "swipeNavigation": {
-        "title": "Balayer pour revenir ou avancer",
-        "description": "Balayez latéralement sur le trackpad pour parcourir l’historique des espaces de travail et du navigateur. Les réglages du trackpad de macOS s’appliquent toujours.",
-        "keywords": {
-          "swipe": "balayer",
-          "trackpad": "trackpad",
-          "gesture": "geste",
-          "history": "historique"
-        }
-      }
     }
   },
   "menu": {
