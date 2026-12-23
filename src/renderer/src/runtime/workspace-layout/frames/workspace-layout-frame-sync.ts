@@ -111,7 +111,7 @@ export function openWorkspaceLayoutFrameSync(
 
   let selectionsTaken: FramePatchSelectionsTaken[] = []
   const show = (patch: LayoutFrameBuildPatch, keys: readonly string[], before: AppState): void => {
-    const closes = closedTabs?.take(before, cacheStore.current)
+    const closes = closedTabs?.take(before, createDraftOverlay(before, patch), cacheStore.current)
     selectionsTaken.push(showFramePatch(store, { ...patch, ...closes }, keys, before))
   }
   const resetDrawn = (clear = localRetirements?.reset): void => {

@@ -15,9 +15,7 @@ import { startTerminalTabProviderRetirement } from './terminal-tab-close-provide
 import { stopLegacyRelayBridgedShellsForTab } from './legacy-relay-bridged-tab-close'
 import { commitTerminalSurfaceClose } from './terminal-surface-close-intent'
 import { recordTerminalTabCloseThroughLayoutOwner } from './terminal-tab-close-layout-owner'
-import { omitUnverifiedPtyLossTabIds } from '../pty/terminal-unverified-pty-loss'
-import { removePaneKeysByTabPrefix } from '../../slices/agent-status/pane-authority/agent-status-pane-keyed-records'
-import { removeTabsAttention } from '../../slices/workspace-attention/subject-attention-transitions'
+import { omitClosedTabRecords } from './closed-tab-record-omission'
 import { omitRecordKeys } from '../../slices/worktrees/teardown/record-key-omission'
 import { deleteNativeChatComposerDraftsForTab } from '@/components/native-chat/drafts/native-chat-composer-draft-removal'
 import { dropNativeChatPendingAttachmentsForTab } from '@/components/native-chat/attachments/chips/native-chat-pending-attachment-cache'
@@ -139,26 +137,12 @@ export function createTerminalTabCloseActions(
                   ...(closedPosition ? { position: closedPosition } : {})
                 }
               : null
-          const nextExpanded = omitByTabId(s.expandedPaneByTabId)
-          const nextCanExpand = omitByTabId(s.canExpandPaneByTabId)
           const nextLayouts = omitAddressedByTabId(s.terminalLayoutsByTabId)
           const nextLocalOnlyScrollback = omitByTabId(s.localOnlyScrollbackByTabId)
           const nextPtyIdsByTabId = omitAddressedByTabId(s.ptyIdsByTabId)
-          const nextLastKnownRelay = omitAddressedByTabId(s.lastKnownRelayPtyIdByTabId)
           const nextDeferredSshSessionIdsByTabId = omitByTabId(s.deferredSshSessionIdsByTabId)
           const nextPendingReconnectPtyIdByTabId = omitAddressedByTabId(
             s.pendingReconnectPtyIdByTabId
-          )
-          const nextRuntimePaneTitlesByTabId = omitAddressedByTabId(s.runtimePaneTitlesByTabId)
-          const nextUnverifiedPtyLossTabIds = omitUnverifiedPtyLossTabIds(
-            s.unverifiedPtyLossTabIds,
-            [tabId]
-          )
-          // Why: unchanged marker records keep their reference, so unrelated closes don't force full-state selector re-eval.
-          const attentionPatch = removeTabsAttention(s, closingTabIds)
-          const nextLastTerminalInputAtByPaneKey = removePaneKeysByTabPrefix(
-            s.lastTerminalInputAtByPaneKey,
-            tabId
           )
           // Same pane-key/tab match as removeSleepingAgentSessionsForTab, as delete operations.
           const sleepingDraft = recordDraft(s.sleepingAgentSessionsByPaneKey)
@@ -171,15 +155,6 @@ export function createTerminalTabCloseActions(
           }
           const nextSleepingAgentSessionsByPaneKey = sleepingDraft.finish()
           const nextPendingStartupByTabId = omitAddressedByTabId(s.pendingStartupByTabId)
-          const nextAutomaticAgentResumeClaimsByTabId = omitByTabId(
-            s.automaticAgentResumeClaimsByTabId
-          )
-          const nextNativeChatLaunchPromptByTabId = omitByTabId(s.nativeChatLaunchPromptByTabId)
-          const nextNativeChatLaunchDraftByTabId = omitByTabId(s.nativeChatLaunchDraftByTabId)
-          const nextPendingInitialCwdByTabId = omitByTabId(s.pendingInitialCwdByTabId)
-          const nextPendingIssueCommandSplitByTabId = omitByTabId(s.pendingIssueCommandSplitByTabId)
-          // Why: cache timer keys are `${tabId}:${leafId}` composites; remove all entries for the closing tab.
-          const nextCacheTimer = removePaneKeysByTabPrefix(s.cacheTimerByKey, tabId)
           // Why: keep activeTabIdByWorktree in sync when closing a background-worktree tab, else the stale remembered tab falls back to tabs[0] on switch.
           let nextActiveTabIdByWorktree = s.activeTabIdByWorktree
           for (const [wId, tabs] of Object.entries(next)) {
@@ -221,35 +196,18 @@ export function createTerminalTabCloseActions(
             activeTabId: s.activeTabId === tabId ? null : s.activeTabId,
             activeTabIdByWorktree: nextActiveTabIdByWorktree,
             ptyIdsByTabId: nextPtyIdsByTabId,
-            lastKnownRelayPtyIdByTabId: nextLastKnownRelay,
             deferredSshSessionIdsByTabId: nextDeferredSshSessionIdsByTabId,
             pendingReconnectPtyIdByTabId: nextPendingReconnectPtyIdByTabId,
-            runtimePaneTitlesByTabId: nextRuntimePaneTitlesByTabId,
-            runtimePaneTitleAuthoritativeRevisionByTabId: omitByTabId(
-              s.runtimePaneTitleAuthoritativeRevisionByTabId
-            ),
-            ...(nextUnverifiedPtyLossTabIds !== s.unverifiedPtyLossTabIds
-              ? { unverifiedPtyLossTabIds: nextUnverifiedPtyLossTabIds }
-              : {}),
+            ...omitClosedTabRecords(s, new Set(closingTabIds)),
             ...(nextSleepingAgentSessionsByPaneKey !== s.sleepingAgentSessionsByPaneKey
               ? { sleepingAgentSessionsByPaneKey: nextSleepingAgentSessionsByPaneKey }
               : {}),
             ...(nextClosedTombstones !== s.closedTerminalTabTombstonesByTabId
               ? { closedTerminalTabTombstonesByTabId: nextClosedTombstones }
               : {}),
-            ...attentionPatch,
-            lastTerminalInputAtByPaneKey: nextLastTerminalInputAtByPaneKey,
-            expandedPaneByTabId: nextExpanded,
-            canExpandPaneByTabId: nextCanExpand,
             terminalLayoutsByTabId: nextLayouts,
             localOnlyScrollbackByTabId: nextLocalOnlyScrollback,
             pendingStartupByTabId: nextPendingStartupByTabId,
-            automaticAgentResumeClaimsByTabId: nextAutomaticAgentResumeClaimsByTabId,
-            nativeChatLaunchPromptByTabId: nextNativeChatLaunchPromptByTabId,
-            nativeChatLaunchDraftByTabId: nextNativeChatLaunchDraftByTabId,
-            pendingInitialCwdByTabId: nextPendingInitialCwdByTabId,
-            pendingIssueCommandSplitByTabId: nextPendingIssueCommandSplitByTabId,
-            cacheTimerByKey: nextCacheTimer,
             tabBarOrderByWorktree: nextTabBarOrderByWorktree,
             pendingSnapshotByPtyId: nextSnapshots,
             pendingColdRestoreByPtyId: nextColdRestores,

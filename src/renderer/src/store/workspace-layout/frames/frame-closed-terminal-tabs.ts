@@ -2,9 +2,14 @@ import { recordTabWasClosed } from '@/lib/agent-session/resume/sleeping-agent-wa
 import { sameJson } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
 import { recordDraft } from '../../record-transitions/keyed-record-transitions'
 import { sleepingAgentRecordIndex } from '../../terminals/sleep/sleeping-agent-record-index'
+import {
+  omitClosedTabRecords,
+  type ClosedTabRecords
+} from '../../terminals/retirement/closed-tab-record-omission'
 import type { AppState } from '../../types'
 import type { WorkspaceLayoutChangeFrame } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import type { WorkspaceLayoutCache, WorkspaceLayoutCachePrevious } from '../workspace-layout-cache'
+import { shownOutside } from './frame-records-shown-outside'
 
 /** Main's close records are authoritative and retire the closed tabs' sleeping records; pty-exit ones are skipped, as a window never records them. */
 function frameClosedTerminalTabsPatch(
@@ -52,6 +57,30 @@ function frameClosedTerminalTabsPatch(
   }
 }
 
+/** Only main's close record proves a close: a tab a frame leaves out may be in another window or come back. */
+function closedTabRecordsPatch(
+  state: AppState,
+  cache: WorkspaceLayoutCache,
+  keys: Iterable<string>
+): Partial<ClosedTabRecords> {
+  const closedIds = new Set<string>()
+  for (const key of keys) {
+    for (const tabId of Object.keys(cache[key]?.closedTerminalTabs ?? {})) {
+      closedIds.add(tabId)
+    }
+  }
+  const shown = shownOutside(state.tabsByWorktree, [])
+  for (const tabId of closedIds) {
+    if (shown(tabId)) {
+      closedIds.delete(tabId)
+    }
+  }
+  const kept: Partial<AppState> = closedIds.size > 0 ? omitClosedTabRecords(state, closedIds) : {}
+  return Object.fromEntries(
+    Object.entries(kept).filter(([field, record]) => !Object.is(record, Reflect.get(state, field)))
+  )
+}
+
 export function createFrameClosedTerminalTabs() {
   const pending = new Set<string>()
   return {
@@ -74,12 +103,15 @@ export function createFrameClosedTerminalTabs() {
         }
       }
     },
-    /** The frame's close patch, once; empty when no frame changed a close record. */
-    take(before: AppState, cache: WorkspaceLayoutCache): Partial<AppState> {
+    /** The frame's close patch, once; empty when no frame changed a close record. `after` is the store with the flush's patch. */
+    take(before: AppState, after: AppState, cache: WorkspaceLayoutCache): Partial<AppState> {
       if (pending.size === 0) {
         return {}
       }
-      const patch = frameClosedTerminalTabsPatch(before, cache, pending)
+      const patch = {
+        ...frameClosedTerminalTabsPatch(before, cache, pending),
+        ...closedTabRecordsPatch(after, cache, pending)
+      }
       pending.clear()
       return patch
     }

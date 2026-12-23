@@ -195,10 +195,12 @@ export function createTerminalEphemeralActions(
           colonIdx !== -1 && suffix !== 'seed' ? `${key.slice(0, colonIdx)}:seed` : null
         const hasStaleSeed = seedKey !== null && seedKey in s.cacheTimerByKey
         // Why: parked-pane watchers replay null-over-null on every working/exit transition; each redundant write runs every subscriber's selector.
-        if (s.cacheTimerByKey[key] === ts && !hasStaleSeed) {
+        // An absent timer already reads as null, so a late clear must not add a key for a closed pane.
+        const unchanged = (s.cacheTimerByKey[key] ?? null) === ts
+        if (unchanged && !hasStaleSeed) {
           return s
         }
-        const next = { ...s.cacheTimerByKey, [key]: ts }
+        const next = unchanged ? { ...s.cacheTimerByKey } : { ...s.cacheTimerByKey, [key]: ts }
         if (seedKey !== null) {
           delete next[seedKey]
         }
