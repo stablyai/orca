@@ -4,6 +4,8 @@ import { getDefaultSettings } from '../../../../../shared/orca-profiles/constant
 import type { TerminalQuickCommand } from '../../../../../shared/terminal/quick-commands/terminal-quick-command-types'
 import { TabGroupStripActions } from '../../tab-group/panel/TabGroupStripActions'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
+import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
 
 const REPO_ID = 'repo-fixture'
 const WORKTREE_ID = `${REPO_ID}::/tmp/repo-fixture`
@@ -90,9 +92,13 @@ async function openDropdownTrigger(frame: HTMLElement, selector: string): Promis
 }
 
 function TabStripToolbarHarness({
-  hasSplitGroups = false
+  hasSplitGroups = false,
+  worktreeId = WORKTREE_ID,
+  tabTitle = 'Terminal 1'
 }: {
   hasSplitGroups?: boolean
+  worktreeId?: string
+  tabTitle?: string
 }): React.JSX.Element {
   return (
     <ConfirmationDialogProvider>
@@ -100,15 +106,15 @@ function TabStripToolbarHarness({
         <div
           className="h-(--workspace-tab-row-height) border-b border-border bg-tab-bar"
           data-tab-group-strip-id={GROUP_ID}
-          data-worktree-id={WORKTREE_ID}
+          data-worktree-id={worktreeId}
         >
           <div className="flex h-full items-stretch pr-1">
             <div className="@container/tab-strip group/tab-strip-row flex min-w-0 flex-1 items-stretch">
               <div className="flex min-w-10 flex-1 items-center gap-1.5 px-2.5 text-[12px] text-foreground">
-                <span className="truncate font-medium">Terminal 1</span>
+                <span className="truncate font-medium">{tabTitle}</span>
               </div>
               <TabGroupStripActions
-                worktreeId={WORKTREE_ID}
+                worktreeId={worktreeId}
                 groupId={GROUP_ID}
                 isFocused={true}
                 hasSplitGroups={hasSplitGroups}
@@ -218,4 +224,67 @@ export const splitPaneWithCommands = defineFixture({
   store: storeWithCommands(ONE_COMMAND),
   render: () => <TabStripToolbarHarness hasSplitGroups={true} />,
   interact: (frame) => openDropdownTrigger(frame, '[data-pane-actions-menu-trigger]')
+})
+
+const BOT_HOME: FolderWorkspace = {
+  id: 'fw-release-helper',
+  projectGroupId: 'bots',
+  name: 'Release helper',
+  folderPath: '/tmp/release-helper',
+  linkedTask: null,
+  comment: '',
+  isArchived: false,
+  isUnread: false,
+  isPinned: false,
+  sortOrder: 0,
+  lastActivityAt: 0,
+  createdAt: 0,
+  updatedAt: 0
+}
+const BOT_PAGE_ID = folderWorkspaceKey(BOT_HOME.id)
+
+function botPageStore(commands: TerminalQuickCommand[]) {
+  return {
+    ...storeWithCommands(commands),
+    folderWorkspaces: [BOT_HOME],
+    activeWorktreeId: BOT_PAGE_ID,
+    activeGroupIdByWorktree: { [BOT_PAGE_ID]: GROUP_ID }
+  }
+}
+
+const BOT_COMMANDS: TerminalQuickCommand[] = [
+  {
+    id: 'cmd-studio',
+    label: 'Open Studio',
+    command: 'pnpm studio',
+    appendEnter: true,
+    scope: { type: 'repo', repoId: BOT_PAGE_ID }
+  },
+  {
+    id: 'cmd-status',
+    label: 'Git status',
+    command: 'git status',
+    appendEnter: true,
+    scope: { type: 'global' }
+  }
+]
+
+export const botPageEmptyMenuOpen = defineFixture({
+  width: 560,
+  store: botPageStore([]),
+  render: () => <TabStripToolbarHarness worktreeId={BOT_PAGE_ID} tabTitle="Home" />,
+  interact: (frame) => openDropdownTrigger(frame, '[data-pane-actions-menu-trigger]')
+})
+
+export const botPageCommands = defineFixture({
+  width: 560,
+  store: botPageStore(BOT_COMMANDS),
+  render: () => <TabStripToolbarHarness worktreeId={BOT_PAGE_ID} tabTitle="Home" />
+})
+
+export const botPageCommandsMenuOpen = defineFixture({
+  width: 560,
+  store: botPageStore(BOT_COMMANDS),
+  render: () => <TabStripToolbarHarness worktreeId={BOT_PAGE_ID} tabTitle="Home" />,
+  interact: (frame) => openDropdownTrigger(frame, '[data-quick-commands-trigger]')
 })

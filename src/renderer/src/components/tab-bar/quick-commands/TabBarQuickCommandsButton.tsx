@@ -18,9 +18,8 @@ import {
   getTerminalQuickCommandScope,
   isTerminalQuickCommandComplete
 } from '../../../../../shared/terminal/quick-commands/terminal-quick-commands'
-import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { runQuickCommandInNewTab } from '@/lib/terminal/quick-commands/run-quick-command-in-new-tab'
+import { useQuickCommandWorkspaceScope } from '@/lib/terminal/quick-commands/use-quick-command-workspace-scope'
 import type { TerminalQuickCommand } from '../../../../../shared/terminal/quick-commands/terminal-quick-command-types'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { useTranslate } from '@/i18n/use-translate'
@@ -68,14 +67,7 @@ export function TabBarQuickCommandsButton({
   const { executionHostId, hosts, refreshRemoteHost, remoteHostLoadFailed, remoteHostPending } =
     useTerminalQuickCommandHosts(worktreeId)
   const confirm = useConfirmationDialog()
-  // Floating terminals have a synthetic workspace ID without a repo; never treat that sentinel as a run target.
-  const repoId = useMemo(() => {
-    if (worktreeId === FLOATING_TERMINAL_WORKTREE_ID) {
-      return null
-    }
-    const candidate = getRepoIdFromWorktreeId(worktreeId)
-    return repos.some((r) => r.id === candidate) ? candidate : null
-  }, [worktreeId, repos])
+  const repoId = useQuickCommandWorkspaceScope(worktreeId)?.id ?? null
 
   const { repoCommands, globalCommands } = useMemo(() => {
     const repoList: HostedTerminalQuickCommand[] = []
@@ -187,7 +179,7 @@ export function TabBarQuickCommandsButton({
     ? repos.filter((repo) => getRepoExecutionHostId(repo) === editor.hostId)
     : repos
 
-  // Hide without a repo run target, including folder workspaces and floating terminals, or when no commands exist.
+  // Hide without a project or folder run target, as in floating terminals, or when no commands exist.
   if (!repoId || (!hasAnyCommands && !hasOpenedEditor)) {
     return null
   }

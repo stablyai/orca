@@ -3,13 +3,10 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useTerminalQuickCommandHosts } from '@/lib/terminal/quick-commands/use-terminal-quick-command-hosts'
 import { useVisibleTerminalQuickCommandHosts } from '@/lib/terminal/quick-commands/use-visible-terminal-quick-command-hosts'
 import { useAppStore } from '@/store/index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { getIndexedReposById } from '@/store/repos/repository-catalog-index'
-import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
 import type { TerminalQuickCommand } from '../../../../../../shared/terminal/quick-commands/terminal-quick-command-types'
 import { runQuickCommandInNewTab } from '@/lib/terminal/quick-commands/run-quick-command-in-new-tab'
+import { useQuickCommandWorkspaceScope } from '@/lib/terminal/quick-commands/use-quick-command-workspace-scope'
 import {
   TerminalQuickCommandAddMenuItems,
   TerminalQuickCommandsSubmenu
@@ -65,12 +62,8 @@ function NativeChatQuickCommandsMenuItems({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const { worktreeId, groupId } = pane
-  const candidate =
-    worktreeId === FLOATING_TERMINAL_WORKTREE_ID ? null : getRepoIdFromWorktreeId(worktreeId)
-  const repo = useAppStoreKey('repos', (repos) =>
-    candidate ? (getIndexedReposById(repos, candidate)[0] ?? null) : null
-  )
-  const repoId = repo?.id ?? null
+  const workspaceScope = useQuickCommandWorkspaceScope(worktreeId)
+  const repoId = workspaceScope?.id ?? null
   const { hosts, executionHostId, refreshRemoteHost, remoteHostLoadFailed, remoteHostPending } =
     useTerminalQuickCommandHosts(worktreeId)
   const visibleHosts = useVisibleTerminalQuickCommandHosts(hosts, executionHostId, repoId)
@@ -109,7 +102,7 @@ function NativeChatQuickCommandsMenuItems({
       hosts={visibleHosts}
       hostLoadFailed={remoteHostLoadFailed}
       hostOwnershipPending={remoteHostPending}
-      repoLabel={repo?.displayName || repo?.path || null}
+      repoLabel={workspaceScope?.label ?? null}
       // Chat menus run every command in a new tab, which runs it even without Enter.
       showInsertHint={false}
       onAdd={(hostId) =>

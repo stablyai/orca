@@ -21,12 +21,16 @@ import { RepoBadgeMark } from '../../repo/RepoBadgeLabel'
 import { RepoMark, type RepoMarkRepo } from '../../repo/RepoMark'
 import { SETTINGS_GROUP_SCROLL_ROW_LIMIT } from '../section-layout/SettingsGroup'
 import { getQuickCommandRepoLabel } from './QuickCommandsScopeFilter'
+import { folderIdOfSelector } from '../../../../../shared/workspace/identity/workspace-scope'
+import { findFolderWorkspaceRecord } from '@/store/folder-workspaces/folder-workspace-record-index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 
 type QuickCommandRepo = RepoMarkRepo & Pick<Repo, 'path'>
 
 function getScopeLabel(
   scope: TerminalQuickCommandScope,
   repoById: Map<string, QuickCommandRepo>,
+  folderName: string | undefined,
   t: Translate = translate
 ): string {
   if (scope.type === 'global') {
@@ -35,7 +39,8 @@ function getScopeLabel(
   const repo = repoById.get(scope.repoId)
   return repo
     ? getQuickCommandRepoLabel(repo)
-    : t('auto.components.settings.QuickCommandsPane.missingProject', 'Missing project')
+    : folderName ||
+        t('auto.components.settings.QuickCommandsPane.missingProject', 'Missing project')
 }
 
 function getRunModeLabel(command: TerminalQuickCommand, t: Translate = translate): string {
@@ -60,6 +65,10 @@ function QuickCommandRow({
 }): React.JSX.Element {
   const t = useTranslate()
   const scope = getTerminalQuickCommandScope(command)
+  const folderId = scope.type === 'repo' ? folderIdOfSelector(scope.repoId) : undefined
+  const folderName = useAppStoreKey('folderWorkspaces', (folders) =>
+    folderId ? findFolderWorkspaceRecord(folders, folderId)?.name : undefined
+  )
   const body = getTerminalQuickCommandBody(command)
   const { canCopy, copyText, status } = useClipboardTextCopyFeedback(body)
   const commandName = command.label || 'quick command'
@@ -94,10 +103,10 @@ function QuickCommandRow({
                 ) : (
                   <RepoBadgeMark color={undefined} />
                 )}
-                <span className="truncate">{getScopeLabel(scope, repoById, t)}</span>
+                <span className="truncate">{getScopeLabel(scope, repoById, folderName, t)}</span>
               </>
             ) : (
-              <span className="truncate">{getScopeLabel(scope, repoById, t)}</span>
+              <span className="truncate">{getScopeLabel(scope, repoById, folderName, t)}</span>
             )}
           </Badge>
         </div>
