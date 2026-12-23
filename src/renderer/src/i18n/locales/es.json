@@ -25044,8 +25044,6 @@
         "markNewMessagesSearchUnread": "no leído",
         "followUpBehaviorCopy": "Retiene mensajes e imágenes hasta que termine el turno. Cmd/Ctrl+Intro invierte esto para un mensaje. Con el cuadro vacío, envía ahora el primer mensaje en espera.",
         "inlineVisualsTitle": "Elementos visuales inline",
-        "inlineVisualsCopy": "Permite que los agentes incluyan gráficos, diagramas y maquetas en chats nuevos.",
-        "inlineVisualsToggleLabel": "Alternar elementos visuales inline",
         "behaviorTitle": "Comportamiento",
         "resumeSearchUpdate": "actualizar",
         "resumeSearchRelaunch": "relanzar",

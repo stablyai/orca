@@ -25874,8 +25874,6 @@
         "markNewMessagesCopy": "Bei deiner Rückkehr den Beginn neuer Nachrichten markieren. Warst du bei der neuesten Nachricht, zur Markierung scrollen.",
         "markNewMessagesSearchUnread": "ungelesen",
         "inlineVisualsTitle": "Eingebettete Grafiken",
-        "inlineVisualsCopy": "Agenten Diagramme, Schaubilder und Mockups in neuen Chats einfügen lassen.",
-        "inlineVisualsToggleLabel": "Eingebettete Grafiken umschalten",
         "followUpBehaviorCopy": "Nachrichten und Bilder bis zum Ende des Durchgangs zurückhalten. Cmd/Ctrl+Enter kehrt dies für eine Nachricht um. Bei leerem Feld wird die erste wartende Nachricht sofort gesendet.",
         "behaviorTitle": "Verhalten",
         "resumeSearchUpdate": "Aktualisieren",

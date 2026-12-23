@@ -1,4 +1,5 @@
 import type { NativeChatProviderChoices } from './native-chat-providers'
+import type { NativeChatVisualDisplayMode } from './native-chat-visual-display-mode'
 
 export type NativeChatAppearanceSettings = {
   /** Absent: the system UI font while the IDE font is the default, else the IDE font. */
@@ -47,6 +48,8 @@ export type NativeChatGlobalSettings = {
   nativeChatComposerDetails?: boolean
   /** The chat header's Continue in terminal button; off for new profiles, on for older ones. */
   nativeChatContinueInTerminalButton?: boolean
+  /** How inline chat visuals (`::orca-visual`) display in chat and whether new chats enable them; absent falls back to legacy `nativeChatInlineVisuals` or `'inline'`. */
+  nativeChatVisualDisplayMode?: NativeChatVisualDisplayMode
 }
 
 /** Not written into default settings, so flipping this reaches everyone who never chose. */

@@ -5,6 +5,7 @@ import {
   trackAppRailSettingsWrite
 } from '../ui/app-rail-preview-preferences'
 import { normalizeNativeChatAppearanceSettings } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
+import { normalizeNativeChatVisualSettingsUpdate } from '../../../../../shared/native-chat/settings/native-chat-visual-display-mode'
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
 import { runtimeStatusSubscriptionsFor } from '../runtime-status/views/runtime-status-subscriptions'
@@ -119,6 +120,7 @@ function normalizeSettingsUpdates(
       updates.nativeChatAppearance
     )
   }
+  Object.assign(sanitizedUpdates, normalizeNativeChatVisualSettingsUpdate(updates, currentSettings))
   if ('disabledTuiAgents' in updates) {
     sanitizedUpdates.disabledTuiAgents = normalizeDisabledTuiAgents(updates.disabledTuiAgents)
   }

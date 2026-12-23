@@ -59,6 +59,7 @@ export function getStoredSettings(): GlobalSettings {
       stored.experimentalWorktreeCardV2 !== migratedStored.experimentalWorktreeCardV2 ||
       stored.worktreeCardStyleInSettings !== migratedStored.worktreeCardStyleInSettings ||
       stored.nativeChatComposerDetails !== migratedStored.nativeChatComposerDetails ||
+      prefNorm.hasVisualDisplayModeMigration(stored, migratedStored) ||
       prefNorm.needsChatUiChoiceCarry(stored) ||
       stored.uiLanguagePortugueseMigrationApplied !== true)
   ) {

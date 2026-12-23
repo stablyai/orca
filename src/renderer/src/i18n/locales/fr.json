@@ -25891,8 +25891,6 @@
         "markNewMessagesSearchUnread": "non lu",
         "followUpBehaviorCopy": "Gardez les messages et images en attente jusqu’à la fin du tour. Cmd/Ctrl+Entrée inverse ce comportement pour un message. Si la zone est vide, cela envoie immédiatement le premier message en attente.",
         "inlineVisualsTitle": "Visuels intégrés",
-        "inlineVisualsCopy": "Autorisez les agents à inclure des graphiques, diagrammes et maquettes dans les nouveaux chats.",
-        "inlineVisualsToggleLabel": "Activer/désactiver les visuels intégrés",
         "behaviorTitle": "Comportement",
         "resumeSearchUpdate": "mise à jour",
         "resumeSearchRelaunch": "relancer",

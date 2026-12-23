@@ -25599,6 +25599,14 @@
         "minutesSeconds": "{{minutes}}m {{seconds}}s",
         "hoursMinutesSeconds": "{{hours}}h {{minutes}}m {{seconds}}s"
       },
+      "visualSystemBrowserFailed": "Could not open visual in system browser",
+      "visualBrowserTabFailed": "Could not open visual in browser tab",
+      "visualHtmlLabel": "HTML visual",
+      "visualOpenInBrowserTab": "Open in browser tab",
+      "visualOpenInSystemBrowser": "Open in system browser",
+      "visualSystemBrowserUnavailableWeb": "Opening in system browser is unavailable in the web client.",
+      "visualSystemBrowserLocalOnly": "System browser opening is only available for local chats.",
+      "visualsTurnedOff": "Inline visuals are turned off",
       "groupMember": {
         "sendInRoom": "Send messages in the group chat."
       }
@@ -25975,8 +25983,6 @@
         "markNewMessagesCopy": "Mark where new messages start when you return. If you were at the latest message, scroll to the marker.",
         "markNewMessagesSearchUnread": "unread",
         "inlineVisualsTitle": "Inline visuals",
-        "inlineVisualsCopy": "Let agents include charts, diagrams and mockups in new chats.",
-        "inlineVisualsToggleLabel": "Toggle inline visuals",
         "followUpBehaviorCopy": "Hold messages and images until the turn ends. Cmd/Ctrl+Enter reverses this for one message. With an empty box, it sends the first queued message now.",
         "behaviorTitle": "Behavior",
         "resumeSearchUpdate": "update",
@@ -26053,7 +26059,25 @@
         "backgroundCompactionCopy": "Prepare context summaries while the agent works in Codex, Claude, Pi, and OpenCode 2.3.1+. Precomputed summaries count toward usage even if the chat ends before compacting.",
         "backgroundCompactionSearchCompact": "compact",
         "backgroundCompactionSearchBackground": "background",
-        "backgroundCompactionSearchContext": "context"
+        "backgroundCompactionSearchContext": "context",
+        "inlineVisualsMode": {
+          "inline": "Inline",
+          "browserTab": "Browser tab",
+          "systemBrowser": "System browser",
+          "off": "Off"
+        },
+        "inlineVisualsDisplayModeLabel": "Inline visuals display mode",
+        "inlineVisualsDisplayModeDescription": "Choose how inline visuals render in chat. Turning this off also stops asking new chats to create them.",
+        "inlineVisualsKeywords": {
+          "inline": "inline",
+          "visual": "visual",
+          "browser": "browser",
+          "external": "external",
+          "system": "system",
+          "off": "off",
+          "disable": "disable",
+          "html": "html"
+        }
       },
       "voice": {
         "dictationLanguage": {

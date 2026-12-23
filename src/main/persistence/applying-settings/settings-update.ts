@@ -3,6 +3,7 @@ import { publishSettingsUpdate } from './settings-update-effects'
 import { legacyChatPermissionWrite } from './legacy-chat-permission-write'
 import { stampDefaultOnMigrationGuards } from './default-on-migration-guards'
 import { normalizeNativeChatAppearanceSettings } from '../../../shared/native-chat/settings/native-chat-appearance-settings'
+import { normalizeNativeChatVisualSettingsUpdate } from '../../../shared/native-chat/settings/native-chat-visual-display-mode'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { normalizeDisabledTuiAgents } from '../../../shared/agent-launch/catalog/tui-agent-selection'
 import {
@@ -129,6 +130,10 @@ export function updateSettings(
       updates.nativeChatAppearance
     )
   }
+  Object.assign(
+    sanitizedUpdates,
+    normalizeNativeChatVisualSettingsUpdate(updates, operations.state.settings)
+  )
   if ('disabledTuiAgents' in updates) {
     sanitizedUpdates.disabledTuiAgents = normalizeDisabledTuiAgents(updates.disabledTuiAgents)
   }

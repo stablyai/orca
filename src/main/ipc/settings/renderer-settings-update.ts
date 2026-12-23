@@ -3,6 +3,7 @@ import {
   NEW_TAB_MENU_LAYOUT_SETTING,
   normalizeNewTabMenuLayout
 } from '../../../shared/new-tab-menu/new-tab-menu-layout'
+import { normalizeNativeChatVisualDisplayMode } from '../../../shared/native-chat/settings/native-chat-visual-display-mode'
 
 type LegacyTerminalScrollbackSettingsUpdate = Partial<GlobalSettings> & {
   terminalScrollbackBytes?: unknown
@@ -43,6 +44,11 @@ export function sanitizeRendererSettingsUpdate(
     if (key in sanitizedArgs) {
       sanitizedArgs[key] = normalizeNewTabMenuLayout(sanitizedArgs[key])
     }
+  }
+  if ('nativeChatVisualDisplayMode' in sanitizedArgs) {
+    sanitizedArgs.nativeChatVisualDisplayMode = normalizeNativeChatVisualDisplayMode(
+      sanitizedArgs.nativeChatVisualDisplayMode
+    )
   }
   return sanitizedArgs
 }

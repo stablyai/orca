@@ -27194,8 +27194,6 @@
         "markNewMessagesCopy": "Marque onde começam as novas mensagens ao voltar. Se você estava na mensagem mais recente, role até o marcador.",
         "markNewMessagesSearchUnread": "não lida",
         "inlineVisualsTitle": "Visualizações nas respostas",
-        "inlineVisualsCopy": "Permita que agentes incluam gráficos, diagramas e mockups em novos chats.",
-        "inlineVisualsToggleLabel": "Ativar ou desativar visualizações nas respostas",
         "followUpBehaviorCopy": "Aguarde o fim do turno para enviar mensagens e imagens. Cmd/Ctrl+Enter inverte isso para uma mensagem. Com a caixa vazia, envia agora a primeira mensagem da fila.",
         "behaviorTitle": "Comportamento",
         "resumeSearchUpdate": "atualizar",

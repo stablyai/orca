@@ -25942,8 +25942,6 @@
         "markNewMessagesCopy": "返回時標記新訊息的起點。若你原本停在最新訊息，則捲動至標記處。",
         "markNewMessagesSearchUnread": "未讀",
         "inlineVisualsTitle": "內嵌視覺化",
-        "inlineVisualsCopy": "允許代理程式在新聊天中加入圖表、示意圖與原型圖。",
-        "inlineVisualsToggleLabel": "切換內嵌視覺化",
         "followUpBehaviorCopy": "將訊息與圖片保留至回合結束。Cmd/Ctrl+Enter 可反轉單則訊息的行為。輸入框為空時，會立即傳送第一則佇列中的訊息。",
         "behaviorTitle": "行為",
         "resumeSearchUpdate": "更新",

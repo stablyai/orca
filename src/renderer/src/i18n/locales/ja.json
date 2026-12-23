@@ -24791,8 +24791,6 @@
         "markNewMessagesSearchUnread": "未読",
         "followUpBehaviorCopy": "ターンの終了までメッセージと画像を待機させます。Cmd/Ctrl+Enter で 1 件だけ逆の動作にします。入力欄が空の場合は、最初の待機メッセージをすぐに送信します。",
         "inlineVisualsTitle": "インライン表示",
-        "inlineVisualsCopy": "新規チャットで、Agent がグラフ、図、モックアップを含められるようにします。",
-        "inlineVisualsToggleLabel": "インライン表示を切り替え",
         "behaviorTitle": "動作",
         "resumeSearchUpdate": "更新",
         "resumeSearchRelaunch": "再起動",
