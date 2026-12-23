@@ -13,6 +13,8 @@ import { RELAYED_CHILD_HANDED_OFF, type RelayedProviderChild } from './relayed-p
 
 /** Past the daemon's own stdin-end, SIGTERM and SIGKILL ladder. */
 const RELAY_CLOSE_WAIT_MS = 15_000
+/** An exit the proof implies should already be sent; only a stream race can hold it past this. */
+const RELAY_EXIT_ARRIVAL_MS = 2_000
 
 const RELAY_FAILURE_WORDS: Record<ProviderRelayFailure, string> = {
   'line-too-large':
@@ -110,12 +112,26 @@ export function relayedManagedProcess(
       return lastCloseResult
     }
     if (!observed) {
-      await child.close()
       // The daemon's close ladder is bounded; a host that stops answering proves nothing.
       const timer = Promise.withResolvers<void>()
       const timeout = setTimeout(timer.resolve, RELAY_CLOSE_WAIT_MS)
+      const closing = child.close()
       await Promise.race([exited.promise, timer.promise])
       clearTimeout(timeout)
+      // A confirmed close removed the relay, which the daemon removes only once root and tree exit
+      // are proven; only a relayExit lost in the stream race can leave this wait empty. Let a still
+      // in-flight exit its arrival window, then let the proof stand in for the undelivered status.
+      if (!observed && child.closeState().isRemoved) {
+        const arrival = Promise.withResolvers<void>()
+        const grace = setTimeout(arrival.resolve, RELAY_EXIT_ARRIVAL_MS)
+        await Promise.race([exited.promise, arrival.promise])
+        clearTimeout(grace)
+        if (!observed) {
+          child.outcomeLost = true
+          observe()
+        }
+      }
+      await closing.catch(() => {})
     } else if (!observed.outcomeLost && child.closeState().isCloseUnproven) {
       await child.close()
     }
