@@ -1,8 +1,9 @@
 import { FileText, Globe, Minus, TerminalSquare } from 'lucide-react'
-import { ShortcutKeyCombo } from '@/components/ShortcutKeyCombo'
+import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { Button } from '@/components/ui/button'
-import type { ShortcutKeyComboDetails } from '@/hooks/useShortcutLabel'
-import { translate } from '@/i18n/i18n'
+import type { ShortcutKeyComboDetails } from '@/lib/keyboard/useShortcutLabel'
+import { useTranslate } from '@/i18n/use-translate'
+import { PaneCard } from '@/components/tab-group/panel/PaneCard'
 
 type FloatingTerminalEmptyStateProps = {
   onNewTerminal: () => void
@@ -33,11 +34,15 @@ export function FloatingTerminalEmptyState({
   openMarkdownShortcut,
   closeShortcut
 }: FloatingTerminalEmptyStateProps): React.JSX.Element {
+  const t = useTranslate()
   return (
-    <div
-      className="absolute inset-0 flex items-center justify-center"
-      data-floating-terminal-empty-state
-      data-floating-terminal-shortcut-surface
+    <PaneCard
+      className="absolute inset-0"
+      surfaceClassName="items-center justify-center bg-background"
+      data-floating-terminal-empty-state=""
+      // The panel's only pane: no card border, like one group with one pane.
+      data-hide-single-pane-border=""
+      data-floating-terminal-shortcut-surface=""
       onPointerDown={onFocusPanel}
     >
       <div className="flex w-[360px] flex-col items-center gap-1.5" data-floating-terminal-no-drag>
@@ -50,7 +55,7 @@ export function FloatingTerminalEmptyState({
         >
           <TerminalSquare className="size-3.5 opacity-90" />
           <span className="truncate text-left leading-none">
-            {translate(
+            {t(
               'auto.components.floating.terminal.FloatingTerminalPanel.3215fc73e9',
               'New Terminal'
             )}
@@ -66,7 +71,7 @@ export function FloatingTerminalEmptyState({
         >
           <FileText className="size-3.5 opacity-90" />
           <span className="truncate text-left leading-none">
-            {translate(
+            {t(
               'auto.components.floating.terminal.FloatingTerminalPanel.629528690b',
               'New Markdown Note'
             )}
@@ -81,7 +86,7 @@ export function FloatingTerminalEmptyState({
         >
           <FileText className="size-3.5 opacity-90" />
           <span className="truncate text-left leading-none">
-            {translate(
+            {t(
               'auto.components.floating.terminal.FloatingTerminalPanel.88ffb502e5',
               'Open Markdown Note'
             )}
@@ -97,7 +102,7 @@ export function FloatingTerminalEmptyState({
           >
             <Globe className="size-3.5 opacity-90" />
             <span className="truncate text-left leading-none">
-              {translate(
+              {t(
                 'auto.components.floating.terminal.FloatingTerminalPanel.8b07759314',
                 'New Browser'
               )}
@@ -113,15 +118,12 @@ export function FloatingTerminalEmptyState({
         >
           <Minus className="size-3.5 opacity-90" />
           <span className="truncate text-left leading-none">
-            {translate(
-              'auto.components.floating.terminal.FloatingTerminalPanel.fc1042e92b',
-              'Minimize'
-            )}
+            {t('auto.components.floating.terminal.FloatingTerminalPanel.fc1042e92b', 'Minimize')}
           </span>
           <FloatingEmptyStateShortcut shortcut={closeShortcut} />
         </Button>
       </div>
-    </div>
+    </PaneCard>
   )
 }
 

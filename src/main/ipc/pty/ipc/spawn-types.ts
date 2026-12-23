@@ -1,18 +1,19 @@
-import type { PtySpawnOutcome } from '../spawn-outcome'
+import type { PtyCellSize } from '../../../../shared/terminal/pty/pty-cell-size'
+import type { PtySpawnOutcome } from '../spawn/spawn-outcome'
 import type { PaneSpawnReservation } from '../pane/spawn-reservation'
 import type { PaneSpawnOperation } from '../pane/pane-spawn-operation'
-import type { TuiAgent } from '../../../../shared/tui-agent'
+import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type {
   AgentProviderSessionMetadata,
   SleepingAgentLaunchConfig
-} from '../../../../shared/agent-session-resume'
-import type { ProjectExecutionRuntimeResolution } from '../../../../shared/project-execution-runtime'
-import type { StartupCommandDelivery } from '../../../../shared/codex-startup-delivery'
-import type { GlobalSettings } from '../../../../shared/global-settings-types'
-import type { TerminalStartupCwdMissingDirFallback } from '../../../../shared/terminal-startup-cwd'
+} from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { ProjectExecutionRuntimeResolution } from '../../../../shared/execution-host/project-execution-runtime'
+import type { StartupCommandDelivery } from '../../../../shared/agent-launch/startup/codex-startup-delivery'
+import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import type { TerminalStartupCwdMissingDirFallback } from '../../../../shared/shell/launch/terminal-startup-cwd'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
-import type { Store } from '../../../persistence'
-import type { PtySpawnResult } from '../../../providers/pty-provider-contract'
+import type { Store } from '../../../persistence/loading-store/store'
+import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import type {
   CodexHomePtySpawnedLifecycleArgs,
   GetSelectedCodexHomePath,
@@ -20,13 +21,14 @@ import type {
   PrepareCodexSessionResume
 } from '../host-env/types'
 import type { StablePaneOwner } from '../pane/stable-owner'
-import type { ReplacedPaneOwner } from '../pane/replaced-pane-owner'
 import type { ResolvedPtyHost } from '../provider/registry'
-import type { PtySpawnCodexResumeDeps } from '../spawn-host-env'
+import type { PtySpawnCodexResumeDeps } from '../host-env/spawn-host-env-types'
+import type { PtyWindowHolderRegistry } from '../delivery/pty-window-holder'
 
 export type PtySpawnIpcArgs = {
   cols: number
   rows: number
+  cell?: PtyCellSize
   cwd?: string
   env?: Record<string, string>
   envToDelete?: string[]
@@ -38,6 +40,7 @@ export type PtySpawnIpcArgs = {
   resumeOrigin?: unknown
   launchToken?: unknown
   launchAgent?: TuiAgent
+  trustWorktreeId?: string
   startupCommandDelivery?: StartupCommandDelivery
   connectionId?: string | null
   worktreeId?: string
@@ -62,8 +65,12 @@ export type PtySpawnIpcArgs = {
   placement?: unknown
   // Accept declared restore intent only through isRestoreSpawnIntent.
   spawnIntent?: unknown
+  // Only `true` counts: a window restore no user act asked for.
+  wslPassiveRestore?: unknown
   // Validate untyped launch input through AgentLaunch.safeParse.
   agentLaunch?: unknown
+  // Options `command` applies; read through readLaunchSessionOptions.
+  launchSessionOptions?: unknown
   // Main validates renderer telemetry; retain unknown input types at the IPC boundary.
   telemetry?: {
     agent_kind?: unknown
@@ -73,6 +80,7 @@ export type PtySpawnIpcArgs = {
 }
 
 export type AdoptStablePaneArgs = {
+  deferredStartupPromise?: Promise<void>
   cols: number
   rows: number
   cwd?: string
@@ -81,6 +89,7 @@ export type AdoptStablePaneArgs = {
   preAllocatedHandle?: string
   tabId: string
   leafId: string
+  validateAttach?: (ptyId: string) => void
   onAdopted?: (result: PtySpawnResult) => void
   onOutcome?: (outcome: PtySpawnOutcome, operation: PaneSpawnOperation) => void
   completed?: AdoptStablePaneResult
@@ -90,8 +99,8 @@ export type AdoptStablePaneArgs = {
   renderer?: boolean
   signal?: AbortSignal
   spawnFresh?: (operation: PaneSpawnOperation) => Promise<PtySpawnResult>
-  /** See StablePaneSpawnContext; adoption holds the pane's reservation through its fresh launch. */
-  keepAbsentBinding?: (dead: ReplacedPaneOwner) => void
+  /** See StablePaneSpawnContext; the kept binding rides on the fresh operation, and adoption retires it if no spawn takes it. */
+  keepAbsentBinding?: boolean
   attachOnlyView?: true
 }
 
@@ -106,6 +115,7 @@ export type AdoptStablePaneResult = {
 export type PtySpawnIpcDeps = PtySpawnCodexResumeDeps & {
   runtime?: OrcaRuntimeService
   store?: Store
+  ptyWindowHolders?: PtyWindowHolderRegistry
   getSettings?: () => GlobalSettings
   getSelectedCodexHomePath?: GetSelectedCodexHomePath
   prepareClaudeAuth?: PrepareClaudeAuth
@@ -113,20 +123,28 @@ export type PtySpawnIpcDeps = PtySpawnCodexResumeDeps & {
     prepareCodexSessionResume?: PrepareCodexSessionResume
     onCodexHomePtySpawned?: (args: CodexHomePtySpawnedLifecycleArgs) => void
   }
+  getLocalPtyProviderStartupPromise?: (hostId?: ResolvedPtyHost) => Promise<void> | undefined
   getLocalPtyStartupPromise: (hostId?: ResolvedPtyHost) => Promise<void> | undefined
   adoptStablePane: (args: AdoptStablePaneArgs) => Promise<AdoptStablePaneResult | null>
   assertWorkspaceAcceptsNewPty: (
     worktreeId: string | undefined,
-    sessionId?: string
+    sessionId?: string,
+    cwd?: string,
+    passiveWslRestore?: boolean,
+    connectionId?: string | null
   ) => Promise<void> | void
   resolvePtySpawnStartupCwd: (
     worktreeId: string | undefined,
     cwd: string | undefined,
-    missingDirFallback?: TerminalStartupCwdMissingDirFallback
+    missingDirFallback?: TerminalStartupCwdMissingDirFallback,
+    connectionId?: string | null
   ) => string | undefined
   transitionSpawnHiddenRendererPtyDeliveryState: (id: string, hidden: boolean) => void
   trustedTerminalHandleEnv: Set<string>
   sendPtySpawnedToRenderer: (id: string) => void
   syncPtyBackgroundedDelivery: (id: string, caller: string) => void
-  stopReplacedPty: (id: string) => Promise<void>
+  stopReplacedPty: (
+    id: string,
+    options?: { resumesAgent?: boolean; validateOwner?: () => void }
+  ) => Promise<void>
 }

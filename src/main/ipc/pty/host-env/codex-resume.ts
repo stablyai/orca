@@ -1,15 +1,19 @@
-import type { TuiAgent } from '../../../../shared/tui-agent'
+import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import {
   normalizeAgentProviderSession,
   type AgentProviderSessionMetadata
-} from '../../../../shared/agent-session-resume'
-import { SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV } from '../../../../shared/setup-agent-sequencing'
-import { dropAgentResumeArgvFromCommand } from '../../../../shared/agent-resume-argv-drop'
-import type { CodexAccountSelectionTarget } from '../../../codex-accounts/runtime-selection'
-import { dropUnverifiedCodexResumeArgv } from '../../../codex/codex-unverified-resume-launch'
-import type { CodexSessionResumePreparation } from '../../../codex/codex-session-resume-home'
+} from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import { SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV } from '../../../../shared/agent-launch/startup/setup-agent-sequencing'
+import { dropAgentResumeArgvFromCommand } from '../../../../shared/agent-launch/startup/agent-resume-argv-drop'
+import { POWERSHELL_PROGRAM_CALL_OPERATOR } from '../../../../shared/agent-launch/startup/powershell-call-operator'
+import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
+import { dropUnverifiedCodexResumeArgv } from '../../../codex/history/resume/codex-unverified-resume-launch'
+import type { CodexSessionResumePreparation } from '../../../codex/history/resume/codex-session-resume-home'
 import { CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE, codexHomePathsEqual } from './codex-home'
 import type { PrepareCodexSessionResume } from './types'
+
+export const CODEX_WINDOWS_RESTART_UNAVAILABLE = 'codex_windows_shared_history_restart_unavailable'
+export const CODEX_WINDOWS_RESTART_KEPT_RUNNING = `${CODEX_WINDOWS_RESTART_UNAVAILABLE}:kept`
 
 export type CodexResumeLaunch = {
   codexResumeHome: Extract<CodexSessionResumePreparation, { outcome: 'resume' }> | null
@@ -31,6 +35,54 @@ export type PrepareCodexResumeHomeArgs = {
   target: CodexAccountSelectionTarget
   launchEnv?: NodeJS.ProcessEnv
   useSelectedAccount?: boolean
+  accountRestart?: Parameters<PrepareCodexSessionResume>[0]['accountRestart']
+}
+
+export function shouldSkipCodexResumePrep(args: {
+  preAdopted: boolean
+  launchAgent?: TuiAgent
+  resumeProviderSession?: AgentProviderSessionMetadata
+  attachOnlyView?: boolean
+  reattachCandidate?: boolean
+  sessionId?: string
+  provider: {
+    hasPty?: (id: string) => boolean
+    probePtyLiveness?: (id: string) => Promise<boolean | null>
+  }
+}): boolean | Promise<boolean> {
+  if (
+    args.preAdopted ||
+    args.attachOnlyView ||
+    args.launchAgent !== 'codex' ||
+    !args.resumeProviderSession
+  ) {
+    return true
+  }
+  if (!args.reattachCandidate || !args.sessionId) {
+    return false
+  }
+  if (args.provider.hasPty?.(args.sessionId) === true) {
+    return true
+  }
+  const probe = args.provider.probePtyLiveness?.(args.sessionId)
+  return probe
+    ? probe.then(
+        (live) => live === true,
+        () => false
+      )
+    : false
+}
+
+export function bindCodexResumeDispatchValidator(
+  codexResumeHome: Extract<CodexSessionResumePreparation, { outcome: 'resume' }> | null,
+  selectedCodexHomePath: string | null
+): (() => void) | undefined {
+  const validate = codexResumeHome?.validateDispatch
+  if (!validate) {
+    return undefined
+  }
+  validate(selectedCodexHomePath)
+  return () => validate(selectedCodexHomePath)
 }
 
 export function prepareCodexResumeHome(
@@ -50,7 +102,10 @@ export function prepareCodexResumeHome(
       providerSession,
       target: args.target,
       launchEnv: args.launchEnv,
-      ...(args.useSelectedAccount ? { useSelectedAccount: true } : {})
+      accountRestart: args.accountRestart,
+      ...(args.useSelectedAccount !== undefined
+        ? { useSelectedAccount: args.useSelectedAccount }
+        : {})
     })
   }
 }
@@ -97,6 +152,11 @@ export function resolveCodexResumeLaunch(
       providerSession
     }
   })
+}
+
+/** The fresh line a dropped resume runs, minus PowerShell's `&`, so any shell resumes the record. */
+export function droppedCodexResumeAgentCommand(launch: CodexResumeLaunch): string | undefined {
+  return launch.command?.replace(POWERSHELL_PROGRAM_CALL_OPERATOR, '')
 }
 
 export async function reconcileSharedRuntimeResumeHome(

@@ -2,19 +2,35 @@ import type { ComposerTargetState } from './composer-target-state-contract'
 import type { ComposerExternalSyncState } from './composer-external-sync-contract'
 import type { ComposerSourceState } from './composer-source-state-contract'
 import type { ComposerSubmitState } from './composer-submit-state-contract'
-import { useFolderSubmitOrchestration } from './folder-submit-orchestration'
-import { useMultipleCreateReset } from './multiple-create-reset'
-import { useQuickSubmitSourcePreparation } from './quick-submit-source-preparation'
-import { useQuickSubmitPreparation } from './quick-submit-preparation'
-import { useQuickCreationExecution } from './quick-creation-execution'
-import { useQuickSubmitAction } from './quick-submit-action'
+import { useFolderSubmitOrchestration } from './submission/folder-submit-orchestration'
+import { useMultipleCreateReset } from './submission/multiple-create-reset'
+import { useQuickSubmitSourcePreparation } from './submission/quick-submit-source-preparation'
+import { useQuickSubmitPreparation } from './submission/quick-submit-preparation'
+import { useQuickCreationExecution } from './submission/quick-creation-execution'
+import { useQuickSubmitAction } from './submission/quick-submit-action'
+import { useEffect } from 'react'
+import { preloadWorktreeCreationExecute } from '@/lib/workspace/creation/worktree-creation-flow'
+
+// Top-level so React Compiler compiles the hook without dynamic-import bailouts.
+const preloadComposerSubmitPipeline = (): void => {
+  preloadWorktreeCreationExecute()
+  void import('./submission/quick-startup-plan').catch(() => undefined)
+  void import('@/components/sidebar/workspace-creation/folder/folder-workspace-composer-submit').catch(
+    () => undefined
+  )
+  void import('@/lib/workspace/creation/setup/workspace-setup-trust').catch(() => undefined)
+}
 
 export function useComposerSubmitOrchestration(
   target: ComposerTargetState,
   external: ComposerExternalSyncState,
   source: ComposerSourceState
 ): ComposerSubmitState {
+  // Warm the create pipeline while the composer is open so Create starts without a chunk load.
+  useEffect(preloadComposerSubmitPipeline, [])
   const folderSubmitOrchestration = useFolderSubmitOrchestration({
+    groupSetup: target.derivedComposerState.groupSetup,
+    revealSetupChoice: target.asyncComposerState.revealSetupChoice,
     clearNewWorkspaceDraft: target.composerTargetStore.clearNewWorkspaceDraft,
     createFolderWorkspace: target.composerTargetStore.createFolderWorkspace,
     decisions: target.composerTargetStore.decisions,
@@ -84,9 +100,10 @@ export function useComposerSubmitOrchestration(
     selectedRepoExecutionHostId: target.runtimeTargetSelection.selectedRepoExecutionHostId,
     selectedRepoHookContextKey: target.runtimeTargetSelection.selectedRepoHookContextKey,
     selectedRepoIsGit: target.runtimeTargetSelection.selectedRepoIsGit,
-    setAdvancedOpen: target.asyncComposerState.setAdvancedOpen,
+    revealSetupChoice: target.asyncComposerState.revealSetupChoice,
     settings: target.composerTargetStore.settings,
     setupConfig: target.derivedComposerState.setupConfig,
+    setupSupport: target.derivedComposerState.setupSupport,
     setupDecision: target.asyncComposerState.setupDecision,
     setupPolicy: target.derivedComposerState.setupPolicy,
     smartNameMode: target.workspaceIdentityState.smartNameMode
@@ -138,7 +155,9 @@ export function useComposerSubmitOrchestration(
       external.githubSubmitResolution.resolvePendingSmartGitHubSubmit,
     selectedRepo: target.runtimeTargetSelection.selectedRepo,
     selectedRepoRequiresConnection: target.runtimeTargetSelection.selectedRepoRequiresConnection,
+    selectedTargetNeedsVisibleHost: target.runtimeTargetSelection.selectedTargetNeedsVisibleHost,
     selectedWorkspaceTarget: target.runtimeTargetSelection.selectedWorkspaceTarget,
+    revealSetupChoice: target.asyncComposerState.revealSetupChoice,
     setCreateError: target.asyncComposerState.setCreateError,
     setCreating: target.asyncComposerState.setCreating,
     setupDecision: target.asyncComposerState.setupDecision,

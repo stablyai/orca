@@ -1,6 +1,8 @@
-import { CreateHostedReviewComposer } from '../../CreateHostedReviewComposer'
+import { useStore } from 'zustand'
+import { githubCreationImageUploadAddress } from '@/components/github/github-creation-image-upload-address'
+import { CreateHostedReviewComposer } from '../../hosted-review/creation/CreateHostedReviewComposer'
 import { CommitArea } from '../commit/commit-area'
-import { writeCommitDraftForWorktree } from '../commit/commit-drafts'
+import { localizedDivergedTwinsNextStep } from '../review/source-control-primary-action'
 import type { SourceControlPanelReadyProps } from './panel-props'
 
 type SourceControlCommitSurfaceProps = SourceControlPanelReadyProps & {
@@ -21,9 +23,9 @@ export function SourceControlCommitSurface({
     branchName,
     commitError,
     commitFailureRecoveryPrompt,
-    commitMessage,
     createPrIntentNotice,
     directCreatePrAction,
+    divergedTwinsNextStep,
     dropdownItems,
     generateError,
     getLaunchActionRecipe,
@@ -67,6 +69,7 @@ export function SourceControlCommitSurface({
     primaryAction,
     pushRecovery,
     remoteActionError,
+    remoteStatusForActions,
     resolvedCommitMessageAi,
     saveLaunchActionDefault,
     setPrBase,
@@ -78,13 +81,32 @@ export function SourceControlCommitSurface({
     sourceControlAiActionsVisible,
     stackParentReview,
     unresolvedConflicts,
-    updateCommitDrafts
+    updateCommitDraft,
+    operationView
   } = model
+  const commitMessage = useStore(operationView, (s) => s.draft)
+  const upstreamName = remoteStatusForActions?.upstreamName
+  const divergedTwinsNotice = divergedTwinsNextStep
+    ? localizedDivergedTwinsNextStep(divergedTwinsNextStep, upstreamName)
+    : null
+  // Sync's review stop is the only Sync error shown verbatim (others are rewritten), and the
+  // warning line already names its next step; matching on text would break on a language switch.
+  const hideTwinsSyncStop =
+    divergedTwinsNotice !== null &&
+    remoteActionError?.kind === 'sync' &&
+    remoteActionError.message === remoteActionError.rawError
 
   if (directCreatePrAction) {
     return (
       <CreateHostedReviewComposer
         key={`${activeRepo.id}:${activeWorktreeId ?? worktreePath}:${branchName}`}
+        imageUploadPending={model.prImageUploadPending}
+        imageUpload={githubCreationImageUploadAddress(
+          activeRepo,
+          worktreePath,
+          hostedReviewCreateProvider,
+          model.onPrImageUploadPending
+        )}
         provider={hostedReviewCreateProvider}
         branch={branchName}
         base={prBase}
@@ -135,7 +157,10 @@ export function SourceControlCommitSurface({
       commitError={commitError}
       commitFailureRecoveryPrompt={commitFailureRecoveryPrompt}
       pushRecovery={pushRecovery}
-      remoteActionError={pushRecovery ? null : (remoteActionError?.message ?? null)}
+      remoteActionError={
+        pushRecovery || hideTwinsSyncStop ? null : (remoteActionError?.message ?? null)
+      }
+      divergedTwinsNotice={divergedTwinsNotice}
       createPrIntentNotice={createPrIntentNotice}
       isCommitting={isCommitting}
       isFixingCommitFailureWithAI={isLaunchingCommitFailureAgent}
@@ -161,7 +186,7 @@ export function SourceControlCommitSurface({
         if (!activeWorktreeId) {
           return
         }
-        updateCommitDrafts((prev) => writeCommitDraftForWorktree(prev, activeWorktreeId, value))
+        updateCommitDraft(value)
       }}
       onGenerate={handleGenerateCommitMessageClick}
       onCancelGenerate={handleCancelGenerate}

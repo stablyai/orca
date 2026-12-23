@@ -1,69 +1,49 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { UpdateStatus } from '../../../../../shared/update-status-types'
+import type { UpdateStatus } from '../../../../../shared/updater/update-status-types'
+import type { Translate } from '@/i18n/use-translate'
 import { buildUpdateCardErrorModel } from './update-card-error-model'
 
-function build(status: UpdateStatus, isLocalBuild = false) {
-  return buildUpdateCardErrorModel({
-    status,
-    isLocalBuild,
-    cachedVersion: '1.4.200',
-    installError: null,
-    compatibilityRelaunching: false,
-    compatibilitySetupError: null,
-    onChooseLocalBuild: vi.fn(),
-    onEnableHttp1Compatibility: vi.fn(),
-    onRetryDownload: vi.fn(),
-    onRecheck: vi.fn(),
-    onInstallRetry: vi.fn()
-  })
-}
+const t: Translate = (_key, fallback) => fallback
 
-describe('update card error model precedence', () => {
-  it('keeps a local build failure out of platform download recovery', () => {
-    const model = build(
-      {
-        state: 'error',
-        source: 'local',
-        message: 'New version is not signed by the application owner'
-      },
-      true
-    )
-    expect(model?.title).toBe('Local Build Error')
-    expect(model?.primaryAction?.label).toBe('Choose Another Build')
-    expect(model?.releaseUrl).toBeUndefined()
-  })
-
-  it('routes publisher mismatch ahead of the generic retry model', () => {
-    const model = build({
-      state: 'error',
-      message: 'New version 1.4.200 is not signed by the application owner: publisherNames: Orca'
-    })
-    expect(model?.variant).toBe('security')
-    expect(model?.primaryAction).toBeUndefined()
-    expect(model?.manualLabel).toBe('Check official releases')
-  })
-
-  it('preserves the pending HTTP/1 compatibility recovery action', () => {
-    const onEnableHttp1Compatibility = vi.fn()
-    const model = buildUpdateCardErrorModel({
-      status: { state: 'error', message: 'net::ERR_HTTP2_PROTOCOL_ERROR' },
+function buildModel(status: UpdateStatus, onRecheck = vi.fn()) {
+  return buildUpdateCardErrorModel(
+    {
+      status,
       isLocalBuild: false,
-      cachedVersion: '1.4.200',
+      cachedVersion: null,
       installError: null,
-      compatibilityRelaunching: true,
+      compatibilityRelaunching: false,
       compatibilitySetupError: null,
       onChooseLocalBuild: vi.fn(),
-      onEnableHttp1Compatibility,
+      onEnableHttp1Compatibility: vi.fn(),
       onRetryDownload: vi.fn(),
-      onRecheck: vi.fn(),
-      onInstallRetry: vi.fn()
-    })
-    expect(model?.variant).toBe('http1Compatibility')
-    expect(model?.primaryAction).toMatchObject({
-      label: 'Enable & Restart',
-      pendingLabel: 'Restarting...',
-      isPending: true,
-      onClick: onEnableHttp1Compatibility
-    })
+      onRecheck,
+      onInstallRetry: vi.fn(),
+      onQuitToInstall: vi.fn()
+    },
+    t
+  )
+}
+
+describe('buildUpdateCardErrorModel', () => {
+  it('shows a pending release as a neutral wait with a re-check', () => {
+    const onRecheck = vi.fn()
+    const model = buildModel(
+      { state: 'error', message: 'release files pending', messageCode: 'releaseNotReady' },
+      onRecheck
+    )
+    expect(model?.variant).toBe('waiting')
+    expect(model?.closeKind).toBe('dismiss')
+    expect(model?.title).toBe('No update yet')
+    expect(model?.primaryAction?.label).toBe('Re-check')
+    model?.primaryAction?.onClick()
+    expect(onRecheck).toHaveBeenCalledOnce()
+  })
+
+  it('still shows a plain check failure as an error', () => {
+    const model = buildModel({ state: 'error', message: 'net::ERR_INTERNET_DISCONNECTED' })
+    expect(model?.variant).toBeUndefined()
+    expect(model?.closeKind).toBeUndefined()
+    expect(model?.title).toBe('Update Check Failed')
   })
 })

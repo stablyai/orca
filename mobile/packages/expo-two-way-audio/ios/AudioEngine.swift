@@ -3,40 +3,35 @@ import Foundation
 
 class AudioEngine {
     private var avAudioEngine = AVAudioEngine()
-    private var speechPlayer = AVAudioPlayerNode()
     private var engineConfigChangeObserver: Any?
     private var sessionInterruptionObserver: Any?
     private var mediaServicesResetObserver: Any?
 
     public private(set) var voiceIOFormat: AVAudioFormat
-    public private(set) var isRecording = false
+    public var isRecording: Bool { activeRecording != nil }
     private var interruptionIntent = RecordingInterruptionIntent()
     private var isTornDown = false
+    private var needsTapRebuild = false
 
     public var onMicDataCallback: ((Data) -> Void)?
     public var onInputVolumeCallback: ((Float) -> Void)?
-    public var onOutputVolumeCallback: ((Float) -> Void)?
     public var onAudioInterruptionCallback: ((String) -> Void)?
 
-    private var inputLevelTimer: Timer?
-    private var outputLevelTimer: Timer?
-
+    private let recordingLock = NSLock()
+    private var recording = false
+    private var generation: UInt64 = 0
     private var inputBuffer = [Float](repeating: 0, count: 2048)
-    private var outputBuffer = [Float](repeating: 0, count: 2048)
     private var inputBufferIndex = 0
-    private var outputBufferIndex = 0
 
-    private var hasFirstInputBeenDiscarded = false
-    private var discardRecording = false
-    private var discardFirstInputMillis = 2000
+    private var activeRecording: UInt64? {
+        recordingLock.withLock { recording ? generation : nil }
+    }
 
     enum AudioEngineError: Error {
         case audioFormatError
     }
 
     init() throws {
-        avAudioEngine.attach(speechPlayer)
-
         guard let format = AVAudioFormat(standardFormatWithSampleRate: 16000, channels: 1) else {
             throw AudioEngineError.audioFormatError
         }
@@ -47,7 +42,7 @@ class AudioEngine {
             forName: .AVAudioEngineConfigurationChange,
             object: avAudioEngine,
             queue: .main) { [weak self] _ in
-                self?.checkEngineIsRunning()
+                self?.handleConfigurationChange()
             }
         sessionInterruptionObserver = NotificationCenter.default.addObserver(
             forName: AVAudioSession.interruptionNotification,
@@ -63,7 +58,13 @@ class AudioEngine {
             }
 
         self.setupAudioSession()
-        self.setup()
+        do {
+            try self.setup()
+        } catch {
+            // Hand the session back so a failed initialize leaves no other app's audio ducked.
+            tearDown()
+            throw error
+        }
         self.start()
     }
 
@@ -82,16 +83,18 @@ class AudioEngine {
     func setupAudioSession() {
         let session = AVAudioSession.sharedInstance()
 
+        // Recording-only: avoids call-style speaker routing and VoiceProcessingIO start/stop sounds in silent mode.
         do {
-            try session.setCategory(.playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker, .allowBluetooth, .allowBluetoothA2DP])
+            try session.setCategory(.record, mode: .default, options: [.allowBluetoothHFP])
         } catch {
             print("Could not set the audio category: \(error.localizedDescription)")
         }
 
+        // iOS mutes haptics while input runs by default; dictation taps the user on start and stop.
         do {
-            try session.setPreferredSampleRate(voiceIOFormat.sampleRate)
+            try session.setAllowHapticsAndSystemSoundsDuringRecording(true)
         } catch {
-            print("Could not set the preferred sample rate: \(error.localizedDescription)")
+            print("Could not allow haptics during recording: \(error.localizedDescription)")
         }
 
         do {
@@ -101,40 +104,72 @@ class AudioEngine {
         }
     }
 
-    func setup() {
+    func setup() throws {
         let input = avAudioEngine.inputNode
-        do {
-            try input.setVoiceProcessingEnabled(true)
-        } catch {
-            print("Could not enable voice processing \(error)")
-            return
+        input.removeTap(onBus: 0)
+
+        let hardwareFormat = input.outputFormat(forBus: 0)
+        // Throw rather than return: an engine with no mic tap would report recording and capture nothing.
+        guard hardwareFormat.sampleRate > 0, hardwareFormat.channelCount > 0 else {
+            throw AudioEngineError.audioFormatError
         }
 
-        avAudioEngine.inputNode.isVoiceProcessingInputMuted = !isRecording
+        let converter: AVAudioConverter?
+        if hardwareFormat == voiceIOFormat {
+            converter = nil
+        } else {
+            guard let resampler = AVAudioConverter(from: hardwareFormat, to: voiceIOFormat) else {
+                throw AudioEngineError.audioFormatError
+            }
+            // Keep every input frame; the default priming drops the start of each converted buffer.
+            resampler.primeMethod = .none
+            converter = resampler
+        }
 
-        let output = avAudioEngine.outputNode
-        let mainMixer = avAudioEngine.mainMixerNode
-
-        avAudioEngine.connect(speechPlayer, to: mainMixer, format: voiceIOFormat)
-        avAudioEngine.connect(mainMixer, to: output, format: voiceIOFormat)
-
-        input.installTap(onBus: 0, bufferSize: 2048, format: voiceIOFormat) { [weak self] buffer, when in
-            // Skip mic processing while playback’s echo canceller adapts; see playPCMData.
-            if self?.isRecording == true && self?.discardRecording == false {
-                self?.processMicrophoneBuffer(buffer)
-                self?.updateInputVolume()
+        let tapBufferSize = AVAudioFrameCount(max(1024.0, (hardwareFormat.sampleRate * 0.1).rounded()))
+        input.installTap(onBus: 0, bufferSize: tapBufferSize, format: hardwareFormat) { [weak self] buffer, _ in
+            guard let self, let recording = self.activeRecording else { return }
+            let pcmBuffer = if let converter {
+                Self.convert(buffer, with: converter)
+            } else {
+                Optional(buffer)
+            }
+            if let pcmBuffer {
+                self.processMicrophoneBuffer(pcmBuffer, for: recording)
             }
         }
 
-        mainMixer.installTap(onBus: 0, bufferSize: 2048, format: voiceIOFormat) { [weak self] buffer, when in
-            self?.processOutputBuffer(buffer)
-            self?.updateOutputVolume()
-        }
-
+        needsTapRebuild = false
         avAudioEngine.prepare()
     }
 
-    func processMicrophoneBuffer(_ buffer: AVAudioPCMBuffer) {
+    private static func convert(_ buffer: AVAudioPCMBuffer, with converter: AVAudioConverter) -> AVAudioPCMBuffer? {
+        guard buffer.frameLength > 0, buffer.format.sampleRate > 0 else {
+            return nil
+        }
+        let ratio = converter.outputFormat.sampleRate / buffer.format.sampleRate
+        let capacity = AVAudioFrameCount((Double(buffer.frameLength) * ratio).rounded(.up))
+        guard capacity > 0, let output = AVAudioPCMBuffer(pcmFormat: converter.outputFormat, frameCapacity: capacity) else {
+            return nil
+        }
+        var consumed = false
+        var error: NSError?
+        let status = converter.convert(to: output, error: &error) { _, inputStatus in
+            if consumed {
+                inputStatus.pointee = .noDataNow
+                return nil
+            }
+            consumed = true
+            inputStatus.pointee = .haveData
+            return buffer
+        }
+        guard status != .error, error == nil, output.frameLength > 0 else {
+            return nil
+        }
+        return output
+    }
+
+    private func processMicrophoneBuffer(_ buffer: AVAudioPCMBuffer, for session: UInt64) {
         guard let channelData = buffer.floatChannelData?[0] else {
             print("Error: Could not access channel data")
             return
@@ -143,31 +178,24 @@ class AudioEngine {
         let frameCount = Int(buffer.frameLength)
         var int16Samples = [Int16](repeating: 0, count: frameCount)
 
-        for i in 0..<frameCount {
-            let floatSample = max(-1.0, min(1.0, channelData[i]))
-            int16Samples[i] = Int16(floatSample * Float(Int16.max))
+        let volume = recordingLock.withLock { () -> Float? in
+            // Stop can race an in-flight tap, including during resampling.
+            guard recording, generation == session else { return nil }
+            for i in 0..<frameCount {
+                let floatSample = max(-1.0, min(1.0, channelData[i]))
+                int16Samples[i] = Int16(floatSample * Float(Int16.max))
 
-            inputBuffer[inputBufferIndex] = floatSample
-            inputBufferIndex = (inputBufferIndex + 1) % inputBuffer.count
+                inputBuffer[inputBufferIndex] = floatSample
+                inputBufferIndex = (inputBufferIndex + 1) % inputBuffer.count
+            }
+            return calculateRMSLevel(from: inputBuffer)
         }
+        guard let volume else { return }
 
         let data = Data(bytes: int16Samples, count: frameCount * MemoryLayout<Int16>.size)
-
         onMicDataCallback?(data)
-    }
-
-    func processOutputBuffer(_ buffer: AVAudioPCMBuffer) {
-        guard let channelData = buffer.floatChannelData?[0] else {
-            print("Error: Could not access channel data")
-            return
-        }
-
-        let frameCount = Int(buffer.frameLength)
-
-        for i in 0..<frameCount {
-            let floatSample = max(-1.0, min(1.0, channelData[i]))
-            outputBuffer[outputBufferIndex] = floatSample
-            outputBufferIndex = (outputBufferIndex + 1) % outputBuffer.count
+        if activeRecording == session {
+            onInputVolumeCallback?(volume)
         }
     }
 
@@ -180,57 +208,9 @@ class AudioEngine {
         }
     }
 
-    func playPCMData(_ pcmData: Data) {
-        guard !isTornDown else { return }
-        // AEC misses the first playback chunks; briefly discard mic callbacks (without muting) while it adapts.
-        if !hasFirstInputBeenDiscarded {
-            self.hasFirstInputBeenDiscarded = true
-            self.discardRecording = true
-            DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(discardFirstInputMillis)) {
-                self.discardRecording = false
-            }
-        }
-
-        guard let buffer = createBuffer(from: pcmData) else {
-            print("Failed to create audio buffer")
-            return
-        }
-        speechPlayer.scheduleBuffer(buffer)
-
-        if !speechPlayer.isPlaying {
-            speechPlayer.play()
-        }
-    }
-
-
-    private func createBuffer(from data: Data) -> AVAudioPCMBuffer? {
-        let frameCount = UInt32(data.count) / 2 // 16-bit input = 2 bytes per frame
-
-        let format = AVAudioFormat(commonFormat: .pcmFormatFloat32,
-                                   sampleRate: 16000,
-                                   channels: 1,
-                                   interleaved: false)!
-
-        guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frameCount) else {
-            return nil
-        }
-
-        buffer.frameLength = frameCount
-
-        data.withUnsafeBytes { (rawBufferPointer: UnsafeRawBufferPointer) in
-            if let sourcePtr = rawBufferPointer.baseAddress?.assumingMemoryBound(to: Int16.self),
-               let destPtr = buffer.floatChannelData?[0] {
-                for i in 0..<Int(frameCount) {
-                    destPtr[i] = Float(sourcePtr[i]) / Float(Int16.max)
-                }
-            }
-        }
-
-        return buffer
-    }
-
     func bypassVoiceProcessing(_ bypass: Bool) {
         let input = avAudioEngine.inputNode
+        guard input.isVoiceProcessingEnabled else { return }
         input.isVoiceProcessingBypassed = bypass
     }
 
@@ -244,83 +224,63 @@ class AudioEngine {
             do {
                 // System keyboard dictation can leave an existing engine's session inactive.
                 try AVAudioSession.sharedInstance().setActive(true)
+                if needsTapRebuild {
+                    try setup()
+                }
                 if !avAudioEngine.isRunning {
                     try avAudioEngine.start()
                 }
             } catch {
-                isRecording = false
-                avAudioEngine.inputNode.isVoiceProcessingInputMuted = true
+                setRecording(false)
                 print("Could not activate microphone recording: \(error)")
                 return false
             }
         }
-        isRecording = val
-        if !isRecording {
-            avAudioEngine.inputNode.isVoiceProcessingInputMuted = true
-            inputBuffer = [Float](repeating: 0, count: 2048)
-            updateInputVolume()
-        } else {
-            avAudioEngine.inputNode.isVoiceProcessingInputMuted = false
+        setRecording(val)
+        if !val {
+            onInputVolumeCallback?(0)
         }
         print("Recording \(isRecording ? "started" : "stopped")")
 
         return isRecording
     }
 
-    func stopRecordingAndPlayer(clearInterruptionResume: Bool = true){
+    func stopRecording(clearInterruptionResume: Bool = true) {
         do {
-            try AVAudioSession.sharedInstance().setActive(false)
+            try AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         } catch {
             print("Could not set the audio session to inactive: \(error)")
         }
-        toggleRecording(false, preservingInterruptionIntent: !clearInterruptionResume)
-        speechPlayer.stop()
-        updateOutputVolume()
-    }
-
-    @discardableResult
-    func resumeRecordingAndPlayer() -> Bool {
-        guard toggleRecording(true) else { return false }
-        speechPlayer.play()
-        return true
+        _ = toggleRecording(false, preservingInterruptionIntent: !clearInterruptionResume)
     }
 
     func tearDown() {
         guard !isTornDown else { return }
         isTornDown = true
-        stopRecordingAndPlayer()
+        // Stop I/O first; deactivating a session with running I/O returns a busy error.
+        avAudioEngine.inputNode.removeTap(onBus: 0)
         avAudioEngine.stop()
+        stopRecording()
     }
 
-    var isPlaying: Bool {
-        return speechPlayer.isPlaying
-    }
-
-    func stopPlayback() {
-        speechPlayer.stop()
-        outputBuffer = [Float](repeating: 0, count: 2048)
-        updateOutputVolume()
-        print("Playback stopped")
-    }
-
-    func pausePlayback() {
-        speechPlayer.pause()
-        print("Playback paused")
-    }
-
-    func resumePlayback() {
+    private func handleConfigurationChange() {
         guard !isTornDown else { return }
-        if !speechPlayer.isPlaying {
-            speechPlayer.play()
-            print("Playback resumed")
+        avAudioEngine.stop()
+        guard isRecording else {
+            needsTapRebuild = true
+            return
         }
-    }
-
-    private func checkEngineIsRunning() {
-        guard !isTornDown else { return }
-        if !avAudioEngine.isRunning {
-            start()
+        do {
+            try setup()
+        } catch {
+            print("Could not rebuild input tap after configuration change: \(error)")
+            // Keep the engine recoverable after a transient route-change format failure instead of tearing it down.
+            needsTapRebuild = true
+            stopRecording()
+            onAudioInterruptionCallback?("blocked")
+            return
         }
+        start()
     }
 
     private func handleAudioSessionInterruption(_ notification: Notification) {
@@ -332,14 +292,14 @@ class AudioEngine {
         switch type {
         case .began:
             interruptionIntent.began(wasRecording: isRecording)
-            self.stopRecordingAndPlayer(clearInterruptionResume: false)
+            self.stopRecording(clearInterruptionResume: false)
             onAudioInterruptionCallback?("began")
         case .ended:
             let rawOptions = userInfo[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
             let shouldResume = AVAudioSession.InterruptionOptions(rawValue: rawOptions).contains(.shouldResume)
             switch interruptionIntent.ended(shouldResume: shouldResume, isRecording: isRecording) {
             case .resume:
-                let resumed = resumeRecordingAndPlayer()
+                let resumed = toggleRecording(true)
                 onAudioInterruptionCallback?(resumed ? "ended" : "blocked")
             case .blocked:
                 onAudioInterruptionCallback?("blocked")
@@ -347,26 +307,34 @@ class AudioEngine {
                 break // A newer explicit start already owns the microphone.
             }
         @unknown default:
-            stopRecordingAndPlayer()
+            stopRecording()
             onAudioInterruptionCallback?("blocked")
         }
     }
 
     private func handleMediaServicesWereReset() {
         guard !isTornDown else { return }
-        self.avAudioEngine.stop()
-        self.setup()
-        self.start()
+        avAudioEngine.stop()
+        setupAudioSession()
+        do {
+            try setup()
+        } catch {
+            print("Could not rebuild the audio engine: \(error)")
+            tearDown()
+            onAudioInterruptionCallback?("blocked")
+            return
+        }
+        start()
     }
 
-    private func updateInputVolume() {
-        let volume = calculateRMSLevel(from: inputBuffer)
-        onInputVolumeCallback?(volume)
-    }
-
-    private func updateOutputVolume() {
-        let volume = calculateRMSLevel(from: outputBuffer)
-        onOutputVolumeCallback?(volume)
+    private func setRecording(_ enabled: Bool) {
+        recordingLock.withLock {
+            recording = enabled
+            if !enabled {
+                generation &+= 1
+                inputBuffer = [Float](repeating: 0, count: 2048)
+            }
+        }
     }
 
     private func calculateRMSLevel(from buffer: [Float]) -> Float {

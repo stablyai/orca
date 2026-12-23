@@ -102,3 +102,13 @@ DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 ```
+
+## heic-to, libheif and libde265
+
+Orca's desktop app converts HEIC/HEIF chat attachments to JPEG with
+[heic-to](https://github.com/hoppergee/heic-to), which bundles
+[libheif](https://github.com/strukturag/libheif) and
+[libde265](https://github.com/strukturag/libde265). All three are distributed under
+the GNU Lesser General Public License v3.0 and ship unmodified in a separate,
+replaceable renderer chunk. The license texts and replacement notes are in
+`resources/licenses/heic-to/` in the source tree and the installed app.

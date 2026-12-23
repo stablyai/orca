@@ -3,10 +3,9 @@ import type { WorkspaceStatus } from '../../../../../../shared/worktree/types'
 import {
   clearWorkspaceKanbanSidebarDropTargetVisual,
   hasWorkspaceKanbanSidebarDropBoard,
-  isWorkspaceKanbanSidebarDropPointInBoard,
   updateWorkspaceKanbanSidebarDropTargetVisual
-} from '../../workspace-kanban-sidebar-drop'
-import { updateSidebarDragPreviewPosition } from '../../worktree-sidebar-pointer-drag-dom'
+} from '../../workspace-board/drag/workspace-kanban-sidebar-drop'
+import { updateSidebarDragPreviewPosition } from './worktree-sidebar-pointer-drag-dom'
 import { getPointerDropStatusTarget, shouldPreferSidebarStatusDropTarget } from './status-target'
 import type {
   ShouldShowWorkspaceBoardDropIndicator,
@@ -30,7 +29,6 @@ export type WorktreePointerDragFrameArgs = {
   ctx: WorktreeDropCommitContext
   workspaceBoardOpen: boolean
   onWorkspaceBoardDragPreviewStart: () => void
-  onWorkspaceBoardDragPreviewCommit: () => void
   shouldShowWorkspaceBoardDropIndicator: ShouldShowWorkspaceBoardDropIndicator
   setWorktreeDragState: React.Dispatch<React.SetStateAction<WorktreeRowDragState>>
   setDragOverStatus: (status: WorkspaceStatus | null) => void
@@ -46,7 +44,7 @@ function showStatusHoverWithoutInsertionLine(
     ? ctx.computeWorktreeStatusDrop({
         pointerY: drag.currentY,
         status: target.status,
-        draggedIds: drag.reorderDraggedIds
+        draggedKeys: drag.reorderDraggedKeys
       })
     : null
   updateLatestWorktreeStatusDropTarget(drag, target, statusDrop)
@@ -91,6 +89,9 @@ export function flushWorktreePointerDragFrame(args: WorktreePointerDragFrameArgs
     offsetX: drag.previewOffsetX,
     offsetY: drag.previewOffsetY
   })
+  if (drag.windowOnly) {
+    return
+  }
   if (!ctx.refreshWorktreeDragSession()) {
     ctx.clearWorktreeDrag()
     return
@@ -122,9 +123,6 @@ export function flushWorktreePointerDragFrame(args: WorktreePointerDragFrameArgs
     x: drag.currentX,
     y: drag.currentY
   }
-  if (isWorkspaceKanbanSidebarDropPointInBoard(drag.currentX, drag.currentY)) {
-    args.onWorkspaceBoardDragPreviewCommit()
-  }
   if (boardTarget.status || boardTarget.isPinDrop) {
     drag.reorderIntent = null
     drag.latestStatusDropTarget = null
@@ -141,10 +139,10 @@ export function flushWorktreePointerDragFrame(args: WorktreePointerDragFrameArgs
           y: drag.currentY
         })
       : NO_WORKTREE_SIDEBAR_DROP_TARGET,
-    drag.draggedIds
+    drag.pickedCopies
   )
-  const lineageParentId = preferredStatusTarget.lineageParentId
-  if (lineageParentId) {
+  const lineageParentIdentity = preferredStatusTarget.lineageParentIdentity
+  if (lineageParentIdentity) {
     drag.reorderIntent = null
     updateLatestWorktreeStatusDropTarget(drag, preferredStatusTarget, null)
     clearWorkspaceKanbanSidebarDropTargetVisual()
@@ -159,7 +157,7 @@ export function flushWorktreePointerDragFrame(args: WorktreePointerDragFrameArgs
     args.setDragOverStatus(null)
     args.setPinDragOver(false)
     args.setWorktreeDragState((prev) =>
-      applyWorktreeLineageDropPreview(prev, lineageParentId, drag.currentY)
+      applyWorktreeLineageDropPreview(prev, lineageParentIdentity, drag.currentY)
     )
     return
   }

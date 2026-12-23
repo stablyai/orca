@@ -3,7 +3,7 @@ import {
   type PtyMainDeliveryDiagnostics,
   EMPTY_PTY_MAIN_DELIVERY_DIAGNOSTICS,
   createPtyDeliveryBreadcrumbRing
-} from '../../../../shared/pty-delivery-diagnostics'
+} from '../../../../shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
 
 export type PtyRendererDeliveryDebugSnapshot = {
   pendingPtyCount: number
@@ -90,10 +90,6 @@ export const EMPTY_PTY_RENDERER_DELIVERY_DEBUG_SNAPSHOT: PtyRendererDeliveryDebu
 // Use null-initialized wrapper bridges: Rolldown can fold exported no-op functions and discard later replacements (STA-5661).
 let readPtyRendererDeliveryDebugSnapshotImpl: (() => PtyRendererDeliveryDebugSnapshot) | null = null
 let resetPtyRendererDeliveryDebugSnapshotImpl: (() => void) | null = null
-// Module-scope lifecycle reset must reach registration-owned delivery accounting.
-let resetRendererDeliveryAccountingForLifecycleResetImpl: (() => void) | null = null
-// Re-registration must cancel the outgoing closure's readiness watchdog.
-let clearRendererDispatcherReadyWatchdogImpl: (() => void) | null = null
 
 export function readPtyRendererDeliveryDebugSnapshot(): PtyRendererDeliveryDebugSnapshot {
   return (
@@ -107,14 +103,6 @@ export function resetPtyRendererDeliveryDebugSnapshot(): void {
   resetPtyRendererDeliveryDebugSnapshotImpl?.()
 }
 
-export function resetRendererDeliveryAccountingForLifecycleReset(): void {
-  resetRendererDeliveryAccountingForLifecycleResetImpl?.()
-}
-
-export function clearRendererDispatcherReadyWatchdog(): void {
-  clearRendererDispatcherReadyWatchdogImpl?.()
-}
-
 export function setReadPtyRendererDeliveryDebugSnapshot(
   fn: () => PtyRendererDeliveryDebugSnapshot
 ): void {
@@ -123,14 +111,6 @@ export function setReadPtyRendererDeliveryDebugSnapshot(
 
 export function setResetPtyRendererDeliveryDebugSnapshot(fn: () => void): void {
   resetPtyRendererDeliveryDebugSnapshotImpl = fn
-}
-
-export function setResetRendererDeliveryAccountingForLifecycleReset(fn: () => void): void {
-  resetRendererDeliveryAccountingForLifecycleResetImpl = fn
-}
-
-export function setClearRendererDispatcherReadyWatchdog(fn: () => void): void {
-  clearRendererDispatcherReadyWatchdogImpl = fn
 }
 
 export function getPtyRendererDeliveryDebugSnapshot(): PtyRendererDeliveryDebugSnapshot {

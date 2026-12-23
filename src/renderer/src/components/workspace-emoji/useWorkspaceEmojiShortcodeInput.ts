@@ -1,13 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
-import { isImeCompositionKeyDown } from '@/lib/ime-composition-keyboard-event'
+import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import {
   applyWorkspaceEmojiSuggestion,
   getActiveWorkspaceEmojiShortcode,
   replaceCompletedWorkspaceEmojiShortcode,
   searchWorkspaceEmojiShortcodes,
-  type WorkspaceEmojiReplacement,
-  type WorkspaceEmojiSuggestion
-} from '@/lib/workspace-emoji-shortcodes'
+  type WorkspaceEmojiReplacement
+} from '@/lib/workspace/display/workspace-emoji-shortcodes'
+import {
+  isWorkspaceEmojiShortcodeDatasetLoaded,
+  loadWorkspaceEmojiShortcodeDataset,
+  useWorkspaceEmojiShortcodeDataset
+} from '@/lib/workspace/display/workspace-emoji-shortcode-dataset'
+import type { StandardEmojiShortcodeEntry } from '../../../../shared/text/emoji-shortcode-catalog'
 
 type WorkspaceEmojiShortcodeInputOptions = {
   disabled?: boolean
@@ -29,9 +34,11 @@ export function useWorkspaceEmojiShortcodeInput({
     () => getActiveWorkspaceEmojiShortcode(value, cursor),
     [cursor, value]
   )
+  const datasetReady = useWorkspaceEmojiShortcodeDataset(!disabled)
   const suggestions = useMemo(
-    () => (activeShortcode ? searchWorkspaceEmojiShortcodes(activeShortcode.query) : []),
-    [activeShortcode]
+    () =>
+      activeShortcode && datasetReady ? searchWorkspaceEmojiShortcodes(activeShortcode.query) : [],
+    [activeShortcode, datasetReady]
   )
   const open = !disabled && activeShortcode !== null && suggestions.length > 0
   const resolvedCommandValue = suggestions.some(
@@ -68,11 +75,28 @@ export function useWorkspaceEmojiShortcodeInput({
     [cancelFocusFrame, inputRef, onValueChange]
   )
 
+  // An edit made before the dataset resolved skipped completion; re-run it once when the dataset lands.
+  const skippedCompletionRef = useRef(false)
+  useEffect(() => {
+    if (!datasetReady || !skippedCompletionRef.current) {
+      return
+    }
+    skippedCompletionRef.current = false
+    const completedEmoji = replaceCompletedWorkspaceEmojiShortcode(value, cursor)
+    if (completedEmoji) {
+      applyReplacement(completedEmoji)
+    }
+  }, [applyReplacement, cursor, datasetReady, value])
+
   const handleValueChange = useCallback(
     (
       nextValue: string,
       nextCursor: number | null = inputRef.current?.selectionStart ?? nextValue.length
     ) => {
+      if (!isWorkspaceEmojiShortcodeDatasetLoaded()) {
+        skippedCompletionRef.current = true
+        void loadWorkspaceEmojiShortcodeDataset()
+      }
       const completedEmoji = replaceCompletedWorkspaceEmojiShortcode(nextValue, nextCursor)
       if (completedEmoji) {
         applyReplacement(completedEmoji)
@@ -92,7 +116,7 @@ export function useWorkspaceEmojiShortcodeInput({
   const close = useCallback(() => setCursor(null), [])
 
   const selectSuggestion = useCallback(
-    (suggestion: WorkspaceEmojiSuggestion) => {
+    (suggestion: StandardEmojiShortcodeEntry) => {
       if (!activeShortcode) {
         return
       }

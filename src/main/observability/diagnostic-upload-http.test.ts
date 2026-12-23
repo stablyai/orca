@@ -1,82 +1,165 @@
-import { EventEmitter } from 'node:events'
-import { describe, expect, it, vi } from 'vitest'
-
-const { httpRequestMock, httpsRequestMock } = vi.hoisted(() => ({
-  httpRequestMock: vi.fn(),
-  httpsRequestMock: vi.fn()
-}))
-
-vi.mock('node:http', () => ({ request: httpRequestMock }))
-vi.mock('node:https', () => ({ request: httpsRequestMock }))
-
+import { afterEach, describe, expect, it } from 'vitest'
+import { setMainHttpClient, type MainHttpClient } from '../network/http-client'
+import { deleteBundle, uploadBundle } from './diagnostic-bundle-upload'
 import { MAX_RESPONSE_BYTES, postJsonForJson } from './diagnostic-upload-http'
 
-class FakeRequest extends EventEmitter {
-  destroy = vi.fn()
-  end = vi.fn()
-  write = vi.fn()
-}
-
-class FakeResponse extends EventEmitter {
-  statusCode = 200
-  destroy = vi.fn()
-}
-
-describe('diagnostic upload HTTP', () => {
-  it('reports only the status for an error response with an invalid JSON body', async () => {
-    const request = new FakeRequest()
-    const response = new FakeResponse()
-    response.statusCode = 503
-    httpRequestMock.mockImplementationOnce((_options, callback) => {
-      callback(response)
-      return request
-    })
-    const result = postJsonForJson('http://diagnostics.example/upload', {}, 1000)
-    response.emit('data', Buffer.from('private backend details: not JSON'))
-    response.emit('end')
-    await expect(result).rejects.toThrow(/^HTTP 503$/)
-    expect(response.listenerCount('data')).toBe(0)
-    expect(request.listenerCount('error')).toBe(0)
+describe('diagnostic-upload-http', () => {
+  afterEach(() => {
+    setMainHttpClient(null)
   })
 
-  it('removes request and response listeners after a successful response', async () => {
-    const request = new FakeRequest()
-    const response = new FakeResponse()
-    httpRequestMock.mockImplementationOnce((_options, callback) => {
-      callback(response)
-      return request
+  it('routes token, upload, and delete requests through the main proxy-aware HTTP client', async () => {
+    const calls: { url: string; init: RequestInit | undefined }[] = []
+    const customClient: MainHttpClient = {
+      proxySession: () => null,
+      fetch: async (url: string, init?: RequestInit) => {
+        calls.push({ url, init })
+        if (url === 'https://diagnostics.example.test/diagnostics/token') {
+          return new Response(
+            JSON.stringify({
+              token: 'tok-123',
+              expires_at: '2026-12-12T12:00:00Z',
+              upload_url: 'https://diagnostics.example.test/diagnostics/upload',
+              max_bytes: 4096
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (url === 'https://diagnostics.example.test/diagnostics/upload') {
+          return new Response(JSON.stringify({ ticket_id: 'ticket_1234567890abcdef' }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' }
+          })
+        }
+        if (url === 'https://diagnostics.example.test/diagnostics/delete/ticket_1234567890abcdef') {
+          return new Response(null, { status: 204 })
+        }
+        return new Response('unexpected', { status: 404 })
+      }
+    }
+    setMainHttpClient(customClient)
+
+    const result = await uploadBundle({
+      tokenEndpoint: 'https://diagnostics.example.test/diagnostics/token',
+      payload: '{"span":"ok"}\n',
+      bundleSubmissionId: 'submission_1234567890'
+    })
+    expect(result).toEqual({ ticketId: 'ticket_1234567890abcdef' })
+
+    await deleteBundle({
+      tokenEndpoint: 'https://diagnostics.example.test/diagnostics/token',
+      ticketId: 'ticket_1234567890abcdef'
     })
 
-    const result = postJsonForJson('http://diagnostics.example/upload', { ok: true }, 1000)
-    response.emit('data', Buffer.from('{"accepted":true}'))
-    response.emit('end')
+    expect(calls).toHaveLength(3)
+    for (const call of calls) {
+      expect(call.init?.method).toBe('POST')
+      expect(call.init?.redirect).toBe('error')
+      const headers = new Headers(call.init?.headers)
+      expect(headers.get('accept')).toBe('application/json')
+      expect(headers.has('content-length')).toBe(false)
+    }
 
-    await expect(result).resolves.toEqual({ accepted: true })
-    expect(request.listenerCount('error')).toBe(0)
-    expect(request.listenerCount('timeout')).toBe(0)
-    expect(response.listenerCount('data')).toBe(0)
-    expect(response.listenerCount('end')).toBe(0)
-    expect(response.listenerCount('error')).toBe(0)
+    const uploadHeaders = new Headers(calls[1]!.init?.headers)
+    expect(uploadHeaders.get('authorization')).toBe('Bearer tok-123')
+    expect(uploadHeaders.get('content-type')).toBe('application/x-ndjson')
+    expect(calls[1]!.init?.body).toBe('{"span":"ok"}\n')
   })
 
-  it('removes listeners after rejecting an oversized response', async () => {
-    const request = new FakeRequest()
-    const response = new FakeResponse()
-    httpRequestMock.mockImplementationOnce((_options, callback) => {
-      callback(response)
-      return request
+  it('enforces MAX_RESPONSE_BYTES and cancels oversized streaming responses', async () => {
+    let streamCanceled = false
+    let emitted = 0
+    setMainHttpClient({
+      proxySession: () => null,
+      fetch: async () =>
+        new Response(
+          new ReadableStream<Uint8Array>({
+            pull(controller) {
+              emitted += 1
+              controller.enqueue(new Uint8Array(emitted === 1 ? MAX_RESPONSE_BYTES : 1))
+            },
+            cancel() {
+              streamCanceled = true
+            }
+          }),
+          { status: 200 }
+        )
     })
 
-    const result = postJsonForJson('http://diagnostics.example/upload', { ok: true }, 1000)
-    response.emit('data', Buffer.alloc(MAX_RESPONSE_BYTES + 1))
+    await expect(
+      postJsonForJson('https://diagnostics.example.test/token', { a: 1 }, 5_000)
+    ).rejects.toThrow('diagnostic response exceeded size limit')
+    expect(streamCanceled).toBe(true)
+  })
 
-    await expect(result).rejects.toThrow('diagnostic response exceeded size limit')
-    expect(request.destroy).toHaveBeenCalledTimes(1)
-    expect(response.destroy).toHaveBeenCalledTimes(1)
-    expect(request.listenerCount('error')).toBe(0)
-    expect(request.listenerCount('timeout')).toBe(0)
-    expect(response.listenerCount('data')).toBe(0)
-    expect(response.listenerCount('end')).toBe(0)
-    expect(response.listenerCount('error')).toBe(0)
+  it('times out stalled requests with a sanitized timeout error', async () => {
+    setMainHttpClient({
+      proxySession: () => null,
+      fetch: async (_url, init) => {
+        await new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(new Error('aborted')), {
+            once: true
+          })
+        })
+        return new Response('{}')
+      }
+    })
+
+    await expect(postJsonForJson('https://diagnostics.example.test/token', {}, 30)).rejects.toThrow(
+      'diagnostic network request timed out'
+    )
+  })
+
+  it('preserves URL validation, HTTP status, empty body, malformed JSON, and sanitized network errors', async () => {
+    await expect(postJsonForJson('not a url', {}, 5_000)).rejects.toThrow(
+      'diagnostic endpoint configuration is invalid'
+    )
+    await expect(postJsonForJson('file:///etc/passwd', {}, 5_000)).rejects.toThrow(
+      'diagnostic endpoint must use http(s)'
+    )
+
+    let errorBodyCanceled = false
+    setMainHttpClient({
+      proxySession: () => null,
+      fetch: async () =>
+        new Response(
+          new ReadableStream<Uint8Array>({
+            cancel() {
+              errorBodyCanceled = true
+            }
+          }),
+          { status: 503 }
+        )
+    })
+    await expect(
+      postJsonForJson('https://diagnostics.example.test/token', {}, 5_000)
+    ).rejects.toThrow('HTTP 503')
+    expect(errorBodyCanceled).toBe(true)
+
+    setMainHttpClient({
+      proxySession: () => null,
+      fetch: async () => new Response('', { status: 200 })
+    })
+    await expect(
+      postJsonForJson('https://diagnostics.example.test/token', {}, 5_000)
+    ).resolves.toEqual({})
+
+    setMainHttpClient({
+      proxySession: () => null,
+      fetch: async () => new Response('not-json', { status: 200 })
+    })
+    await expect(
+      postJsonForJson('https://diagnostics.example.test/token', {}, 5_000)
+    ).rejects.toThrow('malformed JSON response (HTTP 200)')
+
+    setMainHttpClient({
+      proxySession: () => null,
+      fetch: async () => {
+        throw new Error('getaddrinfo ENOTFOUND internal-support-host.private')
+      }
+    })
+    await expect(
+      postJsonForJson('https://diagnostics.example.test/token', {}, 5_000)
+    ).rejects.toThrow(/^diagnostic network request failed$/)
   })
 })

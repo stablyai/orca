@@ -1,3 +1,4 @@
+import { intlLocaleFor } from '../i18n/ui-intl-locale'
 import { useEffect, useMemo, useState } from 'react'
 import {
   ActivityIndicator,
@@ -10,19 +11,23 @@ import {
   View,
   useWindowDimensions
 } from 'react-native'
-import { BOTTOM_DRAWER_SHOW_DURATION_MS } from '../components/bottom-drawer-constants'
-import { bottomDrawerStyles } from '../components/bottom-drawer-styles'
+import { BOTTOM_DRAWER_SHOW_DURATION_MS } from '../components/bottom-drawer/bottom-drawer-constants'
+import { bottomDrawerStylesSheet } from '../components/bottom-drawer/bottom-drawer-styles'
+import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
 import { useResponsiveLayout } from '../layout/responsive-layout'
 import { useWindowSafeAreaInsets } from '../layout/side-safe-area'
 import {
   DownloadProgressBar,
   downloadedMegabytesCaption
-} from '../mobile-web-shell/DownloadProgressBar'
-import type { ShellOverlayDownload } from '../mobile-web-shell/shell-overlay-load'
-import { SHELL_PAGE_COVER_FADE_MS } from '../mobile-web-shell/ShellWaitingFrame'
-import { colors, spacing, typography } from '../theme/mobile-theme'
+} from '../mobile-web-shell/presentation/DownloadProgressBar'
+import type { ShellOverlayDownload } from '../mobile-web-shell/presentation/shell-overlay-load'
+import { spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
 
 const CANCEL_DRAG_DISTANCE = 40
+// Longer than the page cover's fade: the overlay WebView itself is still taking its first frames.
+const EXIT_FADE_MS = 220
 
 // Render in the loading WebView’s window: a native Modal stalls the page behind it. Fade only after the page paints its own drawer; backdrop/drag/Back cancel.
 export function NewWorkspaceLoadingDrawer({
@@ -34,6 +39,10 @@ export function NewWorkspaceLoadingDrawer({
   download: ShellOverlayDownload | null
   onCancel: () => void
 }) {
+  const t = useMobileTranslation()
+  const colors = useMobileColors()
+  const bottomDrawerStyles = useThemedStyles(bottomDrawerStylesSheet)
+  const styles = useThemedStyles(stylesSheet)
   const insets = useWindowSafeAreaInsets()
   const { isWideLayout, modalMaxWidth } = useResponsiveLayout()
   const { height: screenHeight } = useWindowDimensions()
@@ -61,7 +70,7 @@ export function NewWorkspaceLoadingDrawer({
         })
       : Animated.timing(presence, {
           toValue: 0,
-          duration: SHELL_PAGE_COVER_FADE_MS,
+          duration: EXIT_FADE_MS,
           easing: Easing.in(Easing.quad),
           useNativeDriver: true
         })
@@ -82,7 +91,7 @@ export function NewWorkspaceLoadingDrawer({
         <Pressable
           style={bottomDrawerStyles.backdropPressable}
           onPress={onCancel}
-          accessibilityLabel="Cancel"
+          accessibilityLabel={t('common.cancel', 'Cancel')}
         />
       </Animated.View>
       <View
@@ -110,7 +119,10 @@ export function NewWorkspaceLoadingDrawer({
           </View>
           <View style={styles.body}>
             {download === null ? (
-              <ActivityIndicator color={colors.textSecondary} accessibilityLabel="Loading" />
+              <ActivityIndicator
+                color={colors.textSecondary}
+                accessibilityLabel={t('newWorkspace.loadingDrawer.loading', 'Loading')}
+              />
             ) : (
               <DownloadProgress download={download} />
             )}
@@ -122,22 +134,32 @@ export function NewWorkspaceLoadingDrawer({
 }
 
 function DownloadProgress({ download }: { download: ShellOverlayDownload }) {
+  const t = useMobileTranslation()
+  const intlLocale = intlLocaleFor(useMobileUiLocale())
+  const styles = useThemedStyles(stylesSheet)
   return (
     <>
       <DownloadProgressBar
         feed={download.feed}
         receivedBytes={download.receivedBytes}
         totalBytes={download.totalBytes}
-        accessibilityLabel="Downloading"
+        accessibilityLabel={t('newWorkspace.loadingDrawer.downloading', 'Downloading')}
       />
       <Text style={styles.caption}>
-        Downloading… {downloadedMegabytesCaption(download.receivedBytes, download.totalBytes)}
+        {t('newWorkspace.loadingDrawer.downloadProgress', 'Downloading… {{progress}}', {
+          progress: downloadedMegabytesCaption(
+            download.receivedBytes,
+            download.totalBytes,
+            t,
+            intlLocale
+          )
+        })}
       </Text>
     </>
   )
 }
 
-const styles = StyleSheet.create({
+const stylesSheet = themedStyleSheet((colors) => ({
   body: {
     height: 96,
     alignItems: 'center',
@@ -149,4 +171,4 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     fontVariant: ['tabular-nums']
   }
-})
+}))

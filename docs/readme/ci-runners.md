@@ -1,41 +1,54 @@
 # CI runners
 
-Use Blacksmith for ordinary PR checks, Linux E2E, cache preparation, mobile checks,
-and unsigned desktop builds. Small routing and reporting jobs use 2 vCPUs; most
-test jobs use 4; compilation and shared JavaScript builds use 8. Mac checks use
-the 6-vCPU Apple Silicon runners. Adhoc Mac packaging uses 12 vCPUs.
+All workflows run on free GitHub-hosted standard runners: the repository is
+public and the Enterprise plan allows 1,000 concurrent jobs (50 macOS).
+
+PR checks, macOS/Linux/Windows builds (including adhoc, hourly, and release
+packaging), template qualification, node-server lanes, and benchmarks run
+entirely on GitHub-hosted `ubuntu-*`, `macos-15`, `macos-15-intel`, and
+`windows-2022` runners. macOS packaging (`adhoc-mac-build.yml`,
+`hourly-mac-build.yml`, and `release-mac-build.yml`) splits architectures across
+native `macos-15` (`arm64`) and `macos-15-intel` (`x64`) runners so `afterPack`
+boots each packaged terminal host natively and notarization runs in parallel; an
+`ubuntu-24.04` job merges both slices into `latest-mac.yml`.
+
+PR unit tests run on `ubuntu-24.04-arm`. `ORCA_UNIT_FULL_SHARD_COUNT` sets
+the regular count. For full PR runs that skip both Linux and Windows packaging,
+`ORCA_UNIT_NO_PACKAGE_SHARD_COUNT` takes precedence. Both accept 2 through 40.
+When neither variable is available, full PRs use 40 shards if both package
+checks are skipped and 32 otherwise. All shards in a full matrix read one
+shared transform archive.
+
+Preflight runs lint and typechecking on hosted ARM in parallel with unit
+tests, packaging and the layout oracle. The layout oracle and advisory E2E
+lanes run on `ubuntu-24.04`. Git compatibility runs one Git version per hosted
+job because sharing a 4-vCPU runner caused real-Git tests to time out.
 
 Keep matrix platform keys separate from runner labels: platform keys select
 native slots, architectures, cache identities, and upload conditions.
 
+## Cache stores
+
+All jobs share GitHub's Actions cache store. Native module keys include the OS
+image (and architecture for per-arch macOS packaging jobs), so a hosted
+`ubuntu-22.04` consumer needs a hosted `ubuntu-22.04` warm leg.
+
+GitHub's Actions cache is capped at 10 GB per repository and evicts the least
+recently used entries first. Seed shared caches from `main`; avoid per-PR saves
+of large or single-use artifacts, and prefer the lookup-only and restore-only
+patterns in `.github/actions`.
+
 ## Production signing
 
 SignPath requires every job in the signing workflow to use GitHub-hosted runners,
-including jobs inside reusable workflows. `release-cut.yml` therefore explicitly
-passes `fast_runners: false` to template qualification and `runner: ubuntu-latest`
-to dependency security and shared JavaScript compilation. Preserve these overrides
-when changing shared defaults.
-
-The production Mac build already runs on Blacksmith in the separately dispatched
-`release-mac-build.yml`. Keep its exact-run identity checks and publication gates.
-Moving more production work to Blacksmith requires another isolated workflow;
-changing a runner label inside `release-cut.yml` breaks signing provenance.
+including jobs inside reusable workflows. `release-cut.yml` runs template
+qualification, dependency security, and shared JavaScript compilation on
+GitHub-hosted runners, and dispatches `release-mac-build.yml` with exact-run
+identity checks and publication gates.
 
 ## Platform exceptions
 
-- Windows WSL and WSL2 tests retain GitHub runners: Blacksmith Windows runners do
-  not support the required nested virtualization.
-- Windows signing and its rehearsal retain GitHub runners for SignPath provenance.
-- Intel Mac and Windows ARM qualification retain their native GitHub runners;
-  Blacksmith does not offer these architectures.
-- Windows desktop lifecycle tests retain their existing GitHub desktop images.
-- Mac SSH hostile-host tests retain GitHub images because Blacksmith's shell
-  initialization restores the toolchain PATH that these fixtures must hide.
-- Linux libc qualification keeps its pinned manylinux and Alpine containers,
-  regardless of the host runner pool.
+- Windows signing and its rehearsal stay on GitHub-hosted runners for SignPath provenance.
+- Linux libc qualification keeps its pinned manylinux and Alpine containers.
 
-The shared dependency installer preserves temporary login-shell homes on
-Blacksmith Linux hosts. Container jobs skip this host-image adjustment.
-
-Runner availability: <https://docs.blacksmith.sh/blacksmith-runners/overview>.
 Signing requirements: <https://docs.signpath.io/trusted-build-systems/github>.

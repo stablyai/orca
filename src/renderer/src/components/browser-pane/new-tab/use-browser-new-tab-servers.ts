@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useAppStore } from '@/store'
-import { getWorkspacePortsByWorktreeId } from '@/lib/workspace-port-groups'
-import { workspacePortScanKeyForTarget } from '@/lib/workspace-port-actions'
-import { refreshWorkspacePortScanForTarget } from '@/lib/workspace-port-scan-refresh'
-import { probeWorkspacePortPageForTarget } from '@/lib/workspace-port-scan-client'
-import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { getWorkspacePortsByWorktreeId } from '@/lib/workspace-ports/workspace-port-groups'
+import { workspacePortScanKeyForTarget } from '@/lib/workspace-ports/workspace-port-scan-requests'
+import { refreshWorkspacePortScanForTarget } from '@/lib/workspace-ports/workspace-port-scan-refresh'
+import { probeWorkspacePortPageForTarget } from '@/lib/workspace-ports/workspace-port-scan-client'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   WorkspacePort,
   WorkspacePortPageProbeResult
-} from '../../../../../shared/workspace-ports'
+} from '../../../../../shared/workspace/ports/workspace-ports'
+import { appStoreActions } from '@/store/actions'
 
 export type BrowserNewTabServer = {
   port: WorkspacePort
@@ -27,13 +29,31 @@ function probeKey(target: RuntimeClientTarget, port: WorkspacePort): string {
   return `${workspacePortScanKeyForTarget(target)}|${port.connectHost}|${port.port}|${port.pid ?? ''}`
 }
 
+// Why: GET / wedges the Android emulator's modem simulator, a qemu listener on [::1], at 100% CPU
+// (#42748). qemu hostfwd binds IPv4 and stays probed. A prefix survives Linux's 15-char comm.
+const QEMU_PROCESS_NAME = /^qemu-system-/i
+
+function isAndroidEmulatorModemListener(port: WorkspacePort): boolean {
+  return port.bindHost === '::1' && QEMU_PROCESS_NAME.test(port.processName ?? '')
+}
+
 function probePortPage(
   target: RuntimeClientTarget,
   port: WorkspacePort
 ): Promise<WorkspacePortPageProbeResult | null> {
+  if (isAndroidEmulatorModemListener(port)) {
+    return Promise.resolve(null)
+  }
   const key = probeKey(target, port)
+  const now = Date.now()
+  // Why: a stopped server's key (its pid) is never asked for again, so nothing else drops its favicon.
+  for (const [staleKey, entry] of probeCache) {
+    if (now - entry.probedAt >= PROBE_TTL_MS) {
+      probeCache.delete(staleKey)
+    }
+  }
   const cached = probeCache.get(key)
-  if (cached && Date.now() - cached.probedAt < PROBE_TTL_MS) {
+  if (cached) {
     return cached.result
   }
   const advertisedHttps = port.kind === 'workspace' && port.advertisedUrl?.startsWith('https:')
@@ -42,7 +62,7 @@ function probePortPage(
     port: port.port,
     protocol: advertisedHttps || port.protocol === 'https' ? 'https' : 'http'
   }).catch((): WorkspacePortPageProbeResult => ({ kind: 'not-page' }))
-  probeCache.set(key, { probedAt: Date.now(), result })
+  probeCache.set(key, { probedAt: now, result })
   return result
 }
 
@@ -56,14 +76,14 @@ export function useBrowserNewTabServers(
   worktreeId: string,
   runtimeTarget: RuntimeClientTarget | null
 ): BrowserNewTabServers {
-  const hostScan = useAppStore((s) =>
-    runtimeTarget ? s.workspacePortScansByKey[workspacePortScanKeyForTarget(runtimeTarget)] : null
+  const hostScan = useAppStoreKey('workspacePortScansByKey', (workspacePortScansByKey) =>
+    runtimeTarget ? workspacePortScansByKey[workspacePortScanKeyForTarget(runtimeTarget)] : null
   )
   const ports = useMemo(
     () => [...getWorkspacePortsByWorktreeId(hostScan).values()].flat(),
     [hostScan]
   )
-  const replaceWorkspacePortScans = useAppStore((s) => s.replaceWorkspacePortScans)
+  const replaceWorkspacePortScans = appStoreActions.replaceWorkspacePortScans
   const [probes, setProbes] = useState<ReadonlyMap<string, WorkspacePortPageProbeResult | null>>(
     () => new Map()
   )
@@ -73,11 +93,14 @@ export function useBrowserNewTabServers(
       return
     }
     // Why: the background poll runs every 30s; a server started moments ago should be here now.
+    const controller = new AbortController()
     void refreshWorkspacePortScanForTarget({
       runtimeTarget,
+      signal: controller.signal,
       replaceWorkspacePortScans,
       getWorkspacePortScansByKey: () => useAppStore.getState().workspacePortScansByKey
     })
+    return () => controller.abort()
   }, [runtimeTarget, replaceWorkspacePortScans])
 
   useEffect(() => {
@@ -107,7 +130,8 @@ export function useBrowserNewTabServers(
           return []
         }
         if (probe === null) {
-          // An older host cannot say; a URL its terminal printed is the best evidence of a page.
+          // An older host or an unprobed listener cannot say; a URL its terminal printed is the
+          // best evidence of a page.
           return port.kind === 'workspace' && port.advertisedUrl
             ? [{ port, title: null, faviconDataUrl: null }]
             : []

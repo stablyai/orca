@@ -1,8 +1,10 @@
 import type { TaskPageComposerActionsModel } from './use-task-page-composer-actions'
-import PullRequestPage from '@/components/PullRequestPage'
-import GitHubItemDialog from '@/components/GitHubItemDialog'
+import '../github-item-dialog/load-item-details/work-item-details-cache'
+import PullRequestPage from '@/components/pull-request-page/page/surface'
+import GitHubItemDialog from '@/components/github-item-dialog/open-dialog/github-item-dialog'
+import { useTranslate } from '@/i18n/use-translate'
 import ProjectViewWrapper from '@/components/github-project/ProjectViewWrapper'
-import { TaskPageGitHubList } from './github/List'
+import { TaskPageGitHubList } from './github/listing/List'
 import { TaskPageGitLabTodoList } from './gitlab/TodoList'
 import { TaskPageGitLabItemList } from './gitlab/ItemList'
 import { TaskPageJiraContent } from './jira/Content'
@@ -11,6 +13,7 @@ export function TaskPageContent({
 }: {
   model: TaskPageComposerActionsModel
 }): React.JSX.Element | null {
+  const t = useTranslate()
   const {
     repoSelection,
     taskSource,
@@ -20,6 +23,7 @@ export function TaskPageContent({
     dialogWorkItem,
     dialogRepoPath,
     dialogSourceContext,
+    dialogOpenAct,
     accountBackedTaskSourceHostId,
     setDialogWorkItem,
     handleDialogReviewRequestsChange,
@@ -34,7 +38,7 @@ export function TaskPageContent({
         repoPath={dialogRepoPath}
         repoId={dialogWorkItem.repoId}
         sourceContext={dialogSourceContext}
-        backLabel="Pull requests"
+        backLabel={t('auto.components.TaskPage.backToPullRequests', 'Pull requests')}
         onUse={(item) => {
           setDialogWorkItem(null)
           handleUseWorkItem(item)
@@ -45,11 +49,12 @@ export function TaskPageContent({
     ) : (
       <GitHubItemDialog
         workItem={dialogWorkItem}
+        openAct={dialogOpenAct}
         initialTab={dialogInitialTab}
         repoPath={dialogRepoPath}
         repoId={dialogWorkItem.repoId}
         sourceContext={dialogSourceContext}
-        backLabel="GitHub list"
+        backLabel={t('auto.components.TaskPage.backToGitHubList', 'GitHub list')}
         onUse={(item) => {
           setDialogWorkItem(null)
           handleUseWorkItem(item)

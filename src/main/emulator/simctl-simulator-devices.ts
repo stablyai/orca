@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process'
 import type { ExecFileException } from 'node:child_process'
 import { platform } from 'node:os'
 import { EmulatorError } from './emulator-errors'
+import { emulatorFailureText } from '../../shared/emulator/emulator-failure-copy'
 import { execServeSimCommand, type ServeSimExecutable } from './serve-sim-execution'
 
 export type SimulatorDevice = {
@@ -10,6 +11,8 @@ export type SimulatorDevice = {
   state: string
   runtime: string
   isAvailable?: boolean
+  lastUsedAt?: string
+  availabilityError?: string
 }
 
 type SimctlDevice = {
@@ -17,6 +20,9 @@ type SimctlDevice = {
   udid?: string
   state?: string
   isAvailable?: boolean
+  lastBootedAt?: string
+  lastUsedAt?: string
+  availabilityError?: string
 }
 
 type SimctlDeviceList = {
@@ -24,9 +30,6 @@ type SimctlDeviceList = {
 }
 
 const UDID_RE = /^[0-9A-F]{8}-([0-9A-F]{4}-){3}[0-9A-F]{12}$/i
-const SIMCTL_UNAVAILABLE_MESSAGE =
-  'Xcode Simulator tools are unavailable. Install full Xcode, open it once, then select it with `sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer`.'
-
 function parseSimctlDevices(stdout: string): SimulatorDevice[] {
   const data = JSON.parse(stdout || '{}') as SimctlDeviceList
   const devices: SimulatorDevice[] = []
@@ -40,7 +43,9 @@ function parseSimctlDevices(stdout: string): SimulatorDevice[] {
         udid: device.udid,
         state: device.state ?? 'unknown',
         runtime,
-        isAvailable: device.isAvailable
+        isAvailable: device.isAvailable,
+        lastUsedAt: device.lastUsedAt ?? device.lastBootedAt,
+        availabilityError: device.availabilityError
       })
     }
   }
@@ -56,7 +61,10 @@ function mapSimctlError(error: ExecFileException, stderr?: string | Buffer): Emu
     lower.includes('not a developer tool')
   ) {
     // Translate raw xcrun setup errors into an actionable Xcode message.
-    return new EmulatorError('emulator_simctl_unavailable', SIMCTL_UNAVAILABLE_MESSAGE)
+    return new EmulatorError(
+      'emulator_simctl_unavailable',
+      emulatorFailureText('simulatorToolsUnavailable')
+    )
   }
   return new EmulatorError('emulator_error', raw.trim() || 'xcrun simctl command failed.')
 }
@@ -85,6 +93,40 @@ export async function listSimulatorDevices(): Promise<SimulatorDevice[]> {
   })
 }
 
+function simulatorMatchRank(device: SimulatorDevice): number {
+  const available = device.isAvailable !== false ? 4 : 0
+  const state = device.state === 'Booted' ? 2 : device.state === 'Booting' ? 1 : 0
+  return available + state
+}
+
+/** Pick the best simulator match, preferring available and booted devices over stale runtimes. */
+export function selectSimulatorDevice(
+  devices: readonly SimulatorDevice[],
+  deviceOrName: string
+): SimulatorDevice | undefined {
+  const byUdid = devices.find((device) => device.udid === deviceOrName)
+  if (byUdid) {
+    return byUdid
+  }
+  const needle = deviceOrName.toLowerCase()
+  // An exact name wins so `iPhone 17` cannot resolve to an earlier `iPhone 17e`.
+  const exact = devices.filter((device) => device.name.toLowerCase() === needle)
+  const candidates =
+    exact.length > 0
+      ? exact
+      : devices.filter((device) => device.name.toLowerCase().includes(needle))
+  let best: SimulatorDevice | undefined
+  let bestRank = -1
+  for (const candidate of candidates) {
+    const rank = simulatorMatchRank(candidate)
+    if (rank > bestRank) {
+      best = candidate
+      bestRank = rank
+    }
+  }
+  return best
+}
+
 export async function resolveSimulatorUdid(
   deviceOrName: string,
   serveSimExecutable: ServeSimExecutable
@@ -94,10 +136,7 @@ export async function resolveSimulatorUdid(
   }
   try {
     const devices = await listSimulatorDevices()
-    const needle = deviceOrName.toLowerCase()
-    const match = devices.find(
-      (device) => device.name.toLowerCase().includes(needle) || device.udid === deviceOrName
-    )
+    const match = selectSimulatorDevice(devices, deviceOrName)
     if (match) {
       return match.udid
     }
@@ -120,43 +159,29 @@ export async function resolveSimulatorUdid(
   return deviceOrName
 }
 
-export async function ensureSimulatorBooted(udid: string): Promise<void> {
+/** True only when this call's `simctl boot` actually starts the boot. */
+export async function ensureSimulatorBooted(udid: string): Promise<boolean> {
   if (platform() !== 'darwin') {
-    throw new EmulatorError(
-      'emulator_not_macos',
-      'iOS Simulator requires macOS with Xcode Command Line Tools.'
-    )
+    throw new EmulatorError('emulator_not_macos', emulatorFailureText('requiresMacosXcode'))
   }
   const devices = await listSimulatorDevices()
   const device = devices.find((candidate) => candidate.udid === udid)
   if (!device) {
     throw new EmulatorError(
       'emulator_device_not_found',
-      `Simulator ${udid} not found. Create one via Xcode > Window > Devices and Simulators.`
+      emulatorFailureText('simulatorNotFound', { udid })
     )
   }
   if (device.state === 'Booted') {
-    return
+    return false
   }
 
-  try {
-    await new Promise<void>((resolve, reject) => {
-      execFile('xcrun', ['simctl', 'boot', udid], { timeout: 45_000 }, (error, _stdout, stderr) => {
-        if (error) {
-          const message = error.message.toLowerCase()
-          if (message.includes('booted') || message.includes('current state')) {
-            resolve()
-            return
-          }
-          reject(mapSimctlError(error, stderr))
-          return
-        }
-        resolve()
-      })
+  const startedBoot = await new Promise<boolean>((resolve) => {
+    execFile('xcrun', ['simctl', 'boot', udid], { timeout: 45_000 }, (error) => {
+      // Boot can already be in progress or finished; the poll below is the source of truth.
+      resolve(!error)
     })
-  } catch {
-    // Boot can already be in progress; the poll below is the source of truth.
-  }
+  })
 
   const deadline = Date.now() + 22_000
   while (Date.now() < deadline) {
@@ -164,20 +189,18 @@ export async function ensureSimulatorBooted(udid: string): Promise<void> {
     try {
       const fresh = await listSimulatorDevices()
       if (fresh.find((candidate) => candidate.udid === udid)?.state === 'Booted') {
-        return
+        return startedBoot
       }
     } catch {
       // Ignore transient simctl failures while CoreSimulator is booting.
     }
   }
+  return startedBoot
 }
 
 export async function shutdownSimulatorDevice(udid: string): Promise<void> {
   if (platform() !== 'darwin') {
-    throw new EmulatorError(
-      'emulator_not_macos',
-      'iOS Simulator requires macOS with Xcode Command Line Tools.'
-    )
+    throw new EmulatorError('emulator_not_macos', emulatorFailureText('requiresMacosXcode'))
   }
 
   await new Promise<void>((resolve, reject) => {

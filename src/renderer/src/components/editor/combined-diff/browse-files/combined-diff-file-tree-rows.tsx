@@ -1,5 +1,5 @@
 import React from 'react'
-import { VirtualizedList } from '@/components/virtualized-list'
+import { VirtualizedList } from '@/components/ui/virtualized-list'
 import type {
   CombinedDiffFileTreeEntry,
   CombinedDiffFileTreeMode
@@ -9,6 +9,8 @@ import {
   COMBINED_DIFF_TREE_ROW_HEIGHT_PX
 } from './combined-diff-file-tree-row'
 import type { CombinedDiffTreeNode } from './combined-diff-file-tree-model'
+
+const getTreeRowKey = (node: CombinedDiffTreeNode): string => node.key
 
 /** Window large reviews; keep small trees in natural flow to preserve their markup. */
 export function CombinedDiffFileTreeRows({
@@ -41,7 +43,8 @@ export function CombinedDiffFileTreeRows({
       rows={rows}
       scrollElement={scrollElement}
       estimateRowHeightPx={COMBINED_DIFF_TREE_ROW_HEIGHT_PX}
-      getRowKey={(node) => node.key}
+      fixedRowHeight
+      getRowKey={getTreeRowKey}
       renderRow={(node) => (
         <CombinedDiffFileTreeRow
           key={node.key}

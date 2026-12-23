@@ -1,11 +1,10 @@
 import {
   type GitHubIssueOrPRLink,
+  isSchemelessGitHubUrl,
   parseGitHubIssueOrPRLink,
   parseGitHubIssueOrPRNumber
-} from '../github/links'
+} from '../github/repositories/links'
 import { isWorkItemLinkQueryTooLarge } from './work-item-link-query-bounds'
-
-export * from '../github/links'
 
 const HTTP_URL_PREFIX_RE = /^https?:\/\//i
 
@@ -27,7 +26,7 @@ export function normalizeGitHubLinkQuery(raw: string): GitHubLinkQuery {
   }
 
   const direct = parseGitHubIssueOrPRNumber(trimmed)
-  if (direct !== null && !HTTP_URL_PREFIX_RE.test(trimmed)) {
+  if (direct !== null && !HTTP_URL_PREFIX_RE.test(trimmed) && !isSchemelessGitHubUrl(trimmed)) {
     return { query: trimmed, directNumber: direct }
   }
 

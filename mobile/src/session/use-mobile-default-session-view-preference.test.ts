@@ -1,166 +1,152 @@
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
+import AsyncStorage from '@react-native-async-storage/async-storage'
 import {
   loadDefaultSessionView,
+  loadNewAgentSurface,
+  loadSettingsDefaultSessionView,
   saveDefaultSessionView,
-  type MobileSessionView
+  saveNewAgentSurface,
+  saveSettingsDefaultSessionView
 } from '../storage/session-view-preferences'
-import {
-  useMobileDefaultSessionViewPreference,
-  type MobileDefaultSessionViewPreference
-} from './use-mobile-default-session-view-preference'
+import { writeMirroredStorage } from '../storage/mirrored-storage-keys'
+import { resolveNewTabAgentSurfaces } from './agent-launch/new-tab-agent-surface'
+import { useMobileDefaultSessionViewPreference } from './use-mobile-default-session-view-preference'
 
-function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
-  let resolve!: (value: T) => void
-  const promise = new Promise<T>((resolvePromise) => {
-    resolve = resolvePromise
-  })
-  return { promise, resolve }
-}
-
-vi.mock('../storage/session-view-preferences', () => ({
-  DEFAULT_SESSION_VIEW: 'terminal',
-  loadDefaultSessionView: vi.fn(),
-  saveDefaultSessionView: vi.fn()
-}))
-
-describe('useMobileDefaultSessionViewPreference', () => {
-  let renderer: ReactTestRenderer | null = null
-  let preference: MobileDefaultSessionViewPreference | null = null
-
-  beforeEach(() => {
-    vi.mocked(loadDefaultSessionView).mockReset().mockResolvedValue('terminal')
-    vi.mocked(saveDefaultSessionView).mockReset().mockResolvedValue(undefined)
-  })
-
-  afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = null
-    preference = null
-  })
-
-  async function mount(): Promise<void> {
-    function Harness(): null {
-      preference = useMobileDefaultSessionViewPreference()
-      return null
-    }
-    await act(async () => {
-      renderer = create(createElement(Harness))
-      await Promise.resolve()
+const viewKey = 'orca:defaultSessionView'
+const pickKey = 'orca:newAgentSurface'
+const stored = new Map<string, string>()
+vi.mock('@react-native-async-storage/async-storage', () => ({
+  default: {
+    getItem: vi.fn(async (key: string) => stored.get(key) ?? null),
+    setItem: vi.fn(async (key: string, value: string) => {
+      stored.set(key, value)
     })
   }
+}))
 
-  it('keeps a fast toggle authoritative over the initial read', async () => {
-    const initialLoad = deferred<MobileSessionView>()
-    vi.mocked(loadDefaultSessionView).mockReturnValue(initialLoad.promise)
-    await mount()
+let settings: ReturnType<typeof useMobileDefaultSessionViewPreference>
+let renderer: ReactTestRenderer | undefined
+function Settings() {
+  settings = useMobileDefaultSessionViewPreference()
+  return null
+}
 
-    act(() => preference?.setDefaultView('chat'))
-    expect(preference?.defaultView).toBe('chat')
-
-    await act(async () => {
-      initialLoad.resolve('terminal')
-      await initialLoad.promise
-    })
-
-    expect(preference?.defaultView).toBe('chat')
-    expect(saveDefaultSessionView).toHaveBeenCalledWith('chat')
+async function mountSettings() {
+  await act(async () => {
+    renderer = create(createElement(Settings))
   })
+}
 
-  it('submits every change immediately so shared persistence preserves event order', async () => {
-    const firstSave = deferred<void>()
-    vi.mocked(saveDefaultSessionView)
-      .mockImplementationOnce(() => firstSave.promise)
-      .mockResolvedValue(undefined)
-    await mount()
+function unmountSettings() {
+  act(() => renderer?.unmount())
+  renderer = undefined
+}
 
-    act(() => preference?.setDefaultView('chat'))
-    await act(async () => {
-      await Promise.resolve()
-    })
-    act(() => preference?.setDefaultView('terminal'))
-    act(() => preference?.setDefaultView('chat'))
-    await act(async () => {
-      await Promise.resolve()
-    })
-    expect(saveDefaultSessionView).toHaveBeenCalledTimes(3)
-    expect(saveDefaultSessionView).toHaveBeenNthCalledWith(2, 'terminal')
-    expect(saveDefaultSessionView).toHaveBeenNthCalledWith(3, 'chat')
+afterEach(() => {
+  unmountSettings()
+  stored.clear()
+  vi.clearAllMocks()
+})
 
-    await act(async () => {
-      firstSave.resolve()
-      await firstSave.promise
-      await Promise.resolve()
-    })
-    expect(saveDefaultSessionView).toHaveBeenCalledTimes(3)
+it.each([
+  [null, null, 'terminal'],
+  [null, 'terminal', 'terminal'],
+  [null, 'chat', 'chat'],
+  ['terminal', null, 'terminal'],
+  ['terminal', 'terminal', 'terminal'],
+  ['terminal', 'chat', 'chat'],
+  ['chat', null, 'chat'],
+  ['chat', 'terminal', 'terminal'],
+  ['chat', 'chat', 'chat']
+])(
+  'Settings reads view %s and launch pick %s as %s without seeding a pick',
+  async (view, pick, expected) => {
+    if (view) {
+      stored.set(viewKey, view)
+    }
+    if (pick) {
+      stored.set(pickKey, pick)
+    }
+    expect(await loadSettingsDefaultSessionView()).toBe(expected)
+    expect(await loadNewAgentSurface()).toBe(pick)
+    expect(AsyncStorage.setItem).not.toHaveBeenCalled()
+  }
+)
+
+async function codexDefault() {
+  return resolveNewTabAgentSurfaces({
+    agents: ['codex'],
+    chatAgents: new Set(['codex']),
+    picked: await loadNewAgentSurface(),
+    hostDefaults: { agentDefaultSurface: 'chat' }
+  })?.nativeChatDefaultFor('codex')
+}
+
+it('replaces a remembered CLI launch and follows later sheet picks without changing legacy tabs', async () => {
+  stored.set(viewKey, 'chat')
+  stored.set(pickKey, 'terminal')
+  await mountSettings()
+  expect(settings.defaultView).toBe('terminal')
+  expect(await codexDefault()).toBe(false)
+  await act(async () => {
+    settings.setDefaultView('chat')
   })
+  expect(await codexDefault()).toBe(true)
+  await act(() => saveNewAgentSurface('terminal'))
+  expect(await codexDefault()).toBe(false)
+  expect(settings.defaultView).toBe('terminal')
+  expect(await loadDefaultSessionView()).toBe('chat')
+})
 
-  it('reloads the persisted value when the latest write fails', async () => {
-    vi.mocked(loadDefaultSessionView)
-      .mockResolvedValueOnce('terminal')
-      .mockResolvedValueOnce('terminal')
-    vi.mocked(saveDefaultSessionView).mockRejectedValue(new Error('storage unavailable'))
-    await mount()
+it('follows the legacy default without a pick and stops listening to both keys on unmount', async () => {
+  await mountSettings()
+  await act(() => saveDefaultSessionView('chat'))
+  expect(settings.defaultView).toBe('chat')
+  expect(await codexDefault()).toBeUndefined()
+  unmountSettings()
+  vi.clearAllMocks()
+  writeMirroredStorage(viewKey, 'terminal')
+  writeMirroredStorage(pickKey, 'terminal')
+  await Promise.resolve()
+  expect(AsyncStorage.getItem).not.toHaveBeenCalled()
+})
 
-    await act(async () => {
-      preference?.setDefaultView('chat')
-      await Promise.resolve()
-      await Promise.resolve()
-      await Promise.resolve()
-    })
+it('orders Settings, sheet and legacy writes and makes reads wait for all three', async () => {
+  const writes = [
+    saveSettingsDefaultSessionView('chat'),
+    saveNewAgentSurface('terminal'),
+    saveDefaultSessionView('terminal')
+  ]
+  expect(await Promise.all([loadNewAgentSurface(), loadDefaultSessionView()])).toEqual([
+    'terminal',
+    'terminal'
+  ])
+  await Promise.all(writes)
+  expect(vi.mocked(AsyncStorage.setItem).mock.calls).toEqual([
+    [pickKey, 'chat'],
+    [viewKey, 'chat'],
+    [pickKey, 'terminal'],
+    [viewKey, 'terminal']
+  ])
+})
 
-    expect(preference?.defaultView).toBe('terminal')
-    expect(loadDefaultSessionView).toHaveBeenCalledTimes(2)
+it('reconciles failed saves from the launch pick even when only the first write succeeded', async () => {
+  await mountSettings()
+  vi.mocked(AsyncStorage.setItem).mockRejectedValueOnce(new Error('failed pick'))
+  await act(async () => {
+    settings.setDefaultView('chat')
   })
-
-  it('does not let an older failed write roll back a newer choice', async () => {
-    const recoveryLoad = deferred<MobileSessionView>()
-    vi.mocked(loadDefaultSessionView)
-      .mockResolvedValueOnce('terminal')
-      .mockReturnValueOnce(recoveryLoad.promise)
-    vi.mocked(saveDefaultSessionView)
-      .mockRejectedValueOnce(new Error('storage unavailable'))
-      .mockResolvedValueOnce(undefined)
-    await mount()
-
-    act(() => preference?.setDefaultView('chat'))
-    await act(async () => {
-      await Promise.resolve()
-      await Promise.resolve()
+  expect(settings.defaultView).toBe('terminal')
+  vi.mocked(AsyncStorage.setItem)
+    .mockImplementationOnce(async (key, value) => {
+      stored.set(key, value)
     })
-    act(() => preference?.setDefaultView('terminal'))
-
-    await act(async () => {
-      recoveryLoad.resolve('chat')
-      await recoveryLoad.promise
-      await Promise.resolve()
-    })
-
-    expect(preference?.defaultView).toBe('terminal')
-    expect(saveDefaultSessionView).toHaveBeenNthCalledWith(2, 'terminal')
+    .mockRejectedValueOnce(new Error('failed view'))
+  await act(async () => {
+    settings.setDefaultView('chat')
   })
-
-  it('submits the latest write before the Settings route unmounts', async () => {
-    const firstSave = deferred<void>()
-    vi.mocked(saveDefaultSessionView)
-      .mockImplementationOnce(() => firstSave.promise)
-      .mockResolvedValueOnce(undefined)
-    await mount()
-
-    act(() => preference?.setDefaultView('chat'))
-    await act(async () => {
-      await Promise.resolve()
-    })
-    act(() => preference?.setDefaultView('terminal'))
-    expect(saveDefaultSessionView).toHaveBeenNthCalledWith(2, 'terminal')
-    act(() => renderer?.unmount())
-    renderer = null
-
-    await act(async () => {
-      firstSave.resolve()
-      await firstSave.promise
-      await Promise.resolve()
-    })
-  })
+  expect(settings.defaultView).toBe('chat')
+  expect(await loadDefaultSessionView()).toBe('terminal')
 })

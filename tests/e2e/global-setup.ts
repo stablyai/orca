@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
-import { prepareDockerSshHostImage } from './helpers/docker-ssh-host-image'
+import { prepareDockerSshHostImage } from './remote/managed-ssh/host-lifecycle/docker-ssh-host-image'
 
 export const E2E_TEST_REPO_PATH_FILE_ENV = 'ORCA_E2E_TEST_REPO_PATH_FILE'
 const RUN_TEST_REPO_PATH_FILE =
@@ -32,6 +32,8 @@ const CLI_E2E_BUILD_TIMEOUT_MS = 120_000
 const WEB_E2E_BUILD_TIMEOUT_MS = 300_000
 
 export default function globalSetup(): void {
+  // Run from an Orca terminal, orca-dev.mjs would hand spec CLI calls to that Orca's CLI instead of the app under test.
+  delete process.env.ORCA_CLI_COMMAND
   // Why: workers and teardown need this run's path, never another concurrent run's.
   process.env[E2E_TEST_REPO_PATH_FILE_ENV] = TEST_REPO_PATH_FILE
   const root = process.cwd()
@@ -90,10 +92,18 @@ export default function globalSetup(): void {
     prepareDockerSshHostImage(root)
   }
 
+  const testRepoDir = seedTestRepository()
+  writeFileSync(TEST_REPO_PATH_FILE, testRepoDir)
+  console.error(`[e2e] Test repo created at ${testRepoDir}`)
+}
+
+// Shared by global setup and worker fallbacks so both seed paths stay identical.
+export function seedTestRepository(): string {
   // Resolve macOS /var symlinks like git does when registering repo.path.
   const testRepoDir = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'orca-e2e-repo-')))
 
   execSync('git init', { cwd: testRepoDir, stdio: 'pipe' })
+  execSync('git symbolic-ref HEAD refs/heads/main', { cwd: testRepoDir, stdio: 'pipe' })
   execSync('git config user.email "e2e@test.local"', { cwd: testRepoDir, stdio: 'pipe' })
   execSync('git config user.name "E2E Test"', { cwd: testRepoDir, stdio: 'pipe' })
 
@@ -112,16 +122,18 @@ export default function globalSetup(): void {
   writeFileSync(path.join(testRepoDir, 'src', 'diff-note-layout.ts'), 'export const seed = true\n')
 
   execSync('git add -A', { cwd: testRepoDir, stdio: 'pipe' })
-  execSync('git commit -m "Initial commit for E2E tests"', { cwd: testRepoDir, stdio: 'pipe' })
-
-  // Seed a second worktree so retention/switching specs run instead of skipping.
-  const worktreeDir = path.join(testRepoDir, '..', `orca-e2e-worktree-${randomUUID()}`)
-  execSync(`git worktree add "${worktreeDir}" -b e2e-secondary`, {
+  // Why: per-command -c so contributor global hooks/signing can't fail the seed without persisting into repo config.
+  const isolatedGit = 'git -c core.hooksPath=/dev/null -c commit.gpgsign=false'
+  execSync(`${isolatedGit} commit -m "Initial commit for E2E tests"`, {
     cwd: testRepoDir,
     stdio: 'pipe'
   })
-  console.error(`[e2e] Secondary worktree created at ${worktreeDir}`)
 
-  writeFileSync(TEST_REPO_PATH_FILE, testRepoDir)
-  console.error(`[e2e] Test repo created at ${testRepoDir}`)
+  // Seed a second worktree so retention/switching specs run; UUIDs keep concurrent workers apart.
+  const worktreeDir = path.join(testRepoDir, '..', `orca-e2e-worktree-${randomUUID()}`)
+  execSync(`${isolatedGit} worktree add "${worktreeDir}" -b e2e-secondary`, {
+    cwd: testRepoDir,
+    stdio: 'pipe'
+  })
+  return testRepoDir
 }

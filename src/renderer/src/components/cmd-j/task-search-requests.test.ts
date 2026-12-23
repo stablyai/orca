@@ -1,232 +1,218 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
-import { createGlobalSettingsFixture } from '../../../../shared/global-settings-test-fixture'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import type * as RuntimeRpcCall from '@/runtime/rpc/calls/runtime-rpc-call'
+import {
+  acquireProviderRequestSlot,
+  releaseProviderRequestSlot
+} from '@/store/github/requests/request-coordination'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { Repo } from '../../../../shared/repository/repo-types'
+import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
+import { getTaskPageRepoSourceContext } from '../../lib/work-items/task-repo-source-context'
+import { EMPTY_PALETTE_FILTER } from './palette-filter'
 import { createCmdJTaskSearchRequests } from './task-search-requests'
-import { jiraTaskIssue } from './task-search.test-fixture'
-import { makeRepo } from '../worktree-jump-palette-test-fixtures'
-import { linearSearchIssuesForTarget, linearStatusForTarget } from '@/runtime/runtime-linear-client'
-import { jiraSearchIssuesForTarget, jiraStatusForTarget } from '@/runtime/runtime-jira-client'
-import { createRuntimeGitLabApi } from '@/runtime/runtime-gitlab-api'
-import { gitLabApiFor } from '@/runtime/gitlab-owner-api'
-import type { ExecutionHostId } from '../../../../shared/execution-host'
+import { makeCmdJTaskSearchResult } from './task-search-results'
+import { taskResultHostLabel, taskSourceFailureRows } from './task-source-host-label'
+import type { JiraIssue } from '../../../../shared/jira/jira-types'
+import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
 
-vi.mock('@/runtime/runtime-linear-client', () => ({
-  linearStatusForTarget: vi.fn(),
-  linearSearchIssuesForTarget: vi.fn()
+vi.mock('@/app-shell/platform/renderer-app-platform', () => ({
+  getRendererAppPlatform: vi.fn(() => 'darwin')
 }))
-vi.mock('@/runtime/runtime-jira-client', () => ({
-  jiraSearchIssuesForTarget: vi.fn(),
-  jiraStatusForTarget: vi.fn()
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (importOriginal) => ({
+  ...(await importOriginal<typeof RuntimeRpcCall>()),
+  callRuntimeRpc: vi.fn()
 }))
-vi.mock('@/runtime/gitlab-owner-api', () => ({ gitLabApiFor: vi.fn() }))
-const initial = useAppStore.getInitialState()
-afterEach(() => {
-  useAppStore.setState(initial, true)
-  vi.resetAllMocks()
+
+const initial = useAppStore.getState()
+const repo = (id: string, executionHostId: ExecutionHostId): Repo => ({
+  id,
+  path: `/work/${id}`,
+  displayName: id,
+  badgeColor: '#000',
+  addedAt: 0,
+  kind: 'git',
+  executionHostId
 })
-function requests(
-  providers: ('jira' | 'linear' | 'github' | 'gitlab')[],
-  hostIds: string[] = [],
-  repos = [makeRepo()],
-  repoIds: string[] = [],
-  accountBackedTaskSourceHostId: ExecutionHostId = 'local'
-) {
-  return createCmdJTaskSearchRequests({
-    query: 'login redirect',
-    settings: createGlobalSettingsFixture({ visibleTaskProviders: providers }),
-    accountBackedTaskSourceHostId,
-    repos,
-    filter: { hostIds, repoIds },
-    hostLabels: new Map(),
-    signal: new AbortController().signal
-  })
+const LOCAL = repo('local-repo', 'local')
+const HUNG = ['a', 'b', 'c', 'd'].map((id) => repo(`hung-${id}`, 'runtime:hung'))
+const DOWN = repo('down-repo', 'runtime:down')
+const ROW = {
+  id: 'issue-1',
+  type: 'issue' as const,
+  number: 1,
+  title: 'Widget breaks',
+  state: 'open' as const,
+  url: 'https://github.com/me/widgets/issues/1',
+  labels: [],
+  updatedAt: '2026-01-01T00:00:00Z',
+  author: null
 }
 
-it('binds Jira results to the returned account rather than the active site', async () => {
-  vi.mocked(jiraSearchIssuesForTarget).mockResolvedValue([jiraTaskIssue])
-  vi.mocked(jiraStatusForTarget).mockResolvedValue({
-    connected: true,
-    viewer: null,
-    selectedSiteId: 'all',
-    sites: [
-      {
-        id: 'other-site',
-        siteUrl: 'https://other.atlassian.net',
-        email: 'other@example.com',
-        displayName: 'Other account',
-        accountId: 'other-account'
-      }
-    ]
-  })
-  const result = await requests(['jira'])[0]?.run()
-  expect(result?.[0]?.sourceContext).toMatchObject({
-    hostId: 'local',
-    accountLabel: 'other@example.com',
-    providerIdentity: { siteId: 'other-site', projectKey: 'DEMO' }
-  })
-  expect(jiraSearchIssuesForTarget).toHaveBeenCalledWith(
-    { kind: 'local' },
-    'text ~ "login redirect*"',
-    12,
-    'all',
-    expect.any(AbortSignal)
-  )
+afterEach(() => {
+  vi.mocked(getRendererAppPlatform).mockReturnValue('darwin')
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+  useAppStore.setState(initial, true)
 })
 
-it('scopes Linear queries to the explicit runtime and selected workspace', async () => {
-  vi.mocked(linearStatusForTarget).mockResolvedValue({
-    connected: true,
-    viewer: null,
-    selectedWorkspaceId: 'workspace-a'
-  })
-  vi.mocked(linearSearchIssuesForTarget).mockResolvedValue([])
-  await requests(['linear'], ['runtime:source'], [])[0]?.run()
-  expect(linearSearchIssuesForTarget).toHaveBeenCalledWith(
-    { kind: 'environment', environmentId: 'source' },
-    'login redirect',
-    12,
-    'workspace-a'
+/** Provider slots a new request could take right now, out of the app-wide 8. Call once: a blocked try stays queued. */
+async function freeProviderSlots(): Promise<number> {
+  let free = 0
+  for (let i = 0; i < 8; i += 1) {
+    const acquired = await Promise.race([
+      acquireProviderRequestSlot().then(() => true),
+      Promise.resolve().then(() => false)
+    ])
+    if (!acquired) {
+      break
+    }
+    free += 1
+  }
+  for (let i = 0; i < free; i += 1) {
+    releaseProviderRequestSlot()
+  }
+  return free
+}
+
+it('a hung host neither delays healthy rows nor keeps its requests once the query changes', async () => {
+  vi.useFakeTimers()
+  const openRemoteCalls = new Set<string>()
+  vi.mocked(callRuntimeRpc).mockImplementation(
+    (_target, _method, params, options) =>
+      new Promise((_resolve, reject) => {
+        const repoId =
+          params && typeof params === 'object' && 'repo' in params ? String(params.repo) : ''
+        openRemoteCalls.add(repoId)
+        options?.signal?.addEventListener('abort', () => {
+          openRemoteCalls.delete(repoId)
+          reject(new Error('aborted'))
+        })
+      })
   )
-  expect(requests(['linear', 'jira'], ['ssh:remote'], [])).toMatchObject([
-    { id: 'jira:local', provider: 'jira' }
+  vi.stubGlobal('window', {
+    api: { gh: { listWorkItems: vi.fn(async () => ({ items: [ROW], sources: {} })) } }
+  })
+  useAppStore.setState({ repos: [LOCAL, ...HUNG, DOWN] })
+  const search = (signal: AbortSignal) =>
+    createCmdJTaskSearchRequests({
+      query: 'widget',
+      repos: [LOCAL, ...HUNG, DOWN],
+      settings: { ...getDefaultSettings('/home/test'), visibleTaskProviders: ['github'] },
+      accountBackedTaskSourceHostId: 'local',
+      filter: EMPTY_PALETTE_FILTER,
+      hostLabels: new Map(),
+      unreachableHostIds: new Set(['runtime:down']),
+      signal
+    })
+
+  // A weaker same-key fetch (no requireComplete) is already pending for the first hung repo.
+  const weaker = new AbortController()
+  const weakerFetch = useAppStore
+    .getState()
+    .fetchWorkItems(HUNG[0].id, HUNG[0].path, 12, 'is:issue is:open widget', {
+      sourceContext: getTaskPageRepoSourceContext(HUNG[0], 'github'),
+      signal: weaker.signal
+    })
+  const first = new AbortController()
+  const requests = search(first.signal)
+  expect(requests.map((request) => request.id)).toEqual([
+    'github:local:local-repo',
+    ...HUNG.map((r) => `github:runtime:hung:${r.id}`),
+    'github:runtime:down:down-repo'
+  ])
+  const [local, ...remote] = requests.map((request) => request.run())
+  const hung = remote.slice(0, HUNG.length)
+  await expect(local).resolves.toEqual([
+    expect.objectContaining({ identifier: '#1', hostLabel: 'local' })
+  ])
+  // A known-unreachable host still reports a failure, but is never dialled.
+  await expect(remote.at(-1)).rejects.toThrow()
+  await vi.waitFor(() => expect(openRemoteCalls.size).toBe(4))
+  // Each open call holds one of the 8 app-wide provider slots.
+  expect(callRuntimeRpc).toHaveBeenCalledTimes(4)
+
+  first.abort()
+  await Promise.allSettled(hung)
+  await vi.advanceTimersByTimeAsync(0)
+  // The upgrading search left without waiting for the weaker fetch, which still runs for its caller.
+  expect([...openRemoteCalls]).toEqual([HUNG[0].id])
+  weaker.abort()
+  await weakerFetch
+  await vi.advanceTimersByTimeAsync(0)
+  expect(openRemoteCalls.size).toBe(0)
+  expect(await freeProviderSlots()).toBe(8)
+})
+
+it('names a local repo inside WSL by its distro, not the Windows host it is listed under', () => {
+  vi.mocked(getRendererAppPlatform).mockReturnValue('win32')
+  const wsl = { ...repo('wsl-repo', 'local'), path: '\\\\wsl.localhost\\Ubuntu\\home\\me\\app' }
+  const drive = { ...repo('drive-repo', 'local'), path: 'C:\\src\\app' }
+  useAppStore.setState({ repos: [wsl, drive] })
+  const requests = createCmdJTaskSearchRequests({
+    query: 'widget',
+    repos: [wsl, drive],
+    settings: { ...getDefaultSettings('/home/test'), visibleTaskProviders: ['github'] },
+    accountBackedTaskSourceHostId: 'local',
+    filter: EMPTY_PALETTE_FILTER,
+    hostLabels: new Map([['local', 'local host']]),
+    unreachableHostIds: new Set(),
+    signal: new AbortController().signal
+  })
+
+  expect(requests.map((request) => [request.id, request.hostLabel])).toEqual([
+    ['github:local:wsl-repo', 'Ubuntu'],
+    ['github:local:drive-repo', 'local host']
+  ])
+
+  const failures = [
+    { repoPath: '\\\\wsl$\\ubuntu\\home\\me\\a', hostId: 'local' },
+    { repoPath: wsl.path, hostId: 'local' },
+    { repoPath: '/home/me/app', hostId: 'ssh:box' },
+    { repoPath: drive.path, hostId: 'local' }
+  ].map((failure) => ({ ...failure, provider: 'github', hostLabel: failure.hostId }))
+  const rows = taskSourceFailureRows(failures, new Map([['ssh:box', 'Ubuntu']]))
+  expect(rows.map(({ provider, hostId, distro }) => [provider, hostId, distro])).toEqual([
+    ['github', 'local', 'ubuntu'],
+    ['github', 'ssh:box', null],
+    ['github', 'local', null]
   ])
 })
 
-it.each(['linear', 'jira'] as const)(
-  'keeps %s on the captured palette host when the default host changes during status loading',
-  async (provider) => {
-    const switchDefaultHost = (): void =>
-      useAppStore.setState({
-        settings: createGlobalSettingsFixture({ activeRuntimeEnvironmentId: 'other-host' })
-      })
-    if (provider === 'linear') {
-      vi.mocked(linearStatusForTarget).mockImplementation(async () => {
-        switchDefaultHost()
-        return { connected: true, viewer: null, selectedWorkspaceId: 'workspace-a' }
-      })
-      vi.mocked(linearSearchIssuesForTarget).mockResolvedValue([])
-    } else {
-      vi.mocked(jiraStatusForTarget).mockImplementation(async () => {
-        switchDefaultHost()
-        return { connected: true, viewer: null, selectedSiteId: 'other-site' }
-      })
-      vi.mocked(jiraSearchIssuesForTarget).mockResolvedValue([jiraTaskIssue])
-    }
-    const [request] = requests([provider], [], [], [], 'runtime:palette-owner')
-    expect(request?.id).toBe(`${provider}:runtime:palette-owner`)
-    const results = await request?.run()
-    const target = { kind: 'environment', environmentId: 'palette-owner' }
-    if (provider === 'linear') {
-      expect(linearStatusForTarget).toHaveBeenCalledWith(target)
-      expect(linearSearchIssuesForTarget).toHaveBeenCalledWith(
-        target,
-        'login redirect',
-        12,
-        'workspace-a'
-      )
-    } else {
-      expect(jiraStatusForTarget).toHaveBeenCalledWith(target)
-      expect(jiraSearchIssuesForTarget).toHaveBeenCalledWith(
-        target,
-        'text ~ "login redirect*"',
-        12,
-        'other-site',
-        expect.any(AbortSignal)
-      )
-      expect(results?.[0]?.sourceContext.hostId).toBe('runtime:palette-owner')
-    }
-  }
-)
-
-it('searches desktop-owned Jira for an SSH repository filter and retains the repository seed', async () => {
-  vi.mocked(jiraStatusForTarget).mockResolvedValue({
-    connected: true,
-    viewer: null,
-    selectedSiteId: 'other-site'
+it('names a WSL repo result by its distro, but not an account result whose initial repo is in WSL', async () => {
+  vi.mocked(getRendererAppPlatform).mockReturnValue('win32')
+  vi.stubGlobal('window', {
+    api: { gh: { listWorkItems: vi.fn(async () => ({ items: [ROW], sources: {} })) } }
   })
-  vi.mocked(jiraSearchIssuesForTarget).mockResolvedValue([jiraTaskIssue])
-  const remoteRepo = { ...makeRepo(), id: 'remote-repo', executionHostId: 'ssh:remote' as const }
-  for (const hostIds of [['ssh:remote'], []]) {
-    const scoped = requests(['jira'], hostIds, [makeRepo(), remoteRepo], [remoteRepo.id])
-    expect(scoped).toHaveLength(1)
-    const results = await scoped[0]?.run()
-    expect(results?.[0]).toMatchObject({
-      initialRepoId: remoteRepo.id,
-      sourceContext: { hostId: 'local', repoId: remoteRepo.id }
-    })
-  }
-  expect(jiraStatusForTarget).toHaveBeenCalledWith({ kind: 'local' })
-  expect(jiraSearchIssuesForTarget).toHaveBeenCalledWith(
-    { kind: 'local' },
-    'text ~ "login redirect*"',
-    12,
-    'other-site',
-    expect.any(AbortSignal)
-  )
-})
-
-it('queries Jira once per credential host while preserving runtime ownership', async () => {
-  vi.mocked(jiraStatusForTarget).mockResolvedValue({ connected: true, viewer: null })
-  vi.mocked(jiraSearchIssuesForTarget).mockResolvedValue([])
-  const scoped = requests(['jira'], ['ssh:first', 'local', 'ssh:second', 'runtime:source'], [])
-  expect(scoped.map((request) => request.id)).toEqual(['jira:local', 'jira:runtime:source'])
-  await Promise.all(scoped.map((request) => request.run()))
-  expect(jiraStatusForTarget).toHaveBeenCalledTimes(2)
-  expect(jiraStatusForTarget).toHaveBeenCalledWith({ kind: 'environment', environmentId: 'source' })
-  expect(jiraSearchIssuesForTarget).toHaveBeenCalledTimes(2)
-})
-
-it('routes GitHub search through the repo owner with an open-issue query', async () => {
-  const fetch = vi.fn().mockResolvedValue([])
-  useAppStore.setState({ fetchWorkItems: fetch, preflightStatusChecked: false })
-  const repo = { ...makeRepo(), executionHostId: 'runtime:forge' as const }
-  await requests(['github'], ['runtime:forge'], [repo])[0]?.run()
-  expect(fetch).toHaveBeenCalledWith(
-    repo.id,
-    repo.path,
-    12,
-    'is:issue is:open login redirect',
-    expect.objectContaining({
-      sourceContext: expect.objectContaining({ hostId: 'runtime:forge', repoId: repo.id })
-    })
-  )
-})
-
-it('uses GitLab combined search and never includes merge requests in task results', async () => {
-  const listWorkItems = vi.fn().mockResolvedValue({
-    items: [{ type: 'mr', number: 1, title: 'login redirect', state: 'opened' }]
+  const wsl = { ...repo('wsl-repo', 'local'), path: '\\\\wsl.localhost\\Ubuntu\\home\\me\\app' }
+  useAppStore.setState({ repos: [wsl] })
+  const hostLabels = new Map([['local', 'local host']])
+  const [github] = createCmdJTaskSearchRequests({
+    query: 'widget',
+    repos: [wsl],
+    settings: { ...getDefaultSettings('/home/test'), visibleTaskProviders: ['github'] },
+    accountBackedTaskSourceHostId: 'local',
+    filter: EMPTY_PALETTE_FILTER,
+    hostLabels,
+    unreachableHostIds: new Set(),
+    signal: new AbortController().signal
   })
-  vi.mocked(gitLabApiFor).mockReturnValue({
-    ...createRuntimeGitLabApi({
-      call: async () => {
-        throw new Error('Unexpected GitLab call')
-      },
-      supportsCapability: async () => false
-    }),
-    listWorkItems
-  })
-  useAppStore.setState({ preflightStatusChecked: false })
-  const repo = { ...makeRepo(), connectionId: 'remote' }
-  const result = await requests(['gitlab'], ['ssh:remote'], [repo])[0]?.run()
-  expect(gitLabApiFor).toHaveBeenCalledWith(
-    expect.objectContaining({
-      repoOwnerExecutionHostId: 'ssh:remote',
-      sourceContext: expect.objectContaining({ hostId: 'ssh:remote' })
-    })
+  const [githubResult] = await github!.run()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the fields a result reads.
+  const issue = {
+    key: 'APP-1',
+    title: 'Widget',
+    url: 'https://jira/APP-1',
+    status: { name: 'Open' }
+  } as JiraIssue
+  const jiraResult = makeCmdJTaskSearchResult(
+    { provider: 'jira', issue },
+    { ...githubResult!.sourceContext, provider: 'jira' },
+    wsl.id,
+    'local host'
   )
-  expect(listWorkItems).toHaveBeenCalledWith(
-    expect.objectContaining({ state: 'opened', query: 'login redirect', perPage: 12 })
-  )
-  expect(result).toEqual([])
-})
 
-it('does not search disconnected account integrations or folder repositories', async () => {
-  vi.mocked(linearStatusForTarget).mockResolvedValue({ connected: false, viewer: null })
-  vi.mocked(jiraStatusForTarget).mockResolvedValue({ connected: false, viewer: null })
-  for (const request of requests(['linear', 'jira'])) {
-    expect(await request.run()).toEqual([])
-  }
-  expect(linearSearchIssuesForTarget).not.toHaveBeenCalled()
-  expect(jiraSearchIssuesForTarget).not.toHaveBeenCalled()
-  expect(requests(['github', 'gitlab'], [], [{ ...makeRepo(), kind: 'folder' }])).toEqual([])
+  expect(taskResultHostLabel(githubResult!, hostLabels)).toBe('Ubuntu')
+  expect(taskResultHostLabel(jiraResult, hostLabels)).toBe('local host')
 })

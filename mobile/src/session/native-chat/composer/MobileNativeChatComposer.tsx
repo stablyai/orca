@@ -1,76 +1,70 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ActivityIndicator, Keyboard, Pressable, type TextInput, View } from 'react-native'
-import { ArrowUp, Mic, Plus, Square } from 'lucide-react-native'
-import { colors } from '../../../theme/mobile-theme'
-import { NATIVE_CHAT_COMPOSER_PLACEHOLDER } from '../../../../../src/shared/native-chat-turn-status'
-import { MobileNativeChatComposerMenu } from './MobileNativeChatComposerMenu'
-import { MobileNativeChatComposerField } from './MobileNativeChatComposerField'
-import { MobileNativeChatComposerAttachments } from './MobileNativeChatComposerAttachments'
-import type { PendingNativeChatFile } from './mobile-native-chat-file-attachment'
-import { ActionSheetModal } from '../../../components/ActionSheetModal'
-import { mobileNativeChatAttachActions } from '../../mobile-native-chat-attach-actions'
+import { MobileSlackMirrorItem } from '../slack-mirror/MobileSlackMirrorItem'
+import { getNativeChatAgentProfile } from '../../../../../src/shared/native-chat/input/commands/native-chat-agent-profiles'
+import { recordMobileNativeChatSkillPick } from './drafts/mobile-native-chat-draft-store'
+import { useMobileNativeChatComposerDictation } from './dictation/use-mobile-native-chat-composer-dictation'
 import {
-  MobileNativeChatSessionOptionPickers,
-  type MobileNativeChatPickerPresentation,
-  type MobileNativeChatSessionOptionPickersProps
-} from '../input/MobileNativeChatSessionOptionPickers'
-import type { PendingNativeChatImage } from './mobile-native-chat-image-attachment'
-import type { MobileComposerStructuredCatalog } from './mobile-native-chat-composer-menu'
-import { useMobileNativeChatComposerMenu } from './use-mobile-native-chat-composer-menu'
-import { keepHeldPressThroughLongPress } from '../../held-press-long-press'
-import { mobileNativeChatComposerShowsStop } from './mobile-native-chat-composer-layout'
-import { MobileNativeChatStopButton } from '../input/MobileNativeChatStopButton'
-import { mobileNativeChatComposerStyles as styles } from './mobile-native-chat-composer-styles'
-import { useMobileNativeChatDraft } from './mobile-native-chat-draft-store'
+  pruneMobileNativeChatDraftSkills,
+  useMobileComposerFocus
+} from './drafts/mobile-native-chat-draft-inputs'
+import { MobileNativeChatComposerAllocation } from './field/MobileNativeChatComposerAllocation'
+import { useRef } from 'react'
+import { Keyboard, View, type HostInstance, type TextInputInstance } from 'react-native'
+import Animated from 'react-native-reanimated'
+import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
+import { MobileNativeChatComposerSuggestions } from './menus/MobileNativeChatComposerMenu'
+import { MobileNativeChatComposerPromptSuggestionSurface } from './field/MobileNativeChatComposerPromptSuggestionSurface'
+import { MobileNativeChatComposerModeRow } from './field/MobileNativeChatComposerModeRow'
+import { MobileNativeChatComposerAttachments } from './attachments/MobileNativeChatComposerAttachments'
+import type { PendingNativeChatFile } from './attachments/mobile-native-chat-file-attachment'
+import { MobileNativeChatComposerAttachButton } from './attachments/MobileNativeChatComposerAttachButton'
+import { useMobileNativeChatPickerPresentation } from '../input/session-options/use-mobile-native-chat-picker-presentation'
+import type { PendingNativeChatImage } from './attachments/mobile-native-chat-image-attachment'
+import { mobileNativeChatComposerPasteHandler } from './attachments/mobile-native-chat-composer-paste'
+import { useMobileNativeChatComposerMenu } from './menus/use-mobile-native-chat-composer-menu'
+import { useMobileNativeChatMentionBots } from './menus/use-mobile-native-chat-mention-bots'
+import { shownDictationPreview } from './menus/mobile-native-chat-bot-mention-display'
+import { mobileNativeChatComposerStylesSheet as stylesSheet } from './field/mobile-native-chat-composer-styles'
+import { composerInputStylesSheet as inputStylesSheet } from '../../../components/composer-input/composer-input-styles'
+import { InputFocusBackdrop } from '../../../components/composer-input/InputFocusBackdrop'
+import { MobileNativeChatComposerSendSlot } from './delivery/MobileNativeChatComposerSendSlot'
+import { useMobileNativeChatComposerSend } from './delivery/use-mobile-native-chat-composer-send'
+import { useMobileNativeChatHiddenCharacters } from './hidden-characters/use-mobile-native-chat-hidden-characters'
+import { MobileNativeChatEditActions } from './field/MobileNativeChatEditActions'
+import {
+  MobileNativeChatContextLimitLine,
+  mobileNativeChatContextNearLimit
+} from './commands/MobileNativeChatContextUsage'
+import { mobileNativeChatComposerModes } from './commands/mobile-native-chat-composer-modes'
+import type { MobileNativeChatSendIntent } from './delivery/mobile-native-chat-send'
+import { MobileNativeChatComposerMic } from './dictation/MobileNativeChatComposerMic'
+import {
+  MobileNativeChatDictationLeading,
+  useMobileNativeChatDictationFailed
+} from './dictation/MobileNativeChatDictationLeading'
+import { useMobileNativeChatComposerCollapse } from './field/use-mobile-native-chat-composer-collapse'
+import { useMobileNativeChatSteerChordPreview } from './field/use-mobile-native-chat-steer-chord-preview'
+import { useMobileNativeChatComposerGoalMode } from './commands/use-mobile-native-chat-composer-goal-mode'
+import { useMobileNativeChatOrcaCommands } from './commands/use-mobile-native-chat-orca-commands'
+import type { MobileNativeChatComposerProps as Props } from './mobile-native-chat-composer-props'
+import { MobileNativeChatMcpTray } from '../mcp/MobileNativeChatMcpTray'
+import { MobileNativeChatEdgeTabs } from './hidden-characters/MobileNativeChatEdgeTabs'
+import { tuiAgentDisplayName } from '../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
+import { useThemedStyles } from '../../../theme/themed-styles'
 
 const NO_FILE_PATHS: string[] = []
 const NO_ATTACHMENTS: PendingNativeChatImage[] = []
 const NO_FILES: PendingNativeChatFile[] = []
 
-export type MobileNativeChatStructuredComposer = {
-  catalog: MobileComposerStructuredCatalog
-  onSlashMenuOpen: () => void
-  onAttachFiles?: () => void
-  // An uploading attachment must hold Send.
-  files: readonly PendingNativeChatFile[]
-  onRemoveFile: (id: string) => void
-}
-
-type Props = {
-  inputRef?: React.RefObject<TextInput | null>
-  // Terminal-backed chats keep curated commands and image-only attachment actions.
-  structured?: MobileNativeChatStructuredComposer | null
-  value: string
-  onChangeText: (text: string) => void
-  onSend: (text: string) => Promise<boolean>
-  /** Changes whenever the route focuses a different chat composer surface. */
-  sendSurfaceId: string
-  /** Reads the retained route's focus generation without forcing a screen render. */
-  getSendCompletionGeneration: () => number
-  getComposerEditGeneration: () => number
-  agent?: string | null
-  sessionOptions?: MobileNativeChatSessionOptionPickersProps | null
-  onAttachImage?: () => void
-  attachments?: PendingNativeChatImage[]
-  onRemoveAttachment?: (id: string) => void
-  isAttaching?: boolean
-  onMicPress?: () => void
-  micActive?: boolean
-  dictationMode?: string
-  onMicPressIn?: () => void
-  onMicPressOut?: () => void
-  disabled?: boolean
-  /** Only Send is unavailable; typing, dictation and attachments still edit the draft. */
-  sendDisabled?: boolean
-  placeholder?: string
-  filePaths?: string[]
-  onNeedFiles?: (query: string) => void
-  /** Set while the agent can be stopped; Stop takes Send's slot when Send can't deliver. */
-  stop?: { onStop?: () => void; held: boolean } | null
-}
+/** What a chat's composer sends through, which the chat view hands down from its route. */
+export type MobileNativeChatSendProps = Pick<Props, 'onSend' | 'sendFollowUp'>
 
 export function MobileNativeChatComposer({
+  roomReplies,
   inputRef,
+  draftScopeKey,
+  insertDictation,
+  editSession,
+  onPickSkill,
   value,
   onChangeText,
   onSend,
@@ -80,58 +74,125 @@ export function MobileNativeChatComposer({
   agent = null,
   structured = null,
   sessionOptions,
+  contextUsage = null,
   onAttachImage,
+  onPasteImages,
   attachments = NO_ATTACHMENTS,
+  imageSource,
   onRemoveAttachment,
   isAttaching = false,
   onMicPress,
   micActive = false,
-  dictationMode = 'toggle',
+  micStarting,
+  micProcessing,
+  dictationMode,
   onMicPressIn,
   onMicPressOut,
   disabled = false,
+  readOnly = false,
+  offline = false,
   sendDisabled = false,
-  placeholder = NATIVE_CHAT_COMPOSER_PLACEHOLDER,
+  placeholder,
+  promptSuggestion = null,
   filePaths = NO_FILE_PATHS,
+  roomMentions,
   onNeedFiles,
-  stop = null
+  fileReference,
+  skillDiscovery,
+  onNeedSkills,
+  stop = null,
+  sendFollowUp = null,
+  steerHead
 }: Props): React.JSX.Element {
-  const fallbackInputRef = useRef<TextInput>(null)
+  const inputStyles = useThemedStyles(inputStylesSheet)
+  const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
+  const fallbackInputRef = useRef<TextInputInstance>(null)
   const fieldRef = inputRef ?? fallbackInputRef
-  const [focused, setFocused] = useState(false)
-  const [attachOpen, setAttachOpen] = useState(false)
-  const [picker, setPicker] = useState<MobileNativeChatPickerPresentation | null>(null)
-  const request = sessionOptions?.controller.optionPickerRequest
-  const [lastRequest, setLastRequest] = useState(request)
-  if (request && lastRequest !== request) {
-    setLastRequest(request)
-    setPicker({ page: request.id, refocus: false })
-  }
+  const groupRef = useRef<HostInstance>(null)
+  // This composer's ✕, which its own held mic may be released over.
+  const cancelRef = useRef<HostInstance>(null)
+  const { focused, fieldFocusProps } = useMobileComposerFocus(draftScopeKey)
+  const pickerState = useMobileNativeChatPickerPresentation(
+    sessionOptions?.controller.optionPickerRequest
+  )
   const files = structured?.files ?? NO_FILES
+  const attachmentCount = attachments.length + files.length
+  const hidden = useMobileNativeChatHiddenCharacters(draftScopeKey, value, attachmentCount)
+  const onWebPaste = mobileNativeChatComposerPasteHandler({
+    disabled: disabled || offline || editSession?.locked === true,
+    onPasteImages,
+    onAttachPastedText: hidden.stripping(structured?.onAttachPastedText)
+  })
+  // Only a structured chat's sends reach the host's mention context, as on the desktop.
+  const mentionBots = useMobileNativeChatMentionBots(!roomMentions && structured !== null)
+  const goal = useMobileNativeChatComposerGoalMode(structured, !!editSession, sendSurfaceId)
+  const orca = useMobileNativeChatOrcaCommands({
+    structured,
+    agent,
+    sendSurfaceId,
+    editing: editSession !== undefined,
+    clearDraft: () => onChangeText('')
+  })
   const menu = useMobileNativeChatComposerMenu({
     value,
-    onChangeText,
+    onChangeText: (text) => {
+      if (editSession && draftScopeKey) {
+        pruneMobileNativeChatDraftSkills(
+          draftScopeKey,
+          text,
+          getNativeChatAgentProfile(agent)?.skillPrefix ?? '/'
+        )
+      }
+      onChangeText(text)
+    },
+    onPickSkill: (skill, atCommandPosition) => {
+      onPickSkill?.({ name: skill.token.slice(1), token: skill.token, path: skill.path })
+      if (!editSession) {
+        recordMobileNativeChatSkillPick(sendSurfaceId, skill, atCommandPosition)
+      }
+    },
+    refuseCommand: editSession?.refuseCommand ?? orca.refusesPick,
+    onPickOrcaCommand: editSession ? undefined : orca.onPickCommand,
+    editing: editSession !== undefined,
+    goalMode: goal.menu,
     agent,
-    structuredCatalog: structured?.catalog,
+    structuredCatalog: orca.catalog,
+    interactionModeSupported:
+      editSession?.interactionModeSupported ??
+      sessionOptions?.controller.snapshot.some((entry) => entry.id === 'interactionMode'),
+    admitsInteractionMode: (mode) =>
+      sessionOptions?.controller.optionSurface?.admits?.('interactionMode', mode) === true,
+    onPickInteractionMode: (mode) => sessionOptions?.controller.setOption('interactionMode', mode),
     filePaths,
+    roomMentions,
+    mentionBots,
     onNeedFiles,
+    fileReference,
+    skillDiscovery,
+    onNeedSkills,
     onSlashMenuOpen: structured?.onSlashMenuOpen,
+    onSlashMenuDemand: structured?.onSlashMenuDemand,
+    stripFieldEdit: hidden.stripEdit,
     focusField: () => fieldRef.current?.focus()
   })
-  const sendingRef = useRef(false)
-  const mountedRef = useRef(true)
-  const sendSurfaceIdRef = useRef(sendSurfaceId)
-  const sendSurfaceGenerationRef = useRef(0)
-  useLayoutEffect(() => {
-    if (sendSurfaceIdRef.current !== sendSurfaceId) {
-      sendSurfaceIdRef.current = sendSurfaceId
-      sendSurfaceGenerationRef.current += 1
-    }
-  }, [sendSurfaceId])
-  const [sending, setSending] = useState(false)
+  const suggestions = readOnly ? [] : menu.rows
+  const editable = !readOnly && !editSession?.locked
+  const dictation = useMobileNativeChatComposerDictation({
+    draftScopeKey,
+    value,
+    insertDictation,
+    placeCaret: menu.placeCaret
+  })
+  const delivery = useMobileNativeChatComposerSend({
+    sendSurfaceId,
+    getSendCompletionGeneration,
+    getComposerEditGeneration
+  })
+  const sending = delivery.sending
   const sessionOptionDispatching = sessionOptions?.controller.pendingId != null
   const filesUploading = files.some((file) => file.path === null)
-  const attachmentCount = attachments.length + files.length
+  const micLive = micActive || micStarting === true || micProcessing === true
   // An attachment alone is a valid send (desktop parity), so it rides even with no text.
   const canSend =
     (value.trim().length > 0 || attachmentCount > 0) &&
@@ -140,198 +201,217 @@ export function MobileNativeChatComposer({
     !sending &&
     !isAttaching &&
     !filesUploading &&
+    !micLive &&
     !sessionOptionDispatching
-  const showsStop = mobileNativeChatComposerShowsStop({
-    canStop: stop !== null,
-    sendBlocked: sendDisabled,
-    canSend,
-    editing: isAttaching || filesUploading || micActive,
-    draft: value,
-    attachmentCount
-  })
 
-  useEffect(() => {
-    mountedRef.current = true
-    return () => {
-      mountedRef.current = false
-      sendSurfaceGenerationRef.current += 1
-    }
-  }, [])
-
-  const handleSend = async (): Promise<void> => {
-    if (!canSend || sendingRef.current) {
+  const handleSend = async (
+    intent?: MobileNativeChatSendIntent,
+    keepFocus = false
+  ): Promise<void> => {
+    if (
+      !canSend ||
+      delivery.inFlight() ||
+      // Before goal mode too, so an Orca command never becomes an objective.
+      orca.consume(value) ||
+      goal.consumeBareGoal(value, () => onChangeText(''))
+    ) {
       return
     }
-    sendingRef.current = true
-    setSending(true)
-    const sendSurfaceGeneration = sendSurfaceGenerationRef.current
-    const sendCompletionGeneration = getSendCompletionGeneration()
-    const composerEditGeneration = getComposerEditGeneration()
-    try {
-      // Raw, not trimmed: the send seam owns the wire trim, and a rejection has
-      // to hand the user back exactly what they typed (#14819).
-      const accepted = await onSend(value)
-      if (
-        accepted &&
-        mountedRef.current &&
-        sendSurfaceGeneration === sendSurfaceGenerationRef.current &&
-        sendCompletionGeneration === getSendCompletionGeneration() &&
-        composerEditGeneration === getComposerEditGeneration()
-      ) {
+    // Raw, not trimmed: the send seam owns the wire trim, and a rejection has
+    // to hand the user back exactly what they typed (#14819).
+    await delivery.send(
+      () => goal.send(onSend, value, intent),
+      () => {
         menu.resetCursor()
         // Why: the turn is now the agent's — the keyboard would cover the reply.
         // A rejected send keeps it up so the handed-back draft stays editable.
-        Keyboard.dismiss()
+        if (!editSession && !keepFocus) {
+          Keyboard.dismiss()
+        }
       }
-    } finally {
-      sendingRef.current = false
-      setSending(false)
-    }
+    )
   }
 
-  // A terminal-backed chat has only photos to add, so its + opens the library at once.
-  const attachPress = structured ? () => setAttachOpen(true) : onAttachImage
-  const attachLabel = structured ? 'Add to message' : 'Attach image'
-
-  return (
-    <View>
-      {menu.rows.length > 0 ? (
-        <MobileNativeChatComposerMenu rows={menu.rows} onPick={menu.pick} />
-      ) : null}
+  const modes = mobileNativeChatComposerModes({
+    options: readOnly ? undefined : sessionOptions?.controller,
+    structured: structured !== null,
+    editing: editSession !== undefined,
+    offline,
+    goalMenu: readOnly ? undefined : goal.menu,
+    goalActive: goal.chip !== null,
+    commands: menu.commands,
+    contextUsage,
+    onSend,
+    fieldRef
+  })
+  const mic = onMicPress ? (
+    <MobileNativeChatComposerMic
+      {...{ onMicPress, micActive, micStarting, micProcessing, dictationMode }}
+      {...{ onMicPressIn, onMicPressOut, cancelRef }}
+      targetScope={draftScopeKey}
+      disabled={disabled || offline}
+      filled
+    />
+  ) : null
+  const dictationFailed = useMobileNativeChatDictationFailed()
+  const composerIdle =
+    !editSession &&
+    value === '' &&
+    attachmentCount === 0 &&
+    !isAttaching &&
+    !micLive &&
+    suggestions.length === 0
+  // Idle and empty, the composer is one pill; focus, a draft, an attachment, an open picker or a context warning keeps it whole.
+  const collapsed =
+    composerIdle &&
+    !focused &&
+    !dictationFailed &&
+    pickerState[0] == null &&
+    !mobileNativeChatContextNearLimit(modes.context.usage)
+  const collapse = useMobileNativeChatComposerCollapse(collapsed)
+  const fieldPlaceholder =
+    goal.placeholder ?? placeholder ?? t('chat.composer.askAnything', 'Ask anything')
+  const followUp = goal.sendFollowUp(sendFollowUp)
+  const headChord = goal.holdsFollowUp ? undefined : steerHead
+  const queuesAlt = !editSession && followUp?.offersChoice === true && followUp.action === 'steer'
+  const chordFields = { root: groupRef, value, draftScopeKey, attachmentCount, structured, agent }
+  const steerChord = useMobileNativeChatSteerChordPreview({
+    ...chordFields,
+    snapshot: sessionOptions?.controller.snapshot,
+    followUp: editSession ? null : followUp,
+    steerHead: editSession ? undefined : headChord,
+    pickerOpen: suggestions.length > 0,
+    sendAlternate: () => void handleSend({ alternate: true }, true)
+  })
+  const composerPromptSuggestion =
+    composerIdle && !disabled && !offline && !sendDisabled && !sending && !goal.chip && !stop
+      ? promptSuggestion
+      : null
+  const content = (
+    <View ref={groupRef} testID="native-chat-composer-group">
+      <MobileNativeChatComposerSuggestions
+        anchorRef={groupRef}
+        rows={suggestions}
+        onPick={menu.pick}
+        onOpenBotChats={menu.openBotChats}
+        nestedScrollEnabled={editSession ? true : undefined}
+      />
       <View style={styles.composerInset} testID="native-chat-composer-inset">
-        <View style={styles.bar} testID="native-chat-composer">
-          <MobileNativeChatComposerAttachments
-            images={attachments}
-            files={files}
-            onRemoveImage={onRemoveAttachment}
-            onRemoveFile={structured?.onRemoveFile}
-          />
-          <MobileNativeChatComposerField
-            ref={fieldRef}
-            value={value}
-            skillToken={menu.skillToken}
-            onChangeText={menu.onFieldChange}
-            onFocus={() => setFocused(true)}
-            onBlur={() => setFocused(false)}
-            // Controlled only transiently right after an autocomplete insert.
-            selection={menu.pendingSelection ?? undefined}
-            onSelectionChange={(e) => menu.onSelectionChange(e.nativeEvent.selection)}
-            placeholder={placeholder}
-            placeholderTextColor={colors.textMuted}
-            selectionColor={colors.accentBlue}
-            multiline
-            // Why: never revoke `editable` — iOS resigns first responder on a focused
-            // field, so a transient lock would yank the keyboard mid-typing (#10681).
-            // The lock gates sending; the draft survives and rides the next send.
-            textAlignVertical="top"
-          />
-          <View style={styles.actionRow} testID="native-chat-composer-actions">
-            {attachPress ? (
-              <Pressable
-                accessibilityLabel={attachLabel}
-                style={({ pressed }) => [styles.controlButton, pressed && styles.pressed]}
-                onPress={attachPress}
-                disabled={isAttaching || disabled}
-              >
-                {isAttaching ? (
-                  <ActivityIndicator size="small" color={colors.textSecondary} />
-                ) : (
-                  <Plus size={19} color={colors.textPrimary} strokeWidth={2} />
-                )}
-              </Pressable>
-            ) : null}
-            {sessionOptions ? (
-              <MobileNativeChatSessionOptionPickers
-                {...sessionOptions}
-                sendInFlight={sending || isAttaching}
-                presentation={picker}
-                onNavigate={(page) => setPicker((current) => current && { ...current, page })}
-                onDrawerOpen={(page) => setPicker({ page, refocus: focused })}
-                onDrawerAfterClose={() => {
-                  if (picker?.refocus) {
-                    fieldRef.current?.focus()
+        {editSession ? null : <MobileNativeChatMcpTray panel={structured?.mcpPanel} />}
+        {orca.usageSheet}
+        {goal.strip}
+        {readOnly ? null : (
+          <MobileNativeChatEdgeTabs {...{ value, onChangeText, fieldRef, hidden, editSession }} />
+        )}
+        <Animated.View style={[styles.bar, collapse.frame]} testID="native-chat-composer">
+          <View
+            style={[styles.barContent, collapsed && styles.barContentPill]}
+            onLayout={collapse.onContentLayout}
+          >
+            {collapsed ? null : <MobileNativeChatContextLimitLine {...modes.context} />}
+            <MobileNativeChatComposerAttachments
+              {...{ images: attachments, files, imageSource }}
+              onRemoveImage={readOnly || editSession?.locked ? undefined : onRemoveAttachment}
+              onRemoveFile={readOnly || editSession?.locked ? undefined : structured?.onRemoveFile}
+            />
+            <Animated.View style={[collapse.field, collapse.fade]}>
+              {collapsed && editable ? <InputFocusBackdrop inputRef={fieldRef} /> : null}
+              <MobileNativeChatComposerPromptSuggestionSurface
+                ref={fieldRef}
+                {...{ collapsed, fieldPlaceholder, mentionBots, draftScopeKey }}
+                promptSuggestion={composerPromptSuggestion}
+                onAcceptSuggestion={menu.acceptSuggestion}
+                value={menu.display.text}
+                skillToken={menu.skillToken}
+                onChangeText={menu.onFieldChange}
+                onKeyboardSubmit={() => {
+                  if (readOnly || menu.submit()) {
+                    return
                   }
-                  setPicker(null)
+                  if (editSession || value.trim() !== '' || attachmentCount > 0) {
+                    if (queuesAlt) {
+                      steerChord.hold.spend()
+                    }
+                    void handleSend(editSession ? undefined : { alternate: true }, true)
+                    return
+                  }
+                  if (!steerChord.hold.spent()) {
+                    // Nothing of its own to send, so the head card goes; the queue decides whether it may.
+                    headChord?.run(followUp?.offersChoice === true)
+                  }
                 }}
+                {...fieldFocusProps}
+                onWebPaste={onWebPaste}
+                // Controlled only transiently right after an autocomplete insert.
+                selection={menu.pendingSelection ?? undefined}
+                dictationPreview={shownDictationPreview(dictation.preview)}
+                onSelectionChange={(e) => {
+                  dictation.readSelection(menu.dictationAnchor(e))
+                  menu.onSelectionChange(e.nativeEvent.selection)
+                }}
+                editable={editable}
               />
-            ) : null}
-            <View style={styles.actionSpacer} />
-            {onMicPress ? (
-              <Pressable
-                accessibilityLabel={micActive ? 'Stop dictation' : 'Dictate'}
-                style={({ pressed }) => [styles.ghostButton, pressed && styles.pressed]}
-                // Hold mode is walkie-talkie (press-in/out); toggle mode taps.
-                onPress={dictationMode === 'hold' ? undefined : onMicPress}
-                onPressIn={dictationMode === 'hold' ? onMicPressIn : undefined}
-                onPressOut={dictationMode === 'hold' ? onMicPressOut : undefined}
-                onLongPress={dictationMode === 'hold' ? keepHeldPressThroughLongPress : undefined}
-                disabled={disabled && !micActive}
+            </Animated.View>
+            <View
+              style={[inputStyles.actionRow, collapsed && styles.pillActionRow]}
+              testID="native-chat-composer-actions"
+            >
+              <MobileNativeChatDictationLeading
+                {...{ micActive, micStarting, micProcessing, cancelRef }}
               >
-                {/* The icon swaps on press; as the page's touch target, its removal would send
-                    touchend to a detached node and lose the release. */}
-                {micActive ? (
-                  <Square
-                    pointerEvents="none"
-                    size={16}
-                    color={colors.statusRed}
-                    strokeWidth={2.4}
-                    fill={colors.statusRed}
-                  />
-                ) : (
-                  <Mic
-                    pointerEvents="none"
-                    size={19}
-                    color={colors.textSecondary}
-                    strokeWidth={2}
+                <MobileNativeChatComposerAttachButton
+                  onAttachImage={onAttachImage}
+                  onAttachFiles={structured?.onAttachFiles}
+                  structured={structured !== null}
+                  isAttaching={isAttaching}
+                  disabled={disabled || offline}
+                  menu={menu}
+                  plan={modes.plan}
+                  onGoal={modes.onGoal}
+                />
+                {collapsed ? null : (
+                  <MobileNativeChatComposerModeRow
+                    fade={collapse.fade}
+                    {...{ roomReplies, sessionOptions, focused, fieldRef }}
+                    title={tuiAgentDisplayName(agent ?? '') ?? undefined}
+                    context={modes.context}
+                    sendInFlight={sending || isAttaching}
+                    picker={pickerState}
+                    goalChip={goal.chip}
                   />
                 )}
-              </Pressable>
-            ) : null}
-            {showsStop && stop ? (
-              // Only this phone's own request holds Stop: a repeat is how a stuck stop escalates.
-              <MobileNativeChatStopButton onStop={stop.onStop} held={stop.held} />
-            ) : (
-              <Pressable
-                accessibilityLabel="Send message"
-                style={({ pressed }) => [
-                  styles.sendButton,
-                  !canSend && styles.sendButtonDisabled,
-                  pressed && canSend && styles.pressed
-                ]}
-                onPress={handleSend}
-                disabled={!canSend}
-              >
-                <ArrowUp
-                  size={19}
-                  color={canSend ? colors.bgBase : colors.textMuted}
-                  strokeWidth={2.4}
+              </MobileNativeChatDictationLeading>
+              {editSession ? mic : null}
+              {editSession ? (
+                <MobileNativeChatEditActions
+                  canSave={canSend}
+                  saving={sending}
+                  onCancel={editSession.cancel}
+                  onSave={() => void handleSend()}
                 />
-              </Pressable>
-            )}
+              ) : (
+                <MobileNativeChatComposerSendSlot
+                  {...{ value, draftScopeKey, attachmentCount, followUp, canSend, sending, stop }}
+                  {...{ mic, micLive, sendDisabled, steerChord, steerHead: headChord }}
+                  attaching={isAttaching || filesUploading || micLive}
+                  onSend={(intent, keepFocus) => void handleSend(intent, keepFocus)}
+                  onWidth={collapse.onSlotWidth}
+                />
+              )}
+            </View>
           </View>
-        </View>
+        </Animated.View>
+        {editSession ? null : <MobileSlackMirrorItem />}
       </View>
-      {structured ? (
-        <ActionSheetModal
-          visible={attachOpen}
-          onClose={() => setAttachOpen(false)}
-          actions={mobileNativeChatAttachActions({
-            onPhotos: onAttachImage,
-            onFiles: structured.onAttachFiles,
-            onWorkspaceFile: menu.openFileMenu,
-            onSkills: () => menu.openSlashMenu('skill'),
-            onCommands: () => menu.openSlashMenu('command'),
-            skillCount: menu.skillCount
-          })}
-        />
-      ) : null}
     </View>
   )
-}
-
-export function MobileNativeChatDraftComposer({
-  draftKey,
-  ...props
-}: Omit<Props, 'value'> & { draftKey: string | null }): React.JSX.Element {
-  return <MobileNativeChatComposer {...props} value={useMobileNativeChatDraft(draftKey)} />
+  return (
+    <MobileNativeChatComposerAllocation
+      anchorRef={groupRef}
+      fieldRef={fieldRef}
+      hasMenu={suggestions.length > 0}
+    >
+      {content}
+    </MobileNativeChatComposerAllocation>
+  )
 }

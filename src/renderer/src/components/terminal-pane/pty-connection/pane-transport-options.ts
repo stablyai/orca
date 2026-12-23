@@ -1,11 +1,16 @@
+import { measurePtyCellSize } from './geometry/pty-cell-size'
 import { useAppStore } from '@/store'
-import { terminalShowsReplayedHistory } from '../replayed-history-terminals'
-import { isWebTerminalSurfaceTabId } from '../../../../../shared/terminal-surface-id'
-import { shouldRetainDisposedPaneSpawn } from './disposed-spawn-retention'
-import { findColdRestoreResumeSource } from './cold-restore-resume-startup'
-import { mainStartsPane } from './main-starts-pane'
-import { requestTerminalPaneRecovery } from '../terminal-pane-recovery'
-import type { IpcPtyTransportOptions } from '../pty-transport-types'
+import { resolveWindowsShellOverride } from '@/lib/pane-manager/terminal-protocol/windows-pty-compatibility'
+import { notifyTerminalTypingDiscardedBeforeBind } from '../input/terminal-input-not-sent-notice'
+import { terminalShowsReplayedHistory } from '../snapshots/replayed-history-terminals'
+import { isWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
+import { mirroredPaneResumeHint } from './startup/mirrored-pane-resume-hint'
+import { shouldRetainDisposedPaneSpawn } from './spawn/disposed-spawn-retention'
+import { findColdRestoreResumeSource } from './startup/cold-restore-resume-startup'
+import { mainStartsPane } from './spawn/main-starts-pane'
+import { requestTerminalPaneRecovery } from '../render-health/recovery/terminal-pane-recovery'
+import type { IpcPtyTransportOptions } from '../pty-transport/pty-transport-types'
+import { commandSessionOptions } from '@/lib/agent-session/launch/startup/command-session-options'
 import type { ConnectPanePtySession } from './connect-pane-pty-session'
 
 /** A split waiting on its inherited cwd, or remounted with handed-off keys; it holds keys as before. */
@@ -18,23 +23,33 @@ export function paneHasStartupWork(session: ConnectPanePtySession): boolean {
   return paneHasKnownStartupWork(session) || mainStartsPane(session)
 }
 
+/** Spawn env alone is not post-bind work; a plain paired terminal types as a plain shell does (#39852). */
+function startupPlansPostBindWork(startup: ConnectPanePtySession['paneStartup']): boolean {
+  return Boolean(
+    startup &&
+    (startup.command !== undefined ||
+      startup.agentLaunch !== undefined ||
+      startup.freshAgentLaunch !== undefined ||
+      startup.resumeProviderSession !== undefined ||
+      startup.launchConfig !== undefined ||
+      startup.draftPrompt !== undefined)
+  )
+}
+
 function paneHasKnownStartupWork(session: ConnectPanePtySession): boolean {
   const state = useAppStore.getState()
   return Boolean(
-    session.paneStartup ||
+    startupPlansPostBindWork(session.paneStartup) ||
     session.getSleepingRecordForPane(state) ||
     findColdRestoreResumeSource(session, state)
   )
 }
 
 /** Hold pre-bind keys only for plain/deferred shells. Flushing ahead of startup work could run a prompt
- * as a shell command or corrupt the launch; agent panes retain a draft (agent-pre-ready-typed-draft.ts). */
+ * as a shell command or corrupt the launch; agent panes retain a draft (agent-pre-ready-typed-draft.ts).
+ * Why not mainStartsPane: main sends its startup work at spawn, before this pane attaches, so held keys follow it. */
 function holdsInputUntilConnect(session: ConnectPanePtySession): boolean {
-  if (isDeferredSplitInputHold(session)) {
-    // Why not mainStartsPane: a deferred split keeps holding under the layout-owner build, as before.
-    return !paneHasKnownStartupWork(session)
-  }
-  return !paneHasStartupWork(session)
+  return !paneHasKnownStartupWork(session)
 }
 
 /**
@@ -78,7 +93,35 @@ function terminalShowsOutput(terminal: ConnectPanePtySession['pane']['terminal']
 
 export function buildPaneTransportOptions(session: ConnectPanePtySession): IpcPtyTransportOptions {
   const holdsInput = holdsInputUntilConnect(session)
+  const isWindows = typeof navigator !== 'undefined' && navigator.userAgent.includes('Windows')
+  const localEffectiveShell = isWindows
+    ? resolveWindowsShellOverride(
+        session.shellOverride,
+        useAppStore.getState().settings?.terminalWindowsShell
+      )
+    : session.shellOverride
   return {
+    getCellSize: (mode) => measurePtyCellSize(session.pane.terminal, mode),
+    onDrivingInputAttempt: (ptyId) => session.noteTerminalInputForPty(ptyId),
+    // Why mirrored only: the host owns those panes' resume, so it decides whether to use this.
+    ...(isWebTerminalSurfaceTabId(session.deps.tabId)
+      ? {
+          resumeHintForUserOpen: () => {
+            const state = useAppStore.getState()
+            return mirroredPaneResumeHint(
+              session.getSleepingRecordForPane(state),
+              {
+                paneKey: session.cacheKey,
+                tabId: session.deps.tabId,
+                worktreeId: session.deps.worktreeId,
+                connectionId: session.worktreeConnectionId,
+                executionHostId: session.executionHostId
+              },
+              state.paneForegroundAgentByPaneKey
+            )
+          }
+        }
+      : {}),
     terminalKittyKeyboardProtocol:
       session.pane.terminal.options.vtExtensions?.kittyKeyboard === true,
     cwd: session.deps.cwd,
@@ -93,7 +136,13 @@ export function buildPaneTransportOptions(session: ConnectPanePtySession): IpcPt
     ...(holdsInput
       ? {
           keepTypeAheadForNewTerminal: (phase: 'connect' | 'bind') =>
-            !paneMayShowOldTerminal(session, phase === 'bind')
+            !paneMayShowOldTerminal(session, phase === 'bind'),
+          // The server marked this pane slept/resuming: the terminal its wake binds is its own, not a replacement.
+          keepTypeAheadThroughWake: () => {
+            const status =
+              useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status
+            return status === 'sleeping' || status === 'resuming'
+          }
         }
       : {}),
     // Why gated: a seed alone arms the transport hold, which would flush ahead of startup work.
@@ -103,6 +152,11 @@ export function buildPaneTransportOptions(session: ConnectPanePtySession): IpcPt
     ...(session.deps.onPreconnectInput
       ? { onPreconnectInput: session.deps.onPreconnectInput }
       : {}),
+    onTypingDiscardedBeforeBind: () => {
+      session.interruptedLine.onTerminalReplaced()
+      notifyTerminalTypingDiscardedBeforeBind(session.deps.tabId)
+    },
+    onTerminalReplaced: () => session.interruptedLine.onTerminalReplaced(),
     env: session.paneEnv,
     ...(session.paneStartup?.envToDelete ? { envToDelete: session.paneStartup.envToDelete } : {}),
     command: session.shouldDeliverStartupViaTerminalPaste
@@ -119,6 +173,7 @@ export function buildPaneTransportOptions(session: ConnectPanePtySession): IpcPt
     ...(session.deps.placement ? { placement: session.deps.placement } : {}),
     activate: session.deps.isActiveRef.current && session.deps.isVisibleRef.current,
     ...(session.shellOverride ? { shellOverride: session.shellOverride } : {}),
+    ...(localEffectiveShell ? { localEffectiveShell } : {}),
     ...(session.projectRuntime ? { projectRuntime: session.projectRuntime } : {}),
     ...(session.terminalColorQueryReplies
       ? { terminalColorQueryReplies: session.terminalColorQueryReplies }
@@ -132,6 +187,9 @@ export function buildPaneTransportOptions(session: ConnectPanePtySession): IpcPt
     ...(session.paneStartup?.resumeOrigin
       ? { resumeOrigin: session.paneStartup.resumeOrigin }
       : {}),
+    ...(session.paneStartup?.resumeSource?.record?.paneKey
+      ? { resumeSourcePaneKey: session.paneStartup.resumeSource.record.paneKey }
+      : {}),
     ...((session.paneStartup?.initialAgentStatus?.prompt ?? session.paneStartup?.draftPrompt)
       ? {
           agentPrompt:
@@ -143,6 +201,9 @@ export function buildPaneTransportOptions(session: ConnectPanePtySession): IpcPt
       : session.paneStartup?.draftPrompt
         ? { agentPromptDelivery: 'draft' as const }
         : {}),
+    ...(session.paneStartup?.freshAgentLaunch
+      ? { freshAgentLaunch: session.paneStartup.freshAgentLaunch }
+      : {}),
     ...(session.paneStartup?.agentArgsOverride !== undefined
       ? { agentArgsOverride: session.paneStartup.agentArgsOverride }
       : {}),
@@ -151,7 +212,11 @@ export function buildPaneTransportOptions(session: ConnectPanePtySession): IpcPt
       : {}),
     ...(session.launchToken ? { launchToken: session.launchToken } : {}),
     ...(session.paneStartup?.launchAgent ? { launchAgent: session.paneStartup.launchAgent } : {}),
+    ...(session.paneStartup?.trustWorktreeId
+      ? { trustWorktreeId: session.paneStartup.trustWorktreeId }
+      : {}),
     ...(session.paneStartup?.agentLaunch ? { agentLaunch: session.paneStartup.agentLaunch } : {}),
+    ...commandSessionOptions(session.paneStartup),
     ...(session.paneStartup?.telemetry ? { telemetry: session.paneStartup.telemetry } : {}),
     onPtyExit: session.onExit,
     onPtySpawn: session.onPtySpawn,

@@ -1,14 +1,4 @@
-import { parsePaneKey } from '../../../../shared/stable-pane-id'
-
-// Leaf UUIDs survive pane break-out; exact match also supports legacy/unparseable keys.
-export function isEquivalentPaneKey(a: string, b: string): boolean {
-  if (a === b) {
-    return true
-  }
-  const aLeaf = parsePaneKey(a)?.leafId
-  const bLeaf = parsePaneKey(b)?.leafId
-  return Boolean(aLeaf && bLeaf && aLeaf === bLeaf)
-}
+export { isEquivalentPaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 
 export function parseWorkerTerminalPriorOwnerIds(value: string): string[] | null {
   try {
@@ -28,6 +18,7 @@ export const DISPATCH_PANE_KEY_MATCH_SUFFIX_SQL =
   "substr(assignee_pane_key, instr(assignee_pane_key, ':') + 1)"
 export const REMOTE_ATTACHMENT_PANE_KEY_MATCH_SUFFIX_SQL =
   "substr(pane_key, instr(pane_key, ':') + 1)"
+export const WORKER_TERMINAL_PANE_KEY_MATCH_SUFFIX_SQL = REMOTE_ATTACHMENT_PANE_KEY_MATCH_SUFFIX_SQL
 
 export function paneKeyMatchSuffix(paneKey: string): string {
   const colon = paneKey.indexOf(':')

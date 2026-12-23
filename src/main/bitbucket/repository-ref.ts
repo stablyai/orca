@@ -1,4 +1,5 @@
-import { createRemoteRefProbeCache } from '../git/remote-ref-probe-cache'
+import { normalizeBitbucketRemoteHost } from '../../shared/git/remotes/git-remote-host-alias'
+import { createRemoteRefProbeCache } from '../git/remotes/remote-ref-probe-cache'
 
 export type BitbucketRepoRef = {
   workspace: string
@@ -51,15 +52,14 @@ function parseBitbucketPath(pathname: string): BitbucketRepoRef | null {
 
 export function parseBitbucketRepoRef(remoteUrl: string): BitbucketRepoRef | null {
   const trimmed = remoteUrl.trim()
-  const scpLike = trimmed.match(/^(?:[^@]+@)?(?:ssh\.)?bitbucket\.org:([^\s]+?)(?:\.git)?$/i)
-  if (scpLike) {
-    return parseBitbucketPath(scpLike[1])
+  const scpLike = trimmed.match(/^(?:[^@/:]+@)?([^:\s/]+):(\S+)$/)
+  if (scpLike && normalizeBitbucketRemoteHost(scpLike[1]) === 'bitbucket.org') {
+    return parseBitbucketPath(scpLike[2])
   }
 
   try {
     const url = new URL(trimmed)
-    const host = url.hostname.toLowerCase()
-    if (host !== 'bitbucket.org' && host !== 'ssh.bitbucket.org') {
+    if (normalizeBitbucketRemoteHost(url.hostname) !== 'bitbucket.org') {
       return null
     }
     return parseBitbucketPath(url.pathname)

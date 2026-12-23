@@ -1,11 +1,18 @@
 // Restart only proven-stopped slots; unverifiable serving state never proves terminal exit.
-import type { KnownRuntimeEnvironment } from '../../../shared/runtime-environments'
-import type { SshTarget } from '../../../shared/ssh-types'
+import { endOrcadLaunchBlockStreaksOn } from '../activation/orcad-launch-blocked'
+import type { KnownRuntimeEnvironment } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
+import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 import { orcadBoundPort } from './orcad-managed-bound-port'
+import type { OrcadSlotOptions } from '../activation/orcad-recovery-slot'
 import { managedOrcadSlot } from './orcad-managed-runtime-context'
-import { wakeStoppedManagedOrcad } from './orcad-managed-wake'
 import { resolveOrcadRemoteContext } from '../install/orcad-remote-context'
-import type { OrcadHostTransport } from '../../ssh/orcad-host-transport'
+import type { OrcadHostTransport } from '../install/orcad-host-transport'
+import {
+  getManagedOrcadCrashLoopBrake,
+  wakeManagedOrcadUnlessCrashLooping
+} from './orcad-managed-crash-loop'
+import { getManagedOrcadStartListener } from './orcad-managed-start-listener'
+import { onForgetManagedOrcadAutomaticFailures } from './orcad-managed-loaded-state'
 
 export type OrcadManagedServing =
   | { state: 'serving' }
@@ -43,18 +50,6 @@ function sameTransport(a: ServingTransport, b: ServingTransport): boolean {
     a.connection === b.connection && a.generation === b.generation && a.remotePort === b.remotePort
   )
 }
-export type ManagedOrcadStartListener = {
-  starting: (target: SshTarget) => void
-  /** Unverifiable results include the reason and log tail. */
-  settled: (target: SshTarget, environmentId: string, serving: OrcadManagedServing) => void
-}
-
-let startListener: ManagedOrcadStartListener | null = null
-
-export function setManagedOrcadStartListener(listener: ManagedOrcadStartListener | null): void {
-  startListener = listener
-}
-
 export function ensureManagedOrcadServing(
   input: OrcadManagedServingInput,
   now: () => number = Date.now
@@ -76,7 +71,14 @@ export function ensureManagedOrcadServing(
   const answeredAt = input.answeredAt?.(id) ?? null
   const answerAge = answeredAt === null ? null : now() - answeredAt
   // Clock rollback must not extend the proof window.
-  if (answerAge !== null && answerAge >= 0 && answerAge < LIVE_ANSWER_PROOF_MS) {
+  if (
+    answeredAt !== null &&
+    answerAge !== null &&
+    answerAge >= 0 &&
+    answerAge < LIVE_ANSWER_PROOF_MS
+  ) {
+    getManagedOrcadCrashLoopBrake().noteServing(id, answeredAt)
+    endOrcadLaunchBlockStreaksOn(transport.connection)
     return Promise.resolve({ state: 'serving' })
   }
   const next: ServingCheck = { ...transport, check: checkAndStart(input) }
@@ -92,21 +94,30 @@ export function ensureManagedOrcadServing(
   return next.check
 }
 
-export function resetManagedOrcadServingForTests(): void {
-  checks.clear()
+/** An explicit Connect must not reuse a cached verdict from before it. */
+export function forgetManagedOrcadServingVerdict(environmentId: string): void {
+  checks.delete(environmentId)
 }
+
+onForgetManagedOrcadAutomaticFailures((_userDataPath, environmentId) =>
+  forgetManagedOrcadServingVerdict(environmentId)
+)
 
 async function checkAndStart(input: OrcadManagedServingInput): Promise<OrcadManagedServing> {
   if (await input.probe(input.environment, PROBE_TIMEOUT_MS)) {
+    getManagedOrcadCrashLoopBrake().noteServing(input.environment.id)
+    endOrcadLaunchBlockStreaksOn(input.connection)
     return { state: 'serving' }
   }
   let starting = false
+  // Braked hosts publish why they were not started.
+  const braked = getManagedOrcadCrashLoopBrake().engaged(input.environment.id)
   const serving = await wakeIfStopped(input, () => {
     starting = true
-    startListener?.starting(input.target)
+    getManagedOrcadStartListener()?.starting(input.target)
   })
-  if (starting) {
-    startListener?.settled(input.target, input.environment.id, serving)
+  if (starting || braked) {
+    getManagedOrcadStartListener()?.settled(input.target, input.environment.id, serving)
   }
   return serving
 }
@@ -118,10 +129,15 @@ async function wakeIfStopped(
   const label = input.target.label
   try {
     const context = await resolveOrcadRemoteContext(input.target, input.connection)
-    const wake = await wakeStoppedManagedOrcad(
+    const wake = await wakeManagedOrcadUnlessCrashLooping(
+      input.environment.id,
+      label,
       managedOrcadSlot(context, input.remotePort),
       onStarting
     )
+    if (wake.outcome === 'crash-loop') {
+      return { state: 'unverifiable', detail: wake.detail }
+    }
     if (wake.outcome === 'started') {
       const idle = wake.readiness.health?.previousIdleStop
       const cause = idle
@@ -134,7 +150,12 @@ async function wakeIfStopped(
     if (wake.outcome === 'serving') {
       // A live PID alone does not prove the server answers.
       if (await input.probe(input.environment, PROBE_TIMEOUT_MS)) {
+        getManagedOrcadCrashLoopBrake().noteServing(input.environment.id)
+        endOrcadLaunchBlockStreaksOn(input.connection)
         return { state: 'serving' }
+      }
+      if (await leaveSilentBunServer(managedOrcadSlot(context, input.remotePort), label)) {
+        return await wakeIfStopped(input, onStarting)
       }
       const detail = 'This host’s Orca server process is live but is not answering.'
       console.warn(`[ssh] The managed Orca server on ${label} is not answering: ${detail}`)
@@ -146,6 +167,23 @@ async function wakeIfStopped(
   } catch (error) {
     console.warn(`[ssh] Could not start the managed Orca server on ${label}:`, error)
     return { state: 'unverifiable', detail: error instanceof Error ? error.message : String(error) }
+  }
+}
+
+async function leaveSilentBunServer(slot: OrcadSlotOptions, label: string): Promise<boolean> {
+  try {
+    const { leaveFailedBunServer } = await import('./orcad-bun-departure')
+    const left = await leaveFailedBunServer(slot, {
+      reason: 'It was running but stopped answering.',
+      silent: true
+    })
+    if (left) {
+      console.warn(`[ssh] The Bun server on ${label} stopped answering; running the Node server.`)
+    }
+    return left
+  } catch (error) {
+    console.warn(`[ssh] Could not move ${label} to its Node server:`, error)
+    return false
   }
 }
 

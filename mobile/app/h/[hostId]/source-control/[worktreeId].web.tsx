@@ -1,9 +1,11 @@
 import { withWorkspaceRoute } from '../../../../src/navigation/workspace-route'
 import { useLocalSearchParams } from 'expo-router'
-import { MobileSourceControlPanel } from '../../../../src/source-control/MobileSourceControlPanel'
+import { MobileSourceControlRoutePanel } from '../../../../src/source-control/MobileSourceControlRoutePanel'
 import { firstParam } from '../../../../src/navigation/route-param-reader'
-import { parseSourceControlHubTab } from '../../../../src/source-control/mobile-source-control-hub-tab'
-import { useSessionDiffOpenHandlers } from '../../../../src/session/session-diff-open-handlers'
+import { parseSourceControlHubTab } from '../../../../src/source-control/panel/mobile-source-control-hub-tab'
+import { useRouteOpenIntent } from '../../../../src/navigation/use-route-open-intent'
+import { gitStatusOpenKey } from '../../../../src/source-control/changes/mobile-git-status-query'
+import { gitHistoryOpenKey } from '../../../../src/source-control/history/mobile-git-history'
 
 // Render screen directly: native sibling imports a shell module that throws in browsers, and manifest imports every route.
 export default withWorkspaceRoute(function MobileSourceControlScreen() {
@@ -12,22 +14,22 @@ export default withWorkspaceRoute(function MobileSourceControlScreen() {
     hostId?: string | string[]
     worktreeId?: string | string[]
     name?: string | string[]
-    origin?: string | string[]
     tab?: string | string[]
   }>()
   const hostId = firstParam(params.hostId)
   const worktreeId = firstParam(params.worktreeId)
-  const origin = firstParam(params.origin)
-  const sessionHandlers = useSessionDiffOpenHandlers(hostId, worktreeId)
+  const initialTab = parseSourceControlHubTab(firstParam(params.tab))
+  useRouteOpenIntent([
+    gitStatusOpenKey(worktreeId),
+    ...(initialTab === 'history' ? [gitHistoryOpenKey(worktreeId)] : [])
+  ])
   return (
-    <MobileSourceControlPanel
+    <MobileSourceControlRoutePanel
       hostId={hostId}
       worktreeId={worktreeId}
       name={firstParam(params.name)}
-      origin={origin}
-      initialTab={parseSourceControlHubTab(firstParam(params.tab))}
+      initialTab={initialTab}
       embedded={false}
-      {...(origin === 'session' ? sessionHandlers : undefined)}
     />
   )
 })

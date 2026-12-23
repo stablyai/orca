@@ -1,10 +1,14 @@
 import { OrcaRuntimeWithOnPtyExit } from '../lifecycle/pty-exit-lifecycle'
-import type { PtyLivenessVerdict } from '../../../../shared/pty-liveness-verdict'
-import type { DriverState } from '../../orca-runtime-core'
-import { isDrivingInputKind, type TerminalInputKind } from '../../../../shared/terminal-input-kind'
-import { isUntypedTerminalInput } from '../../../../shared/terminal-untyped-input'
-import { clampTerminalViewport } from '../../../../shared/terminal-viewport'
-import { getPtyTerminalState, getTerminalState } from '../../terminal-wait-results'
+import type { PtyLivenessVerdict } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
+import type { RuntimeTerminalDriverState } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { shouldHostPaneAnswerPtyQueries } from '../output/terminal-model-query-authority'
+import {
+  isDrivingInputKind,
+  type TerminalInputKind
+} from '../../../../shared/terminal/input/terminal-input-kind'
+import { isUntypedTerminalInput } from '../../../../shared/terminal/input/terminal-untyped-input'
+import { clampTerminalViewport } from '../../../../shared/terminal/viewport/terminal-viewport'
+import { getPtyTerminalState, getTerminalState } from '../wait/terminal-wait-results'
 
 // Orphaned verdicts are bounded; active PTYs retain theirs until new evidence resolves them.
 const MAX_TRACKED_PTY_LIVENESS_VERDICTS = 256
@@ -124,6 +128,7 @@ export abstract class OrcaRuntimeWithMarkPtyLivenessUnverifiable extends OrcaRun
       verdict,
       observedAt: this.ptyLivenessObservationSequence
     })
+    this.terminalIdentity.handleTouches.touchPty(ptyId)
     while (this.ptyLivenessVerdictByPtyId.size > MAX_TRACKED_PTY_LIVENESS_VERDICTS) {
       let oldestOrphaned: string | null = null
       for (const candidate of this.ptyLivenessVerdictByPtyId.keys()) {
@@ -139,7 +144,9 @@ export abstract class OrcaRuntimeWithMarkPtyLivenessUnverifiable extends OrcaRun
       if (!oldestOrphaned) {
         return
       }
-      this.ptyLivenessVerdictByPtyId.delete(oldestOrphaned)
+      if (this.ptyLivenessVerdictByPtyId.delete(oldestOrphaned)) {
+        this.terminalIdentity.handleTouches.touchPty(oldestOrphaned)
+      }
     }
   }
 
@@ -152,14 +159,21 @@ export abstract class OrcaRuntimeWithMarkPtyLivenessUnverifiable extends OrcaRun
     if (observedNoLaterThan !== undefined && tracked && tracked.observedAt > observedNoLaterThan) {
       return
     }
-    this.ptyLivenessVerdictByPtyId.delete(ptyId)
+    if (this.ptyLivenessVerdictByPtyId.delete(ptyId)) {
+      this.terminalIdentity.handleTouches.touchPty(ptyId)
+    }
   }
 
-  getDriver(ptyId: string): DriverState {
+  getDriver(ptyId: string): RuntimeTerminalDriverState {
     return this.terminalDrivers.get(ptyId)
   }
 
-  protected setDriver(ptyId: string, next: DriverState): void {
+  /** The host's own pane shows this PTY and answers its queries; a desktop view's replies are dropped. */
+  isHostPaneTerminalQueryOwner(ptyId: string): boolean {
+    return shouldHostPaneAnswerPtyQueries(ptyId, this.getDriver(ptyId).kind === 'mobile')
+  }
+
+  protected setDriver(ptyId: string, next: RuntimeTerminalDriverState): void {
     this.terminalDrivers.set(ptyId, next)
   }
 
@@ -190,8 +204,9 @@ export abstract class OrcaRuntimeWithMarkPtyLivenessUnverifiable extends OrcaRun
     this.remoteDesktopFloor.recordHostReclaimTarget(ptyId, cols, rows)
   }
 
-  async applyRemoteDesktopLayout(ptyId: string): Promise<boolean> {
-    return this.remoteDesktopFloor.applyLayout(ptyId)
+  // Passive callers (takeBack false) leave a held phone fit in place.
+  async applyRemoteDesktopLayout(ptyId: string, takeBack = true): Promise<boolean> {
+    return this.remoteDesktopFloor.applyLayout(ptyId, takeBack)
   }
 
   // Why: attachment only records geometry. Passive hydration/reconnect must not
@@ -255,7 +270,7 @@ export abstract class OrcaRuntimeWithMarkPtyLivenessUnverifiable extends OrcaRun
     if (this.isResizeSuppressed()) {
       return false
     }
-    this.freshSubscribeGuard.add(ptyId)
+    const releaseFreshLayout = this.freshSubscribeGuard.acquire(ptyId)
     try {
       const result = await this.enqueueLayout(ptyId, { kind: 'desktop', cols, rows })
       if (result.ok) {
@@ -263,7 +278,7 @@ export abstract class OrcaRuntimeWithMarkPtyLivenessUnverifiable extends OrcaRun
       }
       return result.ok
     } finally {
-      this.freshSubscribeGuard.delete(ptyId)
+      releaseFreshLayout()
     }
   }
 

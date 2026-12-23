@@ -1,36 +1,24 @@
-import type { MessageType, OrchestrationDb } from '../../../../orchestration/db'
-import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { WorkerMailboxCheckInput } from './check-worker-mailbox-input'
+import type { MessageRow, MessageType } from '../../../../orchestration/db/orchestration-records'
+import type { MailboxDeliveryBatch } from '../../../../orchestration/db/messages/role-mailbox-delivery'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
-import { formatMessageBanner } from '../../../../orchestration/formatter'
-import { exposeMessages } from './mailbox-message-receipt'
-import { routeAllMailboxPages } from '../schemas'
+import { formatMessageBanner } from '../../../../orchestration/mailbox/formatting/message-formatting'
+import {
+  acknowledgedOnlyReceipt,
+  deliveryReceipt,
+  exposeMessages,
+  withReplyFollowUps
+} from './mailbox-message-receipt'
+import { createDirectMailSnapshotRouter } from './mailbox-page-routing'
+import { routeSettledDispatchMail } from './route-settled-dispatch-mail'
+import { isPotentiallyLiveRemoteAttachment } from '../../../../orchestration/db/federation/remote-attachment-liveness'
 import { asDispatchFence, callerHoldsDispatchPane, dispatchFenced } from './dispatch-mailbox-fence'
 import { interruptedAcknowledgedCheck } from '../routing'
+import type { MessageWake } from '../../../../orchestration/mailbox/runtime-message-waiters'
 import { currentDispatchAssigneeRun } from './recipient-routing'
-import type { CheckParams } from '../schemas'
-import type { z } from 'zod'
+import { asRecoveredAssignee } from '../../../../orchestration/workers/reports/reminted-worker-reporter'
 
-type CheckParamsInput = z.infer<typeof CheckParams>
-type ActiveDispatch = NonNullable<ReturnType<OrchestrationDb['getActiveDispatchForIdentity']>>
-type RemoteAttachment = NonNullable<
-  ReturnType<OrchestrationDb['findActiveRemoteAttachmentForPane']>
->
-
-export async function checkWorkerMailbox(args: {
-  params: CheckParamsInput
-  runtime: OrcaRuntimeService
-  db: OrchestrationDb
-  handle: string
-  paneKey: string | undefined
-  typeFilter: MessageType[] | undefined
-  signal: AbortSignal | undefined
-  activeDispatch: ActiveDispatch | undefined
-  remoteAttachment: RemoteAttachment | undefined
-  wakeTypes?: MessageType[]
-  revalidateConsumer?: () => void
-  deferDelivery?: () => boolean
-  recordMutationReceipt?: (receipt: unknown) => void
-}) {
+export async function checkWorkerMailbox(args: WorkerMailboxCheckInput) {
   const {
     params,
     runtime,
@@ -42,6 +30,9 @@ export async function checkWorkerMailbox(args: {
     activeDispatch,
     remoteAttachment
   } = args
+  // A restart-reissued caller is pinned to its recovered process at every fence, local or federated.
+  const holdsDispatch = (current: Parameters<typeof callerHoldsDispatchPane>[0]) =>
+    callerHoldsDispatchPane(current, paneKey) && (args.recoveredLocalProcessCurrent?.() ?? true)
   const workerMailbox = activeDispatch
     ? {
         dispatchId: activeDispatch.id,
@@ -67,22 +58,13 @@ export async function checkWorkerMailbox(args: {
     activeDispatch
       ? db.getDispatchContextById(workerMailbox.dispatchId)?.consumer_generation
       : db.getRemoteDispatchAttachment(workerMailbox.dispatchId)?.consumer_generation
-  const routeDirectSnapshot = async (
-    runId: string,
-    directHandle: string,
-    routePage: (throughSequence: number) => { routedCount: number; hasMore: boolean }
-  ): Promise<void> => {
-    const throughSequence = db.getLatestUnreadDirectMessageSequenceForRun(runId, directHandle)
-    if (throughSequence !== undefined) {
-      await routeAllMailboxPages(() => routePage(throughSequence), signal)
-    }
-  }
+  const routeDirectSnapshot = createDirectMailSnapshotRouter(db, signal)
   const revalidateWorkerMailbox = async (): Promise<void> => {
     if (activeDispatch) {
       const current = db.getActiveDispatchForIdentity(handle, paneKey)
       if (current?.id === activeDispatch.id) {
-        // Re-attachment during awaits can retain the id while changing the pane.
-        if (callerHoldsDispatchPane(current, paneKey)) {
+        // Re-attachment during awaits can retain the id while changing the pane, or the process.
+        if (holdsDispatch(current)) {
           return
         }
         throw dispatchFenced()
@@ -94,7 +76,7 @@ export async function checkWorkerMailbox(args: {
         db.isRemoteAttachmentProcessCurrent({
           dispatchId: current.dispatch_id,
           paneKey,
-          processIncarnation: runtime.getTerminalProcessIncarnation(handle)
+          processIncarnation: args.processIncarnation()
         })
       ) {
         return
@@ -102,46 +84,22 @@ export async function checkWorkerMailbox(args: {
     }
     const latestDispatch = db.getDispatchContextById(workerMailbox.dispatchId)
     const owningRunId = latestDispatch?.run_id ?? activeDispatch?.run_id ?? workerMailbox.runId
+    // A federated Dispatch has no local row. While its attachment may still be live, only this caller
+    // lost it: its mail stays for its worker, never moved into this host's placeholder for the home Run.
+    const federatedStillLive =
+      !activeDispatch &&
+      isPotentiallyLiveRemoteAttachment(db.getRemoteDispatchAttachment(workerMailbox.dispatchId))
     if (
       owningRunId &&
+      !federatedStillLive &&
       (!latestDispatch ||
         (latestDispatch.status !== 'pending' && latestDispatch.status !== 'dispatched'))
     ) {
-      const throughSequence = db.getLatestUnreadMessageSequence(address)
-      if (throughSequence !== undefined) {
-        const routedTypes = new Set<MessageType>()
-        const routePage = (): { routedCount: number; hasMore: boolean } => {
-          const routed = db.routeUnreadDispatchMailboxToRunMailbox(
-            workerMailbox.dispatchId,
-            owningRunId,
-            throughSequence
-          )
-          for (const routedType of routed.types) {
-            routedTypes.add(routedType)
-          }
-          return routed
-        }
-        const notifyRoutedTypes = (): void => {
-          for (const routedType of routedTypes) {
-            runtime.notifyMessageArrived(`run:${owningRunId}`, routedType)
-          }
-          routedTypes.clear()
-        }
-        try {
-          await routeAllMailboxPages(routePage, signal)
-        } catch (error) {
-          notifyRoutedTypes()
-          if (error instanceof OrchestrationError && error.code === 'request_aborted') {
-            setImmediate(() => {
-              void routeAllMailboxPages(routePage)
-                .catch(() => undefined)
-                .finally(notifyRoutedTypes)
-            })
-          }
-          throw error
-        }
-        notifyRoutedTypes()
-      }
+      await routeSettledDispatchMail(runtime, db, {
+        dispatchId: workerMailbox.dispatchId,
+        runId: owningRunId,
+        signal
+      })
     }
     throw new OrchestrationError(
       'dispatch_inactive',
@@ -180,7 +138,8 @@ export async function checkWorkerMailbox(args: {
           mailboxHandle: address,
           consumerGeneration: workerMailbox.generation,
           consumerSource: activeDispatch ? 'dispatch' : 'attachment',
-          deliveryId: params.ack
+          deliveryId: params.ack,
+          taker: args.reconciliation.taker
         })
       : undefined
   } catch (error) {
@@ -190,20 +149,73 @@ export async function checkWorkerMailbox(args: {
     args.recordMutationReceipt?.(
       interruptedAcknowledgedCheck(deliveryRunId, acknowledged.delivery.id, 'outcome_unknown')
     )
+    if (args.acknowledgeOnly) {
+      return acknowledgedOnlyReceipt(mailboxIdentity, acknowledged.delivery.id)
+    }
   }
+  const formatted = (messages: MessageRow[]) =>
+    params.format || params.inject
+      ? {
+          formatted: messages
+            .map((message) => formatMessageBanner(message, { peerMail: db }))
+            .join('\n\n')
+        }
+      : {}
   const showAll = params.all === true || (params.unread === false && params.peek !== true)
   const readPeek = () => db.getUnreadMessages(address, typeFilter)
-  const readDelivery = (wakeTypes?: MessageType[]) => {
+  const result = (batch: MailboxDeliveryBatch | undefined) => {
+    const receipt = deliveryReceipt({
+      db,
+      mailbox: mailboxIdentity,
+      batch,
+      acknowledged: acknowledged?.delivery.id ?? args.runAcknowledged,
+      format: params.format === true || params.inject === true
+    })
+    return batch?.finalResponse ? receipt : withReplyFollowUps(runtime, db, args.reader, receipt)
+  }
+  const takeDelivery = async (wakeTypes?: MessageType[], wake?: MessageWake) => {
     if (args.deferDelivery?.()) {
       return undefined
     }
+    const revalidate = () => {
+      args.revalidateCaller?.()
+      args.revalidateConsumer?.()
+      if (readCurrentGeneration() !== workerMailbox.generation) {
+        throw dispatchFenced()
+      }
+      if (activeDispatch) {
+        const current = db.getActiveDispatchForIdentity(handle, paneKey)
+        if (current?.id !== activeDispatch.id || !holdsDispatch(current)) {
+          throw dispatchFenced()
+        }
+      } else if (
+        !paneKey ||
+        db.findActiveRemoteAttachmentForPane(paneKey)?.dispatch_id !== workerMailbox.dispatchId ||
+        !db.isRemoteAttachmentProcessCurrent({
+          dispatchId: workerMailbox.dispatchId,
+          paneKey,
+          processIncarnation: args.processIncarnation()
+        })
+      ) {
+        throw dispatchFenced()
+      }
+      if (args.deferDelivery?.()) {
+        throw dispatchFenced()
+      }
+    }
     try {
-      return db.getOrCreateMailboxDelivery({
-        runId: deliveryRunId,
-        mailboxHandle: address,
-        consumerGeneration: workerMailbox.generation,
-        consumerSource: activeDispatch ? 'dispatch' : 'attachment',
-        wakeTypes
+      return await args.reconciliation.takeRole({
+        mailbox: {
+          runId: deliveryRunId,
+          mailboxHandle: address,
+          consumerGeneration: workerMailbox.generation,
+          consumerSource: activeDispatch ? 'dispatch' : 'attachment',
+          wakeTypes
+        },
+        revalidate,
+        respond: result,
+        record: args.recordMutationReceipt,
+        wake
       })
     } catch (error) {
       throw asDispatchFence(error)
@@ -216,9 +228,7 @@ export async function checkWorkerMailbox(args: {
       messages: exposeMessages(messages),
       count: messages.length,
       acknowledged: acknowledged?.delivery.id ?? null,
-      ...(params.format || params.inject
-        ? { formatted: messages.map(formatMessageBanner).join('\n\n') }
-        : {})
+      ...formatted(messages)
     }
   }
   if (params.peek) {
@@ -229,33 +239,19 @@ export async function checkWorkerMailbox(args: {
         messages: exposeMessages(messages),
         count: messages.length,
         acknowledged: acknowledged?.delivery.id ?? null,
-        ...(params.format || params.inject
-          ? { formatted: messages.map(formatMessageBanner).join('\n\n') }
-          : {})
+        ...formatted(messages)
       }
     }
   } else {
-    const current = readDelivery(params.wait ? typeFilter : args.wakeTypes)
+    const current = await takeDelivery(params.wait ? typeFilter : args.wakeTypes)
     if (current || !params.wait) {
-      return {
-        ...mailboxIdentity,
-        deliveryId: current?.delivery.id ?? null,
-        messages: exposeMessages(current?.messages ?? []),
-        count: current?.messages.length ?? 0,
-        replayed: current?.replayed ?? false,
-        acknowledged: acknowledged?.delivery.id ?? null,
-        timedOut: false,
-        cancelled: false,
-        connectionLost: false,
-        ...(params.format || params.inject
-          ? { formatted: current?.messages.map(formatMessageBanner).join('\n\n') ?? '' }
-          : {})
-      }
+      return result(current)
     }
   }
   // Binding can happen during recovery, before run-create/run-use can cancel this wait.
   const waitResult =
-    activeDispatch && currentDispatchAssigneeRun(runtime, db, activeDispatch)
+    activeDispatch &&
+    currentDispatchAssigneeRun(runtime, db, asRecoveredAssignee(activeDispatch, args.recovered))
       ? 'cancelled'
       : await runtime.waitForMessage(address, {
           typeFilter: typeFilter as string[] | undefined,
@@ -268,10 +264,7 @@ export async function checkWorkerMailbox(args: {
   }
   if (waitResult === 'timed_out' || waitResult === 'cancelled') {
     return {
-      ...mailboxIdentity,
-      messages: [],
-      count: 0,
-      acknowledged: acknowledged?.delivery.id ?? null,
+      ...result(undefined),
       timedOut: waitResult === 'timed_out',
       cancelled: waitResult === 'cancelled',
       connectionLost: waitResult === 'cancelled' && signal?.aborted === true
@@ -284,21 +277,9 @@ export async function checkWorkerMailbox(args: {
       messages: exposeMessages(arrived),
       count: arrived.length,
       acknowledged: acknowledged?.delivery.id ?? null,
-      ...(params.format || params.inject
-        ? { formatted: arrived.map(formatMessageBanner).join('\n\n') }
-        : {})
+      ...formatted(arrived)
     }
   }
-  const arrived = readDelivery(typeFilter)
-  return {
-    ...mailboxIdentity,
-    deliveryId: arrived?.delivery.id ?? null,
-    messages: exposeMessages(arrived?.messages ?? []),
-    count: arrived?.messages.length ?? 0,
-    replayed: arrived?.replayed ?? false,
-    acknowledged: acknowledged?.delivery.id ?? null,
-    ...(params.format || params.inject
-      ? { formatted: arrived?.messages.map(formatMessageBanner).join('\n\n') ?? '' }
-      : {})
-  }
+  const batch = await takeDelivery(typeFilter, waitResult)
+  return result(batch)
 }

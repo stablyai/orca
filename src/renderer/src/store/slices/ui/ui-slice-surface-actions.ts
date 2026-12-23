@@ -1,14 +1,16 @@
 import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
 import { revokeCustomPetBlobUrl } from '../../../components/pet/pet-blob-cache'
-import { DEFAULT_PET_ID } from '../../../components/pet/pet-models'
+import { DEFAULT_PET_ID } from '../../../components/pet/pet-model-ids'
 import {
   PET_SIZE_DEFAULT,
   PET_SIZE_MAX,
   PET_SIZE_MIN,
   type CustomPet
-} from '../../../../../shared/pet-types'
+} from '../../../../../shared/pets/pet-types'
 import { clampPetSize } from './ui-slice-hydration-sanitizers'
-import { readPersistedFloatingTerminalPanelViewState } from '../../../components/floating-terminal/floating-terminal-panel-view-state'
+import { readPersistedFloatingTerminalPanelViewState } from '../../../components/floating-terminal/state/floating-terminal-panel-view-state'
+import { MAIN_WINDOW_KEY } from '../../../../../shared/window-ownership/window-claims'
+import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-client'
 
 export function createUiSurfaceActions(set: UISliceSet, _get: UISliceGet): Partial<UISlice> {
   return {
@@ -155,8 +157,10 @@ export function createUiSurfaceActions(set: UISliceSet, _get: UISliceGet): Parti
         state.sidebarBody === 'agents'
           ? state
           : {
+              pendingRevealSidebarRow: null,
               pendingRevealWorktree: {
                 worktreeId,
+                ...(options?.rowKey ? { rowKey: options.rowKey } : {}),
                 ...(options?.executionHostId ? { executionHostId: options.executionHostId } : {}),
                 behavior: options?.behavior ?? 'smooth',
                 ...(options?.highlight ? { highlight: true } : {}),
@@ -169,6 +173,7 @@ export function createUiSurfaceActions(set: UISliceSet, _get: UISliceGet): Parti
         state.sidebarBody === 'agents'
           ? state
           : {
+              pendingRevealWorktree: null,
               pendingRevealSidebarRow: {
                 rowKey,
                 behavior: options?.behavior ?? 'smooth',
@@ -176,8 +181,18 @@ export function createUiSurfaceActions(set: UISliceSet, _get: UISliceGet): Parti
               }
             }
       ),
-    clearPendingRevealWorktreeId: () => set({ pendingRevealWorktree: null }),
-    clearPendingRevealSidebarRow: () => set({ pendingRevealSidebarRow: null }),
+    clearPendingRevealWorktreeId: (expected) =>
+      set((state) =>
+        expected !== undefined && state.pendingRevealWorktree !== expected
+          ? state
+          : { pendingRevealWorktree: null }
+      ),
+    clearPendingRevealSidebarRow: (expected) =>
+      set((state) =>
+        expected !== undefined && state.pendingRevealSidebarRow !== expected
+          ? state
+          : { pendingRevealSidebarRow: null }
+      ),
     scrollToDiffCommentId: null,
     setScrollToDiffCommentId: (id) => set({ scrollToDiffCommentId: id }),
     floatingWorkspacePath: null,
@@ -187,11 +202,18 @@ export function createUiSurfaceActions(set: UISliceSet, _get: UISliceGet): Parti
           ? state
           : { floatingWorkspacePath: path || null }
       ),
-    // Restore floating panel size/open state to avoid reopen/remaximize reflow of live TUI buffers (floating-terminal-panel-view-state).
-    floatingWorkspacePanelOpen: readPersistedFloatingTerminalPanelViewState()?.open === true,
+    // Restore floating panel size/open state only in the main window so secondary windows never boot with a duplicate overlay (W11).
+    floatingWorkspacePanelOpen:
+      currentWindowKey() === MAIN_WINDOW_KEY &&
+      readPersistedFloatingTerminalPanelViewState()?.open === true,
     setFloatingWorkspacePanelOpen: (open) =>
       set((state) =>
         state.floatingWorkspacePanelOpen === open ? state : { floatingWorkspacePanelOpen: open }
-      )
+      ),
+    floatingWorkspaceEnabledForWindow: false,
+    openFloatingWorkspaceForWindow: () =>
+      set({ floatingWorkspaceEnabledForWindow: true, floatingWorkspacePanelOpen: true }),
+    hideFloatingWorkspaceForWindow: () =>
+      set({ floatingWorkspaceEnabledForWindow: false, floatingWorkspacePanelOpen: false })
   }
 }

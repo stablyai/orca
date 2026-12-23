@@ -1,3 +1,4 @@
+import { textGenerationErrorText } from '@/lib/text-generation/text-generation-error-copy'
 import React, { useMemo } from 'react'
 import { TriangleAlert } from 'lucide-react'
 import {
@@ -10,26 +11,26 @@ import {
 import {
   resolveSourceControlAiForOperation,
   type ResolvedSourceControlAiGenerationParams
-} from '../../../../../../shared/source-control-ai'
-import type { SourceControlTextActionId } from '../../../../../../shared/source-control-ai-actions'
-import type { GlobalSettings } from '../../../../../../shared/global-settings-types'
-import type { Repo } from '../../../../../../shared/repo-types'
-import type { SourceControlAiWriteTarget } from '../../../../../../shared/source-control-ai-recipe-save'
-import { buildBranchNamePrompt } from '../../../../../../shared/branch-name-from-work'
-import { buildCommitMessagePrompt } from '../../../../../../shared/commit-message-generation'
-import { buildPullRequestFieldsPrompt } from '../../../../../../shared/pull-request-generation'
+} from '../../../../../../shared/source-control/ai/source-control-ai-operation-resolution'
+import type { SourceControlTextActionId } from '../../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
+import type { SourceControlRenderSettings } from '../listing/use-worktree-context'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { SourceControlAiWriteTarget } from '../../../../../../shared/source-control/ai/settings/source-control-ai-recipe-save'
+import { sourceControlTextGenerationDefaultsMatchTarget } from './text-generation-defaults'
 import {
   SourceControlTextGenerationDialogForm,
   type SourceControlTextGenerationSaveTarget
 } from './text-generation-dialog-form'
 import { translate } from '@/i18n/i18n'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 
-export { buildCommitMessageGenerationParams } from './text-generation-params'
+import './text-generation-params'
 
 type SourceControlTextGenerationBaseDialogProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
-  settings: GlobalSettings | null
+  settings: SourceControlRenderSettings | null
   repo?: Pick<Repo, 'id' | 'sourceControlAi'> | null
   discoveryHostKey: string
   /** Omitted by workspace-less callers (Settings dry-run); `null` means "linked to nothing". */
@@ -48,37 +49,42 @@ type SourceControlTextGenerationDialogProps = SourceControlTextGenerationBaseDia
   generateLabel: string
 }
 
-function buildBasePromptPreview(actionId: SourceControlTextActionId): string {
+function savedRecipeMessage(
+  actionId: SourceControlTextActionId,
+  scope: 'repo' | 'global',
+  t: Translate = translate
+): string {
   switch (actionId) {
     case 'commitMessage':
-      return buildCommitMessagePrompt(
-        {
-          branch: 'feature/example',
-          stagedSummary: 'M src/example.ts',
-          stagedPatch: 'diff --git a/src/example.ts b/src/example.ts\n+addSourceControlAiPreview()'
-        },
-        ''
-      )
+      return scope === 'repo'
+        ? t(
+            'sourceControl.textGeneration.savedCommitRecipeRepo',
+            'Saved commit-message recipe for this repository.'
+          )
+        : t(
+            'sourceControl.textGeneration.savedCommitRecipeGlobal',
+            'Saved commit-message recipe as a global default.'
+          )
     case 'pullRequest':
-      return buildPullRequestFieldsPrompt(
-        {
-          branch: 'feature/example',
-          base: 'main',
-          branchChangedByPreparation: false,
-          currentTitle: 'Draft title',
-          currentBody: 'Draft description',
-          currentDraft: false,
-          commitSummary: 'a1b2c3d Add Source Control AI prompt previews',
-          changeSummary: 'src/example.ts | 12 ++++++++++--',
-          patch: 'diff --git a/src/example.ts b/src/example.ts\n+addSourceControlAiPreview()'
-        },
-        ''
-      )
+      return scope === 'repo'
+        ? t(
+            'sourceControl.textGeneration.savedReviewRecipeRepo',
+            'Saved hosted-review recipe for this repository.'
+          )
+        : t(
+            'sourceControl.textGeneration.savedReviewRecipeGlobal',
+            'Saved hosted-review recipe as a global default.'
+          )
     case 'branchName':
-      return buildBranchNamePrompt({
-        firstPrompt: 'Add source-control AI prompt previews',
-        assistantMessage: 'I will update the generation dialog variable chip preview.'
-      })
+      return scope === 'repo'
+        ? t(
+            'sourceControl.textGeneration.savedBranchRecipeRepo',
+            'Saved branch-name recipe for this repository.'
+          )
+        : t(
+            'sourceControl.textGeneration.savedBranchRecipeGlobal',
+            'Saved branch-name recipe as a global default.'
+          )
   }
 }
 
@@ -96,6 +102,8 @@ export function SourceControlTextGenerationDialog({
   onGenerate,
   onSaveDefaults
 }: SourceControlTextGenerationDialogProps): React.JSX.Element {
+  const t = useTranslate()
+  const languageRevision = useUiLanguageRevision()
   const resolved = useMemo(
     () =>
       settings
@@ -107,58 +115,87 @@ export function SourceControlTextGenerationDialog({
           })
         : {
             ok: false as const,
-            error: translate(
+            error: t(
               'auto.components.right.sidebar.SourceControlTextGenerationDialog.d054d5e0a0',
               'Settings are not loaded.'
             )
           },
-    [actionId, discoveryHostKey, repo, settings]
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- translate() reads the UI language implicitly.
+    [actionId, discoveryHostKey, repo, settings, languageRevision, t]
   )
   const baseParams = resolved.ok ? resolved.value.params : null
-  const recipeLabel =
-    actionId === 'commitMessage'
-      ? 'commit-message recipe'
-      : actionId === 'pullRequest'
-        ? 'hosted-review recipe'
-        : 'branch-name recipe'
   const saveTargets: SourceControlTextGenerationSaveTarget[] = repo?.id
     ? [
         {
           target: { type: 'repo', repoId: repo.id },
-          label: translate(
+          label: t(
             'auto.components.right.sidebar.SourceControlTextGenerationDialog.5959da1e4d',
             'Save for this repository only'
           ),
-          successMessage: `Saved ${recipeLabel} for this repository.`
+          successMessage: savedRecipeMessage(actionId, 'repo', t)
         },
         {
           target: { type: 'global' },
-          label: translate(
+          label: t(
             'auto.components.right.sidebar.SourceControlTextGenerationDialog.7f1ec309a4',
             'Save as default for all repositories'
           ),
-          successMessage: `Saved ${recipeLabel} as a global default.`
+          successMessage: savedRecipeMessage(actionId, 'global', t)
         }
       ]
     : [
         {
           target: { type: 'global' },
-          label: translate(
+          label: t(
             'auto.components.right.sidebar.SourceControlTextGenerationDialog.c5b7fa7cb6',
             'Save as global default'
           ),
-          successMessage: `Saved ${recipeLabel} as a global default.`
+          successMessage: savedRecipeMessage(actionId, 'global', t)
         }
       ]
-  const formKey = open
-    ? JSON.stringify([
-        actionId,
-        baseParams?.agentId ?? '',
-        baseParams?.commandInputTemplate ?? '',
-        baseParams?.agentArgs ?? '',
-        baseParams?.customAgentCommand ?? ''
-      ])
-    : 'closed'
+  const recipeVersion = (params: ResolvedSourceControlAiGenerationParams | null): string =>
+    JSON.stringify([
+      actionId,
+      discoveryHostKey,
+      repo?.id,
+      params?.agentId,
+      params?.commandInputTemplate?.trim(),
+      params?.agentArgs?.trim() ?? '',
+      params?.customAgentCommand ?? ''
+    ])
+  const version = open ? recipeVersion(baseParams) : 'closed'
+  const [form, setForm] = React.useState({ version, key: 0 })
+  const [submitted, setSubmitted] = React.useState<{
+    version: string
+    target: SourceControlAiWriteTarget
+    params: ResolvedSourceControlAiGenerationParams
+  } | null>(null)
+  // Only our own save should preserve the draft and confirmation across a recipe refresh.
+  if (form.version !== version) {
+    const ownSave = submitted?.version === version
+    setForm({ version, key: ownSave ? form.key : form.key + 1 })
+    setSubmitted(null)
+  } else if (
+    submitted &&
+    sourceControlTextGenerationDefaultsMatchTarget({ ...submitted, actionId, settings, repo })
+  ) {
+    // A repository override can mask a successful global save.
+    setSubmitted(null)
+  }
+
+  const saveDefaults: SourceControlTextGenerationBaseDialogProps['onSaveDefaults'] = async (
+    target,
+    params
+  ) => {
+    const saving = { target, params, version: recipeVersion(params) }
+    setSubmitted(saving)
+    try {
+      await onSaveDefaults(target, params)
+    } catch (error) {
+      setSubmitted((current) => (current === saving ? null : current))
+      throw error
+    }
+  }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -171,23 +208,22 @@ export function SourceControlTextGenerationDialog({
         {!resolved.ok ? (
           <p className="flex items-start gap-1.5 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">
             <TriangleAlert className="mt-px size-3.5 shrink-0" />
-            {resolved.error}
+            {textGenerationErrorText(resolved)}
           </p>
         ) : null}
 
         <SourceControlTextGenerationDialogForm
-          key={formKey}
+          key={form.key}
           actionId={actionId}
           generateLabel={generateLabel}
           settings={settings}
           repo={repo ?? null}
           baseParams={baseParams}
-          basePromptPreview={buildBasePromptPreview(actionId)}
           linkedIssue={linkedIssue}
           saveTargets={saveTargets}
           onGenerate={onGenerate}
           onOpenChange={onOpenChange}
-          onSaveDefaults={onSaveDefaults}
+          onSaveDefaults={saveDefaults}
         />
       </DialogContent>
     </Dialog>
