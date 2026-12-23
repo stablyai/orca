@@ -2,8 +2,7 @@ import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rp
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { assertRuntimeStatusCompatible } from './runtime-protocol-compat'
 import { callRuntimeEnvironmentWithRevision } from '../calls/runtime-rpc-environment-call'
-import { UNREACHED_RUNTIME_HOST_CODES } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import { RuntimeRpcCallError, unwrapRuntimeRpcResult } from '../calls/runtime-rpc-result'
+import { unwrapRuntimeRpcResult } from '../calls/runtime-rpc-result'
 import {
   compatibilityEntry,
   getCachedRuntimeCompatibilityCheck,
@@ -44,30 +43,15 @@ export async function ensureRuntimeEnvironmentCompatible(
   const background = options.background === true
   const freshDirectStatus = options.freshDirectStatus === true && !background
   const cached = getCachedRuntimeCompatibilityCheck(environmentId, options)
-  if (cached) {
+  // Join an automatic probe in main so its retry shares the same deadline as the send.
+  if (cached && (!freshDirectStatus || cached.freshDirectStatus || cached.provenCompatible)) {
     try {
       await waitForPromiseWithSignal(cached.check, options.admissionSignal)
       return cached.status
     } catch (error) {
       // A probe that met the idle stop proves nothing about compatibility; a wake probes afresh.
       // So does an automatic probe's refusal for a person's call: it was never allowed to wake.
-      if (
-        freshDirectStatus &&
-        !cached.freshDirectStatus &&
-        !options.admissionSignal?.aborted &&
-        error instanceof RuntimeRpcCallError &&
-        UNREACHED_RUNTIME_HOST_CODES.has(error.code)
-      ) {
-        // A simultaneous poll can return a stale refusal. Join a send that already rechecked it.
-        const newer = runtimeCompatibilityChecks.get(environmentId)
-        if (newer && newer !== cached && (newer.provenCompatible || newer.freshDirectStatus)) {
-          await waitForPromiseWithSignal(newer.check, options.admissionSignal)
-          return newer.status
-        }
-      } else if (
-        !(options.wake && isIdleStopRefusal(error)) &&
-        !(cached.background && !background)
-      ) {
+      if (!(options.wake && isIdleStopRefusal(error)) && !(cached.background && !background)) {
         throw error
       }
     }

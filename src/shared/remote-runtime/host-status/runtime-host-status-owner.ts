@@ -224,10 +224,10 @@ export class RuntimeHostStatusOwner {
     if (this.snapshot.verification !== 'verified' && (!kind || kind === 'send')) {
       this.update({ verification: 'checking' })
     }
-    void this.verify(controller)
+    void this.verify(controller, kind === 'send')
   }
 
-  private async verify(controller: AbortController): Promise<void> {
+  private async verify(controller: AbortController, sending: boolean): Promise<void> {
     let response: RuntimeHostStatusResponse
     try {
       response = await this.options.request(controller.signal)
@@ -251,10 +251,10 @@ export class RuntimeHostStatusOwner {
       this.startRequest('recheck')
       return
     }
-    this.complete(response)
+    this.complete(response, sending)
   }
 
-  private complete(response: RuntimeHostStatusResponse): void {
+  private complete(response: RuntimeHostStatusResponse, sending = false): void {
     this.response = response
     if (response.ok) {
       this.failures = 0
@@ -268,20 +268,18 @@ export class RuntimeHostStatusOwner {
         verification: blockedReason ? 'blocked' : 'unavailable',
         ...(blockedReason ? { blockedReason, status: null } : {})
       })
-      this.scheduleRetry()
+      if (!this.disposed && this.snapshot.verification !== 'blocked') {
+        // A quick failed send during backoff should not postpone the next automatic check.
+        const now = Date.now()
+        if (!sending || now >= this.nextProbeAt) {
+          this.nextProbeAt =
+            now + RETRY_DELAYS_MS[Math.min(this.failures++, RETRY_DELAYS_MS.length - 1)]
+        }
+        this.clearRetry()
+        this.armRetry()
+      }
     }
     this.settleWaiters()
-  }
-
-  private scheduleRetry(): void {
-    if (this.disposed || this.snapshot.verification === 'blocked') {
-      return
-    }
-    // Why: passive failures count too, so callers polling faster than the owner's retry still back off.
-    this.nextProbeAt =
-      Date.now() + RETRY_DELAYS_MS[Math.min(this.failures++, RETRY_DELAYS_MS.length - 1)]
-    this.clearRetry()
-    this.armRetry()
   }
 
   private armRetry(): void {

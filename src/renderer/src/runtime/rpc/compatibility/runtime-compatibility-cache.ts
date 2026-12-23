@@ -15,6 +15,7 @@ export function readCachedRuntimeEnvironmentCapability(
 const RUNTIME_COMPATIBILITY_CACHE_MAX = 32
 
 const RECENT_RUNTIME_COMPATIBILITY_FAILURE_TTL_MS = 60_000
+const QUEUED_SEND_FAILURE_TTL_MS = 3_000
 
 // Why: capability verdicts must eventually follow a saved environment's version changes.
 export const RUNTIME_CAPABILITY_STATUS_TTL_MS = 60_000
@@ -88,7 +89,8 @@ export function getCachedRuntimeCompatibilityCheck(
     if (
       !cached.freshDirectStatus ||
       options.sendQueuedAt === undefined ||
-      options.sendQueuedAt >= cached.failedAt
+      options.sendQueuedAt >= cached.failedAt ||
+      Date.now() - cached.failedAt >= QUEUED_SEND_FAILURE_TTL_MS
     ) {
       return null
     }
