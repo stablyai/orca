@@ -9,7 +9,7 @@ import type * as Adapter from '../../../native-chat/agent-session-wire/providers
 import * as acqLifecycle from './codex-structured-acquisition-lifecycle'
 import { CodexSubagentExecutions } from '../background-work/codex-subagent-executions'
 import { createCodexDispatchEchoes } from '../turns/codex-structured-dispatch-echo'
-import { createCodexSessionJournalTranslator } from '../session-lifecycle/codex-structured-session-journal'
+import * as sessionJournal from '../session-lifecycle/codex-structured-session-journal'
 import * as connOpener from './codex-structured-connection-opener'
 import { codexSpawnedProcessIdentity } from './codex-structured-owner-identity'
 import * as sessionClose from '../session-lifecycle/codex-structured-session-close'
@@ -72,9 +72,10 @@ export async function acquireCodexStructuredSession(input: {
   acquisitions.endings.admit(sessionId, acquisitionGeneration)
   // Codex ending on its own before acquire returns; acquire fails with it, not a generic error.
   let exitedOnItsOwn: Error | undefined
-  const translator = createCodexSessionJournalTranslator({
+  const translator = sessionJournal.createCodexSessionJournalTranslator({
     sink: acquireInput.events,
     account: () => account,
+    model: () => sessionJournal.codexSessionModel(sessions, sessionId, acquisition.connection),
     localClock:
       acquireInput.launch?.location.executionHostId === 'local' &&
       acquireInput.launch.location.wslDistro === null,

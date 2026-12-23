@@ -1,5 +1,8 @@
 import { createHash } from 'node:crypto'
-import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+import {
+  agentSessionFailureFact,
+  providerDiagnostic
+} from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
 import {
   readCodexErrorInfo,
@@ -20,6 +23,7 @@ import {
 } from './codex-structured-journal-contracts'
 import { MAX_CODEX_GENERIC_TURN_BUCKETS } from './codex-structured-journal-limits'
 import type { CodexFrameRow } from './codex-frame-row-write'
+import { codexRejectedModel } from './codex-rejected-model'
 
 type ErrorInfo = { error: string; status?: number }
 type TerminalSignature = { code?: string; message?: string; status?: number }
@@ -67,6 +71,7 @@ export class CodexTurnFailures {
   constructor(
     private readonly deps: {
       account?: () => AgentSessionAccountKind | undefined
+      model?: (threadId: string) => string | undefined
       localClock?: boolean
       activeTurn: (threadId: string) => string | null
       /** When the frame being handled was received. */
@@ -200,8 +205,11 @@ export class CodexTurnFailures {
       return existing.kind === 'notSignedIn' ? { ...existing, detail: undefined } : existing
     }
     switch (info?.error ?? 'other') {
-      case 'modelNotFound':
-        return agentSessionFailureFact('modelUnavailable')
+      case 'modelNotFound': {
+        const model = codexRejectedModel(payload, this.deps.model?.(threadId))
+        const detail = model ? providerDiagnostic(model, 'log') : undefined
+        return agentSessionFailureFact('modelUnavailable', detail ? { detail } : undefined)
+      }
       case 'serverOverloaded':
       case 'flexUnavailable':
       case 'policyCapacityUnavailable':
