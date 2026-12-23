@@ -207,6 +207,7 @@ export async function runTrackedWslMove(
       reset_reason: 'other',
       duration_bucket: durationBucket(Math.max(0, deps.now().getTime() - startedAt)),
       bytes_bucket: bytesBucket(observed.bytesTotal),
+      ...unprovenChatsProps(unprovenChats.size),
       initiator
     })
     throw error
