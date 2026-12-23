@@ -40,6 +40,27 @@
     "refreshingDetails": "正在刷新检查详情…"
   },
   "settings": {
+    "sidebarSections": {
+      "title": "侧边栏分区",
+      "hide": "隐藏此分区",
+      "customize": "自定义侧边栏",
+      "open": "侧边栏设置",
+      "intro": {
+        "title": "打造你的侧边栏",
+        "body": "只显示你用得到的分区：项目、Bots 或新的“对话”视图",
+        "notNow": "暂不",
+        "preview": "试一试",
+        "previewTitle": "选择分区",
+        "previewBody": "切换时侧边栏会随之更新。返回即可撤销更改",
+        "failed": "无法保存侧边栏设置。请重试",
+        "laterTitle": "侧边栏保持原样",
+        "laterDescription": "你可以随时在“设置 › 外观”中显示或隐藏分区",
+        "keptTitle": "已保存侧边栏分区",
+        "keptDescription": "你可以随时在“设置 › 外观”中更改"
+      },
+      "description": "至少保留一个分区可见",
+      "botsUnavailable": "Bots 已关闭"
+    },
     "pages": {
       "groups": {
         "agents": "智能体",
@@ -1989,6 +2010,9 @@
         "remoteHostUnsupported": "请更新此主机上的 Orca 或设置 <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> 以配置 Gitea 服务器 URL。",
         "loadFailed": "无法加载此主机保存的 Gitea 服务器 URL。",
         "retryLoad": "重试"
+      },
+      "azureDevOps": {
+        "selfHostedBaseUrlHint": "如使用自托管的 Azure DevOps Server，还需设置 ORCA_AZURE_DEVOPS_API_BASE_URL"
       }
     },
     "keepAwake": {
@@ -3548,6 +3572,11 @@
           "copilotNoWslSignIn": "在 WSL（{{distro}}）中未找到 GitHub Copilot CLI 登录信息——请在其中运行 `copilot login`。",
           "copilotUnexpectedUsageResponse": "GitHub Copilot 用量 API 返回了意外响应。",
           "copilotCreditsNotReadYet": "已找到 Copilot CLI 登录信息，但暂时无法读取 AI 额度。请运行任意 Copilot CLI 命令，或使用 `gh auth login` 登录同一账户。",
+          "copilotCachedGhSignedOut": "正在显示 Copilot CLI 缓存的用量。使用 `gh auth login` 登录以刷新",
+          "copilotCachedGhMissing": "正在显示 Copilot CLI 缓存的用量。安装 GitHub CLI 并登录以刷新",
+          "copilotCachedGhMismatch": "正在显示 @{{copilotLogin}} 的 Copilot CLI 缓存用量。GitHub CLI 当前登录的是 @{{ghLogin}}",
+          "copilotCachedRefreshFailed": "GitHub CLI 无法刷新 Copilot CLI 缓存的用量",
+          "copilotCachedWslGhSetup": "正在显示来自 WSL（{{distro}}）的 Copilot CLI 缓存用量。在 Windows 的 GitHub CLI 中以 @{{login}} 登录以刷新",
           "grokRefreshCancelled": "已取消刷新 Grok 用量。",
           "grokCapabilityCheckFailed": "Grok CLI 功能检查失败",
           "grokUsageTimedOut": "Grok 用量请求超时",
@@ -5485,6 +5514,9 @@
       "worktree": {
         "creation": {
           "WorktreeCreationPanel": {
+            "openInTerminal": "正在终端中打开 {{agent}}",
+            "queueInChat": "等待期间可以先排队发送消息",
+            "switchToChat": "切换到聊天",
             "dabd226118": "关闭",
             "34dd5ee38b": "重试",
             "ed2a664f8b": "无法创建工作树",
@@ -6701,6 +6733,11 @@
             "87b5bda4d3_other": "可用积分 {{value0}}",
             "rateLimitResetsAvailable_one": "可重置 {{count}} 次",
             "remoteOwnerManagedByDesktop": "{{server}} 的账户由其主机桌面端管理。",
+            "copilot": {
+              "cached": {
+                "label": "缓存用量"
+              }
+            },
             "mistralVibe": {
               "refresh": {
                 "label": "运行 Vibe 以刷新",
@@ -9421,6 +9458,7 @@
           "a122332371": "wrk_…(留空自动查找)",
           "dbdb0b0bd8": "工作区 ID 覆盖",
           "d70a5287a4": "如果自动查找失败，可选的工作区 ID 覆盖",
+          "d5267cce63": "）。仅有旧的 auth cookie 不够。OpenCode Go 认证基于网页，在 Windows 和 WSL 终端之间共享",
           "67e3c33670": "OpenCode Go 会话 cookie",
           "ea631977b5": "配置 OpenCode Go 提供商设置",
           "4ac10b4d08": "OpenCode Go",
@@ -9515,6 +9553,7 @@
           "endpointOverseas": "海外 (platform.minimax.io)",
           "endpointChina": "中国 (platform.minimax.cn / minimaxi.com)",
           "62ab430f94": "请从浏览器开发者工具 → 网络 → 任意 opencode.ai 请求中粘贴完整的 Cookie 请求头，其中应包含 __Host-console_session（例如",
+          "37b4b4a3f7": "__Host-console_session=…",
           "0335bd31d5": "请粘贴完整的 opencode.ai Cookie 请求头（包括 __Host-console_session），以获取速率限制信息",
           "codexLoginLinkPending": "请在要用于登录 Codex 的浏览器或配置文件中打开此链接。",
           "codexLoginLinkCopy": "复制链接",
@@ -11813,7 +11852,9 @@
             },
             "deepseek": "deepseek",
             "mistralVibeUsage": "Mistral Vibe 用量",
-            "mistralVibeUsageDescription": "在状态栏中显示 Mistral Vibe 的每月预算。"
+            "mistralVibeUsageDescription": "在状态栏中显示 Mistral Vibe 的每月预算。",
+            "mistral": "mistral",
+            "vibe": "vibe"
           }
         },
         "auto": {
@@ -21116,7 +21157,6 @@
           "clearSearch": "清除搜索",
           "notInstalled": "未安装"
         },
-        "PluginListGroup": {},
         "PluginListRow": {
           "official": "官方"
         }
@@ -22729,6 +22769,8 @@
         "permissionDenied": "{{agent}} 拒绝了权限。查看详情",
         "safetyReviewApproved": "{{agent}} 已批准此操作。查看详情",
         "safetyReview": "{{agent}} 报告了安全审查警告。查看详情",
+        "configurationWarning": "{{agent}} 配置警告。查看详情",
+        "deprecationNotice": "{{agent}} 弃用通知。查看详情",
         "autoReviewDenied": "{{agent}} 的自动审查已拒绝：{{action}}",
         "autoReviewNoReason": "未给出原因",
         "autoReviewApprove": "批准一次",
@@ -22748,6 +22790,7 @@
         "forkedFromUnknown": "分支来源：另一个聊天",
         "modelFallback": "Claude 已切换模型：{{from}} → {{to}}",
         "antigravityOutdated": "你的 Antigravity CLI 版本低于 1.5.15。当此对话进入空闲状态时，后台子智能体可能会被停止；已完成的后台命令可能要在你发送下一条消息后才会显示。请运行“agy update”，然后开始新的对话。",
+        "dshSandboxKept": "此聊天保存时已开启 DeepSeek Harness 沙盒，因此命令和文件更改会在沙盒中开始。在完全访问模式下，Orca 会自动批准在沙盒外运行的请求。如需不使用沙盒，请新建聊天",
         "antigravityUpdated": "Antigravity CLI 已更新。开始新对话即可使用新版本。",
         "orcaStopReboot": "{{machine}} 在此回复进行期间重新启动了。",
         "orcaStopRebootUnnamed": "远程服务器在此回复进行期间重新启动了。",
@@ -22980,6 +23023,22 @@
         "last-check": "上次目标检查",
         "set": "目标已设定",
         "checks_one": "{{count}} 项检查"
+      },
+      "piGoal": {
+        "label": "目标",
+        "statusLabel": "状态",
+        "objectiveLabel": "目标",
+        "usageLabel": "用量",
+        "tokenUsage": "{{used}} / {{budget}} Token",
+        "status": {
+          "active": "进行中",
+          "continuation": "继续中",
+          "paused": "已暂停",
+          "resumed": "已恢复",
+          "cleared": "已清除",
+          "budgetLimited": "已达预算上限",
+          "complete": "已达成"
+        }
       },
       "fileLinks": {
         "notFound": "未找到文件：{{value0}}",
@@ -24603,7 +24662,13 @@
       },
       "paste": {
         "clipboardUnpastable": "无法粘贴复制的文件。请把它拖进终端试试"
-      }
+      },
+      "draftRestored": "未发送的草稿已在聊天中恢复",
+      "draftChanged": "窗格或草稿已更改。请重新打开菜单后重试",
+      "restoreDraft": "恢复上一个聊天草稿",
+      "draftCopied": "已复制草稿文本及所有文件引用",
+      "draftCopyFailed": "无法复制草稿",
+      "copyPreviousDraft": "复制上一个聊天草稿"
     },
     "onboarding": {
       "flow": {
@@ -26796,6 +26861,7 @@
       "fullPageView": "此页面在侧边栏中没有对应的行",
       "archived": "已归档的工作区不会列在侧边栏中",
       "botsOff": "侧边栏未显示 Bots，因此列表中没有此 bot",
+      "projectsHidden": "显示“项目”以定位此工作区",
       "botHidden": "此 bot 已暂停，并被 Bot 选项隐藏",
       "renameBotPage": "bot 或群组的页面不是工作树。要重命名，请使用其行菜单中的“重命名”",
       "renameUnlisted": "此工作区当前未列在侧边栏中，因此无法在那里重命名"
@@ -27433,7 +27499,9 @@
         "stackRegistrationFailed": "PR 已创建，但 GitHub 无法将其添加到堆栈。请重试以完成堆栈注册"
       },
       "baseHeadTitleRequired": "必须提供基础分支、源分支和标题",
-      "baseAndTitleRequired": "必须提供基础分支和标题。"
+      "baseAndTitleRequired": "必须提供基础分支和标题。",
+      "authRequiredAzureDevOps": "Azure DevOps 未通过身份验证。下一步：在此环境中设置 ORCA_AZURE_DEVOPS_TOKEN（自托管服务器还需设置 ORCA_AZURE_DEVOPS_API_BASE_URL）",
+      "signInHintAzureDevOps": "设置 ORCA_AZURE_DEVOPS_TOKEN（自托管服务器还需设置 ORCA_AZURE_DEVOPS_API_BASE_URL）"
     },
     "model": {
       "auto": "自动",
@@ -28328,6 +28396,7 @@
       "googleCode": "输入 Google 提供的代码"
     },
     "mistralVibe": {
+      "title": "Mistral Vibe",
       "description": "使用与 vibe CLI 相同的登录信息显示你的 Vibe Code 每月预算。",
       "docs": "Vibe CLI 文档",
       "loading": "正在加载…",
@@ -28424,7 +28493,11 @@
       "turnOffAndStop": "关闭共享并停止服务器"
     },
     "paneMove": {
-      "failed": "无法将窗格移动到新选项卡"
+      "failed": "无法将窗格移动到新选项卡",
+      "pending": "正在移动窗格…输入已暂停",
+      "toTabFailed": "无法将窗格移到此标签页",
+      "unconfirmed": "Orca 无法确认窗格是否已移动。请先检查标签页再重试",
+      "draftsUnavailable": "Orca 加载完已保存的聊天草稿后，才能移动此窗格"
     },
     "paneTopBanner": {
       "openNewTerminal": "打开新终端",
@@ -33794,6 +33867,10 @@
         "generating": "正在生成…",
         "cancel": "取消",
         "cancelRunning": "取消生成",
+        "tryAgain": "重试",
+        "discard": "放弃",
+        "unsaved": "新头像尚未保存：{{description}}",
+        "readyFor": "已为 {{name}} 生成新头像",
         "signedOut": "{{agent}} 未登录。请先登录，然后重试",
         "signIn": "登录",
         "signInAgent": "登录 {{agent}}",
@@ -33807,7 +33884,8 @@
         "closeAnytime": "可随时关闭",
         "failedFor": "无法为 {{name}} 生成头像",
         "setupAgents": "请设置 Codex、Grok 或 Antigravity 以生成图片。",
-        "signInForPicture": "登录以生成头像"
+        "signInForPicture": "登录以生成头像",
+        "checking": "正在检查…"
       }
     },
     "section": {
