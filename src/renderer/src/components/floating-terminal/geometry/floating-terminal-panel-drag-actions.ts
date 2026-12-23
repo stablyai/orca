@@ -52,7 +52,7 @@ export function createFloatingTerminalPanelDragActions({
     }
     const dx = event.clientX - drag.startX
     const dy = event.clientY - drag.startY
-    if (dx === 0 && dy === 0) {
+    if (!drag.moved && dx === 0 && dy === 0) {
       return
     }
     drag.moved = true
