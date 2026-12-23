@@ -2,8 +2,6 @@ import type Database from '../../../sqlite/sync-database'
 import { JOURNAL_PRODUCER_ORDINAL_INDEX } from './journal-producer-ordinal-index'
 import {
   JOURNAL_ITEMS_PREDICTION_DENIED_STATUS_INDEX,
-  JOURNAL_ITEMS_TURN_WORK_POSITION_INDEX,
-  JOURNAL_ITEMS_USAGE_LIMIT_STATUS_INDEX,
   JOURNAL_QUEUE_CONSUMED_AS_INDEX,
   JOURNAL_SUBMISSION_ACCEPTED_FENCE_INDEX,
   JOURNAL_SUBMISSION_QUEUED_CARD_SETTLED_INDEX,
@@ -34,9 +32,7 @@ const JOURNAL_DEFERRED_INDEX_SPECS = [
   {
     name: 'journal_items_prediction_denied_status',
     sql: JOURNAL_ITEMS_PREDICTION_DENIED_STATUS_INDEX
-  },
-  { name: 'journal_items_usage_limit_status', sql: JOURNAL_ITEMS_USAGE_LIMIT_STATUS_INDEX },
-  { name: 'journal_items_turn_work_position', sql: JOURNAL_ITEMS_TURN_WORK_POSITION_INDEX }
+  }
 ] as const
 
 const FIRST_TRY_MS = 30_000

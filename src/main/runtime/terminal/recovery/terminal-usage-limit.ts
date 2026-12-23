@@ -1,37 +1,33 @@
-import { isFreshTerminalLimit, noteFreshOffHostLimit } from './terminal-usage-limit-cooldown'
-import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
-import { automaticSwitchCutIdentity } from '../../../providers/accounts/automatic-account-switch'
+import { paneIdentityKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import { cutCooldownResetAt } from '../../../../shared/settings/host-owned-settings'
 import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
 import type {
-  AutomaticAccountSwitchResult,
   AutomaticSwitchAdapter,
-  AutomaticSwitchProvider,
   AutomaticSwitchTerminalLimit
 } from '../../../providers/accounts/automatic-switch-adapter'
-import { trackTerminalSwitchContinued } from '../../../telemetry/automatic-account-switch-telemetry'
 import { AutomaticSwitchLimitReachedDeduper } from '../../../telemetry/automatic-account-switch-limit-telemetry'
 import {
+  classifyTerminalAdapterLimit,
   noteDisabledOrRemoteTerminalLimit,
   noteLocalTerminalLimit,
   observeTerminalLimitGate,
-  terminalCut,
   isTerminalPaneCurrent,
-  terminalSwitchReasonOutcome,
   type TerminalLimitSwitchOutcome,
   type TerminalUsageLimitDeps
 } from './terminal-usage-limit-detect'
 import {
-  maybeRememberTerminalOnward,
-  moveTerminalPaneIfSpent,
   resolveTerminalOnwardAccount,
-  runTerminalSwitch,
   takeTerminalOnward,
   type ActiveTerminalOnward,
   type PendingTerminalOnward
 } from './terminal-usage-limit-onward'
-import { trackTerminalOutcome } from './terminal-outcome-tracking'
+import {
+  continueLimitedTerminal,
+  UNMOVED,
+  type InFlightTerminalSwitch
+} from './terminal-usage-limit-join'
+import * as outcomes from './terminal-outcome-tracking'
 
 export type { TerminalLimitSwitchOutcome, TerminalUsageLimitDeps }
 
@@ -40,19 +36,14 @@ import {
   TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS as WAIT
 } from '../../session-lifecycle/projection/automatic-pane-move'
 
-const UNMOVED: TerminalLimitSwitchOutcome = { outcome: 'unmoved' }
-
 /** Event-driven terminal usage-limit trigger and spent-account turn-end mover. */
 export class TerminalUsageLimit {
-  private readonly outcomeByPane = new Map<
-    string,
-    { stateStartedAt: number; promise: Promise<TerminalLimitSwitchOutcome>; superseded?: true }
-  >()
+  private readonly outcomeByPane = new Map<string, outcomes.TerminalOutcomeEntry>()
   private readonly settledOutcomeKeys = new Set<string>()
   private readonly pendingOnwardByPane = new Map<string, PendingTerminalOnward>()
   private readonly inFlightSwitchByProvider = new Map<
-    AutomaticSwitchProvider,
-    Promise<AutomaticAccountSwitchResult | undefined>
+    AutomaticSwitchAdapter['provider'],
+    InFlightTerminalSwitch
   >()
   private readonly limitReached = new AutomaticSwitchLimitReachedDeduper()
   private readonly startedAt: number
@@ -61,34 +52,32 @@ export class TerminalUsageLimit {
     this.startedAt = deps.now()
   }
 
-  private track(
-    paneKey: string,
-    row: AgentStatusIpcPayload,
-    p: Promise<TerminalLimitSwitchOutcome>,
-    isLimit: boolean
-  ) {
-    trackTerminalOutcome(this.outcomeByPane, this.settledOutcomeKeys, paneKey, row, p, isLimit)
-  }
-
-  observe(change: AgentPaneChange): void {
+  observe(change: AgentPaneChange, retry?: outcomes.TerminalOutcomeEntry): void {
     const beganWorking =
       (change.kind === 'moved' && change.to === 'working') ||
       (change.kind === 'seeded' && change.fromTitle && change.phase === 'working')
     const previousStop = beganWorking ? this.outcomeByPane.get(change.paneKey) : undefined
-    if (previousStop && !this.deps.readHookRow(change.paneKey)) {
-      previousStop.superseded = true
+    if (previousStop) {
+      const row = this.deps.readHookRow(change.paneKey)
+      if (
+        !row ||
+        (!previousStop.resolvedAccount &&
+          outcomes.terminalRowTurnEndedAt(row) !== previousStop.turnEndedAt)
+      ) {
+        previousStop.superseded = true
+        previousStop.unhydrated = undefined
+      }
     }
     const { isTurnEnd, isRestored } = observeTerminalLimitGate(change, isAgentPaneIdlePhase)
     const switchingEnabled = this.deps.isSwitchingEnabled()
-    if (!switchingEnabled && this.sawEnabled) {
-      this.sawEnabled = false
+    const disabled = !switchingEnabled && this.sawEnabled
+    this.sawEnabled = switchingEnabled
+    if (disabled) {
       this.pendingOnwardByPane.clear()
       this.deps.paneMover()?.clearHolderSnapshots()
-    } else if (switchingEnabled) {
-      this.sawEnabled = true
     }
     if (isRestored) {
-      this.pendingOnwardByPane.delete(change.paneKey)
+      this.pendingOnwardByPane.delete(paneIdentityKey(change.paneKey))
     }
     if (!isTurnEnd && !isRestored) {
       return
@@ -96,6 +85,16 @@ export class TerminalUsageLimit {
     const row = this.deps.readHookRow(change.paneKey)
     const eligibleRow =
       row && !row.structuredHost && !row.providerSessionOnly && row.agentType ? row : null
+    const entry = this.outcomeByPane.get(change.paneKey)
+    if (entry?.onward && entry.unhydrated && entry.stateStartedAt === eligibleRow?.stateStartedAt) {
+      retry ??= entry
+    }
+    if (
+      retry &&
+      !outcomes.canRetryTerminalWarm(entry, retry, eligibleRow, this.deps.phaseOf(change.paneKey))
+    ) {
+      return
+    }
     const now = this.deps.now()
     const isRemote = Boolean(change.workspace?.sshHostId)
     if (!switchingEnabled || isRemote) {
@@ -111,21 +110,20 @@ export class TerminalUsageLimit {
       )
       return
     }
-    const adapter = eligibleRow ? this.adapterForAgent(eligibleRow.agentType!) : undefined
-    if (
-      eligibleRow &&
-      this.outcomeByPane.get(change.paneKey)?.stateStartedAt === eligibleRow.stateStartedAt
-    ) {
+    if (outcomes.isTerminalOutcomeHandled(entry, eligibleRow)) {
       return
     }
+    const adapter = eligibleRow ? this.adapterForAgent(eligibleRow.agentType!) : undefined
     const limit =
       eligibleRow && adapter?.terminal ? (adapter.terminal.limit?.(eligibleRow, now) ?? null) : null
     if (isRestored && limit?.cause === 'prediction-denied') {
       return
     }
-    const onward = isTurnEnd
-      ? takeTerminalOnward(this.pendingOnwardByPane, change.paneKey, eligibleRow, adapter, limit)
-      : null
+    const onward = retry
+      ? (retry.onward ?? null)
+      : isTurnEnd
+        ? takeTerminalOnward(this.pendingOnwardByPane, change.paneKey, eligibleRow, adapter, limit)
+        : null
     if (!onward) {
       noteLocalTerminalLimit(
         this.limitReached,
@@ -137,13 +135,37 @@ export class TerminalUsageLimit {
         isTurnEnd
       )
     }
-    const cooldowns = adapter ? this.deps.readCooldowns(adapter.provider) : undefined
-    const hasCooling =
-      cooldowns !== undefined && Object.values(cooldowns).some((u) => Number.isFinite(u) && u > now)
-    if (eligibleRow && adapter?.terminal && (onward || limit || hasCooling)) {
-      const failed = limit ?? (onward ? {} : null)
-      const result = this.handle(change.paneKey, eligibleRow, adapter, failed, now, onward)
-      this.track(change.paneKey, eligibleRow, result, !!failed)
+    if (eligibleRow && adapter?.terminal && (onward || limit)) {
+      const failure = limit ?? {}
+      const warmRetry = retry
+        ? undefined
+        : (entry: outcomes.TerminalOutcomeEntry) => this.observe(change, entry)
+      outcomes.trackTerminalOutcome(
+        this.outcomeByPane,
+        this.settledOutcomeKeys,
+        change.paneKey,
+        eligibleRow,
+        async (next) => {
+          if (isHostShuttingDown()) {
+            return UNMOVED
+          }
+          next.dispatchId =
+            entry?.unhydrated &&
+            entry.stateStartedAt === next.stateStartedAt &&
+            entry.dispatchId !== undefined
+              ? entry.dispatchId
+              : this.deps.paneMover().paneRestartDispatchId?.(change.paneKey)
+          return this.handle(eligibleRow, adapter, failure, onward, isRestored, next, warmRetry)
+        },
+        true
+      )
+    }
+  }
+
+  reconcileHydratedPane(paneKey: string): void {
+    const phase = this.deps.phaseOf(paneKey)
+    if (isAgentPaneIdlePhase(phase)) {
+      this.observe(outcomes.seededLocalPaneChange(paneKey, phase, this.deps.now()))
     }
   }
 
@@ -151,18 +173,17 @@ export class TerminalUsageLimit {
     paneKey: string,
     stateStartedAt: number
   ): Promise<TerminalLimitSwitchOutcome> | null {
-    const entry = this.outcomeByPane.get(paneKey)
-    return entry?.stateStartedAt === stateStartedAt
-      ? entry.promise.then((outcome) => (entry.superseded ? { outcome: 'superseded' } : outcome))
-      : null
+    return outcomes.awaitTerminalOutcome(this.outcomeByPane.get(paneKey), stateStartedAt)
   }
+
   classifyLimit(row: AgentStatusIpcPayload, now: number) {
-    const adapter = row.agentType ? this.adapterForAgent(row.agentType) : undefined
-    const limit = adapter?.terminal?.limit?.(row, now) ?? null
-    return adapter && limit && !limit.cause
-      ? { provider: adapter.provider, label: adapter.label, limit }
-      : null
+    return classifyTerminalAdapterLimit(
+      row.agentType ? this.adapterForAgent(row.agentType) : undefined,
+      row,
+      now
+    )
   }
+
   private adapterForAgent(agentType: string): AutomaticSwitchAdapter | undefined {
     return [...this.deps.adapters().values()].find((a) =>
       a.terminal?.agents.some((agent) => agent === agentType)
@@ -170,140 +191,91 @@ export class TerminalUsageLimit {
   }
 
   private async handle(
-    paneKey: string,
     row: AgentStatusIpcPayload,
     adapter: AutomaticSwitchAdapter,
-    limit: AutomaticSwitchTerminalLimit | null,
-    now: number,
-    pending: ActiveTerminalOnward | null
+    limit: AutomaticSwitchTerminalLimit,
+    pending: ActiveTerminalOnward | null,
+    isRestored: boolean,
+    entry: outcomes.TerminalOutcomeEntry,
+    retryWarm?: (entry: outcomes.TerminalOutcomeEntry) => void
   ): Promise<TerminalLimitSwitchOutcome> {
+    const { paneKey } = row
     const terminal = adapter.terminal!
-    const pane = terminal.paneForKey
-      ? terminal.paneForKey(paneKey)
-      : ((await withTimeout(terminal.panes(), WAIT, [])).find((c) => c.paneKey === paneKey) ?? null)
+    const now = this.deps.now()
+    const deadline = now + (this.deps.attemptTimeoutMs ?? WAIT)
+    const capture = this.deps.paneMover().capturePaneRestartWorker
+    const initial = capture && terminal.paneForKey?.(paneKey)
+    const worker = initial ? capture(initial) : undefined
+    const resolved = await outcomes.findTerminalLimitPane(
+      terminal,
+      paneKey,
+      isRestored,
+      deadline,
+      this.deps.now
+    )
+    if (entry.superseded) {
+      return UNMOVED
+    }
+    const pane = resolved.timedOut ? null : resolved.pane
     const account = pane ? terminal.paneAccount(pane) : undefined
-    const onwardAccount =
-      pane && resolveTerminalOnwardAccount(pending ?? undefined, adapter, pane, account)
+    if (!pane || account === undefined) {
+      entry.unhydrated =
+        isRestored || resolved.timedOut || !resolved.warmReady || !pane ? true : undefined
+      entry.onward = entry.unhydrated ? pending : undefined
+      if (resolved.timedOut && retryWarm) {
+        void resolved.warm?.then((ready) => ready && retryWarm(entry)).catch(() => undefined)
+      }
+      return UNMOVED
+    }
+    if (
+      initial &&
+      (initial.pty.ptyId !== pane.pty.ptyId ||
+        initial.pty.incarnationId !== pane.pty.incarnationId ||
+        initial.session?.id !== pane.session?.id)
+    ) {
+      return UNMOVED
+    }
+    const onwardAccount = resolveTerminalOnwardAccount(pending ?? undefined, adapter, pane, account)
     const onward = onwardAccount === null ? null : pending
-    if (!pane || account === undefined || (onward && !onwardAccount)) {
+    if (onward && !onwardAccount) {
       return UNMOVED
     }
     const agy = adapter.provider === 'antigravity'
     const session = pane.session?.id
-    if (agy && (!session || (row.providerSession && row.providerSession.id !== session))) {
+    if (
+      (agy && !session) ||
+      ((agy || isRestored) && session && row.providerSession && row.providerSession.id !== session)
+    ) {
       return UNMOVED
     }
-    const mover = this.deps.paneMover()
-    const move = { paneKey, adapter, pane, account, mover, deps: this.deps }
-    if (!limit) {
-      return moveTerminalPaneIfSpent({ ...move, continueAfterLimit: false, limitMove: undefined })
-    }
-    const limitMove = mover.noteLimitedPane(adapter.provider, paneKey)
-    try {
-      const turnEndedAt = row.mainAgent?.stateStartedAt ?? row.stateStartedAt
-      const isCurrent = () =>
-        isTerminalPaneCurrent(this.deps, isAgentPaneIdlePhase, terminal, pane, row.stateStartedAt)
-      const prediction = limit.cause === 'prediction-denied'
-      const resetAt = cutCooldownResetAt({ resetsAt: limit.resetsAt, turnEndedAt }, now)
-      const fresh = isFreshTerminalLimit(adapter, turnEndedAt, resetAt, now, prediction)
-      limitMove.canMove = () => {
-        const target = terminal.hostAccount()
-        return (
-          isCurrent() &&
-          terminal.paneAccount(pane) === account &&
-          (!agy || !!target) &&
-          adapter.targetHold?.(target, limit.group, this.deps.now()) === undefined
-        )
-      }
-      const originalCut = onward?.originalCut ?? terminalCut(turnEndedAt, limit)
-      let result: AutomaticAccountSwitchResult | undefined
-      for (
-        let attempt = 0;
-        attempt < 2 && result === undefined && terminal.hostAccount() === account;
-        attempt++
-      ) {
-        const inFlight = this.inFlightSwitchByProvider.get(adapter.provider)
-        if (inFlight) {
-          result = await inFlight
-          continue
-        }
-        if ((!onward && !fresh) || !isCurrent()) {
-          return UNMOVED
-        }
-        const switchPromise = runTerminalSwitch({
-          ...move,
-          row,
-          limit,
-          turnEndedAt,
-          onward: onward ?? undefined,
-          onwardAccount: onwardAccount ?? undefined,
-          hostLaunchHome: this.deps.hostLaunchHome,
-          isCurrent
-        })
-        // Antigravity serializes per service and evaluates each pane's own quota group.
-        if (!agy) {
-          this.inFlightSwitchByProvider.set(adapter.provider, switchPromise)
-        }
-        try {
-          result = await switchPromise
-        } finally {
-          if (this.inFlightSwitchByProvider.get(adapter.provider) === switchPromise) {
-            this.inFlightSwitchByProvider.delete(adapter.provider)
-          }
-        }
-        break
-      }
-      const denied = prediction || onward?.cause === 'quota'
-      const reason = terminalSwitchReasonOutcome(result, adapter.label, denied)
-      const recordLimit = () =>
-        fresh &&
-        (!onward || onward.cause === 'quota') &&
-        terminal.hostAccount() !== account &&
-        (isCurrent() || !!limitMove.followupAccepted) &&
-        noteFreshOffHostLimit(adapter, account, limit, turnEndedAt, resetAt, this.deps.now())
-      const recorded = recordLimit()
-      const idle = mover.whenIdle(adapter.provider).then(() => true)
-      if (!(await withTimeout(idle, WAIT, false)) && !limitMove.followupAccepted) {
-        return UNMOVED
-      }
-      const freshLimit = recorded || recordLimit()
-      if (reason && !freshLimit && !limitMove.followupAccepted) {
-        return reason
-      }
-      const root = automaticSwitchCutIdentity(`terminal:${paneKey}`, originalCut)
-      const ack =
-        agy &&
-        !!account &&
-        (fresh || !!onward) &&
-        (adapter.followHostMove?.(root, account, originalCut.turnEndedAt, !!onward, true) ??
-          terminal.hostAccount() !== account)
-      if (agy && !ack) {
-        return UNMOVED
-      }
-      const outcome = await moveTerminalPaneIfSpent({
-        ...move,
-        limitMove,
-        continueAfterLimit: true,
-        group: limit.group,
-        acknowledgedSwitch: ack || freshLimit,
-        canMove: isCurrent
-      })
-      maybeRememberTerminalOnward(
-        this.pendingOnwardByPane,
-        paneKey,
-        adapter.provider,
-        terminal,
-        pane.pty,
-        account,
-        originalCut,
-        outcome,
-        this.deps.readHookRow(paneKey)?.stateStartedAt,
-        row.stateStartedAt
-      )
-      trackTerminalSwitchContinued(adapter.provider, result, outcome, this.deps.now() - turnEndedAt)
-      return outcome
-    } finally {
-      mover.unnoteLimitedPane(adapter.provider, paneKey, limitMove)
-    }
+    entry.resolvedAccount = true
+    const isCurrent = () =>
+      !entry.superseded &&
+      this.deps.now() < deadline &&
+      isTerminalPaneCurrent(this.deps, isAgentPaneIdlePhase, terminal, pane, entry.stateStartedAt)
+    const captured = worker ?? capture?.(pane)
+    return continueLimitedTerminal({
+      dispatchId: entry.dispatchId === undefined ? captured?.dispatchId : entry.dispatchId,
+      worker: captured,
+      inFlightMap: this.inFlightSwitchByProvider,
+      pendingOnwardByPane: this.pendingOnwardByPane,
+      row,
+      paneKey,
+      pane,
+      adapter,
+      terminal,
+      agy,
+      limit,
+      account,
+      onward,
+      onwardAccount: onwardAccount ?? undefined,
+      turnEndedAt: entry.turnEndedAt,
+      stateStartedAt: () => entry.stateStartedAt,
+      deps: this.deps,
+      now,
+      deadline,
+      isCurrent,
+      canContinue: () => this.outcomeByPane.get(paneKey) === entry && !entry.superseded
+    })
   }
 }

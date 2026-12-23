@@ -202,6 +202,14 @@ function TerminalLimitField({ scope }: { scope: SettingsHostScope }): React.JSX.
                 'Shared with other terminal apps. This is total capacity, not free slots.'
               )}
             </span>
+            {status?.deferred && status.editable ? (
+              <span className="mt-2 block">
+                {t(
+                  'settings.terminal.limit.deferred',
+                  'Changing this limit starts the terminal daemon.'
+                )}
+              </span>
+            ) : null}
             {unavailable ? <span className="mt-2 block">{unavailable}</span> : null}
             {status?.savedUnreadable && !failed ? (
               <span className="mt-2 block" role="status">

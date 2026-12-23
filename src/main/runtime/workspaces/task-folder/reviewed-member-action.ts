@@ -4,6 +4,7 @@ import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-f
 import { collectMultiRepoWorkspaceStatus } from '../source-control/multi-repo-status-aggregator'
 import { bulkPathspecCommands } from '../../../git/source-control/git-pathspec'
 import { getGitCurrentBranchNameStrict } from '../../../../shared/git/refs/git-current-branch'
+import { companionMarkerInodeMatches } from './companion-marker-identity'
 import { runTaskFolderGit } from './task-folder-git'
 
 async function canonicalGitDir(
@@ -25,7 +26,7 @@ export async function assertMemberIdentity(member: TaskFolderMemberCheckout): Pr
   if (
     !dir.isDirectory() ||
     !(marker.isFile() || marker.isDirectory()) ||
-    (gitMarkerInode && gitMarkerInode !== `${marker.dev}:${marker.ino}`)
+    (gitMarkerInode && !companionMarkerInodeMatches(gitMarkerInode, marker.ino))
   ) {
     throw changed
   }

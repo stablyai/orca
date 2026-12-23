@@ -6,6 +6,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { isWorktreeCardStyleInSettings } from '@/store/appearance/worktree-card-style'
+import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 
 // Defer @floating-ui/dom, intro hook, and tile controls together until an intro is open or still unseen.
 const WorktreeCardsIntroNoticeBody = lazyWithRetry(
@@ -25,14 +26,18 @@ export function WorktreeCardsIntroNotice(): React.JSX.Element | null {
       'worktreeCardsV2IntroNoticeSeen',
       'worktreeCardsMinimalDisplayIntroSeen',
       'worktreeCardsIntroChoice',
-      'worktreeCardsMinimalDisplayIntroOpen'
+      'worktreeCardsMinimalDisplayIntroOpen',
+      'repos',
+      'folderWorkspaces'
     ],
     (s) =>
       s.worktreeCardsIntroChoice !== null ||
       s.worktreeCardsMinimalDisplayIntroOpen ||
       !s.worktreeCardsIntroNoticeSeen ||
       !s.worktreeCardsV2IntroNoticeSeen ||
-      !s.worktreeCardsMinimalDisplayIntroSeen
+      // New profiles start with only this unseen, and it waits for projects (useWorktreeCardsIntroNotice).
+      (!s.worktreeCardsMinimalDisplayIntroSeen &&
+        (s.repos.length > 0 || selectFolderWorkspaces(s).length > 0))
   )
 
   if (!needsIntroNotice) {

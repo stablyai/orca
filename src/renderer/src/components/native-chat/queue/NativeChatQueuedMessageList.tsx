@@ -114,7 +114,9 @@ export function NativeChatQueuedMessageList({
     ? null
     : (cards
         .filter(queuedMessageCardNeedsAttention)
-        .map((card) => queuedMessageCardCaption(card, agentName, statedFailures, t))
+        .map((card) =>
+          queuedMessageCardCaption(card, agentName, statedFailures, t, controller.isWorking)
+        )
         .find((caption) => caption !== null) ?? null)
   const newestIsPersons = newest !== undefined && !newest.from
   const shownIds = useRef<ReadonlySet<string> | null>(null)

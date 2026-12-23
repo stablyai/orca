@@ -2,28 +2,21 @@
 // computer's own group (its Enable switch, connectors, Google and Composio key).
 import React, { useSyncExternalStore } from 'react'
 import { ChevronRight, Laptop, Server, UserRound } from 'lucide-react'
-import {
-  ACCOUNT_CONNECTORS,
-  type BotConnector,
-  botsLinkSummary,
-  useBotConnectorAvailable
-} from '@/components/bots/bot-connectors'
+import { ACCOUNT_CONNECTORS, useBotConnectorAvailable } from '@/components/bots/bot-connectors'
 import { BotHostSignInNotice } from '@/components/bots/BotConnectorsHostNotice'
 import { ComposioKeyControl } from '@/components/bots/composio/ComposioKeyControl'
 import { useComposioEventsHolder } from '@/components/bots/composio/composio-key-client'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { DiscordAccountSettings } from '@/components/bots/discord/DiscordAccountSettings'
+import { useOrcaCloudSignedOut } from '@/components/bots/orca-cloud-signed-out'
+import { useBotDiscordRead } from '@/lib/bot-discord-state'
 import { GitHubAccountSettings } from '@/components/bots/github/GitHubAccountSettings'
 import { GoogleAccountSettings } from '@/components/bots/google/GoogleAccountSettings'
 import { useGoogleHost } from '@/components/bots/google/google-connect-client'
 import { LinearAccountSettings } from '@/components/bots/linear/LinearAccountSettings'
-import {
-  slackWorkspaces,
-  SlackWorkspacesSettings
-} from '@/components/bots/slack/SlackWorkspacesSettings'
+import { SlackWorkspacesSettings } from '@/components/bots/slack/SlackWorkspacesSettings'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useHostBots } from '@/lib/bot-catalog'
 import { useBotHostOrcaAccount } from '@/lib/bot-host-orca-account'
@@ -32,7 +25,6 @@ import { botHostNeedsBotMessage } from '@/components/bots/bot-host-copy'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type { Bot } from '../../../../../shared/bot-types'
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
@@ -46,6 +38,7 @@ import { wakeRelayedWslHost } from '@/runtime/hosts/relayed-wsl-hosts/relayed-ws
 import { SettingsSubsectionHeader, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import type { BotSettingsAccount, BotSettingsComputer } from './bot-settings-computers'
 import { useServerBotsEnabled } from './use-server-bots-enabled'
+import { connectorSummary, discordConnectorSummary } from './bot-settings-connector-summary'
 import { useBotSettingsServerDetail } from './bot-settings-server-detail'
 import { PairedServerAgentAccessSection } from './PairedServerAgentAccessSwitch'
 import { PairedHostServerAccessSwitches } from './PairedHostServerAccessSwitches'
@@ -53,15 +46,16 @@ import { usePairedServerAgentAccess } from './use-paired-server-agent-access'
 import { BotAvatar } from '@/components/bots/BotAvatar'
 import { botAgentLabel } from '@/components/bots/bot-presentation'
 import { openBotSettingsPage } from '@/components/bots/bot-settings-open'
+import { SettingsInsetRow } from '@/components/bots/settings-view/BotSettingsRows'
 import {
-  SETTINGS_INSET_ROW_RULES,
-  SettingsInsetGroup,
-  SettingsInsetRow
-} from '@/components/bots/settings-view/BotSettingsRows'
-import { SettingsGroupScrollRows } from '../section-layout/SettingsGroup'
+  SETTINGS_GROUP_BLOCK_CLASS,
+  SETTINGS_GROUP_LIST_CLASS,
+  SettingsGroup,
+  SettingsGroupInsetList
+} from '../section-layout/SettingsGroup'
 
-/** One group: an icon, its name, then what it is or why it is closed; open unless it has no body. */
-function SettingsGroup({
+/** One host or account card: an icon and name over the card, what it is or why it is closed under it. */
+function BotHostGroup({
   icon: Icon,
   title,
   detail,
@@ -72,35 +66,34 @@ function SettingsGroup({
   detail: string | null
   children?: React.ReactNode
 }): React.JSX.Element {
-  const header = (
-    <span className="flex min-w-0 flex-1 items-start gap-2 text-left">
-      <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-      <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 whitespace-normal wrap-anywhere">
-        <span className="text-sm font-semibold">{title}</span>
-        {detail ? (
-          <span className="text-xs font-normal text-muted-foreground">{detail}</span>
-        ) : null}
+  const heading = (
+    <span className="block min-w-0 space-y-1 text-left whitespace-normal wrap-anywhere">
+      <span className="flex items-center gap-2 text-settings-heading font-semibold">
+        <Icon className="size-4 shrink-0 text-muted-foreground" />
+        {title}
       </span>
+      {detail ? (
+        <span className="block text-settings-detail font-normal text-muted-foreground">
+          {detail}
+        </span>
+      ) : null}
     </span>
   )
+  if (!children) {
+    return <h3>{heading}</h3>
+  }
   return (
-    <section className="border-t border-border pt-6 first:border-t-0 first:pt-0">
-      {children ? (
-        <Collapsible defaultOpen>
-          <h3>
-            <CollapsibleTrigger variant="row">
-              {header}
-              <ChevronRight className="size-4 shrink-0 text-muted-foreground motion-safe:transition-transform group-data-[state=open]:rotate-90" />
-            </CollapsibleTrigger>
-          </h3>
-          <CollapsibleContent>
-            <div className="mt-4 space-y-6">{children}</div>
-          </CollapsibleContent>
-        </Collapsible>
-      ) : (
-        <h3 className="flex items-center py-2">{header}</h3>
-      )}
-    </section>
+    <Collapsible defaultOpen>
+      <h3>
+        <CollapsibleTrigger variant="row">
+          {heading}
+          <ChevronRight className="size-4 shrink-0 text-muted-foreground motion-safe:transition-transform group-data-[state=open]:rotate-90" />
+        </CollapsibleTrigger>
+      </h3>
+      <CollapsibleContent className="mt-1">
+        <SettingsGroup>{children}</SettingsGroup>
+      </CollapsibleContent>
+    </Collapsible>
   )
 }
 
@@ -109,7 +102,7 @@ export function BotAccountGroup({ account }: { account: BotSettingsAccount }): R
   const t = useTranslate()
   const computers = account.computers.join(', ')
   return (
-    <SettingsGroup
+    <BotHostGroup
       icon={UserRound}
       title={account.email ?? t('settings.bots.group.noAccount', 'Orca account')}
       detail={
@@ -132,35 +125,8 @@ export function BotAccountGroup({ account }: { account: BotSettingsAccount }): R
         hostName={account.hostName}
       />
       <GitHubAccountSettings hostId={account.hostId} hostName={account.hostName} />
-    </SettingsGroup>
+    </BotHostGroup>
   )
-}
-
-function connectorSummary(
-  id: BotConnector['id'],
-  bots: readonly Bot[],
-  googleConnected: boolean
-): string {
-  if (id === 'discord' || id === 'telegram' || id === 'lark') {
-    return botsLinkSummary(bots, id)
-  }
-  const connected =
-    id === 'linear'
-      ? bots.some((bot) => bot.linear)
-      : id === 'github'
-        ? bots.some((bot) => bot.github)
-        : id === 'google'
-          ? googleConnected
-          : slackWorkspaces(bots).length > 0
-  if (connected) {
-    return translate('settings.bots.slackConnected', 'Connected')
-  }
-  const empty: Partial<Record<BotConnector['id'], string>> = {
-    linear: translate('settings.bots.noLinearBots', 'No bots on Linear yet'),
-    github: translate('settings.bots.noGitHubBots', 'No bots on GitHub yet'),
-    google: translate('settings.bots.googleNotConnected', 'Not connected yet')
-  }
-  return empty[id] ?? translate('settings.bots.noSlackWorkspaces', 'No Slack workspaces yet')
 }
 
 /** Where people can reach one computer's bots, and why not when its server isn't signed in. */
@@ -168,10 +134,12 @@ function ComputerConnectors({ computer }: { computer: BotSettingsComputer }): Re
   const t = useTranslate()
   const bots = useHostBots(computer.hostId)
   const available = useBotConnectorAvailable(computer.hostId)
+  const discord = useBotDiscordRead(computer.hostId)
+  const signedOut = useOrcaCloudSignedOut(computer.hostId)
   const google = useGoogleHost(botHostTarget(computer.hostId))
   const googleConnected = google.status === 'ready' && google.google.accounts.length > 0
   return (
-    <section className="space-y-3">
+    <section className={SETTINGS_GROUP_BLOCK_CLASS}>
       <SettingsSubsectionHeader
         title={t('settings.bots.connectors', 'Connectors')}
         description={
@@ -185,21 +153,28 @@ function ComputerConnectors({ computer }: { computer: BotSettingsComputer }): Re
       {computer.local ? null : (
         <BotHostSignInNotice hostId={computer.hostId} host={computer.name} />
       )}
-      <ul className="divide-y divide-border rounded-md border border-border">
+      <ul className={SETTINGS_GROUP_LIST_CLASS}>
         {ACCOUNT_CONNECTORS.filter(
           (c) => (c.id !== 'telegram' && c.id !== 'lark') || available(c)
         ).map((connector) => (
           <li
             key={connector.id}
-            aria-disabled={!available(connector)}
+            aria-disabled={!available(connector) || (connector.id === 'discord' && signedOut)}
             className="flex items-center gap-3 px-3 py-2.5 text-sm aria-disabled:text-muted-foreground"
           >
             <connector.Icon className="size-4 shrink-0" />
-            <span className="min-w-0 flex-1">{connector.label}</span>
-            <span className="text-xs text-muted-foreground">
-              {available(connector)
-                ? connectorSummary(connector.id, bots, googleConnected)
-                : t('settings.bots.comingSoon', 'Coming soon')}
+            <span className="min-w-0 grow shrink-0 basis-20 wrap-anywhere">{connector.label}</span>
+            <span className="min-w-0 text-right text-settings-detail wrap-anywhere text-muted-foreground">
+              {connector.id === 'discord'
+                ? discordConnectorSummary(
+                    discord,
+                    signedOut,
+                    computer.local ? null : computer.name,
+                    bots
+                  )
+                : available(connector)
+                  ? connectorSummary(connector.id, bots, googleConnected)
+                  : t('settings.bots.comingSoon', 'Coming soon')}
             </span>
           </li>
         ))}
@@ -217,13 +192,9 @@ function ComputerBots({ computer }: { computer: BotSettingsComputer }): React.JS
   }
   const title = t('settings.bots.title', 'Bots')
   return (
-    <SettingsInsetGroup title={title}>
-      <SettingsGroupScrollRows
-        rowCount={bots.length}
-        label={title}
-        inset
-        rowsClassName={SETTINGS_INSET_ROW_RULES}
-      >
+    <section className={SETTINGS_GROUP_BLOCK_CLASS}>
+      <SettingsSubsectionHeader title={title} />
+      <SettingsGroupInsetList rowCount={bots.length} label={title}>
         {bots.map((bot) => (
           <SettingsInsetRow
             key={bot.id}
@@ -236,10 +207,11 @@ function ComputerBots({ computer }: { computer: BotSettingsComputer }): React.JS
                 : t('bots.settingsPage.active', 'Active')
             ].join(' · ')}
             onOpen={() => openBotSettingsPage(bot.id)}
+            className="text-sm"
           />
         ))}
-      </SettingsGroupScrollRows>
-    </SettingsInsetGroup>
+      </SettingsGroupInsetList>
+    </section>
   )
 }
 
@@ -298,15 +270,15 @@ function ServerGroup({ computer }: { computer: BotSettingsComputer }): React.JSX
     return <LiveServerGroup computer={computer} />
   }
   return (
-    <SettingsGroup icon={Server} title={computer.name} detail={detail}>
+    <BotHostGroup icon={Server} title={computer.name} detail={detail}>
       {wake ? (
-        <div>
+        <div className="py-4">
           <Button variant="outline" size="sm" onClick={() => void wakeRelayedWslHost(wake)}>
             {t('hosts.relayedWsl.wake', 'Wake')}
           </Button>
         </div>
       ) : null}
-    </SettingsGroup>
+    </BotHostGroup>
   )
 }
 
@@ -314,9 +286,9 @@ function LiveServerGroup({ computer }: { computer: BotSettingsComputer }): React
   const host = computer.name
   const needsBot = useBotHostNeedsBot(computer.hostId)
   return (
-    <SettingsGroup icon={Server} title={host} detail={useServerAccountLine(computer)}>
+    <BotHostGroup icon={Server} title={host} detail={useServerAccountLine(computer)}>
       {needsBot ? (
-        <p role="status" className="text-settings-detail text-muted-foreground">
+        <p role="status" className="py-4 text-settings-detail text-muted-foreground">
           {botHostNeedsBotMessage(host)}
         </p>
       ) : null}
@@ -326,7 +298,7 @@ function LiveServerGroup({ computer }: { computer: BotSettingsComputer }): React
       <ComputerConnectors computer={computer} />
       <GoogleAccountSettings target={botHostTarget(computer.hostId)} />
       <ComposioKeySection computer={computer} />
-    </SettingsGroup>
+    </BotHostGroup>
   )
 }
 
@@ -347,7 +319,7 @@ function ComposioKeySection({ computer }: { computer: BotSettingsComputer }): Re
     holder ? selectExecutionHostDisplayLabel(state, holder) : null
   )
   return (
-    <section className="space-y-3">
+    <section className={SETTINGS_GROUP_BLOCK_CLASS}>
       <SettingsSubsectionHeader
         title={t('settings.bots.composioKey', 'Composio key')}
         description={description}
@@ -402,13 +374,13 @@ function LocalPairedServers(): React.JSX.Element | null {
 function LocalGroup({ computer }: { computer: BotSettingsComputer }): React.JSX.Element {
   const email = useAppStoreKey('orcaProfileAuthStatus', (s) => s?.cloud?.email ?? null)
   return (
-    <SettingsGroup icon={Laptop} title={computer.name} detail={email}>
+    <BotHostGroup icon={Laptop} title={computer.name} detail={email}>
       <ComputerBots computer={computer} />
       <LocalPairedServers />
       <ComputerConnectors computer={computer} />
       <GoogleAccountSettings target={botHostTarget(computer.hostId)} />
       <ComposioKeySection computer={computer} />
-    </SettingsGroup>
+    </BotHostGroup>
   )
 }
 

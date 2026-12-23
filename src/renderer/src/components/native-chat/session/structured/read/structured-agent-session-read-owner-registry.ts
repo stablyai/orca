@@ -1,13 +1,85 @@
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { StructuredAgentSessionReadOwner } from './structured-agent-session-read-owner-contract'
+import { BoundedMap } from '../../../../../../../shared/collections/bounded-map'
+import type {
+  StructuredAgentSessionReadOwner,
+  StructuredAgentSessionReadSnapshot,
+  WarmReadSnapshot
+} from './structured-agent-session-read-owner-contract'
+import {
+  buildCompactWarmReadSnapshot,
+  MAX_WARM_SNAPSHOT_ENTRY_BYTES
+} from './structured-agent-session-warm-snapshot'
 
 const owners = new Map<string, StructuredAgentSessionReadOwner>()
+const ownerListeners = new Map<string, Set<() => void>>()
+
+function setOwner(key: string, owner: StructuredAgentSessionReadOwner | undefined): void {
+  if (owner) {
+    owners.set(key, owner)
+  } else {
+    owners.delete(key)
+  }
+  ownerListeners.get(key)?.forEach((notify) => notify())
+}
+
+/** A warm transcript can mount rows before its speculative reader commits. */
+export function subscribeStructuredReadOwner(
+  sessionId: string,
+  target: RuntimeClientTarget,
+  notify: () => void
+): () => void {
+  const key = structuredReadOwnerKey(sessionId, target)
+  const listeners = ownerListeners.get(key) ?? new Set<() => void>()
+  ownerListeners.set(key, listeners)
+  listeners.add(notify)
+  return () => {
+    listeners.delete(notify)
+    if (listeners.size === 0) {
+      ownerListeners.delete(key)
+    }
+  }
+}
+
 // Why: reopening a chat soon after its view was released paints this kept transcript at once and resumes from its
 // cursor, instead of re-reading history behind a spinner. Only the newest few are kept, so memory stays bounded.
 export const KEPT_RELEASED_READ_OWNERS = 6
 // Only the most-recent released scrolled-up chats keep deep parked history; older kept ones trim to the first page.
 export const KEPT_PARKED_RELEASED_READ_OWNERS = 2
+// Retain compact byte-bounded warm tails across the former 16-chat working set so recent chats still reopen warm.
+export const KEPT_WARM_WORKING_SET_READ_OWNERS = 16
+const KEPT_WARM_TAIL_SNAPSHOTS = KEPT_WARM_WORKING_SET_READ_OWNERS - KEPT_RELEASED_READ_OWNERS
+const MAX_WARM_SNAPSHOT_TOTAL_BYTES = 4 * 1024 * 1024
+const TARGET_WARM_SNAPSHOT_SHARE_BYTES = Math.floor(
+  MAX_WARM_SNAPSHOT_TOTAL_BYTES / KEPT_WARM_TAIL_SNAPSHOTS
+)
 const released = new Map<string, StructuredAgentSessionReadOwner>()
+
+const warmSnapshots = new BoundedMap<string, WarmReadSnapshot>({
+  maxEntries: KEPT_WARM_TAIL_SNAPSHOTS,
+  maxBytes: MAX_WARM_SNAPSHOT_TOTAL_BYTES,
+  maxEntryBytes: MAX_WARM_SNAPSHOT_ENTRY_BYTES,
+  sizeOf: (entry) => entry.bytes
+})
+
+function fairShare(entry: WarmReadSnapshot): WarmReadSnapshot {
+  if (entry.bytes <= TARGET_WARM_SNAPSHOT_SHARE_BYTES) {
+    return entry
+  }
+  return buildCompactWarmReadSnapshot(entry.snapshot, TARGET_WARM_SNAPSHOT_SHARE_BYTES) ?? entry
+}
+
+function admitWarmSnapshot(key: string, candidate: WarmReadSnapshot): void {
+  warmSnapshots.delete(key)
+  if (warmSnapshots.retainedBytes + candidate.bytes > MAX_WARM_SNAPSHOT_TOTAL_BYTES) {
+    // Rewrite in LRU order so a smaller tier can save a chat without changing eviction priority.
+    for (const [storedKey, stored] of warmSnapshots.entries()) {
+      warmSnapshots.set(storedKey, fairShare(stored))
+    }
+    candidate = fairShare(candidate)
+  }
+  warmSnapshots.set(key, candidate)
+}
+
 export function structuredReadOwnerKey(
   sessionId: string,
   target: RuntimeClientTarget | null,
@@ -33,8 +105,9 @@ export function retireStructuredAgentSessionReadOwner(
 ): void {
   const key = structuredReadOwnerKey(sessionId, target, unroutableHost)
   const owner = owners.get(key)
-  owners.delete(key)
+  setOwner(key, undefined)
   released.delete(key)
+  warmSnapshots.delete(key)
   try {
     owner?.dispose()
   } catch (error) {
@@ -43,20 +116,28 @@ export function retireStructuredAgentSessionReadOwner(
 }
 export function getOrCreateStructuredReadOwner(
   key: string,
-  create: () => StructuredAgentSessionReadOwner
+  create: (initialSnapshot?: StructuredAgentSessionReadSnapshot) => StructuredAgentSessionReadOwner
 ): StructuredAgentSessionReadOwner {
   const existing = owners.get(key)
   if (existing) {
-    // Refresh MRU position without leaving `released`, so aborted renders never leak owners.
-    if (released.get(key) === existing) {
-      released.delete(key)
-      released.set(key, existing)
-    }
     return existing
   }
-  const owner = create()
-  owners.set(key, owner)
+  const initialSnapshot = warmSnapshots.peek(key)?.snapshot
+  warmSnapshots.delete(key)
+  const owner = create(initialSnapshot)
+  setOwner(key, owner)
   return owner
+}
+/** Render-phase lookup: never mutates eviction order or registers cold misses until commit adopts the owner. */
+export function getOrCreateSpeculativeStructuredReadOwner(
+  key: string,
+  create: (initialSnapshot?: StructuredAgentSessionReadSnapshot) => StructuredAgentSessionReadOwner
+): StructuredAgentSessionReadOwner {
+  const existing = owners.get(key)
+  if (existing) {
+    return existing
+  }
+  return create(warmSnapshots.peek(key)?.snapshot)
 }
 /** Returns the canonical live owner for `key`, adopting `owner` if no live owner currently holds `key`. */
 export function adoptStructuredReadOwner(
@@ -65,12 +146,14 @@ export function adoptStructuredReadOwner(
 ): StructuredAgentSessionReadOwner {
   const current = owners.get(key)
   if (!current) {
-    owners.set(key, owner)
     released.delete(key)
+    warmSnapshots.delete(key)
+    setOwner(key, owner)
     return owner
   }
   if (current === owner) {
     released.delete(key)
+    warmSnapshots.delete(key)
   }
   return current
 }
@@ -168,7 +251,7 @@ export function forgetStructuredReadOwner(
   }
   released.delete(key)
   if (!keepWarm) {
-    owners.delete(key)
+    setOwner(key, undefined)
     return
   }
   released.set(key, owner)
@@ -178,8 +261,12 @@ export function forgetStructuredReadOwner(
     }
     released.delete(oldKey)
     if (owners.get(oldKey) === oldOwner) {
-      owners.delete(oldKey)
+      setOwner(oldKey, undefined)
       try {
+        const compact = oldOwner.createWarmSnapshot?.()
+        if (compact) {
+          admitWarmSnapshot(oldKey, compact)
+        }
         if (oldOwner.evict) {
           oldOwner.evict()
         } else {
@@ -206,5 +293,7 @@ export function resetStructuredAgentSessionReadOwnersForTests(): void {
     owner.dispose()
   }
   owners.clear()
+  ownerListeners.clear()
   released.clear()
+  warmSnapshots.clear()
 }

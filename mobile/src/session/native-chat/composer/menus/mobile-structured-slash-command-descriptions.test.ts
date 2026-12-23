@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import type { DiscoveredSkill } from '../../../../../../src/shared/skills/discovery/skills'
 import type { Translate } from '../../../../i18n/mobile-i18n'
-import { mobileComposerCatalog } from './mobile-native-chat-composer-menu'
+import {
+  mobileComposerCatalog,
+  mobileComposerSkillTokens
+} from './mobile-native-chat-composer-menu'
 
 // Stands in for a non-English catalog: every translated row shows its key instead of English.
 const t: Translate = (key) => `«${key}»`
@@ -71,5 +75,65 @@ describe('structured slash descriptions on the phone', () => {
     const rows = new Map(commands.map((command) => [command.name, command.description]))
     expect(rows.get('mcp')).toBe('Manage MCP servers')
     expect(rows.get('compact')).toBe('Compact conversation context')
+  })
+
+  it('localizes built-in Antigravity descriptions without overriding host rows, other agents, or namesake skills', () => {
+    const installedSkill: DiscoveredSkill = {
+      id: 'skill:grill-me',
+      name: 'grill-me',
+      description: 'Interview me to align on a plan.',
+      providers: ['agent-skills'],
+      sourceKind: 'home',
+      sourceLabel: 'Shared skills',
+      rootPath: '/home/user/.agents/skills',
+      directoryPath: '/home/user/.agents/skills/grill-me',
+      skillFilePath: '/home/user/.agents/skills/grill-me/SKILL.md',
+      installed: true,
+      updatedAt: null
+    }
+    const catalog = mobileComposerCatalog({
+      agent: 'antigravity',
+      structured: {
+        reported: [
+          {
+            name: 'goal',
+            description: 'Run until the specified goal is completely finished.',
+            kind: 'command'
+          },
+          {
+            name: 'usage',
+            description: 'Show session token usage and account quota',
+            kind: 'command'
+          },
+          { name: 'plan', description: 'Plan carefully before executing a task.', kind: 'command' },
+          { name: 'grill-me', description: 'Interview me to align on a plan.', kind: 'command' },
+          { name: 'schedule', description: 'Custom user schedule command', kind: 'command' }
+        ],
+        conversationCommands: ['clear'],
+        mcpPanel: true
+      },
+      discovery: { status: 'ready', skills: [installedSkill] },
+      interactionModeSupported: true,
+      t
+    })
+    const rows = new Map(catalog.commands.map((command) => [command.name, command]))
+    expect(rows.get('goal')?.description).toBe(
+      '«components.native-chat.slashCommandDescriptions.antigravityGoal»'
+    )
+    expect(rows.get('usage')?.description).toBe(
+      '«components.native-chat.slashCommandDescriptions.antigravityUsage»'
+    )
+    expect(rows.get('plan')?.description).toBe(
+      '«components.native-chat.slashCommandDescriptions.planSwitch»'
+    )
+    expect(rows.get('schedule')?.description).toBe('Custom user schedule command')
+    expect(rows.get('grill-me')?.kindUnspecified).toBe(true)
+    expect(rows.get('grill-me')?.description).toBe('Interview me to align on a plan.')
+    expect(mobileComposerSkillTokens(catalog).has('/grill-me')).toBe(true)
+
+    const claudeRows = descriptions('claude', [
+      { name: 'goal', description: 'Run until the specified goal is completely finished.' }
+    ])
+    expect(claudeRows.get('goal')).toBe('Run until the specified goal is completely finished.')
   })
 })
