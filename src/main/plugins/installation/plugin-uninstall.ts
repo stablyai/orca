@@ -6,6 +6,10 @@ import { clearRemovedPluginSettings } from './plugin-removal-settings'
 import type { PluginService } from '../plugin-service'
 import { readPluginLockfile, removeInstalledPlugin } from './plugin-install'
 import { assertPluginIsNotRequired } from './plugin-team-install-policy'
+import {
+  hasPersistedPluginFramePartition,
+  markPendingPluginFrameClear
+} from '../panels/guest-isolation/plugin-frame-storage-cleanup'
 
 type UninstallingPluginService = Pick<
   PluginService,
@@ -52,11 +56,22 @@ export async function uninstallInstalledPlugin(input: {
       pluginsDir,
       pluginsDataDir: getPluginsDataDir(pluginService.options.userDataPath),
       pluginKey,
-      // Why before deletion: a crash mid-delete must not leave an approved half-removed plugin.
-      beforeRemove: () => clearRemovedPluginSettings(store, pluginKey, { keepDisabled: shipped })
+      // Why before deletion: a crash or failed frame clear must not leave dirty storage reusable on reinstall.
+      beforeRemove: async () => {
+        if (
+          input.afterRemove ||
+          (await hasPersistedPluginFramePartition(pluginService.options.userDataPath, pluginKey))
+        ) {
+          await markPendingPluginFrameClear(pluginService.options.userDataPath, pluginKey)
+        }
+        clearRemovedPluginSettings(store, pluginKey, { keepDisabled: shipped })
+      }
     })
   )
-  await input.afterRemove?.(pluginKey)
-  await pluginService.refresh()
+  try {
+    await input.afterRemove?.(pluginKey)
+  } finally {
+    await pluginService.refresh()
+  }
   return true
 }

@@ -4,17 +4,47 @@ import {
   STREAMED_BROWSER_CLIPBOARD_ENABLED_CHANNEL
 } from '../../../../shared/browser/guest-lifecycle/browser-streamed-clipboard'
 
-// Bounds one-time frame bridge arming ack wait so a stalled subframe cannot stall viewer input.
-const STREAMED_BROWSER_CLIPBOARD_ARM_TIMEOUT_MS = 150
-
 const armedGuests = new Map<number, WebContents>()
-const knownPreloadFrames = new WeakSet<WebFrameMain>()
+const guestsNeedingResweep = new Set<number>()
 const sentClipboardFrames = new WeakSet<WebFrameMain>()
-const inFlightArms = new Map<number, Promise<void>>()
-const pendingAcks = new Map<number, { guestId: number; frame: WebFrameMain; resolve: () => void }>()
-const pendingGuestAcks = new Map<number, Set<number>>()
 let isServerPageCheck: ((guestId: number) => boolean) | null = null
+let resolveFrameById: ((processId: number, routingId: number) => WebFrameMain | null) | null = null
+
+// Bounds how long a cold first key waits for the focused frame to install its bridge.
+const STREAMED_BROWSER_CLIPBOARD_ACK_TIMEOUT_MS = 500
+const pendingAcks = new Map<number, { guestId: number; frame: WebFrameMain; finish: () => void }>()
 let nextAckId = 1
+
+function waitForFrameAck(guestId: number, frame: WebFrameMain, ackId: number): Promise<void> {
+  return new Promise((resolve) => {
+    const finish = (): void => {
+      clearTimeout(timer)
+      pendingAcks.delete(ackId)
+      resolve()
+    }
+    const timer = setTimeout(finish, STREAMED_BROWSER_CLIPBOARD_ACK_TIMEOUT_MS)
+    timer.unref?.()
+    pendingAcks.set(ackId, { guestId, frame, finish })
+  })
+}
+
+const finishGuestAcks = (guestId: number): void => {
+  for (const ack of pendingAcks.values()) {
+    if (ack.guestId === guestId) {
+      ack.finish()
+    }
+  }
+}
+
+export function handleStreamedBrowserClipboardAck(
+  event: Pick<IpcMainEvent, 'sender' | 'senderFrame'>,
+  ackId: unknown
+): void {
+  const ack = typeof ackId === 'number' ? pendingAcks.get(ackId) : undefined
+  if (ack && ack.guestId === event.sender.id && ack.frame === event.senderFrame) {
+    ack.finish()
+  }
+}
 
 export const setBrowserClipboardServerPageCheck = (
   fn: ((guestId: number) => boolean) | null
@@ -22,69 +52,14 @@ export const setBrowserClipboardServerPageCheck = (
   isServerPageCheck = fn
 }
 
+export const setBrowserClipboardFrameResolver = (
+  fn: ((processId: number, routingId: number) => WebFrameMain | null) | null
+): void => {
+  resolveFrameById = fn
+}
+
 export const isServerPageForClipboard = (guestId: number): boolean =>
   isServerPageCheck?.(guestId) ?? false
-
-export const isGuestArmedForClipboard = (guestId: number): boolean => armedGuests.has(guestId)
-
-function registerArmAck(guestId: number, frame: WebFrameMain, ackId: number): Promise<void> {
-  return new Promise<void>((resolve) => {
-    pendingAcks.set(ackId, { guestId, frame, resolve })
-    const guestSet = pendingGuestAcks.get(guestId) ?? new Set<number>()
-    guestSet.add(ackId)
-    pendingGuestAcks.set(guestId, guestSet)
-  })
-}
-
-function resolveArmAckById(ackId: number): void {
-  const entry = pendingAcks.get(ackId)
-  if (!entry) {
-    return
-  }
-  pendingAcks.delete(ackId)
-  const guestSet = pendingGuestAcks.get(entry.guestId)
-  if (guestSet) {
-    guestSet.delete(ackId)
-    if (guestSet.size === 0) {
-      pendingGuestAcks.delete(entry.guestId)
-    }
-  }
-  entry.resolve()
-}
-
-function resolveAllGuestArmAcks(guestId: number): void {
-  const guestSet = pendingGuestAcks.get(guestId)
-  if (!guestSet) {
-    return
-  }
-  for (const ackId of guestSet) {
-    resolveArmAckById(ackId)
-  }
-}
-
-function waitWithTimeout(
-  promise: Promise<unknown>,
-  timeoutMs: number,
-  onTimeout: () => void
-): Promise<void> {
-  return new Promise<void>((resolve) => {
-    let settled = false
-    const finish = (): void => {
-      if (settled) {
-        return
-      }
-      settled = true
-      clearTimeout(timer)
-      resolve()
-    }
-    const timer = setTimeout(() => {
-      onTimeout()
-      finish()
-    }, timeoutMs)
-    timer.unref?.()
-    void promise.then(finish, finish)
-  })
-}
 
 export function shouldEnableStreamedBrowserClipboardOnFrameQuery(
   guestId: number,
@@ -97,7 +72,6 @@ export function shouldEnableStreamedBrowserClipboardOnFrameQuery(
     if (frame.isDestroyed()) {
       return false
     }
-    knownPreloadFrames.add(frame)
     if (!armedGuests.has(guestId) || !isAllowedStreamedClipboardFrameUrl(frame.url)) {
       sentClipboardFrames.delete(frame)
       return false
@@ -109,24 +83,11 @@ export function shouldEnableStreamedBrowserClipboardOnFrameQuery(
   }
 }
 
-export function handleStreamedBrowserClipboardAckIpc(
-  event: Pick<IpcMainEvent, 'sender' | 'senderFrame'>,
-  ackId: unknown
-): void {
-  if (typeof ackId !== 'number') {
-    return
-  }
-  const entry = pendingAcks.get(ackId)
-  if (!entry || entry.guestId !== event.sender.id || entry.frame !== event.senderFrame) {
-    return
-  }
-  resolveArmAckById(ackId)
-}
-
 export function disarmStreamedBrowserClipboardGuest(guestId: number): void {
   const guest = armedGuests.get(guestId)
   armedGuests.delete(guestId)
-  resolveAllGuestArmAcks(guestId)
+  guestsNeedingResweep.delete(guestId)
+  finishGuestAcks(guestId)
   if (!guest) {
     return
   }
@@ -149,6 +110,7 @@ export const clearMainFrameClipboardArmOnNavigate = (guest: WebContents): void =
   if (!armedGuests.has(guest.id)) {
     return
   }
+  guestsNeedingResweep.add(guest.id)
   try {
     const mainFrame = guest.mainFrame
     if (!mainFrame.isDestroyed()) {
@@ -159,45 +121,64 @@ export const clearMainFrameClipboardArmOnNavigate = (guest: WebContents): void =
 
 export const cleanupStreamedClipboardArmOnDestroy = (guestId: number): void => {
   armedGuests.delete(guestId)
-  resolveAllGuestArmAcks(guestId)
-  inFlightArms.delete(guestId)
+  guestsNeedingResweep.delete(guestId)
+  finishGuestAcks(guestId)
 }
 
-/** Arms live eligible frames once before capture-eligible viewer input so unclicked tabs pay zero IPC. */
-export async function ensureStreamedBrowserClipboardArmed(
-  guest: WebContents,
-  watchLifecycle: (guest: WebContents) => void,
-  isStillEligible: () => boolean
-): Promise<void> {
-  const isLive = (): boolean => {
-    try {
-      return !guest.isDestroyed()
-    } catch {
-      return false
-    }
-  }
-  if (!isLive() || !isStillEligible()) {
+/** Arms a single subframe on commit if its load-time query was missed or declined. */
+export function armStreamedBrowserClipboardFrame(
+  guestId: number,
+  processId: number,
+  routingId: number
+): void {
+  if (!armedGuests.has(guestId) || !resolveFrameById) {
     return
+  }
+  try {
+    const frame = resolveFrameById(processId, routingId)
+    if (!frame || frame.isDestroyed() || sentClipboardFrames.has(frame)) {
+      return
+    }
+    if (!isAllowedStreamedClipboardFrameUrl(frame.url)) {
+      return
+    }
+    frame.send(STREAMED_BROWSER_CLIPBOARD_ENABLED_CHANNEL, true)
+    sentClipboardFrames.add(frame)
+  } catch {}
+}
+
+/**
+ * Arms live eligible frames once before viewer input, skipping subtree walks once armed.
+ * Returns a bounded wait for the focused frame to acknowledge a fresh enable.
+ */
+export function ensureStreamedBrowserClipboardArmed(
+  guest: WebContents,
+  watchLifecycle: (guest: WebContents) => void
+): Promise<void> | undefined {
+  try {
+    if (guest.isDestroyed()) {
+      return undefined
+    }
+  } catch {
+    return undefined
   }
   const id = guest.id
-  while (inFlightArms.has(id)) {
-    await inFlightArms.get(id)
+  if (armedGuests.has(id) && !guestsNeedingResweep.has(id)) {
+    return undefined
   }
-  if (!isLive() || !isStillEligible()) {
-    return
+  let frames: WebFrameMain[]
+  let focused: WebFrameMain
+  try {
+    frames = guest.mainFrame.framesInSubtree
+    focused = guest.focusedFrame ?? guest.mainFrame
+  } catch {
+    return undefined
   }
   watchLifecycle(guest)
   armedGuests.set(id, guest)
-  let frames: WebFrameMain[]
-  try {
-    frames = guest.mainFrame.framesInSubtree
-  } catch {
-    return
-  }
-  const ackIds: number[] = []
-  const waiters: Promise<void>[] = []
+  guestsNeedingResweep.delete(id)
+  let handled: Promise<void> | undefined
   for (const frame of frames) {
-    let ackId: number | undefined
     try {
       if (frame.isDestroyed() || sentClipboardFrames.has(frame)) {
         continue
@@ -205,41 +186,15 @@ export async function ensureStreamedBrowserClipboardArmed(
       if (!isAllowedStreamedClipboardFrameUrl(frame.url)) {
         continue
       }
-      if (knownPreloadFrames.has(frame)) {
-        ackId = nextAckId++
-        const waiter = registerArmAck(id, frame, ackId)
+      if (frame === focused) {
+        const ackId = nextAckId++
         frame.send(STREAMED_BROWSER_CLIPBOARD_ENABLED_CHANNEL, true, ackId)
-        sentClipboardFrames.add(frame)
-        ackIds.push(ackId)
-        waiters.push(waiter)
+        handled = waitForFrameAck(id, frame, ackId)
       } else {
         frame.send(STREAMED_BROWSER_CLIPBOARD_ENABLED_CHANNEL, true)
-        sentClipboardFrames.add(frame)
       }
-    } catch {
-      if (ackId !== undefined) {
-        resolveArmAckById(ackId)
-      }
-    }
+      sentClipboardFrames.add(frame)
+    } catch {}
   }
-  if (waiters.length === 0) {
-    return
-  }
-  const armPromise = waitWithTimeout(
-    Promise.all(waiters),
-    STREAMED_BROWSER_CLIPBOARD_ARM_TIMEOUT_MS,
-    () => {
-      for (const ackId of ackIds) {
-        resolveArmAckById(ackId)
-      }
-    }
-  )
-  inFlightArms.set(id, armPromise)
-  try {
-    await armPromise
-  } finally {
-    if (inFlightArms.get(id) === armPromise) {
-      inFlightArms.delete(id)
-    }
-  }
+  return handled
 }

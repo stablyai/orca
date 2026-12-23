@@ -41,17 +41,17 @@ export function botReadLoadAsk(
 /** A read that reads its value itself: the whole, the parts a notice named, or more of it. */
 export type BotHostReadOptions<T> = {
   /** The parts a notice can have changed in the bot's value, or null when it must read whole. */
-  partsOf: (
+  partsOf?: (
     scope: BotChangeScope | undefined,
     botId: string,
     value: T | null
   ) => readonly string[] | null
   /** The most parts one read takes; more read whole. */
-  maxParts: number
+  maxParts?: number
   /** The value for this ask, built on `previous` (null for a first read); `show` puts up a value
    *  while the read goes on; `live` turns false once nothing will take it; `waiting` turns true once
    *  a newer ask waits on this read. */
-  load: (
+  load?: (
     bot: BotRef,
     previous: T | null,
     ask: BotHostReadLoadAsk,
@@ -59,4 +59,8 @@ export type BotHostReadOptions<T> = {
     live: () => boolean,
     waiting: () => boolean
   ) => Promise<T>
+  /** Compact summary retained when a closed bot overflows the full `keepLast` tier, for instant reopen while refreshing. */
+  compactForKeep?: (value: T) => T
+  /** Max compact overflow summaries kept past `keepLast` (defaults to 64). */
+  compactKeepLimit?: number
 }

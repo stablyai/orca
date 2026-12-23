@@ -25,8 +25,13 @@ import {
 } from '../quiescence/wsl-move-host-readiness'
 import { WslMoveOrchestrator } from '../wsl-move-orchestrator'
 import { fakePorts, type Fake } from './wsl-move-orchestrator.test-support'
+import {
+  INSTALL_OUTSIDE_CODE_ROLLOUT,
+  PACKAGED
+} from '../../../wsl/host-lifecycle/wsl-move-auto-move-install.test-support'
 
-export const INSTALL = 'install-a'
+/** Outside the code's rollout, so what a policy decides is what these tests see. */
+export const INSTALL = INSTALL_OUTSIDE_CODE_ROLLOUT
 export const APP_VERSION = '1.4.305'
 export const WAKES = ['connect', 'project-opened', 'startup'] as const
 
@@ -127,7 +132,7 @@ export function stage2Harness(): Stage2Harness {
           policyText(fields, revision)
         )
       }
-      await configureWslHostsGateFromDisk(userDataPath, APP_VERSION)
+      await configureWslHostsGateFromDisk(userDataPath, APP_VERSION, PACKAGED)
     },
     download: async (result) => {
       next = result

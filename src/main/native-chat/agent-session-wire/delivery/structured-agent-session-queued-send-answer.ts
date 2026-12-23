@@ -4,7 +4,7 @@ import type { AgentSessionJournal } from '../../agent-session-journal/journal-st
 import type { CommandReceiptRead } from '../../agent-session-journal/writing/command-receipt-table'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
-  dispatchRejectedByTransientStartFailure,
+  mailRejectionRetry,
   dispatchWasWithdrawn
 } from '../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import type { SqlJournalQueuedMessages } from '../../agent-session-journal/journal-sql-queued-messages'
@@ -93,7 +93,7 @@ async function submissionAnswer(
         kind: 'rejected',
         cancelled: dispatchWasWithdrawn(submission),
         recovered: at !== undefined && (accepted > at || cleared > at),
-        ...(dispatchRejectedByTransientStartFailure(submission) ? { retryable: true as const } : {})
+        ...mailRejectionRetry(submission)
       }
     }
     case 'unknown':
