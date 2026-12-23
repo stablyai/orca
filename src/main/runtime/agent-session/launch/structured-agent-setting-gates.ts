@@ -10,7 +10,10 @@ import { sharedCodexServersEnabled } from '../../../codex/app-server/shared-serv
 
 /** Per-agent chat gates read from this host's current settings. */
 export function structuredAgentSettingGates(
-  getSettings: () => ReturnType<RuntimeStore['getSettings']>
+  getSettings: () => ReturnType<RuntimeStore['getSettings']>,
+  onSettingsChanged?: (
+    listener: Parameters<NonNullable<RuntimeStore['onSettingsChanged']>>[0]
+  ) => (() => void) | undefined
 ): Pick<
   StructuredAgentSessionRuntimeDeps,
   | 'resolveAgentFullAccess'
@@ -18,6 +21,7 @@ export function structuredAgentSettingGates(
   | 'nativeChatBackgroundCompaction'
   | 'piExtensionPolicy'
   | 'nativeChatPromptSuggestions'
+  | 'transientRecovery'
   | 'sharedCodexServers'
 > {
   return {
@@ -37,6 +41,15 @@ export function structuredAgentSettingGates(
       }
     },
     nativeChatPromptSuggestions: () => nativeChatShowsPromptSuggestions(getSettings()),
+    transientRecovery: {
+      enabled: () => getSettings().nativeChatAutoContinueOnTransientError === true,
+      onDisabled: (listener) =>
+        onSettingsChanged?.((updates) => {
+          if (updates.nativeChatAutoContinueOnTransientError === false) {
+            listener()
+          }
+        }) ?? (() => {})
+    },
     // Offered for this computer's chats only: a remote or WSL server runs plain Node, not Electron.
     sharedCodexServers: () =>
       process.versions.electron !== undefined && sharedCodexServersEnabled(getSettings())

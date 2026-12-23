@@ -94,6 +94,7 @@ export async function installOnJournal(
   }
   host = new StructuredAgentSessionHost({
     store,
+    transientRecovery: deps.transientRecovery,
     adapter,
     nameProviderConversation: (record) => {
       if (!isReadOnly(record.sessionId)) {

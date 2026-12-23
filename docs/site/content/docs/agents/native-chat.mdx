@@ -149,6 +149,16 @@ When a structured chat finishes successfully in the background, Orca marks its t
 
 When you select a skill from the slash-command picker, it stays visible as a pill in the draft. A skill name you type or paste manually remains ordinary text. See [Orca skills](/docs/cli/skills) for installation and updates.
 
+## Automatically continue after temporary errors
+
+In **Settings → Chat**, enable **Automatically continue after temporary provider errors** to resume native Codex chats after a failed turn reports a recognized temporary capacity, overload, service availability, or connection error. This setting is off by default. Recovery uses native Codex error codes, including terminal `other` errors whose own message starts with `stream disconnected before completion`. Quoted, nested, or ordinary chat text does not trigger it.
+
+Orca sends a continuation using the failed turn's accepted message options and the same account after 10 seconds, including a model chosen only for that message rather than saved for the session. Consecutive temporary failures get two more attempts after 30 and 60 seconds. A successful turn resets the limit. Recovery runs on the session host, so the chat view does not need to stay open. Host shutdown cancels pending recovery, removes its completion/settings subscriptions, and waits for provider-control operations already in progress.
+
+The setting is local to the execution host. Enabling it in the desktop app does not enable it on a managed SSH host or paired Remote Orca Server; the desktop does not propagate this preference over RPC. Remote automatic recovery and changing this preference remotely are not supported by this toggle. Manual continuation remains available where the remote host supports it.
+
+Sending a message, stopping, closing, clearing or rewinding the chat, changing session options or the thread goal, or turning the setting off cancels pending attempts. Authentication, billing, quota, and other permanent errors do not trigger automatic continuation. Existing provider retries finish before Orca considers continuing a failed turn. Chats owned by an active orchestration dispatch keep their existing recovery policy.
+
 ## Questions from the agent
 
 When Claude shows an **AskUserQuestion** (or similar structured permission/question card), Chat UI renders the question card in the transcript so you can answer from the composer path instead of treating it as a collapsed tool call. Confirm with **Submit** on the card. That includes agents running on a paired [Remote Orca Server](/docs/remote-servers) / headless host — not only local panes.
