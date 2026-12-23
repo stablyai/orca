@@ -38,7 +38,6 @@ export function HoverCardAgentLines({
   const t = useTranslate()
   const now = useNow(30_000)
   const menuScope = React.useContext(WorktreeContextMenuPortalScope)
-  const workspaceStatus = useWorktreeActivityStatus(workspace.id)
   const hasHostCopies = useAppStoreFields(['worktreesByRepo'], (state) => {
     const copies = findIndexedWorktrees(selectWorktreesByRepo(state), workspace.id)
     return copies.some((copy) => worktreeCopyOwnerKey(copy) !== worktreeCopyOwnerKey(copies[0]))
@@ -48,6 +47,7 @@ export function HoverCardAgentLines({
     hasHostCopies && runtimeOwner
       ? toRuntimeExecutionHostId(runtimeOwner)
       : (workspace.hostId ?? 'local')
+  const status = useWorktreeActivityStatus(workspace.id, hasHostCopies ? hostId : undefined)
   const activate = useWorktreeAgentActivation(workspace.id, hostId)
   const lines = getHoverAgentLines(
     useWorktreeAgentRows(workspace.id, true, hostId),
@@ -55,11 +55,9 @@ export function HoverCardAgentLines({
     now,
     t
   )
-  // Why: a terminal can ask before any agent is known; that status is per id, so not with copies.
+  // Why: a terminal can ask before any agent is known.
   const needsYouWithoutAgent =
-    workspaceStatus === 'permission' &&
-    !hasHostCopies &&
-    !lines.some((line) => line.kind === 'needs-you')
+    status === 'permission' && !lines.some((line) => line.kind === 'needs-you')
   if (lines.length === 0 && !needsYouWithoutAgent) {
     return null
   }
