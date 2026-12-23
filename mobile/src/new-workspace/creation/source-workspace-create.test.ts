@@ -48,8 +48,8 @@ describe('createWorkspaceFromComposerSource work-item launch routing', () => {
             outcome: {
               kind: 'structured',
               sessionId: 'sess-pi',
-              handle: 'agent-session:sess-pi',
-              tabId: 'agent-session:sess-pi'
+              handle: 'structured-agent-session-sess-pi',
+              tabId: 'structured-agent-session-sess-pi'
             },
             receipt: {
               mode: 'structured',

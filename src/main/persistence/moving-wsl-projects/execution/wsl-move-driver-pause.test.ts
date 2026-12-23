@@ -11,7 +11,10 @@ describe('pauseWslMoveScope', () => {
         gateInputs: async () => ({ panes: [], runningAutomationRunIds: [], activeDispatchIds: [] }),
         listPanes: () => [],
         quiesce: {
-          sleepWorkspaces: async () => ({ failedWorktreeIds: [stuck] }),
+          sleepWorkspaces: async () => ({
+            failedWorktreeIds: [stuck],
+            pauseReason: 'chat_unproven'
+          }),
           livePtyIds: () => [],
           // The first Sleep runs before the snapshot; it never captures hints or proves exit.
           captureRestoreHints: () => Promise.reject(new Error('not used by the first Sleep')),
@@ -24,6 +27,7 @@ describe('pauseWslMoveScope', () => {
     expect(result).toMatchObject({
       outcome: 'refused',
       code: 'wsl_move_pause_failed',
+      pauseReason: 'chat_unproven',
       reasons: [expect.stringContaining('/home/me/src/app/.claude/worktrees/old')]
     })
   })

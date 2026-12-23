@@ -18,7 +18,9 @@ export function notifyHostOfMirroredEditorClose(
   worktreeId: string | null | undefined,
   fileId: string,
   /** Limits the close to this one view of the file. */
-  tabId?: string
+  tabId?: string,
+  /** The interactive window already resolved dirty state (saved or Don't Save), so headless hosts may retire persisted drafts. */
+  options?: { readonly force?: boolean }
 ): boolean {
   if (!worktreeId) {
     return false
@@ -72,7 +74,8 @@ export function notifyHostOfMirroredEditorClose(
             worktreeId,
             tabId: tab.id,
             environmentId: runtimeEnvironmentId,
-            reason: 'user'
+            reason: 'user',
+            ...(options?.force ? { force: true } : {})
           })
         )
       )

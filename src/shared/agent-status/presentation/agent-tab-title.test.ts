@@ -11,6 +11,15 @@ describe('deriveGeneratedTabTitle', () => {
     expect(deriveGeneratedTabTitle(prompt)).toBe(title)
   })
 
+  it.each([
+    ['Fix package.json scripts. Add a test.', 'Fix package.json scripts'],
+    ['Upgrade Python to 3.12', 'Upgrade Python to 3.12'],
+    ['Update ./package.json scripts', 'Update package.json scripts'],
+    ['Fix abcdefghijklmnopqrstuvwxyzabcdefghi.json', 'Fix abcdefghijklmnopqrstuvwxyzabcdefghi']
+  ])('keeps dots inside file names and versions: %s', (prompt, title) => {
+    expect(deriveGeneratedTabTitle(prompt)).toBe(title)
+  })
+
   it('keeps vowel signs and combining accents in the title', () => {
     expect(deriveGeneratedTabTitle('เพิ่มปุ่มค้นหา')).toBe('เพิ่มปุ่มค้นหา')
     expect(deriveGeneratedTabTitle('हिंदी में बटन जोड़ो')).toBe('हिंदी में बटन जोड़ो')
@@ -42,6 +51,41 @@ describe('deriveGeneratedTabTitle', () => {
     expect(deriveGeneratedTabTitle('...fix auth timeout')).toBe('Fix auth timeout')
     expect(deriveGeneratedTabTitle('? why does login fail')).toBe('Why does login fail')
     expect(deriveGeneratedTabTitle('https://example.com')).toBeNull()
+  })
+
+  it.each([
+    ["Don't crash on startup", "Don't crash on startup"],
+    ["fix O'Brien lookup", "Fix O'Brien lookup"],
+    ["corrige l'app qui plante", "Corrige l'app qui plante"],
+    ['Can\u2019t reproduce the login bug', 'Can\u2019t reproduce the login bug'],
+    ['fix cafe\u0301\u2019s menu', 'Fix cafe\u0301\u2019s menu'],
+    ['let\u2019s fix login', 'Fix login']
+  ])('keeps the apostrophe inside a word of %s', (prompt, title) => {
+    expect(deriveGeneratedTabTitle(prompt)).toBe(title)
+  })
+
+  it.each([
+    ["fix 'quoted' text", 'Fix quoted text'],
+    ["fix the users' data", 'Fix the users data'],
+    ['\u2018로그인\u2019을 수정', '로그인 을 수정'],
+    ["ユーザー'admin'を削除", 'ユーザー admin を削除'],
+    ["คลิก 'บันทึก'แล้ว", 'คลิก บันทึก แล้ว'],
+    ["לחץ על ה'כפתור'", 'לחץ על ה כפתור']
+  ])('drops the quote marks around a word of %s', (prompt, title) => {
+    expect(deriveGeneratedTabTitle(prompt)).toBe(title)
+  })
+
+  it('does not end a cut title with an apostrophe', () => {
+    expect(deriveGeneratedTabTitle(`${'a'.repeat(39)}'bc`)).toBe(`A${'a'.repeat(38)}`)
+  })
+
+  it('keeps a complete final word ending at the 40-char limit while dropping mid-word cuts', () => {
+    expect(deriveGeneratedTabTitle('Fix authentication middleware validation bug')).toBe(
+      'Fix authentication middleware validation'
+    )
+    expect(deriveGeneratedTabTitle('Fix authentication middleware validations bug')).toBe(
+      'Fix authentication middleware'
+    )
   })
 
   it('keeps a hyphenated leading word that starts like a ticket prefix', () => {
