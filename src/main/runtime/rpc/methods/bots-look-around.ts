@@ -11,13 +11,18 @@ import {
 import {
   botLookAround,
   lookAroundCustomForEdit,
+  lookAroundSlotMinutes,
   lookAroundSupported,
   type BotLookAround
 } from '../../../../shared/bots/bot-look-around'
-import { lookAroundEveryLabel } from '../../../../shared/bots/bot-look-around-every-label'
+import {
+  lookAroundEveryLabel,
+  lookAroundIntlClock
+} from '../../../../shared/bots/bot-look-around-every-label'
 import type { Bot } from '../../../../shared/bot-types'
 import { resolve, suggest } from '../../../bots/bot-look-around-state'
 import { markUpNextSeen, upNextUnseenByBot } from '../../../bots/bot-look-around-seen'
+import { lookAroundNeverStarts } from '../../../bots/bot-look-around-schedule'
 import { botOfSession } from '../../../bots/bot-session-tabs'
 import { runtimeLookAroundRunner } from '../../../bots/bot-look-around-runtime'
 import { noteInChat } from '../../../bots/bot-chat-status-line'
@@ -66,6 +71,19 @@ export function lookAroundChangeText(before: BotLookAround, after: BotLookAround
   return parts.length > 0 ? `Look around updated: ${parts.join('; ')}` : 'Look around unchanged'
 }
 
+/** The change, plus a sentence when this bot's start delay means a chosen time never runs. */
+function withNeverStarts(change: string, setting: BotLookAround, botId: string): string {
+  const never = lookAroundNeverStarts(setting, botId)
+  if (never.length === 0) {
+    return change
+  }
+  if (never.length === lookAroundSlotMinutes(setting).length) {
+    return `${change}. This bot will never look with these hours, because every start would fall after midnight.`
+  }
+  const times = never.map(lookAroundIntlClock(undefined)).join(', ')
+  return `${change}. This bot never looks at ${times}, because that start would fall after midnight.`
+}
+
 export async function setLookAround(params: BotLookAroundSetParams, context: RpcContext) {
   const { runtime } = context
   runtime.bots.assertEnabled()
@@ -105,7 +123,10 @@ export async function setLookAround(params: BotLookAroundSetParams, context: Rpc
       }
     }
   })
-  const change = lookAroundChangeText(before, botLookAround(saved))
+  const after = botLookAround(saved)
+  const text = lookAroundChangeText(before, after)
+  // Turning it off needs no word about its hours.
+  const change = on === false ? text : withNeverStarts(text, after, bot.id)
   noteInChat(caller, change)
   return { bot: saved, change }
 }

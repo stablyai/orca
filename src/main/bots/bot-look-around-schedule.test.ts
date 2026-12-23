@@ -1,7 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { LOOK_AROUND_DEFAULTS, type BotLookAround } from '../../shared/bots/bot-look-around'
 import { beginRun, EMPTY_BOT_LOOK, endRun, type BotLookState } from './bot-look-around-state'
-import { lookAroundDueAt, lookAroundNextAt, lookAroundSpreadMs } from './bot-look-around-schedule'
+import {
+  lookAroundDueAt,
+  lookAroundNeverStarts,
+  lookAroundNextAt,
+  lookAroundSpreadMs
+} from './bot-look-around-schedule'
 
 /** Starts 13 minutes after each slot, fixed by its id. */
 const BOT = { id: 'bot-4' }
@@ -136,13 +141,6 @@ describe('scheduled looks', () => {
 })
 
 describe('custom hours with a bot’s spread', () => {
-  it('start as late as the presets, so the last look comes after the end time', () => {
-    const setting = window(60, '09:00', '11:00')
-    const { state, starts } = ticks(armed, at(0), at(23), setting)
-    expect(starts).toEqual([at(9, 13), at(10, 13), at(11, 13)])
-    expect(lookAroundNextAt({ ...BOT, lookAround: setting }, state, at(11, 14))).toBe(at(9, 13, 3))
-  })
-
   it.each([
     [30, '11:00', [0, 30, 60, 90, 120]],
     [60, '12:00', [0, 60, 120, 180]],
@@ -249,6 +247,13 @@ describe('Look around hours in the owner’s zone', () => {
     // Hours holding no start that stays in its day name none.
     const never = { ...window(60, '23:50', '23:59'), timeZone: 'Asia/Shanghai' }
     expect(lookAroundNextAt(on(never), state, from)).toBeUndefined()
+  })
+
+  it('names the chosen times a bot’s spread carries past midnight', () => {
+    const lastAt2350 = window(50, '23:00', '23:50')
+    expect(lookAroundNeverStarts(lastAt2350, botStartingAfter(9).id)).toEqual([])
+    expect(lookAroundNeverStarts(lastAt2350, botStartingAfter(10).id)).toEqual(['23:50'])
+    expect(lookAroundNeverStarts(LOOK_AROUND_DEFAULTS, botStartingAfter(19).id)).toEqual([])
   })
 
   it('counts a slot from before the zone’s midnight as an earlier day', () => {

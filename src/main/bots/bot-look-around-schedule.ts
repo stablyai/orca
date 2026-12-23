@@ -22,8 +22,6 @@ export const LOOK_RECENT_MS = 60 * 60 * 1000
 
 /** Look around hours fall on :00 for every bot at once; each bot starts up to this much later. */
 const MAX_LOOK_SPREAD_MINUTES = 20
-/** Custom hours spread as the presets do; false starts them exactly on the slot. */
-const SPREAD_CUSTOM_HOURS = true
 
 const DAY_MS = 24 * 60 * 60 * 1000
 // A weekday-only schedule has a slot within a week.
@@ -32,11 +30,6 @@ const NEXT_SLOT_SCAN_DAYS = 14
 /** How long after each slot the bot's look starts, fixed by its id: whole minutes, as its time is shown. */
 export function lookAroundSpreadMs(botId: string): number {
   return Math.floor(idFraction(botId) * MAX_LOOK_SPREAD_MINUTES) * 60_000
-}
-
-/** How long after each slot of this setting the look starts. */
-function startDelayMs(setting: BotLookAround, botId: string): number {
-  return lookAroundCustomOf(setting) && !SPREAD_CUSTOM_HOURS ? 0 : lookAroundSpreadMs(botId)
 }
 
 /** A look this soon before a slot stands in for it; half an interval at most, so a short
@@ -60,6 +53,30 @@ function lookAroundCalendar(setting: Pick<BotLookAround, 'timeZone'>): ScheduleC
   return automationScheduleCalendar(setting.timeZone)
 }
 
+/** Whether the look for `slot` starts before its day ends. One carried past midnight is a day old
+ *  by then (see `lookAroundDueAt`), so it never runs. */
+function startsInItsDay(calendar: ScheduleCalendar, slot: number, delay: number): boolean {
+  return slot >= calendar.startOfDay(slot + delay)
+}
+
+/** The setting's times of day, as "HH:MM", that this bot can never look at. */
+export function lookAroundNeverStarts(
+  setting: Pick<BotLookAround, 'every' | 'custom'>,
+  botId: string
+): string[] {
+  // Read on a day with no clock change, so the answer is about the times and not a date.
+  const calendar = automationScheduleCalendar('UTC')
+  const day = calendar.startOfDay(Date.UTC(2000, 0, 5, 12))
+  const delay = lookAroundSpreadMs(botId)
+  const clock = (value: number): string => String(value).padStart(2, '0')
+  return lookAroundSlotMinutes(setting)
+    .map((at) => ({ hour: Math.floor(at / 60), minute: at % 60 }))
+    .filter(
+      ({ hour, minute }) => !startsInItsDay(calendar, calendar.atTime(day, hour, minute), delay)
+    )
+    .map(({ hour, minute }) => `${clock(hour)}:${clock(minute)}`)
+}
+
 function slotsOn(
   setting: Pick<BotLookAround, 'every' | 'custom' | 'weekdaysOnly'>,
   calendar: ScheduleCalendar,
@@ -71,10 +88,9 @@ function slotsOn(
     if (setting.weekdaysOnly && (weekday === 0 || weekday === 6)) {
       return []
     }
-    // A start carried past midnight is a day old by then (see `lookAroundDueAt`), so never a slot.
     return minutes
       .map((at) => calendar.atTime(day, Math.floor(at / 60), at % 60))
-      .filter((slot) => slot >= calendar.startOfDay(slot + delay))
+      .filter((slot) => startsInItsDay(calendar, slot, delay))
   }
 }
 
@@ -130,7 +146,7 @@ export function lookAroundDueAt(
     return null
   }
   const setting = botLookAround(bot)
-  const delay = startDelayMs(setting, bot.id)
+  const delay = lookAroundSpreadMs(bot.id)
   const slot = latestLookAroundSlotAtOrBefore(setting, state.armedAt, now - delay, delay)
   if (
     slot === null ||
@@ -158,7 +174,7 @@ export function lookAroundNextAt(
     return undefined
   }
   const setting = botLookAround(bot)
-  const delay = startDelayMs(setting, bot.id)
+  const delay = lookAroundSpreadMs(bot.id)
   // A usage limit holds looks until its reset, which then catches up a slot still owed that day.
   const until = usageLimitedUntil(state.runs, selectedAccount)
   // A slot the last look takes or stands in for (see `lookAroundDueAt`) is never next: it takes
