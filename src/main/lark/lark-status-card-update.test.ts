@@ -360,7 +360,7 @@ describe('LarkHostService in-place status card updates against FakeLarkServer', 
       }
     }
 
-    // 3) >24KB answer folds the status card and POSTs a new preview card + reply.md file.
+    // 3) >24KB answer folds the status card and POSTs the reply.md file before the preview card.
     await pushDm('oc_dm_inplace', 'om_dm_long', 'write a very long report')
     const longCard = await waitForPendingCard(service, 'om_dm_long')
     const sendsBeforeLong = server.ops.filter((op) => op.kind === 'send').length
@@ -371,7 +371,7 @@ describe('LarkHostService in-place status card updates against FakeLarkServer', 
       filledAt: 1_700_000_020_000
     })
     service.repliesFilled()
-    await vi.waitFor(() => expect(server.ops.some((op) => op.msgType === 'file')).toBe(true))
+    await vi.waitFor(() => expect(rows).toEqual([]))
     const longPatch = server.ops.find(
       (op) => op.kind === 'patch' && op.messageId === longCard.messageId
     )!
@@ -379,8 +379,8 @@ describe('LarkHostService in-place status card updates against FakeLarkServer', 
     expect(longPatch.content).not.toContain('reply.md')
     expect(longPatch.content).not.toContain('"tag":"button"')
     const longNewSends = server.ops.filter((op) => op.kind === 'send').slice(sendsBeforeLong)
-    expect(longNewSends.map((op) => op.msgType)).toEqual(['interactive', 'file'])
-    expect(longNewSends[0]!.content).toContain('reply.md')
+    expect(longNewSends.map((op) => op.msgType)).toEqual(['file', 'interactive'])
+    expect(longNewSends[1]!.content).toContain('reply.md')
 
     // 4) Group @mention topic folds the initial threaded status card and POSTs the answer as a reply in the same topic.
     await server.pushEvent(APP_SCOUT, 'im.message.receive_v1', {

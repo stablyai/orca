@@ -208,7 +208,7 @@ describe('an answer whose words Lark refuses', () => {
       ['reply', 200]
     ])
     expect(posts[1]!.body).toContain('Wait with “sleep 70”\n')
-    expect(replies().map((op) => op.msgType)).toEqual(['interactive', 'file'])
+    expect(replies().map((op) => op.msgType)).toEqual(['file', 'interactive'])
     expect(replies().every((op) => op.uuid!.length <= 50)).toBe(true)
     expect(rows).toEqual([])
   })
@@ -241,8 +241,8 @@ describe('an answer whose words Lark refuses', () => {
     expect(replies().map((op) => op.msgType)).toEqual([
       'interactive',
       'interactive',
-      'interactive',
-      'file'
+      'file',
+      'interactive'
     ])
   })
 
@@ -295,7 +295,7 @@ describe('an answer whose words Lark refuses', () => {
       expect(rows).toHaveLength(1)
       await drain()
       expect(posts.some((post) => post.body.includes('refused this answer'))).toBe(false)
-      expect(replies().map((op) => op.msgType)).toEqual(['interactive', 'file'])
+      expect(replies().map((op) => op.msgType)).toEqual(['file', 'interactive'])
       expect(rows).toEqual([])
     }
   )

@@ -14,7 +14,7 @@ import type { LarkMentionText } from './lark-mentions'
 import type { LarkRestClient } from './lark-rest-client'
 
 /**
- * Delivers a final answer card (or >24KB summary + reply.md); throws on failure so the outbox retries.
+ * Delivers a final answer card (or >24KB reply.md + summary); throws on failure so the outbox retries.
  * Words Lark refuses go once more without inline code, then a line says so. A refused id is unused, so
  * all forms share `options.uuid`: for the hour Lark remembers it, a retry or restart shows only one.
  */
@@ -32,61 +32,92 @@ export async function deliverLarkAnswer(
   const textOptions = { ...options, handlesTextRefusal: true }
   const partOptions = (part: 'card' | 'file') => ({
     ...options,
-    uuid: options.uuid ? `${options.uuid}:${part}` : undefined
+    uuid: larkActionUuid(options.uuid, part)
   })
-  const sendWords = async (words: typeof answer) => {
-    const delivery = await prepareAnswerDelivery(words)
-    const sendCard = async (card: LarkCard2, opts = textOptions) => {
-      try {
-        return await deliverLarkCard(client, target, card, opts)
-      } catch (error) {
-        if (!isLarkCardContentRefusal(error)) {
-          throw error
-        }
-        console.warn('[lark-bridge] card refused; sending the reply as text', {
-          appId: target.appId,
-          error
-        })
-        const text =
-          delivery.mode === 'card' ? words.message : 'Full response attached as reply.md.'
-        // Its own id: Lark wants a new one for new content, and a retry must not post twice.
-        const uuid = larkActionUuid(opts.uuid, 'text')
-        const sent = await deliverLarkMessage(client, target, 'text', { text }, { ...opts, uuid })
-        return sent.messageId || undefined
-      }
-    }
-    if (delivery.mode === 'card') {
-      return { messageId: await sendCard(delivery.card) }
-    }
-    const { fileKey } = await client.uploadFile({
-      fileName: delivery.fileName,
-      fileType: 'stream',
-      bytes: delivery.fileBytes
-    })
-    if (!fileKey) {
-      throw new Error('Lark file upload returned no file key')
-    }
-    const cardOptions = { ...textOptions, ...partOptions('card') }
-    return { messageId: await sendCard(delivery.summaryCard, cardOptions), fileKey }
-  }
   const orRefused = (error: unknown): null => {
     if (!isLarkTextRefusal(error)) {
       throw error
     }
     return null
   }
-  let sent = await sendWords(answer).catch(orRefused)
+  const sendCard = async (
+    card: LarkCard2,
+    fallbackText: string,
+    opts: typeof textOptions = textOptions
+  ) => {
+    try {
+      return await deliverLarkCard(client, target, card, opts)
+    } catch (error) {
+      if (!isLarkCardContentRefusal(error)) {
+        throw error
+      }
+      console.warn('[lark-bridge] card refused; sending the reply as text', {
+        appId: target.appId,
+        error
+      })
+      // Its own id: Lark wants a new one for new content, and a retry must not post twice.
+      const uuid = larkActionUuid(opts.uuid, 'text')
+      const sent = await deliverLarkMessage(
+        client,
+        target,
+        'text',
+        { text: fallbackText },
+        { ...opts, uuid }
+      )
+      return sent.messageId || undefined
+    }
+  }
+  let fileSent = false
+  const sendWords = async (words: typeof answer): Promise<{ messageId?: string } | null> => {
+    const delivery = await prepareAnswerDelivery(words)
+    if (delivery.mode === 'card') {
+      return sendCard(delivery.card, words.message)
+        .then((messageId) => ({ messageId }))
+        .catch(orRefused)
+    }
+    if (!fileSent) {
+      const uploaded = await client
+        .uploadFile({
+          fileName: delivery.fileName,
+          fileType: 'stream',
+          bytes: delivery.fileBytes
+        })
+        .catch(orRefused)
+      if (!uploaded) {
+        return null
+      }
+      if (!uploaded.fileKey) {
+        throw new Error('Lark file upload returned no file key')
+      }
+      // Send the full file first so a summary card never goes out claiming an attachment that failed.
+      // The file message carries only a file_key, so a 403 here is not a text refusal and must retry.
+      await deliverLarkMessage(
+        client,
+        target,
+        'file',
+        { file_key: uploaded.fileKey },
+        partOptions('file')
+      )
+      fileSent = true
+    }
+    const cardOptions = { ...textOptions, ...partOptions('card') }
+    return sendCard(delivery.summaryCard, 'Full response attached as reply.md.', cardOptions)
+      .then((messageId) => ({ messageId }))
+      .catch(orRefused)
+  }
+  let sent = await sendWords(answer)
   const quoted = sent ? null : await withoutInlineCode(answer)
   if (quoted) {
-    sent = await sendWords({ ...answer, ...quoted }).catch(orRefused)
+    sent = await sendWords({ ...answer, ...quoted })
   }
   if (!sent) {
     const line = `${botLarkServiceName(client)} refused this answer. Read it in Orca.`
-    const lineOptions = { ...textOptions, updateStatusCard: undefined }
+    const lineOptions = {
+      ...textOptions,
+      ...(fileSent ? partOptions('card') : {}),
+      updateStatusCard: undefined
+    }
     await deliverLarkCard(client, target, buildNoteCard(line), lineOptions)
-  } else if (sent.fileKey) {
-    const content = { file_key: sent.fileKey }
-    await deliverLarkMessage(client, target, 'file', content, partOptions('file'))
   }
   return sent?.messageId
 }
