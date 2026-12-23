@@ -34,7 +34,6 @@ import {
   getPairedDeviceIdsByEnvironment,
   isWorkspaceOwnedBySomeoneElse
 } from '../../../../../../shared/workspace-view/workspace-creator-visibility'
-import { getWorkspaceStatus } from '../../../../../../shared/workspace/status/workspace-statuses'
 import { selectWorkspaceStatusesForHost } from '@/store/workspaces/status/host-workspace-status-columns'
 import { createSleepingSweepHiddenCheck } from './sleeping-sweep-visibility'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
@@ -102,7 +101,11 @@ const REVEAL_WORKSPACE: Record<keyof WorkspaceRowFilters, (context: RevealContex
         ? getWorkspaceStatusOnHost(worktree, targetHostId, state.workspaceStatuses)
         : SIDEBAR_LISTS_MAIN_FEED
           ? getWorkspaceStatusOnHost(worktree, repo ? targetHostId : null, state.workspaceStatuses)
-          : getWorkspaceStatus(worktree, selectWorkspaceStatusesForHost(state, worktree))
+          : getWorkspaceStatusOnHost(
+              worktree,
+              repo ? targetHostId : null,
+              selectWorkspaceStatusesForHost(state, worktree)
+            )
     if (state.hiddenWorkspaceStatusIds.includes(status)) {
       state.setHiddenWorkspaceStatusIds(
         state.hiddenWorkspaceStatusIds.filter((id) => id !== status)

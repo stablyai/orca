@@ -5,7 +5,10 @@ import {
 } from '../../../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
-import type { WorkspaceRowFactReader } from '../../../../../../shared/workspace-view/workspace-row-filters'
+import {
+  getWorkspaceStatusOnHost,
+  type WorkspaceRowFactReader
+} from '../../../../../../shared/workspace-view/workspace-row-filters'
 import {
   isAutomationGeneratedWorkspace,
   isCliCreatedWorkspace,
@@ -27,7 +30,6 @@ import {
   type WindowOwnershipLookup
 } from '../../../../../../shared/window-ownership/window-ownership-lookup'
 import { isInactiveWorkspace } from '@/lib/workspace/activity/worktree-activity-state'
-import { getWorkspaceStatus } from '../../../../../../shared/workspace/status/workspace-statuses'
 import {
   selectWorkspaceStatusesForHost,
   type HostStatusColumnInputs
@@ -82,8 +84,13 @@ export function buildDesktopWorkspaceRowFactReader(
     isCliCreated: isCliCreatedWorkspace,
     isDetachedHead: isDetachedHeadWorkspace,
     isMainWorktree: (worktree) => worktree.isMainWorktree,
+    // Same rule as folders and the main feed, so a runtime-only hidden id hides both alike.
     workspaceStatus: (worktree) =>
-      getWorkspaceStatus(worktree, selectWorkspaceStatusesForHost(inputs.statusColumns, worktree)),
+      getWorkspaceStatusOnHost(
+        worktree,
+        hostId(worktree),
+        selectWorkspaceStatusesForHost(inputs.statusColumns, worktree)
+      ),
     isSleeping: (worktree) => {
       if (
         checkOtherWindowOwner &&

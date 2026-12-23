@@ -8,7 +8,7 @@ import { sidebarHasActiveFilters } from '@/components/sidebar/worktree-list/cont
 import { computeVisibleWorktreeIds } from '@/components/sidebar/worktree-list/listing/compute-visible-worktrees'
 import { buildVisibleWorktreeOptionsFromState } from '@/components/sidebar/worktree-list/listing/visible-worktree-options-from-state'
 import { NO_HIDDEN_PROJECTS } from '../../../shared/project/catalog/hidden-projects'
-import { isFolderWorkspaceFromOtherDevice } from '../../../shared/workspace-view/workspace-creator-visibility'
+import { selectVisibleSidebarFolderWorkspaces } from '../../../shared/sidebar-list/hosts/visible-folder-workspaces'
 import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
@@ -34,10 +34,18 @@ export function isWorkspaceNotificationMutedBySidebarFilters(
   const scope = parseWorkspaceKey(workspaceId)
   if (scope?.type === 'folder') {
     const folder = selectFolderWorkspaces(state).find((item) => item.id === scope.folderWorkspaceId)
+    // The sidebar's own folder pass with host filters lifted, so every Hide switch mutes alike.
     return (
       folder !== undefined &&
-      inputs.hideWorkspacesFromOtherDevices &&
-      isFolderWorkspaceFromOtherDevice(folder, inputs.pairedDeviceIdsByEnvironment)
+      selectVisibleSidebarFolderWorkspaces({
+        folderWorkspaces: [folder],
+        projectGroups: state.projectGroups,
+        visibleHostIdSet: null,
+        defaultHostId: inputs.defaultHostId,
+        filters: inputs,
+        pairedDeviceIdsByEnvironment: inputs.pairedDeviceIdsByEnvironment,
+        workspaceStatuses: state.workspaceStatuses
+      }).length === 0
     )
   }
   const known = getIndexedAllWorktrees(selectWorktreesByRepo(state)).some(
