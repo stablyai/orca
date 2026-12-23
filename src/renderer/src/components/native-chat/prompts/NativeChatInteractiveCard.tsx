@@ -67,7 +67,6 @@ export function NativeChatInteractiveCard({
     return (
       <NativeChatQuestionCard
         key={askKey}
-        // The card unmounts while its agent is gone; its picks and typed text come back with it.
         memoryKey={askKey}
         prompt={card.prompt}
         isSubmitting={submitting}

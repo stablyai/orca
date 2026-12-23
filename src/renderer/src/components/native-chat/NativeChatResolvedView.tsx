@@ -52,6 +52,7 @@ import { NativeChatMarkdownImageOwnerContext } from './media/images/native-chat-
 import { useRecheckNativeChatFileLinksWhenTurnEnds } from './links/actions/use-native-chat-file-link-existence'
 import { useNativeChatLocalCommandAnswer } from './session/options/terminal/use-native-chat-local-command-answer'
 import { useNativeChatAgentPresenceStatus } from './session/status/use-native-chat-agent-presence'
+import { NativeChatPaneViewMemoryContext } from './pane/ownership/native-chat-pane-view-memory'
 import { appStoreActions } from '@/store/actions'
 
 export function NativeChatResolvedView({
@@ -197,6 +198,8 @@ export function NativeChatResolvedView({
   })
   const { card: shownPromptCard, collapsedCard } = promptCardPresentation
   const mountedPromptCard = shownPromptCard ?? collapsedCard
+  // The card unmounts while its agent is gone; its picks and typed text come back with it.
+  const [promptCardMemory] = useState(() => new Map<string, unknown>())
   const composerReady = shownPromptCard === null && targetPtyId !== null && canSend
   const pendingMessages = useMemo(
     () => pendingSendsAsMessages(pending, sessionAfterCommandBoundaries.messages, sendWorkingEpoch),
@@ -340,21 +343,24 @@ export function NativeChatResolvedView({
               inert={collapsedCard !== null}
               className="contents"
             >
-              <NativeChatInteractiveCard
-                key={actionKey}
-                card={mountedPromptCard}
-                send={interactiveSend}
-                requiresTerminal={nativeChatAskRequiresTerminal(agent)}
-                onAnswerInTerminal={onSwitchToTerminal}
-                onDismiss={promptCardPresentation.dismiss}
-                onCollapse={
-                  mountedPromptCard?.kind === 'approval' && mountedPromptCard.approval.startupDialog
-                    ? undefined
-                    : promptCardPresentation.collapse
-                }
-                shouldFocus={shownPromptCard !== null && isVisible && isFocusedGroup}
-                answerInputRef={questionAnswerInputRef}
-              />
+              <NativeChatPaneViewMemoryContext value={promptCardMemory}>
+                <NativeChatInteractiveCard
+                  key={actionKey}
+                  card={mountedPromptCard}
+                  send={interactiveSend}
+                  requiresTerminal={nativeChatAskRequiresTerminal(agent)}
+                  onAnswerInTerminal={onSwitchToTerminal}
+                  onDismiss={promptCardPresentation.dismiss}
+                  onCollapse={
+                    mountedPromptCard?.kind === 'approval' &&
+                    mountedPromptCard.approval.startupDialog
+                      ? undefined
+                      : promptCardPresentation.collapse
+                  }
+                  shouldFocus={shownPromptCard !== null && isVisible && isFocusedGroup}
+                  answerInputRef={questionAnswerInputRef}
+                />
+              </NativeChatPaneViewMemoryContext>
             </div>
           ) : null}
           {collapsedCard ? (

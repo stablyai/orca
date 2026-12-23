@@ -10,6 +10,12 @@ import {
   type SetStateAction
 } from 'react'
 import { useAppStore } from '@/store'
+import {
+  dropOldestBeyond,
+  NativeChatPaneViewMemoryContext,
+  readNativeChatPaneViewMemory as readPane,
+  writeNativeChatPaneViewMemory as writePane
+} from './native-chat-pane-view-memory'
 
 /** The chat tab a releasable view belongs to; null on surfaces that never release their view. */
 export type NativeChatViewTab = {
@@ -168,22 +174,6 @@ export function writeNativeChatViewMemory(
   listeners.get(tab.tabId)?.forEach((listener) => listener())
 }
 
-function dropOldestBeyond(record: Map<string, unknown>, key: string, keep: number): void {
-  const prefix = key.slice(0, key.indexOf(':') + 1)
-  const group = [...record]
-    .filter(([entry, value]) => entry.startsWith(prefix) && !isInFlight(value))
-    .map(([entry]) => entry)
-  for (const stale of group.slice(0, Math.max(0, group.length - keep))) {
-    record.delete(stale)
-  }
-}
-
-function isInFlight(value: unknown): boolean {
-  return (
-    typeof value === 'object' && value !== null && 'inFlight' in value && value.inFlight === true
-  )
-}
-
 export function subscribeToNativeChatViewTab(tabId: string, listener: () => void): () => void {
   let set = listeners.get(tabId)
   if (!set) {
@@ -335,9 +325,14 @@ export function useNativeChatViewMemory<T>(
   write: (value: T | undefined) => void
 } {
   const tab = useContext(NativeChatViewTabContext)
+  const pane = useContext(NativeChatPaneViewMemoryContext)
   const tabId = tab?.tabId
   const read = (): T | undefined =>
-    tab && key !== undefined ? readNativeChatViewMemory<T>(tab, key) : undefined
+    key === undefined
+      ? undefined
+      : tab
+        ? readNativeChatViewMemory<T>(tab, key)
+        : readPane(pane, key)
   // Read again when the tab or key changes: a swapped slot or remounted chat reads its own tab's value.
   const [held, setHeld] = useState(() => ({ tabId, key, saved: read() }))
   let saved = held.saved
@@ -349,9 +344,11 @@ export function useNativeChatViewMemory<T>(
     (value: T | undefined) => {
       if (tab && key !== undefined) {
         writeNativeChatViewMemory(tab, key, value, keepNewest)
+      } else if (pane && key !== undefined) {
+        writePane(pane, key, value, keepNewest)
       }
     },
-    [tab, key, keepNewest]
+    [tab, pane, key, keepNewest]
   )
   return { saved, write }
 }
