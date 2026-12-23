@@ -9,9 +9,12 @@ import {
   toggleReadAloud,
   useReadAloudSpeaking
 } from '../../../../platform/read-aloud/read-aloud-turn'
-import { colors, radii } from '../../../../theme/mobile-theme'
-import { themedStyleSheet } from '../../../../theme/themed-styles'
-import { useMobileColorScheme } from '../../../../theme/use-mobile-color-scheme'
+import {
+  chatActionButton,
+  chatActionIcon
+} from '../../../../components/code-presentation/MobileSourceCopyButton'
+import { pressedStyle } from '../../../../theme/mobile-theme'
+import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 
 /** Reads a reply aloud with the phone's voice; tapped again, or on another reply, it stops. */
 export function MobileNativeChatReadAloudButton({
@@ -21,7 +24,7 @@ export function MobileNativeChatReadAloudButton({
   messageId: string
   markdown: string
 }): React.JSX.Element | null {
-  useMobileColorScheme()
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const engine = useReadAloudEngine()
   const dictationHost = useContext(MobileDictationHostContext)
@@ -38,8 +41,7 @@ export function MobileNativeChatReadAloudButton({
   const Icon = speaking ? Square : Volume2
   return (
     <Pressable
-      style={({ pressed }) => [styles.button, pressed && styles.pressed]}
-      hitSlop={10}
+      style={({ pressed }) => [chatActionButton, pressed && pressedStyle]}
       accessibilityRole="button"
       accessibilityLabel={
         speaking
@@ -56,18 +58,7 @@ export function MobileNativeChatReadAloudButton({
         }
       }}
     >
-      <Icon size={14} color={speaking ? colors.textPrimary : colors.textMuted} />
+      <Icon {...chatActionIcon} color={speaking ? colors.textPrimary : colors.textMuted} />
     </Pressable>
   )
 }
-
-const styles = themedStyleSheet(() => ({
-  button: {
-    width: 24,
-    height: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: radii.control
-  },
-  pressed: { backgroundColor: colors.bgRaised }
-}))
