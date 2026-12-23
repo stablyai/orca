@@ -18,7 +18,7 @@ import {
 } from '../math/mobile-markdown-math-nodes'
 import { htmlPieces, restoreImageTokens, unindentImages } from './mobile-markdown-html-images'
 import { normalizeMobileMarkdownPreviewHtml } from './mobile-markdown-preview-html'
-import { endLinkifyUrlsAtProsePunctuation } from './markdown-linkify-prose-boundary'
+import { boundLinkifyUrls, keepUrlUnderscores } from './markdown-linkify-prose-boundary'
 import { withLastBlockClosed } from './mobile-markdown-forming-tail'
 
 // Like desktop and GitHub, support only reference-style footnotes. Pandoc's ^[...] eats regex classes like ^[0-9] and x^[2].
@@ -29,12 +29,7 @@ const markdown = new MarkdownIt({ html: true, linkify: true })
   .use(mobileMarkdownMath)
 // Every href parses as a link, file: included; routeMarkdownHref decides what a tap opens.
 markdown.validateLink = () => true
-endLinkifyUrlsAtProsePunctuation(markdown.linkify)
-// Like desktop's GFM autolinks, a host without a scheme links only after `www.`, so README.md and
-// setup.py stay words. linkify-it's fuzzyLink: false would drop www. links too.
-const linkifyMatch = markdown.linkify.match.bind(markdown.linkify)
-markdown.linkify.match = (text) =>
-  (linkifyMatch(text) ?? []).filter((link) => link.schema !== '' || /^www\./i.test(link.raw))
+boundLinkifyUrls(markdown.linkify)
 
 const PATH_FLANK = /[\w\\/]/
 const LINE_BREAK_TAG = /^<br\s*\/?>$/i
@@ -79,7 +74,9 @@ function phrasing(
     const token = tokens[index]!
     index += 1
     if (token.type === 'text') {
-      pushText(nodes, token.content)
+      const linkEnd = tokens[index - 2]?.markup.startsWith('_') ? index - 3 : index - 2
+      const link = tokens[linkEnd]?.markup === 'linkify' ? nodes.at(-1) : undefined
+      pushText(nodes, keepUrlUnderscores(link, token.content))
     } else if (token.type === 'softbreak') {
       pushText(nodes, '\n')
     } else if (token.type === 'hardbreak') {
@@ -102,11 +99,13 @@ function phrasing(
       const label = String(token.meta?.label ?? '')
       nodes.push({ type: 'footnoteReference', identifier: label, label })
     } else if (token.nesting === 1) {
+      const startsInUrl = tokens[index]?.markup === 'linkify'
       const inner = phrasing(tokens, index, token.type.replace(/_open$/, '_close'))
       index = inner.next + 1
       const previous = nodes.at(-1)
       const before = previous?.type === 'text' ? previous.value.slice(-1) : ''
       const after = tokens[index]?.type === 'text' ? (tokens[index]?.content[0] ?? '') : ''
+      const endsInUrl = tokens[inner.next - 1]?.markup === 'linkify'
       if (token.type === 'link_open') {
         nodes.push({
           type: 'link',
@@ -116,10 +115,20 @@ function phrasing(
       } else if (
         // Keep underscore emphasis literal beside path separators so a/__tests__/x.ts remains whole/tappable.
         token.markup.startsWith('_') &&
-        (PATH_FLANK.test(before) || PATH_FLANK.test(after))
+        (!startsInUrl || (/[\\/]/.test(before) && PATH_FLANK.test(after))) &&
+        (PATH_FLANK.test(before) || (!(after === '_' && endsInUrl) && PATH_FLANK.test(after)))
       ) {
-        const literal = inner.nodes.map(plainText).join('')
-        pushText(nodes, `${token.markup}${literal}${token.markup}`)
+        pushText(nodes, token.markup)
+        for (const child of inner.nodes) {
+          const literal = plainText(child)
+          const webLink = child.type !== 'text' && /^(?:https?:\/\/|www\.)/i.test(literal)
+          if (webLink && !startsInUrl) {
+            nodes.push(child)
+          } else {
+            pushText(nodes, literal)
+          }
+        }
+        pushText(nodes, keepUrlUnderscores(endsInUrl ? nodes.at(-1) : undefined, token.markup))
       } else if (token.type === 'strong_open') {
         nodes.push({ type: 'strong', children: inner.nodes })
       } else if (token.type === 'em_open') {
