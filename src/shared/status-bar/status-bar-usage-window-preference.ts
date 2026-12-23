@@ -1,5 +1,6 @@
 import type {
   ProviderRateLimits,
+  RateLimitBucket,
   RateLimitWindow
 } from '../agent-usage/rate-limits/rate-limit-types'
 
@@ -72,8 +73,10 @@ export function normalizeStatusBarUsageWindowPreference(value: unknown): string 
       return DEFAULT_STATUS_BAR_USAGE_WINDOW_PREFERENCE
     }
     try {
-      decodeURIComponent(encoded)
-      return `${BUCKET_SELECTOR_PREFIX}${encodeURIComponent(decodeURIComponent(encoded))}`
+      const canonical = `${BUCKET_SELECTOR_PREFIX}${encodeURIComponent(decodeURIComponent(encoded))}`
+      return canonical.length > MAX_STATUS_BAR_USAGE_WINDOW_PREFERENCE_LENGTH
+        ? DEFAULT_STATUS_BAR_USAGE_WINDOW_PREFERENCE
+        : canonical
     } catch {
       return DEFAULT_STATUS_BAR_USAGE_WINDOW_PREFERENCE
     }
@@ -143,6 +146,15 @@ function fixedWindowFor(p: ProviderRateLimits, key: FixedWindowKey): RateLimitWi
   }
 }
 
+function findBucketByTarget(
+  buckets: readonly RateLimitBucket[] | undefined,
+  target: string
+): RateLimitBucket | undefined {
+  return (
+    buckets?.find((entry) => entry.id === target) ?? buckets?.find((entry) => entry.name === target)
+  )
+}
+
 /** Resolves a pin to a concrete window in the current snapshot, or null to fall back to built-in. */
 export function resolveStatusBarUsageWindow(
   p: ProviderRateLimits | null | undefined,
@@ -157,9 +169,7 @@ export function resolveStatusBarUsageWindow(
     return window ? { window, kind: normalized } : null
   }
   const target = decodeURIComponent(normalized.slice(BUCKET_SELECTOR_PREFIX.length))
-  const bucket = p.buckets?.find(
-    (entry) => (entry.id ?? entry.name) === target || entry.name === target
-  )
+  const bucket = findBucketByTarget(p.buckets, target)
   return bucket ? { window: bucket, kind: 'bucket', bucketName: bucket.name } : null
 }
 
@@ -211,8 +221,12 @@ export function listStatusBarUsageWindowOptions(
       push({ value: 'monthly', kind: 'monthly', label: labels.monthly })
     }
     for (const bucket of p.buckets ?? []) {
+      const selector = buildBucketWindowSelector(bucket)
+      if (selector.length > MAX_STATUS_BAR_USAGE_WINDOW_PREFERENCE_LENGTH) {
+        continue
+      }
       push({
-        value: buildBucketWindowSelector(bucket),
+        value: selector,
         kind: 'bucket',
         bucketName: bucket.name,
         label: formatBucketLabel ? formatBucketLabel(bucket) : bucket.name
@@ -226,9 +240,7 @@ export function listStatusBarUsageWindowOptions(
       push({ value: current, kind: current, label: labels[current] })
     } else {
       const decoded = decodeURIComponent(current.slice(BUCKET_SELECTOR_PREFIX.length))
-      const bucket = p?.buckets?.find(
-        (entry) => (entry.id ?? entry.name) === decoded || entry.name === decoded
-      )
+      const bucket = findBucketByTarget(p?.buckets, decoded)
       push({
         value: current,
         kind: 'bucket',

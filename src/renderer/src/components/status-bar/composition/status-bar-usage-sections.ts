@@ -62,7 +62,8 @@ export function getPinnedUsageSection(
   p: ProviderRateLimits,
   preference: string | null | undefined,
   t: Translate = translate,
-  mode: StatusBarUsageMode = 'verbose'
+  mode: StatusBarUsageMode = 'verbose',
+  now?: number
 ): StatusBarUsageSection | null {
   const resolved = resolveStatusBarUsageWindow(p, preference)
   if (!resolved) {
@@ -80,7 +81,12 @@ export function getPinnedUsageSection(
     const label = shortUsageLabel(p, { label: resolved.bucketName ?? '', window }, false, t)
     return { key: `pinned:${preference}`, window, label, labelFirst: true }
   }
-  const label = mode === 'compact' ? '' : formatWindowLabel(window.windowMinutes)
+  const label =
+    mode === 'compact'
+      ? ''
+      : now === undefined
+        ? formatWindowLabel(window.windowMinutes)
+        : formatSectionWindowLabel(window, t, now)
   return { key: `pinned:${preference}`, window, label, labelFirst: false }
 }
 
@@ -233,7 +239,7 @@ export function getStatusBarUsageSections(
   if (!p || p.status === 'idle' || p.status === 'unavailable') {
     return []
   }
-  const pinned = getPinnedUsageSection(p, preference, t, mode)
+  const pinned = getPinnedUsageSection(p, preference, t, mode, now)
   if (pinned) {
     return [pinned]
   }

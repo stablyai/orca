@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { getStatusBarUsageSections } from './status-bar-usage-sections'
+import { formatCompactResetDuration } from '../usage/rate-limit-window-localized-label'
+import { getPinnedUsageSection, getStatusBarUsageSections } from './status-bar-usage-sections'
 
 const bucket = (name: string, usedPercent: number) => ({
   name,
@@ -74,6 +75,30 @@ describe('getStatusBarUsageSections window pins', () => {
       'session'
     )
     expect(pinnedCompact.map((s) => [s.window.usedPercent, s.label])).toEqual([[20, '']])
+  })
+
+  it('shows reset countdown in the verbose footer pin without duplicating it in roster rows', () => {
+    const now = 1_700_000_000_000
+    const resetsAt = now + 3 * 60 * 60 * 1000 + 25 * 60 * 1000
+    const withReset: ProviderRateLimits = {
+      ...claude,
+      weekly: { ...claude.weekly!, resetsAt }
+    }
+    const t = (_key: string, fallback: string): string => fallback
+    const expectedCountdown = formatCompactResetDuration(resetsAt - now, t)
+
+    const footerVerbose = getStatusBarUsageSections(withReset, 'verbose', t, now, true, 'weekly')
+    expect(footerVerbose.map((s) => [s.window.usedPercent, s.label])).toEqual([
+      [80, expectedCountdown]
+    ])
+    expect(expectedCountdown).not.toBe('wk')
+
+    // Roster rows render their own reset label next to the pinned label, so no clock here.
+    expect(getPinnedUsageSection(withReset, 'weekly', t)?.label).toBe('wk')
+    expect(getPinnedUsageSection(withReset, 'weekly', t, 'verbose')?.label).toBe('wk')
+    expect(getStatusBarUsageSections(withReset, 'compact', t, now, true, 'weekly')[0]?.label).toBe(
+      ''
+    )
   })
 
   it('falls back to built-in sections when the pinned window or pool is absent', () => {

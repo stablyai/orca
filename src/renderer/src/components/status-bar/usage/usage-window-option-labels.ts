@@ -11,6 +11,7 @@ import {
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isGroupedUsagePool } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
+import { formatWindowLabel } from '../../../../../shared/agent-usage/rate-limits/rate-limit-window-label'
 import { getWindowSections } from './provider-usage-labels'
 import { formatPoolCardLabel } from './usage-pool-label'
 
@@ -31,7 +32,10 @@ const RATE_LIMIT_FIELD_BY_PROVIDER: Record<ProviderRateLimits['provider'], keyof
   'mistral-vibe': 'mistralVibe'
 }
 
-export function getUsageWindowPreferenceLabels(t: Translate): {
+export function getUsageWindowPreferenceLabels(
+  t: Translate,
+  session?: RateLimitWindow | null
+): {
   auto: string
   session: string
   weekly: string
@@ -40,7 +44,10 @@ export function getUsageWindowPreferenceLabels(t: Translate): {
 } {
   return {
     auto: t('auto.components.status.bar.UsageWindowSelector.auto', 'Auto'),
-    session: t('auto.components.status.bar.UsageWindowSelector.session', '5h window'),
+    session:
+      session && session.windowMinutes > 0
+        ? formatWindowLabel(session.windowMinutes)
+        : t('auto.components.status.bar.UsageWindowSelector.session', '5h window'),
     weekly: t('auto.components.status.bar.UsageWindowSelector.weekly', 'Weekly window'),
     fableWeekly: t('auto.components.status.bar.StatusBar.a79c64f87e', 'Fable'),
     monthly: t('auto.components.status.bar.tooltip.7f7f208060', 'Monthly')
@@ -77,7 +84,7 @@ export function buildUsageWindowOptions(
   }
   return listStatusBarUsageWindowOptions(
     p,
-    getUsageWindowPreferenceLabels(t),
+    getUsageWindowPreferenceLabels(t, p?.session),
     currentPreference,
     (bucket) => (p ? bucketPickerLabel(p, labelsByWindow, t, bucket) : bucket.name)
   )

@@ -89,7 +89,7 @@ function UsageWindowProviderSubmenu({
           </span>
         </span>
       </DropdownMenuSubTrigger>
-      <DropdownMenuSubContent {...OPTIONS_MENU_ATTR} className="w-48" variant="picker">
+      <DropdownMenuSubContent {...OPTIONS_MENU_ATTR} className="w-48" variant="picker" scrollable>
         <DropdownMenuRadioGroup
           value={current}
           onValueChange={(next) => {

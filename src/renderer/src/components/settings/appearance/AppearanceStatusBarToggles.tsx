@@ -108,15 +108,23 @@ function UsageStatusBarToggleRow({
   onToggle: () => void
 }): React.JSX.Element {
   const switchId = useId()
+  const descriptionId = description ? `${switchId}-description` : undefined
   return (
     <SettingsRow
       label={title}
       htmlFor={switchId}
       description={description}
+      descriptionId={descriptionId}
       control={
         <div className="flex items-center gap-2">
           <StatusBarWindowSelect item={item} />
-          <Switch id={switchId} checked={checked} onCheckedChange={onToggle} aria-label={title} />
+          <Switch
+            id={switchId}
+            checked={checked}
+            onCheckedChange={onToggle}
+            aria-label={title}
+            aria-describedby={descriptionId}
+          />
         </div>
       }
     />

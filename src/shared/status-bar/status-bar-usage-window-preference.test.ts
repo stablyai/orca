@@ -6,10 +6,21 @@ import type {
 import {
   buildBucketWindowSelector,
   getStatusBarUsageWindowPreference,
+  listStatusBarUsageWindowOptions,
+  MAX_STATUS_BAR_USAGE_WINDOW_PREFERENCE_LENGTH,
   normalizeStatusBarUsageWindowOverrides,
+  normalizeStatusBarUsageWindowPreference,
   resolveStatusBarUsageWindow,
   setStatusBarUsageWindowPreference
 } from './status-bar-usage-window-preference'
+
+const OPTION_LABELS = {
+  auto: 'Auto',
+  session: '5h window',
+  weekly: 'Weekly window',
+  fableWeekly: 'Fable',
+  monthly: 'Monthly'
+}
 
 const claudeLimits: ProviderRateLimits = {
   provider: 'claude',
@@ -81,5 +92,67 @@ describe('resolveStatusBarUsageWindow', () => {
     const byName = buildBucketWindowSelector({ name: agyBucket.name })
     expect(resolveStatusBarUsageWindow(agyLimits, byName)?.window).toBe(agyBucket)
     expect(resolveStatusBarUsageWindow(agyLimits, 'bucket:missing-pool')).toBeNull()
+  })
+
+  it('prefers an exact bucket id match over another bucket name match', () => {
+    const first: RateLimitBucket = {
+      id: 'pool-a',
+      name: 'pool-b',
+      usedPercent: 11,
+      windowMinutes: 10_080,
+      resetsAt: null,
+      resetDescription: null
+    }
+    const second: RateLimitBucket = {
+      id: 'pool-b',
+      name: 'Pool B',
+      usedPercent: 22,
+      windowMinutes: 10_080,
+      resetsAt: null,
+      resetDescription: null
+    }
+    const limits: ProviderRateLimits = { ...agyLimits, buckets: [first, second] }
+    const resolved = resolveStatusBarUsageWindow(limits, 'bucket:pool-b')
+    expect(resolved?.window).toBe(second)
+    expect(resolved?.bucketName).toBe('Pool B')
+
+    const options = listStatusBarUsageWindowOptions(limits, OPTION_LABELS, 'bucket:pool-b')
+    expect(options.find((option) => option.value === 'bucket:pool-b')?.bucketName).toBe('Pool B')
+    // A selector not offered by any bucket id falls back to matching by bucket name.
+    expect(resolveStatusBarUsageWindow(limits, 'bucket:Pool%20B')?.window).toBe(second)
+  })
+})
+
+describe('statusBarUsageWindow selector length bounds', () => {
+  const bucketWithId = (id: string): RateLimitBucket => ({
+    id,
+    name: `Pool ${id.slice(0, 4)}`,
+    usedPercent: 30,
+    windowMinutes: 10_080,
+    resetsAt: null,
+    resetDescription: null
+  })
+
+  it('omits buckets whose selector exceeds the maximum preference length', () => {
+    const tooLong = bucketWithId('中'.repeat(22))
+    expect(buildBucketWindowSelector(tooLong).length).toBeGreaterThan(
+      MAX_STATUS_BAR_USAGE_WINDOW_PREFERENCE_LENGTH
+    )
+    const limits: ProviderRateLimits = { ...agyLimits, buckets: [tooLong] }
+    const options = listStatusBarUsageWindowOptions(limits, OPTION_LABELS)
+    expect(options.map((option) => option.kind)).toEqual(['auto'])
+    // Raw unencoded input fits the raw length gate but expands past the limit once canonicalized.
+    expect(normalizeStatusBarUsageWindowPreference(`bucket:${'中'.repeat(22)}`)).toBe('auto')
+  })
+
+  it('keeps a canonical selector that fits within the limit across re-normalization', () => {
+    const fits = bucketWithId('中'.repeat(20))
+    const selector = buildBucketWindowSelector(fits)
+    expect(selector.length).toBeLessThanOrEqual(MAX_STATUS_BAR_USAGE_WINDOW_PREFERENCE_LENGTH)
+    expect(normalizeStatusBarUsageWindowPreference(selector)).toBe(selector)
+    const limits: ProviderRateLimits = { ...agyLimits, buckets: [fits] }
+    expect(listStatusBarUsageWindowOptions(limits, OPTION_LABELS).map((o) => o.value)).toContain(
+      selector
+    )
   })
 })
