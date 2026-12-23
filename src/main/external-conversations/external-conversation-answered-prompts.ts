@@ -106,10 +106,8 @@ export class AnsweredPrompts {
     }
   }
 
-  /**
-   * Every prompt the watch tells, live or in a snapshot. One a turn end already dropped needs no
-   * forgetting: the cloud closed its card then, so a later answered report changes nothing.
-   */
+  /** Every prompt the watch tells, live or in a snapshot. A turn end doesn't forget it here, so
+   *  `settle` can meet it on a later turn. */
   saw(event: ConversationEvent | ConversationSnapshot): void {
     if (event.kind === 'snapshot') {
       for (const { conversation, worktreeId, paneKey, prompt } of event.conversations) {
