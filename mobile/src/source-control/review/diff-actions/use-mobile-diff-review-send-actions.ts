@@ -8,6 +8,7 @@ import { triggerError, triggerSelection } from '../../../platform/haptics/haptic
 import { formatDiffComments } from '../../../../../src/shared/file-review/diff-comments-format'
 import { clearSentMobileDiffComments } from '../review-notes/mobile-diff-comment-edit'
 import {
+  reviewTerminalAwaitsAnswer,
   reviewTerminalListRead,
   reviewTerminalSendRun
 } from '../terminal-delivery/mobile-review-terminal-operations'
@@ -116,6 +117,15 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
         }
         triggerSelection()
         setActionError(translate('session.useDiffReviewSendActions.sending', 'Sending…'))
+        // Before the heal too: its keys would steer the question's menu, and Enter would answer it.
+        if (await reviewTerminalAwaitsAnswer(client, terminal)) {
+          throw new Error(
+            translate(
+              'session.writeNotice.promptPending',
+              'The agent is waiting for an answer to a question or approval.'
+            )
+          )
+        }
         // Heal by terminal handle so native-chat image leftovers cannot join review notes.
         if (!(await healMobileNativeChatStaleInput({ client, terminal, deviceToken: null }))) {
           throw new Error(sendFailed)

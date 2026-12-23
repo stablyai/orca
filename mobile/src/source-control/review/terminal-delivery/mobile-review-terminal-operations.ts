@@ -2,6 +2,7 @@ import { bindDeferredRpcOperation, defineRpcOperation } from '../../../transport
 import { rpcResultVariant } from '../../../transport/rpc/rpc-operation-result-reader'
 import {
   reviewCreatedTerminalSchema,
+  reviewTerminalAwaitsAnswerSchema,
   reviewTerminalSendAcceptedSchema,
   reviewTerminalTabsSchema
 } from './review-terminal-reply-schema'
@@ -27,6 +28,26 @@ export const reviewTerminalSendRun = bindDeferredRpcOperation(
     read: rpcResultVariant('terminal-send-accepted', reviewTerminalSendAcceptedSchema)
   })
 )
+
+// A refusal (an older host, a sleeping agent) shows no question, so the send still goes there.
+const reviewTerminalAwaitsAnswerRead = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'terminal.review-agent-awaits-answer',
+    method: 'terminal.agentStatus',
+    acceptance: 'success-result-or-skip',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('terminal-awaits-answer', reviewTerminalAwaitsAnswerSchema)
+  })
+)
+
+export async function reviewTerminalAwaitsAnswer(
+  client: Parameters<typeof reviewTerminalAwaitsAnswerRead.request>[0],
+  terminal: string
+): Promise<boolean> {
+  const response = await reviewTerminalAwaitsAnswerRead.request(client, { terminal })
+  const read = reviewTerminalAwaitsAnswerRead.interpret(response)
+  return read.accepted && read.value
+}
 
 // This reader needs sendable terminal tabs; file-only and whole-snapshot readers cannot replace it.
 export const reviewTerminalListRead = bindDeferredRpcOperation(

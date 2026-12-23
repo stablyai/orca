@@ -3,6 +3,7 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { DiffComment } from '../../../../../src/shared/file-review/diff-comment-types'
 import { createFakeRpcClient } from '../../../mobile-web-shell/test-support/bridge-host-test-fakes'
+import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { RpcResponse } from '../../../transport/rpc/rpc-wire-types'
 import type { ReviewScreenState } from '../diff-state/mobile-diff-review-screen-model'
 import {
@@ -40,6 +41,16 @@ const readyState = (): ReviewScreenState => ({
   reviewState: { version: 1, files: {} }
 })
 const ACCEPTED: RpcResponse = { id: 'r', ok: true, result: { send: { accepted: true } } }
+const NO_STATUS_METHOD: RpcResponse = {
+  id: 'r',
+  ok: false,
+  error: { code: 'method_not_found', message: 'Unknown method' }
+}
+const agentStatus = (status: 'permission' | 'idle'): RpcResponse => ({
+  id: 'r',
+  ok: true,
+  result: { agentStatus: { handle: 't1', isRunningAgent: true, status } }
+})
 const sentIds = (comments: readonly DiffComment[]) =>
   comments.filter((comment) => comment.sentAt !== undefined).map((comment) => comment.id)
 
@@ -50,14 +61,21 @@ type SendActions = ReturnType<typeof useMobileDiffReviewSendActions>
 
 function renderSendActions({
   hostCapabilities = [],
+  readAgentStatus = () => NO_STATUS_METHOD,
   save = async () => {},
   trackScreenState = false
 }: {
   hostCapabilities?: readonly string[]
+  readAgentStatus?: () => RpcResponse
   save?: () => Promise<void>
   trackScreenState?: boolean
 } = {}) {
-  const client = createFakeRpcClient()
+  const host = createFakeRpcClient()
+  const client: RpcClient = {
+    ...host,
+    sendRequest: async (...args) =>
+      args[0] === 'terminal.agentStatus' ? readAgentStatus() : host.sendRequest(...args)
+  }
   const saved: DiffComment[][] = []
   let actions!: SendActions
   function Screen() {
@@ -86,7 +104,7 @@ function renderSendActions({
     root = create(<Screen />)
   })
   return {
-    client,
+    client: host,
     saved,
     send: (terminal: string, comments: readonly DiffComment[]) =>
       actions.sendPromptToTerminal(terminal, comments),
@@ -163,4 +181,22 @@ it('does not carry a failed save’s sent marker into the next send', async () =
     client.requests[1].resolve(ACCEPTED)
   })
   expect(saved.map(sentIds)).toEqual([['first'], ['second']])
+})
+
+it('types nothing and keeps the note unsent until the agent’s question is answered', async () => {
+  let status = agentStatus('permission')
+  const { client, saved, send } = renderSendActions({ readAgentStatus: () => status })
+  await act(async () => {
+    void send('t1', [note('first')])
+  })
+  expect([client.requests, saved]).toEqual([[], []])
+
+  status = agentStatus('idle')
+  await act(async () => {
+    void send('t1', [note('first')])
+  })
+  await act(async () => {
+    client.requests[0].resolve(ACCEPTED)
+  })
+  expect(saved.map(sentIds)).toEqual([['first']])
 })
