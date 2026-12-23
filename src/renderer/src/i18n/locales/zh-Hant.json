@@ -8046,7 +8046,7 @@
             "resetsIn": "{{duration}}後重設"
           },
           "UsageDisplayToggle": {
-            "showRemaining": "顯示剩餘用量",
+            "showRemaining": "顯示剩餘額度",
             "showUsed": "顯示已用用量"
           },
           "prepaidBalance": {
@@ -25217,9 +25217,9 @@
       },
       "webhookSetup": {
         "heading": "設定 Webhook",
-        "keyAndSecret": "金鑰與簽署密鑰",
+        "keyAndSecret": "金鑰與簽名金鑰",
         "copiedReceipt": "✓ 已複製 URL",
-        "signingSecret": "簽署密鑰",
+        "signingSecret": "簽名金鑰",
         "addSecret": "新增…",
         "noSecret": "無",
         "sampleCall": "範例呼叫",
@@ -25844,7 +25844,7 @@
       "meta": "{{session}} · 原始工作階段保持不變",
       "modeLatestStatus": "最新狀態（建議）",
       "modeFullTranscript": "完整記錄",
-      "modeFullCost": "速度較慢，且會使用較多的方案額度或 API 點數。",
+      "modeFullCost": "速度較慢，且會使用較多的方案額度或 API 額度。",
       "startSessionSentence": "開始工作階段"
     },
     "status": {
