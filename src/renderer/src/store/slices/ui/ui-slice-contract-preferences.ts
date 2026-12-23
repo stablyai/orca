@@ -150,8 +150,8 @@ export type UISlicePreferences = {
   /** Dragged cap on the sidebar Bots section; null keeps the default 40% cap. */
   sidebarBotsHeight: number | null
   sidebarThreadsHeight: number | null
-  setSidebarBotsHeight: (height: number | null) => void
-  setSidebarThreadsHeight: (height: number | null) => void
+  /** One write for both: each write echoes every saved height back, so two would undo each other. */
+  setSidebarSectionHeights: (heights: { bots?: number | null; threads?: number | null }) => void
   sidebarProjectsFirst: boolean
   sidebarThreadsPosition: number
   swapSidebarSections: (a: SidebarSection, b: SidebarSection) => void
@@ -254,6 +254,9 @@ export type UISlicePersistence = {
   updateChangelog: ChangelogData | null
   // Why: UpdateCard is lazy-loaded and may miss the transient checking status; hold manual-check intent until a terminal state consumes it.
   updateUserInitiatedCycle: boolean
+  // Why: Settings shows its own update failures inline, so the sidebar skips runs started there.
+  updateSettingsRun: 'requested' | 'running' | null
+  setUpdateStartedInSettings: (startedInSettings: boolean) => void
   dismissedUpdateVersion: string | null
   dismissUpdate: (versionOverride?: string) => void
   clearDismissedUpdateVersion: () => void

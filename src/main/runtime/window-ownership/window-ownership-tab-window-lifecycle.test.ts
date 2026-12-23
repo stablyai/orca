@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import { getDefaultWorkspaceSession } from '../../../shared/orca-profiles/constants'
+import { decodeWindowOwnershipPayload } from '../../../shared/window-ownership/window-claim-codec'
 import {
   MAIN_WINDOW_KEY,
   projectIdentityOf,
@@ -16,12 +18,14 @@ import type { WorkspaceLayoutModel } from '../../../shared/workspace-layout/work
 import '../../../shared/workspace-layout/persistence/workspace-layout-save'
 import { WindowOwnershipService } from './window-ownership'
 import type { MainOwnershipReleaseResponse, WindowOwnershipPorts } from './window-ownership-ports'
+import { createWindowSessionFencer } from './window-view-session-fencer'
+import { projectWindowSessionForRead } from './window-view-session-read-projection'
 
 const HOST = LOCAL_EXECUTION_HOST_ID
 const WS_ID = workspaceIdentityOf(HOST, WS)
 const REPO = WS.split('::')[0]!
 
-function harness() {
+function harness(options: { splitLastTab?: boolean } = {}) {
   const context = testContext()
   const built = build(context, [
     { type: 'createTerminalTab', workspace: WS },
@@ -33,6 +37,15 @@ function harness() {
     throw new Error('expected three terminal tabs')
   }
   let model: WorkspaceLayoutModel = built.model
+  if (options.splitLastTab) {
+    const besideGroupId = model.workspaces[WS]!.groups[0]!.id
+    model = build(
+      context,
+      [{ type: 'splitGroup', workspace: WS, tabId: c, besideGroupId, direction: 'right' }],
+      model
+    ).model
+  }
+  const payloads = new Map<string, unknown>()
   const live = new Set<string>([MAIN_WINDOW_KEY])
   const crashed = new Set<string>()
   const rendererIds = new Map<string, number>([[MAIN_WINDOW_KEY, 1]])
@@ -118,7 +131,10 @@ function harness() {
         return { ok: true, result: applied.result }
       }
     },
-    persistence: { setWindowPayload: () => {}, clearWindowPayload: () => {} },
+    persistence: {
+      setWindowPayload: (key, payload) => void payloads.set(key, payload),
+      clearWindowPayload: () => {}
+    },
     catalog: {
       getMembershipInput: () => ({ rows: [wt(WS, REPO)] }),
       getRestoreCatalogSnapshot: () => ({
@@ -162,7 +178,10 @@ function harness() {
     setReleaseOverride: (fn: typeof releaseOverride) => {
       releaseOverride = fn
     },
-    popOut
+    popOut,
+    payloads,
+    groupOf: (tabId: string) =>
+      model.workspaces[WS]!.groups.find((group) => group.tabOrder.includes(tabId))!.id
   }
 }
 
@@ -242,5 +261,58 @@ describe('tab window transfer failure and crash recovery lifecycle', () => {
     expect(h.destroyed).not.toContain(tabWindow)
     expect(h.service.groups.ownerOfTab(WS_ID, h.b)).toBe(tabWindow)
     expect(h.holders.get('pty-b')).toBe(tabWindow)
+  })
+
+  it('restores the split a tab window last had in front, and the workspace owner keeps its own', async () => {
+    const h = harness({ splitLastTab: true })
+    const tabWindow = await h.popOut(h.b)
+    await h.service.groups.moveTabs(
+      { hostId: HOST, workspaceKey: WS, tabIds: [h.c], target: { windowKey: tabWindow } },
+      { cause: 'user' }
+    )
+    const mainSplit = h.groupOf(h.a)
+    const left = h.groupOf(h.b)
+    const right = h.groupOf(h.c)
+    expect(new Set([mainSplit, left, right]).size).toBe(3)
+    const stored = {
+      ...getDefaultWorkspaceSession(),
+      activeWorktreeId: WS,
+      activeGroupIdByWorktree: { [WS]: mainSplit }
+    }
+    const fencer = createWindowSessionFencer(h.service)
+    const restoredSplit = (windowKey: string) =>
+      projectWindowSessionForRead(
+        stored,
+        null,
+        windowKey,
+        h.service.ownerOf,
+        true,
+        decodeWindowOwnershipPayload(h.payloads.get(tabWindow))!.view,
+        h.service.shareOf
+      ).activeGroupIdByWorktree?.[WS]
+
+    // While running, a window sends changed keys; at quit it sends the whole session.
+    const patched = fencer.fenceEntriesPatch(
+      stored,
+      { fields: {}, entries: { activeGroupIdByWorktree: { set: { [WS]: right }, remove: [] } } },
+      null,
+      tabWindow
+    )
+    expect(patched.entries.activeGroupIdByWorktree).toBeUndefined()
+    expect(restoredSplit(tabWindow)).toBe(right)
+
+    const whole = { ...stored, activeGroupIdByWorktree: { [WS]: left } }
+    const saved = fencer.fenceState(stored, whole, null, tabWindow)
+    expect(saved.activeGroupIdByWorktree).toEqual({ [WS]: mainSplit })
+    expect(restoredSplit(tabWindow)).toBe(left)
+
+    // A split another window holds is never taken.
+    fencer.fencePatch(stored, { activeGroupIdByWorktree: { [WS]: mainSplit } }, null, tabWindow)
+    expect(restoredSplit(tabWindow)).toBe(left)
+    expect(restoredSplit(MAIN_WINDOW_KEY)).toBe(mainSplit)
+
+    // Nor handed back to the owner while the desktop record still names one that moved out.
+    stored.activeGroupIdByWorktree = { [WS]: left }
+    expect(restoredSplit(MAIN_WINDOW_KEY)).toBeUndefined()
   })
 })
