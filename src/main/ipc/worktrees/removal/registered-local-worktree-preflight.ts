@@ -1,5 +1,5 @@
 import {
-  canReuseUnlockedListing,
+  assertAcceptedMarkerPresent,
   checkRegistrationBeforeTeardown,
   probeWorktreeLock,
   refreshRemovalRegistration
@@ -95,22 +95,32 @@ export async function runRegisteredArchiveHook(args: {
     projectStore: args.projectStore,
     verifyCheckout: async () => {
       const guard = await captureAcceptedCheckoutGuard(path, markerOptions, accepted)
-      if (!(await canReuseUnlockedListing(repo, registeredWorktree, guard.gitdir, localOptions))) {
+      const initialProbe = await probeWorktreeLock(
+        repo,
+        registeredWorktree,
+        guard.gitdir,
+        markerOptions
+      )
+      let verifiedMarker = initialProbe.status === 'unlocked' ? initialProbe.marker : undefined
+      if (initialProbe.status !== 'unlocked') {
         const current = await refreshRemovalRegistration(repo, path, localOptions)
-        const lock = current.locked
-          ? 'locked'
-          : await probeWorktreeLock(repo, current, guard.gitdir, localOptions)
-        if (lock === 'locked') {
+        const refreshedProbe = current.locked
+          ? ({ status: 'locked' } as const)
+          : await probeWorktreeLock(repo, current, guard.gitdir, markerOptions)
+        if (refreshedProbe.status === 'locked') {
           throw new PreflightWorktreeLockError(
             createLockedWorktreeRemovalError(current.lockReason).message
           )
         }
         // Another repo may now own this path while the old repo still lists it as unlocked.
-        if (lock === 'unknown') {
+        if (refreshedProbe.status === 'unknown') {
           throw unconfirmedCheckoutAtPathError(path)
         }
+        verifiedMarker = refreshedProbe.marker
       }
-      if (!(await isAcceptedMarkerStillPresent(path, guard.gitdir, markerOptions))) {
+      if (verifiedMarker !== undefined) {
+        assertAcceptedMarkerPresent(path, verifiedMarker, guard.gitdir)
+      } else if (!(await isAcceptedMarkerStillPresent(path, guard.gitdir, markerOptions))) {
         throw differentCheckoutAtPathError(path)
       }
       args.verifyInstance?.()

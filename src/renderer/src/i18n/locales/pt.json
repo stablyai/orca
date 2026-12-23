@@ -33479,7 +33479,8 @@
         "unreachable": "Não é possível acessar o Orca Cloud. Verifique sua conexão e tente de novo.",
         "handOffExpired": "Esse repasse expirou ou já foi usado. Tente de novo.",
         "tripExpired": "O Slack não concluiu. Um login mais recente pode tê-lo substituído. Comece novamente.",
-        "wrongAccount": "Este login foi iniciado em outra conta do Orca. Entre com o Slack novamente a partir desta conta."
+        "wrongAccount": "Este login foi iniciado em outra conta do Orca. Entre com o Slack novamente a partir desta conta.",
+        "orcaLimit": "O Orca não pode adicionar mais bots a este workspace do Slack agora. Você ainda pode conectar apenas este."
       },
       "howToAsk": "Mencione <code>@{{name}}</code> em um canal ou envie uma mensagem direta.",
       "postAs": {
@@ -33499,7 +33500,15 @@
       "connect": {
         "linked": "Slack vinculado."
       },
-      "setupTitle": "Configurar o Slack"
+      "setupTitle": "Configurar o Slack",
+      "orca": {
+        "only": "Conectar apenas {{name}}",
+        "already": "{{workspace}} já tem o Orca no Slack. Clique em Permitir no Slack para adicionar {{name}}.",
+        "waitingDetail": "Conclua no Slack. Se um admin precisar aprovar o Orca, volte aqui depois da aprovação.",
+        "continue": "Continuar no Slack",
+        "adding": "Adicionando {{name}} ao Slack…",
+        "ownApproval": "O Slack exige uma aprovação separada para {{name}}."
+      }
     },
     "groups": {
       "handoffsPaused": "Pausado após {{count}} repasses. Responda para continuar.",

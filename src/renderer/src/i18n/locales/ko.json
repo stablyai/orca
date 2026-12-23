@@ -32943,7 +32943,8 @@
         "unreachable": "Orca Cloud에 연결할 수 없습니다. 인터넷 연결을 확인하고 다시 시도하세요.",
         "handOffExpired": "인계가 만료되었거나 이미 사용되었습니다. 다시 시도하세요.",
         "tripExpired": "Slack 로그인이 완료되지 않았습니다. 더 최근 로그인으로 대체되었을 수 있습니다. 다시 시작하세요.",
-        "wrongAccount": "이 로그인은 다른 Orca 계정에서 시작되었습니다. 현재 계정에서 Slack으로 다시 로그인하세요."
+        "wrongAccount": "이 로그인은 다른 Orca 계정에서 시작되었습니다. 현재 계정에서 Slack으로 다시 로그인하세요.",
+        "orcaLimit": "지금은 Orca가 이 Slack 워크스페이스에 봇을 더 추가할 수 없습니다. 이 봇만 연결할 수는 있습니다."
       },
       "howToAsk": "채널에서 <code>@{{name}}</code>을(를) 멘션하거나 다이렉트 메시지를 보내세요.",
       "handOff": {
@@ -33020,7 +33021,15 @@
       "connect": {
         "linked": "Slack이 연결되었습니다."
       },
-      "setupTitle": "Slack 설정"
+      "setupTitle": "Slack 설정",
+      "orca": {
+        "only": "{{name}}만 연결",
+        "already": "{{workspace}}의 Slack에는 이미 Orca가 있습니다. Slack에서 허용을 눌러 {{name}}을(를) 추가하세요.",
+        "waitingDetail": "Slack에서 마무리하세요. 관리자가 Orca를 승인해야 한다면 승인된 후 여기로 돌아오세요.",
+        "continue": "Slack에서 계속",
+        "adding": "{{name}}을(를) Slack에 추가하는 중…",
+        "ownApproval": "Slack에서 {{name}}을(를) 따로 승인해야 합니다."
+      }
     },
     "whoCanAsk": {
       "searching": "검색 중…",

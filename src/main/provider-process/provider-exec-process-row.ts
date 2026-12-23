@@ -35,23 +35,30 @@ export async function readProviderExecProcessRow(
     ) {
       return 'unverifiable'
     }
-    return parseProviderExecProcessRow(pid, result.stdout)
+    if (result.stdout === 'absent\n') {
+      return null
+    }
+    const frame = /^(\d+) (\d+) (\d+) (\d+) (\d{1,6})\n$/.exec(result.stdout)
+    if (!frame) {
+      return 'unverifiable'
+    }
+    const [observedPid, ppid, pgid, seconds, usec] = frame.slice(1).map(Number)
+    if (
+      observedPid !== pid ||
+      ![observedPid, ppid, pgid, seconds, usec].every(Number.isSafeInteger) ||
+      pgid < 1 ||
+      usec > 999_999
+    ) {
+      return 'unverifiable'
+    }
+    return {
+      pid,
+      ppid,
+      pgid,
+      startedAt: `microsecond:${seconds}:${usec}`,
+      startResolution: 'microsecond'
+    }
   } catch {
     return 'unverifiable'
   }
-}
-
-export function parseProviderExecProcessRow(pid: number, stdout: string): ProcessRowRead {
-  if (stdout === 'absent\n') {
-    return null
-  }
-  const m = /^(\d+) (\d+) (\d+) (\d+) (\d{1,6})(?: ([01]))?\n$/.exec(stdout)
-  const vals = m ? m.slice(1, 6).map(Number) : []
-  const [gotPid, ppid, pgid, sec, usec] = vals
-  if (!m || gotPid !== pid || !vals.every(Number.isSafeInteger) || pgid < 1 || usec > 999_999) {
-    return 'unverifiable'
-  }
-  const startedAt = `microsecond:${sec}:${usec}`
-  const z = m[6] === '1' ? { zombie: true } : {}
-  return { pid, ppid, pgid, startedAt, startResolution: 'microsecond', ...z }
 }

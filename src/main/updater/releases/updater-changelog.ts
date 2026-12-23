@@ -64,6 +64,9 @@ export async function fetchChangelog(
     if (!isValidEntry(candidate) || !hasRichContent(candidate)) {
       continue
     }
+    if (compareVersions(candidate.version, incomingVersion) > 0) {
+      continue
+    }
 
     // Users may have missed their current version's card; reject only older highlights.
     if (localIndex !== -1) {

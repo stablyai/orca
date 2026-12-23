@@ -11,7 +11,7 @@ export function taskOpenedAt(item: TaskItem): number {
   return taskTime(opened) || taskTime(item.updatedAt)
 }
 
-const newestFirst = (items: readonly TaskItem[]): TaskItem[] =>
+export const newestFirst = (items: readonly TaskItem[]): TaskItem[] =>
   items
     .map((item) => ({ item, at: taskOpenedAt(item) }))
     .sort((a, b) => b.at - a.at)
@@ -189,24 +189,33 @@ export function sectionEntries(
       ]
 }
 
-export const groupByProject = (
-  items: readonly TaskItem[],
-  compare: (a: TaskItem, b: TaskItem) => number
-): TaskItem[] => newestFirst(items).sort(compare)
-
-/** Rows already grouped by project, under each project's name. */
+/** Rows bucketed by project key and ordered by project name then key, preserving each bucket's row order. */
 export function projectEntries(
   items: readonly TaskItem[],
   project: (item: TaskItem) => { key: string; label: string }
 ): TaskListEntry[] {
-  let previous = ''
-  return items.flatMap((item) => {
-    const { key, label } = project(item)
-    const entry = { type: 'item' as const, key: item.key, item }
-    if (key === previous) {
-      return [entry]
+  if (items.length === 0) {
+    return []
+  }
+  const collator = new Intl.Collator(undefined, { sensitivity: 'base' })
+  const buckets = new Map<string, { meta: { key: string; label: string }; rows: TaskItem[] }>()
+  for (const item of items) {
+    const meta = project(item)
+    const bucket = buckets.get(meta.key)
+    if (bucket) {
+      bucket.rows.push(item)
+    } else {
+      buckets.set(meta.key, { meta, rows: [item] })
     }
-    previous = key
-    return [{ type: 'section' as const, key: `section:${key}`, label }, entry]
-  })
+  }
+  return [...buckets.values()]
+    .sort(
+      (left, right) =>
+        collator.compare(left.meta.label, right.meta.label) ||
+        (left.meta.key < right.meta.key ? -1 : left.meta.key > right.meta.key ? 1 : 0)
+    )
+    .flatMap(({ meta, rows }) => [
+      { type: 'section' as const, key: `section:${meta.key}`, label: meta.label },
+      ...itemEntries(rows)
+    ])
 }

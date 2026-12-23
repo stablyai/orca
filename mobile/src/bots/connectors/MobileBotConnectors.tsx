@@ -131,7 +131,7 @@ function ConnectorsPage(
     hostKey,
     bot.id,
     reads,
-    slackApps.length > 0 || page.kind === 'slack-setup'
+    slackApps.length > 0 || bot.slackPending !== undefined || page.kind === 'slack-setup'
   )
   const linearPages = page.kind === 'linear' || page.kind === 'linear-setup'
   const linear = usePhoneLinearAccount(
