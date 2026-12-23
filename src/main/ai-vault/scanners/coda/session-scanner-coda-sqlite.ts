@@ -27,6 +27,7 @@ import {
   readOpenCodeDatabase
 } from '../opencode/sqlite/session-scanner-opencode-sqlite-open'
 import { scopedSessionRows } from '../session-scanner-sqlite-scope-rows'
+import { shouldCaptureFullFirstUserPrompt } from '../../prompts/session-scanner-first-user-prompt'
 import { readCodaFirstUserPrompt } from './session-scanner-coda-first-prompt'
 import { codaRowText, readCodaRows, type CodaMessageRow } from './session-scanner-coda-rows'
 
@@ -176,15 +177,17 @@ export function parseCodaSqliteSession(args: {
       const includeTools = Boolean(args.messages?.active)
       // The count must match consumeCodaRow's exclusions, so injected rows are filtered in JS
       // (codaRowText's JSON block parsing cannot be expressed in SQL).
-      const countRows = readCodaRows(
+      let totalMessages = 0
+      for (const row of readCodaRows(
         db,
         `SELECT id, role, content FROM messages
          WHERE session_id = ? AND role IN ('user', 'assistant')`,
         [args.sessionId]
-      )
-      const totalMessages = countRows.filter(
-        (row) => !isInjectedContextText(codaRowText(row.role, row.content))
-      ).length
+      )) {
+        if (!isInjectedContextText(codaRowText(row.role, row.content))) {
+          totalMessages++
+        }
+      }
       const totalRowsRow = asRecord(
         db
           .prepare('SELECT COUNT(*) AS total FROM messages WHERE session_id = ?')
@@ -232,8 +235,11 @@ export function parseCodaSqliteSession(args: {
       })
       accumulator.title = normalizeTitleText(extractString(sessionRow.title) ?? '') || null
       // A titleless session falls back to its opening prompt, which the preview window may not contain.
-      accumulator.firstUserPrompt = readCodaFirstUserPrompt(db, args.sessionId)
-      accumulator.title ??= normalizeTitleText(accumulator.firstUserPrompt ?? '') || null
+      const openingPrompt = readCodaFirstUserPrompt(db, args.sessionId)
+      accumulator.title ??= normalizeTitleText(openingPrompt ?? '') || null
+      if (shouldCaptureFullFirstUserPrompt()) {
+        accumulator.firstUserPrompt = openingPrompt
+      }
       accumulator.cwd = extractString(sessionRow.project_dir)
       accumulator.model = extractString(sessionRow.model)
       updateTimeline(accumulator, sessionRow.created_at)

@@ -12,3 +12,7 @@ export function getFirstUserPromptCaptureMode(): FirstUserPromptCaptureMode {
 export function withFullFirstUserPromptCapture<T>(fn: () => Promise<T>): Promise<T> {
   return firstUserPromptCaptureStorage.run('full', fn)
 }
+
+export function withFullFirstUserPromptCaptureSync<T>(fn: () => T): T {
+  return firstUserPromptCaptureStorage.run('full', fn)
+}

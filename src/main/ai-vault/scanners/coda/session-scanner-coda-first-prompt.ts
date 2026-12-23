@@ -13,9 +13,10 @@ export function readCodaFirstUserPrompt(db: SyncDatabase, sessionId: string): st
   )
   for (const row of rows) {
     const text = codaRowText(row.role, row.content)
-    if (!isInjectedContextText(text)) {
-      return text
+    if (!text.trim() || isInjectedContextText(text)) {
+      continue
     }
+    return text
   }
   return null
 }

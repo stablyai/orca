@@ -143,14 +143,22 @@ describe('codaHookService.installRemote', () => {
 
 describe('codaHookService.install (local)', () => {
   let home: string
+  let previousCodaHome: string | undefined
 
   beforeEach(() => {
     home = mkdtempSync(join(tmpdir(), 'orca-coda-hooks-'))
     mkdirSync(join(home, '.coda'), { recursive: true })
     homedirMock.mockReturnValue(home)
+    previousCodaHome = process.env.CODA_HOME
+    process.env.CODA_HOME = join(home, '.coda')
   })
 
   afterEach(() => {
+    if (previousCodaHome === undefined) {
+      delete process.env.CODA_HOME
+    } else {
+      process.env.CODA_HOME = previousCodaHome
+    }
     rmSync(home, { recursive: true, force: true })
   })
 

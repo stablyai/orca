@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { expect, test } from 'vitest'
 import { writeCodaSqliteDatabase } from './session-scanner-coda-sqlite-fixture'
 import { parseCodaSqliteSession } from './session-scanner-coda-sqlite'
+import { withFullFirstUserPromptCaptureSync } from '../../prompts/session-scanner-first-user-prompt-capture'
 
 const PLATFORM = 'win32' as NodeJS.Platform
 
@@ -28,7 +29,9 @@ test('firstUserPrompt resolves outside the 12-row preview window and skips injec
         ]
       }
     ])
-    const session = parseCodaSqliteSession({ dbPath, sessionId: 'ses_deep', platform: PLATFORM })
+    const session = withFullFirstUserPromptCaptureSync(() =>
+      parseCodaSqliteSession({ dbPath, sessionId: 'ses_deep', platform: PLATFORM })
+    )
     expect(session?.firstUserPrompt).toBe('the real opening prompt')
     // Injected rows are excluded from the count even though they sit in the messages table.
     expect(session?.messageCount).toBe(1 + filler.length)
@@ -58,11 +61,13 @@ test('titleless session falls back to the earliest non-injected user prompt', ()
         ]
       }
     ])
-    const session = parseCodaSqliteSession({
-      dbPath,
-      sessionId: 'ses_titleless',
-      platform: PLATFORM
-    })
+    const session = withFullFirstUserPromptCaptureSync(() =>
+      parseCodaSqliteSession({
+        dbPath,
+        sessionId: 'ses_titleless',
+        platform: PLATFORM
+      })
+    )
     expect(session?.firstUserPrompt).toBe('opening prompt for the title')
     expect(session?.title).toBe('opening prompt for the title')
   } finally {
