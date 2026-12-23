@@ -109,6 +109,7 @@ export function BotConnectorPageRow({
               <RowFixOrStatus
                 props={props.status?.listOnly ? { ...props, status: null } : props}
                 onOpen={open}
+                fallbackFocusRef={backButton}
               />
               {props.trailing}
               {actions ? (

@@ -21,7 +21,7 @@ function routeParam(params: HostStackNavigationRoute['params'], name: string): u
   return params ? Object.entries(params).find(([key]) => key === name)?.[1] : undefined
 }
 
-function paramExecutionHost(value: unknown): string {
+export function paramExecutionHost(value: unknown): string {
   if (value === undefined || value === null) {
     return ''
   }
@@ -46,6 +46,8 @@ export function isSameScreen(
   return (
     segmentsMatch &&
     paramExecutionHost(routeParam(focused.params, 'executionHost')) ===
-      paramExecutionHost(target.params.executionHost)
+      paramExecutionHost(target.params.executionHost) &&
+    (routeParam(focused.params, 'expectedPeerFingerprint') ?? '') ===
+      (target.params.expectedPeerFingerprint ?? '')
   )
 }

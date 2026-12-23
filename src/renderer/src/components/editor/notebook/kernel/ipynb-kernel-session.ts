@@ -1,6 +1,7 @@
 // @protected-copy: notebook trust and kernel setup copy.
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useAppStore } from '@/store/index'
 import type {
   CreateVenvResult,
@@ -100,7 +101,7 @@ async function start(filePath: string, rootPath: string | null = null): Promise<
         ? await window.api.notebook.startKernel({ filePath, python: environment.path })
         : null
   } catch (error) {
-    result = { status: 'failed', detail: error instanceof Error ? error.message : String(error) }
+    result = { status: 'failed', detail: errorDetail(error) }
   }
   if (!isCurrentStart(filePath, startToken)) {
     return
@@ -184,10 +185,19 @@ export function selectEnvironment(filePath: string, environment: PythonEnvironme
 }
 
 export function interruptKernel(filePath: string): void {
-  const key = runningCellKey(getSession(filePath))
+  const session = getSession(filePath)
+  const key = runningCellKey(session)
+  if (key === null) {
+    // Cells waiting for a starting kernel have no execution to interrupt, so drop them instead.
+    updateSession(filePath, () => ({ queue: [] }))
+    return
+  }
   void window.api.notebook.interrupt({ filePath })
+  // A rerun of the same cell reuses its key, so match the execution by its start time.
+  const { startedAt } = session.runs[key]
   setTimeout(() => {
-    if (key !== null && runningCellKey(getSession(filePath)) === key) {
+    const run = getSession(filePath).runs[key]
+    if (run?.startedAt === startedAt && run.finishedAt === null) {
       updateSession(filePath, () => ({ interruptStalled: true }))
     }
   }, INTERRUPT_STALL_MS)
@@ -214,7 +224,7 @@ function failSetup(filePath: string, detail: string): void {
 }
 
 function errorDetail(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
+  return readIpcErrorDetail(error) ?? String(error)
 }
 
 export async function installIpykernel(filePath: string): Promise<void> {

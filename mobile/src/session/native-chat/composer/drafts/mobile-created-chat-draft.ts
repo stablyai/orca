@@ -38,7 +38,7 @@ export async function seedMobileCreatedChatDraft(
   if (!scope) {
     return
   }
-  setMobileNativeChatDraftText(scope, (current) => (current === '' ? draft : current))
+  setMobileNativeChatDraftText(scope, (current) => (current === '' ? draft : current), 'seed')
   await flushMobileNativeChatDraftSave(scope).catch(() => {})
 }
 

@@ -1,8 +1,12 @@
+import { acpBeforeResumeReplacementReason } from '../launch/acp-conversation-backend-contract'
+import { assertAcpFullAccessAllowed } from '../launch/acp-launch-invocation'
+import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import { takeAcpKeptVersionSkip } from '../launch/acp-launch-version'
 import { acpKeptToolsDiffer, acpLaunchNote } from './acp-kept-launch-permission'
 import {
   launchRelayedProviderProcess,
   type ProviderRelayLaunch,
+  type ProviderRelayWorkMarkers,
   type RelayedProviderProcess
 } from '../../provider-relay/app-provider-relays'
 import { readProcessStartTimeMs } from '../../runtime/agent-session/ownership/agent-session-process-identity-probe'
@@ -15,6 +19,7 @@ import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-
 import type { StructuredAgentSessionAcquireInput } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { AcpStructuredLaunch } from '../launch/acp-structured-launch-resolution'
 import { acpKeptAgent, acpRelayKeep, restorableAcpSession } from './acp-kept-agent-state'
+import { splitAccountNote, withAccountNote } from '../session/start/acp-restart-account'
 
 export {
   acpKeptAgent,
@@ -35,6 +40,8 @@ export type AcpRelayedProcess = RelayedProviderProcess & {
   turns: AcpRelayTurns
   /** Reattached for a launch whose app-bound tools it lacks: the next send goes to a fresh agent. */
   freshOwed?: true
+  /** The login a reattached agent launched on, as its launch note says (`?` when unsaid). */
+  keptAccountKey?: string
 }
 
 export function acpLaunchAppBound(
@@ -46,7 +53,16 @@ export function acpLaunchAppBound(
 export function acpKeptLaunchStale(
   launch: Pick<
     AcpStructuredLaunch,
-    'appBoundGrants' | 'toolFree' | 'toolsKey' | 'resume' | 'spec' | 'antigravityChatAuth'
+    | 'appBoundGrants'
+    | 'toolFree'
+    | 'toolsKey'
+    | 'resume'
+    | 'spec'
+    | 'antigravityChatAuth'
+    | 'mcpServers'
+    | 'orcaMcpServerNames'
+    | 'botScopedMcp'
+    | 'hostMcpConfigAbsent'
   >,
   reattached: boolean,
   note: string | undefined
@@ -56,10 +72,24 @@ export function acpKeptLaunchStale(
     (reattached &&
       (acpKeptToolsDiffer(note, launch.toolsKey) ||
         Boolean(
-          launch.resume &&
-          launch.spec.conversationBackend?.movedBeforeResume?.(launch.resume.cursor, launch)
+          acpBeforeResumeReplacementReason(launch.spec.conversationBackend, launch, launch.resume)
         )))
   )
+}
+
+export function acpRelayLaunchIdentity(
+  spec: Pick<AcpLaunchSpec, 'agent' | 'fullAccessEnv'>,
+  launch: Pick<AcpStructuredLaunch, 'fullAccess' | 'toolsKey'>,
+  launchAccountKey?: string
+): { markers: ProviderRelayWorkMarkers; note: string } {
+  const envGrant = launch.fullAccess && spec.fullAccessEnv !== undefined
+  return {
+    markers: acpRelayWorkMarkers(spec.agent, envGrant),
+    note: withAccountNote(
+      acpLaunchNote(launch.fullAccess, launch.toolsKey, envGrant),
+      launchAccountKey
+    )
+  }
 }
 
 /**
@@ -73,6 +103,8 @@ export async function launchRelayedAcpAgent(
     deps: Pick<AcpStructuredSessionAdapterDeps, 'spec' | 'logger'>
     acquire: Pick<StructuredAgentSessionAcquireInput, 'identity'>
     abandoned: () => boolean
+    assertRestart?: () => void
+    launchAccountKey?: string
   },
   /** `resume`: the session the chat reopens; a kept agent running another one can't carry on. */
   launch: Pick<
@@ -85,6 +117,10 @@ export async function launchRelayedAcpAgent(
     | 'toolsKey'
     | 'spec'
     | 'antigravityChatAuth'
+    | 'mcpServers'
+    | 'orcaMcpServerNames'
+    | 'botScopedMcp'
+    | 'hostMcpConfigAbsent'
     | 'kept'
   >,
   processLaunch: ProviderProcessLaunch
@@ -106,16 +142,22 @@ export async function launchRelayedAcpAgent(
   // Answers to this app's own requests pass a reattach's hold; everything else waits for the chat.
   let floor = Number.POSITIVE_INFINITY
   const { turns, continuation, ackFloor } = acpRelayFloors(Boolean(spec.dialect.childSessionStop))
+  const { markers, note } = acpRelayLaunchIdentity(spec, launch, input.launchAccountKey)
   const relay: ProviderRelayLaunch = {
     chatKey: input.acquire.identity.sessionId,
-    markers: { ...acpRelayWorkMarkers(spec.agent), ackFloor, continuation },
-    keep: {
-      ...acpRelayKeep(spec.dialect),
-      note: acpLaunchNote(launch.fullAccess, launch.toolsKey)
-    },
+    markers: { ...markers, ackFloor, continuation },
+    keep: { ...acpRelayKeep(spec.dialect), note },
+    // The team's rule can arrive while the relay prepares.
+    assertBeforeSpawn: () => assertAcpFullAccessAllowed(launch),
     passWhileHeld: (line) => isJsonRpcAnswerAbove(line, floor),
     // Without its program only the kept agent can run.
     ...(appBound || launch.kept === 'only' ? { only: 'reattach' as const } : {})
+  }
+  try {
+    input.assertRestart?.()
+    assertAcpFullAccessAllowed(launch)
+  } catch (error) {
+    return refuse(error)
   }
   const relayed = await launchRelayedProviderProcess(processLaunch, relay).catch(refuse)
   floor = relayed?.child.attachResult?.maxClientRequestId ?? 0
@@ -152,11 +194,15 @@ export async function launchRelayedAcpAgent(
   if (relayed && input.abandoned()) {
     void relayed.managed.close().catch(() => undefined)
   }
+  const noted = splitAccountNote(relayed?.child.attachResult?.launchNote)
   // One launched with other MCP servers from Orca (one turned off since) lacks this launch's tools.
-  const stale = acpKeptLaunchStale(
-    launch,
-    relayed?.reattached === true,
-    relayed?.child.attachResult?.launchNote
+  const stale = acpKeptLaunchStale(launch, relayed?.reattached === true, noted.note)
+  return (
+    relayed && {
+      ...relayed,
+      turns,
+      ...(stale ? { freshOwed: true as const } : {}),
+      ...(relayed.reattached && noted.key !== undefined ? { keptAccountKey: noted.key } : {})
+    }
   )
-  return relayed && { ...relayed, turns, ...(stale ? { freshOwed: true as const } : {}) }
 }

@@ -1,6 +1,8 @@
+import { optionCatalogAgent } from '../../../../shared/agent-session/options/option-catalog-agent'
 import type { EndpointLoss } from '../output/provider-sequence-reconciliation'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { RuntimePtyForegroundAgent } from './runtime-pty-foreground-agent'
+import type { PendingSoftLeaverEntry } from '../layout/terminal-layout-state'
 import type { RuntimeTerminalDriverState } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
   TerminalIdentityRawInputs,
@@ -38,6 +40,21 @@ import type { PreScannedEscapeBoundary } from '../../../ipc/pty/delivery/pty-esc
 
 export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWithStopRequestedPtyIds {
   protected readonly terminalIdentity = createCrewNotifiedTerminalIdentity(this.crewChanges)
+  hasLocalAgentPty(agent: string): boolean {
+    for (const pty of this.ptysById.values()) {
+      if (
+        !pty.connectionId &&
+        !pty.isWsl &&
+        pty.connected &&
+        ((pty.launchAgent && optionCatalogAgent(pty.launchAgent) === agent) ||
+          (pty.foregroundAgent && optionCatalogAgent(pty.foregroundAgent) === agent))
+      ) {
+        return true
+      }
+    }
+    return false
+  }
+
   protected readonly ptysById = this.terminalIdentity.ptys
   readonly handles = this.terminalIdentity.handles
   /** The live terminals `viewer` sees (`ptysVisibleTo`): an owner-facing reader's view of the
@@ -284,21 +301,7 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
   protected mobileDisplayModes = new Map<string, 'auto' | 'desktop' | 'desktop-restore-hold'>()
 
   // Keep independent client records per PTY; subscribedAt selects restore baseline, lastActedAt selects the active viewport (docs/mobile-presence-lock.md).
-  protected mobileSubscribers = new Map<
-    string,
-    Map<
-      string,
-      {
-        clientId: string
-        viewport: { cols: number; rows: number } | null
-        wasResizedToPhone: boolean
-        previousCols: number | null
-        previousRows: number | null
-        subscribedAt: number
-        lastActedAt: number
-      }
-    >
-  >()
+  protected mobileSubscribers = new Map<string, Map<string, PendingSoftLeaverEntry['record']>>()
 
   protected readonly mainDaemonAttachments = new MainDaemonAttachments({
     isAttachableLocalSession: (ptyId) => {

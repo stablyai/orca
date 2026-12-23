@@ -1,6 +1,8 @@
 import { expect, it } from 'vitest'
 import { agentJournalItemKey } from '../journal/agent-session-journal-item-key'
 import type { AgentJournalRenderItem } from '../journal/agent-session-journal-types'
+import { rootAssistantProse } from '../requests/structured-agent-session-assistant-prose'
+import { withoutPendingCodexAutomationCard } from './messages/codex-automation-cards'
 import { projectStructuredItemsToNativeChat } from './structured-agent-session-projection'
 
 let ordinal = 0
@@ -59,6 +61,90 @@ it('renders a Codex heartbeat update as Markdown and omits quiet results', () =>
     { id: bareId, blocks: [{ type: 'text', text: 'Still here.' }] },
     { id: relayId, blocks: [{ type: 'text', text: 'Relay update.' }] }
   ])
+})
+
+const card = '\uE200genui\uE202{"display_automation":{"automation_id":"Automation_example"}}\uE201'
+
+it('hides complete Codex automation cards in replies but keeps literal examples and partial cards', () => {
+  const partial = card.slice(0, -1)
+  const example = ['~~~text', card, '', '```', '~~~', `\`${card}\``].join('\n')
+  const user = codexKey()
+  const other = agentJournalItemKey({ provider: 'claude', sessionId: 's', uuid: 'u' })
+  const rows = projectStructuredItemsToNativeChat([
+    message(codexKey(), `Reminder scheduled.\n${card}`),
+    message(codexKey(), `${example}\n  ${card}  \n${partial}`),
+    message(codexKey(), card),
+    message(user, card, 'user'),
+    message(other, card)
+  ])
+  expect(rows.slice(-2).map((row) => row.id)).toEqual([user, other])
+  expect(rows.map((row) => row.blocks)).toEqual([
+    [{ type: 'text', text: 'Reminder scheduled.' }],
+    [{ type: 'text', text: `${example}\n${partial}` }],
+    [{ type: 'text', text: card }],
+    [{ type: 'text', text: card }]
+  ])
+})
+
+it('keeps cards anywhere in an indented code block, but not in indented prose', () => {
+  const shown = (text: string) =>
+    projectStructuredItemsToNativeChat([message(codexKey(), text)]).map((row) => row.blocks)
+  for (const text of [
+    `    const x = ${card}`,
+    `Example:\n\n    const x = ${card}\n    use(x)\n\nDone.`,
+    `Example:\r\n\r\n\tconst x = ${card}`,
+    `- Item\n\nExample:\n\n    const x = ${card}`
+  ]) {
+    expect(shown(text)).toEqual([[{ type: 'text', text }]])
+  }
+  for (const prose of [
+    'Done:\n    see ',
+    '1. Task\n\n    see ',
+    '1. Task\n\n   ~~~sh\n   a\n\n\tb\n   ~~~\n\n    see ',
+    '- Task\n    - see ',
+    '[^1]: Note\n\n    see '
+  ]) {
+    expect(shown(prose + card)).toEqual([[{ type: 'text', text: prose }]])
+  }
+  expect(shown(`Example:\n\n    const x = ${card}\n\nDone.\n${card}`)).toEqual([
+    [{ type: 'text', text: `Example:\n\n    const x = ${card}\n\nDone.` }]
+  ])
+})
+
+it('drops cards from every text block of a reply and from its preview prose', () => {
+  const reply: AgentJournalRenderItem = {
+    ...message(codexKey(), ''),
+    body: {
+      kind: 'message',
+      role: 'assistant',
+      blocks: [
+        { type: 'text', text: `Scheduled.\n${card}` },
+        { type: 'text', text: card },
+        { type: 'text', text: 'Anything else?' }
+      ]
+    }
+  }
+  expect(projectStructuredItemsToNativeChat([reply])[0]?.blocks).toEqual([
+    { type: 'text', text: 'Scheduled.' },
+    { type: 'text', text: 'Anything else?' }
+  ])
+  expect(rootAssistantProse(reply)).toBe('Scheduled.\nAnything else?')
+  expect(rootAssistantProse(message(codexKey(), card))).toBe('')
+})
+
+it('holds a card at every length while it streams, but not literal code or other controls', () => {
+  for (let length = 1; length < card.length; length += 1) {
+    expect(withoutPendingCodexAutomationCard(`Done.\n${card.slice(0, length)}`)).toBe('Done.\n')
+  }
+  for (const text of [
+    `~~~text\n${card.slice(0, -1)}`,
+    `Example:\n\n    const x = ${card.slice(0, -1)}`,
+    '\uE200genui\uE202{"chart":',
+    `${card.slice(0, -1)}\nMore words`,
+    `${card} More words`
+  ]) {
+    expect(withoutPendingCodexAutomationCard(text)).toBe(text)
+  }
 })
 
 it('keeps unrelated Codex transcript text untouched', () => {

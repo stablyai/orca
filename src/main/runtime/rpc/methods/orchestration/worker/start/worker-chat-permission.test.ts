@@ -1,8 +1,7 @@
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import type { AgentChatPermissionChoice } from '../../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import type { AgentPermissionSettings } from '../../../../../../../shared/agent-launch/permissions/tui-agent-permission-choice'
+import { codexStructuredPermissionPolicy } from '../../../../../../../shared/agent-launch/permissions/codex-permission-policy'
 import { formatOrcaSessionAddress } from '../../../../../../../shared/agent-session/identity/orca-session-address'
 import { testOrcaSessionId } from '../../../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { refuse } from '../../../../../../../shared/agent-session/failures/agent-session-wire-refusals'
@@ -11,8 +10,11 @@ import {
   agentSessionLeaseFixture,
   agentSessionRecordFixture
 } from '../../../../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import type { BotRequestAsker } from '../../../../../../../shared/bots/bot-acts-for'
+import { WorkerStartParams } from '../../../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
 import type { StructuredAgentSessionHost } from '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { setStructuredAgentSessionHost } from '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { structuredAgentRuntimeMetadata } from '../../../../../agent-session/installation/structured-agent-runtime-metadata'
 import {
   peerCoordinatorCaller,
   type OrchestrationSessionCaller
@@ -24,18 +26,19 @@ import '../../../../../orchestration/db/attempt-outcome-projection'
 import { planWorkerFollowUp, startWorkerFollowUp } from '../../messaging/worker-follow-up'
 import { createWorkerReleaseFixture, isStartReceipt } from '../release/worker-release.test-fixture'
 import { startWorker } from '../worker-start-method'
-import type { BotRequestAsker } from '../../../../../../../shared/bots/bot-acts-for'
-import { codexStructuredPermissionPolicy } from '../../../../../../../shared/agent-launch/permissions/codex-permission-policy'
-import { WorkerStartParams } from '../../../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
-import {
-  coordinatorJournal,
-  OWNER_REQUEST,
-  WORKSPACE,
-  type Input
-} from './worker-chat-permission.test-fixture'
+import { workerChatPermissionMode, type CoordinatorChatPermission } from './worker-chat-permission'
 
 const SESSION = testOrcaSessionId('4a1f6c2e-8b3d-4e7a-9c15-0d2b6e8f1a37')
 const ADDRESS = formatOrcaSessionAddress(SESSION)
+const WORKSPACE = 'repo::worktree'
+const TEAMMATE: BotRequestAsker = {
+  kind: 'person',
+  source: 'orca',
+  userId: 'acct-teammate-1',
+  name: 'Teammate',
+  workspaceId: null,
+  role: 'member'
+}
 
 type Case = {
   name: string
@@ -47,29 +50,30 @@ type Case = {
   expected: AgentChatPermissionChoice | undefined
   coordinator?: 'claude' | 'unsupported'
   worker?: 'claude' | 'codex' | 'pi'
-  /** A paired Orca's start: fresh, claiming a chat lineage, or a retry or follow-up of a lineage
-   *  worker that does not repeat the claim. */
   caller?: 'terminal' | 'missing-record' | 'peer' | 'peer-lineage' | 'peer-retry' | 'peer-follow-up'
   switchAfterStart?: boolean
   followUp?: boolean
-  /** The coordinator conversation's acts-for record. */
   actsFor?: BotRequestAsker[]
-  input?: Input
+  selection?: { model: string; effort: string }
 }
 
-const OWNER_RECORD: BotRequestAsker[] = [{ kind: 'owner' }]
-const OWNER_TYPED: Input = { accepted: ['owner-typed'] }
-const OWNER_ASKED: Input = { accepted: ['owner-asked'] }
-
 it.each<Case>([
+  ...(['full-access', 'ask'] as const).map((mode): Case => ({
+    name: `Codex with explicit settings under ${mode}`,
+    worker: 'codex',
+    saved: mode,
+    global: 'full-access',
+    expected: mode,
+    actsFor: mode === 'ask' ? [TEAMMATE] : [{ kind: 'owner' }],
+    selection: { model: 'gpt-6.2-sol', effort: 'medium' }
+  })),
   { name: 'Full access', saved: 'full-access', global: 'ask', expected: 'full-access' },
   { name: 'Ask under global Full access', saved: 'ask', global: 'full-access', expected: 'ask' },
   {
-    name: 'explicit Ask for another agent in the owner turn',
+    name: 'explicit Ask for another agent',
     saved: 'ask',
     worker: 'codex',
     global: 'full-access',
-    input: OWNER_TYPED,
     expected: 'ask'
   },
   {
@@ -93,183 +97,41 @@ it.each<Case>([
     expected: 'own'
   },
   {
-    name: 'agent settings for another agent in a turn the owner typed',
+    name: 'agent settings for a different agent',
     saved: 'own',
     worker: 'codex',
     global: 'full-access',
-    input: OWNER_TYPED,
     expected: 'full-access'
   },
   {
-    name: 'agent settings for another agent in a turn the owner typed under global Ask',
+    name: 'agent settings for a different agent under global Ask',
     saved: 'own',
     worker: 'codex',
     global: 'ask',
-    input: OWNER_TYPED,
     expected: 'ask'
   },
   {
-    name: "agent settings for another agent in the owner's turn of an owner conversation",
+    name: "agent settings for another agent in a teammate's turn",
     saved: 'own',
     worker: 'codex',
     global: 'full-access',
-    actsFor: OWNER_RECORD,
-    input: OWNER_ASKED,
+    actsFor: [TEAMMATE],
     expected: 'full-access'
   },
   {
-    name: 'agent settings for another agent in an owner turn with no acts-for record',
+    name: 'agent settings for another agent in a mixed turn',
     saved: 'own',
     worker: 'codex',
     global: 'full-access',
-    input: OWNER_ASKED,
-    expected: 'ask'
-  },
-  {
-    name: "agent settings for another agent in a teammate's turn of an owner conversation",
-    saved: 'own',
-    worker: 'codex',
-    global: 'full-access',
-    actsFor: OWNER_RECORD,
-    input: { accepted: ['teammate-asked'] },
-    expected: 'ask'
-  },
-  {
-    name: 'agent settings for another agent in an owner turn a teammate steered',
-    saved: 'own',
-    worker: 'codex',
-    global: 'full-access',
-    actsFor: OWNER_RECORD,
-    input: { accepted: ['owner-asked', 'teammate-asked'] },
-    expected: 'ask'
-  },
-  {
-    name: 'agent settings for another agent in an automation run made for the owner',
-    saved: 'own',
-    worker: 'codex',
-    global: 'full-access',
-    actsFor: OWNER_RECORD,
-    input: { accepted: ['owner-run'] },
+    actsFor: [{ kind: 'owner' }, TEAMMATE],
     expected: 'full-access'
   },
   {
-    name: 'agent settings for another agent in an automation run made for a teammate',
-    saved: 'own',
-    worker: 'codex',
-    global: 'full-access',
-    actsFor: OWNER_RECORD,
-    input: { accepted: ['teammate-run'] },
-    expected: 'ask'
-  },
-  {
-    name: "agent settings for another agent in an owner turn a teammate's run steered",
-    saved: 'own',
-    worker: 'codex',
-    global: 'full-access',
-    actsFor: OWNER_RECORD,
-    input: { accepted: ['owner-typed', 'teammate-run'] },
-    expected: 'ask'
-  },
-  {
-    name: 'agent settings for another agent in an owner turn a teammate typed into',
-    saved: 'own',
-    worker: 'codex',
-    global: 'full-access',
-    actsFor: OWNER_RECORD,
-    input: { accepted: ['owner-typed', 'teammate-typed'] },
-    expected: 'ask'
-  },
-  {
-    name: "agent settings for another agent with a teammate's send still queued",
-    saved: 'own',
-    worker: 'codex',
-    global: 'full-access',
-    input: { accepted: ['owner-typed'], queued: 'teammate-asked' },
-    expected: 'full-access'
-  },
-  {
-    name: "agent settings for another agent with a teammate's steer refused",
-    saved: 'own',
-    worker: 'codex',
-    global: 'full-access',
-    input: { accepted: ['owner-typed'], refusedSteer: 'teammate-asked' },
-    expected: 'full-access'
-  },
-  {
-    name: 'agent settings for another agent when a teammate steers in after the recheck cursor',
-    saved: 'own',
-    worker: 'codex',
-    global: 'full-access',
-    input: { accepted: ['owner-typed'], steersAfterRecheckCursor: 'teammate-asked' },
-    expected: 'ask'
-  },
-  {
-    name: "agent settings for another agent in a turn the owner's bot request opened",
-    saved: 'own',
-    worker: 'codex',
-    global: 'full-access',
-    actsFor: OWNER_RECORD,
-    input: { accepted: ['owner-request'] },
-    expected: 'full-access'
-  },
-  {
-    name: "agent settings for another agent in an owner's bot request turn a teammate's run steered",
-    saved: 'own',
-    worker: 'codex',
-    global: 'full-access',
-    actsFor: OWNER_RECORD,
-    input: { accepted: ['owner-request', 'teammate-run'] },
-    expected: 'ask'
-  },
-  {
-    name: 'agent settings for another agent when a teammate steers in during the read',
-    saved: 'own',
-    worker: 'codex',
-    global: 'full-access',
-    input: { accepted: ['owner-typed'], steersDuringRead: 'teammate-asked' },
-    expected: 'ask'
-  },
-  {
-    name: 'agent settings for another agent when another turn starts during the read',
-    saved: 'own',
-    worker: 'codex',
-    global: 'full-access',
-    input: { accepted: ['owner-typed'], turnChangesDuringRead: true },
-    expected: 'ask'
-  },
-  {
-    name: "agent settings for another agent in a turn only a worker's report woke",
-    saved: 'own',
-    worker: 'codex',
-    global: 'full-access',
-    actsFor: OWNER_RECORD,
-    input: { accepted: ['report'] },
-    expected: 'ask'
-  },
-  {
-    name: 'agent settings for another agent with no running turn',
-    saved: 'own',
-    worker: 'codex',
-    global: 'full-access',
-    actsFor: OWNER_RECORD,
-    input: { accepted: [], idle: true },
-    expected: 'ask'
-  },
-  {
-    name: 'agent settings for another agent with no readable journal',
-    saved: 'own',
-    worker: 'codex',
-    global: 'full-access',
-    actsFor: OWNER_RECORD,
-    expected: 'ask'
-  },
-  {
-    name: 'a pending switch to agent settings for another agent in the owner turn',
+    name: 'a pending switch to agent settings for another agent',
     saved: 'own',
     worker: 'codex',
     launched: 'ask',
     global: 'full-access',
-    input: OWNER_TYPED,
     expected: 'ask'
   },
   {
@@ -282,13 +144,12 @@ it.each<Case>([
     expected: 'own'
   },
   {
-    name: 'Claude settings for a Codex worker in the owner turn when Claude reports Accept Edits',
+    name: 'Claude settings for a Codex worker when Claude reports Accept Edits',
     coordinator: 'claude',
     worker: 'codex',
     saved: 'own',
     running: 'accept-edits',
     global: 'full-access',
-    input: OWNER_TYPED,
     expected: 'full-access'
   },
   {
@@ -366,24 +227,35 @@ it.each<Case>([
     caller: 'peer'
   },
   {
-    name: "a paired Orca's chat-lineage start",
+    name: "a paired Orca's chat-lineage start from a saved full-access chat",
+    saved: 'full-access',
     worker: 'codex',
     global: 'full-access',
+    expected: 'full-access',
+    caller: 'peer-lineage'
+  },
+  {
+    name: "a paired Orca's chat-lineage start under global Ask",
+    saved: 'full-access',
+    worker: 'codex',
+    global: 'ask',
     expected: 'ask',
     caller: 'peer-lineage'
   },
   {
     name: "a paired Orca's retry of a chat-lineage worker without the lineage claim",
+    saved: 'full-access',
     worker: 'codex',
     global: 'full-access',
-    expected: 'ask',
+    expected: 'full-access',
     caller: 'peer-retry'
   },
   {
     name: "a paired Orca's follow-up of a chat-lineage worker without the lineage claim",
+    saved: 'full-access',
     worker: 'codex',
     global: 'full-access',
-    expected: 'ask',
+    expected: 'full-access',
     caller: 'peer-follow-up'
   },
   {
@@ -399,8 +271,7 @@ it.each<Case>([
     saved: 'own',
     worker: 'codex',
     global: 'full-access',
-    input: OWNER_TYPED,
-    expected: 'ask',
+    expected: 'full-access',
     caller: 'missing-record'
   },
   {
@@ -409,8 +280,7 @@ it.each<Case>([
     saved: 'own',
     worker: 'codex',
     global: 'full-access',
-    input: OWNER_TYPED,
-    expected: 'ask'
+    expected: 'full-access'
   },
   { name: 'a chat with no saved mode', global: 'full-access', expected: 'ask' },
   {
@@ -422,21 +292,9 @@ it.each<Case>([
   }
 ])('seeds the new worker chat for $name', async (scenario) => {
   const { db, runtime } = createWorkerReleaseFixture()
-  const directory = mkdtempSync(join(tmpdir(), 'orca-worker-chat-permission-'))
-  const journal = coordinatorJournal(directory)
   if (scenario.actsFor) {
     db.recordBotConversationActsFor(SESSION, { actsFor: scenario.actsFor })
   }
-  db.reserveBotRequest({
-    messageId: OWNER_REQUEST,
-    rootKey: OWNER_REQUEST,
-    fromBotId: 'bot',
-    toBotId: 'coordinator',
-    purpose: 'question',
-    depth: 1,
-    record: JSON.stringify({ askers: [{ kind: 'owner' }] })
-  })
-  const currentWorkAtRest = journal.run(scenario.input)
   const agent = scenario.worker ?? 'antigravity'
   const record = {
     ...agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId: SESSION })),
@@ -484,16 +342,7 @@ it.each<Case>([
     create,
     captureAgentStartDestination: () => null,
     publishBackgroundTasks: () => {},
-    journalReads: async () => {
-      if (!scenario.input) {
-        throw new Error('unreadable journal')
-      }
-      return journal.reads
-    },
-    reads: {
-      childLaunchPermissionMode: () => scenario.launched,
-      currentWorkAtRest
-    },
+    reads: { childLaunchPermissionMode: () => scenario.launched },
     deps: {
       adapter: {
         runningPermissionMode: () => scenario.running,
@@ -507,7 +356,10 @@ it.each<Case>([
         listConversations: () => [agentSessionConversationView(record)],
         getOperationRow: () => null
       },
-      agents: { definition: () => ({}) }
+      agents: {
+        definition: (provider: string) =>
+          structuredAgentRuntimeMetadata(provider)?.definition ?? null
+      }
     }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stub ends the launch at host create and supplies the reads made before it.
@@ -515,8 +367,8 @@ it.each<Case>([
   const peer = scenario.caller?.startsWith('peer')
     ? peerCoordinatorCaller(
         db.admitPeerRun({
-          peerFingerprint: 'home_fp',
-          peerRun: { runId: 'home-run', conversationId: 'home-conversation', label: 'home' }
+          peerFingerprint: 'peer_fp_1',
+          peerRun: { runId: 'remote-run-1', conversationId: 'remote-chat-1', label: 'remote' }
         })
       )
     : undefined
@@ -530,7 +382,10 @@ it.each<Case>([
   // A paired Orca has no workspace here to call current; it names one.
   const placed = peer ? { worktree: `id:${WORKSPACE}` } : {}
   try {
-    const started = startWorker({ from, spec: 'Do work', agent, ...claimed, ...placed }, ctx)
+    const started = startWorker(
+      { from, spec: 'Do work', agent, ...scenario.selection, ...claimed, ...placed },
+      ctx
+    )
     if (scenario.switchAfterStart) {
       record.permissionMode = 'ask'
     }
@@ -576,28 +431,16 @@ it.each<Case>([
     expect(create).toHaveBeenCalledTimes(again ? 2 : 1)
     const seeded = create.mock.lastCall?.[1].options?.permissionMode
     expect(seeded).toBe(scenario.expected)
+    if (scenario.selection) {
+      expect(create.mock.lastCall?.[1].options).toMatchObject(scenario.selection)
+    }
     if (agent === 'codex' && scenario.expected && scenario.expected !== 'own') {
-      // The policy the Codex thread opens with: Full access only for the owner's exact turn.
       expect(codexStructuredPermissionPolicy(scenario.expected).sandbox).toBe(
         scenario.expected === 'full-access' ? 'danger-full-access' : 'read-only'
       )
     }
-    if (
-      scenario.input &&
-      !scenario.input.idle &&
-      !scenario.caller &&
-      record.provider === 'antigravity' &&
-      agent === 'codex' &&
-      scenario.saved === 'own' &&
-      !scenario.launched
-    ) {
-      // Read only the running turn's own accepted input, never the chat's history.
-      expect(journal.reads.turnAttribution).toHaveBeenCalledWith('turn-1', expect.any(Number))
-    }
   } finally {
     setStructuredAgentSessionHost(null)
-    journal.close()
-    rmSync(directory, { recursive: true, force: true })
     db.close()
     vi.restoreAllMocks()
   }
@@ -612,4 +455,114 @@ it('takes no permission override on worker-start', () => {
   })
   expect(parsed.success).toBe(true)
   expect(parsed.success && 'permission' in parsed.data).toBe(false)
+})
+
+it.each<{
+  name: string
+  parent: CoordinatorChatPermission | undefined
+  worker: 'codex' | 'hermes'
+  settings: AgentPermissionSettings
+  expected: AgentChatPermissionChoice | undefined
+}>([
+  {
+    name: 'no coordinator chat starts like a new chat',
+    parent: undefined,
+    worker: 'codex',
+    settings: { agentPermissionDefault: 'full-access' },
+    expected: undefined
+  },
+  {
+    name: 'the same agent inherits the chat over its own row',
+    parent: { agent: 'codex', mode: 'full-access' },
+    worker: 'codex',
+    settings: { agentPermissionDefault: 'ask', agentPermissionOverrides: { codex: 'own' } },
+    expected: 'full-access'
+  },
+  {
+    name: "another agent's own chat starts like a new chat",
+    parent: { agent: 'claude', mode: 'own' },
+    worker: 'codex',
+    settings: {
+      agentPermissionDefault: 'full-access',
+      agentPermissionOverrides: { codex: 'auto' }
+    },
+    expected: undefined
+  },
+  {
+    name: 'settings from before typed permissions inherit the chat',
+    parent: { agent: 'claude', mode: 'full-access' },
+    worker: 'codex',
+    settings: {},
+    expected: 'full-access'
+  },
+  {
+    name: 'the all-agents row inherits a chat raised by hand (#49380)',
+    parent: { agent: 'claude', mode: 'full-access' },
+    worker: 'codex',
+    settings: { agentPermissionDefault: 'ask' },
+    expected: 'full-access'
+  },
+  {
+    name: "an own row under Full access takes the agent's own settings (#59514)",
+    parent: { agent: 'claude', mode: 'full-access' },
+    worker: 'codex',
+    settings: { agentPermissionDefault: 'full-access', agentPermissionOverrides: { codex: 'own' } },
+    expected: 'own'
+  },
+  {
+    name: "an own row under Auto keeps the chat's mode",
+    parent: { agent: 'claude', mode: 'auto' },
+    worker: 'codex',
+    settings: { agentPermissionDefault: 'full-access', agentPermissionOverrides: { codex: 'own' } },
+    expected: 'auto'
+  },
+  {
+    name: 'a Full access row under an Ask chat asks',
+    parent: { agent: 'claude', mode: 'ask' },
+    worker: 'codex',
+    settings: { agentPermissionDefault: 'ask', agentPermissionOverrides: { codex: 'full-access' } },
+    expected: 'ask'
+  },
+  {
+    name: 'an Auto row under a Full access chat stays in Auto',
+    parent: { agent: 'claude', mode: 'full-access' },
+    worker: 'codex',
+    settings: {
+      agentPermissionDefault: 'full-access',
+      agentPermissionOverrides: { codex: 'auto' }
+    },
+    expected: 'auto'
+  },
+  {
+    name: 'an Accept edits row the agent lacks asks under Full access',
+    parent: { agent: 'claude', mode: 'full-access' },
+    worker: 'codex',
+    settings: {
+      agentPermissionDefault: 'ask',
+      agentPermissionOverrides: { codex: 'accept-edits' }
+    },
+    expected: 'ask'
+  },
+  {
+    name: 'an Accept edits row under an Auto chat the agent lacks asks',
+    parent: { agent: 'claude', mode: 'auto' },
+    worker: 'hermes',
+    settings: {
+      agentPermissionDefault: 'ask',
+      agentPermissionOverrides: { hermes: 'accept-edits' }
+    },
+    expected: 'ask'
+  },
+  {
+    name: 'an Accept edits row under a Full access chat accepts edits',
+    parent: { agent: 'claude', mode: 'full-access' },
+    worker: 'hermes',
+    settings: {
+      agentPermissionDefault: 'ask',
+      agentPermissionOverrides: { hermes: 'accept-edits' }
+    },
+    expected: 'accept-edits'
+  }
+])('worker chat permission: $name', ({ parent, worker, settings, expected }) => {
+  expect(workerChatPermissionMode(parent, worker, settings)).toBe(expected)
 })

@@ -2,6 +2,12 @@
 // connector's workspace, then Add them together; whoever can already ask is left out.
 import { useEffect, useState } from 'react'
 import { BOT_MAX_MEMBERS, type BotMember } from '../../../src/shared/bot-types'
+import {
+  foundAsMember,
+  type BotPeopleFound,
+  type BotPersonFound
+} from '../../../src/shared/bots/bot-people-found'
+import { memberSearchText } from '../../../src/shared/bots/bot-member-search-text'
 import { MobileSearchField } from '../components/controls/MobileSearchField'
 import { MobileStateView } from '../components/feedback/MobileStateView'
 import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
@@ -9,16 +15,14 @@ import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { SettingsNote } from '../settings/settings-screen-frame'
 import { MobileWhoCanAskMemberFace, WHO_FACE_INSET, whoCanAskName } from './MobileWhoCanAskRows'
-import type { WhoCanAskConnector, WhoCanAskFound } from './who-can-ask-connectors'
+import type { WhoCanAskConnector } from './who-can-ask-connectors'
 
 const SEARCH_DEBOUNCE_MS = 250
 
 type Search =
   | { status: 'loading' }
-  | { status: 'ready'; found: WhoCanAskFound }
+  | { status: 'ready'; found: BotPeopleFound }
   | { status: 'failed'; error: string }
-
-type Found = WhoCanAskFound['members'][number]
 
 function useMemberSearch(
   connector: WhoCanAskConnector,
@@ -35,7 +39,7 @@ function useMemberSearch(
     let current = true
     setSearch({ status: 'loading' })
     const timer = setTimeout(() => {
-      void find(query.trim()).then((result) => {
+      void find(memberSearchText(query)).then((result) => {
         if (current) {
           setSearch(
             result.ok
@@ -54,16 +58,6 @@ function useMemberSearch(
   return { search, retry: () => setAttempt((count) => count + 1) }
 }
 
-// Saved as the desktop saves it: a found person's picture is kept, their handle isn't; an app is
-// marked so, so it draws as one.
-const asMember = (found: Found, connector: WhoCanAskConnector): BotMember => ({
-  id: found.id,
-  name: found.name,
-  ...(found.avatarUrl ? { avatarUrl: found.avatarUrl } : {}),
-  ...(found.app ? { kind: 'app' as const } : {}),
-  ...connector.stamp
-})
-
 const NoMatch = ({ title, detail }: { title: string; detail: string }) => (
   <MobileStateView title={title} message={detail} />
 )
@@ -81,7 +75,7 @@ export function MobileBotWhoCanAskPicker(props: {
   const { connector } = props
   const [query, setQuery] = useState('')
   const [picked, setPicked] = useState<BotMember[]>(props.initialPicked)
-  const needle = query.trim().toLowerCase()
+  const needle = memberSearchText(query).toLowerCase()
   const idle = needle === '' ? connector.idleHint : undefined
   const { search, retry } = useMemberSearch(connector, query, idle !== undefined)
   const listed = connector.listed
@@ -98,6 +92,9 @@ export function MobileBotWhoCanAskPicker(props: {
   const found = search.status === 'ready' && !idle ? search.found.members : []
   const isOwner = (id: string): boolean => connector.ownerIds.includes(id)
   const addable = found.filter((person) => !added.has(person.id) && !isOwner(person.id))
+  const roles = addable.filter((entry) => entry.role)
+  const groups = addable.filter((entry) => entry.group)
+  const individuals = addable.filter((entry) => !entry.role && !entry.group)
   const handleLine = (name: string, handle: string | undefined) =>
     handle && handle !== name ? handle : undefined
 
@@ -116,6 +113,17 @@ export function MobileBotWhoCanAskPicker(props: {
       />
     )
   }
+  const pickGroup = (heading: string, rows: readonly BotPersonFound[]) =>
+    rows.length > 0 ? (
+      <>
+        <SectionHeader title={heading} />
+        <ListGroup separatorInset={WHO_FACE_INSET}>
+          {rows.map((entry) =>
+            pickRow(foundAsMember(entry, connector.stamp), handleLine(entry.name, entry.handle))
+          )}
+        </ListGroup>
+      </>
+    ) : null
   // Ticked people the current search no longer shows stay on top, so what's added is on screen.
   const offScreen = picked.filter((member) => !addable.some((person) => person.id === member.id))
 
@@ -130,13 +138,12 @@ export function MobileBotWhoCanAskPicker(props: {
     <MobileStateView loading title={t('bots.whoCanAsk.searching', 'Searching…')} />
   ) : addable.length > 0 ? (
     <>
-      <SectionHeader title={connector.peopleHeading} />
-      <ListGroup separatorInset={WHO_FACE_INSET}>
-        {addable.map((person) =>
-          pickRow(asMember(person, connector), handleLine(person.name, person.handle))
-        )}
-      </ListGroup>
+      {connector.rolesHeading ? pickGroup(connector.rolesHeading, roles) : null}
+      {connector.groupsHeading ? pickGroup(connector.groupsHeading, groups) : null}
+      {pickGroup(connector.peopleHeading, individuals)}
     </>
+  ) : needle === '' && connector.emptyHint ? (
+    <NoMatch {...connector.emptyHint} />
   ) : found.length > 0 ? (
     <MobileStateView title={t('bots.whoCanAsk.allAdded', 'They can already ask')} />
   ) : needle === '' ? null : (
