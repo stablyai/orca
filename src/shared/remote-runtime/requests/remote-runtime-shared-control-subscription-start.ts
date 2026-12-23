@@ -22,6 +22,7 @@ export async function startSharedControlSubscription<TResult>(args: {
   closeSubscription: (requestId: string) => void
   executionHost?: `runtime:${string}`
   idlePassive?: boolean
+  personAsked?: boolean
   binaryChannel?: {
     assign: (subscription: SharedControlLogicalSubscription<unknown>) => void
     sendBinary: (
@@ -57,6 +58,9 @@ export async function startSharedControlSubscription<TResult>(args: {
   }
   if (args.idlePassive) {
     logical.idlePassive = true
+  }
+  if (args.personAsked) {
+    logical.personAsked = true
   }
   args.binaryChannel?.assign(logical)
   args.subscriptions.set(requestId, logical)

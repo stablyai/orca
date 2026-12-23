@@ -25,6 +25,7 @@ import { useMobileNativeChatMentionBots } from './menus/use-mobile-native-chat-m
 import { shownDictationPreview } from './menus/mobile-native-chat-bot-mention-display'
 import { mobileNativeChatComposerStylesSheet as stylesSheet } from './field/mobile-native-chat-composer-styles'
 import { composerInputStylesSheet as inputStylesSheet } from '../../../components/composer-input/composer-input-styles'
+import { InputFocusBackdrop } from '../../../components/composer-input/InputFocusBackdrop'
 import { MobileNativeChatComposerSendSlot } from './delivery/MobileNativeChatComposerSendSlot'
 import { useMobileNativeChatComposerSend } from './delivery/use-mobile-native-chat-composer-send'
 import { useMobileNativeChatHiddenCharacters } from './hidden-characters/use-mobile-native-chat-hidden-characters'
@@ -176,6 +177,7 @@ export function MobileNativeChatComposer({
     focusField: () => fieldRef.current?.focus()
   })
   const suggestions = readOnly ? [] : menu.rows
+  const editable = !readOnly && !editSession?.locked
   const dictation = useMobileNativeChatComposerDictation({
     draftScopeKey,
     value,
@@ -320,16 +322,14 @@ export function MobileNativeChatComposer({
                 }
               />
               <Animated.View style={[collapse.field, collapse.fade]}>
+                {collapsed && editable ? <InputFocusBackdrop inputRef={fieldRef} /> : null}
                 <MobileNativeChatComposerPromptSuggestionSurface
                   ref={fieldRef}
-                  collapsed={collapsed}
-                  fieldPlaceholder={fieldPlaceholder}
+                  {...{ collapsed, fieldPlaceholder, mentionBots, draftScopeKey }}
                   promptSuggestion={composerPromptSuggestion}
                   onAcceptSuggestion={menu.acceptSuggestion}
                   value={menu.display.text}
                   skillToken={menu.skillToken}
-                  mentionBots={mentionBots}
-                  draftScopeKey={draftScopeKey}
                   onChangeText={menu.onFieldChange}
                   onKeyboardSubmit={() => {
                     if (readOnly || menu.submit()) {
@@ -380,8 +380,7 @@ export function MobileNativeChatComposer({
                   {collapsed ? null : (
                     <MobileNativeChatComposerModeRow
                       fade={collapse.fade}
-                      {...{ roomReplies, focused, fieldRef }}
-                      sessionOptions={options}
+                      {...{ roomReplies, focused, fieldRef, sessionOptions: options }}
                       title={tuiAgentDisplayName(agent ?? '') ?? undefined}
                       context={modes.context}
                       sendInFlight={sending || isAttaching}

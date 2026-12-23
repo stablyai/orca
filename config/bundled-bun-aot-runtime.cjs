@@ -6,7 +6,14 @@ const { verifyNativeBinaryFormat } = require('./scripts/native-build/native-bina
 // Relative path inside packaged resources dir shared by main runtime resolver and CLI launchers.
 const BUNDLED_BUN_AOT_RESOURCE_SEGMENTS = ['runtime', 'bun-aot']
 // Why: afterPack signs the bundled Bun AOT Mach-O with app entitlements before outer app signing.
-const BUNDLED_BUN_AOT_MAC_SIGN_IGNORE = ['/Contents/Resources/runtime/bun-aot/orca-runtime$']
+const BUNDLED_BUN_AOT_MAC_SIGN_IGNORE = [
+  '/Contents/Resources/runtime/bun-aot/orca-runtime(?:\\.libsqlite3\\.dylib)?$'
+]
+
+/** Matches `bunAotSqliteLibraryPath` in src/shared/runtime/bun-aot-sqlite-library.ts. */
+function bunAotSqliteLibraryPath(binaryPath) {
+  return `${binaryPath}.libsqlite3.dylib`
+}
 
 function resolveBundledBunAotCliVersion(rootPackageVersion, env = process.env) {
   const isHourly =
@@ -90,6 +97,12 @@ function assertBundledBunAotRuntimeReady(platform, arch, env = process.env) {
     throw new Error(`Bundled Bun AOT runtime source must be a regular file: ${sourcePath}`)
   }
   verifyNativeBinaryFormat(sourcePath, platform, arch, binaryFormatOptions(platform))
+  if (platform === 'darwin') {
+    const libraryPath = bunAotSqliteLibraryPath(sourcePath)
+    if (!existsSync(libraryPath)) {
+      throw new Error(`Bundled Bun AOT runtime has no SQLite library: ${libraryPath}`)
+    }
+  }
   return sourcePath
 }
 
@@ -115,6 +128,11 @@ function stageBundledBunAotRuntime({ resourcesDir, platform, arch, env = process
     chmodSync(destPath, 0o755)
   }
   verifyNativeBinaryFormat(destPath, platform, arch, binaryFormatOptions(platform))
+  if (platform === 'darwin') {
+    const libraryPath = bunAotSqliteLibraryPath(destPath)
+    copyFileSync(bunAotSqliteLibraryPath(sourcePath), libraryPath)
+    chmodSync(libraryPath, 0o755)
+  }
   console.log(`[bundled-bun-aot-runtime] staged ${destPath} (${platform}/${arch})`)
   return destPath
 }
@@ -130,8 +148,8 @@ function buildSmokeEnv(env) {
   return next
 }
 
-function runCliVersionProbe(stagedPath, { platform, arch, env, extraEnv }) {
-  const result = spawnSync(stagedPath, ['--orca-internal-child', 'cli', '--version'], {
+function runInternalChildProbe(stagedPath, childArgs, { platform, arch, env, extraEnv }) {
+  const result = spawnSync(stagedPath, ['--orca-internal-child', ...childArgs], {
     encoding: 'utf8',
     timeout: 15_000,
     env: { ...buildSmokeEnv(env), ...extraEnv }
@@ -144,6 +162,10 @@ function runCliVersionProbe(stagedPath, { platform, arch, env, extraEnv }) {
     )
   }
   return (result.stdout || '').trim()
+}
+
+function runCliVersionProbe(stagedPath, options) {
+  return runInternalChildProbe(stagedPath, ['cli', '--version'], options)
 }
 
 /**
@@ -191,8 +213,10 @@ function verifyBundledBunAotRuntimeSmoke(
       )
     }
   }
+  // On macOS this also proves the signed runtime may load the signed library.
+  const sqlite = runInternalChildProbe(stagedPath, ['sqlite-probe'], { platform, arch, env })
   console.log(
-    `[bundled-bun-aot-runtime] OK — staged binary verified (${platform}/${arch}, cli ${actualVersion})`
+    `[bundled-bun-aot-runtime] OK — staged binary verified (${platform}/${arch}, cli ${actualVersion}, sqlite ${sqlite})`
   )
 }
 
@@ -200,6 +224,7 @@ module.exports = {
   BUNDLED_BUN_AOT_MAC_SIGN_IGNORE,
   BUNDLED_BUN_AOT_RESOURCE_SEGMENTS,
   assertBundledBunAotRuntimeReady,
+  bunAotSqliteLibraryPath,
   bundledBunAotBinaryName,
   isBundledBunAotRuntimeRequired,
   resolveBundledBunAotCliVersion,
