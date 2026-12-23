@@ -4,6 +4,7 @@ import {
 } from '../../terminal/session/pane-layout/mobile-terminal-pane-layout'
 import { useOrphanedMarkdownDrafts } from '../../files/session-documents/use-orphaned-markdown-drafts'
 import {
+  isRecoveringChatReturn,
   pendingSelectionHandle,
   pendingSelectionTabId,
   pinsLaunchedTerminal,
@@ -85,8 +86,7 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
       listFence?: number
     ): SessionTabsApplyOutcome<MobileSessionTab> => {
       const s = scopeRef.current
-      const pick = pendingSelectionRef.current
-      const recovering = pick?.kind === 'tab' && !!pick.fallbackTabId
+      const recovering = isRecoveringChatReturn(pendingSelectionRef.current)
       if (!acceptSessionSnapshot(result, s.appliedSnapshotMarkerRef.current, recovering)) {
         applySenderResult(result, source === 'list' ? 'superseded-list' : source, listFence)
         return { accepted: false }
@@ -192,6 +192,7 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
       if (followsHost) {
         s.tabSwitchSeqRef.current += 1
         clearPendingTerminalSelection(s, true)
+        pendingSelectionRef.current = null
         s.pendingBrowserFocusPageIdRef.current = null
       } else {
         const launch = resolvePendingSelection(pending, nextTabs, fromHost, result, source)
@@ -226,11 +227,9 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
       })
       let active = resolved.activeTab
       let selectionSource: string = resolved.selectionSource
-      if (resolved.clearPendingActiveSessionTabId && (followsHost || !recovering)) {
+      if (resolved.clearPendingActiveSessionTabId && !recovering) {
         const localAck =
-          !followsHost &&
-          nextTabs.find((tab) => tab.isActive)?.id === pendingActiveSessionTabId &&
-          !fromHost
+          nextTabs.find((tab) => tab.isActive)?.id === pendingActiveSessionTabId && !fromHost
         selectionSource = localAck ? 'pending-tab-local-ack' : selectionSource
         if (!localAck) {
           pendingSelectionRef.current = withoutPendingTabId(pendingSelectionRef.current)

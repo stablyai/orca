@@ -4,6 +4,7 @@ import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useWorkspaceExecutionHost } from '../../navigation/workspace-execution-host'
+import { keepReturnedFile } from '../../session/tabs/pending-session-selection'
 import { useSessionLeaveGuard } from '../../session/session-leave-guard'
 import { markdownTabSave } from './mobile-markdown-tab-operations'
 import { dropMarkdownTabDraft } from '../../drafts/document-edit-draft-rows'
@@ -20,6 +21,7 @@ export type MobileSessionMarkdownActionsScope = Pick<
   | 'standalone'
   | 'client'
   | 'sessionTabs'
+  | 'pendingSelectionRef'
   | 'setMarkdownDocs'
   | 'markdownDocs'
   | 'setDiscardMarkdownTarget'
@@ -68,6 +70,7 @@ export function useMobileSessionMarkdownActions(scope: MobileSessionMarkdownActi
   const editedDuringSaveRef = useRef(new Set<string>())
   const updateMarkdownLocalContent = useCallback(
     (tabId: string, content: string) => {
+      keepReturnedFile(scopeRef.current.pendingSelectionRef, tabId)
       if (markdownSaveInFlightRef.current.has(tabId)) {
         editedDuringSaveRef.current.add(tabId)
       }

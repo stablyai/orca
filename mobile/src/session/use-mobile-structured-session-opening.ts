@@ -12,7 +12,11 @@ import { mobileStructuredSessionOpenMessage } from './native-chat/agent-session/
 import { isStructuredAgentId } from '../../../src/shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { worktreeIdsEqual } from '../../../src/shared/worktree/id'
 import type { MobileSessionTab } from './tabs/mobile-session-tabs'
-import { pendingSelectionTabId, withoutPendingTabId } from './tabs/pending-session-selection'
+import {
+  keepReturnedFile,
+  pendingSelectionTabId,
+  withoutPendingTabId
+} from './tabs/pending-session-selection'
 import type { useMobileSessionTabSwitching } from './tabs/use-mobile-session-tab-switching'
 import type { MobileSessionKeyboardStateModel } from '../terminal/session/input-controls/use-mobile-session-keyboard-state'
 
@@ -78,6 +82,7 @@ export function useMobileStructuredSessionOpening(
         sourceId !== failedTabId &&
         scope.sessionTabsRef.current.some((tab) => tab.id === sourceId)
       ) {
+        keepReturnedFile(scope.pendingSelectionRef, sourceId)
         scope.selectedSessionTabIdRef.current = sourceId
       }
       const selected = scope.selectedSessionTabIdRef.current

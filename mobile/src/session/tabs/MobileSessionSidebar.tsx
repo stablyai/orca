@@ -31,6 +31,7 @@ import {
   useTabSummaries,
   type MobileSessionTabSummaryChannel
 } from './use-mobile-session-tab-summaries'
+import { keepReturnedFile } from './pending-session-selection'
 import { SidebarFade } from './MobileSessionSidebarFade'
 import {
   useMobileSessionKeepRunningOnClose,
@@ -91,6 +92,8 @@ export function MobileSessionSidebar({
       // The one tab switch that buzzes: the user picked it. Landing tabs, splits and links stay quiet.
       triggerSelection()
       switchSessionTab(tab)
+    } else {
+      keepReturnedFile(controller.pendingSelectionRef, tab.id)
     }
     if (!sidebar.docked) {
       sidebar.close()

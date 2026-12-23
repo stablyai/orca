@@ -1,16 +1,22 @@
 import type { MobileSessionTab, SessionTabsResult } from './mobile-session-tabs'
 
-// Use one pending choice so tab, handle and launch selections cannot each leave stale state; later picks replace launch-owned locks.
+export const CHAT_RETURN_VERIFY_MS = 5_000
+// The deadline starts when the file returns. Retrying the same chat must not renew it.
+export type LateChatConfirmation = 'pending' | number
+
+// Later picks replace the previous tab, handle, launch or tentative return.
 export type PendingSessionSelection =
   | {
       kind: 'tab'
       tabId: string
       fallbackTabId?: string
       retryUntil?: number
+      lateConfirmation?: LateChatConfirmation
       verifiedStreamEpoch?: string | null
       confirmingReturn?: true
     }
   | { kind: 'terminal'; handle: string; tabId: string | null }
+  | { kind: 'returned-file'; chatId: string; fileId: string; until: number }
   | LaunchedSessionSelection
 
 type LaunchedSessionSelection = {
@@ -73,6 +79,22 @@ export function withoutUnansweredLaunch(
     : selection
 }
 
+export function isRecoveringChatReturn(selection: PendingSessionSelection | null): boolean {
+  return selection?.kind === 'returned-file'
+    ? selection.until > Date.now()
+    : selection?.kind === 'tab' && !!selection.fallbackTabId
+}
+
+// A deliberate file pick or edit cancels a late Back confirmation.
+export function keepReturnedFile(
+  pending: { current: PendingSessionSelection | null },
+  fileId: string
+): void {
+  if (pending.current?.kind === 'returned-file' && pending.current.fileId === fileId) {
+    pending.current = null
+  }
+}
+
 export function pendingSelectionTabId(selection: PendingSessionSelection | null): string | null {
   return selection?.kind === 'tab' || selection?.kind === 'terminal' ? selection.tabId : null
 }
@@ -121,6 +143,20 @@ export function resolvePendingSelection(
   landed: MobileSessionTab | null
   restoredTabId?: string
 } {
+  // A timeout can precede the actual activation. Only its chat can take over the untouched file.
+  if (selection?.kind === 'returned-file' && fromHost) {
+    const chat = tabs.find((tab) => tab.id === selection.chatId)
+    if (
+      !chat ||
+      Date.now() >= selection.until ||
+      !tabs.some((tab) => tab.id === selection.fileId)
+    ) {
+      return { selection: null, landed: null }
+    }
+    return chat.isActive
+      ? { selection: null, landed: null, restoredTabId: chat.id }
+      : { selection, landed: null }
+  }
   // A dropped reply can hide a successful return. A cached row cannot confirm or refuse it.
   if (selection?.kind === 'tab' && selection.fallbackTabId && fromHost) {
     const chat = tabs.find((tab) => tab.id === selection.tabId)
@@ -129,6 +165,7 @@ export function resolvePendingSelection(
       source === 'stream' &&
       chat &&
       !chat.isActive &&
+      (selection.retryUntil === undefined || Date.now() < selection.retryUntil) &&
       selection.verifiedStreamEpoch !== (snapshot.publicationEpoch ?? null)
     ) {
       return { selection, landed: null }
@@ -141,7 +178,21 @@ export function resolvePendingSelection(
       return { selection, landed: null }
     }
     return {
-      selection: null,
+      selection:
+        selection.lateConfirmation !== undefined &&
+        chat &&
+        !chat.isActive &&
+        tabs.some((t) => t.id === selection.fallbackTabId)
+          ? {
+              kind: 'returned-file',
+              chatId: chat.id,
+              fileId: selection.fallbackTabId,
+              until:
+                selection.lateConfirmation === 'pending'
+                  ? Date.now() + CHAT_RETURN_VERIFY_MS
+                  : selection.lateConfirmation
+            }
+          : null,
       landed: null,
       restoredTabId: chat?.isActive ? selection.tabId : selection.fallbackTabId
     }

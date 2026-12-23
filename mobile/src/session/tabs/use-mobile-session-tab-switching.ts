@@ -2,7 +2,13 @@ import { keepsTerminalPaneVisible } from '../../terminal/session/pane-layout/mob
 import { useCallback } from 'react'
 import { STARTUP_CWD_FALLBACK_SENTENCE } from '../../../../src/shared/shell/launch/startup-cwd-fallback'
 import { isCachedActiveDocumentRetap } from '../../files/session-documents/mobile-session-active-document-retap'
-import { pendingSelectionTabId } from './pending-session-selection'
+import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
+import {
+  CHAT_RETURN_VERIFY_MS,
+  type LateChatConfirmation,
+  keepReturnedFile,
+  pendingSelectionTabId
+} from './pending-session-selection'
 import { activateMobileSessionTab } from './mobile-session-tab-activation'
 import { activatedAtWorkspaceRoot } from '../../terminal/session/mobile-session-terminal-reply-schema'
 import { setPendingOpenTarget } from '../../terminal/session/streaming/mobile-terminal-stream-subscribe'
@@ -13,6 +19,7 @@ export type SwitchSessionTabOptions = {
   activate?: boolean
   /** Verify a failed chat return against this file, even after a disconnect. */
   fallbackTabId?: string
+  lateConfirmation?: LateChatConfirmation
   onActivationFailed?: () => void
 }
 
@@ -48,8 +55,8 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
     showToast
   } = scope
   const verifyChatReturn = useCallback(
-    async (tabId: string, fallbackTabId: string) => {
-      const recovery = { kind: 'tab' as const, tabId, fallbackTabId }
+    async (tabId: string, fallbackTabId: string, lateConfirmation?: LateChatConfirmation) => {
+      const recovery = { kind: 'tab' as const, tabId, fallbackTabId, lateConfirmation }
       pendingSelectionRef.current = recovery
       selectedSessionTabIdRef.current = fallbackTabId
       await fetchSessionTabs('after-activation')
@@ -59,7 +66,10 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
       await fetchSessionTabs('after-activation')
       // Give the existing two-second poll a short chance if both lists were inconclusive.
       if (pendingSelectionRef.current === recovery) {
-        pendingSelectionRef.current = { ...recovery, retryUntil: Date.now() + 5_000 }
+        pendingSelectionRef.current = {
+          ...recovery,
+          retryUntil: Date.now() + CHAT_RETURN_VERIFY_MS
+        }
       }
     },
     [fetchSessionTabs]
@@ -72,7 +82,7 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
       const switchSeq = tabSwitchSeqRef.current
       const previousActiveTabId = activeSessionTabIdRef.current
       const pending = pendingSelectionRef.current
-      const notifyFailure = () => {
+      const notifyFailure = (error?: unknown) => {
         if (!options || tabSwitchSeqRef.current !== switchSeq) {
           return
         }
@@ -91,7 +101,11 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
               pending?.kind === 'terminal' &&
               current.handle === pending.handle)
           ) {
-            void verifyChatReturn(tabId, options.fallbackTabId)
+            void verifyChatReturn(
+              tabId,
+              options.fallbackTabId,
+              options.lateConfirmation ?? (isRpcDeliveryUnknown(error) ? 'pending' : undefined)
+            )
             options.onActivationFailed?.()
           }
         } else if (
@@ -175,7 +189,17 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
   const switchSessionTab = useCallback(
     (tab: MobileSessionTab, options?: SwitchSessionTabOptions) => {
       if (isCachedActiveDocumentRetap(tab, activeSessionTabId, { markdownDocs, fileDocs })) {
+        keepReturnedFile(pendingSelectionRef, tab.id)
         return
+      }
+      const previous = pendingSelectionRef.current
+      if (
+        previous?.kind === 'returned-file' &&
+        previous.until > Date.now() &&
+        previous.chatId === tab.id &&
+        previous.fileId === options?.fallbackTabId
+      ) {
+        options = { ...options, lateConfirmation: previous.until }
       }
       pendingBrowserFocusPageIdRef.current = null
       if (tab.type === 'terminal') {
@@ -191,7 +215,11 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
             if (samePick && pending.fallbackTabId && client && options?.activate !== false) {
               // Supersede the old verification while keeping Back's one retry on a refusal.
               pendingSelectionRef.current = { kind: 'tab', tabId: tab.id, confirmingReturn: true }
-              activateTab(tab.id, { ...options, fallbackTabId: pending.fallbackTabId })
+              activateTab(tab.id, {
+                ...options,
+                fallbackTabId: pending.fallbackTabId,
+                lateConfirmation: pending.lateConfirmation
+              })
             } else if (!samePick || !pending.confirmingReturn) {
               tabSwitchSeqRef.current += 1
             }
