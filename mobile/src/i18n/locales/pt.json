@@ -8834,8 +8834,6 @@
       "startAgent": "Iniciar {{agent}}",
       "stepReply": "Primeira mensagem",
       "retryFailed": "Não foi possível tentar novamente. Tente daqui a pouco.",
-      "subtitle": "Seu novo bot · usa seu {{agent}}",
-      "setup": "Configuração",
       "failed": "Não foi possível concluir a configuração",
       "tryAgain": "Tentar novamente",
       "reading": "Conhecendo sua configuração…",

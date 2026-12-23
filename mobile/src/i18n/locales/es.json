@@ -8833,8 +8833,6 @@
       "stepCreate": "Crear bot",
       "stepReply": "Primer mensaje",
       "retryFailed": "No se pudo reintentar. Prueba en un momento.",
-      "subtitle": "Tu nuevo bot · usa tu {{agent}}",
-      "setup": "Configuración",
       "failed": "No se pudo terminar la configuración",
       "tryAgain": "Probar de nuevo",
       "reading": "Conociendo tu configuración…",

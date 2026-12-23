@@ -8670,8 +8670,6 @@
       "startAgent": "启动 {{agent}}",
       "stepReply": "首条消息",
       "retryFailed": "无法重试。请稍后再试",
-      "subtitle": "你的新 bot · 由你的 {{agent}} 驱动",
-      "setup": "初始设置",
       "failed": "无法完成设置",
       "tryAgain": "重试",
       "reading": "正在了解你的工作环境…",
