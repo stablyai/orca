@@ -30,7 +30,8 @@ export type AcpAccountBinding = {
     antigravityChatAuth?: AntigravityChatAuthConfig,
     assertCurrent?: () => void,
     purpose?: 'chat' | 'listing',
-    envToDelete?: readonly string[]
+    envToDelete?: readonly string[],
+    invocation?: { command?: string; prefixArgs?: readonly string[]; explicitCommand?: boolean }
   ): Promise<AcpPreparedAccount | void>
 }
 

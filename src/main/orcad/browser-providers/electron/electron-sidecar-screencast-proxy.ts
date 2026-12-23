@@ -238,7 +238,11 @@ export async function proxyElectronSidecarScreencast(input: {
         if (!readySettled) {
           readySettled = true
           rejectReady(error)
-        } else {
+        } else if (!(
+          error instanceof BrowserError &&
+          isRecord(error.data) &&
+          error.data.reason === 'transport'
+        )) {
           emitRewritten({ type: 'error', message: error.message })
         }
       }
@@ -271,8 +275,9 @@ export async function proxyElectronSidecarScreencast(input: {
       readySettled = true
       rejectReady(
         new BrowserError(
-          'browser_screencast_unavailable',
-          'Electron browser sidecar screencast closed before ready.'
+          'browser_unavailable',
+          'Electron browser sidecar screencast closed before ready.',
+          { reason: 'transport' }
         )
       )
     }
