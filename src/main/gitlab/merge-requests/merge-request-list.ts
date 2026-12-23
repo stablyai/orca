@@ -5,6 +5,7 @@ import type {
 } from '../../../shared/gitlab/gitlab-types'
 import type { IssueSourcePreference } from '../../../shared/repository/repo-types'
 import { mapMRToWorkItem } from '../requests/gitlab-response-mapping'
+import { gitLabLabelsParam } from '../requests/gitlab-preload-args'
 import { acquire, glabApiWithHeaders, release } from '../requests/glab-request-admission'
 import {
   classifyListFetchError,
@@ -66,7 +67,7 @@ export async function listMergeRequests(
   query?: string,
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {},
-  { involvement }: { involvement?: GitLabMRInvolvement } = {}
+  { involvement, labels }: { involvement?: GitLabMRInvolvement; labels?: readonly string[] } = {}
 ): Promise<ListMergeRequestsResult> {
   const knownHosts = await getGlabKnownHosts(connectionId, localGitOptions)
   // Resolve the same preference-selected project as issue listings.
@@ -113,6 +114,9 @@ export async function listMergeRequests(
     // Local compatibility can infer a project omitted from authenticated known hosts.
     const stateFlag = mrListStateFlags(state)
     const searchFlag = query?.trim() ? ['--search', query.trim()] : []
+    // glab reads --label as CSV; one argv entry so a label starting with "-" is never a flag.
+    const csvLabels = labels?.map((l) => (l.includes('"') ? `"${l.replaceAll('"', '""')}"` : l))
+    const labelFlag = csvLabels?.length ? [`--label=${csvLabels.join(',')}`] : []
     await acquire()
     try {
       const { stdout } = await glabExecFileAsync(
@@ -130,7 +134,8 @@ export async function listMergeRequests(
           '--sort',
           'desc',
           ...stateFlag,
-          ...searchFlag
+          ...searchFlag,
+          ...labelFlag
         ],
         glabRepoExecOptions(repoPath, connectionId, localGitOptions)
       )
@@ -160,7 +165,7 @@ export async function listMergeRequests(
   const searchParam = gitLabSearchParam(query, '!')
   const path =
     `projects/${encodedProject(projectRef.path)}/merge_requests?` +
-    `page=${page}&per_page=${perPage}&order_by=updated_at&sort=desc&with_merge_status_recheck=false${stateParam}${searchParam}`
+    `page=${page}&per_page=${perPage}&order_by=updated_at&sort=desc&with_merge_status_recheck=false${stateParam}${searchParam}${gitLabLabelsParam(labels)}`
   const repoId = projectRef.path
   const execOptions = glabRepoExecOptions(repoPath, connectionId, localGitOptions)
   // A filtered list pins the project's host so the user lookup and the list share one account.

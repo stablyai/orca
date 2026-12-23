@@ -33,6 +33,7 @@ export const glApi = {
       query?: string
       involvement?: GitLabMRInvolvement
       wakeWslDistro?: boolean
+      labels?: string[]
     }
   ) => ipcRenderer.invoke('gitlab:listMRs', args),
 
@@ -58,6 +59,7 @@ export const glApi = {
       page?: number
       query?: string
       wakeWslDistro?: boolean
+      labels?: string[]
     }
   ) => ipcRenderer.invoke('gitlab:listIssues', args),
 

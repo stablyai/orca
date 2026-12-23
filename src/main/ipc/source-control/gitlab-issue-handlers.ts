@@ -4,6 +4,7 @@ import type { TaskSourceContext } from '../../../shared/work-items/task-source-c
 import type { Store } from '../../persistence/loading-store/store'
 import {
   gitLabIssueSearchQueryError,
+  gitLabLabelFilterError,
   normalizeGitLabIssueAssignee,
   normalizeGitLabIssueListState,
   normalizeGitLabPositiveInteger,
@@ -54,12 +55,17 @@ export function registerGitLabIssueHandlers(store: Store, ipc: IpcHandleRegistra
         page?: number
         query?: string
         wakeWslDistro?: boolean
+        labels?: string[]
       }
     ) => {
       const repo = assertRegisteredRepo(args, store)
       const queryError = gitLabIssueSearchQueryError(args.query)
       if (queryError) {
         return { items: [], totalPages: 0, error: queryError }
+      }
+      const labelError = gitLabLabelFilterError(args.labels)
+      if (labelError) {
+        return { items: [], totalPages: 0, error: labelError }
       }
       const limit = normalizeGitLabPositiveInteger(args.limit, 20, 100)
       const page = normalizeGitLabPositiveInteger(args.page, 1, 10_000)
@@ -78,7 +84,8 @@ export function registerGitLabIssueHandlers(store: Store, ipc: IpcHandleRegistra
             repoConnectionId(repo),
             localGitArgs[0] ?? {},
             page,
-            normalizeGitLabSearchQuery(args.query)
+            normalizeGitLabSearchQuery(args.query),
+            args.labels
           ),
         args.wakeWslDistro
       )

@@ -2314,6 +2314,7 @@
         "jobLogFailed": "Failed to load the job log: {{detail}}",
         "jobLogPermissionDenied": "You don't have permission to read this job's log. Check your GitLab token scopes.",
         "jobProjectNotFound": "Could not find this job's GitLab project.",
+        "labelFilterUpdateRequired": "Filtering by label requires a newer Orca server. Update the server and try again.",
         "mergeRequestTitleUnreadable": "Could not read the current merge request title",
         "mrInvolvementUpdateRequired": "Filtering merge requests by you requires a newer Orca server. Update the server and try again.",
         "projectUnresolved": "Could not resolve GitLab project for this repository",

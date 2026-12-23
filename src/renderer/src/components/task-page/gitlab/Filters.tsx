@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { Search, X } from 'lucide-react'
 import type { TaskPageComposerActionsModel } from '../use-task-page-composer-actions'
 import { cn } from '@/lib/class-names'
@@ -12,6 +12,23 @@ import { getGitLabMRInvolvementFilters } from '@/components/task-page/task-page-
 import { shouldSuppressEnterSubmit } from '@/lib/workspace/creation/new-workspace-enter-guard'
 import { TaskPageListBands } from '../ListBands'
 import { TaskPageRepositoryScope } from '../RepositoryScope'
+import { MultiSelectList } from '@/components/github/PRFilterPickers'
+import {
+  clearMetadataRequestStore,
+  createMetadataRequestStore,
+  loadMetadata
+} from '@/lib/work-items/metadata/metadata-request-cache'
+import { useMetadataListRequest } from '@/lib/work-items/metadata/useMetadataListRequest'
+import { gitLabApiFor } from '@/runtime/repository-gitlab/gitlab-owner-api'
+import {
+  isGitLabLabelFilterName,
+  isGitLabLabelFilter
+} from '../../../../../shared/gitlab/gitlab-label-names'
+import { getTaskPageRepoSourceContext } from '../../../lib/work-items/task-repo-source-context'
+import { gitLabTaskRepoSelector } from './gitlab-task-repo-selector'
+
+// Per project, so one project's failed lookup never pins another project's labels.
+const gitLabLabelStore = createMetadataRequestStore<string[]>()
 
 // UTF-16 units of at most 3 UTF-8 bytes each, so a query never exceeds main's 2048-byte cap, which drops it.
 const GITLAB_SEARCH_MAX_LENGTH = 512
@@ -42,6 +59,97 @@ function FilterChip({
   )
 }
 
+function LabelFilter({ model }: { model: TaskPageComposerActionsModel }): React.JSX.Element {
+  const t = useTranslate()
+  const { selectedRepos, unreachableTaskSourceHostIds, gitlabLabels, setGitlabLabels } = model
+  const noLabels = t('auto.components.github.PRFilterSections.de26e2eb06', 'No labels')
+  // Opening the picker is a user act: like the list, it may start one project's stopped WSL distro (E9).
+  const wake = selectedRepos.length === 1 ? { wakeWslDistro: true } : {}
+  // The lookup follows each repo's issue source, which the selector does not carry.
+  const sources = selectedRepos
+    .filter((repo) => {
+      const hostId = getTaskPageRepoSourceContext(repo, 'gitlab')?.hostId
+      return !(hostId && unreachableTaskSourceHostIds.has(hostId))
+    })
+    .map(
+      (repo) =>
+        [{ ...gitLabTaskRepoSelector(repo), ...wake }, repo.issueSourcePreference ?? null] as const
+    )
+  const cacheKey = sources.length > 0 ? JSON.stringify(sources) : null
+  // The pick across projects lives only while the popover is open.
+  const [selectionStore] = useState(createMetadataRequestStore<string[]>)
+  const labels = useMetadataListRequest({
+    cacheKey,
+    store: selectionStore,
+    errorFallback: noLabels,
+    // Like GitHub's label filter, offer one project's labels: the first selected one that has any.
+    load: async () => {
+      let failure: unknown = new Error(noLabels)
+      for (const source of sources) {
+        const names = await loadMetadata(gitLabLabelStore, JSON.stringify(source), async () => {
+          const found = await gitLabApiFor(source[0]).listLabels(source[0])
+          // Main reports a failed lookup as no labels, so an empty answer is retried like a failure.
+          if (found.length === 0) {
+            throw new Error(noLabels)
+          }
+          return found
+        }).catch((error: unknown) => {
+          // A real failure, such as a stopped WSL distro, says more than "No labels".
+          if (!(error instanceof Error && error.message === noLabels)) {
+            failure = error
+          }
+          return []
+        })
+        if (names.length > 0) {
+          return names
+        }
+      }
+      throw failure
+    }
+  })
+  const resolved = labels.resolvedKey === cacheKey
+  const loaded = (resolved ? labels.data : []).filter(isGitLabLabelFilterName)
+  // Applied labels stay listed, so they can be cleared after the project changes.
+  const options = [...new Set([...gitlabLabels, ...loaded])]
+  const [atSizeLimit, setAtSizeLimit] = useState(false)
+  return (
+    // Adds no width of its own, so the chips size the popover and long names truncate.
+    <div className="w-0 min-w-full border-t border-border/60">
+      <div className="px-3 pt-2 text-2xs text-muted-foreground">
+        {t('auto.components.github.PRFilterSections.b1d9fdea08', 'Label')}
+      </div>
+      <MultiSelectList
+        options={options.map((name) => ({ key: name, primary: name }))}
+        selected={gitlabLabels}
+        loading={labels.loading || (cacheKey !== null && !resolved && !labels.error)}
+        error={labels.error}
+        searchPlaceholder={t(
+          'auto.components.github.PRFilterSections.filterLabels',
+          'Filter labels...'
+        )}
+        emptyText={noLabels}
+        onChange={(next) => {
+          const fits = isGitLabLabelFilter(next)
+          setAtSizeLimit(!fits)
+          if (fits) {
+            setGitlabLabels(next)
+          }
+        }}
+      />
+      <div role="status" className="px-3 text-2xs text-muted-foreground">
+        {atSizeLimit ? (
+          <p className="pb-2">
+            {t(
+              'auto.components.TaskPage.gitlabLabelSizeLimit',
+              'That label would take the selection past its size limit.'
+            )}
+          </p>
+        ) : null}
+      </div>
+    </div>
+  )
+}
+
 export function TaskPageGitLabFilters({
   model
 }: {
@@ -62,7 +170,8 @@ export function TaskPageGitLabFilters({
     setGitlabMRInvolvement,
     gitlabSearchInput,
     setGitlabSearchInput,
-    setAppliedGitlabSearch
+    setAppliedGitlabSearch,
+    gitlabLabels
   } = model
   const searchInputRef = useRef<HTMLInputElement>(null)
   const gitlabSearchLabel =
@@ -77,7 +186,10 @@ export function TaskPageGitLabFilters({
           : t('auto.components.TaskPage.d4c2830063', 'Refresh GitLab work items')
       }
       busy={gitlabLoading || gitlabTodosLoading}
-      onRefresh={() => setGitlabRefreshNonce((n) => n + 1)}
+      onRefresh={() => {
+        clearMetadataRequestStore(gitLabLabelStore)
+        setGitlabRefreshNonce((n) => n + 1)
+      }}
     />
   )
   const controls =
@@ -87,11 +199,15 @@ export function TaskPageGitLabFilters({
           <RailPageFilterButton
             activeCount={
               Number(activeGitlabFilter !== 'opened') +
-              Number(gitlabView === 'mrs' && gitlabMRInvolvement !== null)
+              Number(gitlabView === 'mrs' && gitlabMRInvolvement !== null) +
+              Number(gitlabLabels.length > 0)
             }
           />
         </PopoverTrigger>
-        <PopoverContent align="end">
+        <PopoverContent
+          align="end"
+          className="min-w-72 max-w-(--radix-popover-content-available-width)"
+        >
           <div className="flex flex-wrap items-center gap-2 p-2">
             <div className="flex flex-wrap gap-2">
               {(gitlabView === 'issues' ? gitLabIssueFilters : gitLabMRFilters).map(
@@ -127,6 +243,7 @@ export function TaskPageGitLabFilters({
               </>
             ) : null}
           </div>
+          <LabelFilter model={model} />
         </PopoverContent>
       </Popover>
     ) : null
