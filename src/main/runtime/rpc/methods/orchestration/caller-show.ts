@@ -20,6 +20,7 @@ import type { z } from 'zod'
 import type { OrchestrationDb } from '../../../orchestration/db/orchestration-db'
 import type { RpcContext } from '../../core'
 import { defineOrchestrationMethod } from './access/orchestration-method-access'
+import { workspaceTeammateOf } from '../../../../bots/team-share/agent-workspace-tracker'
 import { openClosedWorkerTerminal } from './worker/follow-up/closed-worker-terminal'
 import { ensureStructuredHostInstalled } from '../structured-sessions/creation/structured-agent-session-gate'
 
@@ -35,7 +36,7 @@ async function locateParty(
     // Terminal routing remains usable when chat records cannot be installed.
   }
   const { runtime } = ctx
-  return locateOrchestrationParty(
+  const located = locateOrchestrationParty(
     params.address,
     {
       db: runtime.getOrchestrationDb(),
@@ -45,6 +46,14 @@ async function locateParty(
     },
     params.messageIds
   )
+  // Omit owner-pairing peer fingerprints for teammate callers.
+  if (!workspaceTeammateOf(ctx)) {
+    return located
+  }
+  const { pairedServerFingerprint: _omit, ...rest } = located
+  return rest.location?.kind === 'terminal'
+    ? { ...rest, location: { ...rest.location, peerFingerprint: undefined } }
+    : rest
 }
 
 /** The terminal worker a lookup answered with, or proved lost. */

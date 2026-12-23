@@ -24,6 +24,7 @@ vi.mock('electron', () => ({
   autoUpdater: nativeUpdater,
   powerMonitor: new EventEmitter()
 }))
+vi.mock('./electron-updater-proxy-session')
 vi.mock('../electron-updater-loader', () => ({ loadElectronAutoUpdater: () => autoUpdater }))
 vi.mock('../mac-install/macos-shipit-scheduling', () => ({ configureMacShipItScheduling: vi.fn() }))
 vi.mock('../linux-package/linux-update-package-type', () => ({
