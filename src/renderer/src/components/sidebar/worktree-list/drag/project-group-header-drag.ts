@@ -52,7 +52,6 @@ export function useProjectGroupHeaderDrag({
   const projectGroupByIdRef = useRef(projectGroupById)
   projectGroupByIdRef.current = projectGroupById
   const onCommitHeaderOrderRef = useRef(onCommitHeaderOrder)
-  onCommitHeaderOrderRef.current = onCommitHeaderOrder
   const rootDragRef = useRef({ rootProjectHeaderKeys, onCommitRootProjectOrder })
   useLayoutEffect(() => {
     rootDragRef.current = { rootProjectHeaderKeys, onCommitRootProjectOrder }
@@ -66,10 +65,11 @@ export function useProjectGroupHeaderDrag({
   const getWindowDropSourceRef = useRef(getWindowDropSource)
   const placeDragRef = useRef(placeDrag)
   useLayoutEffect(() => {
+    onCommitHeaderOrderRef.current = onCommitHeaderOrder
     windowDropRef.current = onWindowDrop
     getWindowDropSourceRef.current = getWindowDropSource
     placeDragRef.current = placeDrag
-  }, [getWindowDropSource, onWindowDrop, placeDrag])
+  }, [getWindowDropSource, onCommitHeaderOrder, onWindowDrop, placeDrag])
   const dragSessionRef = useRef<ProjectGroupHeaderDragSession | null>(null)
   const dropHighlight = useHeaderDropHighlight()
   const clickSwallowTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
