@@ -1,8 +1,9 @@
-import { mkdir, readdir, readlink, rmdir, symlink, unlink } from 'node:fs/promises'
+import { lstat, mkdir, readdir, readlink, rmdir, symlink, unlink } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { BOT_OWN_SKILLS_FOLDER } from '../../shared/bots/bot-package'
+import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import { realFolderUnderRoot } from '../filesystem/real-folder-under-root'
-import { sameSkillPath } from './bot-skill-copy-tree'
+import { inspectPathState, normalizeSkillEntryKey, sameSkillPath } from './bot-skill-copy-tree'
 
 const trimSlash = (value: string, platform: NodeJS.Platform) =>
   value.replace(platform === 'win32' ? /[\\/]+$/ : /\/+$/, '')
@@ -25,9 +26,21 @@ export async function createSkillLink(
   )
 }
 
-export async function linksTo(link: string, target: string, platform: NodeJS.Platform) {
-  const raw = await readlink(link).catch(() => null)
-  if (!raw) {
+export async function linksTo(
+  link: string,
+  target: string,
+  platform: NodeJS.Platform,
+  onUnreadable?: () => void
+) {
+  let raw: string | null = null
+  try {
+    raw = await readlink(link)
+  } catch (error) {
+    const code =
+      typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
+    if (!isDefinitiveAbsence(error) && code !== 'EINVAL') {
+      onUnreadable?.()
+    }
     return false
   }
   const clean = platform === 'win32' ? raw.replace(/^\\\\\?\\/, '') : raw
@@ -62,22 +75,39 @@ export async function syncSkillsDirLink(
   home: string,
   realHome: string,
   folder: string,
-  opts: { canLink: boolean; useCopies: boolean; keepReal: boolean; platform: NodeJS.Platform }
+  opts: {
+    canLink: boolean
+    useCopies: boolean
+    keepReal: boolean
+    platform: NodeJS.Platform
+    onIncomplete?: () => void
+  }
 ) {
-  const { canLink, useCopies, keepReal, platform } = opts
+  const { canLink, useCopies, keepReal, platform, onIncomplete } = opts
   const segments = folder.split('/')
   const dir = join(realHome, ...segments)
   const skillsDir = join(realHome, BOT_OWN_SKILLS_FOLDER)
   const parent = await realFolderUnderRoot(home, realHome, segments.slice(0, -1))
+  if (parent === 'real' && (await inspectPathState(dir)).state === 'unreadable') {
+    onIncomplete?.()
+    return { state: 'other' as const, linked: false }
+  }
   let state = parent === 'real' ? await realFolderUnderRoot(home, realHome, segments) : parent
-  if (parent === 'real' && state === 'other' && (await linksTo(dir, skillsDir, platform))) {
+  if (
+    parent === 'real' &&
+    state === 'other' &&
+    (await linksTo(dir, skillsDir, platform, onIncomplete))
+  ) {
     if (!useCopies) {
       return { state, linked: true }
     }
     return {
       state: await unlink(dir).then(
         () => 'missing' as const,
-        () => state
+        () => {
+          onIncomplete?.()
+          return state
+        }
       ),
       linked: false
     }
@@ -98,4 +128,45 @@ export async function syncSkillsDirLink(
     }
   }
   return { state, linked: false }
+}
+
+/** Removes the links `createSkillLink` made in `targetDir` whose skills/<entry> is gone. Only a link
+ *  pointing at exactly that folder is Orca's; any other file, folder or link is left alone. */
+export async function pruneDanglingSkillLinks(
+  realHome: string,
+  targetDir: string,
+  folder: string,
+  activeKeys: ReadonlySet<string>,
+  platform: NodeJS.Platform,
+  onIncomplete?: () => void
+): Promise<void> {
+  const entries = await readdir(targetDir, { withFileTypes: true }).catch((error: unknown) => {
+    if (!isDefinitiveAbsence(error)) {
+      onIncomplete?.()
+    }
+    return []
+  })
+  for (const entry of entries) {
+    if (!entry.isSymbolicLink() || activeKeys.has(normalizeSkillEntryKey(entry.name, platform))) {
+      continue
+    }
+    const target = join(targetDir, entry.name)
+    const source = join(realHome, BOT_OWN_SKILLS_FOLDER, entry.name)
+    if (!(await linksTo(target, source, platform, onIncomplete))) {
+      continue
+    }
+    if (await lstat(source).then(() => false, isDefinitiveAbsence)) {
+      await unlink(target).catch((error: NodeJS.ErrnoException) => {
+        if (!isDefinitiveAbsence(error)) {
+          onIncomplete?.()
+        }
+        console.warn(
+          '[bots] a dangling skill link could not be removed',
+          folder,
+          entry.name,
+          error.code
+        )
+      })
+    }
+  }
 }

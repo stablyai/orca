@@ -11,7 +11,7 @@ import {
 } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { orcadPendingActivationPath } from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import {
   classifyStandaloneOrcadInstall,
@@ -19,10 +19,15 @@ import {
   orcadRemoteUpdaterLaunchArch,
   writePendingOrcadActivationIntent
 } from './orcad-remote-updater-eligibility'
-import { getRemoteServerUpdaterSnapshot } from '../../runtime/hosts/management/remote-server-updater'
+import {
+  getRemoteServerUpdaterSnapshot,
+  resetRemoteServerUpdaterForTests
+} from '../../runtime/hosts/management/remote-server-updater'
 
 const roots: string[] = []
+beforeEach(resetRemoteServerUpdaterForTests)
 afterEach(async () => {
+  resetRemoteServerUpdaterForTests()
   while (roots.length > 0) {
     await rm(roots.pop()!, { recursive: true, force: true })
   }
@@ -82,8 +87,7 @@ describe('orcadRemoteUpdaterLaunchArch', () => {
         platform: 'linux',
         arch: 'x64',
         supervisorOwned: true,
-        managed: false,
-        appImage: false
+        managed: false
       })
     ).toBe('x64')
     expect(
@@ -91,8 +95,7 @@ describe('orcadRemoteUpdaterLaunchArch', () => {
         platform: 'linux',
         arch: 'arm64',
         supervisorOwned: true,
-        managed: false,
-        appImage: false
+        managed: false
       })
     ).toBeNull()
   })
@@ -105,8 +108,7 @@ describe('orcadRemoteUpdaterLaunchArch', () => {
         arch: 'arm64',
         supervisorOwned: false,
         supervised: true,
-        managed: false,
-        appImage: false
+        managed: false
       },
       { userDataPath: data, installRoot, getShutdownTrigger: () => null }
     )
@@ -123,8 +125,7 @@ describe('orcadRemoteUpdaterLaunchArch', () => {
         arch: 'x64',
         supervisorOwned: false,
         supervised: false,
-        managed: false,
-        appImage: false
+        managed: false
       },
       { userDataPath: data, installRoot, getShutdownTrigger: () => null }
     )

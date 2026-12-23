@@ -93,6 +93,36 @@ describe('worktree catalog freshness', () => {
     })
   })
 
+  it('answers outdated rows only from a scan started after they were marked', async () => {
+    const target = repoFor('outdated')
+    const scans = controlledScans()
+    const first = read(scans.plan, target)
+    await vi.waitFor(() => expect(scans.pending).toHaveLength(1))
+    await scans.finish('/repos/outdated/v1', 1_000)
+    const { observation } = await first
+
+    // This scan starts before the mark, so it may have missed what the mark reports.
+    vi.setSystemTime(7_000)
+    const early = read(scans.plan, target)
+    await vi.waitFor(() => expect(scans.pending).toHaveLength(1))
+    observation!.outdatedAt = 7_500
+    vi.setSystemTime(7_500)
+    const requirement: WorktreeCatalogRequirement = {
+      kind: 'runtime',
+      maxAgeMs: 30_000,
+      overtakenFlights: 2
+    }
+    const later = readWorktreeCatalog(target, 'local:default', requirement, scans.plan)
+    await scans.finish('/repos/outdated/v2', 8_000)
+    await early
+    await vi.waitFor(() => expect(scans.pending).toHaveLength(1))
+    await scans.finish('/repos/outdated/v3', 9_000)
+    expect(await later).toMatchObject({
+      superseded: false,
+      observation: { outcome: { worktrees: [{ path: '/repos/outdated/v3' }] } }
+    })
+  })
+
   it('times failure reuse from scan completion so a timeout does not immediately retry', async () => {
     const target = repoFor('timeout-failure')
     let scans = 0
@@ -323,6 +353,24 @@ describe('worktree catalog hygiene recertification', () => {
       setProbeResult: (result: () => WorktreeAdminProbeResult) => (probeResult = result)
     }
   }
+
+  it('reuses listings on a verifier timeout without renewing confirmed Git evidence', async () => {
+    const h = hygieneHarness('timeout-confirmation')
+    const first = (await h.read()).observation
+    vi.setSystemTime(6_000)
+    await h.read()
+    expect(first?.confirmedAt).toBe(6_000)
+
+    h.setProbeResult(() => 'timeout')
+    vi.setSystemTime(12_000)
+    expect((await h.read()).observation).toBe(first)
+    h.setProbeResult(() => ({ fingerprint: 'changed' }))
+    vi.setSystemTime(13_000)
+    expect((await h.read()).observation).toBe(first)
+    expect(first?.confirmedAt).toBe(6_000)
+    vi.setSystemTime(18_000)
+    expect((await h.read()).observation).not.toBe(first)
+  })
 
   it('re-arms unchanged rows with a witness captured before a fresh probe instead of rescanning', async () => {
     const h = hygieneHarness('recert-unchanged')

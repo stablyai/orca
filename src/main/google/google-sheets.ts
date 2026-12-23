@@ -12,7 +12,7 @@ import { TOOL_OUTPUT_MAX_CHARS } from '../../shared/tool-output-limits'
 import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-client'
 import { requireDriveId } from './google-drive-files'
 import { pickTab } from './google-sheets-tab'
-import { normalizeUpsertInputKey, requireUniqueUpsertKeys } from './google-sheets-upsert-keys'
+import { createUpsertRowIndex, normalizeUpsertInputKey } from './google-sheets-upsert-keys'
 
 const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets'
 // Room under the output cap for Orca's own lines around the table.
@@ -233,20 +233,31 @@ export async function upsertSheet(
     parseGoogleJson(ValuesSchema)
   )
   const origin = splitA1(current.range)
-  const existing = current.values.map((row) => row.map((cell) => asText(cell).trim()))
-  const header = existing[0] ?? []
+  const header = current.values[0]?.map((cell) => asText(cell).trim()) ?? []
   const keyIndex = keyColumn(header, args.key, origin.column)
   // Keys match the stored text; the formula escape applies only to what gets written.
   const formulas = args.formulas === true
   // A header row passed along with the data is not a row to add.
   const rows = args.values.filter((row, index) => !(index === 0 && sameRow(row, header)))
   const keys = rows.map((row) => normalizeUpsertInputKey(asText(row[keyIndex])))
-  requireUniqueUpsertKeys(keys, args.key)
+  const existing = createUpsertRowIndex(keys, args.key)
+  for (let i = 1; i < current.values.length; i++) {
+    const key = asText(current.values[i][keyIndex]).trim()
+    const previous = existing.get(key)
+    if (previous === undefined) {
+      continue
+    }
+    if (previous !== -1) {
+      throw new GoogleToolError(
+        `Existing key ${JSON.stringify(key)} matches rows ${origin.row + previous}, ${origin.row + i}. Make that key unique in the sheet; nothing changed.`
+      )
+    }
+    existing.set(key, i)
+  }
   const updates: { range: string; values: Cell[][] }[] = []
   const additions: Cell[][] = []
   for (const [rowIndex, row] of rows.entries()) {
-    const key = keys[rowIndex]
-    const at = existing.findIndex((line, index) => index > 0 && line[keyIndex] === key)
+    const at = existing.get(keys[rowIndex]) ?? -1
     if (at === -1) {
       additions.push(row)
       continue
@@ -275,14 +286,25 @@ export async function upsertSheet(
   return written(api, sheet, `Updated ${updates.length}, added ${additions.length}`, ranges)
 }
 
-/** The key column by its header (ignoring case), or by letter when no header has that name. */
+/** The key column by its exact header, else a unique one ignoring case, else by letter. */
 function keyColumn(header: string[], key: string, firstColumn: number): number {
-  const byName = header.findIndex((name) => name.toLowerCase() === key.trim().toLowerCase())
-  if (byName !== -1) {
-    return byName
+  const wanted = key.trim()
+  const columnsWhere = (matches: (name: string) => boolean) =>
+    header.flatMap((name, index) => (matches(name) ? [index] : []))
+  const exact = columnsWhere((name) => name === wanted)
+  const named =
+    exact.length > 0 ? exact : columnsWhere((name) => name.toLowerCase() === wanted.toLowerCase())
+  if (named.length > 1) {
+    const columns = named.map((index) => columnLetters(firstColumn + index)).join(', ')
+    throw new GoogleToolError(
+      `Multiple columns match "${key}" (${columns}). Use a unique header or a column letter.`
+    )
   }
-  if (/^[A-Za-z]{1,3}$/.test(key.trim())) {
-    const index = columnNumber(key.trim()) - firstColumn
+  if (named.length === 1) {
+    return named[0]
+  }
+  if (/^[A-Za-z]{1,3}$/.test(wanted)) {
+    const index = columnNumber(wanted) - firstColumn
     if (index >= 0) {
       return index
     }

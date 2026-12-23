@@ -59,10 +59,11 @@ export function readJournalDomainClientForms(
     return forms
   }
   const wantedJson = JSON.stringify(wanted)
+  // Unary + on the bound values keeps SQLite from recompiling this join on every live update.
   for (const row of db
     .prepare(`SELECT ${journalDomainClientFormColumns()} FROM json_each(?) wanted
     CROSS JOIN journal_items item
-    WHERE item.session_id=? AND item.epoch=? AND item.item_id=wanted.value AND item.hidden=0`)
+    WHERE item.session_id=+? AND item.epoch=+? AND item.item_id=wanted.value AND item.hidden=0`)
     .iterate(wantedJson, target.sessionId, target.epoch)) {
     if (
       row.wire_version !== AGENT_SESSION_ITEM_WIRE_VERSION &&

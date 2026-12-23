@@ -278,6 +278,7 @@ export function createPtyForegroundProcessTracker(args: {
           fallbackProcess,
           contextPaths,
           decision,
+          onCommandLines: context?.onCommandLines,
           anchor,
           anchorAt: anchor?.refreshedAt
         })
