@@ -1,9 +1,12 @@
 import type {
   RelayClientSocket,
-  RelayClientSocketEvents
+  RelayClientSocketEvents,
+  RelayCredentialKind
 } from '../../../../../src/shared/remote-runtime/relay/client/relay-client-platform'
-import { isBusyRelayHello } from './relay-busy-hello'
+import { MOBILE_RELAY_CLOSE_CODE } from '../../../../../src/shared/remote-runtime/relay/mobile-relay-close-codes'
+import { closeEvidence, createLeg, type Leg } from './relay-front-door-leg'
 import type { RelayFrontDoorMemory } from './relay-front-door-memory'
+import { BUSY_RELAY_HELLO, isRefusedInviteHello } from './relay-refused-invite-hello'
 import { otherRelayFrontDoorUrl, relayFrontDoorHost } from './relay-front-doors'
 
 // A healthy open is DNS, TCP, TLS and one edge round trip; past this the second front door is dialed too.
@@ -12,8 +15,8 @@ export const FRONT_DOOR_STAGGER_MS = 2_000
 const SILENT_OPEN_MS = 15_000
 // Given up on sooner, the second leg says nothing: the direct path may just have won.
 const UNOPENED_FAILURE_MS = 5_000
-// How long a busy answer on one leg waits for the leg that may hold the credential's try.
-const BUSY_HOLD_MS = 5_000
+// How long one leg's refusal or cut waits for the leg that may hold the invite's try.
+const REFUSAL_HOLD_MS = 5_000
 
 type OpenSocket = (
   url: string,
@@ -21,34 +24,32 @@ type OpenSocket = (
   headers?: Record<string, string>
 ) => RelayClientSocket
 
-type Leg = {
-  host: string | null
-  startedAt: number
-  socket: RelayClientSocket | null
-  opened: boolean
-  failed: boolean
-  busyHello: unknown
-  close: { code: number; reason: string } | null
-}
-
 /** Opens a relay socket; one of our front doors is backed by the other when it does not open quickly. */
 export function openRelaySocketWithFallback(
   url: string,
   events: RelayClientSocketEvents,
   headers: Record<string, string> | undefined,
+  credentialKind: RelayCredentialKind | undefined,
   open: OpenSocket,
   memory: RelayFrontDoorMemory
 ): RelayClientSocket {
   const otherUrl = otherRelayFrontDoorUrl(url)
   return otherUrl
-    ? new FrontDoorRaceSocket([url, otherUrl], events, headers, open, memory)
+    ? new FrontDoorRaceSocket(
+        [url, otherUrl],
+        events,
+        headers,
+        credentialKind !== 'resume',
+        open,
+        memory
+      )
     : open(url, events, headers)
 }
 
-// Only the leading leg carries the credential in its upgrade headers. The second gets it as its first
-// frame, and only by opening first, so on a healthy network it never reaches the computer. If the
-// leading leg is then still in flight, both stay until one is answered: closing it could strand an
-// invite whose only try the edge already gave to it.
+// While the leading leg is in flight only it carries the credential in its upgrade headers; the second
+// presents it by opening first. A resume credential admits any number of tries, so the first leg to
+// open ends the race. An invite admits one: closing a leading leg still in flight could strand the try
+// the edge gave it, so for an invite both stay until one is answered.
 class FrontDoorRaceSocket implements RelayClientSocket {
   readonly OPEN = 1
   private legs: Leg[] = []
@@ -63,12 +64,15 @@ class FrontDoorRaceSocket implements RelayClientSocket {
   private answered = false
   private openedAt = 0
   private beatenHost: string | null = null
+  // The leading leg ended without the relay's word, so the edge may still hold an invite for it.
+  private leaderUnanswered = false
   private timer: ReturnType<typeof setTimeout> | null = null
 
   constructor(
     private readonly urls: [string, string],
     private readonly events: RelayClientSocketEvents,
     private readonly headers: Record<string, string> | undefined,
+    private readonly singleUse: boolean,
     private readonly open: OpenSocket,
     private readonly memory: RelayFrontDoorMemory
   ) {
@@ -115,11 +119,11 @@ class FrontDoorRaceSocket implements RelayClientSocket {
     const otherLeads = preferredHost !== null && preferredHost === relayFrontDoorHost(other)
     const leaderUrl = otherLeads ? other : given
     this.secondUrl = otherLeads ? given : other
-    this.timer = setTimeout(() => void this.dialSecond(), FRONT_DOOR_STAGGER_MS)
+    this.timer = setTimeout(() => void this.dialSecond(false), FRONT_DOOR_STAGGER_MS)
     this.dial(leaderUrl, this.headers)
   }
 
-  private async dialSecond(): Promise<void> {
+  private async dialSecond(leaderFailed: boolean): Promise<void> {
     this.clearTimer()
     const url = this.secondUrl
     this.secondUrl = null
@@ -127,28 +131,21 @@ class FrontDoorRaceSocket implements RelayClientSocket {
       return
     }
     this.dialingSecond = true
-    const allowed = await this.memory.mayDialSecond()
+    // A leading leg silent for the whole stagger is what a blocked network looks like: always try.
+    const allowed = !leaderFailed || (await this.memory.mayDialSecondAtOnce())
     this.dialingSecond = false
     if (this.closed || this.active) {
       return
     }
     if (allowed) {
-      this.dial(url)
+      this.dial(url, this.legs[0]?.failed ? this.headers : undefined)
     } else {
       this.reportIfAllFailed()
     }
   }
 
   private dial(url: string, headers?: Record<string, string>): void {
-    const leg: Leg = {
-      host: relayFrontDoorHost(url),
-      startedAt: Date.now(),
-      socket: null,
-      opened: false,
-      failed: false,
-      busyHello: null,
-      close: null
-    }
+    const leg = createLeg(url, headers !== undefined)
     this.legs.push(leg)
     const whileLive = (handle: () => void): void => {
       if (!this.closed && this.legs.includes(leg)) {
@@ -185,7 +182,7 @@ class FrontDoorRaceSocket implements RelayClientSocket {
       return
     }
     // A second leg that has not opened holds no credential; a leading one may.
-    if (!rival || leg === this.legs[0]) {
+    if (!rival || leg === this.legs[0] || !this.singleUse) {
       this.settle(leg)
     }
     this.activate(leg)
@@ -203,10 +200,7 @@ class FrontDoorRaceSocket implements RelayClientSocket {
     const leader = this.legs[0]
     if (leader && leader !== leg) {
       this.beatenHost = leader.host
-      console.log('[relay] second front door won', {
-        host: leg.host,
-        leaderFailed: leader.failed
-      })
+      this.leaderUnanswered = !leader.refused
     }
     this.clearTimer()
     this.winner = leg
@@ -216,28 +210,35 @@ class FrontDoorRaceSocket implements RelayClientSocket {
   }
 
   private message(leg: Leg, data: unknown): void {
+    leg.heard = true
     if (this.winner !== leg) {
-      if (this.rivalOf(leg) && isBusyRelayHello(data)) {
-        leg.busyHello = data
-        leg.failed = true
-        this.timer = setTimeout(() => this.deliverBusy(leg), BUSY_HOLD_MS)
+      if (this.rivalOf(leg) && isRefusedInviteHello(data)) {
+        leg.refused = true
+        this.hold(leg)
         return
       }
       this.settle(leg)
       this.activate(leg)
     }
-    if (!this.answered) {
-      this.noteAnswered(leg)
-    }
-    this.events.onMessage(data)
+    this.noteAnswered(leg)
+    const unproven = this.singleUse && this.leaderUnanswered && isRefusedInviteHello(data)
+    this.events.onMessage(unproven ? BUSY_RELAY_HELLO : data)
   }
 
-  private deliverBusy(leg: Leg): void {
+  private hold(leg: Leg): void {
+    leg.failed = true
+    this.timer ??= setTimeout(() => this.release(leg), REFUSAL_HOLD_MS)
+  }
+
+  private release(leg: Leg): void {
     this.settle(leg)
-    this.activate(leg)
-    this.noteAnswered(leg)
-    this.events.onMessage(leg.busyHello)
-    this.report(leg)
+    if (leg.refused) {
+      this.activate(leg)
+      this.noteAnswered(leg)
+      leg.close = { code: MOBILE_RELAY_CLOSE_CODE.LIMIT_EXCEEDED, reason: '' }
+      this.events.onMessage(BUSY_RELAY_HELLO)
+    }
+    this.failed(leg)
   }
 
   private failed(leg: Leg): void {
@@ -246,8 +247,9 @@ class FrontDoorRaceSocket implements RelayClientSocket {
       this.failedUndecided(leg)
       return
     }
+    leg.close = closeEvidence(leg)
     // A relay close code is an answer; a link dropped before any frame is not.
-    if (!this.answered && leg.close && leg.close.code >= 4000) {
+    if (leg.close && leg.close.code >= 4000) {
       this.noteAnswered(leg)
     }
     this.report(leg)
@@ -258,12 +260,17 @@ class FrontDoorRaceSocket implements RelayClientSocket {
     if (rival?.opened) {
       this.settle(rival)
       this.activate(rival)
-    } else if (!rival) {
-      const busy = this.legs.find((other) => other.busyHello !== null)
-      if (busy) {
-        this.deliverBusy(busy)
+    } else if (rival) {
+      // The caller saw this leg open, so a leading leg that never answers must not leave it waiting.
+      if (leg.opened) {
+        this.hold(leg)
+      }
+    } else {
+      const refused = this.legs.find((other) => other.refused)
+      if (refused) {
+        this.release(refused)
       } else {
-        void this.dialSecond()
+        void this.dialSecond(true)
         this.reportIfAllFailed()
       }
     }
@@ -302,7 +309,13 @@ class FrontDoorRaceSocket implements RelayClientSocket {
   }
 
   private noteAnswered(leg: Leg): void {
+    if (this.answered) {
+      return
+    }
     this.answered = true
+    if (this.beatenHost) {
+      console.log('[relay] second front door won', { host: leg.host })
+    }
     if (leg.host) {
       void this.memory.noteAnswered(leg.host, this.beatenHost)
     }

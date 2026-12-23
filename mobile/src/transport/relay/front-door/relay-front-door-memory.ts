@@ -6,10 +6,12 @@ import { RELAY_FRONT_DOOR_HOSTS } from './relay-front-doors'
 const STORAGE_KEY = 'orca:relay-front-door:v1'
 // The address the computer was given leads again after this long, so a lifted block is noticed.
 const PREFERENCE_TTL_MS = 24 * 60 * 60 * 1000
-// One slow dial is not a blocked network.
+// One slow moment is not a blocked network, however many dials it slowed: wins count a minute apart.
 const WINS_TO_PREFER = 2
+const WIN_SPACING_MS = 60_000
 const MAX_NETWORKS = 16
-// While both front doors fail the edge itself may be down: a second dial each retry would double its load.
+// While both front doors fail the edge itself may be down: a second dial at once
+// on each refusal would double its load.
 const BOTH_FAILED_HOLD_MS = 30_000
 // A silent open is weak evidence (the edge may be slow), so it is neither saved nor kept long.
 const SILENT_AVOID_MS = 10 * 60 * 1000
@@ -36,7 +38,7 @@ export class RelayFrontDoorMemory {
   private preferences: Preferences = {}
   private loaded = false
   private loading: Promise<void> | null = null
-  private readonly wins = new Map<string, { host: string; count: number }>()
+  private readonly wins = new Map<string, { host: string; count: number; at: number }>()
   private bothFailed: { at: number; network: string | null } | null = null
   private silent: { at: number; network: string | null; host: string } | null = null
 
@@ -67,7 +69,7 @@ export class RelayFrontDoorMemory {
     return entry && !this.isExpired(entry) ? entry.host : null
   }
 
-  async mayDialSecond(): Promise<boolean> {
+  async mayDialSecondAtOnce(): Promise<boolean> {
     const failed = this.bothFailed
     if (!failed || this.dependencies.now() - failed.at >= BOTH_FAILED_HOLD_MS) {
       return true
@@ -112,12 +114,17 @@ export class RelayFrontDoorMemory {
       await this.store(network, null)
       return
     }
-    const count = lead?.host === host ? lead.count + 1 : 1
+    const now = this.dependencies.now()
+    const sameLead = lead?.host === host ? lead : null
+    if (sameLead && now - sameLead.at < WIN_SPACING_MS && !entry) {
+      return
+    }
+    const count = (sameLead?.count ?? 0) + 1
     if (entry?.host === host || count >= WINS_TO_PREFER) {
       this.wins.delete(network)
       await this.store(network, host)
     } else {
-      this.wins.set(network, { host, count })
+      this.wins.set(network, { host, count, at: now })
     }
   }
 
@@ -146,7 +153,11 @@ export class RelayFrontDoorMemory {
       .load()
       .then((stored) => {
         const parsed = PreferencesSchema.safeParse(stored ? JSON.parse(stored) : {})
-        this.preferences = parsed.success ? parsed.data : {}
+        this.preferences = Object.fromEntries(
+          Object.entries(parsed.success ? parsed.data : {}).filter(
+            ([, entry]) => !this.isExpired(entry)
+          )
+        )
       })
       .catch(() => {})
       .finally(() => {

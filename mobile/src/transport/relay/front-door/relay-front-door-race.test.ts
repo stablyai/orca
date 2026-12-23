@@ -10,7 +10,8 @@ const { openRelaySocketWithFallback } = await import('./relay-front-door-race')
 const EDGE = 'wss://edge.relay.orca.dev/v1/connect/AbCdEf0123_-xyZ9'
 const CN = 'wss://cn.relay.orca.dev/v1/connect/AbCdEf0123_-xyZ9'
 const HEADERS = { authorization: 'Bearer invite' }
-const BUSY = JSON.stringify({ type: 'relay-hello', ok: false, code: 4429 })
+const hello = (code: number) => JSON.stringify({ type: 'relay-hello', ok: false, code })
+const BUSY = hello(4429)
 
 function phone(stored: string | null = null) {
   const disk = { value: stored }
@@ -25,7 +26,7 @@ function phone(stored: string | null = null) {
       now: Date.now
     })
   let memory = newMemory()
-  const dial = async (url = EDGE) => {
+  const dial = async (url = EDGE, kind: 'invite' | 'resume' = 'invite') => {
     const seen: string[] = []
     const legs: {
       url: string
@@ -46,6 +47,7 @@ function phone(stored: string | null = null) {
         onClose: (code) => seen.push(`close:${code}`)
       },
       HEADERS,
+      kind,
       (legUrl, events, headers) => {
         const sent: unknown[] = []
         const leg = { url: legUrl, headers, events, sent, closed: false }
@@ -82,6 +84,7 @@ function phone(stored: string | null = null) {
     blockedDial,
     disk,
     place,
+    memory: () => memory,
     restart: () => {
       memory = newMemory()
     }
@@ -132,13 +135,14 @@ describe('relay front door fallback', () => {
     expect(seen).toEqual(['open', 'message:hello'])
   })
 
-  it('falls back to a slow leading leg that already holds the invite', async () => {
+  // The live edge answers a held invite 4401, as it does a spent one; newer edges answer 4429.
+  it.each([4401, 4429])('waits for the leg holding the invite after a hello %i', async (code) => {
     const { legs, seen } = await phone().dial()
     await vi.advanceTimersByTimeAsync(2_000)
     legs[1].events.onOpen()
     expect(legs[0].closed).toBe(false)
-    legs[1].events.onMessage(BUSY)
-    legs[1].events.onClose(4429, '')
+    legs[1].events.onMessage(hello(code))
+    legs[1].events.onClose(code, '')
     legs[0].events.onOpen()
     legs[0].events.onMessage('hello')
     await vi.advanceTimersByTimeAsync(60_000)
@@ -146,14 +150,76 @@ describe('relay front door fallback', () => {
     expect(legs[0].closed).toBe(false)
   })
 
-  it('passes a busy answer on once the leading leg cannot be holding the invite', async () => {
+  it('calls an unconfirmed refusal busy, so a good invite is never thrown away', async () => {
     const { legs, seen } = await phone().dial()
     await vi.advanceTimersByTimeAsync(2_000)
     legs[1].events.onOpen()
-    legs[1].events.onMessage(BUSY)
-    legs[1].events.onClose(4429, '')
+    legs[1].events.onMessage(hello(4401))
+    legs[1].events.onClose(4401, '')
     await vi.advanceTimersByTimeAsync(5_000)
     expect(seen).toEqual(['open', `message:${BUSY}`, 'error', 'close:4429'])
+    expect(legs[0].closed).toBe(true)
+  })
+
+  it('does not call the invite refused when the leading leg died after presenting it', async () => {
+    const { legs, seen } = await phone().dial()
+    legs[0].events.onClose(1006, '')
+    await vi.advanceTimersByTimeAsync(0)
+    legs[1].events.onOpen()
+    legs[1].events.onMessage(hello(4401))
+    expect(seen).toEqual(['open', `message:${BUSY}`])
+  })
+
+  it('stops holding a refusal as soon as the other leg dies', async () => {
+    const { legs, seen } = await phone().dial()
+    await vi.advanceTimersByTimeAsync(2_000)
+    legs[1].events.onOpen()
+    legs[1].events.onMessage(hello(4401))
+    expect(seen).toEqual(['open'])
+    legs[0].events.onClose(1006, '')
+    expect(seen).toEqual(['open', `message:${BUSY}`, 'error', 'close:4429'])
+  })
+
+  it('passes a refusal on at once when both legs, or the only leg, are refused', async () => {
+    const refuse = ({ events }: { events: RelayClientSocketEvents }) => {
+      events.onOpen()
+      events.onMessage(hello(4401))
+      events.onClose(4401, '')
+    }
+    const both = await phone().dial()
+    await vi.advanceTimersByTimeAsync(2_000)
+    refuse(both.legs[1])
+    refuse(both.legs[0])
+    expect(both.seen).toEqual(['open', 'open', `message:${hello(4401)}`, 'error', 'close:4401'])
+    const only = await phone().dial()
+    refuse(only.legs[0])
+    expect(only.seen).toEqual(['open', `message:${hello(4401)}`, 'error', 'close:4401'])
+  })
+
+  it('reports a second leg cut before any answer when the leading leg stays silent', async () => {
+    const { legs, seen } = await phone().dial()
+    await vi.advanceTimersByTimeAsync(2_000)
+    legs[1].events.onOpen()
+    // Too late a first frame: the edge's bare 4401 is no verdict on the credential.
+    legs[1].events.onClose(4401, 'first frame timeout')
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(seen).toEqual(['open', 'error', 'close:1006'])
+  })
+
+  it('sends the credential in the second upgrade only when the leading leg is gone', async () => {
+    const refused = await phone().dial()
+    refused.legs[0].events.onClose(1006, '')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(refused.legs[1].headers).toEqual(HEADERS)
+    refused.legs[1].events.onOpen()
+    refused.legs[1].events.onClose(4401, '')
+    expect(refused.seen).toEqual(['open', 'error', 'close:4401'])
+  })
+
+  it('ends a resume race at the first leg to open, keeping one place on the computer', async () => {
+    const { legs } = await phone().dial(EDGE, 'resume')
+    await vi.advanceTimersByTimeAsync(2_000)
+    legs[1].events.onOpen()
     expect(legs[0].closed).toBe(true)
   })
 
@@ -208,10 +274,27 @@ describe('relay front door fallback', () => {
     expect(await failingDial()).toBe(2)
   })
 
-  it('leads with what works after two losses, per network, across restarts, for a day', async () => {
+  it('still tries the second address after the stagger while the hold is on', async () => {
+    const p = phone()
+    const failed = await p.dial()
+    for (const leg of [0, 1]) {
+      failed.legs[leg].events.onClose(1006, '')
+      await vi.advanceTimersByTimeAsync(0)
+    }
+    const resumed = await p.dial()
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(resumed.urls()).toEqual([EDGE, CN])
+  })
+
+  it('leads with what works after two losses a minute apart, per network, for a day', async () => {
     const p = phone()
     expect(await p.blockedDial()).toEqual([EDGE, CN])
+    // One bad moment slows every open dial: these are the same evidence.
+    await Promise.all([p.blockedDial(), p.blockedDial()])
+    await vi.advanceTimersByTimeAsync(59_000)
+    expect(await p.blockedDial()).toEqual([EDGE, CN])
     expect(p.disk.value).toBeNull()
+    await vi.advanceTimersByTimeAsync(1_000)
     expect(await p.blockedDial()).toEqual([EDGE, CN])
     p.restart()
     expect((await p.dial()).legs[0]).toMatchObject({ url: CN, headers: HEADERS })
@@ -220,6 +303,14 @@ describe('relay front door fallback', () => {
     p.place.network = 'WIFI:10.0.0'
     await vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000)
     expect((await p.dial()).urls()).toEqual([EDGE])
+  })
+
+  it('forgets expired networks on load, so an unaffected phone stops waiting', async () => {
+    const at = Date.now() - 24 * 60 * 60 * 1000
+    const p = phone(JSON.stringify({ 'WIFI:10.0.0': { host: 'cn.relay.orca.dev', at } }))
+    await p.dial()
+    const memory = p.memory()
+    expect(memory.preferredHost()).toBeNull()
   })
 
   it('ignores a remembered host that is not ours', async () => {

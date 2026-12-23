@@ -17,6 +17,8 @@ export type RelayClientSocketEvents = {
   onClose: (code: number, reason: string) => void
 }
 
+export type RelayCredentialKind = 'invite' | 'resume'
+
 /** What differs between the phone (Hermes) and desktop (Node) relay clients. */
 export type RelayClientPlatform = {
   primitives: PairedE2EEPrimitives
@@ -24,7 +26,9 @@ export type RelayClientPlatform = {
   createSocket: (
     url: string,
     events: RelayClientSocketEvents,
-    headers?: Record<string, string>
+    headers?: Record<string, string>,
+    /** An invite admits one try at a time; a resume credential any number. */
+    credentialKind?: RelayCredentialKind
   ) => RelayClientSocket
   decodeBinary: (raw: unknown) => Uint8Array | null | Promise<Uint8Array | null>
   // Null for a binary frame that is not compressed; throws on a corrupt one.

@@ -24,8 +24,15 @@ export function createMobileRelayClientPlatform(
   }
   return {
     primitives: MOBILE_PAIRED_E2EE_PRIMITIVES,
-    createSocket: (url, events, headers) =>
-      openRelaySocketWithFallback(url, events, headers, openSocket, relayFrontDoorMemory),
+    createSocket: (url, events, headers, credentialKind) =>
+      openRelaySocketWithFallback(
+        url,
+        events,
+        headers,
+        credentialKind,
+        openSocket,
+        relayFrontDoorMemory
+      ),
     decodeBinary: websocketPayloadToUint8SyncOrAsync,
     inflateFrame: inflateMobileCompressedFrame,
     latchHostToE2EEV2
