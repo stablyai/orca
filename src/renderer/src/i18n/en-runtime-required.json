@@ -1465,6 +1465,11 @@
           "codexSignInCheckTimeout": "Timed out while checking Codex sign-in status",
           "codexSignInStatusUnavailable": "Codex sign-in status is unavailable",
           "codexTemporarilyRateLimited": "Codex usage is temporarily rate limited.",
+          "copilotCachedGhMismatch": "Showing Copilot CLI's cached usage for @{{copilotLogin}}. GitHub CLI is signed in as @{{ghLogin}}.",
+          "copilotCachedGhMissing": "Showing Copilot CLI's cached usage. Install GitHub CLI and sign in to refresh.",
+          "copilotCachedGhSignedOut": "Showing Copilot CLI's cached usage. Sign in with `gh auth login` to refresh.",
+          "copilotCachedRefreshFailed": "GitHub CLI could not refresh Copilot CLI's cached usage.",
+          "copilotCachedWslGhSetup": "Showing Copilot CLI's cached usage from WSL ({{distro}}). Sign in the Windows GitHub CLI as @{{login}} to refresh.",
           "copilotCreditsNotReadYet": "Copilot CLI login found, but AI credits could not be read yet. Run a Copilot CLI command or sign in to the same account with `gh auth login`.",
           "copilotNoLocalSignIn": "No GitHub Copilot CLI sign-in found on this computer — run `copilot login` in a terminal.",
           "copilotNoWslSignIn": "No GitHub Copilot CLI sign-in found in WSL ({{distro}}) — run `copilot login` there.",
@@ -2131,11 +2136,6 @@
     "windowMenu": {
       "openCountInNewWindow_one": "Open {{count}} Bot in New Window",
       "openCountInNewWindow_other": "Open {{count}} Bots in New Window"
-    },
-    "workspaces": {
-      "moreAgents": "{{count}} more agents",
-      "moreAgents_one": "{{count}} more agent",
-      "moreAgents_other": "{{count}} more agents"
     }
   },
   "browser": {
@@ -2861,6 +2861,7 @@
         "continuedInNewHome": "Continued in a new Home Chat.",
         "continuedOutside": "Continued outside this chat.",
         "continuedOutsideRewound": "Continued outside this chat. Earlier replies above are no longer in this conversation's history.",
+        "dshSandboxKept": "This chat was saved with the DeepSeek Harness sandbox on, so commands and file changes start in the sandbox. With Full access, Orca automatically approves requests to run outside it. To work without the sandbox, start a new chat.",
         "forkedFrom": "Forked from",
         "forkedFromUnknown": "Forked from another chat",
         "historyItemTooLarge": "This part of the chat was too large to show.",
