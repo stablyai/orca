@@ -4,7 +4,11 @@ import {
 } from '../../../../../src/shared/markdown/markdown-code-span-runs'
 import { encodeStars, isBareUrl, nonEmpty, oddBsAt } from './html-emphasis-delimiter'
 import { bareUrlLinkEnd, createParenCloseLookup, scanLink } from './markdown-inline-scanners'
-import { recordBacktickRuns } from './markdown-code-span-boundaries'
+import {
+  backtickRuns,
+  recordBacktickRuns,
+  type BacktickRuns
+} from './markdown-code-span-boundaries'
 import { codeFenceFor } from './markdown-code-fence'
 import {
   decodeMarkdownEntities,
@@ -184,9 +188,9 @@ function stripDelimAttr(html: string): string {
 // `label` flags: bit 1 = emphasis, bit 2 = brackets/backticks, bit 4 = encode all unmatched plain backticks.
 export function anchorMd(
   el: Element,
-  label: (flags: number, extraRuns: ReadonlySet<number> | null) => string,
+  label: (flags: number, extraRuns: BacktickRuns | null) => string,
   allowLineBreaks: boolean,
-  followingRuns: () => ReadonlySet<number> | null,
+  followingRuns: () => BacktickRuns | null,
   parts: string[],
   kinds: number[],
   canTouchPrev: boolean,
@@ -210,14 +214,14 @@ export function anchorMd(
   }
   const target = `${linkAddress(encodeLiteralEntities(el.getAttribute('href') ?? ''))}${titleMarkdown(el)}`
   let mode = 0
-  let runs: ReadonlySet<number> | null = null
+  let runs: BacktickRuns | null = null
   let text = label(0, null)
   // Isolate matching-length backticks before bracket and emphasis checks so newly exposed marks are caught too.
   if (text.includes('`')) {
     const after = followingRuns()
     runs = after
     if (target.includes('`')) {
-      const merged = new Set<number>(after ?? undefined)
+      const merged = backtickRuns(after)
       recordBacktickRuns(target, merged)
       runs = merged
     }

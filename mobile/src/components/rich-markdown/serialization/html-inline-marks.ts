@@ -2,7 +2,7 @@ import * as delim from './html-emphasis-delimiter'
 import * as inline from './html-inline-elements'
 import type { InlineLineBreaks } from './html-inline-elements'
 import { finalizeMarks } from './html-mark-boundaries'
-import { protectCodeBackticks } from './markdown-code-span-boundaries'
+import { protectCodeBackticks, type BacktickRuns } from './markdown-code-span-boundaries'
 import { encodeInlineText } from './markdown-escaping'
 import { createFollowingBacktickRuns, hasMarkContent } from './markdown-following-backticks'
 import { UNDERSCORE_DELIMITER_ATTRIBUTE } from './markdown-inline-render'
@@ -22,11 +22,11 @@ export function runInline(
   nodes: Iterable<Node>,
   breaks: InlineLineBreaks,
   flags = 0,
-  extraRuns: ReadonlySet<number> | null = null,
-  sharedProbe: ((node: Node) => ReadonlySet<number> | null) | null = null
+  extraRuns: BacktickRuns | null = null,
+  sharedProbe: ((node: Node) => BacktickRuns | null) | null = null
 ): string {
   const encodeAll = (flags & 4) !== 0
-  const checkPlain = encodeAll || breaks !== 'newline' || Boolean(extraRuns?.size)
+  const checkPlain = encodeAll || breaks !== 'newline' || extraRuns !== null
   const parts: string[] = []
   const kinds: number[] = []
   let marks: number[] | null = null
