@@ -7,7 +7,9 @@ const browserViewModeSchema = z.enum(['web', 'mobile'])
 export const browserLocalParamsSchema = z.strictObject({
   worktreeId: z.string().min(1),
   url: z.string().max(8192),
-  viewMode: browserViewModeSchema.optional()
+  viewMode: browserViewModeSchema.optional(),
+  // The network the user picked on the page; the browser settings decide when absent.
+  network: z.enum(['host', 'phone']).optional()
 })
 export const browserLocalResultSchema = z.strictObject({})
 

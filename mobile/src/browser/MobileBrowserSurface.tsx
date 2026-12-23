@@ -18,7 +18,7 @@ import { MobileBrowserFullScreenFrame } from './MobileBrowserFullScreenFrame'
 import { MobileBrowserPane } from './MobileBrowserPane'
 import { MobileBrowserPlacedLocal } from './MobileBrowserPlacedLocal'
 import { MobileLocalBrowser } from './MobileLocalBrowser'
-import { useDrawnTabPage, useRememberDrawnTabPage } from './use-drawn-tab-page'
+import { useDrawnTabPage, useRelayHandoff, useRememberDrawnTabPage } from './use-drawn-tab-page'
 import {
   useCanRenderBrowserLocally,
   useMobileBrowserLocalTunnel
@@ -66,11 +66,9 @@ export function MobileBrowserSurface({ hostId, ...paneProps }: Props): React.JSX
     }
   }, [drawable])
   const mode = drawable ? (picked ?? (localPossible ? drawing : null)) : 'stream'
-  useRememberDrawnTabPage(
-    localPossible && (mode === 'host' || mode === 'phone'),
-    drawnTab,
-    resume.url
-  )
+  const drawn = localPossible && (mode === 'host' || mode === 'phone')
+  useRememberDrawnTabPage(drawn, drawnTab, resume.url)
+  useRelayHandoff(drawn, drawnTab, resume.url, setHandoffUrl)
   // The host serves one tunnel per connection, so it outlives the drawn tab moving in and out of full screen.
   const tunnel = useMobileBrowserLocalTunnel(client, hostId, worktreeId, mode === 'host')
   // The streamed pane and the drawn tab share the page's desktop or mobile layout.
@@ -234,8 +232,8 @@ export function MobileBrowserSurface({ hostId, ...paneProps }: Props): React.JSX
           ? {
               onDrawingChange: (next) => {
                 if (next !== 'stream') {
-                  void openFullScreen({ worktreeId, url: tab.url }).catch((error: unknown) =>
-                    onToast(failureMessage(error))
+                  void openFullScreen({ worktreeId, url: tab.url, network: next }).catch(
+                    (error: unknown) => onToast(failureMessage(error))
                   )
                 }
               },

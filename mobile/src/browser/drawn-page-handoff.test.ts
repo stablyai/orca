@@ -2,7 +2,7 @@ import { createElement } from 'react'
 import { act, create } from 'react-test-renderer'
 import { expect, it, vi } from 'vitest'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { useDrawnTabPage, useRememberDrawnTabPage } from './use-drawn-tab-page'
+import { useDrawnTabPage, useRelayHandoff, useRememberDrawnTabPage } from './use-drawn-tab-page'
 import { useResumedDrawnPage, type BrowserNavigationOutcome } from './use-resumed-drawn-page'
 
 function handoff() {
@@ -21,21 +21,29 @@ function handoff() {
     (_url: string) => new Promise<BrowserNavigationOutcome>((resolve) => settle.push(resolve))
   )
   const onResumed = vi.fn()
-  function Probe() {
+  function Probe({ hostUrl }: { hostUrl: string }) {
     useResumedDrawnPage({
       client,
       pageId: 'page',
-      hostUrl: 'https://host.test/',
+      hostUrl,
       resumeUrl: 'https://drawn.test/',
       onResumed,
       navigateTo
     })
     return null
   }
-  act(() => void create(createElement(Probe)))
+  let root: ReturnType<typeof create> | undefined
+  act(() => void (root = create(createElement(Probe, { hostUrl: 'https://host.test/' }))))
   return {
     navigateTo,
     onResumed,
+    // The host's page moves in the same render as the connection returning.
+    reconnectAt: (hostUrl: string) =>
+      act(() => {
+        state = 'connected'
+        listeners.forEach((listener) => listener())
+        root?.update(createElement(Probe, { hostUrl }))
+      }),
     setState: (next: string) =>
       act(() => {
         state = next
@@ -69,6 +77,38 @@ it('sends a handoff that never left the phone again, once per connection', async
   await tab.settle('unsent')
   expect(tab.navigateTo).toHaveBeenCalledTimes(3)
   expect(tab.onResumed).not.toHaveBeenCalled()
+})
+
+it('drops a handoff when the host moved to another page by the time the connection returned', async () => {
+  const tab = handoff()
+  tab.setState('reconnecting')
+  await tab.settle('unsent')
+  tab.reconnectAt('https://elsewhere.test/')
+  expect(tab.navigateTo).toHaveBeenCalledTimes(1)
+  expect(tab.onResumed).toHaveBeenCalled()
+})
+
+it('hands the drawn page to the stream on the relay, and takes it back on a direct connection', () => {
+  const handedOver: (string | null)[] = []
+  const setHandoffUrl = (url: string | null) => void handedOver.push(url)
+  function Tab({ localPossible }: { localPossible: boolean }) {
+    const args = {
+      hostId: 'host',
+      worktreeId: 'worktree',
+      tabId: 'relayed-tab',
+      hostUrl: 'https://a.test/',
+      localPossible,
+      placesViews: false
+    }
+    useRelayHandoff(localPossible, args, 'https://b.test/', setHandoffUrl)
+    return null
+  }
+  let root: ReturnType<typeof create> | undefined
+  act(() => void (root = create(createElement(Tab, { localPossible: true }))))
+  act(() => root?.update(createElement(Tab, { localPossible: false })))
+  expect(handedOver.at(-1)).toBe('https://b.test/')
+  act(() => root?.update(createElement(Tab, { localPossible: true })))
+  expect(handedOver.at(-1)).toBeNull()
 })
 
 it('reopens a drawn tab on its page until the host moves the tab, even while it is drawn', () => {

@@ -94,3 +94,27 @@ export function useRememberDrawnTabPage(
     }
   }, [drawn, hostId, hostUrl, tabId, url, worktreeId])
 }
+
+/** Hands the drawn page to the streamed pane when the connection moves to the relay, which cannot carry a drawn tab. */
+export function useRelayHandoff(
+  drawn: boolean,
+  { hostUrl, localPossible }: Args,
+  url: string,
+  setHandoffUrl: (url: string | null) => void
+): void {
+  const wasDrawn = useRef(false)
+  useEffect(() => {
+    if (localPossible) {
+      wasDrawn.current = drawn
+      if (drawn) {
+        // Back on a direct connection the drawn tab holds the page itself.
+        setHandoffUrl(null)
+      }
+      return
+    }
+    if (wasDrawn.current && url !== hostUrl) {
+      setHandoffUrl(url)
+    }
+    wasDrawn.current = false
+  }, [drawn, hostUrl, localPossible, setHandoffUrl, url])
+}

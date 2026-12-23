@@ -1,3 +1,4 @@
+import { useFocusEffect } from 'expo-router'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { View, type LayoutChangeEvent } from 'react-native'
 import { isBlankBrowserUrl } from '../browser/pane-view/browser-url'
@@ -7,6 +8,7 @@ import { MobileLocalBrowserToast } from '../browser/MobileLocalBrowserToast'
 import type { MobileBrowserViewMode } from '../browser/screencast/browser-screencast-request-parameters'
 import {
   canRenderBrowserLocally,
+  useCanRenderBrowserLocally,
   type MobileBrowserLocalTunnel,
   useMobileBrowserLocalTunnel
 } from '../browser/use-mobile-browser-local-tunnel'
@@ -116,6 +118,17 @@ export function useNativeLocalBrowser(
   }, [endPlaced])
   useEffect(() => onDocumentStarted, [onDocumentStarted, sessionId])
 
+  // Full screen is a modal, so a request still reading the setting when another screen opened must not cover that one.
+  const screenFocused = useRef(true)
+  useFocusEffect(
+    useCallback(() => {
+      screenFocused.current = true
+      return () => {
+        screenFocused.current = false
+      }
+    }, [])
+  )
+
   const requireLocal = useCallback(() => {
     if (!canRenderBrowserLocally(client)) {
       throw new BridgeNativeVerbRefusedError(
@@ -130,8 +143,8 @@ export function useNativeLocalBrowser(
       const parsed = browserLocalParamsSchema.parse(params)
       requireLocal()
       const generation = documentGeneration.current
-      const network = settingNetwork(await loadBrowserDrawing())
-      if (generation !== documentGeneration.current) {
+      const network = parsed.network ?? settingNetwork(await loadBrowserDrawing())
+      if (generation !== documentGeneration.current || !screenFocused.current) {
         return {}
       }
       setFullScreen({
@@ -213,7 +226,7 @@ export function useNativeLocalBrowser(
               ...(left && CONTINUES_ON_HOST.has(ended) ? { url: left.url } : {})
             })
         })
-        if (parsed.fullScreen) {
+        if (parsed.fullScreen && screenFocused.current) {
           setFullScreen({ ...tab, fromPlaced: true })
         }
       })
@@ -248,6 +261,17 @@ export function useNativeLocalBrowser(
     tunnelWorktreeId,
     fullScreen?.network === 'host' || (sharesTunnel && placed.network === 'host')
   )
+  // The network the placed tab uses now; full screen opened from it can be on another one.
+  const tabNetwork = fullScreen?.fromPlaced ? fullScreen.network : placed?.network
+  // The relay cannot carry the tunnel and reports no failure, so the tab goes on in the host's browser.
+  const localPossible = useCanRenderBrowserLocally(client)
+  const relayed = client !== null && !localPossible && tabNetwork === 'host'
+  useEffect(() => {
+    if (relayed) {
+      endPlaced('failed')
+    }
+  }, [endPlaced, relayed])
+
   // Full screen on another worktree holds the connection's tunnel; a second one would be refused, so the placed
   // view waits and reopens its page when full screen closes.
   const placedTunnel = sharesTunnel ? tunnel : fullScreen ? TUNNEL_HELD_BY_FULL_SCREEN : undefined
@@ -280,7 +304,7 @@ export function useNativeLocalBrowser(
           ]}
         >
           <MobileLocalBrowser
-            key={`${placed.worktreeId}:${placed.generation}`}
+            key={`${placed.id}:${placed.generation}`}
             client={client}
             hostId={hostId}
             worktreeId={placed.worktreeId}
@@ -308,7 +332,12 @@ export function useNativeLocalBrowser(
               }
               endPlaced('streamed')
             }}
-            onHostTunnelFailed={() => endPlaced('failed')}
+            // Full screen on the phone's network does not need this tunnel, so it stays open.
+            onHostTunnelFailed={() => {
+              if (tabNetwork === 'host') {
+                endPlaced('failed')
+              }
+            }}
             onToast={setToast}
           />
           <MobileLocalBrowserToast message={toast} onDismiss={dismissToast} />

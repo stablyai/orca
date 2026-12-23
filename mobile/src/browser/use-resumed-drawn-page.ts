@@ -41,17 +41,22 @@ export function useResumedDrawnPage(args: {
   const connected = useSyncExternalStore(subscribe, () => client?.getState() === 'connected')
 
   const settledFrom = useRef<{ resumeUrl: string; hostUrl: string } | null>(null)
+  // Set at once, because the parent clears resumeUrl only on its next render.
+  const over = useRef(false)
   useEffect(() => {
     if (!resumeUrl) {
       settledFrom.current = null
+      over.current = false
       return
     }
     if (settledFrom.current?.resumeUrl !== resumeUrl) {
       settledFrom.current = { resumeUrl, hostUrl }
+      over.current = false
     }
     const from = settledFrom.current.hostUrl
     const hostMoved = hostUrl !== from && !isBlankBrowserUrl(from)
     if (hostUrl === resumeUrl || isBlankBrowserUrl(resumeUrl) || hostMoved) {
+      over.current = true
       latest.current.onResumed?.()
     }
   }, [hostUrl, resumeUrl])
@@ -69,14 +74,7 @@ export function useResumedDrawnPage(args: {
   const inFlight = useRef(false)
   const [settled, setSettled] = useState(0)
   useEffect(() => {
-    if (
-      !resumeUrl ||
-      !connected ||
-      !pageId ||
-      inFlight.current ||
-      isBlankBrowserUrl(resumeUrl) ||
-      latest.current.hostUrl === resumeUrl
-    ) {
+    if (!resumeUrl || !connected || !pageId || inFlight.current || over.current) {
       return
     }
     inFlight.current = true

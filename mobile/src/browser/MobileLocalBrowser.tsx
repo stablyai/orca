@@ -83,6 +83,14 @@ export function MobileLocalBrowser({
     }
   }, [failure, onHostTunnelFailed])
 
+  // A restarted tunnel can bring another store and with it a new web view, which reopens the page the user was on.
+  const waitingForTunnel = network === 'host' && local.status !== 'ready'
+  useEffect(() => {
+    if (waitingForTunnel) {
+      setResumeUrl(currentUrl.current)
+    }
+  }, [waitingForTunnel])
+
   if (network === null) {
     return <>{pending}</>
   }
