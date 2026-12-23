@@ -4,6 +4,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { SettingsRow, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
 import { GENERAL_SETTING_ANCHORS } from '../general/general-setting-anchors'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
+import { SettingsGroupNestedRows } from '../section-layout/SettingsGroup'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 
 export function getEditorKeybindingsSearchEntry(t: Translate = translate) {
@@ -13,12 +14,20 @@ export function getEditorKeybindingsSearchEntry(t: Translate = translate) {
       'settings.editorKeybindings.description',
       'Use Vim motions and commands in editable files and diffs.'
     ),
-    keywords: translateSearchKeyword(
-      'settings.editorKeybindings.vimMode',
-      'Vim mode',
-      { aliases: ['modal', 'keybindings'] },
-      t
-    )
+    keywords: [
+      ...translateSearchKeyword(
+        'settings.editorKeybindings.vimMode',
+        'Vim mode',
+        { aliases: ['modal', 'keybindings'] },
+        t
+      ),
+      ...translateSearchKeyword(
+        'settings.editorKeybindings.clipboard.title',
+        'Vim clipboard',
+        { aliases: ['yank', 'register', 'unnamed', 'unnamedplus'] },
+        t
+      )
+    ]
   }
 }
 
@@ -31,6 +40,8 @@ export function EditorKeybindingsSetting({
 }): React.JSX.Element {
   const t = useTranslate()
   const entry = getEditorKeybindingsSearchEntry(t)
+  const vimEnabled = settings.editorKeybindings === 'vim'
+  const clipboardTitle = t('settings.editorKeybindings.clipboard.title', 'Vim clipboard')
   return (
     <SearchableSetting id={GENERAL_SETTING_ANCHORS.editorKeybindings} {...entry}>
       <SettingsRow
@@ -39,7 +50,7 @@ export function EditorKeybindingsSetting({
         control={
           <SettingsSegmentedControl
             ariaLabel={entry.title}
-            value={settings.editorKeybindings === 'vim' ? 'vim' : 'default'}
+            value={vimEnabled ? 'vim' : 'default'}
             onChange={(editorKeybindings) => updateSettings({ editorKeybindings })}
             options={[
               { value: 'default', label: t('settings.editorKeybindings.default', 'Default') },
@@ -48,6 +59,35 @@ export function EditorKeybindingsSetting({
           />
         }
       />
+      {vimEnabled ? (
+        <SettingsGroupNestedRows>
+          <SettingsRow
+            label={clipboardTitle}
+            description={t(
+              'settings.editorKeybindings.clipboard.description',
+              'Also copy to the system clipboard. "+ and "* always do.'
+            )}
+            control={
+              <SettingsSegmentedControl
+                ariaLabel={clipboardTitle}
+                value={settings.vimClipboard ?? 'yank'}
+                onChange={(vimClipboard) => updateSettings({ vimClipboard })}
+                options={[
+                  { value: 'off', label: t('settings.editorKeybindings.clipboard.off', 'Off') },
+                  { value: 'yank', label: t('settings.editorKeybindings.clipboard.yank', 'Yank') },
+                  {
+                    value: 'yank-and-delete',
+                    label: t(
+                      'settings.editorKeybindings.clipboard.yankAndDelete',
+                      'Yank and delete'
+                    )
+                  }
+                ]}
+              />
+            }
+          />
+        </SettingsGroupNestedRows>
+      ) : null}
     </SearchableSetting>
   )
 }
