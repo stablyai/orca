@@ -5100,13 +5100,14 @@
         "changeAccount": "Use another Google account",
         "changePath": "Set it up another way",
         "connectTitle": "Connect Google",
-        "connectWhy": "So {{bot}} can read your mail and calendar.",
+        "connectWhy": "So {{bot}} can use your mail and calendar.",
         "dontSetUp": "Don’t set up Google",
         "account": {
           "which": "Which Google account?"
         },
         "services": {
-          "canUse": "What can {{bot}} use?"
+          "canUse": "What can {{bot}} use?",
+          "changesToo": "It can read and change what you pick."
         },
         "keepChatting": "You can keep chatting.",
         "paused": "Google setup is paused",
@@ -5114,7 +5115,8 @@
         "letBot": "Let {{bot}} do it",
         "capsule": {
           "stopped": "Google setup stopped"
-        }
+        },
+        "stopSetup": "Stop setup"
       },
       "importDone": {
         "heading": "Import finished",

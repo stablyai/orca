@@ -24,6 +24,14 @@ it('asks for the step that waits on the owner, whichever row was written last', 
     step: 'project'
   })
 
+  // The client can be in place while an earlier step waits again, under a sign-in row.
+  const waitsAgain = run({
+    steps: { client: { status: 'done' }, project: { status: 'needs-user' } }
+  })
+  expect(mobileGoogleSetupFace(waitsAgain, null, { ...ref, card: 'connect' }, null).kind).toBe(
+    'step'
+  )
+
   const signIn = run({
     steps: { client: { status: 'done' }, connect: { status: 'needs-user' } }
   })
@@ -34,4 +42,21 @@ it('asks for the step that waits on the owner, whichever row was written last', 
   expect(mobileGoogleSetupFace(botWorks, null, { ...ref, card: 'progress' }, null).kind).toBe(
     'progress'
   )
+})
+
+it('takes no change to a choice once the bot is at work in Google Cloud', () => {
+  const services = { services: { values: ['gmail'], at: 1 } }
+  const face = (project: 'pending' | 'active') =>
+    mobileGoogleSetupFace(
+      run({
+        mode: 'do-it-for-me',
+        steps: { project: { status: project } },
+        answers: { path: { values: ['do-it-for-me'], at: 1 }, ...services }
+      }),
+      null,
+      { ...ref, card: 'progress' },
+      'services'
+    ).kind
+  expect(face('pending')).toBe('services')
+  expect(face('active')).toBe('progress')
 })

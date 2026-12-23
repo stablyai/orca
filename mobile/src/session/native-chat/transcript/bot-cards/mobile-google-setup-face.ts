@@ -4,6 +4,7 @@ import type { GoogleSetupCardRef } from '../../../../../../src/shared/google/goo
 import {
   googleSetupAnsweredServices,
   googleSetupBlockerIsConnect,
+  googleSetupChoiceChangeable,
   googleSetupConnectOpen,
   googleSetupProgressView
 } from '../../../../../../src/shared/google/google-setup-card-view'
@@ -43,7 +44,8 @@ export function mobileGoogleSetupFace(
   const waiting = googleSetupWaitingCard(run)
   const signInBlocker = blocker && googleSetupBlockerIsConnect(blocker) ? blocker : null
   if (
-    (card.card === 'connect' || waiting?.card === 'connect') &&
+    // A step that waits comes before the sign-in, even under a sign-in row.
+    (waiting ?? card).card === 'connect' &&
     (signInBlocker || googleSetupConnectOpen(run))
   ) {
     return { kind: 'connect', blocker: signInBlocker }
@@ -51,7 +53,8 @@ export function mobileGoogleSetupFace(
   if (!googleSetupRunActive(run)) {
     return { kind: run.state === 'done' ? 'connected' : 'stopped' }
   }
-  if (changing) {
+  // Opened before the bot started in Google Cloud, a choice closes once it has.
+  if (changing && googleSetupChoiceChangeable(run)) {
     return { kind: changing }
   }
   if (waiting?.card === 'path' || (card.card === 'path' && !run.answers.path)) {

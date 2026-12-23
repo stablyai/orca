@@ -1,10 +1,7 @@
 // A Google setup as one card that moves on: connect, what to use, the bot's work, your sign-in. Each
 // step asks one thing; other ways to do it are behind a tap on its words.
 import { useState } from 'react'
-import {
-  GOOGLE_SERVICE_CHOICES,
-  type GoogleServiceChoice
-} from '../../../../../../src/shared/google/google-scopes'
+import type { GoogleServiceChoice } from '../../../../../../src/shared/google/google-scopes'
 import type { GoogleSetupCardRef } from '../../../../../../src/shared/google/google-setup-card'
 import {
   googleSetupAnsweredServices,
@@ -18,7 +15,6 @@ import {
   type GoogleSetupCard
 } from '../../../../../../src/shared/google/google-setup-run'
 import { MobileConnectorLogo } from '../../../../bots/MobileConnectorSourceIcon'
-import { MobileGoogleProductIcon } from '../../../../bots/MobileGoogleProductIcon'
 import { intlLocaleFor } from '../../../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../../../i18n/use-mobile-translation'
 import { CHAT_CARD_ICON } from '../kit/mobile-native-chat-card-layout'
@@ -28,7 +24,6 @@ import {
   mobileNativeChatSavedForLater,
   type MobileNativeChatCardProps
 } from '../kit/MobileNativeChatCard'
-import { MobileNativeChatCardRow, MobileNativeChatCardRows } from '../kit/MobileNativeChatCardRow'
 import { useMobileNativeChatDetailsSheet } from '../kit/MobileNativeChatDetailsSheet'
 import { MobileNativeChatSettledLine } from '../kit/MobileNativeChatSettledLine'
 import { MobileBotCardProgress, type MobileBotCardStep } from './MobileBotCardParts'
@@ -39,12 +34,12 @@ import {
   type MobileGoogleSetupChanging
 } from './mobile-google-setup-face'
 import {
-  googleChoiceLabel,
   googleSetupPathNote,
   googleSetupPathTitle,
   googleSetupStepNotes,
   googleSetupStepTitle
 } from './mobile-google-setup-copy'
+import { MobileGoogleSetupServices } from './MobileGoogleSetupServices'
 import { MobileSetupSheet, type MobileSetupSheetChoice } from './MobileGoogleSetupSheet'
 import {
   MobileGoogleSetupConnected,
@@ -163,11 +158,9 @@ export function MobileGoogleSetupRunCard({
       case 'path':
         return {
           title: t('chat.botCards.google.connectTitle', 'Connect Google'),
-          text: t(
-            'chat.botCards.google.connectWhy',
-            'So {{bot}} can read your mail and calendar.',
-            { bot: botName }
-          ),
+          text: t('chat.botCards.google.connectWhy', 'So {{bot}} can use your mail and calendar.', {
+            bot: botName
+          }),
           actions: [
             {
               label: t('tasks.tasksCreateDrawers.connect', 'Connect'),
@@ -177,20 +170,12 @@ export function MobileGoogleSetupRunCard({
           ],
           sheet: {
             title: t('chat.botCards.google.path.title', 'How should we set it up?'),
-            choices: [
-              ...GOOGLE_SETUP_MODES.map((mode) => ({
-                label: googleSetupPathTitle(t, mode),
-                detail: googleSetupPathNote(t, mode, botName),
-                disabled: busy,
-                onPress: send('path', [mode])
-              })),
-              {
-                label: t('chat.botCards.google.dontSetUp', 'Don’t set up Google'),
-                destructive: true,
-                disabled: busy,
-                onPress: send('path', ['not-now'])
-              }
-            ],
+            choices: GOOGLE_SETUP_MODES.map((mode) => ({
+              label: googleSetupPathTitle(t, mode),
+              detail: googleSetupPathNote(t, mode, botName),
+              disabled: busy,
+              onPress: send('path', [mode])
+            })),
             note: t('chat.botCards.google.path.stays', 'Your sign-in stays on your computer.')
           }
         }
@@ -209,6 +194,10 @@ export function MobileGoogleSetupRunCard({
           title: t('chat.botCards.google.services.canUse', 'What can {{bot}} use?', {
             bot: botName
           }),
+          text: t(
+            'chat.botCards.google.services.changesToo',
+            'It can read and change what you pick.'
+          ),
           actions: [
             {
               label: t('chat.botCards.google.continue', 'Continue'),
@@ -218,29 +207,12 @@ export function MobileGoogleSetupRunCard({
             }
           ],
           children: (
-            <MobileNativeChatCardRows>
-              {GOOGLE_SERVICE_CHOICES.map((choice) => (
-                <MobileNativeChatCardRow
-                  key={choice}
-                  icon={<MobileGoogleProductIcon product={choice} size={20} />}
-                  title={
-                    choice === 'files'
-                      ? t('chat.botCards.google.choice.drive', 'Drive')
-                      : googleChoiceLabel(t, choice)
-                  }
-                  checked={picked.includes(choice)}
-                  disabled={busy}
-                  onPress={() =>
-                    setPicked((now) =>
-                      GOOGLE_SERVICE_CHOICES.filter(
-                        (entry) => now.includes(entry) !== (entry === choice)
-                      )
-                    )
-                  }
-                  fontScale={fontScale}
-                />
-              ))}
-            </MobileNativeChatCardRows>
+            <MobileGoogleSetupServices
+              picked={picked}
+              onChange={setPicked}
+              disabled={busy}
+              fontScale={fontScale}
+            />
           )
         }
       case 'progress': {
@@ -375,7 +347,27 @@ export function MobileGoogleSetupRunCard({
   }
 
   const shown = faceCard()
-  const { sheet: more, ...asked } = shown ?? { title: settingUp }
+  const { sheet: own, ...asked } = shown ?? { title: settingUp }
+  // Every step can be left, not just the first.
+  const more = view.stop
+    ? {
+        title: settingUp,
+        ...own,
+        choices: [
+          ...(own?.choices ?? []),
+          {
+            label:
+              face.kind === 'path'
+                ? t('chat.botCards.google.dontSetUp', 'Don’t set up Google')
+                : t('chat.botCards.google.stopSetup', 'Stop setup'),
+            destructive: true,
+            disabled: busy,
+            onPress: send('path', ['not-now'])
+          }
+        ]
+      }
+    : own
+  const reopened = changing !== null && face.kind === changing
   const working = face.kind === 'progress' || face.kind === 'stuck'
   return (
     <>
@@ -389,7 +381,7 @@ export function MobileGoogleSetupRunCard({
           label: working ? asked.title : mobileNativeChatSavedForLater(t, 'Google'),
           icon: GOOGLE_LINE_MARK,
           // A choice opened again goes back to the setup as it was.
-          ...(changing ? { folds: false, onClose: () => setChanging(null) } : {})
+          ...(reopened ? { folds: false, onClose: () => setChanging(null) } : {})
         }}
         onOpen={more ? sheet.show : undefined}
         settled={
