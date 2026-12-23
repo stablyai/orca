@@ -621,7 +621,7 @@
       "noWorkspace": "Nada está aberto",
       "fullPageView": "Esta página não tem linha na barra lateral",
       "archived": "Espaços de trabalho arquivados não aparecem na barra lateral",
-      "botsOff": "Os bots estão desativados, então este bot não aparece",
+      "botsOff": "Este bot não aparece na lista porque a barra lateral não exibe os bots",
       "botHidden": "Este bot está pausado e oculto pelas opções de bots",
       "renameBotPage": "A página de um bot ou grupo não é um worktree. Para renomeá-lo, use Renomear no menu da linha.",
       "renameUnlisted": "Este espaço de trabalho não aparece na barra lateral agora, então não pode ser renomeado lá."
@@ -7484,9 +7484,7 @@
           "copySelectedConsoleCookie": "Abra o console selecionado, entre e depois copie o cabeçalho de requisição Cookie do DevTools (Network → qualquer requisição remains → Cookie).",
           "apiKeySelectedEndpoint": "Cole a chave de API do seu console do MiniMax → API keys. Armazenada localmente e enviada ao endpoint do MiniMax selecionado para atualizações de uso. A chave de API tem prioridade sobre o cookie.",
           "apiKeyInstructions": "Copie a chave de MiniMax → Chaves de API. Ela substitui o cookie até você selecionar Esquecer chave.",
-          "d5267cce63": "). O cookie auth ainda permite a descoberta de espaços de trabalho; auth sozinho não é suficiente para o uso. A autenticação do OpenCode Go é feita pela web e compartilhada entre terminais Windows e WSL.",
           "62ab430f94": "Cole o cabeçalho Cookie completo de DevTools → Network → qualquer solicitação a opencode.ai no seu navegador, incluindo __Host-console_session (por exemplo,",
-          "37b4b4a3f7": "auth=…; __Host-console_session=…",
           "0335bd31d5": "Cole o cabeçalho Cookie completo de opencode.ai, incluindo __Host-console_session, para consultar os limites de uso.",
           "opencodeGo": {
             "apiKey": {
@@ -9466,7 +9464,7 @@
                   "52f75876be": "Pull requests e status de commit para repositórios detectados",
                   "0b5242f8a2": "{{value0}} · Pull requests e status de commit",
                   "40f678df73": "As credenciais do Azure DevOps estão configuradas, mas não foi possível autenticar. Verifique o token, a URL base da API e as permissões do repositório, depois reinicie o Orca se as variáveis de ambiente mudaram.",
-                  "7bd345e3f6": "somente quando o Orca não conseguir derivar a URL base da API a partir do remote git.",
+                  "7bd345e3f6": "se você hospeda o Azure DevOps Server por conta própria ou se o Orca não consegue deduzir a URL base da API a partir do repositório Git remoto.",
                   "186a6689df": "ORCA_AZURE_DEVOPS_API_BASE_URL",
                   "b8a10b07c1": ". Defina",
                   "fbfd237f5e": "ORCA_AZURE_DEVOPS_ACCESS_TOKEN",
@@ -32970,6 +32968,13 @@
         "label": "Buscar itens",
         "placeholder": "Buscar itens…",
         "noMatches": "Nenhum item corresponde a “{{query}}”."
+      },
+      "commentWait": {
+        "working": "Trabalhando nisso…",
+        "busy": "Terminando outra coisa…",
+        "compacting": "Compactando o chat…",
+        "starting": "Iniciando…",
+        "attention": "Aguardando você no chat"
       }
     },
     "hover": {
@@ -33474,7 +33479,8 @@
         "unreachable": "Não é possível acessar o Orca Cloud. Verifique sua conexão e tente de novo.",
         "handOffExpired": "Esse repasse expirou ou já foi usado. Tente de novo.",
         "tripExpired": "O Slack não concluiu. Um login mais recente pode tê-lo substituído. Comece novamente.",
-        "wrongAccount": "Este login foi iniciado em outra conta do Orca. Entre com o Slack novamente a partir desta conta."
+        "wrongAccount": "Este login foi iniciado em outra conta do Orca. Entre com o Slack novamente a partir desta conta.",
+        "orcaLimit": "O Orca não pode adicionar mais bots a este workspace do Slack agora. Você ainda pode conectar apenas este."
       },
       "howToAsk": "Mencione <code>@{{name}}</code> em um canal ou envie uma mensagem direta.",
       "postAs": {
@@ -33494,7 +33500,15 @@
       "connect": {
         "linked": "Slack vinculado."
       },
-      "setupTitle": "Configurar o Slack"
+      "setupTitle": "Configurar o Slack",
+      "orca": {
+        "only": "Conectar apenas {{name}}",
+        "already": "{{workspace}} já tem o Orca no Slack. Clique em Permitir no Slack para adicionar {{name}}.",
+        "waitingDetail": "Conclua no Slack. Se um admin precisar aprovar o Orca, volte aqui depois da aprovação.",
+        "continue": "Continuar no Slack",
+        "adding": "Adicionando {{name}} ao Slack…",
+        "ownApproval": "O Slack exige uma aprovação separada para {{name}}."
+      }
     },
     "groups": {
       "handoffsPaused": "Pausado após {{count}} repasses. Responda para continuar.",
@@ -34809,15 +34823,11 @@
     "workspaces": {
       "showMore": "Mostrar mais {{count}}",
       "showFewer": "Mostrar menos",
-      "moreAgents_one": "{{count}} agente a mais",
-      "moreAgents_other": "{{count}} agentes a mais",
-      "moreAgents_many": "{{count}} agentes a mais",
       "hideBotWorkspaces": "Ocultar espaços de trabalho do bot",
       "hideBotWorkspacesAria": "Listar os espaços de trabalho de um bot, criados ou assumidos por ele, apenas sob o bot, e não no projeto deles",
       "madeBy": "Criado por {{name}}",
       "botHeader": "Bot",
       "moveToProject": "Mover para o projeto",
-      "moreAgents": "{{count}} agentes a mais",
       "heading": "Espaços de trabalho · {{total}}"
     },
     "paused": {
@@ -36163,10 +36173,10 @@
       "keep": "Manter",
       "keepFailed": "Não foi possível salvar a Barra de apps. Tente novamente.",
       "keptTitle": "A Barra de apps e a Central de atividades estão ativadas",
-      "keptDescription": "Você pode alterá-las ou desativá-las a qualquer momento em Configurações › Experimental.",
+      "keptDescription": "Você pode alterá-las ou desativá-las a qualquer momento em Configurações.",
       "openSettings": "Abrir Configurações",
       "declinedTitle": "A Barra de apps continua desativada",
-      "declinedDescription": "Você pode ativar a Barra de apps a qualquer momento em Configurações › Experimental."
+      "declinedDescription": "Você pode ativar a Barra de apps a qualquer momento em Configurações › Aparência."
     }
   },
   "chats": {
@@ -36751,6 +36761,11 @@
     "failedDiskFull": "Seu disco está cheio.",
     "failedNotFound": "O Orca não conseguiu encontrar o {{agent}} neste computador.",
     "failedVersion": "Esta versão do {{agent}} não oferece suporte ao status ao vivo.",
-    "failedSave": "O Orca não conseguiu salvar suas configurações."
+    "failedSave": "O Orca não conseguiu salvar suas configurações.",
+    "noticeTitle": "O status ao vivo dos agentes está ativado",
+    "noticeBody": "O Orca configurou hooks de CLI para que você veja quando os agentes estão trabalhando, aguardando sua resposta ou já terminaram.",
+    "noticeSettingsLink": "Configurações › Agentes",
+    "turnOff": "Desativar",
+    "gotIt": "Entendi"
   }
 }

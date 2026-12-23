@@ -126,7 +126,7 @@
       "noWorkspace": "Açık bir şey yok",
       "fullPageView": "Bu sayfanın kenar çubuğunda satırı yok",
       "archived": "Arşivlenmiş çalışma alanları kenar çubuğunda listelenmez",
-      "botsOff": "Bots kapalı, bu yüzden bu bot listelenmiyor",
+      "botsOff": "Kenar çubuğunda botlar gösterilmediği için bu bot listede görünmüyor",
       "botHidden": "Bu bot duraklatıldı ve Bot seçenekleriyle gizlendi",
       "renameBotPage": "Bir botun veya grubun sayfası bir worktree değildir. Yeniden adlandırmak için satırının menüsündeki Yeniden Adlandır’ı kullanın.",
       "renameUnlisted": "Bu çalışma alanı şu anda kenar çubuğunda listelenmiyor, bu yüzden orada yeniden adlandırılamaz."
@@ -10524,9 +10524,7 @@
           "a122332371": "wrk_… (otomatik arama için boş bırakın)",
           "dbdb0b0bd8": "Çalışma alanı kimliği geçersiz kılma",
           "d70a5287a4": "Otomatik arama başarısız olursa isteğe bağlı çalışma alanı kimliği geçersiz kılma.",
-          "d5267cce63": "). Auth çerezi çalışma alanı keşfini hâlâ kapsar; yalnızca auth kullanım için yeterli değildir. OpenCode Go kimlik doğrulaması web tabanlıdır ve Windows ile WSL terminalleri arasında paylaşılır.",
           "62ab430f94": "Tarayıcınızın DevTools → Network → herhangi bir opencode.ai isteğinden, __Host-console_session dahil tam Cookie başlığını yapıştırın (örn.",
-          "37b4b4a3f7": "auth=…; __Host-console_session=…",
           "67e3c33670": "OpenCode Go oturum çerezi",
           "0335bd31d5": "Oran sınırı verilerini almak için __Host-console_session dahil tam opencode.ai Cookie başlığını yapıştırın.",
           "ea631977b5": "OpenCode Go sağlayıcı ayarlarını yapılandırın.",
@@ -14570,7 +14568,7 @@
                   "52f75876be": "Tespit edilen repository'ler için pull request'ler ve commit durumları",
                   "0b5242f8a2": "{{value0}} · Pull request'ler ve commit durumları",
                   "40f678df73": "Azure DevOps kimlik bilgileri yapılandırılmış ancak kimlik doğrulanamadı. Belirteci, API temel URL'sini ve repository izinlerini kontrol edin, ardından ortam değişkenleri değiştiyse Orca'yı yeniden başlatın.",
-                  "7bd345e3f6": "yalnızca Orca API temel URL'sini git remote'undan türetemediğinde.",
+                  "7bd345e3f6": "(Azure DevOps Server’ı kendiniz barındırıyorsanız veya Orca uzak Git deposundan API temel URL’sini belirleyemiyorsa).",
                   "186a6689df": "ORCA_AZURE_DEVOPS_API_BASE_URL",
                   "b8a10b07c1": ". Şunu ayarlayın",
                   "fbfd237f5e": "ORCA_AZURE_DEVOPS_ACCESS_TOKEN",
@@ -31945,6 +31943,13 @@
         "label": "Öğelerde ara",
         "placeholder": "Öğelerde ara…",
         "noMatches": "“{{query}}” ile eşleşen öğe yok."
+      },
+      "commentWait": {
+        "working": "Bununla ilgileniyor…",
+        "busy": "Başka bir işi bitiriyor…",
+        "compacting": "Sohbeti sıkıştırıyor…",
+        "starting": "Başlatılıyor…",
+        "attention": "Sohbette sizi bekliyor"
       }
     },
     "hover": {
@@ -33447,7 +33452,8 @@
         "unreachable": "Orca Cloud’a ulaşılamadı. Bağlantınızı kontrol edip yeniden deneyin.",
         "handOffExpired": "Bu aktarımın süresi dolmuş veya bağlantı zaten kullanılmış. Yeniden deneyin.",
         "tripExpired": "Slack işlemi tamamlanamadı. Daha yeni bir oturum açma işlemi bunun yerini almış olabilir. Yeniden başlayın.",
-        "wrongAccount": "Bu oturum açma işlemi başka bir Orca hesabından başlatıldı. Bu hesaptan Slack ile yeniden oturum açın."
+        "wrongAccount": "Bu oturum açma işlemi başka bir Orca hesabından başlatıldı. Bu hesaptan Slack ile yeniden oturum açın.",
+        "orcaLimit": "Orca şu anda bu Slack çalışma alanına daha fazla bot ekleyemiyor. Yine de yalnızca bu botu bağlayabilirsiniz."
       },
       "howToAsk": "Bir kanalda <code>@{{name}}</code> yazarak bottan bahsedin veya bota doğrudan mesaj gönderin.",
       "handOff": {
@@ -33524,7 +33530,15 @@
       "connect": {
         "linked": "Slack bağlandı."
       },
-      "setupTitle": "Slack'i kur"
+      "setupTitle": "Slack'i kur",
+      "orca": {
+        "only": "Yalnızca {{name}} botunu bağla",
+        "already": "{{workspace}} için Slack’te Orca zaten var. {{name}} botunu eklemek için orada İzin Ver’e basın.",
+        "waitingDetail": "Kurulumu Slack’te tamamlayın. Orca’yı bir yöneticinin onaylaması gerekiyorsa onaydan sonra buraya dönün.",
+        "continue": "Slack’te devam et",
+        "adding": "{{name}} Slack’e ekleniyor…",
+        "ownApproval": "Slack, {{name}} için ayrı onay istiyor."
+      }
     },
     "whoCanAsk": {
       "searching": "Aranıyor…",
@@ -33579,14 +33593,11 @@
     "workspaces": {
       "showMore": "{{count}} tane daha göster",
       "showFewer": "Daha az göster",
-      "moreAgents_one": "{{count}} ajan daha",
-      "moreAgents_other": "{{count}} ajan daha",
       "hideBotWorkspaces": "Botların çalışma alanlarını gizle",
       "hideBotWorkspacesAria": "Botun oluşturduğu veya devraldığı çalışma alanlarını projelerinde gösterme; yalnızca botun altında listele",
       "madeBy": "Oluşturan: {{name}}",
       "botHeader": "Bot",
       "moveToProject": "Projeye taşı",
-      "moreAgents": "{{count}} ajan daha",
       "heading": "Çalışma alanları · {{total}}"
     },
     "connectorSetup": {
@@ -35273,10 +35284,10 @@
       "keep": "Tut",
       "keepFailed": "Uygulama çubuğu kaydedilemedi. Tekrar deneyin.",
       "keptTitle": "Uygulama çubuğu ve Etkinlik Merkezi açık",
-      "keptDescription": "Bunları istediğiniz zaman Ayarlar › Deneysel bölümünden değiştirebilir veya kapatabilirsiniz.",
+      "keptDescription": "Bunları istediğiniz zaman Ayarlar bölümünden değiştirebilir veya kapatabilirsiniz.",
       "openSettings": "Ayarları Aç",
       "declinedTitle": "Uygulama çubuğu kapalı kalacak",
-      "declinedDescription": "Uygulama çubuğunu istediğiniz zaman Ayarlar › Deneysel bölümünden açabilirsiniz."
+      "declinedDescription": "Uygulama çubuğunu istediğiniz zaman Ayarlar › Görünüm bölümünden açabilirsiniz."
     }
   },
   "chats": {
@@ -36080,6 +36091,11 @@
     "failedDiskFull": "Diskiniz dolu.",
     "failedNotFound": "Orca bu bilgisayarda {{agent}} uygulamasını bulamadı.",
     "failedVersion": "Bu {{agent}} sürümü canlı durumu desteklemiyor.",
-    "failedSave": "Orca ayarlarınızı kaydedemedi."
+    "failedSave": "Orca ayarlarınızı kaydedemedi.",
+    "noticeTitle": "Canlı ajan durumu açık",
+    "noticeBody": "Orca, ajanların ne zaman çalıştığını, girdinizi beklediğini veya işini bitirdiğini görebilmeniz için CLI kancalarını kurdu.",
+    "noticeSettingsLink": "Ayarlar › Ajanlar",
+    "turnOff": "Kapat",
+    "gotIt": "Anladım"
   }
 }

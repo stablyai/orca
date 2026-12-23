@@ -11,7 +11,7 @@ const { getWslHomeAsync, readClaudeFolderLoginAsync, lstat } = vi.hoisted(() => 
 
 vi.mock('node:fs/promises', () => ({
   lstat,
-  readFile: vi.fn()
+  readFile: vi.fn(async () => '')
 }))
 
 vi.mock('../../../wsl/discovery/distro-catalog', () => ({
@@ -135,4 +135,110 @@ describe('ClaudeWslProfileRouter readingAccount attribution', () => {
       wslDistro: 'Ubuntu'
     })
   })
+})
+
+const guest = vi.hoisted(() => ({ helper: vi.fn(), run: vi.fn(), guard: vi.fn() }))
+vi.mock('../../../wsl/execution/wsl-guest-node-helper', () => ({
+  runWslGuestNodeHelper: guest.helper
+}))
+vi.mock('../../../wsl/execution/wsl-runner', () => ({ runWslProcess: guest.run }))
+vi.mock('../../../wsl/filesystem/wsl-unc-access-gate', () => ({
+  assertWslUncPathRunning: guest.guard
+}))
+
+function savedRouter() {
+  getWslHomeAsync.mockResolvedValue(String.raw`\\wsl.localhost\Ubuntu\home\alice`)
+  readClaudeFolderLoginAsync.mockResolvedValue({ email: SAVED_ACCOUNT.email })
+  lstat.mockImplementation(async (path: string) =>
+    path.endsWith('profile.json') ? { isFile: () => true } : null
+  )
+  guest.run.mockResolvedValue({ code: 0, stdout: '' })
+  guest.guard.mockReset().mockResolvedValue(undefined)
+  guest.helper.mockReset().mockResolvedValue('')
+  return makeRouter({
+    claudeManagedAccounts: [SAVED_ACCOUNT],
+    activeClaudeManagedAccountId: null,
+    activeClaudeManagedAccountIdsByRuntime: { host: null, wsl: { ubuntu: 'acct-1' } }
+  })
+}
+
+it('retries unavailable checks and refuses only an explicit failure', async () => {
+  const router = savedRouter()
+  guest.helper.mockImplementation(async ({ input }) => (input ? 'failed' : ''))
+  await expect(router.prepareLaunch('Ubuntu')).rejects.toMatchObject({
+    reason: 'claudeAccountSetupFailed'
+  })
+  guest.helper.mockImplementation(async ({ input }) => {
+    if (!input) {
+      return ''
+    }
+    throw new Error('missing')
+  })
+  await router.prepareLaunch('Ubuntu')
+  guest.guard.mockRejectedValue(new Error('stopped'))
+  await router.prepareLaunch('Ubuntu')
+})
+
+it('shares a slow guest check across launches and joins it before setup and removal', async () => {
+  vi.useFakeTimers()
+  try {
+    const router = savedRouter()
+    const pending = Promise.withResolvers<string>()
+    const events: string[] = []
+    guest.helper.mockImplementation(async ({ input }) => {
+      events.push(input ? 'check' : 'setup')
+      return input ? pending.promise : ''
+    })
+    const launches = Promise.all(Array.from({ length: 100 }, () => router.prepareLaunch('Ubuntu')))
+    await vi.advanceTimersByTimeAsync(2100)
+    expect(events).toEqual(['check'])
+    await launches
+    const removal = router
+      .removeAccount('Ubuntu', SAVED_ACCOUNT.id)
+      .then(() => events.push('removed'))
+    await vi.advanceTimersByTimeAsync(1)
+    expect(events).toEqual(['check'])
+    pending.resolve('done')
+    await removal
+    expect(events).toEqual(['check', 'setup', 'removed'])
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('launches again without waiting for a retry, which still waits for refresh', async () => {
+  const router = savedRouter()
+  const setup = Promise.withResolvers<string>()
+  const retry = Promise.withResolvers<string>()
+  const started = Promise.withResolvers<void>()
+  let checking = 0
+  guest.helper.mockImplementation(async ({ input }) => {
+    if (!input) {
+      return setup.promise
+    }
+    if (++checking === 1) {
+      return 'retry'
+    }
+    started.resolve()
+    return retry.promise
+  })
+  await router.prepareLaunch('Ubuntu')
+  vi.useFakeTimers()
+  try {
+    const launched: number[] = []
+    const launch = () => router.prepareLaunch('Ubuntu').then(() => launched.push(checking))
+    const second = launch()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(launched).toEqual([1])
+    setup.resolve('')
+    await started.promise
+    const third = launch()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(launched).toEqual([1, 2])
+    await Promise.all([second, third])
+  } finally {
+    setup.resolve('')
+    retry.resolve('done')
+    vi.useRealTimers()
+  }
 })

@@ -51,10 +51,10 @@ type RestTimelineEvent = {
 function isSupportedTimelineEvent(
   eventName: string | null | undefined
 ): eventName is GitHubIssueTimelineItem['event'] {
+  // Not 'mentioned': its actor is the person who was mentioned, and the comment itself is already shown.
   return (
     eventName === 'assigned' ||
     eventName === 'unassigned' ||
-    eventName === 'mentioned' ||
     eventName === 'cross-referenced' ||
     eventName === 'closed' ||
     eventName === 'reopened' ||
@@ -104,7 +104,7 @@ function mapRestTimelineEvent(event: RestTimelineEvent): GitHubIssueTimelineItem
   if (eventName === 'assigned' || eventName === 'unassigned') {
     return { ...base, assignee: event.assignee?.login ?? undefined }
   }
-  if (eventName === 'mentioned' || eventName === 'cross-referenced') {
+  if (eventName === 'cross-referenced') {
     return { ...base, source: mapTimelineTarget(event.source?.issue) }
   }
   if (eventName === 'closed') {

@@ -280,3 +280,113 @@ describe('Claude fork resume without a transcript (#72389)', () => {
     expect(result.spawnOptions.command).toBe("claude '--resume' 'parent-1' '--fork-session'")
   })
 })
+
+describe('Windows native ORIGINAL_PATH cleanup', () => {
+  it('deletes inherited ORIGINAL_PATH only on native Windows spawns while keeping explicit pane or project values', async () => {
+    stubPlatform('win32')
+    gitBash.setGitBashAvailabilityCacheForTests(false)
+    vi.stubEnv('ORIGINAL_PATH', undefined)
+
+    const native = await assemble({ launchCommand: undefined })
+    expect(native.spawnOptions.envToDelete).toContain('ORIGINAL_PATH')
+
+    const deduped = await assemble({
+      launchCommand: undefined,
+      envToDelete: ['ORIGINAL_PATH']
+    })
+    expect(deduped.spawnOptions.envToDelete?.filter((key) => key === 'ORIGINAL_PATH')).toEqual([
+      'ORIGINAL_PATH'
+    ])
+
+    const explicitPane = await assemble({
+      launchCommand: undefined,
+      env: { ORIGINAL_PATH: 'C:\\custom\\bin' }
+    })
+    expect(explicitPane.spawnOptions.envToDelete).not.toContain('ORIGINAL_PATH')
+    expect(explicitPane.spawnOptions.env?.ORIGINAL_PATH).toBe('C:\\custom\\bin')
+
+    const explicitProject = await assemble({
+      launchCommand: undefined,
+      args: { cols: 80, rows: 24, worktreeId: 'repo-1::C:\\repo' },
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: injectTerminalProjectEnv only reads these store lookup methods.
+      store: {
+        getRepo: () => undefined,
+        getProjects: () => [
+          { id: 'proj-1', config: { envVars: { ORIGINAL_PATH: 'C:\\project\\bin' } } }
+        ],
+        getProjectHostSetups: () => [{ projectId: 'proj-1', repoId: 'repo-1' }]
+      } as never
+    })
+    expect(explicitProject.spawnOptions.envToDelete).not.toContain('ORIGINAL_PATH')
+    expect(explicitProject.spawnOptions.env?.ORIGINAL_PATH).toBe('C:\\project\\bin')
+
+    const wslRuntime = await assemble({
+      launchCommand: undefined,
+      codexRuntime: 'wsl',
+      expectedWslDistro: 'Ubuntu'
+    })
+    expect(wslRuntime.spawnOptions.envToDelete).not.toContain('ORIGINAL_PATH')
+
+    const wslDistroOnly = await assemble({
+      launchCommand: undefined,
+      codexRuntime: 'host',
+      expectedWslDistro: 'Ubuntu'
+    })
+    expect(wslDistroOnly.spawnOptions.envToDelete).not.toContain('ORIGINAL_PATH')
+
+    const localWslWorktree = await assemble({
+      args: { cols: 80, rows: 24, worktreeId: 'repo-1::\\\\wsl.localhost\\Ubuntu\\home\\me\\repo' },
+      cwd: 'C:\\repo',
+      isDaemonHostSpawn: false,
+      launchCommand: undefined,
+      shellOverride: 'powershell.exe'
+    })
+    expect(localWslWorktree.spawnOptions.envToDelete).not.toContain('ORIGINAL_PATH')
+
+    const ssh = await assemble({
+      launchCommand: undefined,
+      args: { cols: 80, rows: 24, connectionId: 'ssh-host' }
+    })
+    expect(ssh.spawnOptions.envToDelete).not.toContain('ORIGINAL_PATH')
+
+    stubPlatform('linux')
+    const posix = await assemble({ launchCommand: undefined })
+    expect(posix.spawnOptions.envToDelete).not.toContain('ORIGINAL_PATH')
+  })
+})
+
+describe('Windows project env in WSL shells', () => {
+  it('names only project-supplied variables in WSLENV', async () => {
+    stubPlatform('win32')
+    gitBash.setGitBashAvailabilityCacheForTests(false)
+    vi.stubEnv('WSLENV', 'KEEP/p')
+
+    const result = await assemble({
+      launchCommand: undefined,
+      shellOverride: 'wsl.exe',
+      codexRuntime: 'wsl',
+      expectedWslDistro: 'Ubuntu',
+      env: { SSH_CONNECTION: 'host-session' },
+      args: { cols: 80, rows: 24, worktreeId: 'repo-1::C:\\repo' },
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: injectTerminalProjectEnv only reads these store lookup methods.
+      store: {
+        getRepo: () => undefined,
+        getProjects: () => [
+          {
+            id: 'proj-1',
+            config: {
+              envVars: { APP_ENV: 'staging', 'X:HOST_SECRET': 'x', SSH_CONNECTION: 'project' }
+            }
+          }
+        ],
+        getProjectHostSetups: () => [{ projectId: 'proj-1', repoId: 'repo-1' }]
+      } as never
+    })
+
+    expect(result.spawnOptions.env).toMatchObject({
+      APP_ENV: 'staging',
+      SSH_CONNECTION: 'host-session',
+      WSLENV: 'KEEP/p:APP_ENV'
+    })
+  })
+})

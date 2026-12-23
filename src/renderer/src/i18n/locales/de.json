@@ -133,7 +133,7 @@
       "noWorkspace": "Nichts ist geöffnet",
       "fullPageView": "Diese Seite hat keine Zeile in der Seitenleiste",
       "archived": "Archivierte Arbeitsbereiche werden in der Seitenleiste nicht aufgeführt",
-      "botsOff": "Bots sind ausgeschaltet, daher wird dieser Bot nicht aufgeführt",
+      "botsOff": "Die Seitenleiste zeigt keine Bots an, daher fehlt auch dieser Bot in der Liste",
       "botHidden": "Dieser Bot ist pausiert und durch die Bot-Optionen ausgeblendet",
       "renameBotPage": "Die Seite eines Bots oder einer Gruppe ist kein Worktree. Zum Umbenennen „Umbenennen“ im Menü der Zeile verwenden.",
       "renameUnlisted": "Dieser Arbeitsbereich wird gerade nicht in der Seitenleiste aufgeführt und kann dort daher nicht umbenannt werden."
@@ -10518,9 +10518,7 @@
           "a122332371": "wrk_… (für automatische Suche leer lassen)",
           "dbdb0b0bd8": "Arbeitsbereich-ID überschreiben",
           "d70a5287a4": "Optionale Angabe einer Arbeitsbereichs-ID, falls die automatische Ermittlung fehlschlägt.",
-          "d5267cce63": "). Das Authentifizierungs-Cookie dient weiterhin der Arbeitsbereichssuche; die Authentifizierung allein reicht für die Nutzungsabfrage nicht aus. Die Authentifizierung für OpenCode Go ist webbasiert und wird von Windows- und WSL-Terminals gemeinsam genutzt.",
           "62ab430f94": "Den vollständigen Cookie-Header aus den DevTools des Browsers → Network → beliebige opencode.ai-Anfrage einfügen, einschließlich __Host-console_session (z. B.",
-          "37b4b4a3f7": "auth=…; __Host-console_session=…",
           "67e3c33670": "Sitzungs-Cookie für OpenCode Go",
           "0335bd31d5": "Den vollständigen Cookie-Header von opencode.ai einschließlich __Host-console_session einfügen, um Ratenlimits abzurufen.",
           "ea631977b5": "Anbietereinstellungen für OpenCode Go konfigurieren.",
@@ -14564,7 +14562,7 @@
                   "52f75876be": "Pull Requests und Commit-Status für erkannte Repositorys",
                   "0b5242f8a2": "{{value0}} · Pull Requests und Commit-Status",
                   "40f678df73": "Die Zugangsdaten für Azure DevOps sind konfiguriert, die Authentifizierung ist jedoch fehlgeschlagen. Token, API-Basis-URL und Repository-Berechtigungen prüfen und Orca anschließend neu starten, falls Umgebungsvariablen geändert wurden.",
-                  "7bd345e3f6": "nur, wenn Orca die API-Basis-URL nicht aus dem Git-Remote ableiten kann.",
+                  "7bd345e3f6": "bei einem selbst gehosteten Azure DevOps Server oder wenn Orca die API-Basis-URL nicht aus dem Git-Remote ableiten kann.",
                   "186a6689df": "ORCA_AZURE_DEVOPS_API_BASE_URL",
                   "b8a10b07c1": ". Zu setzen ist",
                   "fbfd237f5e": "ORCA_AZURE_DEVOPS_ACCESS_TOKEN",
@@ -30905,14 +30903,11 @@
     "workspaces": {
       "showMore": "{{count}} weitere anzeigen",
       "showFewer": "Weniger anzeigen",
-      "moreAgents_one": "{{count}} weiterer Agent",
-      "moreAgents_other": "{{count}} weitere Agenten",
       "hideBotWorkspaces": "Arbeitsbereiche von Bots ausblenden",
       "hideBotWorkspacesAria": "Vom Bot erstellte oder übernommene Arbeitsbereiche ausschließlich unter dem Bot auflisten",
       "madeBy": "Erstellt von {{name}}",
       "botHeader": "Bot",
       "moveToProject": "Ins Projekt verschieben",
-      "moreAgents": "{{count}} weitere Agenten",
       "heading": "Arbeitsbereiche · {{total}}"
     },
     "connectorSetup": {
@@ -32408,6 +32403,13 @@
         "label": "Elemente suchen",
         "placeholder": "Elemente suchen…",
         "noMatches": "Keine Elemente passen zu „{{query}}“."
+      },
+      "commentWait": {
+        "working": "Arbeitet daran…",
+        "busy": "Beendet noch etwas…",
+        "compacting": "Komprimiert den Chat…",
+        "starting": "Startet…",
+        "attention": "Wartet im Chat auf dich"
       }
     },
     "search": {
@@ -32697,7 +32699,8 @@
         "unreachable": "Orca Cloud war nicht erreichbar. Prüfe deine Verbindung und versuche es erneut.",
         "handOffExpired": "Diese Übergabe ist abgelaufen oder wurde bereits verwendet. Versuche es erneut.",
         "tripExpired": "Slack wurde nicht abgeschlossen. Möglicherweise hat eine neuere Anmeldung sie ersetzt. Starte erneut.",
-        "wrongAccount": "Diese Anmeldung wurde von einem anderen Orca-Konto aus gestartet. Melde dich von diesem Konto aus erneut bei Slack an."
+        "wrongAccount": "Diese Anmeldung wurde von einem anderen Orca-Konto aus gestartet. Melde dich von diesem Konto aus erneut bei Slack an.",
+        "orcaLimit": "Orca kann diesem Slack-Workspace gerade keine weiteren Bots hinzufügen. Du kannst trotzdem nur diesen verbinden."
       },
       "howToAsk": "Erwähne <code>@{{name}}</code> in einem Kanal oder sende ihm eine Direktnachricht.",
       "handOff": {
@@ -32774,7 +32777,15 @@
       "connect": {
         "linked": "Slack verknüpft."
       },
-      "setupTitle": "Slack einrichten"
+      "setupTitle": "Slack einrichten",
+      "orca": {
+        "only": "Nur {{name}} verbinden",
+        "already": "{{workspace}} hat Orca bereits in Slack. Klicke dort auf „Zulassen“, um {{name}} hinzuzufügen.",
+        "waitingDetail": "Schließe den Vorgang in Slack ab. Wenn ein Admin Orca genehmigen muss, komm danach hierher zurück.",
+        "continue": "In Slack fortfahren",
+        "adding": "{{name}} wird zu Slack hinzugefügt…",
+        "ownApproval": "Slack verlangt für {{name}} eine eigene Genehmigung."
+      }
     },
     "whoCanAsk": {
       "searching": "Suche läuft…",
@@ -35464,10 +35475,10 @@
       "keep": "Beibehalten",
       "keepFailed": "Die App-Leiste konnte nicht gespeichert werden. Erneut versuchen.",
       "keptTitle": "App-Leiste und Aktivitätscenter sind aktiviert",
-      "keptDescription": "Beides lässt sich jederzeit unter Einstellungen › Experimentell ändern oder deaktivieren.",
+      "keptDescription": "Beides lässt sich jederzeit in den Einstellungen ändern oder deaktivieren.",
       "openSettings": "Einstellungen öffnen",
       "declinedTitle": "App-Leiste bleibt aus",
-      "declinedDescription": "Die App-Leiste lässt sich jederzeit unter Einstellungen › Experimentell aktivieren."
+      "declinedDescription": "Die App-Leiste lässt sich jederzeit unter Einstellungen › Darstellung aktivieren."
     }
   },
   "perfNotices": {
@@ -36077,6 +36088,11 @@
     "failedDiskFull": "Dein Datenträger ist voll.",
     "failedNotFound": "Orca konnte {{agent}} auf diesem Computer nicht finden.",
     "failedVersion": "Diese {{agent}}-Version unterstützt den Live-Status nicht.",
-    "failedSave": "Orca konnte deine Einstellungen nicht speichern."
+    "failedSave": "Orca konnte deine Einstellungen nicht speichern.",
+    "noticeTitle": "Live-Agentenstatus ist aktiviert",
+    "noticeBody": "Orca hat CLI-Hooks eingerichtet, damit du siehst, wann Agenten arbeiten, auf deine Eingabe warten oder fertig sind.",
+    "noticeSettingsLink": "Einstellungen › Agenten",
+    "turnOff": "Deaktivieren",
+    "gotIt": "Verstanden"
   }
 }
