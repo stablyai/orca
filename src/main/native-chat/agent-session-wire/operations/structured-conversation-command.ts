@@ -1,3 +1,4 @@
+import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { neverThrowingStructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import type {
   AgentSessionConversationCommand,
@@ -50,18 +51,37 @@ export type ConversationCommandParams = {
   /** /compact only: Orca compacts an idle chat on its own. */
   idle?: true
 }
-export function runStructuredConversationCommand(
+export async function runStructuredConversationCommand(
   context: StructuredAgentSessionMutationContext,
   caller: StructuredAgentSessionCaller,
   params: ConversationCommandParams
 ): Promise<AgentSessionMutationResult<AgentSessionConversationCommandResult>> {
-  return runAfterRewindStart(
+  const result = await runAfterRewindStart(
     context,
     caller.callerKey,
     params.envelope,
     { method: 'agentSession.conversationCommand', fields: { command: params.command } },
     (selection) => clearUnderSerialize(context, caller, params, selection)
   )
+  if (!result.ok || result.replayed || params.command !== 'new') {
+    return result
+  }
+  // Start ACP session/new now, without a synthetic prompt. Startup settles outside serialization.
+  const { sessionId, clientOperationId } = params.envelope
+  const start = await context.serialize(sessionId, async () => {
+    const record = context.deps.store.getRecord(sessionId)
+    if (
+      record?.conversationCommand?.operationId !== clientOperationId ||
+      record.conversationCommand.callerKey !== caller.callerKey ||
+      record.providerHandleChain.length ||
+      context.sessions.get(sessionId)?.child
+    ) {
+      return null
+    }
+    return context.claimAgent(sessionId, caller.callerKey)
+  })
+  const started = await start?.outcome
+  return started && !started.ok ? { ok: false, refusal: started.refusal } : result
 }
 
 async function clearUnderSerialize(
@@ -128,6 +148,16 @@ async function clearUnderSerialize(
       rerunWhenReplayMissing: () => true,
       run: async (ctx) => {
         const record = store.requireWritableRecord(sessionId)
+        if (command === 'compact' || (command === 'new' && record.provider !== 'omp')) {
+          return {
+            ok: false,
+            refusal: refuse(
+              'agent_session_operation_invalid',
+              { reason: 'requestMalformed' },
+              'Unsupported conversation command.'
+            )
+          }
+        }
         const blocked = await conversationCommandBlocked(
           ctx,
           record,
@@ -150,7 +180,7 @@ async function clearUnderSerialize(
           return { ok: false, refusal: rechecked }
         }
         const completed: AgentSessionConversationClear['command'] = {
-          command: 'clear',
+          command,
           runtimeFence: fence,
           operationId: clientOperationId,
           callerKey: caller.callerKey,
@@ -161,6 +191,17 @@ async function clearUnderSerialize(
         if (!ctx.operationReceipt) {
           throw new Error('agent_session_clear_receipt_missing')
         }
+        if (
+          command === 'clear' &&
+          stopped.provider === 'omp' &&
+          stopped.providerHandleChain.length
+        ) {
+          const adapter = context.deps.agents.registration(stopped.provider)?.adapter
+          if (!adapter?.resetSessionContext) {
+            throw new Error('OMP context reset is unavailable.')
+          }
+          await adapter.resetSessionContext(stopped)
+        }
         await ctx.journal.write(
           { kind: 'context-clear', boundary: providerContextBoundaryForClear(clear) },
           () => ({ receipt: ctx.operationReceipt })
@@ -169,7 +210,7 @@ async function clearUnderSerialize(
       }
     }
   })
-  if (result.ok && command === 'clear') {
+  if (result.ok && (command === 'clear' || command === 'new')) {
     context.clearPromptSuggestion?.(sessionId)
     try {
       context.publishConversationName?.(sessionId)

@@ -79,7 +79,7 @@ export async function sendStructuredConversationCommand(input: {
     )
   }
   input.pending.current = true
-  const restoreClear = input.command === 'clear' ? input.onClearSent?.() : undefined
+  const restoreClear = input.command !== 'compact' ? input.onClearSent?.() : undefined
   let accepted = false
   try {
     const sending = input.send(input.command)

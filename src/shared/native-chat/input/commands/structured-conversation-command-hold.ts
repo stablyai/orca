@@ -33,13 +33,13 @@ export function structuredConversationCommandHold(input: {
   /** A turn runs, or the chat shows the agent working on a message it has not answered. */
   agentWorking: boolean
   promptPending: boolean
-  /** Holds /clear only; the host knows whether the agent can compact beside them. */
+  /** Holds /clear and /new; the host knows whether the agent can compact beside them. */
   backgroundTasksRunning: boolean
   /** A rewind on its way holds any command, in background work's words. */
   rewindInFlight?: boolean
   sendPending: boolean
 }): StructuredConversationCommandHold | null {
-  if (input.rewindInFlight || (input.backgroundTasksRunning && input.command === 'clear')) {
+  if (input.rewindInFlight || (input.backgroundTasksRunning && input.command !== 'compact')) {
     return 'background'
   }
   if (input.waitsInLine) {
@@ -62,6 +62,9 @@ export function heldConversationCommandParts(
   command: AgentSessionConversationCommand,
   hold: Exclude<StructuredConversationCommandHold, 'ahead'>
 ): AgentSessionWriteNoticeSentence[] {
+  if (command === 'new') {
+    return [hold === 'prompt' ? 'answerFirst' : hold === 'working' ? 'waitForTurn' : 'pendingWork']
+  }
   const clear = command === 'clear'
   switch (hold) {
     case 'prompt':
@@ -103,7 +106,7 @@ export function conversationCommandReply(
   // Clear/new-command failures may belong elsewhere and need host wording.
   if (
     isAgentSessionConversationCommand(value.command) &&
-    value.command !== 'clear' &&
+    value.command === 'compact' &&
     agentSessionFailureStatedByRow(value.failure, input.startFailures)
   ) {
     return { accepted: false, error: null }

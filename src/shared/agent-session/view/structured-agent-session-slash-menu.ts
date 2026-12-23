@@ -47,9 +47,11 @@ export function structuredSlashCommands(
     ...CONVERSATION_COMMANDS.filter((entry) =>
       commands.includes(entry.name as AgentSessionConversationCommand)
     ).map((entry) =>
-      entry.name === 'compact' && compactInstructions
-        ? { ...entry, argumentHint: COMPACT_INSTRUCTIONS_HINT }
-        : entry
+      agent === 'omp' && entry.name === 'clear'
+        ? { ...entry, description: 'Clear context while keeping the session' }
+        : entry.name === 'compact' && compactInstructions
+          ? { ...entry, argumentHint: COMPACT_INSTRUCTIONS_HINT }
+          : entry
     )
   ]
   // No reported catalog must not hide agent-handled commands such as Codex /goal.
@@ -88,8 +90,13 @@ export function structuredSessionSlashCommands(
       ]
     : []
   const newCommands: SlashCommandSuggestion[] =
-    NEW_COMMAND_AGENTS.has(agent) && conversationCommands?.includes('clear') === true
-      ? [STRUCTURED_AGENT_SESSION_NEW_COMMAND]
+    (NEW_COMMAND_AGENTS.has(agent) && conversationCommands?.includes('clear')) ||
+    (agent === 'omp' && conversationCommands?.includes('new'))
+      ? [
+          agent === 'omp'
+            ? { ...STRUCTURED_AGENT_SESSION_NEW_COMMAND, description: 'Start a new session' }
+            : STRUCTURED_AGENT_SESSION_NEW_COMMAND
+        ]
       : []
   const orcaOwned = [
     ...modeCommands,

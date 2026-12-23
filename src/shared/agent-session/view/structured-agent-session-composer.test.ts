@@ -65,6 +65,25 @@ it('treats only a bare /clear (and /new on clear-alias agents) as the clear comm
   expect(isBareStructuredAgentSessionClearCommand('/new now', 'codex')).toBe(false)
 })
 
+it('offers and dispatches distinct OMP commands, including with an empty ACP catalog', async () => {
+  const commands = ['clear', 'new'] as const
+  const { controller, ran } = makeController({ agent: 'omp', conversationCommands: commands })
+  for (const name of commands) {
+    const menu = structuredSessionSlashCommands('omp', commands, [])
+    expect(menu.filter((entry) => entry.name === name)).toHaveLength(1)
+    await dispatchStructuredAgentSessionComposerCommand(`/${name}`, controller)
+  }
+  expect(ran).toEqual([{ command: 'clear' }, { command: 'new' }])
+  expect(isBareStructuredAgentSessionClearCommand('/new', 'omp')).toBe(false)
+  expect(queuedMessageEditAcceptsText('/new', 'omp', undefined, false, false)).toBe(false)
+  expect(
+    structuredSessionSlashCommands('omp', ['clear'], []).some((entry) => entry.name === 'new')
+  ).toBe(false)
+  expect(
+    await dispatchStructuredAgentSessionComposerCommand('/new extra', controller)
+  ).toMatchObject({ handled: true, accepted: false })
+})
+
 describe('/new alias for clear', () => {
   it('resolves /new to host clear on antigravity and codex without claiming other agents', async () => {
     for (const agent of ['antigravity', 'codex'] as const) {
