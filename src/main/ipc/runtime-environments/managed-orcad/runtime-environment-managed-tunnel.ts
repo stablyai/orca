@@ -45,6 +45,8 @@ export type ManagedRuntimeCallPreparation = {
   recipeVmHoldMs?: number
   background?: boolean
   wake?: boolean
+  /** With `wslStart: 'never'`: a relayed client's own word that a person asked. */
+  personAsked?: boolean
 }
 
 export async function resolveManagedRuntimeEnvironment(
@@ -140,7 +142,12 @@ async function prepareWslHostForCall(
         environment.orcadDeployment?.kind === 'wsl' ? environment.orcadDeployment.distro : null
       throw wslHostPhoneRefusal('unavailable', distro ?? environment.id, preparation.audience)
     }
-    await gate.requireRunningWithoutStart(environment.id, phoneWake, preparation.audience)
+    await gate.requireRunningWithoutStart(
+      environment.id,
+      phoneWake,
+      preparation.audience,
+      preparation.personAsked === true
+    )
     return
   }
   // Reached over the wsl.exe bridge; connects only when an open project or terminal needs it.

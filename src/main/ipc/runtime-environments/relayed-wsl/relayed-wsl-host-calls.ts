@@ -180,6 +180,8 @@ export async function callRelayedWslHost<TResult = unknown>(
   // A caller that forgot to tag its call still can't wake a host listed idle: only a person's may.
   const idlePassive =
     call.background === true || (call.wake !== true && isRelayedWslHostListedIdle(target))
+  // A follow-up to a call that already asked never spends a second reconnect attempt.
+  const personAsked = call.wake === true && call.background !== true && call.wakeBudget !== false
   const knownHostRuntimeId = relayedWslHostRuntimeId(target)
   // Read before the call: a host listed idle is the one a timeout may mean is still waking.
   const listedIdle = isRelayedWslHostListedIdle(target)
@@ -195,6 +197,7 @@ export async function callRelayedWslHost<TResult = unknown>(
       budgets.timeoutMs,
       {
         executionHost: relayedWslExecutionHost(target),
+        ...(personAsked ? { personAsked } : {}),
         ...(orchestrationRequestId ? { orchestrationRequestId } : {})
       },
       call.signal,
@@ -274,6 +277,7 @@ export function subscribeRelayedWslHost(
     timeoutMs: number
     callbacks: SharedControlSubscriptionCallbacks<unknown>
     idlePassive?: boolean
+    personAsked?: boolean
     signal?: AbortSignal
     /** What the stream's own socket would add, as a port forward's attach declares its tunnel. */
     channelCapabilities?: readonly RuntimeCapability[]
@@ -292,7 +296,8 @@ export function subscribeRelayedWslHost(
         ...desktopRuntimeClientCapabilities(pairedEnvironmentId),
         ...(stream.channelCapabilities ?? [])
       ]),
-      idlePassive: stream.idlePassive
+      idlePassive: stream.idlePassive,
+      personAsked: stream.personAsked
     }
   )
 }

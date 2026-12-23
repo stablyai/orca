@@ -133,8 +133,14 @@ describe('an image pasted into a terminal on a WSL host relayed through a paired
       'clipboard.appendImageUploadChunk',
       'clipboard.commitImageUpload'
     ])
+    const executionHost = 'runtime:wsl%3AUbuntu'
+    // The first call asks for the person; the rest follow on the host it reached.
+    expect(relayed.map(({ envelope }) => envelope)).toEqual([
+      { executionHost, personAsked: true },
+      { executionHost },
+      { executionHost }
+    ])
     for (const call of relayed) {
-      expect(call.envelope).toEqual({ executionHost: 'runtime:wsl%3AUbuntu' })
       // A person's paste: the machine may wake a host it stopped idle.
       expect(call.send.idlePassive).not.toBe(true)
     }

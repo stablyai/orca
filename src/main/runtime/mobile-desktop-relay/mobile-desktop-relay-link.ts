@@ -44,6 +44,16 @@ export type RelayedPhone = {
   connected?: () => boolean
 }
 
+/** What a request's client says of it. */
+export type RelayedRequestTags = { idlePassive?: unknown; personAsked?: unknown }
+export type RelayedRequestAsk = { background: boolean; personAsked: boolean }
+
+export function relayedRequestAsk(tags: RelayedRequestTags): RelayedRequestAsk {
+  // Tagged a poll (a catalog load, a status sync): it never wakes the host (E9).
+  const background = tags.idlePassive === true
+  return { background, personAsked: !background && tags.personAsked === true }
+}
+
 export class RelayLink {
   readonly abortController = new AbortController()
   readonly replies: RelayedPhoneReplies
@@ -82,6 +92,8 @@ export class RelayLink {
   private retiredWhilePreparing = false
   /** Preparing for a request its client tagged a poll: that open never wakes an idle WSL host. */
   private preparingBackground = false
+  /** A request on this link that its client says a person asked for. */
+  private askedMethod: string | null = null
   /** One deadline for the whole open, from the link's first request: preparation (with any hold,
    *  or a wake of the host), grant sync and the socket. */
   readonly setup: ReturnType<typeof relaySetupDeadline>
@@ -101,19 +113,32 @@ export class RelayLink {
   async prepare(
     hosts: Pick<MobileDesktopRelayHosts, 'resolve' | 'userDisconnects'>,
     openingMethod: string,
-    background = false
+    { background, personAsked }: RelayedRequestAsk
   ): Promise<MobileDesktopRelayHost | null> {
+    if (personAsked) {
+      this.askedMethod ??= openingMethod
+    }
     this.preparingOpen = recipeVmWakeIntentFor(openingMethod) === 'wake'
     this.preparingBackground = background
     const disconnects = hosts.userDisconnects?.(this.environmentId)
     // An ended link (its phone gone) stops waiting on a VM wake.
-    const host = await hosts.resolve(
-      this.environmentId,
-      openingMethod,
-      this.abortController.signal,
-      background,
-      relayedClientAudience(this.phone)
-    )
+    const resolve = (method: string) =>
+      hosts.resolve(
+        this.environmentId,
+        method,
+        this.abortController.signal,
+        background,
+        relayedClientAudience(this.phone),
+        ...(this.askedMethod === null ? [] : [true])
+      )
+    const openedForPerson = this.askedMethod !== null
+    const host = await resolve(openingMethod).catch((error: unknown) => {
+      // A person's call joined an open that was refused without one: it may reconnect the host.
+      if (openedForPerson || this.askedMethod === null || this.abortController.signal.aborted) {
+        throw error
+      }
+      return resolve(this.askedMethod)
+    })
     this.abortController.signal.throwIfAborted()
     // Retired while preparing: only the re-pair this link's own open woke is allowed through.
     if (this.retiredWhilePreparing && !host?.wokenByOpening) {
@@ -135,9 +160,11 @@ export class RelayLink {
     method: string,
     hosts: Pick<MobileDesktopRelayHosts, 'serverStateForOpening'>,
     end: (refusal: RemoteRuntimeClientError) => void,
-    /** The request's client tagged it a poll. */
-    background = false
+    { background, personAsked }: RelayedRequestAsk
   ): Promise<boolean> {
+    if (personAsked) {
+      this.askedMethod ??= method
+    }
     // A person's call never joins a poll's open: that open refuses rather than wake an idle WSL
     // host, so the call would get a refusal it may wake past (E9). The poll's link ends; the call
     // opens its own, which may wake the host.
