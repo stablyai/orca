@@ -89,13 +89,12 @@ export class PetWindow {
 
   /** Keeps the grabbed point of the pet under the pointer; reading the pointer here avoids mixed-DPI drift. */
   drag(grabbed: Point): void {
-    const bounds = this.open?.window.getBounds()
-    if (!bounds) {
+    if (!this.open?.sprite) {
       return
     }
     const pointer = screen.getCursorScreenPoint()
     this.anchor = petWindowAnchorOf({
-      ...bounds,
+      ...windowSize(this.open.sprite),
       x: pointer.x - grabbed.x,
       y: pointer.y - grabbed.y
     })
@@ -103,8 +102,9 @@ export class PetWindow {
   }
 
   endDrag(): void {
-    if (this.open && this.anchor) {
-      this.anchor = petWindowAnchorOf(this.open.window.getBounds())
+    if (this.open?.sprite && this.anchor) {
+      const { x, y } = this.open.window.getBounds()
+      this.anchor = petWindowAnchorOf({ ...windowSize(this.open.sprite), x, y })
       this.options.saveAnchor(this.anchor)
     }
   }
@@ -114,7 +114,7 @@ export class PetWindow {
       return
     }
     const { window, view, sprite } = this.open
-    const size = { width: sprite.width, height: sprite.height + PET_WINDOW_BOB_PX }
+    const size = windowSize(sprite)
     this.anchor ??=
       this.options.readAnchor() ?? defaultPetWindowAnchor(screen.getPrimaryDisplay(), size)
     const next = petWindowBounds(this.anchor, size, screen.getAllDisplays())
@@ -226,6 +226,10 @@ export class PetWindow {
       this.create()
     }
   }
+}
+
+function windowSize(sprite: Size): Size {
+  return { width: sprite.width, height: sprite.height + PET_WINDOW_BOB_PX }
 }
 
 function sameBounds(a: Rectangle, b: Rectangle): boolean {

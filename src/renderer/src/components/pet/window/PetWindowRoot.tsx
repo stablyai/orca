@@ -32,7 +32,7 @@ function PetInWindow({ petId, customPet, size, baseAnimation }: PetWindowPresent
     if (!frame) {
       return
     }
-    const observer = new ResizeObserver(() => {
+    const fit = (): void => {
       // An image that has not loaded yet has no size of its own; wait for the real one.
       if (frame.querySelector('img')?.complete === false) {
         return
@@ -43,9 +43,15 @@ function PetInWindow({ petId, customPet, size, baseAnimation }: PetWindowPresent
         width: Math.min(size, Math.ceil(width)),
         height: Math.min(size, Math.ceil(height))
       })
-    })
+    }
+    const observer = new ResizeObserver(fit)
     observer.observe(frame)
-    return () => observer.disconnect()
+    // An image can finish loading at the size it already had, which resizes nothing.
+    frame.addEventListener('load', fit, true)
+    return () => {
+      observer.disconnect()
+      frame.removeEventListener('load', fit, true)
+    }
   }, [size])
 
   const { dragging } = interaction
