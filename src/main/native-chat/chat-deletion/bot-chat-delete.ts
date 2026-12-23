@@ -42,7 +42,8 @@ export function botChatDeletionGuard(
   if (!ids.every(isOrcaSessionId) || !targets.has(chatId) || targets.has(callerSessionId)) {
     return null
   }
-  const running = resolveLineageRunningSession(conversationRecordReader(store), chatId)
+  const reader = conversationRecordReader(store)
+  const running = resolveLineageRunningSession(reader, chatId)
   if (
     running.kind !== 'here' ||
     running.lineage.length !== ids.length ||
@@ -121,7 +122,7 @@ export function botChatDeletionGuard(
           !providerRelayPlacedRun(record) &&
           !keptProviderRelay(sessionId) &&
           isOrcaSessionId(sessionId) &&
-          sideChatKeptBecause(runtime, host, store, bot, sessionId, ids, targets) === null
+          sideChatKeptBecause(runtime, host, reader, bot, sessionId, ids, targets) === null
         )
       }) &&
       !hasPendingMail()
