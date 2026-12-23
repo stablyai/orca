@@ -33,6 +33,7 @@ export function sharedHostOfEntry(
     },
     relay: {
       entry: () => store.get(shareId),
+      noteRenewed: (at) => store.noteRenewed(shareId, at),
       // Only the link's own fields change here; the rest of the entry is read fresh.
       save: (next) => {
         const current = store.get(shareId)
