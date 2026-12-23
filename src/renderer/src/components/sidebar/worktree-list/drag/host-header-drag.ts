@@ -16,6 +16,7 @@ import {
   readHostHeaderRects,
   type HostHeaderRect
 } from './host-header-drag-dom'
+import { START_SLACK_PX } from './worktree-sidebar-drag-autoscroll'
 import { attachDragPointerWindowListeners } from './drag-pointer-listeners'
 import type { DragPointerSession } from './drag-pointer-match'
 import { isOutsideDropWindow } from '@/lib/workspace/ownership/window-drop'
@@ -86,11 +87,14 @@ export function useHostHeaderDrag({
   }, [])
 
   const computeDrop = useCallback(
-    (pointerY: number): { dropIndex: number; dropIndicatorY: number } | null => {
+    (pointerY: number): Omit<HostDragState, 'draggingHostId'> | null => {
       const session = dragSessionRef.current
       const container = getContainerRef.current()
       if (!session || !container) {
         return null
+      }
+      if (Math.abs(pointerY - session.startY) < START_SLACK_PX) {
+        return { dropIndex: null, dropIndicatorY: null }
       }
       // Promotion collapses host sections, so recompute their live geometry.
       const rects = readHostHeaderRects(container)
@@ -121,7 +125,7 @@ export function useHostHeaderDrag({
     []
   )
 
-  const applyDrop = useCallback((drop: { dropIndex: number; dropIndicatorY: number } | null) => {
+  const applyDrop = useCallback((drop: Omit<HostDragState, 'draggingHostId'> | null) => {
     if (!drop) {
       return
     }

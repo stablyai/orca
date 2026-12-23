@@ -54,6 +54,7 @@ function makeDrag(): WorktreePointerDrag {
     sourceRow,
     startX: 120,
     startY: 120,
+    start: { y: 120, scrollTop: 0, scrolled: 0 },
     currentX: 400,
     currentY: 200,
     worktreeId: 'wt-1',

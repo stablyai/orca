@@ -8,10 +8,27 @@ import type {
 
 const EDGE_ZONE_PX = 56
 const MAX_OUTSIDE_EDGE_PX = 48
-const START_SLACK_PX = 8
+export const START_SLACK_PX = 8
+const START_SCROLL_PX = 40
 const MAX_SCROLL_SPEED_PX_PER_SECOND = 960
 const MAX_FRAME_MS = 32
 const DROP_BOUNDS_PADDING_PX = 8
+
+export type DragStart = { y: number; scrollTop: number; scrolled: number }
+
+/** Letting go here changes nothing. The spot scrolls with the list, but stays as rows leave or return. */
+export function isBackAtDragStart(start: DragStart, y: number, list: HTMLElement | null): boolean {
+  const scrollTop = list?.scrollTop ?? start.scrollTop
+  start.scrolled += scrollTop - start.scrollTop
+  start.scrollTop = scrollTop
+  const { scrolled } = start
+  const from = y - start.y
+  return (
+    Math.abs(from + scrolled) < START_SLACK_PX ||
+    // Brushing the list's edge on the way scrolls it a little; the same place on screen is still the start.
+    (Math.abs(from) < START_SLACK_PX && Math.abs(scrolled) < START_SCROLL_PX)
+  )
+}
 
 export type WorktreeSidebarDragPoint = {
   clientX: number

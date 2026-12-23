@@ -11,6 +11,7 @@ import {
   isMultiCardDrag,
   shouldPreferSidebarStatusDropTarget
 } from './status-target'
+import { isBackAtDragStart } from './worktree-sidebar-drag-autoscroll'
 import type {
   ShouldShowWorkspaceBoardDropIndicator,
   WorktreeDropCommitContext
@@ -178,6 +179,14 @@ function placeWorktreePointerDrag(args: WorktreePointerDragFrameArgs): void {
     drag.latestStatusDropTarget = null
     clearInsertionLine(args)
     liftMovingCards(args, 'all')
+    return
+  }
+
+  if (isBackAtDragStart(drag.start, drag.currentY, ctx.scrollRef.current)) {
+    drag.reorderIntent = null
+    drag.latestStatusDropTarget = null
+    clearInsertionLine(args)
+    args.setWorktreeLift(null)
     return
   }
 

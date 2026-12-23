@@ -10,6 +10,7 @@ import { resolveWorkspaceKanbanCardDropCommitTarget } from '../../workspace-boar
 import { getFullDropIndexForWorktreeDragUnit } from './worktree-drag-units'
 import { resolveWorktreeSidebarStatusDropCommitTarget } from './worktree-sidebar-drop-preview'
 import { getPointerDragTarget, shouldPreferSidebarStatusDropTarget } from './status-target'
+import { isBackAtDragStart } from './worktree-sidebar-drag-autoscroll'
 import type {
   WorktreeDropCommitContext,
   WorktreeStatusDropAtIndexArgs
@@ -85,7 +86,7 @@ export function commitWorktreePointerDrop(args: PointerDropCommitArgs): void {
       ),
       groups: getWorkspaceKanbanSidebarDropGroups()
     })
-  } else {
+  } else if (!isBackAtDragStart(drag.start, event.clientY, ctx.scrollRef.current)) {
     const preferredStatusTarget = getPointerDragTarget(drag, ctx, event.clientX, event.clientY)
     if (preferredStatusTarget.lineageParentIdentity) {
       ctx.commitWorktreeLineageParentDrop(

@@ -109,17 +109,23 @@ export function useWorktreePointerDrag(args: {
     [flushWorktreePointerDrag]
   )
 
+  // Rows leaving or returning scroll the list, but nothing moved under the pointer.
+  useLayoutEffect(() => {
+    const { start, heldTarget } = worktreePointerDragRef.current ?? {}
+    for (const place of [start, heldTarget]) {
+      if (place && scrollRef.current) {
+        place.scrollTop = scrollRef.current.scrollTop
+      }
+    }
+  }, [scrollRef, worktreeLift, worktreePointerDragRef])
+
   // The gap and the drop follow the slots as they stand once the picked-up rows have left.
   useLayoutEffect(() => {
     const drag = worktreePointerDragRef.current
-    if (!worktreeLift || !drag?.active) {
-      return
+    if (worktreeLift && drag?.active) {
+      scheduleWorktreePointerDragFrame(drag)
     }
-    if (drag.heldTarget && scrollRef.current) {
-      drag.heldTarget.scrollTop = scrollRef.current.scrollTop
-    }
-    scheduleWorktreePointerDragFrame(drag)
-  }, [scheduleWorktreePointerDragFrame, scrollRef, worktreeLift, worktreePointerDragRef])
+  }, [scheduleWorktreePointerDragFrame, worktreeLift, worktreePointerDragRef])
 
   const startWorktreePointerAutoscroll = useWorktreePointerDragAutoscroll({
     session,
@@ -237,6 +243,7 @@ export function useWorktreePointerDrag(args: {
         windowOnly,
         startX: event.clientX,
         startY: event.clientY,
+        start: { y: event.clientY, scrollTop: container.scrollTop, scrolled: 0 },
         currentX: event.clientX,
         currentY: event.clientY,
         worktreeId,

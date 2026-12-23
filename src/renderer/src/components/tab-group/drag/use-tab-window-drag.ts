@@ -1,5 +1,6 @@
 import { useCallback, useRef, type RefObject } from 'react'
 import type { SidebarDragPreview } from '@/components/sidebar/worktree-list/drag/worktree-sidebar-pointer-drag-dom'
+import { reachesWindowEdge } from '@/lib/workspace/ownership/floating-drag-row'
 import { useWindowDropHighlightTracker } from '@/lib/workspace/ownership/window-drop'
 import type { PointerCoordinates } from './tab-drag-pointer-constraints'
 import { isTabDragData } from './tab-drag-data'
@@ -34,7 +35,7 @@ export function useTabWindowDrag(): {
   // Read once a drag: a resize cancels it. Null where there are no other windows to drop on.
   const viewportRef = useRef<{ width: number; height: number } | null | undefined>(undefined)
   const isTabOutsideRef = useRef(false)
-  const hasLeftRef = useRef(false)
+  const reachedEdgeRef = useRef(false)
   const setTabPreviewNode = useCallback((node: HTMLDivElement | null): void => {
     previewRef.current = node
   }, [])
@@ -42,7 +43,7 @@ export function useTabWindowDrag(): {
     liftedRef.current = undefined
     viewportRef.current = undefined
     isTabOutsideRef.current = false
-    hasLeftRef.current = false
+    reachedEdgeRef.current = false
     tracker.clear()
   }, [tracker])
   const followTab = useCallback(
@@ -59,24 +60,22 @@ export function useTabWindowDrag(): {
         event.pointerType !== 'touch' &&
         !(x >= 0 && y >= 0 && x < viewport.width && y < viewport.height)
       isTabOutsideRef.current = outside
-      // A tab that never left reorders and splits as always, at no extra cost.
-      if (!outside && !hasLeftRef.current) {
+      const lifted = (liftedRef.current ??= liftTab(previewRef.current, start))
+      // A tab well inside reorders and splits as always, at no extra cost.
+      if (
+        !outside &&
+        !reachedEdgeRef.current &&
+        !(viewport && lifted && reachesWindowEdge(event, lifted, viewport))
+      ) {
         return
       }
-      hasLeftRef.current = true
+      reachedEdgeRef.current = true
       if (!isTabDragData(data)) {
         // The tab was closed while it was dragged.
         endTabFollow()
         return
       }
-      if (!outside) {
-        tracker.update(event, null)
-        return
-      }
-      if (!liftedRef.current) {
-        liftedRef.current = liftTab(previewRef.current, start)
-      }
-      tracker.update(event, tabDropHighlightSource(data), liftedRef.current)
+      tracker.update(event, outside ? tabDropHighlightSource(data) : null, lifted)
     },
     [endTabFollow, tracker]
   )

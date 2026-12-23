@@ -245,7 +245,8 @@ describe('floating drag row', () => {
       left: 8,
       width: 240,
       height: 40,
-      scale: 1.015
+      scale: 1.015,
+      listRect: new DOMRect(0, 0, 256, 800)
     }
     const at = (clientX: number) => ({
       pointerType: 'mouse',

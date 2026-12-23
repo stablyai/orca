@@ -170,7 +170,7 @@ describe('dragging several bots with folders', () => {
     vi.restoreAllMocks()
   })
 
-  async function drag(selected: number[], grabbed: number, over: string, clientY: number) {
+  async function drag(selected: number[], grabbed: number, over: string, ...path: number[]) {
     const view = render(<FolderHarness selected={selected} />)
     document.elementFromPoint = () => view.getByTestId(over)
     const frames: FrameRequestCallback[] = []
@@ -181,9 +181,11 @@ describe('dragging several bots with folders', () => {
       row.dispatchEvent(new PointerEvent('pointerdown', { ...pointer, clientY: 150 }))
     })
     // One move is enough: it both starts the drag and shows where it lands.
-    await act(async () => {
-      window.dispatchEvent(new PointerEvent('pointermove', { ...pointer, clientY }))
-    })
+    for (const clientY of path) {
+      await act(async () => {
+        window.dispatchEvent(new PointerEvent('pointermove', { ...pointer, clientY }))
+      })
+    }
     await act(async () => frames.splice(0).forEach((frame) => frame(16)))
     const result: unknown = JSON.parse(view.getByRole('status').textContent ?? '')
     await act(async () => {
@@ -196,6 +198,29 @@ describe('dragging several bots with folders', () => {
   it('shows the landing slot from the move that starts the drag', async () => {
     // Beta and Gamma, by Beta: folder, Alpha, Beta, Delta stay. 200 is Delta's upper half.
     expect(await drag([1, 2], 1, 'local/bot-4', 200)).toMatchObject({ slot: 4 })
+  })
+
+  it('puts every row back where the drag began, though another row moved under it', async () => {
+    const nothing = { slot: null, lifted: [] }
+    expect(await drag([1, 2], 1, 'local/bot-4', 200, 150)).toMatchObject(nothing)
+    expect(await drag([1, 2], 1, 'local/bot-4', 200, 165)).not.toMatchObject(nothing)
+  })
+
+  it('holds the row where it was grabbed, though the list moved it as the drag began', async () => {
+    const view = render(<FolderHarness selected={[1, 2]} />)
+    const row = view.getByTestId('local/bot-2')
+    const pointer = { bubbles: true, buttons: 1, pointerId: 5, pointerType: 'mouse', clientX: 100 }
+    setRect(row, { left: 0, top: 120, width: 240, height: 60 })
+    await act(async () => {
+      row.dispatchEvent(new PointerEvent('pointerdown', { ...pointer, clientY: 150 }))
+    })
+    setRect(row, { left: 0, top: 0, width: 240, height: 60 })
+    await act(async () => {
+      window.dispatchEvent(new PointerEvent('pointermove', { ...pointer, clientY: 200 }))
+    })
+    const picture = document.querySelector<HTMLElement>('[data-worktree-sidebar-drag-preview]')
+    expect(picture?.style.transform).toContain('translate3d(0px, 170px, 0)')
+    view.unmount()
   })
 
   it('leaves the grabbed bot in the list when only the others move', async () => {

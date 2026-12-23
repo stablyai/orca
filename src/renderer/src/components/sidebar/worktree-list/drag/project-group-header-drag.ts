@@ -194,7 +194,7 @@ export function useProjectGroupHeaderDrag({
       const containerRect = container.getBoundingClientRect()
       keepListRect(getLiftedRow?.(), containerRect)
       const autoscroll = getWorktreeSidebarDragAutoscroll({
-        point: headerScrollPoint(session.latestPoint, containerRect.left),
+        point: headerScrollPoint(session.latestPoint),
         startY: session.startY,
         containerRect,
         scrollTop: container.scrollTop,
