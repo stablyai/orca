@@ -11,8 +11,10 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { getHostDisplayLabelOverrides } from '../../../../../shared/execution-host/host-setting-overrides'
 import {
   isOwnedSshTargetId,
@@ -44,20 +46,21 @@ import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/
 import { isConnectedRuntimeHostState } from '../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
 import { RuntimeRepairDialog } from '../../runtime-access/RuntimeRepairDialog'
 import type { SshConnectionStatus } from '../../../../../shared/remote-runtime/ssh/ssh-types'
+import { appStoreActions } from '@/store/actions'
 
 export const SshStatusSegment = React.memo(function SshStatusSegment(): React.JSX.Element | null {
   const t = useTranslate()
-  const sshConnectionStates = useAppStore((s) => s.sshConnectionStates)
-  const sshTargetLabels = useAppStore((s) => s.sshTargetLabels)
-  const repos = useAppStore((s) => s.repos)
-  const settings = useAppStore((s) => s.settings)
-  const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
+  const sshConnectionStates = useAppStoreKey('sshConnectionStates')
+  const sshTargetLabels = useAppStoreKey('sshTargetLabels')
+  const repos = useAppStoreKey('repos')
+  const settings = useAppStoreKey('settings')
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   const runtimeStatusByEnvironmentId = useRuntimeStatusByEnvironmentId()
-  const readRuntimeHostStatusSnapshots = useAppStore((s) => s.readRuntimeHostStatusSnapshots)
-  const hydrateRuntimeEnvironmentStatuses = useAppStore((s) => s.hydrateRuntimeEnvironmentStatuses)
-  const setActiveView = useAppStore((s) => s.setActiveView)
-  const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
-  const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
+  const readRuntimeHostStatusSnapshots = appStoreActions.readRuntimeHostStatusSnapshots
+  const hydrateRuntimeEnvironmentStatuses = appStoreActions.hydrateRuntimeEnvironmentStatuses
+  const setActiveView = appStoreActions.setActiveView
+  const openSettingsTarget = appStoreActions.openSettingsTarget
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const [menuOpen, setMenuOpen] = useState(false)
   const [findOpen, setFindOpen] = useState(false)
   const hasOpenedMenu = useLatchedOpen(menuOpen)
@@ -197,12 +200,11 @@ export const SshStatusSegment = React.memo(function SshStatusSegment(): React.JS
         recordFeatureInteraction('ssh')
       } catch (err) {
         toast.error(
-          err instanceof Error
-            ? err.message
-            : translate(
-                'auto.components.status.bar.SshStatusSegment.runtime_disconnect_failed',
-                'Disconnect failed'
-              )
+          readIpcErrorDetail(err) ??
+            translate(
+              'auto.components.status.bar.SshStatusSegment.runtime_disconnect_failed',
+              'Disconnect failed'
+            )
         )
       }
     },

@@ -45,11 +45,7 @@ export function SparsePresetChooser({
       defaultValue={selectedPresetId ? `preset:${selectedPresetId}` : 'full'}
       className="max-h-[min(var(--radix-popover-content-available-height),24rem)]"
     >
-      <CommandInput
-        variant="picker"
-        placeholder={t('sparsePreset.search', 'Find a preset…')}
-        aria-label={t('sparsePreset.search', 'Find a preset…')}
-      />
+      <CommandInput variant="picker" placeholder={t('sparsePreset.search', 'Find a preset…')} />
       <CommandList className="max-h-[248px] min-h-0 flex-1 scroll-py-1">
         <CommandEmpty>{t('sparsePreset.noMatches', 'No matching presets.')}</CommandEmpty>
         <CommandGroup>

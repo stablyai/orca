@@ -10,12 +10,15 @@ type RepositoryIconEmojiPickerProps = {
   onSetIcon: (repoIcon: RepoIcon | null) => void
   /** Hover-card layout: shorter, no preview strip or "Current" line. */
   compact?: boolean
+  /** Dialog layout: nine square cells per row, filling this height. */
+  roomyHeight?: number
 }
 
 export function RepositoryIconEmojiPicker({
   selectedEmoji,
   onSetIcon,
-  compact = false
+  compact = false,
+  roomyHeight
 }: RepositoryIconEmojiPickerProps): React.JSX.Element {
   const t = useTranslate()
 
@@ -44,7 +47,8 @@ export function RepositoryIconEmojiPicker({
           // Inline emoji tabs can mount with Settings; autofocus would steal the search field.
           autoFocusSearch={false}
           compact={compact}
-          height={compact ? 220 : 340}
+          roomy={roomyHeight !== undefined}
+          height={roomyHeight ?? (compact ? 220 : 340)}
           onSelect={handleEmojiSelect}
           searchPlaceholder={t(
             'auto.components.settings.RepositoryIconPicker.searchEmojiPlaceholder',

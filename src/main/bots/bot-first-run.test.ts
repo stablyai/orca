@@ -26,11 +26,40 @@ afterEach(() => {
   rmSync(directory, { recursive: true, force: true })
 })
 
-/** Whether the rules still ride the Chat's turn after one opened by `typedBy` ends. */
-async function rulesAfterTurnBy(typedBy: AgentJournalTypedBy): Promise<boolean> {
+const TEAMMATE: NonNullable<Bot['shares']>[number] = {
+  kind: 'account',
+  shareId: 'share-1',
+  accountId: 'teammate-account',
+  name: 'Synthetic teammate',
+  email: 'teammate@example.test',
+  addedAt: 1
+}
+
+/** Typed on a paired desktop signed in to `accountId`, as an accountless host stamps it. */
+function pairedDesktop(accountId: string): AgentJournalTypedBy {
+  const typedBy = typedByOf({
+    caller: { kind: 'paired-device', deviceId: 'd1' },
+    runtime: {
+      pairedDeviceAccount: () => ({ id: accountId, name: 'Sam' }),
+      getConnectorCloud: () => null
+    }
+  })
+  if (!typedBy) {
+    throw new Error('expected a typed-by stamp for a paired device')
+  }
+  return typedBy
+}
+
+/** Whether the rules still ride the Chat's turn once a reply to `opener` is final. */
+async function rulesAfterReply(
+  opener: AgentJournalMessageItem,
+  turn: { state?: 'completed' | 'interrupted'; outcome?: 'success' | 'failure' } = {},
+  shares?: Bot['shares']
+): Promise<boolean> {
   let bot: Pick<Bot, 'firstRun' | 'chatSessionId' | 'shares'> = {
     firstRun: true,
-    chatSessionId: CHAT
+    chatSessionId: CHAT,
+    ...(shares ? { shares } : {})
   }
   const context = createBotTurnContext(
     localBotHomeFilesystem,
@@ -50,42 +79,63 @@ async function rulesAfterTurnBy(typedBy: AgentJournalTypedBy): Promise<boolean> 
     { block: '', name: 'Bot', delivered: true, rebuilt: false, recorded: null },
     false
   )
-  const message: AgentJournalMessageItem = {
+  const ownerMessage: AgentJournalMessageItem = {
     kind: 'message',
     role: 'user',
-    blocks: [{ type: 'text', text: 'Watch the deploys' }],
-    typedBy
+    blocks: [{ type: 'text', text: 'Watch the deploys' }]
   }
-  expect((await context.plan(CHAT, message, undefined))?.text).toContain(BOT_FIRST_RUN_RULES)
-  context.turnEnded?.(CHAT, 'turn-1', async () => ({
+  const planned = await context.plan(CHAT, ownerMessage, undefined)
+  expect(planned?.text).toContain(BOT_FIRST_RUN_RULES)
+  planned?.given({ instructionsRecorded: true })
+  context.turnReplied?.(CHAT, 'turn-1', async () => ({
     items: [
-      { itemId: 'u1', revision: 1, sequence: 1, observedAt: 1, body: message },
+      { itemId: 'u1', revision: 1, sequence: 1, observedAt: 1, body: opener },
       {
         itemId: 't1',
         revision: 1,
         sequence: 2,
         observedAt: 2,
-        body: { kind: 'turn', turnId: 'turn-1', state: 'completed', userItemId: 'u1' }
+        body: {
+          kind: 'turn',
+          turnId: 'turn-1',
+          state: turn.state ?? 'completed',
+          ...(turn.outcome ? { outcome: turn.outcome } : {}),
+          userItemId: 'u1'
+        }
       }
     ],
     openerIds: new Map()
   }))
-  const next = await context.plan(CHAT, message, undefined)
+  const next = await context.plan(CHAT, ownerMessage, undefined)
   return next?.text?.includes(BOT_FIRST_RUN_RULES) ?? false
 }
 
-// #64658: a WSL, SSH or `orca serve` host has no account to compare its paired desktop's with, so the
-// rules rode every message of the owner's for hours.
-it('ends on a host with no account of its own', async () => {
-  const desktop = typedByOf({
-    caller: { kind: 'paired-device', deviceId: 'd1' },
-    runtime: {
-      pairedDeviceAccount: () => ({ id: 'a1', name: 'Sam' }),
-      getConnectorCloud: () => null
-    }
-  })
-  if (!desktop) {
-    throw new Error('expected a typed-by stamp for a paired device')
-  }
-  expect(await rulesAfterTurnBy(desktop)).toBe(false)
+const msg = (extra: Partial<AgentJournalMessageItem> = {}): AgentJournalMessageItem => ({
+  kind: 'message',
+  role: 'user',
+  blocks: [{ type: 'text', text: 'Watch the deploys' }],
+  ...extra
+})
+
+it('ends once an owner, automation, connector, mail, or teammate real turn completes', async () => {
+  expect(await rulesAfterReply(msg())).toBe(false)
+  expect(await rulesAfterReply(msg({ memorySource: 'automation:daily-check' }))).toBe(false)
+  expect(await rulesAfterReply(msg({ origin: 'connector', memorySource: 'Slack #ops' }))).toBe(
+    false
+  )
+  expect(
+    await rulesAfterReply(msg({ from: { kind: 'agent', senders: [], orchestration: null } }))
+  ).toBe(false)
+  expect(
+    await rulesAfterReply(msg({ typedBy: pairedDesktop(TEAMMATE.accountId) }), {}, [TEAMMATE])
+  ).toBe(false)
+  expect(await rulesAfterReply(msg({ typedBy: pairedDesktop('a1') }))).toBe(false)
+})
+
+it('keeps first run after kickoff, a restart continuation, a command turn, or a failed turn', async () => {
+  expect(await rulesAfterReply(msg({ origin: 'bot-created' }))).toBe(true)
+  expect(await rulesAfterReply(msg({ origin: 'restart-continuation' }))).toBe(true)
+  expect(await rulesAfterReply(msg({ command: { name: 'compact' } }))).toBe(true)
+  expect(await rulesAfterReply(msg(), { outcome: 'failure' })).toBe(true)
+  expect(await rulesAfterReply(msg(), { state: 'interrupted' })).toBe(true)
 })

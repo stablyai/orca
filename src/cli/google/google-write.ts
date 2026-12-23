@@ -23,6 +23,7 @@ import {
   getRequiredStringFlag
 } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
+import { followUpServerFlag } from '../hosts/remote-server-selection'
 import {
   formatCalendarSuggest,
   formatCalendarWrite,
@@ -31,7 +32,7 @@ import {
   formatGmailSend
 } from './google-write-format'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { callGoogle, googleCallParams } from './google-call'
+import { calendarTarget, callGoogle, googleCallParams } from './google-call'
 import { attachedFile } from '../slack/slack-action-files'
 
 type Flags = HandlerContext['flags']
@@ -93,12 +94,6 @@ function optional(
       return value === undefined ? [] : [[name, value]]
     })
   )
-}
-
-/** A blank --calendar must fail: the host reads a missing one as the owner's primary calendar. */
-function calendarTarget(flags: Flags): { calendar?: string } {
-  const calendar = getPresentNonBlankStringFlag(flags, 'calendar')
-  return calendar === undefined ? {} : { calendar }
 }
 
 const on = (flags: Flags, name: string) => flags.get(name) === true
@@ -174,7 +169,7 @@ export const GOOGLE_WRITE_HANDLERS: Record<string, CommandHandler> = {
       )
     }
     const result = await callGoogle<GmailDraftView>(client, 'google.gmail.draft', params)
-    printResult(result, json, formatGmailDraft)
+    printResult(result, json, (view) => formatGmailDraft(view, followUpServerFlag(flags)))
   },
   'gmail send': async ({ flags, client, json }) => {
     const result = await callGoogle<GmailSendView>(client, 'google.gmail.send', {

@@ -1,4 +1,10 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import Database from '../../../sqlite/sync-database'
+import { SessionParseCacheDatabase } from '../../parse-cache/session-parse-cache-database'
+import type { PersistedSessionParseCacheEntry } from '../../parse-cache/session-parse-cache-store'
 import { parseJcodeSessionContent } from './session-scanner-jcode-parser'
 
 const FILE = {
@@ -78,5 +84,42 @@ describe('parseJcodeSessionContent', () => {
     ])
 
     expect(session?.messageCount).toBe(1)
+  })
+
+  it('drops only jcode parse-cache rows so reminder-counted sessions reparse', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orca-jcode-reminder-repair-'))
+    try {
+      const cachePath = join(root, 'parse-cache.sqlite')
+      const session = parseMessages([{ role: 'user', content: textContent('Fix it') }])
+      const cache = new SessionParseCacheDatabase(cachePath)
+      const entry = (row: typeof session): PersistedSessionParseCacheEntry => ({
+        mtimeMs: 1,
+        sizeBytes: 1,
+        platform: 'linux',
+        session: row
+      })
+      cache.write(
+        [
+          ['/jcode.json', entry(session && { ...session, messageCount: 3, totalTokens: 660 })],
+          ['/claude.json', entry(session && { ...session, agent: 'claude' })]
+        ],
+        1
+      )
+      cache.close()
+      const raw = new Database(cachePath)
+      raw.prepare("DELETE FROM meta WHERE key = 'jcode_system_reminder_rows_version'").run()
+      raw.close()
+
+      const reopened = new SessionParseCacheDatabase(cachePath)
+      try {
+        expect(['/jcode.json', '/claude.json'].filter((path) => reopened.read(path))).toEqual([
+          '/claude.json'
+        ])
+      } finally {
+        reopened.close()
+      }
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
   })
 })

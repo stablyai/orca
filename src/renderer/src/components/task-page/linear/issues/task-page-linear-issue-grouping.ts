@@ -1,3 +1,4 @@
+import { orderLinearStatusSections } from '../../../../../../shared/linear/status-section-order'
 import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
 import type {
   LinearOrderBy,
@@ -105,5 +106,6 @@ export function groupLinearIssues(
       })
     }
   }
-  return [...sections.values()]
+  const groups = [...sections.values()]
+  return groupBy === 'status' ? orderLinearStatusSections(groups) : groups
 }

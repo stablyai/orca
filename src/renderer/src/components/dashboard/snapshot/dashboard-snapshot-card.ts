@@ -1,3 +1,4 @@
+import { agentRowStateDecaysAfter } from '../../../../../shared/agent-status/presentation/agent-row-decay-state'
 import { agentVerdictDisplayMark } from '../../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
 import { interactivePromptLabel } from '../../../../../shared/native-chat/input/native-chat-interactive-prompt'
 import { sayNativeChatApprovalTranslated } from '../../native-chat/prompts/native-chat-interactive-prompt'
@@ -128,6 +129,7 @@ export function buildDashboardSnapshotCard(args: {
     finishedAt,
     stateChangedAt: row.entry.stateStartedAt || row.startedAt,
     statusUpdatedAt: row.entry.updatedAt,
+    statusDecaysAt: agentRowStateDecaysAfter(row.entry),
     unseen,
     askSummary:
       bucket === 'attention'

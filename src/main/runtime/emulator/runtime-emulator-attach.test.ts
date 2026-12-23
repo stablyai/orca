@@ -1,10 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { EmulatorBridge } from '../../emulator/emulator-bridge'
+import { resolveDefaultAttachDevice } from '../../emulator/emulator-default-attach-device'
 import type { EmulatorSessionInfo } from '../../emulator/emulator-types'
 import type * as SimctlSimulatorDevices from '../../emulator/simctl-simulator-devices'
 import type * as ServeSimExecution from '../../emulator/serve-sim-execution'
-import type { RuntimeEmulatorCommandHost } from './runtime-emulator-commands'
+import {
+  RuntimeEmulatorCommands,
+  type RuntimeEmulatorCommandHost
+} from './runtime-emulator-commands'
 import { RuntimeEmulatorAttach } from './runtime-emulator-attach'
+import { setRuntimeDesktopSurface } from '../construction/runtime-desktop-surface'
 
 /** The simctl/serve-sim boundary: which simulators are booted, and what Orca did to them. */
 const sim = vi.hoisted(() => ({
@@ -91,6 +96,7 @@ function agentWorkspace(reusable: boolean, late = false) {
         }
       ]
     },
+    isDeviceOccupiedByOther: () => false,
     stopActiveForSwitch: async (worktreeId: string) => void stopped.push(worktreeId),
     acquireHelperForDevice: async () => {
       throw new Error('no device should start')
@@ -233,6 +239,47 @@ describe('ending an iOS simulator session', () => {
     expect(sim.poweredOff).toEqual(['SIM-A'])
   })
 
+  it('tells the window which workspaces lost their simulator to a CLI shutdown or kill', async () => {
+    const ios = iosHost([])
+    await ios.attach.attach({ worktree: 'wt1', device: 'SIM-A' })
+    await ios.attach.attach({ worktree: 'wt2', device: 'SIM-A' })
+    await ios.attach.attach({ worktree: 'wt3', device: 'SIM-B' })
+    await ios.attach.attach({ worktree: 'wt4', device: 'SIM-C' })
+    const sent: unknown[] = []
+    setRuntimeDesktopSurface({
+      showNotification: () => false,
+      hasWindow: () => true,
+      hasLiveRenderer: () => true,
+      sendToWindow: (_windowId, channel, payload) => {
+        sent.push([channel, payload])
+        return true
+      },
+      requestRenderer: () => Promise.reject(new Error('no request expected'))
+    })
+    const host: RuntimeEmulatorCommandHost = {
+      getEmulatorBridge: () => ios.bridge,
+      resolveEmulatorWorkspaceId: async (selector) => selector,
+      resolveEmulatorCleanupWorkspaceId: async (selector) => selector,
+      getAuthoritativeWindowId: () => 1,
+      getSettings: () => ({})
+    }
+    const commands = new RuntimeEmulatorCommands(host)
+
+    try {
+      await commands.emulatorShutdown({ device: 'SIM-A', worktree: 'wt3' })
+      await commands.emulatorKill({ worktree: 'wt3' })
+    } finally {
+      setRuntimeDesktopSurface(null)
+    }
+
+    expect(sent).toEqual([
+      ['emulator:session-ended', { worktreeId: 'wt1', deviceUdid: 'SIM-A', deviceStopped: true }],
+      ['emulator:session-ended', { worktreeId: 'wt2', deviceUdid: 'SIM-A', deviceStopped: true }],
+      ['emulator:session-ended', { worktreeId: 'wt3', deviceUdid: 'SIM-B', deviceStopped: false }]
+    ])
+    expect(ios.bridge.getActiveForWorktree('wt4')?.deviceUdid).toBe('SIM-C')
+  })
+
   it('leaves a simulator the user booted running when its workspace changes mid-attach', async () => {
     let resolves = 0
     const ios = iosHost(['SIM-A'], async (selector) => (++resolves === 1 ? selector : 'other'))
@@ -243,5 +290,62 @@ describe('ending an iOS simulator session', () => {
 
     expect(sim.stoppedHelpers).toEqual(['SIM-A'])
     expect(sim.poweredOff).toEqual([])
+  })
+})
+
+describe('default emulator attach device selection', () => {
+  it.each([
+    {
+      other: 'a free iPhone is booted',
+      device: { id: 'SIM-B', name: 'iPhone 16', backend: 'ios', state: 'booted' },
+      picked: 'SIM-B'
+    },
+    {
+      other: 'a free iPhone is shut down',
+      device: { id: 'SIM-B', name: 'iPhone 16', backend: 'ios', state: 'shutdown' },
+      picked: 'SIM-A'
+    },
+    {
+      other: 'a physical Android phone is connected',
+      device: {
+        id: 'R5CT1234',
+        name: 'Pixel 9',
+        backend: 'android',
+        state: 'booted',
+        detail: 'device'
+      },
+      picked: 'SIM-A'
+    }
+  ] as const)(
+    'picks $picked when another workspace uses the booted SIM-A and $other',
+    async ({ device, picked }) => {
+      const { attach, bridge } = iosHost(['SIM-A'])
+      vi.spyOn(bridge, 'listAllDevices').mockResolvedValue([
+        { id: 'SIM-A', name: 'iPhone 16 Pro', backend: 'ios', state: 'booted', isAvailable: true },
+        { ...device, isAvailable: true }
+      ])
+
+      await attach.attach({ worktree: 'wt1', device: 'SIM-A' })
+      await attach.attach({ worktree: 'wt2' })
+
+      expect(bridge.getActiveForWorktree('wt1')?.deviceUdid).toBe('SIM-A')
+      expect(bridge.getActiveForWorktree('wt2')?.deviceUdid).toBe(picked)
+    }
+  )
+
+  it('shares a busy Android emulator, since closing the pane would power off a free one', async () => {
+    const emulator = (id: string) => ({
+      id,
+      name: 'Pixel 9',
+      backend: 'android' as const,
+      state: 'booted' as const,
+      detail: 'emulator',
+      isAvailable: true
+    })
+    const picked = await resolveDefaultAttachDevice(
+      { listAllDevices: async () => [emulator('emulator-5554'), emulator('emulator-5556')] },
+      { isOccupied: (id) => id === 'emulator-5554' }
+    )
+    expect(picked).toBe('emulator-5554')
   })
 })

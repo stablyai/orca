@@ -13,8 +13,15 @@ function forkRunner(remoteUrls: Record<string, string>): {
   const urlReads: string[] = []
   const runGit: GitForkSyncRunner = async (args) => {
     const [command, ...rest] = args
-    if (command === 'remote' && rest.length === 0) {
-      return { stdout: Object.keys(remoteUrls).join('\n') }
+    if (command === 'remote' && (rest.length === 0 || rest[0] === '-v')) {
+      return {
+        stdout:
+          rest[0] === '-v'
+            ? Object.entries(remoteUrls)
+                .map(([name, url]) => `${name}\t${url} (fetch)`)
+                .join('\n')
+            : Object.keys(remoteUrls).join('\n')
+      }
     }
     if (command === 'remote' && rest[0] === 'get-url') {
       urlReads.push(rest[1] ?? '')
@@ -68,8 +75,10 @@ describe('syncForkDefaultBranch', () => {
     })
 
     expect(result).toMatchObject({ status: 'synced', branchName: 'main', behind: 3 })
-    expect(pushes).toEqual([['push', 'origin', `${UPSTREAM_OID}:refs/heads/main`]])
-    expect(urlReads).toEqual(['upstream'])
+    expect(pushes).toEqual([
+      ['push', '--end-of-options', 'origin', `${UPSTREAM_OID}:refs/heads/main`]
+    ])
+    expect(urlReads).toEqual([])
   })
 
   it('syncs a fork whose saved upstream is its own project identity when GitHub confirms the parent', async () => {
@@ -89,7 +98,9 @@ describe('syncForkDefaultBranch', () => {
     })
 
     expect(result).toMatchObject({ status: 'synced', branchName: 'main', behind: 3 })
-    expect(pushes).toEqual([['push', 'origin', `${UPSTREAM_OID}:refs/heads/main`]])
+    expect(pushes).toEqual([
+      ['push', '--end-of-options', 'origin', `${UPSTREAM_OID}:refs/heads/main`]
+    ])
     expect(lookedUp).toEqual(['fork-owner/orca'])
   })
 
@@ -192,7 +203,9 @@ describe('syncForkDefaultBranch', () => {
     })
 
     expect(result).toMatchObject({ status: 'synced', branchName: 'main', behind: 3 })
-    expect(pushes).toEqual([['push', 'origin', `${UPSTREAM_OID}:refs/heads/main`]])
+    expect(pushes).toEqual([
+      ['push', '--end-of-options', 'origin', `${UPSTREAM_OID}:refs/heads/main`]
+    ])
   })
 
   it.each([
