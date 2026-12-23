@@ -105,6 +105,21 @@ export async function requireTargetIsWorker(
   }
 }
 
+/** The OS the target reports, which must be able to check out every path a move carries; null when unknown. */
+export async function moveTargetOs(
+  runtime: OrcaRuntimeService,
+  target: OrchestrationWorkerServer | null
+): Promise<string | null> {
+  if (!target) {
+    return process.platform
+  }
+  const hosts = await listRegisteredHosts(runtime, {
+    refresh: 'stale',
+    only: target.environmentId
+  }).catch(() => [])
+  return hosts.find((h) => h.environmentId === target.environmentId)?.facts?.os ?? null
+}
+
 /** What a target must pass before any effect: a worker host, and for a move the Dispatch's project.
  *  A lost worker was never sealed here; its archive is checked when it restores. */
 export async function requireMoveTarget(

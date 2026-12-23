@@ -37,6 +37,7 @@ import { reattachAfterMove } from './worker-move-attachments'
 import { requireLostSource, requireDifferentTargetOrRecreatedPod } from './worker-move-lost-source'
 import { requireOwnMove, takeOverStuckReplacement } from './worker-move-stuck-resume'
 import {
+  moveTargetOs,
   requireMoveTarget,
   requireTargetProject,
   resolveMoveRepo
@@ -195,14 +196,11 @@ async function runMove(
         target,
         repo: params.repo
       })
-      await sealSource(
-        runtime,
-        source,
-        params.dispatch,
-        move.generation,
-        params.force === true,
-        basis
-      )
+      await sealSource(runtime, source, params.dispatch, move.generation, {
+        force: params.force === true,
+        basis,
+        targetOs: await moveTargetOs(runtime, target)
+      })
       setTaskMovePhase(db, source.taskId, move.generation, 'sealed')
       unsealed = false
     }

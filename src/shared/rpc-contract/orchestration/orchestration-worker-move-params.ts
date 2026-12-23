@@ -28,7 +28,9 @@ export const SessionArchiveSealParams = lazyZodSchema(() =>
     basis: z
       .array(z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/))
       .max(16)
-      .optional()
+      .optional(),
+    /** The target's OS (`process.platform`); paths its checkout refuses keep the worker here. */
+    targetOs: z.string().min(1).max(32).optional()
   })
 )
 

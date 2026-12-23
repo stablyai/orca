@@ -6,7 +6,8 @@ import {
   applySnapshot,
   deleteRestoreBranch,
   findRestoredWorktree,
-  prepareRestoreBranch
+  prepareRestoreBranch,
+  windowsUnusablePaths
 } from './session-archive-git'
 import {
   SESSION_ARCHIVE_BUNDLE_FILE,
@@ -18,7 +19,7 @@ import { restoreTranscript, type AgentHistoryRoots } from './session-archive-tra
 
 export type SessionArchiveRestoreRuntime = Pick<
   OrcaRuntimeService,
-  'createManagedWorktree' | 'showRepo'
+  'createManagedWorktree' | 'showRepo' | 'removeManagedWorktree'
 >
 
 export type RestoredWorktree = {
@@ -143,6 +144,9 @@ async function rebuildArchivedWorktree<Extra extends object>(
   const branch =
     earlier?.branch ??
     (await prepareRestoreBranch(repo.path, dir, manifest.repo, args.worktreeName))
+  if (!earlier) {
+    await refuseUncheckoutablePaths(repo.path, branch, manifest.repo, args.dispatchId)
+  }
   const created = earlier
     ? { worktree: { id: composeWorktreeId(repo.id, earlier.path), path: earlier.path } }
     : await createOnBranch(args, repoSelector, branch, repo.path)
@@ -155,11 +159,57 @@ async function rebuildArchivedWorktree<Extra extends object>(
     return { worktreeId: created.worktree.id, cwd, branch, manifest, ...extra }
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error)
-    // The worktree holds the archived commits; it is named so a person can finish or remove it.
+    // The archive still holds everything, so a worktree this try made goes again: a resend restores anew.
+    const left = earlier
+      ? created.worktree.id
+      : await removeMadeWorktree(args, created.worktree.id, repo.path, branch)
     throw new OrchestrationError(
       'session_archive_restore_failed',
-      `Restoring Dispatch ${args.dispatchId} stopped after its worktree ${created.worktree.id} (branch ${branch}) was made: ${reason}`
+      left
+        ? `Restoring Dispatch ${args.dispatchId} stopped after its worktree ${left} (branch ${branch}) was made: ${reason}`
+        : `Restoring Dispatch ${args.dispatchId} failed: ${reason}. Nothing of it is left on this host.`
     )
+  }
+}
+
+/** On Windows, before any worktree: a path the checkout would refuse names itself, and the branch goes. */
+async function refuseUncheckoutablePaths(
+  repoPath: string,
+  branch: string,
+  repo: SessionArchiveManifest['repo'],
+  dispatchId: string
+): Promise<void> {
+  if (process.platform !== 'win32') {
+    return
+  }
+  const unusable = await windowsUnusablePaths(repoPath, repo.snapshot ?? repo.head)
+  if (unusable.length === 0) {
+    return
+  }
+  await deleteRestoreBranch(repoPath, branch)
+  throw new OrchestrationError(
+    'worker_not_movable',
+    `Dispatch ${dispatchId} carries paths Windows cannot hold: ${unusable.slice(0, 10).join(', ')}. Rename them where it ran and move it again. No effects were applied.`,
+    { effectsApplied: false }
+  )
+}
+
+/** Null once removed; the worktree's id when it could not be. */
+async function removeMadeWorktree(
+  args: { runtime: SessionArchiveRestoreRuntime },
+  worktreeId: string,
+  repoPath: string,
+  branch: string
+): Promise<string | null> {
+  try {
+    await args.runtime.removeManagedWorktree(`id:${worktreeId}`, {
+      force: true,
+      waitForBackgroundRemoval: true
+    })
+    await deleteRestoreBranch(repoPath, branch)
+    return null
+  } catch {
+    return worktreeId
   }
 }
 

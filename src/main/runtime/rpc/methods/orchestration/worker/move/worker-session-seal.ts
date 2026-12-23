@@ -35,13 +35,11 @@ export const ORCHESTRATION_SESSION_SEAL_METHODS = [
     share: 'not-shared',
     params: SessionArchiveSealParams,
     handler: (params, { runtime }) =>
-      sealWorkerForMove(
-        runtime,
-        params.dispatch,
-        params.generation,
-        params.force === true,
-        params.basis ?? null
-      )
+      sealWorkerForMove(runtime, params.dispatch, params.generation, {
+        force: params.force === true,
+        basis: params.basis ?? null,
+        targetOs: params.targetOs ?? null
+      })
   }),
   defineOrchestrationMethod({
     name: 'orchestration.sessionArchiveSupersede',
@@ -59,13 +57,19 @@ export const ORCHESTRATION_SESSION_SEAL_METHODS = [
  * helper, archive the turn it ended on, and fence the Dispatch so this host never archives or
  * resumes it again. Stopping first makes the last archive whole: no new turn can start under it.
  */
+export type SealOptions = {
+  force: boolean
+  /** Commits the target confirmed it holds, left out of the bundle; null: none confirmed. */
+  basis: readonly string[] | null
+  /** The target's OS, whose checkout must take every carried path; null when unknown. */
+  targetOs: string | null
+}
+
 export async function sealWorkerForMove(
   runtime: OrcaRuntimeService,
   dispatchId: string,
   generation: number,
-  force: boolean,
-  /** Commits the target confirmed it holds, left out of the bundle; null: none confirmed. */
-  basis: readonly string[] | null
+  { force, basis, targetOs }: SealOptions
 ): Promise<SessionSealReceipt> {
   const db = runtime.getOrchestrationDb()
   const dispatch = db.getDispatchContextById(dispatchId)
@@ -94,7 +98,7 @@ export async function sealWorkerForMove(
     )
   }
   // Read before anything stops: a worker whose turn cannot be archived keeps running here.
-  const uncarriable = await whyTurnCannotMove(runtime, db, dispatchId, basis)
+  const uncarriable = await whyTurnCannotMove(runtime, db, dispatchId, basis, targetOs)
   if (uncarriable) {
     throw new OrchestrationError(
       'worker_not_movable',

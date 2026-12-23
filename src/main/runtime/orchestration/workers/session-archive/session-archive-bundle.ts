@@ -5,12 +5,20 @@ import { join } from 'node:path'
 import { gitExecFileAsync } from '../../../../git/command-runner/git-exec-file'
 import { offlineGitEnv } from '../../../../git/command-runner/git-environment/git-process-env'
 import { SESSION_ARCHIVE_BUNDLE_FILE } from './session-archive-manifest'
-import { captureWorktree, deleteRefs, git, gitOrNull, type PackedRepo } from './session-archive-git'
+import {
+  captureWorktree,
+  deleteRefs,
+  git,
+  gitOrNull,
+  windowsUnusablePaths,
+  type PackedRepo
+} from './session-archive-git'
 
 export const MAX_BUNDLE_BYTES = 500 * 1024 * 1024
 // Object sizes on disk only estimate a bundle's; this close to the cap the real bundle decides.
 const SIZE_ESTIMATE_MARGIN = 0.8
 const LS_REMOTE_TIMEOUT_MS = 15_000
+const MAX_NAMED_PATHS = 10
 const BUNDLE_TOO_LARGE = 'The worktree bundle is larger than the session archive allows.'
 
 /**
@@ -120,28 +128,41 @@ export async function bundleCapture(
   }
 }
 
-/** Sizes the worktree's archive before anything stops: why it cannot be packed, or null. */
-export async function whyWorktreeCannotBundle(
+/**
+ * Sizes the worktree's archive before anything stops, and checks that `targetOs` can check out
+ * every path it carries: why the worker cannot move, or null.
+ */
+export async function whyWorktreeCannotMove(
   cwd: string,
   baseRef: string | null,
-  basis: BundleBasis
+  basis: BundleBasis,
+  targetOs: string | null
 ): Promise<string | null> {
   const staging = await mkdtemp(join(tmpdir(), 'orca-archive-check-'))
   try {
     const repo = await captureWorktree(cwd, staging, baseRef)
+    if (targetOs === 'win32') {
+      const unusable = await windowsUnusablePaths(cwd, repo.snapshot ?? repo.head)
+      if (unusable.length > 0) {
+        const named = unusable.slice(0, MAX_NAMED_PATHS).map((path) => JSON.stringify(path))
+        const more =
+          unusable.length > named.length ? ` and ${unusable.length - named.length} more` : ''
+        return `its worktree has paths Windows cannot hold, where it would move: ${named.join(', ')}${more}. Rename them and move again`
+      }
+    }
     const revs = [...capturedCommits(repo), ...(await excludedRevs(cwd, repo, basis))]
     // Git before 2.31 has no --disk-usage; the real bundle sizes it then.
     const usage = await gitOrNull(cwd, ['rev-list', '--objects', '--disk-usage', ...revs])
     const bytes = usage === null ? Number.NaN : Number(usage)
     if (bytes > MAX_BUNDLE_BYTES) {
-      return BUNDLE_TOO_LARGE
+      return `its worktree could not be archived (${BUNDLE_TOO_LARGE})`
     }
     if (!(bytes <= MAX_BUNDLE_BYTES * SIZE_ESTIMATE_MARGIN)) {
       await bundleCapture(cwd, staging, repo, basis)
     }
     return null
   } catch (error) {
-    return error instanceof Error ? error.message : String(error)
+    return `its worktree could not be archived (${error instanceof Error ? error.message : String(error)})`
   } finally {
     await rm(staging, { recursive: true, force: true })
   }

@@ -2,7 +2,7 @@ import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import { getRemoteRunLink } from '../../../../../orchestration/db/remote-owned/remote-run-links'
 import { callRemoteOwnedServer } from '../../../../../orchestration/federation/remote-owned/remote-owned-calls'
-import { sealWorkerForMove } from './worker-session-seal'
+import { sealWorkerForMove, type SealOptions } from './worker-session-seal'
 import type { MoveSource } from './worker-move-plan'
 
 const SEAL_TIMEOUT_MS = 180_000
@@ -12,11 +12,10 @@ export async function sealSource(
   source: MoveSource,
   dispatchId: string,
   generation: number,
-  force: boolean,
-  basis: readonly string[] | null
+  seal: SealOptions
 ): Promise<void> {
   if (source.conversationId === null) {
-    await sealWorkerForMove(runtime, dispatchId, generation, force, basis)
+    await sealWorkerForMove(runtime, dispatchId, generation, seal)
     return
   }
   const link = getRemoteRunLink(runtime.getOrchestrationDb(), source.conversationId)
@@ -29,7 +28,13 @@ export async function sealSource(
   }
   await callRemoteOwnedServer(runtime, link, {
     method: 'orchestration.sessionArchiveSeal',
-    params: { dispatch: dispatchId, generation, force, ...(basis ? { basis } : {}) },
+    params: {
+      dispatch: dispatchId,
+      generation,
+      force: seal.force,
+      ...(seal.basis ? { basis: seal.basis } : {}),
+      ...(seal.targetOs ? { targetOs: seal.targetOs } : {})
+    },
     timeoutMs: SEAL_TIMEOUT_MS,
     whileLink: ['open']
   })

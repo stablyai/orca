@@ -141,6 +141,32 @@ async function stagedTree(cwd: string, env: NodeJS.ProcessEnv): Promise<string |
   }
 }
 
+// Git for Windows refuses these in a checkout (core.protectNTFS): reserved device names, their
+// characters, and a trailing dot or space.
+const WINDOWS_RESERVED_NAME =
+  /^(?:con|prn|aux|nul|conin\$|conout\$|com[1-9\u00B9\u00B2\u00B3]|lpt[1-9\u00B9\u00B2\u00B3]) *(?:[.:]|$)/i
+// oxlint-disable-next-line no-control-regex -- control characters are what Windows refuses.
+const WINDOWS_REFUSED_CHARACTER = /[\u0000-\u001f<>:"\\|?*]|[. ]$/
+
+function isWindowsUnusablePath(path: string): boolean {
+  return path
+    .split('/')
+    .some(
+      (segment) => WINDOWS_REFUSED_CHARACTER.test(segment) || WINDOWS_RESERVED_NAME.test(segment)
+    )
+}
+
+/** Paths of `commit` a Windows checkout would refuse. */
+export async function windowsUnusablePaths(cwd: string, commit: string): Promise<string[]> {
+  const { stdout } = await gitExecFileAsync(
+    ['ls-tree', '-r', '-z', '--name-only', '--full-tree', commit],
+    { cwd }
+  )
+  return String(stdout)
+    .split('\0')
+    .filter((path) => path !== '' && isWindowsUnusablePath(path))
+}
+
 async function listUntracked(cwd: string, pathspecs: string[] = []): Promise<string[]> {
   const listed = await gitOrNull(cwd, [
     'ls-files',

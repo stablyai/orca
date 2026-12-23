@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdtempSync,
   readFileSync,
+  renameSync,
   rmSync,
   writeFileSync
 } from 'node:fs'
@@ -16,7 +17,7 @@ import {
   prepareRestoreBranch,
   type PackedRepo
 } from './session-archive-git'
-import { bundleCapture } from './session-archive-bundle'
+import { bundleCapture, whyWorktreeCannotMove } from './session-archive-bundle'
 import { heldCommits, shareBases } from '../../transfer/worker-transfer-git'
 import { SESSION_ARCHIVE_MANIFEST_FILE } from './session-archive-manifest'
 import { beginTurn, checksumTurnFiles, commitTurn, readLatestTurn } from './session-archive-store'
@@ -118,6 +119,20 @@ describe('session archive', () => {
     expect(await prepareRestoreBranch(target, latest!.dir, movedAgain, 'x')).toBe(
       'feature-resumed-2'
     )
+  })
+
+  it('refuses a Windows target before anything stops when a carried path cannot exist there', async () => {
+    const source = scratch()
+    git(source, 'init', '-q', '-b', 'main')
+    git(source, 'commit', '-q', '--allow-empty', '-m', 'base')
+    writeFileSync(join(source, 'run 12:00.log'), 'log\n')
+    writeFileSync(join(source, 'notes.txt'), 'fine\n')
+
+    expect(await whyWorktreeCannotMove(source, null, null, 'linux')).toBeNull()
+    expect(await whyWorktreeCannotMove(source, null, null, 'win32')).toContain('"run 12:00.log"')
+    renameSync(join(source, 'run 12:00.log'), join(source, 'run 12-00.log'))
+    // A later try captures anew: the renamed file passes.
+    expect(await whyWorktreeCannotMove(source, null, null, 'win32')).toBeNull()
   })
 
   it('leaves out of a move bundle only what the target confirmed it holds or fetched', async () => {
