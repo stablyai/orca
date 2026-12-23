@@ -14,8 +14,8 @@ import {
   resolveExecutableCommandAsync
 } from '../../../shared/shell/command-resolution/node-cli-command-async-resolution'
 import { isCodexAppFallback } from '../../../shared/shell/command-resolution/codex-app-launcher'
+import { allowedAgentCommandPlan } from '../../../shared/agent-launch/startup/allowed-agent-command-plan'
 import {
-  allowedAgentCommandPlan,
   hasExplicitTuiLaunchCommand,
   structuredAgentCommandPlan
 } from '../../../shared/agent-launch/startup/tui-agent-launch-command-override'
