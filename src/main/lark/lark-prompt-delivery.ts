@@ -19,7 +19,6 @@ import {
 } from './lark-bridge-delivery'
 import { larkMentionText } from './lark-mentions'
 import { larkReplyAccount } from './lark-message-text'
-import { noteLarkRequest } from './lark-own-answers'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkPendingPrompt, LarkRouter } from './lark-router'
 import type { LarkStateStore } from './lark-state-store'
@@ -219,6 +218,8 @@ export async function answerLarkPrompt(input: {
   actorOpenId: string
   role?: 'owner' | 'member'
   bindingId?: string
+  /** The chat took the answer as a message, under this id. */
+  took: (deliveryId: string) => void
 }): Promise<boolean> {
   const { seam, prompt, optionId, actorOpenId, role, bindingId, router } = input
   const cardKey = `${prompt.appId}:${prompt.openMessageId}`
@@ -265,7 +266,7 @@ export async function answerLarkPrompt(input: {
       return false
     }
     if (prompt.answeredByMessage) {
-      noteLarkRequest(prompt.externalId, deliveryId)
+      input.took(deliveryId)
     }
     void patchResolvedLarkPromptCard(
       input.client,
