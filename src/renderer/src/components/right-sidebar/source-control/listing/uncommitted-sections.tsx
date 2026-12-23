@@ -27,6 +27,7 @@ import type {
   RenderableSubmoduleListItem
 } from './submodule-expansion'
 import type { SourceControlRowOpenEvent } from './split-open'
+import type { SourceControlProjectedSection } from './use-file-projection'
 
 const SECTION_LABELS: Record<SourceControlDisplaySectionArea, { key: string; fallback: string }> = {
   staged: {
@@ -44,7 +45,7 @@ const CONFLICTS_SECTION_LABEL = {
 }
 
 export function SourceControlUncommittedSections(props: {
-  displaySections: SourceControlDisplaySection[]
+  displaySections: SourceControlProjectedSection[]
   unfilteredDisplaySectionsById: ReadonlyMap<
     SourceControlDisplaySectionId,
     SourceControlDisplaySection
@@ -113,7 +114,8 @@ export function SourceControlUncommittedSections(props: {
           <div key={id}>
             <SectionHeader
               label={t(sectionLabel.key, sectionLabel.fallback)}
-              count={items.length}
+              // Hidden files still count, so a collapsed section never hides what Git will act on.
+              count={items.length + section.hiddenTestCount}
               // The Conflicts section's own count already says it; repeating it reads as a duplicate.
               conflictCount={
                 id === 'conflicts'
@@ -190,7 +192,8 @@ export function SourceControlUncommittedSections(props: {
                   listRows={props.visibleListRowsBySection[id] ?? []}
                   sourceControlViewMode={props.sourceControlViewMode}
                   fileListScrollElement={props.fileListScrollElement}
-                  normalizedFilter={props.normalizedFilter}
+                  // Directory actions act on visible rows only, so hide them while rows are hidden.
+                  hideBulkActions={Boolean(props.normalizedFilter) || section.hiddenTestCount > 0}
                   isExecutingBulk={props.isExecutingBulk}
                   collapsedTreeDirs={props.collapsedTreeDirs}
                   toggleTreeDir={props.toggleTreeDir}

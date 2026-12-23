@@ -16,6 +16,7 @@ import {
 } from './header-overflow-menu'
 import { isEmbeddedSourceControlCard, useSourceControlScope } from './worktree-scope'
 import { SourceControlViewModeToggle } from './view-mode-toggle'
+import { SourceControlHideTestFilesToggle } from './hide-test-files-toggle'
 import { SourceControlOperationRow } from './panel-operation-row'
 import { ProjectSecretsMissingBanner } from './ProjectSecretsMissingBanner'
 
@@ -93,7 +94,8 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
     diffCommentCount,
     onExpandNotes: () => setDiffCommentsExpanded(true),
     onOpenGitGraph: isGitHistoryVisible ? () => openGraph() : undefined,
-    gitGraphDisabled: graphSupport.support !== true
+    gitGraphDisabled: graphSupport.support !== true,
+    hasTestFiles: model.hasTestFiles
   }
   const filter = {
     filterQuery,
@@ -111,6 +113,7 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
       overflowMenu={
         embedded ? null : (
           <>
+            <SourceControlHideTestFilesToggle panelActions={panelActions} className="size-5" />
             <SourceControlViewModeToggle panelActions={panelActions} className="size-5" />
             <SourceControlHeaderOverflowMenu
               panelActions={panelActions}

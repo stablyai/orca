@@ -10,6 +10,7 @@ import { useSourceControlGitHistory } from '../sync/use-git-history'
 import type { SourceControlStatusRefresh } from '../sync/use-status-refresh'
 import { useSourceControlFileProjection } from './use-file-projection'
 import { useSourceControlRowOpening } from './use-row-opening'
+import { useHideTestFilesState } from './use-hide-test-files'
 import type { SourceControlWorktreeContext } from './use-worktree-context'
 import {
   changeScopeKey,
@@ -88,6 +89,7 @@ export function useSourceControlFileListing({
       activeRepoTarget,
       entries
     })
+  const { hide, activeOpenFileSignature } = useHideTestFilesState(activeWorktreeId, branchSummary)
   const {
     grouped,
     fileFilterState,
@@ -96,6 +98,8 @@ export function useSourceControlFileListing({
     displaySections,
     unfilteredDisplaySectionsById,
     filteredBranchEntries,
+    hiddenBranchTestCount,
+    hasTestFiles,
     visibleTreeRowsBySection,
     visibleListRowsBySection,
     visibleBranchTreeRows,
@@ -111,6 +115,7 @@ export function useSourceControlFileListing({
         ? commitScopeFiles.entries
         : null,
     filterQuery,
+    ...hide,
     sourceControlGroupOrder,
     activeWorktreeId,
     worktreePath,
@@ -183,7 +188,8 @@ export function useSourceControlFileListing({
       worktreePath,
       flatEntriesByKey,
       visibleBranchPaths,
-      branchSummary
+      branchSummary,
+      activeOpenFileSignature
     })
 
   const shouldOpenAsSplit = useSplitModifier(isMac)
@@ -265,6 +271,8 @@ export function useSourceControlFileListing({
     expandedSubmoduleKeys,
     fileFilterState,
     filteredBranchEntries,
+    hiddenBranchTestCount,
+    hasTestFiles,
     flatEntriesByKey,
     gitHistoryContextKey,
     gitHistoryState,

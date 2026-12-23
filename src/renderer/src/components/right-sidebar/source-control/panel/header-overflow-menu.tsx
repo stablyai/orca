@@ -28,6 +28,8 @@ export type SourceControlPanelActions = {
   /** Absent where the context has no Git history (folders). */
   onOpenGitGraph?: () => void
   gitGraphDisabled: boolean
+  /** Shows the Hide test files toggle. */
+  hasTestFiles?: boolean
 }
 
 export function SourceControlHeaderOverflowMenu({

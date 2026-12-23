@@ -41,6 +41,7 @@ import {
 } from './review-controls/combined-diff-skipped-conflicts'
 import { useCombinedDiffSectionActions } from './review-controls/use-combined-diff-section-actions'
 import { useCombinedDiffViewPreferences } from './review-controls/use-combined-diff-view-preferences'
+import { toggled, useCollapseTestSections } from './review-controls/use-collapse-test-sections'
 import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
 import { appStoreActions } from '@/store/actions'
 
@@ -198,15 +199,14 @@ export default function CombinedDiffViewer({
         // The offset points into the body being removed; restore would land on later sections.
         anchor.offset = 0
       }
-      setSections((prev) =>
-        prev.map((s, i) => (i === index ? { ...s, collapsed: !s.collapsed } : s))
-      )
+      setSections((prev) => prev.map((s, i) => (i === index ? toggled(s) : s)))
       if (shouldLoadAfterExpand) {
         registry.loadSchedulerRef.current.request(index)
       }
     },
     [registry.loadSchedulerRef, registry.sectionsRef, restore.scrollAnchorRef]
   )
+  const setTreeHidesTests = useCollapseTestSections({ sections, setSections, toggleSection })
 
   const treeNavigation = useCombinedDiffTreeNavigation({
     ensureSectionLoaded,
@@ -380,6 +380,7 @@ export default function CombinedDiffViewer({
           collapsed={preferences.fileTreeCollapsed}
           onCollapsedChange={preferences.setFileTreeCollapsed}
           onNavigate={treeNavigation.handleTreeNavigate}
+          onHideTestFilesChange={setTreeHidesTests}
         />
         <CombinedDiffSectionList
           activeGroupId={activeGroupId}

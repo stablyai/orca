@@ -2,7 +2,9 @@ import { useMemo } from 'react'
 import type { GitBranchChangeEntry } from '../../../../../../shared/git/diff/git-diff-compare-types'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 import type { SourceControlViewMode } from '../../../../../../shared/ui-chrome/ui-chrome-types'
+import { hasHideableTests } from './use-hide-test-files'
 import { compareFileNames } from '../../../../../../shared/file-listing/file-name-sort'
+import { withoutHiddenTests } from '../../../../../../shared/git/status/hideable-test-path'
 import {
   filterSourceControlPathEntries,
   getSourceControlFileFilterState,
@@ -39,17 +41,24 @@ import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { useTranslate } from '@/i18n/use-translate'
 import type { SourceControlChangeScope } from '../panel/change-scope'
 
+export type SourceControlProjectedSection = SourceControlDisplaySection & {
+  /** Rows matching the name filter that "Hide test files" keeps out of the list. */
+  hiddenTestCount: number
+}
+
 export type SourceControlFileProjection = {
   grouped: SourceControlEntryGroups
   fileFilterState: SourceControlFileFilterState
   normalizedFilter: string
   isGitHistoryVisible: boolean
-  displaySections: SourceControlDisplaySection[]
+  displaySections: SourceControlProjectedSection[]
   unfilteredDisplaySectionsById: ReadonlyMap<
     SourceControlDisplaySectionId,
     SourceControlDisplaySection
   >
   filteredBranchEntries: GitBranchChangeEntry[]
+  hiddenBranchTestCount: number
+  hasTestFiles: boolean
   visibleTreeRowsBySection: Partial<
     Record<SourceControlDisplaySectionId, RenderableSourceControlNode[]>
   >
@@ -73,7 +82,7 @@ const EMPTY_LIST_ROWS_BY_SECTION: Readonly<
 const EMPTY_BRANCH_TREE_NODES: readonly SourceControlTreeNode<GitBranchChangeEntry, 'branch'>[] =
   Object.freeze([])
 const EMPTY_BRANCH_ENTRIES: GitBranchChangeEntry[] = []
-const EMPTY_DISPLAY_SECTIONS: SourceControlDisplaySection[] = []
+const EMPTY_DISPLAY_SECTIONS: SourceControlProjectedSection[] = []
 
 export function useSourceControlFileProjection({
   entries,
@@ -81,6 +90,8 @@ export function useSourceControlFileProjection({
   changeScopeKind = 'all',
   commitScopeEntries = null,
   filterQuery,
+  hideTestFiles = false,
+  keepVisiblePath = null,
   sourceControlGroupOrder,
   activeWorktreeId,
   worktreePath,
@@ -97,6 +108,9 @@ export function useSourceControlFileProjection({
   changeScopeKind?: SourceControlChangeScope['kind']
   commitScopeEntries?: GitBranchChangeEntry[] | null
   filterQuery: string
+  hideTestFiles?: boolean
+  /** The file open in the editor stays listed even when it would be hidden. */
+  keepVisiblePath?: string | null
   sourceControlGroupOrder: readonly SourceControlDisplaySectionArea[]
   activeWorktreeId: string | null
   worktreePath: string | null
@@ -129,12 +143,17 @@ export function useSourceControlFileProjection({
       changeScopeKind === 'commit'
         ? EMPTY_DISPLAY_SECTIONS
         : unfilteredDisplaySections
-            .map((section) => ({
-              ...section,
-              items: filterSourceControlPathEntries(section.items, fileFilterState)
-            }))
-            .filter((section) => section.items.length > 0),
-    [changeScopeKind, fileFilterState, unfilteredDisplaySections]
+            .map((section) => {
+              const matched = filterSourceControlPathEntries(section.items, fileFilterState)
+              // Never hide conflicts: they block the commit.
+              const items =
+                section.id === 'conflicts'
+                  ? matched
+                  : withoutHiddenTests(matched, hideTestFiles, keepVisiblePath)
+              return { ...section, items, hiddenTestCount: matched.length - items.length }
+            })
+            .filter((section) => section.items.length > 0 || section.hiddenTestCount > 0),
+    [changeScopeKind, fileFilterState, hideTestFiles, keepVisiblePath, unfilteredDisplaySections]
   )
   const unfilteredDisplaySectionsById = useMemo(
     () => new Map(unfilteredDisplaySections.map((section) => [section.id, section])),
@@ -146,9 +165,18 @@ export function useSourceControlFileProjection({
     () => [...scopedBranchEntries].sort((a, b) => compareFileNames(a.path, b.path)),
     [scopedBranchEntries]
   )
-  const filteredBranchEntries = useMemo(
+  const nameFilteredBranchEntries = useMemo(
     () => filterSourceControlPathEntries(sortedBranchEntries, fileFilterState),
     [fileFilterState, sortedBranchEntries]
+  )
+  const filteredBranchEntries = useMemo(
+    () => withoutHiddenTests(nameFilteredBranchEntries, hideTestFiles, keepVisiblePath),
+    [hideTestFiles, keepVisiblePath, nameFilteredBranchEntries]
+  )
+
+  const hasTestFiles = useMemo(
+    () => hasHideableTests(changeScopeKind, entries, scopedBranchEntries),
+    [changeScopeKind, entries, scopedBranchEntries]
   )
 
   const treeRootsBySection = useMemo(() => {
@@ -285,6 +313,8 @@ export function useSourceControlFileProjection({
     displaySections,
     unfilteredDisplaySectionsById,
     filteredBranchEntries,
+    hiddenBranchTestCount: nameFilteredBranchEntries.length - filteredBranchEntries.length,
+    hasTestFiles,
     visibleTreeRowsBySection,
     visibleListRowsBySection,
     visibleBranchTreeRows,
