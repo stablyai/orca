@@ -46,10 +46,7 @@ import {
 } from './accounts/agent-session-account-home'
 
 import type { AgentSessionRunPlacement } from './agent-session-run-placement'
-import {
-  hasValidEarlierProviderHandleChains,
-  type AgentSessionEarlierProviderHandleChain
-} from './provider-switch/agent-session-earlier-provider-handle-chain'
+import type { AgentSessionEarlierProviderHandleChain } from './provider-switch/agent-session-earlier-provider-handle-chain'
 import {
   hasValidOptionalProviderSwitchFields,
   isAgentSessionOptions,
@@ -330,8 +327,6 @@ export function isPersistedAgentSessionObservationRecord(
     hasValidOptionalConversationNamingFields(record) &&
     (record.launchArgs === undefined || isAgentSessionLaunchArgs(record.launchArgs)) &&
     hasValidOptionalProviderSwitchFields(record) &&
-    (record.earlierProviderHandleChains === undefined ||
-      hasValidEarlierProviderHandleChains(record.earlierProviderHandleChains)) &&
     !Object.hasOwn(record, 'launchEnv') &&
     isPersistedAgentSessionObservationLease(record.lease) &&
     record.lease.sessionId === record.sessionId &&

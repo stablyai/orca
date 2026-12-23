@@ -388,3 +388,26 @@ it('round-trips botContextKeys, preserves old rows without it, and drops malform
     expect(bad.normalized).toBe(true)
   }
 })
+
+it('retains the chat and valid earlier conversations when a stored entry is malformed', () => {
+  const record = agentSessionRecordFixture()
+  const valid = {
+    provider: record.provider,
+    accountHome: record.accountHome,
+    handleChain: encodePersistedAgentSessionProviderHandleChain(record.providerHandleChain)
+  }
+  const stored = {
+    ...encodeAgentSessionRecord(record),
+    earlierProviderHandleChains: [null, valid, { ...valid, handleChain: [] }]
+  }
+  expect(isPersistedAgentSessionRecord(stored)).toBe(true)
+  const decoded = decodePersistedAgentSessionRecord(stored)
+  expect(decoded.record.sessionId).toBe(record.sessionId)
+  expect(decoded.record.earlierProviderHandleChains).toHaveLength(1)
+  expect(decoded.record.earlierProviderHandleChains?.[0]?.provider).toBe(record.provider)
+  expect(decoded.normalized).toBe(true)
+  expect(decodePersistedAgentSessionRecord(encodeAgentSessionRecord(decoded.record))).toEqual({
+    record: decoded.record,
+    normalized: false
+  })
+})

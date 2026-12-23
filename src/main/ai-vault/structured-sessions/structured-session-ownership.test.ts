@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import {
+  agentSessionScopeKey,
   isPersistedAgentSessionRecord,
   type AgentSessionRecord
 } from '../../../shared/agent-session/lifecycle/agent-session-record'
@@ -155,6 +156,90 @@ it('allows targetless claude --continue in unrelated workspaces while blocking m
   }
 })
 
+it('opens the bare claude --resume picker once no chat may still be writing', async () => {
+  const ensure = async () => undefined
+  const scope = { cwd: tmpdir(), wslDistro: null }
+  const live = agentSessionLeaseFixture()
+  const releasedUnproven = {
+    ...live,
+    claimStatus: 'released' as const,
+    ownerProcess: null,
+    reservedSpawnToken: null
+  }
+  const exited = {
+    ...releasedUnproven,
+    deathEvidence: {
+      kind: 'exit-observed' as const,
+      detail: 'exited',
+      observedAt: 1,
+      ownerFence: 7
+    }
+  }
+  const pickers = [
+    'claude --resume',
+    'claude -r',
+    'claude --dangerously-skip-permissions -r',
+    'claude --resume --append-system-prompt --continue'
+  ]
+  const choosesConversation = [
+    `claude --resume ${PROVIDER_SESSION}`,
+    `claude --resume=${PROVIDER_SESSION}`,
+    "claude --resume ''",
+    'claude --resume=',
+    `claude --resume --resume ${PROVIDER_SESSION}`,
+    `claude --resume --resume=${PROVIDER_SESSION}`,
+    `claude --resume --session-id ${PROVIDER_SESSION}`,
+    `claude --resume --session-id=${PROVIDER_SESSION}`,
+    'claude --continue --resume',
+    'claude --resume -pc',
+    'claude --bg --resume',
+    'claude -r --background',
+    'claude --resume --worktree',
+    'claude --resume -wother',
+    'claude --resume --from-pr',
+    'claude --resume --teleport',
+    'claude --resume --tmux=classic'
+  ]
+
+  // The chat's workspace is unrelated to the terminal's: Claude's picker can list every project.
+  installOwnership({ provider: 'claude', ownerObservation: live })
+  for (const command of [...pickers, ...choosesConversation]) {
+    await expect(
+      assertLegacyAiVaultResumeCommandAllowed(command, ensure, scope),
+      command
+    ).rejects.toThrow('agent_session_conflict')
+  }
+  await assertLegacyAiVaultResumeCommandAllowed('claude --resume --fork-session', ensure, scope)
+
+  installOwnership({ provider: 'claude', ownerObservation: releasedUnproven })
+  await expect(
+    assertLegacyAiVaultResumeCommandAllowed('claude --resume', ensure, scope)
+  ).rejects.toThrow('agent_session_ownership_unknown')
+
+  installOwnership({ provider: 'claude', ownerObservation: exited })
+  for (const command of pickers) {
+    await expect(
+      assertLegacyAiVaultResumeCommandAllowed(command, ensure, scope),
+      command
+    ).resolves.toBeUndefined()
+  }
+  for (const command of choosesConversation) {
+    await expect(
+      assertLegacyAiVaultResumeCommandAllowed(command, ensure, scope),
+      command
+    ).rejects.toThrow('agent_session_ownership_unknown')
+  }
+
+  installOwnership({
+    provider: 'codebuddy',
+    ownerObservation: exited,
+    handle: { transport: 'acp', agent: 'codebuddy', nativeId: PROVIDER_SESSION }
+  })
+  await expect(
+    assertLegacyAiVaultResumeCommandAllowed('codebuddy --resume', ensure, scope)
+  ).rejects.toThrow('agent_session_ownership_unknown')
+})
+
 it.skipIf(process.platform === 'win32')(
   'blocks targetless claude --continue through symlink aliases including POSIX backslashes',
   async () => {
@@ -250,6 +335,9 @@ it('fails closed when cwd-changing launchers, flags, unknown scope, or non-Claud
     ).rejects.toThrow('agent_session_conflict')
     await expect(
       assertLegacyAiVaultResumeCommandAllowed('claude --continue -wother', ensure, scopeB)
+    ).rejects.toThrow('agent_session_conflict')
+    await expect(
+      assertLegacyAiVaultResumeCommandAllowed('claude --continue --tmux=classic', ensure, scopeB)
     ).rejects.toThrow('agent_session_conflict')
     await expect(
       assertLegacyAiVaultResumeCommandAllowed(
@@ -386,7 +474,11 @@ it('folds transcripts from before in-chat agent switches into one owning chat', 
     provider: 'claude',
     accountHome: claudeHome,
     providerHandleChain: [
-      link('claude-1', lease.runtimeFence, claudeProviderHandle(oldClaude, null))
+      link('claude-1', lease.runtimeFence, claudeProviderHandle(oldClaude, null)),
+      {
+        ...link('claude-resume', lease.runtimeFence, claudeProviderHandle(oldClaude, 'leaf-1')),
+        origin: 'resumed'
+      }
     ]
   }
   record = commitAgentSessionProviderSwitch(record, {
@@ -434,6 +526,9 @@ it('folds transcripts from before in-chat agent switches into one owning chat', 
     ]
   }
   expect(record.earlierProviderHandleChains).toHaveLength(2)
+  expect(record.earlierProviderHandleChains?.map((entry) => entry.handleChain.length)).toEqual([
+    1, 1
+  ])
 
   const stored = encodeAgentSessionRecord(record)
   expect(isPersistedAgentSessionRecord(stored)).toBe(true)
@@ -443,6 +538,21 @@ it('folds transcripts from before in-chat agent switches into one owning chat', 
     )
   }
 
+  record = {
+    ...record,
+    acquiredAccount: {
+      version: 1,
+      hostId: 'local',
+      sessionId: record.sessionId,
+      scope: agentSessionScopeKey(record.location),
+      context: null,
+      fence: record.lease.runtimeFence,
+      observedThroughFence: record.lease.runtimeFence,
+      generation: 'fixture',
+      spawnToken: 'fixture',
+      recipe: { route: 'system', home: '/fixture/claude-acquired', configDir: null }
+    }
+  }
   installChats([record])
   const row = (agent: 'claude' | 'codex', sessionId: string) =>
     historySession({
@@ -470,6 +580,15 @@ it('folds transcripts from before in-chat agent switches into one owning chat', 
     })
   )
   expect(result.hiddenRowCount).toBe(2)
+  const historicCodex = projectStructuredAiVaultSessions(
+    { ...listResult(), sessions: [row('codex', codexThread)] },
+    OPENS_EVERY_STRUCTURED_CHAT
+  )
+  expect(historicCodex.sessions[0]?.accountHome).toEqual(codexHome)
+  expect(result.sessions[0]?.accountHome).toEqual({
+    variable: 'CLAUDE_CONFIG_DIR',
+    path: '/fixture/claude-acquired'
+  })
 })
 
 it('preserves variant TaskFolder roots and fails closed on ambiguous multi-host metadata without Git scans', () => {

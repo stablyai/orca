@@ -7,7 +7,6 @@ import {
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import {
   decodePersistedAgentSessionProviderHandleChain,
-  encodePersistedAgentSessionProviderHandleChain,
   type StructuredAgentId
 } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import {
@@ -17,8 +16,9 @@ import {
   type StructuredAgentSessionStagedTargetSelection
 } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import {
-  MAX_AGENT_SESSION_EARLIER_PROVIDER_HANDLE_CHAINS as MAX_EARLIER_HANDLE_CHAINS,
-  type AgentSessionEarlierProviderHandleChain
+  appendEarlierProviderHandleSnapshots,
+  earlierProviderHandleSnapshots,
+  withoutEarlierProviderHandleSnapshots
 } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-earlier-provider-handle-chain'
 import { withoutAgentSessionInstructionsKey } from './agent-session-instructions-receipt'
 
@@ -76,48 +76,15 @@ export function canRestorePreviousProviderHandleChain(
   )
 }
 
-function sameEarlierProviderHandleChain(
-  left: AgentSessionEarlierProviderHandleChain,
-  right: AgentSessionEarlierProviderHandleChain
-): boolean {
-  return (
-    left.provider === right.provider &&
-    agentSessionAccountHomesEqual(left.accountHome, right.accountHome) &&
-    JSON.stringify(left.handleChain) === JSON.stringify(right.handleChain)
-  )
-}
-
-function appendEarlierProviderHandleChain(
-  earlier: readonly AgentSessionEarlierProviderHandleChain[] | undefined,
-  snapshot: AgentSessionEarlierProviderHandleChain | null
-): AgentSessionEarlierProviderHandleChain[] | undefined {
-  if (!snapshot) {
-    return earlier ? [...earlier] : undefined
+function handoffSnapshots(handoff: AgentSessionProviderHandoff | undefined) {
+  if (!handoff?.previousAccountHome) {
+    return []
   }
-  const next = (earlier ?? []).filter((entry) => !sameEarlierProviderHandleChain(entry, snapshot))
-  next.push(snapshot)
-  return next.slice(-MAX_EARLIER_HANDLE_CHAINS)
-}
-
-function withoutEarlierProviderHandleChain(
-  earlier: readonly AgentSessionEarlierProviderHandleChain[] | undefined,
-  snapshot: AgentSessionEarlierProviderHandleChain | null
-): AgentSessionEarlierProviderHandleChain[] | undefined {
-  if (!earlier || !snapshot) {
-    return earlier ? [...earlier] : undefined
-  }
-  const next = earlier.filter((entry) => !sameEarlierProviderHandleChain(entry, snapshot))
-  return next.length === 0 ? undefined : next.length === earlier.length ? [...earlier] : next
-}
-
-function handleChainSnapshot(
-  provider: StructuredAgentId,
-  accountHome: AgentSessionRecord['accountHome'],
-  chain: AgentSessionRecord['providerHandleChain']
-): AgentSessionEarlierProviderHandleChain | null {
-  return chain.length > 0
-    ? { provider, accountHome, handleChain: encodePersistedAgentSessionProviderHandleChain(chain) }
-    : null
+  const chain = decodePersistedAgentSessionProviderHandleChain(handoff.previousHandleChain)
+  const provider = chain?.at(-1)?.handle.agent
+  return chain && provider === handoff.fromProvider
+    ? earlierProviderHandleSnapshots(provider, handoff.previousAccountHome, chain)
+    : []
 }
 
 /** Commits a harness switch once no live provider process owns the record. */
@@ -133,6 +100,7 @@ export function commitAgentSessionProviderSwitch(
     earlierProviderHandleChains: previousEarlier,
     providerContextBoundary: _previousBoundary,
     launchedAccount: _launchedAccount,
+    pendingAccountMove: _pendingAccountMove,
     acquiredAccount: _acquiredAccount,
     launchArgs: _launchArgs,
     options: _previousOptions,
@@ -162,9 +130,9 @@ export function commitAgentSessionProviderSwitch(
       ? (decodePersistedAgentSessionProviderHandleChain(previousHandoff.previousHandleChain) ?? [])
       : []
     const restoredBoundary = previousHandoff.previousContextBoundary
-    const earlier = withoutEarlierProviderHandleChain(
-      previousEarlier,
-      handleChainSnapshot(commit.provider, commit.accountHome, restoredChain)
+    const earlier = withoutEarlierProviderHandleSnapshots(
+      previousEarlier ?? [],
+      earlierProviderHandleSnapshots(commit.provider, commit.accountHome, restoredChain)
     )
     return {
       ...kept,
@@ -172,7 +140,7 @@ export function commitAgentSessionProviderSwitch(
       provider: commit.provider,
       accountHome: commit.accountHome,
       providerHandleChain: restoredChain,
-      ...(earlier ? { earlierProviderHandleChains: earlier } : {}),
+      ...(earlier.length ? { earlierProviderHandleChains: earlier } : {}),
       ...(restoredBoundary ? { providerContextBoundary: restoredBoundary } : {}),
       lease: nextLease,
       ...(cleanOptions ? { options: cleanOptions } : {}),
@@ -188,9 +156,9 @@ export function commitAgentSessionProviderSwitch(
     afterFence: nextFence,
     clearedAt: commit.now
   }
-  const earlier = appendEarlierProviderHandleChain(
-    previousEarlier,
-    handleChainSnapshot(record.provider, record.accountHome, record.providerHandleChain)
+  const earlier = appendEarlierProviderHandleSnapshots(
+    appendEarlierProviderHandleSnapshots(previousEarlier ?? [], handoffSnapshots(previousHandoff)),
+    earlierProviderHandleSnapshots(record.provider, record.accountHome, record.providerHandleChain)
   )
   return {
     ...kept,
@@ -198,7 +166,7 @@ export function commitAgentSessionProviderSwitch(
     provider: commit.provider,
     accountHome: commit.accountHome,
     providerHandleChain: [],
-    ...(earlier ? { earlierProviderHandleChains: earlier } : {}),
+    ...(earlier.length ? { earlierProviderHandleChains: earlier } : {}),
     providerContextBoundary: nextBoundary,
     lease: nextLease,
     ...(cleanOptions ? { options: cleanOptions } : {}),
@@ -217,19 +185,14 @@ export function clearAgentSessionProviderHandoff(
   if (!record.providerHandoff) {
     return record
   }
-  const { providerHandoff, ...rest } = record
-  const preserved =
-    providerHandoff.previousHandleChain !== undefined
-      ? handleChainSnapshot(
-          providerHandoff.fromProvider,
-          providerHandoff.previousAccountHome ?? record.accountHome,
-          decodePersistedAgentSessionProviderHandleChain(providerHandoff.previousHandleChain) ?? []
-        )
-      : null
-  const earlier = appendEarlierProviderHandleChain(record.earlierProviderHandleChains, preserved)
+  const { providerHandoff, earlierProviderHandleChains, ...rest } = record
+  const earlier = appendEarlierProviderHandleSnapshots(
+    earlierProviderHandleChains ?? [],
+    handoffSnapshots(providerHandoff)
+  )
   return {
     ...rest,
-    ...(earlier ? { earlierProviderHandleChains: earlier } : {}),
+    ...(earlier.length ? { earlierProviderHandleChains: earlier } : {}),
     updatedAt: now
   }
 }

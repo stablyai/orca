@@ -18,8 +18,14 @@ import {
 } from './agent-session-record-store-test-harness'
 import {
   readPersistedTestAgentSessionStore,
+  seedTestAgentSessionRecordStore,
   withTestAgentSessionDatabase
 } from './agent-session-record-store-persistence.test-fixture'
+import {
+  agentSessionLeaseFixture,
+  agentSessionRecordFixture
+} from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import { earlierProviderHandleSnapshots } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-earlier-provider-handle-chain'
 import type { AgentSessionReserveRequest } from '../ownership/agent-session-reservation-admission'
 import {
   claudeProviderHandle,
@@ -553,6 +559,53 @@ describe('host and workspace isolation', () => {
 })
 
 describe('chat delete', () => {
+  it('retains a surviving chat’s transcript when forgetting old ownership', async () => {
+    const released = (sessionId: string) =>
+      agentSessionRecordFixture(
+        agentSessionLeaseFixture({
+          sessionId,
+          claimStatus: 'released',
+          ownerProcess: null,
+          reservedSpawnToken: null,
+          provenHandleLinkId: null
+        })
+      )
+    const survivor = released('session-survivor')
+    const other = released('session-other')
+    const record = {
+      ...other,
+      providerHandleChain: [
+        {
+          ...other.providerHandleChain[0]!,
+          handle: claudeProviderHandle('unique-transcript', null)
+        }
+      ],
+      earlierProviderHandleChains: earlierProviderHandleSnapshots(
+        survivor.provider,
+        survivor.accountHome,
+        survivor.providerHandleChain
+      )
+    }
+    const shared = { provider: 'claude', providerSessionId: 'provider-session-alpha-1' }
+    const unique = { provider: 'claude', providerSessionId: 'unique-transcript' }
+    await seedTestAgentSessionRecordStore(directory, { records: [record, survivor] })
+    const store = await open()
+    expect(
+      await store.forgetChat({
+        chatId: record.sessionId,
+        sessionIds: [record.sessionId],
+        conversations: [shared, unique]
+      })
+    ).toBe(true)
+    expect(store.deletedChats.hasConversation(shared)).toBe(false)
+    expect(store.deletedChats.hasConversation(unique)).toBe(true)
+    expect(store.getRecord(survivor.sessionId)).not.toBeNull()
+    await closeTestAgentSessionDatabase(directory)
+    const reopened = await open()
+    expect(reopened.deletedChats.hasConversation(shared)).toBe(false)
+    expect(reopened.deletedChats.hasConversation(unique)).toBe(true)
+  })
+
   it("never reuses a deleted chat's id, even after the store reopens", async () => {
     const store = await open()
     const owned = await establishOwner(store)

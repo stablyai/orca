@@ -3,7 +3,16 @@
 import { setImmediate } from 'node:timers/promises'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { JournalSqlDatabase } from '../../../native-chat/agent-session-journal/database/journal-sql-database'
-import { DeletedChats, type DeletedChat } from '../../../native-chat/chat-deletion/deleted-chats'
+import type {
+  AutomationQueuedCard,
+  AutomationQueuedPrompts
+} from '../../../native-chat/agent-session-journal/journal-message-chats'
+import {
+  DeletedChats,
+  deletedChatConversationKey,
+  type DeletedChat
+} from '../../../native-chat/chat-deletion/deleted-chats'
+import { chatRecordConversationKeys } from '../../../native-chat/chat-deletion/chat-record-conversations'
 import type { AgentSessionChatForget, AgentSessionIdleForget } from './agent-session-record-forget'
 import {
   collectWorkspaceRekeySessionIds,
@@ -61,6 +70,20 @@ export abstract class AgentSessionRecordForgets extends AgentSessionRecordTabs {
       throw new Error('journal reader returned no chats')
     }
     return read.sessionIds
+  }
+
+  /** The automation's prompts still queued, found without opening a chat. */
+  cardsQueuedByAutomation = async (
+    prompts: AutomationQueuedPrompts
+  ): Promise<AutomationQueuedCard[]> => {
+    const read = await this.journalDatabase.readers.database({
+      kind: 'automation-queue-cards',
+      ...prompts
+    })
+    if (read.kind !== 'automation-queue-cards') {
+      throw new Error('journal reader returned no cards')
+    }
+    return read.cards
   }
 
   chatBytes = async (
@@ -191,18 +214,30 @@ export abstract class AgentSessionRecordForgets extends AgentSessionRecordTabs {
   }
 
   private async commitChatForget(forget: AgentSessionChatForget): Promise<boolean> {
-    const forgotten = await this.commitStoreCommand({
-      kind: 'forget-chat',
-      ...forget,
-      legacyTabIds: this.transactions.legacySessionTabIds
+    let tombstone = forget
+    const forgotten = await this.transactions.commandIfNeeded(() => {
+      const ids = new Set(forget.sessionIds)
+      const index = this.transactions.keyIndexes.get(
+        this.transactions.state,
+        chatRecordConversationKeys
+      )
+      // A transcript still held by a surviving chat must remain available in its history.
+      tombstone = {
+        ...forget,
+        conversations: forget.conversations.filter(
+          (conversation) =>
+            !index.sessionIds(deletedChatConversationKey(conversation)).some((id) => !ids.has(id))
+        )
+      }
+      return {
+        kind: 'forget-chat' as const,
+        ...tombstone,
+        legacyTabIds: this.transactions.legacySessionTabIds
+      }
     })
     if (forgotten) {
-      this.deletedChats.add({
-        chatId: forget.chatId,
-        sessionIds: [...forget.sessionIds],
-        conversations: [...forget.conversations]
-      })
+      this.deletedChats.add(tombstone)
     }
-    return forgotten
+    return forgotten ?? false
   }
 }

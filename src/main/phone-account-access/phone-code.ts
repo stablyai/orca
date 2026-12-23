@@ -25,7 +25,7 @@ export async function makePhoneCode(
 ): Promise<MadeCode | null> {
   let deviceId: string | null = null
   try {
-    const offer = await deps.mintCode(request.deviceName)
+    const offer = await deps.mintCode(request.deviceName, pass)
     if (!offer?.available) {
       return null
     }

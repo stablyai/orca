@@ -30,6 +30,7 @@ export type StructuredProviderSessionOwnership = {
   ownerObservation: AgentSessionOwnerObservation
   /** `head`: the conversation the chat continues now; `earlier`: one its chain held before. */
   role: 'head' | 'earlier'
+  priorProviderSwitch?: true
   key: ConversationKey
 }
 
@@ -63,6 +64,7 @@ function ownershipForChain(
                   !earlier && headKey && keysMayMatch(key, headKey)
                     ? ('head' as const)
                     : ('earlier' as const),
+                ...(earlier ? { priorProviderSwitch: true as const } : {}),
                 key
               }
             ]

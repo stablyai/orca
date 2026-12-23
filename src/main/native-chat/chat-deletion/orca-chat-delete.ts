@@ -4,21 +4,20 @@
 // and the agent's own transcript stay.
 import { dropMcpAppModelContext } from '../mcp-apps/mcp-app-model-context'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
-import { decodePersistedAgentSessionProviderHandleChain } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { isOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address'
 import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
 import type { OrcaChatDeleteResult } from '../../../shared/agent-session/chat-deletion/orca-chat-delete'
 import { createCanonicalOrcaSessionResolver } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { dropUnreadBotRequests } from '../../runtime/rpc/methods/orchestration/messaging/bot-request-outcome'
-import { structuredAgentRuntimeMetadata } from '../../runtime/agent-session/installation/structured-agent-runtime-metadata'
 import { closeStructuredAgentSessionChild } from '../../runtime/agent-session/lifecycle/structured-agent-session-close'
 import { botOfSession } from '../../bots/bot-session-tabs'
 import { handOverBotChatToHome } from '../../bots/bot-side-chat-handover'
 import type { Bot } from '../../../shared/bot-types'
 import { withoutBotHome } from '../../../shared/bots/bot-home-of'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import type { DeletedChatConversation } from './deleted-chats'
+import { deletedChatConversationKey, type DeletedChatConversation } from './deleted-chats'
+import { chatRecordConversations } from './chat-record-conversations'
 import { getStructuredAgentSessionHost } from '../agent-session-wire/host/structured-agent-session-registry'
 import { forgetHostChatFiles } from '../chat-files/chat-file-cleanup'
 import { withdrawClientAsksOf } from '../../runtime/orchestration/federation/client-asks/client-ask-queue'
@@ -32,7 +31,7 @@ import {
 import { providerRelayPlacedRun } from '../../provider-relay/provider-relay-placed-records'
 import { codexPooledRunFromRecord } from '../../codex/app-server/shared-servers/codex-shared-server-kept-runs'
 import { holdClosedStructuredAgentSessionSends } from '../agent-session-wire/delivery/structured-agent-session-queued-pause'
-import { unsettledQueuedMessages } from '../agent-session-wire/delivery/structured-agent-session-queued-stop'
+import { withdrawUnsettledQueuedMessages } from '../agent-session-wire/delivery/structured-agent-session-queued-stop'
 
 type ChatHost = NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>
 
@@ -60,20 +59,9 @@ function chatLineage(
 /** Every provider conversation the chat's records name, as Session History rows them. */
 function chatConversations(records: readonly AgentSessionRecord[]): DeletedChatConversation[] {
   const conversations = new Map<string, DeletedChatConversation>()
-  const addChain = (provider: string, chain: AgentSessionRecord['providerHandleChain']) => {
-    const history = structuredAgentRuntimeMetadata(provider)?.sessionHistory
-    for (const link of chain) {
-      const providerSessionId = history ? history.rowSessionId(link) : link.handle.nativeId
-      conversations.set(`${provider}\0${providerSessionId}`, { provider, providerSessionId })
-    }
-  }
-  for (const { provider, providerHandleChain, earlierProviderHandleChains } of records) {
-    addChain(provider, providerHandleChain)
-    for (const earlier of earlierProviderHandleChains ?? []) {
-      const chain = decodePersistedAgentSessionProviderHandleChain(earlier.handleChain)
-      if (chain) {
-        addChain(earlier.provider, chain)
-      }
+  for (const record of records) {
+    for (const conversation of chatRecordConversations(record)) {
+      conversations.set(deletedChatConversationKey(conversation), conversation)
     }
   }
   return [...conversations.values()]
@@ -129,34 +117,18 @@ function commitChatDeletion(
 }
 
 function codexRootThreadIds(record: AgentSessionRecord): string[] {
-  const ids = new Set(record.providerHandleChain.map((link) => link.handle.nativeId))
-  for (const earlier of record.earlierProviderHandleChains ?? []) {
-    if (earlier.provider !== 'codex') {
-      continue
-    }
-    for (const link of decodePersistedAgentSessionProviderHandleChain(earlier.handleChain) ?? []) {
-      ids.add(link.handle.nativeId)
-    }
-  }
-  return [...ids].filter((id) => id.length > 0)
+  return [
+    ...new Set(
+      record.providerHandleChain.map((link) => link.handle.nativeId).filter((id) => id.length > 0)
+    )
+  ]
 }
 
 /** Purges queued follow-ups before stopping the provider so stopping a turn cannot dispatch them. */
-function dropQueuedFollowUpsForDelete(host: ChatHost, sessionId: string): Promise<void> {
-  return host.serialize(sessionId, async () => {
-    if (!host.hasSession(sessionId)) {
-      return
-    }
-    const { journal } = await host.conversation(sessionId)
-    await holdClosedStructuredAgentSessionSends(host.deps, sessionId, journal, { mark: 'always' })
-    const queued = await unsettledQueuedMessages(journal)
-    if (queued.length > 0) {
-      await journal.queuedMessages.withdraw(
-        queued.map((row) => row.messageId),
-        undefined,
-        true
-      )
-    }
+async function dropQueuedFollowUpsForDelete(host: ChatHost, sessionId: string): Promise<void> {
+  await withdrawUnsettledQueuedMessages(host, sessionId, {
+    before: (journal) =>
+      holdClosedStructuredAgentSessionSends(host.deps, sessionId, journal, { mark: 'always' })
   })
 }
 
@@ -186,6 +158,7 @@ async function stopChat(
         })
       }
       const closed = await closeStructuredAgentSessionChild(sessionId, {
+        evictedBy: 'chat-delete',
         runtime,
         chatGone: true,
         skipBotHandover: true

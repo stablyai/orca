@@ -85,6 +85,32 @@ function restartResume(
 }
 
 describe('TerminalWorkerRestartResume in-place hold scaling contract', () => {
+  it.each([100, 1000])('visits only the selected pane with %i unrelated holds', (count) => {
+    const workers = seedWorkers(count + 1)
+    const resume = restartResume(
+      () => [],
+      () => null,
+      []
+    )
+    for (const w of workers) {
+      resume.holdAcrossPaneRestart(w.dispatchId, w.paneKey, `${w.paneKey}:old`, vi.fn())
+    }
+    let visits = 0
+    for (const worker of resume['held'].values()) {
+      const inPlace = worker.inPlace
+      Object.defineProperty(worker, 'inPlace', {
+        get: () => {
+          visits++
+          return inPlace
+        }
+      })
+    }
+    const get = vi.spyOn(resume['held'], 'get')
+    resume.skipContinueForHeldPane(workers[0]!.paneKey)
+    expect(visits + get.mock.calls.length).toBe(1)
+    expect(resume['held'].get(workers[0]!.dispatchId)?.skipContinue).toBe(true)
+  })
+
   for (const count of [100, 1000]) {
     it(`admits ${count} replacement holds linearly and avoids scanning unrelated holders on session notifications`, async () => {
       const workers = seedWorkers(count)
