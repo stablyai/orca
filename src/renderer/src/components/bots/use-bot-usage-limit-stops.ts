@@ -8,7 +8,7 @@ import {
   useSyncExternalStore
 } from 'react'
 import { botTarget, type BotOnHost } from '@/lib/bot-hosts'
-import { useNow } from '@/lib/window-activity/use-now'
+import { readSharedNow, useNowSnapshot } from '@/lib/window-activity/use-now'
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import {
   hostUsageLimitStops,
@@ -17,6 +17,7 @@ import {
 
 export type BotUsageLimitStop = HostUsageLimitStop
 
+const STOP_TICK_MS = 60_000
 const NO_STOPS: readonly BotUsageLimitStop[] = []
 
 /** The stopped sessions in these workspaces (the bot's home and its workers'), soonest first. */
@@ -29,15 +30,16 @@ export function useBotUsageLimitStops(
   const hostStops = useMemo(() => hostUsageLimitStops(feed), [feed])
   useEffect(() => feed.activate(), [feed])
   const ids = useMemo(() => new Set(workspaceIds), [workspaceIds])
-  // A minute clock retires a stop once its reset passes; it only re-renders.
-  const now = useNow(60_000)
-  // The host's stops are derived once for every reader; compare one string so a stop elsewhere
-  // re-renders nothing.
-  const read = useCallback(
-    () => JSON.stringify(hostStops.stopsAt(now).filter((stop) => ids.has(stop.workspaceId))),
-    [hostStops, ids, now]
-  )
+  // The feed can change between ticks, including while this bot has no stop.
+  const read = useCallback(() => {
+    const stops = hostStops.stopsAt(readSharedNow(STOP_TICK_MS))
+    return stops.length ? JSON.stringify(stops.filter((stop) => ids.has(stop.workspaceId))) : '[]'
+  }, [hostStops, ids])
   const key = useSyncExternalStore(hostStops.subscribe, read)
+  // Only a bot with a stop needs the minute tick. A backwards jump can restore one.
+  useNowSnapshot(STOP_TICK_MS, (now) =>
+    hostStops.stopsAt(now).some((stop) => ids.has(stop.workspaceId)) ? now : null
+  )
   return useMemo(() => {
     const stops: BotUsageLimitStop[] = JSON.parse(key)
     return stops.length > 0 ? stops : NO_STOPS
