@@ -16,10 +16,12 @@ export type HostStackNavigationState = Readonly<{
   routes: readonly HostStackNavigationRoute[]
 }>
 
+type HostStackRouteParam = 'hostId' | 'worktreeId' | 'groupId' | 'threadId' | 'executionHost'
+
 export type HostStackNavigationRoute = Readonly<{
   key?: string
   name: string
-  params?: Readonly<Partial<Record<'hostId' | 'worktreeId' | 'groupId' | 'executionHost', unknown>>>
+  params?: Readonly<Partial<Record<HostStackRouteParam, unknown>>>
   state?: HostStackNavigationState
 }>
 
