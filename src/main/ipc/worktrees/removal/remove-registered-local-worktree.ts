@@ -222,7 +222,6 @@ export async function removeRegisteredLocalWorktree(
           if (recoveredRemovalResult) {
             removalResult = recoveredRemovalResult
             registration = await checkReplacedAfterTrash()
-            removalCompleted = true
           } else if (isOrphanedWorktreeError(error)) {
             await guard.verify()
             console.warn(
