@@ -1,33 +1,35 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect } from 'react'
+import { appStoreActions } from '@/store/actions'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 
-const STORAGE_KEY = 'quibo.sidebarCollapsed'
+// Where the sidebar kept its state before it followed Orca's own.
+const LEGACY_STORAGE_KEY = 'quibo.sidebarCollapsed'
 
+function legacyCollapsed(): boolean {
+  try {
+    return window.localStorage?.getItem(LEGACY_STORAGE_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+/** Orca's left sidebar state, so its shortcut, menu item and saved value drive this one too. */
 export function useQuiboSidebarCollapsed(): { collapsed: boolean; toggle: () => void } {
-  const [collapsed, setCollapsed] = useState<boolean>(() => {
-    try {
-      return window.localStorage?.getItem(STORAGE_KEY) === '1'
-    } catch {
-      return false
+  const open = useAppStoreKey('sidebarOpen')
+  const ready = useAppStoreKey('persistedUIReady')
+  useEffect(() => {
+    // Orca's saved state loads first, or it would replace this one.
+    if (!ready) {
+      return
     }
-  })
-  const toggle = useCallback(() => {
-    const next = !collapsed
-    setCollapsed(next)
+    if (legacyCollapsed()) {
+      appStoreActions.setSidebarOpen(false)
+    }
     try {
-      window.localStorage?.setItem(STORAGE_KEY, next ? '1' : '0')
+      window.localStorage?.removeItem(LEGACY_STORAGE_KEY)
     } catch {
       /* ignore */
     }
-  }, [collapsed])
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent): void => {
-      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'b') {
-        e.preventDefault()
-        toggle()
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [toggle])
-  return { collapsed, toggle }
+  }, [ready])
+  return { collapsed: !open, toggle: appStoreActions.toggleSidebar }
 }

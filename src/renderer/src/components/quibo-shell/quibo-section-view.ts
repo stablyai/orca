@@ -5,12 +5,6 @@ export function sectionToTopLevelView(section: QuiboSectionId): TopLevelView {
   if (section === 'agents') {
     return 'terminal'
   }
-  if (section === 'tasks') {
-    return 'tasks'
-  }
-  if (section === 'automations') {
-    return 'automations'
-  }
-  // Not 'factory' for the Factory section: that is the plugin panel's own full page.
+  // Not 'tasks', 'automations' or 'factory': on those pages Orca's sidebar shortcut leaves for its workspace list.
   return 'activity'
 }

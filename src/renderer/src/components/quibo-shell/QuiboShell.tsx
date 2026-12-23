@@ -33,6 +33,7 @@ import { useQuiboHomeSessions } from './use-quibo-home-sessions'
 import { useQuiboOrgApps } from './use-quibo-org-apps'
 import { useQuiboOrgNotion } from './use-quibo-org-notion'
 import { useQuiboSettingsWindow } from './use-quibo-settings-window'
+import { useQuiboShellCommands } from './use-quibo-shell-commands'
 import { useQuiboShellState } from './use-quibo-shell-state'
 import { useQuiboSidebarCollapsed } from './use-quibo-sidebar-collapsed'
 import { useQuiboWorkspaceView } from './use-quibo-workspace-view'
@@ -63,6 +64,7 @@ export function QuiboShell({
   const { collapsed: sidebarCollapsed, toggle: toggleSidebar } = useQuiboSidebarCollapsed()
   const settingsWindow = useQuiboSettingsWindow(state.target, state.activeOrg !== null)
   const { open: settingsOpen, openSettings, openOrgPage } = settingsWindow
+  useQuiboShellCommands(state, settingsWindow)
   const addOrganisation = useQuiboAddOrganisation(state, settingsOpen)
 
   const hostRepos = useMemo(

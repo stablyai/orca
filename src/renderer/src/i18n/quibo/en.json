@@ -4648,11 +4648,13 @@
       },
       "topBar": {
         "brand": "Quibo",
-        "showSidebarShortcut": "Show sidebar ({{shortcut}})",
-        "hideSidebarShortcut": "Hide sidebar ({{shortcut}})",
         "showSidebar": "Show sidebar",
         "hideSidebar": "Hide sidebar",
         "jumpTo": "Jump to…"
+      },
+      "commands": {
+        "orgsLoading": "Organisations are still loading.",
+        "noOtherOrg": "There is no other organisation to switch to."
       },
       "notice": {
         "approved": "Approved.",

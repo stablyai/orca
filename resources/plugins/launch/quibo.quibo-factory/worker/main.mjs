@@ -13,6 +13,7 @@ import { bindProjects, MissingDsnError, openReader } from './reader.mjs'
 import { registerPanels } from './panels.mjs'
 import { registerSampleMode, sampleMode } from './sample-mode.mjs'
 import { startHealthStatus } from './health-status.mjs'
+import { registerShellCommands } from './shell-commands.mjs'
 import { createStatusRules, toTicketCard } from './ticket-card.mjs'
 import { registerWorkerHandlers } from './workers.mjs'
 import { watchUnread } from './unread.mjs'
@@ -62,7 +63,7 @@ export default async function activate(orca) {
   const monitor = startHealthStatus(orca, projects.health)
   const ticketFeed = createPgFeed({ channel: 'tickets' })
   orca.panels.handle('organisation', () => engine.organisation())
-  registerOrganisationSwitcher(orca, engine)
+  registerOrganisationSwitcher(orca, engine, registerShellCommands(orca))
   registerLibrary(orca)
   registerMachineLabels(orca, engine)
   registerMachines(orca, engine)

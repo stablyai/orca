@@ -8,8 +8,9 @@ const SAMPLE_ORGS = ['sample.example', 'sample.labs']
  * Org switching for the panels and the `organisation` status bar pill. Only names leave the worker.
  * @param {import('orca/worker').OrcaWorker} orca
  * @param {ReturnType<import('./engine.mjs').createEngineSource>} engine
+ * @param {(commandId: string) => Promise<void>} runInShell
  */
-export function registerOrganisationSwitcher(orca, engine) {
+export function registerOrganisationSwitcher(orca, engine, runInShell) {
   let sampleActive = SAMPLE_ORGS[0]
   async function view() {
     if (await sampleMode(orca)) {
@@ -73,6 +74,8 @@ export function registerOrganisationSwitcher(orca, engine) {
     if (!sample && names.length > 1) {
       await switchTo(names[(names.indexOf(active) + 1) % names.length])
     }
+    // The Quibo window keeps its own selection.
+    await runInShell('switch-organisation')
   })
   // Also picks up edited settings.
   setInterval(repaint, REPAINT_MS).unref?.()

@@ -135,8 +135,9 @@ function shell({
     store: { settings: getDefaultSettings('/home/fixture') },
     setup: () => {
       window.localStorage.clear()
-      const { runtime } = window.api
+      const { runtime, plugins } = window.api
       Object.assign(window.api, {
+        plugins: { ...plugins, statusBarState: async () => ({}) },
         runtime: {
           ...runtime,
           call: async ({ method, params }: CallArgs) => {

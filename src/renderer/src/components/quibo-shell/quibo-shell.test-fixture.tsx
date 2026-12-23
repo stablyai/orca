@@ -135,6 +135,7 @@ export function stubShell(
       },
       plugins: {
         ...plugins,
+        statusBarState: async () => ({}),
         getSettings: async ({ pluginKey }: { pluginKey: string }) =>
           pluginKey === QUIBO_FACTORY_PLUGIN_KEY ? factorySettings : null
       }

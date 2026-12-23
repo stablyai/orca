@@ -1,7 +1,8 @@
 import type React from 'react'
 import { PanelLeftClose, PanelLeftOpen, Search } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
-import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { formatOptionalPrimaryShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 
 type QuiboTopBarProps = {
   onOpenSearch: () => void
@@ -28,7 +29,12 @@ export function QuiboTopBar({
   bell
 }: QuiboTopBarProps): React.JSX.Element {
   const t = useTranslate()
-  const modifier = getShortcutPlatform() === 'darwin' ? '⌘' : 'Ctrl+'
+  const keybindings = useAppStoreKey('keybindings')
+  const searchShortcut = formatOptionalPrimaryShortcutLabel('worktree.palette', keybindings)
+  const sidebarShortcut = formatOptionalPrimaryShortcutLabel('sidebar.left.toggle', keybindings)
+  const sidebarLabel = sidebarCollapsed
+    ? t('quibo.shell.topBar.showSidebar', 'Show sidebar')
+    : t('quibo.shell.topBar.hideSidebar', 'Hide sidebar')
   return (
     <header
       data-quibo-topbar=""
@@ -41,20 +47,8 @@ export function QuiboTopBar({
         <button
           type="button"
           onClick={onToggleSidebar}
-          title={
-            sidebarCollapsed
-              ? t('quibo.shell.topBar.showSidebarShortcut', 'Show sidebar ({{shortcut}})', {
-                  shortcut: `${modifier}B`
-                })
-              : t('quibo.shell.topBar.hideSidebarShortcut', 'Hide sidebar ({{shortcut}})', {
-                  shortcut: `${modifier}B`
-                })
-          }
-          aria-label={
-            sidebarCollapsed
-              ? t('quibo.shell.topBar.showSidebar', 'Show sidebar')
-              : t('quibo.shell.topBar.hideSidebar', 'Hide sidebar')
-          }
+          title={sidebarShortcut ? `${sidebarLabel} (${sidebarShortcut})` : sidebarLabel}
+          aria-label={sidebarLabel}
           className="inline-flex h-[26px] w-[26px] items-center justify-center rounded-md text-[#6e6e77] transition-colors hover:bg-[#1c1c20] hover:text-[#ececef]"
         >
           {sidebarCollapsed ? (
@@ -80,10 +74,14 @@ export function QuiboTopBar({
           className="flex w-44 items-center gap-2 rounded-md border border-[#232327] bg-[#141417] px-2.5 py-1 text-[12px] text-[#6e6e77] transition-colors hover:border-[#2f2f36] hover:text-[#a1a1aa]"
         >
           <Search className="size-3 shrink-0" />
-          <span className="flex-1 text-left">{t('quibo.shell.topBar.jumpTo', 'Jump to…')}</span>
-          <span className="rounded border border-[#232327] bg-[#1c1c20] px-1 py-0.5 font-mono text-[10px] text-[#6e6e77]">
-            {`${modifier}K`}
+          <span className="min-w-0 flex-1 truncate text-left">
+            {t('quibo.shell.topBar.jumpTo', 'Jump to…')}
           </span>
+          {searchShortcut ? (
+            <span className="shrink-0 rounded border border-[#232327] bg-[#1c1c20] px-1 py-0.5 font-mono text-[10px] text-[#6e6e77]">
+              {searchShortcut}
+            </span>
+          ) : null}
         </button>
         {bell}
       </div>
