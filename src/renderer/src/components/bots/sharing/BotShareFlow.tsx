@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
+import { copyLinkText } from '@/lib/clipboard/copy-link-text'
 import type { Bot } from '../../../../../shared/bot-types'
 import { BOT_SHARE_ERRORS } from '../../../../../shared/bots/bot-share-errors'
 import { useOrcaCloudSignedOut } from '../orca-cloud-signed-out'
@@ -132,13 +133,6 @@ function ShareBody({
         noteOf(state.note) === (candidate.bot.setupNote ?? '')
       : null
 
-  const copy = async (url: string, quiet = false): Promise<void> => {
-    await window.api.ui.writeClipboardText(url)
-    if (!quiet) {
-      toast.success(t('bots.share.linkCopied', 'Link copied'))
-    }
-  }
-
   const publish = async (
     retried = false,
     shown: BotShareCandidateSummary | null = candidate
@@ -201,10 +195,8 @@ function ShareBody({
     onChanged?.()
     setNav([])
     // The first link goes on the clipboard: sending it is the only thing left to do.
-    if (first) {
-      await copy(share.url, true)
-    }
-    setPhase({ kind: 'done', updated: !first, copied: first })
+    const copied = first ? await copyLinkText(share.url) : false
+    setPhase({ kind: 'done', updated: !first, copied })
   }
 
   const stop = async (): Promise<void> => {
@@ -281,14 +273,13 @@ function ShareBody({
           compact={Boolean(link) && !done}
         />
         {read.kind === 'loading' ? (
-          <BotShareLinkBlock url={null} copied={false} meta={null} onCopy={() => {}} />
+          <BotShareLinkBlock url={null} copied={false} meta={null} />
         ) : read.kind === 'offline' ? (
           <BotShareOfflineRow error={read.error} onRetry={reread} />
         ) : link ? (
           <BotShareLinkBlock
             url={link.url}
             copied={done && phase.copied}
-            onCopy={() => void copy(link.url)}
             meta={
               done ? (
                 phase.updated ? (

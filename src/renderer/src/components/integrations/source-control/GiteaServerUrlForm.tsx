@@ -6,7 +6,7 @@ import { useMountedRef } from '@/hooks/useMountedRef'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   useServerSettingValue,
   type HostSettingsReply
@@ -57,8 +57,8 @@ export function GiteaServerUrlForm({
   const t = useTranslate()
   const mountedRef = useMountedRef()
   const environmentId = target?.kind === 'environment' ? target.environmentId : null
-  const localSavedUrl = useAppStore((s) =>
-    typeof s.settings?.giteaApiBaseUrl === 'string' ? s.settings.giteaApiBaseUrl : ''
+  const localSavedUrl = useAppStoreKey('settings', (settings) =>
+    typeof settings?.giteaApiBaseUrl === 'string' ? settings.giteaApiBaseUrl : ''
   )
   const updateSettingsOrThrow = appStoreActions.updateSettingsOrThrow
   const saveFailedMessage = t(

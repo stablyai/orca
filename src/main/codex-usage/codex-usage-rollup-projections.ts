@@ -1,4 +1,4 @@
-import { highestUsageKey } from '../usage/rollups/highest-usage-key'
+import { highestUsageKey, highestUsageProjectLabel } from '../usage/rollups/highest-usage-key'
 import type {
   CodexUsageBreakdownKind,
   CodexUsageBreakdownRow,
@@ -71,11 +71,11 @@ export function buildSummary(
       row.model ?? 'Unknown model',
       (byModel.get(row.model ?? 'Unknown model') ?? 0) + row.totalTokens
     )
-    byProject.set(row.projectLabel, (byProject.get(row.projectLabel) ?? 0) + row.totalTokens)
+    byProject.set(row.projectKey, (byProject.get(row.projectKey) ?? 0) + row.totalTokens)
   })
 
   const topModel = highestUsageKey(byModel)
-  const topProject = highestUsageKey(byProject)
+  const topProject = highestUsageProjectLabel(byProject, filteredDaily)
 
   return {
     scope,

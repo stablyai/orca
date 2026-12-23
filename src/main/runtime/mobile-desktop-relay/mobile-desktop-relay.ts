@@ -1,6 +1,5 @@
 import { openRelayedPhoneSocket } from './relayed-phone-socket'
 import { PHONE_RELAY_CONNECT_BUDGET_MS } from '../../../shared/remote-runtime/recipe-vm-wake'
-import { runRelayedRequestPreflight } from './relayed-request-preflight'
 import { randomUUID } from 'node:crypto'
 import type { RpcRequest } from '../rpc/core'
 import type { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-runtime-client-error'
@@ -8,11 +7,14 @@ import {
   failure,
   linkKey,
   RelayLink,
+  relayedRequestAsk,
   relayLinkOpenBudgetMs,
   relayError,
   unavailable,
   type OpenedRelayLink,
-  type RelayedPhone
+  type RelayedPhone,
+  type RelayedRequestAsk,
+  type RelayedRequestTags
 } from './mobile-desktop-relay-link'
 import { applyRelayedGenerationCancellation } from './relay-generation-cancellation'
 import { DelegatedPhoneGrantCache, type ListRelayedPhones } from './delegated-phone-grant-cache'
@@ -85,7 +87,7 @@ export class MobileDesktopRelay {
   async forward(
     phone: RelayedPhone,
     environmentId: string,
-    request: { id: string; method: string; binaryChannel?: unknown; idlePassive?: unknown },
+    request: { id: string; method: string; binaryChannel?: unknown } & RelayedRequestTags,
     frame: string
   ): Promise<void> {
     const refusal = this.binaryLanes.refusal(phone, request)
@@ -94,8 +96,7 @@ export class MobileDesktopRelay {
     }
     let link: RelayLink
     try {
-      // Tagged a poll by its client (a catalog load, a status sync): it never wakes the host (E9).
-      link = await this.linkFor(phone, environmentId, request.method, request.idlePassive === true)
+      link = await this.linkFor(phone, environmentId, request.method, relayedRequestAsk(request))
       if (!this.isCurrent(link)) {
         throw unavailable('The server connection was reset.')
       }
@@ -141,6 +142,7 @@ export class MobileDesktopRelay {
           this.options
         )
         try {
+          const { runRelayedRequestPreflight } = await import('./relayed-request-preflight')
           const preflightFrame = await runRelayedRequestPreflight({
             hosts: this.options.hosts,
             prepareBrowserHost: this.options.prepareBrowserHost,
@@ -227,7 +229,7 @@ export class MobileDesktopRelay {
     phone: RelayedPhone,
     environmentId: string,
     method: string,
-    background: boolean
+    ask: RelayedRequestAsk
   ): Promise<RelayLink> {
     const key = linkKey(phone.connectionId, environmentId)
     for (let existing = this.links.get(key); existing; existing = this.links.get(key)) {
@@ -241,7 +243,7 @@ export class MobileDesktopRelay {
             this.endLink(existing, refusal)
           }
         },
-        background
+        ask
       )
       const current = this.links.get(key)
       if (current !== existing && !(endedHere && !current)) {
@@ -263,8 +265,8 @@ export class MobileDesktopRelay {
       environmentId,
       phone,
       this.options.allocateStreamId,
-      (opening) => this.open(opening, method, background),
-      relayLinkOpenBudgetMs(phone, background)
+      (opening) => this.open(opening, method, ask),
+      relayLinkOpenBudgetMs(phone, ask.background)
     )
     link.opened.catch((error: unknown) => this.endLink(link, relayError(error, String(error))))
     this.links.set(linkKey(phone.connectionId, environmentId), link)
@@ -274,11 +276,9 @@ export class MobileDesktopRelay {
   private async open(
     link: RelayLink,
     openingMethod: string,
-    background: boolean
+    ask: RelayedRequestAsk
   ): Promise<OpenedRelayLink> {
-    const host = await link.setup.within(
-      link.prepare(this.options.hosts, openingMethod, background)
-    )
+    const host = await link.setup.within(link.prepare(this.options.hosts, openingMethod, ask))
     if (!host) {
       throw unavailable('The server is not configured on this computer.')
     }

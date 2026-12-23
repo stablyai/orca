@@ -10,6 +10,7 @@ import {
   showRemoteMarkdownFileResolutionError
 } from '../../markdown/link-routing/markdown-remote-file-link'
 import { findMarkdownPreviewOpenedEditFileId } from './markdown-preview-source-routing'
+import { lineRevealNeedsSourceView } from '../../view-mode/markdown-preview-controls'
 import type { MarkdownPreviewLinkContext } from './markdown-preview-link-actions'
 
 export type PreviewResolvedFileTarget = {
@@ -64,7 +65,7 @@ export function openResolvedMarkdownPreviewTarget(
       if (!targetFileId || (isCurrent && !isCurrent())) {
         return
       }
-      if (language === 'markdown') {
+      if (lineRevealNeedsSourceView(target.targetAbsolutePath, language)) {
         setMarkdownViewMode(targetFileId, 'source')
       }
       // Why: wait for the tab, then keep its reveal alive after Preview teardown unless a newer click took over.
@@ -84,11 +85,12 @@ export function openResolvedMarkdownPreviewTarget(
     if (typeof opened === 'string') {
       const openedState = useAppStore.getState()
       finishReveal(
-        findMarkdownPreviewOpenedEditFileId(
-          openedState.openFiles,
-          openedState.activeFileIdByWorktree,
-          { filePath: target.targetAbsolutePath, worktreeId: target.targetWorktreeId }
-        )
+        opened ||
+          findMarkdownPreviewOpenedEditFileId(
+            openedState.openFiles,
+            openedState.activeFileIdByWorktree,
+            { filePath: target.targetAbsolutePath, worktreeId: target.targetWorktreeId }
+          )
       )
     } else {
       void opened.then(finishReveal)
