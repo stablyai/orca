@@ -51,6 +51,29 @@ describe('run terminal retention', () => {
     expect(await drainWith(true)).toBe(0)
     expect(await drainWith(false)).toBe(1)
   })
+  it('never closes a PTY a person typed in during an earlier run that a later run reuses', async () => {
+    const earlier = {
+      ...completedRun(),
+      id: 'earlier',
+      session: { phase: 'interactive', since: 1 }
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: retention reads only these fields.
+    const later = { ...completedRun(), id: 'later', dispatchedAt: 2 } as AutomationRun
+    const closed: string[] = []
+    await createRunTerminalRetention({
+      ...retentionDeps(later),
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: retention reads only these fields.
+      listRuns: () => [earlier as AutomationRun, later],
+      closeDefaults: () => ({ idleMinutes: 1 }),
+      observeRunSession: () => ({ phase: 'idle', since: 2, typedByUser: false }),
+      closeRunTab: async (run) => {
+        closed.push(run.id)
+        return 'closed'
+      },
+      now: () => 10 * 60_000
+    }).sweep()
+    expect(closed).toEqual([])
+  })
   it('ends a run chat session once its tab is gone, even while the run is still dispatched', async () => {
     const forgotten: string[] = []
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: retention reads only these fields.

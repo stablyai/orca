@@ -26,8 +26,9 @@ export function observeRunSession(
   const typedAt = run.terminalPtyId
     ? runtime.terminalRunFacts.readLastTypedInputAt(run.terminalPtyId)
     : null
-  // Orca's own prompt goes in as launch input, so typed input after the run started is a person's.
-  const typedByUser = typedAt !== null && typedAt > (run.dispatchedAt ?? run.startedAt ?? 0)
+  // Orca's own prompts go in as launch input, so any typed input is a person's, even in an earlier
+  // run that reused this PTY.
+  const typedByUser = typedAt !== null
   if (!row) {
     // No agent report (e.g. right after a restart): a saved idle or waiting timer stands; otherwise a
     // finished run counts as idle.

@@ -10,6 +10,7 @@ import type {
   ObservedRunSession
 } from '../../../shared/automations/history/automation-run-session'
 import { automationRunRecency } from '../../../shared/automations/history/automation-session-reuse'
+import { reusableChatRecord } from '../launch/automation-chat-session-reuse'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { closeChatTab } from '../../runtime/agent-session/lifecycle/chat-tab-close'
@@ -44,15 +45,14 @@ export function isChatRun(run: AutomationRun): run is RunChat {
   return run.sessionKind === 'chat' && typeof run.chatSessionId === 'string'
 }
 
-/** The chat a reusing automation's next run sends to: its newest chat run's. */
-function reusedChatId(runs: readonly AutomationRun[]): string | undefined {
-  let newest: RunChat | undefined
-  for (const run of runs) {
-    if (isChatRun(run) && (!newest || automationRunRecency(run) > automationRunRecency(newest))) {
-      newest = run
-    }
-  }
-  return newest?.chatSessionId
+/** The chat a reusing automation's next run sends to, picked as reuse picks it. */
+function reusedChatId(runs: readonly AutomationRun[], automation: Automation): string | undefined {
+  const store = getStructuredAgentSessionHost()?.deps.store
+  return runs
+    .filter(isChatRun)
+    .toSorted((a, b) => automationRunRecency(b) - automationRunRecency(a))
+    .find((run) => !store || reusableChatRecord(store, run.chatSessionId, automation) !== 'skip')
+    ?.chatSessionId
 }
 
 /** A run that opened a new chat: not a bot's, not the chat its automation reuses, not a turn
@@ -68,7 +68,7 @@ export function automationOwnsRunChat(
     run.handledInTurn !== true &&
     automation !== undefined &&
     !automation.bot &&
-    !(automation.reuseSession && reusedChatId(automationRuns()) === run.chatSessionId)
+    !(automation.reuseSession && reusedChatId(automationRuns(), automation) === run.chatSessionId)
   )
 }
 
@@ -84,7 +84,7 @@ function liveSession(sessionId: string): string {
 // An entry goes once the chat closes, by the sweep or by hand.
 const runOwnSends = new Map<string, number>()
 // The latest turn each idle chat showed; a later turn without an end time is idle from first seen.
-const untimedIdleTurns = new Map<string, { itemId: string; at: number | null }>()
+const idleTurns = new Map<string, { itemId: string; at: number | null }>()
 const processStartedAt = Date.now() - process.uptime() * 1000
 
 function typedSinceFirstSight(run: RunChat, sessionId: string): boolean {
@@ -97,20 +97,25 @@ function typedSinceFirstSight(run: RunChat, sessionId: string): boolean {
   return count > own
 }
 
-// The turn idle at this process's first look keeps the saved start, as a restart must.
-function untimedIdleSince(sessionId: string, itemId: string): number | null {
-  const seen = untimedIdleTurns.get(sessionId)
+// Every idle turn is noted, so only the turn idle at this process's first look keeps the saved
+// start, as a restart must; a later one without an end time is idle from first seen.
+function idleSince(
+  sessionId: string,
+  itemId: string,
+  completedAt: number | undefined
+): number | null {
+  const seen = idleTurns.get(sessionId)
   if (seen?.itemId === itemId) {
-    return seen.at
+    return completedAt ?? seen.at
   }
   const at = seen ? Date.now() : null
-  untimedIdleTurns.set(sessionId, { itemId, at })
-  return at
+  idleTurns.set(sessionId, { itemId, at })
+  return completedAt ?? at
 }
 
 function forgetRunChat(sessionId: string): void {
   runOwnSends.delete(sessionId)
-  untimedIdleTurns.delete(sessionId)
+  idleTurns.delete(sessionId)
 }
 
 /** Working, waiting on a prompt for you, or idle; a message a person sent makes it theirs. */
@@ -132,7 +137,7 @@ export function observeRunChat(run: RunChat): ObservedRunSession {
   const since =
     phase === 'idle' && latest
       ? // Without an end time the timer starts when first seen idle, never at the turn's start.
-        (latest.turn.completedAt ?? untimedIdleSince(live, latest.itemId))
+        idleSince(live, latest.itemId, latest.turn.completedAt)
       : phase === 'waiting' && work
         ? Math.min(...work.actionablePrompts.map((prompt) => prompt.observedAt))
         : null

@@ -120,16 +120,16 @@ export function createRuntimeRunTerminalRetention(
       if (!handle) {
         return false
       }
-      // The run history keeps the last screen once the terminal is gone.
-      const outputSnapshot = run.outputSnapshot ?? (await readTerminalSnapshot(runtime, handle))
-      if (outputSnapshot && !run.outputSnapshot) {
-        await service.markDispatchResult({
-          runId: run.id,
-          status: run.status,
-          ...(run.dispatchedAt ? { dispatchedAt: run.dispatchedAt } : {}),
-          outputSnapshot
-        })
-      }
+      // The run history keeps the last screen once the terminal is gone; an unreadable screen still closes.
+      const outputSnapshot = run.outputSnapshot
+        ? null
+        : await readTerminalSnapshot(runtime, handle).catch((error: unknown) => {
+            console.warn(
+              '[automations] could not save a run terminal screen before closing:',
+              error
+            )
+            return null
+          })
       // A person may have opened or typed in it while the snapshot was read or the sleep waited, or
       // a reused run may have sent it a new prompt.
       const unchanged = (): boolean => {
@@ -142,8 +142,20 @@ export function createRuntimeRunTerminalRetention(
           !(run.terminalPtyId && runtime.hasRawTerminalViewSubscriber(run.terminalPtyId))
         )
       }
+      // Saved only once the close still stands, so a kept session's screen stays out of run history.
       if (!unchanged()) {
         return false
+      }
+      if (outputSnapshot) {
+        await service.markDispatchResult({
+          runId: run.id,
+          status: run.status,
+          ...(run.dispatchedAt ? { dispatchedAt: run.dispatchedAt } : {}),
+          outputSnapshot
+        })
+        if (!unchanged()) {
+          return false
+        }
       }
       // A completed run's own workspace sleeps, as retention always did, so its tab stays resumable;
       // recordRunSession clears its PTY with the closed session in one write.

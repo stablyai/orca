@@ -68,6 +68,10 @@ export function createRunTerminalRetention(deps: RunTerminalRetentionDeps): RunT
           !STARTING.has(run.status)
       )
       .toSorted((a, b) => automationRunRecency(b) - automationRunRecency(a))
+    // A PTY a person typed in during any run stays theirs, whichever run reuses it now.
+    const personalPtys = new Set(
+      runs.filter((run) => run.session?.phase === 'interactive').map((run) => run.terminalPtyId)
+    )
     for (const run of runs) {
       if (!deps.runTerminalAlive(run)) {
         // A run chat's closed tab ends its session even while its agent still works on the turn.
@@ -81,7 +85,7 @@ export function createRunTerminalRetention(deps: RunTerminalRetentionDeps): RunT
       }
       // The newest run controls a reused pane; older runs retain their links until it closes.
       const key = run.terminalPaneKey ?? run.chatSessionId ?? run.id
-      if (!ownedPaneKeys.has(key)) {
+      if (!ownedPaneKeys.has(key) && !(run.terminalPtyId && personalPtys.has(run.terminalPtyId))) {
         ownedPaneKeys.add(key)
         live.push(run)
       }

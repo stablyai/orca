@@ -19,6 +19,33 @@ import {
 } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { automationRunAcceptedTarget } from './automation-agent-run-result'
 import { publishChatTabInBackground } from '../../runtime/session-tabs/chat/background-chat-tab-publication'
+import type { AgentSessionRecordStore } from '../../runtime/agent-session/records/agent-session-record-store'
+
+/** How reuse treats an earlier run's chat: passes over it, fails on it, or sends to it. */
+export function reusableChatRecord(
+  store: AgentSessionRecordStore,
+  id: string,
+  automation: Pick<Automation, 'agentId' | 'workspaceId'>
+) {
+  const selected = store.selectWritableRecord(id)
+  if (selected.kind === 'missing' && !store.readOnly) {
+    return 'skip' as const
+  }
+  const current =
+    selected.kind === 'writable' && !store.isSessionUnreadable(id)
+      ? store.getConversation(id)
+      : null
+  if (!current) {
+    return 'unavailable' as const
+  }
+  // Either drive-separator spelling names the same workspace.
+  return current.provider !== automation.agentId ||
+    !automation.workspaceId ||
+    windowsDriveSeparatorKey(current.location.workspaceId) !==
+      windowsDriveSeparatorKey(automation.workspaceId)
+    ? ('skip' as const)
+    : current
+}
 
 export async function reuseAutomationChat(
   runtime: OrcaRuntimeService,
@@ -59,25 +86,12 @@ export async function reuseAutomationChat(
       if (!store) {
         throw preparationError?.error
       }
-      const selected = store.selectWritableRecord(id)
-      if (selected.kind === 'missing' && !store.readOnly) {
+      const current = reusableChatRecord(store, id, automation)
+      if (current === 'skip') {
         continue
       }
-      if (selected.kind !== 'writable' || store.isSessionUnreadable(id)) {
+      if (current === 'unavailable') {
         throw new Error('Chat record is unavailable')
-      }
-      const current = store.getConversation(id)
-      if (!current) {
-        throw new Error('Chat record is unavailable')
-      }
-      if (
-        current.provider !== automation.agentId ||
-        // Either drive-separator spelling names the same workspace.
-        !automation.workspaceId ||
-        windowsDriveSeparatorKey(current.location.workspaceId) !==
-          windowsDriveSeparatorKey(automation.workspaceId)
-      ) {
-        continue
       }
       if (preparationError || !host) {
         throw preparationError?.error ?? new Error('Chat host is unavailable')
