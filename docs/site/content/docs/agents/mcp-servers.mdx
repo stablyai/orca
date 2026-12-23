@@ -46,6 +46,15 @@ orca mcp add "npx -y @acme/docs-mcp" --name docs --projects website --approve <c
 
 The code covers the name, the command and its arguments or the address, the projects, the agents and the names of keys, but not the values of named keys. For `remove` it belongs to the server as it stands, and there is no undo. It stops mistakes; it isn't a lock, because any program running as you can repeat the call.
 
+A code works only on the host that gave it. A script makes both calls once for each host, and reads the code from the first call's JSON:
+
+```bash
+for host in laptop build-box; do
+  code=$(orca mcp add --file server.json --environment "$host" --json | jq -r '.error.data.approvalFingerprint // empty')
+  [ -n "$code" ] && orca mcp add --file server.json --environment "$host" --approve "$code"
+done
+```
+
 Keys come only from a file or standard input: `orca mcp add --file server.json`, or `--file -`, with an `mcpServers` block. The commands never print their values. To edit a server or sign in to it, use Settings.
 
 ## Sign in once
