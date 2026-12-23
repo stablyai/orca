@@ -5,7 +5,6 @@ import {
 } from './structured-agent-session-close-work'
 import {
   createStructuredAgentSessionStopStartingChild,
-  cutClosingStructuredAgentSession,
   type StructuredAgentSessionConversationLifetimeHost
 } from './structured-agent-session-conversation-lifetime-host'
 import type { AgentSessionStartFailure } from '../startup/structured-agent-session-start-failure'
@@ -29,16 +28,13 @@ import {
   drainStructuredAgentSessionProviderEvidence,
   type StructuredAgentSessionStopEnding
 } from './structured-agent-session-host-stop-event'
-import type {
-  StructuredAgentSessionHostSession,
-  StructuredAgentSessionProviderChildIdentity
-} from '../host/structured-agent-session-host-types'
+import type { StructuredAgentSessionProviderChildIdentity } from '../host/structured-agent-session-host-types'
 import { StructuredAgentSessionIdleSweep } from './structured-agent-session-idle-sweep'
 import '../operations/structured-agent-session-mutation-admission'
 import { AGENT_SESSION_NOT_ATTACHED } from '../operations/structured-agent-session-mutation-refusals'
 import { deferredStructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import { sameProviderChild } from '../host/structured-agent-session-provider-child'
-import { stopClosedChat } from './structured-agent-session-closed-chat-stop'
+import { closeChat, stopClosedChat } from './structured-agent-session-closed-chat-stop'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   stopWorkspaceSleepChat,
@@ -274,7 +270,7 @@ export function createStructuredAgentSessionConversationLifetime(
     },
     signal: shutdown.signal,
     /** Reuse open handles without waiting for startup; serialize new opens. Use before await because close may drop them. */
-    conversation: async (sessionId: string): Promise<StructuredAgentSessionHostSession> => {
+    conversation: async (sessionId: string, check?: () => void) => {
       shutdown.signal.throwIfAborted()
       const open = sessions.get(sessionId)
       if (open) {
@@ -287,6 +283,7 @@ export function createStructuredAgentSessionConversationLifetime(
       return serialize(sessionId, async () => {
         // Recheck at execution: queued reads may run after quit.
         shutdown.signal.throwIfAborted()
+        check?.()
         const session = await host.open(sessionId).catch((error: unknown) => {
           throw readRefusals.refusal(sessionId, error)
         })
@@ -304,10 +301,7 @@ export function createStructuredAgentSessionConversationLifetime(
       cause: StructuredAgentSessionCloseCause,
       { admit, keepPersonInputAfter, evictedBy }: StructuredAgentSessionHostCloseOptions = {}
     ) => {
-      if (!admit) {
-        cutClosingStructuredAgentSession(host, sessionId)
-      }
-      return serialize(sessionId, async () => {
+      return closeChat(host, sessionId, cause, !!admit, async () => {
         if (admit) {
           await admitClosingStructuredAgentSession(host, sessionId, admit, keepPersonInputAfter)
         }

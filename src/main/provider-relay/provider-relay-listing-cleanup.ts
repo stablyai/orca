@@ -7,6 +7,14 @@ import { providerRelayLaunchClaimed } from './provider-relay-shared-agents'
 /** Chats whose detached agent the daemon idle-stopped: it stops only work that had ended, so
  *  nothing of theirs was cut and restart offers leave them alone. */
 const idleStoppedThisRun = new Set<string>()
+type DetachedRun = { sessionId: string; instance: string; relayId: string }
+let detached: DetachedRun[] | undefined = []
+export function takeDetachedLaunchRuns() {
+  const runs = detached
+  detached = undefined
+  return runs ?? []
+}
+
 /** In-flight unsupported-agent closes per `(instance, relayId)`, so concurrent asks send one close. */
 const pendingUnsupportedCloses = new Map<string, Promise<void>>()
 
@@ -56,6 +64,9 @@ export async function keepListedProviderRelays(
     ) {
       await closeUnsupportedRelay(channel, instance, info.relayId)
       continue
+    }
+    if (detached && !info.attached && info.chatKey && !info.exit) {
+      detached.push({ sessionId: info.chatKey, instance, relayId: info.relayId })
     }
     if (!info.attached && info.chatKey && info.exit?.idleStopped) {
       idleStoppedThisRun.add(info.chatKey)

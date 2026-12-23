@@ -25,13 +25,39 @@ type StartKeptAgent = (
 
 /** Reattaches the agent the terminal host kept running for this chat while Orca was closed. */
 export async function rebindKeptStructuredAgentSessionAgent(
-  open: (sessionId: string) => Promise<unknown>,
+  open: (sessionId: string, check?: () => void) => Promise<unknown>,
   context: StructuredAgentSessionAttachContext,
   sessionId: string,
-  start: StartKeptAgent
+  start: StartKeptAgent,
+  passive?: () => boolean
 ): Promise<KeptAgentRebind> {
+  const { store } = context.deps
+  const closed = new Error('Chat closed during reconnect')
+  let entering = true
+  const isClosed = () => store.readOnly === false && store.isSessionExplicitlyClosed(sessionId)
+  const check = () => {
+    if (passive ? entering && !passive() : isClosed()) {
+      throw closed
+    }
+  }
   try {
-    return await rebind(open, context, sessionId, start)
+    const guarded: StructuredAgentSessionAttachContext = {
+      ...context,
+      serialize: (id, step) =>
+        context.serialize(id, () => {
+          if (entering) {
+            check()
+            entering = false
+          }
+          return step()
+        })
+    }
+    return await rebind(open, guarded, sessionId, start, check)
+  } catch (error) {
+    if (error === closed) {
+      return 'unresolved'
+    }
+    throw error
   } finally {
     // A chat that never opened has no retry or close to clear its undecided run; its next open asks.
     if (!context.sessions.has(sessionId)) {
@@ -41,15 +67,17 @@ export async function rebindKeptStructuredAgentSessionAgent(
 }
 
 async function rebind(
-  open: (sessionId: string) => Promise<unknown>,
+  open: (sessionId: string, check?: () => void) => Promise<unknown>,
   context: StructuredAgentSessionAttachContext,
   sessionId: string,
-  start: StartKeptAgent
+  start: StartKeptAgent,
+  check: () => void
 ): Promise<KeptAgentRebind> {
   const outcome = await withProviderRelayRebind(sessionId, async () => {
-    await open(sessionId)
+    await open(sessionId, check)
     return start(context, sessionId)
   })
+  check()
   if (hasAttachedProviderRelay(sessionId)) {
     return 'attached'
   }
@@ -73,6 +101,10 @@ async function rebind(
   const session = context.sessions.get(sessionId)
   if (session && !session.child) {
     await context.serialize(sessionId, async () => {
+      check()
+      if (context.sessions.get(sessionId) !== session || session.child) {
+        return
+      }
       const pending = await settleGoneStructuredAgentSessionGeneration(
         context.deps,
         sessionId,
@@ -122,22 +154,12 @@ export function restoreKeptChatAfterRefusal(
         if (!current() || providerRelayRebinding(sessionId)) {
           return
         }
-        let entering = true
         await rebindKeptStructuredAgentSessionAgent(
           async () => session,
-          {
-            ...context,
-            serialize: (id, step) =>
-              context.serialize(id, () => {
-                if (entering && !current()) {
-                  throw new Error('kept chat restore superseded')
-                }
-                entering = false
-                return step()
-              })
-          },
+          context,
           sessionId,
-          start
+          start,
+          current
         )
       })
       .catch(() => {})

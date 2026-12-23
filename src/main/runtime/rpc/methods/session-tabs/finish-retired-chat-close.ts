@@ -40,12 +40,11 @@ export async function finishRetiredChatClose(
     !host.reads.agentStarting(sessionId) &&
     !host.reads.startWindingDown(sessionId) &&
     structuredSessionCloseSettled(sessionId)
-  if (!stopped()) {
-    // Recheck in the session's serialized close, after any concurrent reopen.
-    await host.close(sessionId, 'user-close', {
-      admit: (work) => work.sessionId === sessionId && retired()
-    })
-  }
+
+  // Recheck in the session's serialized close, after any concurrent reopen.
+  await host.close(sessionId, 'user-close', {
+    admit: (work) => work.sessionId === sessionId && retired()
+  })
   return retired() && stopped()
     ? { closed: true, retirementConfirmed: true, agentStopped: true }
     : refusedMobileSessionTabClose('unknown-liveness')

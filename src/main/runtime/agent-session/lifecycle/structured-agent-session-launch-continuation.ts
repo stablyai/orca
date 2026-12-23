@@ -12,6 +12,7 @@ import {
   providerRelayChatsIdleStoppedThisRun,
   providerRelayRunLiveness
 } from '../../../provider-relay/app-provider-relays'
+import { takeDetachedLaunchRuns } from '../../../provider-relay/provider-relay-listing-cleanup'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import { isUnplannedAgentSessionOrcaStop } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-orca-stop'
 import type { KeptAgentRebind } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-kept-agent'
@@ -227,6 +228,16 @@ export function structuredAgentSessionLaunchContinuationDeps(
         resumeWorkOnRestart,
         keptRunning: async () => {
           await listProviderRelaysAtLaunch()
+          const closed = takeDetachedLaunchRuns().filter(({ sessionId }) =>
+            isExplicitlyClosedSession(host.deps.store, sessionId)
+          )
+          if (closed.length) {
+            void mapWithConcurrency(closed, KEPT_REBIND_CONCURRENCY, async (run) => {
+              await host.repairClosedChat(run.sessionId, run).catch((error: unknown) => {
+                console.warn('[agent-session] stopping a closed chat failed', error)
+              })
+            })
+          }
           // Held chats whose run may still be going; each relayed run asks only its daemon start.
           const held = host.deps.store
             .listHeldSessionIds()
