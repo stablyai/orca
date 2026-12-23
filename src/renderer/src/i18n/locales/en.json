@@ -1431,7 +1431,10 @@
       },
       "worktreeCardStyle": {
         "prFocused": "PR focused",
-        "minimal": "Minimal"
+        "minimal": "Minimal",
+        "preview": "Preview",
+        "sampleTitle": "Fix checkout total",
+        "sampleAgentMessage": "Totals now include tax"
       },
       "warpThemes": {
         "couldNotReadFile": "Could not read file.",
@@ -2714,6 +2717,7 @@
     "notifications": {
       "dockUnreadBadge": {
         "label": "Unread count on Dock icon",
+        "taskbarLabel": "Unread count on taskbar icon",
         "description": "Count workspaces with unread activity. Off by default.",
         "search": {
           "dock": "dock",
@@ -13372,7 +13376,7 @@
             },
             "worktreeCardStyle": {
               "title": "Card style",
-              "description": "Choose how workspace cards look in the sidebar."
+              "description": "How workspace cards look."
             },
             "appRail": {
               "title": "App rail",
@@ -25354,9 +25358,12 @@
         "alwaysAllow": "Always allow",
         "thisServer": "this server",
         "title": "{{from}} wants to message {{to}} on this computer",
-        "notNow": "Not now",
-        "serverTitle": "Let agents on {{server}} message bots here?",
-        "serverTitlePills": "Let agents on <server>{{server}}</server> message bots here?"
+        "accessTitle": "Let {{server}} message your bots?",
+        "about": "About this request",
+        "aboutBody": "An agent on {{server}} sent one of your bots a message. It’s waiting for you.",
+        "onceEffect": "Deliver this message",
+        "alwaysAllowEffect": "Deliver all from {{server}}",
+        "denyEffect": "Drop this message"
       },
       "clientAsk": {
         "declined": "Declined",
@@ -28749,6 +28756,7 @@
   "fileSearch": {
     "failed": "Search failed. Try again.",
     "filters": {
+      "textOnlyNote": "Filters and match options apply to Text results, not Files.",
       "toggle": "Toggle search details",
       "active": "{{count}} active",
       "includeSummary": "Include: {{patterns}}",
@@ -29642,7 +29650,7 @@
       "distroReplacedFoldersUnreadable": "Couldn't check which project folders are in {{distro}}, so nothing was moved. Try Move to host again.",
       "distroReplacedRegistryUnreadable": "Couldn't read Windows' list of WSL distros, so nothing was moved. Try Move to host again.",
       "distroReplacedMoveRunning": "A move to the {{distro}} host is already running. Try Move to host again when it finishes.",
-      "deferred": "Finishing your move to the {{distro}} host: some terminals are still busy.",
+      "deferred": "Finishing your move to the {{distro}} host: some terminals or chats are still busy.",
       "stuck": "An earlier move to the {{distro}} host hasn't finished settling.",
       "declined": "Moving is paused because you brought these projects back to this computer.",
       "stateLost": "Orca lost your earlier choice for {{distro}}, so it won't move these projects on its own.",
@@ -33990,6 +33998,8 @@
       "older": "Show {{count}} older",
       "moreMatches_one": "{{count}} more match. Search for more of a name to narrow it.",
       "moreMatches_other": "{{count}} more matches. Search for more of a name to narrow it.",
+      "moreRuns_one": "{{count}} more run",
+      "moreRuns_other": "{{count}} more runs",
       "searchFailed": "Couldn't search this bot's chats.",
       "searchRetry": "Try again",
       "showMoreWorkers_one": "Show {{count}} more worker",
