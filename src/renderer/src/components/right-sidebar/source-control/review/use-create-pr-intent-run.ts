@@ -23,6 +23,11 @@ import type { SourceControlCreatePrIntentTarget } from './use-create-pr-intent-t
 import type { SourceControlHostedReviewProviderHint } from './use-hosted-review-provider-hint'
 import { runWithFinally } from '@/lib/run-with-finally'
 
+export type CreatePrIntentRunOptions = {
+  // False when the click only offered a plain push; a rewritten branch then stops at the Force Push notice.
+  allowForcePush?: boolean
+}
+
 export function useSourceControlCreatePrIntentRun({
   activeRepo,
   activeWorktreeId,
@@ -71,134 +76,138 @@ export function useSourceControlCreatePrIntentRun({
   setIsExecutingBulk: SourceControlFileListing['setIsExecutingBulk']
   updateCommitDraft: SourceControlWorktreeOperationState['updateCommitDraft']
   worktreePath: string | null
-}): { runCreatePrIntent: () => Promise<void> } {
+}): { runCreatePrIntent: (options?: CreatePrIntentRunOptions) => Promise<void> } {
   const scope = useSourceControlScope()
-  const runCreatePrIntent = useCallback(async (): Promise<void> => {
-    if (
-      !activeRepo ||
-      !activeWorktreeId ||
-      !worktreePath ||
-      !branchName ||
-      isExecutingBulk ||
-      isGenerating ||
-      isRemoteOperationActive ||
-      prGenerating
-    ) {
-      return
-    }
-    const { createPrIntentRun, isCommitting, isCreatingPr } = operationStore.getState()
-    if (createPrIntentRun || isCommitting || isCreatingPr) {
-      return
-    }
+  const runCreatePrIntent = useCallback(
+    async (options?: CreatePrIntentRunOptions): Promise<void> => {
+      if (
+        !activeRepo ||
+        !activeWorktreeId ||
+        !worktreePath ||
+        !branchName ||
+        isExecutingBulk ||
+        isGenerating ||
+        isRemoteOperationActive ||
+        prGenerating
+      ) {
+        return
+      }
+      const { createPrIntentRun, isCommitting, isCreatingPr } = operationStore.getState()
+      if (createPrIntentRun || isCommitting || isCreatingPr) {
+        return
+      }
 
-    const token = createCreatePrIntentRunToken({
-      repoId: activeRepo.id,
-      worktreeId: activeWorktreeId,
-      worktreePath,
-      branch: branchName,
-      // Preserve the UI provider so failed eligibility probes can synthesize the right host’s local prep steps.
-      provider: provisionalHostedReviewProvider,
-      // Pin the selected base across asynchronous commit/push steps.
-      baseRef: effectiveBaseRef ?? null,
-      // The run outlives navigation; its git answers stay on the copy it started from.
-      pinnedCopy: resolveWorktreeGitCopyNow(activeWorktreeId, scope?.executionHostId)
-    })
-    const operationTarget = getCreatePrIntentOperationTarget(token)
-    const snapshot = createCreatePrIntentRunSnapshot({
-      initialEntries: entries,
-      initialUpstreamStatus: remoteStatus,
-      operationTarget,
-      refreshGitStatusForCreatePrIntent,
-      runIsCurrent: () => createPrIntentRunIsCurrent(operationStore, token),
-      setIsExecutingBulk,
-      token
-    })
-    const setNotice = (notice: CreatePrIntentNotice | null): void =>
-      setCreatePrIntentNotice(operationStore, notice)
-    operationStore.setState({ createPrIntentRun: token })
-    setNotice({
-      tone: 'muted',
-      message: translate(
-        'auto.components.right.sidebar.SourceControl.d37e68f61d',
-        'Preparing branch for review…'
-      )
-    })
+      const token = createCreatePrIntentRunToken({
+        repoId: activeRepo.id,
+        worktreeId: activeWorktreeId,
+        worktreePath,
+        branch: branchName,
+        // Preserve the UI provider so failed eligibility probes can synthesize the right host’s local prep steps.
+        provider: provisionalHostedReviewProvider,
+        // Pin the selected base across asynchronous commit/push steps.
+        baseRef: effectiveBaseRef ?? null,
+        // The run outlives navigation; its git answers stay on the copy it started from.
+        pinnedCopy: resolveWorktreeGitCopyNow(activeWorktreeId, scope?.executionHostId)
+      })
+      const operationTarget = getCreatePrIntentOperationTarget(token)
+      const snapshot = createCreatePrIntentRunSnapshot({
+        initialEntries: entries,
+        initialUpstreamStatus: remoteStatus,
+        operationTarget,
+        refreshGitStatusForCreatePrIntent,
+        runIsCurrent: () => createPrIntentRunIsCurrent(operationStore, token),
+        setIsExecutingBulk,
+        token
+      })
+      const setNotice = (notice: CreatePrIntentNotice | null): void =>
+        setCreatePrIntentNotice(operationStore, notice)
+      operationStore.setState({ createPrIntentRun: token })
+      setNotice({
+        tone: 'muted',
+        message: translate(
+          'auto.components.right.sidebar.SourceControl.d37e68f61d',
+          'Preparing branch for review…'
+        )
+      })
 
-    await runWithFinally(
-      async () => {
-        try {
-          const prepared = await runCreatePrIntentBranchPrep({
-            generateCommitMessageForCreatePrIntent,
-            handleCommit,
-            operationStore,
-            operationTarget,
-            runRemoteAction,
-            setCreatePrIntentNotice: setNotice,
-            snapshot,
-            token,
-            updateCommitDraft
-          })
-          if (!prepared) {
-            return
+      await runWithFinally(
+        async () => {
+          try {
+            const prepared = await runCreatePrIntentBranchPrep({
+              generateCommitMessageForCreatePrIntent,
+              handleCommit,
+              operationStore,
+              operationTarget,
+              runRemoteAction,
+              setCreatePrIntentNotice: setNotice,
+              snapshot,
+              token,
+              updateCommitDraft
+            })
+            if (!prepared) {
+              return
+            }
+            await runCreatePrIntentReviewStep({
+              allowForcePush: options?.allowForcePush !== false,
+              createHostedReviewForCreatePrIntent,
+              operationTarget,
+              readHostedReviewCreationEligibilityForIntent,
+              refreshBranchCompareForCreatePrIntent,
+              runRemoteAction,
+              setCreatePrIntentNotice: setNotice,
+              snapshot,
+              token
+            })
+          } catch (error) {
+            console.warn('[SourceControl] Create PR intent failed', error)
+            if (!snapshot.abortIfStale()) {
+              setNotice({
+                tone: 'destructive',
+                message: translate(
+                  'auto.components.right.sidebar.SourceControl.d7492cafce',
+                  'Could not refresh Source Control. Retry Create PR.'
+                )
+              })
+            }
           }
-          await runCreatePrIntentReviewStep({
-            createHostedReviewForCreatePrIntent,
-            operationTarget,
-            readHostedReviewCreationEligibilityForIntent,
-            refreshBranchCompareForCreatePrIntent,
-            runRemoteAction,
-            setCreatePrIntentNotice: setNotice,
-            snapshot,
-            token
-          })
-        } catch (error) {
-          console.warn('[SourceControl] Create PR intent failed', error)
-          if (!snapshot.abortIfStale()) {
-            setNotice({
-              tone: 'destructive',
-              message: translate(
-                'auto.components.right.sidebar.SourceControl.d7492cafce',
-                'Could not refresh Source Control. Retry Create PR.'
-              )
+        },
+        () => {
+          if (operationStore.getState().createPrIntentRun === token) {
+            operationStore.setState({
+              createPrIntentRun: null,
+              ...(snapshot.wasAbortedByStaleTarget() ? { createPrIntentNotice: null } : {})
             })
           }
         }
-      },
-      () => {
-        if (operationStore.getState().createPrIntentRun === token) {
-          operationStore.setState({
-            createPrIntentRun: null,
-            ...(snapshot.wasAbortedByStaleTarget() ? { createPrIntentNotice: null } : {})
-          })
-        }
-      }
-    )
-  }, [
-    activeRepo,
-    activeWorktreeId,
-    branchName,
-    createHostedReviewForCreatePrIntent,
-    effectiveBaseRef,
-    entries,
-    generateCommitMessageForCreatePrIntent,
-    getCreatePrIntentOperationTarget,
-    handleCommit,
-    isExecutingBulk,
-    isGenerating,
-    isRemoteOperationActive,
-    operationStore,
-    prGenerating,
-    readHostedReviewCreationEligibilityForIntent,
-    refreshGitStatusForCreatePrIntent,
-    refreshBranchCompareForCreatePrIntent,
-    provisionalHostedReviewProvider,
-    remoteStatus,
-    runRemoteAction,
-    scope?.executionHostId,
-    setIsExecutingBulk,
-    updateCommitDraft,
-    worktreePath
-  ])
+      )
+    },
+    [
+      activeRepo,
+      activeWorktreeId,
+      branchName,
+      createHostedReviewForCreatePrIntent,
+      effectiveBaseRef,
+      entries,
+      generateCommitMessageForCreatePrIntent,
+      getCreatePrIntentOperationTarget,
+      handleCommit,
+      isExecutingBulk,
+      isGenerating,
+      isRemoteOperationActive,
+      operationStore,
+      prGenerating,
+      readHostedReviewCreationEligibilityForIntent,
+      refreshGitStatusForCreatePrIntent,
+      refreshBranchCompareForCreatePrIntent,
+      provisionalHostedReviewProvider,
+      remoteStatus,
+      runRemoteAction,
+      scope?.executionHostId,
+      setIsExecutingBulk,
+      updateCommitDraft,
+      worktreePath
+    ]
+  )
 
   return { runCreatePrIntent }
 }

@@ -85,7 +85,7 @@ export type UsageRateLimitFailureKind =
 /** Renderer-only: why a provider set up on this device shows no usage under the owning host. */
 export type OwnerNotSetUpPlaceholder =
   | { kind: 'not-configured'; ownerLabel: string; signInSavedHereOnly: boolean }
-  /** The host reports Claude on API-key billing and with no login alike, so it cannot say which. */
+  /** Hosts before API-key detection report Claude on API-key billing and with no login alike. */
   | { kind: 'claude-unknown'; ownerLabel: string }
 
 /** The account and runtime slot whose credentials a reading used; a null id is System default. */
@@ -99,6 +99,8 @@ export type UsageRateLimitMetadata = {
   source?: UsageRateLimitSource
   attemptedSources?: UsageRateLimitSource[]
   failureKind?: UsageRateLimitFailureKind
+  /** Copilot: an ok CLI-cache reading that refreshes only once `gh` is set up; not a failure. Older hosts omit it. */
+  refreshNeedsGhSetup?: boolean
   credentialSource?: string
   authProvenance?: string
   lastSuccessfulSource?: UsageRateLimitSource
@@ -120,6 +122,25 @@ export type UsageRateLimitMetadata = {
   unsupportedUsage?: boolean
   /** When this login was last seen signed out, kept through later non-sign-in failures; not shown. */
   signedOutAt?: number
+  /** Claude/Codex/Muse: this login bills an API key or custom endpoint, so it has no plan windows. */
+  apiKeyBilling?: true
+  /** Antigravity: chats on this host sign in with this, so they bill Google Cloud per use; the
+   *  reading then carries no plan windows. Older hosts omit it. */
+  chatBilledMethod?: AntigravityChatBilledMethod
+}
+
+export type AntigravityChatBilledMethod = 'gemini-api-key' | 'agent-platform'
+
+/** Today's local usage for an API-key-billed reading; costUsd is null when nothing was priced. */
+export type ProviderApiSpend = {
+  /** Local calendar day (YYYY-MM-DD) on the host that read the logs. */
+  day: string
+  costUsd: number | null
+  /** Some of today's usage has no list price, so costUsd is a lower bound. */
+  partlyUnpriced: boolean
+  tokens: number
+  /** False when the agent's logs carry no prices at all (Muse). */
+  pricesKnown: boolean
 }
 
 export type ProviderRateLimits = {
@@ -137,6 +158,7 @@ export type ProviderRateLimits = {
     | 'zcode'
     | 'muse'
     | 'deepseek'
+    | 'mistral-vibe'
   /** 5-hour session window, null if not available. */
   session: RateLimitWindow | null
   /** 7-day weekly window, null if not available. */
@@ -170,10 +192,12 @@ export type ProviderRateLimits = {
   planType?: string | null
   /** Unix ms timestamp of the last successful data update. */
   updatedAt: number
-  /** Human-readable error message, null when status is 'ok'. */
+  /** Human-readable error message; an 'ok' reading sets it only when it is a cached copy that could not refresh. */
   error: string | null
   status: ProviderRateLimitStatus
   usageMetadata?: UsageRateLimitMetadata
+  /** Today's estimated spend from local logs; set only on API-key-billed readings while usage tracking is on. */
+  apiSpend?: ProviderApiSpend | null
 }
 
 export type CodexRateLimitResetOutcome = 'reset' | 'nothingToReset' | 'noCredit' | 'alreadyRedeemed'
@@ -210,6 +234,21 @@ export type AntigravityAccountUsage = {
   /** True when Orca selected this account for launches (even if a running agy temporarily wrote another login). */
   selected?: boolean
   rateLimits: ProviderRateLimits | null
+}
+
+/** Why an inactive Antigravity account has no reading, or that its read is in flight. */
+export type InactiveAntigravityReadStatus =
+  | 'reading'
+  | 'failed'
+  | 'sign-in-hold'
+  | 'unsupported-sign-in'
+  | 'old-agy'
+  /** This host never reads inactive accounts (Windows, or a non-host target). */
+  | 'not-read'
+
+export type InactiveAntigravityRead = {
+  accountId: string
+  status: InactiveAntigravityReadStatus
 }
 
 export type GrokAccountStatus = {
@@ -259,6 +298,7 @@ export type RateLimitState = {
   zcode: ProviderRateLimits | null
   muse: ProviderRateLimits | null
   deepseek: ProviderRateLimits | null
+  mistralVibe: ProviderRateLimits | null
   /** Cookie is stored outside GlobalSettings; this durable flag keeps MiniMax visible across reloads/snapshot refreshes. */
   minimaxCookieConfigured: boolean
   /** Expose API-key presence only; main retains the secret. Combined with cookie presence, keeps MiniMax visible across reloads. */
@@ -282,6 +322,8 @@ export type RateLimitState = {
   inactiveCodexAccounts: InactiveAccountUsage[]
   /** Saved Antigravity accounts for `antigravityTarget` with last-known cached readings. */
   antigravityAccounts?: AntigravityAccountUsage[]
+  /** Last inactive-read outcome per saved Antigravity account without a reading; absent on older hosts. */
+  inactiveAntigravityReads?: InactiveAntigravityRead[]
 }
 
 export type RuntimeTargetUsageProvider = 'claude' | 'codex'
@@ -292,9 +334,12 @@ export type AttributedProviderUsage = {
   reading: ProviderRateLimits | null
 }
 
+/** Providers a runtime-target read covers; Copilot has no Orca-selected account, so it is always the System default. */
+export type TargetUsageReadProvider = RuntimeTargetUsageProvider | 'copilot'
+
 /** One runtime target's selected-account usage; a provider is absent when its account is unknown. */
 export type RuntimeTargetUsageRead = Partial<
-  Record<RuntimeTargetUsageProvider, AttributedProviderUsage>
+  Record<TargetUsageReadProvider, AttributedProviderUsage>
 >
 
 /** One runtime target's Antigravity reading and saved-account cache; `switched` flags a mid-read login change. */

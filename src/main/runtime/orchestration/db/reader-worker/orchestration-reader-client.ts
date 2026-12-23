@@ -11,6 +11,10 @@ import type {
   WorkerRequestTransport,
   WorkerThreadFactory
 } from '../../../../worker-threads/worker-thread-transport'
+import {
+  readPeerWorkerReportPage,
+  readConsumedWorkerReports
+} from '../peer-runs/peer-worker-report-queries'
 import { readConnectorWorkerCandidates } from '../connector-workers/connector-worker-candidates'
 import { readWorkerTerminalListPage } from '../worker-terminal/worker-terminal-list-page-read'
 import { readWorkerReportWaitRows } from '../worker-terminal/worker-report-wait-rows-read'
@@ -23,6 +27,11 @@ import {
   readWorkerLineageRows
 } from '../dispatch-context/dispatch-worker-reads'
 import { readWorkerAttentionInputs } from '../worker-terminal/worker-terminal-attention-query'
+import {
+  batchDispatchReports,
+  readPrints
+} from '../../../../bots/bot-items-linked-worker-print-reads'
+import { readWorkerDockReasons } from '../../dock/worker-dock-reasons'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import type {
   OrchestrationReadName,
@@ -51,6 +60,8 @@ const IN_PLACE: {
     args: OrchestrationReads[K]['args']
   ) => OrchestrationReads[K]['value']
 } = {
+  peerWorkerReportPage: readPeerWorkerReportPage,
+  consumedWorkerReports: readConsumedWorkerReports,
   connectorWorkerCandidates: (connection, args) =>
     readConnectorWorkerCandidates(connection, args.sessionIds, args.now),
   workerTerminalListPage: (connection, args) => readWorkerTerminalListPage(connection, args),
@@ -70,7 +81,12 @@ const IN_PLACE: {
     }),
   workerLineageRows: (connection, args) => readWorkerLineageRows(connection, args.dispatchIds),
   workerAttentionInputs: (connection, args) =>
-    readWorkerAttentionInputs(connection, args.dispatchIds)
+    readWorkerAttentionInputs(connection, args.dispatchIds),
+  linkedWorkerPrints: (connection, args) => readPrints(connection, args.kept),
+  linkedWorkerReportsAndReasons: (connection, args) => ({
+    reports: batchDispatchReports(connection, args.reportDispatchIds),
+    reasons: readWorkerDockReasons(connection, args.reasonDispatchIds)
+  })
 }
 
 /** The file a connection reads; empty for an in-memory database. */

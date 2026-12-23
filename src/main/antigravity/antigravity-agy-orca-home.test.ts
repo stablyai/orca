@@ -17,6 +17,12 @@ import {
   AntigravityChatAuthConfigSchema,
   type AntigravityChatAuthConfig
 } from '../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
+import {
+  ANTIGRAVITY_API_KEY_MISSING,
+  ANTIGRAVITY_API_KEY_UNREADABLE,
+  ANTIGRAVITY_CLOUD_PROJECT_MISSING
+} from '../../shared/agent-accounts/antigravity/antigravity-launch-messages'
+import { providerStartupFailureFact } from '../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
 import type { AgentSessionAccountHome } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 
 // The test homes have no selected OS account to restore.
@@ -24,12 +30,14 @@ vi.mock('./native-account-launch', () => ({
   restoreSelectedAntigravityAccount: async () => undefined
 }))
 
-// No key is saved in Orca's store.
-vi.mock('./antigravity-chat-api-key-store', () => ({ hasAntigravityChatApiKey: async () => false }))
+// By default no key is saved in Orca's store.
+const hasSavedKey = vi.hoisted(() => vi.fn(async () => false))
+vi.mock('./antigravity-chat-api-key-store', () => ({ hasAntigravityChatApiKey: hasSavedKey }))
 
 const { ANTIGRAVITY_LAUNCH_SPEC } = await import('./antigravity-acp-launch-spec')
 const { acpLaunchSpecForAccount } = await import('../acp/launch/acp-launch-command')
 const { antigravityAgyOrcaAccount } = await import('./antigravity-agy-orca-home')
+const { prepareAcpLaunch } = await import('../acp/launch/acp-structured-launch-preparation')
 const { AcpListingRefused } = await import('../acp/discovery/acp-listing-account')
 
 const folders: string[] = []
@@ -105,6 +113,42 @@ it("refuses a key chat with no key, and doesn't list for it", async () => {
     antigravityAgyOrcaAccount.prepare!(env, { method: 'gemini-api-key' }, undefined, 'listing')
   ).rejects.toBeInstanceOf(AcpListingRefused)
   expect(existsSync(join(home, 'antigravity-acp', 'settings.json'))).toBe(false)
+})
+
+// Clients translate these Details by exact match, so they must reach the failure unaltered.
+it.each([
+  ['own', '.gemini'],
+  ['orca', 'antigravity-agy-chat']
+])('says why a chat in the %s home cannot sign in, word for word', async (_case, homeFolder) => {
+  const { account } = acpLaunchSpecForAccount(ANTIGRAVITY_LAUNCH_SPEC, {
+    variable: 'GEMINI_HOME',
+    path: join('/data', homeFolder)
+  })
+  const startFailure = async (method: 'agent-platform' | 'gemini-api-key') =>
+    providerStartupFailureFact(
+      await prepareAcpLaunch(
+        async () => ({
+          command: '/bin/agy',
+          env: { GEMINI_HOME: folder(), HOME: folder() },
+          antigravityChatAuth: parsed({ method }),
+          spec: { command: 'agy', account }
+        }),
+        () => {}
+      ).catch((error: unknown) => error)
+    )
+  expect(await startFailure('agent-platform')).toMatchObject({
+    kind: 'launchPreparationFailed',
+    detail: { text: ANTIGRAVITY_CLOUD_PROJECT_MISSING }
+  })
+  expect(await startFailure('gemini-api-key')).toMatchObject({
+    kind: 'notSignedIn',
+    detail: { text: ANTIGRAVITY_API_KEY_MISSING }
+  })
+  hasSavedKey.mockResolvedValueOnce(true)
+  expect(await startFailure('gemini-api-key')).toMatchObject({
+    kind: 'notSignedIn',
+    detail: { text: ANTIGRAVITY_API_KEY_UNREADABLE }
+  })
 })
 
 it("gives a Google method agy's login file and every other method none", async () => {

@@ -1,4 +1,4 @@
-import { withRemoteRuntimeTailscaleHint } from '../../../../../shared/remote-runtime/remote-runtime-tailscale-hint'
+import { withRemoteRuntimeConnectionHint } from '../../../../../shared/remote-runtime/remote-runtime-connection-hint'
 import type { WebRuntimeConnectionState } from './web-runtime-connection-frame-router'
 
 type WebRuntimeConnectionWaiterOptions = {
@@ -43,7 +43,7 @@ export class WebRuntimeConnectionWaiters {
         cleanup()
         reject(
           new Error(
-            withRemoteRuntimeTailscaleHint(
+            withRemoteRuntimeConnectionHint(
               'Timed out while connecting to the remote Orca runtime.',
               this.options.endpoint
             )
@@ -74,7 +74,7 @@ export class WebRuntimeConnectionWaiters {
   rejectUnavailable(): void {
     this.rejectAll(
       new Error(
-        withRemoteRuntimeTailscaleHint(
+        withRemoteRuntimeConnectionHint(
           'Could not connect to the remote Orca runtime.',
           this.options.endpoint
         )

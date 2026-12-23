@@ -8,14 +8,41 @@ import {
   ingestGitGrepLine,
   ingestRgJsonLine
 } from './text-search'
+import { toRgIncludeGlobs } from './text-search-glob-patterns'
 
 describe('buildRgArgs', () => {
   it('excludes VCS metadata after user include globs so a broad include cannot re-add it', () => {
     const args = buildRgArgs('needle', '.', { includePattern: '*' })
-    const includeIndex = args.indexOf('*')
+    const includeIndex = args.indexOf('**/*')
     const vcsExcludeIndex = args.indexOf('!{.git,.jj}')
     expect(includeIndex).toBeGreaterThan(-1)
     expect(vcsExcludeIndex).toBeGreaterThan(includeIndex)
+  })
+
+  it('anchors a ./ exclude at the search root, where rg would match nothing for ./dist', () => {
+    const globs = buildRgArgs('needle', '.', { excludePattern: './dist, out' }).filter((arg) =>
+      arg.startsWith('!')
+    )
+    expect(globs).toEqual(['!/dist', '!out', '!{.git,.jj}'])
+  })
+})
+
+describe('toRgIncludeGlobs', () => {
+  it.each([
+    ['src', ['**/src', '**/src/**']],
+    ['src/', ['**/src/**']],
+    ['packages/app', ['packages/app', 'packages/app/**']],
+    ['foo\\/', ['**/foo\\/**']],
+    ['/', ['!*']],
+    ['/,src/', ['**/src/**']],
+    ['/,!*.md', ['!*']],
+    ['!*.md', ['!*.md']],
+    ['#notes/a/', ['\\#notes/a/**']],
+    ['./src', ['/src', '/src/**']],
+    ['./src/', ['/src/**']],
+    ['./*.ts,!./gen', ['/*.ts', '/*.ts/**', '!/gen']]
+  ])('expands the include %s to %j', (includePattern, globs) => {
+    expect(toRgIncludeGlobs(includePattern)).toEqual(globs)
   })
 })
 

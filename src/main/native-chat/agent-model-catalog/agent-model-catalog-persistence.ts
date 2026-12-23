@@ -32,7 +32,7 @@ export type AgentModelCatalogPersistence = {
 /** One row per catalog entry, so a save writes only the entries whose listing changed. */
 export function createAgentModelCatalogFilePersistence(
   directory: string
-): AgentModelCatalogPersistence {
+): AgentModelCatalogPersistence & { close: () => Promise<void> } {
   // Stored state or an older build's file could not be read: this session saves nothing,
   // leaving both for the next start. Rediscovery refills memory meanwhile.
   let cold = false
@@ -99,11 +99,15 @@ export function createAgentModelCatalogFilePersistence(
     }
   }
 
-  const flush = async (): Promise<void> => {
+  const cancelScheduledFlush = (): void => {
     if (timer !== null) {
       clearTimeout(timer)
       timer = null
     }
+  }
+
+  const flush = async (): Promise<void> => {
+    cancelScheduledFlush()
     while (flushInFlight || (pending && !cold)) {
       if (!flushInFlight) {
         flushInFlight = runFlush().finally(() => {
@@ -174,6 +178,12 @@ export function createAgentModelCatalogFilePersistence(
       }
       schedule(SAVE_COALESCE_MS)
     },
-    flush
+    flush,
+    /** Saves what is pending once and releases the database; a later save writes per call. */
+    async close() {
+      await flush()
+      cancelScheduledFlush()
+      cache.close()
+    }
   }
 }

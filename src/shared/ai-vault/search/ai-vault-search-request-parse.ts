@@ -8,9 +8,15 @@ import {
 import { resolveSessionSearchLimit } from './ai-vault-search-limit'
 import type { AiVaultSearchScopeIdentity } from './ai-vault-search-scope'
 import type { AiVaultSearchRequest } from './ai-vault-search-types'
+import {
+  AI_VAULT_SEARCH_NAMED_SESSIONS_MAX,
+  AI_VAULT_TITLE_FIT,
+  type AiVaultSearchNamedSession
+} from './ai-vault-search-title-match'
 
 const VALID_AGENTS: ReadonlySet<string> = new Set<string>(AI_VAULT_AGENTS)
 const VALID_SORTS: ReadonlySet<string> = new Set<string>(AI_VAULT_SEARCH_SORTS)
+const TITLE_FITS = Object.values(AI_VAULT_TITLE_FIT)
 const ISO_DATETIME_WITH_OFFSET_RE =
   /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?(Z|[+-](\d{2}):(\d{2}))$/
 
@@ -124,6 +130,33 @@ function parseFilters(raw: unknown): NonNullable<AiVaultSearchRequest['filters']
   return filters
 }
 
+function parseNamedSessions(raw: unknown): AiVaultSearchNamedSession[] {
+  if (!Array.isArray(raw) || raw.length > AI_VAULT_SEARCH_NAMED_SESSIONS_MAX) {
+    throw new Error('Invalid search namedSessions.')
+  }
+  return raw.map((entry: unknown) => {
+    if (
+      !isRecord(entry) ||
+      typeof entry.agent !== 'string' ||
+      entry.agent.length < 1 ||
+      entry.agent.length > 64 ||
+      typeof entry.sessionId !== 'string' ||
+      entry.sessionId.length < 1 ||
+      entry.sessionId.length > 512
+    ) {
+      throw new Error('Invalid search namedSessions.')
+    }
+    if (entry.fit === undefined) {
+      return { agent: entry.agent, sessionId: entry.sessionId }
+    }
+    const fit = TITLE_FITS.find((value) => value === entry.fit)
+    if (fit === undefined) {
+      throw new Error('Invalid search namedSessions.')
+    }
+    return { agent: entry.agent, sessionId: entry.sessionId, fit }
+  })
+}
+
 function parseWithin(raw: unknown): AiVaultSearchScopeIdentity {
   if (!isRecord(raw)) {
     throw new Error('Invalid search scope identity.')
@@ -202,6 +235,15 @@ export function parseAiVaultSearchRequest(raw: unknown): AiVaultSearchRequest {
   }
   if (raw.within !== undefined) {
     result.within = parseWithin(raw.within)
+  }
+  if (raw.namedSessions !== undefined) {
+    result.namedSessions = parseNamedSessions(raw.namedSessions)
+  }
+  if (raw.titles !== undefined) {
+    if (typeof raw.titles !== 'boolean') {
+      throw new Error('Invalid titles flag.')
+    }
+    result.titles = raw.titles
   }
   if (raw.debug !== undefined) {
     if (typeof raw.debug !== 'boolean') {

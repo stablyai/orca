@@ -42,7 +42,7 @@ import { notifyProjectionListeners } from './agent-status-projection-notify'
 import { KeyedChangeJournal } from '../../../../../../shared/collections/keyed-change-journal'
 
 const EMPTY_DASHBOARD_ROWS: DashboardAgentRow[] = []
-const NOOP_COMMIT = (): void => {}
+export const NOOP_AGENT_PROJECTION_COMMIT = (): void => {}
 
 /** Live keyed derivatives; historical views capture explicitly. */
 export class AgentStatusProjection {
@@ -213,7 +213,7 @@ export class AgentStatusProjection {
   ): () => void {
     const data = this.data
     if (isAgentStatusProjectionNoop(data, state, changes, refreshKeys, fullResync)) {
-      return NOOP_COMMIT
+      return NOOP_AGENT_PROJECTION_COMMIT
     }
     const topology = stageProjectionTopology(data, state, changes, refreshKeys)
     const publishTerminalTypes = stageTerminalLeafAgentTypes(data, state, topology.changedKeys)

@@ -19,7 +19,7 @@ import { printResult } from '../output/command-result-output'
 import {
   getOptionalMouseButtonFlag,
   getOptionalNumberFlag,
-  getOptionalStringFlag,
+  getOptionalStringFlagAllowingEmpty,
   getRequiredFiniteNumber,
   getRequiredStringFlag,
   getRequiredStringFlagAllowingEmpty
@@ -208,7 +208,7 @@ export const BROWSER_INTERACT_HANDLERS: Record<string, CommandHandler> = {
       selector: element,
       ...target
     })
-    printResult(result, json, (v) => String(v))
+    printResult(result, json, (v) => String(readElementState(v, what)))
   },
   inserttext: async ({ flags, client, cwd, json }) => {
     const text = getRequiredStringFlag(flags, 'text')
@@ -259,7 +259,7 @@ export const BROWSER_INTERACT_HANDLERS: Record<string, CommandHandler> = {
     const locator = getRequiredStringFlag(flags, 'locator')
     const value = getRequiredStringFlag(flags, 'value')
     const action = getRequiredStringFlag(flags, 'action')
-    const text = getOptionalStringFlag(flags, 'text')
+    const text = getOptionalStringFlagAllowingEmpty(flags, 'text')
     const target = await getBrowserCommandTarget(flags, cwd, client)
     const result = await client.call<unknown>('browser.find', {
       locator,
@@ -291,4 +291,10 @@ export const BROWSER_INTERACT_HANDLERS: Record<string, CommandHandler> = {
     const result = await client.call<unknown>('browser.highlight', { selector, ...target })
     printResult(result, json, () => `Highlighted ${selector}`)
   }
+}
+
+// Why: the helper answers `{ [what]: boolean, origin }`; printing the object showed `[object Object]`.
+function readElementState(result: unknown, what: string): unknown {
+  const state = typeof result === 'object' && result ? Reflect.get(result, what) : undefined
+  return typeof state === 'boolean' ? state : result
 }

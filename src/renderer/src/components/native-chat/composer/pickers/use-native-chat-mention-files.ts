@@ -1,3 +1,4 @@
+import { workspaceFileRoot } from '@/lib/files/search/workspace-file-root'
 import { useMemo } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store/index'
@@ -8,6 +9,8 @@ import {
   chatWorkspaceByTabId as findTerminalTabWorktreeId,
   workspaceTabById
 } from '../../../../lib/agent-session/tab-identity/structured-chat-tab-index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { worktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import { useFileListWorktree } from '@/store/workspaces/selection/use-selected-worktree'
 import { withFolderPaths } from '../../../../../../shared/quick-open/quick-open-folder-paths'
 import {
@@ -46,12 +49,12 @@ export function useNativeChatMentionFiles(args: {
   const { query, terminalTabId, structuredWorktreeId } = args
   const enabled = query !== null
   // Closed is the common state, so the tab scan only runs while a token is open.
-  const worktreeId = useAppStore((state) =>
+  const worktreeId = useAppStoreKey('tabsByWorktree', (tabsByWorktree) =>
     enabled
-      ? (structuredWorktreeId ?? findTerminalTabWorktreeId(state.tabsByWorktree, terminalTabId))
+      ? (structuredWorktreeId ?? findTerminalTabWorktreeId(tabsByWorktree, terminalTabId))
       : null
   )
-  const worktreePath = useFileListWorktree(worktreeId)?.path ?? null
+  const worktreePath = workspaceFileRoot(useFileListWorktree(worktreeId))
   const chatRoot = useAppStore((state) =>
     worktreeId
       ? resolveNativeChatTabDirectory(
@@ -80,7 +83,8 @@ export function useNativeChatMentionFiles(args: {
     if (query === null) {
       return { files: NO_FILES, openFileCount: 0, loading: list.loading, failed }
     }
-    const openMatches = rankQuickOpenFilesWithHistory(query, openFiles, history)
+    const foldsUnicode = () => worktreeHostFoldsUnicodeSpellings(worktreeId, worktreePath)
+    const openMatches = rankQuickOpenFilesWithHistory(query, openFiles, history, foldsUnicode)
       .slice(0, MENTION_FILE_LIMIT)
       .map((item) => item.path)
     const openPaths = new Set(openMatches.map((path) => mentionPathKey(path, chatRoot)))
@@ -95,7 +99,8 @@ export function useNativeChatMentionFiles(args: {
     const workspaceMatches = rankQuickOpenFilesWithHistory(
       query,
       withFolderPaths(list.files),
-      history
+      history,
+      foldsUnicode
     )
       .filter((item) => !openPaths.has(mentionPathKey(item.path, worktreePath)))
       .slice(0, MENTION_FILE_LIMIT - openMatches.length)
@@ -116,5 +121,5 @@ export function useNativeChatMentionFiles(args: {
       loading: list.loading,
       failed
     }
-  }, [chatRoot, failed, history, list.files, list.loading, openFiles, query, worktreePath])
+  }, [chatRoot, failed, history, list.files, list.loading, openFiles, query, worktreeId, worktreePath])
 }

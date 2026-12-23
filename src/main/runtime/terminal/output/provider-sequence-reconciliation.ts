@@ -79,6 +79,25 @@ export function rebaseEndpointLosses(
 }
 
 // Cap only while endpoint loss is pending: detached bytes never cross main's stream, whereas warm attaches can legitimately lead for in-flight frames.
+export type AttachProviderSequence = {
+  value: number
+  generation: 'continued' | 'reset'
+  connection?: number
+  snapshotValue?: number
+}
+
+/** Bytes a reattach's painted snapshot covers past the stream's attach point; they also arrive live. */
+export function providerSnapshotLead(
+  providerSequence: Pick<AttachProviderSequence, 'value' | 'snapshotValue'>
+): number {
+  const { value, snapshotValue } = providerSequence
+  return typeof snapshotValue === 'number' &&
+    Number.isFinite(snapshotValue) &&
+    snapshotValue > value
+    ? Math.floor(snapshotValue) - Math.floor(value)
+    : 0
+}
+
 export function translateProviderSnapshotSequence(params: {
   providerOffset: number
   providerSeq: number
