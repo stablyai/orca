@@ -251,12 +251,13 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
 
   /** Whether, right now, the pane still runs `session` in Claude, outside Agent Teams, on an
    *  account other than the selected one: earlier restarts take seconds. A pane this pass just
-   *  restarted may still be typing its own resume command, so its foreground isn't required. */
-  private async claudePaneStillMoves(
+   *  restarted may still be typing its own resume command, so its foreground isn't required.
+   *  Answers synchronously except for the foreground read, so the stop can re-ask the rest. */
+  private claudePaneStillMoves(
     ptyId: string,
     session: AgentProviderSessionMetadata,
     justRestarted: boolean
-  ): Promise<boolean> {
+  ): boolean | Promise<boolean> {
     const pty = this.ptysById.get(ptyId)
     const pane = pty?.connected ? this.claudePaneOf(pty) : null
     const handle = this.handleByPtyId.get(ptyId)
@@ -284,9 +285,10 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
     ) {
       return false
     }
-    return (
-      justRestarted || (await readAgentPaneForeground(this.ptyController, ptyId, 'claude')) === true
-    )
+    if (justRestarted) {
+      return true
+    }
+    return readAgentPaneForeground(this.ptyController, ptyId, 'claude').then((fg) => fg === true)
   }
 
   /** A switch landing during the restart leaves unknown which account its spawn read: restart again

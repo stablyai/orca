@@ -133,7 +133,7 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
         ) {
           return 'not_local'
         }
-        // A synchronous stillCurrent is asked again at the stop itself: a cancel may land during the awaits since.
+        // Asked again at the stop, where only a synchronous refusal counts: a cancel may land during the awaits since.
         if (stillCurrentNow(stillCurrent) === false) {
           return manual ? 'foreground_unverified' : 'busy'
         }
