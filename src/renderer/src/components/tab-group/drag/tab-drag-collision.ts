@@ -50,6 +50,16 @@ function distanceToRect(point: { x: number; y: number }, rect: ClientRect): numb
   return Math.hypot(dx, dy)
 }
 
+function withVisibleRect(collision: Collision, rect: ClientRect | undefined): Collision {
+  return rect ? { ...collision, data: { ...collision.data, rect } } : collision
+}
+
+/** The scroller-clipped rect attached by resolveTabDragCollisions; dnd-kit's `over.rect` is unclipped. */
+export function collisionVisibleRect(collision: Collision | undefined): ClientRect | null {
+  const rect = collision?.data?.rect
+  return typeof rect?.left === 'number' && typeof rect.width === 'number' ? rect : null
+}
+
 /**
  * Resolve drops against what the user sees: only the split under the pointer, only the visible part
  * of each tab (scrolled-off tabs keep unclipped rects over the neighbouring split), and in strip
@@ -88,7 +98,7 @@ export function resolveTabDragCollisions(
   const scoped = { ...args, droppableContainers, droppableRects }
   const hits = pointerWithin(scoped)
   if (hits.length > 0) {
-    return hits
+    return hits.map((hit) => withVisibleRect(hit, droppableRects.get(hit.id)))
   }
   if (!pointer || tabs.length === 0) {
     return closestCenter(scoped)
@@ -96,7 +106,7 @@ export function resolveTabDragCollisions(
   return tabs
     .map(({ droppable, rect }): Collision => ({
       id: droppable.id,
-      data: { droppableContainer: droppable, value: distanceToRect(pointer, rect) }
+      data: { droppableContainer: droppable, value: distanceToRect(pointer, rect), rect }
     }))
     .sort((a, b) => a.data!.value - b.data!.value)
 }
