@@ -79,7 +79,7 @@ export function createTerminalShutdownGuardController({
   let partialRendererStopSettled = false
   const owners = preserveWorkspace ? tabs.map((tab) => trackTabOwner(tab, sameBinding)) : undefined
   const notices =
-    preserveWorkspace || exitGuardPtyIds.some(get().isPtyShutdownPending)
+    keepIdentifiers || preserveWorkspace || exitGuardPtyIds.some(get().isPtyShutdownPending)
       ? new Map(exitGuardPtyIds.map((id) => [id, getTerminalNoticeLifetime(id)]))
       : undefined
 
@@ -147,7 +147,7 @@ export function createTerminalShutdownGuardController({
     markCommittedPtyShutdowns(committedPtyIds)
     settleDeferredPtyShutdownExits(committedPtyIds, 'committed')
     settleDeferredPtyShutdownExits(rolledBackPtyIds, 'rolled-back')
-    clearCommittedPtyShutdownSettlements(settledPtyIds, true)
+    clearCommittedPtyShutdownSettlements(settledPtyIds)
   }
 
   const stopRendererPtys = async (): Promise<{
@@ -247,7 +247,7 @@ export function createTerminalShutdownGuardController({
       for (const snapshot of handlerSnapshots) {
         snapshot.commit?.()
       }
-      noteCommittedPtyShutdownSettlements(exitGuardPtyIds, lifetime)
+      noteCommittedPtyShutdownSettlements(exitGuardPtyIds, { captured, keepIdentifiers })
     },
     markShutdownPending,
     rollbackShutdown,

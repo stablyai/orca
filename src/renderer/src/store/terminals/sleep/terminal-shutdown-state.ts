@@ -227,5 +227,5 @@ export function commitTerminalShutdownState({
   const settledPtyIds = exitGuardPtyIds.filter((ptyId) => !get().isPtyShutdownPending(ptyId))
   markCommittedPtyShutdowns(settledPtyIds)
   settleDeferredPtyShutdownExits(settledPtyIds, 'committed')
-  clearCommittedPtyShutdownSettlements(settledPtyIds, !keepIdentifiers)
+  clearCommittedPtyShutdownSettlements(settledPtyIds)
 }

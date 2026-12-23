@@ -56,9 +56,10 @@ export function recordTabRowChanges(
         lastPosition = position
       }
       if (previousTab !== tab) {
-        const prior = previousRows?.[index]
+        const atIndex = previousRows?.[index]
+        const prior = atIndex?.id === tab.id ? atIndex : previousTab
         const owner = prior && guardedOwners.get(prior)
-        if (prior?.id === tab.id && owner?.continues(prior, tab) && !guardedOwners.has(tab)) {
+        if (prior && owner?.continues(prior, tab) && !guardedOwners.has(tab)) {
           guardedOwners.set(tab, owner)
         }
         tabIds.add(tab.id)
