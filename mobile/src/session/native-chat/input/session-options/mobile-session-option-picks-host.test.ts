@@ -119,12 +119,13 @@ async function startDesktop(initial: { globalModel: string; botModel: string }) 
     [BOT_SESSION_ID, { location: { workspaceId: `folder:${BOT_HOME_WORKSPACE_ID}` } }],
     [REGULAR_SESSION_ID, { location: { workspaceId: 'repo::/work/regular' } }]
   ])
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: botOfSession only reads deps.store.getConversation(sessionId)?.location.workspaceId; subscribeStatus satisfies BotItemUsageLimitWaits.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: keepSessionPicksOnBot only reads these two deps.store lookups; subscribeStatus satisfies BotItemUsageLimitWaits.
   setStructuredAgentSessionHost({
     subscribeStatus: () => () => {},
     deps: {
       store: {
-        getConversation: (id: string) => conversations.get(id)
+        getConversation: (id: string) => conversations.get(id),
+        latestClearedFrom: () => null
       }
     }
   } as unknown as StructuredAgentSessionHost)
@@ -217,7 +218,7 @@ function mountSelectionController(args: { client: RpcClient; sessionId: string }
 
 // Each test starts a real desktop RPC server and pairs a phone over an encrypted WebSocket.
 describe('phone structured option picks over real RPC', { timeout: 60_000 }, () => {
-  it('keeps a model picked in a bot chat on that bot and leaves the global last pick alone', async () => {
+  it("keeps a model picked in a bot's Home Chat on that bot and leaves the global last pick alone", async () => {
     const desktop = await startDesktop({
       globalModel: 'claude-opus-4-6',
       botModel: 'claude-sonnet-4-6'
