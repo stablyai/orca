@@ -22,22 +22,11 @@ export function openCodeBusyTimeoutMs(dbPath: string): number {
 }
 
 export function openOpenCodeDatabaseReadonly(dbPath: string): SyncDatabase {
-  const db = new SyncDatabase(dbPath, {
-    readonly: true,
+  return new SyncDatabase(dbPath, {
+    foreignReadOnly: true,
     fileMustExist: true,
     timeout: openCodeBusyTimeoutMs(dbPath)
   })
-  try {
-    db.pragma('query_only = ON')
-    return db
-  } catch (error) {
-    try {
-      db.close()
-    } catch {
-      // Preserve the query_only setup failure if closing also fails.
-    }
-    throw error
-  }
 }
 
 /** Materialize the read synchronously; the database closes before this function returns. */

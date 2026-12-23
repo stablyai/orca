@@ -132,7 +132,7 @@ async function listAiVaultSessions(
   })
   const depth = requestedAiVaultSessionDepth(args)
   const afterFingerprint = parsedHost?.kind === 'runtime' ? args?.afterFingerprint : undefined
-  const poll = args?.background === true || undefined
+  const poll = args?.background === true ? true : args?.wake === true ? 'wake' : undefined
   // Why: every renderer request carries its own cancellation signal, so
   // coalescing has to survive them — the coordinator hands all same-key callers
   // one scan and only aborts it once every one of them has cancelled.
@@ -190,7 +190,10 @@ async function scanAiVaultSessionsByHostScope(
             scanRuntimeAiVaultSessions({
               hostInfo,
               scanner: handlerOptions.scanRuntimeAiVaultSessions,
-              listArgs: args ? { ...args, afterFingerprint: undefined } : undefined,
+              // "All hosts" is no person's ask of any one host, so it never wakes one.
+              listArgs: args
+                ? { ...args, afterFingerprint: undefined, wake: undefined }
+                : undefined,
               options: {
                 signal,
                 timeoutMs: allHostsRuntimeScanTimeoutMs(hostInfo)

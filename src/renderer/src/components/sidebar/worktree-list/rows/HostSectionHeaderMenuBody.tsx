@@ -20,6 +20,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { sshConnectVerb } from '@/ssh/ssh-connect-verb'
@@ -32,6 +33,7 @@ import {
 import { describeRuntimeCompatBlock } from '@/runtime/hosts/display/runtime-host-copy'
 import { startWslHostAndReloadProjects } from '@/runtime/hosts/wsl/wsl-host-user-start'
 import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { unwrapRuntimeRpcResult } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { RuntimeStatus } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { HostHeaderRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
@@ -90,18 +92,18 @@ export function HostSectionHeaderMenuBody({
   const [removeOpen, setRemoveOpen] = useState(false)
   const [repairOpen, setRepairOpen] = useState(false)
   const mountedRef = useMountedRef()
-  const sshStatus = useAppStore((s) => {
+  const sshStatus = useAppStoreKey('sshConnectionStates', (sshConnectionStates) => {
     const parsed = parseExecutionHostId(row.hostId)
     if (parsed?.kind !== 'ssh') {
       return null
     }
-    return s.sshConnectionStates.get(parsed.targetId)?.status ?? null
+    return sshConnectionStates.get(parsed.targetId)?.status ?? null
   })
 
   const parsedHost = parseExecutionHostId(row.hostId)
   const runtimeEnvironmentId = parsedHost?.kind === 'runtime' ? parsedHost.environmentId : null
-  const repairRoute = useAppStore((s) => {
-    const environment = s.runtimeEnvironments.find((entry) => entry.id === runtimeEnvironmentId)
+  const repairRoute = useAppStoreKey('runtimeEnvironments', (runtimeEnvironments) => {
+    const environment = runtimeEnvironments.find((entry) => entry.id === runtimeEnvironmentId)
     return environment ? runtimePairingRepairRoute(environment) : 'access-link'
   })
   const repairableWithAccessLink = repairRoute === 'access-link'
@@ -220,12 +222,11 @@ export function HostSectionHeaderMenuBody({
             return
           }
           toast.error(
-            err instanceof Error
-              ? err.message
-              : translate(
-                  'auto.components.sidebar.HostSectionHeaderMenu.2c29e2de68',
-                  'Connection failed'
-                )
+            readIpcErrorDetail(err) ??
+              translate(
+                'auto.components.sidebar.HostSectionHeaderMenu.2c29e2de68',
+                'Connection failed'
+              )
           )
         }
       },

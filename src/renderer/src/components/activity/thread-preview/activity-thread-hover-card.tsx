@@ -111,7 +111,6 @@ function ActivityThreadHoverCardContent({
   const review = useWorktreeCardReviewDetails({
     worktree,
     repo: repo ?? undefined,
-    settings: foundation.settings,
     hasProjectGroups: foundation.hasProjectGroups,
     cardProps: foundation.cardProps,
     newCardStyle: foundation.newCardStyle
@@ -289,7 +288,10 @@ function ActivityThreadHoverCardContent({
 
         {/* Ports */}
         {foundation.workspacePorts.length > 0 && (
-          <WorktreeCardPortsDetails ports={foundation.workspacePorts} />
+          <WorktreeCardPortsDetails
+            ports={foundation.workspacePorts}
+            runtimeTarget={foundation.workspacePortTarget}
+          />
         )}
       </SelectedTextCopyMenu>
     </HoverCardContent>

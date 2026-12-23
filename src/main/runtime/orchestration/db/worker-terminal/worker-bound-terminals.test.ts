@@ -315,6 +315,20 @@ describe('terminals bound to a worker', () => {
     expect(closed).toEqual([worker.tab.terminalHandle])
   })
 
+  it('a kept worker does not expose Allow Auto-Close on its bound terminals', () => {
+    const worker = startWorker(personChat)
+    keepPaneOpen(db, worker.agentPaneKey)
+
+    expect(paneAutoCloseState(db, setupTerminals, worker.agentPaneKey)).toEqual({ kept: true })
+    expect(paneAutoCloseState(db, setupTerminals, worker.tab.paneKey)).toBeNull()
+
+    db.allowWorkerTerminalAutoClose(worker.agentPaneKey, () => null)
+    expect(paneAutoCloseState(db, setupTerminals, worker.tab.paneKey)).toMatchObject({
+      kept: false,
+      boundTo: { paneKey: worker.agentPaneKey }
+    })
+  })
+
   it('a cleanup that fails partway never rejects, and the next call closes what is left', async () => {
     const worker = startWorker(botChat)
     const { runtime, closed } = host(worker)

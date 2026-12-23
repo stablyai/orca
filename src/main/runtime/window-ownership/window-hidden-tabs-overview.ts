@@ -6,7 +6,6 @@ import {
 } from '../../../shared/execution-host/execution-host'
 import {
   MAIN_WINDOW_KEY,
-  isBotWindowClaims,
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
 import type { OtherWindowTabOverview } from '../../../shared/window-ownership/window-ownership-contracts'
@@ -178,7 +177,7 @@ export function listOtherWindowTabsOf(
 ): OtherWindowTabOverview[] {
   const botWindowKeys = new Set<string>()
   for (const [windowKey, claims] of state.claimsByWindow) {
-    if (windowKey !== askingWindowKey && isBotWindowClaims(claims)) {
+    if (windowKey !== askingWindowKey && claims.some((claim) => claim.kind === 'bot')) {
       botWindowKeys.add(windowKey)
     }
   }
@@ -188,7 +187,7 @@ export function listOtherWindowTabsOf(
   const workspaces = new Set<WorkspaceIdentity>(state.appliedGroups.keys())
   if (botWindowKeys.size > 0) {
     for (const [ws, owner] of state.applied) {
-      if (botWindowKeys.has(owner)) {
+      if (botWindowKeys.has(owner) && state.claimByWorkspace.get(ws)?.startsWith('bot:')) {
         workspaces.add(ws)
       }
     }

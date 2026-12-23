@@ -75,7 +75,11 @@ describe('PushDispatcher', () => {
     expect(sent.sort()).toEqual(['legacy-1', 'legacy-2', 'tablet', 'tailscale', 'watch-new'])
   })
 
-  it('strips repo/branch names, agent output, and worktree paths in redacted delivery mode', () => {
+  it.each([
+    ['redacted', 'agent:repo-1%3A%3A%2FUsers%2Falice%2Fsecret-repo:pane-1:1767225600000'],
+    ['full', 'agent-attention:local%00%00new:retry:question:q1'],
+    ['disabled', 'agent-attention:local%00%00new:retry:question:q1']
+  ] as const)('redacts private payloads in %s mode', (deliveryMode, notificationId) => {
     const sent: PushSendNotification[] = []
     const client: Pick<PushGatewayClient, 'send'> = {
       send: async ({ registrationIds, notification }) => {
@@ -99,10 +103,9 @@ describe('PushDispatcher', () => {
     const dispatcher = new PushDispatcher({
       client,
       registry: { listDevices: () => devices, setPushRegistration: () => true },
-      deliveryMode: 'redacted'
+      deliveryMode
     })
     dispatcher.start()
-    const notificationId = 'agent:repo-1%3A%3A%2FUsers%2Falice%2Fsecret-repo:pane-1:1767225600000'
     dispatcher.enqueue({
       type: 'notification',
       source: 'agent-task-complete',
@@ -118,6 +121,10 @@ describe('PushDispatcher', () => {
       notificationEpoch: 'epoch'
     })
 
+    if (deliveryMode === 'disabled') {
+      expect(sent).toEqual([])
+      return
+    }
     expect(sent).toHaveLength(1)
     expect(sent[0]).toMatchObject({
       title: 'Orca',
@@ -137,7 +144,12 @@ describe('PushDispatcher', () => {
       notificationEpoch: 'epoch'
     })
     expect(sent).toHaveLength(2)
-    expect(sent[0].notificationId).toBeDefined()
+    expect(sent[0].notificationId).toBe(
+      {
+        full: 'redacted:8de07c5fe31c02e29fe5f12b80c26b6fcd38b810bd5b0065f9c5f3fc89701f04',
+        redacted: 'redacted:89b049fefa1d82e192d8ce12945a61cd4cd66fb86da223f77e1f3a6609147bd5'
+      }[deliveryMode]
+    )
     expect(sent[1].notificationId).toBe(sent[0].notificationId)
     expect(JSON.stringify(sent[1])).not.toContain('secret-repo')
   })
@@ -269,7 +281,7 @@ describe('PushDispatcher', () => {
     const covered = dispatcher.coveredTokenDigests({ subject: 'wt', tokenDigests: ['digest'] })
     await vi.waitFor(() => expect(retry).toBeDefined())
     retry!()
-    expect(await covered).toEqual(['digest'])
+    expect((await covered).coveredTokenDigests).toEqual(['digest'])
     expect(sends).toBe(2)
   })
 })

@@ -7,6 +7,7 @@ import {
   type BotItem
 } from '../../shared/bots/bot-items'
 import { botItemStaleDays } from '../../shared/bots/bot-item-groups'
+import { BoundedMap } from '../../shared/collections/bounded-map'
 import type { BotAgent } from '../../shared/bot-types'
 import type { BotWorkerSummary } from '../../shared/bots/bot-work-list'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
@@ -15,6 +16,9 @@ import type { BotItemRecord } from './bot-items-schema'
 import { type BotItemAccess, botItemListScope } from './bot-item-access'
 
 const FRESH_MS = 15_000
+const MAX_CACHE_ENTRIES = 128
+// Cursors are two numbers per scope; keep a wider bound so rotating scopes never starve Planned scans.
+const MAX_PLANNED_CURSORS = 2048
 /** Items in progress or waiting read, newest first; the block shows at most 12 rows anyway. */
 const WORKING_READ = 12
 /** Max Planned pages read per refresh while skipping open-work items; if hit, the next refresh resumes there. */
@@ -24,6 +28,8 @@ const PAGE = 100
 
 type Listed = Pick<BotItemRecord, 'number' | 'lastActivityAt'> &
   Partial<Pick<BotItemRecord, 'snoozedUntil'>>
+/** The turn the section is for: its agent quotes titles its own way, and is given its own CLI name. */
+export type BotActiveWorkTurn = { agent?: BotAgent; cliCommand?: string }
 type Shown = Parameters<typeof botActiveWorkSection>[0][number]
 
 export type BotActiveWorkItemOptions = {
@@ -42,36 +48,92 @@ export type BotActiveWorkReads<R extends Listed = BotItemRecord> = {
   views: (items: readonly R[]) => Promise<Shown[]>
   workers: () => Promise<BotWorkerSummary[]>
   staleDays?: number | null
-  /** The agent of the turn the section is for, which quotes its titles its own way. */
-  agent?: BotAgent
+  turn?: BotActiveWorkTurn
 }
 
 type PlannedCursor = { at: number; number: number }
 type Cached = {
-  at: number
+  wallAt: number
+  monoAt: number
   section: Promise<BotActiveWorkSection>
-  pending: boolean
-  nextPlannedCursor?: PlannedCursor
+  explicitNow: boolean
 }
+
+const monotonicNow = (): number =>
+  typeof performance !== 'undefined' ? performance.now() : Date.now()
+const withinFresh = (now: number, at: number): boolean => now >= at && now - at < FRESH_MS
+const isFresh = (entry: Cached, wallNow: number, monoNow: number): boolean =>
+  withinFresh(wallNow, entry.wallAt) && (entry.explicitNow || withinFresh(monoNow, entry.monoAt))
 
 /** A reader of the section, which rejects on a failure so the turn keeps what it last had.
  *  Concurrent or slow reads for the same bot coalesce onto the single in-flight read so a
  *  turn-note timeout never stacks overlapping scans. */
 export function createBotActiveWorkReader() {
   const cache = new Map<string, Cached>()
+  const inFlight = new Map<string, Promise<BotActiveWorkSection>>()
+  const plannedCursors = new BoundedMap<string, PlannedCursor>({ maxEntries: MAX_PLANNED_CURSORS })
+  let expiryTimer: ReturnType<typeof setTimeout> | null = null
+
+  const pruneAndCap = (wallNow: number, monoNow: number, explicitNow: boolean): void => {
+    for (const [entryKey, entry] of cache) {
+      if (entry.explicitNow === explicitNow && !isFresh(entry, wallNow, monoNow)) {
+        cache.delete(entryKey)
+      }
+    }
+    for (const entryKey of cache.keys()) {
+      if (cache.size <= MAX_CACHE_ENTRIES) {
+        break
+      }
+      cache.delete(entryKey)
+    }
+  }
+
+  const scheduleExpiry = (): void => {
+    if (expiryTimer !== null) {
+      clearTimeout(expiryTimer)
+      expiryTimer = null
+    }
+    let nextExpireAt = Number.POSITIVE_INFINITY
+    for (const entry of cache.values()) {
+      if (!entry.explicitNow) {
+        nextExpireAt = Math.min(nextExpireAt, entry.monoAt + FRESH_MS)
+      }
+    }
+    if (nextExpireAt === Number.POSITIVE_INFINITY) {
+      return
+    }
+    expiryTimer = setTimeout(
+      () => {
+        expiryTimer = null
+        pruneAndCap(Date.now(), monotonicNow(), false)
+        scheduleExpiry()
+      },
+      Math.max(1, Math.min(FRESH_MS, nextExpireAt - monotonicNow()))
+    )
+    expiryTimer.unref?.()
+  }
+
   return async <R extends Listed>(
     /** The bot and the scope its reads cover: one cache entry each. */
     key: string,
     reads: BotActiveWorkReads<R>,
     now?: number
   ): Promise<BotActiveWorkSection> => {
+    const active = inFlight.get(key)
+    if (active) {
+      return active
+    }
     const explicitNow = now !== undefined
     const startedAt = now ?? Date.now()
+    const monoNow = monotonicNow()
+    pruneAndCap(startedAt, monoNow, explicitNow)
     const hit = cache.get(key)
-    if (hit && (hit.pending || startedAt - hit.at < FRESH_MS)) {
+    if (hit && isFresh(hit, startedAt, monoNow)) {
+      cache.delete(key)
+      cache.set(key, hit)
       return hit.section
     }
-    const resumePlannedCursor = hit?.nextPlannedCursor
+    const resumePlannedCursor = plannedCursors.get(key)
     let nextPlannedCursor: PlannedCursor | undefined
     const section = (async () => {
       const needsYou: R[] = []
@@ -193,24 +255,33 @@ export function createBotActiveWorkReader() {
         unreadPlanned: Math.max(0, plannedTotal - shownStalePlanned.length),
         now: startedAt,
         staleDays,
-        agent: reads.agent
+        ...reads.turn
       })
     })()
-    const entry: Cached = { at: startedAt, section, pending: true }
-    cache.set(key, entry)
-    // Mark settled when done; a failed read is evicted so the next turn retries immediately.
+    inFlight.set(key, section)
+    // Cache settled reads separately from in-flight deduplication; a failed read leaves no cache entry.
     void section.then(
       () => {
-        entry.pending = false
-        entry.nextPlannedCursor = nextPlannedCursor
-        if (!explicitNow) {
-          entry.at = Date.now()
+        if (inFlight.get(key) === section) {
+          inFlight.delete(key)
+        }
+        if (nextPlannedCursor) {
+          plannedCursors.set(key, nextPlannedCursor)
+        } else {
+          plannedCursors.delete(key)
+        }
+        const wallAt = explicitNow ? startedAt : Date.now()
+        const monoAt = monotonicNow()
+        cache.delete(key)
+        cache.set(key, { wallAt, monoAt, section, explicitNow })
+        pruneAndCap(wallAt, monoAt, explicitNow)
+        if (!explicitNow && expiryTimer === null) {
+          scheduleExpiry()
         }
       },
       () => {
-        entry.pending = false
-        if (cache.get(key)?.section === section) {
-          cache.delete(key)
+        if (inFlight.get(key) === section) {
+          inFlight.delete(key)
         }
       }
     )
@@ -223,23 +294,23 @@ const readers = new WeakMap<OrcaRuntimeService, ReturnType<typeof createBotActiv
 /** What a turn's live work holds: whose items, and whether the bot's workers too. */
 export type BotActiveWorkScope = { items: BotItemAccess; workers: boolean }
 
-function scopeKey({ items, workers }: BotActiveWorkScope): string {
-  return JSON.stringify([items.kind === 'everyone' ? '*' : items.accounts, workers])
-}
+const scopeKey = ({ items, workers }: BotActiveWorkScope): string =>
+  JSON.stringify([items.kind === 'everyone' ? '*' : items.accounts, workers])
 
 /** The runtime's reads for a turn of one of `botId`'s chats. */
 export function readBotActiveWork(
   runtime: OrcaRuntimeService,
   botId: string,
   scope: BotActiveWorkScope,
-  agent?: BotAgent
+  turn: BotActiveWorkTurn = {}
 ): Promise<BotActiveWorkSection> {
   const reader = readers.get(runtime) ?? createBotActiveWorkReader()
   readers.set(runtime, reader)
   const people = botItemListScope(scope.items)
   const bot = runtime.bots?.list().find((entry) => entry.id === botId)
   const staleDays = botItemStaleDays(bot?.itemsStale)
-  return reader(`${botId}\n${scopeKey(scope)}\n${staleDays ?? 'never'}\n${agent ?? ''}`, {
+  const turnKey = `${turn.agent ?? ''}\n${turn.cliCommand ?? ''}`
+  return reader(`${botId}\n${scopeKey(scope)}\n${staleDays ?? 'never'}\n${turnKey}`, {
     items: (status, limit, cursor, options) =>
       runtime.botItems.store().list({
         botId,
@@ -254,6 +325,6 @@ export function readBotActiveWork(
     views: (items) => runtime.botItems.views(items),
     workers: async () => (scope.workers ? runtime.botWork.listActive(botId) : []),
     staleDays,
-    agent
+    turn
   })
 }

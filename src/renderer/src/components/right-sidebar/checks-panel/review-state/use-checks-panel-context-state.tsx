@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useNow } from '@/lib/window-activity/use-now'
 import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
 import { getGitHubPRCacheKey } from '../../../../../../shared/github/cache/github-cache-key'
@@ -192,13 +193,15 @@ export function useChecksPanelContextState(model: ChecksPanelContextStateInput) 
     refreshRequestKeyRef.current = null
   }
   // Background refresh replaces the whole cache map; subscribe only to this repo/branch entry.
-  const prCacheEntry = useAppStore((s) => selectReviewCacheEntry(s.prCache, prCacheKey || null))
+  const prCacheEntry = useAppStoreKey('prCache', (prCache) =>
+    selectReviewCacheEntry(prCache, prCacheKey || null)
+  )
   const pr: PRInfo | null = isStaleMergedGitHubReviewForHead(prCacheEntry, activeWorktree?.head)
     ? null
     : (prCacheEntry?.data ?? null)
   const prCachedHasPR = prCacheEntry ? pr !== null : null
-  const hostedReviewEntryData = useAppStore((s) =>
-    hostedReviewCacheKey ? (s.hostedReviewCache[hostedReviewCacheKey]?.data ?? null) : null
+  const hostedReviewEntryData = useAppStoreKey('hostedReviewCache', (hostedReviewCache) =>
+    hostedReviewCacheKey ? (hostedReviewCache[hostedReviewCacheKey]?.data ?? null) : null
   )
   // A merged review cached before HEAD moved is not this branch's review; it would block Create as "already exists".
   const hostedReview = isStaleMergedGitHubReviewForHead(
@@ -240,8 +243,8 @@ export function useChecksPanelContextState(model: ChecksPanelContextStateInput) 
       ? s.getEffectiveGitHubPRRefreshState(prCacheKey, Math.max(prRefreshStateNow, panelClockNow))
       : undefined
   )
-  const rawPRRefreshState = useAppStore((s) =>
-    prCacheKey ? s.prRefreshStates[prCacheKey] : undefined
+  const rawPRRefreshState = useAppStoreKey('prRefreshStates', (prRefreshStates) =>
+    prCacheKey ? prRefreshStates[prCacheKey] : undefined
   )
   const prNumber = pr?.number ?? null
 
