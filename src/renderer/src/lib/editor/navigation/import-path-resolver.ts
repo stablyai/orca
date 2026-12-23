@@ -2,7 +2,8 @@ import type { LanguageFamilyId } from './language-grammar-registry'
 import {
   buildRelativeImportCandidates,
   isRelativeSpecifier,
-  resolveFirstExistingCandidatePaths
+  resolveFirstExistingCandidatePaths,
+  resolveLiteralThenStrippedPath
 } from './import-candidate-paths'
 import {
   loadNearestPackageSubpathImports,
@@ -10,6 +11,7 @@ import {
 } from './package-subpath-imports-resolver'
 import type { PackageSubpathMode } from './package-subpath-targets'
 import { buildTsconfigAliasCandidates, loadWorktreeTsconfigPaths } from './tsconfig-paths-resolver'
+import { stripScriptComments } from '../../../../../shared/text/script-comment-stripping'
 
 export {
   buildRelativeImportCandidates,
@@ -184,7 +186,8 @@ export function findLocalSymbolImport(
     return null
   }
   if (family === 'ecmascript') {
-    for (const match of sourceText.matchAll(ES_NAMED_IMPORT_STATEMENT)) {
+    const code = stripScriptComments(sourceText, false)
+    for (const match of code.matchAll(ES_NAMED_IMPORT_STATEMENT)) {
       const clause = match[1]?.trim()
       const specifier = match[2]
       if (!clause || !specifier) {
@@ -275,45 +278,46 @@ export async function resolveImportTargetPath(
   packageMode: PackageSubpathMode = 'import',
   passive = false
 ): Promise<{ filePath: string; relativePath: string } | null> {
-  let relCandidates: string[] = []
-  if (family === 'python' ? specifier.startsWith('.') : isRelativeSpecifier(specifier)) {
-    relCandidates = buildRelativeImportCandidates(currentRelativePath, specifier, family)
-  } else if (family === 'ecmascript') {
-    if (specifier.startsWith('#')) {
-      const pkgConfig = await loadNearestPackageSubpathImports(
-        worktreePath,
-        currentRelativePath,
-        pathsExist,
-        readFile,
-        cacheScopeKey,
-        packageMode
-      )
-      if (signal?.aborted) {
-        return null
-      }
-      if (pkgConfig) {
-        const pkgMatch = resolvePackageSubpathCandidates(specifier, pkgConfig)
-        if (pkgMatch.matched) {
+  const resolvePath = async (targetPath: string) => {
+    let relCandidates: string[] = []
+    if (family === 'python' ? targetPath.startsWith('.') : isRelativeSpecifier(targetPath)) {
+      relCandidates = buildRelativeImportCandidates(currentRelativePath, targetPath, family)
+    } else if (family === 'ecmascript') {
+      if (targetPath.startsWith('#')) {
+        const pkgConfig = await loadNearestPackageSubpathImports(
+          worktreePath,
+          currentRelativePath,
+          pathsExist,
+          readFile,
+          cacheScopeKey,
+          packageMode
+        )
+        if (signal?.aborted) {
+          return null
+        }
+        const pkgMatch = pkgConfig && resolvePackageSubpathCandidates(targetPath, pkgConfig)
+        if (pkgMatch?.matched) {
           relCandidates = pkgMatch.candidates
           if (relCandidates.length === 0) {
             return null
           }
         }
       }
+      if (relCandidates.length === 0) {
+        const config = await loadWorktreeTsconfigPaths(worktreePath, readFile, cacheScopeKey)
+        relCandidates = buildTsconfigAliasCandidates(targetPath, config)
+      }
     }
-    if (relCandidates.length === 0) {
-      const config = await loadWorktreeTsconfigPaths(worktreePath, readFile, cacheScopeKey)
-      relCandidates = buildTsconfigAliasCandidates(specifier, config)
+    if (signal?.aborted || relCandidates.length === 0) {
+      return null
     }
+    // Plain hover skips extensionless candidates, whose directory check costs an extra read.
+    const candidates = passive
+      ? relCandidates
+          .filter((rel) => rel.slice(rel.lastIndexOf('/') + 1).includes('.'))
+          .slice(0, MAX_PASSIVE_PROBES)
+      : relCandidates
+    return resolveFirstExistingCandidatePaths(worktreePath, candidates, pathsExist, readFile)
   }
-  if (signal?.aborted || relCandidates.length === 0) {
-    return null
-  }
-  // Plain hover skips extensionless candidates, whose directory check costs an extra read.
-  const candidates = passive
-    ? relCandidates
-        .filter((rel) => rel.slice(rel.lastIndexOf('/') + 1).includes('.'))
-        .slice(0, MAX_PASSIVE_PROBES)
-    : relCandidates
-  return resolveFirstExistingCandidatePaths(worktreePath, candidates, pathsExist, readFile)
+  return resolveLiteralThenStrippedPath(specifier, family, packageMode, resolvePath, signal)
 }

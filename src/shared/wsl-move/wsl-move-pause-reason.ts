@@ -1,5 +1,8 @@
+import { AGENT_SESSION_MOVE_PAUSE_REFUSALS } from '../agent-session/lifecycle/stopping/agent-session-workspace-sleep'
+
 /** Why a move could not pause its projects' terminals and chats. Telemetry sends these as they are. */
 export const WSL_MOVE_PAUSE_REASON_VALUES = [
+  ...AGENT_SESSION_MOVE_PAUSE_REFUSALS,
   'chat_unproven',
   'terminal_stop',
   'workspace_not_found',

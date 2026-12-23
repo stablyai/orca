@@ -1,6 +1,7 @@
 // Turns the tags in a bot's words (`<@ou_…>`, as on Slack) into Feishu/Lark tags for people and bots in that chat.
 import { shownConnectorName } from '../../shared/connectors/connector-file-line'
 import { blankMarkdown, MARKDOWN_CODE } from '../../shared/markdown/blank-markdown'
+import { unwrapLocalLinks } from '../../shared/markdown/unwrap-local-links'
 import { loadLarkChatMembers, type LarkChatClient, type LarkChatNames } from './lark-chat-members'
 import type { LarkInboundMessageEvent } from './lark-ws-events'
 
@@ -61,8 +62,10 @@ export async function larkNamesAt(
 export async function larkMentionText(
   client: LarkChatClient,
   place: LarkMentionPlace,
-  text: string
+  written: string
 ): Promise<LarkMentionText> {
+  // Before tags are read: a file name decoded from a link can hold one.
+  const text = unwrapLocalLinks(written)
   if (text.search(TAG) === -1) {
     return { markdown: text, message: text, plain: text, file: text }
   }

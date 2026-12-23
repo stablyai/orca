@@ -53,6 +53,13 @@ function bytesBucket(bytes: number): Props['bytes_bucket'] {
   return bytes < 100 * mb ? '10mb_100mb' : 'gte_100mb'
 }
 
+function unprovenChatsProps(count: number): Pick<Props, 'unproven_chats_bucket'> {
+  if (count === 0) {
+    return {}
+  }
+  return { unproven_chats_bucket: count === 1 ? '1' : count <= 5 ? '2_5' : 'gte_6' }
+}
+
 function phaseValue(phase: WslMoveCutoverPhase | null): Props['phase'] {
   switch (phase) {
     case null:
@@ -160,9 +167,19 @@ export async function runTrackedWslMove(
     phase: null,
     bytesTotal: 0
   }
+  // By id: a move sleeps its chats twice, and again after a failure.
+  const unprovenChats = new Set<string>()
   const tracked: WslMoveDriverDeps = {
     ...deps,
     initiator,
+    quiesce: {
+      ...deps.quiesce,
+      sleepWorkspaces: async (workspaceIds, pausedIds) => {
+        const slept = await deps.quiesce.sleepWorkspaces(workspaceIds, pausedIds)
+        slept.unprovenChatIds?.forEach((id) => unprovenChats.add(id))
+        return slept
+      }
+    },
     progress: (event) => {
       observed.phase = event.phase ?? observed.phase
       observed.bytesTotal = event.bytesTotal ?? observed.bytesTotal
@@ -199,6 +216,7 @@ export async function runTrackedWslMove(
       ...observed,
       durationMs: Math.max(0, deps.now().getTime() - startedAt)
     }),
+    ...unprovenChatsProps(unprovenChats.size),
     initiator
   })
   return result

@@ -88,6 +88,25 @@ function handlePointerOver(event: Event): void {
   }
 }
 
+let presses = 0
+
+/** React renders between two listeners of one event, so the drag must finish its drop before the order moves. */
+function endAfterEvent(end: 'pressed' | 'drag'): void {
+  const press = presses
+  setTimeout(() => {
+    // A press since then holds on its own.
+    if (press === presses) {
+      update({ [end]: null })
+    }
+  })
+}
+
+// Pointer events pause during a drag, so its end also ends the hover hold.
+function endNativeDrag(): void {
+  update({ pointer: null, rowMenu: null })
+  endAfterEvent('drag')
+}
+
 // On window: a row drag stops its pointerup there, so document never sees the press end.
 const WINDOW_HANDLERS: [string, (event: Event) => void][] = [
   ['pointerover', handlePointerOver],
@@ -99,13 +118,20 @@ const WINDOW_HANDLERS: [string, (event: Event) => void][] = [
       }
     }
   ],
-  ['pointerdown', (event) => update({ pressed: listOf(event.target) })],
-  ['pointerup', () => update({ pressed: null })],
-  ['pointercancel', () => update({ pressed: null })],
+  [
+    'pointerdown',
+    (event) => {
+      presses += 1
+      update({ pressed: listOf(event.target), drag: null })
+    }
+  ],
+  ['pointerup', () => endAfterEvent('pressed')],
+  ['pointercancel', () => endAfterEvent('pressed')],
+  // The release can then go to another app. A row's own blur passes here too.
+  ['blur', (event) => event.target === window && endAfterEvent('pressed')],
   ['dragstart', (event) => update({ drag: listOf(event.target) })],
-  // Pointer events pause during a drag, so its end also ends the hover hold.
-  ['dragend', () => update({ drag: null, pointer: null, rowMenu: null })],
-  ['drop', () => update({ drag: null, pointer: null, rowMenu: null })]
+  ['dragend', endNativeDrag],
+  ['drop', endNativeDrag]
 ]
 
 function subscribe(listener: () => void): () => void {
