@@ -2,7 +2,10 @@ import { useSyncExternalStore } from 'react'
 import type { parse as ParseDomain } from 'tldts'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { classifySchemeLessLocalDevAddress } from '../../../../../shared/browser/navigation/browser-url'
+import {
+  classifySchemeLessLocalDevAddress,
+  LOCAL_DOMAIN_PATTERN
+} from '../../../../../shared/browser/navigation/browser-url'
 import { IPV4_PATTERN } from '../../../../../shared/browser/navigation/http-default-local-host'
 import { parseLocalFileUrl } from '../../../../../shared/file-links/html-file-url'
 
@@ -143,6 +146,15 @@ function isListedDomain(host: string): boolean {
     validateHostname: false
   })
   return parsed.domain !== null && parsed.isIcann === true
+}
+
+export function needsLocalDomainFileCheck(query: string): boolean {
+  // Bare DNS names and host:port already navigate without a file index.
+  return (
+    LOCAL_DOMAIN_PATTERN.test(query) &&
+    !DOMAIN_PATTERN.test(query.replace(/:\d+$/, '')) &&
+    classifySchemeLessLocalDevAddress(query, true) !== null
+  )
 }
 
 function splitHostCandidate(

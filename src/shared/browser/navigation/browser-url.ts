@@ -13,8 +13,8 @@ import { encodeWellFormedURIComponent } from '../../text/well-formed-uri-compone
 
 const LOCAL_ADDRESS_PATTERN =
   /^(?:localhost|(?:\d{1,3}\.){3}\d{1,3}|\[[0-9a-f:.]+\])(?::\d+)?(?:[/?#].*)?$/i
-const LOCAL_DOMAIN_PATTERN =
-  /^[^\s/\\:@?#%]{1,253}\.local(?:host)?\.?(?::\d+(?:[/?#].*)?|[/?#][^\s\\]*)?$/i
+export const LOCAL_DOMAIN_PATTERN =
+  /^[^\s/\\:@?#%]{1,253}\.local(?:host)?\.?(?::\d+)?(?:[/?#][^\s\\]*)?$/i
 
 // Treat dotted domain-like inputs as navigation; bare prose such as react hooks remains search.
 const LOOKS_LIKE_URL_PATTERN = /^[^\s]+\.[a-z]{2,}(\/.*)?$/i

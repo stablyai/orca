@@ -22,16 +22,22 @@ import {
 } from './tab-create-entry-classifier'
 import {
   ensureListedDomainParserLoaded,
-  getHostClassificationReadiness
+  getHostClassificationReadiness,
+  needsLocalDomainFileCheck
 } from './tab-create-entry-url-classification'
 import { openAbsoluteTabEntryFile } from './tab-create-entry-absolute-file'
 import {
+  TabEntrySelectionRequired,
   getTabEntryCannotOpenDirectoryMessage,
   getTabEntryFileNoLongerExistsMessage,
   getTabEntryNoActiveWorktreeMessage,
   getTabEntryParentNotDirectoryMessage
 } from './tab-create-entry-copy'
-import { getNetworkTabRequest, isNetworkTabEntry } from './tab-create-entry-browser-request'
+import {
+  getNetworkTabRequest,
+  isNetworkTabEntry,
+  unlistedLocalDomainFile
+} from './tab-create-entry-browser-request'
 import {
   getTabEntryAllowAbsolutePaths,
   getTabEntryFileOperationContext
@@ -48,6 +54,8 @@ import {
 
 export type TabCreateEntryArgs = {
   classification?: TabEntryActionClassification
+  explicitSelection?: boolean
+  isCurrent?: () => boolean
   query: string
   worktreeId: string
   groupId: string
@@ -67,11 +75,7 @@ export type TabEntryOperations = {
   assertAbsolutePathAllowed: () => void
 }
 
-type OpenTabEntryWithOperationsArgs = {
-  query: string
-  fileList: RuntimeFileListState
-  worktreeId: string
-  groupId: string
+type OpenTabEntryWithOperationsArgs = TabCreateEntryArgs & {
   getFileContext: () => {
     worktreePath: string
     runtimeContext: RuntimeFileOperationArgs
@@ -81,7 +85,6 @@ type OpenTabEntryWithOperationsArgs = {
   localPlatform: TabEntryLocalPlatform
   searchEngine: SearchEngine
   searchUrlOptions?: SearchUrlOptions
-  classification?: TabEntryActionClassification
   operations: TabEntryOperations
 }
 
@@ -118,6 +121,8 @@ async function createParentDirectoriesForNewFile(args: {
 
 async function openExistingFile(args: {
   assertCurrent: () => void
+  implicitLocalPath: boolean
+  isCurrent?: () => boolean
   context: RuntimeFileOperationArgs
   groupId: string
   operations: TabEntryOperations
@@ -132,9 +137,14 @@ async function openExistingFile(args: {
   } catch {
     throw new Error(getTabEntryFileNoLongerExistsMessage(args.relativePath))
   }
+  if (args.isCurrent && !args.isCurrent()) {
+    return
+  }
   args.assertCurrent()
   if (stat.isDirectory) {
-    throw new Error(getTabEntryCannotOpenDirectoryMessage(args.relativePath))
+    throw args.implicitLocalPath
+      ? new TabEntrySelectionRequired()
+      : new Error(getTabEntryCannotOpenDirectoryMessage(args.relativePath))
   }
   args.operations.openFile(
     {
@@ -151,6 +161,8 @@ async function openExistingFile(args: {
 export async function openTabEntryWithOperations({
   allowAbsolutePaths,
   classification: selectedClassification,
+  explicitSelection,
+  isCurrent,
   fileList,
   groupId,
   localPlatform,
@@ -176,7 +188,7 @@ export async function openTabEntryWithOperations({
   }
   const reclassifyForUnreadyHost =
     checksAmbiguousHost && (domainReadiness === 'loading' || domainReadiness === 'failed')
-  const classification =
+  let classification =
     !reclassifyForUnreadyHost && selectedClassification
       ? selectedClassification
       : classifyTabEntryQuery(query, fileList, entryContext)
@@ -194,6 +206,16 @@ export async function openTabEntryWithOperations({
     return
   }
 
+  const implicitLocalPath =
+    !explicitSelection &&
+    isNetworkTabEntry(classification) &&
+    needsLocalDomainFileCheck(query.trim())
+  if (implicitLocalPath) {
+    classification = (await unlistedLocalDomainFile(query, getFileContext)) ?? classification
+    if (isCurrent && !isCurrent()) {
+      return
+    }
+  }
   if (isNetworkTabEntry(classification)) {
     await operations.openWorkspaceBrowserTab(
       getNetworkTabRequest(classification, { worktreeId, groupId }, searchUrlOptions)
@@ -219,35 +241,26 @@ export async function openTabEntryWithOperations({
     return
   }
 
-  if (classification.kind === 'existing-file') {
-    await openExistingFile({
-      assertCurrent,
-      context: runtimeContext,
-      groupId,
-      operations,
-      relativePath: classification.relativePath,
-      worktreeId,
-      worktreePath
-    })
-    return
-  }
-
-  const filePath = joinPath(worktreePath, classification.relativePath)
-  try {
-    await createParentDirectoriesForNewFile({
-      context: runtimeContext,
-      operations,
-      relativePath: classification.relativePath,
-      worktreePath
-    })
-    await operations.createRuntimePath(runtimeContext, filePath, 'file')
-  } catch (error) {
-    if (!isExistsError(error)) {
-      throw error
+  if (classification.kind === 'new-file') {
+    const filePath = joinPath(worktreePath, classification.relativePath)
+    try {
+      await createParentDirectoriesForNewFile({
+        context: runtimeContext,
+        operations,
+        relativePath: classification.relativePath,
+        worktreePath
+      })
+      await operations.createRuntimePath(runtimeContext, filePath, 'file')
+    } catch (error) {
+      if (!isExistsError(error)) {
+        throw error
+      }
     }
   }
   await openExistingFile({
     assertCurrent,
+    implicitLocalPath,
+    isCurrent: implicitLocalPath ? isCurrent : undefined,
     context: runtimeContext,
     groupId,
     operations,
@@ -263,10 +276,7 @@ export async function openTabBarEntry(args: TabCreateEntryArgs): Promise<void> {
   const allowAbsolutePaths = getTabEntryAllowAbsolutePaths(state, args.worktreeId)
   const localPlatform = getRendererAppPlatform() === 'win32' ? 'windows' : 'posix'
   await openTabEntryWithOperations({
-    query: args.query,
-    fileList: args.fileList,
-    worktreeId: args.worktreeId,
-    groupId: args.groupId,
+    ...args,
     getFileContext: () => {
       const worktreePath = workspaceFileRoot(selectFileListWorktree(state, args.worktreeId))
       if (!worktreePath) {
@@ -290,7 +300,6 @@ export async function openTabBarEntry(args: TabCreateEntryArgs): Promise<void> {
     localPlatform,
     searchEngine: state.browserDefaultSearchEngine ?? DEFAULT_SEARCH_ENGINE,
     searchUrlOptions,
-    classification: args.classification,
     operations: {
       createRuntimePath,
       openWorkspaceBrowserTab,
