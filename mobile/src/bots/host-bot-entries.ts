@@ -1,3 +1,4 @@
+import { isHome } from '../../../src/shared/bots/bot-homes'
 import { botPreviewFacts } from '../../../src/shared/bots/bot-collapsed-preview'
 import { hostBotActivity } from './host-bot-activity'
 import { accessRequestPerson } from '../../../src/shared/bots/bot-access-request'
@@ -76,6 +77,27 @@ export function drawSearchedHostBots(
   return typoQuery ? drawHosts(typoQuery) : exactHosts
 }
 
+/** The host rows that are its groups' homes, which list as rooms, never as folders. */
+export function hostGroupHomeIdentities(
+  listing: ListedHostBots,
+  hostRows: readonly Worktree[]
+): string[] {
+  if (!listing.groups?.length) {
+    return []
+  }
+  const homes = listing.groups.map((group) => ({
+    folderWorkspaceId: group.folderWorkspaceId,
+    hostId: listing.hostId
+  }))
+  return hostRows.flatMap((row) => {
+    const scope = parseWorkspaceKey(row.worktreeId)
+    return scope?.type === 'folder' &&
+      isHome({ id: scope.folderWorkspaceId, executionHostId: listing.hostId }, homes)
+      ? [composeWorktreeHostIdentity(listing.hostId, row.worktreeId)]
+      : []
+  })
+}
+
 /** One host's bots and groups, drawn as rows, and every row identity they take from the projects. */
 export function drawHostBotEntries(
   listing: ListedHostBots,
@@ -91,8 +113,11 @@ export function drawHostBotEntries(
   const hostOf = (row: Worktree) => resolveWorktreeHostId(row, inputs.repoHostIdByRepoId)
   const identity = (row: Worktree) => composeWorktreeHostIdentity(hostOf(row), row.worktreeId)
   const folderHomes = hostRows.flatMap((row) => {
+    if (row.workspaceKind !== 'folder-workspace') {
+      return []
+    }
     const scope = parseWorkspaceKey(row.worktreeId)
-    return row.workspaceKind === 'folder-workspace' && scope?.type === 'folder'
+    return scope?.type === 'folder'
       ? [{ id: scope.folderWorkspaceId, executionHostId: hostId, row }]
       : []
   })
@@ -101,7 +126,7 @@ export function drawHostBotEntries(
     listedHostBotGroups(listing.groups, hostId),
     folderHomes
   )
-  const agentByPaneKey = hostAgentsByPaneKey(hostRows)
+  let agentByPaneKey: ReturnType<typeof hostAgentsByPaneKey> | undefined
   const query = inputs.search.trim().toLowerCase()
   const purposes = query && hostId === LOCAL_EXECUTION_HOST_ID ? inputs.purposes : undefined
   const listed = new Set<string>()
@@ -119,6 +144,7 @@ export function drawHostBotEntries(
     if (entry.kind === 'group') {
       const { group, hostId: groupHostId } = entry.group
       if (!query || matchBotSearchText(group.name, inputs.search)) {
+        agentByPaneKey ??= hostAgentsByPaneKey(hostRows)
         drawn.push(
           drawHostBotGroupEntry({
             group,

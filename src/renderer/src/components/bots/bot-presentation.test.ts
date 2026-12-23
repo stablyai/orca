@@ -93,6 +93,14 @@ describe('botErrorMessage on invalid_argument', () => {
     )
   })
 
+  it.each(['~/.orca/bots/my_bot', 'D:\\Old files\\bots\\my_bot v1.2'])(
+    'shows a sentence naming %j',
+    (path) => {
+      const sentence = `This bot's folder was moved or deleted. Restore it to ${path} to make changes.`
+      expect(botErrorMessage(refusal(sentence))).toBe(sentence)
+    }
+  )
+
   it.each([
     'bot_not_found',
     'Too big: expected string to have <=200 characters',

@@ -12,13 +12,19 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  countIo,
+  expectIoAtScale,
+  wrapIo
+} from '../../../../../shared/testing/operation-count.test-support'
 import { readWorkers } from '../../../../bots/bot-work-workers-read'
 import type { BotWorkRuntime } from '../../../../bots/bot-work-runtime'
 import { runtimeBotActivityHost } from '../../../../bots/bot-activity-host'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import {
   readDispatchFleetEvidence,
-  readDispatchWorkers
+  readDispatchWorkers,
+  readSessionWorkers
 } from '../../../rpc/methods/orchestration/worker/session-workers-method'
 import {
   createStructuredWorkerReadContext,
@@ -80,16 +86,16 @@ function createRuntime(): BotWorkRuntime {
 }
 
 /** The thread boundary without the thread: the reader's own read-only connection and a structured clone. */
-function watchThreads(): void {
+function watchReader(): void {
+  const handleRead = wrapIo('rpc', handleOrchestrationRead)
   readerReads = []
   readerResponseSizes = []
-  mainWorkerRecordSql = []
   let id = 0
   vi.spyOn(orchestrationReader(), 'read').mockImplementation(async (_connection, read, args) => {
     readerReads.push(read)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: `read` and `args` arrive as one correlated pair.
     const request = { id: (id += 1), path: filename, read, args } as OrchestrationReaderRequest
-    const response = structuredClone(handleOrchestrationRead(structuredClone(request)))
+    const response = structuredClone(handleRead(structuredClone(request)))
     if (!response.ok) {
       throw new Error(response.error)
     }
@@ -101,6 +107,11 @@ function watchThreads(): void {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the reader answers `read` with its own value type.
     return response.value as never
   })
+}
+
+function watchThreads(): void {
+  watchReader()
+  mainWorkerRecordSql = []
   const prepare = db.db.prepare.bind(db.db)
   vi.spyOn(db.db, 'prepare').mockImplementation((sql: string) => {
     if (WORKER_RECORD_SQL.test(sql)) {
@@ -123,6 +134,76 @@ describe('dispatch worker reads stay off the runtime thread', () => {
     closeOrchestrationReader()
     db.close()
     rmSync(dir, { recursive: true, force: true })
+  })
+
+  it.each(['file', 'memory'])(
+    'selects the newest 50 before filtering connector workers (%s)',
+    async (mode) => {
+      if (mode === 'memory') {
+        db.close()
+        db = new OrchestrationDb(':memory:')
+      }
+      const session = testOrcaSessionId('01950000-0000-7000-8000-000000000001')
+      const ids = Array.from({ length: 51 }, (_, index) => {
+        const [id] = createWorkerChain(1)
+        db.db
+          .prepare(
+            'UPDATE dispatch_contexts SET creator_orca_session_id = ?, creator_turn_source = ? WHERE id = ?'
+          )
+          .run(session, [0, 1, 49].includes(index) ? 'connector' : null, id)
+        return id
+      })
+      createWorkerChain(1)
+      if (mode === 'file') {
+        watchReader()
+      }
+      const runtime = createRuntime()
+      const workers = await readSessionWorkers(runtime, session)
+      expect(workers.map((worker) => worker.dispatchId)).toEqual(ids.toReversed().slice(0, 50))
+      const connectors = await readSessionWorkers(runtime, session, { connectorOnly: true })
+      expect(connectors.map((worker) => worker.dispatchId)).toEqual([ids[49], ids[1]])
+      expect(await readSessionWorkers(runtime, 'missing')).toEqual([])
+    }
+  )
+
+  // #78607: selecting session dispatches on main blocked input during a slow SQLite read.
+  it.each([
+    { mode: 'all', rpc: 2 },
+    { mode: 'connector', rpc: 2 },
+    { mode: 'empty', rpc: 1 }
+  ])('keeps $mode session selection in the listing request at scale', async ({ mode, rpc }) => {
+    watchReader()
+    const runtime = createRuntime()
+    await readSessionWorkers(runtime, 'warmup')
+    const io = countIo()
+    try {
+      io.spy('sql', db.db, 'prepare')
+      await expectIoAtScale(
+        (size) => {
+          const session = `chat-${size}`
+          const assign = db.db.prepare(
+            "UPDATE dispatch_contexts SET creator_orca_session_id = ?, creator_turn_source = 'connector' WHERE id = ?"
+          )
+          for (let i = 0; i < size; i++) {
+            assign.run(session, createWorkerChain(1)[0])
+          }
+          return session
+        },
+        async (session, size) => {
+          const workers = await readSessionWorkers(
+            runtime,
+            mode === 'empty' ? 'missing' : session,
+            {
+              connectorOnly: mode === 'connector'
+            }
+          )
+          expect(workers).toHaveLength(mode === 'empty' ? 0 : size)
+        },
+        { io, n: 5, ceiling: { fs: 0, rpc, sql: 0 } }
+      )
+    } finally {
+      io.restore()
+    }
   })
 
   it('reads session workers in two reader reads and no worker-record SQL on the runtime connection', async () => {
