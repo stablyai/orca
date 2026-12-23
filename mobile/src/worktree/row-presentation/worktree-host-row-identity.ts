@@ -101,8 +101,13 @@ export function confirmedChatRows(shown: readonly Worktree[], fresh: readonly Wo
     }
     const agents = current && emptyChatAgents(current)
     if (!areStructurallyEqual(row.emptyChatAgentTypes, agents)) {
+      const confirmed = agents?.length ? new Set(agents) : null
+      const kept = confirmed && emptyChatAgents(row)?.filter((type) => confirmed.has(type))
+      if (kept?.length === row.emptyChatAgentTypes.length) {
+        continue
+      }
       next ??= shown.slice()
-      next[i] = agents?.length ? { ...row, emptyChatAgentTypes: agents } : withoutEmptyChats(row)
+      next[i] = kept?.length ? { ...row, emptyChatAgentTypes: kept } : withoutEmptyChats(row)
     }
   }
   return next ?? shown

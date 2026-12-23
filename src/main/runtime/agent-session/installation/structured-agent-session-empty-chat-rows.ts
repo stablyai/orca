@@ -1,3 +1,4 @@
+import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import { agentSessionStatusSleptAt } from '../../../../shared/agent-session/view/agent-session-status-slept-at'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
@@ -13,22 +14,32 @@ export function watchEmptyChatRows(
     return
   }
   const { store, isBotHome } = host.deps
-  const visible = new Map<string, string | null>()
-  let batch: { isBot: typeof isBotHome; changed: boolean } | undefined
+  const visible = new Map<string, AgentSessionExecutionLocation | null>()
+  type IsBot = (location: AgentSessionExecutionLocation) => boolean
+  let batch: { isBot: IsBot; changed: boolean } | undefined
   function update(id: string, summary?: AgentSessionStatusSummary) {
     const previous = visible.get(id)
-    const shown = summary && store.isSessionTabVisible(id) ? summary.workspaceId : null
+    const shown =
+      summary && store.isSessionTabVisible(id)
+        ? (store.selectWritableRecord(id).record?.location ?? null)
+        : null
     if (!summary) {
       visible.delete(id)
     } else if (previous !== shown) {
       visible.set(id, shown)
     }
     // Restoring saved tabs can publish thousands of statuses in one group.
-    if (batch?.changed || shown === (previous ?? null)) {
+    if (
+      batch?.changed ||
+      (shown?.workspaceId === previous?.workspaceId &&
+        shown?.executionHostId === previous?.executionHostId)
+    ) {
       return
     }
     if (!batch) {
-      batch = { isBot: botWorkspaceCheck?.() ?? isBotHome, changed: false }
+      const isBot: IsBot =
+        botWorkspaceCheck?.() ?? ((location) => !!isBotHome?.(location.workspaceId))
+      batch = { isBot, changed: false }
       queueMicrotask(() => {
         const notify = batch?.changed
         batch = undefined
@@ -37,7 +48,7 @@ export function watchEmptyChatRows(
         }
       })
     }
-    if ((shown && !batch.isBot?.(shown)) || (previous && !batch.isBot?.(previous))) {
+    if ((shown && !batch.isBot(shown)) || (previous && !batch.isBot(previous))) {
       batch.changed = true
     }
   }
@@ -67,8 +78,10 @@ export function watchEmptyChatRows(
   })
   const stopTabs = store.onRecordsChanged((_, tabsChanged) => {
     if (tabsChanged) {
-      for (const id of visible.keys()) {
-        update(id, host.readStatusSummary(id))
+      for (const [id, location] of visible) {
+        if (store.isSessionTabVisible(id) !== Boolean(location)) {
+          update(id, host.readStatusSummary(id))
+        }
       }
     }
   })

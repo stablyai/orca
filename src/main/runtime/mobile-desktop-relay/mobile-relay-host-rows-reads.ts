@@ -85,7 +85,8 @@ function publishedBy(
   host: DescribedRelayHost,
   mode: ServerRowsMode,
   refreshing: Promise<RowsRefresh | undefined>
-): Promise<boolean> {
+): Promise<'rows' | 'icons' | false> {
+  let restoring = false
   const id = host.environmentId
   const fence = relayHostFence(host.identity)
   // A snapshot poll may answer with the newer rows from either slot.
@@ -93,6 +94,9 @@ function publishedBy(
     const rows = serverRows.rows(id, fence, slot)
     // Readers joining one fetch must agree on whether it withdrew the icons.
     if (!rows || unconfirmed.has(rows)) {
+      if (rows && slot === mode) {
+        restoring = unconfirmed.get(rows) !== rows
+      }
       return () => false
     }
     const sentAt = serverRows.sentAt(id, fence, slot)
@@ -111,13 +115,21 @@ function publishedBy(
     .then((done) => {
       if (!done?.published) {
         const changed = invalidate()
-        return other?.() || changed
+        return other?.() || changed ? 'icons' : false
       }
       const current = serverRows.rows(id, fence, mode)
       if (current) {
         unconfirmed.delete(current)
+        if (
+          restoring &&
+          current.some(
+            (row) => Array.isArray(row.emptyChatAgentTypes) && row.emptyChatAgentTypes.length > 0
+          )
+        ) {
+          return 'icons'
+        }
       }
-      return true
+      return 'rows'
     })
 }
 
@@ -135,7 +147,7 @@ export async function refreshRelayedRows(
   const deferred = serverRows.reads?.deferred(host.environmentId) === true
   const refreshing = serverRows.refresh(host.environmentId, host, mode, retryTooLarge)
   const published = publishedBy(serverRows, host, mode, refreshing)
-  const notice = { slot: slotOf(serverRows, mode), read: () => published }
+  const notice = { slot: slotOf(serverRows, mode), read: async () => Boolean(await published) }
   if (deferred) {
     announcer?.announceAfterRead(host, notice)
     // A watch opened now still announces its ready; the notice goes out after the floor's read.
@@ -149,7 +161,8 @@ export async function refreshRelayedRows(
     }),
     SERVER_FETCH_TIMEOUT_MS
   )
-  if (!settled) {
+  // Other phones need both withdrawal and recovery, even when this read finished quickly.
+  if (!settled || (await published) === 'icons') {
     announcer?.announceAfterRead(host, notice)
   }
   announcer?.refreshed(host.environmentId)
@@ -198,8 +211,15 @@ function floorNoticeGate(serverRows: ServerWorktreeRows): RowNoticeGate {
     const mode: ServerRowsMode = exact ? 'exact' : 'coarse'
     return {
       slot: slotOf(serverRows, mode),
-      read: () =>
-        publishedBy(serverRows, host, mode, serverRows.refresh(environmentId, undefined, mode))
+      read: async () =>
+        Boolean(
+          await publishedBy(
+            serverRows,
+            host,
+            mode,
+            serverRows.refresh(environmentId, undefined, mode)
+          )
+        )
     }
   }
 }

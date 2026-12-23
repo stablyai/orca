@@ -225,8 +225,13 @@ export function attachRuntimeWorktreeAgentRows(args: {
       ) {
         continue
       }
-      // Tabs store workspace IDs. A hidden workspace must not index every path.
-      const summary = args.getSummary(chat.workspaceId, connectionEvidenceHostId(null), 'exact')
+      // A saved workspace ID can belong to more than one execution host.
+      const { record } = chatHost.deps.store.selectWritableRecord(sessionId)
+      if (!record) {
+        continue
+      }
+      const { workspaceId, executionHostId } = record.location
+      const summary = args.getSummary(workspaceId, executionHostId, 'exact')
       if (
         !summary ||
         summary.botHome ||

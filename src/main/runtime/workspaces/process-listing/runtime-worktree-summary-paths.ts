@@ -126,6 +126,9 @@ export function createRuntimeWorktreePsSummaryLookup(
   }
   return (worktreeId, hostId, match) => {
     const exact = pickHostCopy(byId.get(worktreeId), hostId)
+    if (match === 'exact' && hostId && exact?.summary.hostId !== hostId) {
+      return null
+    }
     if (exact !== undefined || match === 'exact') {
       return exact?.summary ?? null
     }
