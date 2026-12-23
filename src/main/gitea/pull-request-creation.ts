@@ -28,8 +28,8 @@ import { getGiteaRepoRef, type GiteaRepoRef } from './repository-ref'
 
 const CREATE_REQUEST_TIMEOUT_MS = 60_000
 
-export function isGiteaReviewCreationAuthenticated(): boolean {
-  const config = getGiteaAuthConfig()
+export async function isGiteaReviewCreationAuthenticated(): Promise<boolean> {
+  const config = await getGiteaAuthConfig()
   return (
     config.apiBaseUrl !== null &&
     Object.keys(giteaAuthHeadersForBaseUrl(config.apiBaseUrl, config)).length > 0
@@ -66,7 +66,7 @@ function classifyCreateError(error: unknown): CreateHostedReviewResult {
       ok: false,
       code: 'auth_required',
       error:
-        'Create PR failed: Gitea is not authenticated. Next step: set ORCA_GITEA_TOKEN and configure your Gitea server URL in Settings > Integrations (or set ORCA_GITEA_API_BASE_URL).',
+        'Create PR failed: Gitea is not authenticated. Next step: set ORCA_GITEA_TOKEN in this environment (on macOS and Linux, in your shell profile) and restart Orca. In Settings > Integrations, enter only your Gitea server URL (or set ORCA_GITEA_API_BASE_URL).',
       reason: 'auth_required'
     }
   }
@@ -116,7 +116,7 @@ async function findExistingPullRequest(
     getHostedReviewLocalGitOptions(options)
   )
   if (repo) {
-    invalidateGiteaPullRequestScanForRepo(repo)
+    await invalidateGiteaPullRequestScanForRepo(repo)
   }
   const existing = await getGiteaPullRequestForBranch(repoPath, head, null, connectionId, options)
   return existing ? { number: existing.number, url: existing.url } : null
@@ -187,7 +187,7 @@ export async function createGiteaPullRequest(
   }
 
   try {
-    const targetBaseUrl = giteaApiBaseUrlForRepo(repo)
+    const targetBaseUrl = await giteaApiBaseUrlForRepo(repo)
     const raw = await requestHostedReviewJson<RawGiteaPullRequest>(
       apiUrl(targetBaseUrl, `/repos/${encodedRepoPath(repo)}/pulls`),
       {
@@ -195,7 +195,7 @@ export async function createGiteaPullRequest(
         headers: {
           Accept: 'application/json',
           'Content-Type': 'application/json',
-          ...giteaAuthHeadersForBaseUrl(targetBaseUrl)
+          ...giteaAuthHeadersForBaseUrl(targetBaseUrl, await getGiteaAuthConfig())
         },
         body: JSON.stringify(requestBody)
       },
@@ -203,7 +203,7 @@ export async function createGiteaPullRequest(
     )
     const created = mapGiteaPullRequest(raw, 'neutral')
     if (created) {
-      invalidateGiteaPullRequestScanForRepo(repo)
+      await invalidateGiteaPullRequestScanForRepo(repo)
       return { ok: true, number: created.number, url: created.url }
     }
     const found = await findExistingPullRequest(repoPath, head, connectionId, options).catch(

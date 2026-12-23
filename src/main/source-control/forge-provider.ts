@@ -273,6 +273,7 @@ const giteaForgeProvider = {
   async getReviewForBranch(input) {
     // Lookup failure is unavailable, never proof no review exists.
     const { getGiteaPullRequestForBranchOrThrow } = await import('../gitea/client')
+    await (await import('../gitea/first-credentials')).noteGiteaReviewRead(input)
     const pr = await getGiteaPullRequestForBranchOrThrow(
       input.repoPath,
       input.branch,

@@ -27353,11 +27353,11 @@
     "createReviewFailure": {
       "authRequiredCommand": "{{providerName}} が認証されていません。次の手順: この環境で {{command}} を実行してください。",
       "authRequiredVariable": "{{providerName}} が認証されていません。次の手順: この環境で {{variable}} を設定してください。",
-      "authRequiredGitea": "Gitea が認証されていません。次の手順：「設定 > 連携」で ORCA_GITEA_TOKEN と Gitea サーバー URL を設定するか、この環境で ORCA_GITEA_API_BASE_URL を設定してください。",
+      "authRequiredGitea": "Gitea が認証されていません。次の手順：この環境（macOS と Linux ではシェルのプロファイル）で ORCA_GITEA_TOKEN を設定し、Orca を再起動してください。「設定 > 連携」には Gitea サーバー URL のみを入力してください（または ORCA_GITEA_API_BASE_URL を設定してください）。",
       "authRequiredBitbucket": "Bitbucket が認証されていません。次の手順: 設定 > 連携 で Bitbucket を接続するか、この環境で ORCA_BITBUCKET_* を設定してください。",
       "signInHintCommand": "この環境で {{command}} を実行してください",
       "signInHintVariable": "この環境で {{variable}} を設定してください",
-      "signInHintGitea": "「設定 > 連携」で ORCA_GITEA_TOKEN と Gitea サーバー URL を設定",
+      "signInHintGitea": "この環境で ORCA_GITEA_TOKEN を、「設定 > 連携」で Gitea サーバー URL を設定",
       "signInHintBitbucket": "設定 > 連携 で Bitbucket を接続してください",
       "dirty": "{{reviewLabel}} を作成する前に、ローカルの変更をコミットするか破棄してください。",
       "detachedHead": "{{reviewLabel}} を作成する前に、ブランチに切り替えてください。",

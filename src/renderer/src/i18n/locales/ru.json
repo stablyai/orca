@@ -28399,11 +28399,11 @@
     "createReviewFailure": {
       "authRequiredCommand": "Вход в {{providerName}} не выполнен. Следующий шаг: выполните {{command}} в этом окружении.",
       "authRequiredVariable": "Вход в {{providerName}} не выполнен. Следующий шаг: задайте {{variable}} в этом окружении.",
-      "authRequiredGitea": "Вход в Gitea не выполнен. Укажите ORCA_GITEA_TOKEN. URL сервера задайте в разделе «Настройки» → «Интеграции» или через ORCA_GITEA_API_BASE_URL в этой среде.",
+      "authRequiredGitea": "Вход в Gitea не выполнен. Укажите ORCA_GITEA_TOKEN в этой среде (в macOS и Linux — в профиле оболочки) и перезапустите Orca. В разделе «Настройки» → «Интеграции» задайте только URL сервера Gitea (или укажите ORCA_GITEA_API_BASE_URL).",
       "authRequiredBitbucket": "Вход в Bitbucket не выполнен. Следующий шаг: подключите Bitbucket в разделе «Настройки > Интеграции» или задайте ORCA_BITBUCKET_* в этом окружении.",
       "signInHintCommand": "Выполните {{command}} в этом окружении",
       "signInHintVariable": "Задайте {{variable}} в этом окружении",
-      "signInHintGitea": "Укажите ORCA_GITEA_TOKEN и URL сервера Gitea в разделе «Настройки» › «Интеграции»",
+      "signInHintGitea": "Укажите ORCA_GITEA_TOKEN в этой среде, а URL сервера Gitea — в разделе «Настройки» › «Интеграции»",
       "signInHintBitbucket": "Подключите Bitbucket в разделе «Настройки > Интеграции»",
       "dirty": "создайте коммит с локальными изменениями или отмените их, прежде чем создать {{reviewLabel}}.",
       "detachedHead": "переключитесь на ветку, прежде чем создать {{reviewLabel}}.",
