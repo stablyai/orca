@@ -170,7 +170,8 @@ export class TelegramStateStore {
     ...(this.state.bots[telegramBotId]?.knownGroupChatIds ?? [])
   ]
 
-  async bindThread(telegramBotId: string, thread: TelegramTrackedThread): Promise<void> {
+  /** Returns the conversation ids this bind pushed out of the store. */
+  async bindThread(telegramBotId: string, thread: TelegramTrackedThread): Promise<string[]> {
     await this.load()
     const bot = this.ensureBot(telegramBotId)
     const existing = bot.threads[thread.conversationId]
@@ -189,6 +190,7 @@ export class TelegramStateStore {
       bot.threads = Object.fromEntries(entries.slice(0, MAX_THREADS_PER_BOT))
     }
     this.schedulePersist()
+    return entries.slice(MAX_THREADS_PER_BOT).map(([conversationId]) => conversationId)
   }
 
   async addMessageToThread(

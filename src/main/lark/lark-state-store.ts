@@ -26,6 +26,7 @@ const DEFAULT_PERSIST_DEBOUNCE_MS = 50
 type LarkSeenMessage = { appId: string; messageId: string; seenAt: number }
 
 export class LarkStateStore {
+  onEvicted?: (thread: LarkThreadRecord) => void
   private readonly filePath: string
   private readonly threads = new Map<string, LarkThreadRecord>()
   private readonly seenPeople = new Map<string, LarkSeenPerson>()
@@ -164,7 +165,7 @@ export class LarkStateStore {
       createdAt: existing?.createdAt ?? now,
       updatedAt: now
     })
-    capForApp(this.threads, fields.appId, MAX_THREADS_PER_APP, (thread) => thread.updatedAt)
+    capForApp(this.threads, fields.appId, MAX_THREADS_PER_APP, (t) => t.updatedAt, this.onEvicted)
     this.schedulePersist()
   }
 

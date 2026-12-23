@@ -243,7 +243,8 @@ export class TelegramRouter {
       return IGNORE
     }
     try {
-      await this.deps.stateStore.bindThread(botId, g.thread)
+      const evicted = await this.deps.stateStore.bindThread(botId, g.thread)
+      evicted.forEach((id) => this.admission.clearThreadContext(botId, id))
     } catch (error) {
       decision.restoreTeammateContext()
       throw error

@@ -427,6 +427,48 @@ describe('LarkRouter', () => {
     ])
   })
 
+  it('drops buffered lines only for the thread the state store evicts', async () => {
+    const { router, stateStore, routed } = setup([makeApp({})])
+    const bind = (index: number, now: number) =>
+      stateStore.upsertThread({
+        appId: APP_A,
+        threadId: `omt_${index}`,
+        rootMessageId: `om_root_${index}`,
+        chatId: 'oc_grp_1',
+        botId: 'bot-scout',
+        now
+      })
+    const say = (index: number, sender: string, text: string) =>
+      router.handleMessage({
+        appId: APP_A,
+        messageId: `om_${index}_${text}`,
+        chatId: 'oc_grp_1',
+        chatType: 'group',
+        threadId: `omt_${index}`,
+        rootId: `om_root_${index}`,
+        msgType: 'text',
+        content: JSON.stringify({ text }),
+        senderOpenId: sender,
+        senderType: 'user',
+        mentions: []
+      })
+    for (let index = 1; index <= 1_000; index++) {
+      bind(index, index)
+    }
+    await say(1, 'ou_teammate_lin', 'oldest')
+    await say(10, 'ou_teammate_lin', 'still bound')
+    bind(1_001, 1_001)
+    expect(stateStore.findThread(APP_A, { threadId: 'omt_1' })).toBeNull()
+
+    bind(1, 1_002)
+    await say(1, 'ou_member_sam', 'ask')
+    await say(10, 'ou_member_sam', 'ask')
+    expect(routed.map((message) => message.teammateContext)).toEqual([
+      [],
+      [{ userId: 'ou_teammate_lin', text: 'still bound' }]
+    ])
+  })
+
   it('admits group @mentions in listed groups (not DMs, not unmentioned, not unlisted groups) and refuses approval/Stop for group-only members', async () => {
     const { router, stateStore, routed, notices, stops, answers } = setup(
       [

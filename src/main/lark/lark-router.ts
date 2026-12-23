@@ -60,6 +60,8 @@ export class LarkRouter {
     this.deps = deps
     this.now = deps.now ?? Date.now
     this.admission = new LocalConnectorAdmission('lark', { now: this.now })
+    deps.stateStore.onEvicted = (thread) =>
+      this.admission.clearThreadContext(thread.appId, thread.threadId)
     this.pairingCodes = new LarkPairingCodeBook(this.now)
   }
 

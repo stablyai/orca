@@ -112,15 +112,17 @@ export function capForApp<T extends { appId: string }>(
   map: Map<string, T>,
   appId: string,
   max: number,
-  ageOf: (entry: T) => number
+  ageOf: (entry: T) => number,
+  onEvicted?: (entry: T) => void
 ): void {
   if (map.size <= max) {
     return
   }
   const own = [...map].filter(([, entry]) => entry.appId === appId)
   own.sort((a, b) => ageOf(b[1]) - ageOf(a[1]))
-  for (const [key] of own.slice(max)) {
+  for (const [key, entry] of own.slice(max)) {
     map.delete(key)
+    onEvicted?.(entry)
   }
 }
 
