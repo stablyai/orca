@@ -59,6 +59,8 @@ on it instead of Node. Everything else on this page applies to both.
   the same identifier, name, entitlements and designated requirement as the Node helper.
   `orca-runtime` and `orca-runtime.libsqlite3.dylib` beside it are links into that bundle, so other
   Bun helpers and the CLI use the same file.
+- Only that bundle's Info.plist has `OrcaAgentsRuntime = bun-aot`. The app, the Node helper and this
+  bundle share an identifier and team, so a code requirement needs that key to accept Bun alone.
 - Bun rejects compiled code built by a Bun with another `LC_UUID`, so the runtime cannot be given the
   app's UUID (see [Executable UUID](#executable-uuid)) afterwards. `mac-bun-aot-compiler.mjs` gives it
   to the pinned Bun first and compiles with that. Packaging fails if the UUID differs from the app's.
@@ -71,7 +73,9 @@ on it instead of Node. Everything else on this page applies to both.
   starts alongside after 2.5 s, so that fallback does not begin cold.
 - A new copy of either helper is run once with `--version` before launchd starts it. macOS scans new code
   on first run, for over a second; inside the daemon that would push its recorded start time past the
-  identity tolerance, and a later update could not replace it.
+  identity tolerance, and a later update could not replace it. For Bun this overlaps the signature
+  check, and both must finish before the copy is published; Node is verified first. The run asks for
+  no permission and leaves no LaunchServices record.
 - Intel Macs stay on Node: on CI runners, verifying a new Bun copy outlasted its share of the budget.
 - A downloaded runtime is not signed as Orca, so it never runs under launchd.
 - `ORCA_APP_RESOURCES_PATH` and `ORCA_TERMINAL_HOST_BIN` name the userData copy, never the installed
@@ -80,7 +84,9 @@ on it instead of Node. Everything else on this page applies to both.
   replaces it, and live handover works in both directions.
 
 The macOS job in `.github/workflows/bun-aot-macos-runtime.yml` checks this with real launchd, codesign
-and TCC, on a self-signed stand-in for Orca.app.
+and TCC, on a self-signed stand-in for Orca.app. `macos-privacy-states.mjs` there grants permissions
+once and checks that updating, switching runtime, falling back and rolling back keep every decision,
+raise no prompt and add no entry.
 
 ## Why the helper is `com.stablyai.orca`
 
@@ -158,8 +164,8 @@ may still be copying.
 The helper declares no links, documents or types, has a lower `CFBundleVersion` than the app and
 `LSUIElement`, and was not registered in the signed spike, nested or copied. Copies sit in a
 `.noindex` folder, which Spotlight skips, and Orca never registers them. Starting the daemon through
-launchd leaves no record, but another process running the copy's executable directly can make
-macOS register it, so retirement runs `lsregister -u` on the bundle before deleting it.
+launchd leaves no record, but a program in one of its terminals that uses AppKit makes macOS register
+the copy, on either runtime; `com.stablyai.orca` still resolves to the installed app. So retirement runs `lsregister -u` on the bundle before deleting it.
 Retirement recognizes both `Orca Agents.app` and the legacy `Orca Terminal Host.app` inside unused
 copies, so changing the current bundle name does not leave old LaunchServices registrations behind.
 
