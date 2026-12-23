@@ -94,6 +94,11 @@ describe('nativeChatRangeMarkdown', () => {
     expect(copy(draw(REPLY), 'Run', 'Ship')).toBe('2. Run:\n   - build\n   - test\n3. Ship')
   })
 
+  it('keeps list numbers that are not consecutive', () => {
+    const source = '1. one\n3. three\n5. [x] five\n4. four'
+    expect(copyAll(draw(source))).toBe(source)
+  })
+
   it('keeps inline marks but no block marker for a phrase', () => {
     const root = draw('- Use **bold words** here\n- Next\n\n## Long heading')
     expect(copy(root, 'bold')).toBe('**bold**')
@@ -106,6 +111,13 @@ describe('nativeChatRangeMarkdown', () => {
     expect(copy(draw(REPLY), 'one')).toBe('one')
     expect(copy(draw('| A | B |\n| - | - |\n| c | d |\n| e | f |'), 'd', 'e')).toBe(
       '|   | d |\n| - | - |\n| e |   |'
+    )
+  })
+
+  it('keeps a pipe in an address from ending its table cell', () => {
+    const source = '| A |\n| - |\n| [https://example.com/a\\|b](https://example.com/a\\|b) |'
+    expect(copyAll(draw(source))).toContain(
+      '| [https://example.com/a\\|b](https://example.com/a%7Cb) |'
     )
   })
 
@@ -157,6 +169,13 @@ describe('nativeChatRangeMarkdown', () => {
     expect(copyAll(draw(`${source} end`))).toBe(`${source} end`)
     const linked = 'See [pic](file:///repo/b.png) here'
     expect(copyAll(draw(`${linked}\n\nend`))).toBe('See [pic](/repo/b.png) here\n\nend')
+  })
+
+  it('keeps an image that is not drawn yet at either edge of the selection', () => {
+    const image = '![Alt text](https://example.com/image.png)'
+    expect(copyAll(draw(image))).toBe(image)
+    expect(copyAll(draw(`${image}\n\ntext\n\n${image}`))).toBe(`${image}\n\ntext\n\n${image}`)
+    expect(copy(draw(`before\n\n${image}\n\ntext`), 'before')).toBe('before')
   })
 
   it('gives footnotes back as references and definitions', () => {

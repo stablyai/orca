@@ -11,6 +11,7 @@ import {
 } from '../../../../../shared/native-chat/input/quotes/selection-dom-visibility'
 import {
   CODE_BLOCK_SELECTOR,
+  IMAGE_SOURCE_ATTRIBUTE,
   rawText,
   selectedChildren,
   selectedText,
@@ -83,7 +84,7 @@ function convertNode(node: Node, walk: Walk): Nodes[] {
   if (!(node instanceof Element)) {
     return []
   }
-  const imageSource = node.getAttribute('data-markdown-image-src')
+  const imageSource = node.getAttribute(IMAGE_SOURCE_ATTRIBUTE)
   if (imageSource !== null) {
     return imageNodes(imageSource, node.getAttribute('data-markdown-image-alt') ?? '')
   }
@@ -242,6 +243,7 @@ function convertList(list: Element, walk: Walk): Nodes[] {
       type: 'listItem',
       spread: item.querySelector(':scope > p') !== null,
       checked: checkbox ? checkbox.checked : null,
+      data: { number },
       children
     })
   }

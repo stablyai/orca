@@ -6,6 +6,7 @@ import type {
   FootnoteReference,
   Image,
   Link,
+  ListItem,
   Nodes,
   PhrasingContent
 } from 'mdast'
@@ -46,10 +47,23 @@ type FlowContent = BlockContent | DefinitionContent
 const FOOTNOTE_HREF = /^#user-content-fn(?:ref)?-/
 export const FOOTNOTE_BACK_SELECTOR = 'a[href^="#user-content-fnref-"]'
 
+declare module 'mdast' {
+  // oxlint-disable-next-line typescript/consistent-type-definitions -- declaration merging requires interface
+  interface ListItemData {
+    /** The number the chat shows, which need not follow the item before. */
+    number?: number
+  }
+}
+
+const GFM = gfmToMarkdown()
+const writeListItem =
+  GFM.extensions?.find((extension) => extension.handlers?.listItem)?.handlers?.listItem ??
+  defaultHandlers.listItem
+
 const MARKDOWN_OPTIONS: Options = {
   bullet: '-',
   rule: '-',
-  extensions: [gfmToMarkdown()],
+  extensions: [GFM],
   handlers: {
     link: (node: Link, parent, state, info) =>
       isBareUrl(node)
@@ -57,6 +71,16 @@ const MARKDOWN_OPTIONS: Options = {
         : withPlainUrl(node, (link) => defaultHandlers.link(link, parent, state, info)),
     image: (node: Image, parent, state, info) =>
       withPlainUrl(node, (image) => defaultHandlers.image(image, parent, state, info)),
+    // The default counts up from the list's start, so each item is written as a list of its own.
+    listItem: (node: ListItem, parent, state, info) =>
+      writeListItem(
+        node,
+        parent?.type === 'list' && parent.ordered
+          ? { ...parent, start: node.data?.number ?? parent.start, children: [node] }
+          : parent,
+        state,
+        info
+      ),
     // The default escapes `_` here but not in the definition, which would unlink the two.
     footnoteReference: (node: FootnoteReference) => `[^${node.identifier}]`,
     // Already Markdown source, delimiters included.

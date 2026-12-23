@@ -21,11 +21,42 @@ import {
 
 export type SelectionWalk = { range: Range; caches: StyleCaches }
 
+export const IMAGE_SOURCE_ATTRIBUTE = 'data-markdown-image-src'
 export const CODE_BLOCK_SELECTOR = '[data-mermaid-source], [data-native-chat-code-block], pre'
 const BLOCK_SELECTOR = [...LINE_BLOCK_TAGS, 'td', 'th'].join(',').toLowerCase()
 
 /** Moves the endpoints onto selected content, so a triple click does not reach into the next block. */
 export function visibleRange(sourceRange: Range, root: Element): Range | null {
+  const range = visibleTextRange(sourceRange, root)
+  // An image that is not drawn yet is an empty box, which the shared edge search does not see.
+  const images = [...root.querySelectorAll(`[${IMAGE_SOURCE_ATTRIBUTE}]`)].filter((image) =>
+    containsNode(sourceRange, image)
+  )
+  const first = images[0]
+  const last = images.at(-1)
+  if (!first || !last) {
+    return range
+  }
+  const extended = range ?? document.createRange()
+  if (!range || range.comparePoint(first, 0) < 0) {
+    extended.setStartBefore(first)
+  }
+  if (!range || range.comparePoint(last, last.childNodes.length) > 0) {
+    extended.setEndAfter(last)
+  }
+  return extended
+}
+
+function containsNode(range: Range, node: Node): boolean {
+  const around = document.createRange()
+  around.selectNode(node)
+  return (
+    range.compareBoundaryPoints(Range.START_TO_START, around) <= 0 &&
+    range.compareBoundaryPoints(Range.END_TO_END, around) >= 0
+  )
+}
+
+function visibleTextRange(sourceRange: Range, root: Element): Range | null {
   const range = boundedRangeInRoot(sourceRange, root)
   if (!range) {
     return null
