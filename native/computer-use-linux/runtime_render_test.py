@@ -5,6 +5,8 @@ import tempfile
 import time
 import types
 import unittest
+
+import cosmic_wayland
 from pathlib import Path
 
 
@@ -53,6 +55,26 @@ class PortalFileTest(unittest.TestCase):
         with self.assertRaises(OSError):
             runtime.take_portal_file(link.as_uri(), time.time())
         self.assertTrue(link.is_symlink() and self.file.exists())
+
+
+class CosmicTargetTest(unittest.TestCase):
+    def test_window_and_monitor_must_match_before_input(self):
+        windows = {
+            1: {"title": "Editor", "app_id": "org.example.Editor", "identifier": "one"},
+            2: {"title": "Editor", "app_id": "org.example.Other", "identifier": "two"},
+        }
+        self.assertEqual(cosmic_wayland.match_window(windows, ["Editor"], "Editor")[0], 1)
+        windows[3] = {"title": "Editor", "app_id": "org.example.Editor", "identifier": "three"}
+        with self.assertRaisesRegex(RuntimeError, "no single COSMIC window"):
+            cosmic_wayland.match_window(windows, ["Editor"], "Editor")
+
+        remote = object.__new__(cosmic_wayland.RemoteDesktop)
+        remote.streams = [(4, {"source_type": 1, "position": (0, 0), "size": (1280, 800)})]
+        self.assertEqual(remote.output_stream((0, 0), (1280, 800)), 4)
+        with self.assertRaisesRegex(RuntimeError, "does not match"):
+            remote.output_stream((1280, 0), (1280, 800))
+        with self.assertRaisesRegex(RuntimeError, "does not match"):
+            remote.output_stream((0, 0), (640, 400))
 
 
 if __name__ == "__main__":

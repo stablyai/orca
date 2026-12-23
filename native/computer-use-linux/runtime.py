@@ -372,7 +372,7 @@ def wait_window_focused(window):
 
 def refuse_wayland_input(what):
     # Why: XTest never reaches native Wayland windows (agent-desktop L13-14, L13-17), so it would report a false success.
-    if wayland_session():
+    if wayland_session() and not attempt(cosmic_input_ready, False):
         raise RuntimeError(f"unsupported capability: {what} on Wayland: native Wayland windows ignore synthetic input, "
                            "so nothing was sent. Use click --element-index, set-value or type-text --element-index")
 
@@ -381,7 +381,7 @@ def require_keyboard_focus(app, window, operation, verb):
     refuse_wayland_input(verb)
     if has_state(window, Atspi.StateType.ACTIVE):
         return
-    if operation.get("restoreWindow"):
+    if operation.get("restoreWindow") and not cosmic_session():
         restore_window(app, window)
         if wait_window_focused(window):
             return
@@ -870,7 +870,7 @@ KWIN_REPORT_XML = ("<node><interface name='dev.orca.ComputerUse.KWinReport'>"
 KWIN_QUERY_SECONDS = 2
 PORTAL_ANSWER_SECONDS = 10
 MAX_WAYLAND_PNG_BYTES = 64_000_000
-UNSUPPORTED_WAYLAND_SCREENSHOT = ("Wayland screenshots are supported on KDE Plasma, Hyprland and Sway; this desktop "
+UNSUPPORTED_WAYLAND_SCREENSHOT = ("Wayland screenshots are supported on COSMIC, KDE Plasma, Hyprland and Sway; this desktop "
                                   "does not tell apps where windows are. Use --no-screenshot or an X11 session")
 # One-shot KWin script: KWin is the only process on KDE Wayland that knows where windows are and what covers them.
 KWIN_LAYOUT_SCRIPT = """(function (target) {
@@ -926,6 +926,26 @@ KWIN_LAYOUT_SCRIPT = """(function (target) {
 """
 
 
+def cosmic_session():
+    return (os.environ.get("XDG_SESSION_TYPE", "").lower() == "wayland"
+            and "cosmic" in os.environ.get("XDG_CURRENT_DESKTOP", "").lower().split(":"))
+
+
+def cosmic_backend():
+    import cosmic_wayland
+    return cosmic_wayland
+
+
+def cosmic_input_ready():
+    if not cosmic_session() or Gio is None or GLib is None or Gdk is None:
+        return False
+    bus = session_bus()
+    devices = bus_call(bus, PORTAL_SERVICE, "/org/freedesktop/portal/desktop", "org.freedesktop.DBus.Properties",
+                       "Get", GLib.Variant("(ss)", ("org.freedesktop.portal.RemoteDesktop", "AvailableDeviceTypes")),
+                       "(v)").unpack()[0]
+    return devices & 3 == 3 and cosmic_backend().geometry_ready()
+
+
 def wayland_compositor():
     if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE") and shutil.which("hyprctl"):
         return "hyprland"
@@ -954,6 +974,8 @@ def bus_name_owner(bus, name):
 
 
 def wayland_screenshot_backend():
+    if cosmic_session():
+        return "cosmic"
     compositor = wayland_compositor()
     if compositor is not None:
         return compositor
@@ -963,6 +985,8 @@ def wayland_screenshot_backend():
 
 def wayland_screenshot_ready():
     backend = wayland_screenshot_backend()
+    if backend == "cosmic":
+        return cosmic_backend().capture_ready()
     if backend != "kwin":
         return backend is not None and bool(shutil.which("grim"))
     bus = session_bus()
@@ -1063,6 +1087,8 @@ def capture_wayland_png(bounds, request, app, window):
         return screenshot_failure("Wayland screenshots need a target window")
     if backend == "kwin":
         return capture_kwin_png(bounds, request, app, window)
+    if backend == "cosmic":
+        return capture_cosmic_png(bounds, request, app, window)
     grim = shutil.which("grim")
     if grim is None or GdkPixbuf is None:
         return screenshot_failure("Wayland screenshots require grim and GdkPixbuf; install them or use --no-screenshot")
@@ -1318,6 +1344,29 @@ def capture_kwin_png(bounds, request, app, window):
         return screenshot_failure("Wayland screenshot failed: " + str(error)[:200])
 
 
+def cosmic_window_names(app):
+    return cosmic_backend().app_names(name_of(app), pid_of(app))
+
+
+def capture_cosmic_png(bounds, request, app, window):
+    if GdkPixbuf is None or GLib is None or bounds is None:
+        return screenshot_failure("COSMIC window capture requires GdkPixbuf and accessibility bounds")
+    try:
+        width, height, pixels = cosmic_backend().capture(cosmic_window_names(app), name_of(window))
+        logical_width, logical_height = round(bounds.width), round(bounds.height)
+        if (not within_capture_limit(logical_width, logical_height)
+                or min(logical_width, logical_height) <= 0
+                or abs(width * logical_height / logical_width - height) > 2):
+            return screenshot_failure("COSMIC screenshot dimensions differ from the accessibility window")
+        pixbuf = GdkPixbuf.Pixbuf.new_from_bytes(GLib.Bytes.new(pixels), GdkPixbuf.Colorspace.RGB,
+                                                False, 8, width, height, width * 3)
+        if (width, height) != (logical_width, logical_height):
+            pixbuf = pixbuf.scale_simple(logical_width, logical_height, GdkPixbuf.InterpType.BILINEAR)
+        return bounded_screenshot_payload(pixbuf, request)
+    except Exception as error:
+        return screenshot_failure("COSMIC window capture failed: " + str(error)[:200])
+
+
 def capture_png(rect, request, app=None, window=None):
     if wayland_session():
         return capture_wayland_png(rect, request, app, window)
@@ -1544,7 +1593,8 @@ def list_windows_response(query):
 def handshake_response():
     # Why: pointer-only verbs have no route on native Wayland, where synthetic input never lands.
     is_wayland = wayland_session()
-    has_hotkey = shutil.which("xdotool") is not None and not is_wayland
+    cosmic_input = attempt(cosmic_input_ready, False)
+    has_hotkey = cosmic_input or (shutil.which("xdotool") is not None and not is_wayland)
     has_clipboard = any(shutil.which(command) for command in ("wl-copy", "xclip", "xsel"))
     has_screenshot = GdkPixbuf is not None and (
         attempt(wayland_screenshot_ready, False) if wayland_session() else Gdk is not None
@@ -1566,7 +1616,7 @@ def handshake_response():
                 "hotkey": has_hotkey,
                 "pasteText": has_clipboard,
                 "scroll": True,
-                "drag": not is_wayland,
+                "drag": not is_wayland or cosmic_input,
                 "setValue": True,
                 "performAction": True,
             },
@@ -2521,12 +2571,15 @@ def insert_element_text(node, saved, value):
     return action
 
 
-def paste_text(value):
+def paste_text(value, paste_key=None):
     text = str(value)
     previous = read_clipboard()
     try:
         write_clipboard(text)
-        hotkey("ctrl+v")
+        if paste_key is None:
+            hotkey("ctrl+v")
+        else:
+            paste_key()
         # Why: X11 paste consumers may read the selection after the key event
         # returns, so keep the pasted text as the owner briefly before restore.
         time.sleep(CLIPBOARD_PASTE_SETTLE_SECONDS)
@@ -2597,6 +2650,155 @@ def set_value(node, value):
     return False
 
 
+def cosmic_target(app, window, pointer=False):
+    target = cosmic_backend().window_geometry(cosmic_window_names(app), name_of(window))
+    bounds = Placement(app, window).bounds()
+    if pointer and not same_size(Rect(*target[1]), bounds):
+        raise RuntimeError("COSMIC compositor geometry differs from the accessibility window; no input was sent")
+    if not has_state(window, Atspi.StateType.ACTIVE):
+        raise RuntimeError("window_not_focused: bring the COSMIC target window forward before sending input")
+    return target
+
+
+@contextmanager
+def cosmic_remote(app, window, pointer=False):
+    before = cosmic_target(app, window, pointer)
+    backend = cosmic_backend()
+    with backend.RemoteDesktop(session_bus(), Gio, GLib, pointer) as remote:
+        if cosmic_target(app, window, pointer) != before:
+            raise RuntimeError("window_not_focused: the COSMIC target changed during permission setup; no input was sent")
+        yield remote, before
+
+
+def cosmic_keysym(name):
+    key = Gdk.unicode_to_keyval(ord(name)) if len(name) == 1 else Gdk.keyval_from_name(name)
+    if not key or key == 0xFFFFFF:
+        raise RuntimeError(f"unsupported key '{name}'")
+    return key
+
+
+def cosmic_keycode(name):
+    keymap = Gdk.Keymap.get_default()
+    found, entries = keymap.get_entries_for_keyval(cosmic_keysym(name))
+    # Wayland GDK uses XKB keycodes, which are eight greater than evdev keycodes.
+    # Prefer the unshifted key so explicit modifiers retain their normal meaning.
+    codes = {entry.keycode - 8 for entry in entries if entry.level == 0 and entry.keycode >= 8} if found else set()
+    if len(codes) != 1:
+        raise RuntimeError(f"COSMIC cannot identify an unambiguous physical key for '{name}'")
+    return codes.pop()
+
+
+def cosmic_modified_keys(modifiers):
+    names = {"ctrl": "Control_L", "shift": "Shift_L", "alt": "Alt_L", "super": "Super_L", "meta": "Meta_L"}
+    return [cosmic_keycode(names[modifier]) for modifier in modifiers]
+
+
+@contextmanager
+def cosmic_held(send_key, keys):
+    pressed = []
+    try:
+        for key in keys:
+            # Attempt release even if delivery failed after the compositor received the press.
+            pressed.append(key)
+            send_key(key, True)
+        yield
+    finally:
+        release_error = None
+        for key in reversed(pressed):
+            try:
+                send_key(key, False)
+            except Exception as error:
+                release_error = error
+        if release_error is not None:
+            raise RuntimeError("COSMIC could not confirm key release; inspect the target before retrying") from release_error
+
+
+def cosmic_send_key(send_key, key):
+    with cosmic_held(send_key, [key]):
+        time.sleep(0.04)
+
+
+def cosmic_keyboard(app, window, tool, value):
+    text_key = tool == "type_text" or (tool == "press_key" and len(key_name(value)) == 1)
+    if tool == "hotkey":
+        spec, _, _ = parse_hotkey_spec(value)
+        parts = split_key_spec(spec)
+        keys = cosmic_modified_keys(parts[:-1])
+        values = [cosmic_keycode(parts[-1])]
+    elif tool == "press_key":
+        keys, values = [], [(cosmic_keysym if text_key else cosmic_keycode)(key_name(value))]
+    else:
+        keys, values = [], [cosmic_keysym({"\n": "Return", "\r": "Return", "\t": "Tab"}.get(character, character))
+                            for character in value]
+    with cosmic_remote(app, window) as (remote, _):
+        send_key = remote.key if text_key else remote.keycode
+        with cosmic_held(remote.keycode, keys):
+            for key in values:
+                if not has_state(window, Atspi.StateType.ACTIVE):
+                    raise RuntimeError("window_not_focused: the COSMIC target lost focus while sending keys")
+                cosmic_send_key(send_key, key)
+
+
+def cosmic_local_point(placed, saved_element, x, y, node):
+    frame = placed.frame(node) if node is not None else None
+    if frame is not None:
+        point = (frame.x + frame.width / 2, frame.y + frame.height / 2)
+    elif saved_element is not None:
+        raise RuntimeError("stale element frame; run get-app-state again and use a fresh element index")
+    elif x is not None and y is not None:
+        point = (float(x), float(y))
+    else:
+        raise RuntimeError("coordinate action requires a visible window and coordinates")
+    bounds = placed.bounds()
+    if bounds is None or not (0 <= point[0] < bounds.width and 0 <= point[1] < bounds.height):
+        raise RuntimeError("coordinate action target lies outside the COSMIC target window")
+    return point
+
+
+def cosmic_pointer(app, window, operation, points):
+    tool = operation["tool"]
+    with cosmic_remote(app, window, pointer=True) as (remote, target):
+        _, rect, position, size = target
+        stream = remote.output_stream(position, size)
+        start = points[0]
+        def move(point):
+            if cosmic_target(app, window, pointer=True) != target:
+                raise RuntimeError("window_not_focused: COSMIC target changed while sending pointer input")
+            remote.move(stream, (rect[0] + point[0], rect[1] + point[1]))
+        if tool == "click":
+            button = {"left": 272, "right": 273, "middle": 274}.get(operation.get("mouse_button", "left"))
+            if button is None:
+                raise RuntimeError("unsupported mouse button")
+            count = require_positive_integer(operation.get("click_count") or 1, "click_count")
+            modifiers = cosmic_modified_keys(click_modifier_keys(operation.get("modifiers")))
+            with cosmic_held(remote.keycode, modifiers):
+                for _ in range(count):
+                    move(start)
+                    try:
+                        remote.button(button, True)
+                        time.sleep(0.03)
+                    finally:
+                        remote.button(button, False)
+        elif tool == "scroll":
+            direction = operation.get("direction", "").lower()
+            axis, sign = SCROLL_DIRECTIONS.get(direction, (None, None))
+            if axis is None:
+                raise RuntimeError("unsupported scroll direction")
+            pages = math.ceil(require_positive_number(operation.get("pages") or 1, "pages"))
+            move(start)
+            remote.scroll(0 if axis == "vertical" else 1, sign * pages)
+        elif tool == "drag":
+            move(start)
+            try:
+                remote.button(272, True)
+                end = points[1]
+                for step in range(1, 13):
+                    move(tuple(start[i] + (end[i] - start[i]) * step / 12 for i in range(2)))
+                    time.sleep(0.02)
+            finally:
+                remote.button(272, False)
+
+
 def run_operation(operation):
     _x11_windows_by_pid.clear()
     tool = operation.get("tool")
@@ -2626,8 +2828,14 @@ def run_operation(operation):
     saved = operation.get("element")
     node = find_element(app, saved)
     action = None
+    point_for = cosmic_local_point if cosmic_session() else window_point
 
     def pointer_input(what, hint, points, send):
+        if cosmic_session():
+            target_points = points(Placement(app, window))
+            require_pointer_route(operation, what, hint)
+            cosmic_pointer(app, window, operation, target_points)
+            return
         points(Placement(app, window))  # Why first: a stale or off-window target is not a reason to ask for a raise.
         require_pointer_route(operation, what, hint)
         restore_pointer_window(app, window)
@@ -2655,7 +2863,7 @@ def run_operation(operation):
         if action is None:
             pointer_input(
                 "this click", "Click an element by --element-index that has an accessibility action, or use set-value.",
-                lambda placed: [window_point(placed, saved, operation.get("x"), operation.get("y"), node)],
+                lambda placed: [point_for(placed, saved, operation.get("x"), operation.get("y"), node)],
                 lambda point: click_at(*point, operation.get("mouse_button", "left"), click_count, operation.get("modifiers")),
             )
             action = {"path": "synthetic", "actionName": None, "fallbackReason": "actionUnsupported"}
@@ -2678,7 +2886,7 @@ def run_operation(operation):
         if action is None:
             pointer_input(
                 "scrolling", "This view exposes no scroll bar or scrollable document to scroll in the background.",
-                lambda placed: [window_point(placed, saved, operation.get("x"), operation.get("y"), node)],
+                lambda placed: [point_for(placed, saved, operation.get("x"), operation.get("y"), node)],
                 lambda point: scroll_at(*point, operation.get("direction"), operation.get("pages")),
             )
             action = {"path": "synthetic", "actionName": "scroll", "fallbackReason": None}
@@ -2688,8 +2896,8 @@ def run_operation(operation):
         pointer_input(
             "dragging", "",
             lambda placed: [
-                window_point(placed, operation.get("fromElement"), operation.get("from_x"), operation.get("from_y"), from_node),
-                window_point(placed, operation.get("toElement"), operation.get("to_x"), operation.get("to_y"), to_node),
+                point_for(placed, operation.get("fromElement"), operation.get("from_x"), operation.get("from_y"), from_node),
+                point_for(placed, operation.get("toElement"), operation.get("to_x"), operation.get("to_y"), to_node),
             ],
             drag_between,
         )
@@ -2702,7 +2910,10 @@ def run_operation(operation):
             action = insert_focused_text(window, text)
         if action is None:
             require_keyboard_focus(app, window, operation, "type-text")
-            type_text(text, window)
+            if cosmic_session():
+                cosmic_keyboard(app, window, tool, text)
+            else:
+                type_text(text, window)
             action = {"path": "synthetic", "actionName": "typeText", "fallbackReason": None, "verification": {"state": "unverified", "reason": "synthetic_input"}}
     elif tool == "press_key":
         key = require_non_empty_string(operation.get("key"), "key")
@@ -2710,18 +2921,34 @@ def run_operation(operation):
             action = activate_focused_entry(app, window)
         if action is None:
             require_keyboard_focus(app, window, operation, "press-key")
-            press_key(key, window)
+            if cosmic_session():
+                cosmic_keyboard(app, window, tool, key)
+            else:
+                press_key(key, window)
             action = {"path": "synthetic", "actionName": "pressKey", "fallbackReason": None, "verification": {"state": "unverified", "reason": "synthetic_input"}}
     elif tool == "hotkey":
         require_keyboard_focus(app, window, operation, "hotkey")
-        hotkey(require_non_empty_string(operation.get("key"), "key"), window)
+        key = require_non_empty_string(operation.get("key"), "key")
+        if cosmic_session():
+            cosmic_keyboard(app, window, tool, key)
+        else:
+            hotkey(key, window)
         action = {"path": "synthetic", "actionName": "hotkey", "fallbackReason": None, "verification": {"state": "unverified", "reason": "synthetic_input"}}
     elif tool == "paste_text":
         text = require_non_empty_string(operation.get("text"), "text")
         action = insert_focused_text(window, text)
         if action is None:
             require_keyboard_focus(app, window, operation, "paste-text")
-            paste_text(text)
+            if cosmic_session():
+                with cosmic_remote(app, window) as (remote, _):
+                    def paste_key():
+                        if not has_state(window, Atspi.StateType.ACTIVE):
+                            raise RuntimeError("window_not_focused: the COSMIC target lost focus before paste")
+                        with cosmic_held(remote.keycode, cosmic_modified_keys(["ctrl"])):
+                            cosmic_send_key(remote.keycode, cosmic_keycode("v"))
+                    paste_text(text, paste_key)
+            else:
+                paste_text(text)
             action = {"path": "clipboard", "actionName": "paste", "fallbackReason": None, "verification": {"state": "unverified", "reason": "clipboard_paste"}}
     elif tool == "set_value":
         if not set_value(node, operation.get("value", "")):
