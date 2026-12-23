@@ -4,7 +4,6 @@
 import { watch, type FSWatcher } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import type { AcpTurnRetryObserverFactory } from '../acp/launch/acp-launch-observers'
-import { mapProviderRetryTurnActivity } from '../native-chat/agent-session-wire/providers/provider-retry-activity'
 import {
   antigravityTranscriptPath,
   emptyFileTail,
@@ -15,8 +14,8 @@ import {
 } from './antigravity-brain-paths'
 import { readAntigravityAcpLogTail } from './antigravity-oauth-network-error'
 import {
-  antigravityRetryDelayFromServerLog,
-  parseAntigravityTranscriptRetryBatch
+  parseAntigravityTranscriptRetryBatch,
+  toAntigravityRetryTurnActivity
 } from './antigravity-turn-retry-parser'
 
 const CHANGE_DEBOUNCE_MS = 150
@@ -24,14 +23,10 @@ const MISSING_POLL_INITIAL_MS = 1_000
 const MISSING_POLL_MAX_MS = 30_000
 const MAX_MISSING_PROBES = 8
 const MAX_WATCH_FAILURES = 2
+const MTIME_SKEW_GRACE_MS = 10
 
-export const observeAntigravityTurnRetries: AcpTurnRetryObserverFactory = ({
-  launch,
-  providerSessionId,
-  pid,
-  now,
-  publish
-}) => {
+export const observeAntigravityTurnRetries: AcpTurnRetryObserverFactory = (input) => {
+  const { launch, providerSessionId, pid, now, publish } = input
   if (!isSafeAntigravityConversationId(providerSessionId)) {
     return null
   }
@@ -39,83 +34,103 @@ export const observeAntigravityTurnRetries: AcpTurnRetryObserverFactory = ({
     resolveAntigravityBrainDir(launch),
     providerSessionId
   )
-  const canReadServerLog =
-    launch.sessionStoreArgs?.includes('--app-data-dir') === true || pid !== undefined
   const turnOpenedAt = now()
   const tail = emptyFileTail()
-
-  let disposed = false
-  let visible = false
-  let initialized = false
-  let reading = false
-  let rescanNeeded = false
-  let watchDisabled = false
-  let watchFailures = 0
-  let missingProbes = 0
-  let missingDelayMs = MISSING_POLL_INITIAL_MS
-  let progressGeneration = 0
-  let lastStepIndex = -1
-  let minCreatedAtMs = turnOpenedAt
+  const s = {
+    disposed: false,
+    visible: false,
+    initialized: false,
+    rescanNeeded: false,
+    pendingProgressSeek: false,
+    watchDisabled: false,
+    watchFailures: 0,
+    missingProbes: 0,
+    missingDelayMs: MISSING_POLL_INITIAL_MS,
+    progressGeneration: 0,
+    lastProgressSeekSec: -1,
+    lastStepIndex: -1,
+    minCreatedAtMs: turnOpenedAt
+  }
+  let mode: 'idle' | 'seeking' | 'reading' = 'idle'
   let fileWatcher: FSWatcher | null = null
   let debounceTimer: ReturnType<typeof setTimeout> | undefined
   let missingTimer: ReturnType<typeof setTimeout> | undefined
 
+  const seekTail = (st: { size: number; mtimeMs: number }): void => {
+    tail.offset = tail.size = st.size
+    tail.mtimeMs = st.mtimeMs
+    tail.remainder = Buffer.alloc(0)
+  }
   const clearHint = (): void => {
-    if (visible) {
-      visible = false
+    if (s.visible) {
+      s.visible = false
       publish(null)
     }
   }
+  const isWatching = (): boolean => !s.disposed && !s.watchDisabled && fileWatcher !== null
   const closeFileWatcher = (): void => {
     fileWatcher?.close()
     fileWatcher = null
+    clearTimeout(debounceTimer)
+    debounceTimer = undefined
+    s.pendingProgressSeek = s.rescanNeeded = false
+  }
+  const canScheduleMissing = (): boolean =>
+    !s.disposed && !s.watchDisabled && !missingTimer && !fileWatcher
+  const scheduleTimer = (fn: () => void, ms: number): ReturnType<typeof setTimeout> => {
+    const timer = setTimeout(fn, ms)
+    timer.unref?.()
+    return timer
   }
   const scheduleRead = (): void => {
-    if (disposed || debounceTimer) {
+    if (!isWatching() || debounceTimer) {
       return
     }
-    debounceTimer = setTimeout(() => {
+    debounceTimer = scheduleTimer(() => {
       debounceTimer = undefined
       void runRead()
     }, CHANGE_DEBOUNCE_MS)
-    debounceTimer.unref?.()
   }
   const scheduleMissingCheck = (): void => {
-    if (
-      disposed ||
-      watchDisabled ||
-      missingTimer ||
-      fileWatcher ||
-      missingProbes >= MAX_MISSING_PROBES
-    ) {
+    if (!canScheduleMissing() || s.missingProbes >= MAX_MISSING_PROBES) {
       return
     }
-    missingProbes += 1
-    const delay = missingDelayMs
-    missingDelayMs = Math.min(missingDelayMs * 2, MISSING_POLL_MAX_MS)
-    missingTimer = setTimeout(() => {
+    s.missingProbes += 1
+    const delay = s.missingDelayMs
+    s.missingDelayMs = Math.min(s.missingDelayMs * 2, MISSING_POLL_MAX_MS)
+    missingTimer = scheduleTimer(() => {
       missingTimer = undefined
       void attachWatcherAndRead()
     }, delay)
-    missingTimer.unref?.()
   }
   const recordWatchFailure = (): void => {
-    watchFailures += 1
-    if (watchFailures >= MAX_WATCH_FAILURES) {
-      watchDisabled = true
+    s.watchFailures += 1
+    if (s.watchFailures >= MAX_WATCH_FAILURES) {
+      s.watchDisabled = true
     } else {
       scheduleMissingCheck()
+    }
+  }
+  const flushPending = (): void => {
+    if (!isWatching()) {
+      return
+    }
+    if (s.pendingProgressSeek) {
+      void runRead()
+    } else if (s.rescanNeeded) {
+      s.rescanNeeded = false
+      scheduleRead()
     }
   }
 
   // Watch the single transcript file (kqueue on macOS), never a directory (avoids FSEvents close stalls).
   function attachFileWatcher(): boolean {
-    if (disposed || watchDisabled || fileWatcher) {
+    if (s.disposed || s.watchDisabled || fileWatcher) {
       return fileWatcher !== null
     }
     try {
       const watcher = watch(transcriptPath, { persistent: false }, (eventType) => {
-        if (disposed || fileWatcher !== watcher) {
+        if (s.disposed || fileWatcher !== watcher) {
           return
         }
         if (eventType === 'rename') {
@@ -123,12 +138,12 @@ export const observeAntigravityTurnRetries: AcpTurnRetryObserverFactory = ({
           scheduleMissingCheck()
           return
         }
-        watchFailures = missingProbes = 0
-        missingDelayMs = MISSING_POLL_INITIAL_MS
+        s.watchFailures = s.missingProbes = 0
+        s.missingDelayMs = MISSING_POLL_INITIAL_MS
         scheduleRead()
       })
       watcher.on('error', () => {
-        if (!disposed && fileWatcher === watcher) {
+        if (!s.disposed && fileWatcher === watcher) {
           closeFileWatcher()
           recordWatchFailure()
         }
@@ -142,46 +157,66 @@ export const observeAntigravityTurnRetries: AcpTurnRetryObserverFactory = ({
   }
 
   async function attachWatcherAndRead(): Promise<void> {
-    if (disposed || watchDisabled) {
+    if (s.disposed || s.watchDisabled) {
       return
     }
+    const gen = s.progressGeneration
     let missing = false
     const st = await stat(transcriptPath).catch((error: unknown) => {
       missing = isMissingFsError(error)
       return null
     })
-    if (disposed || watchDisabled) {
+    if (s.disposed || s.watchDisabled) {
       return
     }
     if (!st?.isFile()) {
+      s.pendingProgressSeek = false
       if (missing) {
-        initialized = true
+        s.initialized = true
       }
       scheduleMissingCheck()
       return
     }
-    if (!initialized) {
-      Object.assign(tail, { offset: st.size, mtimeMs: st.mtimeMs, size: st.size })
-      initialized = true
+    const staleBeforeProgress =
+      !fileWatcher &&
+      s.progressGeneration > 0 &&
+      st.mtimeMs < s.minCreatedAtMs - MTIME_SKEW_GRACE_MS
+    if (!s.initialized || staleBeforeProgress) {
+      seekTail(st)
+      s.initialized = true
+    }
+    if (gen !== s.progressGeneration) {
+      s.pendingProgressSeek = true
     }
     if (attachFileWatcher()) {
       await runRead()
+    } else {
+      s.pendingProgressSeek = false
     }
   }
 
   async function runRead(): Promise<void> {
-    if (disposed) {
+    if (!isWatching()) {
       return
     }
-    if (reading) {
-      rescanNeeded = true
+    if (mode !== 'idle') {
+      s.rescanNeeded = true
       return
     }
-    reading = true
+    mode = s.pendingProgressSeek ? 'seeking' : 'reading'
     try {
+      if (mode === 'seeking') {
+        s.pendingProgressSeek = s.rescanNeeded = false
+        const st = await stat(transcriptPath).catch(() => null)
+        if (!s.disposed && st?.isFile()) {
+          seekTail(st)
+        }
+        return
+      }
+      const gen = s.progressGeneration
       const prevOffset = tail.offset
       const result = await readAppendedLinesResult(transcriptPath, tail)
-      if (disposed) {
+      if (s.disposed) {
         return
       }
       if (result.status === 'missing') {
@@ -189,66 +224,41 @@ export const observeAntigravityTurnRetries: AcpTurnRetryObserverFactory = ({
         scheduleMissingCheck()
         return
       }
-      if (
-        result.status === 'observed' &&
-        tail.offset !== prevOffset &&
-        tail.offset > 0 &&
-        tail.offset < tail.size
-      ) {
-        rescanNeeded = true
+      const unread = tail.offset !== prevOffset && tail.offset > 0 && tail.offset < tail.size
+      if (result.status === 'observed' && unread) {
+        s.rescanNeeded = true
       }
-      if (result.lines.length === 0) {
+      if (gen !== s.progressGeneration || result.lines.length === 0) {
         return
       }
       const parsed = parseAntigravityTranscriptRetryBatch(result.lines, {
-        minCreatedAtMs,
-        lastStepIndex,
+        minCreatedAtMs: s.minCreatedAtMs,
+        lastStepIndex: s.lastStepIndex,
         fallbackNow: now(),
-        trackClear: visible
+        trackClear: s.visible
       })
-      lastStepIndex = parsed.lastStepIndex
-      if (disposed) {
-        return
-      }
+      s.lastStepIndex = parsed.lastStepIndex
       if (parsed.cleared) {
         clearHint()
-        return
+      } else if (parsed.retry) {
+        const logText = await readAntigravityAcpLogTail({
+          args: launch.args,
+          cwd: launch.cwd ?? process.cwd(),
+          env: launch.env,
+          pid,
+          launchedAtMs: Math.min(turnOpenedAt, parsed.retry.createdAtMs),
+          requirePidMatch: true
+        }).catch(() => null)
+        if (!s.disposed && gen === s.progressGeneration) {
+          s.visible = true
+          publish(toAntigravityRetryTurnActivity(parsed.retry, logText))
+        }
       }
-      if (!parsed.retry) {
-        return
-      }
-      const { retry } = parsed
-      const gen = progressGeneration
-      const logText = canReadServerLog
-        ? await readAntigravityAcpLogTail({
-            args: launch.args,
-            cwd: launch.cwd ?? process.cwd(),
-            env: launch.env,
-            pid,
-            launchedAtMs: Math.min(turnOpenedAt, retry.createdAtMs)
-          }).catch(() => null)
-        : null
-      if (disposed || gen !== progressGeneration) {
-        return
-      }
-      const timing = logText ? antigravityRetryDelayFromServerLog(logText, retry) : undefined
-      visible = true
-      publish(
-        mapProviderRetryTurnActivity({
-          ...retry.classification,
-          attempt: retry.attempt,
-          observedAt: timing?.observedAt ?? retry.createdAtMs,
-          delayMs: timing?.delayMs
-        })
-      )
     } catch {
       // Transient filesystem errors resolve on the next append.
     } finally {
-      reading = false
-      if (!disposed && rescanNeeded) {
-        rescanNeeded = false
-        scheduleRead()
-      }
+      mode = 'idle'
+      flushPending()
     }
   }
 
@@ -256,25 +266,43 @@ export const observeAntigravityTurnRetries: AcpTurnRetryObserverFactory = ({
 
   return {
     progress() {
-      progressGeneration += 1
-      minCreatedAtMs = now()
+      const atMs = now()
+      s.progressGeneration += 1
+      s.minCreatedAtMs = atMs
+      const hadDebounce = debounceTimer !== undefined
+      const hadVisible = s.visible
+      clearTimeout(debounceTimer)
+      debounceTimer = undefined
       clearHint()
-      if (
-        !disposed &&
-        !watchDisabled &&
-        !fileWatcher &&
-        !missingTimer &&
-        missingProbes >= MAX_MISSING_PROBES
-      ) {
-        missingProbes = MAX_MISSING_PROBES - 1
+      if (s.disposed || s.watchDisabled) {
+        return
+      }
+      if (fileWatcher !== null) {
+        const atSec = Math.floor(atMs / 1000)
+        const needsSeek =
+          hadDebounce ||
+          hadVisible ||
+          mode === 'reading' ||
+          s.rescanNeeded ||
+          s.lastProgressSeekSec !== atSec
+        if (needsSeek) {
+          s.lastProgressSeekSec = atSec
+          s.pendingProgressSeek = true
+          if (mode === 'idle') {
+            void runRead()
+          }
+        }
+        return
+      }
+      if (!missingTimer && s.missingProbes >= MAX_MISSING_PROBES) {
+        s.missingProbes = MAX_MISSING_PROBES - 1
         void attachWatcherAndRead()
       }
     },
     dispose() {
-      disposed = true
-      clearTimeout(debounceTimer)
+      s.disposed = true
       clearTimeout(missingTimer)
-      debounceTimer = missingTimer = undefined
+      missingTimer = undefined
       closeFileWatcher()
       clearHint()
     }

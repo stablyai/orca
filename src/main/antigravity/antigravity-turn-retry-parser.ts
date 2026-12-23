@@ -3,7 +3,10 @@
 
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import type { ProviderRetryActivityInput } from '../native-chat/agent-session-wire/providers/provider-retry-activity'
+import {
+  mapProviderRetryTurnActivity,
+  type ProviderRetryActivityInput
+} from '../native-chat/agent-session-wire/providers/provider-retry-activity'
 
 const LOG_MATCH_WINDOW_MS = 10_000
 const TRANSCRIPT_API_RETRY = /^API error \(attempt ([1-9]\d{0,5})\):\s*(.+)$/s
@@ -173,4 +176,18 @@ export function antigravityRetryDelayFromServerLog(
     }
   }
   return undefined
+}
+
+/** Builds the wire turn-activity payload for a parsed transcript retry and optional server log tail. */
+export function toAntigravityRetryTurnActivity(
+  retry: ParsedAntigravityTranscriptRetry,
+  logText: string | null
+) {
+  const timing = logText ? antigravityRetryDelayFromServerLog(logText, retry) : undefined
+  return mapProviderRetryTurnActivity({
+    ...retry.classification,
+    attempt: retry.attempt,
+    observedAt: timing?.observedAt ?? retry.createdAtMs,
+    delayMs: timing?.delayMs
+  })
 }

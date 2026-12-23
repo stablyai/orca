@@ -234,6 +234,7 @@ export async function readAntigravityAcpLogTail(input: {
   pid?: number
   launchedAtMs?: number
   platform?: NodeJS.Platform
+  requirePidMatch?: boolean
 }): Promise<string | null> {
   const target = resolveAntigravityAcpLogTarget(input)
   const minMtimeMs =
@@ -241,6 +242,9 @@ export async function readAntigravityAcpLogTail(input: {
   if (target.kind === 'file') {
     const tail = await readRegularLogTail(target.path, minMtimeMs)
     return tail?.text ?? null
+  }
+  if (input.requirePidMatch && input.pid === undefined) {
+    return null
   }
   const entries = await fs.readdir(target.path).catch(() => null)
   if (!entries) {
@@ -260,7 +264,7 @@ export async function readAntigravityAcpLogTail(input: {
       .slice(0, MAX_FALLBACK_LOG_STATS)
     chosen = await pickNewestLogFile(target.path, pidMatches, minMtimeMs)
   }
-  if (!chosen && minMtimeMs !== undefined) {
+  if (!chosen && !input.requirePidMatch && minMtimeMs !== undefined) {
     // Fallback when agy ran behind a shim/wrapper whose PID differs from agy's own PID.
     const recentCandidates = [...serverLogs].sort().toReversed().slice(0, MAX_FALLBACK_LOG_STATS)
     chosen = await pickNewestLogFile(target.path, recentCandidates, minMtimeMs)
