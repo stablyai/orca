@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -35,6 +36,7 @@ async function boot(options: {
   const download = await import('./bun-aot-runtime-download')
   const safety = await import('./bun-aot-runtime-early-safety')
   const health = await import('./bun-aot-runtime-health')
+  const daemonLaunch = await import('../daemon/launch/daemon-launched-child-spawn')
   const sidecarLaunch = await import('../computer/sidecar-transport/computer-sidecar-runtime-exec')
   runtime.setInstalledBunAotRuntimePath(null)
   runtime.setStagedBunAotHelperResolver(null)
@@ -73,6 +75,8 @@ async function boot(options: {
     shared: () => runtime.resolveDesktopBunAotRuntimePath(),
     daemon: () => runtime.resolveStagedHelperBunAotRuntimePath('macos-daemon'),
     sidecar: () => runtime.resolveStagedHelperBunAotRuntimePath('macos-computer-sidecar'),
+    launchesOnBun: (entry: 'daemon-entry.js' | 'daemon-relay-entry.js') =>
+      daemonLaunch.usesBunAotForDaemonChild({ forkEntryPath: join(root, entry) }),
     launchedSidecar: async () =>
       (await sidecarLaunch.resolveComputerSidecarRuntime())?.execPath ?? null
   }
@@ -150,6 +154,30 @@ describe('macOS daemon rollout switch', () => {
       app.fail('daemon', 'launch_failed')
       app.fail('daemon', 'launch_failed')
       expect(app.shared()).toBeNull()
+    }
+  )
+})
+
+describe('Linux and Windows terminal daemon switch', () => {
+  it.each(
+    (['linux', 'win32'] as const).flatMap((platform) =>
+      [
+        ['no policy', undefined],
+        ['an unreadable policy', '{'],
+        ['a policy without its key', daemonAt({ rolloutPercent: 100 })],
+        [
+          'the committed policy',
+          readFileSync('config/bun-aot-policy/staged-helpers/stable.json', 'utf8')
+        ]
+      ].map(([name, staged]) => ({ platform, name, staged }))
+    )
+  )(
+    'keeps the $platform daemon on Node with $name, though opted in and shared at 100%',
+    async ({ platform, staged }) => {
+      const app = await boot({ platform, staged, settings: OPT_IN })
+      expect(app.launchesOnBun('daemon-entry.js')).toBe(false)
+      expect(app.launchesOnBun('daemon-relay-entry.js')).toBe(true)
+      expect(app.shared()).toBe(app.bundled)
     }
   )
 })
