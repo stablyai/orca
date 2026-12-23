@@ -245,6 +245,9 @@ export type AutomationDispatchResult = Pick<
   setupSkippedReason?: AutomationRunSetupSkippedReason
   setupSkippedContent?: SetupTrustMismatch
   session?: AutomationRunSessionState
+  /** A terminal or session write over an outcome read earlier: a final outcome recorded since
+   *  stands, and the write's other fields still apply. */
+  yieldsToFinal?: true
 }
 
 /** Merge durable pre-start failure flags onto a run update; late results never flip a cancelled run to retryable. */

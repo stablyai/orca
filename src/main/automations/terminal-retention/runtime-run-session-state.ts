@@ -48,12 +48,14 @@ export function observeRunSession(
 }
 
 /** Restates a run's outcome on a terminal-retention write, so the store keeps its status, dispatch
- *  time and full failure diagnosis (an omitted error clears its code and detail). */
+ *  time and full failure diagnosis (an omitted error clears its code and detail); a final outcome
+ *  recorded since the run was read stands. */
 export function keptRunOutcome(
   run: AutomationRun
-): Pick<AutomationDispatchResult, 'runId' | 'status' | 'dispatchedAt' | 'error'> {
+): Pick<AutomationDispatchResult, 'runId' | 'status' | 'dispatchedAt' | 'error' | 'yieldsToFinal'> {
   return {
     runId: run.id,
+    yieldsToFinal: true,
     status: run.status,
     ...(run.dispatchedAt ? { dispatchedAt: run.dispatchedAt } : {}),
     error: run.error
@@ -74,6 +76,7 @@ export async function recordRunSession(
     ...(unfinished
       ? {
           runId: run.id,
+          yieldsToFinal: true as const,
           status: 'dispatch_failed' as const,
           ...(run.error === null
             ? automationRunFailure(

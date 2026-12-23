@@ -153,7 +153,8 @@ export function createRuntimeRunTerminalRetention(
           ? (await sleepRunPty(run, unchanged)) && ('slept' as const)
           : // Pane-scoped, so a person's split in the run's tab keeps running; the tab goes with its last pane.
             await closeRunPane(runtime, handle, isFinalAutomationRunStatus(run.status), unchanged)
-      // Saved only once the close stands, so a kept session's screen stays out of run history.
+      // Saved only once the close stands, so a kept session's screen stays out of run history. A
+      // failed save loses this screen; holding the close on it would stall closing on a failing store.
       if (outcome && outputSnapshot) {
         await service
           .markDispatchResult({ ...keptRunOutcome(run), outputSnapshot })
@@ -212,6 +213,7 @@ export function createRuntimeRunTerminalRetention(
       const unfinished = run.status === 'dispatched'
       await service.markDispatchResult({
         runId: run.id,
+        yieldsToFinal: true,
         status: unfinished ? 'dispatch_failed' : run.status,
         error: unfinished
           ? (run.error ?? 'The agent exited without reporting completion.')

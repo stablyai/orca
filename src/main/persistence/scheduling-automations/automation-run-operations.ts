@@ -191,14 +191,25 @@ export function recordRepeatedAutomationSkip(
   return foldOccurrence(operations, latest, scheduledFor, event)
 }
 
+function yieldToFinalOutcome(
+  result: AutomationDispatchResult,
+  stored: AutomationRun
+): AutomationDispatchResult {
+  if (!isFinalAutomationRunStatus(stored.status)) {
+    return result
+  }
+  const { errorCode: _c, errorParams: _p, providerDetail: _d, ...rest } = result
+  // The same error with no code of its own keeps the stored code and detail.
+  return { ...rest, status: stored.status, error: stored.error }
+}
+
 export function updateAutomationRun(
   operations: AutomationRunOperations,
-  result: AutomationDispatchResult
+  written: AutomationDispatchResult
 ): AutomationRun {
-  const guarded = guardAutomationRunUpdate(
-    (operations.state.automationRuns ?? []).find((entry) => entry.id === result.runId),
-    result
-  )
+  const stored = (operations.state.automationRuns ?? []).find((entry) => entry.id === written.runId)
+  const result = written.yieldsToFinal && stored ? yieldToFinalOutcome(written, stored) : written
+  const guarded = guardAutomationRunUpdate(stored, result)
   if ('ignored' in guarded) {
     return guarded.ignored
   }

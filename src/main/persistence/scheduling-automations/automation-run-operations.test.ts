@@ -92,7 +92,7 @@ it('keeps a scheduled run distinct from a Run Now row at the same timestamp', ()
   expect(createAutomationRun(operations, automation, slot, 'scheduled').id).toBe(scheduled.id)
 })
 
-it('keeps a failed run outcome and last run time across terminal retention writes', () => {
+it('keeps a failed run outcome and last run time across terminal retention writes, stale reads included', () => {
   const state = getDefaultPersistedState('/home/test')
   const failed = makeLegacyRun({
     id: 'run-failed',
@@ -120,11 +120,13 @@ it('keeps a failed run outcome and last run time across terminal retention write
   }
 
   updateAutomationRun(operations, { ...keptRunOutcome(failed), outputSnapshot: snapshot })
+  // Retention read the run before its result was recorded.
+  const readWhileDispatched = { ...failed, status: 'dispatched' as const, error: null }
   const closed = updateAutomationRun(operations, {
-    ...keptRunOutcome(state.automationRuns[0]!),
+    ...keptRunOutcome(readWhileDispatched),
     terminalPaneKey: null,
     terminalPtyId: null,
-    session: { phase: 'closed', since: slot + 1 }
+    session: { phase: 'closed', since: slot + 1, closedReason: 'idle' }
   })
 
   expect(closed).toMatchObject({
@@ -132,7 +134,8 @@ it('keeps a failed run outcome and last run time across terminal retention write
     error: 'Provider rejected the request',
     errorCode: 'providerRejected',
     providerDetail: 'quota exceeded',
-    outputSnapshot: snapshot
+    outputSnapshot: snapshot,
+    session: { phase: 'closed', closedReason: 'idle' }
   })
   expect(state.automations[0]!.lastRunAt).toBe(slot)
 })
