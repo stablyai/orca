@@ -3,12 +3,10 @@
 import {
   findCommandSpec,
   isCommandGroup,
-  normalizeCommandPositionals,
-  parseArgs,
   resolveHelpPath,
   validateCommandAndFlags
 } from './arguments/args'
-import { splitTrailingCommand, trailingCommand } from './arguments/trailing-command'
+import { parseCommandLine, refuseStrayTrailingCommand } from './arguments/trailing-command'
 import { specPaths } from './discovery/command-spec'
 import { readOrcaCliVersion } from './cli-version'
 import { dispatch } from './dispatch/dispatch'
@@ -79,17 +77,12 @@ export async function runCliMain(
   }
   // Why: tools that use orca as BROWSER run it with the URL as the only argument (#21956).
   const commandArgv =
-    argv.length === 1 && /^https?:\/\//i.test(argv[0])
-      ? ['open-url', '--url', argv[0]]
-      : splitTrailingCommand(argv)
-  const parsed = normalizeCommandPositionals(
-    COMMAND_SPECS,
-    parseArgs(commandArgv, COMMAND_PATHS, COMMAND_SPECS)
-  )
-  // Only `keys run` takes a command after `--`. Anywhere else it is refused below, before help or a
-  // group listing could print and drop it.
-  const strayCommand = trailingCommand() !== null && parsed.commandPath.join(' ') !== 'keys run'
-  const helpPath = strayCommand ? null : resolveHelpPath(parsed)
+    argv.length === 1 && /^https?:\/\//i.test(argv[0]) ? ['open-url', '--url', argv[0]] : argv
+  const parsed = parseCommandLine(commandArgv, COMMAND_SPECS, COMMAND_PATHS)
+  if (refuseStrayTrailingCommand(parsed)) {
+    return
+  }
+  const helpPath = resolveHelpPath(parsed)
   if (helpPath !== null) {
     printHelp(COMMAND_SPECS, helpPath)
     if (
@@ -101,12 +94,11 @@ export async function runCliMain(
     }
     return
   }
-  if (parsed.commandPath.length === 0 && !strayCommand) {
+  if (parsed.commandPath.length === 0) {
     printHelp(COMMAND_SPECS, [])
     return
   }
   if (
-    !strayCommand &&
     parsed.flags.size === 0 &&
     !findCommandSpec(COMMAND_SPECS, parsed.commandPath) &&
     isCommandGroup(COMMAND_SPECS, parsed.commandPath)
@@ -118,9 +110,6 @@ export async function runCliMain(
   let environmentId: string | undefined
 
   try {
-    if (strayCommand) {
-      throw new RuntimeClientError('invalid_argument', '`--` is only used by `orca keys run`.')
-    }
     // Report invalid commands before runtime lookup can mask them with connection errors.
     validateCommandAndFlags(COMMAND_SPECS, parsed)
     if (isInertAntigravityMcpConnect(parsed.commandPath, parsed.flags, process.env)) {
