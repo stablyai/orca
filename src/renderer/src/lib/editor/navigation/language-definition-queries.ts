@@ -25,6 +25,9 @@ export const TS_COMMON_DEFINITIONS = `
   (internal_module body: (statement_block (export_statement declaration: (function_signature name: (identifier) @name))))
   (module body: (statement_block (function_signature name: (identifier) @name)))
   (module body: (statement_block (export_statement declaration: (function_signature name: (identifier) @name))))
+  (internal_module name: (nested_identifier property: (property_identifier) @name))
+  (module name: (identifier) @name)
+  (module name: (nested_identifier property: (property_identifier) @name))
   (import_statement) @import
 `
 
