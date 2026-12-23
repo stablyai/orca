@@ -12,6 +12,7 @@ import {
 import { getEmulatorCommandTarget } from './emulator-command-target'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { EMULATOR_ATTACH_RPC_TIMEOUT_MS } from '../../shared/emulator/emulator-attach-timeouts'
+import { EMULATOR_INSTALL_RPC_TIMEOUT_MS } from '../../shared/emulator/simulator-install-timeouts'
 
 type EmulatorAttachResult = {
   info?: {
@@ -238,20 +239,24 @@ export const EMULATOR_HANDLERS: Record<string, CommandHandler> = {
   },
   'emulator install': async ({ flags, client, cwd, json }) => {
     const target = await getEmulatorCommandTarget(flags, cwd, client)
-    const apkPath = resolveRepoPathArgument(
+    const appPath = resolveRepoPathArgument(
       getRequiredStringFlag(flags, 'path'),
       cwd,
       client.isRemote,
       'Remote emulator install'
     )
-    const res = await client.call('emulator.install', {
-      path: apkPath,
-      reinstall: flags.get('reinstall') === true,
-      device: target.device,
-      emulator: target.emulator,
-      worktree: target.worktree
-    })
-    printResult(res, json, () => `Installed ${apkPath}`)
+    const res = await client.call(
+      'emulator.install',
+      {
+        path: appPath,
+        reinstall: flags.get('reinstall') === true,
+        device: target.device,
+        emulator: target.emulator,
+        worktree: target.worktree
+      },
+      { timeoutMs: EMULATOR_INSTALL_RPC_TIMEOUT_MS }
+    )
+    printResult(res, json, () => `Installed ${appPath}`)
   },
   'emulator launch': async ({ flags, client, cwd, json }) => {
     const packageName = getRequiredStringFlag(flags, 'package')

@@ -7,6 +7,7 @@ import {
   resolveSimulatorUdid,
   type SimulatorDevice
 } from '../simctl-simulator-devices'
+import { installSimulatorApp, launchSimulatorApp } from '../simulator-app-control'
 import { SimulatorBootOwnership } from '../simulator-boot-ownership'
 import {
   execServeSimCommand,
@@ -29,6 +30,7 @@ import { hideNativeSimulatorApp } from '../simulator-app-visibility'
 import { assertSimulatorInputNotShadowedByDeviceHub } from '../simulator-device-hub-input'
 import { SimulatorHardwareKeyboardSync } from '../simulator-hardware-keyboard-layout'
 import { typeSimulatorText } from '../simulator-text-input'
+import { toEmulatorDevice } from './ios-emulator-device'
 import type {
   BackendAvailability,
   EmulatorBackend,
@@ -41,8 +43,8 @@ export class IosEmulatorBackend implements EmulatorBackend {
   readonly kind = 'ios' as const
   readonly streamCodec = 'mjpeg' as const
   readonly capabilities: EmulatorBackendCapabilities = {
-    install: false,
-    launch: false,
+    install: true,
+    launch: true,
     permissions: false,
     accessibilityTree: true,
     logcat: false
@@ -193,6 +195,14 @@ export class IosEmulatorBackend implements EmulatorBackend {
     return this.execServeSim([...rawArgs, '-d', udid], { json: true })
   }
 
+  async installApp(deviceId: string, appPath: string): Promise<void> {
+    await installSimulatorApp(await this.resolveDeviceId(deviceId), appPath)
+  }
+
+  async launchApp(deviceId: string, bundleId: string, activity?: string): Promise<void> {
+    await launchSimulatorApp(await this.resolveDeviceId(deviceId), bundleId, activity)
+  }
+
   async accessibilityTree(_deviceId: string, axUrl?: string): Promise<unknown> {
     if (!axUrl) {
       throw new EmulatorError(
@@ -324,18 +334,4 @@ function isMissingFramebufferError(error: unknown): error is EmulatorError {
     error.code === 'emulator_error' &&
     MISSING_FRAMEBUFFER_RE.test(error.message)
   )
-}
-
-function toEmulatorDevice(device: SimulatorDevice): EmulatorDevice {
-  return {
-    backend: 'ios',
-    id: device.udid,
-    name: device.name,
-    state:
-      device.state === 'Booted' ? 'booted' : device.state === 'Booting' ? 'booting' : 'shutdown',
-    detail: device.runtime,
-    lastUsedAt: device.lastUsedAt,
-    availabilityError: device.availabilityError,
-    isAvailable: device.isAvailable !== false
-  }
 }

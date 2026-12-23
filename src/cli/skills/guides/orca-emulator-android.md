@@ -24,9 +24,8 @@ Windows, Linux, and macOS. Input uses
 `ORCA emulator exec --command "<adb shell command>"`, which runs
 `adb -s <serial> shell <command>` with the string unvalidated.
 
-`install`, `launch`, `permissions`, and `logcat` are Android-only and fail against an iOS
-device with `emulator_unsupported`. `tap`, `type`, `gesture`, `button`, `rotate`, `ax`, and
-`exec` work on both backends, with backend-specific output for `ax` — a `uiautomator` node
+`permissions` and `logcat` are Android-only and fail against an iOS device with
+`emulator_unsupported`. The other verbs work on both backends, with backend-specific output for `ax` — a `uiautomator` node
 tree on Android, a serve-sim node tree on iOS.
 
 Camera and sensor injection are not wrapped; Android virtual-scene is out of scope. Commands
