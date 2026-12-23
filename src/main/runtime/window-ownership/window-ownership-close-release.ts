@@ -10,6 +10,7 @@ import {
 } from '../../../shared/window-ownership/window-claims'
 import { parentWindowKeyOfClaim } from '../../../shared/window-ownership/window-owner-resolution'
 import type {
+  ClaimCause,
   ClaimRefusalCode,
   WindowBoundsRect
 } from '../../../shared/window-ownership/window-ownership-contracts'
@@ -120,6 +121,7 @@ export async function reopenMainWindowIfNeeded(params: {
   readonly releasedByWindow: ReadonlyMap<string, readonly WindowClaim[]>
   readonly targetReadyTimeoutMs: number
   readonly logLabel: string
+  readonly cause?: ClaimCause
 }): Promise<boolean> {
   const { state, ports, releasedByWindow, targetReadyTimeoutMs, logLabel } = params
   if (
@@ -134,7 +136,9 @@ export async function reopenMainWindowIfNeeded(params: {
       if (!ports.windows.openMainWindow) {
         return true
       }
-      const opened = await Promise.resolve(ports.windows.openMainWindow())
+      const opened = await Promise.resolve(
+        ports.windows.openMainWindow({ inBackground: params.cause === 'agent' })
+      )
       if (!opened) {
         return false
       }

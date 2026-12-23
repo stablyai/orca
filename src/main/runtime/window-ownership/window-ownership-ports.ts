@@ -55,7 +55,7 @@ export type WindowOwnershipWindowPort = {
   getRendererId?(windowKey: string): number | null
   isReady(windowKey: string): boolean
   isFocused?(windowKey: string): boolean
-  openMainWindow?(): Promise<boolean> | boolean
+  openMainWindow?(options?: { readonly inBackground?: boolean }): Promise<boolean> | boolean
   translateLabel?(key: 'mainWindow' | 'floatingTerminal'): string
   formatClaimsOverflow?(count: number): string
   openWindow(request: OpenOwnedWindowRequest): Promise<boolean> | boolean

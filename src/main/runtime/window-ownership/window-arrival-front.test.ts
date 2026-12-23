@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import {
   MAIN_WINDOW_KEY,
   type ProjectWindowClaim,
@@ -83,4 +83,67 @@ it('shows what was in front of a whole project that comes home, unless told to s
     await h.service.release(windowKey, PROJECT_A, { targetWindowKey: MAIN_WINDOW_KEY, select })
     expect(h.selected.map(({ ref }) => ref.workspaceKey)).toEqual(shown)
   }
+})
+
+describe('a move an agent asks for', () => {
+  const [A, B] = [wsClaim(WS_1), wsClaim(WS_2)]
+  type Run = (
+    h: ReturnType<typeof harness>,
+    peer: string,
+    opts: { cause: 'user' | 'agent'; select?: boolean }
+  ) => Promise<unknown>
+  const paths: { path: string; run: Run; to?: string }[] = [
+    { path: 'claim', run: (h, peer, opts) => h.service.claim(A, { windowKey: peer }, opts) },
+    {
+      path: 'claim of several',
+      run: (h, peer, opts) => h.service.claimBatch([A, B], { windowKey: peer }, opts)
+    },
+    {
+      path: 'claim of what is already there',
+      run: (h, peer, opts) => h.service.claim(wsClaim(WS_3), { windowKey: peer }, opts)
+    },
+    {
+      path: 'release',
+      to: MAIN_WINDOW_KEY,
+      run: (h, peer, opts) =>
+        h.service.release(peer, wsClaim(WS_3), { targetWindowKey: MAIN_WINDOW_KEY, ...opts })
+    },
+    {
+      path: 'release of several',
+      to: MAIN_WINDOW_KEY,
+      run: (h, _peer, opts) =>
+        h.service.releaseItems([wsClaim(WS_3)], { targetWindowKey: MAIN_WINDOW_KEY, ...opts })
+    }
+  ]
+  const move = async (run: Run, opts: Parameters<Run>[2]) => {
+    const h = harness()
+    const peer = await opened(h, [wsClaim(WS_3)])
+    h.selected.length = 0
+    h.focused.length = 0
+    expect(await run(h, peer, opts)).toMatchObject({ ok: true })
+    return { peer, shown: h.selected.length > 0, focused: h.focused }
+  }
+
+  it.each(paths)('leaves an open window as it is: $path', async ({ run, to }) => {
+    const quiet = await move(run, { cause: 'agent' })
+    expect(quiet.shown).toBe(false)
+    expect(quiet.focused).toEqual([{ windowKey: to ?? quiet.peer, mode: 'show-inactive' }])
+
+    const asked = await move(run, { cause: 'agent', select: true })
+    expect(asked.shown).toBe(true)
+    expect(asked.focused[0]?.mode).toBe('show-inactive')
+
+    const user = await move(run, { cause: 'user' })
+    expect(user.shown).toBe(true)
+    expect(user.focused[0]?.mode).toBe('focus')
+  })
+
+  it.each([true, false])('reopens a closed main window in the background: %s', async (agent) => {
+    const h = harness()
+    const peer = await opened(h, [A])
+    h.liveWindows.delete(MAIN_WINDOW_KEY)
+    h.readyWindows.delete(MAIN_WINDOW_KEY)
+    await h.service.release(peer, undefined, { cause: agent ? 'agent' : 'user' })
+    expect(h.mainOpens).toEqual([agent])
+  })
 })

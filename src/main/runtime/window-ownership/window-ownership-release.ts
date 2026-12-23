@@ -10,7 +10,13 @@ import type { CommitMutationFn } from './window-ownership-commit'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'
 import { executeClaimMutationReconcile } from './window-ownership-reconcile-commit'
-import { movedFrontWorkspace, selectArrival } from './window-arrival-front'
+import {
+  movedFrontWorkspace,
+  presentArrival,
+  selectArrival,
+  showsArrival,
+  type MoveRequest
+} from './window-arrival-front'
 import { initialViewForClaim } from './window-ownership-validation'
 import type { WindowGroupOwnership } from './window-group-service'
 import {
@@ -19,12 +25,11 @@ import {
   workspacesOfClaims
 } from './window-ownership-close-release'
 
-export type ReleaseOptions = {
+export type ReleaseOptions = MoveRequest & {
   /** Expected landing window after release; refuses before mutation if any item lands elsewhere or receiver is closing. */
   readonly targetWindowKey?: string
   /** Expected direct-claim source window; refuses if any item moved elsewhere before commit. */
   readonly sourceWindowKey?: string
-  readonly select?: boolean
 }
 
 const noOpReleaseResult = (targetWindowKey: string | undefined): ClaimResult =>
@@ -57,14 +62,17 @@ async function commitValidatedRelease(params: {
   readonly quiesceTimeoutMs: number
   readonly logLabel: string
 }): Promise<ClaimResult> {
-  const { state, ports, mutate, items, expectedSourceWindowKey, options, releasedByWindow } = params
-  const targetWindowKey = options?.targetWindowKey
+  const { state, ports, mutate, items, expectedSourceWindowKey, releasedByWindow } = params
+  const options = params.options ?? {}
+  const targetWindowKey = options.targetWindowKey
+  const isShown = showsArrival(options)
   const mainReady = await reopenMainWindowIfNeeded({
     state,
     ports,
     releasedByWindow,
     targetReadyTimeoutMs: params.targetReadyTimeoutMs,
-    logLabel: params.logLabel
+    logLabel: params.logLabel,
+    cause: options.cause
   })
   if (!mainReady) {
     for (const [sourceWindowKey, released] of releasedByWindow) {
@@ -80,7 +88,7 @@ async function commitValidatedRelease(params: {
   }
   const primaryItem = items[0]
   const front =
-    targetWindowKey === undefined || options?.select === false
+    targetWindowKey === undefined || !isShown
       ? null
       : movedFrontWorkspace(
           state,
@@ -105,7 +113,7 @@ async function commitValidatedRelease(params: {
               plan
             }),
           ...(targetWindowKey !== MAIN_WINDOW_KEY &&
-          options?.select !== false &&
+          isShown &&
           primaryItem &&
           primaryItem.kind !== 'group'
             ? {
@@ -116,7 +124,7 @@ async function commitValidatedRelease(params: {
               }
             : {})
         }
-      : options?.sourceWindowKey !== undefined && items.length > 0
+      : options.sourceWindowKey !== undefined && items.length > 0
         ? {
             validateCommit: () =>
               validateReleaseSourceOwnership(state, items, options.sourceWindowKey!)
@@ -129,12 +137,10 @@ async function commitValidatedRelease(params: {
     return result
   }
   if (targetWindowKey !== undefined) {
-    if (options?.select !== false) {
+    if (isShown) {
       selectArrival(ports, targetWindowKey, items, front)
     }
-    if (!state.frozenForQuit) {
-      ports.windows.focusWindow(targetWindowKey, 'focus')
-    }
+    presentArrival(state, ports, targetWindowKey, options)
     return { ok: true, windowKey: targetWindowKey }
   }
   return { ok: true, windowKey: MAIN_WINDOW_KEY }
@@ -166,7 +172,8 @@ export async function runReleaseWindowClaims(params: {
       ports,
       releasedByWindow: new Map([[windowKey, tabClaims]]),
       targetReadyTimeoutMs,
-      logLabel: 'tab release'
+      logLabel: 'tab release',
+      cause: options?.cause
     })
     if (!mainReady) {
       if (ports.windows.isLive(windowKey)) {
@@ -178,7 +185,14 @@ export async function runReleaseWindowClaims(params: {
       }
       return { ok: false, code: 'commit_failed' }
     }
-    const released = await params.groups.releaseNow(windowKey, item, 'release', false)
+    const released = await params.groups.releaseNow(
+      windowKey,
+      item,
+      'release',
+      false,
+      undefined,
+      options
+    )
     return released
       ? { ok: true, windowKey: MAIN_WINDOW_KEY }
       : { ok: false, code: 'commit_failed' }

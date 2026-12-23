@@ -89,6 +89,7 @@ export function createWindowOwnershipTestHarness(options: {
   const closedWindows: string[] = []
   const openedWindows: { kind: string; windowKey: string; claims?: readonly WindowClaim[] }[] = []
   let mainReopenCount = 0
+  const mainOpens: boolean[] = []
   const persisted = new Map<string, WindowOwnershipPayload>()
   const ptyHolders = new Map<string, string>()
   const focused: { windowKey: string; mode: string }[] = []
@@ -110,7 +111,8 @@ export function createWindowOwnershipTestHarness(options: {
         readyWindows.add(req.windowKey)
         return true
       },
-      openMainWindow: () => {
+      openMainWindow: (opts) => {
+        mainOpens.push(opts?.inBackground === true)
         mainReopenCount += 1
         liveWindows.add(MAIN_WINDOW_KEY)
         readyWindows.add(MAIN_WINDOW_KEY)
@@ -213,6 +215,8 @@ export function createWindowOwnershipTestHarness(options: {
     liveWindows,
     readyWindows,
     getMainReopenCount: () => mainReopenCount,
+    /** Per reopen of main, whether it was asked to stay in the background. */
+    mainOpens,
     closedWindows,
     openedWindows,
     persisted,
