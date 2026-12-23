@@ -3,6 +3,7 @@
 // streamed straight to its sink), never to the workspace; anything unclaimed takes the ordinary path.
 
 import {
+  type PrepareClaim,
   type ClientDownloadStart,
   type ClientDownloadClaimant,
   type Pending,
@@ -10,11 +11,10 @@ import {
   type ClaimOutcome,
   type WriteResult,
   deliverClientDownload,
-  confirmBufferedDownload
+  confirmBufferedDownload,
+  needsConfirmation,
+  displacedClaim
 } from './client-download-handoff'
-
-// A desktop that begins and then vanishes must not hold memory forever.
-const MAX_PENDING = 16
 
 let claimant: ClientDownloadClaimant | null = null
 const pending = new Map<string, Pending>()
@@ -24,13 +24,23 @@ const confirming = new Map<string, Pending>()
 const settled = new Set<string>()
 const MAX_SETTLED = 256
 
-export function setClientDownloadClaimant(next: ClientDownloadClaimant | null): void {
+let prepareClaim: PrepareClaim | undefined
+
+export function setClientDownloadClaimant(
+  next: ClientDownloadClaimant | null,
+  prepare?: typeof prepareClaim
+): void {
   claimant = next
+  prepareClaim = prepare
 }
 
 type NextPageClaim = { claim: ClientDownloadClaim; began: () => void }
 // An agent's `download --path`: the page's next download, before any other claimant sees it.
 const nextByPage = new Map<string, NextPageClaim>()
+
+export function clientDownloadPreparation(start: ClientDownloadStart): typeof prepareClaim {
+  return start.agentDownload && nextByPage.has(start.browserPageId) ? undefined : prepareClaim
+}
 
 /** null while another download already waits on this page. `release` drops it only if it never began. */
 export function claimNextClientDownload(
@@ -142,13 +152,14 @@ export function beginClientDownload(
     return false
   }
   const previous = pending.get(key)
-  if (previous) {
-    void abortEntry(previous, 'the download was replaced.')
-    settled.delete(key)
-  } else if (pending.size >= MAX_PENDING) {
-    const oldest = pending.values().next().value
-    if (oldest) {
-      void abortEntry(oldest, 'the download was dropped while too many were waiting.')
+  const displaced = displacedClaim(claim, previous, pending.values(), confirming.size)
+  if (displaced) {
+    void abortEntry(
+      displaced,
+      previous ? 'the download was replaced.' : 'too many downloads were waiting.'
+    )
+    if (previous) {
+      settled.delete(key)
     }
   }
   pending.set(key, {
@@ -166,6 +177,24 @@ export function beginClientDownload(
     onSettled
   })
   return true
+}
+
+export function releasePageClaims(pageId: string, generation?: number): void {
+  for (const entry of pending.values()) {
+    const { browserPageId, pageHostGeneration } = entry.start
+    if (
+      needsConfirmation(entry.claim) &&
+      browserPageId === pageId &&
+      (generation === undefined || generation === pageHostGeneration)
+    ) {
+      void abortEntry(entry, 'the page was closed.')
+    }
+  }
+}
+
+export function confirmsBufferedClaim(pageId: string, transferId: string): boolean {
+  const entry = pending.get(keyOf(pageId, transferId))
+  return !!entry && needsConfirmation(entry.claim)
 }
 
 type Chunk = { pageHostGeneration: number; contentBase64: string; offset: number; final: boolean }
@@ -189,26 +218,11 @@ async function finish(
   isCurrent?: () => boolean
 ): Promise<WriteResult> {
   const { claim } = entry
-  if (
-    claim.confirmsTake &&
-    !('openSink' in claim) &&
-    ('bytes' in download || 'reason' in download)
-  ) {
-    if (confirming.size >= MAX_PENDING) {
-      void handOver(entry, { reason: 'too many downloads are waiting for confirmation.' })
-      throw new Error('browser_client_download_busy')
-    }
+  if (needsConfirmation(claim) && ('bytes' in download || 'reason' in download)) {
     pending.delete(entry.key)
     confirming.set(entry.key, entry)
     entry.handedOver = true
-    const result = await confirmBufferedDownload(
-      claim,
-      download,
-      () => !entry.canceled && isCurrent?.() !== false,
-      () => retireEntry(entry)
-    )
-    entry.confirmationPending = result.confirmationPending
-    return result
+    return confirmBufferedDownload(claim, download, entry, isCurrent, retireEntry)
   }
   const taken = handOver(entry, download)
   if (entry.claim.confirmsTake) {
@@ -308,7 +322,7 @@ export function abortClaimedClientDownload(
   const handoff = confirming.get(key)
   if (handoff) {
     // Older desktops automatically abort a final acknowledgement with no destination.
-    if (cancelHandoff || !handoff.confirmationPending) {
+    if (!handoff.committing && (cancelHandoff || !handoff.confirmationPending)) {
       handoff.canceled = true
     }
     return true

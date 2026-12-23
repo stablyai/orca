@@ -16,6 +16,7 @@ import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-tex
 import type { BrowserClientFileChannelTransport } from './browser-client-file-channel-transport'
 import {
   BrowserClientDownloadCommitUnconfirmed,
+  BrowserClientDownloadCanceled,
   type BrowserClientDownloadRouteInput,
   type BrowserClientDownloadRouteOutcome
 } from './browser-client-download-routing'
@@ -155,7 +156,14 @@ export class BrowserClientDownloadRelay {
         ...(input.agentDownload ? { agentDownload: true } : {})
       })
       .then(
-        () => null,
+        (reply) => {
+          transfer.confirmsSave =
+            !!reply &&
+            typeof reply === 'object' &&
+            'confirmsSave' in reply &&
+            reply.confirmsSave === true
+          return null
+        },
         (error: unknown) => (hasRuntimeRpcErrorCode(error, 'method_not_found') ? null : error)
       )
     return {
@@ -164,6 +172,9 @@ export class BrowserClientDownloadRelay {
         transferId,
         browserPageId: page.browserPageId,
         stagingPath: transfer.stagingPath,
+        get confirming() {
+          return transfer.confirming
+        },
         complete: (filename) => this.complete(page, transfer, filename),
         abort: () => this.abort(page, transfer)
       }
@@ -184,7 +195,10 @@ export class BrowserClientDownloadRelay {
       const workspaceRelativePath = await sendStagedDownload(
         stagingPath,
         () => assertNotCanceled(transfer),
-        (chunk) => this.write(authority, { transferId, filename, ...chunk }),
+        (chunk) => {
+          transfer.confirming = chunk.final && transfer.confirmsSave
+          return this.write(authority, { transferId, filename, ...chunk })
+        },
         this.filesystem
       )
       return { workspaceRelativePath, hostLabel: this.options.hostLabel }
@@ -237,6 +251,9 @@ export class BrowserClientDownloadRelay {
     if (!chunk.final) {
       return null
     }
+    if (parsed.data.canceled) {
+      throw new BrowserClientDownloadCanceled('Canceled.')
+    }
     if (parsed.data.confirmationPending) {
       throw new HandoffPending('Remote save unconfirmed. Check before retrying.')
     }
@@ -276,6 +293,8 @@ type StagedTransfer = {
   directory: string
   stagingPath: string
   canceled: boolean
+  confirmsSave?: boolean
+  confirming?: boolean
   aborting: Promise<void> | null
   /** Why the host couldn't be told the download began; null when it was, or predates `begin`. */
   begun: Promise<unknown>

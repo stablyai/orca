@@ -1,31 +1,16 @@
 import { EventEmitter } from 'node:events'
-import { BrowserClientDownloadCommitUnconfirmed } from '../../../client-hosts/file-transfers/browser-client-download-routing'
+import {
+  BrowserClientDownloadCommitUnconfirmed,
+  BrowserClientDownloadCanceled
+} from '../../../client-hosts/file-transfers/browser-client-download-routing'
 import { browserDownloadDestinationReservations } from '../../../downloads/browser-download-destination'
 import type {
   BrowserDownloadFinishedEvent,
-  BrowserDownloadProgressEvent,
-  BrowserDownloadRequestedEvent
+  BrowserDownloadProgressEvent
 } from '../../../../../shared/browser/guest-lifecycle/browser-guest-events'
 import type { BrowserScreencastDownloadResult } from '../../../../../shared/browser/runtime/runtime-browser-contracts'
-import type { ActiveDownload } from './browser-active-download'
+import { downloadRequestedEvent, type ActiveDownload } from './browser-active-download'
 import { BrowserManagerDownloadCreation } from './browser-manager-download-creation'
-
-function downloadRequestedEvent(
-  download: ActiveDownload,
-  browserPageId: string
-): BrowserDownloadRequestedEvent {
-  return {
-    browserPageId,
-    downloadId: download.downloadId,
-    origin: download.origin,
-    filename: download.filename,
-    totalBytes: download.totalBytes,
-    mimeType: download.mimeType,
-    savePath: download.savePath,
-    ...(download.claimLabel ? { claimLabel: download.claimLabel } : {}),
-    status: 'downloading'
-  }
-}
 
 export abstract class BrowserManagerDownloadLifecycle extends BrowserManagerDownloadCreation {
   // Keyed by browser page id; heard whether or not a window shows the page.
@@ -179,6 +164,10 @@ export abstract class BrowserManagerDownloadLifecycle extends BrowserManagerDown
         // Cancellation already reported this outcome.
         return
       }
+      if (error instanceof BrowserClientDownloadCanceled) {
+        this.finishDownloadInternal(download.downloadId, 'canceled', error.message)
+        return
+      }
       const message =
         error instanceof BrowserClientDownloadCommitUnconfirmed
           ? error.message
@@ -194,7 +183,7 @@ export abstract class BrowserManagerDownloadLifecycle extends BrowserManagerDown
       return false
     }
     this.cancelDownloadInternal(args.downloadId, 'Canceled.')
-    return !download.claimCommitting
+    return !download.claimCommitting && !download.clientRoute?.confirming
   }
 
   protected cancelDownloadInternal(
@@ -204,6 +193,11 @@ export abstract class BrowserManagerDownloadLifecycle extends BrowserManagerDown
   ): void {
     const download = this.downloadsById.get(downloadId)
     if (!download || download.claimCommitting) {
+      return
+    }
+    // A claimed final write can already be committing. Only the host can confirm the outcome.
+    if (download.clientRoute?.confirming) {
+      void download.clientRoute.abort().catch(() => undefined)
       return
     }
     const rendererOwner = download.browserTabId
@@ -274,6 +268,8 @@ export abstract class BrowserManagerDownloadLifecycle extends BrowserManagerDown
         this.downloadsById.delete(downloadId)
         this.releaseRetiredDownloadRenderer(download.browserTabId, rendererOwner)
       }
+    } else if (!this.pendingDownloadIdsByGuestId.has(download.guestWebContentsId)) {
+      this.downloadsById.delete(downloadId)
     }
   }
 

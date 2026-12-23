@@ -1,3 +1,4 @@
+import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
 import { toWireWorkspaceId } from '../../../session-tabs/person/person-workspace-target'
 import {
   BrowserClientFileChannelAbortParams,
@@ -13,8 +14,11 @@ import { getRuntimeBrowserPageRegistry } from '../../../browser/client-pages/run
 import {
   abortClaimedClientDownload,
   beginClientDownload,
+  clientDownloadPreparation,
+  confirmsBufferedClaim,
   writeClaimedClientDownload
 } from '../../../browser/downloads/client-download-claims'
+import { CLIENT_DOWNLOAD_LIMIT } from '../../../browser/downloads/client-download-handoff'
 import { isClientPageUploadReadGranted } from '../../../browser/client-pages/client-page-upload-reads'
 import { recordClientDownloadCommit } from '../../../browser/downloads/client-download-provenance'
 import { defineMethod, type RpcContext } from '../../core'
@@ -75,6 +79,9 @@ function requireFileChannelPage(
   return page
 }
 
+// Keep the cold read off runtime startup. A cancellation during that read must still win.
+const preparing = new Map<string, { canceled: boolean }>()
+
 export const BROWSER_CLIENT_FILE_CHANNEL_METHODS = [
   defineMethod({
     name: 'browser.clientHost.fileChannel.read',
@@ -112,23 +119,46 @@ export const BROWSER_CLIENT_FILE_CHANNEL_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: BrowserClientFileChannelBeginParams,
-    handler: (params, context) => {
+    handler: async (params, context) => {
       const page = requireFileChannelPage(params, context)
       const { runtime, connectionId } = context
       // File transfers belong to one desktop connection (they don't survive a reconnect), and a
       // dropped connection sends no abort: its close fails the claim, so the agent hears why.
       const watch = `client-download-claim:${page.browserPageId}:${params.transferId}`
-      const claimed = beginClientDownload(
-        params.transferId,
-        {
-          browserPageId: page.browserPageId,
-          workspaceId: toWireWorkspaceId(page.workspaceId),
-          pageHostGeneration: params.pageHostGeneration,
-          filename: params.filename,
-          documentUrl: params.documentUrl,
-          agentDownload: params.agentDownload === true
-        },
-        () => runtime.cleanupSubscription(watch)
+      const start = {
+        browserPageId: page.browserPageId,
+        workspaceId: toWireWorkspaceId(page.workspaceId),
+        pageHostGeneration: params.pageHostGeneration,
+        filename: params.filename,
+        documentUrl: params.documentUrl,
+        agentDownload: params.agentDownload === true
+      }
+      const prepare = clientDownloadPreparation(start)
+      const loading = prepare?.(start)
+      if (loading) {
+        if (preparing.has(watch) || preparing.size >= CLIENT_DOWNLOAD_LIMIT) {
+          loading.dispose()
+          throw new Error('browser_client_download_busy')
+        }
+        const ticket = { canceled: false }
+        preparing.set(watch, ticket)
+        try {
+          if (
+            !(await withTimeout(loading.load(), 5_000, false)) ||
+            ticket.canceled ||
+            prepare !== clientDownloadPreparation(start) ||
+            !loading.current() ||
+            requireFileChannelPage(params, context).workspaceId !== page.workspaceId
+          ) {
+            throw new Error('browser_client_download_refused')
+          }
+        } finally {
+          preparing.delete(watch)
+          loading.dispose()
+        }
+      }
+      const claimed = beginClientDownload(params.transferId, start, () =>
+        runtime.cleanupSubscription(watch)
       )
       if (claimed) {
         runtime.registerSubscriptionCleanup(
@@ -142,7 +172,13 @@ export const BROWSER_CLIENT_FILE_CHANNEL_METHODS = [
           connectionId
         )
       }
-      return { accepted: true as const, claimed }
+      return {
+        accepted: true as const,
+        claimed,
+        ...(claimed && confirmsBufferedClaim(page.browserPageId, params.transferId)
+          ? { confirmsSave: true }
+          : {})
+      }
     }
   }),
   defineMethod({
@@ -193,6 +229,13 @@ export const BROWSER_CLIENT_FILE_CHANNEL_METHODS = [
     params: BrowserClientFileChannelAbortParams,
     handler: async (params, context) => {
       requireFileChannelPage(params, context)
+      const ticket = preparing.get(
+        `client-download-claim:${params.browserPageId}:${params.transferId}`
+      )
+      if (ticket) {
+        ticket.canceled = true
+        return { released: true }
+      }
       if (
         abortClaimedClientDownload(
           params.browserPageId,

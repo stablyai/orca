@@ -1,6 +1,7 @@
 import type {
   BrowserDownloadFinishedEvent,
-  BrowserDownloadProgressEvent
+  BrowserDownloadProgressEvent,
+  BrowserDownloadRequestedEvent
 } from '../../../../../shared/browser/guest-lifecycle/browser-guest-events'
 import type { BrowserClientDownloadRoute } from '../../../client-hosts/file-transfers/browser-client-download-routing'
 
@@ -57,5 +58,22 @@ export async function confirmStandingDownload(
     })
   } catch {
     return 'Download failed.'
+  }
+}
+
+export function downloadRequestedEvent(
+  download: ActiveDownload,
+  browserPageId: string
+): BrowserDownloadRequestedEvent {
+  return {
+    browserPageId,
+    downloadId: download.downloadId,
+    origin: download.origin,
+    filename: download.filename,
+    totalBytes: download.totalBytes,
+    mimeType: download.mimeType,
+    savePath: download.savePath,
+    ...(download.claimLabel ? { claimLabel: download.claimLabel } : {}),
+    status: 'downloading'
   }
 }

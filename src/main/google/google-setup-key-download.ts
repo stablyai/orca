@@ -124,12 +124,16 @@ type ClaimingRun = {
   saved: () => Promise<GoogleSetupRun | null>
 }
 
+export function couldBeGoogleSetupKey(start: GoogleSetupKeyDownloadStart): boolean {
+  return GOOGLE_KEY_FILE_NAME.test(start.filename) && isGoogleClientsPage(start.documentUrl)
+}
+
 // Capture the candidates now. A later restart in the same tab must not inherit this download.
 function claimingRun(
   deps: GoogleSetupKeyDownloadDeps,
   start: GoogleSetupKeyDownloadStart
 ): ClaimingRun | null {
-  if (!GOOGLE_KEY_FILE_NAME.test(start.filename) || !isGoogleClientsPage(start.documentUrl)) {
+  if (!couldBeGoogleSetupKey(start)) {
     return null
   }
   const onPage = deps
@@ -222,8 +226,9 @@ export function googleSetupClientDownloadClaimant(
       // The desktop shows where it went; the key itself is never saved in the workspace.
       label: GOOGLE_SETUP_DOWNLOAD_LABEL,
       confirmsTake: true,
-      take: async (download, current) => {
+      take: async (download, current, beginCommit) => {
         const file: KeyFile = {
+          beginCommit,
           read: async () => ('bytes' in download ? download.bytes.toString('utf8') : null),
           remove: async () => {},
           get canceled() {
