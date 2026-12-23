@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   parseExecutionHostId,
   type ExecutionHostId
@@ -32,9 +33,9 @@ export function useWslHostWindowsDriveFolderAdd({
 }): WslHostWindowsDriveFolderAdd | null {
   const parsed = parseExecutionHostId(selectedHostId)
   const environmentId = parsed?.kind === 'runtime' ? parsed.environmentId : null
-  const distro = useAppStore((s) => {
+  const distro = useAppStoreKey('runtimeEnvironments', (runtimeEnvironments) => {
     const environment = environmentId
-      ? s.runtimeEnvironments.find((entry) => entry.id === environmentId)
+      ? runtimeEnvironments.find((entry) => entry.id === environmentId)
       : undefined
     return environment && isWslHostRuntimeEnvironment(environment)
       ? environment.orcadDeployment.distro
