@@ -1,0 +1,205 @@
+// Grants permissions once, then checks every update, fallback and rollback keeps them. CI runners only.
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
+
+const APP_ID = 'com.stablyai.orca'
+const LSREGISTER =
+  '/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister'
+const SYSTEM_DB = '/Library/Application Support/com.apple.TCC/TCC.db'
+const USER_DB = join(homedir(), 'Library/Application Support/com.apple.TCC/TCC.db')
+const ALLOWED = 2
+const DENIED = 0
+/** Camera, Contacts and the rest stay undecided, so a lost or invented decision would show. */
+const GRANTS = [
+  [SYSTEM_DB, 'Accessibility', ALLOWED],
+  [SYSTEM_DB, 'ScreenCapture', ALLOWED],
+  [SYSTEM_DB, 'ListenEvent', DENIED],
+  [SYSTEM_DB, 'SystemPolicyAllFiles', ALLOWED],
+  [USER_DB, 'SystemPolicyDesktopFolder', ALLOWED],
+  [USER_DB, 'SystemPolicyDocumentsFolder', DENIED],
+  [USER_DB, 'SystemPolicyDownloadsFolder', ALLOWED],
+  [USER_DB, 'SystemPolicyRemovableVolumes', ALLOWED],
+  [USER_DB, 'Microphone', ALLOWED],
+  [USER_DB, 'Calendar', DENIED],
+  [USER_DB, 'AppleEvents', ALLOWED]
+]
+const read = (program, args) =>
+  execFileSync(program, args, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
+const sh = (script) => read('/bin/sh', ['-c', script])
+const sql = (db, statement) => read('sudo', ['/usr/bin/sqlite3', db, statement])
+
+function requirementBlob(scratch, target) {
+  const requirement = sh(`/usr/bin/codesign -d -r- "${target}" 2>/dev/null`)
+    .split('designated => ')[1]
+    .trim()
+  const blob = join(scratch, 'csreq.bin')
+  read('/usr/bin/csreq', ['-r', `=${requirement}`, '-b', blob])
+  return readFileSync(blob).toString('hex')
+}
+
+/** One row per permission for the app's designated requirement, as System Settings writes them. */
+function grant(scratch, appPath) {
+  const orca = requirementBlob(scratch, appPath)
+  const finder = requirementBlob(scratch, '/System/Library/CoreServices/Finder.app')
+  for (const [db, service, decision] of GRANTS) {
+    const target =
+      service === 'AppleEvents' ? [`'com.apple.finder'`, `X'${finder}'`] : [`'UNUSED'`, 'NULL']
+    sql(
+      db,
+      `INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, csreq, flags, indirect_object_identifier_type, indirect_object_identifier, indirect_object_code_identity) VALUES ('kTCCService${service}', '${APP_ID}', 0, ${decision}, 4, 1, X'${orca}', 0, 0, ${target.join(', ')});`
+    )
+  }
+  sh('sudo /usr/bin/killall tccd || true; sleep 2')
+}
+
+/** Every Orca row, which is what System Settings lists. */
+const privacyRows = () =>
+  [SYSTEM_DB, USER_DB].flatMap((db) =>
+    sql(
+      db,
+      "SELECT service, client, auth_value, hex(csreq) FROM access WHERE client LIKE '%orca%' ORDER BY 1, 2;"
+    )
+      .split('\n')
+      .filter(Boolean)
+  )
+/** Background items as Login Items & Extensions records them. */
+function loginItems() {
+  const dump = sh('sudo /usr/bin/sfltool dumpbtm')
+  assert.match(dump, /Records for UID/, 'the background item list is readable')
+  return dump
+    .split('\n')
+    .filter((line) => /orca/i.test(line))
+    .map((line) => line.trim())
+    .sort()
+}
+
+/** Opened by the runner, the app would borrow the runner's permissions; a launchd job answers for itself. */
+async function openAsItsOwnApp(app, args, reportPath, env) {
+  const label = `orca-privacy-proof.${Date.now()}`
+  const service = `gui/${process.getuid()}/${label}`
+  const job = `${reportPath}.plist`
+  const log = `${reportPath}.log`
+  writeFileSync(
+    job,
+    JSON.stringify({
+      Label: label,
+      ProgramArguments: [join(app, 'Contents/MacOS/Orca'), ...args, reportPath],
+      EnvironmentVariables: env,
+      RunAtLoad: true,
+      StandardOutPath: log,
+      StandardErrorPath: log
+    })
+  )
+  read('/usr/bin/plutil', ['-convert', 'xml1', job])
+  read('/bin/launchctl', ['bootstrap', `gui/${process.getuid()}`, job])
+  for (let i = 0; i < 180 && !existsSync(reportPath); i++) {
+    await delay(500)
+  }
+  sh(`sleep 1; /bin/launchctl bootout ${service} || true`)
+  console.log(readFileSync(log, 'utf8'))
+  const report = JSON.parse(readFileSync(reportPath, 'utf8'))
+  assert.equal(report.error, undefined)
+  return report
+}
+
+export async function provePrivacyAcrossUpdates({ scratch, proof, released, next }) {
+  const probe = join(scratch, 'privacy-probe')
+  read('/usr/bin/swiftc', [
+    '-O',
+    '-o',
+    probe,
+    join(import.meta.dirname, 'macos-privacy-probe.swift')
+  ])
+  const installed = join(scratch, 'installed', 'Orca.app')
+  mkdirSync(join(scratch, 'installed'))
+  // Running the two source apps may have registered them; only the installed one should count.
+  for (const source of [released, next]) {
+    sh(`${LSREGISTER} -u '${source}' || true`)
+  }
+  const observe = async (name, layout, phase) => {
+    rmSync(installed, { recursive: true, force: true })
+    read('/bin/cp', ['-cR', layout, installed])
+    read(LSREGISTER, ['-f', installed])
+    const reportPath = join(scratch, `privacy-${name}.json`)
+    const report = await openAsItsOwnApp(installed, [proof, installed, phase], reportPath, {
+      ORCA_PRIVACY_PROBE: probe,
+      RUNNER_TEMP: scratch,
+      PATH: '/usr/bin:/bin:/usr/sbin:/sbin'
+    })
+    assert.deepEqual(report.firstRunPrivacyLog ?? [], [], `${name}: the first run asks for nothing`)
+    assert.deepEqual(report.helpers.retired, [], `${name}: a retired copy leaves no registration`)
+    const state = { name, ...report, loginItems: loginItems() }
+    console.log(`[privacy] ${JSON.stringify(state)}`)
+    for (const [asker, answer] of Object.entries(report.askers)) {
+      assert.equal(
+        answer.resolvesTo,
+        installed,
+        `${name}: ${APP_ID} resolves to the app for ${asker}`
+      )
+    }
+    return state
+  }
+  const decisionsOf = (state) =>
+    Object.fromEntries(
+      Object.entries(state.askers).map(([asker, answer]) => [asker, answer.decisions])
+    )
+  const assertSame = (states) => {
+    for (const state of states.slice(1)) {
+      assert.deepEqual(
+        decisionsOf(state),
+        decisionsOf(states[0]),
+        `${state.name} keeps every decision`
+      )
+      assert.deepEqual(
+        state.loginItems,
+        states[0].loginItems,
+        `${state.name} keeps the login items`
+      )
+      assert.deepEqual(state.helpers, states[0].helpers, `${state.name} registers the same helpers`)
+    }
+    console.log(`[privacy] ok: ${states.map(({ name }) => name).join(', ')} decide alike`)
+  }
+
+  const startedAt = new Date(Date.now() - 1_000)
+  // The first accessibility check an app ever makes turns "undecided" into "denied", on any runtime.
+  await observe('first-question', released, 'privacy-node')
+  const asked = privacyRows()
+  assertSame([
+    await observe('ungranted-released-node', released, 'privacy-node'),
+    await observe('ungranted-node', next, 'privacy-node'),
+    await observe('ungranted-bun', next, 'privacy-bun-aot')
+  ])
+  assert.deepEqual(privacyRows(), asked, 'only the released app asked for anything')
+  read('/bin/cp', ['-cR', released, join(scratch, 'granting.app')])
+  grant(scratch, join(scratch, 'granting.app'))
+  const rows = privacyRows()
+  for (const [, service] of GRANTS) {
+    assert.equal(rows.filter((row) => row.startsWith(`kTCCService${service}|`)).length, 1, service)
+  }
+  const states = [
+    await observe('released-node', released, 'privacy-node'),
+    await observe('update-to-node', next, 'privacy-node'),
+    await observe('node-to-bun', next, 'privacy-bun-aot'),
+    await observe('bun-falls-back-to-node', next, 'privacy-fallback'),
+    await observe('rollback-to-released', released, 'privacy-node')
+  ]
+  assertSame(states)
+  const { decisions } = states[0].askers.terminal
+  const words = { [ALLOWED]: 'granted', [DENIED]: 'denied' }
+  for (const [, service, decision] of GRANTS) {
+    const key = service === 'AppleEvents' ? 'AutomationFinder' : service
+    assert.equal(decisions[key], words[decision], `the ${service} row reaches a terminal`)
+  }
+  assert.deepEqual(privacyRows(), rows, 'no entry was added, renamed or changed')
+  const since = startedAt.toISOString().slice(0, 19).replace('T', ' ')
+  const prompts = sh(
+    `TZ=UTC /usr/bin/log show --start '${since}+0000' --info --style compact --predicate 'process == "tccd" AND eventMessage CONTAINS "PROMPT"' 2>/dev/null | grep -i orca || true`
+  )
+  writeFileSync(join(scratch, 'privacy-prompts.log'), prompts)
+  assert.equal(prompts, '', `no permission prompt was raised: ${prompts}`)
+  console.log(`[privacy] ok: ${rows.length} entries unchanged, no prompt, one ${APP_ID} app`)
+}

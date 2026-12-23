@@ -29,6 +29,7 @@ import {
   bunAotSqliteLibraryPath,
   resolveBundledBunAotCliVersion
 } from '../../bundled-bun-aot-runtime.cjs'
+import { assertMacBunAotUuid, compileBunAot } from './mac-bun-aot-compiler.mjs'
 import { buildSqliteMacos, SQLITE_MACOS_PIN } from '../native-build/macos/build-sqlite-macos.mjs'
 import { smokeUsageBackend } from './usage-backend-smoke.mjs'
 import { createScannerSmokeFixture } from './scanner-smoke-fixture.mjs'
@@ -235,7 +236,7 @@ function waitForChildExit(child, signal) {
 
 try {
   const compileStart = performance.now()
-  const compileResult = spawnSync(bunExecutable, bunArgs, { cwd: ROOT, stdio: 'inherit' })
+  const compileResult = compileBunAot(bunExecutable, bunArgs, ROOT)
   if (compileResult.error) {
     throw new Error(`Failed to invoke ${bunExecutable}: ${compileResult.error.message}`)
   }
@@ -251,6 +252,7 @@ try {
   }
   verifyNativeBinaryFormat(buildBinPath, process.platform, process.arch)
   if (process.platform === 'darwin') {
+    assertMacBunAotUuid(buildBinPath)
     await buildSqliteMacos({ arch: process.arch, output: bunAotSqliteLibraryPath(buildBinPath) })
   }
 

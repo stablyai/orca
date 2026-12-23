@@ -76,15 +76,18 @@ jobs:
       - uses: ./.github/actions/build-bun-aot-runtime-asset
         with:
           out-dir: ${{ runner.temp }}/bun-aot-runtime
-      # The helper matches the executable name the packaged app ships, not the release asset's.
+      # The helper matches the path packaging gives the runtime, reached through its public link.
       - name: Authenticated helper owner-loss smoke from the Bun sidecar
         env:
           ASSET: ${{ runner.temp }}/bun-aot-runtime/orca-runtime-darwin-arm64
-          RUNTIME: ${{ runner.temp }}/bun-aot-runtime/orca-runtime
+          RUNTIME_DIR: ${{ runner.temp }}/Orca.app/Contents/Resources/runtime/bun-aot
         run: |
           set -euo pipefail
-          mv "$ASSET" "$RUNTIME"
-          mv "$ASSET.libsqlite3.dylib" "$RUNTIME.libsqlite3.dylib"
-          pnpm bench:macos-computer-helper-owner-loss --expect reaped --trials 1 --bun-runtime "$RUNTIME"
+          macos="$RUNTIME_DIR/Orca Agents.app/Contents/MacOS"
+          mkdir -p "$macos"
+          mv "$ASSET" "$macos/Orca Agents"
+          mv "$ASSET.libsqlite3.dylib" "$macos/Orca Agents.libsqlite3.dylib"
+          ln -s "Orca Agents.app/Contents/MacOS/Orca Agents" "$RUNTIME_DIR/orca-runtime"
+          pnpm bench:macos-computer-helper-owner-loss --expect reaped --trials 1 --bun-runtime "$RUNTIME_DIR/orca-runtime"
       - name: Swift tests and signed universal helper verification
         run: pnpm verify:computer-native

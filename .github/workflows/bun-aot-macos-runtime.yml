@@ -5,9 +5,13 @@ on:
     paths:
       - 'config/bundled-bun-aot-runtime.cjs'
       - 'config/scripts/desktop-build/build-desktop-bun-aot-runtime.mjs'
+      - 'config/scripts/desktop-build/mac-bun-aot-compiler.mjs'
       - 'config/scripts/desktop-build/orca-runtime-*.ts'
       - 'config/scripts/native-build/macos/*sqlite-macos*'
       - 'src/shared/runtime/bun-aot-sqlite-library.ts'
+      - 'config/scripts/macos/terminal-host-bundle/**'
+      - 'config/scripts/runtime-verification/macos-launchd-daemon/**'
+      - 'src/main/daemon/executable-host/macos/**'
       - '.github/actions/build-bun-aot-runtime-asset/action.yml'
       - '.github/workflows/bun-aot-macos-runtime.yml'
   workflow_dispatch:
@@ -19,7 +23,7 @@ concurrency:
 jobs:
   smoke:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
-    timeout-minutes: 20
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -48,3 +52,14 @@ jobs:
           (cd "$(dirname "$RUNTIME")" && shasum -a 256 -c ./*.sha256)
           echo "system SQLite: $(/usr/bin/sqlite3 --version)"
           "$RUNTIME" --orca-internal-child sqlite-probe
+      - name: Build the terminal daemon and its helpers
+        env:
+          ORCA_ELECTRON_VITE_TARGET: main
+        run: |
+          node config/scripts/native-build/build-orca-terminal-host.mjs
+          node config/scripts/desktop-build/execution/run-electron-vite-build.mjs
+      - name: Run the daemon under launchd on both runtimes
+        env:
+          ORCA_BUNDLED_BUN_AOT_RUNTIME: ${{ runner.temp }}/bun-aot-runtime/orca-runtime-darwin-${{ matrix.arch }}
+          ORCA_REQUIRE_BUNDLED_BUN_AOT_RUNTIME: '1'
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/runtime-verification/macos-launchd-daemon/run-launchd-daemon-proof.mjs

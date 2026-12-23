@@ -16,7 +16,7 @@ import * as appImageLaunch from '../executable-host/linux/daemon-appimage-launch
 import { resolveAppImageGenerationDaemonLaunch } from '../executable-host/linux/daemon-appimage-generation-launch'
 import { waitForAppImageCopyPreExtraction } from '../../cli/appimage/appimage-copy-pre-extraction'
 import * as macFork from '../executable-host/macos/macos-daemon-fork-reason'
-import { launchMacDaemonFromStableBundle } from '../executable-host/macos/macos-daemon-launchd'
+import { launchMacDaemonFromStableBundle } from '../executable-host/macos/macos-stable-daemon-launch'
 import { DAEMON_RECOVERY_BUDGET_MS } from './daemon-recovery-budget'
 import { getDaemonPidPath, type DaemonLauncher, type DaemonProcessHandle } from './daemon-spawner'
 import { type DaemonLaunchPolicy, prepareDaemonReplacement } from './daemon-replacement-preflight'

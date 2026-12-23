@@ -519,9 +519,14 @@ module.exports = {
   daemonBareRequires,
   findMacTerminalHostInfoProblems,
   findUnresolvedDaemonRequires,
+  hasAllowJitEntitlement,
   lipoArchsToNodeArchs,
   macTerminalHostPaths,
   macTerminalHostSignIgnore,
   parseBuildVersionMinos,
-  verifyMacTerminalHost
+  readCodesignDetails,
+  readPlist,
+  spawnChecked,
+  verifyMacTerminalHost,
+  writePlist
 }
