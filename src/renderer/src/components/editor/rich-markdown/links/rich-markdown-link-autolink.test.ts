@@ -32,6 +32,7 @@ describe('rich markdown typed urls left unlinked', () => {
     'Ticket https://example.com/browse/some_ticket_id',
     'See https://github.com/a/b/tree/fix_the_bug, then test',
     'https://example.com/wiki/Foo_(a_b)_c',
+    'https://example.com/a\\_b\\c',
     'www.example.com/_drafts_/~b?q[0]=x'
   ])('saves %j as typed', (text) => {
     expect(typed(text)).toBe(text)
@@ -40,6 +41,7 @@ describe('rich markdown typed urls left unlinked', () => {
   // Dropping these escapes would turn the text into formatting when the file is opened again.
   it.each([
     ['https://example.com/a*b*c', 'https://example.com/a\\*b\\*c'],
+    ['https://例子.测试/_a_/z', 'https://例子.测试/\\_a\\_/z'],
     ['https://example.com/a(_b_', 'https://example.com/a(\\_b\\_']
   ])('keeps the escapes %j needs', (text, saved) => {
     expect(typed(text)).toBe(saved)

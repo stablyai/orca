@@ -8,8 +8,8 @@ const LITERAL_BY_ENTITY: Record<string, string> = { '&amp;': '&', '&lt;': '<', '
 // The part of a bare url the parser always links: up to an unmatched parenthesis or trailing punctuation. Backslashes in
 // it count as url text, so an escape there breaks the link. `*` stays escaped: it could close bold or italic around it.
 const BARE_URL =
-  /(?<![\p{L}\p{N}])(?:https?:\/\/|www\.)(?=[\p{L}\p{N}])(?:[^\s<()]|\([^\s<()]*\))*(?:[^\s<()?!.,:;*_'"~&\\]|\([^\s<()]*\))/giu
-const ESCAPED_URL_CHARACTER = /\\([_[\]~])/g
+  /(?<![\p{L}\p{N}])(?:https?:\/\/|www\.)(?=[a-z\d-])(?:[^\s<()]|\([^\s<()]*\))*(?:[^\s<()?!.,:;*_'"~&\\]|\([^\s<()]*\))/giu
+const ESCAPED_URL_CHARACTER = /\\([\\_[\]~])/g
 // Inside a link label nothing is linked, and inside struck text `~` could close it, so both need every escape.
 const ESCAPED_URL_MARKS = new Set(['link', 'strike'])
 
