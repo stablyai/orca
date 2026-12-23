@@ -84,6 +84,12 @@ export function NativeChatApprovalReplyFooter({
               }
               return
             }
+            // A text area does not break the line on Alt+Enter on every platform.
+            if (enter === 'newline' && event.altKey) {
+              event.preventDefault()
+              event.currentTarget.ownerDocument.execCommand('insertText', false, '\n')
+              return
+            }
             // Esc clears typed words; on an empty line it reaches the card's cancel.
             if (event.key === 'Escape' && !event.nativeEvent.isComposing && words.value !== '') {
               event.preventDefault()

@@ -107,7 +107,8 @@ export function useNativeChatComposerKeyDown({
       const enterAddsLine = sendShortcut === 'mod-enter'
       // Where Enter adds a line, its send chords send past an open list; plain Enter still picks.
       const sendsPastPicker = enterAddsLine && (enter === 'send' || enter === 'alternate')
-      if (!sendsPastPicker && mentionKey?.(event, activeSuggestion)) {
+      const skipsPicker = sendsPastPicker || (enter === 'newline' && event.altKey)
+      if (!skipsPicker && mentionKey?.(event, activeSuggestion)) {
         return
       }
 
@@ -125,7 +126,7 @@ export function useNativeChatComposerKeyDown({
         }
         // Shift keeps its own meaning: a newline for Enter, focus back for Tab.
         const picks =
-          (event.key === 'Enter' || event.key === 'Tab') && !event.shiftKey && !sendsPastPicker
+          (event.key === 'Enter' || event.key === 'Tab') && !event.shiftKey && !skipsPicker
         const item =
           autocomplete.mode === 'slash'
             ? (autocomplete.items[activeSuggestion] ?? autocomplete.items[0])
@@ -279,7 +280,7 @@ function applyMarkdownKey(
   input: NativeChatComposerInput | null,
   enterAddsLine: boolean
 ) {
-  const { key, shiftKey } = event
+  const { key, shiftKey, altKey } = event
   if (
     (key !== 'Enter' && key !== 'Tab' && key !== 'ArrowDown' && key !== 'ArrowRight') ||
     !input?.applyTextEdit ||
@@ -287,10 +288,10 @@ function applyMarkdownKey(
   ) {
     return false
   }
-  if (event.altKey || event.metaKey || event.ctrlKey) {
+  if ((altKey && key !== 'Enter') || event.metaKey || event.ctrlKey) {
     return false
   }
-  const addsLine = shiftKey || (enterAddsLine && key === 'Enter')
+  const addsLine = shiftKey || (key === 'Enter' && (enterAddsLine || altKey))
   const edit = markdownKeyEdit(input.value, input.selectionStart, input.selectionEnd, key, addsLine)
   return edit !== null && input.applyTextEdit(edit)
 }
