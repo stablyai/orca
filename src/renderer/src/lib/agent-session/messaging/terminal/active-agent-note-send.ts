@@ -78,6 +78,24 @@ async function sendNotesToActiveAgentSessionInternal({
       noteTarget
     )
   }
+  const recheckSendPermission = (): ActiveAgentNotesSendResult | null => {
+    const refusal = terminalPaneSendRefusal(
+      useAppStore.getState(),
+      worktreeId,
+      noteTarget.tabId,
+      noteTarget.leafId
+    )
+    if (!refusal) {
+      return null
+    }
+    return {
+      status: 'partial-submit-failed',
+      code:
+        refusal === 'Agent may be waiting for approval'
+          ? 'terminal-send-approval-unseen'
+          : 'host-send-approval-guard-missing'
+    }
+  }
   const runtimeTarget = runtimeTargetForOwnerEnvironment(
     runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId)
   )
@@ -95,7 +113,13 @@ async function sendNotesToActiveAgentSessionInternal({
   }
   if (explicitNoteTarget) {
     return reportNoteSendFailure(
-      await sendPromptToExplicitAgentTarget(runtimeTarget, terminal, trimmedPrompt, submit),
+      await sendPromptToExplicitAgentTarget(
+        runtimeTarget,
+        terminal,
+        trimmedPrompt,
+        submit,
+        recheckSendPermission
+      ),
       noteTarget
     )
   }
@@ -169,7 +193,8 @@ async function sendNotesToActiveAgentSessionInternal({
     return reportNoteSendFailure(
       await sendPromptWithGuardedPasteAndEnter(runtimeTarget, terminal, trimmedPrompt, {
         allowLegacyFallback: false,
-        submit
+        submit,
+        recheckSendPermission
       }),
       noteTarget
     )
@@ -185,10 +210,12 @@ async function sendPromptToExplicitAgentTarget(
   runtimeTarget: RuntimeClientTarget,
   terminal: Parameters<typeof sendPromptWithGuardedPasteAndEnter>[1],
   prompt: string,
-  submit: boolean
+  submit: boolean,
+  recheckSendPermission: () => ActiveAgentNotesSendResult | null
 ): Promise<ActiveAgentNotesSendResult> {
   return await sendPromptWithGuardedPasteAndEnter(runtimeTarget, terminal, prompt, {
     allowLegacyFallback: false,
-    submit
+    submit,
+    recheckSendPermission
   })
 }

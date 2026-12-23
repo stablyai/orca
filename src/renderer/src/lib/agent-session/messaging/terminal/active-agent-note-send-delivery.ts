@@ -67,7 +67,12 @@ export async function sendPromptWithGuardedPasteAndEnter(
   runtimeTarget: Parameters<typeof callRuntimeRpc>[0],
   terminal: Pick<RuntimeTerminalSummary, 'handle' | 'executionHostId'>,
   prompt: string,
-  options: { allowLegacyFallback: boolean; submit?: boolean }
+  options: {
+    allowLegacyFallback: boolean
+    submit?: boolean
+    /** Rechecks renderer-side send permission after the paste wait; a failure skips Enter. */
+    recheckSendPermission?: () => ActiveAgentNotesSendResult | null
+  }
 ): Promise<ActiveAgentNotesSendResult> {
   const terminalHandle = terminal.handle
   const initialAgentStatus = await getTerminalAgentSendReadiness(
@@ -137,10 +142,7 @@ export async function sendPromptWithGuardedPasteAndEnter(
       terminalHandle,
       options
     )
-    if (
-      submitAgentStatus.status !== 'sendable' &&
-      !(submitAgentStatus.status === 'no-agent' && submitAgentStatus.supportsGuardedSend)
-    ) {
+    if (submitAgentStatus.status !== 'sendable') {
       return {
         status: 'partial-submit-failed',
         code: submitAgentStatus.code ?? 'submit-readiness-lost'
@@ -154,6 +156,10 @@ export async function sendPromptWithGuardedPasteAndEnter(
       }
     }
     throw error
+  }
+  const sendPermissionFailure = options.recheckSendPermission?.()
+  if (sendPermissionFailure) {
+    return sendPermissionFailure
   }
 
   try {
