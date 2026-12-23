@@ -56,6 +56,7 @@ describe('OpenAiTranscriptionSession streaming', () => {
   afterEach(() => {
     server?.closeAllConnections()
     server?.close()
+    vi.restoreAllMocks()
   })
 
   it('takes the streamed transcript only after all audio, at 24 kHz, without uploading', async () => {
@@ -88,6 +89,7 @@ describe('OpenAiTranscriptionSession streaming', () => {
       (socket: WebSocket) => send(socket, { type: 'input_audio_buffer.committed', item_id: 'a' })
     ]
   ])('uploads the whole recording when %s mid-dictation', async (_name, misbehave) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const { session, uploads } = await listen((socket, event) => {
       if (event.type === 'session.update') {
         send(socket, { type: 'session.updated' })
@@ -97,7 +99,8 @@ describe('OpenAiTranscriptionSession streaming', () => {
       }
     })
     session.feedAudio(second(), 16_000)
-    await new Promise((resolve) => setTimeout(resolve, 200))
+    // The stream warns once when it gives up; audio fed after that must still reach the upload.
+    await vi.waitFor(() => expect(warn).toHaveBeenCalled())
     session.feedAudio(second(), 16_000)
 
     await expect(session.finish()).resolves.toBe('uploaded')
