@@ -235,7 +235,7 @@ export class AcpTimelineTranslator {
     // Host command IDs cannot join provider-keyed turns, even when their late frames outlive `last`.
     const settledCommand =
       owner.turn?.startsWith('compact:') === true && this.prompts.current?.turn !== owner.turn
-    const compacting = this.prompts.compacting(owner.turn) !== undefined
+    const compacting = this.prompts.compacting(owner.turn)
     const turn = compacting || settledCommand ? undefined : owner.turn
     const drop = this.ownership.messages.rejection(update, owner, this.options.sessionId, turn)
     if (drop) {
@@ -247,14 +247,12 @@ export class AcpTimelineTranslator {
     const events = turn && opens ? this.start(turn, extension?.at ?? at, operation) : []
     this.agentTurns.commitWake(turn, events.length > 0)
     this.ownership.messages.observe(owner.turn, update)
-    events.push(...acpExtensionSideEvents(extension, join, at, this.updateContext, compacting))
-    if (settledCommand || this.prompts.absorbCompaction(owner.turn, extension, update)) {
+    events.push(...acpExtensionSideEvents(extension, join, at, this.updateContext, !!compacting))
+    const frame = { turn, at, standard, update, extension, join }
+    if (settledCommand || this.prompts.absorbCompaction(compacting, frame, this.failures)) {
       return events
     }
-    const failure = this.failures.resolveNotification(
-      { turn, at, standard, update, extension, join },
-      this.emitStandardUpdate
-    )
+    const failure = this.failures.resolveNotification(frame, this.emitStandardUpdate)
     events.push(...failure.events)
     if (failure.handled) {
       return events

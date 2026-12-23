@@ -2,14 +2,14 @@ import type { ProviderTimelineEvent } from '../../native-chat/agent-session-time
 import {
   absorbAcpCompactionFrame,
   acpCompactionEnd,
-  type AcpCompaction,
-  type AcpCompactionFrame
+  type AcpCompaction
 } from '../turns/acp-compaction-turn'
 import type { AcpDialect, AcpPromptCancel, AcpTurnEnding } from '../acp-dialects/acp-dialect'
 import { acpPromptFailureEnding } from '../turns/acp-prompt-failure'
 import type { AcpTurnFailures } from './acp-turn-failures'
 import { hookOutcomeRowBody } from '../../../shared/agent-session/journal/agent-session-hook-outcome'
-import type { SessionUpdate } from '../generated/acp-protocol.generated'
+import type { AcpProvisionalFailureNotices } from './acp-provisional-failure-notices'
+import { acpStopReasonFailed } from '../turns/acp-turn-failure-evidence'
 import { NATIVE_CHAT_COMPACTING_ACTIVITY } from '../../../shared/native-chat/transcript/turns/native-chat-turn-status'
 
 export type AcpPromptTurn = {
@@ -118,23 +118,74 @@ export class AcpPromptTurns {
 
   /** True suppresses rendering the compaction's frame. */
   absorbCompaction(
-    turn: string | undefined,
-    extension: AcpCompactionFrame | undefined,
-    update: SessionUpdate | undefined
+    prompt: AcpPromptTurn | undefined,
+    input: Parameters<AcpProvisionalFailureNotices['resolve']>[0],
+    failures: AcpTurnFailures
   ): boolean {
-    const prompt = this.compacting(turn)
-    return prompt !== undefined && absorbAcpCompactionFrame(prompt, extension, update, this.dialect)
+    if (!prompt) {
+      return false
+    }
+    // A quoted diagnostic belongs to the command reply, just as on a normal prompt.
+    const notices = failures.provisional
+    const { handled } = notices.resolve(
+      { ...input, turn: prompt.turn },
+      ({ standard }) => {
+        notices.observeEmitted(prompt.turn, standard.update, true)
+        absorbAcpCompactionFrame(prompt, undefined, standard.update, this.dialect)
+        return []
+      },
+      () => {
+        this.settleCompactionNotices(prompt, failures, true)
+        return []
+      }
+    )
+    if (handled) {
+      return true
+    }
+    const { extension, update } = input
+    const report =
+      update &&
+      (update.sessionUpdate === 'compaction_update'
+        ? update
+        : this.dialect.compactionUpdate?.(update))
+    if (report?.status === 'failed') {
+      this.settleCompactionNotices(prompt, failures, true)
+    }
+    const mapped = extension?.disposition === 'map' ? extension : undefined
+    if (update) {
+      notices.observeEmitted(prompt.turn, update, !mapped?.failure && !mapped?.failureDetail)
+    }
+    return absorbAcpCompactionFrame(
+      prompt,
+      mapped,
+      report ? { ...report, sessionUpdate: 'compaction_update' } : update,
+      this.dialect
+    )
+  }
+
+  private settleCompactionNotices(
+    prompt: AcpPromptTurn,
+    failures: AcpTurnFailures,
+    failed: boolean
+  ): void {
+    for (const { extension, standard, lossTaken } of failures.provisional.take(prompt.turn)) {
+      const report = extension.commitOnlyOnFailure && !failed ? undefined : extension
+      // Preserve a lost session without writing a second failure row for the command.
+      failures.notification(undefined, report, { skipSessionLoss: lossTaken })
+      absorbAcpCompactionFrame(prompt, report, standard.update, this.dialect)
+    }
   }
 
   endCompaction(
     turn: string,
     ending: AcpTurnEnding,
-    failures: Pick<AcpTurnFailures, 'write'>
+    failures: AcpTurnFailures
   ): ProviderTimelineEvent[] | undefined {
     const prompt = this.compacting(turn)
     if (!prompt?.compaction) {
       return undefined
     }
+    this.settleCompactionNotices(prompt, failures, acpStopReasonFailed(ending.stopReason))
     return acpCompactionEnd({
       ...prompt,
       ...ending,

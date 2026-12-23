@@ -46,25 +46,19 @@ export type AcpCompactionFrame = {
 }
 
 /** Returns true when the update belongs to the compaction. */
-export function readAcpCompactionUpdate(
-  compaction: AcpCompaction,
-  update: SessionUpdate,
-  dialect: Pick<AcpDialect, 'compactionUpdate'>
-): boolean {
-  const report =
-    update.sessionUpdate === 'compaction_update' ? update : dialect.compactionUpdate?.(update)
-  if (report) {
-    if (report.status === 'in_progress') {
-      compaction.startedId = report.compactionId
+function readAcpCompactionUpdate(compaction: AcpCompaction, update: SessionUpdate): boolean {
+  if (update.sessionUpdate === 'compaction_update') {
+    if (update.status === 'in_progress') {
+      compaction.startedId = update.compactionId
     }
-    if (report.status === 'cancelled') {
-      compaction.cancelledId = report.compactionId
+    if (update.status === 'cancelled') {
+      compaction.cancelledId = update.compactionId
     }
     // Agents report a failed compaction here and still end the prompt normally.
-    if (report.status === 'failed') {
+    if (update.status === 'failed') {
       compaction.failure = mergeAcpTurnFailureEvidence(compaction.failure, {
         stopReason: 'error',
-        failureDetail: report.error ?? undefined
+        failureDetail: update.error ?? undefined
       })
     }
     return true
@@ -83,7 +77,7 @@ export function absorbAcpCompactionFrame(
   prompt: { compaction?: AcpCompaction; durationMs?: number },
   extension: AcpCompactionFrame | undefined,
   update: SessionUpdate | undefined,
-  dialect: Pick<AcpDialect, 'compactionUpdate' | 'compactionUsageIsStale'>
+  dialect: Pick<AcpDialect, 'compactionUsageIsStale'>
 ): boolean {
   const { compaction } = prompt
   if (!compaction) {
@@ -113,7 +107,7 @@ export function absorbAcpCompactionFrame(
   if (extension?.failure || extension?.failureDetail) {
     return true
   }
-  return update !== undefined && readAcpCompactionUpdate(compaction, update, dialect)
+  return update !== undefined && readAcpCompactionUpdate(compaction, update)
 }
 
 export function acpCompactionEnd(
@@ -155,26 +149,27 @@ export function acpCompactionEnd(
       end('success')
     ]
   }
-  // Established provider evidence selects the ordinary failure row instead of the command's own.
-  const endStopReason = stopReason === 'end_turn' && compaction.failure ? 'error' : stopReason
-  if (acpStopReasonFailed(endStopReason)) {
-    compaction.failure = mergeAcpTurnFailureEvidence(compaction.failure, {
-      ...input,
-      stopReason: endStopReason
-    })
-    if (acpProviderFailed(compaction.failure)) {
-      return [
-        ...input.failures.write(turn, compaction.failure, join, endStopReason),
-        end('failure')
-      ]
-    }
+  // A cancellation report for an earlier compaction, such as a stale recovery, does not end this one.
+  const cancelled =
+    compaction.cancelledId !== undefined && compaction.cancelledId === compaction.startedId
+  // A provider can report the refusal in-band and still acknowledge the prompt with end_turn.
+  const failed = acpStopReasonFailed(stopReason)
+  if (failed) {
+    compaction.failure = mergeAcpTurnFailureEvidence(compaction.failure, input)
+  }
+  if (
+    (failed || (stopReason === 'end_turn' && !cancelled)) &&
+    compaction.failure &&
+    acpProviderFailed(compaction.failure)
+  ) {
+    return [
+      ...input.failures.write(turn, compaction.failure, join, failed ? stopReason : 'error'),
+      end('failure')
+    ]
   }
   // Settlement already merged its detail behind the first diagnostic the agent reported.
   const words = reply?.detail ?? (compaction.failure?.text || input.failureDetail)
   const detail = words === undefined ? undefined : providerDiagnostic(words, 'person')
-  // A cancellation report for an earlier compaction, such as a stale recovery, does not end this one.
-  const cancelled =
-    compaction.cancelledId !== undefined && compaction.cancelledId === compaction.startedId
   const verdict = structuredCompactionOutcome({
     // Normal completion implies compaction unless the reply or a report says otherwise.
     compacted:
