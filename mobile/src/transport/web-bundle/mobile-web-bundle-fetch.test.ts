@@ -6,6 +6,7 @@ import { createGenerationStore } from '../../mobile-web-shell/generations/genera
 import { deriveHostCacheKey } from '../../mobile-web-shell/generations/host-cache-key'
 import { fetchMobileWebBundle } from './mobile-web-bundle-fetch'
 import { MobileWebBundleFetchError } from './mobile-web-bundle-fetch-refusal'
+import { createHostPartialWindows } from './mobile-web-bundle-partial-windows'
 
 import type { RpcClient } from '../rpc/rpc-client-contract'
 import type { RpcResponse } from '../rpc/rpc-wire-types'
@@ -204,6 +205,50 @@ describe('the seed the app ships', () => {
     )
     expect(await store.readActiveGeneration(HOST_KEY)).toBeNull()
   })
+
+  it('is given up when its files hash but cannot be copied, so the retry fetches them', async () => {
+    const { fs, seedUri } = await phoneWithSeed([seedEntry('FONT'), seedEntry('ICON')])
+    const copyFile = async (from: string, to: string) =>
+      from.startsWith(seedUri) ? Promise.reject(new Error('copy failed')) : fs.copyFile(from, to)
+    const store = createGenerationStore({ fileSystem: { ...fs, copyFile }, seedUri })
+    const host = bundleHost({ ...files, 'icon.webp': 'ICON' })
+    const download = async () => {
+      host.calls.length = 0
+      const reusable = await store.openReusableAssets(HOST_KEY, host.manifest)
+      const fetched = await fetchMobileWebBundle({ client: host.client, reusable })
+      return store.commitGeneration(
+        await store.stageGeneration(HOST_KEY, fetched, undefined, reusable)
+      )
+    }
+
+    await expect(download()).rejects.toThrow('copy failed')
+    const active = await download()
+
+    expect(windowsRead(host.calls).sort()).toEqual(['font.woff2@0', 'icon.webp@0'])
+    expect(await fs.readText(`${active.directory}/font.woff2`)).toBe('FONT')
+    expect(await fs.readText(`${active.directory}/icon.webp`)).toBe('ICON')
+  })
+})
+
+describe('unfinished windows', () => {
+  it('are freed when no fetch takes them within ten minutes', () => {
+    vi.useFakeTimers()
+    try {
+      const asset = { path: 'a.js', sha256: 'a'.repeat(64), byteLength: 8, contentType: 'text/js' }
+      const windows = createHostPartialWindows().of(HOST_KEY, 'build')
+      const partial = { whole: new Uint8Array(8), received: new Set([0]) }
+
+      windows.put(asset, 4, partial)
+      vi.advanceTimersByTime(9 * 60_000)
+      expect(windows.take(asset, 8, 4)).toBe(partial)
+
+      windows.put(asset, 4, partial)
+      vi.advanceTimersByTime(10 * 60_000)
+      expect(windows.take(asset, 8, 4)).toBeUndefined()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
 
 describe('fetchMobileWebBundle', () => {
@@ -301,7 +346,7 @@ describe('fetchMobileWebBundle', () => {
     link = 'corrupt'
     expect(await refusalOf(fetchBuild())).toBe('asset-checksum-mismatch')
     expect(windowsRead(host.calls)).toEqual(['big.js@20'])
-    expect(progress.at(0)).toMatchObject({ receivedBytes: 0, totalBytes: 4 })
+    expect(progress.at(0)).toMatchObject({ receivedBytes: 20, totalBytes: 24 })
 
     link = 'up'
     const fetched = await fetchBuild()

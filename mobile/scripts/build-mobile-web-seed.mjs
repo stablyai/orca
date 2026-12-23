@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto'
 import { globSync } from 'node:fs'
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { isDirectInvocation } from '../../config/scripts/tool-invocation/script-entry-detection.mjs'
 
 const mobileRoot = path.resolve(import.meta.dirname, '..')
 const shellModule = path.join(mobileRoot, 'modules', 'orca-mobile-web-shell')
@@ -24,6 +24,9 @@ const SEED_SOURCES = [
   '../src/shared/bot-mascots/outfits/*.webp'
 ]
 
+// Shipped beside the fonts they cover, outside seed.json, so the app never offers them as page files.
+const FONT_LICENSES = 'assets/fonts/*-OFL.txt'
+
 // One file per content hash, listed in hash order, so the same sources always give the same seed.
 async function collectSeed() {
   const files = new Map()
@@ -42,6 +45,10 @@ async function collectSeed() {
 
 async function main() {
   const files = await collectSeed()
+  const licenses = globSync(FONT_LICENSES, { cwd: mobileRoot })
+  if (licenses.length === 0) {
+    throw new Error(`[build-mobile-web-seed] no file matches ${FONT_LICENSES}`)
+  }
   const assets = files.map(([sha256, bytes]) => ({ sha256, byteLength: bytes.byteLength }))
   for (const directory of MOBILE_WEB_SEED_DIRS) {
     await rm(directory, { recursive: true, force: true })
@@ -49,10 +56,13 @@ async function main() {
     for (const [sha256, bytes] of files) {
       await writeFile(path.join(directory, sha256), bytes)
     }
+    for (const license of licenses) {
+      await copyFile(path.join(mobileRoot, license), path.join(directory, path.basename(license)))
+    }
     await writeFile(path.join(directory, 'seed.json'), `${JSON.stringify({ assets })}\n`)
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isDirectInvocation(import.meta.url, process.argv[1])) {
   await main()
 }

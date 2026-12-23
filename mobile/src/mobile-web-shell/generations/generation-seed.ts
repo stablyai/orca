@@ -39,9 +39,15 @@ async function openGenerationSeed(
     check: async (asset) =>
       has(asset) && (await hashesTo(joinUri(seedUri, asset.sha256), asset).catch(() => false)),
     copyTo: async (asset, target) => {
-      await fs.copyFile(joinUri(seedUri, asset.sha256), target)
-      if (!(await hashesTo(target, asset))) {
-        throw new Error(`the seed copy of ${asset.path} does not match the manifest`)
+      try {
+        await fs.copyFile(joinUri(seedUri, asset.sha256), target)
+        if (!(await hashesTo(target, asset))) {
+          throw new Error(`the seed copy of ${asset.path} does not match the manifest`)
+        }
+      } catch (error) {
+        // Its check passed, so the other files may fail alike; until relaunch, retries fetch them all.
+        lengths.clear()
+        throw error
       }
     }
   }

@@ -24,7 +24,7 @@ import type { MobileWebBundlePartialWindows } from './mobile-web-bundle-partial-
 import {
   keepPartialAssets,
   planAssetReads,
-  unreadBytes,
+  resumedBytes,
   type AssetReassembly
 } from './mobile-web-bundle-read-plan'
 
@@ -49,7 +49,7 @@ export const MOBILE_WEB_BUNDLE_WINDOW_STALL_MS = 30_000
 const WINDOW_READ_BACKSTOP_MS =
   (MAX_CONCURRENT_WINDOW_READS + 1) * MOBILE_WEB_BUNDLE_WINDOW_STALL_MS
 
-// Bytes are what the reader moves (a brotli copy where it reads one, else the asset); reused assets add none.
+// Bytes are what the reader moves (a brotli copy where it reads one, else the asset); reused assets add none, resumed windows count as received.
 export type MobileWebBundleFetchProgress = {
   readonly completedAssets: number
   readonly totalAssets: number
@@ -105,6 +105,7 @@ export async function fetchMobileWebBundle(args: {
   const reused: string[] = []
   const started: AssetReassembly[] = []
   let receivedBytes = 0
+  let alreadyHeldBytes = 0
   let downloadBytes = 0
   let downloadAssets = 0
   let downloadedAssets = 0
@@ -146,7 +147,7 @@ export async function fetchMobileWebBundle(args: {
     args.onProgress?.({
       completedAssets: downloadedAssets,
       totalAssets: downloadAssets,
-      receivedBytes,
+      receivedBytes: alreadyHeldBytes + receivedBytes,
       totalBytes: downloadBytes
     })
   }
@@ -262,7 +263,8 @@ export async function fetchMobileWebBundle(args: {
     const planned = planAssetReads(entries, reader, args.reusable?.partial)
     started.push(...planned)
     downloadAssets += planned.length
-    downloadBytes += planned.reduce((sum, asset) => sum + unreadBytes(asset, reader), 0)
+    downloadBytes += planned.reduce((sum, asset) => sum + asset.stream.byteLength, 0)
+    alreadyHeldBytes += planned.reduce((sum, asset) => sum + resumedBytes(asset, reader), 0)
     return planned
   }
 

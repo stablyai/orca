@@ -50,8 +50,8 @@ export function planAssetReads(
 const isFontOrImage = ({ contentType }: MobileWebBundleAssetRead): boolean =>
   /^(?:font|image)\//.test(contentType)
 
-export function unreadBytes(asset: AssetReassembly, reader: MobileWebBundleWindowReader): number {
-  return asset.unread.reduce(
+export function resumedBytes(asset: AssetReassembly, reader: MobileWebBundleWindowReader): number {
+  return [...asset.received].reduce(
     (sum, offset) => sum + windowSlotBytes(asset.stream, offset, reader.windowBytes),
     0
   )

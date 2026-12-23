@@ -170,9 +170,10 @@ jobs:
       - name: Check the packaged bundle seed
         run: |
           expected="$(find modules/orca-mobile-web-shell/ios/mobile-web-seed -type f | wc -l | tr -d ' ')"
-          packaged="$(unzip -l build/*.ipa | grep -cE '/OrcaMobileWebSeed\.bundle/mobile-web-seed/([0-9a-f]{64}|seed\.json)$' || true)"
+          # The pattern skips directory entries, which find -type f does not count either.
+          packaged="$(unzip -Z1 build/*.ipa | grep -cE '/OrcaMobileWebSeed\.bundle/mobile-web-seed/[^/]+$' || true)"
           if [ "$packaged" -ne "$expected" ] || [ "$expected" -eq 0 ]; then
-            echo "::warning title=Mobile web seed::The app carries $packaged of $expected seed files."
+            echo "::warning title=Mobile web seed::The app carries $packaged of $expected seed and font licence files."
           fi
 
       - name: Upload .ipa artifact

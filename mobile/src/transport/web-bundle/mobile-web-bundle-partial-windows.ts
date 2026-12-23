@@ -19,6 +19,9 @@ export type MobileWebBundlePartialWindows = {
   ): void
 }
 
+// Long enough for a retry on a bad link; past it the memory matters more.
+const PARTIAL_LIFETIME_MS = 10 * 60_000
+
 // Stream length tells an asset's brotli copy from the asset itself.
 function createMobileWebBundlePartialWindows(): MobileWebBundlePartialWindows {
   const held = new Map<string, MobileWebBundlePartialAsset>()
@@ -32,7 +35,14 @@ function createMobileWebBundlePartialWindows(): MobileWebBundlePartialWindows {
       return partial
     },
     put: (asset, windowBytes, partial) => {
-      held.set(keyOf(asset, partial.whole.byteLength, windowBytes), partial)
+      const key = keyOf(asset, partial.whole.byteLength, windowBytes)
+      held.set(key, partial)
+      setTimeout(() => {
+        // A later fetch may have taken this one and put back another.
+        if (held.get(key) === partial) {
+          held.delete(key)
+        }
+      }, PARTIAL_LIFETIME_MS)
     }
   }
 }

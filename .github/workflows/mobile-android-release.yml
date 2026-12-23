@@ -182,9 +182,10 @@ jobs:
       - name: Check the packaged bundle seed
         run: |
           expected="$(find modules/orca-mobile-web-shell/android/src/main/assets/mobile-web-seed -type f | wc -l)"
-          packaged="$(unzip -l android/app/build/outputs/bundle/release/app-release.aab | grep -c ' base/assets/mobile-web-seed/' || true)"
+          # The pattern skips directory entries, which find -type f does not count either.
+          packaged="$(unzip -Z1 android/app/build/outputs/bundle/release/app-release.aab | grep -cE '^base/assets/mobile-web-seed/[^/]+$' || true)"
           if [ "$packaged" -ne "$expected" ] || [ "$expected" -eq 0 ]; then
-            echo "::warning title=Mobile web seed::The app carries $packaged of $expected seed files."
+            echo "::warning title=Mobile web seed::The app carries $packaged of $expected seed and font licence files."
           fi
 
       - name: Upload AAB artifact
