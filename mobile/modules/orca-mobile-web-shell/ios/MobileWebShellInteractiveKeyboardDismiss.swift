@@ -106,6 +106,8 @@ final class MobileWebShellInteractiveKeyboardDismiss: NSObject {
       if #available(iOS 27.1, *), !window.reservedRegions(kind: .division, options: .includeInactive).isEmpty { return }
     #endif
     guide = webView.keyboardLayoutGuide
+    // The keyboard is already up, and a new guide has no frame until the next layout.
+    webView.setNeedsLayout()
     if #available(iOS 17.0, *) { guide?.usesBottomSafeArea = false }
   }
   private func recenterHelperOffset() {
