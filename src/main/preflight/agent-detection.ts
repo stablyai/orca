@@ -47,6 +47,7 @@ import {
   detectInstalledAgents,
   type InstalledAgentDetectionOptions
 } from './installed-agent-detection'
+import { invalidateOpenCodeDuplicateCache } from './opencode-duplicate-install'
 export { detectAgentCommandsOnHost } from './agent-command-detection'
 export {
   detectInstalledAgents,
@@ -83,6 +84,7 @@ export function _resetPreflightCache(): void {
   cachedLocal = null
   cachedByWslDistro.clear()
   _resetHostedCliOnlyCache()
+  invalidateOpenCodeDuplicateCache()
   preflightInFlight.clear()
   latestPreflightRun.clear()
   // In-flight probes must not repopulate the cleared cache.
@@ -130,6 +132,7 @@ export async function refreshShellPathAndDetectAgents(
   options?: InstalledAgentDetectionOptions,
   force: boolean | 'if-idle' = true
 ): Promise<RefreshAgentsResult> {
+  invalidateOpenCodeDuplicateCache()
   const wslTarget = getPreflightWslTarget(context)
   if (wslTarget) {
     // Discard cached guest PATH before detecting a newly installed WSL CLI.

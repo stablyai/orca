@@ -117,14 +117,18 @@ export function TerminalQuickCommandContentSection({
         listedAgentIds({
           detected: detection.detectedIds,
           disabled: disabledTuiAgents,
-          kept: selectedAgent,
-          openCodeDuplicate
+          openCodeDuplicate,
+          openCodePreferred: selectedAgent
         })
       ),
     [detection.detectedIds, disabledTuiAgents, openCodeDuplicate, selectedAgent]
   )
+  const enabledDetectedIds = useMemo(
+    () => listedAgentIds({ detected: detection.detectedIds, disabled: disabledTuiAgents }),
+    [detection.detectedIds, disabledTuiAgents]
+  )
   const hiddenOpenCode = hiddenDuplicateOpenCodeId(
-    detection.detectedIds ?? [],
+    enabledDetectedIds,
     openCodeDuplicate,
     selectedAgent
   )

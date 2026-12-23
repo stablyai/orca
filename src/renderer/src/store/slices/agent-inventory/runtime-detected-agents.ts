@@ -17,6 +17,7 @@ import {
   getRuntimeAgentInventoryEnvironmentId,
   getRuntimeAgentInventoryKey
 } from './runtime-agent-inventory-key'
+import { invalidateOpenCodeDuplicateCache } from '@/lib/agent-session/launch/inventory/use-opencode-duplicate-install'
 
 // Probe where the workspace runs; inventory keys distinguish host defaults from workspace-scoped results.
 export type RuntimeDetectedAgentsSlice = {
@@ -89,6 +90,7 @@ export const createRuntimeDetectedAgentsSlice: (
 ) => RuntimeDetectedAgentsSlice = (set, get) => {
   // Drops every workspace's inventory for the environments `drop` selects.
   const dropEnvironments = (drop: (environmentId: string) => boolean): void => {
+    invalidateOpenCodeDuplicateCache({ kind: 'runtime' })
     const dropKey = (key: string) => drop(getRuntimeAgentInventoryEnvironmentId(key))
     for (const promises of [runtimeDetectPromises, runtimeRefreshPromises]) {
       for (const key of promises.keys()) {
@@ -228,6 +230,7 @@ export const createRuntimeDetectedAgentsSlice: (
       }
 
       // New PATH refresh supersedes older detects; their late results must not overwrite it.
+      invalidateOpenCodeDuplicateCache({ kind: 'runtime', environmentId })
       runtimeDetectPromises.delete(key)
       latestOutcome.set(key, 'pending')
       set((s) => ({

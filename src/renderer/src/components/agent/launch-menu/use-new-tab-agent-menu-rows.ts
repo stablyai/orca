@@ -213,6 +213,7 @@ export function useAgentMenuObservation(
     settings,
     detectedOnHost: detectedIds,
     openCodeDuplicate,
+    openCodePreferred: options?.openCodePreferred,
     chatAgents,
     chatProgram: (agent) =>
       unresolvedTarget ? 'unlearned' : readChatProgram(hostStatuses, agent, input, detectedIds),
@@ -252,6 +253,7 @@ export function useAgentMenuObservation(
     preferencesPending,
     preferencesInherited: hostPreferences.inherited,
     detection,
+    openCodeDuplicate,
     contextKey,
     selectionFor: (
       agent: TuiAgent | null,

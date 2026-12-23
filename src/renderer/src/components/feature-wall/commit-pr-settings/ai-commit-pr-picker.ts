@@ -122,17 +122,17 @@ export function useCommitMessagePickerDetection(
         listedAgentIds({
           detected: detection.detectedIds,
           disabled: disabledTuiAgents,
-          kept,
-          openCodeDuplicate
+          openCodeDuplicate,
+          openCodePreferred: kept
         })
       ),
     [detection.detectedIds, disabledTuiAgents, kept, openCodeDuplicate]
   )
-  const hiddenOpenCode = hiddenDuplicateOpenCodeId(
-    detection.detectedIds ?? [],
-    openCodeDuplicate,
-    kept
+  const enabledDetectedIds = useMemo(
+    () => listedAgentIds({ detected: detection.detectedIds, disabled: disabledTuiAgents }),
+    [detection.detectedIds, disabledTuiAgents]
   )
+  const hiddenOpenCode = hiddenDuplicateOpenCodeId(enabledDetectedIds, openCodeDuplicate, kept)
   const unreadyReason = detection.detectedIds === null ? 'check-failed' : 'not-installed'
   const entries = useMemo(() => {
     const built = baseEntries

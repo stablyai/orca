@@ -5,6 +5,7 @@ import {
   buildTargetSwitchPatch,
   harnessSwitchTargetWorktree
 } from './use-mobile-harness-switch-picker'
+import { harnessSwitchAgentOptions } from './mobile-harness-switch-agents'
 
 vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }))
 
@@ -170,5 +171,17 @@ describe('mobile harness switch target options', () => {
     expect(harnessSwitchTargetWorktree('shared:env-1')).toBeUndefined()
     expect(harnessSwitchTargetWorktree('global-floating-terminal')).toBeUndefined()
     expect(harnessSwitchTargetWorktree('')).toBeUndefined()
+  })
+
+  it('keeps an active opencode session deduplicated when host default is Auto', () => {
+    const options = harnessSwitchAgentOptions({
+      registered: [{ agent: 'claude' }, { agent: 'opencode' }, { agent: 'opencode2' }],
+      detectedAgents: ['claude', 'opencode', 'opencode2'],
+      settings: { defaultTuiAgent: null, disabledTuiAgents: [] },
+      openCodeDuplicate: { duplicate: true, major: 2 },
+      activeAgent: 'opencode',
+      selectedAgent: 'opencode'
+    })
+    expect(options.map((opt) => opt.agent)).toEqual(['claude', 'opencode'])
   })
 })

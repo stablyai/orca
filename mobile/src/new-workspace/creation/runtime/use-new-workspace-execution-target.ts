@@ -115,7 +115,7 @@ export function useNewWorkspaceExecutionTarget(args: {
   const openCodeDuplicate = useMobileOpenCodeDuplicateInstall(
     client,
     detectedAgents,
-    undefined,
+    repoId ? { repoId } : undefined,
     visible && canDetect && !connectionId
   )
 

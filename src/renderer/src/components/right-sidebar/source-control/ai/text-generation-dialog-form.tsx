@@ -91,18 +91,18 @@ export function SourceControlTextGenerationDialogForm({
 }: SourceControlTextGenerationDialogFormProps): React.JSX.Element {
   const t = useTranslate()
   const baseEntries = useMemo(() => buildCommitMessageBaseEntries(actionId), [actionId])
-  const { entries, model: pickerModel } = useCommitMessagePickerDetection(
-    baseEntries,
-    repo ? getRepoExecutionHostId(repo) : 'local',
-    true,
-    undefined,
-    baseParams?.agentId && baseParams.agentId !== 'custom' ? baseParams.agentId : null
-  )
   const showCustomAgent = Boolean(
     baseParams && (isCustomAgentId(baseParams.agentId) || baseParams.customAgentCommand?.trim())
   )
   const [agentId, setAgentId] = useState<CommitMessageGenerationAgentChoice>(
     baseParams?.agentId ?? ''
+  )
+  const { entries, model: pickerModel } = useCommitMessagePickerDetection(
+    baseEntries,
+    repo ? getRepoExecutionHostId(repo) : 'local',
+    true,
+    undefined,
+    agentId && !isCustomAgentId(agentId) ? agentId : null
   )
   const [commandTemplate, setCommandTemplate] = useState(
     baseParams?.commandInputTemplate ?? '{basePrompt}'

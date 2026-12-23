@@ -26,6 +26,7 @@ import {
   type OpenCodeDuplicateInstall
 } from '../../../../src/shared/agent-launch/picker/opencode-duplicate-picker'
 import { isTuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent-config'
+import { isMobileTuiAgentEnabled } from '../../agents/mobile-tui-agents'
 import { readMobileOpenCodeDuplicateInstall } from '../../session/agent-launch/mobile-opencode-duplicate-install'
 
 export function useMobileTasksWorkspaceSshState(model: WorkspaceSparseActionsModel) {
@@ -168,7 +169,9 @@ export function useMobileTasksWorkspaceSshState(model: WorkspaceSparseActionsMod
         if (workspaceCreateTargetRepo.connectionId) {
           return
         }
-        void readMobileOpenCodeDuplicateInstall(repoClient, detected.value).then((install) => {
+        void readMobileOpenCodeDuplicateInstall(repoClient, detected.value, {
+          repoId: workspaceCreateTargetRepo.id
+        }).then((install) => {
           if (!stale) {
             setOpenCodeDuplicate(install)
           }
@@ -253,7 +256,9 @@ export function useMobileTasksWorkspaceSshState(model: WorkspaceSparseActionsMod
       ? workspaceAgent
       : runtimeTaskSettings.defaultTuiAgent
   const hiddenOpenCode = hiddenDuplicateOpenCodeId(
-    [...(workspaceDetectedAgentIds ?? [])].filter(isTuiAgent),
+    [...(workspaceDetectedAgentIds ?? [])].filter(
+      (id) => isTuiAgent(id) && isMobileTuiAgentEnabled(id, runtimeTaskSettings.disabledTuiAgents)
+    ),
     openCodeDuplicate,
     preferredOpenCode
   )

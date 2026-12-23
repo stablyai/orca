@@ -36,7 +36,10 @@ import {
   type MobileAgentLaunchContext,
   type MobileAgentRefresh
 } from './mobile-new-tab-agent-loader'
-import { useMobileOpenCodeDuplicateInstall } from './mobile-opencode-duplicate-install'
+import {
+  invalidateMobileOpenCodeDuplicateInstall,
+  useMobileOpenCodeDuplicateInstall
+} from './mobile-opencode-duplicate-install'
 import type { OpenCodeDuplicateInstall } from '../../../../src/shared/agent-launch/picker/opencode-duplicate-picker'
 
 type DetectionInput = {
@@ -92,6 +95,7 @@ export async function refreshDetectedAgents(
   onRefreshSent: () => void
 ): Promise<void> {
   const queryKey = hostQueryKey(host.hostId, detectedAgentsQuery.family, target, input)
+  invalidateMobileOpenCodeDuplicateInstall(host.client, target.worktree)
   await queryClient.cancelQueries({ queryKey, exact: true }, { silent: true })
   queryClient.setQueryData(
     queryKey,

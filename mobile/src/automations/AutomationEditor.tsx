@@ -16,15 +16,14 @@ import { SettingsNote } from '../settings/settings-screen-frame'
 import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import type { MobileNewTabAgentOption } from '../session/agent-launch/mobile-new-tab-agent-options'
 import type { MobileAutomation } from './automation-reply-schema'
 import {
   automationSetupKey,
   workspaceMatchesSetup,
-  loadAutomationAgents,
   loadAutomationTargets,
   type AutomationTargets
 } from './automation-target-inventory'
+import { useAutomationEditorAgents } from './use-automation-editor-agents'
 import {
   automationDraftEdits,
   newAutomationDraft,
@@ -87,10 +86,6 @@ export function AutomationEditor(props: {
   const pager = useOptionPager<'advanced'>()
   const initialized = useRef(false)
   const [targets, setTargets] = useState<AutomationTargets | null>(null)
-  const [agents, setAgents] = useState<MobileNewTabAgentOption[]>([])
-  const [agentsLoading, setAgentsLoading] = useState(true)
-  // The agent check's failure, kept untranslated: its line follows the language and its kind is read from it.
-  const [agentFailure, setAgentFailure] = useState<{ failure: unknown } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [inventoryLimit, setInventoryLimit] = useState(200)
   const [reload, setReload] = useState(0)
@@ -100,6 +95,17 @@ export function AutomationEditor(props: {
   const workspaces =
     targets?.workspaces.filter((workspace) => setup && workspaceMatchesSetup(workspace, setup)) ??
     []
+  const { agents, agentsLoading, agentFailure } = useAutomationEditorAgents({
+    client: props.client,
+    connected: props.connected,
+    setup,
+    workspaceMode: draft.workspaceMode,
+    workspaceId: draft.workspaceId,
+    savedAgentId: props.current?.agentId,
+    reload: agentReload,
+    original,
+    setDraft
+  })
 
   useEffect(() => {
     if (!props.connected) {
@@ -143,49 +149,6 @@ export function AutomationEditor(props: {
       active = false
     }
   }, [props.client, props.connected, props.current, reload, inventoryLimit])
-
-  useEffect(() => {
-    if (!setup || !props.connected) {
-      setAgentsLoading(false)
-      setAgents([])
-      setAgentFailure(null)
-      return
-    }
-    let active = true
-    const generation = props.client.getGeneration?.()
-    setAgentsLoading(true)
-    setAgents([])
-    setAgentFailure(null)
-    void loadAutomationAgents(
-      props.client,
-      setup,
-      draft.workspaceMode === 'existing' ? draft.workspaceId || undefined : undefined
-    )
-      .then((options) => {
-        if (!active || generation !== props.client.getGeneration?.()) {
-          return
-        }
-        setAgents(options)
-        const agentId = options[0]?.agent ?? null
-        // The default agent is part of the untouched form, not an edit to ask about.
-        original.current.agentId ??= agentId
-        setDraft((current) => (current.agentId ? current : { ...current, agentId }))
-      })
-      .catch((failure: unknown) => {
-        if (active && generation === props.client.getGeneration?.()) {
-          setAgents([])
-          setAgentFailure({ failure })
-        }
-      })
-      .finally(() => {
-        if (active && generation === props.client.getGeneration?.()) {
-          setAgentsLoading(false)
-        }
-      })
-    return () => {
-      active = false
-    }
-  }, [props.client, props.connected, setup, draft.workspaceMode, draft.workspaceId, agentReload])
 
   useEffect(() => {
     props.onDraftChange(draft)

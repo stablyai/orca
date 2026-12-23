@@ -10,7 +10,7 @@ import { filterEnabledTuiAgents, TUI_AGENT_AUTO_PICK_ORDER } from '../catalog/tu
 import type { AgentSessionChatProgram } from '../../agent-session/agent-discovery/agent-session-agent-availability'
 import { agentSessionInstallCommand } from '../../agent-session/lifecycle/launch/agent-session-setup-commands'
 import {
-  collapseDuplicateOpenCodeAgents,
+  hiddenDuplicateOpenCodeId,
   type OpenCodeDuplicateInstall
 } from './opencode-duplicate-picker'
 
@@ -104,13 +104,39 @@ export function buildNewTabAgentMenuRows(args: {
   includeChatOnlyInstalled?: boolean
   hostPlatform?: string | null
   openCodeDuplicate?: OpenCodeDuplicateInstall | null
+  openCodePreferred?: TuiAgent | 'blank' | null
 }): NewTabAgentMenuRow[] {
   const { settings } = args
   const defaultAgent = settings?.defaultTuiAgent
-  const detectedOnHost = args.detectedOnHost
-    ? collapseDuplicateOpenCodeAgents(args.detectedOnHost, args.openCodeDuplicate, defaultAgent)
-    : null
-  const installed = filterEnabledTuiAgents(detectedOnHost ?? [], settings?.disabledTuiAgents)
+  const rawInstalled = filterEnabledTuiAgents(
+    args.detectedOnHost ?? [],
+    settings?.disabledTuiAgents
+  )
+  const rawChatAgents = filterEnabledTuiAgents(args.chatAgents, settings?.disabledTuiAgents)
+  const preferredOpenCode =
+    args.openCodePreferred === 'opencode' || args.openCodePreferred === 'opencode2'
+      ? args.openCodePreferred
+      : defaultAgent
+  const presentOpenCode = [
+    ...new Set([
+      ...rawInstalled,
+      ...rawChatAgents.filter((agent) => chatProgramInstalled(args.chatProgram(agent)))
+    ])
+  ]
+  const hiddenOpenCode = hiddenDuplicateOpenCodeId(
+    presentOpenCode,
+    args.openCodeDuplicate,
+    preferredOpenCode
+  )
+  const detectedOnHost =
+    args.detectedOnHost === null
+      ? null
+      : hiddenOpenCode
+        ? args.detectedOnHost.filter((agent) => agent !== hiddenOpenCode)
+        : args.detectedOnHost
+  const installed = hiddenOpenCode
+    ? rawInstalled.filter((agent) => agent !== hiddenOpenCode)
+    : rawInstalled
   if (args.hostChatAnswer('claude') === 'no-chats') {
     return orderAgentLaunchPickerAgents(defaultAgent, installed).map((agent) => ({
       kind: 'terminal',
@@ -119,7 +145,9 @@ export function buildNewTabAgentMenuRows(args: {
   }
   const runnable: TuiAgent[] = []
   const unavailable = new Map<TuiAgent, ChatUnavailableReason>()
-  const chatAgents = filterEnabledTuiAgents(args.chatAgents, settings?.disabledTuiAgents)
+  const chatAgents = hiddenOpenCode
+    ? rawChatAgents.filter((agent) => agent !== hiddenOpenCode)
+    : rawChatAgents
   const canOpen = (agent: TuiAgent): boolean =>
     chatProgramOffered(args.chatProgram(agent)) ||
     (args.chatProgram(agent) === 'unknown' && installed.includes(agent))

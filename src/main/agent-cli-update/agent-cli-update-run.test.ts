@@ -696,3 +696,73 @@ it('removes temporary npm update logs after a manual update succeeds, fails, or 
   })
   await expect(access(observedDir!)).rejects.toThrow()
 })
+
+it('dedupes OpenCode update checks for one install while preserving Homebrew formula ownership and V1+V2 co-installs', async () => {
+  // 1) Shared npm install behind latest: only one update row (opencode2) is emitted.
+  const sharedNpm = '/nvm/lib/node_modules/@opencode/cli/bin/opencode.exe'
+  findOwnAgentCli.mockImplementation(async (agent: string) => ({
+    program: `/nvm/bin/${agent}`,
+    realPath: sharedNpm,
+    env: {},
+    command: agent,
+    version: { prefixArgs: [], env: {} }
+  }))
+  readAgentCliVersion.mockResolvedValue({ version: '2.6.7' })
+  latestAgentCliRelease.mockResolvedValue('2.6.8')
+
+  const npmCheck = await checkAgentCliUpdates({}, ['opencode', 'opencode2'])
+  expect(npmCheck.updates.map((u) => u.agent)).toEqual(['opencode2'])
+  expect(npmCheck.current).toEqual([])
+
+  // 2) Shared Homebrew formula install where Homebrew is current (2.6.7) while npm leads (2.6.8):
+  // cross-bucket dedup keeps Homebrew-aware `opencode` and suppresses the spurious npm `opencode2` update.
+  const sharedBrew = '/opt/homebrew/Cellar/opencode/2.6.7/bin/opencode'
+  findOwnAgentCli.mockImplementation(async (agent: string) => ({
+    program: `/opt/homebrew/bin/${agent}`,
+    realPath: sharedBrew,
+    env: {},
+    command: agent,
+    version: { prefixArgs: [], env: {} }
+  }))
+  latestAgentCliRelease.mockImplementation(async (source: AgentCliReleaseSource) =>
+    source.kind === 'homebrew-formula' ? '2.6.7' : '2.6.8'
+  )
+
+  const brewCheck = await checkAgentCliUpdates({}, ['opencode', 'opencode2'])
+  expect(brewCheck.updates).toEqual([])
+  expect(brewCheck.current).toEqual(['opencode'])
+
+  // 3) Both current on a shared install: both IDs remain in `current` so prior failed runs clear by exact ID.
+  const currentSharedNpm = '/nvm-current/lib/node_modules/@opencode/cli/bin/opencode.exe'
+  findOwnAgentCli.mockImplementation(async (agent: string) => ({
+    program: `/nvm-current/bin/${agent}`,
+    realPath: currentSharedNpm,
+    env: {},
+    command: agent,
+    version: { prefixArgs: [], env: {} }
+  }))
+  readAgentCliVersion.mockResolvedValue({ version: '2.6.8' })
+  latestAgentCliRelease.mockResolvedValue('2.6.8')
+
+  const bothCurrent = await checkAgentCliUpdates({}, ['opencode', 'opencode2'])
+  expect(bothCurrent.updates).toEqual([])
+  expect(bothCurrent.current).toEqual(['opencode', 'opencode2'])
+
+  // 4) Distinct V1 + V2 co-installs at separate paths both remain in updates.
+  findOwnAgentCli.mockImplementation(async (agent: string) => ({
+    program: agent === 'opencode' ? '/v1/bin/opencode' : '/v2/bin/opencode2',
+    realPath: agent === 'opencode' ? '/v1/bin/opencode' : '/v2/bin/opencode2',
+    env: {},
+    command: agent,
+    version: { prefixArgs: [], env: {} }
+  }))
+  readAgentCliVersion.mockImplementation(async ({ program }: { program: string }) => ({
+    version: program === '/v1/bin/opencode' ? '1.18.31' : '2.6.7'
+  }))
+  latestAgentCliRelease.mockImplementation(async (source: AgentCliReleaseSource) =>
+    source.kind === 'npm' && source.package === 'opencode-ai' ? '1.18.32' : '2.6.8'
+  )
+
+  const coInstallCheck = await checkAgentCliUpdates({}, ['opencode', 'opencode2'])
+  expect(coInstallCheck.updates.map((u) => u.agent)).toEqual(['opencode', 'opencode2'])
+})

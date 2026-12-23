@@ -46,7 +46,10 @@ import { agentCliUpdateCommand, agentCliUpdaterLaunch } from './agent-cli-update
 import { cleanupNpmRunLogs, watchNpmRuns, type NpmRunLogs } from './agent-cli-npm-failure'
 import { AGENT_CLI_UPDATES_AT_ONCE } from '../../shared/agent-launch/installation/agent-cli-update-runs'
 import { notifyAgentCliUpdateFinished } from './agent-cli-update-events'
-import { dedupeOpenCodeUpdateCheck } from './opencode-duplicate-update'
+import {
+  dedupeOpenCodeUpdateCheck,
+  invalidateOpenCodeDuplicateAfterUpdate
+} from './opencode-duplicate-update'
 
 export {
   announceAgentCliUpdatesFinished,
@@ -176,11 +179,7 @@ export async function checkAgentCliUpdates(
       return { updates: [], current: [] }
     }
     const deduped = await dedupeOpenCodeUpdateCheck(settings, reads, agents, runs)
-    return {
-      updates: deduped.updates,
-      current: deduped.current,
-      ...(deduped.channelLags.length > 0 ? { channelLags: deduped.channelLags } : {})
-    }
+    return stopped() ? { updates: [], current: [] } : deduped
   } finally {
     answering.delete(call)
   }
@@ -304,6 +303,7 @@ export function runAgentCliUpdate(
     runs.delete(agent)
     // Later checks start their own read, and calls still out read this agent again.
     checks.delete(agent)
+    invalidateOpenCodeDuplicateAfterUpdate(agent)
     for (const call of answering) {
       if (call.agents.includes(agent)) {
         call.updated.add(agent)

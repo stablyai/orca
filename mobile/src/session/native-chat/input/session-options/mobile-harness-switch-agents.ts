@@ -22,10 +22,17 @@ export function harnessSwitchAgentOptions(args: {
   }
   if (args.registered && args.detectedAgents && args.settings) {
     const chatAgents = new Set(args.registered.map((row) => row.agent))
+    const openCodePreferred =
+      args.activeAgent === 'opencode' || args.activeAgent === 'opencode2'
+        ? args.activeAgent
+        : args.selectedAgent === 'opencode' || args.selectedAgent === 'opencode2'
+          ? args.selectedAgent
+          : undefined
     const options = newTabAgentOptionsFrom(
       args.settings,
       [...args.detectedAgents],
-      args.openCodeDuplicate
+      args.openCodeDuplicate,
+      openCodePreferred
     )
     for (const opt of options) {
       if (chatAgents.has(opt.agent)) {

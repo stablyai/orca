@@ -25,6 +25,7 @@ import {
   preflightDetectAgentsRead,
   preflightRefreshAgentsRead
 } from '../session/agent-launch/mobile-agent-detection-operations'
+import { isTuiAgent } from '../../../src/shared/agent-launch/catalog/tui-agent-config'
 import { buildMobileNewTabAgentOptions } from '../session/agent-launch/mobile-new-tab-agent-options'
 import { readMobileOpenCodeDuplicateInstall } from '../session/agent-launch/mobile-opencode-duplicate-install'
 import { agentLaunchPolicyRead } from '../session/agent-launch/mobile-new-tab-settings-operations'
@@ -152,7 +153,8 @@ export async function loadAutomationAgents(
   client: RpcClient,
   setup: AutomationSetup & { folderUpgradeGitRootPath?: string },
   workspaceId?: string,
-  refresh = false
+  refresh = false,
+  preferredAgent?: string | null
 ) {
   const host = parseExecutionHostId(setup.hostId)
   if (host?.kind !== 'local') {
@@ -210,7 +212,8 @@ export async function loadAutomationAgents(
       worktreeId
     })
     requireCurrent()
-    return buildMobileNewTabAgentOptions(settings, detected, openCodeDuplicate)
+    const preferred = preferredAgent && isTuiAgent(preferredAgent) ? preferredAgent : null
+    return buildMobileNewTabAgentOptions(settings, detected, openCodeDuplicate, preferred)
   } finally {
     if (pending.get(key) === token) {
       pending.delete(key)

@@ -30,7 +30,6 @@ import { useOnboardingIntegrationsAutoAdvance } from './use-onboarding-integrati
 import { useOnboardingFlowActions } from './use-onboarding-flow-actions'
 import { useOnboardingFlowTelemetry } from './use-onboarding-flow-telemetry'
 import { appStoreActions } from '@/store/actions'
-import { useCollapsedOpenCodeDetectedSet } from '@/lib/agent-session/launch/inventory/use-opencode-duplicate-install'
 
 export function useOnboardingFlow(
   onboarding: OnboardingState,
@@ -152,10 +151,7 @@ export function useOnboardingFlow(
       setSelectedAgent
     })
 
-  const detectedSet = useCollapsedOpenCodeDetectedSet(
-    detectedAgentIds,
-    selectedAgent ?? settings?.defaultTuiAgent
-  )
+  const detectedSet = useMemo(() => new Set(detectedAgentIds ?? []), [detectedAgentIds])
   const currentStep = STEPS[stepIndex]
   // Omit skipped steps so the stepper shows only reachable pages.
   const progressSteps = useMemo(
@@ -251,7 +247,11 @@ export function useOnboardingFlow(
     })
   }, [refreshDetectedAgents])
 
-  const closeWith = useCloseWith({ onOnboardingChange, startTimeRef, setError })
+  const closeWith = useCloseWith({
+    onOnboardingChange,
+    startTimeRef,
+    setError
+  })
 
   const persistCurrentStep = usePersistCurrentStep({
     currentStepId: currentStep.id,

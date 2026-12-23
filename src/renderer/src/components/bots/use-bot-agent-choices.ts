@@ -50,7 +50,8 @@ export function useBotAgentMenu(
     detection,
     {
       offerAgentSetup: true,
-      includeChatOnlyInstalled: true
+      includeChatOnlyInstalled: true,
+      openCodePreferred: current
     }
   )
   const hostDefault = preferences.defaultTuiAgent

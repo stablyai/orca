@@ -13,6 +13,8 @@ import {
 } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
 import type { AgentCatalogEntry } from '@/lib/agent-catalog/agent-catalog'
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { listedAgentIds } from '../../../../../shared/agent-launch/picker/agent-launch-picker-listing'
+import { hiddenDuplicateOpenCodeId } from '../../../../../shared/agent-launch/picker/opencode-duplicate-picker'
 import { AUTOMATION_LAUNCH_SETUP_RUNTIME_CAPABILITY } from '../../../../../shared/automations/automation-runtime-capabilities'
 import { automationLegacyArguments } from '../../../../../shared/automations/launch/automation-legacy-arguments'
 import type { AutomationAuthorityRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
@@ -80,7 +82,9 @@ export function AutomationAgentLaunchPicker({
         : null
   const modern = capabilities?.includes(AUTOMATION_LAUNCH_SETUP_RUNTIME_CAPABILITY) === true
   // Launch setup's Permissions and Arguments fields read the agents while the menu is closed.
-  const observation = useAgentMenuObservation({ workspace }, menuOpen || modern, detectionTarget)
+  const observation = useAgentMenuObservation({ workspace }, menuOpen || modern, detectionTarget, {
+    openCodePreferred: draft.agentId
+  })
   const supplemental = editsSupplementalArguments(draft, modern)
   const legacyDraft = supplemental
     ? {
@@ -98,14 +102,26 @@ export function AutomationAgentLaunchPicker({
     if (observation.model.state === 'loading') {
       return observation.model
     }
-    const visibleIds = new Set(visibleAgents.map((agent) => agent.id))
+    const enabledDetected = listedAgentIds({
+      detected: observation.model.detection.detectedIds,
+      disabled: settings?.disabledTuiAgents
+    })
+    const hiddenOpenCode = hiddenDuplicateOpenCodeId(
+      enabledDetected,
+      observation.openCodeDuplicate,
+      draft.agentId ?? settings?.defaultTuiAgent
+    )
+    const pickerVisibleAgents = hiddenOpenCode
+      ? visibleAgents.filter((agent) => agent.id !== hiddenOpenCode || agent.id === draft.agentId)
+      : visibleAgents
+    const visibleIds = new Set(pickerVisibleAgents.map((agent) => agent.id))
     const observedRows = observation.model.rows.filter((row) => visibleIds.has(row.agent))
     const observedAgents = new Set(observedRows.map((row) => row.agent))
     const unreadyReason =
       observation.model.detection.detectedIds === null
         ? ('check-failed' as const)
         : ('not-installed' as const)
-    const unreadyRows = visibleAgents
+    const unreadyRows = pickerVisibleAgents
       .filter(({ id }) => !observedAgents.has(id))
       .map(({ id }) => ({
         kind: 'chat-unavailable' as const,
@@ -117,7 +133,15 @@ export function AutomationAgentLaunchPicker({
       ...observation.model,
       rows: [...observedRows, ...unreadyRows]
     }
-  }, [observation.model, visibleAgents, host?.id])
+  }, [
+    observation.model,
+    observation.openCodeDuplicate,
+    visibleAgents,
+    host?.id,
+    draft.agentId,
+    settings?.disabledTuiAgents,
+    settings?.defaultTuiAgent
+  ])
 
   const observed = useAgentLaunchPickerInventory(
     workspace.worktreeId,

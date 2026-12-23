@@ -40,18 +40,6 @@ export function useNewWorkspaceAgentSelection(args: {
   const [selectedAgentState, setSelectedAgent] =
     useState<NewWorktreeAgentOption>(NEW_WORKTREE_BLANK_AGENT)
   const [agentOverriddenState, setAgentOverridden] = useState(false)
-  const preferredOpenCode = agentOverriddenState
-    ? selectedAgentState.id
-    : args.runtimeSettings?.defaultTuiAgent
-  const pickerIds =
-    ids &&
-    new Set(
-      collapseDuplicateOpenCodeAgents(
-        [...ids].filter(isTuiAgent),
-        openCodeDuplicate,
-        preferredOpenCode === '__blank__' ? 'blank' : preferredOpenCode
-      )
-    )
   const resolution = resolveNewWorktreeAgentSelection({
     visible: args.visible,
     selectedAgent: selectedAgentState,
@@ -67,6 +55,21 @@ export function useNewWorkspaceAgentSelection(args: {
     setSelectedAgent(resolution.selectedAgent)
     setAgentOverridden(resolution.agentOverridden)
   }
+  const preferredOpenCode =
+    resolution.selectedAgent.id !== '__blank__'
+      ? resolution.selectedAgent.id
+      : args.runtimeSettings?.defaultTuiAgent
+  const pickerIds =
+    ids &&
+    new Set(
+      collapseDuplicateOpenCodeAgents(
+        [...ids]
+          .filter(isTuiAgent)
+          .filter((id) => isMobileTuiAgentEnabled(id, args.runtimeSettings?.disabledTuiAgents)),
+        openCodeDuplicate,
+        preferredOpenCode
+      )
+    )
   const visibleAgentOptions = NEW_WORKTREE_AGENT_OPTIONS.filter(
     (agent: NewWorktreeAgentOption) =>
       agent.id !== '__blank__' &&

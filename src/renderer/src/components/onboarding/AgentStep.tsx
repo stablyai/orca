@@ -23,6 +23,7 @@ import {
   TerminalModeChatTip
 } from './AgentStepSurfaceSections'
 import { shownRowCount, visibleWithOverflow } from '../../../../shared/list-overflow'
+import { useHiddenDuplicateOpenCodeId } from '@/lib/agent-session/launch/inventory/use-opencode-duplicate-install'
 
 const NO_CHAT_AGENTS: readonly TuiAgent[] = []
 // Fallback cap when none of the featured agents are installed; the rest fold behind "Show more".
@@ -81,7 +82,12 @@ export function AgentStep({
   onYoloPermissionsChange
 }: AgentStepProps) {
   const t = useTranslate()
-  const agentCatalog = getAgentCatalog()
+  const hiddenAgent = useHiddenDuplicateOpenCodeId([...detectedSet], selectedAgent, chatDetected)
+  const fullCatalog = getAgentCatalog()
+  const agentCatalog =
+    hiddenAgent && hiddenAgent !== selectedAgent
+      ? fullCatalog.filter((agent) => agent.id !== hiddenAgent)
+      : fullCatalog
   const gridFades = useScrollEdgeFades<HTMLElement>()
   const chatMode = agentSurface === 'chat'
   // Chat runs only on native installs; an agent found only in WSL opens in a terminal.

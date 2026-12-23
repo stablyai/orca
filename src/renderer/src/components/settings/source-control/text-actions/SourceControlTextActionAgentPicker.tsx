@@ -275,12 +275,14 @@ const TextActionPicker = memo(
       props.remoteEnvironmentId ?? null,
       agentArgs
     ])
+    const resolvedAgent = resolveCommitMessageAgentChoice(props.agent, defaultAgent, disabledAgents)
+    const activeAgent = resolvedAgent && !isCustomAgentId(resolvedAgent) ? resolvedAgent : null
     const { entries: detectedEntries, model: pickerModel } = useCommitMessagePickerDetection(
       catalogEntries,
       host?.id,
       menuOpen && !(props.repoId && (!repo || !host)),
       props.remoteEnvironmentId ? disabledAgents : undefined,
-      props.agent && props.agent !== 'custom' ? props.agent : null
+      activeAgent
     )
     const entries = detectedEntries.map((entry) =>
       textActionPickerEntryView(entry, ownerKey, agentArgs, discovery.listing === entry.agent, t)
@@ -301,8 +303,6 @@ const TextActionPicker = memo(
         }
       }
     }
-    const resolvedAgent = resolveCommitMessageAgentChoice(props.agent, defaultAgent, disabledAgents)
-    const activeAgent = resolvedAgent && !isCustomAgentId(resolvedAgent) ? resolvedAgent : null
     const active = entries.find((entry) => entry.agent === activeAgent)
     const effective = active
       ? agentPickerEffectiveChoices(active, draftForEntry(active))

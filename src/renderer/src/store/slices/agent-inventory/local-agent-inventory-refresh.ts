@@ -2,6 +2,7 @@ import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { filterEnabledTuiAgents } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { getLocalAgentPreflightContext } from '@/runtime/hosts/preflight/local-preflight-context'
+import { invalidateOpenCodeDuplicateCache } from '@/lib/agent-session/launch/inventory/use-opencode-duplicate-install'
 import {
   localAgentInventoryContextKey,
   localAgentInventoryHostScopeKey
@@ -123,6 +124,7 @@ export function refreshLocalAgentInventory(
     }
   }))
   const refreshArgs = includeDisabled ? context : { ...context, enabledOnly: true }
+  invalidateOpenCodeDuplicateCache({ kind: 'local' })
   const pending = window.api.preflight
     .refreshAgents({ ...refreshArgs, ...options })
     .then((result) => {

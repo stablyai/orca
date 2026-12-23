@@ -171,7 +171,8 @@ function QuickTabBody({
   const observation = useAgentMenuObservation(
     cardProps.agentRows?.target ?? null,
     Boolean(cardProps.agentRows),
-    cardProps.agentRows?.detectionTarget
+    cardProps.agentRows?.detectionTarget,
+    quickAgentOverride ? { openCodePreferred: quickAgentOverride } : undefined
   )
   const { disabledTuiAgents: hostDisabled } = observation.preferences
   const agentPreferences = useComposerAgentPreferences(observation, settings)

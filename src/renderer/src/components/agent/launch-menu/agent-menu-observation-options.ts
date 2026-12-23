@@ -1,4 +1,5 @@
 import type { AgentObservationGroup } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
+import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 
 export type AgentMenuObservationOptions = {
   offerAgentSetup?: boolean
@@ -11,4 +12,6 @@ export type AgentMenuObservationOptions = {
   observationGroup?: AgentObservationGroup
   /** Set false for non-picker observers (e.g. ChecksPanel) that stay mounted across worktree switches. */
   revalidateStaleInventory?: boolean
+  /** Current/saved OpenCode choice to preserve when `opencode` and `opencode2` share one install. */
+  openCodePreferred?: TuiAgent | 'blank' | null
 }

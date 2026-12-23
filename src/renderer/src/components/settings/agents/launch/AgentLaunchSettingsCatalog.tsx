@@ -43,6 +43,9 @@ import {
   resolveTuiAgentLaunchEnv
 } from '../../../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { isTuiAgentEnabled } from '../../../../../../shared/agent-launch/catalog/tui-agent-selection'
+import { listedAgentIds } from '../../../../../../shared/agent-launch/picker/agent-launch-picker-listing'
+import { hiddenDuplicateOpenCodeId } from '../../../../../../shared/agent-launch/picker/opencode-duplicate-picker'
+import { useOpenCodeDuplicateInstall } from '@/lib/agent-session/launch/inventory/use-opencode-duplicate-install'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import {
   readChatProgram,
@@ -153,9 +156,19 @@ export function AgentLaunchSettingsCatalog({
   })
   const chatOnly = new Set(chatOnlyKey.split(' '))
   const catalog = getAgentCatalog()
+  const openCodeDuplicate = useOpenCodeDuplicateInstall(detected, detectionTarget)
   const installedAgents = catalog.filter(
     (agent) => detectedIds?.has(agent.id) || chatOnly.has(agent.id)
   )
+  const hiddenDefaultOpenCode = hiddenDuplicateOpenCodeId(
+    listedAgentIds({
+      detected: installedAgents.map((agent) => agent.id),
+      disabled: settings.disabledTuiAgents
+    }),
+    openCodeDuplicate,
+    chosen
+  )
+  const defaultAgentChoices = installedAgents.filter((agent) => agent.id !== hiddenDefaultOpenCode)
   const undetectedAgents = catalog.filter(
     (agent) =>
       !detectedIds?.has(agent.id) &&
@@ -336,7 +349,7 @@ export function AgentLaunchSettingsCatalog({
         defaultAgent={
           <DefaultAgentSetting
             value={chosen}
-            agents={installedAgents}
+            agents={defaultAgentChoices}
             disabledTuiAgents={settings.disabledTuiAgents}
             catalog={catalog}
             onChange={(agent) => save({ type: 'default', agent })}

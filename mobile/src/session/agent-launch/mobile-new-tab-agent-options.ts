@@ -25,13 +25,14 @@ export function orderMobileNewTabAgents(
   defaultAgent: TuiAgent | 'blank' | null | undefined,
   detectedAgents: Iterable<unknown>,
   disabledAgents?: unknown,
-  openCodeDuplicate?: OpenCodeDuplicateInstall | null
+  openCodeDuplicate?: OpenCodeDuplicateInstall | null,
+  openCodePreferred?: TuiAgent | 'blank' | null
 ): TuiAgent[] {
   const enabledDetected = listedAgentIds({
     detected: detectedAgents,
     disabled: disabledAgents,
     openCodeDuplicate,
-    openCodePreferred: defaultAgent
+    openCodePreferred: openCodePreferred ?? defaultAgent
   })
 
   if (defaultAgent && defaultAgent !== 'blank' && enabledDetected.includes(defaultAgent)) {
@@ -43,7 +44,8 @@ export function orderMobileNewTabAgents(
 export function buildMobileNewTabAgentOptions(
   settings: MobileNewTabAgentSettings | null | undefined,
   detectedAgentIds: Iterable<unknown> | null,
-  openCodeDuplicate?: OpenCodeDuplicateInstall | null
+  openCodeDuplicate?: OpenCodeDuplicateInstall | null,
+  openCodePreferred?: TuiAgent | 'blank' | null
 ): MobileNewTabAgentOption[] {
   if (!detectedAgentIds) {
     return []
@@ -52,7 +54,8 @@ export function buildMobileNewTabAgentOptions(
     settings?.defaultTuiAgent,
     detectedAgentIds,
     settings?.disabledTuiAgents,
-    openCodeDuplicate
+    openCodeDuplicate,
+    openCodePreferred
   ).map((agent) => ({
     agent,
     label: MOBILE_TUI_AGENT_LABELS[agent]
