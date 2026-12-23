@@ -1,6 +1,8 @@
+import type { BrowserClientFileChannelWriteResult } from '../../../../shared/browser/client-hosting/browser-client-file-channel-protocol'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 
 export const CLIENT_DOWNLOAD_LIMIT = 16
+export const SETTLED_ERROR = 'browser_client_download_transfer_settled'
 
 export type ClientDownloadStart = {
   browserPageId: string
@@ -10,6 +12,7 @@ export type ClientDownloadStart = {
   documentUrl: string
   /** An agent's `download` on the page asked for it (the desktop marks it). */
   agentDownload?: boolean
+  confirmationOwner?: string
 }
 
 export type PrepareClaim = (start: ClientDownloadStart) =>
@@ -39,6 +42,7 @@ export type Pending = {
   canceled: boolean
   committing?: boolean
   confirmationPending?: boolean
+  confirmation?: { generation: number; owner?: string } & PromiseWithResolvers<WriteResult | false>
   retired: boolean
   handedOver: boolean
   operations: Promise<void>
@@ -58,7 +62,8 @@ type BufferedClientDownloadClaim = ClientDownloadClaimBase & {
   take(
     download: { bytes: Buffer } | { reason: string },
     current?: () => boolean,
-    beginCommit?: () => void
+    beginCommit?: () => void,
+    settled?: Promise<unknown>
   ): Promise<void>
 }
 
@@ -72,11 +77,7 @@ type StreamingClientDownloadClaim = ClientDownloadClaimBase & {
 export type ClientDownloadClaim = BufferedClientDownloadClaim | StreamingClientDownloadClaim
 
 export type ClaimOutcome = Parameters<ClientDownloadClaim['take']>[0]
-export type WriteResult = {
-  workspaceRelativePath?: string
-  confirmationPending?: true
-  canceled?: true
-}
+export type WriteResult = Omit<BrowserClientFileChannelWriteResult, 'accepted'>
 
 export function needsConfirmation(
   claim: ClientDownloadClaim
@@ -132,29 +133,39 @@ export async function confirmBufferedDownload(
   retire: (entry: Pending) => void
 ): Promise<WriteResult> {
   const current = () => !entry.canceled && isCurrent?.() !== false
-  const take = async () => {
+  const take = async (): Promise<WriteResult | false> => {
     try {
-      await claim.take(download, current, () => {
+      const beginCommit = () => {
         entry.committing = true
-      })
-      return true
+      }
+      await claim.take(download, current, beginCommit, entry.confirmation?.promise)
+      return { workspaceRelativePath: claim.label }
     } catch {
-      return false
+      return !entry.committing && !current() ? { canceled: true } : false
     } finally {
       retire(entry)
     }
   }
-  // Only bound the reply. A 30 s transport timeout tears down the desktop's shared lease.
-  const confirmed = await withTimeout(take(), 5_000, null)
-  if (confirmed === null) {
-    entry.confirmationPending = true
-    return { confirmationPending: true }
+  const { pageHostGeneration: generation, confirmationOwner: owner } = entry.start
+  entry.confirmation = { generation, owner, ...Promise.withResolvers<WriteResult | false>() }
+  void take().then(entry.confirmation.resolve, entry.confirmation.reject)
+  const reply = await readConfirmation(entry.confirmation, generation, owner)
+  entry.confirmationPending = reply.confirmationPending
+  return reply
+}
+
+// Bound each reply so a slow save cannot time out the desktop's shared lease.
+export async function readConfirmation(
+  confirmation: Pending['confirmation'],
+  generation: number,
+  owner?: string
+): Promise<WriteResult> {
+  if (!confirmation || confirmation.generation !== generation || confirmation.owner !== owner) {
+    throw new Error(SETTLED_ERROR)
   }
-  if (!confirmed) {
-    if (!entry.committing && !current()) {
-      return { canceled: true }
-    }
+  const result = await withTimeout(confirmation.promise, 5_000, null)
+  if (result === false) {
     throw new Error('browser_client_download_refused')
   }
-  return { workspaceRelativePath: claim.label }
+  return result ?? { confirmationPending: true, canCheckConfirmation: true }
 }

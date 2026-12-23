@@ -5,6 +5,21 @@ import { clearBrowserPageMemoryInvalidation } from '../../browser-page-memory'
 import { clearBrowserGuestHttpAuthCredentials } from '../../prompts/browser-http-auth-credentials'
 
 export abstract class BrowserManagerGuestCleanup extends BrowserManagerGuestNavigationPolicy {
+  protected collectGuestDownloads(tab: string, closing: boolean): string[] {
+    const ids: string[] = []
+    for (const [id, download] of this.downloadsById) {
+      if (download.browserTabId === tab && !download.terminalEvent) {
+        // Capture the closing window before a disposer can register a replacement tab.
+        if (closing && download.deferredRendererId === undefined) {
+          download.deferredRendererId =
+            this.rendererWebContentsIdByTabId.get(tab) ?? download.rendererWebContentsId
+        }
+        ids.push(id)
+      }
+    }
+    return ids
+  }
+
   protected completeGuestCleanup(stage: string, cleanup: () => void): void {
     try {
       cleanup()

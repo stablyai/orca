@@ -226,7 +226,7 @@ export function googleSetupClientDownloadClaimant(
       // The desktop shows where it went; the key itself is never saved in the workspace.
       label: GOOGLE_SETUP_DOWNLOAD_LABEL,
       confirmsTake: true,
-      take: async (download, current, beginCommit) => {
+      take: async (download, current, beginCommit, settled) => {
         const file: KeyFile = {
           beginCommit,
           read: async () => ('bytes' in download ? download.bytes.toString('utf8') : null),
@@ -238,7 +238,8 @@ export function googleSetupClientDownloadClaimant(
         const refusal = await takeKey(
           deps,
           run,
-          'reason' in download ? { reason: download.reason, file } : file
+          'reason' in download ? { reason: download.reason, file } : file,
+          settled
         )
         if (refusal && current) {
           throw new Error(refusal)
@@ -272,7 +273,8 @@ async function readKey(
 async function takeKey(
   deps: GoogleSetupKeyDownloadDeps,
   claim: ClaimingRun,
-  download: KeyFile | { reason: string; file: KeyFile }
+  download: KeyFile | { reason: string; file: KeyFile },
+  settled?: Promise<unknown>
 ): Promise<string | null> {
   const file = 'file' in download ? download.file : download
   let armed = claim.first
@@ -296,7 +298,10 @@ async function takeKey(
   }
   let outcome: { ok: true } | { ok: false; reason: string } | null = null
   try {
-    const saved = await claim.saved()
+    // Only a canceled handoff can settle before this take returns.
+    const saved = settled
+      ? await Promise.race([claim.saved(), settled.then(() => null)])
+      : await claim.saved()
     if (!saved) {
       return DOWNLOAD_REFUSED
     }

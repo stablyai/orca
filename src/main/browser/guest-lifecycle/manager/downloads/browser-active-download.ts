@@ -29,6 +29,7 @@ export type ActiveDownload = {
   guestWebContentsId: number
   browserTabId: string | null
   rendererWebContentsId: number | null
+  deferredRendererId?: number | null
   origin: string
   filename: string
   totalBytes: number | null

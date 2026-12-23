@@ -97,6 +97,7 @@ export async function sendStagedDownload(
   return destination
 }
 
+const UNCONFIRMED = 'Remote save unconfirmed. Check before retrying.'
 class HandoffPending extends BrowserClientDownloadCommitUnconfirmed {}
 
 export class BrowserClientDownloadRelay {
@@ -197,6 +198,9 @@ export class BrowserClientDownloadRelay {
         () => assertNotCanceled(transfer),
         (chunk) => {
           transfer.confirming = chunk.final && transfer.confirmsSave
+          if (transfer.confirming) {
+            void this.filesystem.removeDirectory(transfer.directory).catch(() => undefined)
+          }
           return this.write(authority, { transferId, filename, ...chunk })
         },
         this.filesystem
@@ -220,32 +224,35 @@ export class BrowserClientDownloadRelay {
       contentBase64: string
       offset: number
       final: boolean
-    }
+    },
+    checks = 0
   ): Promise<string | null> {
     let response: unknown
     try {
       response = await this.options.transport.request(BROWSER_CLIENT_FILE_CHANNEL_WRITE_METHOD, {
         ...authority,
-        ...chunk
+        ...chunk,
+        ...(checks ? { confirmOnly: true } : {})
       })
     } catch (error) {
+      if (checks && !hasRuntimeRpcErrorCode(error, 'browser_client_download_refused')) {
+        throw new HandoffPending(UNCONFIRMED, { cause: error })
+      }
       // An abort can arrive after the host has already accepted the final write.
       if (
         chunk.final &&
         (hasRuntimeRpcErrorCode(error, 'runtime_timeout') ||
           hasRuntimeRpcErrorCode(error, 'remote_runtime_unavailable'))
       ) {
-        throw new BrowserClientDownloadCommitUnconfirmed(
-          'Remote save unconfirmed. Check before retrying.',
-          {
-            cause: error
-          }
-        )
+        throw new BrowserClientDownloadCommitUnconfirmed(UNCONFIRMED, { cause: error })
       }
       throw error
     }
     const parsed = BrowserClientFileChannelWriteResult.safeParse(response)
     if (!parsed.success) {
+      if (checks) {
+        throw new HandoffPending(UNCONFIRMED)
+      }
       throw new Error('browser_client_download_chunk_rejected')
     }
     if (!chunk.final) {
@@ -254,8 +261,12 @@ export class BrowserClientDownloadRelay {
     if (parsed.data.canceled) {
       throw new BrowserClientDownloadCanceled('Canceled.')
     }
-    if (parsed.data.confirmationPending) {
-      throw new HandoffPending('Remote save unconfirmed. Check before retrying.')
+    if (parsed.data.confirmationPending || (checks && !parsed.data.workspaceRelativePath)) {
+      // Only recheck an acknowledged handoff. Older hosts cannot distinguish a query from a write.
+      if (parsed.data.canCheckConfirmation && checks < 11) {
+        return this.write(authority, chunk, checks + 1)
+      }
+      throw new HandoffPending(UNCONFIRMED)
     }
     if (!parsed.data.workspaceRelativePath) {
       throw new Error('browser_client_download_destination_missing')

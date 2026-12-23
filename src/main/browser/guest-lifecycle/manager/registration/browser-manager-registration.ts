@@ -161,12 +161,7 @@ export abstract class BrowserManagerRegistration extends BrowserManagerGuestPoli
       this.mouseWheelZoomCleanupByTabId,
       this.targetUrlCleanupByTabId
     ].map((owners) => ({ owners, dispose: owners.get(browserTabId) }))
-    const downloads: string[] = []
-    for (const [downloadId, download] of this.downloadsById) {
-      if (download.browserTabId === browserTabId && !download.terminalEvent) {
-        downloads.push(downloadId)
-      }
-    }
+    const downloads = this.collectGuestDownloads(browserTabId, reason === 'page-closed')
     try {
       this.completeGuestCleanup('grab', () => {
         this.cancelGrabOp(browserTabId, 'evicted')

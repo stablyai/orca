@@ -29,15 +29,26 @@ type FileChannelAuthorityParams = {
   browserPageId: string
   pageHostGeneration: number
   authorityRuntimeId: string
+  authorityEpoch: string
 }
 
-function requireFileChannelPage(
-  params: FileChannelAuthorityParams,
-  context: Pick<
-    RpcContext,
-    'runtime' | 'pairedDeviceId' | 'connectionId' | 'clientKind' | 'clientCapabilities'
-  >
-) {
+type ChannelContext = Pick<
+  RpcContext,
+  'runtime' | 'pairedDeviceId' | 'connectionId' | 'clientKind' | 'clientCapabilities'
+>
+
+function confirmationOwner(params: FileChannelAuthorityParams, context: ChannelContext): string {
+  return JSON.stringify([
+    params.authorityRuntimeId,
+    params.authorityEpoch,
+    params.browserHostClientId,
+    params.browserHostGeneration,
+    context.pairedDeviceId,
+    context.connectionId
+  ])
+}
+
+function requireFileChannelConnection(params: FileChannelAuthorityParams, context: ChannelContext) {
   const { runtime, pairedDeviceId, connectionId, clientKind, clientCapabilities } = context
   if (clientKind !== 'runtime' || !pairedDeviceId || !connectionId) {
     throw new Error('authenticated_browser_client_host_required')
@@ -49,6 +60,23 @@ function requireFileChannelPage(
     throw new Error('browser_client_host_authority_mismatch')
   }
   const leases = getBrowserHostLeaseRegistry(runtime)
+  const lease = leases.requireLease({
+    authorityEpoch: leases.authorityEpoch,
+    browserHostClientId: params.browserHostClientId,
+    browserHostGeneration: params.browserHostGeneration,
+    pairedDeviceId
+  })
+  if (lease.connectionId !== connectionId) {
+    throw new Error('browser_host_lease_stale')
+  }
+  if (lease.fileChannelProtocolVersion !== 1) {
+    throw new Error('browser_client_file_channel_unsupported')
+  }
+  return { leases, pairedDeviceId, connectionId }
+}
+
+function requireFileChannelPage(params: FileChannelAuthorityParams, context: ChannelContext) {
+  const { leases, pairedDeviceId, connectionId } = requireFileChannelConnection(params, context)
   const placement = {
     kind: 'client' as const,
     browserHostClientId: params.browserHostClientId,
@@ -62,17 +90,7 @@ function requireFileChannelPage(
     connectionId,
     admitPendingProfileSwitch: true
   })
-  if (
-    leases.requireLease({
-      authorityEpoch: leases.authorityEpoch,
-      browserHostClientId: params.browserHostClientId,
-      browserHostGeneration: params.browserHostGeneration,
-      pairedDeviceId
-    }).fileChannelProtocolVersion !== 1
-  ) {
-    throw new Error('browser_client_file_channel_unsupported')
-  }
-  const page = getRuntimeBrowserPageRegistry(runtime).getPage(params.browserPageId)
+  const page = getRuntimeBrowserPageRegistry(context.runtime).getPage(params.browserPageId)
   if (!page) {
     throw new Error('browser_runtime_page_required')
   }
@@ -131,6 +149,7 @@ export const BROWSER_CLIENT_FILE_CHANNEL_METHODS = [
         pageHostGeneration: params.pageHostGeneration,
         filename: params.filename,
         documentUrl: params.documentUrl,
+        confirmationOwner: confirmationOwner(params, context),
         agentDownload: params.agentDownload === true
       }
       const prepare = clientDownloadPreparation(start)
@@ -187,6 +206,13 @@ export const BROWSER_CLIENT_FILE_CHANNEL_METHODS = [
     share: 'not-shared',
     params: BrowserClientFileChannelWriteParams,
     handler: async (params, context) => {
+      if (params.confirmOnly) {
+        // A committed save may outlive its tab. Only the original connection can read its receipt.
+        requireFileChannelConnection(params, context)
+        const owner = confirmationOwner(params, context)
+        const reply = await writeClaimedClientDownload(params, undefined, owner)
+        return { accepted: true as const, ...reply }
+      }
       const page = requireFileChannelPage(params, context)
       const claimed = await writeClaimedClientDownload(params, () => {
         // A page can retire while a claim waits for a destination, before its abort can arrive.

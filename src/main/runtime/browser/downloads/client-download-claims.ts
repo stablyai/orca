@@ -2,7 +2,9 @@
 // document started it). Claimed bytes go only to that feature (buffered for small secrets or
 // streamed straight to its sink), never to the workspace; anything unclaimed takes the ordinary path.
 
+import { BoundedMap } from '../../../../shared/collections/bounded-map'
 import {
+  SETTLED_ERROR,
   type PrepareClaim,
   type ClientDownloadStart,
   type ClientDownloadClaimant,
@@ -12,6 +14,7 @@ import {
   type WriteResult,
   deliverClientDownload,
   confirmBufferedDownload,
+  readConfirmation,
   needsConfirmation,
   displacedClaim
 } from './client-download-handoff'
@@ -21,8 +24,7 @@ const pending = new Map<string, Pending>()
 // Handoffs have received all bytes. Waiting for a destination must not evict a streaming download.
 const confirming = new Map<string, Pending>()
 // Claimed transfers already handed over or dropped: their late chunks must never reach the workspace.
-const settled = new Set<string>()
-const MAX_SETTLED = 256
+const settled = new BoundedMap<string, Pending['confirmation']>({ maxEntries: 256 })
 
 let prepareClaim: PrepareClaim | undefined
 
@@ -63,8 +65,6 @@ export function claimNextClientDownload(
   }
 }
 
-const SETTLED_ERROR = 'browser_client_download_transfer_settled'
-
 const keyOf = (browserPageId: string, transferId: string): string =>
   `${browserPageId}\0${transferId}`
 
@@ -95,11 +95,7 @@ function retireEntry(entry: Pending): void {
   }
   confirming.delete(entry.key)
   entry.onSettled()
-  settled.add(entry.key)
-  if (settled.size > MAX_SETTLED) {
-    const [oldest] = settled
-    settled.delete(oldest)
-  }
+  settled.set(entry.key, entry.confirmation)
   entry.chunks = []
 }
 
@@ -124,6 +120,7 @@ function handOver(entry: Pending, download: ClaimOutcome): Promise<void> {
 
 function abortEntry(entry: Pending, reason: string): Promise<void> {
   entry.canceled = true
+  entry.confirmation?.resolve({ canceled: true })
   retireEntry(entry)
   return serialize(entry, async () => {
     await cleanupSink(entry)
@@ -180,9 +177,10 @@ export function beginClientDownload(
 }
 
 export function releasePageClaims(pageId: string, generation?: number): void {
-  for (const entry of pending.values()) {
+  for (const entry of [...pending.values(), ...confirming.values()]) {
     const { browserPageId, pageHostGeneration } = entry.start
     if (
+      !entry.committing &&
       needsConfirmation(entry.claim) &&
       browserPageId === pageId &&
       (generation === undefined || generation === pageHostGeneration)
@@ -201,10 +199,15 @@ type Chunk = { pageHostGeneration: number; contentBase64: string; offset: number
 
 /** null when the transfer wasn't claimed; otherwise the write's acknowledgement. */
 export async function writeClaimedClientDownload(
-  chunk: Chunk & { browserPageId: string; transferId: string },
-  isCurrent?: () => boolean
+  chunk: Chunk & { browserPageId: string; transferId: string; confirmOnly?: true },
+  isCurrent?: () => boolean,
+  confirmationOwner?: string
 ): Promise<WriteResult | null> {
   const key = keyOf(chunk.browserPageId, chunk.transferId)
+  if (chunk.confirmOnly) {
+    const reply = confirming.get(key)?.confirmation ?? settled.peek(key)
+    return readConfirmation(reply, chunk.pageHostGeneration, confirmationOwner)
+  }
   if (settled.has(key) || confirming.has(key)) {
     throw new Error(SETTLED_ERROR)
   }
@@ -225,7 +228,7 @@ async function finish(
     return confirmBufferedDownload(claim, download, entry, isCurrent, retireEntry)
   }
   const taken = handOver(entry, download)
-  if (entry.claim.confirmsTake) {
+  if (claim.confirmsTake) {
     await taken
   }
   return { workspaceRelativePath: entry.claim.label }
@@ -266,11 +269,8 @@ async function writeEntryChunk(
     }
     const chunks = entry.chunks
     entry.chunks = []
-    return finish(
-      entry,
-      { bytes: chunks.length === 1 ? chunks[0] : Buffer.concat(chunks) },
-      isCurrent
-    )
+    const contents = chunks.length === 1 ? chunks[0] : Buffer.concat(chunks)
+    return finish(entry, { bytes: contents }, isCurrent)
   }
   try {
     let sink = entry.sink
@@ -323,7 +323,7 @@ export function abortClaimedClientDownload(
   if (handoff) {
     // Older desktops automatically abort a final acknowledgement with no destination.
     if (!handoff.committing && (cancelHandoff || !handoff.confirmationPending)) {
-      handoff.canceled = true
+      void abortEntry(handoff, reason)
     }
     return true
   }

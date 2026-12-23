@@ -74,7 +74,8 @@ export const BrowserClientFileChannelWriteParams = lazyZodSchema(() =>
     filename: z.string().min(1).max(255),
     contentBase64: Base64Chunk,
     offset: z.number().int().nonnegative().max(BROWSER_CLIENT_FILE_CHANNEL_TRANSFER_MAX_BYTES),
-    final: z.boolean()
+    final: z.boolean(),
+    confirmOnly: z.literal(true).optional()
   })
 )
 
@@ -87,6 +88,7 @@ export const BrowserClientFileChannelWriteResult = lazyZodSchema(() =>
     accepted: z.literal(true),
     // A slow destination owns the bytes but cannot confirm a save on this request.
     confirmationPending: z.literal(true).optional(),
+    canCheckConfirmation: z.literal(true).optional(),
     canceled: z.literal(true).optional(),
     // Why: only the final chunk knows the committed destination, so earlier acks carry no path.
     workspaceRelativePath: z.string().max(4096).optional()

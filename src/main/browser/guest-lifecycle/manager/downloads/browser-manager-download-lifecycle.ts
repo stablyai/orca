@@ -95,7 +95,10 @@ export abstract class BrowserManagerDownloadLifecycle extends BrowserManagerDown
     if (download.startedSent) {
       return
     }
-    const renderer = this.resolveRendererForBrowserTab(download.browserTabId)
+    const renderer = this.resolveRendererForBrowserTab(
+      download.browserTabId,
+      download.deferredRendererId
+    )
     if (!renderer) {
       return
     }
@@ -128,11 +131,11 @@ export abstract class BrowserManagerDownloadLifecycle extends BrowserManagerDown
       return
     }
     this.tellDownloadViewers(browserTabId, { type: 'downloadFinished', download: payload })
-    const renderer = this.resolveRendererForBrowserTab(browserTabId)
-    if (!renderer) {
-      return
-    }
-    renderer.send('browser:download-finished', payload)
+    const owner = this.downloadsById.get(payload.downloadId)?.deferredRendererId
+    this.resolveRendererForBrowserTab(browserTabId, owner)?.send(
+      'browser:download-finished',
+      payload
+    )
   }
 
   protected async settleClientHostedDownload(

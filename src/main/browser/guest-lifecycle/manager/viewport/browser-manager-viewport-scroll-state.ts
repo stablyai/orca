@@ -127,8 +127,12 @@ export abstract class BrowserManagerViewportScrollState {
     }
   }
 
-  protected resolveRendererForBrowserTab(browserTabId: string): Electron.WebContents | null {
-    const rendererWebContentsId = this.rendererWebContentsIdByTabId.get(browserTabId)
+  protected resolveRendererForBrowserTab(
+    browserTabId: string,
+    rendererWebContentsId: number | null | undefined = this.rendererWebContentsIdByTabId.get(
+      browserTabId
+    )
+  ): Electron.WebContents | null {
     if (!rendererWebContentsId) {
       return null
     }
