@@ -115,6 +115,7 @@ export function WorktreeCardHoverContent({
         sideOffset={8}
         variant="workspace-details"
         {...{ [WORKTREE_NATIVE_CONTEXT_MENU_ATTR]: '' }}
+        onPointerMove={(event) => event.stopPropagation()}
         onClick={(event) => event.stopPropagation()}
         onDoubleClick={(event) => event.stopPropagation()}
         onAuxClickCapture={onAuxClickCapture}

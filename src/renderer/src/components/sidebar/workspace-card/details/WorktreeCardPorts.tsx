@@ -28,14 +28,20 @@ import {
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
+import { WorktreeCardDetailsHover } from './WorktreeCardMeta'
 
 type WorktreeCardPortsProps = {
   ports: WorkspacePort[]
 }
 
 export function WorktreeCardPortsTrigger({
-  ports
-}: WorktreeCardPortsProps): React.JSX.Element | null {
+  ports,
+  ownHover = true,
+  onPreview
+}: WorktreeCardPortsProps & {
+  ownHover?: boolean
+  onPreview?: () => void
+}): React.JSX.Element | null {
   const t = useTranslate()
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
 
@@ -43,9 +49,12 @@ export function WorktreeCardPortsTrigger({
     return null
   }
 
-  return (
+  const button = (
     <button
       type="button"
+      data-worktree-card-identity-indicator={ownHover ? '' : undefined}
+      onPointerEnter={onPreview}
+      onFocus={onPreview}
       className="inline-flex size-3.5 shrink-0 items-center justify-center rounded text-muted-foreground/70 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-worktree-sidebar-ring"
       aria-label={t('auto.components.sidebar.WorktreeCardPorts.livePorts', '{{count}} live ports', {
         count: ports.length,
@@ -58,6 +67,22 @@ export function WorktreeCardPortsTrigger({
     >
       <Plug className="size-3.5" />
     </button>
+  )
+
+  if (!ownHover) {
+    return button
+  }
+
+  return (
+    <WorktreeCardDetailsHover
+      issue={null}
+      linearIssue={null}
+      review={null}
+      comment={null}
+      detailsAfter={<WorktreeCardPortsDetails ports={ports} />}
+    >
+      {button}
+    </WorktreeCardDetailsHover>
   )
 }
 
