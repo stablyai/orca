@@ -22,6 +22,7 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { LinearIssueTextEditor } from '@/components/task-page/linear/issue-workspace/LinearIssueTextEditor'
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
+import { linearCommentMarkdown } from '@/components/task-page/linear/markdown/linear-comment-markdown'
 import { LinearIssueEditSection } from '@/components/task-page/linear/item-drawer/linear-item-drawer-edit-section'
 import { LinearIssueCommentFooter } from '@/components/task-page/linear/item-drawer/linear-item-drawer-comment-footer'
 import { translate } from '@/i18n/i18n'
@@ -232,6 +233,7 @@ export function renderLinearItemDrawerSheet(
                         <div className="px-3 py-2">
                           <CommentMarkdown
                             content={comment.body}
+                            extension={linearCommentMarkdown}
                             className="text-[13px] leading-relaxed"
                           />
                         </div>
