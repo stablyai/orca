@@ -126,7 +126,89 @@ it('blocks both speeds until a late change has been undone on the same turn', as
   expect(turn.waits('priority')).toBe(true)
 })
 
-it('does not overwrite a newer speed or retry the restore on a replacement turn', async () => {
+it.each(['refused', 'late', 'rejected', 'accepted'])(
+  'skips a rejected speed when the overlapping change is %s',
+  async (outcome) => {
+    vi.useFakeTimers()
+    const reply = Promise.withResolvers<void>()
+    const changes: string[] = []
+    let requests = 0
+    const turn = runningTurn(async (tier) => {
+      if (++requests === 3) {
+        await reply.promise
+      }
+      changes.push(tier)
+    })
+    // A previously accepted Fast choice supersedes the turn's original Standard setting.
+    expect(await turn.change('priority')).toBeTruthy()
+    const first = await turn.change('default')
+    if (!first) {
+      throw new Error('expected Standard to apply')
+    }
+    const expected = outcome === 'accepted' ? 'fast' : 'priority'
+    let resumed = false
+    const second = turn.change(expected, () => {
+      resumed = !turn.waits(expected)
+    })
+    if (outcome !== 'accepted') {
+      await first.rollback()
+    }
+    expect(changes).toEqual(['priority', 'default'])
+    expect(turn.waits('priority')).toBe(true)
+    expect(turn.waits('default')).toBe(true)
+
+    if (outcome === 'late') {
+      await vi.runAllTimersAsync()
+      expect(await second).toBe(false)
+    }
+    if (outcome === 'refused') {
+      reply.reject(new CodexAppServerRequestError('turn/settings/update', -32600, 'refused'))
+    } else {
+      reply.resolve()
+    }
+    const change = await second
+    if (outcome === 'rejected' || outcome === 'accepted') {
+      if (!change) {
+        throw new Error('expected Fast to apply')
+      }
+      // An earlier refusal must not overwrite a newer speed already accepted by Codex.
+      const rejected = outcome === 'rejected' ? change : first
+      await rejected.rollback()
+    } else {
+      expect(change).toBe(false)
+    }
+    await vi.runAllTimersAsync()
+    expect(resumed).toBe(outcome !== 'accepted')
+    expect(changes.at(-1)).toBe(expected)
+    expect(turn.waits(expected)).toBe(false)
+    expect(turn.waits('default')).toBe(true)
+  }
+)
+
+it('rechecks the destination if the older correction is rejected during restoration', async () => {
+  const reply = Promise.withResolvers<void>()
+  const changes: string[] = []
+  const turn = runningTurn(async (tier) => {
+    changes.push(tier)
+    if (changes.length === 3) {
+      await reply.promise
+    }
+  })
+  const first = await turn.change('priority')
+  const second = await turn.change('default')
+  if (!first || !second) {
+    throw new Error('expected both changes to apply')
+  }
+  const restoring = second.rollback()
+  expect(changes).toEqual(['priority', 'default', 'priority'])
+  await first.rollback()
+  reply.resolve()
+  await restoring
+  expect(changes).toEqual(['priority', 'default', 'priority', 'default'])
+  expect(turn.waits('default')).toBe(false)
+})
+
+it('does not retry the restore or apply an earlier rollback on a replacement turn', async () => {
   const changes: string[] = []
   const turn = runningTurn(async (tier) => {
     changes.push(tier)
@@ -141,10 +223,11 @@ it('does not overwrite a newer speed or retry the restore on a replacement turn'
   if (!first || !second) {
     throw new Error('expected both changes to apply')
   }
-  await first.rollback()
   expect(changes).toEqual(['priority', 'default'])
   await second.rollback()
   expect(changes).toEqual(['priority', 'default', 'priority'])
+  await first.rollback()
+  expect(changes).toHaveLength(3)
   expect(turn.waits('default')).toBe(false)
 })
 

@@ -11,6 +11,12 @@ import { codexServiceTierOfFastMode } from '../catalog/codex-structured-session-
 
 const TIER_ADMISSION_MS = 3000
 
+type TierBaseline = { owner: CodexSession['runningTier']; tier: string }
+
+// A later change can already own the turn when an earlier message is rejected. Keep the
+// fallback reachable only while a pending correction can still refer to that exact change.
+const rejected = new WeakMap<NonNullable<CodexSession['runningTier']>, TierBaseline>()
+
 export async function updateCodexTurnServiceTier(
   sessions: ReadonlyMap<string, CodexSession>,
   input: Parameters<NonNullable<StructuredAgentSessionAdapter['updateTurnServiceTier']>>[0]
@@ -72,41 +78,55 @@ export async function updateCodexTurnServiceTier(
   const stillPending = () => session.runningTier === pending && current()
   // Once admission has returned there may be no more writes to wake the queue.
   let background = false
-  const confirmedPrevious = () => {
-    session.runningTier = previous
-    if (background) {
-      input.onTierRestored?.()
-    }
-  }
-  const restore = async () => {
-    // Setting the same tier is idempotent. Give a lost acknowledgement or transient refusal
-    // one retry, never carrying that retry to a different turn or connection.
-    for (let attempt = 0; attempt < 2 && stillPending(); attempt++) {
-      const result = await apply(previousTier)
-      if (!stillPending() || result === 'targetUnavailable') {
+  const baseline = { owner: previous?.turnId === turnId ? previous : undefined, tier: previousTier }
+  const restore = async (confirmed?: string) => {
+    let target = baseline
+    let attempts = 0
+    while (stillPending()) {
+      // Recheck after every await. Even a successful reply can now name a rejected speed.
+      const earlier = target.owner && rejected.get(target.owner)
+      if (earlier) {
+        if (earlier.tier !== target.tier) {
+          attempts = 0
+        }
+        target = earlier
+        continue
+      }
+      if (confirmed === target.tier) {
+        session.runningTier = target.owner
+        if (background) {
+          input.onTierRestored?.()
+        }
         return
       }
-      if (result === 'applied') {
-        confirmedPrevious()
+      // Retry a lost acknowledgement or transient refusal once for this destination.
+      if (attempts === 2) {
         return
       }
+      attempts++
+      background = true
+      const result = await apply(target.tier)
+      if (result === 'targetUnavailable') {
+        return
+      }
+      confirmed = result === 'applied' ? target.tier : undefined
     }
   }
   // Bound admission separately so a late acknowledgement can still trigger compensation.
   const request = apply(serviceTier).then((status) => {
     if (status === 'unknown') {
       // The transport can time out after the server has already applied the change.
-      background = true
       void restore()
-    } else if (status !== 'applied' && stillPending()) {
-      confirmedPrevious()
+    } else if (status !== 'applied') {
+      // A refusal leaves the previous speed in effect, but its message may have failed.
+      void restore(previousTier)
     }
     return status === 'applied'
   })
   const result = await withTimeoutResult(request, TIER_ADMISSION_MS)
   if (!result.ok) {
     background = true
-    void request.then((changed) => (changed ? restore() : undefined))
+    void request.then((changed) => (changed ? restore(serviceTier) : undefined))
     return false
   }
   if (!result.value || !stillPending()) {
@@ -115,10 +135,14 @@ export async function updateCodexTurnServiceTier(
   session.runningTier = applied
   return {
     rollback: async () => {
-      if (session.runningTier === applied && current()) {
+      if (!current()) {
+        return
+      }
+      rejected.set(applied, baseline)
+      if (session.runningTier === applied) {
         session.runningTier = pending
         background = true
-        await withTimeoutResult(restore(), TIER_ADMISSION_MS)
+        await withTimeoutResult(restore(serviceTier), TIER_ADMISSION_MS)
       }
     }
   }

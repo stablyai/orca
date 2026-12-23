@@ -244,6 +244,83 @@ it('keeps the running speed when the journal refuses a direct steer', async () =
   expect(turn.tier).toBe('priority')
 })
 
+it('never changes speed when the direct send fails to commit its admission', async () => {
+  const { current, turn } = await runningSpeedTurn()
+  const journal = current.journal()
+  const write = journal.write.bind(journal)
+  const changes: string[] = []
+  turn.duringChange = async () => {
+    changes.push(turn.tier)
+  }
+  journal.write = async (operation, prepare) => {
+    if (operation.kind === 'send-admission' && operation.codexTierTarget) {
+      throw new Error('admission write failed')
+    }
+    return write(operation, prepare)
+  }
+  const { id, result } = current.send('correction', undefined, {
+    carried: { serviceTier: 'default' }
+  })
+  expect(await result).toMatchObject({
+    ok: false,
+    refusal: { details: { reason: 'journalWriteFailed' } }
+  })
+  expect(changes).toEqual([])
+  expect(turn.tier).toBe('priority')
+  expect(await journal.queuedMessages.get(id)).toBeNull()
+  expect(await current.submission(id)).toBeUndefined()
+})
+
+it('undoes a direct speed change when the selected card fails to commit its claim', async () => {
+  const { current, turn } = await runningSpeedTurn()
+  const journal = current.journal()
+  const write = journal.write.bind(journal)
+  let failed = false
+  journal.write = async (operation, prepare) => {
+    if (operation.kind === 'automatic-submission' && turn.tier === 'default') {
+      failed = true
+      throw new Error('claim write failed')
+    }
+    return write(operation, prepare)
+  }
+  const { id, result } = current.send('correction', undefined, {
+    carried: { serviceTier: 'default' }
+  })
+  expect(await result).toMatchObject({ ok: true, value: { queued: { messageId: id } } })
+  await eventually(() => {
+    expect(failed).toBe(true)
+    expect(turn.tier).toBe('priority')
+  })
+  expect(await journal.queuedMessages.get(id)).toMatchObject({ state: 'waiting' })
+  expect(await current.handoff(id)).toBeUndefined()
+})
+
+it('keeps the speed and one submission if a committed claim loses its reply', async () => {
+  const { current, turn } = await runningSpeedTurn()
+  const journal = current.journal()
+  const write = journal.write.bind(journal)
+  let lostReply = false
+  journal.write = async (operation, prepare) => {
+    const commit = await write(operation, prepare)
+    if (operation.kind === 'automatic-submission' && turn.tier === 'default' && !lostReply) {
+      lostReply = true
+      throw new Error('reply lost after commit')
+    }
+    return commit
+  }
+  const { id, result } = current.send('correction', undefined, {
+    carried: { serviceTier: 'default' }
+  })
+  expect(await result).toMatchObject({ ok: true, value: { queued: { messageId: id } } })
+  await eventually(() => expect(lostReply).toBe(true))
+  await current.host.wakeQueuedMessages.andDeliver(SESSION)
+  const linked = await journal.reads.input({ kind: 'linked-to', messageId: id })
+  expect(linked.submissions).toHaveLength(1)
+  expect(turn.tier).toBe('default')
+  await current.settleRejected(await current.handoffId(id), 'declined')
+  await eventually(() => expect(turn.tier).toBe('priority'))
+})
+
 it('keeps the new speed when an admitted composer steer passes through the drain', async () => {
   const { current, turn, finish } = await runningSpeedTurn()
   const { id, result } = current.send('correction', undefined, {
