@@ -23,6 +23,7 @@ import type {
   AuthenticatedRuntimeChannelEvents,
   AuthenticatedRuntimeChannelOpener
 } from './remote-runtime-authenticated-channel'
+import { relayHostFullError, relayRefusedForRoom } from './relay-host-full-backoff'
 import { createRelayCredentialCalls } from './remote-runtime-relay-credential-calls'
 import { pairedRuntimeConnectionToken } from '../pairing/paired-runtime-connection'
 
@@ -51,6 +52,9 @@ export function relayRuntimeChannelOpener(
   }
 ): AuthenticatedRuntimeChannelOpener {
   return (events) => {
+    if ((config.memory?.hostFull.remainingMs() ?? 0) > 0) {
+      return { ok: false, error: relayHostFullError() }
+    }
     const entry = config.store.entry()
     const dial = entry ? credentialToDial(entry, Date.now()) : null
     if (!entry || !dial) {
@@ -89,6 +93,7 @@ function openRelayRuntimeChannel(
   let cancelHold = (): void => {}
   // Settles the dial in flight: the cell admitted it (hello), or refused or dropped it first.
   let settleDial: ((result: { ok: true } | { ok: false; error: Error }) => void) | null = null
+  const dialedKind = dial.kind === 'invite' ? 'invite' : 'resume'
   const memory = config.memory ?? new RelayRuntimeDialMemory()
   const calls = createRelayCredentialCalls(
     pairedRuntimeConnectionToken(connection),
@@ -144,7 +149,10 @@ function openRelayRuntimeChannel(
       }
     }
     const { clientError, close } = classifyRelayChannelError(error)
-    end(clientError, close)
+    end(
+      relayRefusedForRoom(error) && dialedKind === 'resume' ? relayHostFullError() : clientError,
+      close
+    )
   }
   const openLink = (relay: { cellUrl: string; relayHostId: string }) =>
     new RelayE2eeLink({
@@ -180,6 +188,7 @@ function openRelayRuntimeChannel(
           )
           return
         }
+        memory.hostFull.clear()
         takeDial()?.({ ok: true })
         events.onAuthenticating()
       },
@@ -236,7 +245,7 @@ function openRelayRuntimeChannel(
       },
       onError: (error) => {
         // Each dial's own outcome: a director lookup failing after a 4404 keeps the 4404's hold.
-        memory.noteDialFailed(error)
+        memory.noteDialFailed(error, dialedKind)
         const settle = takeDial()
         if (settle) {
           settle({ ok: false, error })

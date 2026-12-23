@@ -6,7 +6,7 @@ import {
   readBotHostListFailed,
   subscribeToBotChanges
 } from '@/lib/bot-catalog-snapshot'
-import { readBotHostDown } from '@/lib/bot-host-views'
+import { readBotHostDown, type BotHostDown } from '@/lib/bot-host-views'
 import { cn } from '@/lib/class-names'
 import type { Bot } from '../../../../shared/bot-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -17,7 +17,7 @@ import { BOT_SIDEBAR_ROW_CLASS_NAME } from './BotSidebarRow'
 export function BotWindowOfflineStrip({
   down
 }: {
-  down: 'offline' | 'connecting'
+  down: Exclude<BotHostDown, null>
 }): React.JSX.Element {
   const t = useTranslate()
   return (
@@ -34,16 +34,21 @@ export function BotWindowOfflineStrip({
       <span className="min-w-0 flex-1 leading-4">
         {down === 'connecting'
           ? botHostDownText(t, down)
-          : t(
-              'sidebar.botWindow.offlineNotice',
-              'Host is offline. Actions are unavailable until it reconnects.'
-            )}
+          : down === 'full'
+            ? t(
+                'sidebar.botWindow.hostFullNotice',
+                'This computer has reached its connection limit. Orca will keep trying.'
+              )
+            : t(
+                'sidebar.botWindow.offlineNotice',
+                'Host is offline. Actions are unavailable until it reconnects.'
+              )}
       </span>
     </div>
   )
 }
 
-type UnresolvedBotHostStatus = 'loading' | 'offline' | 'connecting' | 'missing'
+type UnresolvedBotHostStatus = 'loading' | Exclude<BotHostDown, null> | 'missing'
 
 function readUnresolvedBotHostStatus(hostId: ExecutionHostId): UnresolvedBotHostStatus {
   const down = readBotHostDown(hostId)
@@ -75,9 +80,7 @@ export function BotWindowUnresolvedBotRow({
     return null
   }
   const statusText =
-    status === 'offline' || status === 'connecting'
-      ? botHostDownText(t, status)
-      : t('bots.offline', 'Offline')
+    status === 'missing' ? t('bots.offline', 'Offline') : botHostDownText(t, status)
   return (
     <div
       role="status"

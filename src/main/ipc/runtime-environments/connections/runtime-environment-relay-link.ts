@@ -104,7 +104,10 @@ export function controlLinkOptions(
   connection: PairedRuntimeConnection,
   // Tests reach a stand-in cell; the app dials the real one.
   platform = NODE_RELAY_CLIENT_PLATFORM
-): Pick<RemoteRuntimeSharedControlConnectionOptions, 'binaryChannels' | 'openChannel'> {
+): Pick<
+  RemoteRuntimeSharedControlConnectionOptions,
+  'binaryChannels' | 'openChannel' | 'retryNotBeforeMs'
+> {
   const memory = new RelayRuntimeDialMemory()
   const openChannel = relayControlChannelOpener(
     connection,
@@ -118,7 +121,11 @@ export function controlLinkOptions(
   }
   if (openChannel) {
     // Its link is all a Relay host has, so it always carries channels; the opener decides per dial.
-    return { binaryChannels: true, openChannel }
+    return {
+      binaryChannels: true,
+      openChannel,
+      retryNotBeforeMs: () => memory.hostFull.remainingMs()
+    }
   }
   return { binaryChannels: remoteRuntimeOneLinkAllowed(environmentId, connection) }
 }
@@ -159,12 +166,33 @@ function relayOneLinkOffError(): RemoteRuntimeClientError {
 
 /** Explicit Connect (one host) or the OS or network coming back (all): dial now, not after a hold. */
 export function clearRelayDialHolds(environmentId?: string): void {
+  for (const [id, memory] of [...dialMemories, ...relayedDialMemories]) {
+    if (environmentId === undefined || id === environmentId) {
+      memory.hostFull.lift()
+    }
+  }
+  clearRelayHostOfflineHolds(environmentId)
+}
+
+/** Orca Cloud says the host is online: no stale host-offline hold delays its dial. A host that was
+ *  full is no emptier for being online, so that wait stands. */
+export function clearRelayHostOfflineHolds(environmentId?: string): void {
   // A machine's relayed-WSL-host socket dials on a memory of its own; a Connect lifts its hold too.
   for (const [id, memory] of [...dialMemories, ...relayedDialMemories]) {
     if (environmentId === undefined || id === environmentId) {
       memory.clearHold()
     }
   }
+}
+
+/** Whether Relay refused this shared agent's host for want of room, and how long until the next dial. */
+export function sharedHostFull(environmentId: string): { full: boolean; heldMs: number } {
+  const hostFull = dialMemories.get(environmentId)?.hostFull
+  return { full: hostFull?.isFull() ?? false, heldMs: hostFull?.remainingMs() ?? 0 }
+}
+
+export function clearSharedHostFull(environmentId: string): void {
+  dialMemories.get(environmentId)?.hostFull.clear()
 }
 
 /** A host's control connection closed: it stops being the host's one link, and its dial memory goes. */
@@ -189,7 +217,10 @@ export function relayedHostLinkOptions(
   environmentId: string,
   connection: PairedRuntimeConnection,
   platform = NODE_RELAY_CLIENT_PLATFORM
-): Pick<RemoteRuntimeSharedControlConnectionOptions, 'binaryChannels' | 'openChannel'> {
+): Pick<
+  RemoteRuntimeSharedControlConnectionOptions,
+  'binaryChannels' | 'openChannel' | 'retryNotBeforeMs'
+> {
   const memory = new RelayRuntimeDialMemory()
   const openChannel = relayControlChannelOpener(
     connection,
@@ -201,5 +232,8 @@ export function relayedHostLinkOptions(
   if (openChannel) {
     relayedDialMemories.set(environmentId, memory)
   }
-  return { binaryChannels: true, ...(openChannel ? { openChannel } : {}) }
+  return {
+    binaryChannels: true,
+    ...(openChannel ? { openChannel, retryNotBeforeMs: () => memory.hostFull.remainingMs() } : {})
+  }
 }
