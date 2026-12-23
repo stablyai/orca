@@ -2306,6 +2306,10 @@
         "link": "連結專案",
         "search": "搜尋專案",
         "noMatch": "沒有符合搜尋的專案。",
+        "noProjects": "此 bot 的主機上還沒有專案。",
+        "loadingProjects": "正在載入專案…",
+        "projectsFailed": "無法載入此主機的專案。",
+        "otherHost": "位於另一台主機。{{bot}} 只能載入自己主機上專案的技能。",
         "title": "技能",
         "listedTitle": "{{agent}} 無法直接載入這些技能。",
         "listedBody": "{{bot}} 會在其指令中獲得這些技能的清單，並在合適時讀取對應的技能。它們不會出現在其 / 選單中。",
@@ -3760,7 +3764,9 @@
             "gitStatusUnavailable": "Orca 無法檢查此工作區的 git 狀態。再試一次，或從其特定於主機的側邊欄或專案清單中將其刪除。",
             "gitStatusUnavailableOlderPeer": "Orca 無法判斷此次 Git 狀態檢查失敗所對應的主機。請更新已連線且版本較舊的對等端，或從對應主機的側邊欄或專案清單中刪除此工作區。",
             "forceNeedsApproval": "在強制刪除該工作區之前，請檢查並確認該工作區。",
-            "agentStartedSinceConfirmation": "此工作區有代理程式正在執行。請再次嘗試刪除工作區，以確認是否停止代理程式。"
+            "agentStartedSinceConfirmation": "此工作區有代理程式正在執行。請再次嘗試刪除工作區，以確認是否停止代理程式。",
+            "hostCollisionUpdateNamedServer": "此工作區存在於多台主機的相同路徑上。請更新 {{server}} 上的 Orca，才能安全移除此工作區。",
+            "hostCollisionUpdateServer": "此工作區存在於多台主機的相同路徑上。請更新已配對伺服器上的 Orca，才能安全移除此工作區。"
           }
         },
         "worktrees": {
@@ -10557,7 +10563,9 @@
           "a122332371": "wrk_…（留空自動查詢）",
           "dbdb0b0bd8": "工作區 ID 覆寫",
           "d70a5287a4": "自動查詢失敗時，可選擇覆寫工作區 ID。",
+          "d5267cce63": "）。只有舊的 auth Cookie 並不足夠。OpenCode Go 透過網頁進行身分驗證，並在 Windows 和 WSL 終端機之間共用驗證資訊。",
           "62ab430f94": "從瀏覽器的開發人員工具 → 網路 → 任一 opencode.ai 請求貼上完整的 Cookie 標頭，包括 __Host-console_session（例如",
+          "37b4b4a3f7": "__Host-console_session=…",
           "67e3c33670": "OpenCode Go 工作階段 Cookie",
           "0335bd31d5": "貼上完整的 opencode.ai Cookie 標頭，包括 __Host-console_session，以進行速率限制擷取。",
           "ea631977b5": "設定 OpenCode Go 供應商設定。",
@@ -23448,6 +23456,8 @@
         "permissionDenied": "{{agent}} 拒絕了權限。查看詳細資訊。",
         "safetyReviewApproved": "{{agent}} 已核准此操作。查看詳細資訊。",
         "safetyReview": "{{agent}} 回報了安全審查警告。查看詳細資訊。",
+        "configurationWarning": "{{agent}} 設定警告。查看詳細資訊。",
+        "deprecationNotice": "{{agent}} 棄用通知。查看詳細資訊。",
         "autoReviewDenied": "{{agent}} 的自動審查拒絕了：{{action}}",
         "autoReviewNoReason": "未提供原因。",
         "autoReviewApprove": "核准一次",
@@ -35743,7 +35753,8 @@
           "workspaceMissing": "工作區已不存在",
           "forceNeedsApproval": "強制刪除前需要確認",
           "hostOwnerUnclear": "無法確認所屬主機",
-          "removalFailed": "移除失敗"
+          "removalFailed": "移除失敗",
+          "pairedServerUpdateRequired": "已配對的伺服器需要更新"
         }
       }
     },

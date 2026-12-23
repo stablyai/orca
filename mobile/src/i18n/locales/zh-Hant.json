@@ -399,6 +399,14 @@
       "bothUpdated": "靈魂與記憶已更新",
       "memoryUpdated": "記憶已更新"
     },
+    "sessionDivider": {
+      "newAgentSession": "新的 {{agent}} 工作階段",
+      "newSession": "新的代理程式工作階段",
+      "historyNotCarried": "未帶入先前的訊息",
+      "earlierMessages": "先前的訊息",
+      "notCarriedOver": "未帶入",
+      "carriedOver": "已帶入"
+    },
     "tidyUp": {
       "tidiedMemory": "已整理記憶",
       "changes_one": "{{count}} 項變更",
@@ -585,6 +593,8 @@
       "permissionDenied": "{{agent}} 拒絕了權限。查看詳細資訊。",
       "safetyReviewApproved": "{{agent}} 已核准此操作。查看詳細資訊。",
       "safetyReview": "{{agent}} 回報了安全審查警告。查看詳細資訊。",
+      "configurationWarning": "{{agent}} 設定警告。查看詳細資訊。",
+      "deprecationNotice": "{{agent}} 棄用通知。查看詳細資訊。",
       "autoReviewDenied": "{{agent}} 的自動審查拒絕了：{{action}}",
       "truncatedResponse": "供應商回應已截斷（原始大小：{{bytes}} 位元組）。",
       "accountSwitch": "正在使用 {{from}} 完成此回合。你的下一則訊息將使用 {{to}}。",
@@ -615,7 +625,8 @@
       "harnessSwitched": "已從 {{from}} 切換為 {{to}}",
       "changedFromCli": "已從命令列變更 · {{when}}",
       "changedInChat": "已在此聊天中變更 · {{when}}",
-      "changedAt": "已變更 · {{when}}"
+      "changedAt": "已變更 · {{when}}",
+      "opensDetails": "顯示完整通知"
     },
     "ciResultLine": {
       "failingLead": "CI 失敗於",
@@ -956,7 +967,8 @@
       "temporaryErrorWithHttpStatusRetryingInAttempts": "暫時性錯誤 · {{duration}} 後重試（{{attempt}}/{{maxAttempts}}）（HTTP {{httpStatus}}）",
       "temporaryErrorWithHttpStatusRetryingIn": "暫時性錯誤 · {{duration}} 後重試（HTTP {{httpStatus}}）",
       "temporaryErrorWithHttpStatusRetryingAttempts": "暫時性錯誤 · 正在重試（{{attempt}}/{{maxAttempts}}）（HTTP {{httpStatus}}）",
-      "temporaryErrorWithHttpStatusRetrying": "暫時性錯誤 · 正在重試（HTTP {{httpStatus}}）"
+      "temporaryErrorWithHttpStatusRetrying": "暫時性錯誤 · 正在重試（HTTP {{httpStatus}}）",
+      "waitingForYou": "等待你處理"
     },
     "usageLimit": {
       "reached": "{{agent}} 已達用量上限。",
@@ -1023,7 +1035,9 @@
         "task": "任務來自",
         "update": "更新來自",
         "message": "訊息來自",
-        "notSentYet": "尚未傳送"
+        "notSentYet": "尚未傳送",
+        "notTakenYet": "尚未接收",
+        "namesAndMore": "{{names}} 及另外 {{count}} 個"
       },
       "kind": {
         "started": "已啟動",
@@ -1163,7 +1177,9 @@
         "pairedComputer": "已配對的電腦",
         "notConnected": "未連線",
         "declined": "已拒絕",
-        "waitingOn": "正在等待 {{computer}} 上的核准"
+        "waitingOn": "正在等待 {{computer}} 上的核准",
+        "couldNotReach": "無法聯絡 {{name}}",
+        "waiting": "等待回覆"
       },
       "offer": {
         "unknownAgent": "此 App 不認得 {{bot}} 執行的代理程式。請點選「編輯」來選擇一個。",
@@ -1479,6 +1495,15 @@
         "sampleNote": "會啟動一次實際執行",
         "send": "傳送",
         "copiedReceipt": "✓ 已複製 URL"
+      },
+      "tool": {
+        "needsSignIn": "{{tool}} 需要登入",
+        "signInAgain": "請重新登入 {{tool}}",
+        "finishInBrowser": "請完成 {{tool}} 登入",
+        "finishing": "正在完成 {{tool}} 登入…",
+        "cantReach": "無法連線至 {{tool}}",
+        "unsupported": "尚不支援 {{tool}}",
+        "updateNeeded": "{{tool}} 需要較新版本的 Orca"
       }
     },
     "eventRow": {
@@ -1529,7 +1554,9 @@
     },
     "tidyUpOff": {
       "turnedOff_one": "整理已關閉：最近 {{count}} 次整理失敗。{{error}}",
-      "turnedOff_other": "整理已關閉：最近 {{count}} 次整理失敗。{{error}}"
+      "turnedOff_other": "整理已關閉：最近 {{count}} 次整理失敗。{{error}}",
+      "title": "整理已關閉",
+      "meta_other": "最近 {{count}} 次整理皆失敗"
     },
     "mcp": {
       "status": {
@@ -1591,7 +1618,9 @@
     },
     "lookAroundOff": {
       "turnedOff_one": "已關閉「四處檢視」：最近 {{count}} 次檢視皆失敗。請在「設定」中重新開啟。",
-      "turnedOff_other": "已關閉「四處檢視」：最近 {{count}} 次檢視皆失敗。請在「設定」中重新開啟。"
+      "turnedOff_other": "已關閉「四處檢視」：最近 {{count}} 次檢視皆失敗。請在「設定」中重新開啟。",
+      "title": "「四處檢視」已關閉",
+      "meta_other": "最近 {{count}} 次檢視皆失敗"
     },
     "sharedHeld": {
       "waiting": "正在等待 {{owner}} 的電腦",
@@ -1737,6 +1766,16 @@
       "waitingOnCommands_other": "正在等待 {{count}} 個命令完成",
       "waitingOnTasks_one": "正在等待 {{count}} 個背景任務完成",
       "waitingOnTasks_other": "正在等待 {{count}} 個背景任務完成"
+    },
+    "botNotice": {
+      "settings": "設定"
+    },
+    "automation": {
+      "waitingUntil": "等待至 {{time}}",
+      "updated": "已更新",
+      "created": "已建立",
+      "ran": "已執行",
+      "didNotStart": "{{name}} 未啟動"
     }
   },
   "common": {
@@ -7486,7 +7525,8 @@
       "useChatDefaults": "使用聊天預設設定",
       "memoryFiles_one": "{{count}} 個檔案",
       "tidyEveryDayLine": "每天 {{time}} 之後",
-      "tidyEveryWeekLine": "每 7 天 {{time}} 之後"
+      "tidyEveryWeekLine": "每 7 天 {{time}} 之後",
+      "backToChat": "返回對話"
     },
     "newHomeChat": {
       "action": "新的主聊天",
