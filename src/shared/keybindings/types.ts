@@ -137,6 +137,9 @@ export type KeybindingActionId =
   | 'botItem.back'
   | 'botItem.previous'
   | 'botItem.next'
+  | 'window.moveWorkspaceToNewWindow'
+  | 'window.moveTabToNewWindow'
+  | 'window.moveBackToMainWindow'
   | PluginKeybindingActionId
 
 export type KeybindingOverrides = Partial<Record<KeybindingActionId, string[]>>

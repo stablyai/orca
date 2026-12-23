@@ -120,10 +120,19 @@ describe('forwardGuestShortcutInput tab close', () => {
   )
 })
 
-describe('forwardGuestShortcutInput worktree navigation', () => {
+describe('forwardGuestShortcutInput worktree navigation and window move shortcuts', () => {
   function forward(
-    input: { key: string; code: string; shift: boolean; isAutoRepeat?: boolean },
-    keybindings: KeybindingOverrides
+    input: {
+      key: string
+      code: string
+      shift: boolean
+      meta?: boolean
+      control?: boolean
+      alt?: boolean
+      isAutoRepeat?: boolean
+      isComposing?: boolean
+    },
+    keybindings?: KeybindingOverrides
   ): { handled: boolean; sent: string[] } {
     const sent: string[] = []
     const renderer = { send: (channel: string) => sent.push(channel) }
@@ -152,6 +161,59 @@ describe('forwardGuestShortcutInput worktree navigation', () => {
     expect(
       forward({ key: 'K', code: 'KeyK', shift: true, isAutoRepeat: true }, keybindings)
     ).toEqual({ handled: true, sent: [] })
+  })
+
+  it('forwards bound window move chords, suppresses auto-repeat, and stays unbound by default', () => {
+    expect(forward({ key: 'U', code: 'KeyU', shift: true })).toEqual({ handled: false, sent: [] })
+    expect(forward({ key: 'L', code: 'KeyL', shift: true }, {})).toEqual({
+      handled: false,
+      sent: []
+    })
+
+    const keybindings = {
+      'window.moveWorkspaceToNewWindow': ['Mod+Shift+U'],
+      'window.moveBackToMainWindow': ['Mod+Shift+L']
+    }
+    expect(forward({ key: 'U', code: 'KeyU', shift: true }, keybindings)).toEqual({
+      handled: true,
+      sent: ['ui:browserPageTabShortcut']
+    })
+    expect(
+      forward({ key: 'U', code: 'KeyU', shift: true, isAutoRepeat: true }, keybindings)
+    ).toEqual({ handled: true, sent: [] })
+
+    expect(forward({ key: 'L', code: 'KeyL', shift: true }, keybindings)).toEqual({
+      handled: true,
+      sent: ['ui:browserPageTabShortcut']
+    })
+    expect(
+      forward({ key: 'L', code: 'KeyL', shift: true, isAutoRepeat: true }, keybindings)
+    ).toEqual({ handled: true, sent: [] })
+  })
+
+  it('leaves IME composition and text-producing window move chords with the page', () => {
+    expect(
+      forward(
+        { key: 'U', code: 'KeyU', shift: true, isComposing: true },
+        { 'window.moveWorkspaceToNewWindow': ['Mod+Shift+U'] }
+      )
+    ).toEqual({ handled: false, sent: [] })
+
+    if (process.platform === 'darwin') {
+      expect(
+        forward(
+          { key: '∆', code: 'KeyJ', shift: false, meta: false, control: false, alt: true },
+          { 'window.moveWorkspaceToNewWindow': ['Alt+J'] }
+        )
+      ).toEqual({ handled: false, sent: [] })
+    } else {
+      expect(
+        forward(
+          { key: '@', code: 'KeyQ', shift: false, meta: false, control: true, alt: true },
+          { 'window.moveBackToMainWindow': ['Ctrl+Alt+Q'] }
+        )
+      ).toEqual({ handled: false, sent: [] })
+    }
   })
 })
 

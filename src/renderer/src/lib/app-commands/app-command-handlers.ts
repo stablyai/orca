@@ -23,6 +23,7 @@ import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime
 import type { usePluginCommands } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import { isGitRepoKind } from '../../../../shared/repository/repo-kind'
 import { openPluginsFromShortcut } from '@/components/app-rail/open-plugins-shortcut'
+import { createWindowMoveCommandHandlers } from '@/lib/workspace/ownership/window-move-shortcuts'
 import { resolveActiveTabRenameTarget } from './active-tab-rename-target'
 import { createPluginsSettingsShortcutHandler } from './plugin-settings-shortcut-handler'
 import type {
@@ -84,18 +85,7 @@ export function createAppCommandHandlers(
   /** A plugin's `commands.run`: Orca's own action, never a plugin replacement (no loops). */
   builtInOnly = false
 ): Map<KeybindingActionId, () => boolean> {
-  const {
-    activeView,
-    activeWorktreeId,
-    actions,
-    creationLayoutActive,
-    floatingWorkspaceShortcutsActive,
-    floatingTerminalOpen,
-    keybindings,
-    openFloatingWorkspaceMaximized,
-    terminalShortcutPolicy,
-    workspaceChromeActive
-  } = state
+  const { activeView, activeWorktreeId, actions } = state
   const floatingWorkspaceFocused = isFloatingWorkspacePanelFocused()
   const rightSidebarRevealable = rightSidebarVisibility.canRevealRightSidebar(state)
   const claim = (actionId: KeybindingActionId, run: () => void): boolean => {
@@ -103,12 +93,12 @@ export function createAppCommandHandlers(
     if (
       input &&
       keybindingContext === 'terminal' &&
-      (terminalShortcutPolicy ?? 'orca-first') === 'orca-first'
+      (state.terminalShortcutPolicy ?? 'orca-first') === 'orca-first'
     ) {
       showTerminalShortcutCaptureNotification({
         actionId,
         platform: shortcutPlatform,
-        keybindings
+        keybindings: state.keybindings
       })
     }
     // A plugin command may replace the action; it falls back to `run`.
@@ -119,37 +109,34 @@ export function createAppCommandHandlers(
     }
     return true
   }
+  const claimIf = (ok: boolean, id: KeybindingActionId, run: () => void): boolean =>
+    ok ? claim(id, run) : false
   const revealRightSidebarTab = (
     actionId: KeybindingActionId,
     tab: Parameters<AppShortcutActions['setRightSidebarTab']>[0]
   ): boolean =>
-    rightSidebarRevealable
-      ? claim(actionId, () => {
-          actions.setRightSidebarTab(tab)
-          actions.setRightSidebarOpen(true)
-        })
-      : false
+    claimIf(rightSidebarRevealable, actionId, () => {
+      actions.setRightSidebarTab(tab)
+      actions.setRightSidebarOpen(true)
+    })
+  const canNavigateHistory = (): boolean =>
+    !state.creationLayoutActive &&
+    canNavigateWorktreeHistory({ activeView, activeModal: useAppStore.getState().activeModal })
 
   return new Map<KeybindingActionId, () => boolean>([
     [
       'worktree.history.back',
-      () => {
-        const { activeModal } = useAppStore.getState()
-        if (creationLayoutActive || !canNavigateWorktreeHistory({ activeView, activeModal })) {
-          return false
-        }
-        return claim('worktree.history.back', () => useAppStore.getState().goBackWorktree())
-      }
+      () =>
+        claimIf(canNavigateHistory(), 'worktree.history.back', () =>
+          useAppStore.getState().goBackWorktree()
+        )
     ],
     [
       'worktree.history.forward',
-      () => {
-        const { activeModal } = useAppStore.getState()
-        if (creationLayoutActive || !canNavigateWorktreeHistory({ activeView, activeModal })) {
-          return false
-        }
-        return claim('worktree.history.forward', () => useAppStore.getState().goForwardWorktree())
-      }
+      () =>
+        claimIf(canNavigateHistory(), 'worktree.history.forward', () =>
+          useAppStore.getState().goForwardWorktree()
+        )
     ],
     [
       'sidebar.left.toggle',
@@ -204,17 +191,17 @@ export function createAppCommandHandlers(
     ],
     [
       'floatingWorkspace.maximize',
-      () => {
-        if (floatingTerminalOpen || !floatingWorkspaceShortcutsActive) {
-          return false
-        }
-        return claim('floatingWorkspace.maximize', openFloatingWorkspaceMaximized)
-      }
+      () =>
+        claimIf(
+          !state.floatingTerminalOpen && state.floatingWorkspaceShortcutsActive,
+          'floatingWorkspace.maximize',
+          state.openFloatingWorkspaceMaximized
+        )
     ],
     [
       'tab.rename',
       () => {
-        if (!workspaceChromeActive || floatingWorkspaceFocused) {
+        if (!state.workspaceChromeActive || floatingWorkspaceFocused) {
           return false
         }
         // Resolve both terminal and structured-chat rename targets; a terminal-only gate silently ignores chat.
@@ -228,7 +215,7 @@ export function createAppCommandHandlers(
     [
       'workspace.rename',
       () => {
-        if (!workspaceChromeActive || floatingWorkspaceFocused || !activeWorktreeId) {
+        if (!state.workspaceChromeActive || floatingWorkspaceFocused || !activeWorktreeId) {
           return false
         }
         return claim('workspace.rename', () => {
@@ -285,23 +272,25 @@ export function createAppCommandHandlers(
     [
       'sidebar.right.toggle',
       () =>
-        rightSidebarVisibility.canShowRightSidebarForView(activeView)
-          ? claim('sidebar.right.toggle', () => actions.toggleRightSidebar())
-          : false
+        claimIf(
+          rightSidebarVisibility.canShowRightSidebarForView(activeView),
+          'sidebar.right.toggle',
+          () => actions.toggleRightSidebar()
+        )
     ],
     [
       'sidebar.explorer.toggle',
       () =>
-        rightSidebarRevealable
-          ? claim('sidebar.explorer.toggle', () => actions.showRightSidebarFiles())
-          : false
+        claimIf(rightSidebarRevealable, 'sidebar.explorer.toggle', () =>
+          actions.showRightSidebarFiles()
+        )
     ],
     [
       'sidebar.search.toggle',
       () =>
-        rightSidebarRevealable
-          ? claim('sidebar.search.toggle', () => actions.showRightSidebarSearch())
-          : false
+        claimIf(rightSidebarRevealable, 'sidebar.search.toggle', () =>
+          actions.showRightSidebarSearch()
+        )
     ],
     [
       'sidebar.sourceControl.toggle',
@@ -312,6 +301,11 @@ export function createAppCommandHandlers(
           : revealRightSidebarTab('sidebar.sourceControl.toggle', 'source-control')
     ],
     ['sidebar.checks.toggle', () => revealRightSidebarTab('sidebar.checks.toggle', 'checks')],
-    ['sidebar.ports.toggle', () => revealRightSidebarTab('sidebar.ports.toggle', 'ports')]
+    ['sidebar.ports.toggle', () => revealRightSidebarTab('sidebar.ports.toggle', 'ports')],
+    ...createWindowMoveCommandHandlers(claim, {
+      activeView,
+      activeWorktreeId,
+      floatingWorkspaceFocused
+    })
   ])
 }

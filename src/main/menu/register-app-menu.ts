@@ -278,7 +278,8 @@ function buildAndApplyMenu(options: RegisterAppMenuOptions): void {
   const windowMenu = createAppWindowMenu(
     translateMain('menu.window', 'Window'),
     isMac,
-    options.getWindowMenuState?.()
+    options.getWindowMenuState?.(),
+    shortcutHint
   )
 
   const helpMenu: Electron.MenuItemConstructorOptions = {

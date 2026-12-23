@@ -13,7 +13,8 @@ import { claimChordForPlugin } from '../../../../plugins/commands/plugin-chord-c
 import type { ResolveRenderer } from '../../browser-guest-renderer-target'
 import {
   matchesGuestTabShortcut,
-  matchesGuestReboundWorktreeChord
+  matchesGuestReboundWorktreeChord,
+  matchesGuestWindowMoveShortcut
 } from './browser-guest-tab-shortcut'
 import {
   shortcutProducesText,
@@ -155,7 +156,8 @@ export function forwardGuestShortcutInput(
         keybindings,
         isMobileEmulatorEnabled?.() ?? true
       ) ||
-      matchesGuestReboundWorktreeChord(input, process.platform, keybindings)
+      matchesGuestReboundWorktreeChord(input, process.platform, keybindings) ||
+      matchesGuestWindowMoveShortcut(input, process.platform, keybindings)
     ) {
       event.preventDefault()
       return true
@@ -280,7 +282,8 @@ export function forwardGuestShortcutInput(
       keybindings,
       isMobileEmulatorEnabled?.() ?? true
     ) ||
-    matchesGuestReboundWorktreeChord(input, process.platform, keybindings)
+    matchesGuestReboundWorktreeChord(input, process.platform, keybindings) ||
+    matchesGuestWindowMoveShortcut(input, process.platform, keybindings)
   ) {
     // Why: replay into the renderer's own shortcut owners so a page answers these chords exactly as the rest of Orca does.
     renderer.send('ui:browserPageTabShortcut', replayableShortcut(input))

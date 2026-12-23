@@ -171,7 +171,12 @@ const STATIC_TITLE_COPY = {
     translate(
       'keybindings.title.terminalSwitchInputSource',
       'Switch input source / language (native)'
-    )
+    ),
+  'window.moveWorkspaceToNewWindow': () =>
+    translate('menu.moveWorkspaceToNewWindow', 'Move Workspace to New Window'),
+  'window.moveTabToNewWindow': () => translate('menu.moveTabToNewWindow', 'Move Tab to New Window'),
+  'window.moveBackToMainWindow': () =>
+    translate('menu.moveBackToMainWindow', 'Move Back to Main Window')
 } satisfies Record<StaticKeybindingActionId, () => string>
 
 const GROUP_COPY = {
