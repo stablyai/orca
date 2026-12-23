@@ -180,6 +180,26 @@ export function createPeerRunQueueTriggers(db: Database.Database): void {
   try {
     db.exec(`
       ${PEER_RUN_DISPATCH_STATE_VIEW_SQL}
+      -- A pre-upgrade snapshot may be the last one sent. Only recover observed times
+      -- for the same state, never a later completion on an earlier pending snapshot.
+      WITH legacy AS MATERIALIZED (
+        SELECT i.rowid AS item, i.payload, p.run_id
+        FROM peer_runs p CROSS JOIN federation_relay_items i
+        WHERE i.dispatch_id = p.conversation_id AND i.direction = 'to_home'
+          AND i.acked_at IS NULL AND i.kind = 'worker_state' AND json_valid(i.payload)
+          AND json_type(i.payload, '$.dispatch.completedAt') IS NULL
+      ), recovered AS (
+        SELECT item, json_insert(payload,
+          '$.dispatch.dispatchedAt', json_extract(s.dispatch_json, '$.dispatchedAt'),
+          '$.dispatch.completedAt', json_extract(s.dispatch_json, '$.completedAt')
+        ) AS body
+        FROM legacy CROSS JOIN peer_run_dispatch_state s
+        WHERE s.peer_run_id = legacy.run_id AND s.dispatch_id = json_extract(payload, '$.dispatch.id')
+          AND json_extract(payload, '$.dispatch.status') = json_extract(s.dispatch_json, '$.status')
+      )
+      UPDATE federation_relay_items SET payload = body, byte_count = length(body)
+      FROM recovered WHERE federation_relay_items.rowid = recovered.item;
+
       DROP TRIGGER IF EXISTS trg_peer_run_mail_insert;
       DROP TRIGGER IF EXISTS trg_peer_run_mail_reroute;
       DROP TRIGGER IF EXISTS trg_peer_run_mail_rewrite;
