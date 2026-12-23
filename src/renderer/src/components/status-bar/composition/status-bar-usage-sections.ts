@@ -26,7 +26,11 @@ export type StatusBarUsageSection = {
 
 const STATUS_BAR_BUCKET_NAMES = new Set(['Flash', 'Pro', '1.5 Pro'])
 
-function getHeadlineSections(p: ProviderRateLimits, t: Translate): StatusBarUsageSection[] {
+function getHeadlineSections(
+  p: ProviderRateLimits,
+  t: Translate,
+  showBothQuotas = false
+): StatusBarUsageSection[] {
   // Why 'all': the status bar keeps Claude Fable in its headline, while Cursor/Copilot/Antigravity still pick their primary pool.
   const headline = getUsageHeadlineSection(p, t, 'all')
   if (!headline) {
@@ -39,6 +43,32 @@ function getHeadlineSections(p: ProviderRateLimits, t: Translate): StatusBarUsag
     !isNamedBucket &&
     !isScopedUsageWindow(p, headline.window) &&
     [p.session, p.weekly, p.monthly].includes(headline.window)
+  // Opt-in (#72032): label both stacked windows by duration ("5h", "wk") instead of only the tightest.
+  if (
+    showBothQuotas &&
+    isTimeWindow &&
+    (headline.window === p.session || headline.window === p.weekly) &&
+    p.session &&
+    p.weekly &&
+    p.session !== p.weekly &&
+    !isScopedUsageWindow(p, p.session) &&
+    !isScopedUsageWindow(p, p.weekly)
+  ) {
+    return [
+      {
+        key: 'session',
+        window: p.session,
+        label: formatWindowLabel(p.session.windowMinutes),
+        labelFirst: true
+      },
+      {
+        key: 'weekly',
+        window: p.weekly,
+        label: formatWindowLabel(p.weekly.windowMinutes),
+        labelFirst: true
+      }
+    ]
+  }
   return [
     {
       key: 'headline',
@@ -184,13 +214,14 @@ export function getStatusBarUsageSections(
   mode: StatusBarUsageMode,
   t: Translate = translate,
   now: number = Date.now(),
-  collapseBlocked = true
+  collapseBlocked = true,
+  showBothQuotas = false
 ): StatusBarUsageSection[] {
   if (!p || p.status === 'idle' || p.status === 'unavailable') {
     return []
   }
   if (mode === 'compact') {
-    return getHeadlineSections(p, t)
+    return getHeadlineSections(p, t, showBothQuotas)
   }
   if (p.buckets?.length) {
     const rendered = getRenderedStatusBarBuckets(p)

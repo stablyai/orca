@@ -188,6 +188,10 @@ export function updatePersistedUI(
     statusBarUsageMode: normalizeStatusBarUsageMode(
       sanitizedUpdates.statusBarUsageMode ?? operations.state.ui?.statusBarUsageMode
     ),
+    statusBarShowBothQuotas:
+      sanitizedUpdates.statusBarShowBothQuotas !== undefined
+        ? sanitizedUpdates.statusBarShowBothQuotas === true
+        : operations.state.ui?.statusBarShowBothQuotas === true,
     // An explicit null returns to following the workspace, so it must not fall back to the saved pick.
     usageMachine: normalizeUsageMachine(
       sanitizedUpdates.usageMachine !== undefined

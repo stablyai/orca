@@ -24,6 +24,7 @@ import { getUsageChipDescription } from './usage/UsageErrorAlert'
 import {
   USAGE_ROW_LEVELS,
   chooseUsageRowLayout,
+  usageLevelShowsBothQuotas,
   type UsageChipFacts,
   type UsageRowLayout
 } from './composition/status-bar-usage-collapse'
@@ -61,6 +62,7 @@ export function StatusBarUsageArea({
     remoteOwner,
     rosterProviders,
     showEmptyUsageCta,
+    statusBarShowBothQuotas,
     statusBarUsageMode,
     usageSurface,
     usageMenuFocusHandoff,
@@ -155,6 +157,10 @@ export function StatusBarUsageArea({
                       display={usagePercentageDisplay}
                       mode={usageMode}
                       barMode={statusBarUsageMode}
+                      showBothQuotas={usageLevelShowsBothQuotas(
+                        usageLayout.level,
+                        statusBarShowBothQuotas
+                      )}
                       hostLabel={remoteOwner?.label}
                     />
                   ))}
@@ -275,6 +281,7 @@ export function StatusBarUsageArea({
                   display={usagePercentageDisplay}
                   mode={levelMode(index)}
                   barMode={statusBarUsageMode}
+                  showBothQuotas={usageLevelShowsBothQuotas(index, statusBarShowBothQuotas)}
                   countdownActive={false}
                   measuring
                 />

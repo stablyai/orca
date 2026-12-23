@@ -132,6 +132,55 @@ it('renders a theme-aware SVG icon for Grok instead of an opaque favicon img', (
   expect(container.querySelector('svg')).not.toBeNull()
 })
 
+const CODEX_DUAL: ProviderRateLimits = {
+  provider: 'codex',
+  status: 'ok',
+  session: { usedPercent: 20, windowMinutes: 300, resetsAt: null, resetDescription: null },
+  weekly: { usedPercent: 65, windowMinutes: 10_080, resetsAt: null, resetDescription: null },
+  monthly: null,
+  updatedAt: 1,
+  error: null
+}
+
+it('shows both labeled quotas in a compact chip only when opted in (#72032)', () => {
+  const off = render(
+    <ProviderSegment p={CODEX_DUAL} mode="compact" barMode="compact" display="used" />
+  )
+  expect(off.container.textContent).toContain('65%')
+  expect(off.container.textContent).not.toContain('5h')
+  off.unmount()
+
+  const on = render(
+    <ProviderSegment
+      p={CODEX_DUAL}
+      mode="compact"
+      barMode="compact"
+      display="used"
+      showBothQuotas
+    />
+  )
+  expect(on.container.textContent).toContain('5h')
+  expect(on.container.textContent).toContain('20%')
+  expect(on.container.textContent).toContain('wk')
+  expect(on.container.textContent).toContain('65%')
+  expect(chipTitle(on.container)).toBe('Codex 5h 20% used · wk 65% used')
+  on.unmount()
+
+  // The narrowed compact form keeps the labels too; only the tightest-only level drops them.
+  const narrowed = render(
+    <ProviderSegment
+      p={CODEX_DUAL}
+      mode="compact"
+      barMode="compact"
+      display="used"
+      showBothQuotas
+      compact
+    />
+  )
+  expect(narrowed.container.textContent).toContain('5h')
+  expect(narrowed.container.textContent).toContain('wk')
+})
+
 it('keeps a regular window countdown out of the compact title', () => {
   const { container } = render(
     <ProviderSegment

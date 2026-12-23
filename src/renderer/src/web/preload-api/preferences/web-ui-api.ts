@@ -14,6 +14,7 @@ import { normalizeFeatureInteractions } from '../../../../../shared/feature-educ
 import type { FeatureInteractionId } from '../../../../../shared/feature-education/interactions/feature-interaction-catalog'
 import { omitPairingLocalUiFields } from '../../../../../shared/remote-runtime/pairing/pairing-local-ui-fields'
 import type { PairedUiState } from '../../../../../shared/remote-runtime/pairing/pairing-local-ui-fields'
+import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
 import {
   clipboardHasImage,
   readClipboardImageThumbnail,
@@ -22,21 +23,23 @@ import {
   writeWebSecretClipboardText,
   writeWebClipboardText
 } from '../clipboard/web-clipboard-api'
-import {
-  mergeContextualTourSeenIds,
-  mergeFeatureInteractionState,
-  mergeHostWebUIState,
-  mergeOsc52ClipboardNoticePending,
-  mergeWebUIState,
-  readLocalWebUIState
-} from './web-ui-state'
+import { mergePersistedHostWebUIState, mergeWebUIState, readLocalWebUIState } from './web-ui-state'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 import { requireActiveEnvironmentOrNull } from '../../runtime/client/web-runtime-session'
 import { UI_STORAGE_KEY, noopUnsubscribe, writeJson } from '../web-storage'
+import {
+  acknowledgePendingShowBothQuotas,
+  applyPendingShowBothQuotas,
+  captureQuotaState,
+  queuePendingShowBothQuotas,
+  readPendingShowBothQuotas,
+  replayPendingShowBothQuotas
+} from './web-pending-show-both-quotas'
 import { writeWebChatReadMarkEdits, type WebChatReadMarks } from './web-chat-read-mark-storage'
 import { withClientReadMarkKeys } from '@/runtime/activity-marks/activity-mark-client-pane-key'
 
 type UIUpdates = Parameters<PreloadApi['ui']['set']>[0]
+type UiResult = { ui: PairedUiState }
 export type WebUiApi = NonNullable<PreloadApi['ui']> & {
   setPersistedUIWithAck: (
     updates: UIUpdates,
@@ -50,21 +53,18 @@ export function createWebUiApi(): WebUiApi {
   const explorerRoots = createWebExplorerRootSync()
   const statusBarCompat = createWebStatusBarCompat()
   const activeHostKey = () => webStatusBarHostKey(requireActiveEnvironmentOrNull())
-  const prepareHostUpdates = (updates: UIUpdates) => {
+  const sendHostUpdatesWithAck = async (updates: UIUpdates): Promise<void> => {
     const environmentId = requireActiveEnvironmentOrNull()?.id
+    const hostKey = activeHostKey()
     const hostUpdates = omitPairingLocalUiFields(updates)
     explorerRoots.prepare(environmentId, hostUpdates)
-    return { environmentId, hostKey: activeHostKey(), hostUpdates }
-  }
-  const sendHostUiSet = (hostKey: string | undefined, hostUpdates: UIUpdates) =>
-    statusBarCompat.send(hostKey, hostUpdates, {
+    const pendingQuotaWriteId = queuePendingShowBothQuotas(updates, environmentId)
+    await statusBarCompat.send(hostKey, hostUpdates, {
       sendRpc: (payload) => callRuntimeResult<{ ui?: PairedUiState }>('ui.set', payload, 15_000),
       isStillActive: () => activeHostKey() === hostKey
     })
-  const sendHostUpdatesWithAck = async (updates: UIUpdates): Promise<void> => {
-    const { environmentId, hostKey, hostUpdates } = prepareHostUpdates(updates)
-    await sendHostUiSet(hostKey, hostUpdates)
     explorerRoots.acknowledge(environmentId, hostUpdates)
+    acknowledgePendingShowBothQuotas(updates, pendingQuotaWriteId, environmentId)
     if (
       updates.explorerDisplayRootByWorktree !== undefined &&
       hostUpdates.explorerDisplayRootByWorktree === undefined
@@ -78,42 +78,45 @@ export function createWebUiApi(): WebUiApi {
     writeJson(UI_STORAGE_KEY, next)
     zoomLevel = next.uiZoomLevel
   }
-  const persistHostState = (hostUI: PairedUiState) => {
-    const incoming = withClientReadMarkKeys(hostUI, requireActiveEnvironmentOrNull()?.id)
+  const persistHostState = (
+    hostUI: PairedUiState,
+    environmentId: string | undefined,
+    reconcile: ReturnType<typeof captureQuotaState>,
+    beforeReplay?: PersistedUIState
+  ) => {
     const local = readLocalWebUIState()
-    const next = {
-      ...mergeHostWebUIState(local, incoming),
-      osc52ClipboardDefaultOnNoticePending: mergeOsc52ClipboardNoticePending(local, incoming),
-      featureInteractions: mergeFeatureInteractionState(
-        local.featureInteractions,
-        incoming.featureInteractions
-      ),
-      contextualToursSeenIds: mergeContextualTourSeenIds(
-        local.contextualToursSeenIds,
-        incoming.contextualToursSeenIds
-      )
+    if (environmentId !== requireActiveEnvironmentOrNull()?.id) {
+      return local
     }
+    const incoming = withClientReadMarkKeys(reconcile(hostUI, local, beforeReplay), environmentId)
+    const next = mergePersistedHostWebUIState(local, incoming)
+    applyPendingShowBothQuotas(next, environmentId)
     writeJson(UI_STORAGE_KEY, next)
     zoomLevel = next.uiZoomLevel
     return next
   }
   return {
     ...createWebJiraFilterStateApi(),
-    /** Hydrates from the active host after replaying pending roots, falling back to local state on failure or host changes. */
     get: async () => {
       try {
         const environmentId = requireActiveEnvironmentOrNull()?.id
+        const reconcile = captureQuotaState(environmentId, readLocalWebUIState())
         const hostKey = activeHostKey()
-        const result = await callRuntimeResult<{ ui: PairedUiState }>('ui.get', undefined, 15_000)
+        const result = await callRuntimeResult<UiResult>('ui.get', undefined, 15_000)
         if (hostKey !== activeHostKey()) {
-          return readLocalWebUIState()
+          throw new Error('Environment changed during UI hydration')
         }
         statusBarCompat.observeHostRead(hostKey, result.ui)
         await explorerRoots.read(environmentId, result.ui)
         if (hostKey !== activeHostKey()) {
-          return readLocalWebUIState()
+          throw new Error('Environment changed during UI hydration')
         }
-        return persistHostState(result.ui)
+        const beforeReplay =
+          readPendingShowBothQuotas(environmentId) === undefined ? undefined : readLocalWebUIState()
+        if (beforeReplay) {
+          await replayPendingShowBothQuotas(result.ui, environmentId)
+        }
+        return persistHostState(result.ui, environmentId, reconcile, beforeReplay)
       } catch {
         return readLocalWebUIState()
       }
@@ -121,11 +124,8 @@ export function createWebUiApi(): WebUiApi {
     /** Persists locally first and attempts the host write without propagating offline failures to fire-and-forget callers. */
     set: async (updates) => {
       persistLocalUpdates(updates)
-      // Older hosts lack stripping; sending browser runtime:web-* keys would overwrite desktop order.
-      const { environmentId, hostKey, hostUpdates } = prepareHostUpdates(updates)
       try {
-        await sendHostUiSet(hostKey, hostUpdates)
-        explorerRoots.acknowledge(environmentId, hostUpdates)
+        await sendHostUpdatesWithAck(updates)
       } catch {
         // Why: unpaired/offline web clients still need local UI persistence.
       }
@@ -150,26 +150,23 @@ export function createWebUiApi(): WebUiApi {
       return { marks: persisted, request: sendHostUpdatesWithAck(updates) }
     },
     recordFeatureInteraction: async (id: FeatureInteractionId) => {
+      const environmentId = requireActiveEnvironmentOrNull()?.id
       const current = readLocalWebUIState()
+      const reconcile = captureQuotaState(environmentId, current)
       const featureInteractions = normalizeFeatureInteractions(current.featureInteractions)
-      const existing = featureInteractions[id]
       const optimistic = mergeWebUIState(current, {
         featureInteractions: {
           ...featureInteractions,
           [id]: {
-            firstInteractedAt: existing?.firstInteractedAt ?? Date.now(),
-            interactionCount: (existing?.interactionCount ?? 0) + 1
+            firstInteractedAt: featureInteractions[id]?.firstInteractedAt ?? Date.now(),
+            interactionCount: (featureInteractions[id]?.interactionCount ?? 0) + 1
           }
         }
       })
       writeJson(UI_STORAGE_KEY, optimistic)
       try {
-        const result = await callRuntimeResult<{ ui: PairedUiState }>(
-          'ui.recordFeatureInteraction',
-          id,
-          15_000
-        )
-        return persistHostState(result.ui)
+        const res = await callRuntimeResult<UiResult>('ui.recordFeatureInteraction', id, 15_000)
+        return persistHostState(res.ui, environmentId, reconcile)
       } catch {
         return optimistic
       }

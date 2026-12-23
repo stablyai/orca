@@ -35,6 +35,20 @@ export function formatUsageChipTitle(
   return `${subject} ${formatUsagePercentageLabel(headline.window.usedPercent, display, t)}`
 }
 
+/** Both stacked quotas for an opted-in compact chip: "Codex 5h 20% used · wk 65% used" (#72032). */
+export function formatDualUsageChipTitle(
+  p: ProviderRateLimits,
+  sections: readonly StatusBarUsageSection[],
+  display: UsagePercentageDisplay,
+  t: Translate
+): string {
+  const parts = sections.map(
+    (section) =>
+      `${section.label} ${formatUsagePercentageLabel(section.window.usedPercent, display, t)}`
+  )
+  return `${getProviderDisplayName(p.provider)} ${parts.join(' · ')}`
+}
+
 /** OpenCode's spend covers every provider it bills, not only Go, so it drops "Go". */
 export function getUsageRowProviderName(p: ProviderRateLimits): string {
   return p.provider === 'opencode-go' && p.apiSpend

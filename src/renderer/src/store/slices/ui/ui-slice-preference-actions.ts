@@ -311,6 +311,12 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
       }
       window.api.ui.set(updates).catch(console.error)
       set(updates)
+    },
+    statusBarShowBothQuotas: false,
+    setStatusBarShowBothQuotas: (enabled) => {
+      const normalized = enabled === true
+      window.api.ui.set({ statusBarShowBothQuotas: normalized }).catch(console.error)
+      set({ statusBarShowBothQuotas: normalized })
     }
   }
 }

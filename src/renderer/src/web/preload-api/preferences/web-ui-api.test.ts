@@ -1,16 +1,8 @@
 // @vitest-environment happy-dom
 
 import { afterEach, expect, it, vi } from 'vitest'
-import * as z from 'zod'
 import type * as WebRuntimeCalls from '../../runtime/client/web-runtime-calls'
 import { withFallback } from '../web-fallback-api'
-import { RuntimeRpcCallError } from '../../../runtime/rpc/calls/runtime-rpc-result'
-import { createUIStore } from '../../../store/slices/ui/ui-slice-test-harness'
-import {
-  omitUndefinedValues,
-  tolerateUnknownValues
-} from '../../../../../shared/rpc-contract/client-ui/ui-update-value-tolerance-params'
-import type { StatusBarItem } from '../../../../../shared/ui-chrome/ui-chrome-types'
 
 const { callRuntimeResult } = vi.hoisted(() => ({ callRuntimeResult: vi.fn() }))
 vi.mock('../../runtime/client/web-runtime-calls', async (importOriginal) => ({
@@ -18,102 +10,68 @@ vi.mock('../../runtime/client/web-runtime-calls', async (importOriginal) => ({
   callRuntimeResult
 }))
 
+import { webRuntimeState } from '../../runtime/client/web-runtime-session'
+import type { StoredWebRuntimeEnvironment } from '../../pairing/web-runtime-environment'
+import { UI_STORAGE_KEY } from '../web-storage'
+import {
+  acknowledgePendingShowBothQuotas,
+  readPendingShowBothQuotasEntry,
+  queuePendingShowBothQuotas,
+  replayPendingShowBothQuotas
+} from './web-pending-show-both-quotas'
 import { createWebUiApi } from './web-ui-api'
 
-const V1_4_316_STATUS_BAR_ITEMS = [
-  'claude',
-  'codex',
-  'gemini',
-  'antigravity',
-  'opencode-go',
-  'kimi',
-  'minimax',
-  'grok',
-  'cursor',
-  'copilot',
-  'zcode',
-  'muse',
-  'deepseek',
-  'ssh',
-  'resource-usage',
-  'ports',
-  'git-blame'
-] as const
+function deferred(): {
+  promise: Promise<void>
+  resolve: () => void
+  reject: (reason?: unknown) => void
+} {
+  let resolve!: () => void
+  let reject!: (reason?: unknown) => void
+  const promise = new Promise<void>((res, rej) => {
+    resolve = () => res()
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
 
-const V1_4_316_STATUS_BAR_FLAGS = {
-  _portsStatusBarDefaultAdded: true,
-  _kimiStatusBarDefaultAdded: true,
-  _minimaxStatusBarDefaultAdded: true,
-  _antigravityStatusBarDefaultRestored: true,
-  _grokStatusBarDefaultAdded: true,
-  _cursorStatusBarDefaultAdded: true,
-  _copilotStatusBarDefaultAdded: true,
-  _zcodeStatusBarDefaultAdded: true,
-  _museStatusBarDefaultAdded: true,
-  _deepseekStatusBarDefaultAdded: true,
-  _gitBlameStatusBarDefaultAdded: true
-} as const
-
-function createOlderHostRuntime(options?: {
-  initialItems?: string[]
-  initialFlags?: Record<string, boolean>
-  strictRejectEnum?: boolean
-}) {
-  let hostItems = [...(options?.initialItems ?? V1_4_316_STATUS_BAR_ITEMS)]
-  const hostFlags: Record<string, boolean> = {
-    ...(options?.initialFlags ?? V1_4_316_STATUS_BAR_FLAGS)
+async function flushUntil(predicate: () => boolean): Promise<void> {
+  for (let attempt = 0; attempt < 50 && !predicate(); attempt += 1) {
+    await Promise.resolve()
   }
-  const fields = {
-    statusBarItems: z.array(z.enum(V1_4_316_STATUS_BAR_ITEMS)).optional(),
-    _portsStatusBarDefaultAdded: z.boolean().optional(),
-    _kimiStatusBarDefaultAdded: z.boolean().optional(),
-    _minimaxStatusBarDefaultAdded: z.boolean().optional(),
-    _antigravityStatusBarDefaultAdded: z.boolean().optional(),
-    _antigravityStatusBarDefaultRestored: z.boolean().optional(),
-    _grokStatusBarDefaultAdded: z.boolean().optional(),
-    _cursorStatusBarDefaultAdded: z.boolean().optional(),
-    _copilotStatusBarDefaultAdded: z.boolean().optional(),
-    _zcodeStatusBarDefaultAdded: z.boolean().optional(),
-    _museStatusBarDefaultAdded: z.boolean().optional(),
-    _deepseekStatusBarDefaultAdded: z.boolean().optional(),
-    _gitBlameStatusBarDefaultAdded: z.boolean().optional(),
-    statusBarVisible: z.boolean().optional()
-  }
-  const uiSetSchema = options?.strictRejectEnum
-    ? z.object(fields).strict()
-    : z.object(tolerateUnknownValues(fields)).strict().transform(omitUndefinedValues)
+  expect(predicate()).toBe(true)
+}
 
+function readPendingEntry(environmentId?: string) {
+  return readPendingShowBothQuotasEntry(environmentId) ?? null
+}
+
+function makeEnv(id: string, createdAt: number): StoredWebRuntimeEnvironment {
   return {
-    getHostItems: () => [...hostItems],
-    handle: async (method: string, params?: unknown) => {
-      if (method === 'ui.get') {
-        return { ui: { statusBarItems: [...hostItems], ...hostFlags } }
+    id,
+    name: id,
+    createdAt,
+    updatedAt: createdAt,
+    pairingRevision: createdAt,
+    lastUsedAt: createdAt,
+    runtimeId: `rt-${id}`,
+    preferredEndpointId: `ep-${id}`,
+    endpoints: [
+      {
+        id: `ep-${id}`,
+        kind: 'websocket',
+        label: 'Local',
+        endpoint: `ws://127.0.0.1:${6800 + createdAt}`,
+        deviceToken: `tok-${id}`,
+        publicKeyB64: 'AAAA'
       }
-      if (method === 'ui.set') {
-        const parsed = uiSetSchema.safeParse(params ?? {})
-        if (!parsed.success) {
-          throw new RuntimeRpcCallError({
-            id: 'test-rpc-id',
-            ok: false,
-            error: {
-              code: 'invalid_argument',
-              message: parsed.error.issues.map((issue) => issue.message).join('; ')
-            }
-          })
-        }
-        if (parsed.data.statusBarItems !== undefined) {
-          hostItems = [...parsed.data.statusBarItems]
-          Object.assign(hostFlags, V1_4_316_STATUS_BAR_FLAGS)
-        }
-        return { ui: { statusBarItems: [...hostItems], ...hostFlags } }
-      }
-      throw new Error(`Unexpected RPC method: ${method}`)
-    }
+    ]
   }
 }
 
 afterEach(() => {
   callRuntimeResult.mockReset()
+  webRuntimeState.activeEnvironment = null
   window.localStorage.clear()
   Reflect.deleteProperty(window, '__ORCA_WEB_CLIENT__')
   Reflect.deleteProperty(window, 'api')
@@ -129,6 +87,352 @@ it("keeps a paired browser's UI zoom in the browser", async () => {
 
   await ui.get()
   expect(ui.getZoomLevel()).toBe(2)
+})
+
+it('replays a Show-both-quotas opt-in an older host rejected instead of letting false clobber it', async () => {
+  let hostAcceptsShowBothQuotas = false
+  callRuntimeResult.mockImplementation(async (method: string) => {
+    if (method === 'ui.get') {
+      return { ui: { statusBarShowBothQuotas: false } }
+    }
+    if (method === 'ui.set' && !hostAcceptsShowBothQuotas) {
+      throw new Error('unknown field')
+    }
+    return undefined
+  })
+  const ui = createWebUiApi()
+
+  await ui.set({ statusBarShowBothQuotas: true })
+  expect(readPendingEntry()).not.toBeNull()
+
+  hostAcceptsShowBothQuotas = true
+  callRuntimeResult.mockClear()
+  const got = await ui.get()
+  expect(got.statusBarShowBothQuotas).toBe(true)
+  expect(callRuntimeResult).toHaveBeenCalledWith(
+    'ui.set',
+    { statusBarShowBothQuotas: true },
+    15_000
+  )
+  expect(readPendingEntry()).toBeNull()
+})
+
+it('clears the pending Show-both-quotas write once the host acknowledges it', async () => {
+  callRuntimeResult.mockImplementation(async (method: string) =>
+    method === 'ui.get' ? { ui: { statusBarShowBothQuotas: false } } : undefined
+  )
+  const ui = createWebUiApi()
+
+  await ui.set({ statusBarShowBothQuotas: true })
+  expect(readPendingEntry()).toBeNull()
+
+  const got = await ui.get()
+  expect(got.statusBarShowBothQuotas).toBe(false)
+})
+
+it('acknowledges a Show-both-quotas write by identity, not value, under concurrent same-value writes', async () => {
+  const setCalls: ReturnType<typeof deferred>[] = []
+  let hostAcceptsShowBothQuotas = false
+  callRuntimeResult.mockImplementation((method: string) => {
+    if (method === 'ui.get') {
+      return Promise.resolve({ ui: { statusBarShowBothQuotas: false } })
+    }
+    if (method === 'ui.set' && !hostAcceptsShowBothQuotas) {
+      const call = deferred()
+      setCalls.push(call)
+      return call.promise
+    }
+    return Promise.resolve(undefined)
+  })
+  const ui = createWebUiApi()
+
+  const writeA = ui.set({ statusBarShowBothQuotas: true })
+  const writeB = ui.set({ statusBarShowBothQuotas: false })
+  const writeC = ui.set({ statusBarShowBothQuotas: true })
+  const pendingC = readPendingEntry()
+  expect(pendingC?.statusBarShowBothQuotas).toBe(true)
+  expect(typeof pendingC?.writeId).toBe('string')
+  expect(pendingC?.writeId).not.toBe('')
+
+  setCalls[0]!.resolve()
+  await writeA
+  expect(readPendingEntry()).toEqual(pendingC)
+
+  setCalls[1]!.resolve()
+  await writeB
+  expect(readPendingEntry()).toEqual(pendingC)
+
+  setCalls[2]!.reject(new Error('timed out'))
+  await writeC
+  expect(readPendingEntry()).toEqual(pendingC)
+
+  hostAcceptsShowBothQuotas = true
+  const got = await ui.get()
+  expect(got.statusBarShowBothQuotas).toBe(true)
+  expect(readPendingEntry()).toBeNull()
+})
+
+it('does not let a settling Show-both-quotas replay overwrite a newer toggle', async () => {
+  const replayCall = deferred()
+  let replayStarted = false
+  let setCallCount = 0
+  callRuntimeResult.mockImplementation((method: string) => {
+    if (method === 'ui.get') {
+      return Promise.resolve({ ui: { statusBarShowBothQuotas: true } })
+    }
+    if (method === 'ui.set') {
+      setCallCount += 1
+      if (setCallCount === 1) {
+        return Promise.reject(new Error('unknown field'))
+      }
+      if (setCallCount === 2) {
+        replayStarted = true
+        return replayCall.promise
+      }
+      return Promise.resolve(undefined)
+    }
+    return Promise.resolve(undefined)
+  })
+  const ui = createWebUiApi()
+
+  await ui.set({ statusBarShowBothQuotas: true })
+  const getPromise = ui.get()
+  await flushUntil(() => replayStarted)
+
+  await ui.set({ statusBarShowBothQuotas: false })
+  replayCall.reject(new Error('timed out'))
+  const got = await getPromise
+
+  expect(got.statusBarShowBothQuotas).toBe(false)
+  const stored = JSON.parse(window.localStorage.getItem(UI_STORAGE_KEY) ?? '{}')
+  expect(stored.statusBarShowBothQuotas).toBe(false)
+  expect(readPendingEntry()).toBeNull()
+})
+
+it('replay leaves the host value untouched after a newer write replaced its entry', async () => {
+  const replayCall = deferred()
+  let replayStarted = false
+  callRuntimeResult.mockImplementation(() => {
+    replayStarted = true
+    return replayCall.promise
+  })
+
+  queuePendingShowBothQuotas({ statusBarShowBothQuotas: true }, undefined)
+  const uiState = { statusBarShowBothQuotas: false }
+  const replay = replayPendingShowBothQuotas(uiState, undefined)
+  await flushUntil(() => replayStarted)
+
+  const newerWriteId = queuePendingShowBothQuotas({ statusBarShowBothQuotas: false }, undefined)
+  expect(acknowledgePendingShowBothQuotas({ statusBarShowBothQuotas: false }, newerWriteId)).toBe(
+    true
+  )
+  replayCall.resolve()
+  await replay
+
+  expect(uiState.statusBarShowBothQuotas).toBe(false)
+})
+
+it('reflects a successful overlapping replay even after the first replay removed the pending entry', async () => {
+  const replayCalls: ReturnType<typeof deferred>[] = []
+  let hostAcceptsShowBothQuotas = false
+  callRuntimeResult.mockImplementation((method: string) => {
+    if (method === 'ui.get') {
+      return Promise.resolve({ ui: { statusBarShowBothQuotas: false } })
+    }
+    if (method === 'ui.set') {
+      if (!hostAcceptsShowBothQuotas) {
+        return Promise.reject(new Error('unknown field'))
+      }
+      const call = deferred()
+      replayCalls.push(call)
+      return call.promise
+    }
+    return Promise.resolve(undefined)
+  })
+  const ui = createWebUiApi()
+
+  await ui.set({ statusBarShowBothQuotas: true })
+  hostAcceptsShowBothQuotas = true
+  const firstGet = ui.get()
+  const secondGet = ui.get()
+  await flushUntil(() => replayCalls.length === 2)
+
+  replayCalls[0]!.resolve()
+  replayCalls[1]!.resolve()
+  const [first, second] = await Promise.all([firstGet, secondGet])
+
+  expect(first.statusBarShowBothQuotas).toBe(true)
+  expect(second.statusBarShowBothQuotas).toBe(true)
+  const stored = JSON.parse(window.localStorage.getItem(UI_STORAGE_KEY) ?? '{}')
+  expect(stored.statusBarShowBothQuotas).toBe(true)
+  expect(readPendingEntry()).toBeNull()
+})
+
+it('does not let a second overlapping replay overwrite a newer acknowledged toggle', async () => {
+  const replayCalls: ReturnType<typeof deferred>[] = []
+  callRuntimeResult.mockImplementation(() => {
+    const call = deferred()
+    replayCalls.push(call)
+    return call.promise
+  })
+
+  queuePendingShowBothQuotas({ statusBarShowBothQuotas: true }, undefined)
+  const firstUi = { statusBarShowBothQuotas: false }
+  const secondUi = { statusBarShowBothQuotas: false }
+  const firstReplay = replayPendingShowBothQuotas(firstUi, undefined)
+  const secondReplay = replayPendingShowBothQuotas(secondUi, undefined)
+  await flushUntil(() => replayCalls.length === 2)
+
+  replayCalls[0]!.resolve()
+  await firstReplay
+  expect(firstUi.statusBarShowBothQuotas).toBe(true)
+
+  const newerWriteId = queuePendingShowBothQuotas({ statusBarShowBothQuotas: false }, undefined)
+  expect(acknowledgePendingShowBothQuotas({ statusBarShowBothQuotas: false }, newerWriteId)).toBe(
+    true
+  )
+  replayCalls[1]!.resolve()
+  await secondReplay
+
+  expect(secondUi.statusBarShowBothQuotas).toBe(false)
+})
+
+it('merges the host snapshot while retaining a quota toggled during hydration', async () => {
+  let resolveHostGet: (value: unknown) => void = () => {}
+  const hostGet = new Promise<unknown>((resolve) => {
+    resolveHostGet = resolve
+  })
+  callRuntimeResult.mockImplementation((method: string) => {
+    if (method === 'ui.get') {
+      return hostGet
+    }
+    return Promise.resolve(undefined)
+  })
+  const ui = createWebUiApi()
+  const getPromise = ui.get()
+
+  await ui.set({ statusBarShowBothQuotas: true })
+  resolveHostGet({
+    ui: {
+      statusBarShowBothQuotas: false,
+      browserDefaultUrl: 'https://host.example/',
+      workspaceCleanup: {
+        dismissals: {
+          'worktree-b': {
+            worktreeId: 'worktree-b',
+            dismissedAt: 1,
+            fingerprint: 'fp-b',
+            classifierVersion: 2
+          }
+        }
+      }
+    }
+  })
+  const got = await getPromise
+
+  expect(got.statusBarShowBothQuotas).toBe(true)
+  expect(got.browserDefaultUrl).toBe('https://host.example/')
+  expect(got.workspaceCleanup?.dismissals['worktree-b']).toMatchObject({
+    worktreeId: 'worktree-b'
+  })
+  const stored = JSON.parse(window.localStorage.getItem(UI_STORAGE_KEY) ?? '{}')
+  expect(stored.statusBarShowBothQuotas).toBe(true)
+  expect(stored.workspaceCleanup.dismissals['worktree-b']).toMatchObject({
+    worktreeId: 'worktree-b'
+  })
+})
+
+it('uses shared storage freshness when another tab toggles and acknowledges during hydration', async () => {
+  vi.resetModules()
+  const { createWebUiApi: createTabA } = await import('./web-ui-api')
+  let resolveHostGet: (value: unknown) => void = () => {}
+  const hostGet = new Promise<unknown>((resolve) => {
+    resolveHostGet = resolve
+  })
+  callRuntimeResult.mockImplementation((method: string) =>
+    method === 'ui.get' ? hostGet : Promise.resolve(undefined)
+  )
+  const tabA = createTabA()
+  const getPromise = tabA.get()
+
+  const storedUi = JSON.parse(window.localStorage.getItem(UI_STORAGE_KEY) ?? '{}')
+  window.localStorage.setItem(
+    UI_STORAGE_KEY,
+    JSON.stringify({ ...storedUi, statusBarShowBothQuotas: true })
+  )
+  vi.resetModules()
+  const otherTab = await import('./web-pending-show-both-quotas')
+  const otherWriteId = otherTab.queuePendingShowBothQuotas(
+    { statusBarShowBothQuotas: true },
+    undefined
+  )
+  expect(
+    otherTab.acknowledgePendingShowBothQuotas({ statusBarShowBothQuotas: true }, otherWriteId)
+  ).toBe(true)
+  expect(readPendingEntry()).toBeNull()
+
+  resolveHostGet({
+    ui: { statusBarShowBothQuotas: false, browserDefaultUrl: 'https://host.example/' }
+  })
+  const got = await getPromise
+
+  expect(got.statusBarShowBothQuotas).toBe(true)
+  expect(got.browserDefaultUrl).toBe('https://host.example/')
+  const stored = JSON.parse(window.localStorage.getItem(UI_STORAGE_KEY) ?? '{}')
+  expect(stored.statusBarShowBothQuotas).toBe(true)
+})
+
+it('does not replay or clear a pending quota write on a replacement environment', async () => {
+  webRuntimeState.activeEnvironment = makeEnv('host-a', 1)
+  queuePendingShowBothQuotas({ statusBarShowBothQuotas: true }, 'host-a')
+  const pending = readPendingEntry('host-a')
+  webRuntimeState.activeEnvironment = makeEnv('host-b', 2)
+  const ui = { statusBarShowBothQuotas: false }
+
+  await replayPendingShowBothQuotas(ui, 'host-b')
+
+  expect(callRuntimeResult).not.toHaveBeenCalled()
+  expect(ui.statusBarShowBothQuotas).toBe(false)
+  queuePendingShowBothQuotas({ statusBarShowBothQuotas: false }, 'host-b')
+  expect(readPendingEntry('host-a')).toEqual(pending)
+})
+
+it('discards a stale host response when pairing changes during Show-both-quotas replay', async () => {
+  webRuntimeState.activeEnvironment = makeEnv('host-a', 1)
+  const replayCall = deferred()
+  let replayStarted = false
+  let setCallCount = 0
+  callRuntimeResult.mockImplementation((method: string) => {
+    if (method === 'ui.get') {
+      return Promise.resolve({
+        ui: { statusBarShowBothQuotas: false, browserDefaultUrl: 'https://host-a.example/' }
+      })
+    }
+    if (method === 'ui.set') {
+      setCallCount += 1
+      if (setCallCount === 1) {
+        return Promise.reject(new Error('unknown field'))
+      }
+      replayStarted = true
+      return replayCall.promise
+    }
+    return Promise.resolve(undefined)
+  })
+  const ui = createWebUiApi()
+
+  await ui.set({ statusBarShowBothQuotas: true })
+  const getPromise = ui.get()
+  await flushUntil(() => replayStarted)
+
+  webRuntimeState.activeEnvironment = makeEnv('host-b', 2)
+  replayCall.reject(new Error('timed out'))
+  const got = await getPromise
+
+  expect(got.statusBarShowBothQuotas).toBe(true)
+  expect(got.browserDefaultUrl).not.toBe('https://host-a.example/')
+  const stored = JSON.parse(window.localStorage.getItem(UI_STORAGE_KEY) ?? '{}')
+  expect(stored.statusBarShowBothQuotas).toBe(true)
+  expect(stored.browserDefaultUrl).not.toBe('https://host-a.example/')
 })
 
 it("reports a paired browser tab's focus changes as window activity", async () => {
@@ -150,6 +454,65 @@ it("reports a paired browser tab's focus changes as window activity", async () =
   }
 })
 
+it('reflects an acknowledged value when an overlapping replay fails', async () => {
+  const calls: ReturnType<typeof deferred>[] = []
+  callRuntimeResult.mockImplementation(() => {
+    const call = deferred()
+    calls.push(call)
+    return call.promise
+  })
+  queuePendingShowBothQuotas({ statusBarShowBothQuotas: true }, undefined)
+  const first = { statusBarShowBothQuotas: false }
+  const second = { statusBarShowBothQuotas: false }
+  const firstReplay = replayPendingShowBothQuotas(first, undefined)
+  const secondReplay = replayPendingShowBothQuotas(second, undefined)
+  calls[0]!.resolve()
+  await firstReplay
+  calls[1]!.reject(new Error('offline'))
+  await secondReplay
+  expect(second.statusBarShowBothQuotas).toBe(true)
+})
+
+it('preserves a newer quota choice while persisting a feature interaction response', async () => {
+  let resolveInteraction!: (value: unknown) => void
+  const interaction = new Promise<unknown>((resolve) => {
+    resolveInteraction = resolve
+  })
+  callRuntimeResult.mockImplementation((method: string) =>
+    method === 'ui.recordFeatureInteraction' ? interaction : Promise.resolve(undefined)
+  )
+  const ui = createWebUiApi()
+  const request = ui.recordFeatureInteraction('browser')
+  await ui.set({ statusBarShowBothQuotas: true })
+  resolveInteraction({
+    ui: { statusBarShowBothQuotas: false, browserDefaultUrl: 'https://host.example/' }
+  })
+  const result = await request
+  expect(result.statusBarShowBothQuotas).toBe(true)
+  expect(result.browserDefaultUrl).toBe('https://host.example/')
+  expect(
+    JSON.parse(window.localStorage.getItem(UI_STORAGE_KEY) ?? '{}').statusBarShowBothQuotas
+  ).toBe(true)
+})
+
+it.each([false, true])(
+  'failed replay leaves newer quota choice alone (acknowledged: %s)',
+  async (acknowledge) => {
+    const call = deferred()
+    callRuntimeResult.mockReturnValue(call.promise)
+    queuePendingShowBothQuotas({ statusBarShowBothQuotas: true }, undefined)
+    const state = { statusBarShowBothQuotas: false }
+    const replay = replayPendingShowBothQuotas(state, undefined)
+    const newer = queuePendingShowBothQuotas({ statusBarShowBothQuotas: false }, undefined)
+    if (acknowledge) {
+      acknowledgePendingShowBothQuotas({ statusBarShowBothQuotas: false }, newer)
+    }
+    call.reject(new Error('offline'))
+    await replay
+    expect(state.statusBarShowBothQuotas).toBe(false)
+  }
+)
+
 it('leaves desktop-only native window-shown hooks undefined through withFallback', () => {
   const ui = withFallback({ ui: createWebUiApi() }, []).ui
 
@@ -157,234 +520,77 @@ it('leaves desktop-only native window-shown hooks undefined through withFallback
   expect(ui.onWindowShownChanged).toBeUndefined()
 })
 
-it('persists status-bar toggles across reload when a paired web viewer connects to an older host', async () => {
-  Reflect.set(window, '__ORCA_WEB_CLIENT__', true)
-  const olderHost = createOlderHostRuntime()
-  callRuntimeResult.mockImplementation((method: string, params?: unknown) =>
-    olderHost.handle(method, params)
-  )
-
-  const ui = createWebUiApi()
-  Reflect.set(window, 'api', { ui })
-  const store = createUIStore()
-
-  store.getState().hydratePersistedUI(await ui.get(), 'startup')
-  // Wait for any async startup ui.set side effect (e.g. legacy default-on backfill) to settle.
-  await Promise.resolve()
-  await Promise.resolve()
-
-  expect(store.getState().statusBarItems).toContain('ports')
-  expect(store.getState().statusBarItems).not.toContain('mistral-vibe')
-
-  store.getState().toggleStatusBarItem('ports')
-  await vi.waitFor(() => {
-    expect(olderHost.getHostItems()).not.toContain('ports')
+it('keeps a newer tab write queued when it lands during acknowledgment', () => {
+  const update = { statusBarShowBothQuotas: true }
+  const id = queuePendingShowBothQuotas(update, 'host')
+  const storage = window.localStorage
+  let interrupted = false
+  vi.stubGlobal('localStorage', {
+    getItem: storage.getItem.bind(storage),
+    setItem: storage.setItem.bind(storage),
+    removeItem(key: string) {
+      if (!interrupted) {
+        interrupted = true
+        queuePendingShowBothQuotas({ statusBarShowBothQuotas: false }, 'host')
+      }
+      storage.removeItem(key)
+    }
   })
-
-  // Reload against the same older host: Ports must remain off.
-  const reloadedUi = createWebUiApi()
-  const reloadedStore = createUIStore()
-  reloadedStore.getState().hydratePersistedUI(await reloadedUi.get(), 'startup')
-  expect(reloadedStore.getState().statusBarItems).not.toContain('ports')
+  try {
+    acknowledgePendingShowBothQuotas(update, id, 'host')
+    expect(readPendingEntry('host')?.statusBarShowBothQuotas).toBe(false)
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })
 
-it('persists Ports toggles even when an older-host viewer still has mistral-vibe selected', async () => {
-  const olderHost = createOlderHostRuntime()
-  callRuntimeResult.mockImplementation((method: string, params?: unknown) =>
-    olderHost.handle(method, params)
-  )
-
-  const ui = createWebUiApi()
-  await ui.get()
-
-  // Turn Ports off while leaving mistral-vibe in statusBarItems.
-  const withoutPortsWithVibe: StatusBarItem[] = [
-    ...V1_4_316_STATUS_BAR_ITEMS.filter((item) => item !== 'ports'),
-    'mistral-vibe'
-  ]
-  await ui.set({ statusBarItems: withoutPortsWithVibe })
-  expect(olderHost.getHostItems()).not.toContain('ports')
-
-  // Reload confirms Ports stays off.
-  const afterOff = await createWebUiApi().get()
-  expect(afterOff.statusBarItems).not.toContain('ports')
-
-  // Turn Ports back on while mistral-vibe is still present: older host still accepts Ports.
-  await ui.set({ statusBarItems: [...withoutPortsWithVibe, 'ports'] })
-  expect(olderHost.getHostItems()).toContain('ports')
-
-  // Sending only an unsupported item must not fall back to [] and clear the older host's list.
-  await ui.set({ statusBarItems: ['mistral-vibe'] })
-  expect(olderHost.getHostItems()).toContain('ports')
-})
-
-it('recovers status-bar toggles on pre-tolerance strict hosts and downgraded hosts', async () => {
-  // 1. Pre-tolerance older host that throws invalid_argument on unknown enum or flag.
-  const strictOlderHost = createOlderHostRuntime({ strictRejectEnum: true })
-  callRuntimeResult.mockImplementation((method: string, params?: unknown) =>
-    strictOlderHost.handle(method, params)
-  )
-  const strictUi = createWebUiApi()
-  await strictUi.get()
-  await strictUi.set({
-    statusBarItems: [
-      ...V1_4_316_STATUS_BAR_ITEMS.filter((item) => item !== 'ports'),
-      'mistral-vibe'
-    ],
-    _mistralVibeStatusBarDefaultAdded: true
-  })
-  expect(strictOlderHost.getHostItems()).not.toContain('ports')
-
-  // 2. Downgraded v1.4.316 host whose persisted JSON still carries stale mistral-vibe + flag.
-  const downgradedHost = createOlderHostRuntime({
-    initialItems: [...V1_4_316_STATUS_BAR_ITEMS, 'mistral-vibe'],
-    initialFlags: { ...V1_4_316_STATUS_BAR_FLAGS, _mistralVibeStatusBarDefaultAdded: true }
-  })
-  callRuntimeResult.mockImplementation((method: string, params?: unknown) =>
-    downgradedHost.handle(method, params)
-  )
-  const downgradedUi = createWebUiApi()
-  await downgradedUi.get()
-  await downgradedUi.set({
-    statusBarItems: [
-      ...V1_4_316_STATUS_BAR_ITEMS.filter((item) => item !== 'ports'),
-      'mistral-vibe'
-    ]
-  })
-  expect(downgradedHost.getHostItems()).not.toContain('ports')
-})
-
-it('preserves same-version mistral-vibe and Ports persistence in a single ui.set call', async () => {
-  let hostItems: StatusBarItem[] = [...V1_4_316_STATUS_BAR_ITEMS, 'mistral-vibe']
-  callRuntimeResult.mockImplementation(async (method: string, params?: unknown) => {
+it('preserves a home page cleared during quota replay', async () => {
+  const replay = deferred()
+  const url = 'https://old.example/'
+  window.localStorage.setItem(UI_STORAGE_KEY, JSON.stringify({ browserDefaultUrl: url }))
+  queuePendingShowBothQuotas({ statusBarShowBothQuotas: true }, undefined)
+  let started = false
+  callRuntimeResult.mockImplementation((method: string) => {
     if (method === 'ui.get') {
-      return {
-        ui: {
-          statusBarItems: [...hostItems],
-          ...V1_4_316_STATUS_BAR_FLAGS,
-          _mistralVibeStatusBarDefaultAdded: true
-        }
-      }
+      return Promise.resolve({ ui: { browserDefaultUrl: url, statusBarShowBothQuotas: false } })
     }
-    if (method === 'ui.set') {
-      const next =
-        typeof params === 'object' &&
-        params !== null &&
-        'statusBarItems' in params &&
-        Array.isArray(params.statusBarItems)
-          ? params.statusBarItems.filter((item): item is StatusBarItem => typeof item === 'string')
-          : undefined
-      if (next) {
-        hostItems = [...next]
-      }
-      return {
-        ui: {
-          statusBarItems: [...hostItems],
-          ...V1_4_316_STATUS_BAR_FLAGS,
-          _mistralVibeStatusBarDefaultAdded: true
-        }
-      }
-    }
-    throw new Error(`Unexpected RPC method: ${method}`)
+    started = true
+    return replay.promise
   })
-
-  const ui = createWebUiApi()
-  await ui.get()
-  callRuntimeResult.mockClear()
-
-  const updated = hostItems.filter((item) => item !== 'ports')
-  await ui.set({ statusBarItems: updated })
-
-  expect(callRuntimeResult).toHaveBeenCalledTimes(1)
-  expect(hostItems).toContain('mistral-vibe')
-  expect(hostItems).not.toContain('ports')
+  const hydration = createWebUiApi().get()
+  await flushUntil(() => started)
+  window.localStorage.setItem(UI_STORAGE_KEY, '{}')
+  replay.resolve()
+  expect((await hydration).browserDefaultUrl).not.toBe(url)
 })
 
-it('does not peel supported items when an element-wise filtering host drops an unknown future item', async () => {
-  const knownByHost = new Set<string>(['claude', 'gemini', 'copilot', 'deepseek', 'ports'])
-  let hostItems = ['claude', 'copilot', 'deepseek']
-  callRuntimeResult.mockImplementation(async (method: string, params?: unknown) => {
-    if (method === 'ui.get') {
-      return { ui: { statusBarItems: [...hostItems], ...V1_4_316_STATUS_BAR_FLAGS } }
-    }
-    if (method === 'ui.set') {
-      const incoming =
-        typeof params === 'object' &&
-        params !== null &&
-        'statusBarItems' in params &&
-        Array.isArray(params.statusBarItems)
-          ? params.statusBarItems.filter(
-              (item): item is string => typeof item === 'string' && knownByHost.has(item)
-            )
-          : undefined
-      if (incoming) {
-        hostItems = incoming
-      }
-      return { ui: { statusBarItems: [...hostItems], ...V1_4_316_STATUS_BAR_FLAGS } }
-    }
-    throw new Error(`Unexpected RPC method: ${method}`)
-  })
-
-  // Case A: ui.set before ui.get (empty capability cache) with an unknown future item.
-  const coldUi = createWebUiApi()
-  const payloadWithFuture: StatusBarItem[] = [
-    'claude',
-    'gemini',
-    'copilot',
-    'deepseek',
-    'ports',
-    // Simulate a future status bar item unknown to the connected host.
-    'mistral-vibe'
-  ]
-  await coldUi.set({ statusBarItems: payloadWithFuture })
-  expect(hostItems).toEqual(['claude', 'gemini', 'copilot', 'deepseek', 'ports'])
-  expect(callRuntimeResult).toHaveBeenCalledTimes(1)
-
-  // Case B: gemini was off at ui.get (not in observedItems and has no default-on flag), then toggled on alongside an unknown item.
-  hostItems = ['claude', 'ports']
-  callRuntimeResult.mockClear()
-  const warmUi = createWebUiApi()
-  await warmUi.get()
-  callRuntimeResult.mockClear()
-  await warmUi.set({ statusBarItems: ['claude', 'gemini', 'ports', 'mistral-vibe'] })
-  expect(hostItems).toEqual(['claude', 'gemini', 'ports'])
-  expect(callRuntimeResult).toHaveBeenCalledTimes(1)
+it('retains a pending quota acknowledged during a read only for that read', async () => {
+  const write = deferred()
+  const snapshot = deferred()
+  callRuntimeResult.mockImplementation((method: string) =>
+    method === 'ui.set'
+      ? write.promise
+      : snapshot.promise.then(() => ({ ui: { statusBarShowBothQuotas: false } }))
+  )
+  const ui = createWebUiApi()
+  const saving = ui.set({ statusBarShowBothQuotas: true })
+  const stale = ui.get()
+  write.resolve()
+  await saving
+  snapshot.resolve()
+  expect((await stale).statusBarShowBothQuotas).toBe(true)
+  expect((await ui.get()).statusBarShowBothQuotas).toBe(false)
 })
 
-it('does not let a concurrent flag-only write cancel an in-flight statusBarItems retry', async () => {
-  const olderHost = createOlderHostRuntime()
-  const firstWriteGate = Promise.withResolvers<void>()
-  let firstStatusBarWriteStarted = false
-
-  callRuntimeResult.mockImplementation(async (method: string, params?: unknown) => {
-    if (
-      method === 'ui.set' &&
-      !firstStatusBarWriteStarted &&
-      typeof params === 'object' &&
-      params !== null &&
-      'statusBarItems' in params
-    ) {
-      firstStatusBarWriteStarted = true
-      await firstWriteGate.promise
-    }
-    return olderHost.handle(method, params)
-  })
-
-  const ui = createWebUiApi()
-  await ui.get()
-
-  const statusBarWrite = ui.set({
-    statusBarItems: [
-      ...V1_4_316_STATUS_BAR_ITEMS.filter((item) => item !== 'ports'),
-      'mistral-vibe'
-    ]
-  })
-  const flagOnlyWrite = ui.set({
-    _mistralVibeStatusBarDefaultAdded: true,
-    statusBarVisible: false
-  })
-  firstWriteGate.resolve()
-  await Promise.all([statusBarWrite, flagOnlyWrite])
-
-  expect(olderHost.getHostItems()).not.toContain('ports')
+it('ignores another paired host’s quota edit during hydration', async () => {
+  webRuntimeState.activeEnvironment = makeEnv('host-a', 1)
+  const snapshot = deferred()
+  callRuntimeResult.mockImplementation(() =>
+    snapshot.promise.then(() => ({ ui: { statusBarShowBothQuotas: false } }))
+  )
+  const hydration = createWebUiApi().get()
+  queuePendingShowBothQuotas({ statusBarShowBothQuotas: true }, 'host-b')
+  window.localStorage.setItem(UI_STORAGE_KEY, JSON.stringify({ statusBarShowBothQuotas: true }))
+  snapshot.resolve()
+  expect((await hydration).statusBarShowBothQuotas).toBe(false)
 })

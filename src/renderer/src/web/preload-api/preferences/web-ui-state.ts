@@ -57,6 +57,8 @@ export function mergeWebUIState(
     statusBarUsageMode: normalizeStatusBarUsageMode(
       safeUpdates.statusBarUsageMode ?? base.statusBarUsageMode
     ),
+    statusBarShowBothQuotas:
+      (safeUpdates.statusBarShowBothQuotas ?? base.statusBarShowBothQuotas) === true,
     statusBarUsageFormat: normalizeStatusBarUsageFormat(
       safeUpdates.statusBarUsageFormat ?? base.statusBarUsageFormat
     )
@@ -108,6 +110,25 @@ export function mergeHostWebUIState(
     statusBarCompactChangeNoticeDismissed: incoming.statusBarCompactChangeNoticeDismissed !== false,
     onboardingSettled: incoming.onboardingSettled !== false,
     localBaseRefSuggestionFirstSkipped: incoming.localBaseRefSuggestionFirstSkipped !== false
+  }
+}
+
+/** Merges a host snapshot into local state, including the notice, interaction, and tour merges hydration needs. */
+export function mergePersistedHostWebUIState(
+  local: PersistedUIState,
+  incoming: PairedUiState
+): PersistedUIState {
+  return {
+    ...mergeHostWebUIState(local, incoming),
+    osc52ClipboardDefaultOnNoticePending: mergeOsc52ClipboardNoticePending(local, incoming),
+    featureInteractions: mergeFeatureInteractionState(
+      local.featureInteractions,
+      incoming.featureInteractions
+    ),
+    contextualToursSeenIds: mergeContextualTourSeenIds(
+      local.contextualToursSeenIds,
+      incoming.contextualToursSeenIds
+    )
   }
 }
 

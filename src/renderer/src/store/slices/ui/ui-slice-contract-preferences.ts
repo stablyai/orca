@@ -168,6 +168,8 @@ export type UISlicePreferences = {
   setUsagePercentageDisplay: (display: UsagePercentageDisplay) => void
   statusBarUsageMode: StatusBarUsageMode
   setStatusBarUsageMode: (mode: StatusBarUsageMode) => void
+  statusBarShowBothQuotas: boolean
+  setStatusBarShowBothQuotas: (enabled: boolean) => void
   usageMachine: UsageMachine
   setUsageMachine: (machine: UsageMachine) => void
   statusBarUsageFormat: StatusBarUsageFormat

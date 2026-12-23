@@ -7,6 +7,11 @@ export const USAGE_ROW_LEVELS = [
 
 export type UsageRowLevel = 0 | 1 | 2
 
+/** Both-quota labels widen a chip, so the tightest-only form keeps its single reading (#72032). */
+export function usageLevelShowsBothQuotas(level: number, enabled: boolean): boolean {
+  return enabled && !USAGE_ROW_LEVELS[level]?.tightestOnly
+}
+
 /** Natural widths read off the hidden measuring row, which no layout choice changes. */
 export type UsageRowWidths = {
   /** Room for the chips: the usage area minus the trigger's padding and the refresh button. */
