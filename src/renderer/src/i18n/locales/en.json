@@ -1860,6 +1860,7 @@
         "verifying": "Verifying…",
         "removing": "Removing…",
         "failed": "It didn’t finish.",
+        "installUnknown": "Orca couldn’t confirm the installation finished.",
         "removalUnknown": "Orca couldn’t confirm the removal finished.",
         "health": "Health",
         "remove": "Remove",

@@ -22,6 +22,7 @@ import { ManagedRuntimeInstallation } from '../../node-runtime/managed-runtime-i
 import type { ManagedRuntime } from '../../node-runtime/managed-runtime-release'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { stopStructuredAgentChats } from '../../runtime/agent-session/lifecycle/structured-agent-chat-stop'
+import { customAcpLaunchGate } from '../custom/custom-acp-launch-spec'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import {
   acpRegistryAgent,
@@ -45,6 +46,8 @@ type Install = {
   saved: string | null
   /** Why the settings refused that operation's outcome. */
   settingsError?: string
+  /** Writes a succeeded operation's outcome into settings once; any status read may land it. */
+  settle: (state: ManagedRuntimeInstallState) => void
 }
 
 const installs = new Map<string, Install>()
@@ -148,33 +151,40 @@ function installFor(registryId: string, store: SettingsStore): Install {
     findExternal: async () => false,
     // Update is the person's choice here: the catalog offers it.
     updatesEnabled: () => false,
-    fence: (work) => stopStructuredAgentChats(agent, label).then(work)
+    // Shares the agent's launch gate, so no chat starts between the stop and the removal.
+    fence: (work) =>
+      customAcpLaunchGate(agent, label).run(() => stopStructuredAgentChats(agent, label), work)
   })
-  const install: Install = { installation, runtime, release: () => release, saved: null }
+  const install: Install = {
+    installation,
+    runtime,
+    release: () => release,
+    saved: null,
+    settle: ({ operation }) => {
+      if (operation?.phase !== 'succeeded' || install.saved === operation.id) {
+        return
+      }
+      try {
+        if (operation.kind === 'install') {
+          saveInstalled(store, registryId, install)
+        } else {
+          saveAgents(
+            store,
+            savedAgents(store).filter((row) => row.id !== agent)
+          )
+        }
+        install.settingsError = undefined
+      } catch (error) {
+        console.warn(`[acp-registry] ${registryId} settings not updated:`, error)
+        install.settingsError = error instanceof Error ? error.message : String(error)
+      }
+      install.saved = operation.id
+    }
+  }
   installation.subscribe(() => {
     void installation
       .status(false)
-      .then(({ operation }) => {
-        if (operation?.phase !== 'succeeded' || install.saved === operation.id) {
-          return
-        }
-        try {
-          if (operation.kind === 'install') {
-            saveInstalled(store, registryId, install)
-          } else {
-            saveAgents(
-              store,
-              savedAgents(store).filter((row) => row.id !== agent)
-            )
-          }
-          install.settingsError = undefined
-        } catch (error) {
-          console.warn(`[acp-registry] ${registryId} settings not updated:`, error)
-          install.settingsError = error instanceof Error ? error.message : String(error)
-        }
-        // Only after the write, so a catalog read before it still shows the operation running.
-        install.saved = operation.id
-      })
+      .then(install.settle)
       .catch((error: unknown) => {
         console.warn(`[acp-registry] ${registryId} status not read:`, error)
       })
@@ -213,10 +223,8 @@ async function installState(registryId: string): Promise<ManagedRuntimeInstallSt
   if (!install || !state || operation?.phase !== 'succeeded') {
     return state
   }
-  // Its settings row lands just after the operation ends; until then it reads as still running.
-  if (install.saved !== operation.id) {
-    return { ...state, operation: { ...operation, phase: 'verifying' as const } }
-  }
+  // Reading it lands its settings row, so a read never reports success the settings lack.
+  install.settle(state)
   return install.settingsError
     ? {
         ...state,
