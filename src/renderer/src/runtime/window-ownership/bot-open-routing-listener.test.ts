@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import { drawTabsFromMain } from '@/store/slices/tabs/tabs-drawn-from-main.test-fixture'
 import { fixtureCos } from '@/component-fixtures/fixture-bot-panel'
 import { selectFocusedTab } from '@/lib/focused-chat-workers'
-import { stampBotHost } from '@/lib/bot-catalog-snapshot'
+import { publishBots, stampBotHost } from '@/lib/bot-catalog-snapshot'
 import { readHostBots, refreshBotHost } from '@/lib/bot-catalog'
 import { useAppStore } from '@/store'
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
@@ -454,6 +454,129 @@ it('discards a delayed routed chats request when the user navigates elsewhere wh
   expect(state.rightSidebarOpen).toBe(false)
   expect(state.rightSidebarTab).toBe('explorer')
   expect(toast.error).not.toHaveBeenCalled()
+})
+
+it('preserves a same-workspace chat intent started during readiness wait and discards the routed chats request', async () => {
+  useAppStore.setState({
+    workspaceSessionReady: false,
+    terminalStartupRestorationReady: false,
+    folderWorkspaces: [folder],
+    activeWorktreeId: home,
+    rightSidebarOpen: false,
+    rightSidebarTab: 'explorer'
+  })
+
+  const opening = applyBotOpenRequest({
+    botId: fixtureCos.id,
+    hostId: 'local',
+    homeWorkspaceKey: home,
+    target: { kind: 'chats' }
+  })
+  const userChatIntent = watchChatOpenIntent(`local\0${home}\0chat-a`)
+  useAppStore.setState({ ...ready })
+  await opening
+
+  expect(userChatIntent.moved()).toBe(false)
+  expect(useAppStore.getState().rightSidebarOpen).toBe(false)
+  expect(toast.error).not.toHaveBeenCalled()
+  userChatIntent.stop()
+})
+
+it('aborts an in-flight routed itemNumber lookup when a newer routed chats open commits', async () => {
+  const itemLookup = Promise.withResolvers<unknown>()
+  const rpc = await import('@/runtime/rpc/calls/runtime-rpc-call')
+  const callSpy = vi.spyOn(rpc, 'callRuntimeRpc').mockImplementation((_target, method) => {
+    if (method === 'bots.items.owner.show') {
+      return itemLookup.promise
+    }
+    return Promise.resolve({})
+  })
+  useAppStore.setState({
+    ...ready,
+    folderWorkspaces: [folder],
+    activeWorktreeId: home,
+    activeView: 'terminal',
+    rightSidebarOpen: false,
+    rightSidebarTab: 'explorer'
+  })
+  useAppStore.getState().createUnifiedTab(home, 'agent-session', {
+    entityId: 'home-chat',
+    label: 'Home',
+    activate: true
+  })
+
+  const olderItem = applyBotOpenRequest({
+    botId: fixtureCos.id,
+    hostId: 'local',
+    homeWorkspaceKey: home,
+    target: { kind: 'itemNumber', number: 7 }
+  })
+  await vi.waitFor(() =>
+    expect(callSpy).toHaveBeenCalledWith(expect.anything(), 'bots.items.owner.show', {
+      item: '7',
+      newest: true
+    })
+  )
+
+  await applyBotOpenRequest({
+    botId: fixtureCos.id,
+    hostId: 'local',
+    homeWorkspaceKey: home,
+    target: { kind: 'chats' }
+  })
+  expect(useAppStore.getState().rightSidebarTab).toBe('bot-chats')
+
+  itemLookup.resolve({ item: { uid: 'item-7', owner: { botId: fixtureCos.id } } })
+  await olderItem
+
+  expect(useAppStore.getState().rightSidebarTab).toBe('bot-chats')
+  expect(toast.error).not.toHaveBeenCalled()
+})
+
+it('does not cancel an overlapping settings request when a routed chats request fails to resolve its bot', async () => {
+  const settingsRefresh = Promise.withResolvers<void>()
+  const otherBot = { ...fixtureCos, id: 'bot-settings-target' }
+  vi.mocked(readHostBots)
+    .mockReturnValueOnce([]) // settings initial miss
+    .mockReturnValueOnce([]) // chats initial miss
+    .mockReturnValueOnce([]) // chats after refresh -> missing
+    .mockReturnValue([otherBot]) // settings after refresh -> found
+  vi.mocked(refreshBotHost)
+    .mockReturnValueOnce(settingsRefresh.promise)
+    .mockResolvedValueOnce(undefined)
+
+  useAppStore.setState({
+    ...ready,
+    folderWorkspaces: [folder],
+    activeView: 'terminal',
+    rightSidebarOpen: false,
+    rightSidebarTab: 'explorer'
+  })
+
+  publishBots([otherBot], undefined, 'local')
+  try {
+    const settingsOpen = applyBotOpenRequest({
+      botId: otherBot.id,
+      hostId: 'local',
+      homeWorkspaceKey: home,
+      target: { kind: 'settings' }
+    })
+    await applyBotOpenRequest({
+      botId: 'bot-missing',
+      hostId: 'local',
+      homeWorkspaceKey: 'folder:missing',
+      target: { kind: 'chats' }
+    })
+    expect(toast.error).toHaveBeenCalledWith("Couldn't open this bot's chats.")
+
+    settingsRefresh.resolve()
+    await settingsOpen
+
+    expect(useAppStore.getState().rightSidebarOpen).toBe(true)
+    expect(useAppStore.getState().rightSidebarTab).toBe('bot-activity')
+  } finally {
+    publishBots([], undefined, 'local')
+  }
 })
 
 it.each(['bot', 'folder'] as const)(

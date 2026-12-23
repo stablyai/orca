@@ -284,13 +284,16 @@ export function openBotChatsPanelFromSidebar(bot: Bot, onOpened: () => void): vo
   endSharedBotPendingOpen()
   const home = folderWorkspaceKey(bot.folderWorkspaceId)
   const click = rowOpenClick + 1
-  const requestedWorktreeId = useAppStore.getState().activeWorktreeId
+  const { activeWorktreeId: requestedWorktreeId, activeView: requestedView } =
+    useAppStore.getState()
   if (
     routeBotOpen(bot, { kind: 'chats' }, (ok) => {
+      const current = useAppStore.getState()
       if (
         ok ||
         rowOpenClick !== click ||
-        useAppStore.getState().activeWorktreeId !== requestedWorktreeId
+        current.activeWorktreeId !== requestedWorktreeId ||
+        current.activeView !== requestedView
       ) {
         return
       }

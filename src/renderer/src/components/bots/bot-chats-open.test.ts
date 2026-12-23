@@ -167,6 +167,43 @@ describe('All chats cross-window delivery and open guards', () => {
     }
   })
 
+  it('skips local Chats fallback when the user switched views while routed delivery was pending', async () => {
+    const select = vi.fn().mockResolvedValue(true)
+    const delivery = Promise.withResolvers<{ ok: boolean }>()
+    const openBot = vi.fn(() => delivery.promise)
+    const previousApi = window.api
+    Object.defineProperty(window, 'api', {
+      configurable: true,
+      value: { ...previousApi, ownership: { select, openBot } }
+    })
+    try {
+      useAppStore.setState({
+        activeWorktreeId: OTHER_HOME_KEY,
+        activeView: 'terminal',
+        rightSidebarOpen: false,
+        rightSidebarTab: 'explorer'
+      })
+      setWindowOwnershipSnapshot(POPPED_OUT_SNAPSHOT, { hydrated: true })
+
+      const onOpened = vi.fn()
+      openBotChatsPanelFromSidebar(BOT, onOpened)
+
+      // User switches only activeView (e.g. opens Settings) before ownership returns and delivery fails.
+      useAppStore.setState({ activeView: 'settings' })
+      setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} }, { hydrated: true })
+      delivery.resolve({ ok: false })
+      await Promise.resolve()
+      await Promise.resolve()
+
+      expect(onOpened).not.toHaveBeenCalled()
+      expect(useAppStore.getState().activeView).toBe('settings')
+      expect(useAppStore.getState().rightSidebarOpen).toBe(false)
+      expect(mocks.error).not.toHaveBeenCalled()
+    } finally {
+      Object.defineProperty(window, 'api', { configurable: true, value: previousApi })
+    }
+  })
+
   it('does not cancel an active pending chat open when openBotWorkspace is already superseded', async () => {
     const activeIntent = watchChatOpenIntent('local\0folder:bot-home-2\0live-thread')
     await expect(openBotWorkspace(BOT, { current: () => false })).resolves.toBe(false)

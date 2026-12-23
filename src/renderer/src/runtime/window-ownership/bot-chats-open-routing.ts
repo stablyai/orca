@@ -3,12 +3,61 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execu
 import type { BotOpenRequest } from '../../../../shared/window-ownership/bot-open-request'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { botThreadOpenRevision } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
-import { watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
+import { chatOpenIntentRevision } from '@/lib/agent-session/open/chat-open-intent'
 import { openBotChatsTab, showBotChatsOpenFailedToast } from '@/components/bots/bot-settings-open'
+import { openBotItemNumber } from '@/components/bots/items/bot-item-open'
+import { openBotHome } from '@/lib/bot-catalog'
+import { sayBotItemNotOpened } from '@/lib/bot-link-open'
 import { waitForWorkspaceSessionReady } from '@/lib/workspace/activation/worktree-agent-activation-gate'
 import { runFromOwnerRouting } from '@/lib/workspace/ownership/route-bot-open'
 import { useAppStore } from '@/store/index'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
+
+let committedNavSeq = 0
+let activeItemNumberAbort: AbortController | null = null
+
+export function routedNavigationSeq(): number {
+  return committedNavSeq
+}
+
+/** Marks that a routed open committed navigation, cancelling older in-flight item-number lookups. */
+export function commitRoutedNavigation(): void {
+  committedNavSeq += 1
+  activeItemNumberAbort?.abort()
+  activeItemNumberAbort = null
+}
+
+/** Resolves a routed `itemNumber` target while aborting if a newer routed navigation commits first. */
+export async function applyRoutedItemNumberOpen(
+  bot: Bot,
+  number: number,
+  startNavSeq: number
+): Promise<void> {
+  if (startNavSeq !== committedNavSeq) {
+    return
+  }
+  const controller = new AbortController()
+  activeItemNumberAbort = controller
+  try {
+    const outcome = await openBotItemNumber({ bot, group: false }, number, openBotHome, {
+      always: bot,
+      fromOwnerRouting: true,
+      signal: controller.signal
+    })
+    if (controller.signal.aborted || startNavSeq !== committedNavSeq) {
+      return
+    }
+    if (outcome === 'opened') {
+      commitRoutedNavigation()
+    } else if (outcome !== 'cancelled') {
+      sayBotItemNotOpened(outcome, bot.hostId)
+    }
+  } finally {
+    if (activeItemNumberAbort === controller) {
+      activeItemNumberAbort = null
+    }
+  }
+}
 
 const NAVIGATION_KEYS = [
   'workspaceSessionReady',
@@ -42,9 +91,10 @@ function snapshotNavigation() {
 export async function applyRoutedBotChatsOpen(
   request: BotOpenRequest,
   resolveTargetBot: (request: BotOpenRequest) => Promise<Bot | null>,
-  isLatestRequest: () => boolean
+  startNavSeq: number
 ): Promise<void> {
   const initialLinks = botThreadOpenRevision()
+  const initialChatIntents = chatOpenIntentRevision()
   let previous = snapshotNavigation()
   let navigatedAway = false
   let openingHome = false
@@ -80,34 +130,31 @@ export async function applyRoutedBotChatsOpen(
     }
     navigatedAway = true
   })
-  let preOpenIntent: ReturnType<typeof watchChatOpenIntent> | null = null
-  const isCurrent = (): boolean =>
-    !navigatedAway &&
-    isLatestRequest() &&
-    botThreadOpenRevision() === initialLinks &&
-    preOpenIntent?.moved() !== true
+  const duringOpenCurrent = (): boolean =>
+    !navigatedAway && startNavSeq === committedNavSeq && botThreadOpenRevision() === initialLinks
+  const preOpenCurrent = (): boolean =>
+    duringOpenCurrent() && chatOpenIntentRevision() === initialChatIntents
   try {
     const ready = await waitForWorkspaceSessionReady()
-    if (!isCurrent()) {
+    if (!preOpenCurrent()) {
       return
     }
-    preOpenIntent = watchChatOpenIntent()
     const bot = ready ? await resolveTargetBot(request) : null
-    if (!isCurrent()) {
+    if (!preOpenCurrent()) {
       return
     }
-    preOpenIntent.stop()
-    preOpenIntent = null
     if (!bot || folderWorkspaceKey(bot.folderWorkspaceId) !== request.homeWorkspaceKey) {
       showBotChatsOpenFailedToast()
       return
     }
     openingHome = true
     await runFromOwnerRouting(() =>
-      openBotChatsTab(bot, undefined, { current: isCurrent, reportFailure: true })
+      openBotChatsTab(bot, commitRoutedNavigation, {
+        current: duringOpenCurrent,
+        reportFailure: true
+      })
     )
   } finally {
-    preOpenIntent?.stop()
     unsubscribe()
   }
 }

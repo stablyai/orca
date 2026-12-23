@@ -21,9 +21,14 @@ import {
   startAndOpenBotChat
 } from '@/components/bots/bot-session-open'
 import { openBotConnectorsTab, openBotSettings } from '@/components/bots/bot-settings-open'
-import { applyRoutedBotChatsOpen } from './bot-chats-open-routing'
+import {
+  applyRoutedBotChatsOpen,
+  applyRoutedItemNumberOpen,
+  commitRoutedNavigation,
+  routedNavigationSeq
+} from './bot-chats-open-routing'
 import { findBotByWorkspace } from '@/components/bots/bot-workspace'
-import { openBotItem, openBotItemNumber } from '@/components/bots/items/bot-item-open'
+import { openBotItem } from '@/components/bots/items/bot-item-open'
 import {
   openRoutedBotItemFile,
   showBotItemFileOpenFailedToast
@@ -38,7 +43,7 @@ import { openOwnedHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import { showBrowserOpenFailure } from '@/lib/browser/workspace/workspace-browser-open-failure-toast'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
-import { fetchBotHomeFolders, sayBotItemNotOpened } from '@/lib/bot-link-open'
+import { fetchBotHomeFolders } from '@/lib/bot-link-open'
 import { requestNativeChatComposerFocus } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
 import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/drafts/native-chat-draft-scope'
 import { appendNativeChatDraftCache } from '@/components/native-chat/drafts/native-chat-draft-views'
@@ -54,8 +59,6 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { formatBotClaimRefusal, moveFailedMessage } from './window-ownership-toast-labels'
 import { useAppStore } from '@/store/index'
-
-let latestRoutedOpenSeq = 0
 
 async function resolveTargetBot(request: BotOpenRequest) {
   const find = () => readHostBots(request.hostId).find((entry) => entry.id === request.botId)
@@ -123,7 +126,7 @@ async function openDecision(request: BotOpenRequest, signal?: AbortSignal): Prom
 
 /** Apply an owner-routed bot open locally without bouncing it back to main. */
 export async function applyBotOpenRequest(request: BotOpenRequest): Promise<void> {
-  const requestSeq = ++latestRoutedOpenSeq
+  const startNavSeq = routedNavigationSeq()
   const { target } = request
   if (request.reviewId) {
     return receiveReviewOpen(request.reviewId, (signal) => openDecision(request, signal))
@@ -203,16 +206,18 @@ export async function applyBotOpenRequest(request: BotOpenRequest): Promise<void
     runFromOwnerRouting(() => openRoutedBotItemFile(bot, target, home.folderPath))
     return
   }
-  const isLatest = () => requestSeq === latestRoutedOpenSeq
   if (target.kind === 'chats') {
-    return applyRoutedBotChatsOpen(request, resolveTargetBot, isLatest)
+    return applyRoutedBotChatsOpen(request, resolveTargetBot, startNavSeq)
   }
+  const guardedNav =
+    target.kind === 'home' || target.kind === 'item' || target.kind === 'itemNumber'
   if (target.kind === 'home' || target.kind === 'item') {
     // A window main just opened takes this at boot, before the home's folder is in the store.
     await waitForWorkspaceSessionReady()
   }
-  const bot = isLatest() ? await resolveTargetBot(request) : null
-  if (!bot || !isLatest()) {
+  const bot =
+    !guardedNav || startNavSeq === routedNavigationSeq() ? await resolveTargetBot(request) : null
+  if (!bot || (guardedNav && startNavSeq !== routedNavigationSeq())) {
     return
   }
   switch (target.kind) {
@@ -243,20 +248,15 @@ export async function applyBotOpenRequest(request: BotOpenRequest): Promise<void
       return
     case 'home':
     case 'item':
-      if (runFromOwnerRouting(() => openBotHome(bot)) && target.kind === 'item') {
-        runFromOwnerRouting(() => openBotItem(bot, target.uid))
+      if (runFromOwnerRouting(() => openBotHome(bot))) {
+        commitRoutedNavigation()
+        if (target.kind === 'item') {
+          runFromOwnerRouting(() => openBotItem(bot, target.uid))
+        }
       }
       return
-    case 'itemNumber': {
-      const outcome = await openBotItemNumber({ bot, group: false }, target.number, openBotHome, {
-        always: bot,
-        fromOwnerRouting: true
-      })
-      if (outcome !== 'opened' && outcome !== 'cancelled') {
-        sayBotItemNotOpened(outcome, bot.hostId)
-      }
-      return
-    }
+    case 'itemNumber':
+      return applyRoutedItemNumberOpen(bot, target.number, startNavSeq)
     case 'settings':
       runFromOwnerRouting(() => openBotSettings(bot.id, target.place))
       return

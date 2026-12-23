@@ -21,6 +21,12 @@ type OpenWatch = {
 }
 
 let active: OpenWatch | undefined
+let intentRevision = 0
+
+/** Monotonic count of chat-open intent watches started, observed without cancelling an active intent. */
+export function chatOpenIntentRevision(): number {
+  return intentRevision
+}
 
 export function historyChatOpenKey(
   source: StructuredSessionOpenSource,
@@ -59,6 +65,7 @@ export function cancelPendingChatOpen(): void {
 
 /** A newer open or workspace navigation replaces the current intent. Duplicate opens share it. */
 export function watchChatOpenIntent(key?: string): ChatOpenIntent {
+  intentRevision += 1
   const links = botThreadOpenRevision()
   if (active && (key === undefined || active.key !== key || active.links !== links)) {
     cancelPendingChatOpen()
