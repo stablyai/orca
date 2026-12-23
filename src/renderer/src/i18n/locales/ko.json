@@ -427,6 +427,7 @@
         "description": "기본 프로필을 공유하거나 저장소 또는 워크스페이스별로 로그인과 저장 공간을 분리합니다."
       },
       "extensions": {
+        "teamDisabled": "팀에서 브라우저 확장 프로그램을 꺼 두었습니다.",
         "sourceUnpacked": "압축 해제됨",
         "sourceWebStore": "Chrome 웹 스토어",
         "options": "옵션",
@@ -581,6 +582,7 @@
       }
     },
     "agents": {
+      "fullAccessTeamDisabled": "팀에서 전체 액세스를 꺼 두었습니다. 전체 액세스로 설정된 에이전트는 대신 승인을 요청합니다.",
       "codexTerminalServerIsolation": {
         "title": "Codex 터미널별 개별 서버",
         "description": "새 터미널은 상태를 추적하고 독립적으로 닫힙니다. Codex의 에이전트 개요를 사용하려면 끄세요."
@@ -1073,6 +1075,7 @@
       }
     },
     "bots": {
+      "permissionDefaultTooltipTeamDisabled": "팀에서 ‘{{configured}}’ 모드를 꺼 두어 봇이 ‘{{mode}}’ 모드로 시작합니다.",
       "fileChangedOnDisk": "디스크에서 {{file}} 파일이 변경되었습니다.",
       "pictureCurrent": "현재 사진",
       "agent": "에이전트",
@@ -1295,7 +1298,7 @@
           "urlPlaceholder": "https://example.com/mcp",
           "transport": "Streamable HTTP · localhost는 이 봇의 컴퓨터를 뜻합니다.",
           "headers": "헤더",
-          "authHint": "서버에 브라우저 로그인이 필요하면 도구 확인이 끝난 뒤 “로그인” 버튼이 표시됩니다.",
+          "authHint": "브라우저 로그인이 필요한 경우 Orca가 서버를 확인한 후 “로그인” 버튼이 표시됩니다.",
           "executable": "실행 파일",
           "commandPlaceholder": "npx",
           "args": "인수",
@@ -1315,7 +1318,7 @@
           "disclosure": "세부 정보 편집",
           "nameTaken": "{{name}}(이)라는 도구가 이미 있습니다. 다른 이름을 선택하세요.",
           "useName": "{{name}} 사용",
-          "commandWarning": "명령은 이 컴퓨터에 있는 이 봇의 홈 폴더에서 실행됩니다. 추가하거나 저장하면 도구 확인 중에 명령이 시작될 수 있습니다. 신뢰할 수 있는 소프트웨어만 추가하세요.",
+          "commandWarning": "명령은 이 컴퓨터에 있는 이 봇의 홈 폴더에서 실행됩니다. 도구를 추가하거나 저장할 때 Orca가 도구를 테스트하기 위해 이 명령을 실행할 수도 있습니다. 신뢰할 수 있는 소프트웨어만 추가하세요.",
           "cancel": "취소",
           "saving": "저장 중…",
           "save": "변경 사항 저장",
@@ -1334,7 +1337,7 @@
           "unconfirmed": "확인되지 않음",
           "checkAgain": "다시 확인",
           "executionContextOnHost": "{{agent}} · {{host}}",
-          "commandWarningOnHost": "명령은 {{host}}에 있는 이 봇의 홈 폴더에서 실행됩니다. 추가하거나 저장하면 도구 확인 중에 명령이 시작될 수 있습니다. 신뢰할 수 있는 소프트웨어만 추가하세요.",
+          "commandWarningOnHost": "명령은 {{host}}에 있는 이 봇의 홈 폴더에서 실행됩니다. 도구를 추가하거나 저장할 때 Orca가 도구를 테스트하기 위해 이 명령을 실행할 수도 있습니다. 신뢰할 수 있는 소프트웨어만 추가하세요.",
           "hideValue": "값 숨기기",
           "showValue": "값 표시"
         },
@@ -2007,6 +2010,7 @@
       }
     },
     "shareSkills": {
+      "teamDisabled": "팀에서 스킬 공유를 꺼 두었습니다.",
       "hostReadFailed": "{{host}}에서 스킬 게시 설정을 불러올 수 없습니다.",
       "hostUnsupported": "{{host}}에서 스킬을 공유하려면 최신 Orca가 필요합니다. {{host}}의 Orca를 업데이트하세요."
     },
@@ -24957,6 +24961,7 @@
           "excellent": "탁월함"
         },
         "models": {
+          "teamLocalOnly": "팀에서 클라우드 음성 인식 모델과 AI 정리를 꺼 두었습니다.",
           "retired": "더 이상 제공되지 않습니다. 삭제하면 공간을 확보할 수 있습니다.",
           "sendsToOpenAi": "오디오를 OpenAI로 보냅니다.",
           "delete": "삭제",
