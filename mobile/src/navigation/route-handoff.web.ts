@@ -113,7 +113,7 @@ export function handOffRoute(
   return servedHere(client, target) ? 'local' : postRouteToShell(client, target, report, replace)
 }
 
-const GROUP_ROUTE_PATHNAME = /^\/h\/[^/]+\/group\/[^/]+\/?$/
+export const GROUP_ROUTE_PATHNAME = /^\/h\/[^/]+\/group\/[^/]+\/?$/
 
 function isRelayedGroupHref(href: string): boolean {
   const queryStart = href.indexOf('?')

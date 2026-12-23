@@ -1,6 +1,13 @@
-import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId
+} from '../../../src/shared/execution-host/execution-host'
 import { replaceBotRequest } from '../session/session-pane-intent'
-import type { HostStackNavigationRoute, HostStackRouteTarget } from './host-stack-navigation'
+import {
+  HOST_GROUP_ROUTE,
+  type HostStackNavigationRoute,
+  type HostStackRouteTarget
+} from './host-stack-navigation'
 import { firstParam, readWorkspaceRouteExecutionHost } from './route-param-reader'
 
 // Match decoded and encoded ids so slash/hash/percent host ids recognize their own push.
@@ -36,18 +43,26 @@ export function paramExecutionHost(value: unknown): string {
   return readWorkspaceRouteExecutionHost(raw) ?? `invalid:${raw}`
 }
 
+// A group room's `ssh:` is the paired desktop's own room (parseGroupRouteExecutionHost), not another place.
+export function groupParamExecutionHost(value: unknown): string {
+  const host = paramExecutionHost(value)
+  return parseExecutionHostId(host)?.kind === 'ssh' ? '' : host
+}
+
 // A route's dynamic segments name its screen; a tap for the screen on show updates it instead of stacking a copy.
 export function isSameScreen(
   focused: HostStackNavigationRoute,
   target: HostStackRouteTarget
 ): boolean {
+  const executionHostOf =
+    target.name === HOST_GROUP_ROUTE ? groupParamExecutionHost : paramExecutionHost
   const segmentsMatch = [...target.name.matchAll(/\[(\w+)\]/g)].every(([, segment]) =>
     hostParamMatches(routeParam(focused.params, segment), target.params[segment] ?? '')
   )
   return (
     segmentsMatch &&
-    paramExecutionHost(routeParam(focused.params, 'executionHost')) ===
-      paramExecutionHost(target.params.executionHost) &&
+    executionHostOf(routeParam(focused.params, 'executionHost')) ===
+      executionHostOf(target.params.executionHost) &&
     (routeParam(focused.params, 'expectedPeerFingerprint') ?? '') ===
       (target.params.expectedPeerFingerprint ?? '')
   )

@@ -172,4 +172,33 @@ describe('botGroupRoomKey and botGroupRouteHref', () => {
       )
     ).toBe(false)
   })
+
+  it('takes an SSH workspace’s room for the desktop’s, and keeps sessions apart', () => {
+    const room = { hostId: 'desktop', groupId: 'g1' }
+    expect(
+      isSameScreen(
+        { name: '[hostId]/group/[groupId]', params: { ...room, executionHost: 'ssh:lab' } },
+        { name: '[hostId]/group/[groupId]', params: room }
+      )
+    ).toBe(true)
+    expect(
+      isSameScreen(
+        { name: '[hostId]/group/[groupId]', params: room },
+        { name: '[hostId]/group/[groupId]', params: { ...room, executionHost: 'ssh:lab' } }
+      )
+    ).toBe(true)
+    expect(
+      isSameScreen(
+        { name: '[hostId]/group/[groupId]', params: { ...room, executionHost: 'ssh:lab' } },
+        { name: '[hostId]/group/[groupId]', params: { ...room, executionHost: SERVER } }
+      )
+    ).toBe(false)
+    const session = { hostId: 'desktop', worktreeId: 'w1' }
+    expect(
+      isSameScreen(
+        { name: '[hostId]/session/[worktreeId]', params: { ...session, executionHost: 'ssh:lab' } },
+        { name: '[hostId]/session/[worktreeId]', params: session }
+      )
+    ).toBe(false)
+  })
 })

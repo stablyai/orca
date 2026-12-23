@@ -9,8 +9,13 @@ import type { BridgeRpcClient } from '../mobile-web-shell/bridge/client-state/br
 import type { BridgeInitRoute } from '../mobile-web-shell/bridge/protocol/bridge-init-route'
 import { BRIDGE_OPEN_ROUTE_PARAM } from '../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
 import { usePageBridgeClient } from '../transport/connection/client-context.web'
-import { createRefusalReporter, handOffRoute, servedHere } from './route-handoff.web'
-import { isSameScreen, paramExecutionHost } from './host-stack-route-match'
+import {
+  createRefusalReporter,
+  GROUP_ROUTE_PATHNAME,
+  handOffRoute,
+  servedHere
+} from './route-handoff.web'
+import { groupParamExecutionHost, isSameScreen, paramExecutionHost } from './host-stack-route-match'
 import { replaceBotRequest } from '../session/session-pane-intent'
 import { isStandaloneSessionHref } from './host-stack-navigation'
 
@@ -163,10 +168,13 @@ export function useShellOpenTarget(): boolean {
       // Already on top: a second copy would only stack the same screen under itself, so hand it the target's params (a notification's pane) instead.
       const current = getRouteInfoFromState(container.getRootState())
       const params = searchParamsOf(target)
+      const executionHostOf = GROUP_ROUTE_PATHNAME.test(current.pathname)
+        ? groupParamExecutionHost
+        : paramExecutionHost
       if (
         decodedPathnameOf(target) === current.pathname &&
-        paramExecutionHost(current.searchParams.get('executionHost')) ===
-          paramExecutionHost(params.executionHost) &&
+        executionHostOf(current.searchParams.get('executionHost')) ===
+          executionHostOf(params.executionHost) &&
         (current.searchParams.get('expectedPeerFingerprint') ?? '') ===
           (params.expectedPeerFingerprint ?? '')
       ) {
