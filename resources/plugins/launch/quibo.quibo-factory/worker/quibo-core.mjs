@@ -49775,6 +49775,25 @@ var PHASES = {
   done: "done",
   cancelled: "done"
 };
+var AT_ITS_STEP = /* @__PURE__ */ new Set(["needs-approval", "needs-owner", "running", "stopping"]);
+var SPEC_STEP = /^(spec|plan|planning|design)$/i;
+function stepPhase({ index, steps }) {
+  const step = steps[index];
+  if (!step) {
+    return null;
+  }
+  const isWork = ({ name, kind, verdict }) => kind === "agent" && !verdict && !SPEC_STEP.test(name);
+  const reached = steps.slice(0, index + 1);
+  if (!reached.some(isWork) && reached.some(({ name }) => SPEC_STEP.test(name))) {
+    return "spec";
+  }
+  return isWork(step) ? "in-progress" : "review";
+}
+function phaseOf({ status, place }) {
+  const parked = status === "waiting" && place?.steps[place.index]?.kind === "check";
+  const fromStep = place && (parked || AT_ITS_STEP.has(status)) ? stepPhase(place) : null;
+  return fromStep ?? PHASES[status] ?? status;
+}
 var NEEDS_HUMAN = /* @__PURE__ */ new Set(["needs-approval", "needs-owner"]);
 var OUTRUN = /claimed this ticket while one was offline/i;
 var isSyncConflict = (ticket) => ticket.status === "needs-owner" && OUTRUN.test(ticket.reason ?? "");
@@ -49786,7 +49805,7 @@ async function findEngineTicketId(source, cardId) {
 function engineTicketRow(ticket) {
   return {
     id: engineCardId(ticket),
-    phase: PHASES[ticket.status] ?? ticket.status,
+    phase: phaseOf(ticket),
     title: ticket.title,
     flow: ticket.workflowName,
     body: {

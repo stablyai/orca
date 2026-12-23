@@ -56,7 +56,7 @@ function engineTicketToNormalized(ticket: QuiboEngineTicket): NormalizedTaskItem
     url: '',
     status: engineStatusLabel(ticket),
     category: engineStatusCategory(ticket.status),
-    priority: ticket.workflowName,
+    priority: null,
     assignees: [],
     editedAt: ticket.updatedAt
   }

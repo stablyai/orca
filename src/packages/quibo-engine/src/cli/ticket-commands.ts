@@ -138,11 +138,21 @@ export const ticketCommands: Command[] = [
     async run([ref, status], flags) {
       const engine = connectFromEnvironment()
       const ticket = await findTicket(engine, ref)
+      const next = toStatus(status)
+      const reason = text(flags, 'reason')
+      // Only the engine's own cancel stops the agent that has the ticket.
+      const atWork =
+        ticket.status === 'running' || (await engine.call('claims', 'get', ticket.id)) !== null
+      if (next === 'cancelled' && atWork && ticket.status !== 'done') {
+        if (reason) {
+          await engine.call('tickets', 'comment', ticket.id, reason)
+        }
+        await engine.call('recovery', 'cancel', ticket.id)
+        line(await engine.call('tickets', 'get', ticket.id))
+        return
+      }
       line(
-        await engine.call('tickets', 'update', ticket.id, ticket.version, {
-          status: toStatus(status),
-          reason: text(flags, 'reason')
-        })
+        await engine.call('tickets', 'update', ticket.id, ticket.version, { status: next, reason })
       )
     }
   },

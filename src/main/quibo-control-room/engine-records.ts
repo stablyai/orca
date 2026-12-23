@@ -2,6 +2,7 @@ import { z } from 'zod'
 import {
   QuiboTicketFactsSchema,
   QuiboTicketLastRunSchema,
+  QuiboTicketPlaceSchema,
   QuiboTicketPullRequestSchema
 } from '../../shared/quibo/ticket-facts-schema'
 import { STANDING_ROLES } from '../../shared/quibo/standing-roles'
@@ -40,7 +41,8 @@ export const EngineTicketsSchema = lazyZodSchema(() =>
       updatedAt: z.string(),
       facts: QuiboTicketFactsSchema.nullish().catch(null),
       pullRequest: QuiboTicketPullRequestSchema.nullish().catch(undefined),
-      lastRun: QuiboTicketLastRunSchema.nullish().catch(undefined)
+      lastRun: QuiboTicketLastRunSchema.nullish().catch(undefined),
+      place: QuiboTicketPlaceSchema.nullish().catch(undefined)
     })
   )
 )

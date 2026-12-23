@@ -107,6 +107,11 @@ export const QuiboTaskRow = memo(function QuiboTaskRow({
           >
             <span className="max-w-full truncate font-medium text-foreground">{item.title}</span>
             {attention ? <AttentionMark attention={attention} /> : null}
+            {facts?.waitReason ? (
+              <span className="min-w-0 truncate text-2xs text-muted-foreground">
+                {facts.waitReason}
+              </span>
+            ) : null}
             {facts?.internal ? (
               <span className="flex @2xl:order-first">
                 <QuiboInternalMark assignedTo={facts.assignedTo} whoClassName="@4xl:hidden" />

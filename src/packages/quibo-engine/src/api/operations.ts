@@ -106,6 +106,33 @@ async function requireStillHeld(context: EngineContext, actor: Actor, ticketId: 
   }
 }
 
+const AT_WORK = new Set<string>(['running', 'stopping'])
+const SET_BY_ENGINE = new Set([...AT_WORK, 'needs-approval'])
+
+/**
+ * By hand these would claim work or a question that is not there, or leave an agent running unseen.
+ * Only a cloud runner reports its own run through here; other runs are written inside the engine.
+ */
+async function requireStatusByHand(
+  context: EngineContext,
+  actor: Actor,
+  ticketId: Id,
+  changes: unknown
+): Promise<void> {
+  const status =
+    typeof changes === 'object' && changes !== null && 'status' in changes ? changes.status : null
+  if (typeof status !== 'string' || actor.role === 'cloud-runner') {
+    return
+  }
+  if (SET_BY_ENGINE.has(status)) {
+    throw new EngineError('invalid', `Only the engine sets the status ${status}`)
+  }
+  // The engine stops the agent itself when its ticket is opened again.
+  if (status !== 'open' && AT_WORK.has((await context.tickets.get(actor, ticketId)).status)) {
+    throw new EngineError('invalid', 'An agent has this ticket: cancel it first')
+  }
+}
+
 function isGroup(group: string): group is keyof EngineOperations {
   return Object.hasOwn(OPERATIONS, group)
 }
@@ -153,6 +180,9 @@ export async function callOperation(
   }
   if (group === 'tickets' && (name === 'update' || name === 'comment')) {
     await requireStillHeld(context, actor, String(values[0]))
+  }
+  if (group === 'tickets' && name === 'update') {
+    await requireStatusByHand(context, actor, String(values[0]), values[2])
   }
   // The claim service shows every claim to any actor; a cloud runner gets only its own.
   const ownOnly = group === 'claims' && actor.role === 'cloud-runner'

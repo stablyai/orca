@@ -5,7 +5,7 @@ import type {
 } from '../../../../shared/quibo/control-room-types'
 import type { QuiboStandingRole } from '../../../../shared/quibo/standing-roles'
 import { claimWaits } from '../../../../shared/quibo/waiting-agents'
-import { waitsForLaunch } from './quibo-held-ticket'
+import { waitReason, waitsForLaunch } from './quibo-held-ticket'
 import { COLUMNS, pipelineEntry } from './quibo-pipeline-plugin'
 import { attentionTitle } from './quibo-task-attention'
 import { engineTaskId } from './quibo-task-items'
@@ -26,6 +26,8 @@ export type QuiboTaskAgents =
 export type QuiboTaskFacts = {
   stage: QuiboTaskStage
   agents: QuiboTaskAgents
+  /** Why a launched ticket has not started. */
+  waitReason: string | null
   internal: boolean
   assignedTo: QuiboStandingRole | null
 }
@@ -77,6 +79,7 @@ export function collectTaskFacts(
     const facts = snapshot && {
       stage: stageOf(ticket),
       agents: agentsOf(ticket, snapshot),
+      waitReason: waitReason(ticket),
       internal: ticket.internal === true,
       assignedTo: ticket.assignedTo ?? null
     }

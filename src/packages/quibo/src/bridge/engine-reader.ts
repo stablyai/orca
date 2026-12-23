@@ -8,6 +8,13 @@ type EngineTicket = {
   reason?: string | null
   workflowName: string | null
   updatedAt: string
+  /** Newer engines say which step it is at. */
+  place?: TicketPlace | null
+}
+
+type TicketPlace = {
+  index: number
+  steps: { name: string; kind?: string; verdict?: boolean }[]
 }
 
 type EngineTicketEvent = {
@@ -36,6 +43,30 @@ const PHASES: Record<string, string> = {
   cancelled: 'done'
 }
 
+const AT_ITS_STEP = new Set(['needs-approval', 'needs-owner', 'running', 'stopping'])
+const SPEC_STEP = /^(spec|plan|planning|design)$/i
+
+function stepPhase({ index, steps }: TicketPlace): string | null {
+  const step = steps[index]
+  if (!step) {
+    return null
+  }
+  const isWork = ({ name, kind, verdict }: TicketPlace['steps'][number]) =>
+    kind === 'agent' && !verdict && !SPEC_STEP.test(name)
+  const reached = steps.slice(0, index + 1)
+  if (!reached.some(isWork) && reached.some(({ name }) => SPEC_STEP.test(name))) {
+    return 'spec'
+  }
+  return isWork(step) ? 'in-progress' : 'review'
+}
+
+/** The step decides, because a status such as needs-approval can come at any of them. */
+function phaseOf({ status, place }: Pick<EngineTicket, 'status' | 'place'>): string {
+  const parked = status === 'waiting' && place?.steps[place.index]?.kind === 'check'
+  const fromStep = place && (parked || AT_ITS_STEP.has(status)) ? stepPhase(place) : null
+  return fromStep ?? PHASES[status] ?? status
+}
+
 const NEEDS_HUMAN = new Set(['needs-approval', 'needs-owner'])
 
 // The engine's OUTRUN_REASON; the ticket carries no other mark of a lost claim.
@@ -60,7 +91,7 @@ export async function findEngineTicketId(
 export function engineTicketRow(ticket: Omit<EngineTicket, 'id'>) {
   return {
     id: engineCardId(ticket),
-    phase: PHASES[ticket.status] ?? ticket.status,
+    phase: phaseOf(ticket),
     title: ticket.title,
     flow: ticket.workflowName,
     body: {

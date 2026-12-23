@@ -34,6 +34,9 @@ import {
   FACTS_JOIN,
   LAST_RUN_JOIN,
   NO_FACTS,
+  PLACE_JOIN,
+  placeOf,
+  type PlaceRow,
   PULL_REQUEST_COLUMN,
   requireSourceUrl,
   saveFacts
@@ -53,13 +56,14 @@ const COLUMNS: readonly (readonly [keyof TicketChanges, string])[] = [
   ['projectId', 'project_id']
 ]
 
-type ListedRow = TicketRow & {
-  claim_number: number
-  facts: TicketFacts | null
-  pull_request: ListedPullRequest | null
-  run_machine_id: string | null
-  run_claimed_at: Date | null
-}
+type ListedRow = TicketRow &
+  PlaceRow & {
+    claim_number: number
+    facts: TicketFacts | null
+    pull_request: ListedPullRequest | null
+    run_machine_id: string | null
+    run_claimed_at: Date | null
+  }
 
 type MessageRow = {
   id: string
@@ -174,15 +178,16 @@ export function createTicketService(context: EngineContext): TicketService {
         )
       }
       const rows = await context.db.query<ListedRow>(
-        `SELECT tickets.*, ${FACTS_COLUMN}, ${PULL_REQUEST_COLUMN}, r.*
-         FROM tickets ${FACTS_JOIN} ${LAST_RUN_JOIN} ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY number`,
+        `SELECT tickets.*, ${FACTS_COLUMN}, ${PULL_REQUEST_COLUMN}, r.*, s.*
+         FROM tickets ${FACTS_JOIN} ${LAST_RUN_JOIN} ${PLACE_JOIN} ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY number`,
         params
       )
       return rows.map((row) => ({
         ...toTicket(row),
         facts: row.facts,
         pullRequest: row.pull_request,
-        ...lastRunOf(row)
+        ...lastRunOf(row),
+        ...placeOf(row)
       }))
     },
     get: readable,

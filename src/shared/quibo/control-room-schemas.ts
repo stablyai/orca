@@ -5,6 +5,7 @@ import {
   known,
   QuiboTicketFactsSchema,
   QuiboTicketLastRunSchema,
+  QuiboTicketPlaceSchema,
   QuiboTicketPullRequestSchema
 } from './ticket-facts-schema'
 
@@ -51,7 +52,8 @@ export const QuiboEngineTicketSchema = lazyZodSchema(() =>
     facts: QuiboTicketFactsSchema.nullish().catch(null),
     // Older engines and hosts do not send these. A null `lastRun` means no agent ever took it.
     pullRequest: QuiboTicketPullRequestSchema.nullish().catch(undefined),
-    lastRun: QuiboTicketLastRunSchema.nullish().catch(undefined)
+    lastRun: QuiboTicketLastRunSchema.nullish().catch(undefined),
+    place: QuiboTicketPlaceSchema.nullish().catch(undefined)
   })
 )
 

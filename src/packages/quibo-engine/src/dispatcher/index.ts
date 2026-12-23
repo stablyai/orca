@@ -17,6 +17,7 @@ import { readPosition } from './position'
 import { placeOf } from './position-moves'
 import { SINGLE_STEP, takeBackRun } from './resume-point'
 import { routeWorkflowless, routingSchema } from './routing'
+import { runAgentsOff } from '../workflows/rules'
 
 const optionsSchema = z.strictObject({
   /** The machine this engine starts agents on; without it nothing runs. */
@@ -213,6 +214,20 @@ export function createDispatcher(context: EngineContext): Dispatcher {
   const hasRoom = () =>
     [...inFlight.values()].filter((run) => !run.waitingOn).length < options().maxConcurrent
 
+  /** A ticket that waits for a slot is not judged again, so it would keep saying agents are off. */
+  const correctOffReason = async (ticket: Ticket, host: Machine | undefined) => {
+    if (!host?.runAgents || ticket.status !== 'waiting' || ticket.reason !== runAgentsOff(host)) {
+      return
+    }
+    try {
+      await context.tickets.update(engineActor(host), ticket.id, ticket.version, {
+        reason: 'Waits for a free agent slot'
+      })
+    } catch (error) {
+      console.error(`[dispatcher] could not update ticket ${ticket.number}`, error)
+    }
+  }
+
   const tick = () =>
     exclusively(async () => {
       if (stopping) {
@@ -240,6 +255,7 @@ export function createDispatcher(context: EngineContext): Dispatcher {
         }
         // A launch that waited still means now, so the limit does not hold it back.
         if (!launched.has(ticket.id) && !hasRoom()) {
+          await correctOffReason(ticket, host)
           continue
         }
         try {

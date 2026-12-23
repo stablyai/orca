@@ -32,6 +32,16 @@ export const QuiboTicketPullRequestSchema = lazyZodSchema(() =>
   })
 )
 
+/** The workflow step the ticket is at. */
+export const QuiboTicketPlaceSchema = lazyZodSchema(() =>
+  z.object({
+    index: z.number().int().nonnegative(),
+    steps: z.array(
+      z.object({ name: z.string(), kind: z.string().optional(), verdict: z.boolean().optional() })
+    )
+  })
+)
+
 /** The newest time an agent took the ticket. */
 export const QuiboTicketLastRunSchema = lazyZodSchema(() =>
   z.object({ machineId: z.string(), claimedAt: z.string() })

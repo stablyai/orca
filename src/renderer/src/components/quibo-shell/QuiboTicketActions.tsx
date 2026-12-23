@@ -140,7 +140,9 @@ export function QuiboTicketActions({
   }
   const waits = ticket?.status === 'needs-owner' || ticket?.status === 'needs-approval'
   const finished = ticket?.status === 'done' || ticket?.status === 'cancelled'
+  const working = ticket?.status === 'running' || ticket?.status === 'stopping'
   const resumes = ticket?.status === 'needs-owner' && waitsAtGate
+  const starts = ticket !== null && !finished && !working && (!waits || resumes)
   return (
     <>
       {acted && state.actionNotice ? (
@@ -151,9 +153,9 @@ export function QuiboTicketActions({
           {state.actionNotice}
         </p>
       ) : null}
-      {(ticket && !finished && (!waits || resumes)) || children ? (
+      {starts || children ? (
         <div className="flex flex-wrap items-center gap-2 px-4 pb-3">
-          {ticket && !finished && (!waits || resumes) ? (
+          {starts ? (
             <QuiboStartButton
               ticket={ticket}
               resumes={resumes}

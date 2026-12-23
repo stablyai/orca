@@ -3,8 +3,10 @@ import {
   type Id,
   type PullRequestReview,
   type Queryable,
+  type Ticket,
   type TicketFacts,
-  type Timestamp
+  type Timestamp,
+  type WorkflowStep
 } from '../contracts'
 
 export const FACT_COLUMNS: readonly (readonly [keyof TicketFacts, string])[] = [
@@ -48,6 +50,35 @@ export const LAST_RUN_JOIN = `LEFT JOIN LATERAL (
   SELECT data->>'machineId' AS run_machine_id, created_at AS run_claimed_at FROM events
   WHERE ticket_id = tickets.id AND type = 'claim.claimed' ORDER BY sequence DESC LIMIT 1
 ) r ON true`
+
+/** A step the workflow no longer has at that index is left out: nobody can tell where it is now. */
+export const PLACE_JOIN = `LEFT JOIN LATERAL (
+  SELECT p.step_index AS place_index, w.steps AS place_steps
+  FROM ticket_positions p JOIN workflows w ON w.name = p.workflow
+  WHERE p.ticket_id = tickets.id AND p.workflow = tickets.workflow_name
+    AND w.steps -> p.step_index ->> 'name' = p.step
+) s ON true`
+
+export type PlaceRow = { place_index: number | null; place_steps: WorkflowStep[] | null }
+
+export function placeOf({
+  place_index: index,
+  place_steps: steps
+}: PlaceRow): Pick<Ticket, 'place'> {
+  if (index === null || !steps) {
+    return {}
+  }
+  return {
+    place: {
+      index,
+      steps: steps.map(({ name, kind, verdict }) => ({
+        name,
+        ...(kind ? { kind } : {}),
+        ...(verdict ? { verdict } : {})
+      }))
+    }
+  }
+}
 
 /** Kept next to the facts, not in them: listed tickets must not carry what reviewers wrote. */
 export type PullRequestHead = {

@@ -6,3 +6,9 @@ export const waitsForLaunch = ({
   status
 }: Pick<QuiboEngineTicket, 'awaitingLaunch' | 'status'>): boolean =>
   awaitingLaunch === true && (status === 'open' || status === 'waiting')
+
+/** Why a launched ticket has not started, in the engine's words. */
+export const waitReason = (
+  ticket: Pick<QuiboEngineTicket, 'awaitingLaunch' | 'status' | 'reason'>
+): string | null =>
+  ticket.status === 'waiting' && !waitsForLaunch(ticket) ? ticket.reason || null : null

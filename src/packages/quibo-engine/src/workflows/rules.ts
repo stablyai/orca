@@ -60,6 +60,8 @@ function missingSecrets(required: string[], candidate: RunnerCandidate): string[
 }
 
 const waiting = (reason: string): Eligibility => ({ kind: 'waiting', reason })
+
+export const runAgentsOff = ({ name }: { name: string }): string => `Run agents is off on ${name}`
 const needsOwner = (reason: string): Eligibility => ({ kind: 'needs-owner', reason })
 
 export function decideEligibility(input: RuleInput): Eligibility {
@@ -95,7 +97,7 @@ export function decideEligibility(input: RuleInput): Eligibility {
     return waiting(refusal)
   }
   if (!machine.runAgents) {
-    return waiting(`Run agents is off on ${machine.name}`)
+    return waiting(runAgentsOff(machine))
   }
   if (silentMs(machine.lastSeenAt, now) > MACHINE_OFFLINE_AFTER_MS) {
     return waiting(`${machine.name} is offline`)

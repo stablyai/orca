@@ -58,6 +58,14 @@ export type Ticket = {
   pullRequest?: ListedPullRequest | null
   /** Only on listed tickets: the newest claim, held or not. Null when no machine ever took it. */
   lastRun?: { machineId: Id; claimedAt: Timestamp } | null
+  /** Only on listed tickets whose current step is stored. Older engines leave it out. */
+  place?: TicketPlace
+}
+
+/** The step a ticket is at, by its index in the steps of its workflow. */
+export type TicketPlace = {
+  index: number
+  steps: { name: string; kind?: string; verdict?: true }[]
 }
 
 /** What reviewers decided: 'pending' is a required review nobody gave, 'none' that nothing was decided. */

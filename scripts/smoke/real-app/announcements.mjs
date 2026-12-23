@@ -70,6 +70,12 @@ const CARDS = [
     selector: '[data-contextual-tour-panel]',
     marker: 'data-contextual-tour-panel',
     file: 'contextual-tours/ContextualTourOverlaySurface.tsx'
+  },
+  {
+    name: 'performance suggestion',
+    selector: '[data-sonner-toast] .lucide-lightbulb',
+    marker: 'icon: <Lightbulb',
+    file: 'perf-notices/perf-notice-toast.tsx'
   }
 ]
 

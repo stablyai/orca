@@ -314,6 +314,10 @@ export function QuiboPipelineRowView({
           <div className="mt-0.5 truncate text-2xs text-status-warning-text" title={card.reason}>
             {card.reason}
           </div>
+        ) : row.waitReason ? (
+          <div className="mt-0.5 truncate text-2xs text-muted-foreground" title={row.waitReason}>
+            {row.waitReason}
+          </div>
         ) : null}
       </td>
       <td className="px-2 py-2">

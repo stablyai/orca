@@ -177,6 +177,25 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('engine API', () => {
     expect((await call(cloud, 'tickets.comment', id, 'lost')).status).toBe(409)
   })
 
+  it('lets nobody hide a running agent or invent one by setting a status', async () => {
+    const projectId = await addProject()
+    const id = (await call(owner, 'tickets.create', { projectId, title: 'Held' })).result!.id
+    const update = async (status: string) => {
+      const { version } = await engine.tickets.get(engineActor, id)
+      return (await call(owner, 'tickets.update', id, version, { status })).status
+    }
+    for (const status of ['running', 'stopping', 'needs-approval']) {
+      expect(await update(status)).toBe(400)
+    }
+    const { version } = await engine.tickets.get(engineActor, id)
+    await engine.tickets.update(engineActor, id, version, { status: 'running' })
+    for (const status of ['cancelled', 'done', 'waiting', 'needs-owner']) {
+      expect(await update(status)).toBe(400)
+    }
+    expect((await engine.tickets.get(engineActor, id)).status).toBe('running')
+    expect(await update('open')).toBe(200)
+  })
+
   it('refuses malformed arguments instead of failing on them', async () => {
     const projectId = await addProject()
     const made = await call(owner, 'tickets.create', { projectId, title: 'T' })
