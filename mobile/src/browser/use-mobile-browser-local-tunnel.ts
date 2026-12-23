@@ -94,6 +94,7 @@ export function useMobileBrowserLocalTunnel(
 ): MobileBrowserLocalTunnel {
   const [state, setState] = useState<MobileBrowserLocalTunnel>({ status: 'starting' })
   const [busyRetries, setBusyRetries] = useState(0)
+  const [networkChanges, setNetworkChanges] = useState(0)
   const supported = enabled && canRenderBrowserLocally(client)
 
   useEffect(() => {
@@ -135,12 +136,21 @@ export function useMobileBrowserLocalTunnel(
             retry ??= setTimeout(() => setBusyRetries((count) => count + 1), TUNNEL_BUSY_RETRY_MS)
           } else if (event?.type === 'error') {
             setState({ status: 'failed', message: event.message })
+          } else if (event?.type === 'ready') {
+            const named = proxiedBrowserStoreId(hostId, event.networkKey)
+            if (disposed || (storeId !== null && storeId !== named)) {
+              // A reconnect reached another network. The open page belongs to the old one, so its requests must not
+              // go out here: start over instead of adopting this tunnel.
+              if (!disposed) {
+                setNetworkChanges((count) => count + 1)
+              }
+              return
+            }
+            storeId = named
+            onEvent(event)
+            readyOnceBothAnswered()
           } else if (event) {
             onEvent(event)
-            if (event.type === 'ready' && !disposed) {
-              storeId = proxiedBrowserStoreId(hostId, event.networkKey)
-              readyOnceBothAnswered()
-            }
           }
         }),
       onClosed: () =>
@@ -175,7 +185,7 @@ export function useMobileBrowserLocalTunnel(
       tunnel.close()
       void native.stopProxy(proxyKey)
     }
-  }, [client, hostId, workspaceId, supported, busyRetries])
+  }, [client, hostId, workspaceId, supported, busyRetries, networkChanges])
 
   return state
 }

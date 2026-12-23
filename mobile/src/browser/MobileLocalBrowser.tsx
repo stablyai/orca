@@ -97,7 +97,8 @@ export function MobileLocalBrowser({
   }
   return (
     <MobileLocalBrowserPane
-      key={`${network}:${viewMode}`}
+      // A web view keeps the store it was created with, so another store needs another view.
+      key={`${network}:${viewMode}:${ready.storeId}`}
       network={network}
       proxyKey={ready.proxyKey}
       storeId={ready.storeId}
