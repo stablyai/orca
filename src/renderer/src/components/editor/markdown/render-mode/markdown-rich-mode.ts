@@ -78,8 +78,10 @@ const UNSUPPORTED_PATTERNS: UnsupportedMatch[] = [
         'Editable only in code mode because this file contains reference-style links.'
       )
     },
-    // Why: `[label]: ` also opens prose, so the rich parser confirms it. A code label is empty once code is stripped.
-    pattern: /^ {0,3}\[[^\]]*\]:\s+\S+/m
+    // Why: `[label]: ` also opens prose, so the rich parser confirms it.
+    // The empty label is a stripped code label with its URL on the next line; the encoder check finds one-line definitions.
+    pattern:
+      /^ {0,3}\[(?:[^\]]+\]:\s+\S+|\]:[ \t]*\r?\n[ \t]*(?:<[^>\n]+>|\S+)(?:[ \t]+["'(].*["')])?[ \t]*$)/m
   }
 ]
 
