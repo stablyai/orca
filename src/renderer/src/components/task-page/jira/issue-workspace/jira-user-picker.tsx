@@ -3,19 +3,26 @@ import { LoaderCircle } from 'lucide-react'
 
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { jiraSearchUsers } from '@/runtime/jira/runtime-jira-user-fields-client'
-import type { RowLessSource as RuntimeJiraSettings } from '@/runtime/hosts/selection/default-creation-host'
+import { jiraSearchUsersForTarget } from '@/runtime/jira/runtime-jira-user-fields-client'
+import {
+  rowLessSourceTarget,
+  type RowLessSource as RuntimeJiraSettings
+} from '@/runtime/hosts/selection/default-creation-host'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type { JiraUser } from '../../../../../../shared/jira/jira-types'
+import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { JiraPersonAvatar } from '../jira-person-avatar'
 
 const USER_SEARCH_DEBOUNCE_MS = 250
 
 export function JiraUserOptionList({
   users,
+  imageTarget,
   onSelect
 }: {
   users: JiraUser[]
+  imageTarget: RuntimeClientTarget
   onSelect: (user: JiraUser) => void
 }): React.JSX.Element {
   return (
@@ -27,9 +34,7 @@ export function JiraUserOptionList({
           onClick={() => onSelect(user)}
           className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-[12px] hover:bg-accent"
         >
-          {user.avatarUrl ? (
-            <img src={user.avatarUrl} alt="" className="size-5 rounded-full" />
-          ) : null}
+          <JiraPersonAvatar user={user} target={imageTarget} className="size-5" />
           <span className="truncate">{user.displayName}</span>
         </button>
       ))}
@@ -76,6 +81,7 @@ export function JiraUserPicker({
   const [users, setUsers] = useState<JiraUser[]>([])
   const [loading, setLoading] = useState(false)
   const knownUserId = query.trim()
+  const target = useMemo(() => rowLessSourceTarget(providerSettings), [providerSettings])
 
   useEffect(() => {
     if (!open) {
@@ -84,7 +90,7 @@ export function JiraUserPicker({
     let cancelled = false
     setLoading(true)
     const timer = setTimeout(() => {
-      void (searchUsers ? searchUsers(query) : jiraSearchUsers(providerSettings, query, siteId))
+      void (searchUsers ? searchUsers(query) : jiraSearchUsersForTarget(target, query, siteId))
         .then((found) => {
           if (!cancelled) {
             setUsers(found)
@@ -105,7 +111,7 @@ export function JiraUserPicker({
       cancelled = true
       clearTimeout(timer)
     }
-  }, [open, providerSettings, query, searchUsers, siteId])
+  }, [open, target, query, searchUsers, siteId])
 
   const triggerLabel = useMemo(() => {
     if (selectedUser?.displayName) {
@@ -165,6 +171,7 @@ export function JiraUserPicker({
         ) : (
           <JiraUserOptionList
             users={users}
+            imageTarget={target}
             onSelect={(user) => {
               onSelect(user)
               setOpen(false)

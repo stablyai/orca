@@ -1,3 +1,4 @@
+import type { JiraMediaFormat } from '../../shared/jira/jira-attachment-image'
 import { requireStrictJiraSite } from './jira-read-failure'
 import type {
   JiraCreateField,
@@ -13,7 +14,7 @@ import {
   mapCreateField,
   mapIssueType,
   mapPriority,
-  mapUser
+  mapUserWithAvatar
 } from './jira-issue-mapping'
 import {
   asFiniteNumber,
@@ -147,7 +148,11 @@ export async function listPriorities(
 }
 
 /** Create user-pickers need all users, not just assignable users; return [] if browse-users is denied. */
-export async function searchUsers(query?: string, siteId?: string | null): Promise<JiraUser[]> {
+export async function searchUsers(
+  query?: string,
+  siteId?: string | null,
+  mediaFormat?: JiraMediaFormat
+): Promise<JiraUser[]> {
   const entry = (await getClients(siteId))[0]
   if (!entry) {
     return []
@@ -162,7 +167,9 @@ export async function searchUsers(query?: string, siteId?: string | null): Promi
       entry,
       `${apiBasePath(entry.site)}/user/search?${params.toString()}`
     )
-    return response.map(mapUser).filter((user): user is JiraUser => !!user)
+    return response
+      .map((user) => mapUserWithAvatar(user, entry.site, mediaFormat))
+      .filter((user): user is JiraUser => !!user)
   } catch (error) {
     if (isAuthError(error)) {
       await clearToken(entry)
@@ -181,7 +188,8 @@ async function searchAssignableUsers(
   query: string | undefined,
   siteId: string | null | undefined,
   label: string,
-  strict = false
+  strict = false,
+  mediaFormat?: JiraMediaFormat
 ): Promise<JiraUser[]> {
   const entries = await getClients(siteId)
   requireStrictJiraSite(entries, siteId, strict)
@@ -201,7 +209,9 @@ async function searchAssignableUsers(
       entry,
       `${apiBasePath(entry.site)}/user/assignable/search?${params.toString()}`
     )
-    return response.map(mapUser).filter((user): user is JiraUser => !!user)
+    return response
+      .map((user) => mapUserWithAvatar(user, entry.site, mediaFormat))
+      .filter((user): user is JiraUser => !!user)
   } catch (error) {
     if (isAuthError(error)) {
       await clearToken(entry)
@@ -221,21 +231,32 @@ export async function listAssignableUsers(
   key: string,
   query?: string,
   siteId?: string | null,
-  strict = false
+  strict = false,
+  mediaFormat?: JiraMediaFormat
 ): Promise<JiraUser[]> {
-  return searchAssignableUsers({ issueKey: key }, query, siteId, 'listAssignableUsers', strict)
+  return searchAssignableUsers(
+    { issueKey: key },
+    query,
+    siteId,
+    'listAssignableUsers',
+    strict,
+    mediaFormat
+  )
 }
 
 // Before creation, assignability is project-scoped because no issue key exists.
 export async function listAssignableUsersForProject(
   projectIdOrKey: string,
   query?: string,
-  siteId?: string | null
+  siteId?: string | null,
+  mediaFormat?: JiraMediaFormat
 ): Promise<JiraUser[]> {
   return searchAssignableUsers(
     { project: projectIdOrKey },
     query,
     siteId,
-    'listAssignableUsersForProject'
+    'listAssignableUsersForProject',
+    false,
+    mediaFormat
   )
 }

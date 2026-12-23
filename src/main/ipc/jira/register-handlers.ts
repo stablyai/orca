@@ -82,7 +82,13 @@ export function registerJiraHandlers(ipc: IpcHandleRegistrar): void {
     'jira:searchIssues',
     async (
       _event,
-      args: { jql: string; limit?: number; siteId?: JiraSiteSelection; requestId?: string }
+      args: {
+        jql: string
+        limit?: number
+        siteId?: JiraSiteSelection
+        requestId?: string
+        mediaFormat?: JiraMediaFormat
+      }
     ) => {
       if (typeof args?.jql !== 'string') {
         return []
@@ -92,7 +98,9 @@ export function registerJiraHandlers(ipc: IpcHandleRegistrar): void {
           args.jql,
           clampJiraIssueLimit(args.limit),
           normalizeJiraSiteSelection(args.siteId),
-          signal
+          signal,
+          false,
+          args.mediaFormat
         )
       )
     }
@@ -110,6 +118,7 @@ export function registerJiraHandlers(ipc: IpcHandleRegistrar): void {
         filter?: JiraIssueFilter
         limit?: number
         siteId?: JiraSiteSelection
+        mediaFormat?: JiraMediaFormat
         filters?: JiraIssueListFilters
       }
     ) => {
@@ -121,7 +130,8 @@ export function registerJiraHandlers(ipc: IpcHandleRegistrar): void {
         clampJiraIssueLimit(args?.limit),
         normalizeJiraSiteSelection(args?.siteId),
         false,
-        args?.filters ? JiraIssueListFiltersParam.parse(args.filters) : undefined
+        args?.filters ? JiraIssueListFiltersParam.parse(args.filters) : undefined,
+        args?.mediaFormat
       )
     }
   )

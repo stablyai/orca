@@ -19,8 +19,9 @@ export function createBackendJiraImageReader(backend: BackendImageClient): {
   read(reference: string, signal?: AbortSignal): Promise<AttachmentImageBytes | null>
   clear(): void
 } {
-  const mirror = new Map<string, MirroredGrant>()
-  const prune = (): void => {
+  const attachments = new Map<string, MirroredGrant>()
+  const avatars = new Map<string, MirroredGrant>()
+  const prune = (mirror: Map<string, MirroredGrant>): void => {
     const now = Date.now()
     for (const [reference, entry] of mirror) {
       if (entry.snapshot.expiresAt <= now) {
@@ -39,13 +40,16 @@ export function createBackendJiraImageReader(backend: BackendImageClient): {
     recordGrants(grants) {
       const incarnation = backend.getIncarnation()
       for (const snapshot of grants) {
+        const mirror = 'kind' in snapshot.meta ? avatars : attachments
         mirror.delete(snapshot.reference)
         mirror.set(snapshot.reference, { snapshot, incarnation })
       }
-      prune()
+      prune(attachments)
+      prune(avatars)
     },
     async read(reference, signal) {
-      prune()
+      const mirror = avatars.has(reference) ? avatars : attachments
+      prune(mirror)
       const entry = mirror.get(reference)
       const incarnation = backend.getIncarnation()
       // A same-incarnation grant the backend revoked or expired must stay revoked.
@@ -68,7 +72,8 @@ export function createBackendJiraImageReader(backend: BackendImageClient): {
       )
     },
     clear() {
-      mirror.clear()
+      avatars.clear()
+      attachments.clear()
     }
   }
 }

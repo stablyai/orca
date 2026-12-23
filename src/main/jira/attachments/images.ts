@@ -129,7 +129,7 @@ export async function loadIssueImageAttachments(
       filename: meta.filename,
       mimeType: meta.mimeType,
       byteSize: meta.size,
-      dataUrl: registerAttachmentImageGrant(client, meta)
+      dataUrl: registerAttachmentImageGrant(client.site, meta)
     }))
   }
 

@@ -54,9 +54,34 @@ describe('backend Jira image reader', () => {
     return reader
   }
 
+  it('keeps attachment capacity through avatar churn and restores both kinds after restart', async () => {
+    const reader = createReader()
+    const attachment = jiraImageReference(
+      backend.grants.registerAttachmentImageGrant(client.site, meta)
+    )!
+    let avatar = ''
+    for (let i = 0; i < 2049; i++) {
+      const url = `https://example.atlassian.net/secure/useravatar?avatarId=${i}`
+      avatar = jiraImageReference(
+        backend.grants.registerAttachmentImageGrant(client.site, {
+          kind: 'avatar',
+          id: `avatar:${url}`,
+          url
+        })
+      )!
+    }
+    expect(backend.grants.attachmentImageGrant(attachment)).not.toBeNull()
+    backend = await startBackend()
+    incarnation = 'incarnation-b'
+    expect(await reader.read(attachment)).not.toBeNull()
+    expect(await reader.read(avatar)).not.toBeNull()
+  })
+
   it('keeps a grant revoked inside the same backend incarnation revoked', async () => {
     const reader = createReader()
-    const reference = jiraImageReference(backend.grants.registerAttachmentImageGrant(client, meta))!
+    const reference = jiraImageReference(
+      backend.grants.registerAttachmentImageGrant(client.site, meta)
+    )!
     expect(await reader.read(reference)).not.toBeNull()
 
     backend.cache.clearAttachmentImagesForSite('site-1')
@@ -66,7 +91,9 @@ describe('backend Jira image reader', () => {
 
   it('restores a mirrored grant only into a later incarnation, once', async () => {
     const reader = createReader()
-    const reference = jiraImageReference(backend.grants.registerAttachmentImageGrant(client, meta))!
+    const reference = jiraImageReference(
+      backend.grants.registerAttachmentImageGrant(client.site, meta)
+    )!
 
     backend = await startBackend()
     incarnation = 'incarnation-b'
@@ -80,7 +107,9 @@ describe('backend Jira image reader', () => {
 
   it('records the backend that answered when a read raced its startup', async () => {
     const reader = createReader()
-    const reference = jiraImageReference(backend.grants.registerAttachmentImageGrant(client, meta))!
+    const reference = jiraImageReference(
+      backend.grants.registerAttachmentImageGrant(client.site, meta)
+    )!
     backend = await startBackend()
     incarnation = null
     const call = reader.read(reference)
@@ -94,7 +123,9 @@ describe('backend Jira image reader', () => {
 
   it('does not restore a grant into a backend that already cleared its site', async () => {
     const reader = createReader()
-    const reference = jiraImageReference(backend.grants.registerAttachmentImageGrant(client, meta))!
+    const reference = jiraImageReference(
+      backend.grants.registerAttachmentImageGrant(client.site, meta)
+    )!
     backend = await startBackend()
     incarnation = 'incarnation-b'
     backend.cache.clearAttachmentImagesForSite('site-1')

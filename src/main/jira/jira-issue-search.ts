@@ -1,3 +1,4 @@
+import type { JiraMediaFormat } from '../../shared/jira/jira-attachment-image'
 import { sortByUpdatedAtDescending } from '../../shared/collections/updated-at-order'
 import type {
   JiraIssue,
@@ -29,7 +30,11 @@ const PROJECTS_PER_QUERY = 100
 const BOUNDED_RETRY_SKIP_MS = 5 * 60_000
 // Site id -> when to stop skipping the unbounded-JQL retry; set when its projects did not fit one query.
 const sitesSkippingBoundedRetry = new Map<string, number>()
-type JiraIssueQuery = { filter: JiraIssueFilter; filters?: JiraIssueListFilters } | { jql: string }
+type IssueMapping = { agileFields: JiraAgileFieldIds; mediaFormat?: JiraMediaFormat }
+type JiraIssueQuery = (
+  | { filter: JiraIssueFilter; filters?: JiraIssueListFilters }
+  | { jql: string }
+) & { mediaFormat?: JiraMediaFormat }
 
 function clampLimit(limit: number | undefined, fallback = 30): number {
   return Math.min(Math.max(1, Number.isFinite(limit) ? Number(limit) : fallback), 100)
@@ -43,12 +48,12 @@ async function readIssuesForClient(
   entry: JiraClientForSite,
   query: JiraIssueQuery,
   limit: number,
-  agileFields: JiraAgileFieldIds,
+  mapping: IssueMapping,
   signal: AbortSignal
 ): Promise<JiraIssue[]> {
   if ('jql' in query) {
     try {
-      return await searchIssuesForClient(entry, query.jql, limit, agileFields, signal)
+      return await searchIssuesForClient(entry, query.jql, limit, mapping, signal)
     } catch (error) {
       if (entry.site.authType === 'server' || !isUnboundedJqlError(error)) {
         throw error
@@ -58,7 +63,7 @@ async function readIssuesForClient(
         entry,
         query.jql,
         limit,
-        agileFields,
+        mapping,
         signal
       ).catch(() => null)
       if (!issues) {
@@ -69,12 +74,12 @@ async function readIssuesForClient(
   }
   if (entry.site.authType === 'server') {
     return searchJiraPreset(query.filter, query.filters, (jql) =>
-      searchIssuesForClient(entry, jql, limit, agileFields, signal)
+      searchIssuesForClient(entry, jql, limit, mapping, signal)
     )
   }
   const jql = buildJiraPresetJql(query.filter, query.filters)
   if (query.filter !== 'all') {
-    return searchIssuesForClient(entry, jql, limit, agileFields, signal)
+    return searchIssuesForClient(entry, jql, limit, mapping, signal)
   }
   const projectIds = uniqueProjectIds(await readProjectsForClient(entry, signal, true))
   const issues: JiraIssue[] = []
@@ -86,7 +91,7 @@ async function readIssuesForClient(
         entry,
         `project in (${ids.join(', ')}) AND ${jql}`,
         limit,
-        agileFields,
+        mapping,
         signal,
         true
       ))
@@ -115,7 +120,7 @@ async function searchBoundedToVisibleProjects(
   entry: JiraClientForSite,
   jql: string,
   limit: number,
-  agileFields: JiraAgileFieldIds,
+  mapping: IssueMapping,
   signal: AbortSignal
 ): Promise<JiraIssue[] | null> {
   if ((sitesSkippingBoundedRetry.get(entry.site.id) ?? 0) > Date.now()) {
@@ -131,14 +136,14 @@ async function searchBoundedToVisibleProjects(
     return null
   }
   const boundedJql = restrictJiraQueryToProjectIds(jql, projectIds)
-  return searchIssuesForClient(entry, boundedJql, limit, agileFields, signal, true)
+  return searchIssuesForClient(entry, boundedJql, limit, mapping, signal, true)
 }
 
 async function searchIssuesForClient(
   entry: JiraClientForSite,
   jql: string,
   limit: number,
-  agileFields: JiraAgileFieldIds,
+  mapping: IssueMapping,
   signal?: AbortSignal,
   collectPages = false
 ): Promise<JiraIssue[]> {
@@ -156,7 +161,7 @@ async function searchIssuesForClient(
       body: JSON.stringify({
         jql,
         maxResults: limit - issues.length,
-        fields: [...ISSUE_LIST_FIELDS, ...agileFieldIdList(agileFields)],
+        fields: [...ISSUE_LIST_FIELDS, ...agileFieldIdList(mapping.agileFields)],
         ...(nextPageToken ? { nextPageToken } : {})
       }),
       signal
@@ -166,7 +171,7 @@ async function searchIssuesForClient(
     }
     issues.push(
       ...(result.issues ?? []).map((issue) =>
-        mapJiraIssue(entry.site, issue, undefined, agileFields)
+        mapJiraIssue(entry.site, issue, undefined, mapping.agileFields, mapping.mediaFormat)
       )
     )
     if (!collectPages || issues.length >= limit || result.isLast === true) {
@@ -192,9 +197,10 @@ export async function listIssues(
   limit = 30,
   siteId?: JiraSiteSelection | null,
   strict = false,
-  filters?: JiraIssueListFilters
+  filters?: JiraIssueListFilters,
+  mediaFormat?: JiraMediaFormat
 ): Promise<JiraIssue[]> {
-  return runIssueSearch({ filter, filters }, limit, siteId, undefined, strict)
+  return runIssueSearch({ filter, filters, mediaFormat }, limit, siteId, undefined, strict)
 }
 
 export async function searchIssues(
@@ -202,9 +208,10 @@ export async function searchIssues(
   limit = 30,
   siteId?: JiraSiteSelection | null,
   signal?: AbortSignal,
-  strict = false
+  strict = false,
+  mediaFormat?: JiraMediaFormat
 ): Promise<JiraIssue[]> {
-  return runIssueSearch({ jql: jql.trim() }, limit, siteId, signal, strict)
+  return runIssueSearch({ jql: jql.trim(), mediaFormat }, limit, siteId, signal, strict)
 }
 
 async function runIssueSearch(
@@ -226,11 +233,14 @@ async function runIssueSearch(
     Promise.all(
       entries.map(async (entry, index) => {
         // Discovery owns a slot, so finish it before acquiring the search slot.
-        const agileFields = await getAgileFieldIds(entry, requestSignal)
+        const mapping = {
+          agileFields: await getAgileFieldIds(entry, requestSignal),
+          mediaFormat: query.mediaFormat
+        }
         // Pass cancellation through queue admission so abandoned searches do not occupy the shared pool.
         await acquire(requestSignal)
         try {
-          return await readIssuesForClient(entry, query, safeLimit, agileFields, requestSignal)
+          return await readIssuesForClient(entry, query, safeLimit, mapping, requestSignal)
         } catch (error) {
           if (requestSignal.aborted) {
             // Abandoned by the caller: not a site failure, so don't clear tokens or mask a real one.

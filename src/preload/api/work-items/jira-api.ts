@@ -39,6 +39,7 @@ export type JiraApi = {
     siteId?: string
   }) => Promise<{ ok: true; viewer: JiraViewer } | { ok: false; error: string }>
   searchIssues: (args: {
+    mediaFormat?: JiraMediaFormat
     jql: string
     limit?: number
     siteId?: JiraSiteSelection
@@ -46,6 +47,7 @@ export type JiraApi = {
   }) => Promise<JiraIssue[]>
   cancelSearchIssues: (args: { requestId: string }) => Promise<void>
   listIssues: (args?: {
+    mediaFormat?: JiraMediaFormat
     filter?: JiraIssueFilter
     limit?: number
     siteId?: JiraSiteSelection
@@ -94,16 +96,22 @@ export type JiraApi = {
   }) => Promise<JiraCreateField[]>
   listPriorities: (args?: { siteId?: string }) => Promise<JiraPriority[]>
   listAssignableUsers: (args: {
+    mediaFormat?: JiraMediaFormat
     key: string
     query?: string
     siteId?: string
   }) => Promise<JiraUser[]>
   listAssignableUsersForProject: (args: {
+    mediaFormat?: JiraMediaFormat
     projectIdOrKey: string
     query?: string
     siteId?: string
   }) => Promise<JiraUser[]>
-  searchUsers: (args?: { query?: string; siteId?: string }) => Promise<JiraUser[]>
+  searchUsers: (args?: {
+    mediaFormat?: JiraMediaFormat
+    query?: string
+    siteId?: string
+  }) => Promise<JiraUser[]>
   listTransitions: (args: {
     key: string
     siteId?: string

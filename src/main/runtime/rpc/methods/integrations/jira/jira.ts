@@ -125,8 +125,8 @@ export const JIRA_METHODS = [
     name: 'jira.searchIssues',
     ...notShared('workspace'),
     params: SearchIssues,
-    handler: async (params, { runtime, signal }) =>
-      runtime.jiraSearchIssues(params.jql, params.limit, params.siteId, signal, params.strict)
+    handler: async ({ jql, limit, siteId, strict, mediaFormat }, { runtime, signal }) =>
+      runtime.jiraSearchIssues(jql, limit, siteId, signal, strict, mediaFormat)
   }),
   defineMethod({
     name: 'jira.listIssues',
@@ -138,7 +138,8 @@ export const JIRA_METHODS = [
         params?.limit,
         params?.siteId,
         params?.strict,
-        params?.filters
+        params?.filters,
+        params?.mediaFormat
       )
   }),
   defineMethod({
@@ -270,14 +271,15 @@ export const JIRA_METHODS = [
     name: 'jira.listAssignableUsers',
     ...notShared('workspace'),
     params: AssignableUsers,
-    handler: async (params, { runtime }) =>
-      runtime.jiraListAssignableUsers(params.key.trim(), params.query, params.siteId, params.strict)
+    handler: async ({ key, query, siteId, strict, mediaFormat }, { runtime }) =>
+      runtime.jiraListAssignableUsers(key.trim(), query, siteId, strict, mediaFormat)
   }),
   defineMethod({
     name: 'jira.searchUsers',
     ...notShared('workspace'),
     params: UserSearch,
-    handler: async (params, { runtime }) => runtime.jiraSearchUsers(params.query, params.siteId)
+    handler: async (params, { runtime }) =>
+      runtime.jiraSearchUsers(params.query, params.siteId, params.mediaFormat)
   }),
   defineMethod({
     name: 'jira.listTransitions',
