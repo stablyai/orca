@@ -67,8 +67,9 @@ export function useEmulatorPaneSession({
   const [streamKey, setStreamKey] = useState<string | null>(prelaunchedState.streamKey)
   const mountedRef = useRef(true)
   const liveTargetRef = useRef<string | null>(prelaunchedState.liveTarget)
-  const { devices, setDevices, refreshDevices, deviceRefreshErrorRef, markDeviceBooted } =
-    useEmulatorDeviceInventory(worktreeId, mountedRef, setError)
+  const inventory = useEmulatorDeviceInventory(worktreeId, mountedRef, setError)
+  const { devices, setDevices, deviceRefreshErrorRef, markDeviceBooted } = inventory
+  const { refreshDevices: refreshWorkspace } = inventory
   const suppressAutoAttachRef = useRef(false)
   const refreshStreamKey = useCallback(() => setStreamKey(String(Date.now())), [])
   const {
@@ -149,14 +150,14 @@ export function useEmulatorPaneSession({
       setLoading(true)
       setError(null)
       setEmulatorTabLabel(tabId, 'Starting…')
+      const refreshDevices = paired ? async () => devices : refreshWorkspace
       let requestedTarget: string | undefined
       try {
-        let list = devices
-        if (!paired && list.length === 0) {
-          list = (await refreshDevices()) ?? []
-        }
-        if (!paired && list.length === 0 && deviceRefreshErrorRef.current) {
-          throw deviceRefreshErrorRef.current
+        const list = devices.length === 0 ? await refreshDevices() : devices
+        if (list.length === 0 && deviceRefreshErrorRef.current) {
+          if (!paired) {
+            throw deviceRefreshErrorRef.current
+          }
         }
         const runtimeTarget = emulatorRuntimeTarget(worktreeId)
         const supportsPreferences =
@@ -229,10 +230,8 @@ export function useEmulatorPaneSession({
         setError(emulatorStartErrorText(e))
         // A refused device leaves the live one on screen, so selection and Shut down stay on it.
         setSelectedUdid((selected) => liveTargetRef.current ?? selected)
-        if (tabId) {
-          const label = liveTargetRef.current ? session?.info?.displayName : undefined
-          setEmulatorTabLabel(tabId, label ?? SIMULATOR_DEFAULT_TAB_LABEL)
-        }
+        const label = liveTargetRef.current ? session?.info?.displayName : undefined
+        setEmulatorTabLabel(tabId, label ?? SIMULATOR_DEFAULT_TAB_LABEL)
       } finally {
         if (mountedRef.current && request === attachRequestRef.current) {
           setLoading(false)
@@ -246,7 +245,7 @@ export function useEmulatorPaneSession({
       configuredDefaultUdid,
       devices,
       loading,
-      refreshDevices,
+      refreshWorkspace,
       resetVisualOrientation,
       selectedUdid,
       session,
@@ -259,6 +258,7 @@ export function useEmulatorPaneSession({
     setSelectedUdid(configuredDefaultUdid)
   }
 
+  const { refreshDevices } = inventory
   const shutdown = useEmulatorPaneShutdown({
     loading,
     mountedRef,
