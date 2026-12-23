@@ -24,6 +24,8 @@ vi.mock('../../store', () => ({
 
 import { installSharedBotHostCatalog } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { registerBotDeepLinkIpcBridge } from './bot-deep-link-ipc-bridge'
+// Evaluated up front so the bridge's lazy import resolves inside each test's wait.
+import './bot-deep-link-open'
 
 let uninstallCatalog: (() => void) | null = null
 

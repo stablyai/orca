@@ -3,7 +3,7 @@
 
 /** Native executable binaries across POSIX and Windows (`.exe`) for format/arch verification. */
 export function isOrcadNativeBinaryArtifact(filename: string): boolean {
-  return /(?:^|\/)(?:(?:orcad|rg|spawn-helper|orca-provider-exec|journal-file-lock|orca-terminal-host|orca-sidecar)|(?:orcad|rg|orca|orca-terminal-host|orca-sidecar|journal-file-lock)\.exe)$/.test(
+  return /(?:^|\/)(?:(?:orcad|rg|spawn-helper|orca-provider-exec|orca-process-query|journal-file-lock|orca-terminal-host|orca-sidecar)|(?:orcad|rg|orca|orca-terminal-host|orca-sidecar|journal-file-lock)\.exe)$/.test(
     filename
   )
 }
@@ -28,16 +28,20 @@ const STANDALONE_COMMON_FILES: readonly string[] = [
   'github-cache-writer-worker-entry.js',
   'codex-rollout-history-references-worker-entry.js',
   'orchestration-reader-entry.js',
+  'page-metadata-worker-entry.js',
   'port-scan-command-worker-entry.js',
   'session-scanner-service-entry.js',
+  'wsl-transcript-fs-process-entry.js',
   'session-search-worker-entry.js',
   'worker-thread-child-process-entry.js',
+  'speech-migration-worker-entry.js',
   'claude-profile-setup-worker-entry.js',
   'claude-conversation-fork-worker-entry.js',
   'usage-scan-worker-entry.js',
   'workspace-space-scan-worker-entry.js',
   'stt-worker.js',
   'google-pdf-text-worker-entry.js',
+  'browser-cookie-source-sites-worker-entry.js',
   'computer-sidecar.js',
   'computer-use-linux/runtime.py',
   'computer-use-windows/runtime.ps1',
@@ -87,6 +91,9 @@ export function orcadStandaloneTargetNativeArtifacts(target: string): string[] {
     )
   } else {
     files.push('bin/orca-provider-exec')
+    if (target.startsWith('darwin-')) {
+      files.push('bin/orca-process-query', 'orcad.libsqlite3.dylib')
+    }
   }
   return files
 }
@@ -106,6 +113,7 @@ export function orcadStandaloneArtifactFilenames(
     ...commonFiles,
     '.server-target',
     '.build-hash',
+    '.aot',
     ...orcadStandaloneTargetNativeArtifacts(target),
     ...(mobileWebAssets ?? [])
   ]
@@ -120,5 +128,5 @@ export function orcadStandaloneTemplateCommonFilenames(
 
 /** Files stored under a standalone Bun template's `targets/<target>/`. */
 export function orcadStandaloneTemplateTargetFilenames(target: string): string[] {
-  return ['.server-target', '.build-hash', ...orcadStandaloneTargetNativeArtifacts(target)]
+  return ['.server-target', '.build-hash', '.aot', ...orcadStandaloneTargetNativeArtifacts(target)]
 }

@@ -249,8 +249,6 @@ export type RegionalRehomeAttempt = AssignmentIdentity & {
   sendAttempts: number
 }
 
-export type RegionalHostDrainOutcome = 'accepted' | 'already-accepted' | 'host-not-connected'
-
 export type RegionalRehomeFleetSafety = RegionalRehomeSafetySnapshot & {
   requiredCells: number
   missingCells: number
@@ -478,11 +476,6 @@ const ROLL_ISOLATION_STAMP_MAX_AGE_MS = 2 * 60 * 60_000
 const REGION_PREFERENCE_RETENTION_MS = 30 * 24 * 60 * 60_000
 const REGIONAL_REHOME_UNREGISTERED_REFRESH_MS = 5 * 60_000
 const REGIONAL_REHOME_MAX_REFRESH_MS = 24 * 60 * 60_000
-// Drain grace is enforced by session-scoped cell state that any control
-// reconnect sheds, so receipted attempts can stall dual-homed past grace;
-// redrains re-dispatch them with the elapsed (zero) grace until they detach.
-export const REGIONAL_REHOME_REDRAIN_INTERVAL_MS = 60_000
-export const REGIONAL_REHOME_REDRAIN_SEND_LIMIT = 20
 export const REGIONAL_REHOME_QUARANTINE_FAILURES = 3
 export const REGIONAL_REHOME_QUARANTINE_MS = 15 * 60_000
 const REGIONAL_REHOME_QUARANTINE_EXCLUSION_LIMIT = 50

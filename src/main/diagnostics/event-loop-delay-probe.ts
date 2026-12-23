@@ -3,6 +3,7 @@ import { loadavg } from 'node:os'
 import { join } from 'node:path'
 import { monitorEventLoopDelay } from 'node:perf_hooks'
 import { hasActiveTraceSink, startSpan } from '../observability/tracer'
+import { createLayoutFallbackWindowTracker } from '../../shared/workspace-layout/layout-fallback-counters'
 import {
   getSystemPowerTimestamps,
   subscribeSystemPowerLifecycle,
@@ -80,7 +81,8 @@ function mainThreadCpuMs(): number {
 
 export function traceStallWindow(
   processKind: EventLoopDelayWindow['process'],
-  readPowerContext?: () => EventLoopPowerContext | null
+  readPowerContext?: () => EventLoopPowerContext | null,
+  readExtra?: () => object | undefined
 ): (window: EventLoopStallWindow) => void {
   return (window: EventLoopStallWindow): void => {
     const powerContext = readPowerContext?.() ?? null
@@ -124,6 +126,7 @@ export function traceStallWindow(
                 : { 'eventLoop.longGapSyncCallCpuMs': Math.round(window.longGapSyncCall.cpuMs) })
             }
           : {}),
+        ...readExtra?.(),
         ...(powerContext?.systemIdleState === undefined
           ? {}
           : { 'host.systemIdleState': powerContext.systemIdleState }),
@@ -189,6 +192,7 @@ export function startEventLoopDelayProbe(
   const delayReport = isEventLoopDelayProbeEnabled(env)
     ? createDelayReport(processKind, userDataPath, startedAt)
     : null
+  const fallbacks = processKind === 'main' ? createLayoutFallbackWindowTracker() : null
   const stallSummary =
     processKind === 'main'
       ? createEventLoopStallSummary(
@@ -197,12 +201,13 @@ export function startEventLoopDelayProbe(
             ...MAIN_STALL_SUMMARY,
             ...(delayReport ? {} : { idle: MAIN_IDLE_TICKS }),
             syncCalls: { longest: longestSyncCall, reset: resetSyncCalls },
+            onWindowReset: fallbacks?.reset,
             power: {
               suspendCount: systemSuspendCount,
               timestamps: getSystemPowerTimestamps
             }
           },
-          traceStallWindow(processKind, readPowerContext),
+          traceStallWindow(processKind, readPowerContext, fallbacks?.readSpanAttributes),
           startedWallAt
         )
       : null

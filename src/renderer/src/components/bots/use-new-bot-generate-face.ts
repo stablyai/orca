@@ -1,31 +1,20 @@
 // The Generate face of a bot not yet made (New bot, Import): kept by the dialog, above the picker's
 // popover, so a run goes on with it closed and, after Create, follows the bot made.
-import { useRef } from 'react'
+import { botRefKey } from '@/lib/bot-hosts'
 import { useGenerateFace, type GenerateFace } from './AvatarGenerateFace'
+import { readyForToast } from './avatar-generation-request-apply'
+import { setWaitingPicture } from './avatar-generation-requests'
 import { noteBotPictureChoice } from './bot-picture-ops'
 import { useBotAvatarIntakeState, type BotAvatarIntake } from './use-bot-avatar-intake'
 import type { NewBotPicture } from './use-new-bot-picture'
 import type { Bot } from '../../../../shared/bot-types'
 
-function useNewBotGenerateFace(picture: NewBotPicture, intake: BotAvatarIntake): GenerateFace {
-  // A picture taken in after Generate was asked for wins.
-  const generateTurn = useRef<(() => boolean) | null>(null)
-  return useGenerateFace(
-    (made, apply) => {
-      const ownTurn = generateTurn.current?.() ?? true
-      if (apply && ownTurn) {
-        picture.onUpload(made.png, -1)
-      }
-    },
-    () => {
-      generateTurn.current = intake.claim()
-    },
-    {
-      owner: () => ({ kind: 'draft', key: picture.choiceKey }),
-      background: true,
-      draft: picture.descriptionDraft
-    }
-  )
+function useNewBotGenerateFace(picture: NewBotPicture): GenerateFace {
+  return useGenerateFace(() => {}, {
+    owner: () => ({ kind: 'draft', key: picture.choiceKey }),
+    background: true,
+    draft: picture.descriptionDraft
+  })
 }
 
 /** For an intake's `onTake`: a picture taken in is a choice for the dialog's bot from the moment it
@@ -38,32 +27,41 @@ function draftPictureTake(pictureKey: string): () => () => void {
 }
 
 /** New bot's picture intake, for pictures pasted, dropped or uploaded in the dialog and the picture
- *  popover alike (none while Create runs, which has taken the picture), and its Generate face, which
- *  takes turns with it. */
+ *  popover alike (none while Create runs, which has taken the picture), and its Generate face. */
 export function useNewBotDialogPicture(
   picture: NewBotPicture,
   creating: boolean
 ): { intake: BotAvatarIntake; face: GenerateFace } {
+  const face = useNewBotGenerateFace(picture)
   const intake = useBotAvatarIntakeState({
-    onPicture: picture.placeUpload,
+    // The newer choice: a generated picture still waiting is discarded.
+    onPicture: (png) => {
+      face.settle()
+      picture.placeUpload(png)
+    },
     undoable: false,
     onTake: draftPictureTake(picture.choiceKey),
     disabled: creating
   })
-  return { intake, face: useNewBotGenerateFace(picture, intake) }
+  return { intake, face }
 }
 
-/** Create takes the picture now: a run still going, unless a newer choice was made, follows the bot the
- *  returned call's create makes, and goes back to the dialog when it makes none. */
+/** Create takes the picture shown now: a run still going, or a picture not yet decided on, follows the
+ *  bot the returned call's create makes, and stays with the dialog when it makes none. */
 export function followedByPicture(
   face: GenerateFace,
   target: Parameters<GenerateFace['handOff']>[0]
 ): <T extends Bot | null>(create: Promise<T>) => Promise<T> {
   const handOff = face.handOff(target)
+  const undecided = face.waiting
   return (create) =>
     create.then(
       (bot) => {
         if (bot) {
+          if (undecided) {
+            setWaitingPicture(botRefKey(bot), undecided)
+            readyForToast(bot, bot.name)
+          }
           handOff?.created(bot)
         } else {
           handOff?.failed()

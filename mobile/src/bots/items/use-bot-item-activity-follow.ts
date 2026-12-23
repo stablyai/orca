@@ -1,4 +1,4 @@
-import { useCallback, useRef } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { Platform } from 'react-native'
 import {
   useMobileNativeChatTailFollow,
@@ -67,6 +67,10 @@ export function useBotItemActivityFollow(args: { scopeKey: string; hasItems: boo
   const onScroll = useCallback(
     (event: { nativeEvent: MobileScrollTailMetrics }) => {
       const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent
+      // A sent comment grows the page and shrinks its box: a scroll event told after that isn't the reader's.
+      const resized =
+        contentSize.height !== contentHeight.current ||
+        layoutMeasurement.height !== viewHeight.current
       offset.current = contentOffset.y
       viewHeight.current = layoutMeasurement.height
       contentHeight.current = contentSize.height
@@ -83,7 +87,7 @@ export function useBotItemActivityFollow(args: { scopeKey: string; hasItems: boo
       } else {
         centring.current = null
       }
-      report(event.nativeEvent, step === 'reader')
+      report(event.nativeEvent, step === 'reader' && !resized)
     },
     [report, scopeKey]
   )
@@ -137,16 +141,31 @@ export function useBotItemActivityFollow(args: { scopeKey: string; hasItems: boo
     },
     [release, scopeKey]
   )
-  /** Back to the page's top, no longer following the end. */
-  const top = useCallback(() => {
-    centring.current = null
-    release()
-    scroll.current?.scrollTo({ y: 0, animated: false })
-  }, [release])
   const followTail = tail.jumpToTail
   const jumpToTail = useCallback(() => {
     centring.current = null
     followTail()
   }, [followTail])
-  return { tail, ref, onScroll, onContentSizeChange, onLayout, center, top, jumpToTail }
+  return { tail, ref, onScroll, onContentSizeChange, onLayout, center, jumpToTail }
+}
+
+const EMPTY_ASK_IDS: ReadonlySet<string> = new Set()
+
+/** Ask ids answered during this visit to `scopeKey`, kept expanded until the reader leaves. */
+export function useBotItemAnsweredThisVisit(scopeKey: string) {
+  const [visit, setVisit] = useState<{ scope: string; ids: ReadonlySet<string> }>(() => ({
+    scope: scopeKey,
+    ids: EMPTY_ASK_IDS
+  }))
+  const ids = visit.scope === scopeKey ? visit.ids : EMPTY_ASK_IDS
+  const mark = useCallback(
+    (askId: string) => {
+      setVisit((prev) => {
+        const current = prev.scope === scopeKey ? prev.ids : EMPTY_ASK_IDS
+        return current.has(askId) ? prev : { scope: scopeKey, ids: new Set(current).add(askId) }
+      })
+    },
+    [scopeKey]
+  )
+  return { ids, mark }
 }

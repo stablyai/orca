@@ -108,7 +108,8 @@ describe('desktop conversation workers status counts', () => {
     })
 
     const tracker = new ConversationWorkers({
-      workerActivities: (links) => conversationWorkerActivities({ workers: { read } }, links),
+      workerActivities: (links, options) =>
+        conversationWorkerActivities({ workers: { read } }, links, options),
       linkedFor: () => makeLinked(homeLink),
       emit: (event) => emitted.push(event),
       setTimer: (run) => {
@@ -146,10 +147,11 @@ describe('desktop conversation workers status counts', () => {
     let scheduledRun: (() => void) | null = null
 
     const tracker = new ConversationWorkers({
-      workerActivities: (links) =>
+      workerActivities: (links, options) =>
         conversationWorkerActivities(
           { workers: { read: async () => new Map([[link.sessionId, currentWorkers]]) } },
-          links
+          links,
+          options
         ),
       linkedFor: (paneKey) => (paneKey === link.paneKey ? makeLinked(link) : null),
       emit: (event) => emitted.push(event),
@@ -216,10 +218,11 @@ describe('desktop conversation workers status counts', () => {
     let scheduledRun: (() => void) | null = null
 
     const tracker = new ConversationWorkers({
-      workerActivities: (links) =>
+      workerActivities: (links, options) =>
         conversationWorkerActivities(
           { workers: { read: async () => new Map([[link.sessionId, currentWorkers]]) } },
-          links
+          links,
+          options
         ),
       linkedFor: (paneKey) => (paneKey === link.paneKey ? makeLinked(link) : null),
       emit: (event) => emitted.push(event),
@@ -269,10 +272,11 @@ describe('desktop conversation workers status counts', () => {
     const emitted: ConversationEvent[] = []
 
     const tracker = new ConversationWorkers({
-      workerActivities: (links) =>
+      workerActivities: (links, options) =>
         conversationWorkerActivities(
           { workers: { read: async () => new Map([[link.sessionId, currentWorkers]]) } },
-          links
+          links,
+          options
         ),
       linkedFor: (paneKey) => (paneKey === link.paneKey ? makeLinked(link) : null),
       emit: (event) => emitted.push(event),
@@ -615,7 +619,7 @@ describe('desktop conversation workers status counts', () => {
     const emitted: ConversationEvent[] = []
     let scheduledRun: (() => void) | null = null
     const tracker = new ConversationWorkers({
-      workerActivities: (links) =>
+      workerActivities: (links, options) =>
         conversationWorkerActivities(
           {
             workers: {
@@ -631,7 +635,8 @@ describe('desktop conversation workers status counts', () => {
               }
             }
           },
-          links
+          links,
+          options
         ),
       linkedFor: (paneKey) => (paneKey === link.paneKey ? makeLinked(link) : null),
       emit: (event) => emitted.push(event),
@@ -670,10 +675,10 @@ describe('desktop conversation workers status counts', () => {
     })
     expect(scheduledRun).not.toBeNull()
 
-    // Adding an orchestration worker preserves both counts independently (driven by scheduled poll)
+    // Starting an orchestration worker on a follow-up turn preserves both counts independently
     currentWorkers = [{ state: 'working', activity: 'working' }]
     now += CONVERSATION_WORKERS_POLL_MS
-    await runScheduledPoll()
+    await tracker.check(link.paneKey, 'turn-ended')
     expect(readTasksCalls).toBe(2)
     expect(emitted.at(-1)).toMatchObject({
       kind: 'workers',
@@ -739,7 +744,7 @@ describe('desktop conversation workers status counts', () => {
     let scheduledRun: (() => void) | null = null
 
     const tracker = new ConversationWorkers({
-      workerActivities: (links) =>
+      workerActivities: (links, options) =>
         conversationWorkerActivities(
           {
             workers: {
@@ -752,7 +757,8 @@ describe('desktop conversation workers status counts', () => {
               readTasks: () => new Map([[link.sessionId, currentTasks]])
             }
           },
-          links
+          links,
+          options
         ),
       linkedFor: (paneKey) => (paneKey === link.paneKey ? makeLinked(link) : null),
       emit: (event) => emitted.push(event),

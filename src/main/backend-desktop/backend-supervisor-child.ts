@@ -1,6 +1,16 @@
+import { spawnProcess } from '@orca/process-host'
+import { dirname } from 'node:path'
 import { MessageChannelMain, utilityProcess, type UtilityProcess } from 'electron'
 import { recordDurableCrashBreadcrumb } from '../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 import { BackendPortRpc } from '../../shared/backend/backend-port-rpc'
+import {
+  desktopAppResourcesPathEnv,
+  resolveDevBunAotCoreRuntimePath,
+  resolveReadyDesktopBunAotRuntimePath
+} from '../../shared/runtime/desktop-bun-aot-runtime'
+import { deleteEnvKeys } from '../../shared/runtime/install-sibling-require'
+import { buildOrcaInternalChildArgs } from '../../shared/runtime/orcad-internal-child'
+import { createBackendParentIpcBridge } from '../backend/backend-ipc-port'
 import {
   BACKEND_UTILITY_PROCESS_NAME,
   type BackendSupervisorRole
@@ -17,6 +27,7 @@ import {
   isBackendProcessAlive,
   isBackendReadyMessage,
   isBackendStartupProgressMessage,
+  stopBackendUtilityChild,
   terminateBackendChild,
   type BackendChildMessage
 } from './backend-desktop-capabilities'
@@ -28,6 +39,10 @@ import {
   createResettableTimer,
   type BackendSupervisorOptions
 } from './backend-supervisor-state'
+import {
+  recordBunAotStartupFailure,
+  startBunAotHelperHealthProbe
+} from '../runtime/bun-aot-runtime-health'
 import type { UsageWorktreeSource } from '../usage/worktree-attribution/usage-worktree-metadata'
 
 export function spawnBackendChild(args: {
@@ -45,26 +60,86 @@ export function spawnBackendChild(args: {
   onExited: (child: UtilityProcess) => void
 }) {
   const msg = backendRoleMessages(args.role)
+  const startedAt = performance.now()
   const { port1, port2 } = new MessageChannelMain()
+  // The shipped Bun AOT binary has only the usage role; the core needs an explicit dev build.
+  const desktopAotRuntime =
+    args.role === 'usage'
+      ? resolveReadyDesktopBunAotRuntimePath()
+      : resolveDevBunAotCoreRuntimePath()
   const entry = resolveWorkerThreadEntryPath(
     currentWorkerEntryLayout(__dirname),
     'backend-entry.js'
   )
-  const child = utilityProcess.fork(entry, [], {
-    serviceName: BACKEND_UTILITY_PROCESS_NAME,
-    // Cap V8 young-gen semi-spaces via --js-flags (Electron utilityProcess ignores bare V8 flags): 4 MB for usage, 8 MB for runtime (matches ORCAD_RUNTIME_V8_FLAGS).
-    execArgv: [
-      args.role === 'usage'
-        ? '--js-flags=--max-semi-space-size=4'
-        : '--js-flags=--max-semi-space-size=8'
-    ],
-    ...withInheritedWorkerCompileCacheEnv(),
-    stdio: ['ignore', 'ignore', 'pipe']
-  })
+  const bridge = desktopAotRuntime
+    ? (() => {
+        try {
+          return createBackendParentIpcBridge(
+            spawnProcess({
+              program: desktopAotRuntime,
+              args: buildOrcaInternalChildArgs('backend-entry'),
+              cwd: dirname(desktopAotRuntime),
+              stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
+              env: (() => {
+                const env = {
+                  ...process.env,
+                  ...withInheritedWorkerCompileCacheEnv().env,
+                  ...desktopAppResourcesPathEnv()
+                }
+                deleteEnvKeys(env, ['BUN_OPTIONS', 'BUN_BE_BUN'])
+                env.BUN_OPTIONS = '--smol'
+                return env
+              })()
+            })
+          )
+        } catch (error) {
+          const code =
+            error instanceof Error && 'code' in error && typeof error.code === 'string'
+              ? error.code
+              : null
+          recordBunAotStartupFailure('backend', code ? `spawn_error_${code}` : 'spawn_error', {
+            elapsedMs: performance.now() - startedAt
+          })
+          throw error
+        }
+      })()
+    : null
+  const child = bridge
+    ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: createBackendParentIpcBridge implements every UtilityProcess method and event consumed by the supervisor.
+      (bridge as unknown as UtilityProcess)
+    : utilityProcess.fork(entry, [], {
+        serviceName: BACKEND_UTILITY_PROCESS_NAME,
+        // Cap V8 young-gen semi-spaces via --js-flags (Electron utilityProcess ignores bare V8 flags): 4 MB for usage, 8 MB for runtime (matches ORCAD_RUNTIME_V8_FLAGS).
+        execArgv: [
+          args.role === 'usage'
+            ? '--js-flags=--max-semi-space-size=4'
+            : '--js-flags=--max-semi-space-size=8'
+        ],
+        ...withInheritedWorkerCompileCacheEnv(),
+        stdio: ['ignore', 'ignore', 'pipe']
+      })
+  const healthProbe = startBunAotHelperHealthProbe('backend', bridge !== null)
   let isReady = false,
     settled = false,
     disposed = false,
-    exitHandled = false
+    exitHandled = false,
+    startupFailureRecorded = false
+  const recordUnexpectedAotStartupFailure = (reason: string, exitCode?: number | null): void => {
+    if (
+      bridge !== null &&
+      !isReady &&
+      !startupFailureRecorded &&
+      !disposed &&
+      !args.isIdleRetired(child) &&
+      args.isDesiredRunning()
+    ) {
+      startupFailureRecorded = true
+      recordBunAotStartupFailure('backend', reason, {
+        elapsedMs: performance.now() - startedAt,
+        exitCode
+      })
+    }
+  }
   let incarnation: string | undefined
   let childPid = child.pid
   let closeOwnerWatch: (() => void) | undefined
@@ -92,7 +167,11 @@ export function spawnBackendChild(args: {
   const clearAll = (): void => (startupTimer.clear(), exitWatcher.clear(), closeOwnerWatch?.())
   const startupTimer = createResettableTimer(
     args.startupTimeoutMs,
-    () => (failed(new Error(msg.unavailableTimeout)), killAndWatch())
+    () => (
+      recordUnexpectedAotStartupFailure('startup_timeout'),
+      failed(new Error(msg.unavailableTimeout)),
+      killAndWatch()
+    )
   )
   const control = new BackendPortRpc(
     backendMessagePort(port1),
@@ -125,11 +204,13 @@ export function spawnBackendChild(args: {
     }
     exitHandled = true
     clearAll()
+    const expected = disposed || args.isIdleRetired(child) || !args.isDesiredRunning()
+    recordUnexpectedAotStartupFailure('exit_before_ready', bridge ? bridge.rawExitCode : code)
     recordDurableCrashBreadcrumb('backend_process_exited', {
       pid: childPid ?? null,
       incarnation: incarnation ?? null,
       exitCode: code,
-      expected: disposed || args.isIdleRetired(child) || !args.isDesiredRunning()
+      expected
     })
     failed(new Error(msg.disconnected))
     args.onExited(child)
@@ -142,6 +223,7 @@ export function spawnBackendChild(args: {
         return
       }
       settled = true
+      recordUnexpectedAotStartupFailure('startup_failed')
       startupTimer.clear()
       args.onDisposer(child, ready, () =>
         exitWatcher.ensureDeadForRetry()
@@ -162,10 +244,16 @@ export function spawnBackendChild(args: {
         incarnation = message.incarnation
         settled = true
         startupTimer.clear()
+        healthProbe.markReady(childPid ?? child.pid)
         control.notePeerActivity()
         args.onReady(child, incarnation)
         resolve()
       } else if (message.type === 'failed') {
+        const detail =
+          typeof message.errorCode === 'string' && message.errorCode.length > 0
+            ? `failed_${message.errorCode}`
+            : 'child_failed'
+        recordUnexpectedAotStartupFailure(detail)
         failed(new Error(msg.startFailed))
         killAndWatch()
       }
@@ -175,8 +263,25 @@ export function spawnBackendChild(args: {
   child.stderr?.on('data', (chunk: Buffer) =>
     console.warn(`[backend] ${chunk.toString().slice(0, 16_384)}`)
   )
-  child.on('error', () => (failed(new Error(msg.startFailed)), killAndWatch()))
+  child.on('error', (error: unknown) => {
+    const code =
+      error instanceof Error && 'code' in error && typeof error.code === 'string'
+        ? error.code
+        : null
+    recordUnexpectedAotStartupFailure(code ? `child_error_${code}` : 'child_error')
+    failed(new Error(msg.startFailed))
+    killAndWatch()
+  })
   child.once('exit', (code) => finalizeExit(code))
   closeOwnerWatch = sendBackendBootstrap(child, port2, () => args.isCurrent(child), args.role)
-  return { child, control, ready, exited }
+  const stop = (deadlineMs: number): Promise<void> =>
+    stopBackendUtilityChild({
+      child,
+      control,
+      closeOwnerWatch,
+      exited,
+      isCurrentChild: args.isCurrent,
+      deadlineMs
+    })
+  return { child, control, ready, exited, stop }
 }

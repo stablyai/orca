@@ -9,17 +9,26 @@ import { applyJournalDomainSubmission } from './journal-domain-submission-admiss
 import { applyJournalDomainDispatch } from './journal-domain-dispatch'
 import { applyJournalDomainItem } from './journal-domain-item'
 import { readJournalDomainDispatchItem } from './journal-domain-dispatch-placement'
+import { readJournalDomainRestartCut } from './journal-sql-restart-cut'
+import { readJournalSqlUsageLimitCut } from './journal-sql-status-cuts'
+import { JournalSqlStatusContext } from './journal-sql-status-context'
 import { journalDomainSubmission } from './journal-domain-status-inputs'
 import { JournalSqlScope } from './journal-sql-scope'
+import { agentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
 import { codexTurnLifecycleIdentity } from '../../codex/structured/journal/codex-structured-journal-translation-turns'
 import { codexProviderHandle } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { AgentJournalSubmissionSchema } from '../../../shared/agent-session/journal/agent-session-journal-submission-schema'
+import { savedRewindKeys } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 
-const directories: string[] = []
+const opened: { directory: string; db: Database }[] = []
 afterEach(() => {
-  for (const directory of directories.splice(0)) {
+  for (const { directory, db } of opened.splice(0)) {
+    // An open file cannot be removed on Windows.
+    db.close()
     rmSync(directory, { recursive: true, force: true })
   }
 })
@@ -37,8 +46,8 @@ const facts = {
 
 function journal() {
   const directory = mkdtempSync(join(tmpdir(), 'orca-steer-placement-'))
-  directories.push(directory)
   const db = new Database(join(directory, 'journal.sqlite'))
+  opened.push({ directory, db })
   migrateJournalDomainSchema(db)
   ensureAgentSessionAttachmentClaimTables(db)
   db.prepare(`INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
@@ -72,7 +81,7 @@ function journal() {
       now++
     )
   }
-  const openTurn = (turnId: string, opener: string) =>
+  const openTurn = (turnId: string, opener: string, failedAt?: number) =>
     applyJournalDomainItem(
       db,
       target,
@@ -82,15 +91,15 @@ function journal() {
         body: {
           kind: 'turn',
           turnId,
-          state: 'running',
+          state: failedAt === undefined ? 'running' : 'completed',
+          ...(failedAt === undefined ? {} : { outcome: 'failure' as const, completedAt: failedAt }),
           userItemId: agentJournalSubmissionKey(opener)
         },
         options: { turnScope: { kind: 'thread' }, fence: 1 }
       },
       now++
     )
-  /** The agent took the message as a steer and answered it in `turnId`. */
-  const acceptSteer = (id: string, turnId: string) =>
+  const acceptSteer = (id: string, turnId: string, via: 'start' | 'steer' = 'steer') =>
     applyJournalDomainDispatch(
       db,
       target,
@@ -101,20 +110,50 @@ function journal() {
           fence: 1,
           state: 'accepted',
           providerIdentity: { provider: 'orca', clientMessageId: id },
-          answeredInTurn: { turn: codexTurnLifecycleIdentity('chat', turnId), via: 'steer' }
+          answeredInTurn: { turn: codexTurnLifecycleIdentity('chat', turnId), via }
         }
       },
       now++
     )
+  /** A Stop cut the steer off before the agent read it; the host reports it late, as ACP does. */
+  const stopSteer = (id: string) =>
+    applyJournalDomainDispatch(
+      db,
+      target,
+      {
+        kind: 'late-dispatch',
+        input: {
+          clientMessageId: id,
+          fence: 1,
+          state: 'accepted',
+          providerIdentity: { provider: 'orca', clientMessageId: id },
+          notAnswered: 'stop'
+        }
+      },
+      now++
+    )
+  const submission = (id: string) =>
+    journalDomainSubmission(new JournalSqlScope(db, target.sessionId, target.epoch), id)
   const scope = (id: string) =>
     readJournalDomainDispatchItem(db, target, agentJournalSubmissionKey(id))?.item.turnScope
   const answeringTurn = (id: string) =>
     journalDomainSubmission(new JournalSqlScope(db, target.sessionId, target.epoch), id)
       ?.answeredInTurn?.turnItemId
-  return { send, openTurn, acceptSteer, scope, answeringTurn }
+  return { db, target, send, openTurn, acceptSteer, stopSteer, submission, scope, answeringTurn }
 }
 
 describe('a steer answered in a turn', () => {
+  it('keeps a restart offer for the turn that accepted a steer until the next request', () => {
+    const chat = journal()
+    chat.send('m1')
+    chat.openTurn('t1', 'm1')
+    chat.send('m2')
+    chat.acceptSteer('m2', 't1')
+    expect(readJournalDomainRestartCut(chat.db, target).movedOn).toBe(false)
+    chat.send('m3')
+    expect(readJournalDomainRestartCut(chat.db, target).movedOn).toBe(true)
+  })
+
   it('stays where it was sent when it joined a turn already running', () => {
     // The usual steer: the agent takes the message into the turn it is running.
     const chat = journal()
@@ -123,8 +162,21 @@ describe('a steer answered in a turn', () => {
     chat.send('m2')
     const before = chat.scope('m2')
     chat.acceptSteer('m2', 't1')
-    expect(chat.answeringTurn('m2')).toBeDefined()
+    const turnItemId = chat.answeringTurn('m2')!
+    expect(turnItemId).toBeDefined()
     expect(chat.scope('m2')).toEqual(before)
+    chat.acceptSteer('m1', 't1', 'start')
+    const resetsAt = 1_800_003_600_000
+    chat.openTurn('t1', 'm1', 50)
+    const fact = agentSessionFailureFact('usageLimitReached', { usageLimit: { resetsAt } })
+    const body = { kind: 'status' as const, ...agentSessionFailureWords(fact, { surface: 'row' }) }
+    const identity = { provider: 'orca' as const, clientMessageId: 't1-limit' }
+    const options = { turnScope: { kind: 'turn' as const, turnItemId }, fence: 1 }
+    applyJournalDomainItem(chat.db, chat.target, { kind: 'item', identity, body, options }, 51)
+    const ctx = new JournalSqlStatusContext(
+      new JournalSqlScope(chat.db, chat.target.sessionId, chat.target.epoch)
+    )
+    expect(readJournalSqlUsageLimitCut(ctx)).toMatchObject({ turnItemId, resetsAt, chain: 0 })
   })
 
   it('moves into the turn when that turn began after the message was sent', () => {
@@ -137,5 +189,36 @@ describe('a steer answered in a turn', () => {
     const turnItemId = chat.answeringTurn('m2')
     expect(turnItemId).toBeDefined()
     expect(chat.scope('m2')).toEqual({ kind: 'turn', turnItemId })
+  })
+})
+
+describe('a steer a Stop cut off before the agent read it', () => {
+  it('saves the marker with its acceptance and keeps the message where it was sent', () => {
+    const chat = journal()
+    chat.send('m1')
+    chat.openTurn('t1', 'm1')
+    chat.send('m2')
+    const before = chat.scope('m2')
+    chat.stopSteer('m2')
+
+    const saved = chat.submission('m2')
+    expect(saved).toMatchObject({ dispatchState: 'accepted', notAnswered: 'stop' })
+    expect(saved?.answeredInTurn).toBeUndefined()
+    expect(chat.scope('m2')).toEqual(before)
+    // Clients read the key through the submission schema; rewind keeps the message.
+    expect(AgentJournalSubmissionSchema.parse(saved)).toMatchObject({ notAnswered: 'stop' })
+    expect(savedRewindKeys([saved!]).omitted.size).toBe(0)
+  })
+
+  it('is not one of the messages a rewind or fork leaves out', () => {
+    const chat = journal()
+    chat.send('m1')
+    chat.openTurn('t1', 'm1')
+    chat.send('m2')
+    chat.stopSteer('m2')
+    const keys = savedRewindKeys([chat.submission('m2')!])
+    const itemId = agentJournalSubmissionKey('m2')
+    expect(keys.omitted.has(itemId)).toBe(false)
+    expect(keys.providerKey(itemId)).toBe(itemId)
   })
 })

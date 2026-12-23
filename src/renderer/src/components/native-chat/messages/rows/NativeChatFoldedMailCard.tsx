@@ -1,11 +1,12 @@
 import { Fragment, memo, useContext, useState } from 'react'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, ListTodo } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { openAgentMessageSender } from '@/lib/agent-session/open/open-agent-message-sender'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
+import { botItemMailOwner, isBotItemMailSource } from '../../../../../../shared/bots/bot-item-owner'
 import type {
   AgentMessageSender,
   AgentMessageSource
@@ -27,6 +28,7 @@ import {
   type WorkerActivityBadge
 } from '../../../../../../shared/orchestration/workers/worker-activity-badge'
 import { useAgentMessageSenderName } from '../agent-senders/native-chat-agent-message-sender-label'
+import { useBotItemOwnerName } from '@/lib/bot-item-owner-name'
 import {
   useAgentMessageSenderOpens,
   useAgentMessageSenderView
@@ -37,6 +39,7 @@ import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
 import { NativeChatCodeBlock } from '../../markdown/code/NativeChatCodeBlock'
 import { NativeChatWaitingAgentMailActions } from '../../queue/NativeChatWaitingAgentMailActions'
 import { NativeChatAgentMessageRow } from './NativeChatAgentMessageRow'
+import { nativeChatTimelineChevronStateClass } from '../events/native-chat-timeline-row'
 import { FoldedMailIconStack, FoldedMailSenderGlyph } from './NativeChatFoldedMailIcons'
 import { agentMessageRowFallback, agentMessageRowLead } from './agent-message-row-lead'
 
@@ -95,6 +98,9 @@ const FoldedMailCardContent = memo(function FoldedMailCardContent({
   const waiting = message.queued === true
   const waitingId = agentMessageWaitingQueuedId(message)
   const sender = folded.shownSenders[0]
+  const isItemMail = isBotItemMailSource(from)
+  const itemOwnerName = useBotItemOwnerName(botItemMailOwner(from), target)
+  const itemUpdateLabel = t('bots.items.chat.itemUpdate', 'Item update')
   const countLabel = t('components.native-chat.agentMessage.foldedCount', '{{count}} messages', {
     count: folded.messageCount
   })
@@ -117,10 +123,12 @@ const FoldedMailCardContent = memo(function FoldedMailCardContent({
   return (
     <NativeChatAgentMessageRow
       className={waiting ? 'w-full opacity-70' : 'w-full'}
-      iconStack={!badge}
-      badge={badge}
+      iconStack={!badge && !isItemMail}
+      badge={isItemMail ? null : badge}
       icon={
-        badge && sender ? (
+        isItemMail ? (
+          <ListTodo className="size-3.5 text-chat-foreground-faint" aria-hidden />
+        ) : badge && sender ? (
           <FoldedMailSenderGlyph
             sender={sender}
             worktreeId={worktreeId}
@@ -138,33 +146,63 @@ const FoldedMailCardContent = memo(function FoldedMailCardContent({
         )
       }
       kind={null}
-      lead={lead}
-      spokenNames={spokenNames}
+      lead={
+        isItemMail
+          ? itemOwnerName
+            ? t('bots.items.chat.itemUpdateForBot', 'Item update, for {{name}}', {
+                name: itemOwnerName
+              })
+            : itemUpdateLabel
+          : lead
+      }
+      spokenNames={isItemMail ? '' : spokenNames}
       wideNames={!folded.singleSender}
-      names={(spoken) => (
-        <span
-          aria-hidden={!spoken || undefined}
-          className="min-w-0 truncate"
-          data-testid="folded-mail-names"
-        >
-          {folded.shownSenders.map((shown, index) => (
-            <Fragment key={shown.party.address}>
-              {index > 0 ? ', ' : null}
-              <FoldedMailSenderText
-                sender={shown}
-                worktreeId={worktreeId}
-                target={target}
-                fallback={fallback}
-              />
-            </Fragment>
-          ))}
-          {folded.overflowSenderCount > 0 ? (
-            <span className="font-normal text-chat-foreground-faint">
-              {` +${folded.overflowSenderCount}`}
+      names={(spoken) =>
+        isItemMail ? (
+          itemOwnerName ? (
+            <>
+              <span aria-hidden="true" className="shrink-0 font-normal text-chat-foreground-faint">
+                {t('bots.items.chat.forBotLead', 'For')}
+              </span>
+              <span
+                aria-hidden="true"
+                className="min-w-0 truncate"
+                data-testid="folded-mail-names"
+                title={itemOwnerName}
+              >
+                {itemOwnerName}
+              </span>
+            </>
+          ) : (
+            <span aria-hidden="true" className="min-w-0 truncate" data-testid="folded-mail-names">
+              {itemUpdateLabel}
             </span>
-          ) : null}
-        </span>
-      )}
+          )
+        ) : (
+          <span
+            aria-hidden={!spoken || undefined}
+            className="min-w-0 truncate"
+            data-testid="folded-mail-names"
+          >
+            {folded.shownSenders.map((shown, index) => (
+              <Fragment key={shown.party.address}>
+                {index > 0 ? ', ' : null}
+                <FoldedMailSenderText
+                  sender={shown}
+                  worktreeId={worktreeId}
+                  target={target}
+                  fallback={fallback}
+                />
+              </Fragment>
+            ))}
+            {folded.overflowSenderCount > 0 ? (
+              <span className="font-normal text-chat-foreground-faint">
+                {` +${folded.overflowSenderCount}`}
+              </span>
+            ) : null}
+          </span>
+        )
+      }
       preview={singleSenderPreview}
       countLabel={countLabel}
       more
@@ -195,6 +233,8 @@ const FoldedMailCardContent = memo(function FoldedMailCardContent({
               worktreeId={worktreeId}
               target={target}
               fallback={fallback}
+              isItemMail={isItemMail}
+              itemLabel={itemOwnerName ?? itemUpdateLabel}
             />
           ))}
           {!folded.hasSubjects ? (
@@ -234,27 +274,32 @@ function FoldedMailMessageRow({
   item,
   worktreeId,
   target,
-  fallback
+  fallback,
+  isItemMail,
+  itemLabel
 }: {
   from: AgentMessageSource
   item: FoldedMailItem
   worktreeId: string | null
   target?: RuntimeClientTarget
   fallback: string
+  isItemMail: boolean
+  itemLabel: string
 }): React.JSX.Element {
   const t = useTranslate()
   const { findActive } = useContext(NativeChatToolRunWindowContext)
   const [open, setOpen] = useState(false)
   const resolvedName = useAgentMessageSenderName(item.sender, worktreeId, target)
-  const label = foldedMailSenderLabel(item.sender, resolvedName, fallback)
-  const opens = useAgentMessageSenderOpens(item.sender, worktreeId, target)
+  const label = isItemMail ? itemLabel : foldedMailSenderLabel(item.sender, resolvedName, fallback)
+  const senderOpens = useAgentMessageSenderOpens(item.sender, worktreeId, target)
+  const opens = !isItemMail && senderOpens
   const hasBody = item.body.length > 0
   const bodyShown = hasBody && (open || findActive)
   return (
     <div data-testid="folded-mail-item">
       <div
         className={cn(
-          'relative flex min-h-6 items-center gap-2 rounded-md px-1.5 py-0.5 text-sm leading-snug',
+          'group/timeline-row relative flex min-h-6 items-center gap-2 rounded-md px-1.5 py-0.5 text-sm leading-snug',
           hasBody && 'hover:bg-foreground/[0.04]'
         )}
       >
@@ -276,13 +321,17 @@ function FoldedMailMessageRow({
             hasBody && 'pointer-events-none'
           )}
         >
-          <FoldedMailSenderGlyph
-            sender={item.sender}
-            worktreeId={worktreeId}
-            target={target}
-            size={14}
-            botTileClassName={BOT_ROW_TILE}
-          />
+          {isItemMail ? (
+            <ListTodo className="size-3.5 text-chat-foreground-faint" aria-hidden />
+          ) : (
+            <FoldedMailSenderGlyph
+              sender={item.sender}
+              worktreeId={worktreeId}
+              target={target}
+              size={14}
+              botTileClassName={BOT_ROW_TILE}
+            />
+          )}
         </span>
         {opens && worktreeId ? (
           <button
@@ -340,8 +389,8 @@ function FoldedMailMessageRow({
           <ChevronRight
             aria-hidden
             className={cn(
-              'relative ml-auto pointer-events-none size-3 shrink-0 text-chat-foreground-faint transition-transform dark:opacity-70',
-              bodyShown && 'rotate-90'
+              'relative ml-auto pointer-events-none size-3 shrink-0 text-chat-foreground-faint transition-transform dark:text-chat-foreground-faint/70',
+              nativeChatTimelineChevronStateClass(bodyShown)
             )}
           />
         ) : null}

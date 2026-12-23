@@ -2,7 +2,6 @@ import type { OrcaRuntimeWithBindPtyIncarnationHandle } from './terminal-handle-
 import type { OrcaRuntimeWithInvalidateAllHandlesForPty } from '../lifecycle/pty-handle-invalidation'
 import { randomUUID } from 'node:crypto'
 import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
-import { forgetPtySurface } from '../surface/pty-recorded-surface-topology'
 import { sleptCursorCount } from '../recovery/slept-agent-terminal-read'
 import { RuntimeMobileSessionTabSubscriptions } from '../../session-tabs/publication/mobile-session-tab-subscriptions'
 export abstract class RuntimePreallocatedTerminalHandles extends RuntimeMobileSessionTabSubscriptions {
@@ -122,6 +121,21 @@ export abstract class RuntimePreallocatedTerminalHandles extends RuntimeMobileSe
     next.linesContinuedFrom = record.ptyId
   }
 
+  /** A pane's first terminal continues the line count its saved output was read under, so a cursor
+   *  issued before the start still reads everything the terminal prints. Returns that count. */
+  continueSavedPaneLineCursors(ptyId: string, tabId: string, leafId: string): number {
+    const leaf = this.leaves.get(this.getLeafKey(tabId, leafId))
+    const pty = this.ptysById.get(ptyId)
+    const linesTotal = Math.max(
+      pty?.tailLinesTotal ?? 0,
+      leaf?.ptyId === null ? leaf.tailLinesTotal : 0
+    )
+    if (pty) {
+      pty.tailLinesTotal = linesTotal
+    }
+    return linesTotal
+  }
+
   /** Mail waits for a PTY's handle, so every new one is that PTY's delivery edge. */
   protected wakeMailForNewPtyHandle(ptyId: string): void {
     // Deferred so issuance inside a read (a terminal list) never types mid-read.
@@ -145,7 +159,6 @@ export abstract class RuntimePreallocatedTerminalHandles extends RuntimeMobileSe
     if (changedIncarnation) {
       const priorHandle = this.handleByPtyId.get(ptyId)
       this.invalidateAllHandlesForPty(ptyId)
-      forgetPtySurface(this.terminalIdentity, pty!)
       // Reusing an exported handle would make stale client metadata name the replacement process.
       if (priorHandle === trimmed) {
         return

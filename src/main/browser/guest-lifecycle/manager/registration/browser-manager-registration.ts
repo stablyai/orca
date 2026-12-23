@@ -18,6 +18,7 @@ import {
   clearBrowserPasskeyRequestForPage,
   syncBrowserPasskeyRequestForGuest
 } from '../../../webauthn/browser-passkey-requests'
+import { noteBrowserPageGuestEvicted } from '../../../extensions/tabs-and-windows/browser-extension-unloaded-pages'
 
 export type BrowserGuestRegistration = {
   browserPageId?: string
@@ -141,6 +142,9 @@ export abstract class BrowserManagerRegistration extends BrowserManagerGuestPoli
     if (reason === 'page-closed') {
       closeBrowserMemoryPage(browserTabId)
       this.mutedOffscreenPageIds.delete(browserTabId)
+      this.setHeldAgentViewport(browserTabId, null)
+      this.paneViewportByTabId.delete(browserTabId)
+      this.transientAgentViewportTabIds.delete(browserTabId)
     }
     const wcId = this.webContentsIdByTabId.get(browserTabId)
     // A freed window page's row drops its live fields once the mapping below is gone.
@@ -259,7 +263,23 @@ export abstract class BrowserManagerRegistration extends BrowserManagerGuestPoli
     if (this.mutedOffscreenPageIds.has(browserPageId)) {
       guest.setAudioMuted(true)
     }
+    this.onOffscreenGuestRegistered(browserPageId, webContentsId)
     return true
+  }
+
+  /** Unregister only the browser guests hosted by one closing renderer window. */
+  unregisterGuestsForRenderer(rendererWebContentsId: number): void {
+    const ownedTabs: string[] = []
+    for (const [browserTabId, ownerRendererId] of this.rendererWebContentsIdByTabId) {
+      if (ownerRendererId === rendererWebContentsId) {
+        ownedTabs.push(browserTabId)
+      }
+    }
+    for (const browserTabId of ownedTabs) {
+      // Window teardown moves workspaces back to main; treat guests as destroyed, not user-closed tabs.
+      this.unregisterGuest(browserTabId, 'guest-destroyed')
+      noteBrowserPageGuestEvicted(browserTabId)
+    }
   }
 
   unregisterAll(): void {
@@ -276,6 +296,7 @@ export abstract class BrowserManagerRegistration extends BrowserManagerGuestPoli
     this.policyAttachedGuestIds.clear()
     this.agentLedGuestIds.clear()
     this.offscreenGuestIds.clear()
+    this.viewerStreamedPopupGuestIds.clear()
     // Also clean up guests attached before registration.
     for (const [guestId, cleanup] of this.policyCleanupByGuestId) {
       clearBrowserGuestUserAgentDemand(guestId)
@@ -289,6 +310,9 @@ export abstract class BrowserManagerRegistration extends BrowserManagerGuestPoli
     this.sessionProfileIdByPageId.clear()
     this.viewportPresetByTabId.clear()
     this.viewportScrollStateByTabId.clear()
+    this.agentViewportByTabId.clear()
+    this.paneViewportByTabId.clear()
+    this.transientAgentViewportTabIds.clear()
     this.cdpUserAgentOverrideStateByGuestId.clear()
     this.pendingNavigationByGuestId.clear()
     this.pendingLoadFailuresByGuestId.clear()
@@ -296,6 +320,7 @@ export abstract class BrowserManagerRegistration extends BrowserManagerGuestPoli
     this.loadStallPageIdByGuestId.clear()
     this.loadErrorsByGuestId.clear()
     this.clearedLoadErrorsByGuestId.clear()
+    this.httpStatusByGuestId.clear()
     this.pendingPermissionEventsByGuestId.clear()
     this.pendingPopupEventsByGuestId.clear()
     this.pendingDownloadIdsByGuestId.clear()

@@ -1,6 +1,7 @@
 import { readPRCheckRefreshOwner } from '@/lib/source-control/checks/pr-check-refresh-owner'
 import type React from 'react'
 import { toast } from 'sonner'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import {
   resetGitHubChecksTabForSource,
@@ -95,7 +96,9 @@ export async function refreshGitHubChecksTab(
             prNumber: ctx.itemNumber,
             headSha: observation.owner?.headSha ?? ctx.headSha,
             prRepo: ctx.prRepo,
-            noCache: true
+            noCache: true,
+            // Refresh and rerun are user acts on the owning host too; older hosts drop it.
+            wakeWslDistro: true
           },
           { timeoutMs: 30_000, ...observation.rpcOptions }
         )
@@ -132,9 +135,8 @@ export async function refreshGitHubChecksTab(
       ctx.activeChecksRefreshRequestIdRef.current === refreshRequestId
     ) {
       toast.error(
-        err instanceof Error
-          ? err.message
-          : translate('auto.components.GitHubItemDialog.0bbdc673c1', 'Failed to refresh checks')
+        readIpcErrorDetail(err) ??
+          translate('auto.components.GitHubItemDialog.0bbdc673c1', 'Failed to refresh checks')
       )
     }
     return null
@@ -205,9 +207,8 @@ export async function rerunGitHubChecksTab(
       ctx.committedChecksContextOwnerRef.current === rerunContextOwner
     ) {
       toast.error(
-        err instanceof Error
-          ? err.message
-          : translate('auto.components.GitHubItemDialog.9e7c221b8d', 'Failed to rerun checks')
+        readIpcErrorDetail(err) ??
+          translate('auto.components.GitHubItemDialog.9e7c221b8d', 'Failed to rerun checks')
       )
     }
   } finally {

@@ -9,7 +9,7 @@ import {
 import { setSecretStore } from '../../../../src/shared/secure-storage/secret-store'
 
 // The harness owns its directory even when a suite replaces the fs module.
-const { mkdtempSync, rmSync } = process.getBuiltinModule('fs')
+const { mkdtempSync, rmSync } = process.getBuiltinModule('node:fs')
 
 // Install benign host ports before tests; production correctly throws before entry installs them, while suites can override defaults afterward.
 
