@@ -18,6 +18,7 @@ import {
 } from './automation-format'
 import { printResult } from '../output/command-result-output'
 import {
+  getOptionalNonNegativeIntegerFlag,
   getOptionalPromptFlag,
   getOptionalStringFlag,
   getPresentStringFlag,
@@ -50,7 +51,6 @@ import {
   getWorkspaceModeFlag
 } from './automation-handler-flags'
 import { getExtraAgentArgsFlag } from './automation-extra-agent-args-flag'
-import { getMissedRunGraceMinutesFlag } from './automation-missed-run-grace-flag'
 import { getPrecheckFlag, readPrecheckFlags, resolvePrecheck } from './automation-precheck-flag'
 import { assertAutomationFieldsSupported } from './automation-host-support'
 import { assertAutomationSetupMode, getAutomationSetupFlag } from './automation-setup-flag'
@@ -159,7 +159,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       reuseSession: getReuseSessionFlag(flags),
       ...getTimezoneFlags(flags),
       enabled: getEnabledFlag(flags),
-      missedRunGraceMinutes: getMissedRunGraceMinutesFlag(flags),
+      missedRunGraceMinutes: getOptionalNonNegativeIntegerFlag(flags, 'missed-run-grace-minutes'),
       ...schedule
     } satisfies AutomationCreateParams
     const result = await createRepoAutomation(client, target, create)
@@ -203,7 +203,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       reuseSession: getReuseSessionFlag(flags),
       ...getTimezoneFlags(flags),
       enabled: getEnabledFlag(flags),
-      missedRunGraceMinutes: getMissedRunGraceMinutesFlag(flags),
+      missedRunGraceMinutes: getOptionalNonNegativeIntegerFlag(flags, 'missed-run-grace-minutes'),
       ...(on ? { on } : {}),
       ...(once ? { once } : {}),
       ...schedule
