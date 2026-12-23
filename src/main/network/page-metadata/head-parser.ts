@@ -16,9 +16,7 @@ function addTag(tags: HeadTags, name: string, attrs: Map<string, string>): void 
   }
 }
 
-function normalizedTitle(text: string): string {
-  return text.replace(/\s+/g, ' ').trim()
-}
+const normalizedTitle = (text: string): string => text.replace(/\s+/g, ' ').trim()
 
 // parse5 checks for duplicate names against every prior attribute on the tag.
 class HeadTokenizer extends Tokenizer {
@@ -76,6 +74,7 @@ export function readHeadTags(
     parser.tokenizer.resume()
   }
   tags.closed = parser.closed
+  const current = parser.openElements.current
   const pending = parser.document.childNodes.toReversed()
   while (pending.length) {
     const node = pending.pop()
@@ -91,11 +90,7 @@ export function readHeadTags(
     }
     if (node.tagName === 'meta' || node.tagName === 'link') {
       addTag(tags, node.tagName, new Map(node.attrs.map(({ name, value }) => [name, value])))
-    } else if (
-      node.tagName === 'title' &&
-      tags.title === null &&
-      node !== parser.openElements.current
-    ) {
+    } else if (node.tagName === 'title' && tags.title === null && node !== current) {
       const text = node.childNodes.map((child) => ('value' in child ? child.value : '')).join('')
       tags.title = normalizedTitle(text)
     }

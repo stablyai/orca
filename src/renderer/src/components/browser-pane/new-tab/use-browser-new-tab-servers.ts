@@ -6,8 +6,9 @@ import { workspacePortScanKeyForTarget } from '@/lib/workspace-ports/workspace-p
 import { refreshWorkspacePortScanForTarget } from '@/lib/workspace-ports/workspace-port-scan-refresh'
 import {
   probeWorkspacePortPageForTarget,
-  runWorkspacePortScanForTarget as scanPorts
+  runWorkspacePortScanForTarget as scan
 } from '@/lib/workspace-ports/workspace-port-scan-client'
+import { createCoalescingKeyedRunner } from '../../../../../shared/concurrency/coalescing-keyed-runner'
 import { PrioritySemaphore } from '../../../../../shared/concurrency/priority-semaphore'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
@@ -24,14 +25,13 @@ export type BrowserNewTabServer = {
 
 // Why a short cache: every new tab asks again, and a dev server's page rarely changes in seconds.
 const PROBE_TTL_MS = 15_000
-const PROBE_LIMIT = 32
 const probeCache = new Map<
   string,
   { probedAt: number; result: Promise<WorkspacePortPageProbeResult | null> }
 >()
 
 function probeKey(target: RuntimeClientTarget, port: WorkspacePort): string {
-  return `${workspacePortScanKeyForTarget(target)}|${port.connectHost}|${port.port}|${port.pid ?? ''}|${port.id}`
+  return `${workspacePortScanKeyForTarget(target)}|${port.connectHost}|${port.port}|${port.pid ?? ''}|${port.id}|${port.socketId ?? ''}`
 }
 
 // Why: GET / wedges the Android emulator's modem simulator, a qemu listener on [::1], at 100% CPU
@@ -74,17 +74,16 @@ function probePortPage(
 }
 
 type Result = WorkspacePortPageProbeResult | null
-type Listener = (pages: ReadonlyMap<string, Result>) => void
+type Listener = (pages: ReadonlyMap<string, Result>, interim?: boolean) => void
 type Job = { port: WorkspacePort; listeners: Set<Listener>; previous?: Result }
-type Queue = { jobs: Map<string, Job>; slots: PrioritySemaphore }
+type Jobs = Map<string, Job>
+type Queue = { jobs: Jobs; slots: PrioritySemaphore }
 const queues = new Map<string, Queue>()
+const scans = createCoalescingKeyedRunner<Awaited<ReturnType<typeof scan>>>()
 const unnamed = { kind: 'page', title: null, faviconDataUrl: null } as const
 
-async function probeServers(
-  target: RuntimeClientTarget,
-  queue: Queue,
-  added: Map<string, Job>
-): Promise<void> {
+async function probeServers(target: RuntimeClientTarget, queue: Queue, added: Jobs): Promise<void> {
+  const host = workspacePortScanKeyForTarget(target)
   const publish = (pages: ReadonlyMap<string, Result>): void => {
     const listeners = new Set<Listener>()
     for (const key of pages.keys()) {
@@ -94,27 +93,31 @@ async function probeServers(
     listeners.forEach((update) => update(pages))
   }
   let pending = new Map<string, Result>()
-  let early: Promise<void> | undefined
+  const checks: Promise<void>[] = []
   let timer: ReturnType<typeof setTimeout> | undefined
-  const verify = async () => {
-    const batch = pending
-    pending = new Map()
-    // Another process can take over a queued port or the icon's second connection.
-    const scan = [...batch.keys()].some((key) => added.get(key)?.listeners.size)
-      ? await scanPorts(target, undefined, 'visible', true).catch(() => null)
+  const verify = async (batch: Map<string, Result>) => {
+    // Keep unverified metadata hidden. Another process can take a queued port or icon connection.
+    const seen = [...batch.keys()].some((key) => added.get(key)?.listeners.size)
+      ? await scans(host, host, () => scan(target, undefined, 'visible', true)).catch(() => null)
       : null
-    const ports = scan && !scan.skipped && !scan.unavailableReason ? scan.ports : null
-    const current = new Set(ports?.map((port) => probeKey(target, port)))
+    const ports = seen && !seen.skipped && !seen.unavailableReason ? seen.ports : null
+    const current = new Map(ports?.map((p) => [p.id, p]))
     const unknown = new Set(ports?.filter((p) => p.id.endsWith(':unknown')).map((p) => p.port))
     for (const key of batch.keys()) {
-      if (!current.has(key)) {
+      const job = added.get(key)
+      const port = job && current.get(job.port.id)
+      if (!port || probeKey(target, port) !== key) {
         probeCache.delete(key)
-        const job = added.get(key)
-        const uncertain = !ports || unknown.has(job?.port.port ?? 0)
-        batch.set(key, uncertain ? (job?.previous ?? unnamed) : { kind: 'not-page' })
+        const uncertain = !ports || unknown.has(job?.port.port ?? 0) || (port && !port.socketId)
+        batch.set(key, uncertain ? (job?.previous ?? batch.get(key) ?? null) : { kind: 'not-page' })
       }
     }
     publish(batch)
+  }
+  const checkPending = (): void => {
+    timer = undefined
+    checks.push(verify(pending))
+    pending = new Map()
   }
   await Promise.all(
     Array.from(added, async ([key, job]) => {
@@ -129,27 +132,26 @@ async function probeServers(
         const prior = probeCache.get(key)
         const result = await probePortPage(target, job.port)
         const old = job.previous
-        const reused = prior && prior === probeCache.get(key)
-        if (result?.kind === 'page' && (result.metadataUnavailable || !job.listeners.size)) {
+        const fresh = !prior || prior !== probeCache.get(key)
+        const page = result?.kind === 'page'
+        if (fresh && (!job.listeners.size || (page && result.metadataUnavailable))) {
           probeCache.delete(key)
         }
-        const needsCheck = !reused && job.listeners.size > 0 && result?.kind === 'page'
-        if (
-          needsCheck &&
-          (deferred || result.verifyListener) &&
-          (old?.kind !== 'page' ||
-            result.title !== old.title ||
-            result.faviconDataUrl !== old.faviconDataUrl)
-        ) {
+        // A socket id already separates a rebound listener's negative cache entry.
+        const check = page
+          ? (deferred || result.verifyListener) &&
+            (old?.kind !== 'page' ||
+              result.title !== old.title ||
+              result.faviconDataUrl !== old.faviconDataUrl)
+          : deferred && result && !job.port.socketId && old?.kind !== 'not-page'
+        if (fresh && check && job.listeners.size) {
           pending.set(key, result)
-          // Give fast pages one shared verification while a slow sibling is still running.
-          timer ??= setTimeout(() => {
-            early = verify()
-          }, 250)
-          if (old?.kind !== 'page') {
+          // Share scans and back off while slower siblings are still running.
+          timer ??= setTimeout(checkPending, Math.min(2_000, 250 * 2 ** checks.length))
+          if (page && old?.kind !== 'page') {
             job.previous = deferred ? unnamed : { ...unnamed, title: result.title }
-            const page = new Map([[key, job.previous]])
-            job.listeners.forEach((update) => update(page))
+            const interim = new Map([[key, job.previous]])
+            job.listeners.forEach((update) => update(interim, true))
           }
         } else {
           publish(new Map([[key, result]]))
@@ -160,8 +162,7 @@ async function probeServers(
     })
   )
   clearTimeout(timer)
-  await Promise.all([early, verify()])
-  const host = workspacePortScanKeyForTarget(target)
+  await Promise.all([...checks, verify(pending)])
   if (!queue.jobs.size && queues.get(host) === queue) {
     queues.delete(host)
   }
@@ -211,17 +212,17 @@ export function useBrowserNewTabServers(
       return
     }
     const host = workspacePortScanKeyForTarget(runtimeTarget)
-    const queue = queues.get(host) ?? {
-      jobs: new Map<string, Job>(),
-      slots: new PrioritySemaphore(PROBE_LIMIT)
-    }
+    const queue: Queue = queues.get(host) ?? { jobs: new Map(), slots: new PrioritySemaphore(32) }
     const added = new Map<string, Job>()
     const current = new Set<string>()
-    const update: Listener = (pages) =>
+    const update: Listener = (pages, interim) =>
       setProbes((previous) => {
         let next: Map<string, Result> | undefined
         for (const [key, result] of pages) {
-          if (current.has(key) && previous.get(key) !== result) {
+          const old = previous.get(key)
+          const partial = result?.kind === 'page' && result.metadataUnavailable && !result.title
+          const keep = old?.kind === 'page' && (interim || result === unnamed || partial)
+          if (current.has(key) && old !== result && !keep) {
             if (!next) {
               next = new Map(previous)
             }
