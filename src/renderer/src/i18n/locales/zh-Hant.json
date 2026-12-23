@@ -2409,8 +2409,8 @@
       "useExample": "使用此範例",
       "description": "建立工作區時在共用資料夾中執行。本機指令碼保留在這裡。`orca.yaml` 與團隊共用。",
       "invalidSetup": "檔案存在，但 Orca 找不到有效的設定指令碼。",
-      "supportedKeys": "只定義支援的鍵：`scripts` 和 `setup`。",
-      "supportedArchiveKeys": "只定義支援的鍵：`scripts`、`setup` 和 `archive`。",
+      "supportedKeys": "支援的頂層鍵包括 {{keys}}。請將 `setup` 放在 `scripts` 下。",
+      "supportedArchiveKeys": "支援的頂層鍵包括 {{keys}}。請將 `setup` 和 `archive` 放在 `scripts` 下。",
       "invalidArchive": "檔案存在，但 Orca 找不到有效的設定或封存指令碼。"
     },
     "uninstall": {
@@ -11676,7 +11676,7 @@
           "175daba180": "例子",
           "623e0c9f31": "無法解析 `orca.yaml`",
           "07ba35bc68": "檢查 `scripts:` 下的縮排。鉤子鍵應使用兩個空格，命令列應使用四個空格。",
-          "787ca433ef": "僅定義支援的鍵：`scripts`、`setup`、`archive` 和 `issueCommand`。",
+          "787ca433ef": "支援的頂層鍵包括 {{keys}}。請將 `setup` 和 `archive` 放在 `scripts` 下。",
           "ecc73d9125": "將你的檔案與下面可用的範本進行比較，並在需要時複製該結構。",
           "0cc712b823": "核心設定檔存在於存放庫根目錄中，但 Orca 尚無法解析支援的鉤子定義。",
           "aba825233f": "該檔案包含此版本的 Orca 無法辨識的設定鍵。你可能需要更新 Orca，或檢查檔案是否有拼字錯誤。",

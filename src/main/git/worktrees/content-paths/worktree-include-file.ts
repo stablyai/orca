@@ -2,6 +2,7 @@ import { lstat, readFile } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import { checkIgnoredPaths } from '../../source-control/ignores/check-ignored-paths'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
+import { decodeTextWithByteOrderMark } from '../../../../shared/text/byte-order-mark'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 
 /** Cross-tool convention for copying selected gitignored paths into new worktrees (#7549). */
@@ -50,7 +51,8 @@ async function readWorktreeIncludeFile(repoPath: string): Promise<string | null>
     if (!stats.isFile() || stats.size > WORKTREE_INCLUDE_MAX_FILE_BYTES) {
       return null
     }
-    return await readFile(includePath, 'utf8')
+    // Why: Windows PowerShell 5.1 `>` and Out-File write UTF-16 with a BOM.
+    return decodeTextWithByteOrderMark(await readFile(includePath)) ?? null
   } catch {
     return null
   }
