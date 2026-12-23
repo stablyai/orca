@@ -9,8 +9,7 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { toast } from 'sonner'
-import { describeClipboardWriteFailure } from '@/lib/clipboard/clipboard-write-failure'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import { cn } from '@/lib/class-names'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 
@@ -113,22 +112,25 @@ export function AgentCommandFailedDialog({
       : (reason ?? `${detailsLabel}. ${error.split('\n')[0] ?? ''}`)
 
   const handleCopy = useCallback(async () => {
-    try {
-      // Use Electron clipboard IPC because navigator.clipboard fails silently in Radix dialogs.
-      await window.api.ui.writeClipboardText(detailText)
-      setCopied(true)
-      if (copiedResetTimerRef.current !== null) {
-        window.clearTimeout(copiedResetTimerRef.current)
-      }
-      copiedResetTimerRef.current = window.setTimeout(() => {
-        copiedResetTimerRef.current = null
-        setCopied(false)
-      }, 1500)
-    } catch (error) {
-      toast.error(t('auto.components.settings.serverList.copyFailed', 'Couldn’t copy the error.'), {
-        description: describeClipboardWriteFailure(error)
-      })
+    // Use Electron clipboard IPC because navigator.clipboard fails silently in Radix dialogs.
+    const didCopy = await copyClipboardText({
+      text: detailText,
+      failureMessage: t(
+        'auto.components.settings.serverList.copyFailed',
+        'Couldn’t copy the error.'
+      )
+    })
+    if (!didCopy) {
+      return
     }
+    setCopied(true)
+    if (copiedResetTimerRef.current !== null) {
+      window.clearTimeout(copiedResetTimerRef.current)
+    }
+    copiedResetTimerRef.current = window.setTimeout(() => {
+      copiedResetTimerRef.current = null
+      setCopied(false)
+    }, 1500)
   }, [detailText, t])
 
   return (
