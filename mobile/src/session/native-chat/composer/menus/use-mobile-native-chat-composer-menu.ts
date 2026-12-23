@@ -5,6 +5,7 @@ import {
   isSkillPickerTriggered
 } from '../../../../../../src/shared/native-chat/input/composer/native-chat-composer-autocomplete'
 import { applyPickerSuggestion } from '../../../../../../src/shared/native-chat/input/composer/native-chat-picker-triggers'
+import { isNativeChatCommandPosition } from '../../../../../../src/shared/native-chat/input/commands/native-chat-side-chat-command'
 import { markdownReturnEdit } from '../../../../../../src/shared/native-chat/input/composer/native-chat-markdown-line-edits'
 import {
   structuredAgentSessionModePickDraft,
@@ -18,10 +19,12 @@ import type { NativeChatSkillDiscoverySnapshot } from '../../../../../../src/sha
 import {
   boundedMenuItems,
   draftAfterSkillEdit,
+  fileOnlyMentionRows,
   narrowedMenuItems,
   leadingSkillToken,
-  MENU_ROWS_PER_GROUP,
   mobileComposerSkillTokens,
+  openFileMenuEdit,
+  roomMentionRows,
   type MobileComposerStructuredCatalog
 } from './mobile-native-chat-composer-menu'
 import {
@@ -30,7 +33,6 @@ import {
   type ComposerRoomMention
 } from './MobileNativeChatComposerMenu'
 import type { SlashCommandSuggestion } from '../../../../../../src/shared/native-chat/input/commands/native-chat-slash-commands'
-import { rankNativeChatRoomMembers } from '../../../../../../src/shared/native-chat/input/native-chat-room-mentions'
 import { useBotMentionField } from './mobile-native-chat-bot-mention-display'
 import { useMobileNativeChatMentionBotMenu } from './use-mobile-native-chat-mention-bot-menu'
 import type { MentionBots } from './use-mobile-native-chat-mention-bots'
@@ -61,7 +63,7 @@ export function useMobileNativeChatComposerMenu(input: {
   onSlashMenuOpen?: () => void
   onSlashMenuDemand?: (open: boolean) => void
   /** A picked skill; a send carries its file while its token stays, and treats a leading one as chat. */
-  onPickSkill?: (skill: Extract<ComposerMenuRow, { kind: 'skill' }>) => void
+  onPickSkill?: (skill: Extract<ComposerMenuRow, { kind: 'skill' }>, atCommand: boolean) => void
   /** An Orca command row was picked; it outranks an earlier skill pick of the same token. */
   onPickOrcaCommand?: (token: string) => void
   editing?: boolean
@@ -121,6 +123,7 @@ export function useMobileNativeChatComposerMenu(input: {
   const botMenu = useMobileNativeChatMentionBotMenu(input.mentionBots)
   // Triggers read only the text before the caret, so edits after it rebuild nothing.
   const beforeCaret = value.slice(0, cursor)
+  const fileOnlyActive = botMenu.isFileOnlyActive(beforeCaret)
   const autocomplete = useMemo(
     () =>
       deriveComposerAutocomplete(
@@ -133,32 +136,28 @@ export function useMobileNativeChatComposerMenu(input: {
         null,
         catalog.sessionSkills,
         commandAvailable,
-        botMenu.nameMatches
+        fileOnlyActive ? undefined : botMenu.nameMatches
       ),
-    [beforeCaret, catalog, commandAvailable, input.skillsOnly, botMenu.nameMatches]
+    [beforeCaret, catalog, commandAvailable, input.skillsOnly, fileOnlyActive, botMenu.nameMatches]
   )
   const mention = autocomplete.mode === 'mention' ? autocomplete : null
-  botMenu.follow(mention)
+  const isFileOnlyMention = botMenu.isFileOnlyMention(mention)
+  const drillOpen = mention !== null && !isFileOnlyMention && botMenu.isDrillOpen(mention)
+  useEffect(() => botMenu.follow(mention, beforeCaret), [botMenu.follow, mention, beforeCaret])
   const rows = useMemo<ComposerMenuRow[]>(() => {
     if (autocomplete.mode === 'mention' && roomMentions) {
-      const members = new Map(roomMentions.map((mention) => [mention.name, mention]))
-      return rankNativeChatRoomMembers([...members.values()], autocomplete.query)
-        .matches.slice(0, MENU_ROWS_PER_GROUP)
-        .map(({ name }) => ({
-          kind: 'member' as const,
-          id: `member:${name}`,
-          name,
-          icon: members.get(name)?.icon
-        }))
+      return roomMentionRows(roomMentions, autocomplete.query)
     }
     if (autocomplete.mode === 'mention') {
-      return botMenu.listed(autocomplete, filePaths)
+      return isFileOnlyMention
+        ? fileOnlyMentionRows(filePaths)
+        : botMenu.listed(autocomplete, filePaths)
     }
     if (autocomplete.mode !== 'slash') {
       return []
     }
     return narrowedMenuItems(boundedMenuItems(autocomplete.items), menuKind)
-  }, [autocomplete, filePaths, menuKind, roomMentions, botMenu.listed])
+  }, [autocomplete, filePaths, isFileOnlyMention, menuKind, roomMentions, botMenu.listed])
 
   const { onNeedFiles, onNeedSkills, onSlashMenuOpen, onSlashMenuDemand } = input
   // Scan disk skills only once a token needs them, as desktop does.
@@ -174,9 +173,10 @@ export function useMobileNativeChatComposerMenu(input: {
     [onNeedSkills, skillsTriggered, leadingSkillTriggered]
   )
   const openedBots = input.mentionBots?.opened
-  const botsOpen = mention !== null && !roomMentions
+  const botsOpen = mention !== null && !roomMentions && !isFileOnlyMention && !drillOpen
   useEffect(() => openedBots?.(botsOpen), [openedBots, botsOpen])
-  const mentionQuery = mention && !roomMentions ? botMenu.fileQuery(mention) : null
+  const mentionQuery =
+    mention && !roomMentions ? botMenu.fileQuery(mention, isFileOnlyMention) : null
   useEffect(
     () => void (mentionQuery !== null && onNeedFiles?.(mentionQuery)),
     [onNeedFiles, mentionQuery]
@@ -218,6 +218,7 @@ export function useMobileNativeChatComposerMenu(input: {
       return
     }
     setMenuKind(null)
+    botMenu.clearFileOnly()
     // Restore page field focus after a menu tap so typing continues at the inserted pick.
     input.focusField()
     if (isMentionBotRow(row)) {
@@ -262,8 +263,9 @@ export function useMobileNativeChatComposerMenu(input: {
     const leadingSkill =
       row.kind === 'skill' && next.insertedToken && next.caret === row.token.length + 1
     setDraft(leadingSkill ? `${row.token} ${next.draft.slice(next.caret).trimStart()}` : next.draft)
-    if (row.kind === 'skill') {
-      input.onPickSkill?.(row)
+    if (row.kind === 'skill' && next.insertedToken) {
+      const at = isNativeChatCommandPosition(next.draft, next.caret - next.insertedToken.length - 1)
+      input.onPickSkill?.(row, at)
     }
     placeCaret(next.caret)
   }
@@ -277,10 +279,10 @@ export function useMobileNativeChatComposerMenu(input: {
   }
 
   const openFileMenu = (): void => {
-    const before = value.slice(0, cursor)
-    const lead = before.length === 0 || /\s$/.test(before) ? '@' : ' @'
-    setDraft(before + lead + value.slice(cursor))
-    placeCaret(before.length + lead.length)
+    const next = openFileMenuEdit(value, cursor)
+    botMenu.openFileOnly(next.triggerKey)
+    setDraft(next.draft)
+    placeCaret(next.caret)
     input.focusField()
   }
 

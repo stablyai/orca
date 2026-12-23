@@ -19,7 +19,7 @@ import {
   type McpAgentProblem,
   type McpServerView
 } from '@/runtime/mcp-servers/mcp-servers-client'
-import { SettingsGroup } from '../section-layout/SettingsGroup'
+import { SettingsGroup, SettingsGroupScrollRows } from '../section-layout/SettingsGroup'
 import { isMcpFileAgent } from './mcp-server-agents'
 import { mcpAgentLabel, mcpAgentProblemText, mcpServerTitle } from './mcp-server-words'
 import { showMcpServerChangeToast } from './mcp-server-change-toast'
@@ -113,7 +113,7 @@ export function McpServerAgentsGroup({
           }),
           description: t(
             'settings.mcpServers.fileAgent.line',
-            'Orca will keep your MCP servers in {{agent}}’s settings file ({{file}}). Your own entries stay as they are.',
+            'Orca manages its servers in {{agent}}’s settings ({{file}}) and leaves your entries intact.',
             { agent: label, file: AGENT_FILES[agent] }
           ),
           confirmLabel: t('settings.mcpServers.fileAgent.allow', 'Allow'),
@@ -150,9 +150,10 @@ export function McpServerAgentsGroup({
       .finally(() => setBusy(false))
   }
 
+  const title = t('settings.mcpServers.agents.title', 'Agents')
   return (
     <SettingsGroup
-      title={t('settings.mcpServers.agents.title', 'Agents')}
+      title={title}
       action={
         agents.length > 1 ? (
           <Button
@@ -173,44 +174,46 @@ export function McpServerAgentsGroup({
         ) : undefined
       }
     >
-      {agents.map((agent) => {
-        const label = getAgentLabel(agent)
-        const problem = agentProblems?.[agent]
-        const problemText = problem ? mcpAgentProblemText(agent, problem, t) : null
-        return (
-          <div key={agent} data-settings-row="" className="flex min-h-11 items-center gap-3 py-2">
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-md border border-border/50 bg-background/50">
-              <AgentIcon agent={agent} size={16} />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-medium" title={label}>
-                {label}
+      <SettingsGroupScrollRows preserveRowState rowCount={agents.length} label={title}>
+        {agents.map((agent) => {
+          const label = getAgentLabel(agent)
+          const problem = agentProblems?.[agent]
+          const problemText = problem ? mcpAgentProblemText(agent, problem, t) : null
+          return (
+            <div key={agent} data-settings-row="" className="flex min-h-11 items-center gap-3 py-2">
+              <span className="flex size-7 shrink-0 items-center justify-center rounded-md border border-border/50 bg-background/50">
+                <AgentIcon agent={agent} size={16} />
               </span>
-              {problem && problemText ? (
-                <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <span
-                    aria-hidden
-                    className={cn(
-                      'size-1.5 shrink-0 rounded-full',
-                      problem.kind === 'blocked' ? 'bg-status-warning' : 'bg-muted-foreground/40'
-                    )}
-                  />
-                  <span className="truncate" title={problemText}>
-                    {problemText}
-                  </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-medium" title={label}>
+                  {label}
                 </span>
-              ) : null}
-            </span>
-            <Switch
-              checked={isOn(agent) || asking === agent}
-              pending={asking === agent ? 'turning-on' : undefined}
-              disabled={busy}
-              aria-label={label}
-              onCheckedChange={(on) => run([agent], on)}
-            />
-          </div>
-        )
-      })}
+                {problem && problemText ? (
+                  <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <span
+                      aria-hidden
+                      className={cn(
+                        'size-1.5 shrink-0 rounded-full',
+                        problem.kind === 'blocked' ? 'bg-status-warning' : 'bg-muted-foreground/40'
+                      )}
+                    />
+                    <span className="truncate" title={problemText}>
+                      {problemText}
+                    </span>
+                  </span>
+                ) : null}
+              </span>
+              <Switch
+                checked={isOn(agent) || asking === agent}
+                pending={asking === agent ? 'turning-on' : undefined}
+                disabled={busy}
+                aria-label={label}
+                onCheckedChange={(on) => run([agent], on)}
+              />
+            </div>
+          )
+        })}
+      </SettingsGroupScrollRows>
     </SettingsGroup>
   )
 }

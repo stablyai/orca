@@ -36,6 +36,7 @@ function UsageLimitPanes({
               <NativeChatUsageLimitDock
                 messages={usageLimitFixtureMessages(block)}
                 agentName={state.agent}
+                model={state.window === 'weeklyModel' ? 'claude-fable-5-2' : undefined}
                 joinTo="composer"
               >
                 <RealComposer />
