@@ -29,6 +29,31 @@ export function zonedResetTime(resetsAt: number, at: number, timeZone: string | 
   }
 }
 
+/** An agent_error's line by its cause. A machine that names no cause keeps the plain line. */
+function agentErrorSentence(
+  { cause, httpStatus }: ConnectorFailure,
+  agent: string,
+  bot: string | undefined
+): string {
+  const stopped = `so ${bot ?? 'Orca'} stopped.`
+  const code = httpStatus === undefined ? '' : ` (error ${httpStatus})`
+  const plain = `${agent} ran into an error, ${stopped} Send again to retry.`
+  switch (cause) {
+    case 'unavailable':
+      return `${agent} is unavailable right now${code}, ${stopped} Send again in a moment.`
+    case 'overloaded':
+      return `${agent} is busy right now${code}, ${stopped} Send again in a moment.`
+    case 'connection_lost':
+      return `${agent} lost its connection, ${stopped} Send again to retry.`
+    case 'model_unavailable':
+      return `${agent} can’t use the model ${bot ?? 'it'} is set to, ${stopped} Ask ${OWNER} to pick another in Orca.`
+    case 'other':
+      return `${plain} Details are in ${bot ? `${bot}’s` : 'the'} chat in Orca.`
+    case undefined:
+      return plain
+  }
+}
+
 /** Why the agent couldn't answer, and what to do next. */
 export function connectorFailureSentence(
   failure: ConnectorFailure,
@@ -71,7 +96,7 @@ export function connectorFailureSentence(
     case 'unconfirmed':
       return `Lost track of this on ${ownersMachine}. It may still finish. Check Orca.`
     case 'agent_error':
-      return `${agent} ran into an error, so ${actor} stopped. Send again to retry.`
+      return agentErrorSentence(failure, agent, bot)
   }
 }
 

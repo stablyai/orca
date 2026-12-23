@@ -17,6 +17,8 @@ import {
   latestStructuredAgentSessionFailure
 } from '../../shared/agent-session/requests/structured-agent-session-latest-request'
 import { structuredAgentSessionTurnReply } from '../../shared/agent-session/requests/structured-agent-session-turn-reply'
+import type { AgentErrorFrame } from './external-conversation-failure-cause'
+import { structuredAgentSessionTurnErrorFrame } from '../../shared/agent-session/requests/structured-agent-session-turn-failure'
 import type { ConversationChat } from './external-conversation-chat'
 import {
   endedChatTurnRow,
@@ -36,6 +38,8 @@ export type EndedChatTurn = {
   lastAssistantMessage?: string
   /** Why the turn failed, as the chat's typed failure says, when it did. */
   failure?: AgentSessionFailureFact
+  /** The provider's frame behind the turn's newest error row, read for its typed fields only. */
+  errorFrame?: AgentErrorFrame
   /** The turn's opening message by position, for when `opener` can't be resolved. */
   latestOpener?: AgentJournalRenderItem | null
   /** The turn row's journal key, the connector deliveries it answered, and the root prose written
@@ -173,6 +177,7 @@ function outboxTurn(
   EndedChatTurn,
   | 'turnItemId'
   | 'turnStartedAt'
+  | 'errorFrame'
   | 'steered'
   | 'stamps'
   | 'turnProse'
@@ -215,8 +220,10 @@ function outboxTurn(
       !body.connectorConversation &&
       !body.connectorClaim?.origin.length
   )
+  const errorFrame = structuredAgentSessionTurnErrorFrame(items, turnItemId)
   return {
     turnItemId,
+    ...(errorFrame ? { errorFrame } : {}),
     ...(lifecycle?.startedAt !== undefined ? { turnStartedAt: lifecycle.startedAt } : {}),
     ...(lifecycle?.steered ? { steered: true as const } : {}),
     stamps: connectorReplyStampsOf(opener, answered),

@@ -14,6 +14,17 @@ export const CONNECTOR_FAILURE_CATEGORIES = [
 ] as const
 export type ConnectorFailureCategory = (typeof CONNECTOR_FAILURE_CATEGORIES)[number]
 
+// What kind of agent_error it was, where the agent's typed signals say; `other` when they don't. A
+// machine that predates it sends none. A code only: the agent's own words never travel.
+export const CONNECTOR_FAILURE_CAUSES = [
+  'unavailable',
+  'overloaded',
+  'connection_lost',
+  'model_unavailable',
+  'other'
+] as const
+export type ConnectorFailureCause = (typeof CONNECTOR_FAILURE_CAUSES)[number]
+
 export const ConnectorFailureSchema = z.object({
   category: z.string().min(1).max(64),
   // The agent's display name, e.g. "Codex".
@@ -28,7 +39,11 @@ export const ConnectorFailureSchema = z.object({
     })
     .optional(),
   // The machine's IANA time zone, for sources that can't show a time in each reader's own.
-  timeZone: z.string().min(1).max(64).optional()
+  timeZone: z.string().min(1).max(64).optional(),
+  // Each dropped alone when unreadable, never the failure carrying it.
+  cause: z.enum(CONNECTOR_FAILURE_CAUSES).optional().catch(undefined),
+  // The HTTP error the agent's service answered with, beside unavailable and overloaded.
+  httpStatus: z.number().int().min(400).max(599).optional().catch(undefined)
 })
 export type ConnectorFailure = z.infer<typeof ConnectorFailureSchema>
 
