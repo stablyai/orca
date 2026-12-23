@@ -150,11 +150,11 @@ describe('rich-markdown inline round-trip boundaries', () => {
     trailing.editor.innerHTML =
       '<p><em>a.</em><a href="https://x.com/a\\" data-bare-url="https://x.com/a\\">https://x.com/a\\</a><s>bar</s></p>'
     const explicitUrl = currentMarkdown(trailing.scope)
-    expect(explicitUrl).toBe('*a.*[https://x.com/a&#92;](https://x.com/a\\)~~bar~~')
-    expect(surface(explicitUrl).editor.querySelector('a')?.getAttribute('href')).toBe(
-      'https://x.com/a\\'
-    )
-    expect(surface(explicitUrl).editor.querySelector('s')?.textContent).toBe('bar')
+    expect(explicitUrl).toBe('*a.*[https://x.com/a&#92;](https://x.com/a\\ "")~~bar~~')
+    const reopened = surface(explicitUrl)
+    expect(reopened.editor.querySelector('a')?.getAttribute('href')).toBe('https://x.com/a\\')
+    expect(reopened.editor.querySelector('s')?.textContent).toBe('bar')
+    expect(currentMarkdown(reopened.scope)).toBe(explicitUrl)
   })
 
   it('escapes link-label emphasis punctuation only when it would parse as marks', () => {
