@@ -20,6 +20,8 @@ import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { spacing } from '../../../../theme/mobile-theme'
 import { mobileAgentChildRowText } from '../../../../worktree/agent-lineage/mobile-agent-child-row-text'
+import { COMPOSER_INSET_TOP } from '../../composer/field/mobile-native-chat-composer-styles'
+import { MobileNativeChatQueueAbovePromptContext } from '../../lower-region/mobile-native-chat-lower-region-context'
 import {
   nativeChatFontScale,
   useNativeChatTextSettings
@@ -126,6 +128,7 @@ function Rail({
   const fontScale = nativeChatFontScale(useNativeChatTextSettings().size)
   const openSender = useContext(MobileAgentMessageOpenContext)
   const shared = useContext(MobileNativeChatLiveSheetContext)
+  const abovePrompt = useContext(MobileNativeChatQueueAbovePromptContext)
   const [localOpen, setLocalOpen] = useState(false)
   const open = shared?.open ?? localOpen
   const setOpen = shared?.setOpen ?? setLocalOpen
@@ -140,7 +143,7 @@ function Rail({
     () => ({ tasks, unlisted, workers, plan: taskList }),
     [tasks, unlisted, workers, taskList]
   )
-  const pills = liveRailPills(work)
+  const pills = useMemo(() => liveRailPills(work), [work])
   const ticks = open || pills.some((pill) => pill.startedAt !== null)
   const now = useNow(1_000, ticks)
   const hostNow = now - hostClockOffsetMs
@@ -169,7 +172,7 @@ function Rail({
       horizontal
       scrollEnabled={Platform.OS === 'web' || !lone}
       showsHorizontalScrollIndicator={false}
-      style={styles.rail}
+      style={[styles.rail, abovePrompt && styles.railAbovePrompt]}
       contentContainerStyle={[styles.railContent, lone && styles.railContentLone]}
       testID="live-rail"
     >
@@ -200,25 +203,27 @@ function Rail({
       <Presence>{rail}</Presence>
       <MobileNativeChatRunningSheet
         visible={open}
-        onClose={() => setOpen(false)}
         onAfterClose={() => {
           const next = afterClose.current
           afterClose.current = null
           next?.()
         }}
-        work={work}
         now={now}
         hostNow={hostNow}
-        stoppingTasks={stops?.stopping.taskIds ?? NO_IDS}
-        stoppingAll={stops?.stopping.all ?? false}
-        onStopTask={(taskId) => stops?.onStop(taskId)}
-        offersStopAll={stops?.offersStopAll ?? false}
-        supportsTaskStop={stops?.supportsStop ?? false}
-        onOpenWorker={(worker) => {
-          const opener = dispatchOpener(openSender, worker.dispatchId, worker.name)
-          if (opener) {
-            afterClose.current = opener
-            setOpen(false)
+        content={{
+          onClose: () => setOpen(false),
+          work,
+          stoppingTasks: stops?.stopping.taskIds ?? NO_IDS,
+          stoppingAll: stops?.stopping.all ?? false,
+          onStopTask: (taskId) => stops?.onStop(taskId),
+          offersStopAll: stops?.offersStopAll ?? false,
+          supportsTaskStop: stops?.supportsStop ?? false,
+          onOpenWorker: (dispatchId, name) => {
+            const opener = dispatchOpener(openSender, dispatchId, name)
+            if (opener) {
+              afterClose.current = opener
+              setOpen(false)
+            }
           }
         }}
       />
@@ -308,7 +313,11 @@ const styles = StyleSheet.create({
   rail: {
     flexGrow: 0,
     marginTop: spacing.xs,
-    marginBottom: 2
+    marginBottom: spacing.sm - COMPOSER_INSET_TOP
+  },
+  // Prompt cards carry no top inset of their own, so give the rail the full 8 pt gap above them.
+  railAbovePrompt: {
+    marginBottom: spacing.sm
   },
   // Starts and ends on the composer's 16 pt edges; a lone pill grows to fill the row.
   railContent: {

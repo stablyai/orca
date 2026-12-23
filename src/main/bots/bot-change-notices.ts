@@ -1,3 +1,4 @@
+import { chatPaneKeySessionId } from '../../shared/agent-session/view/chat-pane-address'
 import { structuredAgentSessionIdOfTab } from '../../shared/agent-session/view/structured-agent-session-tab'
 import {
   addBotChange,
@@ -182,4 +183,54 @@ export function followWorktreeLifecycleForBots(
       notices.changed(scope)
     }
   })
+}
+
+export type BotAgentListPaneFacts = {
+  hasBots: () => boolean
+  botOfHomeWorkspace: (worktreeId: string) => string | null
+  workspaceOfSession: (sessionId: string) => string | null
+  hasSessionRecords: () => boolean
+  workspaceOfPane: (paneKey: string) => string | null
+  botOfSession?: (sessionId: string) => string | null
+}
+
+/** Bots whose chats' unread marks may have changed for these `agentListChanged` panes.
+ *  Returns `undefined` when any bot's unread marks may have changed (whole-list reset, or a chat
+ *  pane whose workspace cannot be determined before the session record store opens). */
+export function botIdsForAgentListPanes(
+  paneKeys: ReadonlySet<string> | null,
+  facts: BotAgentListPaneFacts
+): string[] | undefined {
+  if (!facts.hasBots()) {
+    return []
+  }
+  if (paneKeys === null) {
+    return undefined
+  }
+  const botIds = new Set<string>()
+  for (const paneKey of paneKeys) {
+    const tabId = parsePaneKey(paneKey)?.tabId
+    const sessionId =
+      chatPaneKeySessionId(paneKey) ?? (tabId ? structuredAgentSessionIdOfTab(tabId) : null)
+    if (!sessionId) {
+      continue
+    }
+    const workspaceId = facts.workspaceOfSession(sessionId) ?? facts.workspaceOfPane(paneKey)
+    if (workspaceId) {
+      const botId = facts.botOfHomeWorkspace(workspaceId)
+      if (botId) {
+        botIds.add(botId)
+      }
+      continue
+    }
+    const indexedBotId = facts.botOfSession?.(sessionId) ?? null
+    if (indexedBotId) {
+      botIds.add(indexedBotId)
+      continue
+    }
+    if (!facts.hasSessionRecords()) {
+      return undefined
+    }
+  }
+  return [...botIds]
 }

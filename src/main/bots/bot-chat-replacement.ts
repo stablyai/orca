@@ -42,10 +42,16 @@ export async function handOverReplacedBotChatRuns(
   })
   // After a handover no Run is bound here; if handover returned early, retire as before.
   retireChatRuns(runtime, replacedSessionId)
-  const setup = googleSetupRuns().get(bot.id)
-  if (homeOf && setup?.home && sameBotHome(setup.home, homeOf)) {
+  if (homeOf) {
     try {
-      restoreGoogleSetupCard(nextSessionId, setup)
+      const runs = googleSetupRuns()
+      await runs.load()
+      // A failed decision rolls back to the saved run, whose cards still belong in the new Home.
+      await runs.load(bot.id).catch(() => undefined)
+      const setup = runs.get(bot.id)
+      if (setup?.home && sameBotHome(setup.home, homeOf)) {
+        restoreGoogleSetupCard(nextSessionId, setup)
+      }
     } catch (error) {
       console.warn('[bots] failed to restore Google setup in the new Home', error)
     }
