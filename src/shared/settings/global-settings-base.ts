@@ -1,3 +1,4 @@
+import type { SidebarSectionsIntro } from './sidebar-sections-intro'
 import type { ComputerAwakeMode } from '../app-lifecycle/computer-awake-mode'
 import type { ProviderAccountOrder } from '../agent-accounts/provider-account-order'
 import type { PausedAccounts } from './paused-accounts'
@@ -132,8 +133,14 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   FloatingWorkspaceRolloutSettings &
   WorkspaceBoardRolloutSettings &
   WslDriveLegacyGitSetting & {
-    /** Experimental: download and run Desktop helper processes via the compiled Bun AOT runtime. */
+    /** Frozen on first load. Only existing profiles retain the Skills page and sharing UI. */
+    skillsPageAvailable?: boolean
+    /** Experimental: run Desktop helper processes via the compiled Bun AOT runtime. */
     experimentalBunAotRuntime?: boolean
+    /** Recorded when a user explicitly disables Bun AOT so staged rollouts never re-enable it. */
+    experimentalBunAotRuntimeOptOut?: boolean
+    /** Channel-scoped flag set once a remote rollout policy enrolls this install so disabled profiles skip boot disk I/O. */
+    bunAotRolloutEnrolledChannels?: Partial<Record<'next' | 'stable', boolean>>
     /** Experimental: bots post Slack question cards for qualifying Needs you items. Host-owned; default off. */
     experimentalSlackQuestionCards?: boolean
   } & WslDriveRuntimeAskSetting &
@@ -145,6 +152,12 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
     nativeChatBackgroundCompaction?: boolean
     /** Claude chats this host starts get Claude's Artifact tool, which adds context to every request. Absent means off. */
     nativeChatClaudeArtifactTool?: boolean
+    /** Main sidebar only. Projects and Bots default on, Threads defaults off. */
+    showProjectsSection?: boolean
+    showBotsSection?: boolean
+    showThreadsSection?: boolean
+    /** New profiles wait for the first upgrade before showing the sidebar shortcut. */
+    sidebarSectionsIntro?: SidebarSectionsIntro
     providerAccountOrder?: ProviderAccountOrder
     pausedAccounts?: PausedAccounts
     /** Why: a Claude rate-limit reset spends a saved reset grant on the live account; applies only when one kind fits. */

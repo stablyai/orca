@@ -1,3 +1,4 @@
+import { resolveRuntimePath } from '../../../../shared/file-access/cross-platform-path'
 import { annotateWorktreeLocksFromAdmin } from '../../../../shared/git/worktrees/git-worktree-admin'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
 import { toWslExecutionSpace } from '../../../../shared/file-access/wsl-paths'
@@ -174,8 +175,11 @@ async function normalizeMainWorktreePath(
     return worktrees
   }
 
-  // Only separate-git-dir/submodule main rows need their common-dir path replaced with the toplevel.
-  if (!areWorktreePathsEqual(mainWorktree.path, location.commonDir)) {
+  // Git strips a trailing /.git from commonDir in `worktree list` and ignores core.worktree (#30726).
+  const matchesCommonDir =
+    areWorktreePathsEqual(mainWorktree.path, location.commonDir) ||
+    areWorktreePathsEqual(resolveRuntimePath(mainWorktree.path, '.git'), location.commonDir)
+  if (!matchesCommonDir || areWorktreePathsEqual(mainWorktree.path, location.topLevel)) {
     return worktrees
   }
   // A linked caller's toplevel is its own folder; using it would duplicate the main row.

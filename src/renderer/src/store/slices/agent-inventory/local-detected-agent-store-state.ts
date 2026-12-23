@@ -49,7 +49,7 @@ export type LocalDetectedAgentState = {
   isRefreshingLocalAgentsByContext: Record<string, boolean>
   pathSource: PathSource | null
   pathFailureReason: ShellHydrationFailureReason | null
-  ensureAllDetectedAgents: (scope?: LocalAgentInventoryScope) => Promise<TuiAgent[]>
+  ensureAllDetectedAgents: (scope?: LocalAgentInventoryScope, nativeHost?: boolean) => Promise<TuiAgent[]>
   refreshAllDetectedAgents: (
     scope?: LocalAgentInventoryScope,
     options?: LocalAgentRefreshOptions

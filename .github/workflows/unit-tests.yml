@@ -24,7 +24,7 @@ on:
         type: boolean
 
       module_cache:
-        description: Transform cache policy (off, job only, cold producer, or warm restore).
+        description: Transform cache policy (off, job only, shared, cold producer, or warm restore).
         default: 'off'
         type: string
 
@@ -58,13 +58,21 @@ jobs:
     timeout-minutes: 60
     env:
       ORCA_UNIT_INSTALL_PATHS: |
-        .github/actions
-        config
-        native
-        src/packages
-        src/shared
+        /*
+        !/*/
+        /.github/actions/
+        /config/
+        /mobile/pnpm-lock.yaml
+        /native/
+        /resources/build/icon.ico
+        /src/packages/
+        /src/shared/archives/
+        /src/shared/filesystem/
+        /src/shared/node-runtime/
+        /src/shared/remote-runtime/orcad-distribution/
     strategy:
-      fail-fast: false
+      # One red shard already fails the PR; scheduled compatibility runs keep every failure.
+      fail-fast: ${{ github.event_name == 'pull_request' }}
       matrix:
         node: ${{ fromJSON(inputs.node_versions) }}
         shard: ${{ fromJSON(inputs.shards) }}
@@ -73,19 +81,16 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
         with:
+          sparse-checkout-cone-mode: false
           sparse-checkout: ${{ github.event_name == 'pull_request' && !github.event.repository.private && env.ORCA_UNIT_INSTALL_PATHS || '' }}
           persist-credentials: false
 
-      # Fetch one shallow pack instead of asking GitHub for ~48,000 individual missing blobs.
       - name: Complete checkout during dependency setup
         id: full-source
         if: github.event_name == 'pull_request' && !github.event.repository.private
         background: true
         shell: bash
-        run: |
-          git fetch --refetch --no-tags --no-write-fetch-head --no-filter --depth=1 origin "$(git rev-parse HEAD)" ||
-            echo "::warning::Full pack unavailable. Git will fetch missing files during checkout."
-          git sparse-checkout disable
+        run: bash .github/actions/install-node-dependencies/complete-checkout.sh
 
       - uses: ./.github/actions/install-node-dependencies
         with:
@@ -99,6 +104,13 @@ jobs:
         id: electron-install
         background: true
         run: node config/scripts/electron-installation/platform-layout/install-electron-package-binary.mjs
+
+      - name: Restore common Vitest transforms
+        id: shared-transforms
+        if: inputs.module_cache == 'shared' && !inputs.download_selection_plan
+        background: true
+        continue-on-error: true
+        uses: ./.github/actions/prepare-unit-transforms
 
       - name: Find installed Bun
         id: installed-bun
@@ -162,10 +174,11 @@ jobs:
           writeAssignment("ci-shards/unit-discovery.json", { files: discoverUnitFiles() });
           findSqliteRuntimeTests();'
 
-      - wait: electron-install
+      - wait: [electron-install, shared-transforms]
 
       - name: Test shard
         env:
+          VERIFIED_TRANSFORMS: ${{ steps.shared-transforms.outputs.path }}
           NODE_COMPILE_CACHE: ${{ runner.temp }}/orca-node-compile-cache-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.node }}-${{ matrix.shard.index }}
           ORCA_BALANCE_UNIT_SHARDS: '1'
           ORCA_BACKGROUND_LAUNCH: '1'
@@ -173,9 +186,9 @@ jobs:
         run: |
           ORCA_SHARD_SOURCE_SHA="$(git rev-parse HEAD)"
           export ORCA_SHARD_SOURCE_SHA
-          # Reuse transforms across Vitest projects in this shard only. Never upload them.
-          if [ "${{ inputs.module_cache == 'job' }}" = true ]; then
-            ORCA_UNIT_MODULE_CACHE_PATH="$(mktemp -d "$RUNNER_TEMP/orca-vitest.XXXXXXXX")"
+          # A miss or failed verification still gets fresh job-local reuse.
+          if [ "${{ inputs.module_cache == 'job' || inputs.module_cache == 'shared' }}" = true ]; then
+            ORCA_UNIT_MODULE_CACHE_PATH="${VERIFIED_TRANSFORMS:-$(mktemp -d "$RUNNER_TEMP/orca-vitest.XXXXXXXX")}"
             export ORCA_UNIT_MODULE_CACHE_PATH
           fi
           node config/scripts/test-runtime/execution-policy/run-vitest.mjs run --config config/vitest.config.ts \

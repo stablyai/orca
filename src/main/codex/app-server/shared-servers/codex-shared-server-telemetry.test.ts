@@ -218,7 +218,6 @@ describe('shared Codex server isolation and telemetry', () => {
     }
     for (const reason of [
       'custom_command',
-      'windows',
       'tool_front',
       'app_bound',
       'own_run_kept',
@@ -228,8 +227,11 @@ describe('shared Codex server isolation and telemetry', () => {
     }
     expect(codexServerLaunchedSchema.safeParse({ mode: 'shared' }).success).toBe(true)
     expect(
-      codexServerLaunchedSchema.safeParse({ mode: 'fallback', reason: 'windows', key: 'secret' })
-        .success
+      codexServerLaunchedSchema.safeParse({
+        mode: 'fallback',
+        reason: 'custom_command',
+        key: 'secret'
+      }).success
     ).toBe(false)
   })
 

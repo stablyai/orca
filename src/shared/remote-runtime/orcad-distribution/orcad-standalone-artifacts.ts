@@ -3,7 +3,7 @@
 
 /** Native executable binaries across POSIX and Windows (`.exe`) for format/arch verification. */
 export function isOrcadNativeBinaryArtifact(filename: string): boolean {
-  return /(?:^|\/)(?:(?:orcad|rg|spawn-helper|orca-provider-exec|journal-file-lock|orca-terminal-host|orca-sidecar)|(?:orcad|rg|orca|orca-terminal-host|orca-sidecar|journal-file-lock)\.exe)$/.test(
+  return /(?:^|\/)(?:(?:orcad|rg|spawn-helper|orca-provider-exec|orca-process-query|journal-file-lock|orca-terminal-host|orca-sidecar)|(?:orcad|rg|orca|orca-terminal-host|orca-sidecar|journal-file-lock)\.exe)$/.test(
     filename
   )
 }
@@ -89,6 +89,9 @@ export function orcadStandaloneTargetNativeArtifacts(target: string): string[] {
     )
   } else {
     files.push('bin/orca-provider-exec')
+    if (target.startsWith('darwin-')) {
+      files.push('bin/orca-process-query')
+    }
   }
   return files
 }

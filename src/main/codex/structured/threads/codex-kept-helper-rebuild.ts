@@ -182,7 +182,7 @@ export async function rebuildKeptCodexHelpers(input: {
     }
   }
   /** Live, a helper's rows sit in the chat's turn running when they came. */
-  const chatTurnAt = codexChatTurnAt(input.primaryTurnStarts)
+  const chatTurnAt = codexChatTurnAt(input.primaryTurnIds, input.primaryTurnStarts)
   /** Without times: the chat's turn its root ancestor was spawned in. */
   const spawnTurn = (threadId: string): string | undefined => {
     let at = threadId

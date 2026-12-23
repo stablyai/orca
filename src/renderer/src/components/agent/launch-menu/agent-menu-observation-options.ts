@@ -3,7 +3,8 @@ import type { AgentObservationGroup } from '@/lib/agent-session/launch/inventory
 export type AgentMenuObservationOptions = {
   projectNewTabDefault?: boolean
   offerAgentSetup?: boolean
-  /** Include installed chat-only agents (no CLI) even when the default surface is terminal. */
+  /** Even when the default surface is terminal, include installed chat-only agents (no CLI) and say
+   *  which CLIs are too old to chat. */
   includeChatOnlyInstalled?: boolean
   /** The picker offers a terminal, the act that starts a stopped WSL distro. */
   terminalOffered?: boolean
