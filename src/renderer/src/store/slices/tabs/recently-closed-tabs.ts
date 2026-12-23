@@ -34,7 +34,7 @@ export type RecentlyClosedTabsSlice = {
   recentlyClosedTabKindsByWorktree: Record<string, RecentlyClosedTabKind[]>
   /** Newest-first user-closed chats, one per 'chat' entry above. */
   recentlyClosedChatTabsByWorktree: Record<string, ClosedChatTabSnapshot[]>
-  /** Also puts back a chat its host did not answer for. */
+  /** Also puts back a chat whose reopen the user moved on from. */
   recordClosedChatTab: (worktreeId: string, chat: ClosedChatTabSnapshot) => void
   /** Takes the chat off the list when the newest closed tab is one. */
   takeClosedChatTab: (worktreeId: string) => ClosedChatTabSnapshot | null
