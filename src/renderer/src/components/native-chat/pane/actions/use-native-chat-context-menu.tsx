@@ -362,7 +362,10 @@ export function useNativeChatContextMenu({
 
 function keepSelectionThroughMenuPress(event: React.PointerEvent<HTMLElement>): void {
   // Preserve selection on menu-opening presses; otherwise it collapses before contextmenu fires.
+  // Portaled popovers bubble through React too; a cancelled press inside one would close it.
   if (
+    event.target instanceof Node &&
+    event.currentTarget.contains(event.target) &&
     (event.button === 2 || (isMacPlatform() && event.ctrlKey)) &&
     !opensNativeEditableMenu(event.target)
   ) {

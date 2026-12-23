@@ -39,6 +39,15 @@ describe('modelPickerSections', () => {
       'claude-3-5-sonnet-20241022',
       'claude-opus-5-5'
     ])
+    // A pinned older release leaves the fold, and the rest of the fold keeps its order.
+    const pinned = ['claude-3-5-sonnet-20241022']
+    const pins = modelPickerSections({ agent: 'claude', models, expanded: true, pinned })
+    expect(pins.rows.map((row) => row.id)).toEqual(pinned)
+    expect(pins.legacy?.rows.map((row) => row.id)).toEqual([
+      'claude-sonnet-5',
+      'claude-opus-5',
+      'claude-opus-5-5'
+    ])
   })
 
   it('hides covered aliases unless current, folds legacy rows while browsing, and expands them on demand', () => {
@@ -123,6 +132,36 @@ describe('modelPickerSections', () => {
       'gpt-6-sol',
       'gpt-5.6-luna'
     ])
+  })
+
+  it('lists pins first in pin order and folds every other model while browsing', () => {
+    const models = ['gpt-6.2-sol', 'gpt-6-sol', 'gpt-6-luna', 'gpt-5.6-sol'].map((id) => ({ id }))
+    const sections = (pinned: string[], options: { expanded?: boolean; query?: string } = {}) =>
+      modelPickerSections({ agent: 'codex', models, pinned, ...options })
+    const pins = ['gpt-6-sol', 'gone', 'gpt-6.2-sol']
+
+    // A pinned legacy model is a plain top row, and a pin the agent no longer lists is skipped.
+    expect(sections(pins)).toEqual({
+      rows: [{ id: 'gpt-6-sol' }, { id: 'gpt-6.2-sol' }],
+      legacy: { rows: [], count: 2 }
+    })
+    expect(sections(pins, { expanded: true }).legacy).toEqual({
+      rows: [{ id: 'gpt-6-luna' }, { id: 'gpt-5.6-sol', legacy: true }],
+      count: 2
+    })
+    expect(sections(pins, { query: 'gpt' })).toEqual({
+      rows: [
+        { id: 'gpt-6.2-sol' },
+        { id: 'gpt-6-luna' },
+        { id: 'gpt-6-sol', legacy: true },
+        { id: 'gpt-5.6-sol', legacy: true }
+      ],
+      legacy: null
+    })
+    expect(sections(['gone'])).toEqual({
+      rows: [{ id: 'gpt-6.2-sol' }, { id: 'gpt-6-luna' }],
+      legacy: { rows: [], count: 2 }
+    })
   })
 
   it('agrees between raw agent classification and pre-classified picker choices', () => {

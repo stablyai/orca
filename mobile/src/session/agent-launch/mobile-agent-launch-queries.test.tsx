@@ -190,3 +190,62 @@ it('shares a single project read across Windows workspaces while gating each run
   expect(agents.get('linux')).toBeUndefined()
   expect(agents.get('native')).toEqual(['codex'])
 })
+
+it.each([
+  {
+    label: 'its own pins',
+    policy: rpcSuccess('policy', { settings: { agentPinnedModels: { codex: ['b', 'a'] } } }),
+    expected: { codex: ['b', 'a'] }
+  },
+  {
+    label: 'no pins without the setting',
+    policy: rpcSuccess('policy', { settings: { defaultTuiAgent: 'codex' } }),
+    expected: {}
+  },
+  {
+    label: 'no pins without the method',
+    policy: {
+      id: 'policy',
+      ok: false as const,
+      error: { code: 'method_not_found', message: 'Unknown method' },
+      _meta: { runtimeId: 'server' }
+    },
+    expected: {}
+  }
+])('gives a relayed server $label, never the desktop pins', async ({ policy, expected }) => {
+  const paired = createFakeRpcClient({ getLastConnectedAt: () => 1_000 })
+  const server: FakeRpcClient = {
+    ...paired,
+    requestRoute: () => ({ client: server, intermediary: paired })
+  }
+  client = paired
+  const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  queryClient = cache
+  let latest: ReturnType<typeof useMobileAgentLaunchQueries> | null = null
+  function Harness() {
+    latest = useMobileAgentLaunchQueries({
+      hostId: HOST_ID,
+      client: server,
+      worktreeId: 'folder:notes',
+      hostCapabilities: [],
+      enabled: true
+    })
+    return null
+  }
+  act(() => {
+    mounted = create(createElement(QueryClientProvider, { client: cache }, createElement(Harness)))
+  })
+  await act(async () => {
+    await flushQueries()
+    const answer = (method: string, response: typeof policy) =>
+      paired.requests.find((request) => request.method === method)?.resolve(response)
+    answer(
+      'settings.get',
+      rpcSuccess('settings', { settings: { agentPinnedModels: { codex: ['desktop'] } } })
+    )
+    answer('settings.getAgentLaunch', policy)
+    await flushQueries()
+  })
+
+  expect(latest!.settings.data?.settings).toHaveProperty('agentPinnedModels', expected)
+})

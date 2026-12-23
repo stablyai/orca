@@ -190,20 +190,23 @@ function isListedModelArray(models: readonly PickerModelInput[]): models is read
 
 /**
  * Shared model-picker partition: hides covered aliases unless current or searched, folds legacy
- * models while browsing, and orders legacy models last with `legacy: true` when searching.
+ * models while browsing, and orders legacy models last with `legacy: true` when searching. While
+ * browsing with a listed pin, the pins are the rows and every other model folds.
  */
 export function modelPickerSections<T extends PickerModelInput>({
   agent,
   models,
   current,
   query,
-  expanded = false
+  expanded = false,
+  pinned
 }: {
   agent?: string
   models: readonly T[]
   current?: string | readonly (string | undefined)[]
   query?: string
   expanded?: boolean
+  pinned?: readonly string[]
 }): ModelPickerSections<T> {
   const classes =
     agent !== undefined
@@ -224,6 +227,7 @@ export function modelPickerSections<T extends PickerModelInput>({
   const keepLegacyRows = searching || expanded
   const currentRows: ModelPickerRow<T>[] = []
   const legacyRows: ModelPickerRow<T>[] = []
+  const pinnedRows = new Map<string, ModelPickerRow<T>>()
   let legacyCount = 0
   for (const model of models) {
     const id = pickerModelId(model)
@@ -232,7 +236,9 @@ export function modelPickerSections<T extends PickerModelInput>({
       continue
     }
     const isLegacy = classes ? classes.legacy.has(id) : Boolean(model.legacy || model.isLegacy)
-    if (isLegacy) {
+    if (!searching && pinned?.includes(id)) {
+      pinnedRows.set(id, model)
+    } else if (isLegacy) {
       legacyCount += 1
       if (keepLegacyRows) {
         legacyRows.push(model.legacy === true ? model : { ...model, legacy: true as const })
@@ -245,14 +251,31 @@ export function modelPickerSections<T extends PickerModelInput>({
     return { rows: [...currentRows, ...legacyRows], legacy: null }
   }
   const family = (row: T) => claudeVersionedFamily(familyFirst(pickerModelId(row)))
+  let foldedRows = legacyRows
   if (legacyRows.length > 1 && legacyRows.some(family)) {
     const groups = groupedBy(legacyRows, family)
     const order = new Set([...currentRows.map(family).filter(Boolean), ...groups.keys()])
-    const rows = [...order].flatMap((key) => groups.get(key) ?? [])
-    return { rows: currentRows, legacy: { rows, count: legacyCount } }
+    foldedRows = [...order].flatMap((key) => groups.get(key) ?? [])
+  }
+  if (pinned && pinnedRows.size > 0) {
+    const count = currentRows.length + legacyCount
+    return {
+      rows: [...new Set(pinned)].flatMap((id) => pinnedRows.get(id) ?? []),
+      legacy: count > 0 ? { rows: expanded ? [...currentRows, ...foldedRows] : [], count } : null
+    }
   }
   return {
     rows: currentRows,
-    legacy: legacyCount > 0 ? { rows: legacyRows, count: legacyCount } : null
+    legacy: legacyCount > 0 ? { rows: foldedRows, count: legacyCount } : null
   }
+}
+
+/** Whether browsing folds the current model away, so a picker opens with the fold expanded. */
+export function isCurrentModelFolded<T extends PickerModelInput>(
+  models: readonly T[],
+  current: string | undefined,
+  pinned?: readonly string[]
+): boolean {
+  const { legacy } = modelPickerSections({ models, current, pinned, expanded: true })
+  return Boolean(legacy?.rows.some((row) => pickerModelId(row) === current))
 }

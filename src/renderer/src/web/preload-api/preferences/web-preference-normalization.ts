@@ -86,6 +86,7 @@ export function stripBrowserLocalRuntimeSettings(
     'terminalRemotePredictiveEcho',
     'terminalRemotePredictiveEchoStyle',
     'hostSettingOverrides',
+    'agentPinnedModels',
     // What the host accepts from a desktop; a browser never writes those, so it keeps no copy.
     'hostSettingWrites'
   ]) {

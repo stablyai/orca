@@ -1,4 +1,4 @@
-import { Check } from 'lucide-react'
+import { Check, Pin } from 'lucide-react'
 import { CommandItem } from '@/components/ui/command'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -11,6 +11,7 @@ export function AgentPickerModelRow({
   label,
   detail,
   legacy,
+  pinned,
   current,
   disabled,
   onSelect
@@ -21,6 +22,7 @@ export function AgentPickerModelRow({
   detail?: string
   /** Marks a searched legacy model row with the shared Legacy tag. */
   legacy?: boolean
+  pinned?: boolean
   current: boolean
   disabled?: boolean
   onSelect: () => void
@@ -57,6 +59,13 @@ export function AgentPickerModelRow({
         >
           {t('agentPicker.legacyTag', 'Legacy')}
         </span>
+      ) : null}
+      {pinned ? (
+        <Pin
+          role="img"
+          aria-label={t('agentPicker.pinnedModel', 'Pinned')}
+          className="size-3 shrink-0 text-muted-foreground"
+        />
       ) : null}
       {/* Reserve the check slot so selecting a model cannot rewrap its label. */}
       <span className="flex size-3.5 shrink-0 items-center justify-center">
