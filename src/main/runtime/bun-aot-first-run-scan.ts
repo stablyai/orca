@@ -3,7 +3,10 @@ import { uptime } from 'node:os'
 import { dirname, join } from 'node:path'
 import process from 'node:process'
 import { runProcess } from '@orca/process-host'
-import { setBunAotHelpersHeld } from '../../shared/runtime/desktop-bun-aot-runtime'
+import {
+  resolveDesktopBunAotRuntimePath,
+  setBunAotHelpersHeld
+} from '../../shared/runtime/desktop-bun-aot-runtime'
 import { unrefTimer } from '../../shared/timers/unref-timer'
 import {
   pickAllowedEnv,
@@ -77,6 +80,10 @@ export async function holdBunAotHelpersForFirstRunScan(
   }
   setBunAotHelpersHeld(true)
   const scan = async (): Promise<void> => {
+    // The kill switch, an opt-out or repeated failures may have withdrawn Bun since startup.
+    if (resolveDesktopBunAotRuntimePath() !== binaryPath) {
+      return
+    }
     // Described before the run, so a file swapped in meanwhile still counts as unscanned.
     const binary = await describeBinary(binaryPath)
     const result = await runProcess({
