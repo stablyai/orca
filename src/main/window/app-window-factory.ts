@@ -161,6 +161,8 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
       // Isolate Chromium's zoom controller per window so full windows sharing the main session zoom independently.
       zoomMode: 'isolated',
       webviewTag: !companion,
+      // Prevent Electron's embedder_->SetHtmlApiFullscreen sync from triggering macOS native fullscreen transitions that wedge guest exitFullscreen().
+      ...(!companion ? { disableHtmlFullscreenWindowResize: true } : {}),
       additionalArguments: companion
         ? [
             formatWindowKeyArgument(resolvedWindowKey),

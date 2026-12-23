@@ -150,6 +150,8 @@ export function createMainWindow(
       preload: desktopPreloadPath(),
       sandbox: true,
       webviewTag: true,
+      // Prevent Electron's embedder_->SetHtmlApiFullscreen sync from triggering macOS native fullscreen transitions that wedge guest exitFullscreen().
+      disableHtmlFullscreenWindowResize: true,
       // Keep zoom per window so full windows sharing the main session never couple via HostZoomMap.
       zoomMode: 'isolated',
       additionalArguments: fullWindowPreloadArguments(
