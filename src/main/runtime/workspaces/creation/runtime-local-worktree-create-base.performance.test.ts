@@ -123,6 +123,8 @@ it.for([
   'restricted',
   'negative',
   'deleted',
+  'conditional',
+  'policy',
   'temporary',
   'repointed',
   'overwritten',
@@ -145,6 +147,8 @@ it.for([
     const tip = await git(repoPath, 'rev-parse', 'HEAD')
     if (mapping === 'deleted') {
       await git(remote, 'branch', '-D', branch)
+    } else if (mapping === 'conditional') {
+      await git(repoPath, 'config', 'includeIf.onbranch:other.path', './other-config')
     } else if (mapping === 'submodules') {
       await writeFile(join(repoPath, '.gitmodules'), '')
       await git(repoPath, 'add', '.gitmodules')
@@ -193,6 +197,8 @@ it.for([
     expect(base.remoteTrackingBase?.ref).toBe(ref)
     if (mapping === 'repointed') {
       await git(repoPath, 'remote', 'set-url', 'origin', replacement)
+    } else if (mapping === 'policy') {
+      await git(repoPath, 'config', 'ssh.variant', 'ssh')
     } else if (mapping === 'overwritten') {
       await git(repoPath, 'update-ref', ref, tip)
     }

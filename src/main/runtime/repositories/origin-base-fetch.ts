@@ -13,8 +13,13 @@ export type OriginBaseReport = { ref: string; oid: string; origin: string }
 
 async function originIdentity(options: GitExecOptions): Promise<string | undefined> {
   // Porcelain reports destinations only. Require the standard mapping and bind it to the effective URL.
+  // Branch-dependent includes can change without any config file changing.
   const { stdout } = await gitExecFileAsync(
-    ['config', '--get-regexp', '^(remote\\.origin\\.fetch|submodule\\..*\\.url)$'],
+    [
+      'config',
+      '--get-regexp',
+      '^(includeif\\.[oO][nN][bB][rR][aA][nN][cC][hH]:.*\\.path|core\\.sshcommand|ssh\\.variant|remote\\.origin\\.fetch|submodule\\..*\\.url)$'
+    ],
     options
   )
   if (stdout.trim() !== 'remote.origin.fetch +refs/heads/*:refs/remotes/origin/*') {
@@ -106,10 +111,9 @@ export async function matchesOriginBaseReport(
   ) {
     return false
   }
+  if (report.origin !== (await originIdentity({ cwd, ...options }).catch(() => undefined))) {
+    return false
+  }
   const probe = await probeLocalExactCommitRef(cwd, base.ref, options)
-  return (
-    probe.status === 'present' &&
-    probe.oid === report.oid &&
-    report.origin === (await originIdentity({ cwd, ...options }).catch(() => undefined))
-  )
+  return probe.status === 'present' && probe.oid === report.oid
 }
