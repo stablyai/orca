@@ -154,6 +154,11 @@ final class ProxiedBrowserSocksConnection {
   static let maxPendingBytes = 64 * 1024
   // Loopback handshakes finish in milliseconds; a client that stalls before CONNECT is dropped.
   static let handshakeTimeout: DispatchTimeInterval = .seconds(5)
+  // Page bytes handed to JavaScript that it has not taken yet. Reading stops here, so a busy JavaScript thread slows a
+  // large upload instead of queueing it all in memory.
+  static let maxUntakenBytes = 1024 * 1024
+  // A finished response waits this long without progress for the page to read it, then the connection is dropped.
+  static let drainStallTimeout: DispatchTimeInterval = .seconds(60)
 
   let id: Int
   private let connection: NWConnection
@@ -165,6 +170,11 @@ final class ProxiedBrowserSocksConnection {
   private var paused = false
   private var receiving = false
   private var connectRequested = false
+  private var untakenBytes = 0
+  private var unsentBytes = 0
+  private var pageEnded = false
+  private var endSent = false
+  private var draining = false
   var handshaking: Bool { !connectRequested && !closed }
   let startedAt = DispatchTime.now().uptimeNanoseconds
 
@@ -206,7 +216,7 @@ final class ProxiedBrowserSocksConnection {
     if !buffer.isEmpty {
       let early = buffer
       buffer.removeAll()
-      onData?(early)
+      deliver(early)
     }
   }
 
@@ -220,15 +230,25 @@ final class ProxiedBrowserSocksConnection {
   func write(_ data: Data) {
     guard !closed, tunneling else { return }
     let count = data.count
+    unsentBytes += count
     connection.send(
       content: data,
       completion: .contentProcessed { [weak self] error in
+        guard let self else { return }
+        self.unsentBytes -= count
         if error != nil {
-          self?.close()
-        } else {
-          self?.onWritten?(count)
+          self.close()
+          return
         }
+        self.onWritten?(count)
+        self.closeIfDrained()
       })
+  }
+
+  /// JavaScript took this many bytes of page data.
+  func took(_ bytes: Int) {
+    untakenBytes = max(0, untakenBytes - bytes)
+    receiveIfReady()
   }
 
   func pause() {
@@ -238,15 +258,42 @@ final class ProxiedBrowserSocksConnection {
   func resume() {
     guard paused else { return }
     paused = false
-    if !receiving && !closed {
-      receive()
-    }
+    receiveIfReady()
   }
 
   /// The destination finished sending; tell the web view with a FIN.
   func end() {
-    guard !closed else { return }
+    guard !closed, !endSent else { return }
+    endSent = true
     connection.send(content: nil, contentContext: .finalMessage, isComplete: true, completion: .idempotent)
+  }
+
+  /// The destination closed after a complete response. Cancelling now would drop what the web view has not read yet, so
+  /// the connection closes once those bytes are out.
+  func finishWrites() {
+    guard !closed, !draining else { return }
+    draining = true
+    end()
+    closeIfDrained()
+    dropIfDrainStalls(from: unsentBytes)
+  }
+
+  private func closeIfDrained() {
+    if draining && unsentBytes == 0 {
+      close()
+    }
+  }
+
+  private func dropIfDrainStalls(from remaining: Int) {
+    guard !closed else { return }
+    queue.asyncAfter(deadline: .now() + Self.drainStallTimeout) { [weak self] in
+      guard let self, !self.closed else { return }
+      if self.unsentBytes == remaining {
+        self.close()
+      } else {
+        self.dropIfDrainStalls(from: self.unsentBytes)
+      }
+    }
   }
 
   func close() {
@@ -265,6 +312,19 @@ final class ProxiedBrowserSocksConnection {
       })
   }
 
+  private func receiveIfReady() {
+    if !receiving && !closed && !paused && !pageEnded && untakenBytes < Self.maxUntakenBytes {
+      receive()
+    }
+  }
+
+  private func deliver(_ data: Data) {
+    // Once the destination has closed, nothing takes page bytes any more.
+    guard !draining else { return }
+    untakenBytes += data.count
+    onData?(data)
+  }
+
   private func receive() {
     receiving = true
     connection.receive(minimumIncompleteLength: 1, maximumLength: 64 * 1024) {
@@ -275,6 +335,7 @@ final class ProxiedBrowserSocksConnection {
         self.handle(data)
       }
       if isComplete {
+        self.pageEnded = true
         if self.tunneling {
           self.onEnd?()
         } else {
@@ -286,15 +347,13 @@ final class ProxiedBrowserSocksConnection {
         self.close()
         return
       }
-      if !self.paused {
-        self.receive()
-      }
+      self.receiveIfReady()
     }
   }
 
   private func handle(_ data: Data) {
     if tunneling {
-      onData?(data)
+      deliver(data)
       return
     }
     buffer.append(data)

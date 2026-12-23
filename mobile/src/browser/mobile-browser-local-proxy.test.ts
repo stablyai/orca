@@ -21,6 +21,8 @@ function nativeModule() {
     proxyEnd: vi.fn(),
     proxyPause: vi.fn(),
     proxyResume: vi.fn(),
+    proxyTook: vi.fn(),
+    proxyFinish: vi.fn(),
     proxyClose: vi.fn(),
     addListener: <E extends keyof ProxiedBrowserProxyEvents>(
       event: E,
@@ -93,7 +95,7 @@ describe('bridgeProxiedBrowserToTunnel', () => {
     expect(native.module.proxyEnd).toHaveBeenCalledWith(2)
   })
 
-  it('rejects a connection the host could not open, and closes one it ended', () => {
+  it('rejects a connection the host could not open, lets one it ended finish, and drops one that failed', () => {
     const native = nativeModule()
     const host = tunnel()
     bridgeProxiedBrowserToTunnel(native.module, 'host-a', host)
@@ -104,7 +106,13 @@ describe('bridgeProxiedBrowserToTunnel', () => {
     native.fire.onProxyOpen({ proxy: 'host-a', connection: 3, host: 'example.test', port: 80 })
     host.sinks[1]!.opened()
     host.sinks[1]!.closed()
-    expect(native.module.proxyClose).toHaveBeenCalledWith(3)
+    expect(native.module.proxyFinish).toHaveBeenCalledWith(3)
+    expect(native.module.proxyClose).not.toHaveBeenCalled()
+
+    native.fire.onProxyOpen({ proxy: 'host-a', connection: 4, host: 'example.test', port: 80 })
+    host.sinks[2]!.opened()
+    host.sinks[2]!.closed('tunnel_closed')
+    expect(native.module.proxyClose).toHaveBeenCalledWith(4)
   })
 
   it('closes the tunnel stream when the web view drops the connection', () => {

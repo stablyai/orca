@@ -37,24 +37,29 @@ export function bridgeProxiedBrowserToTunnel(
           data: (bytes) => native.proxyWrite(id, bytes),
           end: () => native.proxyEnd(id),
           drained: () => native.proxyResume(id),
-          closed: () => {
+          closed: (reason) => {
             if (!connections.delete(id)) {
               return
             }
-            if (connection.accepted) {
-              native.proxyClose(id)
-            } else {
+            if (!connection.accepted) {
               native.proxyReject(id)
+            } else if (reason === undefined) {
+              // A clean close can arrive while the page is still reading the end of the response.
+              native.proxyFinish(id)
+            } else {
+              native.proxyClose(id)
             }
           }
         }
       )
     }),
     native.addListener('onProxyData', (event) => {
+      const bytes = decodeBase64Bytes(event.data)
       const stream = connections.get(event.connection)?.stream
-      if (stream && !stream.write(decodeBase64Bytes(event.data))) {
+      if (stream && !stream.write(bytes)) {
         native.proxyPause(event.connection)
       }
+      native.proxyTook(event.connection, bytes.byteLength)
     }),
     native.addListener('onProxyWritten', (event) => {
       connections.get(event.connection)?.stream?.written(event.bytes)

@@ -88,6 +88,9 @@ public class OrcaProxiedBrowserModule: Module, ProxiedBrowserSocksServerDelegate
     // Stops reading the page while the host has no room for its bytes; resume reads again.
     Function("proxyPause") { (connection: Int) in self.onConnection(connection) { $0.pause() } }
     Function("proxyResume") { (connection: Int) in self.onConnection(connection) { $0.resume() } }
+    Function("proxyTook") { (connection: Int, bytes: Int) in self.onConnection(connection) { $0.took(bytes) } }
+    // Closes once the web view has everything already written; proxyClose drops what is left.
+    Function("proxyFinish") { (connection: Int) in self.onConnection(connection) { $0.finishWrites() } }
     Function("proxyClose") { (connection: Int) in self.onConnection(connection) { $0.close() } }
 
     View(OrcaProxiedBrowserView.self) {

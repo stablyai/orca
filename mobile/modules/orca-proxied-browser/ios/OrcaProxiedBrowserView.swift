@@ -246,6 +246,12 @@ final class OrcaProxiedBrowserView: ExpoView, WKNavigationDelegate, WKUIDelegate
 
   func downloadDidFinish(_ download: WKDownload) {
     guard let file = endDownload(download) else { return }
+    // A download can finish before the size watch's cancel runs, so check what was saved.
+    let size = (try? file.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+    guard Int64(size) <= Self.maxDownloadBytes else {
+      try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
+      return
+    }
     presentShareSheet(for: file)
   }
 

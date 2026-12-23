@@ -27,6 +27,11 @@ export type OrcaProxiedBrowserModule = {
   // Stop reading the page while the host has no room for its bytes; proxyResume reads again.
   proxyPause(connection: number): void
   proxyResume(connection: number): void
+  // This many bytes of onProxyData were taken; the proxy stops reading the page when too many are waiting.
+  proxyTook(connection: number, bytes: number): void
+  // The destination closed cleanly: close once the page has read everything already written.
+  proxyFinish(connection: number): void
+  // Close now and drop whatever the page has not read.
   proxyClose(connection: number): void
   addListener<E extends keyof ProxiedBrowserProxyEvents>(
     event: E,

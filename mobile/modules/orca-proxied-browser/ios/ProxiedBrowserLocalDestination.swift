@@ -32,12 +32,17 @@ enum ProxiedBrowserLocalDestination {
       return true
     }
     if let address = IPv4Address(host) {
-      return address.isLoopback || address == .any
+      return isLoopback(ipv4: address)
     }
     if let address = IPv6Address(host) {
-      return address.isLoopback || address == .any || (address.asIPv4?.isLoopback ?? false)
+      return address.isLoopback || address == .any || (address.asIPv4.map(isLoopback(ipv4:)) ?? false)
     }
     return false
+  }
+
+  // Network's own isLoopback is true only for 127.0.0.1; all of 127/8 is loopback.
+  private static func isLoopback(ipv4 address: IPv4Address) -> Bool {
+    address.rawValue.first == 127 || address == .any
   }
 
   private static func webHost(_ url: URL) -> String? {
