@@ -165,16 +165,21 @@ export async function provePrivacyAcrossUpdates({ scratch, proof, released, next
   }
 
   const startedAt = new Date(Date.now() - 1_000)
+  // The first accessibility check an app ever makes turns "undecided" into "denied", on any runtime.
+  await observe('first-question', released, 'privacy-node')
+  const asked = privacyRows()
   assertSame([
     await observe('ungranted-released-node', released, 'privacy-node'),
     await observe('ungranted-node', next, 'privacy-node'),
     await observe('ungranted-bun', next, 'privacy-bun-aot')
   ])
-  assert.deepEqual(privacyRows(), [], 'nothing asked for a permission by itself')
+  assert.deepEqual(privacyRows(), asked, 'only the released app asked for anything')
   read('/bin/cp', ['-cR', released, join(scratch, 'granting.app')])
   grant(scratch, join(scratch, 'granting.app'))
   const rows = privacyRows()
-  assert.equal(rows.length, GRANTS.length)
+  for (const [, service] of GRANTS) {
+    assert.equal(rows.filter((row) => row.startsWith(`kTCCService${service}|`)).length, 1, service)
+  }
   const states = [
     await observe('released-node', released, 'privacy-node'),
     await observe('update-to-node', next, 'privacy-node'),
