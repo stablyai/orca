@@ -31,7 +31,7 @@ export function EmulatorOpeningSettings({ settings, devices, enabled, updateSett
         label={t('emulator.opening.when', 'When opening')}
         description={t(
           'emulator.opening.description',
-          'Applies to new emulator tabs on this computer. Existing workspace sessions stay connected.'
+          'Only new emulator tabs on this computer use this setting.'
         )}
         control={
           <Select
@@ -69,7 +69,7 @@ export function EmulatorOpeningSettings({ settings, devices, enabled, updateSett
           label={t('emulator.opening.fixed', 'Default device')}
           description={t(
             'emulator.opening.fixedDescription',
-            'Choose an existing device. A missing or unavailable device prompts for another selection instead of starting a different platform.'
+            'Choose a device. If it’s unavailable, Orca asks you to pick another.'
           )}
           control={
             <Select

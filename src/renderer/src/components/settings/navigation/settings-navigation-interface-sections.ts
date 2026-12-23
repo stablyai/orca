@@ -1,4 +1,5 @@
 import { getAppearancePaneSearchEntries } from '@/components/settings/appearance/appearance-search'
+import { getLeftSidebarAppearanceEntry } from '@/components/settings/appearance/appearance-sidebar-search'
 import { getWorktreeCardStyleEntry } from '@/components/settings/appearance/appearance-worktree-card-style-search'
 import { getChatAppearanceSearchEntries } from '@/components/settings/appearance/chat/chat-appearance-search'
 import { getChatBehaviorSearchEntries } from '@/components/settings/chat/chat-behavior-search'
@@ -29,8 +30,10 @@ export function buildInterfaceSettingsSections(
     showWorkspaceCardLayout,
     showPluginIconTheme,
     worktreeCardStyleInSettings,
+    sidebarAppearanceInSettings,
     floatingWorkspaceShortcutsActive,
-    workspaceBoardAvailable = true
+    workspaceBoardAvailable = true,
+    showLocalNotifications = !isWebClient
   }: SettingsNavigationBuildOptions,
   t: Translate = translate
 ): SettingsNavSection[] {
@@ -53,7 +56,8 @@ export function buildInterfaceSettingsSections(
           showWorkspaceCardLayout,
           showPluginIconTheme
         }),
-        ...(worktreeCardStyleInSettings ? [getWorktreeCardStyleEntry()] : [])
+        ...(worktreeCardStyleInSettings ? [getWorktreeCardStyleEntry()] : []),
+        ...(sidebarAppearanceInSettings ? [getLeftSidebarAppearanceEntry()] : [])
       ],
       group: 'interface'
     },
@@ -97,7 +101,9 @@ export function buildInterfaceSettingsSections(
               'Native desktop notifications for agent and terminal events.'
             ),
             icon: Bell,
-            searchEntries: getNotificationsPaneSearchEntries(),
+            searchEntries: getNotificationsPaneSearchEntries({
+              includeLocalNotifications: showLocalNotifications
+            }),
             group: 'interface'
           }
         ]

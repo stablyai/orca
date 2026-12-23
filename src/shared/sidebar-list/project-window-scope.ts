@@ -18,12 +18,14 @@ import type { Worktree } from '../worktree/types'
 import type { HostSectionRow } from './hosts/host-section-rows'
 import {
   collectTabSubtreeIdentities,
-  scopeFolderWorkspacesForProjectWindow
+  createWindowBotClaimExcluder,
+  scopeFolderWorkspacesForProjectWindow,
+  shouldSkipBotHiddenFilter
 } from './project-window-folder-scope'
 import type { RepoOfWorktree, Row } from './row-types'
 import { ALL_GROUP_KEY, isProjectSectionGroupKey } from './sections/group-keys'
 
-export { scopeFolderWorkspacesForProjectWindow }
+export { scopeFolderWorkspacesForProjectWindow, shouldSkipBotHiddenFilter }
 
 export type ScopedRepoTarget = {
   readonly hostId: ExecutionHostId
@@ -53,6 +55,8 @@ export type ProjectWindowScope =
       readonly workspaceTargets?: readonly ScopedWorkspaceTarget[]
       readonly repoId: string | null
       readonly repoTargets?: readonly ScopedRepoTarget[]
+      /** Claimed bot home identities in a mixed window so bot worker trees stay under Bots, not Projects. */
+      readonly botHomeIdentities?: readonly string[]
       readonly snapshot: WindowOwnershipSnapshot
     }
 
@@ -112,13 +116,15 @@ export function withoutProjectAndHostFilters(filters: WorkspaceRowFilters): Work
   }
 }
 
-/** Keep only non-project/non-host collapse keys so a collapsed repo in main cannot hide a project window's list. */
+/** Keep the collapse keys that apply in a scoped window; a tab window's project never folds. */
 export function filterCollapsedGroupsForProjectWindow(
-  collapsedGroups: ReadonlySet<string>
+  collapsedGroups: ReadonlySet<string>,
+  scope: ProjectWindowScope
 ): Set<string> {
   const next = new Set<string>()
   for (const key of collapsedGroups) {
-    if (isProjectSectionGroupKey(key) || key.startsWith('host:') || key === ALL_GROUP_KEY) {
+    const foldsProject = scope.kind === 'tab' && isProjectSectionGroupKey(key)
+    if (foldsProject || key.startsWith('host:') || key === ALL_GROUP_KEY) {
       continue
     }
     next.add(key)
@@ -154,7 +160,10 @@ export function filterRowsForProjectWindow<TRow extends Row | HostSectionRow>(
     if (row.type === 'host-header') {
       continue
     }
-    if (row.type === 'header' && row.key === ALL_GROUP_KEY) {
+    if (
+      row.type === 'header' &&
+      (row.key === ALL_GROUP_KEY || (row.projectGroup && !row.repo && row.count === 0))
+    ) {
       continue
     }
     if (
@@ -266,12 +275,18 @@ export function scopeWorktreesForProjectWindow(args: {
         })()
       : (() => {
           const childWindowKeys = childWorkspaceWindowKeysOf(scope.snapshot, scope.windowKey)
-          return (worktree: Worktree) =>
-            isWorkspaceInProjectWindow(
-              worktreeOwnershipIdentity(worktree, repoOf, defaultHostId),
-              scope,
-              childWindowKeys
+          const excludeBotOwned = createWindowBotClaimExcluder(
+            scope,
+            args.worktreeLineageById,
+            args.lineageParentIdentities
+          )
+          return (worktree: Worktree) => {
+            const identity = worktreeOwnershipIdentity(worktree, repoOf, defaultHostId)
+            return (
+              isWorkspaceInProjectWindow(identity, scope, childWindowKeys) &&
+              !excludeBotOwned?.(identity)
             )
+          }
         })()
   const scopedWorktrees = allWorktrees.filter(matchesScope)
   const scopedAncestorByIdentity = new Map<string, Worktree>()

@@ -26,6 +26,7 @@ type StubOpenBehavior = {
   emptyCatalog?: boolean
   failResume?: boolean
   poisonOnPrompt?: number
+  mediaBudgetOnPrompt?: number
   initialModel?: { model: string; effort: string }
 }
 
@@ -325,6 +326,21 @@ async function createAntigravityRestartRig(input: {
           })
           return
         }
+        if (behavior.mediaBudgetOnPrompt === promptCount) {
+          // agy 1.5.31's own reply and ending once the chat's media passes its request budget.
+          agent.notify('session/update', {
+            sessionId: live.sessionId,
+            update: {
+              sessionUpdate: 'agent_message_chunk',
+              content: {
+                type: 'text',
+                text: '\n\u26a0 agent executor error: generating and executing: resolving message[13] media: mediaresolve: request inline media budget exceeded: request media exceeds limit 25165824\n'
+              }
+            }
+          })
+          agent.reply(req, { stopReason: 'end_turn' })
+          return
+        }
         promptExecutions.push({
           openIndex,
           sessionId: live.sessionId,
@@ -616,11 +632,11 @@ describe('Antigravity keeps chat model across session restarts', () => {
       fence: chat.rig.store.getRecord(HOST_TEST_SESSION)!.lease.runtimeFence
     })
     expect(await poisonedTurn.result).toMatchObject({ ok: true })
-    await eventually(async () => {
+    await eventually(() => {
       expect(chat.agents).toHaveLength(2)
-      expect(
-        chat.rig.host.collaboratorsForTests().sessions.get(HOST_TEST_SESSION)?.child
-      ).toBeNull()
+      const session = chat.rig.host.collaboratorsForTests().sessions.get(HOST_TEST_SESSION)
+      expect(session?.lastEndedChild?.startedFor).toBe(poisonedTurn.id)
+      expect(session?.child).toBeNull()
     })
 
     await chat.sendAndComplete('Turn 3 after poisoned replacement')
@@ -630,6 +646,27 @@ describe('Antigravity keeps chat model across session restarts', () => {
     expect(JSON.parse(chat.headLink()?.handle.resumeCursor ?? '{}')).toMatchObject({
       model: 'gemini-3-flash-low'
     })
+  })
+
+  it('continues in a new session after media passes the budget in one never reopened', async () => {
+    const chat = await createAntigravityRestartRig({
+      openBehavior: (openIndex) => (openIndex === 0 ? { mediaBudgetOnPrompt: 1 } : {})
+    })
+    const stuck = chat.rig.send('Turn 1 passes the media budget', undefined, {
+      fence: chat.rig.store.getRecord(HOST_TEST_SESSION)!.lease.runtimeFence
+    })
+    expect(await stuck.result).toMatchObject({ ok: true })
+    await eventually(async () => {
+      expect(
+        chat.rig.host.collaboratorsForTests().sessions.get(HOST_TEST_SESSION)?.child
+      ).toBeNull()
+    })
+    const stuckSession = chat.headLink()?.handle.nativeId
+
+    await chat.sendAndComplete('Turn 2 after replacement')
+    expect(chat.promptExecutions).toMatchObject([{ openIndex: 1 }])
+    expect(chat.headLink()?.replaces?.reason).toBe('poisoned')
+    expect(chat.headLink()?.handle.nativeId).not.toBe(stuckSession)
   })
 
   it('fails closed with startFailed when a replacement session returns an empty catalog', async () => {

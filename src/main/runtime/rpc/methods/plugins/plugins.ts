@@ -31,8 +31,11 @@ import {
   ensurePluginRuntimeForRpc,
   getPluginServiceForRpc,
   getPluginServiceWritesForRpc,
-  setPluginServiceForRpc
+  listIdlePluginsForRpc,
+  setPluginServiceForRpc,
+  type PluginRuntimeLoaderOptions
 } from './plugin-rpc-slots'
+import { handleSetPluginSystemEnabledRpc } from './plugin-system-enabled-rpc'
 
 export { setPluginServiceForRpc }
 
@@ -46,8 +49,10 @@ export function requirePluginService(): PluginService {
   return service
 }
 
-export async function requirePluginServiceReady(): Promise<PluginService> {
-  await ensurePluginRuntimeForRpc()
+export async function requirePluginServiceReady(
+  options?: PluginRuntimeLoaderOptions
+): Promise<PluginService> {
+  await ensurePluginRuntimeForRpc(options)
   return requirePluginService()
 }
 
@@ -73,8 +78,16 @@ async function listEntryForRpc(pluginKey: string | null): Promise<PluginHostList
     : ((await listForRpc()).find((entry) => entry.pluginKey === pluginKey) ?? null)
 }
 
-async function listForRpc(): Promise<PluginHostListEntry[]> {
+export async function listPluginsForRpc(): Promise<PluginHostListEntry[]> {
+  const idle = await listIdlePluginsForRpc()
+  if (idle !== null) {
+    return idle
+  }
   return listPluginsForClients(await requirePluginServiceReady())
+}
+
+async function listForRpc(): Promise<PluginHostListEntry[]> {
+  return listPluginsForRpc()
 }
 
 function rpcPanelOwner(context: RpcContext): string {
@@ -89,12 +102,6 @@ function bindRpcPanelOwner(service: PluginService, context: RpcContext): string 
 }
 
 export const PLUGIN_METHODS = [
-  defineMethod({
-    name: 'plugins.list',
-    ...notShared('workspace'),
-    params: null,
-    handler: async () => listForRpc()
-  }),
   defineMethod({
     // Why the flag even for paired callers: an agent CLI reaches serve as a paired device too, so
     // no transport proves a person clicked; only the fingerprint from `approval_required` grants.
@@ -202,18 +209,12 @@ export const PLUGIN_METHODS = [
     name: 'plugins.setSystemEnabled',
     ...notShared('host-admin'),
     params: PluginSetSystemEnabledParams,
-    handler: async (params) => {
-      const service = await requirePluginServiceReady()
-      await service.whenReady()
-      const setSystemEnabled = getPluginServiceWritesForRpc()?.setPluginSystemEnabled
-      if (!setSystemEnabled) {
-        throw new Error('Turning plugins on or off is not available on this runtime')
-      }
-      setSystemEnabled(params.enabled)
-      // The settings listener's refresh only logs failures; awaiting a chained one surfaces them.
-      await service.refresh()
-      return { enabled: params.enabled, plugins: await listForRpc() }
-    }
+    handler: async (params) =>
+      handleSetPluginSystemEnabledRpc({
+        enabled: params.enabled,
+        requireServiceReady: requirePluginServiceReady,
+        listPlugins: listForRpc
+      })
   }),
   defineMethod({
     name: 'plugins.devInspect',

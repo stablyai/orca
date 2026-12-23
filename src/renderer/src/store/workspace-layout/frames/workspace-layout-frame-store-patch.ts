@@ -1,7 +1,9 @@
+import { forgetBrowserAgentPage } from '@/components/browser-pane/agent-cursor/browser-agent-activity-state'
 import { annotateBrowserPageHandles } from '@/store/slices/browser/hosts/browser-initialization-presentation-ownership'
 import {
   isEntityOpenPending,
-  pendingEditorEntityIds
+  pendingEditorEntityIds,
+  pendingOpensAllRemoved
 } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 // Patch framed workspaces, reusing equal objects to avoid rerenders and retaining window-owned terminal/editor/page state.
 
@@ -9,8 +11,8 @@ import { BROWSER_TAB_LAYOUT_FIELDS } from '../../../../../shared/workspace-layou
 import { sameJson } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { isEditorTabContentType } from '../../slices/editor/tabs/editor-tab-content-type'
-import { findClosedGroupSuccessorId } from '../../../../../shared/workspace-layout/tab-groups/tab-group-layout-tree'
 import type { AppState } from '../../types'
+import { frameFocusedGroupId } from './workspace-layout-frame-focused-group'
 import type { LayoutFrameSlices } from './workspace-layout-frame-slices'
 import {
   NO_HELD_TABS,
@@ -130,15 +132,14 @@ export function buildLayoutFrameStorePatch(
     fallback: HeldTabSelection[K]
   ) => (heldSelections.has(key) ? heldSelections.get(key)![field] : fallback)
   keyed('layoutByWorktree', (key) => built.layoutByWorktree[key])
-  keyed(
-    'activeGroupIdByWorktree',
-    (key) => closedFocusSuccessor(state, built, key) ?? built.activeGroupIdByWorktree[key]
-  )
+  keyed('activeGroupIdByWorktree', (key) => frameFocusedGroupId(state, built, key))
   keyed('activeTabIdByWorktree', (key) => heldOr(key, 'terminal', built.activeTabIdByWorktree[key]))
-  // A file the window selected on open stays selected until main's frame draws its tab.
+  const pendingEntities = withoutSupersededOpens(state, built, keys, pendingEditorEntityIds())
+  // A file the window selected on open stays selected until main's frame draws its tab, unless main
+  // already replaced that tab.
   const openingFileId = (key: string): string | null => {
     const fileId = state.activeFileIdByWorktree[key]
-    return fileId && isEntityOpenPending(key, fileId) ? fileId : null
+    return fileId && pendingEntities.has(fileId) && isEntityOpenPending(key, fileId) ? fileId : null
   }
   keyed(
     'activeFileIdByWorktree',
@@ -178,7 +179,6 @@ export function buildLayoutFrameStorePatch(
     )
   const shown = editorEntities(state.unifiedTabsByWorktree)
   const stillShown = editorEntities(built.unifiedTabsByWorktree)
-  const pendingEntities = pendingEditorEntityIds()
   const editorEntityElsewhere = shownEditorEntityOutside(state.unifiedTabsByWorktree, keys)
   const keeps = (file: AppState['openFiles'][number]): boolean => {
     const entity = file.id
@@ -244,6 +244,7 @@ export function buildLayoutFrameStorePatch(
       (state.browserPagesByWorkspace[id] ?? []).map((page) => page.id)
     )
   )
+  closedPageIds.forEach(forgetBrowserAgentPage)
   const addedPages = Object.entries(built.browserPagesByWorkspace).filter(
     ([id]) => !(id in state.browserPagesByWorkspace) || closedBrowserTabIdSet?.has(id) === true
   )
@@ -276,20 +277,45 @@ export function buildLayoutFrameStorePatch(
   return patch
 }
 
-/** The window's focused group that main's frame closed hands focus to its neighbour, as a close here does. */
-function closedFocusSuccessor(
-  state: Pick<LayoutFrameStoreState, 'activeGroupIdByWorktree' | 'layoutByWorktree'>,
-  built: Pick<LayoutFrameSlices, 'groupsByWorktree'>,
-  key: string
-): string | undefined {
-  const focused = state.activeGroupIdByWorktree[key]
-  const layout = state.layoutByWorktree[key]
-  const groups = built.groupsByWorktree[key] ?? []
-  if (!focused || !layout || groups.some((group) => group.id === focused)) {
-    return undefined
+/**
+ * A paired server's reply settles an open after main's later frames, so a frame may remove the tab
+ * main drew for a still-pending open (a newer preview replaced it). Its clean record then leaves with
+ * the tab, as one whose open had settled would; a draft keeps it.
+ */
+function withoutSupersededOpens(
+  state: LayoutFrameStoreState,
+  built: LayoutFrameSlices,
+  keys: readonly string[],
+  pendingEntities: ReadonlySet<string>
+): ReadonlySet<string> {
+  if (pendingEntities.size === 0) {
+    return pendingEntities
   }
-  const successor = findClosedGroupSuccessorId(layout, focused)
-  return successor !== null && groups.some((group) => group.id === successor)
-    ? successor
-    : undefined
+  const removedTabIds = new Set<string>()
+  for (const key of keys) {
+    const kept = new Set((built.unifiedTabsByWorktree[key] ?? []).map((tab) => tab.id))
+    for (const tab of state.unifiedTabsByWorktree[key] ?? []) {
+      if (!kept.has(tab.id) && pendingEntities.has(tab.entityId)) {
+        removedTabIds.add(tab.id)
+      }
+    }
+  }
+  if (removedTabIds.size === 0) {
+    return pendingEntities
+  }
+  const superseded = state.openFiles.filter(
+    (file) =>
+      pendingEntities.has(file.id) &&
+      !file.isDirty &&
+      state.editorDrafts?.[file.id] === undefined &&
+      pendingOpensAllRemoved(file.id, removedTabIds)
+  )
+  if (superseded.length === 0) {
+    return pendingEntities
+  }
+  const kept = new Set(pendingEntities)
+  for (const file of superseded) {
+    kept.delete(file.id)
+  }
+  return kept
 }

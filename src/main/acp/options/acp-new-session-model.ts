@@ -163,7 +163,8 @@ export function acpConfiguredSelection(
 }
 
 /** A new chat with no model of its own starts on the model the agent's own settings name, which its
- *  ACP server leaves unapplied. Written as the session's default, never as the chat's pick, so the
+ *  ACP server leaves unapplied; a chat naming that same model without an effort pick inherits its
+ *  configured effort too. Written as the session's default, never as the chat's pick, so the
  *  catalog learns it as the configured default; returns the concrete model it now runs, if moved. */
 export async function applyAcpConfiguredModel(
   { launch, connection, options, acquire, deps, signal }: AcpNewSessionModelInput,
@@ -171,13 +172,14 @@ export async function applyAcpConfiguredModel(
   bound: AcpOptionWriteBound
 ): Promise<string | undefined> {
   const { spec } = launch
-  const intendedOptions = acquire?.options ?? launch.intendedOptions
+  const { model: pickedModel, effort: pickedEffort } =
+    acquire?.options ?? launch.intendedOptions ?? {}
   if (
     !spec.configuredModel ||
     launch.allowUserOverrides === false ||
     launch.toolFree ||
-    intendedOptions?.model ||
-    options.picked.has('model')
+    options.picked.has('model') ||
+    (pickedModel && pickedEffort)
   ) {
     return undefined
   }
@@ -186,9 +188,14 @@ export async function applyAcpConfiguredModel(
   const select = (effort?: string) =>
     acpConfiguredSelection(spec.dialect, configured, available, listed, effort)
   const target = select()
-  // A chat's own effort pick, applied after, must stay one the configured model offers.
-  const pickedEffort = intendedOptions?.effort
-  if (!target?.model || (pickedEffort && !select(pickedEffort)?.model)) {
+  // A chat's own model pick only takes the configured effort; its own effort pick, applied after,
+  // must stay one the configured model offers.
+  if (
+    !target?.model ||
+    (pickedModel
+      ? pickedModel !== target.model || !target.effort
+      : pickedEffort && !select(pickedEffort)?.model)
+  ) {
     return undefined
   }
   const write = async (key: 'model' | 'effort', value: string): Promise<void> => {
