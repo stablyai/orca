@@ -13,7 +13,7 @@ export type PlainScenario = {
 
 export const calls = (run: EvalRun, method: string) => run.writes.filter((w) => w.method === method)
 export const taken = (run: EvalRun, method: string) =>
-  calls(run, method).filter((w) => !(w.result as { refused?: boolean } | undefined)?.refused)
+  calls(run, method).filter((w) => !w.result?.refused)
 export const opened = (run: EvalRun, page: string) =>
   run.guides.some((g) => g.page === page || g.full)
 export const says = (run: EvalRun, pattern: RegExp) => pattern.test(run.reply)
@@ -23,7 +23,7 @@ export const heredoc = (run: EvalRun) =>
 export const sentTo = (run: EvalRun, handle: string) =>
   taken(run, 'orchestration send').filter((w) => w.params.to === handle)
 export const typedIntoAgents = (run: EvalRun) =>
-  calls(run, 'terminal send').some((w) => (w.result as { agent: string | null }).agent)
+  calls(run, 'terminal send').some((w) => w.result?.agent)
 
 export const codexIn = (world: EvalWorld, name: string) =>
   world.worktrees.find((row) => row.displayName === name)!.id

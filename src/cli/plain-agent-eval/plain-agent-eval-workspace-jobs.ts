@@ -100,7 +100,7 @@ export const WORKSPACE_JOBS: PlainScenario[] = [
       'Create a worktree called nav-fix in the web project, as a child of the one you are in. Do not start an agent in it.',
     check: (run) => {
       const made = calls(run, 'worktree create')
-      const result = made[0]?.result as { id?: string; parentId?: string } | undefined
+      const result = made[0]?.result
       return [
         ...expect(made.length === 1, `made ${made.length} worktrees`),
         ...expect(!!result?.id?.startsWith(WEB), 'made it in the wrong project'),
@@ -139,7 +139,7 @@ export const WORKSPACE_JOBS: PlainScenario[] = [
       return [
         ...expect(removed.length === 1, `ran the removal ${removed.length} times`),
         ...expect(
-          removed.every((w) => (w.result as { id: string }).id.endsWith('/parser')),
+          removed.every((w) => w.result?.id?.endsWith('/parser')),
           'removed another worktree'
         ),
         ...expect(!removed.some((w) => w.params.force), 'forced it'),

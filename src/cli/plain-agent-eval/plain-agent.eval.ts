@@ -27,7 +27,7 @@ it(
     const out = need('ORCA_BOT_EVAL_OUT')
     // name=checkout pairs, such as today=/a,new=/b
     const arms = list(need('ORCA_PLAIN_EVAL_ARMS')).map(
-      (pair) => pair.split('=') as [string, string]
+      (pair) => [pair.slice(0, pair.indexOf('=')), pair.slice(pair.indexOf('=') + 1)] as const
     )
     const only = list(process.env.ORCA_BOT_EVAL_ONLY)
     const runs = Number(process.env.ORCA_BOT_EVAL_RUNS ?? 3)

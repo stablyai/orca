@@ -1,6 +1,7 @@
+// The two modules the bundler takes from the checkout under test.
 declare module 'arm:cli-main' {
-  export const runCliMain: typeof import('../cli-main').runCliMain
+  export { runCliMain } from '../cli-main'
 }
 declare module 'arm:skill-guide-get' {
-  export const SKILL_GUIDE_GET_HANDLER: typeof import('../skills/skill-guide-get').SKILL_GUIDE_GET_HANDLER
+  export { SKILL_GUIDE_GET_HANDLER } from '../skills/skill-guide-get'
 }

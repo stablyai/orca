@@ -7,10 +7,10 @@ import { runCliMain } from 'arm:cli-main'
 const argv = process.argv.slice(2)
 let printed = 0
 const write = process.stdout.write.bind(process.stdout)
-process.stdout.write = ((chunk: string | Uint8Array, ...rest: never[]) => {
+process.stdout.write = (chunk: string | Uint8Array, ...rest: unknown[]): boolean => {
   printed += chunk.length
-  return write(chunk, ...rest)
-}) as typeof process.stdout.write
+  return Reflect.apply(write, process.stdout, [chunk, ...rest])
+}
 
 process.on('exit', (code) => {
   const help = argv.includes('--help') || argv.includes('-h') || argv[0] === 'help'

@@ -59,13 +59,13 @@ type Parsed = Pick<
   costUsd?: number
 }
 // oxlint-disable-next-line typescript/no-explicit-any -- each agent CLI prints its own untyped event shape
-export type JsonRecord = Record<string, any>
+export type JsonRecord = any
 
 export function jsonEvents(stdout: string): JsonRecord[] {
   return stdout.split('\n').flatMap((line) => {
     try {
-      const value: unknown = JSON.parse(line)
-      return value && typeof value === 'object' ? [value as JsonRecord] : []
+      const value: JsonRecord = JSON.parse(line)
+      return value && typeof value === 'object' ? [value] : []
     } catch {
       return []
     }

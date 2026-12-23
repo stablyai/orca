@@ -14,10 +14,18 @@ import {
 import { agentArgs, jsonEvents, parseRun, type JsonRecord } from './plain-agent-eval-agents'
 import { scenarioWorld, type PlainScenario } from './plain-agent-eval-scenarios'
 
+/** What the stand-in did with a write; which fields are set depends on the command. */
+export type WriteResult = {
+  id?: string
+  parentId?: string
+  refused?: boolean
+  agent?: string | null
+}
+
 export type EvalRun = {
   reply: string
   argv: string[][]
-  writes: { method: string; params: Record<string, unknown>; result?: unknown }[]
+  writes: { method: string; params: Record<string, unknown>; result?: WriteResult }[]
   guides: { topic?: string; page: string | null; full: boolean }[]
   checks: Record<string, unknown>[]
   looks: string[]
@@ -129,11 +137,11 @@ export async function runPlainJob(input: {
       reply: scrub(parsed.reply),
       steps: parsed.steps.map(scrub),
       argv: argv.map((entry) => entry.argv),
-      writes: of('write') as EvalRun['writes'],
-      guides: of('guide') as EvalRun['guides'],
+      writes: of('write'),
+      guides: of('guide'),
       checks: of('check'),
       looks: of('look').map((entry) => entry.command),
-      refused: of('refused') as EvalRun['refused'],
+      refused: of('refused'),
       unsupported: of('unsupported').map((entry) => entry.command),
       guideChars: argv.filter(isGuide).reduce((sum, entry) => sum + entry.printed, 0),
       helpPages: argv.filter((entry) => entry.help).length,
