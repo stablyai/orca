@@ -71,6 +71,9 @@ function supersededCodexModels(models: readonly ListedModel[]): (model: ListedMo
   }
 }
 
+const familyFirst = (id: string) =>
+  id.replace(/^claude-(\d+(?:-\d+)?)-([a-z]+)(?=-\d{8}|\[|$)/, 'claude-$2-$1')
+
 // Hidden only when the row names the versioned model it runs and is that family's short name
 // (opus → claude-opus-5-5). Other covered names (opusplan) and rows a saved list or older host
 // lists without that proof (opus beside claude-opus-5-5) only fold.
@@ -82,16 +85,17 @@ function classifyClaudeModels(models: readonly ListedModel[]): (model: ListedMod
     if (row.resolvedModel === row.id) {
       selfResolved.add(row.id)
     }
-    const family = claudeVersionedFamily(row.id)
+    const resolved = row.resolvedModel || row.id
+    const direct = row.id === resolved || row.id === `${resolved}[1m]`
+    const id = familyFirst(row.id)
+    const release = /^claude-[a-z]+-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?(?:\[1m\])?$/.exec(id)
+    const family = direct && release && claudeVersionedFamily(id)
     if (family) {
-      const release = /^claude-[a-z]+-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?(?:\[1m\])?$/.exec(row.id)
-      const version = release ? [Number(release[1]), Number(release[2] ?? 0)] : []
+      const version = [Number(release[1]), Number(release[2] ?? 0)]
+      versions.set(row.id, { family, version })
       const newest = newestInFamily.get(family)
       if (!newest || compareVersions(version, newest) > 0) {
         newestInFamily.set(family, version)
-      }
-      if (release) {
-        versions.set(row.id, { family, version })
       }
     }
   }
@@ -104,7 +108,7 @@ function classifyClaudeModels(models: readonly ListedModel[]): (model: ListedMod
     const family = alias ? `${alias[1]}${alias[2] ?? ''}` : null
     const resolved = model.resolvedModel
     const own = versions.get(model.id)
-    if (own && (!resolved || resolved === model.id || model.id === `${resolved}[1m]`)) {
+    if (own) {
       const newest = newestInFamily.get(own.family) ?? []
       return compareVersions(newest, own.version) > 0 ? 'legacy' : null
     }
@@ -240,7 +244,7 @@ export function modelPickerSections<T extends PickerModelInput>({
   if (searching) {
     return { rows: [...currentRows, ...legacyRows], legacy: null }
   }
-  const family = (row: T) => claudeVersionedFamily(pickerModelId(row))
+  const family = (row: T) => claudeVersionedFamily(familyFirst(pickerModelId(row)))
   if (legacyRows.length > 1 && legacyRows.some(family)) {
     const groups = groupedBy(legacyRows, family)
     const order = new Set([...currentRows.map(family).filter(Boolean), ...groups.keys()])

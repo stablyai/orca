@@ -22,7 +22,13 @@ export function AgentPickerLegacyModelsToggle({
     return null
   }
   return (
-    <CommandItem value="__legacy__" disabled={disabled} selection={selection} onSelect={onToggle}>
+    <CommandItem
+      value="__legacy__"
+      disabled={disabled}
+      selection={selection}
+      // cmdk options cannot expose aria-expanded. The action name changes with the state.
+      onSelect={onToggle}
+    >
       {expanded
         ? t('agentPicker.fewerModels', 'Fewer models')
         : t('agentPicker.moreModelsWithCount', 'More models ({{total}})', { total })}
