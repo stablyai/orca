@@ -75,20 +75,24 @@ export const ORCAD_EXTERNAL_MODULES = ['electron', 'node-pty', '@parcel/watcher'
 const ORCAD_BUILD_MODE =
   process.env.ORCA_E2E_BUILD === '1' && !process.env.ORCA_BUILD_IDENTITY ? 'e2e' : 'production'
 
+export const ORCAD_PRODUCTION_DEFINES = {
+  'import.meta.env.MODE': JSON.stringify(ORCAD_BUILD_MODE),
+  // Slot-only natives (the registry binding) fail closed instead of searching parent node_modules.
+  'process.env.ORCA_ORCAD_SLOT_BUNDLE': JSON.stringify('1'),
+  // The same build-time pool defaults the desktop main bundle gets; without them a headless coordinator knows no worker image or chart.
+  ORCA_DEFAULT_WORKER_IMAGE: JSON.stringify(process.env.ORCA_DEFAULT_WORKER_IMAGE ?? ''),
+  ORCA_DEFAULT_WORKER_CHART: JSON.stringify(process.env.ORCA_DEFAULT_WORKER_CHART ?? ''),
+  // Define every dark switch explicitly so shipped orcad builds fold dark-switch branches to false.
+  ...darkBuildDefines()
+}
+
 export const ORCAD_COMMONJS_MODULE_OPTIONS = {
   banner: {
     js: 'var __orcadModuleUrl = require("node:url").pathToFileURL(__filename).href;'
   },
   define: {
     'import.meta.url': '__orcadModuleUrl',
-    'import.meta.env.MODE': JSON.stringify(ORCAD_BUILD_MODE),
-    // Slot-only natives (the registry binding) fail closed instead of searching parent node_modules.
-    'process.env.ORCA_ORCAD_SLOT_BUNDLE': JSON.stringify('1'),
-    // The same build-time pool defaults the desktop main bundle gets; without them a headless coordinator knows no worker image or chart.
-    ORCA_DEFAULT_WORKER_IMAGE: JSON.stringify(process.env.ORCA_DEFAULT_WORKER_IMAGE ?? ''),
-    ORCA_DEFAULT_WORKER_CHART: JSON.stringify(process.env.ORCA_DEFAULT_WORKER_CHART ?? ''),
-    // Define every dark switch explicitly so shipped orcad builds fold dark-switch branches to false.
-    ...darkBuildDefines()
+    ...ORCAD_PRODUCTION_DEFINES
   },
   logOverride: { 'empty-import-meta': 'error' }
 }

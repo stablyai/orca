@@ -1,6 +1,7 @@
 // Where a bot's picture loads from: a bundled mascot, or its uploaded PNG read once per version.
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react'
-import { readBotHostState, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
+import { subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
+import { isBotHostAway } from '@/lib/bot-host-views'
 import { useBotHostGeneration } from '@/lib/bot-host-link-read'
 import { botRefKey, type BotOnHost } from '@/lib/bot-hosts'
 import { parseBotAvatar } from '../../../../shared/bot-avatar'
@@ -60,9 +61,9 @@ export function shareGroupAvatarUploads(pictures: BotGroupFacePictures): BotGrou
   }
 }
 
-/** Only an away paired server is offline; this computer, or a host not listed, is tried. */
+/** Only a host that is away or full can't be read; this computer, or a host not listed, is tried. */
 function useBotHostAway(hostId: ExecutionHostId): boolean {
-  const read = (): boolean => readBotHostState(hostId) === 'offline'
+  const read = (): boolean => isBotHostAway(hostId)
   return useSyncExternalStore(subscribeToBotChanges, read, read)
 }
 

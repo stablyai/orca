@@ -27758,6 +27758,7 @@
     },
     "botWindow": {
       "offlineNotice": "L’hôte est hors ligne. Les actions sont indisponibles jusqu’à sa reconnexion.",
+      "hostFullNotice": "L’ordinateur de {{bot}} a atteint sa limite de connexions. Orca va continuer d’essayer.",
       "offlineBot": "Bot hors ligne"
     },
     "tabWindow": {
@@ -32777,6 +32778,7 @@
       "delete": "Supprimer le bot",
       "runsOn": "S’exécute sur {{host}}",
       "disconnected": "Déconnecté",
+      "hostFull": "Limite de connexions atteinte",
       "idle": "Inactif",
       "paused": "En pause",
       "reading": "Lit votre message",
