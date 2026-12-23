@@ -29,7 +29,6 @@ import { useHiddenTaskSources } from '../task-list/hidden-task-sources'
 import { taskBaseQuery, type TasksView, type TaskState } from '../task-list/task-view'
 import type {
   GitHubProjectRow,
-  GiteaView,
   GitHubTaskKind,
   LinearDisplayProperty,
   LinearFilter,
@@ -55,7 +54,11 @@ import { useMobileTasksItemState } from '../item-detail/use-mobile-tasks-item-st
 import { useTaskCommentDraft, useTaskCreateDraft } from '../item-detail/task-draft-rows'
 import { bindTrackerAccount, type TrackerAccountBinding } from '../task-list/tracker-account-host'
 import { useMobileJiraConnectionState } from '../providers/jira/use-mobile-jira-connection-state'
-import { JIRA_MOBILE_CONNECT_RUNTIME_CAPABILITY } from '../../../../src/shared/work-items/task-source-runtime-capabilities'
+import {
+  GITEA_MOBILE_ITEM_DETAIL_RUNTIME_CAPABILITY,
+  GITEA_MOBILE_TASKS_RUNTIME_CAPABILITY,
+  JIRA_MOBILE_CONNECT_RUNTIME_CAPABILITY
+} from '../../../../src/shared/work-items/task-source-runtime-capabilities'
 
 export function useMobileTasksRouteAndItemState() {
   const { hostId } = useLocalSearchParams<{ hostId: string }>()
@@ -109,8 +112,6 @@ export function useMobileTasksRouteAndItemState() {
     setTodoSourceHostId(hostId)
     setSelectedGitLabTodoRepoId(null)
   }
-  const [giteaView, setGiteaView] = useState<GiteaView>('all')
-  const [giteaFilter, setGiteaFilter] = useState<GiteaWorkItemFilter>('all')
   const [linearFilter, setLinearFilter] = useState<LinearFilter>('all')
   const [linearGroupBy, setLinearGroupBy] = useState<LinearGroupBy>('none')
   const [linearOrderBy, setLinearOrderBy] = useState<LinearOrderBy>('priority')
@@ -258,10 +259,6 @@ export function useMobileTasksRouteAndItemState() {
     setGithubKind,
     selectedGitLabTodoRepoId,
     setSelectedGitLabTodoRepoId,
-    giteaView,
-    setGiteaView,
-    giteaFilter,
-    setGiteaFilter,
     linearFilter,
     setLinearFilter,
     linearGroupBy,

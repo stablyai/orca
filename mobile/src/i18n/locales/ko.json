@@ -6066,7 +6066,8 @@
       "updateLinearIssueFailed": "Linear 이슈를 업데이트하지 못했습니다",
       "updateReviewThreadFailed": "리뷰 스레드를 업데이트하지 못했습니다",
       "updateViewedStateFailed": "읽음 상태를 업데이트하지 못했습니다",
-      "openWorkspace": "워크스페이스 열기"
+      "openWorkspace": "워크스페이스 열기",
+      "updateGiteaItemFailed": "Gitea 항목을 업데이트하지 못했습니다"
     },
     "itemDetailContent": {
       "checks": "체크",
@@ -6163,12 +6164,7 @@
       "team": "팀",
       "updated": "업데이트됨",
       "newest": "최신순",
-      "pullRequests": "풀 리퀘스트",
-      "giteaOpenDescription": "열린 이슈 및 PR",
-      "giteaAssignedDescription": "나에게 할당된 열린 이슈 및 PR",
-      "giteaCreatedDescription": "직접 생성한 열린 이슈 및 PR",
-      "giteaClosedDescription": "닫힌 이슈 및 PR",
-      "giteaDescription": "이슈 및 PR"
+      "pullRequests": "풀 리퀘스트"
     },
     "pickerProjection": {
       "allRepos": "모든 저장소",
@@ -6324,8 +6320,7 @@
       "noMergedPullRequests": "병합된 풀 리퀘스트 없음",
       "noOpenIssues": "열린 이슈 없음",
       "noOpenPullRequests": "열린 풀 리퀘스트 없음",
-      "nothingForYou": "나에게 할당된 항목 없음",
-      "noGiteaTasks": "Gitea 작업 없음"
+      "nothingForYou": "나에게 할당된 항목 없음"
     },
     "tasksCreateDrawers": {
       "connect": "연결",

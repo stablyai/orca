@@ -70,7 +70,8 @@ export function taskProject(
 ): { key: string; label: string } {
   switch (item.provider) {
     case 'github':
-    case 'gitlab': {
+    case 'gitlab':
+    case 'gitea': {
       const { repoId, repoName } = item.source
       return { key: repoId, label: reposById.get(repoId)?.displayName ?? repoName }
     }

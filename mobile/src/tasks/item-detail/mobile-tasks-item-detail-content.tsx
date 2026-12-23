@@ -207,7 +207,8 @@ export function MobileTasksItemDetailContent({
   }
   const isPullRequest =
     (actionItem.provider === 'github' && actionItem.source.type === 'pr') ||
-    (actionItem.provider === 'gitlab' && actionItem.source.type === 'mr')
+    (actionItem.provider === 'gitlab' && actionItem.source.type === 'mr') ||
+    (actionItem.provider === 'gitea' && actionItem.source.type === 'pr')
   // An issue's comments share the description's read, so an empty list beside an unread one is unconfirmed.
   const discussionUnread =
     !isPullRequest && detailPayload.provider === 'github' && detailPayload.bodyUnavailable === true

@@ -6064,7 +6064,8 @@
       "updateLinearIssueFailed": "Linear-Issue konnte nicht aktualisiert werden",
       "updateReviewThreadFailed": "Review-Thread konnte nicht aktualisiert werden",
       "updateViewedStateFailed": "Gelesen-Status konnte nicht aktualisiert werden",
-      "openWorkspace": "Workspace öffnen"
+      "openWorkspace": "Workspace öffnen",
+      "updateGiteaItemFailed": "Gitea-Eintrag konnte nicht aktualisiert werden"
     },
     "itemDetailContent": {
       "checks": "Checks",
@@ -6161,12 +6162,7 @@
       "team": "Team",
       "updated": "Aktualisiert",
       "newest": "Neueste",
-      "pullRequests": "Pull Requests",
-      "giteaOpenDescription": "Offene Issues und Pull Requests",
-      "giteaAssignedDescription": "Offene Issues und Pull Requests, die dir zugewiesen sind",
-      "giteaCreatedDescription": "Von dir erstellte offene Issues und Pull Requests",
-      "giteaClosedDescription": "Geschlossene Issues und Pull Requests",
-      "giteaDescription": "Issues und Pull Requests"
+      "pullRequests": "Pull Requests"
     },
     "pickerProjection": {
       "allRepos": "Alle Repos",
@@ -6322,8 +6318,7 @@
       "noMergedPullRequests": "Keine gemergten Pull Requests",
       "noOpenIssues": "Keine offenen Issues",
       "noOpenPullRequests": "Keine offenen Pull Requests",
-      "nothingForYou": "Dir ist nichts zugewiesen",
-      "noGiteaTasks": "Keine Gitea-Aufgaben"
+      "nothingForYou": "Dir ist nichts zugewiesen"
     },
     "tasksCreateDrawers": {
       "connect": "Verbinden",

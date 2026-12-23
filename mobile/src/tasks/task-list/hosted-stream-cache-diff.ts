@@ -48,7 +48,7 @@ export type TargetedHostedSync = {
 }
 
 type CachedHostedStreamParams =
-  | { kind: 'repo'; provider: 'github' | 'gitlab'; repoKey: string }
+  | { kind: 'repo'; provider: 'github' | 'gitlab' | 'gitea'; repoKey: string }
   | { kind: 'gitlab-todos'; inboxSource: string }
 
 function queryParams(queryKey: readonly unknown[]): Record<string, unknown> | null {
@@ -61,7 +61,10 @@ function parseCachedHostedStreamParams(
   queryKey: readonly unknown[]
 ): CachedHostedStreamParams | null {
   const params = queryParams(queryKey)
-  if (!params || (params.provider !== 'github' && params.provider !== 'gitlab')) {
+  if (
+    !params ||
+    (params.provider !== 'github' && params.provider !== 'gitlab' && params.provider !== 'gitea')
+  ) {
     return null
   }
   if (params.provider === 'gitlab' && params.view === 'todos') {

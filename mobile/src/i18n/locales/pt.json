@@ -6118,7 +6118,8 @@
       "updateLinearIssueFailed": "Falha ao atualizar issue do Linear",
       "updateReviewThreadFailed": "Falha ao atualizar thread de revisão",
       "updateViewedStateFailed": "Falha ao atualizar o estado de visualização",
-      "openWorkspace": "Abrir espaço de trabalho"
+      "openWorkspace": "Abrir espaço de trabalho",
+      "updateGiteaItemFailed": "Falha ao atualizar item do Gitea"
     },
     "itemDetailContent": {
       "checks": "Verificações",
@@ -6215,12 +6216,7 @@
       "team": "Equipe",
       "updated": "Atualizado",
       "newest": "Mais recentes",
-      "pullRequests": "Pull requests",
-      "giteaOpenDescription": "Issues e pull requests em aberto",
-      "giteaAssignedDescription": "Issues e pull requests em aberto atribuídos a você",
-      "giteaCreatedDescription": "Issues e pull requests em aberto criados por você",
-      "giteaClosedDescription": "Issues e pull requests fechados",
-      "giteaDescription": "Issues e pull requests"
+      "pullRequests": "Pull requests"
     },
     "pickerProjection": {
       "allRepos": "Todos os repositórios",
@@ -6380,8 +6376,7 @@
       "noMergedPullRequests": "Nenhum pull request mesclado",
       "noOpenIssues": "Nenhuma issue aberta",
       "noOpenPullRequests": "Nenhum pull request aberto",
-      "nothingForYou": "Nada atribuído a você",
-      "noGiteaTasks": "Nenhuma tarefa do Gitea"
+      "nothingForYou": "Nada atribuído a você"
     },
     "tasksCreateDrawers": {
       "connect": "Conectar",

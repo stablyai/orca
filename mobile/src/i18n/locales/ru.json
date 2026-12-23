@@ -6292,7 +6292,8 @@
       "updateLinearIssueFailed": "Не удалось обновить задачу Linear",
       "updateReviewThreadFailed": "Не удалось обновить обсуждение ревью",
       "updateViewedStateFailed": "Не удалось обновить статус просмотра",
-      "openWorkspace": "Открыть рабочее пространство"
+      "openWorkspace": "Открыть рабочее пространство",
+      "updateGiteaItemFailed": "Не удалось обновить элемент Gitea"
     },
     "itemDetailContent": {
       "checks": "Проверки",
@@ -6389,12 +6390,7 @@
       "team": "Команда",
       "updated": "Обновлено",
       "newest": "Сначала новые",
-      "pullRequests": "Пул-реквесты",
-      "giteaOpenDescription": "Открытые задачи и пул-реквесты",
-      "giteaAssignedDescription": "Открытые задачи и пул-реквесты, назначенные вам",
-      "giteaCreatedDescription": "Открытые задачи и пул-реквесты, созданные вами",
-      "giteaClosedDescription": "Закрытые задачи и пул-реквесты",
-      "giteaDescription": "Задачи и пул-реквесты"
+      "pullRequests": "Пул-реквесты"
     },
     "pickerProjection": {
       "allRepos": "Все репозитории",
@@ -6558,8 +6554,7 @@
       "noMergedPullRequests": "Нет слитых пул-реквестов",
       "noOpenIssues": "Нет открытых задач",
       "noOpenPullRequests": "Нет открытых пул-реквестов",
-      "nothingForYou": "Вам ничего не назначено",
-      "noGiteaTasks": "Нет задач в Gitea"
+      "nothingForYou": "Вам ничего не назначено"
     },
     "tasksCreateDrawers": {
       "connect": "Подключить",

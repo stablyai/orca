@@ -158,7 +158,11 @@ export function useTaskStreamServerReposSync(
           scope.inboxSource !== undefined && diffForInbox(scope.inboxSource).gitlabTodoSourceChanged
         )
       }
-      if (scope.provider === 'github' || scope.provider === 'gitlab') {
+      if (
+        scope.provider === 'github' ||
+        scope.provider === 'gitlab' ||
+        scope.provider === 'gitea'
+      ) {
         if (scope.repoKey === undefined) {
           return false
         }

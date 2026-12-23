@@ -6077,7 +6077,8 @@
       "updateLinearIssueFailed": "更新 Linear 議題失敗",
       "updateReviewThreadFailed": "更新審查討論串失敗",
       "updateViewedStateFailed": "更新已檢視狀態失敗",
-      "openWorkspace": "開啟工作區"
+      "openWorkspace": "開啟工作區",
+      "updateGiteaItemFailed": "更新 Gitea 項目失敗"
     },
     "itemDetailContent": {
       "checks": "檢查項目",
@@ -6174,12 +6175,7 @@
       "team": "團隊",
       "updated": "更新時間",
       "newest": "最新",
-      "pullRequests": "拉取請求",
-      "giteaOpenDescription": "開放的議題與 PR",
-      "giteaAssignedDescription": "指派給你的開放議題與 PR",
-      "giteaCreatedDescription": "由你建立的開放議題與 PR",
-      "giteaClosedDescription": "已關閉的議題與 PR",
-      "giteaDescription": "議題與 PR"
+      "pullRequests": "拉取請求"
     },
     "pickerProjection": {
       "allRepos": "所有存放庫",
@@ -6335,8 +6331,7 @@
       "noMergedPullRequests": "沒有已合併的拉取請求",
       "noOpenIssues": "沒有開啟的議題",
       "noOpenPullRequests": "沒有開啟的拉取請求",
-      "nothingForYou": "沒有指派給你的項目",
-      "noGiteaTasks": "沒有 Gitea 任務"
+      "nothingForYou": "沒有指派給你的項目"
     },
     "tasksCreateDrawers": {
       "connect": "連線",

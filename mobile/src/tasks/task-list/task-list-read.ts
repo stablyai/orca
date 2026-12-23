@@ -12,7 +12,8 @@ import {
 import { GITHUB_REPO_CONCURRENCY, GITLAB_PER_PAGE, LINEAR_LIMIT } from './mobile-tasks-options'
 import type { GitLabWorkItem, RepoSummary } from '../mobile-tasks-provider-detail-types'
 import type { JiraIssueFilter } from '../../../../src/shared/jira/jira-types'
-import type { GitLabFilter, GitLabView } from '../mobile-tasks-view-state-types'
+import type { GiteaWorkItemFilter } from '../../../../src/shared/gitea/gitea-types'
+import type { GiteaView, GitLabFilter, GitLabView } from '../mobile-tasks-view-state-types'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import { buildPartialRepositoryNotice } from '../repositories/mobile-tasks-repository-presentation'
 import {
@@ -44,6 +45,8 @@ export type TaskListReadInput = Pick<
   | 'selectedLinearWorkspaceId'
 > & {
   client: RpcClient
+  giteaFilter?: GiteaWorkItemFilter
+  giteaView?: GiteaView
   gitlabFilter?: GitLabFilter
   gitlabView?: GitLabView
   jiraFilter?: JiraIssueFilter
@@ -142,12 +145,16 @@ export async function readTaskListRows(
     }
   }
   if (provider === 'gitea') {
-    const view = { view: input.giteaView, filter: input.giteaFilter }
+    const list = {
+      view: input.giteaView ?? 'all',
+      filter: input.giteaFilter ?? 'all',
+      query: appliedQuery.trim()
+    }
     return readEachRepo(
       repos,
       live,
       translate('tasks.taskListRead.giteaLoadFailed', 'Failed to load Gitea tasks'),
-      async (repo) => ({ items: await readGiteaRepoTasks(client, repo, view) })
+      async (repo) => ({ items: await readGiteaRepoTasks(client, repo, list) })
     )
   }
   if (input.gitlabView === 'todos') {

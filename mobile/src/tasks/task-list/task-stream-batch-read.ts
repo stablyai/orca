@@ -145,7 +145,7 @@ export function planStreamReads(input: StreamReadPlanInput): PlannedStreamRead[]
     let skip = false
     if (canSkipFresh) {
       const recordedSource =
-        stream.provider === 'github' || stream.provider === 'gitlab'
+        stream.provider === 'github' || stream.provider === 'gitlab' || stream.provider === 'gitea'
           ? readStreamSnapshotSource(input.queryClient, key)
           : undefined
       if (recordedSource === undefined) {

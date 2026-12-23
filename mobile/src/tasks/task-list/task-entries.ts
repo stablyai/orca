@@ -148,6 +148,9 @@ export function otherSourceItems(
       if (item.provider === 'gitlab') {
         return (item.source.type === 'mr') === (tab === 'prs')
       }
+      if (item.provider === 'gitea') {
+        return (item.source.type === 'pr') === (tab === 'prs') && item.source.state === state
+      }
       // A typed search answers with tasks in any state.
       if (item.provider === 'linear') {
         const closed = LINEAR_CLOSED.has(item.source.state.type)

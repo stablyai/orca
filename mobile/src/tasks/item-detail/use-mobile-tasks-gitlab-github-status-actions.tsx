@@ -120,15 +120,24 @@ export function useMobileTasksGitlabGithubStatusActions<
       setError('')
       try {
         await writeGiteaState(client, item, item.source.state === 'closed' ? 'open' : 'closed')
-        setActionItem(null)
-        refreshList()
+        if (!isOtherItemOpen(item)) {
+          setActionItem(null)
+        }
+        refreshList(item)
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to update Gitea item')
+        if (!isOtherItemOpen(item)) {
+          triggerError()
+          setError(
+            err instanceof Error
+              ? err.message
+              : translate('tasks.itemActions.updateGiteaItemFailed', 'Failed to update Gitea item')
+          )
+        }
       } finally {
         finish()
       }
     },
-    [client, captureTaskListRefresh, tryBeginMutation]
+    [client, captureTaskListRefresh, isOtherItemOpen, tryBeginMutation]
   )
 
   const updateGitHubIssueMetadata = useCallback(

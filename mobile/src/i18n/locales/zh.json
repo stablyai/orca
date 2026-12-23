@@ -5960,7 +5960,8 @@
       "updateLinearIssueFailed": "更新 Linear 议题失败",
       "updateReviewThreadFailed": "更新审查讨论失败",
       "updateViewedStateFailed": "更新已查看状态失败",
-      "openWorkspace": "打开工作区"
+      "openWorkspace": "打开工作区",
+      "updateGiteaItemFailed": "更新 Gitea 条目失败"
     },
     "itemDetailContent": {
       "checks": "检查项",
@@ -6057,12 +6058,7 @@
       "team": "团队",
       "updated": "已更新",
       "newest": "最新",
-      "pullRequests": "拉取请求",
-      "giteaOpenDescription": "开放的议题和 PR",
-      "giteaAssignedDescription": "分配给你的开放议题和 PR",
-      "giteaCreatedDescription": "你创建的开放议题和 PR",
-      "giteaClosedDescription": "已关闭的议题和 PR",
-      "giteaDescription": "议题和 PR"
+      "pullRequests": "拉取请求"
     },
     "pagination": {
       "pageUnreachable": "第 {{page}} 页超出了 GitHub 搜索可返回的范围",
@@ -6318,8 +6314,7 @@
       "noMergedPullRequests": "没有已合并的拉取请求",
       "noOpenIssues": "没有打开的议题",
       "noOpenPullRequests": "没有打开的拉取请求",
-      "nothingForYou": "没有分配给你的事项",
-      "noGiteaTasks": "暂无 Gitea 任务"
+      "nothingForYou": "没有分配给你的事项"
     },
     "tasksCreateDrawers": {
       "connect": "连接",
