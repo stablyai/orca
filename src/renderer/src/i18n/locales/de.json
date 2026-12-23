@@ -29494,7 +29494,7 @@
       "distroReplacedFoldersUnreadable": "Es konnte nicht geprüft werden, welche Projektordner in {{distro}} vorhanden sind, daher wurde nichts verschoben. Wähle erneut „Auf Host verschieben“.",
       "distroReplacedRegistryUnreadable": "Die Windows-Liste der WSL-Distributionen konnte nicht gelesen werden, daher wurde nichts verschoben. Wähle erneut „Auf Host verschieben“.",
       "distroReplacedMoveRunning": "Ein Umzug auf den Host von {{distro}} läuft bereits. Wähle „Auf Host verschieben“ erneut, wenn er abgeschlossen ist.",
-      "deferred": "Das Verschieben auf den {{distro}}-Host wird abgeschlossen: Einige Terminals sind noch beschäftigt.",
+      "deferred": "Das Verschieben auf den {{distro}}-Host wird abgeschlossen: Einige Terminals oder Chats sind noch beschäftigt.",
       "stuck": "Ein früherer Verschiebevorgang auf den {{distro}}-Host ist noch nicht vollständig abgeschlossen.",
       "declined": "Das Verschieben ist pausiert, da diese Projekte auf diesen Computer zurückgeholt wurden.",
       "stateLost": "Orca hat deine frühere Auswahl für {{distro}} verloren und verschiebt diese Projekte daher nicht von selbst.",
