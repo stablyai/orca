@@ -35,6 +35,7 @@ import { BotItemBotNamesContext, botItemOwnerAssigneeLabel } from './BotItemAssi
 import { botItemStatusName } from './bot-item-status-name'
 import { BotItemActivityCard, BotItemActorAvatar } from './BotItemActivityCard'
 import { BotItemStatusIcon } from './BotItemStatusIcon'
+import { BOT_ITEM_RAIL_MARK } from './bot-item-activity-rail'
 import { BotItemLinkedRefs } from './BotItemLinkedRefs'
 import { BOT_ITEM_MARKDOWN_MUTED, BotItemMarkdown } from './BotItemMarkdown'
 import { ItemWaitEndedLine, ItemWaitSetLine } from './ItemWaitLines'
@@ -294,7 +295,8 @@ function OrcaEventRow({
       <span
         className={cn(
           'flex h-[18px] w-5 shrink-0 items-center justify-center bg-[var(--bot-item-surface,var(--sidebar))]',
-          event.kind !== 'edited' && 'self-center'
+          event.kind !== 'edited' && 'self-center',
+          BOT_ITEM_RAIL_MARK
         )}
       >
         <EventIcon event={event} />

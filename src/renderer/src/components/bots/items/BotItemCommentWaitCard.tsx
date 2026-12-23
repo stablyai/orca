@@ -6,6 +6,7 @@ import { observeOffscreenAnimation } from '@/lib/window-activity/offscreen-anima
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem, BotItemEvent } from '../../../../../shared/bots/bot-items'
 import { BotItemActivityCard, BotItemActorAvatar } from './BotItemActivityCard'
+import { BOT_ITEM_RAIL_UNMARKED } from './bot-item-activity-rail'
 import { useBotItemCommentWait } from './use-bot-item-comment-wait'
 
 // Stepped: a wait can last an hour, and each step is one small repaint.
@@ -39,34 +40,32 @@ export function BotItemCommentWaitCard({
   return (
     <div role="status" ref={observeOffscreenAnimation}>
       {held || lastText !== null ? (
-        // With nothing to say, one line's room stays, over the rail from the comment's edge.
-        <div className={cn('relative', !waiting && '-mt-1.5 bg-sidebar pt-1.5')}>
-          <div
-            aria-hidden={!waiting}
-            className={cn(
-              'transition-opacity duration-240 motion-reduce:transition-none',
-              !waiting && 'opacity-0'
-            )}
-          >
-            <BotItemActivityCard
-              quiet
-              avatar={
-                <BotItemActorAvatar
-                  bot={bot}
-                  actor={{ kind: 'bot', botId: bot.id }}
-                  name={bot.name}
-                />
-              }
-              heading={
-                <span
-                  key={lastText}
-                  className="duration-240 animate-in fade-in-0 motion-reduce:animate-none"
-                >
-                  <span className={waiting ? SHIMMER : undefined}>{lastText}</span>
-                </span>
-              }
-            />
-          </div>
+        // With nothing to say, one line's room stays.
+        <div
+          aria-hidden={!waiting}
+          className={cn(
+            'transition-opacity duration-240 motion-reduce:transition-none',
+            !waiting && ['opacity-0', BOT_ITEM_RAIL_UNMARKED]
+          )}
+        >
+          <BotItemActivityCard
+            quiet
+            avatar={
+              <BotItemActorAvatar
+                bot={bot}
+                actor={{ kind: 'bot', botId: bot.id }}
+                name={bot.name}
+              />
+            }
+            heading={
+              <span
+                key={lastText}
+                className="duration-240 animate-in fade-in-0 motion-reduce:animate-none"
+              >
+                <span className={waiting ? SHIMMER : undefined}>{lastText}</span>
+              </span>
+            }
+          />
         </div>
       ) : null}
     </div>

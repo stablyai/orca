@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react'
 import { Play } from 'lucide-react'
+import { cn } from '@/lib/class-names'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
@@ -25,6 +26,7 @@ import {
   botItemAnswerTo,
   botItemUnansweredComment
 } from '../../../../../shared/bots/bot-item-comment-wait'
+import { BOT_ITEM_RAIL, BOT_ITEM_RAIL_MARK, BOT_ITEM_RAIL_SLOT } from './bot-item-activity-rail'
 import { revealBotItemComment } from './bot-item-comment-reveal'
 import {
   BOT_ITEM_ACTIVITY_SLOT_ATTRIBUTE,
@@ -70,7 +72,10 @@ function WorkerStartIcon({ agent }: { agent: unknown }): React.JSX.Element {
       : undefined
   return (
     <span
-      className="flex h-[18px] w-5 shrink-0 items-center justify-center self-center bg-sidebar group-hover/worker-start:bg-transparent"
+      className={cn(
+        'flex h-[18px] w-5 shrink-0 items-center justify-center self-center bg-sidebar group-hover/worker-start:bg-transparent',
+        BOT_ITEM_RAIL_MARK
+      )}
       role={name ? 'img' : undefined}
       title={name}
       aria-label={name}
@@ -270,7 +275,7 @@ export function BotItemActivityList({
         onPointerDownCapture={keepTouched}
         onKeyDownCapture={keepTouched}
         onClickCapture={keepTouched}
-        className="@container/item-activity relative flex flex-col before:absolute before:inset-y-2.5 before:left-[25.5px] before:w-px before:bg-foreground/12"
+        className={cn('@container/item-activity relative flex flex-col', BOT_ITEM_RAIL)}
       >
         {shown.map((entry, index) => {
           const row = rows[index]!
@@ -284,7 +289,7 @@ export function BotItemActivityList({
                 : null)}
               // Not drawn: the slot itself is the gap, so the reader anchor holds a node that stays.
               style={drawn ? undefined : { height: gapHeight(row) }}
-              className={drawn ? undefined : GAP}
+              className={cn(BOT_ITEM_RAIL_SLOT, !drawn && GAP)}
             >
               {drawn ? activityRow(entry) : null}
             </div>
