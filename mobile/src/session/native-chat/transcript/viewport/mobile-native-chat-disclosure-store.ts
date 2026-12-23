@@ -19,8 +19,6 @@ export type MobileNativeChatDisclosureStore = {
   read: (key: string) => boolean | undefined
   write: (key: string, open: boolean) => void
   subscribeKey?: (key: string, listener: () => void) => () => void
-  subscribeVersion?: (listener: () => void) => () => void
-  getVersion?: () => number
   // Keep scroll offsets outside React state so scrolling a run cannot rerender the transcript.
   runScroll: Map<string, MobileNativeChatRunScroll>
   roots: MobileNativeChatScrollRoots
@@ -53,8 +51,6 @@ function chatDisclosuresOf(kept: KeptDisclosures, scopeKey: string): ScopedDiscl
   const runScroll = chat?.runScroll ?? new Map<string, MobileNativeChatRunScroll>()
   const roots = new MobileNativeChatScrollRoots(runScroll, MAX_DISCLOSURES)
   const keyListeners = new Map<string, Set<() => void>>()
-  const versionListeners = new Set<() => void>()
-  let version = 0
 
   const notifyKey = (key: string) => {
     keyListeners.get(key)?.forEach((listener) => listener())
@@ -78,12 +74,10 @@ function chatDisclosuresOf(kept: KeptDisclosures, scopeKey: string): ScopedDiscl
           open.delete(evicted)
         }
       }
-      version += 1
       notifyKey(key)
       if (evicted !== undefined && evicted !== key) {
         notifyKey(evicted)
       }
-      versionListeners.forEach((listener) => listener())
     },
     subscribeKey: (key: string, listener: () => void) => {
       let set = keyListeners.get(key)
@@ -99,13 +93,6 @@ function chatDisclosuresOf(kept: KeptDisclosures, scopeKey: string): ScopedDiscl
         }
       }
     },
-    subscribeVersion: (listener: () => void) => {
-      versionListeners.add(listener)
-      return () => {
-        versionListeners.delete(listener)
-      }
-    },
-    getVersion: () => version,
     runScroll,
     roots
   }
