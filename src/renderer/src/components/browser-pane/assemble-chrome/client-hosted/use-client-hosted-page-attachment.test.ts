@@ -164,7 +164,7 @@ describe('client-hosted pane Reload after main re-parks a restored page', () => 
     const { hook, state } = renderPane({ loading: false, loadError: STALE_FAILURE })
 
     act(() => hook.result.current.reload.runReloadTrigger('button'))
-    expect(wakeClientPage).toHaveBeenCalledWith({ browserPageId: PAGE_ID })
+    expect(wakeClientPage).toHaveBeenCalledWith({ browserPageId: PAGE_ID, pageHostGeneration: 3 })
     expect(state).toEqual({ loading: true, loadError: STALE_FAILURE })
 
     attachedGenerations.add(3)
