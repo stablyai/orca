@@ -28,6 +28,7 @@ import {
 } from './BotRowText'
 import type { BotSidebarRowSelection, BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
 import type { UsageLimitStopBadgeTip } from './BotUsageLimitMark'
+import { BOT_NAME_MAX_LENGTH } from '../../../../shared/bot-types'
 
 export type { BotSidebarRowSelection }
 
@@ -293,6 +294,7 @@ export function BotSidebarRow({
                     editingClassName="flex-1"
                     editingPresentation="field"
                     inputClassName="h-5 focus-visible:ring-inset"
+                    maxLength={BOT_NAME_MAX_LENGTH}
                     onEditingChange={(editing) => {
                       setRenaming(editing)
                       if (editing) {
