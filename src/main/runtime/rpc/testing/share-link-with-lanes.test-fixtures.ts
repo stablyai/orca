@@ -169,11 +169,18 @@ export function startShareHostWiring(cleanups: (() => void)[], takesLanes = () =
         }
       )
       start()
-      return Object.assign(lane, { call: opened.sendText, close: opened.close })
+      return Object.assign(lane, {
+        call: opened.sendText,
+        sendBinary: opened.sendBinary,
+        state: opened.state,
+        close: opened.close
+      })
     }
     return {
       events,
       signIn,
+      /** The link's end, as its lanes hear of it. */
+      endLanes: () => lanes.closeAll(1006, ''),
       /** A lane with nothing behind it: whatever a modified client does with one. */
       openRaw: () => {
         const raw: { closed: number | null } = { closed: null }

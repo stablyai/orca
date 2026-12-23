@@ -89,6 +89,19 @@ describe('a client that misuses its lanes', () => {
     expect(lane.call('{"id":"2","method":"status.get"}')).toBe(false)
   })
 
+  it('a lane whose link ends is closed at once, and its owner told, with no moment to send in between', async () => {
+    const host = startShareHostWiring(cleanups)
+    const link = await linkOf(host, await host.share('bot-1', 'ann'))
+    const lane = link.signIn(await host.share('bot-2', 'ann'))
+    await settle()
+    expect(lane.state()).toBe('open')
+    link.endLanes()
+    expect(lane.state()).toBe('closed')
+    expect(lane.call('{"id":"1","method":"status.get"}')).toBe(false)
+    expect(lane.sendBinary(new Uint8Array(1))).toBe(false)
+    expect(lane.failed).toBe('relay_outer_1006')
+  })
+
   it('a client that opens and closes lanes in a loop gets 64, then one a second', async () => {
     const host = startShareHostWiring(cleanups)
     const link = await linkOf(host, await host.share('bot-1', 'ann'))
