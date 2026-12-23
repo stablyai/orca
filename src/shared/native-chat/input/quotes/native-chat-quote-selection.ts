@@ -4,6 +4,7 @@ import {
   serializeVisibleRangeText,
   trimZeroOverlapFormulaEndpoints
 } from '../../../markdown/markdown-math-selection'
+import { matchSideChatCommand } from '../commands/native-chat-side-chat-quote-scan'
 import {
   clampSelectionForCopy,
   trimmedOvershootSelectionText
@@ -267,11 +268,23 @@ export function insertNativeChatQuote(
 ): { text: string; caret: number } {
   // Splitting a quoted line would unquote its tail, and a `/btw` below it would stop opening a side chat.
   const inQuotedLine = /(?:^|[\r\n\u2028\u2029]) {0,3}>.*$/.test(draft.slice(0, caret))
-  const at = inQuotedLine ? caret + draft.slice(caret).search(/[\r\n\u2028\u2029]|$/) : caret
-  const before = draft.slice(0, at).trimEnd()
+  // Nor may the quote split that `/btw`, or leave it indented: below a quote, 4 spaces stop it being a command.
+  const command = matchSideChatCommand(draft)
+  const atCommand = command && caret > command.quoteEnd && caret < command.tokenEnd
+  const at = atCommand
+    ? command.tokenStart
+    : inQuotedLine
+      ? caret + draft.slice(caret).search(/[\r\n\u2028\u2029]|$/)
+      : caret
+  const head = draft.slice(0, at)
+  const before = head.trimEnd()
   const lead = before === '' ? '' : `${before}\n\n`
+  // Indentation left of the caret belongs to the text after it; before the quote it would make a code block.
+  const indent = atCommand
+    ? ''
+    : (/(?:^|[\r\n\u2028\u2029])([^\S\r\n\u2028\u2029]*)$/.exec(head)?.[1] ?? '')
   // The quote already ends with a blank line; line breaks right after the caret would double it.
-  const after = draft.slice(at).replace(/^\s*\n/, '')
+  const after = (indent + draft.slice(at)).replace(/^\s*(?:\n|$)/, '')
   return { text: `${lead}${quote}${after}`, caret: lead.length + quote.length }
 }
 
