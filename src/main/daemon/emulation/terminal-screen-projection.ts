@@ -11,6 +11,10 @@ import type {
 } from '../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { TerminalGridReadOptions } from '../../../shared/terminal/viewport/terminal-line-applied-columns'
 
+// Why: U+2800 (braille blank) paints nothing but is not whitespace, so statusLines use it for spacer
+// rows that a terminal would otherwise collapse; String.raw keeps the orcad bundle ASCII.
+const PAINTS_NOTHING_RE = new RegExp(String.raw`^[\s\u2800]*$`)
+
 type TerminalProjectionEmulator = Pick<
   HeadlessEmulator,
   'getBufferTailRows' | 'getVisibleRows' | 'getVisibleBufferRange' | 'getCursorLineContext'
@@ -38,7 +42,7 @@ export function projectTerminalRows(
   let previous = -2
   rows.forEach((row, index) => {
     const text = row.text && row.text.trimEnd()
-    if (!text) {
+    if (!text || PAINTS_NOTHING_RE.test(text)) {
       return
     }
     projected.push({

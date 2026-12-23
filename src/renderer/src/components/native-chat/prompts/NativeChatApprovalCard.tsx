@@ -60,8 +60,6 @@ export type NativeChatApprovalCardProps = {
   placement?: 'composer' | 'stacked' | 'dock'
   /** Read off a terminal screen (folder trust, startup menus): keeps the full card. */
   parsedFromTerminal?: boolean
-  /** Shown as the title, with mention pills; `approval.title` stays its name for assistive tech. */
-  titleContent?: React.ReactNode
   wrapOptions?: boolean
   /** A reply line in the card's footer beside the choices; its words go with the decline. */
   declineWords?: NativeChatApprovalDeclineWords
@@ -82,7 +80,6 @@ export function NativeChatApprovalCard({
   countdown,
   placement = 'composer',
   parsedFromTerminal = false,
-  titleContent,
   wrapOptions = false,
   declineWords
 }: NativeChatApprovalCardProps): React.JSX.Element {
@@ -228,7 +225,7 @@ export function NativeChatApprovalCard({
                         : 'font-semibold text-foreground'
                     )}
                   >
-                    {titleContent ?? title}
+                    {title}
                   </p>
                   {worker ? (
                     <p
