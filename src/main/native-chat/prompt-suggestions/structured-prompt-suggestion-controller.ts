@@ -276,6 +276,7 @@ export class StructuredPromptSuggestionController implements StructuredSidecarPr
         settings,
         generateNativeText: this.deps.generateNativeText,
         agentEnvResolvers: this.deps.getAgentEnvResolvers?.(),
+        logger: this.deps.logger,
         signal: abort.signal,
         shouldExecute: stillCurrent
       })

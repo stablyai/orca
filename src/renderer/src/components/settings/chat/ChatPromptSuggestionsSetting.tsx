@@ -54,8 +54,11 @@ export function ChatPromptSuggestionsSetting({
   const updateSettingsOrThrow = appStoreActions.updateSettingsOrThrow
   const masterEnabled = nativeChatShowsPromptSuggestions(settings)
 
+  const isRemoteHost = hostScope.target.kind === 'environment'
+
   const fallback = useHostSetting({
     owner: hostScope.target,
+    available: hostScope.available,
     settingKey: 'nativeChatPromptSuggestionsFallback',
     localSettings: settings,
     updateLocalSettings: updateSettingsOrThrow,
@@ -63,6 +66,7 @@ export function ChatPromptSuggestionsSetting({
   })
   const predictor = useHostSetting({
     owner: hostScope.target,
+    available: hostScope.available,
     settingKey: 'nativeChatPromptSuggestionPredictor',
     localSettings: settings,
     updateLocalSettings: updateSettingsOrThrow,
@@ -70,6 +74,7 @@ export function ChatPromptSuggestionsSetting({
   })
 
   const fallbackEnabled = fallback.setting.state === 'ready' && fallback.setting.value === true
+  const showHostControls = masterEnabled || isRemoteHost
   const currentPredictor: PromptSuggestionPredictorConfig =
     predictor.setting.state === 'ready' ? predictor.setting.value : { mode: 'auto' }
   const predictorSelectValue =
@@ -106,7 +111,7 @@ export function ChatPromptSuggestionsSetting({
         ariaLabel={title}
         onChange={() => updateSettings({ nativeChatPromptSuggestions: !masterEnabled })}
       />
-      {masterEnabled ? (
+      {showHostControls ? (
         <div className="ml-2 border-l border-border/60 pl-4">
           <SettingsSwitchRow
             label={t(
@@ -116,14 +121,21 @@ export function ChatPromptSuggestionsSetting({
             description={
               fallback.setting.state === 'unsupported'
                 ? getHostSettingUnsupportedNote(hostLabel, t)
-                : t(
-                    'components.settings.nativeChat.promptSuggestionsFallbackCopy',
-                    'Predict follow-ups for Antigravity, OpenCode, Grok, and other ACP chats using a fast sidecar request on a connected agent.'
-                  )
+                : isRemoteHost
+                  ? t(
+                      'components.settings.nativeChat.promptSuggestionsFallbackRemoteCopy',
+                      'Predict follow-ups on {{host}} for Antigravity, OpenCode, Grok, and other ACP chats. Requires Suggested prompts to be enabled on {{host}}.',
+                      { host: hostLabel }
+                    )
+                  : t(
+                      'components.settings.nativeChat.promptSuggestionsFallbackCopy',
+                      'Predict follow-ups for Antigravity, OpenCode, Grok, and other ACP chats using a fast sidecar request on an enabled agent.'
+                    )
             }
             checked={fallbackEnabled}
             disabled={
               fallback.setting.state !== 'ready' ||
+              fallback.readOnly ||
               !hostScope.available ||
               (hostScope.target.kind === 'local' &&
                 settings.nativeChatPromptSuggestionsFallback === undefined)
@@ -145,14 +157,18 @@ export function ChatPromptSuggestionsSetting({
                   ? getHostSettingUnsupportedNote(hostLabel, t)
                   : t(
                       'components.settings.nativeChat.promptSuggestionsPredictorCopy',
-                      'Which connected agent generates sidecar follow-ups. Claude and Codex chats always keep their native suggestions.'
+                      'Which enabled agent generates sidecar follow-ups when available. Claude and Codex chats always keep their native suggestions.'
                     )
               }
               labelId={predictorLabelId}
               control={
                 <Select
                   value={predictorSelectValue}
-                  disabled={predictor.setting.state !== 'ready' || !hostScope.available}
+                  disabled={
+                    predictor.setting.state !== 'ready' ||
+                    predictor.readOnly ||
+                    !hostScope.available
+                  }
                   onValueChange={handlePredictorChange}
                 >
                   <SelectTrigger size="sm" className="min-w-44" aria-labelledby={predictorLabelId}>
@@ -162,14 +178,25 @@ export function ChatPromptSuggestionsSetting({
                     <SelectItem value={PREDICTOR_AUTO_VALUE}>
                       {t(
                         'components.settings.nativeChat.promptSuggestionsPredictorAuto',
-                        'Automatic (fastest connected)'
+                        'Automatic (fastest available)'
                       )}
                     </SelectItem>
-                    {selectableAgents.map((agentId) => (
-                      <SelectItem key={agentId} value={agentId}>
-                        {predictorOptionLabel(agentId)}
-                      </SelectItem>
-                    ))}
+                    {selectableAgents.map((agentId) => {
+                      const label = predictorOptionLabel(agentId)
+                      const disabledAgent =
+                        hostScope.target.kind === 'local' && !availableAgents.includes(agentId)
+                      return (
+                        <SelectItem key={agentId} value={agentId}>
+                          {disabledAgent
+                            ? t(
+                                'components.settings.nativeChat.promptSuggestionsPredictorDisabled',
+                                '{{agent}} (disabled)',
+                                { agent: label }
+                              )
+                            : label}
+                        </SelectItem>
+                      )
+                    })}
                   </SelectContent>
                 </Select>
               }
