@@ -109,6 +109,16 @@ describe('a bot row long press menu', () => {
     act(() => press())
     expect(pilot.open).not.toHaveBeenCalled()
   })
+
+  it("shows the bot's name as it is now, and keeps the last one as the sheet slides away", () => {
+    const list = renderList([bot('a', 'Scout')])
+    list.longPress('a')
+    list.rerender([bot('a', 'Renamed')])
+    expect(list.sheet().title).toBe('Renamed')
+    act(() => list.sheet().onClose())
+    expect(list.sheet().visible).toBe(false)
+    expect(list.sheet().title).toBe('Renamed')
+  })
 })
 
 describe('a bot row long press menu and its screen', () => {

@@ -1,6 +1,6 @@
 import { createElement } from 'react'
 import { act, create } from 'react-test-renderer'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { chatPaneKey } from '../../../src/shared/agent-session/view/chat-pane-address'
 import { BOTS_ITEMS_RUNTIME_CAPABILITY } from '../../../src/shared/bot-runtime-capabilities'
 import {
@@ -25,8 +25,10 @@ vi.mock('../components/sheets/ActionSheetModal', () => ({ ActionSheetModal: 'Act
 vi.mock('../i18n/use-mobile-translation', () => ({
   useMobileTranslation: () => (_key: string, fallback: string) => fallback
 }))
+// No client to start a Home Chat on, but where a test hands one.
+let mockRowClient: object | null = null
 vi.mock('../worktree/execution-hosts/execution-host-scoped-rpc-client', () => ({
-  rpcClientForExecutionHost: () => null
+  rpcClientForExecutionHost: () => mockRowClient
 }))
 vi.mock('../worktree/execution-hosts/server-host-health', () => ({
   serverHostDesktopReach: () => null,
@@ -50,6 +52,7 @@ vi.mock('./MobileBotChatRows', () => ({
 }))
 
 const { useMobileBotsListParts } = await import('./use-mobile-bots-list-parts')
+const { ensureBotHomeChat } = await import('./host-bots-read')
 
 const SERVER = 'runtime:server' as const
 
@@ -87,6 +90,8 @@ const botRow = (hostId?: string, botId = 'b1') =>
 /** The computer screen's list parts over `bots`, its menu drawn as the list draws it. */
 function renderParts(bots: readonly HostBotListing[], hostCapabilities: readonly string[]) {
   const openWorktreeSession = vi.fn()
+  // The screen's one navigation count, as its controller keeps it.
+  const navigationSeqRef = { current: 0 }
   const controllerFor = (listings: readonly HostBotListing[], hidden = false, isReadOnly = false) =>
     ({
       hidden,
@@ -97,7 +102,7 @@ function renderParts(bots: readonly HostBotListing[], hostCapabilities: readonly
       hostCapabilities,
       bots: listings,
       connectionVerdict: { kind: 'connected' },
-      actions: { openWorktreeSession, navigationSeqRef: { current: 0 } }
+      actions: { openWorktreeSession, navigationSeqRef }
     }) as unknown as HostScreenController
   let parts: ReturnType<typeof useMobileBotsListParts> | undefined
   function Harness(props: { controller: HostScreenController }) {
@@ -117,7 +122,8 @@ function renderParts(bots: readonly HostBotListing[], hostCapabilities: readonly
           createElement(Harness, { controller: controllerFor(listings, hidden, isReadOnly) })
         )
       ),
-    openWorktreeSession
+    openWorktreeSession,
+    navigationSeqRef
   }
 }
 
@@ -243,6 +249,51 @@ describe('computer screen bot row long press, as the list is now', () => {
     list.rerender(both, true)
     expect(list.sheet().visible).toBe(false)
     act(() => press())
+    expect(list.openWorktreeSession).not.toHaveBeenCalled()
+  })
+})
+
+describe('computer screen bot settings over a Home Chat not yet started', () => {
+  const unstarted = [
+    {
+      ...listed(LOCAL_EXECUTION_HOST_ID, true),
+      bots: [{ id: 'b1', name: 'Scout', chatSessionId: null }]
+    } as unknown as HostBotListing
+  ]
+  afterEach(() => {
+    mockRowClient = null
+  })
+
+  /** Picks Settings in the bot's menu; its computer starts the Home Chat, which `land` answers. */
+  function pickSettings() {
+    let land!: (sessionId: string) => void
+    vi.mocked(ensureBotHomeChat).mockReturnValueOnce(
+      new Promise((resolve) => {
+        land = (sessionId) => resolve({ sessionId, refusal: null })
+      })
+    )
+    mockRowClient = {}
+    const list = renderParts(unstarted, [BOTS_ITEMS_RUNTIME_CAPABILITY])
+    act(() => list.parts().botMenu(botRow(undefined, 'b1'))?.(home('Scout')))
+    act(() => list.sheet().actions[0].onPress())
+    return { list, land }
+  }
+
+  it('opens the settings over the new Home Chat, once it has started', async () => {
+    const { list, land } = pickSettings()
+    expect(list.openWorktreeSession).not.toHaveBeenCalled()
+    await act(async () => land('b1-new'))
+    expect(list.openWorktreeSession).toHaveBeenCalledTimes(1)
+    expect(list.openWorktreeSession).toHaveBeenCalledWith(
+      home('Scout'),
+      botSettingsPaneKey(chatPaneKey('b1-new'))
+    )
+  })
+
+  it('opens nothing once the screen has moved on before it started', async () => {
+    const { list, land } = pickSettings()
+    list.navigationSeqRef.current += 1
+    await act(async () => land('b1-new'))
     expect(list.openWorktreeSession).not.toHaveBeenCalled()
   })
 })
