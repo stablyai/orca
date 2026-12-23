@@ -1,12 +1,13 @@
 import remarkParse from 'remark-parse'
-import { unified } from 'unified'
+import { unified, type PluggableList } from 'unified'
 import { expect, it } from 'vitest'
 import { commentMarkdownParsePlugins } from './comment-markdown-parse-plugins'
+import { doubleTildeStrikethrough } from './markdown/comment-markdown-remark-plugins'
 
 type Node = { type: string; value?: string; url?: string; children?: Node[] }
 
-function inline(markdown: string): string {
-  const processor = unified().use(remarkParse).use(commentMarkdownParsePlugins)
+function inline(markdown: string, plugins: PluggableList = commentMarkdownParsePlugins): string {
+  const processor = unified().use(remarkParse).use(plugins)
   const show = (node: Node): string => {
     const children = (node.children ?? []).map(show).join('')
     if (node.type === 'text') {
@@ -38,6 +39,14 @@ it('pairs strikethrough around a bare url cut at CJK punctuation', () => {
   )
   expect(inline('~https://a.com/x~、')).toBe('root(paragraph(delete(link(https://a.com/x))、))')
   expect(inline('~~https://a.com/x~~')).toBe('root(paragraph(delete(link(https://a.com/x))))')
+})
+
+it('keeps single tildes as text around a cut url where only double tildes strike', () => {
+  const plugins = [...commentMarkdownParsePlugins, doubleTildeStrikethrough]
+  expect(inline('~https://a.com/x~、', plugins)).toBe('root(paragraph(~link(https://a.com/x)~、))')
+  expect(inline('~~https://a.com/x~~。', plugins)).toBe(
+    'root(paragraph(delete(link(https://a.com/x))。))'
+  )
 })
 
 it('ends a bare url at a closing parenthesis glued to Korean prose', () => {

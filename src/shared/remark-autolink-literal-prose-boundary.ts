@@ -12,7 +12,6 @@ type MarkdownNode = {
 }
 
 const EMPHASIS_RUN = /^([*_])\1{0,2}$/
-const STRIKETHROUGH_RUN = /^~{1,2}$/
 const PLAIN_WORD = /^[\p{L}\p{N}]+$/u
 // GFM trims no part of a url that ends in one of these characters.
 const PLAIN_URL =
@@ -96,12 +95,13 @@ function emphasizeCutUrl(
   split: MarkdownNode[],
   urlPiece: string,
   source: string,
-  urlStart: number
+  urlStart: number,
+  strikesSingleTilde: () => boolean
 ): void {
   const previous = children.at(-1)
   const [link, closer] = split
   const run = closer?.type === 'text' ? closer.value : undefined
-  const strike = run !== undefined && STRIKETHROUGH_RUN.test(run)
+  const strike = run === '~~' || (run === '~' && strikesSingleTilde())
   if (
     link?.type !== 'link' ||
     !run ||
@@ -153,6 +153,11 @@ export function remarkAutolinkLiteralProseBoundary(
     return paragraph.children
   }
 
+  // Agent text turns single-tilde strikethrough off, since `~` also marks ranges.
+  let singleTildeStrikes: boolean | undefined
+  const strikesSingleTilde = (): boolean =>
+    (singleTildeStrikes ??= parseInline('~a~')[0]?.type === 'delete')
+
   const splitAutolinkLiterals = (
     node: MarkdownNode,
     source: string,
@@ -177,7 +182,7 @@ export function remarkAutolinkLiteralProseBoundary(
       remaining.boldCutParses -= parses
       const split = pieces.flatMap((piece, index) => plain[index] ?? parseInline(piece))
       if (literal) {
-        emphasizeCutUrl(children, split, pieces[0], source, literal.start)
+        emphasizeCutUrl(children, split, pieces[0], source, literal.start, strikesSingleTilde)
       }
       for (const part of split) {
         children.push(part)
