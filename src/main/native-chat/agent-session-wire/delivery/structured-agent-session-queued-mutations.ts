@@ -50,13 +50,6 @@ function queuedReceipt(card: QueuedMessageRow): AgentSessionQueuedSendReceipt {
   return { messageId: card.messageId, position: card.position, state: card.state }
 }
 
-async function submissionFor(
-  ctx: AgentSessionTurnContext,
-  clientMessageId: string
-): Promise<AgentJournalSubmission | undefined> {
-  return ctx.journal.reads.submission(clientMessageId)
-}
-
 function submissionRowReceipt(
   ctx: AgentSessionTurnContext,
   submission: AgentJournalSubmission | undefined
@@ -128,7 +121,7 @@ export async function sendQueuedStructuredAgentMessage(
       }
       if (row.state === 'dispatched') {
         const submission =
-          row.consumedAs === null ? undefined : await submissionFor(ctx, row.consumedAs)
+          row.consumedAs === null ? undefined : await ctx.journal.reads.submission(row.consumedAs)
         return submission
           ? { ok: true, value: { clientMessageId: submission.clientMessageId, submission } }
           : invalid('This queued message was already sent.')
@@ -160,7 +153,13 @@ export async function sendQueuedStructuredAgentMessage(
       let sentAhead = 0
       try {
         // A pressed card that would be refused is refused before any steer goes ahead of it.
-        await steerAhead.assertQueuedCardSendable(context, ctx, row, row.state)
+        await steerAhead.assertQueuedCardSendable(
+          context,
+          ctx,
+          row,
+          row.state,
+          prepared.switchesAgent
+        )
         sentAhead = await steerAhead.handOverSteersAheadOfSend(context, ctx, record, work, row)
         await steerAhead.handOverQueuedCard(
           context,

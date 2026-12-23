@@ -16,7 +16,7 @@ import { resolveForegroundOrcaExecutable } from '../../orca-app-executable'
 import { resolveLocalServeRuntime } from '../startup/serve-orcad-launch'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import { PACKAGED_APP_ROOT_NAME } from '../supervision/serve-supervisor-relocation'
-import type { SupervisedOrcadBootBlocked } from './serve-orcad-slot-selection'
+import type { SupervisedOrcadBootBlocked } from './serve-orcad-slot-resolution'
 
 /** The build a supervised server falls back to: a server tarball, or the Linux desktop package that started it. */
 export type SupervisedOrcadBase = {
@@ -31,13 +31,13 @@ export async function readSupervisedOrcadBase(
   appRoot: string,
   userDataPath: string
 ): Promise<SupervisedOrcadBase | null> {
+  // A compiled server's CLI names its own `orcad` folder as the app root.
+  const root = basename(appRoot) === 'orcad' ? dirname(appRoot) : appRoot
   try {
-    await stat(join(appRoot, 'bin', 'orca-ide'))
-    const manifest = parseOrcadServerTarballManifest(
-      await readFile(join(appRoot, 'VERSION'), 'utf8')
-    )
+    await stat(join(root, 'bin', 'orca-ide'))
+    const manifest = parseOrcadServerTarballManifest(await readFile(join(root, 'VERSION'), 'utf8'))
     if (manifest) {
-      const build = { orcadVersion: manifest.orcadVersion, dir: join(appRoot, 'orcad') }
+      const build = { orcadVersion: manifest.orcadVersion, dir: join(root, 'orcad') }
       const { appVersion, runtime } = manifest
       return { kind: 'tarball', appVersion, runtime, build: async () => build }
     }

@@ -37,7 +37,6 @@ import {
   MobileNativeChatNotificationRow,
   NOTIFICATION_MARK
 } from '../kit/MobileNativeChatNotificationRow'
-import { MobileNativeChatStatusCard } from '../kit/MobileNativeChatStatusCard'
 import { mobileBotRequestSay } from './mobile-bot-card-copy'
 import { useMobileBotCardHost } from './mobile-bot-card-host'
 import { botRequestOutcomeRead } from './mobile-bot-card-operations'
@@ -117,8 +116,10 @@ type RequestFace = {
   leading: ReactNode
   title: string
   preview: string | null
+  /** Spoken alongside the row when it isn't already the preview (e.g. the question once answered). */
+  subject?: string | null
   dimmed?: boolean
-  /** Didn't go: a red card naming why, in place of the row. */
+  /** Didn't go, and why: the line's mark turns red. */
   failure?: string | null
   /** The recipient, for the failure's title. */
   recipient: string
@@ -130,11 +131,12 @@ type RequestFace = {
   testID?: string
 }
 
-/** A request as a notification row, or a status card when it didn't go; either opens its details. */
+/** A request on one line, with why when it didn't go; it opens its details. */
 function MobileBotRequestFace({
   leading,
   title,
   preview,
+  subject,
   dimmed,
   failure,
   recipient,
@@ -145,36 +147,40 @@ function MobileBotRequestFace({
   fontScale,
   testID
 }: RequestFace): React.JSX.Element {
+  const colors = useMobileColors()
   const t = useMobileTranslation()
+  const failed = failure !== undefined && failure !== null
   const sheet = useMobileNativeChatDetailsSheet()
   const time = useMobileNativeChatMessageTimeLabel(timestamp, true)
   const opens = details !== undefined && details !== null
+  const trimmedSubject = subject?.trim() || null
+  const spokenSubject = trimmedSubject && trimmedSubject !== preview ? trimmedSubject : null
+  const accessibilityLabel = [title, spokenSubject, preview, time?.full].filter(Boolean).join(', ')
   return (
     <>
-      {failure !== undefined && failure !== null ? (
-        <MobileNativeChatStatusCard
-          icon={Send}
-          tone="red"
-          title={t('chat.botCards.request.couldNotReach', 'Couldn’t reach {{name}}', {
-            name: recipient
-          })}
-          meta={failure}
-          onPress={opens ? sheet.show : undefined}
-          fontScale={fontScale}
-          testID={testID}
-        />
-      ) : (
-        <MobileNativeChatNotificationRow
-          leading={leading}
-          title={title}
-          preview={preview}
-          trailing={time?.short}
-          dimmed={dimmed}
-          onPress={opens ? sheet.show : undefined}
-          fontScale={fontScale}
-          testID={testID}
-        />
-      )}
+      <MobileNativeChatNotificationRow
+        leading={
+          failed ? (
+            <Send size={NOTIFICATION_MARK - 2} color={colors.statusRed} strokeWidth={2} />
+          ) : (
+            leading
+          )
+        }
+        title={
+          failed
+            ? t('chat.botCards.request.couldNotReach', 'Couldn’t reach {{name}}', {
+                name: recipient
+              })
+            : title
+        }
+        preview={failed ? failure : preview}
+        trailing={time?.short}
+        dimmed={dimmed && !failed}
+        onPress={opens ? sheet.show : undefined}
+        accessibilityLabel={failed ? undefined : accessibilityLabel}
+        fontScale={fontScale}
+        testID={testID}
+      />
       {opens ? (
         <MobileNativeChatDetailsSheet sheet={sheet} title={sheetTitle} subtitle={sheetSubtitle}>
           {typeof details === 'function' ? details(sheet.close) : details}
@@ -197,13 +203,15 @@ export function MobileSentSessionRequest({
 }): React.JSX.Element {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
-  const { recipient, subject, purpose } = card
+  const { recipient, purpose } = card
+  const subject = card.subject.trim()
   const heading = mobileBotRequestSay(t)(sentRequestHeading(purpose))
   return (
     <MobileBotRequestFace
       leading={SEND_GLYPH}
       title={`${heading} ${recipient}`}
       preview={subject || null}
+      subject={subject}
       recipient={recipient}
       timestamp={timestamp}
       sheetTitle={`${heading} ${recipient}`}
@@ -252,6 +260,7 @@ function ClientAskRequestRow({
       ? t('chat.botCards.request.declined', 'Declined')
       : null
   const waiting = reading.outcome === null
+  const subject = card.subject.trim()
   const text = scaledType(typography.bodySize, fontScale)
   return (
     <MobileBotRequestFace
@@ -267,6 +276,7 @@ function ClientAskRequestRow({
               })
             : computer
       }
+      subject={subject}
       dimmed={waiting && !view.answer}
       failure={failure}
       recipient={card.toBotName}
@@ -275,12 +285,24 @@ function ClientAskRequestRow({
       sheetSubtitle={computer}
       fontScale={fontScale}
       details={
-        view.answer ? (
-          <Text selectable style={[styles.answer, text]}>
-            {view.answer}
-          </Text>
-        ) : card.subject ? (
-          <Text style={[styles.subject, text]}>{card.subject}</Text>
+        view.answer || subject || failure ? (
+          <>
+            {/* In full: a long name can push it out of the row. */}
+            {failure ? <Text style={[styles.answer, text]}>{failure}</Text> : null}
+            {subject ? (
+              <Text
+                selectable
+                style={[view.answer || failure ? styles.subject : styles.answer, text]}
+              >
+                {subject}
+              </Text>
+            ) : null}
+            {view.answer ? (
+              <Text selectable style={[styles.answer, text]}>
+                {view.answer}
+              </Text>
+            ) : null}
+          </>
         ) : null
       }
     />
@@ -338,6 +360,7 @@ function HostBotRequestRow({
             : host.openBotHome(bot)
       : null
   const waiting = view.sent && !view.answer && reading.outcome === null
+  const subject = card.subject.trim()
   return (
     <MobileBotRequestFace
       testID={`bot-request-card:${cardId}`}
@@ -352,9 +375,10 @@ function HostBotRequestRow({
       preview={
         view.answer
           ? mobileNativeChatFirstLine(view.answer)
-          : card.subject ||
+          : subject ||
             (waiting ? t('chat.botCards.request.waiting', 'Waiting for an answer') : null)
       }
+      subject={subject}
       failure={view.sent ? null : view.line.replace(/\.$/, '')}
       recipient={name}
       timestamp={timestamp}
@@ -362,12 +386,12 @@ function HostBotRequestRow({
       fontScale={fontScale}
       details={
         view.sent ? (
-          view.answer || openChat || card.subject ? (
+          view.answer || openChat || subject ? (
             (close: MobileNativeChatSheetClose) => (
               <>
-                {card.subject ? (
+                {subject ? (
                   <Text selectable style={[view.answer ? styles.subject : styles.answer, text]}>
-                    {card.subject}
+                    {subject}
                   </Text>
                 ) : null}
                 {view.answer ? (
@@ -387,7 +411,7 @@ function HostBotRequestRow({
         ) : (
           <>
             <Text style={[styles.answer, text]}>{view.line}</Text>
-            {card.subject ? <Text style={[styles.subject, text]}>{card.subject}</Text> : null}
+            {subject ? <Text style={[styles.subject, text]}>{subject}</Text> : null}
           </>
         )
       }

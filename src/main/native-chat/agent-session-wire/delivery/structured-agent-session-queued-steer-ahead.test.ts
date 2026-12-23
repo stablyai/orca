@@ -154,7 +154,7 @@ function makeRig(rows: QueuedMessageRow[], setup: { work?: unknown } = {}) {
   >[2]
   /** The Send now's order of steps, as sendQueuedStructuredAgentMessage runs them. */
   const sendNow = async (pressed: QueuedMessageRow) => {
-    await assertQueuedCardSendable(context, ctx, pressed, 'waiting')
+    await assertQueuedCardSendable(context, ctx, pressed, 'waiting', false)
     await handOverSteersAheadOfSend(context, ctx, null, work, pressed)
     await handOverQueuedCard(context, ctx, pressed, 'waiting', 'op-1', {})
   }
@@ -163,7 +163,7 @@ function makeRig(rows: QueuedMessageRow[], setup: { work?: unknown } = {}) {
   const sendNowAnswer = async (pressed: QueuedMessageRow, beforePressed = () => {}) => {
     let sentAhead = 0
     try {
-      await assertQueuedCardSendable(context, ctx, pressed, 'waiting')
+      await assertQueuedCardSendable(context, ctx, pressed, 'waiting', false)
       sentAhead = await handOverSteersAheadOfSend(context, ctx, record, work, pressed)
       beforePressed()
       await handOverQueuedCard(context, ctx, pressed, 'waiting', 'op-1', {})

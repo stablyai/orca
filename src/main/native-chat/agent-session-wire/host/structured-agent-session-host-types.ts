@@ -170,6 +170,7 @@ export type StructuredAgentSessionHostSession = {
   params: AgentSessionAttachParams
   /** Read-only conversations own no child and prove neither child exit nor lease release. */
   child: StructuredAgentSessionProviderChild | null
+  lastPlanWrite?: JournalWriterCommit['planWrite']
   lastProviderTurnCommit?: IdleRefresh.StructuredAgentSessionTurnCommit
   lastEndedChild?: StructuredAgentSessionEndedChild
   replayProgress?: ReplayProgress

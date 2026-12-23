@@ -1,13 +1,10 @@
 import { ORCA_BROWSER_BLANK_URL } from '../browser-blank-page'
 import { kagiQueryWithoutToken } from './kagi-token-query'
 import { browserFilePathToUrl, isAbsoluteFilesystemPathInput } from './browser-file-path-url'
-import {
-  isHttpDefaultLocalHostname,
-  isHttpDefaultLocalIpv6,
-  isPrivateIpv4
-} from './http-default-local-host'
+import { isHttpDefaultLocalHostname, isHttpDefaultLocalIpv6 } from './http-default-local-host'
 import {
   classifySchemeLessDomainPortAddress,
+  isTypedNumberPair,
   isValidDnsName,
   normalizeCertificateHostname
 } from './scheme-less-host-port'
@@ -17,6 +14,15 @@ import { encodeWellFormedURIComponent } from '../../text/well-formed-uri-compone
 
 const LOCAL_ADDRESS_PATTERN =
   /^(?:localhost|(?:\d{1,3}\.){3}\d{1,3}|\[[0-9a-f:.]+\])(?::\d+)?(?:[/?#].*)?$/i
+export const LOCAL_DOMAIN_PATTERN =
+  /^[^\s/\\:@?#%]{1,253}\.local(?:host)?\.?(?::\d+)?(?:[/?#][^\s\\]*)?$/i
+
+// URL accepts punctuation in hosts like console.log(). Internal names can include underscores.
+const INVALID_BARE_HOST = /^\.|\.\.|[^a-z0-9._-]/
+const URL_COMPONENT = /[/:?#@\\]/
+// No TLD mixes a non-Latin script with digits or Latin letters, so 6.25전쟁 and node.js란 are queries; 네이버.한국 still opens.
+const MIXED_SCRIPT_TLD =
+  /(?:^|[.。．｡])(?=[^.。．｡]*[\p{Nd}\p{Script=Latin}])(?=[^.。．｡]*(?!\p{Script=Latin})\p{L})[^.。．｡%]+[.。．｡]?$/u
 
 // Treat dotted domain-like inputs as navigation; bare prose such as react hooks remains search.
 const LOOKS_LIKE_URL_PATTERN = /^[^\s]+\.[a-z]{2,}(\/.*)?$/i
@@ -53,15 +59,26 @@ const SEARCH_ENGINE_URLS: Record<SearchEngine, string> = {
 
 export const DEFAULT_SEARCH_ENGINE: SearchEngine = 'google'
 
-export function classifySchemeLessLocalDevAddress(rawInput: string): URL | null {
+export function classifySchemeLessLocalDevAddress(
+  rawInput: string,
+  includeLocalDomains = false
+): URL | null {
   const trimmed = rawInput.trim()
-  if (!LOCAL_ADDRESS_PATTERN.test(trimmed)) {
+  if (
+    !LOCAL_ADDRESS_PATTERN.test(trimmed) &&
+    !(includeLocalDomains && LOCAL_DOMAIN_PATTERN.test(trimmed))
+  ) {
     return null
   }
   try {
     const url = new URL(`http://${trimmed}`)
     const ipv6 = url.hostname.startsWith('[')
-    if (!ipv6 && url.hostname !== 'localhost' && !isPrivateIpv4(url.hostname)) {
+    const host = normalizeCertificateHostname(url.hostname)
+    if (
+      !ipv6 &&
+      host !== 'localhost' &&
+      !(isValidDnsName(host) && isHttpDefaultLocalHostname(host))
+    ) {
       return null
     }
     return url.port === '443' || (ipv6 && !isHttpDefaultLocalIpv6(url.hostname))
@@ -218,6 +235,7 @@ export function looksLikeSearchQuery(input: string): boolean {
     input.includes(' ') ||
     SHORT_DOTTED_NUMBER_PATTERN.test(input) ||
     NUMERIC_FRACTION_PATTERN.test(input) ||
+    isTypedNumberPair(input) ||
     (!LOOKS_LIKE_URL_PATTERN.test(input) &&
       !SINGLE_LABEL_HOST_URL_PATTERN.test(input) &&
       !input.includes('.') &&
@@ -251,7 +269,7 @@ export function resolveBrowserNavigationTarget(
   const searchEnabled = searchEngine !== undefined
   // Typed input only: guest navigation guards must keep `zoommtg:12345` an app launch.
   const domainPortAddress = classifySchemeLessDomainPortAddress(trimmed, {
-    allowSingleLabelHost: searchEnabled
+    typedInput: searchEnabled
   })
   if (domainPortAddress) {
     return { url: domainPortAddress.toString(), isSearch: false }
@@ -275,13 +293,21 @@ export function resolveBrowserNavigationTarget(
   } catch {
     try {
       const withScheme = new URL(`https://${trimmed}`)
-      if (!searchEnabled || !looksLikeSearchQuery(trimmed)) {
+      // Keep URL components out of the bare-host search fallback.
+      if (
+        !searchEnabled ||
+        (!looksLikeSearchQuery(trimmed) &&
+          (URL_COMPONENT.test(trimmed) ||
+            !(INVALID_BARE_HOST.test(withScheme.hostname) || MIXED_SCRIPT_TLD.test(trimmed))))
+      ) {
         const hostname = normalizeCertificateHostname(withScheme.hostname)
-        const url =
+        const local =
           isValidDnsName(hostname) && isHttpDefaultLocalHostname(hostname)
-            ? new URL(`http://${trimmed}`).toString()
-            : withScheme.toString()
-        return { url, isSearch: false }
+            ? new URL(`http://${trimmed}`)
+            : null
+        // Only the HTTP parse retains an explicit port 443.
+        const url = local && local.port !== '443' ? local : withScheme
+        return { url: url.toString(), isSearch: false }
       }
     } catch {
       // Not a valid URL even with https:// prefix

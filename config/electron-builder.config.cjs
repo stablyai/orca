@@ -92,6 +92,7 @@ const {
 } = require('./bundled-ripgrep-resources.cjs')
 const {
   BUNDLED_BUN_AOT_MAC_SIGN_IGNORE,
+  bunAotSqliteLibraryPath,
   assertBundledBunAotRuntimeReady,
   stageBundledBunAotRuntime,
   verifyBundledBunAotRuntimeSmoke
@@ -378,6 +379,7 @@ module.exports = {
     // Repo inputs already bundled/copied through extraResources would bloat app.asar.
     '!src{,/**/*}',
     '!out/desktop-bun-aot{,/**/*}',
+    '!out/desktop-bun-aot-core{,/**/*}',
     '!out/orcad{,/**/*}',
     // Never in app.asar: the template ships via orcadTemplateExtraResource; prebuilds are build inputs.
     '!out/orcad-*{,/**/*}',
@@ -759,6 +761,11 @@ module.exports = {
     const hostArchEnum = archEnumByNodeArch[process.arch]
     const canExecuteTargetArch = context.arch === hostArchEnum || context.arch === 4
     if (context.electronPlatformName === 'darwin' && bundledBunAotPath) {
+      await signMacStandaloneHelper(
+        bunAotSqliteLibraryPath(bundledBunAotPath),
+        'bun aot SQLite library',
+        context.packager
+      )
       await signMacStandaloneHelper(
         bundledBunAotPath,
         'bun aot runtime',

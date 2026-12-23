@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises'
+import { isSyntheticOtherWorkspaceSpaceItem } from '../../../shared/workspace-disk-space/workspace-space-compaction'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type {
   WorkspaceSpaceAnalysis,
@@ -66,14 +67,18 @@ export function parseWorkspaceSpaceSnapshot(parsed: unknown): WorkspaceSpaceAnal
 export function stripTopLevelItems(analysis: WorkspaceSpaceAnalysis): WorkspaceSpaceAnalysis {
   return {
     ...analysis,
-    worktrees: analysis.worktrees.map((row) => ({
-      ...row,
-      topLevelItems: [],
-      omittedTopLevelItemCount: row.omittedTopLevelItemCount + row.topLevelItems.length,
-      omittedTopLevelSizeBytes:
-        row.omittedTopLevelSizeBytes +
-        row.topLevelItems.reduce((sum, item) => sum + item.sizeBytes, 0)
-    }))
+    worktrees: analysis.worktrees.map((row) => {
+      const realItems = row.topLevelItems.filter(
+        (item) => !isSyntheticOtherWorkspaceSpaceItem(item, row.omittedTopLevelItemCount)
+      )
+      return {
+        ...row,
+        topLevelItems: [],
+        omittedTopLevelItemCount: row.omittedTopLevelItemCount + realItems.length,
+        omittedTopLevelSizeBytes:
+          row.omittedTopLevelSizeBytes + realItems.reduce((sum, item) => sum + item.sizeBytes, 0)
+      }
+    })
   }
 }
 

@@ -13,6 +13,7 @@ import type { StructuredAgentSessionMutationContext } from '../operations/struct
 import type { contextStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
 import { queuedCardTurnOptions } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { canSteerStructuredQueuedMessage } from './structured-agent-session-queued-gate'
+import { assertUpdateAllowsSend } from '../termination/structured-agent-session-update-admission'
 import {
   codexChoicesDifferFromOpeningSends,
   codexSteerNeedsNewTurn
@@ -64,21 +65,19 @@ async function queuedSendWaits(
   picksOtherAgent: boolean
 ): Promise<boolean> {
   const busy = queuedSendBusy(work)
-  if (picksOtherAgent) {
-    return busy
-  }
   return (
     busy &&
-    !canSteerStructuredQueuedMessage(
-      {
-        record,
-        work,
-        child: context.sessions.get(sessionId)?.child,
-        stopping: await context.readStopping(sessionId),
-        adapter: context.deps.adapter
-      },
-      row
-    )
+    (picksOtherAgent ||
+      !canSteerStructuredQueuedMessage(
+        {
+          record,
+          work,
+          child: context.sessions.get(sessionId)?.child,
+          stopping: await context.readStopping(sessionId),
+          adapter: context.deps.adapter
+        },
+        row
+      ))
   )
 }
 
@@ -206,6 +205,7 @@ export async function prepareQueuedSendDispatch(args: {
   | { kind: 'wait'; card: QueuedMessageRow; interruptTurnId: string | null }
   | {
       kind: 'send'
+      switchesAgent: boolean
       options?: Record<string, string>
       targetSelection?: QueuedMessageRow['targetSelection']
     }
@@ -253,6 +253,7 @@ export async function prepareQueuedSendDispatch(args: {
     turnOpening ||
     (await queuedSendWaits(context, sessionId, record, work, sentRow, picksOtherAgent))
   ) {
+    assertUpdateAllowsSend(context, sessionId, picksOtherAgent)
     // queue-steer leaves a returned card as it is, so a waiting Retry would do nothing.
     if (returned) {
       return {
@@ -279,7 +280,7 @@ export async function prepareQueuedSendDispatch(args: {
     const interruptTurnId = await turnToInterrupt(journal, row, picksOtherAgent, work)
     return { kind: 'wait', card, interruptTurnId }
   }
-  return { kind: 'send', options, targetSelection }
+  return { kind: 'send', options, targetSelection, switchesAgent: picksOtherAgent }
 }
 
 /** The running turn a pick may end: only when the drain would hand this card over next. */

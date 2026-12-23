@@ -130,7 +130,7 @@ function makeRig(
   } as unknown as Parameters<typeof handOverSteersAheadOfSend>[3]
   /** The Send now's order of steps, as sendQueuedStructuredAgentMessage runs them. */
   const sendNow = async (pressed: QueuedMessageRow) => {
-    await assertQueuedCardSendable(context, ctx, pressed, 'waiting')
+    await assertQueuedCardSendable(context, ctx, pressed, 'waiting', false)
     await handOverSteersAheadOfSend(context, ctx, record, work, pressed)
     await handOverQueuedCard(context, ctx, pressed, 'waiting', 'op-1', {})
   }

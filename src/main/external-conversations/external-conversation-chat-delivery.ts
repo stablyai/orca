@@ -125,7 +125,7 @@ export class ChatDeliveries {
           }
         }
       },
-      'external-conversations',
+      undefined,
       // Unwatched, a held end isn't taken: the watch that comes back hears that turn's end.
       false
     )

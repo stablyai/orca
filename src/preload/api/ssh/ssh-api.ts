@@ -27,6 +27,7 @@ export type SshApi = {
     id: string
     projectIds: string[]
     worktreeIds: string[]
+    workspaceDisplayNames?: Record<string, string>
   }) => Promise<{ failedIds: string[]; removeError?: string; cleanupError?: string }>
   importConfig: (args?: { reAdopt?: boolean }) => Promise<SshConfigImportResult>
   listConfigHosts: (args?: SshConfigHostListArgs) => Promise<SshConfigHostListResult>

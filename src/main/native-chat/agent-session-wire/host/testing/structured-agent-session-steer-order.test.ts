@@ -15,6 +15,8 @@ import { eventually } from './structured-agent-session-queued-message-rig-provid
 import { QueuedMessageNotConsumableError } from '../../../agent-session-journal/queued-messages/queued-message-consume-error'
 import { agentSessionRefusalNotice } from '../../../../../shared/agent-session/failures/agent-session-refusal-notice'
 import { BotFailureError } from '../../../../../shared/bots/bot-failure-copy'
+import { bindOrcadStopTerminalAdmission } from '../../../../orcad/host-lifecycle/managed-stop/orcad-stop-terminal-admission'
+import { TerminalUpdateAdmission } from '../../../../runtime/terminal/stop/terminal-update-admission'
 
 const MAIL: AgentMessageSource = {
   kind: 'agent',
@@ -282,4 +284,60 @@ it('keeps the plain notice when the pressed card is refused with no steer ahead 
   expect(result.refusal.details?.reason).toBeUndefined()
   expect(agentSessionRefusalNotice(result.refusal, 'send')).toBe('Your message was not sent.')
   expect(texts(current)).not.toContain('next')
+})
+
+it('hands over no steer ahead of a Send that an update turns away', async () => {
+  const current = await runningTurn()
+  const admission = new TerminalUpdateAdmission()
+  bindOrcadStopTerminalAdmission(admission)
+  try {
+    await current.send('first').result
+    await eventually(() => expect(texts(current)).toContain('first'))
+    await current.send('second').result
+    const next = await queue(current, 'next')
+    admission.close(60_000, 'update')
+
+    expect(await current.sendNow(next)).toMatchObject({
+      ok: false,
+      refusal: { code: 'execution_owner_reconciling' }
+    })
+    expect(texts(current)).toEqual(['work on this', 'first'])
+    expect((await current.drafts()).map((draft) => draft.state)).toEqual(['waiting', 'waiting'])
+  } finally {
+    admission.close(0, 'update')
+  }
+})
+
+it('stops handing over steers once an update closes partway through a Send', async () => {
+  const admission = new TerminalUpdateAdmission()
+  let pressed = false
+  const current = await runningTurn({
+    hostDeps: {
+      onMessageAdmitted: () => {
+        if (pressed) {
+          admission.close(60_000, 'update')
+        }
+      }
+    }
+  })
+  bindOrcadStopTerminalAdmission(admission)
+  try {
+    await current.send('first').result
+    await eventually(() => expect(texts(current)).toContain('first'))
+    await current.send('second').result
+    await current.send('third').result
+    const next = await queue(current, 'next')
+    pressed = true
+
+    expect(await current.sendNow(next)).toMatchObject({
+      ok: false,
+      refusal: { details: { reason: 'earlierQueuedMessagesSent' } }
+    })
+    await eventually(() => expect(texts(current)).toContain('second'))
+    expect(texts(current)).not.toContain('third')
+    expect(texts(current)).not.toContain('next')
+    expect((await current.drafts()).map((draft) => draft.state)).toEqual(['waiting', 'waiting'])
+  } finally {
+    admission.close(0, 'update')
+  }
 })

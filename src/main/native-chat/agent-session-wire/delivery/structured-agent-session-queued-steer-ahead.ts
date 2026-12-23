@@ -11,6 +11,7 @@ import type { StructuredAgentSessionMutationContext } from '../operations/struct
 import type { AgentSessionTurnContext } from '../operations/structured-agent-session-turns'
 import type { contextStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
 import { admitQueuedMessage } from './structured-agent-session-queued-mail'
+import { assertUpdateAllowsSend } from '../termination/structured-agent-session-update-admission'
 import {
   QueuedMessageAdmissionUnavailableError,
   QueuedMessageNotConsumableError,
@@ -198,18 +199,22 @@ export async function handOverSteersAheadOfSend(
   return handedOver
 }
 
-/** Asks the pressed card's guard and owed check before any steer goes ahead of it, so a card that
- *  would be refused hands nothing over. Its handover asks again, since either can change between. */
+/** Asks the update fence, the pressed card's guard and its owed check before any steer goes ahead of
+ *  it, so a card that would be refused hands nothing over. Its handover asks again, since each can
+ *  change between. */
 export async function assertQueuedCardSendable(
   context: StructuredAgentSessionMutationContext,
   ctx: Pick<AgentSessionTurnContext, 'sessionId' | 'journal'>,
   card: QueuedMessageRow,
-  expect: 'waiting' | 'returned'
+  expect: 'waiting' | 'returned',
+  switchesAgent: boolean
 ): Promise<void> {
   const current = await Promise.resolve(ctx.journal.queuedMessages.get(card.messageId))
   if (current?.state !== expect || current.fingerprint !== card.fingerprint) {
     throw new QueuedMessageNotConsumableError(card.messageId, expect)
   }
+  // Before the guard, so a send the update turns away records no failure on the card.
+  assertUpdateAllowsSend(context, ctx.sessionId, switchesAgent)
   // The owed check is read-only; the guard admitQueuedMessage asks first is not, since the bot
   // group guard records a turn failure when it refuses. It is asked without `quiet`, as the drain
   // asks it: the person pressed this card, so its refusal is a failure of this card to record.
@@ -230,6 +235,8 @@ export async function handOverQueuedCard(
   fields: {
     options?: Record<string, string>
     targetSelection?: QueuedMessageRow['targetSelection']
+    /** A steer ahead of a Send never switches: one picking another agent stays queued. */
+    switchesAgent?: boolean
   },
   receipt?: Parameters<AgentSessionTurnContext['journal']['appendSubmission']>[2],
   quiet?: true
@@ -247,6 +254,8 @@ export async function handOverQueuedCard(
       handoverRecorded: true
     },
     { messageId: card.messageId, expect, ...(owed && { owed }) },
-    receipt
+    receipt,
+    // Asked inside the writer, as every other hand-off is, since an update can close meanwhile.
+    () => assertUpdateAllowsSend(context, ctx.sessionId, fields.switchesAgent ?? false)
   )
 }
