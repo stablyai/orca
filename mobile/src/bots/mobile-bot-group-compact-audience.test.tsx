@@ -90,3 +90,11 @@ it('reads names anywhere when the post stays words: on an older host, or with a 
   host.hostCapabilities = []
   expect(read(draft, group).label).toBe('Sage')
 })
+
+it('previews indented examples using the paired host’s routing rules', () => {
+  const group = compactRoom({ kind: 'all' })
+  const draft = 'Example:\n\n    @everyone\n\n@Scout check'
+  expect(read(draft, group).recipientId).toBeNull()
+  host.hostCapabilities = ['bots.group-indented-code.v1']
+  expect(read(draft, group).recipientId).toBe('scout')
+})

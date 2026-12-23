@@ -104,7 +104,7 @@ export function useBotGroupComposerTransport(props: {
   }
 
   const postToGroup = async (
-    sendGroup: BotGroup,
+    sendGroup: BotGroup & { legacyMentions?: boolean },
     sendThreadId: string | undefined,
     messageId: string,
     text: string,
@@ -116,6 +116,7 @@ export function useBotGroupComposerTransport(props: {
         'bots.groups.send',
         {
           groupId: sendGroup.id,
+          ...(!sendGroup.legacyMentions ? { indentedCode: true } : {}),
           threadId: sendThreadId,
           revision: sendGroup.revision,
           messageId,

@@ -1,5 +1,7 @@
 import { BotGroupStart } from './BotGroupChatStart'
 import { botTarget, callBotRpc } from '@/lib/bot-hosts'
+import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
+import { BOTS_GROUP_INDENTED_CODE_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import { botGroupReplyDraft } from '../../../../shared/bots/bot-group-mentions'
 import { BotGroupTranscriptOwner, useBotGroupFileContexts } from './BotGroupTranscriptOwner'
 import { translate } from '@/i18n/i18n'
@@ -94,6 +96,17 @@ export function BotGroupChat({
     setError
   )
   const group = data?.group ?? found
+  const target = group ? botTarget(group) : null
+  const support = useStructuredAgentSessionHostCapabilityState(
+    target?.kind === 'environment' ? target : null,
+    BOTS_GROUP_INDENTED_CODE_RUNTIME_CAPABILITY,
+    true
+  )
+  const legacy = target?.kind === 'environment' && support !== 'supported'
+  const composerGroup = useMemo(
+    () => (group && legacy ? { ...group, legacyMentions: true } : group),
+    [group, legacy]
+  )
   const fileContexts = useBotGroupFileContexts(bots, group, tabId)
   const roomContext = (group && fileContexts.get(group.id)) ?? null
   useBotGroupRoomRead(group?.folderWorkspaceId, isVisible)
@@ -106,7 +119,7 @@ export function BotGroupChat({
   const roomScope = `${BOT_GROUP_DRAFT_SCOPE_PREFIX}${roomId}`
   const { room, mentionNames, recipientId, localBots } = useBotGroupComposerRoom(
     roomScope,
-    group,
+    composerGroup,
     bots,
     (group) => apply({ kind: 'group', group: botGroupRoom(group, threadId) })
   )
@@ -229,7 +242,7 @@ export function BotGroupChat({
     useBotGroupComposerTransport({
       roomId,
       threadId,
-      group,
+      group: composerGroup,
       bots: localBots,
       chosen,
       onSent,

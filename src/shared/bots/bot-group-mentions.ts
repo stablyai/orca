@@ -8,6 +8,7 @@ import { addressBotReply } from './bot-group-reply-address'
 import { BotFailureError } from './bot-failure-copy'
 
 type Room = Pick<BotGroup, 'members' | 'replyMode'> & {
+  legacyMentions?: boolean
   remoteMembers?: readonly Pick<BotGroupRemoteMember, 'environmentId' | 'botId' | 'name'>[]
 }
 type Named = Pick<Bot, 'id' | 'name'>
@@ -136,7 +137,7 @@ export function remoteMemberKey(member: Pick<BotGroupRemoteMember, 'environmentI
   return `remote:${member.environmentId}:${member.botId}`
 }
 
-type RoomRoster = Pick<Room, 'members' | 'remoteMembers'>
+type RoomRoster = Pick<Room, 'members' | 'remoteMembers' | 'legacyMentions'>
 
 /** The room's members as mentions name them: local bots by id, remote ones by their key. */
 function roomNamed(group: RoomRoster, bots: readonly Named[]): Named[] {
@@ -165,7 +166,7 @@ export function roomMentions(
   unaddressed = UNADDRESSED_TEXT
 ): BotGroupMention[] {
   return botGroupMentions(
-    (unaddressed === UNADDRESSED_TEXT ? blankIndentedCode(text) : text)
+    (unaddressed === UNADDRESSED_TEXT && !group.legacyMentions ? blankIndentedCode(text) : text)
       .replace(QUOTED_FILE_REFERENCES, blank)
       .replace(unaddressed, blank),
     roomNamed(group, bots),
@@ -281,9 +282,10 @@ export function botGroupDraftAudience(
   bots: readonly Named[],
   noCommand = false
 ): { ids: string[]; addressed: boolean } | 'invalid' {
-  const prose = replaceImageReferences(draft, () => '')
+  const text = group.legacyMentions ? draft.trimStart() : draft
+  const prose = replaceImageReferences(text, () => '')
   const all = roomMentions(prose, group, bots)
-  const compact = noCommand || prose !== draft ? null : botGroupCompactCommand(prose, all)
+  const compact = noCommand || prose !== text ? null : botGroupCompactCommand(prose, all)
   const mentions = all.filter(
     ({ match, start, end }) =>
       start < (compact?.at ?? Infinity) && !(match === 'none' && end === prose.length)

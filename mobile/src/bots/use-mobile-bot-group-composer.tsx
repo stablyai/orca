@@ -1,6 +1,9 @@
 import { useMemo } from 'react'
 import { Users } from 'lucide-react-native'
-import { BOTS_GROUP_COMPACT_RUNTIME_CAPABILITY } from '../../../src/shared/bot-runtime-capabilities'
+import {
+  BOTS_GROUP_COMPACT_RUNTIME_CAPABILITY,
+  BOTS_GROUP_INDENTED_CODE_RUNTIME_CAPABILITY
+} from '../../../src/shared/bot-runtime-capabilities'
 import type { Bot } from '../../../src/shared/bot-types'
 import type { BotGroup } from '../../../src/shared/bots/bot-group'
 import {
@@ -41,8 +44,11 @@ export function useMobileBotGroupComposer(
     showToast: onError,
     markersInText: false
   })
-  const draftAudience = group
-    ? botGroupDraftAudience(draft, group, bots, photos.images.length > 0 || !runsCompact)
+  const indentedCode =
+    hostCapabilities?.includes(BOTS_GROUP_INDENTED_CODE_RUNTIME_CAPABILITY) ?? false
+  const room = group && !indentedCode ? { ...group, legacyMentions: true } : group
+  const draftAudience = room
+    ? botGroupDraftAudience(draft, room, bots, photos.images.length > 0 || !runsCompact)
     : 'invalid'
   // The one bot that would answer, whose agent the composer's commands follow.
   const recipientId =
@@ -68,5 +74,14 @@ export function useMobileBotGroupComposer(
   /** Opens the photo library; undefined hides the composer's +. */
   const attachPhotos = uploadTo ? () => void photos.attach() : undefined
   const imageSource = useMemo(() => ({ client, worktreeId: '' }), [client])
-  return { recipientId, roomMentions, faces, audience, photos, attachPhotos, imageSource }
+  return {
+    indentedCode,
+    recipientId,
+    roomMentions,
+    faces,
+    audience,
+    photos,
+    attachPhotos,
+    imageSource
+  }
 }

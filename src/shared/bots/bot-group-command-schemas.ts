@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT } from '../agent-session/agent-session-attachments'
+import { STARTS_WITH_CODE } from './bot-group-indented-code'
 import { BotNameSchema } from './bot-record-schemas'
 import {
   BotGroupRemoteBotsSchema as RemoteBots,
@@ -65,12 +66,12 @@ export const BotGroupSend = lazyZodSchema(() =>
     threadId: Room.shape.threadId,
     messageId: z.string().uuid(),
     followUps: z.enum(['steer', 'queue']).optional(),
+    // Older composers preview indented mentions as recipients.
+    indentedCode: z.literal(true).optional(),
     // Preserve leading indentation for code examples when routing group mentions.
     text: z
       .string()
-      .overwrite((text) =>
-        /^(?:[ \t]*\r?\n)*(?: {4}| {0,3}\t)/.test(text) ? text.trimEnd() : text.trim()
-      )
+      .overwrite((text) => (STARTS_WITH_CODE.test(text) ? text.trimEnd() : text.trim()))
       .max(100_000),
     images: z
       .array(z.string().min(1).max(4096))

@@ -116,17 +116,34 @@ it.each([
   '    @everyone\n@Bob check',
   'Example:\n\n    @everyone here\n    @Alice too\n\n@Bob check',
   'Example:\r\n\r\n\t@everyone\r\n@Bob check',
-  '- Review\n\n    @Bob check\n\n      @everyone'
+  '- Review\n\n    @Bob check\n\n      @everyone',
+  '\r    @everyone\r@Bob check',
+  'Intro\n\u00a0\n    @Bob check\n\n    @everyone',
+  '- Review\nlazy continuation\n\n    @Bob check\n\n      @everyone',
+  '-     [x] @everyone\n\n@Bob check',
+  'Intro\n2. example\n\n    @everyone\n\n@Bob check',
+  '1. a\n10. b\n\n       @Bob check\n\n        @everyone',
+  '# Title\n    @everyone\n@Bob check',
+  '---\n    @everyone\n@Bob check',
+  '```\nx\n```\n    @everyone\n@Bob check',
+  '~~~\nx\n~~~\n    @everyone\n@Bob check'
 ])('ignores indented code in the draft and sent audience: %s', (text) => {
   const room = { ...group, replyMode: { kind: 'all' as const } }
   const sent = BotGroupSend.parse({
     groupId: 'room',
+    indentedCode: true,
     revision: 1,
     messageId: '00000000-0000-4000-8000-000000000001',
     text
   })
   expect(botGroupPostReach(sent.text, 0, room, bots).audience).toEqual(['bot-bob'])
   expect(botGroupDraftAudience(text, room, bots)).toEqual({ ids: ['bot-bob'], addressed: true })
+})
+
+it('keeps a leading example separate from the quoted recipient', () => {
+  const draft = botGroupQuotedReplyDraft('bot-alice', '    @Bob check', group, bots)
+  expect(draft).toBe('@Alice\n\n    @Bob check')
+  expect(botGroupAudience(draft ?? '', group, bots)).toEqual(['bot-alice'])
 })
 
 describe('botGroupQuotedReplyDraft', () => {

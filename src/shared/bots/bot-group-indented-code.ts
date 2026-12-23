@@ -1,35 +1,69 @@
 import {
   columns,
   leadingSpace,
-  parseListItem
+  openingFence,
+  parseListItem,
+  type ListItem
 } from '../native-chat/input/composer/native-chat-markdown-lines'
 
 export const INDENTED_CODE = /^(?: {4}| {0,3}\t)[ \t]*\S/m
+export const STARTS_WITH_CODE = /^(?:[ \t]*[\r\n])*(?: {4}| {0,3}\t)/
+const BLOCK_BOUNDARY = /^(?:#{1,6}(?:[ \t]|$)|>|([-*_])(?:[ \t]*\1){2,}[ \t]*$|=+[ \t]*$)/
 
-// A code block needs four columns beyond its list item and cannot interrupt a paragraph.
+// An indented block needs four columns beyond its list item and cannot interrupt a paragraph.
 export function blankIndentedCode(text: string): string {
-  if (!text.includes('@') || !INDENTED_CODE.test(text)) {
+  if (!text.includes('@') || !/(?: {4}|\t)/.test(text)) {
     return text
   }
-  const items: number[] = []
+  const items: ListItem[] = []
   let paragraph = false
+  let fence: string | undefined
   return text.replace(/([^\r\n]*)(\r\n?|\n|$)/g, (whole, line: string, end: string) => {
-    if (!line.trim()) {
+    const space = leadingSpace(line)
+    const body = line.slice(space.length)
+    const indent = columns(space)
+    if (fence) {
+      if (body.startsWith(fence) && /^(?:`+|~+)[ \t]*$/.test(body)) {
+        fence = undefined
+      }
+      return whole
+    }
+    if (!body) {
       paragraph = false
       return whole
     }
-    const indent = columns(leadingSpace(line))
-    while (indent < (items.at(-1) ?? 0)) {
+    const listed = parseListItem(line)
+    const sibling =
+      listed?.ordered &&
+      items.some(
+        (item) => item.width === indent && item.ordered?.delimiter === listed.ordered?.delimiter
+      )
+    const item =
+      paragraph && !sibling && listed?.ordered && listed.ordered.number !== 1 ? null : listed
+    const boundary = BLOCK_BOUNDARY.test(body)
+    const marker = openingFence(line)?.marker
+    // A lazy continuation can omit the list indentation without leaving the item.
+    if (paragraph && !item && !boundary && !marker) {
+      return whole
+    }
+    while (indent < (items.at(-1)?.contentColumn ?? 0)) {
       items.pop()
     }
-    if (!paragraph && indent >= (items.at(-1) ?? 0) + 4) {
+    if (indent >= (items.at(-1)?.contentColumn ?? 0) + 4) {
+      paragraph = false
       return ' '.repeat(line.length) + end
     }
-    const item = parseListItem(line)
     if (item) {
-      items.push(item.contentColumn)
+      items.push(item)
+      // More than four columns of padding put code on the marker line itself.
+      const width = item.ordered ? item.ordered.digits + 1 : 1
+      if (columns(leadingSpace(body.slice(width)), indent + width) > 4) {
+        paragraph = false
+        return ' '.repeat(line.length) + end
+      }
     }
-    paragraph = true
+    fence = marker
+    paragraph = !marker && !boundary
     return whole
   })
 }
