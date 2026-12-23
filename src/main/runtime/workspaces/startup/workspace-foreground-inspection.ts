@@ -189,6 +189,14 @@ export abstract class OrcaRuntimeWithForegroundInspection extends OrcaRuntimeWit
     }
   }
 
+  /** A send may start the probe that then holds its mail; `readTerminalMailHold` knows that hold only after this. */
+  async waitForMailHoldVerdict(mailbox: string): Promise<void> {
+    const terminal = this.orchestrationMailboxDeliveryTarget.resolveTerminal(mailbox)
+    if (terminal) {
+      await this.orchestrationMailboxDeliveryTarget.waitForHoldVerdict(terminal.ptyId)
+    }
+  }
+
   /** Whether a command mark's agent is itself still in front: any other program is the shell's turn. */
   readCommandMarkForeground(ptyId: string, agent: TuiAgent): Promise<LaunchedAgentForeground> {
     return readExactAgentForeground(this, this.ptyController, ptyId, agent)

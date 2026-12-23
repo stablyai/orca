@@ -18,6 +18,7 @@ import {
   AgentStatusObservedPaneIdentities,
   recordObservedAgentStatusPaneIdentity
 } from '../../../terminal/identity/agent-status-observed-pane-identity'
+import { sendDeliveryHoldWarning } from '../../../rpc/methods/orchestration/messaging/send-delivery-hold'
 import {
   createBoundRun,
   createDatabase,
@@ -214,6 +215,8 @@ async function createHookNamedPane(options: { observes?: boolean } = {}) {
     const message = insertDirectRunMessage(db, run.id, 'Only the agent may read this')
     runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
     return {
+      mailbox: `run:${run.id}`,
+      receipt: sendDeliveryHoldWarning(runtime, db, `run:${run.id}`),
       delivered: () => db.getMessageById(message.id)?.delivered_at != null,
       hold: () => runtime.readTerminalMailHold(`run:${run.id}`)?.kind
     }
@@ -302,6 +305,27 @@ describe.skipIf(process.platform === 'win32')('mail for an agent only its hooks 
       expect(pointerCount(pane.write)).toBe(scenario.delivered ? 1 : 0)
       expect(mail.delivered()).toBe(scenario.delivered)
       expect(mail.hold()).toBe(scenario.delivered ? undefined : 'busy-program')
+    } finally {
+      pane.db.close()
+    }
+  })
+
+  it.each([
+    { name: 'a detached GNU screen', on: 'SCREEN', inFront: 'screen', held: true },
+    { name: 'sudo', on: 'sudo', inFront: 'sudo', held: false }
+  ])("tells the first message's sender about a hold under $name → $held", async (scenario) => {
+    host = scenario.on
+    const pane = await holdMidTurnMail(scenario.inFront)
+    try {
+      const mail = pane.send()
+      await vi.advanceTimersByTimeAsync(10_000)
+
+      expect(mail.delivered()).toBe(!scenario.held)
+      expect((await mail.receipt)?.message ?? '').toBe(
+        scenario.held
+          ? `Queued. ${mail.mailbox}'s terminal is running a program Orca does not type into; delivery waits until the agent is back at its prompt.`
+          : ''
+      )
     } finally {
       pane.db.close()
     }
