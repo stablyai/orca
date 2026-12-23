@@ -19,16 +19,17 @@ export function observeWorkerWorking(
 ): void {
   const dispatchId = workerTurnStopDispatchId(target)
   const current = readWorkerPresence(db, dispatchId)
-  clearPersistentWorkerIdle(db, dispatchId)
-  const fence =
-    current?.presence === 'working' && !newTurn
-      ? current.fence
-      : formatWorkingTurnFence(
-          (current?.generation ?? 0) + 1,
-          target.kind === 'local'
-            ? readMaxMessageSequence(db)
-            : readMaxRelaySequence(db, dispatchId)
-        )
+  // A replayed working edge of the stored turn must not drop the pause that turn declared.
+  const sameTurn = current?.presence === 'working' && !newTurn
+  if (!sameTurn) {
+    clearPersistentWorkerIdle(db, dispatchId)
+  }
+  const fence = sameTurn
+    ? current.fence
+    : formatWorkingTurnFence(
+        (current?.generation ?? 0) + 1,
+        target.kind === 'local' ? readMaxMessageSequence(db) : readMaxRelaySequence(db, dispatchId)
+      )
   const next = nextWorkerPresence(current, { presence: 'working', fence, report: null })
   if (next.changed) {
     writeWorkerPresence(db, dispatchId, next)

@@ -13,6 +13,7 @@ import {
   TaskCreateParams,
   TaskListParams
 } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
+import { runLifecycleWriteTransaction } from '../../../../orchestration/db/lifecycle-write-transaction-runner'
 import { TaskUpdateParams } from './task-update-params'
 
 export const ORCHESTRATION_MESSAGE_METHODS = [
@@ -145,16 +146,16 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
     handler: (params, { runtime, recordMutationReceipt }, grant) => {
       const db = runtime.getOrchestrationDb()
       if (grant.kind === 'note') {
-        if (params.idle && !declarePersistentWorkerIdle(db, grant.dispatch.id)) {
-          throw new OrchestrationError(
-            'invalid_argument',
-            `Dispatch ${grant.dispatch.id} was not started with --persistent. Send worker_done when the work is finished, or ask your coordinator. No effects were applied.`,
-            { effectsApplied: false }
-          )
-        }
-        const updated = db.recordWorkerProgress({
-          dispatchId: grant.dispatch.id,
-          note: params.note!
+        // The pause and its note commit together: a pause alone would mute a report unexplained.
+        const updated = runLifecycleWriteTransaction(db.db, 'record_worker_note', () => {
+          if (params.idle && !declarePersistentWorkerIdle(db, grant.dispatch.id)) {
+            throw new OrchestrationError(
+              'invalid_argument',
+              `Dispatch ${grant.dispatch.id} was not started with --persistent. Send worker_done when the work is finished, or ask your coordinator. No effects were applied.`,
+              { effectsApplied: false }
+            )
+          }
+          return db.recordWorkerProgress({ dispatchId: grant.dispatch.id, note: params.note! })
         })
         const task = db.getTask(updated.task_id)
         if (!task) {

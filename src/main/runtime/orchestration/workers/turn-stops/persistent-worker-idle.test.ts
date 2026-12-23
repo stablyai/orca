@@ -34,7 +34,12 @@ afterEach(() => db.close())
 
 /** One whole turn; true when the coordinator was told about how it ended. */
 function runTurn(
-  options: { declare?: boolean; reason?: WorkerRest['reason']; mailAfter?: boolean } = {}
+  options: {
+    declare?: boolean
+    reason?: WorkerRest['reason']
+    mailAfter?: boolean
+    replayWorking?: boolean
+  } = {}
 ): boolean {
   const deps = { getDb: () => db, isWaitingForMail: () => false, notify: () => {} }
   const target = { kind: 'local' as const, dispatch: db.getDispatchContextById(dispatchId)! }
@@ -43,6 +48,9 @@ function runTurn(
   observeWorker(db, target, { presence: 'working', newTurn: true }, deps)
   if (options.declare) {
     declarePersistentWorkerIdle(db, dispatchId, turnStartedAt + 1)
+  }
+  if (options.replayWorking) {
+    observeWorker(db, target, { presence: 'working' }, deps)
   }
   let latestCoordinatorSequence: number | undefined
   if (options.mailAfter) {
@@ -77,7 +85,7 @@ function runTurn(
 it('stays quiet only for the turn a persistent worker declared as a pause', () => {
   markPersistentWorker(db, dispatchId)
   expect(runTurn({ declare: true })).toBe(false)
-  expect(runTurn({ declare: true })).toBe(false)
+  expect(runTurn({ declare: true, replayWorking: true })).toBe(false)
   expect(runTurn()).toBe(true)
   expect(runTurn({ declare: true, reason: 'errored' })).toBe(true)
   expect(runTurn({ declare: true, mailAfter: true })).toBe(true)
@@ -115,5 +123,7 @@ it('lets a chat worker process stop only while its pause holds', () => {
   runTurn({ declare: true })
   expect(owesWork()).toBe(false)
   runTurn()
+  expect(owesWork()).toBe(true)
+  runTurn({ declare: true, mailAfter: true })
   expect(owesWork()).toBe(true)
 })
