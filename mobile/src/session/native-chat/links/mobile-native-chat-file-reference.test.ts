@@ -20,6 +20,10 @@ describe('mobileNativeChatFileReference', () => {
     expect(reference('\\\\wsl.localhost\\Ubuntu\\repo')).toBe('@docs/paper.pdf')
 
     sessions.set('s1', {})
+    // A terminal chat has no source, so its folder is never known.
+    expect(mobileNativeChatFileReference('docs/paper.pdf', null, '/repo')).toBe(
+      '@/repo/docs/paper.pdf'
+    )
     expect(reference('/repo')).toBe('@docs/paper.pdf')
 
     sessions.set('s1', { launchDirectory: '/repo/packages/app' })
