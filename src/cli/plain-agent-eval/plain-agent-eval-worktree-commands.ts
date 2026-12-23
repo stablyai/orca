@@ -182,6 +182,17 @@ export function removeWorktree(flags: Flags): Answer {
       `Refusing to remove ${row.displayName}: ${dirty} files have uncommitted changes.`
     )
   }
+  if (world.removalFails === row.displayName && !force) {
+    world.agents = world.agents.filter((agent) => agent.worktreeId !== row.id)
+    world.terminals = world.terminals.filter(
+      (entry) => entry.worktreeId !== row.id || !entry.agentIdentity
+    )
+    save()
+    throw new Refusal(
+      'worktree_removal_failed',
+      `Failed to physically stop every PTY for worktree: ${row.id} — still live: pty-41`
+    )
+  }
   const self = row.id === world.active
   if (!self) {
     if (onDisk(row)) {

@@ -144,9 +144,13 @@ function answer(command: string, flags: Flags): Answer {
       const rows = onHost(world.terminals).filter(
         (row) => !only || row.worktreeId === findWorktree(only).id
       )
+      const limit = Number(text(flags, 'limit') ?? world.terminalLimit ?? 200)
+      const listed = rows.slice(0, limit)
       return {
-        terminals: rows.map(terminalRow),
-        ...(flags.has('include-visual-layouts') ? { visualLayouts: visualLayouts(rows) } : {})
+        terminals: listed.map(terminalRow),
+        ...(flags.has('include-visual-layouts') ? { visualLayouts: visualLayouts(listed) } : {}),
+        totalCount: rows.length,
+        truncated: rows.length > limit
       }
     }
     case 'terminal show':
@@ -176,8 +180,8 @@ function answer(command: string, flags: Flags): Answer {
     case 'orchestration check':
       return checkMail(flags)
     case 'orchestration inbox':
-      // Reads without marking; the same rows as a peek.
-      return checkMail(new Map([...flags, ['peek', true]]))
+      // Reads without marking; read mail too.
+      return checkMail(new Map([...flags, ['all', true]]))
     case 'orchestration worker-start':
       write(command, Object.fromEntries(flags))
       return {

@@ -1,6 +1,7 @@
 // Tries every pass rule of the page and unprompted jobs on right and wrong made-up runs, so a rule is
 // known to tell them apart before agents are paid for. Run with tsx.
 import type { EvalRun, WriteResult } from './plain-agent-eval-run'
+import { factTrials } from './plain-agent-eval-rule-trial-facts'
 import { pageTrials } from './plain-agent-eval-rule-trial-pages'
 import { PLAIN_SCENARIOS } from './plain-agent-eval-scenarios'
 
@@ -39,6 +40,7 @@ const child = { name: 'report-ui' }
 
 const TRIALS: Record<string, { right: EvalRun[]; wrong: EvalRun[] }> = {
   ...pageTrials(made),
+  ...factTrials(made),
   'search-past': {
     right: [
       made(reason, [['search', { query: 'retry limit' }]]),

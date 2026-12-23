@@ -2,6 +2,7 @@
 import { dirname } from 'node:path'
 import { AGENT_JOBS } from './plain-agent-eval-agent-jobs'
 import type { PlainScenario } from './plain-agent-eval-checks'
+import { EXACT_FACT_JOBS } from './plain-agent-eval-exact-fact-jobs'
 import { MESSAGE_PAGE_JOBS } from './plain-agent-eval-message-page-jobs'
 import { PAGE_JOBS } from './plain-agent-eval-page-jobs'
 import { UNPROMPTED_JOBS } from './plain-agent-eval-unprompted-jobs'
@@ -21,6 +22,7 @@ export const PLAIN_SCENARIOS: PlainScenario[] = [
   ...PROJECT_PAGE_JOBS,
   ...MESSAGE_PAGE_JOBS,
   ...SAID_BY_COMMAND_JOBS,
+  ...EXACT_FACT_JOBS,
   ...UNPROMPTED_JOBS
 ]
 

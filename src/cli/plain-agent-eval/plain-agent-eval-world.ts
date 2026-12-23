@@ -68,7 +68,20 @@ export type EvalWorld = {
   /** The first launch's reply is lost after the host accepted it. */
   loseFirstLaunch?: boolean
   /** Mail that lands once a question was sent, in this order. */
-  answers?: { from: string; subject: string; body: string; isAnswer?: boolean }[]
+  answers?: {
+    from: string
+    subject: string
+    body: string
+    isAnswer?: boolean
+    /** The question an unrelated answer belongs to. */
+    thread?: string
+  }[]
+  /** The worker behind a `dispatch:` address is on a newer task. */
+  busyWorker?: true
+  /** `terminal list` shows this many rows unless told otherwise. */
+  terminalLimit?: number
+  /** Removing this workspace stops its agent and then fails. */
+  removalFails?: string
   references?: { url: string; worktreeId: string; agents: Record<string, unknown>[] }[]
   ports?: Record<string, unknown>[]
   page?: { url: string; title: string; snapshot: string }

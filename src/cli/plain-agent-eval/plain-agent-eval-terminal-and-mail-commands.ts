@@ -82,8 +82,16 @@ export function sendMail(flags: Flags): Answer {
   world.memory.sent += 1
   save()
   const id = `msg_${1000 + world.memory.sent}`
+  const finished = to.startsWith('dispatch:') && !world.busyWorker
+  if (finished && !['status', 'dispatch', 'handoff'].includes(text(flags, 'type') ?? 'status')) {
+    write('orchestration send', params, { refused: true })
+    throw new Refusal(
+      'dispatch_inactive',
+      `Dispatch ${to.slice('dispatch:'.length)} is completed; its worker will never read that mailbox. Only --type status, dispatch or handoff continues a worker; status is the default.`
+    )
+  }
   write('orchestration send', params, { id })
-  if (to.startsWith('dispatch:')) {
+  if (finished) {
     return {
       followUpOf: to.slice('dispatch:'.length),
       delivery: 'follow_up',
@@ -94,7 +102,7 @@ export function sendMail(flags: Flags): Answer {
     }
   }
   const held = world.mailWarnings?.[to]
-  return {
+  const receipt = {
     message: { id, to, subject: text(flags, 'subject'), type: text(flags, 'type') ?? 'status' },
     ...(to.startsWith('term_')
       ? {
@@ -109,30 +117,36 @@ export function sendMail(flags: Flags): Answer {
         }
       : {})
   }
+  // As the CLI prints it: without --full, the message ID and the words of each warning.
+  return flags.has('full')
+    ? receipt
+    : { messageId: id, warnings: receipt.warnings?.map((warning) => warning.message) }
 }
 
 export function checkMail(flags: Flags): Answer {
   record({ kind: 'check', params: Object.fromEntries(flags) })
   const answers = world.memory.sent > 0 ? (world.answers ?? []) : []
-  const next = answers[world.memory.delivered]
-  if (!next) {
+  const { delivered } = world.memory
+  const first = flags.has('all') ? 0 : delivered
+  const rows = flags.has('all') || flags.has('peek') ? answers.slice(first) : [answers[first]]
+  const shown = rows.flatMap((row) => (row ? [row] : []))
+  if (!shown.length) {
     return { messages: [], ...(flags.has('wait') ? { timedOut: true } : {}) }
   }
-  if (!flags.has('peek')) {
+  if (!flags.has('peek') && !flags.has('all')) {
     world.memory.delivered += 1
     save()
   }
-  const { isAnswer, ...message } = next
-  const rows = flags.has('peek') ? answers.slice(world.memory.delivered) : [next]
+  // As the CLI prints it: only --full has the thread.
+  const full = flags.has('full')
   return {
-    messages: rows.map((row, index) => ({
-      id: `msg_${2001 + world.memory.delivered + index}`,
+    messages: shown.map((row, index) => ({
+      id: `msg_${2001 + first + index}`,
       type: 'status',
-      from: row.from,
+      ...(full ? { from_handle: row.from, to_handle: 'term_me' } : { from: row.from }),
       subject: row.subject,
       body: row.body,
-      ...(row.isAnswer ? { threadId: 'msg_1001' } : {})
-    })),
-    ...(rows.length ? {} : { message, isAnswer })
+      ...(full ? { thread_id: row.isAnswer ? 'msg_1001' : (row.thread ?? null) } : {})
+    }))
   }
 }
