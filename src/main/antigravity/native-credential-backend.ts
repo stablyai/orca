@@ -18,6 +18,7 @@ import {
   getAntigravityWindowsHome
 } from './native-windows-credentials'
 import {
+  antigravityUsesFileStoreAsync,
   createAntigravityFileCredentialBackend,
   isAntigravityContainerOrWslHost,
   isAntigravityFileStorageHost
@@ -86,6 +87,23 @@ export function createAntigravityHostCredentialBackend(home: string): Antigravit
   if (process.platform === 'win32') {
     return createAntigravityWindowsCredentialBackend(getAntigravityWindowsHome(process.env))
   }
+  return posixCredentialBackend(
+    home,
+    isAntigravityFileStorageHost(process.env) ||
+      (process.platform === 'linux' && isAntigravityContainerOrWslHost())
+  )
+}
+
+/** One-shot readers can await the host probes without blocking the event loop. */
+export async function readAntigravityPosixCredential(home: string) {
+  const bypass = await antigravityUsesFileStoreAsync(process.env)
+  return posixCredentialBackend(home, bypass).read()
+}
+
+function posixCredentialBackend(
+  home: string,
+  keyringBypassed: boolean
+): AntigravityCredentialBackend {
   const root = join(home, '.gemini', 'antigravity-cli')
   const fileFor = (slot: AntigravityCredentialSlot) =>
     createAntigravityFileCredentialBackend(join(root, antigravityTokenFileForSlot(slot)))
@@ -93,9 +111,7 @@ export function createAntigravityHostCredentialBackend(home: string): Antigravit
   const location = {
     userHome: home,
     appDataDir: root,
-    keyringBypassed:
-      isAntigravityFileStorageHost(process.env) ||
-      (process.platform === 'linux' && isAntigravityContainerOrWslHost())
+    keyringBypassed
   }
   const activeSlot = () => resolveActiveAntigravitySlot(location)
   async function readableSlot(resolveSlot = activeSlot) {

@@ -1,4 +1,5 @@
 import { defineMethod } from '../../core'
+import { AgentBlindReviewParams } from '../../../../../shared/rpc-contract/agent-blind-review-params'
 import {
   AgentListParams,
   AgentReadParams,
@@ -25,9 +26,30 @@ import { waitForAgentSend } from '../../../agent-conversations/agent-conversatio
 // Listing reads every workspace's open agents, so no workspace page may hide one.
 const AGENT_LIST_WORKTREE_LIMIT = 10_000
 
-/** `orca agent list/show/read/send/wait`: agents by their Orca session ID. Only `send` writes: one
- *  message into a chat, kept under its request ID; the rest never send to, start or wake an agent. */
+/** Blind reviews bypass the session registry. Of the session operations below,
+ * only `send` writes a message into a chat. */
 export const AGENT_CONVERSATION_METHODS = [
+  defineMethod({
+    name: 'agent.blindReview',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: AgentBlindReviewParams,
+    handler: async (params, { runtime, clientKind, plugin, windowKey, pairedDeviceId, signal }) => {
+      if (clientKind !== undefined || plugin || windowKey || pairedDeviceId) {
+        throw new Error('Blind review is only available to the local Orca CLI.')
+      }
+      const disabled = runtime.requireStore().getSettings().disabledTuiAgents
+      if (
+        disabled?.includes(params.agent) ||
+        (params.agent === 'claude-agent-teams' && disabled?.includes('claude'))
+      ) {
+        throw new Error('The selected review agent is disabled.')
+      }
+      const { runNativeReview } =
+        await import('../../../agent-session/blind-review/run-native-review')
+      return runNativeReview(params, runtime.blindReviewDependencies(), signal)
+    }
+  }),
   defineMethod({
     name: 'agent.list',
     permission: 'workspace',

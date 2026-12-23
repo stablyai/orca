@@ -36,6 +36,9 @@ export class RuntimeClientError extends Error {
   }
 }
 
+/** Raised before a local write, never reconstructed from provider errors. */
+export class LocalRequestTooLargeError extends RuntimeClientError {}
+
 export class RuntimeRpcFailureError extends RuntimeClientError {
   readonly response: RuntimeRpcFailure
 

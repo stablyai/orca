@@ -117,6 +117,22 @@ export function spawnManagedProviderProcess(
   launch: ProviderProcessLaunch,
   options: ManagedProviderProcessOptions
 ): ManagedProviderProcess {
+  return startManagedProviderProcess(launch, options, (error) =>
+    providerSpawnAbsence(error, launch.command, launch.cwd)
+  )
+}
+
+/** Give stream-only callers the same teardown without synchronous ENOENT diagnostics. */
+export const spawnManagedProviderStream = (
+  launch: ProviderProcessLaunch,
+  options: ManagedProviderProcessOptions
+): Pick<ManagedProviderProcess, 'child' | 'close'> => startManagedProviderProcess(launch, options)
+
+function startManagedProviderProcess(
+  launch: ProviderProcessLaunch,
+  options: ManagedProviderProcessOptions,
+  diagnose?: (error: unknown) => ProviderSpawnAbsence | null
+): ManagedProviderProcess {
   const platform = options.platform ?? process.platform
   const closePolicy = options.policy ?? rootOnlyProviderClosePolicy
   const spec = createProviderSpawnSpec(
@@ -229,14 +245,10 @@ export function spawnManagedProviderProcess(
   // Settled once a failure exists, so the cwd is stat'd at most once and only on failure.
   let absence: ProviderSpawnAbsence | null | undefined
   const spawnAbsence = (): ProviderSpawnAbsence | null => {
-    if (absence !== undefined) {
-      return absence
+    if (spawnError && absence === undefined) {
+      absence = diagnose?.(spawnError) ?? null
     }
-    if (spawnError) {
-      absence = providerSpawnAbsence(spawnError, launch.command, launch.cwd)
-      return absence
-    }
-    return null
+    return absence ?? null
   }
   const terminateTree = (): Promise<ProviderProcessTeardownVerdict> =>
     terminateProviderProcessTree(child, {

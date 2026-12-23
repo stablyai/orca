@@ -124,6 +124,12 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
   },
   ...BROWSER_HANDLER_GROUPS,
   {
+    name: 'blind-review',
+    keys: ['orchestration blind-review'],
+    load: async () =>
+      (await import('../orchestration/blind-review/blind-review-handler.js')).BLIND_REVIEW_HANDLERS
+  },
+  {
     name: 'orchestration',
     keys: [
       'orchestration run-create',

@@ -1,4 +1,5 @@
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
+import { LOCAL_COMMAND_FLAGS } from '../arguments/args'
 import { ORCHESTRATION_SEND_COMMAND_SPEC } from './orchestration-send-spec'
 import type { CommandSpec } from '../discovery/command-spec'
 import {
@@ -11,6 +12,24 @@ import { ORCHESTRATION_WORKER_COMMAND_SPECS } from './orchestration-worker-specs
 const REPLY_FLAGS = ['id', 'body', 'body-file', 'run', 'from', 'on', 'retry-request']
 
 export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
+  {
+    path: ['orchestration', 'blind-review'],
+    summary: 'Send only a brief and inline artifacts to a stateless reviewer',
+    usage:
+      'orca orchestration blind-review [--agent <id>] --model <id> [--effort <level>] [--json]',
+    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'agent', 'model', 'effort'],
+    notes: [
+      'Pipe up to 1 MiB of JSON on stdin, e.g. {"brief":"Check the fix","artifacts":[{"name":"change.diff","text":"..."}]}. Names are labels. Orca never opens them.',
+      'Choose any registered agent ID. Codex, Claude (including Teams) and Antigravity use isolated launches. Other agents need a compatible model connection bound to that agent. No normal chat or fallback. The CLI prints the report and input SHA-256.',
+      'Antigravity supports gemini-4-neon on Linux with bubblewrap, agy 1.5.30 and a current personal Google login. Its task tool sees only the empty sandbox. Any tool step invalidates the report.',
+      'Only when --agent is omitted, set ORCA_BLIND_REVIEW_URL to a trusted stateless Chat Completions endpoint ending in /chat/completions without server-side tools or memory. Use HTTPS or literal loopback HTTP. ORCA_BLIND_REVIEW_API_KEY is optional.',
+      'Run this CLI directly on the intended host. Forwarded shells and paired servers are unsupported.'
+    ],
+    examples: [
+      'orca orchestration blind-review --agent codex --model review-model --effort high --json < review.json',
+      'orca orchestration blind-review --agent antigravity --model gemini-4-neon --effort xhigh --json < review.json'
+    ]
+  },
   {
     path: ['orchestration', 'run-create'],
     summary: 'Create and bind a lightweight orchestration Run',
