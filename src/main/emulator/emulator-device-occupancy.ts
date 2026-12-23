@@ -15,18 +15,23 @@ export function isDeviceInUseError(error: unknown): boolean {
 
 type OccupancyBridge = Pick<
   EmulatorBridge,
-  'listActiveSessions' | 'listBackends' | 'resolveTargetUdid' | 'unregisterActiveEmulator'
+  | 'getActiveForWorktree'
+  | 'listActiveSessions'
+  | 'listBackends'
+  | 'resolveTargetUdid'
+  | 'unregisterActiveEmulator'
 >
 
-/** Throws when another workspace's live session is on `device`. */
-export async function assertDeviceNotInUse(
+/** Returns the device to attach, as an id once resolved; throws when another workspace's live
+ *  session is on it. */
+export async function requireFreeDevice(
   bridge: OccupancyBridge,
   worktreeId: string,
   device: string
-): Promise<void> {
+): Promise<string> {
   const others = (await bridge.listActiveSessions()).filter((row) => row.worktreeId !== worktreeId)
   if (others.length === 0) {
-    return
+    return device
   }
   // A held id needs no lookup, which could fail and let the attach drop the caller's session first.
   const deviceId = others.some((session) => session.deviceUdid === device)
@@ -39,7 +44,7 @@ export async function assertDeviceNotInUse(
   const holders = others.filter((session) => session.deviceUdid === deviceId)
   const [holder] = holders
   if (!holder) {
-    return
+    return deviceId ?? device
   }
   const backend = bridge.listBackends().find((item) => item.kind === holder.backend)
   const devices = (await backend?.listDevices().catch(() => null)) ?? []
@@ -47,7 +52,11 @@ export async function assertDeviceNotInUse(
     throw deviceInUseError(holder.deviceUdid, holder.worktreeId)
   }
   // iOS keeps the session of a simulator that was shut down outside Orca.
-  for (const { worktreeId: staleWorktreeId } of holders) {
-    bridge.unregisterActiveEmulator(staleWorktreeId)
+  for (const stale of holders) {
+    // The holder may have attached another device during the listing.
+    if (bridge.getActiveForWorktree(stale.worktreeId)?.deviceUdid === holder.deviceUdid) {
+      bridge.unregisterActiveEmulator(stale.worktreeId)
+    }
   }
+  return holder.deviceUdid
 }

@@ -1,6 +1,6 @@
 import type { EmulatorBridge } from '../../emulator/emulator-bridge'
 import {
-  assertDeviceNotInUse,
+  requireFreeDevice,
   deviceInUseError,
   isDeviceInUseError
 } from '../../emulator/emulator-device-occupancy'
@@ -206,7 +206,7 @@ export class RuntimeEmulatorAttach {
           return { attached: true, info: reusable }
         }
         if (params.exclusive) {
-          await assertDeviceNotInUse(bridge, worktreeId, device)
+          device = await requireFreeDevice(bridge, worktreeId, device)
           assertCurrent()
         }
         // An agent may have attached another backend since the check above; never switch it away.

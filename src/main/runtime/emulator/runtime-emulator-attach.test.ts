@@ -332,6 +332,22 @@ describe('an exclusive emulator attach', () => {
     expect(bridge.getActiveForWorktree('wt1')).toBeNull()
   })
 
+  it('keeps a device the previous holder attached during the check', async () => {
+    const { attach, bridge } = iosHost(['SIM-A', 'SIM-B'])
+    await attach.attach({ worktree: 'wt1', device: 'SIM-A' })
+    sim.booted.delete('SIM-A')
+    const ios = bridge.listBackends().find((backend) => backend.kind === 'ios')!
+    const devices = await ios.listDevices()
+    vi.spyOn(ios, 'listDevices').mockImplementationOnce(async () => {
+      await attach.attach({ worktree: 'wt1', device: 'SIM-B' })
+      return devices
+    })
+
+    await attach.attach({ worktree: 'wt2', device: 'SIM-A', exclusive: true })
+
+    expect(bridge.getActiveForWorktree('wt1')?.deviceUdid).toBe('SIM-B')
+  })
+
   it('lets only one of two workspaces have a simulator both attached while it booted', async () => {
     const bootPolled = Promise.withResolvers<void>()
     const { attach, bridge } = iosHost([])
