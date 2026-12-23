@@ -15,6 +15,12 @@ import {
 import { changeBotToolServers, readBotToolServers, writeBotToolServers } from '../bot-tools-file'
 import { setBotToolOAuthDeps, type BotToolOAuthKey } from './bot-tool-oauth'
 import { beginBotToolSignIn, createBotToolSignIn } from './bot-tool-oauth-sign-in'
+import { startBotToolSignInAttempt, waitBotToolSignInAttempt } from './bot-tool-sign-in-attempts'
+import {
+  connectBotToolSignIn,
+  finishServedBotToolSignIn,
+  setBotToolSignInBrowser
+} from './bot-tool-sign-in-flows'
 import {
   botToolAccessToken,
   botToolSignInState,
@@ -74,6 +80,58 @@ async function signIn(): Promise<void> {
 const stored = () => readBotToolOAuth(key.folder, key.credentialId)
 
 describe('Orca signing in to a bot’s app', () => {
+  it('finishes a local Connect from its pasted return, refusing any other, and stops listening', async () => {
+    let page = ''
+    setBotToolSignInBrowser(async (url) => {
+      page = url
+    })
+    try {
+      await connectBotToolSignIn(key)
+      const authorize = new URL(page)
+      const redirect = authorize.searchParams.get('redirect_uri')!
+      const state = authorize.searchParams.get('state')!
+      const code = app.approve(page)
+
+      await expect(
+        finishServedBotToolSignIn(key, `${redirect}?code=${code}&state=other&iss=${app.base}`)
+      ).rejects.toThrow("That isn't the address this sign-in ends on")
+      await expect(
+        finishServedBotToolSignIn(key, `${redirect}?state=${state}&iss=${app.base}`)
+      ).rejects.toThrow("That isn't the address this sign-in ends on")
+      expect(botToolSignInState(key)).toEqual({ state: 'signed-out' })
+
+      await finishServedBotToolSignIn(
+        key,
+        `${redirect}?code=${code}&state=${state}&iss=${app.base}`
+      )
+      expect(botToolSignInState(key)).toEqual({ state: 'signed-in', limited: false })
+      await expect(fetch(redirect)).rejects.toThrow()
+    } finally {
+      setBotToolSignInBrowser(null)
+    }
+  })
+
+  it('finishes a sign-in another device began, and tells that device', async () => {
+    const started = await startBotToolSignInAttempt('device', key, 'routed')
+    if (started.state !== 'waiting') {
+      throw new Error(started.state)
+    }
+    const { authorizationUrl, flowId, redirectUri, revision } = started
+    const state = new URL(authorizationUrl).searchParams.get('state')
+    const code = app.approve(authorizationUrl)
+
+    await finishServedBotToolSignIn(
+      key,
+      `${redirectUri}?code=${code}&state=${state}&iss=${app.base}`
+    )
+
+    expect(botToolSignInState(key)).toEqual({ state: 'signed-in', limited: false })
+    await expect(waitBotToolSignInAttempt('device', flowId, revision)).resolves.toMatchObject({
+      state: 'done'
+    })
+    await expect(fetch(redirectUri)).rejects.toThrow()
+  })
+
   it('registers as Orca and signs in with PKCE, the exact resource and offline access', async () => {
     const attempt = await beginBotToolSignIn(key, { redirectUri: REDIRECT })
 
