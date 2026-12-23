@@ -78,7 +78,7 @@ describe('botGroupRoomKey and botGroupRouteHref', () => {
     )
   })
 
-  it('rejects explicit invalid executionHost values instead of falling back to the desktop', () => {
+  it('rejects explicit invalid executionHost values instead of falling back to the desktop, and opens an SSH workspace’s room on the desktop', () => {
     expect(parseGroupRouteExecutionHost(undefined)).toEqual({
       kind: 'local',
       executionHost: undefined
@@ -91,8 +91,19 @@ describe('botGroupRoomKey and botGroupRouteHref', () => {
       kind: 'runtime',
       executionHost: SERVER
     })
-    expect(parseGroupRouteExecutionHost('ssh:lab')).toEqual({ kind: 'invalid' })
+    // The paired desktop drives an SSH workspace, so its room is the desktop's own.
+    expect(parseGroupRouteExecutionHost('ssh:lab')).toEqual({
+      kind: 'local',
+      executionHost: undefined
+    })
     expect(parseGroupRouteExecutionHost('invalid')).toEqual({ kind: 'invalid' })
+    // What an SSH workspace's router pushes reaches the desktop's room and its paired client.
+    const pushed = new URLSearchParams(
+      botGroupRouteHref('phone', 'g1', 'ssh:lab' as ExecutionHostId, 't1').split('?')[1]
+    )
+    const target = parseGroupRouteExecutionHost(pushed.get('executionHost') ?? undefined)
+    expect(target).toEqual({ kind: 'local', executionHost: undefined })
+    expect(client(target.kind === 'local' ? target.executionHost : SERVER)).toBe(PAIRED)
   })
 
   it('refuses relayed group routes on older desktop bundles and preserves executionHost in notifications', () => {

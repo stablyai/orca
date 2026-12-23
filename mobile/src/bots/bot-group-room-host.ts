@@ -22,8 +22,9 @@ export type ParsedGroupRouteExecutionHost =
   | { kind: 'runtime'; executionHost: ExecutionHostId }
   | { kind: 'invalid' }
 
-/** Strict group-route executionHost parser: only absent/empty/local selects the desktop; an explicit
- *  non-runtime value (e.g. `ssh:lab`, `invalid`) is rejected rather than falling back to the desktop. */
+/** Strict group-route executionHost parser: absent/empty/local selects the desktop, and so does `ssh:`
+ *  because the paired desktop drives SSH workspaces and owns their rooms (workspace routes carry it on
+ *  every push); a value that is not a host (e.g. `invalid`) is rejected rather than falling back. */
 export function parseGroupRouteExecutionHost(
   raw: string | string[] | undefined
 ): ParsedGroupRouteExecutionHost {
@@ -34,7 +35,9 @@ export function parseGroupRouteExecutionHost(
   const parsed = parseExecutionHostId(value)
   return parsed?.kind === 'runtime'
     ? { kind: 'runtime', executionHost: parsed.id }
-    : { kind: 'invalid' }
+    : parsed?.kind === 'ssh'
+      ? { kind: 'local', executionHost: undefined }
+      : { kind: 'invalid' }
 }
 
 /** A room keeps its transcript until a different room or a different computer is opened. */
