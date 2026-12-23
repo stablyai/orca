@@ -1,4 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import {
+  HOST_TEST_NOW,
+  HOST_TEST_THREAD
+} from './structured-agent-session-host-test-data.test-fixture'
 import { openBatchTurn } from './structured-agent-session-queue-batch.test-fixture'
 import {
   createQueuedMessageTestRig,
@@ -16,6 +22,21 @@ const dispatched = () =>
       .join('')
     return call.interruptPriority ? `${words} (interrupt)` : words
   })
+
+async function appendTurn(turnId: string, submissionId: string, outcome?: 'failure') {
+  const turn = { kind: 'turn' as const, turnId, startedAt: HOST_TEST_NOW }
+  await rig.journal().appendItem(
+    { provider: 'codex', threadId: HOST_TEST_THREAD, turnId, ordinal: 0 },
+    {
+      ...turn,
+      userItemId: agentJournalSubmissionKey(submissionId),
+      ...(outcome
+        ? { state: 'completed', completedAt: HOST_TEST_NOW + 1, outcome }
+        : { state: 'running' })
+    },
+    { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  )
+}
 
 /** A running turn with a steer the agent has not read yet, then Interrupt & send. */
 async function interruptBehindUnreadSteer() {
@@ -65,5 +86,26 @@ describe('Interrupt & send while an earlier send is unread', () => {
     await rig.sendNow(interrupt.id)
     await rig.settleAccepted(first, 'first')
     await eventually(() => expect(dispatched()).toContain('stop that (interrupt)'))
+  })
+
+  it('does not interrupt a later turn after the one it aimed at failed', async () => {
+    rig = await createQueuedMessageTestRig({ restartable: true })
+    const first = await rig.workingSend()
+    const failedInterrupt = rig.send('stop that', 'interrupt')
+    await failedInterrupt.result
+    await appendTurn('failed-turn', first, 'failure')
+    await rig.settleAccepted(first, 'first')
+    const next = rig.send('new turn')
+    await next.result
+    await eventually(() => expect(dispatched()).toContain('new turn'))
+    await appendTurn('next-turn', next.id)
+    // Asked after the failure, so it aims at the new turn and keeps its priority.
+    const again = rig.send('stop this one', 'interrupt')
+    await again.result
+    await rig.settleAccepted(next.id, 'next')
+    await eventually(() => expect(dispatched()).toContain('stop that'))
+    expect(dispatched()).not.toContain('stop that (interrupt)')
+    await rig.settleAccepted(await rig.handoffId(failedInterrupt.id), 'held')
+    await eventually(() => expect(dispatched()).toContain('stop this one (interrupt)'))
   })
 })

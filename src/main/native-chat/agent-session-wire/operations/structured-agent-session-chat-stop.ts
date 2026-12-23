@@ -41,7 +41,6 @@ import {
   structuredAgentSessionStopNoteIdentity,
   structuredAgentSessionCommandWasStopped
 } from './structured-agent-session-command-turn'
-import { dropInterruptPriority } from '../delivery/structured-agent-session-interrupt-priority'
 
 type ChatStopOutcome = TurnOutcome<AgentSessionCancelResult>
 
@@ -179,7 +178,6 @@ export function mutateWithChatStop<TValue>(
     )
   }
   const stop = async (ctx: AgentSessionTurnContext): Promise<ChatStopOutcome> => {
-    dropInterruptPriority(ctx.journal)
     // Capture once on the lane; the acceptance receipt owns the exact-cut withdrawal.
     if (turnId === undefined) {
       withdrawnCut = usageLimitStopWithdrawal(await ctx.journal.reads.usageLimitSweepCut())
