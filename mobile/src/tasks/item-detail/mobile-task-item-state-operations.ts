@@ -3,6 +3,7 @@ import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reade
 import {
   githubPullRequestChecksSchema,
   githubPullRequestFileContentsSchema,
+  githubPullRequestMergeSchema,
   hostedIssueCreatedSchema,
   linearIssueCreatedSchema,
   linearIssueUpdatedSchema,
@@ -171,7 +172,7 @@ export const githubPullRequestMerge = bindDeferredRpcOperation(
     method: 'github.mergePR',
     acceptance: 'require-result-or-throw-message',
     barrier: 'after-caller-barrier',
-    read: taskItemMutationReader
+    read: rpcResultVariant('github-pull-request-merge', githubPullRequestMergeSchema)
   })
 )
 

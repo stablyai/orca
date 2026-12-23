@@ -14,9 +14,9 @@ export function MacosTccPromptNoticeHost(): React.JSX.Element | null {
   useMacosTccPromptNotice()
   // Why: severed daemon attribution only showed in Settings (#13594); toast the remedy at launch/focus.
   useMacTccAttributionSeveredNotice()
-  const hasOpenFix = useMacFolderAccessFixStore((state) => state.openScope !== null)
-  // Why here: the folder-access toast raises this dialog, and both must outlive any one screen.
-  return hasOpenFix ? (
+  const hasOpenedFix = useMacFolderAccessFixStore((state) => state.hasOpenedFix)
+  // Load on first use and keep relay recovery mounted across focus-time verdicts.
+  return hasOpenedFix ? (
     <Suspense fallback={null}>
       <MacFolderAccessFixDialog />
     </Suspense>

@@ -2,6 +2,12 @@ import { createElement } from 'react'
 import { notifyManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
+import {
+  AGENT_LAUNCH_REPLAY_REQUIRED_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY
+} from '../../../../src/shared/agent-launch/contracts/agent-launch-runtime-capability'
+import { AGENT_SESSION_PHONE_AVAILABILITY_RUNTIME_CAPABILITY } from '../../../../src/shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import { PREFLIGHT_OTHER_RUNTIME_REFUSAL_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/protocol/preflight-runtime-capabilities'
 import {
   HOST_LIST_TARGET,
@@ -16,6 +22,7 @@ import {
 import { hostQueryOptions } from '../../query/host-query'
 import { FLOATING_WORKSPACE_WORKTREE_ID } from '../floating-workspace'
 import { useMobileAgentLaunchQueries } from './mobile-agent-launch-queries'
+import { useMobileNewTabChatAvailability } from './mobile-workspace-chat-availability-query'
 
 vi.mock('react-native', () => ({
   Platform: { OS: 'ios', select: (o: Record<string, unknown>) => o.ios },
@@ -107,3 +114,79 @@ it.each([
     })
   }
 )
+
+it('shares a single project read across Windows workspaces while gating each runtime separately', async () => {
+  const rpc = createFakeRpcClient({ getLastConnectedAt: () => 1_000 })
+  client = rpc
+  queryClient = new QueryClient()
+  const agents = new Map<string, string[] | undefined>()
+  function Probe({ id }: { id: string }) {
+    const path = `C:/${id}`
+    const worktreeId = `${id}::${path}`
+    const result = useMobileNewTabChatAvailability({
+      client: rpc,
+      connected: true,
+      open: true,
+      hostId: HOST_ID,
+      hostCapabilities: [
+        AGENT_LAUNCH_RUNTIME_CAPABILITY,
+        AGENT_LAUNCH_REPLAY_REQUIRED_RUNTIME_CAPABILITY,
+        AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY,
+        AGENT_SESSION_PHONE_AVAILABILITY_RUNTIME_CAPABILITY
+      ],
+      structuredHost: true,
+      allowChatOnly: true,
+      worktreeId,
+      target: { exec: 'local', worktree: worktreeId },
+      detectedReady: true,
+      detectionSettled: true,
+      detectedRepo: { id, path },
+      detectionError: false,
+      settingsData: {},
+      hasSettings: true,
+      onWakeRelayedHost: () => {}
+    })
+    agents.set(id, result.availableChatAgents)
+    return null
+  }
+  const cache = queryClient
+  act(() => {
+    mounted = create(
+      createElement(
+        QueryClientProvider,
+        { client: cache },
+        createElement(Probe, { id: 'native' }),
+        createElement(Probe, { id: 'linux' })
+      )
+    )
+  })
+  await act(async () => {
+    await flushQueries()
+    const reads = rpc.requests.filter((request) => request.method === 'project.list')
+    expect(reads.map((request) => request.args[1])).toEqual([{ deferInlineIcons: true }])
+    reads[0].resolve(
+      rpcSuccess('projects', {
+        projects: [
+          {
+            id: 'group',
+            sourceRepoIds: ['linux'],
+            localWindowsRuntimePreference: { kind: 'wsl', distro: 'Ubuntu' }
+          },
+          { id: 'linux' },
+          { id: 'native' }
+        ]
+      })
+    )
+    await flushQueries()
+  })
+  act(() => {
+    rpc.streams
+      .find((stream) => stream.method === 'agentSession.subscribeAvailability')
+      ?.emit({
+        type: 'availability',
+        agents: [{ agent: 'codex', state: 'available', chatProgram: 'available' }]
+      })
+  })
+  expect(agents.get('linux')).toBeUndefined()
+  expect(agents.get('native')).toEqual(['codex'])
+})
