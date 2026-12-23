@@ -1,4 +1,4 @@
-import { Menu } from 'electron'
+import { BaseWindow, Menu, webContents } from 'electron'
 import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
 import { translateMain } from '../i18n/main-i18n'
 import { labeledAppMenuRole } from './labeled-app-menu-role'
@@ -34,6 +34,21 @@ export type AppWindowMenuState = {
   readonly mainWindowFocused: boolean
   readonly onFocusMainWindow: () => void
   readonly secondaryWindows: readonly AppWindowMenuItemState[]
+}
+
+/** Hidden Cmd+W for native macOS panels such as About, which no renderer shortcut can reach. */
+function createNativePanelCloseItem(): Electron.MenuItemConstructorOptions {
+  return {
+    label: 'Close Panel',
+    visible: false,
+    accelerator: 'Command+W',
+    click: () => {
+      // Orca windows own Cmd+W through tab.close; detached DevTools appear only as focused webContents.
+      if (!BaseWindow.getFocusedWindow() && !webContents.getFocusedWebContents()) {
+        Menu.sendActionToFirstResponder('performClose:')
+      }
+    }
+  }
 }
 
 export function createAppWindowMenu(
@@ -95,7 +110,8 @@ export function createAppWindowMenu(
   if (isMac) {
     submenu.push(
       { type: 'separator' },
-      labeledAppMenuRole('front', 'menu.bringAllToFront', 'Bring All to Front')
+      labeledAppMenuRole('front', 'menu.bringAllToFront', 'Bring All to Front'),
+      createNativePanelCloseItem()
     )
   }
 
