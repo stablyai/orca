@@ -251,7 +251,7 @@
         "textSize": "テキストサイズ",
         "textSizeDescription": "メッセージ、アクティビティ、入力欄に適用します。チャット内で {{increase}} または {{decrease}} でも調整できます。",
         "codeTextSize": "コードのテキストサイズ",
-        "codeTextSizeDescription": "コードブロック、インラインコード、コマンド、ツールの出力。",
+        "codeTextSizeDescription": "コードブロック、コマンド、ツールの出力。",
         "lineHeight": "行の高さ",
         "lineHeightDescription": "メッセージの段落やリストの行間。",
         "lineHeightKeywordLineHeight": "行の高さ",
