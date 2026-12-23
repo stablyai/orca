@@ -45,6 +45,7 @@ import {
   useWorktreeCardRolledUpUnread,
   useWorktreeCardTitleStatus
 } from '../surface/worktree-card-title-status'
+import { WorktreeCardLineAgent } from '../surface/WorktreeCardLineAgent'
 import { WorktreeCardLineEnd, worktreeLineMark } from '../surface/WorktreeCardLineEnd'
 import { WorktreeCardTitleStatus } from '../surface/worktree-card-title-status-row'
 import { ReviewIcon } from '@/components/github/review-status-icon'
@@ -103,6 +104,11 @@ function CardTitle({
       }
     />
   )
+}
+
+function CardLineAgent({ card }: { card: Card }): React.JSX.Element | null {
+  const status = useWorktreeCardTitleStatus()
+  return status ? <WorktreeCardLineAgent card={card} status={status} /> : null
 }
 
 function CardLineEnd({ card }: { card: Card }): React.JSX.Element | null {
@@ -281,6 +287,7 @@ export const CARD_IDENTITY_PARTS = {
         )}
     </>
   )),
+  LineAgent: part([], (_props, _children, card) => <CardLineAgent card={card} />),
   TitleStatus: part([], (_props, _children, card) =>
     card.compactLine ? <CardLineEnd card={card} /> : <WorktreeCardTitleStatus />
   ),
