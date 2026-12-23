@@ -9,7 +9,9 @@ import { probeOpenCodeLaunchCapabilities } from '../opencode/model-launch/openco
 import { blockedWslDistroForPath, wslDistroForPath } from '../wsl/filesystem/wsl-unc-access-gate'
 
 /** OpenCode 2 also installs as plain `opencode`; undefined when `opencode2` exists or `opencode` is not 2.x. */
-async function installedOpenCode2Command(wslDistro: string | null): Promise<string | undefined> {
+export async function installedOpenCode2Command(
+  wslDistro: string | null
+): Promise<string | undefined> {
   const pluginApi = async (command: string) =>
     (
       await probeOpenCodeLaunchCapabilities({

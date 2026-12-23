@@ -15,7 +15,7 @@ import { launchAiVaultSessionAndReveal } from '@/lib/agent-session/resume/histor
 import { useAppStore } from '@/store/index'
 import {
   dropDeletedRemoteResumeCwd,
-  prepareAiVaultSessionForResumeCopy,
+  prepareAiVaultSessionForResume,
   prepareAiVaultSessionForTerminalResume
 } from '@/lib/agent-session/resume/history/ai-vault-session-resume-preparation'
 import { translate } from '@/i18n/i18n'
@@ -93,7 +93,7 @@ export function useAiVaultSessionLaunchActions({
       }
       let command: string
       try {
-        const preparedSession = await prepareAiVaultSessionForResumeCopy(session)
+        const preparedSession = await prepareAiVaultSessionForResume(session)
         command = buildResumeCommand(preparedSession, worktreeId)
       } catch (error) {
         notifyAiVaultSessionPreparationFailure(error, session.agent)
