@@ -162,7 +162,7 @@ export class MobileRelaySessionEstablisher {
       canResolve,
       redialUnchanged,
       resumeToken: credential.token,
-      hostOfflineStreak: this.hostOfflineStreak,
+      hostOfflineStreak: endsWithSession ? undefined : this.hostOfflineStreak,
       relay: () => this.relay,
       dial: () => this.establish(credential, shouldAbort, endsWithSession),
       resolveRelay: (input) => this.resolveRelay(input),

@@ -49,7 +49,7 @@ export function createSupervisorSessionEstablisher(args: {
     adoptBundle: args.adoptBundle,
     recordMigration: (fromLiveDirect) => {
       args.controller.failureCount.handoffs.noteConnected()
-      args.controller.failureCount.noteSession()
+      args.controller.failureCount.resetSpareFailures()
       args.clearRotationPending()
       args.hysteresis.recordRelayTakeover(args.dependencies.now(), fromLiveDirect)
       relayDiagnosticLog.logRelayConnected(args.logRelay)
@@ -151,7 +151,10 @@ export async function executeRelayRecoveryDial(args: {
     }
   }
   args.logical.setRecoveryPath('relay', args.relayReconnect.failureCount.current())
-  args.relayReconnect.failureCount.handoffs.beginDial()
+  // A network spare leaves the handoff to the real recovery, whose waits stay as they are without a spare.
+  if (!args.endsWithSession) {
+    args.relayReconnect.failureCount.handoffs.beginDial()
+  }
   const dialed = await args.sessionEstablisher.dialEligible(
     selection.credentials,
     args.extraAbort,

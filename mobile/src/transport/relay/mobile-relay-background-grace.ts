@@ -101,9 +101,6 @@ export class MobileRelayBackgroundGrace {
       // Do not tear down a retained Relay on return when OS suspension delayed the grace timer:
       // probe + foreground hedge verify a live socket without disconnecting or seamlessly replace a dead one.
       const graceExpired = this.timer.consumeExpired()
-      if (graceExpired) {
-        this.relayReconnect.failureCount.forgetSession()
-      }
       // Consume a genuine background return once even if route focus already flipped foregroundState.
       const isBackgroundReturn = fromBackground && (!wasForeground || !this.resumedFromBackground)
       if (isBackgroundReturn) {
@@ -221,7 +218,6 @@ export class MobileRelayBackgroundGrace {
     this.retainedRelaySuspended = true
     this.timer.clear()
     this.leaseRotation.clear()
-    this.relayReconnect.failureCount.forgetSession()
     this.relayReconnect.suspendActiveRelay(this.logical)
   }
 }

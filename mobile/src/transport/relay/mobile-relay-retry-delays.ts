@@ -1,7 +1,6 @@
 import { MOBILE_RELAY_CLOSE_CODE } from '../../../../src/shared/remote-runtime/relay/mobile-relay-close-codes'
 import { RelayOuterError } from '../../../../src/shared/remote-runtime/relay/client/relay-e2ee-link'
 import { isRelayHostOffline } from './relay-credential-eligibility'
-import type { RelayRedial } from './relay-recovery-failure-count'
 
 // Back off resume closes and silent NAT rebinds to avoid connected/disconnected churn.
 const RELAY_BACKOFF_MIN_MS = 250
@@ -16,8 +15,6 @@ export const RELAY_HOST_OFFLINE_RETRY_CEILING_MS = 60_000
 // relay restart, spread so phones do not arrive together after a cell-wide event.
 const RELAY_QUICK_REDIAL_MIN_MS = 1_000
 const RELAY_QUICK_REDIAL_MAX_MS = 2_000
-// A desktop whose network was gone for 2 s misses its own first redial too and is back after 6-7 s.
-const RELAY_HOST_RETURNING_MIN_MS = 7_000
 // Spare dials (foreground hedge, lease rotation) back off on their own streak, apart from the live
 // session's: each wait lands in [ceiling/2, ceiling] as the ceiling doubles from 5 s (15 s when the
 // host is offline or the cell is draining) to 60 s.
@@ -38,22 +35,19 @@ export class RelayRetryDelays {
     return Math.max(RELAY_BACKOFF_MIN_MS, floorMs, Math.floor(cap * this.jitterFraction()))
   }
 
-  failureDelayMs(
-    hostOffline: boolean,
-    failures: number,
-    redial: RelayRedial | null,
-    floorMs: number
-  ): number {
-    if (redial) {
-      const minMs = redial === 'quick' ? RELAY_QUICK_REDIAL_MIN_MS : RELAY_HOST_RETURNING_MIN_MS
-      return Math.max(floorMs, this.quickRedialMs(minMs))
+  failureDelayMs(hostOffline: boolean, failures: number, redial: boolean, floorMs: number): number {
+    if (hostOffline) {
+      return this.hostOfflineDelayMs(failures, redial)
     }
-    return hostOffline
-      ? this.hostOfflineDelayMs(failures)
+    return redial
+      ? Math.max(floorMs, this.quickRedialMs())
       : this.transportDelayMs(failures, floorMs)
   }
 
-  private hostOfflineDelayMs(consecutiveFailures: number): number {
+  hostOfflineDelayMs(consecutiveFailures: number, attachTimeoutRedial = false): number {
+    if (attachTimeoutRedial) {
+      return this.quickRedialMs()
+    }
     const ceiling = Math.min(
       RELAY_HOST_OFFLINE_RETRY_CEILING_MS,
       RELAY_HOST_OFFLINE_RETRY_BASE_MS * 2 ** Math.min(Math.max(0, consecutiveFailures - 1), 8)
@@ -70,9 +64,9 @@ export class RelayRetryDelays {
     return Math.floor((ceiling / 2) * (1 + this.jitterFraction()))
   }
 
-  private quickRedialMs(minMs: number): number {
+  private quickRedialMs(): number {
     const span = RELAY_QUICK_REDIAL_MAX_MS - RELAY_QUICK_REDIAL_MIN_MS
-    return minMs + Math.floor(span * this.jitterFraction())
+    return RELAY_QUICK_REDIAL_MIN_MS + Math.floor(span * this.jitterFraction())
   }
 
   gateReprobeDelayMs(streak: number): number {

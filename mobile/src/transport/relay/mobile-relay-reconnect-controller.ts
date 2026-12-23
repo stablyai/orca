@@ -270,10 +270,9 @@ export class RelayReconnectController {
     const redial = this.failureCount.noteFailure(hostOffline, error, scheduleRetry)
     // A dial from before a connectivity handoff failed on the old network: the new one gets its
     // single immediate dial (never ahead of Retry-After) instead of this failure's backoff.
-    const floorMs = this.retryAfterUntil - now
-    const delay = this.failureCount.nextDelayMs(now, floorMs, redial, (kind) =>
-      this.evidence.failureDelayMs(hostOffline, failureCount, kind, floorMs)
-    )
+    const delay = this.failureCount.staleDial
+      ? Math.max(0, this.retryAfterUntil - now)
+      : this.evidence.failureDelayMs(hostOffline, failureCount, redial, this.retryAfterUntil - now)
     this.nextAttemptAt = now + delay
     if (nextGate) {
       this.holdGate(scheduleRetry, nextGate)

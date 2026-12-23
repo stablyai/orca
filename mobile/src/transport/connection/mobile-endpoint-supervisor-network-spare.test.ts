@@ -84,39 +84,42 @@ it('uses a spare that is already signed in when the old session ends', async () 
   }
 })
 
-it.each([
-  ['the app kept running', () => vi.advanceTimersByTimeAsync(8 * 3_600_000)],
-  ['the system froze the app', async () => vi.setSystemTime(Date.now() + 8 * 3_600_000)]
-])('does not redial early for a computer last seen hours ago (%s)', async (_name, passHours) => {
+it('leaves the recovery after "computer not connected" as it is without a spare', async () => {
   const dialedAt: number[] = []
   const openRelay = vi.fn(() => {
     dialedAt.push(Date.now())
     return dialedAt.length === 1
-      ? new FakeRelaySession('connected')
+      ? new FakeRelaySession('connected', new RelayOuterError(1006))
       : new FakeRelaySession('disconnected', new RelayOuterError(4404))
   })
-  const logical = new FakeLogicalClient('disconnected', 'relay')
+  const resolveRelay = vi.fn(async () => relay)
+  const logical = new SilentRelayClient('disconnected', 'relay')
   const supervisor = new MobileEndpointSupervisor(
     logical,
     host.id,
     relay,
     dependencies({
       openRelay,
+      resolveRelay,
       directUnavailable: true,
       randomBytes: (length) => new Uint8Array(length).fill(0xff)
     })
   )
+  networkIs('WIFI')
   await supervisor.start()
   try {
-    await vi.advanceTimersByTimeAsync(0)
-    expect(logical.getState()).toBe('connected')
-    supervisor.setForeground(false)
-    await passHours()
-    supervisor.setForeground(true)
+    await vi.advanceTimersByTimeAsync(11_000)
+    networkIs('CELLULAR')
+    supervisor.nudge('network-change')
+    await vi.advanceTimersByTimeAsync(8_000)
+    const endedAt = Date.now()
     logical.publishState('disconnected')
-    await vi.advanceTimersByTimeAsync(20_000)
-    // At full jitter the ordinary wait after "computer offline" is 10 s; the early one is 8 s.
-    expect(dialedAt[2]! - dialedAt[1]!).toBeGreaterThanOrEqual(9_000)
+    await vi.advanceTimersByTimeAsync(9_000)
+    expect(resolveRelay).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(22_000)
+    // At full jitter: one dial at once, then after 10 s and 20 s more.
+    const recovery = dialedAt.filter((at) => at >= endedAt)
+    expect(recovery.map((at) => Math.round((at - endedAt) / 1_000))).toEqual([0, 10, 30])
   } finally {
     supervisor.stop()
   }
