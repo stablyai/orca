@@ -7,7 +7,7 @@ import { authenticate, invite, redeem, revoke, revokeInvite } from '../src/enrol
 import { send } from '../src/mailbox.js'
 import { envelope } from '../src/protocol.js'
 import { config } from '../src/server.js'
-import { dataFile, day, Store } from '../src/store.js'
+import { dataFile, day, pruneDeliveriesSql, prunePublicationsSql, Store } from '../src/store.js'
 import type { Envelope, Message, Receipt } from '../src/types.js'
 
 let now = 1800000000000
@@ -370,4 +370,113 @@ test('long polls release disconnected clients and reauthenticate after local rev
   }
   expect((await next).status).toBe(401)
   expect(app.pending()).toBe(0)
+})
+
+test('retention deletes only fully expired chains using the chain-expiry index without quadratic scans', async () => {
+  await setup()
+  const cutoff = now - 7 * day
+  const expiredAt = cutoff + day - 1000
+  const retainedAt = cutoff + day + 1000
+  const count = 4000
+  const insertChain = store.db.prepare(
+    'INSERT INTO chains(spaceId,rootChainId,maxHops,createdAt) VALUES (?,?,4,?)'
+  )
+  const insertDelivery = store.db.prepare(
+    `INSERT INTO deliveries(spaceId,sourceDeviceId,messageId,targetDeviceId,rootChainId,
+    parentMessageId,conversationId,replyTo,kind,sourcePublicationId,targetPublicationId,
+    subject,body,bytes,fingerprint,serverSeq,hop,expiresAt,status)
+    VALUES (?,?,?,?,?,NULL,'c',NULL,'question','p1','p2',NULL,NULL,0,'f',?,0,?,'acked')`
+  )
+  store.transaction(() => {
+    for (let i = 0; i < count; i++) {
+      insertChain.run(store.spaceId, 'old-' + i, cutoff - 1000)
+      insertDelivery.run(store.spaceId, 'd1', 'old-' + i, 'd2', 'old-' + i, i + 1, expiredAt)
+      insertChain.run(store.spaceId, 'new-' + i, cutoff + 1000)
+      insertDelivery.run(
+        store.spaceId,
+        'd1',
+        'new-' + i,
+        'd2',
+        'new-' + i,
+        count + i + 1,
+        retainedAt
+      )
+    }
+    insertChain.run(store.spaceId, 'mixed', cutoff - 1000)
+    insertDelivery.run(store.spaceId, 'd1', 'mixed-old', 'd2', 'mixed', count * 2 + 1, expiredAt)
+    insertDelivery.run(store.spaceId, 'd1', 'mixed-new', 'd2', 'mixed', count * 2 + 2, retainedAt)
+  })
+  const plan = store.all<{ detail: string }>(
+    'EXPLAIN QUERY PLAN ' + pruneDeliveriesSql,
+    cutoff + day,
+    cutoff + day
+  )
+  expect(
+    plan.some((row) =>
+      row.detail.includes(
+        'COVERING INDEX deliveries_chain_expiry (spaceId=? AND rootChainId=? AND expiresAt>?)'
+      )
+    )
+  ).toBe(true)
+  const start = performance.now()
+  store.maintain()
+  const elapsedMs = performance.now() - start
+  expect(elapsedMs).toBeLessThan(500)
+  expect(
+    store.get<{ n: number }>('SELECT count(*) AS n FROM deliveries WHERE spaceId=:space')!.n
+  ).toBe(count + 2)
+  expect(
+    store
+      .all<{ messageId: string }>(
+        `SELECT messageId FROM deliveries WHERE spaceId=:space AND rootChainId='mixed' ORDER BY messageId`
+      )
+      .map((row) => row.messageId)
+  ).toEqual(['mixed-new', 'mixed-old'])
+  expect(
+    store.get<{ n: number }>(
+      `SELECT count(*) AS n FROM chains WHERE spaceId=:space AND rootChainId='mixed'`
+    )!.n
+  ).toBe(1)
+  expect(
+    store.get<{ n: number }>(
+      `SELECT count(*) AS n FROM chains WHERE spaceId=:space AND rootChainId LIKE 'old-%'`
+    )!.n
+  ).toBe(0)
+})
+
+test('maintenance prunes unreferenced inactive publications while preserving active and delivery-referenced rows', async () => {
+  await setup()
+  const a = await app.join('A')
+  const b = await app.join('B', ['device:' + a.deviceId])
+  const rotate = async (peer: Peer, generation: number, allowFrom: string[] | 'space' = 'space') =>
+    (
+      await app.call<{ publications: { publicationId: string }[] }>('publications', peer.token, {
+        generation,
+        publications: [{ localBotKey: 'bot', displayName: 'Bot', allowFrom }]
+      })
+    ).publications[0]!.publicationId
+  await post(a, question(a, b, 'keep-ref'))
+  const a2 = await rotate(a, 2)
+  const a3 = await rotate(a, 3)
+  const a4 = await rotate(a, 4)
+  const b2 = await rotate(b, 2)
+  const b3 = await rotate(b, 3)
+  const plan = store.all<{ detail: string }>('EXPLAIN QUERY PLAN ' + prunePublicationsSql)
+  expect(plan.some((row) => row.detail.includes('inactive_pubs'))).toBe(true)
+  expect(plan.some((row) => row.detail.includes('delivery_source_pub'))).toBe(true)
+  expect(plan.some((row) => row.detail.includes('delivery_target_pub'))).toBe(true)
+  store.maintain()
+  const ids = () =>
+    store
+      .all<{ publicationId: string }>(
+        'SELECT publicationId FROM publications WHERE spaceId=:space ORDER BY publicationId'
+      )
+      .map((row) => row.publicationId)
+  expect(ids()).toEqual([a.pub, a4, b.pub, b3].sort())
+  expect(ids()).not.toContain(a2)
+  expect(ids()).not.toContain(a3)
+  expect(ids()).not.toContain(b2)
+  now += 8 * day
+  store.maintain()
+  expect(ids()).toEqual([a4, b3].sort())
 })

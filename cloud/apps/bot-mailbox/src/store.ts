@@ -46,6 +46,7 @@ CREATE TABLE IF NOT EXISTS publications (
   PRIMARY KEY(spaceId,publicationId), UNIQUE(spaceId,deviceId,generation,localBotKey)
 ) STRICT;
 CREATE INDEX IF NOT EXISTS active_pubs ON publications(spaceId,deviceId) WHERE active=1;
+CREATE INDEX IF NOT EXISTS inactive_pubs ON publications(spaceId) WHERE active=0;
 CREATE TABLE IF NOT EXISTS chains (
   spaceId TEXT, rootChainId TEXT, maxHops INTEGER NOT NULL, createdAt INTEGER NOT NULL,
   stoppedAt INTEGER, stoppedByDeviceId TEXT, stopSeq INTEGER,
@@ -67,7 +68,20 @@ CREATE INDEX IF NOT EXISTS inbox ON deliveries(spaceId,targetDeviceId,status,ser
 CREATE INDEX IF NOT EXISTS status_lookup ON deliveries(spaceId,messageId);
 CREATE INDEX IF NOT EXISTS expiry ON deliveries(spaceId,expiresAt);
 CREATE INDEX IF NOT EXISTS queued_expiry ON deliveries(spaceId,expiresAt) WHERE status='queued';
+CREATE INDEX IF NOT EXISTS deliveries_chain_expiry ON deliveries(spaceId,rootChainId,expiresAt);
+CREATE INDEX IF NOT EXISTS delivery_source_pub ON deliveries(spaceId,sourcePublicationId);
+CREATE INDEX IF NOT EXISTS delivery_target_pub ON deliveries(spaceId,targetPublicationId);
 `
+
+export const pruneDeliveriesSql = `DELETE FROM deliveries WHERE spaceId=:space AND expiresAt<=?
+  AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.spaceId=:space
+    AND d.rootChainId=deliveries.rootChainId AND d.expiresAt>?)`
+
+export const prunePublicationsSql = `DELETE FROM publications WHERE spaceId=:space AND active=0
+  AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.spaceId=:space
+    AND d.sourcePublicationId=publications.publicationId)
+  AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.spaceId=:space
+    AND d.targetPublicationId=publications.publicationId)`
 
 export class Store {
   readonly db: DatabaseSync
@@ -156,18 +170,13 @@ export class Store {
       this.expire()
       const cutoff = this.now() - 7 * day
       this.run('DELETE FROM invites WHERE spaceId=:space AND expiresAt<=?', cutoff)
-      this.run(
-        `DELETE FROM deliveries WHERE spaceId=:space AND expiresAt<=?
-        AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.spaceId=:space
-          AND d.rootChainId=deliveries.rootChainId AND d.expiresAt>?)`,
-        cutoff + day,
-        cutoff + day
-      )
+      this.run(pruneDeliveriesSql, cutoff + day, cutoff + day)
       this.run(
         `DELETE FROM chains WHERE spaceId=:space AND createdAt<=? AND NOT EXISTS
         (SELECT 1 FROM deliveries d WHERE d.spaceId=:space AND d.rootChainId=chains.rootChainId)`,
         cutoff
       )
+      this.run(prunePublicationsSql)
     })
   }
 }

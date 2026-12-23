@@ -1,14 +1,15 @@
 # Self-hosted Orca bot mailbox
 
 Two devices can publish bots under the same display name, queue plain text for one
-another while offline, and explicitly continue or stop a conversation. **支持受控连续 `@` 接龙**。
+another while offline, and explicitly continue or stop a conversation. **Controlled,
+explicit chained `@` mentions are supported.**
 Each hop requires a new structured request. The service never follows links, interprets
 mentions, runs commands, or chooses automatic replies. Clients should present incoming
 questions for human review by default. Execution and reply policy belong to the client.
 
 ## Trust boundary
 
-**首版信任自建运维，非端到端加密**。The operator controls the TLS reverse proxy and
+**v1 trusts the self-hosted operator and is not end-to-end encrypted.** The operator controls the TLS reverse proxy and
 the private SQLite volume and can read queued text. Use a dedicated service account
 and encrypted local storage. Protect snapshots, backups and WAL files like the database.
 Disable request/response tracing, access logs and error capture containing URLs, bodies,
@@ -68,6 +69,22 @@ server {
 SIGINT and SIGTERM release outstanding polls and close SQLite. Stop the service before
 taking a filesystem backup or use a consistent SQLite backup. Restore the entire
 volume together. A fresh volume requires re-enrollment.
+
+### Backup and snapshot recovery
+
+- Regular process restarts on the same persistent volume do not affect revocations,
+  chain stops, or acknowledgment sequence numbers.
+- If you restore from an earlier SQLite snapshot, **keep the TLS reverse proxy offline
+  until recovery is complete**: replay every `revoke`, `revoke-invite`, and `stop-chain`
+  recorded outside the volume since the snapshot, and instruct clients not to replay
+  pre-restore ACKs or trust pre-restore `afterStopSeq` cursors. Because `serverSeq` and
+  `stopSeq` rewind to the snapshot point, old ACKs can match new deliveries and old
+  cursors can skip new chain stops. If post-snapshot state changes cannot be verified,
+  initialize a fresh volume and re-enroll devices instead (queued mail is not preserved).
+- Logical clearing of message subjects and bodies does not erase historical backups or
+  old WAL pages.
+- v1 intentionally keeps the `POST /v1/ack { serverSeq }` contract unchanged here;
+  snapshot-rollback epoch protection is deferred to a future protocol revision.
 
 ## Local administration
 
@@ -163,8 +180,9 @@ Queued content is cleared on ACK, resolution, stop, withdrawal or expiry. Status
 from `queued` to `acked`, `expired` or `chain_stopped`. Open queued or acknowledged
 questions can become `answered` or `declined`. Logical clearing does not erase backups
 or historical WAL pages. Retain metadata and deduplication digests for seven days from
-the last message of a chain. Startup and minute maintenance prune old chains and
-remove invitations seven days after expiry. Device and publication identities persist.
+the last message of a chain. Startup and minute maintenance prune old chains, drop unreferenced inactive
+publications, and remove invitations seven days after expiry. Device identities and
+referenced or active publications persist.
 
 ## Local verification
 
