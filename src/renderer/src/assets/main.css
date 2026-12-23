@@ -2131,7 +2131,7 @@ body[data-modal-overlay-open]
 }
 
 [data-shell-card] .settings-view-shell:has(> [data-settings-sidebar]) {
-  background-color: var(--worktree-sidebar);
+  background-color: var(--shell-frame);
 }
 
 [data-shell-card] [data-settings-sidebar] {
@@ -2143,6 +2143,21 @@ body[data-modal-overlay-open]
   border: 1px solid var(--sidebar-border);
   border-radius: var(--shell-card-radius);
   background-color: var(--background);
+}
+
+/* The left sidebar's tint also colors the frame, except the right sidebar's header and icon strip, which keep the
+   theme's frame color over the app background. Window material and theme backgrounds keep a see-through frame. */
+:root:not([data-window-material], [data-theme-background]) .app-layout[data-frame-tinted] {
+  --shell-frame: var(--shell-frame-tint);
+  --shell-frame-foreground: var(--foreground);
+
+  [data-right-sidebar-open] {
+    background-color: var(--background);
+  }
+
+  :is([data-right-sidebar-panel-column], .side-activity-bar-windows-inset) {
+    background-color: var(--worktree-sidebar);
+  }
 }
 
 /* A tinted left sidebar differs from --shell-frame; fill behind the card's rounded left corners (both the

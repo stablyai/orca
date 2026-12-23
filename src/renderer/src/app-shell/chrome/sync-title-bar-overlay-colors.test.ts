@@ -45,7 +45,7 @@ describe('parseCssColorToRgba', () => {
 
 describe('resolveTitleBarOverlaySurface', () => {
   it('maps layout states to the painted surface behind the native controls', () => {
-    expect(resolveTitleBarOverlaySurface(BASE_LAYOUT)).toBe('frame')
+    expect(resolveTitleBarOverlaySurface(BASE_LAYOUT)).toBe('right-sidebar')
     expect(resolveTitleBarOverlaySurface({ ...BASE_LAYOUT, rightSidebarOpen: false })).toBe(
       'tab-strip'
     )
