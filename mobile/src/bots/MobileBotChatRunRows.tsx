@@ -10,6 +10,7 @@ import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import {
   botChatOlderRunsLabel,
+  botChatRunKeys,
   botChatRunsOpen,
   withBotChatRunsToggled,
   type BotChatSearchHit
@@ -26,6 +27,8 @@ export function MobileBotChatRunRows({
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const [openRuns, setOpenRuns] = useState<ReadonlySet<string>>(() => new Set())
+  const [keysOf] = useState(botChatRunKeys)
+  const keys = keysOf(hits)
   const rows = hits.map((hit) => {
     const { chat, olderRuns } = hit
     if (!olderRuns) {
@@ -35,7 +38,7 @@ export function MobileBotChatRunRows({
     const label = botChatOlderRunsLabel(t, olderRuns.chats.length)
     const unread = !open && olderRuns.unread
     return (
-      <Fragment key={olderRuns.key}>
+      <Fragment key={keys.get(chat.chatId)}>
         {renderHit(hit, false)}
         <Pressable
           style={({ pressed }) => [styles.line, pressed && pressedStyle]}

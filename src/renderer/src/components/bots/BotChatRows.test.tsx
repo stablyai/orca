@@ -6,11 +6,12 @@ import type { BotChatTreeChat } from '../../../../shared/bots/bot-chat-tree'
 import { botChatListView } from '../../../../shared/bots/bot-chat-tree-view'
 import { BotChatRows } from './BotChatRows'
 
+// "x" is any other chat between the runs.
 const run = (chatId: string): BotChatTreeChat => ({
   chatId,
   title: chatId,
   origin: 'automation',
-  foldableRunOf: 'a',
+  foldableRunOf: chatId === 'x' ? undefined : 'a',
   live: 'idle',
   lastActiveAt: 1,
   unread: false,
@@ -59,6 +60,24 @@ it('moves the focus to the line when the focused row folds away', () => {
   screen.getByText('a3').focus()
   show(['a4', 'a3', 'a2', 'a1'])
   expect(document.activeElement).toBe(line())
+})
+
+it('never takes the focus back once it has left the line', () => {
+  const { show } = list(['a3', 'a2', 'a1'])
+  screen.getByText('a3').focus()
+  show(['a4', 'a3', 'a2', 'a1'])
+  line().blur()
+  show(['a4', 'a3', 'a2', 'a1'])
+  expect(document.activeElement).toBe(document.body)
+})
+
+it('keeps the focus on its own line when a run of either group is deleted', () => {
+  const { show } = list(['6', '5', '4', 'x', '3', '2', '1', '0'])
+  const [upper, lower] = screen.getAllByRole('button', { name: /more runs/ })
+  lower!.focus()
+  show(['6', '5', 'x', '3', '2', '1'])
+  expect(document.activeElement).toBe(lower)
+  expect(upper!.isConnected).toBe(false)
 })
 
 it('builds no rows for a closed group', () => {

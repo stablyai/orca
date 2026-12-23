@@ -2,7 +2,12 @@
 import { describe, expect, it } from 'vitest'
 import type { BotChatTreeChat } from './bot-chat-tree'
 import { BotChatTreeReadSchema } from './bot-chat-tree-schema'
-import { botChatListView, botChatRunsOpen, withBotChatRunsToggled } from './bot-chat-tree-view'
+import {
+  botChatListView,
+  botChatRunKeys,
+  botChatRunsOpen,
+  withBotChatRunsToggled
+} from './bot-chat-tree-view'
 
 const chat = (chatId: string, extra: Partial<BotChatTreeChat> = {}): BotChatTreeChat => ({
   chatId,
@@ -69,7 +74,7 @@ describe('folded automation runs', () => {
     ).toEqual([['o3', 'o2', 'o1'], ['c2'], ['c1']])
   })
 
-  it('keeps a group open, under one key, as its newest joins and its oldest leaves', () => {
+  it('keeps a group open as its newest joins and its oldest leaves', () => {
     const group = (chats: BotChatTreeChat[]) => {
       const { chat: newest, olderRuns } = list(chats).found[0]!
       return { newest, runs: olderRuns! }
@@ -79,10 +84,29 @@ describe('folded automation runs', () => {
     const open = withBotChatRunsToggled(new Set(), first.newest, first.runs)
     const later = group([run('a4'), run('a3', 'a', { unread: true }), run('a2')])
     expect(later.runs.unread).toBe(true)
-    expect(later.runs.key).toBe(first.runs.key)
     expect(botChatRunsOpen(open, later.runs)).toBe(true)
     const shut = withBotChatRunsToggled(open, later.newest, later.runs)
     expect(botChatRunsOpen(shut, later.runs)).toBe(false)
+  })
+
+  it('keys a group the same while any of its runs is left, and never two groups alike', () => {
+    const keysOf = botChatRunKeys()
+    const keys = (...ids: string[]) => {
+      const hits = list(ids.map((id) => (id === 'x' ? chat(id) : run(id)))).found
+      const named = keysOf(hits)
+      return hits.flatMap((hit) => (hit.olderRuns ? [named.get(hit.chat.chatId)] : []))
+    }
+    const [upper, lower] = keys('6', '5', '4', 'x', '3', '2', '1')
+    expect(upper).not.toBe(lower)
+    // A run joins or leaves at either end, or from the middle.
+    expect(keys('7', '6', '5', '4', 'x', '3', '2', '1')).toEqual([upper, lower])
+    expect(keys('7', '6', '4', 'x', '3', '2', '1')).toEqual([upper, lower])
+    expect(keys('9', '7', '6', 'x', '8', '3', '2')).toEqual([upper, lower])
+    // The upper group is too small now; the lower one stays itself.
+    expect(keys('9', '7', 'x', '8', '3', '2')).toEqual([lower])
+    const split = keys('8', '3', '2', 'x', '0', '00', '000')
+    expect(split[0]).toBe(lower)
+    expect(new Set([upper, ...split]).size).toBe(3)
   })
 
   it('counts a group as one row of a page, and every chat past the page as older', () => {

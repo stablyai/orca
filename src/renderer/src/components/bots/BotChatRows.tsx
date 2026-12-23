@@ -5,6 +5,7 @@ import { cn } from '@/lib/class-names'
 import type { BotChatTreeChat } from '../../../../shared/bots/bot-chat-tree'
 import {
   botChatOlderRunsLabel,
+  botChatRunKeys,
   botChatRunsOpen,
   withBotChatRunsToggled,
   type BotChatSearchHit
@@ -20,6 +21,8 @@ export function BotChatRows({
 }): React.JSX.Element {
   const t = useTranslate()
   const [openRuns, setOpenRuns] = useState<ReadonlySet<string>>(() => new Set())
+  const [keysOf] = useState(botChatRunKeys)
+  const keys = keysOf(hits)
   const focusedChat = useRef<string | null>(null)
   const lines = useRef(new Map<string, HTMLButtonElement | null>())
   // A focused row that just folded away leaves the focus to the line that stands for it.
@@ -28,7 +31,8 @@ export function BotChatRows({
       olderRuns?.chats.some((chat) => chat.chatId === focusedChat.current)
     )
     if (behind?.olderRuns && document.activeElement === document.body) {
-      lines.current.get(behind.olderRuns.key)?.focus({ preventScroll: true })
+      lines.current.get(behind.chat.chatId)?.focus({ preventScroll: true })
+      focusedChat.current = null
     }
   }, [hits])
   // Every row is a sibling under its chat's key, so a run moving behind a newer one keeps its element.
@@ -55,8 +59,8 @@ export function BotChatRows({
         return [
           row(chat, false),
           <button
-            key={olderRuns.key}
-            ref={(button) => void lines.current.set(olderRuns.key, button)}
+            key={keys.get(chat.chatId)}
+            ref={(button) => void lines.current.set(chat.chatId, button)}
             type="button"
             aria-expanded={open}
             aria-label={unread ? `${label} · ${t('bots.chats.unread', 'Unread')}` : undefined}

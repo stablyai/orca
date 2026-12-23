@@ -3,6 +3,7 @@ import { expect, it } from 'vitest'
 import type { AgentSessionLastTurn } from '../../shared/agent-session/lifecycle/records/agent-session-last-turn'
 import type { BotChatTreeChat } from '../../shared/bots/bot-chat-tree'
 import { messageFixture } from '../native-chat/agent-session-journal/journal-sql-message.test-fixture'
+import { JOURNAL_ASYNC_QUESTION_INDEXES } from '../native-chat/agent-session-journal/database/journal-async-question-index'
 import { readJournalSqlRunOnlyChats } from '../native-chat/agent-session-journal/journal-sql-run-only-chats'
 import { withFoldableRuns } from './bot-chat-foldable-runs'
 
@@ -112,4 +113,29 @@ it('reads who wrote in a chat from its messages: any person counts, another agen
     ['alone', 'r1'],
     ['worker-reported', 'r1']
   ])
+})
+
+it('never folds a run that asked something, whose question outlives a restart', () => {
+  const { db, seedItem } = messageFixture()
+  db.exec(JOURNAL_ASYNC_QUESTION_INDEXES)
+  db.prepare(`INSERT INTO journal_queue_cards
+    (session_id,epoch,message_id,revision,state,position,payload_json)
+    VALUES('chat','epoch','m',0,'dispatched',0,?)`).run(
+    JSON.stringify({ body: { automationRun: { runId: 'r1' } } })
+  )
+  expect(readJournalSqlRunOnlyChats(db, ['chat'])).toEqual([['chat', 'r1']])
+  const input = { questions: [{ id: 'q', header: 'Deploy', question: 'Deploy now?' }] }
+  seedItem({
+    itemId: 'codex:ask-1',
+    revision: 0,
+    sequence: 8,
+    observedAt: 80,
+    turnScope: { kind: 'thread' },
+    body: {
+      kind: 'message',
+      role: 'assistant',
+      blocks: [{ type: 'tool-call', name: 'request_user_input_async', input }]
+    }
+  })
+  expect(readJournalSqlRunOnlyChats(db, ['chat'])).toEqual([])
 })

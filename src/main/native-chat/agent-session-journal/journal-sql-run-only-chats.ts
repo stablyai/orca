@@ -1,4 +1,5 @@
 import type Database from '../../sqlite/sync-database'
+import { JOURNAL_ASYNC_QUESTION_ROWS } from './database/journal-async-question-index'
 
 const senderOf = (json: string, body: string): string =>
   ['automationRun.runId', 'from.kind']
@@ -7,8 +8,8 @@ const senderOf = (json: string, body: string): string =>
     )
     .join(',')
 
-/** The chats nobody but one automation run wrote in, each with that run. Counts every message sent,
- *  waiting or shown as the user's, except other agents'; one that doesn't say whose it is is a person's. */
+/** The chats only one automation run wrote in and whose agent asked nothing, each with that run.
+ *  Other agents' messages don't count; one that doesn't say whose it is is a person's. */
 export function readJournalSqlRunOnlyChats(
   db: Database.Database,
   sessionIds: readonly string[]
@@ -23,7 +24,8 @@ export function readJournalSqlRunOnlyChats(
         WHERE session_id=?1 AND epoch=(SELECT epoch FROM journal_chat_state WHERE session_id=?1)
           AND hidden=0 AND kind='message' AND message_role='user' AND root=1
     )
-    SELECT MIN(run) AS run FROM sent WHERE sender IS NOT 'agent'
+    SELECT MIN(run) AS run FROM sent WHERE sender IS NOT 'agent' AND NOT EXISTS (
+      SELECT 1 FROM journal_items WHERE session_id=?1 AND hidden=0 AND ${JOURNAL_ASYNC_QUESTION_ROWS})
     HAVING COUNT(*)=COUNT(run) AND COUNT(DISTINCT run)=1`)
   return sessionIds.flatMap((id): [string, string][] => {
     const row = read.get(id)

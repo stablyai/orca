@@ -20,8 +20,6 @@ export type BotChatSearchHit = {
 }
 
 export type BotChatOlderRuns = {
-  /** The same while runs join or leave: the automation and which of its groups this is. */
-  key: string
   chats: BotChatTreeChat[]
   unread: boolean
 }
@@ -43,6 +41,23 @@ export function withBotChatRunsToggled(
     : new Set([...open, ...ids])
 }
 
+/** Keys each list's groups, by their chats: a group keeps its key while any of its runs is left. */
+export function botChatRunKeys(): (hits: readonly BotChatSearchHit[]) => Map<string, string> {
+  let keys = new Map<string, string>()
+  let made = 0
+  return (hits) => {
+    const next = new Map<string, string>()
+    for (const { chat, olderRuns } of hits) {
+      const ids = olderRuns ? [chat, ...olderRuns.chats].map(({ chatId }) => chatId) : []
+      const taken = new Set(next.values())
+      const kept = ids.map((id) => keys.get(id)).find((key) => key && !taken.has(key))
+      const key = kept ?? `runs:${(made += 1)}`
+      ids.forEach((id) => next.set(id, key))
+    }
+    return (keys = next)
+  }
+}
+
 /** Chats in their order, with finished runs of one automation that follow each other as one entry;
  *  never to hide a single run, nor across open and closed, where the time order starts over. */
 function foldBotChatRuns(
@@ -59,19 +74,12 @@ function foldBotChatRuns(
       groups.push({ of, chats: [chat] })
     }
   }
-  const folded = new Map<string | undefined, number>()
-  return groups.flatMap(({ of, chats: [newest, ...older] }): BotChatSearchHit[] => {
+  return groups.flatMap(({ chats: [newest, ...older] }): BotChatSearchHit[] => {
     if (older.length < 2) {
       return [newest!, ...older].map((chat) => ({ chat, matches: null }))
     }
-    const nth = folded.get(of) ?? 0
-    folded.set(of, nth + 1)
-    const olderRuns = {
-      key: `${of}:${nth}`,
-      chats: older,
-      unread: older.some((chat) => chat.unread)
-    }
-    return [{ chat: newest!, matches: null, olderRuns }]
+    const unread = older.some((chat) => chat.unread)
+    return [{ chat: newest!, matches: null, olderRuns: { chats: older, unread } }]
   })
 }
 

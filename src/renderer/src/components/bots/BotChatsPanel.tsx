@@ -11,6 +11,7 @@ import { useMeasuredWidth } from '@/components/right-sidebar/layout/right-sideba
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostDown, useBotHostOffline } from '@/lib/bot-host-views'
 import { botRefKey, callBotRpc } from '@/lib/bot-hosts'
+import { useSharedBotHosts } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../shared/bot-types'
 import { botChatListView, botChatMoreMatchesNote } from '../../../../shared/bots/bot-chat-tree-view'
@@ -173,8 +174,11 @@ export function BotChatsTab({
     [hostId, botId, person]
   )
   const search = useBotChatSearch(ask, chats, query)
+  const heldSends = useSharedBotHosts().flatMap((host) => host.held)
+  const held = ({ chatId }: { chatId: string }): boolean =>
+    heldSends.some((send) => send.sessionId === chatId && send.state !== 'delivered')
   const { found, older, lastStep, onlyHome, noMatch, searchFailed, moreMatches, noneFromPick } =
-    botChatListView(chats, { steps, query, search, pick })
+    botChatListView(chats, { steps, query, search, pick, held })
   const searchLabel = own
     ? t('bots.chats.searchOwn', 'Search your chats')
     : pickName
