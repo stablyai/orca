@@ -1,14 +1,6 @@
 import React from 'react'
-import {
-  Bot as BotIcon,
-  Download,
-  FolderPlus,
-  History,
-  LayoutTemplate,
-  Link2,
-  Plus,
-  Users
-} from 'lucide-react'
+import { Download, FolderPlus, History, LayoutTemplate, Link2, Plus, Users } from 'lucide-react'
+import { BotFaceIcon } from '@/components/icons/BotFaceIcon'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -83,7 +75,7 @@ export function BotSidebarNewMenu({
         </Tooltip>
         <DropdownMenuContent side="bottom" align="start" sideOffset={6}>
           <DropdownMenuItem onSelect={onNewBot}>
-            <BotIcon />
+            <BotFaceIcon />
             {newBotLabel}
           </DropdownMenuItem>
           {hideNewGroupWhenUnavailable && !canCreateGroup ? null : (

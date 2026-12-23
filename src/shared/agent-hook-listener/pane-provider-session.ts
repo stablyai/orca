@@ -1,7 +1,7 @@
 import type { AgentHookSource } from './transport/agent-hook-relay'
 import {
-  readClaudeLiveEffort,
-  readClaudeLivePermissionMode
+  readAntigravityLiveModel,
+  readHookLiveProviderSettings
 } from '../agent-session/lifecycle/resume/provider-session-live-settings'
 import {
   extractAgentProviderSession,
@@ -151,16 +151,6 @@ function readPaneProviderSession(
       return owner
     }
   }
-  if (source === 'antigravity') {
-    const resolved = resolveAntigravityPaneSession(
-      eventName,
-      antigravityTranscriptOrigin,
-      providerSession
-    )
-    if (!resolved || eventName === ANTIGRAVITY_TUI_CONVERSATION_EVENT) {
-      return resolved
-    }
-  }
   const continued = continuedProviderSession(
     state,
     source,
@@ -168,18 +158,28 @@ function readPaneProviderSession(
     providerSession.id,
     continuesOwnerSession
   )
+  if (source === 'antigravity') {
+    const resolved = resolveAntigravityPaneSession(
+      eventName,
+      antigravityTranscriptOrigin,
+      providerSession
+    )
+    if (eventName === ANTIGRAVITY_TUI_CONVERSATION_EVENT) {
+      return resolved
+    }
+    if (!resolved) {
+      if (antigravityTranscriptOrigin !== 'unknown' || !continued) {
+        return null
+      }
+      const liveModel = readAntigravityLiveModel(hookPayload, continued.model)
+      return liveModel && liveModel !== continued.model ? { ...continued, model: liveModel } : null
+    }
+  }
   const cwd = readAgentCwd(source, hookPayload, continued)
-  const effort =
-    source === 'claude' ? readClaudeLiveEffort(hookPayload, continued?.effort) : undefined
-  const permissionMode =
-    source === 'claude'
-      ? readClaudeLivePermissionMode(hookPayload, continued?.permissionMode)
-      : undefined
   return {
     ...providerSession,
     ...(cwd ? { cwd } : {}),
-    ...(effort ? { effort } : {}),
-    ...(permissionMode ? { permissionMode } : {})
+    ...readHookLiveProviderSettings(source, hookPayload, continued)
   }
 }
 

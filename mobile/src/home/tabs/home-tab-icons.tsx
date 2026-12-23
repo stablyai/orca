@@ -35,15 +35,19 @@ function FeedIcon({ size, color, active }: HomeTabIconProps) {
   )
 }
 
+// The bar draws the face smaller than its 24 grid, to weigh the same as the glyphs beside it.
+const BOTS_VIEW_BOX = '-2.54545 -2.54545 29.09091 29.09091'
+const BOTS_STROKE = 1.81818
+
 function BotsIcon({ size, color, active }: HomeTabIconProps) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 256 256">
+    <Svg width={size} height={size} viewBox={BOTS_VIEW_BOX}>
       {active ? (
         // One evenodd path, so the eyes cut out without a mask id per instance.
         <Path fill={color} fillRule="evenodd" d={BOT_FACE_PATH + BOT_EYES_PATH} />
       ) : (
         <>
-          <Path d={BOT_FACE_PATH} fill="none" stroke={color} strokeWidth={16} />
+          <Path d={BOT_FACE_PATH} fill="none" stroke={color} strokeWidth={BOTS_STROKE} />
           <Path d={BOT_EYES_PATH} fill={color} />
         </>
       )}
@@ -91,11 +95,6 @@ function UsageIcon({ size, color, active }: HomeTabIconProps) {
       )}
     </Svg>
   )
-}
-
-/** The Bots tab's glyph, for rows that start or name a bot. */
-export function HomeBotIcon({ size, color }: { size: number; color: string }) {
-  return <BotsIcon size={size} color={color} active={false} />
 }
 
 function lucideTabIcon(Icon: LucideIcon) {

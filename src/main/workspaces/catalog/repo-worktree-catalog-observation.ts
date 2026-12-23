@@ -69,6 +69,8 @@ export type WorktreeCatalogRequirement = {
   kind: WorktreeCatalogReaderKind
   /** Oldest confirmation this reader accepts; a fresher demand refreshes the shared observation. */
   maxAgeMs: number
+  /** Require a new probe or listing for this read, even when a scan is already in flight. */
+  verifyNow?: boolean
   /** Reuse failures only from this reader kind's own attempts; another kind's failure never blacks out a retry. */
   reusesFailure?: boolean
   /** How long after it ends a failure is reused before a retry; defaults to `maxAgeMs`. */

@@ -1,7 +1,9 @@
 import { useCallback } from 'react'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import { botGroupRouteHref } from '../bots/bot-group-room-host'
 import { openBotItemWorker } from '../bots/items/bot-item-worker-open'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { useRouteHandoff } from '../navigation/route-handoff'
 import { useOpenMobileSession } from '../session/use-open-mobile-session'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -21,6 +23,7 @@ export function useMobileFleetWorkerOpen(
 ) {
   const openMobileSession = useOpenMobileSession()
   const t = useMobileTranslation()
+  const router = useRouteHandoff()
   return useCallback(
     (host: Pick<FleetHost, 'environmentId'>, worker: FleetHostWorker) => {
       const executionHost =
@@ -40,6 +43,9 @@ export function useMobileFleetWorkerOpen(
           loaded: [],
           current: () => true,
           showToast,
+          // A group member's Dispatch opens its room, on the server the worker runs on.
+          room: ({ groupId, threadId }) =>
+            router.push(botGroupRouteHref(hostId, groupId, executionHost ?? undefined, threadId)),
           open: (found) => {
             if (!found.worktreeId) {
               return
@@ -54,6 +60,6 @@ export function useMobileFleetWorkerOpen(
         }
       )
     },
-    [client, hostId, openMobileSession, showToast, t]
+    [client, hostId, openMobileSession, router, showToast, t]
   )
 }

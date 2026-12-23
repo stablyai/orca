@@ -132,6 +132,12 @@ export function HostWorkspaceList({
     collapsedGroups,
     !controller.hidden
   )
+  const { cancelScrollRetry } = activeWorktreeScroll
+  // React Native Web never fires onScrollBeginDrag; its types omit onWheel.
+  const userScrollHandlers =
+    Platform.OS === 'web'
+      ? { onTouchMove: cancelScrollRetry, onWheel: cancelScrollRetry }
+      : { onScrollBeginDrag: cancelScrollRetry }
   const simplePhase = useCombinedFoldPhase(lineagePhaseOf, inactive.phaseOf)
   const { setActionTarget } = state
   const { openWorktreeSession, setWorktreeUnread, togglePin } = actions
@@ -372,6 +378,7 @@ export function HostWorkspaceList({
           // React Native Web dismisses on-drag for any scroll, including one caused by narrowing search.
           keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
           onScrollToIndexFailed={activeWorktreeScroll.onScrollToIndexFailed}
+          {...userScrollHandlers}
           contentContainerStyle={[
             styles.list,
             // Before the bar measures, the safe area still keeps the last row off the home indicator.

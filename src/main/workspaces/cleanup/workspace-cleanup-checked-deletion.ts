@@ -10,6 +10,7 @@ import {
 import { errorMessage } from '../../../shared/errors/error-message'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { keptCheckoutCertainty } from '../../../shared/worktree/create-types'
+import { PreflightWorktreeLockError } from '../../../shared/worktree/removal/removal'
 import { worktreeIdentityKey } from '../../../shared/worktree/id'
 import type { WorkspaceCleanupEvaluation } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
 import type { WorkspaceCleanupRunRow } from '../../../shared/workspace-cleanup/workspace-cleanup-run'
@@ -244,6 +245,9 @@ export async function deleteCheckedWorkspace(args: {
     )
   } catch (error) {
     // A veto must reject the queued command so it does not settle as a completed deletion.
+    if (error instanceof PreflightWorktreeLockError) {
+      return { outcome: 'kept', keepCause: 'locked-by-git', keptOnRecheck: true }
+    }
     if (error instanceof WorkspaceCleanupHold) {
       return { outcome: 'kept', keepCause: error.keepCause, keptOnRecheck: true }
     }

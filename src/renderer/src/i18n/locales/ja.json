@@ -26780,7 +26780,7 @@
       "noWorkspace": "何も開いていません",
       "fullPageView": "このページにはサイドバーの行がありません",
       "archived": "アーカイブされたワークスペースはサイドバーに表示されません",
-      "botsOff": "Bots がオフのため、この bot は表示されません",
+      "botsOff": "サイドバーで Bots が非表示のため、この bot は一覧に表示されません",
       "botHidden": "この bot は一時停止中で、「ボットのオプション」により非表示になっています",
       "renameBotPage": "bot やグループのページはワークツリーではありません。名前を変更するには、その行のメニューの「名前を変更」を使ってください。",
       "renameUnlisted": "このワークスペースは現在サイドバーに表示されていないため、そこで名前を変更できません。"
@@ -31115,15 +31115,12 @@
     "workspaces": {
       "showMore": "さらに {{count}} 個を表示",
       "showFewer": "表示数を減らす",
-      "moreAgents_other": "ほか {{count}} 個の Agent",
       "hideBotWorkspaces": "ボットのワークスペースを非表示",
       "hideBotWorkspacesAria": "ボットが作成または引き継いだワークスペースを、プロジェクト内ではなくボットの下にのみ表示します",
       "madeBy": "作成: {{name}}",
       "botHeader": "ボット",
       "moveToProject": "プロジェクトに移動",
-      "moreAgents": "ほか {{count}} 個の Agent",
-      "heading": "ワークスペース · {{total}}",
-      "moreAgents_one": "他 {{count}} 個の Agent"
+      "heading": "ワークスペース · {{total}}"
     },
     "connectorSetup": {
       "pill": {

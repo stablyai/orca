@@ -6,6 +6,7 @@ import type {
 } from '../workspace-attribution/resource-usage-merge-types'
 
 import type { Translate } from '@/i18n/use-translate'
+import { resourceChatName } from './resource-chat-name'
 import { resourceProjectGroupLabel } from './resource-project-group-label'
 import {
   sortResourceRows as sortRows,
@@ -13,13 +14,6 @@ import {
 } from '../../../../../../shared/diagnostics/resource-row-order'
 
 export type SortOption = ResourceSortOption
-
-const chatRow = (chat: ChatAgentMemory) => ({
-  cpu: chat.cpu,
-  memory: chat.memory,
-  name: chat.name?.trim() || chat.agent,
-  id: chat.agentSessionId
-})
 
 const sessionRow = (session: UnifiedSessionRow) => ({
   cpu: session.cpu,
@@ -39,7 +33,12 @@ function sortChats(chats: readonly ChatAgentMemory[], sort: SortOption): ChatAge
   if (cached?.sort === sort) {
     return cached.sorted
   }
-  const sorted = sortRows(chats, sort, chatRow)
+  const sorted = sortRows(chats, sort, (chat) => ({
+    cpu: chat.cpu,
+    memory: chat.memory,
+    name: resourceChatName(chat),
+    id: chat.agentSessionId
+  }))
   sortedChats.set(chats, { sort, sorted })
   return sorted
 }

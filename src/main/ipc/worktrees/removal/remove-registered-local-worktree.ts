@@ -74,6 +74,7 @@ export async function removeRegisteredLocalWorktree(
     removalHostId
   )
   // Always refresh the graph when expectedCheckout approval is enforced so branch/HEAD advances cannot slip through.
+  const { expectedCheckout } = args
   const prepared = await prepareRegisteredLocalWorktreeRemoval({
     repo,
     registeredWorktree,
@@ -82,13 +83,10 @@ export async function removeRegisteredLocalWorktree(
     localOptions: localWorktreeGitOptions,
     hasLocalOptions: hasLocalWorktreeGitOptions,
     linkedPaths: preloadedLinkedPaths ?? (await getWorktreeSharedLinkPathsAsync(repo)),
-    prelistedWorktrees:
-      !args.expectedCheckout && preloadedLinkedPaths ? prelistedWorktrees : undefined,
-    beforeUnlockCheck: (refreshed) => {
-      if (args.expectedCheckout) {
-        assertNestedWorktreeRemovalApproval([refreshed], [args.expectedCheckout])
-      }
-    }
+    prelistedWorktrees: !expectedCheckout && preloadedLinkedPaths ? prelistedWorktrees : undefined,
+    beforeUnlockCheck: expectedCheckout
+      ? (refreshed) => assertNestedWorktreeRemovalApproval([refreshed], [expectedCheckout])
+      : undefined
   })
   const cleanupPushTarget = () =>
     cleanupUnusedWorktreePushTargetRemote(
@@ -147,6 +145,7 @@ export async function removeRegisteredLocalWorktree(
     )
     let accepted = false
     try {
+      await prepared.verifyUnlocked()
       // Fence watcher/spawn installs through linked-path cleanup, Git removal and recursive fallback; PTYs must release handles first.
       await withWorktreeRemoveStageSpan('pty_sweep', 'local', async () => {
         await stopPtysForDestructiveWorktreeRemoval(context.runtime, args.worktreeId, {

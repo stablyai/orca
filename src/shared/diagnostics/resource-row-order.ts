@@ -36,15 +36,17 @@ export function sortResourceRows<T>(
   sort: ResourceSortOption,
   row: (item: T) => ResourceSortKey
 ): T[] {
-  return [...list].sort((left, right) => {
-    const a = row(left)
-    const b = row(right)
-    const byOption =
-      sort === 'memory'
-        ? compareMetricDesc(a.memory, b.memory)
-        : sort === 'cpu'
-          ? compareMetricDesc(a.cpu, b.cpu)
-          : a.name.localeCompare(b.name)
-    return byOption || compareCodeUnits(a.id, b.id)
-  })
+  // Read each key once: a chat's name is a scan of the agent catalog.
+  return list
+    .map((item) => ({ item, key: row(item) }))
+    .sort(({ key: a }, { key: b }) => {
+      const byOption =
+        sort === 'memory'
+          ? compareMetricDesc(a.memory, b.memory)
+          : sort === 'cpu'
+            ? compareMetricDesc(a.cpu, b.cpu)
+            : a.name.localeCompare(b.name)
+      return byOption || compareCodeUnits(a.id, b.id)
+    })
+    .map(({ item }) => item)
 }
