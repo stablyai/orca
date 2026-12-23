@@ -62,7 +62,6 @@ export class RelayLink {
   readonly opened: Promise<OpenedRelayLink>
   readonly antigravityCapabilities: RelayAntigravityCapabilityCache = {}
   readonly pendingGenerations = new PendingRelayedGenerationRegistry()
-  readonly pendingRedemptions = new Set<string>()
   /** A runtime client's binary channels this link carries (relayed-binary-lanes.ts). */
   readonly channels = new Set<number>()
   /** The host socket once open: client channel frames are sent on it as they arrive. */
@@ -87,14 +86,14 @@ export class RelayLink {
   }
 
   endRequests(error: RemoteRuntimeClientError | null): void {
-    const pending = this.pendingRedemptions
-    for (const id of this.replies.takeOpenRequestIds()) {
+    for (const [id, { redemption }] of this.replies.takeOpenRequests()) {
       if (!error) {
         continue
       }
-      const reply = () => this.phone.reply(failure(id, error.code, error.message, pending.has(id)))
+      const reply = () =>
+        this.phone.reply(failure(id, error.code, error.message, redemption?.forwarded === false))
       // Queue overflow can close the link inside send. Wait for its admission verdict.
-      if (pending.has(id)) {
+      if (redemption?.forwarded === false) {
         queueMicrotask(reply)
       } else {
         reply()
