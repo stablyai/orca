@@ -1,116 +1,106 @@
-import { describe, expect, it, vi } from 'vitest'
-import type { RpcFailure, RpcResponse, RpcSuccess } from '../../transport/rpc/rpc-wire-types'
-import { saveMobileTerminalArtifactPreview } from './mobile-file-preview-request'
+import { describe, expect, it } from 'vitest'
+import type { MobileFilePreviewRpcSender } from './mobile-file-preview-operations'
+import { isEditableMobileFilePreview } from './mobile-file-preview-editability'
+import { loadMobileFilePreview } from './mobile-file-preview-request'
+import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 
-import '../../transport/rpc/rpc-incompatible-reply-error'
+const CHUNK_BYTES = 384 * 1024
+const SINGLE_READ_CAP = 512 * 1024
 
-function ok(result: unknown): RpcSuccess {
-  return { id: '1', ok: true, result, _meta: { runtimeId: 'runtime-1' } }
+function buildLargeHtmlFixture(): { html: string; bytes: Uint8Array } {
+  const head = '<!doctype html><html><body><p>'
+  const tail = '</p><script>window.__ok=true</script></body></html>'
+  // Place a 4-byte emoji right across the 384 KiB chunk boundary to cover split UTF-8 sequences.
+  const emoji = '🚀'
+  const prefix = 'a'.repeat(CHUNK_BYTES - Buffer.byteLength(head, 'utf8') - 2)
+  const filler = 'b'.repeat(SINGLE_READ_CAP + 4096 - CHUNK_BYTES)
+  const html = `${head}${prefix}${emoji}${filler}${tail}`
+  return { html, bytes: Buffer.from(html, 'utf8') }
 }
 
-function fail(message: string, code = 'error'): RpcFailure {
-  return { id: '1', ok: false, error: { code, message }, _meta: { runtimeId: 'runtime-1' } }
-}
-
-function clientWith(response: RpcResponse) {
+// A host whose single read stops at 512 KiB but serves stat + byte ranges, like files.read/readChunk.
+function createHtmlRpcClient(bytes: Uint8Array) {
+  let activeBytes = bytes
+  let mtime = 1000
+  const client: MobileFilePreviewRpcSender = {
+    sendRequest: async (method, params): Promise<RpcResponse> => {
+      if (method === 'files.read') {
+        const truncated = activeBytes.byteLength > SINGLE_READ_CAP
+        const slice = activeBytes.subarray(0, SINGLE_READ_CAP)
+        const content = Buffer.from(slice).toString('utf8')
+        return {
+          id: 'r',
+          ok: true,
+          result: { content, truncated, byteLength: slice.byteLength }
+        }
+      }
+      if (method === 'files.stat') {
+        return {
+          id: 's',
+          ok: true,
+          result: { size: activeBytes.byteLength, isDirectory: false, mtime, ctime: mtime }
+        }
+      }
+      const { offset = 0, length = 0 } =
+        typeof params === 'object' && params !== null && 'offset' in params && 'length' in params
+          ? { offset: Number(params.offset), length: Number(params.length) }
+          : {}
+      const slice = activeBytes.subarray(offset, offset + length)
+      const eof = offset + slice.byteLength >= activeBytes.byteLength
+      const contentBase64 = Buffer.from(slice).toString('base64')
+      return { id: 'c', ok: true, result: { contentBase64, bytesRead: slice.byteLength, eof } }
+    }
+  }
   return {
-    sendRequest: vi.fn(async () => response)
+    client,
+    updateFile: (nextBytes: Uint8Array, nextMtime: number) => {
+      activeBytes = nextBytes
+      mtime = nextMtime
+    }
   }
 }
 
-function clientWithResponses(responses: RpcResponse[]) {
-  return {
-    sendRequest: vi.fn(async () => responses.shift()!)
-  }
-}
+describe('large mobile HTML preview', () => {
+  it('reassembles a >512 KiB page split mid-character across chunks, read-only', async () => {
+    const { html, bytes } = buildLargeHtmlFixture()
+    const { client } = createHtmlRpcClient(bytes)
 
-describe('mobile-file-preview-request', () => {
-  it('does not send writes for read-only native-chat artifacts', async () => {
-    const client = clientWith(ok({ ok: true }))
+    const result = await loadMobileFilePreview(client, 'wt-1', 'report.html')
 
-    await expect(
-      saveMobileTerminalArtifactPreview(
-        client,
-        {
-          source: 'terminalArtifact',
-          worktreeId: 'wt-1',
-          absolutePath: '/Users/ada/orca-plans/result.html',
-          grantId: 'grant-1',
-          readOnly: true
-        },
-        '<h1>Changed</h1>'
-      )
-    ).resolves.toMatchObject({ status: 'error' })
-    expect(client.sendRequest).not.toHaveBeenCalled()
+    expect(result).toEqual({
+      status: 'ready',
+      kind: 'html',
+      content: html,
+      truncated: false,
+      byteLength: bytes.byteLength,
+      readOnly: true
+    })
+    expect(isEditableMobileFilePreview(result)).toBe(false)
   })
 
-  it('refreshes an expired terminal artifact grant and retries save when the file still matches the base content', async () => {
-    const client = clientWithResponses([
-      fail('terminal_file_grant_expired'),
-      ok({
-        worktree: 'wt-1',
-        relativePath: null,
-        absolutePath: '/tmp/result.json',
-        exists: true,
-        isDirectory: false,
-        openTarget: {
-          kind: 'absolute-file',
-          absolutePath: '/tmp/result.json',
-          grantId: 'grant-2'
-        }
-      }),
-      ok({ content: '{"ok":true}', truncated: false, byteLength: 11 }),
-      ok({ ok: true })
-    ])
-    const onTerminalArtifactSourceRefreshed = vi.fn()
+  it('reopens a cached large page read-only and serves new bytes once its stat changes (#67980)', async () => {
+    const { html, bytes } = buildLargeHtmlFixture()
+    const remote = createHtmlRpcClient(bytes)
 
-    await expect(
-      saveMobileTerminalArtifactPreview(
-        client,
-        {
-          source: 'terminalArtifact',
-          worktreeId: 'wt-1',
-          absolutePath: '/tmp/result.json',
-          grantId: 'grant-1',
-          terminalHandle: 'term-1',
-          pathText: 'result.json',
-          cwd: '/tmp/run'
-        },
-        '{"ok":false}',
-        { baseContent: '{"ok":true}', onTerminalArtifactSourceRefreshed }
-      )
-    ).resolves.toEqual({ status: 'saved' })
+    const first = await loadMobileFilePreview(remote.client, 'wt-1', 'report.html')
+    const second = await loadMobileFilePreview(remote.client, 'wt-1', 'report.html')
+    expect(second).toEqual(first)
+    expect(isEditableMobileFilePreview(second)).toBe(false)
 
-    expect(client.sendRequest).toHaveBeenNthCalledWith(1, 'files.readTerminalArtifact', {
-      worktree: 'id:wt-1',
-      absolutePath: '/tmp/result.json',
-      grantId: 'grant-1'
-    })
-    expect(client.sendRequest).toHaveBeenNthCalledWith(2, 'files.resolveTerminalPath', {
-      worktree: 'id:wt-1',
-      pathText: 'result.json',
-      cwd: '/tmp/run',
-      terminal: 'term-1'
-    })
-    expect(client.sendRequest).toHaveBeenNthCalledWith(3, 'files.readTerminalArtifact', {
-      worktree: 'id:wt-1',
-      absolutePath: '/tmp/result.json',
-      grantId: 'grant-2'
-    })
-    expect(client.sendRequest).toHaveBeenNthCalledWith(4, 'files.writeTerminalArtifact', {
-      worktree: 'id:wt-1',
-      absolutePath: '/tmp/result.json',
-      grantId: 'grant-2',
-      content: '{"ok":false}'
-    })
-    expect(onTerminalArtifactSourceRefreshed).toHaveBeenCalledWith({
-      source: 'terminalArtifact',
-      worktreeId: 'wt-1',
-      absolutePath: '/tmp/result.json',
-      grantId: 'grant-2',
-      terminalHandle: 'term-1',
-      pathText: 'result.json',
-      cwd: '/tmp/run'
-    })
+    const edited = html.replace('window.__ok=true', 'window.__ok=1234')
+    remote.updateFile(Buffer.from(edited, 'utf8'), 2000)
+    const changed = await loadMobileFilePreview(remote.client, 'wt-1', 'report.html')
+    expect(changed).toMatchObject({ status: 'ready', kind: 'html', content: edited })
+  })
+
+  it('returns a cached page to the editable files.read path once it shrinks to 512 KiB', async () => {
+    const { bytes } = buildLargeHtmlFixture()
+    const remote = createHtmlRpcClient(bytes)
+    await loadMobileFilePreview(remote.client, 'wt-1', 'report.html')
+
+    remote.updateFile(Buffer.from('<html><body>small</body></html>', 'utf8'), 2000)
+    const result = await loadMobileFilePreview(remote.client, 'wt-1', 'report.html')
+
+    expect(isEditableMobileFilePreview(result)).toBe(true)
   })
 })

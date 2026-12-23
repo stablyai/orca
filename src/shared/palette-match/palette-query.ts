@@ -1,5 +1,6 @@
 import { isWorktreePaletteQueryTooLarge } from './worktree-palette-query-bounds'
 import { normalizePaletteText } from './normalized-text'
+import { PALETTE_TYPO_MIN_LENGTH } from './typo-distance'
 
 export const PALETTE_QUERY_MAX_TOKENS = 16
 
@@ -19,7 +20,9 @@ export type PaletteQueryToken = {
   compact: string
   /** Digit-bearing or identifier-punctuated tokens never fuzzy-match. */
   isIdentifierLike: boolean
-  isLetterOnly: boolean
+  codePointLength: number
+  /** Letter-only and at least PALETTE_TYPO_MIN_LENGTH code points. */
+  isTypoCandidate: boolean
   isPunctuationOnly: boolean
   /** A lone Latin letter/digit may only equal or prefix a word. */
   isSingleLatinCharacter: boolean
@@ -71,7 +74,8 @@ export function createPaletteQueryToken(text: string, index: number): PaletteQue
     components,
     compact: components.join(''),
     isIdentifierLike: DIGIT.test(text) || IDENTIFIER_PUNCTUATION.test(text),
-    isLetterOnly: LETTERS_ONLY.test(text),
+    codePointLength: characters.length,
+    isTypoCandidate: characters.length >= PALETTE_TYPO_MIN_LENGTH && LETTERS_ONLY.test(text),
     isPunctuationOnly: !ALPHANUMERIC.test(text),
     isSingleLatinCharacter: characters.length === 1 && LATIN_OR_DIGIT.test(text),
     repoBranch: parseRepoBranch(text)
@@ -112,8 +116,4 @@ export function preparePaletteQuery(query: string): PreparedPaletteQuery {
     tokens,
     tokenCountBeforeDeduplication: rawTokens.length
   }
-}
-
-export function isLetterOnlyWord(word: string): boolean {
-  return LETTERS_ONLY.test(word)
 }

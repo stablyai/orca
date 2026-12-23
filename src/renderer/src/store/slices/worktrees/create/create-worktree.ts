@@ -1,6 +1,5 @@
 import { showWorktreeCreateWarningToast } from './worktree-create-warning-toast'
 import { reviewSetupTrustMismatch } from './created-worktree-setup-trust'
-import { createWorktreeOnRuntimeHost } from './host-planned-agent-launch'
 import { runtimeRpcTargetForAuthorityKey } from '@/runtime/rpc/targets/runtime-client-target'
 import { repoHostId } from '../listing/worktree-host-ownership'
 import {
@@ -9,11 +8,9 @@ import {
 } from '../../../../../../shared/execution-host/execution-host'
 import { adoptFromEndpoint } from '../../../host-catalog/endpoint-catalog-adoption'
 import type { WorktreeSlice } from '../worktree-slice-contract'
+import type { AppState } from '../../../types'
 import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
-import {
-  pickClientWorktreeCreateSettings,
-  type ClientWorktreeCreateSettings
-} from './client-worktree-create-settings'
+import { pickClientWorktreeCreateSettings } from './client-worktree-create-settings'
 import {
   CLIENT_WORKTREE_CREATE_MAX_ATTEMPTS,
   getClientWorktreeCreateCandidate,
@@ -22,7 +19,6 @@ import {
 } from '../../../../../../shared/new-workspace/worktree-create-retry-policy'
 import { assertRuntimeEnvironmentCapability } from '../../../../runtime/rpc/compatibility/runtime-capability-proof'
 import { runtimeTargetSupportsCapability } from '../../../../runtime/rpc/compatibility/runtime-target-capability'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { runtimeTargetForRepoOwner } from '@/lib/workspace/ownership/repo-runtime-owner'
 import {
   WORKTREE_LINKED_WORK_ITEM_CONTEXT_RUNTIME_CAPABILITY,
@@ -30,82 +26,32 @@ import {
   WORKTREE_OPEN_EXISTING_BRANCH_V2_RUNTIME_CAPABILITY,
   WORKTREE_OPEN_EXISTING_BRANCH_V2_REQUEST_RUNTIME_CAPABILITY
 } from '../../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
-import { showLocalBaseRefUpdateSuggestionToast } from '@/components/sidebar/workspace-creation/base-ref-update/local-base-ref-suggestion-toast'
-import { requestWorktreeBaseFallbackNotice } from '@/components/sidebar/workspace-creation/base-ref-update/worktree-base-fallback-notice'
-import { showLocalBaseRefRefreshToast } from './local-base-ref-refresh-toast'
+import { showCreatedWorktreeBaseRefNotices } from './created-worktree-base-ref-notices'
 import { applyCreatedWorktree } from './created-worktree-state-merge'
-import { adoptRuntimeProvisionedRoot } from './runtime-provisioned-root-adoption'
-import { isRuntimeLineageParentMissingError } from '../listing/runtime-worktree-rpc-errors'
-import {
-  buildLocalWorktreeCreateArgs,
-  type CreatedWorktreeResult,
-  type WorktreeCreateAttempt,
-  type WorktreeCreateRequest
-} from './worktree-create-payload'
+import type { WorktreeCreateRequest } from './worktree-create-payload'
 import { holdCreatedSidebarWorkspace } from '@/components/sidebar/sidebar-feed/sidebar-pending-layer'
-import {
-  resolveCreateCrossStoreParent,
-  withoutRefusedInferredParent
-} from './worktree-create-cross-store-parent'
+import { resolveCreateCrossStoreParent } from './worktree-create-cross-store-parent'
+import { runCreateAttempt } from './worktree-create-attempt'
+import type { RuntimeStatuses } from '../../runtime-status/views/runtime-status-owner'
 import {
   lostRequestedParent,
   notifyWorktreeParentDropped,
-  resolveWorktreeCreateParent,
-  type CreateAttemptOutcome
+  resolveWorktreeCreateParent
 } from './worktree-create-parent-pick'
 
-async function runCreateAttempt(
-  request: WorktreeCreateRequest,
-  attempt: WorktreeCreateAttempt,
-  target: RuntimeClientTarget,
-  clientCreateSettings: ClientWorktreeCreateSettings = {}
-): Promise<CreateAttemptOutcome> {
-  const provisionedRoot = request.options?.provisionedRoot
-  const create = async (
-    parentWorkspace: WorktreeCreateAttempt['parentWorkspace']
-  ): Promise<CreatedWorktreeResult> =>
-    provisionedRoot
-      ? target.kind === 'environment'
-        ? await adoptRuntimeProvisionedRoot(
-            target,
-            request,
-            { ...attempt, parentWorkspace },
-            provisionedRoot
-          )
-        : await window.api.worktrees.adoptProvisionedRoot({
-            ...buildLocalWorktreeCreateArgs(request, { ...attempt, parentWorkspace }),
-            ...provisionedRoot
-          })
-      : target.kind === 'local'
-        ? // Why local can still reject on the parent: paired web clients route this API to their host.
-          await window.api.worktrees.create(
-            buildLocalWorktreeCreateArgs(request, { ...attempt, parentWorkspace })
-          )
-        : await createWorktreeOnRuntimeHost(
-            target.environmentId,
-            request,
-            { ...attempt, parentWorkspace },
-            clientCreateSettings
-          )
-  try {
-    return { result: await create(attempt.parentWorkspace), droppedParent: false }
-  } catch (error) {
-    const unnested = withoutRefusedInferredParent(attempt, error)
-    if (unnested) {
-      return await runCreateAttempt(request, unnested, target, clientCreateSettings)
-    }
-    if (!attempt.parentWorkspace || !isRuntimeLineageParentMissingError(error)) {
-      throw error
-    }
-    return { result: await create(undefined), droppedParent: true }
-  }
-}
+/** The create body; `callState` is the store as it was when the caller invoked createWorktree. */
+export type CreateWorktreeBody = (
+  callState: AppState,
+  ...args: Parameters<WorktreeSlice['createWorktree']>
+) => ReturnType<WorktreeSlice['createWorktree']>
 
 export function createCreateWorktree(
   set: WorktreeSliceSet,
-  get: WorktreeSliceGet
-): WorktreeSlice['createWorktree'] {
+  get: WorktreeSliceGet,
+  readStatuses: () => RuntimeStatuses
+): CreateWorktreeBody {
   return async (
+    callState,
     repoId,
     name,
     baseBranch,
@@ -161,9 +107,11 @@ export function createCreateWorktree(
       compareBaseRef,
       options
     }
+    // Reads before the first await use the call-time store, as when this body was eager.
+    let parentState = callState
     try {
       // Why: manual sort is user-authored order; stamp new workspaces at the top rather than relying on sortOrder fallback.
-      const manualOrder = get().sortBy === 'manual' ? Date.now() : undefined
+      const manualOrder = callState.sortBy === 'manual' ? Date.now() : undefined
       if (isUnresolvedOwnerHostId(options?.executionHostId)) {
         // Why: the direct-SSH fallback below would otherwise create it on this machine.
         throw new Error('The workspace host is unresolved. Choose a host and retry.')
@@ -171,14 +119,14 @@ export function createCreateWorktree(
       // Direct SSH still uses desktop IPC; paired runtimes use their captured environment.
       const target = options?.executionHostId
         ? (runtimeRpcTargetForAuthorityKey(options.executionHostId) ?? { kind: 'local' as const })
-        : runtimeTargetForRepoOwner(get(), repoId)
+        : runtimeTargetForRepoOwner(callState, repoId)
       if (!target) {
         throw new Error('The project host is unresolved. Choose a host and retry.')
       }
       const creationHostId = adoptFromEndpoint(target, {
         kind: 'createdWorktree',
         requestedHostId: options?.executionHostId,
-        resolveOwnHostId: () => repoHostId(get(), repoId)
+        resolveOwnHostId: () => repoHostId(callState, repoId)
       })
       if (options?.branchIntent === 'create-exact') {
         if (options.provisionedRoot) {
@@ -199,9 +147,14 @@ export function createCreateWorktree(
           )
         }
         request.branchIntent = options.branchIntent
+        parentState = get()
       }
       // Why outside the retry loop: a branch-name conflict retry must not re-warn about the same dropped pick.
-      const parent = resolveWorktreeCreateParent(get(), options?.parentWorktreeId, creationHostId)
+      const parent = resolveWorktreeCreateParent(
+        parentState,
+        options?.parentWorktreeId,
+        creationHostId
+      )
       let warnedParentDropped = false
       const warnParentDroppedOnce = (): void => {
         if (warnedParentDropped) {
@@ -213,7 +166,7 @@ export function createCreateWorktree(
       if (parent.staleBeforeCreate) {
         warnParentDroppedOnce()
       }
-      const crossStoreParent = await resolveCreateCrossStoreParent(get(), target, {
+      const crossStoreParent = await resolveCreateCrossStoreParent(get(), readStatuses(), target, {
         pick: parent,
         requestedParentWorktreeId: options?.parentWorktreeId,
         note: options?.note,
@@ -259,7 +212,7 @@ export function createCreateWorktree(
           if (lostRequestedParent(outcome, parent, target)) {
             warnParentDroppedOnce()
           }
-          applyCreatedWorktree(set, repoId, outcome.result, creationHostId)
+          const adoptedWorktree = applyCreatedWorktree(set, repoId, outcome.result, creationHostId)
           const created = get().getKnownWorktreeById(outcome.result.worktree.id, creationHostId)
           if (created) {
             holdCreatedSidebarWorkspace({ worktree: created })
@@ -274,20 +227,8 @@ export function createCreateWorktree(
             target,
             options?.hookTrustContext
           )
-          showLocalBaseRefRefreshToast(result.localBaseRefRefresh, result.worktree, {
-            updateSettings: get().updateSettings,
-            executionHostId: creationHostId
-          })
-          if (result.baseFallback) {
-            requestWorktreeBaseFallbackNotice(result.baseFallback)
-          }
-          showLocalBaseRefUpdateSuggestionToast(result.localBaseRefUpdateSuggestion, {
-            updateSettings: get().updateSettings,
-            getSettings: () => get().settings,
-            openSettingsPage: get().openSettingsPage,
-            openSettingsTarget: get().openSettingsTarget
-          })
-          return result
+          showCreatedWorktreeBaseRefNotices(result, target, creationHostId, get)
+          return { ...result, worktree: adoptedWorktree }
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error)
           const shouldRetry =

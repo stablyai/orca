@@ -5,10 +5,12 @@ import type {
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type {
   StructuredAgentSessionItemAppendOptions,
+  StructuredAgentSessionItemCommitted,
   StructuredAgentSessionEventSink,
   StructuredAgentSessionSinkAdmission
 } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import '../../../native-chat/agent-session-journal/writing/journal-row-builders'
+import { requiresTerminalSettlement } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-terminal-settlement'
 import {
   journalLifecycleItemMutation,
   type JournalLifecycleIdentityMutationInput
@@ -89,11 +91,12 @@ export function appendCodexItemAndPublish(
   sink: StructuredAgentSessionEventSink,
   identity: AgentJournalItemIdentity,
   body: AgentJournalItemBody,
-  options: StructuredAgentSessionItemAppendOptions
+  options: StructuredAgentSessionItemAppendOptions,
+  onCommitted?: StructuredAgentSessionItemCommitted
 ): StructuredAgentSessionSinkAdmission {
   const admission = sink.tryAppendItem
-    ? sink.tryAppendItem(identity, body, options)
-    : (sink.appendItem(identity, body, options), ADMITTED)
+    ? sink.tryAppendItem(identity, body, options, onCommitted)
+    : (sink.appendItem(identity, body, options, onCommitted), ADMITTED)
   if (!admission.accepted) {
     return admission
   }
@@ -118,6 +121,17 @@ export function appendCodexLifecycleItem(
     return criticalAdmission(sink.tryAppendItem(identity, body, options))
   }
   sink.appendItem(identity, body, options)
+  return CODEX_JOURNAL_ADMITTED
+}
+
+export function appendCodexLifecycleTombstone(
+  sink: StructuredAgentSessionEventSink,
+  identity: AgentJournalItemIdentity
+): CodexJournalTranslationAdmission {
+  if (sink.tryAppendTombstone) {
+    return criticalAdmission(sink.tryAppendTombstone(identity, { lifecycle: true }))
+  }
+  sink.appendTombstone(identity, { lifecycle: true })
   return CODEX_JOURNAL_ADMITTED
 }
 
@@ -176,4 +190,32 @@ export function admitCodexLifecycleItems(
     }
   }
   return publishCodexLifecycle(sink)
+}
+
+/** A completed item settles its row's lifecycle; a running one appends and publishes. */
+export function appendCodexTranslatedItem(
+  sink: StructuredAgentSessionEventSink,
+  method: string,
+  identity: AgentJournalItemIdentity,
+  translated: { body: AgentJournalItemBody | null },
+  attribution: AgentJournalRowAttribution & { observedAt?: number }
+): CodexJournalTranslationAdmission {
+  if (!translated.body) {
+    return CODEX_JOURNAL_ADMITTED
+  }
+  if (method === 'item/completed') {
+    const admission = appendCodexLifecycleItem(sink, identity, translated.body, attribution)
+    return admission.accepted ? publishCodexLifecycle(sink) : admission
+  }
+  const options = requiresTerminalSettlement(translated.body) ? { lifecycle: true } : {}
+  const appendOptions = { ...options, ...attribution }
+  const admission = sink.tryAppendItem
+    ? sink.tryAppendItem(identity, translated.body, appendOptions)
+    : (sink.appendItem(identity, translated.body, appendOptions), CODEX_JOURNAL_ADMITTED)
+  if (!admission.accepted) {
+    return admission
+  }
+  return sink.tryPublish
+    ? sink.tryPublish(options)
+    : (sink.publish(options), CODEX_JOURNAL_ADMITTED)
 }

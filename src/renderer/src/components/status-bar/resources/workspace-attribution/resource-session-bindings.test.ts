@@ -1,48 +1,48 @@
-import { describe, expect, it } from 'vitest'
-import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
+import { expect, it } from 'vitest'
+import type { PtyListedSession } from '../../../../../../shared/terminal/pty/lifecycle/pty-listed-session'
+import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
 import {
-  buildResourceSessionBindingIndex,
+  countUnboundDaemonSessions,
   selectUnboundDaemonSessions
 } from './resource-session-bindings'
 
-function makeTab(id: string, ptyId: string | null = null): TerminalTab {
-  return {
-    id,
-    ptyId,
-    worktreeId: 'repo::/workspace',
-    title: 'Terminal',
-    customTitle: null,
-    color: null,
-    sortOrder: 0,
-    createdAt: 0,
-    type: 'terminal',
-    paneCount: 1
-  } as unknown as TerminalTab
-}
+const listed = (
+  id: string,
+  agentOwnership: PtyListedSession['agentOwnership'],
+  heldByOtherWindow?: true
+): PtyListedSession => ({
+  id,
+  cwd: '/',
+  title: '',
+  agentOwnership,
+  ...(heldByOtherWindow ? { heldByOtherWindow } : {})
+})
 
-describe('resource session bindings', () => {
-  it('binds a session deferred for SSH reattach so it is never offered for cleanup', () => {
-    const inputs = {
-      ptyIdsByTabId: {},
-      tabsByWorktree: { 'repo::/workspace': [makeTab('tab-ssh')] },
-      terminalLayoutsByTabId: {},
-      deferredSshSessionIdsByTabId: { 'tab-ssh': 'pty-deferred' },
-      workspaceSessionReady: true
-    }
+it('counts only sessions this window could end as orphans', () => {
+  const sessions = [
+    listed('other-window', 'absent', true),
+    listed('orphan', 'absent'),
+    listed('bound', 'absent'),
+    listed('deferred', 'absent'),
+    listed('agent', 'present'),
+    listed('unproven', 'unknown')
+  ]
+  const tabs = [
+    makeTab({ id: 'tab', worktreeId: 'wt', ptyId: 'bound' }),
+    makeTab({ id: 'ssh', worktreeId: 'wt' })
+  ]
+  const inputs = {
+    tabsByWorktree: { wt: tabs },
+    ptyIdsByTabId: {},
+    deferredSshSessionIdsByTabId: { ssh: 'deferred' },
+    workspaceSessionReady: true
+  }
 
-    expect(buildResourceSessionBindingIndex(inputs).boundPtyIds.has('pty-deferred')).toBe(true)
-    expect(
-      selectUnboundDaemonSessions(
-        [
-          {
-            id: 'pty-deferred',
-            cwd: '/workspace',
-            title: 'agent',
-            agentOwnership: 'absent' as const
-          }
-        ],
-        inputs
-      )
-    ).toEqual([])
-  })
+  expect(
+    selectUnboundDaemonSessions(sessions, { ...inputs, workspaceSessionReady: false })
+  ).toEqual([])
+  expect(selectUnboundDaemonSessions(sessions, inputs).map((session) => session.id)).toEqual([
+    'orphan'
+  ])
+  expect(countUnboundDaemonSessions(sessions, inputs)).toBe(1)
 })

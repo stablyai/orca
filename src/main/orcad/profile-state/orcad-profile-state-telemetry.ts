@@ -1,13 +1,7 @@
-import type { ProfileStateStorageClassification } from '../../persistence/profile-state/database/profile-state-storage-classification'
+import type { OrcadProfileStateAuthoritySelection } from '../../../shared/remote-runtime/orcad-distribution/orcad-health-types'
 
 /** Exclude paths, profile IDs and serialized state from fleet telemetry. */
-export type OrcadProfileStateAuthoritySelection = {
-  backend: 'sqlite'
-  classification: ProfileStateStorageClassification
-  authority_mode: 'sqlite-established'
-  runtime: 'orcad'
-  migrated: boolean
-}
+export type { OrcadProfileStateAuthoritySelection }
 
 type OrcadProfileStateTelemetrySink = (line: string) => void
 

@@ -1,12 +1,17 @@
+import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import React from 'react'
 import { FolderInput, Unlink } from 'lucide-react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
-import { botOfFolders, selectFolderAncestors } from '@/components/bots/use-worktree-bot'
+import {
+  botOfFolders,
+  selectFolderAncestors,
+  useBotOwnerMatcher
+} from '@/components/bots/use-worktree-bot'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
-import { useAppStore } from '@/store'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
+import { isTopLevelBotWorkspace } from '../../../../../../shared/bots/bot-homes'
 
 const NO_FOLDERS: readonly FolderWorkspace[] = []
 
@@ -16,18 +21,23 @@ export function WorktreeRemoveParentMenuItem({
   onSelect,
   disabled
 }: {
-  worktree: Pick<Worktree, 'id' | 'hostId'>
+  worktree: Pick<Worktree, 'id' | 'hostId' | 'botOwner'>
   onSelect: () => void
   disabled: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   // With bots off, the home is an ordinary folder and the workspace already shows in its project.
   const botsEnabled = useBotsEnabled()
-  const folders = useAppStore((s) =>
-    botsEnabled ? selectFolderAncestors(s, worktree) : NO_FOLDERS
+  const matchBotOwner = useBotOwnerMatcher(
+    botsEnabled &&
+      Boolean(worktree.botOwner && !worktree.botOwner.released && !isTopLevelBotWorkspace(worktree))
+  )
+  const ownedByBot = Boolean(matchBotOwner?.(worktree))
+  const folders = useAppStoreWithHostStatuses((s, statuses) =>
+    botsEnabled && !ownedByBot ? selectFolderAncestors(s, statuses, worktree) : NO_FOLDERS
   )
   const bot = botOfFolders(folders, useBots(folders.length > 0))
-  if (bot) {
+  if (bot || ownedByBot) {
     return (
       <DropdownMenuItem onSelect={onSelect} disabled={disabled}>
         <FolderInput className="size-3.5" />

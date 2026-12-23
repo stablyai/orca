@@ -16,6 +16,7 @@ import type {
 export type NativeChatComposerDraftAddition = {
   readonly text?: string
   readonly document?: JSONContent
+  readonly skillOrigin?: string
   readonly pastedTextFiles?: Readonly<Record<string, string>>
   readonly images?: readonly NativeChatComposerDraftImage[]
   /** Only an image the user attaches takes the place of a placeholder with its file name. */
@@ -52,7 +53,10 @@ export function placeNativeChatComposerDraftAddition(
 export function withNativeChatComposerDraftAddition(
   draft: NativeChatComposerDraft,
   addition: NativeChatComposerDraftAddition
-): Pick<NativeChatComposerDraft, 'text' | 'images' | 'document' | 'pastedTextFiles'> {
+): Pick<
+  NativeChatComposerDraft,
+  'text' | 'images' | 'document' | 'skillOrigin' | 'pastedTextFiles'
+> {
   const fills = new Set(addition.fills)
   // An existing unique image id proves the addition already landed, regardless of later typing.
   if (
@@ -62,6 +66,7 @@ export function withNativeChatComposerDraftAddition(
       text: draft.text,
       images: draft.images,
       document: draft.document,
+      skillOrigin: draft.skillOrigin,
       pastedTextFiles: draft.pastedTextFiles
     }
   }
@@ -120,6 +125,7 @@ export function withNativeChatComposerDraftAddition(
     text,
     images,
     document,
+    skillOrigin: replaces ? addition.skillOrigin : draft.skillOrigin,
     pastedTextFiles: { ...draft.pastedTextFiles, ...addition.pastedTextFiles }
   }
 }
@@ -154,6 +160,7 @@ export function withIndependentNativeChatComposerDraft(
   return {
     text,
     document,
+    skillOrigin: replaces ? contribution.skillOrigin : base.skillOrigin,
     images: [...base.images, ...(contribution.images ?? []).filter((image) => !held.has(image.id))],
     pastedTextFiles: { ...base.pastedTextFiles, ...contribution.pastedTextFiles }
   }

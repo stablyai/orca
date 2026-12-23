@@ -46,7 +46,12 @@ export default function WebConnect({
   const connect = async (): Promise<void> => {
     setError(null)
     if (!parsedOffer) {
-      setError('Enter a valid Orca pairing URL or pairing code.')
+      setError(
+        t(
+          'auto.web.WebConnect.invalidPairingInput',
+          'Enter a valid Orca pairing URL or pairing code.'
+        )
+      )
       return
     }
     if (parsedOffer.scope === 'mobile') {
@@ -60,7 +65,10 @@ export default function WebConnect({
     }
     if (isMixedContentWebSocket(parsedOffer.endpoint)) {
       setError(
-        'This HTTPS page cannot connect to a plain ws:// Orca server. Open the web client over HTTP or pair with a wss:// endpoint.'
+        t(
+          'auto.web.WebConnect.mixedContentWebSocket',
+          'This HTTPS page cannot connect to a plain ws:// Orca server. Open the web client over HTTP or pair with a wss:// endpoint.'
+        )
       )
       return
     }

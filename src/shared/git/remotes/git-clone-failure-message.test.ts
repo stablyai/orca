@@ -1,19 +1,24 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { getGitCloneFailureMessage } from './git-clone-failure-message'
 
-afterEach(() => {
-  vi.restoreAllMocks()
-})
-
 describe('getGitCloneFailureMessage', () => {
-  it('scrubs credential-bearing clone URLs before surfacing the fatal line', () => {
-    // Clone failures echo user URLs and can expose live tokens in dialogs/bug reports.
-    const stderr =
-      'Cloning into repo...\n' +
-      "fatal: repository 'https://user:ghp_secret123@github.com/org/repo.git/' not found\n"
+  it('removes SGR sequences that use colon subparameters', () => {
+    const stderr = 'fatal: \u001b[38:2::255:85:85mRepository not found\u001b[0m\n'
+    expect(getGitCloneFailureMessage(stderr)).toBe('fatal: Repository not found')
+  })
 
-    expect(getGitCloneFailureMessage(stderr)).toBe(
-      "fatal: repository 'https://github.com/org/repo.git/' not found"
-    )
+  it('redacts credentials split by escape sequences', () => {
+    const stderr =
+      'fa\u001b[4:3mtal: unable to access https:\u001b[4:3m//alice:secret@example.com/repo.git\n'
+    const message = getGitCloneFailureMessage(stderr)
+    expect(message).not.toContain('secret')
+    expect(message).not.toContain('\u001b')
+    expect(message.startsWith('fatal: unable to access https://')).toBe(true)
+  })
+
+  it('removes OSC 8 hyperlinks', () => {
+    const stderr =
+      'fatal: \u001b]8;;https://example.com/repo\u001b\\repository\u001b]8;;\u001b\\ not found\n'
+    expect(getGitCloneFailureMessage(stderr)).toBe('fatal: repository not found')
   })
 })

@@ -5,13 +5,20 @@ import {
   resolveOrchestrationCliExecutable
 } from './orchestration-recovery-command'
 import { quoteWindowsCmdArgument } from '@orca/process-host/windows-command-line'
-import { quotePowerShellNativeArgument } from '../../../shared/shell/launch/powershell-native-argument'
-import { resolveWindowsShellStartupFamily } from '../../../shared/shell/launch/windows-terminal-shell'
+import {
+  escapePowerShellNativeArgQuotesExpression,
+  quotePowerShellLiteral,
+  selfQuotePowerShellNativeArgExpression
+} from '../../../shared/shell/launch/powershell-native-argument'
+import { resolveWindowsCliShell } from '../../arguments/shell-command-quote'
 import type { AgentStartupShell } from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
 
 export function orchestrationMutationRecoveryError(
   error: unknown,
-  { unsent = false }: { unsent?: boolean } = {}
+  {
+    unsent = false,
+    flags
+  }: { unsent?: boolean; flags?: ReadonlyMap<string, string | boolean> } = {}
 ): unknown {
   if (!(error instanceof RuntimeClientError) || !isUnknownMutationOutcomeCode(error.code)) {
     return error
@@ -34,23 +41,27 @@ export function orchestrationMutationRecoveryError(
     ? [...originalCommand, '--retry-request', requestId]
     : undefined
   const executable = originalCommand?.[0] ?? resolveOrchestrationCliExecutable()
+  // A command forwarded to a paired server keeps its receipt there; else ask the Orca it chose.
+  const target = recoveryTargetArgs(flags)
+  const receiptTarget = typeof data?.server === 'string' ? [...target, '--on', data.server] : target
   // Without a dispatch id, query by request id to inspect the outcome before retrying a mutation.
-  const queryCommand = dispatchId
-    ? [executable, 'orchestration', 'worker-show', '--dispatch', dispatchId, '--json']
+  const query = dispatchId
+    ? [executable, 'orchestration', 'worker-show', '--dispatch', dispatchId, ...target, '--json']
     : [
         executable,
         'orchestration',
         'request-show',
         '--request',
         requestId,
-        // A command forwarded to a paired server keeps its receipt there.
-        ...(typeof data?.server === 'string' ? ['--on', data.server] : []),
+        ...receiptTarget,
         '--json'
       ]
+  // Without the pairing code it would ask a different Orca, whose answer would mislead.
+  const queryCommand = typeof flags?.get('pairing-code') === 'string' ? undefined : query
   const recovery = {
     orchestrationRequestId: requestId,
     ...(dispatchId ? { dispatchId } : {}),
-    queryCommand,
+    ...(queryCommand ? { queryCommand } : {}),
     ...(retryCommand ? { retryCommand } : {}),
     recoveryBlocked: !retryCommand,
     disposition: inProgress ? 'in_progress' : unsent ? 'not_sent' : 'outcome_unknown',
@@ -73,7 +84,12 @@ export function orchestrationMutationRecoveryError(
         ? [
             `Once Orca responds, run ${retryCommand ? renderCommand(retryCommand) : `the same original command with --retry-request ${requestId}`} from this same terminal. --retry-request keeps the same operation identity, so the rerun cannot apply it twice.`
           ]
-        : [`Run ${renderCommand(queryCommand)} before retrying.`, retryStep]),
+        : [
+            queryCommand
+              ? `Run ${renderCommand(queryCommand)} before retrying.`
+              : `Run ${renderCommand(query)} with the same --pairing-code this command used (it is not repeated here) before retrying.`,
+            retryStep
+          ]),
     ...(readsStdin ? ['Pipe the same input into the retry again; it reads stdin.'] : [])
   ]
   const message = [
@@ -108,6 +124,15 @@ export function orchestrationMutationRecoveryError(
     })
   }
   return new RuntimeClientError(error.code, message.join('\n'), recoveredData)
+}
+
+function recoveryTargetArgs(flags?: ReadonlyMap<string, string | boolean>): string[] {
+  // An outer --on send goes through the caller's Orca, suppressing any ambient pairing.
+  if (flags?.has('on')) {
+    return ['--environment', 'local']
+  }
+  const environment = flags?.get('environment')
+  return typeof environment === 'string' ? ['--environment', environment] : []
 }
 
 function isUnknownMutationOutcomeCode(code: string): boolean {
@@ -194,9 +219,13 @@ export function renderCommand(
   platform: NodeJS.Platform = process.platform,
   env: NodeJS.ProcessEnv = process.env
 ): string {
-  const shell = resolveRecoveryShell(platform, env)
-  const rendered = command.map((value) => quoteRecoveryArgument(value, shell)).join(' ')
-  return shell === 'powershell' && rendered ? `& ${rendered}` : rendered
+  // A cmd user with a global SHELL keeps cmd hints, so PROMPT wins over SHELL here.
+  const shell =
+    platform === 'win32' ? resolveWindowsCliShell(env, { promptMeansCmd: true }) : 'posix'
+  if (shell === 'powershell') {
+    return renderPowerShellCommand(command)
+  }
+  return command.map((value) => quoteRecoveryArgument(value, shell)).join(' ')
 }
 
 export function renderResolvedOrchestrationCommand(
@@ -212,25 +241,48 @@ export function renderResolvedOrchestrationCommand(
   return renderCommand([executable, ...parts.slice(1)], platform, env)
 }
 
-function resolveRecoveryShell(
-  platform: NodeJS.Platform,
-  env: NodeJS.ProcessEnv
-): AgentStartupShell {
-  if (platform !== 'win32') {
-    return 'posix'
+// PowerShell 5.1 drops empty args, strips quotes, and lets trailing backslashes escape synthesized closing quotes.
+const POWERSHELL_5_LEGACY_ARG_ESCAPE = String.raw`if ($_ -eq '') { '""' } elseif ($_ -match '["\\]') { ${selfQuotePowerShellNativeArgExpression('$_')} } else { $_ }`
+// pwsh before 7.3 (no $PSNativeCommandArgumentPassing) also drops empty args and strips quotes, but quotes spaced args
+// itself, doubles their trailing backslashes, and skips backslash-escaped quotes when deciding whether to quote.
+const PWSH_LEGACY_ARG_ESCAPE = `if ($_ -eq '') { '""' } else { ${escapePowerShellNativeArgQuotesExpression('$_')} }`
+
+// Barewords PowerShell passes verbatim: a leading digit parses as a number, and `.` or `:` after a dash splits the parameter.
+const SAFE_POWERSHELL_PROGRAM = /^[A-Za-z][\w.-]*$/
+const SAFE_POWERSHELL_ARGUMENT = /^(?:[A-Za-z][\w.-]*|--?[A-Za-z][\w-]*)$/
+
+function renderPowerShellCommand(command: readonly string[]): string {
+  if (command.length === 0) {
+    return ''
   }
-  return resolveWindowsShellStartupFamily(
-    env.ORCA_TERMINAL_WINDOWS_SHELL ?? env.ORCA_WINDOWS_SHELL ?? env.ComSpec ?? env.COMSPEC
-  )
+  const [program, ...args] = command
+  const quotedProgram = quotePowerShellLiteral(program)
+  if (!args.some((arg) => arg === '' || arg.includes('"') || arg.endsWith('\\'))) {
+    // Plain hints stay shell-neutral, so a misdetected shell still runs them.
+    const bareArgs = args.map((arg) =>
+      SAFE_POWERSHELL_ARGUMENT.test(arg) ? arg : quotePowerShellLiteral(arg)
+    )
+    return SAFE_POWERSHELL_PROGRAM.test(program)
+      ? [program, ...bareArgs].join(' ')
+      : `& ${[quotedProgram, ...bareArgs].join(' ')}`
+  }
+  const argList = args.map(quotePowerShellLiteral).join(', ')
+  return `& { $a = @(${argList}); if (Test-Path variable:PSNativeCommandArgumentPassing) { $PSNativeCommandArgumentPassing = 'Standard' } elseif ($PSVersionTable.PSVersion.Major -lt 6) { $a = @($a | ForEach-Object { ${POWERSHELL_5_LEGACY_ARG_ESCAPE} }) } else { $a = @($a | ForEach-Object { ${PWSH_LEGACY_ARG_ESCAPE} }) }; if ($MyInvocation.ExpectingInput) { $input | & ${quotedProgram} @a } else { & ${quotedProgram} @a } }`
 }
 
-function quoteRecoveryArgument(value: string, shell: AgentStartupShell): string {
+// Characters literal in cmd, batch shims and CommandLineToArgvW.
+const SAFE_WINDOWS_CMD_TOKEN = /^[A-Za-z0-9_.-]+$/
+
+function quoteRecoveryArgument(
+  value: string,
+  shell: Exclude<AgentStartupShell, 'powershell'>
+): string {
   if (shell === 'cmd') {
+    if (SAFE_WINDOWS_CMD_TOKEN.test(value)) {
+      return value
+    }
     // cmd expands %VAR% inside double quotes; its argv encoder must escape percent pairs too.
     return quoteWindowsCmdArgument(value)
-  }
-  if (shell === 'powershell') {
-    return quotePowerShellNativeArgument(value)
   }
   return shellQuote(value)
 }

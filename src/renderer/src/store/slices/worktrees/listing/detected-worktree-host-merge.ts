@@ -11,6 +11,7 @@ import {
   worktreeMatchesHost
 } from './worktree-host-ownership'
 import { preserveConcurrentDetectedHeads } from './detected-worktree-head-identity'
+import { preserveLocalSharedUnread } from '../../workspace-attention/shared-workspace-unread'
 import type { WorktreeHostMatchOptions } from './worktree-slice-types'
 
 export function mergeDetectedWorktreesForHost(
@@ -25,15 +26,27 @@ export function mergeDetectedWorktreesForHost(
   options?: WorktreeHostMatchOptions
 ): DetectedWorktreeListResult {
   // Why stamp first: a twin's review-clear tombstone matches rows by their owner stamp.
-  const refreshedForHost = sanitizeHostedReviewLinksForBranchClears(
-    refreshed.worktrees.map((worktree) => withRepoHostOwnership(worktree, hostId, listing.setup)),
-    current?.worktrees
+  let stamped: DetectedWorktree[] | null = null
+  for (let index = 0; index < refreshed.worktrees.length; index++) {
+    const worktree = refreshed.worktrees[index]
+    const next = withRepoHostOwnership(worktree, hostId, listing.setup)
+    if (next !== worktree) {
+      stamped ??= [...refreshed.worktrees]
+      stamped[index] = next
+    }
+  }
+  const matchesHost = (worktree: DetectedWorktree) => worktreeMatchesHost(worktree, hostId, options)
+  const refreshedForHost = preserveLocalSharedUnread(
+    hostId,
+    sanitizeHostedReviewLinksForBranchClears(stamped ?? refreshed.worktrees, current?.worktrees),
+    current?.worktrees,
+    matchesHost
   )
   const worktrees = preserveConcurrentDetectedHeads(
     mergeWorktreesForHost(current?.worktrees, refreshedForHost, hostId, options),
     listing.requestStartedDetectedWorktrees,
     current?.worktrees,
-    (worktree) => worktreeMatchesHost(worktree, hostId, options)
+    matchesHost
   )
   if (
     current &&

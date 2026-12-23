@@ -6,6 +6,7 @@ import {
   getDriverForBrowserPage,
   hydrateBrowserDrivers,
   onBrowserDriverChange,
+  reconcileBrowserDriversForPages,
   setDriverForBrowserPage
 } from './browser-mobile-driver-store'
 
@@ -52,5 +53,17 @@ describe('browser-mobile-driver-state', () => {
     hydrateBrowserDrivers([{ browserPageId: 'closed-page', driver: { kind: 'desktop' } }])
 
     expect(getDriverForBrowserPage('closed-page')).toEqual({ kind: 'idle' })
+  })
+
+  it('does not retain desktop drivers when reconciling owned pages', () => {
+    setDriverForBrowserPage('owned-page', { kind: 'mobile', clientId: 'phone-1' })
+    setDriverForBrowserPage('other-page', { kind: 'mobile', clientId: 'phone-1' })
+
+    reconcileBrowserDriversForPages(new Set(['owned-page']), [
+      { browserPageId: 'owned-page', driver: { kind: 'desktop' } }
+    ])
+
+    expect(getDriverForBrowserPage('owned-page')).toEqual({ kind: 'idle' })
+    expect(isBrowserPageMobileDriven('other-page')).toBe(true)
   })
 })

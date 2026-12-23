@@ -1,78 +1,57 @@
-import type { ReactNode } from 'react'
-import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
-import { NavBar } from '../../components/nav-bar/NavBar'
-import { NavBarButton } from '../../components/nav-bar/NavBarButton'
-import { MobileSegmentedControl } from '../../components/controls/MobileSegmentedControl'
 import { View } from 'react-native'
 import { ChevronLeft, RefreshCw } from 'lucide-react-native'
-import { StatusDot } from '../../components/feedback/StatusDot'
-import { MobileTasksHostSubtitle } from './mobile-tasks-host-subtitle'
-import { styles } from '../mobile-tasks-legacy-styles'
-import { renderMobileTasksProviderControls } from './mobile-tasks-provider-controls'
-import { selectMobileTasksProvider } from './mobile-tasks-provider-pickers'
-import type { Translate } from '../../i18n/mobile-i18n'
+import { MobileSegmentedControl } from '../../components/controls/MobileSegmentedControl'
+import { NavBar } from '../../components/nav-bar/NavBar'
+import { NavBarButton } from '../../components/nav-bar/NavBarButton'
+import { useHostProfile } from '../../host-catalog/use-host-profile'
+import { useHostDisplay } from '../../host-descriptors/use-host-display'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useRefreshHint } from '../../query/refresh-hint'
+import { spacing } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
+import type { TasksTab } from '../task-list/task-view'
+import { selectTasksTab } from './mobile-tasks-filter-selection'
 
-function refreshLabels(t: Translate) {
-  return {
-    github: t('tasks.screenChrome.refreshGitHub', 'Refresh GitHub work'),
-    gitlab: t('tasks.screenChrome.refreshGitLab', 'Refresh GitLab work items'),
-    linear: t('tasks.screenChrome.refreshLinear', 'Refresh Linear'),
-    jira: t('tasks.screenChrome.refreshJira', 'Refresh Jira issues')
-  }
-}
-
-// Bar, then the source switch, then one row of scope chips; search and New task sit at the bottom.
+// Back, Tasks and Refresh, then the tabs: sources and filters live in the bar's filter sheet.
 export function renderMobileTasksChrome(model: ConnectionPresentationModel) {
-  const { provider, providerOptions, setTaskCopyFeedbackRootRef, taskUiReady } = model
   return (
-    <View ref={setTaskCopyFeedbackRootRef} style={styles.topChrome}>
-      <MobileTasksStatusBar
-        model={model}
-        accessory={
-          <>
-            {providerOptions.length > 1 ? (
-              <MobileSegmentedControl
-                segments={providerOptions}
-                selected={provider}
-                onSelect={(next) => {
-                  if (next !== provider) {
-                    selectMobileTasksProvider(model, next)
-                  }
-                }}
-                disabled={!taskUiReady}
-                fill
-                testIDPrefix="mobile-tasks-provider-"
-                // Hold the row's space but hide the default sources until the desktop says which exist, so chips never reflow.
-                style={[styles.providerSwitch, !taskUiReady && { opacity: 0 }]}
-              />
-            ) : null}
-
-            {renderMobileTasksProviderControls(model)}
-          </>
-        }
-      />
+    <View ref={model.setTaskCopyFeedbackRootRef} style={model.styles.topChrome}>
+      <MobileTasksNavBar model={model} />
+      <MobileTasksTabs model={model} />
     </View>
   )
 }
 
-// These pages have no pull-to-refresh, so Refresh stays in the bar.
-export function MobileTasksStatusBar({
-  model,
-  accessory
-}: {
-  model: ConnectionPresentationModel
-  accessory: ReactNode
-}) {
+function MobileTasksTabs({ model }: { model: ConnectionPresentationModel }) {
+  const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
+  const { tasksView } = model
+  return (
+    <MobileSegmentedControl<TasksTab>
+      tabs
+      fill
+      onSheet
+      segments={[
+        { value: 'for-you', label: t('tasks.tabs.forYou', 'For you') },
+        { value: 'issues', label: t('tasks.options.issues', 'Issues') },
+        { value: 'prs', label: t('tasks.options.pullRequests', 'Pull requests') }
+      ]}
+      // A board has no tab; any of these leaves it.
+      selected={tasksView === 'board' ? undefined : tasksView}
+      onSelect={(tab) => selectTasksTab(model, tab)}
+      testIDPrefix="mobile-tasks-tab-"
+      style={styles.tabs}
+    />
+  )
+}
+
+function MobileTasksNavBar({ model }: { model: ConnectionPresentationModel }) {
   const {
-    connState,
-    githubMode,
     githubProjectLoading,
-    headerVerdict,
     hostId,
+    isGithubProjectSearch,
     loading,
-    provider,
     refreshGitHubProject,
     refreshTasks,
     refreshing,
@@ -82,8 +61,11 @@ export function MobileTasksStatusBar({
   } = model
   const t = useMobileTranslation()
   const showRefreshLine = useRefreshHint(revalidating)
+  const host = useHostProfile(hostId)
+  const hostTitle = useHostDisplay(host).title
   return (
     <NavBar
+      grouped
       leading={
         <NavBarButton
           icon={ChevronLeft}
@@ -92,28 +74,22 @@ export function MobileTasksStatusBar({
         />
       }
       title={t('tasks.screenChrome.title', 'Tasks')}
-      subtitle={
-        <>
-          <StatusDot state={connState} verdict={headerVerdict} />
-          <MobileTasksHostSubtitle hostId={hostId} />
-        </>
-      }
+      // The host's name alone, as Automations and MCP show it; blank until it loads, never "Host".
+      subtitle={host ? hostTitle : ''}
       trailing={
+        // The page's lists can't be pulled to refresh in the WebView, so this is the way to re-read.
         <NavBarButton
           icon={RefreshCw}
-          accessibilityLabel={refreshLabels(t)[provider]}
+          accessibilityLabel={t('common.refresh', 'Refresh')}
           disabled={!taskUiReady || loading || refreshing || githubProjectLoading}
-          onPress={() => {
-            if (provider === 'github' && githubMode === 'project') {
-              refreshGitHubProject()
-              return
-            }
-            refreshTasks()
-          }}
+          onPress={isGithubProjectSearch ? refreshGitHubProject : refreshTasks}
         />
       }
-      accessory={accessory}
-      refreshing={showRefreshLine}
+      refreshing={showRefreshLine || refreshing}
     />
   )
 }
+
+const stylesSheet = themedStyleSheet(() => ({
+  tabs: { marginHorizontal: spacing.lg, marginTop: spacing.xs, marginBottom: spacing.xs }
+}))

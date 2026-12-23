@@ -1,3 +1,4 @@
+import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import type { AgentStartupShell } from '../../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { launchHostIsRemote } from '../../../../../../shared/agent-launch/startup/agent-launch-remote'
 import '@/lib/workspace/ownership/connection-context'
@@ -9,10 +10,19 @@ import type { LaunchAgentInNewTabArgs } from './launch-agent-in-new-tab-args'
 import {
   refineLocalLaunchPlatform,
   resolveExecutionHostAgentStartupShell,
-  resolveWorktreeExecutionHostPlatform
+  resolveRepoExecutionHostPlatform,
+  resolveWorktreeExecutionHostPlatform,
+  type KnownExecutionHostPlatform
 } from '@/runtime/hosts/platform/execution-host-facts'
 import type { ExecutionHostPlatformFact } from '@/runtime/hosts/platform/execution-host-platform-fact'
 import type { useAppStore } from '@/store/index'
+import { createDraftOverlay } from '@/store/status-transaction/draft-overlay'
+import { getLocalRepoProjectExecutionRuntimeContext } from '@/runtime/hosts/preflight/local-preflight-context'
+import { CLIENT_PLATFORM } from '@/lib/workspace/creation/new-workspace'
+import { resolveLocalWindowsTerminalShellOverrideForTab } from '../../../../../../shared/shell/launch/local-windows-terminal-runtime'
+import { isWslUncPath } from '../../../../../../shared/file-access/wsl-paths'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { ProjectExecutionRuntimeResolution } from '../../../../../../shared/execution-host/project-execution-runtime'
 
 export type AgentLaunchExecutionContext = {
   /** `undefined` means rival host rows disagree, which is not evidence of a remote. */
@@ -23,17 +33,78 @@ export type AgentLaunchExecutionContext = {
   queuedShell: AgentStartupShell | undefined
 }
 
+export type ExecutionHostLaunch = {
+  /** The host fact, with a local launch's OS refined by the caller's platform (e.g. WSL). */
+  host: KnownExecutionHostPlatform
+  isRemote: boolean
+  shell: AgentStartupShell | undefined
+}
+
+/** One host-fact-to-launch mapping, so preflight checks the OS, remoteness and shell the launch uses. */
+export function resolveExecutionHostLaunch(
+  fact: ExecutionHostPlatformFact,
+  args: {
+    launchPlatform: NodeJS.Platform | undefined
+    workspacePath: string | null | undefined
+    /** This client's Windows shell setting; only a local host reads it. */
+    terminalWindowsShell: string | null | undefined
+  }
+): ExecutionHostLaunch | { unavailable: Extract<ExecutionHostPlatformFact, { kind: 'withheld' }> } {
+  if (fact.kind === 'withheld') {
+    return { unavailable: fact }
+  }
+  const host = refineLocalLaunchPlatform(fact, args.launchPlatform)
+  return {
+    host,
+    isRemote: launchHostIsRemote(host.hostKind, args.workspacePath),
+    shell: resolveExecutionHostAgentStartupShell(host, args.terminalWindowsShell)
+  }
+}
+
+/** A repo-target launch before its worktree exists: the repo's host and the tab shell its project runtime spawns. */
+export function resolveRepoExecutionHostLaunch(
+  store: ReturnType<typeof useAppStore.getState>,
+  repo: Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'>,
+  launchPlatform: NodeJS.Platform | undefined
+): {
+  projectRuntime: ProjectExecutionRuntimeResolution | undefined
+  launch: ReturnType<typeof resolveExecutionHostLaunch>
+} {
+  const projectRuntime = repo.connectionId?.trim()
+    ? undefined
+    : getLocalRepoProjectExecutionRuntimeContext(store, repo.id, CLIENT_PLATFORM)
+  // Why: the agent runs on the repo's execution host, so its OS decides quoting, not this client's (#27971).
+  const fact = resolveRepoExecutionHostPlatform(
+    store,
+    readRuntimeStatuses(),
+    repo,
+    () => projectRuntime
+  )
+  const launch = resolveExecutionHostLaunch(fact, {
+    launchPlatform,
+    workspacePath: repo.path,
+    terminalWindowsShell: resolveLocalWindowsTerminalShellOverrideForTab({
+      explicitShellOverride: undefined,
+      defaultWindowsShell: store.settings?.terminalWindowsShell ?? undefined,
+      isWslWorktree: isWslUncPath(repo.path),
+      projectRuntime
+    })
+  })
+  return { projectRuntime, launch }
+}
+
 /** Scope the ordinary owner resolvers without changing the user's live selection. */
 export function agentTabLaunchStore(
   store: ReturnType<typeof useAppStore.getState>,
   args: Pick<LaunchAgentInNewTabArgs, 'worktreeId' | 'workspaceExecutionHostId'>
 ): ReturnType<typeof useAppStore.getState> {
-  return args.workspaceExecutionHostId
-    ? {
-        ...store,
+  const hostId = args.workspaceExecutionHostId
+  return hostId &&
+    (store.activeWorktreeId !== args.worktreeId || store.activeWorkspaceExecutionHostId !== hostId)
+    ? createDraftOverlay(store, {
         activeWorktreeId: args.worktreeId,
-        activeWorkspaceExecutionHostId: args.workspaceExecutionHostId
-      }
+        activeWorkspaceExecutionHostId: hostId
+      })
     : store
 }
 
@@ -56,21 +127,23 @@ export function resolveAgentLaunchExecutionContext(
   // Why: the agent runs on the workspace's execution host, so its OS and shell decide quoting (#22204).
   const fact = resolveWorktreeExecutionHostPlatform(
     store,
+    readRuntimeStatuses(),
     args.worktreeId,
     workspacePath,
     args.workspaceExecutionHostId
   )
-  if (fact.kind === 'withheld') {
-    return { unavailable: fact }
+  const launch = resolveExecutionHostLaunch(fact, {
+    launchPlatform: args.launchPlatform,
+    workspacePath,
+    terminalWindowsShell: store.settings?.terminalWindowsShell
+  })
+  if ('unavailable' in launch) {
+    return launch
   }
-  const launchHost = refineLocalLaunchPlatform(fact, args.launchPlatform)
   return {
     worktreeSshConnectionId,
-    resolvedLaunchPlatform: launchHost.platform,
-    isRemote: launchHostIsRemote(launchHost.hostKind, workspacePath),
-    queuedShell: resolveExecutionHostAgentStartupShell(
-      launchHost,
-      store.settings?.terminalWindowsShell
-    )
+    resolvedLaunchPlatform: launch.host.platform,
+    isRemote: launch.isRemote,
+    queuedShell: launch.shell
   }
 }

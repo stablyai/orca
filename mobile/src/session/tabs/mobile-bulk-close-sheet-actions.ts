@@ -1,17 +1,20 @@
+import { CopyX, X } from 'lucide-react-native'
 import type { MarkdownDocState } from '../../files/session-documents/session-document-state'
 import type { MobileSessionTab } from './mobile-session-tabs'
 import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal'
 import { selectBulkCloseTabs } from './mobile-tab-close-selection'
+import { countMobileSessionDesktopTabs } from './mobile-session-tab-rows'
 import { closeTabsAfterConfirmation } from '../../../../src/shared/workspace-layout/tab-groups/bulk-tab-close-confirmation'
 import { translate } from '../../i18n/mobile-i18n'
 
 type BulkCloseSheetDeps = {
   sessionTabsRef: { readonly current: readonly MobileSessionTab[] }
   markdownDocs: ReadonlyMap<string, MarkdownDocState>
+  orphanedMarkdownTabIdsRef?: { readonly current: ReadonlySet<string> }
   activeSessionTabIdRef: { readonly current: string | null }
   switchSessionTab: (tab: MobileSessionTab) => void
-  closeSessionTab: (tab: MobileSessionTab) => Promise<void>
-  confirmBulkClose: () => Promise<boolean>
+  closeSessionTab: (tab: MobileSessionTab) => Promise<unknown>
+  confirmBulkClose: (count: number) => Promise<boolean>
 }
 
 // Pass tab ids so long-press sheets share bulk-close orchestration without retaining full tabs.
@@ -20,6 +23,9 @@ export function createBulkCloseSheetActions(deps: BulkCloseSheetDeps) {
     selectBulkCloseTabs(deps.sessionTabsRef.current, anchorTabId).filter((candidate) => {
       if (candidate.type !== 'markdown') {
         return true
+      }
+      if (deps.orphanedMarkdownTabIdsRef?.current.has(candidate.id)) {
+        return false
       }
       // Why: the tab list's isDirty can lag behind a phone draft; the local
       // markdown doc state is the authority on unsaved edits.
@@ -53,14 +59,19 @@ export function createBulkCloseSheetActions(deps: BulkCloseSheetDeps) {
     return [
       {
         id: 'closeOtherTabs',
-        label: translate('session.bulkCloseSheetActions.closeOtherTabs', 'Close Other Tabs'),
+        label: translate('session.bulkCloseSheetActions.closeOtherTabs', 'Close other tabs'),
+        icon: CopyX,
         destructive: true,
         // Why: the confirm is its own native Modal; wait for this sheet to unmount (#10331).
         closeBeforePress: true,
         onPress: () => {
           void closeTabsAfterConfirmation(
             () => selectClosable(anchor.id).map((candidate) => candidate.id),
-            deps.confirmBulkClose,
+            // A split counts once, as the bar and the sheet count it.
+            () =>
+              deps.confirmBulkClose(
+                countMobileSessionDesktopTabs(selectClosable(anchor.id).map((tab) => ({ tab })))
+              ),
             (tabIds) => void bulkClose(anchor, tabIds)
           )
         }
@@ -70,21 +81,18 @@ export function createBulkCloseSheetActions(deps: BulkCloseSheetDeps) {
 }
 
 export function createCloseWithBulkActions(
-  closeSessionTab: (tab: MobileSessionTab) => Promise<void>,
+  closeSessionTab: (tab: MobileSessionTab) => Promise<unknown>,
   bulkActions: ReturnType<typeof createBulkCloseSheetActions>
 ) {
-  return (target: MobileSessionTab | null, dismiss: () => void): ActionSheetAction[] => [
+  return (target: MobileSessionTab): ActionSheetAction[] => [
     {
       id: 'close',
-      label: translate('common.close', 'Close'),
+      label: translate('session.tabMenu.closeTab', 'Close tab'),
+      icon: X,
       destructive: true,
-      onPress: () => {
-        dismiss()
-        if (target) {
-          void closeSessionTab(target)
-        }
-      }
+      closeBeforePress: target.type === 'markdown',
+      onPress: () => void closeSessionTab(target)
     },
-    ...bulkActions(target?.id)
+    ...bulkActions(target.id)
   ]
 }

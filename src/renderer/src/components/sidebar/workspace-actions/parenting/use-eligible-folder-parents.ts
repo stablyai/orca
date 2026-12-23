@@ -1,6 +1,8 @@
 import { useMemo } from 'react'
-import { useAppStore } from '@/store'
+import { shallow } from '@/store/shallow'
 import type { AppState } from '@/store/types'
+import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { useAppStoreWithHostStatusesWhen } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
@@ -14,7 +16,7 @@ function eligibleFolderParents(
   child: Worktree,
   folderWorkspaces: readonly FolderWorkspace[] | undefined,
   currentParentWorkspaceKey: string | undefined,
-  runtimeStatusByEnvironmentId: AppState['runtimeStatusByEnvironmentId']
+  runtimeStatusByEnvironmentId: RuntimeStatuses
 ): Worktree[] {
   return folderWorkspaces?.length
     ? getEligibleFolderParents({
@@ -29,37 +31,39 @@ function eligibleFolderParents(
 /** Folder workspaces a sidebar drop may nest `child` under, read once from the store at drop time
  * instead of re-rendering on every lineage or runtime status change. Its current folder stays a
  * target, as a worktree parent does: dropping a child back on its own folder keeps it there. */
-export function getDropFolderParentsInState(state: AppState, child: Worktree): Worktree[] {
-  return eligibleFolderParents(
-    child,
-    selectFolderWorkspaces(state),
-    undefined,
-    state.runtimeStatusByEnvironmentId
-  )
+export function getDropFolderParentsInState(
+  state: AppState,
+  statuses: RuntimeStatuses,
+  child: Worktree
+): Worktree[] {
+  return eligibleFolderParents(child, selectFolderWorkspaces(state), undefined, statuses)
 }
 
 /** Folder workspaces Set Parent offers `child`; the menu gate, the picker and a sidebar drop read
  * the same policy. */
 export function useEligibleFolderParents(child: Worktree | undefined, enabled = true): Worktree[] {
-  const folderWorkspaces = useAppStore((s) => (enabled ? selectFolderWorkspaces(s) : undefined))
-  const currentParentWorkspaceKey = useAppStore((s) =>
-    enabled && child
-      ? s.workspaceLineageByChildKey[worktreeWorkspaceKey(child.id)]?.parentWorkspaceKey
-      : undefined
-  )
-  const runtimeStatusByEnvironmentId = useAppStore((s) =>
-    enabled ? s.runtimeStatusByEnvironmentId : undefined
+  const inputs = useAppStoreWithHostStatusesWhen(
+    enabled && child !== undefined,
+    (state, statuses) => ({
+      folders: selectFolderWorkspaces(state),
+      currentParentWorkspaceKey: child
+        ? state.workspaceLineageByChildKey[worktreeWorkspaceKey(child.id)]?.parentWorkspaceKey
+        : undefined,
+      statuses
+    }),
+    null,
+    shallow
   )
   return useMemo(
     () =>
-      enabled && child && runtimeStatusByEnvironmentId
+      child && inputs
         ? eligibleFolderParents(
             child,
-            folderWorkspaces,
-            currentParentWorkspaceKey,
-            runtimeStatusByEnvironmentId
+            inputs.folders,
+            inputs.currentParentWorkspaceKey,
+            inputs.statuses
           )
         : NO_FOLDER_PARENTS,
-    [child, currentParentWorkspaceKey, enabled, folderWorkspaces, runtimeStatusByEnvironmentId]
+    [child, inputs]
   )
 }

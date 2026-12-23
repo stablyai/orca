@@ -1,4 +1,5 @@
 import type { HostUsageLimitCut } from '../recovery/structured-agent-session-usage-limit-chain'
+import type { AccountSwitchHold } from '../recovery/structured-agent-session-switch-verdicts'
 import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type {
   AgentSessionStatusEvent,
@@ -37,6 +38,8 @@ export type StatusFeedSession = {
 export type StructuredAgentSessionStatusFeedDeps = {
   sessions: ReadonlyMap<string, StatusFeedSession>
   starting?: (sessionId: string) => boolean
+  /** The agent's live activity says it is compacting. */
+  compacting?: (sessionId: string) => boolean
   getConversation: (sessionId: string) => AgentSessionConversationView | null
   listConversations?: () => AgentSessionConversationView[]
   /** Reading a closed chat reopens it; true keeps its existing row updating but adds no new one. */
@@ -51,6 +54,9 @@ export type StructuredAgentSessionStatusFeedDeps = {
     id: string,
     cut: HostUsageLimitCut | null
   ) => AgentSessionStatusSummary['usageLimitContinue']
+  /** True while automatic account switching holds a usage-limit end (pending or moved). */
+  /** `quiet`: held like `pending`, with no switch to announce (moved already, or no other account). */
+  switchHoldsEnd?: (id: string, cut: HostUsageLimitCut | null) => AccountSwitchHold
   /** Absent: the running child applies the mode it launched with. */
   runningPermissionMode?: (sessionId: string) => string | undefined
   now: () => number
@@ -70,6 +76,8 @@ export type StructuredAgentSessionStatusFeedDeps = {
     producer?: StructuredAgentSessionChildWorkProducer
   ) => void
   drainChildWork?: (sessionId?: string) => Promise<void>
+  /** After a subject's children were forgotten (synchronously, cascade included). */
+  onSubjectForgotten?: (sessionId: string) => void
   namingActiveSessionIds?: () => string[]
   namingFailure?: (sessionId: string) => StructuredChatNamingFailure | undefined
   onAgentStarted?: (sessionId: string) => void
@@ -78,7 +86,12 @@ export type StructuredAgentSessionStatusFeedDeps = {
 export type StructuredAgentSessionStatusSubscriber = {
   id: string
   emit: (event: AgentSessionStatusEvent) => void
+  /** Which agents' sessions the reader is shown; a `removed` frame names only those. Absent: every agent. */
+  readsAgent?: (agent: string) => boolean
 }
+
+/** A deleted chat's session and the agent it ran, for readers shown only some agents. */
+export type RemovedStatusSession = { sessionId: string; agent: string }
 
 export type StatusPublication = {
   summary: AgentSessionStatusSummary

@@ -84,8 +84,11 @@ function hasSentRequest(socket: MockWebSocket, method: string): boolean {
   return socket.sent.some((payload) => readRequest(payload)?.method === method)
 }
 
-function connectAuthenticated(): { client: ReturnType<typeof connect>; socket: MockWebSocket } {
-  const client = connect('ws://desktop.invalid', 'token', 'server-key')
+function connectAuthenticated(endpoint = 'ws://desktop.invalid'): {
+  client: ReturnType<typeof connect>
+  socket: MockWebSocket
+} {
+  const client = connect(endpoint, 'token', 'server-key')
   const socket = mockSockets[mockSockets.length - 1]!
   socket.open()
   socket.receive(JSON.stringify({ type: 'e2ee_ready' }))
@@ -94,7 +97,7 @@ function connectAuthenticated(): { client: ReturnType<typeof connect>; socket: M
 }
 
 // Written frames with lost replies must remain delivery-unknown so UI cannot claim a mutation definitely failed.
-describe('mobile rpc-client delivery ambiguity marking', () => {
+describe('mobile rpc-client socket recovery', () => {
   beforeEach(() => {
     vi.useFakeTimers()
     mockSockets.length = 0
@@ -199,5 +202,121 @@ describe('mobile rpc-client delivery ambiguity marking', () => {
     expect(error).toMatchObject({ message: 'Connection interrupted' })
     expect(isRpcDeliveryUnknown(error)).toBe(false)
     client.close()
+  })
+
+  it.each([false, true])(
+    'follows up a stalled network dial while preserving an active handshake (opened: %s)',
+    async (opened) => {
+      const { client, socket } = connectAuthenticated()
+      socket.drop()
+      client.notifyForeground('network-change')
+      const retrySocket = mockSockets[1]!
+      await vi.advanceTimersByTimeAsync(200)
+      client.notifyForeground('network-change')
+      await vi.advanceTimersByTimeAsync(3_800)
+      if (opened) {
+        retrySocket.open()
+      }
+      await vi.advanceTimersByTimeAsync(199)
+      expect(mockSockets).toHaveLength(2)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(mockSockets).toHaveLength(opened ? 2 : 3)
+      client.close()
+    }
+  )
+
+  it.each([false, true])(
+    'resets resume backoff only for previously reachable Tailscale hosts (reachable: %s)',
+    async (previouslyConnected) => {
+      const endpoint = 'ws://100.64.0.2:6768'
+      const client = previouslyConnected
+        ? connectAuthenticated(endpoint).client
+        : connect(endpoint, 'token', 'server-key')
+      mockSockets[0]!.drop()
+      await vi.advanceTimersByTimeAsync(500)
+      mockSockets[1]!.drop()
+      expect(client.getReconnectAttempt()).toBe(2)
+
+      if (previouslyConnected) {
+        client.notifyForeground('network-change')
+        await vi.advanceTimersByTimeAsync(200)
+      }
+      client.notifyForeground('app-resume')
+      expect(mockSockets).toHaveLength(3)
+      expect(client.getReconnectAttempt()).toBe(previouslyConnected ? 0 : 2)
+      client.close()
+    }
+  )
+
+  it('keeps connect waiters alive and skips phantom retry logs when replacing a stale dial', async () => {
+    const retryLogs: string[] = []
+    const client = connect('ws://100.64.0.2:6768', 'token', 'server-key', {
+      onLog: (entry) => {
+        if (entry.code === 'retry-scheduled') {
+          retryLogs.push(entry.message)
+        }
+      }
+    })
+    const socket = mockSockets.at(-1)!
+    socket.open()
+    socket.receive(JSON.stringify({ type: 'e2ee_ready' }))
+    socket.receive('encrypted:{"type":"e2ee_authenticated"}')
+    socket.drop()
+    for (let i = 0; i < 12; i++) {
+      await vi.advanceTimersToNextTimerAsync()
+      if (i < 11) {
+        mockSockets.at(-1)!.drop()
+      }
+    }
+    expect(client.getState()).toBe('connecting')
+    retryLogs.length = 0
+
+    await vi.advanceTimersByTimeAsync(3_000)
+    const pending = client.sendRequest('status.get')
+
+    client.notifyForeground('app-resume')
+    expect(retryLogs).toEqual([])
+    const freshSocket = mockSockets.at(-1)!
+    freshSocket.open()
+    freshSocket.receive(JSON.stringify({ type: 'e2ee_ready' }))
+    freshSocket.receive('encrypted:{"type":"e2ee_authenticated"}')
+    await Promise.resolve()
+    const statusReq = freshSocket.sent.map(readRequest).find((req) => req?.method === 'status.get')
+    expect(statusReq).toBeDefined()
+    freshSocket.receive(`encrypted:${JSON.stringify({ id: statusReq!.id, ok: true, result: {} })}`)
+
+    await expect(pending).resolves.toMatchObject({ ok: true })
+    client.close()
+  })
+
+  it('gives connected Tailscale sockets two 4s network-change probes while keeping LAN at one', async () => {
+    const tailnet = connectAuthenticated('ws://100.64.0.2:6768')
+    const lan = connectAuthenticated('ws://192.168.1.20:6768')
+
+    tailnet.client.notifyForeground('network-change')
+    lan.client.notifyForeground('network-change')
+
+    await vi.advanceTimersByTimeAsync(4_000)
+    expect(lan.client.getState()).toBe('reconnecting')
+    expect(tailnet.client.getState()).toBe('connected')
+
+    await vi.advanceTimersByTimeAsync(1_500)
+    const secondProbe = tailnet.socket.sent
+      .map(readRequest)
+      .findLast((req) => req?.id.startsWith('mobile-liveness-'))
+    expect(secondProbe).toBeDefined()
+    tailnet.socket.receive(
+      `encrypted:${JSON.stringify({ id: secondProbe!.id, ok: true, result: {} })}`
+    )
+    expect(tailnet.client.getState()).toBe('connected')
+
+    // A genuinely dead Tailscale link still closes after the second 4s miss (8s total).
+    await vi.advanceTimersByTimeAsync(10_000)
+    tailnet.client.notifyForeground('network-change')
+    await vi.advanceTimersByTimeAsync(8_000)
+    expect(tailnet.client.getState()).toBe('reconnecting')
+
+    tailnet.client.close()
+    lan.client.close()
   })
 })

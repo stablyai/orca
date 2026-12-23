@@ -1,28 +1,36 @@
-import type { RuntimeEnvironmentStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
+import { subscribeTeammateViewStatus } from '@/runtime/hosts/teammate-views/teammate-view-environment'
 import type { RuntimeHostConnectionState } from '../../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
 import { createPairedRuntimeParkingEnvironmentIdsSelector } from '@/components/terminal-pane/parking/retention/paired-runtime-parking-capabilities'
+import {
+  diffStatuses,
+  runtimeHostStatusEntry,
+  type RuntimeStatusChange,
+  type RuntimeStatuses
+} from './runtime-host-status-entry'
+
+export {
+  runtimeHostStatusEntry,
+  type RuntimeStatusChange,
+  type RuntimeStatuses
+} from './runtime-host-status-entry'
 
 type RuntimeStatusState = {
-  runtimeStatusByEnvironmentId: ReadonlyMap<string, RuntimeEnvironmentStatus>
+  runtimeStatusByEnvironmentId: RuntimeStatuses
 }
-type RuntimeStatusStore = {
+export type RuntimeStatusStore = {
   getState: () => RuntimeStatusState
+  // Optional arguments so stores whose listeners take none (test doubles, adapters) also fit.
   subscribe: (
-    listener: (state: RuntimeStatusState, previous: RuntimeStatusState) => void
+    listener: (state?: RuntimeStatusState, previous?: RuntimeStatusState) => void
   ) => () => void
 }
 type Listener = () => void
-type RuntimeStatuses = RuntimeStatusState['runtimeStatusByEnvironmentId']
-export type RuntimeStatusChange = {
-  ids: ReadonlySet<string>
-  added: readonly string[]
-  deleted: ReadonlySet<string>
-}
 type ChangeListener = (change: RuntimeStatusChange) => void
 type ConnectionSubscription = {
   snapshot: RuntimeHostConnectionState
   listeners: Set<Listener>
+  stopView: () => void
 }
 
 export function createRuntimeStatusSubscriptions(store: RuntimeStatusStore) {
@@ -36,16 +44,18 @@ export function createRuntimeStatusSubscriptions(store: RuntimeStatusStore) {
   let previousStatuses: RuntimeStatuses | undefined
   let unsubscribeStore: (() => void) | null = null
 
+  function readStatuses(): RuntimeStatuses {
+    return store.getState().runtimeStatusByEnvironmentId
+  }
+
   function getConnectionSnapshot(environmentId: string | null): RuntimeHostConnectionState {
     return runtimeHostConnectionStateForEntry(
-      environmentId === null
-        ? undefined
-        : store.getState().runtimeStatusByEnvironmentId.get(environmentId)
+      environmentId === null ? undefined : runtimeHostStatusEntry(readStatuses(), environmentId)
     )
   }
 
   function getParkingSnapshot(): ReadonlySet<string> {
-    return selectParking(store.getState().runtimeStatusByEnvironmentId)
+    return selectParking(readStatuses())
   }
 
   function ensureSubscription(): void {
@@ -56,7 +66,7 @@ export function createRuntimeStatusSubscriptions(store: RuntimeStatusStore) {
     const initial: RuntimeStatusState | undefined = store.getState()
     previousStatuses = initial?.runtimeStatusByEnvironmentId
     unsubscribeStore = store.subscribe((_state, prior) => {
-      const statuses = store.getState().runtimeStatusByEnvironmentId
+      const statuses = readStatuses()
       // Subscribed during creation: the first write's prior state is the real baseline.
       const previous = previousStatuses ?? prior?.runtimeStatusByEnvironmentId
       if (statuses === previous) {
@@ -98,7 +108,9 @@ export function createRuntimeStatusSubscriptions(store: RuntimeStatusStore) {
         if (statuses.get(environmentId) === previous?.get(environmentId)) {
           continue
         }
-        const snapshot = runtimeHostConnectionStateForEntry(statuses.get(environmentId))
+        const snapshot = runtimeHostConnectionStateForEntry(
+          runtimeHostStatusEntry(statuses, environmentId)
+        )
         if (snapshot === subscription.snapshot) {
           continue
         }
@@ -147,7 +159,24 @@ export function createRuntimeStatusSubscriptions(store: RuntimeStatusStore) {
     ensureSubscription()
     let subscription = connections.get(environmentId)
     if (!subscription) {
-      subscription = { snapshot: getConnectionSnapshot(environmentId), listeners: new Set() }
+      const next: ConnectionSubscription = {
+        snapshot: getConnectionSnapshot(environmentId),
+        listeners: new Set(),
+        stopView: () => {}
+      }
+      next.stopView = subscribeTeammateViewStatus(environmentId, () => {
+        const snapshot = getConnectionSnapshot(environmentId)
+        if (snapshot === next.snapshot) {
+          return
+        }
+        next.snapshot = snapshot
+        for (const notify of Array.from(next.listeners)) {
+          if (next.listeners.has(notify)) {
+            notify()
+          }
+        }
+      })
+      subscription = next
       connections.set(environmentId, subscription)
     }
     const registered = () => listener()
@@ -160,6 +189,7 @@ export function createRuntimeStatusSubscriptions(store: RuntimeStatusStore) {
       released = true
       subscription.listeners.delete(registered)
       if (subscription.listeners.size === 0) {
+        subscription.stopView()
         connections.delete(environmentId)
       }
       releaseIfUnused()
@@ -198,7 +228,13 @@ export function createRuntimeStatusSubscriptions(store: RuntimeStatusStore) {
     const registered = () => listener()
     listeners.add(registered)
     const owned = listeners
+    const stopView = subscribeTeammateViewStatus(environmentId, () => {
+      if (owned.has(registered)) {
+        registered()
+      }
+    })
     return () => {
+      stopView()
       owned.delete(registered)
       if (owned.size === 0 && entryListeners.get(environmentId) === owned) {
         entryListeners.delete(environmentId)
@@ -218,6 +254,11 @@ export function createRuntimeStatusSubscriptions(store: RuntimeStatusStore) {
     }
   }
 
+  /** One wake per store publication, host status included; never twice for one publication. */
+  function subscribeStore(listener: Listener): () => void {
+    return store.subscribe(listener)
+  }
+
   /** Names the hosts each status write touched, after every keyed view's baseline is set. */
   function subscribeStatusChanges(listener: ChangeListener): () => void {
     ensureSubscription()
@@ -230,39 +271,19 @@ export function createRuntimeStatusSubscriptions(store: RuntimeStatusStore) {
   }
 
   return {
+    readStatuses,
     getConnectionSnapshot,
     subscribeConnection,
     getParkingSnapshot,
     subscribeParking,
     subscribeEntry,
     subscribeStatuses,
-    subscribeStatusChanges
+    subscribeStatusChanges,
+    subscribeStore
   }
 }
 
-function diffStatuses(
-  previous: RuntimeStatuses | undefined,
-  next: RuntimeStatuses
-): RuntimeStatusChange {
-  const ids = new Set<string>()
-  const added: string[] = []
-  const deleted = new Set<string>()
-  for (const [environmentId, entry] of next) {
-    if (!previous?.has(environmentId)) {
-      added.push(environmentId)
-      ids.add(environmentId)
-    } else if (previous.get(environmentId) !== entry) {
-      ids.add(environmentId)
-    }
-  }
-  for (const environmentId of previous?.keys() ?? []) {
-    if (!next.has(environmentId)) {
-      deleted.add(environmentId)
-      ids.add(environmentId)
-    }
-  }
-  return { ids, added, deleted }
-}
+export type RuntimeStatusSubscriptions = ReturnType<typeof createRuntimeStatusSubscriptions>
 
 // Keyed by getState: the store's hook and the api its slices receive are different objects sharing it.
 const subscriptionsByStore = new WeakMap<
@@ -286,4 +307,24 @@ export function runtimeStatusSubscriptionsFor(
     subscriptionsByStore.set(key, subscriptions)
   }
   return subscriptions
+}
+
+/** One callback per store publication with the host statuses on each side of it. */
+export function subscribeStoreWithStatuses<S extends RuntimeStatusState>(
+  store: { subscribe: (listener: (state: S, previous: S) => void) => () => void },
+  listener: (
+    state: S,
+    previous: S,
+    statuses: RuntimeStatuses,
+    previousStatuses: RuntimeStatuses
+  ) => void
+): () => void {
+  return store.subscribe((state, previous) =>
+    listener(
+      state,
+      previous,
+      state.runtimeStatusByEnvironmentId,
+      previous.runtimeStatusByEnvironmentId
+    )
+  )
 }

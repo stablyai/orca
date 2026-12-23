@@ -1,32 +1,38 @@
-// Generating an avatar with a local image-capable agent; the run is canceled if the picker closes.
+// Generating an avatar with a local image-capable agent. The run lives in the request store: unmounting
+// the hook releases it, which ends a run for a bot not yet made and lets one for a bot that exists go on.
 import { useEffect, useRef, useState } from 'react'
-import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useAppStore } from '@/store'
-import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { botRefKey } from '@/lib/bot-hosts'
 import type {
-  AvatarGenerationApi,
-  AvatarGenerationCapability,
   AvatarGenerationFailure,
   AvatarImageAgent,
-  AvatarImageAgentStatus,
-  GeneratedAvatarImage
+  AvatarImageAgentStatus
 } from '../../../../shared/avatar-generation/avatar-generation-contract'
-import { describesRealPerson } from '../../../../shared/avatar-generation/avatar-generation-prompt'
 import { pickAvatarAgent } from '../../../../shared/avatar-generation/avatar-generation-agent-choice'
-import { avatarPngFromBlob } from './bot-avatar-intake'
+import { refreshAvatarCapability, useAvatarCapability } from './avatar-generation-capability-store'
+import {
+  avatarRequestPending,
+  cancelAvatarRequest,
+  handOffAvatarRequest,
+  releaseAvatarRequest,
+  setWaitingPicture,
+  startAvatarRequest,
+  useBotRequest,
+  useWaitingPicture,
+  type AvatarRequestHost,
+  type AvatarRequestOwner,
+  type GeneratedAvatar
+} from './avatar-generation-requests'
+
+export type { GeneratedAvatar } from './avatar-generation-requests'
+
+const NO_AGENTS: readonly AvatarImageAgentStatus[] = []
 
 export type AvatarGenerationRun =
   | { kind: 'idle' }
   | { kind: 'running'; agent: AvatarImageAgent }
   | { kind: 'error'; failure: AvatarGenerationFailure; agent?: AvatarImageAgent }
-
-/** The last picture made: the square 512 px PNG an upload would save, and what it was asked for. */
-export type GeneratedAvatar = { png: string; description: string }
-
-function generationApi(): AvatarGenerationApi | null {
-  // Desktop only: a paired web or phone client has no local agents to run.
-  return isWebClientLocation() ? null : (window.api?.avatarGeneration ?? null)
-}
 
 function rememberAgent(agent: AvatarImageAgent): void {
   const { settings, updateSettings } = useAppStore.getState()
@@ -35,67 +41,81 @@ function rememberAgent(agent: AvatarImageAgent): void {
   }
 }
 
-function imageBlob(image: GeneratedAvatarImage): Blob {
-  const bytes = Uint8Array.from(atob(image.base64), (char) => char.charCodeAt(0))
-  return new Blob([bytes], { type: image.mimeType })
+let draftCount = 0
+
+export type AvatarGenerationOptions = { owner: () => AvatarRequestOwner; onFailed?: () => void }
+/** A Generate face's: `background` when its host keeps it above the picker's popover. */
+export type GenerateFaceOptions = AvatarGenerationOptions & { background?: boolean }
+
+/** A name for a bot not yet made, for the picture waiting for it. */
+export function newAvatarDraftKey(): string {
+  draftCount += 1
+  return `avatar-draft:${draftCount}`
 }
 
-export function useAvatarGeneration(onResult: (result: GeneratedAvatar) => void): {
-  agents: AvatarImageAgentStatus[]
-  /** null while no capable agent was found. */
+/** A picture made waits for `owner` until it is used or discarded. `onReady` and `onFailed` run as a run
+ *  of this host's ends, after its state is set. */
+export function useAvatarGeneration(
+  onReady: () => void,
+  { owner, onFailed }: AvatarGenerationOptions
+): {
+  agents: readonly AvatarImageAgentStatus[]
+  /** null while no agent is ready or still checking. */
   agent: AvatarImageAgent | null
   selectAgent: (agent: AvatarImageAgent) => void
   run: AvatarGenerationRun
-  /** Kept while the picker is open, through later runs that fail or are canceled. */
-  result: GeneratedAvatar | null
+  /** Made and not yet decided on; kept through later runs that fail or are canceled. */
+  waiting: GeneratedAvatar | null
+  /** What the run in progress, or else the waiting picture, was asked for. */
+  asked: string | null
+  /** Drops the waiting picture. */
+  settle: () => void
   generate: (description: string) => void
   cancel: () => void
   clearError: () => void
+  /** Create took the dialog's picture: a run still going follows the bot being made. */
+  handOff: (
+    target: Parameters<typeof handOffAvatarRequest>[1]
+  ) => ReturnType<typeof handOffAvatarRequest>
+  /** Releases a run still going (as unmounting does) and drops the waiting picture. */
+  reset: () => void
 } {
-  const [agents, setAgents] = useState<AvatarImageAgentStatus[]>([])
-  const remembered = useAppStore((store) => store.settings?.avatarGenerationAgent)
+  const agents = useAvatarCapability() ?? NO_AGENTS
+  const remembered = useAppStoreKey('settings', (settings) => settings?.avatarGenerationAgent)
   const [chosen, setChosen] = useState<AvatarImageAgent | null>(null)
-  const agent = pickAvatarAgent(agents, chosen ?? remembered)
-  const [run, setRun] = useState<AvatarGenerationRun>({ kind: 'idle' })
-  const [result, setResult] = useState<GeneratedAvatar | null>(null)
+  const agent = pickAvatarAgent(agents, chosen, remembered)
+  const [ownRun, setRun] = useState<AvatarGenerationRun>({ kind: 'idle' })
   const current = useRef<string | null>(null)
-  // A result can land after the face moved; the picker decides then whether it applies.
-  const latestOnResult = useRef(onResult)
+  const latest = useRef({ onReady, onFailed })
   useEffect(() => {
-    latestOnResult.current = onResult
+    latest.current = { onReady, onFailed }
   })
-
-  const setStatus = (target: AvatarImageAgent, status: AvatarImageAgentStatus['status']): void =>
-    setAgents((list) =>
-      list.map((entry) => (entry.agent === target ? { agent: target, status } : entry))
-    )
+  const target = owner()
+  const draftKey = target.kind === 'draft' ? target.key : null
+  const key = target.kind === 'bot' ? botRefKey(target.bot) : target.key
+  const waiting = useWaitingPicture(key)
+  // A run started before this mount (Settings left and opened again) still shows, and can be canceled.
+  const active = useBotRequest(key)
+  const run: AvatarGenerationRun = active ? { kind: 'running', agent: active.agent } : ownRun
 
   useEffect(() => {
-    const api = generationApi()
-    if (!api) {
-      return
-    }
-    let live = true
-    void api.capability().then(
-      (found: AvatarGenerationCapability | undefined) => {
-        // A bridge without this namespace (web fallbacks) answers undefined: keep Generate hidden.
-        if (live && Array.isArray(found?.agents)) {
-          setAgents(found.agents)
-        }
-      },
-      () => {}
-    )
+    // Picks up agents installed or signed in since the last check, for the next open's layout.
+    refreshAvatarCapability()
     return () => {
-      live = false
-      // An open run costs the user's usage; nobody is left to see it.
       if (current.current) {
-        void api.cancel({ requestId: current.current }).catch(() => {})
+        releaseAvatarRequest(current.current)
         current.current = null
       }
+      if (draftKey) {
+        setWaitingPicture(draftKey, null)
+      }
     }
-  }, [])
+  }, [draftKey])
 
   const selectAgent = (next: AvatarImageAgent): void => {
+    if (!agents.some((entry) => entry.agent === next && entry.status === 'ready')) {
+      return
+    }
     setChosen(next)
     rememberAgent(next)
     if (run.kind === 'error') {
@@ -104,71 +124,57 @@ export function useAvatarGeneration(onResult: (result: GeneratedAvatar) => void)
   }
 
   const generate = (description: string): void => {
-    const api = generationApi()
     const text = description.trim()
-    if (!api || !text || !agent || run.kind === 'running') {
+    if (!text || !agent || active || avatarRequestPending(current.current)) {
       return
     }
-    if (describesRealPerson(text)) {
-      setRun({ kind: 'error', failure: 'real-person' })
-      return
-    }
-    const requestId = createNonSecureContextUuid()
-    current.current = requestId
-    rememberAgent(agent)
-    setRun({ kind: 'running', agent })
-    const fail = (failure: AvatarGenerationFailure): void => {
-      if (current.current === requestId) {
-        current.current = null
-        setRun({ kind: 'error', failure, agent })
+    const runAgent = agent
+    let id: string | null = null
+    const ours = (): boolean => id !== null && current.current === id
+    const host: AvatarRequestHost = {
+      landed: () => {
+        if (ours()) {
+          current.current = null
+          setRun({ kind: 'idle' })
+          latest.current.onReady()
+        }
+      },
+      failed: (failure, failedAgent) => {
+        if (ours()) {
+          current.current = null
+          if (failure === 'signed-out' && failedAgent) {
+            setChosen((now) => (now === failedAgent ? null : now))
+          }
+          setRun({ kind: 'error', failure, agent: failedAgent })
+          latest.current.onFailed?.()
+        }
+      },
+      ended: () => {
+        if (ours()) {
+          current.current = null
+          setRun({ kind: 'idle' })
+        }
       }
     }
-    void api.generate({ requestId, description: text, agent }).then(
-      async (outcome) => {
-        if (current.current !== requestId) {
-          return
-        }
-        if (!outcome.ok) {
-          if (outcome.error === 'canceled') {
-            current.current = null
-            setRun({ kind: 'idle' })
-            return
-          }
-          if (outcome.error === 'signed-out') {
-            setStatus(agent, 'signed-out')
-          }
-          fail(outcome.error)
-          return
-        }
-        // A run that worked proves the agent ready, whatever an older probe said.
-        setStatus(outcome.agent, 'ready')
-        // The same square crop an upload gets, so what shows is exactly what saves.
-        const png = await avatarPngFromBlob(imageBlob(outcome.image)).catch(() => null)
-        if (current.current !== requestId) {
-          return
-        }
-        if (!png) {
-          fail('no-image')
-          return
-        }
-        current.current = null
-        const made = { png, description: text }
-        setResult(made)
-        setRun({ kind: 'idle' })
-        latestOnResult.current(made)
-      },
-      () => fail('failed')
-    )
+    id = startAvatarRequest({
+      description: text,
+      agent,
+      owner: target,
+      host
+    })
+    if (!id) {
+      return
+    }
+    current.current = id
+    setRun({ kind: 'running', agent: runAgent })
   }
 
   const cancel = (): void => {
-    const requestId = current.current
+    const requestId = current.current ?? active?.id
     current.current = null
     setRun({ kind: 'idle' })
     if (requestId) {
-      void generationApi()
-        ?.cancel({ requestId })
-        .catch(() => {})
+      cancelAvatarRequest(requestId)
     }
   }
 
@@ -177,9 +183,20 @@ export function useAvatarGeneration(onResult: (result: GeneratedAvatar) => void)
     agent,
     selectAgent,
     run,
-    result,
+    waiting,
+    asked: active?.description ?? waiting?.description ?? null,
+    settle: () => setWaitingPicture(key, null),
     generate,
     cancel,
-    clearError: () => setRun((now) => (now.kind === 'error' ? { kind: 'idle' } : now))
+    clearError: () => setRun((now) => (now.kind === 'error' ? { kind: 'idle' } : now)),
+    handOff: (target) => handOffAvatarRequest(current.current, target),
+    reset: () => {
+      if (current.current) {
+        releaseAvatarRequest(current.current)
+        current.current = null
+      }
+      setRun({ kind: 'idle' })
+      setWaitingPicture(key, null)
+    }
   }
 }

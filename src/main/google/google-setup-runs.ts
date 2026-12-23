@@ -1,12 +1,12 @@
 // Each bot's Google setup run on this computer, saved beside this runtime's data so it survives a
 // restart. The bot moves it with `orca bot google-setup`; the owner's card answers change its path.
 // Nothing a bot sends can hand itself the clicks back: only an owner answer leaves Guide me here.
+import type { BotHomeOf } from '../../shared/bots/bot-home-of'
 import { randomUUID } from 'node:crypto'
-import { mkdirSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { z } from 'zod'
 import {
-  GoogleSetupRunSchema,
+  googleSetupAwaitsKey,
   type GoogleSetupCard,
   type GoogleSetupRunMode,
   type GoogleSetupRun,
@@ -14,25 +14,35 @@ import {
   type GoogleSetupStepStatus
 } from '../../shared/google/google-setup-run'
 import type { GoogleServiceChoice } from '../../shared/google/google-scopes'
-import { googleSetupCardKey, type GoogleSetupCardRef } from '../../shared/google/google-setup-card'
-import { writeFileAtomically } from '../filesystem/atomic-file-publication'
+import { reserveGoogleSetupCards, confirmGoogleSetupCards } from './google-setup-card-delivery'
+import type { GoogleSetupCardRef } from '../../shared/google/google-setup-card'
+import { GoogleSetupRunFile } from './google-setup-run-file'
 import { getDataFile } from '../persistence/loading-store/user-data-path'
 import {
   botClicks,
+  GOOGLE_SETUP_FINISHED_OUTSIDE_NOTE,
   GoogleSetupError,
+  GoogleSetupOwnerCardError,
   isPersonOwnedStep,
+  lateDone,
   PERSON_FINISHES,
   recordAnswer,
   startMode,
   type GoogleSetupActor
 } from './google-setup-rules'
+import { revivedGoogleSetupRun } from './google-setup-revive'
 
-export { GoogleSetupError, isPersonOwnedStep, type GoogleSetupActor }
-
-const FileSchema = z.object({ runs: z.record(z.string(), GoogleSetupRunSchema).default({}) })
+export { GoogleSetupError, GoogleSetupOwnerCardError, isPersonOwnedStep, type GoogleSetupActor }
 
 export type GoogleSetupChange =
-  | { action: 'start'; mode?: GoogleSetupRunMode; browserPageId?: string }
+  | {
+      action: 'start'
+      mode?: GoogleSetupRunMode
+      browserPageId?: string
+      newApp?: true
+      /** Whose Home Chat gets its cards: whoever started it. */
+      home?: BotHomeOf
+    }
   | {
       action: 'step'
       step: GoogleSetupStep
@@ -53,64 +63,108 @@ export type GoogleSetupChange =
   | { action: 'done' }
   /** Orca's own reading that the key didn't arrive; never sent by a bot. */
   | { action: 'key-missed'; reason?: string }
+  /** Orca's own reading that a working sign-in shows these steps finished; never sent by a bot. */
+  | { action: 'finished-outside'; steps: GoogleSetupStep[] }
   | { action: 'fail'; error: string }
-  | { action: 'cancel' }
+  | { action: 'cancel'; runId?: string }
 
 export class GoogleSetupRuns {
-  private runs: Record<string, GoogleSetupRun> | null = null
+  private readonly file = new GoogleSetupRunFile(
+    () => this.path(),
+    () => readFileSync(this.path(), 'utf-8'),
+    (run) => this.listeners.forEach((listener) => listener(run)),
+    () => this.now()
+  )
   private readonly listeners = new Set<(run: GoogleSetupRun) => void>()
+  private readonly forgetListeners = new Set<(botId: string) => void>()
 
   constructor(
     private readonly path: () => string = () =>
       join(dirname(getDataFile()), 'orca-google-setup-runs.json'),
-    private readonly now: () => number = Date.now
+    private readonly now: () => number = () => Date.now()
   ) {}
 
-  /** Drops a deleted bot's run. */
-  forget(botId: string): void {
-    const runs = this.all()
-    if (!(botId in runs)) {
+  readonly isLoaded = this.file.isLoaded.bind(this.file)
+  readonly load = this.file.load.bind(this.file)
+  readonly tryLoad = this.file.tryLoad.bind(this.file)
+  readonly list = this.file.list.bind(this.file)
+  readonly listActive = this.file.listActive.bind(this.file)
+  readonly requireSaved = this.file.requireSaved.bind(this.file)
+  readonly trackDelivery = this.file.trackDelivery.bind(this.file)
+  readonly settled = this.file.settled.bind(this.file)
+
+  async forget(botId: string): Promise<void> {
+    try {
+      await this.file.forget(botId)
+    } finally {
+      this.forgetListeners.forEach((listener) => listener(botId))
+    }
+  }
+
+  get(botId: string, view?: 'saved'): GoogleSetupRun | null {
+    const current = this.file.all()[botId]
+    return (view && current ? this.file.all(view)[botId] : current) ?? null
+  }
+
+  async withSavedKeyRun<T>(botId: string, action: (run: GoogleSetupRun | null) => T): Promise<T> {
+    // Another decision can start while a write lands. Recheck without yielding before import.
+    do {
+      await this.load(botId).catch(() => undefined)
+    } while (this.file.hasDecision(botId))
+    const run = this.get(botId, 'saved')
+    return action(run && googleSetupAwaitsKey(run) ? run : null)
+  }
+
+  stampCards(botId: string, chat: string, refs: GoogleSetupCardRef[]): GoogleSetupCardRef[] {
+    const run = this.get(botId)
+    if (!run || refs.some((ref) => ref.runId !== run.id)) {
+      return []
+    }
+    const { next, cards } = reserveGoogleSetupCards(run, chat, refs)
+    if (next !== run) {
+      this.file.save({ ...this.file.all(), [botId]: next })
+    }
+    return cards
+  }
+
+  rememberCardChats(refs: readonly GoogleSetupCardRef[], chat: string): void {
+    const botId = refs[0]?.botId
+    const run = botId && this.get(botId)
+    if (!run) {
       return
     }
-    const { [botId]: _gone, ...rest } = runs
-    mkdirSync(dirname(this.path()), { recursive: true })
-    writeFileAtomically(this.path(), `${JSON.stringify({ runs: rest })}\n`)
-    this.runs = rest
-  }
-
-  get(botId: string): GoogleSetupRun | null {
-    return this.all()[botId] ?? null
-  }
-
-  list(): GoogleSetupRun[] {
-    return Object.values(this.all())
-  }
-
-  /** Numbers the copies of cards about to be written; the run then names each card's newest. */
-  stampCards(botId: string, refs: GoogleSetupCardRef[]): GoogleSetupCardRef[] {
-    const current = this.get(botId)
-    if (!current || !refs.some((ref) => ref.runId === current.id)) {
-      return refs
+    const next = confirmGoogleSetupCards(run, chat, refs)
+    if (next) {
+      const notify = next.revision !== run.revision ? botId : undefined
+      this.file.save({ ...this.file.all(), [botId]: next }, { notify })
     }
-    const copies = { ...current.cardCopies }
-    const stamped = refs.map((ref) => {
-      if (ref.runId !== current.id) {
-        return ref
-      }
-      const key = googleSetupCardKey(ref)
-      const copy = key in copies ? copies[key] + 1 : 0
-      copies[key] = copy
-      return copy > 0 ? { ...ref, copy } : ref
-    })
-    // Not a step forward, so `updatedAt` (which Paused reads) stays.
-    this.save({ ...current, cardCopies: copies, revision: current.revision + 1 })
-    return stamped
   }
 
-  /** Called after every change, with the run as saved. */
-  onChange(listener: (run: GoogleSetupRun) => void): () => void {
+  /** Stamps a run started before its Home was kept; a stamped run keeps its own. */
+  stampHome(botId: string, home: BotHomeOf): void {
+    const current = this.get(botId)
+    if (current && !current.home) {
+      this.save({ ...current, home })
+    }
+  }
+
+  /** Called after every change, with the run as saved. When `replay` is `'on-load'`, also
+   *  replays saved runs once the store loads (including after a transient read failure). */
+  onChange(listener: (run: GoogleSetupRun) => void, replay?: 'on-load'): () => void {
     this.listeners.add(listener)
-    return () => this.listeners.delete(listener)
+    if (replay && !this.file.isLoaded()) {
+      this.file.initialListeners.add(listener)
+    }
+    return () => {
+      this.file.initialListeners.delete(listener)
+      this.listeners.delete(listener)
+    }
+  }
+
+  /** Called after a deleted bot's run is dropped. */
+  onForget(listener: (botId: string) => void): () => void {
+    this.forgetListeners.add(listener)
+    return () => this.forgetListeners.delete(listener)
   }
 
   apply(botId: string, actor: GoogleSetupActor, change: GoogleSetupChange): GoogleSetupRun {
@@ -118,8 +172,17 @@ export class GoogleSetupRuns {
     const current = this.get(botId)
     if (change.action === 'start') {
       // A bot resumes a running setup rather than restarting it, which could lift Guide me here.
-      if (current?.state === 'running' && actor === 'bot') {
-        return current
+      // A new-app start only marks it: a running setup already makes its own app, and a key saved during it counts.
+      // One that imported the team's file makes none, so a new app starts over.
+      const imported = current?.answers.path?.values[0] === 'import'
+      if (
+        current?.state === 'running' &&
+        (actor === 'bot' || change.newApp) &&
+        !(change.newApp && imported)
+      ) {
+        return change.newApp && !current.newApp
+          ? this.save({ ...current, newApp: true, updatedAt: now, revision: current.revision + 1 })
+          : current
       }
       return this.save({
         id: randomUUID(),
@@ -129,14 +192,34 @@ export class GoogleSetupRuns {
         steps: {},
         answers: {},
         ...(change.browserPageId ? { browserPageId: change.browserPageId } : {}),
+        ...(change.newApp ? { newApp: true } : {}),
+        ...(change.home ? { home: change.home } : {}),
         startedAt: now,
         updatedAt: now,
         revision: (current?.revision ?? 0) + 1
       })
     }
-    const revived = current ? this.revive(current, actor, change, now) : null
+    const revived = current ? revivedGoogleSetupRun(current, actor, change, now) : null
     if (revived) {
       return this.save(revived)
+    }
+    // A second Stop (a double click, another device) is already done; a late one for an older run
+    // leaves the current one alone.
+    if (
+      change.action === 'cancel' &&
+      actor === 'owner' &&
+      current &&
+      (current.state === 'cancelled' || (change.runId !== undefined && change.runId !== current.id))
+    ) {
+      return current
+    }
+    if (current?.state === 'cancelled') {
+      throw new GoogleSetupError(
+        'Your owner stopped this Google setup. Start it again only if they ask.'
+      )
+    }
+    if (current?.state === 'done' && lateDone(change)) {
+      return current
     }
     if (current?.state !== 'running') {
       throw new GoogleSetupError(
@@ -150,78 +233,9 @@ export class GoogleSetupRuns {
     return this.save(next)
   }
 
-  /** The owner's Start over (a new run keeping their choices) and Continue on a stopped run. */
-  private revive(
-    current: GoogleSetupRun,
-    actor: GoogleSetupActor,
-    change: GoogleSetupChange,
-    now: number
-  ): GoogleSetupRun | null {
-    if (actor !== 'owner' || change.action !== 'answer' || change.card !== 'step') {
-      return null
-    }
-    const answer = { values: change.values, at: now }
-    const revision = current.revision + 1
-    if (change.values[0] === 'start-over') {
-      // An imported app's path isn't kept: its skipped steps start again too.
-      const { path: chosen, services, account, kind } = current.answers
-      const path = chosen?.values[0] === 'import' ? undefined : chosen
-      return {
-        id: randomUUID(),
-        botId: current.botId,
-        state: 'running',
-        mode: current.mode,
-        steps: {},
-        answers: {
-          ...(path ? { path } : {}),
-          ...(services ? { services } : {}),
-          ...(account ? { account } : {}),
-          ...(kind ? { kind } : {}),
-          step: answer
-        },
-        // The account, kind, path and services stay (not an imported path); the steps start again.
-        ...(current.account ? { account: current.account } : {}),
-        ...(current.accounts ? { accounts: current.accounts } : {}),
-        ...(current.kind ? { kind: current.kind } : {}),
-        ...(current.services ? { services: current.services } : {}),
-        ...(current.browserPageId ? { browserPageId: current.browserPageId } : {}),
-        startedAt: now,
-        updatedAt: now,
-        revision
-      }
-    }
-    if (change.values[0] === 'resume' && current.state === 'failed') {
-      const { lastError: _gone, ...rest } = structuredClone(current)
-      return {
-        ...rest,
-        state: 'running',
-        answers: { ...rest.answers, step: answer },
-        updatedAt: now,
-        revision
-      }
-    }
-    return null
-  }
-
-  private all(): Record<string, GoogleSetupRun> {
-    if (!this.runs) {
-      try {
-        this.runs = FileSchema.parse(JSON.parse(readFileSync(this.path(), 'utf-8'))).runs
-      } catch {
-        this.runs = {}
-      }
-    }
-    return this.runs
-  }
-
   private save(run: GoogleSetupRun): GoogleSetupRun {
-    const runs = { ...this.all(), [run.botId]: run }
-    mkdirSync(dirname(this.path()), { recursive: true })
-    writeFileAtomically(this.path(), `${JSON.stringify({ runs })}\n`)
-    this.runs = runs
-    for (const listener of this.listeners) {
-      listener(run)
-    }
+    const { botId } = run
+    this.file.save({ ...this.file.all(), [botId]: run }, { decision: botId, notify: botId })
     return run
   }
 }
@@ -245,7 +259,7 @@ function applyChange(
         (run.steps[change.step]?.status === 'needs-user' ||
           (finishes && isPersonOwnedStep(run, change.step)))
       ) {
-        throw new GoogleSetupError(PERSON_FINISHES)
+        throw new GoogleSetupOwnerCardError(PERSON_FINISHES)
       }
       const by =
         change.status === 'done' ? (botClicks(run, change.step) ? 'bot' : 'user') : undefined
@@ -278,6 +292,20 @@ function applyChange(
     case 'key-missed':
       run.keyMissed = { at: now, ...(change.reason ? { reason: change.reason } : {}) }
       return
+    case 'finished-outside':
+      if (actor === 'bot') {
+        throw new GoogleSetupOwnerCardError(PERSON_FINISHES)
+      }
+      for (const step of change.steps) {
+        const status = run.steps[step]?.status
+        if (status !== 'done' && status !== 'skipped') {
+          run.steps[step] = { status: 'done', at: now, note: GOOGLE_SETUP_FINISHED_OUTSIDE_NOTE }
+          if (run.personStep === step) {
+            delete run.personStep
+          }
+        }
+      }
+      return
     case 'done':
       run.state = 'done'
       delete run.personStep
@@ -305,4 +333,9 @@ let installed: GoogleSetupRuns | null = null
 export function googleSetupRuns(): GoogleSetupRuns {
   installed ??= new GoogleSetupRuns()
   return installed
+}
+
+/** Flushes any queued Google setup runs write during shutdown without initializing the store. */
+export function settleGoogleSetupRuns(): Promise<void> {
+  return installed ? installed.settled() : Promise.resolve()
 }

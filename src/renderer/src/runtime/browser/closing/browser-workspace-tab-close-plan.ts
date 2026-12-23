@@ -1,10 +1,26 @@
 import type { AppState } from '@/store/types'
 import { getBrowserWorkspaceRemoteOwnerEnvironmentIds } from '../ownership/remote-browser-tab-ownership'
+import {
+  isLiveEnvironment,
+  type RuntimeEnvironmentCatalogState
+} from '../../web-session-tabs-sync/identity/mirror-row-ownership'
+import { isRemovedRuntimeEnvironmentId } from '@/store/host-catalog/removed-runtime-host-rows'
 
-type BrowserWorkspaceTabCloseState = Pick<
+export type BrowserWorkspaceTabCloseState = Pick<
   AppState,
   'browserPagesByWorkspace' | 'remoteBrowserPageHandlesByPageId'
->
+> &
+  RuntimeEnvironmentCatalogState &
+  Partial<Pick<AppState, 'runtimeEnvironmentCatalogHydrated'>>
+
+/** A failed paired-server read settles the catalog with an empty list, so it proves no server gone. */
+function isKnownEnvironment(state: BrowserWorkspaceTabCloseState, environmentId: string): boolean {
+  return (
+    isLiveEnvironment(state, environmentId) ||
+    (state.runtimeEnvironmentCatalogHydrated === false &&
+      !isRemovedRuntimeEnvironmentId(environmentId, state.removedRuntimeEnvironmentIds))
+  )
+}
 
 export type BrowserWorkspaceTabClosePlan = {
   /**
@@ -36,7 +52,7 @@ export function planBrowserWorkspaceTabClose({
 }: {
   state: BrowserWorkspaceTabCloseState
   workspaceId: string
-  /** The worktree's runtime environment, which a pageless mirror belongs to. */
+  /** Workspace owner for pageless mirrors and pages drawn by server frames. */
   focusedEnvironmentId: string | null | undefined
   isEnvironmentActive: (environmentId: string | null | undefined) => boolean
 }): BrowserWorkspaceTabClosePlan {
@@ -51,10 +67,16 @@ export function planBrowserWorkspaceTabClose({
     return { ...closeLocally, localCloseReason: 'cleanup' }
   }
   const hasPages = pages.length > 0
-  const ownerEnvironmentIds = getBrowserWorkspaceRemoteOwnerEnvironmentIds(state, workspaceId)
+  const ownerEnvironmentIds = getBrowserWorkspaceRemoteOwnerEnvironmentIds(
+    state,
+    workspaceId,
+    focusedEnvironmentId
+  )
   if (ownerEnvironmentIds.length > 0) {
-    const activeEnvironmentIds = ownerEnvironmentIds.filter((environmentId) =>
-      isEnvironmentActive(environmentId)
+    // A server Orca no longer knows can never answer the close, so it must not hold the tab open.
+    const activeEnvironmentIds = ownerEnvironmentIds.filter(
+      (environmentId) =>
+        isEnvironmentActive(environmentId) && isKnownEnvironment(state, environmentId)
     )
     // When all owners disconnect, renderer teardown prevents an inert close.
     return activeEnvironmentIds.length === 0
@@ -66,7 +88,7 @@ export function planBrowserWorkspaceTabClose({
           removesVisibleTab: false
         }
   }
-  // Own pages without remote owners mean local fallback. Only pageless workspaces mirror the focused runtime’s tab.
+  // Only a pageless mirror needs a host close without a page owner.
   if (hasPages || !isEnvironmentActive(focusedEnvironmentId)) {
     return closeLocally
   }

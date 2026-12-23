@@ -15,12 +15,10 @@ type TaskListView = Pick<
   ProviderLoadActionsModel,
   | 'hostId'
   | 'items'
-  | 'jiraConnection'
   | 'provider'
   | 'setError'
   | 'setItems'
   | 'setGithubPages'
-  | 'setGithubCurrentPage'
   | 'setGithubRepoSources'
   | 'setGithubSourceErrors'
   | 'setGithubSourceFallbacks'
@@ -37,7 +35,6 @@ const LAST_LIST_META = { streamBacked: true, persist: taskLastListStorage.persis
 export function useTaskListCache(view: TaskListView) {
   const queryClient = useQueryClient()
   const { hostId, provider, taskUiReady } = view
-  const jiraSelection = view.jiraConnection.selection
   // Set while kept rows stand in for a read in flight; drives the header's refresh line, not the list spinner.
   const [revalidating, setRevalidating] = useState(false)
   // When the rows on screen were read from the host, possibly at an earlier launch.
@@ -72,7 +69,6 @@ export function useTaskListCache(view: TaskListView) {
         const { sources } = kept.github
         view.setGithubRepoSources((current) => ({ ...current, ...sources }))
         view.setGithubPages([kept.items])
-        view.setGithubCurrentPage(0)
         view.setGithubSourceErrors(kept.github.sourceErrors)
         view.setGithubSourceFallbacks(kept.github.sourceFallbacks)
         view.setGithubCountedTotalPages(kept.github.countedTotalPages)
@@ -107,9 +103,7 @@ export function useTaskListCache(view: TaskListView) {
 
   // Until Tasks is ready (connecting, offline, or waiting on its first read), the screen shows the list it showed last.
   useEffect(() => {
-    // A Jira list is one site's; the site chip comes from the Jira status, which a pick on the phone doesn't change.
-    const jiraSiteShown = lastList?.provider !== 'jira' || lastList.site === (jiraSelection ?? null)
-    if (taskUiReady || !lastList || !jiraSiteShown) {
+    if (taskUiReady || !lastList) {
       return
     }
     const key = taskListKey(hostId, lastList)
@@ -125,7 +119,7 @@ export function useTaskListCache(view: TaskListView) {
         awaitingStoredRef.current = null
       }
     }
-  }, [hostId, jiraSelection, lastList, paintRows, provider, taskUiReady, whenStored])
+  }, [hostId, lastList, paintRows, provider, taskUiReady, whenStored])
 
   // Stops a replaced or abandoned read before its next repo; the kept rows stay as they were.
   const cancelRead = useCallback((): void => {
@@ -147,6 +141,7 @@ export function useTaskListCache(view: TaskListView) {
       }
       const kept = key ? queryClient.getQueryData<TaskListSnapshot>(key) : undefined
       if (kept && key) {
+        view.setLoading(false)
         paintRows(key, kept, provider, true)
         return
       }
@@ -155,8 +150,10 @@ export function useTaskListCache(view: TaskListView) {
         shownProviderRef.current === provider &&
         (!key || shownListRef.current === hashKey(key))
       ) {
+        view.setLoading(false)
         setRevalidating(true)
       } else {
+        setRevalidating(false)
         view.setLoading(true)
       }
       if (key) {
@@ -173,6 +170,7 @@ export function useTaskListCache(view: TaskListView) {
     (provider: string, params: HostQueryParams): void => {
       awaitingStoredRef.current = null
       shownProviderRef.current = provider
+      queryClient.setQueryData(taskLastListKey(hostId, provider), params)
       const key = taskListKey(hostId, params)
       shownListRef.current = hashKey(key)
       setRowsReadAt(queryClient.getQueryState(key)?.dataUpdatedAt || null)
@@ -181,6 +179,13 @@ export function useTaskListCache(view: TaskListView) {
   )
   const settle = useCallback((): void => {
     awaitingStoredRef.current = null
+    setRevalidating(false)
+  }, [])
+  // Drops the remembered list identity when a late-arriving server narrows away unrelated local rows.
+  const clearShown = useCallback((): void => {
+    awaitingStoredRef.current = null
+    shownProviderRef.current = null
+    shownListRef.current = null
     setRevalidating(false)
   }, [])
   // The GitHub page count lands after the rows; keep it with them.
@@ -196,5 +201,14 @@ export function useTaskListCache(view: TaskListView) {
     },
     [queryClient]
   )
-  return { revalidating, rowsReadAt, begin, shown, settle, cancelRead, rememberPageCount }
+  return {
+    revalidating,
+    rowsReadAt,
+    begin,
+    shown,
+    settle,
+    clearShown,
+    cancelRead,
+    rememberPageCount
+  }
 }

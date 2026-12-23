@@ -1,4 +1,11 @@
 import { getSecretStore } from '../../shared/secure-storage/secret-store'
+import {
+  ProtectedSecretAsyncCache,
+  type ProtectedSecretCiphertext,
+  type ProtectedSecretPlaintext
+} from './protected-secret-async-cache'
+
+export type { ProtectedSecretCiphertext, ProtectedSecretPlaintext }
 
 export const PROTECTED_SECRET_SLOT = {
   opencodeSessionCookie: 'settings.opencodeSessionCookie',
@@ -36,12 +43,15 @@ export class ProtectedSecretPersistence {
   private readonly sealedSlots = new Set<string>()
   private readonly pendingEncryption = new Set<string>()
   private readonly retentionEpochs = new Map<string, symbol>()
+  private readonly asyncCache = new ProtectedSecretAsyncCache()
 
   hasPendingEncryption(): boolean {
     return this.pendingEncryption.size > 0
   }
 
   removeRetainedBlob(slot: string): void {
+    // A cleared or replaced secret drops its seals and unseals, so late async work cannot publish stale values.
+    this.asyncCache.clearSlot(slot)
     this.retentionEpochs.delete(slot)
     this.retainedBlobs.delete(slot)
     this.sealedSlots.delete(slot)
@@ -113,7 +123,12 @@ export class ProtectedSecretPersistence {
       }
     }
     try {
-      const blob = getSecretStore().encryptString(plaintext).toString('base64')
+      if (this.asyncCache.takeFailedSeal(slot, plaintext)) {
+        throw new Error('sealing this value already failed during this save')
+      }
+      const blob =
+        this.asyncCache.readySealFor(slot, plaintext) ??
+        getSecretStore().encryptString(plaintext).toString('base64')
       return {
         blob,
         degraded: false,
@@ -145,6 +160,19 @@ export class ProtectedSecretPersistence {
       this.sealedSlots.add(slot)
       return { plaintext: '', status: 'unavailable' }
     }
+    const failed = this.asyncCache.takeFailedUnseal(slot, ciphertext)
+    if (failed === 'unavailable') {
+      this.sealedSlots.add(slot)
+      return { plaintext: '', status: 'unavailable' }
+    }
+    if (failed === 'failed') {
+      return this.handleDecryptionFailure(slot, ciphertext, isLegacyPlaintext)
+    }
+    const ready = this.asyncCache.takeReadyUnseal(slot, ciphertext)
+    if (ready !== null) {
+      this.sealedSlots.delete(slot)
+      return { plaintext: ready, status: 'decrypted' }
+    }
     try {
       const decrypted = {
         plaintext: getSecretStore().decryptString(Buffer.from(ciphertext, 'base64')),
@@ -153,17 +181,53 @@ export class ProtectedSecretPersistence {
       this.sealedSlots.delete(slot)
       return decrypted
     } catch {
-      if (isLegacyPlaintext?.(ciphertext)) {
-        this.sealedSlots.delete(slot)
-        console.warn('[persistence] secret decryption failed; accepting legacy plaintext.')
-        return { plaintext: ciphertext, status: 'failed' }
-      }
-      this.sealedSlots.add(slot)
-      console.warn(
-        '[persistence] secret decryption failed; retaining the protected value without exposing it.'
-      )
-      return { plaintext: '', status: 'failed' }
+      return this.handleDecryptionFailure(slot, ciphertext, isLegacyPlaintext)
     }
+  }
+
+  /** Unseals protected values ahead of a synchronous load or migration; null when none needed. */
+  unsealAhead(
+    values: readonly ProtectedSecretCiphertext[],
+    options?: { concurrency?: number }
+  ): Promise<void> | null {
+    if (!this.encryptionAvailable()) {
+      return null
+    }
+    return this.asyncCache.unsealAhead(values, options?.concurrency)
+  }
+
+  /** Seals values a save is about to write before capture; null when every value is already sealed. */
+  sealAhead(
+    values: readonly ProtectedSecretPlaintext[],
+    options?: { concurrency?: number }
+  ): Promise<void> | null {
+    return this.asyncCache.sealAhead(
+      values,
+      (slot, plaintext) => !this.isSealed(slot, plaintext) && this.encryptionAvailable(),
+      options?.concurrency
+    )
+  }
+
+  /** Ends a save's failures, so the next save or export tries a failed value again. */
+  forgetFailedSeals(): void {
+    this.asyncCache.forgetFailedSeals()
+  }
+
+  private handleDecryptionFailure(
+    slot: string,
+    ciphertext: string,
+    isLegacyPlaintext?: LegacyPlaintextValidator
+  ): ProtectedSecretDecryption {
+    if (isLegacyPlaintext?.(ciphertext)) {
+      this.sealedSlots.delete(slot)
+      console.warn('[persistence] secret decryption failed; accepting legacy plaintext.')
+      return { plaintext: ciphertext, status: 'failed' }
+    }
+    this.sealedSlots.add(slot)
+    console.warn(
+      '[persistence] secret decryption failed; retaining the protected value without exposing it.'
+    )
+    return { plaintext: '', status: 'failed' }
   }
 
   private prepareRetentionUpdate(

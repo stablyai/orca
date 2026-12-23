@@ -1,5 +1,5 @@
 import React from 'react'
-import { AlertTriangle, MemoryStick, Terminal } from 'lucide-react'
+import { Activity, AlertTriangle } from 'lucide-react'
 import { PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
@@ -7,25 +7,30 @@ import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../../composition/status-bar-context-menu-policy'
 
+export function focusResourceManagerTrigger(): void {
+  document.querySelector<HTMLElement>('[data-resource-manager-trigger]')?.focus()
+}
+
 export function renderResourceUsageStatusTrigger(
   {
     daemonUnreachable,
     resourceManagerAriaLabel,
     spaceScanReady,
-    iconOnly,
     commitToneClass,
     triggerSessionCount,
     orphanCount,
-    resourceManagerTooltipLines
+    resourceManagerTooltipLines,
+    onIntent
   }: {
     daemonUnreachable: boolean
     resourceManagerAriaLabel: string
     spaceScanReady: boolean
-    iconOnly: boolean
     commitToneClass: string | null
     triggerSessionCount: number | null
     orphanCount: number
     resourceManagerTooltipLines: { id: string; text: string; emphasized: boolean }[]
+    /** Hover or focus: load the popover body before the click that opens it. */
+    onIntent?: () => void
   },
   t: Translate = translate
 ): React.JSX.Element {
@@ -35,8 +40,11 @@ export function renderResourceUsageStatusTrigger(
         <PopoverTrigger asChild>
           <button
             type="button"
+            data-resource-manager-trigger=""
             {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
             className="relative inline-flex items-center gap-1.5 cursor-pointer rounded px-1 py-0.5 hover:bg-accent/70"
+            onPointerEnter={onIntent}
+            onFocus={onIntent}
             aria-label={
               daemonUnreachable
                 ? t(
@@ -53,24 +61,13 @@ export function renderResourceUsageStatusTrigger(
                 aria-hidden="true"
               />
             ) : null}
-            {/* Why no memory total: it read as Orca's own usage; the tooltip names each owner. */}
-            <MemoryStick className={cn('size-3', commitToneClass ?? 'text-muted-foreground')} />
-            {!iconOnly && (
-              <>
-                <Terminal className="size-3 text-muted-foreground" />
-                <span className="text-[11px] tabular-nums text-muted-foreground">
-                  {triggerSessionCount}
-                  {orphanCount > 0 && (
-                    <span className="text-yellow-500 ml-0.5">({orphanCount})</span>
-                  )}
-                </span>
-              </>
-            )}
-            {iconOnly && triggerSessionCount !== null && triggerSessionCount > 0 && (
-              <span className="text-[11px] tabular-nums text-muted-foreground">
-                {triggerSessionCount}
-              </span>
-            )}
+            <Activity className={cn('size-3', commitToneClass ?? 'text-muted-foreground')} />
+            <span className="text-[11px] tabular-nums text-muted-foreground empty:hidden">
+              {triggerSessionCount}
+              {orphanCount > 0 && (
+                <span className="ml-0.5 text-status-warning-text">({orphanCount})</span>
+              )}
+            </span>
             {daemonUnreachable && (
               <AlertTriangle
                 className="size-3 text-yellow-500"

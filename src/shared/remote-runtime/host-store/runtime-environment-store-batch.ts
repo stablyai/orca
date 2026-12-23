@@ -4,11 +4,30 @@ import {
   invalidateEnvironmentStoreObservation
 } from './runtime-environment-store-observation'
 import { environmentStoreWriteCount } from './runtime-environment-store-file'
+import { EnvironmentStoreConflictError } from './runtime-environment-store-records'
 import type {
+  EnvironmentStoreCommand,
   EnvironmentStoreError,
   EnvironmentStoreRequest,
-  EnvironmentStoreResponse
+  EnvironmentStoreResponse,
+  EnvironmentStoreSuccess
 } from './runtime-environment-store-worker-protocol'
+
+const MAX_CONFLICT_RETRIES = 3
+
+/** Reruns the whole command, so its change and its checks apply to what the other process saved. */
+function executeRetryingConflicts(command: EnvironmentStoreCommand): EnvironmentStoreSuccess {
+  for (let retries = 0; ; retries++) {
+    try {
+      return executeEnvironmentStoreCommand(command)
+    } catch (error) {
+      if (!(error instanceof EnvironmentStoreConflictError) || retries === MAX_CONFLICT_RETRIES) {
+        throw error
+      }
+      invalidateEnvironmentStoreObservation()
+    }
+  }
+}
 
 export function runEnvironmentStoreBatch(
   request: EnvironmentStoreRequest
@@ -20,7 +39,7 @@ export function runEnvironmentStoreBatch(
       writes: 0,
       results: request.commands.map((command) => {
         try {
-          return { ok: true as const, result: executeEnvironmentStoreCommand(command) }
+          return { ok: true as const, result: executeRetryingConflicts(command) }
         } catch (cause) {
           invalidateEnvironmentStoreObservation()
           const error = cause instanceof Error ? cause : new Error(String(cause))

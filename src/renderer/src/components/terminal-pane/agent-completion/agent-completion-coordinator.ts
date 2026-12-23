@@ -40,7 +40,8 @@ export function createAgentCompletionCoordinator(
     lastAttentionToken: null,
     pendingHookDoneTimer: null,
     pendingHookDoneTitle: null,
-    pendingHookDonePayload: null
+    pendingHookDonePayload: null,
+    lastHookCompletionPayload: null
   }
   // Why: output/title activity can arrive before async PTY bind; only re-arm cadence after bind starts process tracking.
   const processState: ProcessMonitorState = {
@@ -52,6 +53,12 @@ export function createAgentCompletionCoordinator(
     pollTimer: null,
     pollTimerTier: null,
     lastPaneActivityAt: null,
+    lastPacingActivityAt: null,
+    readDueSince: null,
+    inputOnlyReadDue: false,
+    unresolvedFollowUps: 0,
+    idleShellUnproven: false,
+    foregroundIsCommand: false,
     hasAgentRunEvidence: false,
     pendingProcessExit: null,
     lastForegroundAgent: null,
@@ -166,7 +173,6 @@ export function createAgentCompletionCoordinator(
   processMonitor = createAgentCompletionProcessMonitor({
     options,
     state: processState,
-    identityScope,
     pendingTitle,
     establishAgentEvidence,
     clearAgentRunEvidence,
@@ -259,6 +265,7 @@ export function createAgentCompletionCoordinator(
     establishAgentEvidence,
     recordPaneActivity,
     clearPendingHookDone,
+    clearPendingAuthAttention: notification.clearPendingAuthAttention,
     dispatchAttention,
     dispatchCompletion: (source, title, override) =>
       dispatchCompletion(
@@ -277,7 +284,7 @@ export function createAgentCompletionCoordinator(
     consumePendingStampedTailForAgent,
     consumeStampedTailForCurrentCoordinator,
     clearOriginStampedTail: () => identityScope.clearOriginStampedTail(),
-    clearProcessExitCompletion: () => identityScope.clearProcessExitCompletion(),
+    retirePreviousTurnCompletion: () => identityScope.retirePreviousTurnCompletion(),
     recordWorkingBoundary,
     dropPendingTitle
   })
@@ -287,6 +294,7 @@ export function createAgentCompletionCoordinator(
     processState,
     identityScope,
     clearPendingHookDone,
+    clearPendingAuthAttention: notification.clearPendingAuthAttention,
     dropPendingTitle,
     clearWorkingBoundary,
     incrementGeneration: () => processMonitor.incrementGeneration(),
@@ -306,12 +314,16 @@ export function createAgentCompletionCoordinator(
     observeClassifiedTitleCompletion: titleObserver.observeClassifiedTitleCompletion,
     observeTitleWorking,
     observeOutputActivity,
+    observeHiddenOutputActivity: () => processMonitor.recordHiddenOutputActivity(),
+    observeForegroundChange: recordPaneActivity,
+    observeInputActivity: () => processMonitor.recordInputActivity(),
     observeHookStatus: hookObserver.observeHookStatus,
     seedHookStatus: hookObserver.seedHookStatus,
     startProcessTracking: () => processMonitor.start(),
     observeForegroundAgentProcess: processMonitor.observeRecognizedProcess,
     hasPendingHookDoneCompletion: lifecycle.hasPendingHookDoneCompletion,
     canAnnounceCompletion: notification.canAnnounceCompletion,
+    establishHostAttestedAgentEvidence: establishAgentEvidence,
     resetCompletionState: lifecycle.resetCompletionState,
     dispose: lifecycle.dispose
   }

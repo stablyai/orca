@@ -4,13 +4,15 @@ import type { BrowserTabInfo } from '../../../../shared/browser/runtime/runtime-
 import type {
   RuntimeMobileSessionBrowserTab,
   RuntimeMobileSessionClientTab,
-  RuntimeMobileSessionTerminalTab
+  RuntimeMobileSessionTerminalTab,
+  RuntimeMobileTerminalTheme
 } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type {
   RuntimeMobileSessionTabGroup,
   RuntimeMobileSessionTabsSnapshot,
   RuntimeSyncedTab
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { SessionOptionValue } from '../../../../shared/native-chat/input/native-chat-session-options'
 import type { TabGroupLayoutNode } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { RuntimeAgentRowSnapshot } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
 import type {
@@ -47,6 +49,10 @@ export type RuntimeMobileSessionProjectionHost = {
     getRows: (paneKey: string, terminalHandle: string | null) => AgentStatusIpcPayload[]
   ): RuntimeAgentRowSnapshot | null
   getTrackedTitle(ptyId: string | null): string | null
+  /** The options Orca launched the PTY's process with, while nobody has typed into it. */
+  getUntypedLaunchSessionOptions(
+    pty: RuntimePtyWorktreeRecord
+  ): Readonly<Record<string, SessionOptionValue>> | undefined
   /** Display-only clear of a PTY's native title; every title/status read here is display. */
   getTitleDisplayClear(ptyId: string | null): TitleDisplayClear | null
   issuePtyHandle(pty: RuntimePtyWorktreeRecord): string
@@ -62,6 +68,8 @@ export type RuntimeMobileSessionProjectionHost = {
     retained: RuntimeAgentRowSnapshot | null,
     getRows: (paneKey: string) => AgentStatusIpcPayload[]
   ): { agentStatus: AgentStatusEntry } | Record<string, never>
+  /** The host saw the pane's user end its agent (`refusesPaneResume`'s user-end half). */
+  paneResumeRetired?(paneKey: string): boolean
   sanitizeGroups(
     groups: RuntimeMobileSessionTabGroup[] | undefined,
     tabs: RuntimeMobileSessionClientTab[]
@@ -71,6 +79,8 @@ export type RuntimeMobileSessionProjectionHost = {
     validGroupIds: ReadonlySet<string>
   ): TabGroupLayoutNode | null
   collectTabIds(tabs: readonly RuntimeMobileSessionClientTab[]): Set<string>
+  /** This host's own palette, for a terminal row no window themed. */
+  hostTerminalTheme?(): RuntimeMobileTerminalTheme | undefined
 }
 
 export type RuntimeMobileSessionProjectionInput = {

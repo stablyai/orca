@@ -1,9 +1,17 @@
-import { chatWorkspaceByTabId as findTerminalTabWorktreeId } from '../../../../lib/agent-session/tab-identity/structured-chat-tab-index'
+import {
+  chatWorkspaceByTabId as findTerminalTabWorktreeId,
+  structuredChatTabBySessionId,
+  structuredChatWorkspacesBySessionId
+} from '../../../../lib/agent-session/tab-identity/structured-chat-tab-index'
+import { structuredAgentSessionTargetForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import { structuredAgentSessionIdOfDraftScope } from '../../drafts/native-chat-draft-scope'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
+import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { getKnownExecutionHostIdForWorktree } from '../../../../lib/workspace/ownership/worktree-runtime-owner'
 import { runtimeEnvironmentIdForWorkspaceOwner } from '../../../../lib/workspace/ownership/resolve-owner'
 import { getConnectionIdFromState } from '../../../../lib/workspace/ownership/connection-owner-resolution'
 import {
+  LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
   getConnectionExecutionHostId,
   parseExecutionHostId,
@@ -12,6 +20,7 @@ import {
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { findKnownWorktreeById } from '../../../../store/slices/worktrees/listing/detected-worktree-meta'
 import { getRuntimeEnvironmentRevision } from '../../../../runtime/rpc/environment-revisions/runtime-environment-revision'
+import { parseRelayedWslHostEnvironmentId } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import type { AppState } from '../../../../store/types'
 import { useAppStore } from '../../../../store/index'
 import { isWebClientLocation } from '../../../../app-shell/platform/web-client-location'
@@ -77,6 +86,34 @@ export function resolveNativeChatAttachmentOwner(
   return resolveNativeChatAttachmentOwnerForWorktree(state, worktreeId)
 }
 
+/** A pending paste can follow the same live terminal through several tab changes. */
+export function capturePaneAttachmentDestination(
+  scope: string | undefined
+): ((destination: string) => NativeChatAttachmentOwner | undefined) | undefined {
+  const source = scope && !structuredAgentSessionIdOfDraftScope(scope) && parsePaneKey(scope)
+  if (!source) {
+    return
+  }
+  const state = useAppStore.getState()
+  const worktreeId = findTerminalTabWorktreeId(state.tabsByWorktree, source.tabId)
+  const ptyId = state.terminalLayoutsByTabId[source.tabId]?.ptyIdsByLeafId?.[source.leafId]
+  if (!worktreeId || !ptyId) {
+    return
+  }
+  return (destination) => {
+    const target = parsePaneKey(destination)
+    const current = useAppStore.getState()
+    if (
+      target?.leafId !== source.leafId ||
+      current.terminalLayoutsByTabId[target.tabId]?.ptyIdsByLeafId?.[target.leafId] !== ptyId ||
+      findTerminalTabWorktreeId(current.tabsByWorktree, target.tabId) !== worktreeId
+    ) {
+      return
+    }
+    return resolveNativeChatAttachmentOwnerForWorktree(current, worktreeId)
+  }
+}
+
 export function resolveNativeChatAttachmentHost(
   state: NativeChatAttachmentOwnerState,
   worktreeId: string
@@ -98,6 +135,18 @@ export function resolveNativeChatAttachmentHost(
     ? toRuntimeExecutionHostId(runtimeId)
     : getConnectionExecutionHostId(connectionId)
   return findKnownWorktreeById(state, worktreeId, hostId) ? hostId : null
+}
+
+/** The chat's tab records this machine as its host, which a new worktree's listing may not show yet. */
+export function structuredChatTabRunsLocally(
+  state: Pick<AppState, 'unifiedTabsByWorktree'>,
+  worktreeId: string,
+  sessionId: string
+): boolean {
+  return (
+    structuredChatTabBySessionId(state.unifiedTabsByWorktree, worktreeId, sessionId)
+      ?.executionHostId === LOCAL_EXECUTION_HOST_ID
+  )
 }
 
 export function resolveNativeChatAttachmentOwnerForWorktree(
@@ -177,7 +226,11 @@ export function resolveNativeChatRuntimeSessionAttachmentOwner(session: {
   sessionId: string
   runtimeEnvironmentId: string
 }): NativeChatAttachmentOwner {
-  const pairingRevision = getRuntimeEnvironmentRevision(session.runtimeEnvironmentId)
+  // Why: a relayed WSL host has no pairing of its own; its calls are pinned to its paired machine's.
+  const pairingRevision = getRuntimeEnvironmentRevision(
+    parseRelayedWslHostEnvironmentId(session.runtimeEnvironmentId)?.pairedEnvironmentId ??
+      session.runtimeEnvironmentId
+  )
   if (pairingRevision === undefined) {
     return { kind: 'not-ready' }
   }
@@ -187,4 +240,33 @@ export function resolveNativeChatRuntimeSessionAttachmentOwner(session: {
     pairingRevision,
     sessionId: session.sessionId
   }
+}
+
+/** Resolve the chat named by a draft even when the composer that started a paste has gone. */
+export function resolveNativeChatStructuredDraftAttachmentOwner(
+  scopeKey: string
+): NativeChatAttachmentOwner | undefined {
+  const sessionId = structuredAgentSessionIdOfDraftScope(scopeKey)
+  if (sessionId === null) {
+    return undefined
+  }
+  const state = useAppStore.getState()
+  const workspaces = structuredChatWorkspacesBySessionId(state.unifiedTabsByWorktree, sessionId)
+  if (!workspaces.length) {
+    return undefined
+  }
+  if (workspaces.length !== 1) {
+    return { kind: 'not-ready' }
+  }
+  const tab = structuredChatTabBySessionId(state.unifiedTabsByWorktree, workspaces[0], sessionId)
+  const target = tab && structuredAgentSessionTargetForTab(state, tab)
+  if (!target) {
+    return { kind: 'not-ready' }
+  }
+  return target.kind === 'local'
+    ? { kind: 'local', structuredSessionId: sessionId }
+    : resolveNativeChatRuntimeSessionAttachmentOwner({
+        sessionId,
+        runtimeEnvironmentId: target.environmentId
+      })
 }

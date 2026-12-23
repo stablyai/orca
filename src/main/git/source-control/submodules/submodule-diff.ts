@@ -1,12 +1,19 @@
 import type { GitDiffResult } from '../../../../shared/git/diff/git-diff-compare-types'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
-import { buildDiffResult } from '../diffs/diff-result'
-import { type BlobConversion, blobConversion, readGitBlobAtOidPath } from '../diffs/git-blob-read'
+import { buildBlobDiffResult, buildDiffResult } from '../diffs/diff-result'
+import {
+  type BlobConversion,
+  blobConversion,
+  type GitBlobReadResult,
+  readGitBlobAtOidPath,
+  type GitDiffReadOptions
+} from '../diffs/git-blob-read'
 import { resolveSubmoduleWorktreePath } from './submodule-paths'
 import {
   readGitlinkOidFromIndex,
   readGitlinkOidFromTree,
-  readWorkingSubmoduleHead
+  readWorkingSubmoduleHead,
+  subprojectCommitText
 } from './submodule-gitlink-oid'
 
 /** Feed gitlink OIDs to the text differ as Subproject commit lines. */
@@ -34,8 +41,8 @@ export async function buildSubmodulePointerDiff(
     rightOid = await readWorkingSubmoduleHead(submoduleWorktreePath, options)
   }
   return buildDiffResult(
-    leftOid ? `Subproject commit ${leftOid}\n` : '',
-    rightOid ? `Subproject commit ${rightOid}\n` : '',
+    leftOid ? subprojectCommitText(leftOid) : '',
+    rightOid ? subprojectCommitText(rightOid) : '',
     false,
     false,
     submodulePath
@@ -48,42 +55,26 @@ export async function buildSubmoduleInnerCommitRangeDiff(
   innerPath: string,
   fromOid: string,
   toOid: string,
-  options: GitRuntimeOptions,
+  options: GitDiffReadOptions,
   mode: BlobConversion['mode']
 ): Promise<GitDiffResult> {
   const conversion = blobConversion(submoduleWorktreePath, innerPath, options, mode)
-  let originalContent = ''
-  let modifiedContent = ''
-  let originalIsBinary = false
-  let modifiedIsBinary = false
-  let tooLarge = false
+  let left: GitBlobReadResult | undefined
+  let right: GitBlobReadResult | undefined
   try {
-    const left = await readGitBlobAtOidPath(
+    left = await readGitBlobAtOidPath(
       submoduleWorktreePath,
       fromOid,
       innerPath,
       options,
       conversion
     )
-    originalContent = left.content
-    originalIsBinary = left.isBinary
-    const right = await readGitBlobAtOidPath(
-      submoduleWorktreePath,
-      toOid,
-      innerPath,
-      options,
-      conversion
-    )
-    modifiedContent = right.content
-    modifiedIsBinary = right.isBinary
-    tooLarge = left.tooLarge === true || right.tooLarge === true
+    right = await readGitBlobAtOidPath(submoduleWorktreePath, toOid, innerPath, options, conversion)
   } catch {}
-  return buildDiffResult(
-    originalContent,
-    modifiedContent,
-    originalIsBinary,
-    modifiedIsBinary,
-    innerPath,
-    tooLarge
-  )
+  const result = buildBlobDiffResult(left, right, innerPath, options.maxContentBytes)
+  if (result.kind === 'text' && !result.largeDiffRenderLimit && right?.utf8DiskSignature) {
+    result.modifiedUtf8DiskSignature = await right.utf8DiskSignature()
+    result.modifiedFromCommit = true
+  }
+  return result
 }

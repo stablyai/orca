@@ -1,68 +1,98 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { readRuntimeHostResources, type RuntimeHostResourceResult } from './runtime-host-resources'
 
 const RUNTIME_RESOURCE_TIMEOUT_MS = 5_000
-const EMPTY_RESULTS: Readonly<Record<string, RuntimeHostResourceResult>> = {}
 
-function callDiagnosticsMemory(environmentId: string): Promise<unknown> {
+function callDiagnosticsMemory(environmentId: string, manual: boolean): Promise<unknown> {
   return callRuntimeRpc<unknown>(
     { kind: 'environment', environmentId },
     'diagnostics.memory',
-    undefined,
+    { includeAgents: true },
     {
       timeoutMs: RUNTIME_RESOURCE_TIMEOUT_MS,
-      reuseRecentCompatibilityFailure: true
+      // Why: a Refresh after the server comes back must ask it, not replay a cached failure.
+      reuseRecentCompatibilityFailure: !manual
     }
   )
 }
 
-/** Polls each paired server's own process samples while the Resource Manager is open. */
+type State = { key: string | null; result: RuntimeHostResourceResult | null }
+
 export function useRuntimeHostResources(
   open: boolean,
-  environmentIds: readonly string[],
+  environmentId: string | null,
   pollMs: number
-): Readonly<Record<string, RuntimeHostResourceResult>> {
-  const environmentKey = environmentIds.join('\n')
-  const sessionKey = open ? environmentKey : null
-  // Why keyed and reset on cleanup: a reopened panel or changed host set never shows old samples.
-  const [state, setState] = useState<{
-    key: string | null
-    results: Readonly<Record<string, RuntimeHostResourceResult>>
-  }>({ key: null, results: {} })
+): { result: RuntimeHostResourceResult | null; refresh: () => void } {
+  const sessionKey = open ? environmentId : null
+  // Why keyed and reset on cleanup: a reopened panel or another server never shows old samples.
+  const [state, setState] = useState<State>({ key: null, result: null })
+  const pollRef = useRef<(manual: boolean) => void>(() => {})
 
   useEffect(() => {
-    if (sessionKey === null || sessionKey === '') {
+    if (sessionKey === null) {
       return
     }
     let cancelled = false
-    const inFlight = new Set<string>()
-    const poll = (): void => {
-      for (const environmentId of sessionKey.split('\n')) {
-        // Why: a slow server must not stack requests or delay another server's sample.
-        if (inFlight.has(environmentId)) {
-          continue
+    let inFlight = false
+    let manualQueued = false
+    let misses = 0
+    const poll = (manual = false): void => {
+      // Why: a slow server must not stack requests; a Refresh asked meanwhile runs once it answers.
+      if (inFlight) {
+        if (manual) {
+          manualQueued = true
         }
-        inFlight.add(environmentId)
-        void readRuntimeHostResources(environmentId, callDiagnosticsMemory).then((result) => {
-          inFlight.delete(environmentId)
-          if (!cancelled) {
-            setState((prev) => ({
-              key: sessionKey,
-              results: { ...(prev.key === sessionKey ? prev.results : {}), [environmentId]: result }
-            }))
-          }
-        })
+        return
       }
+      inFlight = true
+      void readRuntimeHostResources(
+        sessionKey,
+        (environmentId) => callDiagnosticsMemory(environmentId, manual),
+        () => !cancelled
+      ).then((result) => {
+        inFlight = false
+        if (result === null || cancelled) {
+          return
+        }
+        misses = result.status === 'unreachable' ? misses + 1 : 0
+        // A server that needs an update stops being polled; Refresh still asks.
+        if (result.status === 'update-required') {
+          window.clearInterval(timer)
+          timer = undefined
+        } else if (timer === undefined) {
+          timer = startTimer()
+        }
+        setState((prev) =>
+          // One slow answer keeps a shown sample; with nothing shown yet, the failure shows now.
+          misses === 1 && prev.key === sessionKey && prev.result?.status === 'sampled'
+            ? prev
+            : prev.key === sessionKey &&
+                prev.result?.status === result.status &&
+                result.status !== 'sampled'
+              ? prev
+              : { key: sessionKey, result }
+        )
+        if (manualQueued) {
+          manualQueued = false
+          poll(true)
+        }
+      })
     }
+    pollRef.current = poll
     poll()
-    const timer = window.setInterval(poll, pollMs)
+    const startTimer = () => window.setInterval(() => poll(), pollMs)
+    let timer: number | undefined = startTimer()
     return () => {
       cancelled = true
+      pollRef.current = () => {}
       window.clearInterval(timer)
-      setState({ key: null, results: {} })
+      setState({ key: null, result: null })
     }
   }, [sessionKey, pollMs])
 
-  return state.key === sessionKey && sessionKey !== null ? state.results : EMPTY_RESULTS
+  return {
+    result: state.key === sessionKey && sessionKey !== null ? state.result : null,
+    refresh: () => pollRef.current(true)
+  }
 }

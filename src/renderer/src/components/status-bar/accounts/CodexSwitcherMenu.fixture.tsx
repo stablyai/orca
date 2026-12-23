@@ -9,8 +9,13 @@ import type {
   RateLimitWindow
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { Toaster } from '@/components/ui/sonner'
 import { CodexSwitcherMenu } from './CodexSwitcherMenu'
-import type { OwnerUsageRateLimits } from '../usage/use-owner-usage-rate-limits'
+import {
+  useAccountOwnerUsage,
+  type OwnerUsageRateLimits
+} from '../usage/use-owner-usage-rate-limits'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -115,7 +120,16 @@ function usageFor(account: SampleAccount, weeklyOnly = false): ProviderRateLimit
     weekly: account.weekly === null ? null : weeklyWindow(account.weekly, account.resetsInDays),
     updatedAt: NOW - 60_000,
     error: account.weekly === null ? (account.error ?? 'Not signed in') : null,
-    status: account.weekly === null ? 'error' : 'ok'
+    status: account.weekly === null ? 'error' : 'ok',
+    usageMetadata: account.error
+      ? {
+          authFailureAccount: {
+            accountId: account.id,
+            runtime: account.wslDistro ? 'wsl' : 'host',
+            wslDistro: account.wslDistro ?? null
+          }
+        }
+      : undefined
   }
 }
 
@@ -135,12 +149,22 @@ function managed(account: SampleAccount): CodexManagedAccount {
   }
 }
 
+function FixtureSwitcher(props: React.ComponentProps<typeof CodexSwitcherMenu>) {
+  const rateLimits = useAppStoreKey('rateLimits')
+  const local = useAccountOwnerUsage({ target: { kind: 'local' }, wslHostDistro: null }, rateLimits)
+  if (props.ownerUsage.owner?.target.kind !== 'local' || !local.rateLimits.codex) {
+    return <CodexSwitcherMenu {...props} />
+  }
+  return <CodexSwitcherMenu {...props} codex={local.rateLimits.codex} ownerUsage={local} />
+}
+
 function switcherFixture(
   accounts: SampleAccount[],
   asSubmenu = false,
   staleRestart = false,
   systemDefaultOnly = false,
-  remote = false
+  remote = false,
+  pausedIds: string[] = []
 ) {
   const [active, ...inactive] = accounts
   const codex: ProviderRateLimits = {
@@ -185,7 +209,10 @@ function switcherFixture(
         activeCodexManagedAccountIdsByRuntime: {
           host: systemDefaultOnly ? null : active.id,
           wsl: {}
-        }
+        },
+        ...(pausedIds.length > 0
+          ? { automaticAccountSwitching: true, pausedAccounts: { codex: pausedIds } }
+          : {})
       },
       rateLimits: remote
         ? createEmptyRateLimitState({
@@ -205,7 +232,8 @@ function switcherFixture(
             }
           }
         : {}),
-      fetchInactiveCodexAccountUsage: async () => {}
+      fetchInactiveCodexAccountUsage: async () => {},
+      fetchSettings: async () => {}
     },
     setup: () => {
       // Settings already carry the roster; the web bridge has no local account IPC to answer.
@@ -231,24 +259,18 @@ function switcherFixture(
           <DropdownMenu defaultOpen modal={false}>
             <DropdownMenuTrigger>Usage</DropdownMenuTrigger>
             <DropdownMenuContent>
-              <CodexSwitcherMenu
+              <FixtureSwitcher
                 codex={codex}
                 ownerUsage={ownerUsage}
-                compact={false}
-                iconOnly={false}
                 asSubmenu
                 triggerContent="Codex"
               />
             </DropdownMenuContent>
           </DropdownMenu>
         ) : (
-          <CodexSwitcherMenu
-            codex={codex}
-            ownerUsage={ownerUsage}
-            compact={false}
-            iconOnly={false}
-          />
+          <FixtureSwitcher codex={codex} ownerUsage={ownerUsage} />
         )}
+        <Toaster />
       </div>
     ),
     interact: async (frame) => {
@@ -271,6 +293,23 @@ function switcherFixture(
 }
 
 export const sixAccounts = switcherFixture(BASE_ACCOUNTS)
+
+export const resetConfirmation = defineFixture({
+  ...sixAccounts,
+  interact: async (frame) => {
+    await sixAccounts.interact?.(frame)
+    for (let attempt = 0; attempt < 50; attempt++) {
+      const reset = Array.from(frame.ownerDocument.querySelectorAll('button')).find(
+        (button) => button.textContent === 'Use reset'
+      )
+      if (reset) {
+        reset.click()
+        return
+      }
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    }
+  }
+})
 
 export const systemDefaultOnly = switcherFixture(BASE_ACCOUNTS.slice(1, 2), false, false, true)
 
@@ -295,3 +334,53 @@ export const pairedHostWithWsl = switcherFixture(
   false,
   true
 )
+
+const revokedUsageError =
+  'failed to fetch codex rate limits: GET https://chatgpt.com/backend-api/wham/usage failed: 401 Unauthorized; content-type=text/plain; body={ "error": { "message": "Encountered invalidated oauth token for user, failing request", "type": null, "code": "token_revoked", "param": null }, "status": 401 }'
+const revokedAccounts = [
+  { ...BASE_ACCOUNTS[0], weekly: null, error: revokedUsageError },
+  ...BASE_ACCOUNTS.slice(1, 5),
+  { ...BASE_ACCOUNTS[5], error: revokedUsageError }
+]
+
+export const revokedActiveSignIn = switcherFixture(revokedAccounts, false, true)
+export const revokedRemoteSignIn = switcherFixture(revokedAccounts, false, false, false, true)
+
+const PAUSED_DEMO_ACCOUNTS: SampleAccount[] = [
+  {
+    id: 'prim0001',
+    email: 'Work account',
+    workspace: 'Personal (Pro)',
+    weekly: 35,
+    resetsInDays: 5
+  },
+  {
+    id: 'back0001',
+    email: 'Weekend backup account for overflow tasks',
+    workspace: 'Personal (Plus)',
+    weekly: 62,
+    resetsInDays: 3
+  },
+  {
+    id: 'pers0001',
+    email: 'Side projects',
+    workspace: 'Team',
+    weekly: 18,
+    resetsInDays: 6
+  }
+]
+
+export const pausedAccount = switcherFixture(PAUSED_DEMO_ACCOUNTS, false, false, false, false, [
+  'back0001'
+])
+
+export const pausedAccountKeyboard = defineFixture({
+  ...pausedAccount,
+  interact: async (frame) => {
+    await pausedAccount.interact?.(frame)
+    await new Promise((resolve) => requestAnimationFrame(resolve))
+    const row = frame.ownerDocument.querySelector<HTMLElement>('[data-paused] [role="menuitem"]')
+    row?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }))
+    row?.focus()
+  }
+})

@@ -1,7 +1,7 @@
-// The open item's top: number and title, when and where it was made, its status (and snooze) and its links. It
+// The open item's top: number and title, when it was made, its status (and snooze) and its links. It
 // stays at the top of the item's scroll the whole time (CSS sticky, nothing read on scroll), so the
 // links are in view while the owner reads the activity or answers a question below.
-import { useEffect, useRef } from 'react'
+import { useState } from 'react'
 import { AlarmClock, Check, ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -13,12 +13,10 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useNow } from '@/lib/window-activity/use-now'
 import { useTranslate } from '@/i18n/use-translate'
-import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
-  BOT_ITEM_STATUSES,
+  botItemPickerStatuses,
   formatBotItemNumber,
-  isBotItemLive,
   isBotItemSnoozed,
   isOpenBotItemStatus,
   type BotItem,
@@ -28,9 +26,13 @@ import { BotItemLinkChips } from './BotItemLinkChips'
 import { BotItemStatusIcon } from './BotItemStatusIcon'
 import { BotItemSnoozeMenuItems, type BotItemSnoozing } from './BotItemSnooze'
 import { formatBotItemSnoozeTime } from './bot-item-snooze-time'
-import { botItemStatusName } from './bot-item-status-name'
-
-const WHEN = { weekday: 'short', hour: 'numeric', minute: '2-digit' } as const
+import { botItemPickName, botItemStatusName } from './bot-item-status-name'
+import { botHostTakes } from '../bot-host-capability'
+import { BOTS_ITEM_WAITING_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
+import { NativeChatMessageTimestamp } from '../../native-chat/messages/rows/NativeChatMessageTimestamp'
+import { cn } from '@/lib/class-names'
+import { BOT_ITEM_GUTTER } from './bot-item-gutter'
+import { useBotItemOffline } from './bot-item-offline-context'
 
 export function BotItemHeader({
   bot,
@@ -39,7 +41,7 @@ export function BotItemHeader({
   deleted,
   onStatus,
   snoozing,
-  scrollRef
+  headerRef
 }: {
   bot: Bot
   item: BotItem
@@ -48,133 +50,126 @@ export function BotItemHeader({
   deleted: boolean
   onStatus: (to: BotItemStatus) => void
   snoozing: BotItemSnoozing
-  /** The item's scroller: a control Tab reaches is scrolled clear of this header, not under it. */
-  scrollRef: React.RefObject<HTMLDivElement | null>
+  /** The header's element: its scroller keeps what Tab reaches clear of it (useScrollPaddingBelow). */
+  headerRef: React.RefObject<HTMLDivElement | null>
 }): React.JSX.Element {
   const t = useTranslate()
-  const header = useRef<HTMLDivElement | null>(null)
-  useScrollPaddingBelow(scrollRef, header)
+  const offline = useBotItemOffline()
   const now = useNow(60_000)
   const snoozed = isBotItemSnoozed(item, now)
   return (
     <div
-      ref={header}
-      className="sticky top-0 z-10 flex shrink-0 flex-col gap-1.5 border-b border-border/60 bg-sidebar px-3.5 pt-1 pb-2"
+      ref={headerRef}
+      className={cn(
+        'sticky top-0 z-10 flex shrink-0 flex-col gap-3 border-b border-border/60 bg-[var(--bot-item-surface,var(--sidebar))] pt-1 pb-2',
+        BOT_ITEM_GUTTER
+      )}
     >
-      <div>
-        <h2
-          title={item.title}
-          className="line-clamp-2 break-words text-[15px] font-semibold leading-[21px] text-foreground [@media(max-height:620px)]:line-clamp-1"
-        >
-          <span className="font-normal tabular-nums text-muted-foreground">
-            {formatBotItemNumber(item.number)}
-          </span>{' '}
-          {item.title}
-        </h2>
-        <div className="flex min-w-0 items-center gap-2">
-          <StatusMenu item={item} disabled={deleted} onStatus={onStatus} snoozing={snoozing} />
-          <p className="min-w-0 truncate text-xs text-muted-foreground">
-            {t('bots.items.view.sub', 'Item {{number}} · {{chat}} · {{when}}', {
-              number: item.number,
-              chat: chatTitle,
-              when: uiDateTimeFormat(WHEN).format(item.createdAt)
-            })}
-          </p>
-        </div>
-        {snoozed && item.snoozedUntil !== null ? (
-          <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-            <AlarmClock className="size-3 shrink-0" />
-            <span className="min-w-0 truncate">
-              {t('bots.items.snooze.until', 'Snoozed until {{when}}', {
-                when: formatBotItemSnoozeTime(item.snoozedUntil, now)
-              })}
-            </span>
-            <Button
-              variant="outline"
-              size="xs"
-              className="ml-auto h-[22px]"
-              disabled={deleted}
-              onClick={() => snoozing.snooze([item], null)}
-            >
-              {t('bots.items.snooze.unsnooze', 'Unsnooze')}
-            </Button>
+      <fieldset disabled={offline} className="contents">
+        <div>
+          <h2
+            title={item.title}
+            className="line-clamp-2 break-words text-[15px] font-semibold leading-[21px] text-foreground [@media(max-height:620px)]:line-clamp-1"
+          >
+            <span className="font-normal tabular-nums text-muted-foreground">
+              {formatBotItemNumber(item.number)}
+            </span>{' '}
+            {item.title}
+          </h2>
+          <div className="mt-1 flex min-w-0 items-center gap-2">
+            <StatusMenu
+              item={item}
+              waiting={botHostTakes(bot, BOTS_ITEM_WAITING_CAPABILITY)}
+              disabled={deleted || offline}
+              onStatus={onStatus}
+              snoozing={snoozing}
+            />
+            <NativeChatMessageTimestamp
+              timestamp={item.createdAt}
+              className="shrink-0 text-muted-foreground"
+            />
           </div>
-        ) : null}
-      </div>
-      <BotItemLinkChips bot={bot} links={item.links} chat={chatTitle} />
+          {snoozed && item.snoozedUntil !== null ? (
+            <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+              <AlarmClock className="size-3 shrink-0" />
+              <span className="min-w-0 truncate">
+                {t('bots.items.snooze.until', 'Snoozed until {{when}}', {
+                  when: formatBotItemSnoozeTime(item.snoozedUntil, now)
+                })}
+              </span>
+              <Button
+                variant="outline"
+                size="xs"
+                className="ml-auto h-[22px]"
+                disabled={deleted || offline}
+                onClick={() => {
+                  if (!offline) {
+                    snoozing.snooze([item], null)
+                  }
+                }}
+              >
+                {t('bots.items.snooze.unsnooze', 'Unsnooze')}
+              </Button>
+            </div>
+          ) : null}
+        </div>
+        <BotItemLinkChips bot={bot} links={item.links} chat={chatTitle} />
+      </fieldset>
     </div>
   )
 }
 
-/** Keyboard focus and scroll-into-view stop below the header rather than under it. Measured when the
- *  header changes size, never on scroll. */
-function useScrollPaddingBelow(
-  scrollRef: React.RefObject<HTMLDivElement | null>,
-  header: React.RefObject<HTMLDivElement | null>
-): void {
-  useEffect(() => {
-    const root = scrollRef.current
-    const node = header.current
-    if (!root || !node || typeof ResizeObserver === 'undefined') {
-      return
-    }
-    const previous = root.style.scrollPaddingTop
-    const measure = (): void => {
-      root.style.scrollPaddingTop = `${node.getBoundingClientRect().height}px`
-    }
-    const observer = new ResizeObserver(measure)
-    observer.observe(node)
-    measure()
-    return () => {
-      observer.disconnect()
-      root.style.scrollPaddingTop = previous
-    }
-  }, [scrollRef, header])
-}
-
 function StatusMenu({
   item,
+  waiting,
   disabled,
   onStatus,
   snoozing
 }: {
   item: BotItem
+  /** The item's host has Waiting. */
+  waiting: boolean
   disabled: boolean
   onStatus: (to: BotItemStatus) => void
   snoozing: BotItemSnoozing
 }): React.JSX.Element {
   const t = useTranslate()
+  const [open, setOpen] = useState(false)
+  if (disabled && open) {
+    setOpen(false)
+  }
   return (
-    <DropdownMenu>
+    <DropdownMenu open={!disabled && open} onOpenChange={(next) => setOpen(!disabled && next)}>
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" size="xs" className="-ml-1.5 shrink-0" disabled={disabled}>
-          <BotItemStatusIcon status={item.status} live={isBotItemLive(item)} />
+          <BotItemStatusIcon status={item.status} />
           {botItemStatusName(item.status, t)}
           <ChevronDown className="size-3 text-muted-foreground" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start">
-        {BOT_ITEM_STATUSES.map((status) => (
+        {botItemPickerStatuses(waiting).map((status) => (
           <DropdownMenuItem
             key={status}
-            disabled={status === item.status}
-            onSelect={() => onStatus(status)}
+            // Waiting again edits what it waits on.
+            disabled={disabled || (status === item.status && status !== 'waiting')}
+            onSelect={() => {
+              if (!disabled) {
+                onStatus(status)
+              }
+            }}
           >
             <span className="flex w-4 justify-center">
               <BotItemStatusIcon status={status} />
             </span>
-            <span className="flex-1">
-              {status === 'canceled'
-                ? t('bots.items.menu.canceled', 'Canceled…')
-                : botItemStatusName(status, t)}
-            </span>
+            <span className="flex-1">{botItemPickName(status, t)}</span>
             {status === item.status ? <Check className="size-3" /> : null}
           </DropdownMenuItem>
         ))}
         {isOpenBotItemStatus(item.status) ? (
           <>
             <DropdownMenuSeparator />
-            <BotItemSnoozeMenuItems items={[item]} snoozing={snoozing} />
+            <BotItemSnoozeMenuItems items={[item]} snoozing={snoozing} disabled={disabled} />
           </>
         ) : null}
       </DropdownMenuContent>

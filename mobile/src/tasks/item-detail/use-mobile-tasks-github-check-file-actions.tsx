@@ -1,3 +1,5 @@
+import { translate } from '../../i18n/mobile-i18n'
+import { triggerError } from '../../platform/haptics/haptics'
 import { githubTaskKey, requireGitHubTaskTarget } from './github-task-identity'
 import type { HostedCommentReviewActionsModel } from './use-mobile-tasks-hosted-comment-review-actions'
 import {
@@ -15,6 +17,16 @@ import type {
   GitHubDetailFile
 } from '../mobile-tasks-provider-detail-types'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
+import { deleteDraftIfUnchanged } from './task-draft-rows'
+
+type GitHubTaskItem = Extract<TaskItem, { provider: 'github' }>
+
+const rerunChecksFailed = (): string =>
+  translate('tasks.itemActions.rerunChecksFailed', 'Failed to rerun checks')
+const addReviewCommentFailed = (): string =>
+  translate('tasks.itemActions.addReviewCommentFailed', 'Failed to add review comment')
+const errorMessageOr = (err: unknown, fallback: () => string): string =>
+  err instanceof Error ? err.message : fallback()
 
 export type useMobileTasksGithubCheckFileActionsInput = Pick<
   HostedCommentReviewActionsModel,
@@ -54,10 +66,7 @@ export function useMobileTasksGithubCheckFileActions<
     setPrFileContents,
     beginFileLoad
   } = model
-  const rerunGitHubChecks = async (
-    item: Extract<TaskItem, { provider: 'github' }>,
-    failedOnly: boolean
-  ): Promise<void> => {
+  const rerunGitHubChecks = async (item: GitHubTaskItem, failedOnly: boolean): Promise<void> => {
     if (!client || item.source.type !== 'pr') {
       return
     }
@@ -81,7 +90,7 @@ export function useMobileTasksGithubCheckFileActions<
       )
       const result = githubPullRequestChecksRerun.interpret(reply)
       if (result.ok === false) {
-        throw new Error(result.error ?? 'Failed to rerun checks')
+        throw new Error(result.error ?? rerunChecksFailed())
       }
       if (!isCurrent()) {
         return
@@ -91,14 +100,15 @@ export function useMobileTasksGithubCheckFileActions<
       if (!isCurrent()) {
         return
       }
-      setError(err instanceof Error ? err.message : 'Failed to rerun checks')
+      triggerError()
+      setError(errorMessageOr(err, rerunChecksFailed))
     } finally {
       finish()
     }
   }
 
   const toggleGitHubFileViewed = async (
-    item: Extract<TaskItem, { provider: 'github' }>,
+    item: GitHubTaskItem,
     file: NonNullable<Extract<DetailPayload, { provider: 'github' }>['files'][number]>
   ): Promise<void> => {
     if (!client || item.source.type !== 'pr') {
@@ -109,7 +119,12 @@ export function useMobileTasksGithubCheckFileActions<
       detailPayload.targetKey !== githubTaskKey(item.source) ||
       !detailPayload.pullRequestId
     ) {
-      setError('Unable to sync viewed state for this pull request.')
+      setError(
+        translate(
+          'tasks.itemActions.syncViewedStateUnavailable',
+          'Unable to sync viewed state for this pull request.'
+        )
+      )
       return
     }
     const viewed = file.viewerViewedState !== 'VIEWED'
@@ -132,7 +147,12 @@ export function useMobileTasksGithubCheckFileActions<
         { timeoutMs: 30_000 }
       )
       if (githubPullRequestFileViewedWrite.interpret(reply) !== true) {
-        throw new Error('Failed to sync viewed state with GitHub.')
+        throw new Error(
+          translate(
+            'tasks.itemActions.syncViewedStateFailed',
+            'Failed to sync viewed state with GitHub.'
+          )
+        )
       }
       if (!isCurrent()) {
         return
@@ -153,16 +173,18 @@ export function useMobileTasksGithubCheckFileActions<
       if (!isCurrent()) {
         return
       }
-      setError(err instanceof Error ? err.message : 'Failed to update viewed state')
+      triggerError()
+      setError(
+        errorMessageOr(err, () =>
+          translate('tasks.itemActions.updateViewedStateFailed', 'Failed to update viewed state')
+        )
+      )
     } finally {
       finish()
     }
   }
 
-  const toggleGitHubReviewThread = async (
-    item: Extract<TaskItem, { provider: 'github' }>,
-    comment: DetailComment
-  ): Promise<void> => {
+  const toggleGitHubReviewThread = async (item: GitHubTaskItem, comment: DetailComment) => {
     if (!client || item.source.type !== 'pr' || !comment.threadId) {
       return
     }
@@ -185,7 +207,11 @@ export function useMobileTasksGithubCheckFileActions<
         { timeoutMs: 30_000 }
       )
       if (githubReviewThreadResolve.interpret(reply) !== true) {
-        throw new Error(resolve ? 'Failed to resolve thread' : 'Failed to reopen thread')
+        throw new Error(
+          resolve
+            ? translate('tasks.itemActions.resolveThreadFailed', 'Failed to resolve thread')
+            : translate('tasks.itemActions.reopenThreadFailed', 'Failed to reopen thread')
+        )
       }
       if (!isCurrent()) {
         return
@@ -206,16 +232,18 @@ export function useMobileTasksGithubCheckFileActions<
       if (!isCurrent()) {
         return
       }
-      setError(err instanceof Error ? err.message : 'Failed to update review thread')
+      triggerError()
+      setError(
+        errorMessageOr(err, () =>
+          translate('tasks.itemActions.updateReviewThreadFailed', 'Failed to update review thread')
+        )
+      )
     } finally {
       finish()
     }
   }
 
-  const loadGitHubFileContents = async (
-    item: Extract<TaskItem, { provider: 'github' }>,
-    file: GitHubDetailFile
-  ): Promise<void> => {
+  const loadGitHubFileContents = async (item: GitHubTaskItem, file: GitHubDetailFile) => {
     if (
       !client ||
       item.source.type !== 'pr' ||
@@ -224,7 +252,12 @@ export function useMobileTasksGithubCheckFileActions<
       !detailPayload.headSha ||
       !detailPayload.baseSha
     ) {
-      setError('Unable to load file contents for this pull request.')
+      setError(
+        translate(
+          'tasks.itemActions.loadFileContentsUnavailable',
+          'Unable to load file contents for this pull request.'
+        )
+      )
       return
     }
     setError('')
@@ -258,16 +291,17 @@ export function useMobileTasksGithubCheckFileActions<
       if (!isCurrent()) {
         return
       }
-      setError(err instanceof Error ? err.message : 'Failed to load file contents')
+      setError(
+        errorMessageOr(err, () =>
+          translate('tasks.itemActions.loadFileContentsFailed', 'Failed to load file contents')
+        )
+      )
     } finally {
       request.finish()
     }
   }
 
-  const toggleGitHubFileExpansion = async (
-    item: Extract<TaskItem, { provider: 'github' }>,
-    file: GitHubDetailFile
-  ): Promise<void> => {
+  const toggleGitHubFileExpansion = async (item: GitHubTaskItem, file: GitHubDetailFile) => {
     if (expandedPrFilePath === file.path) {
       setExpandedPrFilePath(null)
       return
@@ -280,7 +314,7 @@ export function useMobileTasksGithubCheckFileActions<
   }
 
   const addGitHubFileReviewComment = async (
-    item: Extract<TaskItem, { provider: 'github' }>,
+    item: GitHubTaskItem,
     file: GitHubDetailFile,
     line: number
   ): Promise<void> => {
@@ -292,7 +326,12 @@ export function useMobileTasksGithubCheckFileActions<
       detailPayload.targetKey !== githubTaskKey(item.source) ||
       !detailPayload.headSha
     ) {
-      setError('Unable to comment without the PR head SHA.')
+      setError(
+        translate(
+          'tasks.itemActions.missingPrHeadSha',
+          'Unable to comment without the PR head SHA.'
+        )
+      )
       return
     }
     const draftKey = `${file.path}:${line}`
@@ -322,7 +361,7 @@ export function useMobileTasksGithubCheckFileActions<
       )
       const result = githubReviewCommentWrite.interpret(reply)
       if (result.ok === false) {
-        throw new Error(result.error ?? 'Failed to add review comment')
+        throw new Error(result.error ?? addReviewCommentFailed())
       }
       if (!isCurrent()) {
         return
@@ -335,11 +374,7 @@ export function useMobileTasksGithubCheckFileActions<
         path: file.path,
         line
       }
-      setPrFileCommentDrafts((current) => {
-        const next = { ...current }
-        delete next[draftKey]
-        return next
-      })
+      setPrFileCommentDrafts((current) => deleteDraftIfUnchanged(current, draftKey, body))
       setDetailPayload((current) =>
         current?.provider === 'github' && current.targetKey === githubTaskKey(item.source)
           ? { ...current, comments: [...current.comments, comment] }
@@ -349,18 +384,20 @@ export function useMobileTasksGithubCheckFileActions<
       if (!isCurrent()) {
         return
       }
-      setError(err instanceof Error ? err.message : 'Failed to add review comment')
+      triggerError()
+      setError(errorMessageOr(err, addReviewCommentFailed))
     } finally {
       finish()
     }
   }
-  return Object.assign(model, {
+  return {
+    ...model,
     rerunGitHubChecks,
     toggleGitHubFileViewed,
     toggleGitHubReviewThread,
     toggleGitHubFileExpansion,
     addGitHubFileReviewComment
-  })
+  }
 }
 
 export type GithubCheckFileActionsModel = HostedCommentReviewActionsModel &

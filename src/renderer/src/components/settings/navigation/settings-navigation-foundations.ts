@@ -13,53 +13,6 @@ import { botSettingsSectionId } from '../bots/bot-settings-section-ids'
 import { cancelSettingsListReveal } from '../section-layout/settings-list-scroll'
 import { parseSettingsTitleTargetId } from '../section-layout/settings-target-highlight'
 
-export const SETTINGS_NAV_GROUPS = [
-  {
-    id: 'capabilities',
-    titleKey: 'auto.components.settings.Settings.23c6874fdf',
-    titleDefault: 'AI Capabilities'
-  },
-  { id: 'setup', titleKey: 'auto.components.settings.Settings.9abb9be3bc', titleDefault: 'Set Up' },
-  {
-    id: 'workflows',
-    titleKey: 'auto.components.settings.Settings.e1578cd4bc',
-    titleDefault: 'Workflows'
-  },
-  {
-    id: 'interface',
-    titleKey: 'auto.components.settings.Settings.8bd117d669',
-    titleDefault: 'Interface'
-  },
-  {
-    id: 'remote',
-    titleKey: 'auto.components.settings.Settings.23931df7e8',
-    titleDefault: 'Remote Hosts'
-  },
-  {
-    id: 'security',
-    titleKey: 'auto.components.settings.Settings.084d8fac5b',
-    titleDefault: 'Privacy & Security'
-  },
-  {
-    id: 'advanced',
-    titleKey: 'auto.components.settings.Settings.1c87f8d024',
-    titleDefault: 'Advanced'
-  },
-  {
-    id: 'experimental',
-    titleKey: 'auto.components.settings.Settings.8b017f2506',
-    titleDefault: 'Experimental'
-  },
-  // Last, so it sits directly above Projects, as bots sit above the projects in the sidebar.
-  { id: 'bots', titleKey: 'settings.bots.title', titleDefault: 'Bots' }
-] as const
-
-export type SettingsNavGroupDefinition = (typeof SETTINGS_NAV_GROUPS)[number]
-
-const SETTINGS_NAV_GROUP_BY_ID = new Map<string, SettingsNavGroupDefinition>(
-  SETTINGS_NAV_GROUPS.map((group) => [group.id, group])
-)
-
 export const SHORTCUTS_ESCAPE_CONFIRM_TOAST_ID = 'shortcuts-escape-confirm'
 export const SHORTCUTS_ESCAPE_CONFIRM_WINDOW_MS = 2200
 export const SETTINGS_TARGET_HIGHLIGHT_MS = 3_000
@@ -86,27 +39,6 @@ export function getFallbackVisibleSection(
   return sections.at(0)
 }
 
-export function getSettingsNavGroupDefinitionsForSearch(
-  sections: readonly SettingsNavSection[],
-  query: string
-): readonly SettingsNavGroupDefinition[] {
-  if (query.trim() === '') {
-    return SETTINGS_NAV_GROUPS
-  }
-  const seenGroupIds = new Set<string>()
-  return sections.flatMap((section) => {
-    if (section.id.startsWith('repo-') || seenGroupIds.has(section.group)) {
-      return []
-    }
-    const group = SETTINGS_NAV_GROUP_BY_ID.get(section.group)
-    if (!group) {
-      return []
-    }
-    seenGroupIds.add(section.group)
-    return [group]
-  })
-}
-
 export function hasReadyVoiceModel(
   settings: GlobalSettings,
   modelStates: readonly SpeechModelState[]
@@ -127,10 +59,16 @@ export function getSettingsScrollTarget(
 ): HTMLElement | null {
   const title = parseSettingsTitleTargetId(sectionId)
   if (title !== null) {
+    const activeId = container?.dataset.settingsActiveSection
+    const root = activeId
+      ? container?.querySelector<HTMLElement>(`[data-settings-section="${CSS.escape(activeId)}"]`)
+      : (container ?? document)
+    if (!root) {
+      return null
+    }
     return (
-      (container ?? document).querySelector<HTMLElement>(
-        `[data-settings-search-title="${CSS.escape(title)}"]`
-      ) ?? (container ? findSettingsRowByVisibleTitle(title, container) : null)
+      root.querySelector<HTMLElement>(`[data-settings-search-title="${CSS.escape(title)}"]`) ??
+      (root instanceof HTMLElement ? findSettingsRowByVisibleTitle(title, root) : null)
     )
   }
   return (
@@ -175,7 +113,11 @@ function hasNestedScroller(target: HTMLElement, container: HTMLElement): boolean
   return false
 }
 
-export function scrollSubsectionIntoView(targetId: string, container?: HTMLElement | null): void {
+export function scrollSubsectionIntoView(
+  targetId: string,
+  container?: HTMLElement | null,
+  scrollMode: 'always' | 'if-needed' = 'always'
+): void {
   cancelSettingsListReveal()
   // Whole-pane swaps need inner scrolling only when the pane exceeds the viewport.
   const target = getSettingsScrollTarget(targetId, container)
@@ -189,9 +131,31 @@ export function scrollSubsectionIntoView(targetId: string, container?: HTMLEleme
   }
   const containerRect = container.getBoundingClientRect()
   const targetRect = target.getBoundingClientRect()
+  // Keep the group's context when a search result is already in view.
+  if (
+    scrollMode === 'if-needed' &&
+    parseSettingsTitleTargetId(targetId) !== null &&
+    targetRect.top >= containerRect.top &&
+    targetRect.bottom <= containerRect.bottom
+  ) {
+    return
+  }
   const targetTop = targetRect.top - containerRect.top + container.scrollTop
   const maxScrollTop = Math.max(0, container.scrollHeight - container.clientHeight)
   container.scrollTo({ top: Math.min(Math.max(0, targetTop - 16), maxScrollTop) })
+}
+
+export function scrollActiveSettingsNavItemIntoView(container: HTMLElement | null): void {
+  const active = container?.querySelector<HTMLElement>('[data-current="true"]')
+  if (!container || !active) {
+    return
+  }
+  const containerRect = container.getBoundingClientRect()
+  const activeRect = active.getBoundingClientRect()
+  if (activeRect.top >= containerRect.top && activeRect.bottom <= containerRect.bottom) {
+    return
+  }
+  active.scrollIntoView({ block: 'center' })
 }
 
 export function readSourceControlAiSettings(settings: GlobalSettings): SourceControlAiSettings {
@@ -204,6 +168,26 @@ export function cancelPendingSettingsSubsectionScrollFrame(
   if (frameRef.current !== null) {
     cancelAnimationFrame(frameRef.current)
     frameRef.current = null
+  }
+}
+
+export function scheduleSettingsSubsectionScroll(
+  frameRef: MutableRefObject<number | null>,
+  scroll: () => void
+): void {
+  scroll()
+  cancelPendingSettingsSubsectionScrollFrame(frameRef)
+  let completed = false
+  let frameId: number | undefined
+  frameId = requestAnimationFrame(() => {
+    completed = true
+    if (frameRef.current === frameId) {
+      frameRef.current = null
+    }
+    scroll()
+  })
+  if (!completed) {
+    frameRef.current = frameId
   }
 }
 

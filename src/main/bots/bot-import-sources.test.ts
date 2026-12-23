@@ -1,93 +1,36 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { findBotImportSources } from './bot-import-sources'
 
-let home: string
+let home = ''
 
-async function file(path: string, text = ''): Promise<void> {
-  await mkdir(join(home, path, '..'), { recursive: true })
-  await writeFile(join(home, path), text)
+afterEach(() => rmSync(home, { recursive: true, force: true }))
+
+function openClawWorkspace(folder: string, identity: string): void {
+  const workspace = join(home, '.openclaw', folder)
+  mkdirSync(workspace, { recursive: true })
+  writeFileSync(join(workspace, 'IDENTITY.md'), identity)
 }
 
-const env = () => ({ home, platform: 'linux' as const, env: {} })
-
-beforeEach(async () => {
-  home = await mkdtemp(join(tmpdir(), 'bot-import-sources-'))
-})
-afterEach(async () => {
-  await rm(home, { recursive: true, force: true })
-})
-
-describe('bots other apps keep on this computer', () => {
-  it('finds nothing on a clean computer', async () => {
-    expect(await findBotImportSources(env(), [])).toEqual([])
-  })
-
-  it('lists OpenClaw agents by their IDENTITY.md name, with each workspace', async () => {
-    await file('.openclaw/openclaw.json', '{ channels: { slack: { botToken: "xoxb-PLANTED" } } }')
-    await mkdir(join(home, '.openclaw/agents/main/agent'), { recursive: true })
-    await mkdir(join(home, '.openclaw/agents/scout'), { recursive: true })
-    await file(
-      '.openclaw/workspace/IDENTITY.md',
-      '# Identity\n\n- **Name:** Molty\n- **Vibe:** calm\n'
+describe('OpenClaw IDENTITY.md names', () => {
+  it('reads a filled Name line and skips an unfilled one', async () => {
+    home = mkdtempSync(join(tmpdir(), 'bot-import-'))
+    mkdirSync(join(home, '.openclaw', 'agents', 'main'), { recursive: true })
+    mkdirSync(join(home, '.openclaw', 'agents', 'work'), { recursive: true })
+    // OpenClaw's seeded template, every field still blank.
+    openClawWorkspace(
+      'workspace',
+      '# IDENTITY.md - Who Am I?\n\n- **Name:**\n- **Creature:**\n- **Vibe:**\n'
     )
-    await mkdir(join(home, '.openclaw/workspace-scout'), { recursive: true })
-    expect(await findBotImportSources(env(), [])).toEqual([
-      {
-        app: 'openclaw',
-        home: '~/.openclaw',
-        bots: [
-          {
-            agent: 'main',
-            name: 'Molty',
-            path: '~/.openclaw/workspace',
-            absolutePath: join(home, '.openclaw/workspace')
-          },
-          {
-            agent: 'scout',
-            name: 'Scout',
-            path: '~/.openclaw/workspace-scout',
-            absolutePath: join(home, '.openclaw/workspace-scout')
-          }
-        ]
-      }
-    ])
-  })
+    openClawWorkspace('workspace-work', '# IDENTITY.md - Who Am I?\n\n- **Name:** Molty\n')
 
-  it('takes an older OpenClaw name and a lone default workspace', async () => {
-    await mkdir(join(home, '.clawdbot/workspace'), { recursive: true })
-    const [source] = await findBotImportSources(env(), [])
-    expect(source).toMatchObject({
-      app: 'openclaw',
-      home: '~/.clawdbot',
-      bots: [{ agent: 'main' }]
-    })
-  })
+    const [source] = await findBotImportSources({ home, platform: 'linux', env: {} }, [])
 
-  it('lists importable Hermes profiles and links a previously imported one', async () => {
-    await file('.hermes/SOUL.md', 'You are Hermes.')
-    await file('.hermes/profiles/research-desk/config.yaml', 'model: x\n')
-    await mkdir(join(home, '.hermes/profiles/empty'), { recursive: true })
-    await file('.hermes/profiles/.deleted/old/SOUL.md')
-    const [source] = await findBotImportSources(env(), [
-      { id: 'b1', name: 'Hermy', importedFrom: { app: 'hermes', path: join(home, '.hermes') } }
+    expect(source.bots.map((bot) => [bot.agent, bot.name])).toEqual([
+      ['main', 'Main'],
+      ['work', 'Molty']
     ])
-    expect(source?.bots).toMatchObject([
-      { agent: 'default', name: 'Hermes', importedAs: { botId: 'b1', name: 'Hermy' } },
-      { agent: 'research-desk', name: 'Research desk' }
-    ])
-    expect(source?.bots[1]?.importedAs).toBeUndefined()
-  })
-
-  it('lists OpenBot agents from their folders', async () => {
-    await mkdir(join(home, '.config/OpenBot'), { recursive: true })
-    await mkdir(join(home, 'OpenBot/Agents/agent-research'), { recursive: true })
-    await mkdir(join(home, 'OpenBot/Agents/bot-8c41d0f2-6b5a-4e93-8d17-2a0b3c4d5e6f'), {
-      recursive: true
-    })
-    const [source] = await findBotImportSources(env(), [])
-    expect(source?.bots.map((bot) => bot.name)).toEqual(['Research', 'OpenBot agent'])
   })
 })

@@ -129,7 +129,8 @@ export function taskListMountAdapters(
           countGitHubItemPages: async () => 0,
           fetchGitHubItemsPage: async () => ({
             items: [],
-            failedCount: 0,
+            failedRepoIds: [],
+            incompleteRepoIds: [],
             sourcesByRepoId: {},
             sourceErrors: [],
             sourceFallbacks: []
@@ -138,7 +139,9 @@ export function taskListMountAdapters(
           githubMode: 'items',
           gitlabFilter: 'opened',
           gitlabView: 'project',
+          selectedGitLabTodoRepoId: null,
           hostId: 'host-1',
+          repos: [HOSTED_REPO],
           jiraConnection: { connected: false, sites: [], selection: null, credentialError: null },
           jiraFilter: 'assigned',
           linearConnected: true,
@@ -188,8 +191,7 @@ export function taskListMountAdapters(
       fixture: {
         clientRef: { current: context.client },
         connState: 'connected',
-        fetchGitHubItemsPage: async () => ({ items: [], failedCount: 0 }),
-        githubCurrentPage: 0,
+        fetchGitHubItemsPage: async () => ({ items: [], failedRepoIds: [], incompleteRepoIds: [] }),
         githubPages: [[]],
         githubPaginationLoading: false,
         githubCountedTotalPages: null,

@@ -1,26 +1,21 @@
 import { memo } from 'react'
 import { Text } from 'react-native'
-import {
-  getNativeChatMessageDay,
-  getNativeChatMessageTimeFormatter
-} from '../../../../../../src/shared/native-chat/transcript/messages/native-chat-message-time'
-import { useSharedNowSnapshot } from '../../../../hooks/use-now'
-import { colors, typography } from '../../../../theme/mobile-theme'
-import { themedStyleSheet } from '../../../../theme/themed-styles'
-import { useMobileColorScheme } from '../../../../theme/use-mobile-color-scheme'
-import { scaledType } from './mobile-native-chat-message-styles'
+import { useMobileMessageTime } from './use-mobile-message-time'
+import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
+import { chatMetaType } from './mobile-native-chat-message-styles'
 
-/** A message's time as drawn ("2:10 PM", or with its day once it is older) and in full. */
+/** A message's time as drawn ("2:10 PM", or with its day once it is older) and in full; `dayOnly` drops the clock from older days. */
 export function useMobileNativeChatMessageTimeLabel(
-  timestamp: number | null | undefined
+  timestamp: number | null | undefined,
+  dayOnly = false
 ): { short: string; full: string } | null {
-  const today = useSharedNowSnapshot(30_000, getNativeChatMessageDay)
-  const date = timestamp == null ? null : new Date(timestamp)
-  if (!date || Number.isNaN(date.getTime())) {
+  // A row with no time, such as waiting agent mail, keeps no clock running.
+  const time = useMobileMessageTime(timestamp != null)
+  if (timestamp == null) {
     return null
   }
-  const formatter = getNativeChatMessageTimeFormatter(undefined, today)
-  return { short: formatter.format(date, today.date), full: formatter.formatFull(date) }
+  const short = dayOnly ? time.compact(timestamp) : time.label(timestamp)
+  return short ? { short, full: time.full(timestamp) } : null
 }
 
 export const MobileNativeChatMessageTime = memo(function MobileNativeChatMessageTime({
@@ -30,22 +25,19 @@ export const MobileNativeChatMessageTime = memo(function MobileNativeChatMessage
   timestamp: number | null | undefined
   fontScale: number
 }): React.JSX.Element | null {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
   const time = useMobileNativeChatMessageTimeLabel(timestamp)
   if (!time) {
     return null
   }
   return (
-    <Text
-      style={[styles.time, scaledType(typography.metaSize, fontScale, 5)]}
-      accessibilityLabel={time.full}
-    >
+    <Text style={[styles.time, chatMetaType(fontScale)]} accessibilityLabel={time.full}>
       {time.short}
     </Text>
   )
 })
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   time: {
     color: colors.textMuted,
     fontVariant: ['tabular-nums']

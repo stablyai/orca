@@ -10,12 +10,15 @@ import type {
   ConnectorConversation,
   ConnectorTurnFor
 } from '../../shared/connectors/connector-cloud-contract'
+import type { ConnectorSource } from '../../shared/connectors/external-conversation-link'
 import type { ConnectorResult } from './connector-cloud-request'
 import type { ConnectorTransport } from './connector-machine'
 import { postWithRetries } from './connector-replies'
 
 export type ConnectorActionRequest = {
   botId: string
+  /** Sent only to a cloud advertising `actions.source`, scoping resolution strictly to this app. */
+  source?: ConnectorSource
   verb: ConnectorActionVerb
   ref?: string
   args: ConnectorActionArgs
@@ -27,12 +30,17 @@ export type ConnectorActionRequest = {
   turnFor?: ConnectorTurnFor
 }
 
+// Verbs with no key to find an earlier try by: sent again after a lost answer, a set could undo a
+// newer change, and a canvas or a list would be made twice.
+const ONCE_ONLY: ReadonlySet<string> = new Set(['set', 'canvas', 'list'])
+
 /** One verb as a bot, retried on a busy or unreachable cloud (a set excepted); a post's postId makes its retry find the first. */
 export function postConnectorAction(
   transport: ConnectorTransport,
   request: ConnectorActionRequest,
   signal: AbortSignal,
-  random: () => number = Math.random
+  random: () => number = Math.random,
+  proceed?: () => boolean
 ): Promise<ConnectorResult<ConnectorActionResponse>> {
   const call = {
     path: CONNECTOR_ACTIONS_PATH,
@@ -40,7 +48,7 @@ export function postConnectorAction(
     schema: ConnectorActionResponse
   }
   // A set whose answer was lost may have changed the issue; sending it again could undo a change made since.
-  return request.verb === 'set'
+  return ONCE_ONLY.has(request.verb)
     ? transport.call(call.path, call.body, call.schema, { signal })
-    : postWithRetries(transport, call, signal, random)
+    : postWithRetries(transport, call, signal, random, proceed)
 }

@@ -21,3 +21,20 @@ export function decideExpandedDirLoad(
   }
   return stale ? 'reload' : 'skip'
 }
+
+export function markFileExplorerRefreshStaleDirs(
+  staleDirs: Set<string>,
+  dirCache: Record<string, DirCache>,
+  worktreePath: string,
+  expanded: Set<string>
+): void {
+  // Union old marks in case supersession skipped a read, and prune marks with no cache entry.
+  for (const dirPath of staleDirs) {
+    if (dirCache[dirPath] === undefined) {
+      staleDirs.delete(dirPath)
+    }
+  }
+  for (const dirPath of collectStaleDirCachePaths(dirCache, worktreePath, expanded)) {
+    staleDirs.add(dirPath)
+  }
+}

@@ -1,8 +1,25 @@
-import type { ClaudeManagedAccount, ClaudeRateLimitAccountsState } from '../managed-account-types'
+import type {
+  ClaudeAccountSelectionChange,
+  ClaudeManagedAccount,
+  ClaudeRateLimitAccountsState
+} from '../managed-account-types'
+import {
+  isCaseInsensitiveRuntimeRoot,
+  isWindowsAbsolutePathLike
+} from '../../file-access/cross-platform-path'
 
+/** Slash-fold only Windows drive/UNC folders, so a POSIX Claude config folder keeps its literal backslash. */
+export function claudeConfigFolderKey(path: string): string {
+  const separated = isWindowsAbsolutePathLike(path) ? path.replace(/\\/g, '/') : path
+  return separated.replace(/\/+$/, '')
+}
+
+/** Fold separators and case by the path's owner: Windows drive/UNC folders, never POSIX or WSL Linux folders. */
 function normalizeFolder(path: string, platform: NodeJS.Platform): string {
-  const slashed = path.replace(/\\/g, '/').replace(/\/+$/, '')
-  return platform === 'win32' ? slashed.toLowerCase() : slashed
+  const normalized = claudeConfigFolderKey(path)
+  return platform === 'win32' && isCaseInsensitiveRuntimeRoot(path)
+    ? normalized.toLowerCase()
+    : normalized
 }
 
 /** Resolve the account actually used at launch; an account without its own login may use System default (null). */
@@ -20,11 +37,23 @@ export type ClaudeHostFolders = Pick<
   'accounts' | 'systemDefaultHome' | 'systemDefaultEmail' | 'systemDefaultOrganizationUuid'
 >
 
+/** A Claude selection as a host's mover reads it: only the host's folders and logins on each side. */
+export type ClaudeHostSelectionChange = Omit<ClaudeAccountSelectionChange, 'before' | 'after'> & {
+  before: { state: ClaudeHostFolders; accountId: string | null }
+  after: { state: ClaudeHostFolders; accountId: string | null }
+}
+
 /** Where a pane's Claude keeps its config, read from its transcript path. */
 export type ClaudePaneFolder =
   | { kind: 'account'; accountId: string }
   | { kind: 'system-default' }
   | { kind: 'own-folder' }
+
+/** The config folder a Claude transcript sits in, as spelled in its path. */
+export function claudeTranscriptConfigDir(transcriptPath: string | undefined): string | undefined {
+  const projectsIndex = transcriptPath?.replace(/\\/g, '/').lastIndexOf('/projects/') ?? -1
+  return projectsIndex > 0 ? transcriptPath?.slice(0, projectsIndex) : undefined
+}
 
 /** Undefined means no hook evidence; without the host's default home every unmanaged folder is System default.
  *  `platform` is the machine whose paths these are. */
@@ -34,12 +63,11 @@ export function resolveClaudePaneFolder(
   host: ClaudeHostFolders | undefined,
   platform: NodeJS.Platform
 ): ClaudePaneFolder | undefined {
-  const transcript = transcriptPath ? normalizeFolder(transcriptPath, platform) : ''
-  const projectsIndex = transcript.lastIndexOf('/projects/')
-  if (projectsIndex <= 0) {
+  const transcriptConfigDir = claudeTranscriptConfigDir(transcriptPath)
+  if (!transcriptConfigDir) {
     return undefined
   }
-  const configDir = transcript.slice(0, projectsIndex)
+  const configDir = normalizeFolder(transcriptConfigDir, platform)
   const isConfigDir = (folder: string | null | undefined): boolean =>
     !!folder && normalizeFolder(folder, platform) === configDir
   const account =

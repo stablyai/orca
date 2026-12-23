@@ -22,6 +22,8 @@ type StatusOwnerOptions = {
   request: (signal: AbortSignal) => Promise<RuntimeHostStatusResponse>
   verified: (response: Extract<RuntimeHostStatusResponse, { ok: true }>, active: boolean) => boolean
   publish: (snapshot: RuntimeHostStatusSnapshot) => void
+  /** A shared agent's host: listed with no paired server's, so readers keep it by this mark. */
+  sharedHost?: true
 }
 
 /** One verification and one retry slot, shared by all readers of this connection. */
@@ -35,6 +37,7 @@ export class RuntimeHostStatusOwner {
   /** A failed verdict stands until then: background refreshes reuse it and the owner retries at it. */
   private nextProbeAt = 0
   private request: AbortController | null = null
+  private requestKind: 'ordinary' | 'reconnect' | 'recheck-on-failure' = 'ordinary'
   private readonly waiters = new Set<Waiter>()
   private response: RuntimeHostStatusResponse = runtimeHostStatusFailure(
     'runtime_unavailable',
@@ -51,7 +54,8 @@ export class RuntimeHostStatusOwner {
       checkedAt: 0,
       status: null,
       verification: 'checking',
-      transport: 'unknown'
+      transport: 'unknown',
+      ...(options.sharedHost ? { sharedHost: true } : {})
     }
   }
 
@@ -81,7 +85,7 @@ export class RuntimeHostStatusOwner {
     options: {
       timeoutMs?: number
       observeOnly?: true
-      reconnect?: true
+      reconnect?: true | 'wsl'
       /** A user-requested check: probe now despite a recent failure, without reconnect side effects. */
       force?: true
       signal?: AbortSignal
@@ -97,6 +101,10 @@ export class RuntimeHostStatusOwner {
       this.active = true
     }
     if (options.reconnect) {
+      // A reused WSL listener can still have a probe from before the server recovered.
+      if (options.reconnect === 'wsl' && this.request && this.requestKind === 'ordinary') {
+        this.requestKind = 'recheck-on-failure'
+      }
       this.failures = 0
       this.nextProbeAt = 0
       this.update({ verification: 'checking' })
@@ -148,7 +156,7 @@ export class RuntimeHostStatusOwner {
       this.waiters.add(waiter)
       options.signal?.addEventListener('abort', abort, { once: true })
     })
-    this.startRequest()
+    this.startRequest(options.reconnect === 'wsl')
     return result
   }
 
@@ -205,14 +213,15 @@ export class RuntimeHostStatusOwner {
     this.settleWaiters()
   }
 
-  private startRequest(): void {
+  private startRequest(wslReconnect = false): void {
     if (this.disposed || this.request || this.snapshot.verification === 'blocked') {
       return
     }
     this.clearRetry()
     const controller = new AbortController()
     this.request = controller
-    if (this.snapshot.verification !== 'verified') {
+    this.requestKind = wslReconnect ? 'reconnect' : 'ordinary'
+    if (this.snapshot.verification !== 'verified' && !wslReconnect) {
       this.update({ verification: 'checking' })
     }
     void this.verify(controller)
@@ -233,6 +242,15 @@ export class RuntimeHostStatusOwner {
       return
     }
     this.request = null
+    if (
+      this.requestKind === 'recheck-on-failure' &&
+      !response.ok &&
+      (response.error.code === 'remote_runtime_unavailable' ||
+        response.error.code === 'runtime_timeout')
+    ) {
+      this.startRequest(true)
+      return
+    }
     this.complete(response)
   }
 
@@ -248,7 +266,7 @@ export class RuntimeHostStatusOwner {
       this.update({
         checkedAt: Date.now(),
         verification: blockedReason ? 'blocked' : 'unavailable',
-        ...(blockedReason ? { blockedReason } : {})
+        ...(blockedReason ? { blockedReason, status: null } : {})
       })
       this.scheduleRetry()
     }

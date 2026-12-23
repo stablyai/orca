@@ -3,8 +3,16 @@ import type { GlobalSettings } from '../../../../shared/settings/global-settings
 import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import {
   isHiddenPtyDeliveryGateEnabled,
+  isHiddenRendererPty,
   shouldDropHiddenRendererPtyData
 } from '../../../ipc/pty/delivery/pty-hidden-delivery-gate'
+import {
+  visibleRendererPtys,
+  visibleRendererPtySince
+} from '../../../ipc/pty/delivery/visibility-state'
+
+// Longer than a viewer's reply round trip over a slow link.
+const HOST_PANE_REVEAL_GRACE_MS = 2_000
 
 export type TerminalModelQueryAuthoritySettings = Pick<
   GlobalSettings,
@@ -28,6 +36,20 @@ export function shouldModelAnswerHiddenPtyQueries(opts: {
     isTerminalModelQueryAuthorityEnabled(opts.settings) &&
     !opts.hasRemoteViewSubscriber &&
     shouldDropHiddenRendererPtyData(opts.ptyId, opts.settings)
+  )
+}
+
+/** The host's own pane reports this PTY on screen and answers its queries, so a remote desktop view's reply would be a second one (#9156). */
+export function shouldHostPaneAnswerPtyQueries(ptyId: string, mobileDriven: boolean): boolean {
+  // A just-revealed pane replays hidden output without answering it; let the viewer's in-flight reply through.
+  const since = visibleRendererPtySince.get(ptyId)
+  return (
+    !mobileDriven &&
+    visibleRendererPtys.has(ptyId) &&
+    // A hidden window's pane gets no output, or gets it throttled when it keeps delivery for graphics or a sidecar.
+    !isHiddenRendererPty(ptyId) &&
+    since !== undefined &&
+    performance.now() - since >= HOST_PANE_REVEAL_GRACE_MS
   )
 }
 
@@ -55,6 +77,8 @@ export function isNativeWindowsLocalPtySpawn(opts: {
 
 // Spawn records and emulator creation share this state. Adopted PTYs need no mark: blocking ConPTY DA1 already happened at their spawn.
 const nativeWindowsConptyPtys = new Set<string>()
+// Effective shell resolved when each local PTY started so later global-default edits do not alter running panes.
+const ptyEffectiveShellById = new Map<string, string>()
 
 // Warm reattach data can create the emulator before the spawn response marks it; installers retrofit the idempotent DA1 override.
 type ConptyDa1OverrideInstaller = (ptyId: string) => void
@@ -75,14 +99,26 @@ export function isNativeWindowsConptyPty(id: string): boolean {
   return nativeWindowsConptyPtys.has(id)
 }
 
+export function recordPtyEffectiveShell(id: string, shell: string | undefined): void {
+  if (shell) {
+    ptyEffectiveShellById.set(id, shell)
+  }
+}
+
+export function getPtyEffectiveShell(id: string): string | undefined {
+  return ptyEffectiveShellById.get(id)
+}
+
 /** Wired into clearProviderPtyState so every PTY teardown path releases the
  *  spawn record. */
 export function clearNativeWindowsConptyPty(id: string): void {
   nativeWindowsConptyPtys.delete(id)
+  ptyEffectiveShellById.delete(id)
 }
 
 /** Test seam: reset module state between tests. */
 export function _resetTerminalModelQueryAuthorityForTest(): void {
   nativeWindowsConptyPtys.clear()
+  ptyEffectiveShellById.clear()
   conptyDa1OverrideInstallers.clear()
 }

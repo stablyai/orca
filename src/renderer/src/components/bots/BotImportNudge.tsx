@@ -7,7 +7,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots } from '@/lib/bot-catalog'
 import { ownBotHost } from '@/lib/bot-hosts'
-import { botImportNudge, useBotImportSources } from './bot-import-sources'
+import { botImportNudge } from '../../../../shared/bots/bot-import'
+import { useBotImportSources } from './bot-import-sources'
 
 const DISMISSED_KEY = 'orca.bots.import-nudge-dismissed'
 
@@ -34,10 +35,10 @@ export function BotImportNudge({
   }
   const dismissLabel = t('bots.import.nudgeDismiss', "Don't show again")
   return (
-    <div className="relative flex items-center justify-between gap-3 rounded-lg border border-border py-2 pr-3 pl-2.5 text-sm">
-      <div className="flex min-w-0 items-center gap-2">
+    <div className="@container rounded-lg border border-border px-2.5 py-2 text-[13px]">
+      <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 @min-[20rem]:grid-cols-[auto_minmax(0,1fr)_auto_auto]">
         <AgentIcon agent={nudge.app} size={16} className="shrink-0" />
-        <span className="min-w-0">
+        <span className="min-w-0 text-pretty wrap-anywhere">
           {nudge.count === 1
             ? t('bots.import.nudgeOne', 'We found a bot in {{app}}.', { app: nudge.label })
             : t('bots.import.nudgeMany', 'We found {{count}} bots in {{app}}.', {
@@ -45,19 +46,24 @@ export function BotImportNudge({
                 app: nudge.label
               })}
         </span>
-      </div>
-      <Button type="button" variant="outline" size="xs" className="shrink-0" onClick={onImport}>
-        {nudge.count === 1
-          ? t('bots.import.nudgeActionOne', 'Bring it over')
-          : t('bots.import.nudgeActionMany', 'Bring one over')}
-      </Button>
-      <span className="absolute -top-3 -right-3 flex rounded-full bg-popover">
+        <Button
+          type="button"
+          variant="outline"
+          size="xs"
+          className="col-start-2 row-start-2 h-auto min-h-6 max-w-full justify-self-start whitespace-normal @min-[20rem]:col-start-3 @min-[20rem]:row-start-1"
+          onClick={onImport}
+        >
+          {nudge.count === 1
+            ? t('bots.import.nudgeActionOne', 'Bring it over')
+            : t('bots.import.nudgeActionMany', 'Bring one over')}
+        </Button>
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
               type="button"
-              variant="outline"
-              size="icon-xs-round"
+              variant="ghost"
+              size="icon-xs"
+              className="col-start-3 row-start-1 @min-[20rem]:col-start-4"
               aria-label={dismissLabel}
               onClick={() => {
                 setDismissed(true)
@@ -73,7 +79,7 @@ export function BotImportNudge({
           </TooltipTrigger>
           <TooltipContent>{dismissLabel}</TooltipContent>
         </Tooltip>
-      </span>
+      </div>
     </div>
   )
 }

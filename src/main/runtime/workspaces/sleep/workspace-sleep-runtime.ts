@@ -1,3 +1,4 @@
+import type { ChatWorkerRelease } from '../../terminal/records/runtime-terminal-state-records'
 import {
   holdOpenUntilUp,
   pendingVmWake,
@@ -8,7 +9,7 @@ import {
   type RecipeVmState,
   type VmOperation
 } from './recipe-vm-operations'
-import type { RuntimeWorktreeTerminalSleepResult } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { EphemeralVmRuntimeRecord } from '../../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import type { SleepingAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -19,11 +20,9 @@ import type {
 } from '../../../../shared/workspace/lifecycle/workspace-sleep'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { RemoteWorkspaceCall } from './remote-workspace-terminal-sleep'
-import {
-  sleepWorkspaces,
-  type WorkspaceSleepDeps,
-  type WorkspaceSleepQueue
-} from './workspace-sleep-execution'
+import type { WorkspaceSleepDeps, WorkspaceSleepQueue } from './workspace-sleep-execution'
+import { sleepWorkspaces } from './workspace-sleep-batch'
+import type { WorkspaceChatStopAdmission } from '../../../native-chat/agent-session-wire/termination/structured-agent-session-workspace-sleep'
 import type { WorkspaceSleepPlatform } from './workspace-sleep-platform'
 import type { LaunchHostRepo } from '../catalog/worktree-launch-host-repo'
 import type { WorkspaceLifecycleQueue } from '../lifecycle/workspace-lifecycle-queue'
@@ -49,7 +48,7 @@ export type WorkspaceSleepRuntime = {
     limit: number,
     opts: { requireFreshPtyLiveness?: boolean }
   ) => Promise<unknown>
-  sleepTerminalsForWorktree: (selector: string) => Promise<RuntimeWorktreeTerminalSleepResult>
+  sleepTerminalsForWorktree: OrcaRuntimeService['sleepTerminalsForWorktree']
   ensureStructuredAgentSessionHost: () => Promise<void>
   notifyWorkspaceSleep: (notice: WorkspaceSleepNotice) => void
   wakeRecordsForWorktree: (worktreeId: string) => SleepingAgentSessionRecord[]
@@ -90,6 +89,8 @@ function needsWindowToast(outcome: WorkspaceSleepOutcome): boolean {
   )
 }
 
+export type LocalSleepRequest = WorkspaceSleepRequest & { workerRelease?: ChatWorkerRelease }
+
 export class WorkspaceSleepCoordinator {
   /** Reopening during sleep prevents subsequent VM suspension. */
   private readonly reopenings = new Map<string, number>()
@@ -100,11 +101,11 @@ export class WorkspaceSleepCoordinator {
 
   constructor(private readonly runtime: WorkspaceSleepRuntime) {}
 
-  sleep(request: WorkspaceSleepRequest): Promise<WorkspaceSleepOutcome[]> {
+  sleep(request: LocalSleepRequest, admit?: WorkspaceChatStopAdmission) {
     for (const { worktreeId } of request.targets) {
       this.sleepRequests.noteRequested(worktreeId)
     }
-    return sleepWorkspaces(this.deps(), this.queue(), request)
+    return sleepWorkspaces(this.deps(request.workerRelease), this.queue(), request, admit)
   }
 
   /** A phone is answered on acceptance: it ignores the result and chat stops can outlast its request timeout. */
@@ -281,20 +282,20 @@ export class WorkspaceSleepCoordinator {
     })
   }
 
-  private deps(): WorkspaceSleepDeps {
+  private deps(workerRelease?: ChatWorkerRelease): WorkspaceSleepDeps {
     const { runtime } = this
     const platform = runtime.workspaceSleepPlatform
     return {
       notify: (notice) => runtime.notifyWorkspaceSleep(notice),
-      sleepOwnTerminals: (worktreeId) => runtime.sleepTerminalsForWorktree(`id:${worktreeId}`),
+      sleepOwnTerminals: (id) => runtime.sleepTerminalsForWorktree(`id:${id}`, { workerRelease }),
       callEnvironment: (environmentId) => environmentCall(platform, environmentId),
-      stopOwnChats: async (worktreeId, markAsleep) => {
+      stopOwnChats: async (worktreeId, markAsleep, admit) => {
         await runtime.ensureStructuredAgentSessionHost()
         const host = getStructuredAgentSessionHost()
         if (!host) {
           throw new Error('structured_agent_session_host_unavailable')
         }
-        return host.sleepWorkspace(worktreeId, markAsleep)
+        return host.sleepWorkspace(worktreeId, markAsleep, admit, workerRelease?.count)
       },
       suspendVm: platform
         ? (worktreeId, wanted) => this.queueVmSuspend(platform, worktreeId, wanted)

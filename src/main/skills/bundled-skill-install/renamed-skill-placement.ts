@@ -22,7 +22,9 @@ export async function planFormerSkillPlacements(
   installed: boolean
   previous: NonNullable<BundledSkillOp['previous']>
   leaves: BundledSkillOp[]
+  orcaTextBesideFiles: Set<string>
 }> {
+  const orcaTextBesideFiles = new Set<string>()
   const previous: NonNullable<BundledSkillOp['previous']>[number][] = []
   const leaves: BundledSkillOp[] = []
   let installed = false
@@ -44,12 +46,15 @@ export async function planFormerSkillPlacements(
       continue
     }
     let owned = classified.folderClass === 'released' || classified.folderClass === 'current'
+    const linkedRealPath = observed.kind === 'link' ? await filesystem.realpath(path) : null
+    const canonical = bundledSkillPathKey(join(root.realPath, source.name))
+    // Junctions store an absolute spelling (linked home, subst drive), so also compare realpaths.
     const forwarding =
       observed.kind === 'link' &&
-      bundledSkillPathKey(resolve(root.realPath, observed.target)) ===
-        bundledSkillPathKey(join(root.realPath, source.name))
+      (bundledSkillPathKey(resolve(root.realPath, observed.target)) === canonical ||
+        (linkedRealPath !== null && bundledSkillPathKey(linkedRealPath) === canonical))
     if (observed.kind === 'link' && sharedRoot) {
-      const target = (await filesystem.realpath(path)) ?? resolve(root.realPath, observed.target)
+      const target = linkedRealPath ?? resolve(root.realPath, observed.target)
       const formerShared = join(sharedRoot.realPath, name)
       const sharedTarget = (await filesystem.realpath(join(sharedRoot.path, name))) ?? formerShared
       if (bundledSkillPathKey(target) === bundledSkillPathKey(sharedTarget)) {
@@ -70,6 +75,16 @@ export async function planFormerSkillPlacements(
         ? 'unwritable'
         : null
     if (!owned || reason) {
+      if (
+        !cloud &&
+        classified.folderClass === 'edited' &&
+        observed.kind === 'folder' &&
+        observed.entries.length > 1 &&
+        observed.skillDigest !== null &&
+        (observed.skillDigest === digest || source.releasedDigests.includes(observed.skillDigest))
+      ) {
+        orcaTextBesideFiles.add(path)
+      }
       leaves.push({
         path,
         role: root.role,
@@ -85,7 +100,12 @@ export async function planFormerSkillPlacements(
               ? 'other'
               : // A build from before the rename recorded these bytes under the former name.
                 !cloud &&
-                  (await isOtherBuildCopy(filesystem, input.destination, { name }, observed))
+                  (await isOtherBuildCopy(
+                    filesystem,
+                    input.destination,
+                    { name, releasedDigests: source.releasedDigests },
+                    observed
+                  ))
                 ? 'other-build'
                 : 'edited')
       })
@@ -133,5 +153,22 @@ export async function planFormerSkillPlacements(
       })
     }
   }
-  return { installed, previous, leaves }
+  return { installed, previous, leaves, orcaTextBesideFiles }
+}
+
+/**
+ * Beside a kept copy, a former-name folder that is not this skill is the user's own, not a blocker.
+ * A stale former copy stays listed so the user decides on it when it sits beside a copy holding an
+ * agent's files, or itself holds Orca's text (no cloud receipt) beside other files: that is this
+ * skill's old copy with the user's files in it, not the user's own skill.
+ */
+export function formerLeavesBesideKeep(
+  former: { leaves: BundledSkillOp[]; orcaTextBesideFiles: ReadonlySet<string> },
+  besideAgentFiles: boolean
+): BundledSkillOp[] {
+  return former.leaves.filter(
+    (stale) =>
+      stale.reason !== 'other' &&
+      (besideAgentFiles || stale.reason !== 'edited' || former.orcaTextBesideFiles.has(stale.path))
+  )
 }

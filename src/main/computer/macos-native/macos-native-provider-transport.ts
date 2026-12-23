@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import type net from 'node:net'
-import { release, tmpdir } from 'node:os'
+import { release } from 'node:os'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { connectMacOSProviderSocket } from './macos-native-provider-socket'
@@ -10,6 +10,7 @@ import {
   type MacOSProviderProcessOwner
 } from './macos-native-provider-process-reaping'
 import { RuntimeClientError } from '../runtime-client-error'
+import { COMPUTER_SIDECAR_DEV_BUILD_ENV } from '../sidecar-transport/computer-sidecar-dev-build-env'
 
 const HELPER_CONNECT_TIMEOUT_MS = 10_000
 
@@ -20,9 +21,10 @@ export type StartedMacOSProviderSocket = {
   socketToken: string
 }
 
-export function isMacOS14OrNewer(): boolean {
+// Darwin 22 is macOS 13; Orca.app's own 13.4 minimum already rules out 13.0-13.3.
+export function isMacOS13OrNewer(): boolean {
   const darwinMajor = Number.parseInt(release().split('.')[0] ?? '', 10)
-  return Number.isFinite(darwinMajor) && darwinMajor >= 23
+  return Number.isFinite(darwinMajor) && darwinMajor >= 22
 }
 
 // Suppress stale socket errors without retaining the client or crashing the process.
@@ -96,7 +98,8 @@ export async function startMacOSNativeProviderSocket({
   isCurrent: (socketPath: string) => boolean
   providerProcess: MacOSProviderProcessOwner
 }): Promise<StartedMacOSProviderSocket> {
-  const socketDirectory = mkdtempSync(join(tmpdir(), 'orca-computer-use-'))
+  // Why: macOS caps socket paths at 104 bytes and TMPDIR can already exceed it (#63955).
+  const socketDirectory = mkdtempSync(join('/tmp', 'orca-computer-use-'))
   chmodSync(socketDirectory, 0o700)
   const socketPath = join(socketDirectory, 'provider.sock')
   const socketToken = randomUUID()
@@ -142,11 +145,12 @@ function spawnProvider(
   socketPath: string,
   socketTokenPath: string
 ): ChildProcess {
-  const provider = spawn(
-    helperExecutablePath,
-    ['--agent', socketPath, '--token-file', socketTokenPath],
-    { detached: true, stdio: 'ignore' }
-  )
+  const args = ['--agent', socketPath, '--token-file', socketTokenPath]
+  // Why: a dev helper is not nested in Orca.app, so TCC must judge the helper, not the dev spawner.
+  if (process.env[COMPUTER_SIDECAR_DEV_BUILD_ENV] === '1') {
+    args.push('--self-responsible')
+  }
+  const provider = spawn(helperExecutablePath, args, { detached: true, stdio: 'ignore' })
   provider.unref()
   return provider
 }

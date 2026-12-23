@@ -1,6 +1,15 @@
-import { mobileFileMedia, type MobileFileMedia } from '../media/mobile-file-media'
+import { mobileTaskFilePath } from './mobile-task-file-path'
+import {
+  mobileFileMedia,
+  mobileImageFileMedia,
+  playableMobileFileMedia,
+  type MobileFileMedia
+} from '../media/mobile-file-media'
 import { buildImageDataUri } from '../../../../src/shared/file-preview/image-data-uri'
 import { classifyMobileArtifact } from '../preview/mobile-artifact-kind'
+import { readMobileHtmlFileViaChunks } from '../preview/mobile-html-chunk-read'
+import { isCachedHtmlPagePastSingleRead } from '../preview/mobile-html-page-cache'
+import { isFileTooLargePreviewRefusal } from '../preview/mobile-file-preview-response'
 import {
   buildMobileDiffLines,
   type MobileDiffLine
@@ -28,6 +37,8 @@ export type MobileFileTabDocRequest = {
   diffSource?: 'staged' | 'unstaged' | 'branch' | 'commit'
   oldPath?: string
   ignoreTrimWhitespace?: boolean
+  /** Stops a long chunked HTML read once the tab is re-read. */
+  isCurrent?: () => boolean
 }
 
 export async function resolveMobileFileTabDoc(
@@ -46,10 +57,17 @@ export async function resolveMobileFileTabDoc(
     const result = fileTabDiffRead.interpret(reply)
     if (result.kind !== 'text') {
       const dataUri = mobileDiffImageDataUri(result)
-      if (!dataUri) {
-        throw new Error('binary_file')
+      if (dataUri) {
+        return { status: 'ready', kind: 'image', dataUri }
       }
-      return { status: 'ready', kind: 'image', dataUri }
+      if (result.modifiedDeleted !== true) {
+        const media = playableMobileFileMedia(request.worktreeId, relativePath)
+        if (media) {
+          media.relativePath = await mobileTaskFilePath(client, request.worktreeId, relativePath)
+          return { status: 'ready', kind: 'media', media }
+        }
+      }
+      throw new Error('binary_file')
     }
     const diff = buildMobileDiffLines(result.originalContent, result.modifiedContent, {
       ignoreTrimWhitespace: request.ignoreTrimWhitespace
@@ -64,6 +82,16 @@ export async function resolveMobileFileTabDoc(
   const artifactKind = classifyMobileArtifact(relativePath)
   if (artifactKind === 'image') {
     const preview = await fileTabImageRead.request(client, { worktree, relativePath })
+    if (!preview.ok && isFileTooLargePreviewRefusal(preview.error)) {
+      const largeImage = mobileImageFileMedia({
+        source: 'worktree',
+        worktreeId: request.worktreeId,
+        relativePath
+      })
+      if (largeImage) {
+        return { status: 'ready', kind: 'media', media: largeImage }
+      }
+    }
     const result = fileTabImageRead.interpret(preview)
     const dataUri = result.isImage ? buildImageDataUri(result.mimeType, result.content) : null
     if (!dataUri) {
@@ -72,9 +100,37 @@ export async function resolveMobileFileTabDoc(
     return { status: 'ready', kind: 'image', dataUri }
   }
 
+  const htmlTarget = { worktreeId: request.worktreeId, relativePath }
+  // A cached page still past the single read skips files.read; 'unavailable' falls back to it.
+  const cachedWhole =
+    artifactKind === 'html' &&
+    (await isCachedHtmlPagePastSingleRead(client, htmlTarget, request.isCurrent))
+      ? await readMobileHtmlFileViaChunks(client, htmlTarget, { isCurrent: request.isCurrent })
+      : null
+  if (cachedWhole?.status === 'ready') {
+    return { status: 'ready', kind: 'html', content: cachedWhole.content }
+  }
   const reply = await fileTabTextRead.request(client, { worktree, relativePath })
   const result = fileTabTextRead.interpret(reply)
   if (artifactKind === 'html') {
+    if (result.truncated) {
+      const whole =
+        cachedWhole ??
+        (await readMobileHtmlFileViaChunks(client, htmlTarget, {
+          isCurrent: request.isCurrent
+        }).catch(() => null))
+      if (whole?.status === 'ready') {
+        return { status: 'ready', kind: 'html', content: whole.content }
+      }
+      // A cut-off page renders blank or broken; show its source with the truncation note instead.
+      return {
+        status: 'ready',
+        kind: 'file',
+        content: result.content,
+        truncated: true,
+        byteLength: result.byteLength
+      }
+    }
     return { status: 'ready', kind: 'html', content: result.content }
   }
   return {

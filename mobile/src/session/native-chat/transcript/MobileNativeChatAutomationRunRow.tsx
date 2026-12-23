@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useContext, useMemo } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { ArrowUpRight } from 'lucide-react-native'
 import type { AutomationRunMessage } from '../../../../../src/shared/automations/automation-run-message'
@@ -11,6 +11,7 @@ import {
   automationRunLabel,
   automationRunQuoteAuthor,
   sayAutomationRunEnglish,
+  type AutomationRunResend,
   type AutomationRunRowState,
   type AutomationRunWording
 } from '../../../../../src/shared/automations/automation-run-row-words'
@@ -22,31 +23,53 @@ import { botAutomationWhenParts } from '../../../../../src/shared/bots/bot-autom
 import { formatAutomationScheduleDescriptor } from '../../../automations/automation-schedule-label'
 import { MobileSourceCopyButton } from '../../../components/code-presentation/MobileSourceCopyButton'
 import { automationRunMark } from '../../../../../src/shared/automations/automation-chat-row'
-import { colors, typography } from '../../../theme/mobile-theme'
+import { typography } from '../../../theme/mobile-theme'
 import { openExternalLink } from '../../../platform/external-links/external-link'
 import { MobileAutomationRunInstructions } from './MobileAutomationRunInstructions'
-import { scaledType, styles as chat } from './messages/mobile-native-chat-message-styles'
+import {
+  scaledType,
+  stylesSheet as chatStylesSheet
+} from './messages/mobile-native-chat-message-styles'
 import { mobileNativeChatRowId } from './viewport/mobile-native-chat-reading-place'
 import type { NativeChatMessage } from '../../../../../src/shared/native-chat/native-chat-types'
-import { styles } from './mobile-automation-run-row-styles'
-import {
-  MobileAutomationRowFrame,
-  mobileAutomationRowTime as time
-} from './MobileAutomationRowFrame'
+import { stylesSheet } from './mobile-automation-run-row-styles'
+import { MobileNativeChatBotIdentityContext } from '../mobile-native-chat-bot-identity'
+import { mobileAgentSessionRefusalText } from '../agent-session/mobile-agent-session-refusal-text'
+import { useBotPanelOpener } from '../../../bots/bot-item-open'
+import { intlLocaleFor } from '../../../i18n/ui-intl-locale'
+import type { Translate } from '../../../i18n/mobile-i18n'
+import { useMobileTranslation, useMobileUiLocale } from '../../../i18n/use-mobile-translation'
+import { MobileAutomationRowFrame, mobileAutomationWordingTime } from './MobileAutomationRowFrame'
+import { useMobileAutomationSendAgain } from './use-mobile-automation-send-again'
+import { useMobileMessageTime } from './messages/use-mobile-message-time'
+import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
+import { useThemedStyles } from '../../../theme/themed-styles'
 
 /** An automation's row wording, in English: a run's as saved when it ran, or the automation's own. */
 export function useMobileAutomationRowWording(
   automation: Pick<AutomationRunMessage['automation'], 'dtstart' | 'rrule' | 'on'>
 ): AutomationRunWording {
+  const t = useMobileTranslation()
+  const locale = intlLocaleFor(useMobileUiLocale())
   return useMemo(() => {
     const schedule = botAutomationWhenParts(automation).find((part) => part.kind === 'schedule')
     return {
       say: sayAutomationRunEnglish,
-      formatTime: time,
+      formatTime: (at) => mobileAutomationWordingTime(at),
       schedule:
-        schedule?.kind === 'schedule' ? formatAutomationScheduleDescriptor(schedule.schedule) : ''
+        schedule?.kind === 'schedule'
+          ? formatAutomationScheduleDescriptor(schedule.schedule, t, locale)
+          : ''
     }
-  }, [automation])
+  }, [automation, t, locale])
+}
+
+/** The send's error, or why its chat was refused in chat's words; the phone's copy names no computer. */
+function startErrorText(
+  failure: Pick<MergedRunFailure, 'error' | 'refusal'>,
+  t: Translate
+): string {
+  return failure.refusal ? mobileAgentSessionRefusalText(failure.refusal, t) : failure.error
 }
 
 /** A transcript message that is an automation's run, or one no chat took, as its row. */
@@ -59,6 +82,8 @@ export function MobileAutomationRunMessage({
   rowKey?: string
   fontScale: number
 }): React.JSX.Element | null {
+  const chat = useThemedStyles(chatStylesSheet)
+  const t = useMobileTranslation()
   const notStarted = message.automationRunNotStarted
   const run = notStarted?.run ?? message.automationRun
   if (!run) {
@@ -75,7 +100,12 @@ export function MobileAutomationRunMessage({
         state={notStarted ? 'not-started' : message.queued ? 'queued' : 'ran'}
         text={text}
         timestamp={message.timestamp}
-        {...(notStarted ? { error: notStarted.error } : {})}
+        {...(notStarted
+          ? {
+              error: startErrorText(notStarted, t),
+              resend: notStarted.sentAgain ? 'sent' : 'offer'
+            }
+          : {})}
         earlierFailures={mergedRunFailures(message)}
         fontScale={fontScale}
       />
@@ -83,8 +113,8 @@ export function MobileAutomationRunMessage({
   )
 }
 
-/** An automation's run as a status row: "<trigger> · <name>", or "Couldn't start <name>". Opens in place
- *  to its error, instructions and the event. */
+/** An automation's run as a notification row: its name, "Ran · <trigger>", the time; or a red card when
+ *  it couldn't start, with Send again. Opens to its error, instructions and the event. */
 export function MobileNativeChatAutomationRunRow({
   messageId,
   run,
@@ -92,6 +122,7 @@ export function MobileNativeChatAutomationRunRow({
   text,
   timestamp,
   error,
+  resend = 'none',
   earlierFailures,
   fontScale
 }: {
@@ -101,107 +132,151 @@ export function MobileNativeChatAutomationRunRow({
   text: string
   timestamp: number | null
   error?: string
+  /** Whether Send again is offered here, or already went. */
+  resend?: AutomationRunResend
   /** Earlier tries of this run that couldn't start, merged into its row, newest first. */
   earlierFailures?: readonly MergedRunFailure[]
   fontScale: number
 }): React.JSX.Element {
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
   const wording = useMobileAutomationRowWording(run.automation)
   const { say } = wording
   const notStarted = state === 'not-started'
+  // The card's meta stands in for the row's time, so an earlier day's failure keeps its date.
+  const time = useMobileMessageTime(notStarted || Boolean(earlierFailures?.length)).label
   const instructions = automationRunInstructions(text, run)
   const facts = automationRunFacts(run, timestamp, wording)
   const meta = scaledType(typography.metaSize, fontScale, 4)
+  const body = scaledType(typography.metaSize, fontScale)
   const { event } = run
   const access = event ? automationRunAccess(event, say) : null
   const link = event ? automationRunEventLink(event, say) : null
+  const panel = useBotPanelOpener(useContext(MobileNativeChatBotIdentityContext)?.botId)
+  // As the desktop: a run that couldn't start opens its automation's editor, while the automation exists.
+  const automationId = run.automation.id
+  const openAutomation =
+    notStarted && panel?.automationIds.has(automationId)
+      ? () => panel.open({ automation: automationId })
+      : null
+  const sendAgain = useMobileAutomationSendAgain(run, resend)
+  const sent = sendAgain?.sent ?? resend === 'sent'
+  const failure = notStarted
+    ? {
+        title: t('chat.automation.didNotStart', '{{name}} didn’t start', {
+          name: run.automation.name
+        }),
+        // Why Send again was refused, else when it couldn't start.
+        meta:
+          (!sent ? sendAgain?.error : null) ??
+          [sent ? say('sentAgain') : null, timestamp ? time(timestamp) : null]
+            .filter(Boolean)
+            .join(' · '),
+        action:
+          sendAgain && !sent
+            ? { label: say('sendAgain'), onPress: sendAgain.send, pending: sendAgain.busy }
+            : null
+      }
+    : undefined
   return (
     <MobileAutomationRowFrame
       testID="automation-run-row"
       mark={automationRunMark(run)}
-      lead={notStarted ? say('couldNotStart') : automationRunLabel(run, say)}
-      leadIsVerb={notStarted}
       name={run.automation.name}
-      status={state === 'queued' ? say('queued') : null}
-      failed={notStarted}
+      preview={[
+        state === 'queued'
+          ? say('queued')
+          : notStarted
+            ? say('couldNotStart')
+            : t('chat.automation.ran', 'Ran'),
+        automationRunLabel(run, say)
+      ].join(' · ')}
+      failure={failure}
       timestamp={timestamp}
-      disclosureKey={`automation-run:${messageId}`}
       fontScale={fontScale}
-    >
-      <>
-        {error ? (
-          <>
-            <Text style={[styles.heading, meta]}>{say('startError')}</Text>
-            <Text selectable style={[styles.error, meta]}>
-              {error}
-            </Text>
-          </>
-        ) : null}
-        {earlierFailures?.map((failure) => (
-          <View key={failure.id}>
-            <Text style={[styles.heading, meta]}>
-              {[say('couldNotStart'), failure.timestamp ? time(failure.timestamp) : null]
-                .filter(Boolean)
-                .join(' · ')}
-            </Text>
-            <Text selectable style={[styles.error, meta]}>
-              {failure.error}
-            </Text>
-          </View>
-        ))}
-        {instructions ? (
-          <>
-            <Text style={[styles.heading, meta]}>{say('instructions')}</Text>
-            <MobileAutomationRunInstructions
-              messageId={messageId}
-              instructions={instructions}
-              fontScale={fontScale}
-              say={say}
-            />
-            <View style={styles.actions}>
-              <MobileSourceCopyButton
-                text={instructions}
-                accessibilityLabel={say('copyInstructions')}
-              />
-              <Text style={[styles.meta, meta]}>{say('copyInstructions')}</Text>
-            </View>
-          </>
-        ) : null}
-        {facts || event?.text ? <Text style={[styles.heading, meta]}>{say('event')}</Text> : null}
-        {facts ? <Text style={[styles.meta, meta]}>{facts}</Text> : null}
-        {link ? (
-          <Pressable
-            accessibilityRole="link"
-            onPress={() => openExternalLink(link.url)}
-            style={styles.linkRow}
-          >
-            <Text style={[styles.link, meta]}>{link.label}</Text>
-            <ArrowUpRight size={12} color={colors.textSecondary} />
-          </Pressable>
-        ) : null}
-        {event?.text ? (
-          <>
-            {/* Provenance first, so a long quote can't push it out of view. */}
-            <Text style={[styles.meta, meta]}>{say('external')}</Text>
-            <View style={styles.quote}>
-              <Text style={[styles.meta, meta]}>{automationRunQuoteAuthor(event, say)}</Text>
-              <Text selectable style={[styles.quoteText, scaledType(15, fontScale, 6)]}>
-                {event.text}
+      details={
+        <>
+          {error ? (
+            <>
+              <Text style={[styles.heading, meta]}>{say('startError')}</Text>
+              <Text selectable style={[styles.error, body]}>
+                {error}
+              </Text>
+            </>
+          ) : null}
+          {earlierFailures?.map((failure) => (
+            <View key={failure.id}>
+              <Text style={[styles.heading, meta]}>
+                {[say('couldNotStart'), failure.timestamp ? time(failure.timestamp) : null]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </Text>
+              <Text selectable style={[styles.error, body]}>
+                {startErrorText(failure, t)}
               </Text>
             </View>
-            {event.textShortened ? (
-              <Text style={[styles.meta, meta]}>{say('shortened')}</Text>
-            ) : null}
-            {access ? <Text style={[styles.meta, meta]}>{access}</Text> : null}
-            <View style={styles.actions}>
-              <MobileSourceCopyButton
-                text={automationRunEventCopyText(facts, event, say)}
-                accessibilityLabel={say('copyEvent')}
+          ))}
+          {instructions ? (
+            <>
+              <Text style={[styles.heading, meta]}>{say('instructions')}</Text>
+              <MobileAutomationRunInstructions
+                messageId={messageId}
+                instructions={instructions}
+                fontScale={fontScale}
+                say={say}
               />
-              <Text style={[styles.meta, meta]}>{say('copyEvent')}</Text>
-            </View>
-          </>
-        ) : null}
-      </>
-    </MobileAutomationRowFrame>
+              <View style={styles.actions}>
+                <MobileSourceCopyButton
+                  text={instructions}
+                  accessibilityLabel={say('copyInstructions')}
+                />
+                <Text style={[styles.meta, meta]}>{say('copyInstructions')}</Text>
+              </View>
+            </>
+          ) : null}
+          {openAutomation ? (
+            <Pressable accessibilityRole="link" onPress={openAutomation} style={styles.linkRow}>
+              <Text style={[styles.link, meta]}>{say('openAutomation')}</Text>
+            </Pressable>
+          ) : null}
+          {facts || event?.text ? <Text style={[styles.heading, meta]}>{say('event')}</Text> : null}
+          {facts ? <Text style={[styles.meta, meta]}>{facts}</Text> : null}
+          {link ? (
+            <Pressable
+              accessibilityRole="link"
+              onPress={() => openExternalLink(link.url)}
+              style={styles.linkRow}
+            >
+              <Text style={[styles.link, meta]}>{link.label}</Text>
+              <ArrowUpRight size={12} color={colors.textSecondary} />
+            </Pressable>
+          ) : null}
+          {event?.text ? (
+            <>
+              {/* Provenance first, so a long quote can't push it out of view. */}
+              <Text style={[styles.meta, meta]}>{say('external')}</Text>
+              <View style={styles.quote}>
+                <Text style={[styles.meta, meta]}>{automationRunQuoteAuthor(event, say)}</Text>
+                <Text selectable style={[styles.quoteText, scaledType(15, fontScale, 6)]}>
+                  {event.text}
+                </Text>
+              </View>
+              {event.textShortened ? (
+                <Text style={[styles.meta, meta]}>{say('shortened')}</Text>
+              ) : null}
+              {access ? <Text style={[styles.meta, meta]}>{access}</Text> : null}
+              <View style={styles.actions}>
+                <MobileSourceCopyButton
+                  text={automationRunEventCopyText(facts, event, say)}
+                  accessibilityLabel={say('copyEvent')}
+                />
+                <Text style={[styles.meta, meta]}>{say('copyEvent')}</Text>
+              </View>
+            </>
+          ) : null}
+        </>
+      }
+    />
   )
 }

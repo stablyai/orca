@@ -5,11 +5,13 @@
 
 import { TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'
 import { buildAgentStartupPlan, type AgentStartupPlan } from './tui-agent-startup'
+import {
+  hasControlByte,
+  TYPED_STARTUP_LINE_PROMPT_BUDGET_BYTES
+} from '../../shell/launch/startup-command-submission'
 import type { TuiAgent } from '../catalog/tui-agent'
 
-/** Half of macOS MAX_CANON: a single typed line this long survived every canonical-mode write
- *  measured, and 1 KiB did not. Also the cap on each line of a multi-line one. */
-export const TYPED_STARTUP_LINE_PROMPT_BUDGET_BYTES = 512
+export { hasControlByte, TYPED_STARTUP_LINE_PROMPT_BUDGET_BYTES }
 
 /** A multi-line line typed into zsh: the largest measured intact behind a late write (8 KiB). */
 export const ZSH_MULTI_LINE_STARTUP_LINE_BUDGET_BYTES = 8192
@@ -58,20 +60,9 @@ function zshReadsMultiLineWhole(line: string): boolean {
   )
 }
 
-/** Raw C0/DEL bytes edit the line (TAB completion, ESC sequences, Ctrl-C/U/W), even without CR/LF. */
-export function hasControlByte(line: string): boolean {
-  for (let i = 0; i < line.length; i += 1) {
-    const code = line.charCodeAt(i)
-    if (code < 0x20 || code === 0x7f) {
-      return true
-    }
-  }
-  return false
-}
-
 type StartupPlanInputs = Omit<
   Parameters<typeof buildAgentStartupPlan>[0],
-  'prompt' | 'allowEmptyPromptLaunch'
+  'prompt' | 'allowEmptyPromptLaunch' | 'pastesPromptAfterStart'
 >
 
 export function planStartupWithPromptCandidate(
@@ -93,7 +84,12 @@ export function planStartupWithPromptCandidate(
     }
   }
   return {
-    plan: buildAgentStartupPlan({ ...inputs, prompt: '', allowEmptyPromptLaunch: true }),
+    plan: buildAgentStartupPlan({
+      ...inputs,
+      prompt: '',
+      allowEmptyPromptLaunch: true,
+      pastesPromptAfterStart: Boolean(prompt.trim())
+    }),
     promptCarried: false
   }
 }
