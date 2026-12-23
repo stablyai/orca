@@ -17,7 +17,7 @@ import {
   isRuntimeOwnedSshTargetId,
   normalizeExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
-import { countOpenRepoTerminalTabs } from '@/store/repos/repo-removal'
+import { countOpenRepoTerminalTabs } from '@/store/repos/repo-worktree-ids'
 import { worktreeBelongsToHost } from '@/store/repos/repo-host-identity'
 import { getRecipeVmSshTargetForHost } from '@/runtime/ephemeral-vm/recipe-vm-managed-host'
 import { RemovalUnsavedFilesNotice } from './RemovalUnsavedFilesNotice'

@@ -17,7 +17,6 @@ import {
   type ClaudeLiveUsageWindowKind
 } from '../providers/claude/claude-live-usage-session-reports'
 import { isSameUsageSlot } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
-import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import {
   liveUsageHomeKey,
   type LiveUsageAccountResolver,
@@ -52,16 +51,13 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
       !snapshot ||
       this.publicationStopped ||
       configDir !== snapshot.configDir ||
+      !this.providerUsageGate.isEnabled('claude', this.usageViewers > 0) ||
       (slot?.selectedOnHost && this.claudeFetchTarget.runtime !== 'host')
     ) {
       return
     }
     const cacheId = slot && !slot.selectedOnHost ? slot.account.accountId : null
-    const cached = cacheId
-      ? this.inactiveClaudeCache.get(cacheId)
-      : this.state.claude === providerDisabledUsageSnapshot('claude')
-        ? this.providerUsageGate.peekSuspendedReading('claude')
-        : this.state.claude
+    const cached = cacheId ? this.inactiveClaudeCache.get(cacheId) : this.state.claude
     const previous =
       !slot ||
       isSameUsageSlot(

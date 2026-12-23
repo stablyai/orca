@@ -26,7 +26,11 @@ import type { LineageToggleHandler } from '../../workspace-card/identity/worktre
 import { getFolderWorkspaceCardPrDisplay } from '../../workspace-card/review/folder-workspace-card-pr-display'
 import { FolderPathStatusIndicator } from './FolderPathStatusIndicator'
 import type { WorktreeItemRowContext } from './item-row'
-import type { FolderWorkspaceItemRow } from '../listing/renderable-rows'
+import {
+  isPinnedWorktreeRow,
+  workspaceRowKey,
+  type FolderWorkspaceItemRow
+} from '../listing/renderable-rows'
 import type { LineageRowFrame } from '../listing/lineage-row-projection'
 import { forwardOptionPressToCardSurface, getWorktreeOptionId } from './option-dom'
 import { formatWindowLabel } from '@/lib/workspace/ownership/window-label'
@@ -64,7 +68,10 @@ export type FolderWorkspaceRowContext = {
     worktree: Worktree,
     rowKey: string
   ) => void
-} & Pick<WorktreeItemRowContext, 'worktreeDragState' | 'nativeLineageDropTargetIdentity'>
+} & Pick<
+  WorktreeItemRowContext,
+  'getActiveSurfaceVariant' | 'worktreeDragState' | 'nativeLineageDropTargetIdentity'
+>
 
 /** The folder's own nested workspaces: its disclosure, and their cards when shown inline. */
 export type FolderRowLineage = {
@@ -95,6 +102,8 @@ export function renderFolderWorkspaceOption(args: {
   const { ctx, row, vItem, lineage, frame } = args
   const folderWorktree = folderWorkspaceToWorktree(row.folderWorkspace)
   const folderWorktreeIdentity = getWorktreeHostIdentity(folderWorktree)
+  const rowKey = workspaceRowKey(row)
+  const pinned = isPinnedWorktreeRow(row)
   const windowMarkerOwnerKey = getSidebarWorkspaceMarkerWindowKey(
     folderWorktree.id,
     folderWorktree.hostId,
@@ -128,7 +137,7 @@ export function renderFolderWorkspaceOption(args: {
   const geometry = getFolderWorkspaceRowGeometry({
     experimentalNewWorktreeCardStyle: ctx.newCardStyle,
     isFolderBackedWorkspaceChild:
-      ctx.groupBy === 'repo' && row.projectGroup.createdFrom === 'folder-scan',
+      !pinned && ctx.groupBy === 'repo' && row.projectGroup.createdFrom === 'folder-scan',
     isGrouped: ctx.groupBy !== 'none',
     groupDepth: row.groupDepth,
     lineageDepth: row.depth
@@ -138,13 +147,13 @@ export function renderFolderWorkspaceOption(args: {
   return (
     <div
       key={vItem?.key ?? row.key}
-      id={getWorktreeOptionId(folderWorktreeIdentity)}
+      id={getWorktreeOptionId(rowKey)}
       role="option"
       aria-selected={ctx.selectedWorktreeIds.has(folderWorktreeIdentity)}
       aria-current={isActiveWorktree ? 'page' : undefined}
       data-worktree-id={folderWorktree.id}
       data-worktree-host-identity={folderWorktreeIdentity}
-      data-worktree-row-key={folderWorktreeIdentity}
+      data-worktree-row-key={rowKey}
       data-worktree-window-marker={isWindowMarker ? 'true' : undefined}
       data-worktree-lineage-drop-row=""
       {...(vItem
@@ -160,7 +169,7 @@ export function renderFolderWorkspaceOption(args: {
         : { className: 'relative' })}
       onClick={forwardOptionPressToCardSurface}
       onClickCapture={ctx.onRowClickCapture}
-      onPointerDown={(event) => ctx.onRowPointerDown(event, folderWorktree, folderWorktreeIdentity)}
+      onPointerDown={(event) => ctx.onRowPointerDown(event, folderWorktree, rowKey)}
     >
       <div className="relative" style={{ paddingLeft: surfaceInset, paddingRight: frame?.right }}>
         <WorktreeCard
@@ -177,7 +186,11 @@ export function renderFolderWorkspaceOption(args: {
           flushSurface
           nativeDragEnabled={false}
           onImmediateActivate={activationDisabled ? undefined : ctx.onImmediateActivate}
-          activationRowKey={folderWorktreeIdentity}
+          activationRowKey={rowKey}
+          renameRowKey={rowKey}
+          inPinnedSection={pinned}
+          pinnedFolderGroupName={pinned ? row.projectGroup.name : undefined}
+          activeSurfaceVariant={isActiveWorktree ? ctx.getActiveSurfaceVariant(row) : 'primary'}
           onSelectionGesture={(event) => ctx.onSelectionGesture(event, folderWorktree)}
           onContextMenuSelect={ctx.onContextMenuSelect}
           statusPrDisplay={folderPrDisplay}
