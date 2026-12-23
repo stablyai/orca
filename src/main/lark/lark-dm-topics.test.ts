@@ -261,6 +261,19 @@ describe('Lark direct message topics', () => {
     await w.card('reply', 'om_g2', 'Group answer.')
   })
 
+  it('asks on the newest message when the one the running card opened on was recalled', async () => {
+    const recalledMessageIds: string[] = []
+    const w = await world({ scout: { recalledMessageIds } })
+    const input = { threadId: 'omt_group', rootId: 'om_g1', text: '@_user_1 hi' }
+    for (const id of ['om_g1', 'om_g2']) {
+      await w.mention(APP_SCOUT, { ...input, id })
+      await vi.waitFor(() => expect(w.fake.turns.at(-1)?.deliveryId).toBe(id))
+    }
+    recalledMessageIds.push('om_g1')
+    w.emit(`${APP_SCOUT}:omt_group`, question())
+    expect((await w.card('reply', 'om_g2', 'Which colour (agent)?')).content).toContain('Blue')
+  })
+
   it('stops only the topic whose Stop was pressed, and passes /new to that topic alone', async () => {
     const w = await world()
     const cancel = vi.spyOn(w.fake.seam, 'cancel')

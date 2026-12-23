@@ -668,7 +668,7 @@ describe('LarkHostService leave-thread end-to-end', () => {
       ).toBe(true)
     )
 
-    // 6) Lark DMs (oc_* and open_id:*) and their topics cannot be left -> not_a_thread.
+    // 6) Lark DMs (oc_* and open_id:*) and their topics, and topics not on record, cannot be left -> not_a_thread.
     service.stateStore.upsertThread({
       appId: APP_SCOUT,
       threadId: 'omt_dm_maya',
@@ -677,7 +677,7 @@ describe('LarkHostService leave-thread end-to-end', () => {
       botId: 'bot-scout',
       direct: true
     })
-    for (const place of ['oc_dm_maya', 'omt_dm_maya']) {
+    for (const place of ['oc_dm_maya', 'omt_dm_maya', 'omt_not_saved']) {
       const dmExtId = larkConversationExternalId(APP_SCOUT, place)
       writeLink(reopenedStore, scope, {
         source: 'lark',
