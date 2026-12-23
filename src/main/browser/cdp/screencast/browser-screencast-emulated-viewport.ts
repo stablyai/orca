@@ -124,6 +124,7 @@ export function createBrowserScreencastEmulatedViewport(deps: {
       return
     }
     lastHostViewportSize = nextSize
+    failedHostViewportSize = null
     guestViewSize = null
     const restorePreset = clearHost && needsRestore()
     const version = requestVersion

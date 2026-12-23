@@ -162,9 +162,6 @@ export function clearGuestViewportMetrics(
   sharedReset?: Confirmation,
   onFirstClear?: () => void
 ): Promise<void> {
-  if (!owner) {
-    bumpGuestDeviceMetricsEpoch(guest)
-  }
   return changeOffscreenPageViewport(guest, async () => {
     if (!isCurrent()) {
       return

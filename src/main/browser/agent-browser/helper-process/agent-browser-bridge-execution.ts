@@ -96,7 +96,8 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
     const strikes = session.consecutiveTimeouts
     const timeoutError = new BrowserError('browser_timeout', 'Device connection timed out')
     try {
-      await this.execAgentBrowser(sessionName, ['get', 'url'], { timeoutMs: 8000, timeoutError })
+      const probe = { timeoutMs: 8000, timeoutError, connectOnly: true }
+      await this.execAgentBrowser(sessionName, ['get', 'url'], probe)
     } catch (error) {
       if (error === timeoutError || this.sessions.get(sessionName) !== session) {
         throw error
@@ -108,7 +109,7 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
   protected async execAgentBrowser(
     sessionName: string,
     commandArgs: string[],
-    execOptions?: AgentBrowserExecOptions
+    execOptions?: AgentBrowserExecOptions & { connectOnly?: boolean }
   ): Promise<unknown> {
     const session = this.sessions.get(sessionName)
     if (!session) {
@@ -130,7 +131,8 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
     const managesInterceptRoutes =
       commandArgs[0] === 'network' && (commandArgs[1] === 'route' || commandArgs[1] === 'unroute')
 
-    const needsInit = !session.initialized
+    // Leave pending routes to the actual command instead of starting an unbounded second helper.
+    const needsInit = !session.initialized && !execOptions?.connectOnly
 
     const pointAtTarget = ELEMENT_COMMANDS_WITHOUT_POINTER.has(commandArgs[0] ?? '')
     if (pointAtTarget) {

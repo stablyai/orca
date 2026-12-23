@@ -4,13 +4,12 @@ import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fall
 import { changeOffscreenPageViewport } from '../../backends/offscreen-page-viewport-capture-gate'
 import * as cdp from '../screencast/browser-screencast-debugger-command'
 
-type Restore = 'viewer' | 'command'
 type MetricsWrites = {
   attempt: number
   metrics: number
   visible: number
   pending: number
-  resume: Partial<Record<Restore, () => void>> & { shared?: PromiseWithResolvers<boolean> }
+  resume: { viewer?: () => void; command?: () => void; shared?: PromiseWithResolvers<boolean> }
 }
 const writesByGuest = new WeakMap<WebContents, MetricsWrites>()
 
@@ -25,9 +24,8 @@ function beginWrite(guest: WebContents): MetricsWrites {
 }
 
 // Every attempt invalidates screencast caches. Only successful writes supersede a restore.
-export function readGuestDeviceMetricsEpoch(guest: WebContents): number {
-  return writesByGuest.get(guest)?.attempt ?? 0
-}
+export const readGuestDeviceMetricsEpoch = (guest: WebContents): number =>
+  writesByGuest.get(guest)?.attempt ?? 0
 
 export function bumpGuestDeviceMetricsEpoch(guest: WebContents): number {
   const writes = beginWrite(guest)
@@ -36,15 +34,14 @@ export function bumpGuestDeviceMetricsEpoch(guest: WebContents): number {
 }
 
 // A visible-area write owns the surface dimensions without replacing device emulation.
-export function hasNewerVisibleSize(guest: WebContents, epoch: number | undefined): boolean {
-  return epoch !== undefined && (writesByGuest.get(guest)?.visible ?? 0) > epoch
-}
+export const hasNewerVisibleSize = (guest: WebContents, epoch?: number): boolean =>
+  epoch !== undefined && (writesByGuest.get(guest)?.visible ?? 0) > epoch
 
 export function canRestoreGuestMetrics(
   guest: WebContents,
   epoch: number,
   defer: (writes: MetricsWrites) => () => void,
-  source: Restore = 'viewer'
+  source: 'viewer' | 'command' = 'viewer'
 ): boolean {
   const writes = writesByGuest.get(guest)
   if (!writes?.pending || writes.metrics > epoch || writes.metrics === writes.attempt) {
@@ -136,9 +133,9 @@ export async function trackDebuggerSetting(
   if (!setting) {
     return sent
   }
-  const sequence = ++settingSequence
   const settings = debuggerSettings.get(guest) ?? {}
   const writes = (settings[setting] ??= { issued: 0, confirmed: 0, pending: 0 })
+  const sequence = ++settingSequence
   writes.issued = sequence
   writes.pending++
   debuggerSettings.set(guest, settings)

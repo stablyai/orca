@@ -23,7 +23,7 @@ import type { ApplyViewportOptions } from './browser-manager-viewport-scroll-sta
 const SCREENCAST_HOST_VIEWPORT_READY_TIMEOUT_MS = 250
 
 export abstract class BrowserManagerViewport extends BrowserManagerAgentViewport {
-  private readonly screencastHostViewportGen = new WeakMap<Electron.WebContents, number>()
+  private readonly viewerSize = new WeakMap<Electron.WebContents, { epoch?: number }>()
 
   /** Sizes a webview's hosting box to an active screencast viewport so wider clients aren't cropped; null restores desktop sizing. */
   async setScreencastViewportInPane(
@@ -35,7 +35,7 @@ export abstract class BrowserManagerViewport extends BrowserManagerAgentViewport
     const renderer = this.resolveRendererForBrowserTab(browserPageId)
     const guest = webContents.fromId(guestWebContentsId)
     if (size === null) {
-      const gen = guest && this.screencastHostViewportGen.get(guest)
+      const gen = guest && this.viewerSize.get(guest)
       let delivered = false
       if (renderer && !renderer.isDestroyed()) {
         try {
@@ -46,14 +46,15 @@ export abstract class BrowserManagerViewport extends BrowserManagerAgentViewport
         }
       }
       if (guest) {
-        const epoch = cdp.readGuestDeviceMetricsEpoch(guest)
+        // A second release from an unsized observer shares the first release's cutoff.
+        const epoch = ((gen ?? {}).epoch ??= cdp.readGuestDeviceMetricsEpoch(guest))
         let latest = epoch
         const onMetricsApplied = (value: number): void => {
           latest = value
         }
         const enqueue = (ready: () => boolean): Promise<boolean> =>
           this.enqueueViewportOp(browserPageId, async () => {
-            const current = (): boolean => this.screencastHostViewportGen.get(guest) === gen
+            const current = (): boolean => this.viewerSize.get(guest) === gen
             const preset = current() && this.presetForRestore(browserPageId, guestWebContentsId)
             // A redundant release must not displace a pending restore.
             const owed = preset && (options?.restorePreset || preset.deferred)
@@ -83,7 +84,7 @@ export abstract class BrowserManagerViewport extends BrowserManagerAgentViewport
     if (!guest) {
       return false
     }
-    this.screencastHostViewportGen.set(guest, (this.screencastHostViewportGen.get(guest) ?? 0) + 1)
+    this.viewerSize.set(guest, {})
     if (!renderer || renderer.isDestroyed()) {
       return false
     }
