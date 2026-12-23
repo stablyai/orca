@@ -106,6 +106,12 @@ export class AgentSessionAssociationObservation {
     this.confirmed = false
   }
 
+  /** Keeps `revision`, so a reader comparing it never sees an old value return. */
+  forget(): void {
+    this.associations.clear()
+    this.confirmed = false
+  }
+
   observe(frame: unknown): boolean {
     if (typeof frame !== 'object' || frame === null || !('type' in frame)) {
       return false
