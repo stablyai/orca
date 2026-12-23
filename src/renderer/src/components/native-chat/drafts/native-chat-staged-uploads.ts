@@ -105,16 +105,17 @@ export const uploadProgressPercent = (st?: NativeChatStagedUploadState) =>
 async function startUploadsForOwner(
   current: () => StagedUploadStore,
   owner: Owner,
-  paths: readonly string[]
+  paths: readonly string[],
+  onOwnerSelected?: (owner: Owner) => void
 ) {
   const uploader = await import('../attachments/uploads/native-chat-session-attachment-upload')
   const { continuedNativeChatRuntimeSessionAttachmentOwner } =
     await import('../attachments/uploads/native-chat-attachment-owner')
   await failure.loadNativeChatStagedUploadHostWait()
-  // Why: a retry carries the owner captured when the upload failed; after a reconnect and port
-  // change, only the current pairing revision reaches the active endpoint instead of the old one.
-  // A re-pair to another machine is not followed: its upload is refused, not delivered there.
+  // Retry may follow a newer pairing only when it continues the same machine, not a replacement.
+  // Record the owner before preparation can reject.
   const currentOwner = continuedNativeChatRuntimeSessionAttachmentOwner(owner)
+  onOwnerSelected?.(currentOwner)
   const prepared = await uploader.prepareNativeChatSessionAttachmentUpload(currentOwner)
   if (!prepared.ok) {
     return { ...prepared, owner: currentOwner }
@@ -200,14 +201,16 @@ export async function runStagedUploadsForOwner(
   owner: Owner,
   paths: readonly string[]
 ): Promise<void> {
+  let attemptedOwner = owner
+  const recordOwner = (selected: Owner) => void (attemptedOwner = selected)
   try {
-    const started = await startUploadsForOwner(current, owner, paths)
+    const started = await startUploadsForOwner(current, owner, paths, recordOwner)
     if (!started.ok) {
       const notice = started.notice
       failPaths(current, started.owner, paths, notice, failure.oldHostUploadError(notice))
     }
   } catch (err) {
-    failPaths(current, owner, paths, extractIpcErrorMessage(err, 'Upload failed.'), err)
+    failPaths(current, attemptedOwner, paths, extractIpcErrorMessage(err, 'Upload failed.'), err)
   }
 }
 

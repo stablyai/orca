@@ -278,6 +278,30 @@ describe('native-chat staged remote uploads', () => {
     )
   })
 
+  it('records the attempted pairing when retry preparation rejects', async () => {
+    const path = '/tmp/prepare-reject.png'
+    uploadMocks.upload.mockRejectedValueOnce(new Error('Link dropped'))
+    stageNativeChatDraftFile(scope, path)
+    await startNativeChatStagedUploads(scope, OWNER, [path])
+    await vi.waitFor(() =>
+      expect(getNativeChatStagedUploadState(path)).toMatchObject({
+        status: 'failed',
+        owner: OWNER
+      })
+    )
+
+    ownerMocks.current = { ...OWNER, pairingRevision: 2 }
+    uploadMocks.prepare.mockRejectedValueOnce(new Error('Status RPC unavailable'))
+    retryNativeChatStagedUpload(path)
+    await vi.waitFor(() =>
+      expect(getNativeChatStagedUploadState(path)).toMatchObject({
+        status: 'failed',
+        reason: 'Status RPC unavailable',
+        owner: ownerMocks.current
+      })
+    )
+  })
+
   it('does not retry against a re-paired host unless it is proven to be the same machine', async () => {
     uploadMocks.upload.mockRejectedValueOnce(new Error('Upload failed.'))
     stageNativeChatDraftFile(scope, '/tmp/repaired.png')
