@@ -45,12 +45,17 @@ export function getMinPanZoom(fitScale: number): number {
   return Math.min(MIN_PAN_ZOOM, 1 / fitScale)
 }
 
+/** A resize can leave the `current` zoom past a limit. It may stay there: a clamp back would shrink the
+ *  content under fingers that spread, or enlarge it under fingers that close. */
 export function clampPanZoom(
   zoom: number,
+  current: number,
   fitScale: number,
   maxZoom = getMaxPanZoom(fitScale)
 ): number {
-  return Math.min(maxZoom, Math.max(getMinPanZoom(fitScale), zoom))
+  const min = Math.min(getMinPanZoom(fitScale), current)
+  const max = Math.max(maxZoom, current)
+  return Math.min(max, Math.max(min, zoom))
 }
 
 const NO_INSETS: PanZoomInsets = { top: 0, right: 0, bottom: 0, left: 0 }
@@ -148,7 +153,7 @@ export function zoomViewAt({
   insets?: PanZoomInsets
   maxZoom?: number
 }): PanZoomView {
-  const zoom = clampPanZoom(nextZoom, fitScale, maxZoom)
+  const zoom = clampPanZoom(nextZoom, view.zoom, fitScale, maxZoom)
   const from = { x: anchor.x - viewport.width / 2, y: anchor.y - viewport.height / 2 }
   const to = { x: target.x - viewport.width / 2, y: target.y - viewport.height / 2 }
   const scale = fitScale * view.zoom

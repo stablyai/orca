@@ -72,7 +72,8 @@ function geometryOf(
     viewport,
     fitScale,
     insets,
-    maxZoom: resizable ? MAX_PAN_ZOOM / fitScale : undefined
+    // Of the document's own size, or of the fit where that is larger.
+    maxZoom: resizable ? MAX_PAN_ZOOM / Math.min(1, fitScale) : undefined
   }
 }
 
@@ -87,8 +88,7 @@ function resizedView(
   from: Geometry | null,
   to: Geometry | null
 ): PanZoomView | null {
-  // A drag at fit leaves a view at zoom 1; that still counts as fitted.
-  if (!view || view.zoom === 1 || !from || !to) {
+  if (!view || !from || !to) {
     return null
   }
   const shown = containedView(view, from)
@@ -296,7 +296,7 @@ export function useMobilePanZoom(
         const delta = { x: point.x - last.x, y: point.y - last.y }
         setManualView((current) => {
           const from = containedView(current, geometry)
-          return panView(
+          const next = panView(
             from,
             delta,
             geometry.fitScale * from.zoom,
@@ -304,6 +304,9 @@ export function useMobilePanZoom(
             geometry.viewport,
             geometry.insets
           )
+          // A drag with nowhere to go leaves the view fitted, so it still is when the content grows.
+          const moved = next.center.x !== from.center.x || next.center.y !== from.center.y
+          return current || moved ? next : null
         })
       },
       onPointerUp: endPointer,
