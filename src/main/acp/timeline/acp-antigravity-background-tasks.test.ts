@@ -142,6 +142,49 @@ describe('Antigravity in-turn background command handoff', () => {
     expect(h.childWork.restated(6_600)).toEqual([])
   })
 
+  it('keeps commands one step runs in parallel as tool calls, and hands off only one the next step leaves running', () => {
+    // Frame order from an `agy acp` 1.6.3 capture: usage_update, then every call of that step.
+    const h = createHarness()
+    h.translator.openPrompt('msg-1', 10)
+    const usage = { sessionUpdate: 'usage_update', used: 11_951, size: 1_048_576 }
+    const call = (toolCallId: string) => ({
+      sessionUpdate: 'tool_call',
+      toolCallId,
+      name: 'run_command',
+      kind: 'execute',
+      status: 'in_progress',
+      title: toolCallId,
+      rawInput: { CommandLine: toolCallId, WaitMsBeforeAsync: 5000 }
+    })
+    const exit = (toolCallId: string, code: number) => ({
+      sessionUpdate: 'tool_call_update',
+      toolCallId,
+      name: 'run_command',
+      kind: 'execute',
+      status: 'completed',
+      rawOutput: { output: '', exit_code: code }
+    })
+    const step = [
+      ...h.update(usage, 100),
+      ...h.update(call('slow'), 101),
+      ...h.update(call('passes'), 101),
+      ...h.update(call('fails'), 102),
+      ...h.update(exit('fails', 2), 120),
+      ...h.update(exit('passes', 0), 121)
+    ]
+    expect(h.blocks(step)).toEqual([])
+    expect(h.evidence).toEqual([])
+    const closed = (item: string) =>
+      step.find((event) => event.type === 'item.close' && event.item === item)
+    expect(closed('tool:passes')).toMatchObject({ body: { state: 'completed', exitCode: 0 } })
+    expect(closed('tool:fails')).toMatchObject({ body: { state: 'completed', exitCode: 2 } })
+
+    const nextStep = h.update(usage, 6_000)
+    expect(h.blocks(nextStep)).toEqual([
+      expect.objectContaining({ taskId: 'slow', state: 'working', startedAt: 101 })
+    ])
+  })
+
   it('settles non-zero exit codes as blocked and clears live child work', () => {
     const h = createHarness()
     h.translator.openPrompt('msg-1', 10)
@@ -157,6 +200,7 @@ describe('Antigravity in-turn background command handoff', () => {
       },
       100
     )
+    h.update({ sessionUpdate: 'usage_update', used: 12_347, size: 1_048_576 }, 600)
     h.update(
       {
         sessionUpdate: 'tool_call',

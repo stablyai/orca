@@ -259,12 +259,7 @@ Ajanlarınızı telefonunuzdan izlemek ve yönlendirmek için masaüstü uygulam
 
 - **Discord:** Topluluğa **[Discord](https://discord.gg/fzjDKHxv8Q)** üzerinden katılın.
 - **Twitter / X:** Güncellemeler ve duyurular için **[@orca_build](https://x.com/orca_build)** hesabını takip edin.
-- **WeChat:** Orca topluluğunun bir WeChat grubuna katılmak için karekodu okutun.
-
-  <img src="../assets/wechat-qr.png" alt="Orca topluluğunun WeChat grubu karekodu" width="160" />
-
-  Grup doluysa 24 saat sonra tekrar kontrol edin.
-
+- **WeChat:** [Orca topluluğunun WeChat grubuna katılın](https://orca.dev/wechat). Grup doluysa 24 saat sonra tekrar kontrol edin.
 - **Geri bildirim ve fikirler:** Hızlı sürüm çıkarıyoruz. Eksik bulduğunuz bir şey mi var? [Yeni bir özellik isteyin](https://github.com/stablyai/orca/issues).
 - **Gizlilik:** Orca'nın hangi anonim kullanım verisini topladığını ve bunu nasıl kapatacağınızı [gizlilik ve telemetri dokümanlarında](https://orca.dev/docs/telemetry) bulabilirsiniz.
 - **Destek olun:** Günlük sürümleri takip etmek için bu repoyu [yıldızlayın](https://github.com/stablyai/orca).

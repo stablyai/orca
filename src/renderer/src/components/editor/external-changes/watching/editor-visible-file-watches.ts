@@ -95,6 +95,12 @@ export class VisibleFileWatches {
     }
   }
 
+  reacquire(): void {
+    const r = [...this.held].filter(([, h]) => !h.snapshotOnly)
+    r.forEach(([k, h]) => this.release(k, h, false))
+    r.map(([k]) => [k, this.desired.get(k)] as const).forEach(([k, t]) => t && this.acquire(k, t))
+  }
+
   dispose(): void {
     this.clearTimer()
     this.stopAwaitingBaselines?.()
@@ -179,10 +185,10 @@ export class VisibleFileWatches {
       )
   }
 
-  private release(key: string, held: HeldFileWatch): void {
+  private release(key: string, held: HeldFileWatch, notifyUnwatch = true): void {
     this.held.delete(key)
     this.clearAwait(held)
-    if (!held.snapshotOnly) {
+    if (notifyUnwatch && !held.snapshotOnly) {
       void window.api.fs.unwatchFile(held.id).catch(() => undefined)
     }
     if (held.unavailable) {

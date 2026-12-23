@@ -241,7 +241,7 @@ it('refuses deletion when the project registration changes after target resoluti
   }
 })
 
-it('reports branchDeleted and branchDeleteOutcome through worktree.rm RPC', async () => {
+it('guards the paired checkout before removal and reports each branch outcome through worktree.rm', async () => {
   const { scratch, repoPath, canonicalPath, repo, git } = await initReplacementFixture()
   const recordsDir = join(scratch, 'records')
   await mkdir(recordsDir, { recursive: true })
@@ -256,18 +256,24 @@ it('reports branchDeleted and branchDeleteOutcome through worktree.rm RPC', asyn
     vi.spyOn(runtime, 'stopPtysForDestructiveWorktreeRemoval').mockResolvedValue(undefined)
     const rpc = new RpcDispatcher({ runtime, methods: [...WORKTREE_METHODS] })
 
-    // deleteBranch: false -> skipped
-    const skippedReply = await rpc.dispatch({
-      id: 'rm-skip',
+    const marker = join(canonicalPath, 'untracked.txt')
+    await writeFile(marker, 'unsaved')
+    const pairedRemoval = (runtimeId: string) => ({
+      id: runtimeId,
       authToken: 'test',
       method: 'worktree.rm',
       params: {
-        worktree: `path:${canonicalPath}`,
+        hostId: 'runtime:paired',
+        worktree: { selector: `id:${repo.id}::${canonicalPath}`, runtimeId },
+        force: true,
         deleteBranch: false,
         allowUnverifiedPtyStop: true,
         waitForBackgroundRemoval: true
       }
     })
+    expect(await rpc.dispatch(pairedRemoval('another-runtime'))).toMatchObject({ ok: false })
+    expect(await readFile(marker, 'utf8')).toBe('unsaved')
+    const skippedReply = await rpc.dispatch(pairedRemoval(runtime.getRuntimeId()))
     expect(skippedReply.ok, JSON.stringify(skippedReply)).toBe(true)
     expect(skippedReply).toMatchObject({
       ok: true,
