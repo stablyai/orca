@@ -82,6 +82,11 @@ export async function deliverLarkTurnReply(params: {
   const replyOpts = { replyInThreadDisabled, uuid: answerDeliveryId }
   const updater = (folded = false) =>
     buildLarkStatusCardUpdater(client, stateStore, appId, patchId, claimed, folded)
+  const flushMainChatReplyBinding = async (): Promise<void> => {
+    if (target.isGroup && target.replyMode === 'main_chat') {
+      await stateStore.flush()
+    }
+  }
   if (outcome === 'cancelled' || outcome === 'withdrawn') {
     const settled = resolveLarkSettledTurnFields(fill, claimed)
     const update = updater()
@@ -94,6 +99,7 @@ export async function deliverLarkTurnReply(params: {
       buildSettledStatusCard({ kind: 'stopped', ...settled, footerText: target.botName }),
       replyOpts
     )
+    await flushMainChatReplyBinding()
     return
   }
   // Before the fold, so the answer follows it at once.
@@ -116,6 +122,7 @@ export async function deliverLarkTurnReply(params: {
       ...replyOpts,
       ...legacyInPlace
     })
+    await flushMainChatReplyBinding()
     return
   }
   const footerText = resolveLarkAnswerFooter(target.botName, fill, folded)
@@ -124,6 +131,7 @@ export async function deliverLarkTurnReply(params: {
     deliverLarkAnswer(client, target, { ...answer, footerText }, { ...replyOpts, ...legacyInPlace })
   )
   recordLarkSentReply(sentId, answer.plain)
+  await flushMainChatReplyBinding()
 }
 
 /** Handles a direct (non-stateOnly) turn-ended event through the same outcome/delivery path as the outbox. */

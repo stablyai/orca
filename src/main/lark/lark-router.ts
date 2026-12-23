@@ -128,8 +128,14 @@ export class LarkRouter {
         await this.routeAdmitted(app, bot, asked, author, text, true)
       }
     }
+    const pendingOpening = (id?: string) =>
+      id && this.topicQueues.has(`${app.appId}:${id}`) ? id : undefined
     const queueThreadId =
-      event.threadId ?? findGroupThreadForEvent(this.deps.stateStore, app.appId, event)?.threadId
+      event.threadId ??
+      findGroupThreadForEvent(this.deps.stateStore, app.appId, event)?.threadId ??
+      pendingOpening(event.parentId) ??
+      pendingOpening(event.rootId) ??
+      (mentionsApp(app, event) ? event.messageId : undefined)
     await (queueThreadId
       ? runSerializedByKey(this.topicQueues, `${app.appId}:${queueThreadId}`, run)
       : run())

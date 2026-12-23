@@ -90,31 +90,34 @@ export async function openOrReuseLarkContainer(params: {
           appId: routed.app.appId,
           chatId: routed.event.chatId
         })
+    const persistOpened = (openedThreadId: string, openedStatusId?: string) => {
+      replyMode = effectiveLarkGroupReplyMode(requestedMode, openedThreadId)
+      const rootMessageId =
+        replyMode === 'main_chat' ||
+        (!routed.event.threadId && openedThreadId !== routed.event.messageId)
+          ? routed.event.messageId
+          : (routed.event.rootId ?? routed.event.messageId)
+      replyToMessageId = replyMode === 'main_chat' ? openedThreadId : rootMessageId
+      stateStore.upsertThread({
+        appId: routed.app.appId,
+        threadId: openedThreadId,
+        rootMessageId,
+        chatId: routed.event.chatId,
+        botId: routed.bot.id,
+        replyMode,
+        now
+      })
+      if (replyMode === 'main_chat') {
+        stateStore.recordThreadReplyMessage(routed.app.appId, openedThreadId, openedStatusId, now)
+      }
+    }
     ;({ threadId: containerId, statusMessageId } = await openLarkGroupThread(
       client,
       routed,
       replyInThreadDisabled,
-      requestedMode
+      requestedMode,
+      persistOpened
     ))
-    replyMode = effectiveLarkGroupReplyMode(requestedMode, containerId)
-    const rootMessageId =
-      replyMode === 'main_chat' ||
-      (!routed.event.threadId && containerId !== routed.event.messageId)
-        ? routed.event.messageId
-        : (routed.event.rootId ?? routed.event.messageId)
-    replyToMessageId = replyMode === 'main_chat' ? containerId : rootMessageId
-    stateStore.upsertThread({
-      appId: routed.app.appId,
-      threadId: containerId,
-      rootMessageId,
-      chatId: routed.event.chatId,
-      botId: routed.bot.id,
-      replyMode,
-      now
-    })
-  }
-  if (!routed.existingThreadId && routed.isGroup && replyMode === 'main_chat') {
-    stateStore.recordThreadReplyMessage(routed.app.appId, containerId, statusMessageId, now)
   }
   return { containerId, statusMessageId, replyToMessageId, replyMode, existingThread }
 }

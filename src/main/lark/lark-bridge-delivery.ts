@@ -203,7 +203,8 @@ export async function openLarkGroupThread(
   client: LarkRestClient,
   routed: LarkRoutedMessage,
   replyInThreadDisabled: Set<string>,
-  replyMode: LarkGroupReplyMode = DEFAULT_LARK_GROUP_REPLY_MODE
+  replyMode: LarkGroupReplyMode = DEFAULT_LARK_GROUP_REPLY_MODE,
+  onOpened?: (threadId: string, statusMessageId?: string) => void
 ): Promise<{ threadId: string; statusMessageId?: string }> {
   const initialContainerId = routed.event.threadId ?? routed.event.messageId
   const provisionalExternalId = larkConversationExternalId(routed.app.appId, initialContainerId)
@@ -235,6 +236,7 @@ export async function openLarkGroupThread(
         )
   const threadId = routed.event.threadId ?? res.threadId ?? routed.event.messageId
   const statusMessageId = res.messageId || undefined
+  onOpened?.(threadId, statusMessageId)
   // Patch the initial card immediately when the platform minted a distinct threadId so Stop matches at t=0.
   if (statusMessageId && threadId !== initialContainerId) {
     const canonicalExternalId = larkConversationExternalId(routed.app.appId, threadId)
