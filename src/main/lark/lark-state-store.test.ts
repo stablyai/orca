@@ -299,7 +299,7 @@ describe('LarkStateStore', () => {
     }
   })
 
-  it('persists main-chat replyMessageIds and resolves threads by replyMessageId across reload', async () => {
+  it('persists >64 main-chat replyMessageIds in version-1 snapshots and resolves early and late IDs across reload', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'lark-state-replies-'))
     try {
       const filePath = join(dir, 'state.json')
@@ -315,13 +315,16 @@ describe('LarkStateStore', () => {
         replyMode: 'main_chat',
         now: 1_700_000_000_000
       })
-      store.recordThreadReplyMessage(
-        'cli_a1b2c3d4e5f60001',
-        'om_mention_1',
-        'om_bot_card_1',
-        1_700_000_001_000
-      )
+      for (let i = 1; i <= 80; i += 1) {
+        store.recordThreadReplyMessage(
+          'cli_a1b2c3d4e5f60001',
+          'om_mention_1',
+          `om_bot_card_${i}`,
+          1_700_000_000_000 + i
+        )
+      }
       await store.flush()
+      expect(JSON.parse(await readFile(filePath, 'utf8'))).toMatchObject({ version: 1 })
 
       const reloaded = new LarkStateStore(filePath)
       stores.push(reloaded)
@@ -330,8 +333,13 @@ describe('LarkStateStore', () => {
         reloaded.findThread('cli_a1b2c3d4e5f60001', { replyMessageId: 'om_bot_card_1' })
       ).toMatchObject({
         threadId: 'om_mention_1',
-        replyMode: 'main_chat',
-        replyMessageIds: ['om_bot_card_1']
+        replyMode: 'main_chat'
+      })
+      expect(
+        reloaded.findThread('cli_a1b2c3d4e5f60001', { replyMessageId: 'om_bot_card_80' })
+      ).toMatchObject({
+        threadId: 'om_mention_1',
+        replyMode: 'main_chat'
       })
       expect(
         reloaded.findThread('cli_a1b2c3d4e5f60001', { replyMessageId: 'om_mention_1' })

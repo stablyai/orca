@@ -14,10 +14,10 @@ import {
   larkConversationExternalId,
   parseLarkConversationExternalId
 } from './lark-message-text'
+import { findGroupThreadForEvent } from './lark-group-reply-mode'
 import { findLarkPersonName } from './lark-identity-lookup'
 import { LarkPairingCodeBook } from './lark-pairing-codes'
 import type { LarkPendingPrompt, LarkRouterDeps } from './lark-router-types'
-import type { LarkThreadRecord } from './lark-state-store'
 import { runSerializedByKey } from './lark-topic-turn'
 import type {
   LarkCardActionEvent,
@@ -117,8 +117,10 @@ export class LarkRouter {
       return
     }
     const run = () => this.routeAdmitted(app, bot, event, author, text, true)
-    await (event.threadId
-      ? runSerializedByKey(this.topicQueues, `${app.appId}:${event.threadId}`, run)
+    const queueThreadId =
+      event.threadId ?? findGroupThreadForEvent(this.deps.stateStore, app.appId, event)?.threadId
+    await (queueThreadId
+      ? runSerializedByKey(this.topicQueues, `${app.appId}:${queueThreadId}`, run)
       : run())
   }
 
@@ -133,32 +135,7 @@ export class LarkRouter {
     const mentionedBot = Boolean(
       app.botOpenId && event.mentions.some((m) => m.openId === app.botOpenId)
     )
-    let thread =
-      isGroup && event.threadId
-        ? this.deps.stateStore.findThread(app.appId, { threadId: event.threadId })
-        : null
-    if (isGroup && !thread && !event.threadId && event.parentId) {
-      const byParent = this.deps.stateStore.findThread(app.appId, {
-        replyMessageId: event.parentId
-      })
-      if (byParent && !byParent.threadId.startsWith('omt_')) {
-        thread = byParent
-      }
-    }
-    // Only plain-reply fallbacks (non-omt_ IDs) match by root_id; real omt_* threads require thread_id.
-    // A main_chat record only matches main-chat follow-ups so replies inside an existing thread stay in-thread.
-    if (isGroup && !thread && event.rootId) {
-      const matchesByRoot = (entry: LarkThreadRecord): boolean =>
-        !entry.threadId.startsWith('omt_') && !(event.threadId && entry.replyMode === 'main_chat')
-      const byRoot = this.deps.stateStore.findThread(app.appId, { rootMessageId: event.rootId })
-      if (byRoot) {
-        thread = matchesByRoot(byRoot)
-          ? byRoot
-          : (this.deps.stateStore
-              .listThreadsForApp(app.appId)
-              .find((t) => t.rootMessageId === event.rootId && matchesByRoot(t)) ?? null)
-      }
-    }
+    const thread = isGroup ? findGroupThreadForEvent(this.deps.stateStore, app.appId, event) : null
     const attachments =
       text === null ? listLarkMessageAttachments(event.msgType, event.content) : []
     const muteThreadId = isGroup ? (thread?.threadId ?? event.threadId ?? event.rootId) : undefined

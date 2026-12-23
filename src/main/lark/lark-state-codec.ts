@@ -101,8 +101,6 @@ export function pairKey(appId: string, id: string): string {
   return `${appId}\0${id}`
 }
 
-const MAX_REPLY_MESSAGE_IDS_PER_THREAD = 64
-
 export function cloneThreadRecord(entry: LarkThreadRecord): LarkThreadRecord {
   return {
     ...entry,
@@ -119,8 +117,7 @@ export function appendThreadReplyMessage(
   if (prev.includes(messageId)) {
     return null
   }
-  const replyMessageIds = [...prev, messageId].slice(-MAX_REPLY_MESSAGE_IDS_PER_THREAD)
-  return { ...existing, replyMessageIds, updatedAt: now }
+  return { ...existing, replyMessageIds: [...prev, messageId], updatedAt: now }
 }
 
 export function findThreadRecord(

@@ -113,9 +113,8 @@ export async function openOrReuseLarkContainer(params: {
       now
     })
   }
-  if (routed.isGroup && replyMode === 'main_chat') {
-    const replyId = routed.existingThreadId ? routed.event.messageId : statusMessageId
-    stateStore.recordThreadReplyMessage(routed.app.appId, containerId, replyId, now)
+  if (!routed.existingThreadId && routed.isGroup && replyMode === 'main_chat') {
+    stateStore.recordThreadReplyMessage(routed.app.appId, containerId, statusMessageId, now)
   }
   return { containerId, statusMessageId, replyToMessageId, replyMode, existingThread }
 }

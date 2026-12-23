@@ -727,7 +727,8 @@ describe('Lark bot-level default group reply mode (real LarkHostService + FakeLa
     const {
       server: srv,
       service: svc,
-      deliveries
+      deliveries,
+      outbox
     } = await boot({
       bots: [bot],
       apps: [
@@ -753,26 +754,32 @@ describe('Lark bot-level default group reply mode (real LarkHostService + FakeLa
       ]
     })
 
-    await pushGroupMsg(srv, {
-      appId: APP_A,
-      botOpenId: 'ou_bot_q',
-      botName: 'QuoteBot',
-      chatId: 'oc_grp_q',
-      senderOpenId: 'ou_owner',
-      messageId: 'om_q1',
-      text: '@_user_1 first question',
-      extra: { root_id: 'om_earlier', parent_id: 'om_earlier' }
+    const send = (
+      messageId: string,
+      text: string,
+      extra: Record<string, unknown>,
+      mention = true
+    ) =>
+      pushGroupMsg(srv, {
+        appId: APP_A,
+        botOpenId: 'ou_bot_q',
+        botName: 'QuoteBot',
+        chatId: 'oc_grp_q',
+        senderOpenId: 'ou_owner',
+        messageId,
+        text,
+        mention,
+        extra
+      })
+
+    await send('om_q1', '@_user_1 first question', {
+      root_id: 'om_earlier',
+      parent_id: 'om_earlier'
     })
     await vi.waitFor(() => expect(deliveries).toHaveLength(1))
-    await pushGroupMsg(srv, {
-      appId: APP_A,
-      botOpenId: 'ou_bot_q',
-      botName: 'QuoteBot',
-      chatId: 'oc_grp_q',
-      senderOpenId: 'ou_owner',
-      messageId: 'om_q2',
-      text: '@_user_1 second question',
-      extra: { root_id: 'om_earlier', parent_id: 'om_earlier' }
+    await send('om_q2', '@_user_1 second question', {
+      root_id: 'om_earlier',
+      parent_id: 'om_earlier'
     })
     await vi.waitFor(() => expect(deliveries).toHaveLength(2))
 
@@ -783,39 +790,57 @@ describe('Lark bot-level default group reply mode (real LarkHostService + FakeLa
     expect(svc.stateStore.findThread(APP_A, { replyMessageId: card1! })?.threadId).toBe('om_q1')
     expect(svc.stateStore.findThread(APP_A, { replyMessageId: card2! })?.threadId).toBe('om_q2')
 
-    // Replying to each bot card with inherited root_id='om_earlier' and no @mention routes back to its own conversation.
-    await pushGroupMsg(srv, {
-      appId: APP_A,
-      botOpenId: 'ou_bot_q',
-      botName: 'QuoteBot',
-      chatId: 'oc_grp_q',
-      senderOpenId: 'ou_owner',
-      messageId: 'om_q2_follow',
-      text: 'follow up on second',
-      mention: false,
-      extra: { root_id: 'om_earlier', parent_id: card2 }
+    // Settle om_q1's initial turn so the next follow-up must open a fresh status card,
+    // then send two overlapping parentId-matched follow-ups: they must serialize on om_q1
+    // so the second joins the first status card instead of replacing and deleting it.
+    outbox.rows.push({
+      account: larkReplyAccount(APP_A),
+      deliveryId: 'om_q1',
+      conversation: { source: 'lark', externalId: larkConversationExternalId(APP_A, 'om_q1') },
+      sessionId: 'sess_q1',
+      epoch: 'ep_1',
+      messageId: 'm_q1',
+      queued: false,
+      fill: {
+        outcome: 'answered',
+        answerDeliveryId: 'om_q1',
+        prose: 'First answer.',
+        tookMs: 100,
+        filledAt: 1_700_000_009_000
+      }
     })
-    await vi.waitFor(() => expect(deliveries).toHaveLength(3))
-    await pushGroupMsg(srv, {
-      appId: APP_A,
-      botOpenId: 'ou_bot_q',
-      botName: 'QuoteBot',
-      chatId: 'oc_grp_q',
-      senderOpenId: 'ou_owner',
-      messageId: 'om_q1_follow',
-      text: 'follow up on first',
-      mention: false,
-      extra: { root_id: 'om_earlier', parent_id: card1 }
-    })
-    await vi.waitFor(() => expect(deliveries).toHaveLength(4))
+    svc.repliesFilled()
+    await vi.waitFor(() => expect(outbox.rows).toHaveLength(0))
 
+    // Replying to each bot card with inherited root_id='om_earlier' and no @mention routes back to its own conversation.
+    await send(
+      'om_q2_follow',
+      'follow up on second',
+      { root_id: 'om_earlier', parent_id: card2 },
+      false
+    )
+    await vi.waitFor(() => expect(deliveries).toHaveLength(3))
     expect(deliveries[2]).toMatchObject({
       kind: 'send',
       externalId: larkConversationExternalId(APP_A, 'om_q2')
     })
+
+    const opsBeforeConcurrent = srv.ops.length
+    await Promise.all([
+      send('om_q1_conc_1', 'concurrent 1', { root_id: 'om_earlier', parent_id: card1 }, false),
+      send('om_q1_conc_2', 'concurrent 2', { root_id: 'om_earlier', parent_id: card1 }, false)
+    ])
+    await vi.waitFor(() => expect(deliveries).toHaveLength(5))
     expect(deliveries[3]).toMatchObject({
       kind: 'send',
       externalId: larkConversationExternalId(APP_A, 'om_q1')
     })
+    expect(deliveries[4]).toMatchObject({
+      kind: 'send',
+      externalId: larkConversationExternalId(APP_A, 'om_q1')
+    })
+    const concurrentOps = srv.ops.slice(opsBeforeConcurrent)
+    expect(concurrentOps.filter((op) => op.kind === 'reply')).toHaveLength(1)
+    expect(concurrentOps.filter((op) => op.kind === 'delete')).toHaveLength(0)
   })
 })
