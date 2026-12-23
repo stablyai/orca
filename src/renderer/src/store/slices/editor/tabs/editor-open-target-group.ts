@@ -90,6 +90,10 @@ export function resolveEditorOpenTargetGroupId(
   if (activeKind !== 'terminal' && activeKind !== 'agent-session') {
     return activeGroup.id
   }
+  // Why: a focused pane that already holds files is where the user keeps them, whichever tab is in front.
+  if (getMostRecentEditorTabForGroup(activeGroup, tabsById)) {
+    return activeGroup.id
+  }
 
   // Why: reuse an existing editor pane rather than turning a focused agent pane into an editor tab.
   const visibleEditorGroup = groups.find((group) => {
