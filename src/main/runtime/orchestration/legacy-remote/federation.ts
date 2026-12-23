@@ -2,6 +2,7 @@ import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/
 import { waitForWorkerAgentReady } from '../../terminal/wait/launched-agent-composer-readiness'
 import { agentStartupBlockedMessage } from '../../terminal/wait/agent-startup-blocked-message'
 import { buildDispatchPreamble } from '../workers/launch/worker-dispatch-preamble'
+import { resolveDeliveryDispatchCliTarget } from '../workers/launch/orchestration-cli-command'
 import { sendAgentTurn } from '../turn-delivery/send-agent-turn'
 import { createWorkerBriefWriteGuard } from '../../terminal/wait/launched-agent-write-guard'
 import { OrchestrationError } from '../orchestration-error'
@@ -15,9 +16,8 @@ import type { FederationEffect } from './federation-effects'
 import { launchFederatedWorkerAgent } from './federated-worker-agent-launch'
 import type { WorkerSetupReceipt } from '../../rpc/methods/orchestration/worker/start/placement/worker-placement-topology'
 import {
+  beginFederatedReadinessStage,
   monitorFederatedSetup,
-  persistFederatedReadinessStage,
-  persistFederatedSetupSpawnFailure,
   persistFederatedSetupWaitOutcome
 } from './federation-setup'
 import { FederationAttachStartParams } from '../../../../shared/rpc-contract/orchestration/orchestration-federation-start-params'
@@ -32,6 +32,7 @@ import { assertWorkerStartTaskSpecWithinPromptBudget } from '../../rpc/methods/o
 import { prepareFederatedAttachmentAuthority } from './federation-attachment-authority'
 import { resolveRpcWorkspaceCreatorProvenance } from '../../rpc/callers/workspace-creator-context'
 import { claimTerminalForRemoteAttach } from '../db/worker-dispatch/worker-terminal-claim'
+import { refuseUninstalledWorkerAgent } from '../../rpc/methods/orchestration/worker/start/launch/worker-agent-host-preflight'
 
 export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
   defineOrchestrationMethod({
@@ -42,6 +43,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
     },
     requires: ['accounts'],
     permission: 'workspace',
+    share: 'not-shared',
     params: FederationAttachStartParams,
     handler: async (params, context) => {
       const { runtime, orchestrationMutation } = context
@@ -83,6 +85,15 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
           })
         )
       }
+      // The same installed-agent check as every start, before anything is created here.
+      await refuseUninstalledWorkerAgent(runtime, {
+        agent,
+        terminal: params.terminal,
+        repoSelector: createsWorktree
+          ? params.repo
+          : (await runtime.showManagedTerminalWorkspace(params.worktree).catch(() => undefined))
+              ?.repoId
+      })
 
       const db = runtime.getOrchestrationDb()
       // Synchronous through the insert, so a racing start on the same terminal is refused before any wait.
@@ -110,6 +121,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
       let worktree
       let terminalHandle = params.terminal
       let terminalCreation: RuntimeTerminalCreate | undefined
+      let warning: string | undefined
       const setupSource = createsWorktree
         ? (params.setupSource ?? (params.setup ? 'explicit_request' : 'orchestration_default'))
         : 'existing_worktree'
@@ -134,15 +146,11 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
               : { creatorProvenance: resolveRpcWorkspaceCreatorProvenance(context) }),
             setupSource,
             effects,
-            onSetup: (created) => {
-              setup = created
-            },
-            onStage: (stage) => {
-              failedStage = stage
-            }
+            onSetup: (created, setupWarning) => ((setup = created), (warning = setupWarning)),
+            onStage: (stage) => void (failedStage = stage)
           })
         if (createsWorktree) {
-          ;({ worktree, terminalHandle, terminalCreation } = await launchAgent())
+          ;({ worktree, terminalHandle, terminalCreation, warning } = await launchAgent())
         } else {
           worktree = await runtime.showManagedTerminalWorkspace(params.worktree).catch(() => {
             throw new OrchestrationError(
@@ -181,7 +189,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
             })
           } else {
             failedStage = 'terminal_create'
-            ;({ terminalHandle, terminalCreation } = await launchAgent(worktree))
+            ;({ terminalHandle, terminalCreation, warning } = await launchAgent(worktree))
           }
         }
         if (!worktree || !terminalHandle) {
@@ -192,14 +200,14 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
           dispatchId: params.dispatchId,
           worktreeId: worktree.id,
           terminalHandle,
+          terminalCreation,
           setup,
           effects
         }
-        if (persistFederatedSetupSpawnFailure(setupStage)) {
+        if (!beginFederatedReadinessStage(runtime, setupStage, !params.terminal)) {
           failedStage = 'setup_start'
           throw new Error('Setup terminal failed to start before the gated agent launch.')
         }
-        persistFederatedReadinessStage(setupStage)
         failedStage = 'agent_readiness'
         const wait = await waitForWorkerAgentReady(runtime, terminalHandle, {
           agent,
@@ -249,7 +257,10 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
               // Enforce the execution host's nesting cap using its own setting.
               canDispatchSubWorkers: (params.depth ?? 1) < runtime.getNestedWorkerMaxDepth(),
               subWorkersInOwnRun: true,
-              cliCommand: runtime.getTerminalOrchestrationCliCommand(terminalHandle)
+              ...(await resolveDeliveryDispatchCliTarget(runtime, terminalHandle, {
+                recheckLiveForeground: Boolean(params.terminal),
+                fallbackAgent: params.terminal ? null : agent
+              }))
             })
           }
         }).finally(() => briefGuard?.dispose())
@@ -272,6 +283,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
           launch: launch.receipt,
           effects,
           ...(prompt.prompt ? { prompt: prompt.prompt } : {}),
+          ...(warning ? { warning } : {}),
           residualResources: []
         }
       } catch (error) {
@@ -282,7 +294,8 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
           failedStage,
           error,
           setup,
-          launch: launch.receipt
+          launch: launch.receipt,
+          warning
         })
       } finally {
         releaseTerminalClaim()

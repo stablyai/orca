@@ -4,6 +4,7 @@ import {
   skipsLinuxOrcaCliRename
 } from '../../cli/orca-cli-command-name'
 import type { TuiAgentConfig, TuiAgentConfigSource } from './tui-agent-config-types'
+import { MINIMAX_CODE_SUBCOMMANDS } from '../../agent-status/process/minimax-code-non-interactive-command'
 
 function resolveTuiAgentConfig(source: TuiAgentConfigSource): TuiAgentConfig {
   return {
@@ -27,7 +28,9 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     draftPasteReadySignal: 'claude-composer-prompt',
     workerStartReadsComposerMarker: true,
     // Why: Claude decodes CSI-u Ctrl+Enter on local ConPTY; CR made a remapped ctrl+enter act as Enter (#29711).
-    ctrlEnterEncoding: 'csi-u'
+    ctrlEnterEncoding: 'csi-u',
+    // Why: mitigation for Claude Code reading CSI 3;5~ as Delete, even in kitty mode; \ed deletes the next word (#65693).
+    ctrlDeleteEncoding: 'esc-d'
   },
   'claude-agent-teams': {
     // This launch mode uses Orca’s CLI wrapper rather than a separate agent binary.
@@ -48,22 +51,20 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     preflightTrust: 'claude',
     draftPasteReadySignal: 'claude-composer-prompt',
     workerStartReadsComposerMarker: true,
-    // Why: runs the same Claude binary, so Ctrl+Enter must match `claude`.
-    ctrlEnterEncoding: 'csi-u'
+    // Why: runs the same Claude binary, so Ctrl+Enter and Ctrl+Delete must match `claude`.
+    ctrlEnterEncoding: 'csi-u',
+    ctrlDeleteEncoding: 'esc-d'
   },
-  codebuddy: {
-    detectCmd: 'codebuddy',
-    detectCmdAliases: ['cbc'],
-    promptInjectionMode: 'argv'
-  },
-  openclaude: {
-    detectCmd: 'openclaude',
-    promptInjectionMode: 'argv',
-    draftPromptFlag: '--prefill'
-  },
+  // Why: their commander parsers read a dash-leading prompt (`- [ ] fix …`) as an unknown option.
+  // prettier-ignore
+  codebuddy: { detectCmd: 'codebuddy', detectCmdAliases: ['cbc'], promptInjectionMode: 'argv', argvPromptSeparator: '--' },
+  // prettier-ignore
+  openclaude: { detectCmd: 'openclaude', promptInjectionMode: 'argv', argvPromptSeparator: '--', draftPromptFlag: '--prefill' },
   codex: {
     detectCmd: 'codex',
     promptInjectionMode: 'argv',
+    // Why: without it clap reads `- [ ] …`/`-zz` as flags, `exec`/`help` as subcommands, and a trailing `--image` takes the prompt.
+    argvPromptSeparator: '--',
     windowsInputRecordPasteNewline: 'alt-enter',
     preflightTrust: 'codex',
     draftPasteReadySignal: 'codex-composer-prompt',
@@ -97,6 +98,8 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     submitRetryBudgetMs: 1000,
     // Why: OpenCode decodes CSI-u Ctrl+Enter without local ConPTY kitty negotiation (#25372).
     ctrlEnterEncoding: 'csi-u',
+    // Why: OpenCode binds Home/End to first/last message and Ctrl+A/E to input line start/end.
+    kittyCmdArrowEncoding: 'ctrl-a-e',
     composerReadyCaptures: [
       'opencode-1-18-32-timed-boot-slow',
       'opencode-1-18-32-timed-boot-hidden-pane',
@@ -113,6 +116,7 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     submitPasteReadySignal: 'opencode-agent-row',
     draftPasteReadyTimeoutMs: 20_000,
     submitRetryBudgetMs: 1000,
+    kittyCmdArrowEncoding: 'ctrl-a-e',
     composerReadyCaptures: [
       'opencode-2-0-18-timed-boot-hidden-pane',
       'opencode-2-0-21-timed-cold-standalone',
@@ -127,18 +131,30 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     // Mirror OpenCode’s cursor gate by parity; MiMo startup has not been separately validated.
     draftPasteReadySignal: 'render-cursor-after-bracketed-paste'
   },
+  // Why: the CLI sets process.title to minimax-code; `--` keeps multi-word prompts positional, but a bare subcommand name still dispatches.
+  // prettier-ignore
+  'minimax-code': { detectCmd: 'mcode', expectedProcess: 'minimax-code', promptInjectionMode: 'argv', argvPromptSeparator: '--', argvReservedPrompts: MINIMAX_CODE_SUBCOMMANDS },
   pi: {
     detectCmd: 'pi',
     promptInjectionMode: 'argv',
+    // Why: Pi rejects an unknown `-x` and reads `--word` as an extension flag; `--` ends options (pi 0.84.3+).
+    argvPromptSeparator: '--',
+    // Why: Pi 0.84.2 and older read `--` as a flag and eat the prompt, so plain prompts keep their old launch.
+    argvPromptSeparatorDashPromptsOnly: true,
     // Pi has no prefill flag; the managed extension seeds env to avoid its long startup paste race.
     draftPromptEnvVar: 'ORCA_PI_PREFILL',
+    // Why: until startup finishes, Pi puts a submitted prompt back in its editor, so an early Enter left the dispatch unsent (#54065).
+    submitRetryBudgetMs: 20_000,
     // Why: Pi decodes CSI-u; Esc+CR submits after tool subprocesses reset live KKP state (#9703).
     windowsShiftEnterEncoding: 'csi-u'
   },
   omp: {
     detectCmd: 'omp',
     promptInjectionMode: 'argv',
+    argvPromptSeparator: '--',
     draftPromptEnvVar: 'ORCA_OMP_PREFILL',
+    // Why: while OMP starts it takes a pasted prompt but not the Enter written with it, so the prompt stays in its editor.
+    submitRetryBudgetMs: 20_000,
     // OMP embeds Pi’s CSI-u reader; preserve newline encoding after live Kitty state resets.
     windowsShiftEnterEncoding: 'csi-u'
   },
@@ -163,6 +179,7 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     promptInjectionMode: 'flag-prompt-interactive',
     preflightTrust: 'qoder-cn'
   },
+  gemini: { detectCmd: 'gemini', promptInjectionMode: 'flag-prompt-interactive' },
   antigravity: {
     detectCmd: 'agy',
     promptInjectionMode: 'flag-prompt-interactive',
@@ -172,12 +189,10 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     draftPasteReadySignal: 'antigravity-composer-prompt',
     draftPasteReadyTimeoutMs: 20_000,
     // agy 1.2.x expands collapsed multiline pastes over seconds; byte ingest finishing does not prove submit readiness.
-    submitLineSettleMsPerLine: 45
+    submitLineSettleMsPerLine: 45,
+    suppressOscColorQueryReplies: true
   },
-  aider: {
-    detectCmd: 'aider',
-    promptInjectionMode: 'stdin-after-start'
-  },
+  aider: { detectCmd: 'aider', promptInjectionMode: 'stdin-after-start' },
   goose: {
     detectCmd: 'goose',
     promptInjectionMode: 'stdin-after-start'
@@ -206,10 +221,7 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     detectCmd: 'auggie',
     promptInjectionMode: 'stdin-after-start'
   },
-  cline: {
-    detectCmd: 'cline',
-    promptInjectionMode: 'stdin-after-start'
-  },
+  cline: { detectCmd: 'cline', promptInjectionMode: 'stdin-after-start' },
   freebuff: {
     detectCmd: 'freebuff',
     promptInjectionMode: 'stdin-after-start'
@@ -223,7 +235,9 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     detectCmd: 'command-code',
     // Why: `--trust` skips the first-run trust prompt so it doesn't consume the task text.
     launchCmd: 'command-code --trust',
-    promptInjectionMode: 'argv'
+    promptInjectionMode: 'argv',
+    // Why: its parser allows unknown options, but a prompt starting with one of its own flags is read as that flag.
+    argvPromptSeparator: '--'
   },
   continue: {
     // Use the actual cn binary; continue resolves to a shell keyword.
@@ -233,8 +247,11 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
   cursor: {
     detectCmd: 'cursor-agent',
     promptInjectionMode: 'argv',
+    argvPromptSeparator: '--',
     // Why: first-launch trust menu swallows the bracketed paste; pre-write the .workspace-trusted marker so it skips (agent-trust-presets.ts).
-    preflightTrust: 'cursor'
+    preflightTrust: 'cursor',
+    // Why: a busy Cursor can read the paste only after Enter (0.8-1.4 s late on macOS) and keep `[Pasted text #N +M lines]` held (#20695).
+    submitRetryBudgetMs: 3000
   },
   droid: {
     detectCmd: 'droid',
@@ -272,17 +289,17 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     // Why: Hermes delivers the prompt via its startup-query contract, submitting only after the composer is ready.
     promptInjectionMode: 'hermes-query'
   },
-  openclaw: {
-    detectCmd: 'openclaw',
-    promptInjectionMode: 'stdin-after-start'
-  },
+  // prettier-ignore
+  openclaw: { detectCmd: 'openclaw', promptInjectionMode: 'stdin-after-start' },
   copilot: {
     detectCmd: 'copilot',
     // Why: `--prompt` exits on completion (kills the hosted session); `-i/--interactive` keeps it interactive.
     promptInjectionMode: 'flag-interactive',
     // Why: first-launch trust menu swallows the bracketed paste; pre-write trust so it skips (see agent-trust-presets.ts).
     preflightTrust: 'copilot',
-    draftPasteReadySignal: 'copilot-composer-prompt'
+    draftPasteReadySignal: 'copilot-composer-prompt',
+    // Why: org-managed Copilot accounts reject early Enter while policy loads, holding [Paste #1 - N lines] (#44248).
+    submitRetryBudgetMs: 15_000
   },
   grok: {
     detectCmd: 'grok',
@@ -312,7 +329,8 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     promptInjectionMode: 'stdin-after-start',
     // The whale intro keeps repainting behind the ready composer.
     draftPasteReadySignal: 'dsh-composer-prompt',
-    // Why: dsh-tui 0.17's launchpad refuses Enter, keeping the draft, until its session opens (1-24 s).
+    // Why: dsh-tui's launchpad (0.17) and chat composer (0.20) refuse Enter, keeping the draft,
+    // until its session is ready (1-24 s).
     submitRetryDelayMs: 1000,
     submitRetryBudgetMs: 30_000
   },
@@ -330,7 +348,10 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
   // prettier-ignore
   devin: { detectCmd: 'devin', promptInjectionMode: 'argv', argvPromptSeparator: '--' },
   // prettier-ignore
-  jcode: { detectCmd: 'jcode', launchCmd: 'jcode', expectedProcess: 'jcode', promptInjectionMode: 'stdin-after-start' }
+  jcode: { detectCmd: 'jcode', launchCmd: 'jcode', expectedProcess: 'jcode', promptInjectionMode: 'stdin-after-start', suppressOscColorQueryReplies: true },
+  // Bare `reasonix` opens its interactive TUI; `-p`/`run` are headless one-shots.
+  // prettier-ignore
+  reasonix: { detectCmd: 'reasonix', promptInjectionMode: 'stdin-after-start' }
 }
 
 export const TUI_AGENT_CONFIG: Record<TuiAgent, TuiAgentConfig> = Object.fromEntries(
@@ -342,6 +363,10 @@ export const TUI_AGENT_CONFIG: Record<TuiAgent, TuiAgentConfig> = Object.fromEnt
 
 export function isTuiAgent(value: unknown): value is TuiAgent {
   return typeof value === 'string' && Object.hasOwn(TUI_AGENT_CONFIG, value)
+}
+
+export function agentSuppressesOscColorQueryReplies(agent: unknown): boolean {
+  return isTuiAgent(agent) && TUI_AGENT_CONFIG[agent].suppressOscColorQueryReplies === true
 }
 
 export function getTuiAgentDetectCommands(config: TuiAgentConfig): string[] {

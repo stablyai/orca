@@ -1,3 +1,4 @@
+import { allowedAgentPermission } from './agent-full-access-policy'
 import { getAgentSessionOptionLaunchCatalog } from '../../agent-session/options/agent-session-option-catalog'
 import type { AgentChoiceCliForm } from '../choices/agent-launch-choices'
 import type { AgentPermissionChoice } from './tui-agent-permission-choice'
@@ -5,6 +6,13 @@ import { agentRequiredValueOptions } from '../../agent-session/options/launch/ag
 import { agentPermissionArgs, agentPermissionChoices } from './tui-agent-permission-choice'
 import { tokenizeStartupCommand, type AgentStartupShell } from '../startup/tui-agent-startup-shell'
 import type { TuiAgent } from '../catalog/tui-agent'
+import { GROK_LAUNCH_SWITCHES, GROK_LAUNCH_VALUE_OPTIONS } from './grok-launch-option-names'
+import {
+  COPILOT_LAUNCH_SWITCHES,
+  COPILOT_LAUNCH_VALUE_OPTIONS,
+  COPILOT_PERMISSION_CARRIERS,
+  COPILOT_VARIADIC
+} from './copilot-launch-option-names'
 
 export const CODEX_PERMISSION_CONFIG_ROOTS = [
   'approval_policy',
@@ -63,12 +71,14 @@ const EXTRA_CARRIERS: Partial<Record<TuiAgent, readonly string[]>> = {
   'claude-agent-teams': CLAUDE_PERMISSION_OPTIONS,
   codex: ['-a', '--ask-for-approval', '-s', '--sandbox', '--yolo', '--not-so-yolo', '--full-auto'],
   grok: ['--permission-mode', '--always-approve', '--yolo', '--dangerously-skip-permissions'],
+  gemini: ['--approval-mode', '-y'],
   // Why: Cursor exits when --auto-review meets --force (or its -f, --yolo aliases).
   cursor: ['-f', '--force'],
   // Why: agy parses Go flags, accepting single-dash aliases for --mode and --dangerously-skip-permissions.
   antigravity: ['-mode', '-dangerously-skip-permissions'],
   // Why: Kimi rejects --yolo (and its aliases) combined with --auto.
-  kimi: ['-y', '--yolo', '--yes', '--auto-approve']
+  kimi: ['-y', '--yolo', '--yes', '--auto-approve'],
+  copilot: COPILOT_PERMISSION_CARRIERS
 }
 const CODEX_VALUES = [
   '-a',
@@ -83,8 +93,21 @@ const CODEX_VALUES = [
   '--enable',
   '--disable'
 ]
+const EXTRA_VALUES: Partial<Record<TuiAgent, readonly string[]>> = {
+  codex: CODEX_VALUES,
+  antigravity: ['-mode'],
+  gemini: ['--approval-mode'],
+  grok: GROK_LAUNCH_VALUE_OPTIONS,
+  copilot: COPILOT_LAUNCH_VALUE_OPTIONS
+}
+const EXTRA_SWITCHES: Partial<Record<TuiAgent, readonly string[]>> = {
+  claude: CLAUDE_SWITCHES,
+  'claude-agent-teams': CLAUDE_SWITCHES,
+  grok: GROK_LAUNCH_SWITCHES,
+  copilot: COPILOT_LAUNCH_SWITCHES
+}
 const MODEL_VALUES = ['--model', '--effort']
-const CLAUDE_VARIADIC = [
+export const CLAUDE_VARIADIC = [
   '--tools',
   '--allowedTools',
   '--allowed-tools',
@@ -138,12 +161,8 @@ export function permissionOptionInventory(agent: TuiAgent): PermissionOptionInve
     return tokens.map((token, index) => ({ token, next: tokens[index + 1] }))
   })
   const carriers = new Set(EXTRA_CARRIERS[agent])
-  const values = new Set(
-    agent === 'codex' ? CODEX_VALUES : agent === 'antigravity' ? ['-mode'] : []
-  )
-  const switches = new Set<string>(
-    agent === 'claude' || agent === 'claude-agent-teams' ? CLAUDE_SWITCHES : []
-  )
+  const values = new Set(EXTRA_VALUES[agent])
+  const switches = new Set(EXTRA_SWITCHES[agent])
   for (const { token, next } of recipes) {
     if (!token.startsWith('-')) {
       continue
@@ -210,7 +229,7 @@ export function analyzeAgentChoiceWords(
       knownValue ||
       inventory.carriers.has(name) ||
       inventory.switches.has(name) ||
-      (agent === 'codex' && ['--search', '--oss', '--no-alt-screen'].includes(name))
+      (agent === 'codex' && ['--search', '--oss', '--no-alt-screen', '--no-daemon'].includes(name))
     roles[index] = uncertain || !known ? 'uncertain' : `option:${name}`
     if (!uncertain && known) {
       optionIndices.add(index)
@@ -226,7 +245,10 @@ export function analyzeAgentChoiceWords(
       continue
     }
     roles[++index] = uncertain ? 'uncertain' : `value:${name}`
-    if (claude && CLAUDE_VARIADIC.includes(name)) {
+    if (
+      (claude && CLAUDE_VARIADIC.includes(name)) ||
+      (agent === 'copilot' && COPILOT_VARIADIC.some((flag) => flag === name))
+    ) {
       while (tokens[index + 1] !== undefined && !tokens[index + 1].startsWith('-')) {
         roles[++index] = uncertain ? 'uncertain' : `value:${name}`
       }
@@ -280,5 +302,5 @@ export function agentPermissionArgsForLaunch(
     ? ''
     : agentArgsSetPermission(agent, text)
       ? null
-      : agentPermissionArgs(agent, choice)
+      : agentPermissionArgs(agent, allowedAgentPermission(choice))
 }

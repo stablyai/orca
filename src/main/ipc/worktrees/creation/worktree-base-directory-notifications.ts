@@ -1,5 +1,8 @@
-import type { BrowserWindow } from 'electron'
 import { basename } from 'node:path'
+import {
+  hasLiveFullWindowOrFallback,
+  type BroadcastableWindow
+} from '../../../host/full-window-broadcast-port'
 import type { WorktreeBaseCollectedChanges } from './worktree-base-directory-change-collector'
 import type { WorktreeBaseWatchTarget } from './worktree-base-directory-event-filter'
 import {
@@ -17,15 +20,26 @@ import {
   cachedWorktreePathsForScope
 } from './worktree-head-identity-cached-paths'
 import { invalidateGitStatusReads } from '../../../git/source-control/git-read-cache-invalidation'
-import { notifyWorktreeGitStatusMetadataChanged, notifyWorktreesChanged } from '../worktree-remote'
+import {
+  notifyWorktreeGitStatusMetadataChanged,
+  notifyWorktreesChanged
+} from '../worktree-change-notifications'
 import {
   notifyGitStatusChangedForRemoteClients,
   notifyWatchedWorktreeCatalogChanged,
-  notifyWatchedWorktreeHeadsMoved
+  notifyWatchedWorktreeCatalogSettled,
+  notifyWatchedWorktreeHeadsMoved,
+  notifyWatchedWorktreeHeadsPatched
 } from '../listing/watched-worktree-catalog-notification'
+import { patchWorktreeCatalogHeads } from '../../../workspaces/catalog/repo-worktree-catalog-owner'
+import { holdsWatchedWorktreeStructure } from '../listing/orca-worktree-mutation-echo'
+import {
+  invalidatedSinceWorktreeChange,
+  nextWorktreeChangeSeq
+} from '../listing/worktree-change-invalidators'
 
 export type WorktreeBaseNotificationWatch = WorktreeBaseWatchTarget & {
-  mainWindow: BrowserWindow
+  mainWindow: BroadcastableWindow | null
   notifyTimer: ReturnType<typeof setTimeout> | null
   pendingStructureRepoIds: Set<string>
   pendingGitStatusRepoIds: Set<string>
@@ -40,8 +54,11 @@ export type WorktreeBaseNotificationWatch = WorktreeBaseWatchTarget & {
 }
 
 const WATCH_DEBOUNCE_MS = 250
+// Latest arrival per repo of a watch's pending notices, in invalidation order.
+const pendingArrivalSeqs = new WeakMap<WorktreeBaseNotificationWatch, Map<string, number>>()
 
 export function clearPendingWorktreeBaseNotifications(watch: WorktreeBaseNotificationWatch): void {
+  pendingArrivalSeqs.delete(watch)
   watch.pendingStructureRepoIds.clear()
   watch.pendingGitStatusRepoIds.clear()
   watch.pendingHeadIdentityRepoIds.clear()
@@ -79,14 +96,67 @@ function changedWorktreePaths(
   return allCachedWorktreePaths(watch.headIdentityRefresh.cache, basename(watch.path) === '.git')
 }
 
+// Orca's own write and its echoes end in one listing; hold just its structure and the head moves that
+// listing subsumes, while status and identity flow now. Held notices still take the full path.
+function takeHeldStructure(watch: WorktreeBaseNotificationWatch): string[] {
+  const held = [...watch.pendingStructureRepoIds].filter((repoId) =>
+    holdsWatchedWorktreeStructure(repoId)
+  )
+  for (const repoId of held) {
+    watch.pendingStructureRepoIds.delete(repoId)
+    watch.pendingHeadMoveRepoIds.delete(repoId)
+  }
+  return held
+}
+
+function stampArrivals(
+  watch: WorktreeBaseNotificationWatch,
+  repoIds: readonly string[],
+  seqFor: (repoId: string) => number
+): void {
+  if (repoIds.length === 0) {
+    return
+  }
+  const seqs = pendingArrivalSeqs.get(watch) ?? new Map<string, number>()
+  pendingArrivalSeqs.set(watch, seqs)
+  for (const repoId of repoIds) {
+    seqs.set(repoId, Math.max(seqs.get(repoId) ?? 0, seqFor(repoId)))
+  }
+}
+
+// Held notices keep their arrival order and the pass's head scope, which may be a listing or overflow.
+function requeueHeldStructure(
+  watch: WorktreeBaseNotificationWatch,
+  held: readonly string[],
+  arrivals: ReadonlyMap<string, number> | undefined,
+  headIdentityScope: WorktreeHeadIdentityScope
+): void {
+  stampArrivals(watch, held, (repoId) => arrivals?.get(repoId) ?? nextWorktreeChangeSeq())
+  for (const repoId of held) {
+    watch.pendingStructureRepoIds.add(repoId)
+  }
+  watch.pendingHeadIdentityScope = mergeHeadIdentityScopes(
+    watch.pendingHeadIdentityScope,
+    headIdentityScope
+  )
+  armWorktreeBaseNotification(watch)
+}
+
 export function scheduleWorktreeBaseNotification(
   watch: WorktreeBaseNotificationWatch,
   changes: Partial<WorktreeBaseCollectedChanges>
 ): void {
-  if (watch.disposed || watch.mainWindow.isDestroyed()) {
+  if (watch.disposed || !hasLiveFullWindowOrFallback(watch.mainWindow)) {
     clearPendingWorktreeBaseNotifications(watch)
     return
   }
+  const arrivalSeq = nextWorktreeChangeSeq()
+  // Head moves can widen to a listing at flush, so they carry an arrival too.
+  stampArrivals(
+    watch,
+    [...(changes.structureRepoIds ?? []), ...(changes.headMoveRepoIds ?? [])],
+    () => arrivalSeq
+  )
   for (const repoId of changes.structureRepoIds ?? []) {
     watch.pendingStructureRepoIds.add(repoId)
   }
@@ -108,16 +178,21 @@ export function scheduleWorktreeBaseNotification(
     watch.pendingGitStatusScope,
     changes.gitStatusScope ?? FULL_HEAD_IDENTITY_SCOPE
   )
+  armWorktreeBaseNotification(watch)
+}
+
+function armWorktreeBaseNotification(watch: WorktreeBaseNotificationWatch): void {
   // Sustained churn joins the armed notification without postponing delivery.
   if (watch.notifyTimer) {
     return
   }
   watch.notifyTimer = setTimeout(() => {
     watch.notifyTimer = null
-    if (watch.disposed || watch.mainWindow.isDestroyed()) {
+    if (watch.disposed || !hasLiveFullWindowOrFallback(watch.mainWindow)) {
       clearPendingWorktreeBaseNotifications(watch)
       return
     }
+    const held = takeHeldStructure(watch)
     if (watch.pendingHeadMoveRepoIds.size > 0 && headMovesNeedListing(watch)) {
       for (const repoId of watch.pendingHeadMoveRepoIds) {
         watch.pendingStructureRepoIds.add(repoId)
@@ -144,13 +219,22 @@ export function scheduleWorktreeBaseNotification(
       pendingStructure.length > 0,
       gitStatusWorktreePaths
     )
+    const arrivals = pendingArrivalSeqs.get(watch)
     clearPendingWorktreeBaseNotifications(watch)
+    if (held.length > 0) {
+      requeueHeldStructure(watch, held, arrivals, headIdentityScope)
+    }
     if (pendingStructure.length > 0 || sourceControlRepoIds.size > 0) {
       // Staging can keep a file's status letters, and a phone's re-read must not join a read begun before the change.
       invalidateGitStatusReads(changedPaths)
     }
     for (const repoId of pendingStructure) {
-      notifyWatchedWorktreeCatalogChanged(watch.mainWindow, repoId)
+      // Equivalent to main's full path when every invalidator already ran after this notice arrived.
+      if (invalidatedSinceWorktreeChange(repoId, arrivals?.get(repoId) ?? Infinity)) {
+        notifyWatchedWorktreeCatalogSettled(watch.mainWindow, repoId)
+      } else {
+        notifyWatchedWorktreeCatalogChanged(watch.mainWindow, repoId)
+      }
       // The renderer re-reads status on worktrees:changed; phones' Changes doesn't, and HEAD or packed-refs moves arrive only here.
       notifyGitStatusChangedForRemoteClients(repoId, null)
     }
@@ -158,13 +242,9 @@ export function scheduleWorktreeBaseNotification(
       notifyWorktreeGitStatusMetadataChanged(watch.mainWindow, repoId, gitStatusWorktreePaths)
       notifyGitStatusChangedForRemoteClients(repoId, gitStatusWorktreePaths)
     }
-    // Owners and remote clients re-read listed heads; the local renderer patches them from the identity read.
-    for (const repoId of headMoveRepoIds) {
-      notifyWatchedWorktreeHeadsMoved(repoId)
-    }
     if (
       supportsWorktreeHeadIdentityRefresh(watch) &&
-      (pendingStructure.length > 0 || hasHeadIdentity)
+      (pendingStructure.length > 0 || hasHeadIdentity || headMoveRepoIds.length > 0)
     ) {
       void refreshWorktreeHeadIdentities(
         watch,
@@ -173,13 +253,34 @@ export function scheduleWorktreeBaseNotification(
         headIdentityScope,
         headMoveRepoIds.length > 0
           ? () => {
-              // Owners and remote clients were already told; the local renderer re-lists unpublished heads.
+              // Unverified/failed head reads fall back to full invalidation + renderer re-list.
               for (const repoId of headMoveRepoIds) {
+                notifyWatchedWorktreeHeadsMoved(repoId)
                 notifyWorktreesChanged(watch.mainWindow, repoId)
+              }
+            }
+          : undefined,
+        headMoveRepoIds.length > 0
+          ? (changed, fresh) => {
+              // Patch cached catalog rows in place so HEAD-only moves keep #51984's adaptive TTL
+              // and avoid wiping the sparse-checkout cache or re-arming metadata pruning.
+              for (const repoId of headMoveRepoIds) {
+                if (
+                  (changed.length > 0 || fresh.length > 0) &&
+                  patchWorktreeCatalogHeads(repoId, changed, fresh)
+                ) {
+                  notifyWatchedWorktreeHeadsPatched(repoId)
+                } else {
+                  notifyWatchedWorktreeHeadsMoved(repoId)
+                }
               }
             }
           : undefined
       )
+    } else {
+      for (const repoId of headMoveRepoIds) {
+        notifyWatchedWorktreeHeadsMoved(repoId)
+      }
     }
   }, WATCH_DEBOUNCE_MS)
 }

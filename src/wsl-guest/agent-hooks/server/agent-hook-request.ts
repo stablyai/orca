@@ -5,6 +5,7 @@ import { HOOK_REQUEST_SLOWLORIS_MS } from '../../../shared/agent-hook-listener/l
 import { mergeAgentHookRequestHeaders } from '../../../shared/agent-hook-listener/hook-envelope'
 import { readRequestBody } from '../../../shared/agent-hook-listener/request-body'
 import { resolveHookSource } from '../../../shared/agent-hook-listener/source-routing'
+import { isMatchingAgentHookToken } from '../../../shared/agent-hook-listener/transport/agent-hook-token-check'
 import type { createHookTransportInterferenceTracker } from '../../../shared/agent-hook-listener/transport/agent-hook-transport-interference'
 import { isHookRequestTruncatedError } from '../../../shared/agent-hook-listener/transport/agent-hook-transport-interference'
 import type { HookListenerState } from '../../../shared/agent-hook-listener/listener-state'
@@ -19,6 +20,8 @@ import {
   type RelayHookAdmissionOptions
 } from '../status/agent-hook-event-admission'
 import { CLAUDE_AGENT_VIEW_PATH } from '../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view'
+import { withPrefetchedAntigravityTranscriptReads } from '../../../shared/agent-hook-listener/providers/antigravity/antigravity-transcript-prefetch-scope'
+import { withStopTranscriptReadsSkipped } from '../../../shared/agent-hook-listener/transcript-lines'
 
 export async function handleRelayHookRequest(
   req: IncomingMessage,
@@ -51,7 +54,7 @@ export async function handleRelayHookRequest(
     res.end()
     return
   }
-  if (req.headers['x-orca-agent-hook-token'] !== options.token) {
+  if (!isMatchingAgentHookToken(req.headers['x-orca-agent-hook-token'], options.token)) {
     res.writeHead(403)
     res.end()
     return
@@ -101,28 +104,49 @@ export async function handleRelayHookRequest(
         })
       )
     )
-    if (!options.isCurrent()) {
-      res.writeHead(204)
-      res.end()
-      return
-    }
+    const antigravityPrefetch =
+      source === 'antigravity'
+        ? await options.providerNormalization.antigravityTranscriptPrefetcher.prefetch(
+            options.state,
+            hookBody,
+            { includeStopReply: true }
+          )
+        : undefined
     let admittedOpenCodeTuiOwner = false
-    const event = options.providerNormalization.normalize(
-      options.state,
-      source,
-      hookBody,
-      options.env,
-      {
-        deferCompactOwnershipToClient: true,
-        admitOpenCodeTui: (identity) => {
-          const admission = admitRelayOpenCodeTui(options, identity)
-          admittedOpenCodeTuiOwner = admission === true
-          return admission
-        }
+    let event: AgentHookEventPayload | null = null
+    try {
+      if (!options.isCurrent()) {
+        res.writeHead(204)
+        res.end()
+        return
       }
-    )
+      const normalize = () =>
+        options.providerNormalization.normalize(options.state, source, hookBody, options.env, {
+          deferCompactOwnershipToClient: true,
+          deferRowRestatementToClient: true,
+          admitOpenCodeTui: (identity) => {
+            const admission = admitRelayOpenCodeTui(options, identity)
+            admittedOpenCodeTuiOwner = admission === true
+            return admission
+          }
+        })
+      event =
+        source === 'antigravity'
+          ? withPrefetchedAntigravityTranscriptReads(antigravityPrefetch?.reads, () =>
+              withStopTranscriptReadsSkipped(normalize)
+            ).value
+          : normalize()
+    } finally {
+      antigravityPrefetch?.release()
+    }
     if (source === 'muse' && !event) {
       options.retryScheduler.rearmIgnoredMuseHook(hookBody)
+    } else if (source === 'dsh' && !event) {
+      options.retryScheduler.expiryTimers.rearmIgnoredDshHook(
+        hookBody,
+        hookBodyEnv(hookBody),
+        hookBodyVersion(hookBody)
+      )
     }
     if (event) {
       // TODO: once normalizeHookPayload returns validated env/version, drop bodyEnv/bodyVersion and source them from the listener result.
@@ -135,10 +159,19 @@ export async function handleRelayHookRequest(
         if (admittedOpenCodeTuiOwner) {
           bindOpenCodeTuiSession(options.state, source, hookBody, event.providerSession?.id)
         }
-        options.retryScheduler.scheduleAssistantMessageRetry(source, hookBody, stored, env, version)
+        // Antigravity Stop reply retries run asynchronously via stopTranscriptReads, never sync normalizeHookPayload.
+        if (source !== 'antigravity') {
+          options.retryScheduler.scheduleAssistantMessageRetry(
+            source,
+            hookBody,
+            stored,
+            env,
+            version
+          )
+        }
         options.retryScheduler.stopTranscriptReads.schedule(source, hookBody, stored, env, version)
         options.retryScheduler.scheduleTranscriptPoll(source, hookBody, stored, env, version)
-        options.retryScheduler.armClaudeOwedNotificationExpiry(source, stored.paneKey, env, version)
+        options.retryScheduler.expiryTimers.arm(source, stored.paneKey, env, version)
       }
     }
     res.writeHead(204)

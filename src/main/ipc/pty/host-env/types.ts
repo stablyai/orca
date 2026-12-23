@@ -6,6 +6,7 @@ import type { ClaudeAccountSelectionTarget } from '../../../claude-accounts/sele
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { CodexPaneHomeRoute } from '../../../codex/configuration/homes/codex-pane-account-registry-types'
 import type { CodexSessionResumePreparation } from '../../../codex/history/resume/codex-session-resume-home'
+import type { WslHookRelayManager } from '../../../agent-hooks/wsl-relay/wsl-hook-relay-manager'
 
 export type BuildPtyHostEnvOptions = {
   isPackaged: boolean
@@ -24,22 +25,35 @@ export type BuildPtyHostEnvOptions = {
   isWsl?: boolean
   /** WSL relay target; null selects the default distro. Read only for WSL spawns. */
   wslDistro?: string | null
+  /** Loaded WSL hook relay manager when assembling a WSL PTY environment. */
+  wslHookRelay?: WslHookRelayManager | null
   agentStatusHooksEnabled: boolean
   /** CLIs found on this host's PATH; a plain shell installs only these agents' plugins. */
   agentsOnPath?: ReadonlySet<TuiAgent>
   claudeSubagentNavigationEnabled?: boolean
+  /** True when Claude managed settings (`disableSideloadFlags: true`) refuse Orca plugin dirs. */
+  claudeSideloadRefused?: boolean
   /** Per-agent opt-out; disabled agents must not receive managed extensions. */
   disabledTuiAgents?: Iterable<unknown> | null
   networkProxySettings?: NetworkProxySettings
+  explicitEnv?: Readonly<Record<string, string>>
   /** Headless paired runtimes hand browser launches to the client-hosted Orca browser. */
   routeBrowserOpensToClient?: boolean
+  /** True when this host has authenticated paired remote clients that may later attach to local terminals (#74772). */
+  hasPairedRemoteClients?: boolean
+  /** False when the host desktop explicitly disabled OSC 52 clipboard writes. */
+  hostAllowsOsc52Clipboard?: boolean
   /** The daemon reapplies the Git credential guard after merging its inherited env, so askpass reflects the final pane env. */
   deferGitConfigGuardToDaemon?: boolean
 }
 
 export type CodexHomeLaunchContext = {
+  assertHome?: (home: string | null) => void | Promise<void>
+  reusePreparedLaunch?: boolean
   unavailableManagedHomePath?: string
   launchesCodex?: boolean
+  /** False skips the 30-min Windows elevated-sandbox marker poll when launching a non-Codex chat. */
+  pollWindowsSandboxMarker?: boolean
 }
 
 // Codex hook-trust preparation may await app-server I/O without blocking main (#16441).
@@ -54,6 +68,12 @@ export type PrepareCodexSessionResume = (args: {
   target: CodexAccountSelectionTarget
   launchEnv?: NodeJS.ProcessEnv
   useSelectedAccount?: boolean
+  accountRestart?: {
+    ptyId: string
+    homeRoute?: CodexPaneHomeRoute
+    allowIdlePreStopCheck?: boolean
+    stop: () => Promise<void>
+  }
 }) => Promise<CodexSessionResumePreparation | null>
 
 export type CodexHomePtySpawnedLifecycleArgs = {

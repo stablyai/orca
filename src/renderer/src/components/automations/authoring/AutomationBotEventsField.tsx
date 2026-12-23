@@ -11,8 +11,10 @@ import { isGoogleTrigger } from '../../../../../shared/automation-google-trigger
 import { eventLabel } from '../../bots/bot-automation-when'
 import {
   googleTriggerPhrases,
+  exceptPhrase,
   peoplePhrase,
   placesPhrase,
+  projectPhrase,
   subjectPhrase
 } from '../../bots/bot-automation-event-places'
 import { AUTOMATION_EDITOR_SECTION_LABEL_CLASS, Field } from '../automation-page-parts'
@@ -25,7 +27,13 @@ export function eventTriggerLine(trigger: AutomationEventTrigger): string {
   return [
     eventLabel(trigger),
     ...(rule
-      ? [placesPhrase(rule), subjectPhrase(rule), peoplePhrase(rule)].flatMap((part) => part ?? [])
+      ? [
+          placesPhrase(rule),
+          projectPhrase(rule),
+          subjectPhrase(rule),
+          peoplePhrase(rule),
+          exceptPhrase(rule)
+        ].flatMap((part) => part ?? [])
       : webhook?.subject
         ? [
             translate('automations.botEvents.subject', 'on {{subject}}', {

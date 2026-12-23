@@ -1,6 +1,7 @@
 import { CircleAlert, CircleCheck, Download, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { NoticeCloseButton } from '@/components/ui/notice-close-button'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentCliUpdateToastList, type AgentCliUpdateToastItem } from './AgentCliUpdateToastList'
 
@@ -12,6 +13,7 @@ export function AgentCliUpdateToast({
   total,
   settled,
   failed,
+  retryable = failed,
   canUpdate,
   items,
   listOpen,
@@ -26,9 +28,12 @@ export function AgentCliUpdateToast({
   total: number
   settled: number
   failed: number
+  /** Failed CLIs Retry would start again; fewer than `failed` when Orca can only explain some. */
+  retryable?: number
   /** Whether Update has CLIs to start; an offer of hand-updated CLIs only has none. */
   canUpdate: boolean
-  items: readonly AgentCliUpdateToastItem[]
+  /** Called only while the list is open. */
+  items: () => readonly AgentCliUpdateToastItem[]
   listOpen: boolean
   onToggleList: () => void
   onClose: () => void
@@ -68,12 +73,16 @@ export function AgentCliUpdateToast({
       role="complementary"
       aria-label={t('agentCliUpdate.cardLabel', 'Agent CLI updates')}
       onKeyDown={onKeyDown}
-      className="overflow-hidden"
+      className="relative"
     >
+      {view !== 'done' ? (
+        // While updating, closing hides the toast while updates keep running in the status bar.
+        <NoticeCloseButton label={t('agentCliUpdate.toastClose', 'Close')} onClick={onClose} />
+      ) : null}
       <p role="status" className="sr-only">
         {announcement}
       </p>
-      <div className="p-2">
+      <div className="overflow-hidden rounded-[inherit] p-2">
         <div className="flex items-center gap-2 px-2 py-1">
           <span className="flex size-5 shrink-0 items-center justify-center" aria-hidden>
             {view === 'updating' ? (
@@ -103,27 +112,15 @@ export function AgentCliUpdateToast({
                 : t('agentCliUpdate.showList', 'Show list')}
             </Button>
           </div>
-          <div className="flex shrink-0 items-center gap-1">
-            {view === 'updating' ? (
-              // Updates keep running; the status bar still shows them, with Try again on a failure.
-              <Button type="button" variant="ghost" size="sm" onClick={onClose}>
-                {t('agentCliUpdate.toastClose', 'Close')}
-              </Button>
-            ) : view !== 'done' ? (
-              <Button type="button" variant="ghost" size="sm" onClick={onClose}>
-                {t('agentCliUpdate.cardLater', 'Later')}
-              </Button>
-            ) : null}
-            {view === 'offer' && canUpdate ? (
-              <Button type="button" size="sm" onClick={onUpdate}>
-                {t('agentCliUpdate.toastUpdate', 'Update {{total}}', { total })}
-              </Button>
-            ) : view === 'failed' ? (
-              <Button type="button" size="sm" onClick={onRetry}>
-                {t('agentCliUpdate.toastRetry', 'Retry {{failed}}', { failed })}
-              </Button>
-            ) : null}
-          </div>
+          {view === 'offer' && canUpdate ? (
+            <Button type="button" size="sm" onClick={onUpdate}>
+              {t('agentCliUpdate.toastUpdate', 'Update {{total}}', { total })}
+            </Button>
+          ) : view === 'failed' && retryable > 0 ? (
+            <Button type="button" size="sm" onClick={onRetry}>
+              {t('agentCliUpdate.toastRetry', 'Retry {{failed}}', { failed: retryable })}
+            </Button>
+          ) : null}
         </div>
         <AgentCliUpdateToastList open={listOpen} items={items} />
       </div>

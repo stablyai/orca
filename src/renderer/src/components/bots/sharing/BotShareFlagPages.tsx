@@ -21,7 +21,10 @@ export function MemoryList({ ctx }: { ctx: BotShareContext }): React.JSX.Element
   const total = notes.reduce((sum, note) => sum + note.lines, 0)
   return (
     <SettingsInsetGroup>
-      <div className="flex min-h-10 items-center gap-2.5 py-2 pr-2.5 pl-3 text-sm">
+      <div
+        data-inset-row=""
+        className="flex min-h-10 items-center gap-2.5 py-2 pr-2.5 pl-3 text-sm"
+      >
         <span className="min-w-0 flex-1 font-medium">{t('bots.share.all', 'All')}</span>
         <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
           {notes.length > BOT_SHARE_MAX_PICKS
@@ -36,7 +39,7 @@ export function MemoryList({ ctx }: { ctx: BotShareContext }): React.JSX.Element
           onCheckedChange={(on) => ctx.select({ memory: on ? most : [] })}
         />
       </div>
-      <div className="p-1">
+      <div data-inset-row="" className="p-1">
         {notes.map((note) => (
           <BotShareMemoryRow
             key={note.topic}

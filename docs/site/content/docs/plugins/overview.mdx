@@ -1,0 +1,68 @@
+---
+title: Install and manage plugins
+description: Find Orca plugins, install a theme, add a plugin from Git or a local folder, review permissions, and manage updates or roll back a release.
+---
+
+import { ImagePlaceholder } from '@/components/docs/prose'
+
+Plugins can change how Orca looks, add syntax highlighting, or bring tools like a spreadsheet editor or a task panel into your workspace. Open **Settings → Plugins** to browse. If plugins are off, select **Turn on plugins**.
+
+<ImagePlaceholder
+  src="/docs/plugins/browse.webp"
+  width={2016}
+  height={1220}
+  alt="Orca's Plugins page with search, install filters, and cards for Orca Midnight, Nord for Orca, and Orca OLED."
+  caption="Search by name or select a category like Themes. Each card shows the publisher and an Install button."
+/>
+
+## Try an official theme
+
+1. Search for **Orca Midnight**. Select the card to see the theme previews and what the plugin adds.
+2. Check that the publisher is **stablyai** and the plugin is official. Select **Install**.
+3. Open **[Settings → Appearance](/docs/settings#appearance)** and choose **Orca Midnight** in the app theme picker. You can switch back to your previous theme there at any time.
+
+For other plugins, check the plugin page to see where to use them. A syntax plugin takes effect when you open a matching file. A panel adds a new view to the sidebar.
+
+## Install from a Git URL or folder
+
+If someone sent you a repository, check which file is at its root. A single plugin has `orca-plugin.json`. A repository with `orca-catalog.json` lists plugins you can [browse as a catalog](/docs/plugins/catalogs).
+
+### From Git
+
+1. Choose **Add plugin → From a Git URL…**.
+2. Paste a release or tag URL to install that version. You can also paste a repository URL and append `#` followed by a tag (such as `#v0.1.0`) or a full 40-character commit SHA. A repository URL alone selects the latest version tag, falling back to the default branch if there are no version tags.
+3. Choose **Continue**, check the resolved version and commit, then choose **Install**. Review any access prompt and check the plugin's switch under **Installed**.
+
+<ImagePlaceholder
+  src="/docs/plugins/direct.webp"
+  width={1248}
+  height={752}
+  maxWidth={624}
+  alt="Install plugin dialog with the Git URL tab selected and a repository ending in #v0.1.0."
+  caption="Replace the example URL with your plugin's repository and tag."
+/>
+
+### From a folder
+
+Choose **Add plugin → From a folder…**, enter the path to the directory containing `orca-plugin.json`, and select **Install**. For a repository with several plugins, enter the individual plugin's folder.
+
+If you're editing the plugin, use **⋯ → Development folders…** to load your working copy. See [Build a plugin and catalog](/docs/plugins/publish) for a starter project.
+
+## Review plugin access
+
+Check the source and publisher before installing, especially for community plugins. A link from the [plugin directory](https://orca.dev/plugins) opens a plugin page in Orca. You still choose whether to install it.
+
+| Plugin type                           | What to check                                                                                                         |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Themes, icons, syntaxes, translations | These supply data and run no plugin code.                                                                             |
+| Commands and shortcuts                | Review the actions they trigger and the keys they bind.                                                               |
+| Sandboxed panels and editors          | Check which Orca features the embedded interface can use.                                                             |
+| Workers                               | A worker runs Node.js code with full access to your computer. Only approve one if you trust the publisher and source. |
+
+## Manage installed plugins
+
+Open **Installed** and use the switch on a card to disable a plugin without removing it. To uninstall, open the card's **⋯** menu and choose **Remove…**. If a recent update caused a problem, choose **Roll back to…** when a previous version is available.
+
+**Update plugins automatically** in the Plugins page's **⋯** menu is on by default. Enabled catalog plugins can receive new code with the access you've already approved. Turn this off if you want to review each update yourself.
+
+Open **Updates** to see available versions. For a manual update, select **Update** followed by the version number. If an automatic check flagged new access, the button says **Review update**. The current version keeps running until you approve the change.

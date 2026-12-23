@@ -1,11 +1,13 @@
 import { ipcMain } from 'electron'
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import {
   BROWSER_EXTENSION_WEB_STORE_CHANNEL,
   isChromeWebStoreUrl,
   type ChromeWebStoreReply
 } from '../../../../shared/browser/extensions/browser-extension-webstore'
 import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
+import { browserSessionRegistry } from '../../sessions/profiles/browser-session-registry'
 import { getBrowserExtensionProfileIdForSession } from '../api-runtime/browser-extension-api-host'
 import { getBrowserExtensionInstallStore } from '../installation/browser-extension-install-store'
 import { toChromeWebStoreExtensionInfo } from './browser-extension-webstore-events'
@@ -20,33 +22,38 @@ import {
 
 /** The store page's one IPC channel: every call is checked against the sender, never the payload. */
 
-const idArg = z.string().max(64)
-const requestSchema = z.discriminatedUnion('method', [
-  z.object({
-    method: z.literal('beginInstallWithManifest3'),
-    args: z
-      .tuple([
-        z.object({
-          id: idArg,
-          manifest: z.string().min(1).max(2_000_000),
-          localizedName: z.string().max(1000).nullish(),
-          iconUrl: z.string().max(8192).nullish()
-        })
-      ])
-      .rest(z.unknown())
-  }),
-  z.object({ method: z.literal('completeInstall'), args: z.tuple([idArg]).rest(z.unknown()) }),
-  z.object({
-    method: z.literal('getExtensionStatus'),
-    args: z.tuple([idArg, z.string().max(2_000_000).nullish()]).rest(z.unknown())
-  }),
-  z.object({ method: z.literal('management.getAll'), args: z.array(z.unknown()) }),
-  z.object({ method: z.literal('management.uninstall'), args: z.tuple([idArg]).rest(z.unknown()) }),
-  z.object({
-    method: z.literal('management.setEnabled'),
-    args: z.tuple([idArg, z.boolean()]).rest(z.unknown())
-  })
-])
+const idArg = lazyZodSchema(() => z.string().max(64))
+const requestSchema = lazyZodSchema(() =>
+  z.discriminatedUnion('method', [
+    z.object({
+      method: z.literal('beginInstallWithManifest3'),
+      args: z
+        .tuple([
+          z.object({
+            id: idArg,
+            manifest: z.string().min(1).max(2_000_000),
+            localizedName: z.string().max(1000).nullish(),
+            iconUrl: z.string().max(8192).nullish()
+          })
+        ])
+        .rest(z.unknown())
+    }),
+    z.object({ method: z.literal('completeInstall'), args: z.tuple([idArg]).rest(z.unknown()) }),
+    z.object({
+      method: z.literal('getExtensionStatus'),
+      args: z.tuple([idArg, z.string().max(2_000_000).nullish()]).rest(z.unknown())
+    }),
+    z.object({ method: z.literal('management.getAll'), args: z.array(z.unknown()) }),
+    z.object({
+      method: z.literal('management.uninstall'),
+      args: z.tuple([idArg]).rest(z.unknown())
+    }),
+    z.object({
+      method: z.literal('management.setEnabled'),
+      args: z.tuple([idArg, z.boolean()]).rest(z.unknown())
+    })
+  ])
+)
 
 type StoreSenderLookups = {
   isOrcaBrowserTab: (webContentsId: number) => boolean
@@ -93,9 +100,13 @@ export function resolveChromeWebStoreFrame(
 }
 
 function listEnabledForProfile(profileId: string): Record<string, unknown>[] {
-  return getBrowserExtensionInstallStore()
-    .list()
-    .filter((extension) => isBrowserExtensionEnabledInProfile(profileId, extension.id))
+  const installed = getBrowserExtensionInstallStore().list()
+  if (installed.length === 0) {
+    return []
+  }
+  const enabled = new Set(browserSessionRegistry.getEnabledExtensionIds(profileId))
+  return installed
+    .filter((extension) => enabled.has(extension.id))
     .map(toChromeWebStoreExtensionInfo)
 }
 
@@ -143,13 +154,18 @@ async function dispatch(
   }
 }
 
+export function handleChromeWebStoreBridgeRequest(
+  event: Electron.IpcMainInvokeEvent,
+  request: unknown
+): Promise<ChromeWebStoreReply> | ChromeWebStoreReply {
+  const frame = resolveChromeWebStoreFrame(event)
+  if (!frame) {
+    return { error: 'Not allowed' } satisfies ChromeWebStoreReply
+  }
+  return dispatch(frame, request)
+}
+
 export function installChromeWebStoreBridgeHost(): void {
   ipcMain.removeHandler(BROWSER_EXTENSION_WEB_STORE_CHANNEL)
-  ipcMain.handle(BROWSER_EXTENSION_WEB_STORE_CHANNEL, (event, request: unknown) => {
-    const frame = resolveChromeWebStoreFrame(event)
-    if (!frame) {
-      return { error: 'Not allowed' } satisfies ChromeWebStoreReply
-    }
-    return dispatch(frame, request)
-  })
+  ipcMain.handle(BROWSER_EXTENSION_WEB_STORE_CHANNEL, handleChromeWebStoreBridgeRequest)
 }

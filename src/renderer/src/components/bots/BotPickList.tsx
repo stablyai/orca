@@ -1,3 +1,4 @@
+import { Button } from '@/components/ui/button'
 // Picking bots in a dialog, in rows like the sidebar's: a picked one takes the sidebar's selected look and a
 // check that pops in. A filter shows once the list no longer fits at a glance. New group and Import use it.
 import React, { useEffect, useRef } from 'react'
@@ -22,16 +23,27 @@ export function filterByName<T>(
 
 export function BotPickFilter({
   value,
+  label,
+  autoFocus,
+  inputRef,
   onChange,
   onFocus,
-  compact
+  compact,
+  quiet
 }: {
   value: string
+  /** What the field searches; bots unless given. */
+  label?: string
+  autoFocus?: boolean
+  inputRef?: React.Ref<HTMLInputElement>
   onChange: (value: string) => void
   onFocus?: () => void
   compact?: boolean
+  /** No fill or focus halo, matching a folder dialog's name field. */
+  quiet?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const text = label ?? t('bots.groups.filter', 'Filter bots')
   return (
     <div className={compact ? 'relative shrink-0' : 'relative mb-2'}>
       <Search
@@ -41,14 +53,17 @@ export function BotPickFilter({
         )}
       />
       <Input
+        ref={inputRef}
+        autoFocus={autoFocus}
         density="compact"
         inset={compact ? 'wideLeadingIcon' : 'leadingIcon'}
-        className={compact ? 'h-8.5' : undefined}
+        focusFeedback={quiet ? 'border' : 'default'}
+        className={cn(compact && 'h-8.5')}
         value={value}
         onChange={(event) => onChange(event.target.value)}
         onFocus={onFocus}
-        placeholder={t('bots.groups.filter', 'Filter bots')}
-        aria-label={t('bots.groups.filter', 'Filter bots')}
+        placeholder={text}
+        aria-label={text}
         autoComplete="off"
       />
     </div>
@@ -151,9 +166,13 @@ export function BotPickRow({
         ) : null}
       </span>
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-[13px] leading-5">{name}</span>
+        <span className="truncate text-[13px] leading-5" title={name}>
+          {name}
+        </span>
         {detail ? (
-          <span className="truncate text-xs leading-4 text-muted-foreground">{detail}</span>
+          <span className="truncate text-xs leading-4 text-muted-foreground" title={detail}>
+            {detail}
+          </span>
         ) : null}
       </span>
       {trailing}
@@ -173,5 +192,31 @@ export function BotPickRow({
         </span>
       ) : null}
     </button>
+  )
+}
+
+export function BotPickNoMatches({
+  filterRef,
+  onChange
+}: {
+  filterRef: React.RefObject<HTMLInputElement | null>
+  onChange: (query: string) => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <div className="flex flex-wrap items-center gap-2 px-2 py-1.5 text-xs text-muted-foreground">
+      <span role="status">{t('bots.search.noMatches', 'No matches')}</span>
+      <Button
+        type="button"
+        size="xs"
+        variant="outline"
+        onClick={() => {
+          onChange('')
+          filterRef.current?.focus()
+        }}
+      >
+        {t('bots.templates.clearSearch', 'Clear search')}
+      </Button>
+    </div>
   )
 }

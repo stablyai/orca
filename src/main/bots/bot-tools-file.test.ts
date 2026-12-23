@@ -1,7 +1,16 @@
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { botToolAppsOf } from '../../shared/bots/bot-connector-entries'
 import { botToolDraftInput, draftFromServer } from '../../shared/bots/bot-tool-draft'
 import { _resetSecretStoreForTests, setSecretStore } from '../../shared/secure-storage/secret-store'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
@@ -15,9 +24,12 @@ import {
 } from './bot-tool-credentials'
 import { readBotToolDetails } from './bot-tool-details'
 import { addBotTool, updateBotTool, type BotToolsHome } from './bot-tools-host'
+import { removeBotTool } from './bot-tools-removal'
 import { sessionMcpLaunchTools } from '../mcp-servers/session-mcp-launch'
 import {
+  botOwnTools,
   botToolsPath,
+  changeBotToolEntries,
   changeBotToolServers,
   currentBotToolsRevision,
   readBotToolServers,
@@ -57,6 +69,42 @@ const relay = {
 }
 
 describe("a bot's tools file", () => {
+  it('never remakes a home that is gone, while the host list still makes its own folder', async () => {
+    const root = tempDir('bot-tools-gone-')
+    const home = join(root, 'home')
+    await expect(
+      changeBotToolServers(home, () => [{ ...notion, headers: { authorization: SECRET } }])
+    ).rejects.toThrow("This bot's folder was moved or deleted.")
+    expect(existsSync(home)).toBe(false)
+    expect(existsSync(botToolCredentialsPath(home))).toBe(false)
+
+    const hostList = join(root, 'host-list')
+    await changeBotToolEntries(hostList, () => [{ server: notion }])
+    expect(await readBotToolServers(hostList)).toEqual([notion])
+  })
+
+  it('signs no tool out when its removal is refused because the home is gone', async () => {
+    const root = tempDir('bot-tools-gone-')
+    const script = join(root, 'cli.cjs')
+    const ran = join(root, 'ran')
+    writeFileSync(script, `require("node:fs").writeFileSync(${JSON.stringify(ran)}, "")`)
+    const cli: BotToolsHome = {
+      agent: 'claude',
+      botId: 'scout',
+      folder: join(root, 'home'),
+      signInFolder: root,
+      otherBotFolders: [],
+      command: process.execPath,
+      prefixArgs: [script],
+      env: {},
+      accountHome: null
+    }
+    await expect(removeBotTool(cli, 'notion')).rejects.toThrow(
+      "This bot's folder was moved or deleted."
+    )
+    expect(existsSync(ran)).toBe(false)
+  })
+
   it("gives a session in the bot's home its servers and the bot's token", async () => {
     const folder = tempDir('bot-tools-file-')
     await writeBotToolServers(folder, [notion])
@@ -68,6 +116,18 @@ describe("a bot's tools file", () => {
     )
     expect(tools.servers).toEqual([notion])
     expect(tools.env).toEqual({ ORCA_BOT_TOOLS_TOKEN: 'bot-token' })
+  })
+
+  it('lists every URL server as an app, one with headers too, and no command', async () => {
+    const folder = tempDir('bot-tools-file-')
+    await writeBotToolServers(folder, [
+      { ...notion, headers: { authorization: SECRET } },
+      { name: 'linear', url: 'https://mcp.linear.app/mcp' },
+      { name: 'sentry', command: 'npx', args: ['-y', '@sentry/mcp-server'] },
+      { name: 'composio', url: 'https://backend.composio.dev/tool_router/abc-123/mcp' }
+    ])
+    const own = botOwnTools(await readBotToolServers(folder), folder)
+    expect(botToolAppsOf(own, {}).map((app) => app.tool.name)).toEqual(['notion', 'linear'])
   })
 
   it('keeps header values out of the file, sealed in the host store bound to the address', async () => {
@@ -104,6 +164,30 @@ describe("a bot's tools file", () => {
     expect(await readBotToolServers(folder)).toEqual([server])
   })
 
+  // A hand edit pointed a signed-in row elsewhere and left values inline: the row starts a new
+  // sign-in for its address instead of every read of the file being refused.
+  it('reads a row whose sign-in is for another address, with values left inline', async () => {
+    const folder = tempDir('bot-tools-file-')
+    const credential = newBotToolCredentialId()
+    commitBotToolOAuth(folder, credential, () => ({
+      url: 'https://elsewhere.example.com/mcp',
+      grant: 0,
+      record: { resource: 'https://elsewhere.example.com/mcp' }
+    }))
+    mkdirSync(join(folder, '.orca'), { recursive: true })
+    writeFileSync(
+      botToolsPath(folder),
+      JSON.stringify({
+        servers: [{ ...notion, transport: 'http', credential, headers: { 'x-api-key': SECRET } }]
+      })
+    )
+    const [server] = await readBotToolServers(folder)
+    expect(readFileSync(botToolsPath(folder), 'utf8')).not.toContain(SECRET)
+    const id = server && 'credential' in server ? server.credential : ''
+    expect(id).not.toBe(credential)
+    expect(readBotToolOAuth(folder, id!)?.url).toBe(notion.url)
+  })
+
   it("drops a removed tool's saved values", async () => {
     const folder = tempDir('bot-tools-file-')
     await writeBotToolServers(folder, [{ ...notion, headers: { authorization: SECRET } }])
@@ -121,7 +205,7 @@ const signedInNotion = async () => {
     folder,
     signInFolder: folder,
     otherBotFolders: [],
-    agent: 'droid'
+    agent: 'gemini'
   }
   const id = newBotToolCredentialId()
   await addBotTool(
@@ -196,7 +280,7 @@ describe('an edited tool', () => {
       folder,
       signInFolder: folder,
       otherBotFolders: [],
-      agent: 'droid'
+      agent: 'gemini'
     }
     await writeBotToolServers(folder, [{ ...notion, headers: { authorization: SECRET } }])
     const [before] = await readBotToolServers(folder)
@@ -254,6 +338,24 @@ describe('saving a tool', () => {
         url: 'https://old.test/mcp',
         headers: { authorization: 'old' }
       })
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'counts a removal whose saved values fail to drop after the file is written',
+    async () => {
+      const folder = tempDir('bot-tools-file-')
+      await writeBotToolServers(folder, [{ ...notion, headers: { authorization: SECRET } }])
+      const epoch = botToolsEpoch(folder)
+      const store = dirname(botToolCredentialsPath(folder))
+      chmodSync(store, 0o500)
+      try {
+        await expect(changeBotToolServers(folder, () => [])).rejects.toThrow()
+      } finally {
+        chmodSync(store, 0o700)
+      }
+      expect(await readBotToolServers(folder)).toEqual([])
+      expect(botToolsEpoch(folder)).toBe(epoch + 1)
     }
   )
 })

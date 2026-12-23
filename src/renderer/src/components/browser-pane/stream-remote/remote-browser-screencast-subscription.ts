@@ -1,38 +1,44 @@
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { writeRemoteStreamedClipboardText } from './run-remote-browser-clipboard-command'
 import type { BrowserAgentPointerPoint } from '../../../../../shared/browser/automation/browser-agent-activity-contract'
 import type {
   BrowserScreencastDriverResult,
   BrowserScreencastPointer,
   BrowserScreencastReadyResult,
-  BrowserScreencastResult
+  BrowserScreencastResult,
+  BrowserScreencastViewportUpdatedResult,
+  BrowserScreencastViewportUpdateFailedResult
 } from '../../../../../shared/browser/runtime/runtime-browser-contracts'
 import { withBrowserPaneUiRuntimeRpcSource } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-feature-interaction-source'
 import { e2eConfig } from '@/app-shell/startup/e2e-config'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-import { isRemoteBrowserPageMissingCode } from './remote-browser-stream-errors'
 import type { RemoteBrowserDialogPage } from './remote-browser-javascript-dialog'
 import type { RemoteBrowserViewportSize } from './remote-browser-stream-tokens'
 import type { RemoteBrowserPagePrompts } from './remote-browser-page-prompts'
 import type { RemoteBrowserHostContextMenus } from './remote-browser-host-context-menus'
 import { showRemoteBrowserDownloadNotice } from './remote-browser-download-notices'
 import { saveRemoteBrowserPagePrint } from './remote-browser-page-print'
-import { readBrowserScreencastFrameSeq } from '../../../../../shared/browser/screencast/browser-screencast-protocol'
-import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { createRemoteBrowserScreencastControlChannel } from './remote-browser-screencast-control'
 
 export type RemoteBrowserScreencastSubscribe = (
-  args: { selector: string; method: string; params?: unknown; timeoutMs?: number },
+  args: { selector: string; method: string; params?: unknown; timeoutMs?: number; wake?: boolean },
   callbacks: {
     onResponse: (response: RuntimeRpcResponse<unknown>) => void
     onBinary?: (bytes: Uint8Array<ArrayBufferLike>) => void
     onError?: (error: { code: string; message: string }) => void
     onClose?: () => void
   }
-) => Promise<{ unsubscribe: () => void }>
+) => Promise<{
+  unsubscribe: () => void
+  sendBinary?: (bytes: Uint8Array<ArrayBufferLike>) => void
+  trySendBinary?: (bytes: Uint8Array<ArrayBufferLike>) => Promise<boolean>
+}>
 
 export type RemoteBrowserScreencastRequest = {
   environmentId: string
   worktree: string
   pageId: string
+  passive?: boolean
   viewportSize: RemoteBrowserViewportSize | null
   deviceScaleFactor: number
 }
@@ -59,11 +65,10 @@ export type RemoteBrowserScreencastEvents = {
   isCurrent: () => boolean
   onReady: (event: BrowserScreencastReadyResult) => void
   onEnded: () => void
-  onFailed: (message: string) => void
-  // Why: a transport-level error reports without closing the stream, which the runtime still owns.
-  onTransportError: (message: string) => void
-  onPageMissing: () => void
+  onFailed: (error: unknown) => void
   onFrame: (bytes: Uint8Array<ArrayBufferLike>) => void
+  onViewportUpdated?: (event: BrowserScreencastViewportUpdatedResult) => void
+  onViewportUpdateFailed?: (event: BrowserScreencastViewportUpdateFailedResult) => void
   /** The page's cursor and hovered link; null from hosts without `pointerEvents`. */
   onPointer: (pointer: BrowserScreencastPointer | null) => void
   /** Whether this stream reports the page's own menus, and the menus it reports. */
@@ -81,15 +86,24 @@ export async function openRemoteBrowserScreencastStream(
   subscribe: RemoteBrowserScreencastSubscribe,
   request: RemoteBrowserScreencastRequest,
   events: RemoteBrowserScreencastEvents
-): Promise<{ unsubscribe: () => void }> {
+): Promise<{
+  unsubscribe: () => void
+  updateViewport?: (
+    viewportSize: RemoteBrowserViewportSize,
+    deviceScaleFactor: number,
+    requestId?: number
+  ) => Promise<boolean> | null
+}> {
   recordE2eScreencastSubscribe()
   const dialogPage: RemoteBrowserDialogPage = {
     target: { kind: 'environment', environmentId: request.environmentId },
     worktree: request.worktree,
     pageId: request.pageId
   }
-  // Set once `ready` echoes frameAck; hosts that strip the opt-in never get an ack.
-  let ackSubscriptionId: string | null = null
+  const control = createRemoteBrowserScreencastControlChannel({
+    target: dialogPage.target,
+    isCurrent: events.isCurrent
+  })
   const subscription = await subscribe(
     {
       selector: request.environmentId,
@@ -109,67 +123,63 @@ export async function openRemoteBrowserScreencastStream(
         mobile: request.viewportSize?.device?.mobile === true,
         // Pace by time, not by skipping frames: a skipped frame on a static page (one hover repaint) never arrives, while the host holds the newest paced frame.
         everyNthFrame: 1,
-        minFrameIntervalMs: 33,
+        minFrameIntervalMs: 16,
         pointerEvents: 1,
         pagePrompts: 1,
         contextMenus: 1,
         // A web client's picked files have no paths to stage on the host, and it can't save a printed PDF or a download.
         ...(isWebClientLocation() ? {} : { fileChoosers: 1, prints: 1, downloadCopyStreams: 1 }),
+        clipboardWrites: 1,
         agentCursor: 1,
         driverEvents: 1,
         downloads: 1,
         // Frame credit keeps a slow link from queueing seconds of frames, and lowers quality while the page moves.
-        frameAck: 1
+        frameAck: 1,
+        binaryControl: 1
       }),
+      ...(request.passive ? { wake: false } : {}),
       timeoutMs: 15_000
     },
     {
       onResponse: (response) => {
-        const ready = readFrameAckReady(response)
+        const ready = readScreencastReadyCapabilities(response)
         if (ready !== undefined) {
-          ackSubscriptionId = ready
+          control.onReady(ready.ackSubscriptionId, ready.binaryControl)
         }
         dispatchScreencastResponse(response, events, dialogPage)
       },
       onBinary: (bytes) => {
-        const seq = readBrowserScreencastFrameSeq(bytes)
-        if (ackSubscriptionId && seq !== null && events.isCurrent()) {
-          // Cumulative, so a lost ack is covered by the next one.
-          void callRuntimeRpc(
-            dialogPage.target,
-            'browser.screencast.ack',
-            { subscriptionId: ackSubscriptionId, seq },
-            { skipCompatibilityCheck: true, suppressFeatureInteraction: true, background: true }
-          ).catch(() => {})
-        }
+        control.noteFrame(bytes)
         events.onFrame(bytes)
       },
       onError: (error) => {
         if (!events.isCurrent()) {
           return
         }
-        if (isRemoteBrowserPageMissingCode(error.code)) {
-          events.onPageMissing()
-          return
-        }
-        events.onTransportError(error.message)
+        events.onFailed(error)
       },
       onClose: () => {
+        control.dispose()
         events.pagePrompts.closeAll()
         events.onClosed()
       }
     }
   )
+  control.attachBinarySender(subscription.sendBinary, subscription.trySendBinary)
   return {
     unsubscribe: () => {
+      control.dispose()
       events.pagePrompts.closeAll()
       subscription.unsubscribe()
-    }
+    },
+    updateViewport: control.updateViewport
   }
 }
 
-/** The acked subscription from a `ready`, null when the host did not echo frameAck; undefined otherwise. */
-function readFrameAckReady(response: RuntimeRpcResponse<unknown>): string | null | undefined {
+/** The ack/control flags from a `ready` event; undefined for non-ready responses. */
+function readScreencastReadyCapabilities(
+  response: RuntimeRpcResponse<unknown>
+): { ackSubscriptionId: string | null; binaryControl: boolean } | undefined {
   if (response.ok === false || !response.result || typeof response.result !== 'object') {
     return undefined
   }
@@ -177,7 +187,10 @@ function readFrameAckReady(response: RuntimeRpcResponse<unknown>): string | null
   if (event.type !== 'ready') {
     return undefined
   }
-  return event.frameAck === true ? event.subscriptionId : null
+  return {
+    ackSubscriptionId: event.frameAck === true ? event.subscriptionId : null,
+    binaryControl: event.binaryControl === true
+  }
 }
 
 function dispatchScreencastResponse(
@@ -189,11 +202,7 @@ function dispatchScreencastResponse(
     return
   }
   if (response.ok === false) {
-    if (isRemoteBrowserPageMissingCode(response.error.code)) {
-      events.onPageMissing()
-      return
-    }
-    events.onFailed(response.error.message)
+    events.onFailed(response.error)
     return
   }
   if (!response.result || typeof response.result !== 'object' || !('type' in response.result)) {
@@ -221,8 +230,8 @@ function dispatchScreencastResponse(
   } else if (event.type === 'fileChooser') {
     events.pagePrompts.chooseFiles(event.request, dialogPage)
   } else if (event.type === 'agentCursor') {
-    const { x, y, viewportWidth, viewportHeight, press } = event
-    events.onAgentCursor({ x, y, viewportWidth, viewportHeight, press })
+    const { x, y, viewportWidth, viewportHeight, press, activityId } = event
+    events.onAgentCursor({ x, y, viewportWidth, viewportHeight, press, activityId })
   } else if (event.type === 'driver') {
     events.onDriver({ browserPageId: event.browserPageId, driver: event.driver })
   } else if (
@@ -232,7 +241,13 @@ function dispatchScreencastResponse(
     showRemoteBrowserDownloadNotice(event, dialogPage.target)
   } else if (event.type === 'print') {
     void saveRemoteBrowserPagePrint(dialogPage, event)
+  } else if (event.type === 'clipboardWrite' && document.hasFocus()) {
+    void writeRemoteStreamedClipboardText({ clipboardText: event.text })
+  } else if (event.type === 'viewportUpdated') {
+    events.onViewportUpdated?.(event)
+  } else if (event.type === 'viewportUpdateFailed') {
+    events.onViewportUpdateFailed?.(event)
   } else if (event.type === 'error') {
-    events.onFailed(event.message)
+    events.onFailed({ code: 'browser_error', message: event.message })
   }
 }

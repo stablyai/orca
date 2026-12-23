@@ -8,13 +8,18 @@ import {
 } from '../bot-tools'
 
 /**
- * - `mcp-json`: the `mcpServers` family (Claude Code, Cursor, Copilot, Droid, Pi, Amp, pasted JSON).
+ * - `mcp-json`: the `mcpServers` family (Claude Code, Cursor, Copilot, Droid, Amp).
+ * - `pasted-json`: `mcp-json` as pasted from any client's docs, also in Cline's and Python clients'
+ *   spellings (`streamableHttp`, `streamable_http`, per-tool `autoApprove` / `alwaysAllow`).
+ * - `pi-json`: Pi's `mcpServers`, which also expands leading `!command` values.
  * - `gemini`: like `mcp-json`, but a bare `url` is SSE and `httpUrl` is streamable HTTP.
  * - `opencode-v1` / `opencode-v2`: `type: local|remote`, the command as one array, `environment`.
  * - `codex-toml` / `grok-toml`: `[mcp_servers.<name>]` tables.
  */
 export type AgentMcpConfigDialect =
   | 'mcp-json'
+  | 'pasted-json'
+  | 'pi-json'
   | 'gemini'
   | 'opencode-v1'
   | 'opencode-v2'
@@ -98,8 +103,30 @@ function commandFields(command: unknown, args: unknown, env: unknown): ServerFie
 // Keys each dialect may hold beside the ones read into Orca's shape. Anything else (tool filters,
 // OAuth clients, token files, working folders, exposure) changes what the server does, so the
 // entry stays in its agent rather than being moved without it.
+const MCP_JSON_HARMLESS_KEYS = new Set([
+  'type',
+  'transport',
+  'enabled',
+  'disabled',
+  'timeout',
+  'description'
+])
+const MCP_JSON_READ_KEYS = new Set([
+  'command',
+  'args',
+  'env',
+  'url',
+  'httpUrl',
+  'serverUrl',
+  'headers'
+])
+// Per-tool approvals only skip prompts, so dropping them only adds prompts.
+const PER_TOOL_APPROVAL_KEYS = ['autoApprove', 'alwaysAllow']
+
 const HARMLESS_KEYS: Record<AgentMcpConfigDialect, ReadonlySet<string>> = {
-  'mcp-json': new Set(['type', 'transport', 'enabled', 'disabled', 'timeout', 'description']),
+  'mcp-json': MCP_JSON_HARMLESS_KEYS,
+  'pasted-json': new Set([...MCP_JSON_HARMLESS_KEYS, ...PER_TOOL_APPROVAL_KEYS]),
+  'pi-json': MCP_JSON_HARMLESS_KEYS,
   gemini: new Set(['type', 'timeout', 'description', 'trust']),
   'opencode-v1': new Set(['type', 'enabled', 'timeout']),
   'opencode-v2': new Set(['type', 'disabled', 'timeout']),
@@ -119,7 +146,9 @@ const HARMLESS_KEYS: Record<AgentMcpConfigDialect, ReadonlySet<string>> = {
 }
 
 const READ_KEYS: Record<AgentMcpConfigDialect, ReadonlySet<string>> = {
-  'mcp-json': new Set(['command', 'args', 'env', 'url', 'httpUrl', 'serverUrl', 'headers']),
+  'mcp-json': MCP_JSON_READ_KEYS,
+  'pasted-json': MCP_JSON_READ_KEYS,
+  'pi-json': MCP_JSON_READ_KEYS,
   gemini: new Set(['command', 'args', 'env', 'url', 'httpUrl', 'headers']),
   'opencode-v1': new Set(['command', 'environment', 'url', 'headers']),
   'opencode-v2': new Set(['command', 'environment', 'url', 'headers']),
@@ -143,7 +172,7 @@ function substitutes(value: string, dialect: AgentMcpConfigDialect): boolean {
   return (
     /\$\{[^}]*\}|\{(env|file):[^}]*\}/.test(value) ||
     (dialect === 'gemini' && /\$[A-Za-z_]/.test(value)) ||
-    (dialect === 'mcp-json' && value.startsWith('!'))
+    (dialect === 'pi-json' && value.startsWith('!'))
   )
 }
 
@@ -155,8 +184,12 @@ function fieldsSubstitute(fields: ServerFields, dialect: AgentMcpConfigDialect):
   return values.some((value) => substitutes(value, dialect))
 }
 
-const isStreamableHttp = (type: unknown): boolean =>
-  type === undefined || type === 'http' || type === 'streamable-http'
+// Only pasted configs read other clients' spellings; agent files keep their agents' documented ones.
+const isStreamableHttp = (type: unknown, dialect: AgentMcpConfigDialect): boolean =>
+  type === undefined ||
+  type === 'http' ||
+  type === 'streamable-http' ||
+  (dialect === 'pasted-json' && (type === 'streamableHttp' || type === 'streamable_http'))
 
 function mcpJsonFields(entry: Record<string, unknown>, dialect: AgentMcpConfigDialect) {
   const type = entry.type ?? entry.transport
@@ -167,13 +200,29 @@ function mcpJsonFields(entry: Record<string, unknown>, dialect: AgentMcpConfigDi
       : null
   }
   if (entry.httpUrl !== undefined) {
-    return type === undefined ? remoteFields(entry.httpUrl, entry.headers) : null
+    // Untyped httpUrl keeps Gemini's precedence over url (pasted Gemini configs). Outside Gemini, a
+    // typed entry that also has url is left in its agent, which would connect to that url.
+    const readsHttpUrl =
+      type === undefined ||
+      (isStreamableHttp(type, dialect) &&
+        (dialect === 'gemini' || (entry.url ?? entry.serverUrl) === undefined))
+    return readsHttpUrl ? remoteFields(entry.httpUrl, entry.headers) : null
   }
   // Gemini reads a bare `url` as SSE; Orca's servers speak streamable HTTP only.
   if (dialect === 'gemini' && type !== 'http') {
     return null
   }
-  return isStreamableHttp(type) ? remoteFields(entry.url ?? entry.serverUrl, entry.headers) : null
+  // Cline and Roo/Kilo, whose configs carry per-tool approvals, also read a bare `url` as SSE.
+  if (
+    dialect === 'pasted-json' &&
+    type === undefined &&
+    PER_TOOL_APPROVAL_KEYS.some((key) => key in entry)
+  ) {
+    return null
+  }
+  return isStreamableHttp(type, dialect)
+    ? remoteFields(entry.url ?? entry.serverUrl, entry.headers)
+    : null
 }
 
 function openCodeFields(entry: Record<string, unknown>): ServerFields | null {
@@ -194,7 +243,7 @@ function tomlFields(entry: Record<string, unknown>, dialect: AgentMcpConfigDiale
       ? commandFields(entry.command, entry.args, entry.env)
       : null
   }
-  return isStreamableHttp(entry.type)
+  return isStreamableHttp(entry.type, dialect)
     ? remoteFields(entry.url, dialect === 'codex-toml' ? entry.http_headers : entry.headers)
     : null
 }
@@ -211,12 +260,18 @@ function entryFields(entry: Record<string, unknown>, dialect: AgentMcpConfigDial
     case 'grok-toml':
       return tomlFields(entry, dialect)
     case 'mcp-json':
+    case 'pasted-json':
+    case 'pi-json':
     case 'gemini':
       return mcpJsonFields(entry, dialect)
   }
 }
 
-function entryDisabled(entry: Record<string, unknown>, dialect: AgentMcpConfigDialect): boolean {
+/** Whether the agent keeps the entry but doesn't start it, whether or not Orca can carry it. */
+export function agentMcpConfigEntryDisabled(
+  entry: Record<string, unknown>,
+  dialect: AgentMcpConfigDialect
+): boolean {
   return dialect === 'opencode-v2'
     ? entry.disabled === true
     : entry.enabled === false || entry.disabled === true
@@ -242,7 +297,7 @@ export function agentMcpConfigEntry(
     ...fields
   })
   return parsed.success
-    ? { configName, server: parsed.data, disabled: entryDisabled(entry, dialect) }
+    ? { configName, server: parsed.data, disabled: agentMcpConfigEntryDisabled(entry, dialect) }
     : null
 }
 
@@ -264,6 +319,22 @@ export function agentMcpServerMergeKey(configName: string, server: BotToolServer
 
 const ORCA_LAUNCHER = /(^|[\\/])orca(-[a-z]+)?(\.(cmd|exe))?$/i
 
+export const hasOrcaBridgeWords = (words: readonly string[]): boolean =>
+  words.some(
+    (word, index) =>
+      ORCA_LAUNCHER.test(word) &&
+      words[index + 1] === 'mcp' &&
+      (words[index + 2] === 'connect' || words[index + 2] === 'exec')
+  )
+
+/** Whether the server runs Orca's own `orca mcp connect` / `orca mcp exec` bridge command. */
+export function hasOrcaBridgeCommand(server: BotToolServer): boolean {
+  if ('url' in server) {
+    return false
+  }
+  return hasOrcaBridgeWords([server.command, ...server.args])
+}
+
 /**
  * An entry Orca keeps in an agent's file itself: the `orca mcp connect` / `orca mcp exec` bridge,
  * possibly behind `cmd /c`, which pins Orca's data folder. Never listed as the agent's own.
@@ -272,14 +343,5 @@ export function isOrcaOwnedAgentMcpServer(server: BotToolServer): boolean {
   if ('url' in server) {
     return false
   }
-  if (server.env?.ORCA_USER_DATA_PATH !== undefined) {
-    return true
-  }
-  const words = [server.command, ...server.args]
-  return words.some(
-    (word, index) =>
-      ORCA_LAUNCHER.test(word) &&
-      words[index + 1] === 'mcp' &&
-      (words[index + 2] === 'connect' || words[index + 2] === 'exec')
-  )
+  return server.env?.ORCA_USER_DATA_PATH !== undefined || hasOrcaBridgeCommand(server)
 }

@@ -1,3 +1,4 @@
+import { isTerminalPreviewClient } from '../../../../shared/terminal/replay/terminal-preview'
 import { clampTerminalViewport } from '../../../../shared/terminal/viewport/terminal-viewport'
 
 type Viewport = { cols: number; rows: number }
@@ -8,10 +9,13 @@ type LayoutTarget =
 
 export type RemoteDesktopTerminalFloorDependencies = {
   isMobileDriven: (ptyId: string) => boolean
+  /** A phone-fit grid kept after the phone left; only a desktop claim or Restore gives it back. */
+  isPhoneFitHeld: (ptyId: string) => boolean
   getTerminalSize: (ptyId: string) => Viewport | null
   resolveHostTarget: (ptyId: string) => Viewport
-  /** False on a headless host (orca serve, orcad), which has no pane to give a PTY's grid back to. */
-  hostShowsTerminals: () => boolean
+  /** False on a headless host (orca serve, orcad), or for a PTY no host pane shows (a teammate's own
+   *  in a shared agent's Home), which has no pane to give its grid back to. */
+  hostShowsTerminal: (ptyId: string) => boolean
   applyLayout: (ptyId: string, target: LayoutTarget) => Promise<{ ok: boolean }>
 }
 
@@ -90,15 +94,10 @@ export class RemoteDesktopTerminalFloor {
     this.orphanedOwnerClientIds.delete(ptyId)
   }
 
-  async applyLayout(ptyId: string): Promise<boolean> {
-    if (this.dependencies.isMobileDriven(ptyId)) {
-      return true
-    }
+  getDesktopWidthTarget(ptyId: string): LayoutTarget {
     const owner = this.owners.get(ptyId)
     const target = owner ? (this.viewers.get(ptyId)?.get(owner) ?? null) : null
-    const reclaimingHost = !target
-    const viewerRevision = this.viewerRevisions.get(ptyId) ?? 0
-    const layoutTarget: LayoutTarget = target
+    return target
       ? {
           kind: 'remote-desktop',
           cols: target.cols,
@@ -106,6 +105,18 @@ export class RemoteDesktopTerminalFloor {
           ownerSubscriptionKey: owner!
         }
       : { kind: 'desktop', ...this.resolveHostReclaimTarget(ptyId) }
+  }
+
+  async applyLayout(ptyId: string, takeBack = false): Promise<boolean> {
+    if (
+      this.dependencies.isMobileDriven(ptyId) ||
+      (!takeBack && this.dependencies.isPhoneFitHeld(ptyId))
+    ) {
+      return true
+    }
+    const layoutTarget = this.getDesktopWidthTarget(ptyId)
+    const reclaimingHost = layoutTarget.kind === 'desktop'
+    const viewerRevision = this.viewerRevisions.get(ptyId) ?? 0
     const result = await this.dependencies.applyLayout(ptyId, layoutTarget)
     // Retain true host geometry after failed or superseded reclaim.
     if (
@@ -128,6 +139,8 @@ export class RemoteDesktopTerminalFloor {
     claim = true
   ): Promise<boolean> {
     const viewport = clampTerminalViewport(cols, rows)
+    // Register the preview as the next desktop owner without releasing a held phone grid.
+    const takeBack = claim && !isTerminalPreviewClient(clientId)
     const claims =
       claim || (!this.owners.has(ptyId) && this.orphanedOwnerClientIds.get(ptyId) === clientId)
     if (claims) {
@@ -147,7 +160,7 @@ export class RemoteDesktopTerminalFloor {
       if (claims && this.owners.get(ptyId) === subscriptionKey) {
         const size = this.dependencies.getTerminalSize(ptyId)
         if (size?.cols !== viewport.cols || size.rows !== viewport.rows) {
-          return this.applyLayout(ptyId)
+          return this.applyLayout(ptyId, takeBack)
         }
       }
       return true
@@ -157,7 +170,7 @@ export class RemoteDesktopTerminalFloor {
     this.bumpRevision(ptyId)
     if (claims) {
       this.setOwner(ptyId, subscriptionKey)
-      return this.applyLayout(ptyId)
+      return this.applyLayout(ptyId, takeBack)
     }
     return true
   }
@@ -171,25 +184,27 @@ export class RemoteDesktopTerminalFloor {
       const size = this.dependencies.getTerminalSize(ptyId)
       return size?.cols === viewer.cols && size.rows === viewer.rows
         ? Promise.resolve(true)
-        : this.applyLayout(ptyId)
+        : this.applyLayout(ptyId, true)
     }
     this.ensureHostReclaimTarget(ptyId)
     viewer.activity = ++this.activity
     this.setOwner(ptyId, subscriptionKey)
     this.bumpRevision(ptyId)
-    return this.applyLayout(ptyId)
+    return this.applyLayout(ptyId, true)
   }
 
   claimHost(ptyId: string, cols: number, rows: number): Promise<boolean> {
     this.orphanedOwnerClientIds.delete(ptyId)
     if (!this.owners.has(ptyId)) {
       // Host input must join an in-flight reclaim rather than overtake it.
-      return this.hostReclaimTargets.has(ptyId) ? this.applyLayout(ptyId) : Promise.resolve(true)
+      return this.hostReclaimTargets.has(ptyId)
+        ? this.applyLayout(ptyId, true)
+        : Promise.resolve(true)
     }
     this.hostReclaimTargets.set(ptyId, clampTerminalViewport(cols, rows))
     this.owners.delete(ptyId)
     this.bumpRevision(ptyId)
-    return this.applyLayout(ptyId)
+    return this.applyLayout(ptyId, true)
   }
 
   // Host typing cancels a reaped viewer's resume even without a visible fit override.
@@ -244,7 +259,7 @@ export class RemoteDesktopTerminalFloor {
     if (removedOwnerClientId === null) {
       return Promise.resolve(true)
     }
-    if (!this.owners.has(ptyId) && !this.dependencies.hostShowsTerminals()) {
+    if (!this.owners.has(ptyId) && !this.dependencies.hostShowsTerminal(ptyId)) {
       // Headless hosts have no host pane to reclaim; restoring spawn size would cause duplicate TUI redraws (#15997).
       if (removedOwnerViewport) {
         // Remember the departing viewer grid, not a temporary phone-fit grid, for the later restore.
@@ -286,7 +301,7 @@ export class RemoteDesktopTerminalFloor {
       return Promise.resolve(false)
     }
     this.bumpRevision(ptyId)
-    return this.owners.has(ptyId) ? this.applyLayout(ptyId) : Promise.resolve(true)
+    return this.owners.has(ptyId) ? this.applyLayout(ptyId, claim) : Promise.resolve(true)
   }
 
   private resolveHostReclaimTarget(ptyId: string): Viewport {

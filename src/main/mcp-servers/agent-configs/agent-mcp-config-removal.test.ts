@@ -1,9 +1,13 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { agentMcpServerMergeKey } from '../../../shared/mcp/agent-mcp-config-entry'
-import { agentMcpConfigServersIn, discoverAgentMcpServers } from './agent-mcp-config-read'
+import {
+  agentMcpConfigServersIn,
+  discoverAgentMcpServers,
+  readAgentMcpServers
+} from './agent-mcp-config-read'
 import { AgentMcpConfigEditError, removeAgentMcpServerEntries } from './agent-mcp-config-removal'
 import {
   listAgentMcpServers,
@@ -89,6 +93,42 @@ afterEach(() => {
 })
 
 describe('agent MCP config discovery and move', () => {
+  it('never exposes a project OpenCode file as a movable user source via a relative Windows override', async () => {
+    write('project/opencode.json', '{"mcp":{"local":{"type":"local","command":["echo"]}}}')
+    const servers = await readAgentMcpServers(
+      'opencode',
+      { homeDir: home, platform: 'win32', env: { OpenCode_Config: './opencode.json' } },
+      { projectPath: join(home, 'project') }
+    )
+    expect(
+      servers.filter((row) => row.configName === 'local').map((row) => row.source.scope)
+    ).toEqual(['project'])
+  })
+
+  it('keeps an aliased OpenCode project config read-only at its last position', async () => {
+    const projectPath = join(home, 'project')
+    const config = (enabled: boolean) =>
+      JSON.stringify({ mcp: { local: { type: 'local', command: ['echo'], enabled } } })
+    write('project/cfg/opencode.json', config(true))
+    write('project/cfg/opencode.jsonc', config(false))
+    symlinkSync(join(projectPath, 'cfg'), join(home, 'alias'), 'junction')
+    const servers = await readAgentMcpServers(
+      'opencode',
+      {
+        ...context(),
+        env: {
+          OPENCODE_CONFIG_DIR: './cfg',
+          OPENCODE_CONFIG: join(home, 'alias', 'opencode.json')
+        }
+      },
+      { projectPath }
+    )
+    expect(servers.map(({ source }) => [source.scope, source.disabled])).toEqual([
+      ['project', true],
+      ['project', false]
+    ])
+  })
+
   it('lists every agent’s own servers, merged by name and URL, without Orca’s own entries', async () => {
     const found = await discoverAgentMcpServers(context(), (path) => path.startsWith('/orca-data/'))
     expect(
@@ -129,22 +169,27 @@ describe('agent MCP config discovery and move', () => {
       )
     profile('same', '')
     profile('edited', ', "headers": { "Authorization": "Bearer mine" }')
+    // Orca never launches Gemini CLI with its list, so Gemini keeps its copy.
+    const gemini = `{ "mcpServers": { "github": { "httpUrl": "${GITHUB}" } } }`
+    write('.gemini/settings.json', gemini)
     const host: AgentMcpImportHost = {
       context: context(),
       userDataPath: join(home, 'orca-data'),
-      workspaceFor: (path) =>
+      workspaceFor: async () => (path) =>
         ({
           '/work/orca': { key: 'repo-1', name: 'orca' },
           '/work/docs': { key: 'repo-2', name: 'docs' }
         })[path] ?? null,
-      isOrcaProject: (path) => path.startsWith('/orca-data/')
+      isOrcaProject: (path) => path.startsWith('/orca-data/'),
+      listReaches: async () => (agent) => agent !== 'gemini'
     }
     const rows = await listAgentMcpServers(host)
     const row = (name: string) => rows.find((found) => found.name === name)!
     expect([row('db').projectNames, row('db').movable]).toEqual([['docs'], true])
     expect([row('lost').projectNames, row('lost').movable]).toEqual([['elsewhere'], false])
     expect(row('github')).toMatchObject({
-      agents: ['claude', 'codex'],
+      agents: ['claude', 'codex', 'gemini'],
+      removesFrom: ['claude', 'codex'],
       projectNames: [],
       movable: true
     })
@@ -155,18 +200,17 @@ describe('agent MCP config discovery and move', () => {
     await moveAgentMcpServer(host, row('db').key, add)
     await moveAgentMcpServer(host, row('grk').key, add)
     expect(added).toEqual([
-      [
-        { name: 'github', url: GITHUB },
-        { workspaces: null, agentsOff: [] }
-      ],
+      [{ name: 'github', url: GITHUB }, { workspaces: null, agentsOff: [] }, false],
       [
         { name: 'db', command: 'pg-mcp', args: [] },
         // Off in orca and in Droid, on in docs: only docs gets it, and Droid stays off.
-        { workspaces: { later: false, on: ['repo-2'], off: [] }, agentsOff: ['droid'] }
+        { workspaces: { later: false, on: ['repo-2'], off: [] }, agentsOff: ['droid'] },
+        false
       ],
       [
         { name: 'grk', command: 'grk', args: ['a'] },
-        { workspaces: null, agentsOff: ['grok'] }
+        { workspaces: null, agentsOff: ['grok'] },
+        false
       ]
     ])
     // The last server out of a TOML file takes its emptied table with it.
@@ -186,8 +230,46 @@ describe('agent MCP config discovery and move', () => {
       `# keep me\nmodel = "o3"\n\n# about linear\n[mcp_servers.linear]\nurl = "https://mcp.linear.app/mcp"\n`
     )
     expect(read('.codex/config.toml.bak')).toBe(CODEX_TOML)
+    expect(read('.gemini/settings.json')).toBe(gemini)
     expect(read('orca-data/claude-profiles/same/home/.claude.json')).not.toContain('github')
     expect(read('orca-data/claude-profiles/edited/home/.claude.json')).toContain('github')
+  })
+
+  it('keeps an agent’s copy when Orca stops reaching that agent while Move adds the server', async () => {
+    const reached = new Set(['cursor'])
+    const host: AgentMcpImportHost = {
+      context: context(),
+      userDataPath: join(home, 'orca-data'),
+      workspaceFor: async () => () => null,
+      isOrcaProject: () => false,
+      listReaches: async () => (agent) => reached.has(agent)
+    }
+    const cursor = read('.cursor/mcp.json')
+    const row = (await listAgentMcpServers(host)).find((found) => found.name === 'cur')!
+    expect(row.removesFrom).toEqual(['cursor'])
+
+    // The user withdraws Orca from Cursor's file while the add is saving.
+    await moveAgentMcpServer(host, row.key, async () => reached.delete('cursor'))
+
+    expect(read('.cursor/mcp.json')).toBe(cursor)
+  })
+
+  it('takes a server out of only the agents its confirm named', async () => {
+    const host: AgentMcpImportHost = {
+      context: context(),
+      userDataPath: join(home, 'orca-data'),
+      workspaceFor: async () => () => null,
+      isOrcaProject: () => false,
+      // Claude's delivery problem cleared after the confirm named Codex alone.
+      listReaches: async () => () => true
+    }
+    const row = (await listAgentMcpServers(host)).find((found) => found.name === 'github')!
+    expect(row.removesFrom).toEqual(['claude', 'codex'])
+
+    await moveAgentMcpServer(host, row.key, async () => null, ['codex'])
+
+    expect(read('.claude.json')).toBe(CLAUDE_JSON)
+    expect(read('.codex/config.toml')).not.toContain('[mcp_servers.github]')
   })
 
   it('reads Grok’s file-wide disable list and leaves servers with tool limits in Grok', () => {

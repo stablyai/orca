@@ -51,6 +51,10 @@ export function TerminalQuickCommandScopeField({
   setDraft
 }: TerminalQuickCommandScopeFieldProps): React.JSX.Element {
   const t = useTranslate()
+  const chooseProjectLabel = t(
+    'auto.components.terminal.quick.commands.TerminalQuickCommandScopeField.2496523a6f',
+    'Choose project'
+  )
   return (
     <div className="space-y-2">
       <Label>
@@ -63,6 +67,10 @@ export function TerminalQuickCommandScopeField({
         <ToggleGroup
           disabled={disabled}
           type="single"
+          aria-label={t(
+            'auto.components.terminal.quick.commands.TerminalQuickCommandScopeField.c25cf350ef',
+            'Scope'
+          )}
           value={selectedScope.type}
           onValueChange={(value) => {
             if (value === 'global') {
@@ -111,7 +119,7 @@ export function TerminalQuickCommandScopeField({
                 setDraft((current) => ({ ...current, scope: { type: 'repo', repoId } }))
               }}
             >
-              <SelectTrigger size="sm" className="min-w-48">
+              <SelectTrigger size="sm" className="min-w-48" aria-label={chooseProjectLabel}>
                 <SelectValue
                   placeholder={
                     selectedRepoMissing
@@ -119,10 +127,7 @@ export function TerminalQuickCommandScopeField({
                           'auto.components.terminal.quick.commands.TerminalQuickCommandScopeField.2264edd5d3',
                           'Project not in list'
                         )
-                      : t(
-                          'auto.components.terminal.quick.commands.TerminalQuickCommandScopeField.2496523a6f',
-                          'Choose project'
-                        )
+                      : chooseProjectLabel
                   }
                 />
               </SelectTrigger>

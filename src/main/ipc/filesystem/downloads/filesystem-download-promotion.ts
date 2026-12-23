@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
-import type { Stats } from 'node:fs'
-import { link, lstat, open, rename, rm, stat, type FileHandle } from 'node:fs/promises'
+import { link, open, rename, rm, stat, type FileHandle } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
+import { changeMacosFileFlags } from '../../../filesystem/macos-file-flags'
 import { isENOENT } from '../../../filesystem/local-file-io/filesystem-path-containment'
 
 export function decodeDownloadedFileContent(content: string, encoding: 'utf8' | 'base64'): Buffer {
@@ -12,6 +12,13 @@ export function decodeDownloadedFileContent(content: string, encoding: 'utf8' | 
 export function createSiblingTransferPath(destinationPath: string, suffix: string): string {
   // Keep staging beside destination so promotion rename stays on one volume.
   return join(dirname(destinationPath), `.${randomUUID()}.${suffix}`)
+}
+
+/** iCloud Drive marks the staged dot-file hidden, and the file keeps that flag under its saved name. */
+async function showSavedFileInFinder(filePath: string): Promise<void> {
+  if (process.platform === 'darwin') {
+    await changeMacosFileFlags(filePath, 'nohidden')
+  }
 }
 
 export async function cleanupLocalTransferPath(filePath: string | null): Promise<void> {
@@ -58,6 +65,7 @@ export async function promoteDownloadedFile(
   if (!destinationExisted) {
     await assertDestinationStillUnclaimed(destinationPath)
     await rename(tempPath, destinationPath)
+    await showSavedFileInFinder(destinationPath)
     return
   }
 
@@ -68,6 +76,7 @@ export async function promoteDownloadedFile(
     backupCreated = true
     await rename(tempPath, destinationPath)
     await cleanupLocalTransferPath(backupPath)
+    await showSavedFileInFinder(destinationPath)
   } catch (error) {
     if (backupCreated) {
       await rename(backupPath, destinationPath).catch(() => {})
@@ -83,7 +92,8 @@ const NO_HARD_LINK_CODES = new Set(['EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS', 
 /**
  * Moves the finished file to the first name nothing holds, never replacing a file: a link (or, on
  * a volume without links, an exclusive create that the file is then copied into) fails when the
- * name was taken while it downloaded, and the next free name is tried.
+ * name was taken while it downloaded, and the next free name is tried. `signal` is checked only
+ * before a name is claimed; once a copy into a new file starts, it runs to the end.
  */
 export async function promoteDownloadedFileWithoutOverwrite(
   tempPath: string,
@@ -96,8 +106,9 @@ export async function promoteDownloadedFileWithoutOverwrite(
   for (let attempt = 0; attempt < 8; attempt += 1) {
     signal?.throwIfAborted()
     try {
-      await (hardLinks ? link(tempPath, target) : copyIntoNewFile(tempPath, target, signal))
+      await (hardLinks ? link(tempPath, target) : copyIntoNewFile(tempPath, target))
       await cleanupLocalTransferPath(tempPath)
+      await showSavedFileInFinder(target)
       return target
     } catch (error) {
       const code = errnoCodeOrUnknown(error)
@@ -113,23 +124,26 @@ export async function promoteDownloadedFileWithoutOverwrite(
   throw new Error('Could not choose a unique file name in Downloads.')
 }
 
-/** Writes through the handle that created the file, so nothing another app saves there is touched. */
-async function copyIntoNewFile(
-  sourcePath: string,
-  targetPath: string,
-  signal: AbortSignal | undefined
-): Promise<void> {
+/**
+ * Writes through the handle that created the file, so nothing another app saves there is touched.
+ * Once created, the file is never removed or renamed here, even when the copy fails: Node can't
+ * remove a file by its handle, and removing it by name could take a file another app saved under
+ * that name in between. A failed copy says where it stopped and that an incomplete file may be
+ * left there; it can't say more, since another app may have replaced or removed that name since.
+ *
+ * Errors: the first failure reading the staged copy or writing the new file is the one reported;
+ * the new file is always closed, and its close failing (a lost write) is reported when nothing
+ * failed before. Closing the read-only staged copy is best effort: nothing it wrote can be lost.
+ */
+async function copyIntoNewFile(sourcePath: string, targetPath: string): Promise<void> {
   const target = await open(targetPath, 'wx')
-  let copied = false
-  let closeError: unknown = null
-  let ours: Stats | null = null
+  let failed = false
+  let failure: unknown = null
   let source: FileHandle | null = null
   try {
-    ours = await target.stat()
     source = await open(sourcePath, 'r')
     const buffer = Buffer.alloc(COPY_FALLBACK_CHUNK_BYTES)
     for (;;) {
-      signal?.throwIfAborted()
       const { bytesRead } = await source.read(buffer, 0, buffer.length, null)
       if (bytesRead === 0) {
         break
@@ -138,27 +152,24 @@ async function copyIntoNewFile(
         written += (await target.write(buffer, written, bytesRead - written)).bytesWritten
       }
     }
-    copied = true
-  } finally {
-    await source?.close().catch(() => {})
-    // Network shares and full disks can report a lost write only when the file closes.
-    await target.close().catch((error: unknown) => {
-      closeError = error
-      copied = false
-    })
-    if (!copied && ours) {
-      await removeIfStillOurs(targetPath, ours)
+  } catch (error) {
+    failed = true
+    failure = error
+  }
+  await source?.close().catch(() => {})
+  // Network shares and full disks can report a lost write only when the file closes.
+  await target.close().catch((error: unknown) => {
+    if (!failed) {
+      failed = true
+      failure = error
     }
-  }
-  if (closeError) {
-    throw closeError
-  }
-}
-
-async function removeIfStillOurs(filePath: string, ours: Stats): Promise<void> {
-  const current = await lstat(filePath).catch(() => null)
-  if (current && current.dev === ours.dev && current.ino === ours.ino) {
-    await cleanupLocalTransferPath(filePath)
+  })
+  if (failed) {
+    const reason = failure instanceof Error ? failure.message : String(failure)
+    throw new Error(
+      `Saving to ${targetPath} stopped partway (${reason}). An incomplete file may be left there.`,
+      { cause: failure }
+    )
   }
 }
 

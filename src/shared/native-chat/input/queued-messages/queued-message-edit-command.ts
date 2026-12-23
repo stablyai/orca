@@ -1,4 +1,4 @@
-import { agentSessionInteractionCommand } from '../../../agent-session/options/permissions/agent-session-interaction-mode'
+import { parseAgentSessionInteractionCommand } from '../../../agent-session/options/permissions/agent-session-interaction-mode'
 import type { AgentType } from '../../../agent-status/contracts/agent-status-types'
 import type { AgentSessionSlashCommand } from '../../../agent-session/agent-session-wire'
 import {
@@ -35,7 +35,7 @@ export function prepareQueuedMessageEditText(
   return (text) =>
     !(
       hostCommand(text) ||
-      (hostSetsInteractionMode && agentSessionInteractionCommand(agent, text) !== null) ||
+      (hostSetsInteractionMode && parseAgentSessionInteractionCommand(agent, text) !== null) ||
       (hostSetsGoals && isStructuredAgentSessionGoalCommand(text)) ||
       /^\/resume(?:\s|$)/i.test(text) ||
       (opensMcpPanel && /^\/mcp(?:\s|$)/i.test(text))

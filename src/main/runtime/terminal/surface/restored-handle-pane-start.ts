@@ -1,16 +1,26 @@
-// Send/wait/read on an unstarted restored pane shares main's starter, then acts on its terminal.
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+// Send/wait/read on an unstarted restored pane shares main's starter, then acts on its terminal; a send wakes a slept agent first.
 import { OrcaRuntimeWithGetTerminalInteractiveWait } from '../wait/terminal-interactive-wait'
 import { startedMainTerminalSurfaces } from './main-terminal-surfaces'
 import { MOBILE_TERMINAL_SURFACE_TIMEOUT_MS } from '../view/terminal-surface-deadlines'
 import type { RestoredPane } from '../recovery/restored-pane-start'
+import { AGENT_LAUNCH_PANE_REFUSED_CODE } from '../../../../shared/agent-launch/contracts/agent-launch-pane-verdict'
 
 export abstract class OrcaRuntimeWithRestoredHandlePaneStart extends OrcaRuntimeWithGetTerminalInteractiveWait {
-  /** Return null synchronously unless main must start this saved pane; use the started terminal's handle until binding/adoption catches up. */
+  /** Resume an Agent-slept pane in place; null when the handle names no slept agent. */
+  abstract wakeSleptAgentHandle(
+    handle: string,
+    bounds: { signal?: AbortSignal; timeoutMs?: number }
+  ): Promise<string> | null
+
+  /** Return null synchronously unless main must start this saved pane or wake its slept agent; use the started terminal's handle until binding/adoption catches up. */
   startRestoredHandlePane(
     handle: string,
     bounds: { signal?: AbortSignal; timeoutMs?: number } = {}
   ): Promise<string> | null {
+    const slept = this.wakeSleptAgentHandle(handle, bounds)
+    if (slept) {
+      return slept
+    }
     const pane = this.restoredPaneToStart(handle)
     if (!pane) {
       return null
@@ -18,17 +28,22 @@ export abstract class OrcaRuntimeWithRestoredHandlePaneStart extends OrcaRuntime
     return withinCallerBounds(this.ensureRestoredPaneStarted(pane), {
       ...bounds,
       startTimeoutMs: MOBILE_TERMINAL_SURFACE_TIMEOUT_MS
-    }).then((started) => {
-      const pty = started === null ? undefined : this.ptysById.get(started.id)
-      if (!pty) {
-        throw new Error('terminal_not_found')
+    }).then(
+      (started) => {
+        const pty = started === null ? undefined : this.ptysById.get(started.id)
+        if (!pty) {
+          throw new Error('terminal_not_found')
+        }
+        return this.issuePtyHandle(pty)
+      },
+      (error: unknown) => {
+        throw describeLaunchPaneRefusal(error)
       }
-      return this.issuePtyHandle(pty)
-    })
+    )
   }
 
   private restoredPaneToStart(handle: string): RestoredPane | null {
-    if (!ORCA_LAYOUT_OWNER_IS_MAIN || this.getLivePtyForHandle(handle)) {
+    if (this.getLivePtyForHandle(handle)) {
       return null
     }
     let leaf
@@ -42,6 +57,15 @@ export abstract class OrcaRuntimeWithRestoredHandlePaneStart extends OrcaRuntime
       ? { worktreeId: leaf.worktreeId, tabId: leaf.tabId, leafId: leaf.leafId }
       : null
   }
+}
+
+/** A handle caller sees no launch notice, so it reads the reason instead of the window's refusal code. */
+function describeLaunchPaneRefusal(error: unknown): unknown {
+  return error instanceof Error && error.message === AGENT_LAUNCH_PANE_REFUSED_CODE
+    ? new Error(
+        "This pane's agent launch failed, so it has no terminal. Restart the pane in Orca to start it."
+      )
+    : error
 }
 
 /** Bound this caller by abort/deadline/start cap; the shared start continues for other callers. */

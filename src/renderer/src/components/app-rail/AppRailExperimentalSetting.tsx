@@ -3,14 +3,16 @@ import { useTranslate } from '@/i18n/use-translate'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { SearchableSetting } from '../settings/section-layout/SearchableSetting'
-import { getExperimentalSearchEntry } from '../settings/advanced/experimental-search'
+import { getAppRailSearchEntry } from './app-rail-search-entry'
 
 export function AppRailExperimentalSetting({
   settings,
-  updateSettings
+  updateSettings,
+  forceVisible
 }: {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
+  forceVisible: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const enabled = settings.experimentalAppRail === true
@@ -22,9 +24,10 @@ export function AppRailExperimentalSetting({
         'auto.components.settings.ExperimentalPane.appRail.description',
         'Icon bar on the left edge for switching between workspaces and other pages.'
       )}
-      keywords={getExperimentalSearchEntry().appRail.keywords}
+      keywords={getAppRailSearchEntry().keywords}
       className="space-y-3 py-3"
       id="experimental-app-rail"
+      forceVisible={forceVisible}
     >
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0 shrink space-y-0.5">
@@ -42,7 +45,13 @@ export function AppRailExperimentalSetting({
             'auto.components.settings.ExperimentalPane.appRail.toggleLabel',
             'Toggle app rail'
           )}
-          onCheckedChange={() => void updateSettings({ experimentalAppRail: !enabled })}
+          onCheckedChange={() =>
+            void updateSettings(
+              enabled
+                ? { experimentalAppRail: false, experimentalActivityCenter: false }
+                : { experimentalAppRail: true }
+            )
+          }
         />
       </div>
     </SearchableSetting>

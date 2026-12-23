@@ -16,13 +16,17 @@ import {
   resolveMobileTabWideAgentHintLeafId,
   isUnifiedTabActiveInActiveGroup
 } from './mobile-session-surfaces'
-import { resolveRuntimeTerminalTitle } from './sync-projections'
+import {
+  applyPlainShellDisambiguation,
+  type PlainShellDisambiguatedLabel
+} from '../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
 import { resolveTerminalLayoutRoot } from '../hosted-terminals/actions/remote-terminal-layout-resolution'
 
 export function buildMobileTerminalSurfaceTabs(
   inputs: MobileSessionWorktreeInputs,
   terminal: NonNullable<AppState['tabsByWorktree'][string]>[number],
-  unifiedTabId?: string
+  unifiedTabId?: string,
+  disambiguatedTitle?: PlainShellDisambiguatedLabel
 ): RuntimeMobileSessionSnapshotTab[] {
   const capture = inputs.mountedSurfaceCaptureByTabId.get(terminal.id)
   const isDesktopTabActive = unifiedTabId
@@ -81,9 +85,10 @@ export function buildMobileTerminalSurfaceTabs(
     const tabWideFallbackSafe =
       isNativeChatTabWideFallbackSafe(parentLayout) && launchAgentLeafId === leafId
     const title = tabWideFallbackSafe
-      ? resolveRuntimeTerminalTitle(
-          terminal,
+      ? applyPlainShellDisambiguation(
+          { ...terminal, title: leafTitle ?? terminal.title ?? 'Terminal' },
           inputs.generatedTitlesEnabled,
+          disambiguatedTitle,
           leafTitle ?? terminal.title ?? 'Terminal'
         )
       : (leafTitle ?? 'Terminal')
@@ -121,6 +126,7 @@ export function buildMobileTerminalSurfaceTabs(
       parentTabId: terminal.id,
       leafId,
       ptyId,
+      ...(terminal.startupCwd ? { startupCwd: terminal.startupCwd } : {}),
       ...(inputs.terminalTheme ? { terminalTheme: inputs.terminalTheme } : {}),
       statusSuppressionTitle: agentStatusTitle,
       ...(launchAgent ? { launchAgent } : {}),

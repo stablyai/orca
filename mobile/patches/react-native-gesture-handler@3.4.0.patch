@@ -1,0 +1,288 @@
+diff --git a/lib/module/web/tools/GestureHandlerWebDelegate.js b/lib/module/web/tools/GestureHandlerWebDelegate.js
+index 9614c970a6b51e050e645b03096eacf493250940..0798992673d23f759dbd8f515eae5192e7916f5d 100644
+--- a/lib/module/web/tools/GestureHandlerWebDelegate.js
++++ b/lib/module/web/tools/GestureHandlerWebDelegate.js
+@@ -21,12 +21,14 @@ export class GestureHandlerWebDelegate {
+   };
+   areContextMenuListenersAdded = false;
+   wasContextMenuEnabled = false;
++  isViewDisplayContents = false;
+   init(viewRef, handler) {
+     if (!viewRef) {
+       throw new Error(`Cannot find HTML Element for handler ${handler.handlerTag}`);
+     }
+     this.gestureHandler = handler;
+     this.view = handler.usesNativeOrVirtualDetector() && !isRNSVGElement(viewRef) ? viewRef : findNodeHandle(viewRef);
++    this.isViewDisplayContents = hasDisplayContents(this.view);
+     this.defaultViewStyles = {
+       userSelect: this.view.style.userSelect,
+       touchAction: this.view.style.touchAction
+@@ -54,6 +56,7 @@ export class GestureHandlerWebDelegate {
+     });
+     this.removeContextMenuListeners();
+     this._view = null;
++    this.isViewDisplayContents = false;
+     this.eventManagers = [];
+     this.isInitialized = false;
+   }
+@@ -148,12 +151,12 @@ export class GestureHandlerWebDelegate {
+       this.areContextMenuListenersAdded = false;
+     }
+   }
+-  disableContextMenu(e) {
++  disableContextMenu = e => {
+     e.preventDefault();
+-  }
+-  enableContextMenu(e) {
++  };
++  enableContextMenu = e => {
+     e.stopPropagation();
+-  }
++  };
+   setUserSelect() {
+     const userSelect = this.gestureHandler.userSelect;
+     this.ensureView(this.view);
+@@ -169,6 +172,11 @@ export class GestureHandlerWebDelegate {
+     this.setViewStyle('WebkitTouchCallout', value);
+   }
+   setContextMenu() {
++    const desired = !this.gestureHandler.enabled ? 'none' : this.shouldDisableContextMenu() ? 'disable' : this.gestureHandler.enableContextMenu ? 'enable' : 'none';
++    const current = !this.areContextMenuListenersAdded ? 'none' : this.wasContextMenuEnabled ? 'enable' : 'disable';
++    if (desired === current) {
++      return;
++    }
+     // Enabling and disabling the context menu use different listeners, so
+     // drop the current one before attaching the right one.
+     this.removeContextMenuListeners();
+@@ -212,14 +220,14 @@ export class GestureHandlerWebDelegate {
+   }
+   setViewStyle(property, value) {
+     this.ensureView(this.view);
+-    if (hasDisplayContents(this.view)) {
++    if (this.view.style.display === 'contents' || this.isViewDisplayContents) {
+       for (const child of Array.from(this.view.children)) {
+-        if (child instanceof HTMLElement) {
++        if (child instanceof HTMLElement && child.style[property] !== value) {
+           // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-member-access
+           child.style[property] = value;
+         }
+       }
+-    } else {
++    } else if (this.view.style[property] !== value) {
+       // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-member-access
+       this.view.style[property] = value;
+     }
+diff --git a/lib/module/web/tools/PointerEventManager.js b/lib/module/web/tools/PointerEventManager.js
+index 7879b636fba999d9da79c6eb4c028e6898c2d442..71f9f613ab474ad4a91cfa55fdde0dbdd6cb36b2 100644
+--- a/lib/module/web/tools/PointerEventManager.js
++++ b/lib/module/web/tools/PointerEventManager.js
+@@ -29,6 +29,7 @@ export default class PointerEventManager extends EventManager {
+     }
+     this.markAsInBounds(adaptedEvent.pointerId);
+     this.trackedPointers.add(adaptedEvent.pointerId);
++    this.watchReleasesOutsideView();
+     if (++this.activePointersCounter > 1) {
+       adaptedEvent.eventType = EventTypes.ADDITIONAL_POINTER_DOWN;
+       this.onPointerAdd(adaptedEvent);
+@@ -139,6 +140,33 @@ export default class PointerEventManager extends EventManager {
+       this.trackedPointers.clear();
+     }
+   };
++  // Pointer capture routes a release to the view, but capture ends when the captured node leaves the
++  // DOM; the release then lands on whatever is under the pointer. Unseen, it leaves the pointer
++  // counted as down and every later touch is handled as an extra pointer.
++  releaseOutsideViewCallback = event => {
++    if (this.trackedPointers.size === 0) {
++      this.stopWatchingReleasesOutsideView();
++      return;
++    }
++    if (!this.trackedPointers.has(event.pointerId) || this.view.contains(event.target)) {
++      return;
++    }
++    if (event.type === 'pointercancel') {
++      this.pointerCancelCallback(event);
++    } else {
++      this.pointerUpCallback(event);
++    }
++  };
++  watchReleasesOutsideView() {
++    const document = this.view.ownerDocument;
++    document.addEventListener('pointerup', this.releaseOutsideViewCallback, true);
++    document.addEventListener('pointercancel', this.releaseOutsideViewCallback, true);
++  }
++  stopWatchingReleasesOutsideView() {
++    const document = this.view.ownerDocument;
++    document.removeEventListener('pointerup', this.releaseOutsideViewCallback, true);
++    document.removeEventListener('pointercancel', this.releaseOutsideViewCallback, true);
++  }
+   registerListeners() {
+     this.view.addEventListener('pointerdown', this.pointerDownCallback);
+     this.view.addEventListener('pointerup', this.pointerUpCallback);
+@@ -161,6 +189,7 @@ export default class PointerEventManager extends EventManager {
+     this.view.removeEventListener('pointerenter', this.pointerEnterCallback);
+     this.view.removeEventListener('pointerleave', this.pointerLeaveCallback);
+     this.view.removeEventListener('lostpointercapture', this.lostPointerCaptureCallback);
++    this.stopWatchingReleasesOutsideView();
+   }
+   mapEvent(event, eventType) {
+     const local = viewportToLocal(this.view, {
+diff --git a/src/web/tools/GestureHandlerWebDelegate.ts b/src/web/tools/GestureHandlerWebDelegate.ts
+index cc58f8b402031fc0abc69b68eec2615003de9797..1899d9b45809778c4623cd6fa849fadfa09f3a2c 100644
+--- a/src/web/tools/GestureHandlerWebDelegate.ts
++++ b/src/web/tools/GestureHandlerWebDelegate.ts
+@@ -43,6 +43,7 @@ export class GestureHandlerWebDelegate
+ 
+   private areContextMenuListenersAdded = false;
+   private wasContextMenuEnabled = false;
++  private isViewDisplayContents = false;
+ 
+   init(viewRef: number, handler: IGestureHandler): void {
+     if (!viewRef) {
+@@ -58,6 +59,7 @@ export class GestureHandlerWebDelegate
+       !isRNSVGElement(viewRef as unknown as SVGRef)
+         ? (viewRef as unknown as HTMLElement)
+         : (findNodeHandle(viewRef) as unknown as HTMLElement);
++    this.isViewDisplayContents = hasDisplayContents(this.view);
+ 
+     this.defaultViewStyles = {
+       userSelect: this.view.style.userSelect,
+@@ -100,6 +102,7 @@ export class GestureHandlerWebDelegate
+ 
+     this.removeContextMenuListeners();
+     this._view = null;
++    this.isViewDisplayContents = false;
+     this.eventManagers = [];
+ 
+     this.isInitialized = false;
+@@ -222,13 +225,13 @@ export class GestureHandlerWebDelegate
+     }
+   }
+ 
+-  private disableContextMenu(this: void, e: MouseEvent): void {
++  private disableContextMenu = (e: MouseEvent): void => {
+     e.preventDefault();
+-  }
++  };
+ 
+-  private enableContextMenu(this: void, e: MouseEvent): void {
++  private enableContextMenu = (e: MouseEvent): void => {
+     e.stopPropagation();
+-  }
++  };
+ 
+   private setUserSelect() {
+     const userSelect = this.gestureHandler.userSelect;
+@@ -257,6 +260,21 @@ export class GestureHandlerWebDelegate
+   }
+ 
+   private setContextMenu() {
++    const desired = !this.gestureHandler.enabled
++      ? 'none'
++      : this.shouldDisableContextMenu()
++        ? 'disable'
++        : this.gestureHandler.enableContextMenu
++          ? 'enable'
++          : 'none';
++    const current = !this.areContextMenuListenersAdded
++      ? 'none'
++      : this.wasContextMenuEnabled
++        ? 'enable'
++        : 'disable';
++    if (desired === current) {
++      return;
++    }
+     // Enabling and disabling the context menu use different listeners, so
+     // drop the current one before attaching the right one.
+     this.removeContextMenuListeners();
+@@ -320,14 +338,14 @@ export class GestureHandlerWebDelegate
+   ): void {
+     this.ensureView(this.view);
+ 
+-    if (hasDisplayContents(this.view)) {
++    if (this.view.style.display === 'contents' || this.isViewDisplayContents) {
+       for (const child of Array.from(this.view.children)) {
+-        if (child instanceof HTMLElement) {
++        if (child instanceof HTMLElement && (child.style as any)[property] !== value) {
+           // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-member-access
+           (child.style as any)[property] = value;
+         }
+       }
+-    } else {
++    } else if ((this.view.style as any)[property] !== value) {
+       // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-member-access
+       (this.view.style as any)[property] = value;
+     }
+diff --git a/src/web/tools/PointerEventManager.ts b/src/web/tools/PointerEventManager.ts
+index 7c928914a9078ef0052966b631331ec870132bb6..2a9d28418896884645d007111127db30e19d8e09 100644
+--- a/src/web/tools/PointerEventManager.ts
++++ b/src/web/tools/PointerEventManager.ts
+@@ -44,6 +44,7 @@ export default class PointerEventManager extends EventManager<HTMLElement> {
+ 
+     this.markAsInBounds(adaptedEvent.pointerId);
+     this.trackedPointers.add(adaptedEvent.pointerId);
++    this.watchReleasesOutsideView();
+ 
+     if (++this.activePointersCounter > 1) {
+       adaptedEvent.eventType = EventTypes.ADDITIONAL_POINTER_DOWN;
+@@ -188,6 +189,53 @@ export default class PointerEventManager extends EventManager<HTMLElement> {
+     }
+   };
+ 
++  // Pointer capture routes a release to the view, but capture ends when the captured node leaves the
++  // DOM; the release then lands on whatever is under the pointer. Unseen, it leaves the pointer
++  // counted as down and every later touch is handled as an extra pointer.
++  private releaseOutsideViewCallback = (event: PointerEvent) => {
++    if (this.trackedPointers.size === 0) {
++      this.stopWatchingReleasesOutsideView();
++      return;
++    }
++
++    if (
++      !this.trackedPointers.has(event.pointerId) ||
++      this.view.contains(event.target as Node)
++    ) {
++      return;
++    }
++
++    if (event.type === 'pointercancel') {
++      this.pointerCancelCallback(event);
++    } else {
++      this.pointerUpCallback(event);
++    }
++  };
++
++  private watchReleasesOutsideView(): void {
++    const document = this.view.ownerDocument;
++    document.addEventListener('pointerup', this.releaseOutsideViewCallback, true);
++    document.addEventListener(
++      'pointercancel',
++      this.releaseOutsideViewCallback,
++      true
++    );
++  }
++
++  private stopWatchingReleasesOutsideView(): void {
++    const document = this.view.ownerDocument;
++    document.removeEventListener(
++      'pointerup',
++      this.releaseOutsideViewCallback,
++      true
++    );
++    document.removeEventListener(
++      'pointercancel',
++      this.releaseOutsideViewCallback,
++      true
++    );
++  }
++
+   public registerListeners(): void {
+     this.view.addEventListener('pointerdown', this.pointerDownCallback);
+     this.view.addEventListener('pointerup', this.pointerUpCallback);
+@@ -217,6 +265,7 @@ export default class PointerEventManager extends EventManager<HTMLElement> {
+       'lostpointercapture',
+       this.lostPointerCaptureCallback
+     );
++    this.stopWatchingReleasesOutsideView();
+   }
+ 
+   protected mapEvent(event: PointerEvent, eventType: EventTypes): AdaptedEvent {

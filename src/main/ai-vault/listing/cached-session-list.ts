@@ -5,7 +5,8 @@ import {
 } from '../scan-service/session-scanner-background'
 import {
   carryOverUnconfirmedWslSessions,
-  resetAiVaultWslSessionCarryover
+  resetAiVaultWslSessionCarryover,
+  startAiVaultWslSessionScan
 } from './ai-vault-wsl-session-carryover'
 import {
   isAiVaultScanCancelledError,
@@ -60,6 +61,8 @@ type CachedAiVaultList = {
 
 // Least recently used first.
 const cachedLists = new Map<string, CachedAiVaultList>()
+// One per cached list, cleared whenever the list leaves the cache.
+const expiryTimers = new Map<string, NodeJS.Timeout>()
 let scanCoordinator = new AiVaultScanCoordinator()
 // Reject cache writes from scans that began before invalidation, or late results can resurrect deleted sessions.
 let cacheGeneration = 0
@@ -87,6 +90,7 @@ export async function listAiVaultSessions(
   // Capture before the coordinator's start microtask so intervening invalidation still rejects the result.
   const startGeneration = cacheGeneration
   const startForcedRefresh = forcedRefreshEpoch
+  const wslScan = startAiVaultWslSessionScan()
   let progress: LocalAiVaultScanProgressHandle | null = null
   return scanCoordinator.run({
     // Isolate invalidated scans without changing the key used by progress readers.
@@ -105,7 +109,20 @@ export async function listAiVaultSessions(
         throw new Error('Local scan progress was not created.')
       }
       const scope = await resolveAiVaultScopeRealPaths(args?.scopePaths ?? [])
-      const { roots, wslConfirmed } = await resolveLocalAiVaultScanRoots()
+      const { roots, wslConfirmed } = await resolveLocalAiVaultScanRoots({
+        includeAntigravitySummaryReaders: true,
+        includeAntigravityIdeSessions: args?.includeAntigravityIdeSessions === true
+      })
+      const scanProgressWithAliases: LocalAiVaultScanProgressHandle = {
+        ...scanProgress,
+        partialSessions: (sessions) => {
+          const aliased = attachAiVaultScopeCwdAliases(
+            { sessions, issues: [], scannedAt: '' },
+            scope
+          ).sessions
+          scanProgress.partialSessions?.(aliased)
+        }
+      }
       const scanned = await scanAiVaultSessionsInBackground(
         {
           includeAntigravityIdeSessions: args?.includeAntigravityIdeSessions,
@@ -118,14 +135,18 @@ export async function listAiVaultSessions(
           cursorAcpSessions: cursorChatAcpSessions()
         },
         scanSignal,
-        scanProgress
+        scanProgressWithAliases
       )
       const result = carryOverUnconfirmedWslSessions(
         key,
         { ...attachAiVaultScopeCwdAliases(scanned, scope), scanId },
-        wslConfirmed
+        wslConfirmed,
+        wslScan
       )
       // Return pre-invalidation results to their caller, but never repopulate the cache with them.
+      const preparingWslReader =
+        result.wslReaderPreparing === true ||
+        result.issues.some((issue) => issue.messageCode === 'openCodeWslReaderPreparing')
       if (
         !scanSignal.aborted &&
         startGeneration === cacheGeneration &&
@@ -141,15 +162,17 @@ export async function listAiVaultSessions(
           // A forced refresh supersedes every list: an older one for another scope (the
           // scope-only view a full list also serves) must not be served after it.
           if (args?.force === true) {
-            cachedLists.clear()
+            forgetAllCachedLists()
             forcedRefreshEpoch++
           }
-          rememberCachedList({
-            key,
-            depth,
-            result,
-            expiresAt: Date.now() + AI_VAULT_CACHE_TTL_MS
-          })
+          if (!preparingWslReader) {
+            rememberCachedList({
+              key,
+              depth,
+              result,
+              expiresAt: Date.now() + AI_VAULT_CACHE_TTL_MS
+            })
+          }
         }
       }
       return result
@@ -179,14 +202,30 @@ function servingCachedList(
   return undefined
 }
 
+function forgetCachedList(key: string): void {
+  cachedLists.delete(key)
+  clearTimeout(expiryTimers.get(key))
+  expiryTimers.delete(key)
+}
+
+function forgetAllCachedLists(): void {
+  for (const key of cachedLists.keys()) {
+    forgetCachedList(key)
+  }
+}
+
 function rememberCachedList(entry: CachedAiVaultList): void {
-  cachedLists.delete(entry.key)
+  forgetCachedList(entry.key)
   cachedLists.set(entry.key, entry)
+  // An expired list is never served, and a whole history's list is tens of MB of main's heap.
+  const timer = setTimeout(() => forgetCachedList(entry.key), entry.expiresAt - Date.now())
+  timer.unref()
+  expiryTimers.set(entry.key, timer)
   for (const oldest of cachedLists.keys()) {
     if (cachedLists.size <= AI_VAULT_CACHE_MAX_ENTRIES) {
       break
     }
-    cachedLists.delete(oldest)
+    forgetCachedList(oldest)
   }
 }
 
@@ -197,7 +236,7 @@ export function aiVaultSessionListCacheGeneration(): number {
 // Invalidate cached results and disarm in-flight cache writes after deletion.
 export function invalidateAiVaultSessionListCache(): void {
   cacheGeneration++
-  cachedLists.clear()
+  forgetAllCachedLists()
   // A deleted WSL session must not come back as a carried-over row.
   resetAiVaultWslSessionCarryover()
 }

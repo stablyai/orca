@@ -1,16 +1,18 @@
 import { useState } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { View } from 'react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { spacing } from '../../theme/mobile-theme'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
-import { FieldTextInput } from '../../components/composer-input/FieldTextInput'
+import { TextField } from '../../components/composer-input/TextField'
+import { ConfirmModal } from '../../components/sheets/ConfirmModal'
+import { SettingsNote } from '../../settings/settings-screen-frame'
+import { useLastShownData } from '../../query/use-last-shown-data'
 import { BROWSER_SITE_PERMISSION_LOCAL_FILES_ORIGIN } from '../../../../src/shared/browser/site-settings/browser-site-permission'
 import type { MobileBrowserPagePromptState } from '../page-interaction/use-mobile-browser-page-prompts'
 import {
   mobileBrowserPermissionLine,
   mobileBrowserSiteName
 } from './mobile-browser-page-prompt-copy'
-import { mobileBrowserPaneStyles as styles } from './mobile-browser-pane-styles'
+import { mobileBrowserPaneStylesSheet as stylesSheet } from './mobile-browser-pane-styles'
+import { useThemedStyles } from '../../theme/themed-styles'
 
 type Translate = ReturnType<typeof useMobileTranslation>
 
@@ -18,16 +20,65 @@ type Translate = ReturnType<typeof useMobileTranslation>
 function promptCopy(state: MobileBrowserPagePromptState, t: Translate) {
   const { request } = state
   switch (request.kind) {
+    case 'cookie-import': {
+      const { action, sites, moreSiteCount, sourceLabel } = request.details
+      const total = sites.length + (moreSiteCount ?? 0)
+      const single = total === 1 ? sites[0] : null
+      const siteList =
+        moreSiteCount && moreSiteCount > 0
+          ? `${sites.join(', ')} +${moreSiteCount}`
+          : sites.join(', ')
+      return {
+        title: single
+          ? t(
+              'browser.pagePrompt.cookieImportTitleSingle',
+              'An agent wants your {{site}} sign-in',
+              {
+                site: single
+              }
+            )
+          : t(
+              'browser.pagePrompt.cookieImportTitleMany',
+              'An agent wants sign-ins for {{count}} sites',
+              { count: total }
+            ),
+        lines: [
+          action === 'refresh'
+            ? t(
+                'browser.pagePrompt.cookieRefreshDescription',
+                "Refresh {{sites}} cookies from {{source}} into this profile. Other sites aren't touched.",
+                { sites: single ?? siteList, source: sourceLabel }
+              )
+            : t(
+                'browser.pagePrompt.cookieImportDescription',
+                "Import {{sites}} cookies from {{source}} into this profile. Other sites aren't touched.",
+                { sites: single ?? siteList, source: sourceLabel }
+              )
+        ],
+        cancel: t('browser.pagePrompt.dontAllow', "Don't allow"),
+        confirm:
+          action === 'refresh'
+            ? t('browser.pagePrompt.refresh', 'Refresh')
+            : t('browser.pagePrompt.import', 'Import')
+      }
+    }
     case 'site-permission': {
       const { origin, permissions } = request.details
       return {
         title:
           origin === BROWSER_SITE_PERMISSION_LOCAL_FILES_ORIGIN
-            ? t('browser.pagePrompt.fileTitle', 'This file wants to')
-            : t('browser.pagePrompt.permissionTitle', '{{site}} wants to', {
-                site: mobileBrowserSiteName(origin)
-              }),
-        lines: permissions.map(mobileBrowserPermissionLine),
+            ? t(
+                'browser.pagePrompt.fileTitle',
+                'All local files in this browser share these permissions on the host computer'
+              )
+            : t(
+                'browser.pagePrompt.permissionTitle',
+                'On the computer running this page, {{site}} wants to:',
+                {
+                  site: mobileBrowserSiteName(origin, t)
+                }
+              ),
+        lines: permissions.map((permission) => mobileBrowserPermissionLine(permission, t)),
         cancel: t('browser.pagePrompt.block', 'Block'),
         confirm: t('browser.pagePrompt.allow', 'Allow')
       }
@@ -48,7 +99,7 @@ function promptCopy(state: MobileBrowserPagePromptState, t: Translate) {
             ? [
                 t(
                   'browser.pagePrompt.signInInsecure',
-                  "Your connection to this site isn't private."
+                  'The computer running this page has an unencrypted connection to this site.'
                 )
               ]
             : []),
@@ -63,19 +114,21 @@ function promptCopy(state: MobileBrowserPagePromptState, t: Translate) {
     case 'external-app': {
       const { origin, scheme } = request.details
       return {
-        title: t('browser.pagePrompt.openLinkTitle', 'Open this {{scheme}} link?', { scheme }),
+        title: t('browser.pagePrompt.openLinkTitle', 'Open this {{scheme}} link on this device?', {
+          scheme
+        }),
         lines: [
           origin
             ? t(
                 'browser.pagePrompt.openLinkDescription',
-                '{{origin}} wants to open another application.',
+                '{{origin}} wants to open another app on this device.',
                 {
                   origin
                 }
               )
             : t(
                 'browser.pagePrompt.openLinkAnonymous',
-                'A page in the browser wants to open another application.'
+                'A page in the browser wants to open another app on this device.'
               )
         ],
         cancel: t('common.cancel', 'Cancel'),
@@ -85,41 +138,54 @@ function promptCopy(state: MobileBrowserPagePromptState, t: Translate) {
   }
 }
 
-/** The streamed page's permission, sign-in or open-app prompt, on the page dialog's card. */
+/** The streamed page's permission, sign-in or open-app prompt, as the app's confirm sheet. */
 export function MobileBrowserPagePrompt({
   prompt,
-  keyboardLift,
   answer
 }: {
-  prompt: MobileBrowserPagePromptState
-  keyboardLift: number
+  prompt: MobileBrowserPagePromptState | null
   answer: (value: unknown) => Promise<void>
 }) {
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  useMobileColorScheme()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
-  const copy = promptCopy(prompt, t)
-  const { kind } = prompt.request
+  // Kept through the sheet's close, after the host has taken the answer.
+  const shown = useLastShownData(prompt ?? undefined, null)
+  // A new sign-in prompt starts with empty fields.
+  const [fieldsFor, setFieldsFor] = useState<string | null>(null)
+  if (shown && shown.request.requestId !== fieldsFor) {
+    setFieldsFor(shown.request.requestId)
+    setUsername('')
+    setPassword('')
+  }
+  if (!shown) {
+    return null
+  }
+  const { kind } = shown.request
+  const copy = promptCopy(shown, t)
+  const respond = (value: unknown) => {
+    if (prompt !== null && !shown.pending) {
+      void answer(value)
+    }
+  }
   const accept = () =>
-    void answer(
-      kind === 'site-permission' ? 'allow' : kind === 'http-auth' ? { username, password } : true
+    respond(
+      kind === 'site-permission' || kind === 'cookie-import'
+        ? 'allow'
+        : kind === 'http-auth'
+          ? { username, password }
+          : true
     )
   // Block is remembered for the site, as on the desktop; Cancel only declines this time.
-  const decline = () => void answer(kind === 'site-permission' ? 'block' : null)
-  return (
-    <View style={[styles.dialogOverlay, { paddingBottom: spacing.xl + keyboardLift }]}>
-      <View style={styles.dialogCard}>
-        <Text style={styles.dialogTitle}>{copy.title}</Text>
-        {copy.lines.map((line) => (
-          <Text key={line} style={styles.dialogMessage}>
-            {line}
-          </Text>
-        ))}
+  const decline = () =>
+    respond(kind === 'site-permission' ? 'block' : kind === 'cookie-import' ? 'deny' : null)
+  const details =
+    kind === 'http-auth' || shown.error ? (
+      <>
         {kind === 'http-auth' ? (
-          <>
-            <FieldTextInput
-              style={styles.dialogInput}
+          <View style={styles.promptFields}>
+            <TextField
               value={username}
               onChangeText={setUsername}
               placeholder={t('browser.pagePrompt.username', 'Username')}
@@ -128,10 +194,9 @@ export function MobileBrowserPagePrompt({
               autoCorrect={false}
               autoComplete="username"
               autoFocus
-              editable={!prompt.pending}
+              editable={!shown.pending}
             />
-            <FieldTextInput
-              style={styles.dialogInput}
+            <TextField
               value={password}
               onChangeText={setPassword}
               placeholder={t('browser.pagePrompt.password', 'Password')}
@@ -140,40 +205,27 @@ export function MobileBrowserPagePrompt({
               autoCorrect={false}
               autoComplete="current-password"
               secureTextEntry
-              editable={!prompt.pending}
+              editable={!shown.pending}
               onSubmitEditing={accept}
             />
-          </>
+          </View>
         ) : null}
-        {prompt.error ? <Text style={styles.dialogError}>{prompt.error}</Text> : null}
-        <View style={styles.dialogActions}>
-          <Pressable
-            disabled={prompt.pending}
-            style={({ pressed }) => [
-              styles.dialogButton,
-              pressed && styles.dialogButtonPressed,
-              prompt.pending && styles.dialogButtonDisabled
-            ]}
-            onPress={decline}
-          >
-            <Text style={styles.dialogButtonText}>{copy.cancel}</Text>
-          </Pressable>
-          <Pressable
-            disabled={prompt.pending}
-            style={({ pressed }) => [
-              styles.dialogButton,
-              styles.dialogButtonPrimary,
-              pressed && styles.dialogButtonPressed,
-              prompt.pending && styles.dialogButtonDisabled
-            ]}
-            onPress={accept}
-          >
-            <Text style={[styles.dialogButtonText, styles.dialogButtonPrimaryText]}>
-              {copy.confirm}
-            </Text>
-          </Pressable>
-        </View>
-      </View>
-    </View>
+        {shown.error ? <SettingsNote error>{shown.error}</SettingsNote> : null}
+      </>
+    ) : null
+  return (
+    <ConfirmModal
+      visible={prompt !== null}
+      // Only an answer closes it, so the page is never left waiting behind nothing.
+      dismissible={false}
+      title={copy.title}
+      message={copy.lines}
+      details={details}
+      confirmLabel={copy.confirm}
+      cancelLabel={copy.cancel}
+      onConfirm={accept}
+      onCancelPress={decline}
+      onCancel={() => {}}
+    />
   )
 }

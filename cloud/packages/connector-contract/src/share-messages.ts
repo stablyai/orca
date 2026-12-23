@@ -44,6 +44,22 @@ const Name = z.string().min(1).max(CONNECTOR_LIMITS.maxDisplayTextLength)
 // A bot's purpose, as its owner wrote it (ConnectorBotSchema.botPurpose and the /mine entry).
 export const BotPurposeSchema = z.string().min(1).max(CONNECTOR_LIMITS.maxBotPurposeLength)
 
+// What a teammate's invite shows of a shared agent besides its name and purpose (agentCard in the
+// hello and on the /mine entry): its bundled mascot with that tile color and outfit, and the services it
+// answers on besides Orca. Ids, not pictures: an uploaded picture stays on the owner's computer. A card that
+// doesn't parse is dropped, never the hello or list that carries it, so a newer client's values pass.
+const CardId = z.string().min(1).max(CONNECTOR_LIMITS.maxAgentCardIdLength)
+export const AgentCardSchema = z
+  .object({
+    mascot: CardId.optional(),
+    color: CardId.optional(),
+    outfit: CardId.optional(),
+    services: z.array(CardId).max(CONNECTOR_LIMITS.maxAgentCardServices).optional()
+  })
+  .optional()
+  .catch(undefined)
+export type AgentCard = NonNullable<z.infer<typeof AgentCardSchema>>
+
 // One person a bot is shared with, in its hello: an Orca account, or an email not yet resolved to one.
 export const ConnectorBotShareSchema = z.union([
   z.object({ shareId: ShareIdSchema, accountId: OpaqueIdSchema }),
@@ -77,7 +93,10 @@ const DeviceAsk = {
 export const ShareAcceptFields = {
   ...ShareDeliveryFields,
   accountId: OpaqueIdSchema,
-  ...DeviceAsk
+  ...DeviceAsk,
+  // Asked by a phone's own sign-in, as the cloud read its token: this device gets chat only. Sent only
+  // to a host that lists CONNECTOR_SHARE_PHONES_FEATURE.
+  phone: z.literal(true).optional()
 }
 
 // A message the teammate sent while the host was away, sealed to the host's key. The host opens it,
@@ -134,15 +153,18 @@ export const ConnectorSharesMineSchema = z.object({
       botName: Name,
       // The owner's hello ownerName, else their verified email, else the host's name: never empty.
       ownerName: Name,
-      avatarUrl: z.string().url().max(2048).optional(),
       hostOnline: z.boolean(),
       state: z.enum(['ready', 'needs-accept']),
       // The owner's hello botPurpose for the bot; absent when it sends none.
       botPurpose: BotPurposeSchema.optional(),
+      // The owner's hello agentCard; absent when it sends none.
+      agentCard: AgentCardSchema,
       // The host's E2EE key, which held messages are sealed to: present only once the host's hello
       // carries hostKey, which it sends when it takes share_send. Absent, the teammate's Orca holds
       // nothing and sends only while the host is online.
       hostKey: SharePublicKeySchema.optional(),
+      // Only to a phone's own sign-in: the host doesn't list CONNECTOR_SHARE_PHONES_FEATURE.
+      ownerNeedsUpdate: z.literal(true).optional(),
       // The host's answers to this account's accepts, by device key.
       offers: z
         .array(z.object({ devicePublicKey: SharePublicKeySchema, sealedOffer: z.string().min(1) }))
@@ -177,9 +199,13 @@ export const ConnectorShareHoldSchema = z.object({ status: z.enum(['held', 'dupl
 // GET `${shares}/<share id>/messages` (phone, `Bearer <share credential>`): that share's held states.
 export const ConnectorShareHeldSchema = z.object({ v: z.literal(1), held: Held })
 
-// Refusals on the shares routes: the share isn't the caller's (or is gone), or its host's hello
-// doesn't list bots.shares.
-export const CONNECTOR_SHARE_ERRORS = ['unknown_share', 'host_not_sharing'] as const
+// Refusals on the shares routes: the share isn't the caller's (or is gone), its host's hello
+// doesn't list bots.shares, or (a phone's accept) its host doesn't list CONNECTOR_SHARE_PHONES_FEATURE.
+export const CONNECTOR_SHARE_ERRORS = [
+  'unknown_share',
+  'host_not_sharing',
+  'owner_needs_update'
+] as const
 
 export type ConnectorBotShare = z.infer<typeof ConnectorBotShareSchema>
 export type ConnectorShareOfferRequest = z.infer<typeof ConnectorShareOfferRequestSchema>

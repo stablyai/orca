@@ -1,10 +1,13 @@
 import type { GitDiffResult } from '../../../../shared/git/diff/git-diff-compare-types'
 import { stableInFlightKey } from '../../../../shared/concurrency/in-flight-promise-dedupe'
-import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
-import { gitRuntimeOptionsKey } from '../git-runtime-options-cache-key'
+import { gitDiffReadOptionsKey } from '../git-runtime-options-cache-key'
 import { gitDiffReadDedupe } from '../git-read-cache-invalidation'
-import { buildDiffResult } from '../diffs/diff-result'
-import { blobConversion, readGitBlobAtOidPath } from '../diffs/git-blob-read'
+import { buildBlobDiffResult } from '../diffs/diff-result'
+import {
+  blobConversion,
+  readComparedBlobAtOidPath,
+  type GitDiffReadOptions
+} from '../diffs/git-blob-read'
 
 export async function getBranchDiff(
   worktreePath: string,
@@ -14,7 +17,7 @@ export async function getBranchDiff(
     filePath: string
     oldPath?: string
   },
-  options: GitRuntimeOptions = {}
+  options: GitDiffReadOptions = {}
 ): Promise<GitDiffResult> {
   return gitDiffReadDedupe.run(
     stableInFlightKey([
@@ -24,7 +27,7 @@ export async function getBranchDiff(
       args.mergeBase,
       args.filePath,
       args.oldPath ?? null,
-      ...gitRuntimeOptionsKey(options)
+      ...gitDiffReadOptionsKey(args.filePath, options)
     ]),
     () => loadBranchDiff(worktreePath, args, options)
   )
@@ -38,34 +41,17 @@ async function loadBranchDiff(
     filePath: string
     oldPath?: string
   },
-  options: GitRuntimeOptions
+  options: GitDiffReadOptions
 ): Promise<GitDiffResult> {
-  try {
-    const leftPath = args.oldPath ?? args.filePath
-    const conversion = blobConversion(worktreePath, args.filePath, options)
-    const leftConversion =
-      leftPath === args.filePath ? conversion : blobConversion(worktreePath, leftPath, options)
-    // Read independent blobs concurrently to avoid doubling diff latency.
-    const [leftBlob, rightBlob] = await Promise.all([
-      readGitBlobAtOidPath(worktreePath, args.mergeBase, leftPath, options, leftConversion),
-      readGitBlobAtOidPath(worktreePath, args.headOid, args.filePath, options, conversion)
-    ])
+  const leftPath = args.oldPath ?? args.filePath
+  const conversion = blobConversion(worktreePath, args.filePath, options)
+  const leftConversion =
+    leftPath === args.filePath ? conversion : blobConversion(worktreePath, leftPath, options)
+  // Read independent blobs concurrently to avoid doubling diff latency.
+  const [leftBlob, rightBlob] = await Promise.all([
+    readComparedBlobAtOidPath(worktreePath, args.mergeBase, leftPath, options, leftConversion),
+    readComparedBlobAtOidPath(worktreePath, args.headOid, args.filePath, options, conversion)
+  ])
 
-    return buildDiffResult(
-      leftBlob.content,
-      rightBlob.content,
-      leftBlob.isBinary,
-      rightBlob.isBinary,
-      args.filePath,
-      leftBlob.tooLarge === true || rightBlob.tooLarge === true
-    )
-  } catch {
-    return {
-      kind: 'text',
-      originalContent: '',
-      modifiedContent: '',
-      originalIsBinary: false,
-      modifiedIsBinary: false
-    }
-  }
+  return buildBlobDiffResult(leftBlob, rightBlob, args.filePath, options.maxContentBytes)
 }

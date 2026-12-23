@@ -4,20 +4,17 @@ import { observeAgentStateFile } from '../codex-path-observation'
 import { resolvePromotionWriteTarget } from './config-settings-promotion-write-target'
 import { ConcurrentFileEditError } from '../../../filesystem/concurrent-file-edit-guard'
 import { writeTomlConfigAtomically } from '../toml/config-toml-atomic-write'
-import {
-  isWslSharePath,
-  resolvesIntoWslShare
-} from '../../../wsl/filesystem/wsl-share-path-resolution'
+import { resolvesIntoWslShare } from '../../../wsl/filesystem/wsl-share-path-resolution'
 import { getOrcaManagedCodexHomePath, getSystemCodexHomePath } from '../homes/codex-home-paths'
 import { upsertPromotedSettingsInContent } from './codex-config-settings-upsert'
 import {
   PROMOTED_STRUCTURED_KEYS,
-  readPromotedSettingValues,
   readPromotedSettingValuesFromContent
 } from '../toml/config-toml-promoted-setting-values'
 import { recoverInterruptedGuardedFileOperation } from '../../../filesystem/atomic-file-publication'
 import {
   getCodexSettingsBaselinePath,
+  isGuestCarryForwardEmpty,
   observeCodexSettingsBaseline,
   writeCodexSettingsBaseline,
   type CodexSettingsConflict
@@ -34,11 +31,7 @@ import {
   isCodexNativeSourceCheckPending,
   startCodexNativeSourceCheck
 } from './codex-native-source-check'
-import {
-  EMPTY_GUEST_CARRY_FORWARD,
-  type CodexGuestCarryForward,
-  type CodexGuestRegeneration
-} from './codex-config-guest-carry-forward'
+import { migrateGuestCarryForward } from './codex-config-guest-carry-forward'
 
 export type CodexSettingsBaselineSnapshotOptions = {
   conflicts?: ReadonlyMap<string, CodexSettingsConflict>
@@ -47,7 +40,6 @@ export type CodexSettingsBaselineSnapshotOptions = {
   /** Names copied from the canonical source in this mirror pass. */
   mirroredMcpServers?: ReadonlySet<string>
   mirroredMcpServerRoot?: boolean
-  guestCarryForward?: CodexGuestCarryForward
   nativeSource?: boolean
   /** Source config whose native-source mark this pass trusted without resolving it. */
   confirmNativeSource?: string
@@ -84,15 +76,10 @@ export function snapshotCodexRuntimeSettingsBaseline(
         : new Map(),
       mcpServers: options.mirroredMcpServers ?? new Set(),
       mcpServerRoot: options.mirroredMcpServerRoot ?? false,
-      guestCarryForward: options.guestCarryForward,
       nativeSource: options.nativeSource
     })
     if (options.confirmNativeSource) {
-      startCodexNativeSourceCheck(
-        runtimeHomePath,
-        options.confirmNativeSource,
-        observation.kind === 'present' ? observation.value : null
-      )
+      startCodexNativeSourceCheck(runtimeHomePath, options.confirmNativeSource)
     }
     return true
   } catch (error) {
@@ -104,8 +91,8 @@ export function snapshotCodexRuntimeSettingsBaseline(
 export type CodexSettingsPromotionHomes = {
   runtimeHomePath: string
   systemHomePath: string
-  /** Linux spelling of the source config directory when its host path is a drvfs drive. */
-  systemConfigDir?: string
+  /** A WSL distro's managed home, synced inside the distro; it receives no host resource links. */
+  guestHome?: boolean
 }
 
 export type CodexSettingsPromotionPlan = {
@@ -114,13 +101,11 @@ export type CodexSettingsPromotionPlan = {
   /** MCP names the previous mirror copied from the canonical source. */
   mirroredMcpServers: ReadonlySet<string>
   mirroredMcpServerRoot: boolean
-  /** Set when a WSL distro config regenerates the managed copy; the mirror plans the carry from its own read. */
-  guestRegeneration?: CodexGuestRegeneration
-  /** The mirror replaces this with its plan; empty until then, which a starter baseline records. */
-  guestCarryForward?: CodexGuestCarryForward
   /** A pass found ~/.codex outside any WSL distro; the baseline records it to skip that check later. */
   nativeSource?: boolean
   confirmNativeSource?: string
+  /** Raw runtime config observed when this promotion plan was computed (null when absent). */
+  observedRuntimeConfig?: string | null
 }
 
 function getHostPromotionHomes(): CodexSettingsPromotionHomes {
@@ -130,7 +115,7 @@ function getHostPromotionHomes(): CodexSettingsPromotionHomes {
   }
 }
 
-/** Promote runtime edits before the mirror overwrites them; WSL callers supply per-distro homes. */
+/** Promote runtime edits before the mirror overwrites them; the WSL helper supplies distro homes. */
 export function promoteCodexRuntimeSettingsToSystem(
   homes?: CodexSettingsPromotionHomes
 ): CodexSettingsPromotionPlan | null {
@@ -162,16 +147,10 @@ function promoteCodexRuntimeSettingsToSystemUnsafe(
   if (resolve(runtimeTomlPath) === resolve(systemTomlPath)) {
     return emptyPromotionPlan()
   }
-  // A drvfs source (a distro home under /mnt/c) is the distro's own config too.
-  const sourceInGuest = homes.systemConfigDir !== undefined || isWslSharePath(systemTomlPath)
   const runtimeTomlObservation = observeAgentStateFile(runtimeTomlPath)
   if (runtimeTomlObservation.kind === 'indeterminate') {
     // Throw to stall the mirror rather than overwrite unreadable runtime changes.
     throw runtimeTomlObservation.error
-  }
-  if (sourceInGuest) {
-    // A fresh guest copy has no tab edits of its own, but values kept earlier still apply.
-    return regenerateFromGuestPlan(observeCodexSettingsBaseline(runtimeHomePath))
   }
   // Scalars need a baseline to distinguish stale copies from new Codex edits.
   let baselineObservation = observeCodexSettingsBaseline(runtimeHomePath)
@@ -184,7 +163,7 @@ function promoteCodexRuntimeSettingsToSystemUnsafe(
     baselineObservation.kind === 'present' &&
     baselineObservation.baseline.nativeSource === true &&
     !isCodexNativeSourceCheckPending(runtimeHomePath)
-  // So is a host ~/.codex linked into a distro; resolved only when this pass can need it.
+  // A host ~/.codex linked into a distro is that distro's file; resolved only when this pass can need it.
   const resolveHostSource = (): HostSource => {
     try {
       const target = resolvePromotionWriteTarget(systemTomlPath)
@@ -196,34 +175,45 @@ function promoteCodexRuntimeSettingsToSystemUnsafe(
   // Without a trusted mark, resolve first so a guest source skips the native promotion reads.
   const hostSource = knownNative ? null : resolveHostSource()
   if (hostSource?.guest) {
-    return regenerateFromGuestPlan(baselineObservation)
+    throw new CodexConfigLinkedIntoWslError(systemTomlPath)
   }
   if (runtimeTomlObservation.kind === 'absent') {
+    const absentPlan = { ...emptyPromotionPlan(), observedRuntimeConfig: null }
     return hostSource
-      ? { ...emptyPromotionPlan(), nativeSource: 'path' in hostSource.writeTarget }
-      : { ...emptyPromotionPlan(), nativeSource: true, confirmNativeSource: systemTomlPath }
+      ? { ...absentPlan, nativeSource: 'path' in hostSource.writeTarget }
+      : { ...absentPlan, nativeSource: true, confirmNativeSource: systemTomlPath }
   }
   if (baselineObservation.kind === 'indeterminate') {
     // An unreadable baseline cannot authorize mirroring over possible runtime edits.
     throw new Error('Codex settings baseline could not be read')
   }
   const baseline = baselineObservation.kind === 'present' ? baselineObservation.baseline : null
+  if (baseline?.guestCarryForward && !isGuestCarryForwardEmpty(baseline.guestCarryForward)) {
+    // Redo the pass on the files this just rewrote; the next one finds nothing left to carry.
+    migrateGuestCarryForward(
+      runtimeHomePath,
+      runtimeTomlObservation.value,
+      baseline,
+      baseline.guestCarryForward
+    )
+    return null
+  }
   const mirroredMcpServers = baseline?.mcpServers ?? new Set<string>()
   const mirroredMcpServerRoot = baseline?.mcpServerRoot ?? false
   const updates = new Map<string, string>()
   const conflicts = new Map<string, CodexSettingsConflict>()
   const runtimeValuesToPreserve = new Map<string, string | null>()
-  let systemConfig = ''
+  let systemConfig: string | null = null
   if (baseline) {
     const systemObservation = observeAgentStateFile(systemTomlPath)
     if (systemObservation.kind === 'indeterminate') {
       throw systemObservation.error
     }
-    systemConfig = systemObservation.kind === 'present' ? systemObservation.value : ''
+    systemConfig = systemObservation.kind === 'present' ? systemObservation.value : null
     collectPromotionChanges({
       baseline,
-      runtimeValues: readPromotedSettingValues(runtimeTomlPath),
-      systemValues: readPromotedSettingValuesFromContent(systemConfig),
+      runtimeValues: readPromotedSettingValuesFromContent(runtimeTomlObservation.value),
+      systemValues: readPromotedSettingValuesFromContent(systemConfig ?? ''),
       updates,
       conflicts,
       runtimeValuesToPreserve
@@ -235,6 +225,7 @@ function promoteCodexRuntimeSettingsToSystemUnsafe(
     (!hasCodexRegistrationEntries(runtimeTomlObservation.value) ||
       // A known native source's unchanged tables need no write, so no path lookup either.
       (knownNative &&
+        systemConfig !== null &&
         systemConfig.trim() !== '' &&
         planCodexRegistrationPromotion(
           runtimeTomlObservation.value,
@@ -242,13 +233,19 @@ function promoteCodexRuntimeSettingsToSystemUnsafe(
           baseline?.registrations ?? new Map()
         ).length === 0))
   const clean = nothingToWrite && conflicts.size === 0 && runtimeValuesToPreserve.size === 0
-  const pending = { conflicts, runtimeValuesToPreserve, mirroredMcpServers, mirroredMcpServerRoot }
+  const pending = {
+    conflicts,
+    runtimeValuesToPreserve,
+    mirroredMcpServers,
+    mirroredMcpServerRoot,
+    observedRuntimeConfig: runtimeTomlObservation.value
+  }
   if (clean && knownNative) {
     return { ...pending, nativeSource: true, confirmNativeSource: systemTomlPath }
   }
   const { writeTarget, guest } = hostSource ?? resolveHostSource()
   if (guest) {
-    return regenerateFromGuestPlan(baselineObservation)
+    throw new CodexConfigLinkedIntoWslError(systemTomlPath)
   }
   const resolved = 'path' in writeTarget
   if (clean) {
@@ -271,11 +268,15 @@ function promoteCodexRuntimeSettingsToSystemUnsafe(
   if (writeTargetObservation.kind === 'indeterminate') {
     throw writeTargetObservation.error
   }
-  const targetExists = writeTargetObservation.kind === 'present'
+  const computedFrom =
+    writeTargetObservation.kind === 'present' ? writeTargetObservation.value : null
+  if (baseline && computedFrom !== systemConfig) {
+    return null
+  }
   // Seed missing or blank sources with all ordinary runtime settings so the next mirror retains them.
   const systemContent =
-    writeTargetObservation.kind === 'present' && writeTargetObservation.value.trim() !== ''
-      ? writeTargetObservation.value
+    computedFrom !== null && computedFrom.trim() !== ''
+      ? computedFrom
       : extractOrdinaryCodexSettings(runtimeTomlObservation.value)
   const withPromotedSettings = upsertPromotedSettingsInContent(systemContent, updates)
   // Plan against the seeded content to avoid appending registration tables already copied from runtime.
@@ -290,12 +291,24 @@ function promoteCodexRuntimeSettingsToSystemUnsafe(
   if (nextContent === systemContent) {
     return plan
   }
-  const computedFrom = targetExists ? writeTargetObservation.value : null
   // Promotion never rotated the user's config.toml.bak; keep it that way.
+  // Defense in depth: abort publish if ~/.codex retargeted or runtime changed since this pass read it.
+  const isWriteTargetCurrent = (): boolean => {
+    const current = resolveHostSource()
+    const sameTarget =
+      !current.guest &&
+      'path' in current.writeTarget &&
+      current.writeTarget.path === writeTarget.path
+    const currentRuntime = sameTarget ? observeAgentStateFile(runtimeTomlPath) : null
+    return (
+      currentRuntime?.kind === 'present' && currentRuntime.value === runtimeTomlObservation.value
+    )
+  }
   if (
     !writeTomlConfigAtomically(writeTarget.path, nextContent, computedFrom, {
       backup: false,
-      refuseWslTarget: true
+      refuseWslTarget: true,
+      isCurrent: isWriteTargetCurrent
     })
   ) {
     return null
@@ -305,24 +318,12 @@ function promoteCodexRuntimeSettingsToSystemUnsafe(
 
 type HostSource = { writeTarget: { path: string } | { error: unknown }; guest: boolean }
 
-/**
- * Orca never writes a WSL distro's own config, so nothing in the managed copy is kept back:
- * the mirror regenerates it from the distro file plus the lines the managed home owns.
- */
-function regenerateFromGuestPlan(
-  baselineObservation: ReturnType<typeof observeCodexSettingsBaseline>
-): CodexSettingsPromotionPlan {
-  if (baselineObservation.kind === 'indeterminate') {
-    throw new Error('Codex settings baseline could not be read')
-  }
-  const baseline = baselineObservation.kind === 'present' ? baselineObservation.baseline : null
-  return {
-    ...emptyPromotionPlan(),
-    mirroredMcpServers: baseline?.mcpServers ?? new Set(),
-    mirroredMcpServerRoot: baseline?.mcpServerRoot ?? false,
-    guestRegeneration: { baseline },
-    // The mirror replans this from its own read; a pass that never reads a source keeps it as is.
-    guestCarryForward: baseline?.guestCarryForward ?? EMPTY_GUEST_CARRY_FORWARD
+/** Stalls the pass: only a pass inside the distro may write a distro's file (never over \\wsl$). */
+class CodexConfigLinkedIntoWslError extends Error {
+  constructor(systemTomlPath: string) {
+    super(
+      `Codex settings sync paused: ${systemTomlPath} links into a WSL distro. Tab edits stay pending; edit that file in the distro or point ~/.codex at a Windows folder.`
+    )
   }
 }
 

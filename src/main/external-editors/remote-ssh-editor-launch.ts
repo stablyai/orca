@@ -1,7 +1,9 @@
-import { getRemoteSshEditorKind } from '../../shared/editor/launch/remote-ssh-editor-launcher'
+import {
+  getRemoteSshEditorKind,
+  isCursorLauncherExecutable
+} from '../../shared/editor/launch/remote-ssh-editor-launcher'
 import type { ShellOpenExternalEditorResult } from '../../shared/shell/opening/shell-open-types'
 import type { SshTarget } from '../../shared/remote-runtime/ssh/ssh-types'
-import { getLauncherBaseName } from './editor-launcher-name'
 import {
   resolveExternalEditorExecutable,
   type ExternalEditorLaunchSpec
@@ -36,7 +38,7 @@ export function resolveRemoteSshEditorLaunchSpec(
     }
     spawnArgs = ['--remote', `ssh-remote+${authority.authority}`, pathValue]
     // Cursor may reuse the last workbench; a new window preserves this workspace target.
-    if (getLauncherBaseName(editorCommand) === 'cursor') {
+    if (isCursorLauncherExecutable(editorCommand)) {
       spawnArgs.unshift('--new-window')
     }
   }

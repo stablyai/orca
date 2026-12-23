@@ -1,5 +1,6 @@
+import { randomUUID } from 'node:crypto'
 import { mkdtemp, mkdir, readdir, readFile, rm, writeFile, chmod, symlink } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { join, win32 } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Automation } from '../../../shared/automations/automation-definition'
@@ -267,6 +268,29 @@ describe('bot package export and archive', () => {
     expect(candidate.blocked).toBe(true)
     expect(candidate.flags).toContainEqual({ where: 'SOUL.md', line: 3, kind: 'secret' })
   })
+
+  it('shares the rest when a memory note is gone after listing', async () => {
+    const home = join(root, 'home')
+    await writeHome(home)
+    await writeFile(join(home, 'memory/release-dates.md'), 'Thursdays\n')
+    const shareable = await readBotShareable({ bot, home, automations: [] })
+    await rm(join(home, 'memory/area-owners.md'))
+    await rm(join(home, 'memory/release-dates.md'))
+    const candidates = new BotShareCandidates(join(root, 'candidates'))
+    const candidate = await candidates.prepare({
+      bot,
+      shareable,
+      selection: { memory: ['area-owners'] },
+      packageId: 'pkg-1'
+    })
+    expect(candidate.leftOut).toContainEqual({
+      kind: 'memory',
+      name: 'area-owners',
+      why: 'unreadable'
+    })
+    expect(candidates.get(candidate.candidateId)?.content.bot.memory).toEqual([])
+    expect(candidate.available.memory).toEqual([])
+  })
 })
 
 describe('what a bot export may read', () => {
@@ -358,6 +382,17 @@ describe('what a bot export may read', () => {
     await expect(readBotShareable({ bot, home, automations: [] })).rejects.toThrow(
       'SOUL.md is missing or is a link'
     )
+  })
+
+  it('says where to restore a home that is gone, from ~', async () => {
+    // Never a folder that could exist: reading a real one may rewrite its tools file.
+    const folder = `no_such_home_${randomUUID()}`
+    await expect(
+      readBotShareable({ bot, home: join(homedir(), '.orca', 'bots', folder), automations: [] })
+    ).rejects.toMatchObject({
+      name: 'InvalidArgumentError',
+      message: `This bot's folder was moved or deleted. Restore it to ${join('~', '.orca', 'bots', folder)} to make changes.`
+    })
   })
 
   it.skipIf(process.platform === 'win32')(

@@ -13,7 +13,10 @@ import {
   nativeChatDisplaySortRank,
   orderNativeChatDisplayMessages as orderMessages
 } from '../../../../../../shared/native-chat/transcript/messages/native-chat-message-order'
-import { buildNativeChatFoldUnits } from '../../../../../../shared/native-chat/transcript/folding/native-chat-fold-units'
+import {
+  buildNativeChatFoldUnits,
+  type NativeChatFoldUnit
+} from '../../../../../../shared/native-chat/transcript/folding/native-chat-fold-units'
 import {
   nativeChatToolFoldKind,
   type NativeChatToolFoldKind
@@ -21,6 +24,11 @@ import {
 import { foldSubagentItems } from '../../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-items'
 import { stripNoiseMessages } from '../../../../../../shared/native-chat/transcript/messages/native-chat-noise'
 import { agentJournalItemSubagentId } from '../../../../../../shared/agent-session/journal/agent-session-journal-producer'
+import {
+  noteStreamedTextStage,
+  projectionBesideStreamedText,
+  rowsBesideStreamedText
+} from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import { reuseUnits } from './native-chat-message-list-reuse'
 import { subagentTurnKeys } from './native-chat-message-list-turns'
 import {
@@ -68,9 +76,14 @@ function projectFully(
       ordered: false
     }
   }
-  const held = new Map(
-    previous?.scopes.flatMap((scope) => scope.units.map((unit) => [unit.sources[0]!.id, unit]))
-  )
+  const held = new Map<string, NativeChatFoldUnit>()
+  if (previous) {
+    for (const scope of previous.scopes) {
+      for (const unit of scope.units) {
+        held.set(unit.sources[0]!.id, unit)
+      }
+    }
+  }
   const kinds = new Map<NativeChatMessage, NativeChatToolFoldKind>()
   const place = new Map<NativeChatMessage, { scope: number; unit: number }>()
   const scopes: NativeChatListScope[] = []
@@ -86,7 +99,8 @@ function projectFully(
   }
   const projectScope = (rows: readonly NativeChatMessage[]): NativeChatMessage[] => {
     const grouped = foldSubagentItems(rows)
-    for (const source of grouped) {
+    for (let index = 0; index < grouped.length; index += 1) {
+      const source = grouped[index]!
       kinds.set(source, previous?.kinds.get(source) ?? nativeChatToolFoldKind(source))
     }
     const ids = new Set(grouped.map((row) => row.id))
@@ -96,13 +110,17 @@ function projectFully(
     const agentId = rows[0] ? agentJournalItemSubagentId(rows[0]) : null
     const offset = agentId === null ? 0 : (agentRows.get(agentId) ?? 0)
     const scope = scopes.length
-    for (const [index, unit] of units.entries()) {
-      for (const source of unit.sources) {
-        place.set(source, { scope, unit: index })
+    const projected: NativeChatMessage[] = []
+    for (let index = 0; index < units.length; index += 1) {
+      const { sources, rows: unitRows } = units[index]!
+      for (let i = 0; i < sources.length; i += 1) {
+        place.set(sources[i]!, { scope, unit: index })
+      }
+      for (let i = 0; i < unitRows.length; i += 1) {
+        projected.push(unitRows[i]!)
       }
     }
     const starts = unitStarts(units)
-    const projected = units.flatMap((unit) => unit.rows)
     if (agentId !== null) {
       agentRows.set(agentId, offset + projected.length)
     }
@@ -168,14 +186,41 @@ function retainIdentity(
   }
 }
 
+/** Whether two journals give child rows the same turns: only streamed reply text may differ. */
+function sameTurnJournalBesideStreamedText(
+  next: NativeChatTurnJournal | null | undefined,
+  prior: NativeChatTurnJournal | null | undefined
+): boolean {
+  if (next === prior || !next || !prior) {
+    return next === prior
+  }
+  return (
+    rowsBesideStreamedText(next.items) === rowsBesideStreamedText(prior.items) &&
+    next.submissions === prior.submissions &&
+    next.working === prior.working &&
+    (next.latestTurn === prior.latestTurn ||
+      JSON.stringify(next.latestTurn) === JSON.stringify(prior.latestTurn))
+  )
+}
+
 export function createNativeChatMessageListProjection(): (
   messages: NativeChatMessage[],
   journal?: NativeChatTurnJournal | null
 ) => NativeChatTranscriptProjection {
   let state: NativeChatListState | null = null
   return (messages, journal) => {
+    const previous = state
     state =
       (state && reuseUnits(state, messages, journal)) ?? projectFully(messages, journal, state)
+    // A subagent's streaming reply changes only text, so scans that read none (turn diffs, opened
+    // pull requests) keep what they built for the rows it revised.
+    if (
+      previous &&
+      projectionBesideStreamedText(messages) === projectionBesideStreamedText(previous.input) &&
+      sameTurnJournalBesideStreamedText(journal, previous.journal)
+    ) {
+      noteStreamedTextStage(state.projection.subagentRows, previous.projection.subagentRows)
+    }
     return state.projection
   }
 }

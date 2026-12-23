@@ -1,6 +1,15 @@
+import {
+  NativeChatMcpAppChatContext,
+  useNativeChatMcpAppChat
+} from '../mcp-apps/native-chat-mcp-app-chat'
+import type { NativeChatStructuredComposerTransport } from '../composer/submit/native-chat-structured-composer-transport'
 import { NativeChatWaitingAgentMailRowsContext } from '../queue/NativeChatWaitingAgentMailActions'
 import { slackPeopleOf } from '../../../../../shared/connectors/slack-mention-tokens'
-import { useCallback, useContext, useEffect, useId, useMemo, useRef } from 'react'
+import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react'
+import {
+  projectionBesideStreamedText,
+  rowsBesideStreamedText
+} from '../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import { NativeChatMessageList } from '../NativeChatMessageList'
 import { NativeChatSideChatForkPointContext } from '../messages/actions/native-chat-fork-context'
 import { NativeChatSlackPeopleContext } from '../native-chat-markdown-mentions'
@@ -41,16 +50,47 @@ function returnFocusTarget(
   )
 }
 
+/** `current` while shown; covered, what it drew on covering until `beside` (its rows besides streamed
+ *  text) changes, then `current`, which never shows less text than was drawn. */
+function useHeldWhileHidden<T extends readonly object[]>(
+  current: T | undefined,
+  hidden: boolean,
+  beside: (rows: T) => T
+): T | undefined {
+  const [held, setHeld] = useState<{ base: T; drawn: T } | null>(null)
+  if (!hidden || current === undefined) {
+    if (held !== null) {
+      setHeld(null)
+    }
+    return current
+  }
+  const base = beside(current)
+  if (held?.base !== base) {
+    setHeld({ base, drawn: current })
+    return current
+  }
+  return held.drawn
+}
+
 /** The conversation stays mounted and in place under an open subagent's sheet, so closing keeps the reader's place. */
 export function NativeChatSubagentTranscripts({
   paneKey,
   find,
+  transport,
   ...props
 }: React.ComponentProps<typeof NativeChatMessageList> & {
   /** The chat's status pane key, which also names it to the sidebar's subagent rows. */
   paneKey: string
   find: Pick<NativeChatFind, 'isOpen' | 'query'>
+  /** The chat's own composer transport, through which its MCP Apps send messages. */
+  transport?: NativeChatStructuredComposerTransport
 }): React.JSX.Element {
+  const mcpAppChat = useNativeChatMcpAppChat(
+    transport,
+    props.session.agent,
+    props.journalHostWork,
+    props.session.sessionId ?? null
+  )
   const host = useContext(NativeChatSubagentSheetHost)
   const stop = host?.stop
   // A terminal chat's waiting prompt is always its main agent's.
@@ -83,7 +123,22 @@ export function NativeChatSubagentTranscripts({
     [open, openId, paneKey, showWaiting, stop, titleId, waiting]
   )
   const isVisible = props.isVisible ?? true
-  const slackPeople = useMemo(() => slackPeopleOf(props.session.messages), [props.session.messages])
+  // Paused under the sheet, the conversation keeps the rows and messages it last drew until they
+  // change besides streamed text, so it projects nothing each live window and never rewinds text.
+  const mainItems = useHeldWhileHidden(props.journalItems, shown !== null, rowsBesideStreamedText)
+  const mainMessages = useHeldWhileHidden(
+    props.session.messages,
+    shown !== null,
+    projectionBesideStreamedText
+  )!
+  const mainSession = useMemo(
+    () =>
+      mainMessages === props.session.messages
+        ? props.session
+        : { ...props.session, messages: mainMessages },
+    [mainMessages, props.session]
+  )
+  const slackPeople = useMemo(() => slackPeopleOf(mainMessages), [mainMessages])
   const mainRef = useRef<HTMLDivElement>(null)
   const sheetView = useCallback(
     () =>
@@ -92,13 +147,17 @@ export function NativeChatSubagentTranscripts({
         ?.querySelector<HTMLElement>(`[${NATIVE_CHAT_SUBAGENT_SHEET_ATTRIBUTE}]`) ?? null,
     []
   )
-  const previousIdRef = useRef<string | null>(null)
+  const previousSheetRef = useRef<{ paneKey: string; openId: string | null }>({
+    paneKey,
+    openId: null
+  })
   useEffect(() => {
-    const previousId = previousIdRef.current
-    previousIdRef.current = openId
-    if (previousId === null || openId !== null) {
+    const previous = previousSheetRef.current
+    previousSheetRef.current = { paneKey, openId }
+    if (previous.paneKey !== paneKey || previous.openId === null || openId !== null) {
       return undefined
     }
+    const previousId = previous.openId
     const opener = takeNativeChatSubagentOpener(paneKey)
     // The conversation leaves inert a commit later; only focus the closing sheet dropped is handed back.
     const frame = requestAnimationFrame(() => {
@@ -119,7 +178,7 @@ export function NativeChatSubagentTranscripts({
     })
     return () => cancelAnimationFrame(frame)
   }, [openId, paneKey])
-  return (
+  const transcripts = (
     <NativeChatToolRunWindowProvider isVisible={isVisible} find={find}>
       <div ref={mainRef} className="relative flex min-h-0 flex-1 flex-col">
         {/* Paused under the sheet, as when hidden: its scroll stays where the reader left it. */}
@@ -128,6 +187,8 @@ export function NativeChatSubagentTranscripts({
           <NativeChatGalleryCoveredFocusContext value={sheetView}>
             <NativeChatMessageList
               {...props}
+              session={mainSession}
+              journalItems={mainItems}
               isVisible={isVisible && shown === null}
               subagentView={main}
             />
@@ -167,4 +228,5 @@ export function NativeChatSubagentTranscripts({
       ) : null}
     </NativeChatToolRunWindowProvider>
   )
+  return <NativeChatMcpAppChatContext value={mcpAppChat}>{transcripts}</NativeChatMcpAppChatContext>
 }

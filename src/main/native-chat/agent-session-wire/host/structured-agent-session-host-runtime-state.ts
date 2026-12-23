@@ -39,24 +39,29 @@ export class StructuredAgentSessionHostRuntimeState {
   readonly reconcileLeases: ReturnType<typeof createRestartReconciler>
   readonly startupAttempts: StructuredAgentSessionStartupAttempts
   private readonly leaseRenewer: StructuredAgentSessionLeaseRenewer
-  private readonly onEventSinkFailure?: (sessionId: string, error: unknown) => void
 
   constructor(
     private readonly deps: StructuredAgentSessionHostDeps,
     /** Held children renew without PID probes. */
     private readonly sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>,
-    onEventSinkFailure?: (sessionId: string, error: unknown) => void,
+    private readonly onEventSinkFailure?: (sessionId: string, error: unknown) => void,
     /** Expire published starts; still-acquiring attempts abort here. */
     onStartupExpired?: (expired: StructuredAgentSessionExpiredStartup) => void,
     private readonly deliveryActive?: (sessionId: string) => boolean,
     private readonly childWork?: Pick<
       StructuredAgentSessionClientDelivery,
       'childWorkOpen' | 'drainChildWork'
-    >
+    >,
+    onStartSettled?: (sessionId: string) => void
   ) {
-    this.acquireAborts = new StructuredAgentSessionAcquireAborts((id) => this.refreshActivity(id))
-    this.startFlights = new StructuredAgentSessionStartFlights((id) => this.refreshActivity(id))
-    this.onEventSinkFailure = onEventSinkFailure
+    const onFlightChanged = (id: string): void => {
+      this.refreshActivity(id)
+      if (!this.acquireAborts.has(id) && !this.startFlights.has(id)) {
+        onStartSettled?.(id)
+      }
+    }
+    this.acquireAborts = new StructuredAgentSessionAcquireAborts(onFlightChanged)
+    this.startFlights = new StructuredAgentSessionStartFlights(onFlightChanged)
     this.startupAttempts = new StructuredAgentSessionStartupAttempts({
       ...(deps.startupLimits ? { limits: deps.startupLimits } : {}),
       settled: recordAgentSessionStartup,
@@ -77,21 +82,19 @@ export class StructuredAgentSessionHostRuntimeState {
         this.acquireAborts.abort(sessionId, new StructuredAgentSessionStartupContractError(agent))
       }
     })
-    this.leaseRenewer = new StructuredAgentSessionLeaseRenewer({
+    const leaseBase = {
       store: deps.store,
-      probe: (record) => this.probeRecord(record),
+      probe: (record: AgentSessionRecord) => this.probeRecord(record),
       ...(deps.probeOwners ? { probeMany: deps.probeOwners } : {}),
+      now: () => this.deps.now?.() ?? Date.now()
+    }
+    this.leaseRenewer = new StructuredAgentSessionLeaseRenewer({
+      ...leaseBase,
       holdsLiveChild: heldProviderChildReader(sessions, deps.adapter),
-      now: () => deps.now?.() ?? Date.now(),
       // Ownership errors remain transient/visible; only sink I/O failure may force provider shutdown.
       logger: deps.logger
     })
-    this.reconcileLeases = createRestartReconciler({
-      store: deps.store,
-      probe: (record) => this.probeRecord(record),
-      ...(deps.probeOwners ? { probeMany: deps.probeOwners } : {}),
-      now: () => this.deps.now?.() ?? Date.now()
-    })
+    this.reconcileLeases = createRestartReconciler(leaseBase)
   }
 
   hasDeliveryWork(sessionId: string): boolean {
@@ -206,13 +209,9 @@ export class StructuredAgentSessionHostRuntimeState {
   }
 
   eventSinkFor(sessionId: string): DeferredStructuredAgentSessionEventSink {
-    const existing = this.currentEventSink(sessionId)
-    if (existing) {
-      return existing
-    }
-    const created = this.mintEventSink(sessionId)
-    this.eventSinks.set(sessionId, created)
-    return created
+    const sink = this.currentEventSink(sessionId) ?? this.mintEventSink(sessionId)
+    this.eventSinks.set(sessionId, sink)
+    return sink
   }
 
   sealEventSink = (sessionId: string): void => this.eventSinks.get(sessionId)?.seal()
@@ -259,14 +258,18 @@ export class StructuredAgentSessionHostRuntimeState {
     this.refreshActivity(sessionId)
   }
 
-  async flushEventSink(sessionId: string): Promise<void> {
-    await this.requireSuccessfulBarrier(
-      this.currentEventSink(sessionId)?.drained() ?? Promise.resolve({ ok: true } as const)
-    )
-    await this.childWork?.drainChildWork(sessionId)
-    await this.requireSuccessfulBarrier(
-      this.currentEventSink(sessionId)?.drained() ?? Promise.resolve({ ok: true } as const)
-    )
+  /** `landed` waits only for admitted writes, and is false while streamed text is still unsaved. */
+  async flushEventSink(sessionId: string, landed?: true): Promise<boolean> {
+    const sink = () => this.currentEventSink(sessionId)
+    const ok = Promise.resolve({ ok: true } as const)
+    // A forced save asks in the same task as its flush, so text a source saves only on ask is saved.
+    void (landed || sink()?.hasLiveText())
+    await this.requireSuccessfulBarrier((landed ? sink()?.landed() : sink()?.drained()) ?? ok)
+    if (!landed) {
+      await this.childWork?.drainChildWork(sessionId)
+      await this.requireSuccessfulBarrier(sink()?.drained() ?? ok)
+    }
+    return !landed || !sink()?.hasLiveText()
   }
 
   async lifecycleBarrier(sessionId: string): Promise<StructuredAgentSessionSinkBarrier> {
@@ -309,10 +312,8 @@ export class StructuredAgentSessionHostRuntimeState {
 
   probeOwner(sessionId: string): Promise<AgentSessionOwnerProbe> {
     const record = this.deps.store.getRecord(sessionId)
-    if (
-      !record ||
-      (record.lease.ownerProcess === null && record.lease.claimStatus !== 'reserved')
-    ) {
+    const lease = record?.lease
+    if (!lease || (lease.ownerProcess === null && lease.claimStatus !== 'reserved')) {
       return Promise.resolve({ outcome: 'reservation-unused' })
     }
     // Live reservations require strict processless proof before another writer can spawn.

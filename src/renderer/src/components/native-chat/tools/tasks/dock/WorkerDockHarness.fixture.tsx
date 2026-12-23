@@ -10,15 +10,15 @@ import { defineFixture } from '../../../../../component-fixtures/component-fixtu
 import { workerDockFixturePane } from './worker-dock-pane-fixture'
 import { NativeChatBackgroundTasksStatus } from '../NativeChatBackgroundTasksStatus'
 import type { WorkerDockRowView } from './WorkerDockRow'
-import { SOURCE, savedResult, seed, worker, type Seed } from './worker-dock-seed-fixture'
+import { SOURCE, seed, worker, type Seed } from './worker-dock-seed-fixture'
 import { WorkerDockProviderDetailsDialog } from './WorkerDockProviderDetailsDialog'
-import { WorkerDockResultDialogSlot } from './WorkerDockResultDialogSlot'
+import { useWorkerDockExpandedDetail } from './worker-dock-open'
 
 // A live strip for the rendered interaction suite (tests/tools/worker-dock-rendered): it keeps its
 // own open state and answers Stop, Clear and Clear all the way the host does, a moment later.
 const LOCAL = { kind: 'local' } as const
 type WorkerDockHarnessEvent = {
-  action: 'remote-stop' | 'stop-all' | 'stop' | 'clear' | 'clear-all' | 'open' | 'restore'
+  action: 'remote-stop' | 'stop-all' | 'stop' | 'clear' | 'clear-all' | 'open'
   id: string
 }
 type HarnessApi = {
@@ -27,6 +27,8 @@ type HarnessApi = {
   /** Adds a failure that can be cleared, so a second one brings Clear failed into the footer. */
   fail: (title: string) => void
   finish: (id: string) => void
+  /** Sets or clears a row's progress note in place, which adds or drops its second line. */
+  note: (id: string, note: string | undefined) => void
   /** Every detail read asked of the host, by anchor. */
   reads: string[]
   /** Holds detail reads until released; a stale release answers them with nothing new. */
@@ -51,7 +53,7 @@ function Harness({
   lazy = 0,
   failReads = 0,
   details = false,
-  result,
+  realOpen = false,
   ...options
 }: {
   count: number
@@ -69,9 +71,8 @@ function Harness({
   failReads?: number
   /** Opening a command shows its details dialog, as a chat does. */
   details?: boolean
-  /** The saved result a failed row's card reads: the worker's own Markdown report, or a raw
-   *  error. Without it the read comes back empty, as an unreadable result does. */
-  result?: 'report' | 'raw' | 'legacy'
+  /** A row click goes through the real worker open, whose failure toast shows. */
+  realOpen?: boolean
 } & Seed) {
   const [rows, setRows] = useState(() => seed(count, failed, remote, options))
   const [detailed, setDetailed] = useState(() => new Set(rows.slice(0, lazy).map((row) => row.id)))
@@ -121,6 +122,10 @@ function Harness({
         setRows((current) => [row, ...current])
       },
       finish: (id) => setRows((current) => current.filter((row) => row.id !== id)),
+      note: (id, note) =>
+        setRows((current) =>
+          current.map((row) => (row.id === id ? { ...row, progressNote: note } : row))
+        ),
       reads: reads.log,
       holdReads: () => {
         reads.hold = true
@@ -141,44 +146,17 @@ function Harness({
       all.splice(all.indexOf(api), 1)
     }
   }, [count, events, remote, reads])
-  const [cleared] = useState(() => new Map<string, WorkerDockRowView>())
   const record = (event: WorkerDockHarnessEvent) => events.push(event)
   const rpc = useLatestHandler(
     async ({ method, params }: Parameters<typeof window.api.runtime.call>[0]) => {
       if (method === 'orchestration.workerDockAcknowledge') {
-        const { settlements, acknowledged } = WorkerDockAcknowledge.parse(params)
+        const { settlements } = WorkerDockAcknowledge.parse(params)
         const ids = new Set(settlements.map((item) => item.dispatchId))
         record({
-          action: acknowledged ? (ids.size > 1 ? 'clear-all' : 'clear') : 'restore',
+          action: ids.size > 1 ? 'clear-all' : 'clear',
           id: settlements.map((item) => item.dispatchId).join(',')
         })
-        if (acknowledged) {
-          for (const row of rows) {
-            if (ids.has(row.dispatchId)) {
-              cleared.set(row.dispatchId, row)
-            }
-          }
-          setRows((current) => current.filter((row) => !ids.has(row.dispatchId)))
-        } else {
-          const restored = [...ids].flatMap((id) => cleared.get(id) ?? [])
-          setRows((current) => [...restored, ...current])
-        }
-      } else if (method === 'orchestration.workerDockResult') {
-        // A moment, as a host takes: a row can leave while its result is still on the way.
-        await new Promise((resolve) => setTimeout(resolve, 300))
-        const dispatch =
-          typeof params === 'object' && params !== null && 'dispatch' in params
-            ? params.dispatch
-            : null
-        const row = rows.find((item) => item.dispatchId === dispatch)
-        if (result && row) {
-          return {
-            id: 'dock-fixture',
-            ok: true as const,
-            result: savedResult(row, result),
-            _meta: { runtimeId: 'fixture' }
-          }
-        }
+        setRows((current) => current.filter((row) => !ids.has(row.dispatchId)))
       } else if (method === 'orchestration.workerDockStop') {
         const { dispatch } = WorkerDockStop.parse(params)
         const row = rows.find((item) => item.dispatchId === dispatch)
@@ -201,9 +179,15 @@ function Harness({
     () => rows.map((row) => ({ ...row, hasModel: Boolean(row.model) })),
     [rows]
   )
-  const owner = useWorkerDockOwnerActions(LOCAL, `orca_session_id:${SOURCE}`, identities, (row) =>
-    record({ action: 'open', id: row.id })
-  )
+  const owner = useWorkerDockOwnerActions(LOCAL, `orca_session_id:${SOURCE}`, identities)
+  const rowDetail = useWorkerDockExpandedDetail({
+    expanded,
+    target: LOCAL,
+    resolveRow: (id) => {
+      const row = rows.find((item) => item.id === id)
+      return row && { row, reasonCurrent: true }
+    }
+  })
   return (
     <>
       <NativeChatBackgroundTasksStatus
@@ -218,7 +202,12 @@ function Harness({
         indicatorActive
         isVisible
         expanded={expanded}
-        onExpandedChange={setExpanded}
+        onExpandedChange={(value) => {
+          if (!value) {
+            rowDetail.clear()
+          }
+          setExpanded(value)
+        }}
         onStop={(id) => {
           if (id) {
             record({ action: 'remote-stop', id })
@@ -233,20 +222,16 @@ function Harness({
         loadWindow={lazy ? loadWindow : undefined}
         onShowProviderDetails={details ? (row, opener) => setShown({ row, opener }) : undefined}
         workerIdentities={identities}
-        onOpenWorker={owner.open}
+        onOpenWorker={(row, opener) => {
+          record({ action: 'open', id: row.id })
+          if (realOpen) {
+            rowDetail.openOrToggle(row, opener)
+          }
+        }}
+        expandedWorkerDetail={rowDetail.active}
         onWorkerAction={owner.action}
         onClearAll={owner.clearAll}
       />
-      {details ? (
-        <WorkerDockResultDialogSlot
-          dialog={owner.dialog}
-          hostId="local"
-          ownerActionsAvailable
-          onClose={owner.close}
-          onOpen={(row) => record({ action: 'open', id: row.id })}
-          onRestore={owner.restore}
-        />
-      ) : null}
       {shown ? (
         <WorkerDockProviderDetailsDialog
           row={shown.row}
@@ -263,6 +248,16 @@ function Harness({
 export const twentyOpen720 = defineFixture({
   width: 720,
   render: () => workerDockFixturePane(<Harness count={20} failed={3} open />)
+})
+// Plain running rows: one line each, so the list fits until they gain notes.
+export const eightOpen720 = defineFixture({
+  width: 720,
+  render: () => workerDockFixturePane(<Harness count={8} failed={0} open />)
+})
+// Past the 30 rows a list draws in full, so it is windowed.
+export const fortyOpen720 = defineFixture({
+  width: 720,
+  render: () => workerDockFixturePane(<Harness count={40} failed={0} open />)
 })
 export const twentyFolded720 = defineFixture({
   width: 720,
@@ -286,27 +281,29 @@ export const lazyHundredOpen720 = defineFixture({
   width: 720,
   render: () => workerDockFixturePane(<Harness count={100} failed={0} lazy={50} open />)
 })
-// The only worker has failed; opening it shows its result.
+// The only worker has failed.
 export const lastFailedDetails720 = defineFixture({
   width: 720,
-  render: () => workerDockFixturePane(<Harness count={1} failed={1} details open />)
+  render: () => workerDockFixturePane(<Harness count={1} failed={1} open />)
 })
-// The only worker failed; its card reads the saved result the host returns: its own Markdown report
-// in full, the same report from an older host with no report mark (still Markdown), or a raw error
-// with one reason line and Show details.
-function failedCard(width: number, result: 'report' | 'legacy' | 'raw') {
+// Failed rows with long titles, to check the row wraps cleanly at narrow widths.
+function failedRow(width: number) {
   return defineFixture({
     width,
-    render: () =>
-      workerDockFixturePane(<Harness count={1} failed={1} details result={result} open />)
+    render: () => workerDockFixturePane(<Harness count={3} failed={2} long open />)
   })
 }
-export const failedReport720 = failedCard(720, 'report')
-export const failedReport320 = failedCard(320, 'report')
-export const failedLegacy720 = failedCard(720, 'legacy')
-export const failedLegacy320 = failedCard(320, 'legacy')
-export const failedRaw720 = failedCard(720, 'raw')
-export const failedRaw320 = failedCard(320, 'raw')
+export const failedLong720 = failedRow(720)
+export const failedLong320 = failedRow(320)
+// A failed row whose host has nothing to open: clicking expands the reason inline, with Clear.
+export const failedOpenToast720 = defineFixture({
+  width: 720,
+  render: () => workerDockFixturePane(<Harness count={3} failed={1} realOpen open />),
+  interact: async (frame) => {
+    frame.querySelector<HTMLButtonElement>('[data-worker-dock-open="dock:0"]')?.click()
+    await new Promise((resolve) => setTimeout(resolve, 150))
+  }
+})
 // The first two detail reads fail; a later key press recovers the last row.
 export const lazyFailingOpen720 = defineFixture({
   width: 720,
@@ -338,6 +335,14 @@ export const oneFolded720 = defineFixture({
 export const threeFolded720 = defineFixture({
   width: 720,
   render: () => workerDockFixturePane(<Harness count={3} failed={0} variety />)
+})
+export const hostedTwentyFolded720 = defineFixture({
+  width: 720,
+  render: () =>
+    workerDockFixturePane(<Harness count={20} failed={3} />, undefined, {
+      hosted: true,
+      tasks: true
+    })
 })
 export const threeOpen720 = defineFixture({
   width: 720,

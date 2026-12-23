@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useNowSnapshot } from '@/lib/window-activity/use-now'
 import { useAppStore } from '@/store'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import type { Bot } from '../../../../shared/bot-types'
 import {
@@ -11,19 +12,16 @@ import {
   type OlderBotSidebarChats
 } from '../../../../shared/bots/bot-sidebar-older-chats'
 import type { BotChatTreeChat } from '../../../../shared/bots/bot-chat-tree'
+import { createWorkspaceOriginChatResolver } from '../../../../shared/bots/bot-sidebar-chat-groups'
 import type { BotSidebarChatView } from '../../../../shared/bots/bot-sidebar-tree'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import type { Worktree } from '../../../../shared/worktree/types'
-import { selectLiveAgentStatusEntriesForWorktree } from '@/components/sidebar/workspace-card/activity/worktree-agent-row-selectors'
-import {
-  selectWorktreeActivityStatus,
-  selectWorktreeTitleActivityStatus
-} from '@/components/sidebar/workspace-card/activity/use-worktree-activity-status'
-import type { WorktreeStatus } from '../../../../shared/worktree/row-display/worktree-status-rollup'
 import type { AppState } from '@/store/types'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
+import { createWatchedAttentionReader } from './bot-sidebar-attention'
 
 /** How often fold times are compared with the clock; a chat folds up to this late. */
 const OLDER_CHATS_CLOCK_MS = 5 * 60_000
@@ -39,19 +37,6 @@ export function pruneBotSidebarOlderChats(liveKeys: ReadonlySet<string>): void {
   }
 }
 
-const NO_IDS: string[] = []
-
-/** Card statuses that say nothing is going on in a workspace. */
-/** Title statuses that positively say an agent works or asks; an idle live shell reads `active`. */
-const TITLE_WORK: ReadonlySet<WorktreeStatus> = new Set(['working', 'monitoring', 'permission'])
-
-const IDLE_STATUSES: ReadonlySet<WorktreeStatus> = new Set([
-  'inactive',
-  'done',
-  'failed',
-  'interrupted'
-])
-
 /** A chat tab in the bot's home counts for the bot only when it is the bot host's, or names no host. */
 export function tabOfBotHost(tab: Tab, hostId: string): boolean {
   return (
@@ -59,15 +44,16 @@ export function tabOfBotHost(tab: Tab, hostId: string): boolean {
   )
 }
 
-/** The chat tab in front of the bot's home, read once for the whole list: its rows' current marker and
- *  the fold's hold both use it, so no row scans the tabs itself. */
+/** The chat tab in front of the bot's home, read once for the whole list. The list hands each row its
+ *  current marker from it (by chat id, any host), and the fold holds its chat (this host or none). */
 export type BotHomeFrontTab = Pick<Tab, 'id' | 'entityId' | 'executionHostId'>
 
 export function useBotHomeFrontTab(folderWorkspaceId: string): BotHomeFrontTab | null {
   const homeKey = useMemo(() => folderWorkspaceKey(folderWorkspaceId), [folderWorkspaceId])
   const front = useAppStore(
     useShallow((s) => {
-      if ((s.activeWorkspaceKey ?? s.activeWorktreeId) !== homeKey) {
+      const activeKey = s.activeWorkspaceKey ?? s.activeWorktreeId
+      if (!activeKey || physicalWorkspaceOf(activeKey) !== homeKey) {
         return null
       }
       const tab = selectFrontTab(s)
@@ -88,6 +74,7 @@ export function useBotSidebarOlderChats(input: {
   /** Every root workspace of the bot, sleeping ones too: attention under a hidden root still holds. */
   workspaces: readonly Worktree[]
   workspaceChats: Readonly<Record<string, string>>
+  workspaceChatsByHost?: Readonly<Record<string, string>>
   lineageChildrenByParentIdentity: ReadonlyMap<string, Worktree[]>
   /** Host-side live workspaces (`botLiveWorkspaceIds`). */
   liveLineIds: ReadonlySet<string>
@@ -102,7 +89,7 @@ export function useBotSidebarOlderChats(input: {
 }): OlderBotSidebarChats<Worktree> {
   const { bot, entryKey, views, workspaces, lineageChildrenByParentIdentity, fresh, front } = input
   const homeKey = useMemo(() => folderWorkspaceKey(bot.folderWorkspaceId), [bot.folderWorkspaceId])
-  const homeTabs = useAppStore((s) => s.unifiedTabsByWorktree[homeKey])
+  const homeTabs = useAppStoreEntry('unifiedTabsByWorktree', homeKey)
   // A front tab of unknown host holds conservatively; one stamped with another host never does.
   const frontSessionId =
     front && (!front.executionHostId || front.executionHostId === bot.hostId)
@@ -145,6 +132,8 @@ export function useBotSidebarOlderChats(input: {
         readChats: input.readChats,
         workspaces,
         workspaceChats: input.workspaceChats,
+        workspaceChatsByHost: input.workspaceChatsByHost,
+        botHostId: bot.hostId,
         childrenOf,
         identityOf: getWorktreeHostIdentity
       }
@@ -161,6 +150,7 @@ export function useBotSidebarOlderChats(input: {
     input.readChats,
     workspaces,
     input.workspaceChats,
+    input.workspaceChatsByHost,
     childrenOf
   ])
   // The clock only counts how many fold times have passed, so a tick re-renders nothing until one does.
@@ -192,7 +182,9 @@ export function useBotSidebarOlderChats(input: {
     },
     [dueTimes]
   )
-  const dueCount = useNowSnapshot(OLDER_CHATS_CLOCK_MS, countDue)
+  // Wait on the clock only while a fold time is still ahead: none (a Home-only list) or all passed
+  // leaves no tick that could change the count. A new time re-reads the count on that render.
+  const dueCount = useNowSnapshot(OLDER_CHATS_CLOCK_MS, countDue, countDue(0) < dueTimes.length)
   const now = dueCount === 0 ? Number.NEGATIVE_INFINITY : dueTimes[dueCount - 1]!
   // The workspaces whose attention can change a fold: every line under a chat already due, and every
   // line no chat claims (whose attention nobody can place). Fewer than two due: nothing can fold, so none.
@@ -213,8 +205,15 @@ export function useBotSidebarOlderChats(input: {
       chatsByLine.set(line.id, chats)
       childrenOf(line).forEach((child) => walk(child, chatId))
     }
+    const resolveOriginChat = createWorkspaceOriginChatResolver(
+      input.readChats,
+      workspaces,
+      input.workspaceChats,
+      input.workspaceChatsByHost,
+      bot.hostId
+    )
     for (const line of workspaces) {
-      const chatId = input.workspaceChats[line.id]
+      const chatId = resolveOriginChat(line)
       if (chatId === undefined) {
         walk(line, null)
       } else if ((baseTimes.get(chatId) ?? Number.POSITIVE_INFINITY) <= now) {
@@ -222,25 +221,23 @@ export function useBotSidebarOlderChats(input: {
       }
     }
     return chatsByLine
-  }, [dueCount, now, workspaces, input.workspaceChats, baseTimes, childrenOf])
+  }, [
+    dueCount,
+    now,
+    workspaces,
+    input.readChats,
+    input.workspaceChats,
+    input.workspaceChatsByHost,
+    bot.hostId,
+    baseTimes,
+    childrenOf
+  ])
   const watchedIds = useMemo(() => [...watched.keys()], [watched])
-  // Any sign a workspace is not idle: its card's status (titles and permission prompts included) or any
-  // agent pane not done, read per pane so a failed pane can't mask a working one; nothing is read while
-  // fewer than two chats are due.
+  // Nothing is read while fewer than two chats are due; a write re-reads only the workspaces it changed.
+  const [readAttention] = useState(createWatchedAttentionReader)
   const selectAttention = useCallback(
-    (state: AppState): string[] =>
-      watchedIds.length === 0
-        ? NO_IDS
-        : watchedIds.filter(
-            (id) =>
-              !IDLE_STATUSES.has(selectWorktreeActivityStatus(state, id)) ||
-              // A working or permission title counts even where the card's dot shows a failed hook.
-              TITLE_WORK.has(selectWorktreeTitleActivityStatus(state, id)) ||
-              selectLiveAgentStatusEntriesForWorktree(state, id).some(
-                (entry) => entry.state !== 'done'
-              )
-          ),
-    [watchedIds]
+    (state: AppState) => readAttention(state, watchedIds),
+    [readAttention, watchedIds]
   )
   // Compared item by item, so a write that changes none of them doesn't re-render (ids stay whole).
   const attentionIds = useAppStore(useShallow(selectAttention))
@@ -257,13 +254,15 @@ export function useBotSidebarOlderChats(input: {
     }
     return times
   }, [baseTimes, attentionIds, watched])
+  // Until a chat is due, hover and refresh cannot change either list.
+  const holdNewFolds = dueCount > 0 && (!fresh || input.held)
   const split = useMemo(() => {
     const shown = olderByBot.get(entryKey)
     // No fresh read, or the owner over or in the list (or not yet sampled on mount): only what was folded
     // before stays folded, and with nothing drawn before, nothing folds.
-    const keepFoldedOnly = !fresh || input.held ? (shown ?? new Set<string>()) : null
+    const keepFoldedOnly = holdNewFolds ? (shown ?? new Set<string>()) : null
     return splitOlderBotSidebarChats(views, foldTimes, now, keepFoldedOnly)
-  }, [entryKey, fresh, input.held, now, views, foldTimes])
+  }, [entryKey, holdNewFolds, now, views, foldTimes])
   const olderKey = split.older.map((view) => view.chat.chatId).join('\n')
   useEffect(() => {
     olderByBot.set(entryKey, new Set(olderKey ? olderKey.split('\n') : []))

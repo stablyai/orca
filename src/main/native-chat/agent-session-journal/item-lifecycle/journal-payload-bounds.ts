@@ -1,5 +1,13 @@
 import { createHash } from 'node:crypto'
-import type { NativeChatBlock } from '../../../../shared/native-chat/native-chat-types'
+import type {
+  NativeChatBlock,
+  NativeChatRole,
+  NativeChatTextBlock
+} from '../../../../shared/native-chat/native-chat-types'
+import {
+  AGENT_SESSION_REPLY_BOUNDARY_FRAME,
+  AGENT_SESSION_REPLY_BOUNDARY_TEXT
+} from '../../../../shared/agent-session/journal/agent-session-reply-boundary'
 import { boundSubagentEntryId } from '../../subagent-entry-id-bounds'
 import type {
   AgentJournalBoundedPayload,
@@ -44,6 +52,15 @@ export function journalPayload(payload: string): AgentJournalBoundedPayload {
     byteLength: Buffer.byteLength(payload, 'utf8'),
     digest: digestPayload(payload),
     truncated: false
+  }
+}
+
+export function agentSessionReplyBoundaryBody(): Required<
+  Pick<NativeChatTextBlock, 'text' | 'providerFrame'>
+> {
+  return {
+    text: AGENT_SESSION_REPLY_BOUNDARY_TEXT,
+    providerFrame: { ...AGENT_SESSION_REPLY_BOUNDARY_FRAME, payload: journalPayload('') }
   }
 }
 
@@ -131,12 +148,16 @@ function clipUtf8(buffer: Buffer, maxBytes: number): string {
   return buffer.subarray(0, end).toString('utf8')
 }
 
-/** Bound every bulk-bearing block, including mixed-message tool calls; the transcript retains full content. */
+/** Bound bulk-bearing blocks on import while keeping assistant prose whole. */
 export function boundLegacyImportBlock(
   block: NativeChatBlock,
-  limits: JournalPayloadLimits
+  limits: JournalPayloadLimits,
+  role: NativeChatRole
 ): NativeChatBlock {
   if (block.type === 'text') {
+    if (role === 'assistant') {
+      return block
+    }
     return { ...block, text: boundInlineText(block.text, limits).text }
   }
   if (block.type === 'tool-result') {
@@ -164,7 +185,10 @@ export function boundLegacyImportBody(
   limits: JournalPayloadLimits
 ): AgentJournalItemBody {
   if (body.kind === 'message') {
-    return { ...body, blocks: body.blocks.map((block) => boundLegacyImportBlock(block, limits)) }
+    return {
+      ...body,
+      blocks: body.blocks.map((block) => boundLegacyImportBlock(block, limits, body.role))
+    }
   }
   if (body.kind === 'tool-call') {
     return {

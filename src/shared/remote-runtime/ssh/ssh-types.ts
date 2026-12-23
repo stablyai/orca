@@ -41,6 +41,8 @@ export type SshTarget = {
   username: string
   /** Path to private key file, if using key-based auth. */
   identityFile?: string
+  /** True when ssh_config set IdentityFile none with no explicit key path. */
+  identityFileNone?: boolean
   /** SSH agent socket path from IdentityAgent, if configured. */
   identityAgent?: string
   /** Whether OpenSSH IdentitiesOnly should limit public-key auth attempts. */
@@ -79,6 +81,8 @@ export type SshTarget = {
   remoteRuntimeResolution?: SshRemoteRuntimeResolution
   /** Main-owned registration incarnation fences automation reuse after create/re-create/re-adopt; connect state never advances it. */
   generation?: number
+  /** Confirmed local cleanup may outlive its project, but never a new target registration. */
+  pendingWorkspaceCleanup?: { generation: number; worktreeIds: string[] }
   /** Main-owned provisioning intent; never fall back to a relay while it exists. */
   orcadProvisioning?: OrcadSshProvisioningIntent
   /** Main-owned: managed orcad can't run on this host; retried once this app version changes. */
@@ -103,6 +107,7 @@ export type SshTargetCreateInput = Omit<
   SshTarget,
   | 'id'
   | 'generation'
+  | 'pendingWorkspaceCleanup'
   | 'orcadProvisioning'
   | 'orcadFence'
   | 'managedServerUnavailable'
@@ -405,10 +410,7 @@ export type SshPtyConsumerRecovery = {
   clientGeneration: number
   ownerGeneration: number
   ownerLease: string
-  outputFlowControl?: {
-    version: 1
-    windowSu: number
-  }
+  outputFlowControl?: { version: 1; windowSu: number }
 }
 
 export type PortForwardEntry = {

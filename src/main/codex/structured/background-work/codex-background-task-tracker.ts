@@ -13,7 +13,8 @@ import {
 import { CodexSubagentExecutions } from './codex-subagent-executions'
 import {
   CodexBackgroundCommandTracker,
-  type CodexBackgroundCommandChange
+  type CodexBackgroundCommandChange,
+  type CodexListedBackgroundTerminals
 } from './codex-background-command-tracker'
 import { CodexChildWorkEvidence } from './codex-child-work-evidence'
 import type { CodexAbandonedCommand } from '../prompts/codex-prompt-registry'
@@ -50,7 +51,7 @@ export class CodexBackgroundTaskTracker {
   private terminalStops: CodexTerminalStopSupport | 'probing' = 'unknown'
 
   constructor(
-    private readonly primaryThreadId: string,
+    readonly primaryThreadId: string,
     private readonly executions = new CodexSubagentExecutions(),
     private readonly childWorkSink?: CodexChildWorkSink
   ) {
@@ -84,6 +85,15 @@ export class CodexBackgroundTaskTracker {
     this.terminalStops = support
     if (support === 'supported') {
       this.childWork.restateCommands(this.commands.liveCommands())
+    }
+  }
+
+  /** The work the open app's idle stop counts, keyed as `CODEX_RELAY_WORK_MARKERS` key it. */
+  relayOpenWork(rootTurnRunning: boolean): Record<string, string[][]> {
+    const turns = this.executions.workingChildren().map((child) => [child.agentThreadId])
+    return {
+      turn: rootTurnRunning ? [[this.primaryThreadId], ...turns] : turns,
+      command: this.commands.openKeys()
     }
   }
 
@@ -163,6 +173,42 @@ export class CodexBackgroundTaskTracker {
     return this.updateProjection(this.executions.takeChangedThreads(), commands)
       ? this.refresh()
       : false
+  }
+
+  takeUnprovenCommands(): ReadonlyMap<string, readonly string[]> {
+    return this.commands.takeUnproven()
+  }
+
+  markUnprovenCommands(threadId: string, itemIds: readonly string[]): void {
+    this.commands.markUnproven(threadId, itemIds)
+  }
+
+  hasPendingSubagentEffort(threadId: string): boolean {
+    return this.executions.find(threadId)?.unresolvedEffort != null
+  }
+
+  takePendingSubagentEfforts(): readonly string[] {
+    return this.childWork.effortChecks.take()
+  }
+
+  /** Applies the child thread's configured effort (or falls back when null); callers then publish. */
+  settleSubagentEffort(threadId: string, configuredEffort: string | null): void {
+    if (this.executions.settleEffort(threadId, configuredEffort)) {
+      this.childWork.restateChild(threadId)
+    }
+  }
+
+  /** Codex drops some commands' completions (openai/codex#53488); unlisted ones have ended. */
+  endUnlisted(
+    threadId: string,
+    itemIds: readonly string[],
+    listed: CodexListedBackgroundTerminals
+  ): void {
+    const ended = this.commands.endUnlisted(threadId, itemIds, listed)
+    this.childWork.restateCommands(ended)
+    if (this.updateProjection([], ended)) {
+      this.refresh()
+    }
   }
 
   clear(processExit?: StructuredAgentSessionEndedEvent['processExit']): boolean {

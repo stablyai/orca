@@ -1,7 +1,4 @@
-import {
-  nativeChatSetupAction,
-  type NativeChatHostSetup
-} from '../../host-access/native-chat-host-setup'
+import type { NativeChatHostSetup } from '../../host-access/native-chat-host-setup'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { useMemo, useState } from 'react'
 import type { AgentSessionUnavailable } from '../../../../../../shared/agent-session/failures/agent-session-availability'
@@ -17,12 +14,14 @@ import { agentSessionRefusalReasonWords } from '../../../../../../shared/agent-s
 import type { AgentSessionWriteRefusal } from '../../../../../../shared/agent-session/failures/agent-session-write-failure'
 import { isStructuredAgentSessionStartFailureRow } from '../../../../../../shared/agent-session/failures/structured-agent-session-start-failure-row-key'
 import { sayAgentSessionFailureTranslated } from './agent-session-failure-words-text'
+import { rowsBesideStreamedText } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import {
   cliMissingSentence,
   notSignedInSentence
 } from '../../../../../../shared/agent-session/failures/agent-session-availability-sentences'
 import {
   nativeChatNotSignedInSentence,
+  nativeChatSetupAction,
   nativeChatSignInNoticeView
 } from '../../host-access/native-chat-sign-in-notice'
 import type { NativeChatComposerNotice } from '../../composer/controls/native-chat-composer-notice'
@@ -79,7 +78,9 @@ export function useNativeChatAvailabilityNotice(input: {
   deliveryNotices?: ReadonlyMap<string, unknown>
 }): NativeChatComposerNotice | null {
   const t = useTranslate()
-  const { unavailable, journalItems } = input
+  const { unavailable } = input
+  // Both reasons read status rows and ids only, so a streamed reply's text revision keeps them.
+  const journalItems = input.journalItems && rowsBesideStreamedText(input.journalItems)
   const key = !unavailable
     ? null
     : unavailable.reason === 'notSignedIn'
@@ -126,7 +127,7 @@ export function useNativeChatAvailabilityNotice(input: {
     return {
       key: 'availability',
       kind: 'error',
-      text: nativeChatNotSignedInSentence(agentName, t),
+      text: nativeChatNotSignedInSentence(agentName, t, input.setup),
       signIn
     }
   }

@@ -25,7 +25,11 @@ function row(itemId: string, sequence: number, body: AgentJournalItemBody): Agen
 }
 
 /** A member's turn in a group room: the mail that opened it, then the member's final words. */
-function renderMemberTurn(state: 'running' | 'completed', words: string): HTMLElement {
+function renderMemberTurn(
+  state: 'running' | 'completed',
+  words: string,
+  openerKeepsTurn?: true
+): HTMLElement {
   const turn: Turn = {
     operationId: 'mail-op',
     botId: 'bot-1',
@@ -34,6 +38,7 @@ function renderMemberTurn(state: 'running' | 'completed', words: string): HTMLEl
     agent: 'claude',
     sessionId: 'bot-group-member-1',
     mailbox: true,
+    ...(openerKeepsTurn ? { openerKeepsTurn } : {}),
     frozenItems: [
       row('turn-1', 0, {
         kind: 'turn',
@@ -86,4 +91,82 @@ it("draws a member's quiet result as its bot chat does, never its marker", () =>
   expect(renderMemberTurn('completed', 'Done, see ITEM-1.').textContent).toContain(
     'Done, see ITEM-1.'
   )
+})
+
+it('shows a mail wake steered into a turn its opener keeps only while that turn works', () => {
+  expect(
+    renderMemberTurn('running', 'Peer replied', true).querySelector('[aria-label="Stop Triage"]')
+  ).not.toBeNull()
+  cleanup()
+  expect(renderMemberTurn('completed', 'Peer replied', true).textContent).toBe('')
+  cleanup()
+  expect(renderMemberTurn('completed', 'Peer replied').textContent).toContain('Worked for')
+})
+
+it('hides item comments and status moves in a group room while keeping Needs you asks', () => {
+  const item = { uid: 'item-1', number: 1, title: 'Release gate' }
+  const turn: Turn = {
+    operationId: 'item-op',
+    botId: 'bot-1',
+    botName: 'Triage',
+    avatar: null,
+    agent: 'claude',
+    sessionId: 'bot-group-member-2',
+    mailbox: true,
+    frozenItems: [
+      row('turn-1', 0, {
+        kind: 'turn',
+        turnId: 'provider-turn',
+        state: 'completed',
+        userItemId: 'mail',
+        startedAt: 1_000,
+        outcome: 'success',
+        completedAt: 3_000
+      }),
+      row('note-owner', 1, {
+        kind: 'bot-item-note',
+        noteId: 'm1',
+        by: 'owner',
+        entries: [
+          { ...item, status: 'working', event: 'status', from: 'needs_you', to: 'working' },
+          { ...item, status: 'working', event: 'commented', text: 'Secret teammate reply' }
+        ]
+      }),
+      row('note-ask', 2, {
+        kind: 'bot-item-note',
+        noteId: 'w2',
+        by: 'bot',
+        entries: [
+          {
+            ...item,
+            status: 'needs_you',
+            event: 'commented',
+            text: 'Proceed with rollout?',
+            question: { id: 'e2', text: 'Proceed with rollout?' }
+          },
+          { ...item, status: 'needs_you', event: 'status', from: 'working', to: 'needs_you' }
+        ]
+      })
+    ]
+  }
+  const { container } = render(
+    <TooltipProvider>
+      <BotGroupTurn
+        hostId="local"
+        turn={turn}
+        files={null}
+        roomLinks={{ onLinkClick: undefined, request: () => {}, rootRef: createRef() }}
+        roomRows={new BotGroupTranscriptRows()}
+        tabId="room-tab"
+        isVisible
+        onStop={() => {}}
+        onReply={() => {}}
+        scrollMessageToTop={() => {}}
+      />
+    </TooltipProvider>
+  )
+  expect(container.textContent).not.toContain('Secret teammate reply')
+  expect(container.textContent).not.toContain('You moved')
+  expect(container.textContent).toContain('Needs you')
+  expect(container.textContent).toContain('Proceed with rollout?')
 })

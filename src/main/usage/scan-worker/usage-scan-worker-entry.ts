@@ -22,6 +22,8 @@ import type {
   UsageScanWorkerValue
 } from './usage-scan-worker-protocol'
 import {
+  canKeepUsageSourceCache,
+  loadUsageSourceCache,
   readUsageSourceCache,
   splitUsageCacheFile,
   writeUsageSourceCache,
@@ -102,13 +104,21 @@ async function runScan(
       }
     }
     case 'codex': {
+      const previous = await loadUsageSourceCache<CodexUsagePersistedFile>(
+        request.sourceCache,
+        'batched'
+      )
       const result = await scanCodexUsageFiles(
         request.worktrees,
-        await readUsageSourceCache<CodexUsagePersistedFile>(request.sourceCache),
+        previous.sources,
         onFilesScanned,
         (files) => checkpointSourceCache(() => writeUsageSourceCache(request.sourceCache, files))
       )
-      await persistSourceCache(request.sourceCache, result.processedFiles)
+      if (
+        !(await canKeepUsageSourceCache(request.sourceCache.path, previous, result.processedFiles))
+      ) {
+        await persistSourceCache(request.sourceCache, result.processedFiles)
+      }
       return {
         operation: 'scan',
         providerId: 'codex',
@@ -122,7 +132,8 @@ async function runScan(
         normalizeOpenCodeUsagePersistedDatabases(
           await readUsageSourceCache<OpenCodeUsagePersistedDatabase>(request.sourceCache)
         ),
-        onFilesScanned
+        onFilesScanned,
+        request.accountDataDirs
       )
       await persistSourceCache(request.sourceCache, result.processedDatabases)
       return {
@@ -133,14 +144,20 @@ async function runScan(
       }
     }
     case 'muse': {
+      const previous = await loadUsageSourceCache<MuseUsagePersistedFile>(
+        request.sourceCache,
+        'batched'
+      )
       const result = await scanMuseUsageFiles(
         request.worktrees,
-        normalizeMuseUsagePersistedFiles(
-          await readUsageSourceCache<MuseUsagePersistedFile>(request.sourceCache)
-        ),
+        normalizeMuseUsagePersistedFiles(previous.sources),
         onFilesScanned
       )
-      await persistSourceCache(request.sourceCache, result.processedFiles)
+      if (
+        !(await canKeepUsageSourceCache(request.sourceCache.path, previous, result.processedFiles))
+      ) {
+        await persistSourceCache(request.sourceCache, result.processedFiles)
+      }
       return {
         operation: 'scan',
         providerId: 'muse',

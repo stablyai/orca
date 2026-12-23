@@ -1,26 +1,31 @@
 // Whether a bot's running turn may leave its Slack thread (`orca bot reply --leave-thread`): read
 // from Orca's own record of that turn, never the model's say-so. Only the turn now running counts,
 // never an earlier one a worker's report would read back to, and every message it took must be a
-// person who can ask the bot in this thread, or the owner typing in Orca.
+// person who can ask the bot in this thread, the owner typing in Orca, or one of the bot's own
+// automations, whose prompt is its owner's instruction for the thread its run answers.
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
 } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { isRunningAgentJournalTurn } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { typedInOrcaByPerson } from './bot-typed-in-orca'
+import { personSendsOf, typedInOrcaByPerson, type PersonSends } from './bot-typed-in-orca'
 import { isRootTurnRecord, turnMessages } from './bot-turn-messages'
-import { askedInThread } from '../external-conversations/external-conversation-leave-eligibility'
+import {
+  askedInThread,
+  type LeaveThreadConversation
+} from '../external-conversations/external-conversation-leave-eligibility'
+import { readAutomationRunMessage } from '../../shared/automations/automation-run-message'
 
 /** stale: no turn is running, or it took no message. mixed: it took a message that isn't from a
- *  person who can ask the bot here (another app, a bot, an automation, agent mail, someone Orca
- *  can't name, or a batch with any of these). */
+ *  person who can ask the bot here or its own automation (another app, a bot, agent mail, someone
+ *  Orca can't name, or a batch with any of these). */
 export type LeaveThreadRefusal = 'leave_refused_stale' | 'leave_refused_mixed'
 
-type Conversation = { source: string; externalId: string }
+type Conversation = LeaveThreadConversation
 
 function eligible(
   item: AgentJournalRenderItem,
-  submissions: readonly AgentJournalSubmission[],
+  sends: PersonSends,
   conversation: Conversation
 ): boolean {
   const body = item.body
@@ -32,13 +37,17 @@ function eligible(
     return false
   }
   if (body.origin === undefined) {
-    return typedInOrcaByPerson(item, submissions)
+    return typedInOrcaByPerson(item, sends)
+  }
+  // Orca marks a run's prompt itself; the event's quoted words never make one.
+  if (body.origin === 'automation-run') {
+    return readAutomationRunMessage(body.automationRun) !== undefined
   }
   if (body.origin !== 'connector' || body.memorySource || !body.asker) {
     return false
   }
   return (
-    askedInThread(body.asker, conversation.externalId) &&
+    askedInThread(body.asker, conversation) &&
     body.connectorConversation?.source === conversation.source &&
     body.connectorConversation.externalId === conversation.externalId &&
     // Every message of its batch was such a person's too, as Orca found when it delivered it.
@@ -60,7 +69,8 @@ export function leaveThreadRefusal(
   if (messages.length === 0) {
     return 'leave_refused_stale'
   }
-  return messages.every((item) => eligible(item, submissions, conversation))
+  const sends = personSendsOf(submissions)
+  return messages.every((item) => eligible(item, sends, conversation))
     ? null
     : 'leave_refused_mixed'
 }

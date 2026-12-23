@@ -31,6 +31,8 @@ import { readPluginManifestText } from '../artifacts/plugin-manifest-file'
 import { readPluginCurrentPointer } from '../installation/plugin-current-pointer'
 import { readPluginLockfile } from '../installation/plugin-install-lockfile-store'
 import { hashPluginTree } from '../artifacts/plugin-content-hash'
+import { hashDeclarativePluginContent } from '../artifacts/plugin-declarative-content-integrity'
+import { recordPluginDevManifest } from '../development/plugin-dev-nested-worktrees'
 import { pluginDevChangeCount } from '../development/plugin-dev-revision'
 import {
   getRequiredTeamPlugins,
@@ -49,7 +51,7 @@ export type ValidDiscoveredPlugin = {
   manifest: PluginManifest
   /** Fingerprint of the capabilities and trusted-worker execution tier. */
   consentFingerprint: string
-  /** Immutable tree identity included in consent for declarative packs. */
+  /** Content identity included in consent for declarative packs (see hashDeclarativePluginContent). */
   consentContentHash?: string | null
   /** Null for mutable dev trees. */
   contentHash: string | null
@@ -129,6 +131,7 @@ async function readManifestDir(
   )
   const pluginKey = qualifiedPluginKey(manifest)
   logPluginManifestWarnings(rootDir, pluginKey, parsed.warnings ?? [])
+  const manifestPaths = isDev ? recordPluginDevManifest(rootDir, manifest) : undefined
   if (!satisfiesOrcaEngineRange(hostVersion, manifest.engines.orca)) {
     return {
       pluginKey,
@@ -157,18 +160,16 @@ async function readManifestDir(
   if (installedContentHash && requiresPluginContentApproval(manifest)) {
     consentContentIdentity = installedContentHash
   }
-  // Why dev trees bind only instructions: dev code is the author's working copy, and
-  // binding it would re-prompt on every save.
-  let devRevision: string | null = null
   if (isDev && hasDeclarativePluginContributions(manifest)) {
-    const treeHash = await hashPluginTree(rootDir, { devFolder: true })
-    if (!treeHash.ok) {
-      return { pluginKey, rootDir, error: treeHash.error, isDev }
+    const reviewed = await hashDeclarativePluginContent(rootDir, manifest, true)
+    if (!reviewed.ok) {
+      return { pluginKey, rootDir, error: reviewed.error, isDev }
     }
-    consentContentIdentity = treeHash.hash
-    devRevision = treeHash.hash
-  } else if (isDev && manifest.main) {
-    const treeHash = await hashPluginTree(rootDir, { devFolder: true })
+    consentContentIdentity = reviewed.hash
+  }
+  let devRevision: string | null = null
+  if (isDev && manifest.main) {
+    const treeHash = await hashPluginTree(rootDir, { devFolder: true, manifestPaths })
     // Why not an error: an oversized tree still runs; only edit-triggered restarts are lost.
     devRevision = treeHash.ok ? treeHash.hash : null
   }
@@ -271,6 +272,7 @@ export async function discoverPlugins(options: {
   devPluginPaths: readonly string[]
   hostVersion: string
   requiredPluginKeys?: readonly string[] | undefined
+  persistLockfileRecovery?: boolean
 }): Promise<DiscoveredPlugin[]> {
   const discovered: DiscoveredPlugin[] = []
   let entries: Dirent[] = []
@@ -288,7 +290,9 @@ export async function discoverPlugins(options: {
   )
   const requiredKeys = new Set(options.requiredPluginKeys ?? getRequiredTeamPlugins())
   if (requiredKeys.size > 0) {
-    const lock = await readPluginLockfile(options.pluginsDir)
+    const lock = await readPluginLockfile(options.pluginsDir, {
+      persistRecovery: options.persistLockfileRecovery
+    })
     for (const plugin of discovered) {
       if (!isInvalidDiscoveredPlugin(plugin) && requiredKeys.has(plugin.pluginKey)) {
         const entry = lock.plugins[plugin.pluginKey]
