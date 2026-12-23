@@ -18,7 +18,7 @@ type ChannelState = 'awaiting-ready' | 'awaiting-authenticated' | 'ready'
 type OutboundItem = (
   | { kind: 'text'; plaintext: string }
   | { kind: 'binary'; plaintext: Uint8Array }
-) & { attempted?: boolean }
+) & { attempted?: true }
 
 // Match desktop E2EEChannel: tolerate isolated noise, fail fast on counter desync instead of waiting for liveness timeout.
 const MAX_CONSECUTIVE_DECRYPT_FAILURES = 5

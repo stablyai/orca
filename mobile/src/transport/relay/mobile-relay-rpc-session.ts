@@ -262,7 +262,7 @@ export function connectMobileRelayRpcSession(args: {
         clearTimeout(timer)
         pending.drop(id)
         onFrameRefused?.()
-        return reject(new Error('relay E2EE channel not ready'))
+        return reject(failure ?? new Error('relay E2EE channel not ready'))
       }
       pending.markWritten(id)
     })
